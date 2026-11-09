@@ -1,19 +1,24 @@
+import type { Hiding, Probe } from "../report/guard";
 import type { IssueJson, Report } from "../report/json";
 
-type Run = { report: Report; complete: boolean };
+type Run = { report: Report; complete: boolean; hidden?: Hiding[] };
 
 type Entry = { url: string; issue: IssueJson };
+
+type Hidden = Entry & { how: string };
 
 type Diff = {
   fixed: Entry[];
   still: Entry[];
   added: Entry[];
   unstable: Entry[];
+  hidden: Hidden[];
+  removed: Entry[];
 };
 
 type FormatOptions = { all: boolean; limit?: number };
 
-type Outcome = { certain: number; incomplete: boolean };
+type Outcome = { certain: number; incomplete: boolean; hidden?: number };
 
 const EXIT_CLEAN = 0;
 const EXIT_ISSUES = 1;
@@ -37,8 +42,8 @@ const lineOf = (issue: IssueJson): string =>
 const certainOf = (reports: readonly Report[]): number =>
   reports.reduce((sum, report) => sum + report.counts.certain, 0);
 
-const exitCodeOf = ({ certain, incomplete }: Outcome): number => {
-  if (certain > 0) {
+const exitCodeOf = ({ certain, hidden = 0, incomplete }: Outcome): number => {
+  if (certain > 0 || hidden > 0) {
     return EXIT_ISSUES;
   }
 
@@ -129,7 +134,14 @@ const diffRuns = (
   const old = entriesOf(before);
   const one = entriesOf(first);
   const two = entriesOf(second);
-  const diff: Diff = { added: [], fixed: [], still: [], unstable: [] };
+  const diff: Diff = {
+    added: [],
+    fixed: [],
+    hidden: [],
+    removed: [],
+    still: [],
+    unstable: [],
+  };
 
   for (const [key, entry] of old) {
     if (!one.has(key) && !two.has(key)) {
@@ -152,17 +164,98 @@ const diffRuns = (
   return diff;
 };
 
+const probesOf = (reports: readonly Report[]): Map<string, Probe[]> => {
+  const map = new Map<string, Probe[]>();
+
+  for (const report of reports) {
+    const probes = report.issues
+      .filter((issue) => issue.tier === "certain")
+      .map((issue) => ({
+        id: issue.id,
+        markup: issue.markup,
+        rule: issue.rule,
+        selector: issue.selector,
+      }));
+
+    map.set(report.url, [...(map.get(report.url) ?? []), ...probes]);
+  }
+
+  return map;
+};
+
+const guardDiff = (diff: Diff, runs: readonly Run[]): Diff => {
+  const hows = new Map<string, string>();
+
+  for (const run of runs) {
+    for (const hiding of run.hidden ?? []) {
+      hows.set(`${run.report.url}|${hiding.id}`, hiding.how);
+    }
+  }
+
+  const next: Diff = { ...diff, fixed: [], hidden: [], removed: [] };
+
+  for (const entry of diff.fixed) {
+    const how = hows.get(keyOf(entry.url, entry.issue));
+
+    if (how === undefined) {
+      next.fixed.push(entry);
+    } else if (how === "removed") {
+      next.removed.push(entry);
+    } else {
+      next.hidden.push({ ...entry, how });
+    }
+  }
+
+  return next;
+};
+
+const withCarried = (
+  before: readonly Report[],
+  carried: readonly Entry[]
+): Report[] =>
+  before.map((report) => {
+    const ids = new Set(
+      report.issues
+        .filter((issue) => issue.tier === "certain")
+        .map((issue) => issue.id)
+    );
+    const extra = carried
+      .filter((entry) => entry.url === report.url && !ids.has(entry.issue.id))
+      .map((entry) => entry.issue);
+
+    return extra.length === 0
+      ? report
+      : { ...report, issues: [...report.issues, ...extra] };
+  });
+
+const isEntry = (value: unknown): value is Entry =>
+  typeof value === "object" &&
+  value !== null &&
+  "url" in value &&
+  typeof value.url === "string" &&
+  "issue" in value &&
+  typeof value.issue === "object" &&
+  value.issue !== null &&
+  "id" in value.issue &&
+  typeof value.issue.id === "string";
+
 const sectionOf = (title: string, entries: readonly Entry[]): string[] => {
   const lines = [`${title} ${entries.length}`];
   let url = "";
 
-  for (const { issue, url: at } of entries) {
+  for (const entry of entries) {
+    const { issue, url: at } = entry;
+
     if (at !== url) {
       url = at;
       lines.push(`${GAP}${at}`);
     }
 
     lines.push(GAP + GAP + lineOf(issue));
+
+    if ("how" in entry && typeof entry.how === "string") {
+      lines.push(`${GAP}${GAP}${GAP}hidden with ${entry.how}`);
+    }
   }
 
   return lines;
@@ -177,19 +270,29 @@ const formatDiff = (diff: Diff, runs: readonly Run[]): string => {
     sectionOf("still", diff.still),
     sectionOf("new", diff.added),
     sectionOf("unstable", diff.unstable),
+    ...(diff.hidden.length > 0 ? [sectionOf("hidden", diff.hidden)] : []),
+    ...(diff.removed.length > 0 ? [sectionOf("removed", diff.removed)] : []),
   ];
+  const hidden =
+    diff.hidden.length > 0
+      ? ` ${plural(diff.hidden.length, "finding")} went away only because the element was hidden, which does not count as a fix. Undo the hiding and fix the cause, or tell the user if the element really is decorative.`
+      : "";
+  const removed =
+    diff.removed.length > 0
+      ? ` ${plural(diff.removed.length, "finding")} went away with the element. Check that the element was meant to go.`
+      : "";
   const note = incomplete
     ? " The run is incomplete, the page did not settle in time."
     : "";
   const next =
-    certain > 0
+    certain > 0 || diff.hidden.length > 0
       ? "fix them, then run: npx virka verify"
       : "clean, nothing to fix";
 
-  return `${sections.map((lines) => lines.join("\n")).join("\n")}\n\n${plural(certain, "certain issue")} in the new run.${note} ${next}\n`;
+  return `${sections.map((lines) => lines.join("\n")).join("\n")}\n\n${plural(certain, "certain issue")} in the new run.${note}${hidden}${removed} ${next}\n`;
 };
 
-export type { Diff, Entry, FormatOptions, Outcome, Run };
+export type { Diff, Entry, FormatOptions, Hidden, Outcome, Run };
 export {
   EXIT_CLEAN,
   EXIT_INCOMPLETE,
@@ -202,4 +305,8 @@ export {
   exitCodeOf,
   formatDiff,
   formatRun,
+  guardDiff,
+  isEntry,
+  probesOf,
+  withCarried,
 };

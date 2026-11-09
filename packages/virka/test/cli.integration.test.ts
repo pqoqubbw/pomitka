@@ -27,6 +27,10 @@ const FIXED = page(
   '<p style="color:#111;background:#fff;font-size:16px">clear words in a paragraph</p><div>odd</div>'
 );
 
+const HIDDEN = page(
+  '<p aria-hidden="true" style="color:#ccc;background:#fff;font-size:16px">faint words in a paragraph</p><div>odd</div>'
+);
+
 const CWD = mkdtempSync(path.join(tmpdir(), "virka-cli-"));
 
 const state: {
@@ -122,6 +126,34 @@ describe("virka cli", () => {
 
       expect(verified.code).toBe(0);
       expect(verified.stdout).toContain("fixed");
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "does not count hiding the element as a fix",
+    async () => {
+      state.html = BROKEN;
+
+      const checked = await runCli(["check", state.url], state.cwd);
+
+      state.html = HIDDEN;
+
+      const hidden = await runCli(["verify"], state.cwd);
+      const again = await runCli(["verify"], state.cwd);
+
+      state.html = FIXED;
+
+      const fixed = await runCli(["verify"], state.cwd);
+
+      expect([checked.code, hidden.code, again.code, fixed.code]).toStrictEqual(
+        [1, 1, 1, 0]
+      );
+
+      expect(hidden.stdout).toContain('hidden with aria-hidden="true"');
+      expect(again.stdout).toContain("hidden 1");
+      expect(fixed.stdout).toContain("fixed 1");
+      expect(fixed.stdout).not.toContain("hidden 1");
     },
     TIMEOUT_MS
   );

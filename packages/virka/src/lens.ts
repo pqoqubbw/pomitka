@@ -1,6 +1,8 @@
 import { wait } from "./live/keyboard";
 import { noop } from "./noop";
 import { headlineOf, markdownOf, valueOf } from "./report/describe";
+import { guard } from "./report/guard";
+import type { Hiding, Probe } from "./report/guard";
 import { reportOf } from "./report/json";
 import type { Report } from "./report/json";
 import { RULES } from "./rules";
@@ -10,6 +12,7 @@ import type { Shown } from "./ui/overlay";
 import { createEngine } from "./watch/engine";
 
 type Virka = {
+  guard: (probes: readonly Probe[]) => Hiding[];
   issues: () => Issue[];
   level: () => Target;
   markdown: () => string;
@@ -264,6 +267,7 @@ const start = (options: Options = {}): Virka => {
   };
 
   const api: Virka = {
+    guard,
     issues: () => [...engine.issues.values()],
     level: () => level,
     markdown: () => markdownFor([...engine.issues.values()]),

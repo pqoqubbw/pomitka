@@ -14,7 +14,14 @@ import {
   stateRootOf,
   urlsOf,
 } from "../src/cli/config";
-import { diffRuns, exitCodeOf, formatDiff, formatRun } from "../src/cli/format";
+import {
+  diffRuns,
+  exitCodeOf,
+  formatDiff,
+  formatRun,
+  guardDiff,
+  withCarried,
+} from "../src/cli/format";
 import type { Run } from "../src/cli/format";
 import type { IssueJson, Report } from "../src/report/json";
 
@@ -309,10 +316,71 @@ describe(diffRuns, () => {
   });
 });
 
+describe(guardDiff, () => {
+  it("moves hidden and removed elements out of fixed", () => {
+    const hid = issueOf({ id: "h" });
+    const cut = issueOf({ id: "c" });
+    const real = issueOf({ id: "r" });
+    const diff = diffRuns([reportOf([hid, cut, real])], [], []);
+    const guarded = guardDiff(diff, [
+      {
+        ...runOf([]),
+        hidden: [
+          { how: 'aria-hidden="true"', id: "h" },
+          { how: "removed", id: "c" },
+        ],
+      },
+    ]);
+
+    expect(guarded.fixed.map((entry) => entry.issue.id)).toStrictEqual(["r"]);
+
+    expect(guarded.hidden.map((entry) => entry.how)).toStrictEqual([
+      'aria-hidden="true"',
+    ]);
+
+    expect(guarded.removed.map((entry) => entry.issue.id)).toStrictEqual(["c"]);
+
+    const text = formatDiff(guarded, [runOf([])]);
+
+    expect(
+      [
+        "hidden 1",
+        'hidden with aria-hidden="true"',
+        "removed 1",
+        "does not count as a fix",
+      ].filter((part) => !text.includes(part))
+    ).toStrictEqual([]);
+  });
+});
+
+describe(withCarried, () => {
+  it("adds carried findings to their page once", () => {
+    const old = issueOf({ id: "h" });
+    const report = reportOf([
+      issueOf({ id: "k" }),
+      issueOf({ id: "h", tier: "review" }),
+    ]);
+    const carried = [
+      { issue: old, url: report.url },
+      { issue: old, url: "http://other.test/" },
+    ];
+    const [merged] = withCarried([report], carried);
+
+    expect(merged?.issues.map((issue) => issue.id)).toStrictEqual([
+      "k",
+      "h",
+      "h",
+    ]);
+
+    expect(withCarried([merged ?? report], carried)[0]?.issues).toHaveLength(3);
+  });
+});
+
 describe(exitCodeOf, () => {
   it("maps outcomes to exit codes", () => {
     expect(exitCodeOf({ certain: 0, incomplete: false })).toBe(0);
     expect(exitCodeOf({ certain: 2, incomplete: true })).toBe(1);
     expect(exitCodeOf({ certain: 0, incomplete: true })).toBe(5);
+    expect(exitCodeOf({ certain: 0, hidden: 1, incomplete: false })).toBe(1);
   });
 });

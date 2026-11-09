@@ -16,11 +16,16 @@ import {
   exitCodeOf,
   formatDiff,
   formatRun,
+  guardDiff,
+  isEntry,
+  probesOf,
+  withCarried,
 } from "./format";
-import type { Run } from "./format";
+import type { Entry, Run } from "./format";
 import { auditAll, isReport } from "./run";
 
 const LAST_FILE = ".virka/last.json";
+const HIDDEN_FILE = ".virka/hidden.json";
 
 const PACKAGE_URL = new URL("../package.json", import.meta.url);
 
@@ -36,7 +41,9 @@ usage
 check opens each url in headless Chrome, scrolls the page, and prints every
 certain finding as: rule  headline  element-or-component  selector
 verify reruns the urls from the last run twice and prints fixed, still, new
-and unstable findings.
+and unstable findings. a finding that went away because its element was hidden
+(aria-hidden, display none, opacity 0, tabindex -1 and the like) is listed as
+hidden, does not count as fixed, and keeps verify failing until it is undone.
 
 urls come from the arguments, else from virka.config.json (base + routes).
 reports are written to ${LAST_FILE}.
@@ -105,6 +112,33 @@ const writeLast = (cwd: string, runs: readonly Run[]): void => {
     file,
     `${JSON.stringify(
       runs.map((run) => run.report),
+      null,
+      2
+    )}\n`
+  );
+};
+
+const readHidden = (root: string): Entry[] => {
+  try {
+    const raw: unknown = JSON.parse(
+      readFileSync(nodePath.resolve(root, HIDDEN_FILE), "utf-8")
+    );
+
+    return Array.isArray(raw) ? raw.filter((item) => isEntry(item)) : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeHidden = (root: string, entries: readonly Entry[]): void => {
+  const file = nodePath.resolve(root, HIDDEN_FILE);
+
+  mkdirSync(nodePath.dirname(file), { recursive: true });
+
+  writeFileSync(
+    file,
+    `${JSON.stringify(
+      entries.map(({ issue, url }) => ({ issue, url })),
       null,
       2
     )}\n`
@@ -198,7 +232,7 @@ const runVerify = async (
   let before: Report[] = [];
 
   try {
-    before = readLast(file);
+    before = withCarried(readLast(file), readHidden(root));
   } catch (error) {
     err(
       `virka: cannot read ${file}, run virka check first (${messageOf(error)})`
@@ -218,7 +252,7 @@ const runVerify = async (
 
   const pair = await withBrowser(async (port) => {
     const first = await auditAll(port, urls, level);
-    const second = await auditAll(port, urls, level);
+    const second = await auditAll(port, urls, level, probesOf(before));
 
     return { first, second };
   });
@@ -231,12 +265,18 @@ const runVerify = async (
 
   writeLast(root, pair.second);
 
-  const diff = diffRuns(before, reports(pair.first), reports(pair.second));
+  const diff = guardDiff(
+    diffRuns(before, reports(pair.first), reports(pair.second)),
+    pair.second
+  );
+
+  writeHidden(root, diff.hidden);
 
   out(formatDiff(diff, pair.second));
 
   return exitCodeOf({
     certain: certainOf(reports(pair.second)),
+    hidden: diff.hidden.length,
     incomplete: [...pair.first, ...pair.second].some((run) => !run.complete),
   });
 };

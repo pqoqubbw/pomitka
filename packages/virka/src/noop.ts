@@ -2,6 +2,7 @@ import type { Virka } from "./lens";
 import { SCHEMA, VERSION } from "./version";
 
 const noop: Virka = {
+  guard: () => [],
   issues: () => [],
   level: () => "aa",
   markdown: () => "",

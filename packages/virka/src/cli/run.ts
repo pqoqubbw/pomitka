@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import type { Hiding, Probe as GuardProbe } from "../report/guard";
 import type { Report } from "../report/json";
 import { connect, isRecord } from "./cdp";
 import type { CdpClient } from "./cdp";
@@ -76,6 +77,14 @@ const SCAN = `(async () => {
 
   return { settled, report: lens.report() };
 })()`;
+
+const guardScript = (probes: readonly GuardProbe[]): string =>
+  `globalThis.virka ? globalThis.virka.guard(${JSON.stringify(probes)}) : []`;
+
+const isHiding = (value: unknown): value is Hiding =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  typeof value.how === "string";
 
 const ignore = (error: unknown): unknown => error;
 
@@ -267,7 +276,8 @@ const auditUrl = async (
   cdp: CdpClient,
   url: string,
   level: Level,
-  script: string
+  script: string,
+  probes: readonly GuardProbe[]
 ): Promise<Run> => {
   const session = await openSession(cdp);
   const { sessionId } = session;
@@ -317,8 +327,14 @@ const auditUrl = async (
       );
     }
 
+    const hidden =
+      probes.length === 0 ? [] : await evaluate(session, guardScript(probes));
+
     return {
       complete: scanned.settled === true,
+      hidden: Array.isArray(hidden)
+        ? hidden.filter((item) => isHiding(item))
+        : [],
       report: scanned.report,
     };
   } finally {
@@ -344,7 +360,8 @@ const wsUrlOf = async (port: number): Promise<string> => {
 const auditAll = async (
   port: number,
   urls: readonly string[],
-  level: Level
+  level: Level,
+  probes: ReadonlyMap<string, GuardProbe[]> = new Map()
 ): Promise<Run[]> => {
   const script = scriptOf(level);
   const cdp = await connect(await wsUrlOf(port));
@@ -352,7 +369,7 @@ const auditAll = async (
 
   try {
     for (const url of urls) {
-      runs.push(await auditUrl(cdp, url, level, script));
+      runs.push(await auditUrl(cdp, url, level, script, probes.get(url) ?? []));
     }
   } finally {
     cdp.close();
