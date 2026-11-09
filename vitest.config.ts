@@ -1,6 +1,12 @@
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
+const ALL = ["chromium", "firefox", "webkit"] as const;
+
+const BROWSERS = ALL.filter((name) =>
+  (process.env.VIRKA_BROWSERS ?? ALL.join(",")).split(",").includes(name)
+);
+
 const config = defineConfig({
   test: {
     maxWorkers: 2,
@@ -18,7 +24,7 @@ const config = defineConfig({
           browser: {
             enabled: true,
             headless: true,
-            instances: [{ browser: "chromium" }],
+            instances: BROWSERS.map((browser) => ({ browser })),
             provider: playwright(),
           },
           include: ["packages/*/test/**/*.browser.test.ts"],

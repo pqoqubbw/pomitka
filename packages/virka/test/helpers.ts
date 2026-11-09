@@ -1,3 +1,5 @@
+import { server, userEvent } from "vitest/browser";
+
 import { RULES } from "../src/rules";
 import type { Rule, Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
@@ -68,4 +70,10 @@ const mismatches = (engine: Engine, target: Target): string[] => {
   );
 };
 
-export { audit, isOwn, mismatches, settled };
+const TAB_KEY = server.browser === "webkit" ? "{Alt>}{Tab}{/Alt}" : "{Tab}";
+
+const pressTab = async (): Promise<void> => {
+  await userEvent.keyboard(TAB_KEY);
+};
+
+export { audit, isOwn, mismatches, pressTab, settled };

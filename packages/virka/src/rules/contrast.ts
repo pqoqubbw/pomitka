@@ -205,6 +205,54 @@ const imageReason = (
   return null;
 };
 
+const NATIVE_PAINT = navigator.vendor.startsWith("Apple");
+
+const NATIVE_CONTROLS =
+  'button, select, input[type="button" i], input[type="submit" i], input[type="reset" i]';
+
+const NATIVE_REASON =
+  "safari draws this control natively, so its background is unknown";
+
+const uaLook = new Map<string, string>();
+
+const lookOf = (style: CSSStyleDeclaration): string =>
+  `${style.backgroundColor}|${style.backgroundImage}|${style.borderTopStyle}|${style.borderTopWidth}`;
+
+const defaultLook = (el: Element): string => {
+  const type = el.getAttribute("type") ?? "";
+  const key = `${el.localName}:${type}`;
+  const cached = uaLook.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const holder = document.createElement("virka-probe");
+  const control = document.createElement(el.localName);
+
+  if (type !== "") {
+    control.setAttribute("type", type);
+  }
+
+  holder.attachShadow({ mode: "open" }).append(control);
+  document.documentElement.append(holder);
+
+  const look = lookOf(getComputedStyle(control));
+
+  holder.remove();
+  uaLook.set(key, look);
+
+  return look;
+};
+
+const nativeReason = (el: Element, style: CSSStyleDeclaration): string | null =>
+  NATIVE_PAINT &&
+  style.appearance !== "none" &&
+  el.matches(NATIVE_CONTROLS) &&
+  lookOf(style) === defaultLook(el)
+    ? NATIVE_REASON
+    : null;
+
 const readLayer = (el: Element, ctx: RuleContext): Layer => {
   const layers = ctx.pass("contrast:layers", () => new Map<Element, Layer>());
   const cached = layers.get(el);
@@ -224,7 +272,10 @@ const readLayer = (el: Element, ctx: RuleContext): Layer => {
       (style.overflowX !== "visible" || style.overflowY !== "visible"),
     contents,
     group: contents ? null : groupReason(style),
-    image: contents ? null : imageReason(el, style, parsed !== null, ctx),
+    image: contents
+      ? null
+      : (nativeReason(el, style) ??
+        imageReason(el, style, parsed !== null, ctx)),
     opacity: contents ? 1 : Number(style.opacity),
     scrolls: SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY),
     wide: parsed?.outOfGamut ?? false,

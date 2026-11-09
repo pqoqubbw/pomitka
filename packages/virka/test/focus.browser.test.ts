@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
 
 import { focusObscured } from "../src/rules/focus-obscured";
 import { focusVisible } from "../src/rules/focus-visible";
 import type { Target } from "../src/types";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, pressTab } from "./helpers";
 
 const HEADER =
   '<header style="position: fixed; top: 0; left: 0; right: 0; height: 120px; background: rgb(255 255 255); z-index: 10"></header>';
@@ -26,7 +25,7 @@ const pause = async (ms: number): Promise<void> => {
 
 const tabThrough = async (presses: number): Promise<void> => {
   for (let press = 0; press < presses; press += 1) {
-    await userEvent.keyboard("{Tab}");
+    await pressTab();
     await pause(QUIET_MS);
   }
 };

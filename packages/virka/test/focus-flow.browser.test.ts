@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
 
 import { focusEscape } from "../src/rules/focus-escape";
 import { focusLost } from "../src/rules/focus-lost";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, pressTab } from "./helpers";
 
 const QUIET_MS = 300;
 const POLL = { interval: 50, timeout: 4000 };
@@ -22,7 +21,7 @@ const pause = async (ms: number): Promise<void> => {
 
 const tabThrough = async (presses: number): Promise<void> => {
   for (let press = 0; press < presses; press += 1) {
-    await userEvent.keyboard("{Tab}");
+    await pressTab();
     await pause(QUIET_MS);
   }
 };

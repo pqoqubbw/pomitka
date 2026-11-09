@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { start } from "../src";
 import { contrast } from "../src/rules/contrast";
@@ -95,5 +96,30 @@ describe("pending findings", () => {
     virka.stop();
 
     expect([before, after]).toStrictEqual([["review"], ["certain"]]);
+  });
+});
+
+describe("native controls", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("leaves safari's natively drawn buttons to review and keeps styled ones certain", async () => {
+    document.body.innerHTML = `
+      <button id="native" type="button" style="color: rgb(150 150 150)">native</button>
+      <button id="styled" type="button" style="color: rgb(150 150 150); background: rgb(240 240 240); border: 0">styled</button>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+    const tiers = Object.fromEntries(
+      [...engine.issues.values()].map((issue) => [issue.el.id, issue.tier])
+    );
+
+    engine.stop();
+
+    expect(tiers).toStrictEqual({
+      native: server.browser === "webkit" ? "review" : "certain",
+      styled: "certain",
+    });
   });
 });
