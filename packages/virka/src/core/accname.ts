@@ -5,6 +5,19 @@ type NameState = { unsure: boolean; visited: Set<Node> };
 
 type NameResult = { name: string; unsure: boolean };
 
+type Walk = (
+  el: Element,
+  state: NameState,
+  inTraversal: boolean,
+  inLabelledby: boolean
+) => string;
+
+type Labelled = Element & { labels?: NodeListOf<HTMLLabelElement> | null };
+
+type IdRoot = Node & {
+  getElementById?: (id: string) => HTMLElement | null;
+};
+
 const EMBEDDED_CONTROLS = new Set([
   "textbox",
   "searchbox",
@@ -15,6 +28,29 @@ const EMBEDDED_CONTROLS = new Set([
 ]);
 
 const BLOCK_DISPLAYS = new Set(["inline", "contents"]);
+
+const LABELLED_TAGS: ReadonlySet<string> = new Set([
+  "button",
+  "select",
+  "textarea",
+  "meter",
+  "progress",
+  "output",
+]);
+
+const isLabelled = (el: Element): el is Labelled => "labels" in el;
+
+const isInputLike = (el: Element): el is HTMLInputElement => "type" in el;
+
+const isTable = (el: Element): el is HTMLTableElement => "caption" in el;
+
+const isIdRoot = (node: Node): node is IdRoot => "getElementById" in node;
+
+const isTextNode = (node: Node): node is Text =>
+  node.nodeType === Node.TEXT_NODE;
+
+const isElementNode = (node: Node): node is Element =>
+  node.nodeType === Node.ELEMENT_NODE;
 
 const hiddenForName = (el: Element) => isAriaHidden(el) || !isRendered(el);
 
@@ -29,16 +65,16 @@ const pseudoText = (
     return "";
   }
 
-  const alt = /\/\s*"((?:[^"\\]|\\.)*)"\s*$/.exec(content);
+  const alt = /\/\s*"(?<value>(?:[^"\\]|\\.)*)"\s*$/u.exec(content);
 
   if (alt) {
-    return alt[1] ?? "";
+    return alt.groups?.value ?? "";
   }
 
-  const plain = /^"((?:[^"\\]|\\.)*)"$/.exec(content);
+  const plain = /^"(?<value>(?:[^"\\]|\\.)*)"$/u.exec(content);
 
   if (plain) {
-    return plain[1] ?? "";
+    return plain.groups?.value ?? "";
   }
 
   state.unsure = true;
@@ -83,91 +119,85 @@ const childNodesOf = (el: Element, state: NameState): Node[] => {
     return el.assignedNodes({ flatten: true });
   }
 
-  if (
-    el.localName.includes("-") &&
-    !el.shadowRoot &&
-    customElements.get(el.localName)
-  ) {
+  if (el.localName.includes("-") && customElements.get(el.localName)) {
     state.unsure = true;
   }
 
   return [...el.childNodes];
 };
 
-const contentName = (el: Element, state: NameState, inLabelledby: boolean) => {
-  let text = pseudoText(el, "::before", state);
+const labelsName = (el: Element, state: NameState, walk: Walk): string => {
+  const labels = isLabelled(el) ? el.labels : undefined;
 
-  for (const child of childNodesOf(el, state)) {
-    if (child.nodeType === Node.TEXT_NODE) {
-      text += (child as Text).data;
-      continue;
-    }
-
-    if (child.nodeType !== Node.ELEMENT_NODE) {
-      continue;
-    }
-
-    const element = child as Element;
-    const part = compute(element, state, true, inLabelledby);
-    const { display } = getComputedStyle(element);
-
-    text += BLOCK_DISPLAYS.has(display) ? part : ` ${part} `;
-  }
-
-  return text + pseudoText(el, "::after", state);
-};
-
-const labelsName = (el: Element, state: NameState) => {
-  const { labels } = el as HTMLInputElement;
-
-  if (!labels?.length) {
+  if (labels === undefined || labels === null || labels.length === 0) {
     return "";
   }
 
-  return [...labels]
-    .map((label) => compute(label, state, true, true))
-    .join(" ");
+  return [...labels].map((label) => walk(label, state, true, true)).join(" ");
 };
 
-const nativeName = (el: Element, state: NameState) => {
+const buttonName = (
+  el: HTMLInputElement,
+  type: string,
+  state: NameState,
+  walk: Walk
+): string => {
+  const labelled = labelsName(el, state, walk).trim();
+
+  if (labelled) {
+    return labelled;
+  }
+
+  if (el.hasAttribute("value")) {
+    return el.value;
+  }
+
+  if (type === "submit") {
+    return "Submit";
+  }
+
+  if (type === "reset") {
+    return "Reset";
+  }
+
+  return "";
+};
+
+const inputName = (el: Element, state: NameState, walk: Walk): string => {
+  if (!isInputLike(el)) {
+    return labelsName(el, state, walk);
+  }
+
+  const { type } = el;
+
+  if (type === "button" || type === "submit" || type === "reset") {
+    return buttonName(el, type, state, walk);
+  }
+
+  if (type === "image") {
+    return el.getAttribute("alt") ?? el.getAttribute("value") ?? "Submit";
+  }
+
+  return labelsName(el, state, walk);
+};
+
+const tableCaption = (el: Element): string => {
+  if (!isTable(el)) {
+    return "";
+  }
+
+  return el.caption?.textContent ?? "";
+};
+
+const nativeName = (el: Element, state: NameState, walk: Walk): string => {
   const tag = el.localName;
 
   if (tag === "input") {
-    const input = el as HTMLInputElement;
-    const { type } = input;
-
-    if (type === "button" || type === "submit" || type === "reset") {
-      const labelled = labelsName(el, state).trim();
-
-      if (labelled) {
-        return labelled;
-      }
-
-      if (input.hasAttribute("value")) {
-        return input.value;
-      }
-
-      return type === "submit" ? "Submit" : type === "reset" ? "Reset" : "";
-    }
-
-    if (type === "image") {
-      return (
-        input.getAttribute("alt") ?? input.getAttribute("value") ?? "Submit"
-      );
-    }
-
-    return labelsName(el, state);
+    return inputName(el, state, walk);
   }
 
-  if (
-    tag === "button" ||
-    tag === "select" ||
-    tag === "textarea" ||
-    tag === "meter" ||
-    tag === "progress" ||
-    tag === "output"
-  ) {
-    return labelsName(el, state);
+  if (LABELLED_TAGS.has(tag)) {
+    return labelsName(el, state, walk);
   }
 
   if (tag === "img" || tag === "area") {
@@ -187,7 +217,73 @@ const nativeName = (el: Element, state: NameState) => {
   }
 
   if (tag === "table") {
-    return (el as HTMLTableElement).caption?.textContent ?? "";
+    return tableCaption(el);
+  }
+
+  return "";
+};
+
+const contentName = (
+  el: Element,
+  state: NameState,
+  inLabelledby: boolean,
+  walk: Walk
+): string => {
+  let text = pseudoText(el, "::before", state);
+
+  for (const child of childNodesOf(el, state)) {
+    if (isTextNode(child)) {
+      text += child.data;
+
+      continue;
+    }
+
+    if (!isElementNode(child)) {
+      continue;
+    }
+
+    const part = walk(child, state, true, inLabelledby);
+    const { display } = getComputedStyle(child);
+
+    text += BLOCK_DISPLAYS.has(display) ? part : ` ${part} `;
+  }
+
+  return text + pseudoText(el, "::after", state);
+};
+
+const lookupById = (root: Node, id: string): Element | null => {
+  const found = isIdRoot(root) ? root.getElementById?.(id) : undefined;
+
+  return found ?? document.querySelector(`#${id}`);
+};
+
+const labelledbyName = (el: Element, state: NameState, walk: Walk): string => {
+  const labelledby = el.getAttribute("aria-labelledby");
+
+  if (labelledby === null || labelledby === "") {
+    return "";
+  }
+
+  const root = el.getRootNode();
+  const parts = labelledby
+    .trim()
+    .split(/\s+/u)
+    .map((id) => lookupById(root, id))
+    .filter((node): node is HTMLElement => node !== null)
+    .map((node) => walk(node, state, true, true));
+
+  return parts.join(" ").trim();
+};
+
+const fallbackName = (el: Element): string => {
+  const title = el.getAttribute("title")?.trim();
+
+  if (title !== undefined && title !== "") {
+    return title;
+  }
+
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+    return el.getAttribute("placeholder")?.trim() ?? "";
   }
 
   return "";
@@ -209,22 +305,11 @@ const compute = (
     return "";
   }
 
-  const labelledby = el.getAttribute("aria-labelledby");
+  if (!inLabelledby) {
+    const labelled = labelledbyName(el, state, compute);
 
-  if (labelledby && !inLabelledby) {
-    const root = el.getRootNode() as Document | ShadowRoot;
-    const parts = labelledby
-      .trim()
-      .split(/\s+/)
-      .map(
-        (id) => root.getElementById?.(id) ?? document.querySelector(`#${id}`)
-      )
-      .filter((node): node is HTMLElement => node !== null)
-      .map((node) => compute(node, state, true, true));
-    const joined = parts.join(" ").trim();
-
-    if (joined) {
-      return joined;
+    if (labelled) {
+      return labelled;
     }
   }
 
@@ -236,12 +321,12 @@ const compute = (
 
   const label = el.getAttribute("aria-label")?.trim();
 
-  if (label) {
+  if (label !== undefined && label !== "") {
     return label;
   }
 
   if (role !== "presentation" && role !== "none") {
-    const native = nativeName(el, state).trim();
+    const native = nativeName(el, state, compute).trim();
 
     if (native) {
       return native;
@@ -249,29 +334,19 @@ const compute = (
   }
 
   if (inTraversal || NAME_FROM_CONTENT.has(role)) {
-    const content = contentName(el, state, inLabelledby);
+    const content = contentName(el, state, inLabelledby, compute);
 
     if (content.trim()) {
       return content;
     }
   }
 
-  const title = el.getAttribute("title")?.trim();
-
-  if (title) {
-    return title;
-  }
-
-  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-    return el.getAttribute("placeholder")?.trim() ?? "";
-  }
-
-  return "";
+  return fallbackName(el);
 };
 
 const accessibleName = (el: Element): NameResult => {
   const state: NameState = { unsure: false, visited: new Set() };
-  const name = compute(el, state, false, false).replaceAll(/\s+/g, " ").trim();
+  const name = compute(el, state, false, false).replaceAll(/\s+/gu, " ").trim();
 
   return { name, unsure: state.unsure };
 };

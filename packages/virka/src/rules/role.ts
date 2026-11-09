@@ -5,9 +5,9 @@ import type { Evidence, Finding, Issue, Fix, Rule } from "../types";
 const WHITESPACE = /\s+/u;
 
 const check = (el: Element): Finding | null => {
-  const raw = el.getAttribute("role")?.trim();
+  const raw = el.getAttribute("role")?.trim() ?? "";
 
-  if (!raw) {
+  if (raw === "") {
     return null;
   }
 

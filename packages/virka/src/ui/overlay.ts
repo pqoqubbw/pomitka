@@ -1,3 +1,4 @@
+import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
 
 type Shown = {
@@ -73,6 +74,21 @@ type Region = { left: number; top: number; right: number; bottom: number };
 
 type Candidate = { name: string; box: Box };
 
+type Placed = { group: Shown; layer: Layer };
+
+type Walk = {
+  chain: Element[];
+  fixed: boolean;
+  loose: boolean;
+  sticky: Element | null;
+  z: number;
+};
+
+type TimelineCtor = new (options: {
+  source: Element;
+  axis: string;
+}) => AnimationTimeline;
+
 const PALETTE = {
   certain: {
     fill: "rgba(229, 72, 77, 0.04)",
@@ -133,9 +149,17 @@ const HAS_TIMELINE =
   typeof (globalThis as { ScrollTimeline?: unknown }).ScrollTimeline ===
   "function";
 
+const required = <T>(value: T | null | undefined): T => {
+  if (value === null || value === undefined) {
+    throw new TypeError("virka: missing value");
+  }
+
+  return value;
+};
+
 const makeSurface = (canvas: HTMLCanvasElement): Surface => ({
   canvas,
-  ctx: canvas.getContext("2d") as CanvasRenderingContext2D,
+  ctx: required(canvas.getContext("2d")),
   dpr: 0,
   height: 0,
   pinTop: null,
@@ -196,8 +220,19 @@ const unionOf = (boxes: Box[], dx: number, dy: number): Region => {
   return { bottom, left, right, top };
 };
 
-const pushTextRects = (node: Node, region: Region, out: DOMRect[]) => {
-  if (!(node as Text).data.trim()) {
+const isText = (node: Node): node is Text => node.nodeType === Node.TEXT_NODE;
+
+const isElement = (node: Node): node is Element =>
+  node.nodeType === Node.ELEMENT_NODE;
+
+const siblingElement = (el: Element, forward: boolean) =>
+  forward ? el.nextElementSibling : el.previousElementSibling;
+
+const siblingNode = (node: Node, forward: boolean) =>
+  forward ? node.nextSibling : node.previousSibling;
+
+const pushTextRects = (node: Text, region: Region, out: DOMRect[]) => {
+  if (!node.data.trim()) {
     return;
   }
 
@@ -206,7 +241,9 @@ const pushTextRects = (node: Node, region: Region, out: DOMRect[]) => {
   range.selectNodeContents(node);
 
   for (const r of range.getClientRects()) {
-    if (overlaps(r, region)) out.push(r);
+    if (overlaps(r, region)) {
+      out.push(r);
+    }
   }
 };
 
@@ -234,21 +271,24 @@ const collectObstacles = (
 
   const walker = document.createTreeWalker(
     el,
-    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT
+    NodeFilter.SHOW_ELEMENT + NodeFilter.SHOW_TEXT
   );
+  let remaining = budget;
 
   for (
     let node = walker.nextNode();
-    node && budget > 0;
-    node = walker.nextNode(), budget--
+    node && remaining > 0;
+    node = walker.nextNode()
   ) {
-    if (node.nodeType === Node.TEXT_NODE) {
+    remaining -= 1;
+
+    if (isText(node)) {
       pushTextRects(node, region, out);
     } else if (
-      SOLID.has((node as Element).localName) ||
-      (node as Element).matches(CONTROLS)
+      isElement(node) &&
+      (SOLID.has(node.localName) || node.matches(CONTROLS))
     ) {
-      const r = (node as Element).getBoundingClientRect();
+      const r = node.getBoundingClientRect();
 
       if (overlaps(r, region)) {
         out.push(r);
@@ -257,50 +297,65 @@ const collectObstacles = (
   }
 };
 
+const collectSiblings = (
+  owner: Element,
+  forward: boolean,
+  region: Region,
+  out: DOMRect[]
+) => {
+  let sibling = siblingElement(owner, forward);
+
+  for (let count = 0; sibling && count < 40; count += 1) {
+    const r = sibling.getBoundingClientRect();
+
+    if (r.width || r.height) {
+      if (!forward && r.bottom < region.top - 48) {
+        break;
+      }
+
+      if (forward && r.top > region.bottom + 48) {
+        break;
+      }
+
+      collectObstacles(sibling, region, out);
+    }
+
+    sibling = siblingElement(sibling, forward);
+  }
+};
+
+const collectTexts = (
+  owner: Node,
+  forward: boolean,
+  region: Region,
+  out: DOMRect[]
+) => {
+  let text = siblingNode(owner, forward);
+
+  for (let count = 0; text && count < 80; count += 1) {
+    if (isText(text)) {
+      pushTextRects(text, region, out);
+    }
+
+    text = siblingNode(text, forward);
+  }
+};
+
 const obstaclesNear = (owner: Element, region: Region) => {
   const out: DOMRect[] = [];
 
   for (const child of owner.childNodes) {
-    if (child.nodeType === Node.TEXT_NODE) pushTextRects(child, region, out);
+    if (isText(child)) {
+      pushTextRects(child, region, out);
+    }
   }
 
   let node: Element | null = owner;
 
-  for (let level = 0; level < 4 && node && node !== document.body; level++) {
+  for (let level = 0; level < 4 && node && node !== document.body; level += 1) {
     for (const forward of [false, true]) {
-      let sibling = forward
-        ? node.nextElementSibling
-        : node.previousElementSibling;
-
-      for (let count = 0; sibling && count < 40; count++) {
-        const r = sibling.getBoundingClientRect();
-
-        if (r.width || r.height) {
-          if (!forward && r.bottom < region.top - 48) {
-            break;
-          }
-
-          if (forward && r.top > region.bottom + 48) {
-            break;
-          }
-
-          collectObstacles(sibling, region, out);
-        }
-
-        sibling = forward
-          ? sibling.nextElementSibling
-          : sibling.previousElementSibling;
-      }
-
-      let text = forward ? node.nextSibling : node.previousSibling;
-
-      for (let count = 0; text && count < 80; count++) {
-        if (text.nodeType === Node.TEXT_NODE) {
-          pushTextRects(text, region, out);
-        }
-
-        text = forward ? text.nextSibling : text.previousSibling;
-      }
+      collectSiblings(node, forward, region, out);
+      collectTexts(node, forward, region, out);
     }
 
     node = node.parentElement;
@@ -336,20 +391,142 @@ const zOf = (style: CSSStyleDeclaration) => {
     return null;
   }
 
-  const z = Number.parseInt(style.zIndex, 10);
+  const z = Math.trunc(Number(style.zIndex));
 
   return Number.isNaN(z) ? null : z;
 };
 
+const takeZ = (walk: Walk, style: CSSStyleDeclaration) => {
+  const z = zOf(style);
+
+  if (z !== null) {
+    walk.z = z;
+  }
+};
+
+const isTransformed = (style: CSSStyleDeclaration) =>
+  style.transform !== "none" || style.filter !== "none";
+
+const visitFixed = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
+  walk.fixed = true;
+
+  if (walk.sticky) {
+    walk.loose = true;
+  }
+
+  if (isTransformed(style)) {
+    walk.loose = true;
+  }
+
+  let up = node.parentElement;
+
+  while (up && up !== document.documentElement) {
+    const upStyle = getComputedStyle(up);
+
+    takeZ(walk, upStyle);
+
+    if (isTransformed(upStyle) || upStyle.contain.includes("paint")) {
+      walk.loose = true;
+    }
+
+    up = up.parentElement;
+  }
+};
+
+const visitSticky = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
+  if (walk.sticky || walk.chain.length > 0) {
+    walk.loose = true;
+  }
+
+  walk.sticky ??= node;
+
+  const parent = node.parentElement;
+  const parentDisplay = parent ? getComputedStyle(parent).display : "block";
+
+  if (parentDisplay.includes("grid") || parentDisplay === "contents") {
+    walk.loose = true;
+  }
+
+  if (style.top === "auto" || style.bottom !== "auto") {
+    walk.loose = true;
+  }
+};
+
+const walkChain = (el: Element) => {
+  const walk: Walk = {
+    chain: [],
+    fixed: false,
+    loose: false,
+    sticky: null,
+    z: 0,
+  };
+
+  for (
+    let node: Element | null = el;
+    node && node !== document.documentElement;
+    node = node.parentElement
+  ) {
+    const style = getComputedStyle(node);
+
+    takeZ(walk, style);
+
+    if (node === document.body) {
+      if (scrollable(node, style)) {
+        walk.chain.unshift(node);
+      }
+
+      break;
+    }
+
+    if (style.position === "fixed") {
+      visitFixed(node, style, walk);
+
+      break;
+    }
+
+    if (style.position === "sticky") {
+      visitSticky(node, style, walk);
+    } else if (walk.sticky && clips(style)) {
+      walk.loose = true;
+    }
+
+    if (node !== el && scrollable(node, style)) {
+      if (walk.sticky) {
+        walk.loose = true;
+      }
+
+      walk.chain.unshift(node);
+    }
+  }
+
+  return walk;
+};
+
 const radiusOf = (el: Element, w: number, h: number) => {
   const raw = getComputedStyle(el).borderTopLeftRadius.split(" ")[0] ?? "";
-  const value = Number.parseFloat(raw);
+  const value = leadingNumber(raw);
 
   if (!Number.isFinite(value)) {
     return 0;
   }
 
   return raw.endsWith("%") ? (value / 100) * Math.min(w, h) : value;
+};
+
+const clipCss = (kind: Kind) => {
+  if (kind === "scroller") {
+    return "position:absolute;overflow:hidden;";
+  }
+
+  if (kind === "sticky") {
+    return "position:absolute;display:flow-root;";
+  }
+
+  if (kind === "fixed" || kind === "loose" || kind === "top") {
+    return "position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;";
+  }
+
+  return "position:absolute;left:0;top:0;";
 };
 
 const labelBoxes = (
@@ -365,8 +542,8 @@ const labelBoxes = (
 
   if (box.h >= 30 && box.w >= w + 12) {
     list.push({
+      box: { h: LABEL_H, w, x: box.x + 4, y: box.y + 4 },
       name: "inside",
-      box: { x: box.x + 4, y: box.y + 4, w, h: LABEL_H },
     });
   }
 
@@ -377,13 +554,13 @@ const labelBoxes = (
 
   if (box.h <= 34) {
     list.push({
-      name: "beside",
       box: {
+        h: LABEL_H,
+        w,
         x: box.x + box.w + outset + GAP,
         y: box.y + box.h / 2 - LABEL_H / 2,
-        w,
-        h: LABEL_H,
       },
+      name: "beside",
     });
   }
 
@@ -393,22 +570,250 @@ const labelBoxes = (
       name: "below",
     },
     {
+      box: { h: LABEL_H, w, x: box.x + box.w + outset - w - indent, y: above },
       name: "above-end",
-      box: { x: box.x + box.w + outset - w - indent, y: above, w, h: LABEL_H },
+    },
+    {
+      box: { h: LABEL_H, w, x: box.x + box.w + outset - w - indent, y: below },
+      name: "below-end",
     }
   );
-
-  list.push({
-    box: { h: LABEL_H, w, x: box.x + box.w + outset - w - indent, y: below },
-    name: "below-end",
-  });
 
   return list;
 };
 
+const growRegion = (region: Region | undefined, r: DOMRect): Region => {
+  if (!region) {
+    return { bottom: r.bottom, left: r.left, right: r.right, top: r.top };
+  }
+
+  return {
+    bottom: Math.max(region.bottom, r.bottom),
+    left: Math.min(region.left, r.left),
+    right: Math.max(region.right, r.right),
+    top: Math.min(region.top, r.top),
+  };
+};
+
+const itemSignature = (item: Item, hovered: Set<Element>) =>
+  `${Math.trunc(item.box.x)},${Math.trunc(item.box.y)},${Math.trunc(item.box.w)},${Math.trunc(item.box.h)},${item.group.tier},${item.group.active},${hovered.has(item.group.el)},${item.group.text}`;
+
+const cellKey = (cx: number, cy: number) => (cy + 512) * 8192 + cx + 512;
+
+const cellsOf = (b: Box) => {
+  const keys: number[] = [];
+
+  for (
+    let cx = Math.floor(b.x / CELL);
+    cx <= Math.floor((b.x + b.w) / CELL);
+    cx += 1
+  ) {
+    for (
+      let cy = Math.floor(b.y / CELL);
+      cy <= Math.floor((b.y + b.h) / CELL);
+      cy += 1
+    ) {
+      keys.push(cellKey(cx, cy));
+    }
+  }
+
+  return keys;
+};
+
+const rank = (tier: Shown["tier"]) => {
+  if (tier === "certain") {
+    return 0;
+  }
+
+  if (tier === "review") {
+    return 1;
+  }
+
+  return 2;
+};
+
+const orderItems = (items: Item[], hover: Set<Element>) =>
+  items.toSorted((a, b) => {
+    if (a.group.active !== b.group.active) {
+      return a.group.active ? -1 : 1;
+    }
+
+    const ha = hover.has(a.group.el);
+
+    if (ha !== hover.has(b.group.el)) {
+      return ha ? -1 : 1;
+    }
+
+    return (
+      rank(a.group.tier) - rank(b.group.tier) ||
+      a.box.y - b.box.y ||
+      a.box.x - b.box.x
+    );
+  });
+
+const syncKeyframes = (layer: Layer) => {
+  const s = required(layer.source);
+  const maxY = Math.max(0, s.scrollHeight - s.clientHeight);
+  const maxX = Math.max(0, s.scrollWidth - s.clientWidth);
+
+  if (maxY === layer.max.y && maxX === layer.max.x) {
+    return;
+  }
+
+  layer.max = { x: maxX, y: maxY };
+
+  const [y, x] = layer.animations;
+  const yEffect = y?.effect;
+
+  if (yEffect instanceof KeyframeEffect) {
+    yEffect.setKeyframes([
+      { transform: "translateY(0px)" },
+      { transform: `translateY(${-maxY}px)` },
+    ]);
+  }
+
+  const xEffect = x?.effect;
+
+  if (xEffect instanceof KeyframeEffect) {
+    xEffect.setKeyframes([
+      { transform: "translateX(0px)" },
+      { transform: `translateX(${-maxX}px)` },
+    ]);
+  }
+};
+
+const documentHeight = () => {
+  const { body } = document;
+  const margin = leadingNumber(getComputedStyle(body).marginBottom) || 0;
+
+  return Math.max(
+    innerHeight,
+    body.scrollHeight,
+    Math.ceil(body.getBoundingClientRect().bottom + scrollY + margin)
+  );
+};
+
+const inTopLayer = (el: Element) => {
+  const dialog = el.closest("dialog");
+
+  if (dialog?.matches(":modal") === true) {
+    return true;
+  }
+
+  const popover = el.closest("[popover]");
+
+  return popover?.matches(":popover-open") ?? false;
+};
+
+const origin = (layer: Layer): { x: number; y: number } => {
+  if (layer.kind === "page" || layer.kind === "raised") {
+    const r = required(layer.host).inner.getBoundingClientRect();
+
+    return { x: r.left, y: r.top };
+  }
+
+  if (layer.kind === "sticky" && layer.sticky) {
+    const r = layer.sticky.getBoundingClientRect();
+
+    return { x: r.left, y: r.top };
+  }
+
+  if (layer.kind === "scroller" && layer.source) {
+    const s = layer.source;
+    const r = s.getBoundingClientRect();
+
+    return {
+      x: r.left + s.clientLeft - s.scrollLeft,
+      y: r.top + s.clientTop - s.scrollTop,
+    };
+  }
+
+  return { x: 0, y: 0 };
+};
+
+const placeScroller = (layer: Layer) => {
+  const s = required(layer.source);
+
+  if (layer.parent) {
+    const r = s.getBoundingClientRect();
+    const o = origin(layer.parent);
+    const left = r.left + s.clientLeft - o.x;
+    const top = r.top + s.clientTop - o.y;
+
+    layer.clip.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${s.clientWidth}px;height:${s.clientHeight}px;overflow:hidden;`;
+  }
+
+  syncKeyframes(layer);
+
+  if (!HAS_TIMELINE) {
+    layer.content.style.transform = `translate(${-s.scrollLeft}px, ${-s.scrollTop}px)`;
+  }
+};
+
+const bandFor = (layer: Layer) => {
+  if (layer.kind === "page" || layer.kind === "raised") {
+    const total = documentHeight();
+    const height = Math.min(total, innerHeight * BAND);
+    const top = Math.round(
+      Math.min(
+        Math.max(0, total - height),
+        Math.max(0, scrollY - (height - innerHeight) / 2)
+      )
+    );
+
+    return { height, top };
+  }
+
+  if (layer.kind === "scroller" && layer.source) {
+    const s = layer.source;
+    const view = s.clientHeight;
+    const height = Math.min(s.scrollHeight, view * 4);
+    const top = Math.round(
+      Math.min(
+        Math.max(0, s.scrollHeight - height),
+        Math.max(0, s.scrollTop - (height - view) / 2)
+      )
+    );
+
+    return { height, top };
+  }
+
+  return { height: innerHeight, top: 0 };
+};
+
+const covers = (layer: Layer) => {
+  if (layer.bandTop < 0) {
+    return false;
+  }
+
+  const page = layer.kind === "page" || layer.kind === "raised";
+  const s = required(layer.source);
+  const view = page ? innerHeight : s.clientHeight;
+  const total = page ? documentHeight() : s.scrollHeight;
+  const top = page ? scrollY : s.scrollTop;
+  const slack = view * 0.15;
+  const atTop = layer.bandTop === 0;
+  const atBottom = layer.bandTop + layer.bandHeight >= total - 1;
+
+  return (
+    (atTop || top >= layer.bandTop + slack) &&
+    (atBottom || top + view <= layer.bandTop + layer.bandHeight - slack)
+  );
+};
+
+const isTimelineCtor = (value: unknown): value is TimelineCtor =>
+  typeof value === "function";
+
+const timelineCtor = (): TimelineCtor | null => {
+  const value: unknown = (globalThis as { ScrollTimeline?: unknown })
+    .ScrollTimeline;
+
+  return isTimelineCtor(value) ? value : null;
+};
+
 const createOverlay = (shadow: ShadowRoot): Overlay => {
   const scroller = document.scrollingElement ?? document.documentElement;
-  const panelHost = shadow.host as HTMLElement;
+  const panelHost = shadow.host;
   const topRoot = div("position:fixed;inset:0;pointer-events:none;");
 
   shadow.prepend(topRoot);
@@ -461,48 +866,13 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       return;
     }
 
-    host.users--;
+    host.users -= 1;
 
     if (host.users <= 0) {
       host.el.remove();
       hosts.delete(host.key);
     }
   };
-
-  const io = new IntersectionObserver(
-    (entries) => {
-      let changed = false;
-
-      for (const entry of entries) {
-        const was = visible.has(entry.target);
-
-        if (entry.isIntersecting) {
-          visible.add(entry.target);
-        } else {
-          visible.delete(entry.target);
-        }
-
-        if (was !== entry.isIntersecting) {
-          changed = true;
-        }
-      }
-
-      if (!changed) {
-        return;
-      }
-
-      for (const entry of entries) {
-        const layer = frames.get(entry.target);
-
-        if (layer && (layer.kind === "page" || layer.kind === "raised")) {
-          layer.dirty = true;
-        }
-      }
-
-      request();
-    },
-    { rootMargin: "100% 0px 100% 0px" }
-  );
 
   const measure = (ctx: CanvasRenderingContext2D, text: string) => {
     let w = widths.get(text);
@@ -516,18 +886,12 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   };
 
   const scrollWith = (source: Element, layer: Layer) => {
-    if (!HAS_TIMELINE) {
+    const Timeline = timelineCtor();
+
+    if (!Timeline) {
       return;
     }
 
-    const Timeline = (
-      globalThis as unknown as {
-        ScrollTimeline: new (o: {
-          source: Element;
-          axis: string;
-        }) => AnimationTimeline;
-      }
-    ).ScrollTimeline;
     const inner = div("position:absolute;left:0;top:0;");
 
     layer.content.append(inner);
@@ -538,7 +902,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         {
           easing: "linear",
           fill: "both",
-          timeline: new Timeline({ source, axis: "y" }),
+          timeline: new Timeline({ axis: "y", source }),
         }
       ),
       inner.animate(
@@ -546,7 +910,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         {
           easing: "linear",
           fill: "both",
-          timeline: new Timeline({ source, axis: "x" }),
+          timeline: new Timeline({ axis: "x", source }),
         }
       ),
     ];
@@ -571,19 +935,11 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       container = topRoot;
     } else {
       host = hostFor(kind === "fixed" || kind === "loose", z);
-      host.users++;
+      host.users += 1;
       container = host.inner;
     }
 
-    const clip = div(
-      kind === "scroller"
-        ? "position:absolute;overflow:hidden;"
-        : kind === "sticky"
-          ? "position:absolute;display:flow-root;"
-          : kind === "fixed" || kind === "loose" || kind === "top"
-            ? "position:absolute;left:0;top:0;right:0;bottom:0;overflow:hidden;"
-            : "position:absolute;left:0;top:0;"
-    );
+    const clip = div(clipCss(kind));
     const content = div(
       kind === "sticky" ? "position:sticky;" : "position:absolute;left:0;top:0;"
     );
@@ -643,16 +999,37 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     z: number
   ) => layers.get(key) ?? makeLayer(kind, key, parent, source, sticky, z);
 
-  const inTopLayer = (el: Element) => {
-    const dialog = el.closest("dialog");
-
-    if (dialog?.matches(":modal")) {
-      return true;
+  const pickLayer = (walk: Walk): Layer => {
+    if (walk.loose) {
+      return get("loose", "loose", null, null, null, 2_147_483_646);
     }
 
-    const popover = el.closest("[popover]");
+    if (walk.sticky) {
+      return get(
+        "sticky",
+        walk.sticky,
+        null,
+        null,
+        walk.sticky,
+        Math.max(walk.z, 1)
+      );
+    }
 
-    return popover?.matches(":popover-open") ?? false;
+    let layer: Layer;
+
+    if (walk.fixed) {
+      layer = get("fixed", `fixed:${walk.z}`, null, null, null, walk.z);
+    } else if (walk.z > 0) {
+      layer = get("raised", `raised:${walk.z}`, null, scroller, null, walk.z);
+    } else {
+      layer = get("page", "page", null, scroller, null, 0);
+    }
+
+    for (const source of walk.chain) {
+      layer = get("scroller", source, layer, source, null, 0);
+    }
+
+    return layer;
   };
 
   const layerFor = (el: Element): Layer => {
@@ -670,156 +1047,11 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       return layer;
     }
 
-    const chain: Element[] = [];
-    let fixed = false;
-    let loose = false;
-    let sticky: Element | null = null;
-    let z = 0;
-
-    for (
-      let node: Element | null = el;
-      node && node !== document.documentElement;
-      node = node.parentElement
-    ) {
-      const style = getComputedStyle(node);
-      const nodeZ = zOf(style);
-
-      if (nodeZ !== null) {
-        z = nodeZ;
-      }
-
-      if (node === document.body) {
-        if (scrollable(node, style)) {
-          chain.unshift(node);
-        }
-
-        break;
-      }
-
-      if (style.position === "fixed") {
-        fixed = true;
-
-        if (sticky) {
-          loose = true;
-        }
-
-        if (style.transform !== "none" || style.filter !== "none") {
-          loose = true;
-        }
-
-        let up = node.parentElement;
-
-        while (up && up !== document.documentElement) {
-          const upStyle = getComputedStyle(up);
-          const upZ = zOf(upStyle);
-
-          if (upZ !== null) {
-            z = upZ;
-          }
-
-          if (
-            upStyle.transform !== "none" ||
-            upStyle.filter !== "none" ||
-            upStyle.contain.includes("paint")
-          ) {
-            loose = true;
-          }
-
-          up = up.parentElement;
-        }
-
-        break;
-      }
-
-      if (style.position === "sticky") {
-        if (sticky || chain.length) {
-          loose = true;
-        }
-
-        sticky ??= node;
-        const parent = node.parentElement;
-        const parentDisplay = parent
-          ? getComputedStyle(parent).display
-          : "block";
-
-        if (parentDisplay.includes("grid") || parentDisplay === "contents") {
-          loose = true;
-        }
-
-        if (style.top === "auto" || style.bottom !== "auto") {
-          loose = true;
-        }
-      } else if (sticky && clips(style)) {
-        loose = true;
-      }
-
-      if (node !== el && scrollable(node, style)) {
-        if (sticky) {
-          loose = true;
-        }
-
-        chain.unshift(node);
-      }
-    }
-
-    let layer: Layer;
-
-    if (loose) {
-      layer = get("loose", "loose", null, null, null, 2147483646);
-    } else if (sticky) {
-      layer = get("sticky", sticky, null, null, sticky, Math.max(z, 1));
-    } else {
-      layer = fixed
-        ? get("fixed", `fixed:${z}`, null, null, null, z)
-        : z > 0
-          ? get("raised", `raised:${z}`, null, scroller, null, z)
-          : get("page", "page", null, scroller, null, 0);
-
-      for (const source of chain) {
-        layer = get("scroller", source, layer, source, null, 0);
-      }
-    }
+    const layer = pickLayer(walkChain(el));
 
     frames.set(el, layer);
 
     return layer;
-  };
-
-  const documentHeight = () => {
-    const { body } = document;
-    const margin = Number.parseFloat(getComputedStyle(body).marginBottom) || 0;
-
-    return Math.max(
-      innerHeight,
-      body.scrollHeight,
-      Math.ceil(body.getBoundingClientRect().bottom + scrollY + margin)
-    );
-  };
-
-  const origin = (layer: Layer): { x: number; y: number } => {
-    if (layer.kind === "page" || layer.kind === "raised") {
-      const r = (layer.host as Host).inner.getBoundingClientRect();
-
-      return { x: r.left, y: r.top };
-    }
-
-    if (layer.kind === "sticky" && layer.sticky) {
-      const r = layer.sticky.getBoundingClientRect();
-
-      return { x: r.left, y: r.top };
-    }
-
-    if (layer.kind === "scroller" && layer.source) {
-      const s = layer.source;
-      const r = s.getBoundingClientRect();
-
-      return {
-        x: r.left + s.clientLeft - s.scrollLeft,
-        y: r.top + s.clientTop - s.scrollTop,
-      };
-    }
-
-    return { x: 0, y: 0 };
   };
 
   const naturalTop = (el: Element, rect: DOMRect, inset: number) => {
@@ -837,14 +1069,14 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       return known;
     }
 
-    const parent = el.parentElement as Element;
+    const parent = required(el.parentElement);
     const p = getComputedStyle(parent);
-    const margin = Number.parseFloat(getComputedStyle(el).marginTop) || 0;
+    const margin = leadingNumber(getComputedStyle(el).marginTop) || 0;
     const contentTop =
       parent.getBoundingClientRect().top +
       scrollY +
       parent.clientTop +
-      (Number.parseFloat(p.paddingTop) || 0);
+      (leadingNumber(p.paddingTop) || 0);
     const row =
       p.display.includes("flex") && !p.flexDirection.startsWith("column");
     const prev = el.previousElementSibling;
@@ -853,31 +1085,30 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       return contentTop + margin;
     }
 
-    const prevMargin =
-      Number.parseFloat(getComputedStyle(prev).marginBottom) || 0;
+    const prevMargin = leadingNumber(getComputedStyle(prev).marginBottom) || 0;
     const gap = p.display.includes("flex")
-      ? prevMargin + margin + (Number.parseFloat(p.rowGap) || 0)
+      ? prevMargin + margin + (leadingNumber(p.rowGap) || 0)
       : Math.max(margin, prevMargin);
 
     return prev.getBoundingClientRect().bottom + scrollY + gap;
   };
 
   const placeSticky = (layer: Layer, extent: Region) => {
-    const el = layer.sticky as Element;
-    const parent = el.parentElement as Element;
+    const el = required(layer.sticky);
+    const parent = required(el.parentElement);
     const style = getComputedStyle(el);
     const p = getComputedStyle(parent);
     const pr = parent.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    const inset = Number.parseFloat(style.top) || 0;
-    const padTop = Number.parseFloat(p.paddingTop) || 0;
-    const padLeft = Number.parseFloat(p.paddingLeft) || 0;
+    const inset = leadingNumber(style.top) || 0;
+    const padTop = leadingNumber(p.paddingTop) || 0;
+    const padLeft = leadingNumber(p.paddingLeft) || 0;
     const left = pr.left + scrollX + parent.clientLeft + padLeft;
     const top = pr.top + scrollY + parent.clientTop + padTop;
     const width =
-      parent.clientWidth - padLeft - (Number.parseFloat(p.paddingRight) || 0);
+      parent.clientWidth - padLeft - (leadingNumber(p.paddingRight) || 0);
     const height =
-      parent.clientHeight - padTop - (Number.parseFloat(p.paddingBottom) || 0);
+      parent.clientHeight - padTop - (leadingNumber(p.paddingBottom) || 0);
 
     layer.clip.style.cssText = `position:absolute;display:flow-root;left:${left}px;top:${top}px;width:${width}px;height:${height}px;`;
     const natural = naturalTop(el, r, inset);
@@ -903,99 +1134,6 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     return { width: Math.max(1, maxX - minX) };
   };
 
-  const placeScroller = (layer: Layer) => {
-    const s = layer.source as Element;
-
-    if (layer.parent) {
-      const r = s.getBoundingClientRect();
-      const o = origin(layer.parent);
-      const left = r.left + s.clientLeft - o.x;
-      const top = r.top + s.clientTop - o.y;
-
-      layer.clip.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${s.clientWidth}px;height:${s.clientHeight}px;overflow:hidden;`;
-    }
-
-    syncKeyframes(layer);
-
-    if (!HAS_TIMELINE) {
-      layer.content.style.transform = `translate(${-s.scrollLeft}px, ${-s.scrollTop}px)`;
-    }
-  };
-
-  const syncKeyframes = (layer: Layer) => {
-    const s = layer.source as Element;
-    const maxY = Math.max(0, s.scrollHeight - s.clientHeight);
-    const maxX = Math.max(0, s.scrollWidth - s.clientWidth);
-
-    if (maxY === layer.max.y && maxX === layer.max.x) {
-      return;
-    }
-
-    layer.max = { x: maxX, y: maxY };
-    const [y, x] = layer.animations;
-
-    (y?.effect as KeyframeEffect | undefined)?.setKeyframes([
-      { transform: "translateY(0px)" },
-      { transform: `translateY(${-maxY}px)` },
-    ]);
-
-    (x?.effect as KeyframeEffect | undefined)?.setKeyframes([
-      { transform: "translateX(0px)" },
-      { transform: `translateX(${-maxX}px)` },
-    ]);
-  };
-
-  const bandFor = (layer: Layer) => {
-    if (layer.kind === "page" || layer.kind === "raised") {
-      const total = documentHeight();
-      const height = Math.min(total, innerHeight * BAND);
-      const top = Math.round(
-        Math.min(
-          Math.max(0, total - height),
-          Math.max(0, scrollY - (height - innerHeight) / 2)
-        )
-      );
-
-      return { height, top };
-    }
-
-    if (layer.kind === "scroller" && layer.source) {
-      const s = layer.source;
-      const view = s.clientHeight;
-      const height = Math.min(s.scrollHeight, view * 4);
-      const top = Math.round(
-        Math.min(
-          Math.max(0, s.scrollHeight - height),
-          Math.max(0, s.scrollTop - (height - view) / 2)
-        )
-      );
-
-      return { height, top };
-    }
-
-    return { height: innerHeight, top: 0 };
-  };
-
-  const covers = (layer: Layer) => {
-    if (layer.bandTop < 0) {
-      return false;
-    }
-
-    const page = layer.kind === "page" || layer.kind === "raised";
-    const s = layer.source as Element;
-    const view = page ? innerHeight : s.clientHeight;
-    const total = page ? documentHeight() : s.scrollHeight;
-    const top = page ? scrollY : s.scrollTop;
-    const slack = view * 0.15;
-    const atTop = layer.bandTop === 0;
-    const atBottom = layer.bandTop + layer.bandHeight >= total - 1;
-
-    return (
-      (atTop || top >= layer.bandTop + slack) &&
-      (atBottom || top + view <= layer.bandTop + layer.bandHeight - slack)
-    );
-  };
-
   const paint = (
     s: Surface,
     items: Item[],
@@ -1017,117 +1155,89 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       ctx.roundRect(l - d, t - d, w + d * 2, h + d * 2, r);
     };
 
-    for (const tier of ["ghost", "review", "certain"] as const) {
-      const c = PALETTE[tier];
+    const strokeTiers = () => {
+      for (const tier of ["ghost", "review", "certain"] as const) {
+        const c = PALETTE[tier];
 
+        ctx.beginPath();
+
+        for (const { group, box, radius } of items) {
+          if (group.tier === tier) {
+            path(box, radius, 0, 0);
+          }
+        }
+
+        ctx.fillStyle = c.fill;
+        ctx.fill();
+        ctx.beginPath();
+
+        for (const { group, box, radius } of items) {
+          if (group.tier === tier) {
+            path(box, radius, 0, 1);
+          }
+        }
+
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = c.stroke;
+        ctx.setLineDash(tier === "certain" ? [] : [3, 3]);
+        ctx.stroke();
+      }
+
+      ctx.setLineDash([]);
+    };
+
+    const strokeHighlights = () => {
       ctx.beginPath();
 
       for (const { group, box, radius } of items) {
-        if (group.tier === tier) path(box, radius, 0, 0);
-      }
-
-      ctx.fillStyle = c.fill;
-      ctx.fill();
-      ctx.beginPath();
-
-      for (const { group, box, radius } of items) {
-        if (group.tier === tier) path(box, radius, 0, 1);
-      }
-
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = c.stroke;
-      ctx.setLineDash(tier === "certain" ? [] : [3, 3]);
-      ctx.stroke();
-    }
-
-    ctx.setLineDash([]);
-
-    ctx.beginPath();
-
-    for (const { group, box, radius } of items) {
-      if (group.fresh && !group.active) path(box, radius, 2, 3);
-    }
-
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(229, 72, 77, 0.22)";
-    ctx.stroke();
-
-    ctx.beginPath();
-
-    for (const { group, box, radius } of items) {
-      if (!group.active) {
-        continue;
-      }
-
-      path(box, radius, 2, 2);
-    }
-
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = ACCENT.halo;
-    ctx.stroke();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = ACCENT.stroke;
-    ctx.stroke();
-
-    ctx.beginPath();
-
-    for (const { group, box, radius } of items) {
-      if (!hover.has(group.el) || group.active) {
-        continue;
-      }
-
-      path(box, radius, 2, 1);
-    }
-
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 3]);
-    ctx.strokeStyle = ACCENT.stroke;
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    const order = [...items].sort((a, b) => {
-      if (a.group.active !== b.group.active) {
-        return a.group.active ? -1 : 1;
-      }
-
-      const ha = hover.has(a.group.el);
-
-      if (ha !== hover.has(b.group.el)) {
-        return ha ? -1 : 1;
-      }
-
-      const rank = (t: Shown["tier"]) =>
-        t === "certain" ? 0 : t === "review" ? 1 : 2;
-
-      return (
-        rank(a.group.tier) - rank(b.group.tier) ||
-        a.box.y - b.box.y ||
-        a.box.x - b.box.x
-      );
-    });
-
-    const grid = new Map<number, Box[]>();
-    const cellKey = (cx: number, cy: number) => (cy + 512) * 8192 + cx + 512;
-
-    const cellsOf = (b: Box) => {
-      const keys: number[] = [];
-
-      for (
-        let cx = Math.floor(b.x / CELL);
-        cx <= Math.floor((b.x + b.w) / CELL);
-        cx++
-      ) {
-        for (
-          let cy = Math.floor(b.y / CELL);
-          cy <= Math.floor((b.y + b.h) / CELL);
-          cy++
-        ) {
-          keys.push(cellKey(cx, cy));
+        if (group.fresh && !group.active) {
+          path(box, radius, 2, 3);
         }
       }
 
-      return keys;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(229, 72, 77, 0.22)";
+      ctx.stroke();
+
+      ctx.beginPath();
+
+      for (const { group, box, radius } of items) {
+        if (!group.active) {
+          continue;
+        }
+
+        path(box, radius, 2, 2);
+      }
+
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = ACCENT.halo;
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = ACCENT.stroke;
+      ctx.stroke();
+
+      ctx.beginPath();
+
+      for (const { group, box, radius } of items) {
+        if (!hover.has(group.el) || group.active) {
+          continue;
+        }
+
+        path(box, radius, 2, 1);
+      }
+
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = ACCENT.stroke;
+      ctx.stroke();
+      ctx.setLineDash([]);
     };
+
+    strokeTiers();
+    strokeHighlights();
+
+    const order = orderItems(items, hover);
+    const grid = new Map<number, Box[]>();
 
     const free = (b: Box) => {
       for (const key of cellsOf(b)) {
@@ -1185,8 +1295,9 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
           vx + b.w > r.left &&
           vy < r.bottom &&
           vy + b.h > r.top
-        )
+        ) {
           return false;
+        }
       }
 
       return true;
@@ -1219,17 +1330,83 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     const hidden = new Map<number, { count: number; item: Item }>();
 
-    for (const item of order) {
+    const findPlacement = (item: Item, usable: Candidate[], focus: boolean) => {
+      const { group, box } = item;
+      const { text } = group;
+      const cached = placements.get(group.el);
+
+      if (
+        cached &&
+        cached.text === text &&
+        Math.abs(cached.w - box.w) < 1 &&
+        Math.abs(cached.h - box.h) < 1
+      ) {
+        const hit = usable.find((c) => c.name === cached.name);
+
+        if (hit) {
+          return hit;
+        }
+      }
+
+      const obstacles = usable.length
+        ? obstaclesNear(
+            group.el,
+            unionOf(
+              usable.map((c) => c.box),
+              s.toViewportX,
+              s.toViewportY
+            )
+          )
+        : [];
+      let placed =
+        usable.find(
+          (c) => clearOfBoxes(c.box, item) && empty(c.box, obstacles)
+        ) ?? usable.find((c) => empty(c.box, obstacles));
+
+      if (!placed && focus) {
+        [placed] = usable;
+      }
+
+      if (placed) {
+        placements.set(group.el, {
+          h: box.h,
+          name: placed.name,
+          text,
+          w: box.w,
+        });
+      }
+
+      return placed;
+    };
+
+    const hideItem = (item: Item) => {
+      const key = cellKey(
+        Math.floor(item.box.x / CELL),
+        Math.floor(item.box.y / CELL)
+      );
+      const entry = hidden.get(key);
+
+      if (entry) {
+        entry.count += 1;
+      } else {
+        hidden.set(key, { count: 1, item });
+      }
+
+      drawDot(item);
+    };
+
+    const placeItem = (item: Item) => {
       const { group, box } = item;
       const focus = group.active || hover.has(group.el);
 
       if (group.tier === "review" && !focus) {
-        continue;
+        return;
       }
 
       if (dense && !focus) {
         drawDot(item);
-        continue;
+
+        return;
       }
 
       const { text } = group;
@@ -1239,66 +1416,21 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       const usable = candidates.filter(
         (c) => fits(c.box) && (focus || free(c.box))
       );
-      const cached = placements.get(group.el);
-      let placed: Candidate | undefined;
-
-      if (
-        cached &&
-        cached.text === text &&
-        Math.abs(cached.w - box.w) < 1 &&
-        Math.abs(cached.h - box.h) < 1
-      ) {
-        placed = usable.find((c) => c.name === cached.name);
-      }
+      const placed = findPlacement(item, usable, focus);
 
       if (!placed) {
-        const obstacles = usable.length
-          ? obstaclesNear(
-              group.el,
-              unionOf(
-                usable.map((c) => c.box),
-                s.toViewportX,
-                s.toViewportY
-              )
-            )
-          : [];
+        hideItem(item);
 
-        placed =
-          usable.find(
-            (c) => clearOfBoxes(c.box, item) && empty(c.box, obstacles)
-          ) ?? usable.find((c) => empty(c.box, obstacles));
-
-        if (!placed && focus) {
-          placed = usable[0];
-        }
-
-        if (placed) {
-          placements.set(group.el, {
-            name: placed.name,
-            text,
-            w: box.w,
-            h: box.h,
-          });
-        }
-      }
-
-      if (!placed) {
-        const key = cellKey(Math.floor(box.x / CELL), Math.floor(box.y / CELL));
-        const entry = hidden.get(key);
-
-        if (entry) {
-          entry.count++;
-        } else {
-          hidden.set(key, { count: 1, item });
-        }
-
-        drawDot(item);
-        continue;
+        return;
       }
 
       const tone = group.active ? ACCENT : PALETTE[group.tier];
 
       drawLabel(placed.box, text, tone.label, tone.text);
+    };
+
+    for (const item of order) {
+      placeItem(item);
     }
 
     for (const { count, item } of hidden.values()) {
@@ -1322,35 +1454,16 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     }
   };
 
-  const draw = () => {
-    frame = 0;
-
+  const reattachHosts = () => {
     for (const host of hosts.values()) {
-      if (!host.el.isConnected) document.documentElement.append(host.el);
-    }
-
-    if (!panelHost.isConnected) {
-      return;
-    }
-
-    const animating = performance.now() < animationUntil;
-
-    if (structural) {
-      frames = new WeakMap();
-      placements = new WeakMap();
-      structural = false;
-
-      for (const layer of layers.values()) {
-        layer.dirty = true;
+      if (!host.el.isConnected) {
+        document.documentElement.append(host.el);
       }
     }
+  };
 
-    if (animating) {
-      for (const layer of layers.values()) layer.dirty = true;
-    }
-
-    const used = new Set<Layer>();
-    const placed: { group: Shown; layer: Layer }[] = [];
+  const collectPlaced = (used: Set<Layer>) => {
+    const placed: Placed[] = [];
 
     for (const group of shown) {
       if (!group.el.isConnected) {
@@ -1378,7 +1491,11 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       placed.push({ group, layer });
     }
 
-    for (const layer of [...layers.values()]) {
+    return placed;
+  };
+
+  const dropUnused = (used: Set<Layer>) => {
+    for (const layer of layers.values()) {
       if (used.has(layer)) {
         continue;
       }
@@ -1388,20 +1505,16 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       if (
         layer.kind === "page" &&
         layer.items.length === 0 &&
-        !source?.isConnected
+        source?.isConnected !== true
       ) {
         continue;
       }
 
       dropLayer(layer);
     }
+  };
 
-    const rects = new Map<Element, DOMRect>();
-
-    for (const { group } of placed) {
-      rects.set(group.el, group.el.getBoundingClientRect());
-    }
-
+  const stickyExtents = (placed: Placed[], rects: Map<Element, DOMRect>) => {
     const extents = new Map<Layer, Region>();
 
     for (const { group, layer } of placed) {
@@ -1409,22 +1522,15 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         continue;
       }
 
-      const r = rects.get(group.el) as DOMRect;
-      const e = extents.get(layer);
+      const r = required(rects.get(group.el));
 
-      extents.set(
-        layer,
-        e
-          ? {
-              bottom: Math.max(e.bottom, r.bottom),
-              left: Math.min(e.left, r.left),
-              right: Math.max(e.right, r.right),
-              top: Math.min(e.top, r.top),
-            }
-          : { bottom: r.bottom, left: r.left, right: r.right, top: r.top }
-      );
+      extents.set(layer, growRegion(extents.get(layer), r));
     }
 
+    return extents;
+  };
+
+  const sizeLayers = (extents: Map<Layer, Region>) => {
     const width = document.documentElement.clientWidth;
     const sizes = new Map<Layer, number>();
 
@@ -1434,7 +1540,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       }
 
       if (layer.kind === "sticky") {
-        if (!layer.sticky?.isConnected || !layer.sticky.parentElement) {
+        if (layer.sticky?.isConnected !== true || !layer.sticky.parentElement) {
           continue;
         }
 
@@ -1447,6 +1553,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         };
 
         sizes.set(layer, placeSticky(layer, extent).width);
+
         continue;
       }
 
@@ -1468,6 +1575,10 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       );
     }
 
+    return sizes;
+  };
+
+  const openLayers = (sizes: Map<Layer, number>) => {
     const byLayer = new Map<Layer, Item[]>();
 
     for (const layer of layers.values()) {
@@ -1482,6 +1593,14 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       byLayer.set(layer, []);
     }
 
+    return byLayer;
+  };
+
+  const fillItems = (
+    byLayer: Map<Layer, Item[]>,
+    placed: Placed[],
+    rects: Map<Element, DOMRect>
+  ) => {
     for (const { group, layer } of placed) {
       const list = byLayer.get(layer);
 
@@ -1489,7 +1608,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         continue;
       }
 
-      const r = rects.get(group.el) as DOMRect;
+      const r = required(rects.get(group.el));
 
       if (r.width === 0 && r.height === 0) {
         continue;
@@ -1508,8 +1627,9 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         radius: radiusOf(group.el, r.width, r.height),
       });
     }
+  };
 
-    const hoverSet = new Set(hovered);
+  const countVisible = (byLayer: Map<Layer, Item[]>) => {
     let visibleCount = 0;
 
     for (const [layer, list] of byLayer) {
@@ -1517,44 +1637,102 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         const vy = item.box.y + layer.surface.toViewportY;
 
         if (vy + item.box.h > 0 && vy < innerHeight) {
-          visibleCount++;
+          visibleCount += 1;
         }
       }
     }
 
-    const dense = visibleCount > DENSE;
+    return visibleCount;
+  };
+
+  const paintLayer = (
+    layer: Layer,
+    items: Item[],
+    sizes: Map<Layer, number>,
+    dense: boolean,
+    hoverSet: Set<Element>,
+    animating: boolean
+  ) => {
+    const signature = `${dense}|${layer.bandTop}|${layer.bandLeft}|${items
+      .map((item) => itemSignature(item, hoverSet))
+      .join(";")}`;
+
+    layer.dirty = false;
+    layer.items = items;
+
+    if (signature === layer.signature && animating) {
+      return;
+    }
+
+    layer.signature = signature;
+
+    const w = required(sizes.get(layer));
+
+    layer.surface.canvas.style.left =
+      layer.kind === "sticky" ? `${layer.bandLeft}px` : "0px";
+
+    layer.surface.canvas.style.top = `${layer.bandTop}px`;
+
+    sizeSurface(layer.surface, w, layer.bandHeight);
+    paint(layer.surface, items, dense, hoverSet);
+
+    if (layer.kind === "loose" && !scrollTimer) {
+      layer.clip.style.visibility = "";
+    }
+
+    if (layer.kind === "scroller" && !HAS_TIMELINE && !scrollTimer) {
+      layer.clip.style.visibility = "";
+    }
+  };
+
+  const draw = () => {
+    frame = 0;
+    reattachHosts();
+
+    if (!panelHost.isConnected) {
+      return;
+    }
+
+    const animating = performance.now() < animationUntil;
+
+    if (structural) {
+      frames = new WeakMap();
+      placements = new WeakMap();
+      structural = false;
+
+      for (const layer of layers.values()) {
+        layer.dirty = true;
+      }
+    }
+
+    if (animating) {
+      for (const layer of layers.values()) {
+        layer.dirty = true;
+      }
+    }
+
+    const used = new Set<Layer>();
+    const placed = collectPlaced(used);
+
+    dropUnused(used);
+
+    const rects = new Map<Element, DOMRect>();
+
+    for (const { group } of placed) {
+      rects.set(group.el, group.el.getBoundingClientRect());
+    }
+
+    const extents = stickyExtents(placed, rects);
+    const sizes = sizeLayers(extents);
+    const byLayer = openLayers(sizes);
+
+    fillItems(byLayer, placed, rects);
+
+    const hoverSet = new Set(hovered);
+    const dense = countVisible(byLayer) > DENSE;
 
     for (const [layer, items] of byLayer) {
-      const signature = `${dense}|${layer.bandTop}|${layer.bandLeft}|${items.map((i) => `${i.box.x | 0},${i.box.y | 0},${i.box.w | 0},${i.box.h | 0},${i.group.tier},${i.group.active},${hoverSet.has(i.group.el)},${i.group.text}`).join(";")}`;
-
-      layer.dirty = false;
-      layer.items = items;
-
-      if (signature === layer.signature && animating) {
-        continue;
-      }
-
-      layer.signature = signature;
-      const w = sizes.get(layer) as number;
-
-      if (layer.kind === "sticky") {
-        layer.surface.canvas.style.left = `${layer.bandLeft}px`;
-        layer.surface.canvas.style.top = `${layer.bandTop}px`;
-      } else {
-        layer.surface.canvas.style.left = "0px";
-        layer.surface.canvas.style.top = `${layer.bandTop}px`;
-      }
-
-      sizeSurface(layer.surface, w, layer.bandHeight);
-      paint(layer.surface, items, dense, hoverSet);
-
-      if (layer.kind === "loose" && !scrollTimer) {
-        layer.clip.style.visibility = "";
-      }
-
-      if (layer.kind === "scroller" && !HAS_TIMELINE && !scrollTimer) {
-        layer.clip.style.visibility = "";
-      }
+      paintLayer(layer, items, sizes, dense, hoverSet, animating);
     }
 
     if (animating) {
@@ -1567,6 +1745,41 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       frame = requestAnimationFrame(draw);
     }
   };
+
+  const io = new IntersectionObserver(
+    (entries) => {
+      let changed = false;
+
+      for (const entry of entries) {
+        const was = visible.has(entry.target);
+
+        if (entry.isIntersecting) {
+          visible.add(entry.target);
+        } else {
+          visible.delete(entry.target);
+        }
+
+        if (was !== entry.isIntersecting) {
+          changed = true;
+        }
+      }
+
+      if (!changed) {
+        return;
+      }
+
+      for (const entry of entries) {
+        const layer = frames.get(entry.target);
+
+        if (layer && (layer.kind === "page" || layer.kind === "raised")) {
+          layer.dirty = true;
+        }
+      }
+
+      request();
+    },
+    { rootMargin: "100% 0px 100% 0px" }
+  );
 
   const redrawAll = () => {
     for (const layer of layers.values()) {
@@ -1585,13 +1798,17 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     const next = new Set(groups.map((g) => g.el));
 
     for (const group of shown) {
-      if (!next.has(group.el)) io.unobserve(group.el);
+      if (!next.has(group.el)) {
+        io.unobserve(group.el);
+      }
     }
 
     const before = new Set(shown.map((g) => g.el));
 
     for (const el of next) {
-      if (!before.has(el)) io.observe(el);
+      if (!before.has(el)) {
+        io.observe(el);
+      }
     }
 
     visible = new Set([...visible].filter((el) => next.has(el)));
@@ -1640,8 +1857,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   };
 
   const onScroll = (event: Event) => {
-    const target =
-      event.target === document ? scroller : (event.target as Element);
+    const target = event.target instanceof Element ? event.target : scroller;
 
     window.clearTimeout(scrollTimer);
     scrollTimer = window.setTimeout(settleScroll, SCROLL_IDLE);
@@ -1695,14 +1911,14 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     request();
   };
 
-  const watchDpr = () => {
-    dprQuery?.removeEventListener("change", onDpr);
+  const bindDpr = (listener: () => void) => {
+    dprQuery?.removeEventListener("change", listener);
     dprQuery = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
-    dprQuery.addEventListener("change", onDpr);
+    dprQuery.addEventListener("change", listener);
   };
 
   const onDpr = () => {
-    watchDpr();
+    bindDpr(onDpr);
     onResize();
   };
 
@@ -1765,7 +1981,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   document.addEventListener("animationstart", follow, true);
   document.addEventListener("transitionend", follow, true);
   document.addEventListener("toggle", follow, true);
-  watchDpr();
+  bindDpr(onDpr);
   const bodyTimer = window.setInterval(rebindBody, 2000);
 
   const destroy = () => {
@@ -1783,7 +1999,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     document.removeEventListener("toggle", follow, true);
     dprQuery?.removeEventListener("change", onDpr);
 
-    for (const layer of [...layers.values()]) {
+    for (const layer of layers.values()) {
       dropLayer(layer);
     }
 

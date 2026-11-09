@@ -14,7 +14,7 @@ const boot = (): void => {
   start(level ? { level } : {});
 };
 
-if (isLocal() || script?.hasAttribute("data-force")) {
+if (isLocal() || script?.dataset.force !== undefined) {
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", boot, { once: true });
   } else {

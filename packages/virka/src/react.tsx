@@ -14,13 +14,21 @@ type VirkaProps = {
   rules?: readonly Rule[];
 };
 
+const parseList = (json: string): string[] => {
+  const value: unknown = JSON.parse(json);
+
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+};
+
 const Virka = ({ ignore, level, root, rules }: VirkaProps): null => {
   const controller = useRef<Controller | null>(null);
   const ignoreKey = JSON.stringify(ignore ?? []);
 
   useEffect(() => {
     const instance = start({
-      ignore: JSON.parse(ignoreKey) as string[],
+      ignore: parseList(ignoreKey),
       ...(root?.current ? { root: root.current } : {}),
       ...(rules ? { rules } : {}),
     });

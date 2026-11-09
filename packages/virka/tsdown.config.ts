@@ -1,7 +1,8 @@
 import { defineConfig } from "tsdown";
 
-export default defineConfig([
+const config = defineConfig([
   {
+    deps: { neverBundle: ["react"] },
     dts: true,
     entry: [
       "src/index.ts",
@@ -9,16 +10,17 @@ export default defineConfig([
       "src/react.tsx",
       "src/react-noop.tsx",
     ],
-    external: ["react"],
     format: "esm",
     platform: "neutral",
     sourcemap: true,
     unbundle: true,
   },
   {
-    entry: { "virka.global": "src/global.ts" },
+    entry: { virka: "src/global.ts" },
     format: "iife",
     minify: true,
     platform: "browser",
   },
 ]);
+
+export default config;

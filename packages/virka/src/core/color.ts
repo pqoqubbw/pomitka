@@ -1,3 +1,5 @@
+import { leadingNumber } from "./number";
+
 type Rgba = { r: number; g: number; b: number; a: number };
 
 type ParsedColor = { rgba: Rgba; outOfGamut: boolean };
@@ -131,10 +133,10 @@ const parseNumber = (
   }
 
   if (token.endsWith("%")) {
-    return (Number.parseFloat(token) / PERCENT) * percentScale;
+    return (leadingNumber(token) / PERCENT) * percentScale;
   }
 
-  return Number.parseFloat(token);
+  return leadingNumber(token);
 };
 
 const parseHue = (token: string | undefined): number => {
@@ -146,7 +148,7 @@ const parseHue = (token: string | undefined): number => {
     return 0;
   }
 
-  const value = Number.parseFloat(token);
+  const value = leadingNumber(token);
 
   if (token.endsWith("turn")) {
     return value * FULL_TURN;
@@ -210,51 +212,35 @@ const polar = (chroma: number, hue: number): [number, number] => [
   chroma * Math.sin((hue * Math.PI) / DEGREES),
 ];
 
+const PREDEFINED: Record<string, (values: Vec3, alpha: number) => ParsedColor> =
+  {
+    "display-p3": (values, alpha) =>
+      fromXyzD65(multiply(LINEAR_P3_TO_XYZ, map3(values, toLinear)), alpha),
+    srgb: (values, alpha) => fromLinearSrgb(map3(values, toLinear), alpha),
+    "srgb-linear": (values, alpha) => fromLinearSrgb(values, alpha),
+    xyz: (values, alpha) => fromXyzD65(values, alpha),
+    "xyz-d50": (values, alpha) =>
+      fromXyzD65(multiply(D50_TO_D65, values), alpha),
+    "xyz-d65": (values, alpha) => fromXyzD65(values, alpha),
+  };
+
 const parsePredefined = (
   channels: string[],
   alpha: number
 ): ParsedColor | null => {
-  const [space, x, y, z] = channels;
+  const [space = "", x, y, z] = channels;
   const values: Vec3 = [
     parseNumber(x, 1),
     parseNumber(y, 1),
     parseNumber(z, 1),
   ];
+  const convert = PREDEFINED[space];
 
-  if (values.some((value) => Number.isNaN(value))) {
+  if (!convert || values.some((value) => Number.isNaN(value))) {
     return null;
   }
 
-  switch (space) {
-    case "srgb": {
-      return fromLinearSrgb(map3(values, toLinear), alpha);
-    }
-
-    case "srgb-linear": {
-      return fromLinearSrgb(values, alpha);
-    }
-
-    case "display-p3": {
-      return fromXyzD65(
-        multiply(LINEAR_P3_TO_XYZ, map3(values, toLinear)),
-        alpha
-      );
-    }
-
-    case "xyz":
-
-    case "xyz-d65": {
-      return fromXyzD65(values, alpha);
-    }
-
-    case "xyz-d50": {
-      return fromXyzD65(multiply(D50_TO_D65, values), alpha);
-    }
-
-    default: {
-      return null;
-    }
-  }
+  return convert(values, alpha);
 };
 
 const parseRgb = (channels: string[], alpha: number): ParsedColor | null => {
@@ -272,6 +258,47 @@ const parseRgb = (channels: string[], alpha: number): ParsedColor | null => {
   return { outOfGamut: false, rgba: { a: alpha, b, g, r } };
 };
 
+const FUNCTIONS: Record<
+  string,
+  (
+    channels: string[],
+    alpha: number,
+    explicitAlpha: boolean
+  ) => ParsedColor | null
+> = {
+  color: (channels, alpha, explicitAlpha) =>
+    parsePredefined(channels, explicitAlpha ? alpha : 1),
+  lab: ([l, a, b], alpha) =>
+    fromLab(
+      [
+        parseNumber(l, LAB_LIGHTNESS),
+        parseNumber(a, LAB_AXIS),
+        parseNumber(b, LAB_AXIS),
+      ],
+      alpha
+    ),
+  lch: ([l, c, h], alpha) =>
+    fromLab(
+      [
+        parseNumber(l, LAB_LIGHTNESS),
+        ...polar(parseNumber(c, LCH_CHROMA), parseHue(h)),
+      ],
+      alpha
+    ),
+  oklab: ([l, a, b], alpha) =>
+    fromOklab(
+      [parseNumber(l, 1), parseNumber(a, OK_CHROMA), parseNumber(b, OK_CHROMA)],
+      alpha
+    ),
+  oklch: ([l, c, h], alpha) =>
+    fromOklab(
+      [parseNumber(l, 1), ...polar(parseNumber(c, OK_CHROMA), parseHue(h))],
+      alpha
+    ),
+  rgb: parseRgb,
+  rgba: parseRgb,
+};
+
 const parseColor = (input: string): ParsedColor | null => {
   const value = input.trim().toLowerCase();
 
@@ -280,71 +307,19 @@ const parseColor = (input: string): ParsedColor | null => {
   }
 
   const groups = COLOR_FUNCTION.exec(value)?.groups;
-  const fn = groups?.fn;
+  const parse = FUNCTIONS[groups?.fn ?? ""];
+
+  if (!parse) {
+    return null;
+  }
+
   const [main = "", alphaToken] = (groups?.inner ?? "")
     .replaceAll(COMMA, " ")
     .split("/");
   const channels = main.trim().split(WHITESPACE);
   const alpha = parseAlpha(alphaToken?.trim() ?? channels[3]);
-  const [first, second, third] = channels;
 
-  switch (fn) {
-    case "rgb":
-
-    case "rgba": {
-      return parseRgb(channels, alpha);
-    }
-
-    case "color": {
-      return parsePredefined(channels, alphaToken ? alpha : 1);
-    }
-
-    case "oklab": {
-      return fromOklab(
-        [
-          parseNumber(first, 1),
-          parseNumber(second, OK_CHROMA),
-          parseNumber(third, OK_CHROMA),
-        ],
-        alpha
-      );
-    }
-
-    case "oklch": {
-      return fromOklab(
-        [
-          parseNumber(first, 1),
-          ...polar(parseNumber(second, OK_CHROMA), parseHue(third)),
-        ],
-        alpha
-      );
-    }
-
-    case "lab": {
-      return fromLab(
-        [
-          parseNumber(first, LAB_LIGHTNESS),
-          parseNumber(second, LAB_AXIS),
-          parseNumber(third, LAB_AXIS),
-        ],
-        alpha
-      );
-    }
-
-    case "lch": {
-      return fromLab(
-        [
-          parseNumber(first, LAB_LIGHTNESS),
-          ...polar(parseNumber(second, LCH_CHROMA), parseHue(third)),
-        ],
-        alpha
-      );
-    }
-
-    default: {
-      return null;
-    }
-  }
+  return parse(channels, alpha, alphaToken !== undefined);
 };
 
 const premultiply = (color: Rgba): Rgba => ({

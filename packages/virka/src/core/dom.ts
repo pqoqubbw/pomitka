@@ -7,6 +7,8 @@ const VISIBILITY_OPTIONS = {
 const FOCUSABLE =
   'a[href], area[href], button, input:not([type="hidden"]), select, textarea, summary, iframe, [tabindex], [contenteditable=""], [contenteditable="true"]';
 
+const hasTabIndex = (el: Element): el is HTMLElement => "tabIndex" in el;
+
 const isRendered = (el: Element): boolean => {
   if (getComputedStyle(el).display === "contents") {
     const parent = el.parentElement;
@@ -41,7 +43,7 @@ const isFocusable = (el: Element): boolean => {
     return false;
   }
 
-  if (el.hasAttribute("tabindex") && (el as HTMLElement).tabIndex < 0) {
+  if (el.hasAttribute("tabindex") && hasTabIndex(el) && el.tabIndex < 0) {
     return false;
   }
 
@@ -76,6 +78,8 @@ const describe = (el: Element): string => {
   return `${tag}${id}${cls}`;
 };
 
+const isText = (node: Node): node is Text => node.nodeType === Node.TEXT_NODE;
+
 const textOf = (el: Element, max = 32): string => {
   let text = "";
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -85,10 +89,12 @@ const textOf = (el: Element, max = 32): string => {
     node && text.length <= max * 2;
     node = walker.nextNode()
   ) {
-    text += (node as Text).data;
+    if (isText(node)) {
+      text += node.data;
+    }
   }
 
-  text = text.replaceAll(/\s+/g, " ").trim();
+  text = text.replaceAll(/\s+/gu, " ").trim();
 
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 };

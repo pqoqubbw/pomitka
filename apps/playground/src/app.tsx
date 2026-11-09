@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 type Person = {
@@ -144,34 +144,42 @@ const Inbox = () => (
   </div>
 );
 
+const listenForOutsidePointer = (onOutside: () => void): (() => void) => {
+  const close = (event: MouseEvent) => {
+    const { target } = event;
+
+    if (target instanceof Element && !target.closest(".menu, .menu-trigger")) {
+      onOutside();
+    }
+  };
+
+  document.addEventListener("pointerdown", close);
+
+  return () => {
+    document.removeEventListener("pointerdown", close);
+  };
+};
+
 const Menu = () => {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ left: 0, top: 0 });
   const trigger = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    const close = (event: MouseEvent) => {
-      if (!(event.target as Element).closest(".menu, .menu-trigger")) {
-        setOpen(false);
-      }
-    };
-
-    document.addEventListener("pointerdown", close);
-
-    return () => {
-      document.removeEventListener("pointerdown", close);
-    };
-  }, [open]);
+  useEffect(
+    () =>
+      open
+        ? listenForOutsidePointer(() => {
+            setOpen(false);
+          })
+        : undefined,
+    [open]
+  );
 
   const toggle = () => {
     const r = trigger.current?.getBoundingClientRect();
 
     if (r) {
-      setPosition({ top: r.bottom + scrollY + 6, left: r.left + scrollX });
+      setPosition({ left: r.left + scrollX, top: r.bottom + scrollY + 6 });
     }
 
     setOpen((value) => !value);
@@ -236,19 +244,23 @@ const Stress = () => {
   const started = useRef(0);
 
   useEffect(() => {
-    if (!started.current) {
+    const begin = started.current;
+
+    if (begin === 0) {
       return;
     }
 
-    requestAnimationFrame(() => {
-      setMs(Math.round(performance.now() - started.current));
-    });
-  }, [count]);
+    started.current = 0;
 
-  const set = (value: number) => {
+    requestAnimationFrame(() => {
+      setMs(Math.round(performance.now() - begin));
+    });
+  });
+
+  const set = useCallback((value: number) => {
     started.current = performance.now();
     setCount(value);
-  };
+  }, []);
 
   return (
     <>
@@ -428,7 +440,9 @@ const App = () => {
             save draft
           </div>
           <button
-            aria-expanded={"yes" as unknown as boolean}
+            ref={(node) => {
+              node?.setAttribute("aria-expanded", "yes");
+            }}
             className="chip"
             type="button"
           >

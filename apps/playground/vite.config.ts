@@ -6,7 +6,7 @@ import { defineConfig } from "vite";
 const source = (file: string): string =>
   fileURLToPath(new URL(`../../packages/virka/src/${file}`, import.meta.url));
 
-export default defineConfig({
+const config = defineConfig({
   plugins: [react()],
   resolve: {
     alias: [
@@ -15,3 +15,5 @@ export default defineConfig({
     ],
   },
 });
+
+export default config;

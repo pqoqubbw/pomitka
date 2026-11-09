@@ -81,7 +81,7 @@ const markdownOf = (issue: Issue, rule: Rule): string => {
 
   lines.push(
     ...evidenceLines(evidenceOf(issue, rule)),
-    `- fix: ${fix.code ? `\`${fix.code}\` ` : ""}${fix.text}`,
+    `- fix: ${fix.code === undefined ? "" : `\`${fix.code}\` `}${fix.text}`,
     `- markup: \`${markupOf(issue.el)}\``
   );
 

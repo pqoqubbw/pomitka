@@ -21,6 +21,8 @@ const LEVEL_KEY = "virka:level";
 const HOST_STYLE =
   "position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;color-scheme:light dark;";
 
+const SCOPE: typeof globalThis & { virka?: Virka } = globalThis;
+
 const isOwn = (el: Element): boolean => el.localName.startsWith(OWN_PREFIX);
 
 const validSelectors = (list: readonly string[]): string[] =>
@@ -44,11 +46,13 @@ const storedLevel = (): Target | null => {
   }
 };
 
-const storeLevel = (level: Target): void => {
+const storeLevel = (level: Target): boolean => {
   try {
     localStorage.setItem(LEVEL_KEY, level);
+
+    return true;
   } catch {
-    return;
+    return false;
   }
 };
 
@@ -67,9 +71,7 @@ const mountHost = (): { host: HTMLElement; shadow: ShadowRoot } => {
 };
 
 const start = (options: Options = {}): Virka => {
-  const previous = (globalThis as { virka?: Virka }).virka;
-
-  previous?.stop();
+  SCOPE.virka?.stop();
 
   const rules: readonly Rule[] = options.rules ?? RULES;
   const { host, shadow } = mountHost();
@@ -77,6 +79,14 @@ const start = (options: Options = {}): Virka => {
   const fresh = new Set<string>();
   let freshTimer = 0;
   let level: Target = options.level ?? storedLevel() ?? "aa";
+
+  const engine = createEngine({
+    ignore: validSelectors(options.ignore ?? []),
+    isOwn,
+    root: options.root ?? document.body,
+    rules,
+    target: level,
+  });
 
   const ruleFor = (issue: Issue): Rule | undefined => engine.ruleOf(issue.rule);
 
@@ -142,15 +152,6 @@ const start = (options: Options = {}): Virka => {
     sync();
   };
 
-  const engine = createEngine({
-    ignore: validSelectors(options.ignore ?? []),
-    isOwn,
-    onCommit,
-    root: options.root ?? document.body,
-    rules,
-    target: level,
-  });
-
   const markdownFor = (list: Issue[]): string =>
     list
       .flatMap((issue) => {
@@ -211,8 +212,8 @@ const start = (options: Options = {}): Virka => {
     document.removeEventListener("click", onPick, true);
     host.remove();
 
-    if ((globalThis as { virka?: Virka }).virka === api) {
-      delete (globalThis as { virka?: Virka }).virka;
+    if (SCOPE.virka?.stop === stop) {
+      delete SCOPE.virka;
     }
   };
 
@@ -233,7 +234,8 @@ const start = (options: Options = {}): Virka => {
 
   document.addEventListener("toggle", raise, true);
   document.addEventListener("click", onPick, true);
-  (globalThis as { virka?: Virka }).virka = api;
+  SCOPE.virka = api;
+  engine.subscribe(onCommit);
   sync();
   engine.start();
 

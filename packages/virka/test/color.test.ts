@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+
+import { WHITE, contrastRatio, parseColor, toHex } from "../src/core/color";
+import { suggestColor } from "../src/core/suggest";
+
+const ratioOf = (fg: string, bg: string): number => {
+  const a = parseColor(fg);
+  const b = parseColor(bg);
+
+  if (!a || !b) {
+    throw new Error(`could not parse ${fg} or ${bg}`);
+  }
+
+  return contrastRatio(a.rgba, b.rgba);
+};
+
+describe("contrast ratio", () => {
+  it("matches the wcag reference values", () => {
+    expect(ratioOf("rgb(0 0 0)", "rgb(255 255 255)")).toBeCloseTo(21, 5);
+
+    expect(ratioOf("rgb(119 119 119)", "rgb(255 255 255)")).toBeCloseTo(
+      4.48,
+      2
+    );
+
+    expect(ratioOf("rgb(118 118 118)", "rgb(255 255 255)")).toBeCloseTo(
+      4.54,
+      2
+    );
+  });
+
+  it("reads modern colour syntaxes the browser serialises", () => {
+    expect(toHex(parseColor("oklch(0.6279 0.2577 29.23)")?.rgba ?? WHITE)).toBe(
+      "#ff0000"
+    );
+
+    expect(toHex(parseColor("lab(54.29 80.81 69.89)")?.rgba ?? WHITE)).toBe(
+      "#ff0000"
+    );
+
+    expect(toHex(parseColor("color(srgb 0 0.5 1)")?.rgba ?? WHITE)).toBe(
+      "#0080ff"
+    );
+  });
+
+  it("flags wide gamut, keeps alpha and rejects unknown input", () => {
+    expect(parseColor("color(display-p3 1 0 0)")?.outOfGamut).toBeTruthy();
+    expect(parseColor("rgba(10, 20, 30, 0.5)")?.rgba.a).toBe(0.5);
+    expect(parseColor("not-a-colour")).toBeNull();
+  });
+});
+
+describe("suggested colour", () => {
+  it("reaches the asked ratio with a margin", () => {
+    for (const need of [3, 4.5, 7]) {
+      const suggestion = suggestColor(
+        "rgb(150 150 150)",
+        "rgb(255 255 255)",
+        need
+      );
+
+      expect(suggestion).not.toBeNull();
+
+      expect(
+        ratioOf(suggestion?.css ?? "", "rgb(255 255 255)")
+      ).toBeGreaterThanOrEqual(need);
+    }
+  });
+
+  it("gives up when no lightness reaches the ratio", () => {
+    expect(suggestColor("rgb(120 120 120)", "rgb(128 128 128)", 7)).toBeNull();
+  });
+});

@@ -28,12 +28,12 @@ const DEFAULTS: Record<string, string> = {
 const check = (el: Element): Finding | null => {
   const role = explicitRole(el);
 
-  if (!role || NATIVE_STATE.has(el.localName)) {
+  if (role === null || NATIVE_STATE.has(el.localName)) {
     return null;
   }
 
   const missing = (REQUIRED_ATTRS[role] ?? []).filter(
-    (attribute) => !el.getAttribute(attribute)?.trim()
+    (attribute) => (el.getAttribute(attribute)?.trim() ?? "") === ""
   );
 
   if (missing.length === 0) {

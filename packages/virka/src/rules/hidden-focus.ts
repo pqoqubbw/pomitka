@@ -12,7 +12,7 @@ const isGuard = (el: Element): boolean => {
   const style = getComputedStyle(el);
 
   return (
-    Number.parseFloat(style.opacity) === 0 &&
+    Number(style.opacity) === 0 &&
     el.childElementCount === 0 &&
     !el.textContent?.trim()
   );

@@ -135,22 +135,70 @@ const GENERIC_INPUTS = new Set(
   "color date datetime-local file month time week".split(" ")
 );
 
+const TAG_ROLES: ReadonlyMap<string, string> = new Map([
+  ["aside", "complementary"],
+  ["b", "generic"],
+  ["bdi", "generic"],
+  ["bdo", "generic"],
+  ["body", "generic"],
+  ["button", "button"],
+  ["data", "generic"],
+  ["details", "group"],
+  ["dialog", "dialog"],
+  ["div", "generic"],
+  ["fieldset", "group"],
+  ["figure", "figure"],
+  ["form", "form"],
+  ["h1", "heading"],
+  ["h2", "heading"],
+  ["h3", "heading"],
+  ["h4", "heading"],
+  ["h5", "heading"],
+  ["h6", "heading"],
+  ["hr", "separator"],
+  ["i", "generic"],
+  ["li", "listitem"],
+  ["main", "main"],
+  ["menu", "list"],
+  ["meter", "meter"],
+  ["nav", "navigation"],
+  ["ol", "list"],
+  ["option", "option"],
+  ["output", "status"],
+  ["p", "paragraph"],
+  ["progress", "progressbar"],
+  ["q", "generic"],
+  ["s", "generic"],
+  ["samp", "generic"],
+  ["small", "generic"],
+  ["span", "generic"],
+  ["summary", "summary"],
+  ["svg", "graphics-document"],
+  ["table", "table"],
+  ["td", "cell"],
+  ["textarea", "textbox"],
+  ["th", "columnheader"],
+  ["tr", "row"],
+  ["u", "generic"],
+  ["ul", "list"],
+]);
+
 const isValidRole = (role: string): boolean =>
   ROLES.has(role) || role.startsWith("doc-") || role.startsWith("graphics-");
 
 const explicitRole = (el: Element): string | null => {
   const raw = el.getAttribute("role");
 
-  if (!raw) {
+  if (raw === null || raw === "") {
     return null;
   }
 
-  const tokens = raw.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const tokens = raw.trim().toLowerCase().split(/\s+/u).filter(Boolean);
 
   return tokens.find(isValidRole) ?? null;
 };
 
-const inputRole = (el: HTMLInputElement) => {
+const inputRole = (el: Element) => {
   const type = (el.getAttribute("type") ?? "text").toLowerCase();
 
   if (type === "hidden") {
@@ -197,69 +245,39 @@ const inputRole = (el: HTMLInputElement) => {
   return "textbox";
 };
 
-const implicitRole = (el: Element): string => {
-  const tag = el.localName;
+type SelectLike = Element & { multiple: boolean; size: number };
 
+const isSelectLike = (el: Element): el is SelectLike =>
+  "multiple" in el && "size" in el;
+
+const selectRole = (el: Element): string => {
+  if (isSelectLike(el) && (el.multiple || el.size > 1)) {
+    return "listbox";
+  }
+
+  return "combobox";
+};
+
+const contextualRole = (el: Element, tag: string): string | undefined => {
   switch (tag) {
-    case "a":
-
-    case "area": {
+    case "a": {
       return el.hasAttribute("href") ? "link" : "generic";
     }
 
-    case "button": {
-      return "button";
-    }
-
-    case "input": {
-      return inputRole(el as HTMLInputElement);
-    }
-
-    case "select": {
-      const select = el as HTMLSelectElement;
-
-      return select.multiple || select.size > 1 ? "listbox" : "combobox";
-    }
-
-    case "textarea": {
-      return "textbox";
+    case "area": {
+      return el.hasAttribute("href") ? "link" : "generic";
     }
 
     case "img": {
       return el.getAttribute("alt") === "" ? "presentation" : "img";
     }
 
-    case "h1":
-    case "h2":
-    case "h3":
-    case "h4":
-    case "h5":
-
-    case "h6": {
-      return "heading";
+    case "input": {
+      return inputRole(el);
     }
 
-    case "ul":
-    case "ol":
-
-    case "menu": {
-      return "list";
-    }
-
-    case "li": {
-      return "listitem";
-    }
-
-    case "nav": {
-      return "navigation";
-    }
-
-    case "main": {
-      return "main";
-    }
-
-    case "aside": {
-      return "complementary";
+    case "select": {
+      return selectRole(el);
     }
 
     case "header": {
@@ -278,93 +296,21 @@ const implicitRole = (el: Element): string => {
         : "generic";
     }
 
-    case "form": {
-      return "form";
-    }
-
-    case "table": {
-      return "table";
-    }
-
-    case "tr": {
-      return "row";
-    }
-
-    case "td": {
-      return "cell";
-    }
-
-    case "th": {
-      return "columnheader";
-    }
-
-    case "dialog": {
-      return "dialog";
-    }
-
-    case "details":
-
-    case "fieldset": {
-      return "group";
-    }
-
-    case "summary": {
-      return "summary";
-    }
-
-    case "figure": {
-      return "figure";
-    }
-
-    case "hr": {
-      return "separator";
-    }
-
-    case "option": {
-      return "option";
-    }
-
-    case "progress": {
-      return "progressbar";
-    }
-
-    case "meter": {
-      return "meter";
-    }
-
-    case "output": {
-      return "status";
-    }
-
-    case "p": {
-      return "paragraph";
-    }
-
-    case "svg": {
-      return "graphics-document";
-    }
-
-    case "div":
-    case "span":
-    case "b":
-    case "i":
-    case "u":
-    case "s":
-    case "small":
-    case "bdi":
-    case "bdo":
-    case "data":
-    case "q":
-    case "samp":
-
-    case "body": {
-      return "generic";
-    }
-
     default: {
-      return "";
+      return undefined;
     }
   }
+};
+
+const implicitRole = (el: Element): string => {
+  const tag = el.localName;
+  const contextual = contextualRole(el, tag);
+
+  if (contextual !== undefined) {
+    return contextual;
+  }
+
+  return TAG_ROLES.get(tag) ?? "";
 };
 
 const roleOf = (el: Element): string => explicitRole(el) ?? implicitRole(el);
@@ -395,15 +341,29 @@ const isValidValue = (spec: AttrSpec, raw: string): boolean => {
     }
 
     case "tokens": {
-      return value.split(/\s+/).every((t) => spec.values?.includes(t));
+      return value
+        .split(/\s+/u)
+        .every((t) => spec.values?.includes(t) ?? false);
     }
 
     case "int": {
-      return /^-?\d+$/.test(value);
+      return /^-?\d+$/u.test(value);
     }
 
     case "number": {
       return Number.isFinite(Number(value));
+    }
+
+    case "idref": {
+      return true;
+    }
+
+    case "idrefs": {
+      return true;
+    }
+
+    case "string": {
+      return true;
     }
 
     default: {

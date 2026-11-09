@@ -18,7 +18,6 @@ type EngineOptions = {
   target: Target;
   ignore: string[];
   isOwn: (el: Element) => boolean;
-  onCommit: (changed: boolean) => void;
 };
 
 type Engine = {
@@ -30,7 +29,10 @@ type Engine = {
   stop: () => void;
   rescan: () => void;
   setTarget: (target: Target) => void;
+  subscribe: (listener: Listener) => () => void;
 };
+
+type Listener = (changed: boolean) => void;
 
 type Trigger = { verb: string; el: Element | null; priority: number };
 
@@ -94,10 +96,11 @@ const EDITABLE = /^(?:input|textarea|select)$/u;
 
 const EMPTY_TRIGGER: Trigger = { el: null, priority: 0, verb: "" };
 
-const wait = async (ms: number): Promise<void> =>
-  new Promise((resolve) => {
+const wait = async (ms: number): Promise<void> => {
+  await new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
+};
 
 const yieldTask = async (): Promise<void> => {
   const { scheduler } = globalThis as {
@@ -105,10 +108,12 @@ const yieldTask = async (): Promise<void> => {
   };
 
   if (scheduler?.yield) {
-    return scheduler.yield();
+    await scheduler.yield();
+
+    return;
   }
 
-  return new Promise((resolve) => {
+  await new Promise<void>((resolve) => {
     const channel = new MessageChannel();
 
     channel.port1.addEventListener(
@@ -178,6 +183,23 @@ const isEditable = (el: Element): boolean =>
   (el instanceof HTMLElement && el.isContentEditable) ||
   EDITABLE.test(el.localName);
 
+const hasFlag = (value: number, flag: number): boolean =>
+  Math.floor(value / flag) % 2 === 1;
+
+const memoIn =
+  (store: Map<string, unknown>) =>
+  <T>(key: string, create: () => T): T => {
+    if (store.has(key)) {
+      return store.get(key) as T;
+    }
+
+    const value = create();
+
+    store.set(key, value);
+
+    return value;
+  };
+
 const precedes = (a: Issue, b: Issue): boolean => {
   const html = document.documentElement;
 
@@ -193,9 +215,9 @@ const precedes = (a: Issue, b: Issue): boolean => {
     return false;
   }
 
-  return (
-    (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING) !==
-    0
+  return hasFlag(
+    a.el.compareDocumentPosition(b.el),
+    Node.DOCUMENT_POSITION_FOLLOWING
   );
 };
 
@@ -218,7 +240,8 @@ const insertSorted = (list: Issue[], issue: Issue): void => {
 };
 
 const createEngine = (options: EngineOptions): Engine => {
-  const { ignore, isOwn, onCommit, root } = options;
+  const { ignore, isOwn, root } = options;
+  const listeners = new Set<Listener>();
   const catalog = new Map(options.rules.map((rule) => [rule.meta.id, rule]));
   const ids = new WeakMap<Element, number>();
   const issues = new Map<string, Issue>();
@@ -252,25 +275,11 @@ const createEngine = (options: EngineOptions): Engine => {
     verb: "first pass",
   };
 
-  const memo =
-    (store: Map<string, unknown>) =>
-    <T>(key: string, create: () => T): T => {
-      if (store.has(key)) {
-        return store.get(key) as T;
-      }
-
-      const value = create();
-
-      store.set(key, value);
-
-      return value;
-    };
-
   const ctx: RuleContext = {
     isOwn: (el) => isOwn(el),
-    pass: memo(passMemo),
+    pass: memoIn(passMemo),
     passthrough,
-    slice: memo(sliceMemo),
+    slice: memoIn(sliceMemo),
     get target() {
       return target;
     },
@@ -285,7 +294,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const idOf = (el: Element): number => {
     const known = ids.get(el);
 
-    if (known) {
+    if (known !== undefined) {
       return known;
     }
 
@@ -303,7 +312,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const keyOf = (el: Element, finding: Finding): string => {
     const attribute = finding.data?.attribute;
 
-    return `${idOf(el)}:${finding.rule}${attribute ? `:${attribute}` : ""}`;
+    return `${idOf(el)}:${finding.rule}${attribute === undefined ? "" : `:${attribute}`}`;
   };
 
   const run = (rule: Rule, el: Element): Finding[] => {
@@ -388,7 +397,7 @@ const createEngine = (options: EngineOptions): Engine => {
       up && up !== root.parentElement;
       up = up.parentElement
     ) {
-      if (up.id) {
+      if (up.id !== "") {
         touchedIds.add(up.id);
       }
     }
@@ -470,10 +479,13 @@ const createEngine = (options: EngineOptions): Engine => {
     );
   };
 
+  const scrolling = (): boolean =>
+    !stopped && performance.now() - lastScroll < QUIET_MS;
+
   const waitForQuiet = async (): Promise<void> => {
     await yieldTask();
 
-    while (!stopped && performance.now() - lastScroll < QUIET_MS) {
+    while (scrolling()) {
       await wait(QUIET_MS);
     }
   };
@@ -536,6 +548,44 @@ const createEngine = (options: EngineOptions): Engine => {
     return true;
   };
 
+  const place = (
+    el: Element,
+    rule: Rule,
+    finding: Finding,
+    draft: Map<string, Issue>,
+    confirmations: Confirmation[]
+  ): void => {
+    const key = keyOf(el, finding);
+    const before = issues.get(key);
+
+    if (finding.pending === true && before && keep(key, finding)) {
+      draft.set(key, before);
+
+      return;
+    }
+
+    draft.set(key, { ...finding, el, first: before?.first ?? Date.now(), key });
+
+    if (finding.pending === true) {
+      pending.add(el);
+    }
+
+    if (finding.confirm === true) {
+      confirmations.push({ el, key, rule });
+    }
+  };
+
+  const markPassthrough = (el: Element): void => {
+    const style = getComputedStyle(el);
+
+    if (
+      style.pointerEvents === "none" &&
+      (style.position === "absolute" || style.position === "fixed")
+    ) {
+      passthrough.add(el);
+    }
+  };
+
   const checkElements = async (
     elements: Set<Element>,
     draft: Map<string, Issue>,
@@ -561,38 +611,11 @@ const createEngine = (options: EngineOptions): Engine => {
       passthrough.delete(el);
 
       if (el.isConnected && !SKIP.has(el.localName) && isRendered(el)) {
-        const style = getComputedStyle(el);
-
-        if (
-          style.pointerEvents === "none" &&
-          (style.position === "absolute" || style.position === "fixed")
-        ) {
-          passthrough.add(el);
-        }
+        markPassthrough(el);
 
         for (const rule of rules) {
           for (const finding of run(rule, el)) {
-            const key = keyOf(el, finding);
-            const before = issues.get(key);
-
-            if (finding.pending && before && keep(key, finding)) {
-              draft.set(key, before);
-            } else {
-              draft.set(key, {
-                ...finding,
-                el,
-                first: before?.first ?? Date.now(),
-                key,
-              });
-
-              if (finding.pending) {
-                pending.add(el);
-              }
-
-              if (finding.confirm) {
-                confirmations.push({ el, key, rule });
-              }
-            }
+            place(el, rule, finding, draft, confirmations);
           }
         }
       }
@@ -619,7 +642,7 @@ const createEngine = (options: EngineOptions): Engine => {
     const html = document.documentElement;
     const prefix = `${idOf(html)}:`;
 
-    for (const key of [...draft.keys()]) {
+    for (const key of draft.keys()) {
       if (key.startsWith(prefix)) {
         draft.delete(key);
       }
@@ -639,12 +662,9 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const commit = (
-    draft: Map<string, Issue>,
-    label: string,
-    checked: number,
-    started: number
-  ): void => {
+  const diff = (
+    draft: Map<string, Issue>
+  ): { added: Issue[]; changed: Issue[]; resolved: Issue[] } => {
     const added: Issue[] = [];
     const resolved: Issue[] = [];
     const changed: Issue[] = [];
@@ -668,6 +688,35 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     }
 
+    return { added, changed, resolved };
+  };
+
+  const detachTimeline = (): void => {
+    for (const change of timeline) {
+      for (const list of [change.added, change.changed]) {
+        for (const [index, issue] of list.entries()) {
+          if (!issue.el.isConnected) {
+            list[index] = snapshot(issue);
+          }
+        }
+      }
+    }
+  };
+
+  const hasWork = (): boolean =>
+    dirty.size > 0 ||
+    shallow.size > 0 ||
+    touchedIds.size > 0 ||
+    full ||
+    documentDirty;
+
+  const commit = (
+    draft: Map<string, Issue>,
+    label: string,
+    checked: number,
+    started: number
+  ): void => {
+    const { added, changed, resolved } = diff(draft);
     const sorted = sortIssues(draft, added);
 
     issues.clear();
@@ -696,15 +745,7 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     }
 
-    for (const change of timeline) {
-      for (const list of [change.added, change.changed]) {
-        list.forEach((issue, index) => {
-          if (!issue.el.isConnected) {
-            list[index] = snapshot(issue);
-          }
-        });
-      }
-    }
+    detachTimeline();
 
     stats.checked = checked;
     stats.ms = Math.round(performance.now() - started);
@@ -712,41 +753,22 @@ const createEngine = (options: EngineOptions): Engine => {
     stats.checking = false;
     running = false;
     watchFrame = requestAnimationFrame(watchPending);
-    onCommit(anyChange || stats.passes === 1);
 
-    if (
-      dirty.size > 0 ||
-      shallow.size > 0 ||
-      touchedIds.size > 0 ||
-      full ||
-      documentDirty
-    ) {
+    for (const listener of listeners) {
+      listener(anyChange || stats.passes === 1);
+    }
+
+    if (hasWork()) {
       schedule();
     }
   };
 
-  const flush = async (): Promise<void> => {
-    if (stopped) {
-      return;
-    }
+  const inside = (el: Element): boolean => el.isConnected && root.contains(el);
 
-    running = true;
-    stats.checking = true;
-    passMemo.clear();
-    sliceMemo.clear();
-
-    const started = performance.now();
-    const wasFull = full;
-    const runDocument = documentDirty || full;
-    const inside = (el: Element): boolean =>
-      el.isConnected && root.contains(el);
+  const gather = (wasFull: boolean): Set<Element> => {
+    const elements = new Set<Element>();
     const scopes = wasFull ? [root] : [...dirty].filter(inside);
     const singles = wasFull ? [] : [...shallow].filter(inside);
-
-    full = false;
-    documentDirty = false;
-    dirty.clear();
-    shallow.clear();
 
     for (const id of touchedIds) {
       const escaped = CSS.escape(id);
@@ -758,13 +780,9 @@ const createEngine = (options: EngineOptions): Engine => {
       );
     }
 
+    dirty.clear();
+    shallow.clear();
     touchedIds.clear();
-
-    const label = describeTrigger(trigger);
-
-    trigger = EMPTY_TRIGGER;
-
-    const elements = new Set<Element>();
 
     for (const scope of scopes) {
       collect(scope, elements);
@@ -776,6 +794,10 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     }
 
+    return elements;
+  };
+
+  const prune = (): Map<string, Issue> => {
     for (const el of pending) {
       if (!el.isConnected) {
         pending.delete(el);
@@ -799,7 +821,30 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     }
 
+    return draft;
+  };
+
+  const flush = async (): Promise<void> => {
+    if (stopped) {
+      return;
+    }
+
+    running = true;
+    stats.checking = true;
+    passMemo.clear();
+    sliceMemo.clear();
+
+    const started = performance.now();
+    const runDocument = documentDirty || full;
+    const elements = gather(full);
+    const label = describeTrigger(trigger);
+    const draft = prune();
     const confirmations: Confirmation[] = [];
+
+    full = false;
+    documentDirty = false;
+    trigger = EMPTY_TRIGGER;
+
     const checked = await checkElements(elements, draft, confirmations);
 
     if (checked === null || !(await confirmAll(draft, confirmations))) {
@@ -870,11 +915,11 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     if (name === "id") {
-      if (record.oldValue) {
+      if (record.oldValue !== null) {
         touchedIds.add(record.oldValue);
       }
 
-      if (el.id) {
+      if (el.id !== "") {
         touchedIds.add(el.id);
       }
     }
@@ -1033,7 +1078,7 @@ const createEngine = (options: EngineOptions): Engine => {
     rescanFor("system colour scheme");
   };
 
-  const listeners: [string, (event: Event) => void, AddEventListenerOptions][] =
+  const handlers: [string, (event: Event) => void, AddEventListenerOptions][] =
     [
       ["click", onClick, { capture: true }],
       ["keydown", onKey, { capture: true }],
@@ -1056,7 +1101,7 @@ const createEngine = (options: EngineOptions): Engine => {
       subtree: true,
     });
 
-    for (const [type, listener, listenerOptions] of listeners) {
+    for (const [type, listener, listenerOptions] of handlers) {
       document.addEventListener(type, listener, listenerOptions);
     }
 
@@ -1075,7 +1120,7 @@ const createEngine = (options: EngineOptions): Engine => {
     window.clearTimeout(resizeTimer);
     cancelAnimationFrame(watchFrame);
 
-    for (const [type, listener, listenerOptions] of listeners) {
+    for (const [type, listener, listenerOptions] of handlers) {
       document.removeEventListener(type, listener, listenerOptions);
     }
 
@@ -1097,6 +1142,14 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const subscribe = (listener: Listener): (() => void) => {
+    listeners.add(listener);
+
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+
   return {
     issues,
     rescan,
@@ -1105,9 +1158,10 @@ const createEngine = (options: EngineOptions): Engine => {
     start,
     stats,
     stop,
+    subscribe,
     timeline,
   };
 };
 
-export type { Engine, EngineOptions };
+export type { Engine, EngineOptions, Listener };
 export { createEngine };

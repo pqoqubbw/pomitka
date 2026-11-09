@@ -3,10 +3,15 @@ import type { Virka } from "./lens";
 import { noop } from "./noop";
 import type { Options } from "./types";
 
-declare const process: { env: { NODE_ENV?: string } } | undefined;
+declare const process: { env: { NODE_ENV?: string } };
 
-const isProduction = (): boolean =>
-  process !== undefined && process.env.NODE_ENV === "production";
+const isProduction = (): boolean => {
+  try {
+    return process.env.NODE_ENV === "production";
+  } catch {
+    return false;
+  }
+};
 
 const start = (options?: Options): Virka =>
   isProduction() ? noop : startLens(options);

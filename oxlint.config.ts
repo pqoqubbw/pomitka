@@ -26,6 +26,37 @@ export default defineConfig({
       },
     },
     {
+      files: ["packages/virka/src/watch/engine.ts"],
+      rules: {
+        "eslint/no-await-in-loop": "off",
+        "eslint/no-use-before-define": ["error", { variables: false }],
+        "promise/avoid-new": "off",
+        "typescript/no-unsafe-type-assertion": "off",
+      },
+    },
+    {
+      files: [
+        "packages/virka/src/noop.ts",
+        "packages/virka/src/react-noop.tsx",
+      ],
+      rules: { "eslint/no-empty-function": "off" },
+    },
+    {
+      files: ["apps/playground/src/app.tsx"],
+      rules: {
+        "jsx-a11y/alt-text": "off",
+        "jsx-a11y/aria-role": "off",
+        "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/no-noninteractive-tabindex": "off",
+        "jsx-a11y/prefer-tag-over-role": "off",
+        "jsx-a11y/role-has-required-aria-props": "off",
+      },
+    },
+    {
+      files: ["**/*.browser.test.ts"],
+      rules: { "eslint/no-await-in-loop": "off", "promise/avoid-new": "off" },
+    },
+    {
       files: ["lint/**"],
       rules: {
         "typescript/no-unsafe-argument": "off",

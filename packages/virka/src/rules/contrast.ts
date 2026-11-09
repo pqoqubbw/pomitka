@@ -10,8 +10,9 @@ import {
   toHex,
   unpremultiply,
 } from "../core/color";
-import type { Rgba } from "../core/color";
+import type { ParsedColor, Rgba } from "../core/color";
 import { isAriaHidden, isDisabled, isInvisible } from "../core/dom";
+import { leadingNumber } from "../core/number";
 import { suggestColor } from "../core/suggest";
 import type {
   Data,
@@ -37,6 +38,14 @@ type Layer = {
 };
 
 type Canvas = { color: Rgba; unknown: boolean };
+
+type Walked = {
+  hidden: boolean;
+  offscreen: boolean;
+  opaque: boolean;
+  wide: boolean;
+  reasons: string[];
+};
 
 type Threshold = { normal: number; large: number };
 
@@ -112,7 +121,7 @@ const paintsInset = (shadow: string): boolean => {
 
     const lengths = (
       part.replaceAll(SHADOW_COLOR, "").match(SHADOW_LENGTH) ?? []
-    ).map((value) => Math.abs(Number.parseFloat(value)));
+    ).map((value) => Math.abs(leadingNumber(value)));
 
     return (lengths[2] ?? 0) + (lengths[3] ?? 0) > INSET_PAINT;
   });
@@ -216,7 +225,7 @@ const readLayer = (el: Element, ctx: RuleContext): Layer => {
     contents,
     group: contents ? null : groupReason(style),
     image: contents ? null : imageReason(el, style, parsed !== null, ctx),
-    opacity: contents ? 1 : Number.parseFloat(style.opacity),
+    opacity: contents ? 1 : Number(style.opacity),
     rect: null,
     scrolls: SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY),
     wide: parsed?.outOfGamut ?? false,
@@ -247,7 +256,7 @@ const canvasColor = (ctx: RuleContext): Canvas =>
 
     if (htmlBg.a > 0) {
       source = htmlBg;
-    } else if (body) {
+    } else if (body !== null) {
       source = readLayer(body, ctx).bg;
     }
 
@@ -347,7 +356,7 @@ const pointClear = (
       if (hit !== el) {
         const layer = readLayer(hit, ctx);
 
-        if (layer.bg.a > 0 || layer.image) {
+        if (layer.bg.a > 0 || layer.image !== null) {
           return false;
         }
       }
@@ -420,7 +429,7 @@ const textReasons = (
 
   if (
     style.webkitTextStrokeWidth &&
-    Number.parseFloat(style.webkitTextStrokeWidth) > 0
+    leadingNumber(style.webkitTextStrokeWidth) > 0
   ) {
     reasons.push("the text has a stroke");
   }
@@ -468,13 +477,7 @@ const walkChain = (
   chain: Element[],
   textRect: DOMRect,
   ctx: RuleContext
-): {
-  hidden: boolean;
-  offscreen: boolean;
-  opaque: boolean;
-  wide: boolean;
-  reasons: string[];
-} => {
+): Walked => {
   const html = document.documentElement;
   const propagated = readLayer(html, ctx).bg.a === 0 ? document.body : html;
   const reasons: string[] = [];
@@ -485,7 +488,7 @@ const walkChain = (
   for (const node of chain) {
     const layer = readLayer(node, ctx);
 
-    if (layer.group) {
+    if (layer.group !== null) {
       reasons.push(layer.group);
     }
 
@@ -503,7 +506,7 @@ const walkChain = (
 
     wide ||= layer.wide;
 
-    if (layer.image) {
+    if (layer.image !== null) {
       reasons.push(layer.image);
     }
 
@@ -538,7 +541,16 @@ const isSkipped = (el: Element): boolean => {
   return label?.control ? isDisabled(label.control) : false;
 };
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
+type Sample = {
+  first: Text;
+  style: CSSStyleDeclaration;
+  size: number;
+  weight: number;
+  fg: ParsedColor;
+  textRect: DOMRect;
+};
+
+const sampleOf = (el: Element): Sample | null => {
   if (isSkipped(el)) {
     return null;
   }
@@ -550,10 +562,10 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const style = getComputedStyle(el);
-  const size = Number.parseFloat(style.fontSize);
-  const fgParsed = parseColor(style.webkitTextFillColor || style.color);
+  const size = leadingNumber(style.fontSize);
+  const fg = parseColor(style.webkitTextFillColor || style.color);
 
-  if (!size || !fgParsed || ICON_FONT.test(style.fontFamily)) {
+  if (!(size > 0) || !fg || ICON_FONT.test(style.fontFamily)) {
     return null;
   }
 
@@ -563,64 +575,35 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const chain = chainOf(el);
-  const walked = walkChain(chain, textRect, ctx);
+  const weight = Math.trunc(Number(style.fontWeight)) || NORMAL_WEIGHT;
 
-  if (walked.hidden) {
-    return null;
-  }
+  return { fg, first, size, style, textRect, weight };
+};
 
-  const canvas = canvasColor(ctx);
-  const reasons = [
-    ...textReasons(el, style, fgParsed.rgba.a),
-    ...walked.reasons,
-  ];
-
-  if (!walked.opaque && canvas.unknown) {
-    reasons.push("the page background depends on the colour scheme");
-  }
-
-  const weight = Number.parseInt(style.fontWeight, 10) || NORMAL_WEIGHT;
+const verdict = (
+  sample: Sample,
+  ratio: number,
+  data: Data,
+  walked: Walked,
+  ctx: RuleContext
+): Finding => {
   const threshold = THRESHOLDS[ctx.target];
-  const large = isLarge(size, weight);
+  const large = isLarge(sample.size, sample.weight);
   const need = large ? threshold.large : threshold.normal;
-  const shape = { need, size: Math.round(size), weight };
-
-  if (reasons.length > 0) {
-    return {
-      data: { ...shape, ratio: "?" },
-      reason: reasons[0] ?? "",
-      rule: "contrast",
-      tier: "review",
-    };
-  }
-
-  const colors = compose(chain, fgParsed.rgba, canvas, ctx);
-  const ratio = contrastRatio(colors.fg, colors.bg);
-
-  if (ratio >= need) {
-    return null;
-  }
-
   const failsAa = ratio < (large ? THRESHOLDS.aa.large : THRESHOLDS.aa.normal);
-  const data: Data = {
-    ...shape,
-    bg: toCss(colors.bg),
-    fg: toCss(colors.fg),
-    ratio: Math.floor(ratio * CENTS) / CENTS,
-  };
-  const level = failsAa ? "aa" : "aaa";
-  const wcag = failsAa ? "1.4.3" : "1.4.6";
-  const review = (reason: string): Finding => ({
+  const base = {
     data,
-    level,
-    reason,
+    level: failsAa ? "aa" : "aaa",
     rule: "contrast",
+    wcag: failsAa ? "1.4.3" : "1.4.6",
+  } as const;
+  const review = (reason: string): Finding => ({
+    ...base,
+    reason,
     tier: "review",
-    wcag,
   });
 
-  if (isSemiboldLarge(size, weight) && ratio >= threshold.large) {
+  if (isSemiboldLarge(sample.size, sample.weight) && ratio >= threshold.large) {
     return review(
       `semibold large text sits between the ${threshold.large}:1 and ${threshold.normal}:1 thresholds`
     );
@@ -630,25 +613,75 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return review("the ratio is within rounding of the threshold");
   }
 
-  if ((fgParsed.outOfGamut || walked.wide) && ratio > need - WIDE_MARGIN) {
+  if ((sample.fg.outOfGamut || walked.wide) && ratio > need - WIDE_MARGIN) {
     return review("a wide-gamut colour is close to the threshold");
   }
 
-  if (walked.offscreen || !inViewport(textRect)) {
+  if (walked.offscreen || !inViewport(sample.textRect)) {
     return {
       ...review("offscreen, confirmed when scrolled into view"),
       pending: true,
     };
   }
 
-  return {
-    confirm: true,
-    data,
-    level,
-    rule: "contrast",
-    tier: "certain",
-    wcag,
+  return { ...base, confirm: true, tier: "certain" };
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const sample = sampleOf(el);
+
+  if (!sample) {
+    return null;
+  }
+
+  const chain = chainOf(el);
+  const walked = walkChain(chain, sample.textRect, ctx);
+
+  if (walked.hidden) {
+    return null;
+  }
+
+  const canvas = canvasColor(ctx);
+  const reasons = [
+    ...textReasons(el, sample.style, sample.fg.rgba.a),
+    ...walked.reasons,
+  ];
+  const threshold = THRESHOLDS[ctx.target];
+  const need = isLarge(sample.size, sample.weight)
+    ? threshold.large
+    : threshold.normal;
+  const shape = { need, size: Math.round(sample.size), weight: sample.weight };
+
+  if (!walked.opaque && canvas.unknown) {
+    reasons.push("the page background depends on the colour scheme");
+  }
+
+  const [reason] = reasons;
+
+  if (reason !== undefined) {
+    return {
+      data: { ...shape, ratio: "?" },
+      reason,
+      rule: "contrast",
+      tier: "review",
+    };
+  }
+
+  const colors = compose(chain, sample.fg.rgba, canvas, ctx);
+  const ratio = contrastRatio(colors.fg, colors.bg);
+
+  if (ratio >= need) {
+    return null;
+  }
+
+  const data: Data = {
+    ...shape,
+    bg: toCss(colors.bg),
+    fg: toCss(colors.fg),
+    ratio: Math.floor(ratio * CENTS) / CENTS,
   };
+
+  return verdict(sample, ratio, data, walked, ctx);
 };
 
 const confirm = (el: Element, ctx: RuleContext): boolean | null => {
@@ -665,10 +698,13 @@ const confirm = (el: Element, ctx: RuleContext): boolean | null => {
   }
 
   for (const other of ctx.passthrough) {
-    if (other.isConnected && !other.contains(el) && !el.contains(other)) {
-      if (intersects(other.getBoundingClientRect(), textRect)) {
-        return false;
-      }
+    if (
+      other.isConnected &&
+      !other.contains(el) &&
+      !el.contains(other) &&
+      intersects(other.getBoundingClientRect(), textRect)
+    ) {
+      return false;
     }
   }
 

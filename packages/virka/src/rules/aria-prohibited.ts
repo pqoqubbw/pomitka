@@ -10,11 +10,12 @@ const check = (el: Element): Finding | null => {
   }
 
   const role = explicitRole(el);
-  const effective = !role || PRESENTATIONAL.has(role) ? implicitRole(el) : role;
+  const effective =
+    role === null || PRESENTATIONAL.has(role) ? implicitRole(el) : role;
   const generic = el.localName === "div" || el.localName === "span";
 
   if (
-    (!generic && !role) ||
+    (!generic && role === null) ||
     !NAME_PROHIBITED.has(effective) ||
     isFocusable(el)
   ) {
