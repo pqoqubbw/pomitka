@@ -142,18 +142,62 @@ const outside = (entry: Pending): boolean => {
   return active === null || !entry.nodes.includes(active);
 };
 
-const isPlain = (el: Element): boolean => {
-  if (el.getRootNode() !== document || document.querySelector("canvas")) {
+const NATIVE_UI = new Set(["audio", "video", "summary", "object", "embed"]);
+
+const hosts = new WeakSet<Element>();
+
+const isHost = (node: Element, isOwn: (el: Element) => boolean): boolean =>
+  node.shadowRoot !== null ||
+  hosts.has(node) ||
+  (node.localName.includes("-") && !isOwn(node));
+
+const isPlain = (el: Element, isOwn: (el: Element) => boolean): boolean => {
+  if (
+    el.getRootNode() !== document ||
+    NATIVE_UI.has(el.localName) ||
+    document.querySelector("canvas")
+  ) {
     return false;
   }
 
-  for (let node = el.parentElement; node; node = node.parentElement) {
-    if (node.shadowRoot !== null) {
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    if (isHost(node, isOwn)) {
       return false;
     }
   }
 
   return true;
+};
+
+const trackHosts = (): (() => void) | null => {
+  const descriptor = Object.getOwnPropertyDescriptor(
+    Element.prototype,
+    "attachShadow"
+  );
+  const original: unknown = descriptor?.value;
+
+  if (descriptor === undefined || typeof original !== "function") {
+    return null;
+  }
+
+  Object.defineProperty(Element.prototype, "attachShadow", {
+    ...descriptor,
+    value(this: Element, init: ShadowRootInit): ShadowRoot {
+      hosts.add(this);
+
+      const root: unknown = Reflect.apply(original, this, [init]);
+
+      if (root instanceof ShadowRoot) {
+        return root;
+      }
+
+      throw new TypeError("attachShadow did not return a shadow root");
+    },
+  });
+
+  return () => {
+    Object.defineProperty(Element.prototype, "attachShadow", descriptor);
+  };
 };
 
 const reachOf = (nodes: readonly Element[]): Reach => ({
@@ -162,8 +206,11 @@ const reachOf = (nodes: readonly Element[]): Reach => ({
   pseudoProperties: PSEUDO_COMPARED,
 });
 
-const provable = (el: Element, nodes: readonly Element[]): boolean =>
-  isPlain(el) && focusRulesStayIn(reachOf(nodes));
+const provable = (
+  el: Element,
+  nodes: readonly Element[],
+  isOwn: (el: Element) => boolean
+): boolean => isPlain(el, isOwn) && focusRulesStayIn(reachOf(nodes));
 
 const ownNode = (node: Node, isOwn: (el: Element) => boolean): boolean => {
   const el = node instanceof Element ? node : node.parentElement;
@@ -224,6 +271,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   const blurred = new Map<Element, Pending>();
   const marks = new WeakMap<Element, Mark>();
   const tracker = createTracker(ctx.isOwn);
+  const untrackHosts = trackHosts();
 
   const onFocusStart = (event: FocusEvent): void => {
     if (event.target instanceof Element) {
@@ -291,7 +339,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         focused: snapshot(nodes),
         mark,
         nodes,
-        provable: provable(el, nodes),
+        provable: provable(el, nodes, ctx.isOwn),
       });
     }
   };
@@ -312,6 +360,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     document.removeEventListener("focusout", onBlur, true);
     document.removeEventListener("focusin", onFocus, true);
     tracker.stop();
+    untrackHosts?.();
 
     focused.clear();
     blurred.clear();

@@ -11,7 +11,8 @@ const FOCUS_PSEUDO = /:focus(?:-visible|-within)?(?![\w-])/giu;
 const NEVER = ":not(*)";
 const NEGATION = /:not\(/iu;
 const PSEUDO_ELEMENT = /::?(?:before|after)\b/giu;
-const OTHER_PSEUDO_ELEMENT = /::[\w-]+/u;
+const OTHER_PSEUDO_ELEMENT =
+  /::[\w-]+|:(?:first-line|first-letter|marker|selection|placeholder)\b/iu;
 
 const sheetRules = (sheet: CSSStyleSheet): CSSRuleList | null => {
   try {
@@ -41,11 +42,9 @@ const matchedBy = (selector: string): Element[] | null => {
   }
 };
 
-const declared = (style: CSSStyleDeclaration): string[] => [...style];
-
 const ruleIsSafe = (
   selector: string,
-  rule: CSSStyleRule,
+  declared: readonly string[],
   reach: Reach
 ): boolean => {
   if (!FOCUS.test(selector)) {
@@ -89,7 +88,7 @@ const ruleIsSafe = (
 
   return (
     changed.every((el) => reach.nodes.has(el)) &&
-    declared(rule.style).every((name) => allowed.has(name))
+    declared.every((name) => allowed.has(name))
   );
 };
 
@@ -104,6 +103,11 @@ const conditionHolds = (rule: CSSRule): boolean => {
 
   return true;
 };
+
+const hasStyle = (
+  rule: CSSRule
+): rule is CSSRule & { style: CSSStyleDeclaration } =>
+  "style" in rule && rule.style instanceof CSSStyleDeclaration;
 
 const isGroup = (rule: CSSRule): rule is CSSGroupingRule =>
   rule instanceof CSSMediaRule ||
@@ -134,7 +138,7 @@ const walkRules = (
     } else if (rule instanceof CSSStyleRule) {
       const selector = nestedSelector(rule.selectorText, parent);
 
-      if (!ruleIsSafe(selector, rule, walk.reach)) {
+      if (!ruleIsSafe(selector, [...rule.style], walk.reach)) {
         walk.clean = false;
 
         return;
@@ -144,6 +148,12 @@ const walkRules = (
     } else if (isGroup(rule)) {
       if (conditionHolds(rule)) {
         walkRules(rule.cssRules, parent, walk);
+      }
+    } else if (parent !== null && hasStyle(rule)) {
+      if (!ruleIsSafe(parent, [...rule.style], walk.reach)) {
+        walk.clean = false;
+
+        return;
       }
     } else if (FOCUS.test(rule.cssText)) {
       walk.clean = false;

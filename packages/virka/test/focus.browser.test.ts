@@ -114,6 +114,45 @@ describe("live focus checks", () => {
       ]);
   });
 
+  it("keeps nested declarations, closed shadow hosts and first-line rules in review", async () => {
+    addStyle(`
+      button { outline: none; }
+      .sep:focus-visible { outline: 2px solid rgb(0 0 255); }
+      .grow { width: 100px; }
+      .grow:focus { color: inherit; & i { color: red; } width: 200px; }
+      #line:focus:first-line { font-weight: 700; }
+    `);
+
+    const current = await run(
+      `<div><button id="nested" class="grow">nested</button></div>
+       <button class="sep">a</button>
+       <div id="host"><button id="slotted">slotted</button></div>
+       <button class="sep">b</button>
+       <div><button id="line">line</button></div>
+       <button class="sep">c</button>`,
+      "aa"
+    );
+
+    const root = document
+      .querySelector("#host")
+      ?.attachShadow({ mode: "closed" });
+
+    if (root) {
+      root.innerHTML =
+        "<style>::slotted(button:focus) { border-style: dashed; }</style><slot></slot>";
+    }
+
+    await tabThrough(6);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toContain("line:focus-visible:review");
+
+    expect(
+      findings(current).filter((finding) => finding.endsWith(":certain"))
+    ).toStrictEqual([]);
+  });
+
   it("keeps everything in review when a canvas could draw the ring", async () => {
     addStyle("#plain:focus { outline: none; }");
 
