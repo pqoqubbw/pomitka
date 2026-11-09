@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -23,6 +23,7 @@ import {
   withCarried,
 } from "../src/cli/format";
 import type { Run } from "../src/cli/format";
+import { applyInit, formatPlan, planInit } from "../src/cli/init";
 import type { IssueJson, Report } from "../src/report/json";
 
 const issueOf = (patch: Partial<IssueJson>): IssueJson => ({
@@ -94,6 +95,21 @@ describe(parseArgs, () => {
 
     expect(parseArgs([])).toStrictEqual({ kind: "help" });
     expect(parseArgs(["--version"])).toStrictEqual({ kind: "version" });
+  });
+
+  it("parses init", () => {
+    expect(parseArgs(["init"])).toStrictEqual({
+      install: true,
+      kind: "init",
+      yes: false,
+    });
+
+    expect(
+      parseArgs(["init", "--yes", "--no-install", "--level=aaa"])
+    ).toStrictEqual({ install: false, kind: "init", level: "aaa", yes: true });
+
+    expect(parseArgs(["init", "--json"]).kind).toBe("error");
+    expect(parseArgs(["check", "--yes"]).kind).toBe("error");
   });
 
   it("rejects bad input", () => {
@@ -382,5 +398,89 @@ describe(exitCodeOf, () => {
     expect(exitCodeOf({ certain: 2, incomplete: true })).toBe(1);
     expect(exitCodeOf({ certain: 0, incomplete: true })).toBe(5);
     expect(exitCodeOf({ certain: 0, hidden: 1, incomplete: false })).toBe(1);
+  });
+});
+
+const projectOf = (files: Record<string, string>): string => {
+  const dir = mkdtempSync(path.join(tmpdir(), "virka-init-"));
+
+  mkdirSync(path.join(dir, ".git"));
+
+  for (const [file, content] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    writeFileSync(path.join(dir, file), content);
+  }
+
+  return dir;
+};
+
+const INIT = { install: true, level: "aa", skill: "# skill\n" } as const;
+
+describe(planInit, () => {
+  it("finds a next app, its layout, port and package manager", () => {
+    const dir = projectOf({
+      "package.json": JSON.stringify({
+        dependencies: { next: "16.0.0" },
+        scripts: { dev: "next dev -p 4000" },
+      }),
+      "pnpm-lock.yaml": "",
+      "src/app/layout.tsx": "",
+    });
+    const plan = planInit(dir, INIT);
+
+    expect({
+      base: plan.base,
+      file: plan.snippet.file,
+      framework: plan.framework,
+      install: plan.install,
+    }).toStrictEqual({
+      base: "http://localhost:4000",
+      file: "src/app/layout.tsx",
+      framework: "next",
+      install: ["pnpm", "add", "-D", "virka"],
+    });
+  });
+
+  it("finds a vite app and skips the install when virka is there", () => {
+    const dir = projectOf({
+      "package.json": JSON.stringify({
+        devDependencies: { virka: "0.0.0", vite: "7.0.0" },
+      }),
+      "src/main.ts": "",
+    });
+    const plan = planInit(dir, INIT);
+
+    expect([
+      plan.framework,
+      plan.base,
+      plan.install,
+      plan.snippet.file,
+    ]).toStrictEqual(["vite", "http://localhost:5173", null, "src/main.ts"]);
+  });
+
+  it("falls back to plain html without a package.json", () => {
+    const plan = planInit(projectOf({ "index.html": "" }), INIT);
+
+    expect([plan.framework, plan.manager, plan.install]).toStrictEqual([
+      "plain",
+      null,
+      null,
+    ]);
+
+    expect(formatPlan(plan, "/")).toContain("no package.json here");
+  });
+});
+
+describe(applyInit, () => {
+  it("writes the config and skill but never overwrites", () => {
+    const dir = projectOf({ "virka.config.json": "{}" });
+    const plan = planInit(dir, { ...INIT, install: false });
+
+    expect(applyInit(plan, dir)).toBe(0);
+
+    expect([
+      readFileSync(path.join(dir, "virka.config.json"), "utf-8"),
+      readFileSync(path.join(dir, ".claude/skills/virka/SKILL.md"), "utf-8"),
+    ]).toStrictEqual(["{}", "# skill\n"]);
   });
 });

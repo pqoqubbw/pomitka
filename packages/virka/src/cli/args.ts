@@ -12,9 +12,10 @@ type Parsed =
       all: boolean;
       limit?: number;
     }
-  | { kind: "verify"; against?: string };
+  | { kind: "verify"; against?: string }
+  | { kind: "init"; yes: boolean; install: boolean; level?: Level };
 
-const COMMANDS = new Set(["check", "verify"]);
+const COMMANDS = new Set(["check", "verify", "init"]);
 
 const LEVELS = new Set(["aa", "aaa"]);
 
@@ -35,12 +36,30 @@ type Options = {
   all: boolean;
   limit?: number;
   against?: string;
+  yes: boolean;
+  install: boolean;
 };
 
-const BOOLEANS = new Set(["--json", "--all"]);
+const BOOLEANS: Record<string, readonly string[]> = {
+  check: ["--json", "--all"],
+  init: ["--yes", "--no-install"],
+};
+
+const setBoolean = (name: string, options: Options): void => {
+  if (name === "--json") {
+    options.json = true;
+  } else if (name === "--all") {
+    options.all = true;
+  } else if (name === "--yes") {
+    options.yes = true;
+  } else {
+    options.install = false;
+  }
+};
 
 const VALUES: Record<string, string> = {
   check: "--level --limit",
+  init: "--level",
   verify: "--against",
 };
 
@@ -80,7 +99,13 @@ const readOptions = (
   command: string,
   rest: string[]
 ): Options | Extract<Parsed, { kind: "error" | "help" }> => {
-  const options: Options = { all: false, json: false, urls: [] };
+  const options: Options = {
+    all: false,
+    install: true,
+    json: false,
+    urls: [],
+    yes: false,
+  };
   const queue = [...rest];
   const valued = (VALUES[command] ?? "").split(" ");
 
@@ -94,8 +119,8 @@ const readOptions = (
 
     if (!name.startsWith("--")) {
       options.urls.push(arg);
-    } else if (command === "check" && BOOLEANS.has(name)) {
-      options[name === "--json" ? "json" : "all"] = true;
+    } else if (BOOLEANS[command]?.includes(name) === true) {
+      setBoolean(name, options);
     } else if (valued.includes(name)) {
       const value = inline ?? queue.shift();
 
@@ -138,6 +163,17 @@ const parseArgs = (argv: string[]): Parsed => {
 
   if ("kind" in options) {
     return options;
+  }
+
+  if (first === "init") {
+    return options.urls.length > 0
+      ? failure("init takes no urls, it reads the project in this folder")
+      : {
+          install: options.install,
+          kind: "init",
+          yes: options.yes,
+          ...(options.level === undefined ? {} : { level: options.level }),
+        };
   }
 
   if (first === "verify") {

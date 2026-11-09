@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
+import { createInterface } from "node:readline/promises";
 
 import type { Report } from "../report/json";
 import { parseArgs } from "./args";
@@ -22,12 +23,15 @@ import {
   withCarried,
 } from "./format";
 import type { Entry, Run } from "./format";
+import { applyInit, formatPlan, planInit } from "./init";
 import { auditAll, isReport } from "./run";
 
 const LAST_FILE = ".virka/last.json";
 const HIDDEN_FILE = ".virka/hidden.json";
 
 const PACKAGE_URL = new URL("../package.json", import.meta.url);
+
+const SKILL_URL = new URL("../skills/virka/SKILL.md", import.meta.url);
 
 const SIGINT_CODE = 130;
 
@@ -36,6 +40,7 @@ const HELP = `virka, an accessibility checker for agents
 usage
   virka check [url...] [--level aa|aaa] [--json] [--all] [--limit n]
   virka verify [--against file]
+  virka init [--yes] [--no-install] [--level aa|aaa]
   virka --help | --version
 
 check opens each url in headless Chrome, scrolls the page, and prints every
@@ -44,6 +49,11 @@ verify reruns the urls from the last run twice and prints fixed, still, new
 and unstable findings. a finding that went away because its element was hidden
 (aria-hidden, display none, opacity 0, tabindex -1 and the like) is listed as
 hidden, does not count as fixed, and keeps verify failing until it is undone.
+
+init finds next, vite or plain html in this folder, writes virka.config.json
+and the agent skill to .claude/skills/virka, installs virka as a dev
+dependency and prints the line to add to your layout or entry. it asks
+first, or applies right away with --yes. existing files are never changed.
 
 urls come from the arguments, else from virka.config.json (base + routes).
 reports are written to ${LAST_FILE}.
@@ -281,6 +291,60 @@ const runVerify = async (
   });
 };
 
+const confirm = async (): Promise<boolean> => {
+  const prompt = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+  });
+
+  try {
+    const answer = await prompt.question("apply? [y/N] ");
+
+    return answer.trim().toLowerCase().startsWith("y");
+  } finally {
+    prompt.close();
+  }
+};
+
+const runInit = async (
+  parsed: Extract<ReturnType<typeof parseArgs>, { kind: "init" }>,
+  cwd: string
+): Promise<number> => {
+  const plan = planInit(cwd, {
+    install: parsed.install,
+    level: parsed.level ?? "aa",
+    skill: readFileSync(SKILL_URL, "utf-8"),
+  });
+
+  out(formatPlan(plan, cwd));
+
+  if (!parsed.yes) {
+    if (!process.stdin.isTTY) {
+      out("nothing changed. run again with --yes to apply\n");
+
+      return 0;
+    }
+
+    if (!(await confirm())) {
+      out("nothing changed\n");
+
+      return 0;
+    }
+  }
+
+  const status = applyInit(plan, cwd);
+
+  if (status !== 0) {
+    err(`virka: ${plan.install?.join(" ") ?? "install"} failed`);
+
+    return EXIT_PAGE;
+  }
+
+  out("done\n");
+
+  return 0;
+};
+
 const main = async (argv: string[], cwd: string): Promise<number> => {
   const parsed = parseArgs(argv);
 
@@ -300,6 +364,10 @@ const main = async (argv: string[], cwd: string): Promise<number> => {
     err(`virka: ${parsed.message}\ntry: virka --help`);
 
     return EXIT_USAGE;
+  }
+
+  if (parsed.kind === "init") {
+    return await runInit(parsed, cwd);
   }
 
   try {
