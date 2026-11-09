@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { start } from "../src";
+import { contrast } from "../src/rules/contrast";
 import { imageAlt } from "../src/rules/image-alt";
 import { langValid } from "../src/rules/lang-valid";
 import { list } from "../src/rules/list";
@@ -36,5 +38,36 @@ describe("review findings", () => {
     engine = await audit("aa", [name, imageAlt, nested, list, langValid]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});
+
+const PASS_CAP = 20;
+const SETTLE_MS = 3000;
+const TALL = 1.2;
+const SCROLLED = 0.3;
+const SPACE = 3;
+
+describe("pending findings", () => {
+  afterEach(() => {
+    scrollTo(0, 0);
+    document.body.replaceChildren();
+  });
+
+  it("settles while a tall element is half in view and its text is not", async () => {
+    document.body.innerHTML = `
+      <p style="color: rgb(170 170 170); margin: 0; height: ${Math.round(innerHeight * TALL)}px">faint words at the top</p>
+      <div style="height: ${innerHeight * SPACE}px"></div>
+    `;
+
+    scrollTo(0, Math.round(innerHeight * SCROLLED));
+
+    const virka = start({ overlay: false, rules: [contrast] });
+    const done = await virka.settled(SETTLE_MS);
+    const { passes } = virka.stats();
+
+    virka.stop();
+
+    expect(done).toBeTruthy();
+    expect(passes).toBeLessThan(PASS_CAP);
   });
 });

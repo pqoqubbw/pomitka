@@ -7,6 +7,7 @@ import { reportOf } from "./report/json";
 import type { Report } from "./report/json";
 import { RULES } from "./rules";
 import type { Issue, Options, Rule, Stats, Target } from "./types";
+import { HEADLESS } from "./ui/headless";
 import { createOverlay } from "./ui/overlay";
 import type { Shown } from "./ui/overlay";
 import { createEngine } from "./watch/engine";
@@ -96,7 +97,7 @@ const start = (options: Options = {}): Virka => {
 
   const rules: readonly Rule[] = options.rules ?? RULES;
   const { host, shadow } = mountHost();
-  const overlay = createOverlay(shadow);
+  const overlay = options.overlay === false ? HEADLESS : createOverlay(shadow);
   const fresh = new Set<string>();
   let freshTimer = 0;
   let level: Target = options.level ?? storedLevel() ?? "aa";

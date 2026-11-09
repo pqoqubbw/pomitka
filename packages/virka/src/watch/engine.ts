@@ -1119,20 +1119,29 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   });
 
+  const inView = new WeakSet<Element>();
+
   const visibility = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
-        if (entry.isIntersecting) {
-          visibility.unobserve(entry.target);
+        const el = entry.target;
 
-          if (pending.has(entry.target)) {
+        if (!entry.isIntersecting) {
+          inView.delete(el);
+        } else if (
+          entry.intersectionRatio >= VISIBLE_SHARE &&
+          !inView.has(el)
+        ) {
+          inView.add(el);
+
+          if (pending.has(el)) {
             setTrigger("", "scrolled into view");
-            markDirty(entry.target);
+            markDirty(el);
           }
         }
       }
     },
-    { threshold: VISIBLE_SHARE }
+    { threshold: [0, VISIBLE_SHARE] }
   );
 
   const watchPending = (): void => {

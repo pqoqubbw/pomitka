@@ -45,6 +45,7 @@ export default defineConfig({
       files: [
         "packages/virka/src/noop.ts",
         "packages/virka/src/react-noop.tsx",
+        "packages/virka/src/ui/headless.ts",
       ],
       rules: { "eslint/no-empty-function": "off" },
     },

@@ -18,7 +18,10 @@ const boot = (): void => {
   const level =
     (injected.level ?? script?.dataset.level) === "aaa" ? "aaa" : undefined;
 
-  start(level ? { level } : {});
+  start({
+    ...(level ? { level } : {}),
+    ...(injected.overlay === false ? { overlay: false } : {}),
+  });
 };
 
 if (

@@ -115,7 +115,7 @@ const scriptOf = (level: Level): string => {
     throw new Error(`${IIFE_URL.pathname} is missing, run the build first`);
   }
 
-  return `globalThis.__VIRKA__ = ${JSON.stringify({ force: true, level })};\n${source}`;
+  return `globalThis.__VIRKA__ = ${JSON.stringify({ force: true, level, overlay: false })};\n${source}`;
 };
 
 const evaluate = async (

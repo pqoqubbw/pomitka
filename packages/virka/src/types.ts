@@ -88,6 +88,7 @@ type Options = {
   ignore?: string[];
   level?: Target;
   rules?: readonly Rule[];
+  overlay?: boolean;
 };
 
 export type {

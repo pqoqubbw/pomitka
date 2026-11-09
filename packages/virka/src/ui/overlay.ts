@@ -651,16 +651,23 @@ const orderItems = (items: Item[], hover: Set<Element>) =>
     );
   });
 
-const syncKeyframes = (layer: Layer) => {
-  const s = required(layer.source);
-  const maxY = Math.max(0, s.scrollHeight - s.clientHeight);
-  const maxX = Math.max(0, s.scrollWidth - s.clientWidth);
+type Extent = { x: number; y: number };
 
-  if (maxY === layer.max.y && maxX === layer.max.x) {
+const maxOf = (layer: Layer): Extent => {
+  const s = required(layer.source);
+
+  return {
+    x: Math.max(0, s.scrollWidth - s.clientWidth),
+    y: Math.max(0, s.scrollHeight - s.clientHeight),
+  };
+};
+
+const applyKeyframes = (layer: Layer, max: Extent) => {
+  if (max.y === layer.max.y && max.x === layer.max.x) {
     return;
   }
 
-  layer.max = { x: maxX, y: maxY };
+  layer.max = max;
 
   const [y, x] = layer.animations;
   const yEffect = y?.effect;
@@ -668,7 +675,7 @@ const syncKeyframes = (layer: Layer) => {
   if (yEffect instanceof KeyframeEffect) {
     yEffect.setKeyframes([
       { transform: "translateY(0px)" },
-      { transform: `translateY(${-maxY}px)` },
+      { transform: `translateY(${-max.y}px)` },
     ]);
   }
 
@@ -677,9 +684,13 @@ const syncKeyframes = (layer: Layer) => {
   if (xEffect instanceof KeyframeEffect) {
     xEffect.setKeyframes([
       { transform: "translateX(0px)" },
-      { transform: `translateX(${-maxX}px)` },
+      { transform: `translateX(${-max.x}px)` },
     ]);
   }
+};
+
+const syncKeyframes = (layer: Layer) => {
+  applyKeyframes(layer, maxOf(layer));
 };
 
 const documentHeight = () => {
@@ -731,8 +742,11 @@ const origin = (layer: Layer): { x: number; y: number } => {
   return { x: 0, y: 0 };
 };
 
-const placeScroller = (layer: Layer) => {
+type ScrollerPlace = { clip: string | null; max: Extent; scroll: Extent };
+
+const measureScroller = (layer: Layer): ScrollerPlace => {
   const s = required(layer.source);
+  let clip: string | null = null;
 
   if (layer.parent) {
     const r = s.getBoundingClientRect();
@@ -740,13 +754,25 @@ const placeScroller = (layer: Layer) => {
     const left = r.left + s.clientLeft - o.x;
     const top = r.top + s.clientTop - o.y;
 
-    layer.clip.style.cssText = `position:absolute;left:${left}px;top:${top}px;width:${s.clientWidth}px;height:${s.clientHeight}px;overflow:hidden;`;
+    clip = `position:absolute;left:${left}px;top:${top}px;width:${s.clientWidth}px;height:${s.clientHeight}px;overflow:hidden;`;
   }
 
-  syncKeyframes(layer);
+  return {
+    clip,
+    max: maxOf(layer),
+    scroll: { x: s.scrollLeft, y: s.scrollTop },
+  };
+};
+
+const applyScroller = (layer: Layer, place: ScrollerPlace) => {
+  if (place.clip !== null) {
+    layer.clip.style.cssText = place.clip;
+  }
+
+  applyKeyframes(layer, place.max);
 
   if (!HAS_TIMELINE) {
-    layer.content.style.transform = `translate(${-s.scrollLeft}px, ${-s.scrollTop}px)`;
+    layer.content.style.transform = `translate(${-place.scroll.x}px, ${-place.scroll.y}px)`;
   }
 };
 
@@ -829,6 +855,34 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   let shown: Shown[] = [];
   let hovered: Element[] = [];
   let visible = new Set<Element>();
+  const far = new Set<Element>();
+  const wake: { request: (() => void) | null } = { request: null };
+
+  const sources = new IntersectionObserver(
+    (entries) => {
+      let changed = false;
+
+      for (const { isIntersecting, target: source } of entries) {
+        const was = far.has(source);
+
+        if (isIntersecting) {
+          far.delete(source);
+        } else {
+          far.add(source);
+        }
+
+        if (was && isIntersecting) {
+          changed = true;
+        }
+      }
+
+      if (changed) {
+        wake.request?.();
+      }
+    },
+    { rootMargin: "100% 0px 100% 0px" }
+  );
+
   let frame = 0;
   let animationUntil = 0;
   let scrollTimer = 0;
@@ -971,6 +1025,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     if (kind === "scroller" && source) {
       scrollWith(source, layer);
+      sources.observe(source);
     }
 
     layer.content.append(canvas);
@@ -987,6 +1042,12 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     releaseSurface(layer.surface);
     layer.clip.remove();
     layers.delete(layer.key);
+
+    if (layer.kind === "scroller" && layer.source) {
+      sources.unobserve(layer.source);
+      far.delete(layer.source);
+    }
+
     releaseHost(layer.host);
   };
 
@@ -1462,6 +1523,16 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     }
   };
 
+  const isFar = (layer: Layer): boolean => {
+    for (let up: Layer | null = layer; up; up = up.parent) {
+      if (up.kind === "scroller" && up.source && far.has(up.source)) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
   const collectPlaced = (used: Set<Layer>) => {
     const placed: Placed[] = [];
 
@@ -1485,6 +1556,10 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         !group.active &&
         !visible.has(group.el)
       ) {
+        continue;
+      }
+
+      if (layer.kind === "scroller" && !group.active && isFar(layer)) {
         continue;
       }
 
@@ -1533,6 +1608,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   const sizeLayers = (extents: Map<Layer, Region>) => {
     const width = document.documentElement.clientWidth;
     const sizes = new Map<Layer, number>();
+    const places = new Map<Layer, ScrollerPlace>();
 
     for (const layer of layers.values()) {
       if (!layer.dirty) {
@@ -1558,7 +1634,11 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       }
 
       if (layer.kind === "scroller") {
-        placeScroller(layer);
+        if (isFar(layer)) {
+          continue;
+        }
+
+        places.set(layer, measureScroller(layer));
       }
 
       const band = bandFor(layer);
@@ -1573,6 +1653,10 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
           ? layer.source.clientWidth
           : width
       );
+    }
+
+    for (const [layer, place] of places) {
+      applyScroller(layer, place);
     }
 
     return sizes;
@@ -1745,6 +1829,8 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       frame = requestAnimationFrame(draw);
     }
   };
+
+  wake.request = request;
 
   const io = new IntersectionObserver(
     (entries) => {
@@ -1986,6 +2072,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
   const destroy = () => {
     io.disconnect();
+    sources.disconnect();
     mutation.disconnect();
     bodySize.disconnect();
     cancelAnimationFrame(frame);
