@@ -26,7 +26,8 @@ Add `--level aaa` when the user asks for AAA. `--json` prints the full report, w
 - Images: write real alt text. Use `alt=""` only for decoration.
 - Target size: make the control at least 24 by 24 CSS px at AA (44 at AAA), or add space around it.
 - ARIA: use the role or attribute the fix line suggests. Prefer the native element (`<button>`, `<a href>`) over a role.
-- Focus: give `:focus-visible` a visible outline. Keep focused elements out from under sticky headers with `scroll-padding-top`.
+- Focus: give `:focus-visible` a visible outline or ring on the element itself. Keep focused elements out from under sticky headers with `scroll-padding-top`.
+- Build errors: when `check` prints a Vite or Next.js error overlay, fix that error first. The file and line are in the printed text.
 
 ## Never
 
