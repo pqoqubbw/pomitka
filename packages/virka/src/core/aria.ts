@@ -11,7 +11,7 @@ type AttrType =
 
 type AttrSpec = { type: AttrType; values?: string[] };
 
-const ROLES = new Set(
+const ROLES: ReadonlySet<string> = new Set(
   (
     "alert alertdialog application article banner blockquote button caption cell checkbox code columnheader " +
     "combobox comment complementary contentinfo definition deletion dialog directory document emphasis feed " +
@@ -375,6 +375,7 @@ const isValidValue = (spec: AttrSpec, raw: string): boolean => {
 export type { AttrSpec };
 export {
   ATTRS,
+  ROLES,
   NAME_FROM_CONTENT,
   NAME_PROHIBITED,
   NEEDS_NAME,

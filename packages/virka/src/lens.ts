@@ -1,3 +1,4 @@
+import { noop } from "./noop";
 import { headlineOf, markdownOf, valueOf } from "./report/describe";
 import { RULES } from "./rules";
 import type { Issue, Options, Rule, Target } from "./types";
@@ -71,6 +72,14 @@ const mountHost = (): { host: HTMLElement; shadow: ShadowRoot } => {
 };
 
 const start = (options: Options = {}): Virka => {
+  if (!("showPopover" in HTMLElement.prototype)) {
+    console.warn(
+      "virka needs the popover api, so it stays off in this browser"
+    );
+
+    return noop;
+  }
+
   SCOPE.virka?.stop();
 
   const rules: readonly Rule[] = options.rules ?? RULES;

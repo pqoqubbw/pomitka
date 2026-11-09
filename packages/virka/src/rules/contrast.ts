@@ -86,7 +86,6 @@ const BOLD_WEIGHT = 700;
 const SEMIBOLD_WEIGHT = 600;
 const NORMAL_WEIGHT = 400;
 const MARGIN = 0.05;
-const WIDE_MARGIN = 0.3;
 const INSET_PAINT = 3;
 const MIN_TEXT = 2;
 const EDGE = 1;
@@ -123,7 +122,7 @@ const paintsInset = (shadow: string): boolean => {
       part.replaceAll(SHADOW_COLOR, "").match(SHADOW_LENGTH) ?? []
     ).map((value) => Math.abs(leadingNumber(value)));
 
-    return (lengths[2] ?? 0) + (lengths[3] ?? 0) > INSET_PAINT;
+    return lengths.reduce((sum, value) => sum + value, 0) > INSET_PAINT;
   });
 };
 
@@ -613,8 +612,8 @@ const verdict = (
     return review("the ratio is within rounding of the threshold");
   }
 
-  if ((sample.fg.outOfGamut || walked.wide) && ratio > need - WIDE_MARGIN) {
-    return review("a wide-gamut colour is close to the threshold");
+  if (sample.fg.outOfGamut || walked.wide) {
+    return review("a wide-gamut colour is clipped to srgb before measuring");
   }
 
   if (walked.offscreen || !inViewport(sample.textRect)) {
@@ -669,6 +668,10 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   const colors = compose(chain, sample.fg.rgba, canvas, ctx);
   const ratio = contrastRatio(colors.fg, colors.bg);
+
+  if (Number.isNaN(ratio)) {
+    return null;
+  }
 
   if (ratio >= need) {
     return null;

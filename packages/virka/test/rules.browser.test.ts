@@ -212,6 +212,34 @@ describe("virka", () => {
     });
   });
 
+  describe("modal dialogs", () => {
+    it("sends focusable content behind an aria-modal dialog to review", async () => {
+      document.body.innerHTML = `
+        <section><div aria-hidden="true"><button data-expect="hidden-focus:review">x</button></div></section>
+        <div role="dialog" aria-modal="true" aria-label="dialog"><button>ok</button></div>
+      `;
+
+      engine = await audit("aa");
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+  });
+
+  describe("fixes", () => {
+    it("suggests the nearest valid role and an allowed value", async () => {
+      document.body.innerHTML =
+        '<div role="buton">x</div><h2 aria-sort="asc">x</h2>';
+
+      engine = await audit("aa");
+
+      const codes = [...engine.issues.values()].map(
+        (issue) => engine?.ruleOf(issue.rule)?.fix?.(issue).code
+      );
+
+      expect(codes).toStrictEqual(['role="button"', 'aria-sort="ascending"']);
+    });
+  });
+
   describe(start, () => {
     it("mounts the overlay, reports issues and cleans up", async () => {
       document.body.innerHTML = '<div role="buton">x</div>';

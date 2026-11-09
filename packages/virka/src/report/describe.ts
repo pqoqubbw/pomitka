@@ -5,7 +5,6 @@ import type { Evidence, Fix, Issue, Rule } from "../types";
 const MARKUP_MAX = 160;
 const TEXT_MAX = 40;
 const VOID_TAG = /^<(?:img|input|br|hr|meta|link)/u;
-const CLOSING_TAG = /<\/[^>]+>$/u;
 
 const headlineOf = (issue: Issue, rule: Rule): string =>
   rule.headline?.(issue) ?? rule.meta.title;
@@ -30,13 +29,15 @@ const markupOf = (el: Element): string => {
     return "<html>";
   }
 
-  const clone = el.cloneNode(false);
-
-  if (!(clone instanceof Element)) {
-    return "";
-  }
-
-  const open = clone.outerHTML.replace(CLOSING_TAG, "");
+  const attributes = [...el.attributes]
+    .map((attribute) =>
+      attribute.value === ""
+        ? attribute.name
+        : `${attribute.name}="${attribute.value}"`
+    )
+    .join(" ");
+  const open =
+    attributes === "" ? `<${el.localName}>` : `<${el.localName} ${attributes}>`;
   const text = textOf(el, TEXT_MAX);
   const html =
     text && !VOID_TAG.test(open) ? `${open}${text}</${el.localName}>` : open;

@@ -234,7 +234,9 @@ const parsePredefined = (
     parseNumber(y, 1),
     parseNumber(z, 1),
   ];
-  const convert = PREDEFINED[space];
+  const convert = Object.hasOwn(PREDEFINED, space)
+    ? PREDEFINED[space]
+    : undefined;
 
   if (!convert || values.some((value) => Number.isNaN(value))) {
     return null;
@@ -307,7 +309,8 @@ const parseColor = (input: string): ParsedColor | null => {
   }
 
   const groups = COLOR_FUNCTION.exec(value)?.groups;
-  const parse = FUNCTIONS[groups?.fn ?? ""];
+  const name = groups?.fn ?? "";
+  const parse = Object.hasOwn(FUNCTIONS, name) ? FUNCTIONS[name] : undefined;
 
   if (!parse) {
     return null;

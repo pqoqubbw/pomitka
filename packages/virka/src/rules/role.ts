@@ -1,4 +1,5 @@
-import { isValidRole } from "../core/aria";
+import { ROLES, isValidRole } from "../core/aria";
+import { closest } from "../core/closest";
 import { describe } from "../core/dom";
 import type { Evidence, Finding, Issue, Fix, Rule } from "../types";
 
@@ -21,10 +22,15 @@ const check = (el: Element): Finding | null => {
 const headline = (issue: Issue): string =>
   `role="${issue.data?.value}" is not a valid role`;
 
-const fix = (issue: Issue): Fix => ({
-  code: `role="${String(issue.data?.value).split(WHITESPACE)[0]}"`,
-  text: "use a role from the aria spec or the native element",
-});
+const fix = (issue: Issue): Fix => {
+  const [first = ""] = String(issue.data?.value)
+    .toLowerCase()
+    .split(WHITESPACE);
+  const guess = closest(first, ROLES);
+  const text = "use a role from the aria spec or the native element";
+
+  return guess === null ? { text } : { code: `role="${guess}"`, text };
+};
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",

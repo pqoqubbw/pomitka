@@ -24,13 +24,20 @@ const parseList = (json: string): string[] => {
 
 const Virka = ({ ignore, level, root, rules }: VirkaProps): null => {
   const controller = useRef<Controller | null>(null);
+  const latest = useRef({ level, rules });
   const ignoreKey = JSON.stringify(ignore ?? []);
 
   useEffect(() => {
+    latest.current = { level, rules };
+  });
+
+  useEffect(() => {
+    const { level: initial, rules: custom } = latest.current;
     const instance = start({
       ignore: parseList(ignoreKey),
+      ...(initial ? { level: initial } : {}),
       ...(root?.current ? { root: root.current } : {}),
-      ...(rules ? { rules } : {}),
+      ...(custom ? { rules: custom } : {}),
     });
 
     controller.current = instance;
@@ -39,11 +46,13 @@ const Virka = ({ ignore, level, root, rules }: VirkaProps): null => {
       instance.stop();
       controller.current = null;
     };
-  }, [ignoreKey, root, rules]);
+  }, [ignoreKey, root]);
 
   useEffect(() => {
-    if (level) {
-      controller.current?.setLevel(level);
+    const { current } = controller;
+
+    if (level && current && current.level() !== level) {
+      current.setLevel(level);
     }
   }, [level]);
 

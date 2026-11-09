@@ -1,4 +1,5 @@
 import { ATTRS, isValidValue } from "../core/aria";
+import type { AttrSpec } from "../core/aria";
 import { describe } from "../core/dom";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -46,10 +47,26 @@ const check = (el: Element): Finding[] => {
 const headline = (issue: Issue): string =>
   `${issue.data?.attribute}="${issue.data?.value}" is not allowed`;
 
-const fix = (issue: Issue): Fix => ({
-  code: `${issue.data?.attribute}="${DEFAULTS[String(issue.data?.attribute)] ?? "true"}"`,
-  text: "use a value the spec allows",
-});
+const fallback = (spec: AttrSpec | undefined): string => {
+  if (spec?.values?.[0] !== undefined) {
+    return spec.values[0];
+  }
+
+  if (spec?.type === "int" || spec?.type === "number") {
+    return "0";
+  }
+
+  return "true";
+};
+
+const fix = (issue: Issue): Fix => {
+  const attribute = String(issue.data?.attribute);
+
+  return {
+    code: `${attribute}="${DEFAULTS[attribute] ?? fallback(ATTRS[attribute])}"`,
+    text: "use a value the spec allows",
+  };
+};
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",

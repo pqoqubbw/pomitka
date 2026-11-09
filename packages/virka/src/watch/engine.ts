@@ -137,14 +137,22 @@ const toList = (result: RuleResult): Finding[] => {
   return Array.isArray(result) ? result : [result];
 };
 
+const clones = new WeakSet<Element>();
+
 const snapshot = (issue: Issue): Issue => {
-  if (issue.el.isConnected) {
+  if (issue.el.isConnected || clones.has(issue.el)) {
     return issue;
   }
 
   const clone = issue.el.cloneNode(false);
 
-  return clone instanceof Element ? { ...issue, el: clone } : issue;
+  if (!(clone instanceof Element)) {
+    return issue;
+  }
+
+  clones.add(clone);
+
+  return { ...issue, el: clone };
 };
 
 const describeTrigger = ({ el, verb }: Trigger): string => {
@@ -498,6 +506,25 @@ const createEngine = (options: EngineOptions): Engine => {
     );
   };
 
+  const confirmWith = (rule: Rule, el: Element): boolean | null => {
+    if (!rule.confirm || broken.has(rule.meta.id)) {
+      return true;
+    }
+
+    try {
+      return rule.confirm(el, ctx);
+    } catch (error) {
+      broken.add(rule.meta.id);
+
+      console.error(
+        `virka: rule ${rule.meta.id} failed to confirm and is turned off until reload`,
+        error
+      );
+
+      return false;
+    }
+  };
+
   const confirmAll = async (
     draft: Map<string, Issue>,
     confirmations: Confirmation[]
@@ -511,10 +538,12 @@ const createEngine = (options: EngineOptions): Engine => {
 
       const issue = draft.get(key);
 
-      if (issue && el.isConnected && rule.confirm) {
+      if (issue && !el.isConnected) {
+        draft.delete(key);
+      } else if (issue) {
         sliceMemo.clear();
 
-        const result = rule.confirm(el, ctx);
+        const result = confirmWith(rule, el);
         const { confirm: _confirm, ...rest } = issue;
 
         if (result === true) {
@@ -608,6 +637,7 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       pending.delete(el);
+      visibility.unobserve(el);
       passthrough.delete(el);
 
       if (el.isConnected && !SKIP.has(el.localName) && isRendered(el)) {
@@ -676,6 +706,8 @@ const createEngine = (options: EngineOptions): Engine => {
         added.push(issue);
       } else if (
         before.tier !== issue.tier ||
+        before.reason !== issue.reason ||
+        before.pending !== issue.pending ||
         JSON.stringify(before.data) !== JSON.stringify(issue.data)
       ) {
         changed.push(issue);
@@ -755,7 +787,11 @@ const createEngine = (options: EngineOptions): Engine => {
     watchFrame = requestAnimationFrame(watchPending);
 
     for (const listener of listeners) {
-      listener(anyChange || stats.passes === 1);
+      try {
+        listener(anyChange || stats.passes === 1);
+      } catch (error) {
+        console.error("virka: a subscriber failed", error);
+      }
     }
 
     if (hasWork()) {
@@ -774,9 +810,11 @@ const createEngine = (options: EngineOptions): Engine => {
       const escaped = CSS.escape(id);
 
       singles.push(
-        ...document.querySelectorAll(
-          `[aria-labelledby~="${escaped}"], [for="${escaped}"]`
-        )
+        ...[
+          ...document.querySelectorAll(
+            `[aria-labelledby~="${escaped}"], [for="${escaped}"]`
+          ),
+        ].filter(inside)
       );
     }
 
@@ -801,6 +839,7 @@ const createEngine = (options: EngineOptions): Engine => {
     for (const el of pending) {
       if (!el.isConnected) {
         pending.delete(el);
+        visibility.unobserve(el);
       }
     }
 
@@ -825,6 +864,21 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const flush = async (): Promise<void> => {
+    try {
+      await pass();
+    } catch (error) {
+      console.error("virka: a pass failed", error);
+    } finally {
+      running = false;
+      stats.checking = false;
+
+      if (hasWork()) {
+        schedule();
+      }
+    }
+  };
+
+  const pass = async (): Promise<void> => {
     if (stopped) {
       return;
     }

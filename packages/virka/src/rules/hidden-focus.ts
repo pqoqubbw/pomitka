@@ -18,9 +18,23 @@ const isGuard = (el: Element): boolean => {
   );
 };
 
+const behindAriaModal = (el: Element): boolean =>
+  [...document.querySelectorAll('[aria-modal="true" i]')].some(
+    (modal) => !modal.contains(el) && modal.checkVisibility()
+  );
+
 const check = (el: Element): Finding | null => {
   if (!isAriaHidden(el) || !isFocusable(el) || isInert(el) || behindModal(el)) {
     return null;
+  }
+
+  if (behindAriaModal(el)) {
+    return {
+      reason:
+        "an aria-modal dialog is open and usually keeps focus out of the page behind it",
+      rule: "hidden-focus",
+      tier: "review",
+    };
   }
 
   return isGuard(el)
