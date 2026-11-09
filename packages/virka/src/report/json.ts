@@ -1,0 +1,212 @@
+import { describe, textOf } from "../core/dom";
+import { componentChain } from "../core/source";
+import type { Data, Issue, Level, Rule, Stats, Target, Tier } from "../types";
+import { SCHEMA, VERSION } from "../version";
+import { fixOf, headlineOf, wcagOf } from "./describe";
+
+type IssueJson = {
+  id: string;
+  rule: string;
+  tier: Tier;
+  level: Level;
+  wcag: string;
+  headline: string;
+  reason?: string;
+  data: Data;
+  selector: string;
+  element: string;
+  markup: string;
+  component: string[];
+  rect: { x: number; y: number; width: number; height: number };
+  fix: { text: string; code?: string };
+};
+
+type Report = {
+  schema: typeof SCHEMA;
+  version: string;
+  url: string;
+  level: Target;
+  viewport: { width: number; height: number };
+  colorScheme: "light" | "dark";
+  at: string;
+  stats: Stats;
+  unchecked: number;
+  counts: { certain: number; review: number };
+  issues: IssueJson[];
+};
+
+const MARKUP_MAX = 300;
+const TEXT_MAX = 60;
+const MODULUS = 2_147_483_647;
+const FIRST_BASE = 31;
+const SECOND_BASE = 131;
+const PART = 6;
+const BASE36 = 36;
+
+const PRIVATE_ATTRIBUTES = new Set(["value", "data-value"]);
+
+const STABLE_ID = /^[a-z][\w-]*$/iu;
+
+const roll = (text: string, multiplier: number): string => {
+  let value = 0;
+
+  for (const char of text) {
+    value = (value * multiplier + (char.codePointAt(0) ?? 0)) % MODULUS;
+  }
+
+  return value.toString(BASE36).padStart(PART, "0");
+};
+
+const hash = (text: string): string =>
+  `${roll(text, FIRST_BASE)}${roll(text, SECOND_BASE)}`;
+
+const anchorOf = (el: Element): string | null => {
+  const testId = el instanceof HTMLElement ? el.dataset.testid : undefined;
+
+  if (testId !== undefined && testId !== "") {
+    return `[data-testid="${CSS.escape(testId)}"]`;
+  }
+
+  return STABLE_ID.test(el.id) &&
+    document.querySelectorAll(`#${CSS.escape(el.id)}`).length === 1
+    ? `#${CSS.escape(el.id)}`
+    : null;
+};
+
+const stepOf = (el: Element): string => {
+  const parent = el.parentElement;
+
+  if (!parent) {
+    return el.localName;
+  }
+
+  const same = [...parent.children].filter(
+    (child) => child.localName === el.localName
+  );
+
+  return same.length === 1
+    ? el.localName
+    : `${el.localName}:nth-of-type(${same.indexOf(el) + 1})`;
+};
+
+const selectorOf = (el: Element): string => {
+  const steps: string[] = [];
+
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    const anchor = anchorOf(node);
+
+    if (anchor !== null) {
+      steps.unshift(anchor);
+
+      return steps.join(" > ");
+    }
+
+    steps.unshift(stepOf(node));
+
+    if (node === document.documentElement) {
+      break;
+    }
+  }
+
+  return steps.join(" > ");
+};
+
+const markupOf = (el: Element): string => {
+  if (el === document.documentElement) {
+    return "<html>";
+  }
+
+  const attributes = [...el.attributes]
+    .filter((attribute) => !PRIVATE_ATTRIBUTES.has(attribute.name))
+    .map((attribute) =>
+      attribute.value === ""
+        ? attribute.name
+        : `${attribute.name}="${attribute.value}"`
+    );
+  const open =
+    attributes.length === 0
+      ? `<${el.localName}>`
+      : `<${el.localName} ${attributes.join(" ")}>`;
+  const text =
+    el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+      ? ""
+      : textOf(el, TEXT_MAX);
+  const html = text === "" ? open : `${open}${text}</${el.localName}>`;
+
+  return html.length > MARKUP_MAX ? `${html.slice(0, MARKUP_MAX - 1)}…` : html;
+};
+
+const rectOf = (el: Element): IssueJson["rect"] => {
+  const rect = el.getBoundingClientRect();
+
+  return {
+    height: Math.round(rect.height),
+    width: Math.round(rect.width),
+    x: Math.round(rect.left + scrollX),
+    y: Math.round(rect.top + scrollY),
+  };
+};
+
+const issueJson = (issue: Issue, rule: Rule): IssueJson => {
+  const selector = selectorOf(issue.el);
+  const attribute = issue.data?.attribute;
+  const fix = fixOf(issue, rule);
+  const [wcag = "", level = rule.meta.level] = wcagOf(issue, rule).split(" ");
+
+  return {
+    component: componentChain(issue.el),
+    data: issue.data ?? {},
+    element: describe(issue.el),
+    fix:
+      fix.code === undefined
+        ? { text: fix.text }
+        : { code: fix.code, text: fix.text },
+    headline: headlineOf(issue, rule),
+    id: hash(`${issue.rule}|${attribute ?? ""}|${selector}`),
+    level:
+      level === "a" || level === "aa" || level === "aaa"
+        ? level
+        : rule.meta.level,
+    markup: markupOf(issue.el),
+    rect: rectOf(issue.el),
+    rule: issue.rule,
+    selector,
+    tier: issue.tier,
+    wcag,
+    ...(issue.reason === undefined ? {} : { reason: issue.reason }),
+  };
+};
+
+const reportOf = (
+  issues: readonly Issue[],
+  ruleOf: (id: string) => Rule | undefined,
+  context: { level: Target; stats: Stats; unchecked: number }
+): Report => {
+  const list = issues.flatMap((issue) => {
+    const rule = ruleOf(issue.rule);
+
+    return rule && issue.el.isConnected ? [issueJson(issue, rule)] : [];
+  });
+
+  return {
+    at: new Date().toISOString(),
+    colorScheme: matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light",
+    counts: {
+      certain: list.filter((issue) => issue.tier === "certain").length,
+      review: list.filter((issue) => issue.tier === "review").length,
+    },
+    issues: list,
+    level: context.level,
+    schema: SCHEMA,
+    stats: context.stats,
+    unchecked: context.unchecked,
+    url: location.href,
+    version: VERSION,
+    viewport: { height: innerHeight, width: innerWidth },
+  };
+};
+
+export type { IssueJson, Report };
+export { hash, reportOf, selectorOf };

@@ -1,5 +1,8 @@
+import { wait } from "./live/keyboard";
 import { noop } from "./noop";
 import { headlineOf, markdownOf, valueOf } from "./report/describe";
+import { reportOf } from "./report/json";
+import type { Report } from "./report/json";
 import { RULES } from "./rules";
 import type { Issue, Options, Rule, Stats, Target } from "./types";
 import { createOverlay } from "./ui/overlay";
@@ -10,6 +13,8 @@ type Virka = {
   issues: () => Issue[];
   level: () => Target;
   markdown: () => string;
+  report: () => Report;
+  settled: (timeout?: number) => Promise<boolean>;
   rescan: () => void;
   setLevel: (level: Target) => void;
   stats: () => Stats;
@@ -17,6 +22,9 @@ type Virka = {
 };
 
 const OWN_PREFIX = "virka";
+const SETTLE_POLL_MS = 50;
+const SETTLE_TIMEOUT_MS = 10_000;
+const QUIET_FRAMES = 2;
 const FRESH_MS = 1400;
 const LEVEL_KEY = "virka:level";
 
@@ -233,12 +241,41 @@ const start = (options: Options = {}): Virka => {
     engine.setTarget(next);
   };
 
+  const settled = async (timeout = SETTLE_TIMEOUT_MS): Promise<boolean> => {
+    const deadline = performance.now() + timeout;
+
+    const step = async (quiet: number): Promise<boolean> => {
+      if (quiet >= QUIET_FRAMES) {
+        return true;
+      }
+
+      if (performance.now() > deadline) {
+        return false;
+      }
+
+      await wait(SETTLE_POLL_MS);
+
+      return await step(
+        engine.idle() && engine.stats.passes > 0 ? quiet + 1 : 0
+      );
+    };
+
+    return await step(0);
+  };
+
   const api: Virka = {
     issues: () => [...engine.issues.values()],
     level: () => level,
     markdown: () => markdownFor([...engine.issues.values()]),
+    report: () =>
+      reportOf([...engine.issues.values()], engine.ruleOf, {
+        level,
+        stats: { ...engine.stats },
+        unchecked: engine.unchecked(),
+      }),
     rescan: engine.rescan,
     setLevel,
+    settled,
     stats: () => ({ ...engine.stats }),
     stop,
   };

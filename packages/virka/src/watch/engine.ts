@@ -31,6 +31,8 @@ type Engine = {
   rescan: () => void;
   setTarget: (target: Target) => void;
   subscribe: (listener: Listener) => () => void;
+  idle: () => boolean;
+  unchecked: () => number;
 };
 
 type Listener = (changed: boolean) => void;
@@ -1314,6 +1316,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   return {
+    idle: () => !running && timer === 0 && !hasWork(),
     issues,
     rescan,
     ruleOf: (id) => catalog.get(id),
@@ -1323,6 +1326,7 @@ const createEngine = (options: EngineOptions): Engine => {
     stop,
     subscribe,
     timeline,
+    unchecked: () => pending.size,
   };
 };
 

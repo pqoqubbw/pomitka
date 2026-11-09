@@ -23,4 +23,5 @@ export type {
   Tier,
 } from "./types";
 export type { Virka } from "./lens";
+export type { IssueJson, Report } from "./report/json";
 export { RULES, start };
