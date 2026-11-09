@@ -1,9 +1,24 @@
+import { focusRulesStayIn } from "../core/focus-rules";
+import type { Reach } from "../core/focus-rules";
 import { onKeyboardFocus, settle } from "../live/keyboard";
 import type { Fix, LiveContext, Rule } from "../types";
 
 type Snapshot = string[];
 
-type Pending = { nodes: Element[]; focused: Snapshot };
+type Mark = { mutations: number; animations: Set<Animation> };
+
+type Tracker = {
+  mark: () => Mark;
+  calmSince: (mark: Mark) => boolean;
+  stop: () => void;
+};
+
+type Pending = {
+  nodes: Element[];
+  focused: Snapshot;
+  provable: boolean;
+  mark: Mark;
+};
 
 const RULE_ID = "focus-visible";
 const ANCESTORS = 3;
@@ -47,6 +62,17 @@ const SKIPPED = new Set(["input", "textarea", "select", "canvas", "iframe"]);
 
 const OUTLINE = new Set(["outline-width", "outline-color", "outline-offset"]);
 
+const COMPARED = new Set(PROPERTIES);
+
+const PSEUDO_COMPARED = new Set(PSEUDO_PROPERTIES);
+
+const CLEAR_COLOR = /^rgba\((?:[^,]+,){3}\s*0\)$|^transparent$/u;
+
+const REVIEW_REASON = "nothing around it changed when it got keyboard focus";
+
+const CERTAIN_REASON =
+  "no style, script or animation reacts to focus on this element";
+
 const isSkipped = (el: Element): boolean =>
   SKIPPED.has(el.localName) ||
   (el instanceof HTMLElement && el.isContentEditable) ||
@@ -80,7 +106,9 @@ const nodesAround = (el: Element): Element[] => {
 const readStyle = (el: Element): string[] => {
   const style = getComputedStyle(el);
   const noOutline =
-    style.outlineStyle === "none" || style.outlineWidth === "0px";
+    style.outlineStyle === "none" ||
+    style.outlineWidth === "0px" ||
+    CLEAR_COLOR.test(style.outlineColor);
 
   return PROPERTIES.map((name) =>
     noOutline && OUTLINE.has(name) ? "" : style.getPropertyValue(name)
@@ -114,9 +142,94 @@ const outside = (entry: Pending): boolean => {
   return active === null || !entry.nodes.includes(active);
 };
 
+const isPlain = (el: Element): boolean => {
+  if (el.getRootNode() !== document || document.querySelector("canvas")) {
+    return false;
+  }
+
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    if (node.shadowRoot !== null) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const reachOf = (nodes: readonly Element[]): Reach => ({
+  nodes: new Set(nodes),
+  properties: COMPARED,
+  pseudoProperties: PSEUDO_COMPARED,
+});
+
+const provable = (el: Element, nodes: readonly Element[]): boolean =>
+  isPlain(el) && focusRulesStayIn(reachOf(nodes));
+
+const ownNode = (node: Node, isOwn: (el: Element) => boolean): boolean => {
+  const el = node instanceof Element ? node : node.parentElement;
+
+  return el !== null && isOwn(el);
+};
+
+const isOwnRecord = (
+  record: MutationRecord,
+  isOwn: (el: Element) => boolean
+): boolean =>
+  record.type === "childList"
+    ? [...record.addedNodes, ...record.removedNodes].every((node) =>
+        ownNode(node, isOwn)
+      )
+    : ownNode(record.target, isOwn);
+
+const createTracker = (isOwn: (el: Element) => boolean): Tracker => {
+  let foreign = 0;
+
+  const count = (records: MutationRecord[]): void => {
+    foreign += records.filter((record) => !isOwnRecord(record, isOwn)).length;
+  };
+
+  const observer = new MutationObserver(count);
+
+  observer.observe(document, {
+    attributes: true,
+    characterData: true,
+    childList: true,
+    subtree: true,
+  });
+
+  const flush = (): number => {
+    count(observer.takeRecords());
+
+    return foreign;
+  };
+
+  return {
+    calmSince: (mark) =>
+      flush() === mark.mutations &&
+      document
+        .getAnimations()
+        .every((animation) => mark.animations.has(animation)),
+    mark: () => ({
+      animations: new Set(document.getAnimations()),
+      mutations: flush(),
+    }),
+    stop: () => {
+      observer.disconnect();
+    },
+  };
+};
+
 const watch = (ctx: LiveContext): (() => void) => {
   const focused = new Map<Element, Pending>();
   const blurred = new Map<Element, Pending>();
+  const marks = new WeakMap<Element, Mark>();
+  const tracker = createTracker(ctx.isOwn);
+
+  const onFocusStart = (event: FocusEvent): void => {
+    if (event.target instanceof Element) {
+      marks.set(event.target, tracker.mark());
+    }
+  };
 
   const compare = async (el: Element, entry: Pending): Promise<void> => {
     const settled = await settle(entry.nodes);
@@ -126,17 +239,22 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
 
     const unchanged = same(entry.focused, snapshot(entry.nodes));
+    const calm = tracker.calmSince(entry.mark);
+
+    if (!unchanged) {
+      ctx.report(el, RULE_ID, null);
+
+      return;
+    }
+
+    const certain = entry.provable && calm;
 
     ctx.report(
       el,
       RULE_ID,
-      unchanged
-        ? {
-            reason: "nothing around it changed when it got keyboard focus",
-            rule: RULE_ID,
-            tier: "review",
-          }
-        : null
+      certain
+        ? { reason: CERTAIN_REASON, rule: RULE_ID, tier: "certain" }
+        : { reason: REVIEW_REASON, rule: RULE_ID, tier: "review" }
     );
   };
 
@@ -165,10 +283,16 @@ const watch = (ctx: LiveContext): (() => void) => {
 
   const inspect = async (el: Element): Promise<void> => {
     const nodes = nodesAround(el);
+    const mark = marks.get(el) ?? tracker.mark();
     const settled = await settle(nodes);
 
     if (settled && document.activeElement === el && !hovered(el)) {
-      focused.set(el, { focused: snapshot(nodes), nodes });
+      focused.set(el, {
+        focused: snapshot(nodes),
+        mark,
+        nodes,
+        provable: provable(el, nodes),
+      });
     }
   };
 
@@ -178,13 +302,17 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
   });
 
+  document.addEventListener("focus", onFocusStart, true);
   document.addEventListener("focusout", onBlur, true);
   document.addEventListener("focusin", onFocus, true);
 
   return () => {
     keyboard.stop();
+    document.removeEventListener("focus", onFocusStart, true);
     document.removeEventListener("focusout", onBlur, true);
     document.removeEventListener("focusin", onFocus, true);
+    tracker.stop();
+
     focused.clear();
     blurred.clear();
   };

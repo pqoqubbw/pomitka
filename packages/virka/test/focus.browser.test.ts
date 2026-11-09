@@ -23,6 +23,14 @@ const pause = async (ms: number): Promise<void> => {
   });
 };
 
+const addStyle = (css: string): void => {
+  const style = document.createElement("style");
+
+  style.dataset.test = "";
+  style.textContent = css;
+  document.head.append(style);
+};
+
 const tabThrough = async (presses: number): Promise<void> => {
   for (let press = 0; press < presses; press += 1) {
     await pressTab();
@@ -48,29 +56,77 @@ describe("live focus checks", () => {
     document.head.querySelector("style[data-test]")?.remove();
   });
 
-  it("asks to check focus that changes nothing", async () => {
-    const style = document.createElement("style");
-
-    style.dataset.test = "";
-
-    style.textContent =
-      "#styled:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(0 0 255); }";
-
-    document.head.append(style);
+  it("flags focus that changes nothing when nothing else reacts", async () => {
+    addStyle(
+      "#styled:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(0 0 255); } #plain:focus { outline: none; }"
+    );
 
     const current = await run(
       `<button id="bare" style="outline: none">bare</button>
        <button id="native">native</button>
+       <button id="plain">plain</button>
        <button id="styled">styled</button>
        <button id="last">last</button>`,
       "aa"
     );
 
-    await tabThrough(4);
+    await tabThrough(5);
 
     await expect
       .poll(() => findings(current), POLL)
-      .toStrictEqual(["bare:focus-visible:review"]);
+      .toStrictEqual([
+        "bare:focus-visible:certain",
+        "plain:focus-visible:certain",
+      ]);
+  });
+
+  it("keeps focus that something far away may show in review", async () => {
+    addStyle(`
+      .sep:focus-visible { outline: 2px solid rgb(0 0 255); }
+      .wrap:focus-within .far { text-decoration: underline; }
+      #vars:focus { outline: none; --ring: red; }
+      .box:not(:focus-within) .hint { visibility: hidden; }
+      button { outline: none; }
+    `);
+
+    const current = await run(
+      `<div class="wrap"><div><div><div><div><button id="far">far</button></div></div></div></div><p class="far">status</p></div>
+       <button class="sep">a</button>
+       <button id="script" onfocus="document.querySelector('#log').dataset.seen = '1'">script</button>
+       <button class="sep">b</button>
+       <button id="vars">vars</button>
+       <button class="sep">c</button>
+       <div class="box"><div><div><div><div><button id="within">within</button></div></div></div></div><p class="hint">hint</p></div>
+       <button class="sep">d</button>
+       <p id="log">log</p>`,
+      "aa"
+    );
+
+    await tabThrough(8);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual([
+        "far:focus-visible:review",
+        "script:focus-visible:review",
+        "vars:focus-visible:review",
+        "within:focus-visible:review",
+      ]);
+  });
+
+  it("keeps everything in review when a canvas could draw the ring", async () => {
+    addStyle("#plain:focus { outline: none; }");
+
+    const current = await run(
+      `<canvas width="10" height="10"></canvas><button id="plain">plain</button><button id="next">next</button><button id="after">after</button>`,
+      "aa"
+    );
+
+    await tabThrough(3);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["plain:focus-visible:review"]);
   });
 
   it("flags focus fully hidden under a fixed header at aa", async () => {
