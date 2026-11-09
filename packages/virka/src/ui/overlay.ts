@@ -855,7 +855,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   let shown: Shown[] = [];
   let hovered: Element[] = [];
   let visible = new Set<Element>();
-  const far = new Set<Element>();
+  const far = new WeakSet<Element>();
   const wake: { request: (() => void) | null } = { request: null };
 
   const sources = new IntersectionObserver(
@@ -863,6 +863,10 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       let changed = false;
 
       for (const { isIntersecting, target: source } of entries) {
+        if (!layers.has(source)) {
+          continue;
+        }
+
         const was = far.has(source);
 
         if (isIntersecting) {
@@ -1045,7 +1049,6 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     if (layer.kind === "scroller" && layer.source) {
       sources.unobserve(layer.source);
-      far.delete(layer.source);
     }
 
     releaseHost(layer.host);
@@ -1605,7 +1608,15 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     return extents;
   };
 
-  const sizeLayers = (extents: Map<Layer, Region>) => {
+  const sizeLayers = (extents: Map<Layer, Region>, placed: Placed[]) => {
+    const holding = new Set<Layer>();
+
+    for (const { layer } of placed) {
+      for (let up: Layer | null = layer; up; up = up.parent) {
+        holding.add(up);
+      }
+    }
+
     const width = document.documentElement.clientWidth;
     const sizes = new Map<Layer, number>();
     const places = new Map<Layer, ScrollerPlace>();
@@ -1634,7 +1645,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       }
 
       if (layer.kind === "scroller") {
-        if (isFar(layer)) {
+        if (isFar(layer) && !holding.has(layer)) {
           continue;
         }
 
@@ -1807,7 +1818,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     }
 
     const extents = stickyExtents(placed, rects);
-    const sizes = sizeLayers(extents);
+    const sizes = sizeLayers(extents, placed);
     const byLayer = openLayers(sizes);
 
     fillItems(byLayer, placed, rects);

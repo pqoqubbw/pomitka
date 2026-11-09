@@ -46,6 +46,8 @@ const SETTLE_MS = 3000;
 const TALL = 1.2;
 const SCROLLED = 0.3;
 const SPACE = 3;
+const HUGE = 3;
+const MIDDLE = 1.5;
 
 describe("pending findings", () => {
   afterEach(() => {
@@ -69,5 +71,29 @@ describe("pending findings", () => {
 
     expect(done).toBeTruthy();
     expect(passes).toBeLessThan(PASS_CAP);
+  });
+
+  it("confirms text in a huge element once its line scrolls into view", async () => {
+    document.body.innerHTML = `
+      <p style="color: rgb(170 170 170); margin: 0; height: ${innerHeight * HUGE}px">faint words at the top</p>
+      <div style="height: ${innerHeight * SPACE}px"></div>
+    `;
+
+    scrollTo(0, Math.round(innerHeight * MIDDLE));
+
+    const virka = start({ overlay: false, rules: [contrast] });
+
+    await virka.settled(SETTLE_MS);
+
+    const before = virka.issues().map((issue) => issue.tier);
+
+    scrollTo(0, 0);
+    await virka.settled(SETTLE_MS);
+
+    const after = virka.issues().map((issue) => issue.tier);
+
+    virka.stop();
+
+    expect([before, after]).toStrictEqual([["review"], ["certain"]]);
   });
 });

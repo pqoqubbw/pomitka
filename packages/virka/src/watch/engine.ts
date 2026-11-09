@@ -51,6 +51,7 @@ const TIMELINE_CAP = 120;
 const TRIGGER_TEXT = 24;
 const FIRST_PRIORITY = 5;
 const VISIBLE_SHARE = 0.5;
+const VISIBLE_STEPS = [0, 0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 1];
 
 const SUBTREE_ATTRS = new Set([
   "class",
@@ -265,6 +266,17 @@ const sortByVisit = (
   );
 };
 
+const isShown = (entry: IntersectionObserverEntry): boolean => {
+  if (!entry.isIntersecting) {
+    return false;
+  }
+
+  const view = entry.rootBounds?.height ?? 0;
+  const cover = view > 0 ? entry.intersectionRect.height / view : 0;
+
+  return entry.intersectionRatio >= VISIBLE_SHARE || cover >= VISIBLE_SHARE;
+};
+
 const createEngine = (options: EngineOptions): Engine => {
   const { ignore, isOwn, root } = options;
   const listeners = new Set<Listener>();
@@ -291,6 +303,7 @@ const createEngine = (options: EngineOptions): Engine => {
   let stopped = false;
   let lastSignal = 0;
   let lastScroll = 0;
+  let scrollEndTimer = 0;
   let firstSignal = 0;
   let timer = 0;
   let resizeTimer = 0;
@@ -686,7 +699,6 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       pending.delete(el);
-      visibility.unobserve(el);
       passthrough.delete(el);
 
       if (el.isConnected && !SKIP.has(el.localName) && isRendered(el)) {
@@ -919,7 +931,6 @@ const createEngine = (options: EngineOptions): Engine => {
     for (const el of pending) {
       if (!el.isConnected) {
         pending.delete(el);
-        visibility.unobserve(el);
       }
     }
 
@@ -1119,35 +1130,54 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   });
 
-  const inView = new WeakSet<Element>();
+  const observed = new Set<Element>();
+  const inView = new Set<Element>();
+  const seenAt = new WeakMap<Element, number>();
 
   const visibility = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
         const el = entry.target;
 
-        if (!entry.isIntersecting) {
-          inView.delete(el);
-        } else if (
-          entry.intersectionRatio >= VISIBLE_SHARE &&
-          !inView.has(el)
-        ) {
+        if (isShown(entry)) {
           inView.add(el);
+        } else {
+          inView.delete(el);
+        }
 
-          if (pending.has(el)) {
-            setTrigger("", "scrolled into view");
-            markDirty(el);
-          }
+        if (!entry.isIntersecting) {
+          seenAt.delete(el);
+        } else if (
+          isShown(entry) &&
+          pending.has(el) &&
+          seenAt.get(el) !== entry.intersectionRatio
+        ) {
+          seenAt.set(el, entry.intersectionRatio);
+          setTrigger("", "scrolled into view");
+          markDirty(el);
         }
       }
     },
-    { threshold: [0, VISIBLE_SHARE] }
+    { threshold: VISIBLE_STEPS }
   );
 
   const watchPending = (): void => {
-    if (!stopped) {
-      for (const el of pending) {
+    for (const el of observed) {
+      if (stopped || !pending.has(el) || !el.isConnected) {
+        visibility.unobserve(el);
+        observed.delete(el);
+        inView.delete(el);
+      }
+    }
+
+    if (stopped) {
+      return;
+    }
+
+    for (const el of pending) {
+      if (!observed.has(el)) {
         visibility.observe(el);
+        observed.add(el);
       }
     }
   };
@@ -1184,8 +1214,24 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const recheckInView = (): void => {
+    scrollEndTimer = 0;
+
+    for (const el of inView) {
+      if (pending.has(el)) {
+        setTrigger("", "scrolled into view");
+        markDirty(el);
+      }
+    }
+  };
+
   const onScroll = (): void => {
     lastScroll = performance.now();
+
+    if (inView.size > 0) {
+      window.clearTimeout(scrollEndTimer);
+      scrollEndTimer = window.setTimeout(recheckInView, QUIET_MS);
+    }
   };
 
   const onHover = (event: Event): void => {
@@ -1290,6 +1336,9 @@ const createEngine = (options: EngineOptions): Engine => {
 
     observer.disconnect();
     visibility.disconnect();
+    observed.clear();
+    inView.clear();
+    window.clearTimeout(scrollEndTimer);
     window.clearTimeout(timer);
     window.clearTimeout(resizeTimer);
     cancelAnimationFrame(watchFrame);
@@ -1325,7 +1374,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   return {
-    idle: () => !running && timer === 0 && !hasWork(),
+    idle: () => !running && timer === 0 && scrollEndTimer === 0 && !hasWork(),
     issues,
     rescan,
     ruleOf: (id) => catalog.get(id),
