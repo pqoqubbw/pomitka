@@ -11,6 +11,7 @@ import type {
 
 const RULE_ID = "focus-lost";
 const REASON = "focus fell back to the page after the element went away";
+const MOVED = "focus fell back to the page after the element moved in the dom";
 
 const ancestorsOf = (el: Element): Element[] => {
   const list: Element[] = [];
@@ -42,6 +43,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   const check = async (el: Element): Promise<void> => {
     const seen = input.count();
     const ancestors = ancestorsOf(el);
+    const place = { next: el.nextSibling, parent: el.parentNode };
 
     await wait(0);
 
@@ -57,14 +59,17 @@ const watch = (ctx: LiveContext): (() => void) => {
       return;
     }
 
-    const finding: Finding = isGone(el)
-      ? {
-          data: { element: describe(el) },
-          reason: REASON,
-          rule: RULE_ID,
-          tier: "review",
-        }
-      : { data: { element: describe(el) }, rule: RULE_ID, tier: "certain" };
+    const moved =
+      el.parentNode !== place.parent || el.nextSibling !== place.next;
+    const finding: Finding =
+      isGone(el) || moved
+        ? {
+            data: { element: describe(el) },
+            reason: moved ? MOVED : REASON,
+            rule: RULE_ID,
+            tier: "review",
+          }
+        : { data: { element: describe(el) }, rule: RULE_ID, tier: "certain" };
 
     ctx.report(anchorFor(el, ancestors), RULE_ID, finding);
   };

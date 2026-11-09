@@ -12,6 +12,9 @@ const GUARDS =
 
 const POPOVER = "[popover]:popover-open";
 
+const FLOATING =
+  '[data-radix-popper-content-wrapper], [data-floating-ui-portal], [data-headlessui-portal], [role="listbox"], [role="menu"]';
+
 const safeMatches = (el: Element, selector: string): boolean => {
   try {
     return el.matches(selector);
@@ -56,7 +59,8 @@ const owns = (dialog: Element, active: Element): boolean => {
     [owner.getAttribute("aria-owns"), owner.getAttribute("aria-controls")]
       .flatMap((value) => (value ?? "").split(ROLE_SPLIT))
       .some((id) => {
-        const target = id ? document.querySelector(`#${id}`) : null;
+        const target =
+          id === "" ? null : document.querySelector(`#${CSS.escape(id)}`);
 
         return target !== null && target.contains(active);
       })
@@ -69,11 +73,28 @@ const isSentinel = (el: Element): boolean => {
   return rect.width === 0 || rect.height === 0 || isInvisible(el);
 };
 
+const insidePopover = (el: Element): boolean => {
+  try {
+    return el.closest(POPOVER) !== null;
+  } catch {
+    return false;
+  }
+};
+
+const closing = (dialog: Element): boolean =>
+  dialog.closest('[data-state="closed"]') !== null ||
+  dialog.getAnimations({ subtree: true }).length > 0;
+
+const floatingOpen = (): boolean =>
+  [...document.querySelectorAll(FLOATING)].some((layer) =>
+    layer.checkVisibility({ checkVisibilityCSS: true })
+  );
+
 const isTolerated = (active: Element, dialog: Element): boolean =>
   active.closest(GUARDS) !== null ||
   active.localName === "iframe" ||
   modalAround(active) !== null ||
-  active.closest(POPOVER) !== null ||
+  insidePopover(active) ||
   owns(dialog, active) ||
   isSentinel(active);
 
@@ -119,16 +140,21 @@ const watch = (ctx: LiveContext): (() => void) => {
       return;
     }
 
-    if (isTolerated(active, dialog)) {
+    if (isTolerated(active, dialog) || closing(dialog)) {
       return;
     }
+
+    const floating = floatingOpen();
 
     reported.add(dialog);
 
     ctx.report(dialog, RULE_ID, {
       data: { dialog: describe(dialog), target: describe(active) },
       rule: RULE_ID,
-      tier: "certain",
+      ...(floating
+        ? { reason: "a floating popup is open and may belong to the dialog" }
+        : {}),
+      tier: floating ? "review" : "certain",
     });
   };
 

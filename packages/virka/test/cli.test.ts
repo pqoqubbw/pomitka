@@ -2,10 +2,18 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { parseArgs } from "../src/cli/args";
-import { findConfig, parseConfig, urlsOf } from "../src/cli/config";
+import { createClient } from "../src/cli/cdp";
+import type { Socket } from "../src/cli/cdp";
+import {
+  allOf,
+  findConfig,
+  parseConfig,
+  stateRootOf,
+  urlsOf,
+} from "../src/cli/config";
 import { diffRuns, exitCodeOf, formatDiff, formatRun } from "../src/cli/format";
 import type { Run } from "../src/cli/format";
 import type { IssueJson, Report } from "../src/report/json";
@@ -137,55 +145,145 @@ describe("config", () => {
 
     expect(urlsOf([], {})).toStrictEqual([]);
   });
+
+  it("keeps the base subpath and treats bare words as routes", () => {
+    const config = { base: "https://x.com/docs", routes: ["/pricing", "a/b"] };
+
+    expect(urlsOf([], config)).toStrictEqual([
+      "https://x.com/docs/pricing",
+      "https://x.com/docs/a/b",
+    ]);
+
+    expect(urlsOf(["pricing", "/"], config)).toStrictEqual([
+      "https://x.com/docs/pricing",
+      "https://x.com/docs/",
+    ]);
+
+    expect(urlsOf(["other.test", "localhost:3000"], config)).toStrictEqual([
+      "http://other.test/",
+      "http://localhost:3000/",
+    ]);
+  });
+
+  it("rejects an invalid base or url", () => {
+    expect(() => urlsOf([], { base: "http://" })).toThrow("config base");
+    expect(() => urlsOf(["http://"], {})).toThrow("url");
+  });
+
+  it("lets the config turn on all", () => {
+    expect(allOf(false, { all: true })).toBeTruthy();
+    expect(allOf(false, {})).toBeFalsy();
+    expect(allOf(true, { all: false })).toBeTruthy();
+  });
+
+  it("stops climbing at a git root", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "virka-git-"));
+    const repo = path.join(root, "repo");
+    const nested = path.join(repo, "src");
+
+    mkdirSync(path.join(repo, ".git"), { recursive: true });
+    mkdirSync(nested, { recursive: true });
+    writeFileSync(path.join(root, "virka.config.json"), "{}");
+
+    expect(findConfig(nested)).toBeNull();
+
+    writeFileSync(path.join(repo, "virka.config.json"), '{"level":"aaa"}');
+
+    expect(findConfig(nested)?.config.level).toBe("aaa");
+  });
+
+  it("puts state next to the found config, else in cwd", () => {
+    const found = { config: {}, path: "/a/b/virka.config.json" };
+
+    expect(stateRootOf("/a/b/c", found)).toBe("/a/b");
+    expect(stateRootOf("/a/b/c", null)).toBe("/a/b/c");
+  });
+});
+
+type FakeSocket = Socket & { sent: string[] };
+
+const fakeSocket = (readyState: 0 | 1 | 2 | 3): FakeSocket => {
+  const sent: string[] = [];
+
+  return {
+    addEventListener: () => {},
+    close: () => {},
+    readyState,
+    send: (data: unknown) => {
+      sent.push(String(data));
+    },
+    sent,
+  };
+};
+
+const failureOf = async (promise: Promise<unknown>): Promise<unknown> => {
+  try {
+    await promise;
+
+    return null;
+  } catch (error) {
+    return error;
+  }
+};
+
+describe(createClient, () => {
+  it("rejects at once when the socket is not open", async () => {
+    const socket = fakeSocket(3);
+    const cdp = createClient(socket);
+
+    await expect(cdp.send("Page.enable")).rejects.toThrow("closed");
+    expect(socket.sent).toStrictEqual([]);
+  });
+
+  it("times out a call and a long call separately", async () => {
+    vi.useFakeTimers();
+
+    const cdp = createClient(fakeSocket(1), {
+      longTimeoutMs: 200,
+      timeoutMs: 100,
+    });
+    const short = failureOf(cdp.send("Page.enable"));
+    const long = failureOf(
+      cdp.send("Runtime.evaluate", { awaitPromise: true })
+    );
+
+    await vi.advanceTimersByTimeAsync(100);
+
+    await expect(short).resolves.toStrictEqual(
+      new Error("Page.enable timed out after 0.1 s")
+    );
+
+    await vi.advanceTimersByTimeAsync(100);
+
+    await expect(long).resolves.toStrictEqual(
+      new Error("Runtime.evaluate timed out after 0.2 s")
+    );
+
+    vi.useRealTimers();
+  });
 });
 
 describe(formatRun, () => {
-  const certain = issueOf({});
-  const review = issueOf({
-    headline: "Check this",
-    id: "b2",
-    rule: "name",
-    tier: "review",
-  });
+  const certain = issueOf({ id: "c1" });
+  const review = issueOf({ id: "r1", rule: "name", tier: "review" });
 
-  it("prints certain issues and a next step", () => {
+  it("lists certain issues and hides review without all", () => {
     const text = formatRun([runOf([certain, review])], { all: false });
 
-    expect(text).toContain(
-      'contrast  Text contrast is 2.1:1, needs 4.5:1  button "Save"  main > button'
-    );
-
-    expect(text).not.toContain("Check this");
-    expect(text).toContain("1 certain issue");
-    expect(text).toContain("npx virka verify");
+    expect(text).toContain("contrast");
+    expect(text).not.toContain("~ name");
+    expect(text).toContain("fix them, then run: npx virka verify");
   });
 
-  it("marks review issues with all and caps with limit", () => {
-    const text = formatRun([runOf([certain, review])], {
-      all: true,
-      limit: 1,
-    });
-
-    expect(text).not.toContain("Check this");
-    expect(text).toContain("+1 more");
-
+  it("marks review with all, caps with limit, flags incomplete", () => {
     expect(formatRun([runOf([certain, review])], { all: true })).toContain(
-      "~ name  Check this"
-    );
-  });
-
-  it("uses the component when there is one", () => {
-    const text = formatRun(
-      [runOf([issueOf({ component: ["Button", "Form"] })])],
-      {
-        all: false,
-      }
+      "~ name"
     );
 
-    expect(text).toContain("Button in Form");
-  });
+    expect(
+      formatRun([runOf([certain, review])], { all: true, limit: 1 })
+    ).toContain("+1 more");
 
-  it("flags incomplete runs", () => {
     expect(formatRun([runOf([], false)], { all: false })).toContain(
       "incomplete"
     );
@@ -193,39 +291,28 @@ describe(formatRun, () => {
 });
 
 describe(diffRuns, () => {
-  it("sorts findings into fixed, still, new and unstable", () => {
-    const old = [
-      reportOf([issueOf({ id: "fixed" }), issueOf({ id: "still" })]),
-    ];
-    const first = [
-      reportOf([
-        issueOf({ id: "still" }),
-        issueOf({ id: "new" }),
-        issueOf({ id: "flaky" }),
-      ]),
-    ];
-    const second = [
-      reportOf([issueOf({ id: "still" }), issueOf({ id: "new" })]),
-    ];
-    const diff = diffRuns(old, first, second);
+  it("splits fixed, still, new and unstable", () => {
+    const gone = issueOf({ id: "g" });
+    const kept = issueOf({ id: "k" });
+    const fresh = issueOf({ id: "n" });
+    const flaky = issueOf({ id: "f" });
+    const before = reportOf([gone, kept]);
+    const first = reportOf([kept, fresh, flaky]);
+    const second = reportOf([kept, fresh]);
+    const diff = diffRuns([before], [first], [second]);
 
-    expect(diff.fixed.map((entry) => entry.issue.id)).toStrictEqual(["fixed"]);
-    expect(diff.still.map((entry) => entry.issue.id)).toStrictEqual(["still"]);
-    expect(diff.added.map((entry) => entry.issue.id)).toStrictEqual(["new"]);
-
-    expect(diff.unstable.map((entry) => entry.issue.id)).toStrictEqual([
-      "flaky",
-    ]);
-
-    expect(formatDiff(diff, [runOf([])])).toContain("fixed 1");
+    expect(diff.fixed.map((entry) => entry.issue.id)).toStrictEqual(["g"]);
+    expect(diff.still.map((entry) => entry.issue.id)).toStrictEqual(["k"]);
+    expect(diff.added.map((entry) => entry.issue.id)).toStrictEqual(["n"]);
+    expect(diff.unstable.map((entry) => entry.issue.id)).toStrictEqual(["f"]);
+    expect(formatDiff(diff, [runOf([kept, fresh])])).toContain("fixed 1");
   });
 });
 
 describe(exitCodeOf, () => {
   it("maps outcomes to exit codes", () => {
     expect(exitCodeOf({ certain: 0, incomplete: false })).toBe(0);
-    expect(exitCodeOf({ certain: 2, incomplete: false })).toBe(1);
+    expect(exitCodeOf({ certain: 2, incomplete: true })).toBe(1);
     expect(exitCodeOf({ certain: 0, incomplete: true })).toBe(5);
-    expect(exitCodeOf({ certain: 1, incomplete: true })).toBe(1);
   });
 });

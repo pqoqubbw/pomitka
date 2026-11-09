@@ -15,6 +15,7 @@ const IIFE_URL = new URL("virka.iife.js", import.meta.url);
 const RETRY_MS = 60_000;
 const RETRY_STEP_MS = 500;
 const LOAD_TIMEOUT_MS = 30_000;
+const HTTP_ERROR_STATUS = 400;
 const OVERLAY_DELAY_MS = 400;
 const VIEWPORT = { height: 800, width: 1280 };
 
@@ -131,42 +132,110 @@ const evaluate = async (
   return isRecord(response.result) ? response.result.value : undefined;
 };
 
-const loadOnce = async (cdp: CdpClient, sessionId: string): Promise<void> => {
-  const event = new Promise<void>((resolve) => {
-    const stop = cdp.on("Page.loadEventFired", (_params, from) => {
-      if (from === sessionId) {
-        stop();
-        resolve();
-      }
-    });
+type DocResponse = { frameId: string; status: number };
+
+const mainStatusOf = (
+  responses: readonly DocResponse[],
+  frameId: string
+): number | undefined =>
+  responses.findLast((entry) => entry.frameId === frameId)?.status;
+
+const waitUpTo = async (promise: Promise<void>, ms: number): Promise<void> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    await Promise.race([
+      promise,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const watchNavigation = (cdp: CdpClient, sessionId: string) => {
+  const responses: DocResponse[] = [];
+  const gate: { release: (() => void) | null } = { release: null };
+
+  const stopLoad = cdp.on("Page.loadEventFired", (_params, from) => {
+    if (from === sessionId) {
+      gate.release?.();
+    }
   });
 
-  await Promise.race([event, sleep(LOAD_TIMEOUT_MS)]);
+  const stopResponse = cdp.on("Network.responseReceived", (params, from) => {
+    if (from !== sessionId || !isRecord(params) || params.type !== "Document") {
+      return;
+    }
+
+    const { frameId, response } = params;
+
+    if (
+      typeof frameId === "string" &&
+      isRecord(response) &&
+      typeof response.status === "number"
+    ) {
+      responses.push({ frameId, status: response.status });
+    }
+  });
+
+  return {
+    arm: async (): Promise<void> => {
+      responses.length = 0;
+
+      await new Promise<void>((resolve) => {
+        gate.release = resolve;
+      });
+    },
+    responses,
+    stop: (): void => {
+      stopLoad();
+      stopResponse();
+    },
+  };
 };
 
 const navigate = async (session: Session, url: string): Promise<void> => {
   const { cdp, sessionId } = session;
   const deadline = Date.now() + RETRY_MS;
+  const watch = watchNavigation(cdp, sessionId);
 
-  for (;;) {
-    const loaded = loadOnce(cdp, sessionId);
-    const response = await cdp.send("Page.navigate", { url }, sessionId);
-    const errorText =
-      isRecord(response) && typeof response.errorText === "string"
-        ? response.errorText
-        : "";
+  try {
+    for (;;) {
+      const loaded = watch.arm();
+      const response = await cdp.send("Page.navigate", { url }, sessionId);
+      const errorText =
+        isRecord(response) && typeof response.errorText === "string"
+          ? response.errorText
+          : "";
 
-    if (errorText === "") {
-      await loaded;
+      if (errorText === "") {
+        const frameId =
+          isRecord(response) && typeof response.frameId === "string"
+            ? response.frameId
+            : "";
 
-      return;
+        await waitUpTo(loaded, LOAD_TIMEOUT_MS);
+
+        const status = mainStatusOf(watch.responses, frameId);
+
+        if (status !== undefined && status >= HTTP_ERROR_STATUS) {
+          throw new Error(`${url} responded with HTTP ${status}`);
+        }
+
+        return;
+      }
+
+      if (REFUSED.test(errorText) && Date.now() < deadline) {
+        await sleep(RETRY_STEP_MS);
+      } else {
+        throw new Error(`${url} could not be loaded: ${errorText}`);
+      }
     }
-
-    if (REFUSED.test(errorText) && Date.now() < deadline) {
-      await sleep(RETRY_STEP_MS);
-    } else {
-      throw new Error(`${url} could not be loaded: ${errorText}`);
-    }
+  } finally {
+    watch.stop();
   }
 };
 
@@ -203,16 +272,17 @@ const auditUrl = async (
   const session = await openSession(cdp);
   const { sessionId } = session;
 
-  try {
-    const off = cdp.on("Page.javascriptDialogOpening", (_params, from) => {
-      if (from === sessionId) {
-        cdp
-          .send("Page.handleJavaScriptDialog", { accept: true }, sessionId)
-          .catch(ignore);
-      }
-    });
+  const off = cdp.on("Page.javascriptDialogOpening", (_params, from) => {
+    if (from === sessionId) {
+      cdp
+        .send("Page.handleJavaScriptDialog", { accept: true }, sessionId)
+        .catch(ignore);
+    }
+  });
 
+  try {
     await cdp.send("Page.enable", {}, sessionId);
+    await cdp.send("Network.enable", {}, sessionId);
 
     await cdp.send(
       "Emulation.setDeviceMetricsOverride",
@@ -241,8 +311,6 @@ const auditUrl = async (
 
     const scanned = await evaluate(session, SCAN);
 
-    off();
-
     if (!isRecord(scanned) || !isReport(scanned.report)) {
       throw new Error(
         `virka did not start on ${url} (is dist/virka.iife.js current, does the browser support popover?)`
@@ -254,6 +322,8 @@ const auditUrl = async (
       report: scanned.report,
     };
   } finally {
+    off();
+
     await cdp
       .send("Target.closeTarget", { targetId: session.id })
       .catch(ignore);

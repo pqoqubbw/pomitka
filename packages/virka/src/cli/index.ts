@@ -3,10 +3,10 @@ import nodePath from "node:path";
 
 import type { Report } from "../report/json";
 import { parseArgs } from "./args";
-import { INSTALL_HELP, launchBrowser } from "./chrome";
+import { INSTALL_HELP, isNotFound, launchBrowser } from "./chrome";
 import type { Browser } from "./chrome";
-import { findConfig, urlsOf } from "./config";
-import type { Config } from "./config";
+import { allOf, findConfig, stateRootOf, urlsOf } from "./config";
+import type { Config, Found } from "./config";
 import {
   EXIT_NO_BROWSER,
   EXIT_PAGE,
@@ -54,7 +54,10 @@ const USAGE = `virka: no urls. pass one, or add base and routes to virka.config.
 try: npx virka check http://localhost:3000
 `;
 
-const state: { browser: Browser | null } = { browser: null };
+const state: {
+  browser: Browser | null;
+  launching: Promise<Browser> | null;
+} = { browser: null, launching: null };
 
 const out = (text: string): void => {
   process.stdout.write(text);
@@ -114,10 +117,20 @@ const reports = (runs: readonly Run[]): Report[] =>
 const withBrowser = async <T>(
   work: (port: number) => Promise<T>
 ): Promise<T | "no-browser"> => {
+  const launching = launchBrowser();
+
+  state.launching = launching;
+
   try {
-    state.browser = await launchBrowser();
-  } catch {
-    return "no-browser";
+    state.browser = await launching;
+  } catch (error) {
+    if (isNotFound(error)) {
+      return "no-browser";
+    }
+
+    throw error;
+  } finally {
+    state.launching = null;
   }
 
   try {
@@ -130,9 +143,17 @@ const withBrowser = async <T>(
 const runCheck = async (
   parsed: Extract<ReturnType<typeof parseArgs>, { kind: "check" }>,
   config: Config,
-  cwd: string
+  root: string
 ): Promise<number> => {
-  const urls = urlsOf(parsed.urls, config);
+  let urls: string[] = [];
+
+  try {
+    urls = urlsOf(parsed.urls, config);
+  } catch (error) {
+    err(`virka: ${messageOf(error)}\ntry: virka --help`);
+
+    return EXIT_USAGE;
+  }
 
   if (urls.length === 0) {
     err(USAGE.trim());
@@ -141,7 +162,7 @@ const runCheck = async (
   }
 
   const level = parsed.level ?? config.level ?? "aa";
-  const all = parsed.all ?? config.all ?? false;
+  const all = allOf(parsed.all, config);
   const runs = await withBrowser(
     async (port) => await auditAll(port, urls, level)
   );
@@ -152,7 +173,7 @@ const runCheck = async (
     return EXIT_NO_BROWSER;
   }
 
-  writeLast(cwd, runs);
+  writeLast(root, runs);
 
   out(
     parsed.json
@@ -171,9 +192,9 @@ const runCheck = async (
 
 const runVerify = async (
   against: string | undefined,
-  cwd: string
+  root: string
 ): Promise<number> => {
-  const file = nodePath.resolve(cwd, against ?? LAST_FILE);
+  const file = nodePath.resolve(root, against ?? LAST_FILE);
   let before: Report[] = [];
 
   try {
@@ -208,7 +229,7 @@ const runVerify = async (
     return EXIT_NO_BROWSER;
   }
 
-  writeLast(cwd, pair.second);
+  writeLast(root, pair.second);
 
   const diff = diffRuns(before, reports(pair.first), reports(pair.second));
 
@@ -242,21 +263,25 @@ const main = async (argv: string[], cwd: string): Promise<number> => {
   }
 
   try {
-    if (parsed.kind === "verify") {
-      return await runVerify(parsed.against, cwd);
-    }
-
-    let config: Config = {};
+    let found: Found | null = null;
 
     try {
-      config = findConfig(cwd)?.config ?? {};
+      found = findConfig(cwd);
     } catch (error) {
-      err(`virka: bad virka.config.json (${messageOf(error)})`);
+      if (parsed.kind === "check") {
+        err(`virka: bad virka.config.json (${messageOf(error)})`);
 
-      return EXIT_USAGE;
+        return EXIT_USAGE;
+      }
     }
 
-    return await runCheck(parsed, config, cwd);
+    const root = stateRootOf(cwd, found);
+
+    if (parsed.kind === "verify") {
+      return await runVerify(parsed.against, root);
+    }
+
+    return await runCheck(parsed, found?.config ?? {}, root);
   } catch (error) {
     shutdown();
     err(messageOf(error));
@@ -265,13 +290,24 @@ const main = async (argv: string[], cwd: string): Promise<number> => {
   }
 };
 
-const onSignal = (): void => {
+const onSignal = async (): Promise<void> => {
   shutdown();
+
+  const launched = await state.launching?.catch(() => null);
+
+  launched?.kill();
+
   process.exit(SIGINT_CODE);
 };
 
-process.on("SIGINT", onSignal);
-process.on("SIGTERM", onSignal);
+process.on("SIGINT", () => {
+  void onSignal();
+});
+
+process.on("SIGTERM", () => {
+  void onSignal();
+});
+
 process.on("exit", shutdown);
 
 const code = await main(process.argv.slice(2), process.cwd());

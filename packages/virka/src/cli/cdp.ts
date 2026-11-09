@@ -18,6 +18,9 @@ type CdpClient = {
 };
 
 const OPEN_TIMEOUT_MS = 10_000;
+const CALL_TIMEOUT_MS = 30_000;
+const LONG_CALL_TIMEOUT_MS = 60_000;
+const OPEN_STATE = 1;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
@@ -30,10 +33,21 @@ const textOfData = (data: unknown): string => {
   return data instanceof ArrayBuffer ? new TextDecoder().decode(data) : "";
 };
 
-const connect = async (url: string): Promise<CdpClient> => {
-  const socket = new WebSocket(url);
+type Socket = Pick<
+  WebSocket,
+  "addEventListener" | "close" | "readyState" | "send"
+>;
+
+type ClientOptions = { timeoutMs?: number; longTimeoutMs?: number };
+
+const createClient = (
+  socket: Socket,
+  options: ClientOptions = {}
+): CdpClient => {
   const pending = new Map<number, Pending>();
   const handlers = new Map<string, Set<Handler>>();
+  const timeoutMs = options.timeoutMs ?? CALL_TIMEOUT_MS;
+  const longTimeoutMs = options.longTimeoutMs ?? LONG_CALL_TIMEOUT_MS;
   let nextId = 0;
 
   const failAll = (message: string): void => {
@@ -78,6 +92,71 @@ const connect = async (url: string): Promise<CdpClient> => {
     failAll("the browser connection closed");
   });
 
+  const send: CdpClient["send"] = async (method, params, sessionId) => {
+    if (socket.readyState !== OPEN_STATE) {
+      throw new Error("the browser connection closed");
+    }
+
+    nextId += 1;
+
+    const id = nextId;
+    const limit = params?.awaitPromise === true ? longTimeoutMs : timeoutMs;
+    const body = JSON.stringify({
+      id,
+      method,
+      params: params ?? {},
+      ...(sessionId === undefined ? {} : { sessionId }),
+    });
+
+    return await new Promise<unknown>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`${method} timed out after ${limit / 1000} s`));
+      }, limit);
+
+      pending.set(id, {
+        reject: (error) => {
+          clearTimeout(timer);
+          reject(error);
+        },
+        resolve: (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+      });
+
+      try {
+        socket.send(body);
+      } catch (error) {
+        clearTimeout(timer);
+        pending.delete(id);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+  };
+
+  const on: CdpClient["on"] = (method, handler) => {
+    const set = handlers.get(method) ?? new Set<Handler>();
+
+    set.add(handler);
+    handlers.set(method, set);
+
+    return () => {
+      set.delete(handler);
+    };
+  };
+
+  const close = (): void => {
+    failAll("the browser connection closed");
+    socket.close();
+  };
+
+  return { close, on, send };
+};
+
+const connect = async (url: string): Promise<CdpClient> => {
+  const socket = new WebSocket(url);
+
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
       reject(new Error("timed out connecting to the browser"));
@@ -102,41 +181,8 @@ const connect = async (url: string): Promise<CdpClient> => {
     );
   });
 
-  const send: CdpClient["send"] = async (method, params, sessionId) => {
-    nextId += 1;
-
-    const id = nextId;
-    const body = JSON.stringify({
-      id,
-      method,
-      params: params ?? {},
-      ...(sessionId === undefined ? {} : { sessionId }),
-    });
-
-    return await new Promise<unknown>((resolve, reject) => {
-      pending.set(id, { reject, resolve });
-      socket.send(body);
-    });
-  };
-
-  const on: CdpClient["on"] = (method, handler) => {
-    const set = handlers.get(method) ?? new Set<Handler>();
-
-    set.add(handler);
-    handlers.set(method, set);
-
-    return () => {
-      set.delete(handler);
-    };
-  };
-
-  const close = (): void => {
-    failAll("the browser connection closed");
-    socket.close();
-  };
-
-  return { close, on, send };
+  return createClient(socket);
 };
 
-export type { CdpClient, Params };
-export { connect, isRecord };
+export type { CdpClient, Params, Socket };
+export { connect, createClient, isRecord };
