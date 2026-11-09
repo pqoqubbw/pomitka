@@ -6,6 +6,7 @@ const noop: Virka = {
   markdown: () => "",
   rescan: () => {},
   setLevel: () => {},
+  stats: () => ({ checked: 0, checking: false, ms: 0, passes: 0 }),
   stop: () => {},
 };
 

@@ -26,7 +26,10 @@ export default defineConfig({
       },
     },
     {
-      files: ["packages/virka/src/watch/engine.ts", "packages/virka/src/live/keyboard.ts"],
+      files: [
+        "packages/virka/src/watch/engine.ts",
+        "packages/virka/src/live/keyboard.ts",
+      ],
       rules: {
         "eslint/no-await-in-loop": "off",
         "eslint/no-use-before-define": ["error", { variables: false }],

@@ -1,7 +1,7 @@
 import { noop } from "./noop";
 import { headlineOf, markdownOf, valueOf } from "./report/describe";
 import { RULES } from "./rules";
-import type { Issue, Options, Rule, Target } from "./types";
+import type { Issue, Options, Rule, Stats, Target } from "./types";
 import { createOverlay } from "./ui/overlay";
 import type { Shown } from "./ui/overlay";
 import { createEngine } from "./watch/engine";
@@ -12,6 +12,7 @@ type Virka = {
   markdown: () => string;
   rescan: () => void;
   setLevel: (level: Target) => void;
+  stats: () => Stats;
   stop: () => void;
 };
 
@@ -238,6 +239,7 @@ const start = (options: Options = {}): Virka => {
     markdown: () => markdownFor([...engine.issues.values()]),
     rescan: engine.rescan,
     setLevel,
+    stats: () => ({ ...engine.stats }),
     stop,
   };
 

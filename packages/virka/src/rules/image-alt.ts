@@ -51,9 +51,18 @@ const check = (el: Element): Finding | null => {
   }
 
   if (isImageInput(el)) {
-    return imageInputNamed(el)
-      ? null
-      : { data: { kind }, rule: "image-alt", tier: "certain" };
+    if (imageInputNamed(el)) {
+      return null;
+    }
+
+    return (el.getAttribute("value")?.trim() ?? "") === ""
+      ? { data: { kind }, rule: "image-alt", tier: "certain" }
+      : {
+          data: { kind },
+          reason: "some browsers name an image button from its value",
+          rule: "image-alt",
+          tier: "review",
+        };
   }
 
   const { name, unsure } = accessibleName(el);

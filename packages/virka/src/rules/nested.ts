@@ -23,6 +23,10 @@ const strengthOf = (inner: Element): Strength | null => {
     return null;
   }
 
+  if (isAriaHidden(inner)) {
+    return "review";
+  }
+
   const raw = inner.getAttribute("tabindex");
   const negative = raw !== null && hasTabIndex(inner) && inner.tabIndex < 0;
 

@@ -254,7 +254,7 @@ const contentName = (
 const lookupById = (root: Node, id: string): Element | null => {
   const found = isIdRoot(root) ? root.getElementById?.(id) : undefined;
 
-  return found ?? document.querySelector(`#${id}`);
+  return found ?? document.querySelector(`#${CSS.escape(id)}`);
 };
 
 const labelledbyName = (el: Element, state: NameState, walk: Walk): string => {

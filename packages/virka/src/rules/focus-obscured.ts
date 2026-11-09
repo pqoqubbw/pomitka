@@ -19,6 +19,13 @@ const RECHECK_MS = 300;
 
 const PINNED = new Set(["fixed", "sticky"]);
 
+const VISIBLE = {
+  checkOpacity: true,
+  checkVisibilityCSS: true,
+  opacityProperty: true,
+  visibilityProperty: true,
+} as CheckVisibilityOptions;
+
 const EXEMPT =
   'dialog[open], [popover], [role="alert"], [role="status"], [role="log"], [role="dialog"]';
 
@@ -57,7 +64,7 @@ const pinnedCover = (hit: Element, focused: Element): Element | null => {
   let opaque = false;
 
   for (let node: Element | null = hit; node; node = node.parentElement) {
-    if (node.contains(focused)) {
+    if (node.contains(focused) || !node.checkVisibility(VISIBLE)) {
       return null;
     }
 

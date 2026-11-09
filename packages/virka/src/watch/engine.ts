@@ -46,7 +46,6 @@ const HOVER_AFTER_SCROLL_MS = 200;
 const RESIZE_MS = 200;
 const SLICE_MS = 5;
 const TIMELINE_CAP = 120;
-const REORDER_WALK = 64;
 const TRIGGER_TEXT = 24;
 const FIRST_PRIORITY = 5;
 const VISIBLE_SHARE = 0.5;
@@ -230,22 +229,25 @@ const precedes = (a: Issue, b: Issue): boolean => {
   );
 };
 
-const insertSorted = (list: Issue[], issue: Issue): void => {
-  let low = 0;
-  let high = list.length;
+const mergeSorted = (left: Issue[], right: Issue[]): Issue[] => {
+  const out: Issue[] = [];
+  let i = 0;
+  let j = 0;
 
-  while (low < high) {
-    const middle = Math.floor((low + high) / 2);
-    const current = list[middle];
+  while (i < left.length && j < right.length) {
+    const a = left[i];
+    const b = right[j];
 
-    if (current && precedes(current, issue)) {
-      low = middle + 1;
-    } else {
-      high = middle;
+    if (a && b && precedes(b, a)) {
+      out.push(b);
+      j += 1;
+    } else if (a) {
+      out.push(a);
+      i += 1;
     }
   }
 
-  list.splice(low, 0, issue);
+  return [...out, ...left.slice(i), ...right.slice(j)];
 };
 
 const createEngine = (options: EngineOptions): Engine => {
@@ -455,79 +457,66 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const collect = (scope: Element, into: Set<Element>): void => {
-    if (ignored(scope)) {
-      return;
-    }
+  const ignoreFilter = (node: Node): number =>
+    node instanceof Element && node.matches(ignoreSelector)
+      ? NodeFilter.FILTER_REJECT
+      : NodeFilter.FILTER_ACCEPT;
 
-    into.add(scope);
-
-    const filter = ignoreSelector
-      ? {
-          acceptNode: (node: Node): number =>
-            node instanceof Element && node.matches(ignoreSelector)
-              ? NodeFilter.FILTER_REJECT
-              : NodeFilter.FILTER_ACCEPT,
-        }
-      : null;
+  const walkScope = function* walkScope(
+    scope: Element,
+    seen: Set<Element>
+  ): Generator<Element> {
     const walker = document.createTreeWalker(
       scope,
       NodeFilter.SHOW_ELEMENT,
-      filter
+      ignoreSelector === "" ? null : { acceptNode: ignoreFilter }
     );
 
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (node instanceof Element) {
-        into.add(node);
+      if (node instanceof Element && !seen.has(node)) {
+        seen.add(node);
+        yield node;
+      }
+
+      if (!walker.currentNode.isConnected) {
+        full = true;
+
+        return;
+      }
+    }
+  };
+
+  const elementsOf = function* elementsOf(
+    scopes: Element[],
+    singles: Element[]
+  ): Generator<Element> {
+    const seen = new Set<Element>();
+
+    for (const scope of scopes) {
+      if (!ignored(scope) && !seen.has(scope)) {
+        seen.add(scope);
+        yield scope;
+        yield* walkScope(scope, seen);
+      }
+    }
+
+    for (const el of singles) {
+      if (!ignored(el) && !seen.has(el)) {
+        seen.add(el);
+        yield el;
       }
     }
   };
 
   const sortIssues = (draft: Map<string, Issue>, added: Issue[]): Issue[] => {
-    const kept = [...issues.keys()].filter((key) => draft.has(key));
+    const addedKeys = new Set(added.map((issue) => issue.key));
+    const kept = [...issues.keys()]
+      .filter((key) => draft.has(key) && !addedKeys.has(key))
+      .flatMap((key) => draft.get(key) ?? []);
 
-    if (added.length === 0) {
-      return kept.flatMap((key) => draft.get(key) ?? []);
-    }
-
-    if (added.length <= REORDER_WALK) {
-      const addedKeys = new Set(added.map((issue) => issue.key));
-      const list = kept
-        .filter((key) => !addedKeys.has(key))
-        .flatMap((key) => draft.get(key) ?? []);
-
-      for (const issue of added) {
-        insertSorted(list, issue);
-      }
-
-      return list;
-    }
-
-    const html = document.documentElement;
-    const wanted = new Set(
-      [...draft.values()].map((issue) => issue.el).filter((el) => el !== html)
-    );
-    const order = new Map<Element, number>();
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
-    let index = 0;
-
-    for (
-      let node: Node | null = root;
-      node && order.size < wanted.size;
-      node = walker.nextNode()
-    ) {
-      if (node instanceof Element && wanted.has(node)) {
-        order.set(node, index);
-      }
-
-      index += 1;
-    }
-
-    const rank = (issue: Issue): number =>
-      issue.el === html ? -1 : (order.get(issue.el) ?? index);
-
-    return [...draft.values()].toSorted(
-      (a, b) => rank(a) - rank(b) || (a.key < b.key ? -1 : 1)
+    return mergeSorted(
+      kept,
+      added.toSorted((a, b) => (precedes(a, b) ? -1 : 1))
     );
   };
 
@@ -660,7 +649,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const checkElements = async (
-    elements: Set<Element>,
+    elements: Iterable<Element>,
     draft: Map<string, Issue>,
     confirmations: Confirmation[]
   ): Promise<number | null> => {
@@ -738,6 +727,19 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const checkDocument = (draft: Map<string, Issue>): void => {
+    if (document.readyState !== "complete") {
+      window.addEventListener(
+        "load",
+        () => {
+          documentDirty = true;
+          schedule();
+        },
+        { once: true }
+      );
+
+      return;
+    }
+
     const html = document.documentElement;
     const prefix = `${idOf(html)}:`;
 
@@ -872,8 +874,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const inside = (el: Element): boolean => el.isConnected && root.contains(el);
 
-  const gather = (wasFull: boolean): Set<Element> => {
-    const elements = new Set<Element>();
+  const gather = (wasFull: boolean): Iterable<Element> => {
     const scopes = wasFull ? [root] : [...dirty].filter(inside);
     const singles = wasFull ? [] : [...shallow].filter(inside);
 
@@ -893,17 +894,7 @@ const createEngine = (options: EngineOptions): Engine => {
     shallow.clear();
     touchedIds.clear();
 
-    for (const scope of scopes) {
-      collect(scope, elements);
-    }
-
-    for (const el of singles) {
-      if (!ignored(el)) {
-        elements.add(el);
-      }
-    }
-
-    return elements;
+    return elementsOf(scopes, singles);
   };
 
   const prune = (): Map<string, Issue> => {

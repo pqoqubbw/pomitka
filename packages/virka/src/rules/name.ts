@@ -1,6 +1,12 @@
 import { accessibleName } from "../core/accname";
 import { NEEDS_NAME, roleOf } from "../core/aria";
-import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
+import {
+  describe,
+  isAriaHidden,
+  isInert,
+  isInvisible,
+  isRendered,
+} from "../core/dom";
 import { inPresentationalChildren } from "../core/presentational";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -93,6 +99,15 @@ const check = (el: Element): Finding | null => {
     !el.hasAttribute("aria-labelledby")
   ) {
     return null;
+  }
+
+  if (isInvisible(el)) {
+    return {
+      data: { role },
+      reason: "the control is invisible and may sit on top of a visible one",
+      rule: "name",
+      tier: "review",
+    };
   }
 
   const { name, unsure } = accessibleName(el);

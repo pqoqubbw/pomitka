@@ -109,6 +109,15 @@ const checkContainer = (el: Element): Finding | null => {
     };
   }
 
+  if (el.localName === "menu") {
+    return {
+      data,
+      reason: "menu is often used as a toolbar of buttons",
+      rule: "list",
+      tier: "review",
+    };
+  }
+
   return { data, rule: "list", tier: "certain" };
 };
 

@@ -11,7 +11,7 @@ const ISO_639_1: ReadonlySet<string> = new Set(
 
 const TAG = /^(?<primary>[a-z]{2,3})(?:-[a-z0-9]{1,8})*$/iu;
 
-const PRIVATE_USE = /^x(?:-[a-z0-9]{1,8})+$/iu;
+const PRIVATE_USE = /^[xi](?:-[a-z0-9]{1,8})+$/iu;
 
 const isValidLang = (value: string): boolean => {
   const tag = value.trim();
