@@ -268,6 +268,7 @@ const createEngine = (options: EngineOptions): Engine => {
   let nextId = 1;
   let full = true;
   let documentDirty = true;
+  let geometry = true;
   let running = false;
   let stopped = false;
   let lastSignal = 0;
@@ -626,7 +627,7 @@ const createEngine = (options: EngineOptions): Engine => {
     let sliceStart = performance.now();
 
     for (const [key, issue] of draft) {
-      if (issue.el !== document.documentElement) {
+      if (catalog.get(issue.rule)?.scope === "element") {
         elementKeys.set(issue.el, [...(elementKeys.get(issue.el) ?? []), key]);
       }
     }
@@ -666,6 +667,31 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     return checked;
+  };
+
+  const checkPage = (draft: Map<string, Issue>): void => {
+    for (const [key, issue] of draft) {
+      if (catalog.get(issue.rule)?.scope === "page") {
+        draft.delete(key);
+      }
+    }
+
+    for (const rule of active("page")) {
+      for (const { node, ...finding } of run(rule, root)) {
+        const el = node ?? root;
+
+        if (!ignored(el)) {
+          const key = keyOf(el, finding);
+
+          draft.set(key, {
+            ...finding,
+            el,
+            first: issues.get(key)?.first ?? Date.now(),
+            key,
+          });
+        }
+      }
+    }
   };
 
   const checkDocument = (draft: Map<string, Issue>): void => {
@@ -740,6 +766,7 @@ const createEngine = (options: EngineOptions): Engine => {
     shallow.size > 0 ||
     touchedIds.size > 0 ||
     full ||
+    geometry ||
     documentDirty;
 
   const commit = (
@@ -890,6 +917,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     const started = performance.now();
     const runDocument = documentDirty || full;
+    const runPage = geometry || full;
     const elements = gather(full);
     const label = describeTrigger(trigger);
     const draft = prune();
@@ -897,12 +925,17 @@ const createEngine = (options: EngineOptions): Engine => {
 
     full = false;
     documentDirty = false;
+    geometry = false;
     trigger = EMPTY_TRIGGER;
 
     const checked = await checkElements(elements, draft, confirmations);
 
     if (checked === null || !(await confirmAll(draft, confirmations))) {
       return;
+    }
+
+    if (runPage) {
+      checkPage(draft);
     }
 
     if (runDocument) {
@@ -979,6 +1012,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     if (SUBTREE_ATTRS.has(name) || name.startsWith("data-")) {
+      geometry = true;
       markDirty(el);
     } else {
       markShallow(el);
@@ -1006,8 +1040,13 @@ const createEngine = (options: EngineOptions): Engine => {
 
       for (const added of record.addedNodes) {
         if (added instanceof Element) {
+          geometry = true;
           markDirty(added);
         }
+      }
+
+      if (record.removedNodes.length > 0) {
+        geometry = true;
       }
     } else if (record.type === "characterData") {
       markShallow(el);

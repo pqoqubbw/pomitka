@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { start } from "../src";
 import { RULES } from "../src/rules";
-import type { Issue, Rule, Target } from "../src/types";
-import { createEngine } from "../src/watch/engine";
+import type { Issue, Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
+import { audit, mismatches, settled } from "./helpers";
 
 const FIXTURE = `
   <section id="contrast">
@@ -38,71 +38,6 @@ const FIXTURE = `
     <div role="checkbox" aria-checked="false" tabindex="0">x</div>
   </section>
 `;
-
-const isOwn = (el: Element): boolean => el.localName.startsWith("virka");
-
-const settled = async (engine: Engine): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    const unsubscribe = engine.subscribe(() => {
-      unsubscribe();
-      resolve();
-    });
-  });
-};
-
-const audit = async (
-  target: Target,
-  rules: readonly Rule[] = RULES
-): Promise<Engine> => {
-  const engine = createEngine({
-    ignore: [],
-    isOwn,
-    root: document.body,
-    rules,
-    target,
-  });
-  const done = settled(engine);
-
-  engine.start();
-  await done;
-
-  return engine;
-};
-
-const found = (engine: Engine): Map<Element, Set<string>> => {
-  const map = new Map<Element, Set<string>>();
-
-  for (const issue of engine.issues.values()) {
-    const set = map.get(issue.el) ?? new Set<string>();
-
-    set.add(`${issue.rule}:${issue.tier}`);
-    map.set(issue.el, set);
-  }
-
-  return map;
-};
-
-const expected = (el: HTMLElement, target: Target): string[] => {
-  const base = el.dataset.expect?.split(" ") ?? [];
-  const aaa = target === "aaa" ? (el.dataset.expectAaa?.split(" ") ?? []) : [];
-
-  return [...base, ...aaa].toSorted();
-};
-
-const mismatches = (engine: Engine, target: Target): string[] => {
-  const actual = found(engine);
-
-  return [...document.body.querySelectorAll<HTMLElement>("section *")].flatMap(
-    (el) => {
-      const got = [...(actual.get(el) ?? [])].toSorted().join(" ");
-      const want = expected(el, target).join(" ");
-
-      return got === want
-        ? []
-        : [`${el.outerHTML}: got "${got}", want "${want}"`];
-    }
-  );
-};
 
 describe("virka", () => {
   let engine: Engine | null = null;

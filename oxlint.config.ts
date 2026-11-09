@@ -53,7 +53,7 @@ export default defineConfig({
       },
     },
     {
-      files: ["**/*.browser.test.ts"],
+      files: ["**/*.browser.test.ts", "packages/*/test/helpers.ts"],
       rules: { "eslint/no-await-in-loop": "off", "promise/avoid-new": "off" },
     },
     {

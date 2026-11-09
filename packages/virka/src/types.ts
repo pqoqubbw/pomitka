@@ -15,6 +15,7 @@ type Finding = {
   level?: Level;
   pending?: boolean;
   confirm?: boolean;
+  node?: Element;
 };
 
 type Issue = Finding & {
@@ -52,7 +53,7 @@ type RuleResult = Finding | Finding[] | null;
 
 type Rule = {
   meta: RuleMeta;
-  scope: "element" | "document";
+  scope: "element" | "document" | "page";
   check: (el: Element, ctx: RuleContext) => RuleResult;
   confirm?: (el: Element, ctx: RuleContext) => boolean | null;
   headline?: (issue: Issue) => string;
