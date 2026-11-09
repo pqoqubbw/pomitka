@@ -74,42 +74,62 @@ const anchorOf = (el: Element): string | null => {
     : null;
 };
 
-const stepOf = (el: Element): string => {
+type Steps = Map<Element, string>;
+
+const indexChildren = (parent: Element, steps: Steps): void => {
+  const groups = new Map<string, Element[]>();
+
+  for (const child of parent.children) {
+    const same = groups.get(child.localName) ?? [];
+
+    same.push(child);
+    groups.set(child.localName, same);
+  }
+
+  for (const [tag, same] of groups) {
+    for (const [index, child] of same.entries()) {
+      steps.set(
+        child,
+        same.length === 1 ? tag : `${tag}:nth-of-type(${index + 1})`
+      );
+    }
+  }
+};
+
+const stepOf = (el: Element, steps: Steps): string => {
   const parent = el.parentElement;
 
   if (!parent) {
     return el.localName;
   }
 
-  const same = [...parent.children].filter(
-    (child) => child.localName === el.localName
-  );
+  if (!steps.has(el)) {
+    indexChildren(parent, steps);
+  }
 
-  return same.length === 1
-    ? el.localName
-    : `${el.localName}:nth-of-type(${same.indexOf(el) + 1})`;
+  return steps.get(el) ?? el.localName;
 };
 
-const selectorOf = (el: Element): string => {
-  const steps: string[] = [];
+const selectorOf = (el: Element, steps: Steps = new Map()): string => {
+  const path: string[] = [];
 
   for (let node: Element | null = el; node; node = node.parentElement) {
     const anchor = anchorOf(node);
 
     if (anchor !== null) {
-      steps.unshift(anchor);
+      path.unshift(anchor);
 
-      return steps.join(" > ");
+      return path.join(" > ");
     }
 
-    steps.unshift(stepOf(node));
+    path.unshift(stepOf(node, steps));
 
     if (node === document.documentElement) {
       break;
     }
   }
 
-  return steps.join(" > ");
+  return path.join(" > ");
 };
 
 const visibleTextOf = (el: Element): string =>
@@ -150,8 +170,8 @@ const rectOf = (el: Element): IssueJson["rect"] => {
   };
 };
 
-const issueJson = (issue: Issue, rule: Rule): IssueJson => {
-  const selector = selectorOf(issue.el);
+const issueJson = (issue: Issue, rule: Rule, steps: Steps): IssueJson => {
+  const selector = selectorOf(issue.el, steps);
   const attribute = issue.data?.attribute;
   const fix = fixOf(issue, rule);
   const [wcag = "", level = rule.meta.level] = wcagOf(issue, rule).split(" ");
@@ -186,10 +206,11 @@ const reportOf = (
   ruleOf: (id: string) => Rule | undefined,
   context: { level: Target; stats: Stats; unchecked: number }
 ): Report => {
+  const steps: Steps = new Map();
   const list = issues.flatMap((issue) => {
     const rule = ruleOf(issue.rule);
 
-    return rule && issue.el.isConnected ? [issueJson(issue, rule)] : [];
+    return rule && issue.el.isConnected ? [issueJson(issue, rule, steps)] : [];
   });
 
   return {
