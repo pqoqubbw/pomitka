@@ -1,0 +1,173 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
+
+import { focusEscape } from "../src/rules/focus-escape";
+import { focusLost } from "../src/rules/focus-lost";
+import type { Engine } from "../src/watch/engine";
+import { audit } from "./helpers";
+
+const QUIET_MS = 300;
+const POLL = { interval: 50, timeout: 4000 };
+
+const findings = (engine: Engine): string[] =>
+  [...engine.issues.values()]
+    .map((issue) => `${issue.el.id}:${issue.rule}:${issue.tier}`)
+    .toSorted();
+
+const pause = async (ms: number): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
+
+const tabThrough = async (presses: number): Promise<void> => {
+  for (let press = 0; press < presses; press += 1) {
+    await userEvent.keyboard("{Tab}");
+    await pause(QUIET_MS);
+  }
+};
+
+const element = (selector: string): HTMLElement => {
+  const el = document.querySelector<HTMLElement>(selector);
+
+  if (!el) {
+    throw new Error(`missing ${selector}`);
+  }
+
+  return el;
+};
+
+const DIALOG = `<div id="dialog" role="dialog" aria-modal="true" aria-label="settings" style="display: block">
+  <button id="first" style="display: block">first</button>
+  <button id="last" style="display: block">last</button>
+</div>
+<button id="page" style="display: block">page</button>`;
+
+describe("live focus flow checks", () => {
+  let engine: Engine | null = null;
+
+  const run = async (html: string): Promise<Engine> => {
+    document.body.innerHTML = `<span id="start" tabindex="-1"></span>${html}`;
+    engine = await audit("aa", [focusEscape, focusLost]);
+    element("#start").focus();
+
+    return engine;
+  };
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it("flags tab leaving an aria-modal dialog", async () => {
+    const current = await run(DIALOG);
+
+    await tabThrough(3);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["dialog:focus-escape:certain"]);
+  });
+
+  it("clears the finding when the dialog closes", async () => {
+    const current = await run(DIALOG);
+
+    await tabThrough(3);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["dialog:focus-escape:certain"]);
+
+    element("#dialog").remove();
+
+    await expect.poll(() => findings(current), POLL).toStrictEqual([]);
+  });
+
+  it("accepts a focus trap written by the page", async () => {
+    const current = await run(DIALOG);
+    const dialog = element("#dialog");
+
+    dialog.addEventListener("keydown", (event) => {
+      if (event.key !== "Tab") {
+        return;
+      }
+
+      const edge = event.shiftKey ? "#first" : "#last";
+      const wrap = event.shiftKey ? "#last" : "#first";
+
+      if (document.activeElement === element(edge)) {
+        event.preventDefault();
+        element(wrap).focus();
+      }
+    });
+
+    await tabThrough(5);
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+
+  it("accepts a native modal dialog", async () => {
+    const current = await run(
+      `<dialog id="dialog"><button id="first">first</button><button id="last">last</button></dialog><button id="page">page</button>`
+    );
+
+    const dialog = element("#dialog");
+
+    if (dialog instanceof HTMLDialogElement) {
+      dialog.showModal();
+    }
+
+    element("#start").focus();
+
+    await tabThrough(4);
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+
+  it("flags a button that blurs itself on focus", async () => {
+    const current = await run(
+      '<button id="drop" style="display: block">drop</button>'
+    );
+
+    element("#drop").addEventListener("focus", (event) => {
+      if (event.target instanceof HTMLElement) {
+        event.target.blur();
+      }
+    });
+
+    await tabThrough(1);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["drop:focus-lost:certain"]);
+  });
+
+  it("asks about a button that removes itself on focus", async () => {
+    const current = await run(
+      '<div id="list"><button id="gone" style="display: block">gone</button></div>'
+    );
+
+    element("#gone").addEventListener("focus", (event) => {
+      if (event.target instanceof HTMLElement) {
+        event.target.remove();
+      }
+    });
+
+    await tabThrough(1);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["list:focus-lost:review"]);
+  });
+
+  it("accepts focus moving between buttons", async () => {
+    const current = await run(
+      '<button id="a" style="display: block">a</button><button id="b" style="display: block">b</button>'
+    );
+
+    await tabThrough(2);
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+});

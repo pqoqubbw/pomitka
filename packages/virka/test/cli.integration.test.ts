@@ -1,0 +1,128 @@
+import { spawn } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { chromium } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+type Result = { code: number | null; stdout: string; stderr: string };
+
+const CLI = path.resolve(import.meta.dirname, "../dist/cli.js");
+
+const CHROME_PATH = process.env.CHROME_PATH ?? chromium.executablePath();
+
+const TIMEOUT_MS = 120_000;
+
+const page = (body: string): string =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>fixture</title></head><body><main>${body}</main></body></html>`;
+
+const BROKEN = page(
+  '<p style="color:#ccc;background:#fff;font-size:16px">faint words in a paragraph</p><div role="banana">odd</div>'
+);
+
+const FIXED = page(
+  '<p style="color:#111;background:#fff;font-size:16px">clear words in a paragraph</p><div>odd</div>'
+);
+
+const CWD = mkdtempSync(path.join(tmpdir(), "virka-cli-"));
+
+const state: {
+  cwd: string;
+  html: string;
+  last: string;
+  server: Server | null;
+  url: string;
+} = {
+  cwd: CWD,
+  html: BROKEN,
+  last: path.join(CWD, ".virka", "last.json"),
+  server: null,
+  url: "",
+};
+
+const runCli = async (args: string[], cwd: string): Promise<Result> =>
+  await new Promise<Result>((resolve) => {
+    const child = spawn(process.execPath, [CLI, ...args], {
+      cwd,
+      env: { ...process.env, CHROME_PATH },
+    });
+    let stdout = "";
+    let stderr = "";
+
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString();
+    });
+
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderr += chunk.toString();
+    });
+
+    child.on("close", (code) => {
+      resolve({ code, stderr, stdout });
+    });
+  });
+
+describe("virka cli", () => {
+  beforeAll(async () => {
+    const server = createServer((_request, response) => {
+      response.setHeader("content-type", "text/html");
+      response.end(state.html);
+    });
+
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+
+    const address = server.address();
+
+    state.server = server;
+    state.url = `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}/`;
+  });
+
+  afterAll(async () => {
+    const { server } = state;
+
+    if (server) {
+      await new Promise<void>((resolve) => {
+        server.close(() => {
+          resolve();
+        });
+      });
+    }
+  });
+
+  it(
+    "reports issues and writes the last run",
+    async () => {
+      const checked = await runCli(["check", state.url], state.cwd);
+
+      expect(checked.code).toBe(1);
+      expect(checked.stdout).toContain("contrast");
+      expect(checked.stdout).toContain("role");
+
+      const saved: unknown = JSON.parse(readFileSync(state.last, "utf-8"));
+
+      expect(Array.isArray(saved)).toBeTruthy();
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "verifies the fix",
+    async () => {
+      state.html = FIXED;
+
+      const verified = await runCli(
+        ["verify", "--against", state.last],
+        state.cwd
+      );
+
+      expect(verified.code).toBe(0);
+      expect(verified.stdout).toContain("fixed");
+    },
+    TIMEOUT_MS
+  );
+});

@@ -38,6 +38,10 @@ export default defineConfig({
       },
     },
     {
+      files: ["packages/virka/src/cli/cdp.ts", "packages/virka/src/cli/run.ts"],
+      rules: { "eslint/no-await-in-loop": "off", "promise/avoid-new": "off" },
+    },
+    {
       files: [
         "packages/virka/src/noop.ts",
         "packages/virka/src/react-noop.tsx",
@@ -56,7 +60,11 @@ export default defineConfig({
       },
     },
     {
-      files: ["**/*.browser.test.ts", "packages/*/test/helpers.ts"],
+      files: [
+        "**/*.browser.test.ts",
+        "packages/*/test/helpers.ts",
+        "packages/*/test/cli.integration.test.ts",
+      ],
       rules: { "eslint/no-await-in-loop": "off", "promise/avoid-new": "off" },
     },
     {

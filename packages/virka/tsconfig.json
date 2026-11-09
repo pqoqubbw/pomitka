@@ -2,7 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "isolatedDeclarations": true,
-    "declaration": true
+    "declaration": true,
+    "types": ["node"]
   },
   "include": ["src"]
 }

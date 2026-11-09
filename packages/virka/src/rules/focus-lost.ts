@@ -1,0 +1,126 @@
+import { describe, isInert, isRendered } from "../core/dom";
+import { countInput, onKeyboardFocus, wait } from "../live/keyboard";
+import type {
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
+
+const RULE_ID = "focus-lost";
+const REASON = "focus fell back to the page after the element went away";
+
+const ancestorsOf = (el: Element): Element[] => {
+  const list: Element[] = [];
+
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    list.push(node);
+  }
+
+  return list;
+};
+
+const isGone = (el: Element): boolean =>
+  !el.isConnected || !isRendered(el) || isInert(el) || el.matches(":disabled");
+
+const anchorFor = (el: Element, ancestors: readonly Element[]): Element =>
+  el.isConnected
+    ? el
+    : (ancestors.find((node) => node.isConnected) ?? document.body);
+
+const fellBack = (): boolean => {
+  const active = document.activeElement;
+
+  return active === null || active === document.body;
+};
+
+const watch = (ctx: LiveContext): (() => void) => {
+  const input = countInput();
+
+  const check = async (el: Element): Promise<void> => {
+    const seen = input.count();
+    const ancestors = ancestorsOf(el);
+
+    await wait(0);
+
+    if (input.count() !== seen || !document.hasFocus()) {
+      return;
+    }
+
+    if (!fellBack()) {
+      if (el.isConnected) {
+        ctx.report(el, RULE_ID, null);
+      }
+
+      return;
+    }
+
+    const finding: Finding = isGone(el)
+      ? {
+          data: { element: describe(el) },
+          reason: REASON,
+          rule: RULE_ID,
+          tier: "review",
+        }
+      : { data: { element: describe(el) }, rule: RULE_ID, tier: "certain" };
+
+    ctx.report(anchorFor(el, ancestors), RULE_ID, finding);
+  };
+
+  const keyboard = onKeyboardFocus(
+    ctx.isOwn,
+    (el) => {
+      void check(el);
+    },
+    "focus"
+  );
+
+  return () => {
+    keyboard.stop();
+    input.stop();
+  };
+};
+
+const headline = (issue: Issue): string =>
+  issue.tier === "certain"
+    ? `focus is dropped as soon as ${issue.data?.element} gets it`
+    : `focus fell back to the page after ${issue.data?.element} went away`;
+
+const fix = (issue: Issue): Fix =>
+  issue.tier === "certain"
+    ? {
+        text: "do not blur an element that just got keyboard focus. leave focus where the user put it",
+      }
+    : {
+        text: "when you remove or hide the focused element, move focus to the next sensible element yourself",
+      };
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["element", String(issue.data?.element)],
+    ["focus now on", "page body"],
+  ],
+});
+
+const focusLost: Rule = {
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "focus",
+    help: "keyboard focus was dropped to the page without any key or click. the user has to start over from the top.",
+    id: RULE_ID,
+    label: "focus lost",
+    level: "a",
+    title: "focus is lost",
+    wcag: "2.4.3",
+  },
+  scope: "live",
+  value: () => "focus lost",
+  watch,
+};
+
+export { focusLost };

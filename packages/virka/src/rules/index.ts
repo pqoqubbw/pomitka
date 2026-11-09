@@ -5,6 +5,8 @@ import { ariaRequired } from "./aria-required";
 import { ariaValue } from "./aria-value";
 import { contrast } from "./contrast";
 import { dupId } from "./dup-id";
+import { focusEscape } from "./focus-escape";
+import { focusLost } from "./focus-lost";
 import { focusObscured } from "./focus-obscured";
 import { focusVisible } from "./focus-visible";
 import { hiddenFocus } from "./hidden-focus";
@@ -29,6 +31,8 @@ const RULES: readonly Rule[] = [
   target,
   focusVisible,
   focusObscured,
+  focusEscape,
+  focusLost,
   role,
   ariaAttr,
   ariaValue,

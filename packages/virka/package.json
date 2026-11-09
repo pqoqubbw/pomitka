@@ -11,8 +11,12 @@
   ],
   "homepage": "https://virka.dev",
   "license": "MIT",
+  "bin": {
+    "virka": "./dist/cli.js"
+  },
   "files": [
-    "dist"
+    "dist",
+    "skills"
   ],
   "type": "module",
   "sideEffects": [
@@ -37,6 +41,9 @@
   "scripts": {
     "build": "tsdown",
     "type": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "chrome-launcher": "1.2.3"
   },
   "devDependencies": {
     "@types/react": "catalog:",

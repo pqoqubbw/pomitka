@@ -1,0 +1,294 @@
+import { readFileSync } from "node:fs";
+
+import type { Report } from "../report/json";
+import { connect, isRecord } from "./cdp";
+import type { CdpClient } from "./cdp";
+import type { Level } from "./config";
+import type { Run } from "./format";
+
+type Session = { cdp: CdpClient; sessionId: string };
+
+type Probe = { kind: string; text: string };
+
+const IIFE_URL = new URL("virka.iife.js", import.meta.url);
+
+const RETRY_MS = 60_000;
+const RETRY_STEP_MS = 500;
+const LOAD_TIMEOUT_MS = 30_000;
+const OVERLAY_DELAY_MS = 400;
+const VIEWPORT = { height: 800, width: 1280 };
+
+const REFUSED = /ERR_CONNECTION_REFUSED/u;
+
+const PROBE = `(() => {
+  const vite = document.querySelector("vite-error-overlay");
+
+  if (vite) {
+    const text = (vite.shadowRoot ? vite.shadowRoot.textContent : vite.textContent) || "";
+
+    return { kind: "vite", text };
+  }
+
+  const next = document.querySelector("nextjs-portal");
+  const dialog = next && next.shadowRoot
+    ? next.shadowRoot.querySelector("[data-nextjs-dialog], [data-nextjs-dialog-overlay]")
+    : null;
+
+  if (dialog && (dialog.textContent || "").trim() !== "") {
+    return { kind: "next", text: dialog.textContent };
+  }
+
+  return null;
+})()`;
+
+const SCAN = `(async () => {
+  const lens = globalThis.virka;
+
+  if (!lens) {
+    return null;
+  }
+
+  const MAX = 20;
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+  const total = () => Math.max(
+    document.documentElement.scrollHeight,
+    document.body ? document.body.scrollHeight : 0
+  );
+
+  for (let step = 0; step < MAX; step += 1) {
+    await lens.settled();
+
+    const next = (step + 1) * innerHeight;
+
+    if (next >= total() || step === MAX - 1) {
+      break;
+    }
+
+    scrollTo(0, next);
+    await pause(60);
+  }
+
+  scrollTo(0, 0);
+  await pause(60);
+
+  const settled = await lens.settled();
+
+  return { settled, report: lens.report() };
+})()`;
+
+const ignore = (error: unknown): unknown => error;
+
+const sleep = async (ms: number): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
+
+const isReport = (value: unknown): value is Report =>
+  isRecord(value) &&
+  value.schema === "virka/1" &&
+  typeof value.url === "string" &&
+  Array.isArray(value.issues) &&
+  isRecord(value.counts);
+
+const isProbe = (value: unknown): value is Probe =>
+  isRecord(value) &&
+  typeof value.kind === "string" &&
+  typeof value.text === "string";
+
+const scriptOf = (level: Level): string => {
+  let source = "";
+
+  try {
+    source = readFileSync(IIFE_URL, "utf-8");
+  } catch {
+    throw new Error(`${IIFE_URL.pathname} is missing, run the build first`);
+  }
+
+  return `globalThis.__VIRKA__ = ${JSON.stringify({ force: true, level })};\n${source}`;
+};
+
+const evaluate = async (
+  { cdp, sessionId }: Session,
+  expression: string
+): Promise<unknown> => {
+  const response = await cdp.send(
+    "Runtime.evaluate",
+    { awaitPromise: true, expression, returnByValue: true },
+    sessionId
+  );
+
+  if (!isRecord(response)) {
+    return undefined;
+  }
+
+  if (isRecord(response.exceptionDetails)) {
+    throw new Error(
+      `the page threw while checking: ${JSON.stringify(response.exceptionDetails)}`
+    );
+  }
+
+  return isRecord(response.result) ? response.result.value : undefined;
+};
+
+const loadOnce = async (cdp: CdpClient, sessionId: string): Promise<void> => {
+  const event = new Promise<void>((resolve) => {
+    const stop = cdp.on("Page.loadEventFired", (_params, from) => {
+      if (from === sessionId) {
+        stop();
+        resolve();
+      }
+    });
+  });
+
+  await Promise.race([event, sleep(LOAD_TIMEOUT_MS)]);
+};
+
+const navigate = async (session: Session, url: string): Promise<void> => {
+  const { cdp, sessionId } = session;
+  const deadline = Date.now() + RETRY_MS;
+
+  for (;;) {
+    const loaded = loadOnce(cdp, sessionId);
+    const response = await cdp.send("Page.navigate", { url }, sessionId);
+    const errorText =
+      isRecord(response) && typeof response.errorText === "string"
+        ? response.errorText
+        : "";
+
+    if (errorText === "") {
+      await loaded;
+
+      return;
+    }
+
+    if (REFUSED.test(errorText) && Date.now() < deadline) {
+      await sleep(RETRY_STEP_MS);
+    } else {
+      throw new Error(`${url} could not be loaded: ${errorText}`);
+    }
+  }
+};
+
+const openSession = async (
+  cdp: CdpClient
+): Promise<Session & { id: string }> => {
+  const created = await cdp.send("Target.createTarget", { url: "about:blank" });
+  const id =
+    isRecord(created) && typeof created.targetId === "string"
+      ? created.targetId
+      : "";
+  const attached = await cdp.send("Target.attachToTarget", {
+    flatten: true,
+    targetId: id,
+  });
+  const sessionId =
+    isRecord(attached) && typeof attached.sessionId === "string"
+      ? attached.sessionId
+      : "";
+
+  if (id === "" || sessionId === "") {
+    throw new Error("could not open a browser tab");
+  }
+
+  return { cdp, id, sessionId };
+};
+
+const auditUrl = async (
+  cdp: CdpClient,
+  url: string,
+  level: Level,
+  script: string
+): Promise<Run> => {
+  const session = await openSession(cdp);
+  const { sessionId } = session;
+
+  try {
+    const off = cdp.on("Page.javascriptDialogOpening", (_params, from) => {
+      if (from === sessionId) {
+        cdp
+          .send("Page.handleJavaScriptDialog", { accept: true }, sessionId)
+          .catch(ignore);
+      }
+    });
+
+    await cdp.send("Page.enable", {}, sessionId);
+
+    await cdp.send(
+      "Emulation.setDeviceMetricsOverride",
+      { deviceScaleFactor: 1, mobile: false, ...VIEWPORT },
+      sessionId
+    );
+
+    await cdp.send(
+      "Page.addScriptToEvaluateOnNewDocument",
+      { source: script },
+      sessionId
+    );
+
+    await navigate(session, url);
+    await sleep(OVERLAY_DELAY_MS);
+
+    const probe = await evaluate(session, PROBE);
+
+    if (isProbe(probe)) {
+      const source = probe.kind === "vite" ? "vite" : "next.js";
+
+      throw new Error(
+        `${url} shows a ${source} error overlay:\n${probe.text.trim()}`
+      );
+    }
+
+    const scanned = await evaluate(session, SCAN);
+
+    off();
+
+    if (!isRecord(scanned) || !isReport(scanned.report)) {
+      throw new Error(
+        `virka did not start on ${url} (is dist/virka.iife.js current, does the browser support popover?)`
+      );
+    }
+
+    return {
+      complete: scanned.settled === true,
+      report: scanned.report,
+    };
+  } finally {
+    await cdp
+      .send("Target.closeTarget", { targetId: session.id })
+      .catch(ignore);
+  }
+};
+
+const wsUrlOf = async (port: number): Promise<string> => {
+  const response = await fetch(`http://127.0.0.1:${port}/json/version`);
+  const body: unknown = await response.json();
+
+  if (!isRecord(body) || typeof body.webSocketDebuggerUrl !== "string") {
+    throw new Error("the browser did not expose a debugging socket");
+  }
+
+  return body.webSocketDebuggerUrl;
+};
+
+const auditAll = async (
+  port: number,
+  urls: readonly string[],
+  level: Level
+): Promise<Run[]> => {
+  const script = scriptOf(level);
+  const cdp = await connect(await wsUrlOf(port));
+  const runs: Run[] = [];
+
+  try {
+    for (const url of urls) {
+      runs.push(await auditUrl(cdp, url, level, script));
+    }
+  } finally {
+    cdp.close();
+  }
+
+  return runs;
+};
+
+export { auditAll, isReport };

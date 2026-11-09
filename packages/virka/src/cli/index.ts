@@ -1,0 +1,279 @@
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import nodePath from "node:path";
+
+import type { Report } from "../report/json";
+import { parseArgs } from "./args";
+import { INSTALL_HELP, launchBrowser } from "./chrome";
+import type { Browser } from "./chrome";
+import { findConfig, urlsOf } from "./config";
+import type { Config } from "./config";
+import {
+  EXIT_NO_BROWSER,
+  EXIT_PAGE,
+  EXIT_USAGE,
+  certainOf,
+  diffRuns,
+  exitCodeOf,
+  formatDiff,
+  formatRun,
+} from "./format";
+import type { Run } from "./format";
+import { auditAll, isReport } from "./run";
+
+const LAST_FILE = ".virka/last.json";
+
+const PACKAGE_URL = new URL("../package.json", import.meta.url);
+
+const SIGINT_CODE = 130;
+
+const HELP = `virka, an accessibility checker for agents
+
+usage
+  virka check [url...] [--level aa|aaa] [--json] [--all] [--limit n]
+  virka verify [--against file]
+  virka --help | --version
+
+check opens each url in headless Chrome, scrolls the page, and prints every
+certain finding as: rule  headline  element-or-component  selector
+verify reruns the urls from the last run twice and prints fixed, still, new
+and unstable findings.
+
+urls come from the arguments, else from virka.config.json (base + routes).
+reports are written to ${LAST_FILE}.
+
+config (virka.config.json, found from the working directory upward)
+  { "base": "http://localhost:3000", "routes": ["/", "/pricing"],
+    "level": "aa", "all": false }
+
+exit codes
+  0 clean   1 certain issues   2 usage   3 page or build error
+  4 no browser (set CHROME_PATH to use your own)   5 incomplete run
+`;
+
+const USAGE = `virka: no urls. pass one, or add base and routes to virka.config.json
+try: npx virka check http://localhost:3000
+`;
+
+const state: { browser: Browser | null } = { browser: null };
+
+const out = (text: string): void => {
+  process.stdout.write(text);
+};
+
+const err = (text: string): void => {
+  process.stderr.write(`${text}\n`);
+};
+
+const versionOf = (): string => {
+  const raw: unknown = JSON.parse(readFileSync(PACKAGE_URL, "utf-8"));
+
+  return typeof raw === "object" &&
+    raw !== null &&
+    "version" in raw &&
+    typeof raw.version === "string"
+    ? raw.version
+    : "unknown";
+};
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+const shutdown = (): void => {
+  state.browser?.kill();
+  state.browser = null;
+};
+
+const readLast = (file: string): Report[] => {
+  const raw: unknown = JSON.parse(readFileSync(file, "utf-8"));
+
+  if (!Array.isArray(raw) || !raw.every((item) => isReport(item))) {
+    throw new Error(`${file} is not a virka report list`);
+  }
+
+  return raw;
+};
+
+const writeLast = (cwd: string, runs: readonly Run[]): void => {
+  const file = nodePath.resolve(cwd, LAST_FILE);
+
+  mkdirSync(nodePath.dirname(file), { recursive: true });
+
+  writeFileSync(
+    file,
+    `${JSON.stringify(
+      runs.map((run) => run.report),
+      null,
+      2
+    )}\n`
+  );
+};
+
+const reports = (runs: readonly Run[]): Report[] =>
+  runs.map((run) => run.report);
+
+const withBrowser = async <T>(
+  work: (port: number) => Promise<T>
+): Promise<T | "no-browser"> => {
+  try {
+    state.browser = await launchBrowser();
+  } catch {
+    return "no-browser";
+  }
+
+  try {
+    return await work(state.browser.port);
+  } finally {
+    shutdown();
+  }
+};
+
+const runCheck = async (
+  parsed: Extract<ReturnType<typeof parseArgs>, { kind: "check" }>,
+  config: Config,
+  cwd: string
+): Promise<number> => {
+  const urls = urlsOf(parsed.urls, config);
+
+  if (urls.length === 0) {
+    err(USAGE.trim());
+
+    return EXIT_USAGE;
+  }
+
+  const level = parsed.level ?? config.level ?? "aa";
+  const all = parsed.all ?? config.all ?? false;
+  const runs = await withBrowser(
+    async (port) => await auditAll(port, urls, level)
+  );
+
+  if (runs === "no-browser") {
+    err(INSTALL_HELP);
+
+    return EXIT_NO_BROWSER;
+  }
+
+  writeLast(cwd, runs);
+
+  out(
+    parsed.json
+      ? `${JSON.stringify(runs.map((run) => run.report))}\n`
+      : formatRun(runs, {
+          all,
+          ...(parsed.limit === undefined ? {} : { limit: parsed.limit }),
+        })
+  );
+
+  return exitCodeOf({
+    certain: certainOf(runs.map((run) => run.report)),
+    incomplete: runs.some((run) => !run.complete),
+  });
+};
+
+const runVerify = async (
+  against: string | undefined,
+  cwd: string
+): Promise<number> => {
+  const file = nodePath.resolve(cwd, against ?? LAST_FILE);
+  let before: Report[] = [];
+
+  try {
+    before = readLast(file);
+  } catch (error) {
+    err(
+      `virka: cannot read ${file}, run virka check first (${messageOf(error)})`
+    );
+
+    return EXIT_USAGE;
+  }
+
+  const urls = [...new Set(before.map((report) => report.url))];
+  const level = before[0]?.level;
+
+  if (urls.length === 0 || level === undefined) {
+    err(`virka: ${file} has no reports`);
+
+    return EXIT_USAGE;
+  }
+
+  const pair = await withBrowser(async (port) => {
+    const first = await auditAll(port, urls, level);
+    const second = await auditAll(port, urls, level);
+
+    return { first, second };
+  });
+
+  if (pair === "no-browser") {
+    err(INSTALL_HELP);
+
+    return EXIT_NO_BROWSER;
+  }
+
+  writeLast(cwd, pair.second);
+
+  const diff = diffRuns(before, reports(pair.first), reports(pair.second));
+
+  out(formatDiff(diff, pair.second));
+
+  return exitCodeOf({
+    certain: certainOf(reports(pair.second)),
+    incomplete: [...pair.first, ...pair.second].some((run) => !run.complete),
+  });
+};
+
+const main = async (argv: string[], cwd: string): Promise<number> => {
+  const parsed = parseArgs(argv);
+
+  if (parsed.kind === "help") {
+    out(HELP);
+
+    return 0;
+  }
+
+  if (parsed.kind === "version") {
+    out(`${versionOf()}\n`);
+
+    return 0;
+  }
+
+  if (parsed.kind === "error") {
+    err(`virka: ${parsed.message}\ntry: virka --help`);
+
+    return EXIT_USAGE;
+  }
+
+  try {
+    if (parsed.kind === "verify") {
+      return await runVerify(parsed.against, cwd);
+    }
+
+    let config: Config = {};
+
+    try {
+      config = findConfig(cwd)?.config ?? {};
+    } catch (error) {
+      err(`virka: bad virka.config.json (${messageOf(error)})`);
+
+      return EXIT_USAGE;
+    }
+
+    return await runCheck(parsed, config, cwd);
+  } catch (error) {
+    shutdown();
+    err(messageOf(error));
+
+    return EXIT_PAGE;
+  }
+};
+
+const onSignal = (): void => {
+  shutdown();
+  process.exit(SIGINT_CODE);
+};
+
+process.on("SIGINT", onSignal);
+process.on("SIGTERM", onSignal);
+process.on("exit", shutdown);
+
+const code = await main(process.argv.slice(2), process.cwd());
+
+process.exit(code);

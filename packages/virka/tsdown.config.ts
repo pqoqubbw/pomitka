@@ -21,6 +21,16 @@ const config = defineConfig([
     minify: true,
     platform: "browser",
   },
+  {
+    banner: "#!/usr/bin/env node",
+    clean: false,
+    dts: false,
+    entry: { cli: "src/cli/index.ts" },
+    format: "esm",
+    outExtensions: () => ({ js: ".js" }),
+    platform: "node",
+    sourcemap: false,
+  },
 ]);
 
 export default config;

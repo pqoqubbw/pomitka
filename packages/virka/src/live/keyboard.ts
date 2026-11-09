@@ -2,6 +2,8 @@ type FocusListener = (el: Element) => void;
 
 type KeyboardFocus = { stop: () => void };
 
+type InputCounter = { count: () => number; stop: () => void };
+
 const SETTLE_CAP_MS = 1000;
 
 const focusTarget = (event: Event): Element | null => {
@@ -12,7 +14,8 @@ const focusTarget = (event: Event): Element | null => {
 
 const onKeyboardFocus = (
   isOwn: (el: Element) => boolean,
-  listener: FocusListener
+  listener: FocusListener,
+  type: "focus" | "focusin" = "focusin"
 ): KeyboardFocus => {
   let keyboard = false;
 
@@ -36,13 +39,36 @@ const onKeyboardFocus = (
 
   document.addEventListener("keydown", onKey, true);
   document.addEventListener("pointerdown", onPointer, true);
-  document.addEventListener("focusin", onFocus, true);
+  document.addEventListener(type, onFocus, true);
 
   return {
     stop: () => {
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("pointerdown", onPointer, true);
-      document.removeEventListener("focusin", onFocus, true);
+      document.removeEventListener(type, onFocus, true);
+    },
+  };
+};
+
+const INPUT_EVENTS = ["keydown", "pointerdown", "mousedown", "touchstart"];
+
+const countInput = (): InputCounter => {
+  let total = 0;
+
+  const onInput = (): void => {
+    total += 1;
+  };
+
+  for (const name of INPUT_EVENTS) {
+    document.addEventListener(name, onInput, true);
+  }
+
+  return {
+    count: () => total,
+    stop: () => {
+      for (const name of INPUT_EVENTS) {
+        document.removeEventListener(name, onInput, true);
+      }
     },
   };
 };
@@ -77,5 +103,5 @@ const settle = async (nodes: readonly Element[]): Promise<boolean> => {
   return done;
 };
 
-export type { KeyboardFocus };
-export { focusTarget, nextFrame, onKeyboardFocus, settle, wait };
+export type { InputCounter, KeyboardFocus };
+export { countInput, focusTarget, nextFrame, onKeyboardFocus, settle, wait };
