@@ -25,6 +25,7 @@ import {
 } from "../src/cli/format";
 import type { Run } from "../src/cli/format";
 import { applyInit, formatPlan, planInit } from "../src/cli/init";
+import { overlayText } from "../src/cli/run";
 import type { IssueJson, Report } from "../src/report/json";
 
 const issueOf = (patch: Partial<IssueJson>): IssueJson => ({
@@ -551,5 +552,23 @@ describe(applyInit, () => {
       readFileSync(path.join(dir, "virka.config.json"), "utf-8"),
       readFileSync(path.join(dir, ".claude/skills/virka/SKILL.md"), "utf-8"),
     ]).toStrictEqual(["{}", "# skill\n"]);
+  });
+});
+
+describe(overlayText, () => {
+  it("keeps the error and the user's frames, drops library frames", () => {
+    const text = [
+      "Unexpected token (2:15)",
+      "> 2 | const broken = ;",
+      "    at parse (/app/node_modules/@babel/parser/lib/index.js:1:1)",
+      "    at node:internal/process/task_queues:95:5",
+      "    at load (/app/src/load.ts:3:1)",
+    ].join("\n");
+
+    expect(overlayText(text).split("\n")).toStrictEqual([
+      "Unexpected token (2:15)",
+      "> 2 | const broken = ;",
+      "    at load (/app/src/load.ts:3:1)",
+    ]);
   });
 });

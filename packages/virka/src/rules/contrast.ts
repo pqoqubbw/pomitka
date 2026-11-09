@@ -205,7 +205,7 @@ const imageReason = (
   return null;
 };
 
-const NATIVE_PAINT = navigator.vendor.startsWith("Apple");
+const APPLE_VENDOR = "Apple";
 
 const NATIVE_CONTROLS =
   'button, select, input[type="button" i], input[type="submit" i], input[type="reset" i]';
@@ -245,8 +245,11 @@ const defaultLook = (el: Element): string => {
   return look;
 };
 
+const paintsNatively = (): boolean =>
+  globalThis.navigator?.vendor?.startsWith(APPLE_VENDOR);
+
 const nativeReason = (el: Element, style: CSSStyleDeclaration): string | null =>
-  NATIVE_PAINT &&
+  paintsNatively() &&
   style.appearance !== "none" &&
   el.matches(NATIVE_CONTROLS) &&
   lookOf(style) === defaultLook(el)

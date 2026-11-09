@@ -1,7 +1,10 @@
-type Fiber = { type: unknown; return: Fiber | null };
+type Fiber = { type: unknown; return: Fiber | null; _debugInfo?: unknown };
 
 const WRAPPERS =
   /^(?:Slot|Slottable|Primitive|Presence|Portal|Provider|Consumer|Context|ForwardRef|Memo|Fragment|Suspense|StrictMode|ErrorBoundary|Boundary|Router|InnerLayoutRouter|OuterLayoutRouter|RenderFromTemplateContext|ScrollAndFocusHandler|InnerScrollAndFocusHandler|LoadingBoundary|NotFoundBoundary|NotFoundErrorBoundary|RedirectBoundary|RedirectErrorBoundary|HTTPAccessFallbackBoundary|HotReload|AppRouter|ServerRoot|Root|Head|Anonymous)/u;
+
+const INTERNAL =
+  /^(?:__|SegmentViewNode$|SegmentStateProvider$|HotReload$|DevRoot)|(?:Context|Provider|Boundary|Router|Handler)$/u;
 
 const CACHE = new WeakMap<Element, string[]>();
 
@@ -48,6 +51,26 @@ const nameOf = (type: unknown): string | null => {
   return null;
 };
 
+const serverNames = (fiber: Fiber): string[] =>
+  Array.isArray(fiber._debugInfo)
+    ? fiber._debugInfo
+        .flatMap((entry: unknown) =>
+          typeof entry === "object" &&
+          entry !== null &&
+          "name" in entry &&
+          typeof entry.name === "string"
+            ? [entry.name]
+            : []
+        )
+        .toReversed()
+    : [];
+
+const isShown = (name: string | null): name is string =>
+  name !== null &&
+  /^[A-Z]/u.test(name) &&
+  !WRAPPERS.test(name) &&
+  !INTERNAL.test(name);
+
 const componentChain = (el: Element, max = 2): string[] => {
   const cached = CACHE.get(el);
 
@@ -63,14 +86,10 @@ const componentChain = (el: Element, max = 2): string[] => {
     fiber && names.length < max && steps < 200;
     steps += 1, fiber = fiber.return
   ) {
-    const name = nameOf(fiber.type);
-
-    if (name === null || !/^[A-Z]/u.test(name) || WRAPPERS.test(name)) {
-      continue;
-    }
-
-    if (names.at(-1) !== name) {
-      names.push(name);
+    for (const name of [nameOf(fiber.type), ...serverNames(fiber)]) {
+      if (isShown(name) && names.at(-1) !== name && names.length < max) {
+        names.push(name);
+      }
     }
   }
 

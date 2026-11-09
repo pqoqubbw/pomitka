@@ -21,12 +21,26 @@ const OVERLAY_DELAY_MS = 400;
 const VIEWPORT = { height: 800, width: 1280 };
 
 const REFUSED = /ERR_CONNECTION_REFUSED/u;
+const LIBRARY_FRAME = /^\s*at .*(?:node_modules|node:internal|<anonymous>)/u;
+const OVERLAY_LINES = 40;
+
+const overlayText = (text: string): string => {
+  const lines = text
+    .trim()
+    .split("\n")
+    .filter((line) => !LIBRARY_FRAME.test(line));
+
+  return lines.length > OVERLAY_LINES
+    ? [...lines.slice(0, OVERLAY_LINES), "…"].join("\n")
+    : lines.join("\n");
+};
 
 const PROBE = `(() => {
   const vite = document.querySelector("vite-error-overlay");
 
   if (vite) {
-    const text = (vite.shadowRoot ? vite.shadowRoot.textContent : vite.textContent) || "";
+    const root = vite.shadowRoot ? vite.shadowRoot.querySelector(".window") || vite.shadowRoot.host : vite;
+    const text = root.innerText || root.textContent || vite.shadowRoot?.textContent || "";
 
     return { kind: "vite", text };
   }
@@ -37,7 +51,7 @@ const PROBE = `(() => {
     : null;
 
   if (dialog && (dialog.textContent || "").trim() !== "") {
-    return { kind: "next", text: dialog.textContent };
+    return { kind: "next", text: dialog.innerText || dialog.textContent };
   }
 
   return null;
@@ -206,7 +220,10 @@ const watchNavigation = (cdp: CdpClient, sessionId: string) => {
   };
 };
 
-const navigate = async (session: Session, url: string): Promise<void> => {
+const navigate = async (
+  session: Session,
+  url: string
+): Promise<number | undefined> => {
   const { cdp, sessionId } = session;
   const deadline = Date.now() + RETRY_MS;
   const watch = watchNavigation(cdp, sessionId);
@@ -228,13 +245,7 @@ const navigate = async (session: Session, url: string): Promise<void> => {
 
         await waitUpTo(loaded, LOAD_TIMEOUT_MS);
 
-        const status = mainStatusOf(watch.responses, frameId);
-
-        if (status !== undefined && status >= HTTP_ERROR_STATUS) {
-          throw new Error(`${url} responded with HTTP ${status}`);
-        }
-
-        return;
+        return mainStatusOf(watch.responses, frameId);
       }
 
       if (REFUSED.test(errorText) && Date.now() < deadline) {
@@ -306,7 +317,8 @@ const auditUrl = async (
       sessionId
     );
 
-    await navigate(session, url);
+    const status = await navigate(session, url);
+
     await sleep(OVERLAY_DELAY_MS);
 
     const probe = await evaluate(session, PROBE);
@@ -315,8 +327,12 @@ const auditUrl = async (
       const source = probe.kind === "vite" ? "vite" : "next.js";
 
       throw new Error(
-        `${url} shows a ${source} error overlay:\n${probe.text.trim()}`
+        `${url} shows a ${source} error overlay:\n${overlayText(probe.text)}`
       );
+    }
+
+    if (status !== undefined && status >= HTTP_ERROR_STATUS) {
+      throw new Error(`${url} responded with HTTP ${status}`);
     }
 
     const scanned = await evaluate(session, SCAN);
@@ -378,4 +394,4 @@ const auditAll = async (
   return runs;
 };
 
-export { auditAll, isReport };
+export { auditAll, isReport, overlayText };
