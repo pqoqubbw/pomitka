@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+*.tsbuildinfo
+.env*
+.DS_Store
+.virka
+.vitest
+.idea
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

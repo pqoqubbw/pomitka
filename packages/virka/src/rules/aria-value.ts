@@ -1,0 +1,79 @@
+import { ATTRS, isValidValue } from "../core/aria";
+import { describe } from "../core/dom";
+import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+
+const TRUTHY_FALLBACK = new Set(["aria-current", "aria-invalid"]);
+
+const DEFAULTS: Record<string, string> = {
+  "aria-checked": "false",
+  "aria-current": "page",
+  "aria-expanded": "false",
+  "aria-haspopup": "menu",
+  "aria-hidden": "true",
+  "aria-invalid": "true",
+  "aria-live": "polite",
+  "aria-orientation": "horizontal",
+  "aria-pressed": "false",
+  "aria-selected": "false",
+};
+
+const check = (el: Element): Finding[] => {
+  const out: Finding[] = [];
+
+  for (const attribute of el.getAttributeNames()) {
+    const spec = ATTRS[attribute];
+    const raw = el.getAttribute(attribute) ?? "";
+
+    if (spec && !isValidValue(spec, raw)) {
+      const data = { attribute, value: raw };
+
+      out.push(
+        TRUTHY_FALLBACK.has(attribute)
+          ? {
+              data,
+              reason: "assistive tech reads an unknown value as true",
+              rule: "aria-value",
+              tier: "review",
+            }
+          : { data, rule: "aria-value", tier: "certain" }
+      );
+    }
+  }
+
+  return out;
+};
+
+const headline = (issue: Issue): string =>
+  `${issue.data?.attribute}="${issue.data?.value}" is not allowed`;
+
+const fix = (issue: Issue): Fix => ({
+  code: `${issue.data?.attribute}="${DEFAULTS[String(issue.data?.attribute)] ?? "true"}"`,
+  text: "use a value the spec allows",
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["found", `${issue.data?.attribute}="${issue.data?.value}"`],
+    ["where", describe(issue.el)],
+  ],
+});
+
+const ariaValue: Rule = {
+  check,
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "aria",
+    help: "use one of the values the spec allows for this attribute.",
+    id: "aria-value",
+    label: "aria value",
+    level: "a",
+    title: "aria attribute has an invalid value",
+    wcag: "4.1.2",
+  },
+  scope: "element",
+};
+
+export { ariaValue };

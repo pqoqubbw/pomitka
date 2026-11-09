@@ -1,0 +1,244 @@
+import { headlineOf, markdownOf, valueOf } from "./report/describe";
+import { RULES } from "./rules";
+import type { Issue, Options, Rule, Target } from "./types";
+import { createOverlay } from "./ui/overlay";
+import type { Shown } from "./ui/overlay";
+import { createEngine } from "./watch/engine";
+
+type Virka = {
+  issues: () => Issue[];
+  level: () => Target;
+  markdown: () => string;
+  rescan: () => void;
+  setLevel: (level: Target) => void;
+  stop: () => void;
+};
+
+const OWN_PREFIX = "virka";
+const FRESH_MS = 1400;
+const LEVEL_KEY = "virka:level";
+
+const HOST_STYLE =
+  "position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;color-scheme:light dark;";
+
+const isOwn = (el: Element): boolean => el.localName.startsWith(OWN_PREFIX);
+
+const validSelectors = (list: readonly string[]): string[] =>
+  list.filter((selector) => {
+    try {
+      document.createDocumentFragment().querySelector(selector);
+
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+const storedLevel = (): Target | null => {
+  try {
+    const value = localStorage.getItem(LEVEL_KEY);
+
+    return value === "aa" || value === "aaa" ? value : null;
+  } catch {
+    return null;
+  }
+};
+
+const storeLevel = (level: Target): void => {
+  try {
+    localStorage.setItem(LEVEL_KEY, level);
+  } catch {
+    return;
+  }
+};
+
+const mountHost = (): { host: HTMLElement; shadow: ShadowRoot } => {
+  const host = document.createElement("virka-root");
+
+  host.setAttribute("popover", "manual");
+  host.style.cssText = HOST_STYLE;
+
+  const shadow = host.attachShadow({ mode: "open" });
+
+  document.documentElement.append(host);
+  host.showPopover();
+
+  return { host, shadow };
+};
+
+const start = (options: Options = {}): Virka => {
+  const previous = (globalThis as { virka?: Virka }).virka;
+
+  previous?.stop();
+
+  const rules: readonly Rule[] = options.rules ?? RULES;
+  const { host, shadow } = mountHost();
+  const overlay = createOverlay(shadow);
+  const fresh = new Set<string>();
+  let freshTimer = 0;
+  let level: Target = options.level ?? storedLevel() ?? "aa";
+
+  const ruleFor = (issue: Issue): Rule | undefined => engine.ruleOf(issue.rule);
+
+  const sync = (): void => {
+    const groups = new Map<Element, Shown & { worst: Issue }>();
+
+    for (const issue of engine.issues.values()) {
+      if (issue.el !== document.documentElement && issue.el.isConnected) {
+        const group = groups.get(issue.el);
+
+        if (group) {
+          group.issues.push(issue);
+          group.fresh ||= fresh.has(issue.key);
+
+          if (issue.tier === "certain" && group.worst.tier !== "certain") {
+            group.tier = "certain";
+            group.worst = issue;
+          }
+        } else {
+          groups.set(issue.el, {
+            active: false,
+            el: issue.el,
+            fresh: fresh.has(issue.key),
+            issues: [issue],
+            text: "",
+            tier: issue.tier,
+            worst: issue,
+          });
+        }
+      }
+    }
+
+    for (const group of groups.values()) {
+      const rule = ruleFor(group.worst);
+      const extra =
+        group.issues.filter((issue) => issue.tier === group.tier).length - 1;
+      const label = rule ? valueOf(group.worst, rule) : group.worst.rule;
+
+      group.text = extra > 0 ? `${label} +${extra}` : label;
+    }
+
+    overlay.setShown([...groups.values()]);
+  };
+
+  const onCommit = (): void => {
+    const last = engine.timeline.at(-1);
+
+    if (last && engine.stats.passes > 1) {
+      fresh.clear();
+
+      for (const issue of last.added) {
+        fresh.add(issue.key);
+      }
+
+      window.clearTimeout(freshTimer);
+
+      freshTimer = window.setTimeout(() => {
+        fresh.clear();
+        sync();
+      }, FRESH_MS);
+    }
+
+    sync();
+  };
+
+  const engine = createEngine({
+    ignore: validSelectors(options.ignore ?? []),
+    isOwn,
+    onCommit,
+    root: options.root ?? document.body,
+    rules,
+    target: level,
+  });
+
+  const markdownFor = (list: Issue[]): string =>
+    list
+      .flatMap((issue) => {
+        const rule = ruleFor(issue);
+
+        return rule ? [markdownOf(issue, rule)] : [];
+      })
+      .join("\n\n");
+
+  const onPick = (event: MouseEvent): void => {
+    if (!event.altKey) {
+      return;
+    }
+
+    const el = overlay.pick(event.clientX, event.clientY);
+
+    if (!el) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    const list = [...engine.issues.values()].filter((issue) => issue.el === el);
+    const [first] = list;
+    const rule = first ? ruleFor(first) : undefined;
+
+    if (first && rule) {
+      console.groupCollapsed(`virka: ${headlineOf(first, rule)}`);
+      console.info(markdownFor(list));
+      console.info(el);
+      console.groupEnd();
+    }
+  };
+
+  const raise = (event: Event): void => {
+    if (
+      event.target === host ||
+      !(event instanceof ToggleEvent) ||
+      event.newState !== "open"
+    ) {
+      return;
+    }
+
+    queueMicrotask(() => {
+      if (host.isConnected) {
+        host.hidePopover();
+        host.showPopover();
+      }
+    });
+  };
+
+  const stop = (): void => {
+    engine.stop();
+    overlay.destroy();
+    window.clearTimeout(freshTimer);
+    document.removeEventListener("toggle", raise, true);
+    document.removeEventListener("click", onPick, true);
+    host.remove();
+
+    if ((globalThis as { virka?: Virka }).virka === api) {
+      delete (globalThis as { virka?: Virka }).virka;
+    }
+  };
+
+  const setLevel = (next: Target): void => {
+    level = next;
+    storeLevel(next);
+    engine.setTarget(next);
+  };
+
+  const api: Virka = {
+    issues: () => [...engine.issues.values()],
+    level: () => level,
+    markdown: () => markdownFor([...engine.issues.values()]),
+    rescan: engine.rescan,
+    setLevel,
+    stop,
+  };
+
+  document.addEventListener("toggle", raise, true);
+  document.addEventListener("click", onPick, true);
+  (globalThis as { virka?: Virka }).virka = api;
+  sync();
+  engine.start();
+
+  return api;
+};
+
+export type { Virka };
+export { start };

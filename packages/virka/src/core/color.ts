@@ -1,0 +1,441 @@
+type Rgba = { r: number; g: number; b: number; a: number };
+
+type ParsedColor = { rgba: Rgba; outOfGamut: boolean };
+
+type Oklch = { l: number; c: number; h: number };
+
+type Vec3 = readonly [number, number, number];
+
+type Matrix = readonly [Vec3, Vec3, Vec3];
+
+const TRANSPARENT: Rgba = { a: 0, b: 0, g: 0, r: 0 };
+const WHITE: Rgba = { a: 1, b: 1, g: 1, r: 1 };
+
+const D50_TO_D65: Matrix = [
+  [0.9554734527042182, -0.023098536874261423, 0.0632593086610217],
+  [-0.028369706963208136, 1.0099954580058226, 0.021041398966943008],
+  [0.012314001688319899, -0.020507696433477912, 1.3303659366080753],
+];
+
+const XYZ_TO_LINEAR_SRGB: Matrix = [
+  [3.2409699419045226, -1.537383177570094, -0.4986107602930034],
+  [-0.9692436362808796, 1.8759675015077202, 0.04155505740717559],
+  [0.05563007969699366, -0.20397695888897652, 1.0569715142428786],
+];
+
+const LINEAR_P3_TO_XYZ: Matrix = [
+  [0.4865709486482162, 0.26566769316909306, 0.1982172852343625],
+  [0.2289745640697488, 0.6917385218365064, 0.079286914093745],
+  [0, 0.04511338185890264, 1.043944368900976],
+];
+
+const LMS_TO_LINEAR_SRGB: Matrix = [
+  [4.0767416621, -3.3077115913, 0.2309699292],
+  [-1.2684380046, 2.6097574011, -0.3413193965],
+  [-0.0041960863, -0.7034186147, 1.707614701],
+];
+
+const OKLAB_TO_LMS: Matrix = [
+  [1, 0.3963377774, 0.2158037573],
+  [1, -0.1055613458, -0.0638541728],
+  [1, -0.0894841775, -1.291485548],
+];
+
+const LINEAR_SRGB_TO_LMS: Matrix = [
+  [0.4122214708, 0.5363325363, 0.0514459929],
+  [0.2119034982, 0.6806995451, 0.1073969566],
+  [0.0883024619, 0.2817188376, 0.6299787005],
+];
+
+const LMS_TO_OKLAB: Matrix = [
+  [0.2104542553, 0.793617785, -0.0040720468],
+  [1.9779984951, -2.428592205, 0.4505937099],
+  [0.0259040371, 0.7827717662, -0.808675766],
+];
+
+const LUMINANCE: Vec3 = [0.2126, 0.7152, 0.0722];
+
+const D50_WHITE: Vec3 = [0.3457 / 0.3585, 1, (1 - 0.3457 - 0.3585) / 0.3585];
+
+const LAB_KAPPA = 24_389 / 27;
+const LAB_EPSILON = 216 / 24_389;
+const SRGB_LINEAR_EDGE = 0.04045;
+const SRGB_GAMMA_EDGE = 0.0031308;
+const SRGB_SLOPE = 12.92;
+const SRGB_OFFSET = 0.055;
+const SRGB_GAMMA = 2.4;
+const GAMUT_SLACK = 0.001;
+const CONTRAST_FLARE = 0.05;
+const DEGREES = 180;
+const FULL_TURN = 360;
+const GRADIAN = 0.9;
+const BYTE = 255;
+const HEX = 16;
+const PERCENT = 100;
+const OK_CHROMA = 0.4;
+const LAB_LIGHTNESS = 100;
+const LAB_AXIS = 125;
+const LCH_CHROMA = 150;
+
+const COLOR_FUNCTION = /^(?<fn>[a-z-]+)\((?<inner>.*)\)$/u;
+const COMMA = /,/gu;
+const WHITESPACE = /\s+/u;
+
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
+
+const dot = (row: Vec3, vector: Vec3): number =>
+  row[0] * vector[0] + row[1] * vector[1] + row[2] * vector[2];
+
+const multiply = (matrix: Matrix, vector: Vec3): Vec3 => [
+  dot(matrix[0], vector),
+  dot(matrix[1], vector),
+  dot(matrix[2], vector),
+];
+
+const map3 = (vector: Vec3, fn: (value: number) => number): Vec3 => [
+  fn(vector[0]),
+  fn(vector[1]),
+  fn(vector[2]),
+];
+
+const toLinear = (channel: number): number => {
+  const abs = Math.abs(channel);
+  const value =
+    abs <= SRGB_LINEAR_EDGE
+      ? abs / SRGB_SLOPE
+      : ((abs + SRGB_OFFSET) / (1 + SRGB_OFFSET)) ** SRGB_GAMMA;
+
+  return channel < 0 ? -value : value;
+};
+
+const fromLinear = (channel: number): number => {
+  const abs = Math.abs(channel);
+  const value =
+    abs <= SRGB_GAMMA_EDGE
+      ? abs * SRGB_SLOPE
+      : (1 + SRGB_OFFSET) * abs ** (1 / SRGB_GAMMA) - SRGB_OFFSET;
+
+  return channel < 0 ? -value : value;
+};
+
+const parseNumber = (
+  token: string | undefined,
+  percentScale: number
+): number => {
+  if (token === undefined) {
+    return Number.NaN;
+  }
+
+  if (token === "none") {
+    return 0;
+  }
+
+  if (token.endsWith("%")) {
+    return (Number.parseFloat(token) / PERCENT) * percentScale;
+  }
+
+  return Number.parseFloat(token);
+};
+
+const parseHue = (token: string | undefined): number => {
+  if (token === undefined) {
+    return Number.NaN;
+  }
+
+  if (token === "none") {
+    return 0;
+  }
+
+  const value = Number.parseFloat(token);
+
+  if (token.endsWith("turn")) {
+    return value * FULL_TURN;
+  }
+
+  if (token.endsWith("grad")) {
+    return value * GRADIAN;
+  }
+
+  if (token.endsWith("rad")) {
+    return (value * DEGREES) / Math.PI;
+  }
+
+  return value;
+};
+
+const parseAlpha = (token: string | undefined): number =>
+  token === undefined ? 1 : clamp01(parseNumber(token, 1));
+
+const fromLinearSrgb = (linear: Vec3, alpha: number): ParsedColor => {
+  const gamma = map3(linear, fromLinear);
+  const outOfGamut = gamma.some(
+    (channel) => channel < -GAMUT_SLACK || channel > 1 + GAMUT_SLACK
+  );
+  const [r, g, b] = map3(gamma, clamp01);
+
+  return { outOfGamut, rgba: { a: alpha, b, g, r } };
+};
+
+const fromXyzD65 = (xyz: Vec3, alpha: number): ParsedColor =>
+  fromLinearSrgb(multiply(XYZ_TO_LINEAR_SRGB, xyz), alpha);
+
+const fromOklab = (lab: Vec3, alpha: number): ParsedColor =>
+  fromLinearSrgb(
+    multiply(
+      LMS_TO_LINEAR_SRGB,
+      map3(multiply(OKLAB_TO_LMS, lab), (value) => value ** 3)
+    ),
+    alpha
+  );
+
+const labAxis = (value: number): number =>
+  value ** 3 > LAB_EPSILON ? value ** 3 : (116 * value - 16) / LAB_KAPPA;
+
+const fromLab = ([l, a, b]: Vec3, alpha: number): ParsedColor => {
+  const fy = (l + 16) / 116;
+  const fx = fy + a / 500;
+  const fz = fy - b / 200;
+  const y = l > LAB_KAPPA * LAB_EPSILON ? fy ** 3 : l / LAB_KAPPA;
+  const d50: Vec3 = [
+    labAxis(fx) * D50_WHITE[0],
+    y * D50_WHITE[1],
+    labAxis(fz) * D50_WHITE[2],
+  ];
+
+  return fromXyzD65(multiply(D50_TO_D65, d50), alpha);
+};
+
+const polar = (chroma: number, hue: number): [number, number] => [
+  chroma * Math.cos((hue * Math.PI) / DEGREES),
+  chroma * Math.sin((hue * Math.PI) / DEGREES),
+];
+
+const parsePredefined = (
+  channels: string[],
+  alpha: number
+): ParsedColor | null => {
+  const [space, x, y, z] = channels;
+  const values: Vec3 = [
+    parseNumber(x, 1),
+    parseNumber(y, 1),
+    parseNumber(z, 1),
+  ];
+
+  if (values.some((value) => Number.isNaN(value))) {
+    return null;
+  }
+
+  switch (space) {
+    case "srgb": {
+      return fromLinearSrgb(map3(values, toLinear), alpha);
+    }
+
+    case "srgb-linear": {
+      return fromLinearSrgb(values, alpha);
+    }
+
+    case "display-p3": {
+      return fromXyzD65(
+        multiply(LINEAR_P3_TO_XYZ, map3(values, toLinear)),
+        alpha
+      );
+    }
+
+    case "xyz":
+
+    case "xyz-d65": {
+      return fromXyzD65(values, alpha);
+    }
+
+    case "xyz-d50": {
+      return fromXyzD65(multiply(D50_TO_D65, values), alpha);
+    }
+
+    default: {
+      return null;
+    }
+  }
+};
+
+const parseRgb = (channels: string[], alpha: number): ParsedColor | null => {
+  const [r, g, b] = channels.map((token) => parseNumber(token, BYTE) / BYTE);
+
+  if (
+    r === undefined ||
+    g === undefined ||
+    b === undefined ||
+    [r, g, b].some((value) => Number.isNaN(value))
+  ) {
+    return null;
+  }
+
+  return { outOfGamut: false, rgba: { a: alpha, b, g, r } };
+};
+
+const parseColor = (input: string): ParsedColor | null => {
+  const value = input.trim().toLowerCase();
+
+  if (value === "transparent") {
+    return { outOfGamut: false, rgba: TRANSPARENT };
+  }
+
+  const groups = COLOR_FUNCTION.exec(value)?.groups;
+  const fn = groups?.fn;
+  const [main = "", alphaToken] = (groups?.inner ?? "")
+    .replaceAll(COMMA, " ")
+    .split("/");
+  const channels = main.trim().split(WHITESPACE);
+  const alpha = parseAlpha(alphaToken?.trim() ?? channels[3]);
+  const [first, second, third] = channels;
+
+  switch (fn) {
+    case "rgb":
+
+    case "rgba": {
+      return parseRgb(channels, alpha);
+    }
+
+    case "color": {
+      return parsePredefined(channels, alphaToken ? alpha : 1);
+    }
+
+    case "oklab": {
+      return fromOklab(
+        [
+          parseNumber(first, 1),
+          parseNumber(second, OK_CHROMA),
+          parseNumber(third, OK_CHROMA),
+        ],
+        alpha
+      );
+    }
+
+    case "oklch": {
+      return fromOklab(
+        [
+          parseNumber(first, 1),
+          ...polar(parseNumber(second, OK_CHROMA), parseHue(third)),
+        ],
+        alpha
+      );
+    }
+
+    case "lab": {
+      return fromLab(
+        [
+          parseNumber(first, LAB_LIGHTNESS),
+          parseNumber(second, LAB_AXIS),
+          parseNumber(third, LAB_AXIS),
+        ],
+        alpha
+      );
+    }
+
+    case "lch": {
+      return fromLab(
+        [
+          parseNumber(first, LAB_LIGHTNESS),
+          ...polar(parseNumber(second, LCH_CHROMA), parseHue(third)),
+        ],
+        alpha
+      );
+    }
+
+    default: {
+      return null;
+    }
+  }
+};
+
+const premultiply = (color: Rgba): Rgba => ({
+  a: color.a,
+  b: color.b * color.a,
+  g: color.g * color.a,
+  r: color.r * color.a,
+});
+
+const over = (top: Rgba, bottom: Rgba): Rgba => ({
+  a: top.a + bottom.a * (1 - top.a),
+  b: top.b + bottom.b * (1 - top.a),
+  g: top.g + bottom.g * (1 - top.a),
+  r: top.r + bottom.r * (1 - top.a),
+});
+
+const scale = (color: Rgba, factor: number): Rgba => ({
+  a: color.a * factor,
+  b: color.b * factor,
+  g: color.g * factor,
+  r: color.r * factor,
+});
+
+const unpremultiply = (color: Rgba): Rgba =>
+  color.a === 0
+    ? TRANSPARENT
+    : {
+        a: color.a,
+        b: color.b / color.a,
+        g: color.g / color.a,
+        r: color.r / color.a,
+      };
+
+const luminance = (color: Rgba): number =>
+  dot(LUMINANCE, [toLinear(color.r), toLinear(color.g), toLinear(color.b)]);
+
+const contrastRatio = (a: Rgba, b: Rgba): number => {
+  const first = luminance(a);
+  const second = luminance(b);
+
+  return (
+    (Math.max(first, second) + CONTRAST_FLARE) /
+    (Math.min(first, second) + CONTRAST_FLARE)
+  );
+};
+
+const toOklch = (color: Rgba): Oklch => {
+  const linear: Vec3 = [
+    toLinear(color.r),
+    toLinear(color.g),
+    toLinear(color.b),
+  ];
+  const [l, a, b] = multiply(
+    LMS_TO_OKLAB,
+    map3(multiply(LINEAR_SRGB_TO_LMS, linear), Math.cbrt)
+  );
+  const hue = (Math.atan2(b, a) * DEGREES) / Math.PI;
+
+  return { c: Math.hypot(a, b), h: hue < 0 ? hue + FULL_TURN : hue, l };
+};
+
+const fromOklch = (
+  lightness: number,
+  chroma: number,
+  hue: number
+): ParsedColor => fromOklab([lightness, ...polar(chroma, hue)], 1);
+
+const toHex = (color: Rgba): string =>
+  `#${[color.r, color.g, color.b]
+    .map((channel) =>
+      Math.round(clamp01(channel) * BYTE)
+        .toString(HEX)
+        .padStart(2, "0")
+    )
+    .join("")}`;
+
+const toCss = (color: Rgba): string =>
+  `rgb(${Math.round(color.r * BYTE)} ${Math.round(color.g * BYTE)} ${Math.round(color.b * BYTE)})`;
+
+export type { Oklch, ParsedColor, Rgba };
+export {
+  TRANSPARENT,
+  WHITE,
+  contrastRatio,
+  fromOklch,
+  over,
+  parseColor,
+  premultiply,
+  scale,
+  toCss,
+  toHex,
+  toOklch,
+  unpremultiply,
+};

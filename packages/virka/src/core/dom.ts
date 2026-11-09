@@ -1,0 +1,107 @@
+const VISIBILITY_OPTIONS = {
+  checkVisibilityCSS: true,
+  contentVisibilityAuto: true,
+  visibilityProperty: true,
+} as CheckVisibilityOptions;
+
+const FOCUSABLE =
+  'a[href], area[href], button, input:not([type="hidden"]), select, textarea, summary, iframe, [tabindex], [contenteditable=""], [contenteditable="true"]';
+
+const isRendered = (el: Element): boolean => {
+  if (getComputedStyle(el).display === "contents") {
+    const parent = el.parentElement;
+
+    return parent ? isRendered(parent) : true;
+  }
+
+  return el.checkVisibility(VISIBILITY_OPTIONS);
+};
+
+const isInvisible = (el: Element): boolean =>
+  !el.checkVisibility({
+    ...VISIBILITY_OPTIONS,
+    checkOpacity: true,
+    opacityProperty: true,
+  });
+
+const isAriaHidden = (el: Element): boolean =>
+  el.closest('[aria-hidden="true" i]') !== null;
+
+const isInert = (el: Element): boolean => el.closest("[inert]") !== null;
+
+const isDisabled = (el: Element): boolean =>
+  el.matches(":disabled") || el.closest('[aria-disabled="true" i]') !== null;
+
+const isFocusable = (el: Element): boolean => {
+  if (!el.matches(FOCUSABLE)) {
+    return false;
+  }
+
+  if (el.matches(":disabled")) {
+    return false;
+  }
+
+  if (el.hasAttribute("tabindex") && (el as HTMLElement).tabIndex < 0) {
+    return false;
+  }
+
+  if (el.localName === "summary" && el.parentElement?.localName !== "details") {
+    return false;
+  }
+
+  if (
+    el.localName === "summary" &&
+    el.parentElement?.querySelector("summary") !== el
+  ) {
+    return false;
+  }
+
+  return true;
+};
+
+const behindModal = (el: Element): boolean => {
+  const modal = document.querySelector("dialog:modal");
+
+  return modal !== null && !modal.contains(el);
+};
+
+const describe = (el: Element): string => {
+  const tag = el.localName;
+  const id = el.id ? `#${el.id}` : "";
+  const cls = [...el.classList]
+    .slice(0, 2)
+    .map((c) => `.${c}`)
+    .join("");
+
+  return `${tag}${id}${cls}`;
+};
+
+const textOf = (el: Element, max = 32): string => {
+  let text = "";
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+
+  for (
+    let node = walker.nextNode();
+    node && text.length <= max * 2;
+    node = walker.nextNode()
+  ) {
+    text += (node as Text).data;
+  }
+
+  text = text.replaceAll(/\s+/g, " ").trim();
+
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+};
+
+export {
+  FOCUSABLE,
+  behindModal,
+  describe,
+  isAriaHidden,
+  isDisabled,
+  isFocusable,
+  isInert,
+  isInvisible,
+  isRendered,
+  textOf,
+};

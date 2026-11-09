@@ -1,0 +1,103 @@
+type Level = "a" | "aa" | "aaa";
+
+type Target = "aa" | "aaa";
+
+type Tier = "certain" | "review";
+
+type Data = Record<string, string | number>;
+
+type Finding = {
+  rule: string;
+  tier: Tier;
+  reason?: string;
+  data?: Data;
+  wcag?: string;
+  level?: Level;
+  pending?: boolean;
+  confirm?: boolean;
+};
+
+type Issue = Finding & {
+  key: string;
+  el: Element;
+  first: number;
+};
+
+type Fix = { text: string; code?: string; swatch?: string };
+
+type Evidence =
+  | { kind: "swatch"; fg: string; bg: string; lines: string[] }
+  | { kind: "pairs"; pairs: [string, string][] }
+  | { kind: "text"; text: string };
+
+type RuleMeta = {
+  id: string;
+  label: string;
+  title: string;
+  help: string;
+  wcag: string;
+  level: Level;
+  family: string;
+};
+
+type RuleContext = {
+  target: Target;
+  isOwn: (el: Element) => boolean;
+  passthrough: ReadonlySet<Element>;
+  pass: <T>(key: string, create: () => T) => T;
+  slice: <T>(key: string, create: () => T) => T;
+};
+
+type RuleResult = Finding | Finding[] | null;
+
+type Rule = {
+  meta: RuleMeta;
+  scope: "element" | "document";
+  check: (el: Element, ctx: RuleContext) => RuleResult;
+  confirm?: (el: Element, ctx: RuleContext) => boolean | null;
+  headline?: (issue: Issue) => string;
+  value?: (issue: Issue) => string;
+  fix?: (issue: Issue) => Fix;
+  evidence?: (issue: Issue) => Evidence;
+};
+
+type Change = {
+  id: number;
+  at: number;
+  trigger: string;
+  added: Issue[];
+  resolved: Issue[];
+  changed: Issue[];
+};
+
+type Stats = {
+  checking: boolean;
+  checked: number;
+  ms: number;
+  passes: number;
+};
+
+type Options = {
+  root?: Element;
+  ignore?: string[];
+  level?: Target;
+  rules?: readonly Rule[];
+};
+
+export type {
+  Change,
+  Data,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Level,
+  Options,
+  Rule,
+  RuleContext,
+  RuleMeta,
+  RuleResult,
+  Stats,
+  Target,
+  Tier,
+};

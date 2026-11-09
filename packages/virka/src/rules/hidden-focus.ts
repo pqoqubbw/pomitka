@@ -1,0 +1,55 @@
+import { behindModal, isAriaHidden, isFocusable, isInert } from "../core/dom";
+import type { Finding, Fix, Rule } from "../types";
+
+const FOCUS_GUARD =
+  "[data-radix-focus-guard], [data-floating-ui-focus-guard], [data-focus-guard]";
+
+const isGuard = (el: Element): boolean => {
+  if (el.matches(FOCUS_GUARD)) {
+    return true;
+  }
+
+  const style = getComputedStyle(el);
+
+  return (
+    Number.parseFloat(style.opacity) === 0 &&
+    el.childElementCount === 0 &&
+    !el.textContent?.trim()
+  );
+};
+
+const check = (el: Element): Finding | null => {
+  if (!isAriaHidden(el) || !isFocusable(el) || isInert(el) || behindModal(el)) {
+    return null;
+  }
+
+  return isGuard(el)
+    ? {
+        reason: "it looks like a focus guard that keeps focus inside a popup",
+        rule: "hidden-focus",
+        tier: "review",
+      }
+    : { rule: "hidden-focus", tier: "certain" };
+};
+
+const fix = (): Fix => ({
+  code: 'tabindex="-1"',
+  text: "remove aria-hidden, or take it out of the tab order",
+});
+
+const hiddenFocus: Rule = {
+  check,
+  fix,
+  meta: {
+    family: "aria",
+    help: "keyboard users can reach it but screen readers announce nothing. remove aria-hidden or make it inert.",
+    id: "hidden-focus",
+    label: "hidden focus",
+    level: "a",
+    title: "focusable element is hidden from assistive tech",
+    wcag: "4.1.2",
+  },
+  scope: "element",
+};
+
+export { hiddenFocus };

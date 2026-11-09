@@ -1,0 +1,1113 @@
+import { accessibleName } from "../core/accname";
+import { isRendered, textOf } from "../core/dom";
+import type {
+  Change,
+  Finding,
+  Issue,
+  Level,
+  Rule,
+  RuleContext,
+  RuleResult,
+  Stats,
+  Target,
+} from "../types";
+
+type EngineOptions = {
+  root: Element;
+  rules: readonly Rule[];
+  target: Target;
+  ignore: string[];
+  isOwn: (el: Element) => boolean;
+  onCommit: (changed: boolean) => void;
+};
+
+type Engine = {
+  issues: Map<string, Issue>;
+  timeline: Change[];
+  stats: Stats;
+  ruleOf: (id: string) => Rule | undefined;
+  start: () => void;
+  stop: () => void;
+  rescan: () => void;
+  setTarget: (target: Target) => void;
+};
+
+type Trigger = { verb: string; el: Element | null; priority: number };
+
+type Confirmation = { el: Element; key: string; rule: Rule };
+
+const QUIET_MS = 150;
+const MAX_WAIT_MS = 1000;
+const ANIMATION_POLL_MS = 50;
+const HOVER_AFTER_SCROLL_MS = 200;
+const RESIZE_MS = 200;
+const SLICE_MS = 5;
+const TIMELINE_CAP = 120;
+const REORDER_WALK = 64;
+const TRIGGER_TEXT = 24;
+const FIRST_PRIORITY = 5;
+const VISIBLE_SHARE = 0.5;
+
+const SUBTREE_ATTRS = new Set([
+  "class",
+  "style",
+  "hidden",
+  "inert",
+  "open",
+  "aria-hidden",
+  "dir",
+  "lang",
+]);
+
+const SKIP = new Set([
+  "script",
+  "style",
+  "noscript",
+  "template",
+  "head",
+  "meta",
+  "link",
+  "title",
+  "br",
+  "wbr",
+]);
+
+const PRIORITY: Record<string, number> = {
+  click: 4,
+  focus: 2,
+  hover: 1,
+  key: 3,
+};
+
+const LEVELS: Record<Level, number> = { a: 1, aa: 2, aaa: 3 };
+
+const NAME_OWNERS =
+  'button, a[href], summary, label, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="treeitem"]';
+
+const HOVERABLE =
+  'a[href], button, label, summary, input, select, textarea, [tabindex], [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"]';
+
+const CONTROL =
+  'button, a[href], [role="button"], [role="menuitem"], label, input, select';
+
+const EDITABLE = /^(?:input|textarea|select)$/u;
+
+const EMPTY_TRIGGER: Trigger = { el: null, priority: 0, verb: "" };
+
+const wait = async (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+const yieldTask = async (): Promise<void> => {
+  const { scheduler } = globalThis as {
+    scheduler?: { yield?: () => Promise<void> };
+  };
+
+  if (scheduler?.yield) {
+    return scheduler.yield();
+  }
+
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+
+    channel.port1.addEventListener(
+      "message",
+      () => {
+        resolve();
+      },
+      { once: true }
+    );
+
+    channel.port1.start();
+    channel.port2.postMessage(null);
+  });
+};
+
+const toList = (result: RuleResult): Finding[] => {
+  if (!result) {
+    return [];
+  }
+
+  return Array.isArray(result) ? result : [result];
+};
+
+const snapshot = (issue: Issue): Issue => {
+  if (issue.el.isConnected) {
+    return issue;
+  }
+
+  const clone = issue.el.cloneNode(false);
+
+  return clone instanceof Element ? { ...issue, el: clone } : issue;
+};
+
+const describeTrigger = ({ el, verb }: Trigger): string => {
+  if (!verb) {
+    return "dom change";
+  }
+
+  if (!el) {
+    return verb;
+  }
+
+  const control = el.closest(CONTROL) ?? el;
+  const name = accessibleName(control).name || textOf(control, TRIGGER_TEXT);
+  const short =
+    name.length > TRIGGER_TEXT ? `${name.slice(0, TRIGGER_TEXT - 1)}…` : name;
+
+  return `${verb} ${short ? `“${short}”` : `<${control.localName}>`}`;
+};
+
+const isAnimating = (): boolean =>
+  document.getAnimations().some((animation) => {
+    if (
+      animation.playState !== "running" ||
+      animation.timeline !== document.timeline
+    ) {
+      return false;
+    }
+
+    return (
+      animation.effect?.getComputedTiming().iterations !==
+      Number.POSITIVE_INFINITY
+    );
+  });
+
+const isEditable = (el: Element): boolean =>
+  (el instanceof HTMLElement && el.isContentEditable) ||
+  EDITABLE.test(el.localName);
+
+const precedes = (a: Issue, b: Issue): boolean => {
+  const html = document.documentElement;
+
+  if (a.el === b.el) {
+    return a.key < b.key;
+  }
+
+  if (a.el === html) {
+    return true;
+  }
+
+  if (b.el === html) {
+    return false;
+  }
+
+  return (
+    (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING) !==
+    0
+  );
+};
+
+const insertSorted = (list: Issue[], issue: Issue): void => {
+  let low = 0;
+  let high = list.length;
+
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const current = list[middle];
+
+    if (current && precedes(current, issue)) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+
+  list.splice(low, 0, issue);
+};
+
+const createEngine = (options: EngineOptions): Engine => {
+  const { ignore, isOwn, onCommit, root } = options;
+  const catalog = new Map(options.rules.map((rule) => [rule.meta.id, rule]));
+  const ids = new WeakMap<Element, number>();
+  const issues = new Map<string, Issue>();
+  const timeline: Change[] = [];
+  const stats: Stats = { checked: 0, checking: false, ms: 0, passes: 0 };
+  const dirty = new Set<Element>();
+  const shallow = new Set<Element>();
+  const pending = new Set<Element>();
+  const touchedIds = new Set<string>();
+  const passthrough = new Set<Element>();
+  const broken = new Set<string>();
+  const passMemo = new Map<string, unknown>();
+  const sliceMemo = new Map<string, unknown>();
+  const ignoreSelector = ignore.join(", ");
+  let { target } = options;
+  let nextId = 1;
+  let full = true;
+  let documentDirty = true;
+  let running = false;
+  let stopped = false;
+  let lastSignal = 0;
+  let lastScroll = 0;
+  let firstSignal = 0;
+  let timer = 0;
+  let resizeTimer = 0;
+  let watchFrame = 0;
+  let changeId = 1;
+  let trigger: Trigger = {
+    el: null,
+    priority: FIRST_PRIORITY,
+    verb: "first pass",
+  };
+
+  const memo =
+    (store: Map<string, unknown>) =>
+    <T>(key: string, create: () => T): T => {
+      if (store.has(key)) {
+        return store.get(key) as T;
+      }
+
+      const value = create();
+
+      store.set(key, value);
+
+      return value;
+    };
+
+  const ctx: RuleContext = {
+    isOwn: (el) => isOwn(el),
+    pass: memo(passMemo),
+    passthrough,
+    slice: memo(sliceMemo),
+    get target() {
+      return target;
+    },
+  };
+
+  const active = (scope: Rule["scope"]): Rule[] =>
+    [...catalog.values()].filter(
+      (rule) =>
+        rule.scope === scope && LEVELS[rule.meta.level] <= LEVELS[target]
+    );
+
+  const idOf = (el: Element): number => {
+    const known = ids.get(el);
+
+    if (known) {
+      return known;
+    }
+
+    const id = nextId;
+
+    nextId += 1;
+    ids.set(el, id);
+
+    return id;
+  };
+
+  const ignored = (el: Element): boolean =>
+    isOwn(el) || (ignoreSelector !== "" && el.closest(ignoreSelector) !== null);
+
+  const keyOf = (el: Element, finding: Finding): string => {
+    const attribute = finding.data?.attribute;
+
+    return `${idOf(el)}:${finding.rule}${attribute ? `:${attribute}` : ""}`;
+  };
+
+  const run = (rule: Rule, el: Element): Finding[] => {
+    if (broken.has(rule.meta.id)) {
+      return [];
+    }
+
+    try {
+      return toList(rule.check(el, ctx));
+    } catch (error) {
+      broken.add(rule.meta.id);
+
+      console.error(
+        `virka: rule ${rule.meta.id} failed and is turned off until reload`,
+        error
+      );
+
+      return [];
+    }
+  };
+
+  const setTrigger = (
+    kind: string,
+    verb: string,
+    el: Element | null = null
+  ): void => {
+    const priority = PRIORITY[kind] ?? 0;
+
+    if (priority >= trigger.priority || trigger.verb === "") {
+      trigger = { el, priority, verb };
+    }
+  };
+
+  const schedule = (): void => {
+    if (stopped) {
+      return;
+    }
+
+    const now = performance.now();
+
+    if (!timer && !running) {
+      firstSignal = now;
+      timer = window.setTimeout(settle, QUIET_MS);
+    }
+
+    lastSignal = now;
+  };
+
+  const markDirty = (el: Element | null): void => {
+    if (el && !ignored(el)) {
+      dirty.add(el);
+      schedule();
+    }
+  };
+
+  const markShallow = (el: Element | null): void => {
+    if (el && !ignored(el)) {
+      shallow.add(el);
+      schedule();
+    }
+  };
+
+  const markNameOwners = (node: Node | null): void => {
+    const el = node instanceof Element ? node : (node?.parentElement ?? null);
+
+    if (!el) {
+      return;
+    }
+
+    const owner = el.closest(NAME_OWNERS);
+
+    if (owner) {
+      markShallow(owner);
+
+      if (owner instanceof HTMLLabelElement && owner.control) {
+        markShallow(owner.control);
+      }
+    }
+
+    for (
+      let up: Element | null = el;
+      up && up !== root.parentElement;
+      up = up.parentElement
+    ) {
+      if (up.id) {
+        touchedIds.add(up.id);
+      }
+    }
+  };
+
+  const collect = (scope: Element, into: Set<Element>): void => {
+    if (ignored(scope)) {
+      return;
+    }
+
+    into.add(scope);
+
+    const filter = ignoreSelector
+      ? {
+          acceptNode: (node: Node): number =>
+            node instanceof Element && node.matches(ignoreSelector)
+              ? NodeFilter.FILTER_REJECT
+              : NodeFilter.FILTER_ACCEPT,
+        }
+      : null;
+    const walker = document.createTreeWalker(
+      scope,
+      NodeFilter.SHOW_ELEMENT,
+      filter
+    );
+
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node instanceof Element) {
+        into.add(node);
+      }
+    }
+  };
+
+  const sortIssues = (draft: Map<string, Issue>, added: Issue[]): Issue[] => {
+    const kept = [...issues.keys()].filter((key) => draft.has(key));
+
+    if (added.length === 0) {
+      return kept.flatMap((key) => draft.get(key) ?? []);
+    }
+
+    if (added.length <= REORDER_WALK) {
+      const addedKeys = new Set(added.map((issue) => issue.key));
+      const list = kept
+        .filter((key) => !addedKeys.has(key))
+        .flatMap((key) => draft.get(key) ?? []);
+
+      for (const issue of added) {
+        insertSorted(list, issue);
+      }
+
+      return list;
+    }
+
+    const html = document.documentElement;
+    const wanted = new Set(
+      [...draft.values()].map((issue) => issue.el).filter((el) => el !== html)
+    );
+    const order = new Map<Element, number>();
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+    let index = 0;
+
+    for (
+      let node: Node | null = root;
+      node && order.size < wanted.size;
+      node = walker.nextNode()
+    ) {
+      if (node instanceof Element && wanted.has(node)) {
+        order.set(node, index);
+      }
+
+      index += 1;
+    }
+
+    const rank = (issue: Issue): number =>
+      issue.el === html ? -1 : (order.get(issue.el) ?? index);
+
+    return [...draft.values()].toSorted(
+      (a, b) => rank(a) - rank(b) || (a.key < b.key ? -1 : 1)
+    );
+  };
+
+  const waitForQuiet = async (): Promise<void> => {
+    await yieldTask();
+
+    while (!stopped && performance.now() - lastScroll < QUIET_MS) {
+      await wait(QUIET_MS);
+    }
+  };
+
+  const keep = (key: string, finding: Finding): boolean => {
+    const before = issues.get(key);
+
+    return (
+      before?.tier === "certain" && before.data?.ratio === finding.data?.ratio
+    );
+  };
+
+  const confirmAll = async (
+    draft: Map<string, Issue>,
+    confirmations: Confirmation[]
+  ): Promise<boolean> => {
+    for (const { el, key, rule } of confirmations) {
+      await waitForQuiet();
+
+      if (stopped) {
+        return false;
+      }
+
+      const issue = draft.get(key);
+
+      if (issue && el.isConnected && rule.confirm) {
+        sliceMemo.clear();
+
+        const result = rule.confirm(el, ctx);
+        const { confirm: _confirm, ...rest } = issue;
+
+        if (result === true) {
+          draft.set(key, rest);
+        } else if (result === false) {
+          draft.set(key, {
+            ...rest,
+            reason: "another element overlaps it",
+            tier: "review",
+          });
+        } else {
+          const before = issues.get(key);
+
+          draft.set(
+            key,
+            before && keep(key, rest)
+              ? before
+              : {
+                  ...rest,
+                  pending: true,
+                  reason: "offscreen, confirmed when scrolled into view",
+                  tier: "review",
+                }
+          );
+
+          pending.add(el);
+        }
+      }
+    }
+
+    return true;
+  };
+
+  const checkElements = async (
+    elements: Set<Element>,
+    draft: Map<string, Issue>,
+    confirmations: Confirmation[]
+  ): Promise<number | null> => {
+    const elementKeys = new Map<Element, string[]>();
+    const rules = active("element");
+    let checked = 0;
+    let sliceStart = performance.now();
+
+    for (const [key, issue] of draft) {
+      if (issue.el !== document.documentElement) {
+        elementKeys.set(issue.el, [...(elementKeys.get(issue.el) ?? []), key]);
+      }
+    }
+
+    for (const el of elements) {
+      for (const key of elementKeys.get(el) ?? []) {
+        draft.delete(key);
+      }
+
+      pending.delete(el);
+      passthrough.delete(el);
+
+      if (el.isConnected && !SKIP.has(el.localName) && isRendered(el)) {
+        const style = getComputedStyle(el);
+
+        if (
+          style.pointerEvents === "none" &&
+          (style.position === "absolute" || style.position === "fixed")
+        ) {
+          passthrough.add(el);
+        }
+
+        for (const rule of rules) {
+          for (const finding of run(rule, el)) {
+            const key = keyOf(el, finding);
+            const before = issues.get(key);
+
+            if (finding.pending && before && keep(key, finding)) {
+              draft.set(key, before);
+            } else {
+              draft.set(key, {
+                ...finding,
+                el,
+                first: before?.first ?? Date.now(),
+                key,
+              });
+
+              if (finding.pending) {
+                pending.add(el);
+              }
+
+              if (finding.confirm) {
+                confirmations.push({ el, key, rule });
+              }
+            }
+          }
+        }
+      }
+
+      checked += 1;
+
+      if (performance.now() - sliceStart > SLICE_MS) {
+        stats.checked = checked;
+        await waitForQuiet();
+
+        if (stopped) {
+          return null;
+        }
+
+        sliceMemo.clear();
+        sliceStart = performance.now();
+      }
+    }
+
+    return checked;
+  };
+
+  const checkDocument = (draft: Map<string, Issue>): void => {
+    const html = document.documentElement;
+    const prefix = `${idOf(html)}:`;
+
+    for (const key of [...draft.keys()]) {
+      if (key.startsWith(prefix)) {
+        draft.delete(key);
+      }
+    }
+
+    for (const rule of active("document")) {
+      for (const finding of run(rule, html)) {
+        const key = keyOf(html, finding);
+
+        draft.set(key, {
+          ...finding,
+          el: html,
+          first: issues.get(key)?.first ?? Date.now(),
+          key,
+        });
+      }
+    }
+  };
+
+  const commit = (
+    draft: Map<string, Issue>,
+    label: string,
+    checked: number,
+    started: number
+  ): void => {
+    const added: Issue[] = [];
+    const resolved: Issue[] = [];
+    const changed: Issue[] = [];
+
+    for (const [key, issue] of draft) {
+      const before = issues.get(key);
+
+      if (!before) {
+        added.push(issue);
+      } else if (
+        before.tier !== issue.tier ||
+        JSON.stringify(before.data) !== JSON.stringify(issue.data)
+      ) {
+        changed.push(issue);
+      }
+    }
+
+    for (const [key, issue] of issues) {
+      if (!draft.has(key)) {
+        resolved.push(snapshot(issue));
+      }
+    }
+
+    const sorted = sortIssues(draft, added);
+
+    issues.clear();
+
+    for (const issue of sorted) {
+      issues.set(issue.key, issue);
+    }
+
+    const anyChange =
+      added.length > 0 || resolved.length > 0 || changed.length > 0;
+
+    if (anyChange || stats.passes === 0) {
+      timeline.push({
+        added,
+        at: Date.now(),
+        changed,
+        id: changeId,
+        resolved,
+        trigger: label,
+      });
+
+      changeId += 1;
+
+      if (timeline.length > TIMELINE_CAP) {
+        timeline.shift();
+      }
+    }
+
+    for (const change of timeline) {
+      for (const list of [change.added, change.changed]) {
+        list.forEach((issue, index) => {
+          if (!issue.el.isConnected) {
+            list[index] = snapshot(issue);
+          }
+        });
+      }
+    }
+
+    stats.checked = checked;
+    stats.ms = Math.round(performance.now() - started);
+    stats.passes += 1;
+    stats.checking = false;
+    running = false;
+    watchFrame = requestAnimationFrame(watchPending);
+    onCommit(anyChange || stats.passes === 1);
+
+    if (
+      dirty.size > 0 ||
+      shallow.size > 0 ||
+      touchedIds.size > 0 ||
+      full ||
+      documentDirty
+    ) {
+      schedule();
+    }
+  };
+
+  const flush = async (): Promise<void> => {
+    if (stopped) {
+      return;
+    }
+
+    running = true;
+    stats.checking = true;
+    passMemo.clear();
+    sliceMemo.clear();
+
+    const started = performance.now();
+    const wasFull = full;
+    const runDocument = documentDirty || full;
+    const inside = (el: Element): boolean =>
+      el.isConnected && root.contains(el);
+    const scopes = wasFull ? [root] : [...dirty].filter(inside);
+    const singles = wasFull ? [] : [...shallow].filter(inside);
+
+    full = false;
+    documentDirty = false;
+    dirty.clear();
+    shallow.clear();
+
+    for (const id of touchedIds) {
+      const escaped = CSS.escape(id);
+
+      singles.push(
+        ...document.querySelectorAll(
+          `[aria-labelledby~="${escaped}"], [for="${escaped}"]`
+        )
+      );
+    }
+
+    touchedIds.clear();
+
+    const label = describeTrigger(trigger);
+
+    trigger = EMPTY_TRIGGER;
+
+    const elements = new Set<Element>();
+
+    for (const scope of scopes) {
+      collect(scope, elements);
+    }
+
+    for (const el of singles) {
+      if (!ignored(el)) {
+        elements.add(el);
+      }
+    }
+
+    for (const el of pending) {
+      if (!el.isConnected) {
+        pending.delete(el);
+      }
+    }
+
+    for (const el of passthrough) {
+      if (!el.isConnected) {
+        passthrough.delete(el);
+      }
+    }
+
+    const draft = new Map(issues);
+
+    for (const [key, issue] of draft) {
+      if (
+        issue.el !== document.documentElement &&
+        (!inside(issue.el) || ignored(issue.el))
+      ) {
+        draft.delete(key);
+      }
+    }
+
+    const confirmations: Confirmation[] = [];
+    const checked = await checkElements(elements, draft, confirmations);
+
+    if (checked === null || !(await confirmAll(draft, confirmations))) {
+      return;
+    }
+
+    if (runDocument) {
+      checkDocument(draft);
+    }
+
+    if (!stopped) {
+      commit(draft, label, checked, started);
+    }
+  };
+
+  const settle = (): void => {
+    timer = 0;
+
+    if (stopped) {
+      return;
+    }
+
+    const now = performance.now();
+    const sinceScroll = now - lastScroll;
+    const waited = now - firstSignal;
+    const quiet = now - lastSignal;
+
+    if (sinceScroll < QUIET_MS) {
+      timer = window.setTimeout(settle, QUIET_MS - sinceScroll);
+    } else if (quiet < QUIET_MS && waited < MAX_WAIT_MS) {
+      timer = window.setTimeout(settle, QUIET_MS - quiet);
+    } else if (isAnimating() && waited < MAX_WAIT_MS) {
+      timer = window.setTimeout(settle, ANIMATION_POLL_MS);
+    } else {
+      void flush();
+    }
+  };
+
+  const onHeadMutation = (record: MutationRecord): void => {
+    documentDirty = true;
+
+    if (record.type !== "attributes") {
+      full = true;
+    }
+
+    schedule();
+  };
+
+  const onRootAttribute = (name: string): void => {
+    if (SUBTREE_ATTRS.has(name) || name.startsWith("data-")) {
+      full = true;
+    }
+
+    if (name === "lang") {
+      documentDirty = true;
+    }
+
+    schedule();
+  };
+
+  const onAttribute = (el: Element, record: MutationRecord): void => {
+    const name = record.attributeName ?? "";
+
+    if (el === document.documentElement || el === document.body) {
+      onRootAttribute(name);
+
+      return;
+    }
+
+    if (name === "id") {
+      if (record.oldValue) {
+        touchedIds.add(record.oldValue);
+      }
+
+      if (el.id) {
+        touchedIds.add(el.id);
+      }
+    }
+
+    if (SUBTREE_ATTRS.has(name) || name.startsWith("data-")) {
+      markDirty(el);
+    } else {
+      markShallow(el);
+      markNameOwners(el);
+    }
+  };
+
+  const onRecord = (record: MutationRecord): void => {
+    const node = record.target;
+    const el = node instanceof Element ? node : node.parentElement;
+
+    if (!el || isOwn(el)) {
+      return;
+    }
+
+    if (el.closest("head")) {
+      onHeadMutation(record);
+
+      return;
+    }
+
+    if (record.type === "childList") {
+      markShallow(el);
+      markNameOwners(node);
+
+      for (const added of record.addedNodes) {
+        if (added instanceof Element) {
+          markDirty(added);
+        }
+      }
+    } else if (record.type === "characterData") {
+      markShallow(el);
+      markNameOwners(node);
+    } else {
+      onAttribute(el, record);
+    }
+  };
+
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      onRecord(record);
+    }
+  });
+
+  const visibility = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          visibility.unobserve(entry.target);
+
+          if (pending.has(entry.target)) {
+            setTrigger("", "scrolled into view");
+            markDirty(entry.target);
+          }
+        }
+      }
+    },
+    { threshold: VISIBLE_SHARE }
+  );
+
+  const watchPending = (): void => {
+    if (!stopped) {
+      for (const el of pending) {
+        visibility.observe(el);
+      }
+    }
+  };
+
+  const eventTarget = (event: Event): Element | null => {
+    const { target: el } = event;
+
+    return el instanceof Element && !ignored(el) ? el : null;
+  };
+
+  const onClick = (event: Event): void => {
+    const el = eventTarget(event);
+
+    if (el) {
+      setTrigger("click", "click", el);
+      schedule();
+    }
+  };
+
+  const onKey = (event: Event): void => {
+    const el = eventTarget(event);
+
+    if (el && isEditable(el)) {
+      setTrigger("key", "typing in", el);
+    }
+  };
+
+  const onFocus = (event: Event): void => {
+    const el = eventTarget(event);
+
+    if (el) {
+      setTrigger("focus", "focus", el);
+      markDirty(el);
+    }
+  };
+
+  const onScroll = (): void => {
+    lastScroll = performance.now();
+  };
+
+  const onHover = (event: Event): void => {
+    if (performance.now() - lastScroll < HOVER_AFTER_SCROLL_MS) {
+      return;
+    }
+
+    const el = eventTarget(event)?.closest(HOVERABLE) ?? null;
+
+    if (el && !ignored(el)) {
+      setTrigger("hover", "hover", el);
+      markDirty(el);
+    }
+  };
+
+  const onAnimationEnd = (event: Event): void => {
+    markDirty(eventTarget(event));
+  };
+
+  const rescanFor = (verb: string): void => {
+    setTrigger("", verb);
+    full = true;
+    schedule();
+  };
+
+  const onLoad = (event: Event): void => {
+    const { target: el } = event;
+
+    if (el instanceof HTMLLinkElement && el.rel.includes("stylesheet")) {
+      rescanFor("stylesheet loaded");
+    }
+  };
+
+  const onResize = (): void => {
+    window.clearTimeout(resizeTimer);
+
+    resizeTimer = window.setTimeout(() => {
+      rescanFor("resize");
+    }, RESIZE_MS);
+  };
+
+  const onFonts = (): void => {
+    rescanFor("fonts loaded");
+  };
+
+  const scheme = matchMedia("(prefers-color-scheme: dark)");
+
+  const onScheme = (): void => {
+    rescanFor("system colour scheme");
+  };
+
+  const listeners: [string, (event: Event) => void, AddEventListenerOptions][] =
+    [
+      ["click", onClick, { capture: true }],
+      ["keydown", onKey, { capture: true }],
+      ["focusin", onFocus, { capture: true }],
+      ["focusout", onFocus, { capture: true }],
+      ["pointerover", onHover, { capture: true }],
+      ["pointerout", onHover, { capture: true }],
+      ["scroll", onScroll, { capture: true, passive: true }],
+      ["transitionend", onAnimationEnd, { capture: true }],
+      ["animationend", onAnimationEnd, { capture: true }],
+      ["load", onLoad, { capture: true }],
+    ];
+
+  const start = (): void => {
+    observer.observe(document.documentElement, {
+      attributeOldValue: true,
+      attributes: true,
+      characterData: true,
+      childList: true,
+      subtree: true,
+    });
+
+    for (const [type, listener, listenerOptions] of listeners) {
+      document.addEventListener(type, listener, listenerOptions);
+    }
+
+    window.addEventListener("resize", onResize);
+    document.fonts.addEventListener("loadingdone", onFonts);
+    scheme.addEventListener("change", onScheme);
+    full = true;
+    schedule();
+  };
+
+  const stop = (): void => {
+    stopped = true;
+    observer.disconnect();
+    visibility.disconnect();
+    window.clearTimeout(timer);
+    window.clearTimeout(resizeTimer);
+    cancelAnimationFrame(watchFrame);
+
+    for (const [type, listener, listenerOptions] of listeners) {
+      document.removeEventListener(type, listener, listenerOptions);
+    }
+
+    window.removeEventListener("resize", onResize);
+    document.fonts.removeEventListener("loadingdone", onFonts);
+    scheme.removeEventListener("change", onScheme);
+  };
+
+  const rescan = (): void => {
+    setTrigger("click", "manual rescan");
+    full = true;
+    schedule();
+  };
+
+  const setTarget = (next: Target): void => {
+    if (next !== target) {
+      target = next;
+      rescanFor(`level ${next}`);
+    }
+  };
+
+  return {
+    issues,
+    rescan,
+    ruleOf: (id) => catalog.get(id),
+    setTarget,
+    start,
+    stats,
+    stop,
+    timeline,
+  };
+};
+
+export type { Engine, EngineOptions };
+export { createEngine };

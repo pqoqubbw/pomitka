@@ -1,0 +1,55 @@
+{
+  "name": "virka",
+  "version": "0.0.0",
+  "description": "Accessibility checker that runs inside your app in development and outlines contrast and aria problems on the live page.",
+  "keywords": [
+    "a11y",
+    "accessibility",
+    "aria",
+    "contrast",
+    "wcag"
+  ],
+  "homepage": "https://virka.dev",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "./dist/virka.global.js"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "production": "./dist/production.js",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "production": "./dist/react-noop.js",
+      "default": "./dist/react.js"
+    },
+    "./global": "./dist/virka.global.js",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "type": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "react": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "react": ">=18.2"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
+}
