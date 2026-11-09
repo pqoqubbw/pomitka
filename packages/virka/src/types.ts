@@ -51,10 +51,15 @@ type RuleContext = {
 
 type RuleResult = Finding | Finding[] | null;
 
+type LiveContext = RuleContext & {
+  report: (el: Element, rule: string, finding: Finding | null) => void;
+};
+
 type Rule = {
   meta: RuleMeta;
-  scope: "element" | "document" | "page";
-  check: (el: Element, ctx: RuleContext) => RuleResult;
+  scope: "element" | "document" | "page" | "live";
+  check?: (el: Element, ctx: RuleContext) => RuleResult;
+  watch?: (ctx: LiveContext) => () => void;
   confirm?: (el: Element, ctx: RuleContext) => boolean | null;
   headline?: (issue: Issue) => string;
   value?: (issue: Issue) => string;
@@ -93,6 +98,7 @@ export type {
   Fix,
   Issue,
   Level,
+  LiveContext,
   Options,
   Rule,
   RuleContext,

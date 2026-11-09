@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { start } from "../src";
-import { RULES } from "../src/rules";
+import { ariaAttr } from "../src/rules/aria-attr";
+import { ariaProhibited } from "../src/rules/aria-prohibited";
+import { ariaRequired } from "../src/rules/aria-required";
+import { ariaValue } from "../src/rules/aria-value";
+import { contrast } from "../src/rules/contrast";
+import { hiddenFocus } from "../src/rules/hidden-focus";
+import { role } from "../src/rules/role";
 import type { Issue, Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, settled } from "./helpers";
@@ -39,6 +45,16 @@ const FIXTURE = `
   </section>
 `;
 
+const CORE = [
+  contrast,
+  role,
+  ariaAttr,
+  ariaValue,
+  ariaRequired,
+  ariaProhibited,
+  hiddenFocus,
+];
+
 describe("virka", () => {
   let engine: Engine | null = null;
 
@@ -51,13 +67,13 @@ describe("virka", () => {
   describe("rules", () => {
     it("flags exactly the planted problems at aa", async () => {
       document.body.innerHTML = FIXTURE;
-      engine = await audit("aa");
+      engine = await audit("aa", CORE);
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     });
 
     it("adds the enhanced contrast failures at aaa", async () => {
       document.body.innerHTML = FIXTURE;
-      engine = await audit("aaa");
+      engine = await audit("aaa", CORE);
       expect(mismatches(engine, "aaa")).toStrictEqual([]);
 
       const enhanced = [...engine.issues.values()].find(
@@ -69,7 +85,7 @@ describe("virka", () => {
 
     it("switches the level on a running engine", async () => {
       document.body.innerHTML = FIXTURE;
-      engine = await audit("aa");
+      engine = await audit("aa", CORE);
 
       const next = settled(engine);
 
@@ -112,7 +128,7 @@ describe("virka", () => {
       };
 
       document.body.innerHTML = '<p data-custom="">custom</p>';
-      engine = await audit("aa", [...RULES, marked, page]);
+      engine = await audit("aa", [...CORE, marked, page]);
 
       const rules = [...engine.issues.values()]
         .map((issue) => issue.rule)
@@ -139,7 +155,7 @@ describe("virka", () => {
       };
 
       document.body.innerHTML = '<div role="buton">x</div>';
-      engine = await audit("aa", [broken, ...RULES]);
+      engine = await audit("aa", [broken, ...CORE]);
 
       expect(
         [...engine.issues.values()].map((issue) => issue.rule)
@@ -154,7 +170,7 @@ describe("virka", () => {
         <div role="dialog" aria-modal="true" aria-label="dialog"><button>ok</button></div>
       `;
 
-      engine = await audit("aa");
+      engine = await audit("aa", CORE);
 
       expect(mismatches(engine, "aa")).toStrictEqual([]);
     });
@@ -165,7 +181,7 @@ describe("virka", () => {
       document.body.innerHTML =
         '<div role="buton">x</div><h2 aria-sort="asc">x</h2>';
 
-      engine = await audit("aa");
+      engine = await audit("aa", CORE);
 
       const codes = [...engine.issues.values()].map(
         (issue) => engine?.ruleOf(issue.rule)?.fix?.(issue).code
@@ -179,7 +195,7 @@ describe("virka", () => {
     it("mounts the overlay, reports issues and cleans up", async () => {
       document.body.innerHTML = '<div role="buton">x</div>';
 
-      const virka = start({ level: "aa" });
+      const virka = start({ level: "aa", rules: CORE });
 
       await expect.poll(() => virka.issues().length).toBe(1);
       expect(document.querySelector("virka-root")).not.toBeNull();

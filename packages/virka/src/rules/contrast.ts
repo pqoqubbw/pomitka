@@ -579,8 +579,10 @@ const sampleOf = (el: Element): Sample | null => {
   return { fg, first, size, style, textRect, weight };
 };
 
+type Measured = Pick<Sample, "fg" | "size" | "weight" | "textRect">;
+
 const verdict = (
-  sample: Sample,
+  sample: Measured,
   ratio: number,
   data: Data,
   walked: Walked,
@@ -801,4 +803,20 @@ const contrast: Rule = {
   value,
 };
 
-export { THRESHOLDS, contrast };
+export {
+  THRESHOLDS,
+  canvasColor,
+  chainOf,
+  compose,
+  contrast,
+  evidence,
+  fix,
+  headline,
+  inViewport,
+  intersects,
+  isLarge,
+  overlapFree,
+  value,
+  verdict,
+  walkChain,
+};

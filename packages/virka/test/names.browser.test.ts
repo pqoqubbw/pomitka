@@ -1,0 +1,93 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { imageAlt } from "../src/rules/image-alt";
+import { name } from "../src/rules/name";
+import { nested } from "../src/rules/nested";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+
+const RULES = [name, imageAlt, nested];
+
+const NAMES = `
+  <section>
+    <button data-expect="name:certain"></button>
+    <button>save</button>
+    <span id="hid" hidden>hidden text</span>
+    <button aria-labelledby="hid">x</button>
+    <input type="text" aria-label="email" />
+    <label>city <input type="text" /></label>
+    <input type="text" data-expect="name:certain" />
+    <label for="s">pick</label><select id="s"><option>a</option></select>
+    <select data-expect="name:certain"><option>a</option></select>
+    <a href="#a" data-expect="name:certain"></a>
+    <a href="#b" aria-label="search"><svg width="10" height="10"><path d="M0 0h10v10z"></path></svg></a>
+    <details><summary>more</summary>text</details>
+    <details><summary data-expect="name:certain"></summary>text</details>
+    <div role="progressbar" data-expect="name:review"></div>
+    <div role="tooltip"></div>
+    <button aria-label="close" data-expect="nested:review"><span role="button" tabindex="-1"></span></button>
+    <div role="tab" tabindex="0" aria-label="t"><div role="checkbox"></div></div>
+    <div aria-hidden="true"><button></button></div>
+    <div inert><button></button></div>
+    <div role="slider" tabindex="0" aria-valuenow="1" data-expect="name:certain"></div>
+  </section>
+`;
+
+const IMAGES = `
+  <section>
+    <img src="data:," data-expect="image-alt:certain" />
+    <img src="data:," alt="" />
+    <img src="data:," alt="logo" />
+    <img src="data:," title="logo" />
+    <input type="image" data-expect="image-alt:certain" />
+    <input type="image" alt="go" />
+    <div role="img" data-expect="image-alt:certain"></div>
+    <svg role="img" width="10" height="10" data-expect="image-alt:certain"></svg>
+    <svg role="img" width="10" height="10" aria-label="chart"></svg>
+    <svg width="10" height="10"></svg>
+    <button aria-label="Close"><svg role="img" width="10" height="10"></svg></button>
+    <button aria-label="Search"><img src="data:," /></button>
+    <div aria-hidden="true"><img src="data:," /></div>
+  </section>
+`;
+
+const NESTING = `
+  <section>
+    <a href="#a" data-expect="nested:certain">go <button>x</button></a>
+    <button data-expect="nested:certain">go <a href="#b">x</a></button>
+    <a href="#c" data-expect="nested:certain">go <span tabindex="0"></span></a>
+    <a href="#d" data-expect="nested:review">go <button tabindex="-1">x</button></a>
+    <button data-expect="nested:review">go <span role="checkbox"></span></button>
+    <a href="#e">go <button disabled>x</button></a>
+    <a href="#f">go <span style="display: none"><button>x</button></span></a>
+    <a href="#g">plain <span>text</span></a>
+  </section>
+`;
+
+describe("names rules", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it("checks accessible names", async () => {
+    document.body.innerHTML = NAMES;
+    engine = await audit("aa", RULES);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("checks image alternatives", async () => {
+    document.body.innerHTML = IMAGES;
+    engine = await audit("aa", RULES);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("checks nested interactive elements", async () => {
+    document.body.innerHTML = NESTING;
+    engine = await audit("aa", RULES);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});

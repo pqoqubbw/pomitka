@@ -5,6 +5,7 @@ import type {
   Finding,
   Issue,
   Level,
+  LiveContext,
   Rule,
   RuleContext,
   RuleResult,
@@ -294,6 +295,48 @@ const createEngine = (options: EngineOptions): Engine => {
     },
   };
 
+  const liveUpdates = new Map<
+    string,
+    { el: Element; finding: Finding | null }
+  >();
+  const liveStops: (() => void)[] = [];
+
+  const report = (el: Element, rule: string, finding: Finding | null): void => {
+    if (stopped || ignored(el)) {
+      return;
+    }
+
+    liveUpdates.set(keyOf(el, finding ?? { rule, tier: "review" }), {
+      el,
+      finding,
+    });
+
+    setTrigger("", "focus check");
+    schedule();
+  };
+
+  const liveCtx: LiveContext = Object.assign(
+    Object.create(ctx) as RuleContext,
+    { report }
+  );
+
+  const applyLive = (draft: Map<string, Issue>): void => {
+    for (const [key, { el, finding }] of liveUpdates) {
+      if (finding && el.isConnected) {
+        draft.set(key, {
+          ...finding,
+          el,
+          first: issues.get(key)?.first ?? Date.now(),
+          key,
+        });
+      } else {
+        draft.delete(key);
+      }
+    }
+
+    liveUpdates.clear();
+  };
+
   const active = (scope: Rule["scope"]): Rule[] =>
     [...catalog.values()].filter(
       (rule) =>
@@ -330,7 +373,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     try {
-      return toList(rule.check(el, ctx));
+      return toList(rule.check?.(el, ctx) ?? null);
     } catch (error) {
       broken.add(rule.meta.id);
 
@@ -767,6 +810,7 @@ const createEngine = (options: EngineOptions): Engine => {
     touchedIds.size > 0 ||
     full ||
     geometry ||
+    liveUpdates.size > 0 ||
     documentDirty;
 
   const commit = (
@@ -921,6 +965,8 @@ const createEngine = (options: EngineOptions): Engine => {
     const elements = gather(full);
     const label = describeTrigger(trigger);
     const draft = prune();
+
+    applyLive(draft);
     const confirmations: Confirmation[] = [];
 
     full = false;
@@ -1185,7 +1231,17 @@ const createEngine = (options: EngineOptions): Engine => {
       ["load", onLoad, { capture: true }],
     ];
 
+  const startLive = (): void => {
+    for (const rule of active("live")) {
+      if (rule.watch) {
+        liveStops.push(rule.watch(liveCtx));
+      }
+    }
+  };
+
   const start = (): void => {
+    startLive();
+
     observer.observe(document.documentElement, {
       attributeOldValue: true,
       attributes: true,
@@ -1207,6 +1263,11 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const stop = (): void => {
     stopped = true;
+
+    for (const stopLive of liveStops.splice(0)) {
+      stopLive();
+    }
+
     observer.disconnect();
     visibility.disconnect();
     window.clearTimeout(timer);

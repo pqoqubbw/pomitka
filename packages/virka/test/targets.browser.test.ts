@@ -1,0 +1,68 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { placeholderContrast } from "../src/rules/placeholder";
+import { target } from "../src/rules/target";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+
+const RULES_UNDER_TEST = [target, placeholderContrast];
+
+const FIXTURE = `
+  <section id="crowded" style="display: flex; gap: 2px; margin: 8px">
+    <button data-expect="target:certain" style="width: 16px; height: 16px; border: 0; background: #ddd"></button>
+    <button data-expect="target:certain" style="width: 16px; height: 16px; border: 0; background: #ddd"></button>
+  </section>
+  <section id="isolated" style="margin: 120px 8px">
+    <button data-expect-aaa="target:certain" style="width: 16px; height: 16px; border: 0; background: #ddd"></button>
+  </section>
+  <section id="medium" style="margin: 8px">
+    <button data-expect-aaa="target:certain" style="width: 30px; height: 30px; border: 0; background: #ddd"></button>
+  </section>
+  <section id="text" style="margin: 8px">
+    <p>read the <a href="#guide">guide</a> before you start</p>
+    <a href="#main" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">skip</a>
+  </section>
+  <section id="twins" style="margin: 120px 8px; display: flex; gap: 2px">
+    <a data-expect="target:review" href="#same" style="display: block; width: 16px; height: 16px; background: #ddd"></a>
+    <button data-expect="target:certain" style="width: 16px; height: 16px; border: 0; background: #ddd; margin-right: 100px"></button>
+    <a href="#same" style="display: block; width: 50px; height: 50px; background: #ddd"></a>
+  </section>
+  <section id="fields" style="margin: 8px">
+    <input data-expect="placeholder-contrast:certain" placeholder="search" style="background: #fff; color: #000; width: 200px; height: 44px" />
+    <input placeholder="search" style="background: #fff; width: 200px; height: 44px" class="dark" />
+    <input disabled placeholder="search" class="faint" style="width: 200px; height: 44px" />
+  </section>
+  <style>
+    #fields input:not(.dark)::placeholder { color: #aaa; }
+    #fields .dark::placeholder { color: #555; }
+    #fields .faint::placeholder { color: #ccc; }
+  </style>
+`;
+
+describe("targets", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it("flags exactly the planted problems at aa", async () => {
+    document.body.innerHTML = FIXTURE;
+    engine = await audit("aa", RULES_UNDER_TEST);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("adds the 44px failures at aaa", async () => {
+    document.body.innerHTML = FIXTURE;
+    engine = await audit("aaa", RULES_UNDER_TEST);
+    expect(mismatches(engine, "aaa")).toStrictEqual([]);
+
+    const sizes = [...engine.issues.values()]
+      .filter((issue) => issue.rule === "target" && issue.tier === "certain")
+      .map((issue) => issue.wcag);
+
+    expect(sizes).toContain("2.5.5");
+  });
+});

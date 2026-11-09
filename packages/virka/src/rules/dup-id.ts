@@ -1,0 +1,78 @@
+import { describe } from "../core/dom";
+import { scopeOf } from "../core/scope";
+import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+
+const REFERENCES = ["aria-labelledby", "aria-describedby"];
+
+const WHITESPACE = /\s+/u;
+
+const referencedIds = (el: Element): string[] => {
+  const ids = REFERENCES.flatMap((attribute) => {
+    const value = el.getAttribute(attribute)?.trim() ?? "";
+
+    return value === "" ? [] : value.split(WHITESPACE);
+  });
+
+  if (el instanceof HTMLLabelElement && el.htmlFor !== "") {
+    ids.push(el.htmlFor);
+  }
+
+  return ids;
+};
+
+const check = (el: Element): Finding | null => {
+  const scope = scopeOf(el);
+
+  for (const id of referencedIds(el)) {
+    const count = scope.querySelectorAll(`#${CSS.escape(id)}`).length;
+
+    if (count > 1) {
+      return {
+        data: { count, id },
+        reason: "the first match wins and may be the intended one",
+        rule: "dup-id",
+        tier: "review",
+      };
+    }
+  }
+
+  return null;
+};
+
+const headline = (issue: Issue): string =>
+  `id "${issue.data?.id}" is used ${issue.data?.count} times`;
+
+const value = (issue: Issue): string => `#${issue.data?.id}`;
+
+const fix = (issue: Issue): Fix => ({
+  text: `give each element a unique id, then point at the right one: ${issue.data?.id}`,
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["id", `#${issue.data?.id}`],
+    ["matches", String(issue.data?.count)],
+    ["referenced by", describe(issue.el)],
+  ],
+});
+
+const dupId: Rule = {
+  check,
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "structure",
+    help: "an id must be unique, or a reference to it may resolve to the wrong element.",
+    id: "dup-id",
+    label: "duplicate id",
+    level: "a",
+    title: "a referenced id is used more than once",
+    wcag: "4.1.2",
+  },
+  scope: "element",
+  value,
+};
+
+export { dupId };
