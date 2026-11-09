@@ -140,17 +140,25 @@ describe("virka cli", () => {
       state.html = HIDDEN;
 
       const hidden = await runCli(["verify"], state.cwd);
+      const rechecked = await runCli(["check", state.url], state.cwd);
       const again = await runCli(["verify"], state.cwd);
 
       state.html = FIXED;
 
       const fixed = await runCli(["verify"], state.cwd);
 
-      expect([checked.code, hidden.code, again.code, fixed.code]).toStrictEqual(
-        [1, 1, 1, 0]
+      expect([
+        checked.code,
+        hidden.code,
+        rechecked.code,
+        again.code,
+        fixed.code,
+      ]).toStrictEqual([1, 1, 1, 1, 0]);
+
+      expect(`${hidden.stdout}${rechecked.stdout}`).toMatch(
+        /hidden with aria-hidden="true"[\s\S]*hidden with aria-hidden="true"/u
       );
 
-      expect(hidden.stdout).toContain('hidden with aria-hidden="true"');
       expect(again.stdout).toContain("hidden 1");
       expect(fixed.stdout).toContain("fixed 1");
       expect(fixed.stdout).not.toContain("hidden 1");

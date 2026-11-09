@@ -20,6 +20,7 @@ import {
   formatDiff,
   formatRun,
   guardDiff,
+  nextCarried,
   withCarried,
 } from "../src/cli/format";
 import type { Run } from "../src/cli/format";
@@ -38,6 +39,7 @@ const issueOf = (patch: Partial<IssueJson>): IssueJson => ({
   rect: { height: 10, width: 10, x: 0, y: 0 },
   rule: "contrast",
   selector: "main > button",
+  text: "Save",
   tier: "certain",
   wcag: "1.4.3",
   ...patch,
@@ -468,6 +470,73 @@ describe(planInit, () => {
     ]);
 
     expect(formatPlan(plan, "/")).toContain("no package.json here");
+  });
+});
+
+describe("init detection", () => {
+  it("reads ports from PORT, vite config and the package manager field", () => {
+    const next = planInit(
+      projectOf({
+        "package.json": JSON.stringify({
+          dependencies: { next: "16.0.0" },
+          packageManager: "yarn@4.5.0",
+          scripts: { dev: "PORT=4100 next dev" },
+        }),
+        "pnpm-lock.yaml": "",
+      }),
+      INIT
+    );
+    const vite = planInit(
+      projectOf({
+        "package.json": JSON.stringify({ devDependencies: { vite: "7.0.0" } }),
+        "vite.config.ts": "export default { server: { port: 4321 } }",
+      }),
+      INIT
+    );
+
+    expect([next.base, next.manager, vite.base]).toStrictEqual([
+      "http://localhost:4100",
+      "yarn",
+      "http://localhost:4321",
+    ]);
+  });
+
+  it("refuses a workspace root", () => {
+    const plan = planInit(
+      projectOf({ "package.json": "{}", "pnpm-workspace.yaml": "" }),
+      INIT
+    );
+
+    expect(plan.framework).toBe("workspace");
+    expect(formatPlan(plan, "/")).toContain("inside the app folder");
+  });
+});
+
+const ids = (entries: readonly { issue: { id: string } }[]): string[] =>
+  entries.map((entry) => entry.issue.id);
+
+describe(nextCarried, () => {
+  it("keeps other pages and flickers, drops what this run settled", () => {
+    const here = "http://x.test/";
+    const there = "http://y.test/";
+    const carried = [
+      { issue: issueOf({ id: "a" }), url: here },
+      { issue: issueOf({ id: "b" }), url: here },
+      { issue: issueOf({ id: "c" }), url: there },
+    ];
+    const diff = {
+      ...diffRuns([], [], []),
+      hidden: [{ how: "inert", issue: issueOf({ id: "d" }), url: here }],
+      unstable: [{ issue: issueOf({ id: "b" }), url: here }],
+    };
+
+    expect(
+      ids(nextCarried(carried, diff, new Set([here]), false))
+    ).toStrictEqual(["b", "c", "d"]);
+
+    expect(
+      ids(nextCarried(carried, diff, new Set([here]), true))
+    ).toStrictEqual(["a", "b", "c", "d"]);
   });
 });
 

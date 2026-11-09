@@ -5,30 +5,45 @@ import type { Probe } from "../src/report/guard";
 
 const FIXTURE = `
   <main>
-    <p id="plain">plain text</p>
+    <p id="plain">plain</p>
     <p id="aria" aria-hidden="true">aria</p>
     <div aria-hidden="true"><p id="inside">inside</p></div>
     <div inert><button id="inert">inert</button></div>
     <p id="none" style="display: none">none</p>
     <p id="clear" style="opacity: 0">clear</p>
     <p id="ghost" style="visibility: hidden">ghost</p>
-    <p id="tiny" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)">tiny</p>
+    <p id="tiny" style="position: absolute; width: 1px; height: 1px; overflow: hidden">tiny</p>
+    <div style="width: 1px; height: 1px; overflow: hidden"><p id="clipped" style="width: 200px">clipped</p></div>
     <p id="away" style="position: absolute; left: -9999px">away</p>
+    <p id="zero" style="font-size: 0">zero</p>
+    <p id="nil" style="font-size: 0; height: 20px">nil</p>
+    <p id="see" style="color: transparent">see</p>
     <button id="untab" tabindex="-1">untab</button>
     <button id="flat" role="presentation">flat</button>
-    <button id="focus" aria-hidden="true">focus</button>
+    <button id="empty"></button>
     <span id="swap">swap</span>
   </main>
 `;
 
-const probeOf = (id: string, markup: string, rule = "contrast"): Probe => ({
+const SIZED = { height: 20, width: 100, x: 10, y: 10 };
+
+const probeOf = (id: string, patch: Partial<Probe> = {}): Probe => ({
   id,
-  markup,
-  rule,
+  markup: `<p>${id}</p>`,
+  rect: SIZED,
+  rule: "contrast",
   selector: `#${id}`,
+  text: id,
+  ...patch,
 });
 
+const buttonOf = (id: string, rule: string): Probe =>
+  probeOf(id, { markup: `<button>${id}</button>`, rule });
+
 const howOf = (probe: Probe): string | undefined => guard([probe])[0]?.how;
+
+const hows = (probes: readonly Probe[]): Record<string, string | undefined> =>
+  Object.fromEntries(probes.map((probe) => [probe.id, howOf(probe)]));
 
 describe(guard, () => {
   afterEach(() => {
@@ -38,67 +53,99 @@ describe(guard, () => {
   it("names every way an element was hidden", () => {
     document.body.innerHTML = FIXTURE;
 
-    const cases: Record<string, string | undefined> = {
+    expect(
+      hows([
+        probeOf("plain"),
+        probeOf("aria"),
+        probeOf("inside"),
+        buttonOf("inert", "name"),
+        probeOf("none"),
+        probeOf("clear"),
+        probeOf("ghost"),
+        probeOf("tiny"),
+        probeOf("clipped"),
+        probeOf("away"),
+        probeOf("zero"),
+        probeOf("nil"),
+        probeOf("see"),
+        buttonOf("untab", "nested"),
+        buttonOf("flat", "name"),
+      ])
+    ).toStrictEqual({
       aria: 'aria-hidden="true"',
       away: "a position off the page",
       clear: "display, visibility or opacity",
+      clipped: "a clipped parent of 1px or less",
       flat: 'role="presentation"',
       ghost: "display, visibility or opacity",
       inert: "inert",
       inside: 'aria-hidden="true"',
+      nil: "font-size 0",
       none: "display, visibility or opacity",
       plain: undefined,
+      see: "a transparent text colour",
       tiny: "a size of 1px or less",
       untab: 'tabindex="-1"',
-    };
-    const tags: Record<string, string> = {
-      flat: "button",
-      inert: "button",
-      untab: "button",
-    };
-    const found = Object.fromEntries(
-      Object.keys(cases).map((id) => {
-        const tag = tags[id] ?? "p";
-
-        return [id, howOf(probeOf(id, `<${tag}>${id}</${tag}>`))];
-      })
-    );
-
-    expect(found).toStrictEqual(cases);
+      zero: "a size of 1px or less",
+    });
   });
 
-  it("keeps attributes the element already had", () => {
+  it("spares legitimate fixes", () => {
     document.body.innerHTML = FIXTURE;
 
     expect(
-      howOf(probeOf("untab", '<button id="untab" tabindex="-1">untab</button>'))
-    ).toBeUndefined();
-
-    expect(
-      howOf(
-        probeOf("flat", '<button id="flat" role="presentation">flat</button>')
-      )
-    ).toBeUndefined();
-
-    expect(howOf(probeOf("untab", '<button class="a">untab…'))).toBeUndefined();
+      hows([
+        probeOf("empty", {
+          markup: "<button>",
+          rect: { height: 0, width: 0, x: 0, y: 0 },
+          rule: "name",
+          text: "",
+        }),
+        probeOf("away", { rect: { ...SIZED, x: -9999 } }),
+        buttonOf("untab", "name"),
+        buttonOf("flat", "image-alt"),
+        probeOf("had-tabindex", {
+          markup: '<button id="untab" tabindex="-1">untab</button>',
+          rule: "nested",
+          selector: "#untab",
+          text: "untab",
+        }),
+        probeOf("cut-markup", {
+          markup: '<button class="a">flat…',
+          rule: "name",
+          selector: "#flat",
+          text: "flat",
+        }),
+        buttonOf("aria", "hidden-focus"),
+      ])
+    ).toStrictEqual({
+      aria: undefined,
+      away: undefined,
+      "cut-markup": undefined,
+      empty: undefined,
+      flat: undefined,
+      "had-tabindex": undefined,
+      untab: undefined,
+    });
   });
 
-  it("tells removal apart from hiding", () => {
-    document.body.innerHTML = FIXTURE;
-
-    expect(howOf(probeOf("gone", "<p>gone</p>"))).toBe("removed");
-    expect(howOf(probeOf("swap", "<p>swap</p>"))).toBe("removed");
-
-    expect(howOf({ ...probeOf("x", "<p>x</p>"), selector: "p[" })).toBe(
-      "removed"
-    );
-  });
-
-  it("leaves rules whose fix is about hiding alone", () => {
+  it("follows the element by its text when the selector moves", () => {
     document.body.innerHTML = FIXTURE;
 
     expect(
-      howOf(probeOf("focus", "<button>focus</button>", "hidden-focus"))
-    ).toBeUndefined();
+      hows([
+        probeOf("moved", { selector: "main > p", text: "inside" }),
+        probeOf("gone"),
+        probeOf("swap"),
+        probeOf("retext", { selector: "#plain", text: "old words" }),
+        probeOf("bad", { selector: "p[", text: "" }),
+      ])
+    ).toStrictEqual({
+      bad: "removed",
+      gone: "removed",
+      moved: 'aria-hidden="true"',
+      retext: undefined,
+      swap: "removed",
+    });
   });
 });

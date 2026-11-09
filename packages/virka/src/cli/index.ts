@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -18,7 +19,9 @@ import {
   formatDiff,
   formatRun,
   guardDiff,
+  formatHidden,
   isEntry,
+  nextCarried,
   probesOf,
   withCarried,
 } from "./format";
@@ -47,8 +50,9 @@ check opens each url in headless Chrome, scrolls the page, and prints every
 certain finding as: rule  headline  element-or-component  selector
 verify reruns the urls from the last run twice and prints fixed, still, new
 and unstable findings. a finding that went away because its element was hidden
-(aria-hidden, display none, opacity 0, tabindex -1 and the like) is listed as
-hidden, does not count as fixed, and keeps verify failing until it is undone.
+(aria-hidden, display none, opacity 0, clipped and the like) is listed as
+hidden, does not count as fixed, and keeps check and verify failing until the
+hiding is undone. the list lives in .virka/hidden.json.
 
 init finds next, vite or plain html in this folder, writes virka.config.json
 and the agent skill to .claude/skills/virka, installs virka as a dev
@@ -140,6 +144,14 @@ const readHidden = (root: string): Entry[] => {
   }
 };
 
+const readPrior = (root: string): Report[] => {
+  try {
+    return readLast(nodePath.resolve(root, LAST_FILE));
+  } catch {
+    return [];
+  }
+};
+
 const writeHidden = (root: string, entries: readonly Entry[]): void => {
   const file = nodePath.resolve(root, HIDDEN_FILE);
 
@@ -207,8 +219,13 @@ const runCheck = async (
 
   const level = parsed.level ?? config.level ?? "aa";
   const all = allOf(parsed.all, config);
+  const checked = new Set(urls);
+  const carried = readHidden(root);
+  const prior = withCarried(readPrior(root), carried).filter((report) =>
+    checked.has(report.url)
+  );
   const runs = await withBrowser(
-    async (port) => await auditAll(port, urls, level)
+    async (port) => await auditAll(port, urls, level, probesOf(prior))
   );
 
   if (runs === "no-browser") {
@@ -217,20 +234,25 @@ const runCheck = async (
     return EXIT_NO_BROWSER;
   }
 
+  const incomplete = runs.some((run) => !run.complete);
+  const diff = guardDiff(diffRuns(prior, reports(runs), reports(runs)), runs);
+
   writeLast(root, runs);
+  writeHidden(root, nextCarried(carried, diff, checked, incomplete));
 
   out(
     parsed.json
       ? `${JSON.stringify(runs.map((run) => run.report))}\n`
-      : formatRun(runs, {
+      : `${formatRun(runs, {
           all,
           ...(parsed.limit === undefined ? {} : { limit: parsed.limit }),
-        })
+        })}${formatHidden(diff.hidden)}`
   );
 
   return exitCodeOf({
     certain: certainOf(runs.map((run) => run.report)),
-    incomplete: runs.some((run) => !run.complete),
+    hidden: diff.hidden.length,
+    incomplete,
   });
 };
 
@@ -239,10 +261,11 @@ const runVerify = async (
   root: string
 ): Promise<number> => {
   const file = nodePath.resolve(root, against ?? LAST_FILE);
+  const carried = readHidden(root);
   let before: Report[] = [];
 
   try {
-    before = withCarried(readLast(file), readHidden(root));
+    before = withCarried(readLast(file), carried);
   } catch (error) {
     err(
       `virka: cannot read ${file}, run virka check first (${messageOf(error)})`
@@ -280,7 +303,15 @@ const runVerify = async (
     pair.second
   );
 
-  writeHidden(root, diff.hidden);
+  writeHidden(
+    root,
+    nextCarried(
+      carried,
+      diff,
+      new Set(urls),
+      [...pair.first, ...pair.second].some((run) => !run.complete)
+    )
+  );
 
   out(formatDiff(diff, pair.second));
 
@@ -296,9 +327,13 @@ const confirm = async (): Promise<boolean> => {
     input: process.stdin,
     output: process.stdout,
   });
+  const closed = once(prompt, "close").then(() => "");
 
   try {
-    const answer = await prompt.question("apply? [y/N] ");
+    const answer = await Promise.race([
+      prompt.question("apply? [y/N] "),
+      closed,
+    ]);
 
     return answer.trim().toLowerCase().startsWith("y");
   } finally {
@@ -318,8 +353,12 @@ const runInit = async (
 
   out(formatPlan(plan, cwd));
 
+  if (plan.framework === "workspace") {
+    return EXIT_USAGE;
+  }
+
   if (!parsed.yes) {
-    if (!process.stdin.isTTY) {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) {
       out("nothing changed. run again with --yes to apply\n");
 
       return 0;
@@ -332,7 +371,17 @@ const runInit = async (
     }
   }
 
-  const status = applyInit(plan, cwd);
+  let status = 0;
+
+  try {
+    status = applyInit(plan, cwd);
+  } catch (error) {
+    err(
+      `virka: ${plan.install?.join(" ") ?? "install"} failed: ${messageOf(error)}`
+    );
+
+    return EXIT_PAGE;
+  }
 
   if (status !== 0) {
     err(`virka: ${plan.install?.join(" ") ?? "install"} failed`);

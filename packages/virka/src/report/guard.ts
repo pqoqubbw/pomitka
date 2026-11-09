@@ -1,22 +1,37 @@
-import { isAriaHidden, isInert, isInvisible } from "../core/dom";
+import { isAriaHidden, isInert, isInvisible, textOf } from "../core/dom";
+import { leadingNumber } from "../core/number";
 
-type Probe = { id: string; rule: string; selector: string; markup: string };
+type Box = { x: number; y: number; width: number; height: number };
+
+type Probe = {
+  id: string;
+  rule: string;
+  selector: string;
+  markup: string;
+  text: string;
+  rect: Box;
+};
 
 type Hiding = { id: string; how: string };
 
 const MIN_SIZE = 1;
+const TEXT_MAX = 60;
 
 const TAG = /^<(?<tag>[a-z][\w-]*)/iu;
 const TABINDEX_OFF = /\stabindex="-1"/iu;
 const ROLE_NONE = /\srole="(?:none|presentation)"/iu;
+const CLEAR_COLOR = /^rgba\((?:[^,]+,){3}\s*0\)$|\/\s*0\)$/u;
 const TRUNCATED = "…";
 
 const EXEMPT = new Set(["hidden-focus"]);
+const ROLE_FIXES = new Set(["image-alt", "list", "required-parent"]);
+const TABINDEX_RULES = new Set(["nested"]);
+const CLIPPING = new Set(["hidden", "clip", "scroll", "auto"]);
 
 const tagOf = (markup: string): string | null =>
   TAG.exec(markup)?.groups?.tag?.toLowerCase() ?? null;
 
-const find = (selector: string): Element | null => {
+const query = (selector: string): Element | null => {
   try {
     return document.querySelector(selector);
   } catch {
@@ -24,28 +39,141 @@ const find = (selector: string): Element | null => {
   }
 };
 
-const isOffscreen = (rect: DOMRect): boolean =>
-  rect.right + scrollX <= 0 || rect.bottom + scrollY <= 0;
+const sameText = (el: Element, text: string): boolean => {
+  if (text === "") {
+    return true;
+  }
 
-const addedOf = (el: Element, markup: string): string | null => {
-  if (markup.endsWith(TRUNCATED)) {
+  const now = textOf(el, TEXT_MAX);
+
+  return text.endsWith(TRUNCATED)
+    ? now.startsWith(text.slice(0, -1))
+    : now === text;
+};
+
+const byText = (tag: string, text: string): Element | null => {
+  if (text === "") {
     return null;
   }
 
-  if (el.getAttribute("tabindex") === "-1" && !TABINDEX_OFF.test(markup)) {
+  const found = [...document.querySelectorAll(CSS.escape(tag))].filter((el) =>
+    sameText(el, text)
+  );
+
+  return found.length === 1 ? (found[0] ?? null) : null;
+};
+
+const locate = (probe: Probe): Element | null => {
+  const tag = tagOf(probe.markup);
+  const el = query(probe.selector);
+
+  const fits = el !== null && (tag === null || el.localName === tag);
+
+  if (fits && sameText(el, probe.text)) {
+    return el;
+  }
+
+  const moved = tag === null ? null : byText(tag, probe.text);
+
+  return moved ?? (fits ? el : null);
+};
+
+const wasSized = (rect: Box): boolean =>
+  rect.width > MIN_SIZE && rect.height > MIN_SIZE;
+
+const wasInside = (rect: Box): boolean =>
+  rect.x + rect.width > 0 && rect.y + rect.height > 0;
+
+const isTiny = (rect: DOMRect): boolean =>
+  rect.width <= MIN_SIZE || rect.height <= MIN_SIZE;
+
+const isOutside = (rect: DOMRect): boolean => {
+  const root = document.documentElement;
+  const left = rect.left + scrollX;
+  const top = rect.top + scrollY;
+
+  return (
+    left + rect.width <= 0 ||
+    top + rect.height <= 0 ||
+    left >= root.scrollWidth ||
+    top >= root.scrollHeight
+  );
+};
+
+const clippedBy = (el: Element): boolean => {
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+
+    if (
+      (CLIPPING.has(style.overflowX) || CLIPPING.has(style.overflowY)) &&
+      isTiny(node.getBoundingClientRect())
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const styleHiding = (el: Element, text: string): string | null => {
+  if (text === "") {
+    return null;
+  }
+
+  const style = getComputedStyle(el);
+
+  if (leadingNumber(style.fontSize) === 0) {
+    return "font-size 0";
+  }
+
+  return CLEAR_COLOR.test(style.color) || style.color === "transparent"
+    ? "a transparent text colour"
+    : null;
+};
+
+const addedOf = (el: Element, probe: Probe): string | null => {
+  if (probe.markup.endsWith(TRUNCATED)) {
+    return null;
+  }
+
+  if (
+    TABINDEX_RULES.has(probe.rule) &&
+    el.getAttribute("tabindex") === "-1" &&
+    !TABINDEX_OFF.test(probe.markup)
+  ) {
     return 'tabindex="-1"';
   }
 
   const role = el.getAttribute("role")?.trim().toLowerCase();
 
-  if ((role === "none" || role === "presentation") && !ROLE_NONE.test(markup)) {
-    return `role="${role}"`;
-  }
-
-  return null;
+  return !ROLE_FIXES.has(probe.rule) &&
+    (role === "none" || role === "presentation") &&
+    !ROLE_NONE.test(probe.markup)
+    ? `role="${role}"`
+    : null;
 };
 
-const howOf = (el: Element, markup: string): string | null => {
+const geometryOf = (el: Element, probe: Probe): string | null => {
+  if (!wasSized(probe.rect)) {
+    return null;
+  }
+
+  const rect = el.getBoundingClientRect();
+
+  if (isTiny(rect)) {
+    return "a size of 1px or less";
+  }
+
+  if (clippedBy(el)) {
+    return "a clipped parent of 1px or less";
+  }
+
+  return wasInside(probe.rect) && isOutside(rect)
+    ? "a position off the page"
+    : null;
+};
+
+const howOf = (el: Element, probe: Probe): string | null => {
   if (isAriaHidden(el)) {
     return 'aria-hidden="true"';
   }
@@ -58,17 +186,9 @@ const howOf = (el: Element, markup: string): string | null => {
     return "display, visibility or opacity";
   }
 
-  const rect = el.getBoundingClientRect();
-
-  if (rect.width <= MIN_SIZE || rect.height <= MIN_SIZE) {
-    return "a size of 1px or less";
-  }
-
-  if (isOffscreen(rect)) {
-    return "a position off the page";
-  }
-
-  return addedOf(el, markup);
+  return (
+    geometryOf(el, probe) ?? styleHiding(el, probe.text) ?? addedOf(el, probe)
+  );
 };
 
 const hidingOf = (probe: Probe): string | null => {
@@ -76,14 +196,9 @@ const hidingOf = (probe: Probe): string | null => {
     return null;
   }
 
-  const el = find(probe.selector);
-  const tag = tagOf(probe.markup);
+  const el = locate(probe);
 
-  if (el === null || (tag !== null && el.localName !== tag)) {
-    return "removed";
-  }
-
-  return howOf(el, probe.markup);
+  return el === null ? "removed" : howOf(el, probe);
 };
 
 const guard = (probes: readonly Probe[]): Hiding[] =>

@@ -173,8 +173,10 @@ const probesOf = (reports: readonly Report[]): Map<string, Probe[]> => {
       .map((issue) => ({
         id: issue.id,
         markup: issue.markup,
+        rect: issue.rect,
         rule: issue.rule,
         selector: issue.selector,
+        text: typeof issue.text === "string" ? issue.text : "",
       }));
 
     map.set(report.url, [...(map.get(report.url) ?? []), ...probes]);
@@ -209,11 +211,32 @@ const guardDiff = (diff: Diff, runs: readonly Run[]): Diff => {
   return next;
 };
 
+const shellOf = (url: string, like: Report | undefined): Report => ({
+  at: like?.at ?? "",
+  colorScheme: like?.colorScheme ?? "light",
+  counts: { certain: 0, review: 0 },
+  issues: [],
+  level: like?.level ?? "aa",
+  schema: "virka/1",
+  stats: { checked: 0, checking: false, ms: 0, passes: 0 },
+  unchecked: 0,
+  url,
+  version: like?.version ?? "",
+  viewport: like?.viewport ?? { height: 0, width: 0 },
+});
+
 const withCarried = (
   before: readonly Report[],
   carried: readonly Entry[]
-): Report[] =>
-  before.map((report) => {
+): Report[] => {
+  const urls = new Set(before.map((report) => report.url));
+  const shells = [
+    ...new Set(
+      carried.map((entry) => entry.url).filter((url) => !urls.has(url))
+    ),
+  ].map((url) => shellOf(url, before[0]));
+
+  return [...before, ...shells].map((report) => {
     const ids = new Set(
       report.issues
         .filter((issue) => issue.tier === "certain")
@@ -225,8 +248,43 @@ const withCarried = (
 
     return extra.length === 0
       ? report
-      : { ...report, issues: [...report.issues, ...extra] };
+      : {
+          ...report,
+          counts: {
+            ...report.counts,
+            certain: report.counts.certain + extra.length,
+          },
+          issues: [...report.issues, ...extra],
+        };
   });
+};
+
+const nextCarried = (
+  carried: readonly Entry[],
+  diff: Diff,
+  checked: ReadonlySet<string>,
+  incomplete: boolean
+): Entry[] => {
+  const unstable = new Set(
+    diff.unstable.map((entry) => keyOf(entry.url, entry.issue))
+  );
+  const kept = carried.filter(
+    (entry) =>
+      incomplete ||
+      !checked.has(entry.url) ||
+      unstable.has(keyOf(entry.url, entry.issue))
+  );
+  const map = new Map<string, Entry>();
+
+  for (const entry of [...kept, ...diff.hidden]) {
+    map.set(keyOf(entry.url, entry.issue), {
+      issue: entry.issue,
+      url: entry.url,
+    });
+  }
+
+  return [...map.values()];
+};
 
 const isEntry = (value: unknown): value is Entry =>
   typeof value === "object" &&
@@ -260,6 +318,11 @@ const sectionOf = (title: string, entries: readonly Entry[]): string[] => {
 
   return lines;
 };
+
+const formatHidden = (hidden: readonly Hidden[]): string =>
+  hidden.length === 0
+    ? ""
+    : `\n${sectionOf("hidden", hidden).join("\n")}\n\n${plural(hidden.length, "earlier finding")} went away only because the element was hidden, which does not count as a fix. Undo the hiding and fix the cause.\n`;
 
 const formatDiff = (diff: Diff, runs: readonly Run[]): string => {
   const second = runs.map((run) => run.report);
@@ -304,9 +367,11 @@ export {
   diffRuns,
   exitCodeOf,
   formatDiff,
+  formatHidden,
   formatRun,
   guardDiff,
   isEntry,
+  nextCarried,
   probesOf,
   withCarried,
 };

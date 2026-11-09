@@ -15,6 +15,7 @@ type IssueJson = {
   data: Data;
   selector: string;
   element: string;
+  text: string;
   markup: string;
   component: string[];
   rect: { x: number; y: number; width: number; height: number };
@@ -111,6 +112,11 @@ const selectorOf = (el: Element): string => {
   return steps.join(" > ");
 };
 
+const visibleTextOf = (el: Element): string =>
+  el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+    ? ""
+    : textOf(el, TEXT_MAX);
+
 const markupOf = (el: Element): string => {
   if (el === document.documentElement) {
     return "<html>";
@@ -127,10 +133,7 @@ const markupOf = (el: Element): string => {
     attributes.length === 0
       ? `<${el.localName}>`
       : `<${el.localName} ${attributes.join(" ")}>`;
-  const text =
-    el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
-      ? ""
-      : textOf(el, TEXT_MAX);
+  const text = visibleTextOf(el);
   const html = text === "" ? open : `${open}${text}</${el.localName}>`;
 
   return html.length > MARKUP_MAX ? `${html.slice(0, MARKUP_MAX - 1)}…` : html;
@@ -171,6 +174,7 @@ const issueJson = (issue: Issue, rule: Rule): IssueJson => {
     rect: rectOf(issue.el),
     rule: issue.rule,
     selector,
+    text: issue.el === document.documentElement ? "" : visibleTextOf(issue.el),
     tier: issue.tier,
     wcag,
     ...(issue.reason === undefined ? {} : { reason: issue.reason }),

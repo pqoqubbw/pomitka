@@ -15,7 +15,7 @@ virka checks the running app in headless Chrome and reports problems in two tier
 4. Run `npx virka verify`. It reruns the same pages and lists what is fixed, what is still there and what is new.
 5. Repeat until `verify` exits 0. Stop after five rounds and report what is left and why.
 
-`verify` lists a finding under `hidden` when it went away only because the element was hidden. That is not a fix, and `verify` keeps failing until the hiding is undone. If the element really is decorative, say so to the user; only they clear the list by deleting `.virka/hidden.json`. Findings under `removed` went away with their element; make sure the element was meant to go.
+`check` and `verify` list a finding under `hidden` when it went away only because its element was hidden: aria-hidden, inert, display, visibility, opacity, a 1px size or clip, a position off the page, font-size 0, transparent text, or a new `role="presentation"` or `tabindex="-1"`. That is not a fix, and both commands keep failing until the hiding is undone. If the element really is decorative, say so to the user; only they clear the list by deleting `.virka/hidden.json`. Findings under `removed` went away with their element; make sure the element was meant to go.
 
 Add `--level aaa` when the user asks for AAA. `--json` prints the full report, with the fix text and code for each issue.
 

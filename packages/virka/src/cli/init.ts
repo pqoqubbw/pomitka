@@ -5,7 +5,7 @@ import nodePath from "node:path";
 import { CONFIG_NAME } from "./config";
 import type { Level } from "./config";
 
-type Framework = "next" | "vite" | "plain";
+type Framework = "next" | "vite" | "plain" | "workspace";
 
 type Manager = "pnpm" | "yarn" | "bun" | "npm";
 
@@ -30,9 +30,20 @@ const DEFAULT_PORT: Record<Framework, number> = {
   next: 3000,
   plain: 8080,
   vite: 5173,
+  workspace: 8080,
 };
 
 const PORT_FLAG = /(?:--port|-p)[\s=](?<port>\d+)/u;
+const PORT_ENV = /\bPORT=(?<port>\d+)/u;
+const CONFIG_PORT = /\bport\s*:\s*(?<port>\d+)/u;
+const MANAGER_FIELD = /^(?<name>pnpm|yarn|bun|npm)@/u;
+
+const VITE_CONFIGS = [
+  "vite.config.ts",
+  "vite.config.mts",
+  "vite.config.js",
+  "vite.config.mjs",
+];
 
 const LOCKS: [string, Manager][] = [
   ["pnpm-lock.yaml", "pnpm"],
@@ -90,6 +101,8 @@ type Package = {
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
   scripts?: Record<string, string>;
+  workspaces?: unknown;
+  packageManager?: unknown;
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -111,7 +124,14 @@ const hasDependency = (pkg: Package, name: string): boolean =>
   (isRecord(pkg.dependencies) && name in pkg.dependencies) ||
   (isRecord(pkg.devDependencies) && name in pkg.devDependencies);
 
-const frameworkOf = (pkg: Package | null): Framework => {
+const frameworkOf = (cwd: string, pkg: Package | null): Framework => {
+  if (
+    existsSync(nodePath.join(cwd, "pnpm-workspace.yaml")) ||
+    (pkg !== null && pkg.workspaces !== undefined)
+  ) {
+    return "workspace";
+  }
+
   if (pkg === null) {
     return "plain";
   }
@@ -123,16 +143,50 @@ const frameworkOf = (pkg: Package | null): Framework => {
   return hasDependency(pkg, "vite") ? "vite" : "plain";
 };
 
-const portOf = (pkg: Package | null, framework: Framework): number => {
-  const dev = isRecord(pkg?.scripts) ? pkg.scripts.dev : undefined;
-  const port = typeof dev === "string" ? PORT_FLAG.exec(dev)?.groups?.port : "";
-
-  return port === undefined || port === ""
-    ? DEFAULT_PORT[framework]
-    : Number(port);
+const readText = (file: string): string => {
+  try {
+    return readFileSync(file, "utf-8");
+  } catch {
+    return "";
+  }
 };
 
-const managerOf = (cwd: string): Manager => {
+const portOf = (
+  cwd: string,
+  pkg: Package | null,
+  framework: Framework
+): number => {
+  const dev = isRecord(pkg?.scripts) ? pkg.scripts.dev : undefined;
+  const script = typeof dev === "string" ? dev : "";
+  const vite =
+    framework === "vite"
+      ? VITE_CONFIGS.map((file) => readText(nodePath.join(cwd, file))).join(
+          "\n"
+        )
+      : "";
+  const port =
+    PORT_FLAG.exec(script)?.groups?.port ??
+    PORT_ENV.exec(script)?.groups?.port ??
+    CONFIG_PORT.exec(vite)?.groups?.port;
+
+  return port === undefined ? DEFAULT_PORT[framework] : Number(port);
+};
+
+const managerOf = (cwd: string, pkg: Package): Manager => {
+  const field =
+    typeof pkg.packageManager === "string"
+      ? MANAGER_FIELD.exec(pkg.packageManager)?.groups?.name
+      : undefined;
+
+  if (
+    field === "pnpm" ||
+    field === "yarn" ||
+    field === "bun" ||
+    field === "npm"
+  ) {
+    return field;
+  }
+
   for (let dir = nodePath.resolve(cwd); ; dir = nodePath.dirname(dir)) {
     const found = LOCKS.find(([file]) => existsSync(nodePath.join(dir, file)));
 
@@ -187,10 +241,10 @@ const configOf = (base: string, level: Level): string =>
 
 const planInit = (cwd: string, options: PlanOptions): Plan => {
   const pkg = readPackage(cwd);
-  const framework = frameworkOf(pkg);
-  const base = `http://localhost:${portOf(pkg, framework)}`;
+  const framework = frameworkOf(cwd, pkg);
+  const base = `http://localhost:${portOf(cwd, pkg, framework)}`;
   const installed = pkg !== null && hasDependency(pkg, "virka");
-  const manager = pkg === null ? null : managerOf(cwd);
+  const manager = pkg === null ? null : managerOf(cwd, pkg);
   const config = nodePath.join(cwd, CONFIG_NAME);
   const skill = nodePath.join(cwd, SKILL_PATH);
 
@@ -226,6 +280,11 @@ const notesOf = (plan: Plan): string[] => {
   }
 
   return [
+    ...(plan.manager === null
+      ? []
+      : [
+          "virka found neither next nor vite here. in any other bundler, call start() from virka in the client entry instead of the script tag.",
+        ]),
     "the script only starts on localhost and private addresses.",
     ...(plan.manager === null
       ? [
@@ -236,7 +295,14 @@ const notesOf = (plan: Plan): string[] => {
   ];
 };
 
+const WORKSPACE_TEXT =
+  "virka init: this is a workspace root. run it inside the app folder, for example apps/web\n";
+
 const formatPlan = (plan: Plan, cwd: string): string => {
+  if (plan.framework === "workspace") {
+    return WORKSPACE_TEXT;
+  }
+
   const lines = [
     `virka init: ${plan.framework === "plain" ? "plain html" : plan.framework} project, dev server at ${plan.base}`,
     "",
@@ -281,6 +347,10 @@ const applyInit = (plan: Plan, cwd: string): number => {
 
   const [command = "npm", ...args] = plan.install;
   const result = spawnSync(command, args, { cwd, stdio: "inherit" });
+
+  if (result.error) {
+    throw result.error;
+  }
 
   return result.status ?? 1;
 };
