@@ -34,7 +34,6 @@ type Layer = {
   clips: boolean;
   scrolls: boolean;
   contents: boolean;
-  rect: DOMRect | null;
 };
 
 type Canvas = { color: Rgba; unknown: boolean };
@@ -71,6 +70,8 @@ const SKIP_TEXT = new Set([
 ]);
 
 const SCROLLING = new Set(["auto", "scroll"]);
+
+const LINE_PSEUDO = /:first-(?:line|letter)/u;
 
 const PRIVATE_USE = /^[-\s]*$/u;
 const ICON_FONT =
@@ -137,7 +138,7 @@ const columnPaints = (el: Element, ctx: RuleContext): boolean => {
     return false;
   }
 
-  const columns = ctx.slice(
+  const columns = ctx.pass(
     "contrast:columns",
     () => new Map<Element, boolean>()
   );
@@ -205,7 +206,7 @@ const imageReason = (
 };
 
 const readLayer = (el: Element, ctx: RuleContext): Layer => {
-  const layers = ctx.slice("contrast:layers", () => new Map<Element, Layer>());
+  const layers = ctx.pass("contrast:layers", () => new Map<Element, Layer>());
   const cached = layers.get(el);
 
   if (cached) {
@@ -225,7 +226,6 @@ const readLayer = (el: Element, ctx: RuleContext): Layer => {
     group: contents ? null : groupReason(style),
     image: contents ? null : imageReason(el, style, parsed !== null, ctx),
     opacity: contents ? 1 : Number(style.opacity),
-    rect: null,
     scrolls: SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY),
     wide: parsed?.outOfGamut ?? false,
   };
@@ -235,10 +235,19 @@ const readLayer = (el: Element, ctx: RuleContext): Layer => {
   return layer;
 };
 
-const rectOf = (el: Element, layer: Layer): DOMRect => {
-  layer.rect ??= el.getBoundingClientRect();
+const rectOf = (el: Element, ctx: RuleContext): DOMRect => {
+  const rects = ctx.slice("contrast:rects", () => new Map<Element, DOMRect>());
+  const cached = rects.get(el);
 
-  return layer.rect;
+  if (cached) {
+    return cached;
+  }
+
+  const rect = el.getBoundingClientRect();
+
+  rects.set(el, rect);
+
+  return rect;
 };
 
 const schemeMeta = (): string =>
@@ -401,10 +410,34 @@ const isSemiboldLarge = (size: number, weight: number): boolean =>
   weight >= SEMIBOLD_WEIGHT &&
   weight < BOLD_WEIGHT;
 
+const sheetUses = (sheet: CSSStyleSheet): boolean => {
+  try {
+    return [...sheet.cssRules].some((rule) => LINE_PSEUDO.test(rule.cssText));
+  } catch {
+    return true;
+  }
+};
+
+const usesLinePseudos = (ctx: RuleContext): boolean =>
+  ctx.pass("contrast:line-pseudos", () =>
+    [...document.styleSheets, ...document.adoptedStyleSheets].some(sheetUses)
+  );
+
+const linePseudoColors = (el: Element, style: CSSStyleDeclaration): boolean => {
+  const firstLine = getComputedStyle(el, "::first-line").color;
+  const firstLetter = getComputedStyle(el, "::first-letter").color;
+
+  return (
+    (firstLine !== "" && firstLine !== style.color) ||
+    (firstLetter !== "" && firstLetter !== style.color)
+  );
+};
+
 const textReasons = (
   el: Element,
   style: CSSStyleDeclaration,
-  alpha: number
+  alpha: number,
+  ctx: RuleContext
 ): string[] => {
   const reasons: string[] = [];
 
@@ -416,13 +449,7 @@ const textReasons = (
     reasons.push("the text has a shadow");
   }
 
-  const firstLine = getComputedStyle(el, "::first-line").color;
-  const firstLetter = getComputedStyle(el, "::first-letter").color;
-
-  if (
-    (firstLine && firstLine !== style.color) ||
-    (firstLetter && firstLetter !== style.color)
-  ) {
+  if (usesLinePseudos(ctx) && linePseudoColors(el, style)) {
     reasons.push("a ::first-line or ::first-letter rule changes the colour");
   }
 
@@ -491,7 +518,7 @@ const walkChain = (
       reasons.push(layer.group);
     }
 
-    if (layer.clips && !intersects(rectOf(node, layer), textRect)) {
+    if (layer.clips && !intersects(rectOf(node, ctx), textRect)) {
       if (!layer.scrolls) {
         return { hidden: true, offscreen, opaque, reasons, wide };
       }
@@ -513,7 +540,7 @@ const walkChain = (
       layer.bg.a > 0 &&
       !layer.contents &&
       !layer.scrolls &&
-      !contains(rectOf(node, layer), textRect)
+      !contains(rectOf(node, ctx), textRect)
     ) {
       reasons.push("a background does not fully cover the text");
     }
@@ -644,7 +671,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   const canvas = canvasColor(ctx);
   const reasons = [
-    ...textReasons(el, sample.style, sample.fg.rgba.a),
+    ...textReasons(el, sample.style, sample.fg.rgba.a, ctx),
     ...walked.reasons,
   ];
   const threshold = THRESHOLDS[ctx.target];

@@ -250,6 +250,19 @@ const mergeSorted = (left: Issue[], right: Issue[]): Issue[] => {
   return [...out, ...left.slice(i), ...right.slice(j)];
 };
 
+const sortByVisit = (
+  draft: Map<string, Issue>,
+  order: Map<Element, number>
+): Issue[] => {
+  const html = document.documentElement;
+  const rank = (issue: Issue): number =>
+    issue.el === html ? -1 : (order.get(issue.el) ?? Number.MAX_SAFE_INTEGER);
+
+  return [...draft.values()].toSorted(
+    (a, b) => rank(a) - rank(b) || (a.key < b.key ? -1 : 1)
+  );
+};
+
 const createEngine = (options: EngineOptions): Engine => {
   const { ignore, isOwn, root } = options;
   const listeners = new Set<Listener>();
@@ -650,6 +663,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const checkElements = async (
     elements: Iterable<Element>,
+    order: Map<Element, number>,
     draft: Map<string, Issue>,
     confirmations: Confirmation[]
   ): Promise<number | null> => {
@@ -683,6 +697,7 @@ const createEngine = (options: EngineOptions): Engine => {
         }
       }
 
+      order.set(el, checked);
       checked += 1;
 
       if (performance.now() - sliceStart > SLICE_MS) {
@@ -819,10 +834,11 @@ const createEngine = (options: EngineOptions): Engine => {
     draft: Map<string, Issue>,
     label: string,
     checked: number,
-    started: number
+    started: number,
+    order: Map<Element, number> | null
   ): void => {
     const { added, changed, resolved } = diff(draft);
-    const sorted = sortIssues(draft, added);
+    const sorted = order ? sortByVisit(draft, order) : sortIssues(draft, added);
 
     issues.clear();
 
@@ -953,6 +969,8 @@ const createEngine = (options: EngineOptions): Engine => {
     const started = performance.now();
     const runDocument = documentDirty || full;
     const runPage = geometry || full;
+    const wasFull = full;
+    const order = new Map<Element, number>();
     const elements = gather(full);
     const label = describeTrigger(trigger);
     const draft = prune();
@@ -965,7 +983,7 @@ const createEngine = (options: EngineOptions): Engine => {
     geometry = false;
     trigger = EMPTY_TRIGGER;
 
-    const checked = await checkElements(elements, draft, confirmations);
+    const checked = await checkElements(elements, order, draft, confirmations);
 
     if (checked === null || !(await confirmAll(draft, confirmations))) {
       return;
@@ -980,7 +998,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     if (!stopped) {
-      commit(draft, label, checked, started);
+      commit(draft, label, checked, started, wasFull ? order : null);
     }
   };
 
