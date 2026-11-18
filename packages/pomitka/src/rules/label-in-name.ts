@@ -7,6 +7,7 @@ import { inPresentationalChildren } from "../core/presentational";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type Flags = {
+  clip: boolean;
   structure: boolean;
   shadow: boolean;
   pseudo: boolean;
@@ -101,6 +102,50 @@ const clipped = (style: CSSStyleDeclaration, el: Element): boolean => {
   const rect = el.getBoundingClientRect();
 
   return rect.width <= CLIP_SIZE || rect.height <= CLIP_SIZE;
+};
+
+const CLIP_SLACK = 1;
+
+const insideBox = (rect: DOMRect, box: Element): boolean => {
+  const outer = box.getBoundingClientRect();
+  const left = outer.left + box.clientLeft;
+  const top = outer.top + box.clientTop;
+  const right = left + box.clientWidth;
+  const bottom = top + box.clientHeight;
+
+  return (
+    rect.left >= left - CLIP_SLACK &&
+    rect.top >= top - CLIP_SLACK &&
+    rect.right <= right + CLIP_SLACK &&
+    rect.bottom <= bottom + CLIP_SLACK
+  );
+};
+
+const partlyClipped = (node: Text, root: Element): boolean => {
+  const range = node.ownerDocument.createRange();
+
+  range.selectNodeContents(node);
+
+  const rects = [...range.getClientRects()].filter(
+    (rect) => rect.width > 0 && rect.height > 0
+  );
+
+  for (
+    let el: Element | null = node.parentElement;
+    el !== null && el !== root.parentElement;
+    el = el.parentElement
+  ) {
+    const style = getComputedStyle(el);
+
+    if (
+      (style.overflowX !== "visible" || style.overflowY !== "visible") &&
+      rects.some((rect) => !insideBox(rect, el))
+    ) {
+      return true;
+    }
+  }
+
+  return false;
 };
 
 const textVisible = (node: Text, root: Element): boolean => {
@@ -243,6 +288,10 @@ const collect = (
     if (isText(node)) {
       if (textVisible(node, state.root)) {
         state.pieces.push({ plain, text: node.textContent ?? "" });
+
+        if (partlyClipped(node, state.root)) {
+          state.flags.clip = true;
+        }
       }
     } else if (isElement(node)) {
       collectChild(node, plain, style, state, collect);
@@ -286,6 +335,10 @@ const doubt = (
 ) => {
   if (flags.structure) {
     return "the control holds headings, paragraphs, images or keys";
+  }
+
+  if (flags.clip) {
+    return "part of the text may be cut off by overflow, so it may not be visible";
   }
 
   if (flags.shadow) {
@@ -339,6 +392,7 @@ const check = (el: Element): Finding | null => {
   const style = getComputedStyle(el);
   const state: Collect = {
     flags: {
+      clip: false,
       font: false,
       icon: false,
       pseudo: false,

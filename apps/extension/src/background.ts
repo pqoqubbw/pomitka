@@ -4,6 +4,13 @@ import type { Summary, Target, ToPage } from "./protocol";
 type Frames = Map<chrome.runtime.Port, Summary>;
 
 const TABS = new Map<number, Frames>();
+const GENERATIONS = new Map<number, number>();
+
+const generationOf = (tabId: number): number => GENERATIONS.get(tabId) ?? 0;
+
+const bump = (tabId: number): void => {
+  GENERATIONS.set(tabId, generationOf(tabId) + 1);
+};
 
 const CERTAIN_COLOR = "#B23232";
 const QUIET_COLOR = "#5C5C5C";
@@ -64,7 +71,7 @@ const titleOf = (frames: readonly Summary[], level: Target): string => {
 
   if (foreign > 0) {
     lines.push(
-      `${plural(foreign, "frame")} from other sites need site access to be checked.`
+      `${plural(foreign, "frame")} from other sites can't be checked from here.`
     );
   }
 
@@ -81,7 +88,15 @@ const storedLevel = async (): Promise<Target> => {
 };
 
 const render = async (tabId: number): Promise<void> => {
+  const generation = generationOf(tabId);
+
   if (!(await isOn(tabId))) {
+    return;
+  }
+
+  const level = await storedLevel();
+
+  if (generation !== generationOf(tabId)) {
     return;
   }
 
@@ -110,7 +125,7 @@ const render = async (tabId: number): Promise<void> => {
       chrome.action.setBadgeTextColor({ color: "#FFFFFF", tabId }),
       chrome.action.setTitle({
         tabId,
-        title: titleOf(frames, await storedLevel()),
+        title: titleOf(frames, level),
       }),
     ]);
   } catch {
@@ -182,6 +197,7 @@ const inject = async (tabId: number): Promise<boolean> => {
 };
 
 const turnOff = async (tabId: number, title?: string): Promise<void> => {
+  bump(tabId);
   send(tabId, { type: "stop" });
   TABS.delete(tabId);
   await setOn(tabId, false);
@@ -215,6 +231,7 @@ const turnOn = async (tab: chrome.tabs.Tab): Promise<void> => {
     return;
   }
 
+  bump(tabId);
   await setOn(tabId, true);
   await showOn(tabId);
 
@@ -292,14 +309,20 @@ const onUpdated = async (
     return;
   }
 
-  await showOn(tabId);
+  if (framesOf(tabId).size === 0) {
+    await showOn(tabId);
+  }
 
   if (unscriptable(tab.url) !== null || !(await inject(tabId))) {
     await turnOff(
       tabId,
       "pomitka turned off after the page moved to another site. Click to check it."
     );
+
+    return;
   }
+
+  await render(tabId);
 };
 
 const onReplaced = async (added: number, removed: number): Promise<void> => {
@@ -359,8 +382,25 @@ const onMenu = async (info: chrome.contextMenus.OnClickData): Promise<void> => {
   }
 };
 
+const CLICKS = new Map<number, Promise<void>>();
+
+const queued = async (tab: chrome.tabs.Tab): Promise<void> => {
+  try {
+    await onClicked(tab);
+  } catch (error) {
+    console.error("pomitka: the click failed", error);
+  }
+};
+
 chrome.action.onClicked.addListener((tab) => {
-  void onClicked(tab);
+  const tabId = tab.id ?? -1;
+  const before = CLICKS.get(tabId) ?? Promise.resolve();
+  const next = (async () => {
+    await before;
+    await queued(tab);
+  })();
+
+  CLICKS.set(tabId, next);
 });
 
 chrome.runtime.onConnect.addListener(onConnect);

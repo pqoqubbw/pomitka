@@ -37,6 +37,7 @@ type Engine = {
   subscribe: (listener: Listener) => () => void;
   idle: () => boolean;
   unchecked: () => number;
+  root: () => Element;
 };
 
 type Listener = (changed: boolean) => void;
@@ -294,6 +295,8 @@ const byIdIn = (el: Element, id: string): Element | null => {
 const SHADOW_REASON =
   "inside a shadow root, where this check can't be sure; check it by hand";
 
+const HOST_CHECK_MS = 1000;
+
 const OBSERVED = {
   attributeOldValue: true,
   attributes: true,
@@ -352,6 +355,8 @@ const createEngine = (options: EngineOptions): Engine => {
   const catalog = new Map(options.rules.map((rule) => [rule.meta.id, rule]));
   const ids = new WeakMap<Element, number>();
   const watchedShadows = new WeakSet<ShadowRoot>();
+  const bareHosts = new Set<Element>();
+  let hostTimer = 0;
   const issues = new Map<string, Issue>();
   const timeline: Change[] = [];
   const stats: Stats = { checked: 0, checking: false, ms: 0, passes: 0 };
@@ -391,6 +396,7 @@ const createEngine = (options: EngineOptions): Engine => {
     isOwn: (el) => isOwn(el),
     pass: memoIn(passMemo),
     passthrough,
+    shadowRootOf: (el) => shadowOf(el),
     slice: memoIn(sliceMemo),
     get target() {
       return target;
@@ -616,8 +622,11 @@ const createEngine = (options: EngineOptions): Engine => {
         const shadow = shadowOf(node);
 
         if (shadow) {
+          bareHosts.delete(node);
           watchShadow(shadow);
           yield* walkScope(shadow, seen);
+        } else if (node.localName.includes("-") && !isOwn(node)) {
+          bareHosts.add(node);
         }
       }
 
@@ -1492,10 +1501,24 @@ const createEngine = (options: EngineOptions): Engine => {
     startLive();
   };
 
+  const checkBareHosts = (): void => {
+    for (const host of bareHosts) {
+      if (!host.isConnected) {
+        bareHosts.delete(host);
+      } else if (shadowOf(host) !== null) {
+        bareHosts.delete(host);
+        setTrigger("", "new shadow root");
+        markDirty(host);
+        schedule();
+      }
+    }
+  };
+
   const start = (): void => {
     startLive();
 
     observer.observe(doc, OBSERVED);
+    hostTimer = window.setInterval(checkBareHosts, HOST_CHECK_MS);
 
     for (const [type, listener, listenerOptions] of handlers) {
       document.addEventListener(type, listener, listenerOptions);
@@ -1518,6 +1541,8 @@ const createEngine = (options: EngineOptions): Engine => {
     liveStops.clear();
 
     observer.disconnect();
+    window.clearInterval(hostTimer);
+    bareHosts.clear();
     visibility.disconnect();
     observed.clear();
     inView.clear();
@@ -1561,6 +1586,7 @@ const createEngine = (options: EngineOptions): Engine => {
     idle: () => !running && timer === 0 && scrollEndTimer === 0 && !hasWork(),
     issues,
     rescan,
+    root: () => root,
     ruleOf: (id) => catalog.get(id),
     setTarget,
     start,

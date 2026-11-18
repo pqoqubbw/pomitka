@@ -108,6 +108,8 @@ const LABELS = `
     <button aria-label="Close dialog" data-expect="label-in-name:certain">Cancel</button>
     <a href="#home" aria-label="Accueil" data-expect="label-in-name:certain">Home</a>
     <button aria-label="Envoyer" data-expect="label-in-name:certain">Submit</button>
+    <a href="#f" aria-label="Follow" style="display:inline-block;overflow:hidden;width:60px;height:20px;white-space:nowrap" data-expect="label-in-name:review">Follow Following</a>
+    <button aria-label="Save" style="overflow:hidden;height:20px;line-height:20px" data-expect="label-in-name:review">Save<br>Saving</button>
     <button aria-labelledby="profile-label" data-expect="label-in-name:certain">Edit</button>
     <span id="profile-label">Profile settings</span>
     <div role="tab" tabindex="0" aria-label="Settings" data-expect="label-in-name:certain">Profile</div>

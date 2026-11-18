@@ -111,7 +111,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         focused: snapshot(nodes),
         mark,
         nodes,
-        provable: provable(el, nodes, ctx.isOwn),
+        provable: provable(el, nodes, ctx.isOwn, ctx.shadowRootOf),
       });
     }
   };

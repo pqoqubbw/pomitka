@@ -16,6 +16,14 @@ type State = {
 
 const RULE_ID = "marquee";
 
+const CONTROLS =
+  'button, input[type="button" i], input[type="checkbox" i], [role="button"], [role="switch"], [role="checkbox"], a[href^="javascript:" i], [onclick]';
+
+const hasControls = (el: Element): boolean =>
+  [...el.ownerDocument.querySelectorAll(CONTROLS)].some(
+    (control) => !el.contains(control)
+  );
+
 const TICK_MS = 1000;
 
 const INTEGER = /^[\t\n\f\r ]*(?<value>[+-]?\d+)/u;
@@ -81,6 +89,14 @@ const reviewOf = (el: Element): Finding | null => {
       ...base,
       data: { kind: "handlers" },
       reason: `${handlers.map((attr) => attr.name).join(", ")} may let people pause it`,
+    };
+  }
+
+  if (hasControls(el)) {
+    return {
+      ...base,
+      data: { kind: "controls" },
+      reason: "a button or link on the page may pause it",
     };
   }
 

@@ -9,6 +9,7 @@ type Running = { stop: () => void };
 const KEY = Symbol.for("pomitka.extension");
 const OWN_ID = "extension";
 const SUMMARY_EVENT = "pomitka:summary";
+const REQUEST_EVENT = "pomitka:request";
 const RECONNECT_MS = 500;
 const IDLE_TIMEOUT_MS = 1000;
 const MAX_COUNT = 99_999;
@@ -18,16 +19,24 @@ const SCOPE: typeof globalThis & { [KEY]?: Running } = globalThis;
 
 const isTop = window === window.top;
 
-const pageCopyOf = (): string | null => {
+type PageCopy = { id: string | null; label: string };
+
+const MARK = /^(?<id>[\w-]{1,64})@(?<version>\d{1,4}\.\d{1,4}\.\d{1,6})$/u;
+
+const pageCopyOf = (): PageCopy | null => {
   for (const host of document.querySelectorAll("pomitka-root")) {
     const mark = host instanceof HTMLElement ? host.dataset.pomitka : undefined;
 
     if (mark === undefined) {
-      return "an older pomitka";
+      return host.shadowRoot === null
+        ? null
+        : { id: null, label: "an older pomitka" };
     }
 
-    if (!mark.startsWith(`${OWN_ID}@`)) {
-      return `pomitka ${mark.slice(mark.indexOf("@") + 1)}`;
+    const parsed = MARK.exec(mark)?.groups;
+
+    if (parsed?.id !== undefined && parsed.id !== OWN_ID) {
+      return { id: parsed.id, label: `pomitka ${parsed.version ?? ""}` };
     }
   }
 
@@ -135,7 +144,7 @@ const run = (): Running => {
   let detach: (() => void) | null = null;
   let port: chrome.runtime.Port | null = null;
   let stopped = false;
-  let pageCopy: string | null = null;
+  let pageCopy: PageCopy | null = null;
   let reconnectTimer = 0;
   let last: Summary = {
     certain: 0,
@@ -156,7 +165,13 @@ const run = (): Running => {
   };
 
   const publish = (next: Partial<Summary>): void => {
-    last = { ...last, ...next, foreignFrames: foreignFrames(), pageCopy };
+    last = {
+      ...last,
+      ...next,
+      foreignFrames: foreignFrames(),
+      pageCopy: pageCopy?.label ?? null,
+    };
+
     post(last);
   };
 
@@ -168,7 +183,10 @@ const run = (): Running => {
     try {
       const detail: unknown = JSON.parse(event.detail);
 
-      if (isRecord(detail)) {
+      if (
+        isRecord(detail) &&
+        (pageCopy?.id === null || detail.id === pageCopy?.id)
+      ) {
         publish({
           certain: clamp(detail.certain),
           checking: detail.checking === true,
@@ -190,26 +208,51 @@ const run = (): Running => {
     }
   };
 
-  const yieldToPage = (copy: string): void => {
+  const yieldToPage = (copy: PageCopy): void => {
     pageCopy = copy;
     detach?.();
     instance?.destroy();
     detach = null;
     instance = null;
     document.addEventListener(SUMMARY_EVENT, onPageSummary);
-    publish({ certain: 0, checking: false, review: 0 });
+    publish({ certain: 0, checking: true, review: 0 });
+    document.dispatchEvent(new CustomEvent(REQUEST_EVENT));
+  };
+
+  const startOwn = async (): Promise<void> => {
+    const level = await storedLevel();
+
+    if (stopped || instance !== null) {
+      return;
+    }
+
+    instance = createPomitka({
+      id: OWN_ID,
+      level,
+      shadowRootOf: shadowRootOf(),
+    });
+
+    detach = attachOverlay(instance);
+    instance.subscribe(onEvent, { replay: true });
+  };
+
+  const resumeOwn = (): void => {
+    pageCopy = null;
+    document.removeEventListener(SUMMARY_EVENT, onPageSummary);
+    publish({ checking: true });
+    void startOwn();
   };
 
   let framesTimer = 0;
   const lifetime = new AbortController();
 
   const watcher = new MutationObserver((records) => {
-    if (pageCopy === null) {
-      const copy = pageCopyOf();
+    const copy = pageCopyOf();
 
-      if (copy !== null) {
-        yieldToPage(copy);
-      }
+    if (pageCopy === null && copy !== null) {
+      yieldToPage(copy);
+    } else if (pageCopy !== null && copy === null) {
+      resumeOwn();
     }
 
     if (isTop && framesTimer === 0 && addsFrame(records)) {
@@ -298,20 +341,7 @@ const run = (): Running => {
     const copy = pageCopyOf();
 
     if (copy === null) {
-      instance = createPomitka({
-        id: OWN_ID,
-        level: await storedLevel(),
-        shadowRootOf: shadowRootOf(),
-      });
-
-      if (stopped) {
-        instance.destroy();
-
-        return;
-      }
-
-      detach = attachOverlay(instance);
-      instance.subscribe(onEvent, { replay: true });
+      await startOwn();
     } else {
       yieldToPage(copy);
     }

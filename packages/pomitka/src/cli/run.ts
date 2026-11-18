@@ -397,15 +397,63 @@ const mainFrameOf = async (session: Session): Promise<string> => {
     : "";
 };
 
+type FrameScan = { key: string; report: Report; settled: boolean };
+
+const treeOrder = async (session: Session): Promise<string[]> => {
+  const tree = await session.cdp
+    .send("Page.getFrameTree", {}, session.sessionId)
+    .catch(ignore);
+  const order: string[] = [];
+
+  const visit = (node: unknown): void => {
+    if (!isRecord(node)) {
+      return;
+    }
+
+    if (isRecord(node.frame) && typeof node.frame.id === "string") {
+      order.push(node.frame.id);
+    }
+
+    if (Array.isArray(node.childFrames)) {
+      for (const child of node.childFrames) {
+        visit(child);
+      }
+    }
+  };
+
+  visit(isRecord(tree) ? tree.frameTree : null);
+
+  return order;
+};
+
+const frameKeyOf = (url: string): string => {
+  try {
+    const parsed = new URL(url);
+
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return url;
+  }
+};
+
 const scanFrames = async (
-  cdp: CdpClient,
+  session: Session,
   frames: readonly FrameContext[]
-): Promise<{ report: Report; settled: boolean }[]> => {
+): Promise<FrameScan[]> => {
+  const order = await treeOrder(session);
+
+  const rank = (frame: FrameContext): number => {
+    const index = order.indexOf(frame.frameId);
+
+    return index === -1 ? order.length : index;
+  };
+
+  const sorted = frames.toSorted((a, b) => rank(a) - rank(b));
   const results = await Promise.all(
-    frames.slice(0, MAX_FRAMES).map(async (frame) => {
+    sorted.map(async (frame) => {
       try {
         return await evaluate(
-          { cdp, sessionId: frame.sessionId },
+          { cdp: session.cdp, sessionId: frame.sessionId },
           FRAME_SCAN,
           frame.contextId
         );
@@ -414,23 +462,31 @@ const scanFrames = async (
       }
     })
   );
+  const seen = new Map<string, number>();
 
-  return results.flatMap((value) =>
-    isRecord(value) && isReport(value.report)
-      ? [{ report: value.report, settled: value.settled === true }]
-      : []
-  );
+  return results
+    .flatMap((value) =>
+      isRecord(value) && isReport(value.report)
+        ? [{ report: value.report, settled: value.settled === true }]
+        : []
+    )
+    .slice(0, MAX_FRAMES)
+    .map((scan) => {
+      const base = frameKeyOf(scan.report.url);
+      const count = (seen.get(base) ?? 0) + 1;
+
+      seen.set(base, count);
+
+      return { ...scan, key: count === 1 ? base : `${base}#${count}` };
+    });
 };
 
-const mergeFrames = (
-  main: Report,
-  frames: readonly { report: Report }[]
-): Report => {
-  const extra = frames.flatMap(({ report }) =>
+const mergeFrames = (main: Report, frames: readonly FrameScan[]): Report => {
+  const extra = frames.flatMap(({ key, report }) =>
     report.issues.map((issue) => ({
       ...issue,
       frame: report.url,
-      id: hash(`${report.url}|${issue.id}`),
+      id: hash(`${key}|${issue.id}`),
     }))
   );
 
@@ -550,7 +606,7 @@ const auditUrl = async (
       probes.length === 0 ? [] : await evaluate(session, guardScript(probes));
     const main = await mainFrameOf(session);
     const children = await scanFrames(
-      cdp,
+      session,
       frames.contexts().filter((frame) => frame.frameId !== main)
     );
 

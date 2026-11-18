@@ -36,5 +36,6 @@ export type {
   PomitkaOptions,
 } from "./instance";
 export type { StartOptions } from "./lens";
+export type { SourceResolver } from "./core/source";
 export type { IssueJson, Report } from "./report/json";
 export { RULES, attachOverlay, createPomitka, start };

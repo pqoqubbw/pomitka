@@ -1,4 +1,4 @@
-import { claim, release } from "./core/registry";
+import { anonymousId, claim, release } from "./core/registry";
 import type { Entry } from "./core/registry";
 import { createChains } from "./core/source";
 import type { SourceResolver } from "./core/source";
@@ -73,8 +73,6 @@ const SETTLE_POLL_MS = 50;
 const SETTLE_TIMEOUT_MS = 10_000;
 const QUIET_FRAMES = 2;
 
-let nextAnonymous = 1;
-
 const isOwnElement = (el: Element): boolean =>
   el.localName.startsWith(OWN_PREFIX);
 
@@ -108,9 +106,7 @@ const createPomitka = (options: PomitkaOptions = {}): Instance => {
     );
   }
 
-  const id = options.id ?? `pomitka-${nextAnonymous}`;
-
-  nextAnonymous += 1;
+  const id = options.id ?? anonymousId();
   const listeners = new Set<Listener>();
   const chains = createChains(options.sources);
   let level: Target = options.level ?? "aa";
@@ -320,7 +316,9 @@ const createPomitka = (options: PomitkaOptions = {}): Instance => {
       chains.clear();
       engine.rescan();
     },
-    root,
+    get root() {
+      return engine.root();
+    },
     ruleOf: engine.ruleOf,
     setLevel,
     settled,

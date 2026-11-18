@@ -7,6 +7,7 @@ type Entry = {
 type Registry = {
   readonly shape: 1;
   readonly entries: Map<string, Entry>;
+  readonly counter: { next: number };
 };
 
 const KEY = Symbol.for("pomitka.registry/1");
@@ -19,7 +20,9 @@ const isRegistry = (value: unknown): value is Registry =>
   "shape" in value &&
   value.shape === 1 &&
   "entries" in value &&
-  value.entries instanceof Map;
+  value.entries instanceof Map &&
+  "counter" in value &&
+  typeof value.counter === "object";
 
 const registry = (): Registry => {
   const current: unknown = SCOPE[KEY];
@@ -29,6 +32,7 @@ const registry = (): Registry => {
   }
 
   const created: Registry = Object.freeze({
+    counter: { next: 1 },
     entries: new Map<string, Entry>(),
     shape: 1,
   });
@@ -65,5 +69,19 @@ const release = (entry: Entry): void => {
 
 const live = (): readonly Entry[] => [...registry().entries.values()];
 
+const anonymousId = (): string => {
+  const { counter, entries } = registry();
+  let id = `pomitka-${counter.next}`;
+
+  while (entries.has(id)) {
+    counter.next += 1;
+    id = `pomitka-${counter.next}`;
+  }
+
+  counter.next += 1;
+
+  return id;
+};
+
 export type { Entry };
-export { claim, live, release };
+export { anonymousId, claim, live, release };

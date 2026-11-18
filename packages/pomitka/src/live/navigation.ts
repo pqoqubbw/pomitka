@@ -4,7 +4,11 @@ type LeaveListener = (kind: Leave) => void;
 
 type LeaveWatch = { stop: () => void };
 
-type OpenHook = { listeners: Set<() => void>; wrappers: WeakSet<object> };
+type OpenHook = {
+  listeners: Set<() => void>;
+  wrappers: WeakSet<object>;
+  restore: (() => void) | null;
+};
 
 const OPEN_KEY = Symbol.for("pomitka.window-open/1");
 
@@ -20,7 +24,11 @@ const openHook = (win: Window): OpenHook => {
     return existing;
   }
 
-  const hook: OpenHook = { listeners: new Set(), wrappers: new WeakSet() };
+  const hook: OpenHook = {
+    listeners: new Set(),
+    restore: null,
+    wrappers: new WeakSet(),
+  };
 
   Object.defineProperty(win, OPEN_KEY, {
     configurable: false,
@@ -49,6 +57,14 @@ const wrapOpen = (win: Window, hook: OpenHook): void => {
 
   hook.wrappers.add(wrapped);
   Reflect.set(win, "open", wrapped);
+
+  hook.restore = () => {
+    if (Reflect.get(win, "open") === wrapped) {
+      Reflect.set(win, "open", original);
+    }
+
+    hook.restore = null;
+  };
 };
 
 const leavesContext = (form: HTMLFormElement, event: SubmitEvent): boolean => {
@@ -131,6 +147,11 @@ const watchLeaving = (win: Window, listener: LeaveListener): LeaveWatch => {
   return {
     stop: () => {
       hook.listeners.delete(onOpen);
+
+      if (hook.listeners.size === 0) {
+        hook.restore?.();
+      }
+
       navigation?.removeEventListener("navigate", onNavigate);
       win.removeEventListener("beforeunload", onUnload, true);
       win.removeEventListener("pagehide", onUnload, true);

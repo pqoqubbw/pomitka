@@ -233,4 +233,19 @@ describe("instances", () => {
       .poll(() => document.querySelectorAll("pomitka-root").length)
       .toBe(1);
   });
+
+  it("gives window.open back when the last instance stops", async () => {
+    document.body.innerHTML = FIXTURE;
+
+    const native = window.open;
+    const instance = createPomitka({});
+
+    await instance.settled();
+
+    expect(window.open).not.toBe(native);
+
+    instance.destroy();
+
+    expect(window.open).toBe(native);
+  });
 });

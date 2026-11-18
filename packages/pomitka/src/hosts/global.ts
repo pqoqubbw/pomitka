@@ -23,11 +23,17 @@ const script = document.currentScript;
 
 const injected = SCOPE.__POMITKA__ ?? {};
 
+Reflect.deleteProperty(SCOPE, "__POMITKA__");
+
 const boot = (): void => {
   const level =
     (injected.level ?? script?.dataset.level) === "aaa" ? "aaa" : undefined;
 
   if (injected.cli === true) {
+    if (SCOPE[CLI_KEY] !== undefined) {
+      return;
+    }
+
     SCOPE[CLI_KEY] = {
       guard,
       instance: start({

@@ -16,7 +16,6 @@
   },
   "background": { "service_worker": "background.js", "type": "module" },
   "permissions": ["activeTab", "scripting", "storage", "contextMenus"],
-  "optional_host_permissions": ["<all_urls>"],
   "commands": {
     "_execute_action": {
       "suggested_key": { "default": "Alt+Shift+P" },

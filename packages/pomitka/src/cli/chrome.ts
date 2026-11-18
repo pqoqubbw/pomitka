@@ -188,7 +188,12 @@ const listDir = (dir: string): string[] => {
 
 const whichOf = (name: string): string | null => {
   const result = spawnSync("which", [name], { encoding: "utf-8" });
-  const found = result.stdout.trim();
+
+  if (result.error !== undefined) {
+    return null;
+  }
+
+  const found = (result.stdout ?? "").trim();
 
   return result.status === 0 && found !== "" ? found : null;
 };
@@ -411,7 +416,7 @@ const spawnBrowser = async (
   }
 
   const exited = new Promise<void>((resolve) => {
-    child.once("exit", () => {
+    child.once("close", () => {
       resolve();
     });
 

@@ -176,7 +176,7 @@ const probesOf = (reports: readonly Report[]): Map<string, Probe[]> => {
 
   for (const report of reports) {
     const probes = report.issues
-      .filter((issue) => issue.tier === "certain")
+      .filter((issue) => issue.tier === "certain" && issue.frame === undefined)
       .map((issue) => ({
         id: issue.id,
         markup: issue.markup,

@@ -121,4 +121,30 @@ describe("shadow dom", () => {
 
     expect(summary(seeing.issues())).toStrictEqual(["name:certain"]);
   });
+
+  it("finds shadow roots that custom elements attach after the first pass", async () => {
+    const tag = `x-late-${Math.random().toString(36).slice(2)}`;
+
+    document.body.innerHTML = `<${tag}></${tag}>`;
+
+    const instance = make({});
+
+    await instance.settled();
+
+    expect(instance.issues()).toHaveLength(0);
+
+    customElements.define(
+      tag,
+      class extends HTMLElement {
+        constructor() {
+          super();
+          this.attachShadow({ mode: "open" }).innerHTML = "<button></button>";
+        }
+      }
+    );
+
+    await expect
+      .poll(() => summary(instance.issues()), { timeout: 4000 })
+      .toStrictEqual(["name:certain"]);
+  });
 });

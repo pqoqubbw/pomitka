@@ -47,6 +47,7 @@ type RuleContext = {
   doc: Document;
   win: Window;
   byId: (el: Element, id: string) => Element | null;
+  shadowRootOf: (el: Element) => ShadowRoot | null;
   isOwn: (el: Element) => boolean;
   passthrough: ReadonlySet<Element>;
   pass: <T>(key: string, create: () => T) => T;

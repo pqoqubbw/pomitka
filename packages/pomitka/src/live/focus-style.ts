@@ -156,12 +156,23 @@ const hostSet = (): WeakSet<Element> | null => {
   return current instanceof WeakSet ? current : null;
 };
 
-const isHost = (node: Element, isOwn: (el: Element) => boolean): boolean =>
+type ShadowOf = (el: Element) => ShadowRoot | null;
+
+const isHost = (
+  node: Element,
+  isOwn: (el: Element) => boolean,
+  shadowOf: ShadowOf
+): boolean =>
   node.shadowRoot !== null ||
+  shadowOf(node) !== null ||
   (hostSet()?.has(node) ?? false) ||
   (node.localName.includes("-") && !isOwn(node));
 
-const isPlain = (el: Element, isOwn: (el: Element) => boolean): boolean => {
+const isPlain = (
+  el: Element,
+  isOwn: (el: Element) => boolean,
+  shadowOf: ShadowOf
+): boolean => {
   if (
     el.getRootNode() !== document ||
     NATIVE_UI.has(el.localName) ||
@@ -171,7 +182,7 @@ const isPlain = (el: Element, isOwn: (el: Element) => boolean): boolean => {
   }
 
   for (let node: Element | null = el; node; node = node.parentElement) {
-    if (isHost(node, isOwn)) {
+    if (isHost(node, isOwn, shadowOf)) {
       return false;
     }
   }
@@ -228,8 +239,9 @@ const reachOf = (nodes: readonly Element[]): Reach => ({
 const provable = (
   el: Element,
   nodes: readonly Element[],
-  isOwn: (el: Element) => boolean
-): boolean => isPlain(el, isOwn) && focusRulesStayIn(reachOf(nodes));
+  isOwn: (el: Element) => boolean,
+  shadowOf: ShadowOf = (node) => node.shadowRoot
+): boolean => isPlain(el, isOwn, shadowOf) && focusRulesStayIn(reachOf(nodes));
 
 const ownNode = (node: Node, isOwn: (el: Element) => boolean): boolean => {
   const el = node instanceof Element ? node : node.parentElement;

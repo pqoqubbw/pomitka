@@ -380,6 +380,27 @@ describe("structure rules, batch 2", () => {
   );
 
   it(
+    "sends a marquee to review when the page has a control that may pause it",
+    async () => {
+      document.body.innerHTML =
+        '<section><marquee>ticker text</marquee><button type="button">pause</button></section>';
+
+      const live = await audit("aa", [marquee]);
+      const el = document.querySelector<HTMLElement>("marquee");
+
+      engine = live;
+
+      await expect
+        .poll(() => (el ? keysOf(live, el) : []), {
+          interval: 250,
+          timeout: MARQUEE_WAIT_MS,
+        })
+        .toStrictEqual(["marquee::review"]);
+    },
+    MARQUEE_WAIT_MS + 5000
+  );
+
+  it(
     "clears a marquee once it stops",
     async () => {
       document.body.innerHTML =
