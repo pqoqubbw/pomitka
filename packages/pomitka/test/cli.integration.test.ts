@@ -46,6 +46,39 @@ const HIDDEN = page(
   '<p aria-hidden="true" style="color:#ccc;background:#fff;font-size:16px">faint words in a paragraph</p><div>odd</div>'
 );
 
+const ESCAPE =
+  '<slot></slot><div style="position:absolute;left:0;top:0;width:160px;height:22px;background:#eee"></div>';
+
+const overlapPage = (
+  box: string,
+  script = ""
+): string => `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>overlap</title>
+<style>
+  main { display: flex; flex-wrap: wrap; gap: 4px; margin-right: 240px; }
+  .low { color: #bbb; background: #fff; font: 12px/1.2 sans-serif; }
+  .f { display: inline-block; width: 20px; height: 10px; }
+  .box { position: fixed; left: 1060px; top: 200px; display: flex; }
+  .host { width: 6px; }
+</style></head><body><main id="m"></main>
+<div class="box">${box}<span class="low">faint covered</span></div>
+<script>
+  let markup = "";
+  for (let i = 0; i < 30; i += 1) markup += '<span class="low">aa</span>';
+  markup += '<i class="f"></i>'.repeat(20000);
+  document.getElementById("m").innerHTML = markup;
+  ${script}
+</script></body></html>`;
+
+const OVERLAPS: Record<string, string> = {
+  "/closed": overlapPage(
+    '<div class="host" id="closed"><i>x</i></div>',
+    `document.getElementById("closed").attachShadow({ mode: "closed" }).innerHTML = '${ESCAPE}';`
+  ),
+  "/declared": overlapPage(
+    `<div class="host"><template shadowrootmode="closed">${ESCAPE}</template><i>x</i></div>`
+  ),
+};
+
 const CWD = mkdtempSync(path.join(tmpdir(), "pomitka-cli-"));
 
 const state: {
@@ -291,6 +324,77 @@ describe("pomitka cli", () => {
         json: (JSON.parse(again.stdout) as { hidden: unknown[] }).hidden.length,
         summary: rechecked.stdout.includes("1 hidden instead of fixed"),
       }).toStrictEqual({ fixed: [true, false], json: 1, summary: true });
+    },
+    TIMEOUT_MS
+  );
+});
+
+describe("pomitka cli overlaps", () => {
+  it(
+    "keeps text under a closed shadow overlay out of certain",
+    async () => {
+      const server = createServer((request, response) => {
+        response.setHeader("content-type", "text/html");
+        response.end(OVERLAPS[request.url ?? ""] ?? "");
+      });
+
+      await new Promise<void>((resolve) => {
+        server.listen(0, "127.0.0.1", resolve);
+      });
+
+      const address = server.address();
+      const port =
+        typeof address === "object" && address !== null ? address.port : 0;
+      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-overlap-"));
+
+      try {
+        const checked = await runCli(
+          [
+            "check",
+            "--json",
+            "--all",
+            `http://127.0.0.1:${port}/closed`,
+            `http://127.0.0.1:${port}/declared`,
+          ],
+          cwd
+        );
+        const doc = JSON.parse(checked.stdout) as {
+          reports: {
+            issues: {
+              rule: string;
+              tier: string;
+              reason?: string;
+              text: string;
+            }[];
+          }[];
+        };
+
+        expect(
+          doc.reports.map((report) => {
+            const contrast = report.issues.filter(
+              (issue) => issue.rule === "contrast"
+            );
+            const covered = contrast.find(
+              (issue) => issue.text === "faint covered"
+            );
+
+            return {
+              certain: contrast.filter((issue) => issue.tier === "certain")
+                .length,
+              covered: `${covered?.tier ?? "none"} ${covered?.reason ?? ""}`,
+            };
+          })
+        ).toStrictEqual([
+          { certain: 30, covered: "review another element overlaps it" },
+          { certain: 30, covered: "review another element overlaps it" },
+        ]);
+      } finally {
+        await new Promise<void>((resolve) => {
+          server.close(() => {
+            resolve();
+          });
+        });
+      }
     },
     TIMEOUT_MS
   );
