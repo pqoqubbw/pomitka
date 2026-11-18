@@ -10,14 +10,30 @@ pomitka checks the running app in headless Chrome and reports problems in two ti
 ## Loop
 
 1. Start the dev server if it isn't running. If the project has `pomitka.config.json`, the URLs come from there. Otherwise pass them: `npx pomitka check http://localhost:3000/ http://localhost:3000/settings`.
-2. Run `npx pomitka check` and read each line: the rule, what is wrong, the component or element, and a CSS selector that finds the element. Issues inside an iframe end with `in frame <url>`; the selector is relative to that frame's document.
+2. Run `npx pomitka check`. stdout has one block per URL, then one summary line such as `3 certain issues, 2 to review (add --all), 1 url`. Each finding line starts with `✗` (certain) or `?` (review), then the rule, what is wrong, the component or element, and a CSS selector that finds the element. Issues inside an iframe end with `in frame <url>`, and the selector is relative to that frame's document. Progress and the `next:` command go to stderr.
 3. Fix the source, not the DOM. Find the component with the selector and the component name, then change the JSX, template or stylesheet.
-4. Run `npx pomitka verify`. It reruns the same pages and lists what is fixed, what is still there and what is new.
+4. Run `npx pomitka verify`. It reruns the same pages and prints only the sections that have entries: fixed, still, new, unstable, hidden, removed.
 5. Repeat until `verify` exits 0. Stop after five rounds and report what is left and why.
 
-`check` and `verify` list a finding under `hidden` when it went away only because its element was hidden: aria-hidden, inert, display, visibility, opacity, a 1px size or clip, a position off the page, font-size 0, transparent text, or a new `role="presentation"` or `tabindex="-1"`. That is not a fix, and both commands keep failing until the hiding is undone. If the element really is decorative, say so to the user; only they clear the list by deleting `.pomitka/hidden.json`. Findings under `removed` went away with their element; make sure the element was meant to go.
+`check` and `verify` list a finding under `hidden` when it went away only because its element was hidden: aria-hidden, inert, display, visibility, opacity, a 1px size or clip, a position off the page, font-size 0, transparent text, or a new `role="presentation"` or `tabindex="-1"`. That is not a fix. The summary then says `1 hidden instead of fixed`, and both commands keep failing until the hiding is undone. If the element really is decorative, say so to the user; only they clear the list by deleting `.pomitka/hidden.json`. Findings under `removed` went away with their element; make sure the element was meant to go.
 
-Add `--level aaa` when the user asks for AAA. `--json` prints the full report, with the fix text and code for each issue.
+Add `--level aaa` when the user asks for AAA. A path such as `/pricing` or `about.html` joins the `base` from the config. `--limit 20` caps the lines per URL when a page has many findings; `.pomitka/last.json` always has all of them.
+
+A URL that fails to load prints `✗ couldn't load /404: http 404` in its own block. The other URLs are still checked.
+
+## JSON
+
+`--json` prints one JSON document on stdout, schema `pomitka/1`. Read these fields instead of parsing text:
+
+- `exit`: the exit code of the run.
+- `complete`: false when a page did not settle or failed. Never report a run as clean when it is false.
+- `summary`: `{ certain, review, hidden, urls, failed }`.
+- `reports[]`: one report per URL with `status` (`ok`, `failed` or `incomplete`), `issues` with the fix text and code, and `error: { reason, message }` when it failed. `truncated: true` means `--limit` cut the issues.
+- `hidden[]`: findings hidden instead of fixed, with `how`.
+
+`verify --json` returns `fixed`, `still`, `new`, `unstable`, `hidden`, `removed` and `failed` lists of `{ url, issue }`, plus `exit`, `complete` and `summary`.
+
+An error before any report prints one line on stderr: `{"error":{"reason","message","next"}}`. `reason` is one of `usage`, `config`, `action_required`, `no_browser`, `page_error`, `browser_error` or `install_error`. Run the `next` command when there is one.
 
 ## How to fix
 
@@ -42,8 +58,10 @@ Add `--level aaa` when the user asks for AAA. `--json` prints the full report, w
 ## Exit codes
 
 - 0: no certain issues.
-- 1: certain issues remain.
-- 2: wrong arguments or no URLs.
-- 3: the page or the build failed. Fix the error it prints first.
-- 4: no Chrome found. It prints how to install one.
-- 5: the check didn't finish. Run it again.
+- 1: certain issues remain, or a finding was hidden instead of fixed.
+- 2: wrong arguments, no URLs, a broken `pomitka.config.json`, or `init` without `--yes`.
+- 3: a page, the build or the install failed. Fix the error it prints first. The other URLs were still checked.
+- 4: no usable Chrome. It prints how to install one. A `CHROME_PATH` that points nowhere also exits 4.
+- 5: a page did not settle, and the summary starts with `incomplete:`. Run the check again.
+
+`init` asks before it writes. In an agent or a pipe it refuses with exit 2 unless you pass `--yes`.
