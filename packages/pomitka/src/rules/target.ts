@@ -34,7 +34,7 @@ type Equivalents = {
   names: Map<string, Entry[]>;
 };
 
-type Step = Generator<undefined, undefined, undefined>;
+type Step = Generator<number | undefined, undefined, undefined>;
 
 const TARGETS =
   'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="slider"]';
@@ -61,6 +61,7 @@ const NATIVE_BOX = new Set(["checkbox", "radio"]);
 const NATIVE_FACE = new Set(["button", "submit", "reset", "color", "file"]);
 
 const AA_SIZE = 24;
+const DECIDE_WEIGHT = 32;
 const AAA_SIZE = 44;
 const CELL = 48;
 const ROUND = 0.05;
@@ -116,6 +117,8 @@ const frameOf = (
 };
 
 type Reading = {
+  hits: number;
+  blocks: Map<Element, boolean>;
   frames: Map<Element, Element | null>;
   clips: Map<Element, DOMRect | null>;
   width: number;
@@ -219,6 +222,8 @@ const readEntry = (
   const frame = frameOf(el, reading.frames);
 
   if (visible) {
+    reading.hits += 1;
+
     const hit = firstHit(cx, cy, ctx);
 
     if (hit === null || (hit !== el && !el.contains(hit))) {
@@ -319,17 +324,7 @@ const blockOf = (el: Element): Element | null => {
   return block;
 };
 
-const inlineInText = (el: Element): boolean => {
-  if (!INLINE.has(getComputedStyle(el).display)) {
-    return false;
-  }
-
-  const block = blockOf(el);
-
-  if (!block) {
-    return false;
-  }
-
+const blockHasText = (block: Element): boolean => {
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
   let length = 0;
 
@@ -341,10 +336,38 @@ const inlineInText = (el: Element): boolean => {
       length += (node.textContent ?? "")
         .replaceAll(WHITESPACE, " ")
         .trim().length;
+
+      if (length >= TEXT_MIN) {
+        return true;
+      }
     }
   }
 
-  return length >= TEXT_MIN;
+  return false;
+};
+
+const inlineInText = (el: Element, blocks: Map<Element, boolean>): boolean => {
+  if (!INLINE.has(getComputedStyle(el).display)) {
+    return false;
+  }
+
+  const block = blockOf(el);
+
+  if (!block) {
+    return false;
+  }
+
+  const known = blocks.get(block);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const found = blockHasText(block);
+
+  blocks.set(block, found);
+
+  return found;
 };
 
 const nativeDefault = (t: Entry): boolean =>
@@ -414,9 +437,9 @@ const buildEquivalents = function* buildEquivalents(
       if (!theirs.unsure && theirs.name !== "") {
         push(out.names, theirs.name.toLowerCase(), other);
       }
-
-      yield;
     }
+
+    yield;
   }
 };
 
@@ -479,7 +502,8 @@ const decide = (
   t: Entry,
   index: Equivalents,
   conflict: Entry | null,
-  aaa: boolean
+  aaa: boolean,
+  blocks: Map<Element, boolean>
 ): Finding | null => {
   const limit = aaa ? AAA_SIZE : AA_SIZE;
   const data: Data = {
@@ -506,7 +530,7 @@ const decide = (
     tier: "review",
   });
 
-  if (inlineInText(t.el) || nativeDefault(t)) {
+  if (inlineInText(t.el, blocks) || nativeDefault(t)) {
     return null;
   }
 
@@ -530,26 +554,30 @@ const isTarget = (el: Element): boolean =>
 const steps = function* steps(
   root: Element,
   ctx: RuleContext
-): Generator<undefined, Finding[], undefined> {
+): Generator<number | undefined, Finding[], undefined> {
   const reading: Reading = {
+    blocks: new Map(),
     clips: new Map(),
     frames: new Map(),
     height: document.documentElement.scrollHeight,
+    hits: 0,
     width: document.documentElement.scrollWidth,
   };
   const entries: Entry[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
 
   for (let el = walker.nextNode(); el; el = walker.nextNode()) {
+    const { hits } = reading;
+
     if (el instanceof Element && isTarget(el)) {
       const entry = readEntry(el, reading, ctx);
 
       if (entry) {
         entries.push(entry);
       }
-
-      yield;
     }
+
+    yield reading.hits > hits ? DECIDE_WEIGHT : undefined;
   }
 
   const grid: Grid = new Map();
@@ -560,7 +588,7 @@ const steps = function* steps(
 
   const indexFor = function* indexFor(
     limit: number
-  ): Generator<undefined, Equivalents, undefined> {
+  ): Generator<number | undefined, Equivalents, undefined> {
     const known = indexes.get(limit);
 
     if (known) {
@@ -576,29 +604,52 @@ const steps = function* steps(
   };
 
   for (const t of entries) {
+    yield;
+
     let finding: Finding | null = null;
+    let decided = false;
 
     if (under(t, AA_SIZE)) {
       const conflict = conflictOf(t, grid);
 
       if (conflict) {
-        finding = decide(t, yield* indexFor(AA_SIZE), conflict, false);
+        decided = true;
+
+        finding = decide(
+          t,
+          yield* indexFor(AA_SIZE),
+          conflict,
+          false,
+          reading.blocks
+        );
 
         if (finding === null) {
+          yield DECIDE_WEIGHT;
+
           continue;
         }
       }
     }
 
     if (finding === null && ctx.target === "aaa" && under(t, AAA_SIZE)) {
-      finding = decide(t, yield* indexFor(AAA_SIZE), null, true);
+      decided = true;
+
+      finding = decide(
+        t,
+        yield* indexFor(AAA_SIZE),
+        null,
+        true,
+        reading.blocks
+      );
     }
 
     if (finding) {
       out.push({ ...finding, node: t.el });
     }
 
-    yield;
+    if (decided) {
+      yield DECIDE_WEIGHT;
+    }
   }
 
   return out;

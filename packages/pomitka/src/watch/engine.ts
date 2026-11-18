@@ -1203,7 +1203,7 @@ const createEngine = (options: EngineOptions): Engine => {
           return step.value;
         }
 
-        if (slicer.due()) {
+        if (slicer.due(step.value ?? 1)) {
           await pauseWork();
 
           if (stopped || (strict && changedSince(epoch, since))) {

@@ -76,7 +76,7 @@ type Rule = {
   steps?: (
     root: Element,
     ctx: RuleContext
-  ) => Generator<undefined, Finding[], undefined>;
+  ) => Generator<number | undefined, Finding[], undefined>;
   watch?: (ctx: LiveContext) => () => void;
   confirm?: (el: Element, ctx: RuleContext) => boolean | null;
   headline?: (issue: Issue) => string;
