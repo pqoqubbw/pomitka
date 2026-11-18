@@ -1,0 +1,135 @@
+import { describe } from "../core/dom";
+import type {
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
+
+const RULE_ID = "reflow";
+
+const MAX_WIDTH = 320;
+
+const SLACK = 1;
+
+const EXEMPT =
+  'table, pre, code, canvas, img, video, map, svg, iframe, [role="grid"], [role="treegrid"], [role="table"]';
+
+const CLIPPING = new Set(["auto", "scroll", "hidden", "clip"]);
+
+const SKIP = new Set(["script", "style", "template", "head", "noscript"]);
+
+const exempt = (el: Element, ctx: RuleContext): boolean => {
+  if (el.closest(EXEMPT) !== null) {
+    return true;
+  }
+
+  for (
+    let node = el.parentElement;
+    node && node !== ctx.doc.body && node !== ctx.doc.documentElement;
+    node = node.parentElement
+  ) {
+    if (CLIPPING.has(getComputedStyle(node).overflowX)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const widest = (root: Element, ctx: RuleContext, limit: number) => {
+  let best: { el: Element; width: number; right: number } | null = null;
+  const { scrollX } = ctx.win;
+
+  for (const el of root.querySelectorAll("*")) {
+    if (SKIP.has(el.localName) || ctx.isOwn(el)) {
+      continue;
+    }
+
+    const rect = el.getBoundingClientRect();
+    const right = rect.right + scrollX;
+
+    if (
+      rect.width > 0 &&
+      right > limit + SLACK &&
+      (best === null || rect.width > best.width) &&
+      getComputedStyle(el).position !== "fixed" &&
+      !exempt(el, ctx)
+    ) {
+      best = { el, right, width: rect.width };
+    }
+  }
+
+  return best;
+};
+
+const check = (root: Element, ctx: RuleContext): Finding | null => {
+  if (ctx.win.innerWidth > MAX_WIDTH) {
+    return null;
+  }
+
+  const scroller = ctx.doc.scrollingElement ?? ctx.doc.documentElement;
+  const limit = scroller.clientWidth;
+
+  if (scroller.scrollWidth <= limit + SLACK) {
+    return null;
+  }
+
+  const found = widest(root, ctx, limit);
+
+  if (found === null) {
+    return null;
+  }
+
+  return {
+    data: {
+      viewport: limit,
+      where: describe(found.el),
+      width: Math.round(found.width),
+    },
+    node: found.el,
+    reason: "the page scrolls sideways at 320 px",
+    rule: RULE_ID,
+    tier: "review",
+  };
+};
+
+const headline = (): string => "page scrolls sideways on a narrow screen";
+
+const value = (issue: Issue): string => `${issue.data?.width} px wide`;
+
+const fix = (): Fix => ({
+  code: "max-width: 100%;",
+  text: "let this element shrink or wrap at 320 px, for example with max-width, flex-wrap or overflow-wrap",
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["viewport", `${issue.data?.viewport} px`],
+    ["element", String(issue.data?.where)],
+    ["width", `${issue.data?.width} px`],
+  ],
+});
+
+const reflow: Rule = {
+  check,
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "page",
+    help: "at 320 px wide, which is 400% zoom on a laptop, content should fit without scrolling sideways.",
+    id: RULE_ID,
+    label: "reflow",
+    level: "aa",
+    title: "content does not reflow at 320 px",
+    wcag: "1.4.10",
+  },
+  scope: "page",
+  value,
+};
+
+export { reflow };
