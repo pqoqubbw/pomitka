@@ -37,7 +37,14 @@ const whoOf = (issue: IssueJson): string =>
     : oneLine(issue.element);
 
 const lineOf = (issue: IssueJson): string =>
-  [issue.rule, oneLine(issue.headline), whoOf(issue), issue.selector].join(GAP);
+  [
+    issue.rule,
+    oneLine(issue.headline),
+    whoOf(issue),
+    issue.frame === undefined
+      ? issue.selector
+      : `${issue.selector} in frame ${issue.frame}`,
+  ].join(GAP);
 
 const certainOf = (reports: readonly Report[]): number =>
   reports.reduce((sum, report) => sum + report.counts.certain, 0);

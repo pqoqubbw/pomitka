@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import type { Hiding, Probe as GuardProbe } from "../report/guard";
+import { hash } from "../report/json";
 import type { Report } from "../report/json";
 import { isRecord } from "./cdp";
 import type { CdpClient } from "./cdp";
@@ -18,6 +19,7 @@ const RETRY_STEP_MS = 500;
 const LOAD_TIMEOUT_MS = 30_000;
 const HTTP_ERROR_STATUS = 400;
 const OVERLAY_DELAY_MS = 400;
+const MAX_FRAMES = 20;
 const VIEWPORT = { height: 800, width: 1280 };
 
 const REFUSED = /ERR_CONNECTION_REFUSED/u;
@@ -134,11 +136,17 @@ const scriptOf = (level: Level): string => {
 
 const evaluate = async (
   { cdp, sessionId }: Session,
-  expression: string
+  expression: string,
+  contextId?: number
 ): Promise<unknown> => {
   const response = await cdp.send(
     "Runtime.evaluate",
-    { awaitPromise: true, expression, returnByValue: true },
+    {
+      awaitPromise: true,
+      expression,
+      returnByValue: true,
+      ...(contextId === undefined ? {} : { contextId }),
+    },
     sessionId
   );
 
@@ -259,6 +267,180 @@ const navigate = async (
   }
 };
 
+type FrameContext = { sessionId: string; contextId: number; frameId: string };
+
+type Frames = {
+  contexts: () => FrameContext[];
+  stop: () => void;
+};
+
+const frameTracker = (
+  cdp: CdpClient,
+  sessionId: string,
+  script: string
+): Frames => {
+  const sessions = new Set([sessionId]);
+  const contexts = new Map<string, FrameContext>();
+
+  const prepare = async (child: string): Promise<void> => {
+    await cdp.send("Page.enable", {}, child).catch(ignore);
+
+    await cdp
+      .send("Page.addScriptToEvaluateOnNewDocument", { source: script }, child)
+      .catch(ignore);
+
+    await cdp.send("Runtime.enable", {}, child).catch(ignore);
+
+    await cdp
+      .send(
+        "Target.setAutoAttach",
+        { autoAttach: true, flatten: true, waitForDebuggerOnStart: true },
+        child
+      )
+      .catch(ignore);
+
+    await cdp.send("Runtime.runIfWaitingForDebugger", {}, child).catch(ignore);
+  };
+
+  const offs = [
+    cdp.on("Runtime.executionContextCreated", (params, from) => {
+      if (from === undefined || !sessions.has(from) || !isRecord(params)) {
+        return;
+      }
+
+      const { context } = params;
+
+      if (
+        isRecord(context) &&
+        typeof context.id === "number" &&
+        isRecord(context.auxData) &&
+        context.auxData.isDefault === true &&
+        typeof context.auxData.frameId === "string"
+      ) {
+        contexts.set(`${from}:${context.id}`, {
+          contextId: context.id,
+          frameId: context.auxData.frameId,
+          sessionId: from,
+        });
+      }
+    }),
+    cdp.on("Runtime.executionContextDestroyed", (params, from) => {
+      if (isRecord(params)) {
+        contexts.delete(`${from ?? ""}:${String(params.executionContextId)}`);
+      }
+    }),
+    cdp.on("Runtime.executionContextsCleared", (_params, from) => {
+      for (const [key, entry] of contexts) {
+        if (entry.sessionId === from) {
+          contexts.delete(key);
+        }
+      }
+    }),
+    cdp.on("Target.attachedToTarget", (params, from) => {
+      if (
+        from === undefined ||
+        !sessions.has(from) ||
+        !isRecord(params) ||
+        typeof params.sessionId !== "string" ||
+        !isRecord(params.targetInfo)
+      ) {
+        return;
+      }
+
+      const child = params.sessionId;
+
+      if (params.targetInfo.type === "iframe") {
+        sessions.add(child);
+        void prepare(child);
+      } else {
+        void cdp
+          .send("Runtime.runIfWaitingForDebugger", {}, child)
+          .catch(ignore);
+      }
+    }),
+  ];
+
+  return {
+    contexts: () => [...contexts.values()],
+    stop: () => {
+      for (const off of offs) {
+        off();
+      }
+    },
+  };
+};
+
+const mainFrameOf = async (session: Session): Promise<string> => {
+  const tree = await session.cdp.send(
+    "Page.getFrameTree",
+    {},
+    session.sessionId
+  );
+
+  return isRecord(tree) &&
+    isRecord(tree.frameTree) &&
+    isRecord(tree.frameTree.frame) &&
+    typeof tree.frameTree.frame.id === "string"
+    ? tree.frameTree.frame.id
+    : "";
+};
+
+const scanFrames = async (
+  cdp: CdpClient,
+  frames: readonly FrameContext[]
+): Promise<{ report: Report; settled: boolean }[]> => {
+  const results = await Promise.all(
+    frames.slice(0, MAX_FRAMES).map(async (frame) => {
+      try {
+        return await evaluate(
+          { cdp, sessionId: frame.sessionId },
+          SCAN,
+          frame.contextId
+        );
+      } catch {
+        return null;
+      }
+    })
+  );
+
+  return results.flatMap((value) =>
+    isRecord(value) && isReport(value.report)
+      ? [{ report: value.report, settled: value.settled === true }]
+      : []
+  );
+};
+
+const mergeFrames = (
+  main: Report,
+  frames: readonly { report: Report }[]
+): Report => {
+  const extra = frames.flatMap(({ report }) =>
+    report.issues.map((issue) => ({
+      ...issue,
+      frame: report.url,
+      id: hash(`${report.url}|${issue.id}`),
+    }))
+  );
+
+  if (extra.length === 0) {
+    return main;
+  }
+
+  const issues = [...main.issues, ...extra];
+
+  return {
+    ...main,
+    counts: {
+      certain: issues.filter((issue) => issue.tier === "certain").length,
+      review: issues.filter((issue) => issue.tier === "review").length,
+    },
+    issues,
+    unchecked:
+      main.unchecked +
+      frames.reduce((sum, frame) => sum + frame.report.unchecked, 0),
+  };
+};
+
 const openSession = async (
   cdp: CdpClient
 ): Promise<Session & { id: string }> => {
@@ -301,9 +483,18 @@ const auditUrl = async (
     }
   });
 
+  const frames = frameTracker(cdp, sessionId, script);
+
   try {
     await cdp.send("Page.enable", {}, sessionId);
     await cdp.send("Network.enable", {}, sessionId);
+    await cdp.send("Runtime.enable", {}, sessionId);
+
+    await cdp.send(
+      "Target.setAutoAttach",
+      { autoAttach: true, flatten: true, waitForDebuggerOnStart: true },
+      sessionId
+    );
 
     await cdp.send(
       "Emulation.setDeviceMetricsOverride",
@@ -345,16 +536,23 @@ const auditUrl = async (
 
     const hidden =
       probes.length === 0 ? [] : await evaluate(session, guardScript(probes));
+    const main = await mainFrameOf(session);
+    const children = await scanFrames(
+      cdp,
+      frames.contexts().filter((frame) => frame.frameId !== main)
+    );
 
     return {
-      complete: scanned.settled === true,
+      complete:
+        scanned.settled === true && children.every((child) => child.settled),
       hidden: Array.isArray(hidden)
         ? hidden.filter((item) => isHiding(item))
         : [],
-      report: scanned.report,
+      report: mergeFrames(scanned.report, children),
     };
   } finally {
     off();
+    frames.stop();
 
     await cdp
       .send("Target.closeTarget", { targetId: session.id })

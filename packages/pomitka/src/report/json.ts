@@ -20,6 +20,7 @@ type IssueJson = {
   component: string[];
   rect: { x: number; y: number; width: number; height: number };
   fix: { text: string; code?: string };
+  frame?: string;
 };
 
 type Report = {

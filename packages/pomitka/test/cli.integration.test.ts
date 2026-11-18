@@ -174,3 +174,69 @@ describe("pomitka cli", () => {
     TIMEOUT_MS
   );
 });
+
+const INNER = page("<button></button>");
+
+const serveFrames = async (
+  routes: Record<string, string>
+): Promise<{ server: Server; port: number }> => {
+  const server = createServer((request, response) => {
+    response.setHeader("content-type", "text/html");
+    response.end(routes[request.url ?? "/"] ?? INNER);
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+
+  const address = server.address();
+
+  return {
+    port: typeof address === "object" && address !== null ? address.port : 0,
+    server,
+  };
+};
+
+describe("pomitka cli with frames", () => {
+  it(
+    "checks same-origin and cross-site frames and names the frame",
+    async () => {
+      const other = await serveFrames({});
+      const outer = await serveFrames({
+        "/": page(
+          `<iframe src="/inner" title="same"></iframe><iframe src="http://localhost:${other.port}/inner" title="other"></iframe>`
+        ),
+      });
+
+      try {
+        const checked = await runCli(
+          ["check", "--json", `http://127.0.0.1:${outer.port}/`],
+          mkdtempSync(path.join(tmpdir(), "pomitka-frames-"))
+        );
+        const [report] = JSON.parse(checked.stdout) as {
+          issues: { rule: string; frame?: string }[];
+        }[];
+        const frames = (report?.issues ?? [])
+          .filter((issue) => issue.rule === "name")
+          .map((issue) => new URL(issue.frame ?? "about:blank").host)
+          .toSorted();
+
+        expect(frames).toStrictEqual([
+          `127.0.0.1:${outer.port}`,
+          `localhost:${other.port}`,
+        ]);
+      } finally {
+        await Promise.all(
+          [outer.server, other.server].map(async (server) => {
+            await new Promise<void>((resolve) => {
+              server.close(() => {
+                resolve();
+              });
+            });
+          })
+        );
+      }
+    },
+    TIMEOUT_MS
+  );
+});

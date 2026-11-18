@@ -160,6 +160,21 @@ const attachOverlay = (instance: Instance): (() => void) => {
     return true;
   };
 
+  const lift = (): void => {
+    queueMicrotask(() => {
+      if (host.isConnected) {
+        host.hidePopover();
+        host.showPopover();
+      }
+    });
+  };
+
+  const onFullscreen = (): void => {
+    if (canRaise()) {
+      lift();
+    }
+  };
+
   const raise = (event: Event): void => {
     if (
       isOwnTarget(event.target) ||
@@ -170,12 +185,7 @@ const attachOverlay = (instance: Instance): (() => void) => {
       return;
     }
 
-    queueMicrotask(() => {
-      if (host.isConnected) {
-        host.hidePopover();
-        host.showPopover();
-      }
-    });
+    lift();
   };
 
   let unsubscribe: (() => void) | null = null;
@@ -186,6 +196,7 @@ const attachOverlay = (instance: Instance): (() => void) => {
     overlay.destroy();
     window.clearTimeout(freshTimer);
     document.removeEventListener("toggle", raise, true);
+    document.removeEventListener("fullscreenchange", onFullscreen);
     document.removeEventListener("click", onPick, true);
     host.remove();
   };
@@ -201,6 +212,7 @@ const attachOverlay = (instance: Instance): (() => void) => {
   });
 
   document.addEventListener("toggle", raise, true);
+  document.addEventListener("fullscreenchange", onFullscreen);
   document.addEventListener("click", onPick, true);
   sync();
 
