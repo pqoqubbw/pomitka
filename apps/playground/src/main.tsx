@@ -1,6 +1,6 @@
+import { Pomitka } from "pomitka/react";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { Virka } from "virka/react";
 
 import { App } from "./app";
 
@@ -15,7 +15,7 @@ if (root) {
   createRoot(root).render(
     <StrictMode>
       <App />
-      {location.search.includes("off") ? null : <Virka level={LEVEL} />}
+      {location.search.includes("off") ? null : <Pomitka level={LEVEL} />}
     </StrictMode>
   );
 }

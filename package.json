@@ -1,10 +1,10 @@
 {
-  "name": "virka-monorepo",
+  "name": "pomitka-monorepo",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "pnpm --filter playground dev",
-    "build": "pnpm --filter virka build",
+    "build": "pnpm --filter pomitka build",
     "check": "ultracite check",
     "fix": "ultracite fix",
     "type": "tsc -p tsconfig.json && pnpm -r type",

@@ -1,0 +1,62 @@
+{
+  "name": "pomitka",
+  "version": "0.0.0",
+  "description": "Accessibility checker that runs inside your app in development and outlines contrast and aria problems on the live page.",
+  "keywords": [
+    "a11y",
+    "accessibility",
+    "aria",
+    "contrast",
+    "wcag"
+  ],
+  "homepage": "https://pomitka.dev",
+  "license": "MIT",
+  "bin": {
+    "pomitka": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "skills"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "./dist/pomitka.iife.js"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "production": "./dist/production.js",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "production": "./dist/react-noop.js",
+      "default": "./dist/react.js"
+    },
+    "./global": "./dist/pomitka.iife.js",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "type": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "chrome-launcher": "1.2.3"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "react": "catalog:",
+    "tsdown": "catalog:",
+    "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "react": ">=18.2"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
+}

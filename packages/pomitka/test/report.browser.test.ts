@@ -1,0 +1,94 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { start } from "../src";
+import type { Pomitka } from "../src";
+import { ariaAttr } from "../src/rules/aria-attr";
+import { contrast } from "../src/rules/contrast";
+import { name } from "../src/rules/name";
+import { role } from "../src/rules/role";
+
+const RULES = [contrast, role, ariaAttr, name];
+
+const FIXTURE = `
+  <main id="app">
+    <ul>
+      <li><div role="buton">x</div></li>
+      <li><div role="buton">y</div></li>
+    </ul>
+    <p style="color: rgb(170 170 170)">faint text on white</p>
+    <input aria-labell="x" value="secret" />
+  </main>
+`;
+
+const run = async (): Promise<Pomitka> => {
+  document.body.innerHTML = FIXTURE;
+
+  const pomitka = start({ rules: RULES });
+
+  await expect(pomitka.settled()).resolves.toBeTruthy();
+
+  return pomitka;
+};
+
+describe("report", () => {
+  let pomitka: Pomitka | null = null;
+
+  afterEach(() => {
+    pomitka?.stop();
+    pomitka = null;
+    document.body.replaceChildren();
+  });
+
+  it("describes every issue in a serialisable form", async () => {
+    pomitka = await run();
+
+    const report = pomitka.report();
+    const text = JSON.stringify(report);
+    const parsed: unknown = JSON.parse(text);
+
+    expect(parsed).toStrictEqual(report);
+    expect(report.schema).toBe("pomitka/1");
+
+    expect(report.counts.certain).toBe(
+      report.issues.filter((issue) => issue.tier === "certain").length
+    );
+
+    expect(report.issues.map((issue) => issue.rule).toSorted()).toStrictEqual([
+      "aria-attr",
+      "contrast",
+      "name",
+      "role",
+      "role",
+    ]);
+  });
+
+  it("gives selectors that find the element and ids that survive a reload", async () => {
+    pomitka = await run();
+
+    const first = pomitka.report().issues;
+
+    for (const issue of first) {
+      expect(document.querySelectorAll(issue.selector)).toHaveLength(1);
+    }
+
+    pomitka.stop();
+    pomitka = await run();
+
+    expect(pomitka.report().issues.map((issue) => issue.id)).toStrictEqual(
+      first.map((issue) => issue.id)
+    );
+
+    expect(new Set(first.map((issue) => issue.id)).size).toBe(first.length);
+  });
+
+  it("leaves field values out of the markup", async () => {
+    pomitka = await run();
+
+    const markup = pomitka
+      .report()
+      .issues.map((issue) => issue.markup)
+      .join(" ");
+
+    expect(markup).not.toContain("secret");
+  });
+});

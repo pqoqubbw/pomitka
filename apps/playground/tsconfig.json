@@ -3,8 +3,8 @@
   "compilerOptions": {
     "types": ["node", "vite/client"],
     "paths": {
-      "virka": ["../../packages/virka/src/index.ts"],
-      "virka/react": ["../../packages/virka/src/react.tsx"]
+      "pomitka": ["../../packages/pomitka/src/index.ts"],
+      "pomitka/react": ["../../packages/pomitka/src/react.tsx"]
     }
   },
   "include": ["src", "vite.config.ts"]

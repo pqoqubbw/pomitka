@@ -4,7 +4,7 @@ import { defineConfig } from "vitest/config";
 const ALL = ["chromium", "firefox", "webkit"] as const;
 
 const BROWSERS = ALL.filter((name) =>
-  (process.env.VIRKA_BROWSERS ?? ALL.join(",")).split(",").includes(name)
+  (process.env.POMITKA_BROWSERS ?? ALL.join(",")).split(",").includes(name)
 );
 
 const config = defineConfig({

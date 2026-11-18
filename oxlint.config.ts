@@ -27,8 +27,8 @@ export default defineConfig({
     },
     {
       files: [
-        "packages/virka/src/watch/engine.ts",
-        "packages/virka/src/live/keyboard.ts",
+        "packages/pomitka/src/watch/engine.ts",
+        "packages/pomitka/src/live/keyboard.ts",
       ],
       rules: {
         "eslint/no-await-in-loop": "off",
@@ -38,14 +38,17 @@ export default defineConfig({
       },
     },
     {
-      files: ["packages/virka/src/cli/cdp.ts", "packages/virka/src/cli/run.ts"],
+      files: [
+        "packages/pomitka/src/cli/cdp.ts",
+        "packages/pomitka/src/cli/run.ts",
+      ],
       rules: { "eslint/no-await-in-loop": "off", "promise/avoid-new": "off" },
     },
     {
       files: [
-        "packages/virka/src/noop.ts",
-        "packages/virka/src/react-noop.tsx",
-        "packages/virka/src/ui/headless.ts",
+        "packages/pomitka/src/noop.ts",
+        "packages/pomitka/src/react-noop.tsx",
+        "packages/pomitka/src/ui/headless.ts",
       ],
       rules: { "eslint/no-empty-function": "off" },
     },

@@ -7,9 +7,9 @@
     "type": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "pomitka": "workspace:*",
     "react": "catalog:",
-    "react-dom": "catalog:",
-    "virka": "workspace:*"
+    "react-dom": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",

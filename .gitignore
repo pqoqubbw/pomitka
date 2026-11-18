@@ -4,7 +4,7 @@ coverage
 *.tsbuildinfo
 .env*
 .DS_Store
-.virka
+.pomitka
 .vitest
 .idea
 .vscode/*

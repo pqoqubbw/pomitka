@@ -1,0 +1,903 @@
+import {
+  TRANSPARENT,
+  WHITE,
+  contrastRatio,
+  over,
+  parseColor,
+  premultiply,
+  scale,
+  toCss,
+  toHex,
+  unpremultiply,
+} from "../core/color";
+import type { ParsedColor, Rgba } from "../core/color";
+import { isAriaHidden, isDisabled, isInvisible } from "../core/dom";
+import { leadingNumber } from "../core/number";
+import { suggestColor } from "../core/suggest";
+import type {
+  Data,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+  Target,
+} from "../types";
+
+type Layer = {
+  bg: Rgba;
+  opacity: number;
+  wide: boolean;
+  image: string | null;
+  group: string | null;
+  clips: boolean;
+  scrolls: boolean;
+  contents: boolean;
+};
+
+type Canvas = { color: Rgba; unknown: boolean };
+
+type Walked = {
+  hidden: boolean;
+  offscreen: boolean;
+  opaque: boolean;
+  wide: boolean;
+  reasons: string[];
+};
+
+type Threshold = { normal: number; large: number };
+
+const THRESHOLDS: Record<Target, Threshold> = {
+  aa: { large: 3, normal: 4.5 },
+  aaa: { large: 4.5, normal: 7 },
+};
+
+const CONTRAST_HELP =
+  "darken the text or lighten the background until the ratio reaches the threshold.";
+
+const SKIP_TEXT = new Set([
+  "script",
+  "style",
+  "noscript",
+  "template",
+  "title",
+  "option",
+  "optgroup",
+  "select",
+  "textarea",
+  "svg",
+]);
+
+const SCROLLING = new Set(["auto", "scroll"]);
+
+const LINE_PSEUDO = /:first-(?:line|letter)/u;
+
+const PRIVATE_USE = /^[-\s]*$/u;
+const ICON_FONT =
+  /material (?:icons|symbols)|font ?awesome|icomoon|glyphicons|ionicons|remixicon|codicon/iu;
+const SHADOW_COLOR =
+  /rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\)|lab\([^)]*\)|#[0-9a-f]+/giu;
+const SHADOW_LENGTH = /-?[\d.]+px/gu;
+const SHADOW_SPLIT = /,(?![^(]*\))/u;
+
+const LARGE_SIZE = 24;
+const BOLD_SIZE = 18.66;
+const BOLD_WEIGHT = 700;
+const SEMIBOLD_WEIGHT = 600;
+const NORMAL_WEIGHT = 400;
+const MARGIN = 0.05;
+const INSET_PAINT = 3;
+const MIN_TEXT = 2;
+const EDGE = 1;
+const PROBE = 2;
+const CENTS = 100;
+
+const pseudoPaints = (el: Element, pseudo: "::before" | "::after"): boolean => {
+  const style = getComputedStyle(el, pseudo);
+
+  if (style.content === "none" || style.content === "normal") {
+    return false;
+  }
+
+  if (style.backgroundImage !== "none") {
+    return true;
+  }
+
+  const bg = parseColor(style.backgroundColor);
+
+  return bg === null || bg.rgba.a > 0;
+};
+
+const paintsInset = (shadow: string): boolean => {
+  if (!shadow.includes("inset")) {
+    return false;
+  }
+
+  return shadow.split(SHADOW_SPLIT).some((part) => {
+    if (!part.includes("inset")) {
+      return false;
+    }
+
+    const lengths = (
+      part.replaceAll(SHADOW_COLOR, "").match(SHADOW_LENGTH) ?? []
+    ).map((value) => Math.abs(leadingNumber(value)));
+
+    return lengths.reduce((sum, value) => sum + value, 0) > INSET_PAINT;
+  });
+};
+
+const columnPaints = (el: Element, ctx: RuleContext): boolean => {
+  if (el.localName !== "td" && el.localName !== "th") {
+    return false;
+  }
+
+  const table = el.closest("table");
+
+  if (!table) {
+    return false;
+  }
+
+  const columns = ctx.pass(
+    "contrast:columns",
+    () => new Map<Element, boolean>()
+  );
+  const cached = columns.get(table);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const painted = [...table.querySelectorAll("col, colgroup")].some((col) => {
+    const style = getComputedStyle(col);
+    const bg = parseColor(style.backgroundColor);
+
+    return style.backgroundImage !== "none" || bg === null || bg.rgba.a > 0;
+  });
+
+  columns.set(table, painted);
+
+  return painted;
+};
+
+const groupReason = (style: CSSStyleDeclaration): string | null => {
+  if (style.filter !== "none") {
+    return "a filter is applied";
+  }
+
+  if (style.mixBlendMode !== "normal") {
+    return "a blend mode is applied";
+  }
+
+  return null;
+};
+
+const imageReason = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  parsed: boolean,
+  ctx: RuleContext
+): string | null => {
+  if (!parsed) {
+    return "a background colour could not be parsed";
+  }
+
+  if (style.backgroundImage !== "none") {
+    return "the background is an image or gradient";
+  }
+
+  if (style.backdropFilter && style.backdropFilter !== "none") {
+    return "a backdrop filter is applied";
+  }
+
+  if (paintsInset(style.boxShadow)) {
+    return "an inset shadow paints over the background";
+  }
+
+  if (columnPaints(el, ctx)) {
+    return "a table column background paints under the cell";
+  }
+
+  if (pseudoPaints(el, "::before") || pseudoPaints(el, "::after")) {
+    return "a pseudo-element paints behind the text";
+  }
+
+  return null;
+};
+
+const APPLE_VENDOR = "Apple";
+
+const NATIVE_CONTROLS =
+  'button, select, input[type="button" i], input[type="submit" i], input[type="reset" i]';
+
+const NATIVE_REASON =
+  "safari draws this control natively, so its background is unknown";
+
+const uaLook = new Map<string, string>();
+
+const lookOf = (style: CSSStyleDeclaration): string =>
+  `${style.backgroundColor}|${style.backgroundImage}|${style.borderTopStyle}|${style.borderTopWidth}`;
+
+const defaultLook = (el: Element): string => {
+  const type = el.getAttribute("type") ?? "";
+  const key = `${el.localName}:${type}`;
+  const cached = uaLook.get(key);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const holder = document.createElement("pomitka-probe");
+  const control = document.createElement(el.localName);
+
+  if (type !== "") {
+    control.setAttribute("type", type);
+  }
+
+  holder.attachShadow({ mode: "open" }).append(control);
+  document.documentElement.append(holder);
+
+  const look = lookOf(getComputedStyle(control));
+
+  holder.remove();
+  uaLook.set(key, look);
+
+  return look;
+};
+
+const paintsNatively = (): boolean =>
+  globalThis.navigator?.vendor?.startsWith(APPLE_VENDOR);
+
+const nativeReason = (el: Element, style: CSSStyleDeclaration): string | null =>
+  paintsNatively() &&
+  style.appearance !== "none" &&
+  el.matches(NATIVE_CONTROLS) &&
+  lookOf(style) === defaultLook(el)
+    ? NATIVE_REASON
+    : null;
+
+const readLayer = (el: Element, ctx: RuleContext): Layer => {
+  const layers = ctx.pass("contrast:layers", () => new Map<Element, Layer>());
+  const cached = layers.get(el);
+
+  if (cached) {
+    return cached;
+  }
+
+  const style = getComputedStyle(el);
+  const contents = style.display === "contents";
+  const parsed = parseColor(style.backgroundColor);
+
+  const layer: Layer = {
+    bg: contents ? TRANSPARENT : (parsed?.rgba ?? TRANSPARENT),
+    clips:
+      !contents &&
+      (style.overflowX !== "visible" || style.overflowY !== "visible"),
+    contents,
+    group: contents ? null : groupReason(style),
+    image: contents
+      ? null
+      : (nativeReason(el, style) ??
+        imageReason(el, style, parsed !== null, ctx)),
+    opacity: contents ? 1 : Number(style.opacity),
+    scrolls: SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY),
+    wide: parsed?.outOfGamut ?? false,
+  };
+
+  layers.set(el, layer);
+
+  return layer;
+};
+
+const rectOf = (el: Element, ctx: RuleContext): DOMRect => {
+  const rects = ctx.slice("contrast:rects", () => new Map<Element, DOMRect>());
+  const cached = rects.get(el);
+
+  if (cached) {
+    return cached;
+  }
+
+  const rect = el.getBoundingClientRect();
+
+  rects.set(el, rect);
+
+  return rect;
+};
+
+const schemeMeta = (): string =>
+  document.head
+    ?.querySelector('meta[name="color-scheme"]')
+    ?.getAttribute("content") ?? "";
+
+const canvasColor = (ctx: RuleContext): Canvas =>
+  ctx.pass("contrast:canvas", () => {
+    const html = document.documentElement;
+    const { body } = document;
+    const htmlBg = readLayer(html, ctx).bg;
+    let source = TRANSPARENT;
+
+    if (htmlBg.a > 0) {
+      source = htmlBg;
+    } else if (body !== null) {
+      source = readLayer(body, ctx).bg;
+    }
+
+    const scheme = `${getComputedStyle(html).colorScheme} ${schemeMeta()}`;
+    const dark =
+      scheme.includes("dark") &&
+      (!scheme.includes("light") ||
+        matchMedia("(prefers-color-scheme: dark)").matches);
+
+    return {
+      color: unpremultiply(over(premultiply(source), premultiply(WHITE))),
+      unknown: source.a < 1 && dark,
+    };
+  });
+
+const directText = (el: Element): { text: string; first: Text | null } => {
+  let text = "";
+  let first: Text | null = null;
+
+  for (const node of el.childNodes) {
+    if (node instanceof Text) {
+      if (!first && node.data.trim()) {
+        first = node;
+      }
+
+      text += node.data;
+    }
+  }
+
+  return { first, text: text.trim() };
+};
+
+const textRectOf = (node: Text): DOMRect => {
+  const range = document.createRange();
+
+  range.selectNodeContents(node);
+
+  return range.getBoundingClientRect();
+};
+
+const parentOf = (node: Element): Element | null => {
+  if (node.parentElement) {
+    return node.parentElement;
+  }
+
+  const root = node.getRootNode();
+
+  return root instanceof ShadowRoot ? root.host : null;
+};
+
+const chainOf = (el: Element): Element[] => {
+  const chain: Element[] = [];
+
+  for (let node: Element | null = el; node; node = parentOf(node)) {
+    chain.push(node);
+  }
+
+  return chain;
+};
+
+const contains = (outer: DOMRect, inner: DOMRect): boolean =>
+  inner.left >= outer.left - EDGE &&
+  inner.right <= outer.right + EDGE &&
+  inner.top >= outer.top - EDGE &&
+  inner.bottom <= outer.bottom + EDGE;
+
+const intersects = (a: DOMRect, b: DOMRect): boolean =>
+  a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+const inViewport = (rect: DOMRect): boolean =>
+  rect.right > 0 &&
+  rect.bottom > 0 &&
+  rect.left < innerWidth &&
+  rect.top < innerHeight &&
+  rect.width > 0;
+
+const clamp = (value: number, max: number): number =>
+  Math.min(Math.max(value, EDGE), max - EDGE);
+
+const pointClear = (
+  el: Element,
+  chain: Set<Element>,
+  x: number,
+  y: number,
+  ctx: RuleContext
+): boolean => {
+  let sawText = false;
+
+  for (const hit of document.elementsFromPoint(x, y)) {
+    if (ctx.isOwn(hit)) {
+      continue;
+    }
+
+    if (hit === el || el.contains(hit)) {
+      sawText = true;
+
+      if (hit !== el) {
+        const layer = readLayer(hit, ctx);
+
+        if (layer.bg.a > 0 || layer.image !== null) {
+          return false;
+        }
+      }
+
+      continue;
+    }
+
+    if (!chain.has(hit)) {
+      return false;
+    }
+
+    if (readLayer(hit, ctx).bg.a >= 1) {
+      break;
+    }
+  }
+
+  return sawText;
+};
+
+const overlapFree = (
+  el: Element,
+  chain: Element[],
+  rect: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const set = new Set(chain);
+  const y = clamp(rect.top + rect.height / 2, innerHeight);
+  const xs = [
+    rect.left + rect.width / 2,
+    rect.left + PROBE,
+    rect.right - PROBE,
+  ].map((x) => clamp(x, innerWidth));
+
+  return xs.every((x) => pointClear(el, set, x, y, ctx));
+};
+
+const isLarge = (size: number, weight: number): boolean =>
+  size >= LARGE_SIZE || (size >= BOLD_SIZE && weight >= BOLD_WEIGHT);
+
+const isSemiboldLarge = (size: number, weight: number): boolean =>
+  size >= BOLD_SIZE &&
+  size < LARGE_SIZE &&
+  weight >= SEMIBOLD_WEIGHT &&
+  weight < BOLD_WEIGHT;
+
+const sheetUses = (sheet: CSSStyleSheet): boolean => {
+  try {
+    return [...sheet.cssRules].some((rule) => LINE_PSEUDO.test(rule.cssText));
+  } catch {
+    return true;
+  }
+};
+
+const usesLinePseudos = (ctx: RuleContext): boolean =>
+  ctx.pass("contrast:line-pseudos", () =>
+    [...document.styleSheets, ...document.adoptedStyleSheets].some(sheetUses)
+  );
+
+const linePseudoColors = (el: Element, style: CSSStyleDeclaration): boolean => {
+  const firstLine = getComputedStyle(el, "::first-line").color;
+  const firstLetter = getComputedStyle(el, "::first-letter").color;
+
+  return (
+    (firstLine !== "" && firstLine !== style.color) ||
+    (firstLetter !== "" && firstLetter !== style.color)
+  );
+};
+
+const textReasons = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  alpha: number,
+  ctx: RuleContext
+): string[] => {
+  const reasons: string[] = [];
+
+  if (alpha === 0 || style.backgroundClip === "text") {
+    reasons.push("the text is transparent or clipped to a background");
+  }
+
+  if (style.textShadow !== "none") {
+    reasons.push("the text has a shadow");
+  }
+
+  if (usesLinePseudos(ctx) && linePseudoColors(el, style)) {
+    reasons.push("a ::first-line or ::first-letter rule changes the colour");
+  }
+
+  if (
+    style.webkitTextStrokeWidth &&
+    leadingNumber(style.webkitTextStrokeWidth) > 0
+  ) {
+    reasons.push("the text has a stroke");
+  }
+
+  if (isAriaHidden(el)) {
+    reasons.push(
+      "the text is hidden from assistive tech and may be decorative"
+    );
+  }
+
+  return reasons;
+};
+
+const compose = (
+  chain: Element[],
+  fg: Rgba,
+  canvas: Canvas,
+  ctx: RuleContext
+): { fg: Rgba; bg: Rgba } => {
+  const html = document.documentElement;
+  const propagated = readLayer(html, ctx).bg.a === 0 ? document.body : html;
+  let withText = premultiply(fg);
+  let withoutText = TRANSPARENT;
+
+  for (const node of chain) {
+    const layer = readLayer(node, ctx);
+    const bg =
+      node === propagated || node === html
+        ? TRANSPARENT
+        : premultiply(layer.bg);
+
+    withText = scale(over(withText, bg), layer.opacity);
+    withoutText = scale(over(withoutText, bg), layer.opacity);
+  }
+
+  const base = premultiply(canvas.color);
+
+  return {
+    bg: unpremultiply(over(withoutText, base)),
+    fg: unpremultiply(over(withText, base)),
+  };
+};
+
+const walkChain = (
+  chain: Element[],
+  textRect: DOMRect,
+  ctx: RuleContext
+): Walked => {
+  const html = document.documentElement;
+  const propagated = readLayer(html, ctx).bg.a === 0 ? document.body : html;
+  const reasons: string[] = [];
+  let offscreen = false;
+  let opaque = false;
+  let wide = false;
+
+  for (const node of chain) {
+    const layer = readLayer(node, ctx);
+
+    if (layer.group !== null) {
+      reasons.push(layer.group);
+    }
+
+    if (layer.clips && !intersects(rectOf(node, ctx), textRect)) {
+      if (!layer.scrolls) {
+        return { hidden: true, offscreen, opaque, reasons, wide };
+      }
+
+      offscreen = true;
+    }
+
+    if (opaque || node === html || node === propagated) {
+      continue;
+    }
+
+    wide ||= layer.wide;
+
+    if (layer.image !== null) {
+      reasons.push(layer.image);
+    }
+
+    if (
+      layer.bg.a > 0 &&
+      !layer.contents &&
+      !layer.scrolls &&
+      !contains(rectOf(node, ctx), textRect)
+    ) {
+      reasons.push("a background does not fully cover the text");
+    }
+
+    if (layer.bg.a >= 1) {
+      opaque = true;
+    }
+  }
+
+  return { hidden: false, offscreen, opaque, reasons, wide };
+};
+
+const isSkipped = (el: Element): boolean => {
+  if (SKIP_TEXT.has(el.localName) || el.closest("svg")) {
+    return true;
+  }
+
+  if (isDisabled(el) || isInvisible(el)) {
+    return true;
+  }
+
+  const label = el.closest("label");
+
+  return label?.control ? isDisabled(label.control) : false;
+};
+
+type Sample = {
+  first: Text;
+  style: CSSStyleDeclaration;
+  size: number;
+  weight: number;
+  fg: ParsedColor;
+  textRect: DOMRect;
+};
+
+const sampleOf = (el: Element): Sample | null => {
+  if (isSkipped(el)) {
+    return null;
+  }
+
+  const { first, text } = directText(el);
+
+  if (!first || text.length < MIN_TEXT || PRIVATE_USE.test(text)) {
+    return null;
+  }
+
+  const style = getComputedStyle(el);
+  const size = leadingNumber(style.fontSize);
+  const fg = parseColor(style.webkitTextFillColor || style.color);
+
+  if (!(size > 0) || !fg || ICON_FONT.test(style.fontFamily)) {
+    return null;
+  }
+
+  const textRect = textRectOf(first);
+
+  if (textRect.width <= EDGE || textRect.height <= EDGE) {
+    return null;
+  }
+
+  const weight = Math.trunc(Number(style.fontWeight)) || NORMAL_WEIGHT;
+
+  return { fg, first, size, style, textRect, weight };
+};
+
+type Measured = Pick<Sample, "fg" | "size" | "weight" | "textRect">;
+
+const verdict = (
+  sample: Measured,
+  ratio: number,
+  data: Data,
+  walked: Walked,
+  ctx: RuleContext
+): Finding => {
+  const threshold = THRESHOLDS[ctx.target];
+  const large = isLarge(sample.size, sample.weight);
+  const need = large ? threshold.large : threshold.normal;
+  const failsAa = ratio < (large ? THRESHOLDS.aa.large : THRESHOLDS.aa.normal);
+  const base = {
+    data,
+    level: failsAa ? "aa" : "aaa",
+    rule: "contrast",
+    wcag: failsAa ? "1.4.3" : "1.4.6",
+  } as const;
+  const review = (reason: string): Finding => ({
+    ...base,
+    reason,
+    tier: "review",
+  });
+
+  if (isSemiboldLarge(sample.size, sample.weight) && ratio >= threshold.large) {
+    return review(
+      `semibold large text sits between the ${threshold.large}:1 and ${threshold.normal}:1 thresholds`
+    );
+  }
+
+  if (ratio > need - MARGIN) {
+    return review("the ratio is within rounding of the threshold");
+  }
+
+  if (sample.fg.outOfGamut || walked.wide) {
+    return review("a wide-gamut colour is clipped to srgb before measuring");
+  }
+
+  if (walked.offscreen || !inViewport(sample.textRect)) {
+    return {
+      ...review("offscreen, confirmed when scrolled into view"),
+      pending: true,
+    };
+  }
+
+  return { ...base, confirm: true, tier: "certain" };
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const sample = sampleOf(el);
+
+  if (!sample) {
+    return null;
+  }
+
+  const chain = chainOf(el);
+  const walked = walkChain(chain, sample.textRect, ctx);
+
+  if (walked.hidden) {
+    return null;
+  }
+
+  const canvas = canvasColor(ctx);
+  const reasons = [
+    ...textReasons(el, sample.style, sample.fg.rgba.a, ctx),
+    ...walked.reasons,
+  ];
+  const threshold = THRESHOLDS[ctx.target];
+  const need = isLarge(sample.size, sample.weight)
+    ? threshold.large
+    : threshold.normal;
+  const shape = { need, size: Math.round(sample.size), weight: sample.weight };
+
+  if (!walked.opaque && canvas.unknown) {
+    reasons.push("the page background depends on the colour scheme");
+  }
+
+  const [reason] = reasons;
+
+  if (reason !== undefined) {
+    return {
+      data: { ...shape, ratio: "?" },
+      reason,
+      rule: "contrast",
+      tier: "review",
+    };
+  }
+
+  const colors = compose(chain, sample.fg.rgba, canvas, ctx);
+  const ratio = contrastRatio(colors.fg, colors.bg);
+
+  if (Number.isNaN(ratio)) {
+    return null;
+  }
+
+  if (ratio >= need) {
+    return null;
+  }
+
+  const data: Data = {
+    ...shape,
+    bg: toCss(colors.bg),
+    fg: toCss(colors.fg),
+    ratio: Math.floor(ratio * CENTS) / CENTS,
+  };
+
+  return verdict(sample, ratio, data, walked, ctx);
+};
+
+const confirm = (el: Element, ctx: RuleContext): boolean | null => {
+  const { first } = directText(el);
+
+  if (!first) {
+    return false;
+  }
+
+  const textRect = textRectOf(first);
+
+  if (!inViewport(textRect)) {
+    return null;
+  }
+
+  for (const other of ctx.passthrough) {
+    if (
+      other.isConnected &&
+      !other.contains(el) &&
+      !el.contains(other) &&
+      intersects(other.getBoundingClientRect(), textRect)
+    ) {
+      return false;
+    }
+  }
+
+  return overlapFree(el, chainOf(el), textRect, ctx);
+};
+
+const measured = (issue: Issue): boolean =>
+  issue.data?.ratio !== "?" && issue.data?.fg !== undefined;
+
+const headline = (issue: Issue): string => {
+  const need = issue.data?.need;
+
+  return measured(issue)
+    ? `contrast ${issue.data?.ratio}:1, needs ${need}:1`
+    : `contrast can't be measured, needs ${need}:1`;
+};
+
+const value = (issue: Issue): string =>
+  measured(issue) ? `${issue.data?.ratio}:1` : "contrast ?";
+
+const hexOf = (css: string): string => {
+  const parsed = parseColor(css);
+
+  return parsed ? toHex(parsed.rgba) : css;
+};
+
+const fix = (issue: Issue): Fix => {
+  if (!measured(issue)) {
+    return { text: CONTRAST_HELP };
+  }
+
+  const suggestion = suggestColor(
+    String(issue.data?.fg),
+    String(issue.data?.bg),
+    Number(issue.data?.need)
+  );
+
+  if (!suggestion) {
+    return {
+      text: "no text colour reaches the ratio on this background, change the background",
+    };
+  }
+
+  return {
+    code: `color: ${suggestion.css};`,
+    swatch: suggestion.hex,
+    text: `reaches ${suggestion.ratio}:1`,
+  };
+};
+
+const evidence = (issue: Issue): Evidence => {
+  const data = issue.data ?? {};
+
+  if (!measured(issue)) {
+    return {
+      kind: "text",
+      text: `${issue.reason ?? ""}, needs ${data.need}:1`,
+    };
+  }
+
+  const fg = String(data.fg);
+  const bg = String(data.bg);
+
+  return {
+    bg,
+    fg,
+    kind: "swatch",
+    lines: [
+      `${data.ratio}:1, needs ${data.need}:1`,
+      `${hexOf(fg)} on ${hexOf(bg)}, ${data.size}px ${data.weight}`,
+    ],
+  };
+};
+
+const contrast: Rule = {
+  check,
+  confirm,
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "contrast",
+    help: CONTRAST_HELP,
+    id: "contrast",
+    label: "contrast",
+    level: "aa",
+    title: "text contrast is too low",
+    wcag: "1.4.3",
+  },
+  scope: "element",
+  value,
+};
+
+export {
+  THRESHOLDS,
+  canvasColor,
+  chainOf,
+  compose,
+  contrast,
+  evidence,
+  fix,
+  headline,
+  inViewport,
+  intersects,
+  isLarge,
+  overlapFree,
+  value,
+  verdict,
+  walkChain,
+};
