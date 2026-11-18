@@ -123,6 +123,7 @@ const invalidMessage: Rule = {
   headline,
   meta: {
     family: "forms",
+    gate: { attrs: ["aria-invalid"] },
     help: "when a field is marked invalid, people need a text message that says what went wrong, not only a colour or icon.",
     id: RULE_ID,
     label: "error message",

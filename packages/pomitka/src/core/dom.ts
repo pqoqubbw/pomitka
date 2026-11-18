@@ -10,13 +10,17 @@ const FOCUSABLE =
 const hasTabIndex = (el: Element): el is HTMLElement => "tabIndex" in el;
 
 const isRendered = (el: Element): boolean => {
+  if (el.checkVisibility(VISIBILITY_OPTIONS)) {
+    return true;
+  }
+
   if (getComputedStyle(el).display === "contents") {
     const parent = el.parentElement;
 
     return parent ? isRendered(parent) : true;
   }
 
-  return el.checkVisibility(VISIBILITY_OPTIONS);
+  return false;
 };
 
 const isInvisible = (el: Element): boolean =>

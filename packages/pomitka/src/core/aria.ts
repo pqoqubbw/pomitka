@@ -380,6 +380,7 @@ export {
   NAME_PROHIBITED,
   NEEDS_NAME,
   REQUIRED_ATTRS,
+  TAG_ROLES,
   explicitRole,
   implicitRole,
   isValidRole,

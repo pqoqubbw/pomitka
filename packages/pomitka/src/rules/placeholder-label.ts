@@ -123,6 +123,7 @@ const placeholderLabel: Rule = {
   headline,
   meta: {
     family: "forms",
+    gate: { tags: ["input", "textarea"] },
     help: "a placeholder disappears as soon as people type and a title shows only on hover, so neither works as the label of a field.",
     id: RULE_ID,
     label: "placeholder label",

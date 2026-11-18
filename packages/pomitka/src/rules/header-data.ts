@@ -340,6 +340,7 @@ const headerData: Rule = {
   headline,
   meta: {
     family: "structure",
+    gate: { attrs: ["role"], tags: ["th", "td"] },
     help: "a header cell that labels nothing confuses screen reader table navigation.",
     id: RULE_ID,
     label: "empty header",

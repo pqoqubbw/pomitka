@@ -36,6 +36,7 @@ const bodyHidden: Rule = {
   headline,
   meta: {
     family: "aria",
+    gate: { tags: ["body"] },
     help: "aria-hidden on body is not allowed. browsers that still honour it hide every element on the page from screen readers.",
     id: RULE_ID,
     inputs: "dom",

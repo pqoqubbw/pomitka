@@ -14,6 +14,8 @@ import type {
   Stats,
   Target,
 } from "../types";
+import { createDispatch } from "./dispatch";
+import type { Dispatch } from "./dispatch";
 import { createStore } from "./store";
 import type { Counts, Placement } from "./store";
 
@@ -57,10 +59,13 @@ type PassWork = {
   done: Set<Element>;
   draft: Draft;
   elementRules: Rule[];
+  elementPlan: Dispatch;
+  stylePlan: Dispatch;
   label: string;
   nextBatch: number;
   order: Map<Element, number>;
   rankAll: boolean;
+  visited: Element[];
   ranked: number;
   removed: boolean;
   started: number;
@@ -560,6 +565,26 @@ const createEngine = (options: EngineOptions): Engine => {
     return `${idOf(el)}:${finding.rule}${attribute === undefined ? "" : `:${attribute}`}`;
   };
 
+  const runOne = (rule: Rule, el: Element): RuleResult => {
+    if (broken.has(rule.meta.id)) {
+      return null;
+    }
+
+    try {
+      return rule.check?.(el, ctx) ?? null;
+    } catch (error) {
+      broken.add(rule.meta.id);
+
+      fail(
+        `pomitka: rule ${rule.meta.id} failed and is turned off until reload`,
+        error,
+        rule.meta.id
+      );
+
+      return null;
+    }
+  };
+
   const run = (rule: Rule, el: Element): Finding[] => {
     if (broken.has(rule.meta.id)) {
       return [];
@@ -1001,8 +1026,8 @@ const createEngine = (options: EngineOptions): Engine => {
     const rendered =
       el.isConnected && !SKIP.has(el.localName) && isRendered(el);
     const flipped = rendered !== renderedBefore.has(el);
-    const rules = restyleOnly && !flipped ? work.styleRules : work.elementRules;
-    const only = rules === work.elementRules ? null : rules;
+    const restyled = restyleOnly && !flipped;
+    const only = restyled ? work.styleRules : null;
 
     if (rendered || !isSkipped(el)) {
       clearKeys(el, work.draft, only);
@@ -1014,9 +1039,17 @@ const createEngine = (options: EngineOptions): Engine => {
       renderedBefore.add(el);
       markPassthrough(el);
 
-      for (const rule of rules) {
-        for (const finding of run(rule, el)) {
-          place(el, rule, finding, work.draft, work.confirmations);
+      const plan = restyled ? work.stylePlan : work.elementPlan;
+
+      for (const rule of plan(el)) {
+        const result = runOne(rule, el);
+
+        if (Array.isArray(result)) {
+          for (const finding of result) {
+            place(el, rule, finding, work.draft, work.confirmations);
+          }
+        } else if (result) {
+          place(el, rule, result, work.draft, work.confirmations);
         }
       }
     } else {
@@ -1033,7 +1066,9 @@ const createEngine = (options: EngineOptions): Engine => {
         checkOne(el, work, walkRestyle);
       }
 
-      if (work.rankAll || store.holds(el) || work.draft.size > work.ranked) {
+      if (work.rankAll) {
+        work.visited.push(el);
+      } else if (store.holds(el) || work.draft.size > work.ranked) {
         work.order.set(el, visits);
         work.ranked = work.draft.size;
       }
@@ -1564,6 +1599,40 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const rankVisited = async (work: PassWork): Promise<boolean> => {
+    const fresh = new Set<Element>();
+
+    for (const issue of work.draft.values()) {
+      if (issue) {
+        fresh.add(issue.el);
+      }
+    }
+
+    work.order.clear();
+
+    let index = 0;
+
+    for (const el of work.visited) {
+      if (store.holds(el) || fresh.has(el)) {
+        work.order.set(el, index);
+      }
+
+      index += 1;
+
+      if (slicer.due()) {
+        await pauseWork();
+
+        if (stopped) {
+          return false;
+        }
+      }
+    }
+
+    work.visited = [];
+
+    return true;
+  };
+
   const rankAll = async (work: PassWork): Promise<boolean> => {
     work.order.clear();
 
@@ -1586,6 +1655,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const newWork = (wide: boolean): PassWork => {
     const rules = active("element");
+    const styles = rules.filter((rule) => rule.meta.inputs !== "dom");
     const now = performance.now();
 
     return {
@@ -1595,6 +1665,7 @@ const createEngine = (options: EngineOptions): Engine => {
       confirmations: [],
       done: new Set(),
       draft: new Map(),
+      elementPlan: createDispatch(rules),
       elementRules: rules,
       label: describeTrigger(trigger),
       nextBatch: now + BATCH_MS,
@@ -1603,7 +1674,9 @@ const createEngine = (options: EngineOptions): Engine => {
       ranked: 0,
       removed: false,
       started: now,
-      styleRules: rules.filter((rule) => rule.meta.inputs !== "dom"),
+      stylePlan: createDispatch(styles),
+      styleRules: styles,
+      visited: [],
     };
   };
 
@@ -1626,6 +1699,10 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     if (!wide && !store.sorted() && !(await rankAll(work))) {
+      return;
+    }
+
+    if (wide && !(await rankVisited(work))) {
       return;
     }
 

@@ -42,6 +42,7 @@ const ariaProhibited: Rule = {
   headline,
   meta: {
     family: "aria",
+    gate: { attrs: ["aria-label", "aria-labelledby"] },
     help: "generic elements cannot be named. move the label to a control or give the element a role.",
     id: "aria-prohibited",
     label: "label ignored",

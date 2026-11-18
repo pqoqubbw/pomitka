@@ -107,6 +107,7 @@ const tdHeaders: Rule = {
   headline,
   meta: {
     family: "structure",
+    gate: { tags: ["td", "th"] },
     help: "screen readers read the cells named in headers when moving through a table. ids that point nowhere leave the cell without headers.",
     id: RULE_ID,
     label: "table headers",

@@ -490,6 +490,7 @@ const labelInName: Rule = {
   headline,
   meta: {
     family: "names",
+    gate: { attrs: ["aria-label", "aria-labelledby"] },
     help: "speech users say what they see. the accessible name must contain the visible label, best at the start.",
     id: "label-in-name",
     label: "label in name",

@@ -154,6 +154,7 @@ const list: Rule = {
   headline,
   meta: {
     family: "structure",
+    gate: { tags: ["li", "ul", "ol", "menu"] },
     help: "screen readers announce list size and position only when items sit directly inside the list.",
     id: "list",
     label: "list structure",

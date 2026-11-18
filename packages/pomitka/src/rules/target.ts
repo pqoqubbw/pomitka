@@ -115,21 +115,45 @@ const frameOf = (
   return found;
 };
 
-const clippedAway = (el: Element, cx: number, cy: number): boolean => {
+type Reading = {
+  frames: Map<Element, Element | null>;
+  clips: Map<Element, DOMRect | null>;
+  width: number;
+  height: number;
+};
+
+const clipOf = (node: Element, reading: Reading): DOMRect | null => {
+  const known = reading.clips.get(node);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const style = getComputedStyle(node);
+  const rect =
+    CLIPPING.has(style.overflowX) || CLIPPING.has(style.overflowY)
+      ? node.getBoundingClientRect()
+      : null;
+
+  reading.clips.set(node, rect);
+
+  return rect;
+};
+
+const clippedAway = (
+  el: Element,
+  cx: number,
+  cy: number,
+  reading: Reading
+): boolean => {
   for (let node = el.parentElement; node; node = node.parentElement) {
-    const style = getComputedStyle(node);
+    const rect = clipOf(node, reading);
 
-    if (CLIPPING.has(style.overflowX) || CLIPPING.has(style.overflowY)) {
-      const rect = node.getBoundingClientRect();
-
-      if (
-        cx < rect.left ||
-        cx > rect.right ||
-        cy < rect.top ||
-        cy > rect.bottom
-      ) {
-        return true;
-      }
+    if (
+      rect &&
+      (cx < rect.left || cx > rect.right || cy < rect.top || cy > rect.bottom)
+    ) {
+      return true;
     }
   }
 
@@ -159,18 +183,24 @@ const eligible = (el: Element, ctx: RuleContext): boolean =>
 const unreachable = (
   el: Element,
   rect: DOMRect,
-  frame: Element | null
+  frame: Element | null,
+  reading: Reading
 ): boolean =>
   frame !== null ||
   rect.right + scrollX <= 0 ||
   rect.bottom + scrollY <= 0 ||
-  rect.left + scrollX >= document.documentElement.scrollWidth ||
-  rect.top + scrollY >= document.documentElement.scrollHeight ||
-  clippedAway(el, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  rect.left + scrollX >= reading.width ||
+  rect.top + scrollY >= reading.height ||
+  clippedAway(
+    el,
+    rect.left + rect.width / 2,
+    rect.top + rect.height / 2,
+    reading
+  );
 
 const readEntry = (
   el: Element,
-  frames: Map<Element, Element | null>,
+  reading: Reading,
   ctx: RuleContext
 ): Entry | null => {
   if (!eligible(el, ctx)) {
@@ -186,7 +216,7 @@ const readEntry = (
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
   const visible = cx >= 0 && cy >= 0 && cx < innerWidth && cy < innerHeight;
-  const frame = frameOf(el, frames);
+  const frame = frameOf(el, reading.frames);
 
   if (visible) {
     const hit = firstHit(cx, cy, ctx);
@@ -194,7 +224,7 @@ const readEntry = (
     if (hit === null || (hit !== el && !el.contains(hit))) {
       return null;
     }
-  } else if (unreachable(el, rect, frame)) {
+  } else if (unreachable(el, rect, frame, reading)) {
     return null;
   }
 
@@ -501,13 +531,18 @@ const steps = function* steps(
   root: Element,
   ctx: RuleContext
 ): Generator<undefined, Finding[], undefined> {
-  const frames = new Map<Element, Element | null>();
+  const reading: Reading = {
+    clips: new Map(),
+    frames: new Map(),
+    height: document.documentElement.scrollHeight,
+    width: document.documentElement.scrollWidth,
+  };
   const entries: Entry[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
 
   for (let el = walker.nextNode(); el; el = walker.nextNode()) {
     if (el instanceof Element && isTarget(el)) {
-      const entry = readEntry(el, frames, ctx);
+      const entry = readEntry(el, reading, ctx);
 
       if (entry) {
         entries.push(entry);

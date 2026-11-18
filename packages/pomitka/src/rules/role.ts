@@ -47,6 +47,7 @@ const role: Rule = {
   headline,
   meta: {
     family: "aria",
+    gate: { attrs: ["role"] },
     help: "use a role from the aria spec, or remove it and use the native element.",
     id: "role",
     inputs: "dom",

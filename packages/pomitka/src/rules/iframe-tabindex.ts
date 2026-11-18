@@ -157,6 +157,7 @@ const iframeTabindex: Rule = {
   headline,
   meta: {
     family: "focus",
+    gate: { tags: ["iframe"] },
     help: "a negative tabindex on a frame takes everything inside it out of the tab order.",
     id: "iframe-tabindex",
     label: "frame tabindex",

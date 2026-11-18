@@ -41,6 +41,7 @@ const ariaAttr: Rule = {
   headline,
   meta: {
     family: "aria",
+    gate: { attributes: true },
     help: "check the spelling. unknown aria-* attributes are ignored by assistive tech.",
     id: "aria-attr",
     inputs: "dom",

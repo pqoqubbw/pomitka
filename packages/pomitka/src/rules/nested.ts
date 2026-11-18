@@ -106,6 +106,7 @@ const nested: Rule = {
   headline,
   meta: {
     family: "structure",
+    gate: { tags: ["a", "button"] },
     help: "a control inside a link or button breaks keyboard and screen reader behaviour. keep them as siblings.",
     id: "nested",
     label: "nested",

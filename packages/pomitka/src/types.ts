@@ -31,6 +31,13 @@ type Evidence =
   | { kind: "pairs"; pairs: [string, string][] }
   | { kind: "text"; text: string };
 
+type RuleGate = {
+  tags?: readonly string[];
+  attrs?: readonly string[];
+  attributes?: boolean;
+  text?: boolean;
+};
+
 type RuleMeta = {
   id: string;
   label: string;
@@ -41,6 +48,7 @@ type RuleMeta = {
   family: string;
   shadow?: boolean;
   inputs?: "dom";
+  gate?: RuleGate;
 };
 
 type RuleContext = {
@@ -113,6 +121,7 @@ export type {
   Options,
   Rule,
   RuleContext,
+  RuleGate,
   RuleMeta,
   RuleResult,
   Stats,

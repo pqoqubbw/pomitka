@@ -110,6 +110,7 @@ const dl: Rule = {
   headline,
   meta: {
     family: "structure",
+    gate: { tags: ["dl", "dt", "dd"] },
     help: "terms and descriptions are announced as a group only when they sit in a dl.",
     id: RULE_ID,
     label: "description list",

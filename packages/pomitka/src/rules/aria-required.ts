@@ -79,6 +79,7 @@ const ariaRequired: Rule = {
   headline,
   meta: {
     family: "aria",
+    gate: { attrs: ["role"] },
     help: "this role needs the listed attribute to expose its state.",
     id: "aria-required",
     inputs: "dom",

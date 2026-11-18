@@ -250,6 +250,7 @@ const linkInText: Rule = {
   headline,
   meta: {
     family: "contrast",
+    gate: { tags: ["a"] },
     help: "people who cannot tell the colours apart miss the link. underline it, or reach 3:1 against the text and add a cue.",
     id: "link-in-text",
     label: "link in text",

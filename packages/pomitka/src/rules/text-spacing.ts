@@ -147,6 +147,7 @@ const textSpacing: Rule = {
   headline,
   meta: {
     family: "text",
+    gate: { attrs: ["style"] },
     help: "an !important letter, word or line spacing in a style attribute stops readers from overriding it with their own styles.",
     id: RULE_ID,
     label: "text spacing",

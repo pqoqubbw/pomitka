@@ -83,6 +83,7 @@ const dupId: Rule = {
   headline,
   meta: {
     family: "structure",
+    gate: { attrs: ["aria-labelledby", "aria-describedby", "for"] },
     help: "an id must be unique, or a reference to it may resolve to the wrong element.",
     id: "dup-id",
     inputs: "dom",
