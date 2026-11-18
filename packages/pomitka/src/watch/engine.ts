@@ -44,6 +44,7 @@ type Engine = {
   setTarget: (target: Target) => void;
   subscribe: (listener: Listener) => () => void;
   idle: () => boolean;
+  rest: (ms: number) => Promise<void>;
   unchecked: () => number;
   root: () => Element;
 };
@@ -62,6 +63,10 @@ type PassWork = {
   elementRules: Rule[];
   elementPlan: Dispatch;
   stylePlan: Dispatch;
+  shiftPlan: Dispatch;
+  shifted: Element[];
+  seen: Set<Element>;
+  reorder: boolean;
   label: string;
   nextBatch: number;
   order: Map<Element, number>;
@@ -85,6 +90,7 @@ type Scope = Element | ShadowRoot;
 
 const QUIET_MS = 150;
 const MAX_WAIT_MS = 1000;
+const MINOR_WAIT_MS = 300;
 const ANIMATION_POLL_MS = 50;
 const HOVER_AFTER_SCROLL_MS = 200;
 const RESIZE_MS = 200;
@@ -183,6 +189,53 @@ const toList = (result: RuleResult): Finding[] => {
 
 const clones = new WeakSet<Element>();
 
+const ORDER_SELECTOR = /:(?:nth-|first-|last-|only-|has\()|[+~]/u;
+
+const MOVE_UNSURE: ReadonlySet<string> = new Set([
+  "td",
+  "th",
+  "col",
+  "colgroup",
+]);
+
+const NO_MOVES: ReadonlySet<Node> = new Set();
+
+const orderSheet = (sheet: CSSStyleSheet): boolean => {
+  try {
+    return [...sheet.cssRules].some(orderRule);
+  } catch {
+    return true;
+  }
+};
+
+const orderRule = (rule: CSSRule): boolean => {
+  if (
+    rule instanceof CSSStyleRule &&
+    (ORDER_SELECTOR.test(rule.selectorText) ||
+      rule.style.content.includes("counter"))
+  ) {
+    return true;
+  }
+
+  if (rule instanceof CSSImportRule) {
+    return rule.styleSheet === null || orderSheet(rule.styleSheet);
+  }
+
+  return (
+    "cssRules" in rule &&
+    rule.cssRules instanceof CSSRuleList &&
+    [...rule.cssRules].some(orderRule)
+  );
+};
+
+const textOnly = (record: MutationRecord): boolean =>
+  ![...record.addedNodes, ...record.removedNodes].some(
+    (node) => node instanceof Element
+  );
+
+const orderCss = (doc: Document): boolean =>
+  [...doc.styleSheets, ...doc.adoptedStyleSheets].some(orderSheet);
+
 const snapshot = (issue: Issue): Issue => {
   if (issue.el.isConnected || clones.has(issue.el)) {
     return issue;
@@ -276,6 +329,7 @@ const SHADOW_REASON =
   "inside a shadow root, where this check can't be sure; check it by hand";
 
 const HOST_CHECK_MS = 1000;
+const HOST_CHECK_MAX_MS = 30_000;
 
 const OBSERVED = {
   attributeOldValue: true,
@@ -441,11 +495,14 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const listeners = new Set<Listener>();
+  const resting = new Set<() => void>();
   const catalog = new Map(options.rules.map((rule) => [rule.meta.id, rule]));
   const ids = new WeakMap<Element, number>();
   const watchedShadows = new WeakSet<ShadowRoot>();
   const bareHosts = new Set<Element>();
+  const waitingHosts = new Map<string, Set<Element>>();
   let hostTimer = 0;
+  let hostDelay = HOST_CHECK_MS;
   const store = createStore();
   const issues = store.view;
   const renderedBefore = new WeakSet<Element>();
@@ -457,10 +514,12 @@ const createEngine = (options: EngineOptions): Engine => {
   const pending = new Set<Element>();
   const touchedIds = new Set<string>();
   const damage = new Set<Element>();
+  const moved = new Set<Element>();
+  let reinserted = false;
   const passthrough = new Set<Element>();
   const broken = new Set<string>();
   const refs = new Map<string, Set<Element>>();
-  const removedAt = new WeakMap<Node, Removal>();
+  let removedAt = new WeakMap<Node, Removal>();
   const cvContainers = new WeakSet<Element>();
   const slicer = createSlicer();
   const cvEvents = `on${CV_EVENT}` in HTMLElement.prototype;
@@ -475,6 +534,8 @@ const createEngine = (options: EngineOptions): Engine => {
   let running = false;
   let stopped = false;
   let lastSignal = 0;
+  let lastHeavy = 0;
+  let minorSignal = false;
   let lastScroll = 0;
   let scrollEndTimer = 0;
   let firstSignal = 0;
@@ -669,6 +730,10 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     lastSignal = now;
+
+    if (!minorSignal) {
+      lastHeavy = now;
+    }
   };
 
   const markDirty = (el: Element | null): void => {
@@ -906,7 +971,7 @@ const createEngine = (options: EngineOptions): Engine => {
         watchShadow(shadow);
         yield* walkScope(shadow, seen);
       } else if (node.localName.includes("-") && !isOwn(node)) {
-        bareHosts.add(node);
+        addBareHost(node);
       }
 
       node =
@@ -1163,7 +1228,11 @@ const createEngine = (options: EngineOptions): Engine => {
     return true;
   };
 
-  const clearKeys = (el: Element, draft: Draft, only: Rule[] | null): void => {
+  const clearKeys = (
+    el: Element,
+    draft: Draft,
+    only: readonly Rule[] | null
+  ): void => {
     const keys = store.keysOf(el);
 
     if (!keys) {
@@ -1260,6 +1329,74 @@ const createEngine = (options: EngineOptions): Engine => {
           return false;
         }
       }
+    }
+
+    return true;
+  };
+
+  const shiftedOf = function* shiftedOf(
+    tops: readonly Element[],
+    seen: Set<Element>
+  ): Generator<Element> {
+    for (const top of tops) {
+      if (top.isConnected && !ignored(top)) {
+        if (!seen.has(top)) {
+          seen.add(top);
+          yield top;
+        }
+
+        yield* walkScope(top, seen);
+      }
+    }
+  };
+
+  const recheckShifted = (el: Element, work: PassWork): void => {
+    if (store.holds(el)) {
+      work.reorder = true;
+    }
+
+    if (!renderedBefore.has(el) || pending.has(el)) {
+      return;
+    }
+
+    const rules = work.shiftPlan(el);
+
+    if (rules.length === 0) {
+      return;
+    }
+
+    clearKeys(el, work.draft, rules);
+
+    for (const rule of rules) {
+      for (const finding of toList(runOne(rule, el))) {
+        place(el, rule, finding, work.draft, work.confirmations);
+      }
+    }
+  };
+
+  const checkShifted = async (work: PassWork): Promise<boolean> => {
+    if (work.shifted.length === 0 && !reinserted) {
+      return true;
+    }
+
+    for (const el of shiftedOf(work.shifted, work.seen)) {
+      recheckShifted(el, work);
+
+      if (due()) {
+        await pauseWork();
+
+        if (stopped) {
+          return false;
+        }
+      }
+    }
+
+    work.shifted = [];
+    work.reorder ||= reinserted;
+    reinserted = false;
+
+    if (work.reorder && store.view.size > 0) {
+      store.unsort();
     }
 
     return true;
@@ -1630,8 +1767,8 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const detachTimeline = (): void => {
-    for (const change of timeline.slice(0, -1)) {
-      for (const list of [change.added, change.changed]) {
+    for (const change of timeline) {
+      for (const list of [change.added, change.changed, change.resolved]) {
         for (const [index, issue] of list.entries()) {
           if (!issue.el.isConnected) {
             list[index] = snapshot(issue);
@@ -1646,6 +1783,7 @@ const createEngine = (options: EngineOptions): Engine => {
     shallow.size > 0 ||
     touchedIds.size > 0 ||
     damage.size > 0 ||
+    moved.size > 0 ||
     pageStale ||
     removedRoots.length > 0 ||
     full ||
@@ -1705,6 +1843,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     if (!partial) {
+      removedAt = new WeakMap();
       stats.checked = work.checked;
       stats.ms = Math.round(performance.now() - work.started);
       stats.passes += 1;
@@ -1730,6 +1869,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (!partial) {
       planSweep();
+      wakeResting();
     }
   };
 
@@ -1791,9 +1931,14 @@ const createEngine = (options: EngineOptions): Engine => {
     touchedIds.clear();
   };
 
-  const gather = (wasFull: boolean, wasRestyle: boolean): Iterable<Element> => {
+  const gather = (
+    wasFull: boolean,
+    wasRestyle: boolean,
+    work: PassWork
+  ): Iterable<Element> => {
     const scopes = [...dirty].filter(inside);
     const singles = [...shallow].filter(inside);
+    const shifted = wasFull ? [] : [...moved].filter(inside);
 
     touched(singles);
 
@@ -1803,12 +1948,20 @@ const createEngine = (options: EngineOptions): Engine => {
 
     dirty.clear();
     shallow.clear();
+    moved.clear();
+
+    if (shifted.length > 0 && orderCss(doc)) {
+      scopes.push(...shifted);
+      reinserted = true;
+    } else {
+      work.shifted = shifted;
+    }
 
     if (wasFull || wasRestyle) {
       return elementsOf([root], [], !wasFull, null);
     }
 
-    return elementsOf(scopes, singles, false, new Set());
+    return elementsOf(scopes, singles, false, work.seen);
   };
 
   const dropElement = (el: Element, draft: Draft): void => {
@@ -1819,6 +1972,7 @@ const createEngine = (options: EngineOptions): Engine => {
     dropPending(el);
     passthrough.delete(el);
     bareHosts.delete(el);
+    waitingHosts.get(el.localName)?.delete(el);
     renderedBefore.delete(el);
   };
 
@@ -1882,6 +2036,13 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const flush = async (): Promise<void> => {
+    if (queued.length > 0) {
+      drainRecords();
+      window.clearTimeout(timer);
+      timer = 0;
+      waitingStale = false;
+    }
+
     holdEpoch();
 
     try {
@@ -1975,6 +2136,12 @@ const createEngine = (options: EngineOptions): Engine => {
       rankAll: wide,
       ranked: 0,
       removed: false,
+      reorder: false,
+      seen: new Set(),
+      shiftPlan: createDispatch(
+        rules.filter((rule) => rule.meta.local !== true)
+      ),
+      shifted: [],
       started: now,
       stylePlan: createDispatch(styles),
       styleRules: styles,
@@ -2056,7 +2223,7 @@ const createEngine = (options: EngineOptions): Engine => {
     damage.clear();
     work.removed = removedNodes.length > 0;
 
-    const elements = gather(wasFull, wasRestyle);
+    const elements = gather(wasFull, wasRestyle, work);
 
     applyLive(work.draft);
 
@@ -2078,6 +2245,7 @@ const createEngine = (options: EngineOptions): Engine => {
     if (
       (wide && !(await checkViewport(work))) ||
       !(await checkElements(elements, work)) ||
+      !(await checkShifted(work)) ||
       !(await confirmAll(work.draft, work.confirmations))
     ) {
       return;
@@ -2101,14 +2269,23 @@ const createEngine = (options: EngineOptions): Engine => {
     const sinceScroll = now - lastScroll;
     const waited = now - firstSignal;
     const quiet = now - lastSignal;
+    const heavyQuiet = now - lastHeavy;
+    const minorDue = heavyQuiet >= QUIET_MS && waited >= MINOR_WAIT_MS;
 
     if (onlyStale() && staleDueAt() > now) {
       timer = window.setTimeout(settle, staleDueAt() - now);
       waitingStale = true;
     } else if (sinceScroll < QUIET_MS) {
       timer = window.setTimeout(settle, QUIET_MS - sinceScroll);
-    } else if (quiet < QUIET_MS && waited < MAX_WAIT_MS) {
-      timer = window.setTimeout(settle, QUIET_MS - quiet);
+    } else if (quiet < QUIET_MS && waited < MAX_WAIT_MS && !minorDue) {
+      timer = window.setTimeout(
+        settle,
+        Math.min(
+          QUIET_MS - quiet,
+          MAX_WAIT_MS - waited,
+          Math.max(QUIET_MS - heavyQuiet, MINOR_WAIT_MS - waited)
+        )
+      );
     } else if (isAnimating() && waited < MAX_WAIT_MS) {
       timer = window.setTimeout(settle, ANIMATION_POLL_MS);
     } else {
@@ -2202,6 +2379,105 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const unsureMove = (
+    el: Element,
+    parent: Node,
+    tables: Map<Element, boolean>
+  ): boolean => {
+    if (MOVE_UNSURE.has(el.localName) || el.getRootNode() !== doc) {
+      return true;
+    }
+
+    if (parent instanceof Element && shadowOf(parent) !== null) {
+      return true;
+    }
+
+    if (el.localName !== "tr") {
+      return false;
+    }
+
+    const table = el.closest("table");
+
+    if (table === null) {
+      return true;
+    }
+
+    const known = tables.get(table);
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    const columns = table.querySelector("col, colgroup") !== null;
+
+    tables.set(table, columns);
+
+    return columns;
+  };
+
+  const movesIn = (records: readonly MutationRecord[]): ReadonlySet<Node> => {
+    const from = new Map<Node, Node>();
+
+    for (const record of records) {
+      if (record.type === "childList") {
+        for (const node of record.removedNodes) {
+          if (node instanceof Element) {
+            from.set(node, record.target);
+          }
+        }
+      }
+    }
+
+    if (from.size === 0) {
+      return NO_MOVES;
+    }
+
+    const moves = new Set<Node>();
+    const tables = new Map<Element, boolean>();
+
+    for (const record of records) {
+      if (record.type === "childList") {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof Element) || !from.has(node)) {
+            continue;
+          }
+
+          if (
+            from.get(node) === record.target &&
+            node.parentNode === record.target &&
+            !unsureMove(node, record.target, tables)
+          ) {
+            moves.add(node);
+          } else {
+            reinserted = true;
+          }
+        }
+      }
+    }
+
+    if (moves.size === 0) {
+      return NO_MOVES;
+    }
+
+    const walked = new Set<Node>();
+
+    for (const record of records) {
+      for (
+        let up: Node | null = record.target;
+        up !== null && !walked.has(up);
+        up = up.parentNode
+      ) {
+        walked.add(up);
+
+        if (moves.delete(up)) {
+          reinserted = true;
+        }
+      }
+    }
+
+    return moves;
+  };
+
   const ownNode = (node: Node): boolean =>
     node instanceof Element && isOwn(node);
 
@@ -2210,7 +2486,10 @@ const createEngine = (options: EngineOptions): Engine => {
     [...record.addedNodes].every(ownNode) &&
     [...record.removedNodes].every(ownNode);
 
-  const onRecord = (record: MutationRecord): void => {
+  const onRecord = (
+    record: MutationRecord,
+    moves: ReadonlySet<Node> = NO_MOVES
+  ): void => {
     if (followBody(record)) {
       return;
     }
@@ -2245,6 +2524,8 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
+    minorSignal = record.type !== "childList" || textOnly(record);
+
     if (record.type === "childList") {
       markShallow(el);
       markNameOwners(node);
@@ -2252,7 +2533,13 @@ const createEngine = (options: EngineOptions): Engine => {
       for (const added of record.addedNodes) {
         if (added instanceof Element && !ignored(added)) {
           addDamage(added);
-          markDirty(added);
+
+          if (moves.has(added)) {
+            moved.add(added);
+          } else {
+            moved.delete(added);
+            markDirty(added);
+          }
         }
       }
 
@@ -2269,13 +2556,58 @@ const createEngine = (options: EngineOptions): Engine => {
     } else {
       onAttribute(el, record);
     }
+
+    minorSignal = false;
   };
 
-  const observer = new MutationObserver((records) => {
+  const onRecords = (records: readonly MutationRecord[]): void => {
+    const moves = movesIn(records);
+
     for (const record of records) {
-      onRecord(record);
+      onRecord(record, moves);
     }
-  });
+  };
+
+  let queued: MutationRecord[] = [];
+  let draining = false;
+
+  const drainRecords = (): void => {
+    if (queued.length > 0) {
+      const batch = queued;
+
+      queued = [];
+      onRecords(batch);
+    }
+  };
+
+  const drainLater = async (): Promise<void> => {
+    await nextFrame();
+    draining = false;
+
+    if (!stopped) {
+      drainRecords();
+    }
+  };
+
+  const onObserved = (records: MutationRecord[]): void => {
+    if (running || stopped) {
+      drainRecords();
+      onRecords(records);
+
+      return;
+    }
+
+    for (const record of records) {
+      queued.push(record);
+    }
+
+    if (!draining) {
+      draining = true;
+      void drainLater();
+    }
+  };
+
+  const observer = new MutationObserver(onObserved);
 
   const observed = new Set<Element>();
   const pendingAdded = new Set<Element>();
@@ -2537,8 +2869,20 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const startLive = (): void => {
     for (const rule of active("live")) {
-      if (rule.watch && !liveStops.has(rule.meta.id)) {
-        liveStops.set(rule.meta.id, rule.watch(liveCtx));
+      const { id } = rule.meta;
+
+      if (rule.watch && !liveStops.has(id) && !broken.has(id)) {
+        try {
+          liveStops.set(id, rule.watch(liveCtx));
+        } catch (error) {
+          broken.add(id);
+
+          fail(
+            `pomitka: rule ${id} failed and is turned off until reload`,
+            error,
+            id
+          );
+        }
       }
     }
   };
@@ -2569,16 +2913,115 @@ const createEngine = (options: EngineOptions): Engine => {
     startLive();
   };
 
+  const settleHost = (host: Element, list: Set<Element>): boolean => {
+    if (!host.isConnected) {
+      list.delete(host);
+
+      return false;
+    }
+
+    if (shadowOf(host) === null) {
+      return false;
+    }
+
+    list.delete(host);
+    setTrigger("", "new shadow root");
+    markDirty(host);
+
+    return true;
+  };
+
+  const planHosts = (): void => {
+    window.clearTimeout(hostTimer);
+    hostTimer = 0;
+
+    if (!stopped && (bareHosts.size > 0 || waitingHosts.size > 0)) {
+      hostTimer = window.setTimeout(checkBareHosts, hostDelay);
+    }
+  };
+
   const checkBareHosts = (): void => {
+    let found = false;
+
     for (const host of bareHosts) {
-      if (!host.isConnected) {
-        bareHosts.delete(host);
-      } else if (shadowOf(host) !== null) {
-        bareHosts.delete(host);
-        setTrigger("", "new shadow root");
-        markDirty(host);
-        schedule();
+      found = settleHost(host, bareHosts) || found;
+    }
+
+    for (const [name, list] of waitingHosts) {
+      for (const host of list) {
+        settleHost(host, list);
       }
+
+      if (list.size === 0) {
+        waitingHosts.delete(name);
+      }
+    }
+
+    hostDelay = found
+      ? HOST_CHECK_MS
+      : Math.min(hostDelay * 2, HOST_CHECK_MAX_MS);
+
+    planHosts();
+  };
+
+  const onDefined = (name: string): void => {
+    const list = waitingHosts.get(name);
+
+    waitingHosts.delete(name);
+
+    for (const host of list ?? []) {
+      if (!settleHost(host, list ?? bareHosts) && host.isConnected) {
+        bareHosts.add(host);
+      }
+    }
+
+    hostDelay = HOST_CHECK_MS;
+    planHosts();
+  };
+
+  const awaitDefined = async (
+    registry: CustomElementRegistry,
+    name: string
+  ): Promise<void> => {
+    try {
+      await registry.whenDefined(name);
+      onDefined(name);
+    } catch {
+      waitingHosts.delete(name);
+    }
+  };
+
+  const addBareHost = (host: Element): void => {
+    const name = host.localName;
+    const registry = win.customElements as CustomElementRegistry | undefined;
+
+    if (registry === undefined || registry.get(name) !== undefined) {
+      if (!bareHosts.has(host)) {
+        bareHosts.add(host);
+        hostDelay = HOST_CHECK_MS;
+
+        if (hostTimer === 0) {
+          planHosts();
+        }
+      }
+
+      return;
+    }
+
+    const list = waitingHosts.get(name);
+
+    if (list) {
+      list.add(host);
+
+      return;
+    }
+
+    waitingHosts.set(name, new Set([host]));
+
+    void awaitDefined(registry, name);
+
+    if (hostTimer === 0) {
+      planHosts();
     }
   };
 
@@ -2586,7 +3029,7 @@ const createEngine = (options: EngineOptions): Engine => {
     startLive();
 
     observer.observe(doc, OBSERVED);
-    hostTimer = window.setInterval(checkBareHosts, HOST_CHECK_MS);
+    planHosts();
 
     for (const [type, listener, listenerOptions] of handlers) {
       document.addEventListener(type, listener, listenerOptions);
@@ -2601,6 +3044,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const stop = (): void => {
     stopped = true;
+    removedAt = new WeakMap();
 
     for (const stopLive of liveStops.values()) {
       stopLive();
@@ -2609,8 +3053,10 @@ const createEngine = (options: EngineOptions): Engine => {
     liveStops.clear();
 
     observer.disconnect();
-    window.clearInterval(hostTimer);
+    queued = [];
+    window.clearTimeout(hostTimer);
     bareHosts.clear();
+    waitingHosts.clear();
     visibility.disconnect();
     cvFallback.disconnect();
     observed.clear();
@@ -2629,6 +3075,7 @@ const createEngine = (options: EngineOptions): Engine => {
     window.removeEventListener("resize", onResize);
     document.fonts.removeEventListener("loadingdone", onFonts);
     scheme.removeEventListener("change", onScheme);
+    wakeResting();
   };
 
   const flushNow = async (): Promise<void> => {
@@ -2640,9 +3087,8 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
-    for (const record of observer.takeRecords()) {
-      onRecord(record);
-    }
+    drainRecords();
+    onRecords(observer.takeRecords());
 
     if (pageStale || damage.size > 0) {
       geometry = true;
@@ -2661,6 +3107,36 @@ const createEngine = (options: EngineOptions): Engine => {
       await flush();
     } finally {
       syncing = false;
+    }
+  };
+
+  const idle = (): boolean => {
+    if (!stopped && !running) {
+      drainRecords();
+      onRecords(observer.takeRecords());
+    }
+
+    return !running && timer === 0 && scrollEndTimer === 0 && !hasWork();
+  };
+
+  const rest = async (ms: number): Promise<void> => {
+    await new Promise<void>((resolve) => {
+      let restTimer = 0;
+
+      const done = (): void => {
+        window.clearTimeout(restTimer);
+        resting.delete(done);
+        resolve();
+      };
+
+      restTimer = window.setTimeout(done, ms);
+      resting.add(done);
+    });
+  };
+
+  const wakeResting = (): void => {
+    for (const done of resting) {
+      done();
     }
   };
 
@@ -2689,9 +3165,10 @@ const createEngine = (options: EngineOptions): Engine => {
   return {
     counts: () => store.counts(),
     flushNow,
-    idle: () => !running && timer === 0 && scrollEndTimer === 0 && !hasWork(),
+    idle,
     issues,
     rescan,
+    rest,
     root: () => root,
     ruleOf: (id) => catalog.get(id),
     setTarget,

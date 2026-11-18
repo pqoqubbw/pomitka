@@ -129,6 +129,7 @@ const justifiedText: Rule = {
     id: RULE_ID,
     label: "justified text",
     level: "aaa",
+    local: true,
     title: "text is justified",
     wcag: "1.4.8",
   },

@@ -213,6 +213,8 @@ const CLOCK_EVERY = 64;
 const LOG_CAP = 256;
 const WIDTH_CAP = 2048;
 const LOOSE_PROBE = 8;
+const PROBE_SAMPLES = 8;
+const PROBE_SCOPES = 32;
 
 const HAS_TIMELINE =
   typeof (globalThis as { ScrollTimeline?: unknown }).ScrollTimeline ===
@@ -585,7 +587,10 @@ const applyKeyframes = (layer: Layer, max: Extent) => {
   const [y, x] = layer.animations;
   const yEffect = y?.effect;
 
-  if (yEffect instanceof KeyframeEffect) {
+  if (
+    yEffect instanceof KeyframeEffect &&
+    typeof yEffect.setKeyframes === "function"
+  ) {
     yEffect.setKeyframes([
       { transform: "translateY(0px)" },
       { transform: `translateY(${-max.y}px)` },
@@ -594,7 +599,10 @@ const applyKeyframes = (layer: Layer, max: Extent) => {
 
   const xEffect = x?.effect;
 
-  if (xEffect instanceof KeyframeEffect) {
+  if (
+    xEffect instanceof KeyframeEffect &&
+    typeof xEffect.setKeyframes === "function"
+  ) {
     xEffect.setKeyframes([
       { transform: "translateX(0px)" },
       { transform: `translateX(${-max.x}px)` },
@@ -873,6 +881,23 @@ const ownList = (nodes: NodeList) => {
 const layerKind = (el: Element): Kind =>
   inTopLayer(el) ? "top" : kindOf(walkChain(el));
 
+const isRoot = (node: Node | null) =>
+  node === null || node === document.documentElement || node === document.body;
+
+const scopesOf = (record: MutationRecord): (Node | null)[] => {
+  const { target } = record;
+
+  if (record.type === "childList") {
+    return isRoot(target) ? [...record.addedNodes] : [target];
+  }
+
+  if (isRoot(target)) {
+    return [null];
+  }
+
+  return [isRoot(target.parentNode) ? target : target.parentNode];
+};
+
 const createOverlay = (shadow: ShadowRoot): Overlay => {
   const scroller = document.scrollingElement ?? document.documentElement;
   const panelHost = shadow.host;
@@ -902,6 +927,10 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   let docHeight = 0;
   let frame = 0;
   let animationUntil = 0;
+  let probing = false;
+  let shifts = 0;
+  let probeWide = false;
+  const probeScopes = new Set<Node>();
   let scrollTimer = 0;
   let dprQuery: MediaQueryList | null = null;
   let pageAt: Point = { x: 0, y: 0 };
@@ -1243,6 +1272,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       before.dirty = true;
     }
 
+    shifts += 1;
     gridRemove(e);
     e.x = x;
     e.y = y;
@@ -2013,6 +2043,89 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     reaching ||
     performance.now() < animationUntil;
 
+  const probe = (scopes: readonly (Node | null)[]) => {
+    probing = true;
+
+    for (const scope of scopes) {
+      if (scope === null || probeScopes.size >= PROBE_SCOPES) {
+        probeWide = true;
+      } else {
+        probeScopes.add(scope);
+      }
+    }
+
+    wake.request?.();
+  };
+
+  const nearScope = (el: Element) => {
+    for (const scope of probeScopes) {
+      if (composedContains(scope, el) || (el.contains(scope) && el !== scope)) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  const probeNear = () => {
+    mark += 1;
+
+    for (const layer of layers.values()) {
+      const range =
+        layer.grid.size === 0 || layer.dropped ? null : nearRange(layer);
+
+      if (range) {
+        const list: Entry[] = [];
+
+        gridQuery(layer.grid, range[0], range[1], mark, list);
+
+        const step = Math.max(1, Math.floor(list.length / PROBE_SAMPLES));
+
+        for (const [index, e] of list.entries()) {
+          if (!layerValid(e)) {
+            resolve(e);
+          } else if (index % step === 0 || nearScope(e.el)) {
+            measure(e);
+          } else {
+            e.epoch = epoch;
+          }
+        }
+      }
+    }
+  };
+
+  const startProbe = (now: number) => {
+    if (!probing || probeWide || now < animationUntil) {
+      if (probing) {
+        bump();
+      }
+
+      return false;
+    }
+
+    epoch += 1;
+    probeNear();
+
+    return true;
+  };
+
+  const endProbe = (shifted: boolean, start: number, light: boolean) => {
+    if (probing) {
+      probing = false;
+      probeWide = false;
+      probeScopes.clear();
+
+      if (shifted) {
+        animationUntil = Math.max(animationUntil, start + FOLLOW_MS);
+
+        if (light) {
+          bump();
+          wake.request?.();
+        }
+      }
+    }
+  };
+
   const draw = () => {
     frame = 0;
 
@@ -2026,13 +2139,25 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       bump();
     }
 
+    const shiftsBefore = shifts;
+    const heightBefore = docHeight;
+
     origins.clear();
     pageAt = { x: -scrollX, y: -scrollY };
     docHeight = documentHeight();
+
+    const light = startProbe(start);
+
     placeNew(start + NEW_MS);
     processNear();
     sweep(performance.now() + SWEEP_MS);
     reachAhead(performance.now() + AHEAD_MS);
+
+    endProbe(
+      shifts !== shiftsBefore || docHeight !== heightBefore,
+      start,
+      light
+    );
 
     const plans: Plan[] = [];
     const drop: Layer[] = [];
@@ -2110,6 +2235,12 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     animationUntil = performance.now() + FOLLOW_MS;
     bump();
     request();
+  };
+
+  const onLoad = (event: Event) => {
+    if (event.target instanceof Element && !isOwnNode(event.target)) {
+      probe([event.target.parentNode]);
+    }
   };
 
   const removeEntry = (e: Entry) => {
@@ -2348,6 +2479,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
   const mutation = new MutationObserver((records) => {
     let relevant = false;
+    const scopes: (Node | null)[] = [];
 
     for (const record of records) {
       const { target } = record;
@@ -2371,10 +2503,11 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       }
 
       relevant = true;
+      scopes.push(...scopesOf(record));
     }
 
     if (relevant) {
-      follow();
+      probe(scopes);
     }
   });
 
@@ -2413,6 +2546,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   document.addEventListener("animationstart", onFollow, true);
   document.addEventListener("transitionend", onFollow, true);
   document.addEventListener("toggle", onFollow, true);
+  document.addEventListener("load", onLoad, true);
 
   document.addEventListener(
     "contentvisibilityautostatechange",
@@ -2439,6 +2573,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     document.removeEventListener("animationstart", onFollow, true);
     document.removeEventListener("transitionend", onFollow, true);
     document.removeEventListener("toggle", onFollow, true);
+    document.removeEventListener("load", onLoad, true);
 
     document.removeEventListener(
       "contentvisibilityautostatechange",

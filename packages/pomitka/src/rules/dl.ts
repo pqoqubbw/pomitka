@@ -115,6 +115,7 @@ const dl: Rule = {
     id: RULE_ID,
     label: "description list",
     level: "a",
+    local: true,
     title: "description list is not structured as one",
     wcag: "1.3.1",
   },

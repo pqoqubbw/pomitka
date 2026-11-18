@@ -116,6 +116,7 @@ const requiredParent: Rule = {
     inputs: "dom",
     label: "aria parent",
     level: "a",
+    local: true,
     title: "role is missing its required parent",
     wcag: "1.3.1",
   },

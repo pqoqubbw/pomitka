@@ -2,7 +2,6 @@ import { anonymousId, claim, release } from "./core/registry";
 import type { Entry } from "./core/registry";
 import { createChains } from "./core/source";
 import type { SourceResolver } from "./core/source";
-import { wait } from "./live/keyboard";
 import { detachNothing } from "./noop";
 import { markdownOf } from "./report/describe";
 import { reportOf } from "./report/json";
@@ -71,7 +70,6 @@ type Instance = {
 const OWN_PREFIX = "pomitka";
 const SETTLE_POLL_MS = 50;
 const SETTLE_TIMEOUT_MS = 10_000;
-const QUIET_FRAMES = 2;
 
 const FLUSHES = new WeakMap<Instance, () => Promise<void>>();
 
@@ -153,28 +151,36 @@ const createPomitka = (options: PomitkaOptions = {}): Instance => {
     target: level,
   });
 
-  const quietFor = async (
-    frames: number,
-    deadline: number
-  ): Promise<boolean> => {
-    if (frames >= QUIET_FRAMES) {
+  const calm = (): boolean =>
+    !destroyed && engine.stats.passes > 0 && engine.idle();
+
+  const calmBy = async (deadline: number, after: number): Promise<boolean> => {
+    if (calm() || engine.stats.passes >= after) {
       return true;
     }
 
-    if (destroyed || performance.now() > deadline) {
+    const left = deadline - performance.now();
+
+    if (destroyed || left <= 0) {
       return false;
     }
 
-    await wait(SETTLE_POLL_MS);
+    await engine.rest(Math.min(SETTLE_POLL_MS, left));
 
-    return await quietFor(
-      engine.idle() && engine.stats.passes > 0 ? frames + 1 : 0,
-      deadline
-    );
+    return await calmBy(deadline, after);
   };
 
-  const settled = async (timeout = SETTLE_TIMEOUT_MS): Promise<boolean> =>
-    await quietFor(0, performance.now() + timeout);
+  const settled = async (timeout = SETTLE_TIMEOUT_MS): Promise<boolean> => {
+    const deadline = performance.now() + timeout;
+
+    engine.idle();
+
+    const after = engine.stats.passes + (engine.stats.checking ? 2 : 1);
+
+    await engine.rest(Math.min(SETTLE_POLL_MS, timeout));
+
+    return await calmBy(deadline, after);
+  };
 
   const watchSettled = async (): Promise<void> => {
     if (watching) {
@@ -268,6 +274,7 @@ const createPomitka = (options: PomitkaOptions = {}): Instance => {
 
     destroyed = true;
     engine.stop();
+
     release(entry);
     emit({ seq: bump(), type: "destroy" });
     listeners.clear();

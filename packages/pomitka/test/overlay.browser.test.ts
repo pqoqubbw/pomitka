@@ -210,4 +210,72 @@ describe("overlay at scale", () => {
     expect(overlay.pick(...before)).toBeNull();
     expect(overlay.pick(...centre(el))).toBe(el);
   });
+
+  it("measures only around a mutation that moves nothing", async () => {
+    document.body.innerHTML = `<p id="tick">0</p>${'<div style="height:30px;width:30px;margin:4px"></div>'.repeat(200)}`;
+
+    const list = [...document.body.querySelectorAll("div")];
+    const tick = required(document.querySelector("#tick") ?? undefined);
+    const overlay = mountOverlay();
+
+    overlay.setShown(list.map(groupOf));
+    await frames(6);
+
+    const reads = vi.spyOn(Element.prototype, "getBoundingClientRect");
+
+    try {
+      for (let i = 0; i < 5; i += 1) {
+        tick.className = i % 2 === 0 ? "up" : "down";
+        await frames(2);
+      }
+
+      expect(reads.mock.calls.length).toBeLessThan(80);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
+  it("follows a layout shift from a mutation above the findings", async () => {
+    document.body.innerHTML = `<p id="top">x</p>${'<div style="height:30px;width:30px;margin:4px"></div>'.repeat(20)}`;
+
+    const last = required([...document.body.querySelectorAll("div")].at(-1));
+    const overlay = mountOverlay();
+
+    overlay.setShown([groupOf(last)]);
+    await frames(6);
+
+    const before = centre(last);
+
+    required(
+      document.querySelector<HTMLElement>("#top") ?? undefined
+    ).style.height = "120px";
+
+    await frames(6);
+
+    expect(overlay.pick(...before)).toBeNull();
+    expect(overlay.pick(...centre(last))).toBe(last);
+  });
+
+  it("re-measures far findings a mutation moved once they come near", async () => {
+    document.body.innerHTML =
+      '<div style="height:30px;width:30px;margin:4px"></div>'.repeat(300);
+
+    const list = [...document.body.querySelectorAll("div")];
+    const last = required(list.at(-1));
+    const overlay = mountOverlay();
+
+    overlay.setShown([groupOf(required(list[0])), groupOf(last)]);
+    await frames(6);
+
+    const spacer = document.createElement("p");
+
+    spacer.style.height = "300px";
+    required(list.at(-5)).after(spacer);
+    await frames(6);
+
+    last.scrollIntoView({ block: "center" });
+    await frames(6);
+
+    expect(overlay.pick(...centre(last))).toBe(last);
+  });
 });

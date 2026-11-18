@@ -135,7 +135,14 @@ const watchLeaving = (win: Window, listener: LeaveListener): LeaveWatch => {
     });
   };
 
-  const navigation = "navigation" in win ? win.navigation : null;
+  const candidate: unknown = Reflect.get(win, "navigation");
+  const navigation =
+    typeof candidate === "object" &&
+    candidate !== null &&
+    typeof Reflect.get(candidate, "addEventListener") === "function" &&
+    typeof Reflect.get(candidate, "removeEventListener") === "function"
+      ? win.navigation
+      : null;
 
   hook.listeners.add(onOpen);
   wrapOpen(win, hook);

@@ -216,6 +216,7 @@ const placeholderContrast: Rule = {
     id: RULE_ID,
     label: "placeholder",
     level: "aa",
+    local: true,
     title: "placeholder contrast is too low",
     wcag: "1.4.3",
   },

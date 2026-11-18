@@ -21,6 +21,7 @@ type Store = {
   ) => Applied;
   counts: () => Counts;
   sorted: () => boolean;
+  unsort: () => void;
   all: () => IterableIterator<Issue>;
 };
 
@@ -319,6 +320,9 @@ const createStore = (): Store => {
     holds: (el) => byEl.has(el),
     keysOf,
     sorted: () => ordered,
+    unsort: () => {
+      ordered = false;
+    },
     view,
   };
 };

@@ -495,6 +495,7 @@ const labelInName: Rule = {
     id: "label-in-name",
     label: "label in name",
     level: "a",
+    local: true,
     title: "accessible name does not contain the visible label",
     wcag: "2.5.3",
   },

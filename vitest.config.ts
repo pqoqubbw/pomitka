@@ -12,10 +12,19 @@ const FOCUS = [
   "packages/*/test/live-2.browser.test.ts",
 ];
 
+const CHROMIUM_ARGS = ["--js-flags=--expose-gc"];
+
 const browserOptions = () => ({
   enabled: true,
   headless: true,
-  instances: BROWSERS.map((browser) => ({ browser })),
+  instances: BROWSERS.map((browser) =>
+    browser === "chromium"
+      ? {
+          browser,
+          provider: playwright({ launchOptions: { args: CHROMIUM_ARGS } }),
+        }
+      : { browser }
+  ),
   provider: playwright(),
 });
 
