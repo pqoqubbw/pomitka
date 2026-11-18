@@ -27,11 +27,31 @@ const CLOSED = `<!doctype html><html lang="en"><head><title>closed</title></head
   root.innerHTML = "<button></button>";
 </script></body></html>`;
 
+const OVERLAP = `<!doctype html><html lang="en"><head><title>overlap</title>
+<style>
+  main { display: flex; flex-wrap: wrap; gap: 4px; }
+  .low { color: #bbb; background: #fff; font: 12px/1.2 sans-serif; }
+  .c { position: relative; display: flex; }
+  .host { width: 6px; }
+  .f { display: inline-block; width: 20px; height: 10px; }
+</style></head>
+<body><main id="m"></main>
+<script>
+  let markup = "";
+  for (let i = 0; i < 30; i++) markup += '<span class="low">aa</span>';
+  markup += '<div class="c"><div class="host"><i>x</i></div><span class="low">faint covered</span></div>';
+  markup += '<i class="f"></i>'.repeat(20000);
+  document.getElementById("m").innerHTML = markup;
+  const root = document.querySelector(".host").attachShadow({ mode: "closed" });
+  root.innerHTML = '<slot></slot><div style="position:absolute;left:0;top:0;width:160px;height:24px;background:#eee"></div>';
+</script></body></html>`;
+
 const PAGES = {
   "/clean": CLEAN,
   "/closed": CLOSED,
   "/copy": WITH_COPY,
   "/framed": FRAMED,
+  "/overlap": OVERLAP,
   "/page": PAGE,
 };
 
@@ -214,6 +234,22 @@ describe("extension", () => {
       await expect
         .poll(async () => await harness.text(tab), { timeout: TIMEOUT_MS })
         .toBe("1");
+    },
+    TIMEOUT_MS * 2
+  );
+
+  it(
+    "keeps text under a closed shadow overlay out of certain",
+    async () => {
+      const tab = await harness.open("/overlap");
+
+      await harness.click(tab);
+
+      await expect
+        .poll(async () => await harness.title(tab), { timeout: TIMEOUT_MS })
+        .toContain("30 problems, 1 to review");
+
+      await expect(harness.text(tab)).resolves.toBe("30");
     },
     TIMEOUT_MS * 2
   );

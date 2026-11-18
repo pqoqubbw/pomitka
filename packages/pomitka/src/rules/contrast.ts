@@ -93,6 +93,8 @@ const MIN_TEXT = 2;
 const EDGE = 1;
 const PROBE = 2;
 const CENTS = 100;
+const TEXT_NODE = 3;
+const CDATA_NODE = 4;
 
 const pseudoPaints = (el: Element, pseudo: "::before" | "::after"): boolean => {
   const style = getComputedStyle(el, pseudo);
@@ -223,7 +225,9 @@ const imageReason = (
     return "the background is an image or gradient";
   }
 
-  if (style.backdropFilter && style.backdropFilter !== "none") {
+  const backdrop = style.backdropFilter;
+
+  if (backdrop && backdrop !== "none") {
     return "a backdrop filter is applied";
   }
 
@@ -302,7 +306,11 @@ const nativeReason = (el: Element, style: CSSStyleDeclaration): string | null =>
     ? NATIVE_REASON
     : null;
 
-const readLayer = (el: Element, ctx: RuleContext): Layer => {
+const readLayer = (
+  el: Element,
+  ctx: RuleContext,
+  given?: CSSStyleDeclaration
+): Layer => {
   const layers = ctx.slice("contrast:layers", () => new Map<Element, Layer>());
   const cached = layers.get(el);
 
@@ -310,15 +318,14 @@ const readLayer = (el: Element, ctx: RuleContext): Layer => {
     return cached;
   }
 
-  const style = getComputedStyle(el);
+  const style = given ?? getComputedStyle(el);
   const contents = style.display === "contents";
   const parsed = parseColor(style.backgroundColor);
+  const { overflowX, overflowY } = style;
 
   const layer: Layer = {
     bg: contents ? TRANSPARENT : (parsed?.rgba ?? TRANSPARENT),
-    clips:
-      !contents &&
-      (style.overflowX !== "visible" || style.overflowY !== "visible"),
+    clips: !contents && (overflowX !== "visible" || overflowY !== "visible"),
     contents,
     group: contents ? null : groupReason(style),
     image: contents
@@ -326,7 +333,7 @@ const readLayer = (el: Element, ctx: RuleContext): Layer => {
       : (nativeReason(el, style) ??
         imageReason(el, style, parsed !== null, ctx)),
     opacity: contents ? 1 : Number(style.opacity),
-    scrolls: SCROLLING.has(style.overflowX) || SCROLLING.has(style.overflowY),
+    scrolls: SCROLLING.has(overflowX) || SCROLLING.has(overflowY),
     wide: parsed?.outOfGamut ?? false,
   };
 
@@ -380,12 +387,15 @@ const canvasColor = (ctx: RuleContext): Canvas =>
     };
   });
 
+const isText = (node: Node): node is Text =>
+  node.nodeType === TEXT_NODE || node.nodeType === CDATA_NODE;
+
 const directText = (el: Element): { text: string; first: Text | null } => {
   let text = "";
   let first: Text | null = null;
 
-  for (const node of el.childNodes) {
-    if (node instanceof Text) {
+  for (let node = el.firstChild; node; node = node.nextSibling) {
+    if (isText(node)) {
       if (!first && node.data.trim()) {
         first = node;
       }
@@ -546,40 +556,35 @@ const linePseudoColors = (el: Element, style: CSSStyleDeclaration): boolean => {
   );
 };
 
-const textReasons = (
+const textReason = (
   el: Element,
   style: CSSStyleDeclaration,
   alpha: number,
   ctx: RuleContext
-): string[] => {
-  const reasons: string[] = [];
-
+): string | null => {
   if (alpha === 0 || style.backgroundClip === "text") {
-    reasons.push("the text is transparent or clipped to a background");
+    return "the text is transparent or clipped to a background";
   }
 
   if (style.textShadow !== "none") {
-    reasons.push("the text has a shadow");
+    return "the text has a shadow";
   }
 
   if (usesLinePseudos(ctx) && linePseudoColors(el, style)) {
-    reasons.push("a ::first-line or ::first-letter rule changes the colour");
+    return "a ::first-line or ::first-letter rule changes the colour";
   }
 
-  if (
-    style.webkitTextStrokeWidth &&
-    leadingNumber(style.webkitTextStrokeWidth) > 0
-  ) {
-    reasons.push("the text has a stroke");
+  const stroke = style.webkitTextStrokeWidth;
+
+  if (stroke && leadingNumber(stroke) > 0) {
+    return "the text has a stroke";
   }
 
   if (isAriaHidden(el)) {
-    reasons.push(
-      "the text is hidden from assistive tech and may be decorative"
-    );
+    return "the text is hidden from assistive tech and may be decorative";
   }
 
-  return reasons;
+  return null;
 };
 
 type Mix = { r: number; g: number; b: number; a: number };
@@ -629,11 +634,29 @@ const compose = (
   };
 };
 
-const walkChain = (
+type TextBox = { node: Text | null; rect: DOMRect | null; sized: boolean };
+
+const boxOf = (text: TextBox): DOMRect | null => {
+  if (text.rect === null && text.node !== null) {
+    text.rect = textRectOf(text.node);
+  }
+
+  const { rect } = text;
+
+  if (rect === null) {
+    return null;
+  }
+
+  return text.sized && (rect.width <= EDGE || rect.height <= EDGE)
+    ? null
+    : rect;
+};
+
+const walkWith = (
   chain: Element[],
-  textRect: DOMRect,
+  text: TextBox,
   ctx: RuleContext
-): Walked => {
+): Walked | null => {
   const html = document.documentElement;
   const propagated = readLayer(html, ctx).bg.a === 0 ? document.body : html;
   const reasons: string[] = [];
@@ -648,12 +671,20 @@ const walkChain = (
       reasons.push(layer.group);
     }
 
-    if (layer.clips && !intersects(rectOf(node, ctx), textRect)) {
-      if (!layer.scrolls) {
-        return { hidden: true, offscreen, opaque, reasons, wide };
+    if (layer.clips) {
+      const rect = boxOf(text);
+
+      if (rect === null) {
+        return null;
       }
 
-      offscreen = true;
+      if (!intersects(rectOf(node, ctx), rect)) {
+        if (!layer.scrolls) {
+          return { hidden: true, offscreen, opaque, reasons, wide };
+        }
+
+        offscreen = true;
+      }
     }
 
     if (opaque || node === html || node === propagated) {
@@ -666,13 +697,16 @@ const walkChain = (
       reasons.push(layer.image);
     }
 
-    if (
-      layer.bg.a > 0 &&
-      !layer.contents &&
-      !layer.scrolls &&
-      !contains(rectOf(node, ctx), textRect)
-    ) {
-      reasons.push("a background does not fully cover the text");
+    if (layer.bg.a > 0 && !layer.contents && !layer.scrolls) {
+      const rect = boxOf(text);
+
+      if (rect === null) {
+        return null;
+      }
+
+      if (!contains(rectOf(node, ctx), rect)) {
+        reasons.push("a background does not fully cover the text");
+      }
     }
 
     if (layer.bg.a >= 1) {
@@ -682,6 +716,19 @@ const walkChain = (
 
   return { hidden: false, offscreen, opaque, reasons, wide };
 };
+
+const walkChain = (
+  chain: Element[],
+  textRect: DOMRect,
+  ctx: RuleContext
+): Walked =>
+  walkWith(chain, { node: null, rect: textRect, sized: false }, ctx) ?? {
+    hidden: false,
+    offscreen: false,
+    opaque: false,
+    reasons: [],
+    wide: false,
+  };
 
 const isSkipped = (el: Element): boolean => {
   if (SKIP_TEXT.has(el.localName) || el.closest("svg")) {
@@ -697,46 +744,12 @@ const isSkipped = (el: Element): boolean => {
   return label?.control ? isDisabled(label.control) : false;
 };
 
-type Sample = {
-  first: Text;
-  style: CSSStyleDeclaration;
+type Measured = {
   size: number;
   weight: number;
   fg: ParsedColor;
   textRect: DOMRect;
 };
-
-const sampleOf = (el: Element): Sample | null => {
-  const { first, text } = directText(el);
-
-  if (!first || text.length < MIN_TEXT || PRIVATE_USE.test(text)) {
-    return null;
-  }
-
-  if (isSkipped(el)) {
-    return null;
-  }
-
-  const style = getComputedStyle(el);
-  const size = leadingNumber(style.fontSize);
-  const fg = parseColor(style.webkitTextFillColor || style.color);
-
-  if (!(size > 0) || !fg || ICON_FONT.test(style.fontFamily)) {
-    return null;
-  }
-
-  const textRect = textRectOf(first);
-
-  if (textRect.width <= EDGE || textRect.height <= EDGE) {
-    return null;
-  }
-
-  const weight = Math.trunc(Number(style.fontWeight)) || NORMAL_WEIGHT;
-
-  return { fg, first, size, style, textRect, weight };
-};
-
-type Measured = Pick<Sample, "fg" | "size" | "weight" | "textRect">;
 
 const verdict = (
   sample: Measured,
@@ -785,6 +798,57 @@ const verdict = (
   return { ...base, confirm: true, tier: "certain" };
 };
 
+type Sample = {
+  first: Text;
+  style: CSSStyleDeclaration;
+  size: number;
+  weight: number;
+  fg: ParsedColor;
+};
+
+const sampleOf = (el: Element): Sample | null => {
+  if (SKIP_TEXT.has(el.localName)) {
+    return null;
+  }
+
+  const { first, text } = directText(el);
+
+  if (!first || text.length < MIN_TEXT || PRIVATE_USE.test(text)) {
+    return null;
+  }
+
+  const style = getComputedStyle(el);
+  const size = leadingNumber(style.fontSize);
+  const fg = parseColor(style.webkitTextFillColor || style.color);
+
+  if (!(size > 0) || !fg || ICON_FONT.test(style.fontFamily)) {
+    return null;
+  }
+
+  const weight = Math.trunc(Number(style.fontWeight)) || NORMAL_WEIGHT;
+
+  return { fg, first, size, style, weight };
+};
+
+const reasonOf = (
+  el: Element,
+  sample: Sample,
+  walked: Walked,
+  canvas: Canvas,
+  ctx: RuleContext
+): string | null =>
+  textReason(el, sample.style, sample.fg.rgba.a, ctx) ??
+  walked.reasons[0] ??
+  (!walked.opaque && canvas.unknown
+    ? "the page background depends on the colour scheme"
+    : null);
+
+const shown = (el: Element, text: TextBox): DOMRect | null => {
+  const rect = boxOf(text);
+
+  return rect === null || isSkipped(el) ? null : rect;
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   const sample = sampleOf(el);
 
@@ -792,47 +856,46 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
+  const text: TextBox = { node: sample.first, rect: null, sized: true };
   const chain = chainOf(el);
-  const walked = walkChain(chain, sample.textRect, ctx);
 
-  if (walked.hidden) {
+  readLayer(el, ctx, sample.style);
+
+  const walked = walkWith(chain, text, ctx);
+
+  if (walked === null || walked.hidden) {
     return null;
   }
 
   const canvas = canvasColor(ctx);
-  const reasons = [
-    ...textReasons(el, sample.style, sample.fg.rgba.a, ctx),
-    ...walked.reasons,
-  ];
   const threshold = THRESHOLDS[ctx.target];
   const need = isLarge(sample.size, sample.weight)
     ? threshold.large
     : threshold.normal;
   const shape = { need, size: Math.round(sample.size), weight: sample.weight };
+  const reason = reasonOf(el, sample, walked, canvas, ctx);
 
-  if (!walked.opaque && canvas.unknown) {
-    reasons.push("the page background depends on the colour scheme");
-  }
-
-  const [reason] = reasons;
-
-  if (reason !== undefined) {
-    return {
-      data: { ...shape, ratio: "?" },
-      reason,
-      rule: "contrast",
-      tier: "review",
-    };
+  if (reason !== null) {
+    return shown(el, text) === null
+      ? null
+      : {
+          data: { ...shape, ratio: "?" },
+          reason,
+          rule: "contrast",
+          tier: "review",
+        };
   }
 
   const colors = compose(chain, sample.fg.rgba, canvas, ctx);
   const ratio = contrastRatio(colors.fg, colors.bg);
 
-  if (Number.isNaN(ratio)) {
+  if (Number.isNaN(ratio) || ratio >= need) {
     return null;
   }
 
-  if (ratio >= need) {
+  const textRect = shown(el, text);
+
+  if (textRect === null) {
     return null;
   }
 
@@ -843,7 +906,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     ratio: Math.floor(ratio * CENTS) / CENTS,
   };
 
-  return verdict(sample, ratio, data, walked, ctx);
+  return verdict({ ...sample, textRect }, ratio, data, walked, ctx);
 };
 
 const confirm = (el: Element, ctx: RuleContext): boolean | null => {
