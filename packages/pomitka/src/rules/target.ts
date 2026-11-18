@@ -5,7 +5,6 @@ import {
   isDisabled,
   isInert,
   isInvisible,
-  isRendered,
 } from "../core/dom";
 import type {
   Data,
@@ -23,11 +22,22 @@ type Entry = {
   y: number;
   w: number;
   h: number;
-  frame: Element | null;
+  frame: Element | null | undefined;
   visible: boolean;
+  rect: DOMRect;
+  reading: Reading;
+  sx: number;
+  sy: number;
+  alive: boolean | undefined;
+  href?: string | null;
+  named?: string;
 };
 
-type Grid = Map<string, Entry[]>;
+type Live = (t: Entry) => boolean;
+
+type Box = { x: number; y: number; w: number; h: number };
+
+type Grid = Map<number, Entry[]>;
 
 type Equivalents = {
   hrefs: Map<string, Entry[]>;
@@ -35,6 +45,21 @@ type Equivalents = {
 };
 
 type Step = Generator<number | undefined, undefined, undefined>;
+
+type State = {
+  root: Element;
+  byEl: Map<Element, Entry>;
+  grid: Grid;
+  indexes: Map<number, Equivalents>;
+  scrollX: number;
+  scrollY: number;
+  vw: number;
+  vh: number;
+};
+
+type Damage = { boxes: Box[]; reread: Set<Element>; budget: number };
+
+type Area = { findings: Finding[]; owners: readonly Element[] };
 
 const TARGETS =
   'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="slider"]';
@@ -64,13 +89,20 @@ const AA_SIZE = 24;
 const DECIDE_WEIGHT = 32;
 const AAA_SIZE = 44;
 const CELL = 48;
+const CELL_OFFSET = 2 ** 20;
+const CELL_SPAN = 2 ** 22;
 const ROUND = 0.05;
 const BAND = 0.5;
 const TEXT_MIN = 2;
 const NATIVE_MIN = 12;
 const NATIVE_MAX = 16;
 
+const REGION_LIMIT = 4000;
+const BOX_LIMIT = 64;
+
 const WHITESPACE = /\s+/gu;
+
+const STATES = new WeakMap<RuleContext, State>();
 
 const format = (value: number): string =>
   Math.abs(value - Math.round(value)) < ROUND
@@ -164,6 +196,12 @@ const clippedAway = (
 };
 
 const firstHit = (cx: number, cy: number, ctx: RuleContext): Element | null => {
+  const top = document.elementFromPoint(cx, cy);
+
+  if (top === null || !ctx.isOwn(top)) {
+    return top;
+  }
+
   for (const hit of document.elementsFromPoint(cx, cy)) {
     if (!ctx.isOwn(hit)) {
       return hit;
@@ -179,7 +217,6 @@ const eligible = (el: Element, ctx: RuleContext): boolean =>
     isDisabled(el) ||
     isInert(el) ||
     isAriaHidden(el) ||
-    !isRendered(el) ||
     isInvisible(el)
   );
 
@@ -219,24 +256,16 @@ const readEntry = (
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
   const visible = cx >= 0 && cy >= 0 && cx < innerWidth && cy < innerHeight;
-  const frame = frameOf(el, reading.frames);
-
-  if (visible) {
-    reading.hits += 1;
-
-    const hit = firstHit(cx, cy, ctx);
-
-    if (hit === null || (hit !== el && !el.contains(hit))) {
-      return null;
-    }
-  } else if (unreachable(el, rect, frame, reading)) {
-    return null;
-  }
 
   return {
+    alive: undefined,
     el,
-    frame,
+    frame: undefined,
     h: rect.height,
+    reading,
+    rect,
+    sx: scrollX,
+    sy: scrollY,
     visible,
     w: rect.width,
     x: rect.left + scrollX,
@@ -244,25 +273,88 @@ const readEntry = (
   };
 };
 
-const buildGrid = function* buildGrid(entries: Entry[], grid: Grid): Step {
-  for (const t of entries) {
-    const x0 = Math.floor((t.x - AA_SIZE) / CELL);
-    const x1 = Math.floor((t.x + t.w + AA_SIZE) / CELL);
-    const y0 = Math.floor((t.y - AA_SIZE) / CELL);
-    const y1 = Math.floor((t.y + t.h + AA_SIZE) / CELL);
+const frameIn = (t: Entry): Element | null => {
+  if (t.frame === undefined) {
+    t.frame = frameOf(t.el, t.reading.frames);
+  }
 
-    for (let cx = x0; cx <= x1; cx += 1) {
-      for (let cy = y0; cy <= y1; cy += 1) {
-        const key = `${cx}:${cy}`;
-        const bucket = grid.get(key);
+  return t.frame;
+};
 
-        if (bucket) {
-          bucket.push(t);
-        } else {
-          grid.set(key, [t]);
-        }
+const settle = (t: Entry, ctx: RuleContext): boolean => {
+  const moved = scrollX !== t.sx || scrollY !== t.sy;
+  const rect = moved ? t.el.getBoundingClientRect() : t.rect;
+  const frame = frameIn(t);
+
+  if (!t.visible) {
+    return !unreachable(t.el, rect, frame, t.reading);
+  }
+
+  t.reading.hits += 1;
+
+  const hit = firstHit(
+    rect.left + rect.width / 2,
+    rect.top + rect.height / 2,
+    ctx
+  );
+
+  return hit !== null && (hit === t.el || t.el.contains(hit));
+};
+
+const liveIn =
+  (ctx: RuleContext): Live =>
+  (t) => {
+    t.alive ??= settle(t, ctx);
+
+    return t.alive;
+  };
+
+const cellKey = (cx: number, cy: number): number =>
+  (cx + CELL_OFFSET) * CELL_SPAN + cy + CELL_OFFSET;
+
+const cellsOf = (box: Box, grow: number, visit: (key: number) => void) => {
+  const x0 = Math.floor((box.x - grow) / CELL);
+  const x1 = Math.floor((box.x + box.w + grow) / CELL);
+  const y0 = Math.floor((box.y - grow) / CELL);
+  const y1 = Math.floor((box.y + box.h + grow) / CELL);
+
+  for (let cx = x0; cx <= x1; cx += 1) {
+    for (let cy = y0; cy <= y1; cy += 1) {
+      visit(cellKey(cx, cy));
+    }
+  }
+};
+
+const gridAdd = (grid: Grid, t: Entry): void => {
+  cellsOf(t, AA_SIZE, (key) => {
+    const bucket = grid.get(key);
+
+    if (bucket) {
+      bucket.push(t);
+    } else {
+      grid.set(key, [t]);
+    }
+  });
+};
+
+const gridRemove = (grid: Grid, t: Entry): void => {
+  cellsOf(t, AA_SIZE, (key) => {
+    const bucket = grid.get(key);
+    const at = bucket?.indexOf(t) ?? -1;
+
+    if (bucket && at !== -1) {
+      bucket.splice(at, 1);
+
+      if (bucket.length === 0) {
+        grid.delete(key);
       }
     }
+  });
+};
+
+const buildGrid = function* buildGrid(entries: Entry[], grid: Grid): Step {
+  for (const t of entries) {
+    gridAdd(grid, t);
 
     yield;
   }
@@ -275,19 +367,20 @@ const distanceToRect = (x: number, y: number, t: Entry): number => {
   return Math.hypot(dx, dy);
 };
 
-const conflictOf = (t: Entry, grid: Grid): Entry | null => {
+const conflictOf = (t: Entry, grid: Grid, live: Live): Entry | null => {
   const cx = t.x + t.w / 2;
   const cy = t.y + t.h / 2;
   const seen = new Set<Entry>();
   let unsure: Entry | null = null;
 
   for (const other of grid.get(
-    `${Math.floor(cx / CELL)}:${Math.floor(cy / CELL)}`
+    cellKey(Math.floor(cx / CELL), Math.floor(cy / CELL))
   ) ?? []) {
     if (
       other === t ||
       seen.has(other) ||
-      other.frame !== t.frame ||
+      !other.el.isConnected ||
+      frameIn(other) !== frameIn(t) ||
       other.el.contains(t.el) ||
       t.el.contains(other.el)
     ) {
@@ -302,7 +395,7 @@ const conflictOf = (t: Entry, grid: Grid): Entry | null => {
       Math.hypot(other.x + other.w / 2 - cx, other.y + other.h / 2 - cy) <
         AA_SIZE;
 
-    if (hitsRect || hitsCircle) {
+    if ((hitsRect || hitsCircle) && live(other)) {
       if (other.visible && t.visible) {
         return other;
       }
@@ -419,25 +512,52 @@ const push = (map: Map<string, Entry[]>, key: string, entry: Entry): void => {
   }
 };
 
+const addTo = (out: Equivalents, limit: number, other: Entry): void => {
+  if (meets(other, limit)) {
+    other.href ??= hrefOf(other.el);
+
+    if (other.href !== null) {
+      push(out.hrefs, other.href, other);
+    }
+
+    if (other.named === undefined) {
+      const theirs = accessibleName(other.el);
+
+      other.named = theirs.unsure ? "" : theirs.name.toLowerCase();
+    }
+
+    if (other.named !== "") {
+      push(out.names, other.named, other);
+    }
+  }
+};
+
+const pull = (map: Map<string, Entry[]>, key: string, entry: Entry): void => {
+  const list = map.get(key);
+  const at = list?.indexOf(entry) ?? -1;
+
+  if (list && at !== -1) {
+    list.splice(at, 1);
+  }
+};
+
+const unindex = (out: Equivalents, other: Entry): void => {
+  if (other.href !== undefined && other.href !== null) {
+    pull(out.hrefs, other.href, other);
+  }
+
+  if (other.named !== undefined && other.named !== "") {
+    pull(out.names, other.named, other);
+  }
+};
+
 const buildEquivalents = function* buildEquivalents(
-  entries: Entry[],
+  entries: Iterable<Entry>,
   limit: number,
   out: Equivalents
 ): Step {
   for (const other of entries) {
-    if (meets(other, limit)) {
-      const href = hrefOf(other.el);
-
-      if (href !== null) {
-        push(out.hrefs, href, other);
-      }
-
-      const theirs = accessibleName(other.el);
-
-      if (!theirs.unsure && theirs.name !== "") {
-        push(out.names, theirs.name.toLowerCase(), other);
-      }
-    }
+    addTo(out, limit, other);
 
     yield;
   }
@@ -446,12 +566,14 @@ const buildEquivalents = function* buildEquivalents(
 const apart = (t: Entry, other: Entry): boolean =>
   other !== t && !other.el.contains(t.el) && !t.el.contains(other.el);
 
-const equivalentTo = (t: Entry, index: Equivalents): boolean => {
+const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   const href = hrefOf(t.el);
 
   if (
     href !== null &&
-    (index.hrefs.get(href) ?? []).some((other) => apart(t, other))
+    (index.hrefs.get(href) ?? []).some(
+      (other) => apart(t, other) && live(other)
+    )
   ) {
     return true;
   }
@@ -461,7 +583,9 @@ const equivalentTo = (t: Entry, index: Equivalents): boolean => {
 
   return (
     name !== "" &&
-    (index.names.get(name) ?? []).some((other) => apart(t, other))
+    (index.names.get(name) ?? []).some(
+      (other) => apart(t, other) && live(other)
+    )
   );
 };
 
@@ -469,7 +593,8 @@ const reviewReason = (
   t: Entry,
   index: Equivalents,
   limit: number,
-  aaa: boolean
+  aaa: boolean,
+  live: Live
 ): string | null => {
   if (Math.min(t.w, t.h) >= limit - BAND) {
     return `the target is within half a pixel of ${limit}px`;
@@ -487,7 +612,7 @@ const reviewReason = (
     return "a pseudo-element may enlarge the hit area";
   }
 
-  if (equivalentTo(t, index)) {
+  if (equivalentTo(t, index, live)) {
     return "another target on the page does the same thing and is large enough";
   }
 
@@ -503,7 +628,8 @@ const decide = (
   index: Equivalents,
   conflict: Entry | null,
   aaa: boolean,
-  blocks: Map<Element, boolean>
+  blocks: Map<Element, boolean>,
+  live: Live
 ): Finding | null => {
   const limit = aaa ? AAA_SIZE : AA_SIZE;
   const data: Data = {
@@ -534,7 +660,7 @@ const decide = (
     return null;
   }
 
-  const reason = reviewReason(t, index, limit, aaa);
+  const reason = reviewReason(t, index, limit, aaa, live);
 
   if (reason !== null) {
     return { ...review(reason), pending: !t.visible };
@@ -551,18 +677,120 @@ const isTarget = (el: Element): boolean =>
   (TARGET_TAGS.has(el.localName) || el.hasAttribute("role")) &&
   el.matches(TARGETS);
 
+type IndexFor = (
+  limit: number
+) => Generator<number | undefined, Equivalents, undefined>;
+
+const indexer = (
+  indexes: Map<number, Equivalents>,
+  entries: () => Iterable<Entry>
+) =>
+  function* indexFor(
+    limit: number
+  ): Generator<number | undefined, Equivalents, undefined> {
+    const known = indexes.get(limit);
+
+    if (known) {
+      return known;
+    }
+
+    const built: Equivalents = { hrefs: new Map(), names: new Map() };
+
+    yield* buildEquivalents(entries(), limit, built);
+    indexes.set(limit, built);
+
+    return built;
+  };
+
+const judge = function* judge(
+  t: Entry,
+  grid: Grid,
+  indexFor: IndexFor,
+  ctx: RuleContext,
+  reading: Reading
+): Generator<number | undefined, Finding | null, undefined> {
+  const aaa = ctx.target === "aaa";
+  const { hits } = reading;
+  const live = liveIn(ctx);
+
+  if (!under(t, aaa ? AAA_SIZE : AA_SIZE)) {
+    return null;
+  }
+
+  let finding: Finding | null = null;
+  let decided = false;
+
+  if (under(t, AA_SIZE)) {
+    const conflict = conflictOf(t, grid, live);
+
+    if (conflict && !live(t)) {
+      yield DECIDE_WEIGHT * (reading.hits - hits);
+
+      return null;
+    }
+
+    if (conflict) {
+      decided = true;
+
+      finding = decide(
+        t,
+        yield* indexFor(AA_SIZE),
+        conflict,
+        false,
+        reading.blocks,
+        live
+      );
+
+      if (finding === null) {
+        yield DECIDE_WEIGHT * (1 + reading.hits - hits);
+
+        return null;
+      }
+    }
+  }
+
+  if (finding === null && aaa && under(t, AAA_SIZE)) {
+    if (!live(t)) {
+      yield DECIDE_WEIGHT * (reading.hits - hits);
+
+      return null;
+    }
+
+    decided = true;
+
+    finding = decide(
+      t,
+      yield* indexFor(AAA_SIZE),
+      null,
+      true,
+      reading.blocks,
+      live
+    );
+  }
+
+  if (decided || reading.hits > hits) {
+    yield DECIDE_WEIGHT * ((decided ? 1 : 0) + reading.hits - hits);
+  }
+
+  return finding;
+};
+
+const newReading = (): Reading => ({
+  blocks: new Map(),
+  clips: new Map(),
+  frames: new Map(),
+  height: document.documentElement.scrollHeight,
+  hits: 0,
+  width: document.documentElement.scrollWidth,
+});
+
 const steps = function* steps(
   root: Element,
   ctx: RuleContext
 ): Generator<number | undefined, Finding[], undefined> {
-  const reading: Reading = {
-    blocks: new Map(),
-    clips: new Map(),
-    frames: new Map(),
-    height: document.documentElement.scrollHeight,
-    hits: 0,
-    width: document.documentElement.scrollWidth,
-  };
+  STATES.delete(ctx);
+
+  const reading = newReading();
   const entries: Entry[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
 
@@ -585,74 +813,321 @@ const steps = function* steps(
   yield* buildGrid(entries, grid);
   const out: Finding[] = [];
   const indexes = new Map<number, Equivalents>();
-
-  const indexFor = function* indexFor(
-    limit: number
-  ): Generator<number | undefined, Equivalents, undefined> {
-    const known = indexes.get(limit);
-
-    if (known) {
-      return known;
-    }
-
-    const index: Equivalents = { hrefs: new Map(), names: new Map() };
-
-    yield* buildEquivalents(entries, limit, index);
-    indexes.set(limit, index);
-
-    return index;
-  };
+  const indexFor = indexer(indexes, () => entries);
 
   for (const t of entries) {
     yield;
 
-    let finding: Finding | null = null;
-    let decided = false;
-
-    if (under(t, AA_SIZE)) {
-      const conflict = conflictOf(t, grid);
-
-      if (conflict) {
-        decided = true;
-
-        finding = decide(
-          t,
-          yield* indexFor(AA_SIZE),
-          conflict,
-          false,
-          reading.blocks
-        );
-
-        if (finding === null) {
-          yield DECIDE_WEIGHT;
-
-          continue;
-        }
-      }
-    }
-
-    if (finding === null && ctx.target === "aaa" && under(t, AAA_SIZE)) {
-      decided = true;
-
-      finding = decide(
-        t,
-        yield* indexFor(AAA_SIZE),
-        null,
-        true,
-        reading.blocks
-      );
-    }
+    const finding = yield* judge(t, grid, indexFor, ctx, reading);
 
     if (finding) {
       out.push({ ...finding, node: t.el });
     }
+  }
 
-    if (decided) {
-      yield DECIDE_WEIGHT;
+  STATES.set(ctx, {
+    byEl: new Map(entries.map((t) => [t.el, t])),
+    grid,
+    indexes,
+    root,
+    scrollX,
+    scrollY,
+    vh: innerHeight,
+    vw: innerWidth,
+  });
+
+  return out;
+};
+
+const pageBox = (rect: DOMRect): Box => ({
+  h: rect.height,
+  w: rect.width,
+  x: rect.left + scrollX,
+  y: rect.top + scrollY,
+});
+
+const forget = (state: State, t: Entry): void => {
+  gridRemove(state.grid, t);
+  state.byEl.delete(t.el);
+
+  for (const out of state.indexes.values()) {
+    unindex(out, t);
+  }
+};
+
+const remember = (state: State, t: Entry): void => {
+  gridAdd(state.grid, t);
+  state.byEl.set(t.el, t);
+
+  for (const [limit, out] of state.indexes) {
+    addTo(out, limit, t);
+  }
+};
+
+const unionOf = (boxes: Box[]): Box => {
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+
+  for (const box of boxes) {
+    x0 = Math.min(x0, box.x);
+    y0 = Math.min(y0, box.y);
+    x1 = Math.max(x1, box.x + box.w);
+    y1 = Math.max(y1, box.y + box.h);
+  }
+
+  return { h: y1 - y0, w: x1 - x0, x: x0, y: y0 };
+};
+
+const near = (a: number, b: number): boolean => Math.abs(a - b) < ROUND;
+
+const sameBox = (t: Entry, rect: DOMRect): boolean =>
+  near(t.x, rect.left + scrollX) &&
+  near(t.y, rect.top + scrollY) &&
+  near(t.w, rect.width) &&
+  near(t.h, rect.height);
+
+const inside = (box: Box, x: number, y: number): boolean =>
+  x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+
+const collect = (state: State, box: Box, into: Set<Entry>): void => {
+  cellsOf(box, 0, (key) => {
+    for (const t of state.grid.get(key) ?? []) {
+      into.add(t);
+    }
+  });
+};
+
+const positioned = (el: Element, root: Element, boxes: Box[]): void => {
+  for (
+    let up = el.parentElement;
+    up && up !== root && up !== document.body;
+    up = up.parentElement
+  ) {
+    if (getComputedStyle(up).position !== "static") {
+      boxes.push(pageBox(up.getBoundingClientRect()));
+    }
+  }
+};
+
+const fresh = (state: State): boolean =>
+  state.root.isConnected &&
+  state.scrollX === scrollX &&
+  state.scrollY === scrollY &&
+  state.vw === innerWidth &&
+  state.vh === innerHeight;
+
+const spend = (damage: Damage, cost = 1): boolean => {
+  damage.budget -= cost;
+
+  return damage.budget >= 0;
+};
+
+const scanRemoved = (top: Node, state: State, damage: Damage): boolean => {
+  const walker = document.createTreeWalker(top, NodeFilter.SHOW_ELEMENT);
+
+  for (
+    let node: Node | null = top instanceof Element ? top : walker.nextNode();
+    node;
+    node = walker.nextNode()
+  ) {
+    const t = node instanceof Element ? state.byEl.get(node) : undefined;
+
+    if (!spend(damage)) {
+      return false;
+    }
+
+    if (t) {
+      damage.boxes.push(t);
+      damage.reread.add(t.el);
     }
   }
 
-  return out;
+  return true;
+};
+
+const scanChanged = (top: Element, state: State, damage: Damage): boolean => {
+  positioned(top, state.root, damage.boxes);
+
+  const walker = document.createTreeWalker(top, NodeFilter.SHOW_ELEMENT);
+
+  for (let node: Node | null = top; node; node = walker.nextNode()) {
+    if (!spend(damage)) {
+      return false;
+    }
+
+    if (node instanceof Element) {
+      const t = state.byEl.get(node);
+
+      damage.boxes.push(pageBox(node.getBoundingClientRect()));
+
+      if (t) {
+        damage.boxes.push(t);
+      }
+
+      if (t || isTarget(node)) {
+        damage.reread.add(node);
+      }
+    }
+  }
+
+  return true;
+};
+
+const scanShown = (shown: Set<Entry>, damage: Damage): boolean => {
+  for (const t of shown) {
+    if (!spend(damage)) {
+      return false;
+    }
+
+    const rect = t.el.isConnected ? t.el.getBoundingClientRect() : null;
+
+    if (rect === null || !sameBox(t, rect)) {
+      damage.boxes.push(t);
+      damage.reread.add(t.el);
+
+      if (rect) {
+        damage.boxes.push(pageBox(rect));
+      }
+    }
+  }
+
+  return true;
+};
+
+const hitStale = (t: Entry, damage: Damage): boolean =>
+  !damage.reread.has(t.el) &&
+  t.alive !== undefined &&
+  t.visible &&
+  damage.boxes.some((box) => inside(box, t.x + t.w / 2, t.y + t.h / 2));
+
+const refresh = function* refresh(
+  state: State,
+  damage: Damage,
+  judged: Set<Entry>,
+  reading: Reading,
+  ctx: RuleContext
+): Step {
+  for (const el of damage.reread) {
+    const old = state.byEl.get(el);
+
+    if (old) {
+      forget(state, old);
+      judged.delete(old);
+    }
+
+    const t =
+      el.isConnected && state.root.contains(el) && isTarget(el)
+        ? readEntry(el, reading, ctx)
+        : null;
+
+    if (t) {
+      remember(state, t);
+      judged.add(t);
+    }
+
+    yield;
+  }
+};
+
+const scan = function* scan(
+  changed: readonly Element[],
+  removed: readonly Node[],
+  state: State,
+  damage: Damage
+): Generator<undefined, boolean, undefined> {
+  for (const top of removed) {
+    if (!scanRemoved(top, state, damage)) {
+      return false;
+    }
+
+    yield;
+  }
+
+  for (const top of changed) {
+    if (top.isConnected && state.root.contains(top)) {
+      if (!scanChanged(top, state, damage)) {
+        return false;
+      }
+
+      yield;
+    }
+  }
+
+  return true;
+};
+
+const region = function* region(
+  changed: readonly Element[],
+  removed: readonly Node[],
+  ctx: RuleContext
+): Generator<number | undefined, Area | null, undefined> {
+  const state = STATES.get(ctx);
+  const damage: Damage = {
+    boxes: [],
+    budget: REGION_LIMIT,
+    reread: new Set(),
+  };
+  const shown = new Set<Entry>();
+
+  if (
+    !state ||
+    !fresh(state) ||
+    !(yield* scan(changed, removed, state, damage))
+  ) {
+    return null;
+  }
+
+  collect(
+    state,
+    { h: innerHeight, w: innerWidth, x: scrollX, y: scrollY },
+    shown
+  );
+
+  if (!scanShown(shown, damage)) {
+    return null;
+  }
+
+  if (damage.boxes.length > BOX_LIMIT) {
+    damage.boxes.splice(0, damage.boxes.length, unionOf(damage.boxes));
+  }
+
+  const judged = new Set<Entry>(shown);
+
+  for (const box of damage.boxes) {
+    collect(state, box, judged);
+  }
+
+  for (const t of judged) {
+    if (hitStale(t, damage)) {
+      damage.reread.add(t.el);
+    }
+  }
+
+  if (!spend(damage, damage.reread.size + judged.size)) {
+    return null;
+  }
+
+  const reading = newReading();
+
+  yield* refresh(state, damage, judged, reading, ctx);
+
+  const indexFor = indexer(state.indexes, () => state.byEl.values());
+  const findings: Finding[] = [];
+  const owners = new Set(damage.reread);
+
+  for (const t of judged) {
+    owners.add(t.el);
+
+    const finding = yield* judge(t, state.grid, indexFor, ctx, reading);
+
+    if (finding) {
+      findings.push({ ...finding, node: t.el });
+    }
+  }
+
+  return { findings, owners: [...owners] };
 };
 
 const check = (root: Element, ctx: RuleContext): Finding[] => {
@@ -714,6 +1189,7 @@ const target: Rule = {
     title: "touch target is too small",
     wcag: "2.5.8",
   },
+  region,
   scope: "page",
   steps,
   value,

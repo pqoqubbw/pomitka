@@ -5,7 +5,6 @@ import {
   over,
   parseColor,
   premultiply,
-  scale,
   toCss,
   toHex,
   unpremultiply,
@@ -583,6 +582,21 @@ const textReasons = (
   return reasons;
 };
 
+type Mix = { r: number; g: number; b: number; a: number };
+
+const blend = (mix: Mix, bg: Rgba, flat: boolean, opacity: number): void => {
+  const br = flat ? 0 : bg.r * bg.a;
+  const bgg = flat ? 0 : bg.g * bg.a;
+  const bb = flat ? 0 : bg.b * bg.a;
+  const ba = flat ? 0 : bg.a;
+  const keep = 1 - mix.a;
+
+  mix.a = (mix.a + ba * keep) * opacity;
+  mix.b = (mix.b + bb * keep) * opacity;
+  mix.g = (mix.g + bgg * keep) * opacity;
+  mix.r = (mix.r + br * keep) * opacity;
+};
+
 const compose = (
   chain: Element[],
   fg: Rgba,
@@ -591,18 +605,20 @@ const compose = (
 ): { fg: Rgba; bg: Rgba } => {
   const html = document.documentElement;
   const propagated = readLayer(html, ctx).bg.a === 0 ? document.body : html;
-  let withText = premultiply(fg);
-  let withoutText = TRANSPARENT;
+  const withText: Mix = {
+    a: fg.a,
+    b: fg.b * fg.a,
+    g: fg.g * fg.a,
+    r: fg.r * fg.a,
+  };
+  const withoutText: Mix = { a: 0, b: 0, g: 0, r: 0 };
 
   for (const node of chain) {
     const layer = readLayer(node, ctx);
-    const bg =
-      node === propagated || node === html
-        ? TRANSPARENT
-        : premultiply(layer.bg);
+    const flat = node === propagated || node === html;
 
-    withText = scale(over(withText, bg), layer.opacity);
-    withoutText = scale(over(withoutText, bg), layer.opacity);
+    blend(withText, layer.bg, flat, layer.opacity);
+    blend(withoutText, layer.bg, flat, layer.opacity);
   }
 
   const base = premultiply(canvas.color);

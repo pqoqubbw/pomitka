@@ -1,6 +1,7 @@
 import type { Overlay } from "./overlay";
 
 const HEADLESS: Overlay = {
+  applyShown: () => {},
   destroy: () => {},
   layerKind: () => "page",
   pick: () => null,

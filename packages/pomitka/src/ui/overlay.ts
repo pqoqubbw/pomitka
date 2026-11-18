@@ -14,6 +14,7 @@ type Stats = { rings: number; items: number; merged: number };
 
 type Overlay = {
   setShown: (groups: Shown[]) => void;
+  applyShown: (groups: Shown[], removed: Element[]) => void;
   setHover: (els: Element[]) => void;
   pick: (x: number, y: number) => Element | null;
   layerKind: (el: Element) => Kind;
@@ -2130,6 +2131,43 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     }
   };
 
+  const upsert = (group: Shown) => {
+    const e = entries.get(group.el);
+
+    if (e) {
+      const owner = e.grid?.owner;
+
+      if (owner && changed(e.group, group)) {
+        owner.dirty = true;
+      }
+
+      e.group = group;
+
+      return;
+    }
+
+    const entry: Entry = {
+      el: group.el,
+      epoch: 0,
+      from: 0,
+      grid: null,
+      group,
+      h: 0,
+      layer: null,
+      layerAt: 0,
+      mark: 0,
+      slot: all.length,
+      to: 0,
+      w: 0,
+      x: 0,
+      y: 0,
+    };
+
+    entries.set(group.el, entry);
+    all.push(entry);
+    unplaced.add(entry);
+  };
+
   const setShown = (groups: Shown[]) => {
     const next = new Map<Element, Shown>();
 
@@ -2144,39 +2182,23 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     }
 
     for (const group of next.values()) {
-      const e = entries.get(group.el);
+      upsert(group);
+    }
+
+    request();
+  };
+
+  const applyShown = (groups: Shown[], removed: Element[]) => {
+    for (const el of removed) {
+      const e = entries.get(el);
 
       if (e) {
-        const owner = e.grid?.owner;
-
-        if (owner && changed(e.group, group)) {
-          owner.dirty = true;
-        }
-
-        e.group = group;
-        continue;
+        removeEntry(e);
       }
+    }
 
-      const entry: Entry = {
-        el: group.el,
-        epoch: 0,
-        from: 0,
-        grid: null,
-        group,
-        h: 0,
-        layer: null,
-        layerAt: 0,
-        mark: 0,
-        slot: all.length,
-        to: 0,
-        w: 0,
-        x: 0,
-        y: 0,
-      };
-
-      entries.set(group.el, entry);
-      all.push(entry);
-      unplaced.add(entry);
+    for (const group of groups) {
+      upsert(group);
     }
 
     request();
@@ -2490,6 +2512,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   };
 
   return {
+    applyShown,
     destroy,
     layerKind,
     pick,

@@ -77,6 +77,15 @@ type Rule = {
     root: Element,
     ctx: RuleContext
   ) => Generator<number | undefined, Finding[], undefined>;
+  region?: (
+    changed: readonly Element[],
+    removed: readonly Node[],
+    ctx: RuleContext
+  ) => Generator<
+    number | undefined,
+    { findings: Finding[]; owners: readonly Element[] } | null,
+    undefined
+  >;
   watch?: (ctx: LiveContext) => () => void;
   confirm?: (el: Element, ctx: RuleContext) => boolean | null;
   headline?: (issue: Issue) => string;
