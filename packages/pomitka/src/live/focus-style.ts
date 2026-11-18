@@ -190,6 +190,9 @@ const isPlain = (
   return true;
 };
 
+const isAttach = (value: unknown): value is Element["attachShadow"] =>
+  typeof value === "function";
+
 const trackHosts = (): void => {
   if (hostSet() !== null) {
     return;
@@ -201,9 +204,15 @@ const trackHosts = (): void => {
   );
   const original: unknown = descriptor?.value;
 
-  if (descriptor === undefined || typeof original !== "function") {
+  if (
+    descriptor === undefined ||
+    descriptor.configurable !== true ||
+    !isAttach(original)
+  ) {
     return;
   }
+
+  const native = original;
 
   const hosts = new WeakSet<Element>();
 
@@ -219,13 +228,7 @@ const trackHosts = (): void => {
     value(this: Element, init: ShadowRootInit): ShadowRoot {
       hosts.add(this);
 
-      const root: unknown = Reflect.apply(original, this, [init]);
-
-      if (root instanceof ShadowRoot) {
-        return root;
-      }
-
-      throw new TypeError("attachShadow did not return a shadow root");
+      return native.call(this, init);
     },
   });
 };
