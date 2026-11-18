@@ -1,11 +1,6 @@
 import { accessibleName, labelsOf } from "../core/accname";
-import {
-  describe,
-  isAriaHidden,
-  isDisabled,
-  isInert,
-  isInvisible,
-} from "../core/dom";
+import { describe, isInvisible } from "../core/dom";
+import { mayHavePseudos } from "../core/pseudo";
 import type {
   Data,
   Evidence,
@@ -37,7 +32,9 @@ type Live = (t: Entry) => boolean;
 
 type Box = { x: number; y: number; w: number; h: number };
 
-type Grid = Map<number, Entry[]>;
+type Bucket = Entry | Entry[];
+
+type Grid = Map<number, Map<number, Bucket>>;
 
 type Equivalents = {
   hrefs: Map<string, Entry[]>;
@@ -73,6 +70,8 @@ const TARGET_TAGS: ReadonlySet<string> = new Set([
   "summary",
 ]);
 
+const SILENCED = '[aria-disabled="true" i], [inert], [aria-hidden="true" i]';
+
 const INLINE = new Set([
   "inline",
   "inline-block",
@@ -89,8 +88,7 @@ const AA_SIZE = 24;
 const DECIDE_WEIGHT = 32;
 const AAA_SIZE = 44;
 const CELL = 48;
-const CELL_OFFSET = 2 ** 20;
-const CELL_SPAN = 2 ** 22;
+const WALK_BATCH = 32;
 const ROUND = 0.05;
 const BAND = 0.5;
 const TEXT_MIN = 2;
@@ -155,6 +153,17 @@ type Reading = {
   clips: Map<Element, DOMRect | null>;
   width: number;
   height: number;
+  sx: number;
+  sy: number;
+  vw: number;
+  vh: number;
+};
+
+const look = (reading: Reading): void => {
+  reading.sx = scrollX;
+  reading.sy = scrollY;
+  reading.vw = innerWidth;
+  reading.vh = innerHeight;
 };
 
 const clipOf = (node: Element, reading: Reading): DOMRect | null => {
@@ -214,9 +223,8 @@ const firstHit = (cx: number, cy: number, ctx: RuleContext): Element | null => {
 const eligible = (el: Element, ctx: RuleContext): boolean =>
   !(
     ctx.isOwn(el) ||
-    isDisabled(el) ||
-    isInert(el) ||
-    isAriaHidden(el) ||
+    el.matches(":disabled") ||
+    el.closest(SILENCED) !== null ||
     isInvisible(el)
   );
 
@@ -248,28 +256,31 @@ const readEntry = (
   }
 
   const rect = el.getBoundingClientRect();
+  const { width, height } = rect;
 
-  if (rect.width <= 1 || rect.height <= 1) {
+  if (width <= 1 || height <= 1) {
     return null;
   }
 
-  const cx = rect.left + rect.width / 2;
-  const cy = rect.top + rect.height / 2;
-  const visible = cx >= 0 && cy >= 0 && cx < innerWidth && cy < innerHeight;
+  const { left, top } = rect;
+  const { sx, sy } = reading;
+  const cx = left + width / 2;
+  const cy = top + height / 2;
+  const visible = cx >= 0 && cy >= 0 && cx < reading.vw && cy < reading.vh;
 
   return {
     alive: undefined,
     el,
     frame: undefined,
-    h: rect.height,
+    h: height,
     reading,
     rect,
-    sx: scrollX,
-    sy: scrollY,
+    sx,
+    sy,
     visible,
-    w: rect.width,
-    x: rect.left + scrollX,
-    y: rect.top + scrollY,
+    w: width,
+    x: left + sx,
+    y: top + sy,
   };
 };
 
@@ -309,47 +320,86 @@ const liveIn =
     return t.alive;
   };
 
-const cellKey = (cx: number, cy: number): number =>
-  (cx + CELL_OFFSET) * CELL_SPAN + cy + CELL_OFFSET;
+const NO_ENTRIES: readonly Entry[] = [];
 
-const cellsOf = (box: Box, grow: number, visit: (key: number) => void) => {
-  const x0 = Math.floor((box.x - grow) / CELL);
-  const x1 = Math.floor((box.x + box.w + grow) / CELL);
-  const y0 = Math.floor((box.y - grow) / CELL);
-  const y1 = Math.floor((box.y + box.h + grow) / CELL);
+const EMPTY_COLUMN: ReadonlyMap<number, Bucket> = new Map();
+
+const listOf = (bucket: Bucket | undefined): readonly Entry[] => {
+  if (bucket === undefined) {
+    return NO_ENTRIES;
+  }
+
+  return Array.isArray(bucket) ? bucket : [bucket];
+};
+
+const cellAt = (grid: Grid, cx: number, cy: number): readonly Entry[] =>
+  listOf(grid.get(cx)?.get(cy));
+
+const gridAdd = (grid: Grid, t: Entry): void => {
+  const x0 = Math.floor((t.x - AA_SIZE) / CELL);
+  const x1 = Math.floor((t.x + t.w + AA_SIZE) / CELL);
+  const y0 = Math.floor((t.y - AA_SIZE) / CELL);
+  const y1 = Math.floor((t.y + t.h + AA_SIZE) / CELL);
 
   for (let cx = x0; cx <= x1; cx += 1) {
+    let column = grid.get(cx);
+
+    if (!column) {
+      column = new Map();
+      grid.set(cx, column);
+    }
+
     for (let cy = y0; cy <= y1; cy += 1) {
-      visit(cellKey(cx, cy));
+      const bucket = column.get(cy);
+
+      if (bucket === undefined) {
+        column.set(cy, t);
+      } else if (Array.isArray(bucket)) {
+        bucket.push(t);
+      } else {
+        column.set(cy, [bucket, t]);
+      }
     }
   }
 };
 
-const gridAdd = (grid: Grid, t: Entry): void => {
-  cellsOf(t, AA_SIZE, (key) => {
-    const bucket = grid.get(key);
+const unbucket = (column: Map<number, Bucket>, cy: number, t: Entry): void => {
+  const bucket = column.get(cy);
 
-    if (bucket) {
-      bucket.push(t);
-    } else {
-      grid.set(key, [t]);
+  if (bucket === t) {
+    column.delete(cy);
+  } else if (Array.isArray(bucket)) {
+    const at = bucket.indexOf(t);
+
+    if (at !== -1) {
+      bucket.splice(at, 1);
     }
-  });
+
+    if (bucket.length === 0) {
+      column.delete(cy);
+    }
+  }
 };
 
 const gridRemove = (grid: Grid, t: Entry): void => {
-  cellsOf(t, AA_SIZE, (key) => {
-    const bucket = grid.get(key);
-    const at = bucket?.indexOf(t) ?? -1;
+  const x0 = Math.floor((t.x - AA_SIZE) / CELL);
+  const x1 = Math.floor((t.x + t.w + AA_SIZE) / CELL);
+  const y0 = Math.floor((t.y - AA_SIZE) / CELL);
+  const y1 = Math.floor((t.y + t.h + AA_SIZE) / CELL);
 
-    if (bucket && at !== -1) {
-      bucket.splice(at, 1);
+  for (let cx = x0; cx <= x1; cx += 1) {
+    const column = grid.get(cx);
 
-      if (bucket.length === 0) {
-        grid.delete(key);
+    if (column) {
+      for (let cy = y0; cy <= y1; cy += 1) {
+        unbucket(column, cy, t);
+      }
+
+      if (column.size === 0) {
+        grid.delete(cx);
       }
     }
-  });
+  }
 };
 
 const buildGrid = function* buildGrid(entries: Entry[], grid: Grid): Step {
@@ -370,15 +420,24 @@ const distanceToRect = (x: number, y: number, t: Entry): number => {
 const conflictOf = (t: Entry, grid: Grid, live: Live): Entry | null => {
   const cx = t.x + t.w / 2;
   const cy = t.y + t.h / 2;
-  const seen = new Set<Entry>();
+  let seen = null as Set<Entry> | null;
   let unsure: Entry | null = null;
 
-  for (const other of grid.get(
-    cellKey(Math.floor(cx / CELL), Math.floor(cy / CELL))
-  ) ?? []) {
+  for (const other of cellAt(
+    grid,
+    Math.floor(cx / CELL),
+    Math.floor(cy / CELL)
+  )) {
+    const hitsRect = distanceToRect(cx, cy, other) < AA_SIZE / 2;
+    const hitsCircle =
+      under(other, AA_SIZE) &&
+      Math.hypot(other.x + other.w / 2 - cx, other.y + other.h / 2 - cy) <
+        AA_SIZE;
+
     if (
       other === t ||
-      seen.has(other) ||
+      !(hitsRect || hitsCircle) ||
+      seen?.has(other) === true ||
       !other.el.isConnected ||
       frameIn(other) !== frameIn(t) ||
       other.el.contains(t.el) ||
@@ -387,15 +446,10 @@ const conflictOf = (t: Entry, grid: Grid, live: Live): Entry | null => {
       continue;
     }
 
+    seen ??= new Set();
     seen.add(other);
 
-    const hitsRect = distanceToRect(cx, cy, other) < AA_SIZE / 2;
-    const hitsCircle =
-      under(other, AA_SIZE) &&
-      Math.hypot(other.x + other.w / 2 - cx, other.y + other.h / 2 - cy) <
-        AA_SIZE;
-
-    if ((hitsRect || hitsCircle) && live(other)) {
+    if (live(other)) {
       if (other.visible && t.visible) {
         return other;
       }
@@ -499,6 +553,11 @@ const enlargedByPseudo = (el: Element): boolean =>
     );
   });
 
+const mayEnlarge = (el: Element, ctx: RuleContext): boolean =>
+  el.localName.includes("-") ||
+  el.shadowRoot !== null ||
+  mayHavePseudos(el, ctx);
+
 const hrefOf = (el: Element): string | null =>
   el instanceof HTMLAnchorElement ? el.href : null;
 
@@ -578,6 +637,10 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
     return true;
   }
 
+  if (index.names.size === 0) {
+    return false;
+  }
+
   const own = accessibleName(t.el);
   const name = own.unsure ? "" : own.name.toLowerCase();
 
@@ -594,7 +657,8 @@ const reviewReason = (
   index: Equivalents,
   limit: number,
   aaa: boolean,
-  live: Live
+  live: Live,
+  ctx: RuleContext
 ): string | null => {
   if (Math.min(t.w, t.h) >= limit - BAND) {
     return `the target is within half a pixel of ${limit}px`;
@@ -608,7 +672,7 @@ const reviewReason = (
     return "a label may extend the hit area";
   }
 
-  if (enlargedByPseudo(t.el)) {
+  if (mayEnlarge(t.el, ctx) && enlargedByPseudo(t.el)) {
     return "a pseudo-element may enlarge the hit area";
   }
 
@@ -629,7 +693,8 @@ const decide = (
   conflict: Entry | null,
   aaa: boolean,
   blocks: Map<Element, boolean>,
-  live: Live
+  live: Live,
+  ctx: RuleContext
 ): Finding | null => {
   const limit = aaa ? AAA_SIZE : AA_SIZE;
   const data: Data = {
@@ -660,7 +725,7 @@ const decide = (
     return null;
   }
 
-  const reason = reviewReason(t, index, limit, aaa, live);
+  const reason = reviewReason(t, index, limit, aaa, live, ctx);
 
   if (reason !== null) {
     return { ...review(reason), pending: !t.visible };
@@ -738,7 +803,8 @@ const judge = function* judge(
         conflict,
         false,
         reading.blocks,
-        live
+        live,
+        ctx
       );
 
       if (finding === null) {
@@ -764,7 +830,8 @@ const judge = function* judge(
       null,
       true,
       reading.blocks,
-      live
+      live,
+      ctx
     );
   }
 
@@ -781,6 +848,10 @@ const newReading = (): Reading => ({
   frames: new Map(),
   height: document.documentElement.scrollHeight,
   hits: 0,
+  sx: scrollX,
+  sy: scrollY,
+  vh: innerHeight,
+  vw: innerWidth,
   width: document.documentElement.scrollWidth,
 });
 
@@ -794,9 +865,9 @@ const steps = function* steps(
   const entries: Entry[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
 
-  for (let el = walker.nextNode(); el; el = walker.nextNode()) {
-    const { hits } = reading;
+  let walked = 0;
 
+  for (let el = walker.nextNode(); el; el = walker.nextNode()) {
     if (el instanceof Element && isTarget(el)) {
       const entry = readEntry(el, reading, ctx);
 
@@ -805,7 +876,14 @@ const steps = function* steps(
       }
     }
 
-    yield reading.hits > hits ? DECIDE_WEIGHT : undefined;
+    walked += 1;
+
+    if (walked === WALK_BATCH) {
+      walked = 0;
+
+      yield WALK_BATCH;
+      look(reading);
+    }
   }
 
   const grid: Grid = new Map();
@@ -892,11 +970,20 @@ const inside = (box: Box, x: number, y: number): boolean =>
   x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
 
 const collect = (state: State, box: Box, into: Set<Entry>): void => {
-  cellsOf(box, 0, (key) => {
-    for (const t of state.grid.get(key) ?? []) {
-      into.add(t);
+  const x0 = Math.floor(box.x / CELL);
+  const x1 = Math.floor((box.x + box.w) / CELL);
+  const y0 = Math.floor(box.y / CELL);
+  const y1 = Math.floor((box.y + box.h) / CELL);
+
+  for (let cx = x0; cx <= x1; cx += 1) {
+    const column = state.grid.get(cx) ?? EMPTY_COLUMN;
+
+    for (let cy = y0; cy <= y1; cy += 1) {
+      for (const t of listOf(column.get(cy))) {
+        into.add(t);
+      }
     }
-  });
+  }
 };
 
 const positioned = (el: Element, root: Element, boxes: Box[]): void => {
@@ -1028,6 +1115,7 @@ const refresh = function* refresh(
     }
 
     yield;
+    look(reading);
   }
 };
 

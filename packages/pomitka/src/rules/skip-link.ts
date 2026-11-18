@@ -161,13 +161,16 @@ const watch = (ctx: LiveContext): (() => void) => {
     const scope =
       root instanceof Document || root instanceof ShadowRoot ? root : ctx.doc;
 
-    for (const id of new Set([fragment, decode(fragment)])) {
-      if (ctx.byId(link, id) !== null || namesIn(names, scope).has(id)) {
-        return true;
-      }
+    const found = (id: string): boolean =>
+      ctx.byId(link, id) !== null || namesIn(names, scope).has(id);
+
+    if (found(fragment)) {
+      return true;
     }
 
-    return false;
+    const decoded = decode(fragment);
+
+    return decoded !== fragment && found(decoded);
   };
 
   const clear = (link: Element, state: State): void => {
@@ -194,11 +197,11 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     if (
       fragment === null ||
+      exists(link, fragment, names) ||
       ctx.isOwn(link) ||
       handled.has(link) ||
       scripted(link) ||
-      !isRendered(link) ||
-      exists(link, fragment, names)
+      !isRendered(link)
     ) {
       return;
     }

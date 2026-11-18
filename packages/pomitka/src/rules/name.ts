@@ -50,15 +50,24 @@ const NAME_TAGS: readonly string[] = [
     .map(([tag]) => tag),
 ];
 
+const NON_SPACE = /\S/u;
+
 const PRESENTATIONAL: ReadonlySet<string> = new Set(["none", "presentation"]);
 
 const FRAMES = "iframe, frame";
 
-const hasOwnText = (el: Element): boolean =>
-  [...el.childNodes].some(
-    (node) =>
-      node.nodeType === Node.TEXT_NODE && Boolean(node.textContent?.trim())
-  );
+const hasOwnText = (el: Element): boolean => {
+  for (let node = el.firstChild; node; node = node.nextSibling) {
+    if (
+      node.nodeType === Node.TEXT_NODE &&
+      NON_SPACE.test(node.nodeValue ?? "")
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const isFirstSummary = (el: Element): boolean =>
   el.parentElement?.localName === "details" &&
@@ -221,11 +230,7 @@ const check = (el: Element): Finding | null => {
 
   const role = roleToCheck(el);
 
-  if (role === null || skipped(el)) {
-    return null;
-  }
-
-  if (role === "frame" && frameIsNamed(el)) {
+  if (role === null) {
     return null;
   }
 
@@ -234,6 +239,14 @@ const check = (el: Element): Finding | null => {
     hasOwnText(el) &&
     !el.hasAttribute("aria-labelledby")
   ) {
+    return null;
+  }
+
+  if (skipped(el)) {
+    return null;
+  }
+
+  if (role === "frame" && frameIsNamed(el)) {
     return null;
   }
 

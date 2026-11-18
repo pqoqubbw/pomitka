@@ -10,8 +10,9 @@ import {
   unpremultiply,
 } from "../core/color";
 import type { ParsedColor, Rgba } from "../core/color";
-import { isAriaHidden, isDisabled, isInvisible } from "../core/dom";
+import { isAriaHidden, isDisabled, isInvisible, styleOf } from "../core/dom";
 import { leadingNumber } from "../core/number";
+import { mayHavePseudos } from "../core/pseudo";
 import { suggestColor } from "../core/suggest";
 import type {
   Data,
@@ -42,7 +43,7 @@ type Walked = {
   offscreen: boolean;
   opaque: boolean;
   wide: boolean;
-  reasons: string[];
+  reasons: readonly string[];
 };
 
 type Threshold = { normal: number; large: number };
@@ -70,10 +71,14 @@ const SKIP_TEXT = new Set([
 
 const SCROLLING = new Set(["auto", "scroll"]);
 
+const NON_SPACE = /\S/u;
+
+const NO_REASONS: readonly string[] = [];
+
 const LINE_PSEUDO = /:first-(?:line|letter)/u;
 
-const BOX_PSEUDO = /:(?:before|after)\b/iu;
-
+const PRIVATE_FIRST = 0xe0_00;
+const PRIVATE_LAST = 0xf8_ff;
 const PRIVATE_USE = /^[-\s]*$/u;
 const ICON_FONT =
   /material (?:icons|symbols)|font ?awesome|icomoon|glyphicons|ionicons|remixicon|codicon/iu;
@@ -112,42 +117,6 @@ const pseudoPaints = (el: Element, pseudo: "::before" | "::after"): boolean => {
   return bg === null || bg.rgba.a > 0;
 };
 
-const sheetPseudos = new WeakMap<
-  CSSStyleSheet,
-  { size: number; uses: boolean }
->();
-
-const sheetHasPseudos = (sheet: CSSStyleSheet): boolean => {
-  try {
-    const rules = sheet.cssRules;
-    const known = sheetPseudos.get(sheet);
-
-    if (known?.size === rules.length) {
-      return known.uses;
-    }
-
-    const uses = [...rules].some((rule) =>
-      rule instanceof CSSImportRule
-        ? rule.styleSheet === null || sheetHasPseudos(rule.styleSheet)
-        : BOX_PSEUDO.test(rule.cssText)
-    );
-
-    sheetPseudos.set(sheet, { size: rules.length, uses });
-
-    return uses;
-  } catch {
-    return true;
-  }
-};
-
-const mayHavePseudos = (el: Element, ctx: RuleContext): boolean =>
-  el.getRootNode() !== document ||
-  ctx.pass("contrast:box-pseudos", () =>
-    [...document.styleSheets, ...document.adoptedStyleSheets].some(
-      sheetHasPseudos
-    )
-  );
-
 const paintsInset = (shadow: string): boolean => {
   if (!shadow.includes("inset")) {
     return false;
@@ -166,6 +135,12 @@ const paintsInset = (shadow: string): boolean => {
   });
 };
 
+const newColumns = (): Map<Element, boolean> => new Map();
+
+const newLayers = (): Map<Element, Layer> => new Map();
+
+const newRects = (): Map<Element, DOMRect> => new Map();
+
 const columnPaints = (el: Element, ctx: RuleContext): boolean => {
   if (el.localName !== "td" && el.localName !== "th") {
     return false;
@@ -177,10 +152,7 @@ const columnPaints = (el: Element, ctx: RuleContext): boolean => {
     return false;
   }
 
-  const columns = ctx.pass(
-    "contrast:columns",
-    () => new Map<Element, boolean>()
-  );
+  const columns = ctx.pass("contrast:columns", newColumns);
   const cached = columns.get(table);
 
   if (cached !== undefined) {
@@ -311,7 +283,7 @@ const readLayer = (
   ctx: RuleContext,
   given?: CSSStyleDeclaration
 ): Layer => {
-  const layers = ctx.slice("contrast:layers", () => new Map<Element, Layer>());
+  const layers = ctx.slice("contrast:layers", newLayers);
   const cached = layers.get(el);
 
   if (cached) {
@@ -343,7 +315,7 @@ const readLayer = (
 };
 
 const rectOf = (el: Element, ctx: RuleContext): DOMRect => {
-  const rects = ctx.slice("contrast:rects", () => new Map<Element, DOMRect>());
+  const rects = ctx.slice("contrast:rects", newRects);
   const cached = rects.get(el);
 
   if (cached) {
@@ -387,8 +359,13 @@ const canvasColor = (ctx: RuleContext): Canvas =>
     };
   });
 
-const isText = (node: Node): node is Text =>
-  node.nodeType === TEXT_NODE || node.nodeType === CDATA_NODE;
+const isText = (node: Node): node is Text => {
+  const type = node.nodeType;
+
+  return type === TEXT_NODE || type === CDATA_NODE;
+};
+
+const DIRECT: { text: string; first: Text | null } = { first: null, text: "" };
 
 const directText = (el: Element): { text: string; first: Text | null } => {
   let text = "";
@@ -396,15 +373,20 @@ const directText = (el: Element): { text: string; first: Text | null } => {
 
   for (let node = el.firstChild; node; node = node.nextSibling) {
     if (isText(node)) {
-      if (!first && node.data.trim()) {
+      const { data } = node;
+
+      if (first === null && NON_SPACE.test(data)) {
         first = node;
       }
 
-      text += node.data;
+      text += data;
     }
   }
 
-  return { first, text: text.trim() };
+  DIRECT.first = first;
+  DIRECT.text = first === null ? "" : text.trim();
+
+  return DIRECT;
 };
 
 const ranges = new WeakMap<Document, Range>();
@@ -429,8 +411,14 @@ const textRectOf = (node: Text): DOMRect => {
 };
 
 const parentOf = (node: Element): Element | null => {
-  if (node.parentElement) {
-    return node.parentElement;
+  const parent = node.parentElement;
+
+  if (parent) {
+    return parent;
+  }
+
+  if (node === document.documentElement) {
+    return null;
   }
 
   const root = node.getRootNode();
@@ -541,10 +529,11 @@ const sheetUses = (sheet: CSSStyleSheet): boolean => {
   }
 };
 
+const scanLinePseudos = (): boolean =>
+  [...document.styleSheets, ...document.adoptedStyleSheets].some(sheetUses);
+
 const usesLinePseudos = (ctx: RuleContext): boolean =>
-  ctx.pass("contrast:line-pseudos", () =>
-    [...document.styleSheets, ...document.adoptedStyleSheets].some(sheetUses)
-  );
+  ctx.pass("contrast:line-pseudos", scanLinePseudos);
 
 const linePseudoColors = (el: Element, style: CSSStyleDeclaration): boolean => {
   const firstLine = getComputedStyle(el, "::first-line").color;
@@ -634,7 +623,67 @@ const compose = (
   };
 };
 
+const CHAIN: Element[] = [];
+
+const TEXT_MIX: Mix = { a: 0, b: 0, g: 0, r: 0 };
+
+const BACK_MIX: Mix = { a: 0, b: 0, g: 0, r: 0 };
+
+const finishMix = (mix: Mix, base: Rgba): void => {
+  const keep = 1 - mix.a;
+  const a = mix.a + base.a * keep;
+  const b = mix.b + base.b * base.a * keep;
+  const g = mix.g + base.g * base.a * keep;
+  const r = mix.r + base.r * base.a * keep;
+
+  if (a === 0) {
+    mix.a = 0;
+    mix.b = 0;
+    mix.g = 0;
+    mix.r = 0;
+
+    return;
+  }
+
+  mix.a = a;
+  mix.b = b / a;
+  mix.g = g / a;
+  mix.r = r / a;
+};
+
+const composeMixes = (
+  chain: Element[],
+  fg: Rgba,
+  canvas: Canvas,
+  ctx: RuleContext
+): void => {
+  const html = document.documentElement;
+  const propagated = readLayer(html, ctx).bg.a === 0 ? document.body : html;
+
+  TEXT_MIX.a = fg.a;
+  TEXT_MIX.b = fg.b * fg.a;
+  TEXT_MIX.g = fg.g * fg.a;
+  TEXT_MIX.r = fg.r * fg.a;
+  BACK_MIX.a = 0;
+  BACK_MIX.b = 0;
+  BACK_MIX.g = 0;
+  BACK_MIX.r = 0;
+
+  for (const node of chain) {
+    const layer = readLayer(node, ctx);
+    const flat = node === propagated || node === html;
+
+    blend(TEXT_MIX, layer.bg, flat, layer.opacity);
+    blend(BACK_MIX, layer.bg, flat, layer.opacity);
+  }
+
+  finishMix(TEXT_MIX, canvas.color);
+  finishMix(BACK_MIX, canvas.color);
+};
+
 type TextBox = { node: Text | null; rect: DOMRect | null; sized: boolean };
+
+const TEXT_BOX: TextBox = { node: null, rect: null, sized: true };
 
 const boxOf = (text: TextBox): DOMRect | null => {
   if (text.rect === null && text.node !== null) {
@@ -652,6 +701,17 @@ const boxOf = (text: TextBox): DOMRect | null => {
     : rect;
 };
 
+const listed = (reasons: string[] | null): readonly string[] =>
+  reasons ?? NO_REASONS;
+
+const withReason = (reasons: string[] | null, reason: string): string[] => {
+  const list = reasons ?? [];
+
+  list.push(reason);
+
+  return list;
+};
+
 const walkWith = (
   chain: Element[],
   text: TextBox,
@@ -659,7 +719,7 @@ const walkWith = (
 ): Walked | null => {
   const html = document.documentElement;
   const propagated = readLayer(html, ctx).bg.a === 0 ? document.body : html;
-  const reasons: string[] = [];
+  let reasons: string[] | null = null;
   let offscreen = false;
   let opaque = false;
   let wide = false;
@@ -668,7 +728,7 @@ const walkWith = (
     const layer = readLayer(node, ctx);
 
     if (layer.group !== null) {
-      reasons.push(layer.group);
+      reasons = withReason(reasons, layer.group);
     }
 
     if (layer.clips) {
@@ -680,7 +740,13 @@ const walkWith = (
 
       if (!intersects(rectOf(node, ctx), rect)) {
         if (!layer.scrolls) {
-          return { hidden: true, offscreen, opaque, reasons, wide };
+          return {
+            hidden: true,
+            offscreen,
+            opaque,
+            reasons: listed(reasons),
+            wide,
+          };
         }
 
         offscreen = true;
@@ -694,7 +760,7 @@ const walkWith = (
     wide ||= layer.wide;
 
     if (layer.image !== null) {
-      reasons.push(layer.image);
+      reasons = withReason(reasons, layer.image);
     }
 
     if (layer.bg.a > 0 && !layer.contents && !layer.scrolls) {
@@ -705,7 +771,10 @@ const walkWith = (
       }
 
       if (!contains(rectOf(node, ctx), rect)) {
-        reasons.push("a background does not fully cover the text");
+        reasons = withReason(
+          reasons,
+          "a background does not fully cover the text"
+        );
       }
     }
 
@@ -714,7 +783,13 @@ const walkWith = (
     }
   }
 
-  return { hidden: false, offscreen, opaque, reasons, wide };
+  return {
+    hidden: false,
+    offscreen,
+    opaque,
+    reasons: listed(reasons),
+    wide,
+  };
 };
 
 const walkChain = (
@@ -802,8 +877,15 @@ type Sample = {
   first: Text;
   style: CSSStyleDeclaration;
   size: number;
-  weight: number;
   fg: ParsedColor;
+};
+
+const privateUse = (text: string): boolean => {
+  const code = text.codePointAt(0) ?? 0;
+
+  return (
+    code >= PRIVATE_FIRST && code <= PRIVATE_LAST && PRIVATE_USE.test(text)
+  );
 };
 
 const sampleOf = (el: Element): Sample | null => {
@@ -813,22 +895,43 @@ const sampleOf = (el: Element): Sample | null => {
 
   const { first, text } = directText(el);
 
-  if (!first || text.length < MIN_TEXT || PRIVATE_USE.test(text)) {
+  if (!first || text.length < MIN_TEXT || privateUse(text)) {
     return null;
   }
 
-  const style = getComputedStyle(el);
+  const style = styleOf(el);
   const size = leadingNumber(style.fontSize);
   const fg = parseColor(style.webkitTextFillColor || style.color);
 
-  if (!(size > 0) || !fg || ICON_FONT.test(style.fontFamily)) {
+  if (!(size > 0) || !fg) {
     return null;
   }
 
-  const weight = Math.trunc(Number(style.fontWeight)) || NORMAL_WEIGHT;
-
-  return { fg, first, size, style, weight };
+  return { fg, first, size, style };
 };
+
+const weightOf = (style: CSSStyleDeclaration): number =>
+  Math.trunc(Number(style.fontWeight)) || NORMAL_WEIGHT;
+
+const largeAt = (size: number, style: CSSStyleDeclaration): boolean => {
+  if (size >= LARGE_SIZE) {
+    return true;
+  }
+
+  return size >= BOLD_SIZE && weightOf(style) >= BOLD_WEIGHT;
+};
+
+const shapeOf = (
+  need: number,
+  sample: Sample
+): { need: number; size: number; weight: number } => ({
+  need,
+  size: Math.round(sample.size),
+  weight: weightOf(sample.style),
+});
+
+const iconFont = (sample: Sample): boolean =>
+  ICON_FONT.test(sample.style.fontFamily);
 
 const reasonOf = (
   el: Element,
@@ -856,8 +959,16 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const text: TextBox = { node: sample.first, rect: null, sized: true };
-  const chain = chainOf(el);
+  const text = TEXT_BOX;
+  const chain = CHAIN;
+
+  text.node = sample.first;
+  text.rect = null;
+  chain.length = 0;
+
+  for (let node: Element | null = el; node; node = parentOf(node)) {
+    chain.push(node);
+  }
 
   readLayer(el, ctx, sample.style);
 
@@ -869,27 +980,27 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   const canvas = canvasColor(ctx);
   const threshold = THRESHOLDS[ctx.target];
-  const need = isLarge(sample.size, sample.weight)
+  const need = largeAt(sample.size, sample.style)
     ? threshold.large
     : threshold.normal;
-  const shape = { need, size: Math.round(sample.size), weight: sample.weight };
   const reason = reasonOf(el, sample, walked, canvas, ctx);
 
   if (reason !== null) {
-    return shown(el, text) === null
+    return iconFont(sample) || shown(el, text) === null
       ? null
       : {
-          data: { ...shape, ratio: "?" },
+          data: { ...shapeOf(need, sample), ratio: "?" },
           reason,
           rule: "contrast",
           tier: "review",
         };
   }
 
-  const colors = compose(chain, sample.fg.rgba, canvas, ctx);
-  const ratio = contrastRatio(colors.fg, colors.bg);
+  composeMixes(chain, sample.fg.rgba, canvas, ctx);
 
-  if (Number.isNaN(ratio) || ratio >= need) {
+  const ratio = contrastRatio(TEXT_MIX, BACK_MIX);
+
+  if (Number.isNaN(ratio) || ratio >= need || iconFont(sample)) {
     return null;
   }
 
@@ -899,14 +1010,21 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
+  const shape = shapeOf(need, sample);
   const data: Data = {
     ...shape,
-    bg: toCss(colors.bg),
-    fg: toCss(colors.fg),
+    bg: toCss(BACK_MIX),
+    fg: toCss(TEXT_MIX),
     ratio: Math.floor(ratio * CENTS) / CENTS,
   };
 
-  return verdict({ ...sample, textRect }, ratio, data, walked, ctx);
+  return verdict(
+    { fg: sample.fg, size: sample.size, textRect, weight: shape.weight },
+    ratio,
+    data,
+    walked,
+    ctx
+  );
 };
 
 const confirm = (el: Element, ctx: RuleContext): boolean | null => {
@@ -1012,7 +1130,6 @@ const contrast: Rule = {
   headline,
   meta: {
     family: "contrast",
-    gate: { text: true },
     help: CONTRAST_HELP,
     id: "contrast",
     label: "contrast",

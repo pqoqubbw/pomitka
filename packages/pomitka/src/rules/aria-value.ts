@@ -18,15 +18,17 @@ const DEFAULTS: Record<string, string> = {
   "aria-selected": "false",
 };
 
-const check = (el: Element): Finding[] => {
-  const out: Finding[] = [];
+const check = (el: Element): Finding[] | null => {
+  let out: Finding[] | null = null;
 
   for (const attribute of el.getAttributeNames()) {
     const spec = ATTRS[attribute];
-    const raw = el.getAttribute(attribute) ?? "";
+    const raw = spec ? (el.getAttribute(attribute) ?? "") : "";
 
     if (spec && !isValidValue(spec, raw)) {
       const data = { attribute, value: raw };
+
+      out ??= [];
 
       out.push(
         TRUTHY_FALLBACK.has(attribute)

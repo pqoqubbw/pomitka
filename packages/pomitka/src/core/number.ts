@@ -1,6 +1,25 @@
 const LEADING_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/iu;
 
-const leadingNumber = (value: string): number =>
-  Number(LEADING_NUMBER.exec(value.trim())?.[0] ?? Number.NaN);
+const NUMBER_CAP = 512;
+
+const numbers = new Map<string, number>();
+
+const leadingNumber = (value: string): number => {
+  const known = numbers.get(value);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  if (numbers.size >= NUMBER_CAP) {
+    numbers.clear();
+  }
+
+  const parsed = Number(LEADING_NUMBER.exec(value.trim())?.[0] ?? Number.NaN);
+
+  numbers.set(value, parsed);
+
+  return parsed;
+};
 
 export { leadingNumber };
