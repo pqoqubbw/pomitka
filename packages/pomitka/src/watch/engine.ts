@@ -1289,7 +1289,14 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const onScroll = (): void => {
+  const onScroll = (event: Event): void => {
+    if (
+      event.target instanceof Element &&
+      event.target.localName === "marquee"
+    ) {
+      return;
+    }
+
     lastScroll = performance.now();
 
     if (inView.size > 0) {

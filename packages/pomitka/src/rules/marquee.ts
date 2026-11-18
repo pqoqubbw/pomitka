@@ -1,0 +1,227 @@
+import { describe, isRendered } from "../core/dom";
+import type {
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
+
+type State = {
+  position: string;
+  movingSince: number | null;
+  reported: string;
+};
+
+const RULE_ID = "marquee";
+
+const TICK_MS = 1000;
+
+const INTEGER = /^[\t\n\f\r ]*(?<value>[+-]?\d+)/u;
+
+const MOVING_MS = 5000;
+
+const positionOf = (el: Element): string => {
+  const range = el.ownerDocument.createRange();
+
+  range.selectNodeContents(el);
+
+  const rect = range.getBoundingClientRect();
+
+  return `${Math.round(rect.left)},${Math.round(rect.top)}`;
+};
+
+const integerOf = (raw: string | null): number => {
+  const digits = INTEGER.exec(raw ?? "")?.groups?.value;
+
+  return digits === undefined ? Number.NaN : Math.trunc(Number(digits));
+};
+
+const hasBox = (el: Element): boolean => {
+  const rect = el.getBoundingClientRect();
+
+  return rect.width > 0 && rect.height > 0;
+};
+
+const reviewOf = (el: Element): Finding | null => {
+  const behavior = el.getAttribute("behavior")?.trim().toLowerCase();
+  const loop = integerOf(el.getAttribute("loop"));
+  const handlers = [...el.attributes].filter((attr) =>
+    attr.name.startsWith("on")
+  );
+  const base = { rule: RULE_ID, tier: "review" } as const;
+
+  if (el.hasAttribute("hidden")) {
+    return {
+      ...base,
+      data: { kind: "hidden" },
+      reason: "it has the hidden attribute, but this browser still shows it",
+    };
+  }
+
+  if (behavior === "slide") {
+    return {
+      ...base,
+      data: { kind: "slide" },
+      reason: "it slides in once and stops",
+    };
+  }
+
+  if (loop > 0) {
+    return {
+      ...base,
+      data: { kind: `loop ${loop}` },
+      reason: `it stops after ${loop} loops, check that this takes under 5 s`,
+    };
+  }
+
+  if (handlers.length > 0) {
+    return {
+      ...base,
+      data: { kind: "handlers" },
+      reason: `${handlers.map((attr) => attr.name).join(", ")} may let people pause it`,
+    };
+  }
+
+  return null;
+};
+
+const isStatic = (el: Element): boolean => {
+  const amount = el.getAttribute("scrollamount");
+
+  return integerOf(amount) === 0;
+};
+
+const watch = (ctx: LiveContext): (() => void) => {
+  const states = new Map<Element, State>();
+
+  const send = (el: Element, state: State, finding: Finding | null): void => {
+    const signature =
+      finding === null ? "" : `${finding.tier}:${finding.data?.kind}`;
+
+    if (signature !== state.reported) {
+      state.reported = signature;
+      ctx.report(el, RULE_ID, finding);
+    }
+  };
+
+  const look = (el: Element, now: number): void => {
+    const state = states.get(el) ?? {
+      movingSince: null,
+      position: "",
+      reported: "",
+    };
+
+    states.set(el, state);
+
+    if (!isRendered(el) || !hasBox(el) || isStatic(el)) {
+      state.position = "";
+      state.movingSince = null;
+      send(el, state, null);
+
+      return;
+    }
+
+    const review = reviewOf(el);
+
+    if (review) {
+      send(el, state, review);
+
+      return;
+    }
+
+    const position = positionOf(el);
+
+    if (state.position !== "" && position !== state.position) {
+      state.movingSince ??= now - TICK_MS;
+    } else if (state.position !== "") {
+      state.movingSince = null;
+    }
+
+    state.position = position;
+
+    const moving =
+      state.movingSince !== null && now - state.movingSince >= MOVING_MS;
+
+    if (moving) {
+      send(el, state, {
+        data: { kind: "endless", seconds: MOVING_MS / TICK_MS },
+        rule: RULE_ID,
+        tier: "certain",
+      });
+    } else if (state.movingSince === null) {
+      send(el, state, null);
+    }
+  };
+
+  const tick = (): void => {
+    const now = performance.now();
+
+    for (const el of states.keys()) {
+      if (!el.isConnected) {
+        states.delete(el);
+      }
+    }
+
+    for (const el of ctx.doc.querySelectorAll<HTMLElement>("marquee")) {
+      if (!ctx.isOwn(el)) {
+        look(el, now);
+      }
+    }
+  };
+
+  const timer = ctx.win.setInterval(tick, TICK_MS);
+
+  tick();
+
+  return () => {
+    ctx.win.clearInterval(timer);
+    states.clear();
+  };
+};
+
+const headline = (issue: Issue): string =>
+  issue.tier === "certain"
+    ? "text keeps scrolling with no way to stop it"
+    : "scrolling text may move longer than 5 s";
+
+const value = (issue: Issue): string =>
+  issue.data?.kind === "endless" ? "endless scroll" : String(issue.data?.kind);
+
+const fix = (): Fix => ({
+  text: "replace the marquee with static text, or add a visible pause button that stops it",
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    [
+      "found",
+      issue.tier === "certain"
+        ? "still moving after 5 s"
+        : (issue.reason ?? String(issue.data?.kind)),
+    ],
+    ["where", describe(issue.el)],
+  ],
+});
+
+const marquee: Rule = {
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "motion",
+    help: "moving text that runs longer than 5 s needs a way to pause, stop or hide it. it distracts and is hard to read.",
+    id: RULE_ID,
+    label: "moving text",
+    level: "a",
+    title: "text moves with no way to pause it",
+    wcag: "2.2.2",
+  },
+  scope: "live",
+  value,
+  watch,
+};
+
+export { marquee };
