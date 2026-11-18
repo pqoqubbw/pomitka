@@ -359,7 +359,7 @@ const createEngine = (options: EngineOptions): Engine => {
     string,
     { el: Element; finding: Finding | null }
   >();
-  const liveStops: (() => void)[] = [];
+  const liveStops = new Map<string, () => void>();
 
   const report = (el: Element, rule: string, finding: Finding | null): void => {
     if (
@@ -1378,10 +1378,36 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const startLive = (): void => {
     for (const rule of active("live")) {
-      if (rule.watch) {
-        liveStops.push(rule.watch(liveCtx));
+      if (rule.watch && !liveStops.has(rule.meta.id)) {
+        liveStops.set(rule.meta.id, rule.watch(liveCtx));
       }
     }
+  };
+
+  const syncLive = (): void => {
+    if (stopped) {
+      return;
+    }
+
+    const wanted = new Set(active("live").map((rule) => rule.meta.id));
+
+    for (const [id, stopLive] of liveStops) {
+      if (!wanted.has(id)) {
+        liveStops.delete(id);
+        stopLive();
+      }
+    }
+
+    for (const issue of issues.values()) {
+      if (
+        catalog.get(issue.rule)?.scope === "live" &&
+        !wanted.has(issue.rule)
+      ) {
+        liveUpdates.set(issue.key, { el: issue.el, finding: null });
+      }
+    }
+
+    startLive();
   };
 
   const start = (): void => {
@@ -1409,9 +1435,11 @@ const createEngine = (options: EngineOptions): Engine => {
   const stop = (): void => {
     stopped = true;
 
-    for (const stopLive of liveStops.splice(0)) {
+    for (const stopLive of liveStops.values()) {
       stopLive();
     }
+
+    liveStops.clear();
 
     observer.disconnect();
     visibility.disconnect();
@@ -1440,6 +1468,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const setTarget = (next: Target): void => {
     if (next !== target) {
       target = next;
+      syncLive();
       rescanFor(`level ${next}`);
     }
   };

@@ -1,0 +1,126 @@
+import { describe } from "../core/dom";
+import { watchLeaving } from "../live/navigation";
+import type { Leave } from "../live/navigation";
+import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+
+type Pending = { el: Element; at: number };
+
+const RULE_ID = "input-navigates";
+const WINDOW_MS = 300;
+
+const CHOICE_TYPES = new Set(["radio", "checkbox"]);
+
+const WHAT: Record<Leave, string> = {
+  form: "submits the form",
+  page: "loads another page",
+  window: "opens a new window",
+};
+
+const isChoice = (el: Element): boolean =>
+  el.localName === "select" ||
+  (el.localName === "input" &&
+    CHOICE_TYPES.has((el.getAttribute("type") ?? "").toLowerCase()));
+
+const watch = (ctx: LiveContext): (() => void) => {
+  let pending: Pending | null = null;
+
+  const onChange = (event: Event): void => {
+    const [el] = event.composedPath();
+
+    if (event.isTrusted && el instanceof Element && isChoice(el)) {
+      pending = ctx.isOwn(el) ? null : { at: performance.now(), el };
+    }
+  };
+
+  const onAction = (event: Event): void => {
+    if (event.isTrusted) {
+      pending = null;
+    }
+  };
+
+  const leaving = watchLeaving(ctx.win, (kind) => {
+    const current = pending;
+
+    if (
+      current === null ||
+      performance.now() - current.at > WINDOW_MS ||
+      !current.el.isConnected
+    ) {
+      return;
+    }
+
+    pending = null;
+
+    ctx.report(current.el, RULE_ID, {
+      data: { element: describe(current.el), kind },
+      reason: "the page may have said beforehand that this happens",
+      rule: RULE_ID,
+      tier: "review",
+    });
+  });
+
+  for (const type of ["input", "change"]) {
+    ctx.doc.addEventListener(type, onChange, true);
+  }
+
+  for (const type of ["keydown", "pointerdown"]) {
+    ctx.doc.addEventListener(type, onAction, true);
+  }
+
+  return () => {
+    leaving.stop();
+
+    for (const type of ["input", "change"]) {
+      ctx.doc.removeEventListener(type, onChange, true);
+    }
+
+    for (const type of ["keydown", "pointerdown"]) {
+      ctx.doc.removeEventListener(type, onAction, true);
+    }
+  };
+};
+
+const kindOf = (issue: Issue): Leave => {
+  const kind = issue.data?.kind;
+
+  return kind === "form" || kind === "window" ? kind : "page";
+};
+
+const headline = (issue: Issue): string =>
+  `changing ${issue.data?.element} ${WHAT[kindOf(issue)]}`;
+
+const value = (issue: Issue): string =>
+  kindOf(issue) === "window" ? "opens window" : "navigates";
+
+const fix = (): Fix => ({
+  code: '<button type="submit">Apply</button>',
+  text: "let people pick an option first and then press a button, or say next to the field that changing it loads a new page",
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["field", String(issue.data?.element)],
+    ["right after a change it", WHAT[kindOf(issue)]],
+  ],
+});
+
+const inputNavigates: Rule = {
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "forms",
+    help: "changing a field should not load a page or open a window by itself unless people were told beforehand. keyboard users often move through options one by one.",
+    id: RULE_ID,
+    label: "input navigates",
+    level: "a",
+    title: "changing a field changes the context",
+    wcag: "3.2.2",
+  },
+  scope: "live",
+  value,
+  watch,
+};
+
+export { inputNavigates };
