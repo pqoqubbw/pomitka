@@ -42,6 +42,7 @@ const bodyHidden: Rule = {
     inputs: "dom",
     label: "hidden body",
     level: "a",
+    local: true,
     title: "body is hidden from assistive technology",
     wcag: "4.1.2",
   },

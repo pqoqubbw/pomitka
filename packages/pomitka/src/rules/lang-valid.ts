@@ -45,6 +45,7 @@ const langValid: Rule = {
     inputs: "dom",
     label: "language code",
     level: "aa",
+    local: true,
     shadow: true,
     title: "language of a part is not valid",
     wcag: "3.1.2",

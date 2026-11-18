@@ -53,6 +53,7 @@ const role: Rule = {
     inputs: "dom",
     label: "role",
     level: "a",
+    local: true,
     shadow: true,
     title: "role is not a valid aria role",
     wcag: "4.1.2",

@@ -50,6 +50,7 @@ const ariaAttr: Rule = {
     inputs: "dom",
     label: "aria",
     level: "a",
+    local: true,
     shadow: true,
     title: "aria attribute does not exist",
     wcag: "4.1.2",

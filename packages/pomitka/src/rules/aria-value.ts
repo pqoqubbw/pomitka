@@ -91,6 +91,7 @@ const ariaValue: Rule = {
     inputs: "dom",
     label: "aria value",
     level: "a",
+    local: true,
     shadow: true,
     title: "aria attribute has an invalid value",
     wcag: "4.1.2",

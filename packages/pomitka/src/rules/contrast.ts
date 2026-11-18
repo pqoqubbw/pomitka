@@ -952,7 +952,7 @@ const shown = (el: Element, text: TextBox): DOMRect | null => {
   return rect === null || isSkipped(el) ? null : rect;
 };
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
+const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   const sample = sampleOf(el);
 
   if (!sample) {
@@ -1025,6 +1025,16 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     walked,
     ctx
   );
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  try {
+    return checkWith(el, ctx);
+  } finally {
+    CHAIN.length = 0;
+    TEXT_BOX.node = null;
+    TEXT_BOX.rect = null;
+  }
 };
 
 const confirm = (el: Element, ctx: RuleContext): boolean | null => {
@@ -1134,6 +1144,7 @@ const contrast: Rule = {
     id: "contrast",
     label: "contrast",
     level: "aa",
+    local: true,
     title: "text contrast is too low",
     wcag: "1.4.3",
   },

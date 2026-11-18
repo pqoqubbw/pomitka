@@ -112,6 +112,7 @@ const tdHeaders: Rule = {
     id: RULE_ID,
     label: "table headers",
     level: "a",
+    local: true,
     title: "cell headers point to no header cell",
     wcag: "1.3.1",
   },

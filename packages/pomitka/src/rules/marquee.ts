@@ -26,6 +26,10 @@ const hasControls = (el: Element): boolean =>
 
 const TICK_MS = 1000;
 
+const IDLE_MAX_MS = 8000;
+
+const HTML_NS = "http://www.w3.org/1999/xhtml";
+
 const INTEGER = /^[\t\n\f\r ]*(?<value>[+-]?\d+)/u;
 
 const MOVING_MS = 5000;
@@ -171,6 +175,10 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
   };
 
+  const found = ctx.doc.getElementsByTagNameNS(HTML_NS, "marquee");
+  let delay = TICK_MS;
+  let timer = 0;
+
   const tick = (): void => {
     const now = performance.now();
 
@@ -180,19 +188,21 @@ const watch = (ctx: LiveContext): (() => void) => {
       }
     }
 
-    for (const el of ctx.doc.querySelectorAll<HTMLElement>("marquee")) {
+    for (const el of found) {
       if (!ctx.isOwn(el)) {
         look(el, now);
       }
     }
-  };
 
-  const timer = ctx.win.setInterval(tick, TICK_MS);
+    delay = states.size > 0 ? TICK_MS : Math.min(delay * 2, IDLE_MAX_MS);
+
+    timer = ctx.win.setTimeout(tick, delay);
+  };
 
   tick();
 
   return () => {
-    ctx.win.clearInterval(timer);
+    ctx.win.clearTimeout(timer);
     states.clear();
   };
 };

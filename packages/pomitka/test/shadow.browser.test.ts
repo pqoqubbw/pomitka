@@ -144,7 +144,7 @@ describe("shadow dom", () => {
     );
 
     await expect
-      .poll(() => summary(instance.issues()), { timeout: 4000 })
+      .poll(() => summary(instance.issues()), { interval: 20, timeout: 800 })
       .toStrictEqual(["name:certain"]);
   });
 });

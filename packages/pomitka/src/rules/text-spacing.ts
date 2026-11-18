@@ -152,6 +152,7 @@ const textSpacing: Rule = {
     id: RULE_ID,
     label: "text spacing",
     level: "aa",
+    local: true,
     title: "text spacing can't be adjusted",
     wcag: "1.4.12",
   },

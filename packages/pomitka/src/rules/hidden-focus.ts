@@ -73,6 +73,7 @@ const hiddenFocus: Rule = {
     id: "hidden-focus",
     label: "hidden focus",
     level: "a",
+    local: true,
     title: "focusable element is hidden from assistive tech",
     wcag: "4.1.2",
   },

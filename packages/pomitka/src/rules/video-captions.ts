@@ -93,6 +93,7 @@ const videoCaptions: Rule = {
     inputs: "dom",
     label: "captions",
     level: "a",
+    local: true,
     title: "video without captions",
     wcag: "1.2.2",
   },

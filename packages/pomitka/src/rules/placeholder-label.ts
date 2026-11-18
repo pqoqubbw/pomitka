@@ -128,6 +128,7 @@ const placeholderLabel: Rule = {
     id: RULE_ID,
     label: "placeholder label",
     level: "a",
+    local: true,
     title: "field has no label besides a placeholder or title",
     wcag: "3.3.2",
   },

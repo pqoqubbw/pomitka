@@ -89,6 +89,7 @@ const dupId: Rule = {
     inputs: "dom",
     label: "duplicate id",
     level: "a",
+    local: true,
     title: "a referenced id is used more than once",
     wcag: "4.1.2",
   },

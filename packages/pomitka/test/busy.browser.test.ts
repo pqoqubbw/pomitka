@@ -6,6 +6,9 @@ import { contrast } from "../src/rules/contrast";
 import { name } from "../src/rules/name";
 
 const CHURN_MS = 5;
+const TICK_MS = 100;
+const SETTLE_WITHIN_MS = 3000;
+const FIND_WITHIN_MS = 700;
 
 const live: Instance[] = [];
 
@@ -52,6 +55,55 @@ describe("a page that never settles", () => {
       ]);
     } finally {
       window.clearInterval(churn);
+    }
+  });
+
+  it("settles and keeps up while a ticker updates every 100 ms", async () => {
+    document.body.innerHTML =
+      '<main><h1>dashboard</h1><p class="ticker"><span class="tick up">s0 <b>100.00</b></span></p><div id="slot"></div></main>';
+
+    const price = document.querySelector(".tick b");
+    const tick = document.querySelector(".tick");
+    let n = 0;
+    const ticker = window.setInterval(() => {
+      n += 1;
+
+      if (price && tick) {
+        price.textContent = (100 + n / 100).toFixed(2);
+        tick.className = n % 2 === 0 ? "tick up" : "tick down";
+      }
+    }, TICK_MS);
+
+    try {
+      const instance = createPomitka({ rules: [contrast, name] });
+
+      live.push(instance);
+
+      await expect(instance.settled(SETTLE_WITHIN_MS)).resolves.toBeTruthy();
+
+      const slot = document.querySelector("#slot");
+
+      slot?.insertAdjacentHTML("beforeend", '<button type="button"></button>');
+
+      await expect
+        .poll(() => instance.issues().some((issue) => issue.rule === "name"), {
+          interval: 10,
+          timeout: FIND_WITHIN_MS,
+        })
+        .toBeTruthy();
+
+      const heading = document.querySelector("h1");
+
+      heading?.setAttribute("style", "color:#ccc");
+
+      await expect
+        .poll(
+          () => instance.issues().some((issue) => issue.rule === "contrast"),
+          { interval: 10, timeout: FIND_WITHIN_MS }
+        )
+        .toBeTruthy();
+    } finally {
+      window.clearInterval(ticker);
     }
   });
 });

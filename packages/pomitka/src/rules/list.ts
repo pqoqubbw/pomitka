@@ -169,6 +169,7 @@ const list: Rule = {
     id: "list",
     label: "list structure",
     level: "a",
+    local: true,
     title: "list and items are not structured as a list",
     wcag: "1.3.1",
   },

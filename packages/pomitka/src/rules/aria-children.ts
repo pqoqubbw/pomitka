@@ -250,6 +250,7 @@ const ariaChildren: Rule = {
     id: RULE_ID,
     label: "aria children",
     level: "a",
+    local: true,
     title: "role holds children it does not allow",
     wcag: "1.3.1",
   },

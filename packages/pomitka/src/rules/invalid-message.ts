@@ -128,6 +128,7 @@ const invalidMessage: Rule = {
     id: RULE_ID,
     label: "error message",
     level: "a",
+    local: true,
     title: "invalid field without an error message",
     wcag: "3.3.1",
   },

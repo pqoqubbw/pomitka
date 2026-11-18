@@ -1,0 +1,176 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { start } from "../src";
+import type { Instance } from "../src";
+import type { Change, Issue } from "../src/types";
+
+const ROWS = 2000;
+const GC_ROUNDS = 4;
+const FADE_MS = 1600;
+
+const live: Instance[] = [];
+
+const pause = async (ms: number): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+};
+
+const released = async (
+  refs: readonly WeakRef<Element>[]
+): Promise<boolean[]> => {
+  const { gc } = globalThis;
+
+  if (!gc) {
+    return refs.map(() => true);
+  }
+
+  for (let round = 0; round < GC_ROUNDS; round += 1) {
+    gc();
+    await pause(0);
+  }
+
+  return refs.map((ref) => ref.deref() === undefined);
+};
+
+const section = (id: string): { host: HTMLElement; bad: HTMLElement } => {
+  const host = document.createElement("section");
+
+  host.id = id;
+
+  for (let index = 0; index < ROWS; index += 1) {
+    const row = document.createElement("div");
+
+    row.textContent = `row ${index}`;
+    host.append(row);
+  }
+
+  const bad = document.createElement("span");
+
+  bad.style.color = "#ccc";
+  bad.textContent = "low contrast inside a big subtree";
+  host.prepend(bad);
+  document.body.append(host);
+
+  return { bad, host };
+};
+
+const issuesIn = (changes: readonly Change[]): Issue[] =>
+  changes.flatMap((change) => [
+    ...change.added,
+    ...change.changed,
+    ...change.resolved,
+  ]);
+
+const watch = (): { changes: Change[]; instance: Instance } => {
+  const changes: Change[] = [];
+  const instance = start({ force: true, id: "leak" });
+
+  live.push(instance);
+
+  instance.subscribe((event) => {
+    if (event.type === "change") {
+      changes.push(event.change);
+    }
+  });
+
+  return { changes, instance };
+};
+
+const PROBE = "[data-probe]";
+
+const flagged = (instance: Instance): boolean =>
+  instance
+    .issues()
+    .some((issue) => issue.el.isConnected && issue.el.matches(PROBE));
+
+const recolor = (color: string): void => {
+  const probe = document.querySelector<HTMLElement>(PROBE);
+
+  if (probe) {
+    probe.style.color = color;
+  }
+};
+
+const removeSection = async (
+  fixFirst: boolean
+): Promise<{ changes: Change[]; gone: WeakRef<Element>[] }> => {
+  const { changes, instance } = watch();
+
+  await instance.settled();
+
+  const { bad, host } = section(fixFirst ? "fixed" : "removed");
+  const gone = [new WeakRef<Element>(host), new WeakRef<Element>(bad)];
+
+  bad.dataset.probe = "";
+
+  await expect.poll(() => flagged(instance)).toBeTruthy();
+
+  if (fixFirst) {
+    recolor("#000");
+    await expect.poll(() => flagged(instance)).toBeFalsy();
+  }
+
+  document.querySelector("section")?.remove();
+  await expect.poll(() => instance.issues().length).toBe(0);
+  await instance.settled();
+
+  expect(
+    issuesIn(changes).some((issue) => issue.el.matches(`section ${PROBE}`))
+  ).toBeFalsy();
+
+  await pause(FADE_MS);
+
+  return { changes, gone };
+};
+
+describe("removed subtrees", () => {
+  afterEach(() => {
+    for (const instance of live.splice(0)) {
+      instance.destroy();
+    }
+
+    document.body.replaceChildren();
+  });
+
+  it("are let go once a fixed finding inside them is removed", async () => {
+    const { changes, gone } = await removeSection(true);
+
+    expect(
+      issuesIn(changes).every((issue) => !issue.el.isConnected)
+    ).toBeTruthy();
+
+    await expect(released(gone)).resolves.toStrictEqual([true, true]);
+  });
+
+  it("are let go when they are removed with a finding still open", async () => {
+    const { gone } = await removeSection(false);
+
+    await expect(released(gone)).resolves.toStrictEqual([true, true]);
+  });
+
+  it("do not keep removed siblings alive through each other", async () => {
+    const { instance } = watch();
+
+    document.body.innerHTML =
+      '<main><p id="a">a</p><p id="b">b</p><p id="c">c</p><p id="d">d</p></main>';
+
+    await instance.settled();
+
+    const kept = document.querySelector("#a");
+    const refs = [...document.querySelectorAll("#b, #c")].map(
+      (el) => new WeakRef(el)
+    );
+
+    for (const selector of ["#a", "#b", "#c"]) {
+      document.querySelector(selector)?.remove();
+      await pause(0);
+    }
+
+    await instance.settled();
+
+    await expect(released(refs)).resolves.toStrictEqual([true, true]);
+
+    expect(kept?.isConnected).toBeFalsy();
+  });
+});

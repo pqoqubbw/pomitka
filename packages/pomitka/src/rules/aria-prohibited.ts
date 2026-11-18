@@ -47,6 +47,7 @@ const ariaProhibited: Rule = {
     id: "aria-prohibited",
     label: "label ignored",
     level: "a",
+    local: true,
     shadow: true,
     title: "aria-label is not allowed on this element",
     wcag: "4.1.2",

@@ -85,6 +85,7 @@ const ariaRequired: Rule = {
     inputs: "dom",
     label: "aria missing",
     level: "a",
+    local: true,
     shadow: true,
     title: "role is missing a required attribute",
     wcag: "4.1.2",

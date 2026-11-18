@@ -162,6 +162,7 @@ const iframeTabindex: Rule = {
     id: "iframe-tabindex",
     label: "frame tabindex",
     level: "a",
+    local: true,
     title: "frame content is out of the tab order",
     wcag: "2.1.1",
   },
