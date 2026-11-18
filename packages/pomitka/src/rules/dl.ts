@@ -1,0 +1,124 @@
+import { describe, isRendered } from "../core/dom";
+import { isOwned } from "../core/scope";
+import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+
+const RULE_ID = "dl";
+
+const TERMS = new Set(["dt", "dd"]);
+
+const DL_CHILDREN = new Set(["dt", "dd", "div", "script", "template"]);
+
+const REASON =
+  "html allows dt and dd only inside a dl, and screen readers differ in how they read them elsewhere";
+
+const isContents = (el: Element): boolean =>
+  getComputedStyle(el).display === "contents";
+
+const isRenderedChild = (el: Element): boolean =>
+  isRendered(el) || isContents(el);
+
+const finding = (kind: string, problem: string): Finding => ({
+  data: { kind, problem },
+  reason: REASON,
+  rule: RULE_ID,
+  tier: "review",
+});
+
+const checkTerm = (el: Element): Finding | null => {
+  if (
+    el.hasAttribute("role") ||
+    el.assignedSlot !== null ||
+    isOwned(el) ||
+    !isRendered(el)
+  ) {
+    return null;
+  }
+
+  const parent = el.parentElement;
+
+  if (parent === null || parent.localName.includes("-")) {
+    return null;
+  }
+
+  if (parent.localName === "dl") {
+    return null;
+  }
+
+  if (
+    parent.localName === "div" &&
+    !parent.hasAttribute("role") &&
+    parent.parentElement?.localName === "dl"
+  ) {
+    return null;
+  }
+
+  return finding("term", `${el.localName} inside <${parent.localName}>`);
+};
+
+const checkList = (el: Element): Finding | null => {
+  if (el.hasAttribute("role") || !isRendered(el)) {
+    return null;
+  }
+
+  const stray = [...el.children].find(
+    (child) =>
+      !DL_CHILDREN.has(child.localName) &&
+      child.localName !== "slot" &&
+      isRenderedChild(child)
+  );
+
+  return stray === undefined
+    ? null
+    : finding("list", `<${stray.localName}> directly inside <dl>`);
+};
+
+const check = (el: Element): Finding | null => {
+  if (TERMS.has(el.localName)) {
+    return checkTerm(el);
+  }
+
+  return el.localName === "dl" ? checkList(el) : null;
+};
+
+const headline = (issue: Issue): string => String(issue.data?.problem);
+
+const value = (issue: Issue): string =>
+  issue.data?.kind === "term" ? "outside dl" : "stray child";
+
+const fix = (issue: Issue): Fix =>
+  issue.data?.kind === "term"
+    ? {
+        code: "<dl><dt>…</dt><dd>…</dd></dl>",
+        text: "put dt and dd directly inside a dl, or inside one div in a dl",
+      }
+    : {
+        text: "keep only dt, dd and div groups of them as direct children of the dl",
+      };
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["found", String(issue.data?.problem)],
+    ["where", describe(issue.el)],
+  ],
+});
+
+const dl: Rule = {
+  check,
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "structure",
+    help: "terms and descriptions are announced as a group only when they sit in a dl.",
+    id: RULE_ID,
+    label: "description list",
+    level: "a",
+    title: "description list is not structured as one",
+    wcag: "1.3.1",
+  },
+  scope: "element",
+  value,
+};
+
+export { dl };

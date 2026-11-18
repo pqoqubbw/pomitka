@@ -1,9 +1,13 @@
 import type { Rule } from "../types";
 import { ariaAttr } from "./aria-attr";
+import { ariaChildren } from "./aria-children";
 import { ariaProhibited } from "./aria-prohibited";
 import { ariaRequired } from "./aria-required";
 import { ariaValue } from "./aria-value";
+import { autocomplete } from "./autocomplete";
+import { bodyHidden } from "./body-hidden";
 import { contrast } from "./contrast";
+import { dl } from "./dl";
 import { dupId } from "./dup-id";
 import { focusEscape } from "./focus-escape";
 import { focusLost } from "./focus-lost";
@@ -14,12 +18,15 @@ import { imageAlt } from "./image-alt";
 import { lang } from "./lang";
 import { langValid } from "./lang-valid";
 import { list } from "./list";
+import { marquee } from "./marquee";
+import { metaRefresh } from "./meta-refresh";
 import { name } from "./name";
 import { nested } from "./nested";
 import { placeholderContrast } from "./placeholder";
 import { requiredParent } from "./required-parent";
 import { role } from "./role";
 import { target } from "./target";
+import { tdHeaders } from "./td-headers";
 import { title } from "./title";
 import { zoom } from "./zoom";
 
@@ -28,6 +35,7 @@ const RULES: readonly Rule[] = [
   placeholderContrast,
   name,
   imageAlt,
+  autocomplete,
   target,
   focusVisible,
   focusObscured,
@@ -39,14 +47,20 @@ const RULES: readonly Rule[] = [
   ariaRequired,
   ariaProhibited,
   requiredParent,
+  ariaChildren,
+  bodyHidden,
   hiddenFocus,
   nested,
   list,
+  dl,
+  tdHeaders,
   dupId,
   lang,
   langValid,
   title,
   zoom,
+  metaRefresh,
+  marquee,
 ];
 
 export { RULES };
