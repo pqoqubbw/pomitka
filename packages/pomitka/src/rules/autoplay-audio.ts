@@ -1,0 +1,214 @@
+import { accessibleName } from "../core/accname";
+import { describe, isRendered } from "../core/dom";
+import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+
+type Media = HTMLMediaElement & {
+  audioTracks?: { length: number };
+  mozHasAudio?: boolean;
+  webkitAudioDecodedByteCount?: number;
+};
+
+type State = { since: number; reported: boolean };
+
+const RULE_ID = "autoplay-audio";
+
+const TICK_MS = 500;
+
+const AUDIBLE_MS = 3000;
+
+const GESTURE_MS = 1000;
+
+const GESTURES = ["pointerdown", "keydown", "click", "touchstart"];
+
+const PAUSE_WORDS = /\b(?:pause|stop|mute|unmute|sound|volume|audio)\b/iu;
+
+const CONTROLS =
+  'button, [role="button"], [role="switch"], [role="checkbox"], input[type="button"], input[type="checkbox"], input[type="range"], [role="slider"]';
+
+const isMedia = (node: EventTarget | null): node is Media =>
+  node instanceof Element &&
+  (node.localName === "video" || node.localName === "audio");
+
+const audible = (el: Media): boolean =>
+  !el.paused && !el.ended && !el.muted && el.volume > 0;
+
+const silentTrack = (el: Media): boolean => {
+  if (el.mozHasAudio === false) {
+    return true;
+  }
+
+  if (el.audioTracks !== undefined && el.audioTracks.length === 0) {
+    return true;
+  }
+
+  return el.webkitAudioDecodedByteCount === 0;
+};
+
+const hasPauseControl = (doc: Document): boolean => {
+  for (const media of doc.querySelectorAll(
+    "audio[controls], video[controls]"
+  )) {
+    if (isRendered(media)) {
+      return true;
+    }
+  }
+
+  for (const control of doc.querySelectorAll(CONTROLS)) {
+    if (PAUSE_WORDS.test(accessibleName(control).name) && isRendered(control)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const watch = (ctx: LiveContext): (() => void) => {
+  const states = new Map<Media, State>();
+  const touched = new WeakSet<Element>();
+  let lastGesture = Number.NEGATIVE_INFINITY;
+
+  const onGesture = (event: Event): void => {
+    lastGesture = performance.now();
+
+    if (event.target instanceof Element) {
+      touched.add(event.target);
+    }
+  };
+
+  const userStarted = (el: Media): boolean => {
+    if (performance.now() - lastGesture < GESTURE_MS) {
+      return true;
+    }
+
+    for (let node: Element | null = el; node; node = node.parentElement) {
+      if (touched.has(node)) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  const onPlay = (event: Event): void => {
+    const el = event.target;
+
+    if (!isMedia(el) || ctx.isOwn(el) || states.has(el)) {
+      return;
+    }
+
+    if (!userStarted(el)) {
+      states.set(el, { reported: false, since: performance.now() });
+    }
+  };
+
+  const clear = (el: Media, state: State): void => {
+    if (state.reported) {
+      ctx.report(el, RULE_ID, null);
+    }
+
+    states.delete(el);
+  };
+
+  const tick = (): void => {
+    const now = performance.now();
+
+    for (const [el, state] of states) {
+      if (!el.isConnected || el.paused || el.ended) {
+        clear(el, state);
+      } else if (!audible(el) || el.hasAttribute("controls")) {
+        state.since = now;
+
+        if (state.reported) {
+          state.reported = false;
+          ctx.report(el, RULE_ID, null);
+        }
+      } else if (
+        !state.reported &&
+        now - state.since > AUDIBLE_MS &&
+        !silentTrack(el) &&
+        !hasPauseControl(ctx.doc)
+      ) {
+        state.reported = true;
+
+        ctx.report(el, RULE_ID, {
+          data: {
+            seconds: Math.round((now - state.since) / 1000),
+            where: describe(el),
+          },
+          reason:
+            "audio started on its own and no pause or mute control was found",
+          rule: RULE_ID,
+          tier: "review",
+        });
+      }
+    }
+  };
+
+  const timer = ctx.win.setInterval(tick, TICK_MS);
+
+  for (const type of GESTURES) {
+    ctx.doc.addEventListener(type, onGesture, { capture: true });
+  }
+
+  ctx.doc.addEventListener("playing", onPlay, { capture: true });
+
+  for (const media of ctx.doc.querySelectorAll("audio, video")) {
+    if (
+      isMedia(media) &&
+      !media.paused &&
+      media.hasAttribute("autoplay") &&
+      !ctx.isOwn(media)
+    ) {
+      states.set(media, { reported: false, since: performance.now() });
+    }
+  }
+
+  return () => {
+    ctx.win.clearInterval(timer);
+
+    for (const type of GESTURES) {
+      ctx.doc.removeEventListener(type, onGesture, { capture: true });
+    }
+
+    ctx.doc.removeEventListener("playing", onPlay, { capture: true });
+    states.clear();
+  };
+};
+
+const headline = (): string => "sound plays on its own with no way to stop it";
+
+const value = (): string => "autoplay audio";
+
+const fix = (): Fix => ({
+  code: "<audio controls>",
+  text: "do not start sound on load, or show a pause or mute button near the top of the page",
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["media", String(issue.data?.where)],
+    ["playing", `over ${issue.data?.seconds} s without a click or key press`],
+    ["missing", "a visible pause, stop or mute control"],
+  ],
+});
+
+const autoplayAudio: Rule = {
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "media",
+    help: "sound that starts on its own and plays longer than 3 s makes screen readers hard to hear unless people can pause or mute it.",
+    id: RULE_ID,
+    label: "autoplay audio",
+    level: "a",
+    title: "audio plays automatically",
+    wcag: "1.4.2",
+  },
+  scope: "live",
+  value,
+  watch,
+};
+
+export { autoplayAudio };

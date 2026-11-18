@@ -1,0 +1,489 @@
+import { accessibleName } from "../core/accname";
+import {
+  TRANSPARENT,
+  WHITE,
+  contrastRatio,
+  over,
+  parseColor,
+  premultiply,
+  unpremultiply,
+} from "../core/color";
+import type { Rgba } from "../core/color";
+import { describe, isAriaHidden, isInert, isInvisible } from "../core/dom";
+import { leadingNumber } from "../core/number";
+import type {
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
+
+type Field = HTMLInputElement | HTMLTextAreaElement;
+
+type Cue = { kind: string; color: Rgba; ratio: number };
+
+type Look = { best: Cue | null; parent: Rgba; signature: string };
+
+const RULE_ID = "field-boundary";
+
+const MIN_RATIO = 3;
+
+const VISIBLE_RATIO = 1.05;
+
+const WRAPPER_DEPTH = 3;
+
+const WRAPPER_SLACK_X = 80;
+
+const WRAPPER_SLACK_Y = 24;
+
+const LABEL_MIN = 2;
+
+const RATIO_DIGITS = 2;
+
+const TEXT_TYPES = new Set([
+  "text",
+  "search",
+  "email",
+  "url",
+  "tel",
+  "password",
+  "number",
+]);
+
+const SIDES = ["Top", "Right", "Bottom", "Left"] as const;
+
+const PSEUDOS = ["::before", "::after"] as const;
+
+const SHADOW_SPLIT = /,(?![^(]*\))/u;
+
+const SHADOW_COLOR =
+  /(?:rgba?|hsla?|color|oklch|oklab|lab|lch)\([^)]*\)|#[\da-f]+|transparent/iu;
+
+const PX = /-?[\d.]+px/gu;
+
+const UA_LOOKS = new WeakMap<Document, Map<string, string>>();
+
+const styleKey = (style: CSSStyleDeclaration): string =>
+  [
+    style.borderTopStyle,
+    style.borderTopWidth,
+    style.borderTopColor,
+    style.borderBottomStyle,
+    style.borderBottomWidth,
+    style.borderBottomColor,
+    style.backgroundColor,
+    style.boxShadow,
+  ].join("|");
+
+const defaultLook = (el: Element): string => {
+  const doc = el.ownerDocument;
+  const looks = UA_LOOKS.get(doc) ?? new Map<string, string>();
+  const key = `${el.localName}:${el.getAttribute("type") ?? ""}`;
+  const known = looks.get(key);
+
+  UA_LOOKS.set(doc, looks);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const holder = doc.createElement("pomitka-probe");
+  const control = doc.createElement(el.localName);
+  const type = el.getAttribute("type");
+
+  if (type !== null) {
+    control.setAttribute("type", type);
+  }
+
+  holder.attachShadow({ mode: "open" }).append(control);
+  doc.documentElement.append(holder);
+
+  const look = styleKey(getComputedStyle(control));
+
+  holder.remove();
+  looks.set(key, look);
+
+  return look;
+};
+
+const blend = (top: Rgba, bottom: Rgba): Rgba =>
+  unpremultiply(over(premultiply(top), premultiply(bottom)));
+
+const colorOf = (value: string): Rgba | null => parseColor(value)?.rgba ?? null;
+
+const isField = (el: Element): el is Field =>
+  el instanceof HTMLTextAreaElement ||
+  (el instanceof HTMLInputElement && TEXT_TYPES.has(el.type));
+
+const backdropOf = (el: Element): Rgba | null => {
+  const layers: Rgba[] = [];
+
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+
+    if (
+      style.backgroundImage !== "none" ||
+      style.filter !== "none" ||
+      style.mixBlendMode !== "normal" ||
+      Number(style.opacity) < 1
+    ) {
+      return null;
+    }
+
+    const color = colorOf(style.backgroundColor);
+
+    if (color === null) {
+      return null;
+    }
+
+    if (color.a > 0) {
+      layers.push(color);
+    }
+
+    if (color.a >= 1) {
+      break;
+    }
+  }
+
+  let result = WHITE;
+
+  for (const layer of layers.toReversed()) {
+    result = blend(layer, result);
+  }
+
+  return result;
+};
+
+const shadowCues = (
+  style: CSSStyleDeclaration,
+  outside: Rgba,
+  inside: Rgba
+): Cue[] => {
+  if (style.boxShadow === "none") {
+    return [];
+  }
+
+  return style.boxShadow.split(SHADOW_SPLIT).flatMap((part) => {
+    const color = colorOf(SHADOW_COLOR.exec(part)?.[0] ?? "");
+    const [x = 0, y = 0, blur = 0, spread = 0] = (part.match(PX) ?? []).map(
+      Number
+    );
+    const inset = part.includes("inset");
+
+    if (color === null || color.a === 0 || blur > 1) {
+      return [];
+    }
+
+    if (!inset && spread < 1 && Math.abs(x) < 1 && Math.abs(y) < 1) {
+      return [];
+    }
+
+    const base = inset ? inside : outside;
+    const painted = blend(color, base);
+
+    return [
+      { color: painted, kind: "shadow", ratio: contrastRatio(painted, base) },
+    ];
+  });
+};
+
+const borderCues = (style: CSSStyleDeclaration, outside: Rgba): Cue[] =>
+  SIDES.flatMap((side) => {
+    const width = leadingNumber(
+      style.getPropertyValue(`border-${side.toLowerCase()}-width`)
+    );
+    const kind = style.getPropertyValue(`border-${side.toLowerCase()}-style`);
+    const color = colorOf(
+      style.getPropertyValue(`border-${side.toLowerCase()}-color`)
+    );
+
+    if (
+      !(width >= 1) ||
+      kind === "none" ||
+      kind === "hidden" ||
+      color === null
+    ) {
+      return [];
+    }
+
+    const painted = blend(color, outside);
+
+    return [
+      {
+        color: painted,
+        kind: side === "Bottom" ? "underline" : "border",
+        ratio: contrastRatio(painted, outside),
+      },
+    ];
+  });
+
+const outlineCue = (style: CSSStyleDeclaration, outside: Rgba): Cue[] => {
+  const width = leadingNumber(style.outlineWidth);
+  const color = colorOf(style.outlineColor);
+
+  if (style.outlineStyle === "none" || !(width >= 1) || color === null) {
+    return [];
+  }
+
+  const painted = blend(color, outside);
+
+  return [
+    { color: painted, kind: "outline", ratio: contrastRatio(painted, outside) },
+  ];
+};
+
+const pseudoPaints = (el: Element): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const { content } = getComputedStyle(el, pseudo);
+
+    return content !== "none" && content !== "normal";
+  });
+
+const cuesOf = (el: Element, outside: Rgba): Cue[] | null => {
+  const style = getComputedStyle(el);
+
+  if (style.backgroundImage !== "none" || pseudoPaints(el)) {
+    return null;
+  }
+
+  const fill = colorOf(style.backgroundColor) ?? TRANSPARENT;
+  const inside = blend(fill, outside);
+  const cues = [
+    ...borderCues(style, outside),
+    ...outlineCue(style, outside),
+    ...shadowCues(style, outside, inside),
+  ];
+
+  if (fill.a > 0) {
+    cues.push({
+      color: inside,
+      kind: "fill",
+      ratio: contrastRatio(inside, outside),
+    });
+  }
+
+  return cues.filter((cue) => cue.ratio >= VISIBLE_RATIO);
+};
+
+const wrappersOf = (el: Element): Element[] => {
+  const box = el.getBoundingClientRect();
+  const found: Element[] = [];
+  let node = el.parentElement;
+
+  for (let depth = 0; node && depth < WRAPPER_DEPTH; depth += 1) {
+    const rect = node.getBoundingClientRect();
+
+    if (
+      rect.width - box.width > WRAPPER_SLACK_X ||
+      rect.height - box.height > WRAPPER_SLACK_Y
+    ) {
+      break;
+    }
+
+    found.push(node);
+    node = node.parentElement;
+  }
+
+  return found;
+};
+
+const best = (cues: readonly Cue[]): Cue | null => {
+  let top: Cue | null = null;
+
+  for (const cue of cues) {
+    if (top === null || cue.ratio > top.ratio) {
+      top = cue;
+    }
+  }
+
+  return top;
+};
+
+const lookOf = (el: Field): Look | null => {
+  if (styleKey(getComputedStyle(el)) === defaultLook(el)) {
+    return null;
+  }
+
+  const parent = backdropOf(el);
+
+  if (parent === null) {
+    return null;
+  }
+
+  const own = cuesOf(el, parent);
+
+  if (own === null) {
+    return null;
+  }
+
+  if (own.length > 0) {
+    const style = getComputedStyle(el);
+
+    return {
+      best: best(own),
+      parent,
+      signature: [
+        style.borderTopColor,
+        style.borderBottomColor,
+        style.borderBottomWidth,
+        style.outlineStyle,
+        style.boxShadow,
+        style.backgroundColor,
+        String(parent.r + parent.g + parent.b),
+      ].join("|"),
+    };
+  }
+
+  for (const wrapper of wrappersOf(el)) {
+    const outer = backdropOf(wrapper);
+    const around = outer ? cuesOf(wrapper, outer) : null;
+
+    if (outer === null || around === null) {
+      return null;
+    }
+
+    if (around.length > 0) {
+      const style = getComputedStyle(wrapper);
+
+      return {
+        best: best(around),
+        parent: outer,
+        signature: [
+          "wrapper",
+          style.borderTopColor,
+          style.borderBottomColor,
+          style.boxShadow,
+          style.backgroundColor,
+          String(outer.r + outer.g + outer.b),
+        ].join("|"),
+      };
+    }
+  }
+
+  return null;
+};
+
+const showsLabel = (el: Element): boolean => {
+  const rect = el.getBoundingClientRect();
+
+  return (
+    rect.width > LABEL_MIN &&
+    rect.height > LABEL_MIN &&
+    !isInvisible(el) &&
+    el instanceof HTMLElement &&
+    el.textContent.trim() !== ""
+  );
+};
+
+const hasVisibleLabel = (el: Field, ctx: RuleContext): boolean => {
+  const labelled = (el.getAttribute("aria-labelledby") ?? "")
+    .trim()
+    .split(/\s+/u)
+    .filter((id) => id !== "")
+    .map((id) => ctx.byId(el, id))
+    .filter((node): node is Element => node !== null && node !== el);
+
+  const before = el.previousElementSibling;
+  const nearby = before === null ? [] : [before];
+
+  return [...(el.labels ?? []), ...labelled, ...nearby].some(showsLabel);
+};
+
+const showsPlaceholder = (el: Field): boolean =>
+  el.value === "" && el.placeholder.trim() !== "";
+
+const eligible = (el: Element, ctx: RuleContext): el is Field =>
+  isField(el) &&
+  !ctx.isOwn(el) &&
+  !el.disabled &&
+  !el.readOnly &&
+  !isInert(el) &&
+  !isAriaHidden(el) &&
+  !isInvisible(el) &&
+  el.getBoundingClientRect().width > 0;
+
+const check = (root: Element, ctx: RuleContext): Finding[] => {
+  const groups = new Map<string, { el: Field; look: Look; count: number }>();
+
+  for (const el of root.querySelectorAll("input, textarea")) {
+    if (
+      !eligible(el, ctx) ||
+      hasVisibleLabel(el, ctx) ||
+      showsPlaceholder(el)
+    ) {
+      continue;
+    }
+
+    const look = lookOf(el);
+
+    if (look === null || look.best === null || look.best.ratio >= MIN_RATIO) {
+      continue;
+    }
+
+    const group = groups.get(look.signature);
+
+    if (group) {
+      group.count += 1;
+    } else {
+      groups.set(look.signature, { count: 0, el, look });
+    }
+  }
+
+  return [...groups.values()].map(({ el, look, count }) => ({
+    data: {
+      cue: look.best?.kind ?? "border",
+      name: accessibleName(el).name,
+      others: count,
+      ratio: (look.best?.ratio ?? 1).toFixed(RATIO_DIGITS),
+      where: describe(el),
+    },
+    node: el,
+    reason:
+      "the field has no visible label, so its edge is what shows it is a field",
+    rule: RULE_ID,
+    tier: "review",
+  }));
+};
+
+const headline = (issue: Issue): string =>
+  Number(issue.data?.others) > 0
+    ? `field edge is hard to see, ${issue.data?.others} more like it`
+    : "field edge is hard to see";
+
+const value = (issue: Issue): string => `${issue.data?.ratio}:1`;
+
+const fix = (): Fix => ({
+  text: "give the field a border or fill with at least 3:1 against the background, or add a visible label",
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["field", String(issue.data?.where)],
+    ["strongest edge", `${issue.data?.cue} at ${issue.data?.ratio}:1`],
+    ["needs", "3:1"],
+    ["same style", `${issue.data?.others} more fields`],
+  ],
+});
+
+const fieldBoundary: Rule = {
+  check,
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "contrast",
+    help: "when nothing else marks a text field, its border or fill needs 3:1 contrast with the background so people can find it.",
+    id: RULE_ID,
+    label: "field edge",
+    level: "aa",
+    title: "text field edge has low contrast",
+    wcag: "1.4.11",
+  },
+  scope: "page",
+  value,
+};
+
+export { fieldBoundary };

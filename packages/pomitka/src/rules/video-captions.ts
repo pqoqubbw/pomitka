@@ -1,0 +1,101 @@
+import { describe } from "../core/dom";
+import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+
+type AudioProbe = HTMLVideoElement & {
+  audioTracks?: { length: number };
+  mozHasAudio?: boolean;
+};
+
+const RULE_ID = "video-captions";
+
+const CAPTION_KINDS = new Set(["captions", "subtitles"]);
+
+const HAVE_METADATA = 1;
+
+const isVideo = (el: Element): el is AudioProbe =>
+  el.localName === "video" && "textTracks" in el;
+
+const hasCaptions = (el: AudioProbe): boolean => {
+  for (const track of el.querySelectorAll("track")) {
+    if (CAPTION_KINDS.has(track.kind)) {
+      return true;
+    }
+  }
+
+  return [...el.textTracks].some((track) => CAPTION_KINDS.has(track.kind));
+};
+
+const knownSilent = (el: AudioProbe): boolean => {
+  if (el.readyState < HAVE_METADATA) {
+    return false;
+  }
+
+  if (el.mozHasAudio === false) {
+    return true;
+  }
+
+  return el.audioTracks !== undefined && el.audioTracks.length === 0;
+};
+
+const check = (el: Element): Finding | null => {
+  if (!isVideo(el) || el.muted || hasCaptions(el)) {
+    return null;
+  }
+
+  if (!el.hasAttribute("controls") && !el.hasAttribute("autoplay")) {
+    return null;
+  }
+
+  if (el.duration === 0 || knownSilent(el)) {
+    return null;
+  }
+
+  return {
+    data: {
+      src:
+        el.currentSrc === "" ? (el.getAttribute("src") ?? "") : el.currentSrc,
+      where: describe(el),
+    },
+    reason: "no captions or subtitles track, check for burned-in captions",
+    rule: RULE_ID,
+    tier: "review",
+  };
+};
+
+const headline = (): string => "video may have no captions";
+
+const value = (): string => "no captions";
+
+const fix = (): Fix => ({
+  code: '<track kind="captions" src="captions.vtt" srclang="en" label="English">',
+  text: "add a captions track, unless the captions are part of the video picture or the video has no speech or sound",
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["video", String(issue.data?.where)],
+    ["source", issue.data?.src === "" ? "none yet" : String(issue.data?.src)],
+    ["missing", '<track kind="captions">'],
+  ],
+});
+
+const videoCaptions: Rule = {
+  check,
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "media",
+    help: "people who cannot hear the sound need captions for speech and important sounds in a video.",
+    id: RULE_ID,
+    label: "captions",
+    level: "a",
+    title: "video without captions",
+    wcag: "1.2.2",
+  },
+  scope: "element",
+  value,
+};
+
+export { videoCaptions };

@@ -287,7 +287,7 @@ const byIdIn = (el: Element, id: string): Element | null => {
   const scope = el.getRootNode();
 
   return scope instanceof Document || scope instanceof ShadowRoot
-    ? scope.querySelector(`#${id}`)
+    ? scope.querySelector(`#${CSS.escape(id)}`)
     : null;
 };
 

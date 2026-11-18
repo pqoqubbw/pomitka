@@ -5,21 +5,27 @@ import { ariaProhibited } from "./aria-prohibited";
 import { ariaRequired } from "./aria-required";
 import { ariaValue } from "./aria-value";
 import { autocomplete } from "./autocomplete";
+import { autoplayAudio } from "./autoplay-audio";
 import { bodyHidden } from "./body-hidden";
 import { characterShortcuts } from "./character-shortcuts";
 import { contrast } from "./contrast";
 import { dl } from "./dl";
 import { dupId } from "./dup-id";
+import { fieldBoundary } from "./field-boundary";
 import { focusAppearance } from "./focus-appearance";
 import { focusEscape } from "./focus-escape";
 import { focusLost } from "./focus-lost";
 import { focusNavigation } from "./focus-navigation";
 import { focusObscured } from "./focus-obscured";
 import { focusVisible } from "./focus-visible";
+import { frameNames } from "./frame-names";
+import { headerData } from "./header-data";
 import { hiddenFocus } from "./hidden-focus";
 import { iframeTabindex } from "./iframe-tabindex";
 import { imageAlt } from "./image-alt";
 import { inputNavigates } from "./input-navigates";
+import { invalidMessage } from "./invalid-message";
+import { justifiedText } from "./justified-text";
 import { labelInName } from "./label-in-name";
 import { lang } from "./lang";
 import { langValid } from "./lang-valid";
@@ -32,23 +38,34 @@ import { nested } from "./nested";
 import { orientationLock } from "./orientation-lock";
 import { pasteBlocked } from "./paste-blocked";
 import { placeholderContrast } from "./placeholder";
+import { placeholderLabel } from "./placeholder-label";
+import { positiveTabindex } from "./positive-tabindex";
+import { reducedMotion } from "./reduced-motion";
+import { reflow } from "./reflow";
 import { requiredParent } from "./required-parent";
 import { role } from "./role";
+import { skipLink } from "./skip-link";
 import { target } from "./target";
 import { tdHeaders } from "./td-headers";
 import { title } from "./title";
+import { unreachableScroller } from "./unreachable-scroller";
+import { videoCaptions } from "./video-captions";
 import { zoom } from "./zoom";
 
 const RULES: readonly Rule[] = [
   contrast,
   placeholderContrast,
+  fieldBoundary,
   linkInText,
   name,
+  frameNames,
   imageAlt,
   labelInName,
   autocomplete,
   pasteBlocked,
   inputNavigates,
+  placeholderLabel,
+  invalidMessage,
   target,
   focusVisible,
   focusAppearance,
@@ -58,6 +75,8 @@ const RULES: readonly Rule[] = [
   iframeTabindex,
   focusNavigation,
   characterShortcuts,
+  unreachableScroller,
+  positiveTabindex,
   role,
   ariaAttr,
   ariaValue,
@@ -71,14 +90,21 @@ const RULES: readonly Rule[] = [
   list,
   dl,
   tdHeaders,
+  headerData,
+  skipLink,
   dupId,
   lang,
   langValid,
   title,
   zoom,
+  reflow,
+  justifiedText,
   orientationLock,
   metaRefresh,
   marquee,
+  reducedMotion,
+  videoCaptions,
+  autoplayAudio,
 ];
 
 export { RULES };
