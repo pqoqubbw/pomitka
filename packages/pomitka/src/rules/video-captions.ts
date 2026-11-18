@@ -89,6 +89,7 @@ const videoCaptions: Rule = {
     family: "media",
     help: "people who cannot hear the sound need captions for speech and important sounds in a video.",
     id: RULE_ID,
+    inputs: "dom",
     label: "captions",
     level: "a",
     title: "video without captions",

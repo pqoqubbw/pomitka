@@ -43,6 +43,7 @@ const ariaAttr: Rule = {
     family: "aria",
     help: "check the spelling. unknown aria-* attributes are ignored by assistive tech.",
     id: "aria-attr",
+    inputs: "dom",
     label: "aria",
     level: "a",
     shadow: true,

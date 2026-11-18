@@ -209,9 +209,7 @@ const readEntry = (
   };
 };
 
-const buildGrid = (entries: Entry[]): Grid => {
-  const grid: Grid = new Map();
-
+const buildGrid = function* buildGrid(entries: Entry[], grid: Grid): Step {
   for (const t of entries) {
     const x0 = Math.floor((t.x - AA_SIZE) / CELL);
     const x1 = Math.floor((t.x + t.w + AA_SIZE) / CELL);
@@ -230,9 +228,9 @@ const buildGrid = (entries: Entry[]): Grid => {
         }
       }
     }
-  }
 
-  return grid;
+    yield;
+  }
 };
 
 const distanceToRect = (x: number, y: number, t: Entry): number => {
@@ -519,7 +517,9 @@ const steps = function* steps(
     }
   }
 
-  const grid = buildGrid(entries);
+  const grid: Grid = new Map();
+
+  yield* buildGrid(entries, grid);
   const out: Finding[] = [];
   const indexes = new Map<number, Equivalents>();
 

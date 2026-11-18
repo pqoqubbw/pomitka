@@ -9,9 +9,11 @@ const isOwn = (el: Element): boolean => el.localName.startsWith("pomitka");
 
 const settled = async (engine: Engine): Promise<void> => {
   await new Promise<void>((resolve) => {
-    const unsubscribe = engine.subscribe(() => {
-      unsubscribe();
-      resolve();
+    const unsubscribe = engine.subscribe((_changed, partial) => {
+      if (partial !== true) {
+        unsubscribe();
+        resolve();
+      }
     });
   });
 };

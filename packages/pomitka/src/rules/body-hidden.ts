@@ -38,6 +38,7 @@ const bodyHidden: Rule = {
     family: "aria",
     help: "aria-hidden on body is not allowed. browsers that still honour it hide every element on the page from screen readers.",
     id: RULE_ID,
+    inputs: "dom",
     label: "hidden body",
     level: "a",
     title: "body is hidden from assistive technology",

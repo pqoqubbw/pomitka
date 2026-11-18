@@ -87,16 +87,6 @@ const validSelectors = (list: readonly string[]): string[] =>
     }
   });
 
-const countsOf = (issues: Iterable<Issue>): Counts => {
-  const counts = { certain: 0, review: 0 };
-
-  for (const issue of issues) {
-    counts[issue.tier] += 1;
-  }
-
-  return counts;
-};
-
 const createPomitka = (options: PomitkaOptions = {}): Instance => {
   const root = options.root ?? document.body;
 
@@ -200,7 +190,7 @@ const createPomitka = (options: PomitkaOptions = {}): Instance => {
       settledSent = true;
 
       emit({
-        counts: countsOf(engine.issues.values()),
+        counts: engine.counts(),
         seq: bump(),
         stats: { ...engine.stats },
         type: "settled",
@@ -280,13 +270,16 @@ const createPomitka = (options: PomitkaOptions = {}): Instance => {
 
   entry.destroy = destroy;
 
-  engine.subscribe((changed) => {
+  engine.subscribe((changed, partial) => {
     const change = engine.timeline.at(-1);
-
-    const counts = countsOf(engine.issues.values());
+    const counts = engine.counts();
 
     if (changed && change) {
       emit({ change, counts, seq: bump(), type: "change" });
+    }
+
+    if (partial === true) {
+      return;
     }
 
     emit({ counts, seq: bump(), stats: { ...engine.stats }, type: "pass" });

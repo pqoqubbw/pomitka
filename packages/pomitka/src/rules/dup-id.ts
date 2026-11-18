@@ -85,6 +85,7 @@ const dupId: Rule = {
     family: "structure",
     help: "an id must be unique, or a reference to it may resolve to the wrong element.",
     id: "dup-id",
+    inputs: "dom",
     label: "duplicate id",
     level: "a",
     title: "a referenced id is used more than once",

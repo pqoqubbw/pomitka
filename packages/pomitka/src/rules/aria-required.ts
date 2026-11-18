@@ -81,6 +81,7 @@ const ariaRequired: Rule = {
     family: "aria",
     help: "this role needs the listed attribute to expose its state.",
     id: "aria-required",
+    inputs: "dom",
     label: "aria missing",
     level: "a",
     shadow: true,

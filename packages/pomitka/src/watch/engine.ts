@@ -1,7 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { isRendered, textOf } from "../core/dom";
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
-import { createSlicer } from "../core/schedule";
+import { createSlicer, nextFrame } from "../core/schedule";
 import type {
   Change,
   Finding,
@@ -14,6 +14,8 @@ import type {
   Stats,
   Target,
 } from "../types";
+import { createStore } from "./store";
+import type { Counts, Placement } from "./store";
 
 type EngineOptions = {
   root: Element;
@@ -28,7 +30,8 @@ type EngineOptions = {
 };
 
 type Engine = {
-  issues: Map<string, Issue>;
+  issues: ReadonlyMap<string, Issue>;
+  counts: () => Counts;
   timeline: Change[];
   stats: Stats;
   ruleOf: (id: string) => Rule | undefined;
@@ -42,7 +45,29 @@ type Engine = {
   root: () => Element;
 };
 
-type Listener = (changed: boolean) => void;
+type Listener = (changed: boolean, partial?: boolean) => void;
+
+type Draft = Map<string, Issue | null>;
+
+type PassWork = {
+  announced: boolean;
+  batch: boolean;
+  checked: number;
+  confirmations: Confirmation[];
+  done: Set<Element>;
+  draft: Draft;
+  elementRules: Rule[];
+  label: string;
+  nextBatch: number;
+  order: Map<Element, number>;
+  rankAll: boolean;
+  ranked: number;
+  removed: boolean;
+  started: number;
+  styleRules: Rule[];
+};
+
+type Frame = { next: Element | null; misses: number; near: boolean };
 
 type Trigger = { verb: string; el: Element | null; priority: number };
 
@@ -60,6 +85,13 @@ const RESIZE_MS = 200;
 const PAGE_RETRIES = 2;
 const CONFIRM_WEIGHT = 32;
 const TIMELINE_CAP = 120;
+const TIMELINE_ITEMS = 10_000;
+const VIEWPORT_BUDGET = 20_000;
+const MISS_LIMIT = 64;
+const BATCH_MS = 250;
+const SMALL_STORE = 2000;
+const SWEEP_MS = 60_000;
+const IO_CAP = 10_000;
 const TRIGGER_TEXT = 24;
 const FIRST_PRIORITY = 5;
 const VISIBLE_SHARE = 0.5;
@@ -75,6 +107,8 @@ const SUBTREE_ATTRS = new Set([
   "dir",
   "lang",
 ]);
+
+const STYLE_ATTRS: ReadonlySet<string> = new Set(["class", "style"]);
 
 const EMBEDS: ReadonlySet<string> = new Set(["iframe", "object"]);
 
@@ -192,9 +226,6 @@ const isEditable = (el: Element): boolean =>
   (el instanceof HTMLElement && el.isContentEditable) ||
   EDITABLE.test(el.localName);
 
-const hasFlag = (value: number, flag: number): boolean =>
-  Math.floor(value / flag) % 2 === 1;
-
 const memoIn =
   (store: Map<string, unknown>) =>
   <T>(key: string, create: () => T): T => {
@@ -208,61 +239,6 @@ const memoIn =
 
     return value;
   };
-
-const precedes = (a: Issue, b: Issue): boolean => {
-  const html = document.documentElement;
-
-  if (a.el === b.el) {
-    return a.key < b.key;
-  }
-
-  if (a.el === html) {
-    return true;
-  }
-
-  if (b.el === html) {
-    return false;
-  }
-
-  return hasFlag(
-    a.el.compareDocumentPosition(b.el),
-    Node.DOCUMENT_POSITION_FOLLOWING
-  );
-};
-
-const mergeSorted = (left: Issue[], right: Issue[]): Issue[] => {
-  const out: Issue[] = [];
-  let i = 0;
-  let j = 0;
-
-  while (i < left.length && j < right.length) {
-    const a = left[i];
-    const b = right[j];
-
-    if (a && b && precedes(b, a)) {
-      out.push(b);
-      j += 1;
-    } else if (a) {
-      out.push(a);
-      i += 1;
-    }
-  }
-
-  return [...out, ...left.slice(i), ...right.slice(j)];
-};
-
-const sortByVisit = (
-  draft: Map<string, Issue>,
-  order: Map<Element, number>
-): Issue[] => {
-  const html = document.documentElement;
-  const rank = (issue: Issue): number =>
-    issue.el === html ? -1 : (order.get(issue.el) ?? Number.MAX_SAFE_INTEGER);
-
-  return [...draft.values()].toSorted(
-    (a, b) => rank(a) - rank(b) || (a.key < b.key ? -1 : 1)
-  );
-};
 
 const isShown = (entry: IntersectionObserverEntry): boolean => {
   if (!entry.isIntersecting) {
@@ -365,6 +341,59 @@ const shadowSafe = (rule: Rule, el: Element, finding: Finding): Finding =>
     ? { ...finding, reason: SHADOW_REASON, tier: "review" }
     : finding;
 
+const rankIn =
+  (order: Map<Element, number>) =>
+  (issue: Issue): number =>
+    issue.el === document.documentElement
+      ? -1
+      : (order.get(issue.el) ?? Number.MAX_SAFE_INTEGER);
+
+const groupIn =
+  (order: Map<Element, number>, starts: number[]) =>
+  (issue: Issue): number => {
+    const rank = order.get(issue.el);
+
+    if (rank === undefined) {
+      return -1;
+    }
+
+    let low = 0;
+    let high = starts.length;
+
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+
+      if ((starts[middle] ?? 0) <= rank) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+
+    return low - 1;
+  };
+
+const shownRect = (el: Element): boolean => {
+  const rect = el.getBoundingClientRect();
+  const top = Math.max(rect.top, 0);
+  const bottom = Math.min(rect.bottom, innerHeight);
+  const visible = bottom - top;
+
+  if (
+    visible <= 0 ||
+    rect.right <= 0 ||
+    rect.left >= innerWidth ||
+    rect.height <= 0
+  ) {
+    return false;
+  }
+
+  return (
+    visible / rect.height >= VISIBLE_SHARE ||
+    visible / innerHeight >= VISIBLE_SHARE
+  );
+};
+
 const createEngine = (options: EngineOptions): Engine => {
   const { ignore, isOwn } = options;
   let { root } = options;
@@ -387,7 +416,10 @@ const createEngine = (options: EngineOptions): Engine => {
   const watchedShadows = new WeakSet<ShadowRoot>();
   const bareHosts = new Set<Element>();
   let hostTimer = 0;
-  const issues = new Map<string, Issue>();
+  const store = createStore();
+  const issues = store.view;
+  const renderedBefore = new WeakSet<Element>();
+  const removedRoots: Node[] = [];
   const timeline: Change[] = [];
   const stats: Stats = { checked: 0, checking: false, ms: 0, passes: 0 };
   const dirty = new Set<Element>();
@@ -422,6 +454,14 @@ const createEngine = (options: EngineOptions): Engine => {
   let mutations = 0;
   let removals = 0;
   let pageAborts = 0;
+  let visits = 0;
+  let groupStarts: number[] = [];
+  let walkRestyle = false;
+  let restyle = false;
+  let pageKeys = new Set<string>();
+  let lastFull = 0;
+  let changedSinceFull = false;
+  let sweepTimer = 0;
   let trigger: Trigger = {
     el: null,
     priority: FIRST_PRIORITY,
@@ -473,17 +513,17 @@ const createEngine = (options: EngineOptions): Engine => {
     { report }
   );
 
-  const applyLive = (draft: Map<string, Issue>): void => {
+  const applyLive = (draft: Draft): void => {
     for (const [key, { el, finding }] of liveUpdates) {
       if (finding && el.isConnected) {
         draft.set(key, {
           ...finding,
           el,
-          first: issues.get(key)?.first ?? Date.now(),
+          first: store.get(key)?.first ?? Date.now(),
           key,
         });
       } else {
-        draft.delete(key);
+        draft.set(key, null);
       }
     }
 
@@ -709,7 +749,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const walkScope = function* walkScope(
     scope: Scope,
-    seen: Set<Element>
+    seen: Set<Element> | null
   ): Generator<Element> {
     if (scope instanceof Element) {
       const own = shadowOf(scope);
@@ -729,7 +769,7 @@ const createEngine = (options: EngineOptions): Engine => {
         continue;
       }
 
-      if (seen.has(node)) {
+      if (seen?.has(node) === true) {
         node = node.firstElementChild ?? following(node, scope);
 
         continue;
@@ -737,8 +777,9 @@ const createEngine = (options: EngineOptions): Engine => {
 
       const stamp = removals;
 
-      seen.add(node);
+      seen?.add(node);
       registerRefs(node);
+      visits += 1;
       yield node;
 
       const shadow = shadowOf(node);
@@ -760,38 +801,34 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const elementsOf = function* elementsOf(
     scopes: Element[],
-    singles: Element[]
+    singles: Element[],
+    restyleWalk: boolean,
+    seen: Set<Element> | null
   ): Generator<Element> {
-    const seen = new Set<Element>();
+    walkRestyle = restyleWalk;
 
     for (const scope of scopes) {
-      if (!ignored(scope) && !seen.has(scope)) {
-        seen.add(scope);
+      if (!ignored(scope) && seen?.has(scope) !== true) {
+        seen?.add(scope);
         registerRefs(scope);
+        groupStarts.push(visits);
+        visits += 1;
         yield scope;
         yield* walkScope(scope, seen);
       }
     }
 
     for (const el of singles) {
-      if (!ignored(el) && !seen.has(el)) {
-        seen.add(el);
+      if (!ignored(el) && seen?.has(el) !== true) {
+        seen?.add(el);
         registerRefs(el);
+        groupStarts.push(visits);
+        visits += 1;
         yield el;
       }
     }
-  };
 
-  const sortIssues = (draft: Map<string, Issue>, added: Issue[]): Issue[] => {
-    const addedKeys = new Set(added.map((issue) => issue.key));
-    const kept = [...issues.keys()]
-      .filter((key) => draft.has(key) && !addedKeys.has(key))
-      .flatMap((key) => draft.get(key) ?? []);
-
-    return mergeSorted(
-      kept,
-      added.toSorted((a, b) => (precedes(a, b) ? -1 : 1))
-    );
+    walkRestyle = false;
   };
 
   const scrolling = (): boolean =>
@@ -810,7 +847,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const keep = (key: string, finding: Finding): boolean => {
-    const before = issues.get(key);
+    const before = store.get(key);
 
     return (
       before?.tier === "certain" && before.data?.ratio === finding.data?.ratio
@@ -838,7 +875,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const confirmAll = async (
-    draft: Map<string, Issue>,
+    draft: Draft,
     confirmations: Confirmation[]
   ): Promise<boolean> => {
     await waitForScroll();
@@ -855,7 +892,7 @@ const createEngine = (options: EngineOptions): Engine => {
       const issue = draft.get(key);
 
       if (issue && !el.isConnected) {
-        draft.delete(key);
+        draft.set(key, null);
       } else if (issue) {
         const result = confirmWith(rule, el);
         const { confirm: _confirm, ...rest } = issue;
@@ -869,7 +906,7 @@ const createEngine = (options: EngineOptions): Engine => {
             tier: "review",
           });
         } else {
-          const before = issues.get(key);
+          const before = store.get(key);
 
           draft.set(
             key,
@@ -883,10 +920,12 @@ const createEngine = (options: EngineOptions): Engine => {
                 }
           );
 
-          pending.add(el);
+          addPending(el);
         }
       }
     }
+
+    confirmations.length = 0;
 
     return true;
   };
@@ -895,12 +934,12 @@ const createEngine = (options: EngineOptions): Engine => {
     el: Element,
     rule: Rule,
     finding: Finding,
-    draft: Map<string, Issue>,
+    draft: Draft,
     confirmations: Confirmation[]
   ): void => {
     const safe = shadowSafe(rule, el, finding);
     const key = keyOf(el, safe);
-    const before = issues.get(key);
+    const before = store.get(key);
 
     if (safe.pending === true && before && keep(key, safe)) {
       draft.set(key, before);
@@ -911,7 +950,7 @@ const createEngine = (options: EngineOptions): Engine => {
     draft.set(key, { ...safe, el, first: before?.first ?? Date.now(), key });
 
     if (safe.pending === true) {
-      pending.add(el);
+      addPending(el);
     }
 
     if (safe.confirm === true) {
@@ -938,59 +977,169 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const checkElements = async (
-    elements: Iterable<Element>,
-    order: Map<Element, number>,
-    draft: Map<string, Issue>,
-    confirmations: Confirmation[]
-  ): Promise<number | null> => {
-    const elementKeys = new Map<Element, string[]>();
-    const rules = active("element");
-    let checked = 0;
+  const clearKeys = (el: Element, draft: Draft, only: Rule[] | null): void => {
+    const keys = store.keysOf(el);
 
-    for (const [key, issue] of draft) {
-      if (catalog.get(issue.rule)?.scope === "element") {
-        elementKeys.set(issue.el, [...(elementKeys.get(issue.el) ?? []), key]);
-      }
+    if (!keys) {
+      return;
     }
 
+    for (const key of keys) {
+      const rule = catalog.get(store.get(key)?.rule ?? "");
+
+      if (rule?.scope === "element" && (only === null || only.includes(rule))) {
+        draft.set(key, null);
+      }
+    }
+  };
+
+  const checkOne = (
+    el: Element,
+    work: PassWork,
+    restyleOnly: boolean
+  ): void => {
+    const rendered =
+      el.isConnected && !SKIP.has(el.localName) && isRendered(el);
+    const flipped = rendered !== renderedBefore.has(el);
+    const rules = restyleOnly && !flipped ? work.styleRules : work.elementRules;
+    const only = rules === work.elementRules ? null : rules;
+
+    if (rendered || !isSkipped(el)) {
+      clearKeys(el, work.draft, only);
+      dropPending(el);
+      passthrough.delete(el);
+    }
+
+    if (rendered) {
+      renderedBefore.add(el);
+      markPassthrough(el);
+
+      for (const rule of rules) {
+        for (const finding of run(rule, el)) {
+          place(el, rule, finding, work.draft, work.confirmations);
+        }
+      }
+    } else {
+      renderedBefore.delete(el);
+    }
+  };
+
+  const checkElements = async (
+    elements: Iterable<Element>,
+    work: PassWork
+  ): Promise<boolean> => {
     for (const el of elements) {
-      const rendered =
-        el.isConnected && !SKIP.has(el.localName) && isRendered(el);
-
-      if (rendered || !isSkipped(el)) {
-        for (const key of elementKeys.get(el) ?? []) {
-          draft.delete(key);
-        }
-
-        pending.delete(el);
-        passthrough.delete(el);
+      if (!work.done.has(el)) {
+        checkOne(el, work, walkRestyle);
       }
 
-      if (rendered) {
-        markPassthrough(el);
-
-        for (const rule of rules) {
-          for (const finding of run(rule, el)) {
-            place(el, rule, finding, draft, confirmations);
-          }
-        }
+      if (work.rankAll || store.holds(el) || work.draft.size > work.ranked) {
+        work.order.set(el, visits);
+        work.ranked = work.draft.size;
       }
 
-      order.set(el, checked);
-      checked += 1;
+      work.checked += 1;
 
       if (slicer.due()) {
-        stats.checked = checked;
+        stats.checked = work.checked;
         await pauseWork();
 
         if (stopped) {
-          return null;
+          return false;
+        }
+
+        if (
+          work.batch &&
+          performance.now() >= work.nextBatch &&
+          !(await commitBatch(work))
+        ) {
+          return false;
         }
       }
     }
 
-    return checked;
+    return true;
+  };
+
+  const nearViewport = function* nearViewport(
+    from: Element
+  ): Generator<Element | null> {
+    const margin = innerHeight;
+    const frames: Frame[] = [
+      { misses: 0, near: false, next: from.firstElementChild },
+    ];
+    let budget = VIEWPORT_BUDGET;
+
+    while (frames.length > 0 && budget > 0) {
+      const frame = frames.at(-1);
+      const el = frame?.next ?? null;
+
+      if (!frame || !el) {
+        frames.pop();
+
+        continue;
+      }
+
+      frame.next = el.nextElementSibling;
+      budget -= 1;
+
+      if (ignored(el)) {
+        yield null;
+
+        continue;
+      }
+
+      const rect = el.getBoundingClientRect();
+      const empty = rect.width === 0 && rect.height === 0;
+      const near =
+        rect.bottom >= -margin &&
+        rect.top <= innerHeight + margin &&
+        rect.right >= 0 &&
+        rect.left <= innerWidth;
+
+      yield near && !empty ? el : null;
+
+      if (near || empty) {
+        const shadow = shadowOf(el);
+
+        frame.misses = 0;
+        frame.near ||= near;
+        frames.push({ misses: 0, near: false, next: el.firstElementChild });
+
+        if (shadow) {
+          frames.push({
+            misses: 0,
+            near: false,
+            next: shadow.firstElementChild,
+          });
+        }
+      } else {
+        frame.misses += 1;
+
+        if (frame.near && frame.misses > MISS_LIMIT) {
+          frame.next = null;
+        }
+      }
+    }
+  };
+
+  const checkViewport = async (work: PassWork): Promise<boolean> => {
+    for (const el of nearViewport(root)) {
+      if (el && !work.done.has(el)) {
+        work.done.add(el);
+        checkOne(el, work, walkRestyle);
+      }
+
+      if (slicer.due()) {
+        await pauseWork();
+
+        if (stopped) {
+          return false;
+        }
+      }
+    }
+
+    return await commitBatch(work);
   };
 
   const changedSince = (epoch: number, since: number): boolean =>
@@ -1042,7 +1191,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const checkPage = async (draft: Map<string, Issue>): Promise<boolean> => {
+  const checkPage = async (draft: Draft): Promise<boolean> => {
     const strict = pageAborts < PAGE_RETRIES;
     const epoch = mutations;
     const since = performance.now();
@@ -1063,14 +1212,9 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     const shaken = changedSince(epoch, since);
+    const keys = new Set<string>();
 
     pageAborts = 0;
-
-    for (const [key, issue] of draft) {
-      if (catalog.get(issue.rule)?.scope === "page") {
-        draft.delete(key);
-      }
-    }
 
     for (const { el, finding } of found) {
       if (!ignored(el)) {
@@ -1079,20 +1223,31 @@ const createEngine = (options: EngineOptions): Engine => {
             ? { ...finding, reason: CHANGED_REASON, tier: "review" }
             : finding;
         const key = keyOf(el, settledFinding);
+        const before = store.get(key);
+
+        keys.add(key);
 
         draft.set(key, {
           ...settledFinding,
           el,
-          first: issues.get(key)?.first ?? Date.now(),
+          first: before?.first ?? Date.now(),
           key,
         });
       }
     }
 
+    for (const key of pageKeys) {
+      if (!keys.has(key)) {
+        draft.set(key, null);
+      }
+    }
+
+    pageKeys = keys;
+
     return true;
   };
 
-  const checkDocument = (draft: Map<string, Issue>): void => {
+  const checkDocument = (draft: Draft): void => {
     if (!whole()) {
       return;
     }
@@ -1111,14 +1266,10 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     const html = document.documentElement;
-    const prefix = `${idOf(html)}:`;
 
-    for (const [key, issue] of draft) {
-      if (
-        key.startsWith(prefix) &&
-        catalog.get(issue.rule)?.scope === "document"
-      ) {
-        draft.delete(key);
+    for (const key of store.keysOf(html) ?? []) {
+      if (catalog.get(store.get(key)?.rule ?? "")?.scope === "document") {
+        draft.set(key, null);
       }
     }
 
@@ -1129,46 +1280,34 @@ const createEngine = (options: EngineOptions): Engine => {
         draft.set(key, {
           ...finding,
           el: html,
-          first: issues.get(key)?.first ?? Date.now(),
+          first: store.get(key)?.first ?? Date.now(),
           key,
         });
       }
     }
   };
 
-  const diff = (
-    draft: Map<string, Issue>
-  ): { added: Issue[]; changed: Issue[]; resolved: Issue[] } => {
-    const added: Issue[] = [];
-    const resolved: Issue[] = [];
-    const changed: Issue[] = [];
+  const timelineSize = (): number =>
+    timeline.reduce(
+      (sum, change) =>
+        sum +
+        change.added.length +
+        change.changed.length +
+        change.resolved.length,
+      0
+    );
 
-    for (const [key, issue] of draft) {
-      const before = issues.get(key);
-
-      if (!before) {
-        added.push(issue);
-      } else if (
-        before.tier !== issue.tier ||
-        before.reason !== issue.reason ||
-        before.pending !== issue.pending ||
-        JSON.stringify(before.data) !== JSON.stringify(issue.data)
-      ) {
-        changed.push(issue);
-      }
+  const trimTimeline = (): void => {
+    while (
+      timeline.length > 1 &&
+      (timeline.length > TIMELINE_CAP || timelineSize() > TIMELINE_ITEMS)
+    ) {
+      timeline.shift();
     }
-
-    for (const [key, issue] of issues) {
-      if (!draft.has(key)) {
-        resolved.push(snapshot(issue));
-      }
-    }
-
-    return { added, changed, resolved };
   };
 
   const detachTimeline = (): void => {
-    for (const change of timeline) {
+    for (const change of timeline.slice(0, -1)) {
       for (const list of [change.added, change.changed]) {
         for (const [index, issue] of list.entries()) {
           if (!issue.el.isConnected) {
@@ -1183,76 +1322,114 @@ const createEngine = (options: EngineOptions): Engine => {
     dirty.size > 0 ||
     shallow.size > 0 ||
     touchedIds.size > 0 ||
+    removedRoots.length > 0 ||
     full ||
+    restyle ||
     geometry ||
     liveUpdates.size > 0 ||
     documentDirty;
 
-  const commit = (
-    draft: Map<string, Issue>,
-    label: string,
-    checked: number,
-    started: number,
-    order: Map<Element, number> | null
+  const publish = (
+    work: PassWork,
+    placement: Placement,
+    partial: boolean
   ): void => {
-    const { added, changed, resolved } = diff(draft);
-    const sorted = order ? sortByVisit(draft, order) : sortIssues(draft, added);
+    const { added, changed, resolved } = store.apply(
+      work.draft,
+      placement,
+      rankIn(work.order),
+      groupIn(work.order, groupStarts)
+    );
 
-    issues.clear();
-
-    for (const issue of sorted) {
-      issues.set(issue.key, issue);
-    }
+    work.draft.clear();
+    work.ranked = 0;
 
     const anyChange =
       added.length > 0 || resolved.length > 0 || changed.length > 0;
+    const first = stats.passes === 0 && !partial && !work.announced;
 
-    if (anyChange || stats.passes === 0) {
+    if (anyChange || first) {
       timeline.push({
         added,
         at: Date.now(),
         changed,
         id: changeId,
-        resolved,
-        trigger: label,
+        resolved: resolved.map(snapshot),
+        trigger: work.label,
       });
 
       changeId += 1;
-
-      if (timeline.length > TIMELINE_CAP) {
-        timeline.shift();
-      }
+      work.announced = true;
+      trimTimeline();
     }
 
-    detachTimeline();
+    if (work.removed) {
+      detachTimeline();
+    }
 
-    stats.checked = checked;
-    stats.ms = Math.round(performance.now() - started);
-    stats.passes += 1;
-    stats.checking = false;
-    running = false;
-    watchFrame = requestAnimationFrame(watchPending);
+    if (!partial) {
+      stats.checked = work.checked;
+      stats.ms = Math.round(performance.now() - work.started);
+      stats.passes += 1;
+      stats.checking = false;
+      running = false;
+      watchFrame = requestAnimationFrame(watchPending);
+    }
 
     for (const listener of listeners) {
       try {
-        listener(anyChange || stats.passes === 1);
+        listener(
+          anyChange || first || (!partial && stats.passes === 1),
+          partial
+        );
       } catch (error) {
         fail("pomitka: a subscriber failed", error);
       }
     }
 
-    if (hasWork()) {
+    if (!partial && hasWork()) {
       schedule();
     }
+
+    if (!partial) {
+      planSweep();
+    }
+  };
+
+  const planSweep = (): void => {
+    if (!changedSinceFull || sweepTimer !== 0 || stopped) {
+      return;
+    }
+
+    sweepTimer = window.setTimeout(
+      () => {
+        sweepTimer = 0;
+
+        if (!stopped && changedSinceFull) {
+          setTrigger("", "background sweep");
+          full = true;
+          schedule();
+        }
+      },
+      Math.max(0, lastFull + SWEEP_MS - performance.now())
+    );
+  };
+
+  const commitBatch = async (work: PassWork): Promise<boolean> => {
+    if (!(await confirmAll(work.draft, work.confirmations))) {
+      return false;
+    }
+
+    publish(work, "append", true);
+    work.nextBatch = performance.now() + BATCH_MS;
+
+    return true;
   };
 
   const inside = (el: Element): boolean =>
     el.isConnected && composedContains(root, el);
 
-  const gather = (wasFull: boolean): Iterable<Element> => {
-    const scopes = wasFull ? [root] : [...dirty].filter(inside);
-    const singles = wasFull ? [] : [...shallow].filter(inside);
-
+  const touched = (singles: Element[]): void => {
     for (const id of touchedIds) {
       const set = refs.get(id);
 
@@ -1274,21 +1451,64 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     }
 
+    touchedIds.clear();
+  };
+
+  const gather = (wasFull: boolean, wasRestyle: boolean): Iterable<Element> => {
+    const scopes = [...dirty].filter(inside);
+    const singles = [...shallow].filter(inside);
+
+    touched(singles);
+
     if (wasFull) {
       refs.clear();
     }
 
     dirty.clear();
     shallow.clear();
-    touchedIds.clear();
 
-    return elementsOf(scopes, singles);
+    if (wasFull || wasRestyle) {
+      return elementsOf([root], [], !wasFull, null);
+    }
+
+    return elementsOf(scopes, singles, false, new Set());
   };
 
-  const prune = (): Map<string, Issue> => {
+  const dropElement = (el: Element, draft: Draft): void => {
+    for (const key of store.keysOf(el) ?? []) {
+      draft.set(key, null);
+    }
+
+    dropPending(el);
+    passthrough.delete(el);
+    bareHosts.delete(el);
+    renderedBefore.delete(el);
+  };
+
+  const dropSubtree = (top: Node, draft: Draft): void => {
+    const stack: Node[] = [top];
+
+    while (stack.length > 0) {
+      const node = stack.pop();
+
+      if (node instanceof Element) {
+        dropElement(node, draft);
+
+        for (const child of shadowOf(node)?.children ?? []) {
+          stack.push(child);
+        }
+
+        for (const child of node.children) {
+          stack.push(child);
+        }
+      }
+    }
+  };
+
+  const pruneAll = (draft: Draft): void => {
     for (const el of pending) {
       if (!el.isConnected) {
-        pending.delete(el);
+        dropPending(el);
       }
     }
 
@@ -1298,18 +1518,30 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     }
 
-    const draft = new Map(issues);
-
-    for (const [key, issue] of draft) {
+    for (const issue of store.all()) {
       if (
         issue.el !== document.documentElement &&
         (!inside(issue.el) || ignored(issue.el))
       ) {
-        draft.delete(key);
+        draft.set(issue.key, null);
+      }
+    }
+  };
+
+  const prune = (draft: Draft, wasFull: boolean): boolean => {
+    const removed = removedRoots.splice(0);
+
+    if (wasFull || store.view.size <= SMALL_STORE) {
+      pruneAll(draft);
+    } else {
+      for (const node of removed) {
+        if (!node.isConnected) {
+          dropSubtree(node, draft);
+        }
       }
     }
 
-    return draft;
+    return removed.length > 0;
   };
 
   const flush = async (): Promise<void> => {
@@ -1332,6 +1564,76 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const rankAll = async (work: PassWork): Promise<boolean> => {
+    work.order.clear();
+
+    for (const el of elementsOf([root], [], false, null)) {
+      if (store.holds(el)) {
+        work.order.set(el, visits);
+      }
+
+      if (slicer.due()) {
+        await pauseWork();
+
+        if (stopped) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  };
+
+  const newWork = (wide: boolean): PassWork => {
+    const rules = active("element");
+    const now = performance.now();
+
+    return {
+      announced: false,
+      batch: wide,
+      checked: 0,
+      confirmations: [],
+      done: new Set(),
+      draft: new Map(),
+      elementRules: rules,
+      label: describeTrigger(trigger),
+      nextBatch: now + BATCH_MS,
+      order: new Map(),
+      rankAll: wide,
+      ranked: 0,
+      removed: false,
+      started: now,
+      styleRules: rules.filter((rule) => rule.meta.inputs !== "dom"),
+    };
+  };
+
+  const finish = async (
+    work: PassWork,
+    runPage: boolean,
+    runDocument: boolean,
+    wide: boolean
+  ): Promise<void> => {
+    if (runPage && !(await checkPage(work.draft))) {
+      geometry = true;
+    }
+
+    if (stopped) {
+      return;
+    }
+
+    if (runDocument) {
+      checkDocument(work.draft);
+    }
+
+    if (!wide && !store.sorted() && !(await rankAll(work))) {
+      return;
+    }
+
+    if (!stopped) {
+      publish(work, wide || !store.sorted() ? "rank" : "insert", false);
+    }
+  };
+
   const pass = async (): Promise<void> => {
     if (stopped) {
       return;
@@ -1343,46 +1645,45 @@ const createEngine = (options: EngineOptions): Engine => {
     passMemo.clear();
     sliceMemo.clear();
 
-    const started = performance.now();
-    const runDocument = documentDirty || full;
-    const runPage = geometry || full;
     const wasFull = full;
-    const order = new Map<Element, number>();
-    const elements = gather(full);
-    const label = describeTrigger(trigger);
-    const draft = prune();
+    const wasRestyle = restyle && !full;
+    const wide = wasFull || wasRestyle;
+    const runDocument = documentDirty || wasFull;
+    const runPage = geometry || wide;
+    const work = newWork(wide);
 
-    applyLive(draft);
-    const confirmations: Confirmation[] = [];
+    visits = 0;
+    groupStarts = [];
+    work.removed = prune(work.draft, wasFull);
+
+    const elements = gather(wasFull, wasRestyle);
+
+    applyLive(work.draft);
 
     full = false;
+    restyle = false;
     documentDirty = false;
     geometry = false;
     trigger = EMPTY_TRIGGER;
+    changedSinceFull = !wasFull;
+    lastFull = wasFull ? performance.now() : lastFull;
+    walkRestyle = wasRestyle;
+
+    if (wide) {
+      await nextFrame();
+    }
 
     slicer.restart();
 
-    const checked = await checkElements(elements, order, draft, confirmations);
-
-    if (checked === null || !(await confirmAll(draft, confirmations))) {
+    if (
+      (wide && !(await checkViewport(work))) ||
+      !(await checkElements(elements, work)) ||
+      !(await confirmAll(work.draft, work.confirmations))
+    ) {
       return;
     }
 
-    if (runPage && !(await checkPage(draft))) {
-      geometry = true;
-    }
-
-    if (stopped) {
-      return;
-    }
-
-    if (runDocument) {
-      checkDocument(draft);
-    }
-
-    if (!stopped) {
-      commit(draft, label, checked, started, wasFull ? order : null);
-    }
+    await finish(work, runPage, runDocument, wide);
   };
 
   const settle = (): void => {
@@ -1419,7 +1720,10 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const onRootAttribute = (name: string): void => {
-    if (SUBTREE_ATTRS.has(name) || name.startsWith("data-")) {
+    if (STYLE_ATTRS.has(name) || name.startsWith("data-")) {
+      restyle = true;
+      geometry = true;
+    } else if (SUBTREE_ATTRS.has(name)) {
       full = true;
     }
 
@@ -1510,6 +1814,10 @@ const createEngine = (options: EngineOptions): Engine => {
         parent: record.target,
         stamp: removals,
       });
+
+      if (removed instanceof Element) {
+        removedRoots.push(removed);
+      }
     }
 
     if (el.closest("head")) {
@@ -1549,6 +1857,25 @@ const createEngine = (options: EngineOptions): Engine => {
   });
 
   const observed = new Set<Element>();
+  const pendingAdded = new Set<Element>();
+  const sweepSlicer = createSlicer();
+  let sweeping = false;
+
+  const addPending = (el: Element): void => {
+    pending.add(el);
+    pendingAdded.add(el);
+  };
+
+  const dropPending = (el: Element): void => {
+    pending.delete(el);
+    pendingAdded.delete(el);
+
+    if (observed.delete(el)) {
+      visibility.unobserve(el);
+      inView.delete(el);
+    }
+  };
+
   const inView = new Set<Element>();
   const seenAt = new WeakMap<Element, number>();
 
@@ -1613,23 +1940,50 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const watchPending = (): void => {
-    for (const el of observed) {
-      if (stopped || !pending.has(el) || !el.isConnected) {
-        visibility.unobserve(el);
-        observed.delete(el);
-        inView.delete(el);
-      }
-    }
-
     if (stopped) {
       return;
     }
 
-    for (const el of pending) {
-      if (!observed.has(el)) {
+    for (const el of pendingAdded) {
+      if (
+        observed.size < IO_CAP &&
+        pending.has(el) &&
+        el.isConnected &&
+        !observed.has(el)
+      ) {
         visibility.observe(el);
         observed.add(el);
       }
+    }
+
+    pendingAdded.clear();
+  };
+
+  const sweepPending = async (): Promise<void> => {
+    if (sweeping || pending.size <= observed.size) {
+      return;
+    }
+
+    sweeping = true;
+    sweepSlicer.restart();
+
+    try {
+      for (const el of pending) {
+        if (!observed.has(el) && el.isConnected && shownRect(el)) {
+          setTrigger("", "scrolled into view");
+          markDirty(el);
+        }
+
+        if (sweepSlicer.due()) {
+          await sweepSlicer.pause();
+
+          if (stopped || scrolling()) {
+            return;
+          }
+        }
+      }
+    } finally {
+      sweeping = false;
     }
   };
 
@@ -1667,6 +2021,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const recheckInView = (): void => {
     scrollEndTimer = 0;
+    void sweepPending();
 
     for (const el of inView) {
       if (pending.has(el)) {
@@ -1686,7 +2041,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     lastScroll = performance.now();
 
-    if (inView.size > 0) {
+    if (inView.size > 0 || pending.size > observed.size) {
       window.clearTimeout(scrollEndTimer);
       scrollEndTimer = window.setTimeout(recheckInView, QUIET_MS);
     }
@@ -1838,7 +2193,9 @@ const createEngine = (options: EngineOptions): Engine => {
     visibility.disconnect();
     cvFallback.disconnect();
     observed.clear();
+    pendingAdded.clear();
     inView.clear();
+    window.clearTimeout(sweepTimer);
     window.clearTimeout(scrollEndTimer);
     window.clearTimeout(timer);
     window.clearTimeout(resizeTimer);
@@ -1876,6 +2233,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   return {
+    counts: () => store.counts(),
     idle: () => !running && timer === 0 && scrollEndTimer === 0 && !hasWork(),
     issues,
     rescan,

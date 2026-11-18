@@ -11,7 +11,16 @@ import type {
 
 type Kind = "header" | "data";
 
-type Grid = { slots: (Element | undefined)[][]; kinds: Map<Element, Kind> };
+type Slots = (Element | undefined)[][];
+
+type Grid = {
+  slots: Slots;
+  kinds: Map<Element, Kind>;
+  starts: Map<Element, number>;
+  built: number;
+  total: number;
+  next: (index: number) => void;
+};
 
 const RULE_ID = "headers-without-data";
 
@@ -74,58 +83,93 @@ const place = (
   }
 };
 
+const emptyGrid = (
+  total: number,
+  next: (grid: Grid, index: number) => void
+): Grid => {
+  const grid: Grid = {
+    built: 0,
+    kinds: new Map(),
+    next: (index) => {
+      next(grid, index);
+    },
+    slots: [],
+    starts: new Map(),
+    total,
+  };
+
+  return grid;
+};
+
+const addCell = (
+  grid: Grid,
+  index: number,
+  cell: Element,
+  colSpan: number,
+  rowSpan: number
+): void => {
+  const kind = kindOf(cell);
+
+  if (kind !== null) {
+    grid.kinds.set(cell, kind);
+  }
+
+  grid.starts.set(cell, index);
+  place(grid.slots, index, cell, colSpan, rowSpan);
+};
+
 const nativeGrid = (table: HTMLTableElement): Grid => {
-  const slots: (Element | undefined)[][] = [];
-  const kinds = new Map<Element, Kind>();
-  const rows = [...table.rows];
+  const { rows } = table;
 
-  for (const [index, row] of rows.entries()) {
-    for (const cell of row.cells) {
-      const kind = kindOf(cell);
+  return emptyGrid(rows.length, (grid, index) => {
+    const row = rows[index];
 
-      if (kind !== null) {
-        kinds.set(cell, kind);
-      }
+    for (const cell of row?.cells ?? []) {
+      const rowSpan = cell.rowSpan === 0 ? grid.total - index : cell.rowSpan;
 
-      const rowSpan = cell.rowSpan === 0 ? rows.length - index : cell.rowSpan;
-
-      place(
-        slots,
+      addCell(
+        grid,
         index,
         cell,
         Math.max(1, cell.colSpan),
         Math.max(1, rowSpan)
       );
     }
-  }
-
-  return { kinds, slots };
+  });
 };
 
 const ariaGrid = (table: Element): Grid => {
-  const slots: (Element | undefined)[][] = [];
-  const kinds = new Map<Element, Kind>();
   const rows = [...table.querySelectorAll('[role="row"]')].filter(
     (row) => row.parentElement?.closest(`${ARIA_TABLE}, table`) === table
   );
 
-  for (const [index, row] of rows.entries()) {
-    const cells = [...row.querySelectorAll(ARIA_CELLS)].filter(
+  return emptyGrid(rows.length, (grid, index) => {
+    const row = rows[index];
+    const cells = [...(row?.querySelectorAll(ARIA_CELLS) ?? [])].filter(
       (cell) => cell.parentElement?.closest('[role="row"]') === row
     );
 
     for (const cell of cells) {
-      const kind = kindOf(cell);
-
-      if (kind !== null) {
-        kinds.set(cell, kind);
-      }
-
-      place(slots, index, cell, 1, 1);
+      addCell(grid, index, cell, 1, 1);
     }
+  });
+};
+
+const grow = (grid: Grid): boolean => {
+  if (grid.built >= grid.total) {
+    return false;
   }
 
-  return { kinds, slots };
+  grid.next(grid.built);
+  grid.built += 1;
+
+  return true;
+};
+
+const growUntil = (grid: Grid, done: () => boolean): void => {
+  while (!done() && grow(grid)) {
+    continue;
+  }
 };
 
 const tableOf = (cell: Element): Element | null => {
@@ -151,20 +195,45 @@ const tableOf = (cell: Element): Element | null => {
 const gridOf = (table: Element): Grid =>
   table instanceof HTMLTableElement ? nativeGrid(table) : ariaGrid(table);
 
-const positionOf = (slots: (Element | undefined)[][], cell: Element) => {
+const positionOf = (grid: Grid, cell: Element, start: number) => {
   const rows = new Set<number>();
   const columns = new Set<number>();
 
-  for (const [row, line] of slots.entries()) {
+  for (let row = start; row < grid.slots.length; row += 1) {
+    const line = grid.slots[row] ?? [];
+    let found = false;
+
     for (const [column, slot] of line.entries()) {
       if (slot === cell) {
         rows.add(row);
         columns.add(column);
+        found = true;
       }
+    }
+
+    if (!found && row > start) {
+      break;
     }
   }
 
   return { columns, rows };
+};
+
+const dataIn = (grid: Grid, line: (Element | undefined)[]): boolean =>
+  line.some((slot) => slot !== undefined && grid.kinds.get(slot) === "data");
+
+const columnHasData = (grid: Grid, column: number): boolean => {
+  for (let row = 0; ; row += 1) {
+    if (row >= grid.slots.length && !grow(grid)) {
+      return false;
+    }
+
+    const slot = grid.slots[row]?.[column];
+
+    if (slot !== undefined && grid.kinds.get(slot) === "data") {
+      return true;
+    }
+  }
 };
 
 const cachedGrid = (table: Element, ctx: RuleContext): Grid => {
@@ -193,20 +262,36 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const { kinds, slots } = cachedGrid(table, ctx);
+  const grid = cachedGrid(table, ctx);
+
+  growUntil(grid, () => grid.starts.has(el));
+
+  const start = grid.starts.get(el) ?? 0;
+  const { columns, rows } = positionOf(grid, el, start);
+  const last = Math.max(start, ...rows);
+
+  growUntil(grid, () => grid.built > last);
+
+  if (
+    [...rows].some((row) => dataIn(grid, grid.slots[row] ?? [])) ||
+    [...columns].some((column) => columnHasData(grid, column))
+  ) {
+    return null;
+  }
+
+  growUntil(grid, () => false);
+
+  const { kinds, slots } = grid;
 
   if (slots.length < 2 || ![...kinds.values()].includes("data")) {
     return null;
   }
 
-  const { columns, rows } = positionOf(slots, el);
   const width = Math.max(...slots.map((line) => line.length));
   const rowLines = [...rows].map((row) => slots[row] ?? []);
   const columnLines = [...columns].map((column) =>
     slots.map((line) => line[column])
   );
-  const hasData = (line: (Element | undefined)[]): boolean =>
-    line.some((slot) => slot !== undefined && kinds.get(slot) === "data");
   const full = (line: (Element | undefined)[], size: number): boolean =>
     line.length >= size &&
     [...line.keys()].every((index) => {
@@ -214,10 +299,6 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
       return slot !== undefined && kinds.get(slot) === "header";
     });
-
-  if (rowLines.some(hasData) || columnLines.some(hasData)) {
-    return null;
-  }
 
   if (
     rowLines.every((line) => full(line, width)) &&

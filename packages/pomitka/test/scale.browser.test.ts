@@ -1,8 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { createPomitka } from "../src";
+import type { PomitkaEvent } from "../src";
 import { accessibleName, labelsOf } from "../src/core/accname";
 import { holdEpoch, releaseEpoch } from "../src/core/epoch";
 import { name } from "../src/rules/name";
+import { role } from "../src/rules/role";
 import type { Engine } from "../src/watch/engine";
 import { audit } from "./helpers";
 
@@ -13,6 +16,8 @@ const DEEP = 260;
 const ROWS = 4000;
 const FLIP_EVERY = 3;
 const STOP_MS = 400;
+const MANY = 3000;
+const ROW_PX = 40;
 
 const LABELS_FIXTURE = `
   <label for="a">first</label>
@@ -164,5 +169,72 @@ describe("engine at scale", () => {
     const expected = list.querySelectorAll("button").length;
 
     await expect.poll(() => unnamed(current), POLL).toBe(expected);
+  });
+
+  it("shows findings near the viewport before the pass ends", async () => {
+    document.body.innerHTML = `<section>${'<div style="height:40px"><button></button></div>'.repeat(MANY)}</section>`;
+
+    const events: PomitkaEvent[] = [];
+    const pomitka = createPomitka({ rules: [name] });
+
+    pomitka.subscribe((event) => {
+      events.push(event);
+    });
+
+    await pomitka.settled();
+    pomitka.destroy();
+
+    const firstChange = events.findIndex((event) => event.type === "change");
+    const firstPass = events.findIndex((event) => event.type === "pass");
+    const early = events[firstChange];
+
+    expect(firstChange).toBeLessThan(firstPass);
+
+    expect(early?.type === "change" && early.counts.certain).toBeLessThan(MANY);
+
+    expect(pomitka.issues()).toHaveLength(MANY);
+    expect(MANY * ROW_PX).toBeGreaterThan(innerHeight);
+  });
+
+  it("keeps issues in document order after an insert in the middle", async () => {
+    document.body.innerHTML = `<section>${"<p><button></button></p>".repeat(SECTIONS)}</section>`;
+    engine = await audit("aa", [name]);
+
+    const middle = document.querySelectorAll("p")[SECTIONS / 2];
+
+    middle?.insertAdjacentHTML("beforebegin", "<p><button></button></p>");
+
+    const current = engine;
+
+    await expect.poll(() => unnamed(current), POLL).toBe(SECTIONS + 1);
+
+    const order = [...current.issues.values()].map((issue) => issue.el);
+
+    expect(order).toStrictEqual([...document.querySelectorAll("button")]);
+    expect(current.counts().certain).toBe(SECTIONS + 1);
+  });
+
+  it("rechecks rendering when a class on body hides a section", async () => {
+    document.head.insertAdjacentHTML(
+      "beforeend",
+      '<style id="hide">.quiet .loud { display: none }</style>'
+    );
+
+    document.body.innerHTML =
+      '<section class="loud"><button></button><div role="buton">x</div></section>';
+
+    engine = await audit("aa", [name, role]);
+
+    expect(engine.issues.size).toBe(2);
+
+    document.body.classList.add("quiet");
+
+    const current = engine;
+
+    await expect.poll(() => current.issues.size, POLL).toBe(0);
+
+    document.body.classList.remove("quiet");
+    await expect.poll(() => current.issues.size, POLL).toBe(2);
+    document.querySelector("#hide")?.remove();
   });
 });

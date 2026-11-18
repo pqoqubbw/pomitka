@@ -85,6 +85,7 @@ const ariaValue: Rule = {
     family: "aria",
     help: "use one of the values the spec allows for this attribute.",
     id: "aria-value",
+    inputs: "dom",
     label: "aria value",
     level: "a",
     shadow: true,

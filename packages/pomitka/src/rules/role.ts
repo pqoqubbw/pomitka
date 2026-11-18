@@ -49,6 +49,7 @@ const role: Rule = {
     family: "aria",
     help: "use a role from the aria spec, or remove it and use the native element.",
     id: "role",
+    inputs: "dom",
     label: "role",
     level: "a",
     shadow: true,

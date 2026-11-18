@@ -112,6 +112,7 @@ const requiredParent: Rule = {
     family: "aria",
     help: "this role only works inside a specific parent role.",
     id: "aria-parent",
+    inputs: "dom",
     label: "aria parent",
     level: "a",
     title: "role is missing its required parent",

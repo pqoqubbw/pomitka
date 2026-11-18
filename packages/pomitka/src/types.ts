@@ -40,6 +40,7 @@ type RuleMeta = {
   level: Level;
   family: string;
   shadow?: boolean;
+  inputs?: "dom";
 };
 
 type RuleContext = {
