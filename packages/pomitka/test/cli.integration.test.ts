@@ -204,8 +204,9 @@ describe("pomitka cli with frames", () => {
       const other = await serveFrames({});
       const outer = await serveFrames({
         "/": page(
-          `<iframe src="/inner" title="same"></iframe><iframe src="http://localhost:${other.port}/inner" title="other"></iframe>`
+          `<iframe src="/inner" title="same"></iframe><iframe src="http://localhost:${other.port}/inner" title="other"></iframe><iframe src="/bare" title="tracker" style="width:0;height:0;border:0"></iframe>`
         ),
+        "/bare": "<!doctype html><html><body><p>pixel</p></body></html>",
       });
 
       try {
@@ -225,6 +226,12 @@ describe("pomitka cli with frames", () => {
           `127.0.0.1:${outer.port}`,
           `localhost:${other.port}`,
         ]);
+
+        expect(
+          (report?.issues ?? []).filter((issue) =>
+            String(issue.frame).endsWith("/bare")
+          )
+        ).toStrictEqual([]);
       } finally {
         await Promise.all(
           [outer.server, other.server].map(async (server) => {

@@ -20,6 +20,7 @@ const LOAD_TIMEOUT_MS = 30_000;
 const HTTP_ERROR_STATUS = 400;
 const OVERLAY_DELAY_MS = 400;
 const MAX_FRAMES = 20;
+const SCAN_BUDGET_MS = 45_000;
 const VIEWPORT = { height: 800, width: 1280 };
 
 const REFUSED = /ERR_CONNECTION_REFUSED/u;
@@ -59,22 +60,30 @@ const PROBE = `(() => {
   return null;
 })()`;
 
-const SCAN = `(async () => {
+const scanScript = (frame: boolean): string => `(async () => {
   const lens = globalThis[Symbol.for("pomitka.cli")]?.instance;
 
   if (!lens) {
     return null;
   }
 
+  if (${frame ? "true" : "false"} && (innerWidth < 2 || innerHeight < 2 || location.href === "about:blank")) {
+    return null;
+  }
+
   const MAX = 20;
+  const BUDGET = ${SCAN_BUDGET_MS};
+  const STEP = 10000;
+  const started = performance.now();
+  const left = () => Math.max(0, BUDGET - (performance.now() - started));
   const pause = (ms) => new Promise((done) => setTimeout(done, ms));
   const total = () => Math.max(
     document.documentElement.scrollHeight,
     document.body ? document.body.scrollHeight : 0
   );
 
-  for (let step = 0; step < MAX; step += 1) {
-    await lens.settled();
+  for (let step = 0; step < MAX && left() > 0; step += 1) {
+    await lens.settled(Math.min(STEP, left()));
 
     const next = (step + 1) * innerHeight;
 
@@ -89,10 +98,13 @@ const SCAN = `(async () => {
   scrollTo(0, 0);
   await pause(60);
 
-  const settled = await lens.settled();
+  const settled = await lens.settled(Math.max(1000, Math.min(STEP, left())));
 
   return { settled, report: lens.report() };
 })()`;
+
+const SCAN = scanScript(false);
+const FRAME_SCAN = scanScript(true);
 
 const guardScript = (probes: readonly GuardProbe[]): string =>
   `(() => { const cli = globalThis[Symbol.for("pomitka.cli")]; return cli ? cli.guard(${JSON.stringify(probes)}) : []; })()`;
@@ -394,7 +406,7 @@ const scanFrames = async (
       try {
         return await evaluate(
           { cdp, sessionId: frame.sessionId },
-          SCAN,
+          FRAME_SCAN,
           frame.contextId
         );
       } catch {
