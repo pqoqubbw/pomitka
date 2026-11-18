@@ -1,0 +1,213 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { createOverlay } from "../src/ui/overlay";
+import type { Overlay, Shown } from "../src/ui/overlay";
+
+const required = <T>(value: T | undefined): T => {
+  if (value === undefined) {
+    throw new TypeError("missing");
+  }
+
+  return value;
+};
+
+const live: { overlay: Overlay; host: Element }[] = [];
+
+const mountOverlay = (): Overlay => {
+  const host = document.createElement("pomitka-root");
+
+  document.documentElement.append(host);
+
+  const overlay = createOverlay(host.attachShadow({ mode: "open" }));
+
+  live.push({ host, overlay });
+
+  return overlay;
+};
+
+const frames = async (count = 4): Promise<void> => {
+  for (let i = 0; i < count; i += 1) {
+    await new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        resolve();
+      });
+    });
+  }
+};
+
+const groupOf = (el: Element): Shown => ({
+  active: false,
+  el,
+  fresh: false,
+  issues: [],
+  text: "name",
+  tier: "certain",
+});
+
+const boxes = (count: number, css: (i: number) => string): HTMLElement[] => {
+  const list: HTMLElement[] = [];
+
+  for (let i = 0; i < count; i += 1) {
+    const el = document.createElement("div");
+
+    el.style.cssText = `position:absolute;${css(i)}`;
+    list.push(el);
+  }
+
+  document.body.append(...list);
+
+  return list;
+};
+
+const centre = (el: Element): [number, number] => {
+  const r = el.getBoundingClientRect();
+
+  return [r.left + r.width / 2, r.top + r.height / 2];
+};
+
+describe("overlay at scale", () => {
+  afterEach(() => {
+    for (const { host, overlay } of live.splice(0)) {
+      overlay.destroy();
+      host.remove();
+    }
+
+    document.body.replaceChildren();
+    scrollTo(0, 0);
+  });
+
+  it("draws only findings near the viewport", async () => {
+    const list = boxes(
+      5000,
+      (i) => `left:8px;top:${i * 40}px;width:30px;height:30px;`
+    );
+    const overlay = mountOverlay();
+
+    overlay.setShown(list.map(groupOf));
+    await frames(6);
+
+    const { items } = overlay.stats();
+
+    expect(items).toBeGreaterThan(0);
+    expect(items).toBeLessThan((innerHeight * 2) / 40 + 4);
+
+    scrollTo(0, 100_000);
+    await frames(6);
+
+    const visible = required(
+      list[Math.round((100_000 + innerHeight / 2) / 40)]
+    );
+
+    expect(overlay.pick(...centre(visible))).toBe(visible);
+    expect(overlay.stats().items).toBeLessThan((innerHeight * 2) / 40 + 4);
+  });
+
+  it("reads no finding rects when it only redraws", async () => {
+    const list = boxes(
+      5000,
+      (i) => `left:8px;top:${i * 40}px;width:30px;height:30px;`
+    );
+    const overlay = mountOverlay();
+
+    overlay.setShown(list.map(groupOf));
+    await frames(6);
+
+    const reads = vi.spyOn(Element.prototype, "getBoundingClientRect");
+
+    try {
+      overlay.request();
+      await frames(3);
+
+      expect(reads.mock.calls.length).toBeLessThan(5);
+
+      scrollTo(0, innerHeight * 3);
+      await frames(4);
+
+      expect(reads.mock.calls.length).toBeLessThan(list.length / 20);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
+  it("merges neighbours into rings with a count only when dense", async () => {
+    const few = boxes(
+      16,
+      (i) =>
+        `left:${8 + (i % 4) * 8}px;top:${104 + Math.floor(i / 4) * 8}px;width:6px;height:6px;`
+    );
+    const overlay = mountOverlay();
+
+    overlay.setShown(few.map(groupOf));
+    await frames(4);
+
+    expect(overlay.stats()).toStrictEqual({ items: 16, merged: 0, rings: 16 });
+
+    const dense = boxes(
+      400,
+      (i) =>
+        `left:${(i % 20) * 8}px;top:${96 + Math.floor(i / 20) * 8}px;width:6px;height:6px;`
+    );
+    const apart = boxes(
+      2,
+      (i) => `left:${200 + i * 100}px;top:400px;width:200px;height:30px;`
+    );
+
+    overlay.setShown([...dense, ...apart].map(groupOf));
+    await frames(4);
+
+    expect(overlay.stats()).toStrictEqual({ items: 402, merged: 4, rings: 6 });
+    expect(overlay.pick(...centre(required(dense[45])))).toBe(dense[45]);
+  });
+
+  it("outlines a finding in a scroller inside a scroller", async () => {
+    document.body.innerHTML = `
+      <div style="overflow:auto;height:200px;width:300px">
+        <div id="inner" style="overflow:auto;height:150px;margin-top:40px">
+          <button style="display:block;margin-top:300px;width:40px;height:20px"></button>
+          <div style="height:400px"></div>
+        </div>
+        <div style="height:400px"></div>
+      </div>
+    `;
+
+    const inner = required(document.querySelector("#inner") ?? undefined);
+    const target = required(document.querySelector("button") ?? undefined);
+
+    inner.scrollTop = 280;
+
+    const overlay = mountOverlay();
+
+    overlay.setShown([groupOf(target)]);
+    await frames(4);
+
+    expect(overlay.layerKind(target)).toBe("scroller");
+    expect(overlay.pick(...centre(target))).toBe(target);
+
+    const before = overlay.stats();
+
+    await frames(3);
+
+    expect(overlay.stats()).toStrictEqual(before);
+    expect(overlay.stats().rings).toBe(1);
+  });
+
+  it("never draws a stale rect on a recycled node", async () => {
+    const [row] = boxes(1, () => "left:8px;top:40px;width:60px;height:24px;");
+    const el = required(row);
+    const overlay = mountOverlay();
+
+    overlay.setShown([groupOf(el)]);
+    await frames(3);
+
+    const before = centre(el);
+
+    expect(overlay.pick(...before)).toBe(el);
+
+    el.style.top = "400px";
+    el.textContent = "recycled";
+    await frames(2);
+
+    expect(overlay.pick(...before)).toBeNull();
+    expect(overlay.pick(...centre(el))).toBe(el);
+  });
+});
