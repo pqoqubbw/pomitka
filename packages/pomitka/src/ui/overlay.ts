@@ -110,6 +110,8 @@ type Layer = {
   merged: number;
   mounted: boolean;
   dropped: boolean;
+  whole: boolean;
+  shift: string;
   grid: Grid;
   items: Entry[];
 };
@@ -198,6 +200,12 @@ const MERGE_AT = 2;
 const MERGE_SIZE = CELL * 2;
 const DENSE_AT = 150;
 const CHIP_COL = 24;
+const WHOLE_MAX = 256;
+const WHOLE_PAD = 8;
+const WHOLE_CHIP = 160;
+const WHOLE_SIDE = 4096;
+const AHEAD = 6;
+const AHEAD_MS = 2;
 const NEW_MS = 3;
 const SWEEP_MS = 1;
 const CLOCK_EVERY = 64;
@@ -897,6 +905,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   let dprQuery: MediaQueryList | null = null;
   let pageAt: Point = { x: 0, y: 0 };
   let nearY = Number.NaN;
+  let reaching = false;
 
   const sources = new IntersectionObserver(
     (entriesSeen) => {
@@ -917,7 +926,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
           far.add(source);
         }
 
-        if (was !== !isIntersecting) {
+        if (was !== !isIntersecting && (isIntersecting || !layer.whole)) {
           layer.dirty = true;
           flipped = true;
         }
@@ -1037,7 +1046,11 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     clip.append(content);
     const canvas = document.createElement("canvas");
 
-    canvas.style.cssText = "position:absolute;left:0;top:0;";
+    canvas.style.cssText =
+      kind === "scroller"
+        ? "position:absolute;left:0;top:0;"
+        : "position:absolute;left:0;top:0;will-change:transform;";
+
     const layer: Layer = {
       animations: [],
       bandHeight: 0,
@@ -1058,9 +1071,11 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       merged: 0,
       mounted: false,
       parent,
+      shift: "",
       source,
       sticky,
       surface: makeSurface(canvas),
+      whole: false,
     };
 
     layer.grid.owner = layer;
@@ -1200,6 +1215,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
   const touches = (layer: Layer, e: Entry) =>
     layer.bandTop < 0 ||
+    layer.whole ||
     !(isPageKind(layer.kind) || layer.kind === "scroller") ||
     (e.y + e.h >= layer.bandTop - LABEL_H - GAP &&
       e.y <= layer.bandTop + layer.bandHeight + LABEL_H + GAP);
@@ -1375,6 +1391,42 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     return [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
   };
 
+  const reachAhead = (deadline: number) => {
+    if (scrollTimer || pending.size === 0) {
+      return;
+    }
+
+    mark += 1;
+
+    const ahead: Entry[] = [];
+
+    gridQuery(
+      pending,
+      nearY - innerHeight * AHEAD,
+      nearY + innerHeight * (AHEAD + 1),
+      mark,
+      ahead
+    );
+
+    for (const [i, e] of ahead.entries()) {
+      if (i % CLOCK_EVERY === 0 && performance.now() > deadline) {
+        reaching = true;
+
+        return;
+      }
+
+      if (e.epoch !== epoch) {
+        measure(e);
+      }
+
+      if (e.grid === pending) {
+        resolve(e);
+      }
+    }
+
+    reaching = false;
+  };
+
   const placeNew = (deadline: number) => {
     let n = 0;
 
@@ -1495,6 +1547,10 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   };
 
   const covers = (layer: Layer) => {
+    if (layer.whole) {
+      return true;
+    }
+
     if (layer.bandTop < 0) {
       return false;
     }
@@ -1798,7 +1854,62 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     releaseHost(layer.host);
   };
 
+  const planWhole = (layer: Layer): Plan | null => {
+    if (layer.grid.size > WHOLE_MAX) {
+      return null;
+    }
+
+    const list = gridEntries(layer.grid);
+    let top = Number.POSITIVE_INFINITY;
+    let bottom = Number.NEGATIVE_INFINITY;
+    let left = Number.POSITIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+
+    for (const e of list) {
+      top = Math.min(top, e.y);
+      bottom = Math.max(bottom, e.y + e.h);
+      left = Math.min(left, e.x);
+      right = Math.max(right, e.x + e.w);
+    }
+
+    const reach = LABEL_H + GAP + WHOLE_PAD;
+
+    top = Math.floor(top - reach);
+    left = Math.floor(left - WHOLE_PAD);
+
+    const height = Math.ceil(bottom + reach) - top;
+    const edge = layer.source ? layer.source.scrollWidth : right + WHOLE_CHIP;
+    const width = Math.ceil(Math.min(right + WHOLE_CHIP, edge)) - left;
+
+    if (height > WHOLE_SIDE || width > WHOLE_SIDE) {
+      return null;
+    }
+
+    layer.whole = true;
+    layer.bandTop = top;
+    layer.bandLeft = left;
+    layer.bandHeight = height;
+
+    return {
+      entries: list,
+      layer,
+      place: measureScroller(layer),
+      sticky: null,
+      width,
+    };
+  };
+
   const planLayer = (layer: Layer): Plan | null => {
+    if (layer.kind === "scroller") {
+      const whole = planWhole(layer);
+
+      if (whole) {
+        return whole;
+      }
+
+      layer.whole = false;
+    }
+
     if (layer.kind === "scroller" && isFar(layer)) {
       return { entries: [], layer, place: null, sticky: null, width: 0 };
     }
@@ -1874,10 +1985,13 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     if (rings.length === 0) {
       releaseSurface(layer.surface);
     } else {
-      layer.canvas.style.left =
-        layer.kind === "sticky" ? `${layer.bandLeft}px` : "0px";
+      const shift = `translate(${layer.bandLeft}px, ${layer.bandTop}px)`;
 
-      layer.canvas.style.top = `${layer.bandTop}px`;
+      if (shift !== layer.shift) {
+        layer.shift = shift;
+        layer.canvas.style.transform = shift;
+      }
+
       sizeSurface(layer.surface, plan.width, layer.bandHeight);
       layer.surface.floor = plan.sticky ? Math.max(0, -plan.sticky.pin) : 0;
       paint(layer.surface, rings);
@@ -1891,6 +2005,12 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       layer.clip.style.visibility = "";
     }
   };
+
+  const busy = () =>
+    unplaced.size > 0 ||
+    sweepLeft > 0 ||
+    reaching ||
+    performance.now() < animationUntil;
 
   const draw = () => {
     frame = 0;
@@ -1911,6 +2031,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     placeNew(start + NEW_MS);
     processNear();
     sweep(performance.now() + SWEEP_MS);
+    reachAhead(performance.now() + AHEAD_MS);
 
     const plans: Plan[] = [];
     const drop: Layer[] = [];
@@ -1963,11 +2084,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       applyPlan(plan);
     }
 
-    if (
-      unplaced.size > 0 ||
-      sweepLeft > 0 ||
-      performance.now() < animationUntil
-    ) {
+    if (busy()) {
       frame = requestAnimationFrame(draw);
     }
   };
