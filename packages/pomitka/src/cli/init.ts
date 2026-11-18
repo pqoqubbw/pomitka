@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
 
-import { CONFIG_NAME } from "./config";
+import { CONFIG_NAME, parseConfig } from "./config";
 import type { Level } from "./config";
 
 type Framework = "next" | "vite" | "plain" | "workspace";
@@ -275,7 +275,8 @@ const indent = (text: string): string =>
 const notesOf = (plan: Plan): string[] => {
   if (plan.framework !== "plain") {
     return [
-      "it renders nothing in production builds. then start the dev server and run: npx pomitka check",
+      "it renders nothing in production builds.",
+      "start the dev server before you check.",
     ];
   }
 
@@ -283,28 +284,23 @@ const notesOf = (plan: Plan): string[] => {
     ...(plan.manager === null
       ? []
       : [
-          "pomitka found neither next nor vite here. in any other bundler, call start() from pomitka in the client entry instead of the script tag.",
+          "pomitka found neither next nor vite here.",
+          "in another bundler, call start() from pomitka in the client entry instead.",
         ]),
     "the script only starts on localhost and private addresses.",
     ...(plan.manager === null
       ? [
-          "there is no package.json here, so nothing gets installed. run npm init -y and npm install -D pomitka first.",
+          "there is no package.json here, so nothing was installed.",
+          "run npm init -y and npm install -D pomitka first.",
         ]
       : []),
-    `change base in ${CONFIG_NAME} if your server is not at ${plan.base}, then run: npx pomitka check`,
+    `change base in ${CONFIG_NAME} if your server is not at ${plan.base}.`,
   ];
 };
 
-const WORKSPACE_TEXT =
-  "pomitka init: this is a workspace root. run it inside the app folder, for example apps/web\n";
-
 const formatPlan = (plan: Plan, cwd: string): string => {
-  if (plan.framework === "workspace") {
-    return WORKSPACE_TEXT;
-  }
-
   const lines = [
-    `pomitka init: ${plan.framework === "plain" ? "plain html" : plan.framework} project, dev server at ${plan.base}`,
+    `${plan.framework === "plain" ? "plain html" : plan.framework} project, dev server at ${plan.base}`,
     "",
   ];
 
@@ -320,33 +316,69 @@ const formatPlan = (plan: Plan, cwd: string): string => {
     lines.push(`  run     ${plan.install.join(" ")}`);
   }
 
-  lines.push(
-    "",
-    `then add this to ${plan.snippet.file}, ${plan.snippet.where}:`,
-    "",
-    indent(plan.snippet.code),
-    "",
-    ...notesOf(plan),
-    ""
-  );
-
   return lines.join("\n");
 };
 
-const applyInit = (plan: Plan, cwd: string): number => {
+const formatResult = (
+  plan: Plan,
+  cwd: string,
+  glyphs: { ok: string; color: (text: string) => string }
+): string => {
+  const done = plan.writes
+    .filter((write) => !write.exists)
+    .map(
+      (write) =>
+        `${glyphs.color(glyphs.ok)} created ${nodePath.relative(cwd, write.path)}`
+    );
+  const kept = plan.writes
+    .filter((write) => write.exists)
+    .map((write) => `  kept ${nodePath.relative(cwd, write.path)}`);
+  const installed =
+    plan.install === null || plan.manager === null
+      ? []
+      : [`${glyphs.color(glyphs.ok)} installed pomitka with ${plan.manager}`];
+
+  return `${[
+    [...done, ...kept, ...installed].join("\n"),
+    `add this to ${plan.snippet.file}, ${plan.snippet.where}:`,
+    indent(plan.snippet.code),
+    notesOf(plan).join("\n"),
+  ].join("\n\n")}\n`;
+};
+
+const keptLevel = (plan: Plan): Level | null => {
+  const config = plan.writes.find((write) => write.path.endsWith(CONFIG_NAME));
+
+  if (config === undefined || !config.exists) {
+    return null;
+  }
+
+  try {
+    return parseConfig(readFileSync(config.path, "utf-8")).level ?? "aa";
+  } catch {
+    return null;
+  }
+};
+
+const writeFiles = (plan: Plan): void => {
   for (const write of plan.writes) {
     if (!write.exists) {
       mkdirSync(nodePath.dirname(write.path), { recursive: true });
       writeFileSync(write.path, write.content);
     }
   }
+};
 
+const install = (plan: Plan, cwd: string, interactive: boolean): number => {
   if (plan.install === null) {
     return 0;
   }
 
   const [command = "npm", ...args] = plan.install;
-  const result = spawnSync(command, args, { cwd, stdio: "inherit" });
+  const result = spawnSync(command, args, {
+    cwd,
+    stdio: [interactive ? "inherit" : "ignore", 2, 2],
+  });
 
   if (result.error) {
     throw result.error;
@@ -356,4 +388,4 @@ const applyInit = (plan: Plan, cwd: string): number => {
 };
 
 export type { Framework, Manager, Plan };
-export { applyInit, formatPlan, planInit };
+export { formatPlan, formatResult, install, keptLevel, planInit, writeFiles };

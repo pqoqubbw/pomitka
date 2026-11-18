@@ -13,6 +13,7 @@ import type { Readable, Writable } from "node:stream";
 
 import { createClient } from "./cdp";
 import type { CdpClient, Socket } from "./cdp";
+import { failWith, failureOf, messageOf } from "./failure";
 
 type Browser = {
   cdp: CdpClient;
@@ -24,6 +25,8 @@ type Browser = {
 type Platform = "darwin" | "linux" | "win32";
 
 type Env = Record<string, string | undefined>;
+
+type Warn = (text: string) => void;
 
 type Locate = {
   platform: Platform;
@@ -57,11 +60,8 @@ const BASE_FLAGS: readonly string[] = [
   "--mute-audio",
 ];
 
-const INSTALL_HELP: string = [
-  "pomitka: no Chrome found",
-  "install one with: npx @puppeteer/browsers install chrome-headless-shell@stable",
-  "or point CHROME_PATH at an existing Chrome or Chromium binary",
-].join("\n");
+const INSTALL_COMMAND =
+  "@puppeteer/browsers install chrome-headless-shell@stable";
 
 const NOT_FOUND = Symbol("pomitka.no-browser");
 
@@ -100,7 +100,7 @@ const PLAYWRIGHT_BINARIES: Record<Platform, readonly string[]> = {
 };
 
 const notFound = (): Error =>
-  Object.assign(new Error(INSTALL_HELP), { [NOT_FOUND]: true });
+  Object.assign(new Error("no browser found"), { [NOT_FOUND]: true });
 
 const isNotFound = (error: unknown): boolean =>
   error instanceof Error && NOT_FOUND in error;
@@ -175,8 +175,19 @@ const candidates = (locate: Locate): string[] => {
   ];
 };
 
-const findBinary = (locate: Locate): string | null =>
-  candidates(locate).find((file) => locate.exists(file)) ?? null;
+const findBinary = (locate: Locate): string | null => {
+  const given = locate.env.CHROME_PATH;
+
+  if (given !== undefined && given !== "" && !locate.exists(given)) {
+    throw failWith({
+      details: ["point it at a chrome or chromium binary, or unset it"],
+      headline: `can't use CHROME_PATH=${given}: no such file.`,
+      reason: "no_browser",
+    });
+  }
+
+  return candidates(locate).find((file) => locate.exists(file)) ?? null;
+};
 
 const listDir = (dir: string): string[] => {
   try {
@@ -331,15 +342,13 @@ const killTree = (child: ChildProcess): void => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, KILL_WAIT_MS);
 };
 
-const removeProfile = (profile: string, quiet: boolean): boolean => {
+const removeProfile = (profile: string, warn?: Warn): boolean => {
   try {
     rmSync(profile, { force: true, maxRetries: 5, recursive: true });
 
     return true;
   } catch {
-    if (!quiet) {
-      process.stderr.write(`pomitka: could not remove ${profile}\n`);
-    }
+    warn?.(`couldn't remove the browser profile at ${profile}.`);
 
     return false;
   }
@@ -388,12 +397,17 @@ const isReadable = (stream: unknown): stream is Readable =>
   "setEncoding" in stream &&
   typeof stream.setEncoding === "function";
 
-type LaunchOptions = { binary?: string; flags?: readonly string[] };
+type LaunchOptions = {
+  binary?: string;
+  flags?: readonly string[];
+  warn?: Warn;
+};
 
 const spawnBrowser = async (
   binary: string,
   sandbox: boolean,
-  extra: readonly string[]
+  extra: readonly string[],
+  warn?: Warn
 ): Promise<Browser> => {
   const profile = mkdtempSync(nodePath.join(profileBase(binary), "pomitka-"));
   const child = spawn(
@@ -428,15 +442,19 @@ const spawnBrowser = async (
   const kill = (): void => {
     killTree(child);
 
-    if (!removeProfile(profile, true)) {
-      void exited.then(() => removeProfile(profile, false));
+    if (!removeProfile(profile)) {
+      void exited.then(() => removeProfile(profile, warn));
     }
   };
 
   if (!isWritable(input) || !isReadable(output)) {
     kill();
 
-    throw new Error("could not open the debugging pipe to the browser");
+    throw failWith({
+      details: [binary],
+      headline: "failed to open the debugging pipe to chrome.",
+      reason: "browser_error",
+    });
   }
 
   const cdp = createClient(pipeSocket(input, output));
@@ -444,7 +462,12 @@ const spawnBrowser = async (
   const failed = async (): Promise<never> => {
     await exited;
 
-    throw new Error(`the browser exited at start\n${stderr.trim()}`);
+    throw failWith({
+      details: [binary],
+      headline: "failed to start chrome.",
+      reason: "browser_error",
+      ...(stderr.trim() === "" ? {} : { debug: stderr.trim() }),
+    });
   };
 
   try {
@@ -458,12 +481,22 @@ const spawnBrowser = async (
     cdp.close();
     kill();
 
-    throw error;
+    throw failureOf(error) === null
+      ? failWith({
+          debug: messageOf(error),
+          details: [binary],
+          headline: "failed to start chrome.",
+          reason: "browser_error",
+        })
+      : error;
   }
 };
 
 const isRoot = (): boolean =>
   platformOf() === "linux" && process.getuid?.() === 0;
+
+const isSandboxError = (error: unknown): boolean =>
+  (failureOf(error)?.debug ?? "").includes("No usable sandbox");
 
 const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
   const binary = options.binary ?? findBinary(hostLocate());
@@ -476,17 +509,17 @@ const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
   let browser: Browser | null = null;
 
   try {
-    browser = await spawnBrowser(binary, !isRoot(), extra);
+    browser = await spawnBrowser(binary, !isRoot(), extra, options.warn);
   } catch (error) {
-    if (!String(error).includes("No usable sandbox")) {
+    if (!isSandboxError(error)) {
       throw error;
     }
 
-    process.stderr.write(
-      "pomitka: the browser sandbox is not available here, so it runs without one\n"
+    options.warn?.(
+      "the chrome sandbox is not available here, so chrome runs without one."
     );
 
-    browser = await spawnBrowser(binary, false, extra);
+    browser = await spawnBrowser(binary, false, extra, options.warn);
   }
 
   const major = majorOf(browser.version);
@@ -495,9 +528,11 @@ const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
     browser.cdp.close();
     browser.kill();
 
-    throw new Error(
-      `pomitka needs Chrome ${MIN_MAJOR} or newer, found ${browser.version} at ${binary}`
-    );
+    throw failWith({
+      details: [binary, `set CHROME_PATH to chrome ${MIN_MAJOR} or newer`],
+      headline: `can't use chrome ${major}: pomitka needs ${MIN_MAJOR} or newer.`,
+      reason: "no_browser",
+    });
   }
 
   return browser;
@@ -505,7 +540,7 @@ const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
 
 export type { Browser, LaunchOptions, Locate, Platform };
 export {
-  INSTALL_HELP,
+  INSTALL_COMMAND,
   candidates,
   findBinary,
   flagsFor,

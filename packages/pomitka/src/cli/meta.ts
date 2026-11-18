@@ -1,0 +1,231 @@
+type Flag = {
+  name: string;
+  short?: string;
+  value?: string;
+  choices?: readonly string[];
+  help: string;
+};
+
+type CommandName = "check" | "verify" | "init";
+
+type Command = {
+  name: CommandName;
+  args: string;
+  summary: string;
+  about: readonly string[];
+  flags: readonly string[];
+  examples: readonly string[];
+};
+
+const LEVELS = ["aa", "aaa"] as const;
+
+const SCHEMES = ["light", "dark"] as const;
+
+const FORMATS = ["text", "json", "github"] as const;
+
+const FLAGS: readonly Flag[] = [
+  {
+    choices: LEVELS,
+    help: "wcag level (default aa)",
+    name: "--level",
+    value: "aa|aaa",
+  },
+  { help: "print one json document", name: "--json" },
+  {
+    choices: FORMATS,
+    help: "text, json or github (default text)",
+    name: "--format",
+    value: "name",
+  },
+  { help: "also list the issues to review", name: "--all" },
+  { help: "lines per url, 0 for all (default 0)", name: "--limit", value: "n" },
+  {
+    choices: SCHEMES,
+    help: "colour scheme to check (default light)",
+    name: "--scheme",
+    value: "light|dark",
+  },
+  { help: "compare with this report file", name: "--against", value: "file" },
+  { help: "apply without asking", name: "--yes" },
+  { help: "write files, skip the install", name: "--no-install" },
+  { help: "print help", name: "--help", short: "-h" },
+  { help: "print the version", name: "--version", short: "-v" },
+  { help: "turn colour off", name: "--no-color" },
+  { help: "print browser internals to stderr", name: "--debug" },
+];
+
+const GLOBAL_FLAGS: readonly string[] = [
+  "--help",
+  "--version",
+  "--no-color",
+  "--debug",
+];
+
+const COMMANDS: readonly Command[] = [
+  {
+    about: [
+      "opens each url in headless chrome, scrolls the page and lists every",
+      "certain issue as: rule  headline  element-or-component  selector.",
+      "urls come from the arguments, else from pomitka.config.json (base and",
+      "routes). a path like /pricing joins the configured base. the report",
+      "is written to .pomitka/last.json.",
+    ],
+    args: "[url...]",
+    examples: [
+      "pomitka check http://localhost:3000",
+      "pomitka check /pricing --level aaa",
+      "pomitka check --json --limit 20",
+    ],
+    flags: ["--level", "--all", "--limit", "--scheme", "--json", "--format"],
+    name: "check",
+    summary: "check pages and list the issues",
+  },
+  {
+    about: [
+      "reruns the urls of the last check twice and lists what is fixed,",
+      "still there, new or unstable. a finding that went away because its",
+      "element was hidden does not count as fixed and keeps check and",
+      "verify failing until the hiding is undone (.pomitka/hidden.json).",
+    ],
+    args: "",
+    examples: ["pomitka verify", "pomitka verify --json"],
+    flags: [
+      "--against",
+      "--level",
+      "--all",
+      "--limit",
+      "--scheme",
+      "--json",
+      "--format",
+    ],
+    name: "verify",
+    summary: "rerun the last check and compare",
+  },
+  {
+    about: [
+      "finds next, vite or plain html in this folder, writes",
+      "pomitka.config.json and the agent skill, installs pomitka as a dev",
+      "dependency and prints the line to add to your layout or entry. it",
+      "asks first, or applies at once with --yes. existing files stay.",
+    ],
+    args: "",
+    examples: ["pomitka init", "pomitka init --yes --no-install --level aaa"],
+    flags: ["--yes", "--no-install", "--level"],
+    name: "init",
+    summary: "set up pomitka in this project",
+  },
+];
+
+const EXIT_CODES: readonly (readonly [number, string])[] = [
+  [0, "no certain issues"],
+  [1, "certain issues, or findings hidden instead of fixed"],
+  [2, "usage, config, or input needed"],
+  [3, "page, build or install error"],
+  [4, "no browser (set CHROME_PATH to use your own)"],
+  [5, "incomplete run, a page did not settle"],
+  [130, "interrupted"],
+  [143, "terminated"],
+];
+
+const CONFIG_TEXT: readonly string[] = [
+  '{ "base": "http://localhost:3000", "routes": ["/", "/pricing"],',
+  '  "level": "aa", "all": false }',
+];
+
+const FLAG_WIDTH = 22;
+
+const flagOf = (name: string): Flag | undefined =>
+  FLAGS.find((flag) => flag.name === name || flag.short === name);
+
+const commandOf = (name: string | undefined): Command | undefined =>
+  COMMANDS.find((command) => command.name === name);
+
+const flagLine = (flag: Flag): string => {
+  const head = [
+    flag.short === undefined ? flag.name : `${flag.name}, ${flag.short}`,
+    flag.value ?? "",
+  ]
+    .filter((part) => part !== "")
+    .join(" ");
+
+  return `  ${head.padEnd(FLAG_WIDTH)}${head.length >= FLAG_WIDTH ? " " : ""}${flag.help}`;
+};
+
+const exitLines = (): string[] =>
+  EXIT_CODES.map(([code, text]) => `  ${String(code).padEnd(5)}${text}`);
+
+const withRunner = (example: string, runner: string): string =>
+  `    ${runner} ${example}`;
+
+const section = (title: string, lines: readonly string[]): string =>
+  [title, ...lines].join("\n");
+
+const flagsOf = (names: readonly string[]): Flag[] =>
+  names.flatMap((name) => {
+    const flag = flagOf(name);
+
+    return flag === undefined ? [] : [flag];
+  });
+
+const renderHelp = (name: string | undefined, runner: string): string => {
+  const command = commandOf(name);
+
+  if (command === undefined) {
+    const width = Math.max(
+      ...COMMANDS.map((entry) => `${entry.name} ${entry.args}`.trim().length)
+    );
+
+    return `${[
+      "pomitka, an accessibility checker for agents",
+      section(
+        "usage",
+        COMMANDS.map(
+          (entry) =>
+            `  pomitka ${`${entry.name} ${entry.args}`.trim().padEnd(width)}  ${entry.summary}`
+        )
+      ),
+      section(
+        "flags",
+        flagsOf(GLOBAL_FLAGS).map((flag) => flagLine(flag))
+      ),
+      section(
+        "examples",
+        COMMANDS.map((entry) => withRunner(entry.examples[0] ?? "", runner))
+      ),
+      section(
+        "config (pomitka.config.json, found upward from here)",
+        CONFIG_TEXT.map((line) => `  ${line}`)
+      ),
+      section("exit codes", exitLines()),
+      "run pomitka <command> --help for its flags.",
+    ].join("\n\n")}\n`;
+  }
+
+  return `${[
+    `pomitka ${command.name} ${command.args}`.trim(),
+    command.about.join("\n"),
+    section(
+      "flags",
+      flagsOf([...command.flags, ...GLOBAL_FLAGS]).map((flag) => flagLine(flag))
+    ),
+    section(
+      "examples",
+      command.examples.map((example) => withRunner(example, runner))
+    ),
+    section("exit codes", exitLines()),
+  ].join("\n\n")}\n`;
+};
+
+export type { Command, CommandName, Flag };
+export {
+  COMMANDS,
+  EXIT_CODES,
+  FLAGS,
+  FORMATS,
+  GLOBAL_FLAGS,
+  LEVELS,
+  SCHEMES,
+  commandOf,
+  flagOf,
+  renderHelp,
+};

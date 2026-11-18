@@ -3,14 +3,35 @@ import { readFileSync } from "node:fs";
 import type { Hiding, Probe as GuardProbe } from "../report/guard";
 import { hash } from "../report/json";
 import type { Report } from "../report/json";
+import type { Scheme } from "./args";
 import { isRecord } from "./cdp";
 import type { CdpClient } from "./cdp";
 import type { Level } from "./config";
-import type { Run } from "./format";
+import { failWith, failureOf, messageOf } from "./failure";
+import type { Failure } from "./failure";
 
-type Session = { cdp: CdpClient; sessionId: string };
+type Session = { cdp: CdpClient; sessionId: string; label: string };
 
 type Probe = { kind: string; text: string };
+
+type Phase = "loading" | "waiting" | "scrolling" | "done";
+
+type Run = {
+  url: string;
+  report: Report;
+  complete: boolean;
+  seconds: number;
+  hidden?: Hiding[];
+  error?: Failure;
+};
+
+type AuditOptions = {
+  level: Level;
+  scheme: Scheme;
+  label: (url: string) => string;
+  probes?: ReadonlyMap<string, GuardProbe[]>;
+  phase?: (phase: Phase, url: string) => void;
+};
 
 const IIFE_URL = new URL("pomitka.iife.js", import.meta.url);
 
@@ -24,6 +45,10 @@ const SCAN_BUDGET_MS = 45_000;
 const VIEWPORT = { height: 800, width: 1280 };
 
 const REFUSED = /ERR_CONNECTION_REFUSED/u;
+const NET_ERROR = /^net::ERR_/u;
+const TIMED_OUT = /timed out after/u;
+const CLOSED = /connection closed/u;
+const MS_PER_SECOND = 1000;
 const LIBRARY_FRAME = /^\s*at .*(?:node_modules|node:internal|<anonymous>)/u;
 const OVERLAY_LINES = 40;
 
@@ -140,14 +165,33 @@ const scriptOf = (level: Level): string => {
   try {
     source = readFileSync(IIFE_URL, "utf-8");
   } catch {
-    throw new Error(`${IIFE_URL.pathname} is missing, run the build first`);
+    throw failWith({
+      details: [
+        "dist/pomitka.iife.js is missing",
+        "reinstall pomitka, or run the build in a checkout",
+      ],
+      headline: "failed to load the pomitka page script.",
+      reason: "install_error",
+    });
   }
 
   return `globalThis.__POMITKA__ = ${JSON.stringify({ cli: true, force: true, level, overlay: false })};\n${source}`;
 };
 
+const thrownText = (details: Record<string, unknown>): string => {
+  const { exception, text } = details;
+  const description =
+    isRecord(exception) && typeof exception.description === "string"
+      ? exception.description
+      : "";
+
+  return (
+    (description || (typeof text === "string" ? text : "")).split("\n")[0] ?? ""
+  );
+};
+
 const evaluate = async (
-  { cdp, sessionId }: Session,
+  { cdp, label, sessionId }: Session,
   expression: string,
   contextId?: number
 ): Promise<unknown> => {
@@ -167,9 +211,14 @@ const evaluate = async (
   }
 
   if (isRecord(response.exceptionDetails)) {
-    throw new Error(
-      `the page threw while checking: ${JSON.stringify(response.exceptionDetails)}`
-    );
+    const thrown = thrownText(response.exceptionDetails);
+
+    throw failWith({
+      debug: JSON.stringify(response.exceptionDetails),
+      details: thrown === "" ? [] : [thrown],
+      headline: `couldn't check ${label}: the page threw an error`,
+      reason: "page_error",
+    });
   }
 
   return isRecord(response.result) ? response.result.value : undefined;
@@ -240,13 +289,33 @@ const watchNavigation = (cdp: CdpClient, sessionId: string) => {
   };
 };
 
+const netText = (errorText: string): string =>
+  errorText.startsWith("net::ERR_")
+    ? errorText.replace(NET_ERROR, "").replaceAll("_", " ").toLowerCase()
+    : errorText;
+
+const loadFailure = (label: string, errorText: string): Error =>
+  failWith({
+    debug: errorText,
+    details: REFUSED.test(errorText)
+      ? [
+          `nothing answered for ${RETRY_MS / MS_PER_SECOND} s`,
+          "start the dev server, then check again",
+        ]
+      : [],
+    headline: `couldn't load ${label}: ${netText(errorText)}`,
+    reason: "page_error",
+  });
+
 const navigate = async (
   session: Session,
-  url: string
+  url: string,
+  onWait: () => void
 ): Promise<number | undefined> => {
   const { cdp, sessionId } = session;
   const deadline = Date.now() + RETRY_MS;
   const watch = watchNavigation(cdp, sessionId);
+  let waiting = false;
 
   try {
     for (;;) {
@@ -269,9 +338,14 @@ const navigate = async (
       }
 
       if (REFUSED.test(errorText) && Date.now() < deadline) {
+        if (!waiting) {
+          waiting = true;
+          onWait();
+        }
+
         await sleep(RETRY_STEP_MS);
       } else {
-        throw new Error(`${url} could not be loaded: ${errorText}`);
+        throw loadFailure(session.label, errorText);
       }
     }
   } finally {
@@ -286,16 +360,25 @@ type Frames = {
   stop: () => void;
 };
 
+const mediaOf = (scheme: Scheme): Record<string, unknown> => ({
+  features: [{ name: "prefers-color-scheme", value: scheme }],
+});
+
 const frameTracker = (
   cdp: CdpClient,
   sessionId: string,
-  script: string
+  script: string,
+  scheme: Scheme
 ): Frames => {
   const sessions = new Set([sessionId]);
   const contexts = new Map<string, FrameContext>();
 
   const prepare = async (child: string): Promise<void> => {
     await cdp.send("Page.enable", {}, child).catch(ignore);
+
+    await cdp
+      .send("Emulation.setEmulatedMedia", mediaOf(scheme), child)
+      .catch(ignore);
 
     await cdp
       .send("Page.addScriptToEvaluateOnNewDocument", { source: script }, child)
@@ -453,7 +536,7 @@ const scanFrames = async (
     sorted.map(async (frame) => {
       try {
         return await evaluate(
-          { cdp: session.cdp, sessionId: frame.sessionId },
+          { ...session, sessionId: frame.sessionId },
           FRAME_SCAN,
           frame.contextId
         );
@@ -510,7 +593,8 @@ const mergeFrames = (main: Report, frames: readonly FrameScan[]): Report => {
 };
 
 const openSession = async (
-  cdp: CdpClient
+  cdp: CdpClient,
+  label: string
 ): Promise<Session & { id: string }> => {
   const created = await cdp.send("Target.createTarget", { url: "about:blank" });
   const id =
@@ -527,20 +611,97 @@ const openSession = async (
       : "";
 
   if (id === "" || sessionId === "") {
-    throw new Error("could not open a browser tab");
+    throw failWith({
+      headline: `couldn't open a chrome tab for ${label}`,
+      reason: "browser_error",
+    });
   }
 
-  return { cdp, id, sessionId };
+  return { cdp, id, label, sessionId };
+};
+
+const shellOf = (url: string, level: Level, scheme: Scheme): Report => ({
+  at: new Date().toISOString(),
+  colorScheme: scheme,
+  counts: { certain: 0, review: 0 },
+  issues: [],
+  level,
+  schema: "pomitka/1",
+  stats: { checked: 0, checking: false, ms: 0, passes: 0 },
+  unchecked: 0,
+  url,
+  version: "",
+  viewport: VIEWPORT,
+});
+
+const failureFor = (label: string, error: unknown): Failure => {
+  const known = failureOf(error);
+
+  if (known !== null) {
+    return known;
+  }
+
+  const message = messageOf(error);
+
+  if (TIMED_OUT.test(message)) {
+    return {
+      debug: message,
+      headline: `couldn't check ${label}: chrome stopped answering`,
+      reason: "page_error",
+    };
+  }
+
+  return {
+    debug: message,
+    headline: CLOSED.test(message)
+      ? `couldn't check ${label}: chrome closed the connection`
+      : `couldn't check ${label}`,
+    reason: CLOSED.test(message) ? "browser_error" : "page_error",
+  };
+};
+
+const prepareTab = async (
+  session: Session,
+  script: string,
+  scheme: Scheme
+): Promise<void> => {
+  const { cdp, sessionId } = session;
+
+  await cdp.send("Page.enable", {}, sessionId);
+  await cdp.send("Network.enable", {}, sessionId);
+  await cdp.send("Runtime.enable", {}, sessionId);
+
+  await cdp.send(
+    "Target.setAutoAttach",
+    { autoAttach: true, flatten: true, waitForDebuggerOnStart: true },
+    sessionId
+  );
+
+  await cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { deviceScaleFactor: 1, mobile: false, ...VIEWPORT },
+    sessionId
+  );
+
+  await cdp.send("Emulation.setEmulatedMedia", mediaOf(scheme), sessionId);
+
+  await cdp.send(
+    "Page.addScriptToEvaluateOnNewDocument",
+    { source: script },
+    sessionId
+  );
 };
 
 const auditUrl = async (
   cdp: CdpClient,
   url: string,
-  level: Level,
   script: string,
-  probes: readonly GuardProbe[]
+  options: AuditOptions
 ): Promise<Run> => {
-  const session = await openSession(cdp);
+  const label = options.label(url);
+  const phase = options.phase ?? ignore;
+  const probes = options.probes?.get(url) ?? [];
+  const session = await openSession(cdp, label);
   const { sessionId } = session;
 
   const off = cdp.on("Page.javascriptDialogOpening", (_params, from) => {
@@ -551,55 +712,49 @@ const auditUrl = async (
     }
   });
 
-  const frames = frameTracker(cdp, sessionId, script);
+  const frames = frameTracker(cdp, sessionId, script, options.scheme);
 
   try {
-    await cdp.send("Page.enable", {}, sessionId);
-    await cdp.send("Network.enable", {}, sessionId);
-    await cdp.send("Runtime.enable", {}, sessionId);
+    await prepareTab(session, script, options.scheme);
 
-    await cdp.send(
-      "Target.setAutoAttach",
-      { autoAttach: true, flatten: true, waitForDebuggerOnStart: true },
-      sessionId
-    );
-
-    await cdp.send(
-      "Emulation.setDeviceMetricsOverride",
-      { deviceScaleFactor: 1, mobile: false, ...VIEWPORT },
-      sessionId
-    );
-
-    await cdp.send(
-      "Page.addScriptToEvaluateOnNewDocument",
-      { source: script },
-      sessionId
-    );
-
-    const status = await navigate(session, url);
+    const status = await navigate(session, url, () => {
+      phase("waiting", url);
+    });
 
     await sleep(OVERLAY_DELAY_MS);
 
     const probe = await evaluate(session, PROBE);
 
     if (isProbe(probe)) {
-      const source = probe.kind === "vite" ? "vite" : "next.js";
-
-      throw new Error(
-        `${url} shows a ${source} error overlay:\n${overlayText(probe.text)}`
-      );
+      throw failWith({
+        details: overlayText(probe.text).split("\n"),
+        headline: `couldn't check ${label}: the page shows a ${probe.kind === "vite" ? "vite" : "next.js"} error overlay`,
+        reason: "page_error",
+      });
     }
 
     if (status !== undefined && status >= HTTP_ERROR_STATUS) {
-      throw new Error(`${url} responded with HTTP ${status}`);
+      throw failWith({
+        headline: `couldn't load ${label}: http ${status}`,
+        reason: "page_error",
+      });
     }
 
+    phase("scrolling", url);
+
+    const started = performance.now();
     const scanned = await evaluate(session, SCAN);
+    const seconds = Math.round((performance.now() - started) / MS_PER_SECOND);
 
     if (!isRecord(scanned) || !isReport(scanned.report)) {
-      throw new Error(
-        `pomitka did not start on ${url} (is dist/pomitka.iife.js current, does the browser support popover?)`
-      );
+      throw failWith({
+        debug: "the cli registry was missing after load",
+        details: [
+          "the page may block inline scripts, or chrome may lack popover support",
+        ],
+        headline: `couldn't start pomitka on ${label}`,
+        reason: "page_error",
+      });
     }
 
     const hidden =
@@ -617,6 +772,8 @@ const auditUrl = async (
         ? hidden.filter((item) => isHiding(item))
         : [],
       report: mergeFrames(scanned.report, children),
+      seconds,
+      url,
     };
   } finally {
     off();
@@ -631,17 +788,31 @@ const auditUrl = async (
 const auditAll = async (
   cdp: CdpClient,
   urls: readonly string[],
-  level: Level,
-  probes: ReadonlyMap<string, GuardProbe[]> = new Map()
+  options: AuditOptions
 ): Promise<Run[]> => {
-  const script = scriptOf(level);
+  const script = scriptOf(options.level);
   const runs: Run[] = [];
 
   for (const url of urls) {
-    runs.push(await auditUrl(cdp, url, level, script, probes.get(url) ?? []));
+    options.phase?.("loading", url);
+
+    try {
+      runs.push(await auditUrl(cdp, url, script, options));
+    } catch (error) {
+      runs.push({
+        complete: false,
+        error: failureFor(options.label(url), error),
+        report: shellOf(url, options.level, options.scheme),
+        seconds: 0,
+        url,
+      });
+    }
+
+    options.phase?.("done", url);
   }
 
   return runs;
 };
 
+export type { AuditOptions, Phase, Run };
 export { auditAll, isReport, overlayText };

@@ -7,6 +7,7 @@ const HEADLESS: Overlay = {
   request: () => {},
   setHover: () => {},
   setShown: () => {},
+  stats: () => ({ items: 0, merged: 0, rings: 0 }),
 };
 
 export { HEADLESS };

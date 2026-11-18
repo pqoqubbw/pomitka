@@ -1,7 +1,9 @@
-import type { Hiding, Probe } from "../report/guard";
+import type { Probe } from "../report/guard";
 import type { IssueJson, Report } from "../report/json";
-
-type Run = { report: Report; complete: boolean; hidden?: Hiding[] };
+import { EXIT_CLEAN, EXIT_INCOMPLETE, EXIT_ISSUES, EXIT_PAGE } from "./failure";
+import type { Failure } from "./failure";
+import type { Glyphs, Paint } from "./output";
+import type { Run } from "./run";
 
 type Entry = { url: string; issue: IssueJson };
 
@@ -16,40 +18,168 @@ type Diff = {
   removed: Entry[];
 };
 
-type FormatOptions = { all: boolean; limit?: number };
+type Status = "ok" | "failed" | "incomplete";
 
-type Outcome = { certain: number; incomplete: boolean; hidden?: number };
+type View = {
+  paint: Paint;
+  glyphs: Glyphs;
+  all: boolean;
+  limit: number;
+  label: (url: string) => string;
+};
 
-const EXIT_CLEAN = 0;
-const EXIT_ISSUES = 1;
-const EXIT_USAGE = 2;
-const EXIT_PAGE = 3;
-const EXIT_NO_BROWSER = 4;
-const EXIT_INCOMPLETE = 5;
+type Summary = {
+  certain: number;
+  review: number;
+  hidden: number;
+  urls: number;
+  failed: number;
+};
+
+type Outcome = {
+  certain: number;
+  incomplete: boolean;
+  hidden?: number;
+  failed?: number;
+};
+
+type Meta = {
+  version: string;
+  level: string;
+  scheme: string;
+  exit: number;
+  limit: number;
+};
+
+type SectionName =
+  | "fixed"
+  | "still"
+  | "new"
+  | "unstable"
+  | "hidden"
+  | "removed";
+
+type ErrorJson = {
+  message: string;
+  reason: string;
+  details?: readonly string[];
+};
+
+type ReportJson = Report & {
+  status: Status;
+  error?: ErrorJson;
+  truncated?: boolean;
+};
+
+type HiddenJson = { how: string; issue: IssueJson; url: string };
+
+type Head = {
+  schema: string;
+  version: string;
+  level: string;
+  scheme: string;
+  complete: boolean;
+  exit: number;
+};
+
+type CheckJson = Head & {
+  summary: Summary;
+  reports: ReportJson[];
+  hidden: HiddenJson[];
+};
+
+type VerifyJson = Head & {
+  summary: Summary;
+  fixed: Entry[];
+  still: Entry[];
+  new: Entry[];
+  unstable: Entry[];
+  hidden: HiddenJson[];
+  removed: Entry[];
+  failed: { url: string; error: ErrorJson }[];
+  truncated?: boolean;
+};
 
 const GAP = "  ";
 
+const LAST_FILE = ".pomitka/last.json";
+
+const SCHEMA = "pomitka/1";
+
+const SOURCE = /^(?<file>.+):(?<line>\d+):(?<col>\d+)$/u;
+
+const SECTIONS: readonly SectionName[] = [
+  "fixed",
+  "still",
+  "new",
+  "unstable",
+  "hidden",
+  "removed",
+];
+
 const oneLine = (text: string): string => text.replaceAll(/\s+/gu, " ").trim();
+
+const plural = (count: number, word: string): string =>
+  `${count} ${word}${count === 1 ? "" : "s"}`;
+
+const sourceOf = (issue: IssueJson): string => {
+  const value: unknown = Reflect.get(issue, "source");
+
+  return typeof value === "string" ? value : "";
+};
 
 const whoOf = (issue: IssueJson): string =>
   issue.component.length > 0
     ? issue.component.join(" in ")
     : oneLine(issue.element);
 
-const lineOf = (issue: IssueJson): string =>
-  [
+const whereOf = (issue: IssueJson): string =>
+  issue.frame === undefined
+    ? issue.selector
+    : `${issue.selector} in frame ${issue.frame}`;
+
+const lineOf = (issue: IssueJson, glyph: string, paint: Paint): string =>
+  `${glyph} ${[
+    sourceOf(issue),
     issue.rule,
     oneLine(issue.headline),
     whoOf(issue),
-    issue.frame === undefined
-      ? issue.selector
-      : `${issue.selector} in frame ${issue.frame}`,
-  ].join(GAP);
+    paint.faint(whereOf(issue)),
+  ]
+    .filter((part) => part !== "")
+    .join(GAP)}`;
+
+const statusOf = (run: Run): Status => {
+  if (run.error !== undefined) {
+    return "failed";
+  }
+
+  return run.complete ? "ok" : "incomplete";
+};
+
+const byIssue = (a: IssueJson, b: IssueJson): number =>
+  Number(b.tier === "certain") - Number(a.tier === "certain") ||
+  a.rule.localeCompare(b.rule) ||
+  a.selector.localeCompare(b.selector);
+
+const sortedIssues = (report: Report, all: boolean): IssueJson[] =>
+  report.issues
+    .filter((issue) => all || issue.tier === "certain")
+    .toSorted(byIssue);
 
 const certainOf = (reports: readonly Report[]): number =>
   reports.reduce((sum, report) => sum + report.counts.certain, 0);
 
-const exitCodeOf = ({ certain, hidden = 0, incomplete }: Outcome): number => {
+const exitCodeOf = ({
+  certain,
+  failed = 0,
+  hidden = 0,
+  incomplete,
+}: Outcome): number => {
+  if (failed > 0) {
+    return EXIT_PAGE;
+  }
+
   if (certain > 0 || hidden > 0) {
     return EXIT_ISSUES;
   }
@@ -57,65 +187,440 @@ const exitCodeOf = ({ certain, hidden = 0, incomplete }: Outcome): number => {
   return incomplete ? EXIT_INCOMPLETE : EXIT_CLEAN;
 };
 
-const plural = (count: number, word: string): string =>
-  `${count} ${word}${count === 1 ? "" : "s"}`;
+const moreLine = (more: number): string =>
+  `${GAP}and ${more} more. run with --limit 0, or read ${LAST_FILE}`;
 
-const issuesOf = (report: Report, all: boolean): IssueJson[] =>
-  report.issues
-    .filter((issue) => all || issue.tier === "certain")
-    .toSorted(
-      (a, b) =>
-        Number(b.tier === "certain") - Number(a.tier === "certain") ||
-        a.rule.localeCompare(b.rule) ||
-        a.selector.localeCompare(b.selector)
+const capped = <T>(items: readonly T[], limit: number): [T[], number] => {
+  const shown = limit > 0 ? items.slice(0, limit) : [...items];
+
+  return [shown, items.length - shown.length];
+};
+
+const failureLines = (failure: Failure, view: View): string[] => [
+  `${view.paint.red(view.glyphs.fail)} ${failure.headline}`,
+  ...(failure.details ?? []).map((detail) => `${GAP}${detail}`),
+];
+
+const glyphOf = (issue: IssueJson, view: View): string =>
+  issue.tier === "certain"
+    ? view.paint.red(view.glyphs.fail)
+    : view.glyphs.review;
+
+const blockOf = (run: Run, view: View): string[] => {
+  const { paint } = view;
+  const status = statusOf(run);
+
+  if (run.error !== undefined) {
+    return [paint.bold(run.url), ...failureLines(run.error, view)];
+  }
+
+  const { counts } = run.report;
+  const review = view.all ? `, ${counts.review} review` : "";
+  const mark =
+    status === "incomplete"
+      ? `${GAP}${paint.yellow(view.glyphs.warn)} incomplete`
+      : "";
+  const [shown, more] = capped(sortedIssues(run.report, view.all), view.limit);
+
+  return [
+    `${paint.bold(run.url)}${GAP}${counts.certain} certain${review}${mark}`,
+    ...shown.map((issue) => lineOf(issue, glyphOf(issue, view), paint)),
+    ...(more > 0 ? [moreLine(more)] : []),
+  ];
+};
+
+const summaryOf = (runs: readonly Run[], hidden: number): Summary => {
+  const reports = runs
+    .filter((run) => run.error === undefined)
+    .map((run) => run.report);
+
+  return {
+    certain: certainOf(reports),
+    failed: runs.filter((run) => run.error !== undefined).length,
+    hidden,
+    review: reports.reduce((sum, report) => sum + report.counts.review, 0),
+    urls: runs.length,
+  };
+};
+
+const summaryText = (
+  summary: Summary,
+  runs: readonly Run[],
+  view: View
+): string => {
+  const incomplete = runs.filter((run) => statusOf(run) === "incomplete");
+  const clauses = [
+    summary.certain > 0 || incomplete.length > 0
+      ? plural(summary.certain, "certain issue")
+      : "no certain issues",
+    summary.review > 0
+      ? `${summary.review} to review${view.all ? "" : " (add --all)"}`
+      : "",
+    summary.hidden > 0 ? `${summary.hidden} hidden instead of fixed` : "",
+    incomplete.length > 0 ? "" : plural(summary.urls, "url"),
+    summary.failed > 0 ? `${summary.failed} failed` : "",
+  ].filter((clause) => clause !== "");
+
+  if (incomplete.length === 0) {
+    return clauses.join(", ");
+  }
+
+  const names = incomplete.map((run) => view.label(run.url)).join(", ");
+  const seconds = Math.max(1, ...incomplete.map((run) => run.seconds));
+
+  return `incomplete: ${names} did not settle in ${seconds} s. ${clauses.join(", ")} so far.`;
+};
+
+const urlOrder = (entries: readonly Entry[], urls: readonly string[]) => {
+  const rank = (url: string): number => {
+    const index = urls.indexOf(url);
+
+    return index === -1 ? urls.length : index;
+  };
+
+  return (a: Entry, b: Entry): number =>
+    rank(a.url) - rank(b.url) || byIssue(a.issue, b.issue);
+};
+
+const sortEntries = <T extends Entry>(
+  entries: readonly T[],
+  urls: readonly string[]
+): T[] => entries.toSorted(urlOrder(entries, urls));
+
+const SECTION_GLYPH: Record<SectionName, keyof Glyphs> = {
+  fixed: "ok",
+  hidden: "fail",
+  new: "fail",
+  removed: "warn",
+  still: "fail",
+  unstable: "warn",
+};
+
+const SECTION_NOTES: Partial<Record<string, string>> = {
+  hidden:
+    "hiding does not count as a fix. undo it and fix the cause, or tell the user if the element is decorative.",
+  removed: "these went away with their element. check it was meant to go.",
+  unstable: "these came and went between two runs.",
+};
+
+const sectionGlyph = (name: SectionName, view: View): string => {
+  const glyph = view.glyphs[SECTION_GLYPH[name]];
+
+  if (name === "fixed") {
+    return view.paint.green(glyph);
+  }
+
+  return SECTION_GLYPH[name] === "warn"
+    ? view.paint.yellow(glyph)
+    : view.paint.red(glyph);
+};
+
+const sectionOf = (
+  title: string,
+  glyph: string,
+  entries: readonly (Entry & { how?: string })[],
+  view: View
+): string[] => {
+  const note = SECTION_NOTES[title];
+  const lines = [
+    view.paint.bold(`${title} ${entries.length}`),
+    ...(note === undefined ? [] : [note]),
+  ];
+  const urls = [...new Set(entries.map((entry) => entry.url))];
+
+  for (const url of urls) {
+    const [shown, more] = capped(
+      entries.filter((entry) => entry.url === url),
+      view.limit
     );
 
-const formatRun = (runs: readonly Run[], options: FormatOptions): string => {
-  const lines: string[] = [];
+    lines.push(url);
 
-  for (const { report } of runs) {
-    const shown = issuesOf(report, options.all);
-    const capped =
-      options.limit === undefined ? shown : shown.slice(0, options.limit);
-    const hidden = shown.length - capped.length;
-    const review = options.all ? `, ${report.counts.review} review` : "";
+    for (const entry of shown) {
+      lines.push(lineOf(entry.issue, glyph, view.paint));
 
-    lines.push(`${report.url}  ${report.counts.certain} certain${review}`);
+      if (entry.how !== undefined) {
+        lines.push(`${GAP}hidden with ${entry.how}`);
+      }
+    }
 
-    for (const issue of capped) {
-      lines.push(
-        issue.tier === "certain" ? GAP + lineOf(issue) : `~ ${lineOf(issue)}`
+    if (more > 0) {
+      lines.push(moreLine(more));
+    }
+  }
+
+  return lines;
+};
+
+const hiddenSection = (
+  hidden: readonly Hidden[],
+  urls: readonly string[],
+  view: View
+): string[] =>
+  sectionOf(
+    "hidden",
+    sectionGlyph("hidden", view),
+    sortEntries(hidden, urls),
+    view
+  );
+
+const formatRun = (
+  runs: readonly Run[],
+  hidden: readonly Hidden[],
+  view: View
+): string => {
+  const urls = runs.map((run) => run.url);
+  const parts = [runs.flatMap((run) => blockOf(run, view)).join("\n")];
+
+  if (hidden.length > 0) {
+    parts.push(hiddenSection(hidden, urls, view).join("\n"));
+  }
+
+  parts.push(
+    view.paint.bold(summaryText(summaryOf(runs, hidden.length), runs, view))
+  );
+
+  return `${parts.join("\n\n")}\n`;
+};
+
+const sectionsOf = (diff: Diff): Record<SectionName, readonly Entry[]> => ({
+  fixed: diff.fixed,
+  hidden: diff.hidden,
+  new: diff.added,
+  removed: diff.removed,
+  still: diff.still,
+  unstable: diff.unstable,
+});
+
+const formatDiff = (diff: Diff, runs: readonly Run[], view: View): string => {
+  const urls = runs.map((run) => run.url);
+  const sections = sectionsOf(diff);
+  const parts = runs
+    .filter((run) => run.error !== undefined)
+    .map((run) => blockOf(run, view).join("\n"));
+
+  for (const name of SECTIONS) {
+    const entries = sections[name];
+
+    if (entries.length > 0) {
+      parts.push(
+        sectionOf(
+          name,
+          sectionGlyph(name, view),
+          sortEntries(entries, urls),
+          view
+        ).join("\n")
       );
     }
-
-    if (hidden > 0) {
-      lines.push(`${GAP}+${hidden} more`);
-    }
   }
 
-  const reports = runs.map((run) => run.report);
-  const certain = certainOf(reports);
-  const review = reports.reduce((sum, report) => sum + report.counts.review, 0);
-  const incomplete = runs.some((run) => !run.complete);
-  const parts = [
-    plural(certain, "certain issue"),
-    options.all
-      ? `${review} review (marked ~)`
-      : `${review} review (hidden, add --all)`,
-    plural(reports.length, "url"),
-  ];
+  const review = runs.flatMap((run) =>
+    run.error === undefined
+      ? run.report.issues
+          .filter((issue) => issue.tier === "review")
+          .map((issue) => ({ issue, url: run.url }))
+      : []
+  );
 
-  if (incomplete) {
-    parts.push("incomplete, the page did not settle in time");
+  if (view.all && review.length > 0) {
+    parts.push(
+      sectionOf(
+        "review",
+        view.glyphs.review,
+        sortEntries(review, urls),
+        view
+      ).join("\n")
+    );
   }
 
-  const next =
-    certain > 0
-      ? "fix them, then run: npx pomitka verify"
-      : "clean, nothing to fix";
+  parts.push(
+    view.paint.bold(
+      summaryText(summaryOf(runs, diff.hidden.length), runs, view)
+    )
+  );
 
-  return `${lines.join("\n")}\n\n${parts.join(", ")}. ${next}\n`;
+  return `${parts.join("\n\n")}\n`;
 };
+
+const errorJson = (failure: Failure): ErrorJson => ({
+  message: failure.headline,
+  reason: failure.reason,
+  ...(failure.details === undefined || failure.details.length === 0
+    ? {}
+    : { details: failure.details }),
+});
+
+const reportJson = (run: Run, limit: number): ReportJson => {
+  const issues = run.report.issues.toSorted(byIssue);
+  const truncated = limit > 0 && issues.length > limit;
+
+  return {
+    ...run.report,
+    issues: truncated ? issues.slice(0, limit) : run.report.issues,
+    status: statusOf(run),
+    ...(run.error === undefined ? {} : { error: errorJson(run.error) }),
+    ...(truncated ? { truncated: true } : {}),
+  };
+};
+
+const hiddenJson = (entries: readonly Hidden[]): HiddenJson[] =>
+  entries.map(({ how, issue, url }) => ({ how, issue, url }));
+
+const headOf = (runs: readonly Run[], meta: Meta): Head => ({
+  complete: runs.every((run) => statusOf(run) === "ok"),
+  exit: meta.exit,
+  level: meta.level,
+  schema: SCHEMA,
+  scheme: meta.scheme,
+  version: meta.version,
+});
+
+const checkJson = (
+  runs: readonly Run[],
+  hidden: readonly Hidden[],
+  meta: Meta
+): CheckJson => ({
+  ...headOf(runs, meta),
+  hidden: hiddenJson(hidden),
+  reports: runs.map((run) => reportJson(run, meta.limit)),
+  summary: summaryOf(runs, hidden.length),
+});
+
+const trimEntries = <T extends Entry>(
+  entries: readonly T[],
+  limit: number
+): [T[], boolean] => {
+  if (limit === 0) {
+    return [[...entries], false];
+  }
+
+  const counts = new Map<string, number>();
+  const kept = entries.filter((entry) => {
+    const count = (counts.get(entry.url) ?? 0) + 1;
+
+    counts.set(entry.url, count);
+
+    return count <= limit;
+  });
+
+  return [kept, kept.length < entries.length];
+};
+
+const verifyJson = (
+  diff: Diff,
+  runs: readonly Run[],
+  meta: Meta
+): VerifyJson => {
+  const urls = runs.map((run) => run.url);
+  const sections = sectionsOf(diff);
+  let truncated = false;
+
+  const listOf = (name: SectionName): Entry[] => {
+    const [kept, cut] = trimEntries(
+      sortEntries(sections[name], urls),
+      meta.limit
+    );
+
+    truncated ||= cut;
+
+    return kept.map(({ issue, url }) => ({ issue, url }));
+  };
+
+  const [hidden, cut] = trimEntries(sortEntries(diff.hidden, urls), meta.limit);
+
+  return {
+    ...headOf(runs, meta),
+    failed: runs.flatMap((run) =>
+      run.error === undefined
+        ? []
+        : [{ error: errorJson(run.error), url: run.url }]
+    ),
+    fixed: listOf("fixed"),
+    hidden: hiddenJson(hidden),
+    new: listOf("new"),
+    removed: listOf("removed"),
+    still: listOf("still"),
+    summary: summaryOf(runs, diff.hidden.length),
+    unstable: listOf("unstable"),
+    ...(truncated || cut ? { truncated: true } : {}),
+  };
+};
+
+const escapeData = (text: string): string =>
+  text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+
+const escapeProperty = (text: string): string =>
+  escapeData(text).replaceAll(":", "%3A").replaceAll(",", "%2C");
+
+const annotation = (
+  kind: "error" | "warning",
+  entry: Entry,
+  suffix = ""
+): string => {
+  const { issue, url } = entry;
+  const match = SOURCE.exec(sourceOf(issue))?.groups;
+  const text = `${oneLine(issue.headline)} (${whereOf(issue)})${suffix}`;
+
+  if (match?.file !== undefined) {
+    return `::${kind} file=${escapeProperty(match.file)},line=${match.line ?? ""},col=${match.col ?? ""},title=${escapeProperty(issue.rule)}::${escapeData(text)}`;
+  }
+
+  return `::${kind} title=${escapeProperty(issue.rule)}::${escapeData(`${url} ${text}`)}`;
+};
+
+const runAnnotations = (run: Run, view: View): string[] => {
+  if (run.error !== undefined) {
+    return [
+      `::error title=pomitka::${escapeData([run.error.headline, ...(run.error.details ?? [])].join("\n"))}`,
+    ];
+  }
+
+  const [shown] = capped(sortedIssues(run.report, view.all), view.limit);
+  const lines = shown.map((issue) =>
+    annotation(issue.tier === "certain" ? "error" : "warning", {
+      issue,
+      url: run.url,
+    })
+  );
+
+  return statusOf(run) === "incomplete"
+    ? [
+        `::warning title=pomitka::${escapeData(`${view.label(run.url)} did not settle in ${Math.max(1, run.seconds)} s`)}`,
+        ...lines,
+      ]
+    : lines;
+};
+
+const githubRun = (
+  runs: readonly Run[],
+  hidden: readonly Hidden[],
+  view: View
+): string =>
+  `${[
+    ...runs.flatMap((run) => runAnnotations(run, view)),
+    ...hidden.map((entry) =>
+      annotation("error", entry, ", hidden instead of fixed")
+    ),
+    summaryText(summaryOf(runs, hidden.length), runs, view),
+  ].join("\n")}\n`;
+
+const githubDiff = (diff: Diff, runs: readonly Run[], view: View): string =>
+  `${[
+    ...runs.flatMap((run) =>
+      run.error === undefined ? [] : runAnnotations(run, view)
+    ),
+    ...[...diff.still, ...diff.added].map((entry) =>
+      annotation("error", entry)
+    ),
+    ...diff.hidden.map((entry) =>
+      annotation("error", entry, ", hidden instead of fixed")
+    ),
+    ...diff.unstable.map((entry) => annotation("warning", entry, ", unstable")),
+    ...diff.removed.map((entry) =>
+      annotation("warning", entry, ", removed with its element")
+    ),
+    summaryText(summaryOf(runs, diff.hidden.length), runs, view),
+  ].join("\n")}\n`;
 
 const keyOf = (url: string, issue: IssueJson): string => `${url}|${issue.id}`;
 
@@ -224,7 +729,7 @@ const shellOf = (url: string, like: Report | undefined): Report => ({
   counts: { certain: 0, review: 0 },
   issues: [],
   level: like?.level ?? "aa",
-  schema: "pomitka/1",
+  schema: SCHEMA,
   stats: { checked: 0, checking: false, ms: 0, passes: 0 },
   unchecked: 0,
   url,
@@ -304,81 +809,61 @@ const isEntry = (value: unknown): value is Entry =>
   "id" in value.issue &&
   typeof value.issue.id === "string";
 
-const sectionOf = (title: string, entries: readonly Entry[]): string[] => {
-  const lines = [`${title} ${entries.length}`];
-  let url = "";
+const labelsOf = (urls: readonly string[]): ((url: string) => string) => {
+  const origins = new Set(
+    urls.flatMap((url) => {
+      try {
+        return [new URL(url).origin];
+      } catch {
+        return [url];
+      }
+    })
+  );
 
-  for (const entry of entries) {
-    const { issue, url: at } = entry;
-
-    if (at !== url) {
-      url = at;
-      lines.push(`${GAP}${at}`);
+  return (url) => {
+    if (origins.size !== 1) {
+      return url;
     }
 
-    lines.push(GAP + GAP + lineOf(issue));
+    try {
+      const parsed = new URL(url);
+      const path = `${parsed.pathname}${parsed.search}`;
 
-    if ("how" in entry && typeof entry.how === "string") {
-      lines.push(`${GAP}${GAP}${GAP}hidden with ${entry.how}`);
+      return path === "/" ? url : path;
+    } catch {
+      return url;
     }
-  }
-
-  return lines;
+  };
 };
 
-const formatHidden = (hidden: readonly Hidden[]): string =>
-  hidden.length === 0
-    ? ""
-    : `\n${sectionOf("hidden", hidden).join("\n")}\n\n${plural(hidden.length, "earlier finding")} went away only because the element was hidden, which does not count as a fix. Undo the hiding and fix the cause.\n`;
-
-const formatDiff = (diff: Diff, runs: readonly Run[]): string => {
-  const second = runs.map((run) => run.report);
-  const certain = certainOf(second);
-  const incomplete = runs.some((run) => !run.complete);
-  const sections = [
-    sectionOf("fixed", diff.fixed),
-    sectionOf("still", diff.still),
-    sectionOf("new", diff.added),
-    sectionOf("unstable", diff.unstable),
-    ...(diff.hidden.length > 0 ? [sectionOf("hidden", diff.hidden)] : []),
-    ...(diff.removed.length > 0 ? [sectionOf("removed", diff.removed)] : []),
-  ];
-  const hidden =
-    diff.hidden.length > 0
-      ? ` ${plural(diff.hidden.length, "finding")} went away only because the element was hidden, which does not count as a fix. Undo the hiding and fix the cause, or tell the user if the element really is decorative.`
-      : "";
-  const removed =
-    diff.removed.length > 0
-      ? ` ${plural(diff.removed.length, "finding")} went away with the element. Check that the element was meant to go.`
-      : "";
-  const note = incomplete
-    ? " The run is incomplete, the page did not settle in time."
-    : "";
-  const next =
-    certain > 0 || diff.hidden.length > 0
-      ? "fix them, then run: npx pomitka verify"
-      : "clean, nothing to fix";
-
-  return `${sections.map((lines) => lines.join("\n")).join("\n")}\n\n${plural(certain, "certain issue")} in the new run.${note}${hidden}${removed} ${next}\n`;
+export type {
+  CheckJson,
+  Diff,
+  Entry,
+  Hidden,
+  Meta,
+  Outcome,
+  Status,
+  Summary,
+  VerifyJson,
+  View,
 };
-
-export type { Diff, Entry, FormatOptions, Hidden, Outcome, Run };
 export {
-  EXIT_CLEAN,
-  EXIT_INCOMPLETE,
-  EXIT_ISSUES,
-  EXIT_NO_BROWSER,
-  EXIT_PAGE,
-  EXIT_USAGE,
   certainOf,
+  checkJson,
   diffRuns,
   exitCodeOf,
   formatDiff,
-  formatHidden,
   formatRun,
+  githubDiff,
+  githubRun,
   guardDiff,
   isEntry,
+  labelsOf,
   nextCarried,
   probesOf,
+  statusOf,
+  summaryOf,
+  verifyJson,
   withCarried,
 };

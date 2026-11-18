@@ -10,18 +10,21 @@ type Shown = {
   fresh: boolean;
 };
 
+type Stats = { rings: number; items: number; merged: number };
+
 type Overlay = {
   setShown: (groups: Shown[]) => void;
   setHover: (els: Element[]) => void;
   pick: (x: number, y: number) => Element | null;
   layerKind: (el: Element) => Kind;
   request: () => void;
+  stats: () => Stats;
   destroy: () => void;
 };
 
 type Box = { x: number; y: number; w: number; h: number };
 
-type Item = { group: Shown; box: Box; radius: number };
+type Point = { x: number; y: number };
 
 type Kind =
   | "page"
@@ -38,9 +41,52 @@ type Surface = {
   width: number;
   height: number;
   dpr: number;
-  toViewportX: number;
-  toViewportY: number;
-  pinTop: number | null;
+  live: boolean;
+  floor: number;
+};
+
+type Grid = {
+  owner: Layer | null;
+  rows: Map<number, Set<Entry>>;
+  tall: Set<Entry>;
+  size: number;
+};
+
+type Entry = {
+  el: Element;
+  group: Shown;
+  slot: number;
+  grid: Grid | null;
+  from: number;
+  to: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  layer: Layer | null;
+  layerAt: number;
+  epoch: number;
+  mark: number;
+};
+
+type StickyPlan = {
+  clip: string;
+  content: string;
+  width: number;
+  left: number;
+  top: number;
+  height: number;
+  pin: number;
+};
+
+type ScrollerPlace = { clip: string | null; max: Extent; scroll: Extent };
+
+type Plan = {
+  layer: Layer;
+  width: number;
+  entries: Entry[];
+  place: ScrollerPlace | null;
+  sticky: StickyPlan | null;
 };
 
 type Layer = {
@@ -52,15 +98,22 @@ type Layer = {
   parent: Layer | null;
   clip: HTMLDivElement;
   content: HTMLDivElement;
+  canvas: HTMLCanvasElement;
   surface: Surface;
   animations: Animation[];
-  max: { x: number; y: number };
+  max: Extent;
   bandTop: number;
   bandHeight: number;
   bandLeft: number;
   dirty: boolean;
-  items: Item[];
-  signature: string;
+  drawn: number;
+  merged: number;
+  mounted: boolean;
+  dropped: boolean;
+  whole: boolean;
+  shift: string;
+  grid: Grid;
+  items: Entry[];
 };
 
 type Host = {
@@ -72,10 +125,6 @@ type Host = {
 
 type Region = { left: number; top: number; right: number; bottom: number };
 
-type Candidate = { name: string; box: Box };
-
-type Placed = { group: Shown; layer: Layer };
-
 type Walk = {
   chain: Element[];
   fixed: boolean;
@@ -83,6 +132,21 @@ type Walk = {
   sticky: Element | null;
   z: number;
 };
+
+type Ring = {
+  box: Box;
+  tier: Shown["tier"];
+  text: string;
+  fresh: boolean;
+  active: boolean;
+  hover: boolean;
+};
+
+type Cell = { entries: Entry[]; boxes: Box[] };
+
+type Mutated = { node: Node; stamp: number };
+
+type Extent = { x: number; y: number };
 
 type TimelineCtor = new (options: {
   source: Element;
@@ -117,33 +181,37 @@ const ACCENT = {
   text: "#ffffff",
 };
 
-const SOLID = new Set([
-  "img",
-  "svg",
-  "input",
-  "button",
-  "select",
-  "textarea",
-  "video",
-  "canvas",
-  "iframe",
-  "picture",
-]);
-
-const CONTROLS =
-  "button, a[href], input, select, textarea, [role=button], [role=link], [role=checkbox], [role=menuitem]";
+const TIERS = ["ghost", "review", "certain"] as const;
 
 const FONT =
   '500 11px "Paper Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 const LABEL_H = 18;
 const PAD = 6;
-const CELL = 64;
 const GAP = 3;
 const BAND = 2;
 const MAX_PIXELS = 12_000_000;
 const SCROLL_IDLE = 140;
 const STICKY_PAD = 40;
-const DENSE = 1000;
+const FOLLOW_MS = 600;
+const ROW = 256;
+const MAX_ROWS = 64;
+const CELL = 96;
+const MERGE_AT = 2;
+const MERGE_SIZE = CELL * 2;
+const DENSE_AT = 150;
+const CHIP_COL = 24;
+const WHOLE_MAX = 256;
+const WHOLE_PAD = 8;
+const WHOLE_CHIP = 160;
+const WHOLE_SIDE = 4096;
+const AHEAD = 6;
+const AHEAD_MS = 2;
+const NEW_MS = 3;
+const SWEEP_MS = 1;
+const CLOCK_EVERY = 64;
+const LOG_CAP = 256;
+const WIDTH_CAP = 2048;
+const LOOSE_PROBE = 8;
 
 const HAS_TIMELINE =
   typeof (globalThis as { ScrollTimeline?: unknown }).ScrollTimeline ===
@@ -161,10 +229,9 @@ const makeSurface = (canvas: HTMLCanvasElement): Surface => ({
   canvas,
   ctx: required(canvas.getContext("2d")),
   dpr: 0,
+  floor: 0,
   height: 0,
-  pinTop: null,
-  toViewportX: 0,
-  toViewportY: 0,
+  live: false,
   width: 0,
 });
 
@@ -178,10 +245,11 @@ const ratioFor = (w: number, h: number) =>
 const sizeSurface = (s: Surface, w: number, h: number) => {
   const ratio = ratioFor(w, h);
 
-  if (w !== s.width || h !== s.height || ratio !== s.dpr) {
+  if (w !== s.width || h !== s.height || ratio !== s.dpr || !s.live) {
     s.width = w;
     s.height = h;
     s.dpr = ratio;
+    s.live = true;
     s.canvas.width = Math.max(1, Math.round(w * ratio));
     s.canvas.height = Math.max(1, Math.round(h * ratio));
     s.canvas.style.width = `${w}px`;
@@ -195,173 +263,132 @@ const sizeSurface = (s: Surface, w: number, h: number) => {
 };
 
 const releaseSurface = (s: Surface) => {
+  if (!s.live && s.width === 0) {
+    return;
+  }
+
   s.canvas.width = 1;
   s.canvas.height = 1;
+  s.canvas.style.width = "0px";
+  s.canvas.style.height = "0px";
   s.width = 0;
   s.height = 0;
+  s.live = false;
 };
 
-const overlaps = (a: DOMRect | Region, b: Region) =>
-  a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+const makeGrid = (owner: Layer | null): Grid => ({
+  owner,
+  rows: new Map(),
+  size: 0,
+  tall: new Set(),
+});
 
-const unionOf = (boxes: Box[], dx: number, dy: number): Region => {
-  let left = Number.POSITIVE_INFINITY;
-  let top = Number.POSITIVE_INFINITY;
-  let right = Number.NEGATIVE_INFINITY;
-  let bottom = Number.NEGATIVE_INFINITY;
+const gridAdd = (grid: Grid, e: Entry) => {
+  e.grid = grid;
+  grid.size += 1;
+  e.from = Math.floor(e.y / ROW);
+  e.to = Math.floor((e.y + e.h) / ROW);
 
-  for (const b of boxes) {
-    left = Math.min(left, b.x + dx);
-    top = Math.min(top, b.y + dy);
-    right = Math.max(right, b.x + b.w + dx);
-    bottom = Math.max(bottom, b.y + b.h + dy);
-  }
+  if (e.to - e.from > MAX_ROWS) {
+    grid.tall.add(e);
 
-  return { bottom, left, right, top };
-};
-
-const isText = (node: Node): node is Text => node.nodeType === Node.TEXT_NODE;
-
-const isElement = (node: Node): node is Element =>
-  node.nodeType === Node.ELEMENT_NODE;
-
-const siblingElement = (el: Element, forward: boolean) =>
-  forward ? el.nextElementSibling : el.previousElementSibling;
-
-const siblingNode = (node: Node, forward: boolean) =>
-  forward ? node.nextSibling : node.previousSibling;
-
-const pushTextRects = (node: Text, region: Region, out: DOMRect[]) => {
-  if (!node.data.trim()) {
     return;
   }
 
-  const range = document.createRange();
+  for (let row = e.from; row <= e.to; row += 1) {
+    const set = grid.rows.get(row);
 
-  range.selectNodeContents(node);
-
-  for (const r of range.getClientRects()) {
-    if (overlaps(r, region)) {
-      out.push(r);
+    if (set) {
+      set.add(e);
+    } else {
+      grid.rows.set(row, new Set([e]));
     }
   }
 };
 
-const collectObstacles = (
-  el: Element,
-  region: Region,
-  out: DOMRect[],
-  budget = 80
-) => {
-  const rect = el.getBoundingClientRect();
+const gridRemove = (e: Entry) => {
+  const { grid } = e;
 
-  if (rect.width === 0 && rect.height === 0) {
+  if (!grid) {
     return;
   }
 
-  if (!overlaps(rect, region)) {
-    return;
-  }
+  e.grid = null;
+  grid.size -= 1;
 
-  if (SOLID.has(el.localName) || el.matches(CONTROLS)) {
-    out.push(rect);
+  if (e.to - e.from > MAX_ROWS) {
+    grid.tall.delete(e);
 
     return;
   }
 
-  const walker = document.createTreeWalker(
-    el,
-    NodeFilter.SHOW_ELEMENT + NodeFilter.SHOW_TEXT
-  );
-  let remaining = budget;
+  for (let row = e.from; row <= e.to; row += 1) {
+    const set = grid.rows.get(row);
 
-  for (
-    let node = walker.nextNode();
-    node && remaining > 0;
-    node = walker.nextNode()
-  ) {
-    remaining -= 1;
+    if (set) {
+      set.delete(e);
 
-    if (isText(node)) {
-      pushTextRects(node, region, out);
-    } else if (
-      isElement(node) &&
-      (SOLID.has(node.localName) || node.matches(CONTROLS))
-    ) {
-      const r = node.getBoundingClientRect();
-
-      if (overlaps(r, region)) {
-        out.push(r);
+      if (set.size === 0) {
+        grid.rows.delete(row);
       }
     }
   }
 };
 
-const collectSiblings = (
-  owner: Element,
-  forward: boolean,
-  region: Region,
-  out: DOMRect[]
-) => {
-  let sibling = siblingElement(owner, forward);
+const gridEntries = (grid: Grid): Entry[] => {
+  const out = new Set<Entry>(grid.tall);
 
-  for (let count = 0; sibling && count < 40; count += 1) {
-    const r = sibling.getBoundingClientRect();
-
-    if (r.width || r.height) {
-      if (!forward && r.bottom < region.top - 48) {
-        break;
-      }
-
-      if (forward && r.top > region.bottom + 48) {
-        break;
-      }
-
-      collectObstacles(sibling, region, out);
+  for (const set of grid.rows.values()) {
+    for (const e of set) {
+      out.add(e);
     }
+  }
 
-    sibling = siblingElement(sibling, forward);
+  return [...out];
+};
+
+const takeInto = (
+  set: Iterable<Entry>,
+  top: number,
+  bottom: number,
+  mark: number,
+  out: Entry[]
+) => {
+  for (const e of set) {
+    if (e.mark !== mark && e.y <= bottom && e.y + e.h >= top) {
+      e.mark = mark;
+      out.push(e);
+    }
   }
 };
 
-const collectTexts = (
-  owner: Node,
-  forward: boolean,
-  region: Region,
-  out: DOMRect[]
+const gridQuery = (
+  grid: Grid,
+  top: number,
+  bottom: number,
+  mark: number,
+  out: Entry[]
 ) => {
-  let text = siblingNode(owner, forward);
+  takeInto(grid.tall, top, bottom, mark, out);
 
-  for (let count = 0; text && count < 80; count += 1) {
-    if (isText(text)) {
-      pushTextRects(text, region, out);
+  const from = Math.floor(top / ROW);
+  const to = Math.floor(bottom / ROW);
+
+  if (!(to - from <= grid.rows.size)) {
+    for (const set of grid.rows.values()) {
+      takeInto(set, top, bottom, mark, out);
     }
 
-    text = siblingNode(text, forward);
+    return;
   }
-};
 
-const obstaclesNear = (owner: Element, region: Region) => {
-  const out: DOMRect[] = [];
+  for (let row = from; row <= to; row += 1) {
+    const set = grid.rows.get(row);
 
-  for (const child of owner.childNodes) {
-    if (isText(child)) {
-      pushTextRects(child, region, out);
+    if (set) {
+      takeInto(set, top, bottom, mark, out);
     }
   }
-
-  let node: Element | null = owner;
-
-  for (let level = 0; level < 4 && node && node !== document.body; level += 1) {
-    for (const forward of [false, true]) {
-      collectSiblings(node, forward, region, out);
-      collectTexts(node, forward, region, out);
-    }
-
-    node = node.parentElement;
-  }
-
-  return out;
 };
 
 const div = (css: string) => {
@@ -502,15 +529,24 @@ const walkChain = (el: Element) => {
   return walk;
 };
 
-const radiusOf = (el: Element, w: number, h: number) => {
-  const raw = getComputedStyle(el).borderTopLeftRadius.split(" ")[0] ?? "";
-  const value = leadingNumber(raw);
-
-  if (!Number.isFinite(value)) {
-    return 0;
+const kindOf = (walk: Walk): Kind => {
+  if (walk.loose) {
+    return "loose";
   }
 
-  return raw.endsWith("%") ? (value / 100) * Math.min(w, h) : value;
+  if (walk.sticky) {
+    return "sticky";
+  }
+
+  if (walk.chain.length > 0) {
+    return "scroller";
+  }
+
+  if (walk.fixed) {
+    return "fixed";
+  }
+
+  return walk.z > 0 ? "raised" : "page";
 };
 
 const clipCss = (kind: Kind) => {
@@ -528,130 +564,6 @@ const clipCss = (kind: Kind) => {
 
   return "position:absolute;left:0;top:0;";
 };
-
-const labelBoxes = (
-  box: Box,
-  w: number,
-  outset: number,
-  radius = 0
-): Candidate[] => {
-  const indent = Math.min(radius * 0.5, 10);
-  const above = box.y - outset - LABEL_H - GAP;
-  const below = box.y + box.h + outset + GAP;
-  const list: Candidate[] = [];
-
-  if (box.h >= 30 && box.w >= w + 12) {
-    list.push({
-      box: { h: LABEL_H, w, x: box.x + 4, y: box.y + 4 },
-      name: "inside",
-    });
-  }
-
-  list.push({
-    box: { h: LABEL_H, w, x: box.x - outset + indent, y: above },
-    name: "above",
-  });
-
-  if (box.h <= 34) {
-    list.push({
-      box: {
-        h: LABEL_H,
-        w,
-        x: box.x + box.w + outset + GAP,
-        y: box.y + box.h / 2 - LABEL_H / 2,
-      },
-      name: "beside",
-    });
-  }
-
-  list.push(
-    {
-      box: { h: LABEL_H, w, x: box.x - outset + indent, y: below },
-      name: "below",
-    },
-    {
-      box: { h: LABEL_H, w, x: box.x + box.w + outset - w - indent, y: above },
-      name: "above-end",
-    },
-    {
-      box: { h: LABEL_H, w, x: box.x + box.w + outset - w - indent, y: below },
-      name: "below-end",
-    }
-  );
-
-  return list;
-};
-
-const growRegion = (region: Region | undefined, r: DOMRect): Region => {
-  if (!region) {
-    return { bottom: r.bottom, left: r.left, right: r.right, top: r.top };
-  }
-
-  return {
-    bottom: Math.max(region.bottom, r.bottom),
-    left: Math.min(region.left, r.left),
-    right: Math.max(region.right, r.right),
-    top: Math.min(region.top, r.top),
-  };
-};
-
-const itemSignature = (item: Item, hovered: Set<Element>) =>
-  `${Math.trunc(item.box.x)},${Math.trunc(item.box.y)},${Math.trunc(item.box.w)},${Math.trunc(item.box.h)},${item.group.tier},${item.group.active},${hovered.has(item.group.el)},${item.group.text}`;
-
-const cellKey = (cx: number, cy: number) => (cy + 512) * 8192 + cx + 512;
-
-const cellsOf = (b: Box) => {
-  const keys: number[] = [];
-
-  for (
-    let cx = Math.floor(b.x / CELL);
-    cx <= Math.floor((b.x + b.w) / CELL);
-    cx += 1
-  ) {
-    for (
-      let cy = Math.floor(b.y / CELL);
-      cy <= Math.floor((b.y + b.h) / CELL);
-      cy += 1
-    ) {
-      keys.push(cellKey(cx, cy));
-    }
-  }
-
-  return keys;
-};
-
-const rank = (tier: Shown["tier"]) => {
-  if (tier === "certain") {
-    return 0;
-  }
-
-  if (tier === "review") {
-    return 1;
-  }
-
-  return 2;
-};
-
-const orderItems = (items: Item[], hover: Set<Element>) =>
-  items.toSorted((a, b) => {
-    if (a.group.active !== b.group.active) {
-      return a.group.active ? -1 : 1;
-    }
-
-    const ha = hover.has(a.group.el);
-
-    if (ha !== hover.has(b.group.el)) {
-      return ha ? -1 : 1;
-    }
-
-    return (
-      rank(a.group.tier) - rank(b.group.tier) ||
-      a.box.y - b.box.y ||
-      a.box.x - b.box.x
-    );
-  });
-
-type Extent = { x: number; y: number };
 
 const maxOf = (layer: Layer): Extent => {
   const s = required(layer.source);
@@ -689,10 +601,6 @@ const applyKeyframes = (layer: Layer, max: Extent) => {
   }
 };
 
-const syncKeyframes = (layer: Layer) => {
-  applyKeyframes(layer, maxOf(layer));
-};
-
 const documentHeight = () => {
   const { body } = document;
   const margin = leadingNumber(getComputedStyle(body).marginBottom) || 0;
@@ -700,6 +608,7 @@ const documentHeight = () => {
   return Math.max(
     innerHeight,
     body.scrollHeight,
+    (document.scrollingElement ?? document.documentElement).scrollHeight,
     Math.ceil(body.getBoundingClientRect().bottom + scrollY + margin)
   );
 };
@@ -716,116 +625,7 @@ const inTopLayer = (el: Element) => {
   return popover?.matches(":popover-open") ?? false;
 };
 
-const origin = (layer: Layer): { x: number; y: number } => {
-  if (layer.kind === "page" || layer.kind === "raised") {
-    const r = required(layer.host).inner.getBoundingClientRect();
-
-    return { x: r.left, y: r.top };
-  }
-
-  if (layer.kind === "sticky" && layer.sticky) {
-    const r = layer.sticky.getBoundingClientRect();
-
-    return { x: r.left, y: r.top };
-  }
-
-  if (layer.kind === "scroller" && layer.source) {
-    const s = layer.source;
-    const r = s.getBoundingClientRect();
-
-    return {
-      x: r.left + s.clientLeft - s.scrollLeft,
-      y: r.top + s.clientTop - s.scrollTop,
-    };
-  }
-
-  return { x: 0, y: 0 };
-};
-
-type ScrollerPlace = { clip: string | null; max: Extent; scroll: Extent };
-
-const measureScroller = (layer: Layer): ScrollerPlace => {
-  const s = required(layer.source);
-  let clip: string | null = null;
-
-  if (layer.parent) {
-    const r = s.getBoundingClientRect();
-    const o = origin(layer.parent);
-    const left = r.left + s.clientLeft - o.x;
-    const top = r.top + s.clientTop - o.y;
-
-    clip = `position:absolute;left:${left}px;top:${top}px;width:${s.clientWidth}px;height:${s.clientHeight}px;overflow:hidden;`;
-  }
-
-  return {
-    clip,
-    max: maxOf(layer),
-    scroll: { x: s.scrollLeft, y: s.scrollTop },
-  };
-};
-
-const applyScroller = (layer: Layer, place: ScrollerPlace) => {
-  if (place.clip !== null) {
-    layer.clip.style.cssText = place.clip;
-  }
-
-  applyKeyframes(layer, place.max);
-
-  if (!HAS_TIMELINE) {
-    layer.content.style.transform = `translate(${-place.scroll.x}px, ${-place.scroll.y}px)`;
-  }
-};
-
-const bandFor = (layer: Layer) => {
-  if (layer.kind === "page" || layer.kind === "raised") {
-    const total = documentHeight();
-    const height = Math.min(total, innerHeight * BAND);
-    const top = Math.round(
-      Math.min(
-        Math.max(0, total - height),
-        Math.max(0, scrollY - (height - innerHeight) / 2)
-      )
-    );
-
-    return { height, top };
-  }
-
-  if (layer.kind === "scroller" && layer.source) {
-    const s = layer.source;
-    const view = s.clientHeight;
-    const height = Math.min(s.scrollHeight, view * 4);
-    const top = Math.round(
-      Math.min(
-        Math.max(0, s.scrollHeight - height),
-        Math.max(0, s.scrollTop - (height - view) / 2)
-      )
-    );
-
-    return { height, top };
-  }
-
-  return { height: innerHeight, top: 0 };
-};
-
-const covers = (layer: Layer) => {
-  if (layer.bandTop < 0) {
-    return false;
-  }
-
-  const page = layer.kind === "page" || layer.kind === "raised";
-  const s = required(layer.source);
-  const view = page ? innerHeight : s.clientHeight;
-  const total = page ? documentHeight() : s.scrollHeight;
-  const top = page ? scrollY : s.scrollTop;
-  const slack = view * 0.15;
-  const atTop = layer.bandTop === 0;
-  const atBottom = layer.bandTop + layer.bandHeight >= total - 1;
-
-  return (
-    (atTop || top >= layer.bandTop + slack) &&
-    (atBottom || top + view <= layer.bandTop + layer.bandHeight - slack)
-  );
-};
+const isPageKind = (kind: Kind) => kind === "page" || kind === "raised";
 
 const isTimelineCtor = (value: unknown): value is TimelineCtor =>
   typeof value === "function";
@@ -837,6 +637,241 @@ const timelineCtor = (): TimelineCtor | null => {
   return isTimelineCtor(value) ? value : null;
 };
 
+const isOwnNode = (node: Node) =>
+  node instanceof Element && node.localName.startsWith("pomitka");
+
+const composedContains = (node: Node, el: Element) => {
+  let current: Node = el;
+
+  for (;;) {
+    if (node.contains(current)) {
+      return true;
+    }
+
+    const root = current.getRootNode();
+
+    if (!(root instanceof ShadowRoot)) {
+      return false;
+    }
+
+    current = root.host;
+  }
+};
+
+const rank = (tier: Shown["tier"]) => {
+  if (tier === "certain") {
+    return 2;
+  }
+
+  return tier === "review" ? 1 : 0;
+};
+
+const unionBox = (boxes: Box[]): Box => {
+  let left = Number.POSITIVE_INFINITY;
+  let top = Number.POSITIVE_INFINITY;
+  let right = Number.NEGATIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+
+  for (const b of boxes) {
+    left = Math.min(left, b.x);
+    top = Math.min(top, b.y);
+    right = Math.max(right, b.x + b.w);
+    bottom = Math.max(bottom, b.y + b.h);
+  }
+
+  return { h: bottom - top, w: right - left, x: left, y: top };
+};
+
+const cellKey = (cx: number, cy: number) => (cy + 4096) * 16_384 + cx + 4096;
+
+const hiddenOrSkipped = (el: Element): "hidden" | "skipped" | null => {
+  if (typeof el.checkVisibility !== "function") {
+    return null;
+  }
+
+  if (el.checkVisibility({ contentVisibilityAuto: true })) {
+    return null;
+  }
+
+  return el.checkVisibility() ? "skipped" : "hidden";
+};
+
+const outline = (s: Surface, box: Box, d: number, fill: boolean) => {
+  const snap = (v: number) => Math.round(v * s.dpr) / s.dpr;
+  const l = snap(box.x);
+  const t = snap(box.y);
+  const w = snap(box.x + box.w) - l;
+  const h = snap(box.y + box.h) - t;
+
+  if (fill) {
+    s.ctx.fillRect(l, t, w, h);
+  } else {
+    s.ctx.strokeRect(l - d, t - d, w + d * 2, h + d * 2);
+  }
+};
+
+const paintRings = (s: Surface, rings: Ring[]) => {
+  const { ctx } = s;
+
+  for (const tier of TIERS) {
+    const c = PALETTE[tier];
+
+    ctx.fillStyle = c.fill;
+
+    for (const ring of rings) {
+      if (ring.tier === tier) {
+        outline(s, ring.box, 0, true);
+      }
+    }
+
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = c.stroke;
+    ctx.setLineDash(tier === "certain" ? [] : [3, 3]);
+
+    for (const ring of rings) {
+      if (ring.tier === tier) {
+        outline(s, ring.box, 0.5, false);
+      }
+    }
+  }
+
+  ctx.setLineDash([]);
+};
+
+const paintHighlights = (s: Surface, rings: Ring[]) => {
+  const { ctx } = s;
+
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = "rgba(229, 72, 77, 0.22)";
+
+  for (const ring of rings) {
+    if (ring.fresh && !ring.active) {
+      outline(s, ring.box, 3.5, false);
+    }
+  }
+
+  for (const ring of rings) {
+    if (ring.active) {
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = ACCENT.halo;
+      outline(s, ring.box, 3, false);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = ACCENT.stroke;
+      outline(s, ring.box, 3, false);
+    }
+  }
+
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = ACCENT.stroke;
+
+  for (const ring of rings) {
+    if (ring.hover && !ring.active) {
+      outline(s, ring.box, 2.5, false);
+    }
+  }
+
+  ctx.setLineDash([]);
+};
+
+const chipBox = (s: Surface, ring: Ring, width: number): Box => {
+  const w = Math.ceil(width) + PAD * 2;
+  const outset = ring.active ? 5 : 1;
+  const { box } = ring;
+  let y = box.y - outset - LABEL_H - GAP;
+
+  if (y < s.floor) {
+    y = box.y + box.h + outset + GAP;
+  }
+
+  if (y + LABEL_H > s.height) {
+    y = Math.max(0, Math.min(box.y + 4, s.height - LABEL_H));
+  }
+
+  return {
+    h: LABEL_H,
+    w,
+    x: Math.max(0, Math.min(box.x - outset, s.width - w)),
+    y,
+  };
+};
+
+const paintChip = (s: Surface, ring: Ring, b: Box) => {
+  const { ctx } = s;
+  const tone = ring.active ? ACCENT : PALETTE[ring.tier];
+
+  ctx.fillStyle = tone.label;
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.w, b.h, 4);
+  ctx.fill();
+  ctx.fillStyle = tone.text;
+  ctx.fillText(ring.text, b.x + PAD, b.y + LABEL_H / 2 + 0.5);
+};
+
+const claimChip = (taken: Set<number>, b: Box, force: boolean) => {
+  const keys: number[] = [];
+
+  for (
+    let cy = Math.floor(b.y / LABEL_H);
+    cy <= Math.floor((b.y + b.h) / LABEL_H);
+    cy += 1
+  ) {
+    for (
+      let cx = Math.floor(b.x / CHIP_COL);
+      cx <= Math.floor((b.x + b.w) / CHIP_COL);
+      cx += 1
+    ) {
+      const key = cellKey(cx, cy);
+
+      if (!force && taken.has(key)) {
+        return false;
+      }
+
+      keys.push(key);
+    }
+  }
+
+  for (const key of keys) {
+    taken.add(key);
+  }
+
+  return true;
+};
+
+const worstOf = (list: Entry[]) => {
+  let tier: Shown["tier"] = "ghost";
+  let fresh = false;
+
+  for (const e of list) {
+    if (rank(e.group.tier) > rank(tier)) {
+      ({ tier } = e.group);
+    }
+
+    fresh ||= e.group.fresh;
+  }
+
+  return { fresh, tier };
+};
+
+const changed = (a: Shown, b: Shown) =>
+  a.tier !== b.tier ||
+  a.text !== b.text ||
+  a.fresh !== b.fresh ||
+  a.active !== b.active;
+
+const ownList = (nodes: NodeList) => {
+  for (const node of nodes) {
+    if (!isOwnNode(node)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const layerKind = (el: Element): Kind =>
+  inTopLayer(el) ? "top" : kindOf(walkChain(el));
+
 const createOverlay = (shadow: ShadowRoot): Overlay => {
   const scroller = document.scrollingElement ?? document.documentElement;
   const panelHost = shadow.host;
@@ -847,23 +882,39 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   const widths = new Map<string, number>();
   const layers = new Map<Element | string, Layer>();
   const naturalTops = new WeakMap<Element, number>();
-  let frames = new WeakMap<Element, Layer>();
-  let placements = new WeakMap<
-    Element,
-    { name: string; text: string; w: number; h: number }
-  >();
-  let shown: Shown[] = [];
-  let hovered: Element[] = [];
-  let visible = new Set<Element>();
+  const entries = new Map<Element, Entry>();
+  const all: Entry[] = [];
+  const unplaced = new Set<Entry>();
+  const pending = makeGrid(null);
   const far = new WeakSet<Element>();
+  const origins = new Map<Layer, Point>();
+  const leafStamps = new WeakMap<Element, number>();
   const wake: { request: (() => void) | null } = { request: null };
+  let log: Mutated[] = [];
+  let hovered = new Set<Element>();
+  let epoch = 1;
+  let layerStamp = 1;
+  let layerFloor = 0;
+  let mark = 0;
+  let cursor = 0;
+  let sweepLeft = 0;
+  let docHeight = 0;
+  let frame = 0;
+  let animationUntil = 0;
+  let scrollTimer = 0;
+  let dprQuery: MediaQueryList | null = null;
+  let pageAt: Point = { x: 0, y: 0 };
+  let nearY = Number.NaN;
+  let reaching = false;
 
   const sources = new IntersectionObserver(
-    (entries) => {
-      let changed = false;
+    (entriesSeen) => {
+      let flipped = false;
 
-      for (const { isIntersecting, target: source } of entries) {
-        if (!layers.has(source)) {
+      for (const { isIntersecting, target: source } of entriesSeen) {
+        const layer = layers.get(source);
+
+        if (!layer) {
           continue;
         }
 
@@ -875,23 +926,18 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
           far.add(source);
         }
 
-        if (was && isIntersecting) {
-          changed = true;
+        if (was !== !isIntersecting && (isIntersecting || !layer.whole)) {
+          layer.dirty = true;
+          flipped = true;
         }
       }
 
-      if (changed) {
+      if (flipped) {
         wake.request?.();
       }
     },
     { rootMargin: "100% 0px 100% 0px" }
   );
-
-  let frame = 0;
-  let animationUntil = 0;
-  let scrollTimer = 0;
-  let structural = false;
-  let dprQuery: MediaQueryList | null = null;
 
   const hostFor = (fixed: boolean, z: number) => {
     const key = `${fixed ? "f" : "a"}:${z}`;
@@ -909,13 +955,8 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       const inner = div("position:absolute;left:0;top:0;");
 
       el.attachShadow({ mode: "open" }).append(inner);
-      document.documentElement.append(el);
       host = { el, inner, key, users: 0 };
       hosts.set(key, host);
-    }
-
-    if (!host.el.isConnected) {
-      document.documentElement.append(host.el);
     }
 
     return host;
@@ -934,10 +975,14 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     }
   };
 
-  const measure = (ctx: CanvasRenderingContext2D, text: string) => {
+  const measureText = (ctx: CanvasRenderingContext2D, text: string) => {
     let w = widths.get(text);
 
     if (w === undefined) {
+      if (widths.size >= WIDTH_CAP) {
+        widths.clear();
+      }
+
       w = ctx.measureText(text).width;
       widths.set(text, w);
     }
@@ -987,16 +1032,10 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     z: number
   ) => {
     let host: Host | null = null;
-    let container: HTMLDivElement;
 
-    if (parent) {
-      container = parent.content;
-    } else if (kind === "top") {
-      container = topRoot;
-    } else {
+    if (!parent && kind !== "top") {
       host = hostFor(kind === "fixed" || kind === "loose", z);
       host.users += 1;
-      container = host.inner;
     }
 
     const clip = div(clipCss(kind));
@@ -1005,55 +1044,79 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     );
 
     clip.append(content);
-    container.append(clip);
     const canvas = document.createElement("canvas");
 
-    canvas.style.cssText = "position:absolute;left:0;top:0;";
+    canvas.style.cssText =
+      kind === "scroller"
+        ? "position:absolute;left:0;top:0;"
+        : "position:absolute;left:0;top:0;will-change:transform;";
+
     const layer: Layer = {
       animations: [],
       bandHeight: 0,
       bandLeft: 0,
       bandTop: -1,
+      canvas,
       clip,
       content,
       dirty: true,
+      drawn: 0,
+      dropped: false,
+      grid: makeGrid(null),
       host,
       items: [],
       key,
       kind,
       max: { x: -1, y: -1 },
+      merged: 0,
+      mounted: false,
       parent,
-      signature: "",
+      shift: "",
       source,
       sticky,
       surface: makeSurface(canvas),
+      whole: false,
     };
 
+    layer.grid.owner = layer;
+
     if (kind === "scroller" && source) {
-      scrollWith(source, layer);
       sources.observe(source);
     }
 
-    layer.content.append(canvas);
     layers.set(key, layer);
 
     return layer;
   };
 
-  const dropLayer = (layer: Layer) => {
-    for (const animation of layer.animations) {
-      animation.cancel();
+  const mount = (layer: Layer) => {
+    if (layer.mounted || layer.dropped) {
+      return;
     }
 
-    releaseSurface(layer.surface);
-    layer.clip.remove();
-    layers.delete(layer.key);
+    let container: HTMLElement;
+
+    if (layer.parent) {
+      mount(layer.parent);
+      container = layer.parent.content;
+    } else if (layer.host) {
+      if (!layer.host.el.isConnected) {
+        document.documentElement.append(layer.host.el);
+      }
+
+      container = layer.host.inner;
+    } else {
+      container = topRoot;
+    }
+
+    container.append(layer.clip);
 
     if (layer.kind === "scroller" && layer.source) {
-      sources.unobserve(layer.source);
+      scrollWith(layer.source, layer);
     }
 
-    releaseHost(layer.host);
+    layer.content.append(layer.canvas);
+    layer.mounted = true;
   };
 
   const get = (
@@ -1063,7 +1126,13 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     source: Element | null,
     sticky: Element | null,
     z: number
-  ) => layers.get(key) ?? makeLayer(kind, key, parent, source, sticky, z);
+  ) => {
+    const found = layers.get(key);
+
+    return found && !found.dropped
+      ? found
+      : makeLayer(kind, key, parent, source, sticky, z);
+  };
 
   const pickLayer = (walk: Walk): Layer => {
     if (walk.loose) {
@@ -1098,26 +1167,439 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     return layer;
   };
 
-  const layerFor = (el: Element): Layer => {
-    const cached = frames.get(el);
+  const layerFor = (el: Element): Layer =>
+    inTopLayer(el)
+      ? get("top", "top", null, null, null, 0)
+      : pickLayer(walkChain(el));
 
-    if (cached && layers.has(cached.key)) {
-      return cached;
+  const originNow = (layer: Layer): Point => {
+    if (isPageKind(layer.kind)) {
+      if (layer.mounted && layer.host?.el.isConnected === true) {
+        const r = layer.host.inner.getBoundingClientRect();
+
+        return { x: r.left, y: r.top };
+      }
+
+      return { x: -scrollX, y: -scrollY };
     }
 
-    if (inTopLayer(el)) {
-      const layer = get("top", "top", null, null, null, 0);
+    if (layer.kind === "sticky" && layer.sticky) {
+      const r = layer.sticky.getBoundingClientRect();
 
-      frames.set(el, layer);
-
-      return layer;
+      return { x: r.left, y: r.top };
     }
 
-    const layer = pickLayer(walkChain(el));
+    if (layer.kind === "scroller" && layer.source) {
+      const s = layer.source;
+      const r = s.getBoundingClientRect();
 
-    frames.set(el, layer);
+      return {
+        x: r.left + s.clientLeft - s.scrollLeft,
+        y: r.top + s.clientTop - s.scrollTop,
+      };
+    }
 
-    return layer;
+    return { x: 0, y: 0 };
+  };
+
+  const originOf = (layer: Layer): Point => {
+    let o = origins.get(layer);
+
+    if (!o) {
+      o = originNow(layer);
+      origins.set(layer, o);
+    }
+
+    return o;
+  };
+
+  const touches = (layer: Layer, e: Entry) =>
+    layer.bandTop < 0 ||
+    layer.whole ||
+    !(isPageKind(layer.kind) || layer.kind === "scroller") ||
+    (e.y + e.h >= layer.bandTop - LABEL_H - GAP &&
+      e.y <= layer.bandTop + layer.bandHeight + LABEL_H + GAP);
+
+  const settle = (e: Entry, layer: Layer | null, r: DOMRect) => {
+    const o = layer ? originOf(layer) : pageAt;
+    const x = r.left - o.x;
+    const y = r.top - o.y;
+    const grid = layer ? layer.grid : pending;
+
+    if (
+      e.grid === grid &&
+      Math.abs(x - e.x) < 0.5 &&
+      Math.abs(y - e.y) < 0.5 &&
+      Math.abs(r.width - e.w) < 0.5 &&
+      Math.abs(r.height - e.h) < 0.5
+    ) {
+      return;
+    }
+
+    const before = e.grid?.owner ?? null;
+
+    if (before && touches(before, e)) {
+      before.dirty = true;
+    }
+
+    gridRemove(e);
+    e.x = x;
+    e.y = y;
+    e.w = r.width;
+    e.h = r.height;
+    gridAdd(grid, e);
+
+    if (layer && touches(layer, e)) {
+      layer.dirty = true;
+    }
+  };
+
+  const zeroRect = (e: Entry, layer: Layer | null): DOMRect => {
+    const o = layer ? originOf(layer) : pageAt;
+
+    return new DOMRect(e.x + o.x, e.y + o.y, 0, 0);
+  };
+
+  const measure = (e: Entry) => {
+    e.epoch = epoch;
+
+    if (e.layer?.dropped === true) {
+      e.layer = null;
+    }
+
+    const state = e.el.isConnected ? hiddenOrSkipped(e.el) : "hidden";
+
+    if (state === "skipped" && e.grid) {
+      return;
+    }
+
+    const r =
+      state === "hidden" ? zeroRect(e, e.layer) : e.el.getBoundingClientRect();
+
+    settle(e, e.layer, r);
+  };
+
+  const resolve = (e: Entry) => {
+    const layer = e.el.isConnected ? layerFor(e.el) : null;
+
+    e.layer = layer;
+    e.layerAt = layerStamp;
+    e.epoch = epoch;
+
+    const state = e.el.isConnected ? hiddenOrSkipped(e.el) : "hidden";
+    const r =
+      state === null ? e.el.getBoundingClientRect() : zeroRect(e, layer);
+
+    settle(e, layer, r);
+  };
+
+  const layerValid = (e: Entry) => {
+    const { layer } = e;
+
+    if (!layer || layer.dropped || e.layerAt < layerFloor) {
+      return false;
+    }
+
+    if (e.layerAt === layerStamp) {
+      return true;
+    }
+
+    if ((leafStamps.get(e.el) ?? 0) > e.layerAt) {
+      return false;
+    }
+
+    for (let i = log.length - 1; i >= 0; i -= 1) {
+      const item = log[i];
+
+      if (!item || item.stamp <= e.layerAt) {
+        break;
+      }
+
+      if (composedContains(item.node, e.el)) {
+        return false;
+      }
+    }
+
+    e.layerAt = layerStamp;
+
+    return true;
+  };
+
+  const invalidateAll = () => {
+    layerStamp += 1;
+    layerFloor = layerStamp;
+    log = [];
+  };
+
+  const invalidateUnder = (node: Node) => {
+    if (node === document.documentElement || node === document.body) {
+      invalidateAll();
+
+      return;
+    }
+
+    layerStamp += 1;
+
+    if (node instanceof Element && node.firstElementChild === null) {
+      leafStamps.set(node, layerStamp);
+
+      return;
+    }
+
+    log.push({ node, stamp: layerStamp });
+
+    if (log.length > LOG_CAP) {
+      const cut = log.length - LOG_CAP / 2;
+
+      layerFloor = Math.max(layerFloor, log[cut - 1]?.stamp ?? layerFloor);
+      log = log.slice(cut);
+    }
+  };
+
+  const bump = () => {
+    epoch += 1;
+    sweepLeft = all.length;
+  };
+
+  const isFar = (layer: Layer): boolean => {
+    for (let up: Layer | null = layer; up; up = up.parent) {
+      if (up.kind === "scroller" && up.source && far.has(up.source)) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  const nearRange = (layer: Layer): [number, number] | null => {
+    if (isPageKind(layer.kind)) {
+      const o = originOf(layer);
+
+      return [-o.y - innerHeight, -o.y + innerHeight * 2];
+    }
+
+    if (layer.kind === "scroller") {
+      if (isFar(layer) || !layer.source) {
+        return null;
+      }
+
+      const s = layer.source;
+
+      return [s.scrollTop - s.clientHeight, s.scrollTop + s.clientHeight * 2];
+    }
+
+    return [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
+  };
+
+  const reachAhead = (deadline: number) => {
+    if (scrollTimer || pending.size === 0) {
+      return;
+    }
+
+    mark += 1;
+
+    const ahead: Entry[] = [];
+
+    gridQuery(
+      pending,
+      nearY - innerHeight * AHEAD,
+      nearY + innerHeight * (AHEAD + 1),
+      mark,
+      ahead
+    );
+
+    for (const [i, e] of ahead.entries()) {
+      if (i % CLOCK_EVERY === 0 && performance.now() > deadline) {
+        reaching = true;
+
+        return;
+      }
+
+      if (e.epoch !== epoch) {
+        measure(e);
+      }
+
+      if (e.grid === pending) {
+        resolve(e);
+      }
+    }
+
+    reaching = false;
+  };
+
+  const placeNew = (deadline: number) => {
+    let n = 0;
+
+    for (const e of unplaced) {
+      n += 1;
+
+      if (n % CLOCK_EVERY === 0 && performance.now() > deadline) {
+        return;
+      }
+
+      unplaced.delete(e);
+      e.layer = null;
+      measure(e);
+    }
+  };
+
+  const processNear = () => {
+    mark += 1;
+
+    const near: Entry[] = [];
+
+    nearY = -pageAt.y;
+
+    gridQuery(
+      pending,
+      nearY - innerHeight,
+      nearY + innerHeight * 2,
+      mark,
+      near
+    );
+
+    for (const e of near) {
+      if (e.epoch !== epoch) {
+        measure(e);
+      }
+
+      if (e.grid === pending) {
+        resolve(e);
+      }
+    }
+
+    for (const layer of layers.values()) {
+      if (layer.grid.size === 0 || layer.dropped) {
+        continue;
+      }
+
+      const range = nearRange(layer);
+
+      if (!range) {
+        continue;
+      }
+
+      const list: Entry[] = [];
+
+      gridQuery(layer.grid, range[0], range[1], mark, list);
+
+      for (const e of list) {
+        if (!layerValid(e)) {
+          resolve(e);
+        } else if (e.epoch !== epoch) {
+          measure(e);
+        }
+      }
+    }
+  };
+
+  const sweep = (deadline: number) => {
+    let n = 0;
+
+    while (sweepLeft > 0 && all.length > 0) {
+      n += 1;
+
+      if (n % CLOCK_EVERY === 0 && performance.now() > deadline) {
+        return;
+      }
+
+      sweepLeft -= 1;
+      cursor %= all.length;
+      const e = all[cursor];
+
+      cursor += 1;
+
+      if (e && e.epoch !== epoch && !unplaced.has(e)) {
+        measure(e);
+      }
+    }
+  };
+
+  const bandFor = (layer: Layer) => {
+    if (isPageKind(layer.kind)) {
+      const total = docHeight;
+      const height = Math.min(total, innerHeight * BAND);
+      const top = Math.round(
+        Math.min(
+          Math.max(0, total - height),
+          Math.max(0, scrollY - (height - innerHeight) / 2)
+        )
+      );
+
+      return { height, top };
+    }
+
+    if (layer.kind === "scroller" && layer.source) {
+      const s = layer.source;
+      const view = s.clientHeight;
+      const height = Math.min(s.scrollHeight, view * 4);
+      const top = Math.round(
+        Math.min(
+          Math.max(0, s.scrollHeight - height),
+          Math.max(0, s.scrollTop - (height - view) / 2)
+        )
+      );
+
+      return { height, top };
+    }
+
+    return { height: innerHeight, top: 0 };
+  };
+
+  const covers = (layer: Layer) => {
+    if (layer.whole) {
+      return true;
+    }
+
+    if (layer.bandTop < 0) {
+      return false;
+    }
+
+    const page = isPageKind(layer.kind);
+    const s = required(layer.source);
+    const view = page ? innerHeight : s.clientHeight;
+    const total = page ? docHeight : s.scrollHeight;
+    const top = page ? scrollY : s.scrollTop;
+    const slack = view * 0.15;
+    const atTop = layer.bandTop === 0;
+    const atBottom = layer.bandTop + layer.bandHeight >= total - 1;
+
+    return (
+      (atTop || top >= layer.bandTop + slack) &&
+      (atBottom || top + view <= layer.bandTop + layer.bandHeight - slack)
+    );
+  };
+
+  const measureScroller = (layer: Layer): ScrollerPlace => {
+    const s = required(layer.source);
+    let clip: string | null = null;
+
+    if (layer.parent) {
+      const r = s.getBoundingClientRect();
+      const o = originOf(layer.parent);
+      const left = r.left + s.clientLeft - o.x;
+      const top = r.top + s.clientTop - o.y;
+
+      clip = `position:absolute;left:${left}px;top:${top}px;width:${s.clientWidth}px;height:${s.clientHeight}px;overflow:hidden;`;
+    }
+
+    return {
+      clip,
+      max: maxOf(layer),
+      scroll: { x: s.scrollLeft, y: s.scrollTop },
+    };
+  };
+
+  const applyScroller = (layer: Layer, place: ScrollerPlace) => {
+    if (place.clip !== null && layer.clip.style.cssText !== place.clip) {
+      layer.clip.style.cssText = place.clip;
+    }
+
+    applyKeyframes(layer, place.max);
+
+    if (!HAS_TIMELINE) {
+      layer.content.style.transform = `translate(${-place.scroll.x}px, ${-place.scroll.y}px)`;
+    }
   };
 
   const naturalTop = (el: Element, rect: DOMRect, inset: number) => {
@@ -1159,13 +1641,37 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     return prev.getBoundingClientRect().bottom + scrollY + gap;
   };
 
-  const placeSticky = (layer: Layer, extent: Region) => {
-    const el = required(layer.sticky);
-    const parent = required(el.parentElement);
+  const readSticky = (layer: Layer, list: Entry[]): StickyPlan | null => {
+    const el = layer.sticky;
+
+    if (el?.isConnected !== true || !el.parentElement) {
+      return null;
+    }
+
+    const parent = el.parentElement;
+    const r = el.getBoundingClientRect();
+    const o = originOf(layer);
+    let extent: Region | null = null;
+
+    for (const e of list) {
+      const left = e.x + o.x;
+      const top = e.y + o.y;
+
+      extent = extent
+        ? {
+            bottom: Math.max(extent.bottom, top + e.h),
+            left: Math.min(extent.left, left),
+            right: Math.max(extent.right, left + e.w),
+            top: Math.min(extent.top, top),
+          }
+        : { bottom: top + e.h, left, right: left + e.w, top };
+    }
+
+    extent ??= { bottom: r.bottom, left: r.left, right: r.right, top: r.top };
+
     const style = getComputedStyle(el);
     const p = getComputedStyle(parent);
     const pr = parent.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
     const inset = leadingNumber(style.top) || 0;
     const padTop = leadingNumber(p.paddingTop) || 0;
     const padLeft = leadingNumber(p.paddingLeft) || 0;
@@ -1175,11 +1681,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       parent.clientWidth - padLeft - (leadingNumber(p.paddingRight) || 0);
     const height =
       parent.clientHeight - padTop - (leadingNumber(p.paddingBottom) || 0);
-
-    layer.clip.style.cssText = `position:absolute;display:flow-root;left:${left}px;top:${top}px;width:${width}px;height:${height}px;`;
     const natural = naturalTop(el, r, inset);
-
-    layer.content.style.cssText = `position:sticky;top:${inset}px;margin-top:${natural - top}px;margin-left:${r.left + scrollX - left}px;width:${r.width}px;height:${r.height}px;`;
     const viewportWidth = document.documentElement.clientWidth;
     const minX = Math.max(
       -r.left,
@@ -1192,586 +1694,308 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     const minY = Math.min(0, extent.top - r.top) - STICKY_PAD;
     const maxY = Math.max(r.height, extent.bottom - r.top) + STICKY_PAD;
 
-    layer.bandLeft = minX;
-    layer.bandTop = minY;
-    layer.bandHeight = maxY - minY;
-    layer.surface.pinTop = inset + minY;
-
-    return { width: Math.max(1, maxX - minX) };
+    return {
+      clip: `position:absolute;display:flow-root;left:${left}px;top:${top}px;width:${width}px;height:${height}px;`,
+      content: `position:sticky;top:${inset}px;margin-top:${natural - top}px;margin-left:${r.left + scrollX - left}px;width:${r.width}px;height:${r.height}px;`,
+      height: maxY - minY,
+      left: minX,
+      pin: inset + minY,
+      top: minY,
+      width: Math.max(1, maxX - minX),
+    };
   };
 
-  const paint = (
-    s: Surface,
-    items: Item[],
-    dense: boolean,
-    hover: Set<Element>
-  ) => {
-    const { ctx, width, height } = s;
-    const snap = (v: number) => Math.round(v * s.dpr) / s.dpr;
+  const ringsOf = (layer: Layer, list: Entry[]) => {
+    const dx = -layer.bandLeft;
+    const dy = -layer.bandTop;
+    const cells = new Map<number, Cell>();
+    const rings: Ring[] = [];
+    const items: Entry[] = [];
+    let merged = 0;
 
-    const path = (box: Box, radius: number, offset: number, line: number) => {
-      const l = snap(box.x);
-      const t = snap(box.y);
-      const w = snap(box.x + box.w) - l;
-      const h = snap(box.y + box.h) - t;
-      const d = offset + line / 2;
-      const r =
-        radius > 0 ? Math.min(radius + d, (w + d * 2) / 2, (h + d * 2) / 2) : 0;
+    const single = (e: Entry, box: Box, hover: boolean): Ring => {
+      const { group } = e;
+      const focus = group.active || hover;
 
-      ctx.roundRect(l - d, t - d, w + d * 2, h + d * 2, r);
+      return {
+        active: group.active,
+        box,
+        fresh: group.fresh,
+        hover,
+        text: group.tier === "certain" || focus ? group.text : "",
+        tier: group.tier,
+      };
     };
 
-    const strokeTiers = () => {
-      for (const tier of ["ghost", "review", "certain"] as const) {
-        const c = PALETTE[tier];
+    const boxes: Box[] = [];
 
-        ctx.beginPath();
-
-        for (const { group, box, radius } of items) {
-          if (group.tier === tier) {
-            path(box, radius, 0, 0);
-          }
-        }
-
-        ctx.fillStyle = c.fill;
-        ctx.fill();
-        ctx.beginPath();
-
-        for (const { group, box, radius } of items) {
-          if (group.tier === tier) {
-            path(box, radius, 0, 1);
-          }
-        }
-
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = c.stroke;
-        ctx.setLineDash(tier === "certain" ? [] : [3, 3]);
-        ctx.stroke();
+    for (const e of list) {
+      if ((e.w === 0 && e.h === 0) || !e.el.isConnected) {
+        continue;
       }
 
-      ctx.setLineDash([]);
-    };
-
-    const strokeHighlights = () => {
-      ctx.beginPath();
-
-      for (const { group, box, radius } of items) {
-        if (group.fresh && !group.active) {
-          path(box, radius, 2, 3);
-        }
-      }
-
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "rgba(229, 72, 77, 0.22)";
-      ctx.stroke();
-
-      ctx.beginPath();
-
-      for (const { group, box, radius } of items) {
-        if (!group.active) {
-          continue;
-        }
-
-        path(box, radius, 2, 2);
-      }
-
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = ACCENT.halo;
-      ctx.stroke();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = ACCENT.stroke;
-      ctx.stroke();
-
-      ctx.beginPath();
-
-      for (const { group, box, radius } of items) {
-        if (!hover.has(group.el) || group.active) {
-          continue;
-        }
-
-        path(box, radius, 2, 1);
-      }
-
-      ctx.lineWidth = 1;
-      ctx.setLineDash([4, 3]);
-      ctx.strokeStyle = ACCENT.stroke;
-      ctx.stroke();
-      ctx.setLineDash([]);
-    };
-
-    strokeTiers();
-    strokeHighlights();
-
-    const order = orderItems(items, hover);
-    const grid = new Map<number, Box[]>();
-
-    const free = (b: Box) => {
-      for (const key of cellsOf(b)) {
-        for (const o of grid.get(key) ?? []) {
-          if (
-            b.x < o.x + o.w &&
-            b.x + b.w > o.x &&
-            b.y < o.y + o.h &&
-            b.y + b.h > o.y
-          ) {
-            return false;
-          }
-        }
-      }
-
-      return true;
-    };
-
-    const claim = (b: Box) => {
-      for (const key of cellsOf(b)) {
-        const bucket = grid.get(key);
-
-        if (bucket) {
-          bucket.push(b);
-        } else {
-          grid.set(key, [b]);
-        }
-      }
-    };
-
-    const fits = (b: Box) =>
-      b.x >= 0 &&
-      b.y >= 0 &&
-      b.x + b.w <= width &&
-      b.y + b.h <= height &&
-      (s.pinTop === null ||
-        (b.y + s.pinTop >= 0 && b.y + b.h + s.pinTop <= innerHeight));
-    const clearOfBoxes = (candidate: Box, self: Item) =>
-      !items.some(
-        (other) =>
-          other !== self &&
-          candidate.x < other.box.x + other.box.w &&
-          candidate.x + candidate.w > other.box.x &&
-          candidate.y < other.box.y + other.box.h &&
-          candidate.y + candidate.h > other.box.y
-      );
-
-    const empty = (b: Box, obstacles: DOMRect[]) => {
-      const vx = b.x + s.toViewportX;
-      const vy = b.y + s.toViewportY;
-
-      for (const r of obstacles) {
-        if (
-          vx < r.right &&
-          vx + b.w > r.left &&
-          vy < r.bottom &&
-          vy + b.h > r.top
-        ) {
-          return false;
-        }
-      }
-
-      return true;
-    };
-
-    const drawLabel = (b: Box, text: string, bg: string, fg: string) => {
-      claim(b);
-      ctx.fillStyle = bg;
-      ctx.beginPath();
-      ctx.roundRect(b.x, b.y, b.w, b.h, 4);
-      ctx.fill();
-      ctx.fillStyle = fg;
-      ctx.fillText(text, b.x + PAD, b.y + LABEL_H / 2 + 0.5);
-    };
-
-    const drawDot = (item: Item) => {
-      const c = PALETTE[item.group.tier];
-      const x = Math.round(item.box.x) + 0.5;
-      const y = Math.round(item.box.y) + 0.5;
-
-      ctx.beginPath();
-      ctx.arc(x, y, 4, 0, Math.PI * 2);
-      ctx.fillStyle = "#ffffff";
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(x, y, 3, 0, Math.PI * 2);
-      ctx.fillStyle = c.stroke;
-      ctx.fill();
-    };
-
-    const hidden = new Map<number, { count: number; item: Item }>();
-
-    const findPlacement = (item: Item, usable: Candidate[], focus: boolean) => {
-      const { group, box } = item;
-      const { text } = group;
-      const cached = placements.get(group.el);
-
-      if (
-        cached &&
-        cached.text === text &&
-        Math.abs(cached.w - box.w) < 1 &&
-        Math.abs(cached.h - box.h) < 1
-      ) {
-        const hit = usable.find((c) => c.name === cached.name);
-
-        if (hit) {
-          return hit;
-        }
-      }
-
-      const obstacles = usable.length
-        ? obstaclesNear(
-            group.el,
-            unionOf(
-              usable.map((c) => c.box),
-              s.toViewportX,
-              s.toViewportY
-            )
-          )
-        : [];
-      let placed =
-        usable.find(
-          (c) => clearOfBoxes(c.box, item) && empty(c.box, obstacles)
-        ) ?? usable.find((c) => empty(c.box, obstacles));
-
-      if (!placed && focus) {
-        [placed] = usable;
-      }
-
-      if (placed) {
-        placements.set(group.el, {
-          h: box.h,
-          name: placed.name,
-          text,
-          w: box.w,
-        });
-      }
-
-      return placed;
-    };
-
-    const hideItem = (item: Item) => {
-      const key = cellKey(
-        Math.floor(item.box.x / CELL),
-        Math.floor(item.box.y / CELL)
-      );
-      const entry = hidden.get(key);
-
-      if (entry) {
-        entry.count += 1;
-      } else {
-        hidden.set(key, { count: 1, item });
-      }
-
-      drawDot(item);
-    };
-
-    const placeItem = (item: Item) => {
-      const { group, box } = item;
-      const focus = group.active || hover.has(group.el);
-
-      if (group.tier === "review" && !focus) {
-        return;
-      }
-
-      if (dense && !focus) {
-        drawDot(item);
-
-        return;
-      }
-
-      const { text } = group;
-      const w = Math.ceil(measure(ctx, text)) + PAD * 2;
-      const outset = group.active ? 5 : 1;
-      const candidates = labelBoxes(box, w, outset, item.radius);
-      const usable = candidates.filter(
-        (c) => fits(c.box) && (focus || free(c.box))
-      );
-      const placed = findPlacement(item, usable, focus);
-
-      if (!placed) {
-        hideItem(item);
-
-        return;
-      }
-
-      const tone = group.active ? ACCENT : PALETTE[group.tier];
-
-      drawLabel(placed.box, text, tone.label, tone.text);
-    };
-
-    for (const item of order) {
-      placeItem(item);
+      items.push(e);
+      boxes.push({ h: e.h, w: e.w, x: e.x + dx, y: e.y + dy });
     }
 
-    for (const { count, item } of hidden.values()) {
-      if (count < 2) {
+    const dense =
+      (items.length * innerHeight) / Math.max(innerHeight, layer.bandHeight) >
+      DENSE_AT;
+
+    for (const [i, e] of items.entries()) {
+      const box = required(boxes[i]);
+      const hover = hovered.has(e.el);
+
+      if (
+        !dense ||
+        e.group.active ||
+        hover ||
+        e.w > MERGE_SIZE ||
+        e.h > MERGE_SIZE
+      ) {
+        rings.push(single(e, box, hover));
         continue;
       }
 
-      const text = `+${count}`;
-      const w = Math.ceil(measure(ctx, text)) + PAD * 2;
-      const spot = labelBoxes(item.box, w, 0)
-        .map((c) => c.box)
-        .find((b) => fits(b) && free(b));
+      const key = cellKey(
+        Math.floor((box.x + box.w / 2) / CELL),
+        Math.floor((box.y + box.h / 2) / CELL)
+      );
+      const cell = cells.get(key);
 
-      if (!spot) {
+      if (cell) {
+        cell.entries.push(e);
+        cell.boxes.push(box);
+      } else {
+        cells.set(key, { boxes: [box], entries: [e] });
+      }
+    }
+
+    for (const cell of cells.values()) {
+      if (cell.entries.length < MERGE_AT) {
+        for (const [i, e] of cell.entries.entries()) {
+          rings.push(single(e, required(cell.boxes[i]), false));
+        }
+
         continue;
       }
 
-      const c = PALETTE[item.group.tier];
+      const { fresh, tier } = worstOf(cell.entries);
 
-      drawLabel(spot, text, c.label, c.text);
+      merged += 1;
+
+      rings.push({
+        active: false,
+        box: unionBox(cell.boxes),
+        fresh,
+        hover: false,
+        text: String(cell.entries.length),
+        tier,
+      });
+    }
+
+    return { items, merged, rings };
+  };
+
+  const paint = (s: Surface, rings: Ring[]) => {
+    paintRings(s, rings);
+    paintHighlights(s, rings);
+
+    const taken = new Set<number>();
+
+    for (const level of [3, 2, 1, 0]) {
+      for (const ring of rings) {
+        const focus = ring.active || ring.hover;
+        const at = focus ? 3 : rank(ring.tier);
+
+        if (!ring.text || at !== level) {
+          continue;
+        }
+
+        const b = chipBox(s, ring, measureText(s.ctx, ring.text));
+
+        if (claimChip(taken, b, focus)) {
+          paintChip(s, ring, b);
+        }
+      }
     }
   };
 
   const reattachHosts = () => {
     for (const host of hosts.values()) {
-      if (!host.el.isConnected) {
+      if (host.users > 0 && !host.el.isConnected) {
         document.documentElement.append(host.el);
       }
     }
   };
 
-  const isFar = (layer: Layer): boolean => {
-    for (let up: Layer | null = layer; up; up = up.parent) {
-      if (up.kind === "scroller" && up.source && far.has(up.source)) {
-        return true;
-      }
+  const dropLayer = (layer: Layer) => {
+    for (const animation of layer.animations) {
+      animation.cancel();
     }
 
-    return false;
+    for (const e of gridEntries(layer.grid)) {
+      gridRemove(e);
+      e.layer = null;
+      e.epoch = 0;
+      unplaced.add(e);
+    }
+
+    releaseSurface(layer.surface);
+    layer.clip.remove();
+    layer.dropped = true;
+    layer.mounted = false;
+    layers.delete(layer.key);
+
+    if (layer.kind === "scroller" && layer.source) {
+      sources.unobserve(layer.source);
+    }
+
+    releaseHost(layer.host);
   };
 
-  const collectPlaced = (used: Set<Layer>) => {
-    const placed: Placed[] = [];
-
-    for (const group of shown) {
-      if (!group.el.isConnected) {
-        continue;
-      }
-
-      const layer = layerFor(group.el);
-
-      for (let up: Layer | null = layer; up; up = up.parent) {
-        used.add(up);
-      }
-
-      if (!layer.dirty) {
-        continue;
-      }
-
-      if (
-        (layer.kind === "page" || layer.kind === "raised") &&
-        !group.active &&
-        !visible.has(group.el)
-      ) {
-        continue;
-      }
-
-      if (layer.kind === "scroller" && !group.active && isFar(layer)) {
-        continue;
-      }
-
-      placed.push({ group, layer });
+  const planWhole = (layer: Layer): Plan | null => {
+    if (layer.grid.size > WHOLE_MAX) {
+      return null;
     }
 
-    return placed;
+    const list = gridEntries(layer.grid);
+    let top = Number.POSITIVE_INFINITY;
+    let bottom = Number.NEGATIVE_INFINITY;
+    let left = Number.POSITIVE_INFINITY;
+    let right = Number.NEGATIVE_INFINITY;
+
+    for (const e of list) {
+      top = Math.min(top, e.y);
+      bottom = Math.max(bottom, e.y + e.h);
+      left = Math.min(left, e.x);
+      right = Math.max(right, e.x + e.w);
+    }
+
+    const reach = LABEL_H + GAP + WHOLE_PAD;
+
+    top = Math.floor(top - reach);
+    left = Math.floor(left - WHOLE_PAD);
+
+    const height = Math.ceil(bottom + reach) - top;
+    const edge = layer.source ? layer.source.scrollWidth : right + WHOLE_CHIP;
+    const width = Math.ceil(Math.min(right + WHOLE_CHIP, edge)) - left;
+
+    if (height > WHOLE_SIDE || width > WHOLE_SIDE) {
+      return null;
+    }
+
+    layer.whole = true;
+    layer.bandTop = top;
+    layer.bandLeft = left;
+    layer.bandHeight = height;
+
+    return {
+      entries: list,
+      layer,
+      place: measureScroller(layer),
+      sticky: null,
+      width,
+    };
   };
 
-  const dropUnused = (used: Set<Layer>) => {
-    for (const layer of layers.values()) {
-      if (used.has(layer)) {
-        continue;
+  const planLayer = (layer: Layer): Plan | null => {
+    if (layer.kind === "scroller") {
+      const whole = planWhole(layer);
+
+      if (whole) {
+        return whole;
       }
 
-      const source = layer.source ?? layer.sticky;
-
-      if (
-        layer.kind === "page" &&
-        layer.items.length === 0 &&
-        source?.isConnected !== true
-      ) {
-        continue;
-      }
-
-      dropLayer(layer);
+      layer.whole = false;
     }
+
+    if (layer.kind === "scroller" && isFar(layer)) {
+      return { entries: [], layer, place: null, sticky: null, width: 0 };
+    }
+
+    if (layer.kind === "sticky") {
+      const list = gridEntries(layer.grid);
+      const sticky = readSticky(layer, list);
+
+      if (!sticky) {
+        return null;
+      }
+
+      layer.bandLeft = sticky.left;
+      layer.bandTop = sticky.top;
+      layer.bandHeight = sticky.height;
+
+      return { entries: list, layer, place: null, sticky, width: sticky.width };
+    }
+
+    const place = layer.kind === "scroller" ? measureScroller(layer) : null;
+    const band = bandFor(layer);
+
+    layer.bandTop = band.top;
+    layer.bandHeight = band.height;
+    layer.bandLeft = 0;
+
+    const list: Entry[] = [];
+
+    mark += 1;
+
+    gridQuery(
+      layer.grid,
+      band.top - LABEL_H - GAP,
+      band.top + band.height + LABEL_H + GAP,
+      mark,
+      list
+    );
+
+    const width =
+      layer.kind === "scroller" && layer.source
+        ? layer.source.clientWidth
+        : document.documentElement.clientWidth;
+
+    return { entries: list, layer, place, sticky: null, width };
   };
 
-  const stickyExtents = (placed: Placed[], rects: Map<Element, DOMRect>) => {
-    const extents = new Map<Layer, Region>();
-
-    for (const { group, layer } of placed) {
-      if (layer.kind !== "sticky") {
-        continue;
-      }
-
-      const r = required(rects.get(group.el));
-
-      extents.set(layer, growRegion(extents.get(layer), r));
-    }
-
-    return extents;
-  };
-
-  const sizeLayers = (extents: Map<Layer, Region>, placed: Placed[]) => {
-    const holding = new Set<Layer>();
-
-    for (const { layer } of placed) {
-      for (let up: Layer | null = layer; up; up = up.parent) {
-        holding.add(up);
-      }
-    }
-
-    const width = document.documentElement.clientWidth;
-    const sizes = new Map<Layer, number>();
-    const places = new Map<Layer, ScrollerPlace>();
-
-    for (const layer of layers.values()) {
-      if (!layer.dirty) {
-        continue;
-      }
-
-      if (layer.kind === "sticky") {
-        if (layer.sticky?.isConnected !== true || !layer.sticky.parentElement) {
-          continue;
-        }
-
-        const r = layer.sticky.getBoundingClientRect();
-        const extent = extents.get(layer) ?? {
-          bottom: r.bottom,
-          left: r.left,
-          right: r.right,
-          top: r.top,
-        };
-
-        sizes.set(layer, placeSticky(layer, extent).width);
-
-        continue;
-      }
-
-      if (layer.kind === "scroller") {
-        if (isFar(layer) && !holding.has(layer)) {
-          continue;
-        }
-
-        places.set(layer, measureScroller(layer));
-      }
-
-      const band = bandFor(layer);
-
-      layer.bandTop = band.top;
-      layer.bandHeight = band.height;
-      layer.bandLeft = 0;
-
-      sizes.set(
-        layer,
-        layer.kind === "scroller" && layer.source
-          ? layer.source.clientWidth
-          : width
-      );
-    }
-
-    for (const [layer, place] of places) {
-      applyScroller(layer, place);
-    }
-
-    return sizes;
-  };
-
-  const openLayers = (sizes: Map<Layer, number>) => {
-    const byLayer = new Map<Layer, Item[]>();
-
-    for (const layer of layers.values()) {
-      if (!layer.dirty || !sizes.has(layer)) {
-        continue;
-      }
-
-      const o = origin(layer);
-
-      layer.surface.toViewportX = o.x + layer.bandLeft;
-      layer.surface.toViewportY = o.y + layer.bandTop;
-      byLayer.set(layer, []);
-    }
-
-    return byLayer;
-  };
-
-  const fillItems = (
-    byLayer: Map<Layer, Item[]>,
-    placed: Placed[],
-    rects: Map<Element, DOMRect>
-  ) => {
-    for (const { group, layer } of placed) {
-      const list = byLayer.get(layer);
-
-      if (!list) {
-        continue;
-      }
-
-      const r = required(rects.get(group.el));
-
-      if (r.width === 0 && r.height === 0) {
-        continue;
-      }
-
-      const x = r.left - layer.surface.toViewportX;
-      const y = r.top - layer.surface.toViewportY;
-
-      if (y + r.height < -LABEL_H || y > layer.bandHeight + LABEL_H) {
-        continue;
-      }
-
-      list.push({
-        box: { h: r.height, w: r.width, x, y },
-        group,
-        radius: radiusOf(group.el, r.width, r.height),
-      });
-    }
-  };
-
-  const countVisible = (byLayer: Map<Layer, Item[]>) => {
-    let visibleCount = 0;
-
-    for (const [layer, list] of byLayer) {
-      for (const item of list) {
-        const vy = item.box.y + layer.surface.toViewportY;
-
-        if (vy + item.box.h > 0 && vy < innerHeight) {
-          visibleCount += 1;
-        }
-      }
-    }
-
-    return visibleCount;
-  };
-
-  const paintLayer = (
-    layer: Layer,
-    items: Item[],
-    sizes: Map<Layer, number>,
-    dense: boolean,
-    hoverSet: Set<Element>,
-    animating: boolean
-  ) => {
-    const signature = `${dense}|${layer.bandTop}|${layer.bandLeft}|${items
-      .map((item) => itemSignature(item, hoverSet))
-      .join(";")}`;
+  const applyPlan = (plan: Plan) => {
+    const { layer } = plan;
 
     layer.dirty = false;
-    layer.items = items;
+    mount(layer);
 
-    if (signature === layer.signature && animating) {
-      return;
+    if (plan.place) {
+      applyScroller(layer, plan.place);
     }
 
-    layer.signature = signature;
+    if (plan.sticky) {
+      if (layer.clip.style.cssText !== plan.sticky.clip) {
+        layer.clip.style.cssText = plan.sticky.clip;
+      }
 
-    const w = required(sizes.get(layer));
+      if (layer.content.style.cssText !== plan.sticky.content) {
+        layer.content.style.cssText = plan.sticky.content;
+      }
+    }
 
-    layer.surface.canvas.style.left =
-      layer.kind === "sticky" ? `${layer.bandLeft}px` : "0px";
+    const { items, merged, rings } = ringsOf(layer, plan.entries);
 
-    layer.surface.canvas.style.top = `${layer.bandTop}px`;
+    layer.items = items;
+    layer.drawn = rings.length;
+    layer.merged = merged;
 
-    sizeSurface(layer.surface, w, layer.bandHeight);
-    paint(layer.surface, items, dense, hoverSet);
+    if (rings.length === 0) {
+      releaseSurface(layer.surface);
+    } else {
+      const shift = `translate(${layer.bandLeft}px, ${layer.bandTop}px)`;
+
+      if (shift !== layer.shift) {
+        layer.shift = shift;
+        layer.canvas.style.transform = shift;
+      }
+
+      sizeSurface(layer.surface, plan.width, layer.bandHeight);
+      layer.surface.floor = plan.sticky ? Math.max(0, -plan.sticky.pin) : 0;
+      paint(layer.surface, rings);
+    }
 
     if (layer.kind === "loose" && !scrollTimer) {
       layer.clip.style.visibility = "";
@@ -1782,57 +2006,85 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     }
   };
 
+  const busy = () =>
+    unplaced.size > 0 ||
+    sweepLeft > 0 ||
+    reaching ||
+    performance.now() < animationUntil;
+
   const draw = () => {
     frame = 0;
-    reattachHosts();
 
     if (!panelHost.isConnected) {
       return;
     }
 
-    const animating = performance.now() < animationUntil;
+    const start = performance.now();
 
-    if (structural) {
-      frames = new WeakMap();
-      placements = new WeakMap();
-      structural = false;
+    if (start < animationUntil) {
+      bump();
+    }
 
-      for (const layer of layers.values()) {
-        layer.dirty = true;
+    origins.clear();
+    pageAt = { x: -scrollX, y: -scrollY };
+    docHeight = documentHeight();
+    placeNew(start + NEW_MS);
+    processNear();
+    sweep(performance.now() + SWEEP_MS);
+    reachAhead(performance.now() + AHEAD_MS);
+
+    const plans: Plan[] = [];
+    const drop: Layer[] = [];
+    const parents = new Set<Layer>();
+
+    for (const layer of layers.values()) {
+      if (layer.parent) {
+        parents.add(layer.parent);
       }
     }
 
-    if (animating) {
-      for (const layer of layers.values()) {
+    for (const layer of layers.values()) {
+      if (
+        layer.grid.size === 0 &&
+        layer.kind !== "page" &&
+        !parents.has(layer)
+      ) {
+        drop.push(layer);
+        continue;
+      }
+
+      if (
+        !layer.dirty &&
+        (layer.kind === "page" || layer.kind === "raised") &&
+        !covers(layer)
+      ) {
         layer.dirty = true;
+      }
+
+      if (!layer.dirty) {
+        continue;
+      }
+
+      const plan = planLayer(layer);
+
+      if (plan) {
+        plans.push(plan);
+      } else {
+        drop.push(layer);
       }
     }
 
-    const used = new Set<Layer>();
-    const placed = collectPlaced(used);
-
-    dropUnused(used);
-
-    const rects = new Map<Element, DOMRect>();
-
-    for (const { group } of placed) {
-      rects.set(group.el, group.el.getBoundingClientRect());
+    for (const layer of drop) {
+      dropLayer(layer);
     }
 
-    const extents = stickyExtents(placed, rects);
-    const sizes = sizeLayers(extents, placed);
-    const byLayer = openLayers(sizes);
+    reattachHosts();
 
-    fillItems(byLayer, placed, rects);
-
-    const hoverSet = new Set(hovered);
-    const dense = countVisible(byLayer) > DENSE;
-
-    for (const [layer, items] of byLayer) {
-      paintLayer(layer, items, sizes, dense, hoverSet, animating);
+    for (const plan of plans) {
+      applyPlan(plan);
     }
 
-    if (animating) {
+    if (busy()) {
       frame = requestAnimationFrame(draw);
     }
   };
@@ -1845,41 +2097,6 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
   wake.request = request;
 
-  const io = new IntersectionObserver(
-    (entries) => {
-      let changed = false;
-
-      for (const entry of entries) {
-        const was = visible.has(entry.target);
-
-        if (entry.isIntersecting) {
-          visible.add(entry.target);
-        } else {
-          visible.delete(entry.target);
-        }
-
-        if (was !== entry.isIntersecting) {
-          changed = true;
-        }
-      }
-
-      if (!changed) {
-        return;
-      }
-
-      for (const entry of entries) {
-        const layer = frames.get(entry.target);
-
-        if (layer && (layer.kind === "page" || layer.kind === "raised")) {
-          layer.dirty = true;
-        }
-      }
-
-      request();
-    },
-    { rootMargin: "100% 0px 100% 0px" }
-  );
-
   const redrawAll = () => {
     for (const layer of layers.values()) {
       layer.dirty = true;
@@ -1889,44 +2106,96 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   };
 
   const follow = () => {
-    animationUntil = performance.now() + 600;
-    redrawAll();
+    animationUntil = performance.now() + FOLLOW_MS;
+    bump();
+    request();
+  };
+
+  const removeEntry = (e: Entry) => {
+    const owner = e.grid?.owner;
+
+    if (owner && touches(owner, e)) {
+      owner.dirty = true;
+    }
+
+    gridRemove(e);
+    unplaced.delete(e);
+    entries.delete(e.el);
+
+    const tail = all.pop();
+
+    if (tail && tail !== e) {
+      all[e.slot] = tail;
+      tail.slot = e.slot;
+    }
   };
 
   const setShown = (groups: Shown[]) => {
-    const next = new Set(groups.map((g) => g.el));
+    const next = new Map<Element, Shown>();
 
-    for (const group of shown) {
-      if (!next.has(group.el)) {
-        io.unobserve(group.el);
+    for (const group of groups) {
+      next.set(group.el, group);
+    }
+
+    for (const e of entries.values()) {
+      if (!next.has(e.el)) {
+        removeEntry(e);
       }
     }
 
-    const before = new Set(shown.map((g) => g.el));
+    for (const group of next.values()) {
+      const e = entries.get(group.el);
 
-    for (const el of next) {
-      if (!before.has(el)) {
-        io.observe(el);
+      if (e) {
+        const owner = e.grid?.owner;
+
+        if (owner && changed(e.group, group)) {
+          owner.dirty = true;
+        }
+
+        e.group = group;
+        continue;
       }
+
+      const entry: Entry = {
+        el: group.el,
+        epoch: 0,
+        from: 0,
+        grid: null,
+        group,
+        h: 0,
+        layer: null,
+        layerAt: 0,
+        mark: 0,
+        slot: all.length,
+        to: 0,
+        w: 0,
+        x: 0,
+        y: 0,
+      };
+
+      entries.set(group.el, entry);
+      all.push(entry);
+      unplaced.add(entry);
     }
 
-    visible = new Set([...visible].filter((el) => next.has(el)));
-    shown = groups;
-    redrawAll();
+    request();
   };
 
   const setHover = (els: Element[]) => {
-    hovered = els;
+    hovered = new Set(els);
     redrawAll();
   };
 
   const moved = (layer: Layer) => {
-    for (const { group, box } of layer.items) {
-      const r = group.el.getBoundingClientRect();
+    const o = originNow(layer);
+
+    for (const e of layer.items.slice(0, LOOSE_PROBE)) {
+      const r = e.el.getBoundingClientRect();
 
       if (
-        Math.abs(r.top - layer.surface.toViewportY - box.y) > 0.5 ||
-        Math.abs(r.left - layer.surface.toViewportX - box.x) > 0.5
+        Math.abs(r.top - o.y - e.y) > 0.5 ||
+        Math.abs(r.left - o.x - e.x) > 0.5
       ) {
         return true;
       }
@@ -1935,16 +2204,26 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     return false;
   };
 
+  const restale = (layer: Layer) => {
+    for (const e of gridEntries(layer.grid)) {
+      e.epoch = 0;
+    }
+  };
+
   const settleScroll = () => {
     scrollTimer = 0;
 
     for (const layer of layers.values()) {
-      if (layer.kind === "loose" && layer.clip.style.visibility === "hidden") {
-        layer.dirty = true;
+      if (layer.kind === "loose") {
+        restale(layer);
+
+        if (layer.clip.style.visibility === "hidden") {
+          layer.dirty = true;
+        }
       }
 
-      if (layer.kind === "sticky" && moved(layer)) {
-        layer.dirty = true;
+      if (layer.kind === "sticky") {
+        restale(layer);
       }
 
       if (!HAS_TIMELINE && layer.kind === "scroller") {
@@ -1968,13 +2247,14 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     if (target === scroller) {
       for (const layer of layers.values()) {
-        if (
-          (layer.kind === "page" || layer.kind === "raised") &&
-          !covers(layer)
-        ) {
+        if (isPageKind(layer.kind) && !covers(layer)) {
           layer.dirty = true;
           request();
         }
+      }
+
+      if (pending.size > 0 && !(Math.abs(scrollY - nearY) < innerHeight / 2)) {
+        request();
       }
 
       return;
@@ -1983,15 +2263,15 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     const layer = layers.get(target);
 
     if (!layer) {
-      if (shown.some((g) => target.contains(g.el))) {
-        structural = true;
+      if (all.length > 0) {
+        bump();
         request();
       }
 
       return;
     }
 
-    syncKeyframes(layer);
+    applyKeyframes(layer, maxOf(layer));
 
     if (!HAS_TIMELINE) {
       layer.clip.style.visibility = "hidden";
@@ -2005,9 +2285,16 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     }
   };
 
-  const onResize = () => {
-    structural = true;
-    request();
+  const onLayout = () => {
+    invalidateAll();
+    bump();
+    redrawAll();
+  };
+
+  const onVisible = () => {
+    if (document.visibilityState === "visible") {
+      onLayout();
+    }
   };
 
   const bindDpr = (listener: () => void) => {
@@ -2018,31 +2305,55 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
   const onDpr = () => {
     bindDpr(onDpr);
-    onResize();
+    onLayout();
   };
 
-  const mutation = new MutationObserver((records) => {
-    for (const record of records) {
-      const { target } = record;
-
-      if (target === panelHost || panelHost.contains(target)) {
-        continue;
-      }
-
-      if (target instanceof Element && target.localName.startsWith("pomitka")) {
-        continue;
-      }
-
-      if (
-        record.type === "childList" ||
-        record.attributeName === "class" ||
-        record.attributeName === "style"
-      ) {
-        structural = true;
-      }
+  const onFollow = (event: Event) => {
+    if (event.target instanceof Node && isOwnNode(event.target)) {
+      return;
     }
 
     follow();
+  };
+
+  const onRendered = () => {
+    bump();
+    request();
+  };
+
+  const isOwnTarget = (target: Node) =>
+    target === panelHost || panelHost.contains(target) || isOwnNode(target);
+
+  const mutation = new MutationObserver((records) => {
+    let relevant = false;
+
+    for (const record of records) {
+      const { target } = record;
+
+      if (isOwnTarget(target)) {
+        continue;
+      }
+
+      if (record.type === "childList") {
+        if (ownList(record.addedNodes) && ownList(record.removedNodes)) {
+          continue;
+        }
+
+        for (const node of record.addedNodes) {
+          if (node instanceof Element && !isOwnNode(node)) {
+            invalidateUnder(node);
+          }
+        }
+      } else {
+        invalidateUnder(target);
+      }
+
+      relevant = true;
+    }
+
+    if (relevant) {
+      follow();
+    }
   });
 
   mutation.observe(document.documentElement, {
@@ -2053,10 +2364,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   });
 
   let observedBody = document.body;
-  const bodySize = new ResizeObserver(() => {
-    structural = true;
-    request();
-  });
+  const bodySize = new ResizeObserver(onLayout);
 
   bodySize.observe(observedBody);
 
@@ -2070,21 +2378,32 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     bodySize.observe(observedBody);
   };
 
+  get("page", "page", null, scroller, null, 0);
+
   document.addEventListener("scroll", onScroll, {
     capture: true,
     passive: true,
   });
 
-  window.addEventListener("resize", onResize);
-  document.addEventListener("transitionrun", follow, true);
-  document.addEventListener("animationstart", follow, true);
-  document.addEventListener("transitionend", follow, true);
-  document.addEventListener("toggle", follow, true);
+  window.addEventListener("resize", onLayout);
+  document.addEventListener("visibilitychange", onVisible);
+  document.addEventListener("transitionrun", onFollow, true);
+  document.addEventListener("animationstart", onFollow, true);
+  document.addEventListener("transitionend", onFollow, true);
+  document.addEventListener("toggle", onFollow, true);
+
+  document.addEventListener(
+    "contentvisibilityautostatechange",
+    onRendered,
+    true
+  );
+
+  document.fonts.addEventListener("loadingdone", onLayout);
   bindDpr(onDpr);
+
   const bodyTimer = window.setInterval(rebindBody, 2000);
 
   const destroy = () => {
-    io.disconnect();
     sources.disconnect();
     mutation.disconnect();
     bodySize.disconnect();
@@ -2092,11 +2411,20 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     window.clearTimeout(scrollTimer);
     window.clearInterval(bodyTimer);
     document.removeEventListener("scroll", onScroll, true);
-    window.removeEventListener("resize", onResize);
-    document.removeEventListener("transitionrun", follow, true);
-    document.removeEventListener("animationstart", follow, true);
-    document.removeEventListener("transitionend", follow, true);
-    document.removeEventListener("toggle", follow, true);
+    window.removeEventListener("resize", onLayout);
+    document.removeEventListener("visibilitychange", onVisible);
+    document.removeEventListener("transitionrun", onFollow, true);
+    document.removeEventListener("animationstart", onFollow, true);
+    document.removeEventListener("transitionend", onFollow, true);
+    document.removeEventListener("toggle", onFollow, true);
+
+    document.removeEventListener(
+      "contentvisibilityautostatechange",
+      onRendered,
+      true
+    );
+
+    document.fonts.removeEventListener("loadingdone", onLayout);
     dprQuery?.removeEventListener("change", onDpr);
 
     for (const layer of layers.values()) {
@@ -2107,6 +2435,9 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       host.el.remove();
     }
 
+    entries.clear();
+    all.length = 0;
+    unplaced.clear();
     topRoot.remove();
   };
 
@@ -2115,24 +2446,30 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     let area = Number.POSITIVE_INFINITY;
 
     for (const layer of layers.values()) {
-      for (const { group, box } of layer.items) {
-        const left = box.x + layer.surface.toViewportX;
-        const top = box.y + layer.surface.toViewportY;
+      if (layer.items.length === 0) {
+        continue;
+      }
+
+      const o = originNow(layer);
+
+      for (const e of layer.items) {
+        const left = e.x + o.x;
+        const top = e.y + o.y;
 
         if (
           x < left - 3 ||
-          x > left + box.w + 3 ||
+          x > left + e.w + 3 ||
           y < top - 3 ||
-          y > top + box.h + 3
+          y > top + e.h + 3
         ) {
           continue;
         }
 
-        const a = box.w * box.h;
+        const a = e.w * e.h;
 
         if (a < area) {
           area = a;
-          best = group.el;
+          best = e.el;
         }
       }
     }
@@ -2140,10 +2477,28 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     return best;
   };
 
-  const layerKind = (el: Element) => layerFor(el).kind;
+  const stats = (): Stats => {
+    const out: Stats = { items: 0, merged: 0, rings: 0 };
 
-  return { destroy, layerKind, pick, request: redrawAll, setHover, setShown };
+    for (const layer of layers.values()) {
+      out.items += layer.items.length;
+      out.rings += layer.drawn;
+      out.merged += layer.merged;
+    }
+
+    return out;
+  };
+
+  return {
+    destroy,
+    layerKind,
+    pick,
+    request: redrawAll,
+    setHover,
+    setShown,
+    stats,
+  };
 };
 
-export type { Overlay, Shown };
+export type { Overlay, Shown, Stats };
 export { createOverlay };

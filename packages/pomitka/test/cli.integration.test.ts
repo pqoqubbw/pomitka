@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -10,6 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 type Result = { code: number | null; stdout: string; stderr: string };
 
+type RunOptions = { env?: Record<string, string>; closeStdout?: boolean };
+
 const CLI = path.resolve(import.meta.dirname, "../dist/cli.js");
 const IIFE = path.resolve(import.meta.dirname, "../dist/pomitka.iife.js");
 const ASCII_MAX = 0x7f;
@@ -17,6 +19,17 @@ const ASCII_MAX = 0x7f;
 const CHROME_PATH = process.env.CHROME_PATH ?? chromium.executablePath();
 
 const TIMEOUT_MS = 120_000;
+
+const CLEARED_VARS = new Set([
+  "AI_AGENT",
+  "CLAUDECODE",
+  "CLAUDE_CODE",
+  "CI",
+  "GITHUB_ACTIONS",
+  "FORCE_COLOR",
+  "NO_COLOR",
+  "npm_config_user_agent",
+]);
 
 const page = (body: string): string =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>fixture</title></head><body><main>${body}</main></body></html>`;
@@ -49,18 +62,34 @@ const state: {
   url: "",
 };
 
-const runCli = async (args: string[], cwd: string): Promise<Result> =>
+const envOf = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !CLEARED_VARS.has(name))
+  ),
+  CHROME_PATH,
+  ...extra,
+});
+
+const runCli = async (
+  args: string[],
+  cwd: string,
+  options: RunOptions = {}
+): Promise<Result> =>
   await new Promise<Result>((resolve) => {
     const child = spawn(process.execPath, [CLI, ...args], {
       cwd,
-      env: { ...process.env, CHROME_PATH },
+      env: envOf(options.env),
     });
     let stdout = "";
     let stderr = "";
 
-    child.stdout.on("data", (chunk: Buffer) => {
-      stdout += chunk.toString();
-    });
+    if (options.closeStdout === true) {
+      child.stdout.destroy();
+    } else {
+      child.stdout.on("data", (chunk: Buffer) => {
+        stdout += chunk.toString();
+      });
+    }
 
     child.stderr.on("data", (chunk: Buffer) => {
       stderr += chunk.toString();
@@ -73,8 +102,13 @@ const runCli = async (args: string[], cwd: string): Promise<Result> =>
 
 describe("pomitka cli", () => {
   beforeAll(async () => {
-    const server = createServer((_request, response) => {
+    const server = createServer((request, response) => {
       response.setHeader("content-type", "text/html");
+
+      if (request.url === "/404") {
+        response.statusCode = 404;
+      }
+
       response.end(state.html);
     });
 
@@ -107,17 +141,99 @@ describe("pomitka cli", () => {
   });
 
   it(
-    "reports issues and writes the last run",
+    "puts findings on stdout and progress on stderr",
     async () => {
       const checked = await runCli(["check", state.url], state.cwd);
 
-      expect(checked.code).toBe(1);
-      expect(checked.stdout).toContain("contrast");
-      expect(checked.stdout).toContain("role");
-
       const saved: unknown = JSON.parse(readFileSync(state.last, "utf-8"));
 
-      expect(Array.isArray(saved)).toBeTruthy();
+      expect({
+        code: checked.code,
+        escapes: checked.stdout.includes("\u001B["),
+        progress: checked.stdout.includes("checking"),
+        rules: ["✗ contrast", "role"].every((part) =>
+          checked.stdout.includes(part)
+        ),
+        saved: Array.isArray(saved),
+      }).toStrictEqual({
+        code: 1,
+        escapes: false,
+        progress: false,
+        rules: true,
+        saved: true,
+      });
+
+      expect(checked.stderr).toBe(
+        `checking ${state.url}\nnext: npx pomitka verify\n`
+      );
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "keeps checking after a url fails and exits 3",
+    async () => {
+      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-mixed-"));
+      const mixed = await runCli(["check", `${state.url}404`, state.url], cwd);
+      const saved: unknown = JSON.parse(
+        readFileSync(path.join(cwd, ".pomitka", "last.json"), "utf-8")
+      );
+
+      expect([
+        mixed.code,
+        Array.isArray(saved) ? saved.length : 0,
+      ]).toStrictEqual([3, 2]);
+
+      expect(mixed.stdout).toContain("✗ couldn't load /404: http 404\n");
+      expect(mixed.stdout).toContain("✗ contrast");
+      expect(mixed.stdout).toMatch(/2 certain issues, 2 urls, 1 failed\n$/u);
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "prints one json document with the status of each url",
+    async () => {
+      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-json-"));
+      const checked = await runCli(
+        ["check", "--json", "--limit", "1", `${state.url}404`, state.url],
+        cwd
+      );
+      const doc = JSON.parse(checked.stdout) as {
+        complete: boolean;
+        exit: number;
+        reports: { status: string; truncated?: boolean; error?: unknown }[];
+        scheme: string;
+      };
+
+      expect({
+        complete: doc.complete,
+        exit: doc.exit,
+        scheme: doc.scheme,
+        statuses: doc.reports.map((report) => report.status),
+        truncated: doc.reports[1]?.truncated,
+      }).toStrictEqual({
+        complete: false,
+        exit: 3,
+        scheme: "light",
+        statuses: ["failed", "ok"],
+        truncated: true,
+      });
+
+      expect(checked.code).toBe(3);
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "exits 0 quietly when stdout closes early",
+    async () => {
+      const closed = await runCli(["check", state.url], state.cwd, {
+        closeStdout: true,
+      });
+
+      expect(closed.code).toBe(0);
+      expect(closed.stderr).not.toContain("EPIPE");
     },
     TIMEOUT_MS
   );
@@ -149,7 +265,7 @@ describe("pomitka cli", () => {
 
       const hidden = await runCli(["verify"], state.cwd);
       const rechecked = await runCli(["check", state.url], state.cwd);
-      const again = await runCli(["verify"], state.cwd);
+      const again = await runCli(["verify", "--json"], state.cwd);
 
       state.html = FIXED;
 
@@ -167,12 +283,51 @@ describe("pomitka cli", () => {
         /hidden with aria-hidden="true"[\s\S]*hidden with aria-hidden="true"/u
       );
 
-      expect(again.stdout).toContain("hidden 1");
-      expect(fixed.stdout).toContain("fixed 1");
-      expect(fixed.stdout).not.toContain("hidden 1");
+      expect({
+        fixed: [
+          fixed.stdout.includes("fixed 1"),
+          fixed.stdout.includes("hidden 1"),
+        ],
+        json: (JSON.parse(again.stdout) as { hidden: unknown[] }).hidden.length,
+        summary: rechecked.stdout.includes("1 hidden instead of fixed"),
+      }).toStrictEqual({ fixed: [true, false], json: 1, summary: true });
     },
     TIMEOUT_MS
   );
+});
+
+describe("pomitka cli without a page", () => {
+  it("refuses a missing CHROME_PATH with exit 4", async () => {
+    const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-chrome-"));
+    const text = await runCli(["check", "http://127.0.0.1:9/"], cwd, {
+      env: { CHROME_PATH: "/nope/chrome" },
+    });
+    const json = await runCli(["check", "--json", "http://127.0.0.1:9/"], cwd, {
+      env: { CHROME_PATH: "/nope/chrome" },
+    });
+
+    expect([text.code, json.code]).toStrictEqual([4, 4]);
+    expect(text.stderr).toContain("✗ can't use CHROME_PATH=/nope/chrome");
+    expect(json.stdout).toBe("");
+
+    expect(JSON.parse(json.stderr)).toMatchObject({
+      error: { reason: "no_browser" },
+    });
+  });
+
+  it("does not apply init without --yes in a pipe", async () => {
+    const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-init-"));
+    const result = await runCli(["init", "--no-install"], cwd);
+
+    expect(result.code).toBe(2);
+    expect(result.stdout).toBe("");
+
+    expect(result.stderr).toContain(
+      "✗ can't apply without --yes in non-interactive mode.\nnext: npx pomitka init --no-install --yes\n"
+    );
+
+    expect(existsSync(path.join(cwd, "pomitka.config.json"))).toBeFalsy();
+  });
 });
 
 const INNER = page("<button></button>");
@@ -214,10 +369,11 @@ describe("pomitka cli with frames", () => {
           ["check", "--json", `http://127.0.0.1:${outer.port}/`],
           mkdtempSync(path.join(tmpdir(), "pomitka-frames-"))
         );
-        const [report] = JSON.parse(checked.stdout) as {
-          issues: { rule: string; frame?: string }[];
-        }[];
-        const frames = (report?.issues ?? [])
+        const { reports } = JSON.parse(checked.stdout) as {
+          reports: { issues: { rule: string; frame?: string }[] }[];
+        };
+        const issues = reports[0]?.issues ?? [];
+        const frames = issues
           .filter((issue) => issue.rule === "name")
           .map((issue) => new URL(issue.frame ?? "about:blank").host)
           .toSorted();
@@ -228,9 +384,7 @@ describe("pomitka cli with frames", () => {
         ]);
 
         expect(
-          (report?.issues ?? []).filter((issue) =>
-            String(issue.frame).endsWith("/bare")
-          )
+          issues.filter((issue) => String(issue.frame).endsWith("/bare"))
         ).toStrictEqual([]);
       } finally {
         await Promise.all(
