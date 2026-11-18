@@ -1,4 +1,4 @@
-import { accessibleName } from "../core/accname";
+import { accessibleName, labelsOf } from "../core/accname";
 import { describe, isAriaHidden } from "../core/dom";
 import type {
   Evidence,
@@ -42,9 +42,7 @@ const labelledbyText = (el: Element, ctx: RuleContext): boolean =>
     });
 
 const labelText = (el: HTMLInputElement | HTMLTextAreaElement): boolean =>
-  [...(el.labels ?? [])].some(
-    (label) => (label.textContent ?? "").trim() !== ""
-  );
+  labelsOf(el).some((label) => (label.textContent ?? "").trim() !== "");
 
 const sourceOf = (
   el: HTMLInputElement | HTMLTextAreaElement,

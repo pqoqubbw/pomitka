@@ -1,11 +1,14 @@
 import { textOf, describe, isRendered } from "../core/dom";
+import { createSlicer } from "../core/schedule";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
 type State = { since: number; reported: boolean };
 
 const RULE_ID = "skip-link-target";
 
-const TICK_MS = 500;
+const MUTATION_MS = 250;
+
+const FIRST_TICK_MS = 500;
 
 const LATE_MS = 2000;
 
@@ -25,7 +28,19 @@ const SCRIPTED_ATTRS = [
   "data-bs-target",
 ];
 
-const fragmentOf = (link: HTMLAnchorElement): string | null => {
+const WATCHED_ATTRS = [
+  "href",
+  "id",
+  "name",
+  "role",
+  "class",
+  "style",
+  "hidden",
+  "open",
+  ...SCRIPTED_ATTRS,
+];
+
+const fragmentOf = (link: Element): string | null => {
   const raw = link.getAttribute("href")?.trim() ?? "";
 
   if (!raw.startsWith("#")) {
@@ -58,9 +73,40 @@ const scripted = (link: Element): boolean =>
   SCRIPTED_ROLES.has(link.getAttribute("role")?.trim().toLowerCase() ?? "") ||
   SCRIPTED_ATTRS.some((attr) => link.hasAttribute(attr));
 
+const isHashLink = (node: Element): boolean =>
+  node.localName === "a" && (node.getAttribute("href") ?? "").startsWith("#");
+
+const namesIn = (
+  names: Map<Node, Set<string>>,
+  scope: Document | ShadowRoot
+): Set<string> => {
+  let known = names.get(scope);
+
+  if (!known) {
+    known = new Set();
+
+    for (const anchor of scope.querySelectorAll("a[name]")) {
+      known.add(anchor.getAttribute("name") ?? "");
+    }
+
+    names.set(scope, known);
+  }
+
+  return known;
+};
+
 const watch = (ctx: LiveContext): (() => void) => {
-  const states = new Map<HTMLAnchorElement, State>();
+  const states = new Map<Element, State>();
   const handled = new WeakSet<Element>();
+  const links = new Set<Element>();
+  const slicer = createSlicer();
+  const run = {
+    again: false,
+    collected: false,
+    running: false,
+    stopped: false,
+  };
+  const timers = { late: 0, tick: 0 };
   const loadedAt = {
     at:
       ctx.doc.readyState === "complete"
@@ -68,17 +114,55 @@ const watch = (ctx: LiveContext): (() => void) => {
         : Number.POSITIVE_INFINITY,
   };
 
-  const exists = (link: HTMLAnchorElement, fragment: string): boolean => {
+  const collect = (node: Node): void => {
+    if (!(node instanceof Element)) {
+      return;
+    }
+
+    if (isHashLink(node)) {
+      links.add(node);
+    }
+
+    if (node.firstElementChild) {
+      for (const link of node.querySelectorAll('a[href^="#"]')) {
+        links.add(link);
+      }
+    }
+  };
+
+  const collectAll = async (): Promise<void> => {
+    const anchors = ctx.doc.getElementsByTagName("a");
+
+    slicer.restart();
+
+    for (const anchor of anchors) {
+      if (isHashLink(anchor)) {
+        links.add(anchor);
+      }
+
+      if (slicer.due()) {
+        await slicer.pause();
+
+        if (run.stopped) {
+          return;
+        }
+      }
+    }
+
+    run.collected = true;
+  };
+
+  const exists = (
+    link: Element,
+    fragment: string,
+    names: Map<Node, Set<string>>
+  ): boolean => {
     const root = link.getRootNode();
     const scope =
       root instanceof Document || root instanceof ShadowRoot ? root : ctx.doc;
 
     for (const id of new Set([fragment, decode(fragment)])) {
-      if (ctx.byId(link, id) !== null) {
-        return true;
-      }
-
-      if (scope.querySelector(`a[name="${CSS.escape(id)}"]`) !== null) {
+      if (ctx.byId(link, id) !== null || namesIn(names, scope).has(id)) {
         return true;
       }
     }
@@ -86,7 +170,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     return false;
   };
 
-  const clear = (link: HTMLAnchorElement, state: State): void => {
+  const clear = (link: Element, state: State): void => {
     if (state.reported) {
       ctx.report(link, RULE_ID, null);
     }
@@ -94,49 +178,102 @@ const watch = (ctx: LiveContext): (() => void) => {
     states.delete(link);
   };
 
-  const tick = (): void => {
-    const now = performance.now();
-    const seen = new Set<HTMLAnchorElement>();
+  const visit = (
+    link: Element,
+    now: number,
+    seen: Set<Element>,
+    names: Map<Node, Set<string>>
+  ): void => {
+    if (!link.isConnected || !isHashLink(link)) {
+      links.delete(link);
 
-    for (const link of ctx.doc.querySelectorAll<HTMLAnchorElement>(
-      'a[href^="#"]'
-    )) {
-      const fragment = fragmentOf(link);
+      return;
+    }
 
-      if (
-        fragment === null ||
-        ctx.isOwn(link) ||
-        handled.has(link) ||
-        scripted(link) ||
-        !isRendered(link) ||
-        exists(link, fragment)
-      ) {
-        continue;
+    const fragment = fragmentOf(link);
+
+    if (
+      fragment === null ||
+      ctx.isOwn(link) ||
+      handled.has(link) ||
+      scripted(link) ||
+      !isRendered(link) ||
+      exists(link, fragment, names)
+    ) {
+      return;
+    }
+
+    seen.add(link);
+
+    const state = states.get(link) ?? { reported: false, since: now };
+
+    states.set(link, state);
+
+    if (
+      !state.reported &&
+      now - state.since >= LATE_MS &&
+      now - loadedAt.at >= LATE_MS
+    ) {
+      state.reported = true;
+
+      ctx.report(link, RULE_ID, {
+        data: {
+          fragment: decode(fragment),
+          text: textOf(link),
+          where: describe(link),
+        },
+        reason: "no element on the page has this id",
+        rule: RULE_ID,
+        tier: "review",
+      });
+    }
+  };
+
+  const later = (now: number): void => {
+    let wait = Number.POSITIVE_INFINITY;
+
+    for (const state of states.values()) {
+      if (!state.reported) {
+        wait = Math.min(
+          wait,
+          Math.max(state.since, loadedAt.at) + LATE_MS - now
+        );
       }
+    }
 
-      seen.add(link);
+    if (Number.isFinite(wait)) {
+      ctx.win.clearTimeout(timers.late);
 
-      const state = states.get(link) ?? { reported: false, since: now };
+      timers.late = ctx.win.setTimeout(
+        () => {
+          request(0);
+        },
+        Math.max(0, wait) + 1
+      );
+    }
+  };
 
-      states.set(link, state);
+  const tick = async (): Promise<void> => {
+    if (!run.collected) {
+      await collectAll();
+    }
 
-      if (
-        !state.reported &&
-        now - state.since >= LATE_MS &&
-        now - loadedAt.at >= LATE_MS
-      ) {
-        state.reported = true;
+    const now = performance.now();
+    const seen = new Set<Element>();
+    const names = new Map<Node, Set<string>>();
 
-        ctx.report(link, RULE_ID, {
-          data: {
-            fragment: decode(fragment),
-            text: textOf(link),
-            where: describe(link),
-          },
-          reason: "no element on the page has this id",
-          rule: RULE_ID,
-          tier: "review",
-        });
+    slicer.restart();
+
+    for (const link of links) {
+      visit(link, now, seen, names);
+
+      if (slicer.due()) {
+        await slicer.pause();
+        names.clear();
+
+        if (run.stopped) {
+          return;
+        }
       }
     }
 
@@ -145,7 +282,60 @@ const watch = (ctx: LiveContext): (() => void) => {
         clear(link, state);
       }
     }
+
+    later(now);
   };
+
+  const fire = async (): Promise<void> => {
+    timers.tick = 0;
+
+    if (run.running) {
+      run.again = true;
+
+      return;
+    }
+
+    run.running = true;
+
+    try {
+      await tick();
+    } finally {
+      run.running = false;
+    }
+
+    if (run.again && !run.stopped) {
+      run.again = false;
+      request(MUTATION_MS);
+    }
+  };
+
+  const request = (delay: number): void => {
+    if (run.stopped || timers.tick !== 0) {
+      return;
+    }
+
+    timers.tick = ctx.win.setTimeout(() => {
+      void fire();
+    }, delay);
+  };
+
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === "childList") {
+        for (const node of record.addedNodes) {
+          collect(node);
+        }
+      } else if (
+        record.attributeName === "href" &&
+        record.target instanceof Element &&
+        isHashLink(record.target)
+      ) {
+        links.add(record.target);
+      }
+    }
+
+    request(MUTATION_MS);
+  });
 
   const onClick = (event: Event): void => {
     const link =
@@ -158,25 +348,42 @@ const watch = (ctx: LiveContext): (() => void) => {
     ctx.win.setTimeout(() => {
       if (event.defaultPrevented) {
         handled.add(link);
-        tick();
+        request(0);
       }
     }, 0);
   };
 
-  const onLoad = (): void => {
-    loadedAt.at = performance.now();
+  const onChange = (): void => {
+    request(0);
   };
 
-  const timer = ctx.win.setInterval(tick, TICK_MS);
+  const onLoad = (): void => {
+    loadedAt.at = performance.now();
+    request(0);
+  };
+
+  observer.observe(ctx.doc, {
+    attributeFilter: WATCHED_ATTRS,
+    attributes: true,
+    childList: true,
+    subtree: true,
+  });
 
   ctx.win.addEventListener("load", onLoad, { once: true });
+  ctx.win.addEventListener("hashchange", onChange);
   ctx.doc.addEventListener("click", onClick, { capture: true });
+  request(FIRST_TICK_MS);
 
   return () => {
-    ctx.win.clearInterval(timer);
+    run.stopped = true;
+    observer.disconnect();
+    ctx.win.clearTimeout(timers.tick);
+    ctx.win.clearTimeout(timers.late);
     ctx.win.removeEventListener("load", onLoad);
+    ctx.win.removeEventListener("hashchange", onChange);
     ctx.doc.removeEventListener("click", onClick, { capture: true });
     states.clear();
+    links.clear();
   };
 };
 

@@ -64,6 +64,10 @@ type Rule = {
   meta: RuleMeta;
   scope: "element" | "document" | "page" | "live";
   check?: (el: Element, ctx: RuleContext) => RuleResult;
+  steps?: (
+    root: Element,
+    ctx: RuleContext
+  ) => Generator<undefined, Finding[], undefined>;
   watch?: (ctx: LiveContext) => () => void;
   confirm?: (el: Element, ctx: RuleContext) => boolean | null;
   headline?: (issue: Issue) => string;

@@ -1,7 +1,8 @@
 import { NAME_FROM_CONTENT, roleOf } from "./aria";
 import { isAriaHidden, isRendered } from "./dom";
+import { epochMemo, inEpoch, indexIn } from "./epoch";
 
-type NameState = { unsure: boolean; visited: Set<Node> };
+type NameState = { unsure: boolean; visited: Set<Node>; depth: number };
 
 type NameResult = { name: string; unsure: boolean };
 
@@ -17,6 +18,8 @@ type Labelled = Element & { labels?: NodeListOf<HTMLLabelElement> | null };
 type IdRoot = Node & {
   getElementById?: (id: string) => HTMLElement | null;
 };
+
+const MAX_DEPTH = 200;
 
 const EMBEDDED_CONTROLS = new Set([
   "textbox",
@@ -39,6 +42,71 @@ const LABELLED_TAGS: ReadonlySet<string> = new Set([
 ]);
 
 const isLabelled = (el: Element): el is Labelled => "labels" in el;
+
+const forLabels = (
+  root: Document | ShadowRoot,
+  id: string
+): HTMLLabelElement[] =>
+  indexIn("accname:labels", root, () => {
+    const index = new Map<string, HTMLLabelElement[]>();
+
+    for (const label of root.querySelectorAll<HTMLLabelElement>("label[for]")) {
+      const list = index.get(label.htmlFor);
+
+      if (list) {
+        list.push(label);
+      } else {
+        index.set(label.htmlFor, [label]);
+      }
+    }
+
+    return index;
+  }).get(id) ?? [];
+
+const inTreeOrder = (a: Node, b: Node): number =>
+  Math.floor(a.compareDocumentPosition(b) / Node.DOCUMENT_POSITION_FOLLOWING) %
+    2 ===
+  1
+    ? -1
+    : 1;
+
+const labelsOf = (el: Element): HTMLLabelElement[] => {
+  if (!isLabelled(el)) {
+    return [];
+  }
+
+  const root = el.getRootNode();
+
+  if (
+    !inEpoch() ||
+    !el.isConnected ||
+    !(root instanceof Document || root instanceof ShadowRoot)
+  ) {
+    return [...(el.labels ?? [])];
+  }
+
+  const found: HTMLLabelElement[] = [];
+
+  for (
+    let label = el.parentElement?.closest("label") ?? null;
+    label;
+    label = label.parentElement?.closest("label") ?? null
+  ) {
+    if (label.control === el) {
+      found.push(label);
+    }
+  }
+
+  if (el.id !== "") {
+    for (const label of forLabels(root, el.id)) {
+      if (label.control === el && !found.includes(label)) {
+        found.push(label);
+      }
+    }
+  }
+
+  return found.length > 1 ? found.toSorted(inTreeOrder) : found;
+};
 
 const isInputLike = (el: Element): el is HTMLInputElement => "type" in el;
 
@@ -127,13 +195,13 @@ const childNodesOf = (el: Element, state: NameState): Node[] => {
 };
 
 const labelsName = (el: Element, state: NameState, walk: Walk): string => {
-  const labels = isLabelled(el) ? el.labels : undefined;
+  const labels = labelsOf(el);
 
-  if (labels === undefined || labels === null || labels.length === 0) {
+  if (labels.length === 0) {
     return "";
   }
 
-  return [...labels].map((label) => walk(label, state, true, true)).join(" ");
+  return labels.map((label) => walk(label, state, true, true)).join(" ");
 };
 
 const buttonName = (
@@ -254,7 +322,7 @@ const contentName = (
 const lookupById = (root: Node, id: string): Element | null => {
   const found = isIdRoot(root) ? root.getElementById?.(id) : undefined;
 
-  return found ?? document.querySelector(`#${CSS.escape(id)}`);
+  return found ?? document.getElementById(id);
 };
 
 const labelledbyName = (el: Element, state: NameState, walk: Walk): string => {
@@ -289,7 +357,7 @@ const fallbackName = (el: Element): string => {
   return "";
 };
 
-const compute = (
+const computeIn = (
   el: Element,
   state: NameState,
   inTraversal: boolean,
@@ -344,12 +412,40 @@ const compute = (
   return fallbackName(el);
 };
 
-const accessibleName = (el: Element): NameResult => {
-  const state: NameState = { unsure: false, visited: new Set() };
-  const name = compute(el, state, false, false).replaceAll(/\s+/gu, " ").trim();
+const compute: Walk = (el, state, inTraversal, inLabelledby) => {
+  if (state.depth >= MAX_DEPTH) {
+    state.unsure = true;
 
-  return { name, unsure: state.unsure };
+    return "";
+  }
+
+  state.depth += 1;
+
+  const text = computeIn(el, state, inTraversal, inLabelledby);
+
+  state.depth -= 1;
+
+  return text;
+};
+
+const accessibleName = (el: Element): NameResult => {
+  const names = inEpoch()
+    ? epochMemo("accname:names", () => new Map<Element, NameResult>())
+    : null;
+  const known = names?.get(el);
+
+  if (known) {
+    return known;
+  }
+
+  const state: NameState = { depth: 0, unsure: false, visited: new Set() };
+  const name = compute(el, state, false, false).replaceAll(/\s+/gu, " ").trim();
+  const result = { name, unsure: state.unsure };
+
+  names?.set(el, result);
+
+  return result;
 };
 
 export type { NameResult };
-export { accessibleName };
+export { accessibleName, labelsOf };

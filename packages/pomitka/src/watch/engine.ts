@@ -1,5 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { isRendered, textOf } from "../core/dom";
+import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
+import { createSlicer } from "../core/schedule";
 import type {
   Change,
   Finding,
@@ -46,12 +48,17 @@ type Trigger = { verb: string; el: Element | null; priority: number };
 
 type Confirmation = { el: Element; key: string; rule: Rule };
 
+type Removal = { parent: Node; next: Node | null; stamp: number };
+
+type Scope = Element | ShadowRoot;
+
 const QUIET_MS = 150;
 const MAX_WAIT_MS = 1000;
 const ANIMATION_POLL_MS = 50;
 const HOVER_AFTER_SCROLL_MS = 200;
 const RESIZE_MS = 200;
-const SLICE_MS = 5;
+const PAGE_RETRIES = 2;
+const CONFIRM_WEIGHT = 32;
 const TIMELINE_CAP = 120;
 const TRIGGER_TEXT = 24;
 const FIRST_PRIORITY = 5;
@@ -106,36 +113,20 @@ const EDITABLE = /^(?:input|textarea|select)$/u;
 
 const EMPTY_TRIGGER: Trigger = { el: null, priority: 0, verb: "" };
 
+const REF_ATTRS = ["aria-labelledby", "aria-describedby", "for"] as const;
+
+const CV_EVENT = "contentvisibilityautostatechange";
+
+const SKIPPED_OPTIONS = {
+  checkVisibilityCSS: true,
+  visibilityProperty: true,
+} as CheckVisibilityOptions;
+
+const CHANGED_REASON = "the page changed while it was measured";
+
 const wait = async (ms: number): Promise<void> => {
   await new Promise((resolve) => {
     setTimeout(resolve, ms);
-  });
-};
-
-const yieldTask = async (): Promise<void> => {
-  const { scheduler } = globalThis as {
-    scheduler?: { yield?: () => Promise<void> };
-  };
-
-  if (scheduler?.yield) {
-    await scheduler.yield();
-
-    return;
-  }
-
-  await new Promise<void>((resolve) => {
-    const channel = new MessageChannel();
-
-    channel.port1.addEventListener(
-      "message",
-      () => {
-        resolve();
-      },
-      { once: true }
-    );
-
-    channel.port1.start();
-    channel.port2.postMessage(null);
   });
 };
 
@@ -287,9 +278,13 @@ const isShown = (entry: IntersectionObserverEntry): boolean => {
 const byIdIn = (el: Element, id: string): Element | null => {
   const scope = el.getRootNode();
 
-  return scope instanceof Document || scope instanceof ShadowRoot
+  if (!(scope instanceof Document || scope instanceof ShadowRoot)) {
+    return null;
+  }
+
+  return document.compatMode === "BackCompat"
     ? scope.querySelector(`#${CSS.escape(id)}`)
-    : null;
+    : scope.getElementById(id);
 };
 
 const SHADOW_REASON =
@@ -330,6 +325,41 @@ const elementOfNode = (node: Node): Element | null => {
   return node instanceof ShadowRoot ? node.host : node.parentElement;
 };
 
+const following = (node: Element, scope: Scope): Element | null => {
+  for (
+    let up: Element | null = node;
+    up && up !== scope;
+    up = up.parentElement
+  ) {
+    const next = up.nextElementSibling;
+
+    if (next) {
+      return next;
+    }
+  }
+
+  return null;
+};
+
+const firstElement = (node: Node | null): Element | null => {
+  let at = node;
+
+  while (at && !(at instanceof Element)) {
+    at = at.nextSibling;
+  }
+
+  return at;
+};
+
+const isSkipped = (el: Element): boolean =>
+  el.isConnected && el.checkVisibility(SKIPPED_OPTIONS);
+
+const hostOf = (scope: Scope): Element =>
+  scope instanceof ShadowRoot ? scope.host : scope;
+
+const tokensOf = (el: Element, name: string): string[] =>
+  (el.getAttribute(name) ?? "").trim().split(/\s+/u);
+
 const shadowSafe = (rule: Rule, el: Element, finding: Finding): Finding =>
   finding.tier === "certain" && rule.meta.shadow !== true && inShadow(el)
     ? { ...finding, reason: SHADOW_REASON, tier: "review" }
@@ -366,6 +396,11 @@ const createEngine = (options: EngineOptions): Engine => {
   const touchedIds = new Set<string>();
   const passthrough = new Set<Element>();
   const broken = new Set<string>();
+  const refs = new Map<string, Set<Element>>();
+  const removedAt = new WeakMap<Node, Removal>();
+  const cvContainers = new WeakSet<Element>();
+  const slicer = createSlicer();
+  const cvEvents = `on${CV_EVENT}` in HTMLElement.prototype;
   const passMemo = new Map<string, unknown>();
   const sliceMemo = new Map<string, unknown>();
   const ignoreSelector = ignore.join(", ");
@@ -384,6 +419,9 @@ const createEngine = (options: EngineOptions): Engine => {
   let resizeTimer = 0;
   let watchFrame = 0;
   let changeId = 1;
+  let mutations = 0;
+  let removals = 0;
+  let pageAborts = 0;
   let trigger: Trigger = {
     el: null,
     priority: FIRST_PRIORITY,
@@ -571,11 +609,6 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const ignoreFilter = (node: Node): number =>
-    node instanceof Element && node.matches(ignoreSelector)
-      ? NodeFilter.FILTER_REJECT
-      : NodeFilter.FILTER_ACCEPT;
-
   const shadowOf = (el: Element): ShadowRoot | null => {
     if (isOwn(el)) {
       return null;
@@ -595,8 +628,87 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const registerRefs = (el: Element): void => {
+    for (const name of REF_ATTRS) {
+      if (el.hasAttribute(name)) {
+        for (const id of tokensOf(el, name)) {
+          if (id !== "") {
+            const set = refs.get(id);
+
+            if (set) {
+              set.add(el);
+            } else {
+              refs.set(id, new Set([el]));
+            }
+          }
+        }
+      }
+    }
+  };
+
+  const outermostRemoved = (
+    node: Element,
+    scope: Scope,
+    since: number
+  ): Node | null => {
+    let found: Node | null = null;
+
+    for (let up: Node | null = node; up && up !== scope; up = up.parentNode) {
+      if ((removedAt.get(up)?.stamp ?? 0) > since) {
+        found = up;
+      }
+    }
+
+    return found;
+  };
+
+  const resume = (
+    node: Element,
+    scope: Scope,
+    since: number
+  ): Element | null => {
+    const removed = outermostRemoved(node, scope, since);
+
+    if (removed === null) {
+      if (node.isConnected && scope.contains(node)) {
+        return node.firstElementChild ?? following(node, scope);
+      }
+
+      markDirty(hostOf(scope));
+
+      return null;
+    }
+
+    const record = removedAt.get(removed);
+    const parent = record?.parent ?? null;
+    const next = firstElement(record?.next ?? null);
+
+    if (
+      next &&
+      next.isConnected &&
+      next.parentNode === parent &&
+      scope.contains(next)
+    ) {
+      return next;
+    }
+
+    if (
+      parent instanceof Element &&
+      parent.isConnected &&
+      scope.contains(parent)
+    ) {
+      markDirty(parent);
+
+      return parent === scope ? null : following(parent, scope);
+    }
+
+    markDirty(hostOf(scope));
+
+    return null;
+  };
+
   const walkScope = function* walkScope(
-    scope: Element | ShadowRoot,
+    scope: Scope,
     seen: Set<Element>
   ): Generator<Element> {
     if (scope instanceof Element) {
@@ -608,33 +720,41 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     }
 
-    const walker = document.createTreeWalker(
-      scope,
-      NodeFilter.SHOW_ELEMENT,
-      ignoreSelector === "" ? null : { acceptNode: ignoreFilter }
-    );
+    let node = scope.firstElementChild;
 
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (node instanceof Element && !seen.has(node)) {
-        seen.add(node);
-        yield node;
+    while (node) {
+      if (ignoreSelector !== "" && node.matches(ignoreSelector)) {
+        node = following(node, scope);
 
-        const shadow = shadowOf(node);
-
-        if (shadow) {
-          bareHosts.delete(node);
-          watchShadow(shadow);
-          yield* walkScope(shadow, seen);
-        } else if (node.localName.includes("-") && !isOwn(node)) {
-          bareHosts.add(node);
-        }
+        continue;
       }
 
-      if (!walker.currentNode.isConnected) {
-        full = true;
+      if (seen.has(node)) {
+        node = node.firstElementChild ?? following(node, scope);
 
-        return;
+        continue;
       }
+
+      const stamp = removals;
+
+      seen.add(node);
+      registerRefs(node);
+      yield node;
+
+      const shadow = shadowOf(node);
+
+      if (shadow) {
+        bareHosts.delete(node);
+        watchShadow(shadow);
+        yield* walkScope(shadow, seen);
+      } else if (node.localName.includes("-") && !isOwn(node)) {
+        bareHosts.add(node);
+      }
+
+      node =
+        removals === stamp
+          ? (node.firstElementChild ?? following(node, scope))
+          : resume(node, scope, stamp);
     }
   };
 
@@ -647,6 +767,7 @@ const createEngine = (options: EngineOptions): Engine => {
     for (const scope of scopes) {
       if (!ignored(scope) && !seen.has(scope)) {
         seen.add(scope);
+        registerRefs(scope);
         yield scope;
         yield* walkScope(scope, seen);
       }
@@ -655,6 +776,7 @@ const createEngine = (options: EngineOptions): Engine => {
     for (const el of singles) {
       if (!ignored(el) && !seen.has(el)) {
         seen.add(el);
+        registerRefs(el);
         yield el;
       }
     }
@@ -675,12 +797,16 @@ const createEngine = (options: EngineOptions): Engine => {
   const scrolling = (): boolean =>
     !stopped && performance.now() - lastScroll < QUIET_MS;
 
-  const waitForQuiet = async (): Promise<void> => {
-    await yieldTask();
-
+  const waitForScroll = async (): Promise<void> => {
     while (scrolling()) {
       await wait(QUIET_MS);
     }
+  };
+
+  const pauseWork = async (): Promise<void> => {
+    await slicer.pause();
+    await waitForScroll();
+    sliceMemo.clear();
   };
 
   const keep = (key: string, finding: Finding): boolean => {
@@ -715,8 +841,12 @@ const createEngine = (options: EngineOptions): Engine => {
     draft: Map<string, Issue>,
     confirmations: Confirmation[]
   ): Promise<boolean> => {
+    await waitForScroll();
+
     for (const { el, key, rule } of confirmations) {
-      await waitForQuiet();
+      if (slicer.due(CONFIRM_WEIGHT)) {
+        await pauseWork();
+      }
 
       if (stopped) {
         return false;
@@ -727,8 +857,6 @@ const createEngine = (options: EngineOptions): Engine => {
       if (issue && !el.isConnected) {
         draft.delete(key);
       } else if (issue) {
-        sliceMemo.clear();
-
         const result = confirmWith(rule, el);
         const { confirm: _confirm, ...rest } = issue;
 
@@ -794,6 +922,14 @@ const createEngine = (options: EngineOptions): Engine => {
   const markPassthrough = (el: Element): void => {
     const style = getComputedStyle(el);
 
+    if (style.contentVisibility === "auto" && !cvContainers.has(el)) {
+      cvContainers.add(el);
+
+      if (!cvEvents) {
+        cvFallback.observe(el);
+      }
+    }
+
     if (
       style.pointerEvents === "none" &&
       (style.position === "absolute" || style.position === "fixed")
@@ -811,7 +947,6 @@ const createEngine = (options: EngineOptions): Engine => {
     const elementKeys = new Map<Element, string[]>();
     const rules = active("element");
     let checked = 0;
-    let sliceStart = performance.now();
 
     for (const [key, issue] of draft) {
       if (catalog.get(issue.rule)?.scope === "element") {
@@ -820,14 +955,19 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     for (const el of elements) {
-      for (const key of elementKeys.get(el) ?? []) {
-        draft.delete(key);
+      const rendered =
+        el.isConnected && !SKIP.has(el.localName) && isRendered(el);
+
+      if (rendered || !isSkipped(el)) {
+        for (const key of elementKeys.get(el) ?? []) {
+          draft.delete(key);
+        }
+
+        pending.delete(el);
+        passthrough.delete(el);
       }
 
-      pending.delete(el);
-      passthrough.delete(el);
-
-      if (el.isConnected && !SKIP.has(el.localName) && isRendered(el)) {
+      if (rendered) {
         markPassthrough(el);
 
         for (const rule of rules) {
@@ -840,45 +980,116 @@ const createEngine = (options: EngineOptions): Engine => {
       order.set(el, checked);
       checked += 1;
 
-      if (performance.now() - sliceStart > SLICE_MS) {
+      if (slicer.due()) {
         stats.checked = checked;
-        await waitForQuiet();
+        await pauseWork();
 
         if (stopped) {
           return null;
         }
-
-        sliceMemo.clear();
-        sliceStart = performance.now();
       }
     }
 
     return checked;
   };
 
-  const checkPage = (draft: Map<string, Issue>): void => {
+  const changedSince = (epoch: number, since: number): boolean =>
+    mutations !== epoch || lastScroll > since;
+
+  const drive = async (
+    rule: Rule,
+    strict: boolean
+  ): Promise<Finding[] | null> => {
+    if (broken.has(rule.meta.id)) {
+      return [];
+    }
+
+    if (!rule.steps) {
+      return run(rule, root);
+    }
+
+    const epoch = mutations;
+    const since = performance.now();
+
+    try {
+      const steps = rule.steps(root, ctx);
+
+      for (let step = steps.next(); ; step = steps.next()) {
+        if (step.done === true) {
+          return step.value;
+        }
+
+        if (slicer.due()) {
+          await pauseWork();
+
+          if (stopped || (strict && changedSince(epoch, since))) {
+            steps.return([]);
+
+            return null;
+          }
+        }
+      }
+    } catch (error) {
+      broken.add(rule.meta.id);
+
+      fail(
+        `pomitka: rule ${rule.meta.id} failed and is turned off until reload`,
+        error,
+        rule.meta.id
+      );
+
+      return [];
+    }
+  };
+
+  const checkPage = async (draft: Map<string, Issue>): Promise<boolean> => {
+    const strict = pageAborts < PAGE_RETRIES;
+    const epoch = mutations;
+    const since = performance.now();
+    const found: { finding: Finding; el: Element }[] = [];
+
+    for (const rule of active("page")) {
+      const findings = await drive(rule, strict);
+
+      if (findings === null) {
+        pageAborts += stopped ? 0 : 1;
+
+        return false;
+      }
+
+      for (const { node, ...finding } of findings) {
+        found.push({ el: node ?? root, finding });
+      }
+    }
+
+    const shaken = changedSince(epoch, since);
+
+    pageAborts = 0;
+
     for (const [key, issue] of draft) {
       if (catalog.get(issue.rule)?.scope === "page") {
         draft.delete(key);
       }
     }
 
-    for (const rule of active("page")) {
-      for (const { node, ...finding } of run(rule, root)) {
-        const el = node ?? root;
+    for (const { el, finding } of found) {
+      if (!ignored(el)) {
+        const settledFinding: Finding =
+          shaken && finding.tier === "certain"
+            ? { ...finding, reason: CHANGED_REASON, tier: "review" }
+            : finding;
+        const key = keyOf(el, settledFinding);
 
-        if (!ignored(el)) {
-          const key = keyOf(el, finding);
-
-          draft.set(key, {
-            ...finding,
-            el,
-            first: issues.get(key)?.first ?? Date.now(),
-            key,
-          });
-        }
+        draft.set(key, {
+          ...settledFinding,
+          el,
+          first: issues.get(key)?.first ?? Date.now(),
+          key,
+        });
       }
     }
+
+    return true;
   };
 
   const checkDocument = (draft: Map<string, Issue>): void => {
@@ -1043,15 +1254,28 @@ const createEngine = (options: EngineOptions): Engine => {
     const singles = wasFull ? [] : [...shallow].filter(inside);
 
     for (const id of touchedIds) {
-      const escaped = CSS.escape(id);
+      const set = refs.get(id);
 
-      singles.push(
-        ...[
-          ...document.querySelectorAll(
-            `[aria-labelledby~="${escaped}"], [for="${escaped}"]`
-          ),
-        ].filter(inside)
-      );
+      for (const el of set ?? []) {
+        if (
+          el.isConnected &&
+          REF_ATTRS.some((name) => tokensOf(el, name).includes(id))
+        ) {
+          if (inside(el)) {
+            singles.push(el);
+          }
+        } else {
+          set?.delete(el);
+        }
+      }
+
+      if (set?.size === 0) {
+        refs.delete(id);
+      }
+    }
+
+    if (wasFull) {
+      refs.clear();
     }
 
     dirty.clear();
@@ -1089,11 +1313,16 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const flush = async (): Promise<void> => {
+    holdEpoch();
+
     try {
       await pass();
     } catch (error) {
       fail("pomitka: a pass failed", error);
     } finally {
+      releaseEpoch();
+      passMemo.clear();
+      sliceMemo.clear();
       running = false;
       stats.checking = false;
 
@@ -1131,14 +1360,20 @@ const createEngine = (options: EngineOptions): Engine => {
     geometry = false;
     trigger = EMPTY_TRIGGER;
 
+    slicer.restart();
+
     const checked = await checkElements(elements, order, draft, confirmations);
 
     if (checked === null || !(await confirmAll(draft, confirmations))) {
       return;
     }
 
-    if (runPage) {
-      checkPage(draft);
+    if (runPage && !(await checkPage(draft))) {
+      geometry = true;
+    }
+
+    if (stopped) {
+      return;
     }
 
     if (runDocument) {
@@ -1244,6 +1479,14 @@ const createEngine = (options: EngineOptions): Engine => {
     return true;
   };
 
+  const ownNode = (node: Node): boolean =>
+    node instanceof Element && isOwn(node);
+
+  const onlyOwn = (record: MutationRecord): boolean =>
+    record.type === "childList" &&
+    [...record.addedNodes].every(ownNode) &&
+    [...record.removedNodes].every(ownNode);
+
   const onRecord = (record: MutationRecord): void => {
     if (followBody(record)) {
       return;
@@ -1252,8 +1495,21 @@ const createEngine = (options: EngineOptions): Engine => {
     const node = record.target;
     const el = elementOfNode(node);
 
-    if (!el || isOwn(el)) {
+    if (!el || isOwn(el) || onlyOwn(record)) {
       return;
+    }
+
+    mutations += 1;
+    dropEpoch();
+
+    for (const removed of record.removedNodes) {
+      removals += 1;
+
+      removedAt.set(removed, {
+        next: record.nextSibling,
+        parent: record.target,
+        stamp: removals,
+      });
     }
 
     if (el.closest("head")) {
@@ -1267,14 +1523,16 @@ const createEngine = (options: EngineOptions): Engine => {
       markNameOwners(node);
 
       for (const added of record.addedNodes) {
-        if (added instanceof Element) {
+        if (added instanceof Element && !ignored(added)) {
           geometry = true;
           markDirty(added);
         }
       }
 
-      if (record.removedNodes.length > 0) {
-        geometry = true;
+      for (const removed of record.removedNodes) {
+        if (!(removed instanceof Element && ignored(removed))) {
+          geometry = true;
+        }
       }
     } else if (record.type === "characterData") {
       markShallow(el);
@@ -1320,6 +1578,39 @@ const createEngine = (options: EngineOptions): Engine => {
     },
     { threshold: VISIBLE_STEPS }
   );
+
+  const cvSeen = new WeakMap<Element, boolean>();
+
+  const cvFallback = new IntersectionObserver(
+    (entries) => {
+      for (const { isIntersecting, target: el } of entries) {
+        const before = cvSeen.get(el);
+
+        cvSeen.set(el, isIntersecting);
+
+        if (before === false && isIntersecting && !ignored(el)) {
+          setTrigger("", "scrolled into view");
+          markDirty(el);
+        }
+      }
+    },
+    { rootMargin: "50%" }
+  );
+
+  const onContentShown = (event: Event): void => {
+    const { target: el } = event;
+    const { skipped } = event as Event & { skipped?: boolean };
+
+    if (
+      el instanceof Element &&
+      skipped === false &&
+      cvContainers.has(el) &&
+      !ignored(el)
+    ) {
+      setTrigger("", "scrolled into view");
+      markDirty(el);
+    }
+  };
 
   const watchPending = (): void => {
     for (const el of observed) {
@@ -1465,6 +1756,7 @@ const createEngine = (options: EngineOptions): Engine => {
       ["animationend", onAnimationEnd, { capture: true }],
       ["load", onLoad, { capture: true }],
       ["error", onLoad, { capture: true }],
+      [CV_EVENT, onContentShown, { capture: true }],
     ];
 
   const startLive = (): void => {
@@ -1544,6 +1836,7 @@ const createEngine = (options: EngineOptions): Engine => {
     window.clearInterval(hostTimer);
     bareHosts.clear();
     visibility.disconnect();
+    cvFallback.disconnect();
     observed.clear();
     inView.clear();
     window.clearTimeout(scrollEndTimer);

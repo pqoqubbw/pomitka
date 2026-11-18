@@ -1,3 +1,4 @@
+import { labelsOf } from "../core/accname";
 import { explicitRole } from "../core/aria";
 import { describe, isInert, isRendered } from "../core/dom";
 import type {
@@ -8,8 +9,6 @@ import type {
   Rule,
   RuleContext,
 } from "../types";
-
-type Labelled = Element & { labels: NodeListOf<HTMLLabelElement> | null };
 
 const RULE_ID = "invalid-without-message";
 
@@ -59,10 +58,8 @@ const referenced = (el: Element, attr: string, ctx: RuleContext): boolean =>
       return target !== null && visibleText(target) !== "";
     });
 
-const hasLabels = (el: Element): el is Labelled => "labels" in el;
-
 const labelMentionsError = (el: Element, ctx: RuleContext): boolean => {
-  const labels = hasLabels(el) && el.labels ? [...el.labels] : [];
+  const labels = labelsOf(el);
   const labelledby = (el.getAttribute("aria-labelledby") ?? "")
     .trim()
     .split(/\s+/u)
