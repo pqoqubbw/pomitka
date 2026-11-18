@@ -195,6 +195,7 @@ const check = (el: Element): Finding | null => {
   const text = getComputedStyle(parent);
 
   if (
+    style.textDecorationLine !== "none" ||
     text.display.includes("flex") ||
     text.display.includes("grid") ||
     !paintedPlainly(text) ||

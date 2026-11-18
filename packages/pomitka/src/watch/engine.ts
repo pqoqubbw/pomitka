@@ -32,6 +32,7 @@ type EngineOptions = {
 };
 
 type Engine = {
+  flushNow: () => Promise<void>;
   issues: ReadonlyMap<string, Issue>;
   counts: () => Counts;
   timeline: Change[];
@@ -100,6 +101,8 @@ const IO_CAP = 10_000;
 const TRIGGER_TEXT = 24;
 const FIRST_PRIORITY = 5;
 const VISIBLE_SHARE = 0.5;
+const CATCH_UP_MS = 1000;
+const CATCH_UP_MAX_MS = 5000;
 const VISIBLE_STEPS = [0, 0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 1];
 
 const SUBTREE_ATTRS = new Set([
@@ -332,6 +335,27 @@ const firstElement = (node: Node | null): Element | null => {
   return at;
 };
 
+const neighbour = (node: Node | null, back: boolean): Element | null => {
+  if (node instanceof Element) {
+    return node;
+  }
+
+  if (node instanceof CharacterData) {
+    return back ? node.previousElementSibling : node.nextElementSibling;
+  }
+
+  return null;
+};
+
+const sameData = (a: Finding["data"], b: Finding["data"]): boolean => {
+  const left = Object.entries(a ?? {});
+
+  return (
+    left.length === Object.keys(b ?? {}).length &&
+    left.every(([key, value]) => b?.[key] === value)
+  );
+};
+
 const isSkipped = (el: Element): boolean =>
   el.isConnected && el.checkVisibility(SKIPPED_OPTIONS);
 
@@ -431,6 +455,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const shallow = new Set<Element>();
   const pending = new Set<Element>();
   const touchedIds = new Set<string>();
+  const damage = new Set<Element>();
   const passthrough = new Set<Element>();
   const broken = new Set<string>();
   const refs = new Map<string, Set<Element>>();
@@ -462,11 +487,17 @@ const createEngine = (options: EngineOptions): Engine => {
   let visits = 0;
   let groupStarts: number[] = [];
   let walkRestyle = false;
+  let noBox: Element | null = null;
   let restyle = false;
   let pageKeys = new Set<string>();
   let lastFull = 0;
   let changedSinceFull = false;
   let sweepTimer = 0;
+  let pageStale = false;
+  let waitingStale = false;
+  let syncing = false;
+  let staleSince = 0;
+  let staleLast = 0;
   let trigger: Trigger = {
     el: null,
     priority: FIRST_PRIORITY,
@@ -624,6 +655,12 @@ const createEngine = (options: EngineOptions): Engine => {
 
     const now = performance.now();
 
+    if (waitingStale) {
+      waitingStale = false;
+      window.clearTimeout(timer);
+      timer = 0;
+    }
+
     if (!timer && !running) {
       firstSignal = now;
       timer = window.setTimeout(settle, QUIET_MS);
@@ -635,6 +672,13 @@ const createEngine = (options: EngineOptions): Engine => {
   const markDirty = (el: Element | null): void => {
     if (el && !ignored(el)) {
       dirty.add(el);
+      schedule();
+    }
+  };
+
+  const addDamage = (el: Element | null): void => {
+    if (el && !ignored(el)) {
+      damage.add(el);
       schedule();
     }
   };
@@ -694,6 +738,10 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const registerRefs = (el: Element): void => {
+    if (!el.hasAttributes()) {
+      return;
+    }
+
     for (const name of REF_ATTRS) {
       if (el.hasAttribute(name)) {
         for (const id of tokensOf(el, name)) {
@@ -772,6 +820,40 @@ const createEngine = (options: EngineOptions): Engine => {
     return null;
   };
 
+  const holdsState = (el: Element): boolean =>
+    renderedBefore.has(el) ||
+    store.holds(el) ||
+    pending.has(el) ||
+    passthrough.has(el);
+
+  const leftovers = function* leftovers(top: Element): Generator<Element> {
+    const stack: Element[] = [];
+
+    const push = (from: Element): void => {
+      for (const child of shadowOf(from)?.children ?? []) {
+        stack.push(child);
+      }
+
+      for (const child of from.children) {
+        stack.push(child);
+      }
+    };
+
+    push(top);
+
+    while (stack.length > 0) {
+      const el = stack.pop();
+
+      if (el) {
+        if (holdsState(el)) {
+          yield el;
+        }
+
+        push(el);
+      }
+    }
+  };
+
   const walkScope = function* walkScope(
     scope: Scope,
     seen: Set<Element> | null
@@ -806,6 +888,14 @@ const createEngine = (options: EngineOptions): Engine => {
       registerRefs(node);
       visits += 1;
       yield node;
+
+      if (noBox === node && removals === stamp) {
+        noBox = null;
+        yield* leftovers(node);
+        node = following(node, scope);
+
+        continue;
+      }
 
       const shadow = shadowOf(node);
 
@@ -859,8 +949,14 @@ const createEngine = (options: EngineOptions): Engine => {
   const scrolling = (): boolean =>
     !stopped && performance.now() - lastScroll < QUIET_MS;
 
+  const due = (weight?: number): boolean => !syncing && slicer.due(weight);
+
+  const scrollBlocks = (): boolean => !syncing && scrolling();
+
+  const busy = (): boolean => running && !stopped;
+
   const waitForScroll = async (): Promise<void> => {
-    while (scrolling()) {
+    while (scrollBlocks()) {
       await wait(QUIET_MS);
     }
   };
@@ -906,7 +1002,7 @@ const createEngine = (options: EngineOptions): Engine => {
     await waitForScroll();
 
     for (const { el, key, rule } of confirmations) {
-      if (slicer.due(CONFIRM_WEIGHT)) {
+      if (due(CONFIRM_WEIGHT)) {
         await pauseWork();
       }
 
@@ -986,12 +1082,13 @@ const createEngine = (options: EngineOptions): Engine => {
   const markPassthrough = (el: Element): void => {
     const style = getComputedStyle(el);
 
-    if (style.contentVisibility === "auto" && !cvContainers.has(el)) {
+    if (
+      !cvEvents &&
+      style.contentVisibility === "auto" &&
+      !cvContainers.has(el)
+    ) {
       cvContainers.add(el);
-
-      if (!cvEvents) {
-        cvFallback.observe(el);
-      }
+      cvFallback.observe(el);
     }
 
     if (
@@ -1054,6 +1151,14 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     } else {
       renderedBefore.delete(el);
+
+      if (
+        el.isConnected &&
+        !SKIP.has(el.localName) &&
+        getComputedStyle(el).display === "none"
+      ) {
+        noBox = el;
+      }
     }
   };
 
@@ -1075,7 +1180,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
       work.checked += 1;
 
-      if (slicer.due()) {
+      if (due()) {
         stats.checked = work.checked;
         await pauseWork();
 
@@ -1165,7 +1270,7 @@ const createEngine = (options: EngineOptions): Engine => {
         checkOne(el, work, walkRestyle);
       }
 
-      if (slicer.due()) {
+      if (due()) {
         await pauseWork();
 
         if (stopped) {
@@ -1203,7 +1308,7 @@ const createEngine = (options: EngineOptions): Engine => {
           return step.value;
         }
 
-        if (slicer.due(step.value ?? 1)) {
+        if (due(step.value ?? 1)) {
           await pauseWork();
 
           if (stopped || (strict && changedSince(epoch, since))) {
@@ -1282,6 +1387,125 @@ const createEngine = (options: EngineOptions): Engine => {
     return true;
   };
 
+  const driveRegion = async (
+    rule: Rule,
+    changed: Element[],
+    removed: Node[]
+  ): Promise<{ findings: Finding[]; owners: readonly Element[] } | null> => {
+    if (broken.has(rule.meta.id) || !rule.region) {
+      return { findings: [], owners: [] };
+    }
+
+    try {
+      const steps = rule.region(changed, removed, ctx);
+
+      for (let step = steps.next(); ; step = steps.next()) {
+        if (step.done === true) {
+          return step.value;
+        }
+
+        if (due(step.value ?? 1)) {
+          await pauseWork();
+
+          if (stopped) {
+            steps.return(null);
+
+            return null;
+          }
+        }
+      }
+    } catch (error) {
+      broken.add(rule.meta.id);
+
+      fail(
+        `pomitka: rule ${rule.meta.id} failed and is turned off until reload`,
+        error,
+        rule.meta.id
+      );
+
+      return { findings: [], owners: [] };
+    }
+  };
+
+  const checkRegion = async (
+    draft: Draft,
+    changed: Element[],
+    removed: Node[]
+  ): Promise<boolean> => {
+    const rules = active("page");
+    const epoch = mutations;
+    const since = performance.now();
+
+    for (const rule of rules) {
+      const area = await driveRegion(rule, changed, removed);
+
+      if (area === null) {
+        return false;
+      }
+
+      const shaken = changedSince(epoch, since);
+
+      for (const owner of area.owners) {
+        for (const key of store.keysOf(owner) ?? []) {
+          if (store.get(key)?.rule === rule.meta.id) {
+            draft.set(key, null);
+            pageKeys.delete(key);
+          }
+        }
+      }
+
+      for (const { node, ...finding } of area.findings) {
+        const el = node ?? root;
+
+        if (!ignored(el)) {
+          const key = keyOf(el, finding);
+          const before = store.get(key);
+          const settledFinding: Finding =
+            finding.tier === "certain" &&
+            (shaken ||
+              before?.tier !== "certain" ||
+              !sameData(before.data, finding.data))
+              ? { ...finding, reason: CHANGED_REASON, tier: "review" }
+              : finding;
+
+          pageKeys.add(key);
+
+          draft.set(key, {
+            ...settledFinding,
+            el,
+            first: before?.first ?? Date.now(),
+            key,
+          });
+        }
+      }
+    }
+
+    if (rules.length > 0) {
+      const now = performance.now();
+
+      pageStale = true;
+      staleSince ||= now;
+      staleLast = now;
+    }
+
+    return true;
+  };
+
+  const catchUpDue = (): boolean => {
+    const now = performance.now();
+
+    return (
+      pageStale &&
+      (now >= staleSince + CATCH_UP_MAX_MS ||
+        (damage.size === 0 &&
+          removedRoots.length === 0 &&
+          now >= staleLast + CATCH_UP_MS))
+    );
+  };
+
+  const staleDueAt = (): number =>
+    Math.min(staleLast + CATCH_UP_MS, staleSince + CATCH_UP_MAX_MS);
+
   const checkDocument = (draft: Draft): void => {
     if (!whole()) {
       return;
@@ -1357,12 +1581,26 @@ const createEngine = (options: EngineOptions): Engine => {
     dirty.size > 0 ||
     shallow.size > 0 ||
     touchedIds.size > 0 ||
+    damage.size > 0 ||
+    pageStale ||
     removedRoots.length > 0 ||
     full ||
     restyle ||
     geometry ||
     liveUpdates.size > 0 ||
     documentDirty;
+
+  const onlyStale = (): boolean => {
+    const stale = pageStale;
+
+    pageStale = false;
+
+    const other = hasWork();
+
+    pageStale = stale;
+
+    return stale && !other;
+  };
 
   const publish = (
     work: PassWork,
@@ -1563,7 +1801,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const prune = (draft: Draft, wasFull: boolean): boolean => {
+  const prune = (draft: Draft, wasFull: boolean): Node[] => {
     const removed = removedRoots.splice(0);
 
     if (wasFull || store.view.size <= SMALL_STORE) {
@@ -1576,7 +1814,7 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     }
 
-    return removed.length > 0;
+    return removed;
   };
 
   const flush = async (): Promise<void> => {
@@ -1619,7 +1857,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
       index += 1;
 
-      if (slicer.due()) {
+      if (due()) {
         await pauseWork();
 
         if (stopped) {
@@ -1641,7 +1879,7 @@ const createEngine = (options: EngineOptions): Engine => {
         work.order.set(el, visits);
       }
 
-      if (slicer.due()) {
+      if (due()) {
         await pauseWork();
 
         if (stopped) {
@@ -1680,14 +1918,30 @@ const createEngine = (options: EngineOptions): Engine => {
     };
   };
 
+  const runPageRules = async (draft: Draft): Promise<void> => {
+    if (await checkPage(draft)) {
+      pageStale = false;
+      staleSince = 0;
+    } else {
+      geometry = true;
+    }
+  };
+
   const finish = async (
     work: PassWork,
     runPage: boolean,
     runDocument: boolean,
-    wide: boolean
+    wide: boolean,
+    area: { changed: Element[]; removed: Node[] }
   ): Promise<void> => {
-    if (runPage && !(await checkPage(work.draft))) {
-      geometry = true;
+    if (runPage) {
+      await runPageRules(work.draft);
+    } else if (
+      (area.changed.length > 0 || area.removed.length > 0) &&
+      !(await checkRegion(work.draft, area.changed, area.removed)) &&
+      !stopped
+    ) {
+      await runPageRules(work.draft);
     }
 
     if (stopped) {
@@ -1726,12 +1980,17 @@ const createEngine = (options: EngineOptions): Engine => {
     const wasRestyle = restyle && !full;
     const wide = wasFull || wasRestyle;
     const runDocument = documentDirty || wasFull;
-    const runPage = geometry || wide;
+    const runPage = geometry || wide || catchUpDue();
     const work = newWork(wide);
 
     visits = 0;
     groupStarts = [];
-    work.removed = prune(work.draft, wasFull);
+
+    const removedNodes = prune(work.draft, wasFull);
+    const changedArea = runPage ? [] : [...damage].filter(inside);
+
+    damage.clear();
+    work.removed = removedNodes.length > 0;
 
     const elements = gather(wasFull, wasRestyle);
 
@@ -1746,7 +2005,7 @@ const createEngine = (options: EngineOptions): Engine => {
     lastFull = wasFull ? performance.now() : lastFull;
     walkRestyle = wasRestyle;
 
-    if (wide) {
+    if (wide && !syncing) {
       await nextFrame();
     }
 
@@ -1760,11 +2019,15 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
-    await finish(work, runPage, runDocument, wide);
+    await finish(work, runPage, runDocument, wide, {
+      changed: changedArea,
+      removed: runPage ? [] : removedNodes,
+    });
   };
 
   const settle = (): void => {
     timer = 0;
+    waitingStale = false;
 
     if (stopped) {
       return;
@@ -1775,7 +2038,10 @@ const createEngine = (options: EngineOptions): Engine => {
     const waited = now - firstSignal;
     const quiet = now - lastSignal;
 
-    if (sinceScroll < QUIET_MS) {
+    if (onlyStale() && staleDueAt() > now) {
+      timer = window.setTimeout(settle, staleDueAt() - now);
+      waitingStale = true;
+    } else if (sinceScroll < QUIET_MS) {
       timer = window.setTimeout(settle, QUIET_MS - sinceScroll);
     } else if (quiet < QUIET_MS && waited < MAX_WAIT_MS) {
       timer = window.setTimeout(settle, QUIET_MS - quiet);
@@ -1831,7 +2097,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     if (SUBTREE_ATTRS.has(name) || name.startsWith("data-")) {
-      geometry = true;
+      addDamage(el);
       markDirty(el);
     } else {
       markShallow(el);
@@ -1858,6 +2124,18 @@ const createEngine = (options: EngineOptions): Engine => {
     schedule();
 
     return true;
+  };
+
+  const damageGap = (record: MutationRecord, parent: Element): void => {
+    const before = neighbour(record.previousSibling, true);
+    const after = neighbour(record.nextSibling, false);
+
+    if (before || after) {
+      addDamage(before);
+      addDamage(after);
+    } else {
+      addDamage(parent);
+    }
   };
 
   const ownNode = (node: Node): boolean =>
@@ -1909,15 +2187,17 @@ const createEngine = (options: EngineOptions): Engine => {
 
       for (const added of record.addedNodes) {
         if (added instanceof Element && !ignored(added)) {
-          geometry = true;
+          addDamage(added);
           markDirty(added);
         }
       }
 
-      for (const removed of record.removedNodes) {
-        if (!(removed instanceof Element && ignored(removed))) {
-          geometry = true;
-        }
+      if (
+        [...record.removedNodes].some(
+          (removed) => !(removed instanceof Element && ignored(removed))
+        )
+      ) {
+        damageGap(record, el);
       }
     } else if (record.type === "characterData") {
       markShallow(el);
@@ -2008,7 +2288,7 @@ const createEngine = (options: EngineOptions): Engine => {
     if (
       el instanceof Element &&
       skipped === false &&
-      cvContainers.has(el) &&
+      inside(el) &&
       !ignored(el)
     ) {
       setTrigger("", "scrolled into view");
@@ -2287,6 +2567,39 @@ const createEngine = (options: EngineOptions): Engine => {
     scheme.removeEventListener("change", onScheme);
   };
 
+  const flushNow = async (): Promise<void> => {
+    while (busy()) {
+      await wait(ANIMATION_POLL_MS);
+    }
+
+    if (stopped) {
+      return;
+    }
+
+    for (const record of observer.takeRecords()) {
+      onRecord(record);
+    }
+
+    if (pageStale || damage.size > 0) {
+      geometry = true;
+    }
+
+    if (!hasWork()) {
+      return;
+    }
+
+    window.clearTimeout(timer);
+    timer = 0;
+    waitingStale = false;
+    syncing = true;
+
+    try {
+      await flush();
+    } finally {
+      syncing = false;
+    }
+  };
+
   const rescan = (): void => {
     setTrigger("click", "manual rescan");
     full = true;
@@ -2311,6 +2624,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   return {
     counts: () => store.counts(),
+    flushNow,
     idle: () => !running && timer === 0 && scrollEndTimer === 0 && !hasWork(),
     issues,
     rescan,

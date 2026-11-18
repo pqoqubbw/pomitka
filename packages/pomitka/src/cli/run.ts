@@ -124,6 +124,11 @@ const scanScript = (frame: boolean): string => `(async () => {
   await pause(60);
 
   const settled = await lens.settled(Math.max(1000, Math.min(STEP, left())));
+  const flush = globalThis[Symbol.for("pomitka.cli")]?.flush;
+
+  if (!settled && flush) {
+    await flush();
+  }
 
   return { settled, report: lens.report() };
 })()`;

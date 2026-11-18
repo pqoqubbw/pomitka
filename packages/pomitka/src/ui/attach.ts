@@ -1,6 +1,7 @@
 import type { Instance } from "../instance";
 import { headlineOf, valueOf } from "../report/describe";
 import type { Change, Issue } from "../types";
+import { precedes } from "../watch/store";
 import { createOverlay } from "./overlay";
 import type { Shown } from "./overlay";
 
@@ -9,6 +10,14 @@ const FRESH_MS = 1400;
 const RAISE_CAP = 20;
 const RAISE_WINDOW_MS = 1000;
 const REMOUNT_CAP = 3;
+const FULL_SHARE = 16;
+
+type Group = Shown & { worst: Issue };
+
+const byKey = (a: Issue, b: Issue): number => (a.key < b.key ? -1 : 1);
+
+const byPosition = (a: Group, b: Group): number =>
+  precedes(a.worst, b.worst) ? -1 : 1;
 
 const HOST_STYLE =
   "position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;color-scheme:light dark;";
@@ -40,45 +49,169 @@ const attachOverlay = (instance: Instance): (() => void) => {
   let lastChange: Change | null = null;
   let raises: number[] = [];
 
-  const sync = (): void => {
-    const groups = new Map<Element, Shown & { worst: Issue }>();
+  const members = new Map<Element, Map<string, Issue>>();
+  const owners = new Map<string, Element>();
+  const touched = new Set<Element>();
+  let applied = 0;
+  let primed = false;
 
-    for (const issue of instance.issues()) {
-      if (issue.el !== document.documentElement && issue.el.isConnected) {
-        const group = groups.get(issue.el);
+  const put = (issue: Issue): void => {
+    const { el, key } = issue;
 
-        if (group) {
-          group.issues.push(issue);
-          group.fresh ||= fresh.has(issue.key);
+    if (el === document.documentElement) {
+      return;
+    }
 
-          if (issue.tier === "certain" && group.worst.tier !== "certain") {
-            group.tier = "certain";
-            group.worst = issue;
-          }
-        } else {
-          groups.set(issue.el, {
-            active: false,
-            el: issue.el,
-            fresh: fresh.has(issue.key),
-            issues: [issue],
-            text: "",
-            tier: issue.tier,
-            worst: issue,
-          });
+    const list = members.get(el);
+
+    if (list) {
+      list.set(key, issue);
+    } else {
+      members.set(el, new Map([[key, issue]]));
+    }
+
+    owners.set(key, el);
+    touched.add(el);
+  };
+
+  const drop = (key: string): void => {
+    const el = owners.get(key);
+
+    if (!el) {
+      return;
+    }
+
+    owners.delete(key);
+    touched.add(el);
+
+    const list = members.get(el);
+
+    list?.delete(key);
+
+    if (list?.size === 0) {
+      members.delete(el);
+    }
+  };
+
+  const absorb = (change: Change): void => {
+    if (change.id <= applied) {
+      return;
+    }
+
+    applied = change.id;
+
+    for (const issue of change.resolved) {
+      drop(issue.key);
+    }
+
+    for (const issue of change.added) {
+      put(issue);
+    }
+
+    for (const issue of change.changed) {
+      put(issue);
+    }
+  };
+
+  const groupOf = (el: Element, list: Iterable<Issue>): Group | null => {
+    let group: Group | null = null;
+
+    for (const issue of list) {
+      if (group) {
+        group.issues.push(issue);
+        group.fresh ||= fresh.has(issue.key);
+
+        if (issue.tier === "certain" && group.worst.tier !== "certain") {
+          group.tier = "certain";
+          group.worst = issue;
         }
+      } else {
+        group = {
+          active: false,
+          el,
+          fresh: fresh.has(issue.key),
+          issues: [issue],
+          text: "",
+          tier: issue.tier,
+          worst: issue,
+        };
       }
     }
 
-    for (const group of groups.values()) {
-      const rule = instance.ruleOf(group.worst.rule);
+    if (group) {
+      const { worst } = group;
+      const rule = instance.ruleOf(worst.rule);
       const extra =
         group.issues.filter((issue) => issue.tier === group.tier).length - 1;
-      const label = rule ? valueOf(group.worst, rule) : group.worst.rule;
+      const label = rule ? valueOf(worst, rule) : worst.rule;
 
       group.text = extra > 0 ? `${label} +${extra}` : label;
     }
 
-    overlay.setShown([...groups.values()]);
+    return group;
+  };
+
+  const rebuild = (): void => {
+    const lists = new Map<Element, Issue[]>();
+
+    members.clear();
+    owners.clear();
+
+    for (const issue of instance.issues()) {
+      put(issue);
+
+      if (issue.el !== document.documentElement && issue.el.isConnected) {
+        const list = lists.get(issue.el);
+
+        if (list) {
+          list.push(issue);
+        } else {
+          lists.set(issue.el, [issue]);
+        }
+      }
+    }
+
+    const groups: Shown[] = [];
+
+    for (const [el, list] of lists) {
+      const group = groupOf(el, list);
+
+      if (group) {
+        groups.push(group);
+      }
+    }
+
+    touched.clear();
+    primed = true;
+    overlay.setShown(groups);
+  };
+
+  const sync = (): void => {
+    if (!primed || touched.size * FULL_SHARE > owners.size) {
+      rebuild();
+
+      return;
+    }
+
+    const groups: Group[] = [];
+    const removed: Element[] = [];
+
+    for (const el of touched) {
+      const list = members.get(el);
+      const group =
+        list && el.isConnected
+          ? groupOf(el, [...list.values()].toSorted(byKey))
+          : null;
+
+      if (group) {
+        groups.push(group);
+      } else {
+        removed.push(el);
+      }
+    }
+
+    touched.clear();
+    overlay.applyShown(groups.toSorted(byPosition), removed);
   };
 
   const remount = (): void => {
@@ -99,19 +232,32 @@ const attachOverlay = (instance: Instance): (() => void) => {
     host.showPopover();
   };
 
+  const touchFresh = (): void => {
+    for (const key of fresh) {
+      const el = owners.get(key);
+
+      if (el) {
+        touched.add(el);
+      }
+    }
+  };
+
   const onPass = (passes: number): void => {
     remount();
 
     if (lastChange && passes > 1) {
+      touchFresh();
       fresh.clear();
 
       for (const issue of lastChange.added) {
         fresh.add(issue.key);
       }
 
+      touchFresh();
       window.clearTimeout(freshTimer);
 
       freshTimer = window.setTimeout(() => {
+        touchFresh();
         fresh.clear();
         sync();
       }, FRESH_MS);
@@ -205,6 +351,7 @@ const attachOverlay = (instance: Instance): (() => void) => {
   unsubscribe = instance.subscribe((event) => {
     if (event.type === "change") {
       lastChange = event.change;
+      absorb(event.change);
     } else if (event.type === "pass") {
       onPass(event.stats.passes);
     } else if (event.type === "destroy") {
