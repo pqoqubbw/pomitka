@@ -23,6 +23,7 @@ type Harness = {
   origin: string;
   other: string;
   open: (path: string) => Promise<Tab>;
+  openUrl: (url: string) => Promise<Tab>;
   click: (tab: Tab) => Promise<void>;
   badge: (tab: Tab) => Promise<{ text: string; title: string }>;
   text: (tab: Tab) => Promise<string>;
@@ -31,6 +32,7 @@ type Harness = {
   navigate: (tab: Tab, url: string) => Promise<void>;
   restartWorker: () => Promise<void>;
   logs: () => string[];
+  screenshot: (tab: Tab) => Promise<string>;
   close: () => Promise<void>;
 };
 
@@ -181,12 +183,12 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
 
   let opened = 0;
 
-  const open = async (path: string): Promise<Tab> => {
+  const openUrl = async (url: string): Promise<Tab> => {
     opened += 1;
 
     const mark = String(opened);
     const created = await cdp.send("Target.createTarget", {
-      url: marked(`${origin}${path}`, mark),
+      url: marked(url, mark),
     });
     const pageId =
       isRecord(created) && typeof created.targetId === "string"
@@ -212,6 +214,9 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
 
     return { mark, pageId, session, tabId };
   };
+
+  const open = async (path: string): Promise<Tab> =>
+    await openUrl(`${origin}${path}`);
 
   const evaluate = async (tab: Tab, expression: string): Promise<unknown> =>
     valueOf(
@@ -264,6 +269,22 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
     return shown.title;
   };
 
+  const screenshot = async (tab: Tab): Promise<string> => {
+    await cdp.send(
+      "Emulation.setDeviceMetricsOverride",
+      { deviceScaleFactor: 1, height: 900, mobile: false, width: 1280 },
+      tab.session
+    );
+
+    const shot = await cdp.send(
+      "Page.captureScreenshot",
+      { format: "png" },
+      tab.session
+    );
+
+    return isRecord(shot) && typeof shot.data === "string" ? shot.data : "";
+  };
+
   const click = async (tab: Tab): Promise<void> => {
     await cdp.send("Extensions.triggerAction", { id, targetId: tab.tabId });
   };
@@ -308,9 +329,11 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
     logs: () => [...logged],
     navigate,
     open,
+    openUrl,
     origin,
     other,
     restartWorker,
+    screenshot,
     text,
     title,
   };
