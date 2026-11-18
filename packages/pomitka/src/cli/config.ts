@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import nodePath from "node:path";
 
+import { failWith, messageOf } from "./failure";
+
 type Level = "aa" | "aaa";
 
 type Config = {
@@ -11,9 +13,25 @@ type Config = {
   all?: boolean;
 };
 
-type Found = { path: string; config: Config };
+type Found = { path: string; config: Config; unknown: string[] };
 
 const CONFIG_NAME = "pomitka.config.json";
+
+const KNOWN_KEYS = new Set(["$schema", "all", "base", "level", "routes"]);
+
+const PAGE_EXTENSIONS = new Set([
+  "asp",
+  "aspx",
+  "htm",
+  "html",
+  "jsp",
+  "md",
+  "php",
+  "shtml",
+  "txt",
+  "xhtml",
+  "xml",
+]);
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -25,7 +43,7 @@ const parseConfig = (text: string): Config => {
   const raw: unknown = JSON.parse(text);
 
   if (!isRecord(raw)) {
-    throw new Error("the config must be a json object");
+    throw new Error("it must be a json object");
   }
 
   const { all, base, level, routes } = raw;
@@ -33,7 +51,7 @@ const parseConfig = (text: string): Config => {
 
   if (base !== undefined) {
     if (typeof base !== "string") {
-      throw new TypeError("config base must be a string");
+      throw new TypeError("base must be a string");
     }
 
     config.base = base;
@@ -44,7 +62,7 @@ const parseConfig = (text: string): Config => {
       !Array.isArray(routes) ||
       !routes.every((route) => typeof route === "string")
     ) {
-      throw new Error("config routes must be an array of strings");
+      throw new Error("routes must be an array of strings");
     }
 
     config.routes = routes;
@@ -52,7 +70,7 @@ const parseConfig = (text: string): Config => {
 
   if (level !== undefined) {
     if (!isLevel(level)) {
-      throw new Error('config level must be "aa" or "aaa"');
+      throw new Error('level must be "aa" or "aaa"');
     }
 
     config.level = level;
@@ -60,13 +78,21 @@ const parseConfig = (text: string): Config => {
 
   if (all !== undefined) {
     if (typeof all !== "boolean") {
-      throw new TypeError("config all must be a boolean");
+      throw new TypeError("all must be a boolean");
     }
 
     config.all = all;
   }
 
   return config;
+};
+
+const unknownKeys = (text: string): string[] => {
+  const raw: unknown = JSON.parse(text);
+
+  return isRecord(raw)
+    ? Object.keys(raw).filter((key) => !KNOWN_KEYS.has(key))
+    : [];
 };
 
 const readIfExists = (path: string): string | null => {
@@ -77,13 +103,31 @@ const readIfExists = (path: string): string | null => {
   }
 };
 
-const findConfig = (from: string): Found | null => {
+const readConfig = (file: string, text: string, from: string): Found => {
+  try {
+    return {
+      config: parseConfig(text),
+      path: file,
+      unknown: unknownKeys(text),
+    };
+  } catch (error) {
+    const syntax = error instanceof SyntaxError;
+
+    throw failWith({
+      details: syntax ? [messageOf(error)] : [],
+      headline: `can't read ${nodePath.relative(from, file) || file}: ${syntax ? "it is not valid json" : messageOf(error)}.`,
+      reason: "config",
+    });
+  }
+};
+
+const findConfig = (from: string, start: string = from): Found | null => {
   const dir = nodePath.resolve(from);
   const file = nodePath.join(dir, CONFIG_NAME);
   const text = readIfExists(file);
 
   if (text !== null) {
-    return { config: parseConfig(text), path: file };
+    return readConfig(file, text, nodePath.resolve(start));
   }
 
   if (existsSync(nodePath.join(dir, ".git")) || dir === homedir()) {
@@ -92,7 +136,7 @@ const findConfig = (from: string): Found | null => {
 
   const parent = nodePath.dirname(dir);
 
-  return parent === dir ? null : findConfig(parent);
+  return parent === dir ? null : findConfig(parent, start);
 };
 
 const allOf = (flag: boolean, config: Config): boolean =>
@@ -106,22 +150,40 @@ const SCHEME = /^[a-z][a-z\d+.-]*:\/\//iu;
 const withScheme = (value: string): string =>
   SCHEME.test(value) ? value : `http://${value}`;
 
-const isRoute = (value: string): boolean =>
-  value.startsWith("/") ||
-  (!SCHEME.test(value) && !value.includes(".") && !value.includes(":"));
+const isPage = (segment: string): boolean =>
+  PAGE_EXTENSIONS.has(
+    segment.slice(segment.lastIndexOf(".") + 1).toLowerCase()
+  );
+
+const isRoute = (value: string): boolean => {
+  if (value.startsWith("/")) {
+    return true;
+  }
+
+  if (SCHEME.test(value) || value.includes(":")) {
+    return false;
+  }
+
+  const [first = ""] = value.split(/[/?#]/u);
+
+  return !first.includes(".") || isPage(first);
+};
 
 const parseUrl = (value: string, label: string): URL => {
   try {
     return new URL(value);
   } catch {
-    throw new Error(`${label} is not a valid url: ${value}`);
+    throw failWith({
+      headline: `can't check ${value}: ${label} is not a valid url.`,
+      reason: label === "config base" ? "config" : "usage",
+    });
   }
 };
 
 const joinRoute = (base: URL, route: string): string => {
   const prefix = base.href.endsWith("/") ? base.href : `${base.href}/`;
 
-  return parseUrl(`${prefix}${route.replace(/^\/+/u, "")}`, "route").href;
+  return parseUrl(`${prefix}${route.replace(/^\/+/u, "")}`, "the route").href;
 };
 
 const urlsOf = (positional: string[], config: Config): string[] => {
@@ -131,11 +193,21 @@ const urlsOf = (positional: string[], config: Config): string[] => {
       : parseUrl(withScheme(config.base), "config base");
 
   if (positional.length > 0) {
-    return positional.map((value) =>
-      base !== undefined && isRoute(value)
-        ? joinRoute(base, value)
-        : parseUrl(withScheme(value), "url").href
-    );
+    return positional.map((value) => {
+      if (base !== undefined && isRoute(value)) {
+        return joinRoute(base, value);
+      }
+
+      if (base === undefined && value.startsWith("/")) {
+        throw failWith({
+          details: [`pass a full url, or set base in ${CONFIG_NAME}`],
+          headline: `can't check ${value} without a base url.`,
+          reason: "usage",
+        });
+      }
+
+      return parseUrl(withScheme(value), "it").href;
+    });
   }
 
   if (base === undefined) {
@@ -150,4 +222,12 @@ const urlsOf = (positional: string[], config: Config): string[] => {
 };
 
 export type { Config, Found, Level };
-export { CONFIG_NAME, allOf, findConfig, parseConfig, stateRootOf, urlsOf };
+export {
+  CONFIG_NAME,
+  allOf,
+  findConfig,
+  isRoute,
+  parseConfig,
+  stateRootOf,
+  urlsOf,
+};

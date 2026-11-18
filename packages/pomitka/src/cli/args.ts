@@ -1,48 +1,123 @@
 import type { Level } from "./config";
+import type { Failure } from "./failure";
+import { commandOf, flagOf, FORMATS, GLOBAL_FLAGS } from "./meta";
+import type { CommandName } from "./meta";
+import type { Format } from "./mode";
 
-type Parsed =
-  | { kind: "help" }
-  | { kind: "version" }
-  | { kind: "error"; message: string }
-  | {
-      kind: "check";
-      urls: string[];
-      level?: Level;
-      json: boolean;
-      all: boolean;
-      limit?: number;
-    }
-  | { kind: "verify"; against?: string }
-  | { kind: "init"; yes: boolean; install: boolean; level?: Level };
+type Scheme = "light" | "dark";
 
-const COMMANDS = new Set(["check", "verify", "init"]);
-
-const LEVELS = new Set(["aa", "aaa"]);
-
-const isLevel = (value: string): value is Level => LEVELS.has(value);
-
-const failure = (message: string): Parsed => ({ kind: "error", message });
-
-const splitFlag = (arg: string): [string, string | undefined] => {
-  const at = arg.indexOf("=");
-
-  return at === -1 ? [arg, undefined] : [arg.slice(0, at), arg.slice(at + 1)];
-};
-
-type Options = {
-  urls: string[];
+type Shared = {
   level?: Level;
   json: boolean;
+  format?: Format;
   all: boolean;
-  limit?: number;
+  limit: number;
+  scheme?: Scheme;
+};
+
+type Parsed =
+  | { kind: "help"; command?: CommandName }
+  | { kind: "version" }
+  | { kind: "error"; failure: Failure }
+  | ({ kind: "check"; urls: string[] } & Shared)
+  | ({ kind: "verify"; against?: string } & Shared)
+  | { kind: "init"; yes: boolean; install: boolean; level?: Level };
+
+type Globals = {
+  json: boolean;
+  format?: Format;
+  noColor: boolean;
+  debug: boolean;
+};
+
+type Options = Shared & {
+  urls: string[];
   against?: string;
   yes: boolean;
   install: boolean;
 };
 
-const BOOLEANS: Record<string, readonly string[]> = {
-  check: ["--json", "--all"],
-  init: ["--yes", "--no-install"],
+const HELP_FLAGS = new Set(["--help", "-h"]);
+
+const VERSION_FLAGS = new Set(["--version", "-v"]);
+
+const WHOLE = /^\d+$/u;
+
+const isFormat = (value: string): value is Format =>
+  FORMATS.some((format) => format === value);
+
+const splitFlag = (arg: string): [string, string | undefined] => {
+  const at = arg.indexOf("=");
+
+  return arg.startsWith("--") && at !== -1
+    ? [arg.slice(0, at), arg.slice(at + 1)]
+    : [arg, undefined];
+};
+
+const usage = (headline: string, next?: string): Parsed => ({
+  failure: {
+    headline,
+    reason: "usage",
+    ...(next === undefined ? {} : { next }),
+  },
+  kind: "error",
+});
+
+const globalsOf = (argv: readonly string[]): Globals => {
+  const globals: Globals = { debug: false, json: false, noColor: false };
+
+  for (const [index, arg] of argv.entries()) {
+    const [name, inline] = splitFlag(arg);
+    const value = name === "--format" ? (inline ?? argv[index + 1]) : "";
+
+    if (name === "--json") {
+      globals.json = true;
+    } else if (name === "--no-color") {
+      globals.noColor = true;
+    } else if (name === "--debug") {
+      globals.debug = true;
+    } else if (value !== undefined && isFormat(value)) {
+      globals.format = value;
+    }
+  }
+
+  return globals;
+};
+
+const setValue = (
+  name: string,
+  value: string,
+  options: Options
+): string | null => {
+  const flag = flagOf(name);
+  const choices = flag?.choices;
+
+  if (choices !== undefined && !choices.includes(value)) {
+    const listed =
+      choices.length === 2
+        ? choices.join(" or ")
+        : `${choices.slice(0, -1).join(", ")} or ${choices.at(-1) ?? ""}`;
+
+    return `can't use ${name} ${value}: use ${listed}.`;
+  }
+
+  if (name === "--level" && (value === "aa" || value === "aaa")) {
+    options.level = value;
+  } else if (name === "--scheme" && (value === "light" || value === "dark")) {
+    options.scheme = value;
+  } else if (name === "--format" && isFormat(value)) {
+    options.format = value;
+  } else if (name === "--limit") {
+    if (!WHOLE.test(value)) {
+      return `can't use --limit ${value}: use a whole number, 0 for all.`;
+    }
+
+    options.limit = Number(value);
+  } else {
+    options.against = value;
+  }
+
+  return null;
 };
 
 const setBoolean = (name: string, options: Options): void => {
@@ -52,122 +127,113 @@ const setBoolean = (name: string, options: Options): void => {
     options.all = true;
   } else if (name === "--yes") {
     options.yes = true;
-  } else {
+  } else if (name === "--no-install") {
     options.install = false;
   }
 };
 
-const VALUES: Record<string, string> = {
-  check: "--level --limit",
-  init: "--level",
-  verify: "--against",
-};
-
-const applyValue = (
-  name: string,
-  value: string,
-  options: Options
-): string | null => {
-  if (name === "--level") {
-    if (!isLevel(value)) {
-      return "--level must be aa or aaa";
-    }
-
-    options.level = value;
-
-    return null;
-  }
-
-  if (name === "--limit") {
-    const count = Number(value);
-
-    if (!Number.isInteger(count) || count < 1) {
-      return "--limit must be a positive integer";
-    }
-
-    options.limit = count;
-
-    return null;
-  }
-
-  options.against = value;
-
-  return null;
-};
-
 const readOptions = (
-  command: string,
-  rest: string[]
-): Options | Extract<Parsed, { kind: "error" | "help" }> => {
+  command: CommandName,
+  rest: readonly string[],
+  runner: string
+): Options | Parsed => {
+  const allowed = new Set([
+    ...(commandOf(command)?.flags ?? []),
+    ...GLOBAL_FLAGS,
+  ]);
   const options: Options = {
     all: false,
     install: true,
     json: false,
+    limit: 0,
     urls: [],
     yes: false,
   };
   const queue = [...rest];
-  const valued = (VALUES[command] ?? "").split(" ");
+  const help = `${runner} pomitka ${command} --help`;
 
   while (queue.length > 0) {
     const arg = queue.shift() ?? "";
     const [name, inline] = splitFlag(arg);
 
-    if (name === "--help" || name === "-h") {
-      return { kind: "help" };
+    if (!name.startsWith("-") || name === "-") {
+      options.urls.push(arg);
+
+      continue;
     }
 
-    if (!name.startsWith("--")) {
-      options.urls.push(arg);
-    } else if (BOOLEANS[command]?.includes(name) === true) {
-      setBoolean(name, options);
-    } else if (valued.includes(name)) {
-      const value = inline ?? queue.shift();
+    const flag = flagOf(name);
 
-      if (value === undefined || value === "") {
-        return { kind: "error", message: `${name} needs a value` };
-      }
+    if (flag === undefined || !allowed.has(flag.name)) {
+      return usage(`can't use ${name} with ${command}: no such flag.`, help);
+    }
 
-      const problem = applyValue(name, value, options);
+    if (flag.value === undefined) {
+      setBoolean(flag.name, options);
 
-      if (problem !== null) {
-        return { kind: "error", message: problem };
-      }
-    } else {
-      return {
-        kind: "error",
-        message: `unknown option for ${command}: ${name}`,
-      };
+      continue;
+    }
+
+    const value = inline ?? queue.shift();
+
+    if (value === undefined || value === "") {
+      return usage(`can't use ${flag.name} without a value.`, help);
+    }
+
+    const problem = setValue(flag.name, value, options);
+
+    if (problem !== null) {
+      return usage(problem, help);
     }
   }
 
   return options;
 };
 
-const parseArgs = (argv: string[]): Parsed => {
-  const [first, ...rest] = argv;
+const sharedOf = (options: Options): Shared => ({
+  all: options.all,
+  json: options.json,
+  limit: options.limit,
+  ...(options.level === undefined ? {} : { level: options.level }),
+  ...(options.format === undefined ? {} : { format: options.format }),
+  ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
+});
 
-  if (first === undefined || first === "--help" || first === "-h") {
-    return { kind: "help" };
+const parseArgs = (argv: readonly string[], runner = "npx"): Parsed => {
+  const [first, ...rest] = argv;
+  const command = commandOf(first);
+
+  if (first === undefined || argv.some((arg) => HELP_FLAGS.has(arg))) {
+    return command === undefined
+      ? { kind: "help" }
+      : { command: command.name, kind: "help" };
   }
 
-  if (first === "--version" || first === "-v") {
+  if (argv.some((arg) => VERSION_FLAGS.has(arg))) {
     return { kind: "version" };
   }
 
-  if (!COMMANDS.has(first)) {
-    return failure(`unknown command: ${first}`);
+  if (command === undefined) {
+    return usage(
+      first.startsWith("-")
+        ? `can't use ${first} without a command.`
+        : `can't run ${first}: no such command.`,
+      `${runner} pomitka --help`
+    );
   }
 
-  const options = readOptions(first, rest);
+  const options = readOptions(command.name, rest, runner);
 
   if ("kind" in options) {
     return options;
   }
 
-  if (first === "init") {
+  if (command.name === "init") {
     return options.urls.length > 0
-      ? failure("init takes no urls, it reads the project in this folder")
+      ? usage(
+          "can't pass urls to init: it reads the project in this folder.",
+          `${runner} pomitka init`
+        )
       : {
           install: options.install,
           kind: "init",
@@ -176,26 +242,23 @@ const parseArgs = (argv: string[]): Parsed => {
         };
   }
 
-  if (first === "verify") {
+  if (command.name === "verify") {
     return options.urls.length > 0
-      ? failure("verify takes no urls, it reuses the ones in the last run")
+      ? usage(
+          "can't pass urls to verify: it reruns the urls of the last check.",
+          `${runner} pomitka verify`
+        )
       : {
           kind: "verify",
+          ...sharedOf(options),
           ...(options.against === undefined
             ? {}
             : { against: options.against }),
         };
   }
 
-  return {
-    all: options.all,
-    json: options.json,
-    kind: "check",
-    urls: options.urls,
-    ...(options.level === undefined ? {} : { level: options.level }),
-    ...(options.limit === undefined ? {} : { limit: options.limit }),
-  };
+  return { kind: "check", urls: options.urls, ...sharedOf(options) };
 };
 
-export type { Parsed };
-export { parseArgs };
+export type { Globals, Parsed, Scheme, Shared };
+export { globalsOf, parseArgs };

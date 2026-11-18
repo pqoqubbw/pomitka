@@ -1,93 +1,79 @@
-import { once } from "node:events";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import nodePath from "node:path";
-import { createInterface } from "node:readline/promises";
 
 import type { Report } from "../report/json";
-import { parseArgs } from "./args";
+import { globalsOf, parseArgs } from "./args";
+import type { Parsed, Scheme } from "./args";
 import type { CdpClient } from "./cdp";
-import { INSTALL_HELP, isNotFound, launchBrowser } from "./chrome";
+import { INSTALL_COMMAND, isNotFound, launchBrowser } from "./chrome";
 import type { Browser } from "./chrome";
-import { allOf, findConfig, stateRootOf, urlsOf } from "./config";
-import type { Config, Found } from "./config";
+import { CONFIG_NAME, allOf, findConfig, stateRootOf, urlsOf } from "./config";
+import type { Found } from "./config";
 import {
-  EXIT_NO_BROWSER,
-  EXIT_PAGE,
-  EXIT_USAGE,
+  EXIT_CLEAN,
+  EXIT_INTERRUPT,
+  EXIT_ISSUES,
+  EXIT_OF,
+  EXIT_TERMINATE,
+  failWith,
+  failureOf,
+  messageOf,
+} from "./failure";
+import type { Failure } from "./failure";
+import {
   certainOf,
+  checkJson,
   diffRuns,
   exitCodeOf,
   formatDiff,
   formatRun,
+  githubDiff,
+  githubRun,
   guardDiff,
-  formatHidden,
   isEntry,
+  labelsOf,
   nextCarried,
   probesOf,
+  statusOf,
+  verifyJson,
   withCarried,
 } from "./format";
-import type { Entry, Run } from "./format";
-import { applyInit, formatPlan, planInit } from "./init";
+import type { Entry, Meta, View } from "./format";
+import {
+  formatPlan,
+  formatResult,
+  install,
+  keptLevel,
+  planInit,
+  writeFiles,
+} from "./init";
+import { renderHelp } from "./meta";
+import { modeOf } from "./mode";
+import { createOutput } from "./output";
+import type { Output } from "./output";
 import { auditAll, isReport } from "./run";
+import type { AuditOptions, Phase, Run } from "./run";
+
+type Check = Extract<Parsed, { kind: "check" }>;
+
+type Verify = Extract<Parsed, { kind: "verify" }>;
+
+type Init = Extract<Parsed, { kind: "init" }>;
+
+type Context = { argv: readonly string[]; cwd: string; output: Output };
 
 const LAST_FILE = ".pomitka/last.json";
 const HIDDEN_FILE = ".pomitka/hidden.json";
-
 const PACKAGE_URL = new URL("../package.json", import.meta.url);
-
 const SKILL_URL = new URL("../skills/pomitka/SKILL.md", import.meta.url);
-
-const SIGINT_CODE = 130;
-
-const HELP = `pomitka, an accessibility checker for agents
-
-usage
-  pomitka check [url...] [--level aa|aaa] [--json] [--all] [--limit n]
-  pomitka verify [--against file]
-  pomitka init [--yes] [--no-install] [--level aa|aaa]
-  pomitka --help | --version
-
-check opens each url in headless Chrome, scrolls the page, and prints every
-certain finding as: rule  headline  element-or-component  selector
-verify reruns the urls from the last run twice and prints fixed, still, new
-and unstable findings. a finding that went away because its element was hidden
-(aria-hidden, display none, opacity 0, clipped and the like) is listed as
-hidden, does not count as fixed, and keeps check and verify failing until the
-hiding is undone. the list lives in .pomitka/hidden.json.
-
-init finds next, vite or plain html in this folder, writes pomitka.config.json
-and the agent skill to .claude/skills/pomitka, installs pomitka as a dev
-dependency and prints the line to add to your layout or entry. it asks
-first, or applies right away with --yes. existing files are never changed.
-
-urls come from the arguments, else from pomitka.config.json (base + routes).
-reports are written to ${LAST_FILE}.
-
-config (pomitka.config.json, found from the working directory upward)
-  { "base": "http://localhost:3000", "routes": ["/", "/pricing"],
-    "level": "aa", "all": false }
-
-exit codes
-  0 clean   1 certain issues   2 usage   3 page or build error
-  4 no browser (set CHROME_PATH to use your own)   5 incomplete run
-`;
-
-const USAGE = `pomitka: no urls. pass one, or add base and routes to pomitka.config.json
-try: npx pomitka check http://localhost:3000
-`;
+const STILL_MS = 15_000;
+const TYPICAL_SECONDS = 10;
+const KNOWN_KEYS = "base, routes, level, all";
 
 const state: {
   browser: Browser | null;
   launching: Promise<Browser> | null;
 } = { browser: null, launching: null };
-
-const out = (text: string): void => {
-  process.stdout.write(text);
-};
-
-const err = (text: string): void => {
-  process.stderr.write(`${text}\n`);
-};
 
 const versionOf = (): string => {
   const raw: unknown = JSON.parse(readFileSync(PACKAGE_URL, "utf-8"));
@@ -100,9 +86,6 @@ const versionOf = (): string => {
     : "unknown";
 };
 
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
-
 const shutdown = (): void => {
   state.browser?.cdp.close();
   state.browser?.kill();
@@ -113,25 +96,17 @@ const readLast = (file: string): Report[] => {
   const raw: unknown = JSON.parse(readFileSync(file, "utf-8"));
 
   if (!Array.isArray(raw) || !raw.every((item) => isReport(item))) {
-    throw new Error(`${file} is not a pomitka report list`);
+    throw new TypeError("it is not a pomitka report list");
   }
 
   return raw;
 };
 
-const writeLast = (cwd: string, runs: readonly Run[]): void => {
-  const file = nodePath.resolve(cwd, LAST_FILE);
+const writeJson = (root: string, file: string, value: unknown): void => {
+  const path = nodePath.resolve(root, file);
 
-  mkdirSync(nodePath.dirname(file), { recursive: true });
-
-  writeFileSync(
-    file,
-    `${JSON.stringify(
-      runs.map((run) => run.report),
-      null,
-      2
-    )}\n`
-  );
+  mkdirSync(nodePath.dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 };
 
 const readHidden = (root: string): Entry[] => {
@@ -155,320 +130,532 @@ const readPrior = (root: string): Report[] => {
 };
 
 const writeHidden = (root: string, entries: readonly Entry[]): void => {
-  const file = nodePath.resolve(root, HIDDEN_FILE);
-
-  mkdirSync(nodePath.dirname(file), { recursive: true });
-
-  writeFileSync(
-    file,
-    `${JSON.stringify(
-      entries.map(({ issue, url }) => ({ issue, url })),
-      null,
-      2
-    )}\n`
+  writeJson(
+    root,
+    HIDDEN_FILE,
+    entries.map(({ issue, url }) => ({ issue, url }))
   );
 };
 
-const reports = (runs: readonly Run[]): Report[] =>
-  runs.map((run) => run.report);
+const lastOf = (runs: readonly Run[], prior: readonly Report[]): Report[] =>
+  runs.map((run) =>
+    run.error === undefined
+      ? run.report
+      : (prior.find((report) => report.url === run.url) ?? run.report)
+  );
+
+const noBrowser = (runner: string): Failure => ({
+  details: ["install one, or set CHROME_PATH to a chrome or chromium binary"],
+  headline: "can't find chrome.",
+  next: `${runner} ${INSTALL_COMMAND}`,
+  reason: "no_browser",
+});
 
 const withBrowser = async <T>(
+  output: Output,
   work: (cdp: CdpClient) => Promise<T>
-): Promise<T | "no-browser"> => {
-  const launching = launchBrowser();
+): Promise<T> => {
+  output.progress(`starting chrome${output.glyphs.more}`);
+
+  const launching = launchBrowser({ warn: output.warn });
 
   state.launching = launching;
 
   try {
     state.browser = await launching;
   } catch (error) {
-    if (isNotFound(error)) {
-      return "no-browser";
-    }
-
-    throw error;
+    throw isNotFound(error) ? failWith(noBrowser(output.mode.runner)) : error;
   } finally {
     state.launching = null;
   }
+
+  output.debug(`chrome ${state.browser.version} at ${state.browser.binary}`);
 
   try {
     return await work(state.browser.cdp);
   } finally {
     shutdown();
+    output.stop();
+  }
+};
+
+const tracker = (
+  output: Output,
+  label: (url: string) => string,
+  verb: string
+): ((phase: Phase, url: string) => void) => {
+  const { more } = output.glyphs;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  return (phase, url) => {
+    const name = label(url);
+
+    if (phase === "loading") {
+      clearTimeout(timer);
+      output.progress(`${verb} ${name}${more}`, `${verb} ${url}`);
+
+      timer = setTimeout(() => {
+        const still = `still ${verb} ${name}. most pages finish within ${TYPICAL_SECONDS} s.`;
+
+        output.progress(still, still);
+      }, STILL_MS);
+
+      timer.unref();
+    } else if (phase === "waiting") {
+      clearTimeout(timer);
+      output.progress(`waiting for ${url}${more}`, `waiting for ${url}${more}`);
+    } else if (phase === "scrolling") {
+      output.progress(`scrolling ${name}${more}`);
+    } else {
+      clearTimeout(timer);
+    }
+  };
+};
+
+const viewOf = (
+  output: Output,
+  options: { all: boolean; limit: number },
+  urls: readonly string[]
+): View => ({
+  all: options.all,
+  glyphs: output.glyphs,
+  label: labelsOf(urls),
+  limit: options.limit,
+  paint: output.paint,
+});
+
+const printJson = (output: Output, value: unknown): void => {
+  output.out(
+    `${JSON.stringify(value, null, output.mode.pretty ? 2 : undefined)}\n`
+  );
+};
+
+const render = (
+  output: Output,
+  forms: { text: () => string; github: () => string; json: () => unknown }
+): void => {
+  const { format } = output.mode;
+
+  if (format === "json") {
+    printJson(output, forms.json());
+  } else {
+    output.out(format === "github" ? forms.github() : forms.text());
+  }
+};
+
+const nextAfter = (
+  output: Output,
+  runs: readonly Run[],
+  exit: number,
+  command: string
+): void => {
+  const { runner } = output.mode;
+
+  if (runs.some((run) => run.error !== undefined)) {
+    output.next(`${runner} pomitka ${command}`);
+  } else if (exit === EXIT_ISSUES) {
+    output.next(`${runner} pomitka verify`);
+  } else if (runs.some((run) => statusOf(run) === "incomplete")) {
+    output.next(`${runner} pomitka ${command}`);
   }
 };
 
 const runCheck = async (
-  parsed: Extract<ReturnType<typeof parseArgs>, { kind: "check" }>,
-  config: Config,
-  root: string
+  parsed: Check,
+  found: Found | null,
+  root: string,
+  context: Context
 ): Promise<number> => {
-  let urls: string[] = [];
-
-  try {
-    urls = urlsOf(parsed.urls, config);
-  } catch (error) {
-    err(`pomitka: ${messageOf(error)}\ntry: pomitka --help`);
-
-    return EXIT_USAGE;
-  }
+  const { output } = context;
+  const config = found?.config ?? {};
+  const urls = urlsOf(parsed.urls, config);
 
   if (urls.length === 0) {
-    err(USAGE.trim());
-
-    return EXIT_USAGE;
+    throw failWith({
+      details: [`pass one, or add base and routes to ${CONFIG_NAME}`],
+      headline: "can't check without a url.",
+      next: `${output.mode.runner} pomitka check http://localhost:3000`,
+      reason: "usage",
+    });
   }
 
   const level = parsed.level ?? config.level ?? "aa";
-  const all = allOf(parsed.all, config);
-  const checked = new Set(urls);
+  const scheme: Scheme = parsed.scheme ?? "light";
+  const view = viewOf(
+    output,
+    { all: allOf(parsed.all, config), limit: parsed.limit },
+    urls
+  );
   const carried = readHidden(root);
-  const prior = withCarried(readPrior(root), carried).filter((report) =>
-    checked.has(report.url)
+  const raw = readPrior(root);
+  const wanted = new Set(urls);
+  const prior = withCarried(raw, carried).filter((report) =>
+    wanted.has(report.url)
   );
+  const options: AuditOptions = {
+    label: view.label,
+    level,
+    phase: tracker(output, view.label, "checking"),
+    probes: probesOf(prior),
+    scheme,
+  };
   const runs = await withBrowser(
-    async (cdp) => await auditAll(cdp, urls, level, probesOf(prior))
+    output,
+    async (cdp) => await auditAll(cdp, urls, options)
+  );
+  const ok = runs.filter((run) => run.error === undefined);
+  const checked = new Set(ok.map((run) => run.url));
+  const reports = ok.map((run) => run.report);
+  const incomplete = runs.some((run) => statusOf(run) === "incomplete");
+  const diff = guardDiff(
+    diffRuns(
+      prior.filter((report) => checked.has(report.url)),
+      reports,
+      reports
+    ),
+    ok
   );
 
-  if (runs === "no-browser") {
-    err(INSTALL_HELP);
-
-    return EXIT_NO_BROWSER;
-  }
-
-  const incomplete = runs.some((run) => !run.complete);
-  const diff = guardDiff(diffRuns(prior, reports(runs), reports(runs)), runs);
-
-  writeLast(root, runs);
+  writeJson(root, LAST_FILE, lastOf(runs, raw));
   writeHidden(root, nextCarried(carried, diff, checked, incomplete));
 
-  out(
-    parsed.json
-      ? `${JSON.stringify(runs.map((run) => run.report))}\n`
-      : `${formatRun(runs, {
-          all,
-          ...(parsed.limit === undefined ? {} : { limit: parsed.limit }),
-        })}${formatHidden(diff.hidden)}`
-  );
-
-  return exitCodeOf({
-    certain: certainOf(runs.map((run) => run.report)),
+  const exit = exitCodeOf({
+    certain: certainOf(reports),
+    failed: runs.length - ok.length,
     hidden: diff.hidden.length,
     incomplete,
   });
+  const meta: Meta = {
+    exit,
+    level,
+    limit: parsed.limit,
+    scheme,
+    version: versionOf(),
+  };
+
+  render(output, {
+    github: () => githubRun(runs, diff.hidden, view),
+    json: () => checkJson(runs, diff.hidden, meta),
+    text: () => formatRun(runs, diff.hidden, view),
+  });
+
+  nextAfter(output, runs, exit, context.argv.join(" "));
+
+  return exit;
 };
 
-const runVerify = async (
-  against: string | undefined,
-  root: string
-): Promise<number> => {
-  const file = nodePath.resolve(root, against ?? LAST_FILE);
-  const carried = readHidden(root);
-  let before: Report[] = [];
-
+const readBefore = (file: string, shown: string, runner: string): Report[] => {
   try {
-    before = withCarried(readLast(file), carried);
+    return readLast(file);
   } catch (error) {
-    err(
-      `pomitka: cannot read ${file}, run pomitka check first (${messageOf(error)})`
-    );
+    const missing =
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "ENOENT";
+    const why =
+      error instanceof SyntaxError ? "it is not valid json" : messageOf(error);
 
-    return EXIT_USAGE;
+    throw failWith({
+      details:
+        missing && shown === LAST_FILE ? [`${LAST_FILE} is missing`] : [],
+      headline:
+        missing && shown === LAST_FILE
+          ? "can't verify without an earlier check."
+          : `couldn't read ${shown}: ${missing ? "no such file" : why}.`,
+      next: `${runner} pomitka check`,
+      reason: "usage",
+    });
   }
+};
 
+const mergePasses = (first: readonly Run[], second: readonly Run[]): Run[] =>
+  second.map((run, index) => {
+    const early = first[index];
+
+    if (early?.error !== undefined) {
+      return early;
+    }
+
+    return early === undefined || run.error !== undefined
+      ? run
+      : {
+          ...run,
+          complete: run.complete && early.complete,
+          seconds: Math.max(run.seconds, early.seconds),
+        };
+  });
+
+const runVerify = async (
+  parsed: Verify,
+  root: string,
+  context: Context
+): Promise<number> => {
+  const { output } = context;
+  const { runner } = output.mode;
+  const shown = parsed.against ?? LAST_FILE;
+  const raw = readBefore(nodePath.resolve(root, shown), shown, runner);
+  const carried = readHidden(root);
+  const before = withCarried(raw, carried);
   const urls = [...new Set(before.map((report) => report.url))];
-  const level = before[0]?.level;
+  const level = parsed.level ?? before[0]?.level;
 
   if (urls.length === 0 || level === undefined) {
-    err(`pomitka: ${file} has no reports`);
-
-    return EXIT_USAGE;
+    throw failWith({
+      headline: `can't verify: ${shown} has no reports.`,
+      next: `${runner} pomitka check`,
+      reason: "usage",
+    });
   }
 
-  const pair = await withBrowser(async (cdp) => {
-    const first = await auditAll(cdp, urls, level);
-    const second = await auditAll(cdp, urls, level, probesOf(before));
+  const scheme: Scheme = parsed.scheme ?? before[0]?.colorScheme ?? "light";
+  const view = viewOf(output, parsed, urls);
+  const base = { label: view.label, level, scheme };
+  const pair = await withBrowser(output, async (cdp) => {
+    const first = await auditAll(cdp, urls, {
+      ...base,
+      phase: tracker(output, view.label, "checking"),
+    });
+    const second = await auditAll(cdp, urls, {
+      ...base,
+      phase: tracker(output, view.label, "confirming"),
+      probes: probesOf(before),
+    });
 
     return { first, second };
   });
-
-  if (pair === "no-browser") {
-    err(INSTALL_HELP);
-
-    return EXIT_NO_BROWSER;
-  }
-
-  writeLast(root, pair.second);
-
+  const runs = mergePasses(pair.first, pair.second);
+  const ok = runs.filter((run) => run.error === undefined);
+  const checked = new Set(ok.map((run) => run.url));
+  const okOf = (list: readonly Run[]): Report[] =>
+    list.filter((run) => checked.has(run.url)).map((run) => run.report);
   const diff = guardDiff(
-    diffRuns(before, reports(pair.first), reports(pair.second)),
-    pair.second
+    diffRuns(
+      before.filter((report) => checked.has(report.url)),
+      okOf(pair.first),
+      okOf(pair.second)
+    ),
+    pair.second.filter((run) => checked.has(run.url))
   );
+  const incomplete = runs.some((run) => statusOf(run) === "incomplete");
 
-  writeHidden(
-    root,
-    nextCarried(
-      carried,
-      diff,
-      new Set(urls),
-      [...pair.first, ...pair.second].some((run) => !run.complete)
-    )
-  );
+  writeJson(root, LAST_FILE, lastOf(runs, raw));
+  writeHidden(root, nextCarried(carried, diff, checked, incomplete));
 
-  out(formatDiff(diff, pair.second));
-
-  return exitCodeOf({
-    certain: certainOf(reports(pair.second)),
+  const exit = exitCodeOf({
+    certain: certainOf(okOf(pair.second)),
+    failed: runs.length - ok.length,
     hidden: diff.hidden.length,
-    incomplete: [...pair.first, ...pair.second].some((run) => !run.complete),
+    incomplete,
   });
+  const meta: Meta = {
+    exit,
+    level,
+    limit: parsed.limit,
+    scheme,
+    version: versionOf(),
+  };
+
+  render(output, {
+    github: () => githubDiff(diff, runs, view),
+    json: () => verifyJson(diff, runs, meta),
+    text: () => formatDiff(diff, runs, view),
+  });
+
+  nextAfter(output, runs, exit, "verify");
+
+  return exit;
 };
 
-const confirm = async (): Promise<boolean> => {
-  const prompt = createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-  const closed = once(prompt, "close").then(() => "");
-
-  try {
-    const answer = await Promise.race([
-      prompt.question("apply? [y/N] "),
-      closed,
-    ]);
-
-    return answer.trim().toLowerCase().startsWith("y");
-  } finally {
-    prompt.close();
-  }
-};
-
-const runInit = async (
-  parsed: Extract<ReturnType<typeof parseArgs>, { kind: "init" }>,
-  cwd: string
-): Promise<number> => {
+const runInit = async (parsed: Init, context: Context): Promise<number> => {
+  const { argv, cwd, output } = context;
+  const { mode } = output;
   const plan = planInit(cwd, {
     install: parsed.install,
     level: parsed.level ?? "aa",
     skill: readFileSync(SKILL_URL, "utf-8"),
   });
 
-  out(formatPlan(plan, cwd));
-
   if (plan.framework === "workspace") {
-    return EXIT_USAGE;
+    throw failWith({
+      details: ["run init inside the app folder, for example apps/web"],
+      headline: "can't set up pomitka in a workspace root.",
+      reason: "usage",
+    });
   }
+
+  output.note(`${formatPlan(plan, cwd)}\n`);
 
   if (!parsed.yes) {
-    if (!process.stdin.isTTY || !process.stdout.isTTY) {
-      out("nothing changed. run again with --yes to apply\n");
-
-      return 0;
+    if (!mode.interactive) {
+      throw failWith({
+        headline: "can't apply without --yes in non-interactive mode.",
+        next: `${mode.runner} pomitka ${argv.join(" ")} --yes`,
+        reason: "action_required",
+      });
     }
 
-    if (!(await confirm())) {
-      out("nothing changed\n");
+    const answer = await output.ask(`${output.glyphs.review} apply [y/N]`);
 
-      return 0;
+    if (answer === "cancel") {
+      return EXIT_INTERRUPT;
+    }
+
+    if (answer === "no") {
+      output.note("nothing changed");
+
+      return EXIT_CLEAN;
     }
   }
 
+  const kept = keptLevel(plan);
+
+  writeFiles(plan);
+
+  const manager = plan.manager ?? "npm";
+  const command = plan.install?.join(" ") ?? "";
   let status = 0;
 
   try {
-    status = applyInit(plan, cwd);
+    status = install(plan, cwd, mode.interactive);
   } catch (error) {
-    err(
-      `pomitka: ${plan.install?.join(" ") ?? "install"} failed: ${messageOf(error)}`
-    );
-
-    return EXIT_PAGE;
+    throw failWith({
+      details: [messageOf(error)],
+      headline: `failed to install pomitka with ${manager}.`,
+      next: command,
+      reason: "install_error",
+    });
   }
 
   if (status !== 0) {
-    err(`pomitka: ${plan.install?.join(" ") ?? "install"} failed`);
-
-    return EXIT_PAGE;
+    throw failWith({
+      details: [
+        `${command} exited with ${status}`,
+        "the config and skill are written",
+      ],
+      headline: `failed to install pomitka with ${manager}.`,
+      next: command,
+      reason: "install_error",
+    });
   }
 
-  out("done\n");
+  if (parsed.level !== undefined && kept !== null && kept !== parsed.level) {
+    output.warn(
+      `${CONFIG_NAME} keeps level ${kept}. edit it to use ${parsed.level}.`
+    );
+  }
 
-  return 0;
+  output.out(
+    formatResult(plan, cwd, { color: output.paint.green, ok: output.glyphs.ok })
+  );
+
+  output.next(`${mode.runner} pomitka check`);
+
+  return EXIT_CLEAN;
 };
 
-const main = async (argv: string[], cwd: string): Promise<number> => {
-  const parsed = parseArgs(argv);
+const main = async (context: Context): Promise<number> => {
+  const { argv, cwd, output } = context;
+  const parsed = parseArgs(argv, output.mode.runner);
 
   if (parsed.kind === "help") {
-    out(HELP);
+    output.out(renderHelp(parsed.command, output.mode.runner));
 
-    return 0;
+    return EXIT_CLEAN;
   }
 
   if (parsed.kind === "version") {
-    out(`${versionOf()}\n`);
+    output.out(`${versionOf()}\n`);
 
-    return 0;
+    return EXIT_CLEAN;
   }
 
   if (parsed.kind === "error") {
-    err(`pomitka: ${parsed.message}\ntry: pomitka --help`);
-
-    return EXIT_USAGE;
+    throw failWith(parsed.failure);
   }
 
   if (parsed.kind === "init") {
-    return await runInit(parsed, cwd);
+    return await runInit(parsed, context);
   }
 
-  try {
-    let found: Found | null = null;
+  const found = findConfig(cwd);
 
-    try {
-      found = findConfig(cwd);
-    } catch (error) {
-      if (parsed.kind === "check") {
-        err(`pomitka: bad pomitka.config.json (${messageOf(error)})`);
-
-        return EXIT_USAGE;
-      }
-    }
-
-    const root = stateRootOf(cwd, found);
-
-    if (parsed.kind === "verify") {
-      return await runVerify(parsed.against, root);
-    }
-
-    return await runCheck(parsed, found?.config ?? {}, root);
-  } catch (error) {
-    shutdown();
-    err(messageOf(error));
-
-    return EXIT_PAGE;
+  for (const key of found?.unknown ?? []) {
+    output.warn(
+      `${nodePath.relative(cwd, found?.path ?? "") || CONFIG_NAME} has an unknown key ${key}. known keys: ${KNOWN_KEYS}.`
+    );
   }
+
+  const root = stateRootOf(cwd, found);
+
+  return parsed.kind === "verify"
+    ? await runVerify(parsed, root, context)
+    : await runCheck(parsed, found, root, context);
 };
 
-const onSignal = async (): Promise<void> => {
+const argv = process.argv.slice(2);
+
+const output = createOutput(
+  modeOf({
+    env: process.env,
+    flags: globalsOf(argv),
+    platform: process.platform,
+    tty: {
+      stderr: process.stderr.isTTY,
+      stdin: process.stdin.isTTY,
+      stdout: process.stdout.isTTY,
+    },
+  }),
+  { stderr: process.stderr, stdin: process.stdin, stdout: process.stdout },
+  () => {
+    shutdown();
+    process.exit(EXIT_CLEAN);
+  }
+);
+
+const onSignal = async (code: number): Promise<void> => {
+  output.stop();
   shutdown();
 
   const launched = await state.launching?.catch(() => null);
 
   launched?.kill();
 
-  process.exit(SIGINT_CODE);
+  process.exit(code);
 };
 
 process.on("SIGINT", () => {
-  void onSignal();
+  void onSignal(EXIT_INTERRUPT);
 });
 
 process.on("SIGTERM", () => {
-  void onSignal();
+  void onSignal(EXIT_TERMINATE);
 });
 
 process.on("exit", shutdown);
 
-const code = await main(process.argv.slice(2), process.cwd());
+const finish = async (): Promise<number> => {
+  try {
+    return await main({ argv, cwd: process.cwd(), output });
+  } catch (error) {
+    shutdown();
+
+    const failure = failureOf(error) ?? {
+      debug:
+        error instanceof Error ? (error.stack ?? error.message) : String(error),
+      details: [messageOf(error)],
+      headline: "failed to finish the run.",
+      reason: "page_error",
+    };
+
+    output.fail(failure);
+
+    return EXIT_OF[failure.reason];
+  }
+};
+
+const code = await finish();
+
+await output.flush();
 
 process.exit(code);
