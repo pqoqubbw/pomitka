@@ -1,4 +1,5 @@
 import { isLocalPage } from "../core/local";
+import { flushOf } from "../instance";
 import type { Instance } from "../instance";
 import { start } from "../lens";
 import { guard } from "../report/guard";
@@ -10,7 +11,11 @@ type Injected = {
   cli?: boolean;
 };
 
-type Cli = { instance: Instance; guard: typeof guard };
+type Cli = {
+  instance: Instance;
+  guard: typeof guard;
+  flush: () => Promise<void>;
+};
 
 const CLI_KEY = Symbol.for("pomitka.cli");
 
@@ -34,15 +39,20 @@ const boot = (): void => {
       return;
     }
 
+    const instance = start({
+      expose: false,
+      force: true,
+      id: "cli",
+      overlay: false,
+      ...(level ? { level } : {}),
+    });
+
     SCOPE[CLI_KEY] = {
+      flush: async () => {
+        await flushOf(instance)?.();
+      },
       guard,
-      instance: start({
-        expose: false,
-        force: true,
-        id: "cli",
-        overlay: false,
-        ...(level ? { level } : {}),
-      }),
+      instance,
     };
 
     return;

@@ -73,6 +73,11 @@ const SETTLE_POLL_MS = 50;
 const SETTLE_TIMEOUT_MS = 10_000;
 const QUIET_FRAMES = 2;
 
+const FLUSHES = new WeakMap<Instance, () => Promise<void>>();
+
+const flushOf = (instance: Instance): (() => Promise<void>) | undefined =>
+  FLUSHES.get(instance);
+
 const isOwnElement = (el: Element): boolean =>
   el.localName.startsWith(OWN_PREFIX);
 
@@ -290,7 +295,7 @@ const createPomitka = (options: PomitkaOptions = {}): Instance => {
   claim(entry);
   engine.start();
 
-  return {
+  const instance: Instance = {
     destroy,
     destroyed: () => destroyed,
     id,
@@ -319,7 +324,11 @@ const createPomitka = (options: PomitkaOptions = {}): Instance => {
     subscribe,
     version: VERSION,
   };
+
+  FLUSHES.set(instance, engine.flushNow);
+
+  return instance;
 };
 
 export type { Counts, Instance, Listener, PomitkaEvent, PomitkaOptions };
-export { createPomitka, isOwnElement };
+export { createPomitka, flushOf, isOwnElement };
