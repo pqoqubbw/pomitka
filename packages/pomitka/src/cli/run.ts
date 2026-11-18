@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import type { Hiding, Probe as GuardProbe } from "../report/guard";
 import type { Report } from "../report/json";
-import { connect, isRecord } from "./cdp";
+import { isRecord } from "./cdp";
 import type { CdpClient } from "./cdp";
 import type { Level } from "./config";
 import type { Run } from "./format";
@@ -362,33 +362,17 @@ const auditUrl = async (
   }
 };
 
-const wsUrlOf = async (port: number): Promise<string> => {
-  const response = await fetch(`http://127.0.0.1:${port}/json/version`);
-  const body: unknown = await response.json();
-
-  if (!isRecord(body) || typeof body.webSocketDebuggerUrl !== "string") {
-    throw new Error("the browser did not expose a debugging socket");
-  }
-
-  return body.webSocketDebuggerUrl;
-};
-
 const auditAll = async (
-  port: number,
+  cdp: CdpClient,
   urls: readonly string[],
   level: Level,
   probes: ReadonlyMap<string, GuardProbe[]> = new Map()
 ): Promise<Run[]> => {
   const script = scriptOf(level);
-  const cdp = await connect(await wsUrlOf(port));
   const runs: Run[] = [];
 
-  try {
-    for (const url of urls) {
-      runs.push(await auditUrl(cdp, url, level, script, probes.get(url) ?? []));
-    }
-  } finally {
-    cdp.close();
+  for (const url of urls) {
+    runs.push(await auditUrl(cdp, url, level, script, probes.get(url) ?? []));
   }
 
   return runs;

@@ -33,10 +33,16 @@ const textOfData = (data: unknown): string => {
   return data instanceof ArrayBuffer ? new TextDecoder().decode(data) : "";
 };
 
-type Socket = Pick<
-  WebSocket,
-  "addEventListener" | "close" | "readyState" | "send"
->;
+type Socket = {
+  readonly readyState: number;
+  send: (data: string) => void;
+  close: () => void;
+  addEventListener: (
+    type: "message" | "close" | "open" | "error",
+    listener: (event: { data: unknown }) => void,
+    options?: { once?: boolean }
+  ) => void;
+};
 
 type ClientOptions = { timeoutMs?: number; longTimeoutMs?: number };
 

@@ -7,6 +7,8 @@ import { describe, expect, it, vi } from "vitest";
 import { parseArgs } from "../src/cli/args";
 import { createClient } from "../src/cli/cdp";
 import type { Socket } from "../src/cli/cdp";
+import { findBinary, flagsFor, majorOf } from "../src/cli/chrome";
+import type { Locate, Platform } from "../src/cli/chrome";
 import {
   allOf,
   findConfig,
@@ -570,5 +572,116 @@ describe(overlayText, () => {
       "> 2 | const broken = ;",
       "    at load (/app/src/load.ts:3:1)",
     ]);
+  });
+});
+
+const locateOf = (
+  platform: Platform,
+  files: readonly string[],
+  extra: Partial<Locate> = {}
+): Locate => {
+  const set = new Set(files);
+
+  return {
+    env: {},
+    exists: (file) => set.has(file),
+    home: "/home/u",
+    list: (dir) =>
+      [...set]
+        .filter((file) => file.startsWith(`${dir}/`))
+        .map((file) => file.slice(dir.length + 1).split("/")[0] ?? "")
+        .filter((name, index, all) => all.indexOf(name) === index),
+    platform,
+    which: () => null,
+    ...extra,
+  };
+};
+
+describe(findBinary, () => {
+  it("prefers CHROME_PATH, then the installed browser", () => {
+    const chrome =
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+
+    expect(
+      findBinary(
+        locateOf("darwin", [chrome, "/x/chrome"], {
+          env: { CHROME_PATH: "/x/chrome" },
+        })
+      )
+    ).toBe("/x/chrome");
+
+    expect(findBinary(locateOf("darwin", [chrome]))).toBe(chrome);
+  });
+
+  it("takes the newest complete playwright chromium", () => {
+    const root = "/home/u/.cache/ms-playwright";
+    const old = `${root}/chromium-1100/chrome-linux/chrome`;
+    const fresh = `${root}/chromium-1200/chrome-linux64/chrome`;
+    const broken = `${root}/chromium-1300/chrome-linux64/chrome`;
+
+    expect(
+      findBinary(
+        locateOf("linux", [
+          old,
+          `${root}/chromium-1100/INSTALLATION_COMPLETE`,
+          fresh,
+          `${root}/chromium-1200/INSTALLATION_COMPLETE`,
+          broken,
+        ])
+      )
+    ).toBe(fresh);
+  });
+
+  it("finds browsers on the path on linux and in program files on windows", () => {
+    expect(
+      findBinary(
+        locateOf("linux", ["/usr/bin/chromium"], {
+          which: (name) => (name === "chromium" ? "/usr/bin/chromium" : null),
+        })
+      )
+    ).toBe("/usr/bin/chromium");
+
+    const edge = "C:/PF86/Microsoft/Edge/Application/msedge.exe";
+
+    expect(
+      findBinary(
+        locateOf("win32", [edge], { env: { "PROGRAMFILES(X86)": "C:/PF86" } })
+      )
+    ).toBe(edge);
+  });
+
+  it("returns null when nothing is installed", () => {
+    expect(findBinary(locateOf("darwin", []))).toBeNull();
+  });
+});
+
+describe(flagsFor, () => {
+  it("uses a pipe, a fresh profile and no keychain", () => {
+    const flags = flagsFor("/x/chrome", "/tmp/p", {
+      platform: "darwin",
+      sandbox: true,
+    });
+
+    expect(flags).toContain("--remote-debugging-pipe");
+    expect(flags).toContain("--user-data-dir=/tmp/p");
+    expect(flags).toContain("--use-mock-keychain");
+    expect(flags).toContain("--headless=new");
+    expect(flags).not.toContain("--no-sandbox");
+  });
+
+  it("drops the sandbox only when asked and skips headless for the shell", () => {
+    const flags = flagsFor("/x/chrome-headless-shell", "/tmp/p", {
+      platform: "linux",
+      sandbox: false,
+    });
+
+    expect(flags).toContain("--no-sandbox");
+    expect(flags).toContain("--disable-dev-shm-usage");
+    expect(flags).not.toContain("--headless=new");
+  });
+
+  it("reads the major version", () => {
+    expect(majorOf("HeadlessChrome/131.0.6778.33")).toBe(131);
+    expect(majorOf("")).toBe(0);
   });
 });

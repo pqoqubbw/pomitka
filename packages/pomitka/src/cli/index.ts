@@ -5,6 +5,7 @@ import { createInterface } from "node:readline/promises";
 
 import type { Report } from "../report/json";
 import { parseArgs } from "./args";
+import type { CdpClient } from "./cdp";
 import { INSTALL_HELP, isNotFound, launchBrowser } from "./chrome";
 import type { Browser } from "./chrome";
 import { allOf, findConfig, stateRootOf, urlsOf } from "./config";
@@ -103,6 +104,7 @@ const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
 const shutdown = (): void => {
+  state.browser?.cdp.close();
   state.browser?.kill();
   state.browser = null;
 };
@@ -171,7 +173,7 @@ const reports = (runs: readonly Run[]): Report[] =>
   runs.map((run) => run.report);
 
 const withBrowser = async <T>(
-  work: (port: number) => Promise<T>
+  work: (cdp: CdpClient) => Promise<T>
 ): Promise<T | "no-browser"> => {
   const launching = launchBrowser();
 
@@ -190,7 +192,7 @@ const withBrowser = async <T>(
   }
 
   try {
-    return await work(state.browser.port);
+    return await work(state.browser.cdp);
   } finally {
     shutdown();
   }
@@ -225,7 +227,7 @@ const runCheck = async (
     checked.has(report.url)
   );
   const runs = await withBrowser(
-    async (port) => await auditAll(port, urls, level, probesOf(prior))
+    async (cdp) => await auditAll(cdp, urls, level, probesOf(prior))
   );
 
   if (runs === "no-browser") {
@@ -283,9 +285,9 @@ const runVerify = async (
     return EXIT_USAGE;
   }
 
-  const pair = await withBrowser(async (port) => {
-    const first = await auditAll(port, urls, level);
-    const second = await auditAll(port, urls, level, probesOf(before));
+  const pair = await withBrowser(async (cdp) => {
+    const first = await auditAll(cdp, urls, level);
+    const second = await auditAll(cdp, urls, level, probesOf(before));
 
     return { first, second };
   });
