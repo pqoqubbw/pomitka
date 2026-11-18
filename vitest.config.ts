@@ -7,6 +7,18 @@ const BROWSERS = ALL.filter((name) =>
   (process.env.POMITKA_BROWSERS ?? ALL.join(",")).split(",").includes(name)
 );
 
+const FOCUS = [
+  "packages/*/test/focus*.browser.test.ts",
+  "packages/*/test/live-2.browser.test.ts",
+];
+
+const browserOptions = () => ({
+  enabled: true,
+  headless: true,
+  instances: BROWSERS.map((browser) => ({ browser })),
+  provider: playwright(),
+});
+
 const config = defineConfig({
   test: {
     maxWorkers: 2,
@@ -21,14 +33,18 @@ const config = defineConfig({
       },
       {
         test: {
-          browser: {
-            enabled: true,
-            headless: true,
-            instances: BROWSERS.map((browser) => ({ browser })),
-            provider: playwright(),
-          },
+          browser: browserOptions(),
+          exclude: [...FOCUS, "**/node_modules/**"],
           include: ["packages/*/test/**/*.browser.test.ts"],
           name: "browser",
+        },
+      },
+      {
+        test: {
+          browser: browserOptions(),
+          fileParallelism: false,
+          include: FOCUS,
+          name: "focus",
         },
       },
     ],
