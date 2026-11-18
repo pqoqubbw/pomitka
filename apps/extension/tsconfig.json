@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["chrome", "node"],
+    "paths": {
+      "pomitka/core": ["../../packages/pomitka/src/embed.ts"]
+    }
+  },
+  "include": ["src", "test", "tsdown.config.ts"]
+}

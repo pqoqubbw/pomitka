@@ -51,6 +51,10 @@ export default defineConfig({
       rules: { "eslint/no-await-in-loop": "off", "promise/avoid-new": "off" },
     },
     {
+      files: ["apps/extension/src/content.ts"],
+      rules: { "promise/avoid-new": "off" },
+    },
+    {
       files: [
         "packages/pomitka/src/noop.ts",
         "packages/pomitka/src/adapters/react/noop.tsx",
@@ -72,6 +76,7 @@ export default defineConfig({
     {
       files: [
         "scripts/**",
+        "apps/extension/test/harness.ts",
         "**/*.browser.test.ts",
         "packages/*/test/helpers.ts",
         "packages/*/test/cli.integration.test.ts",

@@ -11,6 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 type Result = { code: number | null; stdout: string; stderr: string };
 
 const CLI = path.resolve(import.meta.dirname, "../dist/cli.js");
+const IIFE = path.resolve(import.meta.dirname, "../dist/pomitka.iife.js");
+const ASCII_MAX = 0x7f;
 
 const CHROME_PATH = process.env.CHROME_PATH ?? chromium.executablePath();
 
@@ -96,6 +98,12 @@ describe("pomitka cli", () => {
         });
       });
     }
+  });
+
+  it("ships a script tag build that works without a charset", () => {
+    const bytes = readFileSync(IIFE);
+
+    expect(bytes.some((byte) => byte > ASCII_MAX)).toBeFalsy();
   });
 
   it(

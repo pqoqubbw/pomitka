@@ -1,0 +1,18 @@
+{
+  "name": "pomitka-extension",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsdown && node ../../scripts/ascii.ts dist/content.js dist/background.js && cp -R static/. dist/",
+    "type": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "pomitka": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.7",
+    "@types/node": "^22.20.5",
+    "tsdown": "catalog:",
+    "typescript": "catalog:"
+  }
+}

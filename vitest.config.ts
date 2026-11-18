@@ -15,7 +15,7 @@ const config = defineConfig({
         test: {
           environment: "node",
           exclude: ["**/*.browser.test.ts", "**/node_modules/**"],
-          include: ["packages/*/test/**/*.test.ts"],
+          include: ["packages/*/test/**/*.test.ts", "apps/*/test/**/*.test.ts"],
           name: "unit",
         },
       },

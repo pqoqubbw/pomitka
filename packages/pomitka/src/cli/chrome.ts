@@ -210,13 +210,14 @@ const hostLocate = (): Locate => ({
 const flagsFor = (
   binary: string,
   profile: string,
-  options: { platform: Platform; sandbox: boolean }
+  options: { platform: Platform; sandbox: boolean; extra?: readonly string[] }
 ): string[] => [
   ...(isHeadlessShell(binary) ? [] : ["--headless=new"]),
   ...BASE_FLAGS,
   `--user-data-dir=${profile}`,
   ...(options.platform === "linux" ? ["--disable-dev-shm-usage"] : []),
   ...(options.sandbox ? [] : ["--no-sandbox"]),
+  ...(options.extra ?? []),
   "about:blank",
 ];
 
@@ -382,14 +383,17 @@ const isReadable = (stream: unknown): stream is Readable =>
   "setEncoding" in stream &&
   typeof stream.setEncoding === "function";
 
+type LaunchOptions = { binary?: string; flags?: readonly string[] };
+
 const spawnBrowser = async (
   binary: string,
-  sandbox: boolean
+  sandbox: boolean,
+  extra: readonly string[]
 ): Promise<Browser> => {
   const profile = mkdtempSync(nodePath.join(profileBase(binary), "pomitka-"));
   const child = spawn(
     binary,
-    flagsFor(binary, profile, { platform: platformOf(), sandbox }),
+    flagsFor(binary, profile, { extra, platform: platformOf(), sandbox }),
     {
       detached: process.platform !== "win32",
       stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
@@ -456,8 +460,9 @@ const spawnBrowser = async (
 const isRoot = (): boolean =>
   platformOf() === "linux" && process.getuid?.() === 0;
 
-const launchBrowser = async (): Promise<Browser> => {
-  const binary = findBinary(hostLocate());
+const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
+  const binary = options.binary ?? findBinary(hostLocate());
+  const extra = options.flags ?? [];
 
   if (binary === null) {
     throw notFound();
@@ -466,7 +471,7 @@ const launchBrowser = async (): Promise<Browser> => {
   let browser: Browser | null = null;
 
   try {
-    browser = await spawnBrowser(binary, !isRoot());
+    browser = await spawnBrowser(binary, !isRoot(), extra);
   } catch (error) {
     if (!String(error).includes("No usable sandbox")) {
       throw error;
@@ -476,7 +481,7 @@ const launchBrowser = async (): Promise<Browser> => {
       "pomitka: the browser sandbox is not available here, so it runs without one\n"
     );
 
-    browser = await spawnBrowser(binary, false);
+    browser = await spawnBrowser(binary, false, extra);
   }
 
   const major = majorOf(browser.version);
@@ -493,7 +498,7 @@ const launchBrowser = async (): Promise<Browser> => {
   return browser;
 };
 
-export type { Browser, Locate, Platform };
+export type { Browser, LaunchOptions, Locate, Platform };
 export {
   INSTALL_HELP,
   candidates,

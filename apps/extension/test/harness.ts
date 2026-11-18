@@ -1,0 +1,320 @@
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
+
+import { chromium } from "playwright";
+
+import { launchBrowser } from "../../../packages/pomitka/src/cli/chrome";
+import type { Browser } from "../../../packages/pomitka/src/cli/chrome";
+
+type Pages = Record<string, string>;
+
+type Tab = {
+  tabId: string;
+  pageId: string;
+  session: string;
+  mark: string;
+  chromeId?: number;
+};
+
+type Harness = {
+  origin: string;
+  other: string;
+  open: (path: string) => Promise<Tab>;
+  click: (tab: Tab) => Promise<void>;
+  badge: (tab: Tab) => Promise<{ text: string; title: string }>;
+  text: (tab: Tab) => Promise<string>;
+  title: (tab: Tab) => Promise<string>;
+  evaluate: (tab: Tab, expression: string) => Promise<unknown>;
+  navigate: (tab: Tab, url: string) => Promise<void>;
+  restartWorker: () => Promise<void>;
+  logs: () => string[];
+  close: () => Promise<void>;
+};
+
+const DIST = fileURLToPath(new URL("../dist", import.meta.url));
+const IIFE = fileURLToPath(
+  new URL("../../../packages/pomitka/dist/pomitka.iife.js", import.meta.url)
+);
+const STEP_MS = 100;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const sleep = async (ms: number): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
+
+const serve = async (pages: Pages): Promise<Server> => {
+  const server = createServer((request, response) => {
+    const path = new URL(request.url ?? "/", "http://x").pathname;
+
+    if (path === "/pomitka.iife.js") {
+      response.writeHead(200, { "content-type": "text/javascript" });
+      response.end(readFileSync(IIFE));
+
+      return;
+    }
+
+    const page = pages[path];
+
+    response.writeHead(page === undefined ? 404 : 200, {
+      "content-type": "text/html",
+    });
+
+    response.end(page ?? "<!doctype html><title>missing</title>");
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
+  });
+
+  return server;
+};
+
+const portOf = (server: Server): number => {
+  const address = server.address();
+
+  return isRecord(address) ? (address as AddressInfo).port : 0;
+};
+
+const valueOf = (response: unknown): unknown =>
+  isRecord(response) && isRecord(response.result)
+    ? response.result.value
+    : undefined;
+
+const targetsOf = async (
+  browser: Browser,
+  type: string
+): Promise<Record<string, unknown>[]> => {
+  const response = await browser.cdp.send("Target.getTargets", {
+    filter: [{ type }],
+  });
+
+  return isRecord(response) && Array.isArray(response.targetInfos)
+    ? response.targetInfos.filter(isRecord)
+    : [];
+};
+
+const marked = (url: string, mark: string): string =>
+  `${url}${url.includes("?") ? "&" : "?"}tab=${mark}`;
+
+const startHarness = async (pages: Pages): Promise<Harness> => {
+  const [main, second] = await Promise.all([serve(pages), serve(pages)]);
+  const origin = `http://localhost:${portOf(main)}`;
+  const other = `http://127.0.0.1:${portOf(second)}`;
+  const browser = await launchBrowser({
+    binary: chromium.executablePath(),
+    flags: ["--enable-unsafe-extension-debugging"],
+  });
+  const { cdp } = browser;
+  const logged: string[] = [];
+
+  cdp.on("Runtime.exceptionThrown", (params) => {
+    logged.push(`exception ${JSON.stringify(params).slice(0, 600)}`);
+  });
+
+  cdp.on("Runtime.consoleAPICalled", (params) => {
+    logged.push(`console ${JSON.stringify(params).slice(0, 600)}`);
+  });
+
+  const loaded = await cdp.send("Extensions.loadUnpacked", { path: DIST });
+  const id = isRecord(loaded) && typeof loaded.id === "string" ? loaded.id : "";
+
+  await sleep(STEP_MS * 5);
+
+  const initialTabs = await targetsOf(browser, "tab");
+  const known = new Set<unknown>(initialTabs.map((target) => target.targetId));
+
+  let cachedWorker: { session: string; target: unknown } | null = null;
+
+  const workerSession = async (): Promise<string> => {
+    const live = await targetsOf(browser, "service_worker");
+
+    if (
+      cachedWorker &&
+      live.some((target) => target.targetId === cachedWorker?.target)
+    ) {
+      return cachedWorker.session;
+    }
+
+    for (let tries = 0; tries < 50; tries += 1) {
+      const workers = await targetsOf(browser, "service_worker");
+      const worker = workers.find((target) => String(target.url).includes(id));
+
+      if (worker) {
+        const attached = await cdp.send("Target.attachToTarget", {
+          flatten: true,
+          targetId: worker.targetId,
+        });
+
+        if (isRecord(attached) && typeof attached.sessionId === "string") {
+          cachedWorker = {
+            session: attached.sessionId,
+            target: worker.targetId,
+          };
+
+          return attached.sessionId;
+        }
+      }
+
+      await sleep(STEP_MS);
+    }
+
+    throw new Error("the extension service worker did not start");
+  };
+
+  const inWorker = async (expression: string): Promise<unknown> =>
+    valueOf(
+      await cdp.send(
+        "Runtime.evaluate",
+        { awaitPromise: true, expression, returnByValue: true },
+        await workerSession()
+      )
+    );
+
+  let opened = 0;
+
+  const open = async (path: string): Promise<Tab> => {
+    opened += 1;
+
+    const mark = String(opened);
+    const created = await cdp.send("Target.createTarget", {
+      url: marked(`${origin}${path}`, mark),
+    });
+    const pageId =
+      isRecord(created) && typeof created.targetId === "string"
+        ? created.targetId
+        : "";
+    const tabs = await targetsOf(browser, "tab");
+    const tab = tabs.find((target) => !known.has(target.targetId));
+
+    known.add(tab?.targetId);
+
+    const attached = await cdp.send("Target.attachToTarget", {
+      flatten: true,
+      targetId: pageId,
+    });
+    const session =
+      isRecord(attached) && typeof attached.sessionId === "string"
+        ? attached.sessionId
+        : "";
+
+    await cdp.send("Runtime.enable", {}, session);
+
+    const tabId = typeof tab?.targetId === "string" ? tab.targetId : "";
+
+    return { mark, pageId, session, tabId };
+  };
+
+  const evaluate = async (tab: Tab, expression: string): Promise<unknown> =>
+    valueOf(
+      await cdp.send(
+        "Runtime.evaluate",
+        { awaitPromise: true, expression, returnByValue: true },
+        tab.session
+      )
+    );
+
+  const urlOf = async (tab: Tab): Promise<string> =>
+    String(await evaluate(tab, "location.href"));
+
+  const badge = async (tab: Tab): Promise<{ text: string; title: string }> => {
+    if (tab.chromeId === undefined) {
+      const url = await urlOf(tab);
+      const found = await inWorker(`(async () => {
+        const [match] = await chrome.tabs.query({ url: ${JSON.stringify(url)} });
+        return match ? match.id : null;
+      })()`);
+
+      if (typeof found === "number") {
+        tab.chromeId = found;
+      }
+    }
+
+    if (tab.chromeId === undefined) {
+      return { text: "", title: "" };
+    }
+
+    const value = await inWorker(`(async () => ({
+      text: await chrome.action.getBadgeText({ tabId: ${tab.chromeId} }),
+      title: await chrome.action.getTitle({ tabId: ${tab.chromeId} }),
+    }))()`);
+
+    return isRecord(value)
+      ? { text: String(value.text), title: String(value.title) }
+      : { text: "", title: "" };
+  };
+
+  const text = async (tab: Tab): Promise<string> => {
+    const shown = await badge(tab);
+
+    return shown.text;
+  };
+
+  const title = async (tab: Tab): Promise<string> => {
+    const shown = await badge(tab);
+
+    return shown.title;
+  };
+
+  const click = async (tab: Tab): Promise<void> => {
+    await cdp.send("Extensions.triggerAction", { id, targetId: tab.tabId });
+  };
+
+  const navigate = async (tab: Tab, url: string): Promise<void> => {
+    await cdp.send(
+      "Page.navigate",
+      { url: marked(url, tab.mark) },
+      tab.session
+    );
+  };
+
+  const restartWorker = async (): Promise<void> => {
+    const workers = await targetsOf(browser, "service_worker");
+    const worker = workers.find((target) => String(target.url).includes(id));
+
+    if (worker) {
+      await cdp.send("Target.closeTarget", { targetId: worker.targetId });
+    }
+  };
+
+  const close = async (): Promise<void> => {
+    browser.cdp.close();
+    browser.kill();
+
+    await Promise.all(
+      [main, second].map(async (server) => {
+        await new Promise<void>((resolve) => {
+          server.close(() => {
+            resolve();
+          });
+        });
+      })
+    );
+  };
+
+  return {
+    badge,
+    click,
+    close,
+    evaluate,
+    logs: () => [...logged],
+    navigate,
+    open,
+    origin,
+    other,
+    restartWorker,
+    text,
+    title,
+  };
+};
+
+export type { Harness, Tab };
+export { sleep, startHarness };

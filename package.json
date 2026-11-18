@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "pnpm --filter playground dev",
-    "build": "pnpm --filter pomitka build",
+    "build": "pnpm --filter pomitka build && pnpm --filter pomitka-extension build",
     "check": "ultracite check",
     "fix": "ultracite fix",
     "type": "tsc -p tsconfig.json && pnpm -r type",
