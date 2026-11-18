@@ -1,5 +1,7 @@
 import { claim, release } from "./core/registry";
 import type { Entry } from "./core/registry";
+import { createChains } from "./core/source";
+import type { SourceResolver } from "./core/source";
 import { wait } from "./live/keyboard";
 import { detachNothing } from "./noop";
 import { markdownOf } from "./report/describe";
@@ -17,6 +19,7 @@ type PomitkaOptions = {
   rules?: readonly Rule[];
   ignore?: readonly string[];
   isOwn?: (el: Element) => boolean;
+  sources?: readonly SourceResolver[];
 };
 
 type Counts = { certain: number; review: number };
@@ -108,6 +111,7 @@ const createPomitka = (options: PomitkaOptions = {}): Instance => {
 
   nextAnonymous += 1;
   const listeners = new Set<Listener>();
+  const chains = createChains(options.sources);
   let level: Target = options.level ?? "aa";
   let seq = 0;
   let destroyed = false;
@@ -212,6 +216,7 @@ const createPomitka = (options: PomitkaOptions = {}): Instance => {
 
   const json = (list: readonly Issue[] = issues()): IssueJson[] =>
     reportOf(list, engine.ruleOf, {
+      chainOf: chains.chainOf,
       level,
       stats: { ...engine.stats },
       unchecked: engine.unchecked(),
@@ -222,7 +227,7 @@ const createPomitka = (options: PomitkaOptions = {}): Instance => {
       .flatMap((issue) => {
         const rule = engine.ruleOf(issue.rule);
 
-        return rule ? [markdownOf(issue, rule)] : [];
+        return rule ? [markdownOf(issue, rule, chains.chainOf)] : [];
       })
       .join("\n\n");
 
@@ -304,11 +309,15 @@ const createPomitka = (options: PomitkaOptions = {}): Instance => {
     markdown,
     report: () =>
       reportOf(issues(), engine.ruleOf, {
+        chainOf: chains.chainOf,
         level,
         stats: { ...engine.stats },
         unchecked: engine.unchecked(),
       }),
-    rescan: engine.rescan,
+    rescan: () => {
+      chains.clear();
+      engine.rescan();
+    },
     root,
     ruleOf: engine.ruleOf,
     setLevel,

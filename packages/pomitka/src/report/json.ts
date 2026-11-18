@@ -170,14 +170,19 @@ const rectOf = (el: Element): IssueJson["rect"] => {
   };
 };
 
-const issueJson = (issue: Issue, rule: Rule, steps: Steps): IssueJson => {
+const issueJson = (
+  issue: Issue,
+  rule: Rule,
+  steps: Steps,
+  chainOf: (el: Element) => string[]
+): IssueJson => {
   const selector = selectorOf(issue.el, steps);
   const attribute = issue.data?.attribute;
   const fix = fixOf(issue, rule);
   const [wcag = "", level = rule.meta.level] = wcagOf(issue, rule).split(" ");
 
   return {
-    component: componentChain(issue.el),
+    component: chainOf(issue.el),
     data: issue.data ?? {},
     element: describe(issue.el),
     fix:
@@ -204,13 +209,21 @@ const issueJson = (issue: Issue, rule: Rule, steps: Steps): IssueJson => {
 const reportOf = (
   issues: readonly Issue[],
   ruleOf: (id: string) => Rule | undefined,
-  context: { level: Target; stats: Stats; unchecked: number }
+  context: {
+    level: Target;
+    stats: Stats;
+    unchecked: number;
+    chainOf?: (el: Element) => string[];
+  }
 ): Report => {
+  const chainOf = context.chainOf ?? componentChain;
   const steps: Steps = new Map();
   const list = issues.flatMap((issue) => {
     const rule = ruleOf(issue.rule);
 
-    return rule && issue.el.isConnected ? [issueJson(issue, rule, steps)] : [];
+    return rule && issue.el.isConnected
+      ? [issueJson(issue, rule, steps, chainOf)]
+      : [];
   });
 
   return {

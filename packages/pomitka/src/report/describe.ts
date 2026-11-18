@@ -45,12 +45,15 @@ const markupOf = (el: Element): string => {
   return html.length > MARKUP_MAX ? `${html.slice(0, MARKUP_MAX - 1)}…` : html;
 };
 
-const whereOf = (el: Element): string => {
+const whereOf = (
+  el: Element,
+  chainOf: (el: Element) => string[] = componentChain
+): string => {
   if (el === document.documentElement) {
     return "page";
   }
 
-  const chain = componentChain(el);
+  const chain = chainOf(el);
 
   return chain.length > 0 ? chain.join(" in ") : describe(el);
 };
@@ -67,9 +70,13 @@ const evidenceLines = (evidence: Evidence): string[] => {
   return [];
 };
 
-const markdownOf = (issue: Issue, rule: Rule): string => {
+const markdownOf = (
+  issue: Issue,
+  rule: Rule,
+  chainOf: (el: Element) => string[] = componentChain
+): string => {
   const fix = fixOf(issue, rule);
-  const chain = componentChain(issue.el);
+  const chain = chainOf(issue.el);
   const lines = [
     `### ${headlineOf(issue, rule)}`,
     `- wcag ${wcagOf(issue, rule)}, ${issue.tier === "certain" ? "certain" : `check manually: ${issue.reason ?? ""}`}`,

@@ -6,7 +6,18 @@ const WRAPPERS =
 const INTERNAL =
   /^(?:__|SegmentViewNode$|SegmentStateProvider$|HotReload$|DevRoot)|(?:Context|Provider|Boundary|Router|Handler)$/u;
 
-const CACHE = new WeakMap<Element, string[]>();
+type SourceResolver = {
+  framework: string;
+  chain: (el: Element, max: number) => string[] | null;
+};
+
+type Chains = {
+  chainOf: (el: Element, max?: number) => string[];
+  clear: () => void;
+};
+
+const MAX_FIBER_STEPS = 200;
+const CHAIN_MAX = 2;
 
 const isFiber = (value: unknown): value is Fiber =>
   (typeof value === "object" || typeof value === "function") && value !== null;
@@ -71,19 +82,18 @@ const isShown = (name: string | null): name is string =>
   !WRAPPERS.test(name) &&
   !INTERNAL.test(name);
 
-const componentChain = (el: Element, max = 2): string[] => {
-  const cached = CACHE.get(el);
+const reactChain = (el: Element, max: number): string[] | null => {
+  let fiber = fiberOf(el);
 
-  if (cached) {
-    return cached;
+  if (fiber === null) {
+    return null;
   }
 
   const names: string[] = [];
-  let fiber = fiberOf(el);
 
   for (
     let steps = 0;
-    fiber && names.length < max && steps < 200;
+    fiber && names.length < max && steps < MAX_FIBER_STEPS;
     steps += 1, fiber = fiber.return
   ) {
     for (const name of [nameOf(fiber.type), ...serverNames(fiber)]) {
@@ -93,9 +103,57 @@ const componentChain = (el: Element, max = 2): string[] => {
     }
   }
 
-  CACHE.set(el, names);
-
   return names;
 };
 
-export { componentChain };
+const REACT_SOURCE: SourceResolver = { chain: reactChain, framework: "react" };
+
+const DEFAULT_SOURCES: readonly SourceResolver[] = [REACT_SOURCE];
+
+const createChains = (
+  sources: readonly SourceResolver[] = DEFAULT_SOURCES
+): Chains => {
+  let cache = new WeakMap<Element, string[]>();
+
+  const chainOf = (el: Element, max = CHAIN_MAX): string[] => {
+    const cached = cache.get(el);
+
+    if (cached && max === CHAIN_MAX) {
+      return cached;
+    }
+
+    let names: string[] = [];
+
+    for (const source of sources) {
+      try {
+        const found = source.chain(el, max);
+
+        if (found !== null) {
+          names = found;
+          break;
+        }
+      } catch {
+        names = [];
+      }
+    }
+
+    if (max === CHAIN_MAX) {
+      cache.set(el, names);
+    }
+
+    return names;
+  };
+
+  const clear = (): void => {
+    cache = new WeakMap();
+  };
+
+  return { chainOf, clear };
+};
+
+const SHARED = createChains();
+
+const componentChain: Chains["chainOf"] = SHARED.chainOf;
+
+export type { Chains, SourceResolver };
+export { DEFAULT_SOURCES, REACT_SOURCE, componentChain, createChains };
