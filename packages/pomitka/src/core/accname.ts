@@ -299,8 +299,6 @@ const compute = (
     return "";
   }
 
-  state.visited.add(el);
-
   if (!inLabelledby && hiddenForName(el)) {
     return "";
   }
@@ -312,6 +310,8 @@ const compute = (
       return labelled;
     }
   }
+
+  state.visited.add(el);
 
   const role = roleOf(el);
 

@@ -1,0 +1,440 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { page } from "vitest/browser";
+
+import { iframeTabindex } from "../src/rules/iframe-tabindex";
+import { imageAlt } from "../src/rules/image-alt";
+import { labelInName } from "../src/rules/label-in-name";
+import { linkInText } from "../src/rules/link-in-text";
+import { name } from "../src/rules/name";
+import { orientationLock } from "../src/rules/orientation-lock";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+
+const PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+const POLL = { interval: 50, timeout: 5000 };
+
+const LANDSCAPE = { height: 500, width: 900 };
+
+const PORTRAIT = { height: 896, width: 414 };
+
+const IMAGE = `src="${PNG}" width="40" height="40"`;
+
+const AREAS = `
+  <section>
+    <img ${IMAGE} usemap="#m1" alt="Map" data-expect="name:certain" />
+    <map name="m1"><area href="/a" coords="0,0,10,10" /></map>
+
+    <img ${IMAGE} usemap="#m2" alt="Map" />
+    <map name="m2"><area href="/a" title="A" coords="0,0,10,10" /><area href="/b" aria-label="B" coords="10,0,20,10" /></map>
+
+    <map name="unused"><area href="/x" coords="0,0,10,10" /></map>
+
+    <img ${IMAGE} usemap="#m3" alt="Map" />
+    <map name="m3"><area href="/a" alt="" coords="0,0,10,10" /><area href="/a" alt="A" coords="10,0,20,10" /></map>
+
+    <img ${IMAGE} usemap="#m4" alt="Map" data-expect="name:certain" />
+    <map name="m4"><area href="/b" alt="" coords="0,0,10,10" /><area href="/c" alt="C" coords="10,0,20,10" /></map>
+
+    <img ${IMAGE} usemap="#m5" alt="Map" />
+    <map name="m5"><area href="/a" alt="A" coords="0,0,10,10" /></map>
+    <map name="m5"><area href="/b" coords="0,0,10,10" /></map>
+
+    <img ${IMAGE} usemap="#m6" alt="Map" style="display: none" />
+    <map name="m6"><area href="/a" coords="0,0,10,10" /></map>
+
+    <img ${IMAGE} usemap="#m7" alt="Map" aria-hidden="true" />
+    <map name="m7"><area href="/a" coords="0,0,10,10" /></map>
+
+    <img ${IMAGE} usemap="#m8" alt="Map" />
+    <map name="m8"><area coords="0,0,10,10" /><area href="/a" aria-hidden="true" coords="0,0,10,10" /></map>
+
+    <img ${IMAGE} usemap="#m9" alt="Map" data-expect="name:certain" />
+    <map name="m9"><area href="/a" coords="0,0,10,10" /><area href="/b" coords="10,0,20,10" /></map>
+  </section>
+`;
+
+const GRAPHICS = `
+  <section>
+    <svg role="graphics-document" width="10" height="10" data-expect="image-alt:certain"></svg>
+    <svg role="graphics-symbol" width="10" height="10" data-expect="image-alt:certain"></svg>
+    <svg role="graphics-document document" width="10" height="10" data-expect="image-alt:certain"></svg>
+    <svg role="img" width="10" height="10" data-expect="image-alt:certain"></svg>
+    <svg role="graphics-document" width="10" height="10"><title>Sales chart</title></svg>
+    <svg role="graphics-document" width="10" height="10" aria-label="Sales"></svg>
+    <svg width="10" height="10"><path d="M0 0h10v10z"></path></svg>
+    <svg role="graphics-foo" width="10" height="10"></svg>
+    <button><svg role="img" width="10" height="10"></svg>Save</button>
+    <svg role="graphics-document" aria-hidden="true" width="10" height="10"></svg>
+    <div role="graphics-document"></div>
+  </section>
+`;
+
+const OBJECTS = `
+  <section>
+    <object type="image/png" data="${PNG}" width="20" height="20" data-expect="image-alt:certain"></object>
+    <object type="image/png" data="${PNG}" width="20" height="20" title="Logo"></object>
+    <object type="image/png" data="${PNG}" width="20" height="20" data-expect="image-alt:review"><span>Logo</span></object>
+    <object id="broken" type="image/png" data="/missing-pomitka-image.png" width="20" height="20">Fallback text</object>
+    <object data="${PNG}#logo.png" width="20" height="20" data-expect="image-alt:review"></object>
+    <object type="application/pdf" data="${PNG}" width="20" height="20"></object>
+    <object type="image/png" data="${PNG}" width="20" height="20" role="img" data-expect="image-alt:certain"></object>
+  </section>
+`;
+
+const DIALOGS = `
+  <section>
+    <div role="dialog" data-expect="name:review">content</div>
+    <div role="alertdialog" data-expect="name:review">content</div>
+    <dialog open data-expect="name:review">plain dialog</dialog>
+    <div role="dialog" aria-label="Settings">content</div>
+    <div role="dialog" aria-labelledby="dialog-title"><h2 id="dialog-title">Share</h2></div>
+    <div role="tooltip" data-expect="name:review"></div>
+    <div role="tooltip">Copy link</div>
+    <div role="tooltip" style="opacity: 0"></div>
+    <dialog></dialog>
+  </section>
+`;
+
+const LABELS = `
+  <style>
+    .pseudo::before { content: "Begin "; }
+    .icon-glyph { font-family: "Material Symbols Outlined", monospace; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    .badge { background: #eee; padding: 0 4px; border-radius: 4px; }
+  </style>
+  <section>
+    <button aria-label="Close dialog" data-expect="label-in-name:certain">Cancel</button>
+    <a href="#home" aria-label="Accueil" data-expect="label-in-name:certain">Home</a>
+    <button aria-label="Envoyer" data-expect="label-in-name:certain">Submit</button>
+    <button aria-labelledby="profile-label" data-expect="label-in-name:certain">Edit</button>
+    <span id="profile-label">Profile settings</span>
+    <div role="tab" tabindex="0" aria-label="Settings" data-expect="label-in-name:certain">Profile</div>
+    <div role="switch" aria-checked="false" tabindex="0" aria-label="Dark mode" data-expect="label-in-name:certain">Night theme</div>
+    <a href="#more" aria-label="Open the report" data-expect="label-in-name:certain">Read <span>more</span></a>
+
+    <button id="self" aria-labelledby="self file">Delete</button>
+    <span id="file">file.txt</span>
+    <button aria-label="Close"><span class="icon-glyph">close</span></button>
+    <button aria-label="Dismiss"><span class="icon-glyph">close</span></button>
+    <button aria-label="Inbox" data-expect="label-in-name:review">Inbox <span>3</span></button>
+    <button aria-label="Docs" data-expect="label-in-name:review">Docs <span class="badge">New</span></button>
+    <a href="#post" aria-label="Read: Title" data-expect="label-in-name:review"><h3>Title</h3><p>Excerpt words here</p></a>
+    <button aria-label="Next page">Next<span class="sr-only"> page</span></button>
+    <button aria-label="Next">Next<span class="sr-only"> page</span></button>
+    <button aria-label="Don't save">Don’t save</button>
+    <button aria-label="Sign in">Sign<br />in</button>
+    <button aria-label="Download">Down&shy;load</button>
+    <button aria-label="Download">Down&#8203;load</button>
+    <button aria-label="保存する" data-expect="label-in-name:review">保存</button>
+    <button aria-label="Save draft now" data-expect="label-in-name:review">Draft save</button>
+    <button aria-label="Send the message" data-expect="label-in-name:review">Send message</button>
+    <button aria-label="Close" data-expect="label-in-name:review">x</button>
+    <button aria-label="Close">×</button>
+    <button aria-label="Frequently asked questions" data-expect="label-in-name:review">FAQ</button>
+    <button aria-label="Go" class="pseudo" data-expect="label-in-name:review">Start</button>
+    <button aria-label="Run" data-expect="label-in-name:review">Go <code>now</code></button>
+    <button aria-label="Save">Save <span aria-hidden="true">now</span></button>
+    <button aria-label="Submit the order">Submit</button>
+    <button aria-label="Cafe menu">Café menu</button>
+    <button aria-label="Close">CLOSE</button>
+    <button>Cancel</button>
+    <div role="gridcell" aria-label="Row one">Other</div>
+    <button aria-label="Save"><span style="font-size: 0">Hidden</span>Save</button>
+    <button aria-label="Save"><span style="color: transparent">Hidden</span>Save</button>
+    <a href="#logo" aria-label="Home" style="display: inline-block; width: 80px; overflow: hidden; text-indent: -9999px">Logo text</a>
+    <button aria-label="Archive" style="opacity: 0">Delete</button>
+    <button aria-label="Save" aria-hidden="true" tabindex="-1">Store</button>
+    <button aria-label="Learn more (opens a new tab)">Learn more (new tab)</button>
+  </section>
+`;
+
+const LINKS = `
+  <style>
+    .links p, .links div { color: #333; font: 16px/1.5 Arial, sans-serif; }
+    .links a { color: #555; text-decoration: none; }
+    .links .after { position: relative; }
+    .links .after::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: currentColor; }
+  </style>
+  <section class="links">
+    <p>Read <a href="#1" data-expect="link-in-text:certain">the docs</a> today.</p>
+    <p>Read <a href="#2"><span style="text-decoration: underline">the docs</span></a> today.</p>
+    <p>Read <a href="#3" style="background-image: linear-gradient(currentColor, currentColor); background-size: 100% 1px; background-repeat: no-repeat; background-position: 0 100%">the docs</a> today.</p>
+    <p>Read <a href="#4" class="after">the docs</a> today.</p>
+    <p>Read <a href="#5" style="font-weight: 600">the docs</a> today.</p>
+    <p>Read <a href="#6" style="color: #333">the docs</a> today.</p>
+    <p style="color: #000">Read <a href="#7" style="color: #0066cc">the docs</a> today.</p>
+    <p style="color: #111">Read <a href="#8" style="color: #0057b8" data-expect="link-in-text:certain">the docs</a> today.</p>
+    <p style="text-decoration: underline">all <a href="#9">link</a> words</p>
+    <p>Read <u><a href="#10">the docs</a></u> today.</p>
+    <nav><a href="#11">One</a> / <a href="#12">Two</a> words</nav>
+    <div style="display: flex">Label text <a href="#13">link</a></div>
+    <div aria-label="Breadcrumb">Home path <a href="#14">docs</a></div>
+    <p><a href="#15">Whole line link</a></p>
+    <p style="width: 300px">Some words here<br /><a href="#16">alone on its line</a></p>
+    <p>Email: <a href="#17">me at example</a></p>
+    <p>Read <a href="#18" style="border-bottom: 1px solid">the docs</a> today.</p>
+    <p>Read <a href="#19" style="box-shadow: 0 1px 0 currentColor">the docs</a> today.</p>
+    <p>Read <a href="#20" style="outline: 1px dotted">the docs</a> today.</p>
+    <p>Read <a href="#21" style="background-color: #ffd">the docs</a> today.</p>
+    <p>Read <a href="#22" style="font-family: Georgia, serif">the docs</a> today.</p>
+    <p>Read <a href="#23" style="font-style: italic">the docs</a> today.</p>
+    <p>Read <a href="#24" style="display: inline-block">the docs</a> today.</p>
+    <p>Read <a href="#25"><img src="${PNG}" width="8" height="8" alt="" /> the docs</a> today.</p>
+    <p>See <a href="#26" data-expect="link-in-text:certain"><span>this page</span></a> now.</p>
+    <p>Read <a href="#27" style="background: linear-gradient(#555, #999); background-clip: text; color: transparent">the docs</a> today.</p>
+    <p>Read <a href="#28" style="text-transform: uppercase">the docs</a> today.</p>
+    <p>Read <a href="#29" style="color: #999">the docs</a> today.</p>
+    <p>Read <a href="#30"><span style="text-decoration: underline; text-decoration-color: #555">the</span> docs</a> today.</p>
+    <p>Read <a href="#31" style="color: rgb(85 85 85 / 0.5)">the docs</a> today.</p>
+    <p>Read <a href="#32" style="opacity: 0.8">the docs</a> today.</p>
+    <p>Read <a style="color: #999">no href</a> today.</p>
+  </section>
+`;
+
+const FRAMES = `
+  <section>
+    <iframe class="wait" title="a" tabindex="-1" srcdoc="<button>Go</button>" data-expect="iframe-tabindex:certain"></iframe>
+    <iframe class="wait" title="b" tabindex="-1" srcdoc="<body contenteditable>x</body>" data-expect="iframe-tabindex:certain"></iframe>
+    <iframe class="wait" title="c" tabindex="-1" srcdoc="<button tabindex=-1>Go</button>"></iframe>
+    <iframe class="wait" title="d" tabindex="-1" srcdoc="<button hidden>Go</button><button disabled>No</button><div inert><a href=#>x</a></div><a>no href</a>"></iframe>
+    <iframe class="wait" title="e" tabindex="-1" srcdoc="<div style='display:none'><button>Go</button></div><p>text</p>"></iframe>
+    <iframe class="wait" title="f" tabindex="-1" style="display: none" srcdoc="<button>Go</button>"></iframe>
+    <div inert><iframe class="wait" title="g" tabindex="-1" srcdoc="<button>Go</button>"></iframe></div>
+    <iframe title="h" tabindex="-1" sandbox srcdoc="<button>Go</button>" data-expect="iframe-tabindex:review"></iframe>
+    <iframe class="wait" title="i" tabindex="-1" sandbox="allow-same-origin" srcdoc="<button>Go</button>" data-expect="iframe-tabindex:certain"></iframe>
+    <iframe class="wait" title="j" srcdoc="<button>Go</button>"></iframe>
+    <iframe class="wait" title="k" tabindex="0" srcdoc="<button>Go</button>"></iframe>
+    <iframe class="wait" title="l" tabindex="-1" aria-hidden="true" srcdoc="<button>Go</button>"></iframe>
+    <iframe class="wait" title="m" tabindex="-1" width="0" height="0" style="border: 0" srcdoc="<button>Go</button>"></iframe>
+    <iframe class="wait" title="n" tabindex="abc" srcdoc="<button>Go</button>"></iframe>
+    <iframe class="wait" title="o" tabindex="-0" srcdoc="<button>Go</button>"></iframe>
+  </section>
+`;
+
+const MODAL_FRAME = `
+  <section>
+    <iframe class="wait" title="behind" tabindex="-1" srcdoc="<button>Go</button>"></iframe>
+    <dialog id="modal"><button>Inside</button></dialog>
+  </section>
+`;
+
+const ORIENTATION = `
+  <style>
+    .full { width: 100vw; height: 100vh; }
+    .small { width: 24px; height: 24px; }
+    .same { transform: rotate(90deg); }
+    .multi { transform: scale(1.1) rotate(0deg); }
+    .flip { transform: none; }
+    @media (orientation: landscape) {
+      .lock { transform: rotate(90deg); }
+      .centred { transform: translate(-50%, -50%) rotate(90deg); }
+      .icon { transform: rotate(90deg); }
+      .turn { transform: rotate(360deg); }
+      .same { transform: rotate(90deg); }
+      .multi { transform: rotate(90deg); }
+      .flip { transform: rotate(-90deg); }
+    }
+    @media (orientation: portrait) {
+      .portrait { rotate: 90deg; }
+    }
+    @layer base {
+      @media (orientation: landscape) { .layered { transform: rotate(90deg); } }
+    }
+    @supports (display: block) {
+      @media screen and (orientation: landscape) { .supported { rotate: 270deg; } }
+    }
+    .nest { @media (orientation: landscape) { transform: rotate(90deg); } }
+    .nest-rule { & .inner { @media (orientation: landscape) { rotate: 90deg; } } }
+    @media (min-width: 1px) {
+      @media (orientation: landscape) { .deep { transform: rotate(-90deg); } }
+    }
+    @media (orientation: landscape) {
+      .full::before { transform: rotate(90deg); }
+    }
+  </style>
+  <section>
+    <div class="full lock" data-expect="orientation-lock:certain"></div>
+    <div class="full centred" data-expect="orientation-lock:certain"></div>
+    <div class="small icon" data-expect="orientation-lock:review"></div>
+    <div class="full turn"></div>
+    <div class="full portrait" data-expect="orientation-lock:review"></div>
+    <div class="full same"></div>
+    <div class="full multi" data-expect="orientation-lock:review"></div>
+    <div class="full flip" data-expect="orientation-lock:certain"></div>
+    <div class="full layered" data-expect="orientation-lock:certain"></div>
+    <div class="full supported" data-expect="orientation-lock:certain"></div>
+    <div class="full deep" data-expect="orientation-lock:certain"></div>
+    <div class="full nest" data-expect="orientation-lock:certain"></div>
+    <div class="nest-rule"><div class="full inner" data-expect="orientation-lock:certain"></div></div>
+    <div class="full lock" style="transform: none"></div>
+    <div class="full"></div>
+  </section>
+`;
+
+const pause = async (ms: number): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
+
+const framesReady = (): boolean =>
+  [...document.querySelectorAll<HTMLIFrameElement>("iframe.wait")].every(
+    (frame) =>
+      frame.contentDocument?.readyState === "complete" &&
+      frame.contentDocument.URL !== "about:blank"
+  );
+
+const issuesOn = (engine: Engine, el: Element): string[] =>
+  [...engine.issues.values()]
+    .filter((issue) => issue.el === el)
+    .map((issue) => `${issue.rule}:${issue.tier}:${issue.wcag ?? ""}`);
+
+describe("names, labels, links, frames and orientation", () => {
+  let engine: Engine | null = null;
+
+  afterEach(async () => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+    document.documentElement.removeAttribute("style");
+    await page.viewport(PORTRAIT.width, PORTRAIT.height);
+  });
+
+  it("checks image map areas through their image", async () => {
+    document.body.innerHTML = AREAS;
+    engine = await audit("aa", [name, imageAlt]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    const nine = document.querySelector('img[usemap="#m9"]');
+
+    expect(
+      [...engine.issues.values()].find((issue) => issue.el === nine)?.data
+        ?.areas
+    ).toBe(2);
+  });
+
+  it("checks svg graphics roles", async () => {
+    document.body.innerHTML = GRAPHICS;
+    engine = await audit("aa", [name, imageAlt]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("checks media objects once the fallback settles", async () => {
+    document.body.innerHTML = OBJECTS;
+
+    await expect
+      .poll(
+        () => document.querySelector("#broken")?.getBoundingClientRect().width,
+        POLL
+      )
+      .toBeGreaterThan(20);
+
+    engine = await audit("aa", [name, imageAlt]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reviews dialogs and tooltips without a name", async () => {
+    document.body.innerHTML = DIALOGS;
+    engine = await audit("aa", [name, imageAlt]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("checks that the name contains the visible label", async () => {
+    document.body.innerHTML = LABELS;
+    engine = await audit("aa", [labelInName]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("checks links told apart by colour alone", async () => {
+    document.body.innerHTML = LINKS;
+    engine = await audit("aa", [linkInText]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("checks frames taken out of the tab order", async () => {
+    document.body.innerHTML = FRAMES;
+    await expect.poll(framesReady, POLL).toBeTruthy();
+    engine = await audit("aa", [iframeTabindex]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    const first = document.querySelector('iframe[title="a"]');
+
+    expect(issuesOn(engine, first ?? document.body)).toStrictEqual([
+      "iframe-tabindex:certain:2.1.1",
+    ]);
+  });
+
+  it("tags frames with 2.1.3 at aaa", async () => {
+    document.body.innerHTML = FRAMES;
+    await expect.poll(framesReady, POLL).toBeTruthy();
+    engine = await audit("aaa", [iframeTabindex]);
+    expect(mismatches(engine, "aaa")).toStrictEqual([]);
+
+    const first = document.querySelector('iframe[title="a"]');
+
+    expect(issuesOn(engine, first ?? document.body)).toStrictEqual([
+      "iframe-tabindex:certain:2.1.3",
+    ]);
+  });
+
+  it("rechecks a frame when it loads", async () => {
+    document.body.innerHTML = `<section><iframe title="late" tabindex="-1" data-expect="iframe-tabindex:certain"></iframe></section>`;
+    engine = await audit("aa", [iframeTabindex]);
+
+    const frame = document.querySelector("iframe");
+
+    frame?.setAttribute("srcdoc", "<a href=#>Go</a>");
+
+    await expect
+      .poll(() => (engine ? mismatches(engine, "aa") : ["no engine"]), POLL)
+      .toStrictEqual([]);
+  });
+
+  it("skips frames behind an open modal", async () => {
+    document.body.innerHTML = MODAL_FRAME;
+    await expect.poll(framesReady, POLL).toBeTruthy();
+    document.querySelector<HTMLDialogElement>("#modal")?.showModal();
+    engine = await audit("aa", [iframeTabindex]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("checks rotation inside orientation media queries", async () => {
+    await page.viewport(LANDSCAPE.width, LANDSCAPE.height);
+    await pause(100);
+    document.body.innerHTML = ORIENTATION;
+    engine = await audit("aa", [orientationLock]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("checks the root element and orientation lock calls", async () => {
+    await page.viewport(LANDSCAPE.width, LANDSCAPE.height);
+    await pause(100);
+
+    document.body.innerHTML = `
+      <style>@media (orientation: landscape) { html { transform: rotate(-90deg); } }</style>
+      <script>if (false) { screen.orientation.lock("portrait"); }</script>
+    `;
+
+    engine = await audit("aa", [orientationLock]);
+
+    expect(issuesOn(engine, document.documentElement)).toStrictEqual([
+      "orientation-lock:certain:",
+    ]);
+
+    expect(issuesOn(engine, document.body)).toStrictEqual([
+      "orientation-lock:review:",
+    ]);
+  });
+
+  it("reviews a rotation that belongs to the other orientation", async () => {
+    document.body.innerHTML = `
+      <style>@media (orientation: landscape) { .wide { rotate: 90deg; } } .wide { width: 100vw; height: 100vh; }</style>
+      <section><div class="wide" data-expect="orientation-lock:review"></div></section>
+    `;
+
+    engine = await audit("aa", [orientationLock]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});
