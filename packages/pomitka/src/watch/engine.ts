@@ -1,5 +1,5 @@
 import { accessibleName } from "../core/accname";
-import { isRendered, textOf } from "../core/dom";
+import { isRendered, styleOf, textOf } from "../core/dom";
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
 import { createSlicer, nextFrame } from "../core/schedule";
 import type {
@@ -112,6 +112,7 @@ const SUBTREE_ATTRS = new Set([
   "inert",
   "open",
   "aria-hidden",
+  "aria-disabled",
   "dir",
   "lang",
 ]);
@@ -488,6 +489,7 @@ const createEngine = (options: EngineOptions): Engine => {
   let groupStarts: number[] = [];
   let walkRestyle = false;
   let noBox: Element | null = null;
+  let passthroughReady = false;
   let restyle = false;
   let pageKeys = new Set<string>();
   let lastFull = 0;
@@ -1001,6 +1003,14 @@ const createEngine = (options: EngineOptions): Engine => {
   ): Promise<boolean> => {
     await waitForScroll();
 
+    if (
+      confirmations.length > 0 &&
+      !passthroughReady &&
+      !(await scanPassthrough())
+    ) {
+      return false;
+    }
+
     for (const { el, key, rule } of confirmations) {
       if (due(CONFIRM_WEIGHT)) {
         await pauseWork();
@@ -1079,8 +1089,21 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const addPassthrough = (el: Element, style: CSSStyleDeclaration): void => {
+    if (
+      style.pointerEvents === "none" &&
+      (style.position === "absolute" || style.position === "fixed")
+    ) {
+      passthrough.add(el);
+    }
+  };
+
   const markPassthrough = (el: Element): void => {
-    const style = getComputedStyle(el);
+    if (cvEvents && !passthroughReady) {
+      return;
+    }
+
+    const style = styleOf(el);
 
     if (
       !cvEvents &&
@@ -1091,12 +1114,53 @@ const createEngine = (options: EngineOptions): Engine => {
       cvFallback.observe(el);
     }
 
-    if (
-      style.pointerEvents === "none" &&
-      (style.position === "absolute" || style.position === "fixed")
-    ) {
-      passthrough.add(el);
+    if (passthroughReady) {
+      addPassthrough(el, style);
     }
+  };
+
+  const scanPassthrough = async (): Promise<boolean> => {
+    const stack: Element[] = [root];
+
+    while (stack.length > 0) {
+      const el = stack.pop();
+
+      if (el && !(ignoreSelector !== "" && el.matches(ignoreSelector))) {
+        if (!SKIP.has(el.localName) && isRendered(el)) {
+          addPassthrough(el, styleOf(el));
+        }
+
+        for (
+          let child = el.lastElementChild;
+          child;
+          child = child.previousElementSibling
+        ) {
+          stack.push(child);
+        }
+
+        const shadow = shadowOf(el);
+
+        for (
+          let child = shadow?.lastElementChild ?? null;
+          child;
+          child = child.previousElementSibling
+        ) {
+          stack.push(child);
+        }
+      }
+
+      if (due()) {
+        await pauseWork();
+
+        if (stopped) {
+          return false;
+        }
+      }
+    }
+
+    passthroughReady = true;
+
+    return true;
   };
 
   const clearKeys = (el: Element, draft: Draft, only: Rule[] | null): void => {

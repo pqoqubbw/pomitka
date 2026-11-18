@@ -49,6 +49,9 @@ const createDispatch = (rules: readonly Rule[]): Dispatch => {
   const names = [
     ...new Set(rules.flatMap((rule) => rule.meta.gate?.attrs ?? [])),
   ];
+  const bits = new Map(
+    names.map((name, index) => [name, FIRST_NAME_BIT * 2 ** index])
+  );
   const wantsText = rules.some((rule) => rule.meta.gate?.text === true);
   const cache = new Map<string, Map<number, readonly Rule[]>>();
 
@@ -59,14 +62,12 @@ const createDispatch = (rules: readonly Rule[]): Dispatch => {
     if (el.hasAttributes()) {
       mask += ATTRIBUTE_BIT;
 
-      let bit = FIRST_NAME_BIT;
+      for (const name of el.getAttributeNames()) {
+        const bit = bits.get(name);
 
-      for (const name of names) {
-        if (el.hasAttribute(name)) {
+        if (bit !== undefined && Math.floor(mask / bit) % 2 === 0) {
           mask += bit;
         }
-
-        bit *= 2;
       }
     }
 

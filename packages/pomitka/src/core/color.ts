@@ -379,7 +379,9 @@ const unpremultiply = (color: Rgba): Rgba =>
       };
 
 const luminance = (color: Rgba): number =>
-  dot(LUMINANCE, [toLinear(color.r), toLinear(color.g), toLinear(color.b)]);
+  LUMINANCE[0] * toLinear(color.r) +
+  LUMINANCE[1] * toLinear(color.g) +
+  LUMINANCE[2] * toLinear(color.b);
 
 const contrastRatio = (a: Rgba, b: Rgba): number => {
   const first = luminance(a);

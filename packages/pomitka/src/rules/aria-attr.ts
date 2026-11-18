@@ -3,15 +3,18 @@ import { closest } from "../core/closest";
 import { describe } from "../core/dom";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
-const check = (el: Element): Finding[] =>
-  el
-    .getAttributeNames()
-    .filter((attribute) => attribute.startsWith("aria-") && !ATTRS[attribute])
-    .map((attribute) => ({
-      data: { attribute },
-      rule: "aria-attr",
-      tier: "certain",
-    }));
+const check = (el: Element): Finding[] | null => {
+  let out: Finding[] | null = null;
+
+  for (const attribute of el.getAttributeNames()) {
+    if (attribute.startsWith("aria-") && !ATTRS[attribute]) {
+      out ??= [];
+      out.push({ data: { attribute }, rule: "aria-attr", tier: "certain" });
+    }
+  }
+
+  return out;
+};
 
 const headline = (issue: Issue): string =>
   `${issue.data?.attribute} does not exist`;

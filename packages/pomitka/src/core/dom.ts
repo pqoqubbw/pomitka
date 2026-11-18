@@ -4,8 +4,32 @@ const VISIBILITY_OPTIONS = {
   visibilityProperty: true,
 } as CheckVisibilityOptions;
 
+const OPAQUE_OPTIONS = {
+  ...VISIBILITY_OPTIONS,
+  checkOpacity: true,
+  opacityProperty: true,
+} as CheckVisibilityOptions;
+
 const FOCUSABLE =
   'a[href], area[href], button, input:not([type="hidden"]), select, textarea, summary, iframe, [tabindex], [contenteditable=""], [contenteditable="true"]';
+
+const lastStyle: { el: Element | null; style: CSSStyleDeclaration | null } = {
+  el: null,
+  style: null,
+};
+
+const styleOf = (el: Element): CSSStyleDeclaration => {
+  if (lastStyle.el === el && lastStyle.style) {
+    return lastStyle.style;
+  }
+
+  const style = getComputedStyle(el);
+
+  lastStyle.el = el;
+  lastStyle.style = style;
+
+  return style;
+};
 
 const hasTabIndex = (el: Element): el is HTMLElement => "tabIndex" in el;
 
@@ -24,11 +48,7 @@ const isRendered = (el: Element): boolean => {
 };
 
 const isInvisible = (el: Element): boolean =>
-  !el.checkVisibility({
-    ...VISIBILITY_OPTIONS,
-    checkOpacity: true,
-    opacityProperty: true,
-  });
+  !el.checkVisibility(OPAQUE_OPTIONS);
 
 const isAriaHidden = (el: Element): boolean =>
   el.closest('[aria-hidden="true" i]') !== null;
@@ -113,5 +133,6 @@ export {
   isInert,
   isInvisible,
   isRendered,
+  styleOf,
   textOf,
 };

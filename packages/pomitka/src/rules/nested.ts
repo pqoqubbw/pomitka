@@ -45,6 +45,7 @@ const strengthOf = (inner: Element): Strength | null => {
 
 const check = (el: Element): Finding | null => {
   if (
+    el.firstElementChild === null ||
     !el.matches(OUTER) ||
     isInert(el) ||
     isAriaHidden(el) ||

@@ -22,7 +22,7 @@ const listParent = (el: Element) => {
   let parent = el.parentElement;
   let throughContents = false;
 
-  while (parent && isContents(parent) && !isListLike(parent)) {
+  while (parent && !isListLike(parent) && isContents(parent)) {
     throughContents = true;
     parent = parent.parentElement;
   }
@@ -74,13 +74,23 @@ const checkContainer = (el: Element): Finding | null => {
     return null;
   }
 
-  const stray = [...el.children].find(
-    (child) =>
+  let stray: Element | undefined;
+
+  for (
+    let child = el.firstElementChild;
+    child;
+    child = child.nextElementSibling
+  ) {
+    if (
       !LIST_CHILDREN.has(child.localName) &&
       child.localName !== "slot" &&
       explicitRole(child) !== "listitem" &&
       isRenderedChild(child)
-  );
+    ) {
+      stray = child;
+      break;
+    }
+  }
 
   if (stray === undefined) {
     return null;

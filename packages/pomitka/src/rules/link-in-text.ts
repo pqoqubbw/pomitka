@@ -1,6 +1,6 @@
 import { contrastRatio, deltaE2000, parseColor, toHex } from "../core/color";
 import type { Rgba } from "../core/color";
-import { describe } from "../core/dom";
+import { describe, styleOf } from "../core/dom";
 import { leadingNumber } from "../core/number";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -182,11 +182,12 @@ const check = (el: Element): Finding | null => {
   }
 
   const parent = el.parentElement;
-  const style = getComputedStyle(el);
+  const style = styleOf(el);
 
   if (
     parent === null ||
     style.display !== "inline" ||
+    style.textDecorationLine !== "none" ||
     el.closest(SKIPPED_PLACES) !== null
   ) {
     return null;
@@ -195,7 +196,6 @@ const check = (el: Element): Finding | null => {
   const text = getComputedStyle(parent);
 
   if (
-    style.textDecorationLine !== "none" ||
     text.display.includes("flex") ||
     text.display.includes("grid") ||
     !paintedPlainly(text) ||

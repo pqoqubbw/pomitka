@@ -123,3 +123,36 @@ describe("native controls", () => {
     });
   });
 });
+
+describe("disabled ancestors", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("rechecks descendants when aria-disabled changes on an ancestor", async () => {
+    document.body.innerHTML = `
+      <div id="box" style="background: rgb(255 255 255)">
+        <span style="color: rgb(187 187 187)">faint text</span>
+      </div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+    const count = (): number =>
+      [...engine.issues.values()].filter((issue) => issue.rule === "contrast")
+        .length;
+
+    expect(count()).toBe(1);
+
+    document.querySelector("#box")?.setAttribute("aria-disabled", "true");
+    await engine.flushNow();
+
+    expect(count()).toBe(0);
+
+    document.querySelector("#box")?.removeAttribute("aria-disabled");
+    await engine.flushNow();
+
+    expect(count()).toBe(1);
+
+    engine.stop();
+  });
+});
