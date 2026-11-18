@@ -10,12 +10,16 @@ import { focusLost } from "./focus-lost";
 import { focusObscured } from "./focus-obscured";
 import { focusVisible } from "./focus-visible";
 import { hiddenFocus } from "./hidden-focus";
+import { iframeTabindex } from "./iframe-tabindex";
 import { imageAlt } from "./image-alt";
+import { labelInName } from "./label-in-name";
 import { lang } from "./lang";
 import { langValid } from "./lang-valid";
+import { linkInText } from "./link-in-text";
 import { list } from "./list";
 import { name } from "./name";
 import { nested } from "./nested";
+import { orientationLock } from "./orientation-lock";
 import { placeholderContrast } from "./placeholder";
 import { requiredParent } from "./required-parent";
 import { role } from "./role";
@@ -26,13 +30,16 @@ import { zoom } from "./zoom";
 const RULES: readonly Rule[] = [
   contrast,
   placeholderContrast,
+  linkInText,
   name,
   imageAlt,
+  labelInName,
   target,
   focusVisible,
   focusObscured,
   focusEscape,
   focusLost,
+  iframeTabindex,
   role,
   ariaAttr,
   ariaValue,
@@ -47,6 +54,7 @@ const RULES: readonly Rule[] = [
   langValid,
   title,
   zoom,
+  orientationLock,
 ];
 
 export { RULES };

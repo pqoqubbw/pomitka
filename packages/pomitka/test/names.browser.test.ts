@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { accessibleName } from "../src/core/accname";
 import { imageAlt } from "../src/rules/image-alt";
 import { name } from "../src/rules/name";
 import { nested } from "../src/rules/nested";
@@ -24,7 +25,7 @@ const NAMES = `
     <details><summary>more</summary>text</details>
     <details><summary data-expect="name:certain"></summary>text</details>
     <div role="progressbar" data-expect="name:review"></div>
-    <div role="tooltip"></div>
+    <div role="tooltip" data-expect="name:review"></div>
     <button aria-label="close" data-expect="nested:review"><span role="button" tabindex="-1"></span></button>
     <div role="tab" tabindex="0" aria-label="t"><div role="checkbox"></div></div>
     <div aria-hidden="true"><button></button></div>
@@ -50,6 +51,19 @@ const IMAGES = `
     <div aria-hidden="true"><img src="data:," /></div>
   </section>
 `;
+
+const SELF_LABELLED = `
+  <button id="self-a" aria-labelledby="self-a file-a">Delete</button>
+  <span id="file-a">file.txt</span>
+  <button id="self-b" aria-label="Remove" aria-labelledby="self-b row-b">x</button>
+  <span id="row-b">row 3</span>
+  <button id="self-c" aria-labelledby="self-c">Only me</button>
+  <button id="self-d" aria-labelledby="row-d self-d">Edit</button>
+  <span id="row-d">Row <span aria-labelledby="self-d">inner</span></span>
+`;
+
+const nameOf = (id: string): string =>
+  accessibleName(document.querySelector(`#${id}`) ?? document.body).name;
 
 const NESTING = `
   <section>
@@ -89,5 +103,14 @@ describe("names rules", () => {
     document.body.innerHTML = NESTING;
     engine = await audit("aa", RULES);
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("names a control that lists itself in aria-labelledby", () => {
+    document.body.innerHTML = SELF_LABELLED;
+
+    expect(nameOf("self-a")).toBe("Delete file.txt");
+    expect(nameOf("self-b")).toBe("Remove row 3");
+    expect(nameOf("self-c")).toBe("Only me");
+    expect(nameOf("self-d")).toBe("Row inner Edit");
   });
 });

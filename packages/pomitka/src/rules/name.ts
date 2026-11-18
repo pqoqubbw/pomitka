@@ -1,5 +1,5 @@
 import { accessibleName } from "../core/accname";
-import { NEEDS_NAME, roleOf } from "../core/aria";
+import { NEEDS_NAME, explicitRole, roleOf } from "../core/aria";
 import {
   describe,
   isAriaHidden,
@@ -23,6 +23,14 @@ const LABELLED_ROLES: ReadonlySet<string> = new Set([
 
 const STATUS_ROLES: ReadonlySet<string> = new Set(["meter", "progressbar"]);
 
+const OPTIONAL_ROLES: ReadonlySet<string> = new Set([
+  "dialog",
+  "alertdialog",
+  "tooltip",
+]);
+
+const PRESENTATIONAL: ReadonlySet<string> = new Set(["none", "presentation"]);
+
 const FRAMES = "iframe, frame";
 
 const hasOwnText = (el: Element): boolean =>
@@ -36,6 +44,10 @@ const isFirstSummary = (el: Element): boolean =>
   el.parentElement.querySelector(":scope > summary") === el;
 
 const roleToCheck = (el: Element): string | null => {
+  if (el.localName === "area") {
+    return null;
+  }
+
   if (el.matches(FRAMES)) {
     return "frame";
   }
@@ -56,7 +68,11 @@ const roleToCheck = (el: Element): string | null => {
 
   const role = roleOf(el);
 
-  if (role === "img" || role === "tooltip" || !NEEDS_NAME.has(role)) {
+  if (OPTIONAL_ROLES.has(role)) {
+    return role;
+  }
+
+  if (role === "img" || !NEEDS_NAME.has(role)) {
     return null;
   }
 
@@ -82,7 +98,106 @@ const frameIsNamed = (el: Element): boolean => {
   );
 };
 
+const filled = (el: Element, attribute: string): boolean =>
+  Boolean(el.getAttribute(attribute)?.trim());
+
+const isParent = (node: Node): node is Node & ParentNode =>
+  "querySelectorAll" in node;
+
+const hrefOf = (el: Element): string => ("href" in el ? String(el.href) : "");
+
+const mapOf = (img: Element): Element | null => {
+  const usemap = img.getAttribute("usemap") ?? "";
+  const hash = usemap.indexOf("#");
+
+  if (hash === -1) {
+    return null;
+  }
+
+  const wanted = usemap.slice(hash + 1);
+  const root = img.getRootNode();
+
+  if (wanted === "" || !isParent(root)) {
+    return null;
+  }
+
+  const maps = root.querySelectorAll("map");
+
+  return (
+    [...maps].find(
+      (map) => map.getAttribute("name") === wanted || map.id === wanted
+    ) ?? null
+  );
+};
+
+const areaNamed = (area: Element, areas: readonly Element[]): boolean => {
+  if (
+    filled(area, "aria-labelledby") ||
+    filled(area, "aria-label") ||
+    filled(area, "alt") ||
+    filled(area, "title")
+  ) {
+    return true;
+  }
+
+  if (area.getAttribute("alt") !== "") {
+    return false;
+  }
+
+  const href = hrefOf(area);
+
+  return areas.some(
+    (other) => other !== area && hrefOf(other) === href && filled(other, "alt")
+  );
+};
+
+const imageMapCheck = (img: Element): Finding | null => {
+  const map = mapOf(img);
+
+  if (
+    map === null ||
+    img.getAttribute("alt") === "" ||
+    PRESENTATIONAL.has(explicitRole(img) ?? "") ||
+    isAriaHidden(img) ||
+    isInert(img) ||
+    inPresentationalChildren(img)
+  ) {
+    return null;
+  }
+
+  const rect = img.getBoundingClientRect();
+
+  if (rect.width < 1 || rect.height < 1) {
+    return null;
+  }
+
+  const areas = [...map.querySelectorAll("area[href]")];
+  const unnamed = areas.filter(
+    (area) => !isAriaHidden(area) && !areaNamed(area, areas)
+  );
+  const [first] = unnamed;
+
+  if (first === undefined) {
+    return null;
+  }
+
+  return {
+    data: {
+      area: describe(first),
+      areas: unnamed.length,
+      href: first.getAttribute("href") ?? "",
+      role: "image map area",
+    },
+    rule: "name",
+    tier: "certain",
+  };
+};
+
 const check = (el: Element): Finding | null => {
+  if (el.localName === "img" && el.hasAttribute("usemap")) {
+    return imageMapCheck(el);
+  }
+
   const role = roleToCheck(el);
 
   if (role === null || skipped(el)) {
@@ -102,6 +217,10 @@ const check = (el: Element): Finding | null => {
   }
 
   if (isInvisible(el)) {
+    if (OPTIONAL_ROLES.has(role)) {
+      return null;
+    }
+
     return {
       data: { role },
       reason: "the control is invisible and may sit on top of a visible one",
@@ -125,6 +244,18 @@ const check = (el: Element): Finding | null => {
     };
   }
 
+  if (OPTIONAL_ROLES.has(role)) {
+    return {
+      data: { role },
+      reason:
+        role === "tooltip"
+          ? "tooltip text often arrives when it opens"
+          : "a dialog without a name is announced only by its role",
+      rule: "name",
+      tier: "review",
+    };
+  }
+
   if (STATUS_ROLES.has(role)) {
     return {
       data: { role },
@@ -137,8 +268,17 @@ const check = (el: Element): Finding | null => {
   return { data: { role }, rule: "name", tier: "certain" };
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.role} has no accessible name`;
+const areaCount = (issue: Issue): number => Number(issue.data?.areas ?? 0);
+
+const headline = (issue: Issue): string => {
+  const count = areaCount(issue);
+
+  if (count > 1) {
+    return `${count} image map areas have no accessible name`;
+  }
+
+  return `${issue.data?.role} has no accessible name`;
+};
 
 const value = (): string => "no name";
 
@@ -156,16 +296,37 @@ const fix = (issue: Issue): Fix => {
     return { code: 'title="…"', text: "give the frame a title" };
   }
 
+  if (role === "image map area") {
+    return {
+      code: 'alt="…"',
+      text: "describe where each area leads in its alt",
+    };
+  }
+
   return { code: 'aria-label="…"', text: "give it a name" };
 };
 
-const evidence = (issue: Issue): Evidence => ({
-  kind: "pairs",
-  pairs: [
-    ["role", String(issue.data?.role)],
-    ["where", describe(issue.el)],
-  ],
-});
+const evidence = (issue: Issue): Evidence => {
+  if (issue.data?.area !== undefined) {
+    return {
+      kind: "pairs",
+      pairs: [
+        ["area", String(issue.data.area)],
+        ["href", String(issue.data.href)],
+        ["unnamed", String(areaCount(issue))],
+        ["image", describe(issue.el)],
+      ],
+    };
+  }
+
+  return {
+    kind: "pairs",
+    pairs: [
+      ["role", String(issue.data?.role)],
+      ["where", describe(issue.el)],
+    ],
+  };
+};
 
 const name: Rule = {
   check,

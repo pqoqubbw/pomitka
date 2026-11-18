@@ -6,6 +6,31 @@ import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const PRESENTATIONAL = new Set(["none", "presentation"]);
 
+const SVG_ROLES: ReadonlySet<string> = new Set([
+  "graphics-document",
+  "graphics-symbol",
+]);
+
+const MEDIA_TYPE = /^(?:image|audio|video)\//iu;
+
+const MEDIA_FILE =
+  /\.(?:apng|avif|bmp|gif|ico|jpe?g|png|svg|webp|mp3|m4a|oga|ogg|opus|wav|flac|mp4|m4v|mov|ogv|webm)(?:[?#]|$)/iu;
+
+const objectKind = (el: Element): string | null => {
+  const data = el.getAttribute("data")?.trim() ?? "";
+  const type = el.getAttribute("type")?.trim() ?? "";
+
+  if (data === "") {
+    return null;
+  }
+
+  if (MEDIA_TYPE.test(type)) {
+    return "object";
+  }
+
+  return type === "" && MEDIA_FILE.test(data) ? "object without a type" : null;
+};
+
 const isImageInput = (el: Element): boolean =>
   el instanceof HTMLInputElement && el.type === "image";
 
@@ -30,7 +55,70 @@ const kindOf = (el: Element): string | null => {
     return "image";
   }
 
+  if (el.localName === "svg" && role !== null && SVG_ROLES.has(role)) {
+    return `svg with role="${role}"`;
+  }
+
+  if (el.localName === "object" && role === null) {
+    return objectKind(el);
+  }
+
   return role === "img" ? `${el.localName} with role="img"` : null;
+};
+
+const isElement = (node: Node): node is Element =>
+  node.nodeType === Node.ELEMENT_NODE;
+
+const fallbackShowing = (el: Element): boolean =>
+  [...el.childNodes].some((node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if ((node.textContent?.trim() ?? "") === "") {
+        return false;
+      }
+
+      const range = el.ownerDocument.createRange();
+
+      range.selectNodeContents(node);
+
+      return range.getClientRects().length > 0;
+    }
+
+    return (
+      isElement(node) && node.localName !== "param" && node.checkVisibility()
+    );
+  });
+
+const hasFallback = (el: Element): boolean =>
+  [...el.childNodes].some((node) =>
+    node.nodeType === Node.TEXT_NODE
+      ? Boolean(node.textContent?.trim())
+      : isElement(node) && node.localName !== "param"
+  );
+
+const objectSkipped = (el: Element): boolean => {
+  const rect = el.getBoundingClientRect();
+
+  return rect.width < 1 || rect.height < 1 || fallbackShowing(el);
+};
+
+const objectFinding = (el: Element, kind: string): Finding => {
+  if (kind !== "object") {
+    return {
+      data: { kind: "object" },
+      reason: "the object has no type, so it may not be an image or media",
+      rule: "image-alt",
+      tier: "review",
+    };
+  }
+
+  return hasFallback(el)
+    ? {
+        data: { kind },
+        reason: "the fallback content shows if the resource fails to load",
+        rule: "image-alt",
+        tier: "review",
+      }
+    : { data: { kind }, rule: "image-alt", tier: "certain" };
 };
 
 const check = (el: Element): Finding | null => {
@@ -65,10 +153,20 @@ const check = (el: Element): Finding | null => {
         };
   }
 
+  const media = kind === "object" || kind === "object without a type";
+
+  if (media && objectSkipped(el)) {
+    return null;
+  }
+
   const { name, unsure } = accessibleName(el);
 
   if (name !== "") {
     return null;
+  }
+
+  if (media) {
+    return objectFinding(el, kind);
   }
 
   return unsure

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { WHITE, contrastRatio, parseColor, toHex } from "../src/core/color";
+import {
+  WHITE,
+  contrastRatio,
+  deltaE2000,
+  parseColor,
+  toHex,
+} from "../src/core/color";
 import { suggestColor } from "../src/core/suggest";
 
 const ratioOf = (fg: string, bg: string): number => {
@@ -13,6 +19,8 @@ const ratioOf = (fg: string, bg: string): number => {
 
   return contrastRatio(a.rgba, b.rgba);
 };
+
+const rgbaOf = (value: string) => parseColor(value)?.rgba ?? WHITE;
 
 describe("contrast ratio", () => {
   it("matches the wcag reference values", () => {
@@ -47,6 +55,22 @@ describe("contrast ratio", () => {
     expect(parseColor("color(display-p3 1 0 0)")?.outOfGamut).toBeTruthy();
     expect(parseColor("rgba(10, 20, 30, 0.5)")?.rgba.a).toBe(0.5);
     expect(parseColor("not-a-colour")).toBeNull();
+  });
+});
+
+describe("colour difference", () => {
+  it("matches known ciede2000 values", () => {
+    expect(
+      deltaE2000(rgbaOf("rgb(255 255 255)"), rgbaOf("rgb(0 0 0)"))
+    ).toBeCloseTo(100, 1);
+
+    expect(
+      deltaE2000(rgbaOf("rgb(255 0 0)"), rgbaOf("rgb(0 0 255)"))
+    ).toBeCloseTo(52.88, 1);
+
+    expect(deltaE2000(rgbaOf("rgb(51 51 51)"), rgbaOf("rgb(51 51 51)"))).toBe(
+      0
+    );
   });
 });
 

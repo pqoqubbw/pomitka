@@ -67,6 +67,8 @@ const SUBTREE_ATTRS = new Set([
   "lang",
 ]);
 
+const EMBEDS: ReadonlySet<string> = new Set(["iframe", "object"]);
+
 const SKIP = new Set([
   "script",
   "style",
@@ -810,8 +812,11 @@ const createEngine = (options: EngineOptions): Engine => {
     const html = document.documentElement;
     const prefix = `${idOf(html)}:`;
 
-    for (const key of draft.keys()) {
-      if (key.startsWith(prefix)) {
+    for (const [key, issue] of draft) {
+      if (
+        key.startsWith(prefix) &&
+        catalog.get(issue.rule)?.scope === "document"
+      ) {
         draft.delete(key);
       }
     }
@@ -1326,6 +1331,8 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (el instanceof HTMLLinkElement && el.rel.includes("stylesheet")) {
       rescanFor("stylesheet loaded");
+    } else if (el instanceof Element && EMBEDS.has(el.localName)) {
+      markShallow(el);
     }
   };
 
@@ -1359,6 +1366,7 @@ const createEngine = (options: EngineOptions): Engine => {
       ["transitionend", onAnimationEnd, { capture: true }],
       ["animationend", onAnimationEnd, { capture: true }],
       ["load", onLoad, { capture: true }],
+      ["error", onLoad, { capture: true }],
     ];
 
   const startLive = (): void => {

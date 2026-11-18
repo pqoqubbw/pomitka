@@ -402,11 +402,108 @@ const toHex = (color: Rgba): string =>
 const toCss = (color: Rgba): string =>
   `rgb(${Math.round(color.r * BYTE)} ${Math.round(color.g * BYTE)} ${Math.round(color.b * BYTE)})`;
 
+const LINEAR_SRGB_TO_XYZ: Matrix = [
+  [0.4123907992659595, 0.357584339383878, 0.1804807884018343],
+  [0.21263900587151036, 0.715168678767756, 0.07219231536073371],
+  [0.01933081871559185, 0.11919477979462598, 0.9505321522496606],
+];
+
+const D65_WHITE: Vec3 = [0.3127 / 0.329, 1, (1 - 0.3127 - 0.329) / 0.329];
+
+const LAB_TWENTY_FIVE_POW_7 = 25 ** 7;
+
+const labF = (value: number): number =>
+  value > LAB_EPSILON ? Math.cbrt(value) : (LAB_KAPPA * value + 16) / 116;
+
+const toLab = (color: Rgba): Vec3 => {
+  const [x, y, z] = multiply(
+    LINEAR_SRGB_TO_XYZ,
+    map3([color.r, color.g, color.b], toLinear)
+  );
+  const fx = labF(x / D65_WHITE[0]);
+  const fy = labF(y / D65_WHITE[1]);
+  const fz = labF(z / D65_WHITE[2]);
+
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+};
+
+const radians = (degrees: number): number => (degrees * Math.PI) / DEGREES;
+
+const hueOf = (b: number, a: number): number => {
+  if (a === 0 && b === 0) {
+    return 0;
+  }
+
+  const hue = (Math.atan2(b, a) * DEGREES) / Math.PI;
+
+  return hue < 0 ? hue + FULL_TURN : hue;
+};
+
+const deltaE2000 = (first: Rgba, second: Rgba): number => {
+  const [l1, a1, b1] = toLab(first);
+  const [l2, a2, b2] = toLab(second);
+  const meanC = (Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2;
+  const g =
+    0.5 * (1 - Math.sqrt(meanC ** 7 / (meanC ** 7 + LAB_TWENTY_FIVE_POW_7)));
+  const p1 = a1 * (1 + g);
+  const p2 = a2 * (1 + g);
+  const c1 = Math.hypot(p1, b1);
+  const c2 = Math.hypot(p2, b2);
+  const h1 = hueOf(b1, p1);
+  const h2 = hueOf(b2, p2);
+  const dl = l2 - l1;
+  const dc = c2 - c1;
+  let dh = 0;
+
+  if (c1 * c2 !== 0) {
+    dh = h2 - h1;
+
+    if (dh > DEGREES) {
+      dh -= FULL_TURN;
+    } else if (dh < -DEGREES) {
+      dh += FULL_TURN;
+    }
+  }
+
+  const bigDh = 2 * Math.sqrt(c1 * c2) * Math.sin(radians(dh / 2));
+  const meanL = (l1 + l2) / 2;
+  const meanCp = (c1 + c2) / 2;
+  let meanH = h1 + h2;
+
+  if (c1 * c2 !== 0) {
+    const wrap = h1 + h2 < FULL_TURN ? FULL_TURN : -FULL_TURN;
+
+    meanH = Math.abs(h1 - h2) <= DEGREES ? (h1 + h2) / 2 : (h1 + h2 + wrap) / 2;
+  }
+
+  const t =
+    1 -
+    0.17 * Math.cos(radians(meanH - 30)) +
+    0.24 * Math.cos(radians(2 * meanH)) +
+    0.32 * Math.cos(radians(3 * meanH + 6)) -
+    0.2 * Math.cos(radians(4 * meanH - 63));
+  const theta = 30 * Math.exp(-(((meanH - 275) / 25) ** 2));
+  const rc = 2 * Math.sqrt(meanCp ** 7 / (meanCp ** 7 + LAB_TWENTY_FIVE_POW_7));
+  const sl =
+    1 + (0.015 * (meanL - 50) ** 2) / Math.sqrt(20 + (meanL - 50) ** 2);
+  const sc = 1 + 0.045 * meanCp;
+  const sh = 1 + 0.015 * meanCp * t;
+  const rt = -Math.sin(radians(2 * theta)) * rc;
+
+  return Math.sqrt(
+    (dl / sl) ** 2 +
+      (dc / sc) ** 2 +
+      (bigDh / sh) ** 2 +
+      rt * (dc / sc) * (bigDh / sh)
+  );
+};
+
 export type { Oklch, ParsedColor, Rgba };
 export {
   TRANSPARENT,
   WHITE,
   contrastRatio,
+  deltaE2000,
   fromOklch,
   over,
   parseColor,
