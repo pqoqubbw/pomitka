@@ -20,8 +20,16 @@ const WITH_COPY = `<!doctype html><html lang="en"><head><title>copy</title></hea
 const FRAMED = `<!doctype html><html lang="en"><head><title>framed</title></head>
 <body><main><button></button><iframe src="/page" title="inner page"></iframe></main></body></html>`;
 
+const CLOSED = `<!doctype html><html lang="en"><head><title>closed</title></head>
+<body><main><x-card></x-card></main>
+<script>
+  const root = document.querySelector("x-card").attachShadow({ mode: "closed" });
+  root.innerHTML = "<button></button>";
+</script></body></html>`;
+
 const PAGES = {
   "/clean": CLEAN,
+  "/closed": CLOSED,
   "/copy": WITH_COPY,
   "/framed": FRAMED,
   "/page": PAGE,
@@ -194,5 +202,19 @@ describe("extension", () => {
         .toBe("3");
     },
     TIMEOUT_MS * 3
+  );
+
+  it(
+    "looks inside closed shadow roots",
+    async () => {
+      const tab = await harness.open("/closed");
+
+      await harness.click(tab);
+
+      await expect
+        .poll(async () => await harness.text(tab), { timeout: TIMEOUT_MS })
+        .toBe("1");
+    },
+    TIMEOUT_MS * 2
   );
 });

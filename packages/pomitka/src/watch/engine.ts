@@ -20,6 +20,7 @@ type EngineOptions = {
   ignore: string[];
   isOwn: (el: Element) => boolean;
   follow?: boolean;
+  shadowRootOf?: (el: Element) => ShadowRoot | null;
   onCheck?: () => void;
   onError?: (message: string, error: unknown, rule?: string) => void;
 };
@@ -290,6 +291,47 @@ const byIdIn = (el: Element, id: string): Element | null => {
     : null;
 };
 
+const SHADOW_REASON =
+  "inside a shadow root, where this check can't be sure; check it by hand";
+
+const OBSERVED = {
+  attributeOldValue: true,
+  attributes: true,
+  characterData: true,
+  childList: true,
+  subtree: true,
+} as const;
+
+const inShadow = (el: Element): boolean =>
+  el.getRootNode() instanceof ShadowRoot;
+
+const composedContains = (scope: Element, el: Element): boolean => {
+  for (let node: Node | null = el; node;) {
+    if (node === scope) {
+      return true;
+    }
+
+    const parent: Node | null = node.parentNode;
+
+    node = parent instanceof ShadowRoot ? parent.host : parent;
+  }
+
+  return false;
+};
+
+const elementOfNode = (node: Node): Element | null => {
+  if (node instanceof Element) {
+    return node;
+  }
+
+  return node instanceof ShadowRoot ? node.host : node.parentElement;
+};
+
+const shadowSafe = (rule: Rule, el: Element, finding: Finding): Finding =>
+  finding.tier === "certain" && rule.meta.shadow !== true && inShadow(el)
+    ? { ...finding, reason: SHADOW_REASON, tier: "review" }
+    : finding;
+
 const createEngine = (options: EngineOptions): Engine => {
   const { ignore, isOwn } = options;
   let { root } = options;
@@ -309,6 +351,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const listeners = new Set<Listener>();
   const catalog = new Map(options.rules.map((rule) => [rule.meta.id, rule]));
   const ids = new WeakMap<Element, number>();
+  const watchedShadows = new WeakSet<ShadowRoot>();
   const issues = new Map<string, Issue>();
   const timeline: Change[] = [];
   const stats: Stats = { checked: 0, checking: false, ms: 0, passes: 0 };
@@ -365,14 +408,16 @@ const createEngine = (options: EngineOptions): Engine => {
     if (
       stopped ||
       ignored(el) ||
-      !(el === doc.documentElement ? whole() : root.contains(el))
+      !(el === doc.documentElement ? whole() : composedContains(root, el))
     ) {
       return;
     }
 
+    const owner = catalog.get(rule);
+
     liveUpdates.set(keyOf(el, finding ?? { rule, tier: "review" }), {
       el,
-      finding,
+      finding: finding && owner ? shadowSafe(owner, el, finding) : finding,
     });
 
     setTrigger("", "focus check");
@@ -525,10 +570,38 @@ const createEngine = (options: EngineOptions): Engine => {
       ? NodeFilter.FILTER_REJECT
       : NodeFilter.FILTER_ACCEPT;
 
+  const shadowOf = (el: Element): ShadowRoot | null => {
+    if (isOwn(el)) {
+      return null;
+    }
+
+    try {
+      return options.shadowRootOf ? options.shadowRootOf(el) : el.shadowRoot;
+    } catch {
+      return null;
+    }
+  };
+
+  const watchShadow = (shadow: ShadowRoot): void => {
+    if (!watchedShadows.has(shadow)) {
+      watchedShadows.add(shadow);
+      observer.observe(shadow, OBSERVED);
+    }
+  };
+
   const walkScope = function* walkScope(
-    scope: Element,
+    scope: Element | ShadowRoot,
     seen: Set<Element>
   ): Generator<Element> {
+    if (scope instanceof Element) {
+      const own = shadowOf(scope);
+
+      if (own) {
+        watchShadow(own);
+        yield* walkScope(own, seen);
+      }
+    }
+
     const walker = document.createTreeWalker(
       scope,
       NodeFilter.SHOW_ELEMENT,
@@ -539,6 +612,13 @@ const createEngine = (options: EngineOptions): Engine => {
       if (node instanceof Element && !seen.has(node)) {
         seen.add(node);
         yield node;
+
+        const shadow = shadowOf(node);
+
+        if (shadow) {
+          watchShadow(shadow);
+          yield* walkScope(shadow, seen);
+        }
       }
 
       if (!walker.currentNode.isConnected) {
@@ -681,22 +761,23 @@ const createEngine = (options: EngineOptions): Engine => {
     draft: Map<string, Issue>,
     confirmations: Confirmation[]
   ): void => {
-    const key = keyOf(el, finding);
+    const safe = shadowSafe(rule, el, finding);
+    const key = keyOf(el, safe);
     const before = issues.get(key);
 
-    if (finding.pending === true && before && keep(key, finding)) {
+    if (safe.pending === true && before && keep(key, safe)) {
       draft.set(key, before);
 
       return;
     }
 
-    draft.set(key, { ...finding, el, first: before?.first ?? Date.now(), key });
+    draft.set(key, { ...safe, el, first: before?.first ?? Date.now(), key });
 
-    if (finding.pending === true) {
+    if (safe.pending === true) {
       pending.add(el);
     }
 
-    if (finding.confirm === true) {
+    if (safe.confirm === true) {
       confirmations.push({ el, key, rule });
     }
   };
@@ -945,7 +1026,8 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const inside = (el: Element): boolean => el.isConnected && root.contains(el);
+  const inside = (el: Element): boolean =>
+    el.isConnected && composedContains(root, el);
 
   const gather = (wasFull: boolean): Iterable<Element> => {
     const scopes = wasFull ? [root] : [...dirty].filter(inside);
@@ -1159,7 +1241,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     const node = record.target;
-    const el = node instanceof Element ? node : node.parentElement;
+    const el = elementOfNode(node);
 
     if (!el || isOwn(el)) {
       return;
@@ -1413,13 +1495,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const start = (): void => {
     startLive();
 
-    observer.observe(doc, {
-      attributeOldValue: true,
-      attributes: true,
-      characterData: true,
-      childList: true,
-      subtree: true,
-    });
+    observer.observe(doc, OBSERVED);
 
     for (const [type, listener, listenerOptions] of handlers) {
       document.addEventListener(type, listener, listenerOptions);

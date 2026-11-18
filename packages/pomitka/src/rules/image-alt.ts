@@ -216,6 +216,7 @@ const imageAlt: Rule = {
     id: "image-alt",
     label: "image alt",
     level: "a",
+    shadow: true,
     title: "image has no text alternative",
     wcag: "1.1.1",
   },

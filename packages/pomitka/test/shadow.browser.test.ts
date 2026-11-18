@@ -1,0 +1,124 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { createPomitka } from "../src";
+import type { Instance, Issue } from "../src";
+import { contrast } from "../src/rules/contrast";
+import { name } from "../src/rules/name";
+
+const live: Instance[] = [];
+
+const make = (options: Parameters<typeof createPomitka>[0]): Instance => {
+  const instance = createPomitka({ rules: [name, contrast], ...options });
+
+  live.push(instance);
+
+  return instance;
+};
+
+const host = (mode: ShadowRootMode, html: string): ShadowRoot => {
+  const el = document.createElement("x-card");
+
+  document.body.append(el);
+
+  const shadow = el.attachShadow({ mode });
+
+  shadow.innerHTML = html;
+
+  return shadow;
+};
+
+const summary = (issues: readonly Issue[]): string[] =>
+  issues.map((issue) => `${issue.rule}:${issue.tier}`).toSorted();
+
+describe("shadow dom", () => {
+  afterEach(() => {
+    for (const instance of live.splice(0)) {
+      instance.destroy();
+    }
+
+    document.body.replaceChildren();
+  });
+
+  it("checks open shadow roots, nested ones too", async () => {
+    const outer = host("open", "<button></button><div id='slot'></div>");
+    const inner = outer.querySelector("#slot")?.attachShadow({ mode: "open" });
+
+    if (!inner) {
+      throw new Error("fixture is missing its inner host");
+    }
+
+    inner.innerHTML = '<a href="/x"></a>';
+
+    const instance = make({});
+
+    await instance.settled();
+
+    expect(summary(instance.issues())).toStrictEqual([
+      "name:certain",
+      "name:certain",
+    ]);
+  });
+
+  it("resolves id references inside the same shadow root", async () => {
+    host(
+      "open",
+      '<span id="label">Close</span><button aria-labelledby="label"></button>'
+    );
+
+    const instance = make({});
+
+    await instance.settled();
+
+    expect(instance.issues()).toHaveLength(0);
+  });
+
+  it("sends findings that rely on layout to review inside shadow roots", async () => {
+    host("open", '<p style="color:#bbb;background:#fff">faint words here</p>');
+
+    const instance = make({});
+
+    await instance.settled();
+
+    const [issue] = instance.issues();
+
+    expect(issue?.rule).toBe("contrast");
+    expect(issue?.tier).toBe("review");
+  });
+
+  it("sees changes made inside a shadow root after the first pass", async () => {
+    const shadow = host("open", "<p>fine</p>");
+    const instance = make({});
+
+    await instance.settled();
+
+    expect(instance.issues()).toHaveLength(0);
+
+    shadow.append(document.createElement("button"));
+
+    await expect
+      .poll(() => summary(instance.issues()))
+      .toStrictEqual(["name:certain"]);
+  });
+
+  it("skips closed shadow roots unless a resolver opens them", async () => {
+    const roots = new WeakMap<Element, ShadowRoot>();
+    const closed = host("closed", "<button></button>");
+
+    roots.set(closed.host, closed);
+
+    const blind = make({ id: "blind" });
+
+    await blind.settled();
+
+    expect(blind.issues()).toHaveLength(0);
+
+    const seeing = make({
+      id: "seeing",
+      shadowRootOf: (el) => roots.get(el) ?? el.shadowRoot,
+    });
+
+    await seeing.settled();
+
+    expect(summary(seeing.issues())).toStrictEqual(["name:certain"]);
+  });
+});

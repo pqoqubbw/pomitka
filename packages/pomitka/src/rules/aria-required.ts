@@ -83,6 +83,7 @@ const ariaRequired: Rule = {
     id: "aria-required",
     label: "aria missing",
     level: "a",
+    shadow: true,
     title: "role is missing a required attribute",
     wcag: "4.1.2",
   },

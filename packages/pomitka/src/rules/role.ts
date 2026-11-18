@@ -51,6 +51,7 @@ const role: Rule = {
     id: "role",
     label: "role",
     level: "a",
+    shadow: true,
     title: "role is not a valid aria role",
     wcag: "4.1.2",
   },

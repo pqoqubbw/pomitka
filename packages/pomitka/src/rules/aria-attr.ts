@@ -45,6 +45,7 @@ const ariaAttr: Rule = {
     id: "aria-attr",
     label: "aria",
     level: "a",
+    shadow: true,
     title: "aria attribute does not exist",
     wcag: "4.1.2",
   },

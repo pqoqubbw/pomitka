@@ -39,6 +39,7 @@ type RuleMeta = {
   wcag: string;
   level: Level;
   family: string;
+  shadow?: boolean;
 };
 
 type RuleContext = {

@@ -356,6 +356,7 @@ const autocomplete: Rule = {
     id: RULE_ID,
     label: "autocomplete",
     level: "aa",
+    shadow: true,
     title: "autocomplete value is not valid",
     wcag: "1.3.5",
   },

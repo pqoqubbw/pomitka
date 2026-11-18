@@ -20,6 +20,7 @@ type PomitkaOptions = {
   ignore?: readonly string[];
   isOwn?: (el: Element) => boolean;
   sources?: readonly SourceResolver[];
+  shadowRootOf?: (el: Element) => ShadowRoot | null;
 };
 
 type Counts = { certain: number; review: number };
@@ -136,6 +137,7 @@ const createPomitka = (options: PomitkaOptions = {}): Instance => {
 
   const engine = createEngine({
     follow: options.root === undefined,
+    ...(options.shadowRootOf ? { shadowRootOf: options.shadowRootOf } : {}),
     ignore: validSelectors(options.ignore ?? []),
     isOwn: options.isOwn ?? isOwnElement,
     onCheck: () => {

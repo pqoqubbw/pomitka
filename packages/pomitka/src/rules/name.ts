@@ -339,6 +339,7 @@ const name: Rule = {
     id: "name",
     label: "name",
     level: "a",
+    shadow: true,
     title: "interactive element has no accessible name",
     wcag: "4.1.2",
   },

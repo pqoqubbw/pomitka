@@ -43,6 +43,7 @@ const langValid: Rule = {
     id: "lang-valid",
     label: "language code",
     level: "aa",
+    shadow: true,
     title: "language of a part is not valid",
     wcag: "3.1.2",
   },

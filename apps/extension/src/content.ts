@@ -71,6 +71,14 @@ const addsFrame = (records: MutationRecord[]): boolean =>
     )
   );
 
+const shadowRootOf = (): ((el: Element) => ShadowRoot | null) => {
+  const open = chrome.dom?.openOrClosedShadowRoot;
+
+  return typeof open === "function"
+    ? (el) => (el instanceof HTMLElement ? open(el) : null)
+    : (el) => el.shadowRoot;
+};
+
 const clamp = (value: unknown): number =>
   typeof value === "number" && Number.isFinite(value)
     ? Math.min(MAX_COUNT, Math.max(0, Math.round(value)))
@@ -290,7 +298,11 @@ const run = (): Running => {
     const copy = pageCopyOf();
 
     if (copy === null) {
-      instance = createPomitka({ id: OWN_ID, level: await storedLevel() });
+      instance = createPomitka({
+        id: OWN_ID,
+        level: await storedLevel(),
+        shadowRootOf: shadowRootOf(),
+      });
 
       if (stopped) {
         instance.destroy();
