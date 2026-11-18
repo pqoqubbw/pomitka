@@ -119,7 +119,7 @@ const childNodesOf = (el: Element, state: NameState): Node[] => {
     return el.assignedNodes({ flatten: true });
   }
 
-  if (el.localName.includes("-") && customElements.get(el.localName)) {
+  if (el.localName.includes("-") && el.matches(":defined")) {
     state.unsure = true;
   }
 

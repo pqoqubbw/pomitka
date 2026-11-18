@@ -19,6 +19,9 @@ type EngineOptions = {
   target: Target;
   ignore: string[];
   isOwn: (el: Element) => boolean;
+  follow?: boolean;
+  onCheck?: () => void;
+  onError?: (message: string, error: unknown, rule?: string) => void;
 };
 
 type Engine = {
@@ -277,8 +280,30 @@ const isShown = (entry: IntersectionObserverEntry): boolean => {
   return entry.intersectionRatio >= VISIBLE_SHARE || cover >= VISIBLE_SHARE;
 };
 
+const byIdIn = (el: Element, id: string): Element | null => {
+  const scope = el.getRootNode();
+
+  return scope instanceof Document || scope instanceof ShadowRoot
+    ? scope.querySelector(`#${id}`)
+    : null;
+};
+
 const createEngine = (options: EngineOptions): Engine => {
-  const { ignore, isOwn, root } = options;
+  const { ignore, isOwn } = options;
+  let { root } = options;
+  const doc = root.ownerDocument;
+  const whole = (): boolean =>
+    root === doc.body || root === doc.documentElement;
+  const win = doc.defaultView ?? window;
+
+  const fail = (message: string, error: unknown, rule?: string): void => {
+    if (options.onError) {
+      options.onError(message, error, rule);
+    } else {
+      console.error(message, error);
+    }
+  };
+
   const listeners = new Set<Listener>();
   const catalog = new Map(options.rules.map((rule) => [rule.meta.id, rule]));
   const ids = new WeakMap<Element, number>();
@@ -316,6 +341,8 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const ctx: RuleContext = {
+    byId: (el, id) => byIdIn(el, id),
+    doc,
     isOwn: (el) => isOwn(el),
     pass: memoIn(passMemo),
     passthrough,
@@ -323,6 +350,7 @@ const createEngine = (options: EngineOptions): Engine => {
     get target() {
       return target;
     },
+    win,
   };
 
   const liveUpdates = new Map<
@@ -332,7 +360,11 @@ const createEngine = (options: EngineOptions): Engine => {
   const liveStops: (() => void)[] = [];
 
   const report = (el: Element, rule: string, finding: Finding | null): void => {
-    if (stopped || ignored(el)) {
+    if (
+      stopped ||
+      ignored(el) ||
+      !(el === doc.documentElement ? whole() : root.contains(el))
+    ) {
       return;
     }
 
@@ -407,9 +439,10 @@ const createEngine = (options: EngineOptions): Engine => {
     } catch (error) {
       broken.add(rule.meta.id);
 
-      console.error(
+      fail(
         `pomitka: rule ${rule.meta.id} failed and is turned off until reload`,
-        error
+        error,
+        rule.meta.id
       );
 
       return [];
@@ -577,9 +610,10 @@ const createEngine = (options: EngineOptions): Engine => {
     } catch (error) {
       broken.add(rule.meta.id);
 
-      console.error(
+      fail(
         `pomitka: rule ${rule.meta.id} failed to confirm and is turned off until reload`,
-        error
+        error,
+        rule.meta.id
       );
 
       return false;
@@ -756,6 +790,10 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const checkDocument = (draft: Map<string, Issue>): void => {
+    if (!whole()) {
+      return;
+    }
+
     if (document.readyState !== "complete") {
       window.addEventListener(
         "load",
@@ -893,7 +931,7 @@ const createEngine = (options: EngineOptions): Engine => {
       try {
         listener(anyChange || stats.passes === 1);
       } catch (error) {
-        console.error("pomitka: a subscriber failed", error);
+        fail("pomitka: a subscriber failed", error);
       }
     }
 
@@ -958,7 +996,7 @@ const createEngine = (options: EngineOptions): Engine => {
     try {
       await pass();
     } catch (error) {
-      console.error("pomitka: a pass failed", error);
+      fail("pomitka: a pass failed", error);
     } finally {
       running = false;
       stats.checking = false;
@@ -976,6 +1014,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     running = true;
     stats.checking = true;
+    options.onCheck?.();
     passMemo.clear();
     sliceMemo.clear();
 
@@ -1088,7 +1127,32 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const followBody = (record: MutationRecord): boolean => {
+    if (
+      options.follow !== true ||
+      record.type !== "childList" ||
+      (record.target !== doc && record.target !== doc.documentElement) ||
+      doc.body === null ||
+      doc.body === root
+    ) {
+      return false;
+    }
+
+    root = doc.body;
+    setTrigger("click", "new page body");
+    full = true;
+    geometry = true;
+    documentDirty = true;
+    schedule();
+
+    return true;
+  };
+
   const onRecord = (record: MutationRecord): void => {
+    if (followBody(record)) {
+      return;
+    }
+
     const node = record.target;
     const el = node instanceof Element ? node : node.parentElement;
 
@@ -1308,7 +1372,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const start = (): void => {
     startLive();
 
-    observer.observe(document.documentElement, {
+    observer.observe(doc, {
       attributeOldValue: true,
       attributes: true,
       characterData: true,

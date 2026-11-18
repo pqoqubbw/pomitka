@@ -4,19 +4,20 @@ const config = defineConfig([
   {
     deps: { neverBundle: ["react"] },
     dts: true,
-    entry: [
-      "src/index.ts",
-      "src/production.ts",
-      "src/react.tsx",
-      "src/react-noop.tsx",
-    ],
+    entry: {
+      core: "src/embed.ts",
+      index: "src/index.ts",
+      production: "src/production.ts",
+      react: "src/adapters/react/index.tsx",
+      "react-noop": "src/adapters/react/noop.tsx",
+    },
     format: "esm",
     platform: "neutral",
     sourcemap: true,
     unbundle: true,
   },
   {
-    entry: { pomitka: "src/global.ts" },
+    entry: { pomitka: "src/hosts/global.ts" },
     format: "iife",
     minify: true,
     platform: "browser",

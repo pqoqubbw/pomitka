@@ -4,7 +4,7 @@
     "types": ["node", "vite/client"],
     "paths": {
       "pomitka": ["../../packages/pomitka/src/index.ts"],
-      "pomitka/react": ["../../packages/pomitka/src/react.tsx"]
+      "pomitka/react": ["../../packages/pomitka/src/adapters/react/index.tsx"]
     }
   },
   "include": ["src", "vite.config.ts"]

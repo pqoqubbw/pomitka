@@ -1,7 +1,9 @@
+import { createPomitka as createInstance } from "./instance";
+import type { Instance, PomitkaOptions } from "./instance";
 import { start as startLens } from "./lens";
-import type { Pomitka } from "./lens";
-import { noop } from "./noop";
-import type { Options } from "./types";
+import type { StartOptions } from "./lens";
+import { detachNothing, noop } from "./noop";
+import { attachOverlay as attachLayer } from "./ui/attach";
 
 declare const process: { env: { NODE_ENV?: string } };
 
@@ -13,8 +15,14 @@ const isProduction = (): boolean => {
   }
 };
 
-const start = (options?: Options): Pomitka =>
+const start = (options?: StartOptions): Instance =>
   isProduction() ? noop : startLens(options);
+
+const createPomitka = (options?: PomitkaOptions): Instance =>
+  isProduction() ? noop : createInstance(options);
+
+const attachOverlay = (instance: Instance): (() => void) =>
+  isProduction() || instance === noop ? detachNothing : attachLayer(instance);
 
 export type {
   Change,
@@ -29,10 +37,19 @@ export type {
   RuleContext,
   RuleMeta,
   RuleResult,
+  Stats,
   Target,
   Tier,
 } from "./types";
-export type { Pomitka } from "./lens";
+export type {
+  Counts,
+  Instance,
+  Instance as Pomitka,
+  Listener,
+  PomitkaEvent,
+  PomitkaOptions,
+} from "./instance";
+export type { StartOptions } from "./lens";
 export type { IssueJson, Report } from "./report/json";
 export { RULES } from "./rules";
-export { start };
+export { attachOverlay, createPomitka, start };

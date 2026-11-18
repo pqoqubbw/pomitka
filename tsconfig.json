@@ -4,5 +4,10 @@
     "types": ["node"],
     "allowImportingTsExtensions": true
   },
-  "include": ["*.ts", "packages/*/test", "packages/*/tsdown.config.ts"]
+  "include": [
+    "*.ts",
+    "scripts",
+    "packages/*/test",
+    "packages/*/tsdown.config.ts"
+  ]
 }

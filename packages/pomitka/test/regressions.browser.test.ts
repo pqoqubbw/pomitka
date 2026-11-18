@@ -68,7 +68,7 @@ describe("pending findings", () => {
     const done = await pomitka.settled(SETTLE_MS);
     const { passes } = pomitka.stats();
 
-    pomitka.stop();
+    pomitka.destroy();
 
     expect(done).toBeTruthy();
     expect(passes).toBeLessThan(PASS_CAP);
@@ -93,7 +93,7 @@ describe("pending findings", () => {
 
     const after = pomitka.issues().map((issue) => issue.tier);
 
-    pomitka.stop();
+    pomitka.destroy();
 
     expect([before, after]).toStrictEqual([["review"], ["certain"]]);
   });

@@ -13,6 +13,8 @@ const FLAGS: string[] = [
   "--disable-gpu",
   "--no-first-run",
   "--no-default-browser-check",
+  "--use-mock-keychain",
+  "--password-store=basic",
 ];
 
 const INSTALL_HELP: string = [

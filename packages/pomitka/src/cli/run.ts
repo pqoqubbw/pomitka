@@ -58,7 +58,7 @@ const PROBE = `(() => {
 })()`;
 
 const SCAN = `(async () => {
-  const lens = globalThis.pomitka;
+  const lens = globalThis[Symbol.for("pomitka.cli")]?.instance;
 
   if (!lens) {
     return null;
@@ -93,7 +93,7 @@ const SCAN = `(async () => {
 })()`;
 
 const guardScript = (probes: readonly GuardProbe[]): string =>
-  `globalThis.pomitka ? globalThis.pomitka.guard(${JSON.stringify(probes)}) : []`;
+  `(() => { const cli = globalThis[Symbol.for("pomitka.cli")]; return cli ? cli.guard(${JSON.stringify(probes)}) : []; })()`;
 
 const isHiding = (value: unknown): value is Hiding =>
   isRecord(value) &&
@@ -129,7 +129,7 @@ const scriptOf = (level: Level): string => {
     throw new Error(`${IIFE_URL.pathname} is missing, run the build first`);
   }
 
-  return `globalThis.__POMITKA__ = ${JSON.stringify({ force: true, level, overlay: false })};\n${source}`;
+  return `globalThis.__POMITKA__ = ${JSON.stringify({ cli: true, force: true, level, overlay: false })};\n${source}`;
 };
 
 const evaluate = async (

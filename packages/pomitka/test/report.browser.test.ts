@@ -34,7 +34,7 @@ describe("report", () => {
   let pomitka: Pomitka | null = null;
 
   afterEach(() => {
-    pomitka?.stop();
+    pomitka?.destroy();
     pomitka = null;
     document.body.replaceChildren();
   });
@@ -71,7 +71,7 @@ describe("report", () => {
       expect(document.querySelectorAll(issue.selector)).toHaveLength(1);
     }
 
-    pomitka.stop();
+    pomitka.destroy();
     pomitka = await run();
 
     expect(pomitka.report().issues.map((issue) => issue.id)).toStrictEqual(

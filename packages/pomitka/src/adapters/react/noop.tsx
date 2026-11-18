@@ -1,4 +1,4 @@
-import type { Rule, Target } from "./types";
+import type { Rule, Target } from "../../types";
 
 type PomitkaProps = {
   root?: unknown;

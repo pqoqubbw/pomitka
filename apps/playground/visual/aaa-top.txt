@@ -1,0 +1,77 @@
+aria-attr certain #root > div > div:nth-of-type(2) > div:nth-of-type(5) > button:nth-of-type(2)
+aria-prohibited certain #root > div > div:nth-of-type(2) > div:nth-of-type(5) > span
+aria-required certain #root > div > div:nth-of-type(2) > div:nth-of-type(5) > div:nth-of-type(1)
+aria-value certain #root > div > div:nth-of-type(2) > div:nth-of-type(5) > button:nth-of-type(1)
+contrast certain #root > div > div:nth-of-type(1) > div:nth-of-type(1) > div > span:nth-of-type(1)
+contrast certain #root > div > div:nth-of-type(1) > div:nth-of-type(1) > div > span:nth-of-type(2)
+contrast certain #root > div > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > span:nth-of-type(1)
+contrast certain #root > div > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > span:nth-of-type(2)
+contrast certain #root > div > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > span:nth-of-type(1)
+contrast certain #root > div > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > span:nth-of-type(2)
+contrast certain #root > div > div:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > span:nth-of-type(1)
+contrast certain #root > div > div:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > span:nth-of-type(2)
+contrast certain #root > div > section > div:nth-of-type(1) > button:nth-of-type(1)
+contrast certain #root > div > section > p
+contrast review #root > div > div:nth-of-type(3) > a
+contrast review #root > div > div:nth-of-type(3) > a > button
+contrast review #root > div > div:nth-of-type(3) > div:nth-of-type(2)
+contrast review #root > div > div:nth-of-type(3) > div:nth-of-type(2) > a
+contrast review #root > div > div:nth-of-type(4) > div:nth-of-type(11) > span:nth-of-type(2)
+contrast review #root > div > div:nth-of-type(4) > div:nth-of-type(18) > span:nth-of-type(2)
+contrast review #root > div > div:nth-of-type(4) > div:nth-of-type(25) > span:nth-of-type(2)
+contrast review #root > div > div:nth-of-type(4) > div:nth-of-type(32) > span:nth-of-type(2)
+contrast review #root > div > div:nth-of-type(4) > div:nth-of-type(39) > span:nth-of-type(2)
+contrast review #root > div > div:nth-of-type(4) > div:nth-of-type(4) > span:nth-of-type(2)
+contrast review #root > div > section > div:nth-of-type(2)
+dup-id review #root > div > div:nth-of-type(2) > div:nth-of-type(4) > label
+hidden-focus certain #root > div > div:nth-of-type(3) > div:nth-of-type(2) > a
+image-alt certain #root > div > div:nth-of-type(1) > div:nth-of-type(2) > img
+image-alt certain #root > div > header > img
+list certain #root > div > div:nth-of-type(3) > div:nth-of-type(1) > li
+name certain #root > div > div:nth-of-type(2) > div:nth-of-type(2) > input
+name certain #root > div > div:nth-of-type(4) > div:nth-of-type(14) > button
+name certain #root > div > div:nth-of-type(4) > div:nth-of-type(23) > button
+name certain #root > div > div:nth-of-type(4) > div:nth-of-type(32) > button
+name certain #root > div > div:nth-of-type(4) > div:nth-of-type(5) > button
+name certain #root > div > header > button:nth-of-type(1)
+nested certain #root > div > div:nth-of-type(3) > a
+placeholder-contrast review #root > div > div:nth-of-type(2) > div:nth-of-type(3) > input
+placeholder-contrast review #root > div > div:nth-of-type(2) > div:nth-of-type(4) > input:nth-of-type(2)
+role certain #root > div > div:nth-of-type(2) > div:nth-of-type(5) > div:nth-of-type(2)
+target certain #root > div > div:nth-of-type(1) > div:nth-of-type(1) > button
+target certain #root > div > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > button:nth-of-type(1)
+target certain #root > div > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(2) > button:nth-of-type(2)
+target certain #root > div > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(2) > button:nth-of-type(1)
+target certain #root > div > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(2) > button:nth-of-type(2)
+target certain #root > div > div:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(2) > button:nth-of-type(1)
+target certain #root > div > div:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(2) > button:nth-of-type(2)
+target certain #root > div > div:nth-of-type(2) > div:nth-of-type(2) > input
+target certain #root > div > div:nth-of-type(2) > div:nth-of-type(3) > input
+target certain #root > div > div:nth-of-type(2) > div:nth-of-type(4) > input:nth-of-type(2)
+target certain #root > div > div:nth-of-type(2) > div:nth-of-type(5) > a
+target certain #root > div > div:nth-of-type(2) > div:nth-of-type(5) > button:nth-of-type(1)
+target certain #root > div > div:nth-of-type(2) > div:nth-of-type(5) > button:nth-of-type(2)
+target certain #root > div > div:nth-of-type(2) > div:nth-of-type(5) > div:nth-of-type(3) > button
+target certain #root > div > div:nth-of-type(3) > a
+target certain #root > div > div:nth-of-type(4) > div:nth-of-type(1) > button
+target certain #root > div > div:nth-of-type(4) > div:nth-of-type(2) > button
+target certain #root > div > div:nth-of-type(4) > div:nth-of-type(3) > button
+target certain #root > div > div:nth-of-type(4) > div:nth-of-type(4) > button
+target certain #root > div > div:nth-of-type(4) > div:nth-of-type(5) > button
+target certain #root > div > div:nth-of-type(4) > div:nth-of-type(6) > button
+target certain #root > div > div:nth-of-type(5) > button:nth-of-type(1)
+target certain #root > div > div:nth-of-type(5) > button:nth-of-type(2)
+target certain #root > div > div:nth-of-type(5) > button:nth-of-type(3)
+target certain #root > div > div:nth-of-type(5) > button:nth-of-type(4)
+target certain #root > div > header > a
+target certain #root > div > header > button:nth-of-type(1)
+target certain #root > div > header > button:nth-of-type(2)
+target certain #root > div > header > nav > a:nth-of-type(1)
+target certain #root > div > header > nav > a:nth-of-type(2)
+target certain #root > div > header > nav > a:nth-of-type(3)
+target certain #root > div > section > div:nth-of-type(1) > a
+target certain #root > div > section > div:nth-of-type(1) > button:nth-of-type(1)
+target review #root > div > div:nth-of-type(2) > div:nth-of-type(4) > input:nth-of-type(1)
+target review #root > div > div:nth-of-type(2) > div:nth-of-type(5) > div:nth-of-type(1)
+target review #root > div > div:nth-of-type(3) > a > button
+target review #workspace

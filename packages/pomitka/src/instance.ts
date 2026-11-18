@@ -1,0 +1,323 @@
+import { claim, release } from "./core/registry";
+import type { Entry } from "./core/registry";
+import { wait } from "./live/keyboard";
+import { detachNothing } from "./noop";
+import { markdownOf } from "./report/describe";
+import { reportOf } from "./report/json";
+import type { IssueJson, Report } from "./report/json";
+import { RULES } from "./rules";
+import type { Change, Issue, Rule, Stats, Target } from "./types";
+import { VERSION } from "./version";
+import { createEngine } from "./watch/engine";
+
+type PomitkaOptions = {
+  id?: string;
+  root?: Element;
+  level?: Target;
+  rules?: readonly Rule[];
+  ignore?: readonly string[];
+  isOwn?: (el: Element) => boolean;
+};
+
+type Counts = { certain: number; review: number };
+
+type PomitkaEvent =
+  | {
+      type: "snapshot";
+      seq: number;
+      issues: readonly Issue[];
+      level: Target;
+      stats: Stats;
+    }
+  | { type: "checking"; seq: number }
+  | { type: "change"; seq: number; change: Change; counts: Counts }
+  | { type: "pass"; seq: number; stats: Stats; counts: Counts }
+  | { type: "settled"; seq: number; stats: Stats; counts: Counts }
+  | { type: "level"; seq: number; level: Target }
+  | {
+      type: "error";
+      seq: number;
+      message: string;
+      error: unknown;
+      rule?: string;
+    }
+  | { type: "destroy"; seq: number };
+
+type Listener = (event: PomitkaEvent) => void;
+
+type Instance = {
+  readonly id: string;
+  readonly version: string;
+  readonly root: Element;
+  destroy: () => void;
+  subscribe: (listener: Listener, options?: { replay?: boolean }) => () => void;
+  issues: () => readonly Issue[];
+  report: () => Report;
+  json: (issues?: readonly Issue[]) => IssueJson[];
+  markdown: (issues?: readonly Issue[]) => string;
+  level: () => Target;
+  setLevel: (level: Target) => void;
+  rescan: () => void;
+  stats: () => Stats;
+  settled: (timeout?: number) => Promise<boolean>;
+  ruleOf: (id: string) => Rule | undefined;
+  destroyed: () => boolean;
+};
+
+const OWN_PREFIX = "pomitka";
+const SETTLE_POLL_MS = 50;
+const SETTLE_TIMEOUT_MS = 10_000;
+const QUIET_FRAMES = 2;
+
+let nextAnonymous = 1;
+
+const isOwnElement = (el: Element): boolean =>
+  el.localName.startsWith(OWN_PREFIX);
+
+const validSelectors = (list: readonly string[]): string[] =>
+  list.filter((selector) => {
+    try {
+      document.createDocumentFragment().querySelector(selector);
+
+      return true;
+    } catch {
+      return false;
+    }
+  });
+
+const countsOf = (issues: Iterable<Issue>): Counts => {
+  const counts = { certain: 0, review: 0 };
+
+  for (const issue of issues) {
+    counts[issue.tier] += 1;
+  }
+
+  return counts;
+};
+
+const createPomitka = (options: PomitkaOptions = {}): Instance => {
+  const root = options.root ?? document.body;
+
+  if (root.ownerDocument !== document) {
+    throw new TypeError(
+      "pomitka: the root must be in the document this copy runs in; run pomitka inside the frame instead"
+    );
+  }
+
+  const id = options.id ?? `pomitka-${nextAnonymous}`;
+
+  nextAnonymous += 1;
+  const listeners = new Set<Listener>();
+  let level: Target = options.level ?? "aa";
+  let seq = 0;
+  let destroyed = false;
+  let settledSent = false;
+  let watching = false;
+
+  const emit = (event: PomitkaEvent): void => {
+    for (const listener of listeners) {
+      try {
+        listener(event);
+      } catch (error) {
+        console.error("pomitka: a listener failed", error);
+      }
+    }
+  };
+
+  const bump = (): number => {
+    seq += 1;
+
+    return seq;
+  };
+
+  const engine = createEngine({
+    follow: options.root === undefined,
+    ignore: validSelectors(options.ignore ?? []),
+    isOwn: options.isOwn ?? isOwnElement,
+    onCheck: () => {
+      settledSent = false;
+      emit({ seq: bump(), type: "checking" });
+    },
+    onError: (message, error, rule) => {
+      if (listeners.size === 0) {
+        console.error(message, error);
+      }
+
+      emit({
+        error,
+        message,
+        seq: bump(),
+        type: "error",
+        ...(rule === undefined ? {} : { rule }),
+      });
+    },
+    root,
+    rules: options.rules ?? RULES,
+    target: level,
+  });
+
+  const quietFor = async (
+    frames: number,
+    deadline: number
+  ): Promise<boolean> => {
+    if (frames >= QUIET_FRAMES) {
+      return true;
+    }
+
+    if (destroyed || performance.now() > deadline) {
+      return false;
+    }
+
+    await wait(SETTLE_POLL_MS);
+
+    return await quietFor(
+      engine.idle() && engine.stats.passes > 0 ? frames + 1 : 0,
+      deadline
+    );
+  };
+
+  const settled = async (timeout = SETTLE_TIMEOUT_MS): Promise<boolean> =>
+    await quietFor(0, performance.now() + timeout);
+
+  const watchSettled = async (): Promise<void> => {
+    if (watching) {
+      return;
+    }
+
+    watching = true;
+
+    const quiet = await settled();
+
+    watching = false;
+
+    if (destroyed || settledSent) {
+      return;
+    }
+
+    if (quiet) {
+      settledSent = true;
+
+      emit({
+        counts: countsOf(engine.issues.values()),
+        seq: bump(),
+        stats: { ...engine.stats },
+        type: "settled",
+      });
+    } else {
+      await watchSettled();
+    }
+  };
+
+  const issues = (): readonly Issue[] => [...engine.issues.values()];
+
+  const json = (list: readonly Issue[] = issues()): IssueJson[] =>
+    reportOf(list, engine.ruleOf, {
+      level,
+      stats: { ...engine.stats },
+      unchecked: engine.unchecked(),
+    }).issues;
+
+  const markdown = (list: readonly Issue[] = issues()): string =>
+    list
+      .flatMap((issue) => {
+        const rule = engine.ruleOf(issue.rule);
+
+        return rule ? [markdownOf(issue, rule)] : [];
+      })
+      .join("\n\n");
+
+  const subscribe = (
+    listener: Listener,
+    subscription: { replay?: boolean } = {}
+  ): (() => void) => {
+    if (subscription.replay === true) {
+      try {
+        listener({
+          issues: issues(),
+          level,
+          seq,
+          stats: { ...engine.stats },
+          type: "snapshot",
+        });
+      } catch (error) {
+        console.error("pomitka: a listener failed", error);
+      }
+    }
+
+    listeners.add(listener);
+
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+
+  const setLevel = (target: Target): void => {
+    if (destroyed || target === level) {
+      return;
+    }
+
+    level = target;
+    engine.setTarget(target);
+    emit({ level, seq: bump(), type: "level" });
+  };
+
+  const entry: Entry = { destroy: detachNothing, id, version: VERSION };
+
+  const destroy = (): void => {
+    if (destroyed) {
+      return;
+    }
+
+    destroyed = true;
+    engine.stop();
+    release(entry);
+    emit({ seq: bump(), type: "destroy" });
+    listeners.clear();
+  };
+
+  entry.destroy = destroy;
+
+  engine.subscribe((changed) => {
+    const change = engine.timeline.at(-1);
+
+    const counts = countsOf(engine.issues.values());
+
+    if (changed && change) {
+      emit({ change, counts, seq: bump(), type: "change" });
+    }
+
+    emit({ counts, seq: bump(), stats: { ...engine.stats }, type: "pass" });
+
+    void watchSettled();
+  });
+
+  claim(entry);
+  engine.start();
+
+  return {
+    destroy,
+    destroyed: () => destroyed,
+    id,
+    issues,
+    json,
+    level: () => level,
+    markdown,
+    report: () =>
+      reportOf(issues(), engine.ruleOf, {
+        level,
+        stats: { ...engine.stats },
+        unchecked: engine.unchecked(),
+      }),
+    rescan: engine.rescan,
+    root,
+    ruleOf: engine.ruleOf,
+    setLevel,
+    settled,
+    stats: () => ({ ...engine.stats }),
+    subscribe,
+    version: VERSION,
+  };
+};
+
+export type { Counts, Instance, Listener, PomitkaEvent, PomitkaOptions };
+export { createPomitka, isOwnElement };

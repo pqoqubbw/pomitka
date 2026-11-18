@@ -3,9 +3,9 @@
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 
-import { start } from "./index";
-import type { Pomitka as Controller } from "./lens";
-import type { Rule, Target } from "./types";
+import { start } from "../../index";
+import type { Instance as Controller } from "../../instance";
+import type { Rule, Target } from "../../types";
 
 type PomitkaProps = {
   root?: RefObject<Element | null>;
@@ -43,7 +43,7 @@ const Pomitka = ({ ignore, level, root, rules }: PomitkaProps): null => {
     controller.current = instance;
 
     return () => {
-      instance.stop();
+      instance.destroy();
       controller.current = null;
     };
   }, [ignoreKey, root]);

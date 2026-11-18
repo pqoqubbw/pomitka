@@ -144,11 +144,20 @@ const outside = (entry: Pending): boolean => {
 
 const NATIVE_UI = new Set(["audio", "video", "summary", "object", "embed"]);
 
-const hosts = new WeakSet<Element>();
+const HOSTS_KEY = Symbol.for("pomitka.shadow-hosts/1");
+
+const HOSTS_SCOPE: typeof globalThis & { [HOSTS_KEY]?: WeakSet<Element> } =
+  globalThis;
+
+const hostSet = (): WeakSet<Element> | null => {
+  const current = HOSTS_SCOPE[HOSTS_KEY];
+
+  return current instanceof WeakSet ? current : null;
+};
 
 const isHost = (node: Element, isOwn: (el: Element) => boolean): boolean =>
   node.shadowRoot !== null ||
-  hosts.has(node) ||
+  (hostSet()?.has(node) ?? false) ||
   (node.localName.includes("-") && !isOwn(node));
 
 const isPlain = (el: Element, isOwn: (el: Element) => boolean): boolean => {
@@ -169,7 +178,11 @@ const isPlain = (el: Element, isOwn: (el: Element) => boolean): boolean => {
   return true;
 };
 
-const trackHosts = (): (() => void) | null => {
+const trackHosts = (): void => {
+  if (hostSet() !== null) {
+    return;
+  }
+
   const descriptor = Object.getOwnPropertyDescriptor(
     Element.prototype,
     "attachShadow"
@@ -177,8 +190,17 @@ const trackHosts = (): (() => void) | null => {
   const original: unknown = descriptor?.value;
 
   if (descriptor === undefined || typeof original !== "function") {
-    return null;
+    return;
   }
+
+  const hosts = new WeakSet<Element>();
+
+  Object.defineProperty(HOSTS_SCOPE, HOSTS_KEY, {
+    configurable: false,
+    enumerable: false,
+    value: hosts,
+    writable: false,
+  });
 
   Object.defineProperty(Element.prototype, "attachShadow", {
     ...descriptor,
@@ -194,10 +216,6 @@ const trackHosts = (): (() => void) | null => {
       throw new TypeError("attachShadow did not return a shadow root");
     },
   });
-
-  return () => {
-    Object.defineProperty(Element.prototype, "attachShadow", descriptor);
-  };
 };
 
 const reachOf = (nodes: readonly Element[]): Reach => ({
@@ -271,7 +289,8 @@ const watch = (ctx: LiveContext): (() => void) => {
   const blurred = new Map<Element, Pending>();
   const marks = new WeakMap<Element, Mark>();
   const tracker = createTracker(ctx.isOwn);
-  const untrackHosts = trackHosts();
+
+  trackHosts();
 
   const onFocusStart = (event: FocusEvent): void => {
     if (event.target instanceof Element) {
@@ -360,7 +379,6 @@ const watch = (ctx: LiveContext): (() => void) => {
     document.removeEventListener("focusout", onBlur, true);
     document.removeEventListener("focusin", onFocus, true);
     tracker.stop();
-    untrackHosts?.();
 
     focused.clear();
     blurred.clear();

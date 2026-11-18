@@ -201,7 +201,7 @@ describe("pomitka", () => {
       expect(document.querySelector("pomitka-root")).not.toBeNull();
       expect(pomitka.markdown()).toContain('role="buton" is not a valid role');
 
-      pomitka.stop();
+      pomitka.destroy();
 
       expect(document.querySelector("pomitka-root")).toBeNull();
     });

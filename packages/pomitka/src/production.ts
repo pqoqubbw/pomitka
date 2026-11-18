@@ -1,8 +1,12 @@
-import type { Pomitka } from "./lens";
-import { noop } from "./noop";
+import type { Instance } from "./instance";
+import { detachNothing, noop } from "./noop";
 import type { Rule } from "./types";
 
-const start = (): Pomitka => noop;
+const start = (): Instance => noop;
+
+const createPomitka = (): Instance => noop;
+
+const attachOverlay = (): (() => void) => detachNothing;
 
 const RULES: readonly Rule[] = [];
 
@@ -19,9 +23,18 @@ export type {
   RuleContext,
   RuleMeta,
   RuleResult,
+  Stats,
   Target,
   Tier,
 } from "./types";
-export type { Pomitka } from "./lens";
+export type {
+  Counts,
+  Instance,
+  Instance as Pomitka,
+  Listener,
+  PomitkaEvent,
+  PomitkaOptions,
+} from "./instance";
+export type { StartOptions } from "./lens";
 export type { IssueJson, Report } from "./report/json";
-export { RULES, start };
+export { RULES, attachOverlay, createPomitka, start };

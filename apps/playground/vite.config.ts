@@ -10,7 +10,10 @@ const config = defineConfig({
   plugins: [react()],
   resolve: {
     alias: [
-      { find: /^pomitka\/react$/u, replacement: source("react.tsx") },
+      {
+        find: /^pomitka\/react$/u,
+        replacement: source("adapters/react/index.tsx"),
+      },
       { find: /^pomitka$/u, replacement: source("index.ts") },
     ],
   },

@@ -12,7 +12,12 @@ export default defineConfig({
   options: { typeAware: true },
   overrides: [
     {
-      files: ["apps/**", "packages/*/src/**", "packages/*/test/**"],
+      files: [
+        "apps/**",
+        "packages/*/src/**",
+        "packages/*/test/**",
+        "scripts/**",
+      ],
       jsPlugins: ["@stylistic/eslint-plugin", "./lint/style.mjs"],
       rules: {
         "@stylistic/padding-line-between-statements": PADDING,
@@ -47,7 +52,7 @@ export default defineConfig({
     {
       files: [
         "packages/pomitka/src/noop.ts",
-        "packages/pomitka/src/react-noop.tsx",
+        "packages/pomitka/src/adapters/react/noop.tsx",
         "packages/pomitka/src/ui/headless.ts",
       ],
       rules: { "eslint/no-empty-function": "off" },
@@ -65,11 +70,16 @@ export default defineConfig({
     },
     {
       files: [
+        "scripts/**",
         "**/*.browser.test.ts",
         "packages/*/test/helpers.ts",
         "packages/*/test/cli.integration.test.ts",
       ],
-      rules: { "eslint/no-await-in-loop": "off", "promise/avoid-new": "off" },
+      rules: {
+        "eslint/no-await-in-loop": "off",
+        "promise/avoid-new": "off",
+        "typescript/no-unsafe-type-assertion": "off",
+      },
     },
     {
       files: ["lint/**"],

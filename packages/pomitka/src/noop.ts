@@ -1,9 +1,16 @@
-import type { Pomitka } from "./lens";
+import type { Instance } from "./instance";
 import { SCHEMA, VERSION } from "./version";
 
-const noop: Pomitka = {
-  guard: () => [],
+const STATS = { checked: 0, checking: false, ms: 0, passes: 0 };
+
+const detachNothing = (): void => {};
+
+const noop: Instance = {
+  destroy: () => {},
+  destroyed: () => true,
+  id: "noop",
   issues: () => [],
+  json: () => [],
   level: () => "aa",
   markdown: () => "",
   report: () => ({
@@ -13,17 +20,22 @@ const noop: Pomitka = {
     issues: [],
     level: "aa",
     schema: SCHEMA,
-    stats: { checked: 0, checking: false, ms: 0, passes: 0 },
+    stats: { ...STATS },
     unchecked: 0,
     url: "",
     version: VERSION,
     viewport: { height: 0, width: 0 },
   }),
   rescan: () => {},
+  get root(): Element {
+    throw new TypeError("pomitka is off, so it has no root");
+  },
+  ruleOf: () => {},
   setLevel: () => {},
   settled: async () => await Promise.resolve(true),
-  stats: () => ({ checked: 0, checking: false, ms: 0, passes: 0 }),
-  stop: () => {},
+  stats: () => ({ ...STATS }),
+  subscribe: () => () => {},
+  version: VERSION,
 };
 
-export { noop };
+export { detachNothing, noop };
