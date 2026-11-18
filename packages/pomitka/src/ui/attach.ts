@@ -117,6 +117,7 @@ const attachOverlay = (instance: Instance): (() => void) => {
       }, FRESH_MS);
     }
 
+    lastChange = null;
     sync();
   };
 

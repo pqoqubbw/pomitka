@@ -48,7 +48,7 @@ const TONE_SECONDS = 12;
 
 const TONE_HZ = 440;
 
-const TONE_LEVEL = 0.2;
+const TONE_LEVEL = 0;
 
 const PCM_MAX = 32_767;
 
