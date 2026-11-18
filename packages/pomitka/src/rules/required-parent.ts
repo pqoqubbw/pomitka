@@ -110,8 +110,10 @@ const requiredParent: Rule = {
   headline,
   meta: {
     family: "aria",
+    gate: { attrs: ["role"] },
     help: "this role only works inside a specific parent role.",
     id: "aria-parent",
+    inputs: "dom",
     label: "aria parent",
     level: "a",
     title: "role is missing its required parent",

@@ -245,6 +245,7 @@ const ariaChildren: Rule = {
   headline,
   meta: {
     family: "aria",
+    gate: { attrs: ["role"] },
     help: "screen readers count and announce the items of this role. other children break the count or are skipped.",
     id: RULE_ID,
     label: "aria children",

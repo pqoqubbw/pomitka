@@ -73,6 +73,8 @@ const SCROLLING = new Set(["auto", "scroll"]);
 
 const LINE_PSEUDO = /:first-(?:line|letter)/u;
 
+const BOX_PSEUDO = /:(?:before|after)\b/iu;
+
 const PRIVATE_USE = /^[-\s]*$/u;
 const ICON_FONT =
   /material (?:icons|symbols)|font ?awesome|icomoon|glyphicons|ionicons|remixicon|codicon/iu;
@@ -108,6 +110,42 @@ const pseudoPaints = (el: Element, pseudo: "::before" | "::after"): boolean => {
 
   return bg === null || bg.rgba.a > 0;
 };
+
+const sheetPseudos = new WeakMap<
+  CSSStyleSheet,
+  { size: number; uses: boolean }
+>();
+
+const sheetHasPseudos = (sheet: CSSStyleSheet): boolean => {
+  try {
+    const rules = sheet.cssRules;
+    const known = sheetPseudos.get(sheet);
+
+    if (known?.size === rules.length) {
+      return known.uses;
+    }
+
+    const uses = [...rules].some((rule) =>
+      rule instanceof CSSImportRule
+        ? rule.styleSheet === null || sheetHasPseudos(rule.styleSheet)
+        : BOX_PSEUDO.test(rule.cssText)
+    );
+
+    sheetPseudos.set(sheet, { size: rules.length, uses });
+
+    return uses;
+  } catch {
+    return true;
+  }
+};
+
+const mayHavePseudos = (el: Element, ctx: RuleContext): boolean =>
+  el.getRootNode() !== document ||
+  ctx.pass("contrast:box-pseudos", () =>
+    [...document.styleSheets, ...document.adoptedStyleSheets].some(
+      sheetHasPseudos
+    )
+  );
 
 const paintsInset = (shadow: string): boolean => {
   if (!shadow.includes("inset")) {
@@ -198,7 +236,10 @@ const imageReason = (
     return "a table column background paints under the cell";
   }
 
-  if (pseudoPaints(el, "::before") || pseudoPaints(el, "::after")) {
+  if (
+    mayHavePseudos(el, ctx) &&
+    (pseudoPaints(el, "::before") || pseudoPaints(el, "::after"))
+  ) {
     return "a pseudo-element paints behind the text";
   }
 
@@ -245,8 +286,14 @@ const defaultLook = (el: Element): string => {
   return look;
 };
 
-const paintsNatively = (): boolean =>
-  globalThis.navigator?.vendor?.startsWith(APPLE_VENDOR);
+const vendor: { native: boolean | null } = { native: null };
+
+const paintsNatively = (): boolean => {
+  vendor.native ??=
+    globalThis.navigator?.vendor?.startsWith(APPLE_VENDOR) ?? false;
+
+  return vendor.native;
+};
 
 const nativeReason = (el: Element, style: CSSStyleDeclaration): string | null =>
   paintsNatively() &&
@@ -257,7 +304,7 @@ const nativeReason = (el: Element, style: CSSStyleDeclaration): string | null =>
     : null;
 
 const readLayer = (el: Element, ctx: RuleContext): Layer => {
-  const layers = ctx.pass("contrast:layers", () => new Map<Element, Layer>());
+  const layers = ctx.slice("contrast:layers", () => new Map<Element, Layer>());
   const cached = layers.get(el);
 
   if (cached) {
@@ -351,12 +398,25 @@ const directText = (el: Element): { text: string; first: Text | null } => {
   return { first, text: text.trim() };
 };
 
+const ranges = new WeakMap<Document, Range>();
+
 const textRectOf = (node: Text): DOMRect => {
-  const range = document.createRange();
+  const doc = node.ownerDocument;
+  let range = ranges.get(doc);
+
+  if (!range) {
+    range = doc.createRange();
+    ranges.set(doc, range);
+  }
 
   range.selectNodeContents(node);
 
-  return range.getBoundingClientRect();
+  const rect = range.getBoundingClientRect();
+
+  range.collapse(true);
+  range.setStart(doc, 0);
+
+  return rect;
 };
 
 const parentOf = (node: Element): Element | null => {
@@ -631,13 +691,13 @@ type Sample = {
 };
 
 const sampleOf = (el: Element): Sample | null => {
-  if (isSkipped(el)) {
-    return null;
-  }
-
   const { first, text } = directText(el);
 
   if (!first || text.length < MIN_TEXT || PRIVATE_USE.test(text)) {
+    return null;
+  }
+
+  if (isSkipped(el)) {
     return null;
   }
 
@@ -873,6 +933,7 @@ const contrast: Rule = {
   headline,
   meta: {
     family: "contrast",
+    gate: { text: true },
     help: CONTRAST_HELP,
     id: "contrast",
     label: "contrast",

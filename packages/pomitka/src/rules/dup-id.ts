@@ -1,4 +1,5 @@
 import { describe } from "../core/dom";
+import { inEpoch, indexIn } from "../core/epoch";
 import { scopeOf } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -20,11 +21,29 @@ const referencedIds = (el: Element): string[] => {
   return ids;
 };
 
+const countOf = (scope: ParentNode, id: string): number => {
+  if (!inEpoch() || document.compatMode === "BackCompat") {
+    return scope.querySelectorAll(`#${CSS.escape(id)}`).length;
+  }
+
+  return (
+    indexIn("dup-id:counts", scope, () => {
+      const counts = new Map<string, number>();
+
+      for (const node of scope.querySelectorAll("[id]")) {
+        counts.set(node.id, (counts.get(node.id) ?? 0) + 1);
+      }
+
+      return counts;
+    }).get(id) ?? 0
+  );
+};
+
 const check = (el: Element): Finding | null => {
   const scope = scopeOf(el);
 
   for (const id of referencedIds(el)) {
-    const count = scope.querySelectorAll(`#${CSS.escape(id)}`).length;
+    const count = countOf(scope, id);
 
     if (count > 1) {
       return {
@@ -64,8 +83,10 @@ const dupId: Rule = {
   headline,
   meta: {
     family: "structure",
+    gate: { attrs: ["aria-labelledby", "aria-describedby", "for"] },
     help: "an id must be unique, or a reference to it may resolve to the wrong element.",
     id: "dup-id",
+    inputs: "dom",
     label: "duplicate id",
     level: "a",
     title: "a referenced id is used more than once",

@@ -87,8 +87,10 @@ const videoCaptions: Rule = {
   headline,
   meta: {
     family: "media",
+    gate: { tags: ["video"] },
     help: "people who cannot hear the sound need captions for speech and important sounds in a video.",
     id: RULE_ID,
+    inputs: "dom",
     label: "captions",
     level: "a",
     title: "video without captions",

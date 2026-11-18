@@ -47,6 +47,7 @@ const positiveTabindex: Rule = {
   headline,
   meta: {
     family: "focus",
+    gate: { attrs: ["tabindex"] },
     help: "elements with a positive tabindex are reached before everything else, so keyboard users often jump around the page.",
     id: RULE_ID,
     label: "tab order",

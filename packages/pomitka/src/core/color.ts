@@ -301,7 +301,11 @@ const FUNCTIONS: Record<
   rgba: parseRgb,
 };
 
-const parseColor = (input: string): ParsedColor | null => {
+const PARSED_CAP = 1024;
+
+const parsedColors = new Map<string, ParsedColor | null>();
+
+const parseFresh = (input: string): ParsedColor | null => {
   const value = input.trim().toLowerCase();
 
   if (value === "transparent") {
@@ -323,6 +327,24 @@ const parseColor = (input: string): ParsedColor | null => {
   const alpha = parseAlpha(alphaToken?.trim() ?? channels[3]);
 
   return parse(channels, alpha, alphaToken !== undefined);
+};
+
+const parseColor = (input: string): ParsedColor | null => {
+  const known = parsedColors.get(input);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  if (parsedColors.size >= PARSED_CAP) {
+    parsedColors.clear();
+  }
+
+  const parsed = parseFresh(input);
+
+  parsedColors.set(input, parsed);
+
+  return parsed;
 };
 
 const premultiply = (color: Rgba): Rgba => ({

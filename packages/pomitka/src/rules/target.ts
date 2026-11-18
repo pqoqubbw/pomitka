@@ -1,4 +1,4 @@
-import { accessibleName } from "../core/accname";
+import { accessibleName, labelsOf } from "../core/accname";
 import {
   describe,
   isAriaHidden,
@@ -29,8 +29,24 @@ type Entry = {
 
 type Grid = Map<string, Entry[]>;
 
+type Equivalents = {
+  hrefs: Map<string, Entry[]>;
+  names: Map<string, Entry[]>;
+};
+
+type Step = Generator<number | undefined, undefined, undefined>;
+
 const TARGETS =
   'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="slider"]';
+
+const TARGET_TAGS: ReadonlySet<string> = new Set([
+  "a",
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "summary",
+]);
 
 const INLINE = new Set([
   "inline",
@@ -45,6 +61,7 @@ const NATIVE_BOX = new Set(["checkbox", "radio"]);
 const NATIVE_FACE = new Set(["button", "submit", "reset", "color", "file"]);
 
 const AA_SIZE = 24;
+const DECIDE_WEIGHT = 32;
 const AAA_SIZE = 44;
 const CELL = 48;
 const ROUND = 0.05;
@@ -99,21 +116,47 @@ const frameOf = (
   return found;
 };
 
-const clippedAway = (el: Element, cx: number, cy: number): boolean => {
+type Reading = {
+  hits: number;
+  blocks: Map<Element, boolean>;
+  frames: Map<Element, Element | null>;
+  clips: Map<Element, DOMRect | null>;
+  width: number;
+  height: number;
+};
+
+const clipOf = (node: Element, reading: Reading): DOMRect | null => {
+  const known = reading.clips.get(node);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const style = getComputedStyle(node);
+  const rect =
+    CLIPPING.has(style.overflowX) || CLIPPING.has(style.overflowY)
+      ? node.getBoundingClientRect()
+      : null;
+
+  reading.clips.set(node, rect);
+
+  return rect;
+};
+
+const clippedAway = (
+  el: Element,
+  cx: number,
+  cy: number,
+  reading: Reading
+): boolean => {
   for (let node = el.parentElement; node; node = node.parentElement) {
-    const style = getComputedStyle(node);
+    const rect = clipOf(node, reading);
 
-    if (CLIPPING.has(style.overflowX) || CLIPPING.has(style.overflowY)) {
-      const rect = node.getBoundingClientRect();
-
-      if (
-        cx < rect.left ||
-        cx > rect.right ||
-        cy < rect.top ||
-        cy > rect.bottom
-      ) {
-        return true;
-      }
+    if (
+      rect &&
+      (cx < rect.left || cx > rect.right || cy < rect.top || cy > rect.bottom)
+    ) {
+      return true;
     }
   }
 
@@ -143,18 +186,24 @@ const eligible = (el: Element, ctx: RuleContext): boolean =>
 const unreachable = (
   el: Element,
   rect: DOMRect,
-  frame: Element | null
+  frame: Element | null,
+  reading: Reading
 ): boolean =>
   frame !== null ||
   rect.right + scrollX <= 0 ||
   rect.bottom + scrollY <= 0 ||
-  rect.left + scrollX >= document.documentElement.scrollWidth ||
-  rect.top + scrollY >= document.documentElement.scrollHeight ||
-  clippedAway(el, rect.left + rect.width / 2, rect.top + rect.height / 2);
+  rect.left + scrollX >= reading.width ||
+  rect.top + scrollY >= reading.height ||
+  clippedAway(
+    el,
+    rect.left + rect.width / 2,
+    rect.top + rect.height / 2,
+    reading
+  );
 
 const readEntry = (
   el: Element,
-  frames: Map<Element, Element | null>,
+  reading: Reading,
   ctx: RuleContext
 ): Entry | null => {
   if (!eligible(el, ctx)) {
@@ -170,15 +219,17 @@ const readEntry = (
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
   const visible = cx >= 0 && cy >= 0 && cx < innerWidth && cy < innerHeight;
-  const frame = frameOf(el, frames);
+  const frame = frameOf(el, reading.frames);
 
   if (visible) {
+    reading.hits += 1;
+
     const hit = firstHit(cx, cy, ctx);
 
     if (hit === null || (hit !== el && !el.contains(hit))) {
       return null;
     }
-  } else if (unreachable(el, rect, frame)) {
+  } else if (unreachable(el, rect, frame, reading)) {
     return null;
   }
 
@@ -193,9 +244,7 @@ const readEntry = (
   };
 };
 
-const buildGrid = (entries: Entry[]): Grid => {
-  const grid: Grid = new Map();
-
+const buildGrid = function* buildGrid(entries: Entry[], grid: Grid): Step {
   for (const t of entries) {
     const x0 = Math.floor((t.x - AA_SIZE) / CELL);
     const x1 = Math.floor((t.x + t.w + AA_SIZE) / CELL);
@@ -214,9 +263,9 @@ const buildGrid = (entries: Entry[]): Grid => {
         }
       }
     }
-  }
 
-  return grid;
+    yield;
+  }
 };
 
 const distanceToRect = (x: number, y: number, t: Entry): number => {
@@ -275,17 +324,7 @@ const blockOf = (el: Element): Element | null => {
   return block;
 };
 
-const inlineInText = (el: Element): boolean => {
-  if (!INLINE.has(getComputedStyle(el).display)) {
-    return false;
-  }
-
-  const block = blockOf(el);
-
-  if (!block) {
-    return false;
-  }
-
+const blockHasText = (block: Element): boolean => {
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
   let length = 0;
 
@@ -297,10 +336,38 @@ const inlineInText = (el: Element): boolean => {
       length += (node.textContent ?? "")
         .replaceAll(WHITESPACE, " ")
         .trim().length;
+
+      if (length >= TEXT_MIN) {
+        return true;
+      }
     }
   }
 
-  return length >= TEXT_MIN;
+  return false;
+};
+
+const inlineInText = (el: Element, blocks: Map<Element, boolean>): boolean => {
+  if (!INLINE.has(getComputedStyle(el).display)) {
+    return false;
+  }
+
+  const block = blockOf(el);
+
+  if (!block) {
+    return false;
+  }
+
+  const known = blocks.get(block);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const found = blockHasText(block);
+
+  blocks.set(block, found);
+
+  return found;
 };
 
 const nativeDefault = (t: Entry): boolean =>
@@ -342,38 +409,65 @@ const enlargedByPseudo = (el: Element): boolean =>
 const hrefOf = (el: Element): string | null =>
   el instanceof HTMLAnchorElement ? el.href : null;
 
-const equivalentTo = (t: Entry, entries: Entry[], limit: number): boolean => {
+const push = (map: Map<string, Entry[]>, key: string, entry: Entry): void => {
+  const list = map.get(key);
+
+  if (list) {
+    list.push(entry);
+  } else {
+    map.set(key, [entry]);
+  }
+};
+
+const buildEquivalents = function* buildEquivalents(
+  entries: Entry[],
+  limit: number,
+  out: Equivalents
+): Step {
+  for (const other of entries) {
+    if (meets(other, limit)) {
+      const href = hrefOf(other.el);
+
+      if (href !== null) {
+        push(out.hrefs, href, other);
+      }
+
+      const theirs = accessibleName(other.el);
+
+      if (!theirs.unsure && theirs.name !== "") {
+        push(out.names, theirs.name.toLowerCase(), other);
+      }
+    }
+
+    yield;
+  }
+};
+
+const apart = (t: Entry, other: Entry): boolean =>
+  other !== t && !other.el.contains(t.el) && !t.el.contains(other.el);
+
+const equivalentTo = (t: Entry, index: Equivalents): boolean => {
   const href = hrefOf(t.el);
+
+  if (
+    href !== null &&
+    (index.hrefs.get(href) ?? []).some((other) => apart(t, other))
+  ) {
+    return true;
+  }
+
   const own = accessibleName(t.el);
   const name = own.unsure ? "" : own.name.toLowerCase();
 
-  return entries.some((other) => {
-    if (
-      other === t ||
-      other.el.contains(t.el) ||
-      t.el.contains(other.el) ||
-      !meets(other, limit)
-    ) {
-      return false;
-    }
-
-    if (href !== null && hrefOf(other.el) === href) {
-      return true;
-    }
-
-    if (name === "") {
-      return false;
-    }
-
-    const theirs = accessibleName(other.el);
-
-    return !theirs.unsure && theirs.name.toLowerCase() === name;
-  });
+  return (
+    name !== "" &&
+    (index.names.get(name) ?? []).some((other) => apart(t, other))
+  );
 };
 
 const reviewReason = (
   t: Entry,
-  entries: Entry[],
+  index: Equivalents,
   limit: number,
   aaa: boolean
 ): string | null => {
@@ -385,7 +479,7 @@ const reviewReason = (
     return "this looks like a default control the author did not style";
   }
 
-  if (t.el instanceof HTMLInputElement && (t.el.labels?.length ?? 0) > 0) {
+  if (t.el instanceof HTMLInputElement && labelsOf(t.el).length > 0) {
     return "a label may extend the hit area";
   }
 
@@ -393,7 +487,7 @@ const reviewReason = (
     return "a pseudo-element may enlarge the hit area";
   }
 
-  if (equivalentTo(t, entries, limit)) {
+  if (equivalentTo(t, index)) {
     return "another target on the page does the same thing and is large enough";
   }
 
@@ -406,9 +500,10 @@ const reviewReason = (
 
 const decide = (
   t: Entry,
-  entries: Entry[],
+  index: Equivalents,
   conflict: Entry | null,
-  aaa: boolean
+  aaa: boolean,
+  blocks: Map<Element, boolean>
 ): Finding | null => {
   const limit = aaa ? AAA_SIZE : AA_SIZE;
   const data: Data = {
@@ -435,11 +530,11 @@ const decide = (
     tier: "review",
   });
 
-  if (inlineInText(t.el) || nativeDefault(t)) {
+  if (inlineInText(t.el, blocks) || nativeDefault(t)) {
     return null;
   }
 
-  const reason = reviewReason(t, entries, limit, aaa);
+  const reason = reviewReason(t, index, limit, aaa);
 
   if (reason !== null) {
     return { ...review(reason), pending: !t.visible };
@@ -452,46 +547,122 @@ const decide = (
   return { ...base, tier: "certain" };
 };
 
-const check = (root: Element, ctx: RuleContext): Finding[] => {
-  const frames = new Map<Element, Element | null>();
+const isTarget = (el: Element): boolean =>
+  (TARGET_TAGS.has(el.localName) || el.hasAttribute("role")) &&
+  el.matches(TARGETS);
+
+const steps = function* steps(
+  root: Element,
+  ctx: RuleContext
+): Generator<number | undefined, Finding[], undefined> {
+  const reading: Reading = {
+    blocks: new Map(),
+    clips: new Map(),
+    frames: new Map(),
+    height: document.documentElement.scrollHeight,
+    hits: 0,
+    width: document.documentElement.scrollWidth,
+  };
   const entries: Entry[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
 
-  for (const el of root.querySelectorAll(TARGETS)) {
-    const entry = readEntry(el, frames, ctx);
+  for (let el = walker.nextNode(); el; el = walker.nextNode()) {
+    const { hits } = reading;
 
-    if (entry) {
-      entries.push(entry);
+    if (el instanceof Element && isTarget(el)) {
+      const entry = readEntry(el, reading, ctx);
+
+      if (entry) {
+        entries.push(entry);
+      }
     }
+
+    yield reading.hits > hits ? DECIDE_WEIGHT : undefined;
   }
 
-  const grid = buildGrid(entries);
+  const grid: Grid = new Map();
+
+  yield* buildGrid(entries, grid);
   const out: Finding[] = [];
+  const indexes = new Map<number, Equivalents>();
+
+  const indexFor = function* indexFor(
+    limit: number
+  ): Generator<number | undefined, Equivalents, undefined> {
+    const known = indexes.get(limit);
+
+    if (known) {
+      return known;
+    }
+
+    const index: Equivalents = { hrefs: new Map(), names: new Map() };
+
+    yield* buildEquivalents(entries, limit, index);
+    indexes.set(limit, index);
+
+    return index;
+  };
 
   for (const t of entries) {
+    yield;
+
     let finding: Finding | null = null;
+    let decided = false;
 
     if (under(t, AA_SIZE)) {
       const conflict = conflictOf(t, grid);
 
       if (conflict) {
-        finding = decide(t, entries, conflict, false);
+        decided = true;
+
+        finding = decide(
+          t,
+          yield* indexFor(AA_SIZE),
+          conflict,
+          false,
+          reading.blocks
+        );
 
         if (finding === null) {
+          yield DECIDE_WEIGHT;
+
           continue;
         }
       }
     }
 
     if (finding === null && ctx.target === "aaa" && under(t, AAA_SIZE)) {
-      finding = decide(t, entries, null, true);
+      decided = true;
+
+      finding = decide(
+        t,
+        yield* indexFor(AAA_SIZE),
+        null,
+        true,
+        reading.blocks
+      );
     }
 
     if (finding) {
       out.push({ ...finding, node: t.el });
     }
+
+    if (decided) {
+      yield DECIDE_WEIGHT;
+    }
   }
 
   return out;
+};
+
+const check = (root: Element, ctx: RuleContext): Finding[] => {
+  const run = steps(root, ctx);
+
+  for (let step = run.next(); ; step = run.next()) {
+    if (step.done === true) {
+      return step.value;
+    }
+  }
 };
 
 const headline = (issue: Issue): string =>
@@ -544,6 +715,7 @@ const target: Rule = {
     wcag: "2.5.8",
   },
   scope: "page",
+  steps,
   value,
 };
 

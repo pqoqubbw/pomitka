@@ -1,4 +1,4 @@
-import { accessibleName } from "../core/accname";
+import { accessibleName, labelsOf } from "../core/accname";
 import {
   TRANSPARENT,
   WHITE,
@@ -388,7 +388,7 @@ const hasVisibleLabel = (el: Field, ctx: RuleContext): boolean => {
   const before = el.previousElementSibling;
   const nearby = before === null ? [] : [before];
 
-  return [...(el.labels ?? []), ...labelled, ...nearby].some(showsLabel);
+  return [...labelsOf(el), ...labelled, ...nearby].some(showsLabel);
 };
 
 const showsPlaceholder = (el: Field): boolean =>

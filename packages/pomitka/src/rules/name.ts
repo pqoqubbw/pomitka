@@ -1,5 +1,5 @@
 import { accessibleName } from "../core/accname";
-import { NEEDS_NAME, explicitRole, roleOf } from "../core/aria";
+import { NEEDS_NAME, TAG_ROLES, explicitRole, roleOf } from "../core/aria";
 import {
   describe,
   isAriaHidden,
@@ -28,6 +28,27 @@ const OPTIONAL_ROLES: ReadonlySet<string> = new Set([
   "alertdialog",
   "tooltip",
 ]);
+
+const CONTEXT_TAGS = [
+  "a",
+  "area",
+  "img",
+  "input",
+  "select",
+  "header",
+  "footer",
+  "section",
+  "iframe",
+  "frame",
+  "summary",
+];
+
+const NAME_TAGS: readonly string[] = [
+  ...CONTEXT_TAGS,
+  ...[...TAG_ROLES]
+    .filter(([, role]) => NEEDS_NAME.has(role) || OPTIONAL_ROLES.has(role))
+    .map(([tag]) => tag),
+];
 
 const PRESENTATIONAL: ReadonlySet<string> = new Set(["none", "presentation"]);
 
@@ -335,6 +356,7 @@ const name: Rule = {
   headline,
   meta: {
     family: "names",
+    gate: { attrs: ["role"], tags: NAME_TAGS },
     help: "screen readers announce an unnamed control as just its role. add a label, visible text or aria-label.",
     id: "name",
     label: "name",

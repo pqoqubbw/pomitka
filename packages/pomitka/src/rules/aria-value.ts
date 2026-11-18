@@ -83,8 +83,10 @@ const ariaValue: Rule = {
   headline,
   meta: {
     family: "aria",
+    gate: { attributes: true },
     help: "use one of the values the spec allows for this attribute.",
     id: "aria-value",
+    inputs: "dom",
     label: "aria value",
     level: "a",
     shadow: true,

@@ -31,6 +31,13 @@ type Evidence =
   | { kind: "pairs"; pairs: [string, string][] }
   | { kind: "text"; text: string };
 
+type RuleGate = {
+  tags?: readonly string[];
+  attrs?: readonly string[];
+  attributes?: boolean;
+  text?: boolean;
+};
+
 type RuleMeta = {
   id: string;
   label: string;
@@ -40,6 +47,8 @@ type RuleMeta = {
   level: Level;
   family: string;
   shadow?: boolean;
+  inputs?: "dom";
+  gate?: RuleGate;
 };
 
 type RuleContext = {
@@ -64,6 +73,10 @@ type Rule = {
   meta: RuleMeta;
   scope: "element" | "document" | "page" | "live";
   check?: (el: Element, ctx: RuleContext) => RuleResult;
+  steps?: (
+    root: Element,
+    ctx: RuleContext
+  ) => Generator<number | undefined, Finding[], undefined>;
   watch?: (ctx: LiveContext) => () => void;
   confirm?: (el: Element, ctx: RuleContext) => boolean | null;
   headline?: (issue: Issue) => string;
@@ -108,6 +121,7 @@ export type {
   Options,
   Rule,
   RuleContext,
+  RuleGate,
   RuleMeta,
   RuleResult,
   Stats,

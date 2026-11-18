@@ -211,6 +211,7 @@ const placeholderContrast: Rule = {
   headline,
   meta: {
     family: "contrast",
+    gate: { tags: ["input", "textarea"] },
     help: "darken the placeholder or lighten the field background until the ratio reaches the threshold.",
     id: RULE_ID,
     label: "placeholder",

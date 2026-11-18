@@ -56,6 +56,19 @@ const hiddenFocus: Rule = {
   fix,
   meta: {
     family: "aria",
+    gate: {
+      attrs: ["tabindex", "contenteditable"],
+      tags: [
+        "a",
+        "area",
+        "button",
+        "input",
+        "select",
+        "textarea",
+        "summary",
+        "iframe",
+      ],
+    },
     help: "keyboard users can reach it but screen readers announce nothing. remove aria-hidden or make it inert.",
     id: "hidden-focus",
     label: "hidden focus",

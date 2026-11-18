@@ -212,6 +212,7 @@ const imageAlt: Rule = {
   headline,
   meta: {
     family: "names",
+    gate: { attrs: ["role"], tags: ["img", "svg", "object", "input"] },
     help: 'screen readers cannot describe an image without text. add alt, or alt="" when it is decoration.',
     id: "image-alt",
     label: "image alt",

@@ -39,8 +39,10 @@ const langValid: Rule = {
   headline,
   meta: {
     family: "page",
+    gate: { attrs: ["lang"] },
     help: "a part in another language needs a valid code so it is read with the right voice.",
     id: "lang-valid",
+    inputs: "dom",
     label: "language code",
     level: "aa",
     shadow: true,

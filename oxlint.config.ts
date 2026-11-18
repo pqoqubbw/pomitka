@@ -34,12 +34,17 @@ export default defineConfig({
       files: [
         "packages/pomitka/src/watch/engine.ts",
         "packages/pomitka/src/live/keyboard.ts",
+        "packages/pomitka/src/core/schedule.ts",
+        "packages/pomitka/src/core/accname.ts",
+        "packages/pomitka/src/core/epoch.ts",
+        "packages/pomitka/src/rules/skip-link.ts",
       ],
       rules: {
         "eslint/no-await-in-loop": "off",
         "eslint/no-use-before-define": ["error", { variables: false }],
         "promise/avoid-new": "off",
         "typescript/no-unsafe-type-assertion": "off",
+        "unicorn/prefer-query-selector": "off",
       },
     },
     {

@@ -1,4 +1,4 @@
-import { accessibleName } from "../core/accname";
+import { accessibleName, labelsOf } from "../core/accname";
 import { describe, isAriaHidden } from "../core/dom";
 import type {
   Evidence,
@@ -42,9 +42,7 @@ const labelledbyText = (el: Element, ctx: RuleContext): boolean =>
     });
 
 const labelText = (el: HTMLInputElement | HTMLTextAreaElement): boolean =>
-  [...(el.labels ?? [])].some(
-    (label) => (label.textContent ?? "").trim() !== ""
-  );
+  labelsOf(el).some((label) => (label.textContent ?? "").trim() !== "");
 
 const sourceOf = (
   el: HTMLInputElement | HTMLTextAreaElement,
@@ -125,6 +123,7 @@ const placeholderLabel: Rule = {
   headline,
   meta: {
     family: "forms",
+    gate: { tags: ["input", "textarea"] },
     help: "a placeholder disappears as soon as people type and a title shows only on hover, so neither works as the label of a field.",
     id: RULE_ID,
     label: "placeholder label",

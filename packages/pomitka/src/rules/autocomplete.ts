@@ -352,6 +352,7 @@ const autocomplete: Rule = {
   headline,
   meta: {
     family: "forms",
+    gate: { attrs: ["autocomplete"] },
     help: "a valid autocomplete value tells browsers and assistive tools what a field asks for, so they can fill it in or show an icon.",
     id: RULE_ID,
     label: "autocomplete",
