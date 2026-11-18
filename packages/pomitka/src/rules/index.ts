@@ -47,6 +47,7 @@ import { role } from "./role";
 import { skipLink } from "./skip-link";
 import { target } from "./target";
 import { tdHeaders } from "./td-headers";
+import { textSpacing } from "./text-spacing";
 import { title } from "./title";
 import { unreachableScroller } from "./unreachable-scroller";
 import { videoCaptions } from "./video-captions";
@@ -57,6 +58,7 @@ const RULES: readonly Rule[] = [
   placeholderContrast,
   fieldBoundary,
   linkInText,
+  textSpacing,
   name,
   frameNames,
   imageAlt,

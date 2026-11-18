@@ -10,7 +10,7 @@ pomitka checks the running app in headless Chrome and reports problems in two ti
 ## Loop
 
 1. Start the dev server if it isn't running. If the project has `pomitka.config.json`, the URLs come from there. Otherwise pass them: `npx pomitka check http://localhost:3000/ http://localhost:3000/settings`.
-2. Run `npx pomitka check` and read each line: the rule, what is wrong, the component or element, and a CSS selector that finds the element.
+2. Run `npx pomitka check` and read each line: the rule, what is wrong, the component or element, and a CSS selector that finds the element. Issues inside an iframe end with `in frame <url>`; the selector is relative to that frame's document.
 3. Fix the source, not the DOM. Find the component with the selector and the component name, then change the JSX, template or stylesheet.
 4. Run `npx pomitka verify`. It reruns the same pages and lists what is fixed, what is still there and what is new.
 5. Repeat until `verify` exits 0. Stop after five rounds and report what is left and why.
@@ -27,6 +27,10 @@ Add `--level aaa` when the user asks for AAA. `--json` prints the full report, w
 - Target size: make the control at least 24 by 24 CSS px at AA (44 at AAA), or add space around it.
 - ARIA: use the role or attribute the fix line suggests. Prefer the native element (`<button>`, `<a href>`) over a role.
 - Focus: give `:focus-visible` a visible outline or ring on the element itself. Keep focused elements out from under sticky headers with `scroll-padding-top`.
+- Links in text: a link inside a sentence needs an underline (or another non-colour cue) unless its colour differs from the text by 3:1.
+- Visible label and name: when a control has `aria-label`, it must contain the words the user sees, in the same order.
+- Autocomplete: use the exact token the fix line suggests (`given-name`, `email`, `postal-code`).
+- Pasting passwords: never block paste in login password fields.
 - Build errors: when `check` prints a Vite or Next.js error overlay, fix that error first. The file and line are in the printed text.
 
 ## Never
