@@ -1,0 +1,300 @@
+import { describe, isRendered } from "../core/dom";
+import { countInput, nextFrame, wait } from "../live/keyboard";
+import type {
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+  Tier,
+} from "../types";
+
+type Verdict = { tier: Tier; reason?: string; split: boolean };
+
+const RULE_ID = "paste-blocked";
+const AFTER_MS = 100;
+const SPLIT_BOXES = 4;
+const TOKENS = /\s+/u;
+const NEWLINES = /[\r\n]+/gu;
+
+const PASSKEY =
+  /passkey|security key|webauthn|magic link|email me a (?:sign[- ]in )?link|sign[- ]in link/iu;
+
+const SPLIT_TYPES = new Set(["", "text", "tel", "number", "password"]);
+
+const USERNAME_TOKENS = new Set(["username", "email"]);
+
+const SIGN_UP =
+  "this form creates or changes a password, and 3.3.8 does not cover creating an account";
+
+const PASSKEY_REASON =
+  "the form offers a passkey or a sign-in link, which may be the other way in";
+
+const UNCLEAR = "could not tell whether this field logs people in to this site";
+
+const OTP_REASON = "paste was blocked in a one-time code field";
+
+const SPLIT_REASON =
+  "the pasted code filled only one box of a split code field";
+
+const tokensOf = (el: Element): string[] =>
+  (el.getAttribute("autocomplete") ?? "")
+    .trim()
+    .toLowerCase()
+    .split(TOKENS)
+    .filter((token) => token !== "");
+
+const scopeOf = (el: HTMLInputElement): ParentNode =>
+  el.form ?? el.closest("form") ?? el.ownerDocument;
+
+const inputsIn = (scope: ParentNode): HTMLInputElement[] =>
+  [...scope.querySelectorAll("input")].filter((input) => isRendered(input));
+
+const offersPasskey = (
+  scope: ParentNode,
+  inputs: HTMLInputElement[]
+): boolean =>
+  inputs.some((input) => tokensOf(input).includes("webauthn")) ||
+  [
+    ...scope.querySelectorAll(
+      'button, a, [role="button"], input[type="button"], input[type="submit"]'
+    ),
+  ].some((control) =>
+    PASSKEY.test(
+      control instanceof HTMLInputElement
+        ? control.value
+        : (control.textContent ?? "")
+    )
+  );
+
+const splitGroup = (el: HTMLInputElement): HTMLInputElement[] => {
+  if (el.maxLength !== 1) {
+    return [];
+  }
+
+  const scope =
+    el.closest("fieldset, form") ?? el.parentElement?.parentElement ?? null;
+  const group = scope
+    ? inputsIn(scope).filter(
+        (input) => input.maxLength === 1 && SPLIT_TYPES.has(input.type)
+      )
+    : [];
+
+  return group.length >= SPLIT_BOXES ? group : [];
+};
+
+const hasUsername = (inputs: HTMLInputElement[]): boolean =>
+  inputs.some(
+    (input) =>
+      input.type === "email" ||
+      tokensOf(input).some((token) => USERNAME_TOKENS.has(token))
+  );
+
+const classify = (el: HTMLInputElement): Verdict | null => {
+  if (splitGroup(el).length > 0) {
+    return { reason: SPLIT_REASON, split: true, tier: "review" };
+  }
+
+  const tokens = tokensOf(el);
+  const scope = scopeOf(el);
+  const inputs = inputsIn(scope);
+
+  if (el.type !== "password") {
+    return tokens.includes("one-time-code")
+      ? { reason: OTP_REASON, split: false, tier: "review" }
+      : null;
+  }
+
+  if (inputs.some((input) => tokensOf(input).includes("new-password"))) {
+    return { reason: SIGN_UP, split: false, tier: "review" };
+  }
+
+  if (offersPasskey(scope, inputs)) {
+    return { reason: PASSKEY_REASON, split: false, tier: "review" };
+  }
+
+  if (tokens.includes("current-password")) {
+    return { split: false, tier: "certain" };
+  }
+
+  const alone =
+    el.form !== null &&
+    inputs.filter((input) => input.type === "password").length === 1 &&
+    (tokens.length === 0 || (tokens.length === 1 && tokens[0] === "on")) &&
+    hasUsername(inputs);
+
+  return alone
+    ? { split: false, tier: "certain" }
+    : { reason: UNCLEAR, split: false, tier: "review" };
+};
+
+const valuesOf = (inputs: readonly HTMLInputElement[]): string[] =>
+  inputs.map((input) => input.value);
+
+const findings = (
+  el: HTMLInputElement,
+  verdict: Verdict,
+  aaa: boolean
+): Finding[] =>
+  [
+    { level: "aa" as const, wcag: "3.3.8" },
+    ...(aaa ? [{ level: "aaa" as const, wcag: "3.3.9" }] : []),
+  ].map((item) => ({
+    data: {
+      attribute: item.wcag,
+      element: describe(el),
+      split: verdict.split ? "yes" : "no",
+    },
+    level: item.level,
+    rule: RULE_ID,
+    tier: verdict.tier,
+    wcag: item.wcag,
+    ...(verdict.reason === undefined ? {} : { reason: verdict.reason }),
+  }));
+
+const watch = (ctx: LiveContext): (() => void) => {
+  const input = countInput();
+
+  const judge = async (
+    el: HTMLInputElement,
+    verdict: Verdict,
+    text: string
+  ): Promise<void> => {
+    const group = verdict.split ? splitGroup(el) : [];
+    const others = inputsIn(scopeOf(el)).filter((other) => other !== el);
+    const groupBefore = valuesOf(group);
+    const othersBefore = valuesOf(others);
+    const before = el.value;
+    const seen = input.count();
+
+    await nextFrame();
+    await nextFrame();
+    await wait(AFTER_MS);
+
+    if (input.count() !== seen || !el.isConnected) {
+      return;
+    }
+
+    if (verdict.split) {
+      const spread = group.some(
+        (box, index) => box !== el && box.value !== groupBefore[index]
+      );
+
+      if (text.length > 1 && !spread) {
+        for (const finding of findings(el, verdict, ctx.target === "aaa")) {
+          ctx.report(el, RULE_ID, finding);
+        }
+      }
+
+      return;
+    }
+
+    const elsewhere = others.some(
+      (other, index) =>
+        other.value !== othersBefore[index] && other.value.includes(text)
+    );
+    const blocked = el.value === before || el.value === "";
+
+    if (blocked && !elsewhere) {
+      for (const finding of findings(el, verdict, ctx.target === "aaa")) {
+        ctx.report(el, RULE_ID, finding);
+      }
+    }
+  };
+
+  const onPaste = (event: ClipboardEvent): void => {
+    const [el] = event.composedPath();
+
+    if (
+      !event.isTrusted ||
+      !(el instanceof HTMLInputElement) ||
+      ctx.isOwn(el) ||
+      el.readOnly ||
+      el.disabled
+    ) {
+      return;
+    }
+
+    const verdict = classify(el);
+    const text = (event.clipboardData?.getData("text/plain") ?? "").replaceAll(
+      NEWLINES,
+      ""
+    );
+
+    if (verdict === null || text === "") {
+      return;
+    }
+
+    const start = el.selectionStart ?? el.value.length;
+    const selected = el.value.slice(start, el.selectionEnd ?? start);
+    const room =
+      el.maxLength < 0
+        ? text.length
+        : el.maxLength - (el.value.length - selected.length);
+    const fits = text.slice(0, Math.max(0, room));
+
+    if (verdict.split) {
+      void judge(el, verdict, text);
+    } else if (fits !== "" && fits !== selected) {
+      void judge(el, verdict, fits);
+    }
+  };
+
+  ctx.doc.addEventListener("paste", onPaste, true);
+
+  return () => {
+    input.stop();
+    ctx.doc.removeEventListener("paste", onPaste, true);
+  };
+};
+
+const isSplit = (issue: Issue): boolean => issue.data?.split === "yes";
+
+const headline = (issue: Issue): string =>
+  isSplit(issue)
+    ? `pasting a code into ${issue.data?.element} fills only one box`
+    : `pasting into ${issue.data?.element} is blocked`;
+
+const value = (issue: Issue): string =>
+  isSplit(issue) ? "one box" : "no paste";
+
+const fix = (issue: Issue): Fix =>
+  isSplit(issue)
+    ? {
+        text: 'when a code is pasted into the first box, spread its characters over all boxes, or use one input with autocomplete="one-time-code"',
+      }
+    : {
+        text: "let people paste into login fields, so password managers and copied codes work. remove the paste or beforeinput handler that blocks it",
+      };
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["field", String(issue.data?.element)],
+    [
+      "after a real paste",
+      isSplit(issue) ? "one box filled" : "value unchanged",
+    ],
+  ],
+});
+
+const pasteBlocked: Rule = {
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "forms",
+    help: "logging in must not depend on remembering or retyping a password. blocking paste breaks password managers and copied codes.",
+    id: RULE_ID,
+    label: "paste blocked",
+    level: "aa",
+    title: "paste is blocked in a login field",
+    wcag: "3.3.8",
+  },
+  scope: "live",
+  value,
+  watch,
+};
+
+export { pasteBlocked };

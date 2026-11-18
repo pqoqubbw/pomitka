@@ -6,15 +6,19 @@ import { ariaRequired } from "./aria-required";
 import { ariaValue } from "./aria-value";
 import { autocomplete } from "./autocomplete";
 import { bodyHidden } from "./body-hidden";
+import { characterShortcuts } from "./character-shortcuts";
 import { contrast } from "./contrast";
 import { dl } from "./dl";
 import { dupId } from "./dup-id";
+import { focusAppearance } from "./focus-appearance";
 import { focusEscape } from "./focus-escape";
 import { focusLost } from "./focus-lost";
+import { focusNavigation } from "./focus-navigation";
 import { focusObscured } from "./focus-obscured";
 import { focusVisible } from "./focus-visible";
 import { hiddenFocus } from "./hidden-focus";
 import { imageAlt } from "./image-alt";
+import { inputNavigates } from "./input-navigates";
 import { lang } from "./lang";
 import { langValid } from "./lang-valid";
 import { list } from "./list";
@@ -22,6 +26,7 @@ import { marquee } from "./marquee";
 import { metaRefresh } from "./meta-refresh";
 import { name } from "./name";
 import { nested } from "./nested";
+import { pasteBlocked } from "./paste-blocked";
 import { placeholderContrast } from "./placeholder";
 import { requiredParent } from "./required-parent";
 import { role } from "./role";
@@ -36,11 +41,16 @@ const RULES: readonly Rule[] = [
   name,
   imageAlt,
   autocomplete,
+  pasteBlocked,
+  inputNavigates,
   target,
   focusVisible,
+  focusAppearance,
   focusObscured,
   focusEscape,
   focusLost,
+  focusNavigation,
+  characterShortcuts,
   role,
   ariaAttr,
   ariaValue,
