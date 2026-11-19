@@ -167,7 +167,7 @@ How the tab reaches the CLI:
 - With the Vite plugin, the tab talks to the dev server over Vite's own HMR socket. The plugin accepts only the dev server's own origin and passes findings to the local service. There is no extra port and no console noise.
 - Otherwise the tab connects to `127.0.0.1:7457`. The first time, it pairs with the service and keeps a key for its origin; after that a program that takes the port gets nothing from it. A paired tab reconnects by itself for two minutes after you leave it, which is when you usually ask the agent. While the service isn't running, Chrome DevTools shows a connection error when a page loads.
 
-`now` starts the service when it needs it. The service accepts only loopback origins and processes of your own user, keeps findings in memory, answers the CLI over a socket only you can open, and stops after 30 minutes without tabs. `live={false}` on `<Pomitka />` (or `data-live="off"`) turns the bridge off.
+One case stays open on that path: a program that takes the port before a tab's very first pairing receives that tab's findings once. The Vite path doesn't have it. `now` starts the service when it needs it. The service accepts only loopback origins and processes of your own user, keeps findings in memory, answers the CLI over a socket only you can open, and stops after 30 minutes without tabs. `live={false}` on `<Pomitka />` (or `data-live="off"`) turns the bridge off.
 
 ### Pages behind a sign-in
 

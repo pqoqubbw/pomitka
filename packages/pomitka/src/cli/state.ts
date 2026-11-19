@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
   closeSync,
@@ -108,4 +109,25 @@ const readState = (path: string): string => {
   return readFileSync(path, "utf-8");
 };
 
-export { SHARED_MODE, STATE_DIR, readState, stateDir, writeAtomic, writeState };
+const TRACK_TIMEOUT_MS = 3000;
+
+const trackedState = (root: string): boolean => {
+  const result = spawnSync("git", ["ls-files", "--", STATE_DIR], {
+    cwd: root,
+    encoding: "utf-8",
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: TRACK_TIMEOUT_MS,
+  });
+
+  return result.status === 0 && result.stdout.trim() !== "";
+};
+
+export {
+  SHARED_MODE,
+  STATE_DIR,
+  readState,
+  stateDir,
+  trackedState,
+  writeAtomic,
+  writeState,
+};

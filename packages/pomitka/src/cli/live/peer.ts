@@ -25,7 +25,11 @@ const fromProc = async (port: number): Promise<number | null> => {
   return null;
 };
 
-const uidOfClient = (text: string, port: number): number | null => {
+const uidOfClient = (
+  text: string,
+  port: number,
+  host: string
+): number | null => {
   let uid: number | null = null;
 
   for (const line of text.split("\n")) {
@@ -33,7 +37,7 @@ const uidOfClient = (text: string, port: number): number | null => {
       uid = Number(line.slice(1));
     } else if (
       line.startsWith("n") &&
-      line.slice(1).startsWith(`127.0.0.1:${port}->`)
+      line.slice(1).startsWith(`${host}:${port}->`)
     ) {
       return uid;
     }
@@ -42,11 +46,11 @@ const uidOfClient = (text: string, port: number): number | null => {
   return null;
 };
 
-const fromLsof = async (port: number): Promise<number | null> =>
+const fromLsof = async (port: number, host: string): Promise<number | null> =>
   await new Promise((resolve) => {
     execFile(
       "lsof",
-      ["-nP", `-iTCP@127.0.0.1:${port}`, "-sTCP:ESTABLISHED", "-Fun"],
+      ["-nP", `-iTCP@${host}:${port}`, "-sTCP:ESTABLISHED", "-Fun"],
       { timeout: LSOF_TIMEOUT_MS },
       (error, stdout) => {
         if (error !== null && stdout === "") {
@@ -55,31 +59,41 @@ const fromLsof = async (port: number): Promise<number | null> =>
           return;
         }
 
-        resolve(uidOfClient(stdout, port));
+        resolve(uidOfClient(stdout, port, host));
       }
     );
   });
 
-const peerUid = async (port: number): Promise<number | null> => {
+const peerUid = async (port: number, host: string): Promise<number | null> => {
   if (process.platform === "linux") {
     return await fromProc(port);
   }
 
   if (process.platform === "darwin") {
-    return await fromLsof(port);
+    return await fromLsof(port, host);
   }
 
   return null;
 };
 
-const samePeer = async (port: number | undefined): Promise<boolean> => {
+const hostOf = (address: string | undefined): string =>
+  address === "::1" ? "[::1]" : "127.0.0.1";
+
+const samePeer = async (
+  port: number | undefined,
+  address?: string
+): Promise<boolean> => {
   if (port === undefined || typeof process.getuid !== "function") {
     return true;
   }
 
-  const uid = await peerUid(port);
+  if (process.platform !== "darwin" && process.platform !== "linux") {
+    return true;
+  }
 
-  return uid === null || uid === process.getuid();
+  const uid = await peerUid(port, hostOf(address));
+
+  return uid !== null && uid === process.getuid();
 };
 
 export { samePeer };

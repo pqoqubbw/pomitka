@@ -321,7 +321,7 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
   ): Promise<void> => {
     if (
       !upgradeOk(request, port, sockets.size) ||
-      !(await samePeer(socket.remotePort))
+      !(await samePeer(socket.remotePort, socket.remoteAddress))
     ) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
 
@@ -404,6 +404,7 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
         text = text.slice(end + 1);
 
         if (relay !== null) {
+          life.last = Date.now();
           relay(line);
         } else if (isRelay(line)) {
           relay = openRelay(hub, socket, line);

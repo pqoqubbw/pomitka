@@ -3,6 +3,7 @@ import { stripUnsafe } from "../core/unsafe";
 const TEXT_MAX = 2000;
 
 const UNTRUSTED = [
+  "rule",
   "headline",
   "reason",
   "data",
@@ -14,28 +15,33 @@ const UNTRUSTED = [
   "fix",
   "frame",
   "url",
+  "tab",
 ] as const;
 
-const cleanText = (text: string, max: number = TEXT_MAX): string => {
-  const plain = stripUnsafe(text, true);
+const cleanText = (
+  text: string,
+  max: number = TEXT_MAX,
+  keepLines = false
+): string => {
+  const plain = stripUnsafe(text, keepLines, keepLines ? "" : " ");
 
   return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
 };
 
-const cleanDeep = (value: unknown): unknown => {
+const cleanDeep = (value: unknown, keepLines = false): unknown => {
   if (typeof value === "string") {
-    return cleanText(value);
+    return cleanText(value, TEXT_MAX, keepLines);
   }
 
   if (Array.isArray(value)) {
-    return value.map((item) => cleanDeep(item));
+    return value.map((item) => cleanDeep(item, keepLines));
   }
 
   if (typeof value === "object" && value !== null) {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         cleanText(key),
-        cleanDeep(item),
+        cleanDeep(item, keepLines),
       ])
     );
   }

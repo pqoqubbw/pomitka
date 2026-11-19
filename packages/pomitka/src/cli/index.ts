@@ -68,7 +68,7 @@ import { createOutput } from "./output";
 import type { Output } from "./output";
 import { auditAll, isReport } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
-import { readState, writeState } from "./state";
+import { STATE_DIR, readState, trackedState, writeState } from "./state";
 
 type Check = Extract<Parsed, { kind: "check" }>;
 
@@ -85,6 +85,7 @@ type Init = Extract<Parsed, { kind: "init" }>;
 type Context = { argv: readonly string[]; cwd: string; output: Output };
 
 const LAST_FILE = ".pomitka/last.json";
+const WEB_URL = /^https?:\/\//iu;
 const HIDDEN_FILE = ".pomitka/hidden.json";
 const PACKAGE_URL = new URL("../package.json", import.meta.url);
 const SKILL_URL = new URL("../skills/pomitka/SKILL.md", import.meta.url);
@@ -135,6 +136,10 @@ const writeJson = (root: string, file: string, value: unknown): void => {
 };
 
 const readHidden = (root: string): Entry[] => {
+  if (trackedState(root)) {
+    return [];
+  }
+
   try {
     const raw: unknown = JSON.parse(
       readState(nodePath.resolve(root, HIDDEN_FILE))
@@ -147,6 +152,10 @@ const readHidden = (root: string): Entry[] => {
 };
 
 const readPrior = (root: string): Report[] => {
+  if (trackedState(root)) {
+    return [];
+  }
+
   try {
     return readLast(nodePath.resolve(root, LAST_FILE));
   } catch {
@@ -567,10 +576,27 @@ const runVerify = async (
   const { output } = context;
   const { runner } = output.mode;
   const shown = parsed.against ?? LAST_FILE;
+
+  if (parsed.against === undefined && trackedState(root)) {
+    throw failWith({
+      details: [
+        `git tracks files in ${STATE_DIR}/, so they may come from someone else`,
+        `remove them from git (git rm -r --cached ${STATE_DIR}) and check again`,
+      ],
+      headline: `can't trust ${LAST_FILE}.`,
+      next: `${runner} pomitka check`,
+      reason: "config",
+    });
+  }
+
   const raw = readBefore(nodePath.resolve(root, shown), shown, runner);
   const carried = readHidden(root);
   const before = withCarried(raw, carried);
-  const urls = [...new Set(before.map((report) => report.url))];
+  const urls = [
+    ...new Set(
+      before.map((report) => report.url).filter((url) => WEB_URL.test(url))
+    ),
+  ];
   const level = parsed.level ?? before[0]?.level;
 
   if (urls.length === 0 || level === undefined) {
@@ -1112,7 +1138,16 @@ const runLive = async (parsed: Live, context: Context): Promise<number> => {
             "another program uses it, so pomitka did not start",
             "stop that program, or set POMITKA_LIVE_PORT here and live={{ port }} on <Pomitka />",
           ]
-        : [],
+        : [
+            ...(error instanceof Error &&
+            "code" in error &&
+            error.code === "EINVAL"
+              ? [
+                  `the socket path in ${dir} is too long; set POMITKA_LIVE_DIR to a shorter folder`,
+                ]
+              : []),
+            ...(error instanceof Error ? [error.message] : []),
+          ],
       headline: taken
         ? `can't start the live service: port ${port} is taken.`
         : "couldn't start the live service.",

@@ -172,12 +172,17 @@ const sleep = async (ms: number): Promise<void> => {
   });
 };
 
+const isCount = (value: unknown): boolean =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0;
+
 const isReport = (value: unknown): value is Report =>
   isRecord(value) &&
   value.schema === "pomitka/1" &&
   typeof value.url === "string" &&
   Array.isArray(value.issues) &&
-  isRecord(value.counts);
+  isRecord(value.counts) &&
+  isCount(value.counts.certain) &&
+  isCount(value.counts.review);
 
 const isProbe = (value: unknown): value is Probe =>
   isRecord(value) &&
@@ -252,7 +257,8 @@ const thrownText = (details: Record<string, unknown>): string => {
 const evaluate = async (
   { cdp, label, sessionId }: Session,
   expression: string,
-  contextId?: number
+  contextId?: number,
+  keepLines = false
 ): Promise<unknown> => {
   const response = await cdp.send(
     "Runtime.evaluate",
@@ -281,7 +287,7 @@ const evaluate = async (
   }
 
   return isRecord(response.result)
-    ? cleanDeep(response.result.value)
+    ? cleanDeep(response.result.value, keepLines)
     : undefined;
 };
 
@@ -1061,7 +1067,7 @@ const auditUrl = async (
       });
     }
 
-    const probe = await evaluate(session, PROBE, own.contextId);
+    const probe = await evaluate(session, PROBE, own.contextId, true);
 
     if (isProbe(probe)) {
       throw failWith({

@@ -217,4 +217,71 @@ describe("live hub", () => {
 
     expect([results.filter(Boolean).length, keys.size]).toStrictEqual([20, 20]);
   });
+
+  it("keeps tabs from one origin apart from another and refuses a takeover", async () => {
+    const { hub } = hubOf();
+    const { session: home } = pairTab(hub, ORIGIN, "same");
+    const { session: away } = pairTab(hub, "http://localhost:4000", "same");
+
+    hub.message(home, {
+      issues: [issue("home")],
+      seq: 1,
+      settled: true,
+      t: "state",
+    });
+
+    hub.message(away, {
+      issues: [issue("away")],
+      seq: 1,
+      settled: true,
+      t: "state",
+    });
+
+    const wire: Wire = { sent: [] };
+    const thief = hub.open(ORIGIN, (message) => {
+      wire.sent.push(message);
+    });
+
+    hub.message(thief, { nonce: NONCE, t: "hello" });
+
+    const pair = lastOf(wire);
+    const taken = hub.message(thief, {
+      loadId: "x",
+      mac: macOf(String(pair.key), `tab|${String(pair.nonce)}|${NONCE}`),
+      t: "auth",
+      tabId: "same",
+      url: `${ORIGIN}/`,
+    });
+    const answer = await hub.query({ origins: [ORIGIN], timeout: 10 });
+
+    expect([taken, answer.ok && answer.issues[0]?.id]).toStrictEqual([
+      false,
+      "home",
+    ]);
+  });
+
+  it("caps the tabs one origin can open", () => {
+    const { hub } = hubOf();
+    const { key, kid } = pairTab(hub, ORIGIN, "first");
+    const results = Array.from({ length: 40 }, (_, index) => {
+      const wire: Wire = { sent: [] };
+      const session = hub.open(ORIGIN, (message) => {
+        wire.sent.push(message);
+      });
+
+      hub.message(session, { kid, nonce: NONCE, t: "hello" });
+
+      const proof = lastOf(wire);
+
+      return hub.message(session, {
+        loadId: "l",
+        mac: macOf(key, `tab|${String(proof.nonce)}|${NONCE}`),
+        t: "auth",
+        tabId: `t${index}`,
+        url: `${ORIGIN}/`,
+      });
+    });
+
+    expect(results.filter(Boolean)).toHaveLength(31);
+  });
 });

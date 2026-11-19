@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import nodePath from "node:path";
@@ -7,6 +8,7 @@ import { writeAtomic } from "../state";
 type Key = { key: string; origin: string };
 
 const DIR_MODE = 0o700;
+const PIPE_HASH = 12;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -15,7 +17,7 @@ const liveDir = (): string => {
   const own = process.env.POMITKA_LIVE_DIR;
 
   if (own !== undefined && own !== "") {
-    return own;
+    return nodePath.resolve(own);
   }
 
   const name =
@@ -28,7 +30,7 @@ const liveDir = (): string => {
 
 const socketPathOf = (dir: string): string =>
   process.platform === "win32"
-    ? `\\\\.\\pipe\\pomitka-live-${userInfo().username}`
+    ? `\\\\.\\pipe\\pomitka-live-${userInfo().username}-${createHash("sha256").update(dir).digest("hex").slice(0, PIPE_HASH)}`
     : nodePath.join(dir, "live.sock");
 
 const ensureDir = (dir: string): void => {

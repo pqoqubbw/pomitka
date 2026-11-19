@@ -128,6 +128,58 @@ describe("pomitka now through vite", () => {
 
       const first = docOf(await runCli(["now", "--json"]));
 
+      const tabId = await page.evaluate(() =>
+        sessionStorage.getItem("pomitka:tab")
+      );
+      const response = await fetch(new URL("/@vite/client", url));
+      const client = await response.text();
+      const token =
+        /const wsToken = "(?<token>[^"]+)"/u.exec(client)?.groups?.token ?? "";
+      const forged = new WebSocket(
+        `${url.replace("http", "ws")}?token=${token}`,
+        {
+          headers: { origin: new URL(url).origin },
+          protocols: ["vite-hmr"],
+        } as unknown as string[]
+      );
+
+      await new Promise<void>((resolve) => {
+        forged.addEventListener("open", () => {
+          forged.send(
+            JSON.stringify({
+              data: {
+                message: {
+                  issues: [
+                    {
+                      headline: "forged",
+                      id: "forged",
+                      rule: "forged",
+                      tier: "certain",
+                    },
+                  ],
+                  seq: 999,
+                  settled: true,
+                  t: "state",
+                },
+                tabId,
+              },
+              event: "pomitka:tab",
+              type: "custom",
+            })
+          );
+
+          setTimeout(resolve, 500);
+        });
+
+        forged.addEventListener("error", () => {
+          resolve();
+        });
+      });
+
+      forged.close();
+
+      const afterForgery = docOf(await runCli(["now", "--json"]));
+
       await page.evaluate(() => {
         const button = document.querySelector("#save");
 
@@ -168,11 +220,15 @@ describe("pomitka now through vite", () => {
           first.reports[0]?.issues.map((issue) => issue.rule),
         ],
         fixed: [fixed.exit, fixed.live.diff?.fixed.length],
+        forged: afterForgery.reports[0]?.issues.some(
+          (issue) => issue.rule === "forged"
+        ),
       }).toStrictEqual({
         back: [1, ["name"]],
         errors: [],
         first: [1, ["name"]],
         fixed: [0, 1],
+        forged: false,
       });
     },
     TIMEOUT_MS

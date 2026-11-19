@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-import { cleanDeep } from "../clean";
+import { cleanDeep, cleanText } from "../clean";
 import { isRecord } from "./keys";
 import type { Key } from "./keys";
 
@@ -92,6 +92,11 @@ const NONCE_BYTES = 16;
 const KEY_BYTES = 32;
 const KID_BYTES = 8;
 const NONCE_MIN = 16;
+const ID_MAX = 64;
+const URL_MAX = 2000;
+const MAX_TABS = 256;
+const MAX_TABS_PER_ORIGIN = 32;
+const MAX_ISSUES = 5000;
 const MAX_KEYS = 256;
 const PAIRS_PER_MINUTE = 20;
 const MINUTE_MS = 60_000;
@@ -215,10 +220,14 @@ const isIssue = (value: unknown): value is Issue =>
   typeof value.tier === "string";
 
 const issuesOf = (value: unknown): Issue[] => {
-  const cleaned = cleanDeep(value);
+  const cleaned = cleanDeep(
+    Array.isArray(value) ? value.slice(0, MAX_ISSUES) : []
+  );
 
   return Array.isArray(cleaned) ? cleaned.filter((item) => isIssue(item)) : [];
 };
+
+const urlOf = (value: string): string => cleanText(value, URL_MAX);
 
 const countsOf = (issues: readonly Issue[]): Counts => ({
   certain: issues.filter((issue) => issue.tier === "certain").length,
@@ -227,6 +236,30 @@ const countsOf = (issues: readonly Issue[]): Counts => ({
 
 const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
   const tabs = new Map<string, Tab>();
+
+  const roomFor = (origin: string): boolean => {
+    const list = [...tabs.entries()];
+    const own = list.filter(([, tab]) => tab.origin === origin).length;
+
+    if (list.length < MAX_TABS && own < MAX_TABS_PER_ORIGIN) {
+      return true;
+    }
+
+    const [idle] = list
+      .filter(([, tab]) => !tab.connected)
+      .toSorted(([, a], [, b]) => a.updatedAt - b.updatedAt);
+
+    if (idle === undefined) {
+      return false;
+    }
+
+    const [slot] = idle;
+
+    tabs.delete(slot);
+
+    return true;
+  };
+
   const pairedAt: number[] = [];
   const waiters = new Set<() => void>();
   let rev = 0;
@@ -317,9 +350,22 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
           macOf(key, `tab|${session.nonce}|${session.tabNonce}`)
         )) ||
       typeof message.tabId !== "string" ||
+      message.tabId.length > ID_MAX ||
       typeof message.loadId !== "string" ||
+      message.loadId.length > ID_MAX ||
       typeof message.url !== "string"
     ) {
+      return false;
+    }
+
+    const slot = `${session.origin} ${message.tabId}`;
+    const old = tabs.get(slot);
+
+    if (old?.connected === true && old.send !== session.send) {
+      return false;
+    }
+
+    if (old === undefined && !roomFor(session.origin)) {
       return false;
     }
 
@@ -329,13 +375,13 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
         focused: message.focused === true,
         loadId: message.loadId,
         tabId: message.tabId,
-        url: message.url,
+        url: urlOf(message.url),
         visible: message.visible === true,
       },
-      tabs.get(message.tabId)
+      old
     );
 
-    tabs.set(tab.id, tab);
+    tabs.set(slot, tab);
     session.tab = tab;
     session.send({ t: "ready" });
 
@@ -351,7 +397,7 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
     }
 
     if (typeof message.url === "string") {
-      tab.url = message.url;
+      tab.url = urlOf(message.url);
     }
 
     wake();
@@ -377,7 +423,7 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
     tab.updatedAt = Date.now();
 
     if (typeof message.url === "string") {
-      tab.url = message.url;
+      tab.url = urlOf(message.url);
     }
 
     tab.history = [
