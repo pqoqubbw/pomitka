@@ -1,0 +1,12 @@
+http://localhost:4510/  30 certain
+✗ aria-attr  aria-lable does not exist  App  #root > div > div:nth-of-type(2) > div:nth-of-type(5) > button:nth-of-type(2)
+✗ aria-prohibited  aria-label is ignored on generic  App  #root > div > div:nth-of-type(2) > div:nth-of-type(5) > span
+✗ aria-required  role checkbox needs aria-checked  App  #root > div > div:nth-of-type(2) > div:nth-of-type(5) > div:nth-of-type(1)
+✗ aria-value  aria-expanded="yes" is not allowed  App  #root > div > div:nth-of-type(2) > div:nth-of-type(5) > button:nth-of-type(1)
+✗ contrast  contrast 2.3:1, needs 4.5:1  App  #root > div > div:nth-of-type(1) > div:nth-of-type(1) > div > span:nth-of-type(1)
+✗ contrast  contrast 2.3:1, needs 4.5:1  App  #root > div > div:nth-of-type(1) > div:nth-of-type(2) > div:nth-of-type(1) > span:nth-of-type(1)
+✗ contrast  contrast 2.3:1, needs 4.5:1  App  #root > div > div:nth-of-type(1) > div:nth-of-type(3) > div:nth-of-type(1) > span:nth-of-type(1)
+✗ contrast  contrast 2.3:1, needs 4.5:1  App  #root > div > div:nth-of-type(1) > div:nth-of-type(4) > div:nth-of-type(1) > span:nth-of-type(1)
+  and 22 more. run with --limit 0, or read .pomitka/last.json
+
+30 certain issues, 11 to review (add --all), 1 url

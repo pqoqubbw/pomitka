@@ -51,6 +51,8 @@ This record outranks the exploration method. Each entry gives the rule, James's 
 - **Sketched in Paper first.** It lives on the page "Landing", which sits first in the page list. James: "Paper first".
 - **Inter for everything people read, headings included; Paper Mono for what the product prints.** James: "why are we not using inter on the landing page?" Instrument Sans is dropped from the page.
 - **Structure:** a live hero where the page is the demo, then the loop (mark, fix, verify), honest coverage, where it runs with the install, and a footer. The F05 wordmark is the placeholder.
+- **Only the product's real components, exactly as they ship (2026-11-19).** The page may show the ring, the chip, the dashed review ring, the extension badge and real CLI output, using the values from the code. It never shows cards, panels, lists, dashboards or a "Copy prompt" button, because the product has none. James: "can we not invent any components of the actual product, lets use the exactl components and their styling when showcasing on the landing page".
+- **The first hero was too standard (2026-11-19).** It was copy on the left and a browser window on the right, the dev-tool default. James: "the landing page already feels pretty vibe coded or standard, we need something innovative, expecially the hero". Research round 1 is in `research/landing-round-1/`. Four hero concepts are drawn in Paper as rows H1–H4 and await James's pick.
 
 ## Picks
 
