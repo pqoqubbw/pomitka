@@ -450,5 +450,4 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
   return { close, closed, socketPath };
 };
 
-export type { Service };
 export { DEFAULT_PORT, startService };

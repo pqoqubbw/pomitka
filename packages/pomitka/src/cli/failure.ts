@@ -55,13 +55,12 @@ const failureOf = (error: unknown): Failure | null =>
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-export type { Failure, Reason };
+export type { Failure };
 export {
   EXIT_CLEAN,
   EXIT_INCOMPLETE,
   EXIT_INTERRUPT,
   EXIT_ISSUES,
-  EXIT_NO_BROWSER,
   EXIT_OF,
   EXIT_PAGE,
   EXIT_TERMINATE,

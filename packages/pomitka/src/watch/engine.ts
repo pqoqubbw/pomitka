@@ -3323,5 +3323,5 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 };
 
-export type { Engine, EngineOptions, Listener };
+export type { Engine, Listener };
 export { createEngine };

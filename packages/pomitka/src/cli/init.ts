@@ -635,5 +635,4 @@ const install = (plan: Plan, cwd: string, interactive: boolean): number => {
   return result.status ?? 1;
 };
 
-export type { Framework, Manager, Plan };
 export { formatPlan, formatResult, install, keptLevel, planInit, writeFiles };

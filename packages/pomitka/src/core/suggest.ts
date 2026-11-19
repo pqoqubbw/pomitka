@@ -98,5 +98,4 @@ const suggestColor = (
   };
 };
 
-export type { Suggestion };
 export { suggestColor };

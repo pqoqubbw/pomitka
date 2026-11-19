@@ -615,7 +615,7 @@ const marksView = (
   return h("div", {}, node, h("div", { class: "page-chips" }, ...chips));
 };
 
-export type { CardEntry, CardModel, Command, MainModel, Page, Tab };
+export type { CardModel, Command, Page, Tab };
 export {
   agentsView,
   busyView,

@@ -82,5 +82,5 @@ const chipOf = (issue: Issue, rule: Rule | undefined): Chip => {
   return { icon, text: sentence(value ?? label), tier: issue.tier };
 };
 
-export type { Category, Chip };
+export type { Category };
 export { CATEGORIES, byTier, categoryOf, chipOf, sentence };

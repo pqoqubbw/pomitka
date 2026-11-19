@@ -221,13 +221,5 @@ const urlsOf = (positional: string[], config: Config): string[] => {
     : routes.map((route) => joinRoute(base, route));
 };
 
-export type { Config, Found, Level };
-export {
-  CONFIG_NAME,
-  allOf,
-  findConfig,
-  isRoute,
-  parseConfig,
-  stateRootOf,
-  urlsOf,
-};
+export type { Found, Level };
+export { CONFIG_NAME, allOf, findConfig, parseConfig, stateRootOf, urlsOf };

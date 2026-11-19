@@ -325,5 +325,5 @@ const secretsOf = (auth: Auth | null): string[] =>
         ),
       ].filter((value) => value.length >= 4);
 
-export type { Auth, AuthInput, Cookie, Storage };
+export type { Auth, Cookie, Storage };
 export { authOf, isLoopback, originOf, secretsOf };

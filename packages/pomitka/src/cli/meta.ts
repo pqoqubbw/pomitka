@@ -324,16 +324,5 @@ const renderHelp = (name: string | undefined, runner: string): string => {
   ].join("\n\n")}\n`;
 };
 
-export type { Command, CommandName, Flag };
-export {
-  COMMANDS,
-  EXIT_CODES,
-  FLAGS,
-  FORMATS,
-  GLOBAL_FLAGS,
-  LEVELS,
-  SCHEMES,
-  commandOf,
-  flagOf,
-  renderHelp,
-};
+export type { CommandName };
+export { COMMANDS, FORMATS, GLOBAL_FLAGS, commandOf, flagOf, renderHelp };

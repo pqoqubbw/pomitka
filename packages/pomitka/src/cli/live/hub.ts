@@ -556,5 +556,5 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
   };
 };
 
-export type { Answer, Diff, Found, Hub, Issue, Missing, Query, TabInfo };
+export type { Answer, Found, Hub, Query };
 export { createHub, macOf };

@@ -236,4 +236,4 @@ const reportOf = (
 };
 
 export type { IssueJson, Report };
-export { hash, reportOf, selectorOf };
+export { hash, reportOf };

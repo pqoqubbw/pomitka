@@ -107,5 +107,4 @@ const settle = async (nodes: readonly Element[]): Promise<boolean> => {
   return done;
 };
 
-export type { InputCounter, KeyboardFocus };
 export { countInput, focusTarget, nextFrame, onKeyboardFocus, settle, wait };

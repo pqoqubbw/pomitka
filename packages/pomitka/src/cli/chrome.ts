@@ -585,10 +585,9 @@ const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
   return browser;
 };
 
-export type { Browser, LaunchOptions, Locate, Platform };
+export type { Browser, Locate, Platform };
 export {
   INSTALL_COMMAND,
-  candidates,
   findBinary,
   flagsFor,
   isNotFound,

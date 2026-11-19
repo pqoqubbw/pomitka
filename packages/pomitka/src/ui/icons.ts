@@ -321,5 +321,5 @@ const drawIcon = (
   ctx.restore();
 };
 
-export type { Icon, Mark };
+export type { Icon };
 export { drawIcon, iconOf, markOf, spriteOf, svgOf };

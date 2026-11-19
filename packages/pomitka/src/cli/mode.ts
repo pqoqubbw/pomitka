@@ -135,5 +135,5 @@ const modeOf = (input: ModeInput): Mode => {
   };
 };
 
-export type { Env, Format, Mode, ModeInput };
+export type { Format, Mode, ModeInput };
 export { AGENTS, modeOf };

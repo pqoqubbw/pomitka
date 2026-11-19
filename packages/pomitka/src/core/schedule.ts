@@ -158,5 +158,4 @@ const createSlicer = (): Slicer => {
   return { due, pause, restart };
 };
 
-export type { Slicer };
-export { createSlicer, messageTask, nextFrame, yieldTask };
+export { createSlicer, nextFrame };

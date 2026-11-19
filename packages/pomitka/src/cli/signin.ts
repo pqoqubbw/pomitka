@@ -110,5 +110,5 @@ const signInOf = (
   return signals.length === 0 ? null : { final, requested, signals };
 };
 
-export type { SignIn, Signal };
+export type { SignIn };
 export { signInOf };

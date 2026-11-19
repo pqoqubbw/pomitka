@@ -360,5 +360,5 @@ const parseArgs = (argv: readonly string[], runner = "npx"): Parsed => {
   return commandResult(command.name, options, runner);
 };
 
-export type { Globals, Parsed, Scheme, Shared };
+export type { Parsed, Scheme };
 export { globalsOf, parseArgs };

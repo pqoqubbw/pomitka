@@ -142,5 +142,4 @@ const ensureService = async (
   return "";
 };
 
-export type { Command };
 export { ask, ensureService, reachable };

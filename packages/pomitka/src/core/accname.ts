@@ -480,5 +480,4 @@ const accessibleName = (el: Element): NameResult => {
   return result;
 };
 
-export type { NameResult };
 export { accessibleName, labelsOf };

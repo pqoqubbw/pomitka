@@ -322,5 +322,4 @@ const createBar = (): Bar => {
   return { destroy, node, update };
 };
 
-export type { Bar, BarState };
 export { createBar };

@@ -317,14 +317,12 @@ const captureSession = async (
     : last;
 };
 
-export type { Captured };
 export {
   captureSession,
   keysPathOf,
   readSaved,
   readTrusted,
   removeSaved,
-  savedPathOf,
   writeSaved,
   writeTrusted,
 };

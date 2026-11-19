@@ -1472,5 +1472,5 @@ const createPanel = (options: PanelOptions): Panel => {
   return { closeCard, destroy, openCard, render };
 };
 
-export type { Panel, View };
+export type { View };
 export { createPanel };

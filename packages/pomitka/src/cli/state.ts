@@ -126,7 +126,6 @@ export {
   SHARED_MODE,
   STATE_DIR,
   readState,
-  stateDir,
   trackedState,
   writeAtomic,
   writeState,

@@ -1,4 +1,3 @@
-import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { componentChain } from "../core/source";
 import type { Evidence, Fix, Issue, Rule } from "../types";
@@ -23,19 +22,6 @@ const evidenceOf = (issue: Issue, rule: Rule): Evidence =>
 
 const wcagOf = (issue: Issue, rule: Rule): string =>
   `${issue.wcag ?? rule.meta.wcag} ${issue.level ?? rule.meta.level}`;
-
-const whereOf = (
-  el: Element,
-  chainOf: (el: Element) => string[] = componentChain
-): string => {
-  if (el === DOC.documentElement(document)) {
-    return "page";
-  }
-
-  const chain = chainOf(el);
-
-  return chain.length > 0 ? chain.join(" in ") : describe(el);
-};
 
 const evidenceLines = (evidence: Evidence): string[] => {
   if (evidence.kind === "swatch") {
@@ -75,4 +61,4 @@ const markdownOf = (
   return lines.join("\n");
 };
 
-export { evidenceOf, fixOf, headlineOf, markdownOf, valueOf, wcagOf, whereOf };
+export { evidenceOf, fixOf, headlineOf, markdownOf, valueOf, wcagOf };

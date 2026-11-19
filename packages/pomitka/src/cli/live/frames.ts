@@ -119,7 +119,6 @@ const parseFrames = (input: Buffer): Parsed => {
   return { error: null, frames, rest: input.subarray(offset) };
 };
 
-export type { Frame };
 export {
   CLOSE,
   MAX_PAYLOAD,

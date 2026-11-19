@@ -171,5 +171,5 @@ const watchLeaving = (win: Window, listener: LeaveListener): LeaveWatch => {
   };
 };
 
-export type { Leave, LeaveWatch };
+export type { Leave };
 export { watchLeaving };

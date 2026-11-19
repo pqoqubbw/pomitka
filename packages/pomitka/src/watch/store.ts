@@ -328,5 +328,5 @@ const createStore = (): Store => {
   };
 };
 
-export type { Applied, Counts, Placement, Store };
+export type { Counts, Placement };
 export { createStore, precedes };

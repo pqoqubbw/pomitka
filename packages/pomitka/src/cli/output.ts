@@ -327,5 +327,5 @@ const createOutput = (
   };
 };
 
-export type { Answer, Glyphs, Input, Output, Paint, Streams };
+export type { Glyphs, Output, Paint };
 export { createOutput, paintOf };

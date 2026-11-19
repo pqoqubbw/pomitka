@@ -305,7 +305,7 @@ const createTracker = (isOwn: (el: Element) => boolean): Tracker => {
   };
 };
 
-export type { Mark, Snapshot, StyleChange, Tracker };
+export type { Mark, Snapshot, StyleChange };
 export {
   changes,
   createTracker,

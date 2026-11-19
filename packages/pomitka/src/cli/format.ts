@@ -854,18 +854,7 @@ const labelsOf = (urls: readonly string[]): ((url: string) => string) => {
   };
 };
 
-export type {
-  CheckJson,
-  Diff,
-  Entry,
-  Hidden,
-  Meta,
-  Outcome,
-  Status,
-  Summary,
-  VerifyJson,
-  View,
-};
+export type { Entry, Meta, View };
 export {
   certainOf,
   checkJson,
@@ -881,7 +870,6 @@ export {
   nextCarried,
   probesOf,
   statusOf,
-  summaryOf,
   verifyJson,
   withCarried,
 };
