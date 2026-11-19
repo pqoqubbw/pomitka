@@ -19,6 +19,7 @@ const STATE_DIR = ".pomitka";
 const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
 const IGNORE_ALL = "*\n";
+const SHARED_MODE = 0o644;
 
 const statOf = (path: string): Stats | null => {
   try {
@@ -38,9 +39,13 @@ const refuse = (path: string, why: string): Error =>
     reason: "config",
   });
 
-const writeAtomic = (path: string, content: string): void => {
+const writeAtomic = (
+  path: string,
+  content: string,
+  mode: number = FILE_MODE
+): void => {
   const temp = `${path}.${process.pid}.${Date.now()}.tmp`;
-  const fd = openSync(temp, "wx", FILE_MODE);
+  const fd = openSync(temp, "wx", mode);
 
   try {
     writeSync(fd, content);
@@ -103,4 +108,4 @@ const readState = (path: string): string => {
   return readFileSync(path, "utf-8");
 };
 
-export { STATE_DIR, readState, stateDir, writeAtomic, writeState };
+export { SHARED_MODE, STATE_DIR, readState, stateDir, writeAtomic, writeState };

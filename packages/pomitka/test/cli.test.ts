@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -869,6 +875,85 @@ describe(planInit, () => {
     );
 
     expect(formatPlan(plain, "/")).toContain("plain html project");
+  });
+});
+
+const read = (dir: string, file: string): string =>
+  readFileSync(path.join(dir, file), "utf-8");
+
+describe("init agent instructions", () => {
+  it("creates AGENTS.md and both skill folders", () => {
+    const dir = projectOf({ "index.html": "" });
+
+    writeFiles(planInit(dir, { ...INIT, install: false }));
+
+    expect([
+      read(dir, "AGENTS.md").startsWith("<!-- pomitka:start -->"),
+      read(dir, ".agents/skills/pomitka/SKILL.md"),
+      read(dir, ".claude/skills/pomitka/SKILL.md"),
+    ]).toStrictEqual([true, "# skill\n", "# skill\n"]);
+  });
+
+  it("replaces only its own block and runs twice without change", () => {
+    const dir = projectOf({
+      "AGENTS.md":
+        "# rules\n\nkeep this\n\n<!-- pomitka:start -->\nold\n<!-- pomitka:end -->\n\nand this\n",
+    });
+
+    writeFiles(planInit(dir, { ...INIT, install: false }));
+
+    const once = read(dir, "AGENTS.md");
+    const again = planInit(dir, { ...INIT, install: false });
+
+    expect([
+      once.includes("keep this") && once.includes("and this"),
+      once.includes("old"),
+      once.split("<!-- pomitka:start -->").length,
+      again.writes.find((write) => write.path.endsWith("AGENTS.md"))?.exists,
+    ]).toStrictEqual([true, false, 2, true]);
+  });
+
+  it("adds the block to CLAUDE.md unless it imports AGENTS.md", () => {
+    const plain = projectOf({ "CLAUDE.md": "# notes\n" });
+    const importing = projectOf({ "CLAUDE.md": "@AGENTS.md\n" });
+
+    writeFiles(planInit(plain, { ...INIT, install: false }));
+    writeFiles(planInit(importing, { ...INIT, install: false }));
+
+    expect([
+      read(plain, "CLAUDE.md").includes("pomitka:start"),
+      read(importing, "CLAUDE.md"),
+      read(importing, "AGENTS.md").includes("pomitka:start"),
+    ]).toStrictEqual([true, "@AGENTS.md\n", true]);
+  });
+
+  it("writes through a link inside the project and skips one that leaves it", () => {
+    const inside = projectOf({
+      "CLAUDE.md": "@AGENTS.md\n",
+      "docs/agents.md": "# shared\n",
+    });
+    const outside = projectOf({});
+    const target = path.join(
+      mkdtempSync(path.join(tmpdir(), "pomitka-away-")),
+      "x.md"
+    );
+
+    writeFileSync(target, "# elsewhere\n");
+
+    symlinkSync(
+      path.join(inside, "docs/agents.md"),
+      path.join(inside, "AGENTS.md")
+    );
+
+    symlinkSync(target, path.join(outside, "AGENTS.md"));
+
+    writeFiles(planInit(inside, { ...INIT, install: false }));
+    writeFiles(planInit(outside, { ...INIT, install: false }));
+
+    expect([
+      read(inside, "docs/agents.md").includes("pomitka:start"),
+      readFileSync(target, "utf-8"),
+    ]).toStrictEqual([true, "# elsewhere\n"]);
   });
 });
 
