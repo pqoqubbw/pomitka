@@ -24,6 +24,16 @@ This record outranks the exploration method. Each entry gives the rule, James's 
 - The page doesn't sell the idea fast enough.
 - He wants a stronger personality.
 
+## The canvas (2026-11-19)
+
+- **Location:** the brand canvas lives in the playground at `/canvas/<page>`, beside the orbit test page and never on it. It follows the Critlabs pattern: one canvas per page, rows of 1440×900 frames, each frame also alone at `/canvas/<page>/<frame>`, and every page readable as one long page at `/canvas/<page>/page`. James: "build the canvas and ensure the components respects Dmys design system, stack frameowrk etc just that we have the concdept of the playground with the pages in there as we did for critlabs".
+- **Stack:** it uses Dmytro's stack and tokens: React, Vite, plain CSS on `demo.css`'s variables, his lint rules. There are no new dependencies.
+- **No Archives page.** James: "remove htre archive". The old Paper directions stay in the Paper file.
+- **Chrome:** no link back to the orbit page in the canvas chrome (James: "remove").
+- **Page menu:** each page has an icon on its left (James: "icon on left"). The menu is one shared component, the same on the canvas and the long page (James: "ensure top left menu is consistent of the canvas").
+- **Frame bar:** each frame bar has back, forward and reload controls. James: "we need to navigationa nd reolaod controls".
+- **Logo work starts in Paper:** logo explorations happen in Paper first and reach the canvas only when solid. James: "as for the initial logo exlorations, we will do it in paper first before moving to interactive canvas when its solid".
+
 ## Baseline (2026-11-19)
 
 - The baseline logo is the heavy custom "Pomitka" wordmark in the Paper file (Brand Explorations, layer "Bold letter Pomitka"). James: "baseline logo is here".

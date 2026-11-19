@@ -1,5 +1,5 @@
 import { Pomitka } from "pomitka/react";
-import { StrictMode } from "react";
+import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./app";
@@ -9,13 +9,28 @@ import "./demo.css";
 const LEVEL =
   new URLSearchParams(location.search).get("level") === "aaa" ? "aaa" : "aa";
 
+// The brand canvas, at /canvas, loads only there, so the orbit test page stays as it is.
+const CanvasRoute = lazy(async () => {
+  const { CanvasRoute: Route } = await import("./canvas/route");
+
+  return { default: Route };
+});
+
 const root = document.querySelector("#root");
 
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <App />
-      {location.search.includes("off") ? null : <Pomitka level={LEVEL} />}
+      {location.pathname.startsWith("/canvas") ? (
+        <Suspense>
+          <CanvasRoute />
+        </Suspense>
+      ) : (
+        <>
+          <App />
+          {location.search.includes("off") ? null : <Pomitka level={LEVEL} />}
+        </>
+      )}
     </StrictMode>
   );
 }

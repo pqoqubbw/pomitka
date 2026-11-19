@@ -79,6 +79,12 @@ export default defineConfig({
       },
     },
     {
+      // The brand canvas loads its own same-origin frames and reads their height and theme, which
+      // a sandbox would block.
+      files: ["apps/playground/src/canvas/canvas.tsx"],
+      rules: { "react/iframe-missing-sandbox": "off" },
+    },
+    {
       files: [
         "scripts/**",
         "apps/extension/test/harness.ts",
