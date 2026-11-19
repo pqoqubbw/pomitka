@@ -1,5 +1,5 @@
 import { NAME_FROM_CONTENT, roleOf } from "./aria";
-import { isAriaHidden, isRendered } from "./dom";
+import { isAriaHidden, isRendered, tagOf } from "./dom";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 
 type NameState = { unsure: boolean; visited: Set<Node>; depth: number };
@@ -174,6 +174,35 @@ const controlValue = (el: Element, role: string) => {
   return "";
 };
 
+const NON_SPACE = /\S/u;
+
+const NAMING_PARTS = "title, [aria-label], [aria-labelledby]";
+
+const referenceMayName = (el: SVGUseElement): boolean => {
+  const href = el.getAttribute("href") ?? el.getAttribute("xlink:href") ?? "";
+
+  if (href === "") {
+    return false;
+  }
+
+  if (!href.startsWith("#")) {
+    return true;
+  }
+
+  const target = lookupById(el.getRootNode(), href.slice(1));
+
+  if (target === null) {
+    return false;
+  }
+
+  return [target, ...target.querySelectorAll(NAMING_PARTS)].some(
+    (part) =>
+      (part.localName === "title" && NON_SPACE.test(part.textContent ?? "")) ||
+      NON_SPACE.test(part.getAttribute("aria-label") ?? "") ||
+      part.hasAttribute("aria-labelledby")
+  );
+};
+
 const childNodesOf = (el: Element, state: NameState): Node[] => {
   if (el.shadowRoot) {
     state.unsure = true;
@@ -187,7 +216,11 @@ const childNodesOf = (el: Element, state: NameState): Node[] => {
     return el.assignedNodes({ flatten: true });
   }
 
-  if (el.localName.includes("-") && el.matches(":defined")) {
+  if (tagOf(el).includes("-") && el.matches(":defined")) {
+    state.unsure = true;
+  }
+
+  if (el instanceof SVGUseElement && referenceMayName(el)) {
     state.unsure = true;
   }
 
@@ -258,7 +291,7 @@ const tableCaption = (el: Element): string => {
 };
 
 const nativeName = (el: Element, state: NameState, walk: Walk): string => {
-  const tag = el.localName;
+  const tag = tagOf(el);
 
   if (tag === "input") {
     return inputName(el, state, walk);

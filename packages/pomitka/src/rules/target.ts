@@ -1,5 +1,5 @@
 import { accessibleName, labelsOf } from "../core/accname";
-import { describe, isInvisible } from "../core/dom";
+import { describe, isInvisible, tagOf } from "../core/dom";
 import { mayHavePseudos } from "../core/pseudo";
 import type {
   Data,
@@ -554,9 +554,7 @@ const enlargedByPseudo = (el: Element): boolean =>
   });
 
 const mayEnlarge = (el: Element, ctx: RuleContext): boolean =>
-  el.localName.includes("-") ||
-  el.shadowRoot !== null ||
-  mayHavePseudos(el, ctx);
+  tagOf(el).includes("-") || el.shadowRoot !== null || mayHavePseudos(el, ctx);
 
 const hrefOf = (el: Element): string | null =>
   el instanceof HTMLAnchorElement ? el.href : null;

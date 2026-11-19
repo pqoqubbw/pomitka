@@ -1,3 +1,5 @@
+import { NATIVE_PROMISE } from "./native";
+
 type Slicer = {
   due: (weight?: number) => boolean;
   pause: () => Promise<void>;
@@ -14,7 +16,7 @@ const HIDDEN_WORK_MS = 12;
 const CLOCK_EVERY = 32;
 
 const messageTask = async (): Promise<void> => {
-  await new Promise<void>((resolve) => {
+  await new NATIVE_PROMISE<void>((resolve) => {
     const channel = new MessageChannel();
 
     channel.port1.addEventListener(
@@ -46,7 +48,7 @@ const yieldTask = async (): Promise<void> => {
 };
 
 const frameStamp = async (): Promise<number | null> =>
-  await new Promise<number | null>((resolve) => {
+  await new NATIVE_PROMISE<number | null>((resolve) => {
     const state = { frame: 0, settled: false, timer: 0 };
 
     const finish = (stamp: number | null): void => {

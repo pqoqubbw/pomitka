@@ -1,3 +1,4 @@
+import { tagOf } from "../core/dom";
 import { focusRulesStayIn } from "../core/focus-rules";
 import type { Reach } from "../core/focus-rules";
 
@@ -156,6 +157,8 @@ const hostSet = (): WeakSet<Element> | null => {
   return current instanceof WeakSet ? current : null;
 };
 
+const isTrackedHost = (el: Element): boolean => hostSet()?.has(el) ?? false;
+
 type ShadowOf = (el: Element) => ShadowRoot | null;
 
 const isHost = (
@@ -166,7 +169,7 @@ const isHost = (
   node.shadowRoot !== null ||
   shadowOf(node) !== null ||
   (hostSet()?.has(node) ?? false) ||
-  (node.localName.includes("-") && !isOwn(node));
+  (tagOf(node).includes("-") && !isOwn(node));
 
 const isPlain = (
   el: Element,
@@ -305,6 +308,7 @@ export {
   changes,
   createTracker,
   hovered,
+  isTrackedHost,
   nodesAround,
   provable,
   same,

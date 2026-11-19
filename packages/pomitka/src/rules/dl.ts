@@ -1,4 +1,4 @@
-import { describe, isRendered } from "../core/dom";
+import { describe, isRendered, tagOf } from "../core/dom";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -36,7 +36,7 @@ const checkTerm = (el: Element): Finding | null => {
 
   const parent = el.parentElement;
 
-  if (parent === null || parent.localName.includes("-")) {
+  if (parent === null || tagOf(parent).includes("-")) {
     return null;
   }
 

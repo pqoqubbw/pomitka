@@ -122,7 +122,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   const reported = new Set<Element>();
   let timer = 0;
 
-  const scan = (): void => {
+  const scan = ctx.guard((): void => {
     timer = 0;
 
     const found = new Map<Element, Motion>();
@@ -174,13 +174,13 @@ const watch = (ctx: LiveContext): (() => void) => {
         ctx.report(el, RULE_ID, finding);
       }
     }
-  };
+  });
 
-  const later = (): void => {
+  const later = ctx.guard((): void => {
     if (timer === 0) {
       timer = ctx.win.setTimeout(scan, 0);
     }
-  };
+  });
 
   media.addEventListener("change", later);
 

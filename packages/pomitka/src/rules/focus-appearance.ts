@@ -7,7 +7,7 @@ import {
   unpremultiply,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { describe } from "../core/dom";
+import { describe, tagOf } from "../core/dom";
 import { leadingNumber } from "../core/number";
 import {
   changes,
@@ -64,7 +64,7 @@ const UNKNOWN_BACKGROUND =
 const isSkipped = (el: Element): boolean =>
   SKIPPED.has(el.localName) ||
   (el instanceof HTMLElement && el.isContentEditable) ||
-  (el.localName.includes("-") && el.shadowRoot !== null);
+  (tagOf(el).includes("-") && el.shadowRoot !== null);
 
 const px = (value: string): number => {
   const parsed = leadingNumber(value);
@@ -363,39 +363,41 @@ const watch = (ctx: LiveContext): (() => void) => {
 
   trackHosts();
 
-  const onFocusStart = (event: FocusEvent): void => {
+  const onFocusStart = ctx.guard((event: FocusEvent): void => {
     if (event.target instanceof Element) {
       marks.set(event.target, tracker.mark());
     }
-  };
+  });
 
-  const compare = async (el: Element, entry: Pending): Promise<void> => {
-    const settled = await settle(entry.nodes);
+  const compare = ctx.guard(
+    async (el: Element, entry: Pending): Promise<void> => {
+      const settled = await settle(entry.nodes);
 
-    if (!settled || !el.isConnected || hovered(el) || !outside(entry)) {
-      return;
+      if (!settled || !el.isConnected || hovered(el) || !outside(entry)) {
+        return;
+      }
+
+      const diff = changes(entry.nodes, entry.focused, snapshot(entry.nodes));
+      const calm = tracker.calmSince(entry.mark);
+
+      ctx.report(
+        el,
+        RULE_ID,
+        diff.length === 0 ? null : verdict(el, entry, diff, calm, ctx.isOwn)
+      );
     }
+  );
 
-    const diff = changes(entry.nodes, entry.focused, snapshot(entry.nodes));
-    const calm = tracker.calmSince(entry.mark);
-
-    ctx.report(
-      el,
-      RULE_ID,
-      diff.length === 0 ? null : verdict(el, entry, diff, calm, ctx.isOwn)
-    );
-  };
-
-  const flushBlurred = (): void => {
+  const flushBlurred = ctx.guard((): void => {
     for (const [el, entry] of blurred) {
       if (outside(entry)) {
         blurred.delete(el);
-        void compare(el, entry);
+        compare(el, entry);
       }
     }
-  };
+  });
 
-  const onBlur = (event: FocusEvent): void => {
+  const onBlur = ctx.guard((event: FocusEvent): void => {
     const { target } = event;
     const entry = target instanceof Element ? focused.get(target) : undefined;
 
@@ -403,9 +405,9 @@ const watch = (ctx: LiveContext): (() => void) => {
       focused.delete(target);
       blurred.set(target, entry);
     }
-  };
+  });
 
-  const inspect = async (el: Element): Promise<void> => {
+  const inspect = ctx.guard(async (el: Element): Promise<void> => {
     const nodes = nodesAround(el);
     const mark = marks.get(el) ?? tracker.mark();
     const settled = await settle(nodes);
@@ -419,13 +421,16 @@ const watch = (ctx: LiveContext): (() => void) => {
         ring: ringOf(el),
       });
     }
-  };
-
-  const keyboard = onKeyboardFocus(ctx.isOwn, (el) => {
-    if (!isSkipped(el)) {
-      void inspect(el);
-    }
   });
+
+  const keyboard = onKeyboardFocus(
+    ctx.isOwn,
+    ctx.guard((el) => {
+      if (!isSkipped(el)) {
+        inspect(el);
+      }
+    })
+  );
 
   document.addEventListener("focus", onFocusStart, true);
   document.addEventListener("focusout", onBlur, true);

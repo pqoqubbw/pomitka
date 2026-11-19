@@ -232,7 +232,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
   };
 
-  const later = (now: number): void => {
+  const later = ctx.guard((now: number): void => {
     let wait = Number.POSITIVE_INFINITY;
 
     for (const state of states.values()) {
@@ -254,7 +254,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         Math.max(0, wait) + 1
       );
     }
-  };
+  });
 
   const tick = async (): Promise<void> => {
     if (!run.collected) {
@@ -289,7 +289,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     later(now);
   };
 
-  const fire = async (): Promise<void> => {
+  const fire = ctx.guard(async (): Promise<void> => {
     timers.tick = 0;
 
     if (run.running) {
@@ -310,37 +310,37 @@ const watch = (ctx: LiveContext): (() => void) => {
       run.again = false;
       request(MUTATION_MS);
     }
-  };
+  });
 
   const request = (delay: number): void => {
     if (run.stopped || timers.tick !== 0) {
       return;
     }
 
-    timers.tick = ctx.win.setTimeout(() => {
-      void fire();
-    }, delay);
+    timers.tick = ctx.win.setTimeout(fire, delay);
   };
 
-  const observer = new MutationObserver((records) => {
-    for (const record of records) {
-      if (record.type === "childList") {
-        for (const node of record.addedNodes) {
-          collect(node);
+  const observer = new MutationObserver(
+    ctx.guard((records) => {
+      for (const record of records) {
+        if (record.type === "childList") {
+          for (const node of record.addedNodes) {
+            collect(node);
+          }
+        } else if (
+          record.attributeName === "href" &&
+          record.target instanceof Element &&
+          isHashLink(record.target)
+        ) {
+          links.add(record.target);
         }
-      } else if (
-        record.attributeName === "href" &&
-        record.target instanceof Element &&
-        isHashLink(record.target)
-      ) {
-        links.add(record.target);
       }
-    }
 
-    request(MUTATION_MS);
-  });
+      request(MUTATION_MS);
+    })
+  );
 
-  const onClick = (event: Event): void => {
+  const onClick = ctx.guard((event: Event): void => {
     const link =
       event.target instanceof Element ? event.target.closest("a") : null;
 
@@ -348,22 +348,25 @@ const watch = (ctx: LiveContext): (() => void) => {
       return;
     }
 
-    ctx.win.setTimeout(() => {
-      if (event.defaultPrevented) {
-        handled.add(link);
-        request(0);
-      }
-    }, 0);
-  };
+    ctx.win.setTimeout(
+      ctx.guard(() => {
+        if (event.defaultPrevented) {
+          handled.add(link);
+          request(0);
+        }
+      }),
+      0
+    );
+  });
 
-  const onChange = (): void => {
+  const onChange = ctx.guard((): void => {
     request(0);
-  };
+  });
 
-  const onLoad = (): void => {
+  const onLoad = ctx.guard((): void => {
     loadedAt.at = performance.now();
     request(0);
-  };
+  });
 
   observer.observe(ctx.doc, {
     attributeFilter: WATCHED_ATTRS,

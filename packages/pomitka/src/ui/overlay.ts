@@ -1,5 +1,7 @@
+import { tagOf } from "../core/dom";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
+import { REPLAY_BLOCK } from "./replay";
 
 type Shown = {
   el: Element;
@@ -194,6 +196,7 @@ const MAX_PIXELS = 12_000_000;
 const SCROLL_IDLE = 140;
 const STICKY_PAD = 40;
 const FOLLOW_MS = 600;
+const STILL_FRAMES = 6;
 const ROW = 256;
 const MAX_ROWS = 64;
 const CELL = 96;
@@ -647,7 +650,7 @@ const timelineCtor = (): TimelineCtor | null => {
 };
 
 const isOwnNode = (node: Node) =>
-  node instanceof Element && node.localName.startsWith("pomitka");
+  node instanceof Element && tagOf(node).startsWith("pomitka");
 
 const composedContains = (node: Node, el: Element) => {
   let current: Node = el;
@@ -930,6 +933,8 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   let probing = false;
   let shifts = 0;
   let probeWide = false;
+  let settleEarly = false;
+  let stillFrames = 0;
   const probeScopes = new Set<Node>();
   let scrollTimer = 0;
   let dprQuery: MediaQueryList | null = null;
@@ -977,6 +982,8 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       const el = document.createElement(
         fixed ? "pomitka-fixed" : "pomitka-page"
       );
+
+      el.className = REPLAY_BLOCK;
 
       el.style.cssText = fixed
         ? `position:fixed;inset:0;width:100vw;height:100vh;margin:0;padding:0;border:0;pointer-events:none;z-index:${z};contain:strict;`
@@ -2116,6 +2123,8 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       probeScopes.clear();
 
       if (shifted) {
+        settleEarly ||= start >= animationUntil;
+        stillFrames = 0;
         animationUntil = Math.max(animationUntil, start + FOLLOW_MS);
 
         if (light) {
@@ -2123,6 +2132,21 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
           wake.request?.();
         }
       }
+    }
+  };
+
+  const settleFollow = (shifted: boolean, start: number) => {
+    if (!settleEarly || !(start < animationUntil)) {
+      settleEarly = false;
+
+      return;
+    }
+
+    stillFrames = shifted ? 0 : stillFrames + 1;
+
+    if (stillFrames >= STILL_FRAMES) {
+      animationUntil = 0;
+      settleEarly = false;
     }
   };
 
@@ -2153,11 +2177,10 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     sweep(performance.now() + SWEEP_MS);
     reachAhead(performance.now() + AHEAD_MS);
 
-    endProbe(
-      shifts !== shiftsBefore || docHeight !== heightBefore,
-      start,
-      light
-    );
+    const shifted = shifts !== shiftsBefore || docHeight !== heightBefore;
+
+    endProbe(shifted, start, light);
+    settleFollow(shifted, start);
 
     const plans: Plan[] = [];
     const drop: Layer[] = [];
@@ -2232,6 +2255,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   };
 
   const follow = () => {
+    settleEarly = false;
     animationUntil = performance.now() + FOLLOW_MS;
     bump();
     request();
@@ -2387,6 +2411,21 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     request();
   };
 
+  const extentWaits = new Map<Element, Layer>();
+
+  const extents = new ResizeObserver((records) => {
+    for (const record of records) {
+      const layer = extentWaits.get(record.target);
+
+      extentWaits.delete(record.target);
+      extents.unobserve(record.target);
+
+      if (layer && !layer.dropped && layer.source === record.target) {
+        applyKeyframes(layer, maxOf(layer));
+      }
+    }
+  });
+
   const onScroll = (event: Event) => {
     const target = event.target instanceof Element ? event.target : scroller;
 
@@ -2424,7 +2463,10 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       return;
     }
 
-    applyKeyframes(layer, maxOf(layer));
+    if (layer.source && !extentWaits.has(layer.source)) {
+      extentWaits.set(layer.source, layer);
+      extents.observe(layer.source);
+    }
 
     if (!HAS_TIMELINE) {
       layer.clip.style.visibility = "hidden";
@@ -2563,6 +2605,8 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     sources.disconnect();
     mutation.disconnect();
     bodySize.disconnect();
+    extents.disconnect();
+    extentWaits.clear();
     cancelAnimationFrame(frame);
     window.clearTimeout(scrollTimer);
     window.clearInterval(bodyTimer);

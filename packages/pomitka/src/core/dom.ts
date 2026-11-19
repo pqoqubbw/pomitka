@@ -13,6 +13,18 @@ const OPAQUE_OPTIONS = {
 const FOCUSABLE =
   'a[href], area[href], button, input:not([type="hidden"]), select, textarea, summary, iframe, [tabindex], [contenteditable=""], [contenteditable="true"]';
 
+const tagOf = (el: Element): string => {
+  const name: unknown = el.localName;
+
+  if (typeof name === "string") {
+    return name;
+  }
+
+  const native: unknown = Reflect.get(Element.prototype, "localName", el);
+
+  return typeof native === "string" ? native : "";
+};
+
 const lastStyle: { el: Element | null; style: CSSStyleDeclaration | null } = {
   el: null,
   style: null,
@@ -92,7 +104,7 @@ const behindModal = (el: Element): boolean => {
 };
 
 const describe = (el: Element): string => {
-  const tag = el.localName;
+  const tag = tagOf(el);
   const id = el.id ? `#${el.id}` : "";
   const cls = [...el.classList]
     .slice(0, 2)
@@ -134,5 +146,6 @@ export {
   isInvisible,
   isRendered,
   styleOf,
+  tagOf,
   textOf,
 };

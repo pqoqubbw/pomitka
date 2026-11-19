@@ -40,7 +40,7 @@ const fellBack = (): boolean => {
 const watch = (ctx: LiveContext): (() => void) => {
   const input = countInput();
 
-  const check = async (el: Element): Promise<void> => {
+  const check = ctx.guard(async (el: Element): Promise<void> => {
     const seen = input.count();
     const ancestors = ancestorsOf(el);
     const place = { next: el.nextSibling, parent: el.parentNode };
@@ -72,12 +72,12 @@ const watch = (ctx: LiveContext): (() => void) => {
         : { data: { element: describe(el) }, rule: RULE_ID, tier: "certain" };
 
     ctx.report(anchorFor(el, ancestors), RULE_ID, finding);
-  };
+  });
 
   const keyboard = onKeyboardFocus(
     ctx.isOwn,
     (el) => {
-      void check(el);
+      check(el);
     },
     "focus"
   );

@@ -24,40 +24,43 @@ const isChoice = (el: Element): boolean =>
 const watch = (ctx: LiveContext): (() => void) => {
   let pending: Pending | null = null;
 
-  const onChange = (event: Event): void => {
+  const onChange = ctx.guard((event: Event): void => {
     const [el] = event.composedPath();
 
     if (event.isTrusted && el instanceof Element && isChoice(el)) {
       pending = ctx.isOwn(el) ? null : { at: performance.now(), el };
     }
-  };
+  });
 
-  const onAction = (event: Event): void => {
+  const onAction = ctx.guard((event: Event): void => {
     if (event.isTrusted) {
       pending = null;
     }
-  };
-
-  const leaving = watchLeaving(ctx.win, (kind) => {
-    const current = pending;
-
-    if (
-      current === null ||
-      performance.now() - current.at > WINDOW_MS ||
-      !current.el.isConnected
-    ) {
-      return;
-    }
-
-    pending = null;
-
-    ctx.report(current.el, RULE_ID, {
-      data: { element: describe(current.el), kind },
-      reason: "the page may have said beforehand that this happens",
-      rule: RULE_ID,
-      tier: "review",
-    });
   });
+
+  const leaving = watchLeaving(
+    ctx.win,
+    ctx.guard((kind) => {
+      const current = pending;
+
+      if (
+        current === null ||
+        performance.now() - current.at > WINDOW_MS ||
+        !current.el.isConnected
+      ) {
+        return;
+      }
+
+      pending = null;
+
+      ctx.report(current.el, RULE_ID, {
+        data: { element: describe(current.el), kind },
+        reason: "the page may have said beforehand that this happens",
+        rule: RULE_ID,
+        tier: "review",
+      });
+    })
+  );
 
   for (const type of ["input", "change"]) {
     ctx.doc.addEventListener(type, onChange, true);

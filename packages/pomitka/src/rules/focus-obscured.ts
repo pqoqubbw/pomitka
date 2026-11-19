@@ -126,7 +126,7 @@ const findingFor = (coverage: Coverage, ctx: LiveContext): Finding | null => {
 };
 
 const watch = (ctx: LiveContext): (() => void) => {
-  const check = async (el: Element): Promise<void> => {
+  const check = ctx.guard(async (el: Element): Promise<void> => {
     await settle([el]);
 
     const first = measure(el, ctx);
@@ -142,11 +142,14 @@ const watch = (ctx: LiveContext): (() => void) => {
       first.covered === second.covered && first.cover === second.cover;
 
     ctx.report(el, RULE_ID, stable ? findingFor(second, ctx) : null);
-  };
-
-  const keyboard = onKeyboardFocus(ctx.isOwn, (el) => {
-    void check(el);
   });
+
+  const keyboard = onKeyboardFocus(
+    ctx.isOwn,
+    ctx.guard((el) => {
+      check(el);
+    })
+  );
 
   return () => {
     keyboard.stop();

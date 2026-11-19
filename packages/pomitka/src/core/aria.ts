@@ -1,3 +1,5 @@
+import { tagOf } from "./dom";
+
 type AttrType =
   | "bool"
   | "tristate"
@@ -303,7 +305,7 @@ const contextualRole = (el: Element, tag: string): string | undefined => {
 };
 
 const implicitRole = (el: Element): string => {
-  const tag = el.localName;
+  const tag = tagOf(el);
   const contextual = contextualRole(el, tag);
 
   if (contextual !== undefined) {

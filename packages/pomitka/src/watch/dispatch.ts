@@ -1,3 +1,4 @@
+import { tagOf } from "../core/dom";
 import type { Rule, RuleGate } from "../types";
 
 type Dispatch = (el: Element) => readonly Rule[];
@@ -56,7 +57,7 @@ const createDispatch = (rules: readonly Rule[]): Dispatch => {
   const cache = new Map<string, Map<number, readonly Rule[]>>();
 
   return (el) => {
-    const tag = el.localName;
+    const tag = tagOf(el);
     let mask = 0;
 
     if (el.hasAttributes()) {

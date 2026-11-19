@@ -80,6 +80,29 @@ describe("hostile pages", () => {
     }
   });
 
+  it("keeps checking when the page shadows localName on an element", async () => {
+    document.body.innerHTML = `<iframe title="ad" srcdoc="<p>x</p>"></iframe><x-ad></x-ad><button></button>`;
+
+    for (const el of document.querySelectorAll("iframe, x-ad")) {
+      Object.defineProperty(el, "localName", { get: () => {} });
+    }
+
+    const errors: string[] = [];
+    const instance = start({ force: true, id: "local-name" });
+
+    live.push(instance);
+
+    instance.subscribe((event) => {
+      if (event.type === "error") {
+        errors.push(event.message);
+      }
+    });
+
+    await instance.settled();
+
+    expect([rulesOf(instance), errors]).toStrictEqual([["name"], []]);
+  });
+
   it("keeps drawing when the page swaps out setKeyframes", async () => {
     const original = Object.getOwnPropertyDescriptor(
       KeyframeEffect.prototype,

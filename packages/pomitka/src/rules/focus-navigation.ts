@@ -17,7 +17,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   let focused: Element | null = null;
   let timer = 0;
 
-  const onKey = (event: KeyboardEvent): void => {
+  const onKey = ctx.guard((event: KeyboardEvent): void => {
     if (
       !event.isTrusted ||
       event.key !== "Tab" ||
@@ -31,31 +31,37 @@ const watch = (ctx: LiveContext): (() => void) => {
     focused = null;
     ctx.win.clearTimeout(timer);
 
-    timer = ctx.win.setTimeout(() => {
-      armed = false;
-      focused = null;
-    }, 0);
-  };
+    timer = ctx.win.setTimeout(
+      ctx.guard(() => {
+        armed = false;
+        focused = null;
+      }),
+      0
+    );
+  });
 
-  const onFocus = (event: FocusEvent): void => {
+  const onFocus = ctx.guard((event: FocusEvent): void => {
     const el = focusTarget(event);
 
     if (armed && event.isTrusted && el && !ctx.isOwn(el)) {
       focused = el;
     }
-  };
-
-  const leaving = watchLeaving(ctx.win, (kind) => {
-    const el = focused;
-
-    if (el?.isConnected === true) {
-      ctx.report(el, RULE_ID, {
-        data: { element: describe(el), kind },
-        rule: RULE_ID,
-        tier: "certain",
-      });
-    }
   });
+
+  const leaving = watchLeaving(
+    ctx.win,
+    ctx.guard((kind) => {
+      const el = focused;
+
+      if (el?.isConnected === true) {
+        ctx.report(el, RULE_ID, {
+          data: { element: describe(el), kind },
+          rule: RULE_ID,
+          tier: "certain",
+        });
+      }
+    })
+  );
 
   ctx.win.addEventListener("keydown", onKey, true);
   ctx.win.addEventListener("focus", onFocus, true);

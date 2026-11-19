@@ -117,7 +117,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     ...parsed,
     rgba: { ...parsed.rgba, a: alpha },
   };
-  const chain = chainOf(el);
+  const chain = chainOf(el, ctx);
   const walked = walkChain(chain, rect, ctx);
 
   if (walked.hidden) {
@@ -190,7 +190,7 @@ const confirm = (el: Element, ctx: RuleContext): boolean | null => {
     }
   }
 
-  return overlapFree(el, chainOf(el), rect, ctx);
+  return overlapFree(el, chainOf(el, ctx), rect, ctx);
 };
 
 const fix = (issue: Issue): Fix => {

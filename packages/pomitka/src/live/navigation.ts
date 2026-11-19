@@ -1,3 +1,5 @@
+import { microtask } from "../core/native";
+
 type Leave = "page" | "window" | "form";
 
 type LeaveListener = (kind: Leave) => void;
@@ -110,7 +112,7 @@ const watchLeaving = (win: Window, listener: LeaveListener): LeaveWatch => {
 
     const { href } = win.location;
 
-    queueMicrotask(() => {
+    microtask(() => {
       if (win.navigation.transition === null && win.location.href === href) {
         listener("page");
       }
@@ -128,7 +130,7 @@ const watchLeaving = (win: Window, listener: LeaveListener): LeaveWatch => {
       return;
     }
 
-    queueMicrotask(() => {
+    microtask(() => {
       if (!event.defaultPrevented && leavesContext(form, event)) {
         listener("form");
       }

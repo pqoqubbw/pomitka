@@ -1,7 +1,13 @@
 import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import { parseColor } from "../core/color";
-import { describe, isAriaHidden, isInert, isInvisible } from "../core/dom";
+import {
+  describe,
+  isAriaHidden,
+  isInert,
+  isInvisible,
+  tagOf,
+} from "../core/dom";
 import { leadingNumber } from "../core/number";
 import { inPresentationalChildren } from "../core/presentational";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -276,7 +282,7 @@ const collect = (
   style: CSSStyleDeclaration,
   state: Collect
 ): void => {
-  if (el.shadowRoot || el.localName === "slot" || el.localName.includes("-")) {
+  if (el.shadowRoot || el.localName === "slot" || tagOf(el).includes("-")) {
     state.flags.shadow = true;
   }
 
