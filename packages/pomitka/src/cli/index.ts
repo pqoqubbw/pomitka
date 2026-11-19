@@ -1,9 +1,11 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import nodePath from "node:path";
 
 import type { Report } from "../report/json";
 import { globalsOf, parseArgs } from "./args";
 import type { Parsed, Scheme } from "./args";
+import { authOf, secretsOf } from "./auth";
+import type { Auth } from "./auth";
 import type { CdpClient } from "./cdp";
 import { INSTALL_COMMAND, isNotFound, launchBrowser } from "./chrome";
 import type { Browser } from "./chrome";
@@ -157,11 +159,15 @@ const noBrowser = (runner: string): Failure => ({
 
 const withBrowser = async <T>(
   output: Output,
-  work: (cdp: CdpClient) => Promise<T>
+  work: (cdp: CdpClient) => Promise<T>,
+  auth: Auth | null = null
 ): Promise<T> => {
   output.progress(`starting chrome${output.glyphs.more}`);
 
-  const launching = launchBrowser({ warn: output.warn });
+  const launching = launchBrowser({
+    sandboxed: auth !== null,
+    warn: output.warn,
+  });
 
   state.launching = launching;
 
@@ -247,15 +253,110 @@ const render = (
   }
 };
 
+const PLAYWRIGHT_AUTH = [
+  "playwright/.auth",
+  ".auth",
+  "e2e/.auth",
+  "tests/.auth",
+];
+
+const playwrightState = (root: string): string | null => {
+  for (const dir of PLAYWRIGHT_AUTH) {
+    const path = nodePath.join(root, dir);
+
+    if (existsSync(path)) {
+      const file = readdirSync(path).find((name) => name.endsWith(".json"));
+
+      if (file !== undefined) {
+        return `${dir}/${file}`;
+      }
+    }
+  }
+
+  return null;
+};
+
+const readStdin = async (): Promise<string> => {
+  if (process.stdin.isTTY) {
+    throw failWith({
+      details: ["pipe it in: node login.mjs | pomitka check --storage-state -"],
+      headline: "can't read a storage state from a terminal.",
+      reason: "usage",
+    });
+  }
+
+  const chunks: Buffer[] = [];
+
+  for await (const chunk of process.stdin) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+  }
+
+  return Buffer.concat(chunks).toString("utf-8");
+};
+
+const sessionOf = async (
+  output: Output,
+  input: {
+    state?: string;
+    urls: readonly string[];
+    trusted: readonly string[];
+  },
+  root: string
+): Promise<Auth | null> => {
+  const auth = await authOf({
+    env: process.env,
+    root,
+    stdin: readStdin,
+    trusted: input.trusted,
+    urls: input.urls,
+    ...(input.state === undefined ? {} : { state: input.state }),
+  });
+
+  output.hide(secretsOf(auth));
+
+  return auth;
+};
+
+const signInNext = (
+  output: Output,
+  root: string,
+  command: string,
+  auth: Auth | null
+): void => {
+  const { runner } = output.mode;
+  const found = playwrightState(root);
+
+  if (auth === null && found !== null) {
+    output.next(`${runner} pomitka ${command} --storage-state ${found}`);
+  } else {
+    output.next(
+      `node login.mjs | ${runner} pomitka ${command} --storage-state -`
+    );
+  }
+};
+
+const withoutState = (argv: readonly string[]): string[] =>
+  argv.filter(
+    (arg, index) =>
+      !arg.startsWith("--storage-state") &&
+      argv[index - 1] !== "--storage-state"
+  );
+
 const nextAfter = (
   output: Output,
   runs: readonly Run[],
   exit: number,
-  command: string
+  command: string,
+  signIn?: () => void
 ): void => {
   const { runner } = output.mode;
 
-  if (runs.some((run) => run.error !== undefined)) {
+  if (
+    signIn !== undefined &&
+    runs.some((run) => run.error?.reason === "auth_required")
+  ) {
+    signIn();
+  } else if (runs.some((run) => run.error !== undefined)) {
     output.next(`${runner} pomitka ${command}`);
   } else if (exit === EXIT_ISSUES) {
     output.next(`${runner} pomitka verify`);
@@ -296,7 +397,19 @@ const runCheck = async (
   const prior = withCarried(raw, carried).filter((report) =>
     wanted.has(report.url)
   );
+  const auth = await sessionOf(
+    output,
+    {
+      trusted: parsed.urls.filter((value) => value.includes("://")),
+      urls,
+      ...(parsed.storageState === undefined
+        ? {}
+        : { state: parsed.storageState }),
+    },
+    root
+  );
   const options: AuditOptions = {
+    auth,
     label: view.label,
     level,
     phase: tracker(output, view.label, "checking"),
@@ -305,7 +418,8 @@ const runCheck = async (
   };
   const runs = await withBrowser(
     output,
-    async (cdp) => await auditAll(cdp, urls, options)
+    async (cdp) => await auditAll(cdp, urls, options),
+    auth
   );
   const ok = runs.filter((run) => run.error === undefined);
   const checked = new Set(ok.map((run) => run.url));
@@ -346,7 +460,9 @@ const runCheck = async (
     text: () => formatRun(runs, diff.hidden, view),
   });
 
-  nextAfter(output, runs, exit, context.argv.join(" "));
+  nextAfter(output, runs, exit, context.argv.join(" "), () => {
+    signInNext(output, root, withoutState(context.argv).join(" "), auth);
+  });
 
   return exit;
 };
@@ -417,20 +533,35 @@ const runVerify = async (
 
   const scheme: Scheme = parsed.scheme ?? before[0]?.colorScheme ?? "light";
   const view = viewOf(output, parsed, urls);
-  const base = { label: view.label, level, scheme };
-  const pair = await withBrowser(output, async (cdp) => {
-    const first = await auditAll(cdp, urls, {
-      ...base,
-      phase: tracker(output, view.label, "checking"),
-    });
-    const second = await auditAll(cdp, urls, {
-      ...base,
-      phase: tracker(output, view.label, "confirming"),
-      probes: probesOf(before),
-    });
+  const auth = await sessionOf(
+    output,
+    {
+      trusted: [],
+      urls,
+      ...(parsed.storageState === undefined
+        ? {}
+        : { state: parsed.storageState }),
+    },
+    root
+  );
+  const base = { auth, label: view.label, level, scheme };
+  const pair = await withBrowser(
+    output,
+    async (cdp) => {
+      const first = await auditAll(cdp, urls, {
+        ...base,
+        phase: tracker(output, view.label, "checking"),
+      });
+      const second = await auditAll(cdp, urls, {
+        ...base,
+        phase: tracker(output, view.label, "confirming"),
+        probes: probesOf(before),
+      });
 
-    return { first, second };
-  });
+      return { first, second };
+    },
+    auth
+  );
   const runs = mergePasses(pair.first, pair.second);
   const ok = runs.filter((run) => run.error === undefined);
   const checked = new Set(ok.map((run) => run.url));
@@ -472,7 +603,9 @@ const runVerify = async (
     text: () => formatDiff(diff, runs, view),
   });
 
-  nextAfter(output, runs, exit, "verify");
+  nextAfter(output, runs, exit, "verify", () => {
+    signInNext(output, root, "verify", auth);
+  });
 
   return exit;
 };

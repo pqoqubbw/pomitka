@@ -10,7 +10,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 type Result = { code: number | null; stdout: string; stderr: string };
 
-type RunOptions = { env?: Record<string, string>; closeStdout?: boolean };
+type RunOptions = {
+  env?: Record<string, string>;
+  closeStdout?: boolean;
+  input?: string;
+};
 
 const CLI = path.resolve(import.meta.dirname, "../dist/cli.js");
 const IIFE = path.resolve(import.meta.dirname, "../dist/pomitka.iife.js");
@@ -115,6 +119,10 @@ const runCli = async (
     });
     let stdout = "";
     let stderr = "";
+
+    if (options.input !== undefined) {
+      child.stdin.end(options.input);
+    }
 
     if (options.closeStdout === true) {
       child.stdout.destroy();
@@ -711,6 +719,167 @@ describe("pomitka cli behind a sign-in", () => {
             resolve();
           });
         });
+      }
+    },
+    TIMEOUT_MS
+  );
+});
+
+describe("pomitka cli with a session", () => {
+  it(
+    "signs in with cookies, local storage and headers on the target only",
+    async () => {
+      const seen = { foreign: false, hits: 0 };
+      const other = createServer((request, response) => {
+        seen.hits += 1;
+        seen.foreign ||= request.headers["x-team"] !== undefined;
+        response.setHeader("content-type", "text/javascript");
+        response.end("");
+      });
+
+      await new Promise<void>((resolve) => {
+        other.listen(0, "127.0.0.1", resolve);
+      });
+
+      const otherAddress = other.address();
+      const otherPort =
+        typeof otherAddress === "object" && otherAddress !== null
+          ? otherAddress.port
+          : 0;
+      const app = createServer((request, response) => {
+        const route = (request.url ?? "").split("?")[0] ?? "";
+        const signedIn = (request.headers.cookie ?? "").includes(
+          "sid=cookie-secret-1"
+        );
+
+        response.setHeader("content-type", "text/html");
+
+        if (route === "/dash" && !signedIn) {
+          response.statusCode = 302;
+          response.setHeader("location", "/login?next=%2Fdash");
+          response.end();
+
+          return;
+        }
+
+        if (
+          route === "/team" &&
+          request.headers["x-team"] !== "header-secret-2"
+        ) {
+          response.statusCode = 401;
+          response.end(page("<p>no</p>"));
+
+          return;
+        }
+
+        if (route === "/stored") {
+          response.end(
+            page(
+              '<div role="banana">odd</div><script>if (localStorage.getItem("token") !== "storage-secret-3") location.href = "/login?next=%2Fstored";</script>'
+            )
+          );
+
+          return;
+        }
+
+        response.end(
+          page(
+            `<div role="banana">odd</div><script src="http://localhost:${otherPort}/probe.js"></script>`
+          )
+        );
+      });
+
+      await new Promise<void>((resolve) => {
+        app.listen(0, "127.0.0.1", resolve);
+      });
+
+      const address = app.address();
+      const port =
+        typeof address === "object" && address !== null ? address.port : 0;
+      const base = `http://127.0.0.1:${port}`;
+      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-session-"));
+      const session = JSON.stringify({
+        cookies: [
+          {
+            domain: "127.0.0.1",
+            name: "sid",
+            path: "/",
+            value: "cookie-secret-1",
+          },
+        ],
+        origins: [
+          {
+            localStorage: [{ name: "token", value: "storage-secret-3" }],
+            origin: base,
+          },
+        ],
+      });
+
+      try {
+        const checked = await runCli(
+          [
+            "check",
+            "--json",
+            "--debug",
+            "--storage-state",
+            "-",
+            `${base}/dash`,
+            `${base}/team`,
+            `${base}/stored`,
+          ],
+          cwd,
+          {
+            env: {
+              POMITKA_HEADERS: JSON.stringify({ "x-team": "header-secret-2" }),
+            },
+            input: session,
+          }
+        );
+        const doc = JSON.parse(checked.stdout) as {
+          reports: {
+            status: string;
+            issues: { rule: string; text: string }[];
+          }[];
+        };
+        const saved = readFileSync(
+          path.join(cwd, ".pomitka", "last.json"),
+          "utf-8"
+        );
+        const everything = `${checked.stdout}${checked.stderr}${saved}`;
+
+        expect({
+          foreign: seen.foreign,
+          hit: seen.hits > 0,
+          leaked: [
+            "cookie-secret-1",
+            "header-secret-2",
+            "storage-secret-3",
+          ].filter((secret) => everything.includes(secret)),
+          roles: doc.reports.map((report) =>
+            report.issues.some((issue) => issue.rule === "role")
+          ),
+          statuses: doc.reports.map((report) => report.status),
+          text: doc.reports.flatMap((report) =>
+            report.issues.map((issue) => issue.text)
+          ),
+        }).toStrictEqual({
+          foreign: false,
+          hit: true,
+          leaked: [],
+          roles: [true, true, true],
+          statuses: ["ok", "ok", "ok"],
+          text: ["", "", ""],
+        });
+      } finally {
+        await Promise.all(
+          [app, other].map(async (server) => {
+            await new Promise<void>((resolve) => {
+              server.close(() => {
+                resolve();
+              });
+            });
+          })
+        );
       }
     },
     TIMEOUT_MS

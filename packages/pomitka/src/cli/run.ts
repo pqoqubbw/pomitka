@@ -4,6 +4,7 @@ import type { Hiding, Probe as GuardProbe } from "../report/guard";
 import { hash } from "../report/json";
 import type { Report } from "../report/json";
 import type { Scheme } from "./args";
+import type { Auth } from "./auth";
 import { isRecord } from "./cdp";
 import type { CdpClient } from "./cdp";
 import { cleanDeep, cleanText } from "./clean";
@@ -34,6 +35,7 @@ type AuditOptions = {
   label: (url: string) => string;
   probes?: ReadonlyMap<string, GuardProbe[]>;
   phase?: (phase: Phase, url: string) => void;
+  auth?: Auth | null;
 };
 
 const IIFE_URL = new URL("pomitka.iife.js", import.meta.url);
@@ -154,6 +156,16 @@ const isHiding = (value: unknown): value is Hiding =>
 
 const ignore = (error: unknown): unknown => error;
 
+const NOTHING = (): void => undefined;
+
+const originOfUrl = (url: string): string => {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "";
+  }
+};
+
 const sleep = async (ms: number): Promise<void> => {
   await new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
@@ -200,6 +212,18 @@ const scriptOf = (level: Level): Scripts => {
 
 const chainScript = (chain: string, selectors: readonly string[]): string =>
   `(() => { ${chain}; return pomitkaChain.chains(${JSON.stringify(selectors)}); })()`;
+
+const storageScript = (auth: Auth | null | undefined): string => {
+  if (!auth || auth.storage.length === 0) {
+    return "";
+  }
+
+  const map = Object.fromEntries(
+    auth.storage.map((entry) => [entry.origin, entry.items])
+  );
+
+  return `(() => { const items = ${JSON.stringify(map)}[location.origin]; if (!items) return; for (const [key, value] of items) { try { if (localStorage.getItem(key) === null) localStorage.setItem(key, value); } catch {} } })();\n`;
+};
 
 const cleanChain = (value: unknown): string[] =>
   Array.isArray(value)
@@ -770,14 +794,34 @@ const signInCheck = async (
   }
 };
 
+const sameOrigin = (a: string, b: string): boolean => {
+  try {
+    return new URL(a).origin === new URL(b).origin;
+  } catch {
+    return false;
+  }
+};
+
+const withoutText = (report: Report, auth: Auth | null | undefined): Report =>
+  auth
+    ? {
+        ...report,
+        issues: report.issues.map((issue) => ({ ...issue, text: "" })),
+      }
+    : report;
+
 const pinUrl = (report: Report, url: string): Report =>
   report.url === url ? report : { ...report, landed: report.url, url };
 
 const openSession = async (
   cdp: CdpClient,
-  label: string
+  label: string,
+  browserContextId?: string
 ): Promise<Session & { id: string }> => {
-  const created = await cdp.send("Target.createTarget", { url: "about:blank" });
+  const created = await cdp.send("Target.createTarget", {
+    url: "about:blank",
+    ...(browserContextId === undefined ? {} : { browserContextId }),
+  });
   const id =
     isRecord(created) && typeof created.targetId === "string"
       ? created.targetId
@@ -841,6 +885,74 @@ const failureFor = (label: string, error: unknown): Failure => {
   };
 };
 
+const headerEntries = (
+  current: unknown,
+  extra: Readonly<Record<string, string>>
+): { name: string; value: string }[] => {
+  const merged = new Map<string, { name: string; value: string }>();
+
+  if (isRecord(current)) {
+    for (const [name, value] of Object.entries(current)) {
+      if (typeof value === "string") {
+        merged.set(name.toLowerCase(), { name, value });
+      }
+    }
+  }
+
+  for (const [name, value] of Object.entries(extra)) {
+    merged.set(name.toLowerCase(), { name, value });
+  }
+
+  return [...merged.values()];
+};
+
+const sendHeaders = async (
+  session: Session,
+  auth: Auth | null | undefined
+): Promise<() => void> => {
+  const { cdp, sessionId } = session;
+
+  if (!auth || auth.headers.size === 0) {
+    return NOTHING;
+  }
+
+  const off = cdp.on("Fetch.requestPaused", (params, from) => {
+    if (from !== sessionId || !isRecord(params)) {
+      return;
+    }
+
+    const { request, requestId } = params;
+    const url =
+      isRecord(request) && typeof request.url === "string" ? request.url : "";
+    const origin = originOfUrl(url);
+
+    const extra = auth.headers.get(origin);
+
+    cdp
+      .send(
+        "Fetch.continueRequest",
+        extra === undefined || !isRecord(request)
+          ? { requestId }
+          : { headers: headerEntries(request.headers, extra), requestId },
+        sessionId
+      )
+      .catch(ignore);
+  });
+
+  await cdp.send(
+    "Fetch.enable",
+    {
+      patterns: [...auth.headers.keys()].map((origin) => ({
+        requestStage: "Request",
+        urlPattern: `${origin}/*`,
+      })),
+    },
+    sessionId
+  );
+
+  return off;
+};
+
 const prepareTab = async (
   session: Session,
   script: string,
@@ -877,13 +989,14 @@ const auditUrl = async (
   cdp: CdpClient,
   url: string,
   scripts: Scripts,
-  options: AuditOptions
+  options: AuditOptions,
+  browserContextId?: string
 ): Promise<Run> => {
   const script = scripts.page;
   const label = options.label(url);
   const phase = options.phase ?? ignore;
   const probes = options.probes?.get(url) ?? [];
-  const session = await openSession(cdp, label);
+  const session = await openSession(cdp, label, browserContextId);
   const { sessionId } = session;
 
   const off = cdp.on("Page.javascriptDialogOpening", (params, from) => {
@@ -903,7 +1016,10 @@ const auditUrl = async (
   const frames = frameTracker(cdp, sessionId, script, options.scheme);
   let status: number | undefined;
 
+  let stopHeaders = NOTHING;
+
   try {
+    stopHeaders = await sendHeaders(session, options.auth);
     await prepareTab(session, script, options.scheme);
 
     status = await navigate(session, url, () => {
@@ -985,14 +1101,17 @@ const auditUrl = async (
       scripts.chain,
       latestContext(all, main, "main", sessionId)
     );
+    const kept = options.auth
+      ? children.filter((child) => sameOrigin(child.report.url, url))
+      : children;
 
     return {
       complete:
-        scanned.settled === true && children.every((child) => child.settled),
+        scanned.settled === true && kept.every((child) => child.settled),
       hidden: Array.isArray(hidden)
         ? hidden.filter((item) => isHiding(item))
         : [],
-      report: pinUrl(mergeFrames(report, children), url),
+      report: pinUrl(withoutText(mergeFrames(report, kept), options.auth), url),
       seconds,
       url,
     };
@@ -1006,6 +1125,7 @@ const auditUrl = async (
     throw error;
   } finally {
     off();
+    stopHeaders();
     frames.stop();
 
     await cdp
@@ -1014,19 +1134,43 @@ const auditUrl = async (
   }
 };
 
-const auditAll = async (
+const openContext = async (cdp: CdpClient, auth: Auth): Promise<string> => {
+  const created = await cdp.send("Target.createBrowserContext", {});
+  const id =
+    isRecord(created) && typeof created.browserContextId === "string"
+      ? created.browserContextId
+      : "";
+
+  if (id === "") {
+    throw failWith({
+      headline: "couldn't open a private chrome context for the session",
+      reason: "browser_error",
+    });
+  }
+
+  if (auth.cookies.length > 0) {
+    await cdp.send("Storage.setCookies", {
+      browserContextId: id,
+      cookies: auth.cookies,
+    });
+  }
+
+  return id;
+};
+
+const auditEach = async (
   cdp: CdpClient,
   urls: readonly string[],
-  options: AuditOptions
-): Promise<Run[]> => {
-  const scripts = scriptOf(options.level);
-  const runs: Run[] = [];
-
+  scripts: Scripts,
+  options: AuditOptions,
+  runs: Run[],
+  browserContextId: string | undefined
+): Promise<void> => {
   for (const url of urls) {
     options.phase?.("loading", url);
 
     try {
-      runs.push(await auditUrl(cdp, url, scripts, options));
+      runs.push(await auditUrl(cdp, url, scripts, options, browserContextId));
     } catch (error) {
       runs.push({
         complete: false,
@@ -1038,6 +1182,32 @@ const auditAll = async (
     }
 
     options.phase?.("done", url);
+  }
+};
+
+const auditAll = async (
+  cdp: CdpClient,
+  urls: readonly string[],
+  options: AuditOptions
+): Promise<Run[]> => {
+  const base = scriptOf(options.level);
+  const scripts = {
+    ...base,
+    page: `${storageScript(options.auth)}${base.page}`,
+  };
+  const runs: Run[] = [];
+  const browserContextId = options.auth
+    ? await openContext(cdp, options.auth)
+    : undefined;
+
+  try {
+    await auditEach(cdp, urls, scripts, options, runs, browserContextId);
+  } finally {
+    if (browserContextId !== undefined) {
+      await cdp
+        .send("Target.disposeBrowserContext", { browserContextId })
+        .catch(ignore);
+    }
   }
 
   return runs;

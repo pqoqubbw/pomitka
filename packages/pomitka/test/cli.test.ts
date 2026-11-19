@@ -12,6 +12,7 @@ import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 
 import { parseArgs } from "../src/cli/args";
+import { authOf } from "../src/cli/auth";
 import { createClient } from "../src/cli/cdp";
 import type { Socket } from "../src/cli/cdp";
 import { findBinary, flagsFor, majorOf } from "../src/cli/chrome";
@@ -1122,5 +1123,141 @@ describe(signInOf, () => {
       exitCodeOf({ certain: 3, incomplete: false, signIn: 1 }),
       exitCodeOf({ certain: 0, failed: 1, incomplete: false, signIn: 1 }),
     ]).toStrictEqual([2, 3]);
+  });
+});
+
+const STATE = JSON.stringify({
+  cookies: [
+    { domain: "localhost", name: "sid", path: "/", value: "local-secret" },
+    { domain: ".google.com", name: "SID", path: "/", value: "google-secret" },
+    {
+      domain: "app.example.com",
+      name: "sid",
+      path: "/",
+      value: "remote-secret",
+    },
+  ],
+  origins: [
+    {
+      localStorage: [{ name: "token", value: "t1" }],
+      origin: "http://localhost:3000",
+    },
+    {
+      localStorage: [{ name: "token", value: "t2" }],
+      origin: "https://evil.example",
+    },
+  ],
+});
+
+const stateDirOf = (): string => projectOf({ "auth.json": STATE });
+
+describe(authOf, () => {
+  it("keeps only cookies and storage for the hosts being checked", async () => {
+    const auth = await authOf({
+      env: {},
+      root: stateDirOf(),
+      state: "auth.json",
+      trusted: [],
+      urls: ["http://localhost:3000/dash"],
+    });
+
+    expect([
+      auth?.cookies.map((cookie) => cookie.value),
+      auth?.storage.map((entry) => entry.origin),
+    ]).toStrictEqual([["local-secret"], ["http://localhost:3000"]]);
+  });
+
+  it("signs in on a remote host only when it was passed on the command line or listed", async () => {
+    const root = stateDirOf();
+    const input = {
+      root,
+      state: "auth.json",
+      urls: ["https://app.example.com/"],
+    };
+
+    await expect(authOf({ ...input, env: {}, trusted: [] })).rejects.toThrow(
+      "can't send a session to these urls."
+    );
+
+    const passed = await authOf({
+      ...input,
+      env: {},
+      trusted: ["https://app.example.com/"],
+    });
+    const listed = await authOf({
+      ...input,
+      env: { POMITKA_AUTH_ORIGINS: "https://app.example.com" },
+      trusted: [],
+    });
+
+    expect([passed?.cookies.length, listed?.cookies.length]).toStrictEqual([
+      1, 1,
+    ]);
+  });
+
+  it("refuses pull_request_target and files outside the project", async () => {
+    const root = stateDirOf();
+    const away = path.join(
+      mkdtempSync(path.join(tmpdir(), "pomitka-away-")),
+      "s.json"
+    );
+
+    writeFileSync(away, STATE);
+
+    await expect(
+      authOf({
+        env: { GITHUB_EVENT_NAME: "pull_request_target" },
+        root,
+        state: "auth.json",
+        trusted: [],
+        urls: ["http://localhost:3000/"],
+      })
+    ).rejects.toThrow("pull_request_target");
+
+    await expect(
+      authOf({
+        env: {},
+        root,
+        state: away,
+        trusted: [],
+        urls: ["http://localhost:3000/"],
+      })
+    ).rejects.toThrow("outside this project");
+  });
+
+  it("sends headers and the vercel bypass only where they belong", async () => {
+    const auth = await authOf({
+      env: {
+        POMITKA_HEADERS: JSON.stringify({
+          Cookie: "x",
+          Host: "y",
+          "x-team": "a",
+        }),
+        VERCEL_AUTOMATION_BYPASS_SECRET: "bypass-secret",
+      },
+      root: stateDirOf(),
+      trusted: ["https://app-git-x.vercel.app/", "https://app.example.com/"],
+      urls: ["https://app-git-x.vercel.app/", "https://app.example.com/"],
+    });
+
+    expect(Object.fromEntries(auth?.headers ?? [])).toStrictEqual({
+      "https://app-git-x.vercel.app": {
+        "x-team": "a",
+        "x-vercel-protection-bypass": "bypass-secret",
+        "x-vercel-set-bypass-cookie": "true",
+      },
+      "https://app.example.com": { "x-team": "a" },
+    });
+  });
+
+  it("does nothing without a state or headers", async () => {
+    await expect(
+      authOf({
+        env: {},
+        root: stateDirOf(),
+        trusted: [],
+        urls: ["http://localhost:3000/"],
+      })
+    ).resolves.toBeNull();
   });
 });

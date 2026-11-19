@@ -13,6 +13,7 @@ type Shared = {
   all: boolean;
   limit: number;
   scheme?: Scheme;
+  storageState?: string;
 };
 
 type Parsed =
@@ -107,6 +108,8 @@ const setValue = (
     options.scheme = value;
   } else if (name === "--format" && isFormat(value)) {
     options.format = value;
+  } else if (name === "--storage-state") {
+    options.storageState = value;
   } else if (name === "--limit") {
     if (!WHOLE.test(value)) {
       return `can't use --limit ${value}: use a whole number, 0 for all.`;
@@ -197,6 +200,9 @@ const sharedOf = (options: Options): Shared => ({
   ...(options.level === undefined ? {} : { level: options.level }),
   ...(options.format === undefined ? {} : { format: options.format }),
   ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
+  ...(options.storageState === undefined
+    ? {}
+    : { storageState: options.storageState }),
 });
 
 const parseArgs = (argv: readonly string[], runner = "npx"): Parsed => {

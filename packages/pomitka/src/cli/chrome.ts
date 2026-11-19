@@ -401,6 +401,7 @@ type LaunchOptions = {
   binary?: string;
   flags?: readonly string[];
   warn?: Warn;
+  sandboxed?: boolean;
 };
 
 const spawnBrowser = async (
@@ -498,6 +499,16 @@ const isRoot = (): boolean =>
 const isSandboxError = (error: unknown): boolean =>
   (failureOf(error)?.debug ?? "").includes("No usable sandbox");
 
+const noSandbox = (): Error =>
+  failWith({
+    details: [
+      "a page that escapes the renderer could read the session",
+      "set POMITKA_NO_SANDBOX=1 to allow it, for example in a container",
+    ],
+    headline: "can't run chrome without its sandbox while signed in.",
+    reason: "browser_error",
+  });
+
 const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
   const binary = options.binary ?? findBinary(hostLocate());
   const extra = options.flags ?? [];
@@ -507,12 +518,22 @@ const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
   }
 
   let browser: Browser | null = null;
+  const strict =
+    options.sandboxed === true && process.env.POMITKA_NO_SANDBOX !== "1";
+
+  if (strict && isRoot()) {
+    throw noSandbox();
+  }
 
   try {
     browser = await spawnBrowser(binary, !isRoot(), extra, options.warn);
   } catch (error) {
     if (!isSandboxError(error)) {
       throw error;
+    }
+
+    if (strict) {
+      throw noSandbox();
     }
 
     options.warn?.(
