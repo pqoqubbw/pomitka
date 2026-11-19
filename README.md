@@ -1,0 +1,166 @@
+# pomitka
+
+An accessibility checker that runs inside your web app while you develop it. It audits the live DOM, outlines problems over the page, and keeps checking as you click, type and scroll.
+
+Findings come in two tiers:
+
+- `certain` is a real WCAG failure. pomitka never reports a certain finding it is not sure of.
+- `review` means pomitka could not decide and a person should look.
+
+The package has zero runtime dependencies. In production builds every entry is a no-op.
+
+## Install
+
+```sh
+npm install -D pomitka
+```
+
+Or let the CLI set it up. It detects Next.js, Vite or plain HTML, writes `pomitka.config.json` and the agent skill, installs the package and prints the line to add:
+
+```sh
+npx pomitka init
+```
+
+## Use it in the app
+
+React and Next.js. Put this in your root layout:
+
+```tsx
+import { Pomitka } from "pomitka/react";
+
+<Pomitka />;
+```
+
+Any other setup. Call `start()` in the client entry:
+
+```ts
+import { start } from "pomitka";
+
+start();
+```
+
+A script tag works too: `pomitka/global` is a self-contained build.
+
+`start()` runs only on local pages: `localhost`, `*.localhost`, `*.local`, private IP addresses and `file:`. Pass `{ force: true }` to run it elsewhere. It mounts the overlay, remembers the chosen level in `localStorage`, and exposes the instance as `globalThis.pomitka` for the console.
+
+Options shared by `start()`, `<Pomitka />` and `createPomitka()`:
+
+| option   | default                    | what it does            |
+| -------- | -------------------------- | ----------------------- |
+| `level`  | `"aa"`                     | `"aa"` or `"aaa"`       |
+| `root`   | `document.documentElement` | check only this subtree |
+| `ignore` | `[]`                       | CSS selectors to skip   |
+| `rules`  | all rules                  | the rules to run        |
+
+## Headless core
+
+`createPomitka()` gives you the engine without any UI. Use it in tests, in your own panel, or to send findings somewhere else:
+
+```ts
+import { attachOverlay, createPomitka } from "pomitka";
+
+const pomitka = createPomitka({ level: "aa" });
+
+pomitka.subscribe((event) => {
+  if (event.type === "settled") {
+    console.log(event.counts.certain, "certain issues");
+  }
+});
+
+await pomitka.settled();
+console.log(pomitka.json());
+
+const detach = attachOverlay(pomitka);
+```
+
+The events are `snapshot`, `checking`, `change`, `pass`, `settled`, `level`, `error` and `destroy`. Each carries a `seq`. `settled()` resolves once a check has finished and nothing is waiting to start, so it also resolves on pages that update every 100 ms. Several instances can run on one page, each with its own `root` and `id`.
+
+`pomitka/core` is the same core without the production no-op, for browser extensions and other embedders.
+
+## CLI
+
+The CLI opens each page in headless Chrome, scrolls it, and lists every certain issue. It is built for CI and for coding agents as much as for people.
+
+```sh
+npx pomitka check http://localhost:3000 /pricing
+npx pomitka verify
+```
+
+- `check [url...]` checks pages and writes `.pomitka/last.json`. With no arguments it reads `base` and `routes` from `pomitka.config.json`. A path like `/pricing` joins the configured `base`.
+- `verify` reruns the last check and lists what is fixed, still there, new or unstable. A finding that went away because its element was hidden (with `aria-hidden`, `display: none`, `opacity: 0` and so on) is not fixed, and both commands keep failing until the hiding is undone.
+- `init` sets up the project. It asks before it writes. Without a terminal it needs `--yes`.
+
+Useful flags: `--level aaa`, `--all` to list review findings too, `--limit n` for lines per URL, `--scheme dark`, `--json` and `--format github` for GitHub Actions annotations. `pomitka <command> --help` shows the rest.
+
+`--json` prints one document with schema `pomitka/1`. Changes to the schema are additive.
+
+| exit code | meaning |
+| --- | --- |
+| 0 | no certain issues |
+| 1 | certain issues, or a finding hidden instead of fixed |
+| 2 | wrong arguments, no URLs, a broken config, or `init` without `--yes` |
+| 3 | a page, the build or the install failed |
+| 4 | no usable Chrome |
+| 5 | a page did not settle |
+
+One URL failing never stops the others. The CLI uses Chrome or Chromium installed on the machine, or the one in `CHROME_PATH`.
+
+### With coding agents
+
+`init` writes a skill to `.claude/skills/pomitka/SKILL.md`. It teaches an agent the loop: run `check`, fix the source, run `verify`, repeat. It also rules out the tricks that only hide a problem. The CLI detects common agents from their environment variables and switches to plain, non-interactive output.
+
+## Rules
+
+53 rules across WCAG 2.2 A, AA and AAA. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
+
+| family | rules |
+| --- | --- |
+| contrast | `contrast`, `placeholder-contrast`, `field-boundary`, `link-in-text` |
+| names | `name`, `image-alt`, `label-in-name`, `same-frame-names` |
+| forms | `autocomplete`, `paste-blocked`, `input-navigates`, `placeholder-label`, `invalid-without-message` |
+| focus | `focus-visible`, `focus-appearance`, `focus-obscured`, `focus-escape`, `focus-lost`, `focus-navigation`, `iframe-tabindex`, `character-shortcuts`, `unreachable-scroller`, `positive-tabindex` |
+| aria | `role`, `aria-attr`, `aria-value`, `aria-required`, `aria-prohibited`, `aria-parent`, `aria-children`, `body-hidden`, `hidden-focus` |
+| structure | `nested`, `list`, `dl`, `td-headers`, `headers-without-data`, `skip-link-target`, `dup-id` |
+| page | `lang`, `lang-valid`, `title`, `zoom`, `reflow`, `justified-text`, `orientation-lock`, `meta-refresh` |
+| text, targets, motion, media | `spacing`, `target`, `marquee`, `reduced-motion`, `video-captions`, `autoplay-audio` |
+
+The focus rules watch real keyboard use. They never send synthetic input to your page.
+
+Inside shadow roots most certain findings become review findings, because styles and references there are harder to prove.
+
+## Performance
+
+The engine checks only what changed, in 5 ms slices that leave room for every frame. Elements near the viewport go first. The overlay draws on canvas layers that scroll natively, so it costs nothing while you scroll.
+
+Measured in Chromium on a laptop:
+
+| page                 | full check  |
+| -------------------- | ----------- |
+| 100k plain nodes     | 0.8 s       |
+| 100k unnamed buttons | 1.0 s       |
+| table with 50k rows  | 2.3 s       |
+| 1M nodes             | about 5.5 s |
+
+No task pomitka runs takes longer than 50 ms. With 100k findings on the page, a scroll frame takes 16.7 ms and a one-element change takes 4 ms to recheck.
+
+## Browser extension
+
+`apps/extension` is a Chrome extension for pages you don't control. Build it with `pnpm build` and load `apps/extension/dist` from `chrome://extensions`. Click the toolbar icon (or press Alt+Shift+P) to check the current tab, every frame included. Click again to stop. It is not on the Chrome Web Store.
+
+## Development
+
+```sh
+pnpm install
+pnpm dev      # playground with planted problems on http://localhost:4510
+pnpm test     # node, then Chromium, Firefox and WebKit
+pnpm check    # lint and format
+pnpm type     # type-check every workspace
+pnpm build    # package and extension
+pnpm visual   # overlay screenshots against the goldens
+```
+
+Node 22 or newer. To add a rule, create `packages/pomitka/src/rules/<id>.ts`, add it to `RULES` in `src/rules/index.ts`, and write a browser test with failing cases plus the look-alike markup that must pass.
+
+## License
+
+MIT
