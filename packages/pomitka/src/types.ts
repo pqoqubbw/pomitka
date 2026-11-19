@@ -60,6 +60,7 @@ type RuleContext = {
   shadowRootOf: (el: Element) => ShadowRoot | null;
   isOwn: (el: Element) => boolean;
   passthrough: ReadonlySet<Element>;
+  hosts: boolean;
   pass: <T>(key: string, create: () => T) => T;
   slice: <T>(key: string, create: () => T) => T;
 };
@@ -68,6 +69,9 @@ type RuleResult = Finding | Finding[] | null;
 
 type LiveContext = RuleContext & {
   report: (el: Element, rule: string, finding: Finding | null) => void;
+  guard: <A extends unknown[]>(
+    handler: (...args: A) => unknown
+  ) => (...args: A) => void;
 };
 
 type Rule = {

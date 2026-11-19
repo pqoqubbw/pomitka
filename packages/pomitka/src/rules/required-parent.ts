@@ -1,5 +1,5 @@
 import { explicitRole, roleOf } from "../core/aria";
-import { describe } from "../core/dom";
+import { describe, tagOf } from "../core/dom";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -44,7 +44,7 @@ const check = (el: Element): Finding | null => {
 
   for (let node = el.parentElement; node !== null; node = node.parentElement) {
     if (
-      node.localName.includes("-") ||
+      tagOf(node).includes("-") ||
       OPAQUE_TAGS.has(node.localName) ||
       node.getAttribute("aria-busy") === "true"
     ) {

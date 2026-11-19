@@ -1,3 +1,4 @@
+import { tagOf } from "./core/dom";
 import { anonymousId, claim, release } from "./core/registry";
 import type { Entry } from "./core/registry";
 import { createChains } from "./core/source";
@@ -76,8 +77,7 @@ const FLUSHES = new WeakMap<Instance, () => Promise<void>>();
 const flushOf = (instance: Instance): (() => Promise<void>) | undefined =>
   FLUSHES.get(instance);
 
-const isOwnElement = (el: Element): boolean =>
-  el.localName.startsWith(OWN_PREFIX);
+const isOwnElement = (el: Element): boolean => tagOf(el).startsWith(OWN_PREFIX);
 
 const validSelectors = (list: readonly string[]): string[] =>
   list.filter((selector) => {

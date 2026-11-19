@@ -156,54 +156,56 @@ const findings = (
 const watch = (ctx: LiveContext): (() => void) => {
   const input = countInput();
 
-  const judge = async (
-    el: HTMLInputElement,
-    verdict: Verdict,
-    text: string
-  ): Promise<void> => {
-    const group = verdict.split ? splitGroup(el) : [];
-    const others = inputsIn(scopeOf(el)).filter((other) => other !== el);
-    const groupBefore = valuesOf(group);
-    const othersBefore = valuesOf(others);
-    const before = el.value;
-    const seen = input.count();
+  const judge = ctx.guard(
+    async (
+      el: HTMLInputElement,
+      verdict: Verdict,
+      text: string
+    ): Promise<void> => {
+      const group = verdict.split ? splitGroup(el) : [];
+      const others = inputsIn(scopeOf(el)).filter((other) => other !== el);
+      const groupBefore = valuesOf(group);
+      const othersBefore = valuesOf(others);
+      const before = el.value;
+      const seen = input.count();
 
-    await nextFrame();
-    await nextFrame();
-    await wait(AFTER_MS);
+      await nextFrame();
+      await nextFrame();
+      await wait(AFTER_MS);
 
-    if (input.count() !== seen || !el.isConnected) {
-      return;
-    }
+      if (input.count() !== seen || !el.isConnected) {
+        return;
+      }
 
-    if (verdict.split) {
-      const spread = group.some(
-        (box, index) => box !== el && box.value !== groupBefore[index]
+      if (verdict.split) {
+        const spread = group.some(
+          (box, index) => box !== el && box.value !== groupBefore[index]
+        );
+
+        if (text.length > 1 && !spread) {
+          for (const finding of findings(el, verdict, ctx.target === "aaa")) {
+            ctx.report(el, RULE_ID, finding);
+          }
+        }
+
+        return;
+      }
+
+      const elsewhere = others.some(
+        (other, index) =>
+          other.value !== othersBefore[index] && other.value.includes(text)
       );
+      const blocked = el.value === before || el.value === "";
 
-      if (text.length > 1 && !spread) {
+      if (blocked && !elsewhere) {
         for (const finding of findings(el, verdict, ctx.target === "aaa")) {
           ctx.report(el, RULE_ID, finding);
         }
       }
-
-      return;
     }
+  );
 
-    const elsewhere = others.some(
-      (other, index) =>
-        other.value !== othersBefore[index] && other.value.includes(text)
-    );
-    const blocked = el.value === before || el.value === "";
-
-    if (blocked && !elsewhere) {
-      for (const finding of findings(el, verdict, ctx.target === "aaa")) {
-        ctx.report(el, RULE_ID, finding);
-      }
-    }
-  };
-
-  const onPaste = (event: ClipboardEvent): void => {
+  const onPaste = ctx.guard((event: ClipboardEvent): void => {
     const [el] = event.composedPath();
 
     if (
@@ -235,11 +237,11 @@ const watch = (ctx: LiveContext): (() => void) => {
     const fits = text.slice(0, Math.max(0, room));
 
     if (verdict.split) {
-      void judge(el, verdict, text);
+      judge(el, verdict, text);
     } else if (fits !== "" && fits !== selected) {
-      void judge(el, verdict, fits);
+      judge(el, verdict, fits);
     }
-  };
+  });
 
   ctx.doc.addEventListener("paste", onPaste, true);
 

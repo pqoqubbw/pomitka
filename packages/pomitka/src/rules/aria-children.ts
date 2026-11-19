@@ -1,5 +1,5 @@
 import { explicitRole, roleOf } from "../core/aria";
-import { describe, isFocusable, isRendered } from "../core/dom";
+import { describe, isFocusable, isRendered, tagOf } from "../core/dom";
 import { isOwned } from "../core/scope";
 import type {
   Evidence,
@@ -124,7 +124,7 @@ const walk = (
       continue;
     }
 
-    if (child.localName.includes("-")) {
+    if (tagOf(child).includes("-")) {
       found.push({
         reason: "a custom element may expose its own role",
         role: child.localName,

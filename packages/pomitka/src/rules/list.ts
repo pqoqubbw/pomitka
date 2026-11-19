@@ -1,5 +1,5 @@
 import { explicitRole } from "../core/aria";
-import { describe } from "../core/dom";
+import { describe, tagOf } from "../core/dom";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -41,7 +41,7 @@ const checkItem = (el: Element): Finding | null => {
     return null;
   }
 
-  if (parent.localName.includes("-")) {
+  if (tagOf(parent).includes("-")) {
     return {
       data: { kind: "item", problem: `li inside <${parent.localName}>` },
       reason: "a custom element may expose a list role",
@@ -110,7 +110,7 @@ const checkContainer = (el: Element): Finding | null => {
     };
   }
 
-  if (stray.localName.includes("-")) {
+  if (tagOf(stray).includes("-")) {
     return {
       data,
       reason: "a custom element may expose a listitem role",

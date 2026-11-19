@@ -10,10 +10,17 @@ import {
   unpremultiply,
 } from "../core/color";
 import type { ParsedColor, Rgba } from "../core/color";
-import { isAriaHidden, isDisabled, isInvisible, styleOf } from "../core/dom";
+import {
+  isAriaHidden,
+  isDisabled,
+  isInvisible,
+  styleOf,
+  tagOf,
+} from "../core/dom";
 import { leadingNumber } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import { suggestColor } from "../core/suggest";
+import { isTrackedHost } from "../live/focus-style";
 import type {
   Data,
   Evidence,
@@ -25,8 +32,13 @@ import type {
   Target,
 } from "../types";
 
+type Flow = "inline" | "atomic" | "block" | "none";
+
+type Paint = "yes" | "no" | "maybe";
+
 type Layer = {
   bg: Rgba;
+  flow: Flow;
   opacity: number;
   wide: boolean;
   image: string | null;
@@ -37,6 +49,14 @@ type Layer = {
 };
 
 type Canvas = { color: Rgba; unknown: boolean };
+
+type SheetScan = {
+  at: number;
+  first: CSSRule | undefined;
+  last: CSSRule | undefined;
+  length: number;
+  uses: boolean;
+};
 
 type Walked = {
   hidden: boolean;
@@ -76,6 +96,14 @@ const NON_SPACE = /\S/u;
 const NO_REASONS: readonly string[] = [];
 
 const LINE_PSEUDO = /:first-(?:line|letter)/u;
+
+const SHEET_RECHECK_MS = 10_000;
+
+const INLINE_REASON =
+  "an inline background may not reach behind the text in a nested box";
+
+const SEALED_REASON =
+  "the text is slotted into a closed shadow root, so its background can't be read";
 
 const PRIVATE_FIRST = 0xe0_00;
 const PRIVATE_LAST = 0xf8_ff;
@@ -140,6 +168,10 @@ const newColumns = (): Map<Element, boolean> => new Map();
 const newLayers = (): Map<Element, Layer> => new Map();
 
 const newRects = (): Map<Element, DOMRect> => new Map();
+
+const newParents = (): Map<Element, Element | null> => new Map();
+
+const newSealed = (): Set<Element> => new Set();
 
 const columnPaints = (el: Element, ctx: RuleContext): boolean => {
   if (el.localName !== "td" && el.localName !== "th") {
@@ -278,6 +310,31 @@ const nativeReason = (el: Element, style: CSSStyleDeclaration): string | null =>
     ? NATIVE_REASON
     : null;
 
+const flowOf = (display: string): Flow => {
+  if (display === "inline") {
+    return "inline";
+  }
+
+  if (display === "contents") {
+    return "none";
+  }
+
+  return display.startsWith("inline") || display.startsWith("ruby")
+    ? "atomic"
+    : "block";
+};
+
+const paintOf = (layer: Layer, below: Flow): Paint => {
+  if (layer.flow !== "inline" || below === "none" || below === "inline") {
+    return "yes";
+  }
+
+  return below === "block" ? "no" : "maybe";
+};
+
+const flowBelow = (layer: Layer, below: Flow): Flow =>
+  layer.flow === "block" || layer.flow === "atomic" ? layer.flow : below;
+
 const readLayer = (
   el: Element,
   ctx: RuleContext,
@@ -299,6 +356,7 @@ const readLayer = (
     bg: contents ? TRANSPARENT : (parsed?.rgba ?? TRANSPARENT),
     clips: !contents && (overflowX !== "visible" || overflowY !== "visible"),
     contents,
+    flow: flowOf(style.display),
     group: contents ? null : groupReason(style),
     image: contents
       ? null
@@ -410,13 +468,34 @@ const textRectOf = (node: Text): DOMRect => {
   return rect;
 };
 
-const parentOf = (node: Element): Element | null => {
-  const parent = node.parentElement;
+const sealedSlot = (
+  node: Element,
+  parent: Element,
+  ctx: RuleContext
+): HTMLSlotElement | null => {
+  const root = ctx.shadowRootOf(parent);
 
-  if (parent) {
-    return parent;
+  if (root === null || root.mode === "open") {
+    return null;
   }
 
+  const name = node.slot;
+
+  for (const slot of root.querySelectorAll("slot")) {
+    if (slot.name === name) {
+      return slot;
+    }
+  }
+
+  return null;
+};
+
+const isSealed = (parent: Element, ctx: RuleContext): boolean =>
+  parent.shadowRoot === null &&
+  ctx.shadowRootOf(parent) === null &&
+  isTrackedHost(parent);
+
+const hostOf = (node: Element): Element | null => {
   if (node === document.documentElement) {
     return null;
   }
@@ -426,8 +505,78 @@ const parentOf = (node: Element): Element | null => {
   return root instanceof ShadowRoot ? root.host : null;
 };
 
-const chainOf = (el: Element): Element[] => {
+const lightParent = (node: Element): Element | null =>
+  node.parentElement ?? hostOf(node);
+
+const parentOf = (node: Element, ctx?: RuleContext): Element | null => {
+  const slot = node.assignedSlot;
+
+  if (slot) {
+    return slot;
+  }
+
+  const parent = node.parentElement;
+
+  if (parent) {
+    return ctx && parent.shadowRoot === null && tagOf(parent).includes("-")
+      ? (sealedSlot(node, parent, ctx) ?? parent)
+      : parent;
+  }
+
+  return hostOf(node);
+};
+
+const chainInto = (
+  chain: Element[],
+  el: Element,
+  ctx: RuleContext
+): boolean => {
+  if (!ctx.hosts) {
+    for (let node: Element | null = el; node; node = lightParent(node)) {
+      chain.push(node);
+    }
+
+    return false;
+  }
+
+  const parents = ctx.slice("contrast:parents", newParents);
+  const sealed = ctx.slice("contrast:sealed", newSealed);
+  let hidden = false;
+
+  for (let node: Element | null = el; node;) {
+    chain.push(node);
+
+    let next = parents.get(node);
+
+    if (next === undefined) {
+      next = parentOf(node, ctx);
+      parents.set(node, next);
+
+      if (
+        next !== null &&
+        next === node.parentElement &&
+        tagOf(next).includes("-") &&
+        isSealed(next, ctx)
+      ) {
+        sealed.add(node);
+      }
+    }
+
+    hidden ||= sealed.size > 0 && sealed.has(node);
+    node = next;
+  }
+
+  return hidden;
+};
+
+const chainOf = (el: Element, ctx?: RuleContext): Element[] => {
   const chain: Element[] = [];
+
+  if (ctx) {
+    chainInto(chain, el, ctx);
+
+    return chain;
+  }
 
   for (let node: Element | null = el; node; node = parentOf(node)) {
     chain.push(node);
@@ -521,9 +670,56 @@ const isSemiboldLarge = (size: number, weight: number): boolean =>
   weight >= SEMIBOLD_WEIGHT &&
   weight < BOLD_WEIGHT;
 
+const SHEET_SCANS = new WeakMap<CSSStyleSheet, SheetScan>();
+
+const rulesUse = (rules: CSSRuleList, from: number): boolean => {
+  for (let index = from; index < rules.length; index += 1) {
+    if (LINE_PSEUDO.test(rules[index]?.cssText ?? "")) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const scanSheet = (sheet: CSSStyleSheet, rules: CSSRuleList): boolean => {
+  const { length } = rules;
+  const [first] = rules;
+  const last = rules[length - 1];
+  const now = performance.now();
+  const known = SHEET_SCANS.get(sheet);
+  const fresh =
+    known !== undefined &&
+    known.first === first &&
+    now - known.at < SHEET_RECHECK_MS;
+
+  if (fresh && known.length === length && known.last === last) {
+    return known.uses;
+  }
+
+  const grown =
+    fresh &&
+    length > known.length &&
+    known.length > 0 &&
+    rules[known.length - 1] === known.last;
+  const uses = grown
+    ? known.uses || rulesUse(rules, known.length)
+    : rulesUse(rules, 0);
+
+  SHEET_SCANS.set(sheet, {
+    at: grown ? known.at : now,
+    first,
+    last,
+    length,
+    uses,
+  });
+
+  return uses;
+};
+
 const sheetUses = (sheet: CSSStyleSheet): boolean => {
   try {
-    return [...sheet.cssRules].some((rule) => LINE_PSEUDO.test(rule.cssText));
+    return scanSheet(sheet, sheet.cssRules);
   } catch {
     return true;
   }
@@ -607,12 +803,16 @@ const compose = (
   };
   const withoutText: Mix = { a: 0, b: 0, g: 0, r: 0 };
 
+  let below: Flow = "none";
+
   for (const node of chain) {
     const layer = readLayer(node, ctx);
     const flat = node === propagated || node === html;
+    const bg = paintOf(layer, below) === "no" ? TRANSPARENT : layer.bg;
 
-    blend(withText, layer.bg, flat, layer.opacity);
-    blend(withoutText, layer.bg, flat, layer.opacity);
+    below = flowBelow(layer, below);
+    blend(withText, bg, flat, layer.opacity);
+    blend(withoutText, bg, flat, layer.opacity);
   }
 
   const base = premultiply(canvas.color);
@@ -669,12 +869,16 @@ const composeMixes = (
   BACK_MIX.g = 0;
   BACK_MIX.r = 0;
 
+  let below: Flow = "none";
+
   for (const node of chain) {
     const layer = readLayer(node, ctx);
     const flat = node === propagated || node === html;
+    const bg = paintOf(layer, below) === "no" ? TRANSPARENT : layer.bg;
 
-    blend(TEXT_MIX, layer.bg, flat, layer.opacity);
-    blend(BACK_MIX, layer.bg, flat, layer.opacity);
+    below = flowBelow(layer, below);
+    blend(TEXT_MIX, bg, flat, layer.opacity);
+    blend(BACK_MIX, bg, flat, layer.opacity);
   }
 
   finishMix(TEXT_MIX, canvas.color);
@@ -712,6 +916,16 @@ const withReason = (reasons: string[] | null, reason: string): string[] => {
   return list;
 };
 
+const inlineReason = (
+  reasons: string[] | null,
+  layer: Layer,
+  paint: Paint,
+  opaque: boolean
+): string[] | null =>
+  paint === "maybe" && !opaque && (layer.bg.a > 0 || layer.image !== null)
+    ? withReason(reasons, INLINE_REASON)
+    : reasons;
+
 const walkWith = (
   chain: Element[],
   text: TextBox,
@@ -723,9 +937,13 @@ const walkWith = (
   let offscreen = false;
   let opaque = false;
   let wide = false;
+  let below: Flow = "none";
 
   for (const node of chain) {
     const layer = readLayer(node, ctx);
+    const paint = paintOf(layer, below);
+
+    below = flowBelow(layer, below);
 
     if (layer.group !== null) {
       reasons = withReason(reasons, layer.group);
@@ -751,6 +969,12 @@ const walkWith = (
 
         offscreen = true;
       }
+    }
+
+    if (paint !== "yes") {
+      reasons = inlineReason(reasons, layer, paint, opaque);
+
+      continue;
     }
 
     if (opaque || node === html || node === propagated) {
@@ -966,9 +1190,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   text.rect = null;
   chain.length = 0;
 
-  for (let node: Element | null = el; node; node = parentOf(node)) {
-    chain.push(node);
-  }
+  const sealed = chainInto(chain, el, ctx);
 
   readLayer(el, ctx, sample.style);
 
@@ -983,7 +1205,9 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   const need = largeAt(sample.size, sample.style)
     ? threshold.large
     : threshold.normal;
-  const reason = reasonOf(el, sample, walked, canvas, ctx);
+  const reason = sealed
+    ? SEALED_REASON
+    : reasonOf(el, sample, walked, canvas, ctx);
 
   if (reason !== null) {
     return iconFont(sample) || shown(el, text) === null
@@ -1061,7 +1285,7 @@ const confirm = (el: Element, ctx: RuleContext): boolean | null => {
     }
   }
 
-  return overlapFree(el, chainOf(el), textRect, ctx);
+  return overlapFree(el, chainOf(el, ctx), textRect, ctx);
 };
 
 const measured = (issue: Issue): boolean =>

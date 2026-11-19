@@ -108,57 +108,59 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
   };
 
-  const judge = async (dialog: Element, turn: number): Promise<void> => {
-    await wait(0);
-    await nextFrame();
+  const judge = ctx.guard(
+    async (dialog: Element, turn: number): Promise<void> => {
+      await wait(0);
+      await nextFrame();
 
-    if (turn !== presses || dialog.getRootNode() !== document) {
-      return;
+      if (turn !== presses || dialog.getRootNode() !== document) {
+        return;
+      }
+
+      if (!dialog.isConnected || !isModal(dialog)) {
+        clear(dialog);
+
+        return;
+      }
+
+      const active = document.activeElement;
+
+      if (
+        !document.hasFocus() ||
+        !active ||
+        active === document.body ||
+        active === document.documentElement ||
+        ctx.isOwn(active)
+      ) {
+        return;
+      }
+
+      if (dialog.contains(active)) {
+        clear(dialog);
+
+        return;
+      }
+
+      if (isTolerated(active, dialog) || closing(dialog)) {
+        return;
+      }
+
+      const floating = floatingOpen();
+
+      reported.add(dialog);
+
+      ctx.report(dialog, RULE_ID, {
+        data: { dialog: describe(dialog), target: describe(active) },
+        rule: RULE_ID,
+        ...(floating
+          ? { reason: "a floating popup is open and may belong to the dialog" }
+          : {}),
+        tier: floating ? "review" : "certain",
+      });
     }
+  );
 
-    if (!dialog.isConnected || !isModal(dialog)) {
-      clear(dialog);
-
-      return;
-    }
-
-    const active = document.activeElement;
-
-    if (
-      !document.hasFocus() ||
-      !active ||
-      active === document.body ||
-      active === document.documentElement ||
-      ctx.isOwn(active)
-    ) {
-      return;
-    }
-
-    if (dialog.contains(active)) {
-      clear(dialog);
-
-      return;
-    }
-
-    if (isTolerated(active, dialog) || closing(dialog)) {
-      return;
-    }
-
-    const floating = floatingOpen();
-
-    reported.add(dialog);
-
-    ctx.report(dialog, RULE_ID, {
-      data: { dialog: describe(dialog), target: describe(active) },
-      rule: RULE_ID,
-      ...(floating
-        ? { reason: "a floating popup is open and may belong to the dialog" }
-        : {}),
-      tier: floating ? "review" : "certain",
-    });
-  };
-
-  const onKey = (event: KeyboardEvent): void => {
+  const onKey = ctx.guard((event: KeyboardEvent): void => {
     if (event.key !== "Tab" || !event.isTrusted) {
       return;
     }
@@ -169,17 +171,19 @@ const watch = (ctx: LiveContext): (() => void) => {
     const dialog = active ? modalAround(active) : null;
 
     if (dialog && !ctx.isOwn(dialog)) {
-      void judge(dialog, presses);
-    }
-  };
-
-  const observer = new MutationObserver(() => {
-    for (const dialog of reported) {
-      if (!dialog.isConnected || !isModal(dialog)) {
-        clear(dialog);
-      }
+      judge(dialog, presses);
     }
   });
+
+  const observer = new MutationObserver(
+    ctx.guard(() => {
+      for (const dialog of reported) {
+        if (!dialog.isConnected || !isModal(dialog)) {
+          clear(dialog);
+        }
+      }
+    })
+  );
 
   document.addEventListener("keydown", onKey, true);
 

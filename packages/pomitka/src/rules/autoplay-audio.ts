@@ -67,13 +67,13 @@ const watch = (ctx: LiveContext): (() => void) => {
   const touched = new WeakSet<Element>();
   let lastGesture = Number.NEGATIVE_INFINITY;
 
-  const onGesture = (event: Event): void => {
+  const onGesture = ctx.guard((event: Event): void => {
     lastGesture = performance.now();
 
     if (event.target instanceof Element) {
       touched.add(event.target);
     }
-  };
+  });
 
   const userStarted = (el: Media): boolean => {
     if (performance.now() - lastGesture < GESTURE_MS) {
@@ -89,7 +89,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     return false;
   };
 
-  const onPlay = (event: Event): void => {
+  const onPlay = ctx.guard((event: Event): void => {
     const el = event.target;
 
     if (!isMedia(el) || ctx.isOwn(el) || states.has(el)) {
@@ -99,7 +99,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     if (!userStarted(el)) {
       states.set(el, { reported: false, since: performance.now() });
     }
-  };
+  });
 
   const clear = (el: Media, state: State): void => {
     if (state.reported) {
@@ -109,7 +109,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     states.delete(el);
   };
 
-  const tick = (): void => {
+  const tick = ctx.guard((): void => {
     const now = performance.now();
 
     for (const [el, state] of states) {
@@ -142,7 +142,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         });
       }
     }
-  };
+  });
 
   const timer = ctx.win.setInterval(tick, TICK_MS);
 

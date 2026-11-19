@@ -1,3 +1,5 @@
+import { NATIVE_PROMISE } from "../core/native";
+
 type FocusListener = (el: Element) => void;
 
 type KeyboardFocus = { stop: () => void };
@@ -74,7 +76,7 @@ const countInput = (): InputCounter => {
 };
 
 const nextFrame = async (): Promise<void> => {
-  await new Promise<void>((resolve) => {
+  await new NATIVE_PROMISE<void>((resolve) => {
     requestAnimationFrame(() => {
       resolve();
     });
@@ -82,17 +84,17 @@ const nextFrame = async (): Promise<void> => {
 };
 
 const wait = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
+  await new NATIVE_PROMISE<void>((resolve) => {
     setTimeout(resolve, ms);
   });
 };
 
 const settle = async (nodes: readonly Element[]): Promise<boolean> => {
   const running = nodes.flatMap((node) => node.getAnimations());
-  const finished = Promise.allSettled(
+  const finished = NATIVE_PROMISE.allSettled(
     running.map(async (animation) => await animation.finished)
   ).then(() => true);
-  const done = await Promise.race([
+  const done = await NATIVE_PROMISE.race([
     finished,
     wait(SETTLE_CAP_MS).then(() => false),
   ]);

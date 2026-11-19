@@ -96,55 +96,59 @@ const watch = (ctx: LiveContext): (() => void) => {
     return el !== null && !ctx.isOwn(el) && isRendered(el);
   };
 
-  const observer = new MutationObserver((records) => {
-    const count = records.filter(isForeign).length;
+  const observer = new MutationObserver(
+    ctx.guard((records) => {
+      const count = records.filter(isForeign).length;
 
-    if (count > 0) {
-      foreign += count;
-      lastForeign = performance.now();
+      if (count > 0) {
+        foreign += count;
+        lastForeign = performance.now();
+      }
+    })
+  );
+
+  const judge = ctx.guard(
+    async (event: KeyboardEvent, before: Element | null) => {
+      const busy = performance.now() - lastForeign < BUSY_MS;
+      const seen = foreign;
+
+      await wait(EFFECT_MS);
+
+      if (done || !ctx.doc.hasFocus()) {
+        return;
+      }
+
+      foreign += observer.takeRecords().filter(isForeign).length;
+
+      const moved = deepActive(ctx.doc) !== before;
+      const changed = !busy && foreign !== seen;
+
+      if (!event.defaultPrevented && !moved && !changed) {
+        return;
+      }
+
+      const anchor =
+        before && before !== ctx.doc.body && before.isConnected
+          ? before
+          : ctx.doc.documentElement;
+
+      done = true;
+
+      ctx.report(anchor, RULE_ID, {
+        data: {
+          element:
+            anchor === ctx.doc.documentElement ? "the page" : describe(anchor),
+          key: event.key,
+        },
+        reason:
+          "a single character key does something here. check that people can turn it off or remap it, or that it only works while this element has focus",
+        rule: RULE_ID,
+        tier: "review",
+      });
     }
-  });
+  );
 
-  const judge = async (event: KeyboardEvent, before: Element | null) => {
-    const busy = performance.now() - lastForeign < BUSY_MS;
-    const seen = foreign;
-
-    await wait(EFFECT_MS);
-
-    if (done || !ctx.doc.hasFocus()) {
-      return;
-    }
-
-    foreign += observer.takeRecords().filter(isForeign).length;
-
-    const moved = deepActive(ctx.doc) !== before;
-    const changed = !busy && foreign !== seen;
-
-    if (!event.defaultPrevented && !moved && !changed) {
-      return;
-    }
-
-    const anchor =
-      before && before !== ctx.doc.body && before.isConnected
-        ? before
-        : ctx.doc.documentElement;
-
-    done = true;
-
-    ctx.report(anchor, RULE_ID, {
-      data: {
-        element:
-          anchor === ctx.doc.documentElement ? "the page" : describe(anchor),
-        key: event.key,
-      },
-      reason:
-        "a single character key does something here. check that people can turn it off or remap it, or that it only works while this element has focus",
-      rule: RULE_ID,
-      tier: "review",
-    });
-  };
-
-  const onKey = (event: KeyboardEvent): void => {
+  const onKey = ctx.guard((event: KeyboardEvent): void => {
     if (done || !event.isTrusted || !isCharacter(event)) {
       return;
     }
@@ -155,8 +159,8 @@ const watch = (ctx: LiveContext): (() => void) => {
       return;
     }
 
-    void judge(event, active);
-  };
+    judge(event, active);
+  });
 
   observer.observe(ctx.doc, {
     attributes: true,

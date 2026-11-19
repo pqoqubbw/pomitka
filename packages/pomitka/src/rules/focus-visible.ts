@@ -1,3 +1,4 @@
+import { tagOf } from "../core/dom";
 import {
   createTracker,
   hovered,
@@ -29,7 +30,7 @@ const CERTAIN_REASON =
 const isSkipped = (el: Element): boolean =>
   SKIPPED.has(el.localName) ||
   (el instanceof HTMLElement && el.isContentEditable) ||
-  (el.localName.includes("-") && el.shadowRoot !== null);
+  (tagOf(el).includes("-") && el.shadowRoot !== null);
 
 const outside = (entry: Pending): boolean => {
   const active = document.activeElement;
@@ -45,49 +46,51 @@ const watch = (ctx: LiveContext): (() => void) => {
 
   trackHosts();
 
-  const onFocusStart = (event: FocusEvent): void => {
+  const onFocusStart = ctx.guard((event: FocusEvent): void => {
     if (event.target instanceof Element) {
       marks.set(event.target, tracker.mark());
     }
-  };
+  });
 
-  const compare = async (el: Element, entry: Pending): Promise<void> => {
-    const settled = await settle(entry.nodes);
+  const compare = ctx.guard(
+    async (el: Element, entry: Pending): Promise<void> => {
+      const settled = await settle(entry.nodes);
 
-    if (!settled || !el.isConnected || hovered(el) || !outside(entry)) {
-      return;
+      if (!settled || !el.isConnected || hovered(el) || !outside(entry)) {
+        return;
+      }
+
+      const unchanged = same(entry.focused, snapshot(entry.nodes));
+      const calm = tracker.calmSince(entry.mark);
+
+      if (!unchanged) {
+        ctx.report(el, RULE_ID, null);
+
+        return;
+      }
+
+      const certain = entry.provable && calm;
+
+      ctx.report(
+        el,
+        RULE_ID,
+        certain
+          ? { reason: CERTAIN_REASON, rule: RULE_ID, tier: "certain" }
+          : { reason: REVIEW_REASON, rule: RULE_ID, tier: "review" }
+      );
     }
+  );
 
-    const unchanged = same(entry.focused, snapshot(entry.nodes));
-    const calm = tracker.calmSince(entry.mark);
-
-    if (!unchanged) {
-      ctx.report(el, RULE_ID, null);
-
-      return;
-    }
-
-    const certain = entry.provable && calm;
-
-    ctx.report(
-      el,
-      RULE_ID,
-      certain
-        ? { reason: CERTAIN_REASON, rule: RULE_ID, tier: "certain" }
-        : { reason: REVIEW_REASON, rule: RULE_ID, tier: "review" }
-    );
-  };
-
-  const flushBlurred = (): void => {
+  const flushBlurred = ctx.guard((): void => {
     for (const [el, entry] of blurred) {
       if (outside(entry)) {
         blurred.delete(el);
-        void compare(el, entry);
+        compare(el, entry);
       }
     }
-  };
+  });
 
-  const onBlur = (event: FocusEvent): void => {
+  const onBlur = ctx.guard((event: FocusEvent): void => {
     const { target } = event;
     const entry = target instanceof Element ? focused.get(target) : undefined;
 
@@ -95,13 +98,13 @@ const watch = (ctx: LiveContext): (() => void) => {
       focused.delete(target);
       blurred.set(target, entry);
     }
-  };
+  });
 
-  const onFocus = (): void => {
+  const onFocus = ctx.guard((): void => {
     flushBlurred();
-  };
+  });
 
-  const inspect = async (el: Element): Promise<void> => {
+  const inspect = ctx.guard(async (el: Element): Promise<void> => {
     const nodes = nodesAround(el);
     const mark = marks.get(el) ?? tracker.mark();
     const settled = await settle(nodes);
@@ -114,13 +117,16 @@ const watch = (ctx: LiveContext): (() => void) => {
         provable: provable(el, nodes, ctx.isOwn, ctx.shadowRootOf),
       });
     }
-  };
-
-  const keyboard = onKeyboardFocus(ctx.isOwn, (el) => {
-    if (!isSkipped(el)) {
-      void inspect(el);
-    }
   });
+
+  const keyboard = onKeyboardFocus(
+    ctx.isOwn,
+    ctx.guard((el) => {
+      if (!isSkipped(el)) {
+        inspect(el);
+      }
+    })
+  );
 
   document.addEventListener("focus", onFocusStart, true);
   document.addEventListener("focusout", onBlur, true);

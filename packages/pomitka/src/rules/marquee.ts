@@ -179,7 +179,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   let delay = TICK_MS;
   let timer = 0;
 
-  const tick = (): void => {
+  const tick = ctx.guard((): void => {
     const now = performance.now();
 
     for (const el of states.keys()) {
@@ -197,7 +197,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     delay = states.size > 0 ? TICK_MS : Math.min(delay * 2, IDLE_MAX_MS);
 
     timer = ctx.win.setTimeout(tick, delay);
-  };
+  });
 
   tick();
 

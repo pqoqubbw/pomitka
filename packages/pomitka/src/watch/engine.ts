@@ -1,6 +1,7 @@
 import { accessibleName } from "../core/accname";
-import { isRendered, styleOf, textOf } from "../core/dom";
+import { isRendered, styleOf, tagOf, textOf } from "../core/dom";
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
+import { NATIVE_PROMISE } from "../core/native";
 import { createSlicer, nextFrame } from "../core/schedule";
 import type {
   Change,
@@ -174,7 +175,7 @@ const SKIPPED_OPTIONS = {
 const CHANGED_REASON = "the page changed while it was measured";
 
 const wait = async (ms: number): Promise<void> => {
-  await new Promise((resolve) => {
+  await new NATIVE_PROMISE((resolve) => {
     setTimeout(resolve, ms);
   });
 };
@@ -500,6 +501,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const ids = new WeakMap<Element, number>();
   const watchedShadows = new WeakSet<ShadowRoot>();
   const bareHosts = new Set<Element>();
+  let hostsSeen = false;
   const waitingHosts = new Map<string, Set<Element>>();
   let hostTimer = 0;
   let hostDelay = HOST_CHECK_MS;
@@ -570,6 +572,9 @@ const createEngine = (options: EngineOptions): Engine => {
   const ctx: RuleContext = {
     byId: (el, id) => byIdIn(el, id),
     doc,
+    get hosts() {
+      return hostsSeen;
+    },
     isOwn: (el) => isOwn(el),
     pass: memoIn(passMemo),
     passthrough,
@@ -607,10 +612,62 @@ const createEngine = (options: EngineOptions): Engine => {
     schedule();
   };
 
-  const liveCtx: LiveContext = Object.assign(
-    Object.create(ctx) as RuleContext,
-    { report }
-  );
+  const breakLive = (id: string, error: unknown): void => {
+    if (broken.has(id)) {
+      return;
+    }
+
+    broken.add(id);
+
+    const stopLive = liveStops.get(id);
+
+    liveStops.delete(id);
+
+    try {
+      stopLive?.();
+    } catch (stopError) {
+      fail(`pomitka: rule ${id} could not stop`, stopError, id);
+    }
+
+    fail(
+      `pomitka: rule ${id} failed and is turned off until reload`,
+      error,
+      id
+    );
+  };
+
+  const awaitLive = async (id: string, result: Promise<unknown>) => {
+    try {
+      await result;
+    } catch (error) {
+      breakLive(id, error);
+    }
+  };
+
+  const guardOf =
+    (id: string): LiveContext["guard"] =>
+    (handler) =>
+    (...args) => {
+      if (broken.has(id) || stopped) {
+        return;
+      }
+
+      try {
+        const result = handler(...args);
+
+        if (result instanceof NATIVE_PROMISE) {
+          void awaitLive(id, result);
+        }
+      } catch (error) {
+        breakLive(id, error);
+      }
+    };
+
+  const liveCtxOf = (id: string): LiveContext =>
+    Object.assign(Object.create(ctx) as RuleContext, {
+      guard: guardOf(id),
+      report,
+    });
 
   const applyLive = (draft: Draft): void => {
     for (const [key, { el, finding }] of liveUpdates) {
@@ -791,7 +848,13 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     try {
-      return options.shadowRootOf ? options.shadowRootOf(el) : el.shadowRoot;
+      const shadow = options.shadowRootOf
+        ? options.shadowRootOf(el)
+        : el.shadowRoot;
+
+      hostsSeen ||= shadow !== null;
+
+      return shadow;
     } catch {
       return null;
     }
@@ -970,7 +1033,7 @@ const createEngine = (options: EngineOptions): Engine => {
         bareHosts.delete(node);
         watchShadow(shadow);
         yield* walkScope(shadow, seen);
-      } else if (node.localName.includes("-") && !isOwn(node)) {
+      } else if (tagOf(node).includes("-") && !isOwn(node)) {
         addBareHost(node);
       }
 
@@ -1253,8 +1316,7 @@ const createEngine = (options: EngineOptions): Engine => {
     work: PassWork,
     restyleOnly: boolean
   ): void => {
-    const rendered =
-      el.isConnected && !SKIP.has(el.localName) && isRendered(el);
+    const rendered = el.isConnected && !SKIP.has(tagOf(el)) && isRendered(el);
     const flipped = rendered !== renderedBefore.has(el);
     const restyled = restyleOnly && !flipped;
     const only = restyled ? work.styleRules : null;
@@ -1402,6 +1464,12 @@ const createEngine = (options: EngineOptions): Engine => {
     return true;
   };
 
+  const noteHost = (el: Element): void => {
+    if (!hostsSeen) {
+      hostsSeen = el.shadowRoot !== null || tagOf(el).includes("-");
+    }
+  };
+
   const nearViewport = function* nearViewport(
     from: Element
   ): Generator<Element | null> {
@@ -1423,6 +1491,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
       frame.next = el.nextElementSibling;
       budget -= 1;
+      noteHost(el);
 
       if (ignored(el)) {
         yield null;
@@ -2873,7 +2942,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
       if (rule.watch && !liveStops.has(id) && !broken.has(id)) {
         try {
-          liveStops.set(id, rule.watch(liveCtx));
+          liveStops.set(id, rule.watch(liveCtxOf(id)));
         } catch (error) {
           broken.add(id);
 
@@ -2992,7 +3061,9 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const addBareHost = (host: Element): void => {
-    const name = host.localName;
+    hostsSeen = true;
+
+    const name = tagOf(host);
     const registry = win.customElements as CustomElementRegistry | undefined;
 
     if (registry === undefined || registry.get(name) !== undefined) {
@@ -3120,7 +3191,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const rest = async (ms: number): Promise<void> => {
-    await new Promise<void>((resolve) => {
+    await new NATIVE_PROMISE<void>((resolve) => {
       let restTimer = 0;
 
       const done = (): void => {

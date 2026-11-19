@@ -1,9 +1,12 @@
+import { tagOf } from "../core/dom";
+import { microtask } from "../core/native";
 import type { Instance } from "../instance";
 import { headlineOf, valueOf } from "../report/describe";
 import type { Change, Issue } from "../types";
 import { precedes } from "../watch/store";
 import { createOverlay } from "./overlay";
 import type { Shown } from "./overlay";
+import { REPLAY_BLOCK } from "./replay";
 
 const OWN_PREFIX = "pomitka";
 const FRESH_MS = 1400;
@@ -23,11 +26,12 @@ const HOST_STYLE =
   "position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;color-scheme:light dark;";
 
 const isOwnTarget = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.localName.startsWith(OWN_PREFIX);
+  target instanceof Element && tagOf(target).startsWith(OWN_PREFIX);
 
 const mountHost = (mark: string): { host: HTMLElement; shadow: ShadowRoot } => {
   const host = document.createElement("pomitka-root");
 
+  host.className = REPLAY_BLOCK;
   host.dataset.pomitka = mark;
   host.setAttribute("popover", "manual");
   host.style.cssText = HOST_STYLE;
@@ -308,7 +312,7 @@ const attachOverlay = (instance: Instance): (() => void) => {
   };
 
   const lift = (): void => {
-    queueMicrotask(() => {
+    microtask(() => {
       if (host.isConnected) {
         host.hidePopover();
         host.showPopover();
