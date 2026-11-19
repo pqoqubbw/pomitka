@@ -11,7 +11,7 @@ pomitka checks the running app in headless Chrome and reports problems in two ti
 
 When the user says "look at this page", "the page I'm on" or similar, and the app mounts `<Pomitka />` or calls `start()`, run `npx --no-install pomitka now`. It reads the findings from that browser tab, signed in or not, and prints them in the same format as `check`, after a line with the tab's URL and a `rev` number. Fix the source, then run `npx --no-install pomitka now --after <rev>`: it waits until the tab has checked your change and prints `fixed`, `new` and `still` counts. Repeat until it exits 0.
 
-If it says it can't find a tab, ask the user to click into the tab once. After that first connection the tab finds pomitka by itself. Use `check` for pages nobody has open, and in CI.
+In a Vite project, make sure `pomitka()` from `pomitka/vite` is in the config's `plugins`; then the tab reaches pomitka over the dev server. If it says it can't find a tab, ask the user to click into the tab once. After that first connection the tab finds pomitka by itself. Use `check` for pages nobody has open, and in CI.
 
 ## Loop
 

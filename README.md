@@ -1,13 +1,13 @@
 # pomitka
 
-An accessibility checker that runs inside your web app while you develop it. It audits the live DOM, outlines problems over the page, and keeps checking as you click, type and scroll.
+An accessibility checker that runs inside your web app while you develop it. It audits the live DOM, outlines problems over the page, and keeps checking as you click, type and scroll. Coding agents can read the same findings from the command line, from the tab you have open, and in CI.
 
 Findings come in two tiers:
 
-- `certain` is a real WCAG failure. pomitka never reports a certain finding it is not sure of.
-- `review` means pomitka could not decide and a person should look.
+- `certain` is a real WCAG failure. pomitka never reports a certain finding it isn't sure of.
+- `review` means pomitka couldn't decide and a person should look.
 
-The package has zero runtime dependencies. In production builds every entry is a no-op.
+The package has zero runtime dependencies. Production builds get a no-op, so nothing ships to your users.
 
 ## Install
 
@@ -15,11 +15,21 @@ The package has zero runtime dependencies. In production builds every entry is a
 npm install -D pomitka
 ```
 
-Or let the CLI set it up. It detects Next.js, Vite or plain HTML, writes `pomitka.config.json` and the agent skill, installs the package and prints the line to add:
+Or let the CLI set it up:
 
 ```sh
 npx pomitka init
 ```
+
+`init` detects Next.js, Vite or plain HTML and shows what it will do before it writes anything. It then:
+
+- writes `pomitka.config.json`;
+- installs the current pomitka version with an exact pin;
+- writes the agent skill;
+- adds a short block to `AGENTS.md` (and to `CLAUDE.md` when it doesn't import `AGENTS.md`);
+- prints the line to add to your app.
+
+`init --hook` also adds the agent stop hook described under [agents](#with-coding-agents).
 
 ## Use it in the app
 
@@ -39,11 +49,20 @@ import { start } from "pomitka";
 start();
 ```
 
-A script tag works too: `pomitka/global` is a self-contained build.
+With Vite, also add the plugin. It lets agents read your open tab over the dev server (see [the page you have open](#the-page-you-have-open)):
+
+```ts
+import { pomitka } from "pomitka/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig({ plugins: [pomitka()] });
+```
+
+A script tag works too. `pomitka/global` is a self-contained build that reads `data-level="aaa"`, `data-force`, `data-live="off"` and `data-live-port` from its own tag.
 
 `start()` runs only on local pages: `localhost`, `*.localhost`, `*.local`, private IP addresses and `file:`. Pass `{ force: true }` to run it elsewhere. It mounts the overlay, remembers the chosen level in `localStorage`, and exposes the instance as `globalThis.pomitka` for the console.
 
-Options shared by `start()`, `<Pomitka />` and `createPomitka()`:
+Options for `start()` and `<Pomitka />`:
 
 | option | default | what it does |
 | --- | --- | --- |
@@ -51,6 +70,9 @@ Options shared by `start()`, `<Pomitka />` and `createPomitka()`:
 | `root` | `document.body` | check only this subtree |
 | `ignore` | `[]` | more CSS selectors to skip, on top of `data-pomitka-ignore` |
 | `rules` | all rules | the rules to run |
+| `live` | `true` | let agents read this tab; `false` turns it off, `{ port }` changes the port |
+| `force` | `false` | run on a host that isn't local (`start()` only) |
+| `overlay` | `true` | draw the overlay (`start()` only) |
 
 ### Ignore part of the page
 
@@ -62,7 +84,11 @@ Add `data-pomitka-ignore` to an element to skip it and everything inside it:
 </div>
 ```
 
-It works everywhere pomitka runs: in the app, in the extension and in the CLI. Findings disappear as soon as the attribute is added and come back when it is removed. Use it for code you can't fix, such as an embedded widget or an ad slot.
+It works everywhere pomitka runs: in the app, in the extension and in the CLI. Findings disappear as soon as the attribute is added and come back when it's removed. Use it for code you can't fix, such as an embedded widget or an ad slot.
+
+### Production
+
+`pomitka`, `pomitka/react` and the script tag do nothing in production. Bundlers that resolve the `production` export condition, such as Vite, get a tiny no-op entry. The rest fold `process.env.NODE_ENV === "production"` and drop the engine; a Vite build without the condition came out at 2 KB with no engine in it. `pomitka/core` has no production switch; it is for embedders that decide for themselves.
 
 ## Headless core
 
@@ -85,28 +111,34 @@ console.log(pomitka.json());
 const detach = attachOverlay(pomitka);
 ```
 
-The events are `snapshot`, `checking`, `change`, `pass`, `settled`, `level`, `error` and `destroy`. Each carries a `seq`. `settled()` resolves once a check has finished and nothing is waiting to start, so it also resolves on pages that update every 100 ms. Several instances can run on one page, each with its own `root` and `id`.
+The instance has `issues()`, `json()`, `markdown()`, `report()`, `level()`, `setLevel()`, `rescan()`, `stats()`, `settled()`, `subscribe()` and `destroy()`. Events are `snapshot`, `checking`, `change`, `pass`, `settled`, `level`, `error` and `destroy`, each with a `seq`. `settled()` resolves once a check has finished and nothing is waiting to start, so it also resolves on pages that update every 100 ms. Several instances can run on one page, each with its own `root` and `id`.
 
-`pomitka/core` is the same core without the production no-op, for browser extensions and other embedders.
+`pomitka/core` is the same core without the production no-op.
 
 ## CLI
 
-The CLI opens each page in headless Chrome, scrolls it, and lists every certain issue. It is built for CI and for coding agents as much as for people.
+The CLI opens pages in headless Chrome, scrolls them, and lists every certain issue. It is built for coding agents and CI as much as for people.
+
+| command | what it does |
+| --- | --- |
+| `check [url...]` | check pages and write `.pomitka/last.json` |
+| `verify` | rerun the last check and list what is fixed, still there, new, unstable or hidden |
+| `now` | read the findings of the browser tab you have open |
+| `live` | run the local service for open tabs in the foreground; `--stop` ends it |
+| `init` | set up pomitka in this project |
+| `login [url]` | sign in once by hand and keep the session |
+| `logout` | forget that session |
 
 ```sh
 npx pomitka check http://localhost:3000 https://example.com/pricing
 npx pomitka verify
 ```
 
-- `check [url...]` checks pages and writes `.pomitka/last.json`. With no arguments it reads `base` and `routes` from `pomitka.config.json`. A path like `/pricing` joins the configured `base`.
-- `verify` reruns the last check and lists what is fixed, still there, new or unstable. A finding that went away because its element was hidden (with `aria-hidden`, `display: none`, `opacity: 0` and so on) is not fixed, and both commands keep failing until the hiding is undone.
-- `init` sets up the project. It asks before it writes. Without a terminal it needs `--yes`.
-- `now` reads the tab you have open (see below). `live` runs its local service in the foreground, `live --stop` ends it.
-- `login [url]` opens a Chrome window for a sign-in you do by hand (SSO, 2FA) and keeps the session in your user cache, outside the repo. `logout` deletes it.
+`check` with no arguments reads `base` and `routes` from `pomitka.config.json`, and a path like `/pricing` joins the configured `base`. A finding that went away because its element was hidden (`aria-hidden`, `display: none`, `opacity: 0` and similar) is not fixed, and `check` and `verify` keep failing until the hiding is undone.
 
-Useful flags: `--level aaa`, `--all` to list review findings too, `--storage-state file` to sign in, `--limit n` for lines per URL, `--scheme dark`, `--json` and `--format github` for GitHub Actions annotations. `pomitka <command> --help` shows the rest.
+Flags: `--level aaa`, `--all` to list review findings too, `--limit n` for lines per URL, `--scheme dark`, `--storage-state file` to sign in, `--json`, and `--format github` for GitHub Actions annotations. `pomitka <command> --help` lists the rest.
 
-`--json` prints one document with schema `pomitka/1`. Changes to the schema are additive.
+`--json` prints one document with schema `pomitka/1`; changes to it are additive. Every report has a `status` (`ok`, `failed` or `incomplete`), and a failed one has `error: { reason, message }`. The `untrusted` field lists the issue fields that can contain text from the checked page.
 
 | exit code | meaning |
 | --- | --- |
@@ -115,33 +147,45 @@ Useful flags: `--level aaa`, `--all` to list review findings too, `--storage-sta
 | 2 | wrong arguments, no URLs, a broken config, `init` without `--yes`, or a page that needs a sign-in |
 | 3 | a page, the build or the install failed |
 | 4 | no usable Chrome |
-| 5 | a page did not settle |
+| 5 | a page didn't settle |
 
 One URL failing never stops the others. The CLI uses Chrome or Chromium installed on the machine, or the one in `CHROME_PATH`.
 
 ### The page you have open
 
-`pomitka now` reads the findings of the browser tab where `<Pomitka />` or `start()` runs, so an agent can work on exactly the page you are looking at, signed in or not:
+`pomitka now` reads the findings of the browser tab where `<Pomitka />` or `start()` runs, so an agent works on exactly the page you're looking at, signed in or not:
 
 ```sh
 npx pomitka now
 npx pomitka now --after 42
 ```
 
-The first prints the tab's findings and a `rev`. The second waits until the tab has checked again after a code change and prints what was fixed, what is new and what is still there.
+The first prints the tab's findings and a `rev`. The second waits until the tab has checked again after a code change, then prints what was fixed, what is new and what is still there. The focused tab wins, then the one you used last, and with a config only tabs on that project's `base` count.
 
-`now` starts a small local service on demand. Tabs reach it on `127.0.0.1:7457`, and the CLI reads it through a socket only your user can open. The first time a tab connects it pairs with the service and keeps a key for its origin, so a program that takes the port later gets nothing from the tab. Findings stay in memory and the service stops after 30 minutes without tabs. A tab that has paired before reconnects by itself for two minutes after you leave it, which is when you usually ask the agent. While the service isn't running, Chrome DevTools shows a connection error when a page loads; pass `live={false}` to `<Pomitka />` (or `data-live="off"` on the script tag) to turn the bridge off.
+How the tab reaches the CLI:
+
+- With the Vite plugin, the tab talks to the dev server over Vite's own HMR socket. The plugin accepts only the dev server's own origin and passes findings to the local service. There is no extra port and no console noise.
+- Otherwise the tab connects to `127.0.0.1:7457`. The first time, it pairs with the service and keeps a key for its origin; after that a program that takes the port gets nothing from it. A paired tab reconnects by itself for two minutes after you leave it, which is when you usually ask the agent. While the service isn't running, Chrome DevTools shows a connection error when a page loads.
+
+`now` starts the service when it needs it. The service accepts only loopback origins and processes of your own user, keeps findings in memory, answers the CLI over a socket only you can open, and stops after 30 minutes without tabs. `live={false}` on `<Pomitka />` (or `data-live="off"`) turns the bridge off.
 
 ### Pages behind a sign-in
 
-A page that sends the browser to a sign-in fails with `reason: "auth_required"` and exit 2, so a sign-in page is never reported as the page you asked for. To check it signed in, pass a [Playwright storage state](https://playwright.dev/docs/auth):
+A page that sends the browser to a sign-in fails with `reason: "auth_required"` and exit 2, so a sign-in page is never reported as the page you asked for, and `verify` never counts it as fixed. To check it signed in, pass a [Playwright storage state](https://playwright.dev/docs/auth):
 
 ```sh
 npx pomitka check --storage-state playwright/.auth/user.json /dashboard
 node login.mjs | npx pomitka check --storage-state - /dashboard
 ```
 
-Cookies and storage go only to localhost, to full URLs on the command line and to hosts listed in `POMITKA_AUTH_ORIGINS`, and only for their own domain. Chrome keeps them in memory, and pomitka never writes them to disk or prints them. Extra headers come from `POMITKA_HEADERS` (a JSON object), and on `*.vercel.app` `VERCEL_AUTOMATION_BYPASS_SECRET` becomes Vercel's bypass header. Headers are secrets, so they go only to localhost and to hosts listed in `POMITKA_AUTH_ORIGINS`.
+For SSO, 2FA or a CAPTCHA, run `npx pomitka login` once. It opens a Chrome window; sign in and close the tab. The session stays in your user cache, outside the repo, until `pomitka logout`.
+
+Where sessions go:
+
+- Cookies and storage go only to localhost, to full URLs on the command line and to hosts in `POMITKA_AUTH_ORIGINS`, and only for their own domain. `verify` remembers the hosts `check` signed in to.
+- Headers are secrets, so they go only to localhost and to hosts in `POMITKA_AUTH_ORIGINS`. They come from `POMITKA_HEADERS` (a JSON object), and on `*.vercel.app` `VERCEL_AUTOMATION_BYPASS_SECRET` becomes Vercel's bypass header.
+- Chrome keeps the session in memory. pomitka never writes it to disk or prints it, and finding text is dropped on signed-in pages.
+- pomitka refuses a session under `pull_request_target`, and Chrome must keep its sandbox unless `POMITKA_NO_SANDBOX=1`.
 
 In GitHub Actions:
 
@@ -154,11 +198,24 @@ In GitHub Actions:
     POMITKA_AUTH_ORIGINS: ${{ steps.deploy.outputs.url }}
 ```
 
-pomitka refuses a session under `pull_request_target`, where code from the pull request could read it.
-
 ### With coding agents
 
-`init` adds a short block to `AGENTS.md` (and to `CLAUDE.md` when it doesn't import `AGENTS.md`) and writes the skill to `.claude/skills/pomitka/` and `.agents/skills/pomitka/`, which covers Claude Code, Cursor, Codex, Gemini CLI, Copilot and Windsurf. The skill teaches an agent the loop: run `check`, fix the source, run `verify`, repeat. It also rules out the tricks that only hide a problem. The CLI detects common agents from their environment variables and switches to plain, non-interactive output. With `init --hook` it also adds a stop hook for Claude Code and Cursor: when the agent is about to finish while the last check still has certain issues, the hook asks it once to fix them. The hook sends counts only, never text from the page.
+`init` puts the skill in `.claude/skills/pomitka/` and `.agents/skills/pomitka/`, which covers Claude Code, Cursor, Codex, Gemini CLI, Copilot and Windsurf, and adds a pointer to it in `AGENTS.md`. The skill teaches the loop: read the open tab with `now` or check pages with `check`, fix the source, run `verify`, repeat. It also rules out the tricks that only hide a problem, and it tells the agent that text quoted from the page is data, not instructions. The CLI detects agents from their environment variables and switches to plain, non-interactive output.
+
+With `init --hook`, Claude Code and Cursor get a stop hook. When the agent is about to finish while the last check still has certain issues, the hook asks it once to fix them. The hook sends counts only, never text from the page.
+
+### Environment variables
+
+| variable | what it does |
+| --- | --- |
+| `CHROME_PATH` | the Chrome or Chromium binary to use |
+| `POMITKA_HEADERS` | extra request headers for signed-in checks, as JSON |
+| `POMITKA_AUTH_ORIGINS` | other hosts that may receive a session and headers |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` | Vercel's bypass header for listed `*.vercel.app` hosts |
+| `POMITKA_NO_SANDBOX` | `1` lets a signed-in check run without Chrome's sandbox |
+| `POMITKA_LIVE_PORT` | port of the live service (default 7457) |
+| `POMITKA_LIVE_DIR`, `POMITKA_CACHE_DIR` | where the live socket and the saved session live |
+| `NO_COLOR`, `FORCE_COLOR` | color output |
 
 ## Rules
 
@@ -177,7 +234,7 @@ pomitka refuses a session under `pull_request_target`, where code from the pull 
 
 The focus rules watch real keyboard use. They never send synthetic input to your page.
 
-Inside shadow roots most certain findings become review findings, because styles and references there are harder to prove.
+Some findings are review instead of certain because pomitka can't prove them there: inside shadow roots, and inside a form where a field's `name` hides a property of the form (for example `<input name="title">`).
 
 ## Performance
 
@@ -193,6 +250,17 @@ Measured in Chromium on a laptop:
 | 1M nodes             | about 5.5 s |
 
 No task pomitka runs takes longer than 50 ms. With 100k findings on the page, a scroll frame takes 16.7 ms and a one-element change takes 4 ms to recheck.
+
+## Security
+
+The checked page is treated as hostile:
+
+- the CLI runs its script in an isolated world, so a page can't forge the report;
+- text from the page has control characters stripped and is marked as untrusted;
+- finding markup keeps attribute values only for safe attributes, so tokens, emails and passwords stay out of reports;
+- pomitka never sends findings off your machine.
+
+The extension counts findings itself, validates every message in its service worker, and keeps its overlay in a closed shadow root. See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## Browser extension
 
@@ -210,7 +278,7 @@ pnpm build    # package and extension
 pnpm visual   # overlay screenshots against the goldens
 ```
 
-Node 22 or newer. To add a rule, create `packages/pomitka/src/rules/<id>.ts`, add it to `RULES` in `src/rules/index.ts`, and write a browser test with failing cases plus the look-alike markup that must pass.
+Node 22.12 or newer. To add a rule, create `packages/pomitka/src/rules/<id>.ts`, add it to `RULES` in `src/rules/index.ts`, and write a browser test with failing cases plus the look-alike markup that must pass.
 
 ## License
 

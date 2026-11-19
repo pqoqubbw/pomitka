@@ -481,6 +481,15 @@ const indent = (text: string): string =>
     .join("\n");
 
 const notesOf = (plan: Plan): string[] => {
+  if (plan.framework === "vite") {
+    return [
+      "add pomitka() from pomitka/vite to the plugins in your vite config,",
+      "so agents can read the tab you have open over the dev server.",
+      "it renders nothing in production builds.",
+      "start the dev server before you check.",
+    ];
+  }
+
   if (plan.framework !== "plain") {
     return [
       "it renders nothing in production builds.",
