@@ -61,6 +61,13 @@ export default defineConfig({
       rules: { "eslint/no-await-in-loop": "off", "promise/avoid-new": "off" },
     },
     {
+      files: ["packages/pomitka/src/live/hot.ts"],
+      rules: {
+        "eslint/prefer-destructuring": "off",
+        "typescript/no-unsafe-type-assertion": "off",
+      },
+    },
+    {
       files: ["packages/pomitka/src/cli/live/frames.ts"],
       rules: { "eslint/no-bitwise": "off" },
     },
@@ -95,6 +102,7 @@ export default defineConfig({
         "packages/*/test/helpers.ts",
         "packages/*/test/cli.integration.test.ts",
         "packages/*/test/live.integration.test.ts",
+        "packages/*/test/live-vite.integration.test.ts",
       ],
       rules: {
         "eslint/no-await-in-loop": "off",

@@ -66,6 +66,7 @@ type Query = {
 };
 
 type Session = {
+  trusted: boolean;
   origin: string;
   send: (message: unknown) => void;
   nonce: string;
@@ -76,6 +77,7 @@ type Session = {
 
 type Hub = {
   open: (origin: string, send: (message: unknown) => void) => Session;
+  relay: (origin: string, send: (message: unknown) => void) => Session;
   message: (session: Session, message: unknown) => boolean;
   closed: (session: Session) => void;
   query: (query: Query) => Promise<Answer>;
@@ -309,10 +311,11 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
 
     if (
       key === null ||
-      !sameMac(
-        message.mac,
-        macOf(key, `tab|${session.nonce}|${session.tabNonce}`)
-      ) ||
+      (!session.trusted &&
+        !sameMac(
+          message.mac,
+          macOf(key, `tab|${session.nonce}|${session.tabNonce}`)
+        )) ||
       typeof message.tabId !== "string" ||
       typeof message.loadId !== "string" ||
       typeof message.url !== "string"
@@ -490,8 +493,18 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
       send,
       tab: null,
       tabNonce: "",
+      trusted: false,
     }),
     query,
+    relay: (origin, send) => ({
+      key: "relay",
+      nonce: "",
+      origin,
+      send,
+      tab: null,
+      tabNonce: "",
+      trusted: true,
+    }),
     sweep,
     wake,
   };

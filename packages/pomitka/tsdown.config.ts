@@ -17,6 +17,7 @@ const config = defineConfig([
     unbundle: true,
   },
   {
+    define: { "import.meta.hot": "undefined" },
     entry: { pomitka: "src/hosts/global.ts" },
     format: "iife",
     minify: true,
@@ -28,6 +29,15 @@ const config = defineConfig([
     globalName: "pomitkaChain",
     minify: true,
     platform: "browser",
+  },
+  {
+    clean: false,
+    dts: true,
+    entry: { vite: "src/vite.ts" },
+    format: "esm",
+    outExtensions: () => ({ dts: ".d.ts", js: ".js" }),
+    platform: "node",
+    sourcemap: false,
   },
   {
     banner: "#!/usr/bin/env node",

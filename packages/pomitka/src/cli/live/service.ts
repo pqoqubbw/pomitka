@@ -44,6 +44,7 @@ const READ_LIMIT = 65_536;
 const DEFAULT_WAIT_MS = 8000;
 const MAX_WAIT_MS = 120_000;
 const FRAME_SLACK = 16;
+const MAX_ID = 64;
 
 const LOOPBACK =
   /^https?:\/\/(?:localhost|[\w-]+(?:\.[\w-]+)*\.localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/u;
@@ -189,6 +190,77 @@ const handshake = (key: string): string =>
 
 const BAD_REQUEST = `${JSON.stringify({ ok: false, reason: "bad_request", tabs: [] })}\n`;
 
+const isRelay = (line: string): boolean => {
+  const command = parseJson(line);
+
+  return (
+    isRecord(command) &&
+    command.cmd === "relay" &&
+    typeof command.origin === "string" &&
+    LOOPBACK.test(command.origin)
+  );
+};
+
+const openRelay = (
+  hub: Hub,
+  socket: Socket,
+  first: string
+): ((line: string) => void) => {
+  const command = parseJson(first);
+  const origin =
+    isRecord(command) && typeof command.origin === "string"
+      ? command.origin
+      : "";
+  const sessions = new Map<string, ReturnType<Hub["relay"]>>();
+
+  socket.on("close", () => {
+    for (const session of sessions.values()) {
+      hub.closed(session);
+    }
+  });
+
+  return (line) => {
+    const value = parseJson(line);
+
+    if (
+      !isRecord(value) ||
+      typeof value.tabId !== "string" ||
+      value.tabId.length > MAX_ID ||
+      !isRecord(value.message)
+    ) {
+      return;
+    }
+
+    const { tabId } = value;
+    let session = sessions.get(tabId);
+
+    if (value.message.t === "gone") {
+      if (session !== undefined) {
+        hub.closed(session);
+        sessions.delete(tabId);
+      }
+
+      return;
+    }
+
+    if (session === undefined) {
+      if (sessions.size >= MAX_TABS) {
+        return;
+      }
+
+      session = hub.relay(origin, (message) => {
+        if (!socket.destroyed) {
+          socket.write(`${JSON.stringify({ message, tabId })}\n`);
+        }
+      });
+
+      sessions.set(tabId, session);
+    }
+
+    hub.message(session, { ...value.message, tabId });
+  };
+};
+
 const startService = async (options: ServiceOptions): Promise<Service> => {
   const { dir, port } = options;
 
@@ -201,6 +273,7 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
     saveKeys(keysPath, keys);
   });
   const sockets = new Set<Socket>();
+  const readers = new Set<Socket>();
   const socketPath = socketPathOf(dir);
   const life = { closing: null as Promise<void> | null, last: Date.now() };
   const ended: { finish: () => void } = { finish: NOTHING };
@@ -223,7 +296,7 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
 
       hub.wake();
 
-      for (const socket of sockets) {
+      for (const socket of [...sockets, ...readers]) {
         socket.destroy();
       }
 
@@ -301,7 +374,14 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
   };
 
   const reader = createNetServer((socket) => {
+    readers.add(socket);
+
+    socket.on("close", () => {
+      readers.delete(socket);
+    });
+
     let text = "";
+    let relay: ((line: string) => void) | null = null;
 
     socket.setEncoding("utf-8");
 
@@ -312,16 +392,27 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
     socket.on("data", (chunk: string) => {
       text += chunk;
 
-      if (text.length > READ_LIMIT) {
+      if (text.length > (relay === null ? READ_LIMIT : MAX_PAYLOAD)) {
         socket.destroy();
 
         return;
       }
 
-      const end = text.indexOf("\n");
+      for (let end = text.indexOf("\n"); end !== -1; end = text.indexOf("\n")) {
+        const line = text.slice(0, end);
 
-      if (end !== -1) {
-        answer(socket, text.slice(0, end));
+        text = text.slice(end + 1);
+
+        if (relay !== null) {
+          relay(line);
+        } else if (isRelay(line)) {
+          relay = openRelay(hub, socket, line);
+          life.last = Date.now();
+        } else {
+          answer(socket, line);
+
+          return;
+        }
       }
     });
   });

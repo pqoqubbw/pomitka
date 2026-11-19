@@ -1,4 +1,6 @@
 import type { Instance } from "../instance";
+import { hotChannel } from "./hot";
+import type { Hot } from "./hot";
 
 type BridgeOptions = { port?: number };
 
@@ -11,6 +13,7 @@ const STORE_KEY = "pomitka:live";
 const TAB_KEY = "pomitka:tab";
 const MISS_KEY = "pomitka:live-miss";
 const MISS_MS = 30_000;
+const HOT_WAIT_MS = 1500;
 const LOOPBACK_HOST =
   /^(?:localhost|[\w-]+(?:\.[\w-]+)*\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/u;
 const AWAY_STEPS_S = [3, 6, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 105, 120];
@@ -177,7 +180,9 @@ const connectBridge = (
     refused: boolean;
     settledSeq: number;
     tried: boolean;
+    mode: "ws" | "hot" | "probing";
   } = {
+    mode: "ws",
     ready: false,
     refused: false,
     settledSeq: -1,
@@ -196,8 +201,16 @@ const connectBridge = (
     away.timers = [];
   };
 
+  const hot: Hot | null = hotChannel();
+
   const send = (message: unknown): void => {
-    if (state.ready && state.socket?.readyState === WebSocket.OPEN) {
+    if (!state.ready) {
+      return;
+    }
+
+    if (state.mode === "hot") {
+      hot?.send("pomitka:tab", { message, tabId });
+    } else if (state.socket?.readyState === WebSocket.OPEN) {
       state.socket.send(JSON.stringify(message));
     }
   };
@@ -321,6 +334,7 @@ const connectBridge = (
 
   const connect = (force = false): void => {
     if (
+      state.mode !== "ws" ||
       state.stopped ||
       state.refused ||
       state.socket !== null ||
@@ -377,6 +391,67 @@ const connectBridge = (
     });
   };
 
+  const hotAuth = (channel: Hot): void => {
+    channel.send("pomitka:tab", {
+      message: { loadId, t: "auth", tabId, ...focusOf() },
+      tabId,
+    });
+  };
+
+  const onService = (channel: Hot, data: unknown): void => {
+    if (
+      state.mode !== "hot" ||
+      typeof data !== "object" ||
+      data === null ||
+      !("tabId" in data) ||
+      !("message" in data) ||
+      (data.tabId !== tabId && data.tabId !== "*")
+    ) {
+      return;
+    }
+
+    const message = isMessage(data.message) ? data.message : null;
+
+    if (message?.t === "ready") {
+      state.ready = true;
+      sendFocus();
+      sendState();
+    } else if (message?.t === "refresh") {
+      sendState();
+    } else if (message?.t === "again") {
+      state.ready = false;
+      hotAuth(channel);
+    }
+  };
+
+  const startHot = (channel: Hot): void => {
+    state.mode = "probing";
+
+    channel.on("pomitka:ready", () => {
+      if (state.mode === "probing" && !state.stopped) {
+        state.mode = "hot";
+        hotAuth(channel);
+      }
+    });
+
+    channel.on("pomitka:service", (data) => {
+      onService(channel, data);
+    });
+
+    channel.send("pomitka:hello", {});
+
+    setTimeout(() => {
+      if (state.mode === "probing") {
+        state.mode = "ws";
+
+        if (state.settledSeq >= 0 && !state.tried) {
+          state.tried = true;
+          connect();
+        }
+      }
+    }, HOT_WAIT_MS);
+  };
+
   const onFocus = (): void => {
     if (document.visibilityState === "visible" && document.hasFocus()) {
       stayHome();
@@ -420,9 +495,9 @@ const connectBridge = (
     if (event.type === "settled") {
       state.settledSeq = event.seq;
 
-      if (state.socket !== null) {
+      if (state.socket !== null || state.mode === "hot") {
         sendState();
-      } else if (!state.tried) {
+      } else if (state.mode === "ws" && !state.tried) {
         state.tried = true;
         connect();
       }
@@ -434,6 +509,10 @@ const connectBridge = (
   globalThis.addEventListener("focus", onFocus);
   globalThis.addEventListener("blur", onBlur);
   document.addEventListener("visibilitychange", onFocus);
+
+  if (hot !== null) {
+    startHot(hot);
+  }
 
   return stop;
 };
