@@ -6,8 +6,8 @@ import { App } from "./app";
 
 import "./demo.css";
 
-const LEVEL =
-  new URLSearchParams(location.search).get("level") === "aaa" ? "aaa" : "aa";
+const PARAM = new URLSearchParams(location.search).get("level");
+const LEVEL = PARAM === "aaa" || PARAM === "aa" ? PARAM : undefined;
 
 const root = document.querySelector("#root");
 
@@ -15,7 +15,9 @@ if (root) {
   createRoot(root).render(
     <StrictMode>
       <App />
-      {location.search.includes("off") ? null : <Pomitka level={LEVEL} />}
+      {location.search.includes("off") ? null : (
+        <Pomitka {...(LEVEL ? { level: LEVEL } : {})} />
+      )}
     </StrictMode>
   );
 }

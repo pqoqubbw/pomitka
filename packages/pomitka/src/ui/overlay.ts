@@ -2,24 +2,38 @@ import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
+import { drawIcon } from "./icons";
+import type { Icon } from "./icons";
+import { colorOf, wideScreen } from "./palette";
+import type { Theme } from "./palette";
 import { REPLAY_BLOCK } from "./replay";
+
+type ChipSpec = { icon: Icon | null; text: string; tier: Tier };
 
 type Shown = {
   el: Element;
   issues: Issue[];
-  tier: Tier | "ghost";
+  tier: Tier;
   active: boolean;
-  text: string;
-  fresh: boolean;
+  chips: ChipSpec[];
 };
+
+type Look = { theme: Theme; rings: boolean };
+
+type ChipHit = { box: Box; el: Element };
 
 type Stats = { rings: number; items: number; merged: number };
 
 type Overlay = {
   setShown: (groups: Shown[]) => void;
   applyShown: (groups: Shown[], removed: Element[]) => void;
-  setHover: (els: Element[]) => void;
+  setHover: (els: readonly Element[], pointer: Element | null) => void;
+  setLook: (look: Look) => void;
+  refresh: () => void;
   pick: (x: number, y: number) => Element | null;
+  chipAt: (x: number, y: number) => Element | null;
+  boxOf: (el: Element) => DOMRect | null;
+  dock: (el: Element | null, node: HTMLElement | null) => boolean;
   layerKind: (el: Element) => Kind;
   request: () => void;
   stats: () => Stats;
@@ -47,6 +61,7 @@ type Surface = {
   dpr: number;
   live: boolean;
   floor: number;
+  hits: ChipHit[];
 };
 
 type Grid = {
@@ -67,6 +82,7 @@ type Entry = {
   y: number;
   w: number;
   h: number;
+  radius: number;
   layer: Layer | null;
   layerAt: number;
   epoch: number;
@@ -118,14 +134,20 @@ type Layer = {
   shift: string;
   grid: Grid;
   items: Entry[];
+  free: HTMLDivElement | null;
+  freeRoot: HTMLDivElement | null;
+  freeAnimations: Animation[];
 };
 
 type Host = {
   key: string;
   el: HTMLElement;
   inner: HTMLDivElement;
+  shadow: ShadowRoot;
   users: number;
 };
+
+type Dock = { el: Element; node: HTMLElement; above: boolean | null };
 
 type Region = { left: number; top: number; right: number; bottom: number };
 
@@ -139,11 +161,29 @@ type Walk = {
 
 type Ring = {
   box: Box;
+  el: Element | null;
+  radius: number;
   tier: Shown["tier"];
-  text: string;
-  fresh: boolean;
+  chips: ChipSpec[];
   active: boolean;
   hover: boolean;
+};
+
+type Tone = {
+  ring: string;
+  chip: string;
+  text: string;
+  tint: string;
+  edge: string;
+  shadow: string;
+  blur: number;
+};
+
+type Paint = {
+  look: Look;
+  wide: boolean;
+  forced: boolean;
+  widthOf: (font: string, spacing: string, text: string) => number;
 };
 
 type Cell = { entries: Entry[]; boxes: Box[] };
@@ -157,41 +197,27 @@ type TimelineCtor = new (options: {
   axis: string;
 }) => AnimationTimeline;
 
-const PALETTE = {
-  certain: {
-    fill: "rgba(229, 72, 77, 0.04)",
-    label: "#c62a2f",
-    stroke: "#e5484d",
-    text: "#ffffff",
-  },
-  ghost: {
-    fill: "rgba(141, 141, 141, 0.05)",
-    label: "#646464",
-    stroke: "#8d8d8d",
-    text: "#ffffff",
-  },
-  review: {
-    fill: "rgba(0, 0, 0, 0.02)",
-    label: "#f76b15",
-    stroke: "#9a9a9a",
-    text: "#1f0d00",
-  },
+const TIERS = ["review", "certain"] as const;
+
+const REST = {
+  font: "500 11px pomitka-sans, system-ui, sans-serif",
+  gap: 4,
+  h: 18,
+  icon: 12,
+  left: 5,
+  right: 7,
+  spacing: "0.055px",
 };
-
-const ACCENT = {
-  halo: "rgba(255, 255, 255, 0.92)",
-  label: "#151515",
-  stroke: "#151515",
-  text: "#ffffff",
-};
-
-const TIERS = ["ghost", "review", "certain"] as const;
-
-const FONT =
-  '500 11px "Paper Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
-const LABEL_H = 18;
-const PAD = 6;
-const GAP = 3;
+const LABEL_H = REST.h;
+const GAP = 4;
+const RING_OFF = 2;
+const BETWEEN = 2;
+const DOT = 8;
+const DOT_GAP = 1.5;
+const MAX_CHIPS = 3;
+const CROSS_CAP = 400;
+const DOCK_GAP = 8;
+const DOCK_EDGE = 8;
 const BAND = 2;
 const MAX_PIXELS = 12_000_000;
 const SCROLL_IDLE = 140;
@@ -205,6 +231,7 @@ const MERGE_AT = 2;
 const MERGE_SIZE = CELL * 2;
 const DENSE_AT = 150;
 const CHIP_COL = 24;
+const CORNER = 1 - Math.SQRT1_2;
 const WHOLE_MAX = 256;
 const WHOLE_PAD = 8;
 const WHOLE_CHIP = 160;
@@ -232,12 +259,15 @@ const required = <T>(value: T | null | undefined): T => {
   return value;
 };
 
-const makeSurface = (canvas: HTMLCanvasElement): Surface => ({
+const makeSurface = (canvas: HTMLCanvasElement, wide: boolean): Surface => ({
   canvas,
-  ctx: required(canvas.getContext("2d")),
+  ctx: required(
+    canvas.getContext("2d", wide ? { colorSpace: "display-p3" } : undefined)
+  ),
   dpr: 0,
   floor: 0,
   height: 0,
+  hits: [],
   live: false,
   width: 0,
 });
@@ -265,11 +295,13 @@ const sizeSurface = (s: Surface, w: number, h: number) => {
 
   s.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   s.ctx.clearRect(0, 0, w, h);
-  s.ctx.font = FONT;
-  s.ctx.textBaseline = "middle";
+  s.ctx.textBaseline = "alphabetic";
+  s.hits = [];
 };
 
 const releaseSurface = (s: Surface) => {
+  s.hits = [];
+
   if (!s.live && s.width === 0) {
     return;
   }
@@ -572,6 +604,9 @@ const clipCss = (kind: Kind) => {
   return "position:absolute;left:0;top:0;";
 };
 
+const unclipped = (css: string): string =>
+  css.replace(/overflow:\s*hidden;?/u, "overflow: visible;");
+
 const maxOf = (layer: Layer): Extent => {
   const s = required(layer.source);
 
@@ -581,14 +616,8 @@ const maxOf = (layer: Layer): Extent => {
   };
 };
 
-const applyKeyframes = (layer: Layer, max: Extent) => {
-  if (max.y === layer.max.y && max.x === layer.max.x) {
-    return;
-  }
-
-  layer.max = max;
-
-  const [y, x] = layer.animations;
+const setScrollKeyframes = (animations: readonly Animation[], max: Extent) => {
+  const [y, x] = animations;
   const yEffect = y?.effect;
 
   if (
@@ -612,6 +641,17 @@ const applyKeyframes = (layer: Layer, max: Extent) => {
       { transform: `translateX(${-max.x}px)` },
     ]);
   }
+};
+
+const applyKeyframes = (layer: Layer, max: Extent) => {
+  if (max.y === layer.max.y && max.x === layer.max.x) {
+    return;
+  }
+
+  layer.max = max;
+
+  setScrollKeyframes(layer.animations, max);
+  setScrollKeyframes(layer.freeAnimations, max);
 };
 
 const documentHeight = () => {
@@ -672,13 +712,7 @@ const composedContains = (node: Node, el: Element) => {
   }
 };
 
-const rank = (tier: Shown["tier"]) => {
-  if (tier === "certain") {
-    return 2;
-  }
-
-  return tier === "review" ? 1 : 0;
-};
+const rank = (tier: Shown["tier"]) => (tier === "certain" ? 1 : 0);
 
 const unionBox = (boxes: Box[]): Box => {
   let left = Number.POSITIVE_INFINITY;
@@ -710,124 +744,172 @@ const hiddenOrSkipped = (el: Element): "hidden" | "skipped" | null => {
   return el.checkVisibility() ? "skipped" : "hidden";
 };
 
-const outline = (s: Surface, box: Box, d: number, fill: boolean) => {
-  const snap = (v: number) => Math.round(v * s.dpr) / s.dpr;
-  const l = snap(box.x);
-  const t = snap(box.y);
-  const w = snap(box.x + box.w) - l;
-  const h = snap(box.y + box.h) - t;
+const BLACK = (alpha: number): string => `rgb(0 0 0 / ${alpha})`;
+const WHITE = (alpha: number): string => `rgb(255 255 255 / ${alpha})`;
 
-  if (fill) {
-    s.ctx.fillRect(l, t, w, h);
-  } else {
-    s.ctx.strokeRect(l - d, t - d, w + d * 2, h + d * 2);
-  }
-};
+const toneOf = (tier: Shown["tier"], paint: Paint): Tone => {
+  const { theme } = paint.look;
+  const light = theme === "light";
+  const color = (name: string, alpha = 1) =>
+    colorOf(name, theme, paint.wide, alpha);
 
-const paintRings = (s: Surface, rings: Ring[]) => {
-  const { ctx } = s;
-
-  for (const tier of TIERS) {
-    const c = PALETTE[tier];
-
-    ctx.fillStyle = c.fill;
-
-    for (const ring of rings) {
-      if (ring.tier === tier) {
-        outline(s, ring.box, 0, true);
-      }
-    }
-
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = c.stroke;
-    ctx.setLineDash(tier === "certain" ? [] : [3, 3]);
-
-    for (const ring of rings) {
-      if (ring.tier === tier) {
-        outline(s, ring.box, 0.5, false);
-      }
-    }
+  if (paint.forced) {
+    return {
+      blur: 0,
+      chip: "CanvasText",
+      edge: "Canvas",
+      ring: "CanvasText",
+      shadow: "transparent",
+      text: "Canvas",
+      tint: "Highlight",
+    };
   }
 
-  ctx.setLineDash([]);
-};
+  const edge = light ? BLACK(0.1) : WHITE(0.16);
+  const shadow = light ? BLACK(0.16) : BLACK(0.5);
+  const blur = light ? 2 : 3;
 
-const paintHighlights = (s: Surface, rings: Ring[]) => {
-  const { ctx } = s;
-
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "rgba(229, 72, 77, 0.22)";
-
-  for (const ring of rings) {
-    if (ring.fresh && !ring.active) {
-      outline(s, ring.box, 3.5, false);
-    }
-  }
-
-  for (const ring of rings) {
-    if (ring.active) {
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = ACCENT.halo;
-      outline(s, ring.box, 3, false);
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = ACCENT.stroke;
-      outline(s, ring.box, 3, false);
-    }
-  }
-
-  ctx.lineWidth = 1;
-  ctx.setLineDash([4, 3]);
-  ctx.strokeStyle = ACCENT.stroke;
-
-  for (const ring of rings) {
-    if (ring.hover && !ring.active) {
-      outline(s, ring.box, 2.5, false);
-    }
-  }
-
-  ctx.setLineDash([]);
-};
-
-const chipBox = (s: Surface, ring: Ring, width: number): Box => {
-  const w = Math.ceil(width) + PAD * 2;
-  const outset = ring.active ? 5 : 1;
-  const { box } = ring;
-  let y = box.y - outset - LABEL_H - GAP;
-
-  if (y < s.floor) {
-    y = box.y + box.h + outset + GAP;
-  }
-
-  if (y + LABEL_H > s.height) {
-    y = Math.max(0, Math.min(box.y + 4, s.height - LABEL_H));
+  if (tier === "certain") {
+    return {
+      blur,
+      chip: color("certain-solid"),
+      edge,
+      ring: color(light ? "c9" : "c10"),
+      shadow,
+      text: "#fff",
+      tint: colorOf("c9", "light", paint.wide, light ? 0.16 : 0.4),
+    };
   }
 
   return {
-    h: LABEL_H,
-    w,
-    x: Math.max(0, Math.min(box.x - outset, s.width - w)),
-    y,
+    blur,
+    chip: color(light ? "n11" : "n8"),
+    edge,
+    ring: color(light ? "n9" : "n10"),
+    shadow,
+    text: "#fff",
+    tint: color(light ? "n9" : "n10", light ? 0.16 : 0.4),
   };
 };
 
-const paintChip = (s: Surface, ring: Ring, b: Box) => {
-  const { ctx } = s;
-  const tone = ring.active ? ACCENT : PALETTE[ring.tier];
+const boxOf = (el: Element): DOMRect | null =>
+  el.isConnected ? el.getBoundingClientRect() : null;
 
-  ctx.fillStyle = tone.label;
-  ctx.beginPath();
-  ctx.roundRect(b.x, b.y, b.w, b.h, 4);
-  ctx.fill();
-  ctx.fillStyle = tone.text;
-  ctx.fillText(ring.text, b.x + PAD, b.y + LABEL_H / 2 + 0.5);
+const snapLine = (s: Surface, v: number, lw: number) => {
+  const d = Math.max(1, Math.round(lw * s.dpr));
+
+  return (Math.round(v * s.dpr - d / 2) + d / 2) / s.dpr;
 };
 
-const claimChip = (taken: Set<number>, b: Box, force: boolean) => {
+const ringPath = (
+  s: Surface,
+  box: Box,
+  off: number,
+  radius: number,
+  lw: number
+) => {
+  const edge = 1 + lw / 2;
+  const x = Math.max(edge, snapLine(s, box.x - off, lw));
+  const y = Math.max(edge, snapLine(s, box.y - off, lw));
+  const right = Math.min(s.width - edge, snapLine(s, box.x + box.w + off, lw));
+  const bottom = Math.min(
+    s.height - edge,
+    snapLine(s, box.y + box.h + off, lw)
+  );
+  const w = Math.max(0, right - x);
+  const h = Math.max(0, bottom - y);
+
+  s.ctx.beginPath();
+  s.ctx.roundRect(x, y, w, h, Math.max(0, Math.min(radius, w / 2, h / 2)));
+};
+
+const outerOf = (ring: Ring): Box => ({
+  h: ring.box.h + RING_OFF * 2,
+  w: ring.box.w + RING_OFF * 2,
+  x: ring.box.x - RING_OFF,
+  y: ring.box.y - RING_OFF,
+});
+
+const paintRings = (s: Surface, rings: Ring[], paint: Paint) => {
+  const { ctx } = s;
+
+  for (const tier of TIERS) {
+    const tone = toneOf(tier, paint);
+
+    for (const ring of rings) {
+      if (ring.tier !== tier) {
+        continue;
+      }
+
+      if (ring.hover || ring.active) {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = tone.tint;
+        ringPath(s, ring.box, RING_OFF + 2.5, ring.radius + RING_OFF + 2.5, 3);
+        ctx.stroke();
+      }
+
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = tone.ring;
+      ringPath(s, ring.box, RING_OFF + 0.5, ring.radius + RING_OFF + 0.5, 1);
+      ctx.stroke();
+    }
+  }
+};
+
+type Size = typeof REST;
+
+type Laid = { box: Box; chip: ChipSpec; size: Size; text: string };
+
+const chipWidth = (paint: Paint, size: Size, chip: ChipSpec, text: string) =>
+  Math.ceil(paint.widthOf(size.font, size.spacing, text)) +
+  (chip.icon ? size.icon + size.gap + size.left : size.right) +
+  size.right;
+
+const runOf = (ring: Ring, paint: Paint): Laid[] => {
+  const chips =
+    ring.chips.length > MAX_CHIPS
+      ? [
+          ...ring.chips.slice(0, MAX_CHIPS - 1),
+          {
+            icon: null,
+            text: `+${ring.chips.length - MAX_CHIPS + 1}`,
+            tier: ring.chips[MAX_CHIPS - 1]?.tier ?? "review",
+          },
+        ]
+      : ring.chips;
+
+  return chips.map((chip) => ({
+    box: { h: REST.h, w: chipWidth(paint, REST, chip, chip.text), x: 0, y: 0 },
+    chip,
+    size: REST,
+    text: chip.text,
+  }));
+};
+
+const spots = (ring: Ring, width: number, height: number): Point[] => {
+  const outer = outerOf(ring);
+  const inset = Math.max(0, Math.min(8, ring.radius + RING_OFF - 10));
+  const right = outer.x + outer.w;
+  const bottom = outer.y + outer.h;
+
+  return [
+    { x: right + GAP, y: outer.y + outer.h / 2 - height / 2 },
+    { x: outer.x + inset, y: outer.y - GAP - height },
+    { x: outer.x + inset, y: bottom + GAP },
+    { x: right - inset - width, y: outer.y - GAP - height },
+    { x: right - inset - width, y: bottom + GAP },
+  ];
+};
+
+const fits = (s: Surface, b: Box) =>
+  b.x >= 0 && b.y >= s.floor && b.x + b.w <= s.width && b.y + b.h <= s.height;
+
+const cellsOf = (b: Box): number[] => {
   const keys: number[] = [];
 
   for (
-    let cy = Math.floor(b.y / LABEL_H);
-    cy <= Math.floor((b.y + b.h) / LABEL_H);
+    let cy = Math.floor(b.y / REST.h);
+    cy <= Math.floor((b.y + b.h) / REST.h);
     cy += 1
   ) {
     for (
@@ -835,43 +917,202 @@ const claimChip = (taken: Set<number>, b: Box, force: boolean) => {
       cx <= Math.floor((b.x + b.w) / CHIP_COL);
       cx += 1
     ) {
-      const key = cellKey(cx, cy);
-
-      if (!force && taken.has(key)) {
-        return false;
-      }
-
-      keys.push(key);
+      keys.push(cellKey(cx, cy));
     }
   }
 
-  for (const key of keys) {
-    taken.add(key);
-  }
-
-  return true;
+  return keys;
 };
 
-const worstOf = (list: Entry[]) => {
-  let tier: Shown["tier"] = "ghost";
-  let fresh = false;
-
-  for (const e of list) {
-    if (rank(e.group.tier) > rank(tier)) {
-      ({ tier } = e.group);
+const crosses = (b: Box, ring: Ring, others: readonly Ring[]) => {
+  for (const other of others) {
+    if (other === ring) {
+      continue;
     }
 
-    fresh ||= e.group.fresh;
+    const o = outerOf(other);
+
+    if (
+      b.x < o.x + o.w &&
+      b.x + b.w > o.x &&
+      b.y < o.y + o.h &&
+      b.y + b.h > o.y &&
+      !(
+        o.x <= ring.box.x &&
+        o.y <= ring.box.y &&
+        o.x + o.w >= ring.box.x + ring.box.w &&
+        o.y + o.h >= ring.box.y + ring.box.h
+      )
+    ) {
+      return true;
+    }
   }
 
-  return { fresh, tier };
+  return false;
 };
+
+const placeRun = (
+  s: Surface,
+  ring: Ring,
+  run: Laid[],
+  taken: Set<number>,
+  others: readonly Ring[]
+): boolean => {
+  const width =
+    run.reduce((sum, laid) => sum + laid.box.w, 0) + BETWEEN * (run.length - 1);
+  const height = run[0]?.box.h ?? 0;
+  const span = { h: height, w: width, x: 0, y: 0 };
+
+  for (const spot of spots(ring, width, height)) {
+    span.x = Math.round(spot.x);
+    span.y = Math.round(spot.y);
+
+    if (!fits(s, span)) {
+      continue;
+    }
+
+    const keys = cellsOf(span);
+
+    if (keys.some((key) => taken.has(key)) || crosses(span, ring, others)) {
+      continue;
+    }
+
+    for (const key of keys) {
+      taken.add(key);
+    }
+
+    let { x } = span;
+
+    for (const laid of run) {
+      laid.box.x = x;
+      laid.box.y = span.y;
+      x += laid.box.w + BETWEEN;
+    }
+
+    return true;
+  }
+
+  return false;
+};
+
+const capHeights = new Map<string, number>();
+
+const capOf = (ctx: CanvasRenderingContext2D, font: string) => {
+  let cap = capHeights.get(font);
+
+  if (cap === undefined) {
+    cap = ctx.measureText("H").actualBoundingBoxAscent || 8;
+    capHeights.set(font, cap);
+  }
+
+  return cap;
+};
+
+const paintChip = (s: Surface, laid: Laid, paint: Paint) => {
+  const { ctx } = s;
+  const { box, chip, size, text } = laid;
+  const tone = toneOf(chip.tier, paint);
+
+  ctx.fillStyle = tone.chip;
+
+  ctx.shadowColor = tone.shadow;
+  ctx.shadowBlur = tone.blur;
+  ctx.shadowOffsetY = 1;
+  ctx.beginPath();
+  ctx.roundRect(box.x, box.y, box.w, box.h, 4);
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+
+  const edge = s.dpr >= 2 ? 0.5 : 1;
+
+  ctx.lineWidth = edge;
+  ctx.strokeStyle = tone.edge;
+  ctx.beginPath();
+
+  ctx.roundRect(
+    box.x - edge / 2,
+    box.y - edge / 2,
+    box.w + edge,
+    box.h + edge,
+    4 + edge / 2
+  );
+
+  ctx.stroke();
+
+  let x = box.x + (chip.icon ? size.left : size.right);
+
+  if (chip.icon) {
+    drawIcon(
+      ctx,
+      chip.icon,
+      x,
+      box.y + (box.h - size.icon) / 2,
+      size.icon,
+      tone.text
+    );
+
+    x += size.icon + size.gap;
+  }
+
+  ctx.font = size.font;
+  ctx.letterSpacing = size.spacing;
+  ctx.fillStyle = tone.text;
+
+  ctx.fillText(
+    text,
+    x,
+    Math.round(box.y + box.h / 2 + capOf(ctx, size.font) / 2)
+  );
+};
+
+const paintRun = (
+  s: Surface,
+  ring: Ring,
+  run: readonly Laid[],
+  paint: Paint
+) => {
+  for (const laid of run) {
+    paintChip(s, laid, paint);
+
+    if (ring.el) {
+      s.hits.push({ box: laid.box, el: ring.el });
+    }
+  }
+};
+
+const paintDot = (s: Surface, ring: Ring, paint: Paint): Box => {
+  const { ctx } = s;
+  const outer = outerOf(ring);
+  const r = Math.min(ring.radius + RING_OFF, outer.w / 2, outer.h / 2);
+  const cx = outer.x + outer.w - r * CORNER;
+  const cy = outer.y + r * CORNER;
+  const tone = toneOf(ring.chips[0]?.tier ?? "review", paint);
+
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.beginPath();
+  ctx.arc(cx, cy, DOT / 2 + DOT_GAP, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalCompositeOperation = "source-over";
+  ctx.fillStyle = tone.chip;
+  ctx.beginPath();
+  ctx.arc(cx, cy, DOT / 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  return { h: DOT + 4, w: DOT + 4, x: cx - DOT / 2 - 2, y: cy - DOT / 2 - 2 };
+};
+
+const worstOf = (list: Entry[]): Shown["tier"] =>
+  list.some((e) => e.group.tier === "certain") ? "certain" : "review";
+
+const chipsKey = (group: Shown) =>
+  group.chips
+    .map((chip) => `${chip.tier}${chip.icon ?? ""}${chip.text}`)
+    .join("\u0000");
 
 const changed = (a: Shown, b: Shown) =>
-  a.tier !== b.tier ||
-  a.text !== b.text ||
-  a.fresh !== b.fresh ||
-  a.active !== b.active;
+  a.tier !== b.tier || chipsKey(a) !== chipsKey(b) || a.active !== b.active;
 
 const ownList = (nodes: NodeList) => {
   for (const node of nodes) {
@@ -926,6 +1167,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   const wake: { request: (() => void) | null } = { request: null };
   let log: Mutated[] = [];
   let hovered = new Set<Element>();
+  let pointed: Element | null = null;
   let epoch = 1;
   let layerStamp = 1;
   let layerFloor = 0;
@@ -997,8 +1239,10 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
       const inner = div("position:absolute;left:0;top:0;");
 
-      el.attachShadow({ mode: "open" }).append(inner);
-      host = { el, inner, key, users: 0 };
+      const own = el.attachShadow({ mode: shadow.mode });
+
+      own.append(inner);
+      host = { el, inner, key, shadow: own, users: 0 };
       hosts.set(key, host);
     }
 
@@ -1018,20 +1262,37 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     }
   };
 
-  const measureText = (ctx: CanvasRenderingContext2D, text: string) => {
-    let w = widths.get(text);
+  const wide = wideScreen();
+  const forced = matchMedia("(forced-colors: active)");
+  const meter = required(
+    DOC.createElement(document, "canvas").getContext("2d")
+  );
+  let look: Look = { rings: true, theme: "light" };
+
+  const widthOf = (font: string, spacing: string, text: string) => {
+    const key = `${font}\u0000${text}`;
+    let w = widths.get(key);
 
     if (w === undefined) {
       if (widths.size >= WIDTH_CAP) {
         widths.clear();
       }
 
-      w = ctx.measureText(text).width;
-      widths.set(text, w);
+      meter.font = font;
+      meter.letterSpacing = spacing;
+      w = meter.measureText(text).width;
+      widths.set(key, w);
     }
 
     return w;
   };
+
+  const paintState = (): Paint => ({
+    forced: forced.matches,
+    look,
+    wide,
+    widthOf,
+  });
 
   const scrollWith = (source: Element, layer: Layer) => {
     const Timeline = timelineCtor();
@@ -1105,6 +1366,9 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       dirty: true,
       drawn: 0,
       dropped: false,
+      free: null,
+      freeAnimations: [],
+      freeRoot: null,
       grid: makeGrid(null),
       host,
       items: [],
@@ -1117,7 +1381,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       shift: "",
       source,
       sticky,
-      surface: makeSurface(canvas),
+      surface: makeSurface(canvas, wide),
       whole: false,
     };
 
@@ -1333,6 +1597,14 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     const state = e.el.isConnected ? hiddenOrSkipped(e.el) : "hidden";
     const r =
       state === null ? e.el.getBoundingClientRect() : zeroRect(e, layer);
+
+    if (state === null) {
+      e.radius = Math.min(
+        leadingNumber(getComputedStyle(e.el).borderTopLeftRadius) || 0,
+        r.width / 2,
+        r.height / 2
+      );
+    }
 
     settle(e, layer, r);
   };
@@ -1637,13 +1909,81 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   const applyScroller = (layer: Layer, place: ScrollerPlace) => {
     if (place.clip !== null && layer.clip.style.cssText !== place.clip) {
       layer.clip.style.cssText = place.clip;
+
+      if (layer.freeRoot) {
+        layer.freeRoot.style.cssText = unclipped(place.clip);
+      }
     }
 
     applyKeyframes(layer, place.max);
 
     if (!HAS_TIMELINE) {
-      layer.content.style.transform = `translate(${-place.scroll.x}px, ${-place.scroll.y}px)`;
+      const shift = `translate(${-place.scroll.x}px, ${-place.scroll.y}px)`;
+
+      layer.content.style.transform = shift;
+
+      if (layer.free) {
+        layer.free.style.transform = shift;
+      }
     }
+  };
+
+  const freeOf = (layer: Layer): HTMLElement => {
+    if (layer.kind !== "scroller") {
+      return layer.content;
+    }
+
+    if (layer.free) {
+      return layer.free;
+    }
+
+    const base = layer.parent
+      ? freeOf(layer.parent)
+      : (layer.host?.inner ?? topRoot);
+    const root = div(unclipped(layer.clip.style.cssText));
+    const y = div("position:absolute;left:0;top:0;");
+    const x = div("position:absolute;left:0;top:0;");
+    const Timeline = timelineCtor();
+
+    y.append(x);
+    root.append(y);
+    base.append(root);
+
+    if (Timeline && layer.source) {
+      const { source } = layer;
+
+      layer.freeAnimations = [
+        y.animate(
+          [
+            { transform: "translateY(0px)" },
+            { transform: `translateY(${-layer.max.y}px)` },
+          ],
+          {
+            easing: "linear",
+            fill: "both",
+            timeline: new Timeline({ axis: "y", source }),
+          }
+        ),
+        x.animate(
+          [
+            { transform: "translateX(0px)" },
+            { transform: `translateX(${-layer.max.x}px)` },
+          ],
+          {
+            easing: "linear",
+            fill: "both",
+            timeline: new Timeline({ axis: "x", source }),
+          }
+        ),
+      ];
+    } else if (layer.source) {
+      x.style.transform = `translate(${-layer.source.scrollLeft}px, ${-layer.source.scrollTop}px)`;
+    }
+
+    layer.free = x;
+    layer.freeRoot = root;
+
+    return x;
   };
 
   const naturalTop = (el: Element, rect: DOMRect, inset: number) => {
@@ -1759,14 +2099,14 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     const single = (e: Entry, box: Box, hover: boolean): Ring => {
       const { group } = e;
-      const focus = group.active || hover;
 
       return {
         active: group.active,
         box,
-        fresh: group.fresh,
-        hover,
-        text: group.tier === "certain" || focus ? group.text : "",
+        chips: group.chips,
+        el: e.el,
+        hover: hover || group.active,
+        radius: e.radius,
         tier: group.tier,
       };
     };
@@ -1788,7 +2128,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     for (const [i, e] of items.entries()) {
       const box = required(boxes[i]);
-      const hover = hovered.has(e.el);
+      const hover = hovered.has(e.el) || e.el === pointed;
 
       if (
         !dense ||
@@ -1824,16 +2164,23 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         continue;
       }
 
-      const { fresh, tier } = worstOf(cell.entries);
+      const tier = worstOf(cell.entries);
 
       merged += 1;
 
       rings.push({
         active: false,
         box: unionBox(cell.boxes),
-        fresh,
+        chips: [
+          {
+            icon: null,
+            text: `${cell.entries.length} findings`,
+            tier,
+          },
+        ],
+        el: null,
         hover: false,
-        text: String(cell.entries.length),
+        radius: 0,
         tier,
       });
     }
@@ -1842,25 +2189,39 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   };
 
   const paint = (s: Surface, rings: Ring[]) => {
-    paintRings(s, rings);
-    paintHighlights(s, rings);
+    const state = paintState();
+
+    if (!state.look.rings) {
+      return;
+    }
+
+    paintRings(s, rings, state);
 
     const taken = new Set<number>();
+    const dots: Ring[] = [];
+    const near = rings.length <= CROSS_CAP ? rings : [];
 
-    for (const level of [3, 2, 1, 0]) {
+    for (const level of [1, 0]) {
       for (const ring of rings) {
-        const focus = ring.active || ring.hover;
-        const at = focus ? 3 : rank(ring.tier);
-
-        if (!ring.text || at !== level) {
+        if (ring.chips.length === 0 || rank(ring.tier) !== level) {
           continue;
         }
 
-        const b = chipBox(s, ring, measureText(s.ctx, ring.text));
+        const run = runOf(ring, state);
 
-        if (claimChip(taken, b, focus)) {
-          paintChip(s, ring, b);
+        if (placeRun(s, ring, run, taken, near)) {
+          paintRun(s, ring, run, state);
+        } else {
+          dots.push(ring);
         }
+      }
+    }
+
+    for (const ring of dots) {
+      const hit = paintDot(s, ring, state);
+
+      if (ring.el) {
+        s.hits.push({ box: hit, el: ring.el });
       }
     }
   };
@@ -1885,6 +2246,13 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       unplaced.add(e);
     }
 
+    for (const animation of layer.freeAnimations) {
+      animation.cancel();
+    }
+
+    layer.freeRoot?.remove();
+    layer.free = null;
+    layer.freeRoot = null;
     releaseSurface(layer.surface);
     layer.clip.remove();
     layer.dropped = true;
@@ -2000,6 +2368,82 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     return { entries: list, layer, place, sticky: null, width };
   };
 
+  let docked: Dock | null = null;
+
+  const rootLayer = (layer: Layer): Layer =>
+    layer.parent ? rootLayer(layer.parent) : layer;
+
+  const placeDock = () => {
+    if (!docked) {
+      return;
+    }
+
+    const e = entries.get(docked.el);
+    const layer = e?.layer;
+
+    if (!e || !layer || !layer.mounted) {
+      return;
+    }
+
+    const { node } = docked;
+    const { host } = rootLayer(layer);
+
+    if (host && host.shadow.adoptedStyleSheets.length === 0) {
+      host.shadow.adoptedStyleSheets = [...shadow.adoptedStyleSheets];
+    }
+
+    const into = freeOf(layer);
+
+    if (node.parentNode !== into) {
+      into.append(node);
+    }
+
+    const r = e.el.getBoundingClientRect();
+    const w = node.offsetWidth;
+    const h = node.offsetHeight;
+
+    docked.above ??=
+      r.bottom + RING_OFF + DOCK_GAP + h > innerHeight - DOCK_EDGE &&
+      r.top - RING_OFF - DOCK_GAP - h >= DOCK_EDGE;
+
+    const x = Math.max(
+      DOCK_EDGE,
+      Math.min(r.left - RING_OFF, innerWidth - w - DOCK_EDGE)
+    );
+    const left = e.x + x - r.left;
+    const top = docked.above
+      ? e.y - RING_OFF - DOCK_GAP - h
+      : e.y + e.h + RING_OFF + DOCK_GAP;
+
+    node.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+  };
+
+  const dock = (el: Element | null, node: HTMLElement | null) => {
+    if (docked && (docked.node !== node || docked.el !== el)) {
+      docked.node.remove();
+    }
+
+    if (!el || !node) {
+      docked = null;
+
+      return false;
+    }
+
+    if (!entries.has(el)) {
+      docked = null;
+
+      return false;
+    }
+
+    if (!docked || docked.el !== el || docked.node !== node) {
+      docked = { above: null, el, node };
+    }
+
+    placeDock();
+
+    return node.isConnected;
+  };
+
   const applyPlan = (plan: Plan) => {
     const { layer } = plan;
 
@@ -2021,6 +2465,10 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     }
 
     const { items, merged, rings } = ringsOf(layer, plan.entries);
+
+    if (docked && entries.get(docked.el)?.layer === layer) {
+      placeDock();
+    }
 
     layer.items = items;
     layer.drawn = rings.length;
@@ -2317,6 +2765,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       layer: null,
       layerAt: 0,
       mark: 0,
+      radius: 0,
       slot: all.length,
       to: 0,
       w: 0,
@@ -2365,8 +2814,32 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     request();
   };
 
-  const setHover = (els: Element[]) => {
+  const setHover = (els: readonly Element[], pointer: Element | null) => {
+    if (
+      pointer === pointed &&
+      els.length === hovered.size &&
+      els.every((el) => hovered.has(el))
+    ) {
+      return;
+    }
+
     hovered = new Set(els);
+    pointed = pointer;
+    redrawAll();
+  };
+
+  const setLook = (next: Look) => {
+    if (next.theme === look.theme && next.rings === look.rings) {
+      return;
+    }
+
+    look = next;
+    redrawAll();
+  };
+
+  const refresh = () => {
+    widths.clear();
+    capHeights.clear();
     redrawAll();
   };
 
@@ -2609,6 +3082,8 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   const bodyTimer = window.setInterval(rebindBody, 2000);
 
   const destroy = () => {
+    docked?.node.remove();
+    docked = null;
     sources.disconnect();
     mutation.disconnect();
     bodySize.disconnect();
@@ -2686,6 +3161,30 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     return best;
   };
 
+  const chipAt = (x: number, y: number): Element | null => {
+    for (const layer of layers.values()) {
+      const { hits } = layer.surface;
+
+      if (hits.length === 0) {
+        continue;
+      }
+
+      const r = layer.canvas.getBoundingClientRect();
+
+      for (const hit of hits) {
+        const { box } = hit;
+        const left = r.left + box.x;
+        const top = r.top + box.y;
+
+        if (x >= left && x <= left + box.w && y >= top && y <= top + box.h) {
+          return hit.el;
+        }
+      }
+    }
+
+    return null;
+  };
+
   const stats = (): Stats => {
     const out: Stats = { items: 0, merged: 0, rings: 0 };
 
@@ -2700,15 +3199,20 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
   return {
     applyShown,
+    boxOf,
+    chipAt,
     destroy,
+    dock,
     layerKind,
     pick,
+    refresh,
     request: redrawAll,
     setHover,
+    setLook,
     setShown,
     stats,
   };
 };
 
-export type { Overlay, Shown, Stats };
+export type { ChipSpec, Look, Overlay, Shown, Stats };
 export { createOverlay };

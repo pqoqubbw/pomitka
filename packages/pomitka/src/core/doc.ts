@@ -62,6 +62,17 @@ const DOC = {
     ? HTMLElementTagNameMap[K]
     : HTMLElement => call(doc, "createElement", [tag]),
   createRange: (doc: Document): Range => call(doc, "createRange", []),
+  createSvg: <K extends keyof SVGElementTagNameMap>(
+    doc: Document,
+    tag: K
+  ): SVGElementTagNameMap[K] =>
+    call(doc, "createElementNS", ["http://www.w3.org/2000/svg", tag]),
+  createTag: <K extends keyof HTMLElementTagNameMap>(
+    doc: Document,
+    tag: K
+  ): HTMLElementTagNameMap[K] => call(doc, "createElement", [tag]),
+  createTextNode: (doc: Document, text: string): Text =>
+    call(doc, "createTextNode", [text]),
   createTreeWalker: (
     doc: Document,
     root: Node,

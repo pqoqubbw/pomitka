@@ -24,6 +24,8 @@
   },
   "files": [
     "dist",
+    "fonts/OFL-Inter.txt",
+    "fonts/OFL-PaperMono.txt",
     "skills"
   ],
   "type": "module",

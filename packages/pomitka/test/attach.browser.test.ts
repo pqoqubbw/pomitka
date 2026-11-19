@@ -22,11 +22,16 @@ vi.mock(import("../src/ui/overlay"), () => ({
         model.set(group.el, group);
       }
     },
+    boxOf: () => null,
+    chipAt: () => null,
     destroy: () => {},
+    dock: () => false,
     layerKind: () => "page",
     pick: () => null,
+    refresh: () => {},
     request: () => {},
     setHover: () => {},
+    setLook: () => {},
     setShown: (groups: Shown[]) => {
       CALLS.set += 1;
       model.clear();

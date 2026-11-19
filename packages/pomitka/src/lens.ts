@@ -79,7 +79,9 @@ const start = (given: StartOptions = {}): Instance => {
   });
 
   if (overlay) {
-    attachOverlay(instance);
+    attachOverlay(instance, {
+      levelLocked: instanceOptions.level !== undefined,
+    });
   }
 
   instance.subscribe((event) => {

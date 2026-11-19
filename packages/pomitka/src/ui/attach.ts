@@ -2,15 +2,21 @@ import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { microtask } from "../core/native";
 import type { Instance } from "../instance";
-import { headlineOf, valueOf } from "../report/describe";
 import type { Change, Issue } from "../types";
 import { precedes } from "../watch/store";
+import { CATEGORIES, byTier, categoryOf, chipOf } from "./category";
+import type { Category } from "./category";
+import { h } from "./dom";
+import { loadFonts } from "./fonts";
 import { createOverlay } from "./overlay";
-import type { Shown } from "./overlay";
+import type { ChipSpec, Shown } from "./overlay";
+import type { Theme } from "./palette";
+import { createPanel } from "./panel";
+import type { View } from "./panel";
 import { REPLAY_BLOCK } from "./replay";
+import { cssText } from "./styles";
 
 const OWN_PREFIX = "pomitka";
-const FRESH_MS = 1400;
 const RAISE_CAP = 20;
 const RAISE_WINDOW_MS = 1000;
 const REMOUNT_CAP = 3;
@@ -48,7 +54,64 @@ const mountHost = (
   return { host, shadow };
 };
 
-type AttachOptions = { closed?: boolean };
+type AttachOptions = { closed?: boolean; levelLocked?: boolean };
+
+const THEME_KEY = "pomitka:theme";
+const STORAGE = { broken: false };
+const NOTHING = (): void => undefined;
+const RINGS_KEY = "pomitka:rings";
+const OFF_KEY = "pomitka:off";
+
+const read = (key: string): string | null => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+const write = (key: string, value: string): void => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    STORAGE.broken = true;
+  }
+};
+
+const storedTheme = (): Theme => {
+  const value = read(THEME_KEY);
+
+  if (value === "light" || value === "dark") {
+    return value;
+  }
+
+  try {
+    return matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  } catch {
+    return "light";
+  }
+};
+
+const storedOff = (): Set<Category> => {
+  const saved = new Set((read(OFF_KEY) ?? "").split(","));
+
+  return new Set(CATEGORIES.filter((category) => saved.has(category)));
+};
+
+const adopt = (shadow: ShadowRoot): void => {
+  const text = cssText();
+
+  try {
+    const sheet = new CSSStyleSheet();
+
+    sheet.replaceSync(text);
+    shadow.adoptedStyleSheets = [sheet];
+  } catch {
+    shadow.append(h("style", {}, text));
+  }
+};
 
 const attachOverlay = (
   instance: Instance,
@@ -60,9 +123,17 @@ const attachOverlay = (
   );
   let remounts: number[] = [];
   const overlay = createOverlay(shadow);
-  const fresh = new Set<string>();
-  let freshTimer = 0;
-  let lastChange: Change | null = null;
+  let view: View = {
+    card: null,
+    hovered: [],
+    off: storedOff(),
+    picked: null,
+    rings: read(RINGS_KEY) !== "off",
+    theme: storedTheme(),
+  };
+  let pointerHover: Element | null = null;
+
+  adopt(shadow);
   let raises: number[] = [];
 
   const members = new Map<Element, Map<string, Issue>>();
@@ -135,7 +206,6 @@ const attachOverlay = (
     for (const issue of list) {
       if (group) {
         group.issues.push(issue);
-        group.fresh ||= fresh.has(issue.key);
 
         if (issue.tier === "certain" && group.worst.tier !== "certain") {
           group.tier = "certain";
@@ -144,10 +214,9 @@ const attachOverlay = (
       } else {
         group = {
           active: false,
+          chips: [],
           el,
-          fresh: fresh.has(issue.key),
           issues: [issue],
-          text: "",
           tier: issue.tier,
           worst: issue,
         };
@@ -155,13 +224,25 @@ const attachOverlay = (
     }
 
     if (group) {
-      const { worst } = group;
-      const rule = instance.ruleOf(worst.rule);
-      const extra =
-        group.issues.filter((issue) => issue.tier === group.tier).length - 1;
-      const label = rule ? valueOf(worst, rule) : worst.rule;
+      const ordered = group.issues.toSorted(byTier);
+      const chips: ChipSpec[] = [];
 
-      group.text = extra > 0 ? `${label} +${extra}` : label;
+      for (const issue of ordered) {
+        if (!view.off.has(categoryOf(instance.ruleOf(issue.rule)))) {
+          chips.push(chipOf(issue, instance.ruleOf(issue.rule)));
+        }
+      }
+
+      if (chips.length === 0) {
+        return null;
+      }
+
+      group.tier = chips.some((chip) => chip.tier === "certain")
+        ? "certain"
+        : "review";
+
+      group.active = view.picked === el;
+      group.chips = view.card === el ? [] : chips;
     }
 
     return group;
@@ -248,65 +329,133 @@ const attachOverlay = (
     host.showPopover();
   };
 
-  const touchFresh = (): void => {
-    for (const key of fresh) {
-      const el = owners.get(key);
-
-      if (el) {
-        touched.add(el);
-      }
-    }
-  };
-
-  const onPass = (passes: number): void => {
+  const onPass = (): void => {
     remount();
-
-    if (lastChange && passes > 1) {
-      touchFresh();
-      fresh.clear();
-
-      for (const issue of lastChange.added) {
-        fresh.add(issue.key);
-      }
-
-      touchFresh();
-      window.clearTimeout(freshTimer);
-
-      freshTimer = window.setTimeout(() => {
-        touchFresh();
-        fresh.clear();
-        sync();
-      }, FRESH_MS);
-    }
-
-    lastChange = null;
     sync();
   };
 
+  const looks = (): void => {
+    overlay.setLook({
+      rings: view.rings,
+      theme: view.theme,
+    });
+
+    overlay.setHover(view.hovered, pointerHover);
+  };
+
+  const later = { detach: NOTHING };
+  const panelRoot = h("div");
+
+  shadow.append(panelRoot);
+
+  const panel = createPanel({
+    boxOf: overlay.boxOf,
+    dock: overlay.dock,
+    instance,
+    levelLocked: options.levelLocked === true,
+    onHide: () => {
+      later.detach();
+    },
+    onView: (next, previous) => {
+      if (next.theme !== previous.theme) {
+        write(THEME_KEY, next.theme);
+      }
+
+      if (next.rings !== previous.rings) {
+        write(RINGS_KEY, next.rings ? "on" : "off");
+      }
+
+      view = next;
+      looks();
+
+      if (next.off !== previous.off) {
+        write(OFF_KEY, [...next.off].join(","));
+        rebuild();
+
+        return;
+      }
+
+      const marked = [previous.picked, previous.card, next.picked, next.card];
+      let moved = false;
+
+      for (const el of marked) {
+        if (el !== null && members.has(el)) {
+          touched.add(el);
+          moved = true;
+        }
+      }
+
+      if (moved) {
+        sync();
+      }
+    },
+    root: panelRoot,
+    view,
+  });
+
   const onPick = (event: MouseEvent): void => {
-    if (!event.isTrusted || !event.altKey) {
+    if (!event.isTrusted || isOwnTarget(event.target)) {
       return;
     }
 
-    const el = overlay.pick(event.clientX, event.clientY);
+    const chip = view.rings
+      ? overlay.chipAt(event.clientX, event.clientY)
+      : null;
+    const el =
+      chip ??
+      (event.altKey ? overlay.pick(event.clientX, event.clientY) : null);
 
     if (!el) {
+      panel.closeCard();
+
       return;
     }
 
     event.preventDefault();
     event.stopPropagation();
+    panel.openCard(el);
+  };
 
-    const list = instance.issues().filter((issue) => issue.el === el);
-    const [first] = list;
-    const rule = first ? instance.ruleOf(first.rule) : undefined;
-
-    if (first && rule) {
-      console.groupCollapsed(`pomitka: ${headlineOf(first, rule)}`);
-      console.info(instance.markdown(list));
-      console.info(el);
-      console.groupEnd();
+  const onPress = (event: MouseEvent): void => {
+    if (
+      event.isTrusted &&
+      !isOwnTarget(event.target) &&
+      view.rings &&
+      overlay.chipAt(event.clientX, event.clientY)
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
     }
+  };
+
+  let hoverFrame = 0;
+  let hoverAt = { x: 0, y: 0 };
+
+  const onMove = (event: PointerEvent): void => {
+    if (!event.isTrusted || event.pointerType === "touch") {
+      return;
+    }
+
+    hoverAt = { x: event.clientX, y: event.clientY };
+
+    if (hoverFrame !== 0) {
+      return;
+    }
+
+    hoverFrame = requestAnimationFrame(() => {
+      hoverFrame = 0;
+
+      const next =
+        view.rings && !isOwnTarget(event.target)
+          ? (overlay.chipAt(hoverAt.x, hoverAt.y) ??
+            overlay.pick(hoverAt.x, hoverAt.y))
+          : null;
+
+      if (next !== pointerHover) {
+        pointerHover = next;
+        looks();
+      }
+    });
   };
 
   const canRaise = (): boolean => {
@@ -357,19 +506,27 @@ const attachOverlay = (
     unsubscribe?.();
     unsubscribe = null;
     overlay.destroy();
-    window.clearTimeout(freshTimer);
+    panel.destroy();
+    cancelAnimationFrame(hoverFrame);
+    DOC.removeEventListener(document, "pointermove", onMove, true);
+    DOC.removeEventListener(document, "pointerdown", onPress, true);
+    DOC.removeEventListener(document, "mousedown", onPress, true);
     DOC.removeEventListener(document, "toggle", raise, true);
     DOC.removeEventListener(document, "fullscreenchange", onFullscreen);
     DOC.removeEventListener(document, "click", onPick, true);
     host.remove();
   };
 
+  later.detach = detach;
+
   unsubscribe = instance.subscribe((event) => {
     if (event.type === "change") {
-      lastChange = event.change;
       absorb(event.change);
     } else if (event.type === "pass") {
-      onPass(event.stats.passes);
+      onPass();
+      panel.render();
+    } else if (event.type === "level" || event.type === "checking") {
+      panel.render();
     } else if (event.type === "destroy") {
       detach();
     }
@@ -378,6 +535,26 @@ const attachOverlay = (
   DOC.addEventListener(document, "toggle", raise, true);
   DOC.addEventListener(document, "fullscreenchange", onFullscreen);
   DOC.addEventListener(document, "click", onPick, true);
+
+  DOC.addEventListener(document, "pointerdown", onPress, true);
+  DOC.addEventListener(document, "mousedown", onPress, true);
+
+  DOC.addEventListener(document, "pointermove", onMove, {
+    capture: true,
+    passive: true,
+  });
+
+  looks();
+
+  void (async () => {
+    await loadFonts();
+
+    if (host.isConnected) {
+      overlay.refresh();
+      panel.render();
+    }
+  })();
+
   sync();
 
   return detach;
