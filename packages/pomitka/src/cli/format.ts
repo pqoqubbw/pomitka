@@ -1,5 +1,6 @@
 import type { Probe } from "../report/guard";
 import type { IssueJson, Report } from "../report/json";
+import { UNTRUSTED } from "./clean";
 import { EXIT_CLEAN, EXIT_INCOMPLETE, EXIT_ISSUES, EXIT_PAGE } from "./failure";
 import type { Failure } from "./failure";
 import type { Glyphs, Paint } from "./output";
@@ -75,6 +76,7 @@ type HiddenJson = { how: string; issue: IssueJson; url: string };
 
 type Head = {
   schema: string;
+  untrusted: readonly string[];
   version: string;
   level: string;
   scheme: string;
@@ -472,6 +474,7 @@ const headOf = (runs: readonly Run[], meta: Meta): Head => ({
   level: meta.level,
   schema: SCHEMA,
   scheme: meta.scheme,
+  untrusted: UNTRUSTED,
   version: meta.version,
 });
 

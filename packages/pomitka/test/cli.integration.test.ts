@@ -526,6 +526,7 @@ const HOSTILE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><tit
 </script></head><body><main>
   <button id="named"></button>
   <button id="evil"></button>
+  <div role="x&#27;]52;c;ZXZpbA==&#7;y">odd&#27;[31m red</div>
 </main>
 <script>
   document.getElementById("named").__reactFiber$test = { type: function SaveButton() {}, return: null };
@@ -555,7 +556,9 @@ describe("pomitka cli on a hostile page", () => {
           ["check", "--json", `http://127.0.0.1:${port}/`],
           cwd
         );
+        const text = await runCli(["check", `http://127.0.0.1:${port}/`], cwd);
         const doc = JSON.parse(checked.stdout) as {
+          untrusted: string[];
           reports: {
             issues: { rule: string; selector: string; component: string[] }[];
           }[];
@@ -563,12 +566,20 @@ describe("pomitka cli on a hostile page", () => {
         const issues = doc.reports[0]?.issues ?? [];
 
         expect({
+          controls: [checked.stdout, text.stdout, text.stderr].some((out) =>
+            /[\u0007\u001B]/u.test(out)
+          ),
+          flagged: doc.untrusted.includes("headline"),
           forged: issues.some((issue) => issue.rule === "forged"),
+          role: text.stdout.includes("role"),
           names: issues
             .filter((issue) => issue.rule === "name")
             .map((issue) => [issue.selector, issue.component]),
         }).toStrictEqual({
+          controls: false,
+          flagged: true,
           forged: false,
+          role: true,
           names: [
             ["#named", ["SaveButton"]],
             ["#evil", []],
