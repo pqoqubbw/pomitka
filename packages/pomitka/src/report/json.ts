@@ -45,7 +45,20 @@ const SECOND_BASE = 131;
 const PART = 6;
 const BASE36 = 36;
 
-const PRIVATE_ATTRIBUTES = new Set(["value", "data-value"]);
+const VALUE_ATTRIBUTES = new Set([
+  "class",
+  "dir",
+  "for",
+  "id",
+  "lang",
+  "name",
+  "role",
+  "scope",
+  "tabindex",
+  "type",
+]);
+
+const ATTRIBUTE_VALUE_MAX = 80;
 
 const STABLE_ID = /^[a-z][\w-]*$/iu;
 
@@ -143,13 +156,11 @@ const markupOf = (el: Element): string => {
     return "<html>";
   }
 
-  const attributes = [...el.attributes]
-    .filter((attribute) => !PRIVATE_ATTRIBUTES.has(attribute.name))
-    .map((attribute) =>
-      attribute.value === ""
-        ? attribute.name
-        : `${attribute.name}="${attribute.value}"`
-    );
+  const attributes = [...el.attributes].map((attribute) =>
+    attribute.value === "" || !VALUE_ATTRIBUTES.has(attribute.name)
+      ? attribute.name
+      : `${attribute.name}="${attribute.value.slice(0, ATTRIBUTE_VALUE_MAX)}"`
+  );
   const open =
     attributes.length === 0
       ? `<${el.localName}>`

@@ -566,24 +566,26 @@ describe("pomitka cli on a hostile page", () => {
         const issues = doc.reports[0]?.issues ?? [];
 
         expect({
-          controls: [checked.stdout, text.stdout, text.stderr].some((out) =>
-            /[\u0007\u001B]/u.test(out)
+          controls: [checked.stdout, text.stdout, text.stderr].some(
+            (out) =>
+              out.includes(String.fromCodePoint(7)) ||
+              out.includes(String.fromCodePoint(27))
           ),
           flagged: doc.untrusted.includes("headline"),
           forged: issues.some((issue) => issue.rule === "forged"),
-          role: text.stdout.includes("role"),
           names: issues
             .filter((issue) => issue.rule === "name")
             .map((issue) => [issue.selector, issue.component]),
+          role: text.stdout.includes("role"),
         }).toStrictEqual({
           controls: false,
           flagged: true,
           forged: false,
-          role: true,
           names: [
             ["#named", ["SaveButton"]],
             ["#evil", []],
           ],
+          role: true,
         });
       } finally {
         await new Promise<void>((resolve) => {
