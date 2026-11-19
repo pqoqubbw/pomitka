@@ -38,7 +38,7 @@ type AuditOptions = {
   auth?: Auth | null;
 };
 
-const IIFE_URL = new URL("pomitka.iife.js", import.meta.url);
+const IIFE_URL = new URL("pomitka.cli.iife.js", import.meta.url);
 const CHAIN_URL = new URL("pomitka.chain.iife.js", import.meta.url);
 const WORLD = "pomitka";
 const CHAIN_NAME = /^[A-Za-z_$][\w$.]{0,79}$/u;
@@ -211,7 +211,7 @@ const scriptOf = (level: Level): Scripts => {
 
   return {
     chain,
-    page: `globalThis.__POMITKA__ = ${JSON.stringify({ cli: true, force: true, level, overlay: false })};\n${source}`,
+    page: `globalThis.__POMITKA__ = ${JSON.stringify({ level })};\n${source}`,
   };
 };
 

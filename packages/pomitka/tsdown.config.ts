@@ -24,6 +24,13 @@ const config = defineConfig([
     platform: "browser",
   },
   {
+    define: { "import.meta.hot": "undefined" },
+    entry: { "pomitka.cli": "src/hosts/cli.ts" },
+    format: "iife",
+    minify: true,
+    platform: "browser",
+  },
+  {
     entry: { "pomitka.chain": "src/hosts/chain.ts" },
     format: "iife",
     globalName: "pomitkaChain",
@@ -45,6 +52,7 @@ const config = defineConfig([
     dts: false,
     entry: { cli: "src/cli/index.ts" },
     format: "esm",
+    minify: true,
     outExtensions: () => ({ js: ".js" }),
     platform: "node",
     sourcemap: false,

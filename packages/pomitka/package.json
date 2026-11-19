@@ -29,7 +29,8 @@
   "type": "module",
   "sideEffects": [
     "./dist/pomitka.iife.js",
-    "./dist/pomitka.chain.iife.js"
+    "./dist/pomitka.chain.iife.js",
+    "./dist/pomitka.cli.iife.js"
   ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -63,7 +64,7 @@
     "provenance": true
   },
   "scripts": {
-    "build": "tsdown && node ../../scripts/ascii.ts dist/pomitka.iife.js dist/pomitka.chain.iife.js",
+    "build": "tsdown && node ../../scripts/ascii.ts dist/pomitka.iife.js dist/pomitka.chain.iife.js dist/pomitka.cli.iife.js",
     "type": "tsc -p tsconfig.json",
     "prepack": "node ../../scripts/package-docs.ts"
   },
