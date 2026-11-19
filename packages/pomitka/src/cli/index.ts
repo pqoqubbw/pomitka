@@ -668,6 +668,7 @@ const runInit = async (parsed: Init, context: Context): Promise<number> => {
     install: parsed.install,
     level: parsed.level ?? "aa",
     skill: readFileSync(SKILL_URL, "utf-8"),
+    version: versionOf(),
   });
 
   if (plan.framework === "workspace") {

@@ -33,6 +33,7 @@ type PlanOptions = {
   install: boolean;
   skill: string;
   hook?: boolean;
+  version?: string;
 };
 
 const SKILL_PATHS = [
@@ -82,11 +83,18 @@ const LOCKS: [string, Manager][] = [
   ["package-lock.json", "npm"],
 ];
 
-const ADD: Record<Manager, string[]> = {
-  bun: ["bun", "add", "-d", "pomitka"],
-  npm: ["npm", "install", "-D", "pomitka"],
-  pnpm: ["pnpm", "add", "-D", "pomitka"],
-  yarn: ["yarn", "add", "-D", "pomitka"],
+const VERSION = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/u;
+
+const addOf = (manager: Manager, version: string): string[] => {
+  const spec = VERSION.test(version) ? `pomitka@${version}` : "pomitka";
+  const commands: Record<Manager, string[]> = {
+    bun: ["bun", "add", "-d", "--exact", spec],
+    npm: ["npm", "install", "-D", "--save-exact", spec],
+    pnpm: ["pnpm", "add", "-D", "-E", spec],
+    yarn: ["yarn", "add", "-D", "-E", spec],
+  };
+
+  return commands[manager];
 };
 
 const NEXT_LAYOUTS = [
@@ -444,7 +452,9 @@ const planInit = (cwd: string, options: PlanOptions): Plan => {
     base,
     framework,
     install:
-      options.install && manager !== null && !installed ? ADD[manager] : null,
+      options.install && manager !== null && !installed
+        ? addOf(manager, options.version ?? "")
+        : null,
     manager,
     snippet: snippetOf(cwd, framework),
     writes: [
@@ -575,13 +585,36 @@ const writeFiles = (plan: Plan): void => {
   }
 };
 
+const SCRIPT = /\.[cm]?js$/u;
+
+const launcherOf = (command: string): [string, string[]] => {
+  if (process.platform !== "win32") {
+    return [command, []];
+  }
+
+  const exec = process.env.npm_execpath ?? "";
+  const runner = nodePath.basename(exec).toLowerCase();
+
+  if (
+    SCRIPT.test(exec) &&
+    runner.startsWith(command === "npm" ? "npm-cli" : command)
+  ) {
+    return [process.execPath, [exec]];
+  }
+
+  throw new Error(
+    `run ${command} yourself on windows, or run init through ${command}`
+  );
+};
+
 const install = (plan: Plan, cwd: string, interactive: boolean): number => {
   if (plan.install === null) {
     return 0;
   }
 
   const [command = "npm", ...args] = plan.install;
-  const result = spawnSync(command, args, {
+  const [binary, prefix] = launcherOf(command);
+  const result = spawnSync(binary, [...prefix, ...args], {
     cwd,
     stdio: [interactive ? "inherit" : "ignore", 2, 2],
   });

@@ -10,7 +10,15 @@
     "wcag"
   ],
   "homepage": "https://pomitka.dev",
+  "bugs": {
+    "url": "https://github.com/pqoqubbw/pomitka/issues"
+  },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pqoqubbw/pomitka.git",
+    "directory": "packages/pomitka"
+  },
   "bin": {
     "pomitka": "./dist/cli.js"
   },
@@ -20,7 +28,8 @@
   ],
   "type": "module",
   "sideEffects": [
-    "./dist/pomitka.iife.js"
+    "./dist/pomitka.iife.js",
+    "./dist/pomitka.chain.iife.js"
   ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -49,9 +58,14 @@
     },
     "./package.json": "./package.json"
   },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "scripts": {
     "build": "tsdown && node ../../scripts/ascii.ts dist/pomitka.iife.js dist/pomitka.chain.iife.js",
-    "type": "tsc -p tsconfig.json"
+    "type": "tsc -p tsconfig.json",
+    "prepack": "node ../../scripts/package-docs.ts"
   },
   "devDependencies": {
     "@types/react": "catalog:",
@@ -70,6 +84,6 @@
     }
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   }
 }

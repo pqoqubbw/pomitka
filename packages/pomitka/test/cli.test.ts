@@ -832,7 +832,25 @@ describe(planInit, () => {
       "http://localhost:4000",
       "src/app/layout.tsx",
       "next",
-      ["pnpm", "add", "-D", "pomitka"],
+      ["pnpm", "add", "-D", "-E", "pomitka"],
+    ]);
+  });
+
+  it("pins the version it installs", () => {
+    const plan = planInit(
+      projectOf({
+        "package-lock.json": "",
+        "package.json": JSON.stringify({ devDependencies: { vite: "7.0.0" } }),
+      }),
+      { ...INIT, version: "1.2.3" }
+    );
+
+    expect(plan.install).toStrictEqual([
+      "npm",
+      "install",
+      "-D",
+      "--save-exact",
+      "pomitka@1.2.3",
     ]);
   });
 

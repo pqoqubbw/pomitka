@@ -11,7 +11,7 @@ catalog:
   vitest: 5.0.5
   tsdown: 0.23.3
 
-minimumReleaseAge: 1440
+minimumReleaseAge: 10080
 
 allowBuilds:
   esbuild: false

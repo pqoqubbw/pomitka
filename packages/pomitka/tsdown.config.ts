@@ -13,7 +13,7 @@ const config = defineConfig([
     },
     format: "esm",
     platform: "neutral",
-    sourcemap: true,
+    sourcemap: false,
     unbundle: true,
   },
   {

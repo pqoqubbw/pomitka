@@ -61,7 +61,7 @@ const BASE_FLAGS: readonly string[] = [
 ];
 
 const INSTALL_COMMAND =
-  "@puppeteer/browsers install chrome-headless-shell@stable";
+  "@puppeteer/browsers@3.2.7 install chrome-headless-shell@stable";
 
 const NOT_FOUND = Symbol("pomitka.no-browser");
 
