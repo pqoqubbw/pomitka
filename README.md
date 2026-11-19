@@ -110,7 +110,7 @@ Useful flags: `--level aaa`, `--all` to list review findings too, `--limit n` fo
 | --- | --- |
 | 0 | no certain issues |
 | 1 | certain issues, or a finding hidden instead of fixed |
-| 2 | wrong arguments, no URLs, a broken config, or `init` without `--yes` |
+| 2 | wrong arguments, no URLs, a broken config, `init` without `--yes`, or a page that needs a sign-in |
 | 3 | a page, the build or the install failed |
 | 4 | no usable Chrome |
 | 5 | a page did not settle |
