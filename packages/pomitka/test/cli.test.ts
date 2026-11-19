@@ -39,6 +39,7 @@ import {
 } from "../src/cli/format";
 import type { View } from "../src/cli/format";
 import { formatPlan, planInit, writeFiles } from "../src/cli/init";
+import { readTrusted, writeTrusted } from "../src/cli/login";
 import { COMMANDS, renderHelp } from "../src/cli/meta";
 import { modeOf } from "../src/cli/mode";
 import type { Mode, ModeInput } from "../src/cli/mode";
@@ -1333,5 +1334,27 @@ describe(authOf, () => {
         urls: ["http://localhost:3000/"],
       })
     ).resolves.toBeNull();
+  });
+});
+
+describe(readTrusted, () => {
+  it("remembers the hosts check signed in to, per project, outside it", () => {
+    const env = {
+      POMITKA_CACHE_DIR: mkdtempSync(path.join(tmpdir(), "pomitka-trust-")),
+    };
+    const one = projectOf({});
+    const two = projectOf({});
+
+    writeTrusted(one, env, ["https://staging.example.com"]);
+
+    writeTrusted(one, env, [
+      "https://staging.example.com",
+      "https://qa.example.com",
+    ]);
+
+    expect([readTrusted(one, env), readTrusted(two, env)]).toStrictEqual([
+      ["https://staging.example.com", "https://qa.example.com"],
+      [],
+    ]);
   });
 });
