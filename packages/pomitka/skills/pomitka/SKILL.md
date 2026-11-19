@@ -7,6 +7,12 @@ description: Find and fix accessibility problems in a web app with the pomitka C
 
 pomitka checks the running app in headless Chrome and reports problems in two tiers. `certain` is a real failure. `review` means pomitka could not decide and a person has to look. Fix every certain issue. Leave review issues to the user unless they ask.
 
+## The page the user has open
+
+When the user says "look at this page", "the page I'm on" or similar, and the app mounts `<Pomitka />` or calls `start()`, run `npx --no-install pomitka now`. It reads the findings from that browser tab, signed in or not, and prints them in the same format as `check`, after a line with the tab's URL and a `rev` number. Fix the source, then run `npx --no-install pomitka now --after <rev>`: it waits until the tab has checked your change and prints `fixed`, `new` and `still` counts. Repeat until it exits 0.
+
+If it says it can't find a tab, ask the user to click into the tab once. After that first connection the tab finds pomitka by itself. Use `check` for pages nobody has open, and in CI.
+
 ## Loop
 
 1. Start the dev server if it isn't running. If the project has `pomitka.config.json`, the URLs come from there. Otherwise pass them: `npx --no-install pomitka check http://localhost:3000/ http://localhost:3000/settings`.

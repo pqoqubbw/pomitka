@@ -5,6 +5,7 @@ type PomitkaProps = {
   ignore?: string[];
   level?: Target;
   rules?: readonly Rule[];
+  live?: boolean | { port?: number };
 };
 
 const Pomitka = (_props: PomitkaProps): null => null;

@@ -101,6 +101,7 @@ npx pomitka verify
 - `check [url...]` checks pages and writes `.pomitka/last.json`. With no arguments it reads `base` and `routes` from `pomitka.config.json`. A path like `/pricing` joins the configured `base`.
 - `verify` reruns the last check and lists what is fixed, still there, new or unstable. A finding that went away because its element was hidden (with `aria-hidden`, `display: none`, `opacity: 0` and so on) is not fixed, and both commands keep failing until the hiding is undone.
 - `init` sets up the project. It asks before it writes. Without a terminal it needs `--yes`.
+- `now` reads the tab you have open (see below). `live` runs its local service in the foreground, `live --stop` ends it.
 - `login [url]` opens a Chrome window for a sign-in you do by hand (SSO, 2FA) and keeps the session in your user cache, outside the repo. `logout` deletes it.
 
 Useful flags: `--level aaa`, `--all` to list review findings too, `--storage-state file` to sign in, `--limit n` for lines per URL, `--scheme dark`, `--json` and `--format github` for GitHub Actions annotations. `pomitka <command> --help` shows the rest.
@@ -117,6 +118,19 @@ Useful flags: `--level aaa`, `--all` to list review findings too, `--storage-sta
 | 5 | a page did not settle |
 
 One URL failing never stops the others. The CLI uses Chrome or Chromium installed on the machine, or the one in `CHROME_PATH`.
+
+### The page you have open
+
+`pomitka now` reads the findings of the browser tab where `<Pomitka />` or `start()` runs, so an agent can work on exactly the page you are looking at, signed in or not:
+
+```sh
+npx pomitka now
+npx pomitka now --after 42
+```
+
+The first prints the tab's findings and a `rev`. The second waits until the tab has checked again after a code change and prints what was fixed, what is new and what is still there.
+
+`now` starts a small local service on demand. Tabs reach it on `127.0.0.1:7457`, and the CLI reads it through a socket only your user can open. The first time a tab connects it pairs with the service and keeps a key for its origin, so a program that takes the port later gets nothing from the tab. Findings stay in memory and the service stops after 30 minutes without tabs. A tab that has paired before reconnects by itself for two minutes after you leave it, which is when you usually ask the agent. While the service isn't running, Chrome DevTools shows a connection error when a page loads; pass `live={false}` to `<Pomitka />` (or `data-live="off"` on the script tag) to turn the bridge off.
 
 ### Pages behind a sign-in
 

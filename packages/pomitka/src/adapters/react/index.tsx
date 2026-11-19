@@ -12,6 +12,7 @@ type PomitkaProps = {
   ignore?: string[];
   level?: Target;
   rules?: readonly Rule[];
+  live?: boolean | { port?: number };
 };
 
 type Kept = {
@@ -97,17 +98,17 @@ const keep = (
   };
 };
 
-const Pomitka = ({ ignore, level, root, rules }: PomitkaProps): null => {
+const Pomitka = ({ ignore, level, live, root, rules }: PomitkaProps): null => {
   const controller = useRef<Controller | null>(null);
-  const latest = useRef({ level, rules });
+  const latest = useRef({ level, live, rules });
   const ignoreKey = JSON.stringify(ignore ?? []);
 
   useEffect(() => {
-    latest.current = { level, rules };
+    latest.current = { level, live, rules };
   });
 
   useEffect(() => {
-    const { level: initial, rules: custom } = latest.current;
+    const { level: initial, live: bridge, rules: custom } = latest.current;
     const element = root?.current ?? null;
     const instance =
       reclaim(ignoreKey, element, custom) ??
@@ -116,6 +117,7 @@ const Pomitka = ({ ignore, level, root, rules }: PomitkaProps): null => {
         ...(initial ? { level: initial } : {}),
         ...(element ? { root: element } : {}),
         ...(custom ? { rules: custom } : {}),
+        ...(bridge === undefined ? {} : { live: bridge }),
       });
 
     if (initial && instance.level() !== initial) {
