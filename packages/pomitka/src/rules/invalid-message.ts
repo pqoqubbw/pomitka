@@ -1,6 +1,7 @@
 import { labelsOf } from "../core/accname";
 import { explicitRole } from "../core/aria";
 import { describe, isInert, isRendered } from "../core/dom";
+import { attrOf, matchesOf } from "../core/el";
 import type {
   Evidence,
   Finding,
@@ -41,14 +42,14 @@ const isControl = (el: Element): boolean => {
     return false;
   }
 
-  return el.getAttribute("type")?.trim().toLowerCase() !== "hidden";
+  return attrOf(el, "type")?.trim().toLowerCase() !== "hidden";
 };
 
 const visibleText = (el: Element): string =>
   isRendered(el) && el instanceof HTMLElement ? el.textContent.trim() : "";
 
 const referenced = (el: Element, attr: string, ctx: RuleContext): boolean =>
-  (el.getAttribute(attr) ?? "")
+  (attrOf(el, attr) ?? "")
     .trim()
     .split(/\s+/u)
     .filter((id) => id !== "")
@@ -60,7 +61,7 @@ const referenced = (el: Element, attr: string, ctx: RuleContext): boolean =>
 
 const labelMentionsError = (el: Element, ctx: RuleContext): boolean => {
   const labels = labelsOf(el);
-  const labelledby = (el.getAttribute("aria-labelledby") ?? "")
+  const labelledby = (attrOf(el, "aria-labelledby") ?? "")
     .trim()
     .split(/\s+/u)
     .filter((id) => id !== "")
@@ -74,9 +75,9 @@ const labelMentionsError = (el: Element, ctx: RuleContext): boolean => {
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
-    el.getAttribute("aria-invalid")?.trim().toLowerCase() !== "true" ||
+    attrOf(el, "aria-invalid")?.trim().toLowerCase() !== "true" ||
     !isControl(el) ||
-    el.matches(":disabled") ||
+    matchesOf(el, ":disabled") ||
     isInert(el)
   ) {
     return null;

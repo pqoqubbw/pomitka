@@ -1,10 +1,12 @@
+import { DOC } from "../core/doc";
+import { attrOf } from "../core/el";
 import type { Evidence, Finding, Fix, Rule } from "../types";
 
 const RULE_ID = "body-hidden";
 
 const check = (el: Element): Finding | null =>
-  el === el.ownerDocument.body &&
-  el.getAttribute("aria-hidden")?.trim().toLowerCase() === "true"
+  el === DOC.body(el.ownerDocument) &&
+  attrOf(el, "aria-hidden")?.trim().toLowerCase() === "true"
     ? {
         reason:
           "current browsers ignore aria-hidden on body, but older safari and firefox versions hide the whole page",

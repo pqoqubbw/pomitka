@@ -6,8 +6,8 @@ import { App } from "./app";
 
 import "./demo.css";
 
-const LEVEL =
-  new URLSearchParams(location.search).get("level") === "aaa" ? "aaa" : "aa";
+const PARAM = new URLSearchParams(location.search).get("level");
+const LEVEL = PARAM === "aaa" || PARAM === "aa" ? PARAM : undefined;
 
 // The brand canvas, at /canvas, loads only there, so the orbit test page stays as it is.
 const CanvasRoute = lazy(async () => {
@@ -28,7 +28,9 @@ if (root) {
       ) : (
         <>
           <App />
-          {location.search.includes("off") ? null : <Pomitka level={LEVEL} />}
+          {location.search.includes("off") ? null : (
+            <Pomitka {...(LEVEL ? { level: LEVEL } : {})} />
+          )}
         </>
       )}
     </StrictMode>

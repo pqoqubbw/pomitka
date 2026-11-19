@@ -1,11 +1,13 @@
+import { DOC } from "../core/doc";
 import { behindModal, isAriaHidden, isFocusable, isInert } from "../core/dom";
+import { matchesOf } from "../core/el";
 import type { Finding, Fix, Rule } from "../types";
 
 const FOCUS_GUARD =
   "[data-radix-focus-guard], [data-floating-ui-focus-guard], [data-focus-guard]";
 
 const isGuard = (el: Element): boolean => {
-  if (el.matches(FOCUS_GUARD)) {
+  if (matchesOf(el, FOCUS_GUARD)) {
     return true;
   }
 
@@ -19,7 +21,7 @@ const isGuard = (el: Element): boolean => {
 };
 
 const behindAriaModal = (el: Element): boolean =>
-  [...document.querySelectorAll('[aria-modal="true" i]')].some(
+  [...DOC.querySelectorAll(document, '[aria-modal="true" i]')].some(
     (modal) => !modal.contains(el) && modal.checkVisibility()
   );
 

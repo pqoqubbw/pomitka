@@ -67,8 +67,6 @@ const release = (entry: Entry): void => {
   }
 };
 
-const live = (): readonly Entry[] => [...registry().entries.values()];
-
 const anonymousId = (): string => {
   const { counter, entries } = registry();
   let id = `pomitka-${counter.next}`;
@@ -84,4 +82,4 @@ const anonymousId = (): string => {
 };
 
 export type { Entry };
-export { anonymousId, claim, live, release };
+export { anonymousId, claim, release };

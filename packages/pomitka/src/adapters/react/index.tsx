@@ -5,6 +5,7 @@ import type { RefObject } from "react";
 
 import { start } from "../../index";
 import type { Instance as Controller } from "../../instance";
+import { noop } from "../../noop";
 import type { Rule, Target } from "../../types";
 
 type PomitkaProps = {
@@ -12,6 +13,7 @@ type PomitkaProps = {
   ignore?: string[];
   level?: Target;
   rules?: readonly Rule[];
+  live?: boolean | { port?: number };
 };
 
 type Kept = {
@@ -97,25 +99,39 @@ const keep = (
   };
 };
 
-const Pomitka = ({ ignore, level, root, rules }: PomitkaProps): null => {
+const safeStart = (options: Parameters<typeof start>[0]): Controller => {
+  try {
+    return start(options);
+  } catch (error) {
+    console.warn(
+      "pomitka: could not start, so it stays off on this page",
+      error
+    );
+
+    return noop;
+  }
+};
+
+const Pomitka = ({ ignore, level, live, root, rules }: PomitkaProps): null => {
   const controller = useRef<Controller | null>(null);
-  const latest = useRef({ level, rules });
+  const latest = useRef({ level, live, rules });
   const ignoreKey = JSON.stringify(ignore ?? []);
 
   useEffect(() => {
-    latest.current = { level, rules };
+    latest.current = { level, live, rules };
   });
 
   useEffect(() => {
-    const { level: initial, rules: custom } = latest.current;
+    const { level: initial, live: bridge, rules: custom } = latest.current;
     const element = root?.current ?? null;
     const instance =
       reclaim(ignoreKey, element, custom) ??
-      start({
+      safeStart({
         ignore: parseList(ignoreKey),
         ...(initial ? { level: initial } : {}),
         ...(element ? { root: element } : {}),
         ...(custom ? { rules: custom } : {}),
+        ...(bridge === undefined ? {} : { live: bridge }),
       });
 
     if (initial && instance.level() !== initial) {

@@ -1,10 +1,11 @@
 import { describe, isFocusable, isInert } from "../core/dom";
+import { hasAttrOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "positive-tabindex";
 
 const check = (el: Element): Finding | null => {
-  if (!el.hasAttribute("tabindex") || !isFocusable(el) || isInert(el)) {
+  if (!hasAttrOf(el, "tabindex") || !isFocusable(el) || isInert(el)) {
     return null;
   }
 

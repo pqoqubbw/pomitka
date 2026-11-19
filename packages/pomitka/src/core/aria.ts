@@ -1,4 +1,5 @@
 import { tagOf } from "./dom";
+import { attrOf, closestUp, hasAttrOf } from "./el";
 
 type AttrType =
   | "bool"
@@ -189,7 +190,7 @@ const isValidRole = (role: string): boolean =>
   ROLES.has(role) || role.startsWith("doc-") || role.startsWith("graphics-");
 
 const explicitRole = (el: Element): string | null => {
-  const raw = el.getAttribute("role");
+  const raw = attrOf(el, "role");
 
   if (raw === null || raw === "") {
     return null;
@@ -201,7 +202,7 @@ const explicitRole = (el: Element): string | null => {
 };
 
 const inputRole = (el: Element) => {
-  const type = (el.getAttribute("type") ?? "text").toLowerCase();
+  const type = (attrOf(el, "type") ?? "text").toLowerCase();
 
   if (type === "hidden") {
     return "none";
@@ -232,7 +233,7 @@ const inputRole = (el: Element) => {
     return "spinbutton";
   }
 
-  if (el.hasAttribute("list")) {
+  if (hasAttrOf(el, "list")) {
     return "combobox";
   }
 
@@ -263,15 +264,15 @@ const selectRole = (el: Element): string => {
 const contextualRole = (el: Element, tag: string): string | undefined => {
   switch (tag) {
     case "a": {
-      return el.hasAttribute("href") ? "link" : "generic";
+      return hasAttrOf(el, "href") ? "link" : "generic";
     }
 
     case "area": {
-      return el.hasAttribute("href") ? "link" : "generic";
+      return hasAttrOf(el, "href") ? "link" : "generic";
     }
 
     case "img": {
-      return el.getAttribute("alt") === "" ? "presentation" : "img";
+      return attrOf(el, "alt") === "" ? "presentation" : "img";
     }
 
     case "input": {
@@ -283,17 +284,15 @@ const contextualRole = (el: Element, tag: string): string | undefined => {
     }
 
     case "header": {
-      return el.parentElement?.closest(LANDMARK_SCOPES) ? "generic" : "banner";
+      return closestUp(el, LANDMARK_SCOPES) ? "generic" : "banner";
     }
 
     case "footer": {
-      return el.parentElement?.closest(LANDMARK_SCOPES)
-        ? "generic"
-        : "contentinfo";
+      return closestUp(el, LANDMARK_SCOPES) ? "generic" : "contentinfo";
     }
 
     case "section": {
-      return el.hasAttribute("aria-label") || el.hasAttribute("aria-labelledby")
+      return hasAttrOf(el, "aria-label") || hasAttrOf(el, "aria-labelledby")
         ? "region"
         : "generic";
     }

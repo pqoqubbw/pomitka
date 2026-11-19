@@ -6,7 +6,15 @@ type Flag = {
   help: string;
 };
 
-type CommandName = "check" | "verify" | "init";
+type CommandName =
+  | "check"
+  | "verify"
+  | "now"
+  | "live"
+  | "init"
+  | "login"
+  | "logout"
+  | "hook";
 
 type Command = {
   name: CommandName;
@@ -46,8 +54,33 @@ const FLAGS: readonly Flag[] = [
     value: "light|dark",
   },
   { help: "compare with this report file", name: "--against", value: "file" },
+  {
+    help: "sign in with a playwright storage state, - reads stdin",
+    name: "--storage-state",
+    value: "file",
+  },
+  {
+    help: "wait for a check newer than this rev",
+    name: "--after",
+    value: "rev",
+  },
+  {
+    help: "seconds to wait (default 15, 20 with --after)",
+    name: "--timeout",
+    value: "s",
+  },
+  {
+    help: "read this tab instead of the focused one",
+    name: "--tab",
+    value: "id",
+  },
+  { help: "stop the live service", name: "--stop" },
   { help: "apply without asking", name: "--yes" },
   { help: "write files, skip the install", name: "--no-install" },
+  {
+    help: "add a stop hook for claude code and cursor",
+    name: "--hook",
+  },
   { help: "print help", name: "--help", short: "-h" },
   { help: "print the version", name: "--version", short: "-v" },
   { help: "turn colour off", name: "--no-color" },
@@ -76,7 +109,15 @@ const COMMANDS: readonly Command[] = [
       "pomitka check /pricing --level aaa",
       "pomitka check --json --limit 20",
     ],
-    flags: ["--level", "--all", "--limit", "--scheme", "--json", "--format"],
+    flags: [
+      "--level",
+      "--all",
+      "--limit",
+      "--scheme",
+      "--storage-state",
+      "--json",
+      "--format",
+    ],
     name: "check",
     summary: "check pages and list the issues",
   },
@@ -91,6 +132,7 @@ const COMMANDS: readonly Command[] = [
     examples: ["pomitka verify", "pomitka verify --json"],
     flags: [
       "--against",
+      "--storage-state",
       "--level",
       "--all",
       "--limit",
@@ -103,6 +145,39 @@ const COMMANDS: readonly Command[] = [
   },
   {
     about: [
+      "reads the findings from the browser tab you have open, where <Pomitka />",
+      "or start() runs, through a local service it starts when needed. the",
+      "focused tab wins, then the one you used last. after a fix, run it with",
+      "--after <rev> to wait for the tab to check again and see what changed.",
+    ],
+    args: "",
+    examples: ["pomitka now", "pomitka now --after 41", "pomitka now --json"],
+    flags: [
+      "--after",
+      "--timeout",
+      "--tab",
+      "--all",
+      "--limit",
+      "--json",
+      "--format",
+    ],
+    name: "now",
+    summary: "read the findings of the tab you have open",
+  },
+  {
+    about: [
+      "runs the local service that tabs report to, on 127.0.0.1 only.",
+      "pomitka now starts it by itself; run it here to watch it, or with",
+      "--stop to end it.",
+    ],
+    args: "",
+    examples: ["pomitka live", "pomitka live --stop"],
+    flags: ["--stop"],
+    name: "live",
+    summary: "run the local service for open tabs",
+  },
+  {
+    about: [
       "finds next, vite or plain html in this folder, writes",
       "pomitka.config.json and the agent skill, installs pomitka as a dev",
       "dependency and prints the line to add to your layout or entry. it",
@@ -110,9 +185,42 @@ const COMMANDS: readonly Command[] = [
     ],
     args: "",
     examples: ["pomitka init", "pomitka init --yes --no-install --level aaa"],
-    flags: ["--yes", "--no-install", "--level"],
+    flags: ["--yes", "--no-install", "--hook", "--level"],
     name: "init",
     summary: "set up pomitka in this project",
+  },
+  {
+    about: [
+      "opens a chrome window at the url (default: base from the config).",
+      "sign in there, then close the tab. pomitka keeps the session for this",
+      "project in your user cache, outside the repo, and check and verify use",
+      "it on localhost. for sso and 2fa; agents and ci pass --storage-state.",
+    ],
+    args: "[url]",
+    examples: ["pomitka login", "pomitka login http://localhost:3000/sign-in"],
+    flags: [],
+    name: "login",
+    summary: "sign in once by hand and keep the session",
+  },
+  {
+    about: [
+      "runs from the stop hook that init --hook adds. when the last check still",
+      "has certain issues, it asks the agent once to fix them. it prints",
+      "counts only, never text from the page.",
+    ],
+    args: "",
+    examples: ["pomitka hook"],
+    flags: [],
+    name: "hook",
+    summary: "used by the agent stop hook",
+  },
+  {
+    about: ["deletes the session that pomitka login saved for this project."],
+    args: "",
+    examples: ["pomitka logout"],
+    flags: [],
+    name: "logout",
+    summary: "forget the saved session",
   },
 ];
 
@@ -216,16 +324,5 @@ const renderHelp = (name: string | undefined, runner: string): string => {
   ].join("\n\n")}\n`;
 };
 
-export type { Command, CommandName, Flag };
-export {
-  COMMANDS,
-  EXIT_CODES,
-  FLAGS,
-  FORMATS,
-  GLOBAL_FLAGS,
-  LEVELS,
-  SCHEMES,
-  commandOf,
-  flagOf,
-  renderHelp,
-};
+export type { CommandName };
+export { COMMANDS, FORMATS, GLOBAL_FLAGS, commandOf, flagOf, renderHelp };

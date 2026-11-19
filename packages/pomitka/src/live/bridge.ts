@@ -1,0 +1,522 @@
+import { DOC } from "../core/doc";
+import type { Instance } from "../instance";
+import { hotChannel } from "./hot";
+import type { Hot } from "./hot";
+
+type BridgeOptions = { port?: number };
+
+type Pairing = { kid: string; key: string };
+
+type Link = { pairing: Pairing | null; nonce: string; authed: boolean };
+
+const PORT = 7457;
+const STORE_KEY = "pomitka:live";
+const TAB_KEY = "pomitka:tab";
+const MISS_KEY = "pomitka:live-miss";
+const MISS_MS = 30_000;
+const HOT_WAIT_MS = 1500;
+const LOOPBACK_HOST =
+  /^(?:localhost|[\w-]+(?:\.[\w-]+)*\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/u;
+const AWAY_STEPS_S = [3, 6, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 105, 120];
+const NONCE_BYTES = 16;
+const HEX = 16;
+const PAD = 2;
+
+const randomHex = (bytes: number): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (byte) =>
+    byte.toString(HEX).padStart(PAD, "0")
+  ).join("");
+
+const bytesOf = (hex: string): Uint8Array<ArrayBuffer> => {
+  const bytes = new Uint8Array(hex.length / PAD);
+
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(
+      hex.slice(index * PAD, index * PAD + PAD),
+      HEX
+    );
+  }
+
+  return bytes;
+};
+
+const hmac = async (key: string, message: string): Promise<string> => {
+  const imported = await crypto.subtle.importKey(
+    "raw",
+    bytesOf(key),
+    { hash: "SHA-256", name: "HMAC" },
+    false,
+    ["sign"]
+  );
+  const signed = await crypto.subtle.sign(
+    "HMAC",
+    imported,
+    new TextEncoder().encode(message)
+  );
+
+  return Array.from(new Uint8Array(signed), (byte) =>
+    byte.toString(HEX).padStart(PAD, "0")
+  ).join("");
+};
+
+const read = (storage: Storage, key: string): string | null => {
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+const write = (
+  storage: Storage,
+  key: string,
+  value: string | null
+): boolean => {
+  try {
+    if (value === null) {
+      storage.removeItem(key);
+    } else {
+      storage.setItem(key, value);
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const pairingOf = (): Pairing | null => {
+  const raw = read(localStorage, STORE_KEY);
+
+  if (raw === null) {
+    return null;
+  }
+
+  try {
+    const value: unknown = JSON.parse(raw);
+
+    return typeof value === "object" &&
+      value !== null &&
+      "kid" in value &&
+      "key" in value &&
+      typeof value.kid === "string" &&
+      typeof value.key === "string"
+      ? { key: value.key, kid: value.kid }
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const tabIdOf = (): string => {
+  const known = read(sessionStorage, TAB_KEY);
+
+  if (known !== null) {
+    return known;
+  }
+
+  const fresh = randomHex(NONCE_BYTES);
+
+  write(sessionStorage, TAB_KEY, fresh);
+
+  return fresh;
+};
+
+const NOTHING = (): void => undefined;
+
+type Message = Record<string, unknown> & { t: string };
+
+const isMessage = (value: unknown): value is Message =>
+  typeof value === "object" &&
+  value !== null &&
+  "t" in value &&
+  typeof value.t === "string";
+
+const messageOf = (data: unknown): Message | null => {
+  if (typeof data !== "string") {
+    return null;
+  }
+
+  try {
+    const value: unknown = JSON.parse(data);
+
+    return isMessage(value) ? value : null;
+  } catch {
+    return null;
+  }
+};
+
+const focusOf = (): { focused: boolean; visible: boolean; url: string } => ({
+  focused: DOC.hasFocus(document),
+  url: location.href,
+  visible: DOC.visibilityState(document) === "visible",
+});
+
+const missedRecently = (): boolean => {
+  const at = Number(read(sessionStorage, MISS_KEY) ?? "0");
+
+  return Date.now() - at < MISS_MS;
+};
+
+const connectBridge = (
+  instance: Instance,
+  options: BridgeOptions = {}
+): (() => void) => {
+  if (
+    !LOOPBACK_HOST.test(location.hostname) ||
+    !globalThis.isSecureContext ||
+    crypto.subtle === undefined ||
+    typeof WebSocket === "undefined"
+  ) {
+    return NOTHING;
+  }
+
+  const port = options.port ?? PORT;
+  const tabId = tabIdOf();
+  const loadId = randomHex(NONCE_BYTES);
+  const state: {
+    socket: WebSocket | null;
+    ready: boolean;
+    stopped: boolean;
+    refused: boolean;
+    settledSeq: number;
+    tried: boolean;
+    mode: "ws" | "hot" | "probing";
+  } = {
+    mode: "ws",
+    ready: false,
+    refused: false,
+    settledSeq: -1,
+    socket: null,
+    stopped: false,
+    tried: false,
+  };
+
+  const away: { timers: ReturnType<typeof setTimeout>[] } = { timers: [] };
+
+  const stayHome = (): void => {
+    for (const timer of away.timers) {
+      clearTimeout(timer);
+    }
+
+    away.timers = [];
+  };
+
+  const hot: Hot | null = hotChannel();
+
+  const send = (message: unknown): void => {
+    if (!state.ready) {
+      return;
+    }
+
+    if (state.mode === "hot") {
+      hot?.send("pomitka:tab", { message, tabId });
+    } else if (state.socket?.readyState === WebSocket.OPEN) {
+      state.socket.send(JSON.stringify(message));
+    }
+  };
+
+  const sendState = (): void => {
+    if (state.settledSeq >= 0) {
+      send({
+        issues: instance.json(),
+        level: instance.level(),
+        seq: state.settledSeq,
+        settled: true,
+        t: "state",
+        url: location.href,
+      });
+    }
+  };
+
+  const sendFocus = (): void => {
+    send({ t: "focus", ...focusOf() });
+  };
+
+  const refuse = (socket: WebSocket, warning: string): void => {
+    state.refused = true;
+    console.warn(warning);
+    socket.close();
+  };
+
+  const authFrame = async (
+    pairing: Pairing,
+    serviceNonce: string,
+    nonce: string
+  ): Promise<string> =>
+    JSON.stringify({
+      loadId,
+      mac: await hmac(pairing.key, `tab|${serviceNonce}|${nonce}`),
+      t: "auth",
+      tabId,
+      ...focusOf(),
+    });
+
+  const onPair = async (
+    socket: WebSocket,
+    message: Message,
+    link: Link
+  ): Promise<void> => {
+    if (
+      link.pairing !== null ||
+      typeof message.kid !== "string" ||
+      typeof message.key !== "string" ||
+      typeof message.nonce !== "string"
+    ) {
+      socket.close();
+
+      return;
+    }
+
+    link.pairing = { key: message.key, kid: message.kid };
+    write(localStorage, STORE_KEY, JSON.stringify(link.pairing));
+    socket.send(await authFrame(link.pairing, message.nonce, link.nonce));
+    link.authed = true;
+  };
+
+  const onProof = async (
+    socket: WebSocket,
+    message: Message,
+    link: Link
+  ): Promise<void> => {
+    if (link.pairing === null || typeof message.nonce !== "string") {
+      socket.close();
+
+      return;
+    }
+
+    const expected = await hmac(
+      link.pairing.key,
+      `svc|${link.nonce}|${message.nonce}|${location.origin}`
+    );
+
+    if (message.mac !== expected) {
+      refuse(
+        socket,
+        `pomitka: another program answers on port ${port}, so pomitka sent it nothing.`
+      );
+
+      return;
+    }
+
+    socket.send(await authFrame(link.pairing, message.nonce, link.nonce));
+    link.authed = true;
+  };
+
+  const onMessage = async (
+    socket: WebSocket,
+    message: Message,
+    link: Link
+  ): Promise<void> => {
+    if (message.t === "pair") {
+      await onPair(socket, message, link);
+    } else if (message.t === "proof") {
+      await onProof(socket, message, link);
+    } else if (message.t === "unknown") {
+      refuse(
+        socket,
+        'pomitka: the live service does not know this tab. to pair it again, run localStorage.removeItem("pomitka:live") here and reload.'
+      );
+    } else if (message.t === "ready") {
+      if (!link.authed) {
+        socket.close();
+
+        return;
+      }
+
+      state.ready = true;
+      stayHome();
+      sendFocus();
+      sendState();
+    } else if (message.t === "refresh") {
+      sendState();
+    }
+  };
+
+  const connect = (force = false): void => {
+    if (
+      state.mode !== "ws" ||
+      state.stopped ||
+      state.refused ||
+      state.socket !== null ||
+      state.settledSeq < 0 ||
+      (!force && missedRecently())
+    ) {
+      return;
+    }
+
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/`);
+    const link: Link = {
+      authed: false,
+      nonce: randomHex(NONCE_BYTES),
+      pairing: pairingOf(),
+    };
+    let opened = false;
+
+    state.socket = socket;
+
+    socket.addEventListener("open", () => {
+      opened = true;
+
+      socket.send(
+        JSON.stringify({
+          nonce: link.nonce,
+          t: "hello",
+          v: 1,
+          ...(link.pairing === null ? {} : { kid: link.pairing.kid }),
+        })
+      );
+    });
+
+    socket.addEventListener("message", (event: MessageEvent<unknown>) => {
+      const message = messageOf(event.data);
+
+      if (message === null) {
+        socket.close();
+
+        return;
+      }
+
+      onMessage(socket, message, link).catch(() => {
+        socket.close();
+      });
+    });
+
+    socket.addEventListener("close", () => {
+      if (!opened) {
+        write(sessionStorage, MISS_KEY, String(Date.now()));
+      }
+
+      state.socket = null;
+      state.ready = false;
+    });
+  };
+
+  const hotAuth = (channel: Hot): void => {
+    channel.send("pomitka:tab", {
+      message: { loadId, t: "auth", tabId, ...focusOf() },
+      tabId,
+    });
+  };
+
+  const onService = (channel: Hot, data: unknown): void => {
+    if (
+      state.mode !== "hot" ||
+      typeof data !== "object" ||
+      data === null ||
+      !("tabId" in data) ||
+      !("message" in data) ||
+      (data.tabId !== tabId && data.tabId !== "*")
+    ) {
+      return;
+    }
+
+    const message = isMessage(data.message) ? data.message : null;
+
+    if (message?.t === "ready") {
+      state.ready = true;
+      sendFocus();
+      sendState();
+    } else if (message?.t === "refresh") {
+      sendState();
+    } else if (message?.t === "again") {
+      state.ready = false;
+      hotAuth(channel);
+    }
+  };
+
+  const startHot = (channel: Hot): void => {
+    state.mode = "probing";
+
+    channel.on("pomitka:ready", () => {
+      if (state.mode === "probing" && !state.stopped) {
+        state.mode = "hot";
+        hotAuth(channel);
+      }
+    });
+
+    channel.on("pomitka:service", (data) => {
+      onService(channel, data);
+    });
+
+    channel.send("pomitka:hello", {});
+
+    setTimeout(() => {
+      if (state.mode === "probing") {
+        state.mode = "ws";
+
+        if (state.settledSeq >= 0 && !state.tried) {
+          state.tried = true;
+          connect();
+        }
+      }
+    }, HOT_WAIT_MS);
+  };
+
+  const onFocus = (): void => {
+    if (DOC.visibilityState(document) === "visible" && DOC.hasFocus(document)) {
+      stayHome();
+    }
+
+    if (state.socket === null) {
+      connect();
+    } else {
+      sendFocus();
+    }
+  };
+
+  const onBlur = (): void => {
+    sendFocus();
+    stayHome();
+
+    if (state.socket !== null || pairingOf() === null) {
+      return;
+    }
+
+    away.timers = AWAY_STEPS_S.map((seconds) =>
+      setTimeout(() => {
+        connect(true);
+      }, seconds * 1000)
+    );
+  };
+
+  const listeners: { off: () => void } = { off: NOTHING };
+
+  const stop = (): void => {
+    state.stopped = true;
+    listeners.off();
+    globalThis.removeEventListener("focus", onFocus);
+    globalThis.removeEventListener("blur", onBlur);
+    DOC.removeEventListener(document, "visibilitychange", onFocus);
+    stayHome();
+    state.socket?.close();
+  };
+
+  listeners.off = instance.subscribe((event) => {
+    if (event.type === "settled") {
+      state.settledSeq = event.seq;
+
+      if (state.socket !== null || state.mode === "hot") {
+        sendState();
+      } else if (state.mode === "ws" && !state.tried) {
+        state.tried = true;
+        connect();
+      }
+    } else if (event.type === "destroy") {
+      stop();
+    }
+  });
+
+  globalThis.addEventListener("focus", onFocus);
+  globalThis.addEventListener("blur", onBlur);
+  DOC.addEventListener(document, "visibilitychange", onFocus);
+
+  if (hot !== null) {
+    startHot(hot);
+  }
+
+  return stop;
+};
+
+export type { BridgeOptions };
+export { connectBridge };

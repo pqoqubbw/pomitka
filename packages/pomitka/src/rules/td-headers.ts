@@ -1,5 +1,6 @@
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
+import { attrOf, closestOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "td-headers";
@@ -12,7 +13,7 @@ const cellsOf = (table: Element): Map<string, Element> => {
   const cells = new Map<string, Element>();
 
   for (const cell of table.querySelectorAll("td[id], th[id]")) {
-    if (cell.closest("table") === table && !cells.has(cell.id)) {
+    if (closestOf(cell, "table") === table && !cells.has(cell.id)) {
       cells.set(cell.id, cell);
     }
   }
@@ -25,10 +26,10 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  const tokens = (el.getAttribute("headers") ?? "")
+  const tokens = (attrOf(el, "headers") ?? "")
     .split(/[\t\n\f\r ]+/u)
     .filter(Boolean);
-  const table = el.closest("table");
+  const table = closestOf(el, "table");
 
   if (
     tokens.length === 0 ||

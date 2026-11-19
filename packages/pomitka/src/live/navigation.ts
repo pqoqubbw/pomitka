@@ -1,3 +1,5 @@
+import { DOC } from "../core/doc";
+import { attrOf } from "../core/el";
 import { microtask } from "../core/native";
 
 type Leave = "page" | "window" | "form";
@@ -72,12 +74,12 @@ const wrapOpen = (win: Window, hook: OpenHook): void => {
 const leavesContext = (form: HTMLFormElement, event: SubmitEvent): boolean => {
   const { submitter } = event;
   const method =
-    submitter?.getAttribute("formmethod") ?? form.getAttribute("method") ?? "";
+    submitter?.getAttribute("formmethod") ?? attrOf(form, "method") ?? "";
   const action =
-    submitter?.getAttribute("formaction") ?? form.getAttribute("action") ?? "";
+    submitter?.getAttribute("formaction") ?? attrOf(form, "action") ?? "";
   const target = (
     submitter?.getAttribute("formtarget") ??
-    form.getAttribute("target") ??
+    attrOf(form, "target") ??
     ""
   ).toLowerCase();
 
@@ -89,8 +91,8 @@ const leavesContext = (form: HTMLFormElement, event: SubmitEvent): boolean => {
     return true;
   }
 
-  return ![...form.ownerDocument.querySelectorAll("iframe, frame")].some(
-    (frame) => frame.getAttribute("name") === target
+  return ![...DOC.querySelectorAll(form.ownerDocument, "iframe, frame")].some(
+    (frame) => attrOf(frame, "name") === target
   );
 };
 
@@ -151,7 +153,7 @@ const watchLeaving = (win: Window, listener: LeaveListener): LeaveWatch => {
   navigation?.addEventListener("navigate", onNavigate);
   win.addEventListener("beforeunload", onUnload, true);
   win.addEventListener("pagehide", onUnload, true);
-  doc.addEventListener("submit", onSubmit, true);
+  DOC.addEventListener(doc, "submit", onSubmit, true);
 
   return {
     stop: () => {
@@ -164,10 +166,10 @@ const watchLeaving = (win: Window, listener: LeaveListener): LeaveWatch => {
       navigation?.removeEventListener("navigate", onNavigate);
       win.removeEventListener("beforeunload", onUnload, true);
       win.removeEventListener("pagehide", onUnload, true);
-      doc.removeEventListener("submit", onSubmit, true);
+      DOC.removeEventListener(doc, "submit", onSubmit, true);
     },
   };
 };
 
-export type { Leave, LeaveWatch };
+export type { Leave };
 export { watchLeaving };

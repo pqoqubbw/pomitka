@@ -1,4 +1,6 @@
+import { DOC } from "../core/doc";
 import { describe, isInvisible, isRendered } from "../core/dom";
+import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { nextFrame, wait } from "../live/keyboard";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
@@ -17,7 +19,7 @@ const FLOATING =
 
 const safeMatches = (el: Element, selector: string): boolean => {
   try {
-    return el.matches(selector);
+    return matchesOf(el, selector);
   } catch {
     return false;
   }
@@ -32,15 +34,13 @@ const isModal = (el: Element): boolean => {
     return safeMatches(el, ":modal");
   }
 
-  const [role] = (el.getAttribute("role") ?? "").trim().split(ROLE_SPLIT);
+  const [role] = (attrOf(el, "role") ?? "").trim().split(ROLE_SPLIT);
 
-  return (
-    MODAL_ROLES.has(role ?? "") && el.getAttribute("aria-modal") === "true"
-  );
+  return MODAL_ROLES.has(role ?? "") && attrOf(el, "aria-modal") === "true";
 };
 
 const modalAround = (start: Element): Element | null => {
-  for (let node: Element | null = start; node; node = node.parentElement) {
+  for (let node: Element | null = start; node; node = parentOf(node)) {
     if (isModal(node)) {
       return node;
     }
@@ -56,11 +56,11 @@ const owns = (dialog: Element, active: Element): boolean => {
   ];
 
   return owners.some((owner) =>
-    [owner.getAttribute("aria-owns"), owner.getAttribute("aria-controls")]
+    [attrOf(owner, "aria-owns"), attrOf(owner, "aria-controls")]
       .flatMap((value) => (value ?? "").split(ROLE_SPLIT))
       .some((id) => {
         const target =
-          id === "" ? null : document.querySelector(`#${CSS.escape(id)}`);
+          id === "" ? null : DOC.querySelector(document, `#${CSS.escape(id)}`);
 
         return target !== null && target.contains(active);
       })
@@ -75,23 +75,23 @@ const isSentinel = (el: Element): boolean => {
 
 const insidePopover = (el: Element): boolean => {
   try {
-    return el.closest(POPOVER) !== null;
+    return closestOf(el, POPOVER) !== null;
   } catch {
     return false;
   }
 };
 
 const closing = (dialog: Element): boolean =>
-  dialog.closest('[data-state="closed"]') !== null ||
+  closestOf(dialog, '[data-state="closed"]') !== null ||
   dialog.getAnimations({ subtree: true }).length > 0;
 
 const floatingOpen = (): boolean =>
-  [...document.querySelectorAll(FLOATING)].some((layer) =>
+  [...DOC.querySelectorAll(document, FLOATING)].some((layer) =>
     layer.checkVisibility({ checkVisibilityCSS: true })
   );
 
 const isTolerated = (active: Element, dialog: Element): boolean =>
-  active.closest(GUARDS) !== null ||
+  closestOf(active, GUARDS) !== null ||
   active.localName === "iframe" ||
   modalAround(active) !== null ||
   insidePopover(active) ||
@@ -123,13 +123,13 @@ const watch = (ctx: LiveContext): (() => void) => {
         return;
       }
 
-      const active = document.activeElement;
+      const active = DOC.activeElement(document);
 
       if (
-        !document.hasFocus() ||
+        !DOC.hasFocus(document) ||
         !active ||
-        active === document.body ||
-        active === document.documentElement ||
+        active === DOC.body(document) ||
+        active === DOC.documentElement(document) ||
         ctx.isOwn(active)
       ) {
         return;
@@ -167,7 +167,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     presses += 1;
 
-    const active = document.activeElement;
+    const active = DOC.activeElement(document);
     const dialog = active ? modalAround(active) : null;
 
     if (dialog && !ctx.isOwn(dialog)) {
@@ -185,7 +185,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     })
   );
 
-  document.addEventListener("keydown", onKey, true);
+  DOC.addEventListener(document, "keydown", onKey, true);
 
   observer.observe(document, {
     attributes: true,
@@ -194,7 +194,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   });
 
   return () => {
-    document.removeEventListener("keydown", onKey, true);
+    DOC.removeEventListener(document, "keydown", onKey, true);
     observer.disconnect();
     reported.clear();
   };

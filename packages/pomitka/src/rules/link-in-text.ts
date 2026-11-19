@@ -1,6 +1,8 @@
 import { contrastRatio, deltaE2000, parseColor, toHex } from "../core/color";
 import type { Rgba } from "../core/color";
+import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
+import { closestOf, matchesOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -75,7 +77,7 @@ const hasCue = (
   style: CSSStyleDeclaration,
   text: CSSStyleDeclaration
 ): boolean =>
-  el.matches(EMBEDDED) ||
+  matchesOf(el, EMBEDDED) ||
   style.textDecorationLine !== "none" ||
   hasBorder(style) ||
   (style.outlineStyle !== "none" && leadingNumber(style.outlineWidth) > 0) ||
@@ -113,11 +115,7 @@ const linkColor = (el: Element, text: CSSStyleDeclaration): Rgba | null => {
 };
 
 const decoratedAbove = (el: Element): boolean => {
-  for (
-    let parent = el.parentElement;
-    parent !== null;
-    parent = parent.parentElement
-  ) {
+  for (let parent = parentOf(el); parent !== null; parent = parentOf(parent)) {
     if (getComputedStyle(parent).textDecorationLine !== "none") {
       return true;
     }
@@ -133,7 +131,7 @@ const overlaps = (rect: DOMRect, rects: readonly DOMRect[]): boolean =>
   );
 
 const sameLine = (node: Text, lines: readonly DOMRect[]): boolean => {
-  const range = node.ownerDocument.createRange();
+  const range = DOC.createRange(node.ownerDocument);
 
   range.selectNodeContents(node);
 
@@ -157,7 +155,7 @@ const labelOnly = (el: Element): boolean => {
 };
 
 const besideText = (el: Element): boolean => {
-  const parent = el.parentElement;
+  const parent = parentOf(el);
 
   if (parent === null || labelOnly(el)) {
     return false;
@@ -177,18 +175,18 @@ const format = (ratio: number): string =>
   `${(Math.floor(ratio * 10 ** RATIO_DIGITS) / 10 ** RATIO_DIGITS).toFixed(RATIO_DIGITS)}:1`;
 
 const check = (el: Element): Finding | null => {
-  if (!el.matches(LINK) || !LETTER.test(el.textContent ?? "")) {
+  if (!matchesOf(el, LINK) || !LETTER.test(el.textContent ?? "")) {
     return null;
   }
 
-  const parent = el.parentElement;
+  const parent = parentOf(el);
   const style = styleOf(el);
 
   if (
     parent === null ||
     style.display !== "inline" ||
     style.textDecorationLine !== "none" ||
-    el.closest(SKIPPED_PLACES) !== null
+    closestOf(el, SKIPPED_PLACES) !== null
   ) {
     return null;
   }

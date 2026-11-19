@@ -1,4 +1,6 @@
+import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
+import { attrOf, closestOf, parentOf } from "../core/el";
 import { countInput, nextFrame, wait } from "../live/keyboard";
 import type {
   Evidence,
@@ -39,14 +41,14 @@ const SPLIT_REASON =
   "the pasted code filled only one box of a split code field";
 
 const tokensOf = (el: Element): string[] =>
-  (el.getAttribute("autocomplete") ?? "")
+  (attrOf(el, "autocomplete") ?? "")
     .trim()
     .toLowerCase()
     .split(TOKENS)
     .filter((token) => token !== "");
 
 const scopeOf = (el: HTMLInputElement): ParentNode =>
-  el.form ?? el.closest("form") ?? el.ownerDocument;
+  el.form ?? closestOf(el, "form") ?? el.ownerDocument;
 
 const inputsIn = (scope: ParentNode): HTMLInputElement[] =>
   [...scope.querySelectorAll("input")].filter((input) => isRendered(input));
@@ -74,7 +76,7 @@ const splitGroup = (el: HTMLInputElement): HTMLInputElement[] => {
   }
 
   const scope =
-    el.closest("fieldset, form") ?? el.parentElement?.parentElement ?? null;
+    closestOf(el, "fieldset, form") ?? parentOf(el)?.parentElement ?? null;
   const group = scope
     ? inputsIn(scope).filter(
         (input) => input.maxLength === 1 && SPLIT_TYPES.has(input.type)
@@ -243,11 +245,11 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
   });
 
-  ctx.doc.addEventListener("paste", onPaste, true);
+  DOC.addEventListener(ctx.doc, "paste", onPaste, true);
 
   return () => {
     input.stop();
-    ctx.doc.removeEventListener("paste", onPaste, true);
+    DOC.removeEventListener(ctx.doc, "paste", onPaste, true);
   };
 };
 

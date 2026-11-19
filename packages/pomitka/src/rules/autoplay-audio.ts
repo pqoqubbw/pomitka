@@ -1,5 +1,7 @@
 import { accessibleName } from "../core/accname";
+import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
+import { hasAttrOf, parentOf } from "../core/el";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
 type Media = HTMLMediaElement & {
@@ -45,7 +47,8 @@ const silentTrack = (el: Media): boolean => {
 };
 
 const hasPauseControl = (doc: Document): boolean => {
-  for (const media of doc.querySelectorAll(
+  for (const media of DOC.querySelectorAll(
+    doc,
     "audio[controls], video[controls]"
   )) {
     if (isRendered(media)) {
@@ -53,7 +56,7 @@ const hasPauseControl = (doc: Document): boolean => {
     }
   }
 
-  for (const control of doc.querySelectorAll(CONTROLS)) {
+  for (const control of DOC.querySelectorAll(doc, CONTROLS)) {
     if (PAUSE_WORDS.test(accessibleName(control).name) && isRendered(control)) {
       return true;
     }
@@ -80,7 +83,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       return true;
     }
 
-    for (let node: Element | null = el; node; node = node.parentElement) {
+    for (let node: Element | null = el; node; node = parentOf(node)) {
       if (touched.has(node)) {
         return true;
       }
@@ -115,7 +118,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     for (const [el, state] of states) {
       if (!el.isConnected || el.paused || el.ended) {
         clear(el, state);
-      } else if (!audible(el) || el.hasAttribute("controls")) {
+      } else if (!audible(el) || hasAttrOf(el, "controls")) {
         state.since = now;
 
         if (state.reported) {
@@ -147,16 +150,16 @@ const watch = (ctx: LiveContext): (() => void) => {
   const timer = ctx.win.setInterval(tick, TICK_MS);
 
   for (const type of GESTURES) {
-    ctx.doc.addEventListener(type, onGesture, { capture: true });
+    DOC.addEventListener(ctx.doc, type, onGesture, { capture: true });
   }
 
-  ctx.doc.addEventListener("playing", onPlay, { capture: true });
+  DOC.addEventListener(ctx.doc, "playing", onPlay, { capture: true });
 
-  for (const media of ctx.doc.querySelectorAll("audio, video")) {
+  for (const media of DOC.querySelectorAll(ctx.doc, "audio, video")) {
     if (
       isMedia(media) &&
       !media.paused &&
-      media.hasAttribute("autoplay") &&
+      hasAttrOf(media, "autoplay") &&
       !ctx.isOwn(media)
     ) {
       states.set(media, { reported: false, since: performance.now() });
@@ -167,10 +170,10 @@ const watch = (ctx: LiveContext): (() => void) => {
     ctx.win.clearInterval(timer);
 
     for (const type of GESTURES) {
-      ctx.doc.removeEventListener(type, onGesture, { capture: true });
+      DOC.removeEventListener(ctx.doc, type, onGesture, { capture: true });
     }
 
-    ctx.doc.removeEventListener("playing", onPlay, { capture: true });
+    DOC.removeEventListener(ctx.doc, "playing", onPlay, { capture: true });
     states.clear();
   };
 };

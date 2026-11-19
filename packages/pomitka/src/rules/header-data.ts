@@ -1,5 +1,6 @@
 import { explicitRole } from "../core/aria";
 import { describe, textOf } from "../core/dom";
+import { closestOf, closestUp } from "../core/el";
 import type {
   Evidence,
   Finding,
@@ -140,13 +141,13 @@ const nativeGrid = (table: HTMLTableElement): Grid => {
 
 const ariaGrid = (table: Element): Grid => {
   const rows = [...table.querySelectorAll('[role="row"]')].filter(
-    (row) => row.parentElement?.closest(`${ARIA_TABLE}, table`) === table
+    (row) => closestUp(row, `${ARIA_TABLE}, table`) === table
   );
 
   return emptyGrid(rows.length, (grid, index) => {
     const row = rows[index];
     const cells = [...(row?.querySelectorAll(ARIA_CELLS) ?? [])].filter(
-      (cell) => cell.parentElement?.closest('[role="row"]') === row
+      (cell) => closestUp(cell, '[role="row"]') === row
     );
 
     for (const cell of cells) {
@@ -173,7 +174,7 @@ const growUntil = (grid: Grid, done: () => boolean): void => {
 };
 
 const tableOf = (cell: Element): Element | null => {
-  const table = cell.closest(`${ARIA_TABLE}, table`);
+  const table = closestOf(cell, `${ARIA_TABLE}, table`);
 
   if (table === null) {
     return null;

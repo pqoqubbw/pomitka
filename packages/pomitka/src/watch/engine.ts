@@ -1,5 +1,19 @@
 import { accessibleName } from "../core/accname";
+import { DOC } from "../core/doc";
 import { isRendered, styleOf, tagOf, textOf } from "../core/dom";
+import {
+  attrOf,
+  closestOf,
+  hasAttrOf,
+  hasClobberedForm,
+  firstChildOf,
+  insideClobbered,
+  isClobbered,
+  matchesOf,
+  nextSiblingOf,
+  parentOf,
+  previousSiblingOf,
+} from "../core/el";
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
 import { NATIVE_PROMISE } from "../core/native";
 import { createSlicer, nextFrame } from "../core/schedule";
@@ -236,7 +250,7 @@ const textOnly = (record: MutationRecord): boolean =>
   );
 
 const orderCss = (doc: Document): boolean =>
-  [...doc.styleSheets, ...doc.adoptedStyleSheets].some(orderSheet);
+  [...DOC.styleSheets(doc), ...DOC.adoptedStyleSheets(doc)].some(orderSheet);
 
 const snapshot = (issue: Issue): Issue => {
   if (issue.el.isConnected || clones.has(issue.el)) {
@@ -263,7 +277,7 @@ const describeTrigger = ({ el, verb }: Trigger): string => {
     return verb;
   }
 
-  const control = el.closest(CONTROL) ?? el;
+  const control = closestOf(el, CONTROL) ?? el;
   const name = accessibleName(control).name || textOf(control, TRIGGER_TEXT);
   const short =
     name.length > TRIGGER_TEXT ? `${name.slice(0, TRIGGER_TEXT - 1)}…` : name;
@@ -272,10 +286,10 @@ const describeTrigger = ({ el, verb }: Trigger): string => {
 };
 
 const isAnimating = (): boolean =>
-  document.getAnimations().some((animation) => {
+  DOC.getAnimations(document).some((animation) => {
     if (
       animation.playState !== "running" ||
-      animation.timeline !== document.timeline
+      animation.timeline !== DOC.timeline(document)
     ) {
       return false;
     }
@@ -322,13 +336,15 @@ const byIdIn = (el: Element, id: string): Element | null => {
     return null;
   }
 
-  return document.compatMode === "BackCompat"
+  return DOC.compatMode(document) === "BackCompat"
     ? scope.querySelector(`#${CSS.escape(id)}`)
     : scope.getElementById(id);
 };
 
 const SHADOW_REASON =
   "inside a shadow root, where this check can't be sure; check it by hand";
+const CLOBBER_REASON =
+  "a form field's name hides a property of its form, so this could not be confirmed";
 
 const HOST_CHECK_MS = 1000;
 const HOST_CHECK_MAX_MS = 30_000;
@@ -363,16 +379,12 @@ const elementOfNode = (node: Node): Element | null => {
     return node;
   }
 
-  return node instanceof ShadowRoot ? node.host : node.parentElement;
+  return node instanceof ShadowRoot ? node.host : parentOf(node);
 };
 
 const following = (node: Element, scope: Scope): Element | null => {
-  for (
-    let up: Element | null = node;
-    up && up !== scope;
-    up = up.parentElement
-  ) {
-    const next = up.nextElementSibling;
+  for (let up: Element | null = node; up && up !== scope; up = parentOf(up)) {
+    const next = nextSiblingOf(up);
 
     if (next) {
       return next;
@@ -398,7 +410,7 @@ const neighbour = (node: Node | null, back: boolean): Element | null => {
   }
 
   if (node instanceof CharacterData) {
-    return back ? node.previousElementSibling : node.nextElementSibling;
+    return back ? previousSiblingOf(node) : nextSiblingOf(node);
   }
 
   return null;
@@ -420,17 +432,26 @@ const hostOf = (scope: Scope): Element =>
   scope instanceof ShadowRoot ? scope.host : scope;
 
 const tokensOf = (el: Element, name: string): string[] =>
-  (el.getAttribute(name) ?? "").trim().split(/\s+/u);
+  (attrOf(el, name) ?? "").trim().split(/\s+/u);
 
-const shadowSafe = (rule: Rule, el: Element, finding: Finding): Finding =>
-  finding.tier === "certain" && rule.meta.shadow !== true && inShadow(el)
-    ? { ...finding, reason: SHADOW_REASON, tier: "review" }
+const shadowSafe = (rule: Rule, el: Element, finding: Finding): Finding => {
+  if (finding.tier !== "certain") {
+    return finding;
+  }
+
+  if (rule.meta.shadow !== true && inShadow(el)) {
+    return { ...finding, reason: SHADOW_REASON, tier: "review" };
+  }
+
+  return insideClobbered(el)
+    ? { ...finding, reason: CLOBBER_REASON, tier: "review" }
     : finding;
+};
 
 const rankIn =
   (order: Map<Element, number>) =>
   (issue: Issue): number =>
-    issue.el === document.documentElement
+    issue.el === DOC.documentElement(document)
       ? -1
       : (order.get(issue.el) ?? Number.MAX_SAFE_INTEGER);
 
@@ -485,8 +506,8 @@ const createEngine = (options: EngineOptions): Engine => {
   let { root } = options;
   const doc = root.ownerDocument;
   const whole = (): boolean =>
-    root === doc.body || root === doc.documentElement;
-  const win = doc.defaultView ?? window;
+    root === DOC.body(doc) || root === DOC.documentElement(doc);
+  const win = DOC.defaultView(doc) ?? window;
 
   const fail = (message: string, error: unknown, rule?: string): void => {
     if (options.onError) {
@@ -598,7 +619,7 @@ const createEngine = (options: EngineOptions): Engine => {
     if (
       stopped ||
       ignored(el) ||
-      !(el === doc.documentElement ? whole() : composedContains(root, el))
+      !(el === DOC.documentElement(doc) ? whole() : composedContains(root, el))
     ) {
       return;
     }
@@ -710,7 +731,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const ignored = (el: Element): boolean =>
-    isOwn(el) || el.closest(ignoreSelector) !== null;
+    isOwn(el) || closestOf(el, ignoreSelector) !== null;
 
   const keyOf = (el: Element, finding: Finding): string => {
     const attribute = finding.data?.attribute;
@@ -723,9 +744,17 @@ const createEngine = (options: EngineOptions): Engine => {
       return null;
     }
 
+    if (isClobbered(el)) {
+      return null;
+    }
+
     try {
       return rule.check?.(el, ctx) ?? null;
     } catch (error) {
+      if (insideClobbered(el) || hasClobberedForm(doc)) {
+        return null;
+      }
+
       broken.add(rule.meta.id);
 
       fail(
@@ -743,9 +772,17 @@ const createEngine = (options: EngineOptions): Engine => {
       return [];
     }
 
+    if (isClobbered(el)) {
+      return [];
+    }
+
     try {
       return toList(rule.check?.(el, ctx) ?? null);
     } catch (error) {
+      if (insideClobbered(el) || hasClobberedForm(doc)) {
+        return [];
+      }
+
       broken.add(rule.meta.id);
 
       fail(
@@ -823,7 +860,7 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
-    const owner = el.closest(NAME_OWNERS);
+    const owner = closestOf(el, NAME_OWNERS);
 
     if (owner) {
       markShallow(owner);
@@ -835,8 +872,8 @@ const createEngine = (options: EngineOptions): Engine => {
 
     for (
       let up: Element | null = el;
-      up && up !== root.parentElement;
-      up = up.parentElement
+      up && up !== parentOf(root);
+      up = parentOf(up)
     ) {
       if (up.id !== "") {
         touchedIds.add(up.id);
@@ -875,7 +912,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     for (const name of REF_ATTRS) {
-      if (el.hasAttribute(name)) {
+      if (hasAttrOf(el, name)) {
         for (const id of tokensOf(el, name)) {
           if (id !== "") {
             const set = refs.get(id);
@@ -916,7 +953,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (removed === null) {
       if (node.isConnected && scope.contains(node)) {
-        return node.firstElementChild ?? following(node, scope);
+        return firstChildOf(node) ?? following(node, scope);
       }
 
       markDirty(hostOf(scope));
@@ -999,17 +1036,17 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     }
 
-    let node = scope.firstElementChild;
+    let node = firstChildOf(scope);
 
     while (node) {
-      if (node.matches(ignoreSelector)) {
+      if (matchesOf(node, ignoreSelector)) {
         node = following(node, scope);
 
         continue;
       }
 
       if (seen?.has(node) === true) {
-        node = node.firstElementChild ?? following(node, scope);
+        node = firstChildOf(node) ?? following(node, scope);
 
         continue;
       }
@@ -1041,7 +1078,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
       node =
         removals === stamp
-          ? (node.firstElementChild ?? following(node, scope))
+          ? (firstChildOf(node) ?? following(node, scope))
           : resume(node, scope, stamp);
     }
   };
@@ -1115,6 +1152,10 @@ const createEngine = (options: EngineOptions): Engine => {
     try {
       return rule.confirm(el, ctx);
     } catch (error) {
+      if (isClobbered(el) || hasClobberedForm(doc)) {
+        return false;
+      }
+
       broken.add(rule.meta.id);
 
       fail(
@@ -1255,7 +1296,7 @@ const createEngine = (options: EngineOptions): Engine => {
     while (stack.length > 0) {
       const el = stack.pop();
 
-      if (el && !el.matches(ignoreSelector)) {
+      if (el && !matchesOf(el, ignoreSelector)) {
         if (!SKIP.has(el.localName) && isRendered(el)) {
           addPassthrough(el, styleOf(el));
         }
@@ -1263,7 +1304,7 @@ const createEngine = (options: EngineOptions): Engine => {
         for (
           let child = el.lastElementChild;
           child;
-          child = child.previousElementSibling
+          child = previousSiblingOf(child)
         ) {
           stack.push(child);
         }
@@ -1273,7 +1314,7 @@ const createEngine = (options: EngineOptions): Engine => {
         for (
           let child = shadow?.lastElementChild ?? null;
           child;
-          child = child.previousElementSibling
+          child = previousSiblingOf(child)
         ) {
           stack.push(child);
         }
@@ -1477,7 +1518,7 @@ const createEngine = (options: EngineOptions): Engine => {
   ): Generator<Element | null> {
     const margin = innerHeight;
     const frames: Frame[] = [
-      { misses: 0, near: false, next: from.firstElementChild },
+      { misses: 0, near: false, next: firstChildOf(from) },
     ];
     let budget = VIEWPORT_BUDGET;
 
@@ -1491,7 +1532,7 @@ const createEngine = (options: EngineOptions): Engine => {
         continue;
       }
 
-      frame.next = el.nextElementSibling;
+      frame.next = nextSiblingOf(el);
       budget -= 1;
       noteHost(el);
 
@@ -1516,13 +1557,13 @@ const createEngine = (options: EngineOptions): Engine => {
 
         frame.misses = 0;
         frame.near ||= near;
-        frames.push({ misses: 0, near: false, next: el.firstElementChild });
+        frames.push({ misses: 0, near: false, next: firstChildOf(el) });
 
         if (shadow) {
           frames.push({
             misses: 0,
             near: false,
-            next: shadow.firstElementChild,
+            next: firstChildOf(shadow),
           });
         }
       } else {
@@ -1591,6 +1632,10 @@ const createEngine = (options: EngineOptions): Engine => {
         }
       }
     } catch (error) {
+      if (hasClobberedForm(doc)) {
+        return [];
+      }
+
       broken.add(rule.meta.id);
 
       fail(
@@ -1687,6 +1732,10 @@ const createEngine = (options: EngineOptions): Engine => {
         }
       }
     } catch (error) {
+      if (hasClobberedForm(doc)) {
+        return { findings: [], owners: [] };
+      }
+
       broken.add(rule.meta.id);
 
       fail(
@@ -1783,7 +1832,7 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
-    if (document.readyState !== "complete") {
+    if (DOC.readyState(document) !== "complete") {
       window.addEventListener(
         "load",
         () => {
@@ -1796,7 +1845,7 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
-    const html = document.documentElement;
+    const html = DOC.documentElement(document);
 
     for (const key of store.keysOf(html) ?? []) {
       if (catalog.get(store.get(key)?.rule ?? "")?.scope === "document") {
@@ -2083,7 +2132,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     for (const issue of store.all()) {
       if (
-        issue.el !== document.documentElement &&
+        issue.el !== DOC.documentElement(document) &&
         (!inside(issue.el) || ignored(issue.el))
       ) {
         draft.set(issue.key, null);
@@ -2404,7 +2453,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const onAttribute = (el: Element, record: MutationRecord): void => {
     const name = record.attributeName ?? "";
 
-    if (el === document.documentElement || el === document.body) {
+    if (el === DOC.documentElement(document) || el === DOC.body(document)) {
       onRootAttribute(name);
 
       return;
@@ -2422,7 +2471,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (name === IGNORE_ATTR && ignored(el)) {
       ignoredRoots.push(el);
-      addDamage(el.parentElement);
+      addDamage(parentOf(el));
       schedule();
 
       return;
@@ -2441,14 +2490,14 @@ const createEngine = (options: EngineOptions): Engine => {
     if (
       options.follow !== true ||
       record.type !== "childList" ||
-      (record.target !== doc && record.target !== doc.documentElement) ||
-      doc.body === null ||
-      doc.body === root
+      (record.target !== doc && record.target !== DOC.documentElement(doc)) ||
+      DOC.body(doc) === null ||
+      DOC.body(doc) === root
     ) {
       return false;
     }
 
-    root = doc.body;
+    root = DOC.body(doc);
     setTrigger("click", "new page body");
     full = true;
     geometry = true;
@@ -2487,7 +2536,7 @@ const createEngine = (options: EngineOptions): Engine => {
       return false;
     }
 
-    const table = el.closest("table");
+    const table = closestOf(el, "table");
 
     if (table === null) {
       return true;
@@ -2609,7 +2658,7 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     }
 
-    if (el.closest("head")) {
+    if (closestOf(el, "head")) {
       onHeadMutation(record);
 
       return;
@@ -3125,11 +3174,11 @@ const createEngine = (options: EngineOptions): Engine => {
     planHosts();
 
     for (const [type, listener, listenerOptions] of handlers) {
-      document.addEventListener(type, listener, listenerOptions);
+      DOC.addEventListener(document, type, listener, listenerOptions);
     }
 
     window.addEventListener("resize", onResize);
-    document.fonts.addEventListener("loadingdone", onFonts);
+    DOC.fonts(document).addEventListener("loadingdone", onFonts);
     scheme.addEventListener("change", onScheme);
     full = true;
     schedule();
@@ -3162,11 +3211,11 @@ const createEngine = (options: EngineOptions): Engine => {
     cancelAnimationFrame(watchFrame);
 
     for (const [type, listener, listenerOptions] of handlers) {
-      document.removeEventListener(type, listener, listenerOptions);
+      DOC.removeEventListener(document, type, listener, listenerOptions);
     }
 
     window.removeEventListener("resize", onResize);
-    document.fonts.removeEventListener("loadingdone", onFonts);
+    DOC.fonts(document).removeEventListener("loadingdone", onFonts);
     scheme.removeEventListener("change", onScheme);
     wakeResting();
   };
@@ -3274,5 +3323,5 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 };
 
-export type { Engine, EngineOptions, Listener };
+export type { Engine, Listener };
 export { createEngine };

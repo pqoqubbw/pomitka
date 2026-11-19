@@ -1,4 +1,6 @@
+import { DOC } from "../core/doc";
 import { describe, isInert, isRendered } from "../core/dom";
+import { matchesOf, parentOf } from "../core/el";
 import { countInput, onKeyboardFocus, wait } from "../live/keyboard";
 import type {
   Evidence,
@@ -16,7 +18,7 @@ const MOVED = "focus fell back to the page after the element moved in the dom";
 const ancestorsOf = (el: Element): Element[] => {
   const list: Element[] = [];
 
-  for (let node = el.parentElement; node; node = node.parentElement) {
+  for (let node = parentOf(el); node; node = parentOf(node)) {
     list.push(node);
   }
 
@@ -24,17 +26,20 @@ const ancestorsOf = (el: Element): Element[] => {
 };
 
 const isGone = (el: Element): boolean =>
-  !el.isConnected || !isRendered(el) || isInert(el) || el.matches(":disabled");
+  !el.isConnected ||
+  !isRendered(el) ||
+  isInert(el) ||
+  matchesOf(el, ":disabled");
 
 const anchorFor = (el: Element, ancestors: readonly Element[]): Element =>
   el.isConnected
     ? el
-    : (ancestors.find((node) => node.isConnected) ?? document.body);
+    : (ancestors.find((node) => node.isConnected) ?? DOC.body(document));
 
 const fellBack = (): boolean => {
-  const active = document.activeElement;
+  const active = DOC.activeElement(document);
 
-  return active === null || active === document.body;
+  return active === null || active === DOC.body(document);
 };
 
 const watch = (ctx: LiveContext): (() => void) => {
@@ -47,7 +52,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     await wait(0);
 
-    if (input.count() !== seen || !document.hasFocus()) {
+    if (input.count() !== seen || !DOC.hasFocus(document)) {
       return;
     }
 

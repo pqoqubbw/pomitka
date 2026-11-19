@@ -5,6 +5,7 @@ import {
   isInert,
   isRendered,
 } from "../core/dom";
+import { attrOf, matchesOf } from "../core/el";
 import type { Evidence, Finding, Issue, Rule } from "../types";
 
 const OUTER = "a[href], button";
@@ -27,14 +28,14 @@ const strengthOf = (inner: Element): Strength | null => {
     return "review";
   }
 
-  const raw = inner.getAttribute("tabindex");
+  const raw = attrOf(inner, "tabindex");
   const negative = raw !== null && hasTabIndex(inner) && inner.tabIndex < 0;
 
   if (negative) {
     return "review";
   }
 
-  if (inner.matches(NATIVE)) {
+  if (matchesOf(inner, NATIVE)) {
     return "certain";
   }
 
@@ -46,7 +47,7 @@ const strengthOf = (inner: Element): Strength | null => {
 const check = (el: Element): Finding | null => {
   if (
     el.firstElementChild === null ||
-    !el.matches(OUTER) ||
+    !matchesOf(el, OUTER) ||
     isInert(el) ||
     isAriaHidden(el) ||
     !isRendered(el)

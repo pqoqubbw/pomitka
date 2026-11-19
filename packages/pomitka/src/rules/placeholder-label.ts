@@ -1,5 +1,6 @@
 import { accessibleName, labelsOf } from "../core/accname";
 import { describe, isAriaHidden } from "../core/dom";
+import { attrOf } from "../core/el";
 import type {
   Evidence,
   Finding,
@@ -31,7 +32,7 @@ const hasText = (el: Element): boolean =>
   accessibleName(el).name !== "" || (el.textContent ?? "").trim() !== "";
 
 const labelledbyText = (el: Element, ctx: RuleContext): boolean =>
-  (el.getAttribute("aria-labelledby") ?? "")
+  (attrOf(el, "aria-labelledby") ?? "")
     .trim()
     .split(/\s+/u)
     .filter((id) => id !== "")
@@ -48,8 +49,8 @@ const sourceOf = (
   el: HTMLInputElement | HTMLTextAreaElement,
   name: string
 ): string | null => {
-  const placeholder = el.getAttribute("placeholder")?.trim() ?? "";
-  const title = el.getAttribute("title")?.trim() ?? "";
+  const placeholder = attrOf(el, "placeholder")?.trim() ?? "";
+  const title = attrOf(el, "title")?.trim() ?? "";
 
   if (title !== "" && name === title) {
     return "title";
@@ -68,7 +69,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   if (
-    (el.getAttribute("aria-label")?.trim() ?? "") !== "" ||
+    (attrOf(el, "aria-label")?.trim() ?? "") !== "" ||
     labelledbyText(el, ctx) ||
     labelText(el)
   ) {

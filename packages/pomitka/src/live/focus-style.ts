@@ -1,4 +1,6 @@
+import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
+import { parentOf } from "../core/el";
 import { focusRulesStayIn } from "../core/focus-rules";
 import type { Reach } from "../core/focus-rules";
 
@@ -79,11 +81,11 @@ const nodesAround = (el: Element): Element[] => {
     }
   }
 
-  let ancestor = el.parentElement;
+  let ancestor = parentOf(el);
 
   for (let depth = 0; depth < ANCESTORS && ancestor; depth += 1) {
     nodes.add(ancestor);
-    ancestor = ancestor.parentElement;
+    ancestor = parentOf(ancestor);
   }
 
   for (const sibling of [el.previousElementSibling, el.nextElementSibling]) {
@@ -179,12 +181,12 @@ const isPlain = (
   if (
     el.getRootNode() !== document ||
     NATIVE_UI.has(el.localName) ||
-    document.querySelector("canvas")
+    DOC.querySelector(document, "canvas")
   ) {
     return false;
   }
 
-  for (let node: Element | null = el; node; node = node.parentElement) {
+  for (let node: Element | null = el; node; node = parentOf(node)) {
     if (isHost(node, isOwn, shadowOf)) {
       return false;
     }
@@ -250,7 +252,7 @@ const provable = (
 ): boolean => isPlain(el, isOwn, shadowOf) && focusRulesStayIn(reachOf(nodes));
 
 const ownNode = (node: Node, isOwn: (el: Element) => boolean): boolean => {
-  const el = node instanceof Element ? node : node.parentElement;
+  const el = node instanceof Element ? node : parentOf(node);
 
   return el !== null && isOwn(el);
 };
@@ -294,7 +296,7 @@ const createTracker = (isOwn: (el: Element) => boolean): Tracker => {
         .getAnimations()
         .every((animation) => mark.animations.has(animation)),
     mark: () => ({
-      animations: new Set(document.getAnimations()),
+      animations: new Set(DOC.getAnimations(document)),
       mutations: flush(),
     }),
     stop: () => {
@@ -303,7 +305,7 @@ const createTracker = (isOwn: (el: Element) => boolean): Tracker => {
   };
 };
 
-export type { Mark, Snapshot, StyleChange, Tracker };
+export type { Mark, Snapshot, StyleChange };
 export {
   changes,
   createTracker,

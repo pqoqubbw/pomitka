@@ -1,4 +1,6 @@
+import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
+import { attrOf, hasAttrOf } from "../core/el";
 import type {
   Evidence,
   Finding,
@@ -20,7 +22,7 @@ const CONTROLS =
   'button, input[type="button" i], input[type="checkbox" i], [role="button"], [role="switch"], [role="checkbox"], a[href^="javascript:" i], [onclick]';
 
 const hasControls = (el: Element): boolean =>
-  [...el.ownerDocument.querySelectorAll(CONTROLS)].some(
+  [...DOC.querySelectorAll(el.ownerDocument, CONTROLS)].some(
     (control) => !el.contains(control)
   );
 
@@ -35,7 +37,7 @@ const INTEGER = /^[\t\n\f\r ]*(?<value>[+-]?\d+)/u;
 const MOVING_MS = 5000;
 
 const positionOf = (el: Element): string => {
-  const range = el.ownerDocument.createRange();
+  const range = DOC.createRange(el.ownerDocument);
 
   range.selectNodeContents(el);
 
@@ -57,14 +59,14 @@ const hasBox = (el: Element): boolean => {
 };
 
 const reviewOf = (el: Element): Finding | null => {
-  const behavior = el.getAttribute("behavior")?.trim().toLowerCase();
-  const loop = integerOf(el.getAttribute("loop"));
+  const behavior = attrOf(el, "behavior")?.trim().toLowerCase();
+  const loop = integerOf(attrOf(el, "loop"));
   const handlers = [...el.attributes].filter((attr) =>
     attr.name.startsWith("on")
   );
   const base = { rule: RULE_ID, tier: "review" } as const;
 
-  if (el.hasAttribute("hidden")) {
+  if (hasAttrOf(el, "hidden")) {
     return {
       ...base,
       data: { kind: "hidden" },
@@ -108,7 +110,7 @@ const reviewOf = (el: Element): Finding | null => {
 };
 
 const isStatic = (el: Element): boolean => {
-  const amount = el.getAttribute("scrollamount");
+  const amount = attrOf(el, "scrollamount");
 
   return integerOf(amount) === 0;
 };
@@ -175,7 +177,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
   };
 
-  const found = ctx.doc.getElementsByTagNameNS(HTML_NS, "marquee");
+  const found = DOC.getElementsByTagNameNS(ctx.doc, HTML_NS, "marquee");
   let delay = TICK_MS;
   let timer = 0;
 

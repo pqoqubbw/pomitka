@@ -1,5 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
+import { attrOf } from "../core/el";
 import type {
   Evidence,
   Finding,
@@ -12,7 +13,7 @@ import type {
 const RULE_ID = "same-frame-names";
 
 const sourceOf = (frame: HTMLIFrameElement): string => {
-  const srcdoc = frame.getAttribute("srcdoc");
+  const srcdoc = attrOf(frame, "srcdoc");
 
   if (srcdoc !== null) {
     return `srcdoc:${srcdoc}`;

@@ -1,4 +1,5 @@
 import { explicitRole } from "../core/aria";
+import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
   describe,
@@ -6,6 +7,7 @@ import {
   isInert,
   isRendered,
 } from "../core/dom";
+import { hasAttrOf, matchesOf } from "../core/el";
 import type {
   Evidence,
   Finding,
@@ -65,8 +67,10 @@ const referenced = (el: Element, ctx: RuleContext): boolean => {
   const id = CSS.escape(el.id);
 
   return (
-    ctx.doc.querySelector(`[aria-controls~="${id}"], [aria-owns~="${id}"]`) !==
-    null
+    DOC.querySelector(
+      ctx.doc,
+      `[aria-controls~="${id}"], [aria-owns~="${id}"]`
+    ) !== null
   );
 };
 
@@ -75,15 +79,15 @@ const widget = (el: Element): boolean => {
 
   return (
     (role !== null && WIDGET_ROLES.has(role)) ||
-    el.hasAttribute("aria-activedescendant")
+    hasAttrOf(el, "aria-activedescendant")
   );
 };
 
 const unreachable = (el: Element, ctx: RuleContext): boolean =>
   !NATIVE.has(el.localName) &&
-  el !== ctx.doc.scrollingElement &&
-  !el.hasAttribute("tabindex") &&
-  !el.matches('[contenteditable=""], [contenteditable="true"]') &&
+  el !== DOC.scrollingElement(ctx.doc) &&
+  !hasAttrOf(el, "tabindex") &&
+  !matchesOf(el, '[contenteditable=""], [contenteditable="true"]') &&
   !widget(el) &&
   overflows(el) &&
   el instanceof HTMLElement &&

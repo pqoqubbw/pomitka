@@ -9,7 +9,9 @@ import {
   unpremultiply,
 } from "../core/color";
 import type { Rgba } from "../core/color";
+import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isInert, isInvisible } from "../core/dom";
+import { attrOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import type {
   Evidence,
@@ -80,7 +82,7 @@ const styleKey = (style: CSSStyleDeclaration): string =>
 const defaultLook = (el: Element): string => {
   const doc = el.ownerDocument;
   const looks = UA_LOOKS.get(doc) ?? new Map<string, string>();
-  const key = `${el.localName}:${el.getAttribute("type") ?? ""}`;
+  const key = `${el.localName}:${attrOf(el, "type") ?? ""}`;
   const known = looks.get(key);
 
   UA_LOOKS.set(doc, looks);
@@ -89,16 +91,16 @@ const defaultLook = (el: Element): string => {
     return known;
   }
 
-  const holder = doc.createElement("pomitka-probe");
-  const control = doc.createElement(el.localName);
-  const type = el.getAttribute("type");
+  const holder = DOC.createElement(doc, "pomitka-probe");
+  const control = DOC.createElement(doc, el.localName);
+  const type = attrOf(el, "type");
 
   if (type !== null) {
     control.setAttribute("type", type);
   }
 
   holder.attachShadow({ mode: "open" }).append(control);
-  doc.documentElement.append(holder);
+  DOC.documentElement(doc).append(holder);
 
   const look = styleKey(getComputedStyle(control));
 
@@ -120,7 +122,7 @@ const isField = (el: Element): el is Field =>
 const backdropOf = (el: Element): Rgba | null => {
   const layers: Rgba[] = [];
 
-  for (let node = el.parentElement; node; node = node.parentElement) {
+  for (let node = parentOf(el); node; node = parentOf(node)) {
     const style = getComputedStyle(node);
 
     if (
@@ -270,7 +272,7 @@ const cuesOf = (el: Element, outside: Rgba): Cue[] | null => {
 const wrappersOf = (el: Element): Element[] => {
   const box = el.getBoundingClientRect();
   const found: Element[] = [];
-  let node = el.parentElement;
+  let node = parentOf(el);
 
   for (let depth = 0; node && depth < WRAPPER_DEPTH; depth += 1) {
     const rect = node.getBoundingClientRect();
@@ -283,7 +285,7 @@ const wrappersOf = (el: Element): Element[] => {
     }
 
     found.push(node);
-    node = node.parentElement;
+    node = parentOf(node);
   }
 
   return found;
@@ -378,7 +380,7 @@ const showsLabel = (el: Element): boolean => {
 };
 
 const hasVisibleLabel = (el: Field, ctx: RuleContext): boolean => {
-  const labelled = (el.getAttribute("aria-labelledby") ?? "")
+  const labelled = (attrOf(el, "aria-labelledby") ?? "")
     .trim()
     .split(/\s+/u)
     .filter((id) => id !== "")

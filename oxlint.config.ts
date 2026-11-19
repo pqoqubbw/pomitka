@@ -51,9 +51,36 @@ export default defineConfig({
       files: [
         "packages/pomitka/src/cli/cdp.ts",
         "packages/pomitka/src/cli/chrome.ts",
+        "packages/pomitka/src/cli/login.ts",
         "packages/pomitka/src/cli/run.ts",
+        "packages/pomitka/src/cli/live/reader.ts",
+        "packages/pomitka/src/cli/live/service.ts",
+        "packages/pomitka/src/cli/live/hub.ts",
+        "packages/pomitka/src/cli/live/peer.ts",
       ],
       rules: { "eslint/no-await-in-loop": "off", "promise/avoid-new": "off" },
+    },
+    {
+      files: [
+        "packages/pomitka/src/core/doc.ts",
+        "packages/pomitka/src/core/el.ts",
+      ],
+      rules: {
+        "typescript/no-unnecessary-type-parameters": "off",
+        "typescript/no-unsafe-type-assertion": "off",
+        "typescript/unbound-method": "off",
+      },
+    },
+    {
+      files: ["packages/pomitka/src/live/hot.ts"],
+      rules: {
+        "eslint/prefer-destructuring": "off",
+        "typescript/no-unsafe-type-assertion": "off",
+      },
+    },
+    {
+      files: ["packages/pomitka/src/cli/live/frames.ts"],
+      rules: { "eslint/no-bitwise": "off" },
     },
     {
       files: ["apps/extension/src/content.ts"],
@@ -91,6 +118,8 @@ export default defineConfig({
         "**/*.browser.test.ts",
         "packages/*/test/helpers.ts",
         "packages/*/test/cli.integration.test.ts",
+        "packages/*/test/live.integration.test.ts",
+        "packages/*/test/live-vite.integration.test.ts",
       ],
       rules: {
         "eslint/no-await-in-loop": "off",

@@ -37,10 +37,9 @@ const frames = async (count = 4): Promise<void> => {
 
 const groupOf = (el: Element): Shown => ({
   active: false,
+  chips: [{ icon: "names", text: "Name", tier: "certain" }],
   el,
-  fresh: false,
   issues: [],
-  text: "name",
   tier: "certain",
 });
 

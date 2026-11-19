@@ -190,5 +190,5 @@ const connect = async (url: string): Promise<CdpClient> => {
   return createClient(socket);
 };
 
-export type { CdpClient, Params, Socket };
+export type { CdpClient, Socket };
 export { connect, createClient, isRecord };

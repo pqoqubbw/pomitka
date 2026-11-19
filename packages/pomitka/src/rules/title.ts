@@ -1,7 +1,8 @@
+import { DOC } from "../core/doc";
 import type { Evidence, Finding, Fix, Rule } from "../types";
 
 const check = (el: Element): Finding | null =>
-  el.ownerDocument.title.trim() === ""
+  DOC.title(el.ownerDocument).trim() === ""
     ? { rule: "title", tier: "certain" }
     : null;
 

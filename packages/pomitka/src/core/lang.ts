@@ -30,4 +30,4 @@ const isValidLang = (value: string): boolean => {
   return primary.length === 3 || ISO_639_1.has(primary);
 };
 
-export { ISO_639_1, isValidLang };
+export { isValidLang };

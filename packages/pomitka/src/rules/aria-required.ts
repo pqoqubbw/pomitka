@@ -1,4 +1,5 @@
 import { REQUIRED_ATTRS, explicitRole } from "../core/aria";
+import { attrOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const NATIVE_STATE = new Set([
@@ -33,7 +34,7 @@ const check = (el: Element): Finding | null => {
   }
 
   const missing = (REQUIRED_ATTRS[role] ?? []).filter(
-    (attribute) => (el.getAttribute(attribute)?.trim() ?? "") === ""
+    (attribute) => (attrOf(el, attribute)?.trim() ?? "") === ""
   );
 
   if (missing.length === 0) {

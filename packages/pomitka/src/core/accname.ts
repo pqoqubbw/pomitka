@@ -1,5 +1,7 @@
 import { NAME_FROM_CONTENT, roleOf } from "./aria";
+import { DOC } from "./doc";
 import { isAriaHidden, isRendered, tagOf } from "./dom";
+import { attrOf, closestUp, hasAttrOf, matchesOf } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 
 type NameState = { unsure: boolean; visited: Set<Node>; depth: number };
@@ -40,6 +42,12 @@ const LABELLED_TAGS: ReadonlySet<string> = new Set([
   "progress",
   "output",
 ]);
+
+const labelUp = (el: Element): HTMLLabelElement | null => {
+  const found = closestUp(el, "label");
+
+  return found instanceof HTMLLabelElement ? found : null;
+};
 
 const isLabelled = (el: Element): el is Labelled => "labels" in el;
 
@@ -87,11 +95,7 @@ const labelsOf = (el: Element): HTMLLabelElement[] => {
 
   const found: HTMLLabelElement[] = [];
 
-  for (
-    let label = el.parentElement?.closest("label") ?? null;
-    label;
-    label = label.parentElement?.closest("label") ?? null
-  ) {
+  for (let label = labelUp(el); label; label = labelUp(label)) {
     if (label.control === el) {
       found.push(label);
     }
@@ -160,11 +164,7 @@ const controlValue = (el: Element, role: string) => {
   }
 
   if (role === "slider" || role === "spinbutton") {
-    return (
-      el.getAttribute("aria-valuetext") ??
-      el.getAttribute("aria-valuenow") ??
-      ""
-    );
+    return attrOf(el, "aria-valuetext") ?? attrOf(el, "aria-valuenow") ?? "";
   }
 
   if (role === "textbox" || role === "searchbox") {
@@ -179,7 +179,7 @@ const NON_SPACE = /\S/u;
 const NAMING_PARTS = "title, [aria-label], [aria-labelledby]";
 
 const referenceMayName = (el: SVGUseElement): boolean => {
-  const href = el.getAttribute("href") ?? el.getAttribute("xlink:href") ?? "";
+  const href = attrOf(el, "href") ?? attrOf(el, "xlink:href") ?? "";
 
   if (href === "") {
     return false;
@@ -198,8 +198,8 @@ const referenceMayName = (el: SVGUseElement): boolean => {
   return [target, ...target.querySelectorAll(NAMING_PARTS)].some(
     (part) =>
       (part.localName === "title" && NON_SPACE.test(part.textContent ?? "")) ||
-      NON_SPACE.test(part.getAttribute("aria-label") ?? "") ||
-      part.hasAttribute("aria-labelledby")
+      NON_SPACE.test(attrOf(part, "aria-label") ?? "") ||
+      hasAttrOf(part, "aria-labelledby")
   );
 };
 
@@ -216,7 +216,7 @@ const childNodesOf = (el: Element, state: NameState): Node[] => {
     return el.assignedNodes({ flatten: true });
   }
 
-  if (tagOf(el).includes("-") && el.matches(":defined")) {
+  if (tagOf(el).includes("-") && matchesOf(el, ":defined")) {
     state.unsure = true;
   }
 
@@ -249,7 +249,7 @@ const buttonName = (
     return labelled;
   }
 
-  if (el.hasAttribute("value")) {
+  if (hasAttrOf(el, "value")) {
     return el.value;
   }
 
@@ -276,7 +276,7 @@ const inputName = (el: Element, state: NameState, walk: Walk): string => {
   }
 
   if (type === "image") {
-    return el.getAttribute("alt") ?? el.getAttribute("value") ?? "Submit";
+    return attrOf(el, "alt") ?? attrOf(el, "value") ?? "Submit";
   }
 
   return labelsName(el, state, walk);
@@ -302,7 +302,7 @@ const nativeName = (el: Element, state: NameState, walk: Walk): string => {
   }
 
   if (tag === "img" || tag === "area") {
-    return el.getAttribute("alt") ?? "";
+    return attrOf(el, "alt") ?? "";
   }
 
   if (tag === "svg") {
@@ -355,11 +355,11 @@ const contentName = (
 const lookupById = (root: Node, id: string): Element | null => {
   const found = isIdRoot(root) ? root.getElementById?.(id) : undefined;
 
-  return found ?? document.getElementById(id);
+  return found ?? DOC.getElementById(document, id);
 };
 
 const labelledbyName = (el: Element, state: NameState, walk: Walk): string => {
-  const labelledby = el.getAttribute("aria-labelledby");
+  const labelledby = attrOf(el, "aria-labelledby");
 
   if (labelledby === null || labelledby === "") {
     return "";
@@ -377,14 +377,14 @@ const labelledbyName = (el: Element, state: NameState, walk: Walk): string => {
 };
 
 const fallbackName = (el: Element): string => {
-  const title = el.getAttribute("title")?.trim();
+  const title = attrOf(el, "title")?.trim();
 
   if (title !== undefined && title !== "") {
     return title;
   }
 
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-    return el.getAttribute("placeholder")?.trim() ?? "";
+    return attrOf(el, "placeholder")?.trim() ?? "";
   }
 
   return "";
@@ -420,7 +420,7 @@ const computeIn = (
     return controlValue(el, role);
   }
 
-  const label = el.getAttribute("aria-label")?.trim();
+  const label = attrOf(el, "aria-label")?.trim();
 
   if (label !== undefined && label !== "") {
     return label;
@@ -480,5 +480,4 @@ const accessibleName = (el: Element): NameResult => {
   return result;
 };
 
-export type { NameResult };
 export { accessibleName, labelsOf };

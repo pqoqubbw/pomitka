@@ -1,5 +1,6 @@
 import { explicitRole, roleOf } from "../core/aria";
 import { describe, isFocusable, isRendered, tagOf } from "../core/dom";
+import { attrOf, closestOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import type {
   Evidence,
@@ -79,11 +80,11 @@ const isContents = (el: Element): boolean =>
   getComputedStyle(el).display === "contents";
 
 const isHidden = (el: Element): boolean =>
-  el.getAttribute("aria-hidden")?.trim().toLowerCase() === "true" ||
+  attrOf(el, "aria-hidden")?.trim().toLowerCase() === "true" ||
   !(isRendered(el) || isContents(el));
 
 const ownedOf = (container: Element, ctx: RuleContext): Element[] => {
-  const ids = (container.getAttribute("aria-owns") ?? "")
+  const ids = (attrOf(container, "aria-owns") ?? "")
     .split(/\s+/u)
     .filter(Boolean);
   const owned = ids.flatMap((id) => {
@@ -181,8 +182,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     role === null ||
     allowed === undefined ||
-    el.closest('[aria-busy="true" i]') !== null ||
-    el.closest('[aria-hidden="true" i]') !== null ||
+    closestOf(el, '[aria-busy="true" i]') !== null ||
+    closestOf(el, '[aria-hidden="true" i]') !== null ||
     !isRendered(el)
   ) {
     return null;

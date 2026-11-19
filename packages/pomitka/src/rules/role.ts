@@ -1,12 +1,13 @@
 import { ROLES, isValidRole } from "../core/aria";
 import { closest } from "../core/closest";
 import { describe } from "../core/dom";
+import { attrOf } from "../core/el";
 import type { Evidence, Finding, Issue, Fix, Rule } from "../types";
 
 const WHITESPACE = /\s+/u;
 
 const check = (el: Element): Finding | null => {
-  const raw = el.getAttribute("role")?.trim() ?? "";
+  const raw = attrOf(el, "role")?.trim() ?? "";
 
   if (raw === "") {
     return null;

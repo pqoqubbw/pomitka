@@ -262,12 +262,39 @@ const greet = async (
   }
 };
 
+const MAX_COUNT = 99_999;
+const PAGE_COPY = /^(?:pomitka \d{1,4}\.\d{1,4}\.\d{1,6}|an older pomitka)$/u;
+
+const countOf = (value: unknown): number =>
+  typeof value === "number" && Number.isFinite(value)
+    ? Math.min(MAX_COUNT, Math.max(0, Math.floor(value)))
+    : 0;
+
+const summaryOf = (message: Summary, top: boolean): Summary => ({
+  certain: countOf(message.certain),
+  checking: message.checking,
+  foreignFrames: countOf(message.foreignFrames),
+  pageCopy:
+    typeof message.pageCopy === "string" && PAGE_COPY.test(message.pageCopy)
+      ? message.pageCopy
+      : null,
+  review: countOf(message.review),
+  top,
+  type: "summary",
+});
+
 const onConnect = (port: chrome.runtime.Port): void => {
   const tabId = port.sender?.tab?.id;
 
-  if (port.name !== PORT_NAME || tabId === undefined) {
+  if (
+    port.name !== PORT_NAME ||
+    tabId === undefined ||
+    port.sender?.id !== chrome.runtime.id
+  ) {
     return;
   }
+
+  const top = port.sender.frameId === 0;
 
   const frames = framesOf(tabId);
 
@@ -277,12 +304,18 @@ const onConnect = (port: chrome.runtime.Port): void => {
     }
 
     if (message.type === "frames") {
-      void inject(tabId);
+      if (top) {
+        void (async () => {
+          if (await isOn(tabId)) {
+            await inject(tabId);
+          }
+        })();
+      }
 
       return;
     }
 
-    frames.set(port, message);
+    frames.set(port, summaryOf(message, top));
     void render(tabId);
   });
 

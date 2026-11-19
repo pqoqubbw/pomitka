@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -6,6 +12,7 @@ import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 
 import { parseArgs } from "../src/cli/args";
+import { authOf } from "../src/cli/auth";
 import { createClient } from "../src/cli/cdp";
 import type { Socket } from "../src/cli/cdp";
 import { findBinary, flagsFor, majorOf } from "../src/cli/chrome";
@@ -32,12 +39,14 @@ import {
 } from "../src/cli/format";
 import type { View } from "../src/cli/format";
 import { formatPlan, planInit, writeFiles } from "../src/cli/init";
+import { readTrusted, writeTrusted } from "../src/cli/login";
 import { COMMANDS, renderHelp } from "../src/cli/meta";
 import { modeOf } from "../src/cli/mode";
 import type { Mode, ModeInput } from "../src/cli/mode";
 import { createOutput, paintOf } from "../src/cli/output";
 import { overlayText } from "../src/cli/run";
 import type { Run } from "../src/cli/run";
+import { signInOf } from "../src/cli/signin";
 import type { IssueJson, Report } from "../src/report/json";
 
 const ESCAPES = new RegExp(`${String.fromCodePoint(27)}\\[\\d+m`, "gu");
@@ -823,7 +832,25 @@ describe(planInit, () => {
       "http://localhost:4000",
       "src/app/layout.tsx",
       "next",
-      ["pnpm", "add", "-D", "pomitka"],
+      ["pnpm", "add", "-D", "-E", "pomitka"],
+    ]);
+  });
+
+  it("pins the version it installs", () => {
+    const plan = planInit(
+      projectOf({
+        "package-lock.json": "",
+        "package.json": JSON.stringify({ devDependencies: { vite: "7.0.0" } }),
+      }),
+      { ...INIT, version: "1.2.3" }
+    );
+
+    expect(plan.install).toStrictEqual([
+      "npm",
+      "install",
+      "-D",
+      "--save-exact",
+      "pomitka@1.2.3",
     ]);
   });
 
@@ -868,6 +895,138 @@ describe(planInit, () => {
     );
 
     expect(formatPlan(plain, "/")).toContain("plain html project");
+  });
+});
+
+const read = (dir: string, file: string): string =>
+  readFileSync(path.join(dir, file), "utf-8");
+
+describe("init agent instructions", () => {
+  it("creates AGENTS.md and both skill folders", () => {
+    const dir = projectOf({ "index.html": "" });
+
+    writeFiles(planInit(dir, { ...INIT, install: false }));
+
+    expect([
+      read(dir, "AGENTS.md").startsWith("<!-- pomitka:start -->"),
+      read(dir, ".agents/skills/pomitka/SKILL.md"),
+      read(dir, ".claude/skills/pomitka/SKILL.md"),
+    ]).toStrictEqual([true, "# skill\n", "# skill\n"]);
+  });
+
+  it("replaces only its own block and runs twice without change", () => {
+    const dir = projectOf({
+      "AGENTS.md":
+        "# rules\n\nkeep this\n\n<!-- pomitka:start -->\nold\n<!-- pomitka:end -->\n\nand this\n",
+    });
+
+    writeFiles(planInit(dir, { ...INIT, install: false }));
+
+    const once = read(dir, "AGENTS.md");
+    const again = planInit(dir, { ...INIT, install: false });
+
+    expect([
+      once.includes("keep this") && once.includes("and this"),
+      once.includes("old"),
+      once.split("<!-- pomitka:start -->").length,
+      again.writes.find((write) => write.path.endsWith("AGENTS.md"))?.exists,
+    ]).toStrictEqual([true, false, 2, true]);
+  });
+
+  it("adds the block to CLAUDE.md unless it imports AGENTS.md", () => {
+    const plain = projectOf({ "CLAUDE.md": "# notes\n" });
+    const importing = projectOf({ "CLAUDE.md": "@AGENTS.md\n" });
+
+    writeFiles(planInit(plain, { ...INIT, install: false }));
+    writeFiles(planInit(importing, { ...INIT, install: false }));
+
+    expect([
+      read(plain, "CLAUDE.md").includes("pomitka:start"),
+      read(importing, "CLAUDE.md"),
+      read(importing, "AGENTS.md").includes("pomitka:start"),
+    ]).toStrictEqual([true, "@AGENTS.md\n", true]);
+  });
+
+  it("writes through a link inside the project and skips one that leaves it", () => {
+    const inside = projectOf({
+      "CLAUDE.md": "@AGENTS.md\n",
+      "docs/agents.md": "# shared\n",
+    });
+    const outside = projectOf({});
+    const target = path.join(
+      mkdtempSync(path.join(tmpdir(), "pomitka-away-")),
+      "x.md"
+    );
+
+    writeFileSync(target, "# elsewhere\n");
+
+    symlinkSync(
+      path.join(inside, "docs/agents.md"),
+      path.join(inside, "AGENTS.md")
+    );
+
+    symlinkSync(target, path.join(outside, "AGENTS.md"));
+
+    writeFiles(planInit(inside, { ...INIT, install: false }));
+    writeFiles(planInit(outside, { ...INIT, install: false }));
+
+    expect([
+      read(inside, "docs/agents.md").includes("pomitka:start"),
+      readFileSync(target, "utf-8"),
+    ]).toStrictEqual([true, "# elsewhere\n"]);
+  });
+});
+
+describe("init --hook", () => {
+  it("adds the stop hook next to existing settings, once", () => {
+    const dir = projectOf({
+      ".claude/settings.json": JSON.stringify({
+        hooks: {
+          Stop: [{ hooks: [{ command: "say done", type: "command" }] }],
+        },
+        model: "opus",
+      }),
+    });
+
+    writeFiles(planInit(dir, { ...INIT, hook: true, install: false }));
+    writeFiles(planInit(dir, { ...INIT, hook: true, install: false }));
+
+    const claude: unknown = JSON.parse(read(dir, ".claude/settings.json"));
+    const cursor: unknown = JSON.parse(read(dir, ".cursor/hooks.json"));
+
+    expect([claude, cursor]).toStrictEqual([
+      {
+        hooks: {
+          Stop: [
+            { hooks: [{ command: "say done", type: "command" }] },
+            {
+              hooks: [
+                { command: "npx --no-install pomitka hook", type: "command" },
+              ],
+            },
+          ],
+        },
+        model: "opus",
+      },
+      {
+        hooks: { stop: [{ command: "npx --no-install pomitka hook" }] },
+        version: 1,
+      },
+    ]);
+  });
+
+  it("writes no hook without the flag", () => {
+    const dir = projectOf({ "index.html": "" });
+
+    writeFiles(planInit(dir, { ...INIT, install: false }));
+
+    expect(
+      ["settings.json", "hooks.json"].map((file) =>
+        planInit(dir, { ...INIT, install: false }).writes.some((write) =>
+          write.path.endsWith(file)
+        )
+      )
+    ).toStrictEqual([false, false]);
   });
 });
 
@@ -987,5 +1146,233 @@ describe(flagsFor, () => {
     ).toStrictEqual([]);
 
     expect(majorOf("HeadlessChrome/131.0.6778.33")).toBe(131);
+  });
+});
+
+describe(signInOf, () => {
+  const BASE = "http://localhost:3000";
+
+  it.each([
+    ["/dash", "/login?next=%2Fdash", undefined, ["login_path", "return_param"]],
+    ["/dash", "/dash", 401, ["status"]],
+    ["/app", "/auth/sign-in", undefined, ["login_path"]],
+    [
+      "/app",
+      "https://acme.auth0.com/authorize?state=x",
+      undefined,
+      ["identity_host", "login_path"],
+    ],
+    [
+      "/app",
+      "https://accounts.google.com/o/oauth2/v2/auth",
+      undefined,
+      ["identity_host", "login_path"],
+    ],
+    [
+      "/app",
+      "/sign_in?returnTo=%2Fapp",
+      403,
+      ["status", "login_path", "return_param"],
+    ],
+  ])("flags %s landing on %s", (from, to, status, signals) => {
+    expect(
+      signInOf(
+        `${BASE}${from}`,
+        to.startsWith("http") ? to : `${BASE}${to}`,
+        status
+      )?.signals
+    ).toStrictEqual(signals);
+  });
+
+  it.each([
+    ["/settings/password", "/settings/password"],
+    ["/login", "/login"],
+    ["/signup", "/signup"],
+    ["/old", "/pricing"],
+    ["/blog/", "/blog"],
+    ["/authors", "/authors/ann"],
+    ["/app", "/welcome?next=%2Fapp"],
+  ])("leaves %s landing on %s alone", (from, to) => {
+    expect(signInOf(`${BASE}${from}`, `${BASE}${to}`, 200)).toBeNull();
+  });
+
+  it("leaves a bare 403 and a plain link to a big host alone", () => {
+    expect([
+      signInOf(`${BASE}/app`, `${BASE}/app`, 403),
+      signInOf(`${BASE}/repo`, "https://github.com/acme/app", 200),
+      signInOf(`${BASE}/repo`, "https://github.com/login?return_to=x", 200)
+        ?.signals,
+    ]).toStrictEqual([null, null, ["login_path", "return_param"]]);
+  });
+
+  it("ranks a sign-in over certain issues and below a page error", () => {
+    expect([
+      exitCodeOf({ certain: 3, incomplete: false, signIn: 1 }),
+      exitCodeOf({ certain: 0, failed: 1, incomplete: false, signIn: 1 }),
+    ]).toStrictEqual([2, 3]);
+  });
+});
+
+const STATE = JSON.stringify({
+  cookies: [
+    { domain: "localhost", name: "sid", path: "/", value: "local-secret" },
+    { domain: ".google.com", name: "SID", path: "/", value: "google-secret" },
+    {
+      domain: "app.example.com",
+      name: "sid",
+      path: "/",
+      value: "remote-secret",
+    },
+  ],
+  origins: [
+    {
+      localStorage: [{ name: "token", value: "t1" }],
+      origin: "http://localhost:3000",
+    },
+    {
+      localStorage: [{ name: "token", value: "t2" }],
+      origin: "https://evil.example",
+    },
+  ],
+});
+
+const stateDirOf = (): string => projectOf({ "auth.json": STATE });
+
+describe(authOf, () => {
+  it("keeps only cookies and storage for the hosts being checked", async () => {
+    const auth = await authOf({
+      env: {},
+      root: stateDirOf(),
+      state: "auth.json",
+      trusted: [],
+      urls: ["http://localhost:3000/dash"],
+    });
+
+    expect([
+      auth?.cookies.map((cookie) => cookie.value),
+      auth?.storage.map((entry) => entry.origin),
+    ]).toStrictEqual([["local-secret"], ["http://localhost:3000"]]);
+  });
+
+  it("signs in on a remote host only when it was passed on the command line or listed", async () => {
+    const root = stateDirOf();
+    const input = {
+      root,
+      state: "auth.json",
+      urls: ["https://app.example.com/"],
+    };
+
+    await expect(authOf({ ...input, env: {}, trusted: [] })).rejects.toThrow(
+      "can't send a session to these urls."
+    );
+
+    const passed = await authOf({
+      ...input,
+      env: {},
+      trusted: ["https://app.example.com/"],
+    });
+    const listed = await authOf({
+      ...input,
+      env: { POMITKA_AUTH_ORIGINS: "https://app.example.com" },
+      trusted: [],
+    });
+
+    expect([passed?.cookies.length, listed?.cookies.length]).toStrictEqual([
+      1, 1,
+    ]);
+  });
+
+  it("refuses pull_request_target and files outside the project", async () => {
+    const root = stateDirOf();
+    const away = path.join(
+      mkdtempSync(path.join(tmpdir(), "pomitka-away-")),
+      "s.json"
+    );
+
+    writeFileSync(away, STATE);
+
+    await expect(
+      authOf({
+        env: { GITHUB_EVENT_NAME: "pull_request_target" },
+        root,
+        state: "auth.json",
+        trusted: [],
+        urls: ["http://localhost:3000/"],
+      })
+    ).rejects.toThrow("pull_request_target");
+
+    await expect(
+      authOf({
+        env: {},
+        root,
+        state: away,
+        trusted: [],
+        urls: ["http://localhost:3000/"],
+      })
+    ).rejects.toThrow("outside this project");
+  });
+
+  it("sends headers and the vercel bypass only to listed hosts", async () => {
+    const auth = await authOf({
+      env: {
+        POMITKA_AUTH_ORIGINS: "https://app-git-x.vercel.app",
+        POMITKA_HEADERS: JSON.stringify({
+          Cookie: "x",
+          Host: "y",
+          "x-team": "a",
+        }),
+        VERCEL_AUTOMATION_BYPASS_SECRET: "bypass-secret",
+      },
+      root: stateDirOf(),
+      trusted: ["https://evil.vercel.app/", "https://app.example.com/"],
+      urls: [
+        "https://app-git-x.vercel.app/",
+        "https://evil.vercel.app/",
+        "https://app.example.com/",
+        "http://localhost:3000/",
+      ],
+    });
+
+    expect(Object.fromEntries(auth?.headers ?? [])).toStrictEqual({
+      "http://localhost:3000": { "x-team": "a" },
+      "https://app-git-x.vercel.app": {
+        "x-team": "a",
+        "x-vercel-protection-bypass": "bypass-secret",
+        "x-vercel-set-bypass-cookie": "true",
+      },
+    });
+  });
+
+  it("does nothing without a state or headers", async () => {
+    await expect(
+      authOf({
+        env: {},
+        root: stateDirOf(),
+        trusted: [],
+        urls: ["http://localhost:3000/"],
+      })
+    ).resolves.toBeNull();
+  });
+});
+
+describe(readTrusted, () => {
+  it("remembers the hosts check signed in to, per project, outside it", () => {
+    const env = {
+      POMITKA_CACHE_DIR: mkdtempSync(path.join(tmpdir(), "pomitka-trust-")),
+    };
+    const one = projectOf({});
+    const two = projectOf({});
+
+    writeTrusted(one, env, ["https://staging.example.com"]);
+
+    writeTrusted(one, env, [
+      "https://staging.example.com",
+      "https://qa.example.com",
+    ]);
+
+    expect([readTrusted(one, env), readTrusted(two, env)]).toStrictEqual([
+      ["https://staging.example.com", "https://qa.example.com"],
+      [],
+    ]);
   });
 });

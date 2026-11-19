@@ -1,4 +1,5 @@
 import { describe, isAriaHidden, isRendered } from "../core/dom";
+import { attrOf, closestOf, hasAttrOf, matchesOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type Verdict = {
@@ -269,7 +270,7 @@ const isApplicable = (el: Element): boolean => {
   const tag = el.localName;
 
   if (tag === "input") {
-    const type = (el.getAttribute("type") ?? "text").trim().toLowerCase();
+    const type = (attrOf(el, "type") ?? "text").trim().toLowerCase();
 
     if (SKIPPED_TYPES.has(type)) {
       return false;
@@ -279,16 +280,16 @@ const isApplicable = (el: Element): boolean => {
   }
 
   return (
-    !el.matches(":disabled") &&
-    !el.hasAttribute("readonly") &&
-    el.closest('[aria-disabled="true" i]') === null &&
+    !matchesOf(el, ":disabled") &&
+    !hasAttrOf(el, "readonly") &&
+    closestOf(el, '[aria-disabled="true" i]') === null &&
     !isAriaHidden(el) &&
     isRendered(el)
   );
 };
 
 const check = (el: Element): Finding | null => {
-  const raw = el.getAttribute("autocomplete")?.trim() ?? "";
+  const raw = attrOf(el, "autocomplete")?.trim() ?? "";
 
   if (raw === "" || !isApplicable(el)) {
     return null;

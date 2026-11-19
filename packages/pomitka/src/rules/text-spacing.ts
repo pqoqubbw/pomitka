@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import { isRendered } from "../core/dom";
 import { leadingNumber } from "../core/number";
 import type { Data, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -35,7 +36,7 @@ const ownText = (el: Element): string =>
     .trim();
 
 const wraps = (el: Element): boolean => {
-  const range = el.ownerDocument.createRange();
+  const range = DOC.createRange(el.ownerDocument);
 
   range.selectNodeContents(el);
 

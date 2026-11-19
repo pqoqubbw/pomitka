@@ -61,7 +61,7 @@ const BASE_FLAGS: readonly string[] = [
 ];
 
 const INSTALL_COMMAND =
-  "@puppeteer/browsers install chrome-headless-shell@stable";
+  "@puppeteer/browsers@3.2.7 install chrome-headless-shell@stable";
 
 const NOT_FOUND = Symbol("pomitka.no-browser");
 
@@ -226,9 +226,16 @@ const hostLocate = (): Locate => ({
 const flagsFor = (
   binary: string,
   profile: string,
-  options: { platform: Platform; sandbox: boolean; extra?: readonly string[] }
+  options: {
+    platform: Platform;
+    sandbox: boolean;
+    extra?: readonly string[];
+    headed?: boolean;
+  }
 ): string[] => [
-  ...(isHeadlessShell(binary) ? [] : ["--headless=new"]),
+  ...(isHeadlessShell(binary) || options.headed === true
+    ? []
+    : ["--headless=new"]),
   ...BASE_FLAGS,
   `--user-data-dir=${profile}`,
   ...(options.platform === "linux" ? ["--disable-dev-shm-usage"] : []),
@@ -401,18 +408,26 @@ type LaunchOptions = {
   binary?: string;
   flags?: readonly string[];
   warn?: Warn;
+  sandboxed?: boolean;
+  headed?: boolean;
 };
 
 const spawnBrowser = async (
   binary: string,
   sandbox: boolean,
   extra: readonly string[],
-  warn?: Warn
+  warn?: Warn,
+  headed = false
 ): Promise<Browser> => {
   const profile = mkdtempSync(nodePath.join(profileBase(binary), "pomitka-"));
   const child = spawn(
     binary,
-    flagsFor(binary, profile, { extra, platform: platformOf(), sandbox }),
+    flagsFor(binary, profile, {
+      extra,
+      headed,
+      platform: platformOf(),
+      sandbox,
+    }),
     {
       detached: process.platform !== "win32",
       stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
@@ -498,6 +513,16 @@ const isRoot = (): boolean =>
 const isSandboxError = (error: unknown): boolean =>
   (failureOf(error)?.debug ?? "").includes("No usable sandbox");
 
+const noSandbox = (): Error =>
+  failWith({
+    details: [
+      "a page that escapes the renderer could read the session",
+      "set POMITKA_NO_SANDBOX=1 to allow it, for example in a container",
+    ],
+    headline: "can't run chrome without its sandbox while signed in.",
+    reason: "browser_error",
+  });
+
 const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
   const binary = options.binary ?? findBinary(hostLocate());
   const extra = options.flags ?? [];
@@ -507,19 +532,41 @@ const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
   }
 
   let browser: Browser | null = null;
+  const strict =
+    options.sandboxed === true && process.env.POMITKA_NO_SANDBOX !== "1";
+
+  if (strict && isRoot()) {
+    throw noSandbox();
+  }
 
   try {
-    browser = await spawnBrowser(binary, !isRoot(), extra, options.warn);
+    browser = await spawnBrowser(
+      binary,
+      !isRoot(),
+      extra,
+      options.warn,
+      options.headed
+    );
   } catch (error) {
     if (!isSandboxError(error)) {
       throw error;
+    }
+
+    if (strict) {
+      throw noSandbox();
     }
 
     options.warn?.(
       "the chrome sandbox is not available here, so chrome runs without one."
     );
 
-    browser = await spawnBrowser(binary, false, extra, options.warn);
+    browser = await spawnBrowser(
+      binary,
+      false,
+      extra,
+      options.warn,
+      options.headed
+    );
   }
 
   const major = majorOf(browser.version);
@@ -538,10 +585,9 @@ const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
   return browser;
 };
 
-export type { Browser, LaunchOptions, Locate, Platform };
+export type { Browser, Locate, Platform };
 export {
   INSTALL_COMMAND,
-  candidates,
   findBinary,
   flagsFor,
   isNotFound,

@@ -361,13 +361,6 @@ const over = (top: Rgba, bottom: Rgba): Rgba => ({
   r: top.r + bottom.r * (1 - top.a),
 });
 
-const scale = (color: Rgba, factor: number): Rgba => ({
-  a: color.a * factor,
-  b: color.b * factor,
-  g: color.g * factor,
-  r: color.r * factor,
-});
-
 const unpremultiply = (color: Rgba): Rgba =>
   color.a === 0
     ? TRANSPARENT
@@ -522,7 +515,7 @@ const deltaE2000 = (first: Rgba, second: Rgba): number => {
   );
 };
 
-export type { Oklch, ParsedColor, Rgba };
+export type { ParsedColor, Rgba };
 export {
   TRANSPARENT,
   WHITE,
@@ -532,7 +525,6 @@ export {
   over,
   parseColor,
   premultiply,
-  scale,
   toCss,
   toHex,
   toOklch,

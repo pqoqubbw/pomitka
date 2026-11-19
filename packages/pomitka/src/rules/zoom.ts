@@ -1,3 +1,5 @@
+import { DOC } from "../core/doc";
+import { attrOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const SEPARATOR = /[,;]/u;
@@ -7,8 +9,8 @@ const MIN_SCALE = 2;
 const readViewport = (doc: Document): Map<string, string> => {
   const props = new Map<string, string>();
 
-  for (const meta of doc.querySelectorAll('meta[name="viewport" i]')) {
-    const content = meta.getAttribute("content") ?? "";
+  for (const meta of DOC.querySelectorAll(doc, 'meta[name="viewport" i]')) {
+    const content = attrOf(meta, "content") ?? "";
 
     for (const part of content.split(SEPARATOR)) {
       const [key = "", raw = ""] = part.split("=");

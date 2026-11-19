@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import type { Issue, Tier } from "../types";
 
 type Cell = { issue: Issue | null; rank: number };
@@ -53,7 +54,7 @@ const precedes = (a: Issue, b: Issue): boolean => {
     return a.key < b.key;
   }
 
-  const html = a.el.ownerDocument.documentElement;
+  const html = DOC.documentElement(a.el.ownerDocument);
 
   if (a.el === html) {
     return true;
@@ -327,5 +328,5 @@ const createStore = (): Store => {
   };
 };
 
-export type { Applied, Counts, Placement, Store };
+export type { Counts, Placement };
 export { createStore, precedes };

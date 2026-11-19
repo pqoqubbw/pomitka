@@ -1,8 +1,11 @@
-import { describe, textOf } from "../core/dom";
+import { DOC } from "../core/doc";
+import { describe } from "../core/dom";
+import { parentOf } from "../core/el";
 import { componentChain } from "../core/source";
 import type { Data, Issue, Level, Rule, Stats, Target, Tier } from "../types";
 import { SCHEMA, VERSION } from "../version";
 import { fixOf, headlineOf, wcagOf } from "./describe";
+import { markupOf, visibleTextOf } from "./markup";
 
 type IssueJson = {
   id: string;
@@ -35,17 +38,14 @@ type Report = {
   unchecked: number;
   counts: { certain: number; review: number };
   issues: IssueJson[];
+  landed?: string;
 };
 
-const MARKUP_MAX = 300;
-const TEXT_MAX = 60;
 const MODULUS = 2_147_483_647;
 const FIRST_BASE = 31;
 const SECOND_BASE = 131;
 const PART = 6;
 const BASE36 = 36;
-
-const PRIVATE_ATTRIBUTES = new Set(["value", "data-value"]);
 
 const STABLE_ID = /^[a-z][\w-]*$/iu;
 
@@ -70,7 +70,7 @@ const anchorOf = (el: Element): string | null => {
   }
 
   return STABLE_ID.test(el.id) &&
-    document.querySelectorAll(`#${CSS.escape(el.id)}`).length === 1
+    DOC.querySelectorAll(document, `#${CSS.escape(el.id)}`).length === 1
     ? `#${CSS.escape(el.id)}`
     : null;
 };
@@ -98,7 +98,7 @@ const indexChildren = (parent: Element, steps: Steps): void => {
 };
 
 const stepOf = (el: Element, steps: Steps): string => {
-  const parent = el.parentElement;
+  const parent = parentOf(el);
 
   if (!parent) {
     return el.localName;
@@ -114,7 +114,7 @@ const stepOf = (el: Element, steps: Steps): string => {
 const selectorOf = (el: Element, steps: Steps = new Map()): string => {
   const path: string[] = [];
 
-  for (let node: Element | null = el; node; node = node.parentElement) {
+  for (let node: Element | null = el; node; node = parentOf(node)) {
     const anchor = anchorOf(node);
 
     if (anchor !== null) {
@@ -125,39 +125,12 @@ const selectorOf = (el: Element, steps: Steps = new Map()): string => {
 
     path.unshift(stepOf(node, steps));
 
-    if (node === document.documentElement) {
+    if (node === DOC.documentElement(document)) {
       break;
     }
   }
 
   return path.join(" > ");
-};
-
-const visibleTextOf = (el: Element): string =>
-  el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
-    ? ""
-    : textOf(el, TEXT_MAX);
-
-const markupOf = (el: Element): string => {
-  if (el === document.documentElement) {
-    return "<html>";
-  }
-
-  const attributes = [...el.attributes]
-    .filter((attribute) => !PRIVATE_ATTRIBUTES.has(attribute.name))
-    .map((attribute) =>
-      attribute.value === ""
-        ? attribute.name
-        : `${attribute.name}="${attribute.value}"`
-    );
-  const open =
-    attributes.length === 0
-      ? `<${el.localName}>`
-      : `<${el.localName} ${attributes.join(" ")}>`;
-  const text = visibleTextOf(el);
-  const html = text === "" ? open : `${open}${text}</${el.localName}>`;
-
-  return html.length > MARKUP_MAX ? `${html.slice(0, MARKUP_MAX - 1)}…` : html;
 };
 
 const rectOf = (el: Element): IssueJson["rect"] => {
@@ -170,6 +143,20 @@ const rectOf = (el: Element): IssueJson["rect"] => {
     y: Math.round(rect.top + scrollY),
   };
 };
+
+const FIELD_MAX = 500;
+const DATA_MAX = 200;
+
+const capped = (text: string, max: number = FIELD_MAX): string =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+
+const cappedData = (data: Data): Data =>
+  Object.fromEntries(
+    Object.entries(data).map(([key, value]) => [
+      key,
+      typeof value === "string" ? capped(value, DATA_MAX) : value,
+    ])
+  );
 
 const issueJson = (
   issue: Issue,
@@ -184,13 +171,13 @@ const issueJson = (
 
   return {
     component: chainOf(issue.el),
-    data: issue.data ?? {},
+    data: cappedData(issue.data ?? {}),
     element: describe(issue.el),
     fix:
       fix.code === undefined
-        ? { text: fix.text }
-        : { code: fix.code, text: fix.text },
-    headline: headlineOf(issue, rule),
+        ? { text: capped(fix.text) }
+        : { code: capped(fix.code), text: capped(fix.text) },
+    headline: capped(headlineOf(issue, rule)),
     id: hash(`${issue.rule}|${attribute ?? ""}|${selector}`),
     level:
       level === "a" || level === "aa" || level === "aaa"
@@ -200,10 +187,11 @@ const issueJson = (
     rect: rectOf(issue.el),
     rule: issue.rule,
     selector,
-    text: issue.el === document.documentElement ? "" : visibleTextOf(issue.el),
+    text:
+      issue.el === DOC.documentElement(document) ? "" : visibleTextOf(issue.el),
     tier: issue.tier,
     wcag,
-    ...(issue.reason === undefined ? {} : { reason: issue.reason }),
+    ...(issue.reason === undefined ? {} : { reason: capped(issue.reason) }),
   };
 };
 
@@ -248,4 +236,4 @@ const reportOf = (
 };
 
 export type { IssueJson, Report };
-export { hash, reportOf, selectorOf };
+export { hash, reportOf };

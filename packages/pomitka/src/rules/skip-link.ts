@@ -1,4 +1,6 @@
+import { DOC } from "../core/doc";
 import { textOf, describe, isRendered } from "../core/dom";
+import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import { createSlicer } from "../core/schedule";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
@@ -41,7 +43,7 @@ const WATCHED_ATTRS = [
 ];
 
 const fragmentOf = (link: Element): string | null => {
-  const raw = link.getAttribute("href")?.trim() ?? "";
+  const raw = attrOf(link, "href")?.trim() ?? "";
 
   if (!raw.startsWith("#")) {
     return null;
@@ -70,11 +72,11 @@ const decode = (fragment: string): string => {
 };
 
 const scripted = (link: Element): boolean =>
-  SCRIPTED_ROLES.has(link.getAttribute("role")?.trim().toLowerCase() ?? "") ||
-  SCRIPTED_ATTRS.some((attr) => link.hasAttribute(attr));
+  SCRIPTED_ROLES.has(attrOf(link, "role")?.trim().toLowerCase() ?? "") ||
+  SCRIPTED_ATTRS.some((attr) => hasAttrOf(link, attr));
 
 const isHashLink = (node: Element): boolean =>
-  node.localName === "a" && (node.getAttribute("href") ?? "").startsWith("#");
+  node.localName === "a" && (attrOf(node, "href") ?? "").startsWith("#");
 
 const namesIn = (
   names: Map<Node, Set<string>>,
@@ -86,7 +88,7 @@ const namesIn = (
     known = new Set();
 
     for (const anchor of scope.querySelectorAll("a[name]")) {
-      known.add(anchor.getAttribute("name") ?? "");
+      known.add(attrOf(anchor, "name") ?? "");
     }
 
     names.set(scope, known);
@@ -109,7 +111,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   const timers = { late: 0, tick: 0 };
   const loadedAt = {
     at:
-      ctx.doc.readyState === "complete"
+      DOC.readyState(ctx.doc) === "complete"
         ? performance.now()
         : Number.POSITIVE_INFINITY,
   };
@@ -342,7 +344,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
   const onClick = ctx.guard((event: Event): void => {
     const link =
-      event.target instanceof Element ? event.target.closest("a") : null;
+      event.target instanceof Element ? closestOf(event.target, "a") : null;
 
     if (link === null) {
       return;
@@ -377,7 +379,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
   ctx.win.addEventListener("load", onLoad, { once: true });
   ctx.win.addEventListener("hashchange", onChange);
-  ctx.doc.addEventListener("click", onClick, { capture: true });
+  DOC.addEventListener(ctx.doc, "click", onClick, { capture: true });
   request(FIRST_TICK_MS);
 
   return () => {
@@ -387,7 +389,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     ctx.win.clearTimeout(timers.late);
     ctx.win.removeEventListener("load", onLoad);
     ctx.win.removeEventListener("hashchange", onChange);
-    ctx.doc.removeEventListener("click", onClick, { capture: true });
+    DOC.removeEventListener(ctx.doc, "click", onClick, { capture: true });
     states.clear();
     links.clear();
   };

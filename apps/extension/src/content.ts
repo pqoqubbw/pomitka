@@ -1,18 +1,15 @@
 import { attachOverlay, createPomitka } from "pomitka/core";
 import type { Instance, PomitkaEvent } from "pomitka/core";
 
-import { LEVEL_KEY, PORT_NAME, isRecord, isTarget, isToPage } from "./protocol";
+import { LEVEL_KEY, PORT_NAME, isTarget, isToPage } from "./protocol";
 import type { FromPage, Summary, Target, ToPage } from "./protocol";
 
 type Running = { stop: () => void };
 
 const KEY = Symbol.for("pomitka.extension");
 const OWN_ID = "extension";
-const SUMMARY_EVENT = "pomitka:summary";
-const REQUEST_EVENT = "pomitka:request";
 const RECONNECT_MS = 500;
 const IDLE_TIMEOUT_MS = 1000;
-const MAX_COUNT = 99_999;
 const FRAMES_DELAY_MS = 1000;
 
 const SCOPE: typeof globalThis & { [KEY]?: Running } = globalThis;
@@ -87,11 +84,6 @@ const shadowRootOf = (): ((el: Element) => ShadowRoot | null) => {
     ? (el) => (el instanceof HTMLElement ? open(el) : null)
     : (el) => el.shadowRoot;
 };
-
-const clamp = (value: unknown): number =>
-  typeof value === "number" && Number.isFinite(value)
-    ? Math.min(MAX_COUNT, Math.max(0, Math.round(value)))
-    : 0;
 
 const ready = async (): Promise<void> => {
   if (Reflect.get(document, "prerendering") === true) {
@@ -175,29 +167,6 @@ const run = (): Running => {
     post(last);
   };
 
-  const onPageSummary = (event: Event): void => {
-    if (!(event instanceof CustomEvent) || typeof event.detail !== "string") {
-      return;
-    }
-
-    try {
-      const detail: unknown = JSON.parse(event.detail);
-
-      if (
-        isRecord(detail) &&
-        (pageCopy?.id === null || detail.id === pageCopy?.id)
-      ) {
-        publish({
-          certain: clamp(detail.certain),
-          checking: detail.checking === true,
-          review: clamp(detail.review),
-        });
-      }
-    } catch {
-      publish({ checking: false });
-    }
-  };
-
   const onEvent = (event: PomitkaEvent): void => {
     if (event.type === "checking") {
       publish({ checking: true });
@@ -211,12 +180,8 @@ const run = (): Running => {
   const yieldToPage = (copy: PageCopy): void => {
     pageCopy = copy;
     detach?.();
-    instance?.destroy();
     detach = null;
-    instance = null;
-    document.addEventListener(SUMMARY_EVENT, onPageSummary);
-    publish({ certain: 0, checking: true, review: 0 });
-    document.dispatchEvent(new CustomEvent(REQUEST_EVENT));
+    publish({});
   };
 
   const startOwn = async (): Promise<void> => {
@@ -232,14 +197,21 @@ const run = (): Running => {
       shadowRootOf: shadowRootOf(),
     });
 
-    detach = attachOverlay(instance);
+    if (pageCopy === null) {
+      detach = attachOverlay(instance, { closed: true });
+    }
+
     instance.subscribe(onEvent, { replay: true });
   };
 
   const resumeOwn = (): void => {
     pageCopy = null;
-    document.removeEventListener(SUMMARY_EVENT, onPageSummary);
-    publish({ checking: true });
+
+    if (instance !== null && detach === null) {
+      detach = attachOverlay(instance, { closed: true });
+    }
+
+    publish({});
     void startOwn();
   };
 
@@ -272,7 +244,6 @@ const run = (): Running => {
     window.clearTimeout(reconnectTimer);
     window.clearTimeout(framesTimer);
     watcher.disconnect();
-    document.removeEventListener(SUMMARY_EVENT, onPageSummary);
     lifetime.abort();
     detach?.();
     instance?.destroy();
@@ -340,11 +311,11 @@ const run = (): Running => {
 
     const copy = pageCopyOf();
 
-    if (copy === null) {
-      await startOwn();
-    } else {
+    if (copy !== null) {
       yieldToPage(copy);
     }
+
+    await startOwn();
 
     watcher.observe(document.documentElement, {
       childList: true,

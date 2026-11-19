@@ -1,10 +1,9 @@
-import { describe, textOf } from "../core/dom";
+import { describe } from "../core/dom";
 import { componentChain } from "../core/source";
 import type { Evidence, Fix, Issue, Rule } from "../types";
+import { inline, markupOf } from "./markup";
 
 const MARKUP_MAX = 160;
-const TEXT_MAX = 40;
-const VOID_TAG = /^<(?:img|input|br|hr|meta|link)/u;
 
 const headlineOf = (issue: Issue, rule: Rule): string =>
   rule.headline?.(issue) ?? rule.meta.title;
@@ -23,40 +22,6 @@ const evidenceOf = (issue: Issue, rule: Rule): Evidence =>
 
 const wcagOf = (issue: Issue, rule: Rule): string =>
   `${issue.wcag ?? rule.meta.wcag} ${issue.level ?? rule.meta.level}`;
-
-const markupOf = (el: Element): string => {
-  if (el === document.documentElement) {
-    return "<html>";
-  }
-
-  const attributes = [...el.attributes]
-    .map((attribute) =>
-      attribute.value === ""
-        ? attribute.name
-        : `${attribute.name}="${attribute.value}"`
-    )
-    .join(" ");
-  const open =
-    attributes === "" ? `<${el.localName}>` : `<${el.localName} ${attributes}>`;
-  const text = textOf(el, TEXT_MAX);
-  const html =
-    text && !VOID_TAG.test(open) ? `${open}${text}</${el.localName}>` : open;
-
-  return html.length > MARKUP_MAX ? `${html.slice(0, MARKUP_MAX - 1)}…` : html;
-};
-
-const whereOf = (
-  el: Element,
-  chainOf: (el: Element) => string[] = componentChain
-): string => {
-  if (el === document.documentElement) {
-    return "page";
-  }
-
-  const chain = chainOf(el);
-
-  return chain.length > 0 ? chain.join(" in ") : describe(el);
-};
 
 const evidenceLines = (evidence: Evidence): string[] => {
   if (evidence.kind === "swatch") {
@@ -78,31 +43,22 @@ const markdownOf = (
   const fix = fixOf(issue, rule);
   const chain = chainOf(issue.el);
   const lines = [
-    `### ${headlineOf(issue, rule)}`,
-    `- wcag ${wcagOf(issue, rule)}, ${issue.tier === "certain" ? "certain" : `check manually: ${issue.reason ?? ""}`}`,
-    `- element: \`${describe(issue.el)}\``,
+    `### ${inline(headlineOf(issue, rule))}`,
+    `- wcag ${inline(wcagOf(issue, rule))}, ${issue.tier === "certain" ? "certain" : `check manually: ${inline(issue.reason ?? "")}`}`,
+    `- element: \`${inline(describe(issue.el))}\``,
   ];
 
   if (chain.length > 0) {
-    lines.push(`- component: ${chain.join(" in ")}`);
+    lines.push(`- component: ${inline(chain.join(" in "))}`);
   }
 
   lines.push(
-    ...evidenceLines(evidenceOf(issue, rule)),
-    `- fix: ${fix.code === undefined ? "" : `\`${fix.code}\` `}${fix.text}`,
-    `- markup: \`${markupOf(issue.el)}\``
+    ...evidenceLines(evidenceOf(issue, rule)).map((line) => inline(line)),
+    `- fix: ${fix.code === undefined ? "" : `\`${inline(fix.code)}\` `}${inline(fix.text)}`,
+    `- markup: \`${inline(markupOf(issue.el, MARKUP_MAX), MARKUP_MAX)}\``
   );
 
   return lines.join("\n");
 };
 
-export {
-  evidenceOf,
-  fixOf,
-  headlineOf,
-  markdownOf,
-  markupOf,
-  valueOf,
-  wcagOf,
-  whereOf,
-};
+export { evidenceOf, fixOf, headlineOf, markdownOf, valueOf, wcagOf };

@@ -155,5 +155,5 @@ const SHARED = createChains();
 
 const componentChain: Chains["chainOf"] = SHARED.chainOf;
 
-export type { Chains, SourceResolver };
-export { DEFAULT_SOURCES, REACT_SOURCE, componentChain, createChains };
+export type { SourceResolver };
+export { REACT_SOURCE, componentChain, createChains };

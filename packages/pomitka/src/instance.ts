@@ -1,4 +1,6 @@
+import { DOC } from "./core/doc";
 import { tagOf } from "./core/dom";
+import { ownOf } from "./core/own";
 import { anonymousId, claim, release } from "./core/registry";
 import type { Entry } from "./core/registry";
 import { createChains } from "./core/source";
@@ -82,7 +84,7 @@ const isOwnElement = (el: Element): boolean => tagOf(el).startsWith(OWN_PREFIX);
 const validSelectors = (list: readonly string[]): string[] =>
   list.filter((selector) => {
     try {
-      document.createDocumentFragment().querySelector(selector);
+      DOC.createDocumentFragment(document).querySelector(selector);
 
       return true;
     } catch {
@@ -90,8 +92,9 @@ const validSelectors = (list: readonly string[]): string[] =>
     }
   });
 
-const createPomitka = (options: PomitkaOptions = {}): Instance => {
-  const root = options.root ?? document.body;
+const createPomitka = (given: PomitkaOptions = {}): Instance => {
+  const options = ownOf(given);
+  const root = options.root ?? DOC.body(document);
 
   if (root.ownerDocument !== document) {
     throw new TypeError(

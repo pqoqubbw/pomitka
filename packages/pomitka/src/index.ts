@@ -7,13 +7,9 @@ import { attachOverlay as attachLayer } from "./ui/attach";
 
 declare const process: { env: { NODE_ENV?: string } };
 
-const isProduction = (): boolean => {
-  try {
-    return process.env.NODE_ENV === "production";
-  } catch {
-    return false;
-  }
-};
+const PRODUCTION: boolean = process.env.NODE_ENV === "production";
+
+const isProduction = (): boolean => PRODUCTION;
 
 const start = (options?: StartOptions): Instance =>
   isProduction() ? noop : startLens(options);

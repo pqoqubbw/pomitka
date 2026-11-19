@@ -1,4 +1,6 @@
+import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
+import { matchesOf } from "../core/el";
 import type {
   Evidence,
   Finding,
@@ -296,7 +298,10 @@ const collectSheets = (doc: Document, win: Window): Found => {
     parent: null,
   };
 
-  for (const sheet of [...doc.styleSheets, ...doc.adoptedStyleSheets]) {
+  for (const sheet of [
+    ...DOC.styleSheets(doc),
+    ...DOC.adoptedStyleSheets(doc),
+  ]) {
     const rules = sheet.disabled ? null : rulesOf(sheet);
 
     if (rules !== null) {
@@ -313,7 +318,7 @@ const matching = (doc: Document, selector: string): Element[] => {
   }
 
   try {
-    return [...doc.querySelectorAll(selector)];
+    return [...DOC.querySelectorAll(doc, selector)];
   } catch {
     return [];
   }
@@ -321,7 +326,7 @@ const matching = (doc: Document, selector: string): Element[] => {
 
 const matches = (el: Element, selector: string): boolean => {
   try {
-    return el.matches(selector);
+    return matchesOf(el, selector);
   } catch {
     return false;
   }
@@ -365,7 +370,7 @@ const otherAngle = (
 };
 
 const covers = (el: Element, doc: Document, win: Window): boolean => {
-  if (el === doc.documentElement || el === doc.body) {
+  if (el === DOC.documentElement(doc) || el === DOC.body(doc)) {
     return true;
   }
 
@@ -462,7 +467,7 @@ const judgeInactive = (
 };
 
 const lockCall = (doc: Document): boolean =>
-  [...doc.querySelectorAll("script:not([src])")].some((script) =>
+  [...DOC.querySelectorAll(doc, "script:not([src])")].some((script) =>
     LOCK_CALL.test(script.textContent ?? "")
   );
 
@@ -493,10 +498,10 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
     }
   }
 
-  if (doc.body !== null && !results.has(doc.body) && lockCall(doc)) {
-    results.set(doc.body, {
+  if (DOC.body(doc) !== null && !results.has(DOC.body(doc)) && lockCall(doc)) {
+    results.set(DOC.body(doc), {
       data: { orientation: "api" },
-      node: doc.body,
+      node: DOC.body(doc),
       reason: "a script calls screen.orientation.lock, check it is essential",
       rule: "orientation-lock",
       tier: "review",

@@ -1,3 +1,5 @@
+import { DOC } from "../core/doc";
+import { attrOf, closestOf } from "../core/el";
 import type {
   Evidence,
   Finding,
@@ -72,11 +74,14 @@ const parse = (content: string, base: string): Refresh | null => {
 };
 
 const firstRefresh = (doc: Document): Refresh | null => {
-  for (const meta of doc.querySelectorAll('meta[http-equiv="refresh" i]')) {
-    const content = meta.getAttribute("content");
+  for (const meta of DOC.querySelectorAll(
+    doc,
+    'meta[http-equiv="refresh" i]'
+  )) {
+    const content = attrOf(meta, "content");
 
     if (
-      meta.closest("noscript") === null &&
+      closestOf(meta, "noscript") === null &&
       content !== null &&
       content !== ""
     ) {

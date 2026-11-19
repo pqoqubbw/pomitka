@@ -1,4 +1,6 @@
+import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
+import { attrOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { scopeOf } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -9,7 +11,7 @@ const WHITESPACE = /\s+/u;
 
 const referencedIds = (el: Element): string[] => {
   const ids = REFERENCES.flatMap((attribute) => {
-    const value = el.getAttribute(attribute)?.trim() ?? "";
+    const value = attrOf(el, attribute)?.trim() ?? "";
 
     return value === "" ? [] : value.split(WHITESPACE);
   });
@@ -22,7 +24,7 @@ const referencedIds = (el: Element): string[] => {
 };
 
 const countOf = (scope: ParentNode, id: string): number => {
-  if (!inEpoch() || document.compatMode === "BackCompat") {
+  if (!inEpoch() || DOC.compatMode(document) === "BackCompat") {
     return scope.querySelectorAll(`#${CSS.escape(id)}`).length;
   }
 

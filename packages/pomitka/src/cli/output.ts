@@ -44,6 +44,7 @@ type Output = {
   fail: (failure: Failure) => void;
   next: (command: string) => void;
   debug: (text: string) => void;
+  hide: (values: readonly string[]) => void;
   progress: (text: string, plain?: string) => void;
   stop: () => void;
   flush: () => Promise<void>;
@@ -184,11 +185,26 @@ const createOutput = (
     }
   });
 
+  const secrets: string[] = [];
+
+  const scrub = (text: string): string => {
+    let result = text;
+
+    for (const secret of secrets) {
+      result = result.replaceAll(secret, "[hidden]");
+    }
+
+    return result;
+  };
+
   const draw = (): void => {
     const frame = frames[spinner.frame % frames.length] ?? "";
 
     spinner.frame += 1;
-    streams.stderr.write(`${CLEAR_LINE}${ink.cyan(frame)} ${spinner.text}`);
+
+    streams.stderr.write(
+      `${CLEAR_LINE}${ink.cyan(frame)} ${scrub(spinner.text)}`
+    );
   };
 
   const stop = (): void => {
@@ -203,7 +219,7 @@ const createOutput = (
 
   const line = (text: string): void => {
     stop();
-    streams.stderr.write(`${text}\n`);
+    streams.stderr.write(`${scrub(text)}\n`);
   };
 
   const ask = async (question: string): Promise<Answer> => {
@@ -270,6 +286,15 @@ const createOutput = (
       await drain(streams.stderr);
     },
     glyphs,
+    hide: (values) => {
+      for (const value of values) {
+        if (value !== "") {
+          secrets.push(value, JSON.stringify(value).slice(1, -1));
+        }
+      }
+
+      secrets.sort((a, b) => b.length - a.length);
+    },
     mode,
     next: (command) => {
       if (mode.format === "text") {
@@ -279,7 +304,7 @@ const createOutput = (
     note: line,
     out: (text) => {
       stop();
-      streams.stdout.write(text);
+      streams.stdout.write(scrub(text));
     },
     paint,
     progress: (text, plain) => {
@@ -302,5 +327,5 @@ const createOutput = (
   };
 };
 
-export type { Answer, Glyphs, Input, Output, Paint, Streams };
+export type { Glyphs, Output, Paint };
 export { createOutput, paintOf };
