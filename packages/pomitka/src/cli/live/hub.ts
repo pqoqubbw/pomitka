@@ -90,6 +90,9 @@ const NONCE_BYTES = 16;
 const KEY_BYTES = 32;
 const KID_BYTES = 8;
 const NONCE_MIN = 16;
+const MAX_KEYS = 256;
+const PAIRS_PER_MINUTE = 20;
+const MINUTE_MS = 60_000;
 
 const hex = (bytes: number): string => randomBytes(bytes).toString("hex");
 
@@ -130,7 +133,7 @@ const pickTab = (
   const origins = new Set(query.origins);
   const preferred =
     origins.size === 0 ? list : list.filter((tab) => origins.has(tab.origin));
-  const pool = preferred.length > 0 ? preferred : list;
+  const pool = origins.size === 0 ? list : preferred;
 
   return (
     pool.toSorted(
@@ -222,6 +225,7 @@ const countsOf = (issues: readonly Issue[]): Counts => ({
 
 const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
   const tabs = new Map<string, Tab>();
+  const pairedAt: number[] = [];
   const waiters = new Set<() => void>();
   let rev = 0;
 
@@ -242,6 +246,28 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
     session.tabNonce = message.nonce;
 
     if (typeof message.kid !== "string") {
+      const now = Date.now();
+
+      while (pairedAt.length > 0 && now - (pairedAt[0] ?? 0) > MINUTE_MS) {
+        pairedAt.shift();
+      }
+
+      if (pairedAt.length >= PAIRS_PER_MINUTE) {
+        return false;
+      }
+
+      pairedAt.push(now);
+
+      while (keys.size >= MAX_KEYS) {
+        const oldest = keys.keys().next().value;
+
+        if (oldest === undefined) {
+          break;
+        }
+
+        keys.delete(oldest);
+      }
+
       const kid = hex(KID_BYTES);
       const key = hex(KEY_BYTES);
 

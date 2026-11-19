@@ -141,7 +141,7 @@ npx pomitka check --storage-state playwright/.auth/user.json /dashboard
 node login.mjs | npx pomitka check --storage-state - /dashboard
 ```
 
-The session goes only to localhost and to full URLs on the command line, or to hosts listed in `POMITKA_AUTH_ORIGINS`. Chrome keeps it in memory, and pomitka never writes it to disk or prints it. Extra headers come from `POMITKA_HEADERS` (a JSON object). On `*.vercel.app`, `VERCEL_AUTOMATION_BYPASS_SECRET` is sent as Vercel's bypass header to that host only.
+Cookies and storage go only to localhost, to full URLs on the command line and to hosts listed in `POMITKA_AUTH_ORIGINS`, and only for their own domain. Chrome keeps them in memory, and pomitka never writes them to disk or prints them. Extra headers come from `POMITKA_HEADERS` (a JSON object), and on `*.vercel.app` `VERCEL_AUTOMATION_BYPASS_SECRET` becomes Vercel's bypass header. Headers are secrets, so they go only to localhost and to hosts listed in `POMITKA_AUTH_ORIGINS`.
 
 In GitHub Actions:
 
@@ -151,6 +151,7 @@ In GitHub Actions:
     TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
     TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
     VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+    POMITKA_AUTH_ORIGINS: ${{ steps.deploy.outputs.url }}
 ```
 
 pomitka refuses a session under `pull_request_target`, where code from the pull request could read it.

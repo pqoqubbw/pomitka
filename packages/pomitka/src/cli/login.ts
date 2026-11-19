@@ -25,6 +25,7 @@ type Captured = {
 
 const POLL_MS = 1000;
 const LOGIN_TIMEOUT_MS = 600_000;
+const MAX_MISSES = 3;
 const DIR_MODE = 0o700;
 const HASH_LENGTH = 16;
 
@@ -52,21 +53,71 @@ const cacheRoot = (
   );
 };
 
+const projectKey = (root: string): string => {
+  let real = nodePath.resolve(root);
+
+  try {
+    real = realpathSync(root);
+  } catch {
+    real = nodePath.resolve(root);
+  }
+
+  return createHash("sha256").update(real).digest("hex").slice(0, HASH_LENGTH);
+};
+
+const trustPathOf = (
+  root: string,
+  env: Readonly<Record<string, string | undefined>>
+): string =>
+  nodePath.join(cacheRoot(env), "trusted", `${projectKey(root)}.json`);
+
+const readTrusted = (
+  root: string,
+  env: Readonly<Record<string, string | undefined>>
+): string[] => {
+  try {
+    const path = trustPathOf(root, env);
+    const stat = lstatSync(path);
+
+    if (!stat.isFile() || stat.isSymbolicLink()) {
+      return [];
+    }
+
+    const value: unknown = JSON.parse(readFileSync(path, "utf-8"));
+
+    return Array.isArray(value)
+      ? value.filter((item): item is string => typeof item === "string")
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeTrusted = (
+  root: string,
+  env: Readonly<Record<string, string | undefined>>,
+  origins: readonly string[]
+): void => {
+  if (origins.length === 0) {
+    return;
+  }
+
+  const merged = [...new Set([...readTrusted(root, env), ...origins])];
+  const path = trustPathOf(root, env);
+
+  mkdirSync(nodePath.dirname(path), { mode: DIR_MODE, recursive: true });
+  writeAtomic(path, `${JSON.stringify(merged)}\n`);
+};
+
+const keysPathOf = (
+  env: Readonly<Record<string, string | undefined>>
+): string => nodePath.join(cacheRoot(env), "live", "keys.json");
+
 const savedPathOf = (
   root: string,
   env: Readonly<Record<string, string | undefined>>
 ): string => {
-  const real = (() => {
-    try {
-      return realpathSync(root);
-    } catch {
-      return nodePath.resolve(root);
-    }
-  })();
-  const key = createHash("sha256")
-    .update(real)
-    .digest("hex")
-    .slice(0, HASH_LENGTH);
+  const key = projectKey(root);
 
   return nodePath.join(cacheRoot(env), "sessions", `${key}.json`);
 };
@@ -221,10 +272,17 @@ const captureSession = async (
     }
   });
   const deadline = Date.now() + LOGIN_TIMEOUT_MS;
+  let misses = 0;
 
   try {
     while (tab.open && Date.now() < deadline) {
       const taken = await snapshot(cdp, contextId, sessionId, origin);
+
+      misses = taken === null ? misses + 1 : 0;
+
+      if (misses >= MAX_MISSES) {
+        break;
+      }
 
       if (taken !== null && tab.open) {
         last =
@@ -260,4 +318,13 @@ const captureSession = async (
 };
 
 export type { Captured };
-export { captureSession, readSaved, removeSaved, savedPathOf, writeSaved };
+export {
+  captureSession,
+  keysPathOf,
+  readSaved,
+  readTrusted,
+  removeSaved,
+  savedPathOf,
+  writeSaved,
+  writeTrusted,
+};

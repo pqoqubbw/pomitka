@@ -137,6 +137,7 @@ describe("pomitka now", () => {
         }
       });
 
+      const twice = await runCli(["live"]);
       const second = await runCli([
         "now",
         "--json",
@@ -158,6 +159,7 @@ describe("pomitka now", () => {
 
       const squatter = createServer();
       const held = new Set<{ destroy: () => void }>();
+      const mode = { ready: true };
 
       squatter.on("upgrade", (request, socket) => {
         held.add(socket);
@@ -179,11 +181,15 @@ describe("pomitka now", () => {
             if (text.includes('"hello"')) {
               socket.write(
                 textFrame(
-                  JSON.stringify({
-                    mac: "0".repeat(64),
-                    nonce: "b".repeat(32),
-                    t: "proof",
-                  })
+                  JSON.stringify(
+                    mode.ready
+                      ? { t: "ready" }
+                      : {
+                          mac: "0".repeat(64),
+                          nonce: "b".repeat(32),
+                          t: "proof",
+                        }
+                  )
                 )
               );
             }
@@ -195,6 +201,17 @@ describe("pomitka now", () => {
         squatter.listen(PORT, "127.0.0.1", resolve);
       });
 
+      await page.reload();
+
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 3000);
+      });
+
+      const leakedOnReady = received.some(
+        (text) => text.includes('"state"') || text.includes('"focus"')
+      );
+
+      mode.ready = false;
       await page.reload();
 
       await expect
@@ -237,18 +254,22 @@ describe("pomitka now", () => {
           empty.code,
           empty.stderr.includes("can't find a browser tab running pomitka."),
         ],
+        readyBypass: leakedOnReady,
         squatter: [
           warnings.some((text) => text.includes("another program answers")),
           received.some(
             (text) => text.includes('"state"') || text.includes('"auth"')
           ),
         ],
+        twice: [twice.code, twice.stderr.includes("already running")],
       }).toStrictEqual({
         after: [0, 1, 0],
         away: [1, true],
         before: [1, state.url, ["name #save"]],
         empty: [2, true],
+        readyBypass: false,
         squatter: [true, false],
+        twice: [0, true],
       });
     },
     TIMEOUT_MS

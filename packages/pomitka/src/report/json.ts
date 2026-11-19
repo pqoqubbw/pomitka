@@ -61,6 +61,38 @@ const VALUE_ATTRIBUTES = new Set([
 
 const ATTRIBUTE_VALUE_MAX = 80;
 
+const TOKEN_VALUE = /^[\w -]{0,24}$/u;
+
+const TEXT_ARIA = new Set([
+  "aria-label",
+  "aria-description",
+  "aria-placeholder",
+  "aria-roledescription",
+  "aria-valuetext",
+  "aria-braillelabel",
+  "aria-keyshortcuts",
+]);
+
+const attributeOf = (name: string, value: string): string => {
+  if (value === "") {
+    return name === "alt" ? 'alt=""' : name;
+  }
+
+  if (VALUE_ATTRIBUTES.has(name)) {
+    return `${name}="${value.slice(0, ATTRIBUTE_VALUE_MAX)}"`;
+  }
+
+  if (
+    name.startsWith("aria-") &&
+    !TEXT_ARIA.has(name) &&
+    TOKEN_VALUE.test(value)
+  ) {
+    return `${name}="${value}"`;
+  }
+
+  return name === "alt" ? 'alt="…"' : name;
+};
+
 const STABLE_ID = /^[a-z][\w-]*$/iu;
 
 const roll = (text: string, multiplier: number): string => {
@@ -158,9 +190,7 @@ const markupOf = (el: Element): string => {
   }
 
   const attributes = [...el.attributes].map((attribute) =>
-    attribute.value === "" || !VALUE_ATTRIBUTES.has(attribute.name)
-      ? attribute.name
-      : `${attribute.name}="${attribute.value.slice(0, ATTRIBUTE_VALUE_MAX)}"`
+    attributeOf(attribute.name, attribute.value)
   );
   const open =
     attributes.length === 0

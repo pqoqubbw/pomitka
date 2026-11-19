@@ -31,29 +31,29 @@ const socketPathOf = (dir: string): string =>
     ? `\\\\.\\pipe\\pomitka-live-${userInfo().username}`
     : nodePath.join(dir, "live.sock");
 
-const isMissing = (error: unknown): boolean =>
-  error instanceof Error && "code" in error && error.code === "ENOENT";
-
 const ensureDir = (dir: string): void => {
   try {
-    const stat = lstatSync(dir);
-
-    if (stat.isSymbolicLink() || !stat.isDirectory()) {
-      throw new Error(`${dir} is not a plain folder`);
-    }
-
-    if (typeof process.getuid === "function" && stat.uid !== process.getuid()) {
-      throw new Error(`another user owns ${dir}`);
-    }
-
-    chmodSync(dir, DIR_MODE);
+    mkdirSync(nodePath.dirname(dir), { mode: DIR_MODE, recursive: true });
+    mkdirSync(dir, { mode: DIR_MODE });
   } catch (error) {
-    if (!isMissing(error)) {
+    if (
+      !(error instanceof Error && "code" in error && error.code === "EEXIST")
+    ) {
       throw error;
     }
-
-    mkdirSync(dir, { mode: DIR_MODE, recursive: true });
   }
+
+  const stat = lstatSync(dir);
+
+  if (stat.isSymbolicLink() || !stat.isDirectory()) {
+    throw new Error(`${dir} is not a plain folder`);
+  }
+
+  if (typeof process.getuid === "function" && stat.uid !== process.getuid()) {
+    throw new Error(`another user owns ${dir}`);
+  }
+
+  chmodSync(dir, DIR_MODE);
 };
 
 const readKeys = (path: string): Map<string, Key> => {

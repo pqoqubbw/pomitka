@@ -53,7 +53,15 @@ import type { Found as LiveFound } from "./live/hub";
 import { liveDir, socketPathOf } from "./live/keys";
 import { ask, ensureService, reachable } from "./live/reader";
 import { DEFAULT_PORT, startService } from "./live/service";
-import { captureSession, readSaved, removeSaved, writeSaved } from "./login";
+import {
+  captureSession,
+  keysPathOf,
+  readSaved,
+  readTrusted,
+  removeSaved,
+  writeSaved,
+  writeTrusted,
+} from "./login";
 import { renderHelp } from "./meta";
 import { modeOf } from "./mode";
 import { createOutput } from "./output";
@@ -352,7 +360,13 @@ const signInNext = (
   const { runner } = output.mode;
   const found = playwrightState(root);
 
-  if (auth === null && found !== null) {
+  if (readSaved(root, process.env) !== null) {
+    output.warn(
+      "the session saved by pomitka login did not sign this page in. it may have expired."
+    );
+
+    output.next(`${runner} pomitka login`);
+  } else if (auth === null && found !== null) {
     output.next(`${runner} pomitka ${command} --storage-state ${found}`);
   } else {
     output.next(
@@ -423,10 +437,11 @@ const runCheck = async (
   const prior = withCarried(raw, carried).filter((report) =>
     wanted.has(report.url)
   );
+  const trusted = parsed.urls.filter((value) => value.includes("://"));
   const auth = await sessionOf(
     output,
     {
-      trusted: parsed.urls.filter((value) => value.includes("://")),
+      trusted,
       urls,
       ...(parsed.storageState === undefined
         ? {}
@@ -434,6 +449,15 @@ const runCheck = async (
     },
     root
   );
+
+  if (auth !== null) {
+    writeTrusted(
+      root,
+      process.env,
+      [...auth.origins].filter((origin) => !isLoopback(origin))
+    );
+  }
+
   const options: AuditOptions = {
     auth,
     label: view.label,
@@ -562,7 +586,7 @@ const runVerify = async (
   const auth = await sessionOf(
     output,
     {
-      trusted: [],
+      trusted: readTrusted(root, process.env),
       urls,
       ...(parsed.storageState === undefined
         ? {}
@@ -771,7 +795,7 @@ const runLogin = async (
 
   if (!isLoopback(origin)) {
     output.warn(
-      `check uses this session only on localhost; for ${origin} pass --storage-state.`
+      `check uses this session for ${origin} only when you pass a full url, or list it in POMITKA_AUTH_ORIGINS.`
     );
   }
 
@@ -802,7 +826,7 @@ const runLogin = async (
     writeSaved(root, env, captured);
 
     output.out(
-      `${output.paint.green(output.glyphs.ok)} saved the session for ${origin}. check and verify use it until pomitka logout.\n`
+      `${output.paint.green(output.glyphs.ok)} saved the session for ${origin}. check and verify use it there until pomitka logout.\n`
     );
   } finally {
     shutdown();
@@ -910,6 +934,33 @@ const diffLine = (found: LiveFound): string | null => {
   return `fixed ${fixed.length}, new ${added.length}, still ${still.length}`;
 };
 
+const otherTabs = (answer: unknown, origins: readonly string[]): string[] => {
+  if (
+    origins.length === 0 ||
+    typeof answer !== "object" ||
+    answer === null ||
+    !("tabs" in answer) ||
+    !Array.isArray(answer.tabs)
+  ) {
+    return [];
+  }
+
+  const urls = answer.tabs.flatMap((tab: unknown) =>
+    typeof tab === "object" &&
+    tab !== null &&
+    "url" in tab &&
+    typeof tab.url === "string"
+      ? [tab.url]
+      : []
+  );
+
+  return urls.length === 0
+    ? []
+    : [
+        `open tabs are on ${urls.slice(0, 3).join(", ")}, not on this project's ${origins.join(", ")}`,
+      ];
+};
+
 const runNow = async (
   parsed: Now,
   found: Found | null,
@@ -966,6 +1017,7 @@ const runNow = async (
           }
         : {
             details: [
+              ...otherTabs(answer, origins),
               `open the app${origins[0] === undefined ? "" : ` at ${origins[0]}`} in a browser with <Pomitka /> or start() mounted`,
               "click into the tab once; after its first connection pomitka finds it by itself",
               "for pages nobody has open, use pomitka check",
@@ -1038,8 +1090,18 @@ const runLive = async (parsed: Live, context: Context): Promise<number> => {
     return EXIT_CLEAN;
   }
 
+  if (await reachable(socketPathOf(dir))) {
+    output.note("pomitka live is already running.");
+
+    return EXIT_CLEAN;
+  }
+
   const port = livePort();
-  const service = await startService({ dir, port }).catch((error: unknown) => {
+  const service = await startService({
+    dir,
+    keysPath: keysPathOf(process.env),
+    port,
+  }).catch((error: unknown) => {
     const taken =
       error instanceof Error && "code" in error && error.code === "EADDRINUSE";
 

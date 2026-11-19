@@ -2,7 +2,8 @@ type Signal = "status" | "login_path" | "identity_host" | "return_param";
 
 type SignIn = { requested: string; final: string; signals: Signal[] };
 
-const AUTH_STATUSES = new Set([401, 403]);
+const UNAUTHORIZED = 401;
+const FORBIDDEN = 403;
 
 const LOGIN_PATH =
   /(?:^|\/)(?:log-?in|sign-?in|sign_in|auth|authorize|oauth2?|sso|saml|cas|session\/new|sessions\/new)(?:[/.]|$)/iu;
@@ -35,7 +36,6 @@ const IDENTITY_HOSTS = [
   /\.oktapreview\.com$/u,
   /\.onelogin\.com$/u,
   /\.clerk\.accounts\.dev$/u,
-  /(?:^|\.)accounts\.[^.]+\.[^.]+$/u,
   /\.amazoncognito\.com$/u,
   /\.cloudflareaccess\.com$/u,
   /\.kinde\.com$/u,
@@ -46,9 +46,6 @@ const IDENTITY_HOSTS = [
   /\.frontegg\.com$/u,
   /\.fusionauth\.io$/u,
   /\.zitadel\.cloud$/u,
-  /(?:^|\.)vercel\.com$/u,
-  /(?:^|\.)github\.com$/u,
-  /(?:^|\.)gitlab\.com$/u,
 ];
 
 const parse = (value: string): URL | null => {
@@ -76,32 +73,39 @@ const signInOf = (
     return null;
   }
 
-  const signals: Signal[] = [];
-
-  if (status !== undefined && AUTH_STATUSES.has(status)) {
-    signals.push("status");
-  }
-
+  const strong: Signal[] = [];
   const moved =
     from.origin !== to.origin ||
     from.pathname.replace(/\/+$/u, "") !== to.pathname.replace(/\/+$/u, "");
+
+  if (status === UNAUTHORIZED) {
+    strong.push("status");
+  }
 
   if (moved) {
     if (
       from.hostname !== to.hostname &&
       IDENTITY_HOSTS.some((host) => host.test(to.hostname))
     ) {
-      signals.push("identity_host");
+      strong.push("identity_host");
     }
 
     if (LOGIN_PATH.test(to.pathname) && !LOGIN_PATH.test(from.pathname)) {
-      signals.push("login_path");
-    }
-
-    if (hasReturnParam(to) && !hasReturnParam(from)) {
-      signals.push("return_param");
+      strong.push("login_path");
     }
   }
+
+  if (strong.length === 0) {
+    return null;
+  }
+
+  const signals: Signal[] = [
+    ...(status === FORBIDDEN ? ["status" as const] : []),
+    ...strong,
+    ...(moved && hasReturnParam(to) && !hasReturnParam(from)
+      ? ["return_param" as const]
+      : []),
+  ];
 
   return signals.length === 0 ? null : { final, requested, signals };
 };

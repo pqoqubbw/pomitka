@@ -1149,7 +1149,12 @@ describe(signInOf, () => {
       undefined,
       ["identity_host", "login_path"],
     ],
-    ["/app", "/welcome?returnTo=%2Fapp", undefined, ["return_param"]],
+    [
+      "/app",
+      "/sign_in?returnTo=%2Fapp",
+      403,
+      ["status", "login_path", "return_param"],
+    ],
   ])("flags %s landing on %s", (from, to, status, signals) => {
     expect(
       signInOf(
@@ -1167,8 +1172,18 @@ describe(signInOf, () => {
     ["/old", "/pricing"],
     ["/blog/", "/blog"],
     ["/authors", "/authors/ann"],
+    ["/app", "/welcome?next=%2Fapp"],
   ])("leaves %s landing on %s alone", (from, to) => {
     expect(signInOf(`${BASE}${from}`, `${BASE}${to}`, 200)).toBeNull();
+  });
+
+  it("leaves a bare 403 and a plain link to a big host alone", () => {
+    expect([
+      signInOf(`${BASE}/app`, `${BASE}/app`, 403),
+      signInOf(`${BASE}/repo`, "https://github.com/acme/app", 200),
+      signInOf(`${BASE}/repo`, "https://github.com/login?return_to=x", 200)
+        ?.signals,
+    ]).toStrictEqual([null, null, ["login_path", "return_param"]]);
   });
 
   it("ranks a sign-in over certain issues and below a page error", () => {
@@ -1278,9 +1293,10 @@ describe(authOf, () => {
     ).rejects.toThrow("outside this project");
   });
 
-  it("sends headers and the vercel bypass only where they belong", async () => {
+  it("sends headers and the vercel bypass only to listed hosts", async () => {
     const auth = await authOf({
       env: {
+        POMITKA_AUTH_ORIGINS: "https://app-git-x.vercel.app",
         POMITKA_HEADERS: JSON.stringify({
           Cookie: "x",
           Host: "y",
@@ -1289,17 +1305,22 @@ describe(authOf, () => {
         VERCEL_AUTOMATION_BYPASS_SECRET: "bypass-secret",
       },
       root: stateDirOf(),
-      trusted: ["https://app-git-x.vercel.app/", "https://app.example.com/"],
-      urls: ["https://app-git-x.vercel.app/", "https://app.example.com/"],
+      trusted: ["https://evil.vercel.app/", "https://app.example.com/"],
+      urls: [
+        "https://app-git-x.vercel.app/",
+        "https://evil.vercel.app/",
+        "https://app.example.com/",
+        "http://localhost:3000/",
+      ],
     });
 
     expect(Object.fromEntries(auth?.headers ?? [])).toStrictEqual({
+      "http://localhost:3000": { "x-team": "a" },
       "https://app-git-x.vercel.app": {
         "x-team": "a",
         "x-vercel-protection-bypass": "bypass-secret",
         "x-vercel-set-bypass-cookie": "true",
       },
-      "https://app.example.com": { "x-team": "a" },
     });
   });
 

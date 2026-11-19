@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import type { Hiding, Probe as GuardProbe } from "../report/guard";
 import { hash } from "../report/json";
-import type { Report } from "../report/json";
+import type { IssueJson, Report } from "../report/json";
 import type { Scheme } from "./args";
 import type { Auth } from "./auth";
 import { isRecord } from "./cdp";
@@ -802,11 +802,29 @@ const sameOrigin = (a: string, b: string): boolean => {
   }
 };
 
+const openTag = (markup: string): string => {
+  const end = markup.indexOf(">");
+
+  return end === -1 ? markup : markup.slice(0, end + 1);
+};
+
+const plainData = (data: IssueJson["data"]): IssueJson["data"] =>
+  Object.fromEntries(
+    Object.entries(data).filter(
+      ([, value]) => typeof value === "number" || typeof value === "boolean"
+    )
+  );
+
 const withoutText = (report: Report, auth: Auth | null | undefined): Report =>
   auth
     ? {
         ...report,
-        issues: report.issues.map((issue) => ({ ...issue, text: "" })),
+        issues: report.issues.map((issue) => ({
+          ...issue,
+          data: plainData(issue.data),
+          markup: openTag(issue.markup),
+          text: "",
+        })),
       }
     : report;
 

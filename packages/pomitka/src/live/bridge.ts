@@ -4,11 +4,15 @@ type BridgeOptions = { port?: number };
 
 type Pairing = { kid: string; key: string };
 
+type Link = { pairing: Pairing | null; nonce: string; authed: boolean };
+
 const PORT = 7457;
 const STORE_KEY = "pomitka:live";
 const TAB_KEY = "pomitka:tab";
 const MISS_KEY = "pomitka:live-miss";
 const MISS_MS = 30_000;
+const LOOPBACK_HOST =
+  /^(?:localhost|[\w-]+(?:\.[\w-]+)*\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/u;
 const AWAY_STEPS_S = [3, 6, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 105, 120];
 const NONCE_BYTES = 16;
 const HEX = 16;
@@ -155,6 +159,7 @@ const connectBridge = (
   options: BridgeOptions = {}
 ): (() => void) => {
   if (
+    !LOOPBACK_HOST.test(location.hostname) ||
     !globalThis.isSecureContext ||
     crypto.subtle === undefined ||
     typeof WebSocket === "undefined"
@@ -236,7 +241,7 @@ const connectBridge = (
   const onPair = async (
     socket: WebSocket,
     message: Message,
-    link: { pairing: Pairing | null; nonce: string }
+    link: Link
   ): Promise<void> => {
     if (
       link.pairing !== null ||
@@ -252,12 +257,13 @@ const connectBridge = (
     link.pairing = { key: message.key, kid: message.kid };
     write(localStorage, STORE_KEY, JSON.stringify(link.pairing));
     socket.send(await authFrame(link.pairing, message.nonce, link.nonce));
+    link.authed = true;
   };
 
   const onProof = async (
     socket: WebSocket,
     message: Message,
-    link: { pairing: Pairing | null; nonce: string }
+    link: Link
   ): Promise<void> => {
     if (link.pairing === null || typeof message.nonce !== "string") {
       socket.close();
@@ -280,12 +286,13 @@ const connectBridge = (
     }
 
     socket.send(await authFrame(link.pairing, message.nonce, link.nonce));
+    link.authed = true;
   };
 
   const onMessage = async (
     socket: WebSocket,
     message: Message,
-    link: { pairing: Pairing | null; nonce: string }
+    link: Link
   ): Promise<void> => {
     if (message.t === "pair") {
       await onPair(socket, message, link);
@@ -297,6 +304,12 @@ const connectBridge = (
         'pomitka: the live service does not know this tab. to pair it again, run localStorage.removeItem("pomitka:live") here and reload.'
       );
     } else if (message.t === "ready") {
+      if (!link.authed) {
+        socket.close();
+
+        return;
+      }
+
       state.ready = true;
       stayHome();
       sendFocus();
@@ -318,7 +331,11 @@ const connectBridge = (
     }
 
     const socket = new WebSocket(`ws://127.0.0.1:${port}/`);
-    const link = { nonce: randomHex(NONCE_BYTES), pairing: pairingOf() };
+    const link: Link = {
+      authed: false,
+      nonce: randomHex(NONCE_BYTES),
+      pairing: pairingOf(),
+    };
     let opened = false;
 
     state.socket = socket;

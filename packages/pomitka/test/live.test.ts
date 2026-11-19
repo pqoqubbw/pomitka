@@ -189,4 +189,32 @@ describe("live hub", () => {
 
     expect(answer.ok ? "found" : answer.reason).toBe("timeout");
   });
+
+  it("never answers with another project's tab", async () => {
+    const { hub } = hubOf();
+    const { session } = pairTab(hub, "http://localhost:4000");
+
+    hub.message(session, {
+      issues: [issue("x")],
+      seq: 1,
+      settled: true,
+      t: "state",
+    });
+
+    const answer = await hub.query({ origins: [ORIGIN], timeout: 10 });
+
+    expect(answer.ok ? "found" : answer.reason).toBe("no_tab");
+  });
+
+  it("limits new pairings to a burst per minute", () => {
+    const { hub, keys } = hubOf();
+    const results = Array.from({ length: 25 }, () =>
+      hub.message(
+        hub.open(ORIGIN, () => {}),
+        { nonce: NONCE, t: "hello" }
+      )
+    );
+
+    expect([results.filter(Boolean).length, keys.size]).toStrictEqual([20, 20]);
+  });
 });

@@ -19,8 +19,14 @@ import {
 import { createHub } from "./hub";
 import type { Hub, Query } from "./hub";
 import { ensureDir, isRecord, readKeys, saveKeys, socketPathOf } from "./keys";
+import { samePeer } from "./peer";
 
-type ServiceOptions = { port: number; dir: string; idleMs?: number };
+type ServiceOptions = {
+  port: number;
+  dir: string;
+  keysPath: string;
+  idleMs?: number;
+};
 
 type Service = {
   close: () => Promise<void>;
@@ -187,8 +193,9 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
   const { dir, port } = options;
 
   ensureDir(dir);
+  ensureDir(nodePath.dirname(options.keysPath));
 
-  const keysPath = nodePath.join(dir, "keys.json");
+  const { keysPath } = options;
   const keys = readKeys(keysPath);
   const hub = createHub(keys, () => {
     saveKeys(keysPath, keys);
@@ -235,8 +242,14 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
     await life.closing;
   };
 
-  http.on("upgrade", (request: IncomingMessage, socket: Socket) => {
-    if (!upgradeOk(request, port, sockets.size)) {
+  const upgrade = async (
+    request: IncomingMessage,
+    socket: Socket
+  ): Promise<void> => {
+    if (
+      !upgradeOk(request, port, sockets.size) ||
+      !(await samePeer(socket.remotePort))
+    ) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
 
       return;
@@ -251,6 +264,14 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
 
     life.last = Date.now();
     attachTab(hub, socket, request.headers.origin ?? "");
+  };
+
+  http.on("upgrade", (request: IncomingMessage, socket: Socket) => {
+    socket.on("error", () => {
+      socket.destroy();
+    });
+
+    void upgrade(request, socket);
   });
 
   const answer = (socket: Socket, line: string): void => {
@@ -307,12 +328,16 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
 
   servers.reader = reader;
 
+  await listenTcp(http, port);
+
   if (process.platform !== "win32") {
     rmSync(socketPath, { force: true });
   }
 
-  await listenTcp(http, port);
-  await listenPath(reader, socketPath);
+  await listenPath(reader, socketPath).catch(async (error: unknown) => {
+    await closeServer(http);
+    throw error;
+  });
 
   if (process.platform !== "win32") {
     chmodSync(socketPath, 0o600);

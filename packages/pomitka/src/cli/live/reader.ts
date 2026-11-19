@@ -89,6 +89,31 @@ const reachable = async (socketPath: string): Promise<boolean> =>
     });
   });
 
+const SERVICE_ENV = [
+  "PATH",
+  "HOME",
+  "USERPROFILE",
+  "TMPDIR",
+  "TEMP",
+  "TMP",
+  "LOCALAPPDATA",
+  "XDG_CACHE_HOME",
+  "POMITKA_CACHE_DIR",
+  "POMITKA_LIVE_DIR",
+  "POMITKA_LIVE_PORT",
+];
+
+const serviceEnv = (
+  env: Readonly<Record<string, string | undefined>>
+): Record<string, string> =>
+  Object.fromEntries(
+    SERVICE_ENV.flatMap((name) => {
+      const value = env[name];
+
+      return value === undefined ? [] : [[name, value]];
+    })
+  );
+
 const ensureService = async (
   env: Readonly<Record<string, string | undefined>>
 ): Promise<string> => {
@@ -100,7 +125,7 @@ const ensureService = async (
 
   const child = spawn(process.execPath, [CLI_PATH, "live"], {
     detached: true,
-    env: { ...env, POMITKA_LIVE_DETACHED: "1" },
+    env: serviceEnv(env),
     stdio: "ignore",
   });
 

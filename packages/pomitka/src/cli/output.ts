@@ -287,7 +287,12 @@ const createOutput = (
     },
     glyphs,
     hide: (values) => {
-      secrets.push(...values.filter((value) => value !== ""));
+      for (const value of values) {
+        if (value !== "") {
+          secrets.push(value, JSON.stringify(value).slice(1, -1));
+        }
+      }
+
       secrets.sort((a, b) => b.length - a.length);
     },
     mode,

@@ -250,7 +250,13 @@ const authOf = async (input: AuthInput): Promise<Auth | null> => {
     })
   );
   const wantsState = input.state !== undefined || input.saved !== undefined;
-  const headers = headersOf(env, origins);
+  const listed = new Set(listOf(env.POMITKA_AUTH_ORIGINS));
+  const headers = headersOf(
+    env,
+    new Set(
+      [...origins].filter((origin) => isLoopback(origin) || listed.has(origin))
+    )
+  );
 
   if (!wantsState && headers.size === 0) {
     return null;

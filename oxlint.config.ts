@@ -56,6 +56,7 @@ export default defineConfig({
         "packages/pomitka/src/cli/live/reader.ts",
         "packages/pomitka/src/cli/live/service.ts",
         "packages/pomitka/src/cli/live/hub.ts",
+        "packages/pomitka/src/cli/live/peer.ts",
       ],
       rules: { "eslint/no-await-in-loop": "off", "promise/avoid-new": "off" },
     },
