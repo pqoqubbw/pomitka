@@ -1,5 +1,11 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -977,6 +983,66 @@ describe("pomitka cli login", () => {
           });
         });
       }
+    },
+    TIMEOUT_MS
+  );
+});
+
+describe("pomitka hook", () => {
+  it(
+    "asks the agent once to fix what the last check found",
+    async () => {
+      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-hook-"));
+      const report = {
+        at: "",
+        colorScheme: "light",
+        counts: { certain: 2, review: 0 },
+        issues: [],
+        level: "aa",
+        schema: "pomitka/1",
+        stats: { checked: 0, checking: false, ms: 0, passes: 0 },
+        unchecked: 0,
+        url: "http://localhost:3000/",
+        version: "",
+        viewport: { height: 0, width: 0 },
+      };
+
+      mkdirSync(path.join(cwd, ".pomitka"), { mode: 0o700 });
+
+      writeFileSync(
+        path.join(cwd, ".pomitka", "last.json"),
+        JSON.stringify([report])
+      );
+
+      const claude = await runCli(["hook"], cwd, {
+        input: JSON.stringify({
+          hook_event_name: "Stop",
+          stop_hook_active: false,
+        }),
+      });
+      const again = await runCli(["hook"], cwd, {
+        input: JSON.stringify({
+          hook_event_name: "Stop",
+          stop_hook_active: true,
+        }),
+      });
+      const cursor = await runCli(["hook"], cwd, {
+        input: JSON.stringify({ hook_event_name: "stop", loop_count: 0 }),
+      });
+
+      expect({
+        again: again.stdout,
+        claude: JSON.parse(claude.stdout) as unknown,
+        cursor: Object.keys(JSON.parse(cursor.stdout) as object),
+      }).toStrictEqual({
+        again: "",
+        claude: {
+          decision: "block",
+          reason:
+            "pomitka: the last check still has 2 certain accessibility issues. fix them in the source, then run npx --no-install pomitka verify.",
+        },
+        cursor: ["followup_message"],
+      });
     },
     TIMEOUT_MS
   );

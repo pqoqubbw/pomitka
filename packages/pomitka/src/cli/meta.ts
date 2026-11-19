@@ -13,7 +13,8 @@ type CommandName =
   | "live"
   | "init"
   | "login"
-  | "logout";
+  | "logout"
+  | "hook";
 
 type Command = {
   name: CommandName;
@@ -76,6 +77,10 @@ const FLAGS: readonly Flag[] = [
   { help: "stop the live service", name: "--stop" },
   { help: "apply without asking", name: "--yes" },
   { help: "write files, skip the install", name: "--no-install" },
+  {
+    help: "add a stop hook for claude code and cursor",
+    name: "--hook",
+  },
   { help: "print help", name: "--help", short: "-h" },
   { help: "print the version", name: "--version", short: "-v" },
   { help: "turn colour off", name: "--no-color" },
@@ -180,7 +185,7 @@ const COMMANDS: readonly Command[] = [
     ],
     args: "",
     examples: ["pomitka init", "pomitka init --yes --no-install --level aaa"],
-    flags: ["--yes", "--no-install", "--level"],
+    flags: ["--yes", "--no-install", "--hook", "--level"],
     name: "init",
     summary: "set up pomitka in this project",
   },
@@ -196,6 +201,18 @@ const COMMANDS: readonly Command[] = [
     flags: [],
     name: "login",
     summary: "sign in once by hand and keep the session",
+  },
+  {
+    about: [
+      "runs from the stop hook that init --hook adds. when the last check still",
+      "has certain issues, it asks the agent once to fix them. it prints",
+      "counts only, never text from the page.",
+    ],
+    args: "",
+    examples: ["pomitka hook"],
+    flags: [],
+    name: "hook",
+    summary: "used by the agent stop hook",
   },
   {
     about: ["deletes the session that pomitka login saved for this project."],

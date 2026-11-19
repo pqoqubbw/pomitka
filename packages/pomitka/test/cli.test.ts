@@ -958,6 +958,59 @@ describe("init agent instructions", () => {
   });
 });
 
+describe("init --hook", () => {
+  it("adds the stop hook next to existing settings, once", () => {
+    const dir = projectOf({
+      ".claude/settings.json": JSON.stringify({
+        hooks: {
+          Stop: [{ hooks: [{ command: "say done", type: "command" }] }],
+        },
+        model: "opus",
+      }),
+    });
+
+    writeFiles(planInit(dir, { ...INIT, hook: true, install: false }));
+    writeFiles(planInit(dir, { ...INIT, hook: true, install: false }));
+
+    const claude: unknown = JSON.parse(read(dir, ".claude/settings.json"));
+    const cursor: unknown = JSON.parse(read(dir, ".cursor/hooks.json"));
+
+    expect([claude, cursor]).toStrictEqual([
+      {
+        hooks: {
+          Stop: [
+            { hooks: [{ command: "say done", type: "command" }] },
+            {
+              hooks: [
+                { command: "npx --no-install pomitka hook", type: "command" },
+              ],
+            },
+          ],
+        },
+        model: "opus",
+      },
+      {
+        hooks: { stop: [{ command: "npx --no-install pomitka hook" }] },
+        version: 1,
+      },
+    ]);
+  });
+
+  it("writes no hook without the flag", () => {
+    const dir = projectOf({ "index.html": "" });
+
+    writeFiles(planInit(dir, { ...INIT, install: false }));
+
+    expect(
+      ["settings.json", "hooks.json"].map((file) =>
+        planInit(dir, { ...INIT, install: false }).writes.some((write) =>
+          write.path.endsWith(file)
+        )
+      )
+    ).toStrictEqual([false, false]);
+  });
+});
+
 describe(writeFiles, () => {
   it("writes the config and skill but never overwrites", () => {
     const dir = projectOf({ "pomitka.config.json": "{}" });

@@ -157,7 +157,7 @@ pomitka refuses a session under `pull_request_target`, where code from the pull 
 
 ### With coding agents
 
-`init` adds a short block to `AGENTS.md` (and to `CLAUDE.md` when it doesn't import `AGENTS.md`) and writes the skill to `.claude/skills/pomitka/` and `.agents/skills/pomitka/`, which covers Claude Code, Cursor, Codex, Gemini CLI, Copilot and Windsurf. The skill teaches an agent the loop: run `check`, fix the source, run `verify`, repeat. It also rules out the tricks that only hide a problem. The CLI detects common agents from their environment variables and switches to plain, non-interactive output.
+`init` adds a short block to `AGENTS.md` (and to `CLAUDE.md` when it doesn't import `AGENTS.md`) and writes the skill to `.claude/skills/pomitka/` and `.agents/skills/pomitka/`, which covers Claude Code, Cursor, Codex, Gemini CLI, Copilot and Windsurf. The skill teaches an agent the loop: run `check`, fix the source, run `verify`, repeat. It also rules out the tricks that only hide a problem. The CLI detects common agents from their environment variables and switches to plain, non-interactive output. With `init --hook` it also adds a stop hook for Claude Code and Cursor: when the agent is about to finish while the last check still has certain issues, the hook asks it once to fix them. The hook sends counts only, never text from the page.
 
 ## Rules
 

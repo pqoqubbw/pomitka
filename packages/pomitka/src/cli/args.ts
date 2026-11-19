@@ -22,7 +22,14 @@ type Parsed =
   | { kind: "error"; failure: Failure }
   | ({ kind: "check"; urls: string[] } & Shared)
   | ({ kind: "verify"; against?: string } & Shared)
-  | { kind: "init"; yes: boolean; install: boolean; level?: Level }
+  | {
+      kind: "init";
+      yes: boolean;
+      install: boolean;
+      hook: boolean;
+      level?: Level;
+    }
+  | { kind: "hook" }
   | { kind: "login"; url?: string }
   | { kind: "logout" }
   | ({ kind: "now"; after?: number; timeout?: number; tab?: string } & Shared)
@@ -44,6 +51,7 @@ type Options = Shared & {
   timeout?: number;
   tab?: string;
   stop: boolean;
+  hook: boolean;
 };
 
 const HELP_FLAGS = new Set(["--help", "-h"]);
@@ -166,6 +174,8 @@ const setBoolean = (name: string, options: Options): void => {
     options.install = false;
   } else if (name === "--stop") {
     options.stop = true;
+  } else if (name === "--hook") {
+    options.hook = true;
   }
 };
 
@@ -180,6 +190,7 @@ const readOptions = (
   ]);
   const options: Options = {
     all: false,
+    hook: false,
     install: true,
     json: false,
     limit: 0,
@@ -245,6 +256,10 @@ const commandResult = (
   options: Options,
   runner: string
 ): Parsed => {
+  if (name === "hook") {
+    return { kind: "hook" };
+  }
+
   if (name === "now" || name === "live") {
     if (options.urls.length > 0) {
       return usage(
@@ -334,6 +349,7 @@ const parseArgs = (argv: readonly string[], runner = "npx"): Parsed => {
           `${runner} pomitka init`
         )
       : {
+          hook: options.hook,
           install: options.install,
           kind: "init",
           yes: options.yes,

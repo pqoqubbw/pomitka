@@ -640,6 +640,7 @@ const runInit = async (parsed: Init, context: Context): Promise<number> => {
   const { argv, cwd, output } = context;
   const { mode } = output;
   const plan = planInit(cwd, {
+    hook: parsed.hook,
     install: parsed.install,
     level: parsed.level ?? "aa",
     skill: readFileSync(SKILL_URL, "utf-8"),
@@ -1066,6 +1067,53 @@ const runLive = async (parsed: Live, context: Context): Promise<number> => {
   return EXIT_CLEAN;
 };
 
+const hookReason = (certain: number, runner: string): string =>
+  `pomitka: the last check still has ${certain} certain accessibility ${certain === 1 ? "issue" : "issues"}. fix ${certain === 1 ? "it" : "them"} in the source, then run ${runner} pomitka verify.`;
+
+const runHook = async (root: string, output: Output): Promise<number> => {
+  const input = process.stdin.isTTY ? "" : await readStdin().catch(() => "");
+  let event: Record<string, unknown> = {};
+
+  try {
+    const value: unknown = JSON.parse(input);
+
+    event =
+      typeof value === "object" && value !== null && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value))
+        : {};
+  } catch {
+    event = {};
+  }
+
+  if (
+    event.stop_hook_active === true ||
+    (typeof event.loop_count === "number" && event.loop_count > 0)
+  ) {
+    return EXIT_CLEAN;
+  }
+
+  const certain = readPrior(root).reduce(
+    (sum, report) => sum + report.counts.certain,
+    0
+  );
+
+  if (certain === 0) {
+    return EXIT_CLEAN;
+  }
+
+  const reason = hookReason(certain, "npx --no-install");
+
+  output.out(
+    `${JSON.stringify(
+      event.hook_event_name === "stop"
+        ? { followup_message: reason }
+        : { decision: "block", reason }
+    )}\n`
+  );
+
+  return EXIT_CLEAN;
+};
+
 const runLogout = (root: string, output: Output): number => {
   output.out(
     removeSaved(root, process.env)
@@ -1120,6 +1168,10 @@ const main = async (context: Context): Promise<number> => {
 
   if (parsed.kind === "logout") {
     return runLogout(root, output);
+  }
+
+  if (parsed.kind === "hook") {
+    return await runHook(root, output);
   }
 
   if (parsed.kind === "now") {
