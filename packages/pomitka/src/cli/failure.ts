@@ -1,5 +1,8 @@
+import type { SignIn } from "./signin";
+
 type Reason =
   | "usage"
+  | "auth_required"
   | "config"
   | "action_required"
   | "no_browser"
@@ -13,6 +16,7 @@ type Failure = {
   details?: readonly string[];
   next?: string;
   debug?: string;
+  signIn?: SignIn;
 };
 
 const EXIT_CLEAN = 0;
@@ -26,6 +30,7 @@ const EXIT_TERMINATE = 143;
 
 const EXIT_OF: Record<Reason, number> = {
   action_required: EXIT_USAGE,
+  auth_required: EXIT_USAGE,
   browser_error: EXIT_PAGE,
   config: EXIT_USAGE,
   install_error: EXIT_PAGE,

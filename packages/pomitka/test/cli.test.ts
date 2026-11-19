@@ -38,6 +38,7 @@ import type { Mode, ModeInput } from "../src/cli/mode";
 import { createOutput, paintOf } from "../src/cli/output";
 import { overlayText } from "../src/cli/run";
 import type { Run } from "../src/cli/run";
+import { signInOf } from "../src/cli/signin";
 import type { IssueJson, Report } from "../src/report/json";
 
 const ESCAPES = new RegExp(`${String.fromCodePoint(27)}\\[\\d+m`, "gu");
@@ -987,5 +988,54 @@ describe(flagsFor, () => {
     ).toStrictEqual([]);
 
     expect(majorOf("HeadlessChrome/131.0.6778.33")).toBe(131);
+  });
+});
+
+describe(signInOf, () => {
+  const BASE = "http://localhost:3000";
+
+  it.each([
+    ["/dash", "/login?next=%2Fdash", undefined, ["login_path", "return_param"]],
+    ["/dash", "/dash", 401, ["status"]],
+    ["/app", "/auth/sign-in", undefined, ["login_path"]],
+    [
+      "/app",
+      "https://acme.auth0.com/authorize?state=x",
+      undefined,
+      ["identity_host", "login_path"],
+    ],
+    [
+      "/app",
+      "https://accounts.google.com/o/oauth2/v2/auth",
+      undefined,
+      ["identity_host", "login_path"],
+    ],
+    ["/app", "/welcome?returnTo=%2Fapp", undefined, ["return_param"]],
+  ])("flags %s landing on %s", (from, to, status, signals) => {
+    expect(
+      signInOf(
+        `${BASE}${from}`,
+        to.startsWith("http") ? to : `${BASE}${to}`,
+        status
+      )?.signals
+    ).toStrictEqual(signals);
+  });
+
+  it.each([
+    ["/settings/password", "/settings/password"],
+    ["/login", "/login"],
+    ["/signup", "/signup"],
+    ["/old", "/pricing"],
+    ["/blog/", "/blog"],
+    ["/authors", "/authors/ann"],
+  ])("leaves %s landing on %s alone", (from, to) => {
+    expect(signInOf(`${BASE}${from}`, `${BASE}${to}`, 200)).toBeNull();
+  });
+
+  it("ranks a sign-in over certain issues and below a page error", () => {
+    expect([
+      exitCodeOf({ certain: 3, incomplete: false, signIn: 1 }),
+      exitCodeOf({ certain: 0, failed: 1, incomplete: false, signIn: 1 }),
+    ]).toStrictEqual([2, 3]);
   });
 });

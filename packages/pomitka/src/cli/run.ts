@@ -10,6 +10,8 @@ import { cleanDeep, cleanText } from "./clean";
 import type { Level } from "./config";
 import { failWith, failureOf, messageOf } from "./failure";
 import type { Failure } from "./failure";
+import { signInOf } from "./signin";
+import type { SignIn } from "./signin";
 
 type Session = { cdp: CdpClient; sessionId: string; label: string };
 
@@ -45,6 +47,7 @@ const RETRY_STEP_MS = 500;
 const LOAD_TIMEOUT_MS = 30_000;
 const HTTP_ERROR_STATUS = 400;
 const OVERLAY_DELAY_MS = 400;
+const SIGN_IN_DWELL_MS = 2000;
 const MAX_FRAMES = 20;
 const SCAN_BUDGET_MS = 45_000;
 const VIEWPORT = { height: 800, width: 1280 };
@@ -710,6 +713,66 @@ const mergeFrames = (main: Report, frames: readonly FrameScan[]): Report => {
   };
 };
 
+const finalUrlOf = async (session: Session): Promise<string> => {
+  const history = await session.cdp
+    .send("Page.getNavigationHistory", {}, session.sessionId)
+    .catch(ignore);
+
+  if (
+    !isRecord(history) ||
+    typeof history.currentIndex !== "number" ||
+    !Array.isArray(history.entries)
+  ) {
+    return "";
+  }
+
+  const entry: unknown = history.entries[history.currentIndex];
+
+  return isRecord(entry) && typeof entry.url === "string" ? entry.url : "";
+};
+
+const placeOf = (requested: string, final: string): string => {
+  try {
+    const from = new URL(requested);
+    const to = new URL(final);
+
+    return from.origin === to.origin ? to.pathname : `${to.host}${to.pathname}`;
+  } catch {
+    return "another page";
+  }
+};
+
+const signInFailure = (
+  label: string,
+  signIn: SignIn,
+  status: number | undefined
+): Error =>
+  failWith({
+    details: ["pomitka opened it as a signed-out visitor"],
+    headline:
+      signIn.signals.length === 1 && signIn.signals[0] === "status"
+        ? `couldn't check ${label}: http ${String(status)}, it may need a sign-in`
+        : `couldn't check ${label}: it sent the browser to ${placeOf(signIn.requested, signIn.final)} (sign-in needed)`,
+    reason: "auth_required",
+    signIn,
+  });
+
+const signInCheck = async (
+  session: Session,
+  url: string,
+  status: number | undefined
+): Promise<void> => {
+  const final = await finalUrlOf(session);
+  const signIn = signInOf(url, final === "" ? url : final, status);
+
+  if (signIn !== null) {
+    throw signInFailure(session.label, signIn, status);
+  }
+};
+
+const pinUrl = (report: Report, url: string): Report =>
+  report.url === url ? report : { ...report, landed: report.url, url };
+
 const openSession = async (
   cdp: CdpClient,
   label: string
@@ -823,24 +886,34 @@ const auditUrl = async (
   const session = await openSession(cdp, label);
   const { sessionId } = session;
 
-  const off = cdp.on("Page.javascriptDialogOpening", (_params, from) => {
+  const off = cdp.on("Page.javascriptDialogOpening", (params, from) => {
     if (from === sessionId) {
+      const kind = isRecord(params) ? params.type : "";
+
       cdp
-        .send("Page.handleJavaScriptDialog", { accept: true }, sessionId)
+        .send(
+          "Page.handleJavaScriptDialog",
+          { accept: kind === "alert" || kind === "beforeunload" },
+          sessionId
+        )
         .catch(ignore);
     }
   });
 
   const frames = frameTracker(cdp, sessionId, script, options.scheme);
+  let status: number | undefined;
 
   try {
     await prepareTab(session, script, options.scheme);
 
-    const status = await navigate(session, url, () => {
+    status = await navigate(session, url, () => {
       phase("waiting", url);
     });
 
+    const loadedAt = performance.now();
+
     await sleep(OVERLAY_DELAY_MS);
+    await signInCheck(session, url, status);
 
     const main = await mainFrameOf(session);
     const own = latestContext(frames.contexts(), main, WORLD, sessionId);
@@ -882,6 +955,9 @@ const auditUrl = async (
     const scanned = await evaluate(session, SCAN, own.contextId);
     const seconds = Math.round((performance.now() - started) / MS_PER_SECOND);
 
+    await sleep(Math.max(0, SIGN_IN_DWELL_MS - (performance.now() - loadedAt)));
+    await signInCheck(session, url, status);
+
     if (!isRecord(scanned) || !isReport(scanned.report)) {
       throw failWith({
         debug: "the cli registry was missing after load",
@@ -916,10 +992,18 @@ const auditUrl = async (
       hidden: Array.isArray(hidden)
         ? hidden.filter((item) => isHiding(item))
         : [],
-      report: mergeFrames(report, children),
+      report: pinUrl(mergeFrames(report, children), url),
       seconds,
       url,
     };
+  } catch (error) {
+    if (failureOf(error)?.reason !== "auth_required") {
+      await signInCheck(session, url, status).catch((error_: unknown) => {
+        throw failureOf(error_) === null ? error : error_;
+      });
+    }
+
+    throw error;
   } finally {
     off();
     frames.stop();

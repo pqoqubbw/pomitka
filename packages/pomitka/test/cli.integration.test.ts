@@ -598,3 +598,121 @@ describe("pomitka cli on a hostile page", () => {
     TIMEOUT_MS
   );
 });
+
+const SIGN_IN_PAGES: Record<
+  string,
+  { status?: number; location?: string; body?: string }
+> = {
+  "/dash": { location: "/login?next=%2Fdash", status: 302 },
+  "/late": {
+    body: page(
+      '<p>loading</p><script>setTimeout(() => { location.href = "/login?next=%2Flate"; }, 1500);</script>'
+    ),
+  },
+  "/locked": { body: page("<p>no</p>"), status: 401 },
+  "/login": {
+    body: page(
+      '<form><label>email <input type="email"></label><label>password <input type="password"></label><button>sign in</button></form>'
+    ),
+  },
+  "/settings": {
+    body: page(
+      '<form><label>new password <input type="password"></label><button>save</button></form>'
+    ),
+  },
+  "/spa": {
+    body: page(
+      '<p>app</p><script>setTimeout(() => { history.pushState({}, "", "/sign-in"); document.querySelector("p").textContent = "sign in"; }, 600);</script>'
+    ),
+  },
+};
+
+describe("pomitka cli behind a sign-in", () => {
+  it(
+    "fails pages that land on a sign-in with exit 2 and keeps the others",
+    async () => {
+      const server = createServer((request, response) => {
+        const entry = SIGN_IN_PAGES[(request.url ?? "").split("?")[0] ?? ""];
+
+        response.statusCode = entry?.status ?? 200;
+
+        if (entry?.location !== undefined) {
+          response.setHeader("location", entry.location);
+        }
+
+        response.setHeader("content-type", "text/html");
+        response.end(entry?.body ?? SIGN_IN_PAGES["/login"]?.body ?? "");
+      });
+
+      await new Promise<void>((resolve) => {
+        server.listen(0, "127.0.0.1", resolve);
+      });
+
+      const address = server.address();
+      const port =
+        typeof address === "object" && address !== null ? address.port : 0;
+      const base = `http://127.0.0.1:${port}`;
+      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-signin-"));
+
+      try {
+        const checked = await runCli(
+          [
+            "check",
+            "--json",
+            ...["/dash", "/late", "/spa", "/locked", "/login", "/settings"].map(
+              (route) => `${base}${route}`
+            ),
+          ],
+          cwd
+        );
+        const doc = JSON.parse(checked.stdout) as {
+          exit: number;
+          reports: {
+            url: string;
+            status: string;
+            error?: { reason: string; auth?: { signals: string[] } };
+          }[];
+        };
+
+        expect({
+          code: checked.code,
+          exit: doc.exit,
+          reports: doc.reports.map((report) => [
+            report.url.replace(base, ""),
+            report.status,
+            report.error?.reason ?? "",
+            report.error?.auth?.signals ?? [],
+          ]),
+        }).toStrictEqual({
+          code: 2,
+          exit: 2,
+          reports: [
+            [
+              "/dash",
+              "failed",
+              "auth_required",
+              ["login_path", "return_param"],
+            ],
+            [
+              "/late",
+              "failed",
+              "auth_required",
+              ["login_path", "return_param"],
+            ],
+            ["/spa", "failed", "auth_required", ["login_path"]],
+            ["/locked", "failed", "auth_required", ["status"]],
+            ["/login", "ok", "", []],
+            ["/settings", "ok", "", []],
+          ],
+        });
+      } finally {
+        await new Promise<void>((resolve) => {
+          server.close(() => {
+            resolve();
+          });
+        });
+      }
+    },
+    TIMEOUT_MS
+  );
+});

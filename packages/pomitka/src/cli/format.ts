@@ -1,10 +1,17 @@
 import type { Probe } from "../report/guard";
 import type { IssueJson, Report } from "../report/json";
 import { UNTRUSTED } from "./clean";
-import { EXIT_CLEAN, EXIT_INCOMPLETE, EXIT_ISSUES, EXIT_PAGE } from "./failure";
+import {
+  EXIT_CLEAN,
+  EXIT_INCOMPLETE,
+  EXIT_ISSUES,
+  EXIT_PAGE,
+  EXIT_USAGE,
+} from "./failure";
 import type { Failure } from "./failure";
 import type { Glyphs, Paint } from "./output";
 import type { Run } from "./run";
+import type { SignIn } from "./signin";
 
 type Entry = { url: string; issue: IssueJson };
 
@@ -42,6 +49,7 @@ type Outcome = {
   incomplete: boolean;
   hidden?: number;
   failed?: number;
+  signIn?: number;
 };
 
 type Meta = {
@@ -64,6 +72,7 @@ type ErrorJson = {
   message: string;
   reason: string;
   details?: readonly string[];
+  auth?: SignIn;
 };
 
 type ReportJson = Report & {
@@ -177,9 +186,14 @@ const exitCodeOf = ({
   failed = 0,
   hidden = 0,
   incomplete,
+  signIn = 0,
 }: Outcome): number => {
   if (failed > 0) {
     return EXIT_PAGE;
+  }
+
+  if (signIn > 0) {
+    return EXIT_USAGE;
   }
 
   if (certain > 0 || hidden > 0) {
@@ -447,6 +461,7 @@ const formatDiff = (diff: Diff, runs: readonly Run[], view: View): string => {
 const errorJson = (failure: Failure): ErrorJson => ({
   message: failure.headline,
   reason: failure.reason,
+  ...(failure.signIn === undefined ? {} : { auth: failure.signIn }),
   ...(failure.details === undefined || failure.details.length === 0
     ? {}
     : { details: failure.details }),

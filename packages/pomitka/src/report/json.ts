@@ -35,6 +35,7 @@ type Report = {
   unchecked: number;
   counts: { certain: number; review: number };
   issues: IssueJson[];
+  landed?: string;
 };
 
 const MARKUP_MAX = 300;

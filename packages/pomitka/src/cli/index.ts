@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import nodePath from "node:path";
 
 import type { Report } from "../report/json";
@@ -53,6 +53,7 @@ import { createOutput } from "./output";
 import type { Output } from "./output";
 import { auditAll, isReport } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
+import { readState, writeState } from "./state";
 
 type Check = Extract<Parsed, { kind: "check" }>;
 
@@ -92,8 +93,10 @@ const shutdown = (): void => {
   state.browser = null;
 };
 
-const readLast = (file: string): Report[] => {
-  const raw: unknown = JSON.parse(readFileSync(file, "utf-8"));
+const readLast = (file: string, own = true): Report[] => {
+  const raw: unknown = JSON.parse(
+    own ? readState(file) : readFileSync(file, "utf-8")
+  );
 
   if (!Array.isArray(raw) || !raw.every((item) => isReport(item))) {
     throw new TypeError("it is not a pomitka report list");
@@ -103,16 +106,17 @@ const readLast = (file: string): Report[] => {
 };
 
 const writeJson = (root: string, file: string, value: unknown): void => {
-  const path = nodePath.resolve(root, file);
-
-  mkdirSync(nodePath.dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
+  writeState(
+    root,
+    nodePath.basename(file),
+    `${JSON.stringify(value, null, 2)}\n`
+  );
 };
 
 const readHidden = (root: string): Entry[] => {
   try {
     const raw: unknown = JSON.parse(
-      readFileSync(nodePath.resolve(root, HIDDEN_FILE), "utf-8")
+      readState(nodePath.resolve(root, HIDDEN_FILE))
     );
 
     return Array.isArray(raw) ? raw.filter((item) => isEntry(item)) : [];
@@ -321,9 +325,12 @@ const runCheck = async (
 
   const exit = exitCodeOf({
     certain: certainOf(reports),
-    failed: runs.length - ok.length,
+    failed: runs.filter(
+      (run) => run.error !== undefined && run.error.reason !== "auth_required"
+    ).length,
     hidden: diff.hidden.length,
     incomplete,
+    signIn: runs.filter((run) => run.error?.reason === "auth_required").length,
   });
   const meta: Meta = {
     exit,
@@ -346,7 +353,7 @@ const runCheck = async (
 
 const readBefore = (file: string, shown: string, runner: string): Report[] => {
   try {
-    return readLast(file);
+    return readLast(file, shown === LAST_FILE);
   } catch (error) {
     const missing =
       typeof error === "object" &&
@@ -444,9 +451,12 @@ const runVerify = async (
 
   const exit = exitCodeOf({
     certain: certainOf(okOf(pair.second)),
-    failed: runs.length - ok.length,
+    failed: runs.filter(
+      (run) => run.error !== undefined && run.error.reason !== "auth_required"
+    ).length,
     hidden: diff.hidden.length,
     incomplete,
+    signIn: runs.filter((run) => run.error?.reason === "auth_required").length,
   });
   const meta: Meta = {
     exit,
