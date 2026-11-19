@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import {
   createTracker,
@@ -33,7 +34,7 @@ const isSkipped = (el: Element): boolean =>
   (tagOf(el).includes("-") && el.shadowRoot !== null);
 
 const outside = (entry: Pending): boolean => {
-  const active = document.activeElement;
+  const active = DOC.activeElement(document);
 
   return active === null || !entry.nodes.includes(active);
 };
@@ -109,7 +110,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     const mark = marks.get(el) ?? tracker.mark();
     const settled = await settle(nodes);
 
-    if (settled && document.activeElement === el && !hovered(el)) {
+    if (settled && DOC.activeElement(document) === el && !hovered(el)) {
       focused.set(el, {
         focused: snapshot(nodes),
         mark,
@@ -128,15 +129,15 @@ const watch = (ctx: LiveContext): (() => void) => {
     })
   );
 
-  document.addEventListener("focus", onFocusStart, true);
-  document.addEventListener("focusout", onBlur, true);
-  document.addEventListener("focusin", onFocus, true);
+  DOC.addEventListener(document, "focus", onFocusStart, true);
+  DOC.addEventListener(document, "focusout", onBlur, true);
+  DOC.addEventListener(document, "focusin", onFocus, true);
 
   return () => {
     keyboard.stop();
-    document.removeEventListener("focus", onFocusStart, true);
-    document.removeEventListener("focusout", onBlur, true);
-    document.removeEventListener("focusin", onFocus, true);
+    DOC.removeEventListener(document, "focus", onFocusStart, true);
+    DOC.removeEventListener(document, "focusout", onBlur, true);
+    DOC.removeEventListener(document, "focusin", onFocus, true);
     tracker.stop();
 
     focused.clear();

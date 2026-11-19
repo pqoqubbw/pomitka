@@ -1,5 +1,13 @@
 import { accessibleName, labelsOf } from "../core/accname";
+import { DOC } from "../core/doc";
 import { describe, isInvisible, tagOf } from "../core/dom";
+import {
+  closestOf,
+  closestUp,
+  hasAttrOf,
+  matchesOf,
+  parentOf,
+} from "../core/el";
 import { mayHavePseudos } from "../core/pseudo";
 import type {
   Data,
@@ -121,8 +129,8 @@ const frameOf = (
 
   for (
     let node: Element | null = el;
-    node && node !== document.body;
-    node = node.parentElement
+    node && node !== DOC.body(document);
+    node = parentOf(node)
   ) {
     const known = cache.get(node);
 
@@ -190,7 +198,7 @@ const clippedAway = (
   cy: number,
   reading: Reading
 ): boolean => {
-  for (let node = el.parentElement; node; node = node.parentElement) {
+  for (let node = parentOf(el); node; node = parentOf(node)) {
     const rect = clipOf(node, reading);
 
     if (
@@ -205,13 +213,13 @@ const clippedAway = (
 };
 
 const firstHit = (cx: number, cy: number, ctx: RuleContext): Element | null => {
-  const top = document.elementFromPoint(cx, cy);
+  const top = DOC.elementFromPoint(document, cx, cy);
 
   if (top === null || !ctx.isOwn(top)) {
     return top;
   }
 
-  for (const hit of document.elementsFromPoint(cx, cy)) {
+  for (const hit of DOC.elementsFromPoint(document, cx, cy)) {
     if (!ctx.isOwn(hit)) {
       return hit;
     }
@@ -223,8 +231,8 @@ const firstHit = (cx: number, cy: number, ctx: RuleContext): Element | null => {
 const eligible = (el: Element, ctx: RuleContext): boolean =>
   !(
     ctx.isOwn(el) ||
-    el.matches(":disabled") ||
-    el.closest(SILENCED) !== null ||
+    matchesOf(el, ":disabled") ||
+    closestOf(el, SILENCED) !== null ||
     isInvisible(el)
   );
 
@@ -462,24 +470,21 @@ const conflictOf = (t: Entry, grid: Grid, live: Live): Entry | null => {
 };
 
 const blockOf = (el: Element): Element | null => {
-  let block = el.parentElement;
+  let block = parentOf(el);
 
   while (block && INLINE.has(getComputedStyle(block).display)) {
-    block = block.parentElement;
+    block = parentOf(block);
   }
 
   return block;
 };
 
 const blockHasText = (block: Element): boolean => {
-  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  const walker = DOC.createTreeWalker(document, block, NodeFilter.SHOW_TEXT);
   let length = 0;
 
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (
-      !node.parentElement?.closest(TARGETS) &&
-      !node.parentElement?.closest("script, style")
-    ) {
+    if (!closestUp(node, TARGETS) && !closestUp(node, "script, style")) {
       length += (node.textContent ?? "")
         .replaceAll(WHITESPACE, " ")
         .trim().length;
@@ -737,8 +742,8 @@ const decide = (
 };
 
 const isTarget = (el: Element): boolean =>
-  (TARGET_TAGS.has(el.localName) || el.hasAttribute("role")) &&
-  el.matches(TARGETS);
+  (TARGET_TAGS.has(el.localName) || hasAttrOf(el, "role")) &&
+  matchesOf(el, TARGETS);
 
 type IndexFor = (
   limit: number
@@ -844,13 +849,13 @@ const newReading = (): Reading => ({
   blocks: new Map(),
   clips: new Map(),
   frames: new Map(),
-  height: document.documentElement.scrollHeight,
+  height: DOC.documentElement(document).scrollHeight,
   hits: 0,
   sx: scrollX,
   sy: scrollY,
   vh: innerHeight,
   vw: innerWidth,
-  width: document.documentElement.scrollWidth,
+  width: DOC.documentElement(document).scrollWidth,
 });
 
 const steps = function* steps(
@@ -861,7 +866,7 @@ const steps = function* steps(
 
   const reading = newReading();
   const entries: Entry[] = [];
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+  const walker = DOC.createTreeWalker(document, root, NodeFilter.SHOW_ELEMENT);
 
   let walked = 0;
 
@@ -986,9 +991,9 @@ const collect = (state: State, box: Box, into: Set<Entry>): void => {
 
 const positioned = (el: Element, root: Element, boxes: Box[]): void => {
   for (
-    let up = el.parentElement;
-    up && up !== root && up !== document.body;
-    up = up.parentElement
+    let up = parentOf(el);
+    up && up !== root && up !== DOC.body(document);
+    up = parentOf(up)
   ) {
     if (getComputedStyle(up).position !== "static") {
       boxes.push(pageBox(up.getBoundingClientRect()));
@@ -1010,7 +1015,7 @@ const spend = (damage: Damage, cost = 1): boolean => {
 };
 
 const scanRemoved = (top: Node, state: State, damage: Damage): boolean => {
-  const walker = document.createTreeWalker(top, NodeFilter.SHOW_ELEMENT);
+  const walker = DOC.createTreeWalker(document, top, NodeFilter.SHOW_ELEMENT);
 
   for (
     let node: Node | null = top instanceof Element ? top : walker.nextNode();
@@ -1035,7 +1040,7 @@ const scanRemoved = (top: Node, state: State, damage: Damage): boolean => {
 const scanChanged = (top: Element, state: State, damage: Damage): boolean => {
   positioned(top, state.root, damage.boxes);
 
-  const walker = document.createTreeWalker(top, NodeFilter.SHOW_ELEMENT);
+  const walker = DOC.createTreeWalker(document, top, NodeFilter.SHOW_ELEMENT);
 
   for (let node: Node | null = top; node; node = walker.nextNode()) {
     if (!spend(damage)) {

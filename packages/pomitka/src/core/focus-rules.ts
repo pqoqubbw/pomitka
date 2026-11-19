@@ -1,3 +1,5 @@
+import { DOC } from "../core/doc";
+
 type Reach = {
   nodes: ReadonlySet<Element>;
   properties: ReadonlySet<string>;
@@ -35,7 +37,10 @@ const nestedSelector = (selector: string, parent: string | null): string => {
 const matchedBy = (selector: string): Element[] | null => {
   try {
     return [
-      ...document.querySelectorAll(selector.replaceAll(PSEUDO_ELEMENT, "")),
+      ...DOC.querySelectorAll(
+        document,
+        selector.replaceAll(PSEUDO_ELEMENT, "")
+      ),
     ];
   } catch {
     return null;
@@ -165,7 +170,10 @@ const walkRules = (
 
 const focusRulesStayIn = (reach: Reach): boolean => {
   const walk: Walk = { clean: true, reach };
-  const sheets = [...document.styleSheets, ...document.adoptedStyleSheets];
+  const sheets = [
+    ...DOC.styleSheets(document),
+    ...DOC.adoptedStyleSheets(document),
+  ];
 
   for (const sheet of sheets) {
     const rules = sheetRules(sheet);

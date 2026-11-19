@@ -1,6 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import { parseColor } from "../core/color";
+import { DOC } from "../core/doc";
 import {
   describe,
   isAriaHidden,
@@ -8,6 +9,7 @@ import {
   isInvisible,
   tagOf,
 } from "../core/dom";
+import { attrOf, hasAttrOf, matchesOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { inPresentationalChildren } from "../core/presentational";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -128,7 +130,7 @@ const insideBox = (rect: DOMRect, box: Element): boolean => {
 };
 
 const partlyClipped = (node: Text, root: Element): boolean => {
-  const range = node.ownerDocument.createRange();
+  const range = DOC.createRange(node.ownerDocument);
 
   range.selectNodeContents(node);
 
@@ -137,9 +139,9 @@ const partlyClipped = (node: Text, root: Element): boolean => {
   );
 
   for (
-    let el: Element | null = node.parentElement;
-    el !== null && el !== root.parentElement;
-    el = el.parentElement
+    let el: Element | null = parentOf(node);
+    el !== null && el !== parentOf(root);
+    el = parentOf(el)
   ) {
     const style = getComputedStyle(el);
 
@@ -155,7 +157,7 @@ const partlyClipped = (node: Text, root: Element): boolean => {
 };
 
 const textVisible = (node: Text, root: Element): boolean => {
-  const parent = node.parentElement;
+  const parent = parentOf(node);
 
   if (parent === null || isInvisible(parent)) {
     return false;
@@ -167,14 +169,14 @@ const textVisible = (node: Text, root: Element): boolean => {
     return false;
   }
 
-  const range = node.ownerDocument.createRange();
+  const range = DOC.createRange(node.ownerDocument);
 
   range.selectNodeContents(node);
 
   const rects = [...range.getClientRects()].filter(
     (rect) => rect.width > 0 && rect.height > 0
   );
-  const win = node.ownerDocument.defaultView ?? window;
+  const win = DOC.defaultView(node.ownerDocument) ?? window;
 
   if (
     rects.every(
@@ -186,8 +188,8 @@ const textVisible = (node: Text, root: Element): boolean => {
 
   for (
     let el: Element | null = parent;
-    el !== null && el !== root.parentElement;
-    el = el.parentElement
+    el !== null && el !== parentOf(root);
+    el = parentOf(el)
   ) {
     if (clipped(getComputedStyle(el), el)) {
       return false;
@@ -226,9 +228,9 @@ const isElement = (node: Node): node is Element =>
   node.nodeType === Node.ELEMENT_NODE;
 
 const isImage = (el: Element): boolean =>
-  el.matches(IMAGES) &&
-  el.getAttribute("aria-hidden") !== "true" &&
-  !(el.localName === "img" && el.getAttribute("alt") === "");
+  matchesOf(el, IMAGES) &&
+  attrOf(el, "aria-hidden") !== "true" &&
+  !(el.localName === "img" && attrOf(el, "alt") === "");
 
 const collectChild = (
   child: Element,
@@ -243,11 +245,11 @@ const collectChild = (
     return;
   }
 
-  if (child.getAttribute("aria-hidden") === "true" || isInvisible(child)) {
+  if (attrOf(child, "aria-hidden") === "true" || isInvisible(child)) {
     return;
   }
 
-  if (child.matches(STRUCTURE) || isImage(child)) {
+  if (matchesOf(child, STRUCTURE) || isImage(child)) {
     state.flags.structure = true;
   }
 
@@ -379,7 +381,7 @@ const doubt = (
 };
 
 const filled = (el: Element, attribute: string): boolean =>
-  (el.getAttribute(attribute)?.trim() ?? "") !== "";
+  (attrOf(el, attribute)?.trim() ?? "") !== "";
 
 const check = (el: Element): Finding | null => {
   const role = roleOf(el);
@@ -467,7 +469,7 @@ const value = (): string => "label not in name";
 const fix = (issue: Issue): Fix => {
   const visible = String(issue.data?.visible ?? "");
 
-  if (issue.el.hasAttribute("aria-labelledby")) {
+  if (hasAttrOf(issue.el, "aria-labelledby")) {
     return {
       text: `make the referenced text include "${visible}", ideally at the start`,
     };

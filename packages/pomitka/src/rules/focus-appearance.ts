@@ -7,7 +7,9 @@ import {
   unpremultiply,
 } from "../core/color";
 import type { Rgba } from "../core/color";
+import { DOC } from "../core/doc";
 import { describe, tagOf } from "../core/dom";
+import { parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import {
   changes,
@@ -84,7 +86,7 @@ const ringOf = (el: Element): Ring => {
 };
 
 const outside = (entry: Pending): boolean => {
-  const active = document.activeElement;
+  const active = DOC.activeElement(document);
 
   return active === null || !entry.nodes.includes(active);
 };
@@ -93,7 +95,7 @@ const visibleRects = (rects: DOMRectList): DOMRect[] =>
   [...rects].filter((rect) => rect.width > 0 && rect.height > 0);
 
 const oneLine = (el: Element): boolean => {
-  const range = el.ownerDocument.createRange();
+  const range = DOC.createRange(el.ownerDocument);
 
   range.selectNodeContents(el);
 
@@ -117,7 +119,7 @@ const overflows = (el: Element, box: DOMRect): boolean | null => {
     return null;
   }
 
-  const range = el.ownerDocument.createRange();
+  const range = DOC.createRange(el.ownerDocument);
 
   range.selectNodeContents(el);
 
@@ -136,7 +138,7 @@ const paintsPlainly = (style: CSSStyleDeclaration): boolean =>
 const backgroundFrom = (start: Element): Rgba | null => {
   const layers: Rgba[] = [];
 
-  for (let node: Element | null = start; node; node = node.parentElement) {
+  for (let node: Element | null = start; node; node = parentOf(node)) {
     const style = getComputedStyle(node);
     const color = parseColor(style.backgroundColor);
 
@@ -155,7 +157,7 @@ const backgroundFrom = (start: Element): Rgba | null => {
 
   if (last === undefined || last.a < 1) {
     const scheme = getComputedStyle(
-      start.ownerDocument.documentElement
+      DOC.documentElement(start.ownerDocument)
     ).colorScheme;
 
     if (scheme.includes("dark")) {
@@ -189,7 +191,7 @@ const backgroundUnder = (
   const box = el.getBoundingClientRect();
   const middle = ring.offset + ring.width / 2;
   const out = middle < 0 ? Math.min(middle, -PROBE) : Math.max(middle, PROBE);
-  const view = el.ownerDocument.documentElement;
+  const view = DOC.documentElement(el.ownerDocument);
   const backgrounds: Rgba[] = [];
 
   for (const [x, y] of probePoints(box, out)) {
@@ -412,7 +414,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     const mark = marks.get(el) ?? tracker.mark();
     const settled = await settle(nodes);
 
-    if (settled && document.activeElement === el && !hovered(el)) {
+    if (settled && DOC.activeElement(document) === el && !hovered(el)) {
       focused.set(el, {
         focused: snapshot(nodes),
         mark,
@@ -432,15 +434,15 @@ const watch = (ctx: LiveContext): (() => void) => {
     })
   );
 
-  document.addEventListener("focus", onFocusStart, true);
-  document.addEventListener("focusout", onBlur, true);
-  document.addEventListener("focusin", flushBlurred, true);
+  DOC.addEventListener(document, "focus", onFocusStart, true);
+  DOC.addEventListener(document, "focusout", onBlur, true);
+  DOC.addEventListener(document, "focusin", flushBlurred, true);
 
   return () => {
     keyboard.stop();
-    document.removeEventListener("focus", onFocusStart, true);
-    document.removeEventListener("focusout", onBlur, true);
-    document.removeEventListener("focusin", flushBlurred, true);
+    DOC.removeEventListener(document, "focus", onFocusStart, true);
+    DOC.removeEventListener(document, "focusout", onBlur, true);
+    DOC.removeEventListener(document, "focusin", flushBlurred, true);
     tracker.stop();
 
     focused.clear();

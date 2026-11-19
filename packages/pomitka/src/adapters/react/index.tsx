@@ -5,6 +5,7 @@ import type { RefObject } from "react";
 
 import { start } from "../../index";
 import type { Instance as Controller } from "../../instance";
+import { noop } from "../../noop";
 import type { Rule, Target } from "../../types";
 
 type PomitkaProps = {
@@ -98,6 +99,19 @@ const keep = (
   };
 };
 
+const safeStart = (options: Parameters<typeof start>[0]): Controller => {
+  try {
+    return start(options);
+  } catch (error) {
+    console.warn(
+      "pomitka: could not start, so it stays off on this page",
+      error
+    );
+
+    return noop;
+  }
+};
+
 const Pomitka = ({ ignore, level, live, root, rules }: PomitkaProps): null => {
   const controller = useRef<Controller | null>(null);
   const latest = useRef({ level, live, rules });
@@ -112,7 +126,7 @@ const Pomitka = ({ ignore, level, live, root, rules }: PomitkaProps): null => {
     const element = root?.current ?? null;
     const instance =
       reclaim(ignoreKey, element, custom) ??
-      start({
+      safeStart({
         ignore: parseList(ignoreKey),
         ...(initial ? { level: initial } : {}),
         ...(element ? { root: element } : {}),

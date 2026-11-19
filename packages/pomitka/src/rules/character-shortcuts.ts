@@ -1,4 +1,6 @@
+import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
+import { attrOf, closestOf, parentOf } from "../core/el";
 import { wait } from "../live/keyboard";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
@@ -58,7 +60,7 @@ const WIDGETS = [
   .join(", ");
 
 const deepActive = (doc: Document): Element | null => {
-  let active = doc.activeElement;
+  let active = DOC.activeElement(doc);
 
   while (active?.shadowRoot?.activeElement) {
     active = active.shadowRoot.activeElement;
@@ -69,10 +71,10 @@ const deepActive = (doc: Document): Element | null => {
 
 const takesKeys = (el: Element): boolean =>
   (el.localName === "input" &&
-    !NON_TEXT_INPUTS.has((el.getAttribute("type") ?? "").toLowerCase())) ||
+    !NON_TEXT_INPUTS.has((attrOf(el, "type") ?? "").toLowerCase())) ||
   KEYED_ELEMENTS.has(el.localName) ||
   (el instanceof HTMLElement && el.isContentEditable) ||
-  el.closest(WIDGETS) !== null;
+  closestOf(el, WIDGETS) !== null;
 
 const isCharacter = (event: KeyboardEvent): boolean =>
   ONE_CHARACTER.test(event.key) &&
@@ -91,7 +93,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     const el =
       record.target instanceof Element
         ? record.target
-        : record.target.parentElement;
+        : parentOf(record.target);
 
     return el !== null && !ctx.isOwn(el) && isRendered(el);
   };
@@ -114,7 +116,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
       await wait(EFFECT_MS);
 
-      if (done || !ctx.doc.hasFocus()) {
+      if (done || !DOC.hasFocus(ctx.doc)) {
         return;
       }
 
@@ -128,16 +130,18 @@ const watch = (ctx: LiveContext): (() => void) => {
       }
 
       const anchor =
-        before && before !== ctx.doc.body && before.isConnected
+        before && before !== DOC.body(ctx.doc) && before.isConnected
           ? before
-          : ctx.doc.documentElement;
+          : DOC.documentElement(ctx.doc);
 
       done = true;
 
       ctx.report(anchor, RULE_ID, {
         data: {
           element:
-            anchor === ctx.doc.documentElement ? "the page" : describe(anchor),
+            anchor === DOC.documentElement(ctx.doc)
+              ? "the page"
+              : describe(anchor),
           key: event.key,
         },
         reason:

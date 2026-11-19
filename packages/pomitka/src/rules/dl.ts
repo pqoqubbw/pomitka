@@ -1,4 +1,5 @@
 import { describe, isRendered, tagOf } from "../core/dom";
+import { hasAttrOf, parentOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -26,7 +27,7 @@ const finding = (kind: string, problem: string): Finding => ({
 
 const checkTerm = (el: Element): Finding | null => {
   if (
-    el.hasAttribute("role") ||
+    hasAttrOf(el, "role") ||
     el.assignedSlot !== null ||
     isOwned(el) ||
     !isRendered(el)
@@ -34,7 +35,7 @@ const checkTerm = (el: Element): Finding | null => {
     return null;
   }
 
-  const parent = el.parentElement;
+  const parent = parentOf(el);
 
   if (parent === null || tagOf(parent).includes("-")) {
     return null;
@@ -46,8 +47,8 @@ const checkTerm = (el: Element): Finding | null => {
 
   if (
     parent.localName === "div" &&
-    !parent.hasAttribute("role") &&
-    parent.parentElement?.localName === "dl"
+    !hasAttrOf(parent, "role") &&
+    parentOf(parent)?.localName === "dl"
   ) {
     return null;
   }
@@ -56,7 +57,7 @@ const checkTerm = (el: Element): Finding | null => {
 };
 
 const checkList = (el: Element): Finding | null => {
-  if (el.hasAttribute("role") || !isRendered(el)) {
+  if (hasAttrOf(el, "role") || !isRendered(el)) {
     return null;
   }
 

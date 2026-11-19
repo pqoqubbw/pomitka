@@ -1,4 +1,6 @@
+import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
+import { closestOf, parentOf } from "../core/el";
 import type {
   Evidence,
   Finding,
@@ -22,14 +24,14 @@ const CLIPPING = new Set(["auto", "scroll", "hidden", "clip"]);
 const SKIP = new Set(["script", "style", "template", "head", "noscript"]);
 
 const exempt = (el: Element, ctx: RuleContext): boolean => {
-  if (el.closest(EXEMPT) !== null) {
+  if (closestOf(el, EXEMPT) !== null) {
     return true;
   }
 
   for (
-    let node = el.parentElement;
-    node && node !== ctx.doc.body && node !== ctx.doc.documentElement;
-    node = node.parentElement
+    let node = parentOf(el);
+    node && node !== DOC.body(ctx.doc) && node !== DOC.documentElement(ctx.doc);
+    node = parentOf(node)
   ) {
     if (CLIPPING.has(getComputedStyle(node).overflowX)) {
       return true;
@@ -70,7 +72,8 @@ const check = (root: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const scroller = ctx.doc.scrollingElement ?? ctx.doc.documentElement;
+  const scroller =
+    DOC.scrollingElement(ctx.doc) ?? DOC.documentElement(ctx.doc);
   const limit = scroller.clientWidth;
 
   if (scroller.scrollWidth <= limit + SLACK) {

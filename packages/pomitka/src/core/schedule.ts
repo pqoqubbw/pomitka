@@ -1,3 +1,4 @@
+import { DOC } from "./doc";
 import { NATIVE_PROMISE } from "./native";
 
 type Slicer = {
@@ -70,7 +71,7 @@ const frameStamp = async (): Promise<number | null> =>
   });
 
 const nextFrame = async (): Promise<number | null> => {
-  if (document.visibilityState === "hidden") {
+  if (DOC.visibilityState(document) === "hidden") {
     await messageTask();
 
     return null;

@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import type { RuleContext } from "../types";
 
 const BOX_PSEUDO = /:(?:before|after)\b/iu;
@@ -31,7 +32,7 @@ const sheetHasPseudos = (sheet: CSSStyleSheet): boolean => {
 };
 
 const scanBoxPseudos = (): boolean =>
-  [...document.styleSheets, ...document.adoptedStyleSheets].some(
+  [...DOC.styleSheets(document), ...DOC.adoptedStyleSheets(document)].some(
     sheetHasPseudos
   );
 

@@ -1,5 +1,6 @@
 import { explicitRole } from "../core/aria";
 import { describe, tagOf } from "../core/dom";
+import { hasAttrOf, parentOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -19,19 +20,19 @@ const isListLike = (el: Element): boolean =>
   LIST_PARENTS.has(el.localName) || LIST_ROLES.has(explicitRole(el) ?? "");
 
 const listParent = (el: Element) => {
-  let parent = el.parentElement;
+  let parent = parentOf(el);
   let throughContents = false;
 
   while (parent && !isListLike(parent) && isContents(parent)) {
     throughContents = true;
-    parent = parent.parentElement;
+    parent = parentOf(parent);
   }
 
   return { parent, throughContents };
 };
 
 const checkItem = (el: Element): Finding | null => {
-  if (el.hasAttribute("role") || el.assignedSlot !== null || isOwned(el)) {
+  if (hasAttrOf(el, "role") || el.assignedSlot !== null || isOwned(el)) {
     return null;
   }
 
@@ -70,7 +71,7 @@ const checkItem = (el: Element): Finding | null => {
 };
 
 const checkContainer = (el: Element): Finding | null => {
-  if (el.hasAttribute("role")) {
+  if (hasAttrOf(el, "role")) {
     return null;
   }
 

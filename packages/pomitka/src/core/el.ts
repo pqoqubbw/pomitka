@@ -1,0 +1,175 @@
+type Getter = (this: Node) => unknown;
+
+const GETTERS = new Map<string, Getter | null>();
+
+const getterOf = (proto: object, name: string): Getter | null => {
+  const key = `${proto === Node.prototype ? "node" : "element"}:${name}`;
+  const known = GETTERS.get(key);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const found = Object.getOwnPropertyDescriptor(proto, name)?.get ?? null;
+
+  GETTERS.set(key, found);
+
+  return found;
+};
+
+const readElement = (node: Node, name: string): Element | null => {
+  if (!(node instanceof Element)) {
+    const value: unknown = Reflect.get(node, name);
+
+    return value instanceof Element ? value : null;
+  }
+
+  const value: unknown = getterOf(Element.prototype, name)?.call(node);
+
+  return value instanceof Element ? value : null;
+};
+
+const firstChildOf = (node: ParentNode): Element | null =>
+  readElement(node, "firstElementChild");
+
+const nextSiblingOf = (node: Node): Element | null =>
+  readElement(node, "nextElementSibling");
+
+const previousSiblingOf = (node: Node): Element | null =>
+  readElement(node, "previousElementSibling");
+
+const parentOf = (node: Node): Element | null => {
+  const value: unknown = getterOf(Node.prototype, "parentElement")?.call(node);
+
+  return value instanceof Element ? value : null;
+};
+
+const closestOf = (el: Element, selector: string): Element | null =>
+  Element.prototype.closest.call(el, selector);
+
+const closestUp = (el: Node, selector: string): Element | null => {
+  const parent = parentOf(el);
+
+  return parent === null ? null : closestOf(parent, selector);
+};
+
+const matchesOf = (el: Element, selector: string): boolean =>
+  Element.prototype.matches.call(el, selector);
+
+const attrOf = (el: Element, name: string): string | null =>
+  Element.prototype.getAttribute.call(el, name);
+
+const hasAttrOf = (el: Element, name: string): boolean =>
+  Element.prototype.hasAttribute.call(el, name);
+
+const CLOBBERED = new WeakMap<Element, boolean>();
+
+const READ_MEMBERS = new Set([
+  "attributes",
+  "children",
+  "childNodes",
+  "classList",
+  "className",
+  "closest",
+  "contains",
+  "dataset",
+  "dir",
+  "firstElementChild",
+  "getAttribute",
+  "getAttributeNames",
+  "getBoundingClientRect",
+  "getClientRects",
+  "getRootNode",
+  "hasAttribute",
+  "hidden",
+  "id",
+  "inert",
+  "lang",
+  "lastElementChild",
+  "localName",
+  "matches",
+  "nextElementSibling",
+  "nodeName",
+  "nodeType",
+  "ownerDocument",
+  "parentElement",
+  "parentNode",
+  "previousElementSibling",
+  "querySelector",
+  "querySelectorAll",
+  "role",
+  "shadowRoot",
+  "style",
+  "tabIndex",
+  "tagName",
+  "textContent",
+  "title",
+]);
+
+const nameOfControl = (control: Element): string[] => [
+  Element.prototype.getAttribute.call(control, "name") ?? "",
+  Element.prototype.getAttribute.call(control, "id") ?? "",
+];
+
+const isClobbered = (el: Element): boolean => {
+  if (!(el instanceof HTMLFormElement)) {
+    return false;
+  }
+
+  const known = CLOBBERED.get(el);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const controls: unknown = Object.getOwnPropertyDescriptor(
+    HTMLFormElement.prototype,
+    "elements"
+  )?.get?.call(el);
+  const list =
+    controls instanceof HTMLFormControlsCollection ? [...controls] : [];
+  const clobbered = list.some((control) =>
+    nameOfControl(control).some((key) => READ_MEMBERS.has(key))
+  );
+
+  CLOBBERED.set(el, clobbered);
+
+  return clobbered;
+};
+
+const insideClobbered = (el: Element): boolean => {
+  for (let node = parentOf(el); node !== null; node = parentOf(node)) {
+    if (isClobbered(node)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const hasClobberedForm = (doc: Document): boolean => {
+  const forms: unknown = Object.getOwnPropertyDescriptor(
+    Document.prototype,
+    "forms"
+  )?.get?.call(doc);
+
+  return (
+    forms instanceof HTMLCollection &&
+    [...forms].some((form) => isClobbered(form))
+  );
+};
+
+export {
+  attrOf,
+  closestUp,
+  hasClobberedForm,
+  closestOf,
+  hasAttrOf,
+  insideClobbered,
+  firstChildOf,
+  isClobbered,
+  matchesOf,
+  nextSiblingOf,
+  parentOf,
+  previousSiblingOf,
+};

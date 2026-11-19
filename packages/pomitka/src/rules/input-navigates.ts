@@ -1,4 +1,6 @@
+import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
+import { attrOf } from "../core/el";
 import { watchLeaving } from "../live/navigation";
 import type { Leave } from "../live/navigation";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
@@ -19,7 +21,7 @@ const WHAT: Record<Leave, string> = {
 const isChoice = (el: Element): boolean =>
   el.localName === "select" ||
   (el.localName === "input" &&
-    CHOICE_TYPES.has((el.getAttribute("type") ?? "").toLowerCase()));
+    CHOICE_TYPES.has((attrOf(el, "type") ?? "").toLowerCase()));
 
 const watch = (ctx: LiveContext): (() => void) => {
   let pending: Pending | null = null;
@@ -63,22 +65,22 @@ const watch = (ctx: LiveContext): (() => void) => {
   );
 
   for (const type of ["input", "change"]) {
-    ctx.doc.addEventListener(type, onChange, true);
+    DOC.addEventListener(ctx.doc, type, onChange, true);
   }
 
   for (const type of ["keydown", "pointerdown"]) {
-    ctx.doc.addEventListener(type, onAction, true);
+    DOC.addEventListener(ctx.doc, type, onAction, true);
   }
 
   return () => {
     leaving.stop();
 
     for (const type of ["input", "change"]) {
-      ctx.doc.removeEventListener(type, onChange, true);
+      DOC.removeEventListener(ctx.doc, type, onChange, true);
     }
 
     for (const type of ["keydown", "pointerdown"]) {
-      ctx.doc.removeEventListener(type, onAction, true);
+      DOC.removeEventListener(ctx.doc, type, onAction, true);
     }
   };
 };

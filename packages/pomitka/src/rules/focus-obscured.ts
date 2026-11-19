@@ -1,5 +1,7 @@
 import { parseColor } from "../core/color";
+import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
+import { closestOf, parentOf } from "../core/el";
 import { onKeyboardFocus, settle, wait } from "../live/keyboard";
 import type {
   Evidence,
@@ -63,7 +65,7 @@ const paints = (el: Element): boolean => {
 const pinnedCover = (hit: Element, focused: Element): Element | null => {
   let opaque = false;
 
-  for (let node: Element | null = hit; node; node = node.parentElement) {
+  for (let node: Element | null = hit; node; node = parentOf(node)) {
     if (node.contains(focused) || !node.checkVisibility(VISIBLE)) {
       return null;
     }
@@ -71,7 +73,7 @@ const pinnedCover = (hit: Element, focused: Element): Element | null => {
     opaque ||= paints(node);
 
     if (PINNED.has(getComputedStyle(node).position)) {
-      return opaque && node.closest(EXEMPT) === null ? node : null;
+      return opaque && closestOf(node, EXEMPT) === null ? node : null;
     }
   }
 
@@ -79,7 +81,7 @@ const pinnedCover = (hit: Element, focused: Element): Element | null => {
 };
 
 const firstHit = (x: number, y: number, ctx: LiveContext): Element | null =>
-  document.elementsFromPoint(x, y).find((hit) => !ctx.isOwn(hit)) ?? null;
+  DOC.elementsFromPoint(document, x, y).find((hit) => !ctx.isOwn(hit)) ?? null;
 
 const measure = (el: Element, ctx: LiveContext): Coverage => {
   const points = pointsIn(el.getBoundingClientRect());
@@ -133,7 +135,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     await wait(RECHECK_MS);
 
-    if (document.activeElement !== el || !el.isConnected) {
+    if (DOC.activeElement(document) !== el || !el.isConnected) {
       return;
     }
 

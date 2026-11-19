@@ -1,4 +1,5 @@
 import { describe } from "../core/dom";
+import { attrOf, hasAttrOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type AudioProbe = HTMLVideoElement & {
@@ -42,7 +43,7 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  if (!el.hasAttribute("controls") && !el.hasAttribute("autoplay")) {
+  if (!hasAttrOf(el, "controls") && !hasAttrOf(el, "autoplay")) {
     return null;
   }
 
@@ -52,8 +53,7 @@ const check = (el: Element): Finding | null => {
 
   return {
     data: {
-      src:
-        el.currentSrc === "" ? (el.getAttribute("src") ?? "") : el.currentSrc,
+      src: el.currentSrc === "" ? (attrOf(el, "src") ?? "") : el.currentSrc,
       where: describe(el),
     },
     reason: "no captions or subtitles track, check for burned-in captions",

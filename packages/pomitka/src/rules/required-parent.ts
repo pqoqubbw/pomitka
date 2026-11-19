@@ -1,5 +1,6 @@
 import { explicitRole, roleOf } from "../core/aria";
 import { describe, tagOf } from "../core/dom";
+import { attrOf, parentOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -42,11 +43,11 @@ const check = (el: Element): Finding | null => {
 
   let last = el;
 
-  for (let node = el.parentElement; node !== null; node = node.parentElement) {
+  for (let node = parentOf(el); node !== null; node = parentOf(node)) {
     if (
       tagOf(node).includes("-") ||
       OPAQUE_TAGS.has(node.localName) ||
-      node.getAttribute("aria-busy") === "true"
+      attrOf(node, "aria-busy") === "true"
     ) {
       return null;
     }

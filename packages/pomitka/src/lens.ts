@@ -1,4 +1,6 @@
+import { DOC } from "./core/doc";
 import { isLocalPage } from "./core/local";
+import { ownOf } from "./core/own";
 import { createPomitka } from "./instance";
 import type { Instance, PomitkaOptions } from "./instance";
 import { connectBridge } from "./live/bridge";
@@ -43,7 +45,9 @@ const storeLevel = (level: Target): boolean => {
   }
 };
 
-const start = (options: StartOptions = {}): Instance => {
+const start = (given: StartOptions = {}): Instance => {
+  const options = ownOf(given);
+
   if (!("showPopover" in HTMLElement.prototype)) {
     console.warn(
       "pomitka needs the popover api, so it stays off in this browser"
@@ -85,13 +89,14 @@ const start = (options: StartOptions = {}): Instance => {
 
   const announce = (): void => {
     if (summary !== "") {
-      document.dispatchEvent(
+      DOC.dispatchEvent(
+        document,
         new CustomEvent(SUMMARY_EVENT, { detail: summary })
       );
     }
   };
 
-  document.addEventListener(REQUEST_EVENT, announce);
+  DOC.addEventListener(document, REQUEST_EVENT, announce);
 
   instance.subscribe((event) => {
     if (event.type === "pass" || event.type === "settled") {
@@ -108,7 +113,7 @@ const start = (options: StartOptions = {}): Instance => {
     } else if (event.type === "level") {
       storeLevel(event.level);
     } else if (event.type === "destroy") {
-      document.removeEventListener(REQUEST_EVENT, announce);
+      DOC.removeEventListener(document, REQUEST_EVENT, announce);
 
       if (SCOPE.pomitka === instance) {
         delete SCOPE.pomitka;

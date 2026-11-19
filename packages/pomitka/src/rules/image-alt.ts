@@ -1,6 +1,8 @@
 import { accessibleName } from "../core/accname";
 import { explicitRole } from "../core/aria";
+import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
+import { attrOf, hasAttrOf } from "../core/el";
 import { inPresentationalChildren } from "../core/presentational";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -17,8 +19,8 @@ const MEDIA_FILE =
   /\.(?:apng|avif|bmp|gif|ico|jpe?g|png|svg|webp|mp3|m4a|oga|ogg|opus|wav|flac|mp4|m4v|mov|ogv|webm)(?:[?#]|$)/iu;
 
 const objectKind = (el: Element): string | null => {
-  const data = el.getAttribute("data")?.trim() ?? "";
-  const type = el.getAttribute("type")?.trim() ?? "";
+  const data = attrOf(el, "data")?.trim() ?? "";
+  const type = attrOf(el, "type")?.trim() ?? "";
 
   if (data === "") {
     return null;
@@ -35,10 +37,10 @@ const isImageInput = (el: Element): boolean =>
   el instanceof HTMLInputElement && el.type === "image";
 
 const imageInputNamed = (el: Element): boolean =>
-  Boolean(el.getAttribute("alt")?.trim()) ||
-  Boolean(el.getAttribute("aria-label")?.trim()) ||
-  Boolean(el.getAttribute("aria-labelledby")?.trim()) ||
-  Boolean(el.getAttribute("title")?.trim());
+  Boolean(attrOf(el, "alt")?.trim()) ||
+  Boolean(attrOf(el, "aria-label")?.trim()) ||
+  Boolean(attrOf(el, "aria-labelledby")?.trim()) ||
+  Boolean(attrOf(el, "title")?.trim());
 
 const kindOf = (el: Element): string | null => {
   if (isImageInput(el)) {
@@ -48,7 +50,7 @@ const kindOf = (el: Element): string | null => {
   const role = explicitRole(el);
 
   if (el.localName === "img") {
-    if (el.hasAttribute("alt") || (role !== null && role !== "img")) {
+    if (hasAttrOf(el, "alt") || (role !== null && role !== "img")) {
       return null;
     }
 
@@ -76,7 +78,7 @@ const fallbackShowing = (el: Element): boolean =>
         return false;
       }
 
-      const range = el.ownerDocument.createRange();
+      const range = DOC.createRange(el.ownerDocument);
 
       range.selectNodeContents(node);
 
@@ -143,7 +145,7 @@ const check = (el: Element): Finding | null => {
       return null;
     }
 
-    return (el.getAttribute("value")?.trim() ?? "") === ""
+    return (attrOf(el, "value")?.trim() ?? "") === ""
       ? { data: { kind }, rule: "image-alt", tier: "certain" }
       : {
           data: { kind },

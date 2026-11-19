@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { microtask } from "../core/native";
 import type { Instance } from "../instance";
@@ -23,13 +24,13 @@ const byPosition = (a: Group, b: Group): number =>
   precedes(a.worst, b.worst) ? -1 : 1;
 
 const HOST_STYLE =
-  "position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;color-scheme:light dark;";
+  "position:fixed !important;inset:0 !important;width:100vw !important;height:100vh !important;max-width:none !important;max-height:none !important;margin:0 !important;padding:0 !important;border:0 !important;background:transparent !important;overflow:visible !important;pointer-events:none !important;color-scheme:light dark !important;";
 
 const isOwnTarget = (target: EventTarget | null): boolean =>
   target instanceof Element && tagOf(target).startsWith(OWN_PREFIX);
 
 const mountHost = (mark: string): { host: HTMLElement; shadow: ShadowRoot } => {
-  const host = document.createElement("pomitka-root");
+  const host = DOC.createElement(document, "pomitka-root");
 
   host.className = REPLAY_BLOCK;
   host.dataset.pomitka = mark;
@@ -38,7 +39,7 @@ const mountHost = (mark: string): { host: HTMLElement; shadow: ShadowRoot } => {
 
   const shadow = host.attachShadow({ mode: "open" });
 
-  document.documentElement.append(host);
+  DOC.documentElement(document).append(host);
   host.showPopover();
 
   return { host, shadow };
@@ -62,7 +63,7 @@ const attachOverlay = (instance: Instance): (() => void) => {
   const put = (issue: Issue): void => {
     const { el, key } = issue;
 
-    if (el === document.documentElement) {
+    if (el === DOC.documentElement(document)) {
       return;
     }
 
@@ -164,7 +165,7 @@ const attachOverlay = (instance: Instance): (() => void) => {
     for (const issue of instance.issues()) {
       put(issue);
 
-      if (issue.el !== document.documentElement && issue.el.isConnected) {
+      if (issue.el !== DOC.documentElement(document) && issue.el.isConnected) {
         const list = lists.get(issue.el);
 
         if (list) {
@@ -232,7 +233,7 @@ const attachOverlay = (instance: Instance): (() => void) => {
     }
 
     remounts.push(now);
-    document.documentElement.append(host);
+    DOC.documentElement(document).append(host);
     host.showPopover();
   };
 
@@ -272,7 +273,7 @@ const attachOverlay = (instance: Instance): (() => void) => {
   };
 
   const onPick = (event: MouseEvent): void => {
-    if (!event.altKey) {
+    if (!event.isTrusted || !event.altKey) {
       return;
     }
 
@@ -346,9 +347,9 @@ const attachOverlay = (instance: Instance): (() => void) => {
     unsubscribe = null;
     overlay.destroy();
     window.clearTimeout(freshTimer);
-    document.removeEventListener("toggle", raise, true);
-    document.removeEventListener("fullscreenchange", onFullscreen);
-    document.removeEventListener("click", onPick, true);
+    DOC.removeEventListener(document, "toggle", raise, true);
+    DOC.removeEventListener(document, "fullscreenchange", onFullscreen);
+    DOC.removeEventListener(document, "click", onPick, true);
     host.remove();
   };
 
@@ -363,9 +364,9 @@ const attachOverlay = (instance: Instance): (() => void) => {
     }
   });
 
-  document.addEventListener("toggle", raise, true);
-  document.addEventListener("fullscreenchange", onFullscreen);
-  document.addEventListener("click", onPick, true);
+  DOC.addEventListener(document, "toggle", raise, true);
+  DOC.addEventListener(document, "fullscreenchange", onFullscreen);
+  DOC.addEventListener(document, "click", onPick, true);
   sync();
 
   return detach;

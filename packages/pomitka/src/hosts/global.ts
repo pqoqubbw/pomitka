@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import { isLocalPage } from "../core/local";
 import { flushOf } from "../instance";
 import type { Instance } from "../instance";
@@ -24,7 +25,16 @@ const SCOPE: typeof globalThis & {
   [CLI_KEY]?: Cli;
 } = globalThis;
 
-const script = document.currentScript;
+const scriptOf = (): HTMLScriptElement | null => {
+  const found: unknown = Object.getOwnPropertyDescriptor(
+    Document.prototype,
+    "currentScript"
+  )?.get?.call(document);
+
+  return found instanceof HTMLScriptElement ? found : null;
+};
+
+const script = scriptOf();
 
 const injected = SCOPE.__POMITKA__ ?? {};
 
@@ -79,14 +89,27 @@ const boot = (): void => {
   });
 };
 
+const safeBoot = (): void => {
+  try {
+    boot();
+  } catch (error) {
+    console.warn(
+      "pomitka: could not start, so it stays off on this page",
+      error
+    );
+  }
+};
+
 if (
   isLocalPage() ||
   injected.force === true ||
   script?.dataset.force !== undefined
 ) {
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot, { once: true });
+  if (DOC.readyState(document) === "loading") {
+    DOC.addEventListener(document, "DOMContentLoaded", safeBoot, {
+      once: true,
+    });
   } else {
-    boot();
+    safeBoot();
   }
 }

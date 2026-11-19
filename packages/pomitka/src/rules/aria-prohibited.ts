@@ -1,11 +1,12 @@
 import { NAME_PROHIBITED, explicitRole, implicitRole } from "../core/aria";
 import { isFocusable } from "../core/dom";
+import { hasAttrOf } from "../core/el";
 import type { Finding, Fix, Issue, Rule } from "../types";
 
 const PRESENTATIONAL = new Set(["none", "presentation"]);
 
 const check = (el: Element): Finding | null => {
-  if (!el.hasAttribute("aria-label") && !el.hasAttribute("aria-labelledby")) {
+  if (!hasAttrOf(el, "aria-label") && !hasAttrOf(el, "aria-labelledby")) {
     return null;
   }
 

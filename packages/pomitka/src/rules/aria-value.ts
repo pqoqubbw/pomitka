@@ -1,6 +1,7 @@
 import { ATTRS, isValidValue } from "../core/aria";
 import type { AttrSpec } from "../core/aria";
 import { describe } from "../core/dom";
+import { attrOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const TRUTHY_FALLBACK = new Set(["aria-current", "aria-invalid"]);
@@ -23,7 +24,7 @@ const check = (el: Element): Finding[] | null => {
 
   for (const attribute of el.getAttributeNames()) {
     const spec = ATTRS[attribute];
-    const raw = spec ? (el.getAttribute(attribute) ?? "") : "";
+    const raw = spec ? (attrOf(el, attribute) ?? "") : "";
 
     if (spec && !isValidValue(spec, raw)) {
       const data = { attribute, value: raw };

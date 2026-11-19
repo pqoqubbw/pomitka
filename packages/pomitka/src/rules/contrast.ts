@@ -10,6 +10,7 @@ import {
   unpremultiply,
 } from "../core/color";
 import type { ParsedColor, Rgba } from "../core/color";
+import { DOC } from "../core/doc";
 import {
   isAriaHidden,
   isDisabled,
@@ -17,6 +18,12 @@ import {
   styleOf,
   tagOf,
 } from "../core/dom";
+import {
+  attrOf,
+  closestOf,
+  matchesOf,
+  parentOf as elementParent,
+} from "../core/el";
 import { leadingNumber } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import { suggestColor } from "../core/suggest";
@@ -178,7 +185,7 @@ const columnPaints = (el: Element, ctx: RuleContext): boolean => {
     return false;
   }
 
-  const table = el.closest("table");
+  const table = closestOf(el, "table");
 
   if (!table) {
     return false;
@@ -267,7 +274,7 @@ const lookOf = (style: CSSStyleDeclaration): string =>
   `${style.backgroundColor}|${style.backgroundImage}|${style.borderTopStyle}|${style.borderTopWidth}`;
 
 const defaultLook = (el: Element): string => {
-  const type = el.getAttribute("type") ?? "";
+  const type = attrOf(el, "type") ?? "";
   const key = `${el.localName}:${type}`;
   const cached = uaLook.get(key);
 
@@ -275,15 +282,15 @@ const defaultLook = (el: Element): string => {
     return cached;
   }
 
-  const holder = document.createElement("pomitka-probe");
-  const control = document.createElement(el.localName);
+  const holder = DOC.createElement(document, "pomitka-probe");
+  const control = DOC.createElement(document, el.localName);
 
   if (type !== "") {
     control.setAttribute("type", type);
   }
 
   holder.attachShadow({ mode: "open" }).append(control);
-  document.documentElement.append(holder);
+  DOC.documentElement(document).append(holder);
 
   const look = lookOf(getComputedStyle(control));
 
@@ -305,7 +312,7 @@ const paintsNatively = (): boolean => {
 const nativeReason = (el: Element, style: CSSStyleDeclaration): string | null =>
   paintsNatively() &&
   style.appearance !== "none" &&
-  el.matches(NATIVE_CONTROLS) &&
+  matchesOf(el, NATIVE_CONTROLS) &&
   lookOf(style) === defaultLook(el)
     ? NATIVE_REASON
     : null;
@@ -388,13 +395,13 @@ const rectOf = (el: Element, ctx: RuleContext): DOMRect => {
 };
 
 const schemeMeta = (): string =>
-  document.head
+  DOC.head(document)
     ?.querySelector('meta[name="color-scheme"]')
     ?.getAttribute("content") ?? "";
 
 const canvasColor = (ctx: RuleContext): Canvas =>
   ctx.pass("contrast:canvas", () => {
-    const html = document.documentElement;
+    const html = DOC.documentElement(document);
     const { body } = document;
     const htmlBg = readLayer(html, ctx).bg;
     let source = TRANSPARENT;
@@ -454,7 +461,7 @@ const textRectOf = (node: Text): DOMRect => {
   let range = ranges.get(doc);
 
   if (!range) {
-    range = doc.createRange();
+    range = DOC.createRange(doc);
     ranges.set(doc, range);
   }
 
@@ -496,7 +503,7 @@ const isSealed = (parent: Element, ctx: RuleContext): boolean =>
   isTrackedHost(parent);
 
 const hostOf = (node: Element): Element | null => {
-  if (node === document.documentElement) {
+  if (node === DOC.documentElement(document)) {
     return null;
   }
 
@@ -506,7 +513,7 @@ const hostOf = (node: Element): Element | null => {
 };
 
 const lightParent = (node: Element): Element | null =>
-  node.parentElement ?? hostOf(node);
+  elementParent(node) ?? hostOf(node);
 
 const parentOf = (node: Element, ctx?: RuleContext): Element | null => {
   const slot = node.assignedSlot;
@@ -515,7 +522,7 @@ const parentOf = (node: Element, ctx?: RuleContext): Element | null => {
     return slot;
   }
 
-  const parent = node.parentElement;
+  const parent = elementParent(node);
 
   if (parent) {
     return ctx && parent.shadowRoot === null && tagOf(parent).includes("-")
@@ -554,7 +561,7 @@ const chainInto = (
 
       if (
         next !== null &&
-        next === node.parentElement &&
+        next === elementParent(node) &&
         tagOf(next).includes("-") &&
         isSealed(next, ctx)
       ) {
@@ -613,7 +620,7 @@ const pointClear = (
 ): boolean => {
   let sawText = false;
 
-  for (const hit of document.elementsFromPoint(x, y)) {
+  for (const hit of DOC.elementsFromPoint(document, x, y)) {
     if (ctx.isOwn(hit)) {
       continue;
     }
@@ -726,7 +733,9 @@ const sheetUses = (sheet: CSSStyleSheet): boolean => {
 };
 
 const scanLinePseudos = (): boolean =>
-  [...document.styleSheets, ...document.adoptedStyleSheets].some(sheetUses);
+  [...DOC.styleSheets(document), ...DOC.adoptedStyleSheets(document)].some(
+    sheetUses
+  );
 
 const usesLinePseudos = (ctx: RuleContext): boolean =>
   ctx.pass("contrast:line-pseudos", scanLinePseudos);
@@ -793,8 +802,9 @@ const compose = (
   canvas: Canvas,
   ctx: RuleContext
 ): { fg: Rgba; bg: Rgba } => {
-  const html = document.documentElement;
-  const propagated = readLayer(html, ctx).bg.a === 0 ? document.body : html;
+  const html = DOC.documentElement(document);
+  const propagated =
+    readLayer(html, ctx).bg.a === 0 ? DOC.body(document) : html;
   const withText: Mix = {
     a: fg.a,
     b: fg.b * fg.a,
@@ -857,8 +867,9 @@ const composeMixes = (
   canvas: Canvas,
   ctx: RuleContext
 ): void => {
-  const html = document.documentElement;
-  const propagated = readLayer(html, ctx).bg.a === 0 ? document.body : html;
+  const html = DOC.documentElement(document);
+  const propagated =
+    readLayer(html, ctx).bg.a === 0 ? DOC.body(document) : html;
 
   TEXT_MIX.a = fg.a;
   TEXT_MIX.b = fg.b * fg.a;
@@ -931,8 +942,9 @@ const walkWith = (
   text: TextBox,
   ctx: RuleContext
 ): Walked | null => {
-  const html = document.documentElement;
-  const propagated = readLayer(html, ctx).bg.a === 0 ? document.body : html;
+  const html = DOC.documentElement(document);
+  const propagated =
+    readLayer(html, ctx).bg.a === 0 ? DOC.body(document) : html;
   let reasons: string[] | null = null;
   let offscreen = false;
   let opaque = false;
@@ -1030,7 +1042,7 @@ const walkChain = (
   };
 
 const isSkipped = (el: Element): boolean => {
-  if (SKIP_TEXT.has(el.localName) || el.closest("svg")) {
+  if (SKIP_TEXT.has(el.localName) || closestOf(el, "svg")) {
     return true;
   }
 
@@ -1038,9 +1050,11 @@ const isSkipped = (el: Element): boolean => {
     return true;
   }
 
-  const label = el.closest("label");
+  const label = closestOf(el, "label");
 
-  return label?.control ? isDisabled(label.control) : false;
+  return label instanceof HTMLLabelElement && label.control
+    ? isDisabled(label.control)
+    : false;
 };
 
 type Measured = {

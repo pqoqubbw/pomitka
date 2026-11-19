@@ -1,19 +1,4 @@
-const CONTROL_RANGES: readonly (readonly [number, number])[] = [
-  [0x00, 0x08],
-  [0x0b, 0x1f],
-  [0x7f, 0x9f],
-  [0x06_1c, 0x06_1c],
-  [0x20_0b, 0x20_0f],
-  [0x20_2a, 0x20_2e],
-  [0x20_60, 0x20_69],
-  [0xfe_ff, 0xfe_ff],
-];
-
-const isControl = (char: string): boolean => {
-  const code = char.codePointAt(0) ?? 0;
-
-  return CONTROL_RANGES.some(([low, high]) => code >= low && code <= high);
-};
+import { stripUnsafe } from "../core/unsafe";
 
 const TEXT_MAX = 2000;
 
@@ -32,13 +17,7 @@ const UNTRUSTED = [
 ] as const;
 
 const cleanText = (text: string, max: number = TEXT_MAX): string => {
-  let plain = "";
-
-  for (const char of text) {
-    if (!isControl(char)) {
-      plain += char;
-    }
-  }
+  const plain = stripUnsafe(text, true);
 
   return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
 };

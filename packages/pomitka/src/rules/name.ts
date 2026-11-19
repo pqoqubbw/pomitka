@@ -7,6 +7,7 @@ import {
   isInvisible,
   isRendered,
 } from "../core/dom";
+import { attrOf, closestUp, hasAttrOf, matchesOf, parentOf } from "../core/el";
 import { inPresentationalChildren } from "../core/presentational";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -69,16 +70,21 @@ const hasOwnText = (el: Element): boolean => {
   return false;
 };
 
-const isFirstSummary = (el: Element): boolean =>
-  el.parentElement?.localName === "details" &&
-  el.parentElement.querySelector(":scope > summary") === el;
+const isFirstSummary = (el: Element): boolean => {
+  const parent = parentOf(el);
+
+  return (
+    parent?.localName === "details" &&
+    parent.querySelector(":scope > summary") === el
+  );
+};
 
 const roleToCheck = (el: Element): string | null => {
   if (el.localName === "area") {
     return null;
   }
 
-  if (el.matches(FRAMES)) {
+  if (matchesOf(el, FRAMES)) {
     return "frame";
   }
 
@@ -114,7 +120,7 @@ const skipped = (el: Element): boolean =>
   isInert(el) ||
   !isRendered(el) ||
   inPresentationalChildren(el) ||
-  Boolean(el.parentElement?.closest("select, datalist"));
+  Boolean(closestUp(el, "select, datalist"));
 
 const frameIsNamed = (el: Element): boolean => {
   const rect = el.getBoundingClientRect();
@@ -122,14 +128,14 @@ const frameIsNamed = (el: Element): boolean => {
   return (
     rect.width <= 1 ||
     rect.height <= 1 ||
-    el.hasAttribute("title") ||
-    el.hasAttribute("aria-label") ||
-    el.hasAttribute("aria-labelledby")
+    hasAttrOf(el, "title") ||
+    hasAttrOf(el, "aria-label") ||
+    hasAttrOf(el, "aria-labelledby")
   );
 };
 
 const filled = (el: Element, attribute: string): boolean =>
-  Boolean(el.getAttribute(attribute)?.trim());
+  Boolean(attrOf(el, attribute)?.trim());
 
 const isParent = (node: Node): node is Node & ParentNode =>
   "querySelectorAll" in node;
@@ -137,7 +143,7 @@ const isParent = (node: Node): node is Node & ParentNode =>
 const hrefOf = (el: Element): string => ("href" in el ? String(el.href) : "");
 
 const mapOf = (img: Element): Element | null => {
-  const usemap = img.getAttribute("usemap") ?? "";
+  const usemap = attrOf(img, "usemap") ?? "";
   const hash = usemap.indexOf("#");
 
   if (hash === -1) {
@@ -155,7 +161,7 @@ const mapOf = (img: Element): Element | null => {
 
   return (
     [...maps].find(
-      (map) => map.getAttribute("name") === wanted || map.id === wanted
+      (map) => attrOf(map, "name") === wanted || map.id === wanted
     ) ?? null
   );
 };
@@ -170,7 +176,7 @@ const areaNamed = (area: Element, areas: readonly Element[]): boolean => {
     return true;
   }
 
-  if (area.getAttribute("alt") !== "") {
+  if (attrOf(area, "alt") !== "") {
     return false;
   }
 
@@ -186,7 +192,7 @@ const imageMapCheck = (img: Element): Finding | null => {
 
   if (
     map === null ||
-    img.getAttribute("alt") === "" ||
+    attrOf(img, "alt") === "" ||
     PRESENTATIONAL.has(explicitRole(img) ?? "") ||
     isAriaHidden(img) ||
     isInert(img) ||
@@ -215,7 +221,7 @@ const imageMapCheck = (img: Element): Finding | null => {
     data: {
       area: describe(first),
       areas: unnamed.length,
-      href: first.getAttribute("href") ?? "",
+      href: attrOf(first, "href") ?? "",
       role: "image map area",
     },
     rule: "name",
@@ -224,7 +230,7 @@ const imageMapCheck = (img: Element): Finding | null => {
 };
 
 const check = (el: Element): Finding | null => {
-  if (el.localName === "img" && el.hasAttribute("usemap")) {
+  if (el.localName === "img" && hasAttrOf(el, "usemap")) {
     return imageMapCheck(el);
   }
 
@@ -235,9 +241,9 @@ const check = (el: Element): Finding | null => {
   }
 
   if (
-    (el.localName === "button" || el.matches("a[href]")) &&
+    (el.localName === "button" || matchesOf(el, "a[href]")) &&
     hasOwnText(el) &&
-    !el.hasAttribute("aria-labelledby")
+    !hasAttrOf(el, "aria-labelledby")
   ) {
     return null;
   }

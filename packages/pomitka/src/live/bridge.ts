@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import type { Instance } from "../instance";
 import { hotChannel } from "./hot";
 import type { Hot } from "./hot";
@@ -146,9 +147,9 @@ const messageOf = (data: unknown): Message | null => {
 };
 
 const focusOf = (): { focused: boolean; visible: boolean; url: string } => ({
-  focused: document.hasFocus(),
+  focused: DOC.hasFocus(document),
   url: location.href,
-  visible: document.visibilityState === "visible",
+  visible: DOC.visibilityState(document) === "visible",
 });
 
 const missedRecently = (): boolean => {
@@ -453,7 +454,7 @@ const connectBridge = (
   };
 
   const onFocus = (): void => {
-    if (document.visibilityState === "visible" && document.hasFocus()) {
+    if (DOC.visibilityState(document) === "visible" && DOC.hasFocus(document)) {
       stayHome();
     }
 
@@ -486,7 +487,7 @@ const connectBridge = (
     listeners.off();
     globalThis.removeEventListener("focus", onFocus);
     globalThis.removeEventListener("blur", onBlur);
-    document.removeEventListener("visibilitychange", onFocus);
+    DOC.removeEventListener(document, "visibilitychange", onFocus);
     stayHome();
     state.socket?.close();
   };
@@ -508,7 +509,7 @@ const connectBridge = (
 
   globalThis.addEventListener("focus", onFocus);
   globalThis.addEventListener("blur", onBlur);
-  document.addEventListener("visibilitychange", onFocus);
+  DOC.addEventListener(document, "visibilitychange", onFocus);
 
   if (hot !== null) {
     startHot(hot);

@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import { describe, isInvisible } from "../core/dom";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -39,7 +40,7 @@ const inlineTexts = (el: Element): Text[] => {
 };
 
 const lineCount = (el: Element, texts: readonly Text[]): number => {
-  const range = el.ownerDocument.createRange();
+  const range = DOC.createRange(el.ownerDocument);
   const tops: number[] = [];
   let height = Number.POSITIVE_INFINITY;
 

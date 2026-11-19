@@ -1,3 +1,4 @@
+import { attrOf } from "../core/el";
 import { isValidLang } from "../core/lang";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -6,7 +7,7 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  const lang = el.getAttribute("lang")?.trim() ?? "";
+  const lang = attrOf(el, "lang")?.trim() ?? "";
 
   if (lang === "") {
     return {

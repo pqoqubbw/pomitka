@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
   describe,
@@ -5,6 +6,7 @@ import {
   isFocusable,
   isInert,
 } from "../core/dom";
+import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import type {
   Evidence,
   Finding,
@@ -25,33 +27,33 @@ const BLANK = "about:blank";
 const SAME_ORIGIN = "allow-same-origin";
 
 const negativeTabIndex = (el: Element): boolean => {
-  const raw = el.getAttribute("tabindex")?.trim() ?? "";
+  const raw = attrOf(el, "tabindex")?.trim() ?? "";
 
   return /^-0*[1-9]/u.test(raw);
 };
 
 const loading = (frame: Element, doc: Document): boolean => {
-  if (doc.readyState !== "complete") {
+  if (DOC.readyState(doc) !== "complete") {
     return true;
   }
 
-  const src = frame.getAttribute("src")?.trim() ?? "";
-  const pending = frame.hasAttribute("srcdoc") || (src !== "" && src !== BLANK);
+  const src = attrOf(frame, "src")?.trim() ?? "";
+  const pending = hasAttrOf(frame, "srcdoc") || (src !== "" && src !== BLANK);
 
   return pending && doc.URL === BLANK;
 };
 
 const tabbable = (el: Element): boolean =>
   isFocusable(el) &&
-  el.closest("[inert], [hidden]") === null &&
+  closestOf(el, "[inert], [hidden]") === null &&
   el.checkVisibility(VISIBLE);
 
 const firstTabbable = (doc: Document): Element | null => {
-  if (doc.designMode === "on" && doc.body !== null) {
-    return doc.body;
+  if (doc.designMode === "on" && DOC.body(doc) !== null) {
+    return DOC.body(doc);
   }
 
-  for (const el of doc.querySelectorAll(FOCUSABLE)) {
+  for (const el of DOC.querySelectorAll(doc, FOCUSABLE)) {
     if (tabbable(el)) {
       return el;
     }
@@ -77,7 +79,7 @@ const readable = (el: Element): Document | null => {
 };
 
 const behindModal = (el: Element, doc: Document): boolean => {
-  const modal = doc.querySelector("dialog:modal");
+  const modal = DOC.querySelector(doc, "dialog:modal");
 
   return modal !== null && !modal.contains(el);
 };
@@ -99,13 +101,13 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const sandbox = el.getAttribute("sandbox");
+  const sandbox = attrOf(el, "sandbox");
   const inner = readable(el);
 
   if (inner === null) {
     return {
       ...tag(ctx),
-      data: { frame: el.getAttribute("src") ?? "" },
+      data: { frame: attrOf(el, "src") ?? "" },
       reason:
         sandbox !== null &&
         !sandbox.toLowerCase().split(/\s+/u).includes(SAME_ORIGIN)
@@ -128,7 +130,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   return {
     ...tag(ctx),
-    data: { frame: el.getAttribute("src") ?? "", inside: describe(found) },
+    data: { frame: attrOf(el, "src") ?? "", inside: describe(found) },
     rule: "iframe-tabindex",
     tier: "certain",
   };

@@ -1,4 +1,6 @@
+import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
+import { closestOf } from "../core/el";
 import type {
   Evidence,
   Finding,
@@ -72,7 +74,7 @@ const motionOf = (
 
   if (
     animation.playState !== "running" ||
-    animation.timeline !== doc.timeline ||
+    animation.timeline !== DOC.timeline(doc) ||
     !(effect instanceof KeyframeEffect)
   ) {
     return null;
@@ -136,7 +138,7 @@ const watch = (ctx: LiveContext): (() => void) => {
           target === null ||
           found.has(target) ||
           ctx.isOwn(target) ||
-          target.closest("[inert]") !== null
+          closestOf(target, "[inert]") !== null
         ) {
           continue;
         }
@@ -185,7 +187,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   media.addEventListener("change", later);
 
   for (const type of RECHECK_EVENTS) {
-    ctx.doc.addEventListener(type, later, { capture: true });
+    DOC.addEventListener(ctx.doc, type, later, { capture: true });
   }
 
   scan();
@@ -195,7 +197,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     media.removeEventListener("change", later);
 
     for (const type of RECHECK_EVENTS) {
-      ctx.doc.removeEventListener(type, later, { capture: true });
+      DOC.removeEventListener(ctx.doc, type, later, { capture: true });
     }
 
     reported.clear();

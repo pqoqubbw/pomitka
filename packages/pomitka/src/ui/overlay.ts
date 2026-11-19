@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
@@ -398,7 +399,7 @@ const gridQuery = (
 };
 
 const div = (css: string) => {
-  const el = document.createElement("div");
+  const el = DOC.createElement(document, "div");
 
   el.style.cssText = css;
 
@@ -453,7 +454,7 @@ const visitFixed = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
 
   let up = node.parentElement;
 
-  while (up && up !== document.documentElement) {
+  while (up && up !== DOC.documentElement(document)) {
     const upStyle = getComputedStyle(up);
 
     takeZ(walk, upStyle);
@@ -496,14 +497,14 @@ const walkChain = (el: Element) => {
 
   for (
     let node: Element | null = el;
-    node && node !== document.documentElement;
+    node && node !== DOC.documentElement(document);
     node = node.parentElement
   ) {
     const style = getComputedStyle(node);
 
     takeZ(walk, style);
 
-    if (node === document.body) {
+    if (node === DOC.body(document)) {
       if (scrollable(node, style)) {
         walk.chain.unshift(node);
       }
@@ -620,7 +621,8 @@ const documentHeight = () => {
   return Math.max(
     innerHeight,
     body.scrollHeight,
-    (document.scrollingElement ?? document.documentElement).scrollHeight,
+    (DOC.scrollingElement(document) ?? DOC.documentElement(document))
+      .scrollHeight,
     Math.ceil(body.getBoundingClientRect().bottom + scrollY + margin)
   );
 };
@@ -885,7 +887,9 @@ const layerKind = (el: Element): Kind =>
   inTopLayer(el) ? "top" : kindOf(walkChain(el));
 
 const isRoot = (node: Node | null) =>
-  node === null || node === document.documentElement || node === document.body;
+  node === null ||
+  node === DOC.documentElement(document) ||
+  node === DOC.body(document);
 
 const scopesOf = (record: MutationRecord): (Node | null)[] => {
   const { target } = record;
@@ -902,7 +906,8 @@ const scopesOf = (record: MutationRecord): (Node | null)[] => {
 };
 
 const createOverlay = (shadow: ShadowRoot): Overlay => {
-  const scroller = document.scrollingElement ?? document.documentElement;
+  const scroller =
+    DOC.scrollingElement(document) ?? DOC.documentElement(document);
   const panelHost = shadow.host;
   const topRoot = div("position:fixed;inset:0;pointer-events:none;");
 
@@ -979,7 +984,8 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     let host = hosts.get(key);
 
     if (!host) {
-      const el = document.createElement(
+      const el = DOC.createElement(
+        document,
         fixed ? "pomitka-fixed" : "pomitka-page"
       );
 
@@ -1081,7 +1087,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     );
 
     clip.append(content);
-    const canvas = document.createElement("canvas");
+    const canvas = DOC.createElement(document, "canvas");
 
     canvas.style.cssText =
       kind === "scroller"
@@ -1138,7 +1144,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       container = layer.parent.content;
     } else if (layer.host) {
       if (!layer.host.el.isConnected) {
-        document.documentElement.append(layer.host.el);
+        DOC.documentElement(document).append(layer.host.el);
       }
 
       container = layer.host.inner;
@@ -1370,7 +1376,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   };
 
   const invalidateUnder = (node: Node) => {
-    if (node === document.documentElement || node === document.body) {
+    if (node === DOC.documentElement(document) || node === DOC.body(document)) {
       invalidateAll();
 
       return;
@@ -1720,7 +1726,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     const height =
       parent.clientHeight - padTop - (leadingNumber(p.paddingBottom) || 0);
     const natural = naturalTop(el, r, inset);
-    const viewportWidth = document.documentElement.clientWidth;
+    const viewportWidth = DOC.documentElement(document).clientWidth;
     const minX = Math.max(
       -r.left,
       Math.min(0, extent.left - r.left) - STICKY_PAD
@@ -1862,7 +1868,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   const reattachHosts = () => {
     for (const host of hosts.values()) {
       if (host.users > 0 && !host.el.isConnected) {
-        document.documentElement.append(host.el);
+        DOC.documentElement(document).append(host.el);
       }
     }
   };
@@ -1989,7 +1995,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     const width =
       layer.kind === "scroller" && layer.source
         ? layer.source.clientWidth
-        : document.documentElement.clientWidth;
+        : DOC.documentElement(document).clientWidth;
 
     return { entries: list, layer, place, sticky: null, width };
   };
@@ -2487,7 +2493,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   };
 
   const onVisible = () => {
-    if (document.visibilityState === "visible") {
+    if (DOC.visibilityState(document) === "visible") {
       onLayout();
     }
   };
@@ -2553,50 +2559,51 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     }
   });
 
-  mutation.observe(document.documentElement, {
+  mutation.observe(DOC.documentElement(document), {
     attributeFilter: ["class", "style", "hidden", "open", "popover"],
     attributes: true,
     childList: true,
     subtree: true,
   });
 
-  let observedBody = document.body;
+  let observedBody = DOC.body(document);
   const bodySize = new ResizeObserver(onLayout);
 
   bodySize.observe(observedBody);
 
   const rebindBody = () => {
-    if (document.body === observedBody) {
+    if (DOC.body(document) === observedBody) {
       return;
     }
 
     bodySize.disconnect();
-    observedBody = document.body;
+    observedBody = DOC.body(document);
     bodySize.observe(observedBody);
   };
 
   get("page", "page", null, scroller, null, 0);
 
-  document.addEventListener("scroll", onScroll, {
+  DOC.addEventListener(document, "scroll", onScroll, {
     capture: true,
     passive: true,
   });
 
   window.addEventListener("resize", onLayout);
-  document.addEventListener("visibilitychange", onVisible);
-  document.addEventListener("transitionrun", onFollow, true);
-  document.addEventListener("animationstart", onFollow, true);
-  document.addEventListener("transitionend", onFollow, true);
-  document.addEventListener("toggle", onFollow, true);
-  document.addEventListener("load", onLoad, true);
+  DOC.addEventListener(document, "visibilitychange", onVisible);
+  DOC.addEventListener(document, "transitionrun", onFollow, true);
+  DOC.addEventListener(document, "animationstart", onFollow, true);
+  DOC.addEventListener(document, "transitionend", onFollow, true);
+  DOC.addEventListener(document, "toggle", onFollow, true);
+  DOC.addEventListener(document, "load", onLoad, true);
 
-  document.addEventListener(
+  DOC.addEventListener(
+    document,
     "contentvisibilityautostatechange",
     onRendered,
     true
   );
 
-  document.fonts.addEventListener("loadingdone", onLayout);
+  DOC.fonts(document).addEventListener("loadingdone", onLayout);
   bindDpr(onDpr);
 
   const bodyTimer = window.setInterval(rebindBody, 2000);
@@ -2610,22 +2617,23 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     cancelAnimationFrame(frame);
     window.clearTimeout(scrollTimer);
     window.clearInterval(bodyTimer);
-    document.removeEventListener("scroll", onScroll, true);
+    DOC.removeEventListener(document, "scroll", onScroll, true);
     window.removeEventListener("resize", onLayout);
-    document.removeEventListener("visibilitychange", onVisible);
-    document.removeEventListener("transitionrun", onFollow, true);
-    document.removeEventListener("animationstart", onFollow, true);
-    document.removeEventListener("transitionend", onFollow, true);
-    document.removeEventListener("toggle", onFollow, true);
-    document.removeEventListener("load", onLoad, true);
+    DOC.removeEventListener(document, "visibilitychange", onVisible);
+    DOC.removeEventListener(document, "transitionrun", onFollow, true);
+    DOC.removeEventListener(document, "animationstart", onFollow, true);
+    DOC.removeEventListener(document, "transitionend", onFollow, true);
+    DOC.removeEventListener(document, "toggle", onFollow, true);
+    DOC.removeEventListener(document, "load", onLoad, true);
 
-    document.removeEventListener(
+    DOC.removeEventListener(
+      document,
       "contentvisibilityautostatechange",
       onRendered,
       true
     );
 
-    document.fonts.removeEventListener("loadingdone", onLayout);
+    DOC.fonts(document).removeEventListener("loadingdone", onLayout);
     dprQuery?.removeEventListener("change", onDpr);
 
     for (const layer of layers.values()) {

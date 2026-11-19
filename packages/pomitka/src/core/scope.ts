@@ -1,3 +1,4 @@
+import { attrOf } from "./el";
 import { inEpoch, indexIn } from "./epoch";
 
 const WHITESPACE = /[\t\n\f\r ]+/u;
@@ -15,9 +16,7 @@ const ownedIn = (scope: ParentNode): Set<string> =>
     const owned = new Set<string>();
 
     for (const owner of scope.querySelectorAll("[aria-owns]")) {
-      for (const id of (owner.getAttribute("aria-owns") ?? "").split(
-        WHITESPACE
-      )) {
+      for (const id of (attrOf(owner, "aria-owns") ?? "").split(WHITESPACE)) {
         owned.add(id);
       }
     }

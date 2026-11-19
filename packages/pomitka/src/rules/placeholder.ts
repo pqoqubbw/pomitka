@@ -1,6 +1,7 @@
 import { contrastRatio, parseColor, toCss } from "../core/color";
 import type { ParsedColor } from "../core/color";
 import { isAriaHidden, isDisabled, isInvisible, isRendered } from "../core/dom";
+import { matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import type {
   Data,
@@ -89,7 +90,7 @@ const reasonsOf = (
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     !isField(el) ||
-    !el.matches(":placeholder-shown") ||
+    !matchesOf(el, ":placeholder-shown") ||
     isDisabled(el) ||
     !isRendered(el) ||
     isInvisible(el)

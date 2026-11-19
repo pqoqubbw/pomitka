@@ -1,4 +1,6 @@
+import { DOC } from "../core/doc";
 import { isAriaHidden, isInert, isInvisible, textOf } from "../core/dom";
+import { attrOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 
 type Box = { x: number; y: number; width: number; height: number };
@@ -33,7 +35,7 @@ const tagOf = (markup: string): string | null =>
 
 const query = (selector: string): Element | null => {
   try {
-    return document.querySelector(selector);
+    return DOC.querySelector(document, selector);
   } catch {
     return null;
   }
@@ -56,8 +58,8 @@ const byText = (tag: string, text: string): Element | null => {
     return null;
   }
 
-  const found = [...document.querySelectorAll(CSS.escape(tag))].filter((el) =>
-    sameText(el, text)
+  const found = [...DOC.querySelectorAll(document, CSS.escape(tag))].filter(
+    (el) => sameText(el, text)
   );
 
   return found.length === 1 ? (found[0] ?? null) : null;
@@ -88,7 +90,7 @@ const isTiny = (rect: DOMRect): boolean =>
   rect.width <= MIN_SIZE || rect.height <= MIN_SIZE;
 
 const isOutside = (rect: DOMRect): boolean => {
-  const root = document.documentElement;
+  const root = DOC.documentElement(document);
   const left = rect.left + scrollX;
   const top = rect.top + scrollY;
 
@@ -101,7 +103,7 @@ const isOutside = (rect: DOMRect): boolean => {
 };
 
 const clippedBy = (el: Element): boolean => {
-  for (let node = el.parentElement; node; node = node.parentElement) {
+  for (let node = parentOf(el); node; node = parentOf(node)) {
     const style = getComputedStyle(node);
 
     if (
@@ -138,13 +140,13 @@ const addedOf = (el: Element, probe: Probe): string | null => {
 
   if (
     TABINDEX_RULES.has(probe.rule) &&
-    el.getAttribute("tabindex") === "-1" &&
+    attrOf(el, "tabindex") === "-1" &&
     !TABINDEX_OFF.test(probe.markup)
   ) {
     return 'tabindex="-1"';
   }
 
-  const role = el.getAttribute("role")?.trim().toLowerCase();
+  const role = attrOf(el, "role")?.trim().toLowerCase();
 
   return !ROLE_FIXES.has(probe.rule) &&
     (role === "none" || role === "presentation") &&

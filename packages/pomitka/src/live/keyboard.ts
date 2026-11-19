@@ -1,3 +1,5 @@
+import { DOC } from "../core/doc";
+import { matchesOf } from "../core/el";
 import { NATIVE_PROMISE } from "../core/native";
 
 type FocusListener = (el: Element) => void;
@@ -34,20 +36,20 @@ const onKeyboardFocus = (
   const onFocus = (event: FocusEvent): void => {
     const el = focusTarget(event);
 
-    if (keyboard && el && !isOwn(el) && el.matches(":focus-visible")) {
+    if (keyboard && el && !isOwn(el) && matchesOf(el, ":focus-visible")) {
       listener(el);
     }
   };
 
-  document.addEventListener("keydown", onKey, true);
-  document.addEventListener("pointerdown", onPointer, true);
-  document.addEventListener(type, onFocus, true);
+  DOC.addEventListener(document, "keydown", onKey, true);
+  DOC.addEventListener(document, "pointerdown", onPointer, true);
+  DOC.addEventListener(document, type, onFocus, true);
 
   return {
     stop: () => {
-      document.removeEventListener("keydown", onKey, true);
-      document.removeEventListener("pointerdown", onPointer, true);
-      document.removeEventListener(type, onFocus, true);
+      DOC.removeEventListener(document, "keydown", onKey, true);
+      DOC.removeEventListener(document, "pointerdown", onPointer, true);
+      DOC.removeEventListener(document, type, onFocus, true);
     },
   };
 };
@@ -62,14 +64,14 @@ const countInput = (): InputCounter => {
   };
 
   for (const name of INPUT_EVENTS) {
-    document.addEventListener(name, onInput, true);
+    DOC.addEventListener(document, name, onInput, true);
   }
 
   return {
     count: () => total,
     stop: () => {
       for (const name of INPUT_EVENTS) {
-        document.removeEventListener(name, onInput, true);
+        DOC.removeEventListener(document, name, onInput, true);
       }
     },
   };

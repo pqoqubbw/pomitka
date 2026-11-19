@@ -61,6 +61,17 @@ export default defineConfig({
       rules: { "eslint/no-await-in-loop": "off", "promise/avoid-new": "off" },
     },
     {
+      files: [
+        "packages/pomitka/src/core/doc.ts",
+        "packages/pomitka/src/core/el.ts",
+      ],
+      rules: {
+        "typescript/no-unnecessary-type-parameters": "off",
+        "typescript/no-unsafe-type-assertion": "off",
+        "typescript/unbound-method": "off",
+      },
+    },
+    {
       files: ["packages/pomitka/src/live/hot.ts"],
       rules: {
         "eslint/prefer-destructuring": "off",
