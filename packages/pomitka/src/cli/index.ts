@@ -812,7 +812,7 @@ const runLogin = async (
   return EXIT_CLEAN;
 };
 
-const LIVE_WAIT_S = 8;
+const LIVE_WAIT_S = 15;
 const AFTER_WAIT_S = 20;
 
 const livePort = (): number => {
@@ -966,7 +966,7 @@ const runNow = async (
         : {
             details: [
               `open the app${origins[0] === undefined ? "" : ` at ${origins[0]}`} in a browser with <Pomitka /> or start() mounted`,
-              "a tab connects when it loads or gets focus",
+              "click into the tab once; after its first connection pomitka finds it by itself",
               "for pages nobody has open, use pomitka check",
             ],
             headline: "can't find a browser tab running pomitka.",

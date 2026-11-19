@@ -9,6 +9,7 @@ const STORE_KEY = "pomitka:live";
 const TAB_KEY = "pomitka:tab";
 const MISS_KEY = "pomitka:live-miss";
 const MISS_MS = 30_000;
+const AWAY_STEPS_S = [3, 6, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 105, 120];
 const NONCE_BYTES = 16;
 const HEX = 16;
 const PAD = 2;
@@ -180,6 +181,16 @@ const connectBridge = (
     tried: false,
   };
 
+  const away: { timers: ReturnType<typeof setTimeout>[] } = { timers: [] };
+
+  const stayHome = (): void => {
+    for (const timer of away.timers) {
+      clearTimeout(timer);
+    }
+
+    away.timers = [];
+  };
+
   const send = (message: unknown): void => {
     if (state.ready && state.socket?.readyState === WebSocket.OPEN) {
       state.socket.send(JSON.stringify(message));
@@ -287,6 +298,7 @@ const connectBridge = (
       );
     } else if (message.t === "ready") {
       state.ready = true;
+      stayHome();
       sendFocus();
       sendState();
     } else if (message.t === "refresh") {
@@ -294,13 +306,13 @@ const connectBridge = (
     }
   };
 
-  const connect = (): void => {
+  const connect = (force = false): void => {
     if (
       state.stopped ||
       state.refused ||
       state.socket !== null ||
       state.settledSeq < 0 ||
-      missedRecently()
+      (!force && missedRecently())
     ) {
       return;
     }
@@ -349,11 +361,30 @@ const connectBridge = (
   };
 
   const onFocus = (): void => {
+    if (document.visibilityState === "visible" && document.hasFocus()) {
+      stayHome();
+    }
+
     if (state.socket === null) {
       connect();
     } else {
       sendFocus();
     }
+  };
+
+  const onBlur = (): void => {
+    sendFocus();
+    stayHome();
+
+    if (state.socket !== null || pairingOf() === null) {
+      return;
+    }
+
+    away.timers = AWAY_STEPS_S.map((seconds) =>
+      setTimeout(() => {
+        connect(true);
+      }, seconds * 1000)
+    );
   };
 
   const listeners: { off: () => void } = { off: NOTHING };
@@ -362,8 +393,9 @@ const connectBridge = (
     state.stopped = true;
     listeners.off();
     globalThis.removeEventListener("focus", onFocus);
-    globalThis.removeEventListener("blur", sendFocus);
+    globalThis.removeEventListener("blur", onBlur);
     document.removeEventListener("visibilitychange", onFocus);
+    stayHome();
     state.socket?.close();
   };
 
@@ -383,7 +415,7 @@ const connectBridge = (
   });
 
   globalThis.addEventListener("focus", onFocus);
-  globalThis.addEventListener("blur", sendFocus);
+  globalThis.addEventListener("blur", onBlur);
   document.addEventListener("visibilitychange", onFocus);
 
   return stop;

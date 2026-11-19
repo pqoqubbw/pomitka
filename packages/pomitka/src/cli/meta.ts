@@ -64,7 +64,7 @@ const FLAGS: readonly Flag[] = [
     value: "rev",
   },
   {
-    help: "seconds to wait (default 8, 20 with --after)",
+    help: "seconds to wait (default 15, 20 with --after)",
     name: "--timeout",
     value: "s",
   },

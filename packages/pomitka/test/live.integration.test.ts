@@ -162,6 +162,10 @@ describe("pomitka now", () => {
       squatter.on("upgrade", (request, socket) => {
         held.add(socket);
 
+        socket.on("error", () => {
+          socket.destroy();
+        });
+
         socket.write(
           `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acceptOf(String(request.headers["sec-websocket-key"]))}\r\n\r\n`
         );
@@ -207,12 +211,21 @@ describe("pomitka now", () => {
         });
       });
 
+      await page.reload();
+
+      await page.evaluate(() => {
+        globalThis.dispatchEvent(new Event("blur"));
+      });
+
+      const away = await runCli(["now", "--json"]);
+
       expect({
         after: [
           after.exit,
           after.live.diff?.fixed.length,
           after.reports[0]?.issues.length,
         ],
+        away: [away.code, away.stdout.includes('"rev"')],
         before: [
           first.code,
           before.live.tab.url,
@@ -232,6 +245,7 @@ describe("pomitka now", () => {
         ],
       }).toStrictEqual({
         after: [0, 1, 0],
+        away: [1, true],
         before: [1, state.url, ["name #save"]],
         empty: [2, true],
         squatter: [true, false],
