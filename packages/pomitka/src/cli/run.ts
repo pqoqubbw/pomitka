@@ -34,6 +34,10 @@ type AuditOptions = {
 };
 
 const IIFE_URL = new URL("pomitka.iife.js", import.meta.url);
+const CHAIN_URL = new URL("pomitka.chain.iife.js", import.meta.url);
+const WORLD = "pomitka";
+const CHAIN_NAME = /^[A-Za-z_$][\w$.]{0,79}$/u;
+const CHAIN_MAX = 2;
 
 const RETRY_MS = 60_000;
 const RETRY_STEP_MS = 500;
@@ -164,11 +168,15 @@ const isProbe = (value: unknown): value is Probe =>
   typeof value.kind === "string" &&
   typeof value.text === "string";
 
-const scriptOf = (level: Level): string => {
+type Scripts = { page: string; chain: string };
+
+const scriptOf = (level: Level): Scripts => {
   let source = "";
+  let chain = "";
 
   try {
     source = readFileSync(IIFE_URL, "utf-8");
+    chain = readFileSync(CHAIN_URL, "utf-8");
   } catch {
     throw failWith({
       details: [
@@ -180,8 +188,24 @@ const scriptOf = (level: Level): string => {
     });
   }
 
-  return `globalThis.__POMITKA__ = ${JSON.stringify({ cli: true, force: true, level, overlay: false })};\n${source}`;
+  return {
+    chain,
+    page: `globalThis.__POMITKA__ = ${JSON.stringify({ cli: true, force: true, level, overlay: false })};\n${source}`,
+  };
 };
+
+const chainScript = (chain: string, selectors: readonly string[]): string =>
+  `(() => { ${chain}; return pomitkaChain.chains(${JSON.stringify(selectors)}); })()`;
+
+const cleanChain = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value
+        .filter(
+          (name): name is string =>
+            typeof name === "string" && CHAIN_NAME.test(name)
+        )
+        .slice(0, CHAIN_MAX)
+    : [];
 
 const thrownText = (details: Record<string, unknown>): string => {
   const { exception, text } = details;
@@ -358,7 +382,22 @@ const navigate = async (
   }
 };
 
-type FrameContext = { sessionId: string; contextId: number; frameId: string };
+type World = "main" | "pomitka";
+
+const worldOf = (isDefault: unknown, name: unknown): World | null => {
+  if (isDefault === true) {
+    return "main";
+  }
+
+  return name === WORLD ? "pomitka" : null;
+};
+
+type FrameContext = {
+  sessionId: string;
+  contextId: number;
+  frameId: string;
+  world: World;
+};
 
 type Frames = {
   contexts: () => FrameContext[];
@@ -386,7 +425,11 @@ const frameTracker = (
       .catch(ignore);
 
     await cdp
-      .send("Page.addScriptToEvaluateOnNewDocument", { source: script }, child)
+      .send(
+        "Page.addScriptToEvaluateOnNewDocument",
+        { source: script, worldName: WORLD },
+        child
+      )
       .catch(ignore);
 
     await cdp.send("Runtime.enable", {}, child).catch(ignore);
@@ -411,16 +454,22 @@ const frameTracker = (
       const { context } = params;
 
       if (
-        isRecord(context) &&
-        typeof context.id === "number" &&
-        isRecord(context.auxData) &&
-        context.auxData.isDefault === true &&
-        typeof context.auxData.frameId === "string"
+        !isRecord(context) ||
+        typeof context.id !== "number" ||
+        !isRecord(context.auxData) ||
+        typeof context.auxData.frameId !== "string"
       ) {
+        return;
+      }
+
+      const world = worldOf(context.auxData.isDefault, context.name);
+
+      if (world !== null) {
         contexts.set(`${from}:${context.id}`, {
           contextId: context.id,
           frameId: context.auxData.frameId,
           sessionId: from,
+          world,
         });
       }
     }),
@@ -524,9 +573,56 @@ const frameKeyOf = (url: string): string => {
   }
 };
 
+const latestContext = (
+  all: readonly FrameContext[],
+  frameId: string,
+  world: World,
+  sessionId: string
+): FrameContext | undefined =>
+  all.findLast(
+    (context) =>
+      context.frameId === frameId &&
+      context.world === world &&
+      context.sessionId === sessionId
+  );
+
+const withChains = async (
+  session: Session,
+  report: Report,
+  chain: string,
+  main: FrameContext | undefined
+): Promise<Report> => {
+  if (main === undefined || report.issues.length === 0) {
+    return report;
+  }
+
+  try {
+    const value = await evaluate(
+      { ...session, sessionId: main.sessionId },
+      chainScript(
+        chain,
+        report.issues.map((issue) => issue.selector)
+      ),
+      main.contextId
+    );
+    const list: unknown[] = Array.isArray(value) ? value : [];
+
+    return {
+      ...report,
+      issues: report.issues.map((issue, index) => ({
+        ...issue,
+        component: cleanChain(list[index]),
+      })),
+    };
+  } catch {
+    return report;
+  }
+};
+
 const scanFrames = async (
   session: Session,
-  frames: readonly FrameContext[]
+  frames: readonly FrameContext[],
+  chain: string
 ): Promise<FrameScan[]> => {
   const order = await treeOrder(session);
 
@@ -536,15 +632,31 @@ const scanFrames = async (
     return index === -1 ? order.length : index;
   };
 
-  const sorted = frames.toSorted((a, b) => rank(a) - rank(b));
+  const sorted = frames
+    .filter((frame) => frame.world === WORLD)
+    .toSorted((a, b) => rank(a) - rank(b));
   const results = await Promise.all(
     sorted.map(async (frame) => {
       try {
-        return await evaluate(
+        const value = await evaluate(
           { ...session, sessionId: frame.sessionId },
           FRAME_SCAN,
           frame.contextId
         );
+
+        if (!isRecord(value) || !isReport(value.report)) {
+          return null;
+        }
+
+        return {
+          report: await withChains(
+            session,
+            value.report,
+            chain,
+            latestContext(frames, frame.frameId, "main", frame.sessionId)
+          ),
+          settled: value.settled === true,
+        };
       } catch {
         return null;
       }
@@ -553,11 +665,7 @@ const scanFrames = async (
   const seen = new Map<string, number>();
 
   return results
-    .flatMap((value) =>
-      isRecord(value) && isReport(value.report)
-        ? [{ report: value.report, settled: value.settled === true }]
-        : []
-    )
+    .flatMap((value) => (value === null ? [] : [value]))
     .slice(0, MAX_FRAMES)
     .map((scan) => {
       const base = frameKeyOf(scan.report.url);
@@ -692,7 +800,7 @@ const prepareTab = async (
 
   await cdp.send(
     "Page.addScriptToEvaluateOnNewDocument",
-    { source: script },
+    { source: script, worldName: WORLD },
     sessionId
   );
 };
@@ -700,9 +808,10 @@ const prepareTab = async (
 const auditUrl = async (
   cdp: CdpClient,
   url: string,
-  script: string,
+  scripts: Scripts,
   options: AuditOptions
 ): Promise<Run> => {
+  const script = scripts.page;
   const label = options.label(url);
   const phase = options.phase ?? ignore;
   const probes = options.probes?.get(url) ?? [];
@@ -728,7 +837,19 @@ const auditUrl = async (
 
     await sleep(OVERLAY_DELAY_MS);
 
-    const probe = await evaluate(session, PROBE);
+    const main = await mainFrameOf(session);
+    const own = latestContext(frames.contexts(), main, WORLD, sessionId);
+
+    if (own === undefined) {
+      throw failWith({
+        debug: "no isolated world context for the main frame",
+        details: ["chrome may lack popover support"],
+        headline: `couldn't start pomitka on ${label}`,
+        reason: "page_error",
+      });
+    }
+
+    const probe = await evaluate(session, PROBE, own.contextId);
 
     if (isProbe(probe)) {
       throw failWith({
@@ -748,7 +869,7 @@ const auditUrl = async (
     phase("scrolling", url);
 
     const started = performance.now();
-    const scanned = await evaluate(session, SCAN);
+    const scanned = await evaluate(session, SCAN, own.contextId);
     const seconds = Math.round((performance.now() - started) / MS_PER_SECOND);
 
     if (!isRecord(scanned) || !isReport(scanned.report)) {
@@ -763,11 +884,20 @@ const auditUrl = async (
     }
 
     const hidden =
-      probes.length === 0 ? [] : await evaluate(session, guardScript(probes));
-    const main = await mainFrameOf(session);
+      probes.length === 0
+        ? []
+        : await evaluate(session, guardScript(probes), own.contextId);
+    const all = frames.contexts();
     const children = await scanFrames(
       session,
-      frames.contexts().filter((frame) => frame.frameId !== main)
+      all.filter((frame) => frame.frameId !== main),
+      scripts.chain
+    );
+    const report = await withChains(
+      session,
+      scanned.report,
+      scripts.chain,
+      latestContext(all, main, "main", sessionId)
     );
 
     return {
@@ -776,7 +906,7 @@ const auditUrl = async (
       hidden: Array.isArray(hidden)
         ? hidden.filter((item) => isHiding(item))
         : [],
-      report: mergeFrames(scanned.report, children),
+      report: mergeFrames(report, children),
       seconds,
       url,
     };
@@ -795,14 +925,14 @@ const auditAll = async (
   urls: readonly string[],
   options: AuditOptions
 ): Promise<Run[]> => {
-  const script = scriptOf(options.level);
+  const scripts = scriptOf(options.level);
   const runs: Run[] = [];
 
   for (const url of urls) {
     options.phase?.("loading", url);
 
     try {
-      runs.push(await auditUrl(cdp, url, script, options));
+      runs.push(await auditUrl(cdp, url, scripts, options));
     } catch (error) {
       runs.push({
         complete: false,

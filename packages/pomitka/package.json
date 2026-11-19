@@ -46,7 +46,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "tsdown && node ../../scripts/ascii.ts dist/pomitka.iife.js",
+    "build": "tsdown && node ../../scripts/ascii.ts dist/pomitka.iife.js dist/pomitka.chain.iife.js",
     "type": "tsc -p tsconfig.json"
   },
   "devDependencies": {

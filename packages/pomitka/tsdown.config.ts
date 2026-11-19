@@ -23,6 +23,13 @@ const config = defineConfig([
     platform: "browser",
   },
   {
+    entry: { "pomitka.chain": "src/hosts/chain.ts" },
+    format: "iife",
+    globalName: "pomitkaChain",
+    minify: true,
+    platform: "browser",
+  },
+  {
     banner: "#!/usr/bin/env node",
     clean: false,
     dts: false,
