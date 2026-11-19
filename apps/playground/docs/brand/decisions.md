@@ -41,6 +41,9 @@ This record outranks the exploration method. Each entry gives the rule, James's 
 ## The wordmark's construction (2026-11-19)
 
 - **The o and the a share one true circle.** The a's bowl is the same circle as the o, set tangent to its stem. James: "lets make the a at the end, the circle in the ao geometric".
+- **The wordmark sits on a grid (2026-11-19).** Every item shares its heights, and the k's top aligns with the P's top on the cap line. James: "we need to align the word mark to a grid and align the items in height etc, also hte t top will cut halfway of the dot on i , and the k should align top of the P. Again this needs pixel perfection, and critical creative exploration". The master is `wordmark/grid.py`:
+  - stroke 40, x-height 150, cap height 210
+  - the t's top at the dot's centre
 - **The letters exist separately.** The wordmark is eight separate letters (P, o, m, i, dot, t, k, a), and the overlaps come from placement. James: "we should have the alphabelts individually, then overlap the ones that need overlaps". The geometry is in `wordmark/build.py`, and the Paper artboard is "W00 baseline, vector".
 
 ## Picks

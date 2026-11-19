@@ -1,5 +1,28 @@
 # The wordmark, letter by letter
 
+## The master: `grid.py` (on the grid)
+
+`grid.py` is the master. It sets the wordmark on a unit grid where every edge sits on a whole unit. The y axis grows downwards: the cap line is y=0 and the baseline is y=210. It writes `grid.json` and `pomitka-grid.svg`.
+
+| Metric | Value |
+| --- | --- |
+| stroke | 40 |
+| x-height | 150, from y=60 to y=210 |
+| cap height | 210 |
+| dot | 50 across, its top at y=-10 and its centre at y=15 |
+| t | its top at y=15, the dot's centre |
+| k | its top on the cap line, with the P |
+| o and a | one circle, 150 across (radius 75, counter radius 35). The rounds sit exactly on the lines, with no overshoot. |
+| P | bowl 140 tall (radius 70); overlaps the o by 20 |
+| spacing | o to m 10, m to i 10 |
+| t's crossbar | overlaps the i by 10 and meets the k's stem at x=670 |
+| t's foot | radius 50, also meeting the k's stem |
+| a | its counter's right edge is its stem's left edge |
+
+The Paper artboard is "W01 on the grid", drawn at 1 unit = 1 px.
+
+## The first rebuild: `build.py`
+
 `build.py` rebuilds James's baseline "Pomitka" from geometric parts. Each letter is its own shape: P, o, m, i, the dot, t, k and a. The overlaps come from where each letter sits. All values are in the traced image's 4x pixel space.
 
 - **Stroke:** 170.
