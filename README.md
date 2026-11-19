@@ -101,8 +101,9 @@ npx pomitka verify
 - `check [url...]` checks pages and writes `.pomitka/last.json`. With no arguments it reads `base` and `routes` from `pomitka.config.json`. A path like `/pricing` joins the configured `base`.
 - `verify` reruns the last check and lists what is fixed, still there, new or unstable. A finding that went away because its element was hidden (with `aria-hidden`, `display: none`, `opacity: 0` and so on) is not fixed, and both commands keep failing until the hiding is undone.
 - `init` sets up the project. It asks before it writes. Without a terminal it needs `--yes`.
+- `login [url]` opens a Chrome window for a sign-in you do by hand (SSO, 2FA) and keeps the session in your user cache, outside the repo. `logout` deletes it.
 
-Useful flags: `--level aaa`, `--all` to list review findings too, `--limit n` for lines per URL, `--scheme dark`, `--json` and `--format github` for GitHub Actions annotations. `pomitka <command> --help` shows the rest.
+Useful flags: `--level aaa`, `--all` to list review findings too, `--storage-state file` to sign in, `--limit n` for lines per URL, `--scheme dark`, `--json` and `--format github` for GitHub Actions annotations. `pomitka <command> --help` shows the rest.
 
 `--json` prints one document with schema `pomitka/1`. Changes to the schema are additive.
 
@@ -117,9 +118,32 @@ Useful flags: `--level aaa`, `--all` to list review findings too, `--limit n` fo
 
 One URL failing never stops the others. The CLI uses Chrome or Chromium installed on the machine, or the one in `CHROME_PATH`.
 
+### Pages behind a sign-in
+
+A page that sends the browser to a sign-in fails with `reason: "auth_required"` and exit 2, so a sign-in page is never reported as the page you asked for. To check it signed in, pass a [Playwright storage state](https://playwright.dev/docs/auth):
+
+```sh
+npx pomitka check --storage-state playwright/.auth/user.json /dashboard
+node login.mjs | npx pomitka check --storage-state - /dashboard
+```
+
+The session goes only to localhost and to full URLs on the command line, or to hosts listed in `POMITKA_AUTH_ORIGINS`. Chrome keeps it in memory, and pomitka never writes it to disk or prints it. Extra headers come from `POMITKA_HEADERS` (a JSON object). On `*.vercel.app`, `VERCEL_AUTOMATION_BYPASS_SECRET` is sent as Vercel's bypass header to that host only.
+
+In GitHub Actions:
+
+```yaml
+- run: node e2e/login.mjs | npx pomitka check --storage-state - ${{ steps.deploy.outputs.url }}/dashboard
+  env:
+    TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
+    TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
+    VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+```
+
+pomitka refuses a session under `pull_request_target`, where code from the pull request could read it.
+
 ### With coding agents
 
-`init` writes a skill to `.claude/skills/pomitka/SKILL.md`. It teaches an agent the loop: run `check`, fix the source, run `verify`, repeat. It also rules out the tricks that only hide a problem. The CLI detects common agents from their environment variables and switches to plain, non-interactive output.
+`init` adds a short block to `AGENTS.md` (and to `CLAUDE.md` when it doesn't import `AGENTS.md`) and writes the skill to `.claude/skills/pomitka/` and `.agents/skills/pomitka/`, which covers Claude Code, Cursor, Codex, Gemini CLI, Copilot and Windsurf. The skill teaches an agent the loop: run `check`, fix the source, run `verify`, repeat. It also rules out the tricks that only hide a problem. The CLI detects common agents from their environment variables and switches to plain, non-interactive output.
 
 ## Rules
 

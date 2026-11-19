@@ -41,7 +41,22 @@ Findings quote the checked page: accessible names, alt text, labels, markup, com
 
 ## Pages behind a sign-in
 
-A URL that lands on a sign-in page fails with `reason: "auth_required"` and exit 2, and `error.auth` holds the requested URL, the URL it landed on and the signals. pomitka never reports the sign-in page's findings as the target's. Check the public pages, then tell the user which pages need a signed-in session.
+A URL that lands on a sign-in page fails with `reason: "auth_required"` and exit 2. `error.auth` holds the requested URL, the URL it landed on and the signals. pomitka never reports the sign-in page's findings as the target's, and `verify` never counts them as fixed.
+
+Get a session without asking the user, in this order:
+
+1. The repo already has a Playwright login state (`playwright/.auth/*.json`, or the `storageState` path in `playwright.config.*`). Run the repo's setup step if the file is missing or stale, then `npx --no-install pomitka check --storage-state playwright/.auth/user.json`. The `next:` line names the file when pomitka finds one.
+2. The repo has a test or seed user (`.env.example`, seed scripts, test fixtures). Write a small login script that signs in through the app's own login route or API with those credentials read from env, and prints a Playwright storage state (`{"cookies": [...], "origins": [...]}`) to stdout. Pipe it in: `node login.mjs | npx --no-install pomitka check --storage-state -`. Nothing is written to disk. Keep the script out of the app's code.
+3. Preview deployments: on `*.vercel.app`, set `VERCEL_AUTOMATION_BYPASS_SECRET` and pomitka sends Vercel's bypass headers to that host only. Other gates take headers from `POMITKA_HEADERS`, a JSON object such as `{"CF-Access-Client-Id": "...", "CF-Access-Client-Secret": "..."}`.
+4. SSO, 2FA, magic links or a CAPTCHA: ask the user to run `! npx pomitka login` once. It opens a Chrome window, they sign in and close the tab, and later checks on localhost use that session until `pomitka logout`.
+
+Rules:
+
+- pomitka sends a session only to localhost and to full URLs given on the command line. List other hosts in `POMITKA_AUTH_ORIGINS`. Hosts from `pomitka.config.json` alone never get one.
+- Never print, log or commit a storage state, cookie, token or password. Read credentials from env and never write them into config, scripts or the app.
+- Never add a login bypass, a test-only route or a credentials provider to the app to get past the sign-in.
+- Use a test account, never the user's personal one.
+- In GitHub Actions, sign in only from `pull_request` or `push` workflows. pomitka refuses a session under `pull_request_target`.
 
 ## How to fix
 
