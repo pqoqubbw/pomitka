@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
+import { sealed } from "./dom";
 import { drawIcon } from "./icons";
 import type { Icon } from "./icons";
 import { colorOf, wideScreen } from "./palette";
@@ -1233,9 +1234,11 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
       el.className = REPLAY_BLOCK;
 
-      el.style.cssText = fixed
-        ? `position:fixed;inset:0;width:100vw;height:100vh;margin:0;padding:0;border:0;pointer-events:none;z-index:${z};contain:strict;`
-        : `position:absolute;left:0;top:0;width:0;height:0;margin:0;padding:0;border:0;overflow:visible;pointer-events:none;z-index:${z};`;
+      el.style.cssText = sealed(
+        fixed
+          ? `display:block;position:fixed;inset:0;width:100vw;height:100vh;margin:0;padding:0;border:0;pointer-events:none;z-index:${z};contain:strict;`
+          : `display:block;position:absolute;left:0;top:0;width:0;height:0;margin:0;padding:0;border:0;overflow:visible;pointer-events:none;z-index:${z};`
+      );
 
       const inner = div("position:absolute;left:0;top:0;");
 
@@ -3214,5 +3217,5 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   };
 };
 
-export type { ChipSpec, Look, Overlay, Shown, Stats };
+export type { ChipSpec, Overlay, Shown };
 export { createOverlay };

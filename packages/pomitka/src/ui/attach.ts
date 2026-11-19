@@ -6,7 +6,7 @@ import type { Change, Issue } from "../types";
 import { precedes } from "../watch/store";
 import { CATEGORIES, byTier, categoryOf, chipOf } from "./category";
 import type { Category } from "./category";
-import { h } from "./dom";
+import { h, sealed } from "./dom";
 import { loadFonts } from "./fonts";
 import { createOverlay } from "./overlay";
 import type { ChipSpec, Shown } from "./overlay";
@@ -29,8 +29,9 @@ const byKey = (a: Issue, b: Issue): number => (a.key < b.key ? -1 : 1);
 const byPosition = (a: Group, b: Group): number =>
   precedes(a.worst, b.worst) ? -1 : 1;
 
-const HOST_STYLE =
-  "position:fixed !important;inset:0 !important;width:100vw !important;height:100vh !important;max-width:none !important;max-height:none !important;margin:0 !important;padding:0 !important;border:0 !important;background:transparent !important;overflow:visible !important;pointer-events:none !important;color-scheme:light dark !important;";
+const HOST_STYLE = sealed(
+  "display:block;position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;color-scheme:light dark;"
+);
 
 const isOwnTarget = (target: EventTarget | null): boolean =>
   target instanceof Element && tagOf(target).startsWith(OWN_PREFIX);
@@ -560,5 +561,4 @@ const attachOverlay = (
   return detach;
 };
 
-export type { AttachOptions };
 export { attachOverlay };

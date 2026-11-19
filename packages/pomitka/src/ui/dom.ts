@@ -30,5 +30,12 @@ const h = <K extends keyof HTMLElementTagNameMap>(
   return node;
 };
 
-export type { Attrs, Child };
-export { h };
+const sealed = (css: string): string =>
+  `all:initial !important;direction:ltr !important;unicode-bidi:normal !important;${css
+    .split(";")
+    .filter((rule) => rule.trim() !== "")
+    .map((rule) => `${rule.replace("!important", "").trim()} !important;`)
+    .join("")}`;
+
+export type { Attrs };
+export { h, sealed };
