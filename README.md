@@ -62,11 +62,19 @@ A script tag works too. `pomitka/global` is a self-contained build that reads `d
 
 `start()` runs only on local pages: `localhost`, `*.localhost`, `*.local`, private IP addresses and `file:`. Pass `{ force: true }` to run it elsewhere. It mounts the overlay, remembers the chosen level in `localStorage`, and exposes the instance as `globalThis.pomitka` for the console.
 
+### On the page
+
+Each problem gets a 1px ring 2px off the element and a chip with what was measured. Red means a certain failure, grey means a person should check. Click a chip, or Alt+click any element, to open its card: the measured value, the fix, the WCAG criterion with a link to its Understanding page, and a prompt to copy for an agent.
+
+The bar in the bottom right counts what to fix. Click the number to see the problems grouped by rule. Hover a place to mark it on the page, click it to scroll there and open its card. The gear opens settings: the WCAG level, rings on or off, rule categories to hide from view, CLI commands to copy for agents, and a way to hide pomitka until the next reload. The theme, the rings switch and hidden categories are remembered per site.
+
+The UI lives in a shadow root, so the app's class names and CSS rules don't reach it. It brings its own subset of Inter and Paper Mono, about 30 KB, and only in development.
+
 Options for `start()` and `<Pomitka />`:
 
 | option | default | what it does |
 | --- | --- | --- |
-| `level` | `"aa"` | `"aa"` or `"aaa"` |
+| `level` | `"aa"` | `"aa"` or `"aaa"`; set in code, it locks the level in settings |
 | `root` | `document.body` | check only this subtree |
 | `ignore` | `[]` | more CSS selectors to skip, on top of `data-pomitka-ignore` |
 | `rules` | all rules | the rules to run |
@@ -282,4 +290,4 @@ Node 22.12 or newer. To add a rule, create `packages/pomitka/src/rules/<id>.ts`,
 
 ## License
 
-MIT
+MIT. The embedded Inter and Paper Mono subsets are under the SIL Open Font License 1.1; the licence texts ship in `fonts/`.
