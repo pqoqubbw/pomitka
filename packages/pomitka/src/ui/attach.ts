@@ -29,7 +29,10 @@ const HOST_STYLE =
 const isOwnTarget = (target: EventTarget | null): boolean =>
   target instanceof Element && tagOf(target).startsWith(OWN_PREFIX);
 
-const mountHost = (mark: string): { host: HTMLElement; shadow: ShadowRoot } => {
+const mountHost = (
+  mark: string,
+  mode: ShadowRootMode
+): { host: HTMLElement; shadow: ShadowRoot } => {
   const host = DOC.createElement(document, "pomitka-root");
 
   host.className = REPLAY_BLOCK;
@@ -37,7 +40,7 @@ const mountHost = (mark: string): { host: HTMLElement; shadow: ShadowRoot } => {
   host.setAttribute("popover", "manual");
   host.style.cssText = HOST_STYLE;
 
-  const shadow = host.attachShadow({ mode: "open" });
+  const shadow = host.attachShadow({ mode });
 
   DOC.documentElement(document).append(host);
   host.showPopover();
@@ -45,8 +48,16 @@ const mountHost = (mark: string): { host: HTMLElement; shadow: ShadowRoot } => {
   return { host, shadow };
 };
 
-const attachOverlay = (instance: Instance): (() => void) => {
-  const { host, shadow } = mountHost(`${instance.id}@${instance.version}`);
+type AttachOptions = { closed?: boolean };
+
+const attachOverlay = (
+  instance: Instance,
+  options: AttachOptions = {}
+): (() => void) => {
+  const { host, shadow } = mountHost(
+    `${instance.id}@${instance.version}`,
+    options.closed === true ? "closed" : "open"
+  );
   let remounts: number[] = [];
   const overlay = createOverlay(shadow);
   const fresh = new Set<string>();
@@ -372,4 +383,5 @@ const attachOverlay = (instance: Instance): (() => void) => {
   return detach;
 };
 
+export type { AttachOptions };
 export { attachOverlay };

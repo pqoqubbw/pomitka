@@ -1,4 +1,3 @@
-import { DOC } from "./core/doc";
 import { isLocalPage } from "./core/local";
 import { ownOf } from "./core/own";
 import { createPomitka } from "./instance";
@@ -18,8 +17,6 @@ type StartOptions = PomitkaOptions & {
 
 const LEVEL_KEY = "pomitka:level";
 const DEFAULT_ID = "default";
-const SUMMARY_EVENT = "pomitka:summary";
-const REQUEST_EVENT = "pomitka:request";
 
 const SCOPE: typeof globalThis & { pomitka?: Instance } = globalThis;
 
@@ -85,39 +82,11 @@ const start = (given: StartOptions = {}): Instance => {
     attachOverlay(instance);
   }
 
-  let summary = "";
-
-  const announce = (): void => {
-    if (summary !== "") {
-      DOC.dispatchEvent(
-        document,
-        new CustomEvent(SUMMARY_EVENT, { detail: summary })
-      );
-    }
-  };
-
-  DOC.addEventListener(document, REQUEST_EVENT, announce);
-
   instance.subscribe((event) => {
-    if (event.type === "pass" || event.type === "settled") {
-      summary = JSON.stringify({
-        ...event.counts,
-        checking: event.type === "pass" && event.stats.checking,
-        id: instance.id,
-        level: instance.level(),
-        settled: event.type === "settled",
-        version: instance.version,
-      });
-
-      announce();
-    } else if (event.type === "level") {
+    if (event.type === "level") {
       storeLevel(event.level);
-    } else if (event.type === "destroy") {
-      DOC.removeEventListener(document, REQUEST_EVENT, announce);
-
-      if (SCOPE.pomitka === instance) {
-        delete SCOPE.pomitka;
-      }
+    } else if (event.type === "destroy" && SCOPE.pomitka === instance) {
+      delete SCOPE.pomitka;
     }
   });
 

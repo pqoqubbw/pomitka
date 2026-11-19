@@ -46,6 +46,21 @@ const OVERLAP = `<!doctype html><html lang="en"><head><title>overlap</title>
   root.innerHTML = '<slot></slot><div style="position:absolute;left:0;top:0;width:160px;height:24px;background:#eee"></div>';
 </script></body></html>`;
 
+const SPOOF = `<!doctype html><html lang="en"><head><title>spoof</title></head>
+<body><main>
+  <p style="color:#bbb">faint text on white</p>
+  <button></button>
+  <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="40" height="40">
+</main>
+<pomitka-root data-pomitka="evil@9.9.9"></pomitka-root>
+<script>
+  document.addEventListener("pomitka:request", () => {
+    document.dispatchEvent(new CustomEvent("pomitka:summary", {
+      detail: JSON.stringify({ id: "evil", certain: 0, review: 0, checking: false }),
+    }));
+  });
+</script></body></html>`;
+
 const PAGES = {
   "/clean": CLEAN,
   "/closed": CLOSED,
@@ -53,6 +68,7 @@ const PAGES = {
   "/framed": FRAMED,
   "/overlap": OVERLAP,
   "/page": PAGE,
+  "/spoof": SPOOF,
 };
 
 const TIMEOUT_MS = 20_000;
@@ -182,6 +198,22 @@ describe("extension", () => {
         .toBe("1");
     },
     TIMEOUT_MS * 3
+  );
+
+  it(
+    "counts by itself when a page only pretends to run pomitka",
+    async () => {
+      const tab = await harness.open("/spoof");
+
+      await harness.click(tab);
+
+      await expect
+        .poll(async () => await harness.text(tab), {
+          timeout: TIMEOUT_MS,
+        })
+        .toBe("3");
+    },
+    TIMEOUT_MS * 2
   );
 
   it(
