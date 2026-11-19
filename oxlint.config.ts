@@ -51,6 +51,7 @@ export default defineConfig({
       files: [
         "packages/pomitka/src/cli/cdp.ts",
         "packages/pomitka/src/cli/chrome.ts",
+        "packages/pomitka/src/cli/login.ts",
         "packages/pomitka/src/cli/run.ts",
       ],
       rules: { "eslint/no-await-in-loop": "off", "promise/avoid-new": "off" },

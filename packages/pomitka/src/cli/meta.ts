@@ -6,7 +6,7 @@ type Flag = {
   help: string;
 };
 
-type CommandName = "check" | "verify" | "init";
+type CommandName = "check" | "verify" | "init" | "login" | "logout";
 
 type Command = {
   name: CommandName;
@@ -127,6 +127,27 @@ const COMMANDS: readonly Command[] = [
     flags: ["--yes", "--no-install", "--level"],
     name: "init",
     summary: "set up pomitka in this project",
+  },
+  {
+    about: [
+      "opens a chrome window at the url (default: base from the config).",
+      "sign in there, then close the tab. pomitka keeps the session for this",
+      "project in your user cache, outside the repo, and check and verify use",
+      "it on localhost. for sso and 2fa; agents and ci pass --storage-state.",
+    ],
+    args: "[url]",
+    examples: ["pomitka login", "pomitka login http://localhost:3000/sign-in"],
+    flags: [],
+    name: "login",
+    summary: "sign in once by hand and keep the session",
+  },
+  {
+    about: ["deletes the session that pomitka login saved for this project."],
+    args: "",
+    examples: ["pomitka logout"],
+    flags: [],
+    name: "logout",
+    summary: "forget the saved session",
   },
 ];
 

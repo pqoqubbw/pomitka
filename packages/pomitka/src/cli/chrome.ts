@@ -226,9 +226,16 @@ const hostLocate = (): Locate => ({
 const flagsFor = (
   binary: string,
   profile: string,
-  options: { platform: Platform; sandbox: boolean; extra?: readonly string[] }
+  options: {
+    platform: Platform;
+    sandbox: boolean;
+    extra?: readonly string[];
+    headed?: boolean;
+  }
 ): string[] => [
-  ...(isHeadlessShell(binary) ? [] : ["--headless=new"]),
+  ...(isHeadlessShell(binary) || options.headed === true
+    ? []
+    : ["--headless=new"]),
   ...BASE_FLAGS,
   `--user-data-dir=${profile}`,
   ...(options.platform === "linux" ? ["--disable-dev-shm-usage"] : []),
@@ -402,18 +409,25 @@ type LaunchOptions = {
   flags?: readonly string[];
   warn?: Warn;
   sandboxed?: boolean;
+  headed?: boolean;
 };
 
 const spawnBrowser = async (
   binary: string,
   sandbox: boolean,
   extra: readonly string[],
-  warn?: Warn
+  warn?: Warn,
+  headed = false
 ): Promise<Browser> => {
   const profile = mkdtempSync(nodePath.join(profileBase(binary), "pomitka-"));
   const child = spawn(
     binary,
-    flagsFor(binary, profile, { extra, platform: platformOf(), sandbox }),
+    flagsFor(binary, profile, {
+      extra,
+      headed,
+      platform: platformOf(),
+      sandbox,
+    }),
     {
       detached: process.platform !== "win32",
       stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"],
@@ -526,7 +540,13 @@ const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
   }
 
   try {
-    browser = await spawnBrowser(binary, !isRoot(), extra, options.warn);
+    browser = await spawnBrowser(
+      binary,
+      !isRoot(),
+      extra,
+      options.warn,
+      options.headed
+    );
   } catch (error) {
     if (!isSandboxError(error)) {
       throw error;
@@ -540,7 +560,13 @@ const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
       "the chrome sandbox is not available here, so chrome runs without one."
     );
 
-    browser = await spawnBrowser(binary, false, extra, options.warn);
+    browser = await spawnBrowser(
+      binary,
+      false,
+      extra,
+      options.warn,
+      options.headed
+    );
   }
 
   const major = majorOf(browser.version);

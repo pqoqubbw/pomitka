@@ -4,7 +4,7 @@ import nodePath from "node:path";
 import type { Report } from "../report/json";
 import { globalsOf, parseArgs } from "./args";
 import type { Parsed, Scheme } from "./args";
-import { authOf, secretsOf } from "./auth";
+import { authOf, isLoopback, originOf, secretsOf } from "./auth";
 import type { Auth } from "./auth";
 import type { CdpClient } from "./cdp";
 import { INSTALL_COMMAND, isNotFound, launchBrowser } from "./chrome";
@@ -49,6 +49,7 @@ import {
   planInit,
   writeFiles,
 } from "./init";
+import { captureSession, readSaved, removeSaved, writeSaved } from "./login";
 import { renderHelp } from "./meta";
 import { modeOf } from "./mode";
 import { createOutput } from "./output";
@@ -60,6 +61,8 @@ import { readState, writeState } from "./state";
 type Check = Extract<Parsed, { kind: "check" }>;
 
 type Verify = Extract<Parsed, { kind: "verify" }>;
+
+type Login = Extract<Parsed, { kind: "login" }>;
 
 type Init = Extract<Parsed, { kind: "init" }>;
 
@@ -303,6 +306,10 @@ const sessionOf = async (
   },
   root: string
 ): Promise<Auth | null> => {
+  const saved =
+    input.state === undefined && process.env.CI === undefined
+      ? readSaved(root, process.env)
+      : null;
   const auth = await authOf({
     env: process.env,
     root,
@@ -310,7 +317,18 @@ const sessionOf = async (
     trusted: input.trusted,
     urls: input.urls,
     ...(input.state === undefined ? {} : { state: input.state }),
+    ...(saved === null ? {} : { saved }),
+  }).catch((error: unknown) => {
+    if (saved !== null && input.state === undefined) {
+      return null;
+    }
+
+    throw error;
   });
+
+  if (saved !== null && auth !== null) {
+    output.note("using the session saved by pomitka login.");
+  }
 
   output.hide(secretsOf(auth));
 
@@ -697,6 +715,105 @@ const runInit = async (parsed: Init, context: Context): Promise<number> => {
   return EXIT_CLEAN;
 };
 
+const runLogin = async (
+  parsed: Login,
+  found: Found | null,
+  root: string,
+  context: Context
+): Promise<number> => {
+  const { output } = context;
+  const { runner } = output.mode;
+  const { env } = process;
+
+  if (env.CI !== undefined) {
+    throw failWith({
+      details: ["pass a session with --storage-state instead"],
+      headline: "can't open a sign-in window in ci.",
+      reason: "action_required",
+    });
+  }
+
+  if (
+    process.platform === "linux" &&
+    env.DISPLAY === undefined &&
+    env.WAYLAND_DISPLAY === undefined
+  ) {
+    throw failWith({
+      details: ["pass a session with --storage-state instead"],
+      headline: "can't open a sign-in window without a display.",
+      reason: "action_required",
+    });
+  }
+
+  const [url] = urlsOf(
+    parsed.url === undefined ? [] : [parsed.url],
+    found?.config ?? {}
+  );
+  const origin = url === undefined ? null : originOf(url);
+
+  if (url === undefined || origin === null) {
+    throw failWith({
+      details: [`pass one, or add base to ${CONFIG_NAME}`],
+      headline: "can't sign in without a url.",
+      next: `${runner} pomitka login http://localhost:3000`,
+      reason: "usage",
+    });
+  }
+
+  if (!isLoopback(origin)) {
+    output.warn(
+      `check uses this session only on localhost; for ${origin} pass --storage-state.`
+    );
+  }
+
+  output.progress(`starting chrome${output.glyphs.more}`);
+
+  const browser = await launchBrowser({
+    headed: true,
+    sandboxed: true,
+    warn: output.warn,
+  }).catch((error: unknown) => {
+    throw isNotFound(error) ? failWith(noBrowser(runner)) : error;
+  });
+
+  state.browser = browser;
+  output.stop();
+  output.note(`sign in at ${url} in the chrome window, then close the tab.`);
+
+  try {
+    const captured = await captureSession(browser.cdp, url);
+
+    if (captured.cookies.length === 0 && captured.origins.length === 0) {
+      throw failWith({
+        headline: `couldn't save a session for ${origin}: it set no cookies or storage.`,
+        reason: "action_required",
+      });
+    }
+
+    writeSaved(root, env, captured);
+
+    output.out(
+      `${output.paint.green(output.glyphs.ok)} saved the session for ${origin}. check and verify use it until pomitka logout.\n`
+    );
+  } finally {
+    shutdown();
+  }
+
+  output.next(`${runner} pomitka check`);
+
+  return EXIT_CLEAN;
+};
+
+const runLogout = (root: string, output: Output): number => {
+  output.out(
+    removeSaved(root, process.env)
+      ? `${output.paint.green(output.glyphs.ok)} deleted the saved session.\n`
+      : "no saved session for this project.\n"
+  );
+
+  return EXIT_CLEAN;
+};
+
 const main = async (context: Context): Promise<number> => {
   const { argv, cwd, output } = context;
   const parsed = parseArgs(argv, output.mode.runner);
@@ -730,6 +847,14 @@ const main = async (context: Context): Promise<number> => {
   }
 
   const root = stateRootOf(cwd, found);
+
+  if (parsed.kind === "login") {
+    return await runLogin(parsed, found, root, context);
+  }
+
+  if (parsed.kind === "logout") {
+    return runLogout(root, output);
+  }
 
   return parsed.kind === "verify"
     ? await runVerify(parsed, root, context)

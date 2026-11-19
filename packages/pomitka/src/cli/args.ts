@@ -22,7 +22,9 @@ type Parsed =
   | { kind: "error"; failure: Failure }
   | ({ kind: "check"; urls: string[] } & Shared)
   | ({ kind: "verify"; against?: string } & Shared)
-  | { kind: "init"; yes: boolean; install: boolean; level?: Level };
+  | { kind: "init"; yes: boolean; install: boolean; level?: Level }
+  | { kind: "login"; url?: string }
+  | { kind: "logout" };
 
 type Globals = {
   json: boolean;
@@ -246,6 +248,20 @@ const parseArgs = (argv: readonly string[], runner = "npx"): Parsed => {
           yes: options.yes,
           ...(options.level === undefined ? {} : { level: options.level }),
         };
+  }
+
+  if (command.name === "login") {
+    const [url, ...extra] = options.urls;
+
+    return extra.length > 0
+      ? usage("can't sign in to more than one url.", `${runner} pomitka login`)
+      : { kind: "login", ...(url === undefined ? {} : { url }) };
+  }
+
+  if (command.name === "logout") {
+    return options.urls.length > 0
+      ? usage("can't pass urls to logout.", `${runner} pomitka logout`)
+      : { kind: "logout" };
   }
 
   if (command.name === "verify") {

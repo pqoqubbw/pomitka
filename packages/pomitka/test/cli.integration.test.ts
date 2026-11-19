@@ -885,3 +885,99 @@ describe("pomitka cli with a session", () => {
     TIMEOUT_MS
   );
 });
+
+const statusOfDoc = (out: string): string =>
+  (JSON.parse(out) as { reports: { status: string }[] }).reports[0]?.status ??
+  "";
+
+describe("pomitka cli login", () => {
+  it(
+    "keeps a session signed in by hand and forgets it on logout",
+    async () => {
+      const app = createServer((request, response) => {
+        const route = (request.url ?? "").split("?")[0] ?? "";
+        const signedIn = (request.headers.cookie ?? "").includes(
+          "sid=login-secret-4"
+        );
+
+        response.setHeader("content-type", "text/html");
+
+        if (route === "/sign-in") {
+          response.setHeader(
+            "set-cookie",
+            "sid=login-secret-4; Path=/; HttpOnly"
+          );
+
+          response.end(
+            page(
+              "<p>signed in</p><script>setTimeout(() => window.close(), 1500);</script>"
+            )
+          );
+
+          return;
+        }
+
+        if (!signedIn) {
+          response.statusCode = 302;
+          response.setHeader("location", "/sign-in?next=%2Fdash");
+          response.end();
+
+          return;
+        }
+
+        response.end(page('<div role="banana">odd</div>'));
+      });
+
+      await new Promise<void>((resolve) => {
+        app.listen(0, "127.0.0.1", resolve);
+      });
+
+      const address = app.address();
+      const port =
+        typeof address === "object" && address !== null ? address.port : 0;
+      const base = `http://127.0.0.1:${port}`;
+      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-login-"));
+      const cache = mkdtempSync(path.join(tmpdir(), "pomitka-cache-"));
+      const env = { POMITKA_CACHE_DIR: cache };
+
+      try {
+        const login = await runCli(["login", `${base}/sign-in`], cwd, { env });
+        const after = await runCli(["check", "--json", `${base}/dash`], cwd, {
+          env,
+        });
+        const logout = await runCli(["logout"], cwd, { env });
+        const gone = await runCli(["check", "--json", `${base}/dash`], cwd, {
+          env,
+        });
+
+        expect({
+          after: statusOfDoc(after.stdout),
+          gone: statusOfDoc(gone.stdout),
+          leaked:
+            `${login.stdout}${login.stderr}${after.stdout}${after.stderr}`.includes(
+              "login-secret-4"
+            ),
+          login: login.code,
+          logout: logout.stdout,
+          note: after.stderr.includes(
+            "using the session saved by pomitka login."
+          ),
+        }).toStrictEqual({
+          after: "ok",
+          gone: "failed",
+          leaked: false,
+          login: 0,
+          logout: "✓ deleted the saved session.\n",
+          note: true,
+        });
+      } finally {
+        await new Promise<void>((resolve) => {
+          app.close(() => {
+            resolve();
+          });
+        });
+      }
+    },
+    TIMEOUT_MS
+  );
+});

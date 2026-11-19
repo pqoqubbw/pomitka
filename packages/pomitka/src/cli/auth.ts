@@ -26,6 +26,7 @@ type Auth = {
 
 type AuthInput = {
   state?: string;
+  saved?: string;
   stdin?: () => Promise<string>;
   urls: readonly string[];
   trusted: readonly string[];
@@ -248,7 +249,7 @@ const authOf = async (input: AuthInput): Promise<Auth | null> => {
         : [];
     })
   );
-  const wantsState = input.state !== undefined;
+  const wantsState = input.state !== undefined || input.saved !== undefined;
   const headers = headersOf(env, origins);
 
   if (!wantsState && headers.size === 0) {
@@ -264,7 +265,9 @@ const authOf = async (input: AuthInput): Promise<Auth | null> => {
 
   let raw: unknown = { cookies: [], origins: [] };
 
-  if (input.state === "-") {
+  if (input.state === undefined && input.saved !== undefined) {
+    raw = parseState(input.saved, "pomitka login");
+  } else if (input.state === "-") {
     raw = parseState(await (input.stdin?.() ?? Promise.resolve("")), "stdin");
   } else if (input.state !== undefined) {
     raw = parseState(readStateFile(input.state, input.root), input.state);
