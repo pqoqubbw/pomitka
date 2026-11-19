@@ -68,7 +68,7 @@ Each problem gets a 1px ring 2px off the element and a chip with what was measur
 
 The bar in the bottom right counts what to fix. Click the number to see the problems grouped by rule. Hover a place to mark it on the page, click it to scroll there and open its card. The gear opens settings: the WCAG level, rings on or off, rule categories to hide from view, CLI commands to copy for agents, and a way to hide pomitka until the next reload. The theme, the rings switch and hidden categories are remembered per site.
 
-The UI lives in a shadow root, so the app's class names and CSS rules don't reach it. It brings its own subset of Inter and Paper Mono, about 30 KB, and only in development.
+The UI lives in shadow roots whose hosts reset every inherited style, so the app's CSS can't restyle it and none of its CSS reaches the app. It brings its own subset of Inter and Paper Mono, about 30 KB, and only in development.
 
 Options for `start()` and `<Pomitka />`:
 
