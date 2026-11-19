@@ -52,6 +52,7 @@ An error before any report prints one line on stderr: `{"error":{"reason","messa
 ## Never
 
 - Never hide a problem to make it pass: no `aria-hidden`, `display: none`, `opacity: 0`, `role="presentation"`, `tabindex="-1"` or removing the element, unless the element really is decorative or unused.
+- Never add `data-pomitka-ignore` or an `ignore` selector to make a finding go away. Only the user decides what pomitka skips.
 - Never remove routes from `pomitka.config.json` or lower the level to make the check pass.
 - Never patch the page at runtime or inject styles to beat the check.
 

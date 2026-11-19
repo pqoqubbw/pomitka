@@ -45,12 +45,24 @@ A script tag works too: `pomitka/global` is a self-contained build.
 
 Options shared by `start()`, `<Pomitka />` and `createPomitka()`:
 
-| option   | default                    | what it does            |
-| -------- | -------------------------- | ----------------------- |
-| `level`  | `"aa"`                     | `"aa"` or `"aaa"`       |
-| `root`   | `document.documentElement` | check only this subtree |
-| `ignore` | `[]`                       | CSS selectors to skip   |
-| `rules`  | all rules                  | the rules to run        |
+| option | default | what it does |
+| --- | --- | --- |
+| `level` | `"aa"` | `"aa"` or `"aaa"` |
+| `root` | `document.body` | check only this subtree |
+| `ignore` | `[]` | more CSS selectors to skip, on top of `data-pomitka-ignore` |
+| `rules` | all rules | the rules to run |
+
+### Ignore part of the page
+
+Add `data-pomitka-ignore` to an element to skip it and everything inside it:
+
+```tsx
+<div data-pomitka-ignore>
+  <ThirdPartyWidget />
+</div>
+```
+
+It works everywhere pomitka runs: in the app, in the extension and in the CLI. Findings disappear as soon as the attribute is added and come back when it is removed. Use it for code you can't fix, such as an embedded widget or an ad slot.
 
 ## Headless core
 
@@ -82,7 +94,7 @@ The events are `snapshot`, `checking`, `change`, `pass`, `settled`, `level`, `er
 The CLI opens each page in headless Chrome, scrolls it, and lists every certain issue. It is built for CI and for coding agents as much as for people.
 
 ```sh
-npx pomitka check http://localhost:3000 /pricing
+npx pomitka check http://localhost:3000 https://example.com/pricing
 npx pomitka verify
 ```
 

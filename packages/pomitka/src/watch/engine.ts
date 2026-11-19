@@ -103,6 +103,7 @@ const VIEWPORT_BUDGET = 20_000;
 const MISS_LIMIT = 64;
 const BATCH_MS = 250;
 const SMALL_STORE = 2000;
+const IGNORE_ATTR = "data-pomitka-ignore";
 const SWEEP_MS = 60_000;
 const IO_CAP = 10_000;
 const TRIGGER_TEXT = 24;
@@ -509,6 +510,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const issues = store.view;
   const renderedBefore = new WeakSet<Element>();
   const removedRoots: Node[] = [];
+  const ignoredRoots: Element[] = [];
   const timeline: Change[] = [];
   const stats: Stats = { checked: 0, checking: false, ms: 0, passes: 0 };
   const dirty = new Set<Element>();
@@ -527,7 +529,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const cvEvents = `on${CV_EVENT}` in HTMLElement.prototype;
   const passMemo = new Map<string, unknown>();
   const sliceMemo = new Map<string, unknown>();
-  const ignoreSelector = ignore.join(", ");
+  const ignoreSelector = [`[${IGNORE_ATTR}]`, ...ignore].join(", ");
   let { target } = options;
   let nextId = 1;
   let full = true;
@@ -708,7 +710,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const ignored = (el: Element): boolean =>
-    isOwn(el) || (ignoreSelector !== "" && el.closest(ignoreSelector) !== null);
+    isOwn(el) || el.closest(ignoreSelector) !== null;
 
   const keyOf = (el: Element, finding: Finding): string => {
     const attribute = finding.data?.attribute;
@@ -1000,7 +1002,7 @@ const createEngine = (options: EngineOptions): Engine => {
     let node = scope.firstElementChild;
 
     while (node) {
-      if (ignoreSelector !== "" && node.matches(ignoreSelector)) {
+      if (node.matches(ignoreSelector)) {
         node = following(node, scope);
 
         continue;
@@ -1253,7 +1255,7 @@ const createEngine = (options: EngineOptions): Engine => {
     while (stack.length > 0) {
       const el = stack.pop();
 
-      if (el && !(ignoreSelector !== "" && el.matches(ignoreSelector))) {
+      if (el && !el.matches(ignoreSelector)) {
         if (!SKIP.has(el.localName) && isRendered(el)) {
           addPassthrough(el, styleOf(el));
         }
@@ -1855,6 +1857,7 @@ const createEngine = (options: EngineOptions): Engine => {
     moved.size > 0 ||
     pageStale ||
     removedRoots.length > 0 ||
+    ignoredRoots.length > 0 ||
     full ||
     restyle ||
     geometry ||
@@ -2090,6 +2093,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const prune = (draft: Draft, wasFull: boolean): Node[] => {
     const removed = removedRoots.splice(0);
+    const hidden = ignoredRoots.splice(0);
 
     if (wasFull || store.view.size <= SMALL_STORE) {
       pruneAll(draft);
@@ -2097,6 +2101,12 @@ const createEngine = (options: EngineOptions): Engine => {
       for (const node of removed) {
         if (!node.isConnected) {
           dropSubtree(node, draft);
+        }
+      }
+
+      for (const el of hidden) {
+        if (el.isConnected && ignored(el)) {
+          dropSubtree(el, draft);
         }
       }
     }
@@ -2380,6 +2390,10 @@ const createEngine = (options: EngineOptions): Engine => {
       full = true;
     }
 
+    if (name === IGNORE_ATTR) {
+      full = true;
+    }
+
     if (name === "lang") {
       documentDirty = true;
     }
@@ -2404,6 +2418,14 @@ const createEngine = (options: EngineOptions): Engine => {
       if (el.id !== "") {
         touchedIds.add(el.id);
       }
+    }
+
+    if (name === IGNORE_ATTR && ignored(el)) {
+      ignoredRoots.push(el);
+      addDamage(el.parentElement);
+      schedule();
+
+      return;
     }
 
     if (SUBTREE_ATTRS.has(name) || name.startsWith("data-")) {
