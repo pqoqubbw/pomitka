@@ -46,6 +46,12 @@ This record outranks the exploration method. Each entry gives the rule, James's 
   - the t's top at the dot's centre
 - **The letters exist separately.** The wordmark is eight separate letters (P, o, m, i, dot, t, k, a), and the overlaps come from placement. James: "we should have the alphabelts individually, then overlap the ones that need overlaps". The geometry is in `wordmark/build.py`, and the Paper artboard is "W00 baseline, vector".
 
+## Landing page (2026-11-19)
+
+- **Sketched in Paper first.** It lives on the page "Landing", which sits first in the page list. James: "Paper first".
+- **Inter for everything people read, headings included; Paper Mono for what the product prints.** James: "why are we not using inter on the landing page?" Instrument Sans is dropped from the page.
+- **Structure:** a live hero where the page is the demo, then the loop (mark, fix, verify), honest coverage, where it runs with the install, and a footer. The F05 wordmark is the placeholder.
+
 ## Picks
 
 - **Logo explorations paused; F05 "selected" is the placeholder (2026-11-19).** James: "Stop the logo explorations for now … for now, we temporarily use F05 / wordmark - selected as placeholder". F05 is the grid wordmark shown as selected text: a light cobalt selection band (#D7DCFA) behind the word, with a cobalt caret after it. It is a placeholder, not a pick. Explorations stopped at E02–E07, F01–F06; F07–F09 were not finished. The landing page work comes next.
