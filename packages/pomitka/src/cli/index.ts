@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import nodePath from "node:path";
 
-import type { Report } from "../report/json";
+import type { IssueJson, Report } from "../report/json";
 import { globalsOf, parseArgs } from "./args";
 import type { Parsed, Scheme } from "./args";
 import { authOf, isLoopback, originOf, secretsOf } from "./auth";
@@ -49,6 +49,10 @@ import {
   planInit,
   writeFiles,
 } from "./init";
+import type { Found as LiveFound } from "./live/hub";
+import { liveDir, socketPathOf } from "./live/keys";
+import { ask, ensureService, reachable } from "./live/reader";
+import { DEFAULT_PORT, startService } from "./live/service";
 import { captureSession, readSaved, removeSaved, writeSaved } from "./login";
 import { renderHelp } from "./meta";
 import { modeOf } from "./mode";
@@ -63,6 +67,10 @@ type Check = Extract<Parsed, { kind: "check" }>;
 type Verify = Extract<Parsed, { kind: "verify" }>;
 
 type Login = Extract<Parsed, { kind: "login" }>;
+
+type Now = Extract<Parsed, { kind: "now" }>;
+
+type Live = Extract<Parsed, { kind: "live" }>;
 
 type Init = Extract<Parsed, { kind: "init" }>;
 
@@ -804,6 +812,260 @@ const runLogin = async (
   return EXIT_CLEAN;
 };
 
+const LIVE_WAIT_S = 8;
+const AFTER_WAIT_S = 20;
+
+const livePort = (): number => {
+  const raw = Number(process.env.POMITKA_LIVE_PORT ?? "");
+
+  return Number.isInteger(raw) && raw > 0 && raw < 65_536 ? raw : DEFAULT_PORT;
+};
+
+const textField = (value: unknown): string =>
+  typeof value === "string" ? value : "";
+
+const numberField = (value: unknown): number =>
+  typeof value === "number" && Number.isFinite(value) ? value : 0;
+
+const issueOf = (issue: Record<string, unknown>): IssueJson => {
+  const { fix, rect } = issue;
+  const box = typeof rect === "object" && rect !== null ? rect : {};
+
+  return {
+    component: Array.isArray(issue.component)
+      ? issue.component.filter(
+          (name): name is string => typeof name === "string"
+        )
+      : [],
+    data: {},
+    element: textField(issue.element),
+    fix: {
+      text:
+        typeof fix === "object" && fix !== null && "text" in fix
+          ? textField(fix.text)
+          : "",
+    },
+    headline: textField(issue.headline),
+    id: textField(issue.id),
+    level: issue.level === "a" || issue.level === "aaa" ? issue.level : "aa",
+    markup: textField(issue.markup),
+    rect: {
+      height: numberField("height" in box ? box.height : 0),
+      width: numberField("width" in box ? box.width : 0),
+      x: numberField("x" in box ? box.x : 0),
+      y: numberField("y" in box ? box.y : 0),
+    },
+    rule: textField(issue.rule),
+    selector: textField(issue.selector),
+    text: textField(issue.text),
+    tier: issue.tier === "certain" ? "certain" : "review",
+    wcag: textField(issue.wcag),
+  };
+};
+
+const liveRun = (found: LiveFound): Run => ({
+  complete: true,
+  report: {
+    at: new Date(Date.now() - found.tab.ageMs).toISOString(),
+    colorScheme: "light",
+    counts: found.counts,
+    issues: found.issues.map((issue) => issueOf(issue)),
+    level: found.level === "aaa" ? "aaa" : "aa",
+    schema: "pomitka/1",
+    stats: { checked: 0, checking: false, ms: 0, passes: 0 },
+    unchecked: 0,
+    url: found.tab.url,
+    version: versionOf(),
+    viewport: { height: 0, width: 0 },
+  },
+  seconds: 0,
+  url: found.tab.url,
+});
+
+const tabLine = (found: LiveFound): string => {
+  const age = Math.round(found.tab.ageMs / 1000);
+  let where = "in the background";
+
+  if (found.tab.focused) {
+    where = "focused";
+  } else if (found.tab.visible) {
+    where = "visible";
+  }
+
+  return `tab ${found.tab.url}, ${where}, checked ${age} s ago, rev ${found.rev}`;
+};
+
+const diffLine = (found: LiveFound): string | null => {
+  if (found.reloaded === true) {
+    return "the tab reloaded, so this is a fresh check.";
+  }
+
+  if (found.diff === undefined) {
+    return null;
+  }
+
+  const { added, fixed, still } = found.diff;
+
+  return `fixed ${fixed.length}, new ${added.length}, still ${still.length}`;
+};
+
+const runNow = async (
+  parsed: Now,
+  found: Found | null,
+  root: string,
+  context: Context
+): Promise<number> => {
+  const { output } = context;
+  const { runner } = output.mode;
+  const socketPath = await ensureService(process.env);
+
+  if (socketPath === "") {
+    throw failWith({
+      details: [`run ${runner} pomitka live to see why`],
+      headline: "couldn't start the live service.",
+      reason: "browser_error",
+    });
+  }
+
+  const base = found === null ? [] : urlsOf([], found.config);
+  const origins = base.flatMap((url) => {
+    const origin = originOf(url);
+
+    return origin === null ? [] : [origin];
+  });
+  const waitS =
+    parsed.timeout ?? (parsed.after === undefined ? LIVE_WAIT_S : AFTER_WAIT_S);
+
+  output.progress(`waiting for a tab${output.glyphs.more}`);
+
+  const answer = await ask(socketPath, {
+    cmd: parsed.after === undefined ? "now" : "wait",
+    origins,
+    timeout: waitS * 1000,
+    ...(parsed.after === undefined ? {} : { after: parsed.after }),
+    ...(parsed.tab === undefined ? {} : { tab: parsed.tab }),
+  });
+
+  output.stop();
+
+  if (answer === null || !("rev" in answer)) {
+    const timedOut =
+      answer !== null && "reason" in answer && answer.reason === "timeout";
+
+    throw failWith(
+      timedOut
+        ? {
+            details: [
+              "the page did not change; check the dev server for a build error",
+              "a tab in the background may wait until it is shown",
+            ],
+            headline: `couldn't see a new check within ${waitS} s.`,
+            next: `${runner} pomitka now`,
+            reason: "action_required",
+          }
+        : {
+            details: [
+              `open the app${origins[0] === undefined ? "" : ` at ${origins[0]}`} in a browser with <Pomitka /> or start() mounted`,
+              "a tab connects when it loads or gets focus",
+              "for pages nobody has open, use pomitka check",
+            ],
+            headline: "can't find a browser tab running pomitka.",
+            next: `${runner} pomitka check`,
+            reason: "action_required",
+          }
+    );
+  }
+
+  const run = liveRun(answer);
+  const view = viewOf(output, { all: parsed.all, limit: parsed.limit }, [
+    run.url,
+  ]);
+  const exit = exitCodeOf({
+    certain: answer.counts.certain,
+    incomplete: false,
+  });
+  const meta: Meta = {
+    exit,
+    level: run.report.level,
+    limit: parsed.limit,
+    scheme: "light",
+    version: versionOf(),
+  };
+  const notes = [tabLine(answer), diffLine(answer)].filter(
+    (line): line is string => line !== null
+  );
+
+  render(output, {
+    github: () => githubRun([run], [], view),
+    json: () => ({
+      ...checkJson([run], [], meta),
+      live: {
+        rev: answer.rev,
+        tab: answer.tab,
+        ...(answer.diff === undefined ? {} : { diff: answer.diff }),
+        ...(answer.reloaded === true ? { reloaded: true } : {}),
+      },
+    }),
+    text: () => `${notes.join("\n")}\n\n${formatRun([run], [], view)}`,
+  });
+
+  if (exit === EXIT_ISSUES) {
+    output.next(`${runner} pomitka now --after ${answer.rev}`);
+  }
+
+  return exit;
+};
+
+const runLive = async (parsed: Live, context: Context): Promise<number> => {
+  const { output } = context;
+  const dir = liveDir();
+
+  if (parsed.stop) {
+    const socketPath = socketPathOf(dir);
+    const running = await reachable(socketPath);
+
+    if (running) {
+      await ask(socketPath, { cmd: "stop" });
+    }
+
+    output.out(
+      running
+        ? "stopped the live service.\n"
+        : "the live service is not running.\n"
+    );
+
+    return EXIT_CLEAN;
+  }
+
+  const port = livePort();
+  const service = await startService({ dir, port }).catch((error: unknown) => {
+    const taken =
+      error instanceof Error && "code" in error && error.code === "EADDRINUSE";
+
+    throw failWith({
+      details: taken
+        ? [
+            "another program uses it, so pomitka did not start",
+            "stop that program, or set POMITKA_LIVE_PORT here and live={{ port }} on <Pomitka />",
+          ]
+        : [],
+      headline: taken
+        ? `can't start the live service: port ${port} is taken.`
+        : "couldn't start the live service.",
+      reason: "browser_error",
+      ...(error instanceof Error ? { debug: error.message } : {}),
+    });
+  });
+
+  output.note(
+    `pomitka live listens on 127.0.0.1:${port}. tabs connect when they load or get focus.`
+  );
+
+  await service.closed;
+
+  return EXIT_CLEAN;
+};
+
 const runLogout = (root: string, output: Output): number => {
   output.out(
     removeSaved(root, process.env)
@@ -838,6 +1100,10 @@ const main = async (context: Context): Promise<number> => {
     return await runInit(parsed, context);
   }
 
+  if (parsed.kind === "live") {
+    return await runLive(parsed, context);
+  }
+
   const found = findConfig(cwd);
 
   for (const key of found?.unknown ?? []) {
@@ -854,6 +1120,10 @@ const main = async (context: Context): Promise<number> => {
 
   if (parsed.kind === "logout") {
     return runLogout(root, output);
+  }
+
+  if (parsed.kind === "now") {
+    return await runNow(parsed, found, root, context);
   }
 
   return parsed.kind === "verify"

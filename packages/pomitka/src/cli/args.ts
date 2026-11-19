@@ -24,7 +24,9 @@ type Parsed =
   | ({ kind: "verify"; against?: string } & Shared)
   | { kind: "init"; yes: boolean; install: boolean; level?: Level }
   | { kind: "login"; url?: string }
-  | { kind: "logout" };
+  | { kind: "logout" }
+  | ({ kind: "now"; after?: number; timeout?: number; tab?: string } & Shared)
+  | { kind: "live"; stop: boolean };
 
 type Globals = {
   json: boolean;
@@ -38,6 +40,10 @@ type Options = Shared & {
   against?: string;
   yes: boolean;
   install: boolean;
+  after?: number;
+  timeout?: number;
+  tab?: string;
+  stop: boolean;
 };
 
 const HELP_FLAGS = new Set(["--help", "-h"]);
@@ -87,6 +93,28 @@ const globalsOf = (argv: readonly string[]): Globals => {
   return globals;
 };
 
+const LIVE_VALUES = new Set(["--after", "--timeout", "--tab"]);
+
+const setLive = (
+  name: string,
+  value: string,
+  options: Options
+): string | null => {
+  if (name === "--tab") {
+    options.tab = value;
+
+    return null;
+  }
+
+  if (!WHOLE.test(value)) {
+    return `can't use ${name} ${value}: use a whole number.`;
+  }
+
+  options[name === "--after" ? "after" : "timeout"] = Number(value);
+
+  return null;
+};
+
 const setValue = (
   name: string,
   value: string,
@@ -110,6 +138,8 @@ const setValue = (
     options.scheme = value;
   } else if (name === "--format" && isFormat(value)) {
     options.format = value;
+  } else if (LIVE_VALUES.has(name)) {
+    return setLive(name, value, options);
   } else if (name === "--storage-state") {
     options.storageState = value;
   } else if (name === "--limit") {
@@ -134,6 +164,8 @@ const setBoolean = (name: string, options: Options): void => {
     options.yes = true;
   } else if (name === "--no-install") {
     options.install = false;
+  } else if (name === "--stop") {
+    options.stop = true;
   }
 };
 
@@ -151,6 +183,7 @@ const readOptions = (
     install: true,
     json: false,
     limit: 0,
+    stop: false,
     urls: [],
     yes: false,
   };
@@ -207,6 +240,64 @@ const sharedOf = (options: Options): Shared => ({
     : { storageState: options.storageState }),
 });
 
+const commandResult = (
+  name: CommandName,
+  options: Options,
+  runner: string
+): Parsed => {
+  if (name === "now" || name === "live") {
+    if (options.urls.length > 0) {
+      return usage(
+        `can't pass urls to ${name}: it reads the tab you have open.`,
+        `${runner} pomitka ${name}`
+      );
+    }
+
+    return name === "live"
+      ? { kind: "live", stop: options.stop }
+      : {
+          kind: "now",
+          ...sharedOf(options),
+          ...(options.after === undefined ? {} : { after: options.after }),
+          ...(options.timeout === undefined
+            ? {}
+            : { timeout: options.timeout }),
+          ...(options.tab === undefined ? {} : { tab: options.tab }),
+        };
+  }
+
+  if (name === "login") {
+    const [url, ...extra] = options.urls;
+
+    return extra.length > 0
+      ? usage("can't sign in to more than one url.", `${runner} pomitka login`)
+      : { kind: "login", ...(url === undefined ? {} : { url }) };
+  }
+
+  if (name === "logout") {
+    return options.urls.length > 0
+      ? usage("can't pass urls to logout.", `${runner} pomitka logout`)
+      : { kind: "logout" };
+  }
+
+  if (name === "verify") {
+    return options.urls.length > 0
+      ? usage(
+          "can't pass urls to verify: it reruns the urls of the last check.",
+          `${runner} pomitka verify`
+        )
+      : {
+          kind: "verify",
+          ...sharedOf(options),
+          ...(options.against === undefined
+            ? {}
+            : { against: options.against }),
+        };
+  }
+
+  return { kind: "check", urls: options.urls, ...sharedOf(options) };
+};
+
 const parseArgs = (argv: readonly string[], runner = "npx"): Parsed => {
   const [first, ...rest] = argv;
   const command = commandOf(first);
@@ -250,36 +341,7 @@ const parseArgs = (argv: readonly string[], runner = "npx"): Parsed => {
         };
   }
 
-  if (command.name === "login") {
-    const [url, ...extra] = options.urls;
-
-    return extra.length > 0
-      ? usage("can't sign in to more than one url.", `${runner} pomitka login`)
-      : { kind: "login", ...(url === undefined ? {} : { url }) };
-  }
-
-  if (command.name === "logout") {
-    return options.urls.length > 0
-      ? usage("can't pass urls to logout.", `${runner} pomitka logout`)
-      : { kind: "logout" };
-  }
-
-  if (command.name === "verify") {
-    return options.urls.length > 0
-      ? usage(
-          "can't pass urls to verify: it reruns the urls of the last check.",
-          `${runner} pomitka verify`
-        )
-      : {
-          kind: "verify",
-          ...sharedOf(options),
-          ...(options.against === undefined
-            ? {}
-            : { against: options.against }),
-        };
-  }
-
-  return { kind: "check", urls: options.urls, ...sharedOf(options) };
+  return commandResult(command.name, options, runner);
 };
 
 export type { Globals, Parsed, Scheme, Shared };

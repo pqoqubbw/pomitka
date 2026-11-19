@@ -30,6 +30,18 @@ const injected = SCOPE.__POMITKA__ ?? {};
 
 Reflect.deleteProperty(SCOPE, "__POMITKA__");
 
+const liveOf = (
+  element: HTMLOrSVGScriptElement | null
+): { live?: false | { port: number } } => {
+  if (element?.dataset.live === "off") {
+    return { live: false };
+  }
+
+  const port = Number(element?.dataset.livePort ?? "");
+
+  return Number.isInteger(port) && port > 0 ? { live: { port } } : {};
+};
+
 const boot = (): void => {
   const level =
     (injected.level ?? script?.dataset.level) === "aaa" ? "aaa" : undefined;
@@ -43,6 +55,7 @@ const boot = (): void => {
       expose: false,
       force: true,
       id: "cli",
+      live: false,
       overlay: false,
       ...(level ? { level } : {}),
     });
@@ -62,6 +75,7 @@ const boot = (): void => {
     force: true,
     ...(level ? { level } : {}),
     ...(injected.overlay === false ? { overlay: false } : {}),
+    ...liveOf(script),
   });
 };
 

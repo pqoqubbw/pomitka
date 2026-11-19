@@ -1,6 +1,8 @@
 import { isLocalPage } from "./core/local";
 import { createPomitka } from "./instance";
 import type { Instance, PomitkaOptions } from "./instance";
+import { connectBridge } from "./live/bridge";
+import type { BridgeOptions } from "./live/bridge";
 import { noop } from "./noop";
 import type { Target } from "./types";
 import { attachOverlay } from "./ui/attach";
@@ -9,6 +11,7 @@ type StartOptions = PomitkaOptions & {
   overlay?: boolean;
   force?: boolean;
   expose?: boolean;
+  live?: boolean | BridgeOptions;
 };
 
 const LEVEL_KEY = "pomitka:level";
@@ -64,6 +67,7 @@ const start = (options: StartOptions = {}): Instance => {
   const {
     expose = true,
     force: _force,
+    live = true,
     overlay = true,
     ...instanceOptions
   } = options;
@@ -114,6 +118,10 @@ const start = (options: StartOptions = {}): Instance => {
 
   if (expose) {
     SCOPE.pomitka = instance;
+  }
+
+  if (live !== false) {
+    connectBridge(instance, live === true ? {} : live);
   }
 
   return instance;

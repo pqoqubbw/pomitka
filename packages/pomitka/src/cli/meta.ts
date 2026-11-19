@@ -6,7 +6,14 @@ type Flag = {
   help: string;
 };
 
-type CommandName = "check" | "verify" | "init" | "login" | "logout";
+type CommandName =
+  | "check"
+  | "verify"
+  | "now"
+  | "live"
+  | "init"
+  | "login"
+  | "logout";
 
 type Command = {
   name: CommandName;
@@ -51,6 +58,22 @@ const FLAGS: readonly Flag[] = [
     name: "--storage-state",
     value: "file",
   },
+  {
+    help: "wait for a check newer than this rev",
+    name: "--after",
+    value: "rev",
+  },
+  {
+    help: "seconds to wait (default 8, 20 with --after)",
+    name: "--timeout",
+    value: "s",
+  },
+  {
+    help: "read this tab instead of the focused one",
+    name: "--tab",
+    value: "id",
+  },
+  { help: "stop the live service", name: "--stop" },
   { help: "apply without asking", name: "--yes" },
   { help: "write files, skip the install", name: "--no-install" },
   { help: "print help", name: "--help", short: "-h" },
@@ -114,6 +137,39 @@ const COMMANDS: readonly Command[] = [
     ],
     name: "verify",
     summary: "rerun the last check and compare",
+  },
+  {
+    about: [
+      "reads the findings from the browser tab you have open, where <Pomitka />",
+      "or start() runs, through a local service it starts when needed. the",
+      "focused tab wins, then the one you used last. after a fix, run it with",
+      "--after <rev> to wait for the tab to check again and see what changed.",
+    ],
+    args: "",
+    examples: ["pomitka now", "pomitka now --after 41", "pomitka now --json"],
+    flags: [
+      "--after",
+      "--timeout",
+      "--tab",
+      "--all",
+      "--limit",
+      "--json",
+      "--format",
+    ],
+    name: "now",
+    summary: "read the findings of the tab you have open",
+  },
+  {
+    about: [
+      "runs the local service that tabs report to, on 127.0.0.1 only.",
+      "pomitka now starts it by itself; run it here to watch it, or with",
+      "--stop to end it.",
+    ],
+    args: "",
+    examples: ["pomitka live", "pomitka live --stop"],
+    flags: ["--stop"],
+    name: "live",
+    summary: "run the local service for open tabs",
   },
   {
     about: [

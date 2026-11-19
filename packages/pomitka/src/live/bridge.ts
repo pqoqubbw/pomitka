@@ -1,0 +1,393 @@
+import type { Instance } from "../instance";
+
+type BridgeOptions = { port?: number };
+
+type Pairing = { kid: string; key: string };
+
+const PORT = 7457;
+const STORE_KEY = "pomitka:live";
+const TAB_KEY = "pomitka:tab";
+const MISS_KEY = "pomitka:live-miss";
+const MISS_MS = 30_000;
+const NONCE_BYTES = 16;
+const HEX = 16;
+const PAD = 2;
+
+const randomHex = (bytes: number): string =>
+  Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (byte) =>
+    byte.toString(HEX).padStart(PAD, "0")
+  ).join("");
+
+const bytesOf = (hex: string): Uint8Array<ArrayBuffer> => {
+  const bytes = new Uint8Array(hex.length / PAD);
+
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(
+      hex.slice(index * PAD, index * PAD + PAD),
+      HEX
+    );
+  }
+
+  return bytes;
+};
+
+const hmac = async (key: string, message: string): Promise<string> => {
+  const imported = await crypto.subtle.importKey(
+    "raw",
+    bytesOf(key),
+    { hash: "SHA-256", name: "HMAC" },
+    false,
+    ["sign"]
+  );
+  const signed = await crypto.subtle.sign(
+    "HMAC",
+    imported,
+    new TextEncoder().encode(message)
+  );
+
+  return Array.from(new Uint8Array(signed), (byte) =>
+    byte.toString(HEX).padStart(PAD, "0")
+  ).join("");
+};
+
+const read = (storage: Storage, key: string): string | null => {
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+const write = (
+  storage: Storage,
+  key: string,
+  value: string | null
+): boolean => {
+  try {
+    if (value === null) {
+      storage.removeItem(key);
+    } else {
+      storage.setItem(key, value);
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const pairingOf = (): Pairing | null => {
+  const raw = read(localStorage, STORE_KEY);
+
+  if (raw === null) {
+    return null;
+  }
+
+  try {
+    const value: unknown = JSON.parse(raw);
+
+    return typeof value === "object" &&
+      value !== null &&
+      "kid" in value &&
+      "key" in value &&
+      typeof value.kid === "string" &&
+      typeof value.key === "string"
+      ? { key: value.key, kid: value.kid }
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const tabIdOf = (): string => {
+  const known = read(sessionStorage, TAB_KEY);
+
+  if (known !== null) {
+    return known;
+  }
+
+  const fresh = randomHex(NONCE_BYTES);
+
+  write(sessionStorage, TAB_KEY, fresh);
+
+  return fresh;
+};
+
+const NOTHING = (): void => undefined;
+
+type Message = Record<string, unknown> & { t: string };
+
+const isMessage = (value: unknown): value is Message =>
+  typeof value === "object" &&
+  value !== null &&
+  "t" in value &&
+  typeof value.t === "string";
+
+const messageOf = (data: unknown): Message | null => {
+  if (typeof data !== "string") {
+    return null;
+  }
+
+  try {
+    const value: unknown = JSON.parse(data);
+
+    return isMessage(value) ? value : null;
+  } catch {
+    return null;
+  }
+};
+
+const focusOf = (): { focused: boolean; visible: boolean; url: string } => ({
+  focused: document.hasFocus(),
+  url: location.href,
+  visible: document.visibilityState === "visible",
+});
+
+const missedRecently = (): boolean => {
+  const at = Number(read(sessionStorage, MISS_KEY) ?? "0");
+
+  return Date.now() - at < MISS_MS;
+};
+
+const connectBridge = (
+  instance: Instance,
+  options: BridgeOptions = {}
+): (() => void) => {
+  if (
+    !globalThis.isSecureContext ||
+    crypto.subtle === undefined ||
+    typeof WebSocket === "undefined"
+  ) {
+    return NOTHING;
+  }
+
+  const port = options.port ?? PORT;
+  const tabId = tabIdOf();
+  const loadId = randomHex(NONCE_BYTES);
+  const state: {
+    socket: WebSocket | null;
+    ready: boolean;
+    stopped: boolean;
+    refused: boolean;
+    settledSeq: number;
+    tried: boolean;
+  } = {
+    ready: false,
+    refused: false,
+    settledSeq: -1,
+    socket: null,
+    stopped: false,
+    tried: false,
+  };
+
+  const send = (message: unknown): void => {
+    if (state.ready && state.socket?.readyState === WebSocket.OPEN) {
+      state.socket.send(JSON.stringify(message));
+    }
+  };
+
+  const sendState = (): void => {
+    if (state.settledSeq >= 0) {
+      send({
+        issues: instance.json(),
+        level: instance.level(),
+        seq: state.settledSeq,
+        settled: true,
+        t: "state",
+        url: location.href,
+      });
+    }
+  };
+
+  const sendFocus = (): void => {
+    send({ t: "focus", ...focusOf() });
+  };
+
+  const refuse = (socket: WebSocket, warning: string): void => {
+    state.refused = true;
+    console.warn(warning);
+    socket.close();
+  };
+
+  const authFrame = async (
+    pairing: Pairing,
+    serviceNonce: string,
+    nonce: string
+  ): Promise<string> =>
+    JSON.stringify({
+      loadId,
+      mac: await hmac(pairing.key, `tab|${serviceNonce}|${nonce}`),
+      t: "auth",
+      tabId,
+      ...focusOf(),
+    });
+
+  const onPair = async (
+    socket: WebSocket,
+    message: Message,
+    link: { pairing: Pairing | null; nonce: string }
+  ): Promise<void> => {
+    if (
+      link.pairing !== null ||
+      typeof message.kid !== "string" ||
+      typeof message.key !== "string" ||
+      typeof message.nonce !== "string"
+    ) {
+      socket.close();
+
+      return;
+    }
+
+    link.pairing = { key: message.key, kid: message.kid };
+    write(localStorage, STORE_KEY, JSON.stringify(link.pairing));
+    socket.send(await authFrame(link.pairing, message.nonce, link.nonce));
+  };
+
+  const onProof = async (
+    socket: WebSocket,
+    message: Message,
+    link: { pairing: Pairing | null; nonce: string }
+  ): Promise<void> => {
+    if (link.pairing === null || typeof message.nonce !== "string") {
+      socket.close();
+
+      return;
+    }
+
+    const expected = await hmac(
+      link.pairing.key,
+      `svc|${link.nonce}|${message.nonce}|${location.origin}`
+    );
+
+    if (message.mac !== expected) {
+      refuse(
+        socket,
+        `pomitka: another program answers on port ${port}, so pomitka sent it nothing.`
+      );
+
+      return;
+    }
+
+    socket.send(await authFrame(link.pairing, message.nonce, link.nonce));
+  };
+
+  const onMessage = async (
+    socket: WebSocket,
+    message: Message,
+    link: { pairing: Pairing | null; nonce: string }
+  ): Promise<void> => {
+    if (message.t === "pair") {
+      await onPair(socket, message, link);
+    } else if (message.t === "proof") {
+      await onProof(socket, message, link);
+    } else if (message.t === "unknown") {
+      refuse(
+        socket,
+        'pomitka: the live service does not know this tab. to pair it again, run localStorage.removeItem("pomitka:live") here and reload.'
+      );
+    } else if (message.t === "ready") {
+      state.ready = true;
+      sendFocus();
+      sendState();
+    } else if (message.t === "refresh") {
+      sendState();
+    }
+  };
+
+  const connect = (): void => {
+    if (
+      state.stopped ||
+      state.refused ||
+      state.socket !== null ||
+      state.settledSeq < 0 ||
+      missedRecently()
+    ) {
+      return;
+    }
+
+    const socket = new WebSocket(`ws://127.0.0.1:${port}/`);
+    const link = { nonce: randomHex(NONCE_BYTES), pairing: pairingOf() };
+    let opened = false;
+
+    state.socket = socket;
+
+    socket.addEventListener("open", () => {
+      opened = true;
+
+      socket.send(
+        JSON.stringify({
+          nonce: link.nonce,
+          t: "hello",
+          v: 1,
+          ...(link.pairing === null ? {} : { kid: link.pairing.kid }),
+        })
+      );
+    });
+
+    socket.addEventListener("message", (event: MessageEvent<unknown>) => {
+      const message = messageOf(event.data);
+
+      if (message === null) {
+        socket.close();
+
+        return;
+      }
+
+      onMessage(socket, message, link).catch(() => {
+        socket.close();
+      });
+    });
+
+    socket.addEventListener("close", () => {
+      if (!opened) {
+        write(sessionStorage, MISS_KEY, String(Date.now()));
+      }
+
+      state.socket = null;
+      state.ready = false;
+    });
+  };
+
+  const onFocus = (): void => {
+    if (state.socket === null) {
+      connect();
+    } else {
+      sendFocus();
+    }
+  };
+
+  const listeners: { off: () => void } = { off: NOTHING };
+
+  const stop = (): void => {
+    state.stopped = true;
+    listeners.off();
+    globalThis.removeEventListener("focus", onFocus);
+    globalThis.removeEventListener("blur", sendFocus);
+    document.removeEventListener("visibilitychange", onFocus);
+    state.socket?.close();
+  };
+
+  listeners.off = instance.subscribe((event) => {
+    if (event.type === "settled") {
+      state.settledSeq = event.seq;
+
+      if (state.socket !== null) {
+        sendState();
+      } else if (!state.tried) {
+        state.tried = true;
+        connect();
+      }
+    } else if (event.type === "destroy") {
+      stop();
+    }
+  });
+
+  globalThis.addEventListener("focus", onFocus);
+  globalThis.addEventListener("blur", sendFocus);
+  document.addEventListener("visibilitychange", onFocus);
+
+  return stop;
+};
+
+export type { BridgeOptions };
+export { connectBridge };

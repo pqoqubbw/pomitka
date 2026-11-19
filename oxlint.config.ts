@@ -53,8 +53,15 @@ export default defineConfig({
         "packages/pomitka/src/cli/chrome.ts",
         "packages/pomitka/src/cli/login.ts",
         "packages/pomitka/src/cli/run.ts",
+        "packages/pomitka/src/cli/live/reader.ts",
+        "packages/pomitka/src/cli/live/service.ts",
+        "packages/pomitka/src/cli/live/hub.ts",
       ],
       rules: { "eslint/no-await-in-loop": "off", "promise/avoid-new": "off" },
+    },
+    {
+      files: ["packages/pomitka/src/cli/live/frames.ts"],
+      rules: { "eslint/no-bitwise": "off" },
     },
     {
       files: ["apps/extension/src/content.ts"],
@@ -86,6 +93,7 @@ export default defineConfig({
         "**/*.browser.test.ts",
         "packages/*/test/helpers.ts",
         "packages/*/test/cli.integration.test.ts",
+        "packages/*/test/live.integration.test.ts",
       ],
       rules: {
         "eslint/no-await-in-loop": "off",
