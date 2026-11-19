@@ -38,6 +38,12 @@ This record outranks the exploration method. Each entry gives the rule, James's 
 
 - The baseline logo is the heavy custom "Pomitka" wordmark in the Paper file (Brand Explorations, layer "Bold letter Pomitka"). James: "baseline logo is here".
 
+## The wordmark's construction (2026-11-19)
+
+- **The o and the a share one true circle.** The a's bowl is the same circle as the o, set tangent to its stem. James: "lets make the a at the end, the circle in the ao geometric".
+- **The letters exist separately.** The wordmark is eight separate letters (P, o, m, i, dot, t, k, a), and the overlaps come from placement. James: "we should have the alphabelts individually, then overlap the ones that need overlaps". The geometry is in `wordmark/build.py`, and the Paper artboard is "W00 baseline, vector".
+
 ## Picks
 
-(none yet)
+- **Logo round 1, separate marks: rejected (2026-11-19).** The eight marks were noticed dot, berth, margin note, benchmark, value box, p and chip, the dot kept, and the chip as the logo. James: "I don't like the current directions, dots, box, whatever … I don't like them." Their artboards moved to the Paper Archives page, at the bottom.
+- **The baseline wordmark leads (2026-11-19).** James: "I really like the baseline word mark, and so I think we should work around that, something around that, even if it means custom word marks. … explore around the current word mark, and in a way add some elements to that word mark as a way to explore." Every logo direction now starts from the heavy "Pomitka" wordmark: its capital P, its packed and interlocking letters, its round dot. Directions add to it or redraw it; none replace it. The round-1 research flagged risks with it, and they're kept here as things to test, not reasons to drop it: the capital P against the lowercase product, overlaps that read like hidden content, closeness to Remote and accessiBe, and legibility below about 100 px.
