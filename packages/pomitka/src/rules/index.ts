@@ -27,6 +27,7 @@ import { focusLost } from "./focus-lost";
 import { focusNavigation } from "./focus-navigation";
 import { focusObscured } from "./focus-obscured";
 import { focusVisible } from "./focus-visible";
+import { formGroup } from "./form-group";
 import { frameNames } from "./frame-names";
 import { headerData } from "./header-data";
 import { hiddenFocus } from "./hidden-focus";
@@ -115,6 +116,7 @@ const RULES: readonly Rule[] = [
   layoutTable,
   serverImageMap,
   emptyCaption,
+  formGroup,
   skipLink,
   dupId,
   lang,

@@ -861,6 +861,132 @@ const EMPTY_CAPTION: readonly EdgeCase[] = [
   },
 ];
 
+const radios = (name: string, extra = ""): string =>
+  `<label><input id="r1" type="radio" name="${name}" value="a" ${extra}> Small</label><label><input id="r2" type="radio" name="${name}" value="b" ${extra}> Large</label>`;
+
+const FORM_GROUP: readonly EdgeCase[] = [
+  {
+    expect: { "#r1": "review", "#r2": "none" },
+    html: `<p>Size</p>${radios("size")}`,
+    name: "radios sharing a name with no group",
+    why: "WCAG H71: related radio buttons need a named group, one finding on the first",
+  },
+  {
+    expect: { "#c1": "review", "#c2": "none" },
+    html: '<label><input id="c1" type="checkbox" name="topics" value="a"> News</label><label><input id="c2" type="checkbox" name="topics" value="b"> Offers</label>',
+    name: "checkboxes sharing a name with no group",
+    why: "WCAG H71: a set of checkboxes answering one question needs a group",
+  },
+  {
+    expect: { "#f": "review", "#r1": "none" },
+    html: `<fieldset id="f">${radios("size")}</fieldset>`,
+    name: "fieldset without a legend",
+    why: "WCAG H71: the fieldset groups the options but gives them no name",
+  },
+  {
+    expect: { "#f": "review" },
+    html: '<fieldset id="f"><legend>Plan</legend><legend>Billing</legend><input aria-label="x"></fieldset>',
+    name: "fieldset with two legends",
+    why: "HTML allows one legend, the second is not the group name",
+  },
+  {
+    expect: { "#f": "none", "#r1": "none" },
+    html: `<fieldset id="f"><legend>Size</legend>${radios("size")}</fieldset>`,
+    name: "fieldset with a legend",
+    why: "WCAG H71 sufficient technique",
+  },
+  {
+    expect: { "#f": "none", "#r1": "none" },
+    html: `<fieldset id="f" aria-label="Size">${radios("size")}</fieldset>`,
+    name: "fieldset named by aria-label",
+    why: "the group has a name",
+  },
+  {
+    expect: { "#g": "none", "#r1": "none" },
+    html: `<span id="q">Size</span><div id="g" role="radiogroup" aria-labelledby="q">${radios("size")}</div>`,
+    name: "named radiogroup",
+    why: "ARIA grouping with a name is the alternative to fieldset",
+  },
+  {
+    expect: { "#g": "none", "#r1": "none" },
+    html: `<div id="g" role="radiogroup" class="chakra-radio-group"><div class="chakra-stack">${radios("radio-:r1:", 'class="chakra-radio__input" style="border:0;clip:rect(0,0,0,0);height:1px;width:1px;margin:-1px;padding:0;overflow:hidden;white-space:nowrap;position:absolute"')}</div></div>`,
+    name: "chakra radio group without a label",
+    why: "the radios are grouped; naming the radiogroup itself is the name rule's job",
+  },
+  {
+    expect: { "#r1": "none" },
+    html: '<input id="r1" type="radio" name="only" aria-label="Agree">',
+    name: "a single radio",
+    why: "no group of options",
+  },
+  {
+    expect: { "#r1": "none" },
+    html: '<label><input id="r1" type="radio" name="a"> Yes</label><label><input type="radio" name="b"> No</label>',
+    name: "radios with different names",
+    why: "different names are different groups of one",
+  },
+  {
+    expect: { "#r1": "none" },
+    html: '<form><label><input id="r1" type="radio" name="size"> Small</label></form><form><label><input type="radio" name="size"> Large</label></form>',
+    name: "same name in two forms",
+    why: "radio groups are scoped by form owner",
+  },
+  {
+    expect: { "#r1": "none" },
+    html: '<label><input id="r1" type="checkbox" name="remember"> Remember me</label><input type="hidden" name="remember" value="0">',
+    name: "rails checkbox with a hidden twin",
+    why: "a hidden input is not an option",
+  },
+  {
+    expect: { "#r1": "none" },
+    html: `<div hidden>${radios("size")}</div>`,
+    name: "hidden radios",
+    why: "not rendered",
+  },
+  {
+    expect: { "#r1": "none" },
+    html: '<table><tr><th>Mon</th><th>Tue</th></tr><tr><td><input id="r1" type="radio" name="day" aria-label="Mon"></td><td><input type="radio" name="day" aria-label="Tue"></td></tr></table>',
+    name: "radios in table cells",
+    why: "the row and column headers name each option",
+  },
+  {
+    expect: { "#r1": "none" },
+    html: '<div role="grid" aria-label="Files"><div role="row"><div role="gridcell"><input id="r1" type="checkbox" name="sel" aria-label="a.txt"></div></div><div role="row"><div role="gridcell"><input type="checkbox" name="sel" aria-label="b.txt"></div></div></div>',
+    name: "row selection checkboxes in a grid",
+    why: "selection boxes belong to their rows, not to one question",
+  },
+  {
+    expect: { "#f": "none" },
+    html: '<div style="position:relative"><input aria-label="Name"><fieldset id="f" aria-hidden="true" style="position:absolute;inset:0;margin:0"><legend style="visibility:hidden;max-width:0.01px"><span>Name</span></legend></fieldset></div>',
+    name: "mui notched outline",
+    why: "decorative aria-hidden fieldset",
+  },
+  {
+    expect: { "#f": "none" },
+    html: '<fieldset id="f" aria-hidden="true"><legend>A</legend><legend>B</legend></fieldset>',
+    name: "hidden fieldset with two legends",
+    why: "aria-hidden fieldsets are decoration",
+  },
+  {
+    expect: { "#f": "none", "#r1": "none" },
+    html: `<fieldset id="f" class="MuiFormControl-root"><legend class="MuiFormLabel-root">Gender</legend><div class="MuiFormGroup-root" role="radiogroup">${radios("gender")}</div></fieldset>`,
+    name: "mui form control as fieldset",
+    why: "FormControl component=fieldset with FormLabel component=legend",
+  },
+  {
+    expect: { "#f": "none" },
+    html: '<fieldset id="f"><input aria-label="Email" type="email"><button>Send</button></fieldset>',
+    name: "fieldset without legend and without options",
+    why: "fieldset used to disable a block of fields groups no options",
+  },
+  {
+    expect: { "#r1": "none" },
+    html: `<div role="radiogroup" aria-required="false" dir="ltr" tabindex="0"><button type="button" role="radio" aria-checked="true" value="default" id="x1">Default</button><input id="r1" type="radio" aria-hidden="true" tabindex="-1" name="density" value="default" style="transform:translateX(-100%);position:absolute;pointer-events:none;opacity:0;margin:0"><button type="button" role="radio" aria-checked="false" value="compact" id="x2">Compact</button><input type="radio" aria-hidden="true" tabindex="-1" name="density" value="compact" style="transform:translateX(-100%);position:absolute;pointer-events:none;opacity:0;margin:0"></div>`,
+    name: "radix radio group bubble inputs",
+    why: "aria-hidden native inputs mirror the buttons for form submission",
+  },
+];
+
 describe("ibm traps", () => {
   edgeSuite("ibm-traps", IBM_TRAPS);
 });
@@ -880,6 +1006,7 @@ describe("new rule edges", () => {
 describe("review rule edges", () => {
   edgeSuite("review-rules", {
     "empty-caption": EMPTY_CAPTION,
+    "form-group": FORM_GROUP,
     "layout-table": LAYOUT_TABLE,
     "server-image-map": SERVER_IMAGE_MAP,
   });
