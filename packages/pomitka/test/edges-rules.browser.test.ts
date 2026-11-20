@@ -798,6 +798,69 @@ const SERVER_IMAGE_MAP: readonly EdgeCase[] = [
   },
 ];
 
+const EMPTY_CAPTION: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<table><caption id="a"></caption><tr><th>Name</th></tr><tr><td>Tea</td></tr></table>',
+    name: "empty caption",
+    why: "the table caption announces nothing, WCAG 1.3.1 (IBM table_caption_empty)",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<table><caption id="a">  <span> </span></caption><tr><td>Tea</td></tr></table>',
+    name: "whitespace caption",
+    why: "whitespace gives no caption text",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table><caption id="a">Monthly prices</caption><tr><td>Tea</td></tr></table>',
+    name: "caption with text",
+    why: "the caption describes the table",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<table><caption id="a"><img src="${GIF}" alt="Prices" width="20" height="20"></caption><tr><td>Tea</td></tr></table>`,
+    name: "caption with an image",
+    why: "the image alt gives the caption text",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<style>#a::before{content:"Prices"}</style><table><caption id="a"></caption><tr><td>Tea</td></tr></table>',
+    name: "caption text from ::before",
+    why: "generated content is the caption text",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table><caption id="a" hidden></caption><tr><td>Tea</td></tr></table>',
+    name: "hidden empty caption",
+    why: "not rendered, not announced",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table role="presentation"><caption id="a"></caption><tr><td>Tea</td></tr></table>',
+    name: "empty caption in a layout table",
+    why: "the table has no table semantics, nothing is announced",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table aria-busy="true"><caption id="a"></caption><tr><td>Tea</td></tr></table>',
+    name: "caption while the table loads",
+    why: "skeleton under aria-busy, filled later",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table><caption id="a"><x-caption-text></x-caption-text></caption><tr><td>Tea</td></tr></table>',
+    name: "caption with an unknown custom element",
+    why: "content may render later or from a shadow root",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table class="w-full caption-bottom text-sm"><caption id="a" class="mt-4 text-sm text-muted-foreground">A list of your recent invoices.</caption><thead><tr><th>Invoice</th></tr></thead><tbody><tr><td>INV001</td></tr></tbody></table>',
+    name: "shadcn table caption",
+    why: "a filled caption from a design system",
+  },
+];
+
 describe("ibm traps", () => {
   edgeSuite("ibm-traps", IBM_TRAPS);
 });
@@ -816,6 +879,7 @@ describe("new rule edges", () => {
 
 describe("review rule edges", () => {
   edgeSuite("review-rules", {
+    "empty-caption": EMPTY_CAPTION,
     "layout-table": LAYOUT_TABLE,
     "server-image-map": SERVER_IMAGE_MAP,
   });

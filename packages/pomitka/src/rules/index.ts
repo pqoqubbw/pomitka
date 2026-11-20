@@ -18,6 +18,7 @@ import { characterShortcuts } from "./character-shortcuts";
 import { contrast } from "./contrast";
 import { dl } from "./dl";
 import { dupId } from "./dup-id";
+import { emptyCaption } from "./empty-caption";
 import { emptyHeading } from "./empty-heading";
 import { fieldBoundary } from "./field-boundary";
 import { focusAppearance } from "./focus-appearance";
@@ -113,6 +114,7 @@ const RULES: readonly Rule[] = [
   emptyHeading,
   layoutTable,
   serverImageMap,
+  emptyCaption,
   skipLink,
   dupId,
   lang,
