@@ -1,5 +1,6 @@
 import type { Rule } from "../types";
 import { altText } from "./alt-text";
+import { ariaActivedescendant } from "./aria-activedescendant";
 import { ariaAllowed } from "./aria-allowed";
 import { ariaAttr } from "./aria-attr";
 import { ariaChildren } from "./aria-children";
@@ -95,6 +96,7 @@ const RULES: readonly Rule[] = [
   ariaConflict,
   ariaRange,
   ariaOwns,
+  ariaActivedescendant,
   requiredParent,
   ariaChildren,
   bodyHidden,

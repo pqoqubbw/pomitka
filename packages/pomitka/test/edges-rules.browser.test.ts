@@ -442,6 +442,201 @@ const ARIA_OWNS: readonly EdgeCase[] = [
   },
 ];
 
+const ACTIVE_DESCENDANT: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="listbox" tabindex="0" aria-label="Fruit" aria-activedescendant="o2"><div role="option" id="o2">b</div></div>',
+    name: "target is a dom descendant",
+    why: "ARIA 1.2: an owned element",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<div id="a" role="listbox" tabindex="0" aria-label="Fruit" aria-activedescendant="o2"></div><div role="option" id="o2">b</div>',
+    name: "focusable listbox points outside itself",
+    why: "ARIA 1.2 aria-activedescendant MUST: the target is not owned",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="listbox" tabindex="0" aria-label="Fruit" aria-owns="o2" aria-activedescendant="o2"></div><div role="option" id="o2">b</div>',
+    name: "target owned through aria-owns",
+    why: "aria-owns makes it an owned element",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="tree" tabindex="0" aria-label="Files" aria-activedescendant="leaf"><div role="treeitem" aria-expanded="true" aria-owns="g">Root</div></div><div id="g" role="group"><div role="treeitem" id="leaf">Leaf</div></div>',
+    name: "target owned through a descendant's aria-owns",
+    why: "ownership is transitive",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<input id="a" role="combobox" aria-expanded="true" aria-label="City" aria-controls="lb" aria-activedescendant="o1"><div><ul role="listbox" id="lb"><li role="option" id="o1">Kyiv</li></ul></div>',
+    name: "combobox controls a portaled listbox",
+    why: "ARIA 1.2 combobox/textbox/searchbox aria-controls exception",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<input id="a" role="combobox" aria-expanded="true" aria-haspopup="dialog" aria-label="Date" aria-controls="dlg" aria-activedescendant="c1"><div role="dialog" id="dlg" aria-label="Pick"><div role="grid"><div role="row"><div role="gridcell" id="c1">1</div></div></div></div>',
+    name: "combobox controls a dialog that wraps a grid",
+    why: "the exception asks for a controlled element that supports aria-activedescendant; dialog does not",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div id="a" role="listbox" tabindex="0" aria-label="Fruit" aria-activedescendant="gone"></div>',
+    name: "target id missing",
+    why: "a closed popup or virtualised row; missing references are review",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="listbox" aria-label="Fruit" aria-activedescendant="o1"><div role="option" id="o1">a</div></div>',
+    name: "not focusable, target owned",
+    why: "owned target, nothing wrong",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div id="a" role="listbox" aria-label="Fruit" aria-activedescendant="o9"></div><div role="option" id="o9">z</div>',
+    name: "not focusable, no focusable child, target outside",
+    why: "the MUST applies only to an element with DOM focus",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="listbox" tabindex="0" aria-label="Fruit" aria-activedescendant=""></div>',
+    name: "empty value",
+    why: "empty means no active descendant",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="listbox" tabindex="0" aria-label="Fruit" aria-activedescendant="  "></div>',
+    name: "whitespace value",
+    why: "empty after trimming",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div id="a" role="listbox" tabindex="0" aria-label="Fruit" aria-activedescendant="a"></div>',
+    name: "points at itself",
+    why: "no explicit MUST, but meaningless",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div id="a" role="listbox" tabindex="0" aria-label="Fruit" aria-activedescendant="o2"></div><div hidden><div role="option" id="o2">b</div></div>',
+    name: "target hidden",
+    why: "the popup is probably closed with a stale id",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" hidden role="listbox" tabindex="0" aria-activedescendant="o2"></div><div role="option" id="o2">b</div>',
+    name: "element hidden",
+    why: "cannot take focus",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div id="a" role="listbox" tabindex="-1" aria-label="Fruit" aria-activedescendant="o2"></div><div role="option" id="o2">b</div>',
+    name: "tabindex -1 element points outside",
+    why: "focused only from script, if at all",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="listbox" aria-label="Fruit" aria-activedescendant="o2"><input aria-label="Filter"></div><div role="option" id="o2">b</div>',
+    name: "not focusable itself, focus goes to a child",
+    why: "the element never has DOM focus, so the MUST does not apply",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div id="a" contenteditable="true" aria-activedescendant="m1">Hi @</div><ul role="listbox" id="mentions"><li role="option" id="m1">Ann</li></ul>',
+    name: "contenteditable without a role",
+    why: "editors expose mention popups in different ways",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Post" aria-controls="mentions" aria-activedescendant="m1">Hi @</div><ul role="listbox" id="mentions"><li role="option" id="m1">Ann</li></ul>',
+    name: "editor with role textbox and aria-controls",
+    why: "textbox exception",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<button id="a" aria-haspopup="menu" aria-expanded="true" aria-controls="m" aria-activedescendant="i1">Actions</button><div role="menu" id="m" aria-label="Actions"><div role="menuitem" id="i1">Edit</div></div>',
+    name: "menu button with aria-activedescendant into its portaled menu",
+    why: "button is not combobox/textbox/searchbox, so the exception does not apply",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<input id="a" role="combobox" aria-expanded="true" aria-label="City" aria-activedescendant="o1"><ul role="listbox" id="lb"><li role="option" id="o1">Kyiv</li></ul>',
+    name: "combobox without aria-controls",
+    why: "the exception needs aria-controls",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<input id="a" list="dl" aria-label="City" aria-controls="lb" aria-activedescendant="o1"><datalist id="dl"></datalist><ul role="listbox" id="lb"><li role="option" id="o1">Kyiv</li></ul>',
+    name: "input with list is an implicit combobox",
+    why: "implicit role counts for the exception",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<input id="a" type="search" aria-label="Search" aria-controls="lb" aria-activedescendant="o1"><ul role="listbox" id="lb"><li role="option" id="o1">Kyiv</li></ul>',
+    name: "search input controls a listbox",
+    why: "implicit searchbox counts for the exception",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="combobox" tabindex="0" aria-expanded="true" aria-haspopup="listbox" aria-labelledby="l" aria-controls="menu" aria-activedescendant="item-1"><span id="l">Fruit</span></div><ul id="menu" role="listbox" aria-labelledby="l"><li role="option" id="item-0">Apple</li><li role="option" id="item-1" aria-selected="true">Pear</li></ul>',
+    name: "downshift useSelect: div combobox controls a listbox",
+    why: "combobox exception",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div><input id="a" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-label="Fruit" aria-controls="headlessui-combobox-options-:r1:" aria-activedescendant="headlessui-combobox-option-:r2:"></div><div id="headlessui-portal-root"><div><div role="listbox" id="headlessui-combobox-options-:r1:"><div role="option" id="headlessui-combobox-option-:r2:" tabindex="-1">Apple</div></div></div></div>',
+    name: "headless ui combobox with options in a portal",
+    why: "combobox exception across a portal",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div data-radix-popper-content-wrapper><div role="dialog" aria-label="Commands"><div cmdk-root><input id="a" cmdk-input role="combobox" aria-autocomplete="list" aria-expanded="true" aria-label="Search" aria-controls=":r5:" aria-activedescendant=":r6:"><div cmdk-list role="listbox" id=":r5:" aria-label="Suggestions"><div cmdk-list-sizer><div cmdk-group role="presentation"><div cmdk-group-items role="group"><div cmdk-item role="option" id=":r6:" aria-selected="true">Calendar</div></div></div></div></div></div></div></div>',
+    name: "shadcn command (cmdk) inside a radix popover",
+    why: "combobox exception, nested groups",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<input id="a" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-label="Animal" aria-controls="react-aria-1" aria-activedescendant="react-aria-1-option-cat"><div data-react-aria-top-layer><div role="presentation"><div role="listbox" id="react-aria-1"><div role="option" id="react-aria-1-option-cat">Cat</div></div></div></div>',
+    name: "react aria combobox with a top-layer listbox",
+    why: "combobox exception",
+  },
+  {
+    expect: { "#q": "none" },
+    html: '<div role="combobox" aria-expanded="true" aria-owns="lb"><input id="q" aria-autocomplete="list" aria-controls="lb" aria-activedescendant="lb-option-0" aria-label="Country"></div><ul id="lb" role="listbox"><li role="option" id="lb-option-0">Ukraine</li></ul>',
+    name: "mui v4 autocomplete: input in an owning wrapper",
+    why: "input is a textbox with aria-controls",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<input id="a" role="combobox" aria-expanded="false" aria-label="Fruit" aria-controls="lb" aria-activedescendant="stale">',
+    name: "closed combobox with a stale id",
+    why: "the listbox is unmounted; missing ids are review",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="grid" tabindex="0" aria-label="Rows" aria-rowcount="1000" aria-activedescendant="r5"><div role="row" id="r5" aria-rowindex="5"><div role="gridcell">x</div></div></div>',
+    name: "virtualised grid with the active row rendered",
+    why: "owned descendant",
+  },
+  {
+    expect: { "#h >>> #a": "none" },
+    html: '<div id="h"><template shadowrootmode="open"><div id="a" role="listbox" tabindex="0" aria-label="Fruit" aria-activedescendant="o"><div role="option" id="o">a</div></div></template></div><div role="option" id="o">outside</div>',
+    name: "shadow listbox with its own option, same id outside",
+    why: "ids resolve in the element's own tree",
+  },
+  {
+    expect: { "#h >>> #a": "review" },
+    html: '<div id="h"><template shadowrootmode="open"><div id="a" role="listbox" tabindex="0" aria-label="Fruit" aria-activedescendant="o"></div></template></div><div role="option" id="o">outside</div>',
+    name: "shadow listbox pointing at a document id",
+    why: "ids do not cross trees, so the target is missing",
+  },
+  {
+    expect: { "#a": "safe" },
+    html: '<div id="a" role="listbox" tabindex="0" aria-label="Fruit" aria-activedescendant="o"></div><div role="option" id="o">one</div><div role="option" id="o">two</div>',
+    name: "duplicate target ids",
+    why: "the target is ambiguous",
+  },
+];
+
 describe("ibm traps", () => {
   edgeSuite("ibm-traps", IBM_TRAPS);
 });
@@ -449,6 +644,7 @@ describe("ibm traps", () => {
 describe("new rule edges", () => {
   edgeSuite("rules", {
     "alt-text": ALT_TEXT,
+    "aria-activedescendant": ACTIVE_DESCENDANT,
     "aria-conflict": ARIA_CONFLICT,
     "aria-owns": ARIA_OWNS,
     "aria-range": ARIA_RANGE,
