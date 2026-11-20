@@ -1,5 +1,3 @@
-import { describe, expect, it } from "vitest";
-
 import cases from "./act/all/cases.json";
 import map from "./act/map.json";
 import { rowOf, withPage } from "./oracle";
@@ -76,37 +74,43 @@ const resultOf = async (testcase: Case): Promise<Result> => {
   }
 };
 
-describe("all act rules test cases", () => {
-  it("runs every case and reports certain findings on passing cases", async () => {
-    const results: Result[] = [];
+const SHARDS = 4;
 
-    for (const testcase of cases) {
-      results.push(await resultOf(testcase));
-    }
+const runShard = async (
+  shard: number
+): Promise<{ ran: number; total: number }> => {
+  const size = Math.ceil(cases.length / SHARDS);
+  const slice = cases.slice(shard * size, (shard + 1) * size);
+  const results: Result[] = [];
 
-    const suspects = results.filter(
-      (result) =>
-        result.expected !== "failed" &&
-        result.skipped === undefined &&
-        result.certain.length > 0
-    );
-    const ran = results.filter((result) => result.skipped === undefined);
+  for (const testcase of slice) {
+    results.push(await resultOf(testcase));
+  }
 
-    await writeReport("act-all", {
-      counts: {
-        cases: results.length,
-        caught: ran.filter(
-          (result) => result.expected === "failed" && result.certain.length > 0
-        ).length,
-        failed: ran.filter((result) => result.expected === "failed").length,
-        ran: ran.length,
-        skipped: results.length - ran.length,
-        suspects: suspects.length,
-      },
-      results,
-      suspects,
-    });
+  const suspects = results.filter(
+    (result) =>
+      result.expected !== "failed" &&
+      result.skipped === undefined &&
+      result.certain.length > 0
+  );
+  const ran = results.filter((result) => result.skipped === undefined);
 
-    expect(ran.length).toBeGreaterThan(cases.length / 2);
-  }, 1_800_000);
-});
+  await writeReport(`act-all-${shard + 1}`, {
+    counts: {
+      cases: results.length,
+      caught: ran.filter(
+        (result) => result.expected === "failed" && result.certain.length > 0
+      ).length,
+      failed: ran.filter((result) => result.expected === "failed").length,
+      ran: ran.length,
+      skipped: results.length - ran.length,
+      suspects: suspects.length,
+    },
+    results,
+    suspects,
+  });
+
+  return { ran: ran.length, total: slice.length };
+};
+
+export { runShard };

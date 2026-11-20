@@ -8,9 +8,10 @@
     "check": "ultracite check",
     "fix": "ultracite fix",
     "type": "tsc -p tsconfig.json && pnpm -r type",
-    "test": "vitest run",
+    "test": "vitest run --project unit --project browser --project focus",
     "visual": "node scripts/visual.ts",
-    "size": "node scripts/size.ts"
+    "size": "node scripts/size.ts",
+    "oracle": "node scripts/oracle.ts"
   },
   "devDependencies": {
     "@stylistic/eslint-plugin": "5.10.0",

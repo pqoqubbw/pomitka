@@ -8,7 +8,7 @@ import { inputNavigates } from "../src/rules/input-navigates";
 import { pasteBlocked } from "../src/rules/paste-blocked";
 import type { Rule, Target } from "../src/types";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches, pressTab } from "./helpers";
+import { audit, mismatches, parkPointer, pressTab } from "./helpers";
 
 const POLL = { interval: 50, timeout: 4000 };
 const QUIET_MS = 400;
@@ -204,7 +204,8 @@ const wirePaste = (): void => {
 };
 
 describe("live interaction checks", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await parkPointer();
     attempts.length = 0;
     opened.length = 0;
 

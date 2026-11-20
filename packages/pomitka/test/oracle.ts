@@ -43,6 +43,7 @@ const opened = async (frame: HTMLIFrameElement, page: Page): Promise<void> => {
     );
 
     if (page.srcdoc === undefined) {
+      frame.removeAttribute("srcdoc");
       frame.src = page.src ?? "about:blank";
     } else {
       frame.srcdoc = page.srcdoc;
@@ -103,9 +104,18 @@ const withPage = async <T>(
   page: Page,
   inspect: (doc: Document, issues: readonly Found[]) => T
 ): Promise<T> => {
-  const frame = document.createElement("iframe");
+  const frame =
+    document.querySelector<HTMLIFrameElement>("iframe[data-oracle]") ??
+    document.createElement("iframe");
 
+  frame.dataset.oracle = "";
   frame.style.cssText = "width:1024px;height:768px;border:0;";
+
+  frame.setAttribute(
+    "sandbox",
+    "allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
+  );
+
   document.body.append(frame);
 
   try {
@@ -128,7 +138,6 @@ const withPage = async <T>(
     return inspect(doc, issues);
   } finally {
     silence(frame);
-    frame.remove();
   }
 };
 
