@@ -36,6 +36,7 @@ import { imageAlt } from "./image-alt";
 import { inputNavigates } from "./input-navigates";
 import { invalidMessage } from "./invalid-message";
 import { justifiedText } from "./justified-text";
+import { labelFor } from "./label-for";
 import { labelInName } from "./label-in-name";
 import { lang } from "./lang";
 import { langValid } from "./lang-valid";
@@ -117,6 +118,7 @@ const RULES: readonly Rule[] = [
   serverImageMap,
   emptyCaption,
   formGroup,
+  labelFor,
   skipLink,
   dupId,
   lang,

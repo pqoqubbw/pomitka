@@ -987,6 +987,101 @@ const FORM_GROUP: readonly EdgeCase[] = [
   },
 ];
 
+const defineField = (name: string, formAssociated: boolean): void => {
+  const field = class extends HTMLElement {};
+
+  Object.defineProperty(field, "formAssociated", { value: formAssociated });
+
+  if (!customElements.get(name)) {
+    customElements.define(name, field);
+  }
+};
+
+defineField("form-field", true);
+defineField("plain-box", false);
+
+const LABEL_FOR: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<label id="a" for="r">Plan</label><div id="r" role="radiogroup"><button type="button" role="radio" aria-checked="true">Free</button></div>',
+    name: "label pointing at a radiogroup div",
+    why: "HTML: for must name a labelable element; the radiogroup stays unnamed (shadcn FormLabel + RadioGroup)",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<label id="a" for="w">Email</label><div id="w"><input type="email"></div>',
+    name: "label pointing at a wrapper div",
+    why: "the input inside the wrapper is not labelled",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<label id="a" for="h">Token</label><input type="hidden" id="h" value="x">',
+    name: "label pointing at a hidden input",
+    why: "HTML: hidden inputs are not labelable",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label id="a" for="x">Name</label><input id="x">',
+    name: "label pointing at an input",
+    why: "the ordinary pattern",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label id="a" for="nope">Name</label><input aria-label="Name">',
+    name: "label pointing at a missing id",
+    why: "a missing target is out of scope for this rule",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label id="a" for="m">Disk</label><meter id="m" value="0.5"></meter><label for="o">Total</label><output id="o">3</output><label for="p">Upload</label><progress id="p" value="1" max="2"></progress>',
+    name: "label pointing at meter, output and progress",
+    why: "HTML lists them as labelable",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label id="a" for="c">Rating</label><x-not-yet-defined id="c"></x-not-yet-defined>',
+    name: "label pointing at an undefined custom element",
+    why: "it may become a form-associated custom element once defined",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label id="a" for="t">Notes</label><div id="t" role="textbox" contenteditable="true" aria-labelledby="a"></div>',
+    name: "editor named by aria-labelledby",
+    why: "the target already takes the label's text as its name",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label id="a" for="radix-:r3:">Fruit</label><button type="button" role="combobox" id="radix-:r3:" aria-expanded="false">Apple</button>',
+    name: "radix select trigger",
+    why: "the trigger is a button, which is labelable",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label id="a" for=":r1:-form-item">Username</label><input id=":r1:-form-item" aria-describedby=":r1:-form-item-description" aria-invalid="false" name="username">',
+    name: "shadcn form input",
+    why: "FormLabel points at the input through FormControl",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label id="a" for="terms">Accept terms</label><button type="button" role="checkbox" aria-checked="false" id="terms"></button>',
+    name: "radix checkbox",
+    why: "the checkbox is a button, which is labelable",
+  },
+
+  {
+    expect: { "#a": "none" },
+    html: '<label id="a" for="f">Amount</label><form-field id="f"></form-field>',
+    name: "label pointing at a form-associated custom element",
+    why: "HTML: form-associated custom elements are labelable",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<label id="a" for="b">Amount</label><plain-box id="b"></plain-box>',
+    name: "label pointing at a plain custom element",
+    why: "a defined custom element that is not form-associated is not labelable",
+  },
+];
+
 describe("ibm traps", () => {
   edgeSuite("ibm-traps", IBM_TRAPS);
 });
@@ -1007,6 +1102,7 @@ describe("review rule edges", () => {
   edgeSuite("review-rules", {
     "empty-caption": EMPTY_CAPTION,
     "form-group": FORM_GROUP,
+    "label-for": LABEL_FOR,
     "layout-table": LAYOUT_TABLE,
     "server-image-map": SERVER_IMAGE_MAP,
   });
