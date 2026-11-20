@@ -1,4 +1,5 @@
 import { REQUIRED_ATTRS, explicitRole } from "../core/aria";
+import { isFocusable } from "../core/dom";
 import { attrOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -53,6 +54,14 @@ const softReason = (
   return null;
 };
 
+const FOCUSABLE_REQUIRED: Record<string, string[]> = {
+  separator: ["aria-valuenow"],
+};
+
+const requiredOf = (el: Element, role: string): readonly string[] =>
+  REQUIRED_ATTRS[role] ??
+  (isFocusable(el) ? (FOCUSABLE_REQUIRED[role] ?? []) : []);
+
 const DEFAULTS: Record<string, string> = {
   "aria-checked": "false",
   "aria-controls": "…",
@@ -68,7 +77,7 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  const missing = (REQUIRED_ATTRS[role] ?? []).filter(
+  const missing = requiredOf(el, role).filter(
     (attribute) => (attrOf(el, attribute)?.trim() ?? "") === ""
   );
 

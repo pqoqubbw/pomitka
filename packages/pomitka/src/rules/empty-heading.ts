@@ -1,0 +1,67 @@
+import { accessibleName } from "../core/accname";
+import { roleOf } from "../core/aria";
+import { describe, isAriaHidden } from "../core/dom";
+import { closestOf } from "../core/el";
+import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+
+const RULE_ID = "empty-heading";
+
+const hasCustomElement = (el: Element): boolean =>
+  [...el.querySelectorAll("*")].some((node) => node.localName.includes("-"));
+
+const check = (el: Element): Finding | null => {
+  if (
+    roleOf(el) !== "heading" ||
+    isAriaHidden(el) ||
+    closestOf(el, '[aria-busy="true" i]') !== null
+  ) {
+    return null;
+  }
+
+  const { name, unsure } = accessibleName(el);
+
+  if (name !== "") {
+    return null;
+  }
+
+  return unsure || hasCustomElement(el)
+    ? {
+        reason: "the text may come from shadow dom or generated content",
+        rule: RULE_ID,
+        tier: "review",
+      }
+    : { rule: RULE_ID, tier: "certain" };
+};
+
+const headline = (): string => "heading has no text";
+
+const value = (): string => "empty";
+
+const fix = (): Fix => ({
+  text: "give the heading text, or remove it if it only adds space",
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [["where", describe(issue.el)]],
+});
+
+const emptyHeading: Rule = {
+  check,
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "structure",
+    help: "screen reader users jump between headings, and an empty one announces nothing.",
+    id: RULE_ID,
+    label: "heading",
+    level: "a",
+    title: "heading has no text",
+    wcag: "1.3.1",
+  },
+  scope: "element",
+  value,
+};
+
+export { emptyHeading };

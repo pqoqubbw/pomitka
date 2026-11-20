@@ -39,6 +39,7 @@ const FIXTURE = `
     <div role="tab" data-expect="aria-parent:certain">alone</div>
     <div role="menu"><div role="tab" data-expect="aria-parent:certain">wrong</div></div>
     <div role="tablist"><div role="tab">ok</div></div>
+    <div role="list"><div aria-live="polite"><div role="listitem" data-expect="aria-parent:review">live wrapper</div></div></div>
     <div role="tablist"><div><span role="tab">through generics</span></div></div>
     <div role="list"><div style="display:contents"><div role="listitem">contents</div></div></div>
     <ul role="menu"><li role="none"><a href="#a" role="menuitem">ok</a></li></ul>

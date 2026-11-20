@@ -1,3 +1,4 @@
+import { roleOf } from "../core/aria";
 import {
   describe,
   isAriaHidden,
@@ -6,6 +7,7 @@ import {
   isRendered,
 } from "../core/dom";
 import { attrOf, matchesOf } from "../core/el";
+import { PRESENTATIONAL_CHILDREN } from "../core/presentational";
 import type { Evidence, Finding, Issue, Rule } from "../types";
 
 const OUTER = "a[href], button";
@@ -44,10 +46,13 @@ const strengthOf = (inner: Element): Strength | null => {
     : "review";
 };
 
+const isOuter = (el: Element): boolean =>
+  matchesOf(el, OUTER) || PRESENTATIONAL_CHILDREN.has(roleOf(el));
+
 const check = (el: Element): Finding | null => {
   if (
     el.firstElementChild === null ||
-    !matchesOf(el, OUTER) ||
+    !isOuter(el) ||
     isInert(el) ||
     isAriaHidden(el) ||
     !isRendered(el)
@@ -55,6 +60,7 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
+  const reviews = matchesOf(el, OUTER);
   let review: Element | null = null;
 
   for (const inner of el.querySelectorAll(INNER)) {
@@ -68,7 +74,7 @@ const check = (el: Element): Finding | null => {
       };
     }
 
-    if (strength === "review" && review === null) {
+    if (strength === "review" && reviews && review === null) {
       review = inner;
     }
   }
@@ -108,12 +114,15 @@ const nested: Rule = {
   headline,
   meta: {
     family: "structure",
-    gate: { tags: ["a", "button"] },
-    help: "a control inside a link or button breaks keyboard and screen reader behaviour. keep them as siblings.",
+    gate: {
+      attrs: ["role"],
+      tags: ["a", "button", "meter", "progress", "option"],
+    },
+    help: "a control inside a link, button or other control whose children are presentational breaks keyboard and screen reader behaviour. keep them as siblings.",
     id: "nested",
     label: "nested",
     level: "a",
-    title: "interactive element inside a link or button",
+    title: "interactive element inside a link or control",
     wcag: "4.1.2",
   },
   scope: "element",

@@ -113,6 +113,45 @@ const INLINE_REASON =
 
 const PSEUDO_REASON = "a pseudo-element paints behind the text";
 
+const IMAGE_REASON = "the background is an image or gradient";
+
+const SHADOW_REASON = "the text has a shadow";
+
+const HIDDEN_REASON =
+  "the text is hidden from assistive tech and may be decorative";
+
+const INVISIBLE_RATIO = 1.1;
+
+const HALO_OFFSET = 0.5;
+
+const HALO_BLUR = 4;
+
+const BLEND_STEPS = 8;
+
+const GRADIENT_STEPS = 32;
+
+const GRADIENT = /^linear-gradient\((?<args>.*)\)$/u;
+
+const GRADIENT_SPLIT = /,(?![^(]*\))/u;
+
+const GRADIENT_ANGLE = /^(?<value>-?[\d.]+)(?<unit>deg|grad|rad|turn)$/u;
+
+const GRADIENT_SIDES: Record<string, number> = {
+  "to bottom": 180,
+  "to left": 270,
+  "to right": 90,
+  "to top": 0,
+};
+
+const ANGLE_UNITS: Record<string, number> = {
+  deg: 1,
+  grad: 0.9,
+  rad: 180 / Math.PI,
+  turn: 360,
+};
+
+const STOP_POSITION = /^(?<value>-?[\d.]+)%$/u;
+
 const SEALED_REASON =
   "the text is slotted into a closed shadow root, so its background can't be read";
 
@@ -289,7 +328,7 @@ const imageReason = (
   }
 
   if (style.backgroundImage !== "none") {
-    return "the background is an image or gradient";
+    return IMAGE_REASON;
   }
 
   const backdrop = style.backdropFilter;
@@ -832,7 +871,7 @@ const textReason = (
   }
 
   if (style.textShadow !== "none") {
-    return "the text has a shadow";
+    return SHADOW_REASON;
   }
 
   if (usesLinePseudos(ctx) && linePseudoColors(el, style)) {
@@ -846,7 +885,7 @@ const textReason = (
   }
 
   if (isAriaHidden(el)) {
-    return "the text is hidden from assistive tech and may be decorative";
+    return HIDDEN_REASON;
   }
 
   return null;
@@ -1137,11 +1176,15 @@ const hasQuery = (node: Node): node is Document | ShadowRoot =>
 const disabledLabelIds = (root: Document | ShadowRoot): Set<string> => {
   const ids = new Set<string>();
 
-  for (const user of root.querySelectorAll("[aria-labelledby]")) {
+  for (const user of root.querySelectorAll(
+    "[aria-labelledby], [aria-describedby]"
+  )) {
     if (isDisabled(user)) {
-      for (const id of (attrOf(user, "aria-labelledby") ?? "").split(SPACES)) {
-        if (id !== "") {
-          ids.add(id);
+      for (const attribute of ["aria-labelledby", "aria-describedby"]) {
+        for (const id of (attrOf(user, attribute) ?? "").split(SPACES)) {
+          if (id !== "") {
+            ids.add(id);
+          }
         }
       }
     }
@@ -1358,6 +1401,350 @@ const worstRatio = (
   return Math.max(ratio, ...backs.map((back) => contrastRatio(TEXT_MIX, back)));
 };
 
+type Stop = { color: Rgba; at: number };
+
+type Gradient = { angle: number; stops: Stop[] };
+
+const mixRgba = (from: Rgba, to: Rgba, t: number): Rgba => ({
+  a: 1,
+  b: from.b + (to.b - from.b) * t,
+  g: from.g + (to.g - from.g) * t,
+  r: from.r + (to.r - from.r) * t,
+});
+
+const opaqueColor = (raw: string): Rgba | null => {
+  const parsed = parseColor(raw.trim());
+
+  return parsed === null || parsed.outOfGamut || parsed.rgba.a < 1
+    ? null
+    : parsed.rgba;
+};
+
+const angleOf = (raw: string): number | null => {
+  const side = GRADIENT_SIDES[raw];
+
+  if (side !== undefined) {
+    return side;
+  }
+
+  const groups = GRADIENT_ANGLE.exec(raw)?.groups;
+
+  return groups === undefined
+    ? null
+    : Number(groups.value) * (ANGLE_UNITS[groups.unit ?? ""] ?? Number.NaN);
+};
+
+const stopOf = (raw: string): { color: Rgba; at: number | null } | null => {
+  const part = raw.trim();
+  const space = part.lastIndexOf(" ");
+  const tail = space === -1 ? "" : part.slice(space + 1);
+  const position = STOP_POSITION.exec(tail)?.groups;
+  const color = opaqueColor(
+    position === undefined ? part : part.slice(0, space)
+  );
+
+  if (color === null) {
+    return null;
+  }
+
+  return {
+    at: position === undefined ? null : Number(position.value) / 100,
+    color,
+  };
+};
+
+const fallbackAt = (index: number, count: number): number | null => {
+  if (index === 0) {
+    return 0;
+  }
+
+  return index === count - 1 ? 1 : null;
+};
+
+const parseGradient = (raw: string): Gradient | null => {
+  const args = GRADIENT.exec(raw.trim())?.groups?.args;
+
+  if (args === undefined) {
+    return null;
+  }
+
+  const parts = args.split(GRADIENT_SPLIT).map((part) => part.trim());
+  const first = parts[0] ?? "";
+  const explicit = angleOf(first);
+  const angle = explicit ?? 180;
+  const raws = explicit === null ? parts : parts.slice(1);
+  const parsed = raws.map(stopOf);
+
+  if (parsed.length < 2 || Number.isNaN(angle)) {
+    return null;
+  }
+
+  const stops: Stop[] = [];
+  let last = 0;
+
+  for (const [index, stop] of parsed.entries()) {
+    if (stop === null) {
+      return null;
+    }
+
+    const at = stop.at ?? fallbackAt(index, parsed.length);
+
+    if (at === null) {
+      return null;
+    }
+
+    last = Math.max(last, at);
+    stops.push({ at: last, color: stop.color });
+  }
+
+  return { angle, stops };
+};
+
+const colorAt = (stops: readonly Stop[], t: number): Rgba => {
+  const [first] = stops;
+  let previous = first;
+
+  for (const stop of stops) {
+    if (previous !== undefined && t <= stop.at) {
+      const span = stop.at - previous.at;
+
+      return span <= 0
+        ? stop.color
+        : mixRgba(previous.color, stop.color, (t - previous.at) / span);
+    }
+
+    previous = stop;
+  }
+
+  return previous?.color ?? WHITE;
+};
+
+const gradientRange = (
+  node: Element,
+  angle: number,
+  text: DOMRect
+): [number, number] => {
+  const rect = node.getBoundingClientRect();
+  const left = rect.left + node.clientLeft;
+  const top = rect.top + node.clientTop;
+  const width = node.clientWidth;
+  const height = node.clientHeight;
+  const radians = (angle * Math.PI) / 180;
+  const dx = Math.sin(radians);
+  const dy = -Math.cos(radians);
+  const length = Math.abs(width * dx) + Math.abs(height * dy);
+  const cx = left + width / 2;
+  const cy = top + height / 2;
+  const ts = [
+    [text.left, text.top],
+    [text.right, text.top],
+    [text.left, text.bottom],
+    [text.right, text.bottom],
+  ].map(([x = 0, y = 0]) =>
+    length === 0 ? 0.5 : ((x - cx) * dx + (y - cy) * dy) / length + 0.5
+  );
+
+  return [Math.max(0, Math.min(...ts)), Math.min(1, Math.max(...ts))];
+};
+
+const plainGradientNode = (node: Element): Gradient | null => {
+  const style = getComputedStyle(node);
+
+  if (
+    style.backgroundOrigin !== "padding-box" ||
+    !["auto", "auto auto"].includes(style.backgroundSize) ||
+    style.backgroundPosition !== "0% 0%"
+  ) {
+    return null;
+  }
+
+  return parseGradient(style.backgroundImage);
+};
+
+const textExtent = (el: Element): DOMRect => {
+  const range = DOC.createRange(el.ownerDocument);
+
+  range.selectNodeContents(el);
+
+  return range.getBoundingClientRect();
+};
+
+const gradientClears = (
+  el: Element,
+  sample: Sample,
+  chain: readonly Element[],
+  need: number,
+  ctx: RuleContext
+): boolean => {
+  if (sample.fg.rgba.a < 1 || sample.fg.outOfGamut) {
+    return false;
+  }
+
+  for (const node of chain) {
+    const layer = readLayer(node, ctx);
+
+    if (layer.opacity !== 1 || layer.group !== null || layer.under.length > 0) {
+      return false;
+    }
+
+    if (layer.image !== null) {
+      const gradient =
+        layer.image === IMAGE_REASON ? plainGradientNode(node) : null;
+
+      if (gradient === null) {
+        return false;
+      }
+
+      const [from, to] = gradientRange(node, gradient.angle, textExtent(el));
+      const points = [
+        ...Array.from(
+          { length: GRADIENT_STEPS + 1 },
+          (_, step) => from + ((to - from) * step) / GRADIENT_STEPS
+        ),
+        ...gradient.stops
+          .map((stop) => stop.at)
+          .filter((at) => at > from && at < to),
+      ];
+
+      return points.every(
+        (t) => contrastRatio(sample.fg.rgba, colorAt(gradient.stops, t)) >= need
+      );
+    }
+
+    if (layer.bg.a > 0) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
+type Shadow = { color: Rgba; x: number; y: number; blur: number };
+
+const shadowsOf = (raw: string): Shadow[] | null => {
+  const shadows: Shadow[] = [];
+
+  for (const part of raw.split(SHADOW_SPLIT)) {
+    const colors = part.match(SHADOW_COLOR) ?? [];
+    const parsed = colors.length === 1 ? parseColor(colors[0] ?? "") : null;
+    const lengths = (
+      part.replaceAll(SHADOW_COLOR, "").match(SHADOW_LENGTH) ?? []
+    ).map(leadingNumber);
+
+    if (parsed === null || parsed.outOfGamut || lengths.length < 2) {
+      return null;
+    }
+
+    shadows.push({
+      blur: lengths[2] ?? 0,
+      color: parsed.rgba,
+      x: lengths[0] ?? 0,
+      y: lengths[1] ?? 0,
+    });
+  }
+
+  return shadows;
+};
+
+const blendRatios = (fg: Rgba, back: Rgba, shadow: Rgba, from: number) =>
+  Array.from({ length: BLEND_STEPS + 1 - from }, (_, step) =>
+    contrastRatio(
+      fg,
+      mixRgba(back, shadow, (shadow.a * (from + step)) / BLEND_STEPS)
+    )
+  );
+
+const isHalo = (shadow: Shadow): boolean =>
+  Math.abs(shadow.x) <= HALO_OFFSET &&
+  Math.abs(shadow.y) <= HALO_OFFSET &&
+  shadow.blur > 0 &&
+  shadow.blur <= HALO_BLUR &&
+  shadow.color.a === 1;
+
+const shadowClears = (
+  el: Element,
+  sample: Sample,
+  back: Rgba,
+  need: number,
+  ctx: RuleContext
+): boolean => {
+  const { style } = sample;
+
+  if (
+    sample.fg.rgba.a < 1 ||
+    style.backgroundClip === "text" ||
+    leadingNumber(style.webkitTextStrokeWidth || "0") > 0 ||
+    isAriaHidden(el) ||
+    (usesLinePseudos(ctx) && linePseudoColors(el, style))
+  ) {
+    return false;
+  }
+
+  const shadows = shadowsOf(style.textShadow);
+  const [first] = shadows ?? [];
+
+  if (
+    shadows === null ||
+    first === undefined ||
+    !shadows.every((shadow) => toCss(shadow.color) === toCss(first.color))
+  ) {
+    return false;
+  }
+
+  const fg = sample.fg.rgba;
+
+  if (blendRatios(fg, back, first.color, 0).every((ratio) => ratio >= need)) {
+    return true;
+  }
+
+  return (
+    shadows.every(isHalo) &&
+    blendRatios(fg, back, first.color, BLEND_STEPS / 2).every(
+      (ratio) => ratio >= need
+    )
+  );
+};
+
+const clearedBy = (
+  reason: string,
+  el: Element,
+  sample: Sample,
+  walked: Walked,
+  canvas: Canvas,
+  need: number,
+  ctx: RuleContext
+): boolean => {
+  const chain = CHAIN;
+
+  if (reason === IMAGE_REASON) {
+    return (
+      textReason(el, sample.style, sample.fg.rgba.a, ctx) === null &&
+      walked.reasons.every((item) => item === IMAGE_REASON) &&
+      gradientClears(el, sample, chain, need, ctx)
+    );
+  }
+
+  if (
+    walked.reasons.length > 0 ||
+    (!walked.opaque && canvas.unknown) ||
+    sample.fg.rgba.a < 1
+  ) {
+    return false;
+  }
+
+  composeMixes(chain, sample.fg.rgba, canvas, ctx);
+
+  const back: Rgba = { ...BACK_MIX };
+
+  if (reason === HIDDEN_REASON) {
+    const ratio = contrastRatio(TEXT_MIX, back);
+
+    return ratio >= need || ratio < INVISIBLE_RATIO;
+  }
+
+  return reason === SHADOW_REASON && shadowClears(el, sample, back, need, ctx);
+};
+
 const shown = (el: Element, text: TextBox): DOMRect | null => {
   const rect = boxOf(text);
 
@@ -1402,7 +1789,9 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     : reasonOf(el, sample, walked, canvas, ctx);
 
   if (reason !== null) {
-    return iconFont(sample) || shown(el, text) === null
+    return iconFont(sample) ||
+      shown(el, text) === null ||
+      clearedBy(reason, el, sample, walked, canvas, need, ctx)
       ? null
       : {
           data: { ...shapeOf(need, sample), ratio: "?" },

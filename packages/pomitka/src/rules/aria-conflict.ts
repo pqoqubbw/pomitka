@@ -1,0 +1,175 @@
+import { describe } from "../core/dom";
+import { attrOf, hasAttrOf } from "../core/el";
+import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+
+type Conflict = { aria: string; native: string };
+
+const RULE_ID = "aria-conflict";
+
+const INTEGER = /^[-+]?\d+$/u;
+
+const FIELDS = new Set(["input", "select", "textarea"]);
+
+const CHECKABLE = new Set(["checkbox", "radio"]);
+
+const RANGE_TYPES = new Set([
+  "date",
+  "datetime-local",
+  "month",
+  "number",
+  "range",
+  "time",
+  "week",
+]);
+
+const READONLY_TYPES = new Set([
+  "date",
+  "datetime-local",
+  "email",
+  "month",
+  "number",
+  "password",
+  "search",
+  "tel",
+  "text",
+  "time",
+  "url",
+  "week",
+]);
+
+const typeOf = (el: Element): string =>
+  el.localName === "input"
+    ? (attrOf(el, "type") ?? "text").trim().toLowerCase() || "text"
+    : el.localName;
+
+const isFalse = (el: Element, attribute: string): boolean =>
+  (attrOf(el, attribute)?.trim().toLowerCase() ?? "") === "false";
+
+const spanDiffers = (el: Element, attribute: string): boolean => {
+  const aria = attrOf(el, `aria-${attribute}`);
+  const native = attrOf(el, attribute);
+
+  return (
+    aria !== null &&
+    native !== null &&
+    (el.localName === "td" || el.localName === "th") &&
+    INTEGER.test(aria.trim()) &&
+    INTEGER.test(native.trim()) &&
+    Math.trunc(Number(aria)) !== Math.trunc(Number(native))
+  );
+};
+
+const stateConflicts = (el: Element): Conflict[] => {
+  const out: Conflict[] = [];
+  const field = FIELDS.has(el.localName);
+  const type = typeOf(el);
+
+  if (hasAttrOf(el, "disabled") && isFalse(el, "aria-disabled")) {
+    out.push({ aria: 'aria-disabled="false"', native: "disabled" });
+  }
+
+  if (field && hasAttrOf(el, "required") && isFalse(el, "aria-required")) {
+    out.push({ aria: 'aria-required="false"', native: "required" });
+  }
+
+  if (
+    (el.localName === "textarea" || READONLY_TYPES.has(type)) &&
+    hasAttrOf(el, "readonly") &&
+    isFalse(el, "aria-readonly")
+  ) {
+    out.push({ aria: 'aria-readonly="false"', native: "readonly" });
+  }
+
+  if (
+    (el.localName === "textarea" || el.localName === "input") &&
+    hasAttrOf(el, "placeholder") &&
+    hasAttrOf(el, "aria-placeholder")
+  ) {
+    out.push({ aria: "aria-placeholder", native: "placeholder" });
+  }
+
+  if (
+    el.localName === "input" &&
+    CHECKABLE.has(type) &&
+    hasAttrOf(el, "aria-checked")
+  ) {
+    out.push({ aria: "aria-checked", native: `type="${type}"` });
+  }
+
+  return out;
+};
+
+const valueConflicts = (el: Element): Conflict[] => {
+  const out: Conflict[] = [];
+  const type = typeOf(el);
+
+  if (el.localName === "input" && RANGE_TYPES.has(type)) {
+    for (const bound of ["min", "max"]) {
+      if (hasAttrOf(el, bound) && hasAttrOf(el, `aria-value${bound}`)) {
+        out.push({ aria: `aria-value${bound}`, native: bound });
+      }
+    }
+  }
+
+  for (const span of ["colspan", "rowspan"]) {
+    if (spanDiffers(el, span)) {
+      out.push({ aria: `aria-${span}`, native: span });
+    }
+  }
+
+  return out;
+};
+
+const check = (el: Element): Finding[] | null => {
+  const found = [...stateConflicts(el), ...valueConflicts(el)];
+
+  return found.length === 0
+    ? null
+    : found.map((conflict) => ({
+        data: { aria: conflict.aria, native: conflict.native },
+        rule: RULE_ID,
+        tier: "certain" as const,
+      }));
+};
+
+const headline = (issue: Issue): string =>
+  `${issue.data?.aria} contradicts the native ${issue.data?.native}`;
+
+const value = (issue: Issue): string => String(issue.data?.aria);
+
+const fix = (issue: Issue): Fix => ({
+  text: `remove ${String(issue.data?.aria)}, the browser uses ${String(issue.data?.native)} instead`,
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["native", String(issue.data?.native)],
+    ["aria", String(issue.data?.aria)],
+    ["where", describe(issue.el)],
+  ],
+});
+
+const ariaConflict: Rule = {
+  check,
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "aria",
+    gate: { attributes: true },
+    help: "browsers ignore aria that repeats a native attribute with a different value, so the two must not disagree.",
+    id: RULE_ID,
+    inputs: "dom",
+    label: "aria",
+    level: "a",
+    local: true,
+    shadow: true,
+    title: "aria attribute contradicts a native attribute",
+    wcag: "4.1.2",
+  },
+  scope: "element",
+  value,
+};
+
+export { ariaConflict };

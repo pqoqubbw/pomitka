@@ -90,7 +90,23 @@ const INLINE = new Set([
 const CLIPPING = new Set(["auto", "scroll", "hidden", "clip"]);
 const FRAMES = new Set(["fixed", "sticky"]);
 const NATIVE_BOX = new Set(["checkbox", "radio"]);
-const NATIVE_DEFAULT = new Set(["checkbox", "radio", "range"]);
+const NATIVE_DEFAULT = new Set([
+  "checkbox",
+  "date",
+  "datetime-local",
+  "email",
+  "month",
+  "number",
+  "password",
+  "radio",
+  "range",
+  "search",
+  "tel",
+  "text",
+  "time",
+  "url",
+  "week",
+]);
 const NATIVE_FACE = new Set(["button", "submit", "reset", "color", "file"]);
 
 const AA_SIZE = 24;

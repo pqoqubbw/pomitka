@@ -172,6 +172,8 @@ const HEADERS_FIXTURE = `
     <table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr><tr><th data-expect="headers-without-data:review">C</th></tr></table>
     <table><thead><tr><th>Name</th><th>Age</th></tr></thead><tbody><tr><td>Ann</td><td>30</td></tr></tbody><tfoot><tr><th>Name</th><th>Age</th></tr></tfoot></table>
     <div role="grid"><div role="row"><div role="columnheader">Mo</div></div><div role="row"><div role="gridcell">1</div></div></div>
+    <table><tr><th id="hd-a">Country</th><th id="hd-b" data-expect="headers-without-data:review">Starting with Z</th></tr><tr><td>Zambia</td><td headers="hd-a">Zimbabwe</td></tr></table>
+    <table><tr><th id="hd-c">Cities</th><th id="hd-d">Count</th></tr><tr><td>Paris</td></tr><tr><td headers="hd-d">1</td></tr></table>
   </section>
 `;
 

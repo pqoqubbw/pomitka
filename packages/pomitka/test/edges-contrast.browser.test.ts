@@ -285,6 +285,35 @@ const CONTRAST: readonly EdgeCase[] = [
   },
 ];
 
+const GRADIENTS: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "any" },
+    html: p(
+      "color:oklch(0.99 0 0);font-weight:550;background:linear-gradient(120deg,oklch(0.82 0.1 300),oklch(0.86 0.12 200))"
+    ),
+    name: "near white on a light oklch gradient",
+    why: "about 1.6:1 everywhere under the text, a clear failure",
+  },
+  {
+    expect: { "#t": "any" },
+    html: p("color:#fff;background:linear-gradient(90deg,#ddd,#eee)"),
+    name: "white on a light grey gradient",
+    why: "about 1.3:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#fff;background:linear-gradient(90deg,#111,#333)"),
+    name: "white on a dark gradient",
+    why: "above 12:1 everywhere",
+  },
+  {
+    expect: { "#t": "safe" },
+    html: p("color:#fff;background:linear-gradient(90deg,#000,#fff)"),
+    name: "white on black to white gradient",
+    why: "passes on the left, fails on the right",
+  },
+];
+
 const AAA: readonly EdgeCase[] = [
   {
     expect: { "#t": "none" },
@@ -319,4 +348,5 @@ const AAA: readonly EdgeCase[] = [
 describe("contrast edges", () => {
   edgeSuite("contrast", { contrast: CONTRAST });
   edgeSuite("contrast-aaa", { contrast: AAA });
+  edgeSuite("contrast-gradients", { contrast: GRADIENTS });
 });

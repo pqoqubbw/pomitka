@@ -132,7 +132,7 @@ const LABELS = `
     <button aria-label="保存する" data-expect="label-in-name:review">保存</button>
     <button aria-label="Save draft now" data-expect="label-in-name:review">Draft save</button>
     <button aria-label="Send the message" data-expect="label-in-name:review">Send message</button>
-    <button aria-label="Close" data-expect="label-in-name:review">x</button>
+    <button aria-label="Close">x</button>
     <button aria-label="Close">×</button>
     <button aria-label="Frequently asked questions" data-expect="label-in-name:review">FAQ</button>
     <button aria-label="Go" class="pseudo" data-expect="label-in-name:review">Start</button>

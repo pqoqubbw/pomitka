@@ -1,7 +1,11 @@
 import type { Rule } from "../types";
+import { altText } from "./alt-text";
+import { ariaAllowed } from "./aria-allowed";
 import { ariaAttr } from "./aria-attr";
 import { ariaChildren } from "./aria-children";
+import { ariaConflict } from "./aria-conflict";
 import { ariaProhibited } from "./aria-prohibited";
+import { ariaRange } from "./aria-range";
 import { ariaRequired } from "./aria-required";
 import { ariaValue } from "./aria-value";
 import { autocomplete } from "./autocomplete";
@@ -11,6 +15,7 @@ import { characterShortcuts } from "./character-shortcuts";
 import { contrast } from "./contrast";
 import { dl } from "./dl";
 import { dupId } from "./dup-id";
+import { emptyHeading } from "./empty-heading";
 import { fieldBoundary } from "./field-boundary";
 import { focusAppearance } from "./focus-appearance";
 import { focusEscape } from "./focus-escape";
@@ -62,6 +67,7 @@ const RULES: readonly Rule[] = [
   name,
   frameNames,
   imageAlt,
+  altText,
   labelInName,
   autocomplete,
   pasteBlocked,
@@ -84,6 +90,9 @@ const RULES: readonly Rule[] = [
   ariaValue,
   ariaRequired,
   ariaProhibited,
+  ariaAllowed,
+  ariaConflict,
+  ariaRange,
   requiredParent,
   ariaChildren,
   bodyHidden,
@@ -93,6 +102,7 @@ const RULES: readonly Rule[] = [
   dl,
   tdHeaders,
   headerData,
+  emptyHeading,
   skipLink,
   dupId,
   lang,

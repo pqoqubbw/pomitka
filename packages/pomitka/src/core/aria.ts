@@ -144,6 +144,128 @@ const REQUIRED_ATTRS: Record<string, string[]> = {
   switch: ["aria-checked"],
 };
 
+const ROLE_ATTRS_1_2: ReadonlySet<string> = new Set(
+  (
+    "aria-activedescendant aria-autocomplete aria-checked aria-colcount aria-colindex aria-colspan " +
+    "aria-expanded aria-level aria-modal aria-multiline aria-multiselectable aria-orientation " +
+    "aria-placeholder aria-posinset aria-pressed aria-readonly aria-required aria-rowcount " +
+    "aria-rowindex aria-rowspan aria-selected aria-setsize aria-sort aria-valuemax aria-valuemin " +
+    "aria-valuenow aria-valuetext"
+  ).split(" ")
+);
+
+const CELL_ATTRS = "aria-colindex aria-colspan aria-rowindex aria-rowspan";
+
+const GRIDCELL_ATTRS = `${CELL_ATTRS} aria-expanded aria-readonly aria-required aria-selected`;
+
+const HEADER_ATTRS = `${GRIDCELL_ATTRS} aria-sort`;
+
+const RANGE_ATTRS = "aria-valuemax aria-valuemin aria-valuenow aria-valuetext";
+
+const TEXTBOX_ATTRS =
+  "aria-activedescendant aria-autocomplete aria-multiline aria-placeholder aria-readonly aria-required";
+
+const MENU_ATTRS = "aria-activedescendant aria-expanded aria-orientation";
+
+const MENU_OPTION_ATTRS =
+  "aria-checked aria-expanded aria-posinset aria-readonly aria-setsize";
+
+const ONLY_EXPANDED = "aria-expanded";
+
+const ROLE_ATTRS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+  Object.entries({
+    alert: ONLY_EXPANDED,
+    alertdialog: "aria-expanded aria-modal",
+    application: "aria-activedescendant aria-expanded",
+    article: "aria-expanded aria-posinset aria-setsize",
+    banner: ONLY_EXPANDED,
+    blockquote: "",
+    button: "aria-expanded aria-pressed",
+    caption: "",
+    cell: `${CELL_ATTRS} aria-expanded`,
+    checkbox: "aria-checked aria-expanded aria-readonly aria-required",
+    code: "",
+    columnheader: HEADER_ATTRS,
+    combobox:
+      "aria-activedescendant aria-autocomplete aria-expanded aria-orientation aria-readonly aria-required",
+    complementary: ONLY_EXPANDED,
+    contentinfo: ONLY_EXPANDED,
+    definition: ONLY_EXPANDED,
+    deletion: "",
+    dialog: "aria-expanded aria-modal",
+    directory: ONLY_EXPANDED,
+    document: ONLY_EXPANDED,
+    emphasis: "",
+    feed: ONLY_EXPANDED,
+    figure: ONLY_EXPANDED,
+    form: ONLY_EXPANDED,
+    generic: "",
+    grid: "aria-activedescendant aria-colcount aria-expanded aria-level aria-multiselectable aria-readonly aria-rowcount",
+    gridcell: GRIDCELL_ATTRS,
+    group: "aria-activedescendant aria-expanded",
+    heading: "aria-expanded aria-level",
+    img: ONLY_EXPANDED,
+    insertion: "",
+    link: ONLY_EXPANDED,
+    list: ONLY_EXPANDED,
+    listbox:
+      "aria-activedescendant aria-expanded aria-multiselectable aria-orientation aria-readonly aria-required",
+    listitem: "aria-expanded aria-level aria-posinset aria-setsize",
+    log: ONLY_EXPANDED,
+    main: ONLY_EXPANDED,
+    marquee: ONLY_EXPANDED,
+    math: ONLY_EXPANDED,
+    menu: MENU_ATTRS,
+    menubar: MENU_ATTRS,
+    menuitem: "aria-expanded aria-posinset aria-setsize",
+    menuitemcheckbox: MENU_OPTION_ATTRS,
+    menuitemradio: MENU_OPTION_ATTRS,
+    meter: RANGE_ATTRS,
+    navigation: ONLY_EXPANDED,
+    note: ONLY_EXPANDED,
+    option: "aria-checked aria-posinset aria-selected aria-setsize",
+    paragraph: "",
+    progressbar: `${RANGE_ATTRS} aria-expanded`,
+    radio: "aria-checked aria-posinset aria-required aria-setsize",
+    radiogroup:
+      "aria-activedescendant aria-expanded aria-orientation aria-readonly aria-required",
+    region: ONLY_EXPANDED,
+    row: "aria-activedescendant aria-colindex aria-expanded aria-level aria-posinset aria-rowindex aria-selected aria-setsize",
+    rowgroup: "",
+    rowheader: HEADER_ATTRS,
+    scrollbar: `${RANGE_ATTRS} aria-orientation`,
+    search: ONLY_EXPANDED,
+    searchbox: TEXTBOX_ATTRS,
+    separator: `${RANGE_ATTRS} aria-orientation`,
+    slider: `${RANGE_ATTRS} aria-orientation aria-readonly aria-required`,
+    spinbutton: `${RANGE_ATTRS} aria-activedescendant aria-readonly aria-required`,
+    status: ONLY_EXPANDED,
+    strong: "",
+    subscript: "",
+    superscript: "",
+    switch: "aria-checked aria-expanded aria-readonly aria-required",
+    tab: "aria-expanded aria-posinset aria-selected aria-setsize",
+    table: "aria-colcount aria-expanded aria-rowcount",
+    tablist:
+      "aria-activedescendant aria-expanded aria-level aria-multiselectable aria-orientation",
+    tabpanel: ONLY_EXPANDED,
+    term: ONLY_EXPANDED,
+    textbox: TEXTBOX_ATTRS,
+    time: "",
+    timer: ONLY_EXPANDED,
+    toolbar: "aria-activedescendant aria-expanded aria-orientation",
+    tooltip: ONLY_EXPANDED,
+    tree: "aria-activedescendant aria-expanded aria-multiselectable aria-orientation aria-required",
+    treegrid:
+      "aria-activedescendant aria-colcount aria-expanded aria-level aria-multiselectable aria-orientation aria-readonly aria-required aria-rowcount",
+    treeitem:
+      "aria-checked aria-expanded aria-level aria-posinset aria-selected aria-setsize",
+  }).map(([role, attrs]) => [
+    role,
+    new Set(attrs.split(" ").filter((name) => name !== "")),
+  ])
+);
+
 const NAME_PROHIBITED: ReadonlySet<string> = new Set(
   "caption code deletion emphasis generic insertion mark paragraph presentation none strong subscript superscript suggestion term time".split(
     " "
@@ -151,7 +273,7 @@ const NAME_PROHIBITED: ReadonlySet<string> = new Set(
 );
 
 const NAME_FROM_CONTENT: ReadonlySet<string> = new Set(
-  "button cell checkbox columnheader comment gridcell heading link menuitem menuitemcheckbox menuitemradio option radio row rowheader sectionheader switch tab tooltip treeitem summary".split(
+  "button cell checkbox columnheader comment gridcell heading link menuitem menuitemcheckbox menuitemradio option radio row rowheader sectionheader switch tab tooltip treeitem summary doc-backlink doc-biblioref doc-glossref doc-noteref".split(
     " "
   )
 );
@@ -671,6 +793,8 @@ export {
   NAME_PROHIBITED,
   NEEDS_NAME,
   REQUIRED_ATTRS,
+  ROLE_ATTRS,
+  ROLE_ATTRS_1_2,
   TAG_ROLES,
   declaredRole,
   explicitRole,

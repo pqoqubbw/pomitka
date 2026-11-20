@@ -1,6 +1,6 @@
 import { explicitRole, roleOf } from "../core/aria";
 import { describe, isAriaHidden, tagOf } from "../core/dom";
-import { attrOf, parentOf } from "../core/el";
+import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -24,6 +24,37 @@ const TRANSPARENT = new Set(["", "generic", "none", "presentation"]);
 
 const OPAQUE_TAGS = new Set(["select", "datalist"]);
 
+const EXPOSING_ATTRS = [
+  "aria-live",
+  "aria-atomic",
+  "aria-relevant",
+  "aria-describedby",
+  "aria-details",
+  "aria-roledescription",
+  "aria-keyshortcuts",
+];
+
+const EXPOSED_REASON =
+  "a wrapper with global aria attributes sits between them, and browsers may expose it as the parent";
+
+const exposes = (node: Element): boolean =>
+  EXPOSING_ATTRS.some((name) => hasAttrOf(node, name));
+
+const isSlotted = (node: Element): boolean =>
+  "assignedSlot" in node && node.assignedSlot !== null;
+
+const upOf = (node: Element): Element | null => {
+  const parent = parentOf(node);
+
+  if (parent !== null) {
+    return parent;
+  }
+
+  const root = node.parentNode;
+
+  return root instanceof ShadowRoot ? root.host : null;
+};
+
 const isTransparent = (node: Element): boolean =>
   TRANSPARENT.has(roleOf(node)) ||
   (node.localName === "li" && explicitRole(node) === null);
@@ -42,40 +73,38 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  let last = el;
+  let exposed = false;
 
-  for (let node = parentOf(el); node !== null; node = parentOf(node)) {
+  for (let node = upOf(el); node !== null; node = upOf(node)) {
     if (
       tagOf(node).includes("-") ||
       OPAQUE_TAGS.has(node.localName) ||
-      attrOf(node, "aria-busy") === "true"
+      attrOf(node, "aria-busy") === "true" ||
+      isSlotted(node)
     ) {
       return null;
     }
-
-    last = node;
 
     if (isTransparent(node)) {
       if (isOwned(node)) {
         return null;
       }
 
+      exposed ||= exposes(node);
+
       continue;
     }
 
     const found = roleOf(node);
+    const data = { found, required: required.join(" or "), role };
 
-    return required.includes(found)
-      ? null
-      : {
-          data: { found, required: required.join(" or "), role },
-          rule: "aria-parent",
-          tier: "certain",
-        };
-  }
+    if (!required.includes(found)) {
+      return { data, rule: "aria-parent", tier: "certain" };
+    }
 
-  if (last.parentNode instanceof ShadowRoot) {
-    return null;
+    return exposed
+      ? { data, reason: EXPOSED_REASON, rule: "aria-parent", tier: "review" }
+      : null;
   }
 
   return {

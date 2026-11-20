@@ -75,6 +75,8 @@ const LETTERS = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]{2,}$/u;
 
 const PSEUDO_TEXT = /[\p{L}\p{N}]/u;
 
+const CLOSE_GLYPH = /^[xX]$/u;
+
 const MAX_WORDS = 6;
 
 const ABBREVIATION = 4;
@@ -404,6 +406,9 @@ const doubt = (
   return null;
 };
 
+const closeGlyph = (words: readonly Word[]): boolean =>
+  words.length === 1 && CLOSE_GLYPH.test(words[0]?.raw ?? "");
+
 const filled = (el: Element, attribute: string): boolean =>
   (attrOf(el, attribute)?.trim() ?? "") !== "";
 
@@ -441,7 +446,7 @@ const check = (el: Element): Finding | null => {
 
   const words = wordsOf(state.pieces);
 
-  if (state.flags.icon || words.length === 0) {
+  if (state.flags.icon || words.length === 0 || closeGlyph(words)) {
     return null;
   }
 

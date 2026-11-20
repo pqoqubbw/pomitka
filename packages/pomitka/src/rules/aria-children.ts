@@ -1,6 +1,6 @@
 import { explicitRole, roleOf } from "../core/aria";
 import { describe, isFocusable, isRendered, tagOf } from "../core/dom";
-import { attrOf, closestOf } from "../core/el";
+import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import type {
   Evidence,
@@ -38,6 +38,40 @@ const ALLOWED: ReadonlyMap<string, readonly string[]> = new Map([
   ["tree", ["treeitem", "group"]],
   ["treegrid", ["row", "rowgroup", "caption"]],
 ]);
+
+const GROUP_ITEMS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["listbox", ["option"]],
+  ["menu", MENU_CHILDREN],
+  ["menubar", MENU_CHILDREN],
+  ["tree", ["treeitem", "group"]],
+]);
+
+const TEXT_CONTAINERS: ReadonlySet<string> = new Set([
+  "grid",
+  "list",
+  "row",
+  "rowgroup",
+  "table",
+  "tablist",
+  "tree",
+  "treegrid",
+]);
+
+const NATIVE_OPTIONS = new Set(["option", "optgroup"]);
+
+const TEXT_REASON =
+  "text sits in it outside any item, so screen readers may skip it or count it wrong";
+
+const SELECT_REASON =
+  "a select with another role still holds native options, and browsers differ in how they expose them";
+
+const NON_SPACE = /\S/u;
+
+const TEXT_FINDING: Wrong = {
+  reason: TEXT_REASON,
+  role: "text",
+  tier: "review",
+};
 
 const STRUCTURAL = new Set([
   "listitem",
@@ -79,9 +113,27 @@ const SKIPPED = new Set([
 const isContents = (el: Element): boolean =>
   getComputedStyle(el).display === "contents";
 
+const isNativeOption = (el: Element): boolean =>
+  NATIVE_OPTIONS.has(el.localName) && closestOf(el, "select") !== null;
+
 const isHidden = (el: Element): boolean =>
   attrOf(el, "aria-hidden")?.trim().toLowerCase() === "true" ||
-  !(isRendered(el) || isContents(el));
+  (isNativeOption(el)
+    ? hasAttrOf(el, "hidden")
+    : !(isRendered(el) || isContents(el)));
+
+const hasOwnText = (el: Element): boolean => {
+  for (let node = el.firstChild; node; node = node.nextSibling) {
+    if (
+      node.nodeType === Node.TEXT_NODE &&
+      NON_SPACE.test(node.nodeValue ?? "")
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const ownedOf = (container: Element, ctx: RuleContext): Element[] => {
   const ids = (attrOf(container, "aria-owns") ?? "")
@@ -113,6 +165,33 @@ const judge = (child: Element, role: string, throughLi: boolean): Wrong => {
   };
 };
 
+const skippedChild = (child: Element, found: Wrong[]): boolean => {
+  if (SKIPPED.has(child.localName) || isHidden(child)) {
+    return true;
+  }
+
+  if (!tagOf(child).includes("-")) {
+    return false;
+  }
+
+  found.push({
+    reason: "a custom element may expose its own role",
+    role: child.localName,
+    tier: "review",
+  });
+
+  return true;
+};
+
+const groupItems = (
+  role: string,
+  container: string
+): readonly string[] | undefined =>
+  role === "group" ? GROUP_ITEMS.get(container) : undefined;
+
+const textInside = (el: Element, container: string): boolean =>
+  TEXT_CONTAINERS.has(container) && hasOwnText(el);
+
 const walk = (
   nodes: readonly Element[],
   allowed: readonly string[],
@@ -121,17 +200,7 @@ const walk = (
   found: Wrong[]
 ): void => {
   for (const child of nodes) {
-    if (SKIPPED.has(child.localName) || isHidden(child)) {
-      continue;
-    }
-
-    if (tagOf(child).includes("-")) {
-      found.push({
-        reason: "a custom element may expose its own role",
-        role: child.localName,
-        tier: "review",
-      });
-
+    if (skippedChild(child, found)) {
       continue;
     }
 
@@ -145,11 +214,21 @@ const walk = (
     const role = isBareLi ? "" : roleOf(child);
 
     if (allowed.includes(role)) {
+      const items = groupItems(role, container);
+
+      if (items !== undefined) {
+        walk([...child.children], items, container, throughLi, found);
+      }
+
       continue;
     }
 
     if (TRANSPARENT.has(role)) {
       const before = found.length;
+
+      if (!isBareLi && textInside(child, container)) {
+        found.push(TEXT_FINDING);
+      }
 
       walk(
         [...child.children],
@@ -167,6 +246,12 @@ const walk = (
           tier: "review",
         });
       }
+
+      continue;
+    }
+
+    if (isNativeOption(child)) {
+      found.push({ reason: SELECT_REASON, role, tier: "review" });
 
       continue;
     }
@@ -190,6 +275,10 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const found: Wrong[] = [];
+
+  if (textInside(el, role)) {
+    found.push(TEXT_FINDING);
+  }
 
   walk(ownedOf(el, ctx), allowed, role, false, found);
 

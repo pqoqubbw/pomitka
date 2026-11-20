@@ -17,4 +17,4 @@ const inPresentationalChildren = (el: Element): boolean => {
   return false;
 };
 
-export { inPresentationalChildren };
+export { PRESENTATIONAL_CHILDREN, inPresentationalChildren };

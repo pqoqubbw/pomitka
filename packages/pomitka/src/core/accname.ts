@@ -164,6 +164,15 @@ const asciiTrim = (text: string): string => text.replaceAll(ASCII_EDGES, "");
 
 const hasText = (text: string): boolean => ASCII_TEXT.test(text);
 
+const SKIPPED_ONLY = {
+  checkVisibilityCSS: true,
+  contentVisibilityAuto: false,
+  visibilityProperty: true,
+} as CheckVisibilityOptions;
+
+const visibleIgnoringSkip = (el: Element): boolean =>
+  el.checkVisibility(SKIPPED_ONLY);
+
 const hiddenForName = (el: Element, state?: NameState): boolean => {
   const hider = closestOf(el, ARIA_HIDDEN);
 
@@ -174,7 +183,7 @@ const hiddenForName = (el: Element, state?: NameState): boolean => {
     return true;
   }
 
-  if (isRendered(el)) {
+  if (isRendered(el) || visibleIgnoringSkip(el)) {
     return false;
   }
 
@@ -334,7 +343,10 @@ const labelsName = (el: Element, state: NameState, walk: Walk): string => {
 
   return labels
     .filter((label) => !hiddenForName(label, state))
-    .map((label) => walk(label, state, true, true))
+    .map(
+      (label) =>
+        labelledbyName(label, state, walk) || walk(label, state, true, true)
+    )
     .join(" ");
 };
 

@@ -57,6 +57,13 @@ const NAME_TAGS: readonly string[] = [
     .map(([tag]) => tag),
 ];
 
+const LINK_ROLES: ReadonlySet<string> = new Set([
+  "doc-backlink",
+  "doc-biblioref",
+  "doc-glossref",
+  "doc-noteref",
+]);
+
 const NON_SPACE = /\S/u;
 
 const PRESENTATIONAL: ReadonlySet<string> = new Set(["none", "presentation"]);
@@ -120,6 +127,10 @@ const roleToCheck = (el: Element): string | null => {
     return role;
   }
 
+  if (LINK_ROLES.has(role)) {
+    return "link";
+  }
+
   if (role === "img" || !NEEDS_NAME.has(role)) {
     return null;
   }
@@ -167,20 +178,20 @@ const skipped = (el: Element): boolean =>
   inPresentationalChildren(el) ||
   Boolean(closestUp(el, "select, datalist"));
 
+const filled = (el: Element, attribute: string): boolean =>
+  Boolean(attrOf(el, attribute)?.trim());
+
 const frameIsNamed = (el: Element): boolean => {
   const rect = el.getBoundingClientRect();
 
   return (
     rect.width <= 1 ||
     rect.height <= 1 ||
-    hasAttrOf(el, "title") ||
-    hasAttrOf(el, "aria-label") ||
+    filled(el, "title") ||
+    filled(el, "aria-label") ||
     hasAttrOf(el, "aria-labelledby")
   );
 };
-
-const filled = (el: Element, attribute: string): boolean =>
-  Boolean(attrOf(el, attribute)?.trim());
 
 const isParent = (node: Node): node is Node & ParentNode =>
   "querySelectorAll" in node;

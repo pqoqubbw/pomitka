@@ -199,6 +199,7 @@ const ACCEPTED = new Set([
   "rules/aria-deprecated-role/aria-deprecated-role.html #pass6",
   "rules/aria-deprecated-role/aria-deprecated-role.html #pass7",
   "rules/nested-interactive/nested-interactive.html #pass8",
+  "rules/nested-interactive/nested-interactive.html #pass10",
 ]);
 
 describe("axe-core rule integration fixtures", () => {

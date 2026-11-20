@@ -17,7 +17,7 @@
   "6a7281": { "rules": ["aria-value"], "level": "aa" },
   "5f99a7": { "rules": ["aria-attr"], "level": "aa" },
   "674b10": { "rules": ["role"], "level": "aa" },
-  "5c01ea": { "rules": ["aria-prohibited"], "level": "aa" },
+  "5c01ea": { "rules": ["aria-allowed", "aria-prohibited"], "level": "aa" },
   "kb1m8s": { "rules": ["aria-prohibited"], "level": "aa" },
   "a25f45": { "rules": ["td-headers"], "level": "aa" },
   "d0f69e": { "rules": ["headers-without-data"], "level": "aa" },

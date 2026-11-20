@@ -1,6 +1,7 @@
 import {
   NAME_FROM_CONTENT,
   NAME_PROHIBITED,
+  declaredRole,
   explicitRole,
   implicitRole,
   roleOf,
@@ -78,34 +79,104 @@ const insideNamedContent = (el: Element): boolean => {
   return false;
 };
 
-const check = (el: Element): Finding | null => {
+const DRAFT_REASON =
+  "this attribute comes from aria 1.3, which is still a draft";
+
+const BRAILLE_ROLEDESCRIPTION_PROHIBITED = new Set([
+  "generic",
+  "none",
+  "presentation",
+]);
+
+const skipped = (el: Element): boolean =>
+  isFocusable(el) || el.localName.includes("-") || insideNamedContent(el);
+
+const effectiveRole = (el: Element): string | null => {
+  const role = explicitRole(el);
+
+  return role === null || PRESENTATIONAL.has(role) ? implicitOf(el) : role;
+};
+
+const draftRole = (el: Element): string | null =>
+  declaredRole(el) ?? effectiveRole(el);
+
+const labelFinding = (el: Element): Finding | null => {
   if (!filled(el, "aria-label") && !filled(el, "aria-labelledby")) {
     return null;
   }
 
-  const role = explicitRole(el);
-  const effective =
-    role === null || PRESENTATIONAL.has(role) ? implicitOf(el) : role;
+  const role = effectiveRole(el);
 
-  if (
-    effective === null ||
-    !NAME_PROHIBITED.has(effective) ||
-    isFocusable(el) ||
-    el.localName.includes("-") ||
-    insideNamedContent(el)
-  ) {
+  if (role === null || !NAME_PROHIBITED.has(role)) {
     return null;
   }
 
   return {
-    data: { role: effective },
+    data: {
+      attribute: filled(el, "aria-label") ? "aria-label" : "aria-labelledby",
+      role,
+    },
     rule: "aria-prohibited",
     tier: "certain",
   };
 };
 
+const roledescriptionFinding = (el: Element): Finding | null => {
+  if (!filled(el, "aria-roledescription")) {
+    return null;
+  }
+
+  const declared = (attrOf(el, "role") ?? "").trim().toLowerCase();
+  const role = effectiveRole(el);
+
+  return role === "generic" && (declared === "" || declared === "generic")
+    ? {
+        data: { attribute: "aria-roledescription", role },
+        rule: "aria-prohibited",
+        tier: "certain",
+      }
+    : null;
+};
+
+const brailleAttribute = (el: Element, role: string): string | null => {
+  if (filled(el, "aria-braillelabel") && NAME_PROHIBITED.has(role)) {
+    return "aria-braillelabel";
+  }
+
+  return filled(el, "aria-brailleroledescription") &&
+    BRAILLE_ROLEDESCRIPTION_PROHIBITED.has(role)
+    ? "aria-brailleroledescription"
+    : null;
+};
+
+const brailleFinding = (el: Element): Finding | null => {
+  const role = draftRole(el);
+
+  if (role === null) {
+    return null;
+  }
+
+  const attribute = brailleAttribute(el, role);
+
+  return attribute === null
+    ? null
+    : {
+        data: { attribute, role },
+        reason: DRAFT_REASON,
+        rule: "aria-prohibited",
+        tier: "review",
+      };
+};
+
+const check = (el: Element): Finding | null => {
+  const finding =
+    labelFinding(el) ?? roledescriptionFinding(el) ?? brailleFinding(el);
+
+  return finding === null || skipped(el) ? null : finding;
+};
+
 const headline = (issue: Issue): string =>
-  `aria-label is ignored on ${issue.data?.role}`;
+  `${issue.data?.attribute ?? "aria-label"} is ignored on ${issue.data?.role}`;
 
 const fix = (): Fix => ({
   text: "move the label to a control, or give the element a role",
@@ -117,7 +188,15 @@ const ariaProhibited: Rule = {
   headline,
   meta: {
     family: "aria",
-    gate: { attrs: ["aria-label", "aria-labelledby"] },
+    gate: {
+      attrs: [
+        "aria-label",
+        "aria-labelledby",
+        "aria-roledescription",
+        "aria-braillelabel",
+        "aria-brailleroledescription",
+      ],
+    },
     help: "generic elements cannot be named. move the label to a control or give the element a role.",
     id: "aria-prohibited",
     label: "label ignored",

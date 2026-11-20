@@ -110,39 +110,6 @@ const parseRotate = (raw: string): number | null => {
   return null;
 };
 
-const parseTransform = (raw: string): number | null => {
-  const value = raw.trim().toLowerCase();
-
-  if (value === "" || value === "none") {
-    return 0;
-  }
-
-  if (value.replaceAll(FUNCTION, "").trim() !== "") {
-    return null;
-  }
-
-  let total = 0;
-
-  for (const match of value.matchAll(FUNCTION)) {
-    const name = match.groups?.name ?? "";
-    const args = (match.groups?.args ?? "").split(",").map((arg) => arg.trim());
-
-    if (name === "rotate" || name === "rotatez") {
-      const angle = parseAngle(args[0] ?? "");
-
-      if (angle === null || args.length !== 1) {
-        return null;
-      }
-
-      total += angle;
-    } else if (!TRANSLATE.test(name)) {
-      return null;
-    }
-  }
-
-  return total;
-};
-
 const matrixAngle = (raw: string): number | null => {
   if (raw === "none") {
     return 0;
@@ -166,6 +133,47 @@ const matrixAngle = (raw: string): number | null => {
   const [a = 1, b = 0] = values;
 
   return (Math.atan2(b, a) * HALF_TURN) / Math.PI;
+};
+
+const parseTransform = (raw: string): number | null => {
+  const value = raw.trim().toLowerCase();
+
+  if (value === "" || value === "none") {
+    return 0;
+  }
+
+  if (value.replaceAll(FUNCTION, "").trim() !== "") {
+    return null;
+  }
+
+  let total = 0;
+
+  for (const match of value.matchAll(FUNCTION)) {
+    const name = match.groups?.name ?? "";
+    const args = (match.groups?.args ?? "").split(",").map((arg) => arg.trim());
+
+    if (name === "matrix" || name === "matrix3d") {
+      const angle = matrixAngle(match[0]);
+
+      if (angle === null) {
+        return null;
+      }
+
+      total += angle;
+    } else if (name === "rotate" || name === "rotatez") {
+      const angle = parseAngle(args[0] ?? "");
+
+      if (angle === null || args.length !== 1) {
+        return null;
+      }
+
+      total += angle;
+    } else if (!TRANSLATE.test(name)) {
+      return null;
+    }
+  }
+
+  return total;
 };
 
 const turn = (angle: number): number =>
@@ -425,19 +433,17 @@ const judgeActive = (
     return finding(el, hit, "review", "the rotation could not be read");
   }
 
-  if (!quarter(angle)) {
-    return null;
-  }
-
   const other = otherAngle(el, others);
 
   if (other === null) {
-    return finding(
-      el,
-      hit,
-      "review",
-      "other rules also rotate it, so the other orientation is unclear"
-    );
+    return quarter(angle)
+      ? finding(
+          el,
+          hit,
+          "review",
+          "other rules also rotate it, so the other orientation is unclear"
+        )
+      : null;
   }
 
   if (!quarter(angle - other)) {
