@@ -1082,6 +1082,45 @@ const LABEL_FOR: readonly EdgeCase[] = [
   },
 ];
 
+const EMPTY_ROLEDESCRIPTION: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<div id="a" role="group" aria-roledescription="">Slide 1</div>',
+    name: "empty value on a group",
+    why: "ARIA 1.2 aria-roledescription: authors SHOULD NOT leave the value empty",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<button id="a" aria-roledescription="   ">Save</button>',
+    name: "whitespace value on a button",
+    why: "whitespace is empty after trimming; the SHOULD applies to implicit roles too",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<section id="a" role="region" aria-label="Featured" aria-roledescription="carousel"><div role="group" aria-roledescription="slide" aria-label="1 of 3">One</div></section>',
+    name: "shadcn carousel",
+    why: "filled values on elements with roles",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" aria-roledescription="">Text</div>',
+    name: "empty value on a generic div",
+    why: "generic elements are aria-prohibited's case, and an empty value there changes nothing",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<button id="a" aria-roledescription="sortable" aria-describedby="dnd-desc">Item</button>',
+    name: "dnd-kit sortable handle",
+    why: "a filled value on a button",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div aria-hidden="true"><div id="a" role="group" aria-roledescription="">x</div></div>',
+    name: "hidden empty value",
+    why: "out of the accessibility tree",
+  },
+];
+
 describe("ibm traps", () => {
   edgeSuite("ibm-traps", IBM_TRAPS);
 });
@@ -1101,6 +1140,7 @@ describe("new rule edges", () => {
 describe("review rule edges", () => {
   edgeSuite("review-rules", {
     "empty-caption": EMPTY_CAPTION,
+    "empty-roledescription": EMPTY_ROLEDESCRIPTION,
     "form-group": FORM_GROUP,
     "label-for": LABEL_FOR,
     "layout-table": LAYOUT_TABLE,
