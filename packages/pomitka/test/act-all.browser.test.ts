@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+
+import cases from "./act/all/cases.json";
+import map from "./act/map.json";
+import { rowOf, withPage } from "./oracle";
+import type { Row } from "./oracle";
+import { writeReport } from "./report";
+
+type Case = (typeof cases)[number];
+
+type Result = {
+  act: string;
+  name: string;
+  title: string;
+  expected: string;
+  deprecated: boolean;
+  certain: Row[];
+  review: string[];
+  skipped?: string;
+};
+
+const BASE = "/packages/pomitka/test/act/all/";
+const INTERACTION = new Set(
+  Object.entries(map)
+    .filter(([, entry]) => "interaction" in entry && entry.interaction)
+    .map(([id]) => id)
+);
+
+const skipReason = (testcase: Case): string | undefined => {
+  if (INTERACTION.has(testcase.rule)) {
+    return "needs interaction";
+  }
+
+  if (testcase.network) {
+    return "loads or navigates to another host";
+  }
+
+  return testcase.file.endsWith(".js") ? "not a document" : undefined;
+};
+
+const resultOf = async (testcase: Case): Promise<Result> => {
+  const base = {
+    act: testcase.rule,
+    certain: [],
+    deprecated: testcase.deprecated,
+    expected: testcase.expected,
+    name: testcase.ruleName,
+    review: [],
+    title: testcase.title,
+  };
+  const skipped = skipReason(testcase);
+
+  if (skipped !== undefined) {
+    return { ...base, skipped };
+  }
+
+  try {
+    return await withPage(
+      { level: "aa", src: `${BASE}${testcase.file}` },
+      (_doc, issues) => ({
+        ...base,
+        certain: issues
+          .filter((issue) => issue.tier === "certain")
+          .map((issue) => rowOf(issue)),
+        review: [
+          ...new Set(
+            issues
+              .filter((issue) => issue.tier !== "certain")
+              .map((issue) => issue.rule)
+          ),
+        ],
+      })
+    );
+  } catch (error) {
+    return { ...base, skipped: String(error) };
+  }
+};
+
+describe("all act rules test cases", () => {
+  it("runs every case and reports certain findings on passing cases", async () => {
+    const results: Result[] = [];
+
+    for (const testcase of cases) {
+      results.push(await resultOf(testcase));
+    }
+
+    const suspects = results.filter(
+      (result) =>
+        result.expected !== "failed" &&
+        result.skipped === undefined &&
+        result.certain.length > 0
+    );
+    const ran = results.filter((result) => result.skipped === undefined);
+
+    await writeReport("act-all", {
+      counts: {
+        cases: results.length,
+        caught: ran.filter(
+          (result) => result.expected === "failed" && result.certain.length > 0
+        ).length,
+        failed: ran.filter((result) => result.expected === "failed").length,
+        ran: ran.length,
+        skipped: results.length - ran.length,
+        suspects: suspects.length,
+      },
+      results,
+      suspects,
+    });
+
+    expect(ran.length).toBeGreaterThan(cases.length / 2);
+  }, 1_800_000);
+});

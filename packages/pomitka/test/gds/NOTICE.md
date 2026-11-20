@@ -1,0 +1,5 @@
+# GDS accessibility tool audit
+
+This folder holds the test pages of the [accessibility tool audit](https://github.com/alphagov/accessibility-tool-audit) by the Government Digital Service, commit e9e46115caf55f07a9302a5ee187687870510a09: the 142 pages in `tests/`, `tests.json` with the results of the 13 tools the audit compared, and the scripts, stylesheet, images and example pages the test pages load. Copyright (c) 2017 Crown Copyright (Government Digital Service), MIT License, see `LICENSE`. `assets/javascript/jquery-1.12.0.min.js` is jQuery, (c) jQuery Foundation, MIT License, with its notice kept in the file.
+
+Changes: media, scripts, frames and stylesheets loaded from other hosts point to a missing local file under `assets/offline/`, and the remote background image in `tests.css` is removed, so the pages load nothing from the network. `cases.json` is generated from `tests.json` and lists each page with its category, name and tool results, the level to check it at (AAA only for the two AAA contrast tests), and `example` when the page only links to an example page that holds the barrier. `node scripts/gds.ts <clone>` refreshes the copy.

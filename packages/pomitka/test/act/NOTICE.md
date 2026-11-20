@@ -2,7 +2,9 @@
 
 `cases/` and `test-assets/` hold test cases from the ACT Rules Community Group, taken from [w3c/wcag-act-rules](https://github.com/w3c/wcag-act-rules) (`content-assets/wcag-act-rules`), commit 9a2d7f903357eb728a0f83f00db75d4f32417ab4. `map.json` lists which ACT rules map to which pomitka rules; `node scripts/act.ts <clone>` refreshes the copy.
 
-Changes: only cases for the mapped rules are kept, `/test-assets/` links point to the local copy, and audio and video files are re-encoded at a tiny size with the same length and the same audio tracks.
+`all/` holds every test case of every ACT rule, approved, proposed and deprecated (1255 cases of 94 rules), taken from the rule pages of [act-rules/act-rules.github.io](https://github.com/act-rules/act-rules.github.io) (`_rules/*.md` and `test-assets/`), commit 50d2bede1ee705be6840d06f356a6ae2fd94cb2c. `node scripts/act.ts --all <clone>` refreshes it. Each example is written to `all/cases/<rule id>/<sha1 of the snippet>.<html|svg|xml|xhtml|js>`; an HTML snippet without its own document is wrapped in a page with `lang="en"` and the example title, as the W3C copy does. `all/cases.json` lists every case with its rule name, whether the rule is deprecated, and `network` for the cases that load or redirect to another host.
+
+Changes: only cases for the mapped rules are kept in `cases/`, `/test-assets/` links point to the local copy, and audio and video files are re-encoded at a tiny size with the same length and the same audio tracks.
 
 This software or document includes material copied from or derived from ACT Rules (https://www.w3.org/WAI/standards-guidelines/act/rules/). Copyright © 2026 World Wide Web Consortium. https://www.w3.org/copyright/software-license-2023/
 

@@ -1,0 +1,144 @@
+type Found = {
+  rule: string;
+  tier: string;
+  reason: string;
+  tag: string;
+  html: string;
+  el: Element;
+};
+
+type Page = {
+  level: "aa" | "aaa";
+  src?: string;
+  srcdoc?: string;
+  fixture?: string;
+};
+
+type Row = Omit<Found, "el">;
+
+const PROBE = "/packages/pomitka/test/oracle-probe.ts";
+const WAIT_MS = 12_000;
+
+const pause = async (ms: number): Promise<void> => {
+  await new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
+
+const isFound = (value: unknown): value is Found =>
+  typeof value === "object" &&
+  value !== null &&
+  "rule" in value &&
+  "tier" in value &&
+  "el" in value;
+
+const opened = async (frame: HTMLIFrameElement, page: Page): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    frame.addEventListener(
+      "load",
+      () => {
+        resolve();
+      },
+      { once: true }
+    );
+
+    if (page.srcdoc === undefined) {
+      frame.src = page.src ?? "about:blank";
+    } else {
+      frame.srcdoc = page.srcdoc;
+    }
+  });
+};
+
+const audited = async (win: Window, doc: Document): Promise<Found[]> => {
+  const script = doc.createElement("script");
+
+  script.type = "module";
+  script.src = PROBE;
+  (doc.head ?? doc.documentElement).append(script);
+
+  const started = performance.now();
+
+  for (;;) {
+    const probe: unknown = Reflect.get(win, "__oracle");
+    const state = typeof probe === "object" && probe !== null ? probe : {};
+
+    if ("error" in state) {
+      throw new Error(String(state.error));
+    }
+
+    if (
+      "result" in state &&
+      typeof state.result === "object" &&
+      state.result !== null &&
+      "issues" in state.result &&
+      Array.isArray(state.result.issues)
+    ) {
+      return state.result.issues.filter(isFound);
+    }
+
+    if (performance.now() - started > WAIT_MS) {
+      throw new Error("probe timed out");
+    }
+
+    await pause(25);
+  }
+};
+
+const silence = (frame: HTMLIFrameElement): void => {
+  try {
+    for (const media of frame.contentDocument?.querySelectorAll<HTMLMediaElement>(
+      "video, audio"
+    ) ?? []) {
+      media.pause();
+      media.removeAttribute("src");
+      media.load();
+    }
+  } catch {
+    frame.src = "about:blank";
+  }
+};
+
+const withPage = async <T>(
+  page: Page,
+  inspect: (doc: Document, issues: readonly Found[]) => T
+): Promise<T> => {
+  const frame = document.createElement("iframe");
+
+  frame.style.cssText = "width:1024px;height:768px;border:0;";
+  document.body.append(frame);
+
+  try {
+    await opened(frame, page);
+
+    const win = frame.contentWindow;
+    const doc = frame.contentDocument;
+
+    if (!win || !doc) {
+      throw new Error("frame did not load");
+    }
+
+    Reflect.set(win, "__oracle", {
+      fixture: page.fixture,
+      level: page.level,
+    });
+
+    const issues = await audited(win, doc);
+
+    return inspect(doc, issues);
+  } finally {
+    silence(frame);
+    frame.remove();
+  }
+};
+
+const rowOf = ({ rule, tier, reason, tag, html }: Found): Row => ({
+  html,
+  reason,
+  rule,
+  tag,
+  tier,
+});
+
+export type { Found, Page, Row };
+export { rowOf, withPage };
