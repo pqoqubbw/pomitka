@@ -34,17 +34,10 @@ This record outranks the exploration method. Each entry gives the rule, James's 
 - **Frame bar:** each frame bar has back, forward and reload controls. James: "we need to navigationa nd reolaod controls".
 - **Logo work starts in Paper:** logo explorations happen in Paper first and reach the canvas only when solid. James: "as for the initial logo exlorations, we will do it in paper first before moving to interactive canvas when its solid".
 
-## Baseline (2026-11-19)
+## Baseline: dropped (2026-11-20)
 
-- The baseline logo is the heavy custom "Pomitka" wordmark in the Paper file (Brand Explorations, layer "Bold letter Pomitka"). James: "baseline logo is here".
-
-## The wordmark's construction (2026-11-19)
-
-- **The o and the a share one true circle.** The a's bowl is the same circle as the o, set tangent to its stem. James: "lets make the a at the end, the circle in the ao geometric".
-- **The wordmark sits on a grid (2026-11-19).** Every item shares its heights, and the k's top aligns with the P's top on the cap line. James: "we need to align the word mark to a grid and align the items in height etc, also hte t top will cut halfway of the dot on i , and the k should align top of the P. Again this needs pixel perfection, and critical creative exploration". The master is `wordmark/grid.py`:
-  - stroke 40, x-height 150, cap height 210
-  - the t's top at the dot's centre
-- **The letters exist separately.** The wordmark is eight separate letters (P, o, m, i, dot, t, k, a), and the overlaps come from placement. James: "we should have the alphabelts individually, then overlap the ones that need overlaps". The geometry is in `wordmark/build.py`, and the Paper artboard is "W00 baseline, vector".
+- **The heavy geometric "Pomitka" wordmark is no longer the base.** After round 3 (bending its letters, rows G01–G08 in Paper), James said "ok rethink the logo entirely". Asked what was wrong, he chose all four reasons: the wordmark itself, too timid, says nothing, too generic. Asked what the new logo may be, he chose "anything goes": a symbol, a wordmark or both, built from scratch.
+- The grid wordmark's files stay in `wordmark/` as a record. Its construction rules (one circle for o and a, the grid with stroke 40, separate letters) no longer bind anything.
 
 ## Landing page (2026-11-19)
 
@@ -57,6 +50,6 @@ This record outranks the exploration method. Each entry gives the rule, James's 
 
 ## Picks
 
-- **Logo explorations paused; F05 "selected" is the placeholder (2026-11-19).** James: "Stop the logo explorations for now … for now, we temporarily use F05 / wordmark - selected as placeholder". F05 is the grid wordmark shown as selected text: a light cobalt selection band (#D7DCFA) behind the word, with a cobalt caret after it. It is a placeholder, not a pick. Explorations stopped at E02–E07, F01–F06; F07–F09 were not finished. The landing page work comes next.
+- **Logo restarted from scratch; F05 "selected" stays the placeholder until a new pick (2026-11-20).** The logo work was paused on 2026-11-19 with F05 as a placeholder (the grid wordmark shown as selected text, a light cobalt band #D7DCFA behind the word and a cobalt caret after it). On 2026-11-20 James asked for "more creative logos using the current type structure as base, but not set in stone". Round 3 researched that (`research/logo-round-3/`) and began drawing G01–G08. He then said "ok rethink the logo entirely", so the drawing was stopped part-way. G06 is finished; the other G rows are half-built.
 - **Logo round 1, separate marks: rejected (2026-11-19).** The eight marks were noticed dot, berth, margin note, benchmark, value box, p and chip, the dot kept, and the chip as the logo. James: "I don't like the current directions, dots, box, whatever … I don't like them." Their artboards were deleted from Paper at James's request: "I said remove the previous dots etc explorations".
-- **The baseline wordmark leads (2026-11-19).** James: "I really like the baseline word mark, and so I think we should work around that, something around that, even if it means custom word marks. … explore around the current word mark, and in a way add some elements to that word mark as a way to explore." Every logo direction now starts from the heavy "Pomitka" wordmark: its capital P, its packed and interlocking letters, its round dot. Directions add to it or redraw it; none replace it. **No dot-based ideas:** no rings around the dot and no dot as a status light (James, 2026-11-19). The round-1 research flagged risks with it, and they're kept here as things to test, not reasons to drop it: the capital P against the lowercase product, overlaps that read like hidden content, closeness to Remote and accessiBe, and legibility below about 100 px.
+- **No dot-based ideas (2026-11-19, still holds).** No rings around a dot, no dot as a status light, no dot-in-ring mark. James rejected these twice. (The rule that every direction starts from the baseline wordmark was dropped on 2026-11-20; see "Baseline: dropped".)
