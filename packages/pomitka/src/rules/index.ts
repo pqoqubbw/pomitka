@@ -5,6 +5,7 @@ import { ariaAllowed } from "./aria-allowed";
 import { ariaAttr } from "./aria-attr";
 import { ariaChildren } from "./aria-children";
 import { ariaConflict } from "./aria-conflict";
+import { ariaKeyshortcuts } from "./aria-keyshortcuts";
 import { ariaOwns } from "./aria-owns";
 import { ariaProhibited } from "./aria-prohibited";
 import { ariaRange } from "./aria-range";
@@ -97,6 +98,7 @@ const RULES: readonly Rule[] = [
   ariaRange,
   ariaOwns,
   ariaActivedescendant,
+  ariaKeyshortcuts,
   requiredParent,
   ariaChildren,
   bodyHidden,

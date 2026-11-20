@@ -1,7 +1,7 @@
 import { describe } from "vitest";
 
 import { edgeSuite } from "./edges";
-import type { EdgeCase } from "./edges";
+import type { EdgeCase, Outcome } from "./edges";
 
 const GIF = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
 
@@ -637,6 +637,74 @@ const ACTIVE_DESCENDANT: readonly EdgeCase[] = [
   },
 ];
 
+const KEY_CASES: readonly (readonly [string, Outcome, string])[] = [
+  ["Control+S", "none", "exact modifier name"],
+  ["Ctrl+S", "certain", "ARIA 1.2 MUST: modifiers as UI Events key values"],
+  ["Cmd+K", "certain", "Meta is the UI Events value"],
+  ["Option+Shift+K", "certain", "Alt is the UI Events value"],
+  ["Alt", "certain", 'ARIA 1.2: "Alt" is not valid'],
+  ["Shift+Control", "certain", "no non-modifier key"],
+  ["S+Shift", "certain", "ARIA 1.2 MUST: modifiers come first"],
+  ["T+Shift+Alt", "certain", "spec example of an invalid shortcut"],
+  ["Control+A+B", "certain", "exactly one non-modifier key"],
+  ["Control+", "certain", "empty key"],
+  ["Control++", "certain", 'plus is written "Plus"'],
+  ["Control+Plus", "none", "spec spelling for plus"],
+  ["Shift+%", "review", "shifted character; some layouts type it directly"],
+  ["%", "none", "a printable character; valid on some layouts"],
+  ["$", "none", "spec lists $ as a valid key"],
+  ["Meta+K Control+K", "none", "two valid shortcuts"],
+  [
+    "control+k",
+    "review",
+    "UI Events values are case-sensitive, AT likely copes",
+  ],
+  ["Control+enter", "review", "named key in the wrong case"],
+  ["Control+Esc", "review", "Escape is the UI Events value"],
+  ["A", "none", "spec example"],
+  ["a", "none", "letters are case-insensitive"],
+  ["Shift+Space", "none", "spec example"],
+  ["Control+Alt+.", "none", "spec example"],
+  ["Control+Shift+&#39;", "none", "spec example"],
+  ["Alt+Shift+P Control+F", "none", "spec example"],
+  ["Meta+C Meta+Shift+C", "none", "spec example"],
+  ["  Control+S   Meta+S ", "none", "extra whitespace only separates"],
+  ["Control+F12", "none", "function key"],
+  ["Control+ArrowRight", "none", "named key"],
+  ["AltGraph+E", "none", "AltGraph is a UI Events modifier"],
+  ["Mod+B", "review", "Mod is not a key value"],
+  ["Super+L", "none", "Super is a legacy UI Events modifier"],
+  ["Shift+CapsLock", "review", "CapsLock may act as a modifier"],
+  ["", "none", "empty attribute"],
+];
+
+const KEYSHORTCUTS: readonly EdgeCase[] = [
+  ...KEY_CASES.map(([value, outcome, why]) => ({
+    expect: { "#a": outcome },
+    html: `<button id="a" aria-keyshortcuts="${value}">Save</button>`,
+    name: `aria-keyshortcuts="${value}"`,
+    why,
+  })),
+  {
+    expect: { "#a": "none" },
+    html: '<button id="a" type="button" aria-keyshortcuts="Meta+K" class="inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm">Search<kbd class="ml-auto">⌘K</kbd></button>',
+    name: "shadcn command trigger with a kbd hint",
+    why: "the visible ⌘ is text, the attribute uses Meta",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<a id="a" href="/search" aria-keyshortcuts="s /">Search</a>',
+    name: "github-style single-key shortcuts",
+    why: "printable characters",
+  },
+  {
+    expect: { "#h >>> #a": "certain" },
+    html: '<div id="h"><template shadowrootmode="open"><button id="a" aria-keyshortcuts="Ctrl+S">Save</button></template></div>',
+    name: "inside a shadow root",
+    why: "reads only the element's own attribute",
+  },
+];
+
 describe("ibm traps", () => {
   edgeSuite("ibm-traps", IBM_TRAPS);
 });
@@ -646,6 +714,7 @@ describe("new rule edges", () => {
     "alt-text": ALT_TEXT,
     "aria-activedescendant": ACTIVE_DESCENDANT,
     "aria-conflict": ARIA_CONFLICT,
+    "aria-keyshortcuts": KEYSHORTCUTS,
     "aria-owns": ARIA_OWNS,
     "aria-range": ARIA_RANGE,
     "empty-heading": EMPTY_HEADING,
