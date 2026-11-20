@@ -64,6 +64,21 @@ const centre = (el: Element): [number, number] => {
   return [r.left + r.width / 2, r.top + r.height / 2];
 };
 
+const QUIET_FRAMES = 120;
+
+const quiet = async (spy: { mock: { calls: unknown[] } }): Promise<void> => {
+  let seen = -1;
+
+  for (let frame = 0; frame < QUIET_FRAMES; frame += 1) {
+    if (spy.mock.calls.length === seen) {
+      return;
+    }
+
+    seen = spy.mock.calls.length;
+    await frames(2);
+  }
+};
+
 describe("overlay at scale", () => {
   afterEach(() => {
     for (const { host, overlay } of live.splice(0)) {
@@ -108,12 +123,13 @@ describe("overlay at scale", () => {
     );
     const overlay = mountOverlay();
 
-    overlay.setShown(list.map(groupOf));
-    await frames(6);
-
     const reads = vi.spyOn(Element.prototype, "getBoundingClientRect");
 
     try {
+      overlay.setShown(list.map(groupOf));
+      await quiet(reads);
+      reads.mockClear();
+
       overlay.request();
       await frames(3);
 
