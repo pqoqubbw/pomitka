@@ -1,0 +1,18 @@
+<!doctype html>
+<html>
+<head>
+  <title>Generic Role Verification Tests</title>
+  <script>var AriaUtils = new Proxy({}, { get: function () { return function () {}; } }); function promise_test() {} function test() {} function setup() {}</script>
+          </head>
+<body>
+
+<p>Tests <a href="https://w3c.github.io/aria/#generic">generic</a>.</p>
+
+<p role="generic" data-testname="generic role on p element is generic" class="ex-generic">x</p>
+
+<script>
+AriaUtils.verifyGenericRolesBySelector(".ex-generic");
+</script>
+
+</body>
+</html>

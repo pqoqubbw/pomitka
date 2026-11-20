@@ -25,13 +25,19 @@ const PHRASE_ROLES: ReadonlyMap<string, string> = new Map([
 
 const LANDMARK_TAGS = new Set(["header", "footer", "section"]);
 
+const DRAFT_TAGS: ReadonlySet<string> = new Set(["dfn", "dt", "mark", "time"]);
+
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 const filled = (el: Element, attribute: string): boolean =>
   (attrOf(el, attribute)?.trim() ?? "") !== "";
 
 const implicitOf = (el: Element): string | null => {
-  if (el.namespaceURI !== HTML_NS || LANDMARK_TAGS.has(el.localName)) {
+  if (
+    el.namespaceURI !== HTML_NS ||
+    LANDMARK_TAGS.has(el.localName) ||
+    DRAFT_TAGS.has(el.localName)
+  ) {
     return null;
   }
 

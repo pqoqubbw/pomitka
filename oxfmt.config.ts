@@ -7,5 +7,8 @@ export default defineConfig({
     ...(ultracite.ignorePatterns ?? []),
     "**/fixtures/**",
     "**/test/act/**",
+    "**/test/axe/**",
+    "**/test/gds/**",
+    "**/test/wpt/**",
   ],
 });

@@ -1,5 +1,13 @@
-import { isFocusable, tagOf } from "./dom";
-import { attrOf, closestUp, hasAttrOf } from "./el";
+import { DOC } from "./doc";
+import { tagOf } from "./dom";
+import {
+  attrOf,
+  closestOf,
+  closestUp,
+  hasAttrOf,
+  matchesOf,
+  parentOf,
+} from "./el";
 
 type AttrType =
   | "bool"
@@ -156,21 +164,75 @@ const NEEDS_NAME: ReadonlySet<string> = new Set(
 
 const LANDMARK_SCOPES = "article, aside, main, nav, section";
 
+const ASIDE_SCOPES = "article, aside, nav, section";
+
 const GENERIC_INPUTS = new Set(
   "color date datetime-local file month time week".split(" ")
 );
 
+const INPUT_TYPES: ReadonlySet<string> = new Set(
+  "button checkbox color date datetime-local email file hidden image month number password radio range reset search submit tel text time url week".split(
+    " "
+  )
+);
+
+const LIST_INPUTS: ReadonlySet<string> = new Set(
+  "email search tel text url".split(" ")
+);
+
+const LIST_TAGS: ReadonlySet<string> = new Set(["dir", "menu", "ol", "ul"]);
+
+const SECTIONING_TAGS: ReadonlySet<string> = new Set([
+  "aside",
+  "footer",
+  "header",
+  "section",
+]);
+
+const NAMED_ROLES: ReadonlySet<string> = new Set(["form", "region"]);
+
+const GRID_ROLES: ReadonlySet<string> = new Set(["grid", "treegrid"]);
+
+const ROLE_SYNONYMS: ReadonlyMap<string, string> = new Map([
+  ["directory", "list"],
+]);
+
+const GLOBAL_ATTRS: readonly string[] = (
+  "aria-atomic aria-busy aria-controls aria-current aria-describedby aria-details aria-disabled " +
+  "aria-dropeffect aria-errormessage aria-flowto aria-grabbed aria-haspopup aria-hidden aria-invalid " +
+  "aria-keyshortcuts aria-label aria-labelledby aria-live aria-owns aria-relevant aria-roledescription"
+).split(" ");
+
+const ANY_FOCUSABLE =
+  'a[href], area[href], button, input:not([type="hidden" i]), select, textarea, iframe, [tabindex], [contenteditable=""], [contenteditable="true" i]';
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const ASCII_TEXT = /[^\t\n\f\r ]/u;
+
+const ASCII_SPACE = /[\t\n\f\r ]+/u;
+
 const TAG_ROLES: ReadonlyMap<string, string> = new Map([
-  ["aside", "complementary"],
+  ["address", "group"],
+  ["article", "article"],
   ["b", "generic"],
   ["bdi", "generic"],
   ["bdo", "generic"],
+  ["blockquote", "blockquote"],
   ["body", "generic"],
   ["button", "button"],
+  ["caption", "caption"],
+  ["code", "code"],
   ["data", "generic"],
+  ["dd", "definition"],
+  ["del", "deletion"],
   ["details", "group"],
+  ["dfn", "term"],
   ["dialog", "dialog"],
+  ["dir", "list"],
   ["div", "generic"],
+  ["dt", "term"],
+  ["em", "emphasis"],
   ["fieldset", "group"],
   ["figure", "figure"],
   ["form", "form"],
@@ -180,29 +242,37 @@ const TAG_ROLES: ReadonlyMap<string, string> = new Map([
   ["h4", "heading"],
   ["h5", "heading"],
   ["h6", "heading"],
+  ["hgroup", "group"],
   ["hr", "separator"],
   ["i", "generic"],
-  ["li", "listitem"],
+  ["ins", "insertion"],
   ["main", "main"],
+  ["mark", "mark"],
   ["menu", "list"],
   ["meter", "meter"],
   ["nav", "navigation"],
   ["ol", "list"],
+  ["optgroup", "group"],
   ["option", "option"],
   ["output", "status"],
   ["p", "paragraph"],
   ["progress", "progressbar"],
   ["q", "generic"],
-  ["s", "generic"],
+  ["s", "deletion"],
   ["samp", "generic"],
+  ["search", "search"],
   ["small", "generic"],
   ["span", "generic"],
-  ["summary", "summary"],
+  ["strong", "strong"],
+  ["sub", "subscript"],
+  ["sup", "superscript"],
   ["svg", "graphics-document"],
   ["table", "table"],
-  ["td", "cell"],
+  ["tbody", "rowgroup"],
   ["textarea", "textbox"],
-  ["th", "columnheader"],
+  ["tfoot", "rowgroup"],
+  ["thead", "rowgroup"],
+  ["time", "time"],
   ["tr", "row"],
   ["u", "generic"],
   ["ul", "list"],
@@ -211,6 +281,57 @@ const TAG_ROLES: ReadonlyMap<string, string> = new Map([
 const isValidRole = (role: string): boolean =>
   ROLES.has(role) || DPUB_ROLES.has(role) || GRAPHICS_ROLES.has(role);
 
+type IdLookup = Node & { getElementById?: (id: string) => Element | null };
+
+type ListInput = Element & { list: Element | null };
+
+const isIdLookup = (node: Node): node is IdLookup => "getElementById" in node;
+
+const isListInput = (el: Element): el is ListInput => "list" in el;
+
+const filledText = (value: string | null): boolean =>
+  value !== null && ASCII_TEXT.test(value);
+
+const referenceNames = (root: Node, id: string): boolean => {
+  if (id === "") {
+    return false;
+  }
+
+  const target =
+    (isIdLookup(root) ? root.getElementById?.(id) : null) ??
+    DOC.getElementById(document, id);
+
+  return (
+    target !== null &&
+    (filledText(target.textContent ?? null) ||
+      filledText(attrOf(target, "aria-label")))
+  );
+};
+
+const referencesExist = (el: Element): boolean => {
+  const raw = attrOf(el, "aria-labelledby");
+
+  if (!filledText(raw)) {
+    return false;
+  }
+
+  const root = el.getRootNode();
+
+  return (raw ?? "").split(ASCII_SPACE).some((id) => referenceNames(root, id));
+};
+
+const hasAuthorName = (el: Element): boolean =>
+  filledText(attrOf(el, "aria-label")) || referencesExist(el);
+
+const hasNameOrTitle = (el: Element): boolean =>
+  hasAuthorName(el) || filledText(attrOf(el, "title"));
+
+const hasSvgName = (el: Element): boolean =>
+  hasAuthorName(el) ||
+  [...el.children].some(
+    (child) => tagOf(child) === "title" && filledText(child.textContent ?? null)
+  );
+
 const declaredRole = (el: Element): string | null => {
   const raw = attrOf(el, "role");
 
@@ -218,23 +339,44 @@ const declaredRole = (el: Element): string | null => {
     return null;
   }
 
-  const tokens = raw.trim().toLowerCase().split(/\s+/u).filter(Boolean);
+  for (const part of raw.trim().toLowerCase().split(/\s+/u)) {
+    if (isValidRole(part) && (!NAMED_ROLES.has(part) || hasNameOrTitle(el))) {
+      return part;
+    }
+  }
 
-  return tokens.find(isValidRole) ?? null;
+  return null;
 };
+
+const overridesPresentation = (el: Element): boolean =>
+  (matchesOf(el, ANY_FOCUSABLE) && !matchesOf(el, ":disabled")) ||
+  GLOBAL_ATTRS.some((name) => hasAttrOf(el, name));
 
 const explicitRole = (el: Element): string | null => {
   const role = declaredRole(el);
 
-  if (role !== null && PRESENTATIONAL_ROLES.has(role) && isFocusable(el)) {
+  if (
+    role !== null &&
+    PRESENTATIONAL_ROLES.has(role) &&
+    overridesPresentation(el)
+  ) {
     return null;
   }
 
   return role;
 };
 
+const inputType = (el: Element): string => {
+  const type = (attrOf(el, "type") ?? "").trim().toLowerCase();
+
+  return INPUT_TYPES.has(type) ? type : "text";
+};
+
+const hasSuggestions = (el: Element): boolean =>
+  hasAttrOf(el, "list") && isListInput(el) && el.list !== null;
+
 const inputRole = (el: Element) => {
-  const type = (attrOf(el, "type") ?? "text").toLowerCase();
+  const type = inputType(el);
 
   if (type === "hidden") {
     return "none";
@@ -250,7 +392,7 @@ const inputRole = (el: Element) => {
   }
 
   if (type === "checkbox") {
-    return "checkbox";
+    return hasAttrOf(el, "switch") ? "switch" : "checkbox";
   }
 
   if (type === "radio") {
@@ -265,7 +407,11 @@ const inputRole = (el: Element) => {
     return "spinbutton";
   }
 
-  if (hasAttrOf(el, "list")) {
+  if (type === "password") {
+    return "";
+  }
+
+  if (LIST_INPUTS.has(type) && hasSuggestions(el)) {
     return "combobox";
   }
 
@@ -293,7 +439,109 @@ const selectRole = (el: Element): string => {
   return "combobox";
 };
 
+const inGrid = (el: Element): boolean => {
+  const table = closestOf(el, "table");
+
+  return table !== null && GRID_ROLES.has(explicitRole(table) ?? "");
+};
+
+const headerRole = (el: Element): string => {
+  const scope = (attrOf(el, "scope") ?? "").trim().toLowerCase();
+
+  if (scope === "row" || scope === "rowgroup") {
+    return "rowheader";
+  }
+
+  if (scope === "col" || scope === "colgroup") {
+    return "columnheader";
+  }
+
+  const row = parentOf(el);
+
+  if (row === null || parentOf(row)?.localName === "thead") {
+    return "columnheader";
+  }
+
+  return [...row.children].some((cell) => tagOf(cell) === "td")
+    ? "rowheader"
+    : "columnheader";
+};
+
+const isFirstSummary = (el: Element): boolean => {
+  const parent = parentOf(el);
+
+  return (
+    parent !== null &&
+    tagOf(parent) === "details" &&
+    parent.querySelector(":scope > summary") === el
+  );
+};
+
+const listItemRole = (el: Element): string => {
+  const parent = parentOf(el);
+
+  if (parent === null) {
+    return "generic";
+  }
+
+  const role = explicitRole(parent);
+  const listed =
+    role === null
+      ? LIST_TAGS.has(tagOf(parent))
+      : (ROLE_SYNONYMS.get(role) ?? role) === "list";
+
+  return listed ? "listitem" : "generic";
+};
+
+const svgRole = (el: Element, tag: string): string | undefined => {
+  switch (tag) {
+    case "a": {
+      return hasAttrOf(el, "href") || hasAttrOf(el, "xlink:href")
+        ? "link"
+        : "generic";
+    }
+
+    case "g": {
+      return hasSvgName(el) ? "group" : "";
+    }
+
+    case "image": {
+      return hasSvgName(el) ? "img" : "";
+    }
+
+    default: {
+      return undefined;
+    }
+  }
+};
+
+const sectioningRole = (el: Element, tag: string): string => {
+  if (tag === "header") {
+    return closestUp(el, LANDMARK_SCOPES) ? "generic" : "banner";
+  }
+
+  if (tag === "footer") {
+    return closestUp(el, LANDMARK_SCOPES) ? "generic" : "contentinfo";
+  }
+
+  if (tag === "aside") {
+    return closestUp(el, ASIDE_SCOPES) && !hasNameOrTitle(el)
+      ? "generic"
+      : "complementary";
+  }
+
+  return hasNameOrTitle(el) ? "region" : "generic";
+};
+
 const contextualRole = (el: Element, tag: string): string | undefined => {
+  if (el.namespaceURI === SVG_NS) {
+    return svgRole(el, tag);
+  }
+
+  if (SECTIONING_TAGS.has(tag)) {
+    return sectioningRole(el, tag);
+  }
+
   switch (tag) {
     case "a": {
       return hasAttrOf(el, "href") ? "link" : "generic";
@@ -304,7 +552,9 @@ const contextualRole = (el: Element, tag: string): string | undefined => {
     }
 
     case "img": {
-      return attrOf(el, "alt") === "" ? "presentation" : "img";
+      return attrOf(el, "alt") === "" && !hasAuthorName(el)
+        ? "presentation"
+        : "img";
     }
 
     case "input": {
@@ -315,18 +565,20 @@ const contextualRole = (el: Element, tag: string): string | undefined => {
       return selectRole(el);
     }
 
-    case "header": {
-      return closestUp(el, LANDMARK_SCOPES) ? "generic" : "banner";
+    case "summary": {
+      return isFirstSummary(el) ? "summary" : "generic";
     }
 
-    case "footer": {
-      return closestUp(el, LANDMARK_SCOPES) ? "generic" : "contentinfo";
+    case "li": {
+      return listItemRole(el);
     }
 
-    case "section": {
-      return hasAttrOf(el, "aria-label") || hasAttrOf(el, "aria-labelledby")
-        ? "region"
-        : "generic";
+    case "td": {
+      return inGrid(el) ? "gridcell" : "cell";
+    }
+
+    case "th": {
+      return headerRole(el);
     }
 
     default: {
@@ -343,10 +595,16 @@ const implicitRole = (el: Element): string => {
     return contextual;
   }
 
-  return TAG_ROLES.get(tag) ?? "";
+  return el.namespaceURI === SVG_NS && tag !== "svg"
+    ? ""
+    : (TAG_ROLES.get(tag) ?? "");
 };
 
-const roleOf = (el: Element): string => explicitRole(el) ?? implicitRole(el);
+const roleOf = (el: Element): string => {
+  const role = explicitRole(el);
+
+  return role === null ? implicitRole(el) : (ROLE_SYNONYMS.get(role) ?? role);
+};
 
 const isValidValue = (spec: AttrSpec, raw: string): boolean => {
   const value = raw.trim().toLowerCase();

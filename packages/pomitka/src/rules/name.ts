@@ -18,7 +18,7 @@ import { inPresentationalChildren } from "../core/presentational";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const FIELD_INPUTS: ReadonlySet<string> = new Set(
-  "color date datetime-local file month time week".split(" ")
+  "color date datetime-local file month password time week".split(" ")
 );
 
 const LABELLED_ROLES: ReadonlySet<string> = new Set([

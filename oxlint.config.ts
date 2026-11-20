@@ -12,6 +12,9 @@ export default defineConfig({
     ...(core.ignorePatterns ?? []),
     "**/fixtures/**",
     "**/test/act/**",
+    "**/test/axe/**",
+    "**/test/gds/**",
+    "**/test/wpt/**",
   ],
   options: { typeAware: true },
   overrides: [
@@ -115,6 +118,8 @@ export default defineConfig({
         "apps/extension/test/harness.ts",
         "**/*.browser.test.ts",
         "packages/*/test/helpers.ts",
+        "packages/*/test/oracle.ts",
+        "packages/*/test/oracle-probe.ts",
         "packages/*/test/cli.integration.test.ts",
         "packages/*/test/live.integration.test.ts",
         "packages/*/test/live-vite.integration.test.ts",

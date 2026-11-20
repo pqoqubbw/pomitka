@@ -1,0 +1,2977 @@
+[
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/accname/aria-owns.html",
+    "folder": "accname",
+    "labels": 9,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/accname/name/comp_embedded_control.html",
+    "folder": "accname",
+    "labels": 29,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/accname/name/comp_hidden_not_referenced.html",
+    "folder": "accname",
+    "labels": 8,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/accname/name/comp_host_language_label.html",
+    "folder": "accname",
+    "labels": 93,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/accname/name/comp_host_language_label.tentative.html",
+    "folder": "accname",
+    "labels": 9,
+    "roles": 0,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/accname/name/comp_label.html",
+    "folder": "accname",
+    "labels": 131,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/accname/name/comp_labeledby_non_standard.html",
+    "folder": "accname",
+    "labels": 3,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/accname/name/comp_labelledby.html",
+    "folder": "accname",
+    "labels": 10,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/accname/name/comp_labelledby_hidden_nodes.html",
+    "folder": "accname",
+    "labels": 27,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/accname/name/comp_name_from_content.html",
+    "folder": "accname",
+    "labels": 79,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/accname/name/comp_name_from_content_alt_counter_invalidation.html",
+    "folder": "accname",
+    "labels": 3,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/accname/name/comp_name_from_content_alt_counter_multi_instance.html",
+    "folder": "accname",
+    "labels": 3,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/accname/name/comp_name_from_content_display_contents.html",
+    "folder": "accname",
+    "labels": 13,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/accname/name/comp_name_from_heading.tentative.html",
+    "folder": "accname",
+    "labels": 6,
+    "roles": 0,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/accname/name/comp_name_from_pseudo_content_marker.tentative.html",
+    "folder": "accname",
+    "labels": 10,
+    "roles": 0,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/accname/name/comp_text_node.html",
+    "folder": "accname",
+    "labels": 50,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/accname/name/comp_tooltip.html",
+    "folder": "accname",
+    "labels": 23,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/accname/name/comp_tooltip.tentative.html",
+    "folder": "accname",
+    "labels": 1,
+    "roles": 0,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".labelled"
+      }
+    ],
+    "file": "pages/accname/name/shadowdom/basic.html",
+    "folder": "accname",
+    "labels": 2,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".labelled"
+      }
+    ],
+    "file": "pages/accname/name/shadowdom/slot.html",
+    "folder": "accname",
+    "labels": 4,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      },
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/core-aam/role/roles-contextual.html",
+    "folder": "core-aam",
+    "labels": 0,
+    "roles": 3,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "assign",
+        "roles": [
+          "doc-abstract",
+          "doc-acknowledgments",
+          "doc-afterword",
+          "doc-appendix",
+          "doc-backlink",
+          "doc-bibliography",
+          "doc-biblioref",
+          "doc-chapter",
+          "doc-colophon",
+          "doc-conclusion",
+          "doc-cover",
+          "doc-credit",
+          "doc-credits",
+          "doc-dedication",
+          "doc-endnotes",
+          "doc-epigraph",
+          "doc-epilogue",
+          "doc-errata",
+          "doc-example",
+          "doc-footnote",
+          "doc-foreword",
+          "doc-glossary",
+          "doc-glossref",
+          "doc-index",
+          "doc-introduction",
+          "doc-noteref",
+          "doc-notice",
+          "doc-pagebreak",
+          "doc-pagelist",
+          "doc-pagefooter",
+          "doc-pageheader",
+          "doc-part",
+          "doc-preface",
+          "doc-prologue",
+          "doc-pullquote",
+          "doc-qna",
+          "doc-subtitle",
+          "doc-tip",
+          "doc-toc"
+        ]
+      }
+    ],
+    "file": "pages/dpub-aam/role/roles.html",
+    "folder": "dpub-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/a.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/area.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/button.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/fieldset.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/figure.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/iframe.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/img.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/input-button-submit-reset.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/input-image.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/inputs-with-placeholders.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/other-form-elements.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/output.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/phrasing-elements.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/section-and-grouping-elements.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/summary.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/table.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/accname-computation-by-element/tr-td-th.tentative.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      },
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/html-aam/area-role.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 1,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/html-aam/dir-role.tentative.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 1,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/html-aam/figure-name-no-figcaption.tentative.html",
+    "folder": "html-aam",
+    "labels": 9,
+    "roles": 0,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label.ex-role"
+      },
+      {
+        "kind": "role",
+        "selector": ".ex-label.ex-role"
+      }
+    ],
+    "file": "pages/html-aam/heading/invalid-nesting.html",
+    "folder": "html-aam",
+    "labels": 7,
+    "roles": 7,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/html-aam/hidden-names.html",
+    "folder": "html-aam",
+    "labels": 5,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      },
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/html-aam/img-src-srcset-roles.tentative.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 20,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/html-aam/names.html",
+    "folder": "html-aam",
+    "labels": 128,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/html-aam/optgroup-role.tentative.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 2,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      },
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/html-aam/roles-contextual.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 19,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/html-aam/roles-contextual.tentative.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 4,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/html-aam/roles-generic.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      },
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/html-aam/roles-generic.tentative.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 3,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/html-aam/roles-minimum.tentative.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 14,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      },
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/html-aam/roles.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 63,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/html-aam/roles.tentative.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 3,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/html-aam/summary.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/html-aam/table-roles.html",
+    "folder": "html-aam",
+    "labels": 0,
+    "roles": 7,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/svg-aam/name/comp_host_language_label.html",
+    "folder": "svg-aam",
+    "labels": 18,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/svg-aam/name/comp_label.html",
+    "folder": "svg-aam",
+    "labels": 4,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/svg-aam/name/comp_labelledby.html",
+    "folder": "svg-aam",
+    "labels": 9,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-role-label"
+      },
+      {
+        "kind": "role",
+        "selector": ".ex-role-label"
+      },
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/svg-aam/role/role-img.tentative.html",
+    "folder": "svg-aam",
+    "labels": 3,
+    "roles": 3,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/svg-aam/role/roles-generic.html",
+    "folder": "svg-aam",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/svg-aam/role/roles.html",
+    "folder": "svg-aam",
+    "labels": 0,
+    "roles": 4,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/svg-aam/role/roles.tentative.html",
+    "folder": "svg-aam",
+    "labels": 0,
+    "roles": 3,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/aria-actions/aria-actions-host-accname-excludes-target.tentative.html",
+    "folder": "wai-aria",
+    "labels": 1,
+    "roles": 0,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/aria-actions/aria-actions-host-accname-multiple-targets.tentative.html",
+    "folder": "wai-aria",
+    "labels": 1,
+    "roles": 0,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/aria-actions/aria-actions-target-accname-from-aria-label.tentative.html",
+    "folder": "wai-aria",
+    "labels": 2,
+    "roles": 0,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex-role"
+      },
+      {
+        "kind": "label",
+        "selector": ".ex-role-and-label"
+      },
+      {
+        "kind": "role",
+        "selector": ".ex-role-and-label"
+      }
+    ],
+    "file": "pages/wai-aria/heading/invalid-nesting.html",
+    "folder": "wai-aria",
+    "labels": 4,
+    "roles": 10,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "label",
+        "selector": ".ex-label"
+      }
+    ],
+    "file": "pages/wai-aria/heading/invalid-nesting.tentative.html",
+    "folder": "wai-aria",
+    "labels": 6,
+    "roles": 0,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/role/abstract-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 12,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/role/button-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 10,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/role/contextual-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 2,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/role/contextual-roles.tentative.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 2,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/role/empty-container-roles.tentative.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 4,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      },
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/wai-aria/role/fallback-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 21,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/role/form-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 2,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/wai-aria/role/generic-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/role/grid-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 10,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      },
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/wai-aria/role/invalid-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 36,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/role/list-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 3,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/role/listbox-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 6,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/role/menu-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 12,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/role/region-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 2,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      },
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/wai-aria/role/role_none_conflict_resolution.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 4,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex-role"
+      },
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/wai-aria/role/role_none_conflict_resolution.tentative.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 6,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/wai-aria/role/role_none_conflict_resolution_spec_ambiguities.tentative.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 0,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "assign",
+        "roles": [
+          "alert",
+          "alertdialog",
+          "application",
+          "article",
+          "banner",
+          "blockquote",
+          "button",
+          "caption",
+          "checkbox",
+          "code",
+          "combobox",
+          "complementary",
+          "contentinfo",
+          "definition",
+          "deletion",
+          "dialog",
+          "document",
+          "emphasis",
+          "feed",
+          "figure",
+          "generic",
+          "group",
+          "heading",
+          "insertion",
+          "link",
+          "log",
+          "main",
+          "marquee",
+          "math",
+          "meter",
+          "navigation",
+          "note",
+          "paragraph",
+          "progressbar",
+          "radio",
+          "radiogroup",
+          "scrollbar",
+          "search",
+          "searchbox",
+          "separator",
+          "slider",
+          "spinbutton",
+          "status",
+          "strong",
+          "subscript",
+          "suggestion",
+          "superscript",
+          "switch",
+          "term",
+          "textbox",
+          "time",
+          "timer",
+          "toolbar",
+          "tooltip"
+        ]
+      },
+      {
+        "kind": "assign",
+        "roles": []
+      },
+      {
+        "kind": "assign",
+        "roles": []
+      }
+    ],
+    "file": "pages/wai-aria/role/roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "assign",
+        "roles": [
+          "sectionheader",
+          "sectionfooter"
+        ]
+      }
+    ],
+    "file": "pages/wai-aria/role/roles.tentative.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 0,
+    "tentative": true
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      },
+      {
+        "kind": "roles",
+        "roles": [
+          "generic",
+          "",
+          "none"
+        ],
+        "selector": ".ex-generic"
+      }
+    ],
+    "file": "pages/wai-aria/role/synonym-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 5,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/role/tab-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 37,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/role/table-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 9,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "kind": "role",
+        "selector": ".ex"
+      }
+    ],
+    "file": "pages/wai-aria/role/tree-roles.html",
+    "folder": "wai-aria",
+    "labels": 0,
+    "roles": 7,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "Rich"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_539-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "Rich's button"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_540-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "Rich's button"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_541-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "Reset"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_543-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_544-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_545-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "States:"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_546-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo David"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_547-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_548-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy Monday"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_549-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy 4"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_550-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_551-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "fancy fruit"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_552-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "test content"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_553-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "1"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_556-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "1"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_557-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          ""
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_558-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          ""
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_559-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          ""
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_560-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "1"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_561-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "peanuts popcorn apple jacks"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_562-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "l peanuts"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_563-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "l peanuts popcorn"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_564-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "l peanuts popcorn apple jacks"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_565-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "t peanuts popcorn apple jacks"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_566-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "bar"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_596-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "Tag"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_597-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "bar"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_598-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "bar baz"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_599-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          ""
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_600-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_601-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "Tag"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_602-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_603-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "Tag"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_604-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "bar"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_605-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "Tag foo"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_606-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "ABC"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_607-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "Tag"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_608-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo bar baz"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_609-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo bar"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_610-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_611-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_612-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_613-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_614-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_615-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_616-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo bar baz"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_617-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo bar baz"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_618-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo bar baz"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_619-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo bar baz"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_620-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo bar baz"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_621-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo bar baz"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_659-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo bar baz"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_660-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo baz"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_661-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo baz"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_662-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo baz"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_663a-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "States:"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_721-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "States:"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_723-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "States:"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_724-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "File:"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_725-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "States:"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_726-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo David"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_727-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo David"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_728-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo David"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_729-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo David"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_730-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "foo David"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_731-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_733-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_734-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_735-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_736-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_737-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy Monday"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_738-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy Monday"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_739-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy Monday"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_740-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy Monday"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_741-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy Monday"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_742-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy 4"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_743-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy 4"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_744-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy 4"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_745-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy 4"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_746-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy 4"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_747-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_748-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_749-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_750-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_751-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "crazy"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_752-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "fancy fruit"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_753-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "fancy fruit"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_754-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "fancy fruit"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_755-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "fancy fruit"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_756-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "fancy fruit"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_757-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "fancy fruit"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_758-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "fancy fruit"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_759-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "fancy fruit"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_760-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "fancy fruit",
+          "fruitfancy"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_761-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  },
+  {
+    "checks": [
+      {
+        "expected": [
+          "fancy fruit"
+        ],
+        "kind": "name",
+        "selector": "#test"
+      }
+    ],
+    "file": "pages/accname/manual/name_test_case_762-manual.html",
+    "folder": "accname/manual",
+    "labels": 0,
+    "roles": 0,
+    "tentative": false
+  }
+]
