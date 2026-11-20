@@ -220,11 +220,18 @@ const positionOf = (grid: Grid, cell: Element, start: number) => {
   return { columns, rows };
 };
 
-const dataIn = (grid: Grid, line: (Element | undefined)[]): boolean =>
-  line.some((slot) => slot !== undefined && grid.kinds.get(slot) === "data");
+const dataIn = (
+  grid: Grid,
+  line: (Element | undefined)[],
+  after: number
+): boolean =>
+  line.some(
+    (slot, column) =>
+      column > after && slot !== undefined && grid.kinds.get(slot) === "data"
+  );
 
-const columnHasData = (grid: Grid, column: number): boolean => {
-  for (let row = 0; ; row += 1) {
+const columnHasData = (grid: Grid, column: number, after: number): boolean => {
+  for (let row = after + 1; ; row += 1) {
     if (row >= grid.slots.length && !grow(grid)) {
       return false;
     }
@@ -273,9 +280,11 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   growUntil(grid, () => grid.built > last);
 
+  const right = Math.max(...columns);
+
   if (
-    [...rows].some((row) => dataIn(grid, grid.slots[row] ?? [])) ||
-    [...columns].some((column) => columnHasData(grid, column))
+    [...rows].some((row) => dataIn(grid, grid.slots[row] ?? [], right)) ||
+    [...columns].some((column) => columnHasData(grid, column, last))
   ) {
     return null;
   }
@@ -301,16 +310,19 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       return slot !== undefined && kinds.get(slot) === "header";
     });
 
+  const headerRow = rowLines.every((line) => full(line, width));
+
   if (
-    rowLines.every((line) => full(line, width)) &&
-    columnLines.every((line) => full(line, slots.length))
+    headerRow &&
+    (columnLines.every((line) => full(line, slots.length)) ||
+      [...columns].some((column) => columnHasData(grid, column, -1)))
   ) {
     return null;
   }
 
   return {
     data: { header: textOf(el), where: describe(el) },
-    reason: "no data cell shares its row or column",
+    reason: "no data cell sits below it or to its right",
     rule: RULE_ID,
     tier: "review",
   };
@@ -330,7 +342,7 @@ const evidence = (issue: Issue): Evidence => ({
   pairs: [
     ["header", String(issue.data?.header)],
     ["where", String(issue.data?.where)],
-    ["found", "no td in its row or column"],
+    ["found", "no td below it or to its right"],
   ],
 });
 

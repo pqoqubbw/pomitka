@@ -49,6 +49,10 @@ const AUTOCOMPLETE_FIXTURE = `
     <input autocomplete="username webauthn">
     <input autocomplete="  ">
     <input type="tel" autocomplete="email">
+    <input type="number" autocomplete="email" data-expect="autocomplete:certain">
+    <input type="email" autocomplete="tel" data-expect="autocomplete:certain">
+    <input type="number" autocomplete="postal-code">
+    <input type="email" autocomplete="username">
     <input disabled autocomplete="emial">
     <input disabled autocomplete="given_name">
     <fieldset disabled><input autocomplete="given_name"></fieldset>
@@ -143,6 +147,7 @@ const DL_FIXTURE = `
     <dl><div role="group"><dt data-expect="dl:review">role on div</dt></div></dl>
     <dl><dt>a</dt><dd>b</dd></dl>
     <dl><div><dt>a</dt><dd>b</dd></div></dl>
+    <dl><div role="presentation"><dt>a</dt><dd>b</dd></div><div role="none"><dt>c</dt><dd>d</dd></div></dl>
     <dl><script></script><template><p>x</p></template><dt>a</dt></dl>
     <dl><p hidden>hidden</p><dt>a</dt></dl>
     <dl role="list"><p>role on dl</p></dl>

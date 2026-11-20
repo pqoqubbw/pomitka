@@ -90,6 +90,7 @@ const INLINE = new Set([
 const CLIPPING = new Set(["auto", "scroll", "hidden", "clip"]);
 const FRAMES = new Set(["fixed", "sticky"]);
 const NATIVE_BOX = new Set(["checkbox", "radio"]);
+const NATIVE_DEFAULT = new Set(["checkbox", "radio", "range"]);
 const NATIVE_FACE = new Set(["button", "submit", "reset", "color", "file"]);
 
 const AA_SIZE = 24;
@@ -522,14 +523,70 @@ const inlineInText = (el: Element, blocks: Map<Element, boolean>): boolean => {
   return found;
 };
 
-const nativeDefault = (t: Entry): boolean =>
-  t.el instanceof HTMLInputElement &&
-  NATIVE_BOX.has(t.el.type) &&
-  getComputedStyle(t.el).appearance === "auto" &&
-  t.w >= NATIVE_MIN &&
-  t.w <= NATIVE_MAX &&
-  t.h >= NATIVE_MIN &&
-  t.h <= NATIVE_MAX;
+const UA_SIZES = new WeakMap<Document, Map<string, string>>();
+
+const hasLayout = (el: Element): el is HTMLElement => "offsetWidth" in el;
+
+const sizeOf = (el: Element): string =>
+  hasLayout(el) ? `${el.offsetWidth}x${el.offsetHeight}` : "";
+
+const defaultSize = (el: HTMLInputElement, fontSize: string): string => {
+  const doc = el.ownerDocument;
+  const sizes = UA_SIZES.get(doc) ?? new Map<string, string>();
+  const key = `${el.type}:${fontSize}`;
+  const known = sizes.get(key);
+
+  UA_SIZES.set(doc, sizes);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const holder = DOC.createElement(doc, "pomitka-probe");
+  const control = DOC.createElement(doc, "input");
+
+  control.setAttribute("type", el.type);
+
+  if (hasLayout(control)) {
+    control.style.fontSize = fontSize;
+  }
+
+  holder.attachShadow({ mode: "open" }).append(control);
+  DOC.documentElement(doc).append(holder);
+
+  const size = sizeOf(control);
+
+  holder.remove();
+  sizes.set(key, size);
+
+  return size;
+};
+
+const nativeDefault = (t: Entry): boolean => {
+  if (!(t.el instanceof HTMLInputElement) || !NATIVE_DEFAULT.has(t.el.type)) {
+    return false;
+  }
+
+  const style = getComputedStyle(t.el);
+
+  if (style.appearance !== "auto") {
+    return false;
+  }
+
+  if (
+    NATIVE_BOX.has(t.el.type) &&
+    !(
+      t.w >= NATIVE_MIN &&
+      t.w <= NATIVE_MAX &&
+      t.h >= NATIVE_MIN &&
+      t.h <= NATIVE_MAX
+    )
+  ) {
+    return false;
+  }
+
+  return sizeOf(t.el) === defaultSize(t.el, style.fontSize);
+};
 
 const NATIVE_BORDERS = new Set(["outset", "inset", "groove", "ridge"]);
 

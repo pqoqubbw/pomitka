@@ -1,5 +1,11 @@
 import { accessibleName } from "../core/accname";
-import { NEEDS_NAME, TAG_ROLES, explicitRole, roleOf } from "../core/aria";
+import {
+  NEEDS_NAME,
+  TAG_ROLES,
+  declaredRole,
+  explicitRole,
+  roleOf,
+} from "../core/aria";
 import {
   describe,
   isAriaHidden,
@@ -70,6 +76,12 @@ const hasOwnText = (el: Element): boolean => {
   return false;
 };
 
+const hasTabIndex = (el: Element): el is HTMLElement => "tabIndex" in el;
+
+const frameInFocusOrder = (el: Element): boolean =>
+  !PRESENTATIONAL.has(declaredRole(el) ?? "") &&
+  !(hasAttrOf(el, "tabindex") && hasTabIndex(el) && el.tabIndex < 0);
+
 const isFirstSummary = (el: Element): boolean => {
   const parent = parentOf(el);
 
@@ -85,7 +97,7 @@ const roleToCheck = (el: Element): string | null => {
   }
 
   if (matchesOf(el, FRAMES)) {
-    return "frame";
+    return frameInFocusOrder(el) ? "frame" : null;
   }
 
   if (el instanceof HTMLInputElement) {

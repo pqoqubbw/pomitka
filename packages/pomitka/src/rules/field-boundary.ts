@@ -364,7 +364,11 @@ const lookOf = (el: Field): Look | null => {
     }
   }
 
-  return null;
+  return {
+    best: { color: parent, kind: "no edge", ratio: 1 },
+    parent,
+    signature: ["none", String(parent.r + parent.g + parent.b)].join("|"),
+  };
 };
 
 const showsLabel = (el: Element): boolean => {

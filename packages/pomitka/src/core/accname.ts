@@ -34,6 +34,16 @@ const EMBEDDED_CONTROLS = new Set([
 
 const BLOCK_DISPLAYS = new Set(["inline", "contents"]);
 
+const EMPTY_CONTENT: ReadonlySet<string> = new Set([
+  "",
+  "none",
+  "normal",
+  "no-open-quote",
+  "no-close-quote",
+]);
+
+const VENDOR_KEYWORD = /^-[a-z]+-[a-z-]+$/u;
+
 const LABELLED_TAGS: ReadonlySet<string> = new Set([
   "button",
   "select",
@@ -133,7 +143,7 @@ const pseudoText = (
 ): string => {
   const { content } = getComputedStyle(el, pseudo);
 
-  if (!content || content === "none" || content === "normal") {
+  if (EMPTY_CONTENT.has(content) || VENDOR_KEYWORD.test(content)) {
     return "";
   }
 

@@ -19,6 +19,10 @@ const PROPERTIES: readonly Property[] = [
   "line-height",
 ];
 
+const INHERITING = new Set(["inherit", "unset", "revert", "revert-layer"]);
+
+const NORMAL_LINE = new Set(["normal", "initial"]);
+
 const EPSILON = 0.005;
 const PRECISION = 100;
 
@@ -35,20 +39,54 @@ const ownText = (el: Element): string =>
     .join("")
     .trim();
 
-const wraps = (el: Element): boolean => {
+const lineTops = (el: Element): number[] => {
   const range = DOC.createRange(el.ownerDocument);
 
   range.selectNodeContents(el);
 
-  const tops = new Set<number>();
+  const tops = new Map<number, number>();
 
   for (const rect of range.getClientRects()) {
     if (rect.width > 0 && rect.height > 0) {
-      tops.add(Math.round(rect.top));
+      const key = Math.round(rect.top);
+
+      tops.set(key, Math.min(tops.get(key) ?? rect.top, rect.top));
     }
   }
 
-  return tops.size > 1;
+  return [...tops.values()].toSorted((first, second) => first - second);
+};
+
+const offscreen = (el: Element): boolean => {
+  const rect = el.getBoundingClientRect();
+  const view = el.ownerDocument.defaultView;
+
+  return (
+    rect.bottom + (view?.scrollY ?? 0) <= 0 ||
+    rect.right + (view?.scrollX ?? 0) <= 0
+  );
+};
+
+const normalLineRatio = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  tops: readonly number[]
+): number | null => {
+  const size = leadingNumber(style.fontSize);
+  const [first] = tops;
+  const last = tops.at(-1);
+
+  if (
+    el.firstElementChild !== null ||
+    !(size > 0) ||
+    first === undefined ||
+    last === undefined ||
+    tops.length < 2
+  ) {
+    return null;
+  }
+
+  return (last - first) / (tops.length - 1) / size;
 };
 
 const ratioOf = (
@@ -83,7 +121,7 @@ const check = (el: Element): Finding[] => {
   const inline = el.style;
   const text = ownText(el);
 
-  if (text === "" || !isRendered(el)) {
+  if (text === "" || !isRendered(el) || offscreen(el)) {
     return [];
   }
 
@@ -91,12 +129,18 @@ const check = (el: Element): Finding[] => {
   const findings: Finding[] = [];
 
   for (const property of PROPERTIES) {
-    if (
+    const declared = inline.getPropertyValue(property).trim().toLowerCase();
+    const locked =
       inline.getPropertyPriority(property) === "important" &&
-      !exempt(property, text) &&
-      (property !== "line-height" || wraps(el))
-    ) {
-      const ratio = ratioOf(property, computed);
+      !INHERITING.has(declared) &&
+      !exempt(property, text);
+    const tops = locked && property === "line-height" ? lineTops(el) : [];
+
+    if (locked && (property !== "line-height" || tops.length > 1)) {
+      const ratio =
+        property === "line-height" && NORMAL_LINE.has(declared)
+          ? normalLineRatio(el, computed, tops)
+          : ratioOf(property, computed);
 
       if (ratio !== null && ratio < MINIMUM[property] - EPSILON) {
         findings.push({

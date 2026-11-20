@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import { describe } from "../core/dom";
+import { describe, isRendered } from "../core/dom";
 import { matchesOf } from "../core/el";
 import type {
   Evidence,
@@ -50,6 +50,10 @@ const FUNCTION = /(?<name>[a-z-]+[a-z0-9]*)\((?<args>[^()]*)\)/giu;
 const TRANSLATE = /^translate(?:x|y|z|3d)?$/iu;
 
 const ORIENTATION = /orientation/iu;
+
+const ASPECT_RATIO = /aspect-ratio/iu;
+
+const LANDSCAPE = /landscape|min-(?:device-)?aspect-ratio|aspect-ratio\s*>/iu;
 
 const PSEUDO_ELEMENT =
   /::?(?:before|after|marker|placeholder|selection|backdrop|first-line|first-letter)\b|::[\w-]+/iu;
@@ -205,7 +209,10 @@ const withMedia = (context: Context, media: string, win: Window): Context => {
   return {
     ...context,
     active: context.active && win.matchMedia(media).matches,
-    orientation: ORIENTATION.test(media) ? media : context.orientation,
+    orientation:
+      ORIENTATION.test(media) || ASPECT_RATIO.test(media)
+        ? media
+        : context.orientation,
   };
 };
 
@@ -380,7 +387,7 @@ const covers = (el: Element, doc: Document, win: Window): boolean => {
 };
 
 const orientationOf = (media: string): string =>
-  /landscape/iu.test(media) ? "landscape" : "portrait";
+  LANDSCAPE.test(media) ? "landscape" : "portrait";
 
 const computedAngle = (el: Element, win: Window): number | null => {
   const style = win.getComputedStyle(el);
@@ -441,9 +448,18 @@ const judgeActive = (
     return finding(el, hit, "review", "an animation may be rotating it");
   }
 
-  return covers(el, ctx.doc, ctx.win)
+  if (!covers(el, ctx.doc, ctx.win)) {
+    return finding(el, hit, "review", "only a small part of the page turns");
+  }
+
+  return ORIENTATION.test(hit.media)
     ? finding(el, hit, "certain")
-    : finding(el, hit, "review", "only a small part of the page turns");
+    : finding(
+        el,
+        hit,
+        "review",
+        "the media query tests the aspect ratio, check that it follows the orientation"
+      );
 };
 
 const judgeInactive = (
@@ -480,7 +496,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
     const inactive = hits.filter((other) => !other.active && other !== hit);
 
     for (const el of matching(doc, hit.selector).filter(
-      (node) => root.contains(node) || node.contains(root)
+      (node) => (root.contains(node) || node.contains(root)) && isRendered(node)
     )) {
       const own = inline(el);
       const others = [...outside, ...(own === null ? [] : [own])];

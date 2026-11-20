@@ -38,6 +38,10 @@ const MIN_DELTA_E = 10;
 
 const LINE_SLACK = 1;
 
+const SAME_COLOR_DELTA = 2;
+
+const LINK_DISPLAYS = new Set(["inline", "inline-block"]);
+
 const RATIO_DIGITS = 2;
 
 const opaque = (value: string): Rgba | null => {
@@ -49,13 +53,59 @@ const opaque = (value: string): Rgba | null => {
 const visibleColor = (value: string): boolean =>
   (parseColor(value)?.rgba.a ?? 1) > 0;
 
+const decorated = (style: CSSStyleDeclaration): boolean =>
+  style.textDecorationLine !== "none" &&
+  visibleColor(style.textDecorationColor);
+
+const differs = (value: string, backdrop: Rgba | null): boolean => {
+  const color = parseColor(value)?.rgba;
+
+  if (color === undefined) {
+    return true;
+  }
+
+  if (color.a === 0) {
+    return false;
+  }
+
+  return (
+    backdrop === null ||
+    color.a < 1 ||
+    deltaE2000(color, backdrop) >= SAME_COLOR_DELTA
+  );
+};
+
+const backdropOf = (el: Element): Rgba | null => {
+  for (let node: Element | null = el; node; node = parentOf(node)) {
+    const style = getComputedStyle(node);
+    const color = parseColor(style.backgroundColor)?.rgba;
+
+    if (style.backgroundImage !== "none" || color === undefined) {
+      return null;
+    }
+
+    if (color.a === 1) {
+      return color;
+    }
+
+    if (color.a > 0) {
+      return null;
+    }
+  }
+
+  return null;
+};
+
 const hasPseudo = (el: Element, pseudo: string): boolean => {
   const style = getComputedStyle(el, pseudo);
 
   return style.content !== "none" && style.content !== "normal";
 };
 
-const hasBorder = (style: CSSStyleDeclaration): boolean =>
+const hasBorder = (
+  style: CSSStyleDeclaration,
+  backdrop: Rgba | null
+): boolean =>
   SIDES.some(
     (side) =>
       leadingNumber(
@@ -64,7 +114,10 @@ const hasBorder = (style: CSSStyleDeclaration): boolean =>
       !["none", "hidden"].includes(
         style.getPropertyValue(`border-${side.toLowerCase()}-style`)
       ) &&
-      visibleColor(style.getPropertyValue(`border-${side.toLowerCase()}-color`))
+      differs(
+        style.getPropertyValue(`border-${side.toLowerCase()}-color`),
+        backdrop
+      )
   );
 
 const fontDiffers = (
@@ -75,16 +128,17 @@ const fontDiffers = (
 const hasCue = (
   el: Element,
   style: CSSStyleDeclaration,
-  text: CSSStyleDeclaration
+  text: CSSStyleDeclaration,
+  backdrop: Rgba | null
 ): boolean =>
   matchesOf(el, EMBEDDED) ||
-  style.textDecorationLine !== "none" ||
-  hasBorder(style) ||
+  decorated(style) ||
+  hasBorder(style, backdrop) ||
   (style.outlineStyle !== "none" && leadingNumber(style.outlineWidth) > 0) ||
   style.boxShadow !== "none" ||
   style.textShadow !== "none" ||
   style.backgroundImage !== "none" ||
-  visibleColor(style.backgroundColor) ||
+  differs(style.backgroundColor, backdrop) ||
   hasPseudo(el, "::before") ||
   hasPseudo(el, "::after") ||
   fontDiffers(style, text);
@@ -96,13 +150,17 @@ const paintedPlainly = (style: CSSStyleDeclaration): boolean =>
   style.getPropertyValue("-webkit-text-fill-color") ===
     style.getPropertyValue("color");
 
-const linkColor = (el: Element, text: CSSStyleDeclaration): Rgba | null => {
+const linkColor = (
+  el: Element,
+  text: CSSStyleDeclaration,
+  backdrop: Rgba | null
+): Rgba | null => {
   const { color } = getComputedStyle(el);
 
   for (const node of [el, ...el.querySelectorAll("*")]) {
     const style = getComputedStyle(node);
 
-    if (hasCue(node, style, text) || !paintedPlainly(style)) {
+    if (hasCue(node, style, text, backdrop) || !paintedPlainly(style)) {
       return null;
     }
 
@@ -116,7 +174,7 @@ const linkColor = (el: Element, text: CSSStyleDeclaration): Rgba | null => {
 
 const decoratedAbove = (el: Element): boolean => {
   for (let parent = parentOf(el); parent !== null; parent = parentOf(parent)) {
-    if (getComputedStyle(parent).textDecorationLine !== "none") {
+    if (decorated(getComputedStyle(parent))) {
       return true;
     }
   }
@@ -154,21 +212,83 @@ const labelOnly = (el: Element): boolean => {
   );
 };
 
-const besideText = (el: Element): boolean => {
-  const parent = parentOf(el);
+const PASS_THROUGH = new Set(["inline", "contents"]);
 
-  if (parent === null || labelOnly(el)) {
+const containerOf = (
+  el: Element
+): { block: Element; wrappers: Element[] } | null => {
+  const wrappers: Element[] = [];
+
+  for (let node = parentOf(el); node; node = parentOf(node)) {
+    if (!PASS_THROUGH.has(getComputedStyle(node).display)) {
+      return { block: node, wrappers };
+    }
+
+    wrappers.push(node);
+  }
+
+  return null;
+};
+
+const plainTextIn = (
+  node: Text,
+  block: Element,
+  text: CSSStyleDeclaration
+): boolean => {
+  const holder = parentOf(node);
+
+  if (holder === null) {
+    return false;
+  }
+
+  for (let up: Element | null = holder; up && up !== block; up = parentOf(up)) {
+    if (
+      matchesOf(up, `${LINK}, ${EMBEDDED}, [role]`) ||
+      !PASS_THROUGH.has(getComputedStyle(up).display)
+    ) {
+      return false;
+    }
+  }
+
+  const style = getComputedStyle(holder);
+
+  return style.color === text.color && !fontDiffers(style, text);
+};
+
+const besideText = (
+  el: Element,
+  block: Element,
+  text: CSSStyleDeclaration
+): boolean => {
+  if (labelOnly(el)) {
     return false;
   }
 
   const lines = [...el.getClientRects()].filter((rect) => rect.width > 0);
 
-  return (
-    lines.length > 0 &&
-    [...parent.childNodes].some(
-      (node) => isText(node) && WORD.test(node.data) && sameLine(node, lines)
-    )
+  if (lines.length === 0) {
+    return false;
+  }
+
+  const walker = DOC.createTreeWalker(
+    block.ownerDocument,
+    block,
+    NodeFilter.SHOW_TEXT
   );
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (
+      isText(node) &&
+      !el.contains(node) &&
+      WORD.test(node.data) &&
+      plainTextIn(node, block, text) &&
+      sameLine(node, lines)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
 };
 
 const format = (ratio: number): string =>
@@ -179,31 +299,45 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  const parent = parentOf(el);
   const style = styleOf(el);
 
   if (
-    parent === null ||
-    style.display !== "inline" ||
-    style.textDecorationLine !== "none" ||
+    !LINK_DISPLAYS.has(style.display) ||
+    decorated(style) ||
     closestOf(el, SKIPPED_PLACES) !== null
   ) {
     return null;
   }
 
-  const text = getComputedStyle(parent);
+  const container = containerOf(el);
+
+  if (container === null) {
+    return null;
+  }
+
+  const { block, wrappers } = container;
+  const text = getComputedStyle(block);
+  const backdrop = backdropOf(block);
 
   if (
     text.display.includes("flex") ||
     text.display.includes("grid") ||
     !paintedPlainly(text) ||
     decoratedAbove(el) ||
-    !besideText(el)
+    wrappers.some((wrapper) => {
+      const wrapperStyle = getComputedStyle(wrapper);
+
+      return (
+        hasCue(wrapper, wrapperStyle, text, backdrop) ||
+        !paintedPlainly(wrapperStyle)
+      );
+    }) ||
+    !besideText(el, block, text)
   ) {
     return null;
   }
 
-  const link = linkColor(el, text);
+  const link = linkColor(el, text, backdrop);
   const around = opaque(text.color);
 
   if (link === null || around === null) {

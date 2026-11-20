@@ -25,6 +25,8 @@ const FIXTURE = `
     <div><li id="owned-li">owned</li></div>
     <ul aria-owns="owned-li"></ul>
     <ul><li>item</li><script></script><template></template></ul>
+    <ul><li>x</li><div aria-hidden="true">decoration</div></ul>
+    <div aria-hidden="true"><li>hidden item</li></div>
   </section>
   <section>
     <span id="dup"></span><span id="dup"></span>
@@ -48,6 +50,7 @@ const FIXTURE = `
     <table><tr role="row"><td role="cell">a</td><th role="columnheader">b</th></tr></table>
     <div role="grid"><div role="rowgroup"><div role="row"><div role="gridcell">c</div></div></div></div>
     <div id="slot-tab-host"><div role="tab">slotted tab</div></div>
+    <div aria-hidden="true"><div role="tab">hidden tab</div></div>
   </section>
   <section>
     <p lang="">empty is fine</p>

@@ -1,5 +1,5 @@
 import { attrOf } from "../core/el";
-import { isValidLang } from "../core/lang";
+import { langValidity } from "../core/lang";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const check = (el: Element): Finding | null => {
@@ -17,19 +17,21 @@ const check = (el: Element): Finding | null => {
     };
   }
 
-  return isValidLang(lang)
+  const validity = langValidity(lang);
+
+  return validity === "valid"
     ? null
     : {
         data: { problem: "invalid", value: lang },
         rule: "lang",
-        tier: "certain",
+        tier: validity === "invalid" ? "certain" : "review",
       };
 };
 
 const headline = (issue: Issue): string =>
   issue.data?.problem === "missing"
     ? "page has no language"
-    : `lang="${issue.data?.value}" is not a valid language`;
+    : `lang="${issue.data?.value}" is not a ${issue.tier === "certain" ? "valid" : "known"} language`;
 
 const value = (issue: Issue): string =>
   issue.data?.problem === "missing" ? "none" : String(issue.data?.value);

@@ -36,6 +36,14 @@ const FIXTURE = `
     <div role="checkbox" tabindex="0" data-expect="aria-required:certain">x</div>
     <div role="heading" data-expect="aria-required:review">x</div>
     <div aria-label="label" data-expect="aria-prohibited:certain">x</div>
+    <p aria-label="label" data-expect="aria-prohibited:certain">x</p>
+    <a aria-label="label" data-expect="aria-prohibited:certain">x</a>
+    <div aria-label="">x</div>
+    <img alt="" aria-label="label" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+    <input role="combobox" aria-label="c" data-expect="aria-required:certain">
+    <input role="combobox" aria-label="c" aria-expanded="false">
+    <div role="doc-nonsense" data-expect="role:certain">x</div>
+    <div role="doc-toc graphics-object">x</div>
     <div aria-hidden="true"><button data-expect="hidden-focus:certain">x</button></div>
     <span data-radix-focus-guard tabindex="0" aria-hidden="true" data-expect="hidden-focus:review" style="opacity: 0; position: fixed"></span>
     <button aria-pressed="true">x</button>

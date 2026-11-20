@@ -1,4 +1,4 @@
-import { tagOf } from "./dom";
+import { isFocusable, tagOf } from "./dom";
 import { attrOf, closestUp, hasAttrOf } from "./el";
 
 type AttrType =
@@ -25,6 +25,28 @@ const ROLES: ReadonlySet<string> = new Set(
     "superscript switch tab table tablist tabpanel term textbox time timer toolbar tooltip tree treegrid treeitem"
   ).split(" ")
 );
+
+const DPUB_ROLES: ReadonlySet<string> = new Set(
+  (
+    "abstract acknowledgments afterword appendix backlink biblioentry bibliography biblioref chapter colophon " +
+    "conclusion cover credit credits dedication endnote endnotes epigraph epilogue errata example footnote " +
+    "foreword glossary glossref index introduction noteref notice pagebreak pagefooter pageheader pagelist " +
+    "part preface prologue pullquote qna subtitle tip toc"
+  )
+    .split(" ")
+    .map((name) => `doc-${name}`)
+);
+
+const GRAPHICS_ROLES: ReadonlySet<string> = new Set([
+  "graphics-document",
+  "graphics-object",
+  "graphics-symbol",
+]);
+
+const PRESENTATIONAL_ROLES: ReadonlySet<string> = new Set([
+  "none",
+  "presentation",
+]);
 
 const BOOL = { type: "bool" } as const;
 const TRISTATE = { type: "tristate" } as const;
@@ -187,9 +209,9 @@ const TAG_ROLES: ReadonlyMap<string, string> = new Map([
 ]);
 
 const isValidRole = (role: string): boolean =>
-  ROLES.has(role) || role.startsWith("doc-") || role.startsWith("graphics-");
+  ROLES.has(role) || DPUB_ROLES.has(role) || GRAPHICS_ROLES.has(role);
 
-const explicitRole = (el: Element): string | null => {
+const declaredRole = (el: Element): string | null => {
   const raw = attrOf(el, "role");
 
   if (raw === null || raw === "") {
@@ -199,6 +221,16 @@ const explicitRole = (el: Element): string | null => {
   const tokens = raw.trim().toLowerCase().split(/\s+/u).filter(Boolean);
 
   return tokens.find(isValidRole) ?? null;
+};
+
+const explicitRole = (el: Element): string | null => {
+  const role = declaredRole(el);
+
+  if (role !== null && PRESENTATIONAL_ROLES.has(role) && isFocusable(el)) {
+    return null;
+  }
+
+  return role;
 };
 
 const inputRole = (el: Element) => {
@@ -382,6 +414,7 @@ export {
   NEEDS_NAME,
   REQUIRED_ATTRS,
   TAG_ROLES,
+  declaredRole,
   explicitRole,
   implicitRole,
   isValidRole,

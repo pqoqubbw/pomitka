@@ -1,5 +1,5 @@
 import { describe, isRendered, tagOf } from "../core/dom";
-import { hasAttrOf, parentOf } from "../core/el";
+import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -8,6 +8,8 @@ const RULE_ID = "dl";
 const TERMS = new Set(["dt", "dd"]);
 
 const DL_CHILDREN = new Set(["dt", "dd", "div", "script", "template"]);
+
+const GROUP_ROLES = new Set(["", "presentation", "none"]);
 
 const REASON =
   "html allows dt and dd only inside a dl, and screen readers differ in how they read them elsewhere";
@@ -47,7 +49,7 @@ const checkTerm = (el: Element): Finding | null => {
 
   if (
     parent.localName === "div" &&
-    !hasAttrOf(parent, "role") &&
+    GROUP_ROLES.has(attrOf(parent, "role")?.trim().toLowerCase() ?? "") &&
     parentOf(parent)?.localName === "dl"
   ) {
     return null;

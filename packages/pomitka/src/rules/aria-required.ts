@@ -16,6 +16,10 @@ const NATIVE_STATE = new Set([
   "h6",
 ]);
 
+const nativeState = (el: Element, role: string): boolean =>
+  NATIVE_STATE.has(el.localName) &&
+  !(role === "combobox" && el.localName === "input");
+
 const SOFT_REQUIRED = new Set(["heading"]);
 
 const DEFAULTS: Record<string, string> = {
@@ -29,7 +33,7 @@ const DEFAULTS: Record<string, string> = {
 const check = (el: Element): Finding | null => {
   const role = explicitRole(el);
 
-  if (role === null || NATIVE_STATE.has(el.localName)) {
+  if (role === null || nativeState(el, role)) {
     return null;
   }
 

@@ -137,7 +137,7 @@ const VIDEO_FIXTURE = `
     <video controls data-expect="video-captions:review"></video>
     <video autoplay data-expect="video-captions:review"></video>
     <video controls data-expect="video-captions:review"><track kind="descriptions" src="d.vtt"></video>
-    <video controls muted></video>
+    <video controls muted data-expect="video-captions:review"></video>
     <video autoplay muted loop playsinline></video>
     <video controls><track kind="captions" src="c.vtt" srclang="en"></video>
     <video controls><track src="s.vtt" srclang="en"></video>
@@ -169,6 +169,8 @@ const HEADERS_FIXTURE = `
     <table><tr><th rowspan="2">Group</th><td>1</td></tr><tr><td>2</td></tr></table>
     <table role="grid"><thead><tr><th>Mo</th><th>Tu</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>
     <table><tr><th scope="row">Total</th><td>9</td></tr><tr><th scope="row">Tax</th><td>1</td></tr></table>
+    <table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr><tr><th data-expect="headers-without-data:review">C</th></tr></table>
+    <table><thead><tr><th>Name</th><th>Age</th></tr></thead><tbody><tr><td>Ann</td><td>30</td></tr></tbody><tfoot><tr><th>Name</th><th>Age</th></tr></tfoot></table>
     <div role="grid"><div role="row"><div role="columnheader">Mo</div></div><div role="row"><div role="gridcell">1</div></div></div>
   </section>
 `;
@@ -226,6 +228,7 @@ const FIELD_FIXTURE = `
     <input placeholder="Ring" style="border:0;box-shadow:0 0 0 1px #6b7280">
     <input placeholder="Inset ring" style="border:0;box-shadow:inset 0 0 0 1px #6b7280">
     <input placeholder="Bare" style="border:0;background:transparent;outline:0">
+    <input aria-label="Bare name" style="border:0;background:transparent;outline:0" data-expect="field-boundary:review">
     <input placeholder="Off" disabled style="border:1px solid #eeeeee">
     <input placeholder="Read" readonly style="border:1px solid #eeeeee">
     <input placeholder="Default">
@@ -628,6 +631,21 @@ describe("review rules, batch D", () => {
     const narrow = await run(html, "aa", [reflow]);
 
     await expect.poll(() => mismatches(narrow, "aa"), POLL).toStrictEqual([]);
+  });
+
+  it("reports unbroken text that runs past 320 px", async () => {
+    await page.viewport(NARROW, NARROW_HEIGHT);
+
+    const current = await run(
+      `<section>
+        <p data-expect="reflow:review">supercalifragilisticexpialidocioussupercalifragilisticexpialidocious</p>
+        <p style="overflow-wrap:anywhere">https://example.com/a/very/long/unbroken/address/that/does/wrap</p>
+      </section>`,
+      "aa",
+      [reflow]
+    );
+
+    await expect.poll(() => mismatches(current, "aa"), POLL).toStrictEqual([]);
   });
 
   it("ignores exempt overflow at 320 px", async () => {

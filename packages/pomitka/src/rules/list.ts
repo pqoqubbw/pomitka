@@ -1,6 +1,6 @@
 import { explicitRole } from "../core/aria";
-import { describe, tagOf } from "../core/dom";
-import { hasAttrOf, parentOf } from "../core/el";
+import { describe, isAriaHidden, tagOf } from "../core/dom";
+import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -86,6 +86,7 @@ const checkContainer = (el: Element): Finding | null => {
       !LIST_CHILDREN.has(child.localName) &&
       child.localName !== "slot" &&
       explicitRole(child) !== "listitem" &&
+      attrOf(child, "aria-hidden")?.trim().toLowerCase() !== "true" &&
       isRenderedChild(child)
     ) {
       stray = child;
@@ -133,6 +134,10 @@ const checkContainer = (el: Element): Finding | null => {
 };
 
 const check = (el: Element): Finding | null => {
+  if (isAriaHidden(el)) {
+    return null;
+  }
+
   if (el.localName === "li") {
     return checkItem(el);
   }

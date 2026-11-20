@@ -1,22 +1,50 @@
 import { NAME_PROHIBITED, explicitRole, implicitRole } from "../core/aria";
 import { isFocusable } from "../core/dom";
-import { hasAttrOf } from "../core/el";
+import { attrOf } from "../core/el";
 import type { Finding, Fix, Issue, Rule } from "../types";
 
 const PRESENTATIONAL = new Set(["none", "presentation"]);
 
+const PHRASE_ROLES: ReadonlyMap<string, string> = new Map([
+  ["caption", "caption"],
+  ["code", "code"],
+  ["del", "deletion"],
+  ["em", "emphasis"],
+  ["ins", "insertion"],
+  ["p", "paragraph"],
+  ["strong", "strong"],
+  ["sub", "subscript"],
+  ["sup", "superscript"],
+]);
+
+const LANDMARK_TAGS = new Set(["header", "footer", "section"]);
+
+const HTML_NS = "http://www.w3.org/1999/xhtml";
+
+const filled = (el: Element, attribute: string): boolean =>
+  (attrOf(el, attribute)?.trim() ?? "") !== "";
+
+const implicitOf = (el: Element): string | null => {
+  if (el.namespaceURI !== HTML_NS || LANDMARK_TAGS.has(el.localName)) {
+    return null;
+  }
+
+  const role = PHRASE_ROLES.get(el.localName) ?? implicitRole(el);
+
+  return PRESENTATIONAL.has(role) ? null : role;
+};
+
 const check = (el: Element): Finding | null => {
-  if (!hasAttrOf(el, "aria-label") && !hasAttrOf(el, "aria-labelledby")) {
+  if (!filled(el, "aria-label") && !filled(el, "aria-labelledby")) {
     return null;
   }
 
   const role = explicitRole(el);
   const effective =
-    role === null || PRESENTATIONAL.has(role) ? implicitRole(el) : role;
-  const generic = el.localName === "div" || el.localName === "span";
+    role === null || PRESENTATIONAL.has(role) ? implicitOf(el) : role;
 
   if (
-    (!generic && role === null) ||
+    effective === null ||
     !NAME_PROHIBITED.has(effective) ||
     isFocusable(el)
   ) {

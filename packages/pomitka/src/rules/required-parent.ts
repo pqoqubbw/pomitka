@@ -1,5 +1,5 @@
 import { explicitRole, roleOf } from "../core/aria";
-import { describe, tagOf } from "../core/dom";
+import { describe, isAriaHidden, tagOf } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -36,7 +36,8 @@ const check = (el: Element): Finding | null => {
     role === null ||
     required === undefined ||
     el.assignedSlot !== null ||
-    isOwned(el)
+    isOwned(el) ||
+    isAriaHidden(el)
   ) {
     return null;
   }

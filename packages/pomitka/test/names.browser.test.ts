@@ -31,6 +31,9 @@ const NAMES = `
     <div aria-hidden="true"><button></button></div>
     <div inert><button></button></div>
     <div role="slider" tabindex="0" aria-valuenow="1" data-expect="name:certain"></div>
+    <button role="presentation" data-expect="name:certain"></button>
+    <iframe tabindex="-1" src="about:blank"></iframe>
+    <iframe role="none" src="about:blank"></iframe>
   </section>
 `;
 
@@ -49,6 +52,8 @@ const IMAGES = `
     <button aria-label="Close"><svg role="img" width="10" height="10"></svg></button>
     <button aria-label="Search"><img src="data:," /></button>
     <div aria-hidden="true"><img src="data:," /></div>
+    <img src="data:," role="presentation" tabindex="0" data-expect="image-alt:certain" />
+    <img src="data:," role="presentation" />
   </section>
 `;
 

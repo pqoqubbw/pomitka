@@ -6,6 +6,7 @@ type Verdict = {
   problem: string;
   suggestion: string;
   tier: "certain" | "review";
+  mismatch?: boolean;
 };
 
 const RULE_ID = "autocomplete";
@@ -48,6 +49,22 @@ const OFF_LIKE = new Set(
 const SKIPPED_TYPES = new Set(
   "hidden button submit reset image checkbox radio file".split(" ")
 );
+
+const DIGIT_FIELDS: ReadonlySet<string> = new Set(
+  (
+    "cc-number cc-csc cc-exp-month cc-exp-year bday-day bday-month bday-year transaction-amount " +
+    "postal-code one-time-code tel tel-country-code tel-national tel-area-code tel-local " +
+    "tel-local-prefix tel-local-suffix tel-extension"
+  ).split(" ")
+);
+
+const TYPE_FIELDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["number", DIGIT_FIELDS],
+  ["email", new Set(["email", "username"])],
+  ["url", new Set(["url", "photo", "impp"])],
+  ["date", new Set(["bday"])],
+  ["month", new Set(["cc-exp"])],
+]);
 
 const NEAR_LENGTH = 6;
 
@@ -266,6 +283,23 @@ const classify = (tokens: readonly string[]): Verdict | null => {
   };
 };
 
+const typeOf = (el: Element): string =>
+  el.localName === "input"
+    ? (attrOf(el, "type") ?? "text").trim().toLowerCase()
+    : el.localName;
+
+const typeProblem = (el: Element, tokens: readonly string[]): string | null => {
+  const field = tokens.find(isField);
+  const type = typeOf(el);
+  const allowed = TYPE_FIELDS.get(type);
+
+  if (field === undefined || allowed === undefined || allowed.has(field)) {
+    return null;
+  }
+
+  return `${field} does not fit a type=${type} field`;
+};
+
 const isApplicable = (el: Element): boolean => {
   const tag = el.localName;
 
@@ -296,7 +330,12 @@ const check = (el: Element): Finding | null => {
   }
 
   const tokens = raw.toLowerCase().split(/\s+/u);
-  const verdict = classify(tokens);
+  const problem = typeProblem(el, tokens);
+  const verdict: Verdict | null =
+    classify(tokens) ??
+    (problem === null
+      ? null
+      : { mismatch: true, problem, suggestion: "", tier: "certain" });
 
   if (verdict === null) {
     return null;
@@ -304,6 +343,7 @@ const check = (el: Element): Finding | null => {
 
   return {
     data: {
+      kind: verdict.mismatch === true ? "type" : "token",
       problem: verdict.problem,
       suggestion: verdict.suggestion,
       value: raw,
@@ -325,6 +365,12 @@ const headline = (issue: Issue): string =>
 const value = (issue: Issue): string => String(issue.data?.value);
 
 const fix = (issue: Issue): Fix => {
+  if (issue.data?.kind === "type") {
+    return {
+      text: "use a field name that fits the input type, or change the type",
+    };
+  }
+
   const suggestion = String(issue.data?.suggestion ?? "");
 
   return suggestion === ""

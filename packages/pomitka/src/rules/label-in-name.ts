@@ -21,6 +21,7 @@ type Flags = {
   pseudo: boolean;
   font: boolean;
   icon: boolean;
+  hidden: boolean;
 };
 
 type Piece = { text: string; plain: boolean };
@@ -50,6 +51,15 @@ const IMAGES = 'img, svg, picture, [role="img"]';
 const INLINE: ReadonlySet<string> = new Set(["inline", "contents"]);
 
 const ICON_FONT = /icon|symbol|glyph|awesome|icomoon/iu;
+
+const FAMILY_SPLIT = /,/u;
+
+const QUOTES = /^["']|["']$/gu;
+
+const isIconFont = (family: string): boolean =>
+  ICON_FONT.test(
+    (family.split(FAMILY_SPLIT)[0] ?? "").trim().replaceAll(QUOTES, "")
+  );
 
 const INVISIBLE_CHARS = /[­​-‍⁠﻿]/gu;
 
@@ -245,9 +255,12 @@ const collectChild = (
     return;
   }
 
-  if (attrOf(child, "aria-hidden") === "true" || isInvisible(child)) {
+  if (isInvisible(child)) {
     return;
   }
+
+  const hidden = attrOf(child, "aria-hidden")?.trim().toLowerCase() === "true";
+  const before = state.pieces.length;
 
   if (matchesOf(child, STRUCTURE) || isImage(child)) {
     state.flags.structure = true;
@@ -255,8 +268,8 @@ const collectChild = (
 
   const style = getComputedStyle(child);
 
-  if (ICON_FONT.test(style.fontFamily)) {
-    state.flags.icon = true;
+  if (isIconFont(style.fontFamily)) {
+    state.flags.icon ||= !hidden;
 
     return;
   }
@@ -275,6 +288,13 @@ const collectChild = (
 
   if (block) {
     state.pieces.push({ plain, text: " " });
+  }
+
+  if (
+    hidden &&
+    state.pieces.slice(before).some((piece) => PSEUDO_TEXT.test(piece.text))
+  ) {
+    state.flags.hidden = true;
   }
 };
 
@@ -341,6 +361,10 @@ const doubt = (
   words: readonly Word[],
   missing: readonly Word[]
 ) => {
+  if (flags.hidden) {
+    return "part of the visible text is hidden from assistive tech";
+  }
+
   if (flags.structure) {
     return "the control holds headings, paragraphs, images or keys";
   }
@@ -402,7 +426,8 @@ const check = (el: Element): Finding | null => {
     flags: {
       clip: false,
       font: false,
-      icon: false,
+      hidden: false,
+      icon: isIconFont(style.fontFamily),
       pseudo: false,
       shadow: false,
       structure: false,
