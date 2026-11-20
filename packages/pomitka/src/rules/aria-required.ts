@@ -22,6 +22,33 @@ const nativeState = (el: Element, role: string): boolean =>
 
 const SOFT_REQUIRED = new Set(["heading"]);
 
+const DRAFT_DROPPED: ReadonlyMap<string, string> = new Map([
+  ["scrollbar", "aria-controls"],
+]);
+
+const softReason = (
+  el: Element,
+  role: string,
+  missing: string[]
+): string | null => {
+  if (SOFT_REQUIRED.has(role)) {
+    return "assistive tech falls back to a default value";
+  }
+
+  if (
+    missing.every((attribute) => attribute === "aria-valuenow") &&
+    (attrOf(el, "aria-valuetext")?.trim() ?? "") !== ""
+  ) {
+    return "aria-valuetext gives the value in words, check that a number is not needed";
+  }
+
+  if (missing.every((attribute) => DRAFT_DROPPED.get(role) === attribute)) {
+    return "newer aria drafts no longer require this";
+  }
+
+  return null;
+};
+
 const DEFAULTS: Record<string, string> = {
   "aria-checked": "false",
   "aria-controls": "…",
@@ -47,14 +74,11 @@ const check = (el: Element): Finding | null => {
 
   const data = { missing: missing.join(", "), role };
 
-  return SOFT_REQUIRED.has(role)
-    ? {
-        data,
-        reason: "assistive tech falls back to a default value",
-        rule: "aria-required",
-        tier: "review",
-      }
-    : { data, rule: "aria-required", tier: "certain" };
+  const reason = softReason(el, role, missing);
+
+  return reason === null
+    ? { data, rule: "aria-required", tier: "certain" }
+    : { data, reason, rule: "aria-required", tier: "review" };
 };
 
 const headline = (issue: Issue): string =>

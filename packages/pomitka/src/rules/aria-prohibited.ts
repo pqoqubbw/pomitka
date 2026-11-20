@@ -1,6 +1,12 @@
-import { NAME_PROHIBITED, explicitRole, implicitRole } from "../core/aria";
+import {
+  NAME_FROM_CONTENT,
+  NAME_PROHIBITED,
+  explicitRole,
+  implicitRole,
+  roleOf,
+} from "../core/aria";
 import { isFocusable } from "../core/dom";
-import { attrOf } from "../core/el";
+import { attrOf, parentOf } from "../core/el";
 import type { Finding, Fix, Issue, Rule } from "../types";
 
 const PRESENTATIONAL = new Set(["none", "presentation"]);
@@ -34,6 +40,38 @@ const implicitOf = (el: Element): string | null => {
   return PRESENTATIONAL.has(role) ? null : role;
 };
 
+const WIDGET_ROLES = new Set([
+  "button",
+  "checkbox",
+  "combobox",
+  "gridcell",
+  "link",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "option",
+  "radio",
+  "searchbox",
+  "slider",
+  "spinbutton",
+  "switch",
+  "tab",
+  "textbox",
+  "treeitem",
+]);
+
+const insideNamedContent = (el: Element): boolean => {
+  for (let node = parentOf(el); node; node = parentOf(node)) {
+    const role = roleOf(node);
+
+    if (WIDGET_ROLES.has(role) || NAME_FROM_CONTENT.has(role)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const check = (el: Element): Finding | null => {
   if (!filled(el, "aria-label") && !filled(el, "aria-labelledby")) {
     return null;
@@ -46,7 +84,9 @@ const check = (el: Element): Finding | null => {
   if (
     effective === null ||
     !NAME_PROHIBITED.has(effective) ||
-    isFocusable(el)
+    isFocusable(el) ||
+    el.localName.includes("-") ||
+    insideNamedContent(el)
   ) {
     return null;
   }

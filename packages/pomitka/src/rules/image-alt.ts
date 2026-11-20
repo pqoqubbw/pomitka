@@ -40,7 +40,10 @@ const imageInputNamed = (el: Element): boolean =>
   Boolean(attrOf(el, "alt")?.trim()) ||
   Boolean(attrOf(el, "aria-label")?.trim()) ||
   Boolean(attrOf(el, "aria-labelledby")?.trim()) ||
-  Boolean(attrOf(el, "title")?.trim());
+  Boolean(attrOf(el, "title")?.trim()) ||
+  (el instanceof HTMLInputElement ? [...(el.labels ?? [])] : []).some(
+    (label) => (label.textContent?.trim() ?? "") !== ""
+  );
 
 const kindOf = (el: Element): string | null => {
   if (isImageInput(el)) {

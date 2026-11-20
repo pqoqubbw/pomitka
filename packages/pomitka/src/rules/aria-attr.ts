@@ -3,13 +3,27 @@ import { closest } from "../core/closest";
 import { describe } from "../core/dom";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
+const DRAFT_ATTRS = new Set(["aria-actions"]);
+
+const UNLISTED_REASON = "it is not in wai-aria 1.2 yet, only in newer drafts";
+
 const check = (el: Element): Finding[] | null => {
   let out: Finding[] | null = null;
 
   for (const attribute of el.getAttributeNames()) {
     if (attribute.startsWith("aria-") && !ATTRS[attribute]) {
       out ??= [];
-      out.push({ data: { attribute }, rule: "aria-attr", tier: "certain" });
+
+      out.push(
+        DRAFT_ATTRS.has(attribute)
+          ? {
+              data: { attribute },
+              reason: UNLISTED_REASON,
+              rule: "aria-attr",
+              tier: "review",
+            }
+          : { data: { attribute }, rule: "aria-attr", tier: "certain" }
+      );
     }
   }
 

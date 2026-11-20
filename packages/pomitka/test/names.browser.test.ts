@@ -83,6 +83,23 @@ const NESTING = `
   </section>
 `;
 
+const GIF = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+
+const HIDDEN_PARTS = `
+  <button id="hp-a" aria-labelledby="l1">x</button><span id="l1">Save <span hidden>draft</span></span>
+  <label for="hp-b">Email <span style="display:none">secret</span></label><input id="hp-b" />
+  <button id="hp-c" aria-labelledby="l2">x</button><span id="l2">Ship<span aria-hidden="true">*</span></span>
+  <button id="hp-d" aria-labelledby="l3">x</button><span id="l3" hidden>Hidden whole <span hidden>draft</span></span>
+`;
+
+const IMAGE_BUTTONS = `
+  <label>Search <input id="ib-a" type="image" src="${GIF}" alt="Go" /></label>
+  <input id="ib-b" type="image" src="${GIF}" alt="Find" title="Tip" value="v" />
+  <input id="ib-c" type="image" src="${GIF}" alt="Go" />
+  <input id="ib-d" type="image" src="${GIF}" title="Tip" value="v" />
+  <input id="ib-e" type="image" src="${GIF}" value="v" />
+`;
+
 describe("names rules", () => {
   let engine: Engine | null = null;
 
@@ -117,5 +134,24 @@ describe("names rules", () => {
     expect(nameOf("self-b")).toBe("Remove row 3");
     expect(nameOf("self-c")).toBe("Only me");
     expect(nameOf("self-d")).toBe("Row inner Edit");
+  });
+
+  it("leaves out hidden parts of a visible label", () => {
+    document.body.innerHTML = HIDDEN_PARTS;
+
+    expect(nameOf("hp-a")).toBe("Save");
+    expect(nameOf("hp-b")).toBe("Email");
+    expect(nameOf("hp-c")).toBe("Ship");
+    expect(nameOf("hp-d")).toBe("Hidden whole draft");
+  });
+
+  it("names image buttons from labels, alt and title", () => {
+    document.body.innerHTML = IMAGE_BUTTONS;
+
+    expect(nameOf("ib-a")).toBe("Search");
+    expect(nameOf("ib-b")).toBe("Find");
+    expect(nameOf("ib-c")).toBe("Go");
+    expect(nameOf("ib-d")).toBe("Tip");
+    expect(nameOf("ib-e")).toBe("");
   });
 });

@@ -6,6 +6,11 @@ import type { Evidence, Finding, Issue, Fix, Rule } from "../types";
 
 const WHITESPACE = /\s+/u;
 
+const KNOWN_EXTRA = new Set(["text", "image"]);
+
+const KNOWN_EXTRA_REASON =
+  "not in wai-aria 1.2, but some screen readers and newer drafts know it";
+
 const check = (el: Element): Finding | null => {
   const raw = attrOf(el, "role")?.trim() ?? "";
 
@@ -15,8 +20,17 @@ const check = (el: Element): Finding | null => {
 
   const tokens = raw.toLowerCase().split(WHITESPACE);
 
-  return tokens.some(isValidRole)
-    ? null
+  if (tokens.some(isValidRole)) {
+    return null;
+  }
+
+  return tokens.some((token) => KNOWN_EXTRA.has(token))
+    ? {
+        data: { value: raw },
+        reason: KNOWN_EXTRA_REASON,
+        rule: "role",
+        tier: "review",
+      }
     : { data: { value: raw }, rule: "role", tier: "certain" };
 };
 

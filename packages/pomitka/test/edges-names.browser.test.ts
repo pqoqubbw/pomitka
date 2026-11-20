@@ -927,8 +927,8 @@ const ROLE: EdgeCase[] = [
   edge(
     "made-up roles",
     '<div id="a" role="input">x</div><span id="b" role="text">x</span>',
-    { "#a": "certain", "#b": "certain" },
-    "ACT 674b10: not defined in ARIA"
+    { "#a": "certain", "#b": "review" },
+    "ACT 674b10: not defined in ARIA; role=text is a common VoiceOver workaround that axe accepts, so review"
   ),
   edge(
     "unknown doc- role",

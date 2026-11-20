@@ -4,7 +4,9 @@ import { matchesOf } from "../core/el";
 import type { Finding, Fix, Rule } from "../types";
 
 const FOCUS_GUARD =
-  "[data-radix-focus-guard], [data-floating-ui-focus-guard], [data-focus-guard]";
+  "[data-radix-focus-guard], [data-floating-ui-focus-guard], [data-focus-guard], [data-headlessui-focus-guard]";
+
+const CLIPPED = /^rect\((?:0(?:px)?[ ,]+){3}0(?:px)?\)$|^inset\(50%\)$/u;
 
 const isGuard = (el: Element): boolean => {
   if (matchesOf(el, FOCUS_GUARD)) {
@@ -13,11 +15,12 @@ const isGuard = (el: Element): boolean => {
 
   const style = getComputedStyle(el);
 
-  return (
-    Number(style.opacity) === 0 &&
-    el.childElementCount === 0 &&
-    !el.textContent?.trim()
-  );
+  const empty = el.childElementCount === 0 && !el.textContent?.trim();
+  const clipped =
+    CLIPPED.test(style.getPropertyValue("clip")) ||
+    CLIPPED.test(style.clipPath);
+
+  return empty && (Number(style.opacity) === 0 || clipped);
 };
 
 const behindAriaModal = (el: Element): boolean =>

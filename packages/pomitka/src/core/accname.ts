@@ -4,7 +4,12 @@ import { isAriaHidden, isRendered, tagOf } from "./dom";
 import { attrOf, closestUp, hasAttrOf, matchesOf } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 
-type NameState = { unsure: boolean; visited: Set<Node>; depth: number };
+type NameState = {
+  unsure: boolean;
+  visited: Set<Node>;
+  depth: number;
+  hiddenRef: boolean;
+};
 
 type NameResult = { name: string; unsure: boolean };
 
@@ -244,7 +249,10 @@ const labelsName = (el: Element, state: NameState, walk: Walk): string => {
     return "";
   }
 
-  return labels.map((label) => walk(label, state, true, true)).join(" ");
+  return labels
+    .filter((label) => !hiddenForName(label))
+    .map((label) => walk(label, state, true, true))
+    .join(" ");
 };
 
 const buttonName = (
@@ -286,7 +294,10 @@ const inputName = (el: Element, state: NameState, walk: Walk): string => {
   }
 
   if (type === "image") {
-    return attrOf(el, "alt") ?? attrOf(el, "value") ?? "Submit";
+    const labelled = labelsName(el, state, walk).trim();
+    const alt = attrOf(el, "alt")?.trim() ?? "";
+
+    return labelled || alt || (attrOf(el, "title")?.trim() ?? "");
   }
 
   return labelsName(el, state, walk);
@@ -368,6 +379,22 @@ const lookupById = (root: Node, id: string): Element | null => {
   return found ?? DOC.getElementById(document, id);
 };
 
+const walkReferenced = (
+  node: Element,
+  state: NameState,
+  walk: Walk
+): string => {
+  const saved = state.hiddenRef;
+
+  state.hiddenRef = hiddenForName(node);
+
+  const text = walk(node, state, true, true);
+
+  state.hiddenRef = saved;
+
+  return text;
+};
+
 const labelledbyName = (el: Element, state: NameState, walk: Walk): string => {
   const labelledby = attrOf(el, "aria-labelledby");
 
@@ -381,7 +408,7 @@ const labelledbyName = (el: Element, state: NameState, walk: Walk): string => {
     .split(/\s+/u)
     .map((id) => lookupById(root, id))
     .filter((node): node is HTMLElement => node !== null)
-    .map((node) => walk(node, state, true, true));
+    .map((node) => walkReferenced(node, state, walk));
 
   return parts.join(" ").trim();
 };
@@ -410,7 +437,7 @@ const computeIn = (
     return "";
   }
 
-  if (!inLabelledby && hiddenForName(el)) {
+  if ((!inLabelledby || !state.hiddenRef) && hiddenForName(el)) {
     return "";
   }
 
@@ -481,7 +508,12 @@ const accessibleName = (el: Element): NameResult => {
     return known;
   }
 
-  const state: NameState = { depth: 0, unsure: false, visited: new Set() };
+  const state: NameState = {
+    depth: 0,
+    hiddenRef: false,
+    unsure: false,
+    visited: new Set(),
+  };
   const name = compute(el, state, false, false).replaceAll(/\s+/gu, " ").trim();
   const result = { name, unsure: state.unsure };
 

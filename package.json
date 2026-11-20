@@ -9,7 +9,8 @@
     "fix": "ultracite fix",
     "type": "tsc -p tsconfig.json && pnpm -r type",
     "test": "vitest run",
-    "visual": "node scripts/visual.ts"
+    "visual": "node scripts/visual.ts",
+    "size": "node scripts/size.ts"
   },
   "devDependencies": {
     "@stylistic/eslint-plugin": "5.10.0",

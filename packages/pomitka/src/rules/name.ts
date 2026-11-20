@@ -127,6 +127,39 @@ const roleToCheck = (el: Element): string | null => {
   return role;
 };
 
+const popupOf = (el: Element): boolean => {
+  const { id } = el;
+
+  if (id === "") {
+    return false;
+  }
+
+  const escaped = CSS.escape(id);
+  const selector = `[aria-controls~="${escaped}"], [aria-owns~="${escaped}"]`;
+  const root = el.getRootNode();
+  const scopes = root instanceof ShadowRoot ? [root, document] : [document];
+
+  return scopes.some((scope) =>
+    [...scope.querySelectorAll(selector)].some(
+      (owner) =>
+        (attrOf(owner, "role") ?? "").includes("combobox") ||
+        owner.localName === "input"
+    )
+  );
+};
+
+const namedElsewhere = (el: Element, role: string): boolean => {
+  if (role === "listbox" || role === "tree" || role === "grid") {
+    return popupOf(el);
+  }
+
+  if (role === "combobox" && !(el instanceof HTMLInputElement)) {
+    return Boolean(el.querySelector('input, textarea, [role~="textbox"]'));
+  }
+
+  return false;
+};
+
 const skipped = (el: Element): boolean =>
   isAriaHidden(el) ||
   isInert(el) ||
@@ -248,7 +281,7 @@ const check = (el: Element): Finding | null => {
 
   const role = roleToCheck(el);
 
-  if (role === null) {
+  if (role === null || namedElsewhere(el, role)) {
     return null;
   }
 
