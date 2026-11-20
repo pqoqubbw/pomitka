@@ -702,6 +702,60 @@ const KEYSHORTCUTS: readonly EdgeCase[] = [
     html: '<div id="h"><template shadowrootmode="open"><button id="a" aria-keyshortcuts="Ctrl+S">Save</button></template></div>',
     name: "inside a shadow root",
     why: "reads only the element's own attribute",
+const LAYOUT_TABLE: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<table id="a" role="presentation"><tr><th>Name</th><th>Price</th></tr><tr><td>Tea</td><td>3</td></tr></table>',
+    name: "presentational table with header cells",
+    why: "WCAG F92: role presentation hides header semantics that carry meaning",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<table id="a" role="none"><caption>Prices</caption><tr><td>Tea</td><td>3</td></tr></table>',
+    name: "role none table with a caption",
+    why: "WCAG F92: the caption names data that is now hidden",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table id="a" role="presentation" aria-label="Prices"><tr><th>Name</th></tr><tr><td>Tea</td></tr></table>',
+    name: "role cancelled by a global aria attribute",
+    why: "ARIA 1.2 presentational role conflict resolution: aria-label brings the table role back",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table id="a" role="presentation" tabindex="0"><tr><th>Name</th></tr><tr><td>Tea</td></tr></table>',
+    name: "role cancelled by focusability",
+    why: "ARIA 1.2 conflict resolution: focusable elements keep their implicit role",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table id="a" role="presentation"><tr><td><img src="logo.png" alt="Shop"></td><td>Welcome</td></tr></table>',
+    name: "email layout table with td only",
+    why: "a layout table without header cells or caption is the correct use of role presentation",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table id="a" role="presentation"><caption> </caption><tr><th></th><td>x</td></tr></table>',
+    name: "empty th and caption",
+    why: "empty header and caption carry no meaning to lose",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<table id="a" role="presentation"><tr><td><table id="b"><tr><th>Name</th></tr><tr><td>Tea</td></tr></table></td></tr></table>',
+    name: "data table nested in a layout table",
+    why: "the header cells belong to the inner data table, which keeps its role",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table id="a"><thead><tr><th>Invoice</th><th>Status</th></tr></thead><tbody><tr><td>INV001</td><td>Paid</td></tr></tbody><caption>Recent invoices</caption></table>',
+    name: "shadcn table",
+    why: "an ordinary data table has no presentational role",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div aria-hidden="true"><table id="a" role="presentation"><tr><th>Mon</th></tr></table></div>',
+    name: "hidden calendar header",
+    why: "aria-hidden content is out of the accessibility tree",
   },
 ];
 
@@ -718,5 +772,11 @@ describe("new rule edges", () => {
     "aria-owns": ARIA_OWNS,
     "aria-range": ARIA_RANGE,
     "empty-heading": EMPTY_HEADING,
+  });
+});
+
+describe("review rule edges", () => {
+  edgeSuite("review-rules", {
+    "layout-table": LAYOUT_TABLE,
   });
 });

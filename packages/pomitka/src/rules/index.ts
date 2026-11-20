@@ -37,6 +37,7 @@ import { justifiedText } from "./justified-text";
 import { labelInName } from "./label-in-name";
 import { lang } from "./lang";
 import { langValid } from "./lang-valid";
+import { layoutTable } from "./layout-table";
 import { linkInText } from "./link-in-text";
 import { list } from "./list";
 import { marquee } from "./marquee";
@@ -109,6 +110,7 @@ const RULES: readonly Rule[] = [
   tdHeaders,
   headerData,
   emptyHeading,
+  layoutTable,
   skipLink,
   dupId,
   lang,
