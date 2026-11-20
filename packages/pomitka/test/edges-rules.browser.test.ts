@@ -331,6 +331,117 @@ const ARIA_RANGE: readonly EdgeCase[] = [
   },
 ];
 
+const ARIA_OWNS: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none", "#b": "certain", "#i1": "none" },
+    html: '<div id="a" role="list" aria-owns="i1"></div><div id="b" role="list" aria-owns="i1"></div><div role="listitem" id="i1">x</div>',
+    name: "two rendered owners of one id",
+    why: "ARIA 1.2 aria-owns MUST: an id in more than one aria-owns; reported on the second owner",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="list" aria-owns="i1 i1"></div><div role="listitem" id="i1">x</div>',
+    name: "one owner lists the id twice",
+    why: "still one owner",
+  },
+  {
+    expect: { "#a": "review", "#b": "none" },
+    html: '<div id="a" role="list" aria-owns="i1"></div><div id="b" hidden role="list" aria-owns="i1"></div><div id="i1" role="listitem">x</div>',
+    name: "second owner hidden",
+    why: "the MUST says at any time, but a hidden duplicate is often a responsive twin",
+  },
+  {
+    expect: { "#a": "none", "#o": "review" },
+    html: '<div id="a" role="group"><div id="o" role="group" aria-owns="a"></div></div>',
+    name: "owns its ancestor",
+    why: "no author MUST in ARIA 1.2; Core-AAM loop handling",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<div id="a" aria-owns="b"></div><div id="b" aria-owns="a"></div>',
+    name: "two-element cycle",
+    why: "no author MUST in ARIA 1.2; loop handling is up to browsers",
+  },
+  {
+    expect: { "#a": "review", "#b": "review", "#c": "review" },
+    html: '<div id="a" aria-owns="b"></div><div id="b" aria-owns="c"></div><div id="c" aria-owns="a"></div>',
+    name: "three-element cycle",
+    why: "longer loops are still loops",
+  },
+  {
+    expect: { "#s": "review" },
+    html: '<div aria-owns="s" id="s"></div>',
+    name: "owns itself",
+    why: "no author MUST, but meaningless",
+  },
+  {
+    expect: { "#h1 >>> #o": "none", "#h2 >>> #o": "none" },
+    html: '<div id="h1"><template shadowrootmode="open"><div id="o" role="list" aria-owns="x"></div><div id="x" role="listitem">a</div></template></div><div id="h2"><template shadowrootmode="open"><div id="o" role="list" aria-owns="x"></div><div id="x" role="listitem">b</div></template></div>',
+    name: "same id string in two shadow roots",
+    why: "ids are scoped per tree, so each owner owns its own #x",
+  },
+  {
+    expect: { "#o": "none" },
+    html: '<div id="h"><template shadowrootmode="open"><div id="x" role="listitem">a</div></template></div><div id="o" role="list" aria-owns="x"></div><div id="p" role="list" aria-owns="x"></div>',
+    name: "owners in the document, target only inside a shadow root",
+    why: "aria-owns does not cross into shadow roots, nothing is owned",
+  },
+  {
+    expect: { "#h >>> #b": "safe" },
+    html: '<div id="h"><template shadowrootmode="open"><div id="a" role="list" aria-owns="x"></div><div id="b" role="list" aria-owns="x"></div><div id="x" role="listitem">a</div></template></div>',
+    name: "duplicate owners inside one shadow root",
+    why: "a true duplicate, but the engine keeps shadow findings at review",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<div id="a" role="list" aria-owns="i1"></div><div id="b" role="list" aria-owns="i1"></div><div role="listitem" id="i1">x</div><div role="listitem" id="i1">y</div>',
+    name: "owned id is itself duplicated",
+    why: "ambiguous id, left to dup-id",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<div id="a" role="list" aria-owns="gone"></div><div id="b" role="list" aria-owns="gone"></div>',
+    name: "two owners of a missing id",
+    why: "nothing is owned, so there is no second owner",
+  },
+  {
+    expect: { "#d": "review", "#m": "none" },
+    html: '<style>@media (min-width: 1px){.mobile{display:none}}</style><div id="d" role="combobox" aria-expanded="true" aria-owns="lb"><input aria-label="City"></div><div id="m" class="mobile" role="combobox" aria-expanded="true" aria-owns="lb"><input aria-label="City"></div><ul id="lb" role="listbox"><li role="option">Kyiv</li></ul>',
+    name: "responsive desktop and mobile comboboxes, one display:none",
+    why: "only one owner is rendered now",
+  },
+  {
+    expect: { "#d": "review", "#m": "none" },
+    html: '<div id="d" role="list" aria-owns="i1"></div><div aria-hidden="true"><div id="m" role="list" aria-owns="i1"></div></div><div role="listitem" id="i1">x</div>',
+    name: "second owner under aria-hidden",
+    why: "the other owner is hidden from assistive tech now",
+  },
+  {
+    expect: { "#q": "none", "#w": "none" },
+    html: '<div id="w" role="combobox" aria-expanded="true" aria-owns="lb"><input id="q" aria-autocomplete="list" aria-controls="lb" aria-label="Country"></div><ul id="lb" role="listbox"><li role="option" id="o1">Ukraine</li></ul>',
+    name: "mui v4 autocomplete: wrapper owns, input controls",
+    why: "aria-controls is not ownership",
+  },
+  {
+    expect: { "#q": "certain", "#w": "none" },
+    html: '<div id="w" role="combobox" aria-expanded="true" aria-owns="lb"><input id="q" aria-autocomplete="list" aria-owns="lb" aria-label="Country"></div><ul id="lb" role="listbox"><li role="option">Ukraine</li></ul>',
+    name: "wrapper and input both own the listbox",
+    why: "two rendered owners, a real violation",
+  },
+  {
+    expect: { "#t": "none" },
+    html: '<div role="tree"><div id="t" role="treeitem" aria-expanded="true" aria-owns="g">Root</div></div><div id="g" role="group"><div role="treeitem">Leaf</div></div>',
+    name: "tree item owns its group",
+    why: "single owner",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="list" aria-owns="i1"><div role="listitem" id="i1">x</div></div>',
+    name: "owns its own dom child",
+    why: "SHOULD NOT only; harmless",
+  },
+];
+
 describe("ibm traps", () => {
   edgeSuite("ibm-traps", IBM_TRAPS);
 });
@@ -339,6 +450,7 @@ describe("new rule edges", () => {
   edgeSuite("rules", {
     "alt-text": ALT_TEXT,
     "aria-conflict": ARIA_CONFLICT,
+    "aria-owns": ARIA_OWNS,
     "aria-range": ARIA_RANGE,
     "empty-heading": EMPTY_HEADING,
   });

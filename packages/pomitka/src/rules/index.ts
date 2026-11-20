@@ -4,6 +4,7 @@ import { ariaAllowed } from "./aria-allowed";
 import { ariaAttr } from "./aria-attr";
 import { ariaChildren } from "./aria-children";
 import { ariaConflict } from "./aria-conflict";
+import { ariaOwns } from "./aria-owns";
 import { ariaProhibited } from "./aria-prohibited";
 import { ariaRange } from "./aria-range";
 import { ariaRequired } from "./aria-required";
@@ -93,6 +94,7 @@ const RULES: readonly Rule[] = [
   ariaAllowed,
   ariaConflict,
   ariaRange,
+  ariaOwns,
   requiredParent,
   ariaChildren,
   bodyHidden,
