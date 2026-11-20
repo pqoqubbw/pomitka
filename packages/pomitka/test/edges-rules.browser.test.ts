@@ -759,6 +759,45 @@ const LAYOUT_TABLE: readonly EdgeCase[] = [
   },
 ];
 
+const SERVER_IMAGE_MAP: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: `<a href="/map">${img('ismap alt="Campus map"')}</a>`,
+    name: "ismap inside a link",
+    why: "server-side image map: only the mouse can pick a region, WCAG 2.1.1",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<a href="/map"><span>${img('ismap alt=""')}</span></a>`,
+    name: "ismap nested deeper in a link",
+    why: "the link still sends click coordinates",
+  },
+  {
+    expect: { "#a": "none" },
+    html: img('ismap alt="Campus map"'),
+    name: "ismap outside a link",
+    why: "HTML: ismap does nothing without an a[href] ancestor",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<a>${img('ismap alt="Campus map"')}</a>`,
+    name: "ismap inside a placeholder link",
+    why: "an a without href is not a link and sends nothing",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<a href="/home">${img('alt="Home"')}</a>`,
+    name: "linked logo",
+    why: "an ordinary image link has no image map",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<map name="m"><area href="/a" alt="A" coords="0,0,10,10"></map>${img('usemap="#m" alt="Floor plan"')}`,
+    name: "client-side image map",
+    why: "area links are focusable, so the keyboard reaches each region",
+  },
+];
+
 describe("ibm traps", () => {
   edgeSuite("ibm-traps", IBM_TRAPS);
 });
@@ -778,5 +817,6 @@ describe("new rule edges", () => {
 describe("review rule edges", () => {
   edgeSuite("review-rules", {
     "layout-table": LAYOUT_TABLE,
+    "server-image-map": SERVER_IMAGE_MAP,
   });
 });
