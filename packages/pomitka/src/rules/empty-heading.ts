@@ -6,6 +6,16 @@ import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "empty-heading";
 
+const TEXT = /[^\t\n\f\r ]/u;
+
+const ownText = (el: Element): boolean =>
+  !el.hasAttribute("aria-label") &&
+  !el.hasAttribute("aria-labelledby") &&
+  [...el.childNodes].some(
+    (node) =>
+      node.nodeType === Node.TEXT_NODE && TEXT.test(node.textContent ?? "")
+  );
+
 const hasCustomElement = (el: Element): boolean =>
   [...el.querySelectorAll("*")].some((node) => node.localName.includes("-"));
 
@@ -15,6 +25,10 @@ const check = (el: Element): Finding | null => {
     isAriaHidden(el) ||
     closestOf(el, '[aria-busy="true" i]') !== null
   ) {
+    return null;
+  }
+
+  if (ownText(el)) {
     return null;
   }
 
