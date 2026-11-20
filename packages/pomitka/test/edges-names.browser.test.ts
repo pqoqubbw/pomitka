@@ -1,0 +1,2237 @@
+import { afterAll, beforeAll, describe } from "vitest";
+
+import { edgeSuite } from "./edges";
+import type { EdgeCase, Outcome } from "./edges";
+
+const SHADOW_TAG = "edge-shadow";
+
+const attachShadow = (host: HTMLElement): void => {
+  if (host.shadowRoot === null) {
+    host.attachShadow({ mode: "open" }).innerHTML = host.dataset.shadow ?? "";
+  }
+};
+
+if (customElements.get(SHADOW_TAG) === undefined) {
+  customElements.define(
+    SHADOW_TAG,
+    class extends HTMLElement {
+      connectedCallback(): void {
+        attachShadow(this);
+      }
+    }
+  );
+}
+
+const edge = (
+  name: string,
+  html: string,
+  expect: Record<string, Outcome>,
+  why: string
+): EdgeCase => ({ expect, html, name, why });
+
+const SR_ONLY =
+  "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0";
+
+const NAME: EdgeCase[] = [
+  edge(
+    "empty button",
+    '<button id="a"></button>',
+    { "#a": "certain" },
+    "ACT 97a4e1 failed example 1: button with no name"
+  ),
+  edge(
+    "icon-only button with bare svg",
+    '<button id="a"><svg width="16" height="16"><path d="M0 0h16v16z"/></svg></button>',
+    { "#a": "certain" },
+    "ACT 97a4e1: svg without a name gives the button no name"
+  ),
+  edge(
+    "link wrapping an image without alt",
+    '<a id="a" href="/home"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="10" height="10"></a>',
+    { "#a": "certain" },
+    "ACT c487ae: img without alt contributes nothing, link has no name"
+  ),
+  edge(
+    "whitespace aria-label",
+    '<button id="a" aria-label="   "></button>',
+    { "#a": "certain" },
+    "accname 1.2 step 2C: whitespace-only aria-label is skipped"
+  ),
+  edge(
+    "aria-labelledby to a missing id",
+    '<button id="a" aria-labelledby="nope"></button>',
+    { "#a": "certain" },
+    "accname 1.2 step 2B: unresolved ids add nothing"
+  ),
+  edge(
+    "unlabelled text input",
+    '<input id="a" type="text">',
+    { "#a": "certain" },
+    "ACT e086e5 failed example: textbox with no name"
+  ),
+  edge(
+    "unlabelled select",
+    '<select id="a"><option>one</option></select>',
+    { "#a": "certain" },
+    "ACT e086e5: combobox (select) needs a name; option text is not its name"
+  ),
+  edge(
+    "unlabelled textarea",
+    '<textarea id="a"></textarea>',
+    { "#a": "certain" },
+    "ACT e086e5"
+  ),
+  edge(
+    "unlabelled checkbox",
+    '<input id="a" type="checkbox">',
+    { "#a": "certain" },
+    "ACT e086e5 / 4.1.2: checkbox needs a name"
+  ),
+  edge(
+    "span role=button without content",
+    '<span id="a" role="button" tabindex="0"></span>',
+    { "#a": "certain" },
+    "ACT 97a4e1: role=button with no name"
+  ),
+  edge(
+    "link with icon-font span only",
+    '<a id="a" href="/home"><span class="fa fa-home"></span></a>',
+    { "#a": "certain" },
+    "ACT c487ae: empty span gives no name"
+  ),
+  edge(
+    "input type=button without value",
+    '<input id="a" type="button">',
+    { "#a": "certain" },
+    "HTML-AAM input type=button: no value means no name"
+  ),
+  edge(
+    "button role=presentation is still a button",
+    '<button id="a" role="presentation"></button>',
+    { "#a": "certain" },
+    "ARIA 1.2 presentational roles conflict resolution: focusable element ignores role=presentation, so it stays an unnamed button"
+  ),
+  edge(
+    "svg link with no name",
+    '<svg width="20" height="20"><a id="a" href="#x"><circle cx="10" cy="10" r="8"/></a></svg>',
+    { "#a": "certain" },
+    "SVG-AAM a with href maps to link; ACT c487ae applies"
+  ),
+  edge(
+    "button with text",
+    '<button id="a">Save</button>',
+    { "#a": "none" },
+    "accname 2F name from content"
+  ),
+  edge(
+    "icon button with aria-label",
+    '<button id="a" aria-label="Close"><svg aria-hidden="true" width="16" height="16"></svg></button>',
+    { "#a": "none" },
+    "accname 2C"
+  ),
+  edge(
+    "shadcn icon button with sr-only text",
+    `<button id="a" class="inline-flex"><svg aria-hidden="true" width="16" height="16"></svg><span class="sr-only" style="${SR_ONLY}">Toggle theme</span></button>`,
+    { "#a": "none" },
+    "accname 2F: clipped text is still in the accessibility tree"
+  ),
+  edge(
+    "name from title",
+    '<button id="a" title="Close"><svg width="16" height="16"></svg></button>',
+    { "#a": "none" },
+    "accname 2I tooltip attribute"
+  ),
+  edge(
+    "link name from img alt",
+    '<a id="a" href="/"><img alt="Home" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="10" height="10"></a>',
+    { "#a": "none" },
+    "accname 2F recursion into img alt"
+  ),
+  edge(
+    "label for input",
+    '<label for="a">Email</label><input id="a" type="email">',
+    { "#a": "none" },
+    "HTML-AAM label element"
+  ),
+  edge(
+    "wrapping label",
+    '<label>Email <input id="a" type="email"></label>',
+    { "#a": "none" },
+    "HTML-AAM implicit label"
+  ),
+  edge(
+    "placeholder names a textbox",
+    '<input id="a" type="text" placeholder="Search">',
+    { "#a": "none" },
+    "HTML-AAM 4.1.1: placeholder is the last name source"
+  ),
+  edge(
+    "submit button default label",
+    '<input id="a" type="submit"><input id="b" type="reset">',
+    { "#a": "none", "#b": "none" },
+    "HTML-AAM: submit and reset take the UA default label"
+  ),
+  edge(
+    "aria-labelledby to a hidden element",
+    '<button id="a" aria-labelledby="h"></button><span id="h" hidden>Close</span>',
+    { "#a": "none" },
+    "accname 1.2 step 2B: referenced hidden content is used"
+  ),
+  edge(
+    "aria-labelledby list with one missing id",
+    '<button id="a" aria-labelledby="gone t"></button><span id="t">Delete</span>',
+    { "#a": "none" },
+    "accname 2B: each resolved id contributes"
+  ),
+  edge(
+    "MUI select combo aria-labelledby",
+    '<label id="lbl">Age</label><div id="a" role="combobox" tabindex="0" aria-expanded="false" aria-labelledby="lbl a">Ten</div>',
+    { "#a": "none" },
+    "accname 2B with self reference"
+  ),
+  edge(
+    "hidden controls",
+    '<div style="display:none"><button id="a"></button></div><button id="b" style="visibility:hidden"></button><button id="c" hidden></button><div aria-hidden="true"><button id="d" tabindex="-1"></button></div><div inert><button id="e"></button></div>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none", "#e": "none" },
+    "ACT 97a4e1 applicability: only elements in the accessibility tree"
+  ),
+  edge(
+    "anchor without href",
+    '<a id="a"></a>',
+    { "#a": "none" },
+    "HTML-AAM: a without href is generic"
+  ),
+  edge(
+    "input type=hidden",
+    '<input id="a" type="hidden">',
+    { "#a": "none" },
+    "not rendered, no role"
+  ),
+  edge(
+    "button inside template",
+    '<template id="a"><button></button></template>',
+    { "#a": "none" },
+    "template content is inert and not rendered"
+  ),
+  edge(
+    "math content",
+    '<math id="a"><mi>x</mi></math>',
+    { "#a": "none" },
+    "math needs no name for 4.1.2"
+  ),
+  edge(
+    "open dialog without name",
+    '<dialog id="a" open>hi</dialog>',
+    { "#a": "review" },
+    "ARIA dialog name required, rule defers by design"
+  ),
+  edge(
+    "progress without name",
+    '<progress id="a" value="3" max="10"></progress>',
+    { "#a": "review" },
+    "rule defers status indicators by design"
+  ),
+  edge(
+    "custom element host with role button and shadow text",
+    `<${SHADOW_TAG} id="a" role="button" tabindex="0" data-shadow="<span>Save</span>"></${SHADOW_TAG}>`,
+    { "#a": "safe" },
+    "accname 2F walks the shadow tree, so the host is named Save"
+  ),
+  edge(
+    "slotted label text in shadow button",
+    `<${SHADOW_TAG} data-shadow="<slot></slot>"><button id="a">Save</button></${SHADOW_TAG}>`,
+    { "#a": "none" },
+    "light DOM button with text"
+  ),
+  edge(
+    "Radix select trigger with label",
+    '<label id="l" for="a">Fruit</label><button id="a" type="button" role="combobox" aria-controls="x" aria-expanded="false" data-state="closed"><span>Select a fruit</span></button>',
+    { "#a": "none" },
+    "HTML-AAM: button is labelable, label for names it"
+  ),
+  edge(
+    "disabled empty button",
+    '<button id="a" disabled></button>',
+    { "#a": "certain" },
+    "ACT 97a4e1 applicability includes disabled buttons, they stay in the accessibility tree"
+  ),
+];
+
+const IMAGE_ALT: EdgeCase[] = [
+  edge(
+    "img without alt",
+    '<img id="a" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="20" height="20">',
+    { "#a": "certain" },
+    "ACT 23a2a8 failed example 1"
+  ),
+  edge(
+    "role=img without name",
+    '<div id="a" role="img" style="width:20px;height:20px"></div>',
+    { "#a": "certain" },
+    "ACT 23a2a8: role img needs a name"
+  ),
+  edge(
+    "svg role=img without title",
+    '<svg id="a" role="img" width="20" height="20"><circle cx="10" cy="10" r="8"/></svg>',
+    { "#a": "certain" },
+    "ACT 7d6734 failed example"
+  ),
+  edge(
+    "img with whitespace aria-label and no alt",
+    '<img id="a" aria-label="  " src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="20" height="20">',
+    { "#a": "certain" },
+    "accname 2C whitespace ignored"
+  ),
+  edge(
+    "image input without alt",
+    '<input id="a" type="image" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">',
+    { "#a": "certain" },
+    "ACT 59796f failed example"
+  ),
+  edge(
+    "img with aria-labelledby to missing id",
+    '<img id="a" aria-labelledby="nope" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="20" height="20">',
+    { "#a": "certain" },
+    "accname 2B unresolved, no alt"
+  ),
+  edge(
+    "focusable img role=presentation",
+    '<img id="a" role="presentation" tabindex="0" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="20" height="20">',
+    { "#a": "certain" },
+    "ARIA 1.2 presentational conflict resolution: focusable, so role is ignored and img has no name (ACT 23a2a8)"
+  ),
+  edge(
+    "img with alt text",
+    '<img id="a" alt="Logo" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">',
+    { "#a": "none" },
+    "ACT 23a2a8 passed"
+  ),
+  edge(
+    "decorative img alt empty",
+    '<img id="a" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><img id="b" alt src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">',
+    { "#a": "none", "#b": "none" },
+    "ACT 23a2a8 inapplicable: alt empty is presentational"
+  ),
+  edge(
+    "img role=none and presentation",
+    '<img id="a" role="none" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><img id="b" role="presentation" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">',
+    { "#a": "none", "#b": "none" },
+    "ACT 23a2a8 inapplicable"
+  ),
+  edge(
+    "hidden imgs",
+    '<img id="a" aria-hidden="true" src="x.png"><img id="b" hidden src="x.png"><div style="display:none"><img id="c" src="x.png"></div><div inert><img id="d" src="x.png" width="9" height="9"></div><img id="e" style="visibility:hidden" src="x.png">',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "safe", "#e": "none" },
+    "ACT 23a2a8: not in accessibility tree; inert removes from tree in Chromium"
+  ),
+  edge(
+    "img named by title / aria-label / labelledby",
+    '<img id="a" title="Logo" src="x.png" width="9" height="9"><img id="b" aria-label="Logo" src="x.png" width="9" height="9"><span id="t">Chart</span><img id="c" aria-labelledby="t" src="x.png" width="9" height="9">',
+    { "#a": "none", "#b": "none", "#c": "none" },
+    "accname 2B, 2C, 2I"
+  ),
+  edge(
+    "svg role=img with title",
+    '<svg id="a" role="img" width="20" height="20"><title>Logo</title></svg>',
+    { "#a": "none" },
+    "SVG-AAM title child names it"
+  ),
+  edge(
+    "decorative svg without role",
+    '<svg id="a" width="20" height="20"><circle cx="10" cy="10" r="8"/></svg><svg id="b" aria-hidden="true" width="20" height="20"></svg>',
+    { "#a": "none", "#b": "none" },
+    "ACT 7d6734 applies only to explicit roles img, graphics-*"
+  ),
+  edge(
+    "emoji span role=img aria-label",
+    '<span id="a" role="img" aria-label="party">🎉</span>',
+    { "#a": "none" },
+    "accname 2C"
+  ),
+  edge(
+    "image input with alt",
+    '<input id="a" type="image" alt="Search" src="x.png">',
+    { "#a": "none" },
+    "ACT 59796f passed"
+  ),
+  edge(
+    "image input with value only",
+    '<input id="a" type="image" value="Go" src="x.png">',
+    { "#a": "review" },
+    "rule defers: some browsers use value"
+  ),
+  edge(
+    "img inside button",
+    '<button><img id="a" src="x.png" width="9" height="9"></button>',
+    { "#a": "none" },
+    "ARIA button has presentational children, img not in tree (ACT 23a2a8 inapplicable)"
+  ),
+  edge(
+    "img inside template",
+    '<template id="a"><img src="x.png"></template>',
+    { "#a": "none" },
+    "template content not rendered"
+  ),
+  edge(
+    "svg image element",
+    '<svg width="20" height="20"><image id="a" href="x.png" width="20" height="20"/></svg>',
+    { "#a": "safe" },
+    "SVG-AAM: image without role is not in ACT 23a2a8 applicability"
+  ),
+  edge(
+    "img with whitespace alt",
+    '<img id="a" alt=" " src="x.png" width="9" height="9">',
+    { "#a": "safe" },
+    "HTML-AAM treats whitespace alt variously; not a definite failure"
+  ),
+  edge(
+    "img inside link without alt",
+    '<a href="/"><img id="a" src="x.png" width="9" height="9"></a>',
+    { "#a": "certain" },
+    "ACT 23a2a8: link does not have presentational children"
+  ),
+  edge(
+    "img in shadow host slot",
+    `<${SHADOW_TAG} data-shadow="<slot></slot>"><img id="a" alt="Logo" src="x.png"></${SHADOW_TAG}>`,
+    { "#a": "none" },
+    "slotted img with alt"
+  ),
+];
+
+const LABEL_IN_NAME: EdgeCase[] = [
+  edge(
+    "aria-label replaces visible text",
+    '<button id="a" aria-label="Shut">Close</button>',
+    { "#a": "certain" },
+    "ACT 2ee8b8 failed example 1"
+  ),
+  edge(
+    "link aria-label drops visible words",
+    '<a id="a" href="/p" aria-label="Pricing details">Learn more</a>',
+    { "#a": "certain" },
+    "ACT 2ee8b8: visible text not contained in name"
+  ),
+  edge(
+    "aria-labelledby text differs",
+    '<button id="a" aria-labelledby="t">Buy</button><span id="t">Purchase</span>',
+    { "#a": "certain" },
+    "ACT 2ee8b8 failed example with labelledby"
+  ),
+  edge(
+    "role checkbox with mismatched label",
+    '<div id="a" role="checkbox" aria-checked="false" tabindex="0" aria-label="Accept terms">Subscribe</div>',
+    { "#a": "certain" },
+    "ACT 2ee8b8 applies to checkbox (name from content widget)"
+  ),
+  edge(
+    "visible text marked aria-hidden is still visible",
+    '<button id="a" aria-label="Search"><span aria-hidden="true">Find</span></button>',
+    { "#a": "any" },
+    "WCAG 2.5.3 understanding: the label is what is seen, aria-hidden does not hide it from sight; speech users say Find"
+  ),
+  edge(
+    "aria-label extends the visible text",
+    '<button id="a" aria-label="Close dialog">Close</button>',
+    { "#a": "none" },
+    "ACT 2ee8b8 passed example"
+  ),
+  edge(
+    "case and punctuation differences",
+    '<button id="a" aria-label="next page">Next…</button>',
+    { "#a": "none" },
+    "ACT 2ee8b8: case-insensitive, punctuation ignored"
+  ),
+  edge(
+    "icon button with aria-label and hidden svg",
+    '<button id="a" aria-label="Settings"><svg aria-hidden="true" width="16" height="16"></svg></button>',
+    { "#a": "none" },
+    "no visible text, inapplicable"
+  ),
+  edge(
+    "sr-only text in content",
+    `<button id="a" aria-label="Toggle theme"><svg aria-hidden="true" width="16" height="16"></svg><span style="${SR_ONLY}">Switch</span></button>`,
+    { "#a": "none" },
+    "sr-only text is not visible, so no visible label"
+  ),
+  edge(
+    "display:none piece of content",
+    '<button id="a" aria-label="Save"><span>Save</span><span style="display:none">Draft</span></button>',
+    { "#a": "none" },
+    "hidden text is not visible inner text"
+  ),
+  edge(
+    "symbol-only content",
+    '<button id="a" aria-label="Close">×</button>',
+    { "#a": "safe" },
+    "ACT 2ee8b8 note: non-text symbols are not words"
+  ),
+  edge(
+    "new tab hint after visible text",
+    '<a id="a" href="https://x.test" aria-label="GitHub (opens in new tab)">GitHub</a>',
+    { "#a": "none" },
+    "name contains visible label"
+  ),
+  edge(
+    "Radix tab with matching aria-label",
+    '<div role="tablist"><button id="a" type="button" role="tab" aria-selected="true" data-state="active" aria-label="Account settings">Account</button></div>',
+    { "#a": "none" },
+    "contains visible label"
+  ),
+  edge(
+    "hidden control",
+    '<div hidden><button id="a" aria-label="Shut">Close</button></div><div aria-hidden="true"><button id="b" tabindex="-1" aria-label="Shut">Close</button></div>',
+    { "#a": "none", "#b": "none" },
+    "ACT 2ee8b8 applies to elements in accessibility tree"
+  ),
+  edge(
+    "non widget role with aria-label",
+    '<div id="a" role="region" aria-label="Sidebar">Menu</div>',
+    { "#a": "none" },
+    "ACT 2ee8b8 applies only to widget roles supporting name from content"
+  ),
+  edge(
+    "words reordered",
+    '<button id="a" aria-label="cart add to">Add to cart</button>',
+    { "#a": "safe" },
+    "order mismatch: speech still recognises in many tools; rule defers"
+  ),
+  edge(
+    "hyphen split word",
+    '<button id="a" aria-label="email us">E-mail us</button>',
+    { "#a": "safe" },
+    "ACT 2ee8b8 is fuzzy about punctuation inside words"
+  ),
+  edge(
+    "digits in visible text",
+    '<a id="a" href="?p=2" aria-label="Go to page two">2</a>',
+    { "#a": "safe" },
+    "WCAG 2.5.3 understanding: numerals spoken differently, not definite"
+  ),
+  edge(
+    "aria-label on input with visible label element",
+    '<label for="a">Subscribe</label><input id="a" type="checkbox" aria-label="Opt in">',
+    { "#a": "safe" },
+    "ACT 2ee8b8 uses visible inner text only; label element case is out of scope"
+  ),
+  edge(
+    "MUI icon button",
+    '<button id="a" aria-label="open drawer" class="MuiIconButton-root"><svg class="MuiSvgIcon-root" focusable="false" aria-hidden="true" data-testid="MenuIcon" width="24" height="24"></svg></button>',
+    { "#a": "none" },
+    "no visible text"
+  ),
+];
+
+const ARIA_ATTR: EdgeCase[] = [
+  edge(
+    "misspelt aria-labeledby",
+    '<button id="a" aria-labeledby="x">Go</button>',
+    { "#a": "certain" },
+    "ACT 5f99a7 failed: not defined in ARIA"
+  ),
+  edge(
+    "aria-lable",
+    '<div id="a" aria-lable="x"></div>',
+    { "#a": "certain" },
+    "ACT 5f99a7"
+  ),
+  edge(
+    "aria-role",
+    '<div id="a" aria-role="button"></div>',
+    { "#a": "certain" },
+    "ACT 5f99a7"
+  ),
+  edge(
+    "unknown aria on svg",
+    '<svg id="a" aria-labeledby="x" width="9" height="9"></svg>',
+    { "#a": "certain" },
+    "ACT 5f99a7 applies to SVG too"
+  ),
+  edge(
+    "unknown aria on custom element",
+    `<${SHADOW_TAG} id="a" aria-foo="1"></${SHADOW_TAG}>`,
+    { "#a": "certain" },
+    "ACT 5f99a7: any HTML element"
+  ),
+  edge(
+    "valid attributes",
+    '<button id="a" aria-label="x" aria-describedby="y" aria-pressed="false">Go</button>',
+    { "#a": "none" },
+    "defined in ARIA 1.2"
+  ),
+  edge(
+    "ARIA 1.3 attributes",
+    '<div id="a" aria-description="d" aria-braillelabel="b" aria-brailleroledescription="r"></div>',
+    { "#a": "none" },
+    "defined in ARIA 1.3 / 1.2 (description)"
+  ),
+  edge(
+    "deprecated but defined",
+    '<div id="a" aria-grabbed="false" aria-dropeffect="none"></div>',
+    { "#a": "none" },
+    "deprecated in 1.1, still defined"
+  ),
+  edge(
+    "uppercase attribute names",
+    '<div id="a" ARIA-LABEL="x" Aria-Hidden="true"></div>',
+    { "#a": "none" },
+    "HTML parser lowercases attribute names"
+  ),
+  edge(
+    "data-aria and aria_label",
+    '<div id="a" data-aria-label="x" aria_label="y"></div>',
+    { "#a": "none" },
+    "not aria- attributes"
+  ),
+  edge(
+    "hidden element with unknown aria",
+    '<div id="a" hidden aria-lable="x"></div>',
+    { "#a": "safe" },
+    "ACT 5f99a7 covers any element, but a hidden element has no effect on AT, so silence is acceptable"
+  ),
+  edge(
+    "inside template",
+    '<template id="a"><div aria-lable="x"></div></template>',
+    { "#a": "none" },
+    "template content not checked"
+  ),
+  edge(
+    "aria-errormessage and aria-keyshortcuts",
+    '<input id="a" aria-errormessage="e" aria-keyshortcuts="Alt+S" aria-label="x">',
+    { "#a": "none" },
+    "defined in ARIA 1.2"
+  ),
+];
+
+const ARIA_VALUE: EdgeCase[] = [
+  edge(
+    "aria-hidden yes",
+    '<div id="a" aria-hidden="yes"></div>',
+    { "#a": "certain" },
+    "ACT 6a7281: token not in true/false/undefined"
+  ),
+  edge(
+    "aria-live rude",
+    '<div id="a" aria-live="rude"></div>',
+    { "#a": "certain" },
+    "ACT 6a7281"
+  ),
+  edge(
+    "aria-valuenow with unit",
+    '<div id="a" role="slider" aria-valuenow="5px" tabindex="0" aria-label="v"></div>',
+    { "#a": "certain" },
+    "ACT 6a7281: number type"
+  ),
+  edge(
+    "aria-level non integer",
+    '<div id="a" role="heading" aria-level="two">x</div>',
+    { "#a": "certain" },
+    "ACT 6a7281: integer type"
+  ),
+  edge(
+    "aria-checked yes",
+    '<div id="a" role="checkbox" aria-checked="yes" tabindex="0">x</div>',
+    { "#a": "certain" },
+    "ACT 6a7281: tristate"
+  ),
+  edge(
+    "aria-relevant with bad token",
+    '<div id="a" aria-live="polite" aria-relevant="additions changes"></div>',
+    { "#a": "certain" },
+    "ACT 6a7281: token list"
+  ),
+  edge(
+    "uppercase values",
+    '<div id="a" aria-hidden="TRUE"></div><div id="b" aria-live="Polite"></div>',
+    { "#a": "none", "#b": "none" },
+    "ARIA 1.2 8.2: token values are ASCII case-insensitive in UAs"
+  ),
+  edge(
+    "empty and whitespace values",
+    '<div id="a" aria-expanded=""></div><div id="b" aria-busy="  "></div>',
+    { "#a": "none", "#b": "none" },
+    "ARIA 1.2: empty value is treated as not set"
+  ),
+  edge(
+    "undefined token",
+    '<div id="a" aria-expanded="undefined" aria-pressed="undefined"></div>',
+    { "#a": "none" },
+    "ARIA 1.2 allows undefined"
+  ),
+  edge(
+    "mixed tristate",
+    '<div id="a" role="checkbox" aria-checked="mixed" tabindex="0">x</div>',
+    { "#a": "none" },
+    "tristate"
+  ),
+  edge(
+    "number with spaces and exponent",
+    '<div id="a" role="slider" aria-valuenow=" 1e2 " aria-valuemin="-1.5" tabindex="0" aria-label="v"></div>',
+    { "#a": "none" },
+    "valid floating point numbers"
+  ),
+  edge(
+    "idref to missing id",
+    '<div id="a" aria-activedescendant="nope" aria-controls="x y"></div>',
+    { "#a": "none" },
+    "ACT 6a7281: idref values need not resolve"
+  ),
+  edge(
+    "aria-invalid unknown",
+    '<input id="a" aria-label="x" aria-invalid="yes">',
+    { "#a": "review" },
+    "rule defers: UAs read unknown as true"
+  ),
+  edge(
+    "aria-current unknown",
+    '<a id="a" href="/" aria-current="yes">x</a>',
+    { "#a": "review" },
+    "rule defers"
+  ),
+  edge(
+    "aria-current tokens",
+    '<a id="a" href="/" aria-current="page">x</a><a id="b" href="/" aria-current="false">y</a>',
+    { "#a": "none", "#b": "none" },
+    "ARIA 1.2 aria-current values"
+  ),
+  edge(
+    "aria-haspopup tokens",
+    '<button id="a" aria-haspopup="dialog">x</button><button id="b" aria-haspopup="listbox">y</button>',
+    { "#a": "none", "#b": "none" },
+    "ARIA 1.2"
+  ),
+  edge(
+    "aria-sort other",
+    '<table><tr><th id="a" aria-sort="other">x</th></tr></table>',
+    { "#a": "none" },
+    "ARIA 1.2"
+  ),
+  edge(
+    "aria-colcount -1",
+    '<div id="a" role="grid" aria-colcount="-1"></div>',
+    { "#a": "none" },
+    "ARIA 1.2 allows -1 for unknown count"
+  ),
+  edge(
+    "radix data-state does not matter",
+    '<button id="a" aria-expanded="true" data-state="open">x</button>',
+    { "#a": "none" },
+    "valid"
+  ),
+];
+
+const ARIA_PROHIBITED: EdgeCase[] = [
+  edge(
+    "div with aria-label",
+    '<div id="a" aria-label="Card">x</div>',
+    { "#a": "certain" },
+    "ARIA 1.2 generic: name prohibited"
+  ),
+  edge(
+    "span with aria-labelledby",
+    '<span id="t">T</span><span id="a" aria-labelledby="t">x</span>',
+    { "#a": "certain" },
+    "ARIA 1.2 generic"
+  ),
+  edge(
+    "paragraph with aria-label",
+    '<p id="a" aria-label="Intro">x</p>',
+    { "#a": "certain" },
+    "ARIA 1.2 paragraph: name prohibited"
+  ),
+  edge(
+    "icon i with aria-label",
+    '<i id="a" class="fa fa-star" aria-label="Favourite"></i>',
+    { "#a": "certain" },
+    "HTML-AAM i maps to generic: name prohibited"
+  ),
+  edge(
+    "code and strong with aria-label",
+    '<code id="a" aria-label="x">y</code><strong id="b" aria-label="x">y</strong>',
+    { "#a": "certain", "#b": "certain" },
+    "ARIA 1.2 code, strong: name prohibited"
+  ),
+  edge(
+    "a without href",
+    '<a id="a" aria-label="x">y</a>',
+    { "#a": "certain" },
+    "HTML-AAM: a without href is generic"
+  ),
+  edge(
+    "role=generic explicit",
+    '<div id="a" role="generic" aria-label="x">y</div>',
+    { "#a": "certain" },
+    "ARIA 1.2 generic"
+  ),
+  edge(
+    "role presentation with label",
+    '<div id="a" role="presentation" aria-label="x">y</div>',
+    { "#a": "certain" },
+    "ARIA 1.2 conflict resolution leaves generic, which prohibits the name"
+  ),
+  edge(
+    "named roles",
+    '<div id="a" role="group" aria-label="x">y</div><nav id="b" aria-label="Main">y</nav><section id="c" aria-label="s">y</section><span id="d" role="img" aria-label="x">y</span>',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },
+    "names allowed"
+  ),
+  edge(
+    "table cell and list item",
+    '<table><tr><td id="a" aria-label="x">y</td></tr></table><ul><li id="b" aria-label="x">y</li></ul>',
+    { "#a": "none", "#b": "none" },
+    "cell, listitem allow names"
+  ),
+  edge(
+    "focusable div with aria-label",
+    '<div id="a" tabindex="0" aria-label="x">y</div>',
+    { "#a": "safe" },
+    "focusable generic: browsers expose the name; rule defers"
+  ),
+  edge(
+    "empty aria-label on div",
+    '<div id="a" aria-label="">y</div>',
+    { "#a": "safe" },
+    "an empty aria-label names nothing; not a definite failure"
+  ),
+  edge(
+    "hidden div with aria-label",
+    '<div id="a" hidden aria-label="x">y</div>',
+    { "#a": "safe" },
+    "not in the accessibility tree, no effect on AT"
+  ),
+  edge(
+    "custom element with aria-label",
+    `<${SHADOW_TAG} id="a" aria-label="x"></${SHADOW_TAG}>`,
+    { "#a": "safe" },
+    "custom element role unknown"
+  ),
+  edge(
+    "radix tooltip content",
+    '<div id="a" role="tooltip" aria-label="x" data-state="delayed-open">y</div>',
+    { "#a": "none" },
+    "tooltip allows name"
+  ),
+  edge(
+    "svg g with aria-label",
+    '<svg width="9" height="9"><g id="a" aria-label="x"><circle r="3"/></g></svg>',
+    { "#a": "none" },
+    "SVG-AAM: g with a name maps to group"
+  ),
+];
+
+const ARIA_REQUIRED: EdgeCase[] = [
+  edge(
+    "role checkbox without aria-checked",
+    '<div id="a" role="checkbox" tabindex="0">x</div>',
+    { "#a": "certain" },
+    "ACT 4e8ab6 failed example"
+  ),
+  edge(
+    "Radix-like switch without aria-checked",
+    '<button id="a" type="button" role="switch" data-state="unchecked">x</button>',
+    { "#a": "certain" },
+    "ACT 4e8ab6: button has no native checked state"
+  ),
+  edge(
+    "role slider without aria-valuenow",
+    '<div id="a" role="slider" tabindex="0" aria-label="v"></div>',
+    { "#a": "certain" },
+    "ARIA 1.2 slider required aria-valuenow"
+  ),
+  edge(
+    "role combobox without aria-expanded",
+    '<div id="a" role="combobox" tabindex="0" aria-label="c"></div>',
+    { "#a": "certain" },
+    "ARIA 1.2 combobox requires aria-expanded"
+  ),
+  edge(
+    "input role=combobox without aria-expanded",
+    '<input id="a" role="combobox" aria-label="c">',
+    { "#a": "certain" },
+    "ARIA 1.2: input has no native expanded state, so aria-expanded is required (ACT 4e8ab6)"
+  ),
+  edge(
+    "role radio with empty aria-checked",
+    '<div id="a" role="radio" aria-checked="" tabindex="0">x</div>',
+    { "#a": "certain" },
+    "ARIA 1.2: empty value is not set"
+  ),
+  edge(
+    "complete roles",
+    '<div id="a" role="checkbox" aria-checked="false" tabindex="0">x</div><div id="b" role="slider" aria-valuenow="3" tabindex="0" aria-label="v"></div><button id="c" role="switch" aria-checked="true" data-state="checked">x</button>',
+    { "#a": "none", "#b": "none", "#c": "none" },
+    "ACT 4e8ab6 passed"
+  ),
+  edge(
+    "native input with explicit role",
+    '<input id="a" type="checkbox" role="switch" aria-label="x"><input id="b" type="range" role="slider" aria-label="x">',
+    { "#a": "none", "#b": "none" },
+    "ACT 4e8ab6 passed: native checked / value state"
+  ),
+  edge(
+    "heading without level",
+    '<div id="a" role="heading">x</div>',
+    { "#a": "review" },
+    "ARIA 1.2 heading has implicit level 2; rule defers"
+  ),
+  edge(
+    "h2 with role heading",
+    '<h2 id="a" role="heading">x</h2>',
+    { "#a": "none" },
+    "native level"
+  ),
+  edge(
+    "role option without aria-selected",
+    '<div role="listbox" aria-label="l"><div id="a" role="option">x</div></div>',
+    { "#a": "none" },
+    "aria-selected not required in ARIA 1.2"
+  ),
+  edge(
+    "uppercase role",
+    '<div id="a" role="CHECKBOX" tabindex="0">x</div>',
+    { "#a": "certain" },
+    "role tokens compared case-insensitively by UAs; still a checkbox without state"
+  ),
+  edge(
+    "fallback role list",
+    '<div id="a" role="switch checkbox" aria-checked="false" tabindex="0">x</div>',
+    { "#a": "none" },
+    "first valid role switch, aria-checked set"
+  ),
+  edge(
+    "presentation fallback",
+    '<div id="a" role="none checkbox">x</div>',
+    { "#a": "none" },
+    "first valid role is none"
+  ),
+  edge(
+    "MUI select combobox with aria-expanded",
+    '<div id="a" role="combobox" aria-expanded="false" aria-haspopup="listbox" tabindex="0" aria-label="age">Ten</div>',
+    { "#a": "none" },
+    "required state present"
+  ),
+];
+
+const ROLE: EdgeCase[] = [
+  edge(
+    "misspelt role",
+    '<div id="a" role="buton">x</div>',
+    { "#a": "certain" },
+    "ACT 674b10 failed example"
+  ),
+  edge(
+    "abstract role",
+    '<div id="a" role="widget">x</div><div id="b" role="landmark">x</div>',
+    { "#a": "certain", "#b": "certain" },
+    "ARIA 1.2: authors MUST NOT use abstract roles"
+  ),
+  edge(
+    "made-up roles",
+    '<div id="a" role="input">x</div><span id="b" role="text">x</span>',
+    { "#a": "certain", "#b": "certain" },
+    "ACT 674b10: not defined in ARIA"
+  ),
+  edge(
+    "unknown doc- role",
+    '<div id="a" role="doc-nonsense">x</div>',
+    { "#a": "certain" },
+    "DPUB-ARIA defines a closed list of doc- roles"
+  ),
+  edge(
+    "case insensitive role",
+    '<div id="a" role="Button" tabindex="0">x</div>',
+    { "#a": "none" },
+    "role tokens compared ASCII case-insensitively by UAs"
+  ),
+  edge(
+    "fallback list with one valid",
+    '<div id="a" role="foo button" tabindex="0">x</div><div id="b" role="button foo" tabindex="0">x</div>',
+    { "#a": "none", "#b": "none" },
+    "ACT 674b10: at least one valid token"
+  ),
+  edge(
+    "empty and whitespace role",
+    '<div id="a" role="">x</div><div id="b" role="   ">x</div>',
+    { "#a": "none", "#b": "none" },
+    "ACT 674b10 inapplicable: no tokens"
+  ),
+  edge(
+    "dpub and graphics roles",
+    '<section id="a" role="doc-chapter">x</section><svg id="b" role="graphics-symbol" aria-label="x" width="9" height="9"></svg>',
+    { "#a": "none", "#b": "none" },
+    "DPUB-ARIA, Graphics-ARIA"
+  ),
+  edge(
+    "presentation none directory",
+    '<div id="a" role="none presentation">x</div><ul id="b" role="directory"><li>x</li></ul>',
+    { "#a": "none", "#b": "none" },
+    "defined roles"
+  ),
+  edge(
+    "hidden element with bad role",
+    '<div id="a" hidden role="buton">x</div>',
+    { "#a": "safe" },
+    "ACT 674b10 applies only to elements in the accessibility tree"
+  ),
+  edge(
+    "role inside template",
+    '<template id="a"><div role="buton"></div></template>',
+    { "#a": "none" },
+    "template content not rendered"
+  ),
+  edge(
+    "radix menu roles",
+    '<div id="a" role="menu" data-state="open"><div id="b" role="menuitem" tabindex="-1">x</div></div>',
+    { "#a": "none", "#b": "none" },
+    "valid"
+  ),
+];
+
+const ARIA_PARENT: EdgeCase[] = [
+  edge(
+    "tab without tablist",
+    '<div><div id="a" role="tab" tabindex="0">x</div></div>',
+    { "#a": "certain" },
+    "ACT ff89c9 failed: no tablist"
+  ),
+  edge(
+    "listitem in nav",
+    '<nav><div id="a" role="listitem">x</div></nav>',
+    { "#a": "certain" },
+    "ACT ff89c9"
+  ),
+  edge(
+    "option inside menu",
+    '<div role="menu"><div id="a" role="option">x</div></div>',
+    { "#a": "certain" },
+    "ACT ff89c9: option needs listbox or group"
+  ),
+  edge(
+    "tab inside labelled region between tablist",
+    '<div role="tablist"><section aria-label="r"><div id="a" role="tab">x</div></section></div>',
+    { "#a": "certain" },
+    "region is not transparent"
+  ),
+  edge(
+    "listitem with presentational list",
+    '<ul role="presentation"><li id="a" role="listitem">x</li></ul>',
+    { "#a": "certain" },
+    "ACT ff89c9: presentation removes the list role"
+  ),
+  edge(
+    "tab through generic wrapper",
+    '<div role="tablist"><div><div id="a" role="tab">x</div></div></div>',
+    { "#a": "none" },
+    "ACT ff89c9: generic ancestors are skipped"
+  ),
+  edge(
+    "menuitem through li role none",
+    '<ul role="menu"><li role="none"><a id="a" role="menuitem" href="/">x</a></li></ul>',
+    { "#a": "none" },
+    "APG menu pattern"
+  ),
+  edge(
+    "option in group in listbox",
+    '<div role="listbox" aria-label="l"><div role="group"><div id="a" role="option">x</div></div></div>',
+    { "#a": "none" },
+    "group allowed"
+  ),
+  edge(
+    "row in native table sections",
+    '<table><tbody><tr id="a" role="row"><td>x</td></tr></tbody></table>',
+    { "#a": "none" },
+    "tbody is rowgroup"
+  ),
+  edge(
+    "owned by aria-owns",
+    '<div role="tablist" aria-owns="a"></div><div id="a" role="tab">x</div>',
+    { "#a": "none" },
+    "ARIA owns sets the parent"
+  ),
+  edge(
+    "slotted into shadow tablist",
+    `<${SHADOW_TAG} data-shadow='<div role="tablist"><slot></slot></div>'><div id="a" role="tab">x</div></${SHADOW_TAG}>`,
+    { "#a": "none" },
+    "flat tree parent is the tablist"
+  ),
+  edge(
+    "hidden orphan tab",
+    '<div hidden><div id="a" role="tab">x</div></div><div aria-hidden="true"><div id="b" role="tab">x</div></div>',
+    { "#a": "none", "#b": "none" },
+    "ACT ff89c9 applies only to elements in the accessibility tree"
+  ),
+  edge(
+    "inside custom element",
+    `<${SHADOW_TAG} data-shadow="<slot></slot>"><div id="a" role="tab">x</div></${SHADOW_TAG}>`,
+    { "#a": "safe" },
+    "custom element role unknown"
+  ),
+  edge(
+    "Radix tabs",
+    '<div role="tablist" aria-orientation="horizontal" data-orientation="horizontal"><button id="a" type="button" role="tab" aria-selected="true" data-state="active">A</button></div>',
+    { "#a": "none" },
+    "valid"
+  ),
+  edge(
+    "uppercase parent role",
+    '<div role="TABLIST"><div id="a" role="tab">x</div></div>',
+    { "#a": "none" },
+    "role tokens case-insensitive"
+  ),
+  edge(
+    "listitem in plain ul",
+    '<ul><li id="a" role="listitem">x</li></ul>',
+    { "#a": "none" },
+    "ul is list"
+  ),
+  edge(
+    "listitem directly in body",
+    '<div id="a" role="listitem">x</div>',
+    { "#a": "certain" },
+    "ACT ff89c9"
+  ),
+];
+
+const ARIA_CHILDREN: EdgeCase[] = [
+  edge(
+    "tablist holds a button",
+    '<div id="a" role="tablist"><button>Tab</button></div>',
+    { "#a": "certain" },
+    "ACT bc4a75 failed: owned button is not a tab"
+  ),
+  edge(
+    "list holds a link",
+    '<div id="a" role="list"><a href="/">x</a></div>',
+    { "#a": "certain" },
+    "ACT bc4a75"
+  ),
+  edge(
+    "table holds bare cells",
+    '<div id="a" role="table"><div role="cell">x</div></div>',
+    { "#a": "certain" },
+    "ACT bc4a75: cell needs a row"
+  ),
+  edge(
+    "menu holds a link",
+    '<div id="a" role="menu"><a href="/">x</a></div>',
+    { "#a": "certain" },
+    "ACT bc4a75"
+  ),
+  edge(
+    "valid tablist",
+    '<div id="a" role="tablist"><div role="tab">x</div><div role="tab">y</div></div>',
+    { "#a": "none" },
+    "ACT bc4a75 passed"
+  ),
+  edge(
+    "listbox with group",
+    '<div id="a" role="listbox" aria-label="l"><div role="group"><div role="option">x</div></div></div>',
+    { "#a": "none" },
+    "group allowed"
+  ),
+  edge(
+    "list with li children",
+    '<div id="a" role="list"><li>x</li><li>y</li></div>',
+    { "#a": "none" },
+    "HTML-AAM li in list role is listitem"
+  ),
+  edge(
+    "presentation wrapper",
+    '<div id="a" role="list"><div role="presentation"><div role="listitem">x</div></div></div>',
+    { "#a": "none" },
+    "ACT bc4a75: presentational nodes skipped"
+  ),
+  edge(
+    "busy list",
+    '<div id="a" role="tablist" aria-busy="true"><button>x</button></div>',
+    { "#a": "none" },
+    "ARIA 1.2 aria-busy: required owned elements may be missing"
+  ),
+  edge(
+    "hidden container and hidden child",
+    '<div id="a" role="tablist" hidden><button>x</button></div><div id="b" role="tablist"><button hidden>x</button><div role="tab">t</div></div>',
+    { "#a": "none", "#b": "none" },
+    "ACT bc4a75: only accessibility tree"
+  ),
+  edge(
+    "aria-hidden separator in listbox",
+    '<div id="a" role="listbox" aria-label="l"><div role="option">x</div><div aria-hidden="true" class="h-px"></div></div>',
+    { "#a": "none" },
+    "shadcn select separator hidden from AT"
+  ),
+  edge(
+    "MUI menu with divider",
+    '<ul id="a" role="menu"><li role="menuitem" tabindex="0">x</li><hr class="MuiDivider-root"><li role="menuitem" tabindex="-1">y</li></ul>',
+    { "#a": "none" },
+    "separator allowed in menu"
+  ),
+  edge(
+    "Radix tabs list",
+    '<div id="a" role="tablist" aria-orientation="horizontal"><button type="button" role="tab" aria-selected="true" data-state="active">A</button><button type="button" role="tab" aria-selected="false" data-state="inactive" tabindex="-1">B</button></div>',
+    { "#a": "none" },
+    "valid"
+  ),
+  edge(
+    "aria-owns brings tab in",
+    '<div id="a" role="tablist" aria-owns="t"></div><div id="t" role="tab">x</div>',
+    { "#a": "none" },
+    "owned tab"
+  ),
+  edge(
+    "heading in tablist",
+    '<div id="a" role="tablist"><h3>Title</h3><div role="tab">x</div></div>',
+    { "#a": "safe" },
+    "non interactive heading; screen reader effect varies"
+  ),
+  edge(
+    "custom element child",
+    `<div id="a" role="list"><${SHADOW_TAG}></${SHADOW_TAG}></div>`,
+    { "#a": "safe" },
+    "custom element role unknown"
+  ),
+  edge(
+    "grid with rows and cells",
+    '<div id="a" role="grid"><div role="row"><div role="gridcell">x</div></div></div>',
+    { "#a": "none" },
+    "valid"
+  ),
+  edge(
+    "template child",
+    '<div id="a" role="list"><template><button></button></template><div role="listitem">x</div></div>',
+    { "#a": "none" },
+    "template not rendered"
+  ),
+];
+
+const HIDDEN_FOCUS: EdgeCase[] = [
+  edge(
+    "button inside aria-hidden",
+    '<div aria-hidden="true"><button id="a">x</button></div>',
+    { "#a": "certain" },
+    "ACT 6cfa84 failed example 1"
+  ),
+  edge(
+    "link with aria-hidden",
+    '<a id="a" href="/" aria-hidden="true">x</a>',
+    { "#a": "certain" },
+    "ACT 6cfa84"
+  ),
+  edge(
+    "tabindex 0 div",
+    '<div aria-hidden="true"><div id="a" tabindex="0">x</div></div>',
+    { "#a": "certain" },
+    "ACT 6cfa84"
+  ),
+  edge(
+    "uppercase TRUE",
+    '<div aria-hidden="TRUE"><button id="a">x</button></div>',
+    { "#a": "certain" },
+    "ARIA token values case-insensitive"
+  ),
+  edge(
+    "summary in aria-hidden details",
+    '<details aria-hidden="true"><summary id="a">more</summary>x</details>',
+    { "#a": "certain" },
+    "ACT 6cfa84"
+  ),
+  edge(
+    "taken out of tab order",
+    '<div aria-hidden="true"><button id="a" tabindex="-1">x</button></div>',
+    { "#a": "none" },
+    "ACT 6cfa84 passed example"
+  ),
+  edge(
+    "disabled controls",
+    '<div aria-hidden="true"><button id="a" disabled>x</button><input id="b" disabled></div>',
+    { "#a": "none", "#b": "none" },
+    "ACT 6cfa84 passed: not focusable"
+  ),
+  edge(
+    "hidden with display none",
+    '<div aria-hidden="true" style="display:none"><button id="a">x</button></div>',
+    { "#a": "none" },
+    "ACT 6cfa84 passed example: content hidden by CSS is not focusable"
+  ),
+  edge(
+    "hidden with visibility hidden",
+    '<div aria-hidden="true" style="visibility:hidden"><a id="a" href="/">x</a></div>',
+    { "#a": "none" },
+    "ACT 6cfa84: visibility hidden removes from focus order"
+  ),
+  edge(
+    "hidden attribute",
+    '<div aria-hidden="true" hidden><button id="a">x</button></div>',
+    { "#a": "none" },
+    "not focusable"
+  ),
+  edge(
+    "inert",
+    '<div aria-hidden="true" inert><button id="a">x</button></div>',
+    { "#a": "none" },
+    "HTML inert: not focusable"
+  ),
+  edge(
+    "aria-hidden false",
+    '<div aria-hidden="false"><button id="a">x</button></div>',
+    { "#a": "none" },
+    "not hidden"
+  ),
+  edge(
+    "anchor without href",
+    '<div aria-hidden="true"><a id="a">x</a><input id="b" type="hidden"></div>',
+    { "#a": "none", "#b": "none" },
+    "not focusable"
+  ),
+  edge(
+    "Radix focus guard",
+    '<span id="a" data-radix-focus-guard="" tabindex="0" aria-hidden="true" style="outline:none;opacity:0;position:fixed;pointer-events:none"></span>',
+    { "#a": "review" },
+    "rule design: focus guards redirect focus"
+  ),
+  edge(
+    "aria-modal dialog open",
+    '<div role="dialog" aria-modal="true" aria-label="d"><button>in</button></div><div aria-hidden="true"><button id="a">x</button></div>',
+    { "#a": "review" },
+    "rule design: modal traps focus"
+  ),
+  edge(
+    "svg link in aria-hidden svg",
+    '<svg aria-hidden="true" width="20" height="20"><a id="a" href="#x"><circle cx="10" cy="10" r="8"/></a></svg>',
+    { "#a": "certain" },
+    "SVG a with href is focusable, ACT 6cfa84"
+  ),
+  edge(
+    "contenteditable in aria-hidden",
+    '<div aria-hidden="true"><div id="a" contenteditable="true">x</div></div>',
+    { "#a": "certain" },
+    "focusable editing host"
+  ),
+  edge(
+    "contenteditable false",
+    '<div aria-hidden="true"><div id="a" contenteditable="false">x</div></div>',
+    { "#a": "none" },
+    "not focusable"
+  ),
+];
+
+const NESTED: EdgeCase[] = [
+  edge(
+    "button inside link",
+    '<a id="a" href="/"><button>x</button></a>',
+    { "#a": "certain" },
+    "HTML content model, ACT 307n5z nested interactive"
+  ),
+  edge(
+    "link inside button",
+    '<button id="a"><a href="/">x</a></button>',
+    { "#a": "certain" },
+    "ACT 307n5z"
+  ),
+  edge(
+    "input inside link",
+    '<a id="a" href="/"><input aria-label="x"></a>',
+    { "#a": "certain" },
+    "ACT 307n5z"
+  ),
+  edge(
+    "tabindex 0 inside button",
+    '<button id="a"><span tabindex="0">x</span></button>',
+    { "#a": "certain" },
+    "ACT 307n5z: focusable descendant"
+  ),
+  edge(
+    "summary inside button",
+    '<button id="a"><details><summary>x</summary></details></button>',
+    { "#a": "certain" },
+    "ACT 307n5z"
+  ),
+  edge(
+    "card link with plain content",
+    '<a id="a" href="/" class="card"><div>Title</div><p>desc</p><img alt="" src="x.png"></a>',
+    { "#a": "none" },
+    "no interactive descendant"
+  ),
+  edge(
+    "disabled inner button",
+    '<a id="a" href="/"><button disabled>x</button></a>',
+    { "#a": "safe" },
+    "not focusable; still invalid HTML but not a focus problem"
+  ),
+  edge(
+    "hidden inner button",
+    '<a id="a" href="/"><button hidden>x</button><button style="display:none">y</button></a>',
+    { "#a": "none" },
+    "ACT 307n5z: not in focus order"
+  ),
+  edge(
+    "anchor without href outer",
+    '<a id="a"><button>x</button></a>',
+    { "#a": "none" },
+    "outer is not interactive"
+  ),
+  edge(
+    "hidden inputs",
+    '<button id="a"><input type="hidden" value="1">x</button>',
+    { "#a": "none" },
+    "not interactive"
+  ),
+  edge(
+    "inner tabindex -1",
+    '<a id="a" href="/"><span tabindex="-1">x</span></a>',
+    { "#a": "safe" },
+    "ACT 307n5z passed: not in sequential focus order"
+  ),
+  edge(
+    "hidden outer",
+    '<div hidden><a id="a" href="/"><button>x</button></a></div>',
+    { "#a": "none" },
+    "not rendered"
+  ),
+  edge(
+    "radix span with data-state",
+    '<button id="a" data-state="closed"><span data-state="closed">x</span></button>',
+    { "#a": "none" },
+    "not interactive"
+  ),
+  edge(
+    "svg link inside button",
+    '<button id="a"><svg width="9" height="9"><a href="#x"><circle r="3"/></a></svg></button>',
+    { "#a": "certain" },
+    "SVG link is focusable, ACT 307n5z"
+  ),
+  edge(
+    "inert inner",
+    '<a id="a" href="/"><span inert><button>x</button></span></a>',
+    { "#a": "none" },
+    "inert is not focusable"
+  ),
+];
+
+const DUP_ID: EdgeCase[] = [
+  edge(
+    "label for duplicated id",
+    '<label id="a" for="x">Name</label><input id="x"><input id="x">',
+    { "#a": "review" },
+    "rule defers"
+  ),
+  edge(
+    "labelledby list with one duplicate",
+    '<span id="t1">A</span><span id="t2">B</span><span id="t2">C</span><button id="a" aria-labelledby="t1 t2"></button>',
+    { "#a": "review" },
+    "rule defers"
+  ),
+  edge(
+    "describedby duplicate",
+    '<p id="d">x</p><p id="d">y</p><input id="a" aria-label="n" aria-describedby="d">',
+    { "#a": "review" },
+    "rule defers"
+  ),
+  edge(
+    "unique references",
+    '<label id="a" for="x">Name</label><input id="x"><span id="t">A</span><button id="b" aria-labelledby="t"></button>',
+    { "#a": "none", "#b": "none" },
+    "unique"
+  ),
+  edge(
+    "duplicate id not referenced",
+    '<div id="z"></div><div id="z"></div><button id="a">x</button>',
+    { "#a": "none" },
+    "WCAG 2.2 removed 4.1.1"
+  ),
+  edge(
+    "case sensitive ids",
+    '<span id="T">A</span><span id="t">B</span><button id="a" aria-labelledby="t"></button>',
+    { "#a": "none" },
+    "HTML ids are case-sensitive"
+  ),
+  edge(
+    "duplicate inside template",
+    '<span id="t">A</span><template><span id="t">B</span></template><button id="a" aria-labelledby="t"></button>',
+    { "#a": "none" },
+    "template content is a separate fragment"
+  ),
+  edge(
+    "same id in shadow tree",
+    `<span id="t">A</span><${SHADOW_TAG} data-shadow='<span id="t">B</span>'></${SHADOW_TAG}><button id="a" aria-labelledby="t"></button>`,
+    { "#a": "none" },
+    "shadow roots are separate id scopes"
+  ),
+  edge(
+    "whitespace labelledby",
+    '<span id="t">A</span><span id="t">B</span><button id="a" aria-labelledby="   ">x</button>',
+    { "#a": "none" },
+    "no tokens"
+  ),
+];
+
+const DUP_EXTRA: EdgeCase[] = [
+  edge(
+    "React useId collision across two forms",
+    '<label id="a" for=":r1:">Email</label><input id=":r1:"><label id="b" for=":r1:">Email</label><input id=":r1:">',
+    { "#a": "review", "#b": "review" },
+    "rule defers; ids with colons must still be matched"
+  ),
+  edge(
+    "MUI labelledby combo with duplicate",
+    '<label id="lbl">Age</label><label id="lbl">Other</label><div id="a" role="combobox" aria-expanded="false" tabindex="0" aria-labelledby="lbl a">Ten</div>',
+    { "#a": "review" },
+    "rule defers"
+  ),
+  edge(
+    "aria-controls duplicate",
+    '<div id="p"></div><div id="p"></div><button id="a" aria-controls="p">x</button>',
+    { "#a": "safe" },
+    "aria-controls is out of the rule's scope; WCAG 2.2 dropped 4.1.1"
+  ),
+];
+
+const LIST: EdgeCase[] = [
+  edge(
+    "div directly in ul",
+    '<ul id="a"><li>x</li><div>y</div></ul>',
+    { "#a": "certain" },
+    "ACT / HTML ul content model, axe list"
+  ),
+  edge(
+    "li outside list",
+    '<div><li id="a">x</li></div>',
+    { "#a": "certain" },
+    "HTML li content model, axe listitem"
+  ),
+  edge(
+    "p in ol",
+    '<ol id="a"><p>y</p></ol>',
+    { "#a": "certain" },
+    "content model"
+  ),
+  edge(
+    "clean lists",
+    '<ul id="a"><li>x</li><li>y<ul id="b"><li>z</li></ul></li></ul><ol id="c" style="list-style:none"><li value="2">x</li></ol>',
+    { "#a": "none", "#b": "none", "#c": "none" },
+    "valid"
+  ),
+  edge(
+    "script and template children",
+    '<ul id="a"><script type="text/x"></script><template><div></div></template><li>x</li></ul>',
+    { "#a": "none" },
+    "script-supporting elements allowed"
+  ),
+  edge(
+    "list with explicit role",
+    '<ul id="a" role="list"><div>y</div></ul><ul id="b" role="tablist"><div>y</div></ul>',
+    { "#a": "safe", "#b": "none" },
+    "explicit role changes semantics"
+  ),
+  edge(
+    "div role listitem in ul",
+    '<ul id="a"><div role="listitem">x</div></ul>',
+    { "#a": "none" },
+    "ARIA listitem"
+  ),
+  edge(
+    "li inside role list",
+    '<div role="list"><li id="a">x</li></div>',
+    { "#a": "none" },
+    "HTML-AAM: li in role=list is listitem"
+  ),
+  edge(
+    "hidden stray child",
+    '<ul id="a"><li>x</li><div hidden>y</div><div style="display:none">z</div></ul>',
+    { "#a": "none" },
+    "not rendered"
+  ),
+  edge(
+    "aria-hidden stray child",
+    '<ul id="a"><li>x</li><div aria-hidden="true">y</div></ul>',
+    { "#a": "safe" },
+    "hidden from AT, list semantics intact"
+  ),
+  edge(
+    "li inside hidden div",
+    '<div hidden><li id="a">x</li></div><div aria-hidden="true"><li id="b">x</li></div>',
+    { "#a": "none", "#b": "safe" },
+    "not rendered / not in accessibility tree"
+  ),
+  edge(
+    "display contents wrapper",
+    '<ul id="a"><div style="display:contents"><li id="b">x</li></div></ul>',
+    { "#a": "review", "#b": "review" },
+    "rule defers"
+  ),
+  edge(
+    "menu toolbar",
+    '<menu id="a"><button>x</button></menu>',
+    { "#a": "review" },
+    "rule defers"
+  ),
+  edge(
+    "li slotted into shadow list",
+    `<${SHADOW_TAG} data-shadow="<ul><slot></slot></ul>"><li id="a">x</li></${SHADOW_TAG}>`,
+    { "#a": "none" },
+    "flat tree parent is ul"
+  ),
+  edge(
+    "li with role",
+    '<div><li id="a" role="tab">x</li></div>',
+    { "#a": "none" },
+    "role overrides"
+  ),
+  edge(
+    "li in template",
+    '<template id="a"><li>x</li></template>',
+    { "#a": "none" },
+    "template content"
+  ),
+];
+
+const DL: EdgeCase[] = [
+  edge(
+    "dd outside dl",
+    '<div><dd id="a">x</dd></div>',
+    { "#a": "review" },
+    "rule defers by design"
+  ),
+  edge(
+    "p in dl",
+    '<dl id="a"><dt>x</dt><dd>y</dd><p>z</p></dl>',
+    { "#a": "review" },
+    "rule defers by design"
+  ),
+  edge(
+    "dt two divs deep",
+    '<dl><div><div><dt id="a">x</dt></div></div></dl>',
+    { "#a": "review" },
+    "HTML: only one div wrapper"
+  ),
+  edge(
+    "valid dl",
+    '<dl id="a"><dt id="b">x</dt><dd id="c">y</dd></dl>',
+    { "#a": "none", "#b": "none", "#c": "none" },
+    "valid"
+  ),
+  edge(
+    "div groups",
+    '<dl id="a"><div><dt id="b">x</dt><dd>y</dd></div></dl>',
+    { "#a": "none", "#b": "none" },
+    "HTML allows div groups"
+  ),
+  edge(
+    "script and template",
+    '<dl id="a"><template><p></p></template><script type="text/x"></script><dt>x</dt><dd>y</dd></dl>',
+    { "#a": "none" },
+    "allowed"
+  ),
+  edge(
+    "hidden stray",
+    '<dl id="a"><dt>x</dt><dd>y</dd><p hidden>z</p></dl><div hidden><dt id="b">x</dt></div>',
+    { "#a": "none", "#b": "none" },
+    "not rendered"
+  ),
+  edge(
+    "dl with role",
+    '<dl id="a" role="list"><p>z</p></dl>',
+    { "#a": "safe" },
+    "explicit role"
+  ),
+  edge(
+    "slotted dt",
+    `<${SHADOW_TAG} data-shadow="<dl><slot></slot></dl>"><dt id="a">x</dt></${SHADOW_TAG}>`,
+    { "#a": "none" },
+    "flat tree parent is dl"
+  ),
+];
+
+const DL_EXTRA: EdgeCase[] = [
+  edge(
+    "div role presentation group in dl",
+    '<dl id="a"><div role="presentation"><dt id="b">x</dt><dd>y</dd></div></dl>',
+    { "#a": "none", "#b": "none" },
+    "HTML dl: div children may carry role presentation or none"
+  ),
+  edge(
+    "dt in custom element",
+    `<${SHADOW_TAG} data-shadow="<slot></slot>"><dt id="a">x</dt></${SHADOW_TAG}>`,
+    { "#a": "safe" },
+    "custom element may render a dl"
+  ),
+  edge(
+    "display contents group",
+    '<dl id="a"><div style="display:contents"><dt>x</dt><dd>y</dd></div></dl>',
+    { "#a": "none" },
+    "div group is allowed regardless of display"
+  ),
+];
+
+const TD_HEADERS: EdgeCase[] = [
+  edge(
+    "headers to missing id",
+    '<table><tr><th id="h">H</th></tr><tr><td id="a" headers="nope">x</td></tr></table>',
+    { "#a": "certain" },
+    "ACT a25f45 failed"
+  ),
+  edge(
+    "headers to self",
+    '<table><tr><th id="h">H</th></tr><tr><td id="a" headers="a">x</td></tr></table>',
+    { "#a": "certain" },
+    "ACT a25f45: must not refer to itself"
+  ),
+  edge(
+    "headers to other table",
+    '<table><tr><th id="o">O</th></tr></table><table><tr><th>H</th></tr><tr><td id="a" headers="o">x</td></tr></table>',
+    { "#a": "certain" },
+    "ACT a25f45: same table"
+  ),
+  edge(
+    "case mismatch",
+    '<table><tr><th id="name">H</th></tr><tr><td id="a" headers="Name">x</td></tr></table>',
+    { "#a": "certain" },
+    "ids are case-sensitive"
+  ),
+  edge(
+    "nested table pointing outward",
+    '<table><tr><th id="o">O</th></tr><tr><td><table><tr><th>I</th></tr><tr><td id="a" headers="o">x</td></tr></table></td></tr></table>',
+    { "#a": "certain" },
+    "ACT a25f45: closest table"
+  ),
+  edge(
+    "valid headers",
+    '<table><tr><th id="h1">H</th><th id="h2">I</th></tr><tr><td id="a" headers="h1 h2">x</td><td id="b" headers="h2">y</td></tr></table>',
+    { "#a": "none", "#b": "none" },
+    "ACT a25f45 passed"
+  ),
+  edge(
+    "headers referencing a td",
+    '<table><tr><td id="h">H</td></tr><tr><td id="a" headers="h">x</td></tr></table>',
+    { "#a": "none" },
+    "ACT a25f45 checks cells in the same table"
+  ),
+  edge(
+    "tab separated tokens",
+    '<table><tr><th id="h1">H</th><th id="h2">I</th></tr><tr><td id="a" headers="h1&#9;h2">x</td></tr></table>',
+    { "#a": "none" },
+    "ASCII whitespace separators"
+  ),
+  edge(
+    "partly broken",
+    '<table><tr><th id="h">H</th></tr><tr><td id="a" headers="h nope">x</td></tr></table>',
+    { "#a": "review" },
+    "rule defers"
+  ),
+  edge(
+    "empty headers",
+    '<table><tr><th id="h">H</th></tr><tr><td id="a" headers="">x</td><td id="b" headers="  ">y</td></tr></table>',
+    { "#a": "none", "#b": "none" },
+    "no tokens"
+  ),
+  edge(
+    "presentation table",
+    '<table role="presentation"><tr><td id="a" headers="nope">x</td></tr></table>',
+    { "#a": "none" },
+    "ACT a25f45: table must be in accessibility tree as table"
+  ),
+  edge(
+    "hidden tables",
+    '<table hidden><tr><td id="a" headers="nope">x</td></tr></table><table aria-hidden="true"><tr><td id="b" headers="nope">x</td></tr></table>',
+    { "#a": "none", "#b": "none" },
+    "not in accessibility tree"
+  ),
+  edge(
+    "grid role table",
+    '<table role="grid"><tr><th id="h">H</th></tr><tr><td id="a" headers="nope">x</td></tr></table>',
+    { "#a": "certain" },
+    "ACT a25f45 applies to grid"
+  ),
+];
+
+const HEADER_DATA: EdgeCase[] = [
+  edge(
+    "column header over empty column",
+    '<table><tr><th>A</th><th id="a">B</th></tr><tr><td>1</td></tr><tr><td>2</td></tr></table>',
+    { "#a": "review" },
+    "ACT d0f69e: header with no assigned cells; rule defers"
+  ),
+  edge(
+    "row header with no data",
+    '<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>2</td></tr><tr><th id="a">C</th></tr></table>',
+    { "#a": "review" },
+    "ACT d0f69e"
+  ),
+  edge(
+    "normal table",
+    '<table><tr><th id="a">A</th><th id="b">B</th></tr><tr><td>1</td><td>2</td></tr></table>',
+    { "#a": "none", "#b": "none" },
+    "ACT d0f69e passed"
+  ),
+  edge(
+    "colspan header",
+    '<table><tr><th id="a" colspan="2">AB</th></tr><tr><td>1</td><td>2</td></tr></table>',
+    { "#a": "none" },
+    "spans data columns"
+  ),
+  edge(
+    "row and column headers",
+    '<table><tr><td></td><th id="a">Q1</th></tr><tr><th id="b" scope="row">Sales</th><td>1</td></tr></table>',
+    { "#a": "none", "#b": "none" },
+    "both assigned"
+  ),
+  edge(
+    "presentation table",
+    '<table role="presentation"><tr><th>A</th><th id="a">B</th></tr><tr><td>1</td></tr><tr><td>2</td></tr></table>',
+    { "#a": "none" },
+    "ACT d0f69e: table must be in tree"
+  ),
+  edge(
+    "empty header text",
+    '<table><tr><th>A</th><th id="a"></th></tr><tr><td>1</td></tr><tr><td>2</td></tr></table>',
+    { "#a": "safe" },
+    "nothing announced"
+  ),
+  edge(
+    "header-only table",
+    '<table><tr><th id="a">A</th><th>B</th></tr></table>',
+    { "#a": "none" },
+    "no data at all"
+  ),
+  edge(
+    "aria table",
+    '<div role="table"><div role="row"><span id="a" role="columnheader">A</span></div><div role="row"><span role="cell">1</span></div></div>',
+    { "#a": "none" },
+    "valid aria table"
+  ),
+  edge(
+    "hidden table",
+    '<table hidden><tr><th>A</th><th id="a">B</th></tr><tr><td>1</td></tr><tr><td>2</td></tr></table>',
+    { "#a": "none" },
+    "ACT d0f69e: not in accessibility tree"
+  ),
+  edge(
+    "rowspan zero header",
+    '<table><tr><th id="a" rowspan="0">A</th><td>1</td></tr><tr><td>2</td></tr></table>',
+    { "#a": "none" },
+    "row header spanning rows with data"
+  ),
+];
+
+const HEADER_EXTRA: EdgeCase[] = [
+  edge(
+    "scope col header over empty column",
+    '<table><tr><th scope="col">A</th><th id="a" scope="col">B</th></tr><tr><td>1</td></tr></table>',
+    { "#a": "review" },
+    "ACT d0f69e"
+  ),
+];
+
+const FRAME_NAMES: EdgeCase[] = [
+  edge(
+    "two frames same title different content",
+    '<iframe id="a" title="Video" srcdoc="<p>a</p>"></iframe><iframe id="b" title="Video" srcdoc="<p>b</p>"></iframe>',
+    { "#a": "review", "#b": "none" },
+    "ACT 4b1c6c: same name, different resource; rule reports the first"
+  ),
+  edge(
+    "same title same content",
+    '<iframe id="a" title="Ad" srcdoc="<p>a</p>"></iframe><iframe id="b" title="Ad" srcdoc="<p>a</p>"></iframe>',
+    { "#a": "none", "#b": "none" },
+    "ACT 4b1c6c passed: equivalent resources"
+  ),
+  edge(
+    "different titles",
+    '<iframe id="a" title="Map" srcdoc="<p>a</p>"></iframe><iframe id="b" title="Chat" srcdoc="<p>b</p>"></iframe>',
+    { "#a": "none", "#b": "none" },
+    "distinct names"
+  ),
+  edge(
+    "aria-label overrides title",
+    '<iframe id="a" title="Embed" aria-label="Map" srcdoc="<p>a</p>"></iframe><iframe id="b" title="Embed" aria-label="Chat" srcdoc="<p>b</p>"></iframe>',
+    { "#a": "none", "#b": "none" },
+    "accname 2C"
+  ),
+  edge(
+    "one hidden",
+    '<iframe id="a" title="Video" srcdoc="<p>a</p>"></iframe><iframe id="b" title="Video" srcdoc="<p>b</p>" hidden></iframe><iframe id="c" title="Video" srcdoc="<p>c</p>" aria-hidden="true"></iframe>',
+    { "#a": "none", "#b": "none", "#c": "none" },
+    "ACT 4b1c6c: accessibility tree only"
+  ),
+  edge(
+    "names differ by whitespace",
+    '<iframe id="a" title="Video " srcdoc="<p>a</p>"></iframe><iframe id="b" title=" Video" srcdoc="<p>b</p>"></iframe>',
+    { "#a": "review", "#b": "none" },
+    "accname trims"
+  ),
+  edge(
+    "names differ by case",
+    '<iframe id="a" title="video" srcdoc="<p>a</p>"></iframe><iframe id="b" title="Video" srcdoc="<p>b</p>"></iframe>',
+    { "#a": "safe", "#b": "safe" },
+    "ACT 4b1c6c compares names; case handling is unspecified"
+  ),
+  edge(
+    "unnamed frames",
+    '<iframe id="a" srcdoc="<p>a</p>"></iframe><iframe id="b" srcdoc="<p>b</p>"></iframe>',
+    { "#a": "none", "#b": "none" },
+    "empty names are the name rule's job"
+  ),
+];
+
+const FRAME_EXTRA: EdgeCase[] = [
+  edge(
+    "three frames, two share a name",
+    '<iframe id="a" title="Video" srcdoc="<p>a</p>"></iframe><iframe id="b" title="Map" srcdoc="<p>b</p>"></iframe><iframe id="c" title="Video" srcdoc="<p>c</p>"></iframe>',
+    { "#a": "review", "#b": "none", "#c": "none" },
+    "ACT 4b1c6c"
+  ),
+  edge(
+    "title vs aria-labelledby equal names",
+    '<span id="t">Video</span><iframe id="a" aria-labelledby="t" srcdoc="<p>a</p>"></iframe><iframe id="b" title="Video" srcdoc="<p>b</p>"></iframe>',
+    { "#a": "review", "#b": "none" },
+    "names compare after accname"
+  ),
+  edge(
+    "display none frame",
+    '<iframe id="a" title="Video" srcdoc="<p>a</p>"></iframe><div style="display:none"><iframe id="b" title="Video" srcdoc="<p>b</p>"></iframe></div>',
+    { "#a": "none", "#b": "none" },
+    "ACT 4b1c6c: accessibility tree only"
+  ),
+  edge(
+    "same name in shadow root and light dom",
+    `<iframe id="a" title="Video" srcdoc="<p>a</p>"></iframe><${SHADOW_TAG} data-shadow='<iframe title="Video" srcdoc="<p>b</p>"></iframe>'></${SHADOW_TAG}>`,
+    { "#a": "safe" },
+    "screen readers list frames across shadow roots; rule may not see the shadow one"
+  ),
+];
+
+const AUTOCOMPLETE: EdgeCase[] = [
+  edge(
+    "unknown token near miss",
+    '<input id="a" aria-label="x" autocomplete="given_name">',
+    { "#a": "certain" },
+    "ACT 73f2c2 failed: not a valid autofill token"
+  ),
+  edge(
+    "two field names",
+    '<input id="a" aria-label="x" autocomplete="email name">',
+    { "#a": "certain" },
+    "HTML autofill grammar: one field name"
+  ),
+  edge(
+    "contact qualifier with non-contact field",
+    '<input id="a" aria-label="x" autocomplete="work name">',
+    { "#a": "certain" },
+    "HTML autofill: home/work only before tel, email, impp"
+  ),
+  edge(
+    "two modes",
+    '<input id="a" aria-label="x" autocomplete="shipping billing email">',
+    { "#a": "certain" },
+    "HTML autofill grammar"
+  ),
+  edge(
+    "field inappropriate for control type",
+    '<input id="a" type="number" aria-label="x" autocomplete="email">',
+    { "#a": "certain" },
+    "ACT 73f2c2: token must be appropriate for the control type (email is not for number)"
+  ),
+  edge(
+    "valid tokens",
+    '<input id="a" aria-label="x" autocomplete="email"><input id="b" aria-label="x" autocomplete="section-blue shipping street-address"><input id="c" aria-label="x" type="tel" autocomplete="work tel"><input id="d" aria-label="x" autocomplete="username webauthn">',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },
+    "ACT 73f2c2 passed"
+  ),
+  edge(
+    "uppercase and padding",
+    '<input id="a" aria-label="x" autocomplete="  Email ">',
+    { "#a": "none" },
+    "HTML: ASCII case-insensitive tokens"
+  ),
+  edge(
+    "on and off",
+    '<input id="a" aria-label="x" autocomplete="off"><input id="b" aria-label="x" autocomplete="on">',
+    { "#a": "none", "#b": "none" },
+    "ACT 73f2c2 inapplicable"
+  ),
+  edge(
+    "empty and whitespace",
+    '<input id="a" aria-label="x" autocomplete=""><input id="b" aria-label="x" autocomplete="   ">',
+    { "#a": "none", "#b": "none" },
+    "ACT 73f2c2 inapplicable"
+  ),
+  edge(
+    "chrome off tricks",
+    '<input id="a" aria-label="x" autocomplete="nope"><input id="b" aria-label="x" autocomplete="chrome-off">',
+    { "#a": "safe", "#b": "safe" },
+    "1.3.5 only covers fields about the user"
+  ),
+  edge(
+    "disabled, readonly, hidden, aria-disabled",
+    '<input id="a" aria-label="x" disabled autocomplete="given_name"><input id="b" type="hidden" autocomplete="given_name"><div hidden><input id="c" aria-label="x" autocomplete="given_name"></div><input id="d" aria-label="x" aria-disabled="true" autocomplete="given_name"><input id="e" aria-label="x" readonly autocomplete="given_name">',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none", "#e": "safe" },
+    "ACT 73f2c2 inapplicable to disabled, hidden, aria-disabled"
+  ),
+  edge(
+    "select and textarea",
+    '<select id="a" aria-label="x" autocomplete="country"><option>UA</option></select><textarea id="b" aria-label="x" autocomplete="street-address"></textarea>',
+    { "#a": "none", "#b": "none" },
+    "valid"
+  ),
+  edge(
+    "form element autocomplete off",
+    '<form id="a" autocomplete="off"><input aria-label="x"></form>',
+    { "#a": "none" },
+    "form attribute is not checked"
+  ),
+  edge(
+    "webauthn alone",
+    '<input id="a" aria-label="x" autocomplete="webauthn">',
+    { "#a": "certain" },
+    "HTML autofill: webauthn follows a field name"
+  ),
+  edge(
+    "custom value",
+    '<input id="a" aria-label="x" autocomplete="xyzzy-field">',
+    { "#a": "safe" },
+    "unknown token; may not collect user info"
+  ),
+  edge(
+    "checkbox ignored",
+    '<input id="a" type="checkbox" aria-label="x" autocomplete="given_name">',
+    { "#a": "none" },
+    "ACT 73f2c2 inapplicable to checkbox"
+  ),
+];
+
+const PLACEHOLDER_LABEL: EdgeCase[] = [
+  edge(
+    "placeholder only",
+    '<input id="a" type="email" placeholder="Email">',
+    { "#a": "review" },
+    "WCAG 3.3.2 F82-like, rule defers"
+  ),
+  edge(
+    "title only",
+    '<input id="a" type="text" title="Name">',
+    { "#a": "review" },
+    "rule defers"
+  ),
+  edge(
+    "textarea placeholder",
+    '<textarea id="a" placeholder="Message"></textarea>',
+    { "#a": "review" },
+    "rule defers"
+  ),
+  edge(
+    "label for",
+    '<label for="a">Email</label><input id="a" type="email" placeholder="you@x.com">',
+    { "#a": "none" },
+    "visible label"
+  ),
+  edge(
+    "aria-label plus placeholder",
+    '<input id="a" type="search" aria-label="Search" placeholder="Search">',
+    { "#a": "none" },
+    "rule only flags placeholder as the only name"
+  ),
+  edge(
+    "aria-labelledby",
+    '<span id="t">Email</span><input id="a" aria-labelledby="t" placeholder="you@x">',
+    { "#a": "none" },
+    "labelled"
+  ),
+  edge(
+    "aria-labelledby to empty",
+    '<span id="t"></span><input id="a" aria-labelledby="t" placeholder="Email">',
+    { "#a": "review" },
+    "name falls back to placeholder"
+  ),
+  edge(
+    "non text types",
+    '<input id="a" type="date" placeholder="x"><input id="b" type="checkbox" title="x">',
+    { "#a": "none", "#b": "none" },
+    "out of scope"
+  ),
+  edge(
+    "aria-hidden field",
+    '<div aria-hidden="true"><input id="a" tabindex="-1" placeholder="Email"></div>',
+    { "#a": "none" },
+    "hidden"
+  ),
+  edge(
+    "display none field",
+    '<div style="display:none"><input id="a" placeholder="Email"></div><input id="b" hidden placeholder="Email">',
+    { "#a": "none", "#b": "none" },
+    "not rendered, no label needed"
+  ),
+  edge(
+    "disabled field",
+    '<input id="a" disabled placeholder="Email">',
+    { "#a": "safe" },
+    "3.3.2 targets fields that take input"
+  ),
+  edge(
+    "sr-only label with placeholder",
+    `<label for="a" style="${SR_ONLY}">Search</label><input id="a" type="search" placeholder="Search docs">`,
+    { "#a": "safe" },
+    "visually hidden label; 3.3.2 status debatable"
+  ),
+  edge(
+    "shadcn form field",
+    '<div class="space-y-2"><label class="text-sm font-medium" for="a">Username</label><input id="a" class="flex h-9" placeholder="shadcn" aria-describedby="d"><p id="d">public name</p></div>',
+    { "#a": "none" },
+    "labelled"
+  ),
+  edge(
+    "whitespace placeholder",
+    '<input id="a" placeholder="   ">',
+    { "#a": "none" },
+    "no name at all, the name rule covers it"
+  ),
+];
+
+const INVALID_MESSAGE: EdgeCase[] = [
+  edge(
+    "invalid without message",
+    '<input id="a" aria-label="Email" aria-invalid="true">',
+    { "#a": "review" },
+    "WCAG 3.3.1, rule defers"
+  ),
+  edge(
+    "uppercase TRUE",
+    '<input id="a" aria-label="Email" aria-invalid="TRUE">',
+    { "#a": "review" },
+    "token case-insensitive"
+  ),
+  edge(
+    "message hidden",
+    '<input id="a" aria-label="Email" aria-invalid="true" aria-describedby="m"><p id="m" hidden>Required</p>',
+    { "#a": "review" },
+    "message not shown"
+  ),
+  edge(
+    "describedby message",
+    '<input id="a" aria-label="Email" aria-invalid="true" aria-describedby="m"><p id="m">Enter an email</p>',
+    { "#a": "none" },
+    "message tied"
+  ),
+  edge(
+    "errormessage",
+    '<input id="a" aria-label="Email" aria-invalid="true" aria-errormessage="m"><p id="m">Invalid email</p>',
+    { "#a": "none" },
+    "ARIA 1.2 aria-errormessage"
+  ),
+  edge(
+    "shadcn form message",
+    '<label for="a" id="l">Username</label><input id="a" aria-invalid="true" aria-describedby="d m"><p id="d">public</p><p id="m" class="text-destructive">Username must be 2 characters</p>',
+    { "#a": "none" },
+    "shadcn FormControl pattern"
+  ),
+  edge(
+    "label mentions error",
+    '<label for="a">Email (required)</label><input id="a" aria-invalid="true">',
+    { "#a": "none" },
+    "message in label"
+  ),
+  edge(
+    "not invalid",
+    '<input id="a" aria-label="x" aria-invalid="false"><input id="b" aria-label="x" aria-invalid="spelling">',
+    { "#a": "none", "#b": "none" },
+    "out of scope"
+  ),
+  edge(
+    "disabled and inert",
+    '<input id="a" aria-label="x" aria-invalid="true" disabled><div inert><input id="b" aria-label="x" aria-invalid="true"></div>',
+    { "#a": "none", "#b": "none" },
+    "not operable"
+  ),
+  edge(
+    "not a control",
+    '<div id="a" aria-invalid="true">x</div><input id="b" type="hidden" aria-invalid="true">',
+    { "#a": "none", "#b": "none" },
+    "out of scope"
+  ),
+  edge(
+    "hidden invalid field",
+    '<div style="display:none"><input id="a" aria-label="x" aria-invalid="true"></div><input id="b" hidden aria-label="x" aria-invalid="true">',
+    { "#a": "none", "#b": "none" },
+    "not rendered, nothing to identify"
+  ),
+  edge(
+    "MUI helper text",
+    '<div class="MuiFormControl-root"><label id="l" for="a">Name</label><input id="a" aria-invalid="true" aria-describedby="h"><p id="h" class="MuiFormHelperText-root Mui-error">Incorrect entry.</p></div>',
+    { "#a": "none" },
+    "linked helper text"
+  ),
+  edge(
+    "role textbox invalid",
+    '<div id="a" role="textbox" contenteditable="true" aria-label="x" aria-invalid="true"></div>',
+    { "#a": "review" },
+    "custom control, no message"
+  ),
+];
+
+const HIDDEN_BODY_NONE: EdgeCase[] = [
+  edge(
+    "aria-hidden on a div",
+    '<div id="a" aria-hidden="true">x</div>',
+    { "#a": "none", body: "none" },
+    "only body is in scope"
+  ),
+];
+
+describe("names edges", () => {
+  edgeSuite("names", {
+    "aria-attr": ARIA_ATTR,
+    "aria-children": ARIA_CHILDREN,
+    "aria-parent": ARIA_PARENT,
+    "aria-prohibited": ARIA_PROHIBITED,
+    "aria-required": ARIA_REQUIRED,
+    "aria-value": ARIA_VALUE,
+    autocomplete: AUTOCOMPLETE,
+    "body-hidden": HIDDEN_BODY_NONE,
+    dl: [...DL, ...DL_EXTRA],
+    "dup-id": [...DUP_ID, ...DUP_EXTRA],
+    "headers-without-data": [...HEADER_DATA, ...HEADER_EXTRA],
+    "hidden-focus": HIDDEN_FOCUS,
+    "image-alt": IMAGE_ALT,
+    "invalid-without-message": INVALID_MESSAGE,
+    "label-in-name": LABEL_IN_NAME,
+    list: LIST,
+    name: NAME,
+    nested: NESTED,
+    "placeholder-label": PLACEHOLDER_LABEL,
+    role: ROLE,
+    "same-frame-names": [...FRAME_NAMES, ...FRAME_EXTRA],
+    "td-headers": TD_HEADERS,
+  });
+});
+
+const bodyCase = (value: string, outcome: Outcome, why: string): EdgeCase =>
+  edge(
+    `body aria-hidden=${value}`,
+    '<main id="a">x</main>',
+    { "#a": "none", body: outcome },
+    why
+  );
+
+const BODY_VALUES: readonly [string, string, Outcome, string][] = [
+  [
+    "true",
+    "true",
+    "review",
+    "ARIA 1.2 aria-hidden: body must not be hidden; rule defers",
+  ],
+  ["upper", "TRUE", "review", "token case-insensitive"],
+  ["padded", " true ", "review", "ARIA 1.2: values are trimmed"],
+  ["false", "false", "none", "not hidden"],
+  ["empty", "", "none", "empty is not set"],
+];
+
+describe.each(BODY_VALUES)("body hidden %s", (slug, value, outcome, why) => {
+  beforeAll(() => {
+    document.body.setAttribute("aria-hidden", value);
+  });
+
+  afterAll(() => {
+    document.body.removeAttribute("aria-hidden");
+  });
+
+  edgeSuite(`names-body-${slug}`, {
+    "body-hidden": [bodyCase(value, outcome, why)],
+  });
+});

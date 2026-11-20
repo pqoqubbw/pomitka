@@ -8,7 +8,11 @@ import { PADDING } from "./lint/padding.mjs";
 export default defineConfig({
   env: core.env ?? {},
   extends: [core, react, vitest],
-  ignorePatterns: [...(core.ignorePatterns ?? []), "**/fixtures/**"],
+  ignorePatterns: [
+    ...(core.ignorePatterns ?? []),
+    "**/fixtures/**",
+    "**/test/act/**",
+  ],
   options: { typeAware: true },
   overrides: [
     {
