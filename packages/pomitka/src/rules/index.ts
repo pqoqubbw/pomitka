@@ -65,6 +65,7 @@ import { textSpacing } from "./text-spacing";
 import { title } from "./title";
 import { unreachableScroller } from "./unreachable-scroller";
 import { videoCaptions } from "./video-captions";
+import { viewportFont } from "./viewport-font";
 import { zoom } from "./zoom";
 
 const RULES: readonly Rule[] = [
@@ -121,6 +122,7 @@ const RULES: readonly Rule[] = [
   formGroup,
   labelFor,
   emptyRoledescription,
+  viewportFont,
   skipLink,
   dupId,
   lang,

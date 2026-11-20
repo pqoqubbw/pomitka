@@ -702,6 +702,9 @@ const KEYSHORTCUTS: readonly EdgeCase[] = [
     html: '<div id="h"><template shadowrootmode="open"><button id="a" aria-keyshortcuts="Ctrl+S">Save</button></template></div>',
     name: "inside a shadow root",
     why: "reads only the element's own attribute",
+  },
+];
+
 const LAYOUT_TABLE: readonly EdgeCase[] = [
   {
     expect: { "#a": "review" },
@@ -1121,6 +1124,99 @@ const EMPTY_ROLEDESCRIPTION: readonly EdgeCase[] = [
   },
 ];
 
+const VIEWPORT_FONT: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<style>#a{font-size:3vw}</style><p id="a">Welcome</p>',
+    name: "font size in vw",
+    why: "WCAG F94: viewport units alone don't grow with browser zoom",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>#a{font-size:5vmin}</style><h1 id="a">Big news</h1>',
+    name: "font size in vmin",
+    why: "WCAG F94: vmin is a viewport unit",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<p id="a" style="font-size:2vw">Inline</p>',
+    name: "inline style in vw",
+    why: "WCAG F94, declared in the style attribute",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>#a{font-size:calc(2vw + 1vh)}</style><p id="a">Mixed viewport units</p>',
+    name: "calc of viewport units only",
+    why: "no rem, em or px term, so zoom still can't enlarge it",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>.text-\\[4vw\\]{font-size:4vw}</style><h1 id="a" class="text-[4vw]">Hero</h1>',
+    name: "tailwind arbitrary vw class",
+    why: "the same failure written as a utility class",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<style>#a{font-size:clamp(1rem,2vw,2rem)}</style><p id="a">Fluid</p>',
+    name: "clamp with rem bounds",
+    why: "rem floor and ceiling follow zoom",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<style>#a{font-size:calc(1rem + 1vw)}</style><p id="a">Fluid</p>',
+    name: "calc with a rem term",
+    why: "the rem part grows with zoom",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div style="container-type:inline-size;width:300px"><p id="a" style="font-size:4cqw">Card</p></div>',
+    name: "container query units",
+    why: "cqw is relative to the container, not the viewport",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<style>p.x{font-size:3vw} #a{font-size:17px}</style><p id="a" class="x">Overridden</p>',
+    name: "vw rule that loses the cascade",
+    why: "the winning declaration is in px",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<style>#a{font-size:5vw}@media (min-width:1px){#a{font-size:2rem}}</style><p id="a">Fixed by a media query</p>',
+    name: "vw overridden by a media query",
+    why: "the declaration that applies now is in rem",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<style>#a{--size:3vw;font-size:var(--size)}</style><p id="a">Token</p>',
+    name: "custom property",
+    why: "the declared value is var(), which can't be resolved safely, so nothing is said",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" style="font-size:3vw"></div>',
+    name: "vw on an element without text",
+    why: "no text to enlarge",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<svg width="200" height="50" viewBox="0 0 200 50"><text id="a" x="0" y="20" style="font-size:3vw">Chart</text></svg>',
+    name: "svg text",
+    why: "svg text scales with the drawing",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<style>#a::before{font-size:3vw;content:"x"}</style><p id="a">Pseudo</p>',
+    name: "vw on a pseudo-element",
+    why: "only the generated glyph is affected; the element's own text is not",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<h1 id="a" class="scroll-m-20 text-4xl font-extrabold tracking-tight lg:text-5xl" style="font-size:2.25rem">Taxing Laughter</h1>',
+    name: "shadcn typography heading",
+    why: "rem sizes",
+  },
+];
+
 describe("ibm traps", () => {
   edgeSuite("ibm-traps", IBM_TRAPS);
 });
@@ -1145,5 +1241,6 @@ describe("review rule edges", () => {
     "label-for": LABEL_FOR,
     "layout-table": LAYOUT_TABLE,
     "server-image-map": SERVER_IMAGE_MAP,
+    "viewport-font": VIEWPORT_FONT,
   });
 });
