@@ -1454,6 +1454,150 @@ const ROLE_ALLOWED: readonly EdgeCase[] = [
   },
 ];
 
+const CONTAINER_NAME: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "certain" },
+    html: '<div id="a" role="region">x</div>',
+    name: "unnamed region",
+    why: "WAI-ARIA 1.2 region: authors MUST give each element with role region a brief label",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<section id="a">x</section>',
+    name: "plain section",
+    why: "an unnamed section is generic, not a region",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<div id="a" role="form"><input aria-label="q"></div>',
+    name: "unnamed form role",
+    why: "WAI-ARIA 1.2 form: authors MUST give each element with role form a brief label",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<form id="a"><input aria-label="q"></form>',
+    name: "plain form element",
+    why: "an unnamed form element has no form role in the tree, no author MUST applies",
+  },
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "none" },
+    html: '<div id="a" role="region" aria-label="Notifications">x</div><h2 id="h">Billing</h2><div id="b" role="region" aria-labelledby="h">y</div><div id="c" role="form" title="Search">z</div>',
+    name: "named regions and forms",
+    why: "aria-label, aria-labelledby and title all give a name",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<span id="e"></span><div id="a" role="region" aria-labelledby="e">x</div>',
+    name: "region labelled by an empty element",
+    why: "the computed name is empty, so the MUST is not met",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<button aria-controls="a" aria-expanded="false">Open</button><div id="a" role="region" hidden></div>',
+    name: "hidden accordion panel",
+    why: "not rendered, not in the accessibility tree",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<div id="a" role="region" aria-roledescription="carousel"><div role="group" aria-roledescription="slide">1</div></div>',
+    name: "shadcn carousel default",
+    why: "shadcn Carousel ships role=region without a label: a real ARIA 1.2 MUST violation",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div id="a" role="region group">x</div>',
+    name: "region in a fallback list",
+    why: "browsers differ in fallback handling, so not certain",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div id="a" role="tree"><div role="treeitem" aria-selected="false">a</div></div>',
+    name: "unnamed tree",
+    why: "WAI-ARIA 1.2 lists name required for tree, but sets no author MUST",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<input role="combobox" aria-controls="a" aria-expanded="true" aria-label="Pick"><div id="a" role="tree"><div role="treeitem" aria-selected="false">a</div></div>',
+    name: "tree popup of a combobox",
+    why: "the combobox names the popup",
+  },
+  {
+    expect: { "#a": "none", "#b": "review" },
+    html: '<div id="a" role="tabpanel" hidden></div><div id="b" role="tabpanel">Body</div>',
+    name: "tab panels",
+    why: "hidden panel is not rendered; a visible panel without aria-labelledby is a review",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div role="tablist"><button role="tab" id="t" aria-selected="true">One</button></div><div id="a" role="tabpanel" aria-labelledby="t">Body</div>',
+    name: "radix tab panel",
+    why: "aria-labelledby points at the tab",
+  },
+  {
+    expect: { "#a": "review", "#b": "none" },
+    html: '<div id="a" role="radiogroup"><button role="radio" aria-checked="true">A</button></div><span id="l">Plan</span><div id="b" role="radiogroup" aria-labelledby="l"><button role="radio" aria-checked="true">B</button></div>',
+    name: "radio groups",
+    why: "radiogroup name is required by ARIA 1.2 characteristics only, so review",
+  },
+  {
+    expect: { "#a": "review", "#b": "review", "#c": "review" },
+    html: '<div id="a" role="grid"><div role="row"><div role="gridcell">x</div></div></div><div id="b" role="treegrid"><div role="row"><div role="gridcell">y</div></div></div><div id="c" role="application">z</div>',
+    name: "grid, treegrid, application",
+    why: "name required characteristic without an author MUST",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="dialog"></div>',
+    name: "dialog stays with the name rule",
+    why: "dialog and alertdialog keep their current handling in name",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div aria-hidden="true"><div id="a" role="region">x</div></div>',
+    name: "region under aria-hidden",
+    why: "not in the accessibility tree",
+  },
+  {
+    expect: { "#host >>> #a": "review" },
+    html: '<div id="host"><template shadowrootmode="open"><div id="a" role="region">x</div></template></div>',
+    name: "region inside a shadow root",
+    why: "the engine lowers certain to review in shadow roots",
+  },
+];
+
+const TOOLBAR_NAME: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<div id="a" role="toolbar"><button>B</button></div><div id="b" role="toolbar"><button>I</button></div>',
+    name: "two unnamed toolbars",
+    why: "WAI-ARIA 1.2 toolbar: authors MUST supply a label on each toolbar when there is more than one",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="toolbar"><button>B</button></div>',
+    name: "one unnamed toolbar",
+    why: "the MUST applies only with more than one toolbar",
+  },
+  {
+    expect: { "#a": "none", "#b": "certain" },
+    html: '<div id="a" role="toolbar" aria-label="Format"><button>B</button></div><div id="b" role="toolbar"><button>I</button></div>',
+    name: "one named, one unnamed",
+    why: "each toolbar needs a label, the named one passes",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="toolbar"><button>B</button></div><div role="toolbar" hidden><button>I</button></div>',
+    name: "second toolbar hidden",
+    why: "only rendered toolbars count",
+  },
+  {
+    expect: { "#a": "review", "#b": "certain" },
+    html: '<div id="a" role="toolbar group"><button>B</button></div><div id="b" role="toolbar"><button>I</button></div>',
+    name: "fallback list on one toolbar",
+    why: "browsers differ in fallback handling, so not certain",
+  },
+];
+
 describe("ibm traps", () => {
   edgeSuite("ibm-traps", IBM_TRAPS);
 });
@@ -1466,8 +1610,10 @@ describe("new rule edges", () => {
     "aria-keyshortcuts": KEYSHORTCUTS,
     "aria-owns": ARIA_OWNS,
     "aria-range": ARIA_RANGE,
+    "container-name": CONTAINER_NAME,
     "empty-heading": EMPTY_HEADING,
     "role-allowed": ROLE_ALLOWED,
+    "toolbar-name": TOOLBAR_NAME,
   });
 });
 

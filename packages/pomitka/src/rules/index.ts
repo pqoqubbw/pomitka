@@ -15,6 +15,7 @@ import { autocomplete } from "./autocomplete";
 import { autoplayAudio } from "./autoplay-audio";
 import { bodyHidden } from "./body-hidden";
 import { characterShortcuts } from "./character-shortcuts";
+import { containerName } from "./container-name";
 import { contrast } from "./contrast";
 import { dl } from "./dl";
 import { dupId } from "./dup-id";
@@ -64,6 +65,7 @@ import { target } from "./target";
 import { tdHeaders } from "./td-headers";
 import { textSpacing } from "./text-spacing";
 import { title } from "./title";
+import { toolbarName } from "./toolbar-name";
 import { unreachableScroller } from "./unreachable-scroller";
 import { videoCaptions } from "./video-captions";
 import { viewportFont } from "./viewport-font";
@@ -76,6 +78,8 @@ const RULES: readonly Rule[] = [
   linkInText,
   textSpacing,
   name,
+  containerName,
+  toolbarName,
   frameNames,
   imageAlt,
   altText,

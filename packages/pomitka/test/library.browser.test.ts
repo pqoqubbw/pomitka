@@ -116,8 +116,8 @@ const LIBRARY: readonly (readonly [string, string])[] = [
     '<nav role="navigation" aria-label="pagination"><ul style="display:flex;list-style:none"><li><a aria-label="Go to previous page" href="#p" style="display:inline-flex;height:36px;padding:0 10px"><svg aria-hidden="true" width="16" height="16"><path d="M0 0h16v16z"/></svg><span>Previous</span></a></li><li><a aria-current="page" href="#1" style="display:inline-flex;width:36px;height:36px">1</a></li><li><span aria-hidden="true"><svg width="16" height="16"><path d="M0 0h16v16z"/></svg><span class="sr-only">More pages</span></span></li></ul></nav>',
   ],
   [
-    "shadcn carousel",
-    '<div role="region" aria-roledescription="carousel"><div style="overflow:hidden"><div style="display:flex"><div role="group" aria-roledescription="slide" style="min-width:100%">1</div></div></div><button><svg aria-hidden="true" width="16" height="16"><path d="M0 0h16v16z"/></svg><span class="sr-only">Previous slide</span></button></div>',
+    "shadcn carousel labelled",
+    '<div role="region" aria-roledescription="carousel" aria-label="Featured"><div style="overflow:hidden"><div style="display:flex"><div role="group" aria-roledescription="slide" style="min-width:100%">1</div></div></div><button><svg aria-hidden="true" width="16" height="16"><path d="M0 0h16v16z"/></svg><span class="sr-only">Previous slide</span></button></div>',
   ],
   [
     "sonner toaster",
