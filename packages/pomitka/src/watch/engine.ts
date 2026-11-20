@@ -178,7 +178,20 @@ const EDITABLE = /^(?:input|textarea|select)$/u;
 
 const EMPTY_TRIGGER: Trigger = { el: null, priority: 0, verb: "" };
 
-const REF_ATTRS = ["aria-labelledby", "aria-describedby", "for"] as const;
+const REF_ATTRS = [
+  "aria-labelledby",
+  "aria-describedby",
+  "for",
+  "aria-owns",
+  "aria-activedescendant",
+] as const;
+
+const LINK_ATTRS: ReadonlySet<string> = new Set([
+  "aria-owns",
+  "aria-activedescendant",
+]);
+
+const LINKED = "[id], [aria-owns], [aria-activedescendant]";
 
 const CV_EVENT = "contentvisibilityautostatechange";
 
@@ -329,7 +342,7 @@ const isShown = (entry: IntersectionObserverEntry): boolean => {
   return entry.intersectionRatio >= VISIBLE_SHARE || cover >= VISIBLE_SHARE;
 };
 
-const byIdIn = (el: Element, id: string): Element | null => {
+const byIdIn = (el: Node, id: string): Element | null => {
   const scope = el.getRootNode();
 
   if (!(scope instanceof Document || scope instanceof ShadowRoot)) {
@@ -544,6 +557,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const passthrough = new Set<Element>();
   const broken = new Set<string>();
   const refs = new Map<string, Set<Element>>();
+  let linksSeen = false;
   let removedAt = new WeakMap<Node, Removal>();
   const cvContainers = new WeakSet<Element>();
   const slicer = createSlicer();
@@ -913,6 +927,8 @@ const createEngine = (options: EngineOptions): Engine => {
 
     for (const name of REF_ATTRS) {
       if (hasAttrOf(el, name)) {
+        linksSeen ||= LINK_ATTRS.has(name);
+
         for (const id of tokensOf(el, name)) {
           if (id !== "") {
             const set = refs.get(id);
@@ -2450,6 +2466,39 @@ const createEngine = (options: EngineOptions): Engine => {
     schedule();
   };
 
+  const touchTokens = (
+    raw: string | null,
+    scope: Node,
+    owns: boolean
+  ): void => {
+    for (const id of (raw ?? "").trim().split(/\s+/u)) {
+      if (id !== "") {
+        touchedIds.add(id);
+
+        if (owns) {
+          markShallow(byIdIn(scope, id));
+        }
+      }
+    }
+  };
+
+  const touchLinked = (node: Node, scope: Node): void => {
+    if (!(node instanceof Element) || refs.size === 0) {
+      return;
+    }
+
+    for (const el of [node, ...node.querySelectorAll(LINKED)]) {
+      if (el.id !== "" && refs.has(el.id)) {
+        touchedIds.add(el.id);
+      }
+
+      if (linksSeen) {
+        touchTokens(attrOf(el, "aria-owns"), scope, true);
+        touchTokens(attrOf(el, "aria-activedescendant"), scope, false);
+      }
+    }
+  };
+
   const onAttribute = (el: Element, record: MutationRecord): void => {
     const name = record.attributeName ?? "";
 
@@ -2469,6 +2518,11 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     }
 
+    if (LINK_ATTRS.has(name)) {
+      touchTokens(record.oldValue, el, name === "aria-owns");
+      touchTokens(attrOf(el, name), el, name === "aria-owns");
+    }
+
     if (name === IGNORE_ATTR && ignored(el)) {
       ignoredRoots.push(el);
       addDamage(parentOf(el));
@@ -2480,6 +2534,10 @@ const createEngine = (options: EngineOptions): Engine => {
     if (SUBTREE_ATTRS.has(name) || name.startsWith("data-")) {
       addDamage(el);
       markDirty(el);
+
+      if (!STYLE_ATTRS.has(name) && !name.startsWith("data-")) {
+        touchLinked(el, el);
+      }
     } else {
       markShallow(el);
       markNameOwners(el);
@@ -2655,6 +2713,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
       if (removed instanceof Element) {
         removedRoots.push(removed);
+        touchLinked(removed, record.target);
       }
     }
 
@@ -2673,6 +2732,7 @@ const createEngine = (options: EngineOptions): Engine => {
       for (const added of record.addedNodes) {
         if (added instanceof Element && !ignored(added)) {
           addDamage(added);
+          touchLinked(added, record.target);
 
           if (moves.has(added)) {
             moved.add(added);
