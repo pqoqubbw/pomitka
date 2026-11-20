@@ -17,6 +17,7 @@ import { bodyHidden } from "./body-hidden";
 import { characterShortcuts } from "./character-shortcuts";
 import { containerName } from "./container-name";
 import { contrast } from "./contrast";
+import { deprecatedAria } from "./deprecated-aria";
 import { dl } from "./dl";
 import { dupId } from "./dup-id";
 import { emptyCaption } from "./empty-caption";
@@ -58,8 +59,8 @@ import { reducedMotion } from "./reduced-motion";
 import { reflow } from "./reflow";
 import { requiredParent } from "./required-parent";
 import { role } from "./role";
-import { serverImageMap } from "./server-image-map";
 import { roleAllowed } from "./role-allowed";
+import { serverImageMap } from "./server-image-map";
 import { skipLink } from "./skip-link";
 import { target } from "./target";
 import { tdHeaders } from "./td-headers";
@@ -103,6 +104,7 @@ const RULES: readonly Rule[] = [
   role,
   roleAllowed,
   ariaAttr,
+  deprecatedAria,
   ariaValue,
   ariaRequired,
   ariaProhibited,

@@ -1598,6 +1598,75 @@ const TOOLBAR_NAME: readonly EdgeCase[] = [
   },
 ];
 
+const DEPRECATED_ROLES: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "none" },
+    html: '<ul id="a" role="directory"><li>x</li></ul><ol role="doc-endnotes"><li id="b" role="doc-endnote">y</li></ol><div role="list"><div id="c" role="doc-biblioentry">z</div></div>',
+    name: "deprecated roles are valid roles",
+    why: "WAI-ARIA 1.2 3.5: deprecated features are allowed in the conformance model, so the role rule stays quiet",
+  },
+];
+
+const DEPRECATED_ATTRS: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<div id="a" aria-grabbed="false">x</div><div id="b" aria-dropeffect="move">y</div>',
+    name: "deprecated attributes exist",
+    why: "aria-grabbed and aria-dropeffect are deprecated, not unknown",
+  },
+];
+
+const DEPRECATED_ARIA: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<ul id="a" role="directory"><li>x</li></ul>',
+    name: "directory role",
+    why: "WAI-ARIA 1.2 deprecated directory; ARIA in HTML 4.3: checkers MUST warn, the document still conforms",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div id="a" aria-grabbed="false">x</div>',
+    name: "aria-grabbed",
+    why: "deprecated in ARIA 1.1, allowed in the conformance model: warn only",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div id="a" aria-dropeffect="move">x</div>',
+    name: "aria-dropeffect",
+    why: "deprecated in ARIA 1.1, allowed in the conformance model: warn only",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<ol role="doc-endnotes"><li id="a" role="doc-endnote">x</li></ol>',
+    name: "doc-endnote",
+    why: "DPub-ARIA 1.1 deprecated doc-endnote; ARIA in HTML 4.3 asks checkers to warn",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div role="list"><div id="a" role="doc-biblioentry">x</div></div>',
+    name: "doc-biblioentry",
+    why: "deprecated DPub role: warn only",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<button id="a" aria-haspopup="true">x</button>',
+    name: "aria-haspopup on button",
+    why: "global use of aria-haspopup is deprecated, but button supports it",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<ul id="a" role="list"><li>x</li></ul>',
+    name: "list role",
+    why: "not deprecated",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" role="directory" hidden>x</div>',
+    name: "hidden directory",
+    why: "not rendered",
+  },
+];
+
 describe("ibm traps", () => {
   edgeSuite("ibm-traps", IBM_TRAPS);
 });
@@ -1606,12 +1675,15 @@ describe("new rule edges", () => {
   edgeSuite("rules", {
     "alt-text": ALT_TEXT,
     "aria-activedescendant": ACTIVE_DESCENDANT,
+    "aria-attr": DEPRECATED_ATTRS,
     "aria-conflict": ARIA_CONFLICT,
     "aria-keyshortcuts": KEYSHORTCUTS,
     "aria-owns": ARIA_OWNS,
     "aria-range": ARIA_RANGE,
     "container-name": CONTAINER_NAME,
+    "deprecated-aria": DEPRECATED_ARIA,
     "empty-heading": EMPTY_HEADING,
+    role: DEPRECATED_ROLES,
     "role-allowed": ROLE_ALLOWED,
     "toolbar-name": TOOLBAR_NAME,
   });

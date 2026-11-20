@@ -7,7 +7,10 @@
   "aria-allowed-role": { "rules": ["role-allowed"], "level": "aa" },
   "aria-command-name": { "rules": ["name"], "level": "aa" },
   "aria-conditional-attr": { "rules": ["aria-prohibited"], "level": "aa" },
-  "aria-deprecated-role": { "rules": ["role"], "level": "aa" },
+  "aria-deprecated-role": {
+    "rules": ["role", "deprecated-aria"],
+    "level": "aa"
+  },
   "aria-dialog-name": { "rules": ["name"], "level": "aa" },
   "aria-hidden-focus": { "rules": ["hidden-focus"], "level": "aa" },
   "aria-input-field-name": { "rules": ["name"], "level": "aa" },
