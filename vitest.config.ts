@@ -85,7 +85,7 @@ const browserOptions = () => ({
 
 const config = defineConfig({
   test: {
-    maxWorkers: 2,
+    maxWorkers: Number(process.env.POMITKA_WORKERS ?? 3),
     projects: [
       {
         test: {
