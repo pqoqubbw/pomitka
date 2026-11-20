@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en-US">
+ 
+<head>
+  <title>Test Suite</title>
+</head>
+
+<body>
+
+    <!-- Specify the background style because Windows default colors are #f0f0f0 
+        instead of #efefef used by Mac / Linux
+    -->
+  <button style="background-color: #efefef;">My button!</button>
+
+<script type="text/javascript">
+        UnitTest = {
+            ruleIds: ["text_contrast_sufficient"],
+            results: [
+            {
+            "ruleId": "text_contrast_sufficient",
+            "value": [
+              "INFORMATION",
+              "PASS"
+            ],
+            "path": {
+              "dom": "/html[1]/body[1]/button[1]",
+              "aria": "/document[1]/button[1]"
+            },
+            "reasonId": "pass",
+            "message": "The contrast ratio of text with its background meets WCAG AA requirements",
+            "messageArgs": [
+              "18.26",
+              13.3333,
+              400,
+              "#000000",
+              "#efefef",
+              false,
+              false
+            ],
+            "apiArgs": [],
+            "category": "Accessibility"
+          }
+        ]
+        }
+        
+</script></body>
+
+</html>

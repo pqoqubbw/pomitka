@@ -9,6 +9,7 @@ export default defineConfig({
     "**/test/act/**",
     "**/test/axe/**",
     "**/test/gds/**",
+    "**/test/ibm/**",
     "**/test/wpt/**",
   ],
 });
