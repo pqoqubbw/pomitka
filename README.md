@@ -227,18 +227,18 @@ With `init --hook`, Claude Code and Cursor get a stop hook. When the agent is ab
 
 ## Rules
 
-53 rules across WCAG 2.2 A, AA and AAA. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
+72 rules across WCAG 2.2 A, AA and AAA. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
 
 | family | rules |
 | --- | --- |
 | contrast | `contrast`, `placeholder-contrast`, `field-boundary`, `link-in-text` |
-| names | `name`, `image-alt`, `label-in-name`, `same-frame-names` |
-| forms | `autocomplete`, `paste-blocked`, `input-navigates`, `placeholder-label`, `invalid-without-message` |
-| focus | `focus-visible`, `focus-appearance`, `focus-obscured`, `focus-escape`, `focus-lost`, `focus-navigation`, `iframe-tabindex`, `character-shortcuts`, `unreachable-scroller`, `positive-tabindex` |
-| aria | `role`, `aria-attr`, `aria-value`, `aria-required`, `aria-prohibited`, `aria-parent`, `aria-children`, `body-hidden`, `hidden-focus` |
-| structure | `nested`, `list`, `dl`, `td-headers`, `headers-without-data`, `skip-link-target`, `dup-id` |
+| names | `name`, `image-alt`, `alt-text`, `label-in-name`, `same-frame-names`, `container-name`, `toolbar-name` |
+| forms | `autocomplete`, `paste-blocked`, `input-navigates`, `placeholder-label`, `invalid-without-message`, `label-for` |
+| focus | `focus-visible`, `focus-appearance`, `focus-obscured`, `focus-escape`, `focus-lost`, `focus-navigation`, `iframe-tabindex`, `character-shortcuts`, `unreachable-scroller`, `positive-tabindex`, `server-image-map` |
+| aria | `role`, `aria-attr`, `aria-value`, `aria-required`, `aria-prohibited`, `aria-allowed`, `aria-conflict`, `aria-range`, `aria-parent`, `aria-children`, `aria-owns`, `aria-activedescendant`, `aria-keyshortcuts`, `role-allowed`, `deprecated-aria`, `empty-roledescription`, `body-hidden`, `hidden-focus` |
+| structure | `nested`, `list`, `dl`, `empty-heading`, `td-headers`, `headers-without-data`, `skip-link-target`, `dup-id`, `layout-table`, `empty-caption`, `form-group` |
 | page | `lang`, `lang-valid`, `title`, `zoom`, `reflow`, `justified-text`, `orientation-lock`, `meta-refresh` |
-| text, targets, motion, media | `spacing`, `target`, `marquee`, `reduced-motion`, `video-captions`, `autoplay-audio` |
+| text, targets, motion, media | `spacing`, `viewport-font`, `target`, `marquee`, `reduced-motion`, `video-captions`, `autoplay-audio` |
 
 The focus rules watch real keyboard use. They never send synthetic input to your page.
 
