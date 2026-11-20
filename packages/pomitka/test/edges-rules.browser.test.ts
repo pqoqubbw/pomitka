@@ -1217,6 +1217,243 @@ const VIEWPORT_FONT: readonly EdgeCase[] = [
   },
 ];
 
+const ROLE_ALLOWED: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "certain" },
+    html: '<button id="a" role="heading" aria-level="2">x</button>',
+    name: "button as heading",
+    why: "ARIA in HTML 6.1 MUST NOT; button allows no heading role in the 2021 or 2026 table",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<a id="a" href="/x" role="tab">x</a>',
+    name: "link as tab",
+    why: "ARIA in HTML 4: a[href] allows tab in both versions",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<input id="a" type="password" role="textbox" aria-label="p">',
+    name: "password as textbox",
+    why: "ARIA in HTML 4: input type=password takes no role in either version",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<input id="a" type="checkbox" role="switch" aria-label="wifi">',
+    name: "checkbox as switch",
+    why: "ARIA in HTML 4: switch allowed on input type=checkbox",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<input id="a" type="checkbox" role="button" aria-label="bold">',
+    name: "checkbox as button without aria-pressed",
+    why: "ARIA in HTML 4: button only with aria-pressed",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<input id="a" type="checkbox" role="button" aria-pressed="false" aria-label="bold">',
+    name: "checkbox as toggle button",
+    why: "ARIA in HTML 4: button allowed with aria-pressed",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<input id="a" type="search" role="combobox" aria-expanded="false" aria-label="q">',
+    name: "search input as combobox",
+    why: "disallowed by ARIA in HTML, allowed by axe and older drafts: specs disagree",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<input id="a" type="tel" role="spinbutton" aria-label="t">',
+    name: "tel input as spinbutton",
+    why: "axe aria-allowed-role passes it; ARIA in HTML says no role: disagreement",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<ul role="listbox" aria-label="l"><li id="a" role="option" aria-selected="false">x</li></ul>',
+    name: "option li in listbox",
+    why: "ARIA in HTML 4 (2026): li whose parent is not a list takes any role",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<h3 id="a" role="button" tabindex="0">Section</h3>',
+    name: "heading as accordion button",
+    why: "ARIA in HTML 4: h1-h6 allow none, presentation, tab, doc-subtitle only",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<h3 id="a" role="tab" tabindex="0">Section</h3>',
+    name: "heading as tab",
+    why: "ARIA in HTML 4: tab allowed on h1-h6",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<a id="a" href="/x" role="presentation">x</a><button id="b" role="none" disabled>x</button>',
+    name: "presentational roles on controls",
+    why: "disallowed by ARIA in HTML, but ARIA 1.2 conflict resolution ignores them on focusable elements and axe passes them on disabled ones",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<a id="a" role="button" tabindex="0">x</a>',
+    name: "anchor without href as button",
+    why: "ARIA in HTML 4: a without href takes any role",
+  },
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },
+    html: '<button id="a" role="combobox" aria-expanded="false">x</button><button id="b" role="separator">x</button><button id="c" role="slider" aria-valuenow="1">x</button><button id="d" role="gridcell">x</button>',
+    name: "button roles added in 2023",
+    why: "ARIA in HTML 4 (2026) allows combobox, separator, slider, gridcell on button",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<button id="a" role="switch checkbox" aria-checked="false">x</button>',
+    name: "fallback list with an allowed first role",
+    why: "the browser uses the first valid token, switch, which button allows",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<button id="a" role="cell row">x</button>',
+    name: "fallback list with a disallowed first role",
+    why: "browsers differ in fallback handling, so not certain",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<button id="a" role="foo">x</button>',
+    name: "invalid role",
+    why: "no valid token; the role rule reports it",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<textarea id="a" role="combobox" aria-expanded="false" aria-label="x"></textarea>',
+    name: "textarea as combobox",
+    why: "ARIA in HTML 4: textarea takes no role other than textbox",
+  },
+  {
+    expect: { "#a": "none", "#b": "certain" },
+    html: '<select id="a" role="menu" aria-label="x"><option>1</option></select><select id="b" multiple role="menu" aria-label="y"><option>1</option></select>',
+    name: "select as menu",
+    why: "ARIA in HTML 4: menu allowed on a drop-down select only; a list box select takes no other role",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<fieldset><legend id="a" role="heading" aria-level="2">x</legend></fieldset>',
+    name: "legend as heading",
+    why: "ARIA in HTML 4: legend takes no role in either version",
+  },
+  {
+    expect: { "#a": "certain", "#b": "review" },
+    html: '<dl><dt>t</dt><dd id="a" role="link">d</dd><dd id="b" role="definition">e</dd></dl>',
+    name: "dd with a role",
+    why: "ARIA in HTML 4: dd takes no role; definition was the 2021 implicit role, so drift",
+  },
+  {
+    expect: { "#a": "certain", "#b": "none" },
+    html: '<progress id="a" role="img" value="1" max="2"></progress><meter id="b" role="meter" value="1"></meter>',
+    name: "progress and meter roles",
+    why: "ARIA in HTML 4: no role other than the implicit one",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label><input id="a" type="checkbox" role="switch"> Wi-Fi</label>',
+    name: "react aria switch",
+    why: "ARIA in HTML 4: switch on checkbox (axe issue 3651 was a false positive)",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<ul role="presentation"><li id="a" role="group" aria-label="1 of 2">x</li></ul><ul><li id="b" role="presentation" aria-hidden="true">/</li></ul>',
+    name: "splide slide and hidden breadcrumb separator",
+    why: "parent is not a list role (axe issue 4910); aria-hidden elements are not exposed",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<ul><li id="a" role="option">x</li></ul>',
+    name: "li in a list with another role",
+    why: "the li row changed in 2023: 2021 allowed option, 2026 does not",
+  },
+  {
+    expect: { "#a": "review", "#b": "none" },
+    html: `<img id="a" src="${GIF}" alt="Logo" role="presentation" width="20" height="20"><img id="b" src="${GIF}" alt="" role="presentation" width="20" height="20">`,
+    name: "img roles",
+    why: "the img rows changed in 2023 and 2024: review only",
+  },
+  {
+    expect: { "#a": "review", "#b": "none" },
+    html: '<label id="a" for="f" role="presentation">Name</label><input id="f"><label id="b" role="heading" aria-level="2">Loose</label>',
+    name: "associated and loose label",
+    why: "label row changed in 2025; an unassociated label takes any role",
+  },
+  {
+    expect: { "#a": "review", "#b": "none" },
+    html: '<details><summary id="a" role="button">More</summary><summary id="b" role="tab">Second</summary><p>x</p></details>',
+    name: "summary roles",
+    why: "summary row changed in 2023 and 2025; a second summary takes any role",
+  },
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "none" },
+    html: '<table role="grid" aria-label="g"><tr id="a" role="row"><th id="b" role="columnheader">h</th><td id="c" role="gridcell">c</td></tr></table>',
+    name: "react aria table as grid",
+    why: "ARIA in HTML 4: row, columnheader, gridcell allowed in a grid table",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<table role="table" aria-label="t"><tr><td id="a" role="button">c</td></tr></table>',
+    name: "cell with another role in a role table",
+    why: "td row changed between versions",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table><tr><td id="a" role="button">c</td></tr></table>',
+    name: "cell role in a plain table",
+    why: "ARIA in HTML 4: any role when the table has no explicit table role",
+  },
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "review" },
+    html: '<header id="a" role="banner">x</header><footer id="b" role="contentinfo">y</footer><section id="c" role="list">z</section>',
+    name: "sectioning roles",
+    why: "banner and contentinfo allowed; section row drifted, so review",
+  },
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "none" },
+    html: '<nav id="a" role="navigation" aria-label="n">x</nav><main id="b" role="main">y</main><ul id="c" role="list"><li>z</li></ul>',
+    name: "redundant roles",
+    why: "implicit roles are NOT RECOMMENDED, not disallowed",
+  },
+  {
+    expect: { "#a": "certain", "#b": "none" },
+    html: '<ul id="a" role="navigation"><li>x</li></ul><ul id="b" role="menu"><li role="menuitem">y</li></ul>',
+    name: "list roles",
+    why: "ARIA in HTML 4: ul allows menu but not navigation in either version",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<button id="a" role="heading" aria-level="2" hidden>x</button>',
+    name: "hidden button",
+    why: "not rendered, no impact",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<x-card id="a" role="heading" aria-level="2">x</x-card>',
+    name: "custom element",
+    why: "ARIA in HTML 4: autonomous custom elements take any role",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<button id="a" role="doc-chapter">x</button>',
+    name: "dpub role on button",
+    why: "dpub module roles: review only",
+  },
+  {
+    expect: { "#host >>> #a": "review" },
+    html: '<div id="host"><template shadowrootmode="open"><button id="a" role="heading" aria-level="2">x</button></template></div>',
+    name: "inside a shadow root",
+    why: "third-party internals: the engine lowers certain to review in shadow roots",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<input id="a" type="date" role="combobox" aria-expanded="false" aria-label="d">',
+    name: "date input as combobox",
+    why: "ARIA in HTML 4: date inputs take no role in either version",
+  },
+];
+
 describe("ibm traps", () => {
   edgeSuite("ibm-traps", IBM_TRAPS);
 });
@@ -1230,6 +1467,7 @@ describe("new rule edges", () => {
     "aria-owns": ARIA_OWNS,
     "aria-range": ARIA_RANGE,
     "empty-heading": EMPTY_HEADING,
+    "role-allowed": ROLE_ALLOWED,
   });
 });
 

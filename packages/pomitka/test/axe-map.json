@@ -4,6 +4,7 @@
     "rules": ["aria-allowed", "aria-prohibited"],
     "level": "aa"
   },
+  "aria-allowed-role": { "rules": ["role-allowed"], "level": "aa" },
   "aria-command-name": { "rules": ["name"], "level": "aa" },
   "aria-conditional-attr": { "rules": ["aria-prohibited"], "level": "aa" },
   "aria-deprecated-role": { "rules": ["role"], "level": "aa" },

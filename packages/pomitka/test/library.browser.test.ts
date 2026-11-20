@@ -386,6 +386,42 @@ const LIBRARY: readonly (readonly [string, string])[] = [
     "aria-actions",
     '<div role="grid" aria-label="Files"><div role="row" aria-actions="del"><div role="gridcell">Report</div></div></div><button id="del">Delete</button>',
   ],
+  [
+    "splide slides",
+    '<section aria-label="Slides" aria-roledescription="carousel"><div style="overflow:hidden"><ul role="presentation" style="display:flex;list-style:none"><li role="group" aria-roledescription="slide" aria-label="1 of 2" style="min-width:100%">One</li><li role="group" aria-roledescription="slide" aria-label="2 of 2" style="min-width:100%">Two</li></ul></div><ul role="tablist" aria-label="Select a slide"><li role="presentation"><button role="tab" aria-selected="true" aria-label="Go to slide 1" style="width:24px;height:24px"></button></li></ul></section>',
+  ],
+  [
+    "chakra switch",
+    '<label style="display:inline-flex"><input type="checkbox" role="switch" class="sr-only" checked><span aria-hidden="true" style="display:inline-block;width:34px;height:20px;background:#3182ce"></span><span>Email alerts</span></label>',
+  ],
+  [
+    "ant menu",
+    '<ul role="menu" tabindex="0" data-menu-list="true" style="list-style:none"><li role="menuitem" tabindex="-1" style="padding:8px 16px">Navigation One</li><li role="menuitem" tabindex="-1" style="padding:8px 16px">Navigation Two</li></ul>',
+  ],
+  [
+    "ant select",
+    '<label for="as">City</label><div style="display:inline-flex"><span><input type="search" id="as" autocomplete="off" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-owns="as_list" aria-autocomplete="list" aria-controls="as_list" readonly unselectable="on" value=""></span><span>Lucy</span></div>',
+  ],
+  [
+    "ant tabs",
+    '<div role="tablist" aria-orientation="horizontal"><div data-node-key="1"><div role="tab" aria-selected="true" aria-controls="t-panel-1" id="t-tab-1" tabindex="0" style="padding:12px 0">Tab 1</div></div></div><div role="tabpanel" tabindex="0" aria-hidden="false" aria-labelledby="t-tab-1" id="t-panel-1">Content</div>',
+  ],
+  [
+    "mui autocomplete list",
+    '<ul role="listbox" id="ac-listbox" aria-labelledby="ac-label" style="list-style:none"><li id="ac-label">Movies</li><li tabindex="-1" role="option" id="ac-option-0" aria-disabled="false" aria-selected="false" style="padding:6px 16px">The Godfather</li></ul>',
+  ],
+  [
+    "react aria table",
+    '<table role="grid" aria-label="Files" tabindex="0" aria-rowcount="2"><thead role="rowgroup"><tr role="row" aria-rowindex="1"><th role="columnheader" tabindex="-1" aria-colindex="1">Name</th></tr></thead><tbody role="rowgroup"><tr role="row" tabindex="-1" aria-rowindex="2"><td role="rowheader" tabindex="-1" aria-colindex="1">Games</td></tr></tbody></table>',
+  ],
+  [
+    "bootstrap nav tabs",
+    '<ul class="nav nav-tabs" role="tablist" style="list-style:none;display:flex"><li class="nav-item" role="presentation"><button class="nav-link active" id="home-tab" type="button" role="tab" aria-controls="home" aria-selected="true">Home</button></li></ul><div id="home" role="tabpanel" aria-labelledby="home-tab">Home body</div>',
+  ],
+  [
+    "headless disclosure",
+    '<h3><button id="headlessui-disclosure-button-:r1:" type="button" aria-expanded="false" data-headlessui-state="">What is your refund policy?</button></h3>',
+  ],
 ];
 
 const certainIn = async (html: string): Promise<string[]> => {

@@ -58,6 +58,7 @@ import { reflow } from "./reflow";
 import { requiredParent } from "./required-parent";
 import { role } from "./role";
 import { serverImageMap } from "./server-image-map";
+import { roleAllowed } from "./role-allowed";
 import { skipLink } from "./skip-link";
 import { target } from "./target";
 import { tdHeaders } from "./td-headers";
@@ -96,6 +97,7 @@ const RULES: readonly Rule[] = [
   unreachableScroller,
   positiveTabindex,
   role,
+  roleAllowed,
   ariaAttr,
   ariaValue,
   ariaRequired,
