@@ -56,6 +56,10 @@ const check = (el: Element): Finding | null => {
     last = node;
 
     if (isTransparent(node)) {
+      if (isOwned(node)) {
+        return null;
+      }
+
       continue;
     }
 

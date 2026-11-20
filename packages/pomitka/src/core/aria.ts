@@ -638,7 +638,7 @@ const isValidValue = (spec: AttrSpec, raw: string): boolean => {
     }
 
     case "int": {
-      return /^-?\d+$/u.test(value);
+      return /^[-+]?\d+$/u.test(value);
     }
 
     case "number": {

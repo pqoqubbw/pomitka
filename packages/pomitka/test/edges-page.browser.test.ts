@@ -7,6 +7,7 @@ import type { EdgeCase, Outcome } from "./edges";
 type LangState = {
   slug: string;
   value: string | null;
+  xml?: string;
   outcome: Outcome;
   why: string;
 };
@@ -23,6 +24,20 @@ const pair = (style: string, tag = "button"): string =>
   `<div style="${ROW}"><${tag} id="a" style="${style}"></${tag}><${tag} id="b" style="${style}"></${tag}></div>`;
 
 const LANG_STATES: readonly LangState[] = [
+  {
+    outcome: "certain",
+    slug: "xml-mismatch",
+    value: "en",
+    why: "ACT 5b7ae0 failed example: lang and xml:lang name different languages",
+    xml: "fr",
+  },
+  {
+    outcome: "none",
+    slug: "xml-same-primary",
+    value: "en-US",
+    why: "ACT 5b7ae0 passed example: same primary subtag, case-insensitive",
+    xml: "EN-gb",
+  },
   {
     outcome: "certain",
     slug: "missing",
@@ -1642,9 +1657,15 @@ describe.each(LANG_STATES)("page lang $slug", (state) => {
     } else {
       document.documentElement.setAttribute("lang", state.value);
     }
+
+    if (state.xml !== undefined) {
+      document.documentElement.setAttribute("xml:lang", state.xml);
+    }
   });
 
   afterAll(() => {
+    document.documentElement.removeAttribute("xml:lang");
+
     if (original === null) {
       document.documentElement.removeAttribute("lang");
     } else {

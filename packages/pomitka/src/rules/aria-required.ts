@@ -31,6 +31,10 @@ const softReason = (
   role: string,
   missing: string[]
 ): string | null => {
+  if (el.localName.includes("-")) {
+    return "a custom element can set this through ElementInternals, which pages cannot read";
+  }
+
   if (SOFT_REQUIRED.has(role)) {
     return "assistive tech falls back to a default value";
   }
