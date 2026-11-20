@@ -1,32 +1,43 @@
 import { DOC } from "../core/doc";
-import { attrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Rule } from "../types";
+import { attrOf, parentOf } from "../core/el";
+import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "body-hidden";
 
-const check = (el: Element): Finding | null =>
-  el === DOC.body(el.ownerDocument) &&
-  attrOf(el, "aria-hidden")?.trim().toLowerCase() === "true"
-    ? {
-        reason:
-          "current browsers ignore aria-hidden on body, but older safari and firefox versions hide the whole page",
-        rule: RULE_ID,
-        tier: "review",
-      }
+const isHiddenTrue = (el: Element | null): boolean =>
+  el !== null && attrOf(el, "aria-hidden")?.trim().toLowerCase() === "true";
+
+const check = (el: Element): Finding | null => {
+  if (el !== DOC.body(el.ownerDocument)) {
+    return null;
+  }
+
+  if (isHiddenTrue(el)) {
+    return { data: { on: "body" }, rule: RULE_ID, tier: "certain" };
+  }
+
+  const html = parentOf(el);
+
+  return html?.localName === "html" && isHiddenTrue(html)
+    ? { data: { on: "html" }, rule: RULE_ID, tier: "certain" }
     : null;
+};
 
-const headline = (): string => "body has aria-hidden=true";
+const onOf = (issue: Issue): string => String(issue.data?.on ?? "body");
 
-const value = (): string => "hidden body";
+const headline = (issue: Issue): string =>
+  `${onOf(issue)} has aria-hidden=true`;
 
-const fix = (): Fix => ({
-  text: "remove aria-hidden from body. to hide the page behind a dialog, use inert or aria-hidden on the app root instead",
+const value = (issue: Issue): string => `hidden ${onOf(issue)}`;
+
+const fix = (issue: Issue): Fix => ({
+  text: `remove aria-hidden from ${onOf(issue)}. to hide the page behind a dialog, use inert or aria-hidden on the app root instead`,
 });
 
-const evidence = (): Evidence => ({
+const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
   pairs: [
-    ["found", '<body aria-hidden="true">'],
+    ["found", `<${onOf(issue)} aria-hidden="true">`],
     ["effect", "the whole page may be hidden from screen readers"],
   ],
 });
@@ -39,7 +50,7 @@ const bodyHidden: Rule = {
   meta: {
     family: "aria",
     gate: { tags: ["body"] },
-    help: "aria-hidden on body is not allowed. browsers that still honour it hide every element on the page from screen readers.",
+    help: "aria in html does not allow aria-hidden on body or html. browsers that honour it hide every element on the page from screen readers.",
     id: RULE_ID,
     inputs: "dom",
     label: "hidden body",

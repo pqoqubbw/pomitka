@@ -292,13 +292,13 @@ describe("structure rules, batch 2", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("sends aria-hidden on body to review", async () => {
+  it("flags aria-hidden on body as certain", async () => {
     document.body.innerHTML = "<section><p>page</p></section>";
     document.body.setAttribute("aria-hidden", "TRUE");
     engine = await audit("aa", [bodyHidden]);
 
     expect(keysOf(engine, document.body)).toStrictEqual([
-      "body-hidden::review",
+      "body-hidden::certain",
     ]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);

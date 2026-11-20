@@ -2213,11 +2213,11 @@ const BODY_VALUES: readonly [string, string, Outcome, string][] = [
   [
     "true",
     "true",
-    "review",
-    "ARIA 1.2 aria-hidden: body must not be hidden; rule defers",
+    "certain",
+    "ARIA in HTML body row: authors MUST NOT specify aria-hidden=true on body",
   ],
-  ["upper", "TRUE", "review", "token case-insensitive"],
-  ["padded", " true ", "review", "ARIA 1.2: values are trimmed"],
+  ["upper", "TRUE", "certain", "token case-insensitive"],
+  ["padded", " true ", "certain", "ARIA 1.2: values are trimmed"],
   ["false", "false", "none", "not hidden"],
   ["empty", "", "none", "empty is not set"],
 ];
@@ -2233,5 +2233,36 @@ describe.each(BODY_VALUES)("body hidden %s", (slug, value, outcome, why) => {
 
   edgeSuite(`names-body-${slug}`, {
     "body-hidden": [bodyCase(value, outcome, why)],
+  });
+});
+
+const HTML_VALUES: readonly [string, string, Outcome, string][] = [
+  [
+    "true",
+    "true",
+    "certain",
+    "ARIA in HTML html row: no aria-* attributes, so aria-hidden=true is not allowed",
+  ],
+  ["false", "false", "none", "not hidden; other aria on html is out of scope"],
+];
+
+describe.each(HTML_VALUES)("html hidden %s", (slug, value, outcome, why) => {
+  beforeAll(() => {
+    document.documentElement.setAttribute("aria-hidden", value);
+  });
+
+  afterAll(() => {
+    document.documentElement.removeAttribute("aria-hidden");
+  });
+
+  edgeSuite(`names-html-${slug}`, {
+    "body-hidden": [
+      edge(
+        `html aria-hidden=${value}`,
+        '<main id="a">x</main>',
+        { "#a": "none", body: outcome },
+        why
+      ),
+    ],
   });
 });
