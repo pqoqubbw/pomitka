@@ -65,6 +65,12 @@ const ALT_QUALITY: readonly EdgeCase[] = [
     why: "the second image repeats the name",
   },
   {
+    expect: { "#a": "none", "#b": "review", "#c": "none", "#d": "none" },
+    html: `<a href="/p/2">Mug ${img('id="a" alt="star"')}${img('id="b" alt="star"')}${img('id="c" alt="star"')}${img('id="d" alt="star"')}</a>`,
+    name: "row of stars",
+    why: "one finding per link, on the first repeat",
+  },
+  {
     expect: { "#a": "none", "#b": "review" },
     html: `<figure>${img('id="a" alt="Chart of sales"')}${img('id="b" alt="chart of sales."')}<figcaption>Sales</figcaption></figure>`,
     name: "same alt twice in one figure",

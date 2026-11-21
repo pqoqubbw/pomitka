@@ -69,13 +69,19 @@ const letters = (text: string): number => text.match(LETTERS)?.length ?? 0;
 const shown = (el: Element): boolean => !isAriaHidden(el) && isRendered(el);
 
 const twinOf = (el: Element, group: Element, alt: string): Element | null => {
+  let twin: Element | null = null;
+
   for (const other of group.querySelectorAll("img[alt]")) {
     if (other === el) {
-      return null;
+      return twin;
     }
 
     if (normalize(attrOf(other, "alt") ?? "") === alt && shown(other)) {
-      return other;
+      if (twin !== null) {
+        return null;
+      }
+
+      twin = other;
     }
   }
 
