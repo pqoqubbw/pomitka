@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import type { WcagVersion } from "../core/wcag";
 import type { Hiding, Probe as GuardProbe } from "../report/guard";
 import { hash } from "../report/json";
 import type { IssueJson, Report } from "../report/json";
@@ -31,6 +32,7 @@ type Run = {
 
 type AuditOptions = {
   level: Level;
+  wcag?: WcagVersion;
   scheme: Scheme;
   label: (url: string) => string;
   probes?: ReadonlyMap<string, GuardProbe[]>;
@@ -209,7 +211,7 @@ const isProbe = (value: unknown): value is Probe =>
 
 type Scripts = { page: string; chain: string };
 
-const scriptOf = (level: Level): Scripts => {
+const scriptOf = (level: Level, wcag: WcagVersion = "2.2"): Scripts => {
   let source = "";
   let chain = "";
 
@@ -229,7 +231,7 @@ const scriptOf = (level: Level): Scripts => {
 
   return {
     chain,
-    page: `globalThis.__POMITKA__ = ${JSON.stringify({ level })};\n${source}`,
+    page: `globalThis.__POMITKA__ = ${JSON.stringify({ level, wcag })};\n${source}`,
   };
 };
 
@@ -1291,7 +1293,7 @@ const auditAll = async (
   urls: readonly string[],
   options: AuditOptions
 ): Promise<Run[]> => {
-  const base = scriptOf(options.level);
+  const base = scriptOf(options.level, options.wcag);
   const scripts = {
     ...base,
     page: `${storageScript(options.auth)}${base.page}`,

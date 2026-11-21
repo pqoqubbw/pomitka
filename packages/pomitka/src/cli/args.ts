@@ -1,3 +1,4 @@
+import type { WcagVersion } from "../core/wcag";
 import type { Level } from "./config";
 import type { Failure } from "./failure";
 import { commandOf, flagOf, FORMATS, GLOBAL_FLAGS } from "./meta";
@@ -8,6 +9,7 @@ type Scheme = "light" | "dark";
 
 type Shared = {
   level?: Level;
+  wcag?: WcagVersion;
   json: boolean;
   format?: Format;
   all: boolean;
@@ -142,6 +144,8 @@ const setValue = (
 
   if (name === "--level" && (value === "aa" || value === "aaa")) {
     options.level = value;
+  } else if (name === "--wcag") {
+    options.wcag = value === "2.1" ? "2.1" : "2.2";
   } else if (name === "--scheme" && (value === "light" || value === "dark")) {
     options.scheme = value;
   } else if (name === "--format" && isFormat(value)) {
@@ -244,6 +248,7 @@ const sharedOf = (options: Options): Shared => ({
   json: options.json,
   limit: options.limit,
   ...(options.level === undefined ? {} : { level: options.level }),
+  ...(options.wcag === undefined ? {} : { wcag: options.wcag }),
   ...(options.format === undefined ? {} : { format: options.format }),
   ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
   ...(options.storageState === undefined

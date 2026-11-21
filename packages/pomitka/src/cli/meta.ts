@@ -27,6 +27,8 @@ type Command = {
 
 const LEVELS = ["aa", "aaa"] as const;
 
+const WCAG_VERSIONS = ["2.2", "2.1"] as const;
+
 const SCHEMES = ["light", "dark"] as const;
 
 const FORMATS = ["text", "json", "github"] as const;
@@ -37,6 +39,12 @@ const FLAGS: readonly Flag[] = [
     help: "wcag level (default aa)",
     name: "--level",
     value: "aa|aaa",
+  },
+  {
+    choices: WCAG_VERSIONS,
+    help: "wcag version (default 2.2)",
+    name: "--wcag",
+    value: "2.2|2.1",
   },
   { help: "print one json document", name: "--json" },
   {
@@ -111,6 +119,7 @@ const COMMANDS: readonly Command[] = [
     ],
     flags: [
       "--level",
+      "--wcag",
       "--all",
       "--limit",
       "--scheme",
@@ -134,6 +143,7 @@ const COMMANDS: readonly Command[] = [
       "--against",
       "--storage-state",
       "--level",
+      "--wcag",
       "--all",
       "--limit",
       "--scheme",

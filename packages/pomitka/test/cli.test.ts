@@ -139,6 +139,8 @@ describe(parseArgs, () => {
         "--limit=0",
         "--scheme",
         "dark",
+        "--wcag",
+        "2.1",
       ])
     ).toStrictEqual({
       all: true,
@@ -148,6 +150,7 @@ describe(parseArgs, () => {
       limit: 0,
       scheme: "dark",
       urls: ["localhost:3000"],
+      wcag: "2.1",
     });
   });
 

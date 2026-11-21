@@ -471,6 +471,7 @@ const runCheck = async (
     auth,
     label: view.label,
     level,
+    ...(parsed.wcag === undefined ? {} : { wcag: parsed.wcag }),
     phase: tracker(output, view.label, "checking"),
     probes: probesOf(prior),
     scheme,
@@ -620,7 +621,14 @@ const runVerify = async (
     },
     root
   );
-  const base = { auth, label: view.label, level, scheme };
+  const wcag = parsed.wcag ?? before[0]?.wcag;
+  const base = {
+    auth,
+    label: view.label,
+    level,
+    scheme,
+    ...(wcag === undefined ? {} : { wcag }),
+  };
   const pair = await withBrowser(
     output,
     async (cdp) => {
