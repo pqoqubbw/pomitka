@@ -321,9 +321,32 @@ describe("names, labels, links, frames and orientation", () => {
     const nine = document.querySelector('img[usemap="#m9"]');
 
     expect(
-      [...engine.issues.values()].find((issue) => issue.el === nine)?.data
-        ?.areas
-    ).toBe(2);
+      [...engine.issues.values()]
+        .filter((issue) => issue.el === nine)
+        .map((issue) => issue.data?.href)
+    ).toStrictEqual(["/a", "/b"]);
+  });
+
+  it("gives every unnamed area of the paulgraham menu map its own finding", async () => {
+    const areas = Array.from(
+      { length: 17 },
+      (_, index) =>
+        `<area shape="rect" coords="0,${index * 20},69,${index * 20 + 20}" href="page-${index}.html">`
+    ).join("");
+
+    document.body.innerHTML = `<img ${IMAGE} width="69" height="357" usemap="#nav" ismap><map name="nav">${areas}<area shape="rect" coords="0,340,69,357" href="last.html" alt="Last"></map>`;
+    engine = await audit("aa", [name]);
+
+    const img = document.querySelector('img[usemap="#nav"]');
+    const found = [...engine.issues.values()].filter(
+      (issue) => issue.el === img && issue.rule === "name"
+    );
+
+    expect(found.map((issue) => issue.tier)).toStrictEqual(
+      Array.from({ length: 17 }, () => "certain")
+    );
+
+    expect(new Set(found.map((issue) => issue.data?.href)).size).toBe(17);
   });
 
   it("checks svg graphics roles", async () => {

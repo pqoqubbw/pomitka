@@ -243,7 +243,7 @@ const areaNamed = (area: Element, areas: readonly Element[]): boolean => {
   );
 };
 
-const imageMapCheck = (img: Element): Finding | null => {
+const imageMapCheck = (img: Element): Finding[] | null => {
   const map = mapOf(img);
 
   if (
@@ -264,28 +264,27 @@ const imageMapCheck = (img: Element): Finding | null => {
   }
 
   const areas = [...map.querySelectorAll("area[href]")];
-  const unnamed = areas.filter(
-    (area) => !isAriaHidden(area) && !areaNamed(area, areas)
-  );
-  const [first] = unnamed;
+  const findings: Finding[] = [];
 
-  if (first === undefined) {
-    return null;
+  for (const [index, area] of areas.entries()) {
+    if (!isAriaHidden(area) && !areaNamed(area, areas)) {
+      findings.push({
+        data: {
+          area: describe(area),
+          attribute: `area ${index + 1} of ${areas.length}`,
+          href: attrOf(area, "href") ?? "",
+          role: "image map area",
+        },
+        rule: "name",
+        tier: "certain",
+      });
+    }
   }
 
-  return {
-    data: {
-      area: describe(first),
-      areas: unnamed.length,
-      href: attrOf(first, "href") ?? "",
-      role: "image map area",
-    },
-    rule: "name",
-    tier: "certain",
-  };
+  return findings.length === 0 ? null : findings;
 };
 
-const check = (el: Element): Finding | null => {
+const check = (el: Element): Finding | Finding[] | null => {
   if (el.localName === "img" && hasAttrOf(el, "usemap")) {
     return imageMapCheck(el);
   }
@@ -364,17 +363,8 @@ const check = (el: Element): Finding | null => {
   return { data: { role }, rule: "name", tier: "certain" };
 };
 
-const areaCount = (issue: Issue): number => Number(issue.data?.areas ?? 0);
-
-const headline = (issue: Issue): string => {
-  const count = areaCount(issue);
-
-  if (count > 1) {
-    return `${count} image map areas have no accessible name`;
-  }
-
-  return `${issue.data?.role} has no accessible name`;
-};
+const headline = (issue: Issue): string =>
+  `${issue.data?.role} has no accessible name`;
 
 const value = (): string => "no name";
 
@@ -395,7 +385,7 @@ const fix = (issue: Issue): Fix => {
   if (role === "image map area") {
     return {
       code: 'alt="…"',
-      text: "describe where each area leads in its alt",
+      text: "describe where the area leads in its alt",
     };
   }
 
@@ -409,7 +399,7 @@ const evidence = (issue: Issue): Evidence => {
       pairs: [
         ["area", String(issue.data.area)],
         ["href", String(issue.data.href)],
-        ["unnamed", String(areaCount(issue))],
+        ["which", String(issue.data.attribute)],
         ["image", describe(issue.el)],
       ],
     };
