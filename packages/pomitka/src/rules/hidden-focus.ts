@@ -6,8 +6,9 @@ import {
   isAriaHidden,
   isFocusable,
   isInert,
+  isRendered,
 } from "../core/dom";
-import { attrOf, matchesOf } from "../core/el";
+import { matchesOf } from "../core/el";
 import { epochMemo, indexIn } from "../core/epoch";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -44,12 +45,6 @@ const openModals = (): readonly Element[] =>
     )
   );
 
-const behindAriaModal = (el: Element): boolean =>
-  openModals().some((modal) => !modal.contains(el));
-
-const isModal = (el: Element): boolean =>
-  attrOf(el, "aria-modal")?.trim().toLowerCase() === "true";
-
 const hiddenBehind = (modal: Element): readonly Element[] =>
   indexIn("hidden-focus:behind", modal, () =>
     [...DOC.querySelectorAll(document, FOCUSABLE)].filter(
@@ -58,39 +53,39 @@ const hiddenBehind = (modal: Element): readonly Element[] =>
         isAriaHidden(el) &&
         isFocusable(el) &&
         !isInert(el) &&
-        !behindModal(el)
+        !behindModal(el) &&
+        isRendered(el)
     )
   );
 
-const modalCheck = (modal: Element): Finding | null => {
-  if (!modal.checkVisibility() || isAriaHidden(modal)) {
-    return null;
+const modalFinding = (el: Element): Finding | null | undefined => {
+  const modal = openModals().find((open) => !open.contains(el));
+
+  if (modal === undefined) {
+    return undefined;
   }
 
   const behind = hiddenBehind(modal);
-  const [first] = behind;
 
-  return first === undefined
-    ? null
-    : {
-        data: { count: behind.length, first: describe(first) },
+  return behind[0] === el
+    ? {
+        data: { count: behind.length, dialog: describe(modal) },
         reason: MODAL_REASON,
         rule: "hidden-focus",
         tier: "review",
-      };
+      }
+    : null;
 };
 
 const check = (el: Element): Finding | null => {
-  if (isModal(el)) {
-    return modalCheck(el);
-  }
-
   if (!isAriaHidden(el) || !isFocusable(el) || isInert(el) || behindModal(el)) {
     return null;
   }
 
-  if (behindAriaModal(el)) {
-    return null;
+  const modal = modalFinding(el);
+
+  if (modal !== undefined) {
+    return modal;
   }
 
   return isGuard(el)
@@ -105,7 +100,7 @@ const check = (el: Element): Finding | null => {
 const headline = (issue: Issue): string =>
   issue.data?.count === undefined
     ? "focusable element is hidden from assistive tech"
-    : `${issue.data.count} focusable elements behind this dialog are hidden from assistive tech`;
+    : `${issue.data.count} focusable elements behind an open dialog are hidden from assistive tech`;
 
 const evidence = (issue: Issue): Evidence =>
   issue.data?.count === undefined
@@ -116,9 +111,9 @@ const evidence = (issue: Issue): Evidence =>
     : {
         kind: "pairs",
         pairs: [
-          ["dialog", describe(issue.el)],
+          ["dialog", String(issue.data.dialog)],
           ["hidden and focusable", String(issue.data.count)],
-          ["first", String(issue.data.first)],
+          ["first", describe(issue.el)],
         ],
       };
 
@@ -135,7 +130,7 @@ const hiddenFocus: Rule = {
   meta: {
     family: "aria",
     gate: {
-      attrs: ["tabindex", "contenteditable", "aria-modal"],
+      attrs: ["tabindex", "contenteditable"],
       tags: [
         "a",
         "area",

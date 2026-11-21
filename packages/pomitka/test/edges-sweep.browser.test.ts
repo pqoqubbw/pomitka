@@ -385,11 +385,11 @@ const HIDDEN_FOCUS: EdgeCase[] = [
     "sweep rakuten: many controls behind an open aria-modal dialog",
     `<div id="d" role="dialog" aria-modal="true" aria-label="Sign in"><button>Close</button></div><div aria-hidden="true">${'<a href="/x">x</a><button>b</button>'.repeat(20)}</div>`,
     {
-      "#d": "review",
-      "div[aria-hidden] a": "none",
+      "#d": "none",
+      "div[aria-hidden] a": "review",
       "div[aria-hidden] button": "none",
     },
-    "one review on the dialog, with the count in its evidence"
+    "one review on the first focusable element behind the dialog, with the count in its evidence"
   ),
   edge(
     "closed aria-modal dialog",

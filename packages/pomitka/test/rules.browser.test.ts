@@ -212,10 +212,10 @@ describe("pomitka", () => {
   });
 
   describe("modal dialogs", () => {
-    it("sends focusable content behind an aria-modal dialog to one review on the dialog", async () => {
+    it("sends focusable content behind an aria-modal dialog to one review on the first of them", async () => {
       document.body.innerHTML = `
-        <section><div aria-hidden="true"><button>x</button><a href="#y">y</a></div></section>
-        <div role="dialog" aria-modal="true" aria-label="dialog" data-expect="hidden-focus:review"><button>ok</button></div>
+        <section><div aria-hidden="true"><button data-expect="hidden-focus:review">x</button><a href="#y">y</a></div></section>
+        <div role="dialog" aria-modal="true" aria-label="dialog"><button>ok</button></div>
       `;
 
       engine = await audit("aa", CORE);

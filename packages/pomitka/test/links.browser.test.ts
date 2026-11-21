@@ -6,6 +6,7 @@ import { ariaActivedescendant } from "../src/rules/aria-activedescendant";
 import { ariaChildren } from "../src/rules/aria-children";
 import { ariaOwns } from "../src/rules/aria-owns";
 import { ariaRef } from "../src/rules/aria-ref";
+import { hiddenFocus } from "../src/rules/hidden-focus";
 import { requiredParent } from "../src/rules/required-parent";
 import type { Rule } from "../src/types";
 
@@ -223,5 +224,26 @@ describe("live id links", () => {
     });
 
     expect(tierOf(instance, "#t", "aria-ref")).toBe("none");
+  });
+
+  it("puts the one modal review on the first element once the page behind gets hidden", async () => {
+    const instance = await make(
+      '<div role="dialog" aria-modal="true" aria-label="Sign in"><button>Close</button></div><main id="page"><a id="first" href="/a">a</a><button id="late">b</button></main>',
+      [hiddenFocus]
+    );
+
+    expect(tierOf(instance, "#first", "hidden-focus")).toBe("none");
+
+    await after(instance, () => {
+      element("#page").setAttribute("aria-hidden", "true");
+    });
+
+    expect(tierOf(instance, "#first", "hidden-focus")).toBe("review");
+    expect(tierOf(instance, "#late", "hidden-focus")).toBe("none");
+
+    expect(
+      instance.issues().find((issue) => issue.rule === "hidden-focus")?.data
+        ?.count
+    ).toBe(2);
   });
 });
