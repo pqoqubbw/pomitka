@@ -3,8 +3,14 @@ import { describe } from "vitest";
 import { edgeSuite } from "./edges";
 import type { EdgeCase } from "./edges";
 
+const RU =
+  "Мы делаем удобные инструменты для команд, которые проверяют доступность своих сайтов каждый день";
+
 const EN =
   "We build tools for teams who check the accessibility of their sites every single day";
+
+const JA =
+  "私たちは毎日サイトのアクセシビリティを確認するチームのためにツールを作っています";
 
 const navs = (count: number): string => {
   const list = (prefix: string): string =>
@@ -340,10 +346,86 @@ const TH_SCOPE: readonly EdgeCase[] = [
   },
 ];
 
+const LANG_SCRIPT: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: `<p id="a" lang="en">${RU}</p>`,
+    name: "english tag on russian text",
+    why: "Cyrillic under lang=en",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<p id="a" lang="ru">${RU}</p>`,
+    name: "russian tag on russian text",
+    why: "matches",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<p id="a" lang="en">Привет, мир</p>',
+    name: "short text",
+    why: "below the letter threshold",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<p id="a" lang="en">${EN} ${RU}</p>`,
+    name: "mixed text",
+    why: "below the share threshold",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: `<div id="a" lang="en"><span id="b" lang="ru">${RU}</span> ${EN}</div>`,
+    name: "nested lang",
+    why: "the inner lang covers its own text",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<p id="a" lang="en-US">${JA}</p>`,
+    name: "japanese under en-US",
+    why: "Han and kana under lang=en",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<p id="a" lang="ja">${JA}</p>`,
+    name: "japanese under ja",
+    why: "matches",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<p id="a" lang="sr-Latn">${RU}</p>`,
+    name: "script subtag",
+    why: "Latn subtag expects Latin",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<p id="a" lang="sr">${RU}</p>`,
+    name: "serbian either script",
+    why: "Serbian is written in both",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<p id="a" lang="tlh">${RU}</p>`,
+    name: "unknown language",
+    why: "no expectation",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" lang="en"><pre>${RU}</pre><p>${EN}</p></div>`,
+    name: "code is skipped",
+    why: "pre and code are not prose",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<nav id="a" lang="en"><a lang="ru" href="/ru">Русский</a> <a lang="uk" href="/uk">Українська</a> <a href="/en">English</a></nav>`,
+    name: "language picker",
+    why: "each option carries its own lang",
+  },
+];
+
 describe("phase 2 review rules", () => {
   edgeSuite("review-2", {
     bypass: BYPASS,
     "heading-order": HEADING_ORDER,
+    "lang-script": LANG_SCRIPT,
     "link-purpose": LINK_PURPOSE,
     "same-name-links": SAME_NAME,
     "th-scope": TH_SCOPE,

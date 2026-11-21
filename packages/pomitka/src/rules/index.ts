@@ -45,6 +45,7 @@ import { justifiedText } from "./justified-text";
 import { labelFor } from "./label-for";
 import { labelInName } from "./label-in-name";
 import { lang } from "./lang";
+import { langScript } from "./lang-script";
 import { langValid } from "./lang-valid";
 import { layoutTable } from "./layout-table";
 import { linkInText } from "./link-in-text";
@@ -149,6 +150,7 @@ const RULES: readonly Rule[] = [
   dupId,
   lang,
   langValid,
+  langScript,
   title,
   zoom,
   reflow,

@@ -13,6 +13,7 @@ const STATIC = RULES.filter(
 const QUIET = new Set([
   "bypass",
   "heading-order",
+  "lang-script",
   "link-purpose",
   "same-name-links",
   "th-scope",
