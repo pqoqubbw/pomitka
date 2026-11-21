@@ -30,6 +30,7 @@ import { contrast } from "./contrast";
 import { deprecatedAria } from "./deprecated-aria";
 import { dialogFocus } from "./dialog-focus";
 import { dl } from "./dl";
+import { dragging } from "./dragging";
 import { dupId } from "./dup-id";
 import { emptyCaption } from "./empty-caption";
 import { emptyHeading } from "./empty-heading";
@@ -132,6 +133,7 @@ const RULES: readonly Rule[] = [
   errorIdentification,
   requiredMarker,
   target,
+  dragging,
   focusVisible,
   focusAppearance,
   focusObscured,
