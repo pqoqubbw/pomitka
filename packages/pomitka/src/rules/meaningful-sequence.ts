@@ -20,7 +20,7 @@ type Grouping = CSSRule & { cssRules: CSSRuleList };
 
 type Cached = { length: number; selectors: string[] };
 
-type Item = { el: Element; rect: DOMRect; letters: number; focus: boolean };
+type Item = { el: Element; rect: DOMRect; letters: number };
 
 const RULE_ID = "meaningful-sequence";
 
@@ -47,13 +47,11 @@ const OUT_OF_FLOW = new Set(["absolute", "fixed"]);
 const INDEPENDENT =
   'article, aside, footer, header, main, nav, section, form, [role~="article" i], [role~="banner" i], [role~="complementary" i], [role~="contentinfo" i], [role~="main" i], [role~="navigation" i], [role~="region" i], [role~="search" i]';
 
-const HEADING = 'h1, h2, h3, h4, h5, h6, [role~="heading" i]';
+const UNITS = `${FOCUSABLE}, h1, h2, h3, h4, h5, h6, [role~="heading" i], ${INDEPENDENT}`;
 
 const LETTERS = /\p{L}/gu;
 
 const MIN_LETTERS = 12;
-
-const MIN_CONTROLS = 3;
 
 const TOLERANCE = 2;
 
@@ -215,7 +213,6 @@ const itemsOf = (container: Element): Item[] => {
     ) {
       items.push({
         el,
-        focus: matchesOf(el, FOCUSABLE) || el.querySelector(FOCUSABLE) !== null,
         letters: lettersOf(el),
         rect,
       });
@@ -243,24 +240,14 @@ const precedes = (later: DOMRect, earlier: DOMRect, rtl: boolean): boolean => {
     : later.right <= earlier.left + TOLERANCE;
 };
 
-const independent = (item: Item): boolean =>
-  matchesOf(item.el, INDEPENDENT) ||
-  item.el.querySelector(INDEPENDENT) !== null;
+const isUnit = (el: Element): boolean =>
+  matchesOf(el, UNITS) || el.querySelector(UNITS) !== null;
 
-const meaningful = (first: Item, second: Item, controls: number): boolean => {
-  if (
-    independent(first) ||
-    independent(second) ||
-    matchesOf(first.el, HEADING)
-  ) {
-    return false;
-  }
-
-  return (
-    (first.letters >= MIN_LETTERS && second.letters >= MIN_LETTERS) ||
-    (controls >= MIN_CONTROLS && first.focus && second.focus)
-  );
-};
+const meaningful = (first: Item, second: Item): boolean =>
+  first.letters >= MIN_LETTERS &&
+  second.letters >= MIN_LETTERS &&
+  !isUnit(first.el) &&
+  !isUnit(second.el);
 
 const inversion = (container: Element): [Item, Item] | null => {
   const style = getComputedStyle(container);
@@ -276,7 +263,6 @@ const inversion = (container: Element): [Item, Item] | null => {
   }
 
   const rtl = style.direction === "rtl";
-  const controls = items.filter((item) => item.focus).length;
 
   for (let index = 1; index < items.length; index += 1) {
     const first = items[index - 1];
@@ -286,7 +272,7 @@ const inversion = (container: Element): [Item, Item] | null => {
       first !== undefined &&
       second !== undefined &&
       precedes(second.rect, first.rect, rtl) &&
-      meaningful(first, second, controls)
+      meaningful(first, second)
     ) {
       return [first, second];
     }

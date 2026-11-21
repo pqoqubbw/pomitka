@@ -407,9 +407,21 @@ const MEANINGFUL_SEQUENCE: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "review" },
-    html: `<nav aria-label="Steps"><div id="a" style="display:flex;gap:8px"><a href="/1" style="order:3">One</a><a href="/2" style="order:1">Two</a><a href="/3" style="order:2">Three</a></div></nav>`,
-    name: "order on three links",
-    why: "tab order differs from what people see",
+    html: `<div id="a" style="display:flex;gap:8px"><p style="order:2">First mix the flour and the water in a bowl</p><p style="order:1">Then bake the dough for twenty minutes at most</p></div>`,
+    name: "order on paragraphs",
+    why: "the second step shows first",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="display:flex;gap:8px"><button type="button" style="order:3">Manage settings</button><button type="button" style="order:1">Reject all cookies</button><button type="button" style="order:2">Accept all cookies</button></div>`,
+    name: "cookie banner buttons",
+    why: "buttons in a group are not a reading sequence",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="display:flex;flex-direction:row-reverse;gap:8px"><div><h3>Individual plan</h3><p>One account for one person, cancel any time</p><a href="/buy/1">Get started</a></div><div><h3>Student plan</h3><p>Half price for students at accredited schools</p><a href="/buy/2">Get started</a></div></div>`,
+    name: "plan cards",
+    why: "independent cards with their own heading and action",
   },
   {
     expect: { "#a": "review" },
