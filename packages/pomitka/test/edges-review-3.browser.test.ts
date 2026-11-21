@@ -131,9 +131,109 @@ const GENERIC_TITLE: readonly EdgeCase[] = [
   titleCase("Billing | Acme", "none", "a real title"),
 ];
 
+const AUTOCOMPLETE_MISSING: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<label>Email <input id="a" type="email"></label>',
+    name: "email field",
+    why: "type email asks for an email address",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<label>First name <input id="a"></label><label>Phone <input id="b" type="text"></label>',
+    name: "first name and phone by label",
+    why: "the labels name the person's own data",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<label>Прізвище <input id="a"></label>',
+    name: "ukrainian label",
+    why: "family name",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<label>Email <input id="a" type="email" autocomplete="email"></label><label>Phone <input id="b" type="tel" autocomplete="off"></label>',
+    name: "autocomplete present",
+    why: "an explicit value, even off, is the author's decision",
+  },
+  {
+    expect: { "#a": "none", "#b": "none", "#c": "none" },
+    html: '<label>Friend\'s email <input id="a" type="email"></label><label>Invite teammates <input id="b" type="email"></label><label>Recipient phone <input id="c" type="tel"></label>',
+    name: "someone else's data",
+    why: "1.3.5 is scoped to information about the user",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<label>Project name <input id="a"></label><label>Company name <input id="b"></label>',
+    name: "names of things",
+    why: "not the person's name",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label>Name <input id="a"></label>',
+    name: "name alone",
+    why: "could be the name of anything without other personal fields",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<form><label>Name <input id="a"></label><label>Email <input type="email" autocomplete="email"></label></form>',
+    name: "name in a contact form",
+    why: "next to an email field it is the person's name",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label>City <input id="a"></label>',
+    name: "city alone",
+    why: "weather and store finders ask for a city",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<form><label>Street address <input id="a"></label><label>Postal code <input id="b"></label></form>',
+    name: "address form",
+    why: "two address fields together",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<form role="search"><label>Email <input id="a" type="email"></label></form>',
+    name: "search form",
+    why: "a lookup, not the person's data",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<label>Email <input id="a" type="email" readonly value="a@b.c"></label><label>Email <input id="b" type="email" disabled></label>',
+    name: "readonly and disabled",
+    why: "nothing to fill in",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div style="position:absolute;left:-9999px"><input id="a" type="email" name="email2" tabindex="-1"></div>',
+    name: "honeypot",
+    why: "spam trap fields are out of the tab order",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<label>Search <input id="a" type="search"></label><label>Email address of server <input id="b" type="checkbox"></label>',
+    name: "search and checkbox",
+    why: "not text entry for personal data",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label>IP address <input id="a"></label><label>Phone <input type="tel" autocomplete="tel"></label>',
+    name: "ip address",
+    why: "address here is not a street",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<form class="grid gap-4"><div class="grid gap-2"><label for="a" class="text-sm font-medium leading-none">Email</label><input id="a" type="email" placeholder="m@example.com" autocomplete="email" required class="flex h-9 w-full rounded-md border px-3 py-1"></div><div class="grid gap-2"><label for="b" class="text-sm font-medium leading-none">Password</label><input id="b" type="password" autocomplete="current-password" required class="flex h-9 w-full rounded-md border px-3 py-1"></div><button type="submit">Login</button></form>',
+    name: "shadcn login with autocomplete",
+    why: "both fields name their purpose",
+  },
+];
+
 describe("phase 2 review rules, batch 3", () => {
   edgeSuite("review-3", {
     "alt-quality": ALT_QUALITY,
+    "autocomplete-missing": AUTOCOMPLETE_MISSING,
     "generic-title": GENERIC_TITLE,
   });
 });

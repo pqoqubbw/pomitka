@@ -14,6 +14,7 @@ import { ariaRef } from "./aria-ref";
 import { ariaRequired } from "./aria-required";
 import { ariaValue } from "./aria-value";
 import { autocomplete } from "./autocomplete";
+import { autocompleteMissing } from "./autocomplete-missing";
 import { autoplayAudio } from "./autoplay-audio";
 import { autoplayLoop } from "./autoplay-loop";
 import { bodyHidden } from "./body-hidden";
@@ -102,6 +103,7 @@ const RULES: readonly Rule[] = [
   labelInName,
   linkPurpose,
   autocomplete,
+  autocompleteMissing,
   pasteBlocked,
   inputNavigates,
   placeholderLabel,

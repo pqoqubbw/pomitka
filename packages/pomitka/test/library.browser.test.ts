@@ -12,6 +12,7 @@ const STATIC = RULES.filter(
 
 const QUIET = new Set([
   "alt-quality",
+  "autocomplete-missing",
   "autoplay-loop",
   "bypass",
   "generic-title",
