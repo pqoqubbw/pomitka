@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { matchesOf } from "../core/el";
+import { nestedSelector } from "../core/focus-rules";
 import type {
   Evidence,
   Finding,
@@ -189,16 +190,6 @@ const declaredAngle = (declared: Declared): number | null => {
   return transform === null || rotate === null ? null : transform + rotate;
 };
 
-const nested = (selector: string, parent: string | null): string => {
-  if (parent === null) {
-    return selector;
-  }
-
-  return selector.includes("&")
-    ? selector.replaceAll("&", `:is(${parent})`)
-    : `:is(${parent}) ${selector}`;
-};
-
 const rulesOf = (sheet: CSSStyleSheet): CSSRuleList | null => {
   try {
     return sheet.cssRules;
@@ -267,7 +258,7 @@ const walk = (
         walk(inner, withMedia(context, rule.media.mediaText, win), found, win);
       }
     } else if (rule instanceof CSSStyleRule) {
-      const selector = nested(rule.selectorText, context.parent);
+      const selector = nestedSelector(rule.selectorText, context.parent);
 
       collectStyle(selector, rule.style, context, found);
 

@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { deepActive } from "../live/action";
 import { wait } from "../live/keyboard";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
@@ -58,16 +59,6 @@ const WIDGETS = [
 ]
   .map((name) => `[role~="${name}"]`)
   .join(", ");
-
-const deepActive = (doc: Document): Element | null => {
-  let active = DOC.activeElement(doc);
-
-  while (active?.shadowRoot?.activeElement) {
-    active = active.shadowRoot.activeElement;
-  }
-
-  return active;
-};
 
 const takesKeys = (el: Element): boolean =>
   (el.localName === "input" &&

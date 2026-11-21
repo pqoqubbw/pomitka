@@ -7,6 +7,7 @@ import {
   textOf,
 } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
+import { nestedSelector } from "../core/focus-rules";
 import type {
   Evidence,
   Finding,
@@ -92,16 +93,6 @@ const rulesOf = (sheet: CSSStyleSheet): CSSRuleList | null => {
 
 const isGrouping = (rule: CSSRule): rule is Grouping => "cssRules" in rule;
 
-const nested = (selector: string, parent: string | null): string => {
-  if (parent === null) {
-    return selector;
-  }
-
-  return selector.includes("&")
-    ? selector.replaceAll("&", `:is(${parent})`)
-    : `:is(${parent}) ${selector}`;
-};
-
 const walk = (
   rules: CSSRuleList,
   parent: string | null,
@@ -115,7 +106,7 @@ const walk = (
         walk(inner, parent, found);
       }
     } else if (rule instanceof CSSStyleRule) {
-      const selector = nested(rule.selectorText, parent);
+      const selector = nestedSelector(rule.selectorText, parent);
 
       if (reorders(rule.style) && !selector.includes("::")) {
         found.push(selector);

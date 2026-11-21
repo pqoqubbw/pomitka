@@ -9,6 +9,7 @@ import {
   isRendered,
 } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { deepActive } from "../live/action";
 import { nextFrame, wait } from "../live/keyboard";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
@@ -36,16 +37,6 @@ const ESCAPABLE =
   '[role="menu"], [role="menubar"], [role="listbox"], [role="tree"], [role="grid"], [role="dialog"], [role="alertdialog"], [popover], dialog';
 
 const ADVICE = /\b(?:press|esc(?:ape)?|ctrl|control|alt|option|cmd|tab)\b/iu;
-
-const deepActive = (doc: Document): Element | null => {
-  let active = DOC.activeElement(doc);
-
-  while (active?.shadowRoot?.activeElement) {
-    active = active.shadowRoot.activeElement;
-  }
-
-  return active;
-};
 
 const isModal = (el: Element): boolean => {
   if (el.localName === "dialog") {

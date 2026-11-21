@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
+import { nestedSelector } from "../core/focus-rules";
 import { leadingNumber } from "../core/number";
 import type {
   Evidence,
@@ -283,16 +284,6 @@ const hasStyle = (
 ): rule is CSSRule & { style: CSSStyleDeclaration } =>
   "style" in rule && rule.style instanceof CSSStyleDeclaration;
 
-const nested = (selector: string, parent: string | null): string => {
-  if (parent === null) {
-    return selector;
-  }
-
-  return selector.includes("&")
-    ? selector.replaceAll("&", `:is(${parent})`)
-    : `:is(${parent}) ${selector}`;
-};
-
 const collect = (
   style: CSSStyleDeclaration,
   selector: string,
@@ -318,7 +309,7 @@ const walk = (
         walk(inner, parent, found);
       }
     } else if (rule instanceof CSSStyleRule) {
-      const selector = nested(rule.selectorText, parent);
+      const selector = nestedSelector(rule.selectorText, parent);
 
       collect(rule.style, selector, found);
       walk(rule.cssRules, selector, found);

@@ -195,4 +195,4 @@ const focusRulesStayIn = (reach: Reach): boolean => {
 };
 
 export type { Reach };
-export { focusRulesStayIn };
+export { focusRulesStayIn, nestedSelector };

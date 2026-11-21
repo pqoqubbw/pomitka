@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isInvisible } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { deepActive } from "../live/action";
 import { onKeyboardFocus } from "../live/keyboard";
 import type {
   Evidence,
@@ -283,16 +284,6 @@ const obscures = (shown: Shown, doc: Document): boolean => {
       );
     })
   );
-};
-
-const deepActive = (doc: Document): Element | null => {
-  let active = DOC.activeElement(doc);
-
-  while (active?.shadowRoot?.activeElement) {
-    active = active.shadowRoot.activeElement;
-  }
-
-  return active;
 };
 
 const watch = (ctx: LiveContext): (() => void) => {
