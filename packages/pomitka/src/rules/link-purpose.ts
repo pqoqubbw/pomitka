@@ -1,7 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
-import { attrOf, closestOf, parentOf } from "../core/el";
+import { attrOf, closestOf, hasAttrOf, parentOf } from "../core/el";
 import type {
   Evidence,
   Finding,
@@ -110,8 +110,27 @@ const hasContext = (link: Element, name: string, ctx: RuleContext): boolean => {
   );
 };
 
+const MAX_QUICK = 40;
+
+const surelyNamed = (el: Element): boolean => {
+  if (hasAttrOf(el, "aria-labelledby")) {
+    return false;
+  }
+
+  const label = attrOf(el, "aria-label")?.trim() ?? "";
+  const text = label === "" ? (el.textContent ?? "") : label;
+
+  if (text.length > MAX_QUICK) {
+    return true;
+  }
+
+  const phrase = normalize(text);
+
+  return phrase !== "" && !GENERIC.has(phrase);
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
-  if (roleOf(el) !== "link" || isAriaHidden(el)) {
+  if (surelyNamed(el) || roleOf(el) !== "link" || isAriaHidden(el)) {
     return null;
   }
 

@@ -52,30 +52,52 @@ const counts = (link: Element, ctx: RuleContext): boolean =>
   !isAriaHidden(link) &&
   isRendered(link);
 
-const candidates = (root: Element): Map<string, Entry[]> => {
-  const byKey = new Map<string, Entry[]>();
+const sameHref = (links: readonly HTMLAnchorElement[]): boolean => {
+  const first = links[0] === undefined ? null : attrOf(links[0], "href");
+
+  return links.every((link) => attrOf(link, "href") === first);
+};
+
+const candidates = (root: Element): Entry[][] => {
+  const byKey = new Map<string, HTMLAnchorElement[]>();
 
   for (const link of root.querySelectorAll("a[href]")) {
     if (link instanceof HTMLAnchorElement) {
       const key = quickKey(link);
-      const target = key === "" ? null : targetOf(link);
 
-      if (target !== null) {
-        const list = byKey.get(key) ?? [];
+      if (key !== "") {
+        const list = byKey.get(key);
 
-        list.push({ link, target });
-        byKey.set(key, list);
+        if (list) {
+          list.push(link);
+        } else {
+          byKey.set(key, [link]);
+        }
       }
     }
   }
 
-  for (const [key, list] of byKey) {
-    if (new Set(list.map((entry) => entry.target)).size < 2) {
-      byKey.delete(key);
+  const groups: Entry[][] = [];
+
+  for (const links of byKey.values()) {
+    if (links.length > 1 && !sameHref(links)) {
+      const entries: Entry[] = [];
+
+      for (const link of links) {
+        const target = targetOf(link);
+
+        if (target !== null) {
+          entries.push({ link, target });
+        }
+      }
+
+      if (new Set(entries.map((entry) => entry.target)).size > 1) {
+        groups.push(entries);
+      }
     }
   }
 
-  return byKey;
+  return groups;
 };
 
 const findingsFor = (list: readonly Entry[], ctx: RuleContext): Finding[] => {
@@ -134,7 +156,7 @@ const findingsFor = (list: readonly Entry[], ctx: RuleContext): Finding[] => {
 };
 
 const check = (root: Element, ctx: RuleContext): Finding[] =>
-  [...candidates(root).values()].flatMap((list) => findingsFor(list, ctx));
+  candidates(root).flatMap((list) => findingsFor(list, ctx));
 
 const headline = (issue: Issue): string =>
   `${String(issue.data?.targets)} links named "${String(issue.data?.name)}" go to different pages`;
