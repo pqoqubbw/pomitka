@@ -1164,7 +1164,7 @@ const createEngine = (options: EngineOptions): Engine => {
     );
   };
 
-  const confirmWith = (rule: Rule, el: Element): boolean | null => {
+  const confirmWith = (rule: Rule, el: Element): boolean | string | null => {
     if (!rule.confirm || broken.has(rule.meta.id)) {
       return true;
     }
@@ -1221,10 +1221,10 @@ const createEngine = (options: EngineOptions): Engine => {
 
         if (result === true) {
           draft.set(key, rest);
-        } else if (result === false) {
+        } else if (result === false || typeof result === "string") {
           draft.set(key, {
             ...rest,
-            reason: "another element overlaps it",
+            reason: result === false ? "another element overlaps it" : result,
             tier: "review",
           });
         } else {

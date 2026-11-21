@@ -345,8 +345,87 @@ const AAA: readonly EdgeCase[] = [
   },
 ];
 
+const MEDIA_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAUCAIAAACyFKxoAAAAPklEQVR4nO3PsQkAIBDAwK9tXMP9J3QIi0MIZIDLrH2+brigAS1oQAsa0IIGtKABLWhACxrQgga0oAEteOwCOqJFEKLhhrUAAAAASUVORK5CYII=";
+
+const MEDIA: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "review" },
+    html: `<style>.carousel-item{position:relative;z-index:1}.carousel-item img{display:block;width:600px;height:300px}.mask{position:absolute;inset:0;z-index:999}.caption{position:absolute;top:40px;left:40px;z-index:1000;color:#fff}</style><div class="carousel-item"><picture><img src="${MEDIA_PNG}" alt=""></picture><div class="mask"></div><div class="caption"><h2 id="t" style="font:700 45px/45px sans-serif;margin:0">Vote for the best</h2></div></div>`,
+    name: "privatbank caption over a sibling slide image",
+    why: "the image under the text is unknown, axe says incomplete",
+  },
+  {
+    expect: { "#t": "review", "#u": "review" },
+    html: `<style>body{background:#fff}header{position:sticky;top:0;z-index:5}nav{padding:40px}nav a{color:#fff;text-decoration:none;font:14px sans-serif;margin-right:24px}.topper{position:relative;height:500px;margin-top:-120px}.topper figure{position:absolute;inset:0;margin:0;z-index:-1}.topper video{display:block;width:100%;height:100%;object-fit:cover}</style><header><nav><a id="t" href="#news">News</a><a href="#gallery">Gallery</a></nav></header><section class="topper"><figure><video muted playsinline poster="${MEDIA_PNG}"></video></figure><h1 id="u" style="color:#fff;padding:160px 40px 0;margin:0;font:32px sans-serif">Hero</h1></section>`,
+    name: "whitehouse nav over a z-index -1 hero video",
+    why: "the video paints behind the body's content but above the canvas",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>body{background:#fff}</style><video muted poster="${MEDIA_PNG}" style="position:fixed;inset:0;width:100%;height:100%;z-index:-1;object-fit:cover"></video><p id="t" style="color:#fff;font:16px sans-serif;margin:40px">Text straight on the body</p>`,
+    name: "body text over a fixed background video",
+    why: "a negative z-index video paints over the body background",
+  },
+  {
+    expect: { "#t": "review" },
+    html: '<div style="position:relative;width:400px;height:120px"><canvas width="400" height="120" style="position:absolute;inset:0"></canvas><p id="t" style="position:relative;color:#fff;margin:0;padding:40px;font:16px sans-serif">Over a canvas</p></div>',
+    name: "text over a sibling canvas",
+    why: "canvas pixels are unknown",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;width:400px;height:120px"><div style="position:absolute;inset:0;background-image:url(${MEDIA_PNG})"></div><p id="t" style="position:relative;color:#fff;margin:0;padding:40px;font:16px sans-serif">Over a sibling with a background image</p></div>`,
+    name: "text over a sibling background image",
+    why: "image backdrop is unknown",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: '<div style="position:relative;width:400px;height:120px"><div style="position:absolute;inset:0;background:#fff"></div><p id="t" style="position:relative;color:#eee;margin:0;padding:40px;font:16px sans-serif">Over a plain white sibling</p></div>',
+    name: "text over a plain opaque sibling stays certain",
+    why: "the sibling is a solid colour, 1.16:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: '<form><input id="t" type="submit" value="Search" style="color:#fff;background:#dadde3;border:0;font:16px sans-serif;padding:4px 8px"></form>',
+    name: "submit button value text",
+    why: "the value is rendered text, 1.36:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: '<form><input id="t" type="submit" value="Search" disabled style="color:#fff;background:#dadde3;border:0;font:16px sans-serif"></form>',
+    name: "disabled submit button",
+    why: "inactive components are exempt",
+  },
+  {
+    expect: { "#t": "review", "#u": "none" },
+    html: '<style>td{width:27px;height:27px;text-align:center;font:14px sans-serif}td.disabled{background:#ddd;color:#666}</style><table><tr><td id="t" class="disabled">16</td><td><a id="u" href="#e" style="color:#00e">23</a></td></tr></table>',
+    name: "craigslist past calendar day",
+    why: "looks disabled, inactive components are exempt",
+  },
+  {
+    expect: { "#t": "review" },
+    html: '<div class="day--disabled" style="background:#fff"><span id="t" style="color:#bbb;font:14px sans-serif">17</span></div>',
+    name: "bem disabled modifier",
+    why: "looks disabled",
+  },
+  {
+    expect: { "#t": "review" },
+    html: '<div data-disabled="" role="option" style="background:#fff"><span id="t" style="color:#bbb;font:14px sans-serif">Option</span></div>',
+    name: "radix data-disabled item",
+    why: "looks disabled",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: '<div data-disabled="false" style="background:#fff"><span id="t" style="color:#bbb;font:14px sans-serif">Option</span></div>',
+    name: "data-disabled false",
+    why: "explicitly enabled, 1.92:1",
+  },
+];
+
 describe("contrast edges", () => {
   edgeSuite("contrast", { contrast: CONTRAST });
   edgeSuite("contrast-aaa", { contrast: AAA });
   edgeSuite("contrast-gradients", { contrast: GRADIENTS });
+  edgeSuite("contrast-media", { contrast: MEDIA });
 });

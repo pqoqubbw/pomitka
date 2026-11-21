@@ -92,7 +92,7 @@ type Rule = {
     undefined
   >;
   watch?: (ctx: LiveContext) => () => void;
-  confirm?: (el: Element, ctx: RuleContext) => boolean | null;
+  confirm?: (el: Element, ctx: RuleContext) => boolean | string | null;
   headline?: (issue: Issue) => string;
   value?: (issue: Issue) => string;
   fix?: (issue: Issue) => Fix;

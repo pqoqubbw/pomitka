@@ -165,6 +165,9 @@ const VALUE_TYPES = new Set([
   "url",
   "tel",
   "number",
+  "submit",
+  "button",
+  "reset",
 ]);
 
 const PRIVATE_FIRST = 0xe0_00;
@@ -717,6 +720,56 @@ const inViewport = (rect: DOMRect): boolean =>
 const clamp = (value: number, max: number): number =>
   Math.min(Math.max(value, EDGE), max - EDGE);
 
+const MEDIA_TAGS = new Set([
+  "img",
+  "picture",
+  "video",
+  "canvas",
+  "iframe",
+  "embed",
+  "object",
+  "frame",
+  "svg",
+  "image",
+  "foreignObject",
+  "foreignobject",
+]);
+
+const MEDIA_REASON = "the text sits over an image or video";
+
+const isMedia = (hit: Element): boolean => {
+  if (MEDIA_TAGS.has(hit.localName)) {
+    return true;
+  }
+
+  const style = getComputedStyle(hit);
+
+  return style.maskImage !== "" && style.maskImage !== "none";
+};
+
+const paintsBehind = (hit: Element, ctx: RuleContext): boolean => {
+  const layer = readLayer(hit, ctx);
+
+  return (
+    isMedia(hit) ||
+    layer.bg.a > 0 ||
+    layer.image !== null ||
+    layer.group !== null
+  );
+};
+
+const rootsOf = (ctx: RuleContext): Set<Element> => {
+  const html = DOC.documentElement(document);
+  const roots = new Set<Element>([html]);
+  const { body } = document;
+
+  if (readLayer(html, ctx).bg.a === 0 && body !== null) {
+    roots.add(body);
+  }
+
+  return roots;
+};
+
 const pointClear = (
   el: Element,
   chain: Set<Element>,
@@ -724,10 +777,12 @@ const pointClear = (
   y: number,
   ctx: RuleContext
 ): boolean => {
+  const roots = rootsOf(ctx);
   let sawText = false;
+  let rooted = false;
 
   for (const hit of DOC.elementsFromPoint(document, x, y)) {
-    if (ctx.isOwn(hit)) {
+    if (ctx.isOwn(hit) || (rooted && roots.has(hit))) {
       continue;
     }
 
@@ -737,7 +792,7 @@ const pointClear = (
       if (hit !== el) {
         const layer = readLayer(hit, ctx);
 
-        if (layer.bg.a > 0 || layer.image !== null) {
+        if (layer.bg.a > 0 || layer.image !== null || isMedia(hit)) {
           return false;
         }
       }
@@ -745,8 +800,21 @@ const pointClear = (
       continue;
     }
 
+    if (rooted) {
+      if (paintsBehind(hit, ctx)) {
+        return false;
+      }
+
+      continue;
+    }
+
     if (!chain.has(hit)) {
       return false;
+    }
+
+    if (roots.has(hit)) {
+      rooted = true;
+      continue;
     }
 
     if (readLayer(hit, ctx).bg.a >= 1) {
@@ -1745,6 +1813,36 @@ const clearedBy = (
   return reason === SHADOW_REASON && shadowClears(el, sample, back, need, ctx);
 };
 
+const DISABLED_CLASS = /(?:^|[-_])(?:disabled|inactive)$/iu;
+
+const DISABLED_MARK =
+  '[disabled], [data-disabled]:not([data-disabled="false" i])';
+
+const DISABLED_DEPTH = 8;
+
+const DISABLED_REASON =
+  "the text looks disabled, and inactive components are exempt";
+
+const looksDisabled = (el: Element): boolean => {
+  let node: Element | null = el;
+
+  for (let depth = 0; node && depth < DISABLED_DEPTH; depth += 1) {
+    for (const token of node.classList) {
+      if (DISABLED_CLASS.test(token)) {
+        return true;
+      }
+    }
+
+    if (matchesOf(node, DISABLED_MARK)) {
+      return true;
+    }
+
+    node = elementParent(node);
+  }
+
+  return false;
+};
+
 const shown = (el: Element, text: TextBox): DOMRect | null => {
   const rect = boxOf(text);
 
@@ -1834,6 +1932,10 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     ratio: Math.floor(ratio * CENTS) / CENTS,
   };
 
+  if (looksDisabled(el)) {
+    return { data, reason: DISABLED_REASON, rule: "contrast", tier: "review" };
+  }
+
   return verdict(
     { fg: sample.fg, size: sample.size, textRect, weight: shape.weight },
     worst,
@@ -1866,26 +1968,52 @@ const paintsOver = (hit: Element, ctx: RuleContext): boolean => {
   return layer.bg.a > 0 || layer.image !== null;
 };
 
+type Backdrop = Rgba | null | typeof MEDIA_REASON;
+
+const behindRoot = (
+  hits: readonly Element[],
+  from: number,
+  roots: Set<Element>,
+  ctx: RuleContext
+): Backdrop => {
+  for (const hit of hits.slice(from)) {
+    if (ctx.isOwn(hit) || roots.has(hit)) {
+      continue;
+    }
+
+    if (isMedia(hit) || readLayer(hit, ctx).image !== null) {
+      return MEDIA_REASON;
+    }
+
+    if (paintsBehind(hit, ctx)) {
+      return null;
+    }
+  }
+
+  const canvas = canvasColor(ctx);
+
+  return canvas.unknown ? null : canvas.color;
+};
+
 const backdropAt = (
   el: Element,
   chain: Set<Element>,
   point: [number, number],
   text: DOMRect,
   ctx: RuleContext
-): Rgba | null => {
-  const html = DOC.documentElement(document);
-  const flat = readLayer(html, ctx).bg.a === 0 ? DOC.body(document) : html;
-  const canvas = canvasColor(ctx);
+): Backdrop => {
+  const roots = rootsOf(ctx);
+  const hits = DOC.elementsFromPoint(document, point[0], point[1]);
   let sawText = false;
 
-  for (const hit of DOC.elementsFromPoint(document, point[0], point[1])) {
+  for (const [index, hit] of hits.entries()) {
     if (ctx.isOwn(hit)) {
       continue;
     }
 
     const inside = hit !== el && el.contains(hit);
 
-    if (inside && paintsOver(hit, ctx)) {
+    if (inside && (paintsOver(hit, ctx) || isMedia(hit))) {
       return null;
     }
 
@@ -1895,15 +2023,19 @@ const backdropAt = (
       return null;
     }
 
-    if (inside) {
+    if (inside || hit === el) {
       continue;
     }
 
-    if (hit === html || hit === flat) {
-      return canvas.unknown ? null : canvas.color;
+    if (roots.has(hit)) {
+      return behindRoot(hits, index + 1, roots, ctx);
     }
 
     const layer = readLayer(hit, ctx);
+
+    if (isMedia(hit) || layer.image !== null) {
+      return MEDIA_REASON;
+    }
 
     if (!plainLayer(layer)) {
       return null;
@@ -1916,7 +2048,7 @@ const backdropAt = (
     }
   }
 
-  return sawText && !canvas.unknown ? canvas.color : null;
+  return sawText ? behindRoot(hits, hits.length, roots, ctx) : null;
 };
 
 const failsOnEveryBackdrop = (
@@ -1924,7 +2056,7 @@ const failsOnEveryBackdrop = (
   chain: Element[],
   text: DOMRect,
   ctx: RuleContext
-): boolean => {
+): boolean | string => {
   const sample = sampleOf(el);
 
   if (
@@ -1941,15 +2073,23 @@ const failsOnEveryBackdrop = (
     ? threshold.large
     : threshold.normal;
   const set = new Set(chain);
+  const backs = probePoints(text).map((point) =>
+    backdropAt(el, set, point, text, ctx)
+  );
 
-  return probePoints(text).every((point) => {
-    const back = backdropAt(el, set, point, text, ctx);
+  if (backs.includes(MEDIA_REASON)) {
+    return MEDIA_REASON;
+  }
 
-    return back !== null && contrastRatio(sample.fg.rgba, back) < need - MARGIN;
-  });
+  return backs.every(
+    (back) =>
+      back !== null &&
+      back !== MEDIA_REASON &&
+      contrastRatio(sample.fg.rgba, back) < need - MARGIN
+  );
 };
 
-const confirm = (el: Element, ctx: RuleContext): boolean | null => {
+const confirm = (el: Element, ctx: RuleContext): boolean | string | null => {
   const { first } = directText(el);
   const field = first === null && fieldValue(el).trim() !== "";
 
@@ -2071,6 +2211,7 @@ const contrast: Rule = {
 };
 
 export {
+  MEDIA_REASON,
   THRESHOLDS,
   canvasColor,
   chainOf,
@@ -2082,7 +2223,9 @@ export {
   inViewport,
   intersects,
   isLarge,
+  isMedia,
   overlapFree,
+  rootsOf,
   value,
   verdict,
   walkChain,

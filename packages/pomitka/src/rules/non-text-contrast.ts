@@ -32,11 +32,14 @@ import type {
   RuleContext,
 } from "../types";
 import {
+  MEDIA_REASON,
   canvasColor,
   chainOf,
   compose,
   inViewport,
   intersects,
+  isMedia,
+  rootsOf,
   walkChain,
 } from "./contrast";
 
@@ -1458,17 +1461,34 @@ const probePoints = (rect: DOMRect): [number, number][] => {
 const clearAt = (
   target: Target,
   chain: Set<Element>,
-  x: number,
-  y: number,
+  [x, y]: [number, number],
   ctx: RuleContext
-): boolean => {
+): boolean | string => {
+  const roots = rootsOf(ctx);
+  let rooted = false;
+
   for (const hit of DOC.elementsFromPoint(document, x, y)) {
     if (
       ctx.isOwn(hit) ||
       hit === target.el ||
       target.el.contains(hit) ||
-      target.allowed.includes(hit)
+      target.allowed.includes(hit) ||
+      (rooted && roots.has(hit))
     ) {
+      continue;
+    }
+
+    if (isMedia(hit)) {
+      return MEDIA_REASON;
+    }
+
+    const painted = colorOf(getComputedStyle(hit).backgroundColor);
+
+    if (rooted) {
+      if (painted !== null && painted.a > 0) {
+        return false;
+      }
+
       continue;
     }
 
@@ -1476,7 +1496,9 @@ const clearAt = (
       return false;
     }
 
-    if (colorOf(getComputedStyle(hit).backgroundColor)?.a === 1) {
+    if (roots.has(hit)) {
+      rooted = true;
+    } else if (painted?.a === 1) {
       return true;
     }
   }
@@ -1484,7 +1506,7 @@ const clearAt = (
   return true;
 };
 
-const confirm = (el: Element, ctx: RuleContext): boolean | null => {
+const confirm = (el: Element, ctx: RuleContext): boolean | string | null => {
   const target = TARGETS.get(el);
 
   if (target === undefined || !target.el.isConnected) {
@@ -1511,7 +1533,12 @@ const confirm = (el: Element, ctx: RuleContext): boolean | null => {
 
   const chain = new Set(chainOf(target.el, ctx));
 
-  return probePoints(rect).every(([x, y]) => clearAt(target, chain, x, y, ctx));
+  const results = probePoints(rect).map((point) =>
+    clearAt(target, chain, point, ctx)
+  );
+  const reason = results.find((result) => typeof result === "string");
+
+  return reason ?? results.every((result) => result === true);
 };
 
 const PARTS: Record<string, string> = {
