@@ -411,6 +411,33 @@ const HIDDEN_FOCUS: EdgeCase[] = [
   ),
 ];
 
+const NAME: EdgeCase[] = [
+  edge(
+    "sweep figma: invisible link named by its child text",
+    '<div style="opacity:0"><a id="a" href="/x"><span>Explore design tools</span></a></div>',
+    { "#a": "none" },
+    "it has a name, so nothing is missing"
+  ),
+  edge(
+    "sweep relume: invisible link named by aria-label",
+    '<div style="opacity:0"><a id="a" href="/y" aria-label="Open live site"></a></div>',
+    { "#a": "none" },
+    "it has a name"
+  ),
+  edge(
+    "invisible link with no name",
+    '<div style="opacity:0"><a id="a" href="/z"></a></div>',
+    { "#a": "review" },
+    "invisible and unnamed: it may sit on top of a visible control"
+  ),
+  edge(
+    "invisible button named by title",
+    '<button id="a" style="opacity:0" title="Upload"></button>',
+    { "#a": "none" },
+    "title gives the name"
+  ),
+];
+
 describe("sweep edges", () => {
   edgeSuite("sweep", {
     "aria-allowed": ARIA_ALLOWED,
@@ -420,6 +447,7 @@ describe("sweep edges", () => {
     "aria-ref": ARIA_REF,
     "hidden-focus": HIDDEN_FOCUS,
     list: LIST,
+    name: NAME,
     nested: NESTED,
   });
 });

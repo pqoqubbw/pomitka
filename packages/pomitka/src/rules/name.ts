@@ -311,6 +311,12 @@ const check = (el: Element): Finding | Finding[] | null => {
     return null;
   }
 
+  const { name, unsure } = accessibleName(el);
+
+  if (name !== "") {
+    return null;
+  }
+
   if (isInvisible(el)) {
     if (OPTIONAL_ROLES.has(role)) {
       return null;
@@ -322,12 +328,6 @@ const check = (el: Element): Finding | Finding[] | null => {
       rule: "name",
       tier: "review",
     };
-  }
-
-  const { name, unsure } = accessibleName(el);
-
-  if (name !== "") {
-    return null;
   }
 
   if (unsure) {
