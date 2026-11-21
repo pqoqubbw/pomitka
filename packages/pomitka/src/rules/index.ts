@@ -38,6 +38,7 @@ import { fieldBoundary } from "./field-boundary";
 import { flashes } from "./flashes";
 import { focusAppearance } from "./focus-appearance";
 import { focusEscape } from "./focus-escape";
+import { focusInvisible } from "./focus-invisible";
 import { focusLost } from "./focus-lost";
 import { focusNavigation } from "./focus-navigation";
 import { focusObscured } from "./focus-obscured";
@@ -131,6 +132,7 @@ const RULES: readonly Rule[] = [
   focusEscape,
   focusLost,
   dialogFocus,
+  focusInvisible,
   iframeTabindex,
   focusNavigation,
   keyboardTrap,

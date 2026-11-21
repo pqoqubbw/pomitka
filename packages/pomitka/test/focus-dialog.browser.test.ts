@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { dialogFocus } from "../src/rules/dialog-focus";
+import { focusInvisible } from "../src/rules/focus-invisible";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
-import { audit, parkPointer } from "./helpers";
+import { audit, parkPointer, pressTab } from "./helpers";
 
 const POLL = { interval: 50, timeout: 5000 };
 const ACTION_MS = 1100;
@@ -47,6 +48,24 @@ const CLOSABLE = (id: string, restore: string): string =>
     `const opener = this; const close = d.querySelector('.close'); const shut = () => { d.remove(); ${restore} }; close.addEventListener('click', shut); d.addEventListener('keydown', (e) => { if (e.key === 'Escape') shut(); }); close.focus();`
   );
 
+const addStyle = (css: string): void => {
+  const style = document.createElement("style");
+
+  style.dataset.test = "";
+  style.textContent = css;
+  document.head.append(style);
+};
+
+const tabThrough = async (presses: number): Promise<void> => {
+  for (let count = 0; count < presses; count += 1) {
+    await pressTab();
+    await pause(400);
+  }
+};
+
+const SR_ONLY =
+  ".sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }";
+
 let engine: Engine | null = null;
 
 const run = async (html: string, rules: readonly Rule[]): Promise<Engine> => {
@@ -65,6 +84,7 @@ describe("live dialog and focus checks", () => {
     engine?.stop();
     engine = null;
     document.body.replaceChildren();
+    document.head.querySelector("style[data-test]")?.remove();
   });
 
   describe("dialog focus", () => {
@@ -134,6 +154,68 @@ describe("live dialog and focus checks", () => {
         document.body.append(scripted);
         await pause(ACTION_MS);
 
+        expect(findings(current)).toStrictEqual([]);
+      },
+      LONG
+    );
+  });
+
+  describe("focus invisible", () => {
+    it(
+      "asks about tab stops nobody can see",
+      async () => {
+        addStyle(SR_ONLY);
+
+        const current = await run(
+          `<span id="start" tabindex="-1"></span>
+           <a id="hidden-link" class="sr-only" href="#main">skip to content</a>
+           <button id="ghost" style="opacity: 0">ghost</button>
+           <a id="away" href="#away" style="position: absolute; left: -9999px">away</a>
+           <div id="faded" style="opacity: 0"><a id="inside" href="#inside">inside</a></div>
+           <button id="end">end</button>`,
+          [focusInvisible]
+        );
+
+        element("#start").focus();
+        await tabThrough(5);
+
+        await expect
+          .poll(() => findings(current), POLL)
+          .toStrictEqual([
+            "away:focus-invisible:review",
+            "ghost:focus-invisible:review",
+            "hidden-link:focus-invisible:review",
+            "inside:focus-invisible:review",
+          ]);
+      },
+      LONG
+    );
+
+    it(
+      "stays quiet on skip links, custom controls and focus guards",
+      async () => {
+        addStyle(
+          `${SR_ONLY} .skip:focus { position: static; width: auto; height: auto; margin: 0; clip: auto; } .slide { transform: translateY(-200%); transition: transform 150ms; position: absolute; top: 0; } .slide:focus { transform: none; } .peer:focus-visible + span { outline: 2px solid blue; } .fade { opacity: 0; transition: opacity 120ms; } .fade:focus { opacity: 1; }`
+        );
+
+        const current = await run(
+          `<span id="start" tabindex="-1"></span>
+           <a id="skip" class="sr-only skip" href="#main">skip to content</a>
+           <a id="slide" class="slide" href="#main">skip again</a>
+           <label><input id="peer" class="sr-only peer" type="checkbox"><span>remember me</span></label>
+           <label style="position: relative; display: inline-block; padding: 8px">upload<input id="file" type="file" style="position: absolute; inset: 0; opacity: 0"></label>
+           <span id="guard" data-radix-focus-guard tabindex="0" style="opacity: 0; position: fixed; outline: none" onfocus="document.getElementById('real').focus()"></span>
+           <button id="real">real</button>
+           <a id="floated" href="#floated"><img alt="logo" style="float: left; width: 20px; height: 20px" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a>
+           <button id="fade" class="fade">fade in</button>
+           <button id="plain">plain</button>`,
+          [focusInvisible]
+        );
+
+        element("#start").focus();
+        await tabThrough(8);
+
+        expect(document.activeElement?.id).toBe("plain");
         expect(findings(current)).toStrictEqual([]);
       },
       LONG
