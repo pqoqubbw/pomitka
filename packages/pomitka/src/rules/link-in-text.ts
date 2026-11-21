@@ -30,7 +30,7 @@ const SIDES = ["Top", "Right", "Bottom", "Left"] as const;
 
 const WORD = /\p{L}{2,}/u;
 
-const LETTER = /\p{L}/u;
+const LETTER = /[\p{L}\p{N}]/u;
 
 const MIN_CONTRAST = 3;
 

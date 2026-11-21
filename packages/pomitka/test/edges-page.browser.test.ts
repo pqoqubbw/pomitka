@@ -765,6 +765,18 @@ const JUSTIFIED: readonly EdgeCase[] = [
 const LINK: readonly EdgeCase[] = [
   {
     expect: { "#a": "certain" },
+    html: '<p style="color:#fff;background:#069;font:15px sans-serif"><a id="a" href="#1" style="color:#9cc754;text-decoration:none">1</a>, <a href="#2" style="color:#9cc754;text-decoration:none">2</a>, <a href="#10" style="color:#9cc754;text-decoration:none">10</a> years ago.</p>',
+    name: "metafilter on-this-day digit links",
+    why: "WCAG 1.4.1 F73: digit links beside words, 1.96:1 and no underline",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<p style="color:#fff;background:#069;font:12px sans-serif"><a id="a" href="#c" style="color:#9cc754;text-decoration:none">Classic Theme</a>.</p>',
+    name: "link alone in a paragraph",
+    why: "no surrounding text to tell it apart from",
+  },
+  {
+    expect: { "#a": "certain" },
     html: '<p style="color:#000">read the <a id="a" href="#x" style="color:#0000ee;text-decoration:none">guide</a> before you start</p>',
     name: "blue link in black text, no underline",
     why: "WCAG 1.4.1 F73: 2.23:1 against the text and no other cue",
