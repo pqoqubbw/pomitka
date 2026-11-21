@@ -3,6 +3,16 @@ import { describe } from "vitest";
 import { edgeSuite } from "./edges";
 import type { EdgeCase } from "./edges";
 
+const EN =
+  "We build tools for teams who check the accessibility of their sites every single day";
+
+const navs = (count: number): string => {
+  const list = (prefix: string): string =>
+    `<ul>${Array.from({ length: count }, (_, i) => `<li><a href="/${prefix}${i}">${prefix} ${i}</a></li>`).join("")}</ul>`;
+
+  return `<div class="top">${list("shop")}</div><div class="side">${list("help")}</div>`;
+};
+
 const HEADING_ORDER: readonly EdgeCase[] = [
   {
     expect: { "#a": "review", "#b": "none", "#c": "none" },
@@ -84,8 +94,66 @@ const HEADING_ORDER: readonly EdgeCase[] = [
   },
 ];
 
+const BYPASS: readonly EdgeCase[] = [
+  {
+    expect: { body: "review" },
+    html: `${navs(6)}<div><p>${EN}</p></div>`,
+    name: "link blocks, no main, no headings",
+    why: "nothing lets a keyboard user skip the links",
+  },
+  {
+    expect: { body: "none" },
+    html: `${navs(6)}<main><p>${EN}</p></main>`,
+    name: "main element",
+    why: "landmark navigation reaches the content",
+  },
+  {
+    expect: { body: "none" },
+    html: `${navs(6)}<div role="main"><p>${EN}</p></div>`,
+    name: "role main",
+    why: "landmark navigation reaches the content",
+  },
+  {
+    expect: { body: "none" },
+    html: `<a href="#content">Skip to content</a>${navs(6)}<div id="content"><p>${EN}</p></div>`,
+    name: "skip link",
+    why: "the first link jumps past the blocks",
+  },
+  {
+    expect: { body: "review" },
+    html: `<a href="#nowhere">Skip to content</a>${navs(6)}<div><p>${EN}</p></div>`,
+    name: "skip link without a target",
+    why: "the skip link goes nowhere",
+  },
+  {
+    expect: { body: "none" },
+    html: `${navs(6)}<div><h1>Welcome</h1><p>${EN}</p></div>`,
+    name: "heading after the links",
+    why: "heading navigation reaches the content (H69)",
+  },
+  {
+    expect: { body: "review" },
+    html: `<h1>Logo</h1>${navs(6)}<div><p>${EN}</p></div>`,
+    name: "heading only before the links",
+    why: "heading navigation does not get past the links",
+  },
+  {
+    expect: { body: "none" },
+    html: `${navs(2)}<div><p>${EN}</p></div>`,
+    name: "few links",
+    why: "fewer than ten links",
+  },
+  {
+    expect: { body: "none" },
+    html: `<ul>${Array.from({ length: 12 }, (_, i) => `<li><a href="/${i}">item ${i}</a></li>`).join("")}</ul><p>${EN}</p>`,
+    name: "one block",
+    why: "a single list of links is not a repeated set of blocks",
+  },
+];
+
 describe("phase 2 review rules", () => {
   edgeSuite("review-2", {
+    bypass: BYPASS,
     "heading-order": HEADING_ORDER,
   });
 });

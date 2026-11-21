@@ -15,6 +15,7 @@ import { ariaValue } from "./aria-value";
 import { autocomplete } from "./autocomplete";
 import { autoplayAudio } from "./autoplay-audio";
 import { bodyHidden } from "./body-hidden";
+import { bypass } from "./bypass";
 import { characterShortcuts } from "./character-shortcuts";
 import { containerName } from "./container-name";
 import { contrast } from "./contrast";
@@ -138,6 +139,7 @@ const RULES: readonly Rule[] = [
   emptyRoledescription,
   viewportFont,
   skipLink,
+  bypass,
   dupId,
   lang,
   langValid,
