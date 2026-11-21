@@ -308,6 +308,8 @@ describe("live dialog and focus checks", () => {
            <label><input id="reveal" type="checkbox" onchange="document.getElementById('other').hidden = !this.checked"> other</label>
            <input id="other" aria-label="other" hidden>
            <fieldset><legend>size</legend><label><input id="small" type="radio" name="size"> small</label><label><input id="large" type="radio" name="size"> large</label></fieldset>
+           <span id="proxy" role="checkbox" tabindex="0" aria-checked="false" aria-label="terms" onclick="document.getElementById('proxied').click(); this.focus()">terms</span>
+           <input id="proxied" type="checkbox" aria-hidden="true" tabindex="-1" style="position: absolute; clip-path: inset(50%); width: 1px; height: 1px">
            <select id="pick" aria-label="sort" onchange="document.getElementById('far').focus()"><option>a</option><option>b</option></select>
            <footer><input id="far" aria-label="far"></footer>`,
           [contextChange]
@@ -321,6 +323,7 @@ describe("live dialog and focus checks", () => {
         await pause(400);
         await clickOn("#filter");
         await clickOn("#reveal");
+        await clickOn("#proxy");
         await clickOn("#small");
         await userEvent.keyboard("{ArrowDown}");
         await pause(600);

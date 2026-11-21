@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import { describe } from "../core/dom";
+import { describe, isAriaHidden } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
 import { deepActive } from "../live/action";
 import {
@@ -169,7 +169,15 @@ const watch = (ctx: LiveContext): (() => void) => {
   const onChange = ctx.guard((event: Event): void => {
     const el = focusTarget(event);
 
-    if (event.isTrusted && el && isChoice(el) && !ctx.isOwn(el)) {
+    if (
+      event.isTrusted &&
+      el &&
+      isChoice(el) &&
+      !ctx.isOwn(el) &&
+      !isAriaHidden(el) &&
+      !isGuard(el) &&
+      !(el instanceof HTMLElement && el.tabIndex < 0)
+    ) {
       judge(el, "change");
     }
   });
