@@ -227,20 +227,20 @@ With `init --hook`, Claude Code and Cursor get a stop hook. When the agent is ab
 
 ## Rules
 
-88 rules across WCAG 2.2 A, AA and AAA. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
+94 rules across WCAG 2.2 A, AA and AAA. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
 
 | family | rules |
 | --- | --- |
 | contrast | `contrast`, `placeholder-contrast`, `field-boundary`, `non-text-contrast`, `link-in-text` |
 | names | `name`, `image-alt`, `alt-text`, `alt-quality`, `label-in-name`, `link-purpose`, `same-name-links`, `same-frame-names`, `container-name`, `toolbar-name` |
 | forms | `autocomplete`, `autocomplete-missing`, `paste-blocked`, `input-navigates`, `placeholder-label`, `invalid-without-message`, `required-marker`, `label-for` |
-| focus | `focus-visible`, `focus-appearance`, `focus-obscured`, `focus-escape`, `focus-lost`, `focus-navigation`, `iframe-tabindex`, `character-shortcuts`, `unreachable-scroller`, `positive-tabindex`, `server-image-map` |
-| aria | `role`, `aria-attr`, `aria-value`, `aria-required`, `aria-prohibited`, `aria-allowed`, `aria-conflict`, `aria-range`, `aria-parent`, `aria-children`, `aria-owns`, `aria-activedescendant`, `aria-ref`, `aria-keyshortcuts`, `role-allowed`, `deprecated-aria`, `empty-roledescription`, `body-hidden`, `hidden-focus` |
+| focus | `focus-visible`, `focus-appearance`, `focus-obscured`, `focus-escape`, `focus-lost`, `keyboard-trap`, `focus-navigation`, `iframe-tabindex`, `character-shortcuts`, `unreachable-scroller`, `positive-tabindex`, `server-image-map` |
+| aria | `role`, `aria-attr`, `aria-value`, `aria-required`, `aria-prohibited`, `aria-allowed`, `aria-conflict`, `aria-range`, `aria-parent`, `aria-children`, `aria-owns`, `aria-activedescendant`, `aria-ref`, `aria-keyshortcuts`, `role-allowed`, `deprecated-aria`, `empty-roledescription`, `body-hidden`, `hidden-focus`, `aria-state-sync`, `status-message` |
 | structure | `nested`, `list`, `dl`, `empty-heading`, `heading-order`, `td-headers`, `th-scope`, `empty-th`, `headers-without-data`, `skip-link-target`, `bypass`, `meaningful-sequence`, `dup-id`, `layout-table`, `empty-caption`, `form-group` |
 | page | `lang`, `lang-valid`, `lang-script`, `title`, `generic-title`, `zoom`, `reflow`, `justified-text`, `orientation-lock`, `meta-refresh` |
-| text, targets, motion, media | `spacing`, `viewport-font`, `clipped-text`, `target`, `marquee`, `reduced-motion`, `video-captions`, `autoplay-audio`, `autoplay-loop` |
+| text, targets, motion, media | `spacing`, `viewport-font`, `clipped-text`, `target`, `pointer-cancel`, `hover-content`, `marquee`, `flashes`, `reduced-motion`, `video-captions`, `autoplay-audio`, `autoplay-loop` |
 
-The focus rules watch real keyboard use. They never send synthetic input to your page.
+The focus rules and the live rules (`keyboard-trap`, `pointer-cancel`, `hover-content`, `aria-state-sync`, `status-message`) watch real keyboard and pointer use. They never send synthetic input to your page, so they only report what you actually tried.
 
 Some findings are review instead of certain because pomitka can't prove them there: inside shadow roots, and inside a form where a field's `name` hides a property of the form (for example `<input name="title">`).
 
