@@ -119,6 +119,7 @@ const routeTitle: Rule = {
     family: "page",
     help: "every view of a single-page app needs its own title. when the route and the main heading change but the title does not, people cannot tell the pages apart in tabs, history and screen readers.",
     id: RULE_ID,
+    input: true,
     label: "route title",
     level: "a",
     title: "title stays the same after a route change",

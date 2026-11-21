@@ -275,6 +275,7 @@ const keyActivation: Rule = {
     family: "focus",
     help: "a mouse click on this control did something, but Enter or Space while it had focus did nothing. people who use a keyboard or a switch cannot run it from here.",
     id: RULE_ID,
+    input: true,
     label: "keys ignored",
     level: "a",
     title: "control ignores the keyboard",

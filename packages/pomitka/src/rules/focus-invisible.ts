@@ -220,6 +220,7 @@ const focusInvisible: Rule = {
     family: "focus",
     help: "tab landed on an element nobody can see, so sighted keyboard users lose track of where they are.",
     id: RULE_ID,
+    input: true,
     label: "focus unseen",
     level: "aa",
     title: "focus lands on an invisible element",

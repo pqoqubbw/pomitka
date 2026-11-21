@@ -207,6 +207,7 @@ const dialogFocus: Rule = {
     family: "focus",
     help: "when a modal dialog opens, keyboard focus has to move into it, and when it closes, focus has to come back to where the user was. otherwise keyboard and screen reader users are left on content the dialog covers.",
     id: RULE_ID,
+    input: true,
     label: "dialog focus",
     level: "a",
     title: "focus does not follow a modal dialog",

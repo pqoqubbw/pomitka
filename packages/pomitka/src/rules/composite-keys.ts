@@ -372,6 +372,7 @@ const compositeKeys: Rule = {
     family: "focus",
     help: "this widget has a role that keyboard users drive with the arrow keys, but pressing them did nothing. screen reader users expect the arrows to move between items or change the value.",
     id: RULE_ID,
+    input: true,
     label: "arrows ignored",
     level: "a",
     title: "widget ignores the arrow keys",

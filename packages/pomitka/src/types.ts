@@ -48,6 +48,7 @@ type RuleMeta = {
   family: string;
   shadow?: boolean;
   local?: boolean;
+  input?: boolean;
   inputs?: "dom";
   gate?: RuleGate;
 };

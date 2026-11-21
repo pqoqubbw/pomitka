@@ -1,0 +1,178 @@
+import type { Rule } from "../types";
+import { altQuality } from "./alt-quality";
+import { altText } from "./alt-text";
+import { ariaActivedescendant } from "./aria-activedescendant";
+import { ariaAllowed } from "./aria-allowed";
+import { ariaAttr } from "./aria-attr";
+import { ariaChildren } from "./aria-children";
+import { ariaConflict } from "./aria-conflict";
+import { ariaKeyshortcuts } from "./aria-keyshortcuts";
+import { ariaOwns } from "./aria-owns";
+import { ariaProhibited } from "./aria-prohibited";
+import { ariaRange } from "./aria-range";
+import { ariaRef } from "./aria-ref";
+import { ariaRequired } from "./aria-required";
+import { ariaValue } from "./aria-value";
+import { autoAdvance } from "./auto-advance";
+import { autocomplete } from "./autocomplete";
+import { autocompleteMissing } from "./autocomplete-missing";
+import { autoplayAudio } from "./autoplay-audio";
+import { autoplayLoop } from "./autoplay-loop";
+import { bodyHidden } from "./body-hidden";
+import { bypass } from "./bypass";
+import { characterShortcuts } from "./character-shortcuts";
+import { clippedText } from "./clipped-text";
+import { containerName } from "./container-name";
+import { contrast } from "./contrast";
+import { deprecatedAria } from "./deprecated-aria";
+import { dl } from "./dl";
+import { dupId } from "./dup-id";
+import { emptyCaption } from "./empty-caption";
+import { emptyHeading } from "./empty-heading";
+import { emptyRoledescription } from "./empty-roledescription";
+import { emptyTh } from "./empty-th";
+import { fieldBoundary } from "./field-boundary";
+import { flashes } from "./flashes";
+import { focusEscape } from "./focus-escape";
+import { formGroup } from "./form-group";
+import { frameNames } from "./frame-names";
+import { genericTitle } from "./generic-title";
+import { headerData } from "./header-data";
+import { headingOrder } from "./heading-order";
+import { hiddenFocus } from "./hidden-focus";
+import { iframeTabindex } from "./iframe-tabindex";
+import { imageAlt } from "./image-alt";
+import { inputNavigates } from "./input-navigates";
+import { invalidMessage } from "./invalid-message";
+import { justifiedText } from "./justified-text";
+import { labelFor } from "./label-for";
+import { labelInName } from "./label-in-name";
+import { lang } from "./lang";
+import { langScript } from "./lang-script";
+import { langValid } from "./lang-valid";
+import { layoutTable } from "./layout-table";
+import { linkInText } from "./link-in-text";
+import { linkPurpose } from "./link-purpose";
+import { list } from "./list";
+import { marquee } from "./marquee";
+import { meaningfulSequence } from "./meaningful-sequence";
+import { metaRefresh } from "./meta-refresh";
+import { name } from "./name";
+import { nested } from "./nested";
+import { nonTextContrast } from "./non-text-contrast";
+import { orientationLock } from "./orientation-lock";
+import { pasteBlocked } from "./paste-blocked";
+import { placeholderContrast } from "./placeholder";
+import { placeholderLabel } from "./placeholder-label";
+import { positiveTabindex } from "./positive-tabindex";
+import { reducedMotion } from "./reduced-motion";
+import { reflow } from "./reflow";
+import { requiredMarker } from "./required-marker";
+import { requiredParent } from "./required-parent";
+import { role } from "./role";
+import { roleAllowed } from "./role-allowed";
+import { sameNameLinks } from "./same-name-links";
+import { serverImageMap } from "./server-image-map";
+import { skipLink } from "./skip-link";
+import { target } from "./target";
+import { tdHeaders } from "./td-headers";
+import { textSpacing } from "./text-spacing";
+import { thScope } from "./th-scope";
+import { timedRedirect } from "./timed-redirect";
+import { title } from "./title";
+import { toolbarName } from "./toolbar-name";
+import { unreachableScroller } from "./unreachable-scroller";
+import { videoCaptions } from "./video-captions";
+import { viewportFont } from "./viewport-font";
+import { zoom } from "./zoom";
+
+const CLI_RULES: readonly Rule[] = [
+  contrast,
+  placeholderContrast,
+  fieldBoundary,
+  nonTextContrast,
+  linkInText,
+  sameNameLinks,
+  textSpacing,
+  clippedText,
+  name,
+  containerName,
+  toolbarName,
+  frameNames,
+  imageAlt,
+  altText,
+  altQuality,
+  labelInName,
+  linkPurpose,
+  autocomplete,
+  autocompleteMissing,
+  pasteBlocked,
+  inputNavigates,
+  placeholderLabel,
+  invalidMessage,
+  requiredMarker,
+  target,
+  focusEscape,
+  iframeTabindex,
+  characterShortcuts,
+  unreachableScroller,
+  positiveTabindex,
+  role,
+  roleAllowed,
+  ariaAttr,
+  deprecatedAria,
+  ariaValue,
+  ariaRequired,
+  ariaProhibited,
+  ariaAllowed,
+  ariaConflict,
+  ariaRange,
+  ariaOwns,
+  ariaActivedescendant,
+  ariaRef,
+  ariaKeyshortcuts,
+  requiredParent,
+  ariaChildren,
+  bodyHidden,
+  hiddenFocus,
+  nested,
+  list,
+  dl,
+  tdHeaders,
+  thScope,
+  headerData,
+  emptyTh,
+  emptyHeading,
+  headingOrder,
+  meaningfulSequence,
+  layoutTable,
+  serverImageMap,
+  emptyCaption,
+  formGroup,
+  labelFor,
+  emptyRoledescription,
+  viewportFont,
+  skipLink,
+  bypass,
+  dupId,
+  lang,
+  langValid,
+  langScript,
+  title,
+  genericTitle,
+  zoom,
+  reflow,
+  justifiedText,
+  orientationLock,
+  metaRefresh,
+  timedRedirect,
+  marquee,
+  autoAdvance,
+  flashes,
+  reducedMotion,
+  videoCaptions,
+  autoplayAudio,
+  autoplayLoop,
+];
+
+export { CLI_RULES };

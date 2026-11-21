@@ -106,6 +106,7 @@ const focusNavigation: Rule = {
     family: "focus",
     help: "moving keyboard focus onto an element must not change the context. a page load, form submit or new window on focus throws keyboard users somewhere they did not ask to go.",
     id: RULE_ID,
+    input: true,
     label: "focus navigates",
     level: "a",
     title: "focus changes the context",

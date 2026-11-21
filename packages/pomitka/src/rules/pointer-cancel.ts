@@ -178,6 +178,7 @@ const pointerCancel: Rule = {
     family: "focus",
     help: "an action that fires as soon as the pointer goes down cannot be cancelled. people with tremors or who mis-tap need to slide off and release elsewhere to back out.",
     id: RULE_ID,
+    input: true,
     label: "fires on press",
     level: "a",
     title: "action fires on pointer down",

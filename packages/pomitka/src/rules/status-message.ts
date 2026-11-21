@@ -280,6 +280,7 @@ const statusMessage: Rule = {
     family: "aria",
     help: "a message that reports a result, progress or an error must reach screen readers without moving focus. outside a live region it shows on screen but stays silent.",
     id: RULE_ID,
+    input: true,
     label: "silent message",
     level: "aa",
     title: "status message is not announced",

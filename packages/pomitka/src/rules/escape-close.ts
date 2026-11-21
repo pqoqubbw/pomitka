@@ -193,6 +193,7 @@ const escapeClose: Rule = {
     family: "focus",
     help: "focus was inside an open popup and Escape left it open. keyboard users expect Escape to close menus, listboxes and popovers and take them back to the control that opened them.",
     id: RULE_ID,
+    input: true,
     label: "escape ignored",
     level: "a",
     title: "popup does not close on Escape",

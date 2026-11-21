@@ -156,6 +156,7 @@ const focusVisible: Rule = {
     family: "focus",
     help: "keyboard users need to see which element has focus. add an outline, ring or other clear change on :focus-visible.",
     id: RULE_ID,
+    input: true,
     label: "no focus style",
     level: "aa",
     title: "focus is not visible",

@@ -245,6 +245,7 @@ const contextChange: Rule = {
     family: "focus",
     help: "receiving focus or changing a field must not move focus, open a modal dialog or switch the route by itself. people lose their place when the context shifts without a clear action.",
     id: RULE_ID,
+    input: true,
     label: "context change",
     level: "a",
     title: "focus or input changes the context",

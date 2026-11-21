@@ -355,6 +355,7 @@ const keyboardTrap: Rule = {
     family: "focus",
     help: "keyboard users must be able to move focus away from every part of the page with the keyboard alone.",
     id: RULE_ID,
+    input: true,
     label: "keyboard trap",
     level: "a",
     title: "focus is trapped",

@@ -350,6 +350,7 @@ const ariaStateSync: Rule = {
     family: "aria",
     help: "the control changed what it shows but its aria state did not. screen readers keep announcing the old state, so people cannot tell what happened.",
     id: RULE_ID,
+    input: true,
     label: "stale state",
     level: "a",
     title: "aria state not updated",

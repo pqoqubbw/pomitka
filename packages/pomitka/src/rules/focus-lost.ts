@@ -123,6 +123,7 @@ const focusLost: Rule = {
     family: "focus",
     help: "keyboard focus was dropped to the page without any key or click. the user has to start over from the top.",
     id: RULE_ID,
+    input: true,
     label: "focus lost",
     level: "a",
     title: "focus is lost",

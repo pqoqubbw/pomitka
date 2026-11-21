@@ -92,7 +92,10 @@ const validSelectors = (list: readonly string[]): string[] =>
     }
   });
 
-const createPomitka = (given: PomitkaOptions = {}): Instance => {
+const createInstance = (
+  given: PomitkaOptions,
+  defaults: readonly Rule[]
+): Instance => {
   const options = ownOf(given);
   const root = options.root ?? DOC.body(document);
 
@@ -150,7 +153,7 @@ const createPomitka = (given: PomitkaOptions = {}): Instance => {
       });
     },
     root,
-    rules: options.rules ?? RULES,
+    rules: options.rules ?? defaults,
     target: level,
   });
 
@@ -340,5 +343,8 @@ const createPomitka = (given: PomitkaOptions = {}): Instance => {
   return instance;
 };
 
+const createPomitka = (given: PomitkaOptions = {}): Instance =>
+  createInstance(given, RULES);
+
 export type { Counts, Instance, Listener, PomitkaEvent, PomitkaOptions };
-export { createPomitka, flushOf, isOwnElement };
+export { createInstance, createPomitka, flushOf, isOwnElement };

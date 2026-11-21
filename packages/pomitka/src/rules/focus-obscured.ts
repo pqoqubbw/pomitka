@@ -184,6 +184,7 @@ const focusObscured: Rule = {
     family: "focus",
     help: "a sticky or fixed element covers the focused element, so keyboard users can't see where they are.",
     id: RULE_ID,
+    input: true,
     label: "focus hidden",
     level: "aa",
     title: "focused element is hidden",

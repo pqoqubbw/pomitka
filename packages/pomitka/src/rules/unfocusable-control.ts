@@ -194,6 +194,7 @@ const unfocusableControl: Rule = {
     family: "focus",
     help: "a mouse click on this element did something, but it is not focusable, so Tab never lands on it. people who use a keyboard or a switch cannot run it.",
     id: RULE_ID,
+    input: true,
     label: "not focusable",
     level: "a",
     title: "clickable element out of keyboard reach",

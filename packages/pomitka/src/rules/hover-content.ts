@@ -848,6 +848,7 @@ const hoverContent: Rule = {
     family: "focus",
     help: "tooltips and popups that open on hover or focus must stay while the pointer moves onto them, stay until hover or focus leaves, and close with escape.",
     id: RULE_ID,
+    input: true,
     label: "hover content",
     level: "aa",
     title: "content on hover or focus misbehaves",
