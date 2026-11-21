@@ -21,6 +21,7 @@ const config = defineConfig([
     entry: { pomitka: "src/hosts/global.ts" },
     format: "iife",
     minify: true,
+    outputOptions: { comments: false },
     platform: "browser",
   },
   {
@@ -28,6 +29,7 @@ const config = defineConfig([
     entry: { "pomitka.cli": "src/hosts/cli.ts" },
     format: "iife",
     minify: true,
+    outputOptions: { comments: false },
     platform: "browser",
   },
   {
@@ -35,6 +37,7 @@ const config = defineConfig([
     format: "iife",
     globalName: "pomitkaChain",
     minify: true,
+    outputOptions: { comments: false },
     platform: "browser",
   },
   {
