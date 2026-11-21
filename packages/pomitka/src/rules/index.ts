@@ -85,6 +85,7 @@ import { requiredMarker } from "./required-marker";
 import { requiredParent } from "./required-parent";
 import { role } from "./role";
 import { roleAllowed } from "./role-allowed";
+import { routeTitle } from "./route-title";
 import { sameNameLinks } from "./same-name-links";
 import { serverImageMap } from "./server-image-map";
 import { skipLink } from "./skip-link";
@@ -192,6 +193,7 @@ const RULES: readonly Rule[] = [
   langScript,
   title,
   genericTitle,
+  routeTitle,
   zoom,
   reflow,
   justifiedText,
