@@ -490,8 +490,55 @@ const REQUIRED_MARKER: readonly EdgeCase[] = [
   },
 ];
 
+const AUTOPLAY_LOOP: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<video id="a" autoplay loop playsinline width="20" height="20"></video>',
+    name: "autoplay loop",
+    why: "sound would loop with no control",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<video id="a" autoplay loop muted playsinline width="20" height="20"></video>',
+    name: "muted",
+    why: "no sound",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<video id="a" autoplay loop controls width="20" height="20"></video>',
+    name: "controls",
+    why: "people can pause it",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<video id="a" autoplay width="20" height="20"></video>',
+    name: "no loop",
+    why: "ends on its own; autoplay-audio watches playback",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<audio id="a" autoplay loop></audio>',
+    name: "audio without controls",
+    why: "not rendered, so autoplay-audio watches it while it plays",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<video id="a" autoplay loop width="20" height="20"></video>',
+    name: "muted by property",
+    setup: (root) => {
+      const video = root.querySelector("video");
+
+      if (video) {
+        video.muted = true;
+      }
+    },
+    why: "frameworks set muted as a property",
+  },
+];
+
 describe("phase 2 review rules", () => {
   edgeSuite("review-2", {
+    "autoplay-loop": AUTOPLAY_LOOP,
     bypass: BYPASS,
     "heading-order": HEADING_ORDER,
     "lang-script": LANG_SCRIPT,

@@ -14,6 +14,7 @@ import { ariaRequired } from "./aria-required";
 import { ariaValue } from "./aria-value";
 import { autocomplete } from "./autocomplete";
 import { autoplayAudio } from "./autoplay-audio";
+import { autoplayLoop } from "./autoplay-loop";
 import { bodyHidden } from "./body-hidden";
 import { bypass } from "./bypass";
 import { characterShortcuts } from "./character-shortcuts";
@@ -163,6 +164,7 @@ const RULES: readonly Rule[] = [
   reducedMotion,
   videoCaptions,
   autoplayAudio,
+  autoplayLoop,
 ];
 
 export { RULES };
