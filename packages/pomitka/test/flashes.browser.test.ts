@@ -1,0 +1,183 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { flashes } from "../src/rules/flashes";
+import type { Target } from "../src/types";
+import type { Engine } from "../src/watch/engine";
+import { audit } from "./helpers";
+
+const POLL = { interval: 50, timeout: 4000 };
+
+const CSS = `
+@keyframes blink { 0%, 50% { opacity: 1 } 51%, 100% { opacity: 0 } }
+@keyframes fade { from { opacity: 1 } to { opacity: 0 } }
+@keyframes dim { from { background-color: #000 } to { background-color: #111 } }
+@keyframes pale { from { background-color: #fff } to { background-color: #f0f0f0 } }
+@keyframes red { 0%, 50% { background-color: rgb(255, 0, 0) } 51%, 100% { background-color: rgb(127, 127, 127) } }
+@keyframes spin { to { transform: rotate(360deg) } }
+@keyframes pulse { 50% { opacity: 0.5 } }
+.big { width: 400px; height: 300px; background: #000 }
+.small { width: 40px; height: 40px; background: #000 }
+.fast { animation: blink 0.2s infinite }
+.slow { animation: blink 1s infinite }
+`;
+
+const pause = async (ms: number): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
+
+const findings = (engine: Engine): string[] =>
+  [...engine.issues.values()]
+    .map(
+      (issue) =>
+        `${issue.el.id}:${issue.tier}:${issue.wcag ?? "2.3.1"}:${issue.data?.kind}`
+    )
+    .toSorted();
+
+describe("live flash check", () => {
+  let engine: Engine | null = null;
+  let style: HTMLStyleElement | null = null;
+
+  const run = async (
+    html: string,
+    target: Target = "aa",
+    before?: () => void
+  ): Promise<Engine> => {
+    style = document.createElement("style");
+    style.textContent = CSS;
+    document.head.append(style);
+    document.body.innerHTML = html;
+    before?.();
+    await pause(50);
+    engine = await audit(target, [flashes]);
+
+    return engine;
+  };
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    style?.remove();
+    document.body.replaceChildren();
+  });
+
+  it("flags a large dark area blinking 5 times a second", async () => {
+    const current = await run('<div id="a" class="big fast"></div>');
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["a:certain:2.3.1:general"]);
+  });
+
+  it("flags an alternating fade at 10 changes a second", async () => {
+    const current = await run(
+      '<div id="a" class="big" style="animation: fade 0.1s infinite alternate"></div>'
+    );
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["a:certain:2.3.1:general"]);
+  });
+
+  it("flags a red flash with little brightness change", async () => {
+    const current = await run(
+      '<div id="a" class="big" style="animation: red 0.2s infinite"></div>'
+    );
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["a:certain:2.3.1:red"]);
+  });
+
+  it("flags a script animation on the background", async () => {
+    const current = await run('<div id="a" class="big"></div>', "aa", () => {
+      document
+        .querySelector("#a")
+        ?.animate(
+          [
+            { backgroundColor: "#000" },
+            { backgroundColor: "#fff" },
+            { backgroundColor: "#000" },
+          ],
+          { duration: 150, iterations: Number.POSITIVE_INFINITY }
+        );
+    });
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["a:certain:2.3.1:general"]);
+  });
+
+  it("asks about fast blinking text with no background", async () => {
+    const current = await run(
+      `<p id="a" class="fast" style="width: 400px; height: 300px; margin: 0">${"warning ".repeat(80)}</p>`
+    );
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["a:review:2.3.1:general"]);
+  });
+
+  it("flags a small fast blink only at aaa", async () => {
+    const aa = await run('<div id="a" class="small fast"></div>');
+
+    await pause(300);
+    expect(findings(aa)).toStrictEqual([]);
+    aa.stop();
+    style?.remove();
+
+    const aaa = await run('<div id="a" class="small fast"></div>', "aaa");
+
+    await expect
+      .poll(() => findings(aaa), POLL)
+      .toStrictEqual(["a:certain:2.3.2:general"]);
+  });
+
+  it("flags a background that a script toggles with a transition", async () => {
+    const current = await run(
+      '<div id="a" class="big" style="transition: background-color 40ms linear"></div>'
+    );
+    const el = document.querySelector<HTMLElement>("#a");
+    let dark = true;
+    const timer = setInterval(() => {
+      dark = !dark;
+
+      if (el) {
+        el.style.backgroundColor = dark ? "#000" : "#fff";
+      }
+    }, 90);
+
+    try {
+      await expect
+        .poll(() => findings(current), POLL)
+        .toStrictEqual(["a:certain:2.3.1:general"]);
+    } finally {
+      clearInterval(timer);
+    }
+
+    await expect
+      .poll(() => findings(current), { interval: 100, timeout: 6000 })
+      .toStrictEqual([]);
+  });
+
+  it("accepts motion and pulses that are slow, small or not bright", async () => {
+    const current = await run(
+      [
+        '<div id="slow" class="big slow"></div>',
+        '<div id="dim" class="big" style="animation: dim 0.1s infinite alternate"></div>',
+        '<div id="pale" class="big" style="animation: pale 0.1s infinite alternate"></div>',
+        '<div id="spinner" class="big" style="animation: spin 0.2s linear infinite"></div>',
+        '<div id="skeleton" class="big" style="background: #e4e4e7; animation: pulse 2s infinite"></div>',
+        '<div id="paused" class="big fast" style="animation-play-state: paused"></div>',
+        '<div id="short" class="big" style="animation: blink 0.2s 2"></div>',
+        '<div id="hidden" style="opacity: 0"><div class="big fast"></div></div>',
+      ].join(""),
+      "aaa"
+    );
+
+    await pause(1200);
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+});

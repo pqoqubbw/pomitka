@@ -31,6 +31,7 @@ import { emptyHeading } from "./empty-heading";
 import { emptyRoledescription } from "./empty-roledescription";
 import { emptyTh } from "./empty-th";
 import { fieldBoundary } from "./field-boundary";
+import { flashes } from "./flashes";
 import { focusAppearance } from "./focus-appearance";
 import { focusEscape } from "./focus-escape";
 import { focusLost } from "./focus-lost";
@@ -177,6 +178,7 @@ const RULES: readonly Rule[] = [
   orientationLock,
   metaRefresh,
   marquee,
+  flashes,
   reducedMotion,
   videoCaptions,
   autoplayAudio,

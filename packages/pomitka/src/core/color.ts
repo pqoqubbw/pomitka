@@ -587,11 +587,13 @@ export {
   contrastRatio,
   deltaE2000,
   fromOklch,
+  luminance,
   over,
   parseColor,
   premultiply,
   toCss,
   toHex,
+  toLinear,
   toOklch,
   unpremultiply,
 };
