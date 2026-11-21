@@ -69,6 +69,8 @@ const INPUT_SCAN_MS = 400;
 
 const SHIFT_KEEP_MS = 2000;
 
+const FIRST_SCAN_MS = 1000;
+
 const LUMA_KEYS = new Set([
   "opacity",
   "backgroundColor",
@@ -828,7 +830,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     passive: true,
   });
 
-  scan();
+  timer = ctx.win.setTimeout(scan, FIRST_SCAN_MS);
 
   return () => {
     ctx.win.clearTimeout(timer);
