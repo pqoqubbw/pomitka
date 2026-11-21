@@ -204,7 +204,11 @@ const tableOf = (cell: Element): Element | null => {
 const gridOf = (table: Element): Grid =>
   table instanceof HTMLTableElement ? nativeGrid(table) : ariaGrid(table);
 
-const positionOf = (grid: Grid, cell: Element, start: number) => {
+const positionOf = (
+  grid: Grid,
+  cell: Element,
+  start: number
+): { columns: Set<number>; rows: Set<number> } => {
   const rows = new Set<number>();
   const columns = new Set<number>();
 
@@ -415,4 +419,4 @@ const headerData: Rule = {
   value,
 };
 
-export { headerData };
+export { cachedGrid, growUntil, headerData, kindOf, positionOf, tableOf };

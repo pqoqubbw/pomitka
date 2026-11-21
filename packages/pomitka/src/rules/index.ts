@@ -28,6 +28,7 @@ import { dupId } from "./dup-id";
 import { emptyCaption } from "./empty-caption";
 import { emptyHeading } from "./empty-heading";
 import { emptyRoledescription } from "./empty-roledescription";
+import { emptyTh } from "./empty-th";
 import { fieldBoundary } from "./field-boundary";
 import { focusAppearance } from "./focus-appearance";
 import { focusEscape } from "./focus-escape";
@@ -144,6 +145,7 @@ const RULES: readonly Rule[] = [
   tdHeaders,
   thScope,
   headerData,
+  emptyTh,
   emptyHeading,
   headingOrder,
   layoutTable,

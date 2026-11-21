@@ -15,6 +15,7 @@ const QUIET = new Set([
   "autocomplete-missing",
   "autoplay-loop",
   "bypass",
+  "empty-th",
   "generic-title",
   "heading-order",
   "lang-script",
@@ -437,6 +438,22 @@ const LIBRARY: readonly (readonly [string, string])[] = [
   [
     "headless disclosure",
     '<h3><button id="headlessui-disclosure-button-:r1:" type="button" aria-expanded="false" data-headlessui-state="">What is your refund policy?</button></h3>',
+  ],
+  [
+    "shadcn data table",
+    '<div class="rounded-md border"><table class="w-full caption-bottom text-sm"><thead><tr class="border-b"><th class="h-10 px-2 text-left align-middle font-medium"><button type="button" role="checkbox" aria-checked="false" aria-label="Select all" style="width:16px;height:16px;box-shadow:0 0 0 1px #18181b"></button></th><th class="h-10 px-2 text-left">Status</th><th class="h-10 px-2 text-left">Email</th><th class="h-10 px-2"></th></tr></thead><tbody><tr class="border-b"><td class="p-2"><button type="button" role="checkbox" aria-checked="false" aria-label="Select row" style="width:16px;height:16px;box-shadow:0 0 0 1px #18181b"></button></td><td class="p-2">success</td><td class="p-2 lowercase">ken99@example.com</td><td class="p-2"><button type="button" aria-haspopup="menu" aria-expanded="false" style="width:32px;height:32px"><span class="sr-only">Open menu</span><svg width="15" height="15" aria-hidden="true"><path d="M0 0h15v15z"/></svg></button></td></tr></tbody></table></div>',
+  ],
+  [
+    "shadcn avatar",
+    '<span class="relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full" style="display:flex;width:40px;height:40px;overflow:hidden;border-radius:9999px"><img class="aspect-square h-full w-full" alt="@shadcn" src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2740%27 height=%2740%27/%3E"></span>',
+  ],
+  [
+    "shadcn login form",
+    '<form class="flex flex-col gap-6"><div class="grid gap-2"><label for="email" class="text-sm font-medium">Email</label><input id="email" type="email" placeholder="m@example.com" autocomplete="email" required></div><div class="grid gap-2"><div class="flex items-center"><label for="password" class="text-sm font-medium">Password</label><a href="#" class="ml-auto text-sm underline-offset-4">Forgot your password?</a></div><input id="password" type="password" autocomplete="current-password" required></div><button type="submit">Login</button></form>',
+  ],
+  [
+    "mui sign up",
+    '<form novalidate><div class="MuiFormControl-root MuiTextField-root"><label class="MuiFormLabel-root MuiInputLabel-root" data-shrink="false" for="firstName" id="firstName-label">First Name<span aria-hidden="true" class="MuiFormLabel-asterisk"> *</span></label><div class="MuiInputBase-root MuiOutlinedInput-root"><input aria-invalid="false" autocomplete="given-name" id="firstName" name="firstName" required type="text" class="MuiInputBase-input MuiOutlinedInput-input" value=""><fieldset aria-hidden="true" class="MuiOutlinedInput-notchedOutline" style="position:absolute;inset:0;margin:0;pointer-events:none"><legend style="visibility:hidden;max-width:0.01px"><span>First Name *</span></legend></fieldset></div></div><div class="MuiFormControl-root MuiTextField-root"><label class="MuiFormLabel-root MuiInputLabel-root" for="email" id="email-label">Email Address<span aria-hidden="true"> *</span></label><div class="MuiInputBase-root"><input aria-invalid="false" autocomplete="email" id="email" name="email" required type="text" value=""></div></div><button type="submit">Sign Up</button></form>',
   ],
 ];
 

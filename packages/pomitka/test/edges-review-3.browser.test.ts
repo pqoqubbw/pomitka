@@ -230,10 +230,68 @@ const AUTOCOMPLETE_MISSING: readonly EdgeCase[] = [
   },
 ];
 
+const EMPTY_TH: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review", "#b": "none" },
+    html: '<table><tr><th id="a"></th><th id="b">Price</th></tr><tr><td>Mug</td><td>9</td></tr></table>',
+    name: "empty column header over data",
+    why: "the Mug column has no header",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<table><tr><th>Item</th><th>Q1</th></tr><tr><th id="a"> </th><td>12</td></tr></table>',
+    name: "empty row header",
+    why: "the row has data and no header",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table><thead><tr><th id="a"></th><th scope="col">Q1</th></tr></thead><tbody><tr><th scope="row">Revenue</th><td>1</td></tr></tbody></table>',
+    name: "corner cell",
+    why: "only headers sit under and beside it",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<table><tr><th id="a"><span class="sr-only">Select</span></th><th id="b" aria-label="Actions"></th><th>Name</th></tr><tr><td>1</td><td>2</td><td>Ada</td></tr></table>',
+    name: "hidden text or aria-label",
+    why: "the header has a name",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table><tr><th id="a"><button type="button" role="checkbox" aria-checked="false" aria-label="Select all"></button></th><th>Name</th></tr><tr><td><button type="button" role="checkbox" aria-checked="false" aria-label="Select row"></button></td><td>Ada</td></tr></table>',
+    name: "checkbox column",
+    why: "the header holds a control",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table class="w-full caption-bottom text-sm"><thead class="[&_tr]:border-b"><tr class="border-b"><th class="h-10 px-2">Email</th><th id="a" class="h-10 px-2"></th></tr></thead><tbody><tr class="border-b"><td class="p-2">ada@example.com</td><td class="p-2"><button type="button" aria-haspopup="menu"><span class="sr-only">Open menu</span></button></td></tr></tbody></table>',
+    name: "shadcn data table actions column",
+    why: "the cells under it only hold buttons",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table><tr><th id="a"></th><th>Name</th></tr><tr><td></td><td>Ada</td></tr></table>',
+    name: "empty column",
+    why: "no data under it",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div role="table"><div role="row"><span role="columnheader" id="a"></span><span role="columnheader">Price</span></div><div role="row"><span role="cell">Mug</span><span role="cell">9</span></div></div>',
+    name: "aria table",
+    why: "same as a native table",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table role="presentation"><tr><th id="a"></th><th>x</th></tr><tr><td>Mug</td><td>9</td></tr></table>',
+    name: "layout table",
+    why: "not a data table",
+  },
+];
+
 describe("phase 2 review rules, batch 3", () => {
   edgeSuite("review-3", {
     "alt-quality": ALT_QUALITY,
     "autocomplete-missing": AUTOCOMPLETE_MISSING,
+    "empty-th": EMPTY_TH,
     "generic-title": GENERIC_TITLE,
   });
 });
