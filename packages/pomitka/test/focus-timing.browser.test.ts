@@ -282,6 +282,8 @@ describe("live timing and route checks", () => {
           [autoAdvance]
         );
 
+        await userEvent.click(element("#fade"));
+
         every(800, (tick) => {
           element("#track").style.transform =
             `translateX(-${(tick % 3) * 200}px)`;

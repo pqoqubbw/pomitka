@@ -144,7 +144,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   });
 
   const advance = (root: Element, track: Track, now: number): void => {
-    if (lastInput >= track.from) {
+    if (lastInput > track.from) {
       track.from = lastInput;
       track.count = 0;
     }
