@@ -458,6 +458,18 @@ const LABEL_IN_NAME: EdgeCase[] = [
     "Hebrew attaches prepositions to words; the label sits inside a name word"
   ),
   edge(
+    "hebrew label with a prefix the name lacks",
+    '<a id="a" href="/" aria-label="אופנה">באופנה</a>',
+    { "#a": "review" },
+    "the visible word is the name word with an attached preposition"
+  ),
+  edge(
+    "sweep ynet: more in fashion named fashion",
+    '<a id="a" href="/" aria-label="אופנה">עוד באופנה</a>',
+    { "#a": "certain" },
+    "WCAG 2.5.3: the visible word for 'more' is not in the name"
+  ),
+  edge(
     "hebrew label in the name",
     '<button id="a" aria-label="חיפוש באתר">חיפוש</button>',
     { "#a": "none" },

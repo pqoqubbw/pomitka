@@ -374,6 +374,14 @@ const isAbbreviation = (raw: string): boolean =>
   raw === raw.toUpperCase() &&
   raw !== raw.toLowerCase();
 
+const PREFIX_MAX = 2;
+
+const prefixed = (one: string, other: string): boolean => {
+  const [short, long] = one.length < other.length ? [one, other] : [other, one];
+
+  return long.endsWith(short) && long.length - short.length <= PREFIX_MAX;
+};
+
 const scriptOf = (word: string): number =>
   SPACED_SCRIPTS.findIndex((script) => script.test(word));
 
@@ -389,7 +397,7 @@ const sameScript = (
     scripts.size === 1 &&
     script !== -1 &&
     named.some((word) => scriptOf(word) === script) &&
-    missing.every((word) => !named.some((part) => part.includes(word.word)))
+    missing.some((word) => !named.some((part) => prefixed(word.word, part)))
   );
 };
 
