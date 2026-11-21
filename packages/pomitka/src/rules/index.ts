@@ -51,6 +51,7 @@ import { imageAlt } from "./image-alt";
 import { inputNavigates } from "./input-navigates";
 import { invalidMessage } from "./invalid-message";
 import { justifiedText } from "./justified-text";
+import { keyActivation } from "./key-activation";
 import { keyboardTrap } from "./keyboard-trap";
 import { labelFor } from "./label-for";
 import { labelInName } from "./label-in-name";
@@ -128,6 +129,7 @@ const RULES: readonly Rule[] = [
   iframeTabindex,
   focusNavigation,
   keyboardTrap,
+  keyActivation,
   hoverContent,
   characterShortcuts,
   pointerCancel,

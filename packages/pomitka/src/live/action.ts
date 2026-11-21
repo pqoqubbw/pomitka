@@ -7,6 +7,8 @@ type ActionCause = {
   key: string;
   pointer: string;
   target: Element | null;
+  modified: boolean;
+  repeat: boolean;
 };
 
 type ActionStart = {
@@ -18,10 +20,13 @@ type ActionStart = {
 
 type Action = ActionStart & {
   events: readonly string[];
+  times: readonly number[];
+  changes: readonly number[];
   focusAfter: Element | null;
   added: readonly Element[];
   attributes: ReadonlyMap<Element, ReadonlyMap<string, string | null>>;
   texts: readonly Element[];
+  removed: ReadonlyMap<Element, Element>;
   routed: boolean;
   noisy: boolean;
 };
@@ -34,6 +39,8 @@ type ActionWatcher = {
 
 type Open = ActionStart & {
   events: string[];
+  times: number[];
+  changes: number[];
   records: MutationRecord[];
   href: string;
   routed: boolean;
@@ -45,6 +52,7 @@ type Open = ActionStart & {
 type Found = {
   added: Set<Element>;
   texts: Set<Element>;
+  removed: Map<Element, Element>;
   attributes: Map<Element, Map<string, string | null>>;
   hot: boolean;
 };
@@ -57,6 +65,7 @@ type Hub = {
 const CALM_MS = 400;
 const CAP_MS = 2000;
 const RECORD_CAP = 20_000;
+const STAMP_CAP = 64;
 
 const STARTS = new Set(["pointerdown", "keydown"]);
 
@@ -158,6 +167,12 @@ const collectList = (record: MutationRecord, found: Found): void => {
   ) {
     found.texts.add(record.target);
   }
+
+  for (const node of record.removedNodes) {
+    if (node instanceof Element && record.target instanceof Element) {
+      found.removed.set(node, record.target);
+    }
+  }
 };
 
 const collectAttribute = (record: MutationRecord, found: Found): void => {
@@ -186,6 +201,7 @@ const collect = (records: readonly MutationRecord[]): Found => {
     added: new Set(),
     attributes: new Map(),
     hot: false,
+    removed: new Map(),
     texts: new Set(),
   };
 
@@ -283,14 +299,21 @@ const createHub = (win: Window): Hub => {
       ),
       attributes: netAttributes(found.attributes, isForeign),
       cause: open.cause,
+      changes: open.changes,
       events: open.events,
       focusAfter: deepActive(doc),
       focusBefore: open.focusBefore,
       id: open.id,
       noisy: open.noisy || found.hot,
+      removed: new Map(
+        [...found.removed].filter(
+          ([el, from]) => !el.isConnected && isForeign(el) && isForeign(from)
+        )
+      ),
       routed: open.routed || win.location.href !== open.href,
       started: open.started,
       texts: [...found.texts].filter((el) => el.isConnected && isForeign(el)),
+      times: open.times,
     };
   };
 
@@ -338,6 +361,10 @@ const createHub = (win: Window): Hub => {
       return;
     }
 
+    if (open.changes.length < STAMP_CAP) {
+      open.changes.push(performance.now());
+    }
+
     if (open.records.length + records.length > RECORD_CAP) {
       open.noisy = true;
     } else {
@@ -351,9 +378,14 @@ const createHub = (win: Window): Hub => {
   const open = (event: Event): void => {
     count += 1;
 
+    const keyed = event instanceof KeyboardEvent;
     const cause: ActionCause = {
-      key: event instanceof KeyboardEvent ? event.key : "",
+      key: keyed ? event.key : "",
+      modified:
+        (event instanceof KeyboardEvent || event instanceof MouseEvent) &&
+        (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey),
       pointer: event instanceof PointerEvent ? event.pointerType : "",
+      repeat: keyed && (event.repeat || event.isComposing),
       target: eventTarget(event),
       type: event.type,
     };
@@ -368,11 +400,13 @@ const createHub = (win: Window): Hub => {
       ...start,
       calm: win.setTimeout(close, CALM_MS),
       cap: win.setTimeout(close, CAP_MS),
+      changes: [],
       events: [event.type],
       href: win.location.href,
       noisy: false,
       records: [],
       routed: false,
+      times: [start.started],
     };
 
     state.observer ??= new MutationObserver(onRecords);
@@ -398,6 +432,11 @@ const createHub = (win: Window): Hub => {
 
     if (current && !STARTS.has(event.type)) {
       current.events.push(event.type);
+
+      if (current.times.length < STAMP_CAP) {
+        current.times.push(performance.now());
+      }
+
       win.clearTimeout(current.calm);
       current.calm = win.setTimeout(close, CALM_MS);
 
@@ -442,6 +481,48 @@ const createHub = (win: Window): Hub => {
   };
 };
 
+const fetchedSince = (since: number): boolean =>
+  performance
+    .getEntriesByType("resource")
+    .some((entry) => entry.startTime >= since);
+
+const outsideOf = (el: Element, isOwn: (el: Element) => boolean): boolean =>
+  closestOf(el, FOREIGN) === null && !isOwn(el);
+
+const stillFor = async (
+  win: Window,
+  ms: number,
+  isOwn: (el: Element) => boolean,
+  since: number
+): Promise<boolean> =>
+  await new NATIVE_PROMISE<boolean>((resolve) => {
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((batch) => {
+      records.push(...batch.slice(0, RECORD_CAP - records.length));
+    });
+
+    observer.observe(win.document, OBSERVE);
+
+    win.setTimeout(() => {
+      records.push(...observer.takeRecords());
+      observer.disconnect();
+
+      const found = collect(records);
+      const live = [...found.added, ...found.texts];
+
+      resolve(
+        !found.hot &&
+          !live.some((el) => el.isConnected && outsideOf(el, isOwn)) &&
+          ![...found.removed.keys()].some(
+            (el) => !el.isConnected && outsideOf(el, isOwn)
+          ) &&
+          netAttributes(found.attributes, (el) => outsideOf(el, isOwn)).size ===
+            0 &&
+          !fetchedSince(since)
+      );
+    }, ms);
+  });
+
 const onAction = (win: Window, watcher: ActionWatcher): (() => void) => {
   let hub = HUBS.get(win);
 
@@ -465,4 +546,4 @@ const onAction = (win: Window, watcher: ActionWatcher): (() => void) => {
 };
 
 export type { Action, ActionCause, ActionStart, ActionWatcher };
-export { deepActive, navigationOf, onAction };
+export { deepActive, navigationOf, onAction, stillFor };
