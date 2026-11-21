@@ -183,7 +183,7 @@ const frameOf = (
 
 type Reading = {
   hits: number;
-  blocks: Map<Element, boolean>;
+  blocks: Map<Element, number>;
   frames: Map<Element, Element | null>;
   clips: Map<Element, DOMRect | null>;
   width: number;
@@ -506,7 +506,7 @@ const blockOf = (el: Element): Element | null => {
   return block;
 };
 
-const blockHasText = (block: Element): boolean => {
+const blockText = (block: Element): number => {
   const walker = DOC.createTreeWalker(document, block, NodeFilter.SHOW_TEXT);
   let length = 0;
 
@@ -517,23 +517,23 @@ const blockHasText = (block: Element): boolean => {
         .trim().length;
 
       if (length >= TEXT_MIN) {
-        return true;
+        return TEXT_MIN;
       }
     }
   }
 
-  return false;
+  return length;
 };
 
-const inlineInText = (el: Element, blocks: Map<Element, boolean>): boolean => {
+const inlineText = (el: Element, blocks: Map<Element, number>): number => {
   if (!INLINE.has(getComputedStyle(el).display)) {
-    return false;
+    return 0;
   }
 
   const block = blockOf(el);
 
   if (!block) {
-    return false;
+    return 0;
   }
 
   const known = blocks.get(block);
@@ -542,7 +542,7 @@ const inlineInText = (el: Element, blocks: Map<Element, boolean>): boolean => {
     return known;
   }
 
-  const found = blockHasText(block);
+  const found = blockText(block);
 
   blocks.set(block, found);
 
@@ -787,6 +787,9 @@ const AAA_SPEC: Spec = {
   wcag: "2.5.5",
 };
 
+const INLINE_REASON =
+  "it shares its line with a little non-target text, so the inline exception may apply";
+
 const PRESET_REASON =
   "smaller than the 44px of WCAG 2.5.5, the target size this check is set to";
 const PLATFORM_REASON =
@@ -803,7 +806,7 @@ const decide = (
   index: Equivalents,
   conflict: Entry | null,
   spec: Spec,
-  blocks: Map<Element, boolean>,
+  blocks: Map<Element, number>,
   live: Live,
   ctx: RuleContext
 ): Finding | null => {
@@ -837,7 +840,9 @@ const decide = (
     tier: "review",
   });
 
-  if (inlineInText(t.el, blocks) || nativeDefault(t)) {
+  const text = inlineText(t.el, blocks);
+
+  if (text >= TEXT_MIN || nativeDefault(t)) {
     return null;
   }
 
@@ -845,6 +850,10 @@ const decide = (
 
   if (reason !== null) {
     return { ...review(reason), pending: !t.visible };
+  }
+
+  if (text > 0) {
+    return { ...review(INLINE_REASON), pending: !t.visible };
   }
 
   if (conflict && !(t.visible && conflict.visible)) {

@@ -1272,6 +1272,18 @@ const TARGET: readonly EdgeCase[] = [
     name: "author-sized file inputs stacked",
     why: "WCAG 2.5.8: the user agent exception needs a size the author did not modify",
   },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<div style="margin:40px 8px;width:110px;line-height:50px"><a id="a" href="#z">z</a>.<a id="b" href="#v">v</a></div>',
+    name: "one-letter links around a period",
+    why: "WCAG 2.5.8 inline exception: a target constrained by the line-height of non-target text; one character is a judgement call",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<div style="margin:40px 8px"><div><a id="a" href="#2">Link 2</a></div><div><a id="b" href="#3">Link 3</a></div></div>',
+    name: "default links alone on stacked lines",
+    why: "WCAG 2.5.8: not in a sentence, and the user agent exception covers browser-drawn controls, not link text",
+  },
 ];
 
 const IFRAME: readonly EdgeCase[] = [
