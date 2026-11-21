@@ -94,7 +94,6 @@ const SKIP_TEXT = new Set([
   "option",
   "optgroup",
   "select",
-  "textarea",
   "svg",
 ]);
 
@@ -1377,7 +1376,10 @@ const privateUse = (text: string): boolean => {
 };
 
 const fieldValue = (el: Element): string =>
-  el instanceof HTMLInputElement && VALUE_TYPES.has(el.type) ? el.value : "";
+  (el instanceof HTMLInputElement && VALUE_TYPES.has(el.type)) ||
+  el instanceof HTMLTextAreaElement
+    ? el.value
+    : "";
 
 const sampleOf = (el: Element): Sample | null => {
   if (SKIP_TEXT.has(el.localName)) {
@@ -1385,6 +1387,11 @@ const sampleOf = (el: Element): Sample | null => {
   }
 
   const value = fieldValue(el).trim();
+
+  if (value === "" && el instanceof HTMLTextAreaElement) {
+    return null;
+  }
+
   const { first, text } =
     value === "" ? directText(el) : { first: null, text: value };
 
@@ -2090,8 +2097,8 @@ const failsOnEveryBackdrop = (
 };
 
 const confirm = (el: Element, ctx: RuleContext): boolean | string | null => {
-  const { first } = directText(el);
-  const field = first === null && fieldValue(el).trim() !== "";
+  const field = fieldValue(el).trim() !== "";
+  const first = field ? null : directText(el).first;
 
   if (!first && !field) {
     return false;

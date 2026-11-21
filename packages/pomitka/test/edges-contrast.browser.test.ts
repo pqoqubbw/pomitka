@@ -218,6 +218,43 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "inactive components are exempt",
   },
   {
+    expect: { "#t": "certain" },
+    html: `<textarea id="t" style="color:#bbb;background:#fff;border:1px solid #000;font:16px sans-serif">typed text</textarea>`,
+    name: "faint textarea value",
+    why: "textarea text must meet 4.5:1 like an input value, 1.9:1 here",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<textarea id="t" disabled style="color:#bbb;background:#fff;font:16px sans-serif">disabled text</textarea>`,
+    name: "disabled textarea value",
+    why: "inactive components are exempt",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<textarea id="t" placeholder="Write here" style="color:#000;background:#fff;font:16px sans-serif"></textarea>`,
+    name: "empty textarea",
+    why: "no value text to measure; the placeholder has its own rule",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<textarea id="t" style="color:#222;background:#fff;font:16px sans-serif">dark text</textarea>`,
+    name: "dark textarea value",
+    why: "#222 on #fff is about 16:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<textarea id="t" style="color:#bbb;background:#fff;font:16px sans-serif">old text</textarea>`,
+    name: "textarea cleared by script",
+    setup: (root) => {
+      const field = root.querySelector("textarea");
+
+      if (field) {
+        field.value = "";
+      }
+    },
+    why: "the default text is no longer shown once the value is empty",
+  },
+  {
     expect: { "#t": "any" },
     html: p("color:color(display-p3 0.6 0.6 0.6);background:#fff"),
     name: "p3 text colour",
