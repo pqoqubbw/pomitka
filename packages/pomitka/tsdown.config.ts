@@ -10,13 +10,17 @@ const RULE_IMPORT = /^import \{ \w+ \} from "\.\/(?<file>[\w-]+)";$/u;
 
 const SCOPES = ["element", "document", "page", "live"];
 
+const LOCAL = /^\s+local: true,$/mu;
+
 const keyOf = (dir: string, file: string): string => {
   const text = readFileSync(path.join(dir, `${file}.ts`), "utf-8");
   const scope = /scope: "(?<scope>\w+)"/u.exec(text)?.groups?.scope ?? "";
   const family = /family: "(?<family>[\w-]+)"/u.exec(text)?.groups?.family;
   const rank = SCOPES.indexOf(scope);
 
-  return `${rank === -1 ? SCOPES.length : rank} ${family ?? "~"} ${file}`;
+  const local = LOCAL.test(text) ? "local" : "shared";
+
+  return `${rank === -1 ? SCOPES.length : rank} ${family ?? "~"} ${local} ${file}`;
 };
 
 const groupRules = (code: string, id: string): string | null => {
