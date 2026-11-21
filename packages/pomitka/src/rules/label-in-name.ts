@@ -73,6 +73,22 @@ const PARENTHESES = /\([^)]*\)/gu;
 
 const LETTERS = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]{2,}$/u;
 
+const SPACED_SCRIPTS: readonly RegExp[] = [
+  /^\p{Script=Hebrew}{2,}$/u,
+  /^\p{Script=Arabic}{2,}$/u,
+  /^\p{Script=Armenian}{2,}$/u,
+  /^\p{Script=Georgian}{2,}$/u,
+  /^\p{Script=Devanagari}{2,}$/u,
+  /^\p{Script=Bengali}{2,}$/u,
+  /^\p{Script=Gujarati}{2,}$/u,
+  /^\p{Script=Gurmukhi}{2,}$/u,
+  /^\p{Script=Tamil}{2,}$/u,
+  /^\p{Script=Telugu}{2,}$/u,
+  /^\p{Script=Kannada}{2,}$/u,
+  /^\p{Script=Malayalam}{2,}$/u,
+  /^\p{Script=Ethiopic}{2,}$/u,
+];
+
 const PSEUDO_TEXT = /[\p{L}\p{N}]/u;
 
 const CLOSE_GLYPH = /^[xX]$/u;
@@ -358,10 +374,30 @@ const isAbbreviation = (raw: string): boolean =>
   raw === raw.toUpperCase() &&
   raw !== raw.toLowerCase();
 
+const scriptOf = (word: string): number =>
+  SPACED_SCRIPTS.findIndex((script) => script.test(word));
+
+const sameScript = (
+  words: readonly Word[],
+  named: readonly string[],
+  missing: readonly Word[]
+): boolean => {
+  const scripts = new Set(words.map((word) => scriptOf(word.word)));
+  const [script = -1] = scripts;
+
+  return (
+    scripts.size === 1 &&
+    script !== -1 &&
+    named.some((word) => scriptOf(word) === script) &&
+    missing.every((word) => !named.some((part) => part.includes(word.word)))
+  );
+};
+
 const doubt = (
   flags: Flags,
   words: readonly Word[],
-  missing: readonly Word[]
+  missing: readonly Word[],
+  named: readonly string[]
 ) => {
   if (flags.hidden) {
     return "part of the visible text is hidden from assistive tech";
@@ -391,7 +427,10 @@ const doubt = (
     return "the visible text is long, so it may not be the label";
   }
 
-  if (words.some((word) => !LETTERS.test(word.word))) {
+  if (
+    words.some((word) => !LETTERS.test(word.word)) &&
+    !sameScript(words, named, missing)
+  ) {
     return "the visible text has digits, symbols, single letters or another script";
   }
 
@@ -483,7 +522,7 @@ const check = (el: Element): Finding | null => {
   }
 
   const reason =
-    doubt(state.flags, words, missing) ??
+    doubt(state.flags, words, missing, named) ??
     (unsure ? "the name may come from shadow dom or generated content" : null);
 
   return reason === null
