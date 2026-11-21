@@ -21,6 +21,7 @@ const QUIET = new Set([
   "heading-order",
   "lang-script",
   "link-purpose",
+  "meaningful-sequence",
   "required-marker",
   "same-name-links",
   "th-scope",

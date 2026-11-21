@@ -58,6 +58,7 @@ import { linkInText } from "./link-in-text";
 import { linkPurpose } from "./link-purpose";
 import { list } from "./list";
 import { marquee } from "./marquee";
+import { meaningfulSequence } from "./meaningful-sequence";
 import { metaRefresh } from "./meta-refresh";
 import { name } from "./name";
 import { nested } from "./nested";
@@ -150,6 +151,7 @@ const RULES: readonly Rule[] = [
   emptyTh,
   emptyHeading,
   headingOrder,
+  meaningfulSequence,
   layoutTable,
   serverImageMap,
   emptyCaption,

@@ -386,6 +386,87 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
   },
 ];
 
+const P1 = "<p>First mix the flour and the water in a bowl</p>";
+
+const P2 = "<p>Then bake the dough for twenty minutes at most</p>";
+
+const STEPS = '<a href="/1">One</a><a href="/2">Two</a><a href="/3">Three</a>';
+
+const MEANINGFUL_SEQUENCE: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: `<div id="a" style="display:flex;flex-direction:row-reverse;gap:8px">${P1}${P2}</div>`,
+    name: "row-reverse paragraphs",
+    why: "the second step shows first",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<style>.rev{display:flex;flex-direction:column-reverse}</style><div id="a" class="rev">${P1}${P2}</div>`,
+    name: "reverse from a stylesheet",
+    why: "the sheet reverses the steps",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<nav aria-label="Steps"><div id="a" style="display:flex;gap:8px"><a href="/1" style="order:3">One</a><a href="/2" style="order:1">Two</a><a href="/3" style="order:2">Three</a></div></nav>`,
+    name: "order on three links",
+    why: "tab order differs from what people see",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<div id="a" style="display:grid;grid-template-columns:1fr 1fr"><p style="grid-column:2;grid-row:1">First mix the flour and the water in a bowl</p><p style="grid-column:1;grid-row:1">Then bake the dough for twenty minutes at most</p></div>`,
+    name: "grid placement swaps paragraphs",
+    why: "the second paragraph sits on the left",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="display:grid;grid-template-columns:1fr 1fr"><p style="grid-column:1">First mix the flour and the water in a bowl</p><p style="grid-column:2">Then bake the dough for twenty minutes at most</p></div>`,
+    name: "grid placement in source order",
+    why: "explicit placement that matches the source",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<button id="a" type="button" style="display:flex;flex-direction:row-reverse;gap:4px"><svg width="12" height="12" aria-hidden="true"><path d="M0 0h12v12z"/></svg><span>Next page</span></button>`,
+    name: "icon after label",
+    why: "an icon is not part of a reading sequence",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="display:flex;flex-direction:row-reverse"><img src="${PIXEL}" width="40" height="40" alt="Team photo"><p>We build tools for teams who care about the details</p></div>`,
+    name: "image and text swap",
+    why: "a responsive media swap does not change the meaning",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" class="flex flex-col-reverse sm:flex-row sm:justify-end" style="display:flex;flex-direction:column-reverse"><button type="button">Cancel</button><button type="button">Continue</button></div>`,
+    name: "shadcn dialog footer",
+    why: "two buttons are not a sequence",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="display:flex;flex-direction:column-reverse"><h3>Accessible tables in practice</h3><p>Published on November 21, 2026</p></div>`,
+    name: "heading first, eyebrow above",
+    why: "the heading leads in the source on purpose",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="display:grid;grid-template-areas:'side main';grid-template-columns:100px 1fr"><main style="grid-area:main"><p>The main content of the page goes here today</p></main><aside style="grid-area:side"><p>Related links and other helpful things</p></aside></div>`,
+    name: "sidebar placed left of main",
+    why: "the order of main and a sidebar does not affect meaning",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" dir="rtl" style="display:flex;gap:8px">${P1}${P2}</div>`,
+    name: "right to left row",
+    why: "the visual order follows the writing direction",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="display:flex;order:0;gap:8px">${STEPS}</div>`,
+    name: "no reorder",
+    why: "source and visual order match",
+  },
+];
+
 describe("phase 2 review rules, batch 3", () => {
   edgeSuite("review-3", {
     "alt-quality": ALT_QUALITY,
@@ -393,5 +474,6 @@ describe("phase 2 review rules, batch 3", () => {
     "clipped-text": CLIPPED_TEXT,
     "empty-th": EMPTY_TH,
     "generic-title": GENERIC_TITLE,
+    "meaningful-sequence": MEANINGFUL_SEQUENCE,
   });
 });
