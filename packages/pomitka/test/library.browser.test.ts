@@ -10,7 +10,12 @@ const STATIC = RULES.filter(
   (rule) => rule.scope === "element" || rule.scope === "page"
 );
 
-const QUIET = new Set(["bypass", "heading-order", "link-purpose"]);
+const QUIET = new Set([
+  "bypass",
+  "heading-order",
+  "link-purpose",
+  "same-name-links",
+]);
 
 const QUIET_RULES = RULES.filter((rule) => QUIET.has(rule.meta.id));
 

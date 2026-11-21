@@ -65,6 +65,7 @@ import { reflow } from "./reflow";
 import { requiredParent } from "./required-parent";
 import { role } from "./role";
 import { roleAllowed } from "./role-allowed";
+import { sameNameLinks } from "./same-name-links";
 import { serverImageMap } from "./server-image-map";
 import { skipLink } from "./skip-link";
 import { target } from "./target";
@@ -83,6 +84,7 @@ const RULES: readonly Rule[] = [
   fieldBoundary,
   nonTextContrast,
   linkInText,
+  sameNameLinks,
   textSpacing,
   name,
   containerName,

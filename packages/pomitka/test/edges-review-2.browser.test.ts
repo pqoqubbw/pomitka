@@ -244,10 +244,74 @@ const LINK_PURPOSE: readonly EdgeCase[] = [
   },
 ];
 
+const SAME_NAME: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none", "#b": "review" },
+    html: '<main><a id="a" href="/plans/team">Pricing</a> <a id="b" href="/plans/solo">Pricing</a></main>',
+    name: "same name different targets",
+    why: "the two links sound the same",
+  },
+  {
+    expect: { "#b": "none" },
+    html: '<main><a href="/plans/">Pricing</a> <a id="b" href="/plans?utm_source=x#top">Pricing</a></main>',
+    name: "same target after normalising",
+    why: "trailing slash, query and fragment do not change the page",
+  },
+  {
+    expect: { "#b": "none" },
+    html: '<main><a href="/r?to=help&from=header">Help</a> <a id="b" href="/r?to=help&from=footer">Help</a></main>',
+    name: "redirect with tracking query",
+    why: "only host and path are compared, so trackers and redirectors stay quiet",
+  },
+  {
+    expect: { "#b": "none" },
+    html: '<main><a href="/a">2</a> <a id="b" href="/b">2</a></main>',
+    name: "page numbers",
+    why: "pagination numbers repeat by design",
+  },
+  {
+    expect: { "#b": "none" },
+    html: '<nav><a href="/a">Pricing</a></nav><footer><a id="b" href="/b">Pricing</a></footer>',
+    name: "different landmarks",
+    why: "landmarks tell them apart",
+  },
+  {
+    expect: { "#b": "none" },
+    html: '<main><ul><li>Team plan <a href="/a">Pricing</a></li><li>Solo plan <a id="b" href="/b">Pricing</a></li></ul></main>',
+    name: "different list items",
+    why: "each list item gives context",
+  },
+  {
+    expect: { "#b": "none" },
+    html: '<main><span id="d1">team</span><span id="d2">solo</span><a href="/a" aria-describedby="d1">Pricing</a> <a id="b" href="/b" aria-describedby="d2">Pricing</a></main>',
+    name: "aria-describedby",
+    why: "descriptions tell them apart",
+  },
+  {
+    expect: { "#b": "none" },
+    html: '<main><a href="/a">Read more</a> <a id="b" href="/b">Read more</a></main>',
+    name: "generic phrase",
+    why: "link-purpose reports these",
+  },
+  {
+    expect: { "#b": "none" },
+    html: '<main><a href="mailto:a@example.com">Contact</a> <a id="b" href="/contact">Contact</a></main>',
+    name: "mailto and page",
+    why: "only web targets are compared",
+  },
+  {
+    expect: { "#b": "none" },
+    html: '<main><a href="/a" style="display:none">Pricing</a> <a id="b" href="/b">Pricing</a></main>',
+    name: "hidden duplicate",
+    why: "the mobile copy is not rendered",
+  },
+];
+
 describe("phase 2 review rules", () => {
   edgeSuite("review-2", {
     bypass: BYPASS,
     "heading-order": HEADING_ORDER,
     "link-purpose": LINK_PURPOSE,
+    "same-name-links": SAME_NAME,
   });
 });
