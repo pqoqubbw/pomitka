@@ -12,6 +12,15 @@ const ARIA_ALLOWED: readonly EdgeCase[] = [
   },
 ];
 
+const ARIA_CHILDREN: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "certain" },
+    html: '<div id="a" role="list"><input role="combobox" aria-expanded="false" aria-label="city"></div>',
+    name: "focusable combobox straight inside a list",
+    why: "ARIA 1.2: list owns only listitem children",
+  },
+];
+
 const ARIA_CONFLICT: readonly EdgeCase[] = [
   {
     expect: { "#a": "certain" },
@@ -159,6 +168,7 @@ const SPACING: readonly EdgeCase[] = [
 describe("mutation survivors", () => {
   edgeSuite("mutants", {
     "aria-allowed": ARIA_ALLOWED,
+    "aria-children": ARIA_CHILDREN,
     "aria-conflict": ARIA_CONFLICT,
     "aria-keyshortcuts": ARIA_KEYSHORTCUTS,
     "aria-prohibited": ARIA_PROHIBITED,
