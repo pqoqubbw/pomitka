@@ -1,0 +1,831 @@
+import { DOC } from "../core/doc";
+import { describe, isInvisible } from "../core/dom";
+import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { onKeyboardFocus } from "../live/keyboard";
+import type {
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
+
+type Via = "pointer" | "focus";
+
+type Kind = "hoverable" | "persistent" | "dismissible";
+
+type Point = { x: number; y: number };
+
+type Box = { left: number; top: number; right: number; bottom: number };
+
+type Armed = { trigger: Element; via: Via; at: number };
+
+type Shown = {
+  content: Element;
+  trigger: Element;
+  via: Via;
+  tooltip: boolean;
+  box: Box;
+  exit: Point | null;
+  onPath: boolean;
+  reached: boolean;
+  input: boolean;
+  hiddenAt: number;
+};
+
+type Failure = { kinds: Set<Kind>; certain: boolean; content: string };
+
+const RULE_ID = "hover-content";
+
+const ARM_MS = 1500;
+
+const APPEAR_MS = 450;
+
+const TICK_MS = 60;
+
+const DISMISS_MS = 600;
+
+const CONFIRM_MS = 250;
+
+const REACH_MS = 1000;
+
+const PATH_SLACK = 8;
+
+const MIN_SIZE = 4;
+
+const SAMPLES = [0.2, 0.5, 0.8];
+
+const TRIGGER =
+  'a[href], button, input, select, textarea, summary, [tabindex], [role="button"], [role="link"], [aria-describedby]';
+
+const TOOLTIP = '[role="tooltip" i]';
+
+const LIVE =
+  '[role="alert" i], [role="status" i], [role="log" i], [role="alertdialog" i], [aria-live]:not([aria-live="off" i])';
+
+const MODAL = 'dialog, [aria-modal="true" i]';
+
+const ROLE_SPLIT = /\s+/u;
+
+const HIDING_STYLE =
+  /display:\s*none|visibility:\s*hidden|opacity:\s*0(?:[;\s]|$)/iu;
+
+const OPEN_STATE = /open/iu;
+
+const TEXT_OR_MEDIA =
+  "img, svg, video, canvas, input, button, select, textarea, a[href]";
+
+const KIND_ORDER: readonly Kind[] = ["hoverable", "dismissible", "persistent"];
+
+const boxOf = (el: Element): Box => {
+  const rect = el.getBoundingClientRect();
+
+  return {
+    bottom: rect.bottom,
+    left: rect.left,
+    right: rect.right,
+    top: rect.top,
+  };
+};
+
+const inside = (point: Point, box: Box, slack = 0): boolean =>
+  point.x >= box.left - slack &&
+  point.x <= box.right + slack &&
+  point.y >= box.top - slack &&
+  point.y <= box.bottom + slack;
+
+const cross = (a: Point, b: Point, c: Point): number =>
+  (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+
+const inTriangle = (point: Point, a: Point, b: Point, c: Point): boolean => {
+  const first = cross(a, b, point);
+  const second = cross(b, c, point);
+  const third = cross(c, a, point);
+  const negative = first < 0 || second < 0 || third < 0;
+  const positive = first > 0 || second > 0 || third > 0;
+
+  return !(negative && positive);
+};
+
+const onPath = (point: Point, exit: Point, box: Box): boolean => {
+  if (inside(point, box, PATH_SLACK)) {
+    return true;
+  }
+
+  const corners: Point[] = [
+    { x: box.left - PATH_SLACK, y: box.top - PATH_SLACK },
+    { x: box.right + PATH_SLACK, y: box.top - PATH_SLACK },
+    { x: box.right + PATH_SLACK, y: box.bottom + PATH_SLACK },
+    { x: box.left - PATH_SLACK, y: box.bottom + PATH_SLACK },
+  ];
+
+  return corners.some((first, index) =>
+    corners
+      .slice(index + 1)
+      .some((second) => inTriangle(point, exit, first, second))
+  );
+};
+
+const isShowing = (el: Element): boolean => {
+  if (!el.isConnected || isInvisible(el)) {
+    return false;
+  }
+
+  const rect = el.getBoundingClientRect();
+
+  return rect.width >= MIN_SIZE && rect.height >= MIN_SIZE;
+};
+
+const isPositioned = (el: Element): boolean => {
+  const { position } = getComputedStyle(el);
+
+  return position === "absolute" || position === "fixed";
+};
+
+const isPopoverOpen = (el: Element): boolean => {
+  try {
+    return matchesOf(el, ":popover-open");
+  } catch {
+    return false;
+  }
+};
+
+const contentOf = (node: Element): Element | null => {
+  if (matchesOf(node, TOOLTIP)) {
+    return node;
+  }
+
+  const tip = node.querySelector(TOOLTIP);
+
+  if (tip) {
+    return tip;
+  }
+
+  return isPositioned(node) || isPopoverOpen(node) ? node : null;
+};
+
+const triggerOf = (el: Element): Element => closestOf(el, TRIGGER) ?? el;
+
+const appeared = (record: MutationRecord): boolean => {
+  const { attributeName, oldValue, target } = record;
+
+  if (!(target instanceof Element)) {
+    return false;
+  }
+
+  if (attributeName === "hidden" || attributeName === "open") {
+    return oldValue !== null || attributeName === "open";
+  }
+
+  if (attributeName === "aria-hidden") {
+    return oldValue === "true";
+  }
+
+  if (attributeName === "data-state") {
+    return (
+      !OPEN_STATE.test(oldValue ?? "") &&
+      OPEN_STATE.test(attrOf(target, "data-state") ?? "")
+    );
+  }
+
+  if (attributeName === "style") {
+    return HIDING_STYLE.test(oldValue ?? "");
+  }
+
+  return false;
+};
+
+const describedBy = (trigger: Element, ctx: LiveContext): Element[] => {
+  const found: Element[] = [];
+
+  const chain = [
+    trigger,
+    parentOf(trigger),
+    parentOf(parentOf(trigger) ?? trigger),
+  ];
+
+  for (const node of chain) {
+    for (const id of (node
+      ? (attrOf(node, "aria-describedby") ?? "")
+      : ""
+    ).split(ROLE_SPLIT)) {
+      const target = id === "" || !node ? null : ctx.byId(node, id);
+
+      if (target) {
+        found.push(target);
+      }
+    }
+  }
+
+  const parent = parentOf(trigger);
+
+  if (parent) {
+    found.push(...parent.querySelectorAll(TOOLTIP));
+  }
+
+  return found;
+};
+
+const isError = (shown: Shown, ctx: LiveContext): boolean => {
+  const { content, trigger } = shown;
+  const field = closestOf(trigger, "[aria-invalid]") ?? trigger;
+  const messages = (attrOf(field, "aria-errormessage") ?? "")
+    .split(ROLE_SPLIT)
+    .map((id) => (id === "" ? null : ctx.byId(field, id)));
+
+  return (
+    closestOf(content, LIVE) !== null ||
+    content.querySelector(LIVE) !== null ||
+    attrOf(field, "aria-invalid") === "true" ||
+    messages.some((message) => message?.contains(content) === true)
+  );
+};
+
+const hasOwnText = (el: Element): boolean =>
+  [...el.childNodes].some(
+    (child) =>
+      child.nodeType === Node.TEXT_NODE &&
+      (child.textContent ?? "").trim() !== ""
+  );
+
+const obscures = (shown: Shown, doc: Document): boolean => {
+  const { box, content } = shown;
+  const width = box.right - box.left;
+  const height = box.bottom - box.top;
+
+  return SAMPLES.some((fx) =>
+    SAMPLES.some((fy) => {
+      const stack = DOC.elementsFromPoint(
+        doc,
+        box.left + width * fx,
+        box.top + height * fy
+      );
+
+      return stack.some(
+        (el) =>
+          !content.contains(el) &&
+          !el.contains(content) &&
+          (hasOwnText(el) || matchesOf(el, TEXT_OR_MEDIA))
+      );
+    })
+  );
+};
+
+const deepActive = (doc: Document): Element | null => {
+  let active = DOC.activeElement(doc);
+
+  while (active?.shadowRoot?.activeElement) {
+    active = active.shadowRoot.activeElement;
+  }
+
+  return active;
+};
+
+const watch = (ctx: LiveContext): (() => void) => {
+  const shown = new Map<Element, Shown>();
+  const failures = new Map<Element, Failure>();
+  const seenHidden = new WeakSet<Element>();
+  const pending = new Set<Element>();
+  let armed: Armed | null = null;
+  let pointer: Point | null = null;
+  let lastOnTrigger: Point | null = null;
+  let observing = false;
+  let tickTimer = 0;
+  let idleTimer = 0;
+
+  const chasing = new Set<Shown>();
+
+  const held = (item: Shown | Armed): boolean =>
+    item.via === "pointer"
+      ? item.trigger.isConnected && matchesOf(item.trigger, ":hover")
+      : deepActive(ctx.doc) === item.trigger;
+
+  const send = (trigger: Element, failure: Failure): void => {
+    if (failure.kinds.size === 0) {
+      failures.delete(trigger);
+      ctx.report(trigger, RULE_ID, null);
+
+      return;
+    }
+
+    const finding: Finding = {
+      data: {
+        content: failure.content,
+        kinds: KIND_ORDER.filter((kind) => failure.kinds.has(kind)).join(", "),
+      },
+      rule: RULE_ID,
+      tier: failure.certain ? "certain" : "review",
+      ...(failure.certain
+        ? {}
+        : {
+            reason:
+              "the content is not a tooltip, or another key may dismiss it",
+          }),
+    };
+
+    ctx.report(trigger, RULE_ID, finding);
+  };
+
+  const fail = (item: Shown, kind: Kind, certain: boolean): void => {
+    const failure = failures.get(item.trigger) ?? {
+      certain: false,
+      content: describe(item.content),
+      kinds: new Set<Kind>(),
+    };
+
+    if (failure.kinds.has(kind) && (failure.certain || !certain)) {
+      return;
+    }
+
+    failure.kinds.add(kind);
+    failure.certain ||= certain;
+    failures.set(item.trigger, failure);
+    send(item.trigger, failure);
+  };
+
+  const pass = (item: Shown, kind: Kind): void => {
+    const failure = failures.get(item.trigger);
+
+    if (failure?.kinds.delete(kind) === true) {
+      send(item.trigger, failure);
+    }
+  };
+
+  const confirmGone = ctx.guard((item: Shown): void => {
+    if (
+      item.input ||
+      isShowing(item.content) ||
+      !held(item) ||
+      (item.tooltip &&
+        [...DOC.querySelectorAll(ctx.doc, TOOLTIP)].some(isShowing)) ||
+      [...shown.values()].some((other) => other.trigger === item.trigger)
+    ) {
+      return;
+    }
+
+    fail(item, "persistent", item.tooltip);
+  });
+
+  const hoverMiss = (item: Shown): void => {
+    if (pointer && inside(pointer, item.box)) {
+      fail(item, "hoverable", item.tooltip);
+    }
+  };
+
+  const decide = ctx.guard((item: Shown): void => {
+    if (item.input) {
+      return;
+    }
+
+    if (held(item)) {
+      ctx.win.setTimeout(() => {
+        confirmGone(item);
+      }, CONFIRM_MS);
+
+      return;
+    }
+
+    item.exit ??= lastOnTrigger;
+
+    if (item.via === "pointer" && item.exit && item.onPath && !item.reached) {
+      hoverMiss(item);
+      chasing.add(item);
+    }
+  });
+
+  const gone = (item: Shown): void => {
+    shown.delete(item.content);
+    seenHidden.add(item.content);
+    item.hiddenAt = performance.now();
+
+    ctx.win.setTimeout(() => {
+      decide(item);
+    }, 0);
+  };
+
+  const review = (): void => {
+    for (const item of shown.values()) {
+      if (isShowing(item.content)) {
+        item.box = boxOf(item.content);
+      } else {
+        gone(item);
+      }
+    }
+  };
+
+  const collect = (record: MutationRecord): void => {
+    if (record.type === "childList") {
+      for (const node of record.addedNodes) {
+        if (node instanceof Element) {
+          pending.add(node);
+        }
+      }
+    } else if (
+      record.target instanceof Element &&
+      (appeared(record) || seenHidden.has(record.target))
+    ) {
+      pending.add(record.target);
+    }
+  };
+
+  const accept = (node: Element, current: Armed): void => {
+    const content = contentOf(node);
+
+    if (
+      !content ||
+      shown.has(content) ||
+      ctx.isOwn(content) ||
+      content.contains(current.trigger) ||
+      closestOf(content, LIVE) !== null ||
+      closestOf(content, MODAL) !== null
+    ) {
+      pending.delete(node);
+
+      return;
+    }
+
+    const tooltip = matchesOf(content, TOOLTIP);
+
+    if (!tooltip && current.trigger.contains(content)) {
+      pending.delete(node);
+
+      return;
+    }
+
+    if (!isShowing(content)) {
+      seenHidden.add(content);
+
+      return;
+    }
+
+    pending.delete(node);
+
+    shown.set(content, {
+      box: boxOf(content),
+      content,
+      exit: null,
+      hiddenAt: 0,
+      input: false,
+      onPath: true,
+      reached: false,
+      tooltip,
+      trigger: current.trigger,
+      via: current.via,
+    });
+  };
+
+  const tick = ctx.guard((): void => {
+    tickTimer = 0;
+
+    const current = armed;
+
+    if (
+      !current ||
+      performance.now() - current.at > APPEAR_MS ||
+      !held(current)
+    ) {
+      pending.clear();
+
+      return;
+    }
+
+    for (const node of pending) {
+      accept(node, current);
+    }
+
+    if (pending.size > 0) {
+      tickTimer = ctx.win.setTimeout(tick, TICK_MS);
+    }
+  });
+
+  const schedule = (): void => {
+    if (tickTimer === 0 && pending.size > 0) {
+      tickTimer = ctx.win.setTimeout(tick, TICK_MS);
+    }
+  };
+
+  const observer = new MutationObserver(
+    ctx.guard((records: MutationRecord[]): void => {
+      if (armed && performance.now() - armed.at <= ARM_MS) {
+        for (const record of records) {
+          collect(record);
+        }
+      }
+
+      schedule();
+      review();
+    })
+  );
+
+  const idle = ctx.guard((): void => {
+    idleTimer = 0;
+
+    if (shown.size > 0) {
+      idleTimer = ctx.win.setTimeout(idle, ARM_MS);
+
+      return;
+    }
+
+    armed = null;
+    pending.clear();
+    observing = false;
+    observer.disconnect();
+  });
+
+  const connect = (): void => {
+    if (!observing) {
+      observing = true;
+
+      observer.observe(ctx.doc, {
+        attributeFilter: [
+          "class",
+          "style",
+          "hidden",
+          "open",
+          "data-state",
+          "aria-hidden",
+        ],
+        attributeOldValue: true,
+        attributes: true,
+        childList: true,
+        subtree: true,
+      });
+    }
+
+    ctx.win.clearTimeout(idleTimer);
+    idleTimer = ctx.win.setTimeout(idle, ARM_MS);
+  };
+
+  const arm = (target: Element, via: Via): void => {
+    if (ctx.isOwn(target)) {
+      return;
+    }
+
+    const trigger = triggerOf(target);
+
+    if (armed?.trigger === trigger && armed.via === via) {
+      return;
+    }
+
+    armed = { at: performance.now(), trigger, via };
+    connect();
+
+    for (const related of describedBy(trigger, ctx)) {
+      if (!isShowing(related)) {
+        seenHidden.add(related);
+        pending.add(related);
+      } else if (seenHidden.has(related)) {
+        pending.add(related);
+      }
+    }
+
+    schedule();
+  };
+
+  const follow = (item: Shown, point: Point): void => {
+    if (item.via !== "pointer" || item.reached) {
+      return;
+    }
+
+    if (matchesOf(item.trigger, ":hover")) {
+      lastOnTrigger = point;
+      item.exit = null;
+      item.onPath = true;
+
+      return;
+    }
+
+    item.exit ??= lastOnTrigger ?? point;
+    item.onPath &&= onPath(point, item.exit, item.box);
+
+    if (item.onPath && inside(point, item.box) && isShowing(item.content)) {
+      item.reached = true;
+      pass(item, "hoverable");
+    }
+  };
+
+  const chase = (point: Point): void => {
+    const now = performance.now();
+
+    for (const item of chasing) {
+      if (
+        now - item.hiddenAt > REACH_MS ||
+        !item.exit ||
+        !onPath(point, item.exit, item.box)
+      ) {
+        chasing.delete(item);
+      } else if (inside(point, item.box)) {
+        chasing.delete(item);
+        fail(item, "hoverable", item.tooltip);
+      }
+    }
+  };
+
+  const onMove = ctx.guard((event: PointerEvent): void => {
+    if (!event.isTrusted || event.pointerType === "touch") {
+      return;
+    }
+
+    const point = { x: event.clientX, y: event.clientY };
+
+    pointer = point;
+
+    if (armed?.via === "pointer" && matchesOf(armed.trigger, ":hover")) {
+      lastOnTrigger = point;
+    }
+
+    for (const item of shown.values()) {
+      follow(item, point);
+    }
+
+    review();
+    chase(point);
+  });
+
+  const onOver = ctx.guard((event: PointerEvent): void => {
+    if (!event.isTrusted || event.pointerType === "touch") {
+      return;
+    }
+
+    const [target] = event.composedPath();
+
+    pointer = { x: event.clientX, y: event.clientY };
+
+    if (
+      target instanceof Element &&
+      ![...shown.keys()].some((content) => content.contains(target))
+    ) {
+      arm(target, "pointer");
+    }
+  });
+
+  const interrupt = ctx.guard((event: Event): void => {
+    if (!event.isTrusted) {
+      return;
+    }
+
+    chasing.clear();
+
+    for (const item of shown.values()) {
+      item.input = true;
+    }
+  });
+
+  const dismissCheck = ctx.guard((item: Shown): void => {
+    if (
+      !isShowing(item.content) ||
+      item.content.getAnimations({ subtree: true }).length > 0 ||
+      isError(item, ctx) ||
+      !obscures(item, ctx.doc)
+    ) {
+      return;
+    }
+
+    fail(item, "dismissible", false);
+  });
+
+  const onKey = ctx.guard((event: KeyboardEvent): void => {
+    if (!event.isTrusted) {
+      return;
+    }
+
+    if (event.key === "Escape") {
+      for (const item of shown.values()) {
+        if (isShowing(item.content)) {
+          ctx.win.setTimeout(() => {
+            dismissCheck(item);
+          }, DISMISS_MS);
+        }
+      }
+    }
+
+    interrupt(event);
+  });
+
+  const onMotionEnd = ctx.guard((): void => {
+    if (shown.size > 0) {
+      review();
+    }
+  });
+
+  const onMotionStart = ctx.guard((event: Event): void => {
+    const { target } = event;
+
+    if (
+      armed &&
+      target instanceof Element &&
+      seenHidden.has(target) &&
+      performance.now() - armed.at <= APPEAR_MS
+    ) {
+      pending.add(target);
+      schedule();
+    }
+  });
+
+  const onToggle = ctx.guard((event: Event): void => {
+    const { target } = event;
+
+    if (
+      armed &&
+      target instanceof Element &&
+      "newState" in event &&
+      event.newState === "open"
+    ) {
+      pending.add(target);
+      schedule();
+    }
+  });
+
+  const focus = onKeyboardFocus(
+    ctx.isOwn,
+    ctx.guard((el: Element): void => {
+      arm(el, "focus");
+    })
+  );
+
+  const capture = { capture: true, passive: true };
+
+  DOC.addEventListener(ctx.doc, "pointermove", onMove, capture);
+  DOC.addEventListener(ctx.doc, "pointerover", onOver, capture);
+  DOC.addEventListener(ctx.doc, "pointerdown", interrupt, capture);
+  DOC.addEventListener(ctx.doc, "wheel", interrupt, capture);
+  DOC.addEventListener(ctx.doc, "keydown", onKey, true);
+  DOC.addEventListener(ctx.doc, "transitionend", onMotionEnd, capture);
+  DOC.addEventListener(ctx.doc, "animationend", onMotionEnd, capture);
+  DOC.addEventListener(ctx.doc, "transitionrun", onMotionStart, capture);
+  DOC.addEventListener(ctx.doc, "animationstart", onMotionStart, capture);
+  DOC.addEventListener(ctx.doc, "toggle", onToggle, capture);
+  ctx.win.addEventListener("blur", interrupt);
+  ctx.win.addEventListener("scroll", interrupt, capture);
+
+  return () => {
+    DOC.removeEventListener(ctx.doc, "pointermove", onMove, capture);
+    DOC.removeEventListener(ctx.doc, "pointerover", onOver, capture);
+    DOC.removeEventListener(ctx.doc, "pointerdown", interrupt, capture);
+    DOC.removeEventListener(ctx.doc, "wheel", interrupt, capture);
+    DOC.removeEventListener(ctx.doc, "keydown", onKey, true);
+    DOC.removeEventListener(ctx.doc, "transitionend", onMotionEnd, capture);
+    DOC.removeEventListener(ctx.doc, "animationend", onMotionEnd, capture);
+    DOC.removeEventListener(ctx.doc, "transitionrun", onMotionStart, capture);
+    DOC.removeEventListener(ctx.doc, "animationstart", onMotionStart, capture);
+    DOC.removeEventListener(ctx.doc, "toggle", onToggle, capture);
+    ctx.win.removeEventListener("blur", interrupt);
+    ctx.win.removeEventListener("scroll", interrupt, capture);
+    focus.stop();
+    observer.disconnect();
+    ctx.win.clearTimeout(tickTimer);
+    ctx.win.clearTimeout(idleTimer);
+    shown.clear();
+    chasing.clear();
+    failures.clear();
+  };
+};
+
+const NAMES: Record<string, string> = {
+  dismissible: "escape doesn't hide it",
+  hoverable: "it disappears before the pointer reaches it",
+  persistent: "it disappears on its own",
+};
+
+const headline = (issue: Issue): string => {
+  const [first] = String(issue.data?.kinds).split(", ");
+
+  return `content shown on hover or focus: ${NAMES[first ?? ""] ?? "misbehaves"}`;
+};
+
+const value = (issue: Issue): string => String(issue.data?.kinds);
+
+const fix = (): Fix => ({
+  text: "keep the content open while the pointer is over the trigger or the content, until hover or focus leaves, and close it on escape",
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["content", String(issue.data?.content)],
+    ...String(issue.data?.kinds)
+      .split(", ")
+      .map((kind): [string, string] => [kind, NAMES[kind] ?? kind]),
+  ],
+});
+
+const hoverContent: Rule = {
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "focus",
+    help: "tooltips and popups that open on hover or focus must stay while the pointer moves onto them, stay until hover or focus leaves, and close with escape.",
+    id: RULE_ID,
+    label: "hover content",
+    level: "aa",
+    title: "content on hover or focus misbehaves",
+    wcag: "1.4.13",
+  },
+  scope: "live",
+  value,
+  watch,
+};
+
+export { hoverContent };

@@ -1,0 +1,316 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
+
+import { hoverContent } from "../src/rules/hover-content";
+import type { Engine } from "../src/watch/engine";
+import { audit, parkPointer, pressTab } from "./helpers";
+
+const POLL = { interval: 50, timeout: 4000 };
+
+const findings = (engine: Engine): string[] =>
+  [...engine.issues.values()]
+    .map(
+      (issue) =>
+        `${issue.el.id}:${issue.rule}:${issue.tier}:${issue.data?.kinds}`
+    )
+    .toSorted();
+
+const pause = async (ms: number): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
+
+const element = (selector: string): HTMLElement => {
+  const el = document.querySelector<HTMLElement>(selector);
+
+  if (!el) {
+    throw new Error(`missing ${selector}`);
+  }
+
+  return el;
+};
+
+const PAGE = `<p id="text" style="position: absolute; left: 0; top: 80px; width: 400px; margin: 0; font: 16px/20px sans-serif">${"words under the tip ".repeat(8)}</p>`;
+
+const LANDING =
+  '<span id="landing" style="position: absolute; left: 60px; top: 84px; width: 20px; height: 12px; z-index: 1"></span>';
+
+const TIP_STYLE =
+  "position: absolute; left: 20px; top: 70px; width: 200px; height: 40px; background: #222; color: #fff";
+
+const tooltipFor = (
+  trigger: HTMLElement,
+  options: {
+    hoverable?: boolean;
+    escape?: boolean;
+    role?: string;
+    autoHide?: number;
+  }
+): void => {
+  let tip: HTMLElement | null = null;
+  let timer = 0;
+
+  const close = (): void => {
+    tip?.remove();
+    tip = null;
+  };
+
+  const open = (): void => {
+    if (tip) {
+      return;
+    }
+
+    tip = document.createElement("div");
+    tip.id = "tip";
+    tip.textContent = "more about this";
+    tip.style.cssText = TIP_STYLE;
+
+    if (options.role !== "") {
+      tip.setAttribute("role", options.role ?? "tooltip");
+    }
+
+    if (options.hoverable === true) {
+      tip.addEventListener("pointerleave", (event) => {
+        if (!trigger.contains(event.relatedTarget as Node)) {
+          close();
+        }
+      });
+    }
+
+    document.body.append(tip);
+
+    if (options.autoHide !== undefined) {
+      timer = window.setTimeout(close, options.autoHide);
+    }
+  };
+
+  trigger.addEventListener("pointerenter", open);
+  trigger.addEventListener("focus", open);
+  trigger.addEventListener("blur", close);
+
+  trigger.addEventListener("pointerleave", (event) => {
+    window.clearTimeout(timer);
+
+    if (
+      options.hoverable === true &&
+      tip?.contains(event.relatedTarget as Node) === true
+    ) {
+      return;
+    }
+
+    close();
+  });
+
+  trigger.addEventListener("pointerdown", close);
+
+  if (options.escape !== false) {
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        close();
+      }
+    });
+  }
+};
+
+const TRIGGER =
+  '<button id="trigger" style="position: absolute; left: 20px; top: 20px; width: 120px; height: 40px">info</button>';
+
+describe("live hover content check", () => {
+  let engine: Engine | null = null;
+
+  const run = async (html: string): Promise<Engine> => {
+    await parkPointer();
+    document.body.innerHTML = html;
+    engine = await audit("aa", [hoverContent]);
+
+    return engine;
+  };
+
+  afterEach(async () => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+    await parkPointer();
+  });
+
+  it("flags a tooltip that closes before the pointer reaches it", async () => {
+    const current = await run(`${PAGE}${TRIGGER}${LANDING}`);
+
+    tooltipFor(element("#trigger"), {});
+    await userEvent.hover(element("#trigger"));
+    await pause(200);
+
+    await userEvent.hover(element("#landing"));
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:certain:hoverable"]);
+  });
+
+  it("accepts a tooltip the pointer can move onto", async () => {
+    const current = await run(`${PAGE}${TRIGGER}`);
+
+    tooltipFor(element("#trigger"), { hoverable: true });
+    await userEvent.hover(element("#trigger"));
+    await pause(200);
+    await userEvent.hover(element("#tip"));
+    await pause(200);
+    await parkPointer();
+    await pause(300);
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+
+  it("asks about a hover card that closes before the pointer reaches it", async () => {
+    const current = await run(`${PAGE}${TRIGGER}${LANDING}`);
+
+    tooltipFor(element("#trigger"), { role: "" });
+    await userEvent.hover(element("#trigger"));
+    await pause(200);
+
+    await userEvent.hover(element("#landing"));
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:review:hoverable"]);
+  });
+
+  it("flags a tooltip that hides itself while hovered", async () => {
+    const current = await run(`${PAGE}${TRIGGER}`);
+
+    tooltipFor(element("#trigger"), { autoHide: 400, hoverable: true });
+    await userEvent.hover(element("#trigger"));
+    await pause(1000);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:certain:persistent"]);
+  });
+
+  it("accepts a tooltip that closes when the trigger is clicked", async () => {
+    const current = await run(`${PAGE}${TRIGGER}`);
+
+    tooltipFor(element("#trigger"), { hoverable: true });
+    await userEvent.hover(element("#trigger"));
+    await pause(200);
+    await userEvent.click(element("#trigger"));
+    await pause(600);
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+
+  it("asks about a tooltip escape doesn't close", async () => {
+    const current = await run(`${PAGE}${TRIGGER}`);
+
+    tooltipFor(element("#trigger"), { escape: false, hoverable: true });
+    await userEvent.hover(element("#trigger"));
+    await pause(200);
+    await userEvent.keyboard("{Escape}");
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:review:dismissible"]);
+  });
+
+  it("accepts a tooltip escape closes", async () => {
+    const current = await run(`${PAGE}${TRIGGER}`);
+
+    tooltipFor(element("#trigger"), { hoverable: true });
+    await userEvent.hover(element("#trigger"));
+    await pause(200);
+    await userEvent.keyboard("{Escape}");
+    await pause(900);
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+
+  it("accepts a tooltip that covers nothing and ignores escape", async () => {
+    const current = await run(TRIGGER);
+
+    tooltipFor(element("#trigger"), { escape: false, hoverable: true });
+    await userEvent.hover(element("#trigger"));
+    await pause(200);
+    await userEvent.keyboard("{Escape}");
+    await pause(900);
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+
+  it("accepts an error message on an invalid field that ignores escape", async () => {
+    const current = await run(
+      `${PAGE}<input id="trigger" aria-invalid="true" aria-label="email" style="position: absolute; left: 20px; top: 20px">`
+    );
+
+    tooltipFor(element("#trigger"), { escape: false, role: "" });
+    await userEvent.hover(element("#trigger"));
+    await pause(200);
+    await userEvent.keyboard("{Escape}");
+    await pause(900);
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+
+  it("flags a tooltip on keyboard focus that hides itself", async () => {
+    const current = await run(
+      `<button id="start" style="position: absolute; left: 300px; top: 0">start</button>${PAGE}${TRIGGER}`
+    );
+
+    tooltipFor(element("#trigger"), { autoHide: 400 });
+    element("#start").focus();
+    await pressTab();
+    await pause(1000);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:certain:persistent"]);
+  });
+
+  it("accepts a css tooltip inside a hovered wrapper", async () => {
+    const style = document.createElement("style");
+
+    style.textContent =
+      ".wrap [role=tooltip] { visibility: hidden } .wrap:hover [role=tooltip] { visibility: visible }";
+
+    document.head.append(style);
+
+    const current = await run(
+      `${PAGE}<span class="wrap" style="position: absolute; left: 20px; top: 20px; width: 220px; height: 100px"><button id="trigger" aria-describedby="css-tip">info</button><span id="css-tip" role="tooltip" style="${TIP_STYLE}; left: 0; top: 40px">more</span></span>`
+    );
+
+    for (let round = 0; round < 2; round += 1) {
+      await userEvent.hover(element("#trigger"));
+      await pause(200);
+      await userEvent.hover(element("#css-tip"));
+      await pause(200);
+      await parkPointer();
+      await pause(200);
+    }
+
+    style.remove();
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+
+  it("ignores a toast that shows up during hover", async () => {
+    const current = await run(`${PAGE}${TRIGGER}`);
+
+    element("#trigger").addEventListener("pointerenter", () => {
+      const toast = document.createElement("div");
+
+      toast.setAttribute("role", "status");
+      toast.style.cssText = TIP_STYLE;
+      toast.textContent = "saved";
+      document.body.append(toast);
+
+      setTimeout(() => {
+        toast.remove();
+      }, 300);
+    });
+
+    await userEvent.hover(element("#trigger"));
+    await pause(900);
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+});

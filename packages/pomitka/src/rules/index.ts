@@ -43,6 +43,7 @@ import { genericTitle } from "./generic-title";
 import { headerData } from "./header-data";
 import { headingOrder } from "./heading-order";
 import { hiddenFocus } from "./hidden-focus";
+import { hoverContent } from "./hover-content";
 import { iframeTabindex } from "./iframe-tabindex";
 import { imageAlt } from "./image-alt";
 import { inputNavigates } from "./input-navigates";
@@ -123,6 +124,7 @@ const RULES: readonly Rule[] = [
   iframeTabindex,
   focusNavigation,
   keyboardTrap,
+  hoverContent,
   characterShortcuts,
   unreachableScroller,
   positiveTabindex,
