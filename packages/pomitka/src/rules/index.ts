@@ -34,6 +34,7 @@ import { focusVisible } from "./focus-visible";
 import { formGroup } from "./form-group";
 import { frameNames } from "./frame-names";
 import { headerData } from "./header-data";
+import { headingOrder } from "./heading-order";
 import { hiddenFocus } from "./hidden-focus";
 import { iframeTabindex } from "./iframe-tabindex";
 import { imageAlt } from "./image-alt";
@@ -128,6 +129,7 @@ const RULES: readonly Rule[] = [
   tdHeaders,
   headerData,
   emptyHeading,
+  headingOrder,
   layoutTable,
   serverImageMap,
   emptyCaption,

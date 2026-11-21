@@ -10,6 +10,10 @@ const STATIC = RULES.filter(
   (rule) => rule.scope === "element" || rule.scope === "page"
 );
 
+const QUIET = new Set(["heading-order"]);
+
+const QUIET_RULES = RULES.filter((rule) => QUIET.has(rule.meta.id));
+
 const LIBRARY: readonly (readonly [string, string])[] = [
   [
     "shadcn dialog close",
@@ -424,6 +428,20 @@ const LIBRARY: readonly (readonly [string, string])[] = [
   ],
 ];
 
+const reviewIn = async (html: string): Promise<string[]> => {
+  document.body.innerHTML = `<style>.sr-only{${SR_ONLY}}</style>${html}`;
+
+  const engine = await audit("aaa", QUIET_RULES);
+  const found = [...engine.issues.values()].map(
+    (issue) => `${issue.rule}: ${issue.el.outerHTML.slice(0, 90)}`
+  );
+
+  engine.stop();
+  document.body.replaceChildren();
+
+  return found;
+};
+
 const certainIn = async (html: string): Promise<string[]> => {
   document.body.innerHTML = `<style>.sr-only{${SR_ONLY}}</style>${html}`;
 
@@ -444,6 +462,20 @@ describe("component library markup", () => {
 
     for (const [name, html] of LIBRARY) {
       for (const finding of await certainIn(html)) {
+        wrong.push(`${name} -> ${finding}`);
+      }
+    }
+
+    expect(wrong).toStrictEqual([]);
+  }, 120_000);
+});
+
+describe("component library markup, quiet review rules", () => {
+  it("gets no finding from the quiet review rules", async () => {
+    const wrong: string[] = [];
+
+    for (const [name, html] of LIBRARY) {
+      for (const finding of await reviewIn(html)) {
         wrong.push(`${name} -> ${finding}`);
       }
     }
