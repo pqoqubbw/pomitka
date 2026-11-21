@@ -18,6 +18,9 @@ const ATTRIBUTES = [
 const REASON =
   "no element in this tree has the id. the ARIA 1.3 draft lets browsers ignore it, and ACT in6db8 that checked it is deprecated";
 
+const ACROSS_REASON =
+  "the id is in the page outside this shadow root, so the description never reaches it";
+
 const CLOSED_VALUES = new Set(["false"]);
 
 const valueOf = (el: Element, name: string): string =>
@@ -41,11 +44,22 @@ const exempt = (el: Element, name: string): boolean => {
   return name === "aria-labelledby" && !named(el);
 };
 
+const outsideTree = (el: Element, root: Node, id: string): boolean =>
+  root.nodeType === Node.DOCUMENT_FRAGMENT_NODE &&
+  el.ownerDocument.querySelector(`#${id}`) !== null;
+
 const missingOf = (
   el: Element,
   name: string,
-  counts: ReadonlyMap<string, number>
-): string[] => tokensOf(el, name).filter((id) => !counts.has(id));
+  counts: ReadonlyMap<string, number>,
+  root: Node
+): string[] => {
+  const missing = tokensOf(el, name).filter((id) => !counts.has(id));
+
+  return name === "aria-describedby"
+    ? missing.filter((id) => outsideTree(el, root, id))
+    : missing;
+};
 
 const check = (el: Element): Finding[] | null => {
   const root = rootOf(el);
@@ -58,12 +72,12 @@ const check = (el: Element): Finding[] | null => {
   const findings: Finding[] = [];
 
   for (const name of ATTRIBUTES) {
-    const missing = missingOf(el, name, counts);
+    const missing = missingOf(el, name, counts, root);
 
     if (missing.length > 0 && !exempt(el, name)) {
       findings.push({
         data: { attribute: name, ids: missing.join(" ") },
-        reason: REASON,
+        reason: name === "aria-describedby" ? ACROSS_REASON : REASON,
         rule: RULE_ID,
         tier: "review",
       });

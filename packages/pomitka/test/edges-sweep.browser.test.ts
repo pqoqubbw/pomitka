@@ -327,8 +327,14 @@ const ARIA_REF: EdgeCase[] = [
   edge(
     "describedby with one missing token",
     '<input id="a" aria-label="Email" aria-describedby="hint gone"><p id="hint">We never share it</p>',
-    { "#a": "review" },
-    MISSING_ID
+    { "#a": "none" },
+    "shadcn FormControl always points at a description that may not render; a dangling description changes nothing for users"
+  ),
+  edge(
+    "describedby into the page from a shadow root",
+    '<p id="outer-hint">We never share it</p><edge-ref-host id="h"><template shadowrootmode="open"><input id="a" aria-label="q" aria-describedby="outer-hint"></template></edge-ref-host>',
+    { "#h >>> #a": "review" },
+    "the description exists but ids do not cross shadow roots, so it is lost"
   ),
   edge(
     "errormessage while valid",
@@ -362,13 +368,13 @@ const ARIA_REF: EdgeCase[] = [
   ),
   edge(
     "id in another shadow tree",
-    '<edge-ref-host id="h"><template shadowrootmode="open"><p id="inside">x</p></template></edge-ref-host><input id="a" aria-label="q" aria-describedby="inside">',
+    '<edge-ref-host id="h"><template shadowrootmode="open"><p id="inside">x</p></template></edge-ref-host><input id="a" aria-label="q" aria-details="inside">',
     { "#a": "review" },
     "ids resolve only in the element's own tree"
   ),
   edge(
     "missing id under aria-hidden",
-    '<div aria-hidden="true"><input id="a" aria-label="q" aria-describedby="gone"></div>',
+    '<div aria-hidden="true"><input id="a" aria-label="q" aria-details="gone"></div>',
     { "#a": "none" },
     "not in the accessibility tree"
   ),
