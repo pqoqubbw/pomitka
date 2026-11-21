@@ -94,8 +94,7 @@ const framed = async (
       { once: true }
     );
 
-    frame.srcdoc =
-      `<!doctype html><html><head><meta charset="utf-8"><style>${TESTER_CSS}</style></head><body></body></html>`;
+    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>${TESTER_CSS}</style></head><body></body></html>`;
 
     document.documentElement.append(frame);
   });
