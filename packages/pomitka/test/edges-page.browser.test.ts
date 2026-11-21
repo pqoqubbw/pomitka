@@ -1284,6 +1284,12 @@ const TARGET: readonly EdgeCase[] = [
     name: "default links alone on stacked lines",
     why: "WCAG 2.5.8: not in a sentence, and the user agent exception covers browser-drawn controls, not link text",
   },
+  {
+    expect: { "#a": "review", "#b": "none" },
+    html: '<div style="margin:40px 8px"><button id="a">+</button> <button id="b" style="margin-left:-10px">Adjacent Target</button></div>',
+    name: "default buttons in every engine",
+    why: "IBM button_examples: an unstyled button looks like a browser control in WebKit too, where its border is none; rule design sends it to review",
+  },
 ];
 
 const IFRAME: readonly EdgeCase[] = [

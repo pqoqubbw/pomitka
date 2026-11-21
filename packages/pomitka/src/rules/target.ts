@@ -2,6 +2,7 @@ import { accessibleName, labelsOf } from "../core/accname";
 import { DOC } from "../core/doc";
 import { describe, isInvisible, tagOf } from "../core/dom";
 import {
+  attrOf,
   closestOf,
   closestUp,
   hasAttrOf,
@@ -616,6 +617,53 @@ const nativeDefault = (t: Entry): boolean => {
 
 const NATIVE_BORDERS = new Set(["outset", "inset", "groove", "ridge"]);
 
+const UA_FACES = new WeakMap<Document, Map<string, string>>();
+
+const faceOf = (style: CSSStyleDeclaration): string =>
+  [
+    style.borderTopStyle,
+    style.borderTopWidth,
+    style.borderTopLeftRadius,
+    style.paddingTop,
+    style.paddingLeft,
+    style.backgroundColor,
+  ].join(" ");
+
+const defaultFace = (el: Element, fontSize: string): string => {
+  const doc = el.ownerDocument;
+  const faces = UA_FACES.get(doc) ?? new Map<string, string>();
+  const type = attrOf(el, "type") ?? "";
+  const key = `${el.localName}:${type}:${fontSize}`;
+  const known = faces.get(key);
+
+  UA_FACES.set(doc, faces);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const holder = DOC.createElement(doc, "pomitka-probe");
+  const control = DOC.createElement(doc, el.localName);
+
+  if (type !== "") {
+    control.setAttribute("type", type);
+  }
+
+  if (hasLayout(control)) {
+    control.style.fontSize = fontSize;
+  }
+
+  holder.attachShadow({ mode: "open" }).append(control);
+  DOC.documentElement(doc).append(holder);
+
+  const face = faceOf(getComputedStyle(control));
+
+  holder.remove();
+  faces.set(key, face);
+
+  return face;
+};
+
 const looksUnstyled = (el: Element): boolean => {
   const style = getComputedStyle(el);
   const face =
@@ -626,7 +674,8 @@ const looksUnstyled = (el: Element): boolean => {
   return (
     face &&
     style.appearance === "auto" &&
-    NATIVE_BORDERS.has(style.borderTopStyle)
+    (NATIVE_BORDERS.has(style.borderTopStyle) ||
+      faceOf(style) === defaultFace(el, style.fontSize))
   );
 };
 
