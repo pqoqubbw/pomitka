@@ -21,6 +21,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { mayHavePseudos } from "../core/pseudo";
 import type {
   Data,
   Evidence,
@@ -288,7 +289,8 @@ const pseudoGraphic = (el: Element): Graphic | "text" | null => {
 const inspect = (
   el: Element,
   control: Element,
-  graphics: Graphic[]
+  graphics: Graphic[],
+  pseudos: boolean
 ): "text" | "other" | "skip" | "descend" => {
   if (el !== control && (isInvisible(el) || visuallyHidden(el))) {
     return "skip";
@@ -322,7 +324,7 @@ const inspect = (
     }
   }
 
-  const pseudo = pseudoGraphic(el);
+  const pseudo = pseudos ? pseudoGraphic(el) : null;
 
   if (pseudo === "text") {
     return "text";
@@ -335,8 +337,9 @@ const inspect = (
   return "descend";
 };
 
-const contentOf = (control: Element): Content => {
+const contentOf = (control: Element, ctx: RuleContext): Content => {
   const graphics: Graphic[] = [];
+  const pseudos = mayHavePseudos(control, ctx);
   const queue: [Element, number][] = [[control, 0]];
   let seen = 0;
 
@@ -349,7 +352,7 @@ const contentOf = (control: Element): Content => {
       return { kind: "other" };
     }
 
-    const found = inspect(el, control, graphics);
+    const found = inspect(el, control, graphics, pseudos);
 
     if (found === "text" || found === "other") {
       return { kind: found };
@@ -1048,7 +1051,7 @@ const iconOnly = (control: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const content = contentOf(control);
+  const content = contentOf(control, ctx);
 
   if (content.kind !== "graphic") {
     return null;
@@ -1165,7 +1168,7 @@ const choiceFinding = (
   }
 
   if (best === null) {
-    const content = contentOf(visual);
+    const content = contentOf(visual, ctx);
 
     if (content.kind === "graphic") {
       return iconFinding(owner, visual, content.graphic, "box", ctx);
@@ -1193,7 +1196,10 @@ const choiceFinding = (
   return decide(owner, { allowed, el: visual }, rect, reasons, ratio, data);
 };
 
-const hiddenInputVisual = (input: HTMLInputElement): Element | null => {
+const hiddenInputVisual = (
+  input: HTMLInputElement,
+  ctx: RuleContext
+): Element | null => {
   let anchor: Element = input;
   const parent = parentOf(input);
 
@@ -1218,7 +1224,7 @@ const hiddenInputVisual = (input: HTMLInputElement): Element | null => {
     return null;
   }
 
-  return contentOf(visual).kind === "text" ? null : visual;
+  return contentOf(visual, ctx).kind === "text" ? null : visual;
 };
 
 const nativeChoice = (el: HTMLInputElement, ctx: RuleContext) => {
@@ -1228,7 +1234,7 @@ const nativeChoice = (el: HTMLInputElement, ctx: RuleContext) => {
     return isInvisible(el) ? null : choiceFinding(el, el, role, ctx);
   }
 
-  const visual = hiddenInputVisual(el);
+  const visual = hiddenInputVisual(el, ctx);
 
   return visual === null ? null : choiceFinding(el, visual, role, ctx);
 };
@@ -1238,7 +1244,7 @@ const customChoice = (
   role: string,
   ctx: RuleContext
 ): Finding | null => {
-  if (isInvisible(el) || contentOf(el).kind === "text") {
+  if (isInvisible(el) || contentOf(el, ctx).kind === "text") {
     return null;
   }
 
@@ -1413,7 +1419,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   if (CHOICE_ROLES.has(role)) {
-    return role === "radio" && contentOf(el).kind === "text"
+    return role === "radio" && contentOf(el, ctx).kind === "text"
       ? selectedFinding(el, role, ctx)
       : customChoice(el, role, ctx);
   }
@@ -1431,7 +1437,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   if (role === "button" && attrOf(el, "aria-pressed") !== null) {
-    return contentOf(el).kind === "text"
+    return contentOf(el, ctx).kind === "text"
       ? selectedFinding(el, "button", ctx)
       : iconOnly(el, ctx);
   }
