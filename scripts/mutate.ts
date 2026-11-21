@@ -295,7 +295,7 @@ const testsFor = (file: string, ids: readonly string[]): string[] => {
     ...ids.flatMap((id) => [
       new RegExp(`["\\s]${escape(id)}:(?:certain|review)\\b`, "u"),
       new RegExp(
-        `(?:^\\s+|[{,]\\s*)"?${escape(id)}"?: [A-Z][A-Z0-9_]*\\b`,
+        `(?:^\\s+|[{,]\\s*)"?${escape(id)}"?: (?:[A-Z][A-Z0-9_]*\\b|\\[)`,
         "mu"
       ),
     ]),
@@ -423,7 +423,10 @@ const plan = (): { mutation: Mutation; ids: string[]; files: string[] }[] =>
 const BASELINE = path.join(ROOT, `.vitest/mutate-baseline-${SHARD_INDEX}.json`);
 
 const broken = (files: readonly string[]): Set<string> => {
-  if (!existsSync(BASELINE) || !args.includes("--resume")) {
+  if (
+    !existsSync(BASELINE) ||
+    !(args.includes("--resume") || args.includes("--retry"))
+  ) {
     runTests(files, [], ["--reporter=json", `--outputFile=${BASELINE}`]);
   }
 
@@ -471,10 +474,12 @@ const main = (): void => {
     );
   }
 
+  const retry = args.includes("--retry");
   const previous: Result[] =
-    args.includes("--resume") && existsSync(OUT)
-      ? (JSON.parse(readFileSync(OUT, "utf-8")) as { results: Result[] })
-          .results
+    (args.includes("--resume") || retry) && existsSync(OUT)
+      ? (
+          JSON.parse(readFileSync(OUT, "utf-8")) as { results: Result[] }
+        ).results.filter((result) => !retry || result.status !== "survived")
       : [];
   const done = new Set(previous.map((result) => result.id));
   const results: Result[] = [...previous];
