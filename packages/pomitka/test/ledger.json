@@ -20,21 +20,20 @@
     "alt-text": {
       "certain": true,
       "fixtures": {
-        "edges": 19,
+        "edges": 20,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "ibm": {
           "fail": 13,
-          "pass": 16,
-          "certain where the oracle passes": 1
+          "pass": 16
         }
       }
     },
@@ -46,10 +45,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 5,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 5
+        "total": 0
       },
       "oracle": {}
     },
@@ -61,10 +60,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 5,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 5
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -92,10 +91,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 3
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -121,10 +120,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 5,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 5
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -152,10 +151,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 4
+        "total": 0
       },
       "oracle": {
         "ibm": {
@@ -171,10 +170,10 @@
         "invariance": 2
       },
       "mutation": {
-        "killed": 5,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 5
+        "total": 0
       },
       "oracle": {}
     },
@@ -186,10 +185,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.75,
-        "survived": 1,
-        "total": 4
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {}
     },
@@ -201,10 +200,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -227,15 +226,15 @@
     "aria-prohibited": {
       "certain": true,
       "fixtures": {
-        "edges": 25,
+        "edges": 26,
         "expectations": 5,
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -251,8 +250,7 @@
         },
         "ibm": {
           "fail": 114,
-          "pass": 257,
-          "certain where the oracle passes": 6
+          "pass": 257
         }
       }
     },
@@ -264,10 +262,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 1,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 1
+        "total": 0
       },
       "oracle": {}
     },
@@ -294,10 +292,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 4
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -324,10 +322,10 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {}
     },
@@ -339,10 +337,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 4
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -386,10 +384,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -468,9 +466,9 @@
       },
       "mutation": {
         "killed": 0,
-        "score": 0,
-        "survived": 1,
-        "total": 1
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {}
     },
@@ -591,10 +589,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 5,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 5
+        "total": 0
       },
       "oracle": {
         "ibm": {
@@ -620,15 +618,15 @@
     "contrast": {
       "certain": true,
       "fixtures": {
-        "edges": 65,
+        "edges": 70,
         "expectations": 13,
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -765,10 +763,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.75,
-        "survived": 1,
-        "total": 4
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "ibm": {
@@ -860,10 +858,10 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {}
     },
@@ -875,10 +873,10 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 2,
-        "score": 0.4,
-        "survived": 3,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {}
     },
@@ -890,10 +888,10 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 1,
-        "score": 0.2,
-        "survived": 4,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {}
     },
@@ -920,10 +918,10 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 1,
-        "score": 0.5,
-        "survived": 1,
-        "total": 2
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {}
     },
@@ -936,9 +934,9 @@
       },
       "mutation": {
         "killed": 0,
-        "score": 0,
-        "survived": 1,
-        "total": 1
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {}
     },
@@ -950,10 +948,10 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 1,
-        "score": 0.2,
-        "survived": 4,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {}
     },
@@ -965,10 +963,10 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 1,
-        "score": 0.33,
-        "survived": 2,
-        "total": 3
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -1058,10 +1056,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 4
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -1088,10 +1086,10 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 2,
-        "score": 0.4,
-        "survived": 3,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {}
     },
@@ -1103,10 +1101,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 5,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 5
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -1130,10 +1128,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -1257,10 +1255,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 5,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 5
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -1288,10 +1286,10 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -1328,10 +1326,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -1372,10 +1370,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "axe": {
@@ -1408,10 +1406,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "axe": {
@@ -1428,10 +1426,10 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 1,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 1
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -1468,15 +1466,15 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 2,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 2
+        "total": 0
       },
       "oracle": {
         "act": {
-          "skipped": 4,
-          "passed": 1,
+          "passed": 2,
+          "skipped": 3,
           "failed": 7,
           "inapplicable": 16
         },
@@ -1497,10 +1495,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -1530,10 +1528,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -1562,10 +1560,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 2,
-        "score": 0.4,
-        "survived": 3,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {}
     },
@@ -1577,10 +1575,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -1602,10 +1600,10 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 2,
-        "score": 0.4,
-        "survived": 3,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {}
     },
@@ -1656,10 +1654,10 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {}
     },
@@ -1751,10 +1749,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.75,
-        "survived": 1,
-        "total": 4
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -1782,10 +1780,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "axe": {
@@ -1892,10 +1890,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -1932,15 +1930,15 @@
     "target": {
       "certain": true,
       "fixtures": {
-        "edges": 28,
+        "edges": 33,
         "expectations": 8,
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "axe": {
@@ -1952,7 +1950,7 @@
           "pass": 84,
           "skipped": 15,
           "fail": 2,
-          "certain where the oracle passes": 91
+          "certain where the oracle passes": 83
         }
       }
     },
@@ -1964,10 +1962,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "total": 5
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
       },
       "oracle": {
         "act": {
@@ -2047,10 +2045,10 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 5,
-        "score": 1,
+        "killed": 0,
+        "score": null,
         "survived": 0,
-        "total": 5
+        "total": 0
       },
       "oracle": {}
     },
