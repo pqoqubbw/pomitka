@@ -82,6 +82,7 @@ import { roleAllowed } from "./role-allowed";
 import { sameNameLinks } from "./same-name-links";
 import { serverImageMap } from "./server-image-map";
 import { skipLink } from "./skip-link";
+import { statusMessage } from "./status-message";
 import { target } from "./target";
 import { tdHeaders } from "./td-headers";
 import { textSpacing } from "./text-spacing";
@@ -147,6 +148,7 @@ const RULES: readonly Rule[] = [
   ariaRef,
   ariaKeyshortcuts,
   ariaStateSync,
+  statusMessage,
   requiredParent,
   ariaChildren,
   bodyHidden,
