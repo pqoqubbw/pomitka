@@ -35,6 +35,7 @@ import { emptyCaption } from "./empty-caption";
 import { emptyHeading } from "./empty-heading";
 import { emptyRoledescription } from "./empty-roledescription";
 import { emptyTh } from "./empty-th";
+import { errorIdentification } from "./error-identification";
 import { escapeClose } from "./escape-close";
 import { fieldBoundary } from "./field-boundary";
 import { flashes } from "./flashes";
@@ -128,6 +129,7 @@ const RULES: readonly Rule[] = [
   inputNavigates,
   placeholderLabel,
   invalidMessage,
+  errorIdentification,
   requiredMarker,
   target,
   focusVisible,
