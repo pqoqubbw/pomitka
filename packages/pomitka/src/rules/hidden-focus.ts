@@ -1,7 +1,21 @@
 import { DOC } from "../core/doc";
-import { behindModal, isAriaHidden, isFocusable, isInert } from "../core/dom";
-import { matchesOf } from "../core/el";
-import type { Finding, Fix, Rule } from "../types";
+import {
+  FOCUSABLE,
+  behindModal,
+  describe,
+  isAriaHidden,
+  isFocusable,
+  isInert,
+} from "../core/dom";
+import { attrOf, matchesOf } from "../core/el";
+import { epochMemo, indexIn } from "../core/epoch";
+import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+
+const HELP =
+  "keyboard users can reach it but screen readers announce nothing. remove aria-hidden or make it inert.";
+
+const MODAL_REASON =
+  "an aria-modal dialog is open and usually keeps focus out of the page behind it";
 
 const FOCUS_GUARD =
   "[data-radix-focus-guard], [data-floating-ui-focus-guard], [data-focus-guard], [data-headlessui-focus-guard]";
@@ -23,23 +37,60 @@ const isGuard = (el: Element): boolean => {
   return empty && (Number(style.opacity) === 0 || clipped);
 };
 
-const behindAriaModal = (el: Element): boolean =>
-  [...DOC.querySelectorAll(document, '[aria-modal="true" i]')].some(
-    (modal) => !modal.contains(el) && modal.checkVisibility()
+const openModals = (): readonly Element[] =>
+  epochMemo("hidden-focus:modals", () =>
+    [...DOC.querySelectorAll(document, '[aria-modal="true" i]')].filter(
+      (modal) => modal.checkVisibility()
+    )
   );
 
+const behindAriaModal = (el: Element): boolean =>
+  openModals().some((modal) => !modal.contains(el));
+
+const isModal = (el: Element): boolean =>
+  attrOf(el, "aria-modal")?.trim().toLowerCase() === "true";
+
+const hiddenBehind = (modal: Element): readonly Element[] =>
+  indexIn("hidden-focus:behind", modal, () =>
+    [...DOC.querySelectorAll(document, FOCUSABLE)].filter(
+      (el) =>
+        !modal.contains(el) &&
+        isAriaHidden(el) &&
+        isFocusable(el) &&
+        !isInert(el) &&
+        !behindModal(el)
+    )
+  );
+
+const modalCheck = (modal: Element): Finding | null => {
+  if (!modal.checkVisibility() || isAriaHidden(modal)) {
+    return null;
+  }
+
+  const behind = hiddenBehind(modal);
+  const [first] = behind;
+
+  return first === undefined
+    ? null
+    : {
+        data: { count: behind.length, first: describe(first) },
+        reason: MODAL_REASON,
+        rule: "hidden-focus",
+        tier: "review",
+      };
+};
+
 const check = (el: Element): Finding | null => {
+  if (isModal(el)) {
+    return modalCheck(el);
+  }
+
   if (!isAriaHidden(el) || !isFocusable(el) || isInert(el) || behindModal(el)) {
     return null;
   }
 
   if (behindAriaModal(el)) {
-    return {
-      reason:
-        "an aria-modal dialog is open and usually keeps focus out of the page behind it",
-      rule: "hidden-focus",
-      tier: "review",
-    };
+    return null;
   }
 
   return isGuard(el)
@@ -51,6 +102,26 @@ const check = (el: Element): Finding | null => {
     : { rule: "hidden-focus", tier: "certain" };
 };
 
+const headline = (issue: Issue): string =>
+  issue.data?.count === undefined
+    ? "focusable element is hidden from assistive tech"
+    : `${issue.data.count} focusable elements behind this dialog are hidden from assistive tech`;
+
+const evidence = (issue: Issue): Evidence =>
+  issue.data?.count === undefined
+    ? {
+        kind: "text",
+        text: issue.tier === "review" ? (issue.reason ?? "") : HELP,
+      }
+    : {
+        kind: "pairs",
+        pairs: [
+          ["dialog", describe(issue.el)],
+          ["hidden and focusable", String(issue.data.count)],
+          ["first", String(issue.data.first)],
+        ],
+      };
+
 const fix = (): Fix => ({
   code: 'tabindex="-1"',
   text: "remove aria-hidden, or take it out of the tab order",
@@ -58,11 +129,13 @@ const fix = (): Fix => ({
 
 const hiddenFocus: Rule = {
   check,
+  evidence,
   fix,
+  headline,
   meta: {
     family: "aria",
     gate: {
-      attrs: ["tabindex", "contenteditable"],
+      attrs: ["tabindex", "contenteditable", "aria-modal"],
       tags: [
         "a",
         "area",
@@ -74,11 +147,10 @@ const hiddenFocus: Rule = {
         "iframe",
       ],
     },
-    help: "keyboard users can reach it but screen readers announce nothing. remove aria-hidden or make it inert.",
+    help: HELP,
     id: "hidden-focus",
     label: "hidden focus",
     level: "a",
-    local: true,
     title: "focusable element is hidden from assistive tech",
     wcag: "4.1.2",
   },

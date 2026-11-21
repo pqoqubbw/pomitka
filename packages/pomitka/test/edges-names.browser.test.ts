@@ -1289,9 +1289,9 @@ const HIDDEN_FOCUS: EdgeCase[] = [
   ),
   edge(
     "aria-modal dialog open",
-    '<div role="dialog" aria-modal="true" aria-label="d"><button>in</button></div><div aria-hidden="true"><button id="a">x</button></div>',
-    { "#a": "review" },
-    "rule design: modal traps focus"
+    '<div id="d" role="dialog" aria-modal="true" aria-label="d"><button>in</button></div><div aria-hidden="true"><button id="a">x</button></div>',
+    { "#a": "none", "#d": "review" },
+    "rule design: modal traps focus, one review on the dialog"
   ),
   edge(
     "svg link in aria-hidden svg",

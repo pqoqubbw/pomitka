@@ -380,6 +380,37 @@ const ARIA_REF: EdgeCase[] = [
   ),
 ];
 
+const HIDDEN_FOCUS: EdgeCase[] = [
+  edge(
+    "sweep rakuten: many controls behind an open aria-modal dialog",
+    `<div id="d" role="dialog" aria-modal="true" aria-label="Sign in"><button>Close</button></div><div aria-hidden="true">${'<a href="/x">x</a><button>b</button>'.repeat(20)}</div>`,
+    {
+      "#d": "review",
+      "div[aria-hidden] a": "none",
+      "div[aria-hidden] button": "none",
+    },
+    "one review on the dialog, with the count in its evidence"
+  ),
+  edge(
+    "closed aria-modal dialog",
+    '<div id="d" role="dialog" aria-modal="true" aria-label="d" style="display:none"><button>x</button></div><div aria-hidden="true"><button id="a">x</button></div>',
+    { "#a": "certain" },
+    "ACT 6cfa84 failed example: nothing keeps focus away"
+  ),
+  edge(
+    "aria-modal dialog with nothing hidden behind it",
+    '<div id="d" role="dialog" aria-modal="true" aria-label="d"><button>x</button></div><button>outside</button>',
+    { "#d": "none" },
+    "nothing to report"
+  ),
+  edge(
+    "focusable inside the aria-modal dialog under aria-hidden",
+    '<div id="d" role="dialog" aria-modal="true" aria-label="d"><div aria-hidden="true"><button id="a">x</button></div></div>',
+    { "#a": "certain", "#d": "none" },
+    "inside the dialog nothing traps focus away from it, ACT 6cfa84"
+  ),
+];
+
 describe("sweep edges", () => {
   edgeSuite("sweep", {
     "aria-allowed": ARIA_ALLOWED,
@@ -387,6 +418,7 @@ describe("sweep edges", () => {
     "aria-parent": ARIA_PARENT,
     "aria-prohibited": ARIA_PROHIBITED,
     "aria-ref": ARIA_REF,
+    "hidden-focus": HIDDEN_FOCUS,
     list: LIST,
     nested: NESTED,
   });
