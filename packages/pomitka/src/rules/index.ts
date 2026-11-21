@@ -36,6 +36,7 @@ import { focusObscured } from "./focus-obscured";
 import { focusVisible } from "./focus-visible";
 import { formGroup } from "./form-group";
 import { frameNames } from "./frame-names";
+import { genericTitle } from "./generic-title";
 import { headerData } from "./header-data";
 import { headingOrder } from "./heading-order";
 import { hiddenFocus } from "./hidden-focus";
@@ -157,6 +158,7 @@ const RULES: readonly Rule[] = [
   langValid,
   langScript,
   title,
+  genericTitle,
   zoom,
   reflow,
   justifiedText,

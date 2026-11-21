@@ -96,8 +96,44 @@ const ALT_QUALITY: readonly EdgeCase[] = [
   },
 ];
 
+const titled =
+  (text: string): ((root: HTMLElement) => void) =>
+  () => {
+    document.title = text;
+  };
+
+const titleCase = (
+  text: string,
+  outcome: "review" | "none",
+  why: string
+): EdgeCase => ({
+  expect: { html: outcome },
+  html: "<main><h1>Billing</h1></main>",
+  name: `title "${text}"`,
+  setup: titled(text),
+  why,
+});
+
+const GENERIC_TITLE: readonly EdgeCase[] = [
+  titleCase("React App", "review", "create-react-app default"),
+  titleCase("Vite + React + TS", "review", "vite template default"),
+  titleCase("vite app", "review", "vite template default, any case"),
+  titleCase("Create Next App", "review", "next template default"),
+  titleCase("Untitled Document", "review", "F25 authoring tool default"),
+  titleCase("Document", "review", "editor snippet default"),
+  titleCase("Home", "none", "names the page; F25 does not list it"),
+  titleCase("React App | Acme", "none", "names the site too"),
+  titleCase(
+    "Vite + React: build tools compared",
+    "none",
+    "an article about vite"
+  ),
+  titleCase("Billing | Acme", "none", "a real title"),
+];
+
 describe("phase 2 review rules, batch 3", () => {
   edgeSuite("review-3", {
     "alt-quality": ALT_QUALITY,
+    "generic-title": GENERIC_TITLE,
   });
 });
