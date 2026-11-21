@@ -26,6 +26,7 @@ import { compositeKeys } from "./composite-keys";
 import { containerName } from "./container-name";
 import { contrast } from "./contrast";
 import { deprecatedAria } from "./deprecated-aria";
+import { dialogFocus } from "./dialog-focus";
 import { dl } from "./dl";
 import { dupId } from "./dup-id";
 import { emptyCaption } from "./empty-caption";
@@ -129,6 +130,7 @@ const RULES: readonly Rule[] = [
   focusObscured,
   focusEscape,
   focusLost,
+  dialogFocus,
   iframeTabindex,
   focusNavigation,
   keyboardTrap,

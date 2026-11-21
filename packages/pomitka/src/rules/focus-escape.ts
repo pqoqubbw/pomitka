@@ -233,4 +233,4 @@ const focusEscape: Rule = {
   watch,
 };
 
-export { focusEscape };
+export { focusEscape, isModal, isTolerated };
