@@ -70,6 +70,7 @@ import { orientationLock } from "./orientation-lock";
 import { pasteBlocked } from "./paste-blocked";
 import { placeholderContrast } from "./placeholder";
 import { placeholderLabel } from "./placeholder-label";
+import { pointerCancel } from "./pointer-cancel";
 import { positiveTabindex } from "./positive-tabindex";
 import { reducedMotion } from "./reduced-motion";
 import { reflow } from "./reflow";
@@ -127,6 +128,7 @@ const RULES: readonly Rule[] = [
   keyboardTrap,
   hoverContent,
   characterShortcuts,
+  pointerCancel,
   unreachableScroller,
   positiveTabindex,
   role,
