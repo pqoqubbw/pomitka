@@ -17,6 +17,8 @@ import {
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
 import { NATIVE_PROMISE } from "../core/native";
 import { createSlicer, nextFrame } from "../core/schedule";
+import { NEW_IN_22, NOT_IN_21_REASON } from "../core/wcag";
+import type { WcagVersion } from "../core/wcag";
 import type {
   Change,
   Finding,
@@ -28,6 +30,7 @@ import type {
   RuleResult,
   Stats,
   Target,
+  TargetSize,
 } from "../types";
 import { createDispatch } from "./dispatch";
 import type { Dispatch } from "./dispatch";
@@ -38,6 +41,9 @@ type EngineOptions = {
   root: Element;
   rules: readonly Rule[];
   target: Target;
+  wcag?: WcagVersion;
+  targetSize?: TargetSize;
+  annotate?: (issue: Issue) => Issue;
   ignore: string[];
   isOwn: (el: Element) => boolean;
   follow?: boolean;
@@ -57,6 +63,7 @@ type Engine = {
   stop: () => void;
   rescan: () => void;
   setTarget: (target: Target) => void;
+  refresh: () => void;
   subscribe: (listener: Listener) => () => void;
   idle: () => boolean;
   rest: (ms: number) => Promise<void>;
@@ -570,6 +577,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const sliceMemo = new Map<string, unknown>();
   const ignoreSelector = [`[${IGNORE_ATTR}]`, ...ignore].join(", ");
   let { target } = options;
+  const { annotate, targetSize = 24, wcag = "2.2" } = options;
   let nextId = 1;
   let full = true;
   let documentDirty = true;
@@ -624,6 +632,7 @@ const createEngine = (options: EngineOptions): Engine => {
     get target() {
       return target;
     },
+    targetSize,
     win,
   };
 
@@ -1945,11 +1954,89 @@ const createEngine = (options: EngineOptions): Engine => {
     return stale && !other;
   };
 
+  const profiled = (issue: Issue): Issue => {
+    if (wcag !== "2.1" || issue.tier !== "certain") {
+      return issue;
+    }
+
+    const sc = issue.wcag ?? catalog.get(issue.rule)?.meta.wcag ?? "";
+
+    return NEW_IN_22.has(sc)
+      ? { ...issue, reason: NOT_IN_21_REASON, tier: "review" }
+      : issue;
+  };
+
+  const annotateDraft = (draft: Draft): void => {
+    if (wcag === "2.2" && annotate === undefined) {
+      return;
+    }
+
+    for (const [key, issue] of draft) {
+      if (issue) {
+        const profiledIssue = profiled(issue);
+        const next = annotate ? annotate(profiledIssue) : profiledIssue;
+
+        if (next !== issue) {
+          draft.set(key, next);
+        }
+      }
+    }
+  };
+
+  const refresh = (): void => {
+    if (annotate === undefined || stopped) {
+      return;
+    }
+
+    const draft: Draft = new Map();
+
+    for (const issue of store.all()) {
+      const next = annotate(issue);
+
+      if (next.answered !== issue.answered) {
+        draft.set(issue.key, next);
+      }
+    }
+
+    if (draft.size === 0) {
+      return;
+    }
+
+    const { added, changed, resolved } = store.apply(
+      draft,
+      "rank",
+      () => 0,
+      () => 0
+    );
+
+    timeline.push({
+      added,
+      at: Date.now(),
+      changed,
+      id: changeId,
+      resolved,
+      trigger: "answer",
+    });
+
+    changeId += 1;
+    trimTimeline();
+
+    for (const listener of listeners) {
+      try {
+        listener(true, true);
+      } catch (error) {
+        fail("pomitka: a subscriber failed", error);
+      }
+    }
+  };
+
   const publish = (
     work: PassWork,
     placement: Placement,
     partial: boolean
   ): void => {
+    annotateDraft(work.draft);
+
     const { added, changed, resolved } = store.apply(
       work.draft,
       placement,
@@ -3373,6 +3460,7 @@ const createEngine = (options: EngineOptions): Engine => {
     flushNow,
     idle,
     issues,
+    refresh,
     rescan,
     rest,
     root: () => root,

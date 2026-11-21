@@ -8,6 +8,8 @@ import { start } from "../lens";
 type Injected = {
   force?: boolean;
   level?: string;
+  wcag?: string;
+  targetSize?: number | string;
   overlay?: boolean;
 };
 
@@ -44,9 +46,15 @@ const boot = (): void => {
   const level =
     (injected.level ?? script?.dataset.level) === "aaa" ? "aaa" : undefined;
 
+  const wcag = (injected.wcag ?? script?.dataset.wcag) === "2.1";
+  const size = Number(injected.targetSize ?? script?.dataset.targetSize);
+  const targetSize = size === 44 || size === 48 ? size : null;
+
   start({
     force: true,
     ...(level ? { level } : {}),
+    ...(wcag ? { wcag: "2.1" as const } : {}),
+    ...(targetSize === null ? {} : { targetSize }),
     ...(injected.overlay === false ? { overlay: false } : {}),
     ...liveOf(script),
   });

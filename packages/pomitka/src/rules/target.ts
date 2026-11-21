@@ -127,6 +127,14 @@ const WHITESPACE = /\s+/gu;
 
 const STATES = new WeakMap<RuleContext, State>();
 
+type Spec = {
+  limit: number;
+  level: "aa" | "aaa";
+  wcag: string;
+  spacing: boolean;
+  preset?: "wcag" | "platform";
+};
+
 const format = (value: number): string =>
   Math.abs(value - Math.round(value)) < ROUND
     ? String(Math.round(value))
@@ -763,16 +771,42 @@ const reviewReason = (
   return null;
 };
 
+const AA_SPEC: Spec = {
+  level: "aa",
+  limit: AA_SIZE,
+  spacing: true,
+  wcag: "2.5.8",
+};
+
+const AAA_SPEC: Spec = {
+  level: "aaa",
+  limit: AAA_SIZE,
+  spacing: false,
+  wcag: "2.5.5",
+};
+
+const PRESET_REASON =
+  "smaller than the 44px of WCAG 2.5.5, the target size this check is set to";
+const PLATFORM_REASON =
+  "meets 44px but is smaller than the 48px platform guideline this check is set to";
+
+const presetOf = (t: Entry, size: number): Spec => ({
+  ...AAA_SPEC,
+  limit: size,
+  preset: under(t, AAA_SIZE) ? "wcag" : "platform",
+});
+
 const decide = (
   t: Entry,
   index: Equivalents,
   conflict: Entry | null,
-  aaa: boolean,
+  spec: Spec,
   blocks: Map<Element, boolean>,
   live: Live,
   ctx: RuleContext
 ): Finding | null => {
-  const limit = aaa ? AAA_SIZE : AA_SIZE;
+  const { limit } = spec;
+  const aaa = !spec.spacing;
   const data: Data = {
     h: Math.round(t.h),
     need: limit,
@@ -784,12 +818,16 @@ const decide = (
     data.near = describe(conflict.el);
   }
 
-  const base = {
+  const base: Finding = {
     data,
-    level: aaa ? "aaa" : "aa",
+    level: spec.level,
     rule: "target",
-    wcag: aaa ? "2.5.5" : "2.5.8",
-  } as const;
+    tier: "certain",
+    wcag: spec.wcag,
+    ...(spec.preset === "platform"
+      ? { source: "platform guideline" as const }
+      : {}),
+  };
 
   const review = (reason: string): Finding => ({
     ...base,
@@ -811,7 +849,11 @@ const decide = (
     return review("a neighbouring target is offscreen or unconfirmed");
   }
 
-  return { ...base, tier: "certain" };
+  if (spec.preset !== undefined) {
+    return review(spec.preset === "wcag" ? PRESET_REASON : PLATFORM_REASON);
+  }
+
+  return base;
 };
 
 const isTarget = (el: Element): boolean =>
@@ -853,8 +895,10 @@ const judge = function* judge(
   const aaa = ctx.target === "aaa";
   const { hits } = reading;
   const live = liveIn(ctx);
+  const own = aaa ? AAA_SIZE : AA_SIZE;
+  const preset = Math.max(ctx.targetSize ?? AA_SIZE, own);
 
-  if (!under(t, aaa ? AAA_SIZE : AA_SIZE)) {
+  if (!under(t, preset)) {
     return null;
   }
 
@@ -877,7 +921,7 @@ const judge = function* judge(
         t,
         yield* indexFor(AA_SIZE),
         conflict,
-        false,
+        AA_SPEC,
         reading.blocks,
         live,
         ctx
@@ -904,7 +948,27 @@ const judge = function* judge(
       t,
       yield* indexFor(AAA_SIZE),
       null,
-      true,
+      AAA_SPEC,
+      reading.blocks,
+      live,
+      ctx
+    );
+  }
+
+  if (finding === null && preset > own && under(t, preset)) {
+    if (!live(t)) {
+      yield DECIDE_WEIGHT * (reading.hits - hits);
+
+      return null;
+    }
+
+    decided = true;
+
+    finding = decide(
+      t,
+      yield* indexFor(preset),
+      null,
+      presetOf(t, preset),
       reading.blocks,
       live,
       ctx
@@ -1318,7 +1382,7 @@ const fix = (issue: Issue): Fix => {
   const text =
     need === AA_SIZE
       ? "make it at least 24px, or leave a 24px circle around it clear of other targets"
-      : "make it at least 44px, there is no spacing exception at this level";
+      : `make it at least ${need}px, there is no spacing exception at this level`;
 
   return {
     code: `min-width: ${need}px; min-height: ${need}px;`,

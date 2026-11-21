@@ -5,12 +5,25 @@ import { anonymousId, claim, release } from "./core/registry";
 import type { Entry } from "./core/registry";
 import { createChains } from "./core/source";
 import type { SourceResolver } from "./core/source";
+import type { WcagVersion } from "./core/wcag";
 import { detachNothing } from "./noop";
+import { createAnswers, memoryAnswers } from "./report/answers";
+import type { AnswerEntry, AnswerStorage } from "./report/answers";
+import { coverage as coverageOf } from "./report/coverage";
+import type { Coverage } from "./report/coverage";
 import { markdownOf } from "./report/describe";
 import { reportOf } from "./report/json";
 import type { IssueJson, Report } from "./report/json";
 import { RULES } from "./rules";
-import type { Change, Issue, Rule, Stats, Target } from "./types";
+import type {
+  Answer,
+  Change,
+  Issue,
+  Rule,
+  Stats,
+  Target,
+  TargetSize,
+} from "./types";
 import { VERSION } from "./version";
 import { createEngine } from "./watch/engine";
 
@@ -18,6 +31,9 @@ type PomitkaOptions = {
   id?: string;
   root?: Element;
   level?: Target;
+  wcag?: WcagVersion;
+  targetSize?: TargetSize;
+  answers?: AnswerStorage;
   rules?: readonly Rule[];
   ignore?: readonly string[];
   isOwn?: (el: Element) => boolean;
@@ -63,6 +79,11 @@ type Instance = {
   markdown: (issues?: readonly Issue[]) => string;
   level: () => Target;
   setLevel: (level: Target) => void;
+  wcag: () => WcagVersion;
+  targetSize: () => TargetSize;
+  coverage: () => Coverage;
+  answer: (findingId: string, value: Answer | null) => boolean;
+  answers: () => AnswerEntry[];
   rescan: () => void;
   stats: () => Stats;
   settled: (timeout?: number) => Promise<boolean>;
@@ -109,6 +130,18 @@ const createInstance = (
   const listeners = new Set<Listener>();
   const chains = createChains(options.sources);
   let level: Target = options.level ?? "aa";
+  const wcag: WcagVersion = options.wcag === "2.1" ? "2.1" : "2.2";
+  const targetSize: TargetSize =
+    options.targetSize === 44 || options.targetSize === 48
+      ? options.targetSize
+      : 24;
+  const rules = options.rules ?? defaults;
+
+  const catalog = new Map(rules.map((rule) => [rule.meta.id, rule]));
+  const answers = createAnswers(options.answers ?? memoryAnswers(), (rule) =>
+    catalog.get(rule)
+  );
+
   let seq = 0;
   let destroyed = false;
   let settledSent = false;
@@ -131,6 +164,7 @@ const createInstance = (
   };
 
   const engine = createEngine({
+    annotate: answers.annotate,
     follow: options.root === undefined,
     ...(options.shadowRootOf ? { shadowRootOf: options.shadowRootOf } : {}),
     ignore: validSelectors(options.ignore ?? []),
@@ -153,8 +187,10 @@ const createInstance = (
       });
     },
     root,
-    rules: options.rules ?? defaults,
+    rules,
     target: level,
+    targetSize,
+    wcag,
   });
 
   const calm = (): boolean =>
@@ -225,6 +261,7 @@ const createInstance = (
       level,
       stats: { ...engine.stats },
       unchecked: engine.unchecked(),
+      wcag,
     }).issues;
 
   const markdown = (list: readonly Issue[] = issues()): string =>
@@ -308,7 +345,29 @@ const createInstance = (
   claim(entry);
   engine.start();
 
+  const report = (): Report =>
+    reportOf(issues(), engine.ruleOf, {
+      chainOf: chains.chainOf,
+      level,
+      stats: { ...engine.stats },
+      unchecked: engine.unchecked(),
+      wcag,
+    });
+
+  const answer = (findingId: string, value: Answer | null): boolean => {
+    if (destroyed || !answers.answer(findingId, value, issues())) {
+      return false;
+    }
+
+    engine.refresh();
+
+    return true;
+  };
+
   const instance: Instance = {
+    answer,
+    answers: answers.list,
+    coverage: () => coverageOf(report(), rules, { level, wcag }),
     destroy,
     destroyed: () => destroyed,
     id,
@@ -316,13 +375,7 @@ const createInstance = (
     json,
     level: () => level,
     markdown,
-    report: () =>
-      reportOf(issues(), engine.ruleOf, {
-        chainOf: chains.chainOf,
-        level,
-        stats: { ...engine.stats },
-        unchecked: engine.unchecked(),
-      }),
+    report,
     rescan: () => {
       chains.clear();
       engine.rescan();
@@ -335,7 +388,9 @@ const createInstance = (
     settled,
     stats: () => ({ ...engine.stats }),
     subscribe,
+    targetSize: () => targetSize,
     version: VERSION,
+    wcag: () => wcag,
   };
 
   FLUSHES.set(instance, engine.flushNow);

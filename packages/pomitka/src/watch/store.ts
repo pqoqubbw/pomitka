@@ -30,7 +30,7 @@ const COMPACT_SHARE = 4;
 const INSERT_LIMIT = 64;
 
 const signature = (issue: Issue): string => {
-  let sig = `${issue.tier}|${issue.reason ?? ""}|${issue.pending === true ? 1 : 0}`;
+  let sig = `${issue.tier}|${issue.reason ?? ""}|${issue.pending === true ? 1 : 0}|${issue.answered ?? ""}`;
   const { data } = issue;
 
   if (data) {
@@ -94,7 +94,9 @@ const createStore = (): Store => {
       keys.add(issue.key);
     }
 
-    tally[issue.tier] += 1;
+    if (issue.answered !== "fine") {
+      tally[issue.tier] += 1;
+    }
   };
 
   const unlink = (issue: Issue): void => {
@@ -110,7 +112,9 @@ const createStore = (): Store => {
       }
     }
 
-    tally[issue.tier] -= 1;
+    if (issue.answered !== "fine") {
+      tally[issue.tier] -= 1;
+    }
   };
 
   const keysOf = (el: Element): Iterable<string> | undefined => {

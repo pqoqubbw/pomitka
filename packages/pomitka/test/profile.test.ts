@@ -1,0 +1,135 @@
+import { readdirSync, readFileSync } from "node:fs";
+
+import { describe, expect, it } from "vitest";
+
+import { CRITERIA, criteriaFor, criterionOf } from "../src/core/wcag";
+import { coverage, criteriaOf } from "../src/report/coverage";
+import type { IssueJson } from "../src/report/json";
+import { RULES } from "../src/rules";
+import type { Source } from "../src/types";
+
+const RECOMMENDATIONS: ReadonlySet<Source> = new Set([
+  "WCAG 2.2",
+  "WAI-ARIA 1.2",
+  "ARIA in HTML",
+]);
+
+const RULE_FILES = new URL("../src/rules/", import.meta.url);
+
+const SC_LITERAL = /"(?<sc>[1-4]\.\d+\.\d+)"/gu;
+
+const ID = /(?:RULE_ID = |\n {4}id: )"(?<id>[a-z-]+)"/u;
+
+const SOURCES: ReadonlyMap<string, string> = new Map(
+  readdirSync(RULE_FILES).flatMap((file) => {
+    const text = readFileSync(new URL(file, RULE_FILES), "utf-8");
+    const id = ID.exec(text)?.groups?.id;
+
+    return id === undefined ? [] : [[id, text] as const];
+  })
+);
+
+const fileOf = (id: string): string => SOURCES.get(id) ?? "";
+
+const issue = (wcag: string, tier: IssueJson["tier"]): IssueJson => ({
+  component: [],
+  data: {},
+  element: "",
+  fix: { text: "" },
+  headline: "",
+  id: wcag,
+  level: "aa",
+  markup: "",
+  rect: { height: 0, width: 0, x: 0, y: 0 },
+  rule: "x",
+  selector: "",
+  text: "",
+  tier,
+  wcag,
+});
+
+describe("wcag criteria", () => {
+  it("count 86 in 2.2 and 78 in 2.1, 55 and 50 at aa", () => {
+    expect(criteriaFor("2.2", "aaa")).toHaveLength(86);
+    expect(criteriaFor("2.1", "aaa")).toHaveLength(78);
+    expect(criteriaFor("2.2", "aa")).toHaveLength(55);
+    expect(criteriaFor("2.1", "aa")).toHaveLength(50);
+    expect(new Set(CRITERIA.map((row) => row.sc)).size).toBe(CRITERIA.length);
+  });
+});
+
+describe("rule meta", () => {
+  it("labels every rule with its tier and a source, certain only from a recommendation", () => {
+    const wrong = RULES.filter(
+      (rule) =>
+        rule.meta.source === undefined ||
+        rule.meta.tier === undefined ||
+        (rule.meta.tier === "certain" && !RECOMMENDATIONS.has(rule.meta.source))
+    ).map((rule) => rule.meta.id);
+
+    expect(wrong).toStrictEqual([]);
+  });
+
+  it("marks a rule certain exactly when its source can report certain", () => {
+    const wrong = RULES.filter(
+      (rule) =>
+        fileOf(rule.meta.id).includes('"certain"') !==
+        (rule.meta.tier === "certain")
+    ).map((rule) => rule.meta.id);
+
+    expect(wrong).toStrictEqual([]);
+  });
+
+  it("maps every criterion a rule can cite", () => {
+    const missing = RULES.flatMap((rule) => {
+      const cited = [...fileOf(rule.meta.id).matchAll(SC_LITERAL)].map(
+        (match) => match.groups?.sc ?? ""
+      );
+      const mapped = criteriaOf(rule);
+
+      return cited
+        .filter((sc) => !mapped.includes(sc) || criterionOf(sc) === undefined)
+        .map((sc) => `${rule.meta.id} ${sc}`);
+    });
+
+    expect(missing).toStrictEqual([]);
+  });
+});
+
+describe(coverage, () => {
+  it("is partly where rules exist and person where none do", () => {
+    const result = coverage(
+      { issues: [issue("1.4.3", "certain"), issue("1.4.3", "review")] },
+      RULES,
+      { level: "aa" }
+    );
+    const row = (sc: string) =>
+      result.criteria.find((criterion) => criterion.sc === sc);
+
+    expect(row("1.4.3")).toMatchObject({
+      findings: { certain: 1, review: 1 },
+      rules: ["contrast", "placeholder-contrast"],
+      state: "partly",
+    });
+
+    expect(row("1.2.4")).toMatchObject({ rules: [], state: "person" });
+    expect(row("1.4.6")).toBeUndefined();
+    expect(result.totals).toStrictEqual({ checked: 0, partly: 43, person: 12 });
+  });
+
+  it("calls a criterion checked only when a full mapping and a certain rule meet", () => {
+    const result = coverage({ issues: [] }, RULES, {
+      full: new Set(["2.4.2", "1.2.4"]),
+      level: "aa",
+      wcag: "2.1",
+    });
+    const states = Object.fromEntries(
+      result.criteria.map((row) => [row.sc, row.state])
+    );
+
+    expect(states["2.4.2"]).toBe("checked");
+    expect(states["1.2.4"]).toBe("person");
+    expect(states["4.1.1"]).toBe("partly");
+    expect(states["2.5.8"]).toBeUndefined();
+  });
+});
