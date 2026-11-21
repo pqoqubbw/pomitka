@@ -1,4 +1,5 @@
 import type { Rule } from "../types";
+import { altQuality } from "./alt-quality";
 import { altText } from "./alt-text";
 import { ariaActivedescendant } from "./aria-activedescendant";
 import { ariaAllowed } from "./aria-allowed";
@@ -96,6 +97,7 @@ const RULES: readonly Rule[] = [
   frameNames,
   imageAlt,
   altText,
+  altQuality,
   labelInName,
   linkPurpose,
   autocomplete,

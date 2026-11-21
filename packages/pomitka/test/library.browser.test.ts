@@ -11,6 +11,7 @@ const STATIC = RULES.filter(
 );
 
 const QUIET = new Set([
+  "alt-quality",
   "autoplay-loop",
   "bypass",
   "heading-order",
