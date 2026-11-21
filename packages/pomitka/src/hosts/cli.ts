@@ -1,3 +1,4 @@
+import "../core/lang";
 import { DOC } from "../core/doc";
 import { createInstance, flushOf } from "../instance";
 import type { Instance } from "../instance";
