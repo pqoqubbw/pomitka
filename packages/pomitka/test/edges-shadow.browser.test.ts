@@ -115,6 +115,23 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       why: "slotted light-DOM text is part of the name",
     },
   ],
+  list: [
+    {
+      expect: { "#h >>> #a": "review" },
+      html: host(`<li id="a">orphan</li>`),
+      name: "li at the top of a shadow root under a div host",
+      why: "the host is its parent in the flat tree; certain becomes review in shadow roots",
+    },
+    {
+      expect: { "#h >>> #a": "none" },
+      html: host(`<li id="a">slotted</li>`).replace(
+        '<div id="h">',
+        '<div id="h" role="list">'
+      ),
+      name: "li at the top of a shadow root under a list host",
+      why: "the host exposes the list role",
+    },
+  ],
   role: [
     {
       expect: { "#h >>> #a": "certain" },

@@ -19,13 +19,25 @@ const isRenderedChild = (el: Element): boolean =>
 const isListLike = (el: Element): boolean =>
   LIST_PARENTS.has(el.localName) || LIST_ROLES.has(explicitRole(el) ?? "");
 
+const upOf = (el: Element): Element | null => {
+  const parent = parentOf(el);
+
+  if (parent !== null) {
+    return parent;
+  }
+
+  const root = el.parentNode;
+
+  return root instanceof ShadowRoot ? root.host : null;
+};
+
 const listParent = (el: Element) => {
-  let parent = parentOf(el);
+  let parent = upOf(el);
   let throughContents = false;
 
   while (parent && !isListLike(parent) && isContents(parent)) {
     throughContents = true;
-    parent = parentOf(parent);
+    parent = upOf(parent);
   }
 
   return { parent, throughContents };
