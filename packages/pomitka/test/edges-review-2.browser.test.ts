@@ -151,9 +151,103 @@ const BYPASS: readonly EdgeCase[] = [
   },
 ];
 
+const LINK_PURPOSE: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<article><h3>Pricing</h3><p>Plans for every team</p><a id="a" href="/pricing">Read more</a></article>',
+    name: "card read more",
+    why: "the heading is not programmatic context for the link",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div><a id="a" href="/x">Learn more →</a></div>',
+    name: "arrow after the phrase",
+    why: "symbols do not change the purpose",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<p>To see the plans, <a id="a" href="/pricing">click here</a>.</p>',
+    name: "same sentence",
+    why: "the sentence gives context",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<ul><li>Team pricing and limits <a id="a" href="/p">more</a></li></ul>',
+    name: "same list item",
+    why: "the list item gives context",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table><tr><td>Quarterly report <a id="a" href="/r">details</a></td></tr></table>',
+    name: "same cell",
+    why: "the cell gives context",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<h3 id="t">Pricing</h3><div><a id="a" href="/p" aria-describedby="t">Read more</a></div>',
+    name: "aria-describedby",
+    why: "the description gives context",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div><a id="a" href="/p">Read more about pricing</a></div>',
+    name: "longer name",
+    why: "the name says where it goes",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<style>.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style><div><a id="a" href="/p">Read more<span class="sr-only"> about pricing</span></a></div>',
+    name: "visually hidden extension",
+    why: "the name includes the hidden text",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div><a id="a" href="/p" aria-label="Read more about pricing">Read more</a></div>',
+    name: "aria-label",
+    why: "the name says where it goes",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div class="card"><h3>Тарифы</h3><a id="a" href="/p">Подробнее</a></div>',
+    name: "russian",
+    why: "generic phrase in Russian",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div class="card"><a id="a" href="/p">Mehr erfahren</a></div>',
+    name: "german",
+    why: "generic phrase in German",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div><a id="a" href="/p" hidden>Read more</a></div>',
+    name: "hidden link",
+    why: "not rendered",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<nav><a id="a" href="/docs" class="text-sm font-medium transition-colors hover:text-primary">Documentation</a></nav>',
+    name: "shadcn nav link",
+    why: "descriptive name",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div><a id="a" href="/p" title="Pricing plans">More</a></div>',
+    name: "title adds context",
+    why: "the title is exposed as the description",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div><a id="a" href="?p=2" rel="next">More</a></div>',
+    name: "rel next pager",
+    why: "rel=next marks it as the next page of the list",
+  },
+];
+
 describe("phase 2 review rules", () => {
   edgeSuite("review-2", {
     bypass: BYPASS,
     "heading-order": HEADING_ORDER,
+    "link-purpose": LINK_PURPOSE,
   });
 });

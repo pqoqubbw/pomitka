@@ -48,6 +48,7 @@ import { lang } from "./lang";
 import { langValid } from "./lang-valid";
 import { layoutTable } from "./layout-table";
 import { linkInText } from "./link-in-text";
+import { linkPurpose } from "./link-purpose";
 import { list } from "./list";
 import { marquee } from "./marquee";
 import { metaRefresh } from "./meta-refresh";
@@ -90,6 +91,7 @@ const RULES: readonly Rule[] = [
   imageAlt,
   altText,
   labelInName,
+  linkPurpose,
   autocomplete,
   pasteBlocked,
   inputNavigates,
