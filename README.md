@@ -58,7 +58,7 @@ import { defineConfig } from "vite";
 export default defineConfig({ plugins: [pomitka()] });
 ```
 
-A script tag works too. `pomitka/global` is a self-contained build that reads `data-level="aaa"`, `data-force`, `data-live="off"` and `data-live-port` from its own tag.
+A script tag works too. `pomitka/global` is a self-contained build that reads `data-level="aaa"`, `data-wcag="2.1"`, `data-target-size="44"`, `data-force`, `data-live="off"` and `data-live-port` from its own tag.
 
 `start()` runs only on local pages: `localhost`, `*.localhost`, `*.local`, private IP addresses and `file:`. Pass `{ force: true }` to run it elsewhere. It mounts the overlay, remembers the chosen level in `localStorage`, and exposes the instance as `globalThis.pomitka` for the console.
 
@@ -75,6 +75,8 @@ Options for `start()` and `<Pomitka />`:
 | option | default | what it does |
 | --- | --- | --- |
 | `level` | `"aa"` | `"aa"` or `"aaa"`; set in code, it locks the level in settings |
+| `wcag` | `"2.2"` | `"2.1"` turns failures of criteria new in 2.2 into review |
+| `targetSize` | `24` | `44` or `48` adds review findings for smaller targets |
 | `root` | `document.body` | check only this subtree |
 | `ignore` | `[]` | more CSS selectors to skip, on top of `data-pomitka-ignore` |
 | `rules` | all rules | the rules to run |
@@ -119,7 +121,32 @@ console.log(pomitka.json());
 const detach = attachOverlay(pomitka);
 ```
 
-The instance has `issues()`, `json()`, `markdown()`, `report()`, `level()`, `setLevel()`, `rescan()`, `stats()`, `settled()`, `subscribe()` and `destroy()`. Events are `snapshot`, `checking`, `change`, `pass`, `settled`, `level`, `error` and `destroy`, each with a `seq`. `settled()` resolves once a check has finished and nothing is waiting to start, so it also resolves on pages that update every 100 ms. Several instances can run on one page, each with its own `root` and `id`.
+The instance has `issues()`, `json()`, `markdown()`, `report()`, `level()`, `setLevel()`, `wcag()`, `targetSize()`, `coverage()`, `answer()`, `answers()`, `rescan()`, `stats()`, `settled()`, `subscribe()` and `destroy()`. Events are `snapshot`, `checking`, `change`, `pass`, `settled`, `level`, `error` and `destroy`, each with a `seq`. `settled()` resolves once a check has finished and nothing is waiting to start, so it also resolves on pages that update every 100 ms. Several instances can run on one page, each with its own `root` and `id`.
+
+Every issue in `report()` names its source in `spec`. A certain finding always rests on WCAG 2.2, WAI-ARIA 1.2 or ARIA in HTML. A finding based on a draft (ARIA 1.3, AccName, HTML-AAM) or on the APG is always review. `since` gives the WCAG version that added the criterion.
+
+Under `wcag: "2.1"`, a certain failure of 2.4.11, 2.5.7, 2.5.8, 3.2.6, 3.3.7 or 3.3.8 becomes review with the reason "a WCAG 2.2 criterion, not part of WCAG 2.1". The other criteria keep their tier. With `targetSize: 44`, targets under 44 px become review under 2.5.5 (AAA). With `48`, targets between 44 and 48 px become review with `spec: "platform guideline"`.
+
+`coverage()` lists every criterion at the current version and level. Each one is `partly` when some rule checks part of it, `person` when no rule does, and `checked` when a certain rule covers all of it. No criterion is `checked` today: every one has a part only a person can judge. Each row also counts the findings and rules for it. The same function is exported as `coverage(report, rules, { level, wcag })`.
+
+`answer(id, "fine" | "bug" | null)` records a person's answer to a review finding, by its `id` from `report()`. A finding answered `fine` stays in the list with `answered: "fine"` and leaves the counts. `bug` keeps it counted. The answer is stored with a hash of what the rule judged, such as the size, the colours or the name, and pomitka drops it when that changes. Answers live in memory unless you pass storage:
+
+```ts
+import { createPomitka, localAnswers } from "pomitka";
+
+const pomitka = createPomitka({ answers: localAnswers(), wcag: "2.1" });
+
+await pomitka.settled();
+
+const [first] = pomitka
+  .report()
+  .issues.filter((issue) => issue.tier === "review");
+
+pomitka.answer(first.id, "fine");
+pomitka.coverage().totals;
+```
+
+`localAnswers()` keeps answers in `localStorage` per origin and path. Any object with `load()` and `save()` works too.
 
 `pomitka/core` is the same core without the production no-op.
 
@@ -144,7 +171,7 @@ npx pomitka verify
 
 `check` with no arguments reads `base` and `routes` from `pomitka.config.json`, and a path like `/pricing` joins the configured `base`. A finding that went away because its element was hidden (`aria-hidden`, `display: none`, `opacity: 0` and similar) is not fixed, and `check` and `verify` keep failing until the hiding is undone.
 
-Flags: `--level aaa`, `--all` to list review findings too, `--limit n` for lines per URL, `--scheme dark`, `--storage-state file` to sign in, `--json`, and `--format github` for GitHub Actions annotations. `pomitka <command> --help` lists the rest.
+Flags: `--level aaa`, `--wcag 2.1`, `--all` to list review findings too, `--limit n` for lines per URL, `--scheme dark`, `--storage-state file` to sign in, `--json`, and `--format github` for GitHub Actions annotations. `pomitka <command> --help` lists the rest.
 
 `--json` prints one document with schema `pomitka/1`; changes to it are additive. Every report has a `status` (`ok`, `failed` or `incomplete`), and a failed one has `error: { reason, message }`. The `untrusted` field lists the issue fields that can contain text from the checked page.
 
