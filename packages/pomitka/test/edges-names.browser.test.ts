@@ -721,6 +721,12 @@ const ARIA_VALUE: EdgeCase[] = [
 
 const ARIA_PROHIBITED: EdgeCase[] = [
   edge(
+    "inputs with no corresponding role and aria-label",
+    '<input id="a" type="color" aria-label="Tint"><input id="b" type="date" aria-label="Start"><input id="c" type="file" aria-label="Photo"><input id="d" type="week" aria-label="Week" aria-roledescription="week picker">',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },
+    "ARIA in HTML input type=color, date, file, week: no role, global aria-* attributes allowed; they are labelable controls, not generic"
+  ),
+  edge(
     "div with aria-label",
     '<div id="a" aria-label="Card">x</div>',
     { "#a": "certain" },

@@ -35,6 +35,7 @@ const filled = (el: Element, attribute: string): boolean =>
 const implicitOf = (el: Element): string | null => {
   if (
     el.namespaceURI !== HTML_NS ||
+    el.localName === "input" ||
     LANDMARK_TAGS.has(el.localName) ||
     DRAFT_TAGS.has(el.localName)
   ) {
