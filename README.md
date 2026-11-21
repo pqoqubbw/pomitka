@@ -227,18 +227,18 @@ With `init --hook`, Claude Code and Cursor get a stop hook. When the agent is ab
 
 ## Rules
 
-73 rules across WCAG 2.2 A, AA and AAA. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
+82 rules across WCAG 2.2 A, AA and AAA. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
 
 | family | rules |
 | --- | --- |
 | contrast | `contrast`, `placeholder-contrast`, `field-boundary`, `non-text-contrast`, `link-in-text` |
-| names | `name`, `image-alt`, `alt-text`, `label-in-name`, `same-frame-names`, `container-name`, `toolbar-name` |
-| forms | `autocomplete`, `paste-blocked`, `input-navigates`, `placeholder-label`, `invalid-without-message`, `label-for` |
+| names | `name`, `image-alt`, `alt-text`, `label-in-name`, `link-purpose`, `same-name-links`, `same-frame-names`, `container-name`, `toolbar-name` |
+| forms | `autocomplete`, `paste-blocked`, `input-navigates`, `placeholder-label`, `invalid-without-message`, `required-marker`, `label-for` |
 | focus | `focus-visible`, `focus-appearance`, `focus-obscured`, `focus-escape`, `focus-lost`, `focus-navigation`, `iframe-tabindex`, `character-shortcuts`, `unreachable-scroller`, `positive-tabindex`, `server-image-map` |
 | aria | `role`, `aria-attr`, `aria-value`, `aria-required`, `aria-prohibited`, `aria-allowed`, `aria-conflict`, `aria-range`, `aria-parent`, `aria-children`, `aria-owns`, `aria-activedescendant`, `aria-ref`, `aria-keyshortcuts`, `role-allowed`, `deprecated-aria`, `empty-roledescription`, `body-hidden`, `hidden-focus` |
-| structure | `nested`, `list`, `dl`, `empty-heading`, `td-headers`, `headers-without-data`, `skip-link-target`, `dup-id`, `layout-table`, `empty-caption`, `form-group` |
-| page | `lang`, `lang-valid`, `title`, `zoom`, `reflow`, `justified-text`, `orientation-lock`, `meta-refresh` |
-| text, targets, motion, media | `spacing`, `viewport-font`, `target`, `marquee`, `reduced-motion`, `video-captions`, `autoplay-audio` |
+| structure | `nested`, `list`, `dl`, `empty-heading`, `heading-order`, `td-headers`, `th-scope`, `headers-without-data`, `skip-link-target`, `bypass`, `dup-id`, `layout-table`, `empty-caption`, `form-group` |
+| page | `lang`, `lang-valid`, `lang-script`, `title`, `zoom`, `reflow`, `justified-text`, `orientation-lock`, `meta-refresh` |
+| text, targets, motion, media | `spacing`, `viewport-font`, `target`, `marquee`, `reduced-motion`, `video-captions`, `autoplay-audio`, `autoplay-loop` |
 
 The focus rules watch real keyboard use. They never send synthetic input to your page.
 
