@@ -783,8 +783,8 @@ const ARIA_PROHIBITED: EdgeCase[] = [
   edge(
     "focusable div with aria-label",
     '<div id="a" tabindex="0" aria-label="x">y</div>',
-    { "#a": "safe" },
-    "focusable generic: browsers expose the name; rule defers"
+    { "#a": "certain" },
+    "ARIA 1.2 5.2.5: authors MUST NOT specify a prohibited property; generic prohibits aria-label whether or not it is focusable"
   ),
   edge(
     "empty aria-label on div",

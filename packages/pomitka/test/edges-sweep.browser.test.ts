@@ -152,9 +152,58 @@ const ARIA_ALLOWED: EdgeCase[] = [
   ),
 ];
 
+const PROHIBITED_WHY =
+  "ARIA 1.2 generic prohibits aria-label and aria-labelledby; 5.2.5: authors MUST NOT specify a prohibited property";
+
+const ARIA_PROHIBITED: EdgeCase[] = [
+  edge(
+    "sweep 404media: a without href, tabindex 0, aria-label",
+    '<a id="a" tabindex="0" aria-label="Search"><svg width="16" height="16"></svg></a>',
+    { "#a": "certain" },
+    `a without href is generic (HTML-AAM, ARIA in HTML); ${PROHIBITED_WHY}`
+  ),
+  edge(
+    "span with tabindex 0 and aria-labelledby",
+    '<span id="t">Menu</span><span id="a" tabindex="0" aria-labelledby="t">=</span>',
+    { "#a": "certain" },
+    PROHIBITED_WHY
+  ),
+  edge(
+    "focusable a with a role",
+    '<a id="a" tabindex="0" role="button" aria-label="Search">x</a>',
+    { "#a": "none" },
+    "button allows a name"
+  ),
+  edge(
+    "a with href and aria-label",
+    '<a id="a" href="/search" aria-label="Search">x</a>',
+    { "#a": "none" },
+    "link allows a name"
+  ),
+  edge(
+    "contenteditable host with aria-label",
+    '<div id="a" contenteditable="true" aria-label="Message">x</div>',
+    { "#a": "none" },
+    "editing hosts are exposed as text fields by browsers; HTML-AAM leaves the role open"
+  ),
+  edge(
+    "focusable generic inside a link",
+    '<a href="/x">go <span id="a" tabindex="0" aria-label="more">+</span></a>',
+    { "#a": "none" },
+    "existing exemption: name from content inside a named ancestor"
+  ),
+  edge(
+    "focusable a with role none",
+    '<a id="a" tabindex="0" role="none" aria-label="Search">x</a>',
+    { "#a": "certain" },
+    "ARIA 1.2 presentational conflict: focusable, so role none is ignored and the implicit generic stays"
+  ),
+];
+
 describe("sweep edges", () => {
   edgeSuite("sweep", {
     "aria-allowed": ARIA_ALLOWED,
+    "aria-prohibited": ARIA_PROHIBITED,
     nested: NESTED,
   });
 });

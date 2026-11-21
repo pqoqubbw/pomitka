@@ -6,7 +6,6 @@ import {
   implicitRole,
   roleOf,
 } from "../core/aria";
-import { isFocusable } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import type { Finding, Fix, Issue, Rule } from "../types";
 
@@ -88,8 +87,14 @@ const BRAILLE_ROLEDESCRIPTION_PROHIBITED = new Set([
   "presentation",
 ]);
 
+const editable = (el: Element): boolean => {
+  const value = attrOf(el, "contenteditable");
+
+  return value !== null && value.trim().toLowerCase() !== "false";
+};
+
 const skipped = (el: Element): boolean =>
-  isFocusable(el) || el.localName.includes("-") || insideNamedContent(el);
+  editable(el) || el.localName.includes("-") || insideNamedContent(el);
 
 const effectiveRole = (el: Element): string | null => {
   const role = explicitRole(el);
