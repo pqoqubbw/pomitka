@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import { attrOf, closestOf, matchesOf } from "../core/el";
 import type { Action } from "./action";
 
@@ -102,14 +103,14 @@ const hasEffect = (action: Action, control: Element): boolean => {
 };
 
 const popupOpen = (doc: Document, target: Element): boolean => {
-  for (const el of doc.querySelectorAll(POPUPS)) {
+  for (const el of DOC.querySelectorAll(doc, POPUPS)) {
     if (!el.contains(target) && el.checkVisibility(VISIBLE)) {
       return true;
     }
   }
 
   try {
-    for (const el of doc.querySelectorAll(":popover-open")) {
+    for (const el of DOC.querySelectorAll(doc, ":popover-open")) {
       if (!el.contains(target)) {
         return true;
       }

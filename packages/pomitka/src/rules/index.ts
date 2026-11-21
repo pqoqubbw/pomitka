@@ -32,6 +32,7 @@ import { emptyCaption } from "./empty-caption";
 import { emptyHeading } from "./empty-heading";
 import { emptyRoledescription } from "./empty-roledescription";
 import { emptyTh } from "./empty-th";
+import { escapeClose } from "./escape-close";
 import { fieldBoundary } from "./field-boundary";
 import { flashes } from "./flashes";
 import { focusAppearance } from "./focus-appearance";
@@ -134,6 +135,7 @@ const RULES: readonly Rule[] = [
   keyActivation,
   unfocusableControl,
   compositeKeys,
+  escapeClose,
   hoverContent,
   characterShortcuts,
   pointerCancel,

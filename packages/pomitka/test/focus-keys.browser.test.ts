@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { compositeKeys } from "../src/rules/composite-keys";
+import { escapeClose } from "../src/rules/escape-close";
 import { keyActivation } from "../src/rules/key-activation";
 import { unfocusableControl } from "../src/rules/unfocusable-control";
 import type { Rule } from "../src/types";
@@ -290,6 +291,64 @@ describe("keyboard contracts", () => {
         await press("#active-list", ["{ArrowDown}"]);
         await press("#g-0", ["{ArrowRight}"]);
         await press("#radio-input", ["{ArrowLeft}", "{ArrowLeft}"]);
+
+        await expect
+          .poll(() => mismatches(current, "aa"), POLL)
+          .toStrictEqual([]);
+
+        expect([...current.issues.values()]).toStrictEqual([]);
+      },
+      LONG
+    );
+  });
+
+  describe("escape close", () => {
+    const CLOSE =
+      "if (event.key === 'Escape') { this.hidden = true; document.getElementById(this.dataset.trigger).setAttribute('aria-expanded', 'false'); }";
+
+    it(
+      "reviews popups that stay open on Escape",
+      async () => {
+        const current = await run(
+          `<section>
+          <button id="menu-button" aria-haspopup="menu" aria-expanded="true" aria-controls="menu" data-expect="escape-close:review">actions</button>
+          <div id="menu" role="menu" aria-labelledby="menu-button"><div role="menuitem" id="copy" tabindex="-1">copy</div><div role="menuitem" tabindex="-1">paste</div></div>
+          <input id="combo" role="combobox" aria-label="city" aria-expanded="true" aria-controls="cities" data-expect="escape-close:review">
+          <div id="cities" role="listbox" aria-label="cities"><div role="option" aria-selected="false">kyiv</div></div>
+        </section>`,
+          [escapeClose]
+        );
+
+        await press("#copy", ["{Escape}"]);
+        await press("#combo", ["{Escape}"]);
+
+        await expect
+          .poll(() => mismatches(current, "aa"), POLL)
+          .toStrictEqual([]);
+      },
+      LONG
+    );
+
+    it(
+      "stays quiet on popups that close, static lists and modal dialogs",
+      async () => {
+        const current = await run(
+          `<section>
+          <button id="good-button" aria-haspopup="menu" aria-expanded="true" aria-controls="good-menu">actions</button>
+          <div id="good-menu" role="menu" aria-labelledby="good-button" data-trigger="good-button" onkeydown="${CLOSE}"><div role="menuitem" id="good-item" tabindex="-1">copy</div></div>
+          <div role="listbox" aria-label="static"><div role="option" id="static" tabindex="0" aria-selected="true">apple</div></div>
+          <button id="modal-button" aria-haspopup="dialog" aria-expanded="true" aria-controls="modal">edit</button>
+          <div id="modal" role="dialog" aria-modal="true" aria-label="edit"><button id="modal-inside">save</button></div>
+          <button id="closed-button" aria-expanded="false" aria-controls="closed-menu">more</button>
+          <div id="closed-menu" role="menu" aria-label="more"><div role="menuitem" id="closed-item" tabindex="-1">share</div></div>
+        </section>`,
+          [escapeClose]
+        );
+
+        await press("#good-item", ["{Escape}"]);
+        await press("#static", ["{Escape}"]);
+        await press("#modal-inside", ["{Escape}"]);
+        await press("#closed-item", ["{Escape}"]);
 
         await expect
           .poll(() => mismatches(current, "aa"), POLL)
