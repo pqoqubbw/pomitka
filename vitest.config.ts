@@ -84,6 +84,23 @@ const browserOptions = () => ({
   provider: playwright(),
 });
 
+const SOURCE = process.env.POMITKA_SRC;
+
+const ONLY_RULES = {
+  POMITKA_ONLY_RULES: JSON.stringify(process.env.POMITKA_ONLY_RULES ?? ""),
+};
+
+const source = () =>
+  SOURCE === undefined
+    ? { define: ONLY_RULES }
+    : {
+        define: ONLY_RULES,
+        resolve: {
+          alias: [{ find: /^\.\.\/src(?=\/|$)/u, replacement: SOURCE }],
+        },
+        server: { fs: { allow: [SOURCE, import.meta.dirname] } },
+      };
+
 const config = defineConfig({
   test: {
     maxWorkers: Number(process.env.POMITKA_WORKERS ?? 3),
@@ -97,6 +114,7 @@ const config = defineConfig({
         },
       },
       {
+        ...source(),
         test: {
           browser: browserOptions(),
           exclude: [...FOCUS, ...ORACLES, "**/node_modules/**"],
@@ -105,6 +123,7 @@ const config = defineConfig({
         },
       },
       {
+        ...source(),
         test: {
           browser: browserOptions(),
           fileParallelism: false,
@@ -113,6 +132,7 @@ const config = defineConfig({
         },
       },
       {
+        ...source(),
         plugins: [untouchedFixtures()],
         test: {
           browser: browserOptions(),

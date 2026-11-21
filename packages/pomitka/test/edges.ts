@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { RULES } from "../src/rules";
 import type { Target } from "../src/types";
 import { audit } from "./helpers";
+import { selected } from "./oracle";
 import { writeReport } from "./report";
 
 type Outcome = "certain" | "review" | "none" | "any" | "safe";
@@ -151,9 +152,9 @@ const edgeSuite = (
 ): void => {
   it(`${name}: every edge case`, async () => {
     const misses: Miss[] = [];
-    const list = Object.entries(table).flatMap(([ruleId, edges]) =>
-      edges.map((edge) => ({ edge, ruleId }))
-    );
+    const list = Object.entries(table)
+      .filter(([ruleId]) => selected([ruleId]))
+      .flatMap(([ruleId, edges]) => edges.map((edge) => ({ edge, ruleId })));
     const total = list.length;
 
     const step = async (index: number): Promise<void> => {

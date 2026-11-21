@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import map from "./axe-map.json";
 import cases from "./axe/cases.json";
-import { rowOf, withPage } from "./oracle";
+import { rowOf, selected, withPage } from "./oracle";
 import type { Found, Row } from "./oracle";
 import { writeReport } from "./report";
 
@@ -206,7 +206,9 @@ describe("axe-core rule integration fixtures", () => {
   it("runs every fixture and reports findings on passing nodes", async () => {
     const checks: Check[] = [];
 
-    for (const fixture of cases) {
+    for (const fixture of cases.filter((item) =>
+      selected(MAPPING.get(item.rule)?.rules ?? [])
+    )) {
       checks.push(...(await checksOf(fixture)));
     }
 

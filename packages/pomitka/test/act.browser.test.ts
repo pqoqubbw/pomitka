@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import cases from "./act/cases.json";
 import map from "./act/map.json";
+import { selected } from "./oracle";
 import { writeReport } from "./report";
 
 type Case = (typeof cases)[number];
@@ -132,7 +133,7 @@ describe("act rules test cases", () => {
     for (const testcase of cases) {
       const mapping = MAPPING.get(testcase.rule);
 
-      if (!mapping) {
+      if (!mapping || !selected(mapping.rules)) {
         continue;
       }
 

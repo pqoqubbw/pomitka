@@ -16,7 +16,15 @@ type Page = {
 
 type Row = Omit<Found, "el">;
 
+declare const POMITKA_ONLY_RULES: string;
+
 const PROBE = "/packages/pomitka/test/oracle-probe.ts";
+const ONLY = new Set(
+  POMITKA_ONLY_RULES.split(",").filter((rule) => rule !== "")
+);
+
+const selected = (rules: readonly string[]): boolean =>
+  ONLY.size === 0 || rules.some((rule) => ONLY.has(rule));
 const WAIT_MS = 12_000;
 
 const pause = async (ms: number): Promise<void> => {
@@ -150,4 +158,4 @@ const rowOf = ({ rule, tier, reason, tag, html }: Found): Row => ({
 });
 
 export type { Found, Page, Row };
-export { rowOf, withPage };
+export { rowOf, selected, withPage };
