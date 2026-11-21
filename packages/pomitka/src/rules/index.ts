@@ -14,6 +14,7 @@ import { ariaRef } from "./aria-ref";
 import { ariaRequired } from "./aria-required";
 import { ariaStateSync } from "./aria-state-sync";
 import { ariaValue } from "./aria-value";
+import { autoAdvance } from "./auto-advance";
 import { autocomplete } from "./autocomplete";
 import { autocompleteMissing } from "./autocomplete-missing";
 import { autoplayAudio } from "./autoplay-audio";
@@ -202,6 +203,7 @@ const RULES: readonly Rule[] = [
   metaRefresh,
   timedRedirect,
   marquee,
+  autoAdvance,
   flashes,
   reducedMotion,
   videoCaptions,
