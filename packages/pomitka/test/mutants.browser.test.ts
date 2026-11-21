@@ -147,6 +147,15 @@ const ROLE: readonly EdgeCase[] = [
   },
 ];
 
+const SPACING: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none" },
+    html: '<p id="a" style="letter-spacing: revert-layer !important; word-spacing: revert-layer !important">rolled back spacing</p>',
+    name: "important revert-layer spacing",
+    why: "revert-layer hands the value back to earlier layers, so a user style can still win",
+  },
+];
+
 describe("mutation survivors", () => {
   edgeSuite("mutants", {
     "aria-allowed": ARIA_ALLOWED,
@@ -161,5 +170,6 @@ describe("mutation survivors", () => {
     list: LIST,
     nested: NESTED,
     role: ROLE,
+    spacing: SPACING,
   });
 });
