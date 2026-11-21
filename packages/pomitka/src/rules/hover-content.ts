@@ -154,15 +154,25 @@ const isPopoverOpen = (el: Element): boolean => {
   }
 };
 
-const contentOf = (node: Element): Element | null => {
-  if (matchesOf(node, TOOLTIP)) {
-    return node;
+const shownAround = (tip: Element, node: Element): Element => {
+  for (
+    let current: Element | null = tip;
+    current && node.contains(current);
+    current = parentOf(current)
+  ) {
+    if (isShowing(current)) {
+      return current;
+    }
   }
 
-  const tip = node.querySelector(TOOLTIP);
+  return tip;
+};
+
+const contentOf = (node: Element): Element | null => {
+  const tip = matchesOf(node, TOOLTIP) ? node : node.querySelector(TOOLTIP);
 
   if (tip) {
-    return tip;
+    return shownAround(tip, node);
   }
 
   return isPositioned(node) || isPopoverOpen(node) ? node : null;
@@ -448,7 +458,8 @@ const watch = (ctx: LiveContext): (() => void) => {
       return;
     }
 
-    const tooltip = matchesOf(content, TOOLTIP);
+    const tooltip =
+      matchesOf(content, TOOLTIP) || content.querySelector(TOOLTIP) !== null;
 
     if (!tooltip && current.trigger.contains(content)) {
       pending.delete(node);

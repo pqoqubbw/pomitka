@@ -81,7 +81,17 @@ const tooltipFor = (
     tip.textContent = "more about this";
     tip.style.cssText = TIP_STYLE;
 
-    if (options.role !== "") {
+    if (options.role === "hidden") {
+      const label = document.createElement("span");
+
+      label.setAttribute("role", "tooltip");
+      label.textContent = "more about this";
+
+      label.style.cssText =
+        "position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0)";
+
+      tip.append(label);
+    } else if (options.role !== "") {
       tip.setAttribute("role", options.role ?? "tooltip");
     }
 
@@ -167,6 +177,19 @@ describe("live hover content check", () => {
     const current = await run(`${PAGE}${TRIGGER}${LANDING}`);
 
     tooltipFor(element("#trigger"), { fade: 250 });
+    await userEvent.hover(element("#trigger"));
+    await pause(200);
+    await userEvent.hover(element("#landing"));
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:certain:hoverable"]);
+  });
+
+  it("flags a radix-style tooltip whose role sits on a hidden label", async () => {
+    const current = await run(`${PAGE}${TRIGGER}${LANDING}`);
+
+    tooltipFor(element("#trigger"), { role: "hidden" });
     await userEvent.hover(element("#trigger"));
     await pause(200);
     await userEvent.hover(element("#landing"));
