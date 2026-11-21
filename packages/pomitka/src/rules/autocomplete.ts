@@ -406,6 +406,8 @@ const autocomplete: Rule = {
     level: "aa",
     local: true,
     shadow: true,
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "autocomplete value is not valid",
     wcag: "1.3.5",
   },

@@ -120,6 +120,8 @@ const inputNavigates: Rule = {
     id: RULE_ID,
     label: "input navigates",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "changing a field changes the context",
     wcag: "3.2.2",
   },

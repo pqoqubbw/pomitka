@@ -206,6 +206,8 @@ const autoplayAudio: Rule = {
     id: RULE_ID,
     label: "autoplay audio",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "audio plays automatically",
     wcag: "1.4.2",
   },

@@ -241,6 +241,8 @@ const imageAlt: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "image has no text alternative",
     wcag: "1.1.1",
   },

@@ -131,6 +131,8 @@ const justifiedText: Rule = {
     label: "justified text",
     level: "aaa",
     local: true,
+    source: "WCAG 2.2",
+    tier: "review",
     title: "text is justified",
     wcag: "1.4.8",
   },

@@ -78,6 +78,8 @@ const genericTitle: Rule = {
     id: RULE_ID,
     label: "generic title",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "page title is a template default",
     wcag: "2.4.2",
   },

@@ -106,6 +106,8 @@ const consistentHelp: Rule = {
     input: true,
     label: "help moved",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "help is in a different place across pages",
     wcag: "3.2.6",
   },

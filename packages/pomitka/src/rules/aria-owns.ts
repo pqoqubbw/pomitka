@@ -160,6 +160,8 @@ const ariaOwns: Rule = {
     inputs: "dom",
     label: "aria",
     level: "a",
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "an element has more than one owner",
     wcag: "4.1.2",
   },

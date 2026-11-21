@@ -187,6 +187,8 @@ const focusObscured: Rule = {
     input: true,
     label: "focus hidden",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "focused element is hidden",
     wcag: "2.4.11",
   },

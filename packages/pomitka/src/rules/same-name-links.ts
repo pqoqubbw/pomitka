@@ -189,6 +189,8 @@ const sameNameLinks: Rule = {
     id: RULE_ID,
     label: "same-name links",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "links with the same text go to different places",
     wcag: "2.4.4",
   },

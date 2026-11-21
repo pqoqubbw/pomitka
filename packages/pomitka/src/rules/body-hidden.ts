@@ -56,6 +56,8 @@ const bodyHidden: Rule = {
     label: "hidden body",
     level: "a",
     local: true,
+    source: "ARIA in HTML",
+    tier: "certain",
     title: "body is hidden from assistive technology",
     wcag: "4.1.2",
   },

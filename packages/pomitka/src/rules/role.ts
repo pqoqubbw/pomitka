@@ -29,6 +29,7 @@ const check = (el: Element): Finding | null => {
         data: { value: raw },
         reason: KNOWN_EXTRA_REASON,
         rule: "role",
+        source: "ARIA 1.3 ED",
         tier: "review",
       }
     : { data: { value: raw }, rule: "role", tier: "certain" };
@@ -70,6 +71,8 @@ const role: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "role is not a valid aria role",
     wcag: "4.1.2",
   },

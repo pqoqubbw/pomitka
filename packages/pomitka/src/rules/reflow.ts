@@ -166,6 +166,8 @@ const reflow: Rule = {
     id: RULE_ID,
     label: "reflow",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "content does not reflow at 320 px",
     wcag: "1.4.10",
   },

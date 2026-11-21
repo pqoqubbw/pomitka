@@ -278,6 +278,8 @@ const keyActivation: Rule = {
     input: true,
     label: "keys ignored",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "control ignores the keyboard",
     wcag: "2.1.1",
   },

@@ -237,6 +237,8 @@ const langScript: Rule = {
     id: RULE_ID,
     label: "language of text",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "lang does not match the script of the text",
     wcag: "3.1.1",
   },

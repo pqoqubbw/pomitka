@@ -74,6 +74,8 @@ const emptyCaption: Rule = {
     id: RULE_ID,
     label: "table caption",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "table caption is empty",
     wcag: "1.3.1",
   },

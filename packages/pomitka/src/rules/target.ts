@@ -1350,6 +1350,8 @@ const target: Rule = {
     id: "target",
     label: "target",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "touch target is too small",
     wcag: "2.5.8",
   },

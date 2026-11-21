@@ -175,6 +175,8 @@ const altText: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "image alt text is a file name or contradicts its role",
     wcag: "1.1.1",
   },

@@ -2203,6 +2203,8 @@ const contrast: Rule = {
     label: "contrast",
     level: "aa",
     local: true,
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "text contrast is too low",
     wcag: "1.4.3",
   },

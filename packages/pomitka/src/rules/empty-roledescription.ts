@@ -59,6 +59,8 @@ const emptyRoledescription: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "WAI-ARIA 1.2",
+    tier: "review",
     title: "aria-roledescription is empty",
     wcag: "4.1.2",
   },

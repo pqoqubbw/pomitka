@@ -198,6 +198,8 @@ const unreachableScroller: Rule = {
     id: RULE_ID,
     label: "scroll area",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "scroll area is not keyboard reachable",
     wcag: "2.1.1",
   },

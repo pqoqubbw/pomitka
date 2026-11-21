@@ -488,6 +488,8 @@ const focusAppearance: Rule = {
     input: true,
     label: "weak focus",
     level: "aaa",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "focus indicator is too small or faint",
     wcag: "2.4.13",
   },

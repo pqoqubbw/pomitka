@@ -158,6 +158,8 @@ const metaRefresh: Rule = {
     id: RULE_ID,
     label: "timed refresh",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "page refreshes or redirects on a timer",
     wcag: "2.2.1",
   },

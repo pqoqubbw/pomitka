@@ -223,6 +223,8 @@ const focusInvisible: Rule = {
     input: true,
     label: "focus unseen",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "focus lands on an invisible element",
     wcag: "2.4.7",
   },

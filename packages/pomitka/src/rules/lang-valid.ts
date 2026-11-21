@@ -107,6 +107,8 @@ const langValid: Rule = {
     level: "aa",
     local: true,
     shadow: true,
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "language of a part is not valid",
     wcag: "3.1.2",
   },

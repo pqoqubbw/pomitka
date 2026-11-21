@@ -276,6 +276,8 @@ const autocompleteMissing: Rule = {
     id: RULE_ID,
     label: "autocomplete missing",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "field for the person's own data has no autocomplete",
     wcag: "1.3.5",
   },

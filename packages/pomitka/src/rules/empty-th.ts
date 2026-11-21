@@ -130,6 +130,8 @@ const emptyTh: Rule = {
     id: RULE_ID,
     label: "empty header",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "table header with data cells has no text",
     wcag: "1.3.1",
   },

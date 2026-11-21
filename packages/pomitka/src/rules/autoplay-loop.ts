@@ -64,6 +64,8 @@ const autoplayLoop: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "WCAG 2.2",
+    tier: "review",
     title: "video autoplays in a loop with sound",
     wcag: "1.4.2",
   },

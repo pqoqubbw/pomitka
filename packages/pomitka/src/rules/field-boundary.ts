@@ -501,6 +501,8 @@ const fieldBoundary: Rule = {
     id: RULE_ID,
     label: "field edge",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "text field edge has low contrast",
     wcag: "1.4.11",
   },

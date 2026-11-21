@@ -126,6 +126,8 @@ const focusLost: Rule = {
     input: true,
     label: "focus lost",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "focus is lost",
     wcag: "2.4.3",
   },

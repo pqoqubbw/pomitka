@@ -354,6 +354,8 @@ const ariaChildren: Rule = {
     label: "aria children",
     level: "a",
     local: true,
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "role holds children it does not allow",
     wcag: "1.3.1",
   },

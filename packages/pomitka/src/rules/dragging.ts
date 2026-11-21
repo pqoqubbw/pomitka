@@ -261,6 +261,8 @@ const dragging: Rule = {
     input: true,
     label: "drag only",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "dragging has no single-pointer alternative",
     wcag: "2.5.7",
   },

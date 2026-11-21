@@ -332,6 +332,8 @@ const meaningfulSequence: Rule = {
     id: RULE_ID,
     label: "reading order",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "css shows content in a different order than the source",
     wcag: "1.3.2",
   },

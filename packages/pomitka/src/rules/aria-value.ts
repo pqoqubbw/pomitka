@@ -94,6 +94,8 @@ const ariaValue: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "aria attribute has an invalid value",
     wcag: "4.1.2",
   },

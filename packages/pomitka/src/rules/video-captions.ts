@@ -96,6 +96,8 @@ const videoCaptions: Rule = {
     label: "captions",
     level: "a",
     local: true,
+    source: "WCAG 2.2",
+    tier: "review",
     title: "video without captions",
     wcag: "1.2.2",
   },

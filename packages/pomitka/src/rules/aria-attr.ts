@@ -20,6 +20,7 @@ const check = (el: Element): Finding[] | null => {
               data: { attribute },
               reason: UNLISTED_REASON,
               rule: "aria-attr",
+              source: "ARIA 1.3 ED",
               tier: "review",
             }
           : { data: { attribute }, rule: "aria-attr", tier: "certain" }
@@ -66,6 +67,8 @@ const ariaAttr: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "aria attribute does not exist",
     wcag: "4.1.2",
   },

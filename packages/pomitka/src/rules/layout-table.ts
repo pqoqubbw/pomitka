@@ -96,6 +96,8 @@ const layoutTable: Rule = {
     inputs: "dom",
     label: "layout table",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "table with headers is marked as layout",
     wcag: "1.3.1",
   },

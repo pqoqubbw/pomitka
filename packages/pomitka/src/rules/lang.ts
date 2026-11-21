@@ -101,6 +101,8 @@ const lang: Rule = {
     id: "lang",
     label: "page language",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "page language is missing or invalid",
     wcag: "3.1.1",
   },

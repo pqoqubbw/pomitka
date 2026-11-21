@@ -888,6 +888,8 @@ const flashes: Rule = {
     id: RULE_ID,
     label: "flashes",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "content flashes too fast",
     wcag: "2.3.1",
   },

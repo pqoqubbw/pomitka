@@ -136,6 +136,8 @@ const timedRedirect: Rule = {
     id: RULE_ID,
     label: "timed redirect",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "page redirects on a timer",
     wcag: "2.2.1",
   },

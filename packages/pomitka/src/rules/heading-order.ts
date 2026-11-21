@@ -107,6 +107,8 @@ const headingOrder: Rule = {
     id: RULE_ID,
     label: "heading order",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "heading level skips a level",
     wcag: "1.3.1",
   },

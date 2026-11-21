@@ -186,6 +186,8 @@ const linkPurpose: Rule = {
     id: RULE_ID,
     label: "link purpose",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "link text is generic and has no context",
     wcag: "2.4.4",
   },

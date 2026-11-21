@@ -349,6 +349,8 @@ const keyboardTrap: Rule = {
     input: true,
     label: "keyboard trap",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "focus is trapped",
     wcag: "2.1.2",
   },

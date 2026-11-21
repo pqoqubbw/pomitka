@@ -561,6 +561,8 @@ const orientationLock: Rule = {
     id: "orientation-lock",
     label: "orientation",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "content is locked to one orientation",
     wcag: "1.3.4",
   },

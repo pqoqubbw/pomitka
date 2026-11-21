@@ -259,6 +259,8 @@ const formGroup: Rule = {
     id: RULE_ID,
     label: "form group",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "related options are not in a named group",
     wcag: "1.3.1",
   },

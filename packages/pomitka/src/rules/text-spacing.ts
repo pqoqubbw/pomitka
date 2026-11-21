@@ -198,6 +198,8 @@ const textSpacing: Rule = {
     label: "text spacing",
     level: "aa",
     local: true,
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "text spacing can't be adjusted",
     wcag: "1.4.12",
   },

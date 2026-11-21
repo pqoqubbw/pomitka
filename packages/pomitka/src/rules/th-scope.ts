@@ -78,6 +78,8 @@ const thScope: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "WCAG 2.2",
+    tier: "review",
     title: "scope attribute is invalid or on a data cell",
     wcag: "1.3.1",
   },

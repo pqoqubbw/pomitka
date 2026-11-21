@@ -181,6 +181,8 @@ const pointerCancel: Rule = {
     input: true,
     label: "fires on press",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "action fires on pointer down",
     wcag: "2.5.2",
   },

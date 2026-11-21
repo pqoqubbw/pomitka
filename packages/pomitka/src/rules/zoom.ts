@@ -99,6 +99,8 @@ const zoom: Rule = {
     id: "zoom",
     label: "zoom blocked",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "viewport prevents zooming",
     wcag: "1.4.4",
   },

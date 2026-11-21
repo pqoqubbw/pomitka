@@ -303,6 +303,8 @@ const redundantEntry: Rule = {
     input: true,
     label: "asked again",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "form asks again for information already entered",
     wcag: "3.3.7",
   },

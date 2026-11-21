@@ -178,6 +178,8 @@ const altQuality: Rule = {
     id: RULE_ID,
     label: "alt quality",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "alt text is a placeholder word or repeats the image next to it",
     wcag: "1.1.1",
   },

@@ -138,6 +138,8 @@ const containerName: Rule = {
     id: RULE_ID,
     label: "container name",
     level: "a",
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "region, form or widget container has no accessible name",
     wcag: "4.1.2",
   },

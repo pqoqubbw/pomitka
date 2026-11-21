@@ -210,6 +210,8 @@ const clippedText: Rule = {
     id: RULE_ID,
     label: "clipped text",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "text is cut off with no other way to read it",
     wcag: "1.4.4",
   },

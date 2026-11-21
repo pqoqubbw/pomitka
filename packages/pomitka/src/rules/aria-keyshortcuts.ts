@@ -278,6 +278,8 @@ const ariaKeyshortcuts: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "keyboard shortcut is written wrong",
     wcag: "4.1.2",
   },

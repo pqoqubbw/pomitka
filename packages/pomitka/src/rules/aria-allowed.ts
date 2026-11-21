@@ -160,6 +160,8 @@ const ariaAllowed: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "aria attribute is not supported by the role",
     wcag: "4.1.2",
   },

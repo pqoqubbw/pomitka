@@ -508,6 +508,8 @@ const roleAllowed: Rule = {
     id: RULE_ID,
     label: "role not allowed",
     level: "a",
+    source: "ARIA in HTML",
+    tier: "certain",
     title: "role is not allowed on this element",
     wcag: "4.1.2",
   },

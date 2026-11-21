@@ -501,6 +501,8 @@ const errorIdentification: Rule = {
     input: true,
     label: "error without text",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "form error is shown only by colour",
     wcag: "3.3.1",
   },

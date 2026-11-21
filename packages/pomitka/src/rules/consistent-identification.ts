@@ -83,6 +83,8 @@ const consistentIdentification: Rule = {
     input: true,
     label: "renamed link",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "same link has different names across pages",
     wcag: "3.2.4",
   },

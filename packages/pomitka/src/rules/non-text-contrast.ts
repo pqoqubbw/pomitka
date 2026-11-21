@@ -1613,6 +1613,8 @@ const nonTextContrast: Rule = {
     id: RULE_ID,
     label: "non-text contrast",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "control or icon contrast is too low",
     wcag: "1.4.11",
   },

@@ -170,6 +170,8 @@ const bypass: Rule = {
     id: RULE_ID,
     label: "bypass blocks",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "no way to bypass repeated blocks",
     wcag: "2.4.1",
   },

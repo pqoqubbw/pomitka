@@ -267,6 +267,8 @@ const ariaActivedescendant: Rule = {
     inputs: "dom",
     label: "aria",
     level: "a",
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "active descendant is not owned by the focused element",
     wcag: "4.1.2",
   },

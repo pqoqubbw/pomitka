@@ -149,6 +149,7 @@ const check = (el: Element): Finding | null => {
         data,
         reason: GROUP_REASON,
         rule: "aria-parent",
+        source: "ARIA 1.3 ED",
         tier: "review",
       };
     }
@@ -203,6 +204,8 @@ const requiredParent: Rule = {
     label: "aria parent",
     level: "a",
     local: true,
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "role is missing its required parent",
     wcag: "1.3.1",
   },

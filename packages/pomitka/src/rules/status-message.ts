@@ -283,6 +283,8 @@ const statusMessage: Rule = {
     input: true,
     label: "silent message",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "status message is not announced",
     wcag: "4.1.3",
   },

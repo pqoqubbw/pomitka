@@ -375,6 +375,8 @@ const compositeKeys: Rule = {
     input: true,
     label: "arrows ignored",
     level: "a",
+    source: "APG",
+    tier: "review",
     title: "widget ignores the arrow keys",
     wcag: "2.1.1",
   },

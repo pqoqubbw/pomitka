@@ -159,6 +159,8 @@ const focusVisible: Rule = {
     input: true,
     label: "no focus style",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "focus is not visible",
     wcag: "2.4.7",
   },

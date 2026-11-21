@@ -210,6 +210,8 @@ const dialogFocus: Rule = {
     input: true,
     label: "dialog focus",
     level: "a",
+    source: "APG",
+    tier: "review",
     title: "focus does not follow a modal dialog",
     wcag: "2.4.3",
   },

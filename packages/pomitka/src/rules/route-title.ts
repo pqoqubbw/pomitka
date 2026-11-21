@@ -122,6 +122,8 @@ const routeTitle: Rule = {
     input: true,
     label: "route title",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "title stays the same after a route change",
     wcag: "2.4.2",
   },

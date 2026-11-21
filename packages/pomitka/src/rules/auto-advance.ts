@@ -298,6 +298,8 @@ const autoAdvance: Rule = {
     id: RULE_ID,
     label: "auto-advance",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "content advances by itself with no pause",
     wcag: "2.2.2",
   },

@@ -136,6 +136,8 @@ const requiredMarker: Rule = {
     id: RULE_ID,
     label: "required field",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "field is marked required only visually",
     wcag: "3.3.2",
   },

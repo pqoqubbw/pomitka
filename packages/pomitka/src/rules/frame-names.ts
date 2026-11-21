@@ -150,6 +150,8 @@ const frameNames: Rule = {
     id: RULE_ID,
     label: "frame names",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "frames share one name",
     wcag: "4.1.2",
   },

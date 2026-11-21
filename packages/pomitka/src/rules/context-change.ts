@@ -248,6 +248,8 @@ const contextChange: Rule = {
     input: true,
     label: "context change",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "focus or input changes the context",
     wcag: "3.2.1",
   },

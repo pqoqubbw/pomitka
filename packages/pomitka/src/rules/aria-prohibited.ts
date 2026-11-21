@@ -169,6 +169,7 @@ const brailleFinding = (el: Element): Finding | null => {
         data: { attribute, role },
         reason: DRAFT_REASON,
         rule: "aria-prohibited",
+        source: "ARIA 1.3 ED",
         tier: "review",
       };
 };
@@ -208,6 +209,8 @@ const ariaProhibited: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "aria-label is not allowed on this element",
     wcag: "4.1.2",
   },

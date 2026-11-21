@@ -119,6 +119,8 @@ const dl: Rule = {
     label: "description list",
     level: "a",
     local: true,
+    source: "WCAG 2.2",
+    tier: "review",
     title: "description list is not structured as one",
     wcag: "1.3.1",
   },

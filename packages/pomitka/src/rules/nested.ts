@@ -141,6 +141,8 @@ const nested: Rule = {
     id: "nested",
     label: "nested",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "interactive element inside a link or control",
     wcag: "4.1.2",
   },

@@ -353,6 +353,8 @@ const ariaStateSync: Rule = {
     input: true,
     label: "stale state",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "aria state not updated",
     wcag: "4.1.2",
   },

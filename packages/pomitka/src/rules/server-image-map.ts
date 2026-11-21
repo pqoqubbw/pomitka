@@ -52,6 +52,8 @@ const serverImageMap: Rule = {
     label: "image map",
     level: "a",
     local: true,
+    source: "WCAG 2.2",
+    tier: "review",
     title: "image is a server-side image map",
     wcag: "2.1.1",
   },

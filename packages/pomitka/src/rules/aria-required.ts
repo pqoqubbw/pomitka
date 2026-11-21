@@ -23,6 +23,8 @@ const nativeState = (el: Element, role: string): boolean =>
 
 const SOFT_REQUIRED = new Set(["heading"]);
 
+const DRAFT_REASON = "newer aria drafts no longer require this";
+
 const DRAFT_DROPPED: ReadonlyMap<string, string> = new Map([
   ["scrollbar", "aria-controls"],
 ]);
@@ -48,7 +50,7 @@ const softReason = (
   }
 
   if (missing.every((attribute) => DRAFT_DROPPED.get(role) === attribute)) {
-    return "newer aria drafts no longer require this";
+    return DRAFT_REASON;
   }
 
   return null;
@@ -91,7 +93,13 @@ const check = (el: Element): Finding | null => {
 
   return reason === null
     ? { data, rule: "aria-required", tier: "certain" }
-    : { data, reason, rule: "aria-required", tier: "review" };
+    : {
+        data,
+        reason,
+        rule: "aria-required",
+        ...(reason === DRAFT_REASON ? { source: "ARIA 1.3 ED" as const } : {}),
+        tier: "review",
+      };
 };
 
 const headline = (issue: Issue): string =>
@@ -129,6 +137,8 @@ const ariaRequired: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "role is missing a required attribute",
     wcag: "4.1.2",
   },

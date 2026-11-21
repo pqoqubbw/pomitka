@@ -122,6 +122,8 @@ const ariaRef: Rule = {
     inputs: "dom",
     label: "missing id",
     level: "a",
+    source: "ARIA 1.3 ED",
+    tier: "review",
     title: "aria attribute points at a missing id",
     wcag: "4.1.2",
   },

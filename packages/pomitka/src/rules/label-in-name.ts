@@ -581,6 +581,8 @@ const labelInName: Rule = {
     label: "label in name",
     level: "a",
     local: true,
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "accessible name does not contain the visible label",
     wcag: "2.5.3",
   },

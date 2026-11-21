@@ -412,6 +412,8 @@ const headerData: Rule = {
     id: RULE_ID,
     label: "empty header",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "table header has no data cells",
     wcag: "1.3.1",
   },

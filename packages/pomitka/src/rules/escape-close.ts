@@ -196,6 +196,8 @@ const escapeClose: Rule = {
     input: true,
     label: "escape ignored",
     level: "a",
+    source: "APG",
+    tier: "review",
     title: "popup does not close on Escape",
     wcag: "2.1.1",
   },

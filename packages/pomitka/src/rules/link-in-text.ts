@@ -388,6 +388,8 @@ const linkInText: Rule = {
     id: "link-in-text",
     label: "link in text",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "link in text is marked by colour alone",
     wcag: "1.4.1",
   },

@@ -842,6 +842,8 @@ const hoverContent: Rule = {
     input: true,
     label: "hover content",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "content on hover or focus misbehaves",
     wcag: "1.4.13",
   },

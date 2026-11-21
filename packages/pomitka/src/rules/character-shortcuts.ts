@@ -199,6 +199,8 @@ const characterShortcuts: Rule = {
     id: RULE_ID,
     label: "key shortcut",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "single character key shortcut",
     wcag: "2.1.4",
   },

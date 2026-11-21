@@ -197,6 +197,8 @@ const unfocusableControl: Rule = {
     input: true,
     label: "not focusable",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "clickable element out of keyboard reach",
     wcag: "2.1.1",
   },

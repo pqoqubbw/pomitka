@@ -165,6 +165,8 @@ const ariaConflict: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "ARIA in HTML",
+    tier: "certain",
     title: "aria attribute contradicts a native attribute",
     wcag: "4.1.2",
   },

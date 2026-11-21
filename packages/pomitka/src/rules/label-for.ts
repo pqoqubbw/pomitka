@@ -114,6 +114,8 @@ const labelFor: Rule = {
     inputs: "dom",
     label: "label target",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "label points at an element that can't be labelled",
     wcag: "1.3.1",
   },

@@ -101,6 +101,8 @@ const toolbarName: Rule = {
     id: RULE_ID,
     label: "toolbar name",
     level: "a",
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "one of several toolbars has no accessible name",
     wcag: "4.1.2",
   },

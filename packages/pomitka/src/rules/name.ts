@@ -427,6 +427,8 @@ const name: Rule = {
     label: "name",
     level: "a",
     shadow: true,
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "interactive element has no accessible name",
     wcag: "4.1.2",
   },

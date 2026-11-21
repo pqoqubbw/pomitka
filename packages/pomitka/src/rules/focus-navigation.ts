@@ -109,6 +109,8 @@ const focusNavigation: Rule = {
     input: true,
     label: "focus navigates",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "focus changes the context",
     wcag: "3.2.1",
   },

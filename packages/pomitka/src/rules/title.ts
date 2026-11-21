@@ -34,6 +34,8 @@ const title: Rule = {
     id: "title",
     label: "page title",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "page has no title",
     wcag: "2.4.2",
   },

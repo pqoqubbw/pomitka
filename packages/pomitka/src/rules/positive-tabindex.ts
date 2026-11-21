@@ -54,6 +54,8 @@ const positiveTabindex: Rule = {
     label: "tab order",
     level: "a",
     local: true,
+    source: "WCAG 2.2",
+    tier: "review",
     title: "tab order is set by a positive tabindex",
     wcag: "2.4.3",
   },

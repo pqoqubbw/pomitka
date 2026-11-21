@@ -93,6 +93,8 @@ const consistentNavigation: Rule = {
     input: true,
     label: "nav order",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "repeated navigation changes order",
     wcag: "3.2.3",
   },
