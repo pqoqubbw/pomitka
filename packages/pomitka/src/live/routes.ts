@@ -177,7 +177,7 @@ const onRoute = (
 
       before =
         target && closestOf(target, TRIGGER)
-          ? { id: start.id, page: cached(BEFORE, ctx, start.id) }
+          ? { id: start.started, page: cached(BEFORE, ctx, start.started) }
           : null;
     }),
     end: ctx.guard((action: Action): void => {
@@ -185,8 +185,8 @@ const onRoute = (
 
       before = null;
 
-      if (was?.id === action.id && action.routed && !action.noisy) {
-        late(was.page, action.id);
+      if (was?.id === action.started && action.routed && !action.noisy) {
+        late(was.page, action.started);
       }
     }),
     isOwn: ctx.isOwn,
