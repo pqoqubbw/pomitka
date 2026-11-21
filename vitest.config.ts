@@ -26,6 +26,7 @@ const ORACLES = [
   "packages/*/test/ibm.browser.test.ts",
   "packages/*/test/wpt.browser.test.ts",
   "packages/*/test/contrast-oracle.browser.test.ts",
+  "packages/*/test/non-text-contrast-oracle.browser.test.ts",
   "packages/*/test/colour-oracle.browser.test.ts",
 ];
 

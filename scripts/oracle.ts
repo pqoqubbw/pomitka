@@ -5,7 +5,7 @@ import path from "node:path";
 const ROOT = path.join(import.meta.dirname, "..");
 const TESTS = path.join(ROOT, "packages/pomitka/test");
 const ORACLE_FILE =
-  /^(?:act|act-all-\d+|axe|gds|ibm|wpt|contrast-oracle|colour-oracle)\.browser\.test\.ts$/u;
+  /^(?:act|act-all-\d+|axe|gds|ibm|wpt|contrast-oracle|non-text-contrast-oracle|colour-oracle)\.browser\.test\.ts$/u;
 
 const filters = process.argv.slice(2);
 
