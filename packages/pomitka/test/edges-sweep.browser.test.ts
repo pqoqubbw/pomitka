@@ -523,8 +523,8 @@ const ALT_TEXT: EdgeCase[] = [
   edge(
     "placeholder labelled with aria-label",
     `<img id="a" width="20" height="20" alt="" aria-label="Logo" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-src="/logo.png">`,
-    { "#a": "certain" },
-    "ARIA in HTML: empty alt with aria-label stays a contradiction, placeholder or not"
+    { "#a": "review" },
+    "empty alt with aria-label stays a contradiction, placeholder or not"
   ),
   edge(
     "aria-hidden image with a title",

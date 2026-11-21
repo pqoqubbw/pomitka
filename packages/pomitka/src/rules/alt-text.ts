@@ -71,8 +71,10 @@ const check = (el: Element): Finding | null => {
     if (role === null && named(el)) {
       return {
         data: { problem: "decorative-named" },
+        reason:
+          "the empty alt marks it decorative, but the aria name exposes it, check which one is meant",
         rule: RULE_ID,
-        tier: "certain",
+        tier: "review",
       };
     }
 

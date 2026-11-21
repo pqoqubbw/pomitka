@@ -174,10 +174,16 @@ const ALT_TEXT: readonly EdgeCase[] = [
     why: "ACT 46ca7f passed example 5: the author marked it decorative; only a person can tell",
   },
   {
-    expect: { "#a": "certain" },
+    expect: { "#a": "review" },
     html: img('alt="" aria-label="Logo"'),
     name: "decorative alt with aria-label",
-    why: 'ARIA in HTML: img alt="" allows no aria naming; ACT 46ca7f',
+    why: "ARIA in HTML: an img with empty alt and a name from another img naming method allows global aria-*; ACT 46ca7f maps to no WCAG criterion",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<img id="a" src="/img/w3c" alt="" aria-labelledby="l" width="20" height="20"><span hidden id="l">W3C logo</span>',
+    name: "decorative alt with aria-labelledby to hidden text",
+    why: "IBM act_decorative_fail2: named by aria-labelledby, so not a 1.1.1 failure",
   },
   {
     expect: { "#a": "safe" },
