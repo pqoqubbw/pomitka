@@ -95,6 +95,7 @@ const NATIVE_DEFAULT = new Set([
   "date",
   "datetime-local",
   "email",
+  "file",
   "month",
   "number",
   "password",
@@ -107,6 +108,7 @@ const NATIVE_DEFAULT = new Set([
   "url",
   "week",
 ]);
+const UNSKINNED = new Set(["file"]);
 const NATIVE_FACE = new Set(["button", "submit", "reset", "color", "file"]);
 
 const AA_SIZE = 24;
@@ -593,7 +595,7 @@ const nativeDefault = (t: Entry): boolean => {
 
   const style = getComputedStyle(t.el);
 
-  if (style.appearance !== "auto") {
+  if (style.appearance !== "auto" && !UNSKINNED.has(t.el.type)) {
     return false;
   }
 

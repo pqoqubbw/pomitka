@@ -1260,6 +1260,18 @@ const TARGET: readonly EdgeCase[] = [
     name: "inline link at aaa",
     why: "WCAG 2.5.5 inline exception",
   },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<div style="margin:40px 8px"><input id="a" type="file" aria-label="a"><br><input id="b" type="file" aria-label="b"></div>',
+    name: "default file inputs stacked",
+    why: "WCAG 2.5.8 user agent exception: the browser sets the size of an unstyled file input",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<div style="margin:40px 8px"><input id="a" type="file" aria-label="a" style="height:14px;width:120px"><br><input id="b" type="file" aria-label="b" style="height:14px;width:120px"></div>',
+    name: "author-sized file inputs stacked",
+    why: "WCAG 2.5.8: the user agent exception needs a size the author did not modify",
+  },
 ];
 
 const IFRAME: readonly EdgeCase[] = [
