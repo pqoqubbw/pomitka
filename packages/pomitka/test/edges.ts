@@ -13,6 +13,7 @@ type EdgeCase = {
   expect: Record<string, Outcome>;
   why: string;
   level?: Target;
+  setup?: (root: HTMLElement) => void;
 };
 
 type Miss = {
@@ -94,6 +95,7 @@ const runEdge = async (ruleId: string, edge: EdgeCase): Promise<Miss[]> => {
 
   document.body.innerHTML = edge.html;
   attachShadows(document.body);
+  edge.setup?.(document.body);
   openModals();
 
   const engine = await audit(edge.level ?? "aa", [rule]);

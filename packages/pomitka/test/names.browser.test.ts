@@ -72,9 +72,9 @@ const nameOf = (id: string): string =>
 
 const NESTING = `
   <section>
-    <a href="#a" data-expect="nested:certain">go <button>x</button></a>
+    <a href="#a" data-expect="nested:review">go <button>x</button></a>
     <button data-expect="nested:certain">go <a href="#b">x</a></button>
-    <a href="#c" data-expect="nested:certain">go <span tabindex="0"></span></a>
+    <a href="#c" data-expect="nested:review">go <span tabindex="0"></span></a>
     <a href="#d" data-expect="nested:review">go <button tabindex="-1">x</button></a>
     <button data-expect="nested:review">go <span role="checkbox"></span></button>
     <p role="checkbox" aria-checked="false" tabindex="0" data-expect="nested:certain">agree to <a href="#terms">terms</a></p>

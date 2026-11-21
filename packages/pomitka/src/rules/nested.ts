@@ -17,6 +17,9 @@ const NATIVE =
 
 const INNER = `${NATIVE}, [tabindex], [role="button" i], [role="link" i], [role="checkbox" i], [role="switch" i]`;
 
+const CONTENT_MODEL =
+  "only the HTML content model forbids this, because a link's children are not presentational in ARIA 1.2";
+
 type Strength = "certain" | "review";
 
 const hasTabIndex = (el: Element): el is HTMLElement => "tabIndex" in el;
@@ -46,13 +49,16 @@ const strengthOf = (inner: Element): Strength | null => {
     : "review";
 };
 
-const isOuter = (el: Element): boolean =>
-  matchesOf(el, OUTER) || PRESENTATIONAL_CHILDREN.has(roleOf(el));
-
 const check = (el: Element): Finding | null => {
+  if (el.firstElementChild === null) {
+    return null;
+  }
+
+  const reviews = matchesOf(el, OUTER);
+  const presentational = PRESENTATIONAL_CHILDREN.has(roleOf(el));
+
   if (
-    el.firstElementChild === null ||
-    !isOuter(el) ||
+    !(reviews || presentational) ||
     isInert(el) ||
     isAriaHidden(el) ||
     !isRendered(el)
@@ -60,13 +66,13 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  const reviews = matchesOf(el, OUTER);
   let review: Element | null = null;
+  let content: Element | null = null;
 
   for (const inner of el.querySelectorAll(INNER)) {
     const strength = strengthOf(inner);
 
-    if (strength === "certain") {
+    if (strength === "certain" && presentational) {
       return {
         data: { inner: `<${inner.localName}>`, where: describe(inner) },
         rule: "nested",
@@ -74,9 +80,22 @@ const check = (el: Element): Finding | null => {
       };
     }
 
+    if (strength === "certain" && content === null) {
+      content = inner;
+    }
+
     if (strength === "review" && reviews && review === null) {
       review = inner;
     }
+  }
+
+  if (content !== null) {
+    return {
+      data: { inner: `<${content.localName}>`, where: describe(content) },
+      reason: CONTENT_MODEL,
+      rule: "nested",
+      tier: "review",
+    };
   }
 
   return review === null

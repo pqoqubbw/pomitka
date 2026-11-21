@@ -1317,8 +1317,8 @@ const NESTED: EdgeCase[] = [
   edge(
     "button inside link",
     '<a id="a" href="/"><button>x</button></a>',
-    { "#a": "certain" },
-    "HTML content model, ACT 307n5z nested interactive"
+    { "#a": "review" },
+    "HTML content model only: ARIA 1.2 link has no presentational children, so ACT 307n5z does not apply"
   ),
   edge(
     "link inside button",
@@ -1329,8 +1329,8 @@ const NESTED: EdgeCase[] = [
   edge(
     "input inside link",
     '<a id="a" href="/"><input aria-label="x"></a>',
-    { "#a": "certain" },
-    "ACT 307n5z"
+    { "#a": "review" },
+    "HTML content model only, link children are not presentational"
   ),
   edge(
     "tabindex 0 inside button",
