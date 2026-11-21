@@ -9,8 +9,6 @@ import type { WcagVersion } from "./core/wcag";
 import { detachNothing } from "./noop";
 import { createAnswers, memoryAnswers } from "./report/answers";
 import type { AnswerEntry, AnswerStorage } from "./report/answers";
-import { coverage as coverageOf } from "./report/coverage";
-import type { Coverage } from "./report/coverage";
 import { markdownOf } from "./report/describe";
 import { reportOf } from "./report/json";
 import type { IssueJson, Report } from "./report/json";
@@ -81,7 +79,6 @@ type Instance = {
   setLevel: (level: Target) => void;
   wcag: () => WcagVersion;
   targetSize: () => TargetSize;
-  coverage: () => Coverage;
   answer: (findingId: string, value: Answer | null) => boolean;
   answers: () => AnswerEntry[];
   rescan: () => void;
@@ -367,7 +364,6 @@ const createInstance = (
   const instance: Instance = {
     answer,
     answers: answers.list,
-    coverage: () => coverageOf(report(), rules, { level, wcag }),
     destroy,
     destroyed: () => destroyed,
     id,

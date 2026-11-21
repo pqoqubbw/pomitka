@@ -76,10 +76,6 @@ describe("profiles", () => {
     expect(
       old.report().issues.filter((issue) => issue.rule === "name")
     ).toMatchObject([{ since: "2.0", tier: "certain" }]);
-
-    expect(
-      old.coverage().criteria.some((row) => row.sc === "2.5.8")
-    ).toBeFalsy();
   });
 
   it("adds review targets for the 44 and 48 presets", async () => {

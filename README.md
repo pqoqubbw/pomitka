@@ -121,18 +121,18 @@ console.log(pomitka.json());
 const detach = attachOverlay(pomitka);
 ```
 
-The instance has `issues()`, `json()`, `markdown()`, `report()`, `level()`, `setLevel()`, `wcag()`, `targetSize()`, `coverage()`, `answer()`, `answers()`, `rescan()`, `stats()`, `settled()`, `subscribe()` and `destroy()`. Events are `snapshot`, `checking`, `change`, `pass`, `settled`, `level`, `error` and `destroy`, each with a `seq`. `settled()` resolves once a check has finished and nothing is waiting to start, so it also resolves on pages that update every 100 ms. Several instances can run on one page, each with its own `root` and `id`.
+The instance has `issues()`, `json()`, `markdown()`, `report()`, `level()`, `setLevel()`, `wcag()`, `targetSize()`, `answer()`, `answers()`, `rescan()`, `stats()`, `settled()`, `subscribe()` and `destroy()`. Events are `snapshot`, `checking`, `change`, `pass`, `settled`, `level`, `error` and `destroy`, each with a `seq`. `settled()` resolves once a check has finished and nothing is waiting to start, so it also resolves on pages that update every 100 ms. Several instances can run on one page, each with its own `root` and `id`.
 
 Every issue in `report()` names its source in `spec`. A certain finding always rests on WCAG 2.2, WAI-ARIA 1.2 or ARIA in HTML. A finding based on a draft (ARIA 1.3, AccName, HTML-AAM) or on the APG is always review. `since` gives the WCAG version that added the criterion.
 
 Under `wcag: "2.1"`, a certain failure of 2.4.11, 2.5.7, 2.5.8, 3.2.6, 3.3.7 or 3.3.8 becomes review with the reason "a WCAG 2.2 criterion, not part of WCAG 2.1". The other criteria keep their tier. With `targetSize: 44`, targets under 44 px become review under 2.5.5 (AAA). With `48`, targets between 44 and 48 px become review with `spec: "platform guideline"`.
 
-`coverage()` lists every criterion at the current version and level. Each one is `partly` when some rule checks part of it, `person` when no rule does, and `checked` when a certain rule covers all of it. No criterion is `checked` today: every one has a part only a person can judge. Each row also counts the findings and rules for it. The same function is exported as `coverage(report, rules, { level, wcag })`.
+`coverage(report, rules, { level, wcag })` lists every criterion at that version and level. Each one is `partly` when some rule checks part of it, `person` when no rule does, and `checked` when a certain rule covers all of it. No criterion is `checked` today: every one has a part only a person can judge. Each row also counts the findings and rules for it.
 
 `answer(id, "fine" | "bug" | null)` records a person's answer to a review finding, by its `id` from `report()`. A finding answered `fine` stays in the list with `answered: "fine"` and leaves the counts. `bug` keeps it counted. The answer is stored with a hash of what the rule judged, such as the size, the colours or the name, and pomitka drops it when that changes. Answers live in memory unless you pass storage:
 
 ```ts
-import { createPomitka, localAnswers } from "pomitka";
+import { coverage, createPomitka, localAnswers, RULES } from "pomitka";
 
 const pomitka = createPomitka({ answers: localAnswers(), wcag: "2.1" });
 
@@ -143,7 +143,7 @@ const [first] = pomitka
   .issues.filter((issue) => issue.tier === "review");
 
 pomitka.answer(first.id, "fine");
-pomitka.coverage().totals;
+coverage(pomitka.report(), RULES, { level: "aa", wcag: "2.1" }).totals;
 ```
 
 `localAnswers()` keeps answers in `localStorage` per origin and path. Any object with `load()` and `save()` works too.

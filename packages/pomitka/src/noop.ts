@@ -8,12 +8,6 @@ const detachNothing = (): void => {};
 const noop: Instance = {
   answer: () => false,
   answers: () => [],
-  coverage: () => ({
-    criteria: [],
-    level: "aa",
-    totals: { checked: 0, partly: 0, person: 0 },
-    wcag: "2.2",
-  }),
   destroy: () => {},
   destroyed: () => true,
   id: "noop",

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { CRITERIA, criteriaFor, criterionOf } from "../src/core/wcag";
-import { coverage, criteriaOf } from "../src/report/coverage";
+import { TITLES, coverage, criteriaOf } from "../src/report/coverage";
 import type { IssueJson } from "../src/report/json";
 import { RULES } from "../src/rules";
 import type { Source } from "../src/types";
@@ -50,11 +50,22 @@ const issue = (wcag: string, tier: IssueJson["tier"]): IssueJson => ({
 
 describe("wcag criteria", () => {
   it("count 86 in 2.2 and 78 in 2.1, 55 and 50 at aa", () => {
-    expect(criteriaFor("2.2", "aaa")).toHaveLength(86);
-    expect(criteriaFor("2.1", "aaa")).toHaveLength(78);
-    expect(criteriaFor("2.2", "aa")).toHaveLength(55);
-    expect(criteriaFor("2.1", "aa")).toHaveLength(50);
+    expect(
+      [
+        criteriaFor("2.2", "aaa"),
+        criteriaFor("2.1", "aaa"),
+        criteriaFor("2.2", "aa"),
+        criteriaFor("2.1", "aa"),
+      ].map((list) => list.length)
+    ).toStrictEqual([86, 78, 55, 50]);
+
     expect(new Set(CRITERIA.map((row) => row.sc)).size).toBe(CRITERIA.length);
+  });
+
+  it("have a title each", () => {
+    expect(
+      CRITERIA.filter((row) => (TITLES[row.sc] ?? "") === "")
+    ).toStrictEqual([]);
   });
 });
 
