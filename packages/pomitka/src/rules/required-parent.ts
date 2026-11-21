@@ -55,9 +55,51 @@ const upOf = (node: Element): Element | null => {
   return root instanceof ShadowRoot ? root.host : null;
 };
 
+const GROUP_CONTEXTS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["menuitem", ["menu", "menubar"]],
+  ["menuitemcheckbox", ["menu", "menubar"]],
+  ["menuitemradio", ["menu", "menubar"]],
+  ["option", ["listbox"]],
+]);
+
+const GROUP_REASON =
+  "its group sits in no menu or listbox. ARIA 1.2 lists group alone, the ARIA 1.3 draft asks for group inside a menu or listbox";
+
 const isTransparent = (node: Element): boolean =>
   TRANSPARENT.has(roleOf(node)) ||
   (node.localName === "li" && explicitRole(node) === null);
+
+const contextOf = (group: Element): string => {
+  for (let node = upOf(group); node !== null; node = upOf(node)) {
+    if (
+      tagOf(node).includes("-") ||
+      OPAQUE_TAGS.has(node.localName) ||
+      attrOf(node, "aria-busy") === "true" ||
+      isSlotted(node) ||
+      isOwned(node)
+    ) {
+      return "";
+    }
+
+    if (!isTransparent(node)) {
+      return roleOf(node);
+    }
+  }
+
+  return "none";
+};
+
+const outsideGroupContext = (role: string, group: Element): boolean => {
+  const contexts = GROUP_CONTEXTS.get(role);
+
+  if (contexts === undefined || isOwned(group)) {
+    return false;
+  }
+
+  const context = contextOf(group);
+
+  return context !== "" && context !== "group" && !contexts.includes(context);
+};
 
 const check = (el: Element): Finding | null => {
   const role = explicitRole(el);
@@ -100,6 +142,15 @@ const check = (el: Element): Finding | null => {
 
     if (!required.includes(found)) {
       return { data, rule: "aria-parent", tier: "certain" };
+    }
+
+    if (found === "group" && outsideGroupContext(role, node)) {
+      return {
+        data,
+        reason: GROUP_REASON,
+        rule: "aria-parent",
+        tier: "review",
+      };
     }
 
     return exposed

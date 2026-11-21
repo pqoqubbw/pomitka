@@ -200,10 +200,103 @@ const ARIA_PROHIBITED: EdgeCase[] = [
   ),
 ];
 
+const TAB_IN_LI =
+  '<ul role="tablist"><li id="b" class="nav__item"><button id="a" type="button" role="tab" aria-selected="true" aria-label="Arts">Arts</button></li></ul>';
+
+const ARIA_PARENT: EdgeCase[] = [
+  edge(
+    "sweep lemonde: tab inside li of a ul re-roled to tablist",
+    TAB_IN_LI,
+    { "#a": "none", ul: "none" },
+    "ACT ff89c9 checks the accessibility tree parent; HTML-AAM and browsers drop an li whose list is re-roled, so the tab's parent is the tablist"
+  ),
+  edge(
+    "tab inside li of a plain list",
+    '<ul><li><button id="a" role="tab">x</button></li></ul>',
+    { "#a": "certain" },
+    "the parent is listitem or list either way, never tablist (ACT ff89c9)"
+  ),
+  edge(
+    "tab inside li of a presentational list in a tablist",
+    '<div role="tablist"><ul role="presentation"><li><button id="a" role="tab">x</button></li></ul></div>',
+    { "#a": "none" },
+    "ARIA 1.2: the li inherits presentation from its list, the tab's parent is the tablist"
+  ),
+  edge(
+    "tab inside li with role none",
+    '<ul role="tablist"><li role="none"><button id="a" role="tab">x</button></li></ul>',
+    { "#a": "none" },
+    "explicit none removes the li (ACT ff89c9 passed example 3)"
+  ),
+  edge(
+    "sweep nike: summary menuitem with no menu",
+    '<nav><ul><li><details><summary id="a" role="menuitem" tabindex="0" aria-haspopup="menu" aria-label="Help menu">Help</summary><div>links</div></details></li></ul></nav>',
+    { "#a": "review" },
+    "ARIA 1.2 lists group as a context for menuitem; only the ARIA 1.3 draft says group → menu, so review"
+  ),
+  edge(
+    "menuitem inside a group inside a menu",
+    '<div role="menu"><div role="group" aria-label="g"><div id="a" role="menuitem" tabindex="-1">x</div></div></div>',
+    { "#a": "none" },
+    "group → menu"
+  ),
+  edge(
+    "option inside a group outside a listbox",
+    '<div role="group" aria-label="g"><div id="a" role="option">x</div></div>',
+    { "#a": "review" },
+    "ARIA 1.2 lists group alone; group → listbox is the ARIA 1.3 draft"
+  ),
+  edge(
+    "option inside a group inside a listbox",
+    '<div role="listbox" aria-label="l"><div role="group" aria-label="g"><div id="a" role="option" aria-selected="false">x</div></div></div>',
+    { "#a": "none" },
+    "group → listbox"
+  ),
+  edge(
+    "treeitem inside a nested group",
+    '<ul role="tree" aria-label="t"><li role="treeitem" aria-expanded="true">a<ul role="group"><li id="a" role="treeitem">b</li></ul></li></ul>',
+    { "#a": "none" },
+    "nested tree groups sit inside a treeitem, left alone"
+  ),
+];
+
+const ARIA_CHILDREN: EdgeCase[] = [
+  edge(
+    "sweep lemonde: tablist ul with li wrappers around tabs",
+    TAB_IN_LI.replace('<ul role="tablist">', '<ul id="c" role="tablist">'),
+    { "#c": "none" },
+    "the li holds an allowed tab, so its text is the tab's; browsers drop the li (ACT bc4a75 checks the accessibility tree)"
+  ),
+  edge(
+    "menubar ul with li wrappers around menuitems",
+    '<ul id="c" role="menubar"><li><a role="menuitem" href="/a">A</a></li><li><a role="menuitem" href="/b">B</a></li></ul>',
+    { "#c": "none" },
+    "Bootstrap-style menubar; each li holds an allowed menuitem"
+  ),
+  edge(
+    "li with bare text in a tablist",
+    '<ul id="c" role="tablist"><li><button role="tab">A</button></li><li>Divider text</li></ul>',
+    { "#c": "review" },
+    "an li that holds no tab but text may be a heading or a divider"
+  ),
+];
+
+const LIST: EdgeCase[] = [
+  edge(
+    "li inside a ul re-roled to tablist",
+    TAB_IN_LI,
+    { "#b": "none" },
+    "HTML-AAM maps an li whose list is not a list role to generic; axe listitem is wrong here"
+  ),
+];
+
 describe("sweep edges", () => {
   edgeSuite("sweep", {
     "aria-allowed": ARIA_ALLOWED,
+    "aria-children": ARIA_CHILDREN,
+    "aria-parent": ARIA_PARENT,
     "aria-prohibited": ARIA_PROHIBITED,
+    list: LIST,
     nested: NESTED,
   });
 });

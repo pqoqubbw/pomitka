@@ -198,7 +198,9 @@ const walk = (
   container: string,
   throughLi: boolean,
   found: Wrong[]
-): void => {
+): boolean => {
+  let matched = false;
+
   for (const child of nodes) {
     if (skippedChild(child, found)) {
       continue;
@@ -214,6 +216,8 @@ const walk = (
     const role = isBareLi ? "" : roleOf(child);
 
     if (allowed.includes(role)) {
+      matched = true;
+
       const items = groupItems(role, container);
 
       if (items !== undefined) {
@@ -230,7 +234,7 @@ const walk = (
         found.push(TEXT_FINDING);
       }
 
-      walk(
+      const inner = walk(
         [...child.children],
         allowed,
         container,
@@ -238,7 +242,14 @@ const walk = (
         found
       );
 
-      if (isBareLi && found.length === before && child.textContent?.trim()) {
+      matched ||= inner;
+
+      if (
+        isBareLi &&
+        !inner &&
+        found.length === before &&
+        child.textContent?.trim()
+      ) {
         found.push({
           reason:
             "an li outside a list has no list item role, it may be a heading or a divider",
@@ -258,6 +269,8 @@ const walk = (
 
     found.push(judge(child, role, throughLi));
   }
+
+  return matched;
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
