@@ -1,0 +1,146 @@
+import { DOC } from "../core/doc";
+import { describe, isAriaHidden, isRendered } from "../core/dom";
+import { attrOf, hasAttrOf } from "../core/el";
+import type {
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
+
+const RULE_ID = "required-marker";
+
+const SKIPPED_TYPES = new Set(["button", "hidden", "image", "reset", "submit"]);
+
+const CONTROLS = new Set(["select", "textarea", "input", "option", "button"]);
+
+const ASTERISK = /[*＊✱]\s*:?$/u;
+
+const REQUIRED_WORD = /\(\s*required\s*\)/iu;
+
+const WHITESPACE = /\s+/u;
+
+const isField = (
+  el: Element
+): el is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
+  el instanceof HTMLInputElement ||
+  el instanceof HTMLSelectElement ||
+  el instanceof HTMLTextAreaElement;
+
+const labelText = (label: Element, ctx: RuleContext): string => {
+  let text = "";
+  const walker = DOC.createTreeWalker(
+    ctx.doc,
+    label,
+    NodeFilter.SHOW_ELEMENT + NodeFilter.SHOW_TEXT,
+    {
+      acceptNode: (node) =>
+        node instanceof Element && CONTROLS.has(node.localName)
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT,
+    }
+  );
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      text += node.nodeValue ?? "";
+    }
+  }
+
+  return text.trim();
+};
+
+const labelsOf = (
+  el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
+  ctx: RuleContext
+): Element[] => {
+  const found: Element[] = [...(el.labels ?? [])];
+
+  for (const id of (attrOf(el, "aria-labelledby") ?? "").split(WHITESPACE)) {
+    const target = id === "" ? null : ctx.byId(el, id);
+
+    if (target !== null) {
+      found.push(target);
+    }
+  }
+
+  return found;
+};
+
+const marked = (text: string): boolean =>
+  ASTERISK.test(text) || REQUIRED_WORD.test(text);
+
+const isRequired = (el: Element): boolean =>
+  hasAttrOf(el, "required") ||
+  (attrOf(el, "aria-required") ?? "").trim().toLowerCase() === "true";
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  if (
+    !isField(el) ||
+    SKIPPED_TYPES.has((attrOf(el, "type") ?? "").trim().toLowerCase()) ||
+    isRequired(el) ||
+    el.disabled ||
+    hasAttrOf(el, "readonly") ||
+    isAriaHidden(el)
+  ) {
+    return null;
+  }
+
+  const label = labelsOf(el, ctx)
+    .map((node) => labelText(node, ctx))
+    .find(marked);
+
+  if (label === undefined || !isRendered(el)) {
+    return null;
+  }
+
+  return {
+    data: { label: label.slice(0, 80), where: describe(el) },
+    reason:
+      "the label marks the field as required, but the field does not say so, so screen readers announce it as optional",
+    rule: RULE_ID,
+    tier: "review",
+  };
+};
+
+const headline = (): string => "label says required, the field does not";
+
+const value = (issue: Issue): string => `"${String(issue.data?.label)}"`;
+
+const fix = (): Fix => ({
+  code: "<input required>",
+  text: 'add required, or aria-required="true" when the browser\'s own validation is not wanted',
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["label", String(issue.data?.label)],
+    ["required", "missing"],
+    ["aria-required", "missing"],
+    ["where", String(issue.data?.where)],
+  ],
+});
+
+const requiredMarker: Rule = {
+  check,
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "forms",
+    gate: { tags: ["input", "select", "textarea"] },
+    help: "a visual asterisk only helps people who can see it, so the field itself has to be marked required.",
+    id: RULE_ID,
+    label: "required field",
+    level: "a",
+    title: "field is marked required only visually",
+    wcag: "3.3.2",
+  },
+  scope: "element",
+  value,
+};
+
+export { requiredMarker };

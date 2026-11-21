@@ -63,6 +63,7 @@ import { placeholderLabel } from "./placeholder-label";
 import { positiveTabindex } from "./positive-tabindex";
 import { reducedMotion } from "./reduced-motion";
 import { reflow } from "./reflow";
+import { requiredMarker } from "./required-marker";
 import { requiredParent } from "./required-parent";
 import { role } from "./role";
 import { roleAllowed } from "./role-allowed";
@@ -101,6 +102,7 @@ const RULES: readonly Rule[] = [
   inputNavigates,
   placeholderLabel,
   invalidMessage,
+  requiredMarker,
   target,
   focusVisible,
   focusAppearance,

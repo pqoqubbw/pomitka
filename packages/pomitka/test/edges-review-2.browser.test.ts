@@ -421,12 +421,82 @@ const LANG_SCRIPT: readonly EdgeCase[] = [
   },
 ];
 
+const REQUIRED_MARKER: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<label for="a">Email *</label><input id="a" type="email">',
+    name: "asterisk only",
+    why: "visual marker without required",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label for="a">Email *</label><input id="a" type="email" required>',
+    name: "required",
+    why: "marked",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label for="a">Email*</label><input id="a" aria-required="true">',
+    name: "aria-required",
+    why: "marked",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<label for="a">Phone (required)</label><input id="a" type="tel">',
+    name: "required word",
+    why: "visual marker without required",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<label>Name <span class="text-red-500">*</span> <input id="a"></label>',
+    name: "wrapping label",
+    why: "the label text ends with an asterisk",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label class="MuiFormLabel-root" for="a">Email<span aria-hidden="true" class="MuiFormLabel-asterisk"> *</span></label><input id="a" required>',
+    name: "mui required textfield",
+    why: "required is set",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label for="a">Email</label><input id="a">',
+    name: "no marker",
+    why: "nothing to compare",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<span id="l">Company*</span><input id="a" aria-labelledby="l">',
+    name: "aria-labelledby",
+    why: "the label text ends with an asterisk",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label for="a">Email *</label><input id="a" disabled>',
+    name: "disabled",
+    why: "cannot be filled in",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<label>Size <select id="a"><option>S *</option><option>M</option></select></label>',
+    name: "option text ignored",
+    why: "only the label text counts",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<label><input id="a" type="checkbox"> I accept the terms *</label>',
+    name: "checkbox",
+    why: "the label text ends with an asterisk",
+  },
+];
+
 describe("phase 2 review rules", () => {
   edgeSuite("review-2", {
     bypass: BYPASS,
     "heading-order": HEADING_ORDER,
     "lang-script": LANG_SCRIPT,
     "link-purpose": LINK_PURPOSE,
+    "required-marker": REQUIRED_MARKER,
     "same-name-links": SAME_NAME,
     "th-scope": TH_SCOPE,
   });
