@@ -8,33 +8,25 @@ import {
 } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
-import type {
-  Evidence,
-  Finding,
-  Fix,
-  Issue,
-  Rule,
-  RuleContext,
-} from "../types";
+import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type Kind = "ellipsis" | "clamp" | "cut";
 
-type Box = { el: Element; style: CSSStyleDeclaration };
+type Extent = { bottom: number; right: number };
 
 const RULE_ID = "clipped-text";
 
 const CLIPS = new Set(["hidden", "clip"]);
 
-const INLINE = new Set(["inline", "contents"]);
-
 const SKIPPED = new Set([
+  "img",
   "input",
   "option",
-  "script",
+  "picture",
   "select",
-  "style",
+  "svg",
   "textarea",
-  "title",
+  "video",
 ]);
 
 const REACHABLE =
@@ -45,6 +37,8 @@ const TOGGLES =
 
 const LETTERS = /\p{L}/gu;
 
+const NON_SPACE = /\S/u;
+
 const MIN_LETTERS = 3;
 
 const SLACK = 2;
@@ -52,6 +46,8 @@ const SLACK = 2;
 const LINE_PART = 0.5;
 
 const MIN_BOX = 2;
+
+const MAX_NODES = 100;
 
 const letters = (text: string): number => text.match(LETTERS)?.length ?? 0;
 
@@ -62,39 +58,36 @@ const clampOf = (style: CSSStyleDeclaration): string =>
 const clips = (style: CSSStyleDeclaration): boolean =>
   CLIPS.has(style.overflowX) || CLIPS.has(style.overflowY);
 
-const boxOf = (el: Element): Box | null => {
-  const style = styleOf(el);
-
-  if (clips(style)) {
-    return { el, style };
-  }
-
-  if (!INLINE.has(style.display)) {
-    return null;
-  }
-
-  const parent = parentOf(el);
-
-  if (parent === null) {
-    return null;
-  }
-
-  const outer = getComputedStyle(parent);
-
-  return clips(outer) ? { el: parent, style: outer } : null;
-};
-
-const textRect = (el: Element): DOMRect => {
+const extentOf = (el: Element): Extent => {
   const range = DOC.createRange(el.ownerDocument);
+  const walker = DOC.createTreeWalker(
+    el.ownerDocument,
+    el,
+    NodeFilter.SHOW_TEXT
+  );
+  const extent = { bottom: -Infinity, right: -Infinity };
+  let count = 0;
 
-  range.selectNodeContents(el);
+  for (
+    let node = walker.nextNode();
+    node !== null && count < MAX_NODES;
+    node = walker.nextNode()
+  ) {
+    if (NON_SPACE.test(node.nodeValue ?? "")) {
+      range.selectNodeContents(node);
 
-  return range.getBoundingClientRect();
+      const rect = range.getBoundingClientRect();
+
+      extent.bottom = Math.max(extent.bottom, rect.bottom);
+      extent.right = Math.max(extent.right, rect.right);
+      count += 1;
+    }
+  }
+
+  return extent;
 };
 
-const kindOf = (box: Box, text: Element): Kind | null => {
-  const { el, style } = box;
-
+const kindOf = (el: Element, style: CSSStyleDeclaration): Kind | null => {
   if (
     style.textOverflow === "ellipsis" &&
     el.scrollWidth > el.clientWidth + 1
@@ -103,12 +96,10 @@ const kindOf = (box: Box, text: Element): Kind | null => {
   }
 
   const outer = el.getBoundingClientRect();
-  const top = outer.top + el.clientTop;
-  const left = outer.left + el.clientLeft;
-  const rect = textRect(text);
+  const extent = extentOf(el);
   const line = leadingNumber(style.fontSize) * LINE_PART;
-  const below = rect.bottom - (top + el.clientHeight);
-  const beside = rect.right - (left + el.clientWidth);
+  const below = extent.bottom - (outer.top + el.clientTop + el.clientHeight);
+  const beside = extent.right - (outer.left + el.clientLeft + el.clientWidth);
 
   if (CLIPS.has(style.overflowY) && below > Math.max(line, SLACK)) {
     const clamp = clampOf(style);
@@ -123,35 +114,38 @@ const kindOf = (box: Box, text: Element): Kind | null => {
     : null;
 };
 
-const tiny = (box: Box): boolean =>
-  box.el.clientWidth < MIN_BOX ||
-  box.el.clientHeight < MIN_BOX ||
-  box.style.getPropertyValue("clip") !== "auto" ||
-  (box.style.position === "absolute" && box.el.clientWidth <= 1);
+const tiny = (el: Element, style: CSSStyleDeclaration): boolean =>
+  el.clientWidth < MIN_BOX ||
+  el.clientHeight < MIN_BOX ||
+  style.getPropertyValue("clip") !== "auto" ||
+  style.animationName !== "none";
 
-const reachable = (text: Element, box: Box): boolean => {
+const reachable = (el: Element): boolean => {
   if (
-    closestOf(text, REACHABLE) !== null ||
-    closestOf(box.el, REACHABLE) !== null
+    closestOf(el, REACHABLE) !== null ||
+    el.querySelector(REACHABLE) !== null
   ) {
     return true;
   }
 
-  const around = parentOf(box.el);
+  const around = parentOf(el);
 
   return around !== null && around.querySelector(TOGGLES) !== null;
 };
 
-const animated = (box: Box): boolean => box.style.animationName !== "none";
-
-const check = (el: Element, ctx: RuleContext): Finding | null => {
+const check = (el: Element): Finding | null => {
   if (SKIPPED.has(el.localName) || !(el instanceof HTMLElement)) {
     return null;
   }
 
-  const box = boxOf(el);
+  const style = styleOf(el);
 
-  if (box === null || tiny(box) || animated(box)) {
+  if (
+    !clips(style) ||
+    (el.scrollWidth <= el.clientWidth + 1 &&
+      el.scrollHeight <= el.clientHeight + 1) ||
+    tiny(el, style)
+  ) {
     return null;
   }
 
@@ -161,32 +155,22 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     letters(text) < MIN_LETTERS ||
     isAriaHidden(el) ||
     !isRendered(el) ||
-    reachable(el, box)
+    reachable(el)
   ) {
     return null;
   }
 
-  const seen = ctx.pass(`${RULE_ID}:boxes`, () => new Set<Element>());
+  const kind = kindOf(el, style);
 
-  if (seen.has(box.el)) {
-    return null;
-  }
-
-  const kind = kindOf(box, el);
-
-  if (kind === null) {
-    return null;
-  }
-
-  seen.add(box.el);
-
-  return {
-    data: { kind, text, where: describe(box.el) },
-    reason:
-      "the cut part is not in a title, tooltip, link or expand control, so people who see the page cannot read it",
-    rule: RULE_ID,
-    tier: "review",
-  };
+  return kind === null
+    ? null
+    : {
+        data: { kind, text, where: describe(el) },
+        reason:
+          "the cut part is not in a title, tooltip, link or expand control, so people who see the page cannot read it",
+        rule: RULE_ID,
+        tier: "review",
+      };
 };
 
 const HEADLINES: Record<string, string> = {
@@ -221,7 +205,7 @@ const clippedText: Rule = {
   headline,
   meta: {
     family: "text",
-    gate: { text: true },
+    gate: { attrs: ["class", "style"] },
     help: "text cut off by a fixed box is lost for everyone, and more of it is lost when people enlarge text or spacing.",
     id: RULE_ID,
     label: "clipped text",

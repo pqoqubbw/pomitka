@@ -326,9 +326,9 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "review" },
-    html: `<div style="${ELLIPSIS}"><span id="a">${LONG}</span></div>`,
+    html: `<div id="a" style="${ELLIPSIS}"><span>${LONG}</span></div>`,
     name: "span inside a truncating block",
-    why: "the parent cuts it",
+    why: "the finding sits on the box that cuts",
   },
   {
     expect: { "#a": "none" },
@@ -338,7 +338,7 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "none" },
-    html: `<a href="/r/1" style="display:block;${ELLIPSIS}"><span id="a">${LONG}</span></a>`,
+    html: `<a id="a" href="/r/1" style="display:block;${ELLIPSIS}"><span>${LONG}</span></a>`,
     name: "inside a link",
     why: "the link leads to the full item",
   },
@@ -389,6 +389,12 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
     html: `<button type="button" data-state="closed" aria-describedby="t"><span id="a" style="display:block;${ELLIPSIS}">${LONG}</span></button>`,
     name: "tooltip trigger",
     why: "the tooltip shows the full text",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: `<div id="a" class="overflow-hidden rounded-xl" style="overflow:hidden;border-radius:12px;width:200px;height:80px"><img src="${PIXEL}" width="300" height="300" alt=""></div><div id="b" class="overflow-hidden rounded-xl" style="overflow:hidden;width:300px"><p>Short card text</p></div>`,
+    name: "rounded card that clips an image",
+    why: "no text is cut",
   },
 ];
 
