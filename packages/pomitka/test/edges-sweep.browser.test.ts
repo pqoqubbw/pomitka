@@ -92,8 +92,69 @@ const NESTED: EdgeCase[] = [
   ),
 ];
 
+const ACT_5C01EA =
+  "ACT 5c01ea: 'assessing the value of the attribute is out of scope', so a false value still counts, but its failed examples (aria-sort=\"\" on button, aria-orientation on audio) have no false value";
+
+const ARIA_ALLOWED: EdgeCase[] = [
+  edge(
+    "sweep rakuten: aria-pressed false on a link",
+    '<a id="a" href="/item" aria-pressed="false">Add to favourites</a>',
+    { "#a": "review" },
+    `ARIA 1.2 link does not support aria-pressed; ${ACT_5C01EA}`
+  ),
+  edge(
+    "sweep baidu: aria-pressed false on a div",
+    '<div id="a" aria-pressed="false">x</div>',
+    { "#a": "review" },
+    `generic supports no aria-pressed; ${ACT_5C01EA}`
+  ),
+  edge(
+    "sweep kottke: aria-expanded false on i",
+    '<i id="a" aria-expanded="false">x</i>',
+    { "#a": "review" },
+    `generic supports no aria-expanded; ${ACT_5C01EA}`
+  ),
+  edge(
+    "false in upper case with spaces",
+    '<div id="a" aria-checked=" FALSE ">x</div>',
+    { "#a": "review" },
+    "ARIA 1.2 tokens are trimmed and ASCII case-insensitive"
+  ),
+  edge(
+    "true and false together",
+    '<a id="a" href="/" aria-pressed="false" aria-checked="true">x</a>',
+    { "#a": "certain" },
+    "aria-checked=true on a link is ACT 5c01ea failed, as in its failed example 1"
+  ),
+  edge(
+    "empty value stays certain",
+    '<button id="a" aria-sort="">Sort by year</button>',
+    { "#a": "certain" },
+    "ACT 5c01ea failed example 1"
+  ),
+  edge(
+    "false on a supported role",
+    '<div id="a" role="button" aria-pressed="false" tabindex="0">x</div>',
+    { "#a": "none" },
+    "ACT 5c01ea passed example 2"
+  ),
+  edge(
+    "false on a native text field",
+    '<input id="a" aria-label="q" aria-pressed="false">',
+    { "#a": "none" },
+    "native fields keep their ARIA in HTML leeway, a false value adds nothing"
+  ),
+  edge(
+    "false under aria-hidden",
+    '<div aria-hidden="true"><a id="a" href="/" aria-pressed="false">x</a></div>',
+    { "#a": "none" },
+    "ACT 5c01ea applies only to elements in the accessibility tree"
+  ),
+];
+
 describe("sweep edges", () => {
   edgeSuite("sweep", {
+    "aria-allowed": ARIA_ALLOWED,
     nested: NESTED,
   });
 });

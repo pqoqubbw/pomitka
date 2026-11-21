@@ -58,15 +58,28 @@ const roleFor = (el: Element): string | null => {
   return role === "" || PRESENTATIONAL.has(role) ? null : role;
 };
 
-const unsupportedOf = (el: Element, allowed: ReadonlySet<string>): string[] =>
-  el
-    .getAttributeNames()
-    .filter(
-      (name) =>
-        ROLE_ATTRS_1_2.has(name) &&
-        !allowed.has(name) &&
-        attrOf(el, name)?.trim().toLowerCase() !== "false"
-    );
+const FALSE_REASON =
+  "the role doesn't support it, but the value is false, and ACT 5c01ea has no failed example with a false value";
+
+type Unsupported = { hard: string[]; soft: string[] };
+
+const unsupportedOf = (
+  el: Element,
+  allowed: ReadonlySet<string>
+): Unsupported => {
+  const hard: string[] = [];
+  const soft: string[] = [];
+
+  for (const name of el.getAttributeNames()) {
+    if (ROLE_ATTRS_1_2.has(name) && !allowed.has(name)) {
+      const off = attrOf(el, name)?.trim().toLowerCase() === "false";
+
+      (off ? soft : hard).push(name);
+    }
+  }
+
+  return { hard, soft };
+};
 
 const check = (el: Element): Finding | null => {
   if (!el.hasAttributes() || tagOf(el).includes("-")) {
@@ -80,17 +93,39 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  const unsupported = unsupportedOf(el, allowed);
+  const { hard, soft } = unsupportedOf(el, allowed);
 
-  if (unsupported.length === 0 || isAriaHidden(el) || !isRendered(el)) {
+  if (
+    (hard.length === 0 && soft.length === 0) ||
+    isAriaHidden(el) ||
+    !isRendered(el)
+  ) {
     return null;
   }
 
-  const data = { attributes: unsupported.join(", "), role };
+  if (NATIVE_FIELDS.has(tagOf(el)) && !hasAttrOf(el, "role")) {
+    return hard.length === 0
+      ? null
+      : {
+          data: { attributes: hard.join(", "), role },
+          reason: NATIVE_REASON,
+          rule: RULE_ID,
+          tier: "review",
+        };
+  }
 
-  return NATIVE_FIELDS.has(tagOf(el)) && !hasAttrOf(el, "role")
-    ? { data, reason: NATIVE_REASON, rule: RULE_ID, tier: "review" }
-    : { data, rule: RULE_ID, tier: "certain" };
+  return hard.length > 0
+    ? {
+        data: { attributes: hard.join(", "), role },
+        rule: RULE_ID,
+        tier: "certain",
+      }
+    : {
+        data: { attributes: soft.join(", "), role },
+        reason: FALSE_REASON,
+        rule: RULE_ID,
+        tier: "review",
+      };
 };
 
 const headline = (issue: Issue): string =>

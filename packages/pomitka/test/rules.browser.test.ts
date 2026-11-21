@@ -83,7 +83,7 @@ const FIXTURE = `
     <div role="button" aria-sort="" style="display: none"></div>
     <div aria-hidden="true"><div aria-checked="true">x</div></div>
     <div aria-busy="true" aria-live="polite">x</div>
-    <button aria-required="false">x</button>
+    <button aria-required="false" data-expect="aria-allowed:review">x</button>
     <input type="date" aria-required="true" aria-readonly="true">
     <input type="file" aria-required="true">
     <input type="time" aria-required="true">
