@@ -24,6 +24,7 @@ import { bypass } from "./bypass";
 import { characterShortcuts } from "./character-shortcuts";
 import { clippedText } from "./clipped-text";
 import { compositeKeys } from "./composite-keys";
+import { consistentNavigation } from "./consistent-navigation";
 import { containerName } from "./container-name";
 import { contextChange } from "./context-change";
 import { contrast } from "./contrast";
@@ -202,6 +203,7 @@ const RULES: readonly Rule[] = [
   title,
   genericTitle,
   routeTitle,
+  consistentNavigation,
   zoom,
   reflow,
   justifiedText,
