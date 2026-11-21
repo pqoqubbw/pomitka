@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { consistentHelp } from "../src/rules/consistent-help";
 import { consistentIdentification } from "../src/rules/consistent-identification";
 import { consistentNavigation } from "../src/rules/consistent-navigation";
 import type { Rule } from "../src/types";
@@ -162,6 +163,29 @@ describe("live consistency across routes", () => {
             "/app/docs": `<header>${NAV(MAIN)}<a href="/app/search" data-expect="consistent-identification:review">find</a><a href="/app/cart">cart (3)</a><a href="/app">home</a></header><main><h1>docs</h1><a href="/app/pricing">see plans</a></main><footer><a href="/app/legal">terms of use</a></footer>`,
           },
           [consistentIdentification]
+        );
+
+        await go("#go");
+
+        await expect
+          .poll(() => mismatches(current, "aa"), POLL)
+          .toStrictEqual([]);
+      },
+      LONG
+    );
+  });
+
+  describe("consistent help", () => {
+    it(
+      "reviews help that moves to another part of the page",
+      async () => {
+        const current = await run(
+          "/app",
+          {
+            "/app": `<header>${NAV(MAIN)}<a href="/app/contact">contact us</a><a href="mailto:hi@acme.dev">email</a></header><main><h1>home</h1><a href="/app/docs" id="go">docs</a></main><footer><a href="/app/legal">terms</a><a href="/app/help">help center</a></footer>`,
+            "/app/docs": `<header>${NAV(MAIN)}<a href="mailto:hi@acme.dev">email</a></header><main><h1>docs</h1><a href="/app/help">help center</a></main><footer><a href="/app/legal">terms</a><a href="/app/contact" data-expect="consistent-help:review">contact us</a><a href="/app/help">help center</a></footer>`,
+          },
+          [consistentHelp]
         );
 
         await go("#go");
