@@ -231,7 +231,7 @@ With `init --hook`, Claude Code and Cursor get a stop hook. When the agent is ab
 
 | family | rules |
 | --- | --- |
-| contrast | `contrast`, `placeholder-contrast`, `field-boundary`, `link-in-text` |
+| contrast | `contrast`, `placeholder-contrast`, `field-boundary`, `non-text-contrast`, `link-in-text` |
 | names | `name`, `image-alt`, `alt-text`, `label-in-name`, `same-frame-names`, `container-name`, `toolbar-name` |
 | forms | `autocomplete`, `paste-blocked`, `input-navigates`, `placeholder-label`, `invalid-without-message`, `label-for` |
 | focus | `focus-visible`, `focus-appearance`, `focus-obscured`, `focus-escape`, `focus-lost`, `focus-navigation`, `iframe-tabindex`, `character-shortcuts`, `unreachable-scroller`, `positive-tabindex`, `server-image-map` |

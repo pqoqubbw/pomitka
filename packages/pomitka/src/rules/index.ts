@@ -50,6 +50,7 @@ import { marquee } from "./marquee";
 import { metaRefresh } from "./meta-refresh";
 import { name } from "./name";
 import { nested } from "./nested";
+import { nonTextContrast } from "./non-text-contrast";
 import { orientationLock } from "./orientation-lock";
 import { pasteBlocked } from "./paste-blocked";
 import { placeholderContrast } from "./placeholder";
@@ -76,6 +77,7 @@ const RULES: readonly Rule[] = [
   contrast,
   placeholderContrast,
   fieldBoundary,
+  nonTextContrast,
   linkInText,
   textSpacing,
   name,

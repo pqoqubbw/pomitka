@@ -7,6 +7,7 @@ import { frameNames } from "../src/rules/frame-names";
 import { headerData } from "../src/rules/header-data";
 import { invalidMessage } from "../src/rules/invalid-message";
 import { justifiedText } from "../src/rules/justified-text";
+import { nonTextContrast } from "../src/rules/non-text-contrast";
 import { placeholderLabel } from "../src/rules/placeholder-label";
 import { positiveTabindex } from "../src/rules/positive-tabindex";
 import { reducedMotion } from "../src/rules/reduced-motion";
@@ -25,6 +26,7 @@ const REVIEW_RULES: readonly Rule[] = [
   headerData,
   invalidMessage,
   justifiedText,
+  nonTextContrast,
   placeholderLabel,
   positiveTabindex,
   reducedMotion,
