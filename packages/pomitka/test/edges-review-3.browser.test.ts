@@ -287,10 +287,110 @@ const EMPTY_TH: readonly EdgeCase[] = [
   },
 ];
 
+const LONG =
+  "Quarterly revenue report for the northern region with every store and every product line";
+
+const ELLIPSIS =
+  "width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:14px/20px sans-serif";
+
+const CLAMP =
+  "width:120px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;font:14px/20px sans-serif";
+
+const FIXED =
+  "width:120px;height:40px;overflow:hidden;font:14px/20px sans-serif";
+
+const CLIPPED_TEXT: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: `<p id="a" style="${ELLIPSIS}">${LONG}</p>`,
+    name: "ellipsis",
+    why: "the end of the text is hidden and nothing else shows it",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<p id="a" style="${CLAMP}">${LONG}</p>`,
+    name: "line clamp",
+    why: "lines after the second are hidden",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<div id="a" style="${FIXED}">${LONG}</div>`,
+    name: "fixed height",
+    why: "the box cuts the third line",
+  },
+  {
+    expect: { "#a": "review" },
+    html: `<div style="${ELLIPSIS}"><span id="a">${LONG}</span></div>`,
+    name: "span inside a truncating block",
+    why: "the parent cuts it",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<p id="a" style="${ELLIPSIS}" title="${LONG}">${LONG}</p>`,
+    name: "title",
+    why: "the full text shows on hover",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<a href="/r/1" style="display:block;${ELLIPSIS}"><span id="a">${LONG}</span></a>`,
+    name: "inside a link",
+    why: "the link leads to the full item",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div><p id="a" style="${CLAMP}">${LONG}</p><button type="button" aria-expanded="false">Show more</button></div>`,
+    name: "show more button",
+    why: "the expand control shows the rest",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<p id="a" style="${ELLIPSIS};width:400px">Short title</p>`,
+    name: "fits",
+    why: "nothing is cut",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="height:18px;overflow:hidden;font:14px/20px sans-serif;width:300px">One line</div>`,
+    name: "descender slack",
+    why: "a line box a bit taller than the box is not lost text",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<span id="a" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">${LONG}</span>`,
+    name: "sr-only",
+    why: "visually hidden on purpose",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="height:0;overflow:hidden">${LONG}</div>`,
+    name: "collapsed panel",
+    why: "closed, not cut",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<div id="a" style="height:40px;overflow:auto;width:120px">${LONG}</div>`,
+    name: "scroll box",
+    why: "people can scroll to the rest",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<nav><ul><li><a href="/p"><span id="a" class="truncate" style="${ELLIPSIS}">${LONG}</span></a></li></ul></nav>`,
+    name: "shadcn sidebar item",
+    why: "truncated link text",
+  },
+  {
+    expect: { "#a": "none" },
+    html: `<button type="button" data-state="closed" aria-describedby="t"><span id="a" style="display:block;${ELLIPSIS}">${LONG}</span></button>`,
+    name: "tooltip trigger",
+    why: "the tooltip shows the full text",
+  },
+];
+
 describe("phase 2 review rules, batch 3", () => {
   edgeSuite("review-3", {
     "alt-quality": ALT_QUALITY,
     "autocomplete-missing": AUTOCOMPLETE_MISSING,
+    "clipped-text": CLIPPED_TEXT,
     "empty-th": EMPTY_TH,
     "generic-title": GENERIC_TITLE,
   });

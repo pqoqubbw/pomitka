@@ -15,6 +15,7 @@ const QUIET = new Set([
   "autocomplete-missing",
   "autoplay-loop",
   "bypass",
+  "clipped-text",
   "empty-th",
   "generic-title",
   "heading-order",
