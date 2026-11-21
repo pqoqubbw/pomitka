@@ -9,6 +9,7 @@ import { ariaKeyshortcuts } from "./aria-keyshortcuts";
 import { ariaOwns } from "./aria-owns";
 import { ariaProhibited } from "./aria-prohibited";
 import { ariaRange } from "./aria-range";
+import { ariaRef } from "./aria-ref";
 import { ariaRequired } from "./aria-required";
 import { ariaValue } from "./aria-value";
 import { autocomplete } from "./autocomplete";
@@ -115,6 +116,7 @@ const RULES: readonly Rule[] = [
   ariaRange,
   ariaOwns,
   ariaActivedescendant,
+  ariaRef,
   ariaKeyshortcuts,
   requiredParent,
   ariaChildren,

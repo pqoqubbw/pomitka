@@ -290,12 +290,103 @@ const LIST: EdgeCase[] = [
   ),
 ];
 
+const MISSING_ID =
+  "ARIA 1.3 draft: user agents MAY ignore a missing id; ACT in6db8 is deprecated, so review only";
+
+const ARIA_REF: EdgeCase[] = [
+  edge(
+    "sweep trigger.dev: selected radix tab controls a missing panel",
+    '<div role="tablist"><button id="a" type="button" role="tab" aria-selected="true" aria-controls="radix-:r1:-content-a" data-state="active">A</button></div>',
+    { "#a": "review" },
+    MISSING_ID
+  ),
+  edge(
+    "inactive radix tab controls an unmounted panel",
+    '<div role="tablist"><button id="a" type="button" role="tab" aria-selected="false" aria-controls="radix-:r1:-content-b" data-state="inactive" tabindex="-1">B</button></div>',
+    { "#a": "none" },
+    "Radix unmounts inactive panels"
+  ),
+  edge(
+    "collapsed trigger controls an unmounted popup",
+    '<button id="a" type="button" aria-expanded="false" aria-controls="radix-:r2:" aria-haspopup="menu">Menu</button>',
+    { "#a": "none" },
+    "Radix and Headless UI mount popups only while open"
+  ),
+  edge(
+    "expanded trigger controls a missing popup",
+    '<button id="a" type="button" aria-expanded="true" aria-controls="menu-1">Menu</button>',
+    { "#a": "review" },
+    MISSING_ID
+  ),
+  edge(
+    "controls an existing element",
+    '<button id="a" type="button" aria-expanded="true" aria-controls="p">Menu</button><div id="p">x</div>',
+    { "#a": "none" },
+    "the id exists"
+  ),
+  edge(
+    "describedby with one missing token",
+    '<input id="a" aria-label="Email" aria-describedby="hint gone"><p id="hint">We never share it</p>',
+    { "#a": "review" },
+    MISSING_ID
+  ),
+  edge(
+    "errormessage while valid",
+    '<input id="a" aria-label="Email" aria-errormessage="err">',
+    { "#a": "none" },
+    "pre-wired error messages are legal while aria-invalid is not true"
+  ),
+  edge(
+    "errormessage while invalid",
+    '<input id="a" aria-label="Email" aria-invalid="true" aria-errormessage="err">',
+    { "#a": "review" },
+    MISSING_ID
+  ),
+  edge(
+    "details and flowto",
+    '<div id="a" role="region" aria-label="r" aria-details="d1" aria-flowto="n1">x</div>',
+    { "#a": "review" },
+    MISSING_ID
+  ),
+  edge(
+    "labelledby missing on an unnamed button",
+    '<button id="a" aria-labelledby=":r0:"></button>',
+    { "#a": "none" },
+    "the name rule already reports the missing name; no double finding"
+  ),
+  edge(
+    "labelledby missing on a named button",
+    '<button id="a" aria-labelledby="t gone"></button><span id="t">Save</span>',
+    { "#a": "review" },
+    MISSING_ID
+  ),
+  edge(
+    "id in another shadow tree",
+    '<edge-ref-host id="h"><template shadowrootmode="open"><p id="inside">x</p></template></edge-ref-host><input id="a" aria-label="q" aria-describedby="inside">',
+    { "#a": "review" },
+    "ids resolve only in the element's own tree"
+  ),
+  edge(
+    "missing id under aria-hidden",
+    '<div aria-hidden="true"><input id="a" aria-label="q" aria-describedby="gone"></div>',
+    { "#a": "none" },
+    "not in the accessibility tree"
+  ),
+  edge(
+    "whitespace only reference",
+    '<input id="a" aria-label="q" aria-describedby="   ">',
+    { "#a": "none" },
+    "no ids listed"
+  ),
+];
+
 describe("sweep edges", () => {
   edgeSuite("sweep", {
     "aria-allowed": ARIA_ALLOWED,
     "aria-children": ARIA_CHILDREN,
     "aria-parent": ARIA_PARENT,
     "aria-prohibited": ARIA_PROHIBITED,
+    "aria-ref": ARIA_REF,
     list: LIST,
     nested: NESTED,
   });

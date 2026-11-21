@@ -5,6 +5,7 @@ import type { Instance } from "../src";
 import { ariaActivedescendant } from "../src/rules/aria-activedescendant";
 import { ariaChildren } from "../src/rules/aria-children";
 import { ariaOwns } from "../src/rules/aria-owns";
+import { ariaRef } from "../src/rules/aria-ref";
 import { requiredParent } from "../src/rules/required-parent";
 import type { Rule } from "../src/types";
 
@@ -195,5 +196,32 @@ describe("live id links", () => {
     });
 
     expect(tierOf(instance, "#l", "aria-children")).toBe("certain");
+  });
+
+  it("rechecks a missing id reference when the target mounts and unmounts", async () => {
+    const instance = await make(
+      '<button id="t" aria-expanded="true" aria-controls="pop">menu</button><section id="slot"></section>',
+      [ariaRef]
+    );
+
+    expect(tierOf(instance, "#t", "aria-ref")).toBe("review");
+
+    await after(instance, () => {
+      element("#slot").innerHTML = '<div id="pop">items</div>';
+    });
+
+    expect(tierOf(instance, "#t", "aria-ref")).toBe("none");
+
+    await after(instance, () => {
+      element("#pop").remove();
+    });
+
+    expect(tierOf(instance, "#t", "aria-ref")).toBe("review");
+
+    await after(instance, () => {
+      element("#t").setAttribute("aria-expanded", "false");
+    });
+
+    expect(tierOf(instance, "#t", "aria-ref")).toBe("none");
   });
 });

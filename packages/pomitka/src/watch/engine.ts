@@ -184,6 +184,10 @@ const REF_ATTRS = [
   "for",
   "aria-owns",
   "aria-activedescendant",
+  "aria-controls",
+  "aria-details",
+  "aria-errormessage",
+  "aria-flowto",
 ] as const;
 
 const LINK_ATTRS: ReadonlySet<string> = new Set([
