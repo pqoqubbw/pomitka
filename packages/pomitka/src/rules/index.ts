@@ -22,6 +22,7 @@ import { bodyHidden } from "./body-hidden";
 import { bypass } from "./bypass";
 import { characterShortcuts } from "./character-shortcuts";
 import { clippedText } from "./clipped-text";
+import { compositeKeys } from "./composite-keys";
 import { containerName } from "./container-name";
 import { contrast } from "./contrast";
 import { deprecatedAria } from "./deprecated-aria";
@@ -132,6 +133,7 @@ const RULES: readonly Rule[] = [
   keyboardTrap,
   keyActivation,
   unfocusableControl,
+  compositeKeys,
   hoverContent,
   characterShortcuts,
   pointerCancel,

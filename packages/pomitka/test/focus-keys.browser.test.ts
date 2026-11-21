@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { compositeKeys } from "../src/rules/composite-keys";
 import { keyActivation } from "../src/rules/key-activation";
 import { unfocusableControl } from "../src/rules/unfocusable-control";
 import type { Rule } from "../src/types";
@@ -57,6 +58,15 @@ const press = async (
 
 const ADD =
   "const p = document.createElement('p'); p.textContent = 'opened'; document.getElementById('out').append(p);";
+
+const ROVE = (role: string, keys: string): string =>
+  `const items = [...this.querySelectorAll('[role=${role}]')]; const i = items.indexOf(document.activeElement); const d = ${keys}[event.key]; if (d) { event.preventDefault(); const n = items[(i + d + items.length) % items.length]; n.focus(); }`;
+
+const STEP =
+  "const d = { ArrowRight: 1, ArrowLeft: -1 }[event.key]; if (d) { event.preventDefault(); this.setAttribute('aria-valuenow', String(Number(this.getAttribute('aria-valuenow')) + d)); }";
+
+const tabs = (id: string, attrs: string, count = 3): string =>
+  `<div id="${id}" role="tablist" aria-label="${id}" ${attrs}>${Array.from({ length: count }, (_, i) => `<button role="tab" id="${id}-${i}" tabindex="${i === 0 ? 0 : -1}" aria-selected="${i === 0}">tab ${i}</button>`).join("")}</div>`;
 
 const ON_KEYS = `if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }`;
 
@@ -215,6 +225,71 @@ describe("keyboard contracts", () => {
         ]) {
           await click(id);
         }
+
+        await expect
+          .poll(() => mismatches(current, "aa"), POLL)
+          .toStrictEqual([]);
+
+        expect([...current.issues.values()]).toStrictEqual([]);
+      },
+      LONG
+    );
+  });
+
+  describe("composite keys", () => {
+    it(
+      "reviews widgets that ignore their arrow keys",
+      async () => {
+        const current = await run(
+          `<section>
+          ${tabs("dead-tabs", 'data-expect="composite-keys:review"')}
+          <div id="dead-slider" role="slider" tabindex="0" aria-label="volume" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5" data-expect="composite-keys:review">5</div>
+          <div id="dead-list" role="listbox" aria-label="fruit" data-expect="composite-keys:review"><div role="option" id="o-0" tabindex="0" aria-selected="true">apple</div><div role="option" tabindex="-1" aria-selected="false">pear</div><div role="option" tabindex="-1" aria-selected="false">plum</div></div>
+        </section>`,
+          [compositeKeys]
+        );
+
+        await press("#dead-tabs-1", ["{ArrowRight}", "{ArrowRight}"]);
+        await press("#dead-slider", ["{ArrowRight}", "{ArrowRight}"]);
+        await press("#o-0", ["{ArrowDown}", "{ArrowDown}"]);
+
+        await expect
+          .poll(() => mismatches(current, "aa"), POLL)
+          .toStrictEqual([]);
+      },
+      LONG
+    );
+
+    it(
+      "stays quiet on handled keys, edges, other axes and disabled widgets",
+      async () => {
+        const current = await run(
+          `<section>
+          ${tabs("good-tabs", `onkeydown="${ROVE("tab", "{ ArrowRight: 1, ArrowLeft: -1 }")}"`)}
+          ${tabs("vertical-tabs", 'aria-orientation="vertical"')}
+          ${tabs("one-tab", "", 1)}
+          ${tabs("edge-tabs", "")}
+          ${tabs("off-tabs", 'aria-disabled="true"')}
+          <div id="good-slider" role="slider" tabindex="0" aria-label="volume" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5" onkeydown="${STEP}">5</div>
+          <div id="max-slider" role="slider" tabindex="0" aria-label="bass" aria-valuemin="0" aria-valuemax="10" aria-valuenow="10">10</div>
+          <div id="active-list" role="listbox" tabindex="0" aria-label="fruit" aria-activedescendant="a-0" onkeydown="if (event.key === 'ArrowDown') { event.preventDefault(); this.setAttribute('aria-activedescendant', 'a-1'); }"><div role="option" id="a-0" aria-selected="true">apple</div><div role="option" id="a-1" aria-selected="false">pear</div><div role="option" id="a-2" aria-selected="false">plum</div></div>
+          <div id="good-grid" role="grid" aria-label="days" onkeydown="${ROVE("gridcell", "{ ArrowRight: 1, ArrowLeft: -1 }")}"><div role="row"><div role="gridcell" id="g-0" tabindex="0">1</div><div role="gridcell" tabindex="-1">2</div><div role="gridcell" tabindex="-1">3</div></div></div>
+          <div role="radiogroup" aria-label="size"><div role="radio" id="r-0" tabindex="0" aria-checked="true">s</div><div role="radio" tabindex="-1" aria-checked="false"><input id="radio-input" aria-label="note"></div></div>
+        </section>`,
+          [compositeKeys]
+        );
+
+        await press("#good-tabs-0", ["{ArrowRight}"]);
+        await press("#good-tabs-1", ["{ArrowRight}"]);
+        await press("#vertical-tabs-1", ["{ArrowRight}", "{ArrowRight}"]);
+        await press("#one-tab-0", ["{ArrowRight}", "{ArrowRight}"]);
+        await press("#edge-tabs-2", ["{ArrowRight}", "{ArrowRight}"]);
+        await press("#off-tabs-1", ["{ArrowRight}", "{ArrowRight}"]);
+        await press("#good-slider", ["{ArrowRight}", "{ArrowRight}"]);
+        await press("#max-slider", ["{ArrowRight}", "{ArrowRight}"]);
+        await press("#active-list", ["{ArrowDown}"]);
+        await press("#g-0", ["{ArrowRight}"]);
+        await press("#radio-input", ["{ArrowLeft}", "{ArrowLeft}"]);
 
         await expect
           .poll(() => mismatches(current, "aa"), POLL)
