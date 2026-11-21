@@ -24,6 +24,7 @@ import { characterShortcuts } from "./character-shortcuts";
 import { clippedText } from "./clipped-text";
 import { compositeKeys } from "./composite-keys";
 import { containerName } from "./container-name";
+import { contextChange } from "./context-change";
 import { contrast } from "./contrast";
 import { deprecatedAria } from "./deprecated-aria";
 import { dialogFocus } from "./dialog-focus";
@@ -135,6 +136,7 @@ const RULES: readonly Rule[] = [
   focusInvisible,
   iframeTabindex,
   focusNavigation,
+  contextChange,
   keyboardTrap,
   keyActivation,
   unfocusableControl,

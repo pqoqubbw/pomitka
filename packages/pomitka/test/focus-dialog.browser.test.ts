@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { contextChange } from "../src/rules/context-change";
 import { dialogFocus } from "../src/rules/dialog-focus";
 import { focusInvisible } from "../src/rules/focus-invisible";
 import type { Rule } from "../src/types";
@@ -66,6 +67,22 @@ const tabThrough = async (presses: number): Promise<void> => {
 const SR_ONLY =
   ".sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }";
 
+const startUrl = location.href;
+
+const tabFrom = async (selector: string): Promise<void> => {
+  element(selector).focus();
+  await pressTab();
+  await pause(600);
+};
+
+const clickOn = async (selector: string): Promise<void> => {
+  await userEvent.click(element(selector));
+  await pause(600);
+};
+
+const POPUP =
+  "const d = document.createElement('div'); d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'popup'); d.innerHTML = '<button>ok</button>'; document.body.append(d); d.querySelector('button').focus();";
+
 let engine: Engine | null = null;
 
 const run = async (html: string, rules: readonly Rule[]): Promise<Engine> => {
@@ -85,6 +102,7 @@ describe("live dialog and focus checks", () => {
     engine = null;
     document.body.replaceChildren();
     document.head.querySelector("style[data-test]")?.remove();
+    history.replaceState(null, "", startUrl);
   });
 
   describe("dialog focus", () => {
@@ -216,6 +234,106 @@ describe("live dialog and focus checks", () => {
         await tabThrough(8);
 
         expect(document.activeElement?.id).toBe("plain");
+        expect(findings(current)).toStrictEqual([]);
+      },
+      LONG
+    );
+  });
+
+  describe("context change", () => {
+    it(
+      "asks about focus or a field change that moves focus, opens a modal or routes",
+      async () => {
+        const current = await run(
+          `<span id="s1" tabindex="-1"></span><button id="jump" onfocus="document.getElementById('far').focus()">jump</button>
+           <span id="s2" tabindex="-1"></span><button id="pop" onfocus="${POPUP}">pop</button>
+           <span id="s3" tabindex="-1"></span><button id="route" onfocus="history.pushState(null, '', '/elsewhere')">route</button>
+           <label><input id="next" type="checkbox" onchange="document.getElementById('far').focus()"> next</label>
+           <label><input id="modal" type="radio" name="plan" onchange="${POPUP}"> modal</label>
+           <label><input id="lang" type="checkbox" onchange="history.pushState(null, '', '/uk/')"> lang</label>
+           <footer><input id="far" aria-label="far"></footer>`,
+          [contextChange]
+        );
+
+        await tabFrom("#s1");
+        await tabFrom("#s2");
+        document.querySelector("[aria-label=popup]")?.remove();
+        await tabFrom("#s3");
+        history.replaceState(null, "", startUrl);
+        await clickOn("#next");
+        await clickOn("#modal");
+        document.querySelector("[aria-label=popup]")?.remove();
+        await clickOn("#lang");
+
+        await expect
+          .poll(() => findings(current), POLL)
+          .toStrictEqual([
+            "jump:context-change:review",
+            "lang:context-change:review",
+            "modal:context-change:review",
+            "next:context-change:review",
+            "pop:context-change:review",
+            "route:context-change:review",
+          ]);
+
+        const wcag = [...current.issues.values()]
+          .map((issue) => `${issue.el.id}:${issue.wcag}`)
+          .toSorted();
+
+        expect(wcag).toStrictEqual([
+          "jump:3.2.1",
+          "lang:3.2.2",
+          "modal:3.2.2",
+          "next:3.2.2",
+          "pop:3.2.1",
+          "route:3.2.1",
+        ]);
+      },
+      LONG
+    );
+
+    it(
+      "stays quiet on focus guards, delegation, popups and filters",
+      async () => {
+        const current = await run(
+          `<span id="s1" tabindex="-1"></span><span id="guard" data-radix-focus-guard tabindex="0" style="opacity: 0; position: fixed" onfocus="document.getElementById('inner').focus()"></span>
+           <div role="dialog" aria-label="panel"><button id="inner">inner</button></div>
+           <span id="s2" tabindex="-1"></span><div id="list" role="listbox" aria-label="fruits" tabindex="0" onfocus="document.getElementById('apple').focus()"><div id="apple" role="option" tabindex="-1" aria-selected="true">apple</div></div>
+           <span id="s3" tabindex="-1"></span><input id="combo" role="combobox" aria-expanded="false" aria-controls="combo-list" aria-label="city" onfocus="this.setAttribute('aria-expanded', 'true'); document.getElementById('combo-list').hidden = false">
+           <ul id="combo-list" role="listbox" aria-label="cities" hidden><li role="option">kyiv</li></ul>
+           <span id="s4" tabindex="-1"></span><a id="spy" href="#spy" onfocus="history.replaceState(null, '', '#section-2')">section</a>
+           <span id="s5" tabindex="-1"></span><button id="slow" onfocus="setTimeout(() => document.getElementById('far').focus(), 700)">slow</button>
+           <label><input id="filter" type="checkbox" onchange="history.pushState(null, '', '?only=open'); document.getElementById('rows').dataset.filter = String(this.checked)"> open only</label>
+           <ul id="rows"><li>one</li><li>two</li></ul>
+           <label><input id="reveal" type="checkbox" onchange="document.getElementById('other').hidden = !this.checked"> other</label>
+           <input id="other" aria-label="other" hidden>
+           <fieldset><legend>size</legend><label><input id="small" type="radio" name="size"> small</label><label><input id="large" type="radio" name="size"> large</label></fieldset>
+           <select id="pick" aria-label="sort" onchange="document.getElementById('far').focus()"><option>a</option><option>b</option></select>
+           <footer><input id="far" aria-label="far"></footer>`,
+          [contextChange]
+        );
+
+        await tabFrom("#s1");
+        await tabFrom("#s2");
+        await tabFrom("#s3");
+        await tabFrom("#s4");
+        await tabFrom("#s5");
+        await pause(400);
+        await clickOn("#filter");
+        await clickOn("#reveal");
+        await clickOn("#small");
+        await userEvent.keyboard("{ArrowDown}");
+        await pause(600);
+
+        const pick = element("#pick");
+
+        if (pick instanceof HTMLSelectElement) {
+          pick.value = "b";
+        }
+
+        pick.dispatchEvent(new Event("change", { bubbles: true }));
+        await pause(600);
+
         expect(findings(current)).toStrictEqual([]);
       },
       LONG
