@@ -307,11 +307,45 @@ const SAME_NAME: readonly EdgeCase[] = [
   },
 ];
 
+const TH_SCOPE: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<table><tr><th id="a" scope="column">Name</th></tr><tr><td>Ann</td></tr></table>',
+    name: "invalid scope",
+    why: "column is not a keyword",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table><tr><th id="a" scope="COL">Name</th></tr><tr><td>Ann</td></tr></table>',
+    name: "valid scope any case",
+    why: "keywords are ASCII case-insensitive",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<table><tr><td id="a" scope="row">Ann</td><td>1</td></tr></table>',
+    name: "scope on td",
+    why: "obsolete in HTML",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table><tr><th id="a" scope="">Name</th></tr><tr><td>Ann</td></tr></table>',
+    name: "empty scope",
+    why: "same as the default",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<table class="w-full caption-bottom text-sm"><thead class="[&_tr]:border-b"><tr class="border-b transition-colors"><th id="a" class="h-10 px-2 text-left align-middle font-medium" scope="col">Invoice</th></tr></thead><tbody><tr><td class="p-2 align-middle">INV001</td></tr></tbody></table>',
+    name: "shadcn table",
+    why: "valid scope",
+  },
+];
+
 describe("phase 2 review rules", () => {
   edgeSuite("review-2", {
     bypass: BYPASS,
     "heading-order": HEADING_ORDER,
     "link-purpose": LINK_PURPOSE,
     "same-name-links": SAME_NAME,
+    "th-scope": TH_SCOPE,
   });
 });

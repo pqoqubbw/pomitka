@@ -71,6 +71,7 @@ import { skipLink } from "./skip-link";
 import { target } from "./target";
 import { tdHeaders } from "./td-headers";
 import { textSpacing } from "./text-spacing";
+import { thScope } from "./th-scope";
 import { title } from "./title";
 import { toolbarName } from "./toolbar-name";
 import { unreachableScroller } from "./unreachable-scroller";
@@ -132,6 +133,7 @@ const RULES: readonly Rule[] = [
   list,
   dl,
   tdHeaders,
+  thScope,
   headerData,
   emptyHeading,
   headingOrder,

@@ -15,6 +15,7 @@ const QUIET = new Set([
   "heading-order",
   "link-purpose",
   "same-name-links",
+  "th-scope",
 ]);
 
 const QUIET_RULES = RULES.filter((rule) => QUIET.has(rule.meta.id));
