@@ -118,7 +118,7 @@ const load = async (page: Page): Promise<Measured[]> => {
       }
 
       if ("result" in state) {
-        return state.result as Measured[];
+        return structuredClone(state.result) as Measured[];
       }
 
       if (performance.now() - started > WAIT_MS) {

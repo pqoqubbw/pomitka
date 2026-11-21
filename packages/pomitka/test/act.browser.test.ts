@@ -100,7 +100,9 @@ const load = async (testcase: Case, level: string): Promise<Found[]> => {
       }
 
       if ("result" in state) {
-        const result = state.result as { issues: Found[] };
+        const result = structuredClone(state.result) as {
+          issues: Found[];
+        };
 
         return result.issues;
       }
