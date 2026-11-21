@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { keyActivation } from "../src/rules/key-activation";
+import { unfocusableControl } from "../src/rules/unfocusable-control";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer } from "./helpers";
@@ -145,6 +146,75 @@ describe("keyboard contracts", () => {
         }
 
         await press("#good", [" "]);
+
+        await expect
+          .poll(() => mismatches(current, "aa"), POLL)
+          .toStrictEqual([]);
+
+        expect([...current.issues.values()]).toStrictEqual([]);
+      },
+      LONG
+    );
+  });
+
+  describe("unfocusable control", () => {
+    it(
+      "reviews clickable elements the keyboard cannot reach",
+      async () => {
+        const current = await run(
+          `<section>
+          <div id="out"></div>
+          <div id="role" role="button" onclick="${ADD}" data-expect="unfocusable-control:review">add</div>
+          <span id="plain" style="cursor: pointer" onclick="${ADD}" data-expect="unfocusable-control:review">plain</span>
+          <div id="outer" style="cursor: pointer" onclick="${ADD}" data-expect="unfocusable-control:review"><span id="inner">inner text</span></div>
+        </section>`,
+          [unfocusableControl]
+        );
+
+        for (const id of ["#role", "#plain", "#inner"]) {
+          await click(id);
+        }
+
+        await expect
+          .poll(() => mismatches(current, "aa"), POLL)
+          .toStrictEqual([]);
+      },
+      LONG
+    );
+
+    it(
+      "stays quiet on cards, labels, backdrops, focus helpers and dismissals",
+      async () => {
+        const current = await run(
+          `<section>
+          <div id="out"></div>
+          <div id="card" style="cursor: pointer" onclick="${ADD}"><a href="#post">post title</a><p id="card-text">summary</p></div>
+          <input id="agree" type="checkbox"><label id="label" for="agree" style="cursor: pointer">agree</label>
+          <div id="field-label" style="cursor: pointer" onclick="document.getElementById('field').focus()">email</div><input id="field" aria-label="email">
+          <div id="noop" role="button">noop</div>
+          <div id="focusable" role="button" tabindex="0" onclick="${ADD}">focusable</div>
+          <div id="self" style="cursor: pointer" onclick="this.textContent = 'less'">more</div>
+          <div id="option-box" role="listbox" aria-label="fruit"><div id="option" role="option" aria-selected="false" style="cursor: pointer" onclick="this.setAttribute('aria-selected', 'true')">apple</div></div>
+          <div id="menu" role="menu" aria-label="actions" hidden><div role="menuitem" tabindex="-1">copy</div></div>
+          <div id="away" style="cursor: pointer" onclick="document.getElementById('menu').remove()">elsewhere</div>
+          <div id="backdrop" style="cursor: pointer; position: fixed; inset: 0; z-index: 5" onclick="this.remove(); ${ADD}"></div>
+        </section>`,
+          [unfocusableControl]
+        );
+
+        for (const id of [
+          "#backdrop",
+          "#card-text",
+          "#label",
+          "#field-label",
+          "#noop",
+          "#focusable",
+          "#self",
+          "#option",
+          "#away",
+        ]) {
+          await click(id);
+        }
 
         await expect
           .poll(() => mismatches(current, "aa"), POLL)

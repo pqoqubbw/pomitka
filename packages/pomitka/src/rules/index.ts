@@ -90,6 +90,7 @@ import { textSpacing } from "./text-spacing";
 import { thScope } from "./th-scope";
 import { title } from "./title";
 import { toolbarName } from "./toolbar-name";
+import { unfocusableControl } from "./unfocusable-control";
 import { unreachableScroller } from "./unreachable-scroller";
 import { videoCaptions } from "./video-captions";
 import { viewportFont } from "./viewport-font";
@@ -130,6 +131,7 @@ const RULES: readonly Rule[] = [
   focusNavigation,
   keyboardTrap,
   keyActivation,
+  unfocusableControl,
   hoverContent,
   characterShortcuts,
   pointerCancel,
