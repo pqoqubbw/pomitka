@@ -30,6 +30,7 @@ type Shown = {
   exit: Point | null;
   onPath: boolean;
   reached: boolean;
+  arriving: boolean;
   input: boolean;
   hiddenAt: number;
 };
@@ -49,6 +50,8 @@ const DISMISS_MS = 600;
 const CONFIRM_MS = 250;
 
 const REACH_MS = 1000;
+
+const DWELL_MS = 300;
 
 const PATH_SLACK = 8;
 
@@ -462,6 +465,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     pending.delete(node);
 
     shown.set(content, {
+      arriving: false,
       box: boxOf(content),
       content,
       exit: null,
@@ -583,6 +587,13 @@ const watch = (ctx: LiveContext): (() => void) => {
     schedule();
   };
 
+  const arrive = ctx.guard((item: Shown): void => {
+    if (shown.has(item.content) && isShowing(item.content)) {
+      item.reached = true;
+      pass(item, "hoverable");
+    }
+  });
+
   const follow = (item: Shown, point: Point): void => {
     if (item.via !== "pointer" || item.reached) {
       return;
@@ -599,9 +610,17 @@ const watch = (ctx: LiveContext): (() => void) => {
     item.exit ??= lastOnTrigger ?? point;
     item.onPath &&= onPath(point, item.exit, item.box);
 
-    if (item.onPath && inside(point, item.box) && isShowing(item.content)) {
-      item.reached = true;
-      pass(item, "hoverable");
+    if (
+      item.onPath &&
+      !item.arriving &&
+      inside(point, item.box) &&
+      isShowing(item.content)
+    ) {
+      item.arriving = true;
+
+      ctx.win.setTimeout(() => {
+        arrive(item);
+      }, DWELL_MS);
     }
   };
 

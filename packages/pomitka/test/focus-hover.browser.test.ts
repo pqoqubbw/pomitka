@@ -46,14 +46,29 @@ const tooltipFor = (
     escape?: boolean;
     role?: string;
     autoHide?: number;
+    fade?: number;
   }
 ): void => {
   let tip: HTMLElement | null = null;
   let timer = 0;
 
   const close = (): void => {
-    tip?.remove();
+    const closing = tip;
+
     tip = null;
+
+    if (closing && options.fade !== undefined) {
+      closing.style.transition = `opacity ${options.fade}ms`;
+      closing.style.opacity = "0";
+
+      setTimeout(() => {
+        closing.remove();
+      }, options.fade);
+
+      return;
+    }
+
+    closing?.remove();
   };
 
   const open = (): void => {
@@ -141,6 +156,19 @@ describe("live hover content check", () => {
     await userEvent.hover(element("#trigger"));
     await pause(200);
 
+    await userEvent.hover(element("#landing"));
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:certain:hoverable"]);
+  });
+
+  it("flags a tooltip that fades out while the pointer moves onto it", async () => {
+    const current = await run(`${PAGE}${TRIGGER}${LANDING}`);
+
+    tooltipFor(element("#trigger"), { fade: 250 });
+    await userEvent.hover(element("#trigger"));
+    await pause(200);
     await userEvent.hover(element("#landing"));
 
     await expect
