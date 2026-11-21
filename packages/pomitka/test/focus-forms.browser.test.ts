@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { errorIdentification } from "../src/rules/error-identification";
+import { redundantEntry } from "../src/rules/redundant-entry";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer } from "./helpers";
@@ -137,6 +138,25 @@ const send = async (ids: readonly string[]): Promise<void> => {
   }
 };
 
+const wizard = (root: HTMLElement, steps: readonly string[]): void => {
+  let index = 0;
+
+  const show = (): void => {
+    root.innerHTML = `${steps[index]}${index < steps.length - 1 ? '<button type="button" class="next">next</button>' : ""}`;
+
+    root.querySelector(".next")?.addEventListener("click", () => {
+      index += 1;
+      show();
+    });
+  };
+
+  show();
+};
+
+const type = async (selector: string, text: string): Promise<void> => {
+  await userEvent.type(element(selector), text);
+};
+
 describe("live form error checks", () => {
   beforeEach(async () => {
     await parkPointer();
@@ -234,6 +254,99 @@ describe("live form error checks", () => {
       await expect
         .poll(() => mismatches(current, "aa"), POLL)
         .toStrictEqual([]);
+    },
+    LONG
+  );
+});
+
+describe("live redundant entry checks", () => {
+  beforeEach(async () => {
+    await parkPointer();
+  });
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it(
+    "reviews steps that ask again for what was typed before",
+    async () => {
+      document.body.innerHTML = '<section><div id="a"></div></section>';
+
+      wizard(element("#a"), [
+        '<label for="a-name">full name</label><input id="a-name" autocomplete="name"><label for="a-email">email</label><input id="a-email" name="email" type="email"><label for="a-street">street address</label><input id="a-street" autocomplete="shipping street-address">',
+        '<label for="a-bill">street address</label><input id="a-bill" autocomplete="billing street-address" data-expect="redundant-entry:review"><input name="email" aria-label="email" data-expect="redundant-entry:review"><label for="a-phone">phone</label><input id="a-phone" type="tel">',
+      ]);
+
+      engine = await audit("aa", [redundantEntry]);
+
+      await type("#a-name", "ada lovelace");
+      await type("#a-email", "ada@example.com");
+      await type("#a-street", "12 main st");
+      await userEvent.click(element("#a .next"));
+      await pause(ACTION_MS);
+
+      await expect
+        .poll(() => engine && mismatches(engine, "aa"), POLL)
+        .toStrictEqual([]);
+    },
+    LONG
+  );
+
+  it(
+    "stays quiet with same-as options, secrets, prefills, summaries and visible steps",
+    async () => {
+      document.body.innerHTML = `<section>
+        <div id="b"></div><div id="c"></div><div id="d"></div><div id="e"></div>
+        <div><div id="f-one"><label for="f-email">email</label><input id="f-email" type="email"></div><div id="f-two"></div><button type="button" id="f-next" onclick="document.getElementById('f-two').innerHTML = '<label for=f-again>email</label><input id=f-again type=email>'">next</button></div>
+      </section>`;
+
+      wizard(element("#b"), [
+        '<label for="b-street">street address</label><input id="b-street" autocomplete="shipping street-address">',
+        '<label><input type="checkbox"> billing address same as shipping</label><label for="b-bill">street address</label><input id="b-bill" autocomplete="billing street-address">',
+      ]);
+
+      wizard(element("#c"), [
+        '<label for="c-pass">password</label><input id="c-pass" type="password"><label for="c-user">username</label><input id="c-user" autocomplete="username">',
+        '<label for="c-confirm">confirm password</label><input id="c-confirm"><label for="c-username">confirm username</label><input id="c-username" autocomplete="username">',
+      ]);
+
+      wizard(element("#d"), [
+        '<label for="d-email">email</label><input id="d-email" type="email">',
+        '<label for="d-again">email</label><input id="d-again" type="email" value="ada@example.com">',
+      ]);
+
+      wizard(element("#e"), [
+        '<label for="e-street">street address</label><input id="e-street" autocomplete="shipping street-address">',
+        '<p>shipping to 12 main st</p><label for="e-bill">street address</label><input id="e-bill" autocomplete="billing street-address">',
+      ]);
+
+      engine = await audit("aa", [redundantEntry]);
+
+      await type("#b-street", "12 main st");
+      await userEvent.click(element("#b .next"));
+      await pause(ACTION_MS);
+      await type("#c-pass", "hunter22");
+      await type("#c-user", "ada");
+      await userEvent.click(element("#c .next"));
+      await pause(ACTION_MS);
+      await type("#d-email", "ada@example.com");
+      await userEvent.click(element("#d .next"));
+      await pause(ACTION_MS);
+      await type("#e-street", "12 main st");
+      await userEvent.click(element("#e .next"));
+      await pause(ACTION_MS);
+      await type("#f-email", "ada@example.com");
+      await userEvent.click(element("#f-next"));
+      await pause(ACTION_MS);
+
+      await expect
+        .poll(() => engine && mismatches(engine, "aa"), POLL)
+        .toStrictEqual([]);
+
+      expect(engine.issues.size).toBe(0);
     },
     LONG
   );

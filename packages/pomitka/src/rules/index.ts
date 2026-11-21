@@ -83,6 +83,7 @@ import { placeholderLabel } from "./placeholder-label";
 import { pointerCancel } from "./pointer-cancel";
 import { positiveTabindex } from "./positive-tabindex";
 import { reducedMotion } from "./reduced-motion";
+import { redundantEntry } from "./redundant-entry";
 import { reflow } from "./reflow";
 import { requiredMarker } from "./required-marker";
 import { requiredParent } from "./required-parent";
@@ -131,6 +132,7 @@ const RULES: readonly Rule[] = [
   placeholderLabel,
   invalidMessage,
   errorIdentification,
+  redundantEntry,
   requiredMarker,
   target,
   dragging,
