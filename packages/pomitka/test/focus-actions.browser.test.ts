@@ -139,6 +139,7 @@ describe("live action checks", () => {
           <input id="range" type="range" aria-label="volume" onpointerdown="this.value = 80">
           <div id="drag" draggable="true" onpointerdown="this.dataset.held = 'yes'">drag me</div>
           <form action="/form"><button id="submit">submit</button></form>
+          <button id="synthetic" onpointerdown="window.open('/synthetic')">synthetic</button>
         </section>`,
           [pointerCancel]
         );
@@ -153,13 +154,19 @@ describe("live action checks", () => {
           "#submit",
         ]);
 
+        element("#synthetic").dispatchEvent(
+          new PointerEvent("pointerdown", { bubbles: true, isPrimary: true })
+        );
+
+        await pause(ACTION_MS);
+
         await expect
           .poll(() => mismatches(current, "aa"), POLL)
           .toStrictEqual([]);
 
         expect(attempts).toContain("/clicked.html");
         expect(attempts).toContain("/form");
-        expect(opened).toStrictEqual(["/up"]);
+        expect(opened).toStrictEqual(["/up", "/synthetic"]);
       },
       LONG
     );
@@ -183,11 +190,16 @@ describe("live action checks", () => {
           </div>
           <div role="tabpanel" id="panel-a" aria-labelledby="tab-a">panel a</div>
           <div role="tabpanel" id="panel-b" aria-labelledby="tab-b" hidden>panel b</div>
+          <div role="tablist" aria-label="split views">
+            <button role="tab" id="tab-c" aria-selected="false" aria-controls="panel-c panel-d" onclick="document.getElementById('panel-c').hidden = false" data-expect="aria-state-sync:review">c</button>
+          </div>
+          <div role="tabpanel" id="panel-c" aria-labelledby="tab-c" hidden>panel c</div>
+          <div role="tabpanel" id="panel-d" aria-labelledby="tab-c">panel d</div>
         </section>`,
           [ariaStateSync]
         );
 
-        await clickAll(["#open", "#close", "#two", "#tab-b"]);
+        await clickAll(["#open", "#close", "#two", "#tab-b", "#tab-c"]);
 
         await expect
           .poll(() => mismatches(current, "aa"), POLL)
@@ -204,6 +216,7 @@ describe("live action checks", () => {
           <button id="bold" aria-pressed="false" onclick="this.classList.toggle('is-active')" data-expect="aria-state-sync:review">bold</button>
           <div id="check" style="width: 20px; height: 20px" role="checkbox" tabindex="0" aria-checked="false" aria-label="agree" onclick="this.dataset.state = this.dataset.state === 'checked' ? 'unchecked' : 'checked'" data-state="unchecked" data-expect="aria-state-sync:review"></div>
           <div id="slide" role="slider" tabindex="0" aria-label="items" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5" aria-valuetext="5 items" onkeydown="if (event.key === 'ArrowRight') this.setAttribute('aria-valuetext', '6 items')" data-expect="aria-state-sync:review">5</div>
+          <div id="page" role="slider" tabindex="0" aria-label="pages" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="50 pages" onkeydown="if (event.key === 'PageDown') this.setAttribute('aria-valuetext', '40 pages')" data-expect="aria-state-sync:review">50</div>
         </section>`,
           [ariaStateSync]
         );
@@ -211,6 +224,9 @@ describe("live action checks", () => {
         await clickAll(["#bold", "#check"]);
         element("#slide").focus();
         await userEvent.keyboard("{ArrowRight}");
+        await pause(ACTION_MS);
+        element("#page").focus();
+        await userEvent.keyboard("{PageDown}");
         await pause(ACTION_MS);
 
         await expect

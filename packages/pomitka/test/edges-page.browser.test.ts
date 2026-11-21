@@ -116,6 +116,12 @@ const LANG_STATES: readonly LangState[] = [
     value: "123",
     why: "BCP 47: primary subtag must be letters",
   },
+  {
+    outcome: "review",
+    slug: "unknown-three",
+    value: "zzz",
+    why: "a well-formed three-letter code pomitka's registry copy does not list may be newer than the copy",
+  },
 ];
 
 const LANG_ELEMENT: readonly EdgeCase[] = [
