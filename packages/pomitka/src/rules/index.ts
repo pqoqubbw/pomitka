@@ -94,6 +94,7 @@ import { target } from "./target";
 import { tdHeaders } from "./td-headers";
 import { textSpacing } from "./text-spacing";
 import { thScope } from "./th-scope";
+import { timedRedirect } from "./timed-redirect";
 import { title } from "./title";
 import { toolbarName } from "./toolbar-name";
 import { unfocusableControl } from "./unfocusable-control";
@@ -199,6 +200,7 @@ const RULES: readonly Rule[] = [
   justifiedText,
   orientationLock,
   metaRefresh,
+  timedRedirect,
   marquee,
   flashes,
   reducedMotion,

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { routeTitle } from "../src/rules/route-title";
+import { timedRedirect } from "../src/rules/timed-redirect";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, parkPointer } from "./helpers";
@@ -27,7 +28,10 @@ const element = (selector: string): HTMLElement => {
 
 const findings = (engine: Engine): string[] =>
   [...engine.issues.values()]
-    .map((issue) => `${issue.el.id}:${issue.rule}:${issue.tier}`)
+    .map(
+      (issue) =>
+        `${issue.el.id || issue.el.localName}:${issue.rule}:${issue.tier}`
+    )
     .toSorted();
 
 const startUrl = location.href;
@@ -35,6 +39,21 @@ const startTitle = document.title;
 
 const ROUTE = (url: string, heading: string, title = ""): string =>
   `history.pushState(null, '', '${url}'); document.getElementById('heading').textContent = '${heading}';${title}`;
+
+const timers: number[] = [];
+
+const later = (ms: number, task: () => void): void => {
+  timers.push(window.setTimeout(task, ms));
+};
+
+const attempts: string[] = [];
+
+const guard = (event: NavigateEvent): void => {
+  if (!event.destination.sameDocument) {
+    attempts.push(new URL(event.destination.url).pathname);
+    event.preventDefault();
+  }
+};
 
 let engine: Engine | null = null;
 
@@ -53,9 +72,19 @@ const clickOn = async (selector: string, ms = 1800): Promise<void> => {
 describe("live timing and route checks", () => {
   beforeEach(async () => {
     await parkPointer();
+    window.navigation.addEventListener("navigate", guard);
   });
 
   afterEach(() => {
+    for (const id of timers) {
+      clearTimeout(id);
+      clearInterval(id);
+    }
+
+    timers.length = 0;
+    attempts.length = 0;
+    window.navigation.removeEventListener("navigate", guard);
+    document.head.querySelector("style[data-test]")?.remove();
     engine?.stop();
     engine = null;
     document.body.replaceChildren();
@@ -111,6 +140,90 @@ describe("live timing and route checks", () => {
           await clickOn(id);
         }
 
+        expect(findings(current)).toStrictEqual([]);
+      },
+      LONG
+    );
+  });
+
+  describe("timed redirect", () => {
+    it(
+      "asks about a script that moves the page on by itself",
+      async () => {
+        performance.clearResourceTimings();
+
+        const current = await run("<p>your session ends soon</p>", [
+          timedRedirect,
+        ]);
+
+        later(1500, () => {
+          location.href = "/expired";
+        });
+
+        await pause(2000);
+
+        await expect
+          .poll(() => findings(current), POLL)
+          .toStrictEqual(["html:timed-redirect:review"]);
+
+        expect(attempts).toStrictEqual(["/expired"]);
+      },
+      LONG
+    );
+
+    it(
+      "asks about a client route that changes by itself",
+      async () => {
+        performance.clearResourceTimings();
+
+        const current = await run("<p>step one</p>", [timedRedirect]);
+
+        later(1500, () => {
+          history.pushState(null, "", "/step-two");
+        });
+
+        await expect
+          .poll(() => findings(current), POLL)
+          .toStrictEqual(["html:timed-redirect:review"]);
+      },
+      LONG
+    );
+
+    it(
+      "stays quiet after a click, a response, a hash or a filter",
+      async () => {
+        performance.clearResourceTimings();
+
+        const current = await run(
+          `<button id="save" onclick="setTimeout(() => { location.href = '/saved' }, 600)">save</button>`,
+          [timedRedirect]
+        );
+
+        later(1200, () => {
+          void fetch(location.href).then(() => {
+            location.href = "/after-fetch";
+
+            return null;
+          });
+        });
+
+        later(1400, () => {
+          location.hash = "#later";
+        });
+
+        later(1600, () => {
+          history.pushState(null, "", "?page=2");
+        });
+
+        later(1800, () => {
+          history.replaceState(null, "", location.pathname);
+        });
+
+        await pause(2600);
+        await userEvent.click(element("#save"));
+        await pause(1500);
+
+        expect(attempts).toStrictEqual(["/after-fetch", "/saved"]);
         expect(findings(current)).toStrictEqual([]);
       },
       LONG
