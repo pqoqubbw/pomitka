@@ -1,0 +1,363 @@
+import { describe, styleOf } from "../core/dom";
+import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { onAction } from "../live/action";
+import type { Action, ActionStart } from "../live/action";
+import { settle } from "../live/keyboard";
+import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+
+type Shown = "shown" | "hidden" | "unknown";
+
+type Look = {
+  signature: string;
+  value: string;
+  valuetext: string | null;
+  box: string;
+};
+
+type Snapshot = {
+  el: Element;
+  states: Map<string, string | null>;
+  controls: string[];
+  shown: Shown[];
+  look: Look;
+};
+
+const RULE_ID = "aria-state-sync";
+const SPLIT = /\s+/u;
+const ON_CLASS =
+  /(?:^|[-_])(?:active|selected|checked|pressed|on|toggled|open|expanded)$/iu;
+
+const STATES = [
+  "aria-expanded",
+  "aria-selected",
+  "aria-pressed",
+  "aria-checked",
+  "aria-valuenow",
+];
+
+const STATEFUL =
+  '[aria-expanded], [aria-selected], [aria-pressed], [aria-checked], [role~="slider"], [role~="spinbutton"]';
+
+const RANGE_KEYS = new Set([
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+]);
+
+const ACTIVATE_KEYS = new Set(["Enter", " "]);
+
+const TEXT_ENTRY =
+  'input:not([type="button"], [type="checkbox"], [type="radio"], [type="submit"], [type="reset"], [type="image"], [type="range"], [type="color"], [type="file"]), textarea, [contenteditable=""], [contenteditable="true"]';
+
+const NATIVE_STATE = 'input[type="checkbox"], input[type="radio"], option';
+
+const VISIBLE: CheckVisibilityOptions = {
+  checkVisibilityCSS: true,
+  contentVisibilityAuto: true,
+  visibilityProperty: true,
+};
+
+const OPAQUE: CheckVisibilityOptions = {
+  ...VISIBLE,
+  checkOpacity: true,
+  opacityProperty: true,
+};
+
+const roleOf = (el: Element): string =>
+  (attrOf(el, "role") ?? "").trim().split(SPLIT)[0] ?? "";
+
+const isRange = (el: Element): boolean =>
+  roleOf(el) === "slider" || roleOf(el) === "spinbutton";
+
+const shownOf = (el: Element | null): Shown => {
+  if (el === null || !el.isConnected) {
+    return "hidden";
+  }
+
+  if (styleOf(el).display === "contents") {
+    return "unknown";
+  }
+
+  if (!el.checkVisibility(VISIBLE)) {
+    return "hidden";
+  }
+
+  const rect = el.getBoundingClientRect();
+
+  return el.checkVisibility(OPAQUE) && rect.width > 0 && rect.height > 0
+    ? "shown"
+    : "unknown";
+};
+
+const signatureOf = (el: Element): string => {
+  const classes = [...el.classList].filter((name) => ON_CLASS.test(name));
+  const children = [...el.children].filter(
+    (child) => shownOf(child) === "shown"
+  ).length;
+
+  return [
+    attrOf(el, "data-state") ?? "",
+    attrOf(el, "data-checked") ?? "",
+    attrOf(el, "data-selected") ?? "",
+    attrOf(el, "data-active") ?? "",
+    attrOf(el, "data-on") ?? "",
+    classes.toSorted().join(" "),
+    String(children),
+  ].join("|");
+};
+
+const boxOf = (el: Element): string => {
+  const parent = parentOf(el);
+
+  if (!parent) {
+    return "";
+  }
+
+  const own = el.getBoundingClientRect();
+  const frame = parent.getBoundingClientRect();
+
+  return `${Math.round(own.left - frame.left)},${Math.round(own.top - frame.top)}`;
+};
+
+const lookOf = (el: Element): Look => ({
+  box: isRange(el) ? boxOf(el) : "",
+  signature: signatureOf(el),
+  value: el instanceof HTMLInputElement ? el.value : (el.textContent ?? ""),
+  valuetext: attrOf(el, "aria-valuetext"),
+});
+
+const controlsOf = (el: Element): string[] =>
+  (attrOf(el, "aria-controls") ?? "").trim().split(SPLIT).filter(Boolean);
+
+const snapshotOf = (el: Element, ctx: LiveContext): Snapshot => {
+  const controls = controlsOf(el);
+
+  return {
+    controls,
+    el,
+    look: lookOf(el),
+    shown: controls.map((id) => shownOf(ctx.byId(el, id))),
+    states: new Map(STATES.map((name) => [name, attrOf(el, name)])),
+  };
+};
+
+const subjectOf = (start: ActionStart): Element | null => {
+  const { target, type, key } = start.cause;
+
+  if (!target) {
+    return null;
+  }
+
+  const el = closestOf(target, STATEFUL);
+
+  if (!el || matchesOf(el, NATIVE_STATE)) {
+    return null;
+  }
+
+  if (type === "keydown") {
+    if (RANGE_KEYS.has(key)) {
+      return isRange(el) && el === target ? el : null;
+    }
+
+    if (!ACTIVATE_KEYS.has(key) || matchesOf(el, TEXT_ENTRY)) {
+      return null;
+    }
+  }
+
+  return type === "keydown" || type === "pointerdown" || type === "click"
+    ? el
+    : null;
+};
+
+const contradiction = (
+  state: string | null,
+  before: Shown,
+  after: Shown,
+  on: string
+): boolean =>
+  before !== "unknown" &&
+  after !== "unknown" &&
+  before !== after &&
+  ((after === "shown" && state !== on) || (after === "hidden" && state === on));
+
+const watch = (ctx: LiveContext): (() => void) => {
+  const pending = new Map<number, Snapshot>();
+
+  const judge = ctx.guard(async (snap: Snapshot): Promise<void> => {
+    const { el } = snap;
+    const targets = snap.controls.map((id) => ctx.byId(el, id));
+
+    await settle([
+      el,
+      ...targets.filter((node): node is Element => node !== null),
+    ]);
+
+    if (!el.isConnected || shownOf(el) !== "shown") {
+      return;
+    }
+
+    const now = (name: string): string | null => attrOf(el, name);
+    const kept = (name: string): boolean =>
+      snap.states.get(name) !== null && snap.states.get(name) === now(name);
+    const after = snap.controls.map((id) => {
+      const node = ctx.byId(el, id);
+
+      return node && (node === el || node.contains(el))
+        ? "unknown"
+        : shownOf(node);
+    });
+    const single = snap.controls.length === 1;
+    const role = roleOf(el);
+
+    const report = (
+      state: string,
+      tier: "certain" | "review",
+      reason?: string
+    ): void => {
+      ctx.report(el, RULE_ID, {
+        data: {
+          element: describe(el),
+          state,
+          value: String(now(state)),
+        },
+        rule: RULE_ID,
+        tier,
+        ...(reason === undefined ? {} : { reason }),
+      });
+    };
+
+    const flipped = (name: string, on: string): boolean =>
+      kept(name) &&
+      snap.controls.some((_, index) =>
+        contradiction(
+          now(name),
+          snap.shown[index] ?? "unknown",
+          after[index] ?? "unknown",
+          on
+        )
+      );
+
+    if (flipped("aria-expanded", "true")) {
+      report(
+        "aria-expanded",
+        single ? "certain" : "review",
+        single
+          ? undefined
+          : "one of several controlled elements changed. check which one this state describes"
+      );
+
+      return;
+    }
+
+    if (role === "tab" && flipped("aria-selected", "true")) {
+      report(
+        "aria-selected",
+        single ? "certain" : "review",
+        single
+          ? undefined
+          : "one of several controlled panels changed. check which one this tab selects"
+      );
+
+      return;
+    }
+
+    const look = lookOf(el);
+
+    if (isRange(el) && kept("aria-valuenow")) {
+      const moved =
+        look.valuetext !== snap.look.valuetext ||
+        (el instanceof HTMLInputElement && look.value !== snap.look.value) ||
+        (look.box !== "" && look.box !== snap.look.box);
+
+      if (moved) {
+        report(
+          "aria-valuenow",
+          "review",
+          "the value on screen changed but aria-valuenow did not"
+        );
+      }
+
+      return;
+    }
+
+    for (const name of ["aria-pressed", "aria-checked", "aria-selected"]) {
+      if (kept(name) && look.signature !== snap.look.signature) {
+        report(
+          name,
+          "review",
+          "the control looks different after the click but this state did not change"
+        );
+
+        return;
+      }
+    }
+  });
+
+  const stop = onAction(ctx.win, {
+    begin: ctx.guard((start: ActionStart): void => {
+      const el = subjectOf(start);
+
+      if (el && !ctx.isOwn(el)) {
+        pending.set(start.id, snapshotOf(el, ctx));
+      }
+    }),
+    end: ctx.guard((action: Action): void => {
+      const snap = pending.get(action.id);
+
+      pending.delete(action.id);
+
+      if (snap && !action.noisy && !action.routed) {
+        judge(snap);
+      }
+    }),
+    isOwn: ctx.isOwn,
+  });
+
+  return () => {
+    stop();
+    pending.clear();
+  };
+};
+
+const headline = (issue: Issue): string =>
+  `${issue.data?.state} on ${issue.data?.element} stays "${issue.data?.value}" after it changed what it controls`;
+
+const value = (issue: Issue): string => `stale ${issue.data?.state}`;
+
+const fix = (issue: Issue): Fix => ({
+  text: `update ${issue.data?.state} in the same handler that shows, hides or changes the content, so screen readers hear the new state`,
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["element", String(issue.data?.element)],
+    ["attribute", String(issue.data?.state)],
+    ["still", String(issue.data?.value)],
+  ],
+});
+
+const ariaStateSync: Rule = {
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "aria",
+    help: "the control changed what it shows but its aria state did not. screen readers keep announcing the old state, so people cannot tell what happened.",
+    id: RULE_ID,
+    label: "stale state",
+    level: "a",
+    title: "aria state not updated",
+    wcag: "4.1.2",
+  },
+  scope: "live",
+  value,
+  watch,
+};
+
+export { ariaStateSync };

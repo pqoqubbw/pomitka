@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { ariaStateSync } from "../src/rules/aria-state-sync";
 import { pointerCancel } from "../src/rules/pointer-cancel";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
@@ -136,6 +137,122 @@ describe("pointer cancel", () => {
       expect(attempts).toContain("/clicked.html");
       expect(attempts).toContain("/form");
       expect(opened).toStrictEqual(["/up"]);
+    },
+    LONG
+  );
+});
+
+const TOGGLE =
+  "const panel = document.getElementById(this.getAttribute('aria-controls')); panel.hidden = !panel.hidden;";
+
+const TOGGLE_BOTH = `${TOGGLE} this.setAttribute('aria-expanded', String(!panel.hidden));`;
+
+const SELECT_TAB =
+  "for (const tab of this.parentElement.children) { document.getElementById(tab.getAttribute('aria-controls')).hidden = tab !== this; }";
+
+describe("aria state sync", () => {
+  it(
+    "flags expanded and selected states that miss a panel change",
+    async () => {
+      const current = await run(
+        `<section>
+          <button id="open" aria-expanded="false" aria-controls="p-open" onclick="${TOGGLE}" data-expect="aria-state-sync:certain">open</button>
+          <div id="p-open" hidden>details</div>
+          <button id="close" aria-expanded="true" aria-controls="p-close" onclick="${TOGGLE}" data-expect="aria-state-sync:certain">close</button>
+          <div id="p-close">details</div>
+          <button id="two" aria-expanded="false" aria-controls="p-two p-other" onclick="document.getElementById('p-two').hidden = false" data-expect="aria-state-sync:review">two</button>
+          <div id="p-two" hidden>first</div><div id="p-other">second</div>
+          <div role="tablist" aria-label="views">
+            <button role="tab" id="tab-a" aria-selected="true" aria-controls="panel-a" onclick="${SELECT_TAB}">a</button>
+            <button role="tab" id="tab-b" aria-selected="false" aria-controls="panel-b" onclick="${SELECT_TAB}" data-expect="aria-state-sync:certain">b</button>
+          </div>
+          <div role="tabpanel" id="panel-a" aria-labelledby="tab-a">panel a</div>
+          <div role="tabpanel" id="panel-b" aria-labelledby="tab-b" hidden>panel b</div>
+        </section>`,
+        [ariaStateSync]
+      );
+
+      await clickAll(["#open", "#close", "#two", "#tab-b"]);
+      await settledTo(current);
+    },
+    LONG
+  );
+
+  it(
+    "reviews pressed, checked and range states that miss a visible change",
+    async () => {
+      const current = await run(
+        `<section>
+          <button id="bold" aria-pressed="false" onclick="this.classList.toggle('is-active')" data-expect="aria-state-sync:review">bold</button>
+          <div id="check" style="width: 20px; height: 20px" role="checkbox" tabindex="0" aria-checked="false" aria-label="agree" onclick="this.dataset.state = this.dataset.state === 'checked' ? 'unchecked' : 'checked'" data-state="unchecked" data-expect="aria-state-sync:review"></div>
+          <div id="slide" role="slider" tabindex="0" aria-label="items" aria-valuemin="0" aria-valuemax="10" aria-valuenow="5" aria-valuetext="5 items" onkeydown="if (event.key === 'ArrowRight') this.setAttribute('aria-valuetext', '6 items')" data-expect="aria-state-sync:review">5</div>
+        </section>`,
+        [ariaStateSync]
+      );
+
+      await clickAll(["#bold", "#check"]);
+      element("#slide").focus();
+      await userEvent.keyboard("{ArrowRight}");
+      await pause(ACTION_MS);
+      await settledTo(current);
+    },
+    LONG
+  );
+
+  it(
+    "stays quiet on widgets that keep their state in step",
+    async () => {
+      addStyle(`
+        @keyframes fold { from { opacity: 1 } to { opacity: 0 } }
+        #p-anim[data-state="closed"] { animation: fold 200ms linear forwards; }
+        #p-zero { height: 0; overflow: hidden; }
+        #p-zero.open { height: auto; }
+      `);
+
+      const current = await run(
+        `<section>
+          <button id="good" aria-expanded="false" aria-controls="p-good" onclick="${TOGGLE_BOTH}">good</button>
+          <div id="p-good" hidden>details</div>
+          <button id="late" aria-expanded="false" aria-controls="p-late" onclick="${TOGGLE} setTimeout(() => this.setAttribute('aria-expanded', String(!panel.hidden)), 150)">late</button>
+          <div id="p-late" hidden>details</div>
+          <button id="mount" aria-expanded="false" aria-controls="p-mount" onclick="const open = this.getAttribute('aria-expanded') === 'true'; this.setAttribute('aria-expanded', String(!open)); if (open) { document.getElementById('p-mount').remove(); } else { const p = document.createElement('div'); p.id = 'p-mount'; p.textContent = 'mounted'; this.after(p); }">mount</button>
+          <button id="anim" aria-expanded="true" aria-controls="p-anim" onclick="const p = document.getElementById('p-anim'); this.setAttribute('aria-expanded', 'false'); p.dataset.state = 'closed'; p.addEventListener('animationend', () => { p.hidden = true; }, { once: true })">anim</button>
+          <div id="p-anim" data-state="open">animated</div>
+          <button id="swap" aria-expanded="false" aria-controls="p-swap" onclick="document.getElementById('p-swap').textContent = 'other'">swap</button>
+          <div id="p-swap">content</div>
+          <button id="zero" aria-expanded="false" aria-controls="p-zero" onclick="document.getElementById('p-zero').classList.toggle('open')">zero</button>
+          <div id="p-zero">collapsed</div>
+          <div id="p-inside"><button id="inside" aria-expanded="true" aria-controls="p-inside" onclick="document.getElementById('p-inside').hidden = true">close all</button></div>
+          <button id="toggle" aria-pressed="false" onclick="const on = this.getAttribute('aria-pressed') === 'true'; this.setAttribute('aria-pressed', String(!on)); this.dataset.state = on ? 'off' : 'on'" data-state="off">italic</button>
+          <div id="switch" style="width: 20px; height: 20px" role="switch" tabindex="0" aria-checked="false" aria-label="wifi" data-state="unchecked" onclick="const on = this.getAttribute('aria-checked') === 'true'; this.setAttribute('aria-checked', String(!on)); this.dataset.state = on ? 'unchecked' : 'checked'"></div>
+          <input id="native" type="checkbox" aria-label="native">
+          <div role="tablist" aria-label="views">
+            <button role="tab" id="tab-c" aria-selected="true" aria-controls="panel-c" onclick="for (const tab of this.parentElement.children) { tab.setAttribute('aria-selected', String(tab === this)); } ${SELECT_TAB}">c</button>
+            <button role="tab" id="tab-d" aria-selected="false" aria-controls="panel-d" onclick="for (const tab of this.parentElement.children) { tab.setAttribute('aria-selected', String(tab === this)); } ${SELECT_TAB}">d</button>
+          </div>
+          <div role="tabpanel" id="panel-c" aria-labelledby="tab-c">panel c</div>
+          <div role="tabpanel" id="panel-d" aria-labelledby="tab-d" hidden>panel d</div>
+        </section>`,
+        [ariaStateSync]
+      );
+
+      await clickAll([
+        "#good",
+        "#good",
+        "#late",
+        "#mount",
+        "#mount",
+        "#anim",
+        "#swap",
+        "#zero",
+        "#inside",
+        "#toggle",
+        "#switch",
+        "#native",
+        "#tab-d",
+        "#tab-c",
+      ]);
+      await settledTo(current);
     },
     LONG
   );

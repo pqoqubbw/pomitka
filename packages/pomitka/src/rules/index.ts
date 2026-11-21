@@ -12,6 +12,7 @@ import { ariaProhibited } from "./aria-prohibited";
 import { ariaRange } from "./aria-range";
 import { ariaRef } from "./aria-ref";
 import { ariaRequired } from "./aria-required";
+import { ariaStateSync } from "./aria-state-sync";
 import { ariaValue } from "./aria-value";
 import { autocomplete } from "./autocomplete";
 import { autocompleteMissing } from "./autocomplete-missing";
@@ -145,6 +146,7 @@ const RULES: readonly Rule[] = [
   ariaActivedescendant,
   ariaRef,
   ariaKeyshortcuts,
+  ariaStateSync,
   requiredParent,
   ariaChildren,
   bodyHidden,
