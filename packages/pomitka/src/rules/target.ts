@@ -550,29 +550,47 @@ const inlineText = (el: Element, blocks: Map<Element, number>): number => {
   return found;
 };
 
-const UA_SIZES = new WeakMap<Document, Map<string, string>>();
+const UA_PROBES = new WeakMap<Document, Map<string, string>>();
 
 const hasLayout = (el: Element): el is HTMLElement => "offsetWidth" in el;
 
 const sizeOf = (el: Element): string =>
   hasLayout(el) ? `${el.offsetWidth}x${el.offsetHeight}` : "";
 
-const defaultSize = (el: HTMLInputElement, fontSize: string): string => {
+const faceOf = (el: Element): string => {
+  const style = getComputedStyle(el);
+
+  return [
+    style.borderTopStyle,
+    style.borderTopWidth,
+    style.borderTopLeftRadius,
+    style.paddingTop,
+    style.paddingLeft,
+    style.backgroundColor,
+  ].join(" ");
+};
+
+const probe = (
+  el: Element,
+  fontSize: string,
+  read: (control: Element) => string
+): string => {
   const doc = el.ownerDocument;
-  const sizes = UA_SIZES.get(doc) ?? new Map<string, string>();
-  const key = `${el.type}:${fontSize}`;
-  const known = sizes.get(key);
+  const known = UA_PROBES.get(doc) ?? new Map<string, string>();
+  const type = attrOf(el, "type") ?? "";
+  const key = `${read === sizeOf}:${el.localName}:${type}:${fontSize}`;
+  const cached = known.get(key);
 
-  UA_SIZES.set(doc, sizes);
+  UA_PROBES.set(doc, known);
 
-  if (known !== undefined) {
-    return known;
+  if (cached !== undefined) {
+    return cached;
   }
 
   const holder = DOC.createElement(doc, "pomitka-probe");
-  const control = DOC.createElement(doc, "input");
+  const control = DOC.createElement(doc, el.localName);
 
-  control.setAttribute("type", el.type);
+  control.setAttribute("type", type);
 
   if (hasLayout(control)) {
     control.style.fontSize = fontSize;
@@ -581,12 +599,12 @@ const defaultSize = (el: HTMLInputElement, fontSize: string): string => {
   holder.attachShadow({ mode: "open" }).append(control);
   DOC.documentElement(doc).append(holder);
 
-  const size = sizeOf(control);
+  const value = read(control);
 
   holder.remove();
-  sizes.set(key, size);
+  known.set(key, value);
 
-  return size;
+  return value;
 };
 
 const nativeDefault = (t: Entry): boolean => {
@@ -612,57 +630,10 @@ const nativeDefault = (t: Entry): boolean => {
     return false;
   }
 
-  return sizeOf(t.el) === defaultSize(t.el, style.fontSize);
+  return sizeOf(t.el) === probe(t.el, style.fontSize, sizeOf);
 };
 
 const NATIVE_BORDERS = new Set(["outset", "inset", "groove", "ridge"]);
-
-const UA_FACES = new WeakMap<Document, Map<string, string>>();
-
-const faceOf = (style: CSSStyleDeclaration): string =>
-  [
-    style.borderTopStyle,
-    style.borderTopWidth,
-    style.borderTopLeftRadius,
-    style.paddingTop,
-    style.paddingLeft,
-    style.backgroundColor,
-  ].join(" ");
-
-const defaultFace = (el: Element, fontSize: string): string => {
-  const doc = el.ownerDocument;
-  const faces = UA_FACES.get(doc) ?? new Map<string, string>();
-  const type = attrOf(el, "type") ?? "";
-  const key = `${el.localName}:${type}:${fontSize}`;
-  const known = faces.get(key);
-
-  UA_FACES.set(doc, faces);
-
-  if (known !== undefined) {
-    return known;
-  }
-
-  const holder = DOC.createElement(doc, "pomitka-probe");
-  const control = DOC.createElement(doc, el.localName);
-
-  if (type !== "") {
-    control.setAttribute("type", type);
-  }
-
-  if (hasLayout(control)) {
-    control.style.fontSize = fontSize;
-  }
-
-  holder.attachShadow({ mode: "open" }).append(control);
-  DOC.documentElement(doc).append(holder);
-
-  const face = faceOf(getComputedStyle(control));
-
-  holder.remove();
-  faces.set(key, face);
-
-  return face;
-};
 
 const looksUnstyled = (el: Element): boolean => {
   const style = getComputedStyle(el);
@@ -675,7 +646,7 @@ const looksUnstyled = (el: Element): boolean => {
     face &&
     style.appearance === "auto" &&
     (NATIVE_BORDERS.has(style.borderTopStyle) ||
-      faceOf(style) === defaultFace(el, style.fontSize))
+      faceOf(el) === probe(el, style.fontSize, faceOf))
   );
 };
 
