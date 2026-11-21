@@ -38,6 +38,18 @@ const fileNameKind = (alt: string, src: string): "camera" | "file" | null => {
   return IMAGE_FILE.test(text) ? "file" : null;
 };
 
+const LAZY_SOURCES = [
+  "data-src",
+  "data-srcset",
+  "data-lazy-src",
+  "data-lazy-srcset",
+  "data-original",
+];
+
+const isPlaceholder = (el: Element): boolean =>
+  (attrOf(el, "src") ?? "").trim().toLowerCase().startsWith("data:") &&
+  LAZY_SOURCES.some((name) => (attrOf(el, name)?.trim() ?? "") !== "");
+
 const named = (el: Element): boolean =>
   (attrOf(el, "aria-label")?.trim() ?? "") !== "" ||
   (attrOf(el, "aria-labelledby")?.trim() ?? "") !== "";
@@ -64,7 +76,11 @@ const check = (el: Element): Finding | null => {
       };
     }
 
-    if (role === null && (attrOf(el, "title")?.trim() ?? "") !== "") {
+    if (
+      role === null &&
+      (attrOf(el, "title")?.trim() ?? "") !== "" &&
+      !isPlaceholder(el)
+    ) {
       return {
         data: { problem: "decorative-title" },
         reason: "the title still gives the image a name, so it is not hidden",

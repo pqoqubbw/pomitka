@@ -489,8 +489,36 @@ const LABEL_IN_NAME: EdgeCase[] = [
   ),
 ];
 
+const ALT_TEXT: EdgeCase[] = [
+  edge(
+    "sweep spiegel: lazy placeholder with empty alt and a title",
+    `<img id="a" class="lazyload" width="80" height="60" alt="" title="Headline of the story" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 872 581' width='872' height='581' %3E%3C/svg%3E" data-src="https://example.com/story.jpg">`,
+    { "#a": "none" },
+    "a placeholder swapped on load; the rule rechecks when src changes"
+  ),
+  edge(
+    "loaded image with empty alt and a title",
+    `<img id="a" width="20" height="20" alt="" title="Headline" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">`,
+    { "#a": "review" },
+    "the title still names it"
+  ),
+  edge(
+    "placeholder labelled with aria-label",
+    `<img id="a" width="20" height="20" alt="" aria-label="Logo" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-src="/logo.png">`,
+    { "#a": "certain" },
+    "ARIA in HTML: empty alt with aria-label stays a contradiction, placeholder or not"
+  ),
+  edge(
+    "aria-hidden image with a title",
+    `<img id="a" width="20" height="20" alt="" title="Headline" aria-hidden="true" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">`,
+    { "#a": "none" },
+    "hidden from assistive tech"
+  ),
+];
+
 describe("sweep edges", () => {
   edgeSuite("sweep", {
+    "alt-text": ALT_TEXT,
     "aria-allowed": ARIA_ALLOWED,
     "aria-children": ARIA_CHILDREN,
     "aria-parent": ARIA_PARENT,
