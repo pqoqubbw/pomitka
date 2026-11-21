@@ -147,6 +147,15 @@ const NESTED: readonly EdgeCase[] = [
   },
 ];
 
+const ORIENTATION: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<style>@keyframes pulse { from { opacity: 1 } to { opacity: 0.9 } } @media (orientation: portrait) { #a { transform: rotate(90deg); animation: pulse 1s infinite alternate; } }</style><div id="a" style="width:100vw;height:100vh">app</div>',
+    name: "portrait rotation on an animated element",
+    why: "a running animation may be turning it, so the resting angle is not certain",
+  },
+];
+
 const ROLE: readonly EdgeCase[] = [
   {
     expect: { "#a": "safe" },
@@ -179,6 +188,7 @@ describe("mutation survivors", () => {
     "link-in-text": LINK_IN_TEXT,
     list: LIST,
     nested: NESTED,
+    "orientation-lock": ORIENTATION,
     role: ROLE,
     spacing: SPACING,
   });
