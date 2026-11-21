@@ -16,8 +16,11 @@ const STATE_ATTRIBUTES = new Set([
 const INTERACTION_ATTRIBUTE =
   /^data-(?:hover|hovered|focus|focused|focus-visible|focus-within|active|pressed|press|highlighted|headlessui-state)$/u;
 
+const MODALITY =
+  /focus-visible|focus-ring|modality|tabbing|keyboard-nav|using-(?:mouse|keyboard)|is-keyboard|user-is/iu;
+
 const POPUPS =
-  '[role~="menu"], [role~="listbox"], [role~="dialog"], [role~="alertdialog"], [role~="tooltip"], dialog[open]';
+  '[role~="dialog"], [role~="alertdialog"], [role~="tooltip"], dialog[open], [aria-expanded="true" i][aria-haspopup]:not([aria-haspopup="false" i]), [role~="combobox"][aria-expanded="true" i]';
 
 const TOOLTIP = '[role~="tooltip"]';
 
@@ -29,13 +32,39 @@ const VISIBLE: CheckVisibilityOptions = {
 const roleOf = (el: Element): string =>
   (attrOf(el, "role") ?? "").trim().split(SPLIT)[0] ?? "";
 
+const isModality = (el: Element, name: string, old: string | null): boolean => {
+  if (INTERACTION_ATTRIBUTE.test(name) || MODALITY.test(name)) {
+    return true;
+  }
+
+  if (name !== "class") {
+    return false;
+  }
+
+  const before = new Set((old ?? "").split(SPLIT).filter(Boolean));
+  const after = new Set(
+    (attrOf(el, "class") ?? "").split(SPLIT).filter(Boolean)
+  );
+  const changed = [
+    ...[...before].filter((token) => !after.has(token)),
+    ...[...after].filter((token) => !before.has(token)),
+  ];
+
+  return changed.length > 0 && changed.every((token) => MODALITY.test(token));
+};
+
+const attributesStill = (action: Action): boolean =>
+  [...action.attributes].every(([el, names]) =>
+    [...names].every(([name, old]) => isModality(el, name, old))
+  );
+
 const isStill = (action: Action): boolean =>
   !action.noisy &&
   !action.routed &&
   action.added.length === 0 &&
   action.removed.size === 0 &&
   action.texts.length === 0 &&
-  action.attributes.size === 0 &&
+  attributesStill(action) &&
   action.focusAfter === action.focusBefore;
 
 const isPrompt = (action: Action): boolean =>
@@ -48,8 +77,8 @@ const isTooltip = (el: Element): boolean =>
 
 const attributeEffect = (action: Action, control: Element): boolean => {
   for (const [el, names] of action.attributes) {
-    for (const name of names.keys()) {
-      if (INTERACTION_ATTRIBUTE.test(name) || closestOf(el, TOOLTIP)) {
+    for (const [name, old] of names) {
+      if (isModality(el, name, old) || closestOf(el, TOOLTIP)) {
         continue;
       }
 

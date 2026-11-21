@@ -32,6 +32,16 @@ const element = (selector: string): HTMLElement => {
 
 const startUrl = location.href;
 
+const onKey = (): void => {
+  document.documentElement.dataset.focusVisible = "";
+  document.documentElement.classList.add("js-focus-visible");
+};
+
+const onPointer = (): void => {
+  delete document.documentElement.dataset.focusVisible;
+  document.documentElement.classList.remove("js-focus-visible");
+};
+
 let engine: Engine | null = null;
 
 const run = async (html: string, rules: readonly Rule[]): Promise<Engine> => {
@@ -87,6 +97,9 @@ describe("keyboard contracts", () => {
     it(
       "reviews controls that work with a click and ignore their keys",
       async () => {
+        document.addEventListener("keydown", onKey, true);
+        document.addEventListener("pointerdown", onPointer, true);
+
         const current = await run(
           `<section>
           <div id="out"></div>
@@ -116,6 +129,10 @@ describe("keyboard contracts", () => {
         );
 
         expect(half?.data?.keys).toBe("Space");
+
+        document.removeEventListener("keydown", onKey, true);
+        document.removeEventListener("pointerdown", onPointer, true);
+        onPointer();
       },
       LONG
     );
@@ -178,11 +195,12 @@ describe("keyboard contracts", () => {
           <div id="role" role="button" onclick="${ADD}" data-expect="unfocusable-control:review">add</div>
           <span id="plain" style="cursor: pointer" onclick="${ADD}" data-expect="unfocusable-control:review">plain</span>
           <div id="outer" style="cursor: pointer" onclick="${ADD}" data-expect="unfocusable-control:review"><span id="inner">inner text</span></div>
+          <div id="gone" style="cursor: pointer" onclick="document.getElementById('out').replaceChildren()" data-expect="unfocusable-control:review">clear</div>
         </section>`,
           [unfocusableControl]
         );
 
-        for (const id of ["#role", "#plain", "#inner"]) {
+        for (const id of ["#role", "#plain", "#inner", "#gone"]) {
           await click(id);
         }
 
@@ -206,7 +224,7 @@ describe("keyboard contracts", () => {
           <div id="focusable" role="button" tabindex="0" onclick="${ADD}">focusable</div>
           <div id="self" style="cursor: pointer" onclick="this.textContent = 'less'">more</div>
           <div id="option-box" role="listbox" aria-label="fruit"><div id="option" role="option" aria-selected="false" style="cursor: pointer" onclick="this.setAttribute('aria-selected', 'true')">apple</div></div>
-          <div id="menu" role="menu" aria-label="actions" hidden><div role="menuitem" tabindex="-1">copy</div></div>
+          <button id="menu-trigger" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">actions</button><div id="menu" role="menu" aria-label="actions" hidden><div role="menuitem" tabindex="-1">copy</div></div>
           <div id="away" style="cursor: pointer" onclick="document.getElementById('menu').remove()">elsewhere</div>
           <div id="backdrop" style="cursor: pointer; position: fixed; inset: 0; z-index: 5" onclick="this.remove(); ${ADD}"></div>
         </section>`,
@@ -222,10 +240,13 @@ describe("keyboard contracts", () => {
           "#focusable",
           "#self",
           "#option",
-          "#away",
         ]) {
           await click(id);
         }
+
+        element("#menu").hidden = false;
+        element("#menu-trigger").setAttribute("aria-expanded", "true");
+        await click("#away");
 
         await expect
           .poll(() => mismatches(current, "aa"), POLL)
