@@ -341,6 +341,48 @@ describe("pomitka cli", () => {
     },
     TIMEOUT_MS
   );
+
+  it(
+    "checks reflow at 320 px and keeps the other findings from 1280 px",
+    async () => {
+      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-reflow-"));
+
+      const rulesOf = async (html: string): Promise<string[]> => {
+        state.html = html;
+
+        const checked = await runCli(["check", "--json", state.url], cwd);
+        const doc = JSON.parse(checked.stdout) as {
+          reports: {
+            issues: { rule: string }[];
+            viewport: { width: number };
+          }[];
+        };
+        const [report] = doc.reports;
+
+        return [
+          String(report?.viewport.width),
+          ...(report?.issues ?? []).map((issue) => issue.rule).toSorted(),
+        ];
+      };
+
+      const wide = await rulesOf(
+        page(
+          '<div style="width:600px">a fixed column of text</div><p class="d" style="color:#ccc;background:#fff">faint</p><style>@media (max-width: 500px) { .d { display: none } }</style>'
+        )
+      );
+      const fluid = await rulesOf(
+        page('<div style="max-width:600px">a fluid column of text</div>')
+      );
+
+      state.html = BROKEN;
+
+      expect({ fluid, wide }).toStrictEqual({
+        fluid: ["1280"],
+        wide: ["1280", "contrast", "reflow"],
+      });
+    },
+    TIMEOUT_MS
+  );
 });
 
 describe("pomitka cli overlaps", () => {

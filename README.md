@@ -125,7 +125,7 @@ The instance has `issues()`, `json()`, `markdown()`, `report()`, `level()`, `set
 
 ## CLI
 
-The CLI opens pages in headless Chrome, scrolls them, and lists every certain issue. It is built for coding agents and CI as much as for people.
+The CLI opens pages in headless Chrome at 1280 px, scrolls them, and lists every certain issue. It then narrows each page to 320 px to check reflow. It is built for coding agents and CI as much as for people.
 
 | command | what it does |
 | --- | --- |
