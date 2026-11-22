@@ -83,6 +83,46 @@ describe("live focus flow checks", () => {
     await expect.poll(() => findings(current), POLL).toStrictEqual([]);
   });
 
+  it("clears the finding when the dialog is hidden in place", async () => {
+    const current = await run(DIALOG);
+
+    await tabThrough(3);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["dialog:focus-escape:certain"]);
+
+    element("#dialog").style.display = "none";
+
+    await expect.poll(() => findings(current), POLL).toStrictEqual([]);
+  });
+
+  it("reviews an escape while a floating popup is open", async () => {
+    const current = await run(
+      `${DIALOG}<div role="listbox" aria-label="options" style="display: block"><div role="option" aria-selected="false">one</div></div>`
+    );
+
+    await tabThrough(3);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["dialog:focus-escape:review"]);
+  });
+
+  it("accepts tab onto a focus guard outside the dialog", async () => {
+    const current = await run(
+      DIALOG.replace(
+        '<button id="page"',
+        '<span id="guard" data-radix-focus-guard tabindex="0" style="position: fixed; outline: none; opacity: 0; pointer-events: none"></span><button id="page"'
+      )
+    );
+
+    await tabThrough(3);
+
+    expect(document.activeElement?.id).toBe("guard");
+    expect(findings(current)).toStrictEqual([]);
+  });
+
   it("accepts a focus trap written by the page", async () => {
     const current = await run(DIALOG);
     const dialog = element("#dialog");
