@@ -83,9 +83,7 @@ const audited = async (win: Window, doc: Document): Promise<Found[]> => {
       "issues" in state.result &&
       Array.isArray(state.result.issues)
     ) {
-      const issues: unknown = structuredClone(state.result.issues);
-
-      return Array.isArray(issues) ? issues.filter(isFound) : [];
+      return state.result.issues.filter(isFound);
     }
 
     if (performance.now() - started > WAIT_MS) {
