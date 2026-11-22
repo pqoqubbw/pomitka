@@ -2,8 +2,12 @@ import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { componentChain } from "../core/source";
 import type { Instance } from "../instance";
+import { coverage } from "../report/coverage";
 import { valueOf } from "../report/describe";
+import { idOf } from "../report/json";
+import { RULES } from "../rules";
 import type { Issue, Rule, Target } from "../types";
+import { activeOf, isFine, shownOf } from "./answered";
 import { createBar } from "./bar";
 import { CATEGORIES, byTier, categoryOf, chipOf, sentence } from "./category";
 import type { Category } from "./category";
@@ -18,6 +22,7 @@ import {
   busyView,
   checkingText,
   cardView,
+  coverageView,
   copyView,
   emptyView,
   mainView,
@@ -33,7 +38,14 @@ import {
   tipView,
   titleOf,
 } from "./views";
-import type { CardModel, Command, Page, Tab } from "./views";
+import type {
+  CardModel,
+  Command,
+  CoverageKind,
+  CoverageModel,
+  Page,
+  Tab,
+} from "./views";
 
 type View = {
   theme: Theme;
@@ -79,6 +91,7 @@ type Slot =
   | "body"
   | "foot";
 
+const FINE_ID = "answered:fine";
 const GAP = 8;
 const EDGE = 8;
 const ROW = 32;
@@ -263,6 +276,7 @@ const createPanel = (options: PanelOptions): Panel => {
   let destroyed = false;
   let stale = true;
   let visible: Issue[] = [];
+  let counting: Issue[] = [];
   let counted: Totals = { certain: 0, review: 0 };
   let cardReturn: string | null = null;
   const chains = new WeakMap<Element, string | null>();
@@ -514,7 +528,14 @@ const createPanel = (options: PanelOptions): Panel => {
     const byRule = new Map<string, Problem>();
     const tier = tab === "certain" ? "certain" : "review";
 
+    const fine: Issue[] = [];
+
     for (const issue of shown) {
+      if (isFine(issue)) {
+        fine.push(issue);
+        continue;
+      }
+
       if (issue.tier !== tier) {
         continue;
       }
@@ -534,10 +555,17 @@ const createPanel = (options: PanelOptions): Panel => {
 
     problems = byRule;
 
-    return [...byRule.values()].toSorted(
+    const sorted = [...byRule.values()].toSorted(
       (a, b) => b.issues.length - a.issues.length
     );
+
+    return tab === "review" && fine.length > 0
+      ? [...sorted, { id: FINE_ID, issues: fine, rule: undefined }]
+      : sorted;
   };
+
+  const problemTitle = (problem: Problem, first: Issue | undefined): string =>
+    first ? titleOf(first, problem.rule) : problem.id;
 
   const rowItems = (
     sorted: readonly Problem[],
@@ -553,8 +581,9 @@ const createPanel = (options: PanelOptions): Panel => {
     for (const [index, problem] of sorted.entries()) {
       const isOpen = problem.id === openId;
       const [first] = problem.issues;
-      const title = first ? titleOf(first, problem.rule) : problem.id;
-      const icon = categoryOf(problem.rule);
+      const isFineGroup = problem.id === FINE_ID;
+      const title = isFineGroup ? "Marked fine" : problemTitle(problem, first);
+      const icon = isFineGroup ? "check" : categoryOf(problem.rule);
       const count = countText(problem.issues.length);
 
       items.push({
@@ -569,7 +598,9 @@ const createPanel = (options: PanelOptions): Panel => {
 
       for (const issue of problem.issues.slice(0, PLACE_CAP)) {
         const place = placeOf(issue.el);
-        const value = placeValue(issue, problem.rule);
+        const value = isFineGroup
+          ? titleOf(issue, instance.ruleOf(issue.rule))
+          : placeValue(issue, problem.rule);
 
         items.push({
           build: () => placeView(issue, place, value),
@@ -662,7 +693,64 @@ const createPanel = (options: PanelOptions): Panel => {
     return moved;
   };
 
+  const coverageModel = (): CoverageModel => {
+    const level = instance.level();
+    const base = coverage({ issues: [] }, RULES, {
+      level,
+      wcag: instance.wcag(),
+    });
+    const found = new Map<string, Totals>();
+
+    for (const issue of counting) {
+      const sc = issue.wcag ?? instance.ruleOf(issue.rule)?.meta.wcag;
+
+      if (sc !== undefined) {
+        const tally = found.get(sc) ?? { certain: 0, review: 0 };
+
+        tally[issue.tier] += 1;
+        found.set(sc, tally);
+      }
+    }
+
+    const model: Record<
+      CoverageKind,
+      { sc: string; title: string; count: number }[]
+    > = {
+      check: [],
+      clean: [],
+      fails: [],
+      person: [],
+    };
+
+    for (const criterion of base.criteria) {
+      const tally = found.get(criterion.sc) ?? { certain: 0, review: 0 };
+      const row = { count: 0, sc: criterion.sc, title: criterion.title };
+
+      if (tally.certain > 0) {
+        model.fails.push({ ...row, count: tally.certain });
+      } else if (tally.review > 0) {
+        model.check.push({ ...row, count: tally.review });
+      } else if (criterion.state === "person") {
+        model.person.push(row);
+      } else {
+        model.clean.push(row);
+      }
+    }
+
+    return model;
+  };
+
+  const coveredText = (): string => {
+    const base = coverage({ issues: [] }, RULES, {
+      level: instance.level(),
+      wcag: instance.wcag(),
+    });
+
+    return `${base.criteria.length - base.totals.person} of ${base.criteria.length}`;
+  };
+
   const mainModel = () => ({
+    covered: coveredText(),
     level: instance.level(),
     locked: options.levelLocked,
     menu,
@@ -674,7 +762,7 @@ const createPanel = (options: PanelOptions): Panel => {
 
   const paintSettings = (): boolean => {
     const model = mainModel();
-    const sig = `settings|${page}|${model.level}|${model.menu}|${model.rings}|${model.theme}|${[...view.off].join(",")}|${cliCopied ?? ""}`;
+    const sig = `settings|${page}|${page === "coverage" ? version : ""}|${model.level}|${model.menu}|${model.rings}|${model.theme}|${[...view.off].join(",")}|${cliCopied ?? ""}`;
 
     return region("panel", sig, () => {
       if (page === "rules") {
@@ -683,6 +771,10 @@ const createPanel = (options: PanelOptions): Panel => {
 
       if (page === "agents") {
         return [settingsView(page, agentsView(cliCopied))];
+      }
+
+      if (page === "coverage") {
+        return [settingsView(page, coverageView(coverageModel()))];
       }
 
       return [settingsView(page, mainView(model))];
@@ -883,9 +975,11 @@ const createPanel = (options: PanelOptions): Panel => {
 
       visible = instance
         .issues()
-        .filter((issue) => !view.off.has(family(issue)));
+        .filter((issue) => !view.off.has(family(issue)))
+        .map(shownOf);
 
-      counted = countsOf(visible);
+      counting = activeOf(visible);
+      counted = countsOf(counting);
       issues = new Map(visible.map((issue) => [issue.key, issue]));
       version += 1;
     }
@@ -937,7 +1031,7 @@ const createPanel = (options: PanelOptions): Panel => {
     }
 
     paintCard();
-    paintMarks(visible);
+    paintMarks(counting);
     force = false;
 
     if (pendingFocus !== null) {
@@ -1053,6 +1147,23 @@ const createPanel = (options: PanelOptions): Panel => {
   };
 
   const ACTIONS: Record<string, (node: HTMLElement) => void> = {
+    answer: (node) => {
+      const issue = issues.get(node.dataset.issue ?? "");
+      const value = node.dataset.answer;
+
+      if (!issue) {
+        return;
+      }
+
+      instance.answer(
+        idOf(issue),
+        value === "fine" || value === "bug" ? value : null
+      );
+
+      focusSoon(
+        `answer:${issue.key}:${value === "fine" || value === "bug" ? "undo" : "fine"}`
+      );
+    },
     back: () => {
       const from = page;
 
@@ -1121,7 +1232,11 @@ const createPanel = (options: PanelOptions): Panel => {
       }
     },
     page: (node) => {
-      page = node.dataset.page === "agents" ? "agents" : "rules";
+      page =
+        node.dataset.page === "agents" || node.dataset.page === "coverage"
+          ? node.dataset.page
+          : "rules";
+
       schedule();
 
       if (viaKeys) {
