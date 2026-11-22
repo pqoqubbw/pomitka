@@ -758,6 +758,28 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   );
 };
 
+const TWIN_TARGETS = 'a[href], button, [role="button"], [role="link"]';
+
+const besideLarger = (t: Entry, limit: number): boolean => {
+  const parent = t.el.parentElement;
+
+  if (!parent) {
+    return false;
+  }
+
+  for (const other of parent.children) {
+    if (other !== t.el && other.matches(TWIN_TARGETS)) {
+      const rect = other.getBoundingClientRect();
+
+      if (rect.width >= limit - ROUND && rect.height >= limit - ROUND) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+};
+
 const reviewReason = (
   t: Entry,
   index: Equivalents,
@@ -784,6 +806,10 @@ const reviewReason = (
 
   if (equivalentTo(t, index, live)) {
     return "another target on the page does the same thing and is large enough";
+  }
+
+  if (besideLarger(t, limit)) {
+    return "a large enough link or button right beside it may do the same thing";
   }
 
   if (!t.visible && (!aaa || under(t, AA_SIZE))) {

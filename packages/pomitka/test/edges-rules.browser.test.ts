@@ -115,6 +115,18 @@ const IBM_TRAPS: Record<string, readonly EdgeCase[]> = {
       name: "author-shrunk text inputs stacked",
       why: "the author set the size, so the exception does not apply",
     },
+    {
+      expect: { "#t": "review" },
+      html: '<div style="position:relative;display:inline-block;font:14px sans-serif"><a href="/prefs" style="display:inline-block;padding:10px 18px 10px 8px">EN</a><button id="t" aria-label="Expand to change language" style="position:absolute;right:6px;top:22px;width:8px;height:4px;padding:0;border:0;background:#000"></button></div>',
+      name: "tiny disclosure button beside a large link",
+      why: "2.5.8 equivalent exception: the large link may reach the same menu, which pomitka can't prove",
+    },
+    {
+      expect: { "#t": "certain" },
+      html: '<div><button id="t" aria-label="remove" style="display:block;width:10px;height:10px;padding:0;margin:0;border:0;background:#000"></button><button aria-label="add" style="display:block;width:10px;height:10px;padding:0;margin:0;border:0;background:#000"></button></div>',
+      name: "tiny button beside another tiny button",
+      why: "no large sibling to stand in for it, and the spacing circles intersect",
+    },
   ],
 };
 
