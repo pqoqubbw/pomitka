@@ -2,7 +2,14 @@ import { NAME_FROM_CONTENT, roleOf } from "./aria";
 import { contentText } from "./css-content";
 import { DOC } from "./doc";
 import { isRendered, tagOf } from "./dom";
-import { attrOf, closestOf, closestUp, hasAttrOf, matchesOf } from "./el";
+import {
+  attrOf,
+  closestOf,
+  closestUp,
+  flatClosestOf,
+  hasAttrOf,
+  matchesOf,
+} from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 
 type NameState = {
@@ -174,7 +181,7 @@ const visibleIgnoringSkip = (el: Element): boolean =>
   el.checkVisibility(SKIPPED_ONLY);
 
 const hiddenForName = (el: Element, state?: NameState): boolean => {
-  const hider = closestOf(el, ARIA_HIDDEN);
+  const hider = flatClosestOf(el, ARIA_HIDDEN);
 
   if (
     hider !== null &&
@@ -197,7 +204,7 @@ const hiddenForName = (el: Element, state?: NameState): boolean => {
 };
 
 const visibilityHidden = (el: Element, state: NameState): boolean => {
-  const hider = closestOf(el, ARIA_HIDDEN);
+  const hider = flatClosestOf(el, ARIA_HIDDEN);
 
   return (
     (hider === null ||

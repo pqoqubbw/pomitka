@@ -155,6 +155,12 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
   ],
   name: [
     {
+      expect: { "#a": "any" },
+      html: '<button id="a"><span id="h"><template shadowrootmode="open"><span aria-hidden="true"><slot></slot></span></template>Save</span></button>',
+      name: "only text is slotted into an aria-hidden wrapper",
+      why: "accname 2.A: the slotted text is hidden, so the button has no name",
+    },
+    {
       expect: { "#a": "none" },
       html: `<button id="a"><span id="h"><template shadowrootmode="open">Save</template></span></button>`,
       name: "button named by text in a child's shadow root",
