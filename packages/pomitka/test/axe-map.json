@@ -69,5 +69,22 @@
   "th-has-data-cells": { "rules": ["headers-without-data"], "level": "aa" },
   "valid-lang": { "rules": ["lang-valid"], "level": "aa" },
   "video-caption": { "rules": ["video-captions"], "level": "aa" },
+  "aria-roledescription": {
+    "rules": ["aria-prohibited", "empty-roledescription"],
+    "level": "aa"
+  },
+  "duplicate-id": { "rules": ["dup-id"], "level": "aa" },
+  "duplicate-id-active": { "rules": ["dup-id"], "level": "aa" },
+  "empty-heading": { "rules": ["empty-heading"], "level": "aa" },
+  "empty-table-header": { "rules": ["empty-th"], "level": "aa" },
+  "heading-order": { "rules": ["heading-order"], "level": "aa" },
+  "image-redundant-alt": { "rules": ["alt-quality"], "level": "aa" },
+  "presentation-role-conflict": {
+    "rules": ["aria-allowed", "aria-prohibited", "role-allowed"],
+    "level": "aa"
+  },
+  "scope-attr-valid": { "rules": ["th-scope"], "level": "aa" },
+  "server-side-image-map": { "rules": ["server-image-map"], "level": "aa" },
+  "aria-text": { "rules": [], "level": "aa" },
   "identical-links-same-purpose": { "rules": [], "level": "aaa" }
 }
