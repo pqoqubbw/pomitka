@@ -100,6 +100,7 @@ import { sensoryInstructions } from "./sensory-instructions";
 import { serverImageMap } from "./server-image-map";
 import { skipLink } from "./skip-link";
 import { statusMessage } from "./status-message";
+import { tableHeaders } from "./table-headers";
 import { target } from "./target";
 import { tdHeaders } from "./td-headers";
 import { textSpacing } from "./text-spacing";
@@ -189,6 +190,7 @@ const RULES: readonly Rule[] = [
   thScope,
   headerData,
   emptyTh,
+  tableHeaders,
   emptyHeading,
   headingOrder,
   descriptiveLabels,

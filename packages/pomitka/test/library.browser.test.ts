@@ -26,6 +26,7 @@ const QUIET = new Set([
   "required-marker",
   "same-name-links",
   "sensory-instructions",
+  "table-headers",
   "th-scope",
 ]);
 

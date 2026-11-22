@@ -77,6 +77,7 @@ import { sameNameLinks } from "./same-name-links";
 import { sensoryInstructions } from "./sensory-instructions";
 import { serverImageMap } from "./server-image-map";
 import { skipLink } from "./skip-link";
+import { tableHeaders } from "./table-headers";
 import { target } from "./target";
 import { tdHeaders } from "./td-headers";
 import { textSpacing } from "./text-spacing";
@@ -145,6 +146,7 @@ const CLI_RULES: readonly Rule[] = [
   thScope,
   headerData,
   emptyTh,
+  tableHeaders,
   emptyHeading,
   headingOrder,
   descriptiveLabels,

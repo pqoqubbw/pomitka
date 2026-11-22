@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { descriptiveLabels } from "../src/rules/descriptive-labels";
 import { mediaAlternative } from "../src/rules/media-alternative";
 import { sensoryInstructions } from "../src/rules/sensory-instructions";
+import { tableHeaders } from "../src/rules/table-headers";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
 
@@ -86,6 +87,31 @@ const LABELS_FIXTURE = `
   </section>
 `;
 
+const ROWS =
+  "<tr><td>Hobby</td><td>$0</td></tr><tr><td>Pro</td><td>$20</td></tr>";
+
+const TABLES_FIXTURE = `
+  <section>
+    <table data-expect="table-headers:review"><tbody>${ROWS}</tbody></table>
+    <table data-expect="table-headers:review"><thead><tr><td>Plan</td><td>Price</td></tr></thead><tbody>${ROWS}</tbody></table>
+    <table role="grid" data-expect="table-headers:review"><tr><td>a1</td><td>b1</td></tr><tr><td>a2</td><td>b2</td></tr></table>
+    <table><thead><tr><th>Plan</th><th>Price</th></tr></thead><tbody>${ROWS}</tbody></table>
+    <table><tbody><tr><th scope="row">Hobby</th><td>$0</td></tr><tr><th scope="row">Pro</th><td>$20</td></tr></tbody></table>
+    <table><tr><td role="columnheader">Plan</td><td role="columnheader">Price</td></tr>${ROWS}</table>
+    <table role="presentation"><tbody>${ROWS}</tbody></table>
+    <table role="none"><tbody>${ROWS}</tbody></table>
+    <table><tr><td>only one row</td><td>here</td></tr></table>
+    <table><tr><td>one</td></tr><tr><td>column</td></tr></table>
+    <table><tr><td>Hobby</td><td></td></tr><tr><td>Pro</td><td> </td></tr></table>
+    <table><tr><td><table><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table></td><td>side</td></tr><tr><td>x</td><td>y</td></tr></table>
+    <table><tr><td><h2>Welcome</h2></td><td>Hello</td></tr><tr><td>Logo</td><td>Text</td></tr></table>
+    <table><tr><td>Name</td><td><input></td></tr><tr><td>Email</td><td><input type="email"></td></tr></table>
+    <div contenteditable="true"><table><tbody>${ROWS}</tbody></table></div>
+    <table hidden><tbody>${ROWS}</tbody></table>
+    <table aria-hidden="true"><tbody>${ROWS}</tbody></table>
+  </section>
+`;
+
 let engine: Engine | null = null;
 
 describe(mediaAlternative.meta.id, () => {
@@ -150,5 +176,40 @@ describe(descriptiveLabels.meta.id, () => {
     engine = await audit("aa", [descriptiveLabels]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});
+
+describe(tableHeaders.meta.id, () => {
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it("reviews tables that hold data with no header cells", async () => {
+    document.body.innerHTML = TABLES_FIXTURE;
+    engine = await audit("aa", [tableHeaders]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("rechecks a table filled after load", async () => {
+    document.body.innerHTML =
+      '<section><table id="late"><tbody></tbody></table></section>';
+
+    engine = await audit("aa", [tableHeaders]);
+
+    expect(engine.issues.size).toBe(0);
+
+    document
+      .querySelector("#late tbody")
+      ?.insertAdjacentHTML("beforeend", ROWS);
+
+    await expect
+      .poll(
+        () => [...(engine?.issues.values() ?? [])].map((issue) => issue.el.id),
+        { interval: 100, timeout: 5000 }
+      )
+      .toStrictEqual(["late"]);
   });
 });
