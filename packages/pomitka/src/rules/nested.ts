@@ -1,12 +1,6 @@
-import { roleOf } from "../core/aria";
-import {
-  describe,
-  isAriaHidden,
-  isDisabled,
-  isInert,
-  isRendered,
-} from "../core/dom";
-import { attrOf, matchesOf } from "../core/el";
+import { EDITABLE, roleOf } from "../core/aria";
+import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
+import { attrOf, closestOf, matchesOf } from "../core/el";
 import { PRESENTATIONAL_CHILDREN } from "../core/presentational";
 import type { Evidence, Finding, Issue, Rule } from "../types";
 
@@ -15,7 +9,12 @@ const OUTER = "a[href], button";
 const NATIVE =
   'a[href], button, input:not([type="hidden"]), select, textarea, iframe, details > summary:first-of-type';
 
-const INNER = `${NATIVE}, [tabindex], [role="button" i], [role="link" i], [role="checkbox" i], [role="switch" i]`;
+const INNER = `${NATIVE}, ${EDITABLE}, [tabindex], [role="button" i], [role="link" i], [role="checkbox" i], [role="switch" i]`;
+
+const ARIA_DISABLED = '[aria-disabled="true" i]';
+
+const SHADOW_REASON =
+  "the control sits inside a shadow root, which the content model check cannot see through";
 
 const CONTENT_MODEL =
   "only the HTML content model forbids this, because a link's children are not presentational in ARIA 1.2";
@@ -24,13 +23,33 @@ type Strength = "certain" | "review";
 
 const hasTabIndex = (el: Element): el is HTMLElement => "tabIndex" in el;
 
-const strengthOf = (inner: Element): Strength | null => {
-  if (!isRendered(inner) || isInert(inner) || isDisabled(inner)) {
+const isEditingHost = (el: Element): boolean =>
+  el instanceof HTMLElement &&
+  el.isContentEditable &&
+  !(el.parentElement?.isContentEditable ?? false);
+
+const disabledWithin = (inner: Element, outer: Element): boolean => {
+  const found = closestOf(inner, ARIA_DISABLED);
+
+  return found !== null && found !== outer && outer.contains(found);
+};
+
+const strengthOf = (inner: Element, outer: Element): Strength | null => {
+  if (
+    !isRendered(inner) ||
+    isInert(inner) ||
+    matchesOf(inner, ":disabled") ||
+    disabledWithin(inner, outer)
+  ) {
     return null;
   }
 
   if (isAriaHidden(inner)) {
     return "review";
+  }
+
+  if (matchesOf(inner, EDITABLE)) {
+    return isEditingHost(inner) ? "certain" : "review";
   }
 
   const raw = attrOf(inner, "tabindex");
@@ -47,6 +66,30 @@ const strengthOf = (inner: Element): Strength | null => {
   return raw !== null && hasTabIndex(inner) && inner.tabIndex >= 0
     ? "certain"
     : "review";
+};
+
+const shadowRootsIn = (root: ParentNode): ShadowRoot[] => {
+  const roots: ShadowRoot[] = [];
+
+  for (const node of root.querySelectorAll("*")) {
+    if (node.shadowRoot !== null) {
+      roots.push(node.shadowRoot, ...shadowRootsIn(node.shadowRoot));
+    }
+  }
+
+  return roots;
+};
+
+const shadowInner = (el: Element): Element | null => {
+  for (const root of shadowRootsIn(el)) {
+    for (const inner of root.querySelectorAll(INNER)) {
+      if (strengthOf(inner, el) !== null) {
+        return inner;
+      }
+    }
+  }
+
+  return null;
 };
 
 const check = (el: Element): Finding | null => {
@@ -70,7 +113,7 @@ const check = (el: Element): Finding | null => {
   let content: Element | null = null;
 
   for (const inner of el.querySelectorAll(INNER)) {
-    const strength = strengthOf(inner);
+    const strength = strengthOf(inner, el);
 
     if (strength === "certain" && presentational) {
       return {
@@ -98,15 +141,26 @@ const check = (el: Element): Finding | null => {
     };
   }
 
-  return review === null
-    ? null
-    : {
-        data: { inner: `<${review.localName}>`, where: describe(review) },
-        reason:
-          "the inner element is interactive by role, or kept out of the tab order",
-        rule: "nested",
-        tier: "review",
-      };
+  if (review === null) {
+    const shadowed = shadowInner(el);
+
+    return shadowed === null
+      ? null
+      : {
+          data: { inner: `<${shadowed.localName}>`, where: describe(shadowed) },
+          reason: SHADOW_REASON,
+          rule: "nested",
+          tier: "review",
+        };
+  }
+
+  return {
+    data: { inner: `<${review.localName}>`, where: describe(review) },
+    reason:
+      "the inner element is interactive by role, or kept out of the tab order",
+    rule: "nested",
+    tier: "review",
+  };
 };
 
 const headline = (issue: Issue): string =>

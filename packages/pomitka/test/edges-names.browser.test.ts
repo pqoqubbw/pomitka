@@ -1434,6 +1434,24 @@ const NESTED: EdgeCase[] = [
     { "#a": "none" },
     "inert is not focusable"
   ),
+  edge(
+    "link inside an aria-disabled button",
+    '<div id="a" role="button" tabindex="0" aria-disabled="true">Buy <a href="/terms">terms</a></div>',
+    { "#a": "any" },
+    "ARIA 1.2 aria-disabled does not remove the link from the focus order, and button children are presentational (ACT 307n5z)"
+  ),
+  edge(
+    "editing host inside a tab",
+    '<div role="tablist"><div id="a" role="tab" tabindex="0" aria-selected="true">Draft <span contenteditable="true">title</span></div></div>',
+    { "#a": "any" },
+    "HTML editing hosts are focusable and ARIA 1.2 tab children are presentational (ACT 307n5z)"
+  ),
+  edge(
+    "button in a shadow root inside a button",
+    '<div id="a" role="button" tabindex="0">Tag <span id="h"><template shadowrootmode="open"><button>x</button></template></span></div>',
+    { "#a": "any" },
+    "the shadow button is a flat tree descendant of the button, whose ARIA 1.2 children are presentational"
+  ),
 ];
 
 const DUP_ID: EdgeCase[] = [
