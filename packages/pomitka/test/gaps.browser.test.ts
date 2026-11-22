@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { mediaAlternative } from "../src/rules/media-alternative";
+import { sensoryInstructions } from "../src/rules/sensory-instructions";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
 
@@ -29,6 +30,30 @@ const MEDIA_FIXTURE = `
   </section>
 `;
 
+const SENSORY_FIXTURE = `
+  <section lang="en">
+    <p data-expect="sensory-instructions:review">To continue, click the green button.</p>
+    <p data-expect="sensory-instructions:review">Press the big round button to start.</p>
+    <li data-expect="sensory-instructions:review">Use the icon on the right to share the page.</li>
+    <p data-expect="sensory-instructions:review">Open the menu in the top right corner and pick a theme.</p>
+    <p data-expect="sensory-instructions:review">When you hear the beep, say your name.</p>
+    <label data-expect="sensory-instructions:review">Tap the red circle when you are ready <input></label>
+    <p>Click the green <strong>Save</strong> button.</p>
+    <p>Click the green button labelled “Save”.</p>
+    <p>Use the Share icon on the right to send the page.</p>
+    <p>The button on the right opens the settings.</p>
+    <p>See the table below for every option.</p>
+    <p>Our red button collection ships in three sizes.</p>
+    <p>She clicked the green button and left.</p>
+    <p>Choose the black or white model at checkout.</p>
+    <p>Turn right at the station and walk two blocks.</p>
+    <pre><code>// click the green button</code></pre>
+    <div>Read the guide. <p>Click the Settings link.</p></div>
+    <p lang="de">Click the green button, dann weiter.</p>
+    <p aria-hidden="true">Click the green button.</p>
+  </section>
+`;
+
 let engine: Engine | null = null;
 
 describe(mediaAlternative.meta.id, () => {
@@ -54,5 +79,29 @@ describe(mediaAlternative.meta.id, () => {
       "video:1.2.3:a",
       "video:1.2.5:aa",
     ]);
+  });
+});
+
+describe(sensoryInstructions.meta.id, () => {
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it("reviews english instructions that point by colour, shape, side or sound", async () => {
+    document.body.innerHTML = SENSORY_FIXTURE;
+    engine = await audit("aa", [sensoryInstructions]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("needs the text to resolve to english", async () => {
+    document.body.innerHTML =
+      '<section lang=""><p>To continue, click the green button.</p></section>';
+
+    engine = await audit("aa", [sensoryInstructions]);
+
+    expect(engine.issues.size).toBe(0);
   });
 });

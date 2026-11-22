@@ -125,7 +125,7 @@ describe(coverage, () => {
 
     expect(row("1.2.4")).toMatchObject({ rules: [], state: "person" });
     expect(row("1.4.6")).toBeUndefined();
-    expect(result.totals).toStrictEqual({ checked: 0, partly: 46, person: 9 });
+    expect(result.totals).toStrictEqual({ checked: 0, partly: 47, person: 8 });
   });
 
   it("calls a criterion checked only when a full mapping and a certain rule meet", () => {

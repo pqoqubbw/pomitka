@@ -95,6 +95,7 @@ import { role } from "./role";
 import { roleAllowed } from "./role-allowed";
 import { routeTitle } from "./route-title";
 import { sameNameLinks } from "./same-name-links";
+import { sensoryInstructions } from "./sensory-instructions";
 import { serverImageMap } from "./server-image-map";
 import { skipLink } from "./skip-link";
 import { statusMessage } from "./status-message";
@@ -190,6 +191,7 @@ const RULES: readonly Rule[] = [
   emptyHeading,
   headingOrder,
   meaningfulSequence,
+  sensoryInstructions,
   layoutTable,
   serverImageMap,
   emptyCaption,

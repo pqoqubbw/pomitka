@@ -24,6 +24,7 @@ const QUIET = new Set([
   "meaningful-sequence",
   "required-marker",
   "same-name-links",
+  "sensory-instructions",
   "th-scope",
 ]);
 
