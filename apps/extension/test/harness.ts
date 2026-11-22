@@ -29,6 +29,7 @@ type Harness = {
   text: (tab: Tab) => Promise<string>;
   title: (tab: Tab) => Promise<string>;
   evaluate: (tab: Tab, expression: string) => Promise<unknown>;
+  pressTab: (tab: Tab) => Promise<void>;
   navigate: (tab: Tab, url: string) => Promise<void>;
   restartWorker: () => Promise<void>;
   logs: () => string[];
@@ -227,6 +228,22 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
       )
     );
 
+  const pressTab = async (tab: Tab): Promise<void> => {
+    await cdp.send(
+      "Emulation.setFocusEmulationEnabled",
+      { enabled: true },
+      tab.session
+    );
+
+    for (const type of ["rawKeyDown", "keyUp"]) {
+      await cdp.send(
+        "Input.dispatchKeyEvent",
+        { code: "Tab", key: "Tab", type, windowsVirtualKeyCode: 9 },
+        tab.session
+      );
+    }
+  };
+
   const urlOf = async (tab: Tab): Promise<string> =>
     String(await evaluate(tab, "location.href"));
 
@@ -332,6 +349,7 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
     openUrl,
     origin,
     other,
+    pressTab,
     restartWorker,
     screenshot,
     text,

@@ -19,6 +19,14 @@ const config = defineConfig([
   },
   {
     clean: false,
+    entry: { open: "src/open.ts" },
+    format: "iife",
+    minify: true,
+    outputOptions: { entryFileNames: "[name].js" },
+    platform: "browser",
+  },
+  {
+    clean: false,
     entry: { background: "src/background.ts" },
     format: "esm",
     minify: true,

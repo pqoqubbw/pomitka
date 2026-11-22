@@ -61,11 +61,32 @@ const SPOOF = `<!doctype html><html lang="en"><head><title>spoof</title></head>
   });
 </script></body></html>`;
 
+const OPENER = `<!doctype html><html lang="en"><head><title>opener</title></head>
+<body><main>
+  <button id="start">start</button>
+  <a id="pop" href="#pop" onfocus="window.open('/popup')">pop</a>
+</main>
+<script>
+  window.opened = [];
+  window.stub = (url) => {
+    window.opened.push(String(url));
+    return null;
+  };
+  window.open = window.stub;
+</script></body></html>`;
+
+const COPY_OPENER = OPENER.replace(
+  "</body>",
+  '<script src="/pomitka.iife.js"></script></body>'
+);
+
 const PAGES = {
   "/clean": CLEAN,
   "/closed": CLOSED,
   "/copy": WITH_COPY,
+  "/copy-opener": COPY_OPENER,
   "/framed": FRAMED,
+  "/opener": OPENER,
   "/overlap": OVERLAP,
   "/page": PAGE,
   "/spoof": SPOOF,
@@ -284,5 +305,85 @@ describe("extension", () => {
       await expect(harness.text(tab)).resolves.toBe("30");
     },
     TIMEOUT_MS * 2
+  );
+
+  it(
+    "hears window.open from page scripts and gives it back on stop",
+    async () => {
+      const tab = await harness.open("/opener");
+
+      await harness.click(tab);
+
+      await expect
+        .poll(async () => await harness.text(tab), { timeout: TIMEOUT_MS })
+        .toBe("0");
+
+      await expect
+        .poll(
+          async () =>
+            await harness.evaluate(tab, "window.open !== window.stub"),
+          { timeout: TIMEOUT_MS }
+        )
+        .toBe(true);
+
+      await harness.evaluate(tab, 'document.getElementById("start").focus()');
+      await harness.pressTab(tab);
+
+      await expect
+        .poll(async () => await harness.text(tab), { timeout: TIMEOUT_MS })
+        .toBe("1");
+
+      await expect(harness.title(tab)).resolves.toContain("1 problem");
+
+      await expect(
+        harness.evaluate(tab, "window.opened")
+      ).resolves.toStrictEqual(["/popup"]);
+
+      await harness.click(tab);
+
+      await expect
+        .poll(
+          async () =>
+            await harness.evaluate(tab, "window.open === window.stub"),
+          { timeout: TIMEOUT_MS }
+        )
+        .toBe(true);
+    },
+    TIMEOUT_MS * 3
+  );
+
+  it(
+    "hears window.open through the wrapper of the page's own copy",
+    async () => {
+      const tab = await harness.open("/copy-opener");
+
+      await expect
+        .poll(async () => await harness.evaluate(tab, HOSTS), {
+          timeout: TIMEOUT_MS,
+        })
+        .toHaveLength(1);
+
+      await harness.click(tab);
+
+      await expect
+        .poll(async () => await harness.title(tab), { timeout: TIMEOUT_MS })
+        .toContain("This page runs pomitka");
+
+      await expect
+        .poll(async () => await harness.text(tab), { timeout: TIMEOUT_MS })
+        .toBe("0");
+
+      await harness.evaluate(tab, 'document.getElementById("start").focus()');
+      await harness.pressTab(tab);
+
+      await expect
+        .poll(async () => await harness.text(tab), { timeout: TIMEOUT_MS })
+        .toBe("1");
+
+      await expect(
+        harness.evaluate(tab, "window.opened")
+      ).resolves.toStrictEqual(["/popup"]);
+    },
+    TIMEOUT_MS * 3
   );
 });

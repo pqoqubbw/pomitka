@@ -196,6 +196,27 @@ const inject = async (tabId: number): Promise<boolean> => {
   }
 };
 
+const injectOpen = async (port: chrome.runtime.Port): Promise<boolean> => {
+  const tabId = port.sender?.tab?.id;
+  const documentId = port.sender?.documentId;
+
+  if (tabId === undefined || documentId === undefined || !(await isOn(tabId))) {
+    return false;
+  }
+
+  try {
+    await chrome.scripting.executeScript({
+      files: ["open.js"],
+      target: { documentIds: [documentId], tabId },
+      world: "MAIN",
+    });
+
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const turnOff = async (tabId: number, title?: string): Promise<void> => {
   bump(tabId);
   send(tabId, { type: "stop" });
@@ -300,6 +321,12 @@ const onConnect = (port: chrome.runtime.Port): void => {
 
   port.onMessage.addListener((message: unknown) => {
     if (!isFromPage(message)) {
+      return;
+    }
+
+    if (message.type === "open") {
+      void injectOpen(port);
+
       return;
     }
 

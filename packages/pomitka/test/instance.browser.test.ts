@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { attachOverlay, createPomitka, start } from "../src";
 import type { Instance, PomitkaEvent } from "../src";
+import { OPEN_EVENT, holdOpen, watchLeaving } from "../src/live/navigation";
+import type { Leave } from "../src/live/navigation";
 import { name } from "../src/rules/name";
 import { role } from "../src/rules/role";
 import { title } from "../src/rules/title";
@@ -247,5 +249,60 @@ describe("instances", () => {
     instance.destroy();
 
     expect(window.open).toBe(native);
+  });
+});
+
+describe("window.open signal", () => {
+  const native = window.open;
+
+  afterEach(() => {
+    window.open = native;
+  });
+
+  it("hears an open signalled from another world", () => {
+    const heard: Leave[] = [];
+    const leaving = watchLeaving(window, (kind) => {
+      heard.push(kind);
+    });
+
+    window.dispatchEvent(new Event(OPEN_EVENT));
+    leaving.stop();
+    window.dispatchEvent(new Event(OPEN_EVENT));
+
+    expect(heard).toStrictEqual(["window"]);
+  });
+
+  it("signals each call once through stacked wrappers", () => {
+    const calls: string[] = [];
+
+    const stub = (url?: string | URL): Window | null => {
+      calls.push(String(url));
+
+      return null;
+    };
+
+    const signals: Event[] = [];
+
+    const count = (event: Event): void => {
+      signals.push(event);
+    };
+
+    window.open = stub;
+    window.addEventListener(OPEN_EVENT, count);
+
+    const first = holdOpen(window);
+    const inner = window.open;
+
+    window.open = (...args) => inner(...args);
+
+    const second = holdOpen(window);
+
+    window.open("/one");
+    second();
+    first();
+    window.removeEventListener(OPEN_EVENT, count);
+
+    expect(calls).toStrictEqual(["/one"]);
+    expect(signals).toHaveLength(1);
   });
 });
