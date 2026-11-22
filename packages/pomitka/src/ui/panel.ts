@@ -16,6 +16,8 @@ import { calm, moving } from "./motion";
 import type { Theme } from "./palette";
 import { morphInto, reconcile } from "./reconcile";
 import type { Item, Rows } from "./reconcile";
+import { playSwap, snapshotOf } from "./swap";
+import type { Snapshot } from "./swap";
 import {
   agentsView,
   busyView,
@@ -33,7 +35,6 @@ import {
   settingsView,
   spacerView,
   tabsView,
-  tipView,
   titleOf,
 } from "./views";
 import type { CardModel, Command, Page, Tab } from "./views";
@@ -69,20 +70,10 @@ type Open = "none" | "list" | "settings";
 
 type Problem = { id: string; rule: Rule | undefined; issues: Issue[] };
 
-type Part = { left: number; top: number; width: number; parent: Element };
-
-type Snapshot = {
-  card: Element;
-  height: number;
-  top: number;
-  parts: Map<Element, Part>;
-};
-
 type Totals = { certain: number; review: number };
 
 type Slot =
   | "bar"
-  | "tip"
   | "panel"
   | "menu"
   | "card"
@@ -97,6 +88,7 @@ const EMPTY: Record<Tab, string> = {
   review: "Nothing to check",
 };
 const GAP = 8;
+const MIN_CARD = 160;
 const EDGE = 8;
 const ROW = 32;
 const BAR_STACK = 76;
@@ -113,16 +105,11 @@ const PAGE_CHIPS = 3;
 const NOTHING = (): void => undefined;
 
 const EXIT_MS = 120;
-const FADE_MS = 90;
-const MOVE_MS = 190;
-const SWAP_MS = 290;
-const MOVE_EASE = "cubic-bezier(0.645, 0.045, 0.355, 1)";
 const RESIZE_MS = 200;
 const EXITS: Partial<Record<Slot, "layer" | "card">> = {
   card: "card",
   menu: "layer",
   panel: "layer",
-  tip: "layer",
 };
 
 const revive = (node: HTMLElement): void => {
@@ -263,92 +250,6 @@ const onRight = (node: HTMLElement): boolean => {
   return false;
 };
 
-const insideAnswer = (node: Element): boolean =>
-  node.parentElement?.closest(".answer") !== null &&
-  node.parentElement?.closest(".answer") !== undefined;
-
-type Phase = {
-  hold: number;
-  settle: number;
-  timing: KeyframeAnimationOptions;
-};
-
-const slideKept = (
-  card: HTMLElement,
-  before: Snapshot,
-  phase: Phase
-): Element[] => {
-  const { hold, settle, timing } = phase;
-  const origin = card.getBoundingClientRect().top;
-  const nodes = [...card.querySelectorAll(":scope *")].filter(
-    (node) => !insideAnswer(node)
-  );
-  const tops = new Map(
-    nodes.map((node) => [node, node.getBoundingClientRect().top - origin])
-  );
-  const applied = new Map<Element, number>();
-  const added: Element[] = [];
-
-  for (const node of nodes) {
-    const part = before.parts.get(node);
-    const parent = node.parentElement;
-
-    if (part === undefined) {
-      if (parent !== null && (parent === card || before.parts.has(parent))) {
-        added.push(node);
-      }
-
-      continue;
-    }
-
-    const delta = part.top - (tops.get(node) ?? part.top);
-    const above = parent === null ? 0 : (applied.get(parent) ?? 0);
-
-    applied.set(node, delta);
-
-    if (Math.abs(delta - above) >= 0.5) {
-      const from = `translateY(${delta - above}px)`;
-
-      node.animate(
-        [
-          { easing: MOVE_EASE, offset: 0, transform: from },
-          { easing: MOVE_EASE, offset: hold, transform: from },
-          { offset: settle, transform: "none" },
-          { offset: 1, transform: "none" },
-        ],
-        timing
-      );
-    }
-  }
-
-  return added;
-};
-
-const ghostOf = (card: HTMLElement, node: Element, part: Part): void => {
-  if (!(node instanceof HTMLElement || node instanceof SVGElement)) {
-    return;
-  }
-
-  node.style.position = "absolute";
-  node.style.left = `${part.left}px`;
-  node.style.top = `${part.top}px`;
-  node.style.width = `${part.width}px`;
-  node.style.margin = "0";
-  node.style.pointerEvents = "none";
-  node.setAttribute("aria-hidden", "true");
-  card.append(node);
-
-  node
-    .animate([{ opacity: 1 }, { opacity: 0 }], {
-      duration: FADE_MS,
-      easing: "ease-in",
-      fill: "forwards",
-    })
-    .addEventListener("finish", () => {
-      node.remove();
-    });
-};
-
 const createPanel = (options: PanelOptions): Panel => {
   const { instance, root } = options;
   let { view } = options;
@@ -357,7 +258,6 @@ const createPanel = (options: PanelOptions): Panel => {
   let tab: Tab = "certain";
   let menu = false;
   let expanded: string | null = null;
-  let tip = false;
   let listCopied = 0;
   let cardCopied = 0;
   let cliCopied: Command | null = null;
@@ -377,6 +277,7 @@ const createPanel = (options: PanelOptions): Panel => {
   let counted: Totals = { certain: 0, review: 0 };
   let ignored = 0;
   let swap: Snapshot | null = null;
+  let cardPage = 0;
   let cardReturn: string | null = null;
   const chains = new WeakMap<Element, string | null>();
   let frame = 0;
@@ -403,7 +304,6 @@ const createPanel = (options: PanelOptions): Panel => {
     menu: h("div"),
     panel: h("div"),
     tabs: h("div"),
-    tip: h("div"),
   };
   const list = h(
     "div",
@@ -427,7 +327,6 @@ const createPanel = (options: PanelOptions): Panel => {
     spriteOf(),
     slots.marks,
     slots.bar,
-    slots.tip,
     slots.panel,
     slots.menu,
     exits
@@ -478,94 +377,16 @@ const createPanel = (options: PanelOptions): Panel => {
     });
   };
 
-  const snapshotCard = (): Snapshot | null => {
-    const card = slots.card.firstElementChild;
-
-    if (!(card instanceof HTMLElement)) {
-      return null;
-    }
-
-    const origin = card.getBoundingClientRect();
-    const parts = new Map<Element, Part>();
-
-    for (const node of card.querySelectorAll(":scope *")) {
-      if (node.parentElement && !insideAnswer(node)) {
-        const box = node.getBoundingClientRect();
-
-        parts.set(node, {
-          left: box.left - origin.left,
-          parent: node.parentElement,
-          top: box.top - origin.top,
-          width: box.width,
-        });
-      }
-    }
-
-    return { card, height: card.offsetHeight, parts, top: origin.top };
-  };
-
   const swapIn = (): void => {
     const before = swap;
 
     swap = null;
 
-    const card = slots.card.firstElementChild;
-
-    if (
-      before === null ||
-      card !== before.card ||
-      !(card instanceof HTMLElement) ||
-      !moving(card)
-    ) {
-      return;
-    }
-
-    const origin = card.getBoundingClientRect();
-    const after = card.offsetHeight;
-    const shrinking = after < before.height;
-    const hold = shrinking ? FADE_MS / SWAP_MS : 0;
-    const settle = shrinking ? 1 : MOVE_MS / SWAP_MS;
-    const timing = { duration: SWAP_MS, fill: "backwards" as const };
-    const added = slideKept(card, before, { hold, settle, timing });
-
-    for (const [node, part] of before.parts) {
-      if (!node.isConnected && part.parent.isConnected) {
-        ghostOf(card, node, part);
+    playSwap(slots.card.firstElementChild, before, () => {
+      if (view.card !== null && cardHost.classList.contains("docked")) {
+        options.dock(view.card, cardHost);
       }
-    }
-
-    for (const node of added) {
-      node.animate(
-        [
-          { offset: 0, opacity: 0 },
-          { easing: "ease-out", offset: settle * 0.7, opacity: 0 },
-          { offset: 1, opacity: 1 },
-        ],
-        timing
-      );
-    }
-
-    const shift = before.top - origin.top;
-
-    if (Math.abs(after - before.height) < 1 && Math.abs(shift) < 0.5) {
-      return;
-    }
-
-    const start = {
-      height: `${before.height}px`,
-      transform: `translateY(${shift}px)`,
-    };
-    const end = { height: `${after}px`, transform: "none" };
-
-    card.animate(
-      [
-        { ...start, easing: MOVE_EASE, offset: 0 },
-        { ...start, easing: MOVE_EASE, offset: hold },
-        { ...end, offset: settle },
-        { ...end, offset: 1 },
-      ],
-      timing
-    );
+    });
   };
 
   const schedule = (): void => {
@@ -937,9 +758,16 @@ const createPanel = (options: PanelOptions): Panel => {
       return;
     }
 
+    card.style.removeProperty("--card-max");
+
     if (isPage(el)) {
       card.style.left = `${EDGE}px`;
       card.style.top = `${PAGE_TOP}px`;
+
+      card.style.setProperty(
+        "--card-max",
+        `${innerHeight - PAGE_TOP - EDGE}px`
+      );
 
       return;
     }
@@ -952,8 +780,16 @@ const createPanel = (options: PanelOptions): Panel => {
 
     const height = card.offsetHeight;
     const below = box.bottom + 2 + GAP;
-    const top =
-      below + height <= innerHeight - EDGE ? below : box.top - 2 - GAP - height;
+    const under = innerHeight - EDGE - below;
+    const over = box.top - 2 - GAP - EDGE;
+    const down = height <= under || (height > over && under >= over);
+    const shown = Math.min(height, Math.max(down ? under : over, MIN_CARD));
+
+    if (shown < height) {
+      card.style.setProperty("--card-max", `${shown}px`);
+    }
+
+    const top = down ? below : box.top - 2 - GAP - shown;
 
     card.style.left = `${Math.max(EDGE, Math.min(box.left - 2, innerWidth - card.offsetWidth - EDGE))}px`;
     card.style.top = `${Math.max(EDGE, top)}px`;
@@ -1008,6 +844,7 @@ const createPanel = (options: PanelOptions): Panel => {
         issue,
         rule: instance.ruleOf(issue.rule),
       })),
+      page: Math.min(cardPage, own.length - 1),
       where: component === null ? [head] : [head, component],
     };
   };
@@ -1021,7 +858,8 @@ const createPanel = (options: PanelOptions): Panel => {
     }
 
     const copied = cardCopied > performance.now();
-    const sig = el && alive ? `${elementId(el)}|${version}|${copied}` : "";
+    const sig =
+      el && alive ? `${elementId(el)}|${version}|${copied}|${cardPage}` : "";
 
     if (
       region("card", sig, () => {
@@ -1150,13 +988,6 @@ const createPanel = (options: PanelOptions): Panel => {
       tier,
     });
 
-    const tipText =
-      tip && open === "none" && tier !== null && !allOff
-        ? `${countText(counted.certain)} to fix, ${countText(counted.review)} to check`
-        : "";
-
-    region("tip", tipText, () => [tipText === "" ? null : tipView(tipText)]);
-
     let changed = false;
 
     if (open === "list") {
@@ -1196,6 +1027,7 @@ const createPanel = (options: PanelOptions): Panel => {
 
   const openCard = (el: Element, focus = false): void => {
     cardReturn = focus ? keyOf(focused()) : null;
+    cardPage = el === view.card ? cardPage : 0;
     setView({ card: el, picked: el });
 
     if (focus) {
@@ -1224,7 +1056,6 @@ const createPanel = (options: PanelOptions): Panel => {
 
   const toggle = (next: Open, from: HTMLElement): void => {
     menu = false;
-    tip = false;
 
     if (open === next) {
       open = "none";
@@ -1305,7 +1136,7 @@ const createPanel = (options: PanelOptions): Panel => {
         return;
       }
 
-      swap = viaKeys ? null : snapshotCard();
+      swap = viaKeys ? null : snapshotOf(slots.card.firstElementChild);
 
       instance.answer(idOf(issue), value === "fine" ? "fine" : null);
 
@@ -1319,6 +1150,26 @@ const createPanel = (options: PanelOptions): Panel => {
 
       if (viaKeys) {
         focusSoon(`main:${from}`);
+      }
+    },
+    "card-page": (node) => {
+      const count = view.card
+        ? [...issues.values()].filter((issue) => issue.el === view.card).length
+        : 0;
+      const next = Math.max(
+        0,
+        Math.min(count - 1, cardPage + Number(node.dataset.step ?? 0))
+      );
+
+      if (next === cardPage) {
+        return;
+      }
+
+      cardPage = next;
+      schedule();
+
+      if (next === 0 || next === count - 1) {
+        focusSoon(next === 0 ? "card:next" : "card:prev");
       }
     },
     cli: (node) => {
@@ -1490,9 +1341,6 @@ const createPanel = (options: PanelOptions): Panel => {
       if (issue) {
         pickPlace(issue);
       }
-    } else if (node.dataset.act === "list" && !tip) {
-      tip = true;
-      schedule();
     }
   };
 
@@ -1516,9 +1364,6 @@ const createPanel = (options: PanelOptions): Panel => {
       setView({ hovered: [] });
     } else if (node.dataset.act === "place" && view.card === null) {
       setView({ picked: null });
-    } else if (node.dataset.act === "list" && tip) {
-      tip = false;
-      schedule();
     }
   };
 

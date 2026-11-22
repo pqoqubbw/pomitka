@@ -198,6 +198,7 @@ type TimelineCtor = new (options: {
   axis: string;
 }) => AnimationTimeline;
 
+const DOCK_MIN = 160;
 const CHIP_SLOP_X = 4;
 const CHIP_SLOP_Y = 6;
 const TIERS = ["review", "certain"] as const;
@@ -2405,19 +2406,34 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     const r = e.el.getBoundingClientRect();
     const w = node.offsetWidth;
-    const h = node.offsetHeight;
 
-    docked.above ??=
-      r.bottom + RING_OFF + DOCK_GAP + h > innerHeight - DOCK_EDGE &&
-      r.top - RING_OFF - DOCK_GAP - h >= DOCK_EDGE;
+    if (node.querySelector("[data-swapping]") === null) {
+      node.style.removeProperty("--card-max");
+
+      const natural = node.offsetHeight;
+      const under = innerHeight - DOCK_EDGE - (r.bottom + RING_OFF + DOCK_GAP);
+      const over = r.top - RING_OFF - DOCK_GAP - DOCK_EDGE;
+
+      docked.above ??= natural > under && (natural <= over || over > under);
+
+      const room = Math.max(DOCK_MIN, docked.above ? over : under);
+
+      if (natural > room) {
+        node.style.setProperty("--card-max", `${Math.floor(room)}px`);
+      }
+    }
+
+    const above = docked.above === true;
+
+    node.dataset.above = String(above);
 
     const x = Math.max(
       DOCK_EDGE,
       Math.min(r.left - RING_OFF, innerWidth - w - DOCK_EDGE)
     );
     const left = e.x + x - r.left;
-    const top = docked.above
-      ? e.y - RING_OFF - DOCK_GAP - h
+    const top = above
+      ? e.y - RING_OFF - DOCK_GAP
       : e.y + e.h + RING_OFF + DOCK_GAP;
 
     node.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;

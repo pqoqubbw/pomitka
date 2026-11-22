@@ -34,6 +34,7 @@ type CardModel = {
   categories: readonly Category[];
   where: readonly string[];
   copied: boolean;
+  page: number;
 };
 
 const CATEGORY_NAMES: Record<Category, string> = {
@@ -261,9 +262,6 @@ const answerView = (issue: Issue): HTMLElement | null => {
     )
   );
 };
-
-const tipView = (text: string): HTMLElement =>
-  h("div", { "aria-hidden": "true", class: "tip", "data-key": "tip" }, text);
 
 const tabsView = (
   tab: Tab,
@@ -601,6 +599,32 @@ const settingsView = (
     h("div", { class: "page", "data-key": `page:${page}` }, ...children)
   );
 
+const stepView = (step: -1 | 1, disabled: boolean): HTMLElement =>
+  button(
+    {
+      "aria-label": step === 1 ? "Next finding" : "Previous finding",
+      class: "step",
+      "data-act": "card-page",
+      "data-key": step === 1 ? "card:next" : "card:prev",
+      "data-step": String(step),
+      disabled: disabled ? "" : undefined,
+    },
+    markOf(step === 1 ? "next" : "back")
+  );
+
+const pagerView = (page: number, count: number): HTMLElement =>
+  h(
+    "span",
+    { class: "pager" },
+    stepView(-1, page === 0),
+    h(
+      "span",
+      { "aria-live": "polite" },
+      `${NUMBER.format(page + 1)} of ${NUMBER.format(count)}`
+    ),
+    stepView(1, page === count - 1)
+  );
+
 const cardView = (model: CardModel, key: string): HTMLElement => {
   const [first] = model.entries;
   const single = model.entries.length === 1;
@@ -617,11 +641,7 @@ const cardView = (model: CardModel, key: string): HTMLElement => {
     ),
     single && first
       ? linkOf(criterionOf(first.issue, first.rule))
-      : h(
-          "span",
-          { class: "s12 dim" },
-          `${NUMBER.format(model.entries.length)} findings`
-        )
+      : pagerView(model.page, model.entries.length)
   );
   const unsure = model.entries.every((entry) => entry.issue.tier === "review")
     ? h(
@@ -652,10 +672,16 @@ const cardView = (model: CardModel, key: string): HTMLElement => {
       role: "dialog",
     },
     h("div", { class: "card-head" }, badges, unsure),
-    ...model.entries.flatMap((entry) => [
-      blockOf(entry.issue, entry.rule, single),
-      answerView(entry.issue),
-    ]),
+    h(
+      "div",
+      { class: "card-body", "data-key": "body" },
+      ...model.entries
+        .slice(model.page, model.page + 1)
+        .flatMap((entry) => [
+          blockOf(entry.issue, entry.rule, single),
+          answerView(entry.issue),
+        ])
+    ),
     model.entries.every((entry) => isIgnored(entry.issue))
       ? null
       : h(
@@ -709,6 +735,5 @@ export {
   settingsView,
   spacerView,
   tabsView,
-  tipView,
   titleOf,
 };

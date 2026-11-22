@@ -60,7 +60,15 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 .panel{position:fixed;pointer-events:auto;background:var(--surface);border-radius:8px;box-shadow:var(--elevation);overflow:clip}
 .ui.docked{position:absolute;inset:auto;left:0;top:0;width:max-content;height:auto;z-index:1}
 .docked .card{position:relative}
-.card{max-height:calc(100vh - 16px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.docked[data-above="true"] .card{translate:0 -100%;transform-origin:bottom left}
+.card{max-height:var(--card-max,calc(100vh - 16px))}
+.card-body{position:relative;overflow-anchor:none;flex:1 1 auto;min-height:0;margin:0 -12px;padding:0 12px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.card-body::-webkit-scrollbar{display:none}
+.pager{height:22px;padding:0 2px;display:flex;align-items:center;gap:2px;border-radius:4px;background:var(--badge);font-size:12px;line-height:16px;letter-spacing:0;font-feature-settings:"tnum";white-space:nowrap}
+.pager .step{width:18px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:3px}
+.pager .step:hover:not(:disabled){background:rgb(0 0 0/6%)}
+.ui[data-theme="dark"] .pager .step:hover:not(:disabled){background:rgb(255 255 255/8%)}
+.pager .step:disabled .mark{color:var(--n8)}
 .mono{font-family:${MONO_STACK};font-weight:400;font-size:12px;line-height:16px;letter-spacing:0;font-feature-settings:"zero"}
 .s12{font-size:12px;line-height:16px;letter-spacing:0}
 .dim{color:var(--text-2)}
@@ -83,7 +91,6 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 .count:focus-visible,.gear:focus-visible{outline:none;box-shadow:0 0 0 1px var(--surface),0 0 0 3px var(--text)}
 .gear{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:4px}
 .gear:hover,.gear[aria-expanded="true"]{background:var(--hover)}
-.tip{position:fixed;right:16px;bottom:60px;height:24px;padding:0 8px;display:flex;align-items:center;border-radius:4px;background:var(--ink);color:var(--on-ink);font-size:12px;line-height:16px;letter-spacing:0;white-space:nowrap;pointer-events:none}
 
 .list,.settings{right:16px;bottom:60px;max-height:calc(100vh - 84px)}
 .list{width:340px;display:flex;flex-direction:column}
@@ -155,6 +162,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 .answer button:hover{background:var(--tap-hover)}
 .ui[data-theme="dark"] .answer{--tap:rgb(255 255 255/5%);--tap-hover:rgb(255 255 255/9%)}
 .ui[data-theme="dark"] .answer:not([data-answer]){--tap:color-mix(in srgb,var(--unsure) 8%,transparent);--tap-hover:color-mix(in srgb,var(--unsure) 14%,transparent)}
+.card.swap-copy{position:absolute;left:0;top:0;margin:0;max-height:none;pointer-events:none}
+.docked .card.swap-copy{position:absolute;translate:none}
+.swap-veil{position:absolute;left:0;right:0;bottom:0;background:var(--surface);pointer-events:none}
 .card-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .where{display:flex;align-items:center;gap:4px;min-width:0;flex-wrap:wrap}
 .where code{padding:1px 4px;border-radius:4px;background:var(--badge);color:var(--text);white-space:nowrap}
@@ -200,7 +210,7 @@ button.row:hover{background:var(--hover)}
 .list,.settings{transform-origin:bottom right}
 .menu{transform-origin:top right}
 .card{transform-origin:top left}
-.tip{transform-origin:bottom right}
+.docked[data-above="true"] .card{transform-origin:bottom left}
 .page{display:flex;flex-direction:column}
 .leaving,.instant{transition:none!important}
 .exits{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
@@ -211,10 +221,8 @@ button.row:hover{background:var(--hover)}
   .bar[data-bump]{scale:1.02}
   .ui:not(.still) .count{transition:background-color 150ms ease}
   .panel,.menu{transition:opacity 180ms cubic-bezier(0.32,0.72,0,1),transform 180ms cubic-bezier(0.32,0.72,0,1)}
-  .tip{transition:opacity 125ms ease-out,transform 125ms ease-out}
   @starting-style{
     .panel,.menu{opacity:0;transform:scale(0.97)}
-    .tip{opacity:0;transform:scale(0.97)}
   }
 }
 @media (forced-colors:active){
