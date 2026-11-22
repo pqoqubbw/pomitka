@@ -1,6 +1,6 @@
 import { parseColor, toHex } from "../core/color";
 import { evidenceOf, fixOf, valueOf } from "../report/describe";
-import type { Evidence, Fix, Issue, Rule, Target } from "../types";
+import type { Answer, Evidence, Fix, Issue, Rule, Target } from "../types";
 import { CATEGORIES, sentence } from "./category";
 import type { Category } from "./category";
 import { h } from "./dom";
@@ -13,7 +13,10 @@ type Attrs = Record<string, string | undefined>;
 
 type Tab = "certain" | "review";
 
-type Page = "main" | "rules" | "agents";
+type Page = "main" | "rules" | "agents" | "coverage";
+type CoverageKind = "fails" | "check" | "clean" | "person";
+type CoverageRow = { sc: string; title: string; count: number };
+type CoverageModel = Record<CoverageKind, readonly CoverageRow[]>;
 
 type Command = "init" | "check" | "verify";
 
@@ -25,6 +28,7 @@ type MainModel = {
   menu: boolean;
   rings: boolean;
   on: number;
+  covered: string;
 };
 
 type CardEntry = { issue: Issue; rule: Rule | undefined };
@@ -208,6 +212,59 @@ const blockOf = (
   return block;
 };
 
+const ANSWERED: Record<Answer, string> = {
+  bug: "Marked as a bug",
+  fine: "Marked fine",
+};
+
+const answerView = (issue: Issue): HTMLElement | null => {
+  if (issue.answered !== undefined) {
+    return h(
+      "div",
+      { class: "answer", "data-answer": issue.answered },
+      issue.answered === "fine"
+        ? iconOf("check", 14)
+        : h("i", { class: "dot" }),
+      h("span", {}, ANSWERED[issue.answered]),
+      button(
+        {
+          "data-act": "answer",
+          "data-answer": "",
+          "data-issue": issue.key,
+          "data-key": `answer:${issue.key}:undo`,
+        },
+        "Undo"
+      )
+    );
+  }
+
+  if (issue.tier !== "review") {
+    return null;
+  }
+
+  return h(
+    "div",
+    { class: "answer" },
+    h("span", {}, "Is it a real problem?"),
+    ...(
+      [
+        ["fine", "It's fine"],
+        ["bug", "It's a bug"],
+      ] as const
+    ).map(([value, label]) =>
+      button(
+        {
+          "data-act": "answer",
+          "data-answer": value,
+          "data-issue": issue.key,
+          "data-key": `answer:${issue.key}:${value}`,
+        },
+        label
+      )
+    )
+  );
+};
+
 const tipView = (text: string): HTMLElement =>
   h("div", { "aria-hidden": "true", class: "tip", "data-key": "tip" }, text);
 
@@ -238,7 +295,7 @@ const tabsView = (tab: Tab, certain: string, review: string): HTMLElement =>
 
 const problemView = (
   id: string,
-  icon: Category,
+  icon: Icon,
   title: string,
   count: string,
   open: boolean
@@ -418,6 +475,16 @@ const mainView = (model: MainModel): HTMLElement[] => [
     ),
     { "data-act": "page", "data-key": "main:rules", "data-page": "rules" }
   ),
+  rowView(
+    "check",
+    "WCAG coverage",
+    h("span", { class: "trail" }, model.covered, markOf("next")),
+    {
+      "data-act": "page",
+      "data-key": "main:coverage",
+      "data-page": "coverage",
+    }
+  ),
   rowView("agents", "Agents and CLI", markOf("next"), {
     "data-act": "page",
     "data-key": "main:agents",
@@ -490,6 +557,52 @@ const rulesView = (off: ReadonlySet<Category>): HTMLElement[] => [
       }
     );
   }),
+];
+
+const COVERAGE_GROUPS: readonly (readonly [CoverageKind, string])[] = [
+  ["fails", "Fails"],
+  ["check", "To check"],
+  ["clean", "No problems found"],
+  ["person", "Only a person can check"],
+];
+
+const coverageRowView = (row: CoverageRow, kind: CoverageKind): HTMLElement =>
+  h(
+    "a",
+    {
+      class: "row cover",
+      "data-key": `sc:${row.sc}`,
+      "data-kind": kind,
+      href: understandingOf(row.sc) ?? undefined,
+      rel: "noreferrer",
+      target: "_blank",
+    },
+    h("span", { class: "mono sc" }, row.sc),
+    h("span", { class: "grow cut" }, row.title),
+    kind === "fails" || kind === "check"
+      ? h("span", { class: "trail" }, NUMBER.format(row.count))
+      : null
+  );
+
+const coverageView = (model: CoverageModel): HTMLElement[] => [
+  backView("WCAG coverage"),
+  h(
+    "div",
+    { class: "cover-list" },
+    ...COVERAGE_GROUPS.flatMap(([kind, label]) =>
+      model[kind].length === 0
+        ? []
+        : [
+            h(
+              "div",
+              { class: "cover-head" },
+              h("span", {}, label),
+              h("span", {}, NUMBER.format(model[kind].length))
+            ),
+            ...model[kind].map((row) => coverageRowView(row, kind)),
+          ]
+    )
+  ),
 ];
 
 const agentsView = (copied: Command | null): HTMLElement[] => [
@@ -582,7 +695,10 @@ const cardView = (model: CardModel, key: string): HTMLElement => {
       badges,
       single && first ? linkOf(criterionOf(first.issue, first.rule)) : null
     ),
-    ...model.entries.map((entry) => blockOf(entry.issue, entry.rule, single)),
+    ...model.entries.flatMap((entry) => [
+      blockOf(entry.issue, entry.rule, single),
+      answerView(entry.issue),
+    ]),
     h("div", { class: "card-foot" }, where, copyView("copy-card", model.copied))
   );
 };
@@ -615,9 +731,10 @@ const marksView = (
   return h("div", {}, node, h("div", { class: "page-chips" }, ...chips));
 };
 
-export type { CardModel, Command, Page, Tab };
+export type { CardModel, Command, CoverageKind, CoverageModel, Page, Tab };
 export {
   agentsView,
+  coverageView,
   busyView,
   checkingText,
   cardView,

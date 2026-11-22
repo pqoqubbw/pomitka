@@ -144,6 +144,15 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 .facts{display:grid;grid-template-columns:auto 1fr;column-gap:12px;row-gap:4px;padding:8px;border-radius:4px;background:var(--well)}
 .facts dt{color:var(--text-2)}
 .facts dd{overflow-wrap:anywhere}
+.answer{min-height:32px;display:flex;align-items:center;gap:2px;padding:4px 4px 4px 10px;border-radius:6px;background:var(--well)}
+.answer>span{flex:1;min-width:0;color:var(--text-2)}
+.answer[data-answer]>span{color:var(--text);padding-left:4px}
+.answer[data-answer]{padding-left:8px}
+.answer[data-answer="fine"] .icon{color:var(--good)}
+.answer .dot{width:8px;height:8px;margin:0 3px;flex:none;border-radius:50%;background:var(--bad)}
+.answer button{height:24px;padding:0 8px;display:flex;align-items:center;border-radius:4px;white-space:nowrap;background:var(--surface);box-shadow:0 0 0 1px var(--line),0 1px 2px rgb(0 0 0/5%)}
+.answer button:hover{background:var(--hover)}
+.answer button+button{margin-left:4px}
 .card-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .where{display:flex;align-items:center;gap:4px;min-width:0;flex-wrap:wrap}
 .where code{padding:1px 4px;border-radius:4px;background:var(--badge);color:var(--text);white-space:nowrap}
@@ -191,6 +200,13 @@ button.row:hover{background:var(--hover)}
 .card{transform-origin:top left}
 .tip{transform-origin:bottom right}
 .page{display:flex;flex-direction:column}
+.cover-list{display:flex;flex-direction:column;max-height:min(480px,calc(100vh - 140px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+.cover-list::-webkit-scrollbar{display:none}
+.cover-head{height:28px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:8px 9px 0 8px;color:var(--text-2);font-size:12px;line-height:16px;letter-spacing:0}
+.row.cover{text-decoration:none;cursor:pointer}
+.row.cover:hover{background:var(--hover)}
+.row.cover .sc{width:36px;flex:none;color:var(--text-2);font-size:12px;line-height:16px}
+.row.cover[data-kind="fails"] .trail{color:var(--bad)}
 .leaving,.instant{transition:none!important}
 .exits{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
 @media (prefers-reduced-motion:no-preference){

@@ -4,6 +4,7 @@ import { microtask } from "../core/native";
 import type { Instance } from "../instance";
 import type { Change, Issue } from "../types";
 import { precedes } from "../watch/store";
+import { activeOf, isFine, shownOf } from "./answered";
 import { CATEGORIES, byTier, categoryOf, chipOf } from "./category";
 import type { Category } from "./category";
 import { h, sealed } from "./dom";
@@ -192,12 +193,12 @@ const attachOverlay = (
       drop(issue.key);
     }
 
-    for (const issue of change.added) {
-      put(issue);
-    }
-
-    for (const issue of change.changed) {
-      put(issue);
+    for (const issue of [...change.added, ...change.changed]) {
+      if (isFine(issue)) {
+        drop(issue.key);
+      } else {
+        put(shownOf(issue));
+      }
     }
   };
 
@@ -255,7 +256,7 @@ const attachOverlay = (
     members.clear();
     owners.clear();
 
-    for (const issue of instance.issues()) {
+    for (const issue of activeOf(instance.issues())) {
       put(issue);
 
       if (issue.el !== DOC.documentElement(document) && issue.el.isConnected) {
@@ -523,6 +524,11 @@ const attachOverlay = (
   unsubscribe = instance.subscribe((event) => {
     if (event.type === "change") {
       absorb(event.change);
+
+      if (event.change.trigger === "answer") {
+        onPass();
+        panel.render();
+      }
     } else if (event.type === "pass") {
       onPass();
       panel.render();

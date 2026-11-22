@@ -5,6 +5,7 @@ import type { Instance, PomitkaOptions } from "./instance";
 import { connectBridge } from "./live/bridge";
 import type { BridgeOptions } from "./live/bridge";
 import { noop } from "./noop";
+import { localAnswers } from "./report/answers";
 import type { Target } from "./types";
 import { attachOverlay } from "./ui/attach";
 
@@ -74,6 +75,7 @@ const start = (given: StartOptions = {}): Instance => {
   } = options;
   const instance = createPomitka({
     ...instanceOptions,
+    answers: instanceOptions.answers ?? localAnswers(),
     id: instanceOptions.id ?? DEFAULT_ID,
     level: instanceOptions.level ?? storedLevel() ?? "aa",
   });

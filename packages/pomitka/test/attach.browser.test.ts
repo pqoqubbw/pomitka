@@ -160,4 +160,40 @@ describe("overlay glue", () => {
 
     detach();
   });
+
+  it("hides findings answered fine and shows bugs as certain", async () => {
+    document.body.innerHTML = `<main><div id="t" role="text">hi</div><div id="u" role="text">yo</div></main>`;
+
+    const instance = createPomitka({ rules: [role] });
+
+    live.push(instance);
+
+    const detach = attachOverlay(instance);
+
+    await settle(instance);
+
+    expect(shown().toSorted()).toStrictEqual([
+      "t review role",
+      "u review role",
+    ]);
+
+    const idOf = (id: string): string =>
+      instance.json().find((issue) => issue.selector.includes(id))?.id ?? "";
+
+    expect(instance.answer(idOf("#t"), "fine")).toBeTruthy();
+    expect(instance.answer(idOf("#u"), "bug")).toBeTruthy();
+    await settle(instance);
+
+    expect(shown()).toStrictEqual(["u certain role"]);
+
+    instance.answer(idOf("#t"), null);
+    await settle(instance);
+
+    expect(shown().toSorted()).toStrictEqual([
+      "t review role",
+      "u certain role",
+    ]);
+
+    detach();
+  });
 });
