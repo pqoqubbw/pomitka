@@ -1,9 +1,13 @@
+import { accessibleName } from "../core/accname";
 import {
+  NAMED_ROLES,
   NAME_FROM_CONTENT,
   NAME_PROHIBITED,
   declaredRole,
   explicitRole,
   implicitRole,
+  isEditable,
+  isValidRole,
   roleOf,
 } from "../core/aria";
 import { attrOf, parentOf } from "../core/el";
@@ -88,14 +92,11 @@ const BRAILLE_ROLEDESCRIPTION_PROHIBITED = new Set([
   "presentation",
 ]);
 
-const editable = (el: Element): boolean => {
-  const value = attrOf(el, "contenteditable");
-
-  return value !== null && value.trim().toLowerCase() !== "false";
-};
+const UNNAMED_REASON =
+  "the role needs a name to stay a landmark, and this one has none, so the label may be what the author meant to give it";
 
 const skipped = (el: Element): boolean =>
-  editable(el) || el.localName.includes("-") || insideNamedContent(el);
+  isEditable(el) || el.localName.includes("-") || insideNamedContent(el);
 
 const effectiveRole = (el: Element): string | null => {
   const role = explicitRole(el);
@@ -105,6 +106,19 @@ const effectiveRole = (el: Element): string | null => {
 
 const draftRole = (el: Element): string | null =>
   declaredRole(el) ?? effectiveRole(el);
+
+const firstRole = (el: Element): string | null =>
+  (attrOf(el, "role") ?? "")
+    .trim()
+    .toLowerCase()
+    .split(/\s+/u)
+    .find(isValidRole) ?? null;
+
+const unnamedLandmark = (el: Element): boolean => {
+  const role = firstRole(el);
+
+  return role !== null && NAMED_ROLES.has(role) && declaredRole(el) !== role;
+};
 
 const labelFinding = (el: Element): Finding | null => {
   if (!filled(el, "aria-label") && !filled(el, "aria-labelledby")) {
@@ -117,14 +131,18 @@ const labelFinding = (el: Element): Finding | null => {
     return null;
   }
 
-  return {
-    data: {
-      attribute: filled(el, "aria-label") ? "aria-label" : "aria-labelledby",
-      role,
-    },
-    rule: "aria-prohibited",
-    tier: "certain",
+  const data = {
+    attribute: filled(el, "aria-label") ? "aria-label" : "aria-labelledby",
+    role,
   };
+
+  if (!unnamedLandmark(el)) {
+    return { data, rule: "aria-prohibited", tier: "certain" };
+  }
+
+  return accessibleName(el).name === ""
+    ? { data, reason: UNNAMED_REASON, rule: "aria-prohibited", tier: "review" }
+    : null;
 };
 
 const roledescriptionFinding = (el: Element): Finding | null => {

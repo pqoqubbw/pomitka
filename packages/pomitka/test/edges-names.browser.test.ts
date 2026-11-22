@@ -834,6 +834,18 @@ const ARIA_PROHIBITED: EdgeCase[] = [
     { "#a": "none" },
     "SVG-AAM: g with a name maps to group"
   ),
+  edge(
+    "region named by an image in the referenced heading",
+    '<div id="a" role="region" aria-labelledby="t">Sales data</div><h2 id="t"><img alt="Sales" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="10" height="10"></h2>',
+    { "#a": "none" },
+    "AccName 1.2 takes the img alt text through aria-labelledby, so the region has a name and ARIA 1.2 region allows aria-labelledby"
+  ),
+  edge(
+    "region labelled by a missing id",
+    '<div id="a" role="region" aria-labelledby="nope">x</div>',
+    { "#a": "safe" },
+    "the author declared a region, the broken reference is container-name's finding; the generic fallback is a user agent mapping"
+  ),
 ];
 
 const ARIA_REQUIRED: EdgeCase[] = [
