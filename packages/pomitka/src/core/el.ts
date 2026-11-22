@@ -64,20 +64,30 @@ const attrOf = (el: Element, name: string): string | null =>
 const hasAttrOf = (el: Element, name: string): boolean =>
   Element.prototype.hasAttribute.call(el, name);
 
-const PARENT_NODE = Object.getOwnPropertyDescriptor(
-  Node.prototype,
-  "parentNode"
-)?.get;
+type FlatGetters = {
+  assignedSlot: Getter | undefined;
+  parentElement: Getter | undefined;
+  parentNode: Getter | undefined;
+};
 
-const PARENT_ELEMENT = Object.getOwnPropertyDescriptor(
-  Node.prototype,
-  "parentElement"
-)?.get;
+const FLAT: { getters: FlatGetters | null } = { getters: null };
 
-const ASSIGNED_SLOT = Object.getOwnPropertyDescriptor(
-  Element.prototype,
-  "assignedSlot"
-)?.get;
+const flatGetters = (): FlatGetters => {
+  FLAT.getters ??= {
+    assignedSlot: Object.getOwnPropertyDescriptor(
+      Element.prototype,
+      "assignedSlot"
+    )?.get,
+    parentElement: Object.getOwnPropertyDescriptor(
+      Node.prototype,
+      "parentElement"
+    )?.get,
+    parentNode: Object.getOwnPropertyDescriptor(Node.prototype, "parentNode")
+      ?.get,
+  };
+
+  return FLAT.getters;
+};
 
 const asElement = (value: unknown): Element | null =>
   value !== null &&
@@ -87,17 +97,22 @@ const asElement = (value: unknown): Element | null =>
     : null;
 
 const hostAbove = (el: Element): Element | null => {
-  const up = PARENT_NODE?.call(el) as Node | null | undefined;
+  const up = flatGetters().parentNode?.call(el) as Node | null | undefined;
 
   return up?.nodeType === Node.DOCUMENT_FRAGMENT_NODE && "host" in up
     ? asElement(up.host)
     : null;
 };
 
-const flatParentOf = (el: Element): Element | null =>
-  asElement(ASSIGNED_SLOT?.call(el)) ??
-  asElement(PARENT_ELEMENT?.call(el)) ??
-  hostAbove(el);
+const flatParentOf = (el: Element): Element | null => {
+  const getters = flatGetters();
+
+  return (
+    asElement(getters.assignedSlot?.call(el)) ??
+    asElement(getters.parentElement?.call(el)) ??
+    hostAbove(el)
+  );
+};
 
 const walkFlat = (el: Element, selector: string): Element | null => {
   for (
