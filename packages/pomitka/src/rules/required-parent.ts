@@ -74,7 +74,7 @@ const contextOf = (group: Element): string => {
     if (
       tagOf(node).includes("-") ||
       OPAQUE_TAGS.has(node.localName) ||
-      attrOf(node, "aria-busy") === "true" ||
+      attrOf(node, "aria-busy")?.toLowerCase() === "true" ||
       isSlotted(node) ||
       isOwned(node)
     ) {
@@ -121,7 +121,7 @@ const check = (el: Element): Finding | null => {
     if (
       tagOf(node).includes("-") ||
       OPAQUE_TAGS.has(node.localName) ||
-      attrOf(node, "aria-busy") === "true" ||
+      attrOf(node, "aria-busy")?.toLowerCase() === "true" ||
       isSlotted(node)
     ) {
       return null;

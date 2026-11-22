@@ -1696,6 +1696,12 @@ const HIDDEN_REQUIRED: readonly EdgeCase[] = [
 
 const HIDDEN_FOCUS: readonly EdgeCase[] = [
   {
+    expect: { "#a": "any" },
+    html: '<svg aria-hidden="true" width="20" height="20"><a id="a" xlink:href="#x"><circle r="5" cx="10" cy="10"/></a></svg>',
+    name: "svg link with xlink:href under aria-hidden",
+    why: "an svg a with xlink:href is a focusable link, hidden from assistive tech",
+  },
+  {
     expect: { "#a": "certain" },
     html: '<div aria-hidden="true"><div id="a" contenteditable="plaintext-only">x</div></div>',
     name: "plaintext-only editing host inside aria-hidden",
@@ -1793,6 +1799,14 @@ describe("new rule edges", () => {
     "aria-conflict": ARIA_CONFLICT,
     "aria-keyshortcuts": KEYSHORTCUTS,
     "aria-owns": ARIA_OWNS,
+    "aria-parent": [
+      {
+        expect: { "#a": "safe" },
+        html: '<div role="tablist" aria-busy="TRUE"><span><div id="a" role="tab">x</div></span></div>',
+        name: "busy parent in upper case",
+        why: "aria-busy is a token, matched ASCII case-insensitively like aria-children does",
+      },
+    ],
     "aria-range": ARIA_RANGE,
     "aria-required": HIDDEN_REQUIRED,
     "container-name": CONTAINER_NAME,
