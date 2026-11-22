@@ -4,7 +4,14 @@ import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
-const LIST_PARENTS = new Set(["ul", "ol", "menu"]);
+const LIST_PARENTS = new Set(["ul", "ol", "menu", "dir"]);
+
+const CONTAINERS = new Set(["ul", "ol", "menu"]);
+
+const PRESENTATIONAL = new Set(["none", "presentation"]);
+
+const WRAPPER_REASON =
+  "browsers disagree on whether a role=none wrapper keeps the item in the list";
 
 const LIST_CHILDREN = new Set(["li", "script", "template"]);
 
@@ -43,6 +50,19 @@ const listParent = (el: Element) => {
   return { parent, throughContents };
 };
 
+const isPresentational = (el: Element): boolean =>
+  PRESENTATIONAL.has(explicitRole(el) ?? "");
+
+const listBehindWrappers = (el: Element): boolean => {
+  let node: Element | null = el;
+
+  while (node && isPresentational(node)) {
+    node = upOf(node);
+  }
+
+  return node !== null && node !== el && isListLike(node);
+};
+
 const checkItem = (el: Element): Finding | null => {
   if (hasAttrOf(el, "role") || el.assignedSlot !== null || isOwned(el)) {
     return null;
@@ -73,6 +93,15 @@ const checkItem = (el: Element): Finding | null => {
           tier: "review",
         }
       : null;
+  }
+
+  if (listBehindWrappers(parent)) {
+    return {
+      data: { kind: "item", problem: "li wrapped inside the list" },
+      reason: WRAPPER_REASON,
+      rule: "list",
+      tier: "review",
+    };
   }
 
   return {
@@ -133,6 +162,10 @@ const checkContainer = (el: Element): Finding | null => {
     };
   }
 
+  if (isPresentational(stray) && stray.querySelector(":scope > li") !== null) {
+    return { data, reason: WRAPPER_REASON, rule: "list", tier: "review" };
+  }
+
   if (el.localName === "menu") {
     return {
       data,
@@ -154,7 +187,7 @@ const check = (el: Element): Finding | null => {
     return checkItem(el);
   }
 
-  return LIST_PARENTS.has(el.localName) ? checkContainer(el) : null;
+  return CONTAINERS.has(el.localName) ? checkContainer(el) : null;
 };
 
 const headline = (issue: Issue): string => String(issue.data?.problem);

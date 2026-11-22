@@ -1629,6 +1629,18 @@ const LIST: EdgeCase[] = [
     { "#a": "none" },
     "template content"
   ),
+  edge(
+    "li inside dir",
+    '<dir id="c"><li id="a">x</li></dir>',
+    { "#a": "none" },
+    "HTML-AAM maps dir to the list role, so its li is a listitem in a list"
+  ),
+  edge(
+    "li behind a role=none wrapper",
+    '<ul id="c"><div role="none"><li id="a">x</li></div></ul>',
+    { "#a": "safe", "#c": "safe" },
+    "ARIA 1.2 role=none removes the wrapper's semantics, browsers differ on whether the item stays in the list"
+  ),
 ];
 
 const DL: EdgeCase[] = [
