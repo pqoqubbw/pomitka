@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { descriptiveLabels } from "../src/rules/descriptive-labels";
+import { liveRegionFilled } from "../src/rules/live-region-filled";
 import { mediaAlternative } from "../src/rules/media-alternative";
 import { sensoryInstructions } from "../src/rules/sensory-instructions";
 import { tableHeaders } from "../src/rules/table-headers";
@@ -112,6 +113,24 @@ const TABLES_FIXTURE = `
   </section>
 `;
 
+const LONG_TEXT = "Account settings and billing details for the team. ".repeat(
+  8
+);
+
+const INSERTED = [
+  '<div role="status" data-expect="live-region-filled:review">Saved</div>',
+  '<div aria-live="polite" data-expect="live-region-filled:review"><p>Item added to cart</p></div>',
+  '<div class="toast"><div role="status" aria-live="polite" data-expect="live-region-filled:review">Copied!</div></div>',
+  '<ul role="log" data-expect="live-region-filled:review"><li>Build started</li></ul>',
+  '<div role="alert">Payment failed</div>',
+  '<div aria-live="assertive" role="alert">Session expired</div>',
+  `<main><h1>Settings</h1><p>${LONG_TEXT}</p><div role="status">3 members</div></main>`,
+  '<div role="status"><svg aria-hidden="true" width="8" height="8"></svg><span class="sr-only">Loading...</span></div>',
+  '<div role="status" style="display:none">Hidden</div>',
+  '<div aria-live="off">Off</div>',
+  '<div role="status" aria-hidden="true">Muted</div>',
+];
+
 let engine: Engine | null = null;
 
 describe(mediaAlternative.meta.id, () => {
@@ -211,5 +230,52 @@ describe(tableHeaders.meta.id, () => {
         { interval: 100, timeout: 5000 }
       )
       .toStrictEqual(["late"]);
+  });
+});
+
+describe(liveRegionFilled.meta.id, () => {
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it("reviews live regions added with their message inside", async () => {
+    document.body.innerHTML = `<section>
+      <div role="status">Ready at load</div>
+      <ol id="toaster" aria-live="polite" aria-label="Notifications"></ol>
+      <div id="empty-host"></div>
+      <div id="host"></div>
+    </section>`;
+
+    engine = await audit("aa", [liveRegionFilled]);
+
+    const host = document.querySelector("#host");
+
+    for (const html of INSERTED) {
+      host?.insertAdjacentHTML("beforeend", html);
+    }
+
+    document
+      .querySelector("#toaster")
+      ?.insertAdjacentHTML("beforeend", '<li role="status">Event created</li>');
+
+    const empty = document.createElement("div");
+
+    empty.setAttribute("role", "status");
+    document.querySelector("#empty-host")?.append(empty);
+
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 100);
+    });
+
+    empty.textContent = "Saved";
+
+    await expect
+      .poll(() => (engine ? mismatches(engine, "aa") : ["no engine"]), {
+        interval: 100,
+        timeout: 5000,
+      })
+      .toStrictEqual([]);
   });
 });

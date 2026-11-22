@@ -55,6 +55,7 @@ import { layoutTable } from "./layout-table";
 import { linkInText } from "./link-in-text";
 import { linkPurpose } from "./link-purpose";
 import { list } from "./list";
+import { liveRegionFilled } from "./live-region-filled";
 import { marquee } from "./marquee";
 import { meaningfulSequence } from "./meaningful-sequence";
 import { mediaAlternative } from "./media-alternative";
@@ -135,6 +136,7 @@ const CLI_RULES: readonly Rule[] = [
   ariaActivedescendant,
   ariaRef,
   ariaKeyshortcuts,
+  liveRegionFilled,
   requiredParent,
   ariaChildren,
   bodyHidden,
