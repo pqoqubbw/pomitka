@@ -173,7 +173,7 @@ npx pomitka verify
 
 Flags: `--level aaa`, `--wcag 2.1`, `--all` to list review findings too, `--limit n` for lines per URL, `--scheme dark`, `--storage-state file` to sign in, `--json`, and `--format github` for GitHub Actions annotations. `pomitka <command> --help` lists the rest.
 
-`--json` prints one document with schema `pomitka/1`; changes to it are additive. Every report has a `status` (`ok`, `failed` or `incomplete`), and a failed one has `error: { reason, message }`. The `untrusted` field lists the issue fields that can contain text from the checked page.
+`--json` prints one document with schema `pomitka/1`; changes to it are additive. Every report has a `status` (`ok`, `failed` or `incomplete`), and a failed one has `error: { reason, message }`. The `untrusted` field lists the issue fields that can contain text from the checked page. `check` and `verify` also add `coverage`: `{ wcag, level, criteria, totals }`, one entry per success criterion at the run's level with `sc`, `title`, `level`, `state` and the `certain` and `review` counts. `state` is `fails`, `review`, `clean` (CLI rules ran and found nothing) or `person` (no CLI rule covers it, so a person has to check). The text output ends with the same totals on one line, such as `wcag 2.2 aa: 1 fail, 36 checked clean, 17 left to a person`.
 
 | exit code | meaning |
 | --- | --- |

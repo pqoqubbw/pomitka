@@ -36,8 +36,9 @@ A URL that fails to load prints `✗ couldn't load /404: http 404` in its own bl
 - `summary`: `{ certain, review, hidden, urls, failed }`.
 - `reports[]`: one report per URL with `status` (`ok`, `failed` or `incomplete`), `issues` with the fix text and code, and `error: { reason, message }` when it failed. `truncated: true` means `--limit` cut the issues.
 - `hidden[]`: findings hidden instead of fixed, with `how`.
+- `coverage`: WCAG criteria at the run's level, each `{ sc, title, level, state, certain, review }`, plus `totals`. `state` is `fails`, `review`, `clean` or `person`. `clean` only means the automated rules found nothing; `person` criteria need a manual check, so never call a page conformant from this.
 
-`verify --json` returns `fixed`, `still`, `new`, `unstable`, `hidden`, `removed` and `failed` lists of `{ url, issue }`, plus `exit`, `complete` and `summary`.
+`verify --json` returns `fixed`, `still`, `new`, `unstable`, `hidden`, `removed` and `failed` lists of `{ url, issue }`, plus `exit`, `complete`, `summary` and `coverage`.
 
 An error before any report prints one line on stderr: `{"error":{"reason","message","next"}}`. `reason` is one of `usage`, `config`, `action_required`, `no_browser`, `page_error`, `browser_error` or `install_error`. Run the `next` command when there is one.
 

@@ -12,7 +12,7 @@ const BUDGETS: readonly Budget[] = [
   { file: "pomitka.iife.js", limit: 216_500 },
   { file: "pomitka.cli.iife.js", limit: 127_950 },
   { file: "pomitka.chain.iife.js", limit: 2000 },
-  { file: "cli.js", limit: 38_000 },
+  { file: "cli.js", limit: 39_000 },
   { file: "vite.js", limit: 4000 },
   { file: "instance.js", limit: 2500 },
   { file: "react.js", limit: 1500 },

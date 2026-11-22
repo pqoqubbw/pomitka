@@ -1,6 +1,8 @@
 import type { Probe } from "../report/guard";
 import type { IssueJson, Report } from "../report/json";
 import { UNTRUSTED } from "./clean";
+import { coverageOf, coverageText } from "./coverage";
+import type { CoverageJson, Scope } from "./coverage";
 import {
   EXIT_CLEAN,
   EXIT_INCOMPLETE,
@@ -34,6 +36,7 @@ type View = {
   all: boolean;
   limit: number;
   label: (url: string) => string;
+  coverage?: Scope;
 };
 
 type Summary = {
@@ -58,6 +61,7 @@ type Meta = {
   scheme: string;
   exit: number;
   limit: number;
+  coverage?: Scope;
 };
 
 type SectionName =
@@ -95,12 +99,14 @@ type Head = {
 
 type CheckJson = Head & {
   summary: Summary;
+  coverage?: CoverageJson;
   reports: ReportJson[];
   hidden: HiddenJson[];
 };
 
 type VerifyJson = Head & {
   summary: Summary;
+  coverage?: CoverageJson;
   fixed: Entry[];
   still: Entry[];
   new: Entry[];
@@ -380,6 +386,36 @@ const hiddenSection = (
     view
   );
 
+const coverageFor = (
+  runs: readonly Run[],
+  scope: Scope | undefined
+): CoverageJson | null => {
+  const reports = runs
+    .filter((run) => run.error === undefined)
+    .map((run) => run.report);
+
+  return scope === undefined || reports.length === 0
+    ? null
+    : coverageOf(reports, scope);
+};
+
+const closingOf = (summary: string, runs: readonly Run[], view: View) => {
+  const found = coverageFor(runs, view.coverage);
+
+  return found === null
+    ? view.paint.bold(summary)
+    : `${view.paint.bold(summary)}\n${coverageText(found)}`;
+};
+
+const coverageField = (
+  runs: readonly Run[],
+  meta: Meta
+): { coverage?: CoverageJson } => {
+  const found = coverageFor(runs, meta.coverage);
+
+  return found === null ? {} : { coverage: found };
+};
+
 const formatRun = (
   runs: readonly Run[],
   hidden: readonly Hidden[],
@@ -393,7 +429,11 @@ const formatRun = (
   }
 
   parts.push(
-    view.paint.bold(summaryText(summaryOf(runs, hidden.length), runs, view))
+    closingOf(
+      summaryText(summaryOf(runs, hidden.length), runs, view),
+      runs,
+      view
+    )
   );
 
   return `${parts.join("\n\n")}\n`;
@@ -450,8 +490,10 @@ const formatDiff = (diff: Diff, runs: readonly Run[], view: View): string => {
   }
 
   parts.push(
-    view.paint.bold(
-      summaryText(summaryOf(runs, diff.hidden.length), runs, view)
+    closingOf(
+      summaryText(summaryOf(runs, diff.hidden.length), runs, view),
+      runs,
+      view
     )
   );
 
@@ -499,6 +541,7 @@ const checkJson = (
   meta: Meta
 ): CheckJson => ({
   ...headOf(runs, meta),
+  ...coverageField(runs, meta),
   hidden: hiddenJson(hidden),
   reports: runs.map((run) => reportJson(run, meta.limit)),
   summary: summaryOf(runs, hidden.length),
@@ -548,6 +591,7 @@ const verifyJson = (
 
   return {
     ...headOf(runs, meta),
+    ...coverageField(runs, meta),
     failed: runs.flatMap((run) =>
       run.error === undefined
         ? []

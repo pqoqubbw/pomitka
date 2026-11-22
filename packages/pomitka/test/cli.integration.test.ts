@@ -233,7 +233,10 @@ describe("pomitka cli", () => {
 
       expect(mixed.stdout).toContain("✗ couldn't load /404: http 404\n");
       expect(mixed.stdout).toContain("✗ contrast");
-      expect(mixed.stdout).toMatch(/2 certain issues, 2 urls, 1 failed\n$/u);
+
+      expect(mixed.stdout).toMatch(
+        /2 certain issues, 2 urls, 1 failed\nwcag 2\.2 aa: [1-9]\d* fail, (?:\d+ to review, )?\d+ checked clean, \d+ left to a person\n$/u
+      );
     },
     TIMEOUT_MS
   );

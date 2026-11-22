@@ -612,6 +612,19 @@ describe(formatRun, () => {
     );
   });
 
+  it("ends with one coverage line when given a scope", () => {
+    const text = formatRun(
+      [runOf([certain, issueOf({ id: "r2", tier: "review", wcag: "4.1.2" })])],
+      [],
+      viewOf({ coverage: { level: "aa", wcag: "2.2" } })
+    );
+
+    expect(text.trim().split("\n").slice(-2)).toStrictEqual([
+      "1 certain issue, 1 to review (add --all), 1 url",
+      "wcag 2.2 aa: 1 fail, 1 to review, 36 checked clean, 17 left to a person",
+    ]);
+  });
+
   it("changes only escape codes when colour is on", () => {
     const runs = [runOf([certain, review], { complete: false })];
     const plain = formatRun(runs, [], viewOf({ all: true }));
@@ -658,6 +671,51 @@ describe(checkJson, () => {
       schema: "pomitka/1",
       second: ["failed", "page_error"],
       summary: { certain: 2, failed: 1, hidden: 0, review: 0, urls: 2 },
+    });
+  });
+
+  it("adds per-criterion coverage for the cli rule set", () => {
+    const doc = checkJson(
+      [
+        runOf([
+          issueOf({ id: "c1" }),
+          issueOf({ id: "r2", tier: "review", wcag: "4.1.2" }),
+        ]),
+      ],
+      [],
+      {
+        coverage: { level: "aa", wcag: "2.1" },
+        exit: 1,
+        level: "aa",
+        limit: 0,
+        scheme: "light",
+        version: "0.0.0",
+      }
+    );
+    const state = (sc: string) =>
+      doc.coverage?.criteria.find((criterion) => criterion.sc === sc);
+
+    expect({
+      contrast: state("1.4.3"),
+      keyboardTrap: state("2.1.2")?.state,
+      name: state("4.1.2")?.state,
+      targetSize: state("2.5.8"),
+      title: state("2.4.2")?.state,
+      totals: doc.coverage?.totals,
+    }).toStrictEqual({
+      contrast: {
+        certain: 1,
+        level: "aa",
+        review: 0,
+        sc: "1.4.3",
+        state: "fails",
+        title: "Contrast (Minimum)",
+      },
+      keyboardTrap: "person",
+      name: "review",
+      targetSize: undefined,
+      title: "clean",
+      totals: { clean: 35, fails: 1, person: 13, review: 1 },
     });
   });
 });
