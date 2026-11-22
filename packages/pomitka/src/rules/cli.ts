@@ -32,6 +32,7 @@ import { emptyCaption } from "./empty-caption";
 import { emptyHeading } from "./empty-heading";
 import { emptyRoledescription } from "./empty-roledescription";
 import { emptyTh } from "./empty-th";
+import { errorSuggestion } from "./error-suggestion";
 import { fieldBoundary } from "./field-boundary";
 import { flashes } from "./flashes";
 import { focusEscape } from "./focus-escape";
@@ -115,6 +116,7 @@ const CLI_RULES: readonly Rule[] = [
   inputNavigates,
   placeholderLabel,
   invalidMessage,
+  errorSuggestion,
   requiredMarker,
   target,
   focusEscape,

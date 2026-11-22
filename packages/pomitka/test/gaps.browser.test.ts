@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { descriptiveLabels } from "../src/rules/descriptive-labels";
+import { errorSuggestion } from "../src/rules/error-suggestion";
 import { liveRegionFilled } from "../src/rules/live-region-filled";
 import { mediaAlternative } from "../src/rules/media-alternative";
 import { sensoryInstructions } from "../src/rules/sensory-instructions";
@@ -130,6 +131,21 @@ const INSERTED = [
   '<div aria-live="off">Off</div>',
   '<div role="status" aria-hidden="true">Muted</div>',
 ];
+
+const SUGGESTION_FIXTURE = `
+  <section>
+    <label for="s1">Email</label><input id="s1" type="email" aria-invalid="true" aria-errormessage="s1e" data-expect="error-suggestion:review"><p id="s1e">Invalid</p>
+    <label for="s2">Code</label><input id="s2" pattern="[0-9]{6}" aria-invalid="true" aria-describedby="s2e" data-expect="error-suggestion:review"><p id="s2e">Error: invalid format.</p>
+    <label for="s3">Bio</label><textarea id="s3" maxlength="200" aria-invalid="true" aria-describedby="s3e" data-expect="error-suggestion:review"></textarea><p id="s3e">This field is invalid</p>
+    <label for="s4">Date</label><input id="s4" type="date" aria-invalid="true" aria-describedby="s4h s4e"><p id="s4h">Format: dd/mm/yyyy</p><p id="s4e">Invalid</p>
+    <label for="s5">Email</label><input id="s5" type="email" aria-invalid="true" aria-describedby="s5e"><p id="s5e">Enter an email like name@example.com</p>
+    <label for="s6">Name</label><input id="s6" aria-invalid="true" aria-describedby="s6e"><p id="s6e">Invalid</p>
+    <label for="s7">Email</label><input id="s7" type="email" aria-invalid="false" aria-describedby="s7e"><p id="s7e">Invalid</p>
+    <label for="s8">Email</label><input id="s8" type="email" aria-invalid="true"><p>Invalid</p>
+    <label for="s9">Email</label><input id="s9" type="email" aria-invalid="true" aria-describedby="s9e"><p id="s9e" hidden>Invalid</p>
+    <label for="s10">Email</label><input id="s10" type="email" aria-invalid="true" disabled aria-describedby="s10e"><p id="s10e">Invalid</p>
+  </section>
+`;
 
 let engine: Engine | null = null;
 
@@ -277,5 +293,40 @@ describe(liveRegionFilled.meta.id, () => {
         timeout: 5000,
       })
       .toStrictEqual([]);
+  });
+});
+
+describe(errorSuggestion.meta.id, () => {
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it("reviews generic errors on fields with a known format", async () => {
+    document.body.innerHTML = SUGGESTION_FIXTURE;
+    engine = await audit("aa", [errorSuggestion]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("follows the field when the page marks it invalid later", async () => {
+    document.body.innerHTML =
+      '<section><input id="late" type="url" aria-label="site" aria-describedby="late-e"><p id="late-e"></p></section>';
+
+    engine = await audit("aa", [errorSuggestion]);
+
+    document.querySelector("#late-e")?.append("Invalid value");
+    document.querySelector("#late")?.setAttribute("aria-invalid", "true");
+
+    await expect
+      .poll(
+        () => [...(engine?.issues.values() ?? [])].map((issue) => issue.el.id),
+        {
+          interval: 100,
+          timeout: 5000,
+        }
+      )
+      .toStrictEqual(["late"]);
   });
 });

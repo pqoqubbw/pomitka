@@ -254,13 +254,13 @@ With `init --hook`, Claude Code and Cursor get a stop hook. When the agent is ab
 
 ## Rules
 
-115 rules across WCAG 2.2 A, AA and AAA. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
+116 rules across WCAG 2.2 A, AA and AAA. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
 
 | family | rules |
 | --- | --- |
 | contrast | `contrast`, `placeholder-contrast`, `field-boundary`, `non-text-contrast`, `link-in-text` |
 | names | `name`, `image-alt`, `alt-text`, `alt-quality`, `label-in-name`, `link-purpose`, `same-name-links`, `same-frame-names`, `container-name`, `toolbar-name` |
-| forms | `autocomplete`, `autocomplete-missing`, `paste-blocked`, `input-navigates`, `placeholder-label`, `invalid-without-message`, `required-marker`, `label-for`, `error-identification`, `redundant-entry` |
+| forms | `autocomplete`, `autocomplete-missing`, `paste-blocked`, `input-navigates`, `placeholder-label`, `invalid-without-message`, `error-suggestion`, `required-marker`, `label-for`, `error-identification`, `redundant-entry` |
 | focus | `focus-visible`, `focus-appearance`, `focus-obscured`, `focus-escape`, `focus-lost`, `focus-invisible`, `dialog-focus`, `keyboard-trap`, `key-activation`, `unfocusable-control`, `composite-keys`, `escape-close`, `context-change`, `focus-navigation`, `iframe-tabindex`, `character-shortcuts`, `unreachable-scroller`, `positive-tabindex`, `server-image-map` |
 | aria | `role`, `aria-attr`, `aria-value`, `aria-required`, `aria-prohibited`, `aria-allowed`, `aria-conflict`, `aria-range`, `aria-parent`, `aria-children`, `aria-owns`, `aria-activedescendant`, `aria-ref`, `aria-keyshortcuts`, `role-allowed`, `deprecated-aria`, `empty-roledescription`, `body-hidden`, `hidden-focus`, `aria-state-sync`, `status-message`, `live-region-filled` |
 | structure | `nested`, `list`, `dl`, `empty-heading`, `heading-order`, `descriptive-labels`, `td-headers`, `table-headers`, `th-scope`, `empty-th`, `headers-without-data`, `skip-link-target`, `bypass`, `meaningful-sequence`, `sensory-instructions`, `dup-id`, `layout-table`, `empty-caption`, `form-group` |

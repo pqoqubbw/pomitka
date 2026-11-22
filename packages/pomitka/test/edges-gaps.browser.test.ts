@@ -123,9 +123,31 @@ const TABLE_HEADERS: readonly EdgeCase[] = [
   },
 ];
 
+const ERROR_SUGGESTION: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none" },
+    html: '<div class="space-y-2"><label class="text-sm font-medium text-destructive" for="a">Email</label><input type="email" id="a" class="flex h-9 w-full" aria-describedby=":r1:-form-item-description :r1:-form-item-message" aria-invalid="true"><p id=":r1:-form-item-description" class="text-sm text-muted-foreground">We never share it.</p><p id=":r1:-form-item-message" class="text-sm font-medium text-destructive">Invalid email</p></div>',
+    name: "shadcn form with a description",
+    why: "the description and the field type say what is expected",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div class="MuiFormControl-root"><label for="a">Website</label><input id="a" type="url" aria-invalid="true" aria-describedby="a-helper"><p id="a-helper" class="MuiFormHelperText-root Mui-error">Invalid value</p></div>',
+    name: "mui helper text with a generic error",
+    why: "3.3.3: the expected format is known, the message gives no suggestion",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div class="MuiFormControl-root"><label for="a">Website</label><input id="a" type="url" aria-invalid="true" aria-describedby="a-helper"><p id="a-helper" class="MuiFormHelperText-root Mui-error">Start with https://</p></div>',
+    name: "mui helper text with a suggestion",
+    why: "the message says what to enter",
+  },
+];
+
 describe("review rules for criteria without a rule", () => {
   edgeSuite("gaps", {
     "descriptive-labels": DESCRIPTIVE_LABELS,
+    "error-suggestion": ERROR_SUGGESTION,
     "media-alternative": MEDIA_ALTERNATIVE,
     "sensory-instructions": SENSORY_INSTRUCTIONS,
     "table-headers": TABLE_HEADERS,

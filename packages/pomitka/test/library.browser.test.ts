@@ -18,6 +18,7 @@ const QUIET = new Set([
   "clipped-text",
   "descriptive-labels",
   "empty-th",
+  "error-suggestion",
   "generic-title",
   "heading-order",
   "lang-script",
