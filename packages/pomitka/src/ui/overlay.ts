@@ -198,6 +198,8 @@ type TimelineCtor = new (options: {
   axis: string;
 }) => AnimationTimeline;
 
+const CHIP_SLOP_X = 4;
+const CHIP_SLOP_Y = 6;
 const TIERS = ["review", "certain"] as const;
 
 const REST = {
@@ -3165,6 +3167,9 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   };
 
   const chipAt = (x: number, y: number): Element | null => {
+    let best: Element | null = null;
+    let nearest = Number.POSITIVE_INFINITY;
+
     for (const layer of layers.values()) {
       const { hits } = layer.surface;
 
@@ -3178,14 +3183,23 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         const { box } = hit;
         const left = r.left + box.x;
         const top = r.top + box.y;
+        const dx = Math.max(left - x, 0, x - left - box.w);
+        const dy = Math.max(top - y, 0, y - top - box.h);
 
-        if (x >= left && x <= left + box.w && y >= top && y <= top + box.h) {
+        if (dx === 0 && dy === 0) {
           return hit.el;
+        }
+
+        const gap = Math.hypot(dx, dy);
+
+        if (dx <= CHIP_SLOP_X && dy <= CHIP_SLOP_Y && gap < nearest) {
+          nearest = gap;
+          best = hit.el;
         }
       }
     }
 
-    return null;
+    return best;
   };
 
   const stats = (): Stats => {

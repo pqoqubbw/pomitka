@@ -2,7 +2,6 @@ import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { componentChain } from "../core/source";
 import type { Instance } from "../instance";
-import { coverage } from "../report/coverage";
 import { valueOf } from "../report/describe";
 import { idOf } from "../report/json";
 import { RULES } from "../rules";
@@ -22,7 +21,6 @@ import {
   busyView,
   checkingText,
   cardView,
-  coverageView,
   copyView,
   emptyView,
   mainView,
@@ -38,14 +36,7 @@ import {
   tipView,
   titleOf,
 } from "./views";
-import type {
-  CardModel,
-  Command,
-  CoverageKind,
-  CoverageModel,
-  Page,
-  Tab,
-} from "./views";
+import type { CardModel, Command, Page, Tab } from "./views";
 
 type View = {
   theme: Theme;
@@ -78,6 +69,15 @@ type Open = "none" | "list" | "settings";
 
 type Problem = { id: string; rule: Rule | undefined; issues: Issue[] };
 
+type Part = { left: number; top: number; width: number; parent: Element };
+
+type Snapshot = {
+  card: Element;
+  height: number;
+  top: number;
+  parts: Map<Element, Part>;
+};
+
 type Totals = { certain: number; review: number };
 
 type Slot =
@@ -91,7 +91,11 @@ type Slot =
   | "body"
   | "foot";
 
-const FINE_ID = "answered:fine";
+const EMPTY: Record<Tab, string> = {
+  certain: "Nothing to fix",
+  ignored: "Nothing ignored",
+  review: "Nothing to check",
+};
 const GAP = 8;
 const EDGE = 8;
 const ROW = 32;
@@ -109,6 +113,10 @@ const PAGE_CHIPS = 3;
 const NOTHING = (): void => undefined;
 
 const EXIT_MS = 120;
+const FADE_MS = 90;
+const MOVE_MS = 190;
+const SWAP_MS = 290;
+const MOVE_EASE = "cubic-bezier(0.645, 0.045, 0.355, 1)";
 const RESIZE_MS = 200;
 const EXITS: Partial<Record<Slot, "layer" | "card">> = {
   card: "card",
@@ -191,6 +199,9 @@ const copyThen = (text: string, onDone: () => void): void => {
   })();
 };
 
+const byRank = (a: Issue, b: Issue): number =>
+  Number(a.tier !== "certain") - Number(b.tier !== "certain");
+
 const countsOf = (list: readonly Issue[]): Totals => {
   let certain = 0;
 
@@ -235,8 +246,8 @@ const isExpanded = (node: HTMLElement, state: string): boolean =>
   node.getAttribute("aria-expanded") === state;
 
 const placeValue = (issue: Issue, rule: Rule | undefined): string => {
-  if (issue.tier === "review") {
-    return issue.reason ?? "";
+  if (issue.tier === "review" || isFine(issue)) {
+    return "";
   }
 
   return rule ? sentence(valueOf(issue, rule)) : "";
@@ -250,6 +261,92 @@ const onRight = (node: HTMLElement): boolean => {
   }
 
   return false;
+};
+
+const insideAnswer = (node: Element): boolean =>
+  node.parentElement?.closest(".answer") !== null &&
+  node.parentElement?.closest(".answer") !== undefined;
+
+type Phase = {
+  hold: number;
+  settle: number;
+  timing: KeyframeAnimationOptions;
+};
+
+const slideKept = (
+  card: HTMLElement,
+  before: Snapshot,
+  phase: Phase
+): Element[] => {
+  const { hold, settle, timing } = phase;
+  const origin = card.getBoundingClientRect().top;
+  const nodes = [...card.querySelectorAll(":scope *")].filter(
+    (node) => !insideAnswer(node)
+  );
+  const tops = new Map(
+    nodes.map((node) => [node, node.getBoundingClientRect().top - origin])
+  );
+  const applied = new Map<Element, number>();
+  const added: Element[] = [];
+
+  for (const node of nodes) {
+    const part = before.parts.get(node);
+    const parent = node.parentElement;
+
+    if (part === undefined) {
+      if (parent !== null && (parent === card || before.parts.has(parent))) {
+        added.push(node);
+      }
+
+      continue;
+    }
+
+    const delta = part.top - (tops.get(node) ?? part.top);
+    const above = parent === null ? 0 : (applied.get(parent) ?? 0);
+
+    applied.set(node, delta);
+
+    if (Math.abs(delta - above) >= 0.5) {
+      const from = `translateY(${delta - above}px)`;
+
+      node.animate(
+        [
+          { easing: MOVE_EASE, offset: 0, transform: from },
+          { easing: MOVE_EASE, offset: hold, transform: from },
+          { offset: settle, transform: "none" },
+          { offset: 1, transform: "none" },
+        ],
+        timing
+      );
+    }
+  }
+
+  return added;
+};
+
+const ghostOf = (card: HTMLElement, node: Element, part: Part): void => {
+  if (!(node instanceof HTMLElement || node instanceof SVGElement)) {
+    return;
+  }
+
+  node.style.position = "absolute";
+  node.style.left = `${part.left}px`;
+  node.style.top = `${part.top}px`;
+  node.style.width = `${part.width}px`;
+  node.style.margin = "0";
+  node.style.pointerEvents = "none";
+  node.setAttribute("aria-hidden", "true");
+  card.append(node);
+
+  node
+    .animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: FADE_MS,
+      easing: "ease-in",
+      fill: "forwards",
+    })
+    .addEventListener("finish", () => {
+      node.remove();
+    });
 };
 
 const createPanel = (options: PanelOptions): Panel => {
@@ -278,6 +375,8 @@ const createPanel = (options: PanelOptions): Panel => {
   let visible: Issue[] = [];
   let counting: Issue[] = [];
   let counted: Totals = { certain: 0, review: 0 };
+  let ignored = 0;
+  let swap: Snapshot | null = null;
   let cardReturn: string | null = null;
   const chains = new WeakMap<Element, string | null>();
   let frame = 0;
@@ -377,6 +476,96 @@ const createPanel = (options: PanelOptions): Panel => {
         cardHost.classList.remove("still");
       });
     });
+  };
+
+  const snapshotCard = (): Snapshot | null => {
+    const card = slots.card.firstElementChild;
+
+    if (!(card instanceof HTMLElement)) {
+      return null;
+    }
+
+    const origin = card.getBoundingClientRect();
+    const parts = new Map<Element, Part>();
+
+    for (const node of card.querySelectorAll(":scope *")) {
+      if (node.parentElement && !insideAnswer(node)) {
+        const box = node.getBoundingClientRect();
+
+        parts.set(node, {
+          left: box.left - origin.left,
+          parent: node.parentElement,
+          top: box.top - origin.top,
+          width: box.width,
+        });
+      }
+    }
+
+    return { card, height: card.offsetHeight, parts, top: origin.top };
+  };
+
+  const swapIn = (): void => {
+    const before = swap;
+
+    swap = null;
+
+    const card = slots.card.firstElementChild;
+
+    if (
+      before === null ||
+      card !== before.card ||
+      !(card instanceof HTMLElement) ||
+      !moving(card)
+    ) {
+      return;
+    }
+
+    const origin = card.getBoundingClientRect();
+    const after = card.offsetHeight;
+    const shrinking = after < before.height;
+    const hold = shrinking ? FADE_MS / SWAP_MS : 0;
+    const settle = shrinking ? 1 : MOVE_MS / SWAP_MS;
+    const timing = { duration: SWAP_MS, fill: "backwards" as const };
+    const added = slideKept(card, before, { hold, settle, timing });
+
+    for (const [node, part] of before.parts) {
+      if (!node.isConnected && part.parent.isConnected) {
+        ghostOf(card, node, part);
+      }
+    }
+
+    for (const node of added) {
+      node.animate(
+        [
+          { offset: 0, opacity: 0 },
+          { easing: "ease-out", offset: settle * 0.7, opacity: 0 },
+          { offset: 1, opacity: 1 },
+        ],
+        timing
+      );
+    }
+
+    const shift = before.top - origin.top;
+
+    if (Math.abs(after - before.height) < 1 && Math.abs(shift) < 0.5) {
+      return;
+    }
+
+    const start = {
+      height: `${before.height}px`,
+      transform: `translateY(${shift}px)`,
+    };
+    const end = { height: `${after}px`, transform: "none" };
+
+    card.animate(
+      [
+        { ...start, easing: MOVE_EASE, offset: 0 },
+        { ...start, easing: MOVE_EASE, offset: hold },
+        { ...end, offset: settle },
+        { ...end, offset: 1 },
+      ],
+      timing
+    );
   };
 
   const schedule = (): void => {
@@ -526,17 +715,11 @@ const createPanel = (options: PanelOptions): Panel => {
 
   const problemsOf = (shown: readonly Issue[]): Problem[] => {
     const byRule = new Map<string, Problem>();
-    const tier = tab === "certain" ? "certain" : "review";
-
-    const fine: Issue[] = [];
 
     for (const issue of shown) {
-      if (isFine(issue)) {
-        fine.push(issue);
-        continue;
-      }
+      const fine = isFine(issue);
 
-      if (issue.tier !== tier) {
+      if (tab === "ignored" ? !fine : fine || issue.tier !== tab) {
         continue;
       }
 
@@ -559,9 +742,7 @@ const createPanel = (options: PanelOptions): Panel => {
       (a, b) => b.issues.length - a.issues.length
     );
 
-    return tab === "review" && fine.length > 0
-      ? [...sorted, { id: FINE_ID, issues: fine, rule: undefined }]
-      : sorted;
+    return sorted;
   };
 
   const problemTitle = (problem: Problem, first: Issue | undefined): string =>
@@ -581,9 +762,8 @@ const createPanel = (options: PanelOptions): Panel => {
     for (const [index, problem] of sorted.entries()) {
       const isOpen = problem.id === openId;
       const [first] = problem.issues;
-      const isFineGroup = problem.id === FINE_ID;
-      const title = isFineGroup ? "Marked fine" : problemTitle(problem, first);
-      const icon = isFineGroup ? "check" : categoryOf(problem.rule);
+      const title = problemTitle(problem, first);
+      const icon = categoryOf(problem.rule);
       const count = countText(problem.issues.length);
 
       items.push({
@@ -598,9 +778,7 @@ const createPanel = (options: PanelOptions): Panel => {
 
       for (const issue of problem.issues.slice(0, PLACE_CAP)) {
         const place = placeOf(issue.el);
-        const value = isFineGroup
-          ? titleOf(issue, instance.ruleOf(issue.rule))
-          : placeValue(issue, problem.rule);
+        const value = placeValue(issue, problem.rule);
 
         items.push({
           build: () => placeView(issue, place, value),
@@ -644,19 +822,25 @@ const createPanel = (options: PanelOptions): Panel => {
     let moved = region("panel", "list", () => [list]);
 
     moved =
-      region("tabs", `${tab}|${totals.certain}|${totals.review}`, () => [
-        tabsView(tab, countText(totals.certain), countText(totals.review)),
-      ]) || moved;
+      region(
+        "tabs",
+        `${tab}|${totals.certain}|${totals.review}|${ignored}`,
+        () => [
+          tabsView(
+            tab,
+            countText(totals.certain),
+            countText(totals.review),
+            ignored === 0 ? null : countText(ignored)
+          ),
+        ]
+      ) || moved;
 
     if (empty) {
       rows.clear();
 
       moved =
         region("body", `empty|${tab}|${stats.checked}`, () => [
-          emptyView(
-            tab === "certain" ? "Nothing to fix" : "Nothing to check",
-            stats.checked
-          ),
+          emptyView(EMPTY[tab], stats.checked),
         ]) || moved;
     } else {
       if (sigs.get("body") !== "rows") {
@@ -676,7 +860,7 @@ const createPanel = (options: PanelOptions): Panel => {
       }
     }
 
-    const hasFoot = !first && sorted.length > 0;
+    const hasFoot = !first && sorted.length > 0 && tab !== "ignored";
     const copied = listCopied > performance.now();
 
     moved =
@@ -693,64 +877,21 @@ const createPanel = (options: PanelOptions): Panel => {
     return moved;
   };
 
-  const coverageModel = (): CoverageModel => {
-    const level = instance.level();
-    const base = coverage({ issues: [] }, RULES, {
-      level,
-      wcag: instance.wcag(),
-    });
-    const found = new Map<string, Totals>();
+  const groupSizes = (): Map<Category, number> => {
+    const sizes = new Map<Category, number>();
 
-    for (const issue of counting) {
-      const sc = issue.wcag ?? instance.ruleOf(issue.rule)?.meta.wcag;
+    for (const rule of RULES) {
+      if (instance.ruleOf(rule.meta.id) !== undefined) {
+        const group = categoryOf(rule);
 
-      if (sc !== undefined) {
-        const tally = found.get(sc) ?? { certain: 0, review: 0 };
-
-        tally[issue.tier] += 1;
-        found.set(sc, tally);
+        sizes.set(group, (sizes.get(group) ?? 0) + 1);
       }
     }
 
-    const model: Record<
-      CoverageKind,
-      { sc: string; title: string; count: number }[]
-    > = {
-      check: [],
-      clean: [],
-      fails: [],
-      person: [],
-    };
-
-    for (const criterion of base.criteria) {
-      const tally = found.get(criterion.sc) ?? { certain: 0, review: 0 };
-      const row = { count: 0, sc: criterion.sc, title: criterion.title };
-
-      if (tally.certain > 0) {
-        model.fails.push({ ...row, count: tally.certain });
-      } else if (tally.review > 0) {
-        model.check.push({ ...row, count: tally.review });
-      } else if (criterion.state === "person") {
-        model.person.push(row);
-      } else {
-        model.clean.push(row);
-      }
-    }
-
-    return model;
-  };
-
-  const coveredText = (): string => {
-    const base = coverage({ issues: [] }, RULES, {
-      level: instance.level(),
-      wcag: instance.wcag(),
-    });
-
-    return `${base.criteria.length - base.totals.person} of ${base.criteria.length}`;
+    return sizes;
   };
 
   const mainModel = () => ({
-    covered: coveredText(),
     level: instance.level(),
     locked: options.levelLocked,
     menu,
@@ -762,19 +903,15 @@ const createPanel = (options: PanelOptions): Panel => {
 
   const paintSettings = (): boolean => {
     const model = mainModel();
-    const sig = `settings|${page}|${page === "coverage" ? version : ""}|${model.level}|${model.menu}|${model.rings}|${model.theme}|${[...view.off].join(",")}|${cliCopied ?? ""}`;
+    const sig = `settings|${page}|${model.level}|${model.menu}|${model.rings}|${model.theme}|${[...view.off].join(",")}|${cliCopied ?? ""}`;
 
     return region("panel", sig, () => {
       if (page === "rules") {
-        return [settingsView(page, rulesView(view.off))];
+        return [settingsView(page, rulesView(view.off, groupSizes()))];
       }
 
       if (page === "agents") {
         return [settingsView(page, agentsView(cliCopied))];
-      }
-
-      if (page === "coverage") {
-        return [settingsView(page, coverageView(coverageModel()))];
       }
 
       return [settingsView(page, mainView(model))];
@@ -855,7 +992,7 @@ const createPanel = (options: PanelOptions): Panel => {
     el: Element,
     shown: readonly Issue[]
   ): CardModel | null => {
-    const own = shown.filter((issue) => issue.el === el).toSorted(byTier);
+    const own = shown.filter((issue) => issue.el === el).toSorted(byRank);
 
     if (own.length === 0) {
       return null;
@@ -898,7 +1035,9 @@ const createPanel = (options: PanelOptions): Panel => {
   };
 
   const paintMarks = (shown: readonly Issue[]): void => {
-    const own = view.rings ? shown.filter((issue) => isPage(issue.el)) : [];
+    const own = view.rings
+      ? shown.filter((issue) => isPage(issue.el)).toSorted(byTier)
+      : [];
     const tier = own.some((issue) => issue.tier === "certain")
       ? "certain"
       : "review";
@@ -963,6 +1102,17 @@ const createPanel = (options: PanelOptions): Panel => {
     );
   };
 
+  const recount = (): void => {
+    counting = activeOf(visible);
+    counted = countsOf(counting);
+    ignored = visible.length - counting.length;
+
+    if (tab === "ignored" && ignored === 0) {
+      tab = "review";
+      expanded = null;
+    }
+  };
+
   const paint = (): void => {
     if (view.picked !== null && !view.picked.isConnected) {
       setView({ card: null, hovered: [], picked: null });
@@ -978,8 +1128,7 @@ const createPanel = (options: PanelOptions): Panel => {
         .filter((issue) => !view.off.has(family(issue)))
         .map(shownOf);
 
-      counting = activeOf(visible);
-      counted = countsOf(counting);
+      recount();
       issues = new Map(visible.map((issue) => [issue.key, issue]));
       version += 1;
     }
@@ -1031,7 +1180,8 @@ const createPanel = (options: PanelOptions): Panel => {
     }
 
     paintCard();
-    paintMarks(counting);
+    swapIn();
+    paintMarks(visible);
     force = false;
 
     if (pendingFocus !== null) {
@@ -1155,14 +1305,11 @@ const createPanel = (options: PanelOptions): Panel => {
         return;
       }
 
-      instance.answer(
-        idOf(issue),
-        value === "fine" || value === "bug" ? value : null
-      );
+      swap = viaKeys ? null : snapshotCard();
 
-      focusSoon(
-        `answer:${issue.key}:${value === "fine" || value === "bug" ? "undo" : "fine"}`
-      );
+      instance.answer(idOf(issue), value === "fine" ? "fine" : null);
+
+      focusSoon(`answer:${issue.key}:${value === "fine" ? "undo" : "fine"}`);
     },
     back: () => {
       const from = page;
@@ -1195,7 +1342,9 @@ const createPanel = (options: PanelOptions): Panel => {
     },
     "copy-card": () => {
       const own = view.card
-        ? [...issues.values()].filter((issue) => issue.el === view.card)
+        ? [...issues.values()].filter(
+            (issue) => issue.el === view.card && !isFine(issue)
+          )
         : [];
 
       copyThen(instance.markdown(own.toSorted(byTier)), () => {
@@ -1232,10 +1381,7 @@ const createPanel = (options: PanelOptions): Panel => {
       }
     },
     page: (node) => {
-      page =
-        node.dataset.page === "agents" || node.dataset.page === "coverage"
-          ? node.dataset.page
-          : "rules";
+      page = node.dataset.page === "agents" ? "agents" : "rules";
 
       schedule();
 
@@ -1290,7 +1436,9 @@ const createPanel = (options: PanelOptions): Panel => {
       toggle("settings", node);
     },
     tab: (node) => {
-      tab = node.dataset.tab === "review" ? "review" : "certain";
+      const { tab: next } = node.dataset;
+
+      tab = next === "review" || next === "ignored" ? next : "certain";
       expanded = null;
       slots.body.scrollTop = 0;
       schedule();

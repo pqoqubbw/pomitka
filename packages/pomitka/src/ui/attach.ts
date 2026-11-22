@@ -4,7 +4,7 @@ import { microtask } from "../core/native";
 import type { Instance } from "../instance";
 import type { Change, Issue } from "../types";
 import { precedes } from "../watch/store";
-import { activeOf, isFine, shownOf } from "./answered";
+import { shownOf } from "./answered";
 import { CATEGORIES, byTier, categoryOf, chipOf } from "./category";
 import type { Category } from "./category";
 import { h, sealed } from "./dom";
@@ -194,11 +194,7 @@ const attachOverlay = (
     }
 
     for (const issue of [...change.added, ...change.changed]) {
-      if (isFine(issue)) {
-        drop(issue.key);
-      } else {
-        put(shownOf(issue));
-      }
+      put(shownOf(issue));
     }
   };
 
@@ -256,7 +252,7 @@ const attachOverlay = (
     members.clear();
     owners.clear();
 
-    for (const issue of activeOf(instance.issues())) {
+    for (const issue of instance.issues().map(shownOf)) {
       put(issue);
 
       if (issue.el !== DOC.documentElement(document) && issue.el.isConnected) {
@@ -431,14 +427,14 @@ const attachOverlay = (
   };
 
   let hoverFrame = 0;
-  let hoverAt = { x: 0, y: 0 };
+  let hoverAt = { alt: false, x: 0, y: 0 };
 
   const onMove = (event: PointerEvent): void => {
     if (!event.isTrusted || event.pointerType === "touch") {
       return;
     }
 
-    hoverAt = { x: event.clientX, y: event.clientY };
+    hoverAt = { alt: event.altKey, x: event.clientX, y: event.clientY };
 
     if (hoverFrame !== 0) {
       return;
@@ -450,7 +446,7 @@ const attachOverlay = (
       const next =
         view.rings && !isOwnTarget(event.target)
           ? (overlay.chipAt(hoverAt.x, hoverAt.y) ??
-            overlay.pick(hoverAt.x, hoverAt.y))
+            (hoverAt.alt ? overlay.pick(hoverAt.x, hoverAt.y) : null))
           : null;
 
       if (next !== pointerHover) {

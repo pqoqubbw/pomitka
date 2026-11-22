@@ -9,7 +9,7 @@ type Category =
   | "structure"
   | "targets";
 
-type Chip = { icon: Category; text: string; tier: Issue["tier"] };
+type Chip = { icon: Category | "ignored"; text: string; tier: Issue["tier"] };
 
 const CATEGORIES: readonly Category[] = [
   "contrast",
@@ -21,7 +21,13 @@ const CATEGORIES: readonly Category[] = [
   "page",
 ];
 
-const tierRank = (issue: Issue): number => (issue.tier === "certain" ? 0 : 1);
+const tierRank = (issue: Issue): number => {
+  if (issue.answered === "fine") {
+    return 2;
+  }
+
+  return issue.tier === "certain" ? 0 : 1;
+};
 
 const byTier = (a: Issue, b: Issue): number => tierRank(a) - tierRank(b);
 
@@ -70,6 +76,10 @@ const sentence = (text: string): string => {
 };
 
 const chipOf = (issue: Issue, rule: Rule | undefined): Chip => {
+  if (issue.answered === "fine") {
+    return { icon: "ignored", text: "Ignored", tier: "review" };
+  }
+
   const icon = categoryOf(rule);
   const label = rule?.meta.label ?? issue.rule;
 

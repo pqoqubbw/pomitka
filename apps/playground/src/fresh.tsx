@@ -16,8 +16,7 @@ const Fresh = () => {
       <h1>new checks</h1>
       <p>
         every block below plants one problem the new review rules look for. open
-        a card, then answer it with &ldquo;it&rsquo;s fine&rdquo; or
-        &ldquo;it&rsquo;s a bug&rdquo;.
+        a card, and if it looks fine, ignore it.
       </p>
 
       <h2>media</h2>
