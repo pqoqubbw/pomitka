@@ -161,6 +161,50 @@ describe("live flash check", () => {
       .toStrictEqual([]);
   });
 
+  it("asks about text whose colour a script toggles with a transition", async () => {
+    const current = await run(
+      `<p id="a" style="width: 400px; height: 300px; margin: 0; color: #000; transition: color 40ms linear">${"warning ".repeat(80)}</p>`
+    );
+    const el = document.querySelector<HTMLElement>("#a");
+    let dark = true;
+    const timer = setInterval(() => {
+      dark = !dark;
+
+      if (el) {
+        el.style.color = dark ? "#000" : "#fff";
+      }
+    }, 90);
+
+    try {
+      await expect
+        .poll(() => findings(current), POLL)
+        .toStrictEqual(["a:review:2.3.1:general"]);
+    } finally {
+      clearInterval(timer);
+    }
+  });
+
+  it("keeps watching after a transition is cancelled before its events", async () => {
+    const current = await run(
+      '<div id="a" class="big"></div><div id="b" style="width: 10px; height: 10px; transition: background-color 1s"></div>'
+    );
+    const b = document.querySelector<HTMLElement>("#b");
+
+    if (b) {
+      b.style.backgroundColor = "rgb(255 0 0)";
+      getComputedStyle(b).getPropertyValue("background-color");
+      b.style.transition = "none";
+      getComputedStyle(b).getPropertyValue("background-color");
+    }
+
+    await pause(200);
+    document.querySelector("#a")?.classList.add("fast");
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["a:certain:2.3.1:general"]);
+  });
+
   it("accepts motion and pulses that are slow, small or not bright", async () => {
     const current = await run(
       [
