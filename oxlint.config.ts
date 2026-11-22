@@ -103,11 +103,12 @@ export default defineConfig({
       rules: { "eslint/no-empty-function": "off" },
     },
     {
-      files: ["apps/playground/src/app.tsx"],
+      files: ["apps/playground/src/app.tsx", "apps/playground/src/fresh.tsx"],
       rules: {
         "jsx-a11y/alt-text": "off",
         "jsx-a11y/aria-role": "off",
         "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/media-has-caption": "off",
         "jsx-a11y/no-noninteractive-tabindex": "off",
         "jsx-a11y/prefer-tag-over-role": "off",
         "jsx-a11y/role-has-required-aria-props": "off",
