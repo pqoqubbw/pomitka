@@ -64,20 +64,55 @@ const centre = (el: Element): [number, number] => {
   return [r.left + r.width / 2, r.top + r.height / 2];
 };
 
-const QUIET_FRAMES = 120;
+const QUIET_FRAMES = 12;
+const QUIET_MS = 400;
+const QUIET_LIMIT_MS = 10_000;
 
 const quiet = async (spy: { mock: { calls: unknown[] } }): Promise<void> => {
-  let seen = -1;
+  const end = performance.now() + QUIET_LIMIT_MS;
+  let still = 0;
+  let since = performance.now();
 
-  for (let frame = 0; frame < QUIET_FRAMES; frame += 1) {
-    if (spy.mock.calls.length === seen) {
-      return;
+  while (performance.now() < end) {
+    const before = spy.mock.calls.length;
+
+    await frames(1);
+
+    if (spy.mock.calls.length === before) {
+      still += 1;
+    } else {
+      still = 0;
+      since = performance.now();
     }
 
-    seen = spy.mock.calls.length;
-    await frames(2);
+    if (still >= QUIET_FRAMES && performance.now() - since >= QUIET_MS) {
+      return;
+    }
   }
+
+  throw new Error("the overlay kept reading rects");
 };
+
+const readsOf = (
+  spy: { mock: { contexts: unknown[] } },
+  els: readonly Element[]
+): number[] => {
+  const index = new Map<unknown, number>(els.map((el, i) => [el, i]));
+  const counts = els.map(() => 0);
+
+  for (const context of spy.mock.contexts) {
+    const i = index.get(context);
+
+    if (i !== undefined) {
+      counts[i] = (counts[i] ?? 0) + 1;
+    }
+  }
+
+  return counts;
+};
+
+const sum = (counts: readonly number[]): number =>
+  counts.reduce((total, count) => total + count, 0);
 
 describe("overlay at scale", () => {
   afterEach(() => {
@@ -122,7 +157,6 @@ describe("overlay at scale", () => {
       (i) => `left:8px;top:${i * 40}px;width:30px;height:30px;`
     );
     const overlay = mountOverlay();
-
     const reads = vi.spyOn(Element.prototype, "getBoundingClientRect");
 
     try {
@@ -131,14 +165,47 @@ describe("overlay at scale", () => {
       reads.mockClear();
 
       overlay.request();
-      await frames(3);
+      await quiet(reads);
 
+      expect(sum(readsOf(reads, list))).toBe(0);
       expect(reads.mock.calls.length).toBeLessThan(5);
 
+      reads.mockClear();
       scrollTo(0, innerHeight * 3);
-      await frames(4);
+      await quiet(reads);
 
-      expect(reads.mock.calls.length).toBeLessThan(list.length / 20);
+      const scrolled = readsOf(reads, list);
+
+      expect(sum(scrolled)).toBeLessThan(list.length / 20);
+      expect(Math.max(...scrolled)).toBeLessThanOrEqual(1);
+
+      reads.mockClear();
+      overlay.request();
+      await quiet(reads);
+
+      expect(sum(readsOf(reads, list))).toBe(0);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
+  it("measures every finding once again after a layout signal", async () => {
+    const list = boxes(
+      5000,
+      (i) => `left:8px;top:${i * 40}px;width:30px;height:30px;`
+    );
+    const overlay = mountOverlay();
+    const reads = vi.spyOn(Element.prototype, "getBoundingClientRect");
+
+    try {
+      overlay.setShown(list.map(groupOf));
+      await quiet(reads);
+      reads.mockClear();
+
+      dispatchEvent(new Event("resize"));
+      await quiet(reads);
+
+      expect(new Set(readsOf(reads, list))).toStrictEqual(new Set([1]));
     } finally {
       reads.mockRestore();
     }
