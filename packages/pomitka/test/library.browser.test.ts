@@ -16,6 +16,7 @@ const QUIET = new Set([
   "autoplay-loop",
   "bypass",
   "clipped-text",
+  "descriptive-labels",
   "empty-th",
   "generic-title",
   "heading-order",

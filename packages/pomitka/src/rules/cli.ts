@@ -25,6 +25,7 @@ import { clippedText } from "./clipped-text";
 import { containerName } from "./container-name";
 import { contrast } from "./contrast";
 import { deprecatedAria } from "./deprecated-aria";
+import { descriptiveLabels } from "./descriptive-labels";
 import { dl } from "./dl";
 import { dupId } from "./dup-id";
 import { emptyCaption } from "./empty-caption";
@@ -146,6 +147,7 @@ const CLI_RULES: readonly Rule[] = [
   emptyTh,
   emptyHeading,
   headingOrder,
+  descriptiveLabels,
   meaningfulSequence,
   sensoryInstructions,
   layoutTable,

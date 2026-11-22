@@ -63,8 +63,48 @@ const SENSORY_INSTRUCTIONS: readonly EdgeCase[] = [
   },
 ];
 
+const CARD = (name: string): string =>
+  `<div class="rounded-xl border bg-card shadow"><div class="flex flex-col space-y-1.5 p-6"><h3 class="font-semibold leading-none tracking-tight">${name}</h3></div><div class="p-6 pt-0"><h4 class="text-sm font-medium">Includes</h4><p>Everything in the plan.</p></div></div>`;
+
+const DESCRIPTIVE_LABELS: readonly EdgeCase[] = [
+  {
+    expect: {
+      ".grid > :nth-child(2) h4": "none",
+      ".grid > :nth-child(3) h4": "none",
+    },
+    html: `<h2>Plans</h2><div class="grid gap-4 md:grid-cols-3">${CARD("Hobby")}${CARD("Pro")}${CARD("Team")}</div>`,
+    name: "shadcn pricing cards",
+    why: "each Includes sits under its own card title",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<h2>Plans</h2><h3>Includes</h3><p>Storage</p><h3 id="a">Includes</h3><p>Seats</p>',
+    name: "same heading twice in one section",
+    why: "a heading list reads Includes, Includes with nothing to tell them apart",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<nav class="hidden md:flex" style="display:none"><h2>Menu</h2></nav><nav class="md:hidden"><h2 id="a">Menu</h2></nav>',
+    name: "mobile and desktop copies",
+    why: "only one copy is rendered",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div class="MuiFormControl-root MuiTextField-root"><label class="MuiFormLabel-root MuiInputLabel-root" for="t" id="a">Title</label><div class="MuiInputBase-root"><input id="t" class="MuiInputBase-input" type="text"></div></div>',
+    name: "mui text field named title",
+    why: "a field for a title is described by Title",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div class="grid w-full items-center gap-1.5"><label class="text-sm font-medium leading-none" for="e" id="a">Label</label><input id="e" class="flex h-9 w-full rounded-md border px-3"></div>',
+    name: "shadcn field with the demo label left in",
+    why: "Label is the component example text, not the field's purpose",
+  },
+];
+
 describe("review rules for criteria without a rule", () => {
   edgeSuite("gaps", {
+    "descriptive-labels": DESCRIPTIVE_LABELS,
     "media-alternative": MEDIA_ALTERNATIVE,
     "sensory-instructions": SENSORY_INSTRUCTIONS,
   });

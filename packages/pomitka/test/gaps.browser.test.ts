@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { descriptiveLabels } from "../src/rules/descriptive-labels";
 import { mediaAlternative } from "../src/rules/media-alternative";
 import { sensoryInstructions } from "../src/rules/sensory-instructions";
 import type { Engine } from "../src/watch/engine";
@@ -54,6 +55,37 @@ const SENSORY_FIXTURE = `
   </section>
 `;
 
+const LABELS_FIXTURE = `
+  <section>
+    <h1>Pricing</h1>
+    <h2>Starter</h2>
+    <h3>Features</h3>
+    <h3 data-expect="descriptive-labels:review">Features</h3>
+    <h2>Pro</h2>
+    <h3>Features</h3>
+    <h2 data-expect="descriptive-labels:review">Heading</h2>
+    <h2 data-expect="descriptive-labels:review">Lorem ipsum dolor sit amet</h2>
+    <div role="heading" aria-level="2" data-expect="descriptive-labels:review">Heading 2</div>
+    <h2>Title</h2>
+    <h2 data-expect="descriptive-labels:review">Starter. </h2>
+    <h3>FAQ</h3>
+    <h4>Features:</h4>
+    <h3 style="display:none">FAQ</h3>
+    <div aria-hidden="true"><h3>FAQ</h3></div>
+    <div aria-roledescription="slide"><h3>FAQ</h3></div>
+    <dialog open><h2>Pricing</h2><h3>Features</h3></dialog>
+    <form>
+      <label for="g1" data-expect="descriptive-labels:review">Label</label><input id="g1">
+      <label data-expect="descriptive-labels:review">Input field: <input></label>
+      <fieldset><legend data-expect="descriptive-labels:review">TODO</legend><input aria-label="x"></fieldset>
+      <label for="g2">Title</label><input id="g2">
+      <label for="g3">Text</label><textarea id="g3"></textarea>
+      <label>Plan <select><option>Label</option></select></label>
+      <label for="g4">Work email</label><input id="g4">
+    </form>
+  </section>
+`;
+
 let engine: Engine | null = null;
 
 describe(mediaAlternative.meta.id, () => {
@@ -103,5 +135,20 @@ describe(sensoryInstructions.meta.id, () => {
     engine = await audit("aa", [sensoryInstructions]);
 
     expect(engine.issues.size).toBe(0);
+  });
+});
+
+describe(descriptiveLabels.meta.id, () => {
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it("reviews repeated sibling headings and placeholder headings and labels", async () => {
+    document.body.innerHTML = LABELS_FIXTURE;
+    engine = await audit("aa", [descriptiveLabels]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });

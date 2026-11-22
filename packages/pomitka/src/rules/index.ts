@@ -31,6 +31,7 @@ import { containerName } from "./container-name";
 import { contextChange } from "./context-change";
 import { contrast } from "./contrast";
 import { deprecatedAria } from "./deprecated-aria";
+import { descriptiveLabels } from "./descriptive-labels";
 import { dialogFocus } from "./dialog-focus";
 import { dl } from "./dl";
 import { dragging } from "./dragging";
@@ -190,6 +191,7 @@ const RULES: readonly Rule[] = [
   emptyTh,
   emptyHeading,
   headingOrder,
+  descriptiveLabels,
   meaningfulSequence,
   sensoryInstructions,
   layoutTable,
