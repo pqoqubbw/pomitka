@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import everyCase from "./act/all/cases.json";
 import cases from "./act/cases.json";
 import map from "./act/map.json";
 import { selected } from "./oracle";
@@ -33,6 +34,26 @@ const MAPPING = new Map<string, Mapping>(
     },
   ])
 );
+
+const VENDORED = new Set(cases.map((testcase) => testcase.rule));
+const CASES: Case[] = [
+  ...cases,
+  ...everyCase
+    .filter(
+      (testcase) =>
+        MAPPING.has(testcase.rule) &&
+        !VENDORED.has(testcase.rule) &&
+        !testcase.network &&
+        testcase.file.endsWith(".html")
+    )
+    .map((testcase) => ({
+      expected: testcase.expected,
+      file: `all/${testcase.file}`,
+      id: testcase.id,
+      rule: testcase.rule,
+      title: testcase.title,
+    })),
+];
 
 const ACCEPTED = new Set(["307n5z Inapplicable Example 2"]);
 
@@ -132,7 +153,7 @@ describe("act rules test cases", () => {
       error?: string;
     }[] = [];
 
-    for (const testcase of cases) {
+    for (const testcase of CASES) {
       const mapping = MAPPING.get(testcase.rule);
 
       if (!mapping || !selected(mapping.rules)) {

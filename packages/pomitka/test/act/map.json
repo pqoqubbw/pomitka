@@ -45,5 +45,21 @@
   "4b1c6c": { "rules": ["same-frame-names"], "level": "aa" },
   "f51b46": { "rules": ["video-captions"], "level": "aa" },
   "eac66b": { "rules": ["video-captions"], "level": "aa" },
-  "36b590": { "rules": ["invalid-without-message"], "level": "aa" }
+  "36b590": { "rules": ["invalid-without-message"], "level": "aa" },
+  "ffd0e9": { "rules": ["empty-heading"], "level": "aa" },
+  "4c31df": { "rules": ["autoplay-audio"], "level": "aa" },
+  "aaa1bf": { "rules": ["autoplay-audio"], "level": "aa" },
+  "80af7b": { "rules": ["keyboard-trap"], "level": "aa", "interaction": true, "why": "keyboard-trap listens to real tab presses; a static fixture sends none" },
+  "a1b64e": { "rules": ["keyboard-trap"], "level": "aa", "interaction": true, "why": "keyboard-trap listens to real tab presses; a static fixture sends none" },
+  "ebe86a": { "rules": ["keyboard-trap"], "level": "aa", "interaction": true, "why": "keyboard-trap listens to real tab presses; a static fixture sends none" },
+  "cf77f2": { "rules": ["bypass", "skip-link-target"], "level": "aa" },
+  "047fe0": { "rules": ["bypass"], "level": "aa" },
+  "b40fd1": { "rules": ["bypass"], "level": "aa" },
+  "3e12e1": { "rules": ["bypass"], "level": "aa" },
+  "ye5d6e": { "rules": ["bypass", "skip-link-target"], "level": "aa" },
+  "ucwvc8": { "rules": ["lang-script"], "level": "aa" },
+  "off6ek": { "rules": ["lang-script"], "level": "aa" },
+  "46ca7f": { "rules": ["alt-text", "aria-allowed", "aria-prohibited", "role-allowed"], "level": "aa" },
+  "9eb3f6": { "rules": ["alt-text", "alt-quality"], "level": "aa" },
+  "5b7ae0": { "rules": ["lang"], "level": "aa" }
 }
