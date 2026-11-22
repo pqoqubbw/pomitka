@@ -75,6 +75,7 @@ import { linkPurpose } from "./link-purpose";
 import { list } from "./list";
 import { marquee } from "./marquee";
 import { meaningfulSequence } from "./meaningful-sequence";
+import { mediaAlternative } from "./media-alternative";
 import { metaRefresh } from "./meta-refresh";
 import { name } from "./name";
 import { nested } from "./nested";
@@ -219,6 +220,7 @@ const RULES: readonly Rule[] = [
   flashes,
   reducedMotion,
   videoCaptions,
+  mediaAlternative,
   autoplayAudio,
   autoplayLoop,
 ];

@@ -254,7 +254,7 @@ With `init --hook`, Claude Code and Cursor get a stop hook. When the agent is ab
 
 ## Rules
 
-110 rules across WCAG 2.2 A, AA and AAA. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
+111 rules across WCAG 2.2 A, AA and AAA. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
 
 | family | rules |
 | --- | --- |
@@ -265,7 +265,7 @@ With `init --hook`, Claude Code and Cursor get a stop hook. When the agent is ab
 | aria | `role`, `aria-attr`, `aria-value`, `aria-required`, `aria-prohibited`, `aria-allowed`, `aria-conflict`, `aria-range`, `aria-parent`, `aria-children`, `aria-owns`, `aria-activedescendant`, `aria-ref`, `aria-keyshortcuts`, `role-allowed`, `deprecated-aria`, `empty-roledescription`, `body-hidden`, `hidden-focus`, `aria-state-sync`, `status-message` |
 | structure | `nested`, `list`, `dl`, `empty-heading`, `heading-order`, `td-headers`, `th-scope`, `empty-th`, `headers-without-data`, `skip-link-target`, `bypass`, `meaningful-sequence`, `dup-id`, `layout-table`, `empty-caption`, `form-group` |
 | page | `lang`, `lang-valid`, `lang-script`, `title`, `generic-title`, `route-title`, `consistent-navigation`, `consistent-identification`, `consistent-help`, `zoom`, `reflow`, `justified-text`, `orientation-lock`, `meta-refresh` |
-| text, targets, motion, media | `spacing`, `viewport-font`, `clipped-text`, `target`, `pointer-cancel`, `dragging`, `hover-content`, `marquee`, `flashes`, `auto-advance`, `timed-redirect`, `reduced-motion`, `video-captions`, `autoplay-audio`, `autoplay-loop` |
+| text, targets, motion, media | `spacing`, `viewport-font`, `clipped-text`, `target`, `pointer-cancel`, `dragging`, `hover-content`, `marquee`, `flashes`, `auto-advance`, `timed-redirect`, `reduced-motion`, `video-captions`, `media-alternative`, `autoplay-audio`, `autoplay-loop` |
 
 The focus rules and the other live rules (keyboard, pointer, drag, hover, dialog, form, route and state checks) watch real keyboard and pointer use. They never send synthetic input to your page, so they only report what you actually tried. The CLI has no user, so it leaves them out.
 

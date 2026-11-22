@@ -105,4 +105,4 @@ const videoCaptions: Rule = {
   value,
 };
 
-export { videoCaptions };
+export { knownSilent, videoCaptions };

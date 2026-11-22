@@ -34,6 +34,7 @@ const ALSO: Readonly<Record<string, readonly string[]>> = {
   "focus-obscured": ["2.4.12"],
   "iframe-tabindex": ["2.1.3"],
   "lang-script": ["3.1.2"],
+  "media-alternative": ["1.2.3", "1.2.5"],
   "meta-refresh": ["2.2.4", "3.2.5"],
   "paste-blocked": ["3.3.9"],
   target: ["2.5.5"],
