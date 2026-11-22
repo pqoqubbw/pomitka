@@ -147,4 +147,22 @@ describe("shadow dom", () => {
       .poll(() => summary(instance.issues()), { interval: 20, timeout: 800 })
       .toStrictEqual(["name:certain"]);
   });
+
+  it("rechecks slotted light children when a shadow wrapper hides them", async () => {
+    const shadow = host("open", "<div id='wrap'><slot></slot></div>");
+
+    shadow.host.innerHTML = "<button></button>";
+
+    const instance = make({});
+
+    await instance.settled();
+
+    expect(summary(instance.issues())).toStrictEqual(["name:certain"]);
+
+    shadow.querySelector("#wrap")?.setAttribute("aria-hidden", "true");
+
+    await expect
+      .poll(() => summary(instance.issues()), { interval: 20, timeout: 800 })
+      .toStrictEqual([]);
+  });
 });

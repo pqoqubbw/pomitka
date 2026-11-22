@@ -384,6 +384,23 @@ const OBSERVED = {
 const inShadow = (el: Element): boolean =>
   el.getRootNode() instanceof ShadowRoot;
 
+const slottedUnder = (el: Element): Element[] => {
+  if (!inShadow(el)) {
+    return [];
+  }
+
+  const slots = [
+    ...(el instanceof HTMLSlotElement ? [el] : []),
+    ...el.querySelectorAll("slot"),
+  ];
+
+  return slots.flatMap((slot) =>
+    slot instanceof HTMLSlotElement
+      ? slot.assignedElements({ flatten: true })
+      : []
+  );
+};
+
 const composedContains = (scope: Element, el: Element): boolean => {
   for (let node: Node | null = el; node;) {
     if (node === scope) {
@@ -2628,6 +2645,10 @@ const createEngine = (options: EngineOptions): Engine => {
 
       if (!STYLE_ATTRS.has(name) && !name.startsWith("data-")) {
         touchLinked(el, el);
+
+        for (const slotted of slottedUnder(el)) {
+          markDirty(slotted);
+        }
       }
     } else {
       markShallow(el);

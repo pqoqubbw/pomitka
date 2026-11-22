@@ -1,3 +1,5 @@
+import { epochMemo, inEpoch } from "./epoch";
+
 type Getter = (this: Node) => unknown;
 
 const GETTERS = new Map<string, Getter | null>();
@@ -61,6 +63,94 @@ const attrOf = (el: Element, name: string): string | null =>
 
 const hasAttrOf = (el: Element, name: string): boolean =>
   Element.prototype.hasAttribute.call(el, name);
+
+const PARENT_NODE = Object.getOwnPropertyDescriptor(
+  Node.prototype,
+  "parentNode"
+)?.get;
+
+const PARENT_ELEMENT = Object.getOwnPropertyDescriptor(
+  Node.prototype,
+  "parentElement"
+)?.get;
+
+const ASSIGNED_SLOT = Object.getOwnPropertyDescriptor(
+  Element.prototype,
+  "assignedSlot"
+)?.get;
+
+const asElement = (value: unknown): Element | null =>
+  value !== null &&
+  typeof value === "object" &&
+  (value as Node).nodeType === Node.ELEMENT_NODE
+    ? (value as Element)
+    : null;
+
+const hostAbove = (el: Element): Element | null => {
+  const up = PARENT_NODE?.call(el) as Node | null | undefined;
+
+  return up?.nodeType === Node.DOCUMENT_FRAGMENT_NODE && "host" in up
+    ? asElement(up.host)
+    : null;
+};
+
+const flatParentOf = (el: Element): Element | null =>
+  asElement(ASSIGNED_SLOT?.call(el)) ??
+  asElement(PARENT_ELEMENT?.call(el)) ??
+  hostAbove(el);
+
+const walkFlat = (el: Element, selector: string): Element | null => {
+  for (
+    let node: Element | null = el;
+    node !== null;
+    node = flatParentOf(node)
+  ) {
+    if (matchesOf(node, selector)) {
+      return node;
+    }
+  }
+
+  return null;
+};
+
+const flatClosestOf = (el: Element, selector: string): Element | null => {
+  if (!inEpoch()) {
+    return walkFlat(el, selector);
+  }
+
+  const memo = epochMemo(
+    `flat-closest:${selector}`,
+    () => new WeakMap<Element, Element | null>()
+  );
+  const path: Element[] = [];
+  let found: Element | null = null;
+
+  for (
+    let node: Element | null = el;
+    node !== null;
+    node = flatParentOf(node)
+  ) {
+    const known = memo.get(node);
+
+    if (known !== undefined) {
+      found = known;
+      break;
+    }
+
+    path.push(node);
+
+    if (matchesOf(node, selector)) {
+      found = node;
+      break;
+    }
+  }
+
+  for (const node of path) {
+    memo.set(node, found);
+  }
+
+  return found;
+};
 
 const CLOBBERED = new WeakMap<Element, boolean>();
 
@@ -167,6 +257,8 @@ export {
   hasAttrOf,
   insideClobbered,
   firstChildOf,
+  flatClosestOf,
+  flatParentOf,
   isClobbered,
   matchesOf,
   nextSiblingOf,

@@ -15,6 +15,17 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       why: "the rule reads only the element's own attributes, meta.shadow",
     },
   ],
+  "aria-prohibited": [
+    {
+      expect: { "#a": "safe" },
+      html: host(
+        `<ul><slot></slot></ul>`,
+        `<li id="a" aria-label="Step one of three">Step 1</li>`
+      ),
+      name: "li slotted into a shadow ul with aria-label",
+      why: "HTML-AAM maps li to listitem when its flat-tree parent is a list, and aria-label is allowed on listitem (ARIA in HTML)",
+    },
+  ],
   contrast: [
     {
       expect: { "#h >>> #a": "safe" },
@@ -63,6 +74,26 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       why: "ids are scoped per tree",
     },
   ],
+  "hidden-focus": [
+    {
+      expect: { "#a": "certain" },
+      html: host(
+        `<div aria-hidden="true"><slot></slot></div>`,
+        `<button id="a">Go</button>`
+      ),
+      name: "button slotted into an aria-hidden shadow wrapper",
+      why: "WCAG 4.1.2 via ACT 6cfa84: the flat tree puts a focusable button inside aria-hidden",
+    },
+    {
+      expect: { "#h >>> #a": "any" },
+      html: host(`<button id="a">Go</button>`).replace(
+        '<div id="h">',
+        '<div id="h" aria-hidden="true">'
+      ),
+      name: "button in the shadow root of an aria-hidden host",
+      why: "WCAG 4.1.2 via ACT 6cfa84; at least review since certain turns into review in shadow roots",
+    },
+  ],
   "image-alt": [
     {
       expect: { "#h >>> #a": "certain" },
@@ -79,6 +110,30 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       ),
       name: "decorative image in a shadow root",
       why: 'alt="" is decorative',
+    },
+    {
+      expect: { "#h >>> #a": "none" },
+      html: `<button aria-label="Close"><span id="h"><template shadowrootmode="open"><img id="a" src="x.png" width="10" height="10"></template></span></button>`,
+      name: "image in the shadow root of a button's child",
+      why: "WAI-ARIA 1.2 children presentational: the flat tree puts the image inside the button, so it is not exposed",
+    },
+    {
+      expect: { "#a": "none" },
+      html: host(
+        `<div aria-hidden="true"><slot></slot></div>`,
+        `<img id="a" src="x.png" width="10" height="10">`
+      ),
+      name: "image slotted into an aria-hidden shadow wrapper",
+      why: "WAI-ARIA 1.2 aria-hidden applies to the flat tree; ACT 23a2a8 only applies to images in the accessibility tree",
+    },
+    {
+      expect: { "#h >>> #a": "none" },
+      html: host(`<img id="a" src="x.png" width="10" height="10">`).replace(
+        '<div id="h">',
+        '<div id="h" aria-hidden="true">'
+      ),
+      name: "image in the shadow root of an aria-hidden host",
+      why: "WAI-ARIA 1.2: aria-hidden on the host hides its shadow tree too; ACT 23a2a8 is inapplicable",
     },
   ],
   list: [
@@ -130,6 +185,39 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       html: `<button id="a"><x-icon id="h"><template shadowrootmode="open"><slot></slot></template>Delete</x-icon></button>`,
       name: "slotted text names the button",
       why: "slotted light-DOM text is part of the name",
+    },
+    {
+      expect: { "#a": "none" },
+      html: host(
+        `<div aria-hidden="true"><slot></slot></div>`,
+        `<button id="a"></button>`
+      ),
+      name: "empty button slotted into an aria-hidden shadow wrapper",
+      why: "WAI-ARIA 1.2 aria-hidden hides the flat-tree subtree; ACT 97a4e1 applies only to elements in the accessibility tree",
+    },
+    {
+      expect: { "#a": "none" },
+      html: host(`<div inert><slot></slot></div>`, `<button id="a"></button>`),
+      name: "empty button slotted into an inert shadow wrapper",
+      why: "HTML inert applies along the flat tree, so the button is not in the accessibility tree; ACT 97a4e1 is inapplicable",
+    },
+    {
+      expect: { "#h >>> #a": "none" },
+      html: host(`<button id="a"></button>`).replace(
+        '<div id="h">',
+        '<div id="h" aria-hidden="true">'
+      ),
+      name: "empty button in the shadow root of an aria-hidden host",
+      why: "WAI-ARIA 1.2: aria-hidden on the host hides its shadow tree; ACT 97a4e1 is inapplicable",
+    },
+    {
+      expect: { "#h >>> #a": "none" },
+      html: host(`<button id="a"></button>`).replace(
+        '<div id="h">',
+        '<div id="h" inert>'
+      ),
+      name: "empty button in the shadow root of an inert host",
+      why: "HTML inert covers the host's flat-tree descendants; ACT 97a4e1 is inapplicable",
     },
   ],
   role: [

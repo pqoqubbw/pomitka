@@ -1,5 +1,5 @@
 import { DOC } from "./doc";
-import { closestOf, hasAttrOf, matchesOf, parentOf } from "./el";
+import { closestOf, flatClosestOf, hasAttrOf, matchesOf, parentOf } from "./el";
 
 const VISIBILITY_OPTIONS = {
   checkVisibilityCSS: true,
@@ -66,9 +66,9 @@ const isInvisible = (el: Element): boolean =>
   !el.checkVisibility(OPAQUE_OPTIONS);
 
 const isAriaHidden = (el: Element): boolean =>
-  closestOf(el, '[aria-hidden="true" i]') !== null;
+  flatClosestOf(el, '[aria-hidden="true" i]') !== null;
 
-const isInert = (el: Element): boolean => closestOf(el, "[inert]") !== null;
+const isInert = (el: Element): boolean => flatClosestOf(el, "[inert]") !== null;
 
 const isDisabled = (el: Element): boolean =>
   matchesOf(el, ":disabled") ||

@@ -4,6 +4,7 @@ import {
   attrOf,
   closestOf,
   closestUp,
+  flatParentOf,
   hasAttrOf,
   matchesOf,
   parentOf,
@@ -603,8 +604,18 @@ const isFirstSummary = (el: Element): boolean => {
   );
 };
 
+const renderedParentOf = (el: Element): Element | null => {
+  let parent = flatParentOf(el);
+
+  while (parent !== null && tagOf(parent) === "slot") {
+    parent = flatParentOf(parent);
+  }
+
+  return parent;
+};
+
 const listItemRole = (el: Element): string => {
-  const parent = parentOf(el);
+  const parent = renderedParentOf(el);
 
   if (parent === null) {
     return "generic";
