@@ -1,4 +1,10 @@
-import { ROLE_ATTRS, ROLE_ATTRS_1_2, explicitRole, roleOf } from "../core/aria";
+import {
+  ROLE_ATTRS,
+  ROLE_ATTRS_1_2,
+  explicitRole,
+  isEditable,
+  roleOf,
+} from "../core/aria";
 import { describe, isAriaHidden, isRendered, tagOf } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -37,6 +43,10 @@ const roleFor = (el: Element): string | null => {
 
   if (explicit !== null) {
     return PRESENTATIONAL.has(explicit) ? null : roleOf(el);
+  }
+
+  if (isEditable(el)) {
+    return null;
   }
 
   const tag = tagOf(el);

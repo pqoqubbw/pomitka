@@ -328,6 +328,8 @@ const GLOBAL_ATTRS: readonly string[] = (
 const ANY_FOCUSABLE =
   'a[href], area[href], button, input:not([type="hidden" i]), select, textarea, iframe, [tabindex], [contenteditable=""], [contenteditable="true" i]';
 
+const EDITABLE = '[contenteditable]:not([contenteditable="false" i])';
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const ASCII_TEXT = /[^\t\n\f\r ]/u;
@@ -469,6 +471,8 @@ const declaredRole = (el: Element): string | null => {
 
   return null;
 };
+
+const isEditable = (el: Element): boolean => matchesOf(el, EDITABLE);
 
 const overridesPresentation = (el: Element): boolean =>
   (matchesOf(el, ANY_FOCUSABLE) && !matchesOf(el, ":disabled")) ||
@@ -788,8 +792,10 @@ const isValidValue = (spec: AttrSpec, raw: string): boolean => {
 export type { AttrSpec };
 export {
   ATTRS,
+  EDITABLE,
   ROLES,
   NAME_FROM_CONTENT,
+  NAMED_ROLES,
   NAME_PROHIBITED,
   NEEDS_NAME,
   REQUIRED_ATTRS,
@@ -799,6 +805,7 @@ export {
   declaredRole,
   explicitRole,
   implicitRole,
+  isEditable,
   isValidRole,
   isValidValue,
   roleOf,

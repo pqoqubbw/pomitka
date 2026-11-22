@@ -150,6 +150,12 @@ const ARIA_ALLOWED: EdgeCase[] = [
     { "#a": "none" },
     "ACT 5c01ea applies only to elements in the accessibility tree"
   ),
+  edge(
+    "editing host with textbox states",
+    '<div id="a" contenteditable="true" aria-multiline="true" aria-placeholder="Write a reply">x</div><div id="b" contenteditable="PLAINTEXT-ONLY" aria-multiline="true">y</div>',
+    { "#a": "safe", "#b": "safe" },
+    "HTML-AAM exposes an editing host without a role as an editable text field, so ARIA 1.2 textbox states are not clearly unsupported"
+  ),
 ];
 
 const PROHIBITED_WHY =
