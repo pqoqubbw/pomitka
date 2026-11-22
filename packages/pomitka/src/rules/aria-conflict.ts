@@ -37,6 +37,39 @@ const READONLY_TYPES = new Set([
   "week",
 ]);
 
+const DISABLEABLE = new Set([
+  "button",
+  "fieldset",
+  "input",
+  "optgroup",
+  "option",
+  "select",
+  "textarea",
+]);
+
+const HTML_NS = "http://www.w3.org/1999/xhtml";
+
+const isFormAssociated = (el: Element): boolean => {
+  if (!el.localName.includes("-")) {
+    return false;
+  }
+
+  const definition = globalThis.customElements?.get(el.localName);
+
+  return (
+    definition !== undefined &&
+    Reflect.get(definition, "formAssociated") === true
+  );
+};
+
+const supportsDisabled = (el: Element): boolean =>
+  el.namespaceURI === HTML_NS &&
+  (DISABLEABLE.has(el.localName) || isFormAssociated(el));
+
+const untilFound = (el: Element): boolean =>
+  el.namespaceURI === HTML_NS &&
+  attrOf(el, "hidden")?.toLowerCase() === "until-found";
+
 const typeOf = (el: Element): string =>
   el.localName === "input"
     ? (attrOf(el, "type") ?? "text").trim().toLowerCase() || "text"
@@ -64,7 +97,11 @@ const stateConflicts = (el: Element): Conflict[] => {
   const field = FIELDS.has(el.localName);
   const type = typeOf(el);
 
-  if (hasAttrOf(el, "disabled") && isFalse(el, "aria-disabled")) {
+  if (
+    hasAttrOf(el, "disabled") &&
+    supportsDisabled(el) &&
+    isFalse(el, "aria-disabled")
+  ) {
     out.push({ aria: 'aria-disabled="false"', native: "disabled" });
   }
 
@@ -102,6 +139,13 @@ const stateConflicts = (el: Element): Conflict[] => {
 const valueConflicts = (el: Element): Conflict[] => {
   const out: Conflict[] = [];
   const type = typeOf(el);
+
+  if (
+    untilFound(el) &&
+    attrOf(el, "aria-hidden")?.trim().toLowerCase() === "true"
+  ) {
+    out.push({ aria: 'aria-hidden="true"', native: 'hidden="until-found"' });
+  }
 
   if (el.localName === "input" && RANGE_TYPES.has(type)) {
     for (const bound of ["min", "max"]) {

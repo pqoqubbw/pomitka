@@ -320,6 +320,30 @@ const ARIA_CONFLICT: readonly EdgeCase[] = [
     name: "aria-required false without required",
     why: "no native attribute",
   },
+  {
+    expect: { "#a": "none" },
+    html: '<a id="a" href="/next" disabled aria-disabled="false">Next</a>',
+    name: "disabled on a link",
+    why: "HTML disabled applies only to button, input, select, textarea, optgroup, option, fieldset and form-associated custom elements, so a link has no native disabled state to contradict",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<div id="a" hidden="until-found" aria-hidden="true">x</div>',
+    name: "aria-hidden on hidden until-found",
+    why: 'ARIA in HTML 4.2: authors MUST NOT use aria-hidden="true" on an element whose hidden attribute is in the Hidden Until Found state',
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<div id="a" hidden="UNTIL-FOUND" aria-hidden="true">x</div>',
+    name: "aria-hidden on hidden UNTIL-FOUND",
+    why: "HTML hidden is an enumerated attribute, matched ASCII case-insensitively, so this is still Hidden Until Found",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<div id="a" hidden aria-hidden="true">x</div>',
+    name: "aria-hidden on plain hidden",
+    why: "ARIA in HTML 4.2 only says NOT RECOMMENDED for the Hidden state",
+  },
 ];
 
 const ARIA_RANGE: readonly EdgeCase[] = [
