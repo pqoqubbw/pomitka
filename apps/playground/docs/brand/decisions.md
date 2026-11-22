@@ -51,6 +51,13 @@ This record outranks the exploration method. Each entry gives the rule, James's 
 ## Picks
 
 - **Logo restarted from scratch; F05 "selected" stays the placeholder until a new pick (2026-11-20).** The logo work was paused on 2026-11-19 with F05 as a placeholder (the grid wordmark shown as selected text, a light cobalt band #D7DCFA behind the word and a cobalt caret after it). On 2026-11-20 James asked for "more creative logos using the current type structure as base, but not set in stone". Round 3 researched that (`research/logo-round-3/`) and began drawing G01–G08. He then said "ok rethink the logo entirely", so the drawing was stopped part-way. G06 is finished; the other G rows are half-built.
+- **Three round-8 variations go into development (2026-11-22).** From the round-8 boards I recommended one variation per reference, and James said: "Develop your picks". The three are:
+  - **V1-04:** the bud, with the stress acute in place of the four-point diamond.
+  - **V2-02:** the pointer, with its tip sliced on the acute's slant and no dot or tile.
+  - **V3-11:** the p written in one stroke, the speech tail straightened into a descender.
+
+  Round 9 develops each one on the Paper "Logo" page (R9-D1 to R9-D3). First it moves the mark clearly away from the reference it came from, which matters most for V2, since Superhuman's mark is live. Then it covers construction, six refinements with one recommended, the 16 px icon, the lowercase wordmark and lockups, the mark in context, and colour.
+
 - **Rounds 6 and 7 rejected; build from James's three references (2026-11-22).** Round 7 searched Pinterest, Dribbble, Behance, the logo galleries and brand sites for pomitka's keywords (`research/logo-round-7/`; boards R7-K1 to R7-K6 on Brand Explorations). It began a new set of sketches on six gaps (R7-S1 to R7-S6 on the Logo page). James: "okay all your options suck, sorry". He then sent three marks from the round-7 contact sheets:
   - a black bud, a concave four-point diamond over two parting leaves;
   - a dot over an upward arrowhead on a lavender tile, an "i" that is also a pointer;
