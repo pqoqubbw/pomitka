@@ -259,6 +259,8 @@ describe("live action checks", () => {
           <div id="p-swap">content</div>
           <button id="zero" aria-expanded="false" aria-controls="p-zero" onclick="document.getElementById('p-zero').classList.toggle('open')">zero</button>
           <div id="p-zero">collapsed</div>
+          <button id="more" aria-expanded="false" aria-controls="p-more" onclick="document.getElementById('p-more').hidden = false; this.hidden = true">more</button>
+          <div id="p-more" hidden>rest</div>
           <div id="p-inside"><button id="inside" aria-expanded="true" aria-controls="p-inside" onclick="document.getElementById('p-inside').hidden = true">close all</button></div>
           <button id="toggle" aria-pressed="false" onclick="const on = this.getAttribute('aria-pressed') === 'true'; this.setAttribute('aria-pressed', String(!on)); this.dataset.state = on ? 'off' : 'on'" data-state="off">italic</button>
           <div id="switch" style="width: 20px; height: 20px" role="switch" tabindex="0" aria-checked="false" aria-label="wifi" data-state="unchecked" onclick="const on = this.getAttribute('aria-checked') === 'true'; this.setAttribute('aria-checked', String(!on)); this.dataset.state = on ? 'unchecked' : 'checked'"></div>
@@ -283,6 +285,7 @@ describe("live action checks", () => {
           "#swap",
           "#zero",
           "#inside",
+          "#more",
           "#toggle",
           "#switch",
           "#native",

@@ -239,6 +239,20 @@ describe("live hover content check", () => {
       .toStrictEqual(["trigger:hover-content:certain:persistent"]);
   });
 
+  it("still flags a self-hiding tooltip after a synthetic scroll", async () => {
+    const current = await run(`${PAGE}${TRIGGER}`);
+
+    tooltipFor(element("#trigger"), { autoHide: 400, hoverable: true });
+    await userEvent.hover(element("#trigger"));
+    await pause(100);
+    window.dispatchEvent(new Event("scroll"));
+    await pause(900);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["trigger:hover-content:certain:persistent"]);
+  });
+
   it("accepts a tooltip that closes when the trigger is clicked", async () => {
     const current = await run(`${PAGE}${TRIGGER}`);
 
