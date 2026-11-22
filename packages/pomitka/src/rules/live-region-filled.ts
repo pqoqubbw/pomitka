@@ -51,16 +51,21 @@ const watch = (ctx: LiveContext): (() => void) => {
   const reported = new WeakSet<Element>();
 
   const consider = (added: Element, parent: Node): void => {
+    if (ctx.isOwn(added) || !added.isConnected) {
+      return;
+    }
+
+    const regions = regionsIn(added);
+
     if (
-      ctx.isOwn(added) ||
-      !added.isConnected ||
+      regions.length === 0 ||
       (parent instanceof Element && closestOf(parent, ANY_LIVE) !== null) ||
       !isSmall(added)
     ) {
       return;
     }
 
-    for (const region of regionsIn(added)) {
+    for (const region of regions) {
       if (
         reported.has(region) ||
         closestOf(region, ALERT) !== null ||
