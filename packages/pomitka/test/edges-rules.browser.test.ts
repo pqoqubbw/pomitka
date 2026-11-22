@@ -168,6 +168,24 @@ const ALT_TEXT: readonly EdgeCase[] = [
     why: "WCAG F30",
   },
   {
+    expect: { "#a": "certain" },
+    html: img('alt="Screenshot 2026-03-04 at 10.15.42"'),
+    name: "alt is a default screenshot name",
+    why: "WCAG F30: the whole alt is the name the OS gave the file",
+  },
+  {
+    expect: { "#a": "none" },
+    html: img('alt="Screenshot 2: the export dialog with format options"'),
+    name: "alt starts like a camera name but describes the image",
+    why: "only an alt that is nothing but a file name fails F30",
+  },
+  {
+    expect: { "#a": "none" },
+    html: img('alt="IMG 3 of 10: the harbour at dawn"'),
+    name: "gallery position before a description",
+    why: "the alt describes the image",
+  },
+  {
     expect: { "#a": "none" },
     html: img('alt="Golden retriever on a beach"'),
     name: "descriptive alt",

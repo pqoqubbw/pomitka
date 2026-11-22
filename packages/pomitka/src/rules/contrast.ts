@@ -845,6 +845,12 @@ const overlapFree = (
   return probePoints(rect).every(([x, y]) => pointClear(el, set, x, y, ctx));
 };
 
+const zoomOf = (el: Element): number => {
+  const zoom = (el as Element & { currentCSSZoom?: number }).currentCSSZoom;
+
+  return typeof zoom === "number" && zoom > 0 ? zoom : 1;
+};
+
 const isLarge = (size: number, weight: number): boolean =>
   size >= LARGE_SIZE || (size >= BOLD_SIZE && weight >= BOLD_WEIGHT);
 
@@ -1405,7 +1411,7 @@ const sampleOf = (el: Element): Sample | null => {
   }
 
   const style = styleOf(el);
-  const size = leadingNumber(style.fontSize);
+  const size = leadingNumber(style.fontSize) * zoomOf(el);
   const fg = parseColor(style.webkitTextFillColor || style.color);
 
   if (!(size > 0) || !fg) {

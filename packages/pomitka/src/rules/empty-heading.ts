@@ -71,7 +71,7 @@ const emptyHeading: Rule = {
     id: RULE_ID,
     label: "heading",
     level: "a",
-    source: "WCAG 2.2",
+    source: "WAI-ARIA 1.2",
     tier: "certain",
     title: "heading has no text",
     wcag: "1.3.1",

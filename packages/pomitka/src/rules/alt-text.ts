@@ -7,7 +7,8 @@ const RULE_ID = "alt-text";
 
 const IMAGE_FILE = /\.(?:apng|avif|bmp|gif|ico|jpe?g|png|svg|tiff?|webp)$/iu;
 
-const CAMERA_NAME = /^(?:img|dsc|dscn|dcim|pxl|mvimg|screenshot)[\s_-]?\d/iu;
+const CAMERA_NAME =
+  /^(?:img|dsc|dscn|dcim|pxl|mvimg|screenshot)[\s_-]?\d{3}[\d\s_.:-]*(?:\sat\s[\d\s.:]+(?:[ap]m)?)?(?:\.(?:jpe?g|png|heic|gif|webp))?$/iu;
 
 const PRESENTATIONAL = new Set(["none", "presentation"]);
 

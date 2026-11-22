@@ -400,6 +400,18 @@ const IMAGE_ALT: EdgeCase[] = [
 
 const LABEL_IN_NAME: EdgeCase[] = [
   edge(
+    "name joins the visible words",
+    '<button id="a" aria-label="Login">Log in</button>',
+    { "#a": "review" },
+    "Login and Log in are the same word spelled two ways, speech input may still match"
+  ),
+  edge(
+    "submit value replaced by aria-label",
+    '<input id="a" type="submit" value="Submit order" aria-label="Send">',
+    { "#a": "certain" },
+    "WCAG 2.5.3: the visible value is the label and the name does not contain it"
+  ),
+  edge(
     "aria-label replaces visible text",
     '<button id="a" aria-label="Shut">Close</button>',
     { "#a": "certain" },

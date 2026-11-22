@@ -21,8 +21,10 @@ const mismatch = (el: Element, lang: string): Finding | null => {
 
   return {
     data: { problem: "mismatch", value: lang, xml },
+    reason:
+      "browsers and screen readers use lang, and xml:lang does nothing in html",
     rule: "lang",
-    tier: "certain",
+    tier: "review",
   };
 };
 

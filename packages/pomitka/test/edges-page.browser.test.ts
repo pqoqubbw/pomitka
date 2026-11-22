@@ -25,10 +25,10 @@ const pair = (style: string, tag = "button"): string =>
 
 const LANG_STATES: readonly LangState[] = [
   {
-    outcome: "certain",
+    outcome: "review",
     slug: "xml-mismatch",
     value: "en",
-    why: "ACT 5b7ae0 failed example: lang and xml:lang name different languages",
+    why: "ACT 5b7ae0 is deprecated: xml:lang does nothing in html, so a mismatch is review",
     xml: "fr",
   },
   {

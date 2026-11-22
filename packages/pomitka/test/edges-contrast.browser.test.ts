@@ -279,6 +279,18 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "rendered size is ambiguous; review at most",
   },
   {
+    expect: { "#t": "none" },
+    html: `<div style="zoom:2;background:#fff"><p id="t" style="${BASE}font-size:12px;color:#949494">zoomed</p></div>`,
+    name: "css zoom makes small text large",
+    why: "12px at zoom 2 renders at 24px, large text needs 3:1 and #949494 on white is 3.03:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="zoom:2;background:#fff"><p id="t" style="${BASE}font-size:12px;color:#b0b0b0">zoomed</p></div>`,
+    name: "css zoom large text still too faint",
+    why: "24px rendered, #b0b0b0 on white is 2.2:1, below 3:1",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<div style="background:#fff;padding:4px"><p id="t" style="${BASE}color:#aaa"><span>nested</span> words</p></div>`,
     name: "text split across child elements",

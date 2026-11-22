@@ -43,6 +43,12 @@ const ROLES: ReadonlySet<string> = new Set(
   )
 );
 
+const VALUE_BUTTONS: ReadonlySet<string> = new Set([
+  "button",
+  "reset",
+  "submit",
+]);
+
 const STRUCTURE =
   'h1, h2, h3, h4, h5, h6, p, ul, ol, li, dl, table, kbd, input, select, textarea, video, canvas, [role="heading"], [role="paragraph"], [role="list"]';
 
@@ -489,7 +495,11 @@ const check = (el: Element): Finding | null => {
     root: el,
   };
 
-  collect(el, true, style, state);
+  if (el instanceof HTMLInputElement && VALUE_BUTTONS.has(el.type)) {
+    state.pieces.push({ plain: true, text: el.value });
+  } else {
+    collect(el, true, style, state);
+  }
 
   const words = wordsOf(state.pieces);
 
@@ -520,7 +530,7 @@ const check = (el: Element): Finding | null => {
     visible: shown,
   };
 
-  if (missing.length === 0) {
+  if (missing.length === 0 || named.join("").includes(visible.join(""))) {
     return {
       data,
       reason: "the visible words are in the name but in another order or split",
