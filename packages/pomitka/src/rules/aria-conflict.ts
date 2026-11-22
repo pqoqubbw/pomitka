@@ -133,7 +133,7 @@ const check = (el: Element): Finding[] | null => {
 };
 
 const headline = (issue: Issue): string =>
-  `${issue.data?.aria} contradicts the native ${issue.data?.native}`;
+  `${issue.data?.aria} is not allowed with the native ${issue.data?.native}`;
 
 const value = (issue: Issue): string => String(issue.data?.aria);
 
@@ -167,7 +167,7 @@ const ariaConflict: Rule = {
     shadow: true,
     source: "ARIA in HTML",
     tier: "certain",
-    title: "aria attribute contradicts a native attribute",
+    title: "aria attribute repeats or overrides a native attribute",
     wcag: "4.1.2",
   },
   scope: "element",
