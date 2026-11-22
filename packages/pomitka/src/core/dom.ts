@@ -14,7 +14,7 @@ const OPAQUE_OPTIONS = {
 } as CheckVisibilityOptions;
 
 const FOCUSABLE =
-  'a[href], area[href], button, input:not([type="hidden"]), select, textarea, summary, iframe, [tabindex], [contenteditable=""], [contenteditable="true"]';
+  'a[href], area[href], button, input:not([type="hidden"]), select, textarea, summary, iframe, [tabindex], [contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i], audio[controls], video[controls]';
 
 const tagOf = (el: Element): string => {
   const name: unknown = el.localName;

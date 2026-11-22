@@ -1,6 +1,6 @@
 import { ROLES, isValidRole } from "../core/aria";
 import { closest } from "../core/closest";
-import { describe } from "../core/dom";
+import { describe, isAriaHidden, isInert } from "../core/dom";
 import { attrOf } from "../core/el";
 import type { Evidence, Finding, Issue, Fix, Rule } from "../types";
 
@@ -10,6 +10,9 @@ const KNOWN_EXTRA = new Set(["text", "image"]);
 
 const KNOWN_EXTRA_REASON =
   "not in wai-aria 1.2, but some screen readers and newer drafts know it";
+
+const HIDDEN_REASON =
+  "it is hidden from assistive tech now, so the role only matters once it is shown";
 
 const check = (el: Element): Finding | null => {
   const raw = attrOf(el, "role")?.trim() ?? "";
@@ -24,12 +27,21 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  return tokens.some((token) => KNOWN_EXTRA.has(token))
+  if (tokens.some((token) => KNOWN_EXTRA.has(token))) {
+    return {
+      data: { value: raw },
+      reason: KNOWN_EXTRA_REASON,
+      rule: "role",
+      source: "ARIA 1.3 ED",
+      tier: "review",
+    };
+  }
+
+  return isAriaHidden(el) || isInert(el)
     ? {
         data: { value: raw },
-        reason: KNOWN_EXTRA_REASON,
+        reason: HIDDEN_REASON,
         rule: "role",
-        source: "ARIA 1.3 ED",
         tier: "review",
       }
     : { data: { value: raw }, rule: "role", tier: "certain" };

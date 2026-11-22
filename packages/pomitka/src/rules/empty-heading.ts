@@ -1,6 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
-import { describe, isAriaHidden } from "../core/dom";
+import { describe, isAriaHidden, isInert } from "../core/dom";
 import { closestOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -23,6 +23,7 @@ const check = (el: Element): Finding | null => {
   if (
     roleOf(el) !== "heading" ||
     isAriaHidden(el) ||
+    isInert(el) ||
     closestOf(el, '[aria-busy="true" i]') !== null
   ) {
     return null;

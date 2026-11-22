@@ -1,5 +1,5 @@
 import { REQUIRED_ATTRS, explicitRole } from "../core/aria";
-import { isFocusable } from "../core/dom";
+import { isAriaHidden, isFocusable, isInert } from "../core/dom";
 import { attrOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -34,6 +34,10 @@ const softReason = (
   role: string,
   missing: string[]
 ): string | null => {
+  if (isAriaHidden(el) || isInert(el)) {
+    return "it is hidden from assistive tech now, so the state only matters once it is shown";
+  }
+
   if (el.localName.includes("-")) {
     return "a custom element can set this through ElementInternals, which pages cannot read";
   }

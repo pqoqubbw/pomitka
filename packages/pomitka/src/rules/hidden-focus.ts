@@ -8,7 +8,7 @@ import {
   isInert,
   isRendered,
 } from "../core/dom";
-import { matchesOf } from "../core/el";
+import { hasAttrOf, matchesOf } from "../core/el";
 import { epochMemo, indexIn } from "../core/epoch";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -20,6 +20,15 @@ const MODAL_REASON =
 
 const FOCUS_GUARD =
   "[data-radix-focus-guard], [data-floating-ui-focus-guard], [data-focus-guard], [data-headlessui-focus-guard]";
+
+const ENGINE_STOPS: Record<string, string> = {
+  audio:
+    "browsers differ on whether media controls take keyboard focus, check it with tab",
+  iframe:
+    "browsers differ on whether a frame with nothing focusable inside is a tab stop, check it with tab",
+  video:
+    "browsers differ on whether media controls take keyboard focus, check it with tab",
+};
 
 const CLIPPED = /^rect\((?:0(?:px)?[ ,]+){3}0(?:px)?\)$|^inset\(50%\)$/u;
 
@@ -88,12 +97,18 @@ const check = (el: Element): Finding | null => {
     return modal;
   }
 
-  return isGuard(el)
-    ? {
-        reason: "it looks like a focus guard that keeps focus inside a popup",
-        rule: "hidden-focus",
-        tier: "review",
-      }
+  if (isGuard(el)) {
+    return {
+      reason: "it looks like a focus guard that keeps focus inside a popup",
+      rule: "hidden-focus",
+      tier: "review",
+    };
+  }
+
+  const engineStop = ENGINE_STOPS[el.localName];
+
+  return engineStop !== undefined && !hasAttrOf(el, "tabindex")
+    ? { reason: engineStop, rule: "hidden-focus", tier: "review" }
     : { rule: "hidden-focus", tier: "certain" };
 };
 
@@ -130,16 +145,18 @@ const hiddenFocus: Rule = {
   meta: {
     family: "aria",
     gate: {
-      attrs: ["tabindex", "contenteditable"],
+      attrs: ["tabindex", "contenteditable", "controls"],
       tags: [
         "a",
         "area",
+        "audio",
         "button",
         "input",
         "select",
         "textarea",
         "summary",
         "iframe",
+        "video",
       ],
     },
     help: HELP,

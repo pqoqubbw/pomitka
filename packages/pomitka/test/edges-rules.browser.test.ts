@@ -75,6 +75,12 @@ const EMPTY_HEADING: readonly EdgeCase[] = [
     name: "heading with an unknown custom element",
     why: "content may render later",
   },
+  {
+    expect: { "#a": "none" },
+    html: '<div inert><h2 id="a"></h2></div>',
+    name: "empty heading inside inert",
+    why: "HTML inert takes it out of the accessibility tree; ACT ffd0e9 applies only to headings in it",
+  },
 ];
 
 const IBM_TRAPS: Record<string, readonly EdgeCase[]> = {
@@ -1671,6 +1677,48 @@ const DEPRECATED_ROLES: readonly EdgeCase[] = [
     name: "deprecated roles are valid roles",
     why: "WAI-ARIA 1.2 3.5: deprecated features are allowed in the conformance model, so the role rule stays quiet",
   },
+  {
+    expect: { "#a": "safe" },
+    html: '<div aria-hidden="true"><div id="a" role="buton">x</div></div>',
+    name: "invalid role inside aria-hidden",
+    why: "ACT 674b10 applies only to elements in the accessibility tree; aria-hidden takes it out",
+  },
+];
+
+const HIDDEN_REQUIRED: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "safe" },
+    html: '<div aria-hidden="true"><div id="a" role="checkbox" tabindex="-1">x</div></div>',
+    name: "checkbox without aria-checked inside aria-hidden",
+    why: "ACT 4e8ab6 applies only to elements in the accessibility tree; aria-hidden takes it out",
+  },
+];
+
+const HIDDEN_FOCUS: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "certain" },
+    html: '<div aria-hidden="true"><div id="a" contenteditable="plaintext-only">x</div></div>',
+    name: "plaintext-only editing host inside aria-hidden",
+    why: "HTML: a plaintext-only editing host is focusable; ACT 6cfa84 fails it under WCAG 4.1.2",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<div aria-hidden="true"><div id="a" contenteditable="TRUE">x</div></div>',
+    name: "uppercase contenteditable inside aria-hidden",
+    why: "HTML enumerated attribute keywords are ASCII case-insensitive, so it is an editing host; ACT 6cfa84",
+  },
+  {
+    expect: { "#a": "any" },
+    html: '<div aria-hidden="true"><video id="a" controls width="80" height="40"></video></div>',
+    name: "video with controls inside aria-hidden",
+    why: "media controls take keyboard focus in browsers that show them; ACT 6cfa84 under WCAG 4.1.2",
+  },
+  {
+    expect: { "#a": "safe" },
+    html: '<div aria-hidden="true"><iframe id="a" title="x" srcdoc="<p>static</p>" width="100" height="40"></iframe></div>',
+    name: "iframe with no focusable content inside aria-hidden",
+    why: "browsers differ on whether such a frame is a tab stop, so it goes to review",
+  },
 ];
 
 const DEPRECATED_ATTRS: readonly EdgeCase[] = [
@@ -1746,9 +1794,11 @@ describe("new rule edges", () => {
     "aria-keyshortcuts": KEYSHORTCUTS,
     "aria-owns": ARIA_OWNS,
     "aria-range": ARIA_RANGE,
+    "aria-required": HIDDEN_REQUIRED,
     "container-name": CONTAINER_NAME,
     "deprecated-aria": DEPRECATED_ARIA,
     "empty-heading": EMPTY_HEADING,
+    "hidden-focus": HIDDEN_FOCUS,
     role: DEPRECATED_ROLES,
     "role-allowed": ROLE_ALLOWED,
     "toolbar-name": TOOLBAR_NAME,
