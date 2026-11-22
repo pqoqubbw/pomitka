@@ -117,9 +117,15 @@ const IBM_TRAPS: Record<string, readonly EdgeCase[]> = {
     },
     {
       expect: { "#t": "review" },
-      html: '<div style="position:relative;display:inline-block;font:14px sans-serif"><a href="/prefs" style="display:inline-block;padding:10px 18px 10px 8px">EN</a><button id="t" aria-label="Expand to change language" style="position:absolute;right:6px;top:22px;width:8px;height:4px;padding:0;border:0;background:#000"></button></div>',
+      html: '<div style="position:relative;display:inline-block;font:14px sans-serif"><a href="/prefs" style="display:inline-block;padding:10px 18px 10px 8px">EN</a><button id="t" aria-label="Expand to change language" aria-expanded="false" style="position:absolute;right:6px;top:22px;width:8px;height:4px;padding:0;border:0;background:#000"></button></div>',
       name: "tiny disclosure button beside a large link",
       why: "2.5.8 equivalent exception: the large link may reach the same menu, which pomitka can't prove",
+    },
+    {
+      expect: { "#t": "certain" },
+      html: '<div style="position:relative;display:inline-block;font:14px sans-serif"><a href="/prefs" style="display:inline-block;padding:10px 18px 10px 8px">EN</a><button id="t" aria-label="remove" style="position:absolute;right:6px;top:22px;width:8px;height:4px;padding:0;border:0;background:#000"></button></div>',
+      name: "tiny plain button beside a large link",
+      why: "not a disclosure, so nothing suggests the link does the same thing",
     },
     {
       expect: { "#t": "certain" },

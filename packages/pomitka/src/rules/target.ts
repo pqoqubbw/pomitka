@@ -759,19 +759,29 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
 };
 
 const TWIN_TARGETS = 'a[href], button, [role="button"], [role="link"]';
+const TWIN_GAP = 4;
 
 const besideLarger = (t: Entry, limit: number): boolean => {
   const parent = t.el.parentElement;
 
-  if (!parent) {
+  if (
+    !parent ||
+    !(t.el.hasAttribute("aria-expanded") || t.el.hasAttribute("aria-haspopup"))
+  ) {
     return false;
   }
 
   for (const other of parent.children) {
     if (other !== t.el && other.matches(TWIN_TARGETS)) {
       const rect = other.getBoundingClientRect();
+      const gapX = Math.max(rect.left - t.rect.right, t.rect.left - rect.right);
+      const gapY = Math.max(rect.top - t.rect.bottom, t.rect.top - rect.bottom);
 
-      if (rect.width >= limit - ROUND && rect.height >= limit - ROUND) {
+      if (
+        rect.width >= limit - ROUND &&
+        rect.height >= limit - ROUND &&
+        Math.max(gapX, gapY) <= TWIN_GAP
+      ) {
         return true;
       }
     }
