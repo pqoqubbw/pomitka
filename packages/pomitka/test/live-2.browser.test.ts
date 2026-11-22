@@ -134,6 +134,9 @@ const PASTE = `<section>
   <form>${LOGIN}<input id="same" type="password" autocomplete="current-password" aria-label="password" value="hunter2" onpaste="return false"></form>
   <form>${LOGIN}<input id="passkey" type="password" aria-label="password" onpaste="return false" data-expect="paste-blocked:review"><button type="button">sign in with a passkey</button></form>
   <form><input aria-label="smtp host"><input id="smtp" type="password" autocomplete="off" aria-label="smtp password" onpaste="return false" data-expect="paste-blocked:review"></form>
+  <form><input autocomplete="username" aria-label="user name"><input id="named" type="password" aria-label="password" onpaste="return false" data-expect="paste-blocked:certain"></form>
+  <form>${LOGIN}<input id="search" aria-label="search" onpaste="return false"></form>
+  <form>${LOGIN}<input id="second" type="password" autocomplete="current-password" aria-label="password" onpaste="return false" data-expect="paste-blocked:certain"><input maxlength="1" aria-label="digit 1"><input maxlength="1" aria-label="digit 2"><input maxlength="1" aria-label="digit 3"><input maxlength="1" aria-label="digit 4"></form>
   <form>${LOGIN}<input id="synthetic" type="password" autocomplete="current-password" aria-label="password" onpaste="return false"></form>
   <fieldset id="code"><legend>code</legend>
     <input id="d1" maxlength="1" aria-label="digit 1" data-expect="paste-blocked:review"><input maxlength="1" aria-label="digit 2"><input maxlength="1" aria-label="digit 3"><input maxlength="1" aria-label="digit 4"><input maxlength="1" aria-label="digit 5"><input maxlength="1" aria-label="digit 6">
@@ -223,6 +226,7 @@ describe("live interaction checks", () => {
     engine = null;
     document.body.replaceChildren();
     document.head.querySelector("style[data-test]")?.remove();
+    document.documentElement.style.removeProperty("color-scheme");
     window.navigation.removeEventListener("navigate", guard);
     window.open = nativeOpen;
     history.replaceState(null, "", startUrl);
@@ -275,6 +279,64 @@ describe("live interaction checks", () => {
     );
   });
 
+  describe("focus appearance edges", () => {
+    it(
+      "reviews an outline on an unknown dark background and skips a hovered element",
+      async () => {
+        addStyle(`${APPEARANCE_STYLE}
+          .fa:hover { background: rgb(240 240 240); }
+          #light:focus-visible { outline: 2px solid rgb(250 250 250); }
+          #hovered:focus-visible { outline: 1px solid #ccc; }
+        `);
+
+        document.documentElement.style.colorScheme = "dark";
+
+        const current = await run(
+          `<div><button class="fa" id="light">light</button></div><div><button class="fa" id="hovered">hovered</button></div><div><button class="fa" id="after">after</button></div>`,
+          "aaa",
+          [focusAppearance]
+        );
+
+        try {
+          await tabThrough(2);
+          await userEvent.hover(element("#hovered"));
+          await tabThrough(1);
+          await pause(SETTLE_MS);
+
+          await expect
+            .poll(() => findings(current), POLL)
+            .toStrictEqual(["light:focus-appearance:review"]);
+        } finally {
+          await parkPointer();
+        }
+      },
+      LONG
+    );
+
+    it(
+      "skips a focusable canvas and reviews the rest of its page",
+      async () => {
+        addStyle(
+          `${APPEARANCE_STYLE} #canvas:focus-visible, #after:focus-visible { outline: 1px solid #ccc; }`
+        );
+
+        const current = await run(
+          `<div><canvas class="fa" id="canvas" tabindex="0" width="40" height="20"></canvas></div><div><button class="fa" id="after">after</button></div><div><button class="fa" id="end">end</button></div>`,
+          "aaa",
+          [focusAppearance]
+        );
+
+        await tabThrough(3);
+        await pause(SETTLE_MS);
+
+        await expect
+          .poll(() => findings(current), POLL)
+          .toStrictEqual(["after:focus-appearance:review"]);
+      },
+      LONG
+    );
+  });
+
   describe("focus navigation", () => {
     it(
       "flags tab focus that loads a page, submits or opens a window",
@@ -315,6 +377,7 @@ describe("live interaction checks", () => {
             <input id="field" aria-label="field">
             <a id="link" href="/linked">link</a>
             <a id="opener" href="/x" onclick="event.preventDefault(); window.open('/opened')">opener</a>
+            <input id="query" aria-label="query">
           </section>`,
           "aa",
           [focusNavigation]
@@ -340,6 +403,18 @@ describe("live interaction checks", () => {
         await userEvent.keyboard("{Enter}");
         await pause(QUIET_MS);
 
+        element("#query").addEventListener("keydown", (event) => {
+          if (event.key === "Enter") {
+            element("#field").focus();
+            location.href = "/searched";
+          }
+        });
+
+        element("#query").focus();
+        await userEvent.keyboard("{Enter}");
+        await pause(QUIET_MS);
+
+        expect(attempts).toContain("/searched");
         expect(attempts).toContain("/clicked");
         expect(attempts).toContain("/scripted");
         expect(opened).toStrictEqual(["/opened"]);
@@ -552,6 +627,9 @@ describe("live interaction checks", () => {
           "#locked",
           "#passkey",
           "#smtp",
+          "#named",
+          "#search",
+          "#second",
           "#d1",
           "#s1",
         ]) {
