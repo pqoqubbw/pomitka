@@ -1,5 +1,6 @@
-import { DOC } from "../core/doc";
 import type { RuleContext } from "../types";
+import { sheetRules } from "./css-rules";
+import { DOC } from "./doc";
 
 const BOX_PSEUDO = /:(?:before|after)\b/iu;
 
@@ -9,26 +10,27 @@ const sheetPseudos = new WeakMap<
 >();
 
 const sheetHasPseudos = (sheet: CSSStyleSheet): boolean => {
-  try {
-    const rules = sheet.cssRules;
-    const known = sheetPseudos.get(sheet);
+  const rules = sheetRules(sheet);
 
-    if (known?.size === rules.length) {
-      return known.uses;
-    }
-
-    const uses = [...rules].some((rule) =>
-      rule instanceof CSSImportRule
-        ? rule.styleSheet === null || sheetHasPseudos(rule.styleSheet)
-        : BOX_PSEUDO.test(rule.cssText)
-    );
-
-    sheetPseudos.set(sheet, { size: rules.length, uses });
-
-    return uses;
-  } catch {
+  if (rules === null) {
     return true;
   }
+
+  const known = sheetPseudos.get(sheet);
+
+  if (known?.size === rules.length) {
+    return known.uses;
+  }
+
+  const uses = [...rules].some((rule) =>
+    rule instanceof CSSImportRule
+      ? rule.styleSheet === null || sheetHasPseudos(rule.styleSheet)
+      : BOX_PSEUDO.test(rule.cssText)
+  );
+
+  sheetPseudos.set(sheet, { size: rules.length, uses });
+
+  return uses;
 };
 
 const scanBoxPseudos = (): boolean =>

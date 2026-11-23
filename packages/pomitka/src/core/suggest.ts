@@ -1,4 +1,11 @@
-import { contrastRatio, fromOklch, parseColor, toHex, toOklch } from "./color";
+import {
+  PERCENT,
+  contrastRatio,
+  fromOklch,
+  parseColor,
+  toHex,
+  toOklch,
+} from "./color";
 import type { Rgba } from "./color";
 
 type Suggestion = { css: string; hex: string; ratio: number };
@@ -8,6 +15,7 @@ const STEPS = 24;
 const CHROMA_STEPS = 12;
 const CHROMA_DECAY = 0.85;
 const CHROMA_FLOOR = 0.001;
+const RATIO_PRECISION = 100;
 
 const passesAt = (
   lightness: number,
@@ -92,9 +100,11 @@ const suggestColor = (
   const color = fromOklch(best.l, best.c, h).rgba;
 
   return {
-    css: `oklch(${(best.l * 100).toFixed(1)}% ${best.c.toFixed(3)} ${Math.round(h)})`,
+    css: `oklch(${(best.l * PERCENT).toFixed(1)}% ${best.c.toFixed(3)} ${Math.round(h)})`,
     hex: toHex(color),
-    ratio: Math.floor(contrastRatio(color, bg.rgba) * 100) / 100,
+    ratio:
+      Math.floor(contrastRatio(color, bg.rgba) * RATIO_PRECISION) /
+      RATIO_PRECISION,
   };
 };
 

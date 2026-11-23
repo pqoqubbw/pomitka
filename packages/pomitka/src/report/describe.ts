@@ -1,9 +1,8 @@
 import { describe } from "../core/dom";
-import { componentChain } from "../core/source";
 import type { Evidence, Fix, Issue, Rule } from "../types";
 import { inline, markupOf } from "./markup";
 
-const MARKUP_MAX = 160;
+const MARKDOWN_MARKUP_MAX = 160;
 
 const headlineOf = (issue: Issue, rule: Rule): string =>
   rule.headline?.(issue) ?? rule.meta.title;
@@ -38,7 +37,7 @@ const evidenceLines = (evidence: Evidence): string[] => {
 const markdownOf = (
   issue: Issue,
   rule: Rule,
-  chainOf: (el: Element) => string[] = componentChain
+  chainOf: (el: Element) => string[]
 ): string => {
   const fix = fixOf(issue, rule);
   const chain = chainOf(issue.el);
@@ -55,7 +54,7 @@ const markdownOf = (
   lines.push(
     ...evidenceLines(evidenceOf(issue, rule)).map((line) => inline(line)),
     `- fix: ${fix.code === undefined ? "" : `\`${inline(fix.code)}\` `}${inline(fix.text)}`,
-    `- markup: \`${inline(markupOf(issue.el, MARKUP_MAX), MARKUP_MAX)}\``
+    `- markup: \`${inline(markupOf(issue.el, MARKDOWN_MARKUP_MAX), MARKDOWN_MARKUP_MAX)}\``
   );
 
   return lines.join("\n");

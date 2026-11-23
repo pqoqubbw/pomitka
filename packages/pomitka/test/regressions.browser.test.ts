@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { server } from "vitest/browser";
 
 import { start } from "../src";
+import { behindModal, isFocusable } from "../src/core/dom";
 import { contrast } from "../src/rules/contrast";
 import { imageAlt } from "../src/rules/image-alt";
 import { langValid } from "../src/rules/lang-valid";
@@ -154,5 +155,51 @@ describe("disabled ancestors", () => {
     expect(count()).toBe(1);
 
     engine.stop();
+  });
+});
+
+const elementById = (id: string): Element => {
+  const el = document.querySelector(`#${id}`);
+
+  if (!el) {
+    throw new Error(`fixture is missing #${id}`);
+  }
+
+  return el;
+};
+
+describe("dom helpers", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("focuses the details summary even after a nested one", () => {
+    document.body.innerHTML = `
+      <details><div><details><summary id="inner">inner</summary></details></div><summary id="outer">outer</summary></details>
+      <details><summary>first</summary><summary id="second">second</summary></details>
+    `;
+
+    expect(isFocusable(elementById("inner"))).toBeTruthy();
+    expect(isFocusable(elementById("outer"))).toBeTruthy();
+    expect(isFocusable(elementById("second"))).toBeFalsy();
+  });
+
+  it("finds a modal dialog in the element's own document", () => {
+    const frame = document.createElement("iframe");
+
+    document.body.append(frame);
+
+    const doc = frame.contentDocument;
+
+    if (!doc) {
+      throw new Error("the frame has no document");
+    }
+
+    doc.body.innerHTML = "<dialog>open</dialog><button>behind</button>";
+    doc.querySelector("dialog")?.showModal();
+
+    const button = doc.querySelector("button");
+
+    expect(button && behindModal(button)).toBeTruthy();
   });
 });

@@ -15,15 +15,17 @@ import {
   previousSiblingOf,
 } from "../core/el";
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
+import { tokensOf } from "../core/ids";
 import { NATIVE_PROMISE } from "../core/native";
 import { createSlicer, nextFrame } from "../core/schedule";
-import { NEW_IN_22, NOT_IN_21_REASON } from "../core/wcag";
+import { truncate } from "../core/text";
+import { LEVEL_RANK, NEW_IN_22, NOT_IN_21_REASON } from "../core/wcag";
 import type { WcagVersion } from "../core/wcag";
 import type {
   Change,
   Finding,
+  Counts,
   Issue,
-  Level,
   LiveContext,
   Rule,
   RuleContext,
@@ -35,7 +37,7 @@ import type {
 import { createDispatch } from "./dispatch";
 import type { Dispatch } from "./dispatch";
 import { createStore } from "./store";
-import type { Counts, Placement } from "./store";
+import type { Placement } from "./store";
 
 type EngineOptions = {
   root: Element;
@@ -65,6 +67,7 @@ type Engine = {
   setTarget: (target: Target) => void;
   refresh: () => void;
   subscribe: (listener: Listener) => () => void;
+  drain: () => void;
   idle: () => boolean;
   rest: (ms: number) => Promise<void>;
   unchecked: () => number;
@@ -82,7 +85,6 @@ type PassWork = {
   confirmations: Confirmation[];
   done: Set<Element>;
   draft: Draft;
-  elementRules: Rule[];
   elementPlan: Dispatch;
   stylePlan: Dispatch;
   shiftPlan: Dispatch;
@@ -119,6 +121,8 @@ const RESIZE_MS = 200;
 const PAGE_RETRIES = 2;
 const CONFIRM_WEIGHT = 32;
 const TIMELINE_CAP = 120;
+const DEFAULT_TARGET_SIZE = 24;
+const NEAR_VIEW_MARGIN = "50%";
 const TIMELINE_ITEMS = 10_000;
 const VIEWPORT_BUDGET = 20_000;
 const MISS_LIMIT = 64;
@@ -170,8 +174,6 @@ const PRIORITY: Record<string, number> = {
   key: 3,
 };
 
-const LEVELS: Record<Level, number> = { a: 1, aa: 2, aaa: 3 };
-
 const NAME_OWNERS =
   'button, a[href], summary, label, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="treeitem"]';
 
@@ -218,6 +220,9 @@ const wait = async (ms: number): Promise<void> => {
     setTimeout(resolve, ms);
   });
 };
+
+const itemsOf = (change: Change): number =>
+  change.added.length + change.changed.length + change.resolved.length;
 
 const toList = (result: RuleResult): Finding[] => {
   if (!result) {
@@ -303,8 +308,7 @@ const describeTrigger = ({ el, verb }: Trigger): string => {
 
   const control = closestOf(el, CONTROL) ?? el;
   const name = accessibleName(control).name || textOf(control, TRIGGER_TEXT);
-  const short =
-    name.length > TRIGGER_TEXT ? `${name.slice(0, TRIGGER_TEXT - 1)}…` : name;
+  const short = truncate(name, TRIGGER_TEXT);
 
   return `${verb} ${short ? `“${short}”` : `<${control.localName}>`}`;
 };
@@ -472,9 +476,6 @@ const isSkipped = (el: Element): boolean =>
 const hostOf = (scope: Scope): Element =>
   scope instanceof ShadowRoot ? scope.host : scope;
 
-const tokensOf = (el: Element, name: string): string[] =>
-  (attrOf(el, name) ?? "").trim().split(/\s+/u);
-
 const shadowSafe = (rule: Rule, el: Element, finding: Finding): Finding => {
   if (finding.tier !== "certain") {
     return finding;
@@ -574,6 +575,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const removedRoots: Node[] = [];
   const ignoredRoots: Element[] = [];
   const timeline: Change[] = [];
+  let timelineItems = 0;
   const stats: Stats = { checked: 0, checking: false, ms: 0, passes: 0 };
   const dirty = new Set<Element>();
   const shallow = new Set<Element>();
@@ -594,7 +596,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const sliceMemo = new Map<string, unknown>();
   const ignoreSelector = [`[${IGNORE_ATTR}]`, ...ignore].join(", ");
   let { target } = options;
-  const { annotate, targetSize = 24, wcag = "2.2" } = options;
+  const { annotate, targetSize = DEFAULT_TARGET_SIZE, wcag = "2.2" } = options;
   let nextId = 1;
   let full = true;
   let documentDirty = true;
@@ -679,28 +681,36 @@ const createEngine = (options: EngineOptions): Engine => {
     schedule();
   };
 
-  const breakLive = (id: string, error: unknown): void => {
-    if (broken.has(id)) {
-      return;
-    }
-
+  const turnOff = (id: string, error: unknown): void => {
     broken.add(id);
-
-    const stopLive = liveStops.get(id);
-
-    liveStops.delete(id);
-
-    try {
-      stopLive?.();
-    } catch (stopError) {
-      fail(`pomitka: rule ${id} could not stop`, stopError, id);
-    }
 
     fail(
       `pomitka: rule ${id} failed and is turned off until reload`,
       error,
       id
     );
+  };
+
+  const endLive = (id: string): void => {
+    const stopLive = liveStops.get(id);
+
+    liveStops.delete(id);
+
+    try {
+      stopLive?.();
+    } catch (error) {
+      fail(`pomitka: rule ${id} could not stop`, error, id);
+    }
+  };
+
+  const breakLive = (id: string, error: unknown): void => {
+    if (broken.has(id)) {
+      return;
+    }
+
+    broken.add(id);
+    endLive(id);
+    turnOff(id, error);
   };
 
   const awaitLive = async (id: string, result: Promise<unknown>) => {
@@ -739,12 +749,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const applyLive = (draft: Draft): void => {
     for (const [key, { el, finding }] of liveUpdates) {
       if (finding && el.isConnected) {
-        draft.set(key, {
-          ...finding,
-          el,
-          first: store.get(key)?.first ?? Date.now(),
-          key,
-        });
+        draft.set(key, issueOf(key, el, finding));
       } else {
         draft.set(key, null);
       }
@@ -756,7 +761,8 @@ const createEngine = (options: EngineOptions): Engine => {
   const active = (scope: Rule["scope"]): Rule[] =>
     [...catalog.values()].filter(
       (rule) =>
-        rule.scope === scope && LEVELS[rule.meta.level] <= LEVELS[target]
+        rule.scope === scope &&
+        LEVEL_RANK[rule.meta.level] <= LEVEL_RANK[target]
     );
 
   const idOf = (el: Element): number => {
@@ -776,6 +782,13 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const ignored = (el: Element): boolean =>
     isOwn(el) || closestOf(el, ignoreSelector) !== null;
+
+  const issueOf = (key: string, el: Element, finding: Finding): Issue => ({
+    ...finding,
+    el,
+    first: store.get(key)?.first ?? Date.now(),
+    key,
+  });
 
   const keyOf = (el: Element, finding: Finding): string => {
     const attribute = finding.data?.attribute;
@@ -799,45 +812,13 @@ const createEngine = (options: EngineOptions): Engine => {
         return null;
       }
 
-      broken.add(rule.meta.id);
-
-      fail(
-        `pomitka: rule ${rule.meta.id} failed and is turned off until reload`,
-        error,
-        rule.meta.id
-      );
+      turnOff(rule.meta.id, error);
 
       return null;
     }
   };
 
-  const run = (rule: Rule, el: Element): Finding[] => {
-    if (broken.has(rule.meta.id)) {
-      return [];
-    }
-
-    if (isClobbered(el)) {
-      return [];
-    }
-
-    try {
-      return toList(rule.check?.(el, ctx) ?? null);
-    } catch (error) {
-      if (insideClobbered(el) || hasClobberedForm(doc)) {
-        return [];
-      }
-
-      broken.add(rule.meta.id);
-
-      fail(
-        `pomitka: rule ${rule.meta.id} failed and is turned off until reload`,
-        error,
-        rule.meta.id
-      );
-
-      return [];
-    }
-  };
+  const run = (rule: Rule, el: Element): Finding[] => toList(runOne(rule, el));
 
   const setTrigger = (
     kind: string,
@@ -1295,7 +1276,7 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
-    draft.set(key, { ...safe, el, first: before?.first ?? Date.now(), key });
+    draft.set(key, issueOf(key, el, safe));
 
     if (safe.pending === true) {
       addPending(el);
@@ -1682,13 +1663,7 @@ const createEngine = (options: EngineOptions): Engine => {
         return [];
       }
 
-      broken.add(rule.meta.id);
-
-      fail(
-        `pomitka: rule ${rule.meta.id} failed and is turned off until reload`,
-        error,
-        rule.meta.id
-      );
+      turnOff(rule.meta.id, error);
 
       return [];
     }
@@ -1726,16 +1701,10 @@ const createEngine = (options: EngineOptions): Engine => {
             ? { ...finding, reason: CHANGED_REASON, tier: "review" }
             : finding;
         const key = keyOf(el, settledFinding);
-        const before = store.get(key);
 
         keys.add(key);
 
-        draft.set(key, {
-          ...settledFinding,
-          el,
-          first: before?.first ?? Date.now(),
-          key,
-        });
+        draft.set(key, issueOf(key, el, settledFinding));
       }
     }
 
@@ -1782,13 +1751,7 @@ const createEngine = (options: EngineOptions): Engine => {
         return { findings: [], owners: [] };
       }
 
-      broken.add(rule.meta.id);
-
-      fail(
-        `pomitka: rule ${rule.meta.id} failed and is turned off until reload`,
-        error,
-        rule.meta.id
-      );
+      turnOff(rule.meta.id, error);
 
       return { findings: [], owners: [] };
     }
@@ -1837,12 +1800,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
           pageKeys.add(key);
 
-          draft.set(key, {
-            ...settledFinding,
-            el,
-            first: before?.first ?? Date.now(),
-            key,
-          });
+          draft.set(key, issueOf(key, el, settledFinding));
         }
       }
     }
@@ -1873,20 +1831,18 @@ const createEngine = (options: EngineOptions): Engine => {
   const staleDueAt = (): number =>
     Math.min(staleLast + CATCH_UP_MS, staleSince + CATCH_UP_MAX_MS);
 
+  const onWindowLoad = (): void => {
+    documentDirty = true;
+    schedule();
+  };
+
   const checkDocument = (draft: Draft): void => {
     if (!whole()) {
       return;
     }
 
     if (DOC.readyState(document) !== "complete") {
-      window.addEventListener(
-        "load",
-        () => {
-          documentDirty = true;
-          schedule();
-        },
-        { once: true }
-      );
+      window.addEventListener("load", onWindowLoad, { once: true });
 
       return;
     }
@@ -1903,32 +1859,23 @@ const createEngine = (options: EngineOptions): Engine => {
       for (const finding of run(rule, html)) {
         const key = keyOf(html, finding);
 
-        draft.set(key, {
-          ...finding,
-          el: html,
-          first: store.get(key)?.first ?? Date.now(),
-          key,
-        });
+        draft.set(key, issueOf(key, html, finding));
       }
     }
   };
 
-  const timelineSize = (): number =>
-    timeline.reduce(
-      (sum, change) =>
-        sum +
-        change.added.length +
-        change.changed.length +
-        change.resolved.length,
-      0
-    );
+  const recordChange = (change: Change): void => {
+    timeline.push(change);
+    timelineItems += itemsOf(change);
+    changeId += 1;
 
-  const trimTimeline = (): void => {
     while (
       timeline.length > 1 &&
-      (timeline.length > TIMELINE_CAP || timelineSize() > TIMELINE_ITEMS)
+      (timeline.length > TIMELINE_CAP || timelineItems > TIMELINE_ITEMS)
     ) {
-      timeline.shift();
+      const dropped = timeline.shift();
+
+      timelineItems -= dropped ? itemsOf(dropped) : 0;
     }
   };
 
@@ -2021,12 +1968,12 @@ const createEngine = (options: EngineOptions): Engine => {
 
     const { added, changed, resolved } = store.apply(
       draft,
-      "rank",
+      "append",
       () => 0,
       () => 0
     );
 
-    timeline.push({
+    recordChange({
       added,
       at: Date.now(),
       changed,
@@ -2034,9 +1981,6 @@ const createEngine = (options: EngineOptions): Engine => {
       resolved,
       trigger: "answer",
     });
-
-    changeId += 1;
-    trimTimeline();
 
     for (const listener of listeners) {
       try {
@@ -2069,7 +2013,7 @@ const createEngine = (options: EngineOptions): Engine => {
     const first = stats.passes === 0 && !partial && !work.announced;
 
     if (anyChange || first) {
-      timeline.push({
+      recordChange({
         added,
         at: Date.now(),
         changed,
@@ -2078,9 +2022,7 @@ const createEngine = (options: EngineOptions): Engine => {
         trigger: work.label,
       });
 
-      changeId += 1;
       work.announced = true;
-      trimTimeline();
     }
 
     if (work.removed) {
@@ -2381,7 +2323,6 @@ const createEngine = (options: EngineOptions): Engine => {
       done: new Set(),
       draft: new Map(),
       elementPlan: createDispatch(rules),
-      elementRules: rules,
       label: describeTrigger(trigger),
       nextBatch: now + BATCH_MS,
       order: new Map(),
@@ -2986,7 +2927,7 @@ const createEngine = (options: EngineOptions): Engine => {
         }
       }
     },
-    { rootMargin: "50%" }
+    { rootMargin: NEAR_VIEW_MARGIN }
   );
 
   const onContentShown = (event: Event): void => {
@@ -3187,13 +3128,7 @@ const createEngine = (options: EngineOptions): Engine => {
         try {
           liveStops.set(id, rule.watch(liveCtxOf(id)));
         } catch (error) {
-          broken.add(id);
-
-          fail(
-            `pomitka: rule ${id} failed and is turned off until reload`,
-            error,
-            id
-          );
+          turnOff(id, error);
         }
       }
     }
@@ -3206,10 +3141,9 @@ const createEngine = (options: EngineOptions): Engine => {
 
     const wanted = new Set(active("live").map((rule) => rule.meta.id));
 
-    for (const [id, stopLive] of liveStops) {
+    for (const id of liveStops.keys()) {
       if (!wanted.has(id)) {
-        liveStops.delete(id);
-        stopLive();
+        endLive(id);
       }
     }
 
@@ -3360,11 +3294,9 @@ const createEngine = (options: EngineOptions): Engine => {
     stopped = true;
     removedAt = new WeakMap();
 
-    for (const stopLive of liveStops.values()) {
-      stopLive();
+    for (const id of liveStops.keys()) {
+      endLive(id);
     }
-
-    liveStops.clear();
 
     observer.disconnect();
     queued = [];
@@ -3387,6 +3319,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     window.removeEventListener("resize", onResize);
+    window.removeEventListener("load", onWindowLoad);
     DOC.fonts(document).removeEventListener("loadingdone", onFonts);
     scheme.removeEventListener("change", onScheme);
     wakeResting();
@@ -3424,14 +3357,15 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const idle = (): boolean => {
+  const drain = (): void => {
     if (!stopped && !running) {
       drainRecords();
       onRecords(observer.takeRecords());
     }
-
-    return !running && timer === 0 && scrollEndTimer === 0 && !hasWork();
   };
+
+  const idle = (): boolean =>
+    !running && timer === 0 && scrollEndTimer === 0 && !hasWork();
 
   const rest = async (ms: number): Promise<void> => {
     await new NATIVE_PROMISE<void>((resolve) => {
@@ -3478,6 +3412,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   return {
     counts: () => store.counts(),
+    drain,
     flushNow,
     idle,
     issues,
@@ -3496,5 +3431,5 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 };
 
-export type { Engine, Listener };
+export type { Engine };
 export { createEngine };

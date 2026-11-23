@@ -129,6 +129,20 @@ describe("profiles", () => {
     ]);
   });
 
+  it("keeps the issue order when a finding is answered", async () => {
+    document.body.innerHTML = FIXTURE;
+
+    const instance = make({ targetSize: 44 });
+
+    await instance.settled();
+
+    const order = instance.issues().map((issue) => issue.key);
+    const [finding] = byId(instance, "medium");
+
+    expect(instance.answer(finding?.id ?? "", "fine")).toBeTruthy();
+    expect(instance.issues().map((issue) => issue.key)).toStrictEqual(order);
+  });
+
   it("drops an answer when what the rule judged changes", async () => {
     document.body.innerHTML = FIXTURE;
 

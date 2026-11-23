@@ -1,5 +1,13 @@
 import { DOC } from "./doc";
-import { closestOf, flatClosestOf, hasAttrOf, matchesOf, parentOf } from "./el";
+import {
+  closestOf,
+  flatClosestOf,
+  hasAttrOf,
+  isTextNode,
+  matchesOf,
+  parentOf,
+} from "./el";
+import { truncate } from "./text";
 
 const VISIBILITY_OPTIONS = {
   checkVisibilityCSS: true,
@@ -74,6 +82,16 @@ const isDisabled = (el: Element): boolean =>
   matchesOf(el, ":disabled") ||
   closestOf(el, '[aria-disabled="true" i]') !== null;
 
+const isFirstSummary = (el: Element): boolean => {
+  const parent = parentOf(el);
+
+  return (
+    parent !== null &&
+    tagOf(parent) === "details" &&
+    parent.querySelector(":scope > summary") === el
+  );
+};
+
 const isFocusable = (el: Element): boolean => {
   if (!matchesOf(el, FOCUSABLE)) {
     return false;
@@ -87,14 +105,7 @@ const isFocusable = (el: Element): boolean => {
     return false;
   }
 
-  if (el.localName === "summary" && parentOf(el)?.localName !== "details") {
-    return false;
-  }
-
-  if (
-    el.localName === "summary" &&
-    parentOf(el)?.querySelector("summary") !== el
-  ) {
+  if (el.localName === "summary" && !isFirstSummary(el)) {
     return false;
   }
 
@@ -102,7 +113,7 @@ const isFocusable = (el: Element): boolean => {
 };
 
 const behindModal = (el: Element): boolean => {
-  const modal = DOC.querySelector(document, "dialog:modal");
+  const modal = DOC.querySelector(el.ownerDocument, "dialog:modal");
 
   return modal !== null && !modal.contains(el);
 };
@@ -118,7 +129,17 @@ const describe = (el: Element): string => {
   return `${tag}${id}${cls}`;
 };
 
-const isText = (node: Node): node is Text => node.nodeType === Node.TEXT_NODE;
+const NON_SPACE = /\S/u;
+
+const hasOwnText = (el: Element): boolean => {
+  for (let node = el.firstChild; node; node = node.nextSibling) {
+    if (isTextNode(node) && NON_SPACE.test(node.nodeValue ?? "")) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const textOf = (el: Element, max = 32): string => {
   let text = "";
@@ -129,22 +150,24 @@ const textOf = (el: Element, max = 32): string => {
     node && text.length <= max * 2;
     node = walker.nextNode()
   ) {
-    if (isText(node)) {
+    if (isTextNode(node)) {
       text += node.data;
     }
   }
 
   text = text.replaceAll(/\s+/gu, " ").trim();
 
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  return truncate(text, max);
 };
 
 export {
   FOCUSABLE,
   behindModal,
   describe,
+  hasOwnText,
   isAriaHidden,
   isDisabled,
+  isFirstSummary,
   isFocusable,
   isInert,
   isInvisible,

@@ -1,14 +1,15 @@
 import { DOC } from "./doc";
 import { attrOf } from "./el";
 import { indexIn } from "./epoch";
+import { SPACE_RUN } from "./text";
 
 type IdRoot = Document | ShadowRoot;
 
-const WHITESPACE = /[\t\n\f\r ]+/u;
+type IdLookup = Node & { getElementById?: (id: string) => Element | null };
 
 const tokensOf = (el: Element, attribute: string): string[] => [
   ...new Set(
-    (attrOf(el, attribute) ?? "").split(WHITESPACE).filter((id) => id !== "")
+    (attrOf(el, attribute) ?? "").split(SPACE_RUN).filter((id) => id !== "")
   ),
 ];
 
@@ -55,15 +56,22 @@ const ownersById = (root: IdRoot): Map<string, Element[]> =>
     return owners;
   });
 
+const isIdLookup = (node: Node): node is IdLookup => "getElementById" in node;
+
+const byIdIn = (root: IdRoot, id: string): Element | null => {
+  if (root instanceof Document) {
+    return DOC.getElementById(root, id);
+  }
+
+  return isIdLookup(root) ? (root.getElementById?.(id) ?? null) : null;
+};
+
 const uniqueTarget = (root: IdRoot, id: string): Element | null => {
   if ((idCounts(root).get(id) ?? 0) !== 1) {
     return null;
   }
 
-  const target =
-    root instanceof Document
-      ? DOC.getElementById(root, id)
-      : root.querySelector(`#${id}`);
+  const target = byIdIn(root, id);
 
   return target !== null && attrOf(target, "id") === id ? target : null;
 };

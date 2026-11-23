@@ -4,6 +4,8 @@ type Target = "aa" | "aaa";
 
 type Tier = "certain" | "review";
 
+type Counts = { certain: number; review: number };
+
 type Data = Record<string, string | number>;
 
 type Source =
@@ -136,17 +138,10 @@ type Stats = {
   passes: number;
 };
 
-type Options = {
-  root?: Element;
-  ignore?: string[];
-  level?: Target;
-  rules?: readonly Rule[];
-  overlay?: boolean;
-};
-
 export type {
   Answer,
   Change,
+  Counts,
   Data,
   Evidence,
   Finding,
@@ -154,7 +149,6 @@ export type {
   Issue,
   Level,
   LiveContext,
-  Options,
   Rule,
   RuleContext,
   RuleGate,

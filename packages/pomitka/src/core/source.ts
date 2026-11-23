@@ -1,7 +1,7 @@
 type Fiber = { type: unknown; return: Fiber | null; _debugInfo?: unknown };
 
 const WRAPPERS =
-  /^(?:Slot|Slottable|Primitive|Presence|Portal|Provider|Consumer|Context|ForwardRef|Memo|Fragment|Suspense|StrictMode|ErrorBoundary|Boundary|Router|InnerLayoutRouter|OuterLayoutRouter|RenderFromTemplateContext|ScrollAndFocusHandler|InnerScrollAndFocusHandler|LoadingBoundary|NotFoundBoundary|NotFoundErrorBoundary|RedirectBoundary|RedirectErrorBoundary|HTTPAccessFallbackBoundary|HotReload|AppRouter|ServerRoot|Root|Head|Anonymous)/u;
+  /^(?:Slot|Slottable|Primitive|Presence|Portal|Provider|Consumer|Context|ForwardRef|Memo|Fragment|Suspense|StrictMode|ErrorBoundary|Boundary|Router|InnerLayoutRouter|OuterLayoutRouter|RenderFromTemplateContext|ScrollAndFocusHandler|InnerScrollAndFocusHandler|LoadingBoundary|NotFoundBoundary|NotFoundErrorBoundary|RedirectBoundary|RedirectErrorBoundary|HTTPAccessFallbackBoundary|HotReload|AppRouter|ServerRoot|Root|Head|Anonymous|SlotClone|PresenceChild)(?:$|[.(])/u;
 
 const INTERNAL =
   /^(?:__|SegmentViewNode$|SegmentStateProvider$|HotReload$|DevRoot)|(?:Context|Provider|Boundary|Router|Handler)$/u;
@@ -12,7 +12,7 @@ type SourceResolver = {
 };
 
 type Chains = {
-  chainOf: (el: Element, max?: number) => string[];
+  chainOf: (el: Element) => string[];
   clear: () => void;
 };
 
@@ -115,10 +115,10 @@ const createChains = (
 ): Chains => {
   let cache = new WeakMap<Element, string[]>();
 
-  const chainOf = (el: Element, max = CHAIN_MAX): string[] => {
+  const chainOf = (el: Element): string[] => {
     const cached = cache.get(el);
 
-    if (cached && max === CHAIN_MAX) {
+    if (cached) {
       return cached;
     }
 
@@ -126,7 +126,7 @@ const createChains = (
 
     for (const source of sources) {
       try {
-        const found = source.chain(el, max);
+        const found = source.chain(el, CHAIN_MAX);
 
         if (found !== null) {
           names = found;
@@ -137,9 +137,7 @@ const createChains = (
       }
     }
 
-    if (max === CHAIN_MAX) {
-      cache.set(el, names);
-    }
+    cache.set(el, names);
 
     return names;
   };

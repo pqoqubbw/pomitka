@@ -10,12 +10,13 @@ import { detachNothing } from "./noop";
 import { createAnswers, memoryAnswers } from "./report/answers";
 import type { AnswerEntry, AnswerStorage } from "./report/answers";
 import { markdownOf } from "./report/describe";
-import { reportOf } from "./report/json";
+import { issuesJson, reportOf } from "./report/json";
 import type { IssueJson, Report } from "./report/json";
 import { RULES } from "./rules";
 import type {
   Answer,
   Change,
+  Counts,
   Issue,
   Rule,
   Stats,
@@ -38,8 +39,6 @@ type PomitkaOptions = {
   sources?: readonly SourceResolver[];
   shadowRootOf?: (el: Element) => ShadowRoot | null;
 };
-
-type Counts = { certain: number; review: number };
 
 type PomitkaEvent =
   | {
@@ -144,13 +143,17 @@ const createInstance = (
   let settledSent = false;
   let watching = false;
 
+  const notify = (listener: Listener, event: PomitkaEvent): void => {
+    try {
+      listener(event);
+    } catch (error) {
+      console.error("pomitka: a listener failed", error);
+    }
+  };
+
   const emit = (event: PomitkaEvent): void => {
     for (const listener of listeners) {
-      try {
-        listener(event);
-      } catch (error) {
-        console.error("pomitka: a listener failed", error);
-      }
+      notify(listener, event);
     }
   };
 
@@ -190,8 +193,15 @@ const createInstance = (
     wcag,
   });
 
-  const calm = (): boolean =>
-    !destroyed && engine.stats.passes > 0 && engine.idle();
+  const calm = (): boolean => {
+    if (destroyed || engine.stats.passes === 0) {
+      return false;
+    }
+
+    engine.drain();
+
+    return engine.idle();
+  };
 
   const calmBy = async (deadline: number, after: number): Promise<boolean> => {
     if (calm() || engine.stats.passes >= after) {
@@ -212,7 +222,7 @@ const createInstance = (
   const settled = async (timeout = SETTLE_TIMEOUT_MS): Promise<boolean> => {
     const deadline = performance.now() + timeout;
 
-    engine.idle();
+    engine.drain();
 
     const after = engine.stats.passes + (engine.stats.checking ? 2 : 1);
 
@@ -253,13 +263,7 @@ const createInstance = (
   const issues = (): readonly Issue[] => [...engine.issues.values()];
 
   const json = (list: readonly Issue[] = issues()): IssueJson[] =>
-    reportOf(list, engine.ruleOf, {
-      chainOf: chains.chainOf,
-      level,
-      stats: { ...engine.stats },
-      unchecked: engine.unchecked(),
-      wcag,
-    }).issues;
+    issuesJson(list, engine.ruleOf, chains.chainOf);
 
   const markdown = (list: readonly Issue[] = issues()): string =>
     list
@@ -275,17 +279,13 @@ const createInstance = (
     subscription: { replay?: boolean } = {}
   ): (() => void) => {
     if (subscription.replay === true) {
-      try {
-        listener({
-          issues: issues(),
-          level,
-          seq,
-          stats: { ...engine.stats },
-          type: "snapshot",
-        });
-      } catch (error) {
-        console.error("pomitka: a listener failed", error);
-      }
+      notify(listener, {
+        issues: issues(),
+        level,
+        seq,
+        stats: { ...engine.stats },
+        type: "snapshot",
+      });
     }
 
     listeners.add(listener);
@@ -397,5 +397,5 @@ const createInstance = (
 const createPomitka = (given: PomitkaOptions = {}): Instance =>
   createInstance(given, RULES);
 
-export type { Counts, Instance, Listener, PomitkaEvent, PomitkaOptions };
+export type { Instance, Listener, PomitkaEvent, PomitkaOptions };
 export { createInstance, createPomitka, flushOf, isOwnElement };

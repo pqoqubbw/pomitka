@@ -2,35 +2,32 @@ import { DOC } from "../core/doc";
 import { isAriaHidden, isInert, isInvisible, textOf } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { ELLIPSIS } from "../core/text";
+import type { IssueJson } from "./json";
+import { TEXT_MAX } from "./markup";
 
-type Box = { x: number; y: number; width: number; height: number };
+type Box = IssueJson["rect"];
 
-type Probe = {
-  id: string;
-  rule: string;
-  selector: string;
-  markup: string;
-  text: string;
-  rect: Box;
-};
+type Probe = Pick<
+  IssueJson,
+  "id" | "markup" | "rect" | "rule" | "selector" | "text"
+>;
 
 type Hiding = { id: string; how: string };
 
 const MIN_SIZE = 1;
-const TEXT_MAX = 60;
 
 const TAG = /^<(?<tag>[a-z][\w-]*)/iu;
 const TABINDEX_OFF = /\stabindex="-1"/iu;
 const ROLE_NONE = /\srole="(?:none|presentation)"/iu;
 const CLEAR_COLOR = /^rgba\((?:[^,]+,){3}\s*0\)$|\/\s*0\)$/u;
-const TRUNCATED = "…";
 
 const EXEMPT = new Set(["hidden-focus"]);
 const ROLE_FIXES = new Set(["image-alt", "list", "required-parent"]);
 const TABINDEX_RULES = new Set(["nested"]);
 const CLIPPING = new Set(["hidden", "clip", "scroll", "auto"]);
 
-const tagOf = (markup: string): string | null =>
+const markupTagOf = (markup: string): string | null =>
   TAG.exec(markup)?.groups?.tag?.toLowerCase() ?? null;
 
 const query = (selector: string): Element | null => {
@@ -48,7 +45,7 @@ const sameText = (el: Element, text: string): boolean => {
 
   const now = textOf(el, TEXT_MAX);
 
-  return text.endsWith(TRUNCATED)
+  return text.endsWith(ELLIPSIS)
     ? now.startsWith(text.slice(0, -1))
     : now === text;
 };
@@ -66,7 +63,7 @@ const byText = (tag: string, text: string): Element | null => {
 };
 
 const locate = (probe: Probe): Element | null => {
-  const tag = tagOf(probe.markup);
+  const tag = markupTagOf(probe.markup);
   const el = query(probe.selector);
 
   const fits = el !== null && (tag === null || el.localName === tag);
@@ -134,7 +131,7 @@ const styleHiding = (el: Element, text: string): string | null => {
 };
 
 const addedOf = (el: Element, probe: Probe): string | null => {
-  if (probe.markup.endsWith(TRUNCATED)) {
+  if (probe.markup.endsWith(ELLIPSIS)) {
     return null;
   }
 

@@ -1,9 +1,8 @@
-import { attrOf } from "./el";
-import { inEpoch, indexIn } from "./epoch";
+import { inEpoch } from "./epoch";
+import { ownersById } from "./ids";
+import type { IdRoot } from "./ids";
 
-const WHITESPACE = /[\t\n\f\r ]+/u;
-
-const scopeOf = (el: Element): ParentNode => {
+const scopeOf = (el: Element): IdRoot => {
   const root = el.getRootNode();
 
   return root instanceof ShadowRoot || root instanceof Document
@@ -11,23 +10,10 @@ const scopeOf = (el: Element): ParentNode => {
     : document;
 };
 
-const ownedIn = (scope: ParentNode): Set<string> =>
-  indexIn("scope:owned", scope, () => {
-    const owned = new Set<string>();
-
-    for (const owner of scope.querySelectorAll("[aria-owns]")) {
-      for (const id of (attrOf(owner, "aria-owns") ?? "").split(WHITESPACE)) {
-        owned.add(id);
-      }
-    }
-
-    return owned;
-  });
-
 const isOwned = (el: Element): boolean =>
   el.id !== "" &&
   (inEpoch()
-    ? ownedIn(scopeOf(el)).has(el.id)
+    ? ownersById(scopeOf(el)).has(el.id)
     : scopeOf(el).querySelector(`[aria-owns~="${CSS.escape(el.id)}"]`) !==
       null);
 

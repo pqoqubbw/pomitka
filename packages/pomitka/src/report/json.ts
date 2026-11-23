@@ -1,11 +1,12 @@
 import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { parentOf } from "../core/el";
-import { componentChain } from "../core/source";
+import { truncate } from "../core/text";
 import { criterionOf } from "../core/wcag";
 import type { Criterion, WcagVersion } from "../core/wcag";
 import type {
   Answer,
+  Counts,
   Data,
   Issue,
   Level,
@@ -16,7 +17,7 @@ import type {
   Tier,
 } from "../types";
 import { SCHEMA, VERSION } from "../version";
-import { fixOf, headlineOf, wcagOf } from "./describe";
+import { fixOf, headlineOf } from "./describe";
 import { markupOf, visibleTextOf } from "./markup";
 
 type IssueJson = {
@@ -52,7 +53,7 @@ type Report = {
   at: string;
   stats: Stats;
   unchecked: number;
-  counts: { certain: number; review: number };
+  counts: Counts;
   issues: IssueJson[];
   landed?: string;
 };
@@ -149,10 +150,14 @@ const selectorOf = (el: Element, steps: Steps = new Map()): string => {
   return path.join(" > ");
 };
 
+const idFrom = (
+  rule: string,
+  attribute: string | number | undefined,
+  selector: string
+): string => hash(`${rule}|${attribute ?? ""}|${selector}`);
+
 const idOf = (issue: Issue, steps: Steps = new Map()): string =>
-  hash(
-    `${issue.rule}|${issue.data?.attribute ?? ""}|${selectorOf(issue.el, steps)}`
-  );
+  idFrom(issue.rule, issue.data?.attribute, selectorOf(issue.el, steps));
 
 const rectOf = (el: Element): IssueJson["rect"] => {
   const rect = el.getBoundingClientRect();
@@ -169,7 +174,7 @@ const FIELD_MAX = 500;
 const DATA_MAX = 200;
 
 const capped = (text: string, max: number = FIELD_MAX): string =>
-  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+  truncate(text, max);
 
 const cappedData = (data: Data): Data =>
   Object.fromEntries(
@@ -188,7 +193,7 @@ const issueJson = (
   const selector = selectorOf(issue.el, steps);
   const attribute = issue.data?.attribute;
   const fix = fixOf(issue, rule);
-  const [wcag = "", level = rule.meta.level] = wcagOf(issue, rule).split(" ");
+  const wcag = issue.wcag ?? rule.meta.wcag;
   const since = criterionOf(wcag)?.since;
 
   return {
@@ -200,11 +205,8 @@ const issueJson = (
         ? { text: capped(fix.text) }
         : { code: capped(fix.code), text: capped(fix.text) },
     headline: capped(headlineOf(issue, rule)),
-    id: hash(`${issue.rule}|${attribute ?? ""}|${selector}`),
-    level:
-      level === "a" || level === "aa" || level === "aaa"
-        ? level
-        : rule.meta.level,
+    id: idFrom(issue.rule, attribute, selector),
+    level: issue.level ?? rule.meta.level,
     markup: markupOf(issue.el),
     rect: rectOf(issue.el),
     rule: issue.rule,
@@ -220,6 +222,22 @@ const issueJson = (
   };
 };
 
+const issuesJson = (
+  issues: readonly Issue[],
+  ruleOf: (id: string) => Rule | undefined,
+  chainOf: (el: Element) => string[]
+): IssueJson[] => {
+  const steps: Steps = new Map();
+
+  return issues.flatMap((issue) => {
+    const rule = ruleOf(issue.rule);
+
+    return rule && issue.el.isConnected
+      ? [issueJson(issue, rule, steps, chainOf)]
+      : [];
+  });
+};
+
 const reportOf = (
   issues: readonly Issue[],
   ruleOf: (id: string) => Rule | undefined,
@@ -228,18 +246,10 @@ const reportOf = (
     wcag?: WcagVersion;
     stats: Stats;
     unchecked: number;
-    chainOf?: (el: Element) => string[];
+    chainOf: (el: Element) => string[];
   }
 ): Report => {
-  const chainOf = context.chainOf ?? componentChain;
-  const steps: Steps = new Map();
-  const list = issues.flatMap((issue) => {
-    const rule = ruleOf(issue.rule);
-
-    return rule && issue.el.isConnected
-      ? [issueJson(issue, rule, steps, chainOf)]
-      : [];
-  });
+  const list = issuesJson(issues, ruleOf, context.chainOf);
 
   return {
     at: new Date().toISOString(),
@@ -267,4 +277,4 @@ const reportOf = (
 };
 
 export type { IssueJson, Report };
-export { hash, idOf, reportOf };
+export { hash, idOf, issuesJson, reportOf };

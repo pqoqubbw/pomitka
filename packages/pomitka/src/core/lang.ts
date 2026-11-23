@@ -72,6 +72,8 @@ const TAG = /^(?<primary>[a-z]{2,3})(?:-[a-z0-9]{1,8})*$/iu;
 const PRIVATE_USE = /^x(?:-[a-z0-9]{1,8})+$/iu;
 
 const LETTER_A = 97;
+const LETTERS = 26;
+const BITS_PER_BYTE = 8;
 
 const registry: { bits: Uint8Array | null } = { bits: null };
 
@@ -94,12 +96,12 @@ const registeredBits = (): Uint8Array => {
 
 const isRegisteredThree = (code: string): boolean => {
   const index =
-    ((code.codePointAt(0) ?? 0) - LETTER_A) * 676 +
-    ((code.codePointAt(1) ?? 0) - LETTER_A) * 26 +
+    ((code.codePointAt(0) ?? 0) - LETTER_A) * LETTERS * LETTERS +
+    ((code.codePointAt(1) ?? 0) - LETTER_A) * LETTERS +
     ((code.codePointAt(2) ?? 0) - LETTER_A);
-  const byte = registeredBits()[Math.floor(index / 8)] ?? 0;
+  const byte = registeredBits()[Math.floor(index / BITS_PER_BYTE)] ?? 0;
 
-  return Math.floor(byte / 2 ** (index % 8)) % 2 === 1;
+  return Math.floor(byte / 2 ** (index % BITS_PER_BYTE)) % 2 === 1;
 };
 
 type LangValidity = "valid" | "invalid" | "unknown";
@@ -128,5 +130,4 @@ const langValidity = (value: string): LangValidity => {
   return ISO_639_2_ALIASES.has(primary) ? "invalid" : "unknown";
 };
 
-export type { LangValidity };
 export { langValidity };

@@ -1,0 +1,12 @@
+const ELLIPSIS = "…";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const SPACE_RUN: Readonly<RegExp> = /[\t\n\f\r ]+/gu;
+
+const NON_SPACE_CHAR: Readonly<RegExp> = /[^\t\n\f\r ]/u;
+
+const truncate = (text: string, max: number): string =>
+  text.length > max ? `${text.slice(0, max - 1)}${ELLIPSIS}` : text;
+
+export { ELLIPSIS, NON_SPACE_CHAR, SPACE_RUN, SVG_NS, truncate };

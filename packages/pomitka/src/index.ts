@@ -9,60 +9,16 @@ declare const process: { env: { NODE_ENV?: string } };
 
 const PRODUCTION: boolean = process.env.NODE_ENV === "production";
 
-const isProduction = (): boolean => PRODUCTION;
-
 const start = (options?: StartOptions): Instance =>
-  isProduction() ? noop : startLens(options);
+  PRODUCTION ? noop : startLens(options);
 
 const createPomitka = (options?: PomitkaOptions): Instance =>
-  isProduction() ? noop : createInstance(options);
+  PRODUCTION ? noop : createInstance(options);
 
 const attachOverlay = (instance: Instance): (() => void) =>
-  isProduction() || instance === noop ? detachNothing : attachLayer(instance);
+  PRODUCTION || instance === noop ? detachNothing : attachLayer(instance);
 
-export type {
-  Change,
-  Data,
-  Evidence,
-  Finding,
-  Fix,
-  Issue,
-  Answer,
-  Level,
-  Options,
-  Rule,
-  RuleContext,
-  RuleMeta,
-  RuleResult,
-  Source,
-  Stats,
-  Target,
-  TargetSize,
-  Tier,
-} from "./types";
-export type {
-  Counts,
-  Instance,
-  Instance as Pomitka,
-  Listener,
-  PomitkaEvent,
-  PomitkaOptions,
-} from "./instance";
-export type { StartOptions } from "./lens";
-export type { SourceResolver } from "./core/source";
-export type { IssueJson, Report } from "./report/json";
-export type {
-  AnswerEntry,
-  AnswerStorage,
-  StoredAnswer,
-} from "./report/answers";
-export type {
-  Coverage,
-  CoverageOptions,
-  CoverageState,
-  CriterionCoverage,
-} from "./report/coverage";
-export type { Criterion, WcagVersion } from "./core/wcag";
+export type * from "./api";
 export { RULES } from "./rules";
 export { coverage } from "./report/coverage";
 export { localAnswers } from "./report/answers";

@@ -1,9 +1,9 @@
 import "../ui/fonts";
 import "../core/lang";
 import "../ui/icons";
-import { DOC } from "../core/doc";
 import { isLocalPage } from "../core/local";
 import { start } from "../lens";
+import { warnNotStarted, whenReady } from "./boot";
 
 type Injected = {
   force?: boolean;
@@ -64,10 +64,7 @@ const safeBoot = (): void => {
   try {
     boot();
   } catch (error) {
-    console.warn(
-      "pomitka: could not start, so it stays off on this page",
-      error
-    );
+    warnNotStarted(error);
   }
 };
 
@@ -76,11 +73,5 @@ if (
   injected.force === true ||
   script?.dataset.force !== undefined
 ) {
-  if (DOC.readyState(document) === "loading") {
-    DOC.addEventListener(document, "DOMContentLoaded", safeBoot, {
-      once: true,
-    });
-  } else {
-    safeBoot();
-  }
+  whenReady(safeBoot);
 }

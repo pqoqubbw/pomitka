@@ -1,9 +1,9 @@
 import "../core/lang";
-import { DOC } from "../core/doc";
 import { createInstance, flushOf } from "../instance";
 import type { Instance } from "../instance";
 import { guard } from "../report/guard";
 import { CLI_RULES } from "../rules/cli";
+import { whenReady } from "./boot";
 
 type Injected = { level?: string; wcag?: string };
 
@@ -47,8 +47,4 @@ const boot = (): void => {
   };
 };
 
-if (DOC.readyState(document) === "loading") {
-  DOC.addEventListener(document, "DOMContentLoaded", boot, { once: true });
-} else {
-  boot();
-}
+whenReady(boot);

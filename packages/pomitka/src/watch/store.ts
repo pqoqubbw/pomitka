@@ -1,11 +1,9 @@
 import { DOC } from "../core/doc";
-import type { Issue, Tier } from "../types";
+import type { Counts, Issue, Tier } from "../types";
 
 type Cell = { issue: Issue | null; rank: number };
 
 type Placement = "insert" | "append" | "rank";
-
-type Counts = { certain: number; review: number };
 
 type Applied = { added: Issue[]; changed: Issue[]; resolved: Issue[] };
 
@@ -332,5 +330,5 @@ const createStore = (): Store => {
   };
 };
 
-export type { Counts, Placement };
+export type { Placement };
 export { createStore, precedes };

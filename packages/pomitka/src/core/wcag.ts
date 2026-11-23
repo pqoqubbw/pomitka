@@ -136,9 +136,9 @@ const criteriaFor = (version: WcagVersion, level: Level): Criterion[] =>
 export type { Criterion, WcagVersion };
 export {
   CRITERIA,
+  LEVEL_RANK,
   NEW_IN_22,
   NOT_IN_21_REASON,
   criteriaFor,
   criterionOf,
-  inVersion,
 };

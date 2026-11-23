@@ -1,12 +1,12 @@
-import { DOC } from "../core/doc";
+import { sheetRules, walkStyleRules } from "./css-rules";
+import type { StyleVisitor } from "./css-rules";
+import { DOC } from "./doc";
 
 type Reach = {
   nodes: ReadonlySet<Element>;
   properties: ReadonlySet<string>;
   pseudoProperties: ReadonlySet<string>;
 };
-
-type Walk = { reach: Reach; clean: boolean };
 
 const FOCUS = /:focus/iu;
 const FOCUS_PSEUDO = /:focus(?:-visible|-within)?(?![\w-])/giu;
@@ -15,24 +15,6 @@ const NEGATION = /:not\(/iu;
 const PSEUDO_ELEMENT = /::?(?:before|after)\b/giu;
 const OTHER_PSEUDO_ELEMENT =
   /::[\w-]+|:(?:first-line|first-letter|marker|selection|placeholder)\b/iu;
-
-const sheetRules = (sheet: CSSStyleSheet): CSSRuleList | null => {
-  try {
-    return sheet.cssRules;
-  } catch {
-    return null;
-  }
-};
-
-const nestedSelector = (selector: string, parent: string | null): string => {
-  if (parent === null) {
-    return selector;
-  }
-
-  return selector.includes("&")
-    ? selector.replaceAll("&", `:is(${parent})`)
-    : `:is(${parent}) ${selector}`;
-};
 
 const matchedBy = (selector: string): Element[] | null => {
   try {
@@ -109,67 +91,27 @@ const conditionHolds = (rule: CSSRule): boolean => {
   return true;
 };
 
-const hasStyle = (
-  rule: CSSRule
-): rule is CSSRule & { style: CSSStyleDeclaration } =>
-  "style" in rule && rule.style instanceof CSSStyleDeclaration;
-
 const isGroup = (rule: CSSRule): rule is CSSGroupingRule =>
   rule instanceof CSSMediaRule ||
   rule instanceof CSSSupportsRule ||
   rule instanceof CSSLayerBlockRule ||
   rule instanceof CSSContainerRule;
 
-const walkRules = (
-  rules: CSSRuleList,
-  parent: string | null,
-  walk: Walk
-): void => {
-  for (const rule of rules) {
-    if (!walk.clean) {
-      return;
+const visitorOf = (reach: Reach): StyleVisitor => ({
+  group: (rule) => {
+    if (isGroup(rule)) {
+      return conditionHolds(rule) ? "enter" : "skip";
     }
 
-    if (rule instanceof CSSImportRule) {
-      const inner = rule.styleSheet ? sheetRules(rule.styleSheet) : null;
-
-      if (inner === null) {
-        walk.clean = false;
-
-        return;
-      }
-
-      walkRules(inner, parent, walk);
-    } else if (rule instanceof CSSStyleRule) {
-      const selector = nestedSelector(rule.selectorText, parent);
-
-      if (!ruleIsSafe(selector, [...rule.style], walk.reach)) {
-        walk.clean = false;
-
-        return;
-      }
-
-      walkRules(rule.cssRules, selector, walk);
-    } else if (isGroup(rule)) {
-      if (conditionHolds(rule)) {
-        walkRules(rule.cssRules, parent, walk);
-      }
-    } else if (parent !== null && hasStyle(rule)) {
-      if (!ruleIsSafe(parent, [...rule.style], walk.reach)) {
-        walk.clean = false;
-
-        return;
-      }
-    } else if (FOCUS.test(rule.cssText)) {
-      walk.clean = false;
-
-      return;
-    }
-  }
-};
+    return FOCUS.test(rule.cssText) ? "stop" : "skip";
+  },
+  other: (rule) => !FOCUS.test(rule.cssText),
+  style: (selector, style) => ruleIsSafe(selector, [...style], reach),
+  unreadable: () => false,
+});
 
 const focusRulesStayIn = (reach: Reach): boolean => {
-  const walk: Walk = { clean: true, reach };
+  const visitor = visitorOf(reach);
   const sheets = [
     ...DOC.styleSheets(document),
     ...DOC.adoptedStyleSheets(document),
@@ -182,11 +124,7 @@ const focusRulesStayIn = (reach: Reach): boolean => {
       return false;
     }
 
-    if (!sheet.disabled) {
-      walkRules(rules, null, walk);
-    }
-
-    if (!walk.clean) {
+    if (!sheet.disabled && !walkStyleRules(rules, visitor)) {
       return false;
     }
   }
@@ -195,4 +133,4 @@ const focusRulesStayIn = (reach: Reach): boolean => {
 };
 
 export type { Reach };
-export { focusRulesStayIn, nestedSelector };
+export { focusRulesStayIn };

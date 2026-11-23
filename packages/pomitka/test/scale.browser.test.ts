@@ -133,7 +133,13 @@ describe("engine at scale", () => {
         setTimeout(resolve, STOP_MS);
       });
 
-      await expect.poll(() => current.idle(), POLL).toBeTruthy();
+      await expect
+        .poll(() => {
+          current.drain();
+
+          return current.idle();
+        }, POLL)
+        .toBeTruthy();
     }
 
     expect(unnamed(current)).toBe(SECTIONS);

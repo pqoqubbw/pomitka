@@ -1,5 +1,5 @@
 import { DOC } from "./doc";
-import { tagOf } from "./dom";
+import { isFirstSummary, tagOf } from "./dom";
 import {
   attrOf,
   closestOf,
@@ -9,6 +9,7 @@ import {
   matchesOf,
   parentOf,
 } from "./el";
+import { NON_SPACE_CHAR, SPACE_RUN, SVG_NS } from "./text";
 
 type AttrType =
   | "bool"
@@ -326,16 +327,10 @@ const GLOBAL_ATTRS: readonly string[] = (
   "aria-keyshortcuts aria-label aria-labelledby aria-live aria-owns aria-relevant aria-roledescription"
 ).split(" ");
 
-const ANY_FOCUSABLE =
+const PRESENTATION_CONFLICT_FOCUSABLE =
   'a[href], area[href], button, input:not([type="hidden" i]), select, textarea, iframe, [tabindex], [contenteditable=""], [contenteditable="true" i]';
 
 const EDITABLE = '[contenteditable]:not([contenteditable="false" i])';
-
-const SVG_NS = "http://www.w3.org/2000/svg";
-
-const ASCII_TEXT = /[^\t\n\f\r ]/u;
-
-const ASCII_SPACE = /[\t\n\f\r ]+/u;
 
 const TAG_ROLES: ReadonlyMap<string, string> = new Map([
   ["address", "group"],
@@ -415,7 +410,7 @@ const isIdLookup = (node: Node): node is IdLookup => "getElementById" in node;
 const isListInput = (el: Element): el is ListInput => "list" in el;
 
 const filledText = (value: string | null): boolean =>
-  value !== null && ASCII_TEXT.test(value);
+  value !== null && NON_SPACE_CHAR.test(value);
 
 const referenceNames = (root: Node, id: string): boolean => {
   if (id === "") {
@@ -442,7 +437,7 @@ const referencesExist = (el: Element): boolean => {
 
   const root = el.getRootNode();
 
-  return (raw ?? "").split(ASCII_SPACE).some((id) => referenceNames(root, id));
+  return (raw ?? "").split(SPACE_RUN).some((id) => referenceNames(root, id));
 };
 
 const hasAuthorName = (el: Element): boolean =>
@@ -476,7 +471,8 @@ const declaredRole = (el: Element): string | null => {
 const isEditable = (el: Element): boolean => matchesOf(el, EDITABLE);
 
 const overridesPresentation = (el: Element): boolean =>
-  (matchesOf(el, ANY_FOCUSABLE) && !matchesOf(el, ":disabled")) ||
+  (matchesOf(el, PRESENTATION_CONFLICT_FOCUSABLE) &&
+    !matchesOf(el, ":disabled")) ||
   GLOBAL_ATTRS.some((name) => hasAttrOf(el, name));
 
 const explicitRole = (el: Element): string | null => {
@@ -592,16 +588,6 @@ const headerRole = (el: Element): string => {
   return [...row.children].some((cell) => tagOf(cell) === "td")
     ? "rowheader"
     : "columnheader";
-};
-
-const isFirstSummary = (el: Element): boolean => {
-  const parent = parentOf(el);
-
-  return (
-    parent !== null &&
-    tagOf(parent) === "details" &&
-    parent.querySelector(":scope > summary") === el
-  );
 };
 
 const renderedParentOf = (el: Element): Element | null => {

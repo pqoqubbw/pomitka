@@ -1,7 +1,7 @@
+import { nestedSelector } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { matchesOf } from "../core/el";
-import { nestedSelector } from "../core/focus-rules";
 import type {
   Evidence,
   Finding,

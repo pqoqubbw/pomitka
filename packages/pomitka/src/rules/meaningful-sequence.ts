@@ -1,3 +1,4 @@
+import { nestedSelector } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
@@ -7,7 +8,6 @@ import {
   textOf,
 } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
-import { nestedSelector } from "../core/focus-rules";
 import type {
   Evidence,
   Finding,

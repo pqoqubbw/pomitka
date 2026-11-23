@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { Instance } from "../src";
 import { Pomitka } from "../src/adapters/react";
+import { name } from "../src/rules/name";
+import { role } from "../src/rules/role";
 
 const SCOPE: typeof globalThis & { pomitka?: Instance } = globalThis;
 
@@ -80,5 +82,52 @@ describe("react adapter", () => {
     await tick(GRACE_MS);
 
     expect(first?.destroyed()).toBeTruthy();
+  });
+
+  it("restarts when the rules or live props change", async () => {
+    document.body.innerHTML =
+      '<main><button></button><div role="buton">x</div></main>';
+
+    const host = document.createElement("div");
+
+    document.body.append(host);
+
+    const root = createRoot(host);
+
+    const show = (props: Parameters<typeof Pomitka>[0]): void => {
+      flushSync(() => {
+        root.render(createElement(Pomitka, props));
+      });
+    };
+
+    mounted.push(root);
+    show({ live: false, rules: [name] });
+
+    const first = SCOPE.pomitka;
+
+    await first?.settled();
+
+    expect(first?.issues().map((issue) => issue.rule)).toStrictEqual(["name"]);
+
+    show({ live: false, rules: [role] });
+    await tick(GRACE_MS);
+
+    const second = SCOPE.pomitka;
+
+    await second?.settled();
+
+    expect([second === first, first?.destroyed()]).toStrictEqual([false, true]);
+
+    expect(second?.issues().map((issue) => issue.rule)).toStrictEqual(["role"]);
+
+    show({ live: false, rules: [role] });
+    await tick();
+
+    expect(SCOPE.pomitka).toBe(second);
+
+    show({ live: { port: 1 }, rules: [role] });
+    await tick();
+
+    expect(SCOPE.pomitka).not.toBe(second);
   });
 });

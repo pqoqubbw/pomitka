@@ -24,6 +24,12 @@ const THROWING: Rule = {
   },
 };
 
+const liveRule = (id: string, cleanup: () => void): Rule => ({
+  meta: { ...THROWING.meta, id },
+  scope: "live",
+  watch: () => cleanup,
+});
+
 const rulesOf = (instance: Instance): string[] =>
   instance
     .issues()
@@ -75,6 +81,33 @@ describe("hostile pages", () => {
 
       expect(instance.destroyed()).toBeFalsy();
       expect(logged).toHaveBeenCalledOnce();
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("stops every live rule when one cleanup throws", async () => {
+    const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+    const stopped: string[] = [];
+
+    try {
+      const instance = createPomitka({
+        rules: [
+          liveRule("first", () => {
+            throw new Error("broken cleanup");
+          }),
+          liveRule("second", () => {
+            stopped.push("second");
+          }),
+        ],
+      });
+
+      await instance.settled();
+      instance.destroy();
+
+      expect(stopped).toStrictEqual(["second"]);
+      expect(instance.destroyed()).toBeTruthy();
+      expect(String(logged.mock.calls[0]?.[0])).toContain("first");
     } finally {
       logged.mockRestore();
     }

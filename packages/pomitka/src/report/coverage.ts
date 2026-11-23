@@ -1,6 +1,6 @@
-import { criteriaFor } from "../core/wcag";
+import { LEVEL_RANK, criteriaFor } from "../core/wcag";
 import type { Criterion, WcagVersion } from "../core/wcag";
-import type { Level, Rule, Target } from "../types";
+import type { Counts, Rule, Target } from "../types";
 import type { Report } from "./json";
 
 type CoverageState = "checked" | "partly" | "person";
@@ -9,7 +9,7 @@ type CriterionCoverage = Criterion & {
   title: string;
   state: CoverageState;
   rules: string[];
-  findings: { certain: number; review: number };
+  findings: Counts;
 };
 
 type Coverage = {
@@ -132,8 +132,6 @@ const TITLES: Readonly<Record<string, string>> = {
   "4.1.3": "Status Messages",
 };
 
-const LEVEL_RANK: Record<Level, number> = { a: 1, aa: 2, aaa: 3 };
-
 const criteriaOf = (rule: Rule): readonly string[] => [
   rule.meta.wcag,
   ...(ALSO[rule.meta.id] ?? []),
@@ -181,7 +179,7 @@ const coverage = (
   const wcag = options.wcag ?? "2.2";
   const full = options.full ?? FULL;
   const bySc = rulesBySc(rules, options.level);
-  const found = new Map<string, { certain: number; review: number }>();
+  const found = new Map<string, Counts>();
 
   for (const issue of report.issues) {
     if (issue.answered !== "fine" && issue.spec !== "platform guideline") {
@@ -219,4 +217,4 @@ const coverage = (
 };
 
 export type { Coverage, CoverageOptions, CoverageState, CriterionCoverage };
-export { ALSO, FULL, TITLES, coverage, criteriaOf };
+export { FULL, TITLES, coverage, criteriaOf };

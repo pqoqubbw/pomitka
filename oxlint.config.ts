@@ -70,6 +70,14 @@ export default defineConfig({
     },
     {
       files: [
+        "packages/pomitka/src/embed.ts",
+        "packages/pomitka/src/index.ts",
+        "packages/pomitka/src/production.ts",
+      ],
+      rules: { "oxc/no-barrel-file": "off" },
+    },
+    {
+      files: [
         "packages/pomitka/src/core/doc.ts",
         "packages/pomitka/src/core/el.ts",
       ],

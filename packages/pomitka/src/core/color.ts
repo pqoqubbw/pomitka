@@ -79,6 +79,10 @@ const D50_WHITE: Vec3 = [0.3457 / 0.3585, 1, (1 - 0.3457 - 0.3585) / 0.3585];
 
 const LAB_KAPPA = 24_389 / 27;
 const LAB_EPSILON = 216 / 24_389;
+const LAB_SCALE = 116;
+const LAB_OFFSET = 16;
+const LAB_A_SCALE = 500;
+const LAB_B_SCALE = 200;
 const SRGB_LINEAR_EDGE = 0.04045;
 const SRGB_GAMMA_EDGE = 0.0031308;
 const SRGB_SLOPE = 12.92;
@@ -241,12 +245,14 @@ const fromOklab = (lab: Vec3, alpha: number): ParsedColor =>
   );
 
 const labAxis = (value: number): number =>
-  value ** 3 > LAB_EPSILON ? value ** 3 : (116 * value - 16) / LAB_KAPPA;
+  value ** 3 > LAB_EPSILON
+    ? value ** 3
+    : (LAB_SCALE * value - LAB_OFFSET) / LAB_KAPPA;
 
 const fromLab = ([l, a, b]: Vec3, alpha: number): ParsedColor => {
-  const fy = (l + 16) / 116;
-  const fx = fy + a / 500;
-  const fz = fy - b / 200;
+  const fy = (l + LAB_OFFSET) / LAB_SCALE;
+  const fx = fy + a / LAB_A_SCALE;
+  const fz = fy - b / LAB_B_SCALE;
   const y = l > LAB_KAPPA * LAB_EPSILON ? fy ** 3 : l / LAB_KAPPA;
   const d50: Vec3 = [
     labAxis(fx) * D50_WHITE[0],
@@ -495,7 +501,9 @@ const D65_WHITE: Vec3 = [0.3127 / 0.329, 1, (1 - 0.3127 - 0.329) / 0.329];
 const LAB_TWENTY_FIVE_POW_7 = 25 ** 7;
 
 const labF = (value: number): number =>
-  value > LAB_EPSILON ? Math.cbrt(value) : (LAB_KAPPA * value + 16) / 116;
+  value > LAB_EPSILON
+    ? Math.cbrt(value)
+    : (LAB_KAPPA * value + LAB_OFFSET) / LAB_SCALE;
 
 const toLab = (color: Rgba): Vec3 => {
   const [x, y, z] = multiply(
@@ -506,7 +514,11 @@ const toLab = (color: Rgba): Vec3 => {
   const fy = labF(y / D65_WHITE[1]);
   const fz = labF(z / D65_WHITE[2]);
 
-  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+  return [
+    LAB_SCALE * fy - LAB_OFFSET,
+    LAB_A_SCALE * (fx - fy),
+    LAB_B_SCALE * (fy - fz),
+  ];
 };
 
 const radians = (degrees: number): number => (degrees * Math.PI) / DEGREES;
@@ -582,6 +594,7 @@ const deltaE2000 = (first: Rgba, second: Rgba): number => {
 
 export type { ParsedColor, Rgba };
 export {
+  PERCENT,
   TRANSPARENT,
   WHITE,
   contrastRatio,

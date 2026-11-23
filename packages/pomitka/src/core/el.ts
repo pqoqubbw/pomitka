@@ -104,6 +104,14 @@ const hostAbove = (el: Element): Element | null => {
     : null;
 };
 
+const upOf = (el: Element): Element | null => parentOf(el) ?? hostAbove(el);
+
+const isTextNode = (node: Node): node is Text =>
+  node.nodeType === Node.TEXT_NODE;
+
+const isElementNode = (node: Node): node is Element =>
+  node.nodeType === Node.ELEMENT_NODE;
+
 const flatParentOf = (el: Element): Element | null => {
   const getters = flatGetters();
 
@@ -275,8 +283,11 @@ export {
   flatClosestOf,
   flatParentOf,
   isClobbered,
+  isElementNode,
+  isTextNode,
   matchesOf,
   nextSiblingOf,
   parentOf,
   previousSiblingOf,
+  upOf,
 };

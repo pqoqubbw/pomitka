@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 
 import type { WcagVersion } from "../../core/wcag";
+import { warnNotStarted } from "../../hosts/boot";
 import { start } from "../../index";
 import type { Instance as Controller } from "../../instance";
 import { noop } from "../../noop";
@@ -21,7 +22,7 @@ type PomitkaProps = {
 
 type Kept = {
   instance: Controller;
-  ignore: string;
+  key: string;
   root: Element | null;
   rules: readonly Rule[] | undefined;
   timer: number;
@@ -30,14 +31,6 @@ type Kept = {
 const KEEP_MS = 250;
 
 let kept: Kept | null = null;
-
-const parseList = (json: string): string[] => {
-  const value: unknown = JSON.parse(json);
-
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === "string")
-    : [];
-};
 
 const sameRules = (
   a: readonly Rule[] | undefined,
@@ -61,7 +54,7 @@ const release = (): void => {
 };
 
 const reclaim = (
-  ignore: string,
+  key: string,
   root: Element | null,
   rules: readonly Rule[] | undefined
 ): Controller | null => {
@@ -69,7 +62,7 @@ const reclaim = (
 
   if (
     !held ||
-    held.ignore !== ignore ||
+    held.key !== key ||
     held.root !== root ||
     !sameRules(held.rules, rules) ||
     held.instance.destroyed()
@@ -87,15 +80,15 @@ const reclaim = (
 
 const keep = (
   instance: Controller,
-  ignore: string,
+  key: string,
   root: Element | null,
   rules: readonly Rule[] | undefined
 ): void => {
   release();
 
   kept = {
-    ignore,
     instance,
+    key,
     root,
     rules,
     timer: window.setTimeout(release, KEEP_MS),
@@ -106,10 +99,7 @@ const safeStart = (options: Parameters<typeof start>[0]): Controller => {
   try {
     return start(options);
   } catch (error) {
-    console.warn(
-      "pomitka: could not start, so it stays off on this page",
-      error
-    );
+    warnNotStarted(error);
 
     return noop;
   }
@@ -125,16 +115,22 @@ const Pomitka = ({
   wcag,
 }: PomitkaProps): null => {
   const controller = useRef<Controller | null>(null);
-  const latest = useRef({ level, live, rules, targetSize, wcag });
-  const ignoreKey = JSON.stringify(ignore ?? []);
-  const profileKey = `${wcag ?? "2.2"}|${targetSize ?? 24}`;
+  const latest = useRef({ ignore, level, live, rules, targetSize, wcag });
+  const key = [
+    JSON.stringify(ignore ?? []),
+    wcag ?? "2.2",
+    targetSize ?? 24,
+    rules?.map((rule) => rule.meta.id).join(",") ?? "",
+    JSON.stringify(live ?? null),
+  ].join("|");
 
   useEffect(() => {
-    latest.current = { level, live, rules, targetSize, wcag };
+    latest.current = { ignore, level, live, rules, targetSize, wcag };
   });
 
   useEffect(() => {
     const {
+      ignore: skipped,
       level: initial,
       live: bridge,
       rules: custom,
@@ -142,11 +138,10 @@ const Pomitka = ({
       wcag: version,
     } = latest.current;
     const element = root?.current ?? null;
-    const key = `${ignoreKey}|${profileKey}`;
     const instance =
       reclaim(key, element, custom) ??
       safeStart({
-        ignore: parseList(ignoreKey),
+        ignore: skipped ?? [],
         ...(initial ? { level: initial } : {}),
         ...(version ? { wcag: version } : {}),
         ...(size ? { targetSize: size } : {}),
@@ -165,7 +160,7 @@ const Pomitka = ({
       controller.current = null;
       keep(instance, key, element, custom);
     };
-  }, [ignoreKey, profileKey, root]);
+  }, [key, root]);
 
   useEffect(() => {
     const { current } = controller;

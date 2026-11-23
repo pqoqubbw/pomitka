@@ -8,9 +8,13 @@ import {
   closestUp,
   flatClosestOf,
   hasAttrOf,
+  isElementNode,
+  isTextNode,
   matchesOf,
 } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
+import { ownersById } from "./ids";
+import { NON_SPACE_CHAR, SPACE_RUN, SVG_NS } from "./text";
 
 type NameState = {
   unsure: boolean;
@@ -38,15 +42,9 @@ type IdRoot = Node & {
 
 const MAX_DEPTH = 200;
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-
 const OPTION_TAGS: ReadonlySet<string> = new Set(["optgroup", "option"]);
 
 const ARIA_HIDDEN = '[aria-hidden="true" i]';
-
-const ASCII_TEXT = /[^\t\n\f\r ]/u;
-
-const ASCII_RUN = /[\t\n\f\r ]+/gu;
 
 const ASCII_EDGES = /^[\t\n\f\r ]+|[\t\n\f\r ]+$/gu;
 
@@ -65,7 +63,7 @@ const EMBEDDED_CONTROLS = new Set([
   "spinbutton",
 ]);
 
-const BLOCK_DISPLAYS = new Set(["inline", "contents"]);
+const UNSPACED_DISPLAYS = new Set(["inline", "contents"]);
 
 const EMPTY_CONTENT: ReadonlySet<string> = new Set([
   "",
@@ -161,15 +159,9 @@ const isTable = (el: Element): el is HTMLTableElement => "caption" in el;
 
 const isIdRoot = (node: Node): node is IdRoot => "getElementById" in node;
 
-const isTextNode = (node: Node): node is Text =>
-  node.nodeType === Node.TEXT_NODE;
-
-const isElementNode = (node: Node): node is Element =>
-  node.nodeType === Node.ELEMENT_NODE;
-
 const asciiTrim = (text: string): string => text.replaceAll(ASCII_EDGES, "");
 
-const hasText = (text: string): boolean => ASCII_TEXT.test(text);
+const hasText = (text: string): boolean => NON_SPACE_CHAR.test(text);
 
 const SKIPPED_ONLY = {
   checkVisibilityCSS: true,
@@ -341,7 +333,7 @@ const childNodesOf = (el: Element, state: NameState): Node[] => {
   return [...el.childNodes];
 };
 
-const labelsName = (el: Element, state: NameState, walk: Walk): string => {
+const labelsName = (el: Element, state: NameState): string => {
   const labels = labelsOf(el);
 
   if (labels.length === 0) {
@@ -352,7 +344,7 @@ const labelsName = (el: Element, state: NameState, walk: Walk): string => {
     .filter((label) => !hiddenForName(label, state))
     .map(
       (label) =>
-        labelledbyName(label, state, walk) || walk(label, state, true, true)
+        labelledbyName(label, state) || compute(label, state, true, true)
     )
     .join(" ");
 };
@@ -360,10 +352,9 @@ const labelsName = (el: Element, state: NameState, walk: Walk): string => {
 const buttonName = (
   el: HTMLInputElement,
   type: string,
-  state: NameState,
-  walk: Walk
+  state: NameState
 ): string => {
-  const labelled = asciiTrim(labelsName(el, state, walk));
+  const labelled = asciiTrim(labelsName(el, state));
 
   if (labelled) {
     return labelled;
@@ -384,25 +375,25 @@ const buttonName = (
   return "";
 };
 
-const inputName = (el: Element, state: NameState, walk: Walk): string => {
+const inputName = (el: Element, state: NameState): string => {
   if (!isInputLike(el)) {
-    return labelsName(el, state, walk);
+    return labelsName(el, state);
   }
 
   const { type } = el;
 
   if (type === "button" || type === "submit" || type === "reset") {
-    return buttonName(el, type, state, walk);
+    return buttonName(el, type, state);
   }
 
   if (type === "image") {
-    const labelled = asciiTrim(labelsName(el, state, walk));
+    const labelled = asciiTrim(labelsName(el, state));
     const alt = asciiTrim(attrOf(el, "alt") ?? "");
 
     return labelled || alt || asciiTrim(attrOf(el, "title") ?? "");
   }
 
-  return labelsName(el, state, walk);
+  return labelsName(el, state);
 };
 
 const firstShown = (el: Element, tag: string, state: NameState): string => {
@@ -425,15 +416,15 @@ const svgTitle = (el: Element): string => {
   return "";
 };
 
-const nativeName = (el: Element, state: NameState, walk: Walk): string => {
+const nativeName = (el: Element, state: NameState): string => {
   const tag = tagOf(el);
 
   if (tag === "input") {
-    return inputName(el, state, walk);
+    return inputName(el, state);
   }
 
   if (LABELLED_TAGS.has(tag)) {
-    return labelsName(el, state, walk);
+    return labelsName(el, state);
   }
 
   if (tag === "img" || tag === "area") {
@@ -465,22 +456,18 @@ const ownersIn = (root: Document | ShadowRoot): Map<Element, Element> =>
   indexIn("accname:owners", root, () => {
     const owners = new Map<Element, Element>();
 
-    for (const owner of root.querySelectorAll("[aria-owns]")) {
-      if (hiddenForName(owner)) {
-        continue;
-      }
+    for (const [id, candidates] of ownersById(root)) {
+      const target = lookupById(root, id);
+      const owner =
+        target === null || !isRendered(target)
+          ? undefined
+          : candidates.find(
+              (candidate) =>
+                !hiddenForName(candidate) && !target.contains(candidate)
+            );
 
-      for (const id of (attrOf(owner, "aria-owns") ?? "").split(ASCII_RUN)) {
-        const target = id === "" ? null : lookupById(root, id);
-
-        if (
-          target !== null &&
-          !owners.has(target) &&
-          !target.contains(owner) &&
-          isRendered(target)
-        ) {
-          owners.set(target, owner);
-        }
+      if (target !== null && owner !== undefined && !owners.has(target)) {
+        owners.set(target, owner);
       }
     }
 
@@ -521,7 +508,7 @@ const ownedBy = (el: Element): Element[] => {
   const root = el.getRootNode();
 
   return raw
-    .split(ASCII_RUN)
+    .split(SPACE_RUN)
     .map((id) => (id === "" ? null : lookupById(root, id)))
     .filter(
       (target): target is Element =>
@@ -530,19 +517,18 @@ const ownedBy = (el: Element): Element[] => {
 };
 
 const spaced = (child: Element, part: string): string =>
-  BLOCK_DISPLAYS.has(getComputedStyle(child).display) ? part : ` ${part} `;
+  UNSPACED_DISPLAYS.has(getComputedStyle(child).display) ? part : ` ${part} `;
 
 const walkOwned = (
   node: Element,
   state: NameState,
-  inLabelledby: boolean,
-  walk: Walk
+  inLabelledby: boolean
 ): string => {
   const saved = state.relocated;
 
   state.relocated = node;
 
-  const text = walk(node, state, true, inLabelledby);
+  const text = compute(node, state, true, inLabelledby);
 
   state.relocated = saved;
 
@@ -553,7 +539,6 @@ const contentName = (
   el: Element,
   state: NameState,
   inLabelledby: boolean,
-  walk: Walk,
   ownText: boolean
 ): string => {
   let text = ownText ? pseudoText(el, "::before", state) : "";
@@ -573,27 +558,23 @@ const contentName = (
       continue;
     }
 
-    text += spaced(child, walk(child, state, true, inLabelledby));
+    text += spaced(child, compute(child, state, true, inLabelledby));
   }
 
   for (const owned of ownedBy(el)) {
-    text += spaced(owned, walkOwned(owned, state, inLabelledby, walk));
+    text += spaced(owned, walkOwned(owned, state, inLabelledby));
   }
 
   return ownText ? text + pseudoText(el, "::after", state) : text;
 };
 
-const walkReferenced = (
-  node: Element,
-  state: NameState,
-  walk: Walk
-): string => {
+const walkReferenced = (node: Element, state: NameState): string => {
   const { hiddenRef, relocated } = state;
 
   state.hiddenRef = hiddenForName(node);
   state.relocated = null;
 
-  const text = walk(node, state, true, true);
+  const text = compute(node, state, true, true);
 
   state.hiddenRef = hiddenRef;
   state.relocated = relocated;
@@ -601,7 +582,7 @@ const walkReferenced = (
   return text;
 };
 
-const labelledbyName = (el: Element, state: NameState, walk: Walk): string => {
+const labelledbyName = (el: Element, state: NameState): string => {
   const labelledby = attrOf(el, "aria-labelledby");
 
   if (labelledby === null || !hasText(labelledby)) {
@@ -610,10 +591,10 @@ const labelledbyName = (el: Element, state: NameState, walk: Walk): string => {
 
   const root = el.getRootNode();
   const parts = labelledby
-    .split(ASCII_RUN)
+    .split(SPACE_RUN)
     .map((id) => (id === "" ? null : lookupById(root, id)))
     .filter((node): node is Element => node !== null)
-    .map((node) => walkReferenced(node, state, walk));
+    .map((node) => walkReferenced(node, state));
 
   return asciiTrim(parts.join(" "));
 };
@@ -648,7 +629,7 @@ const hiddenName = (
 
   state.visited.add(el);
 
-  return contentName(el, state, inLabelledby, compute, false);
+  return contentName(el, state, inLabelledby, false);
 };
 
 const ownName = (
@@ -659,7 +640,7 @@ const ownName = (
   inLabelledby: boolean
 ): string => {
   if (role !== "presentation" && role !== "none") {
-    const native = asciiTrim(nativeName(el, state, compute));
+    const native = asciiTrim(nativeName(el, state));
 
     if (native) {
       return native;
@@ -667,7 +648,7 @@ const ownName = (
   }
 
   if (inTraversal || NAME_FROM_CONTENT.has(role)) {
-    const content = contentName(el, state, inLabelledby, compute, true);
+    const content = contentName(el, state, inLabelledby, true);
 
     if (hasText(content)) {
       return content;
@@ -701,7 +682,7 @@ const computeIn = (
   const slot = tagOf(el) === "slot";
 
   if (!(inLabelledby || slot)) {
-    const labelled = labelledbyName(el, state, compute);
+    const labelled = labelledbyName(el, state);
 
     if (labelled) {
       return labelled;
@@ -765,7 +746,7 @@ const accessibleName = (el: Element): NameResult => {
     visited: new Set(),
   };
   const name = asciiTrim(
-    compute(el, state, false, false).replaceAll(ASCII_RUN, " ")
+    compute(el, state, false, false).replaceAll(SPACE_RUN, " ")
   );
   const result = {
     name: ANY_TEXT.test(name) ? name : "",

@@ -234,5 +234,5 @@ const createAnswers = (
   return { annotate, answer, list };
 };
 
-export type { AnswerEntry, AnswerStorage, Answers, StoredAnswer };
+export type { AnswerEntry, AnswerStorage, StoredAnswer };
 export { createAnswers, localAnswers, memoryAnswers };

@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import { textOf } from "../core/dom";
+import { truncate } from "../core/text";
 import { stripUnsafe } from "../core/unsafe";
 
 const MARKUP_MAX = 300;
@@ -73,13 +74,13 @@ const markupOf = (el: Element, max: number = MARKUP_MAX): string => {
   const text = visibleTextOf(el);
   const html = text === "" ? open : `${open}${text}</${el.localName}>`;
 
-  return html.length > max ? `${html.slice(0, max - 1)}…` : html;
+  return truncate(html, max);
 };
 
 const inline = (text: string, max: number = INLINE_MAX): string => {
   const plain = stripUnsafe(text, false, " ").replaceAll("`", "'").trim();
 
-  return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
+  return truncate(plain, max);
 };
 
-export { inline, markupOf, visibleTextOf };
+export { TEXT_MAX, inline, markupOf, visibleTextOf };

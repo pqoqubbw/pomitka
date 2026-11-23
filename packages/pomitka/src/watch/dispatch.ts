@@ -1,25 +1,11 @@
-import { tagOf } from "../core/dom";
+import { hasOwnText, tagOf } from "../core/dom";
 import type { Rule, RuleGate } from "../types";
 
 type Dispatch = (el: Element) => readonly Rule[];
 
-const NON_SPACE = /\S/u;
 const ATTRIBUTE_BIT = 1;
 const TEXT_BIT = 2;
 const FIRST_NAME_BIT = 4;
-
-const hasText = (el: Element): boolean => {
-  for (let node = el.firstChild; node; node = node.nextSibling) {
-    if (
-      node.nodeType === Node.TEXT_NODE &&
-      NON_SPACE.test(node.nodeValue ?? "")
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-};
 
 const opens = (
   gate: RuleGate | undefined,
@@ -72,7 +58,7 @@ const createDispatch = (rules: readonly Rule[]): Dispatch => {
       }
     }
 
-    if (wantsText && el.firstChild !== null && hasText(el)) {
+    if (wantsText && el.firstChild !== null && hasOwnText(el)) {
       mask += TEXT_BIT;
     }
 

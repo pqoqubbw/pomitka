@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createPomitka } from "../src";
 import type { Instance, Issue } from "../src";
+import { uniqueTarget } from "../src/core/ids";
 import { contrast } from "../src/rules/contrast";
 import { name } from "../src/rules/name";
 
@@ -64,6 +65,22 @@ describe("shadow dom", () => {
       "open",
       '<span id="label">Close</span><button aria-labelledby="label"></button>'
     );
+
+    const instance = make({});
+
+    await instance.settled();
+
+    expect(instance.issues()).toHaveLength(0);
+  });
+
+  it("resolves ids that are not valid css selectors inside a shadow root", async () => {
+    const shadow = host(
+      "open",
+      '<span id="1a">Close</span><span id="a:b">Open</span><button aria-labelledby="1a"></button><button aria-labelledby="a:b"></button>'
+    );
+
+    expect(uniqueTarget(shadow, "1a")?.textContent).toBe("Close");
+    expect(uniqueTarget(shadow, "a:b")?.textContent).toBe("Open");
 
     const instance = make({});
 

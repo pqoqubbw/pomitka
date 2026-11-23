@@ -305,5 +305,4 @@ const contentText = (
   return { text, unsure };
 };
 
-export type { Resolved };
 export { contentText };
