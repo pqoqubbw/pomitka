@@ -1,4 +1,5 @@
 import type { Issue, Rule } from "../types";
+import { isFine } from "./answered";
 
 type Category =
   | "aria"
@@ -22,7 +23,7 @@ const CATEGORIES: readonly Category[] = [
 ];
 
 const tierRank = (issue: Issue): number => {
-  if (issue.answered === "fine") {
+  if (isFine(issue)) {
     return 2;
   }
 
@@ -76,7 +77,7 @@ const sentence = (text: string): string => {
 };
 
 const chipOf = (issue: Issue, rule: Rule | undefined): Chip => {
-  if (issue.answered === "fine") {
+  if (isFine(issue)) {
     return { icon: "ignored", text: "Ignored", tier: "review" };
   }
 

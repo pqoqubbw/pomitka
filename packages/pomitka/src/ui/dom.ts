@@ -30,6 +30,8 @@ const h = <K extends keyof HTMLElementTagNameMap>(
   return node;
 };
 
+const isPage = (el: Element): boolean => el === DOC.documentElement(document);
+
 const sealed = (css: string): string =>
   `all:initial !important;direction:ltr !important;unicode-bidi:normal !important;${css
     .split(";")
@@ -38,4 +40,4 @@ const sealed = (css: string): string =>
     .join("")}`;
 
 export type { Attrs };
-export { h, sealed };
+export { h, isPage, sealed };

@@ -1,9 +1,12 @@
 import { h } from "./dom";
 import { iconOf } from "./icons";
+import { BAR_EASE as EASE } from "./metrics";
 import { moving } from "./motion";
 
+type BarTier = "certain" | "review" | "off";
+
 type BarState = {
-  tier: string | null;
+  tier: BarTier | null;
   shown: string;
   label: string;
   list: boolean;
@@ -22,7 +25,6 @@ const SLOT_MS = 250;
 const EXIT_SLOT_MS = 200;
 const GEAR_PX = 28;
 const BUMP_MS = 150;
-const EASE = "cubic-bezier(0.23, 0.88, 0.26, 0.92)";
 const SHOWN = { filter: "blur(0px)", opacity: 1, transform: "translateY(0)" };
 const ABOVE = {
   filter: "blur(2px)",
@@ -322,4 +324,5 @@ const createBar = (): Bar => {
   return { destroy, node, update };
 };
 
+export type { BarTier };
 export { createBar };

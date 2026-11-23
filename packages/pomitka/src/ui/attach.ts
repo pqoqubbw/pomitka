@@ -7,7 +7,7 @@ import { precedes } from "../watch/store";
 import { shownOf } from "./answered";
 import { CATEGORIES, byTier, categoryOf, chipOf } from "./category";
 import type { Category } from "./category";
-import { h, sealed } from "./dom";
+import { h, isPage, sealed } from "./dom";
 import { loadFonts } from "./fonts";
 import { createOverlay } from "./overlay";
 import type { ChipSpec, Shown } from "./overlay";
@@ -34,7 +34,7 @@ const HOST_STYLE = sealed(
   "display:block;position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;color-scheme:light dark;"
 );
 
-const isOwnTarget = (target: EventTarget | null): boolean =>
+const isOwnTag = (target: EventTarget | null): boolean =>
   target instanceof Element && tagOf(target).startsWith(OWN_PREFIX);
 
 const mountHost = (
@@ -59,7 +59,6 @@ const mountHost = (
 type AttachOptions = { closed?: boolean; levelLocked?: boolean };
 
 const THEME_KEY = "pomitka:theme";
-const STORAGE = { broken: false };
 const NOTHING = (): void => undefined;
 const RINGS_KEY = "pomitka:rings";
 const OFF_KEY = "pomitka:off";
@@ -72,11 +71,13 @@ const read = (key: string): string | null => {
   }
 };
 
-const write = (key: string, value: string): void => {
+const write = (key: string, value: string): boolean => {
   try {
     localStorage.setItem(key, value);
+
+    return true;
   } catch {
-    STORAGE.broken = true;
+    return false;
   }
 };
 
@@ -147,7 +148,7 @@ const attachOverlay = (
   const put = (issue: Issue): void => {
     const { el, key } = issue;
 
-    if (el === DOC.documentElement(document)) {
+    if (isPage(el)) {
       return;
     }
 
@@ -226,8 +227,10 @@ const attachOverlay = (
       const chips: ChipSpec[] = [];
 
       for (const issue of ordered) {
-        if (!view.off.has(categoryOf(instance.ruleOf(issue.rule)))) {
-          chips.push(chipOf(issue, instance.ruleOf(issue.rule)));
+        const rule = instance.ruleOf(issue.rule);
+
+        if (!view.off.has(categoryOf(rule))) {
+          chips.push(chipOf(issue, rule));
         }
       }
 
@@ -247,29 +250,17 @@ const attachOverlay = (
   };
 
   const rebuild = (): void => {
-    const lists = new Map<Element, Issue[]>();
-
     members.clear();
     owners.clear();
 
     for (const issue of instance.issues().map(shownOf)) {
       put(issue);
-
-      if (issue.el !== DOC.documentElement(document) && issue.el.isConnected) {
-        const list = lists.get(issue.el);
-
-        if (list) {
-          list.push(issue);
-        } else {
-          lists.set(issue.el, [issue]);
-        }
-      }
     }
 
     const groups: Shown[] = [];
 
-    for (const [el, list] of lists) {
-      const group = groupOf(el, list);
+    for (const [el, list] of members) {
+      const group = el.isConnected ? groupOf(el, list.values()) : null;
 
       if (group) {
         groups.push(group);
@@ -341,7 +332,7 @@ const attachOverlay = (
     overlay.setHover(view.hovered, pointerHover);
   };
 
-  const later = { detach: NOTHING };
+  const deferred = { detach: NOTHING };
   const panelRoot = h("div");
 
   shadow.append(panelRoot);
@@ -352,7 +343,7 @@ const attachOverlay = (
     instance,
     levelLocked: options.levelLocked === true,
     onHide: () => {
-      later.detach();
+      deferred.detach();
     },
     onView: (next, previous) => {
       if (next.theme !== previous.theme) {
@@ -392,7 +383,7 @@ const attachOverlay = (
   });
 
   const onPick = (event: MouseEvent): void => {
-    if (!event.isTrusted || isOwnTarget(event.target)) {
+    if (!event.isTrusted || isOwnTag(event.target)) {
       return;
     }
 
@@ -417,7 +408,7 @@ const attachOverlay = (
   const onPress = (event: MouseEvent): void => {
     if (
       event.isTrusted &&
-      !isOwnTarget(event.target) &&
+      !isOwnTag(event.target) &&
       view.rings &&
       overlay.chipAt(event.clientX, event.clientY)
     ) {
@@ -427,14 +418,19 @@ const attachOverlay = (
   };
 
   let hoverFrame = 0;
-  let hoverAt = { alt: false, x: 0, y: 0 };
+  let hoverAt = { alt: false, own: false, x: 0, y: 0 };
 
   const onMove = (event: PointerEvent): void => {
     if (!event.isTrusted || event.pointerType === "touch") {
       return;
     }
 
-    hoverAt = { alt: event.altKey, x: event.clientX, y: event.clientY };
+    hoverAt = {
+      alt: event.altKey,
+      own: isOwnTag(event.target),
+      x: event.clientX,
+      y: event.clientY,
+    };
 
     if (hoverFrame !== 0) {
       return;
@@ -444,7 +440,7 @@ const attachOverlay = (
       hoverFrame = 0;
 
       const next =
-        view.rings && !isOwnTarget(event.target)
+        view.rings && !hoverAt.own
           ? (overlay.chipAt(hoverAt.x, hoverAt.y) ??
             (hoverAt.alt ? overlay.pick(hoverAt.x, hoverAt.y) : null))
           : null;
@@ -487,7 +483,7 @@ const attachOverlay = (
 
   const raise = (event: Event): void => {
     if (
-      isOwnTarget(event.target) ||
+      isOwnTag(event.target) ||
       !(event instanceof ToggleEvent) ||
       event.newState !== "open" ||
       !canRaise()
@@ -515,7 +511,7 @@ const attachOverlay = (
     host.remove();
   };
 
-  later.detach = detach;
+  deferred.detach = detach;
 
   unsubscribe = instance.subscribe((event) => {
     if (event.type === "change") {

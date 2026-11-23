@@ -1,14 +1,14 @@
 import { h } from "./dom";
 import { moving } from "./motion";
 
-type Mark = { top: number; height: number };
+type Line = { top: number; height: number };
 
 type Snapshot = {
   card: HTMLElement;
   height: number;
   scroll: number;
   copy: HTMLElement;
-  marks: Map<Element, Mark>;
+  marks: Map<Element, Line>;
 };
 
 const GROW_MS = 260;
@@ -18,7 +18,7 @@ const IN_MS = 200;
 const IN_DELAY_MS = 50;
 const EASE = "cubic-bezier(0.19, 1, 0.22, 1)";
 
-const insideLine = (node: Element): boolean =>
+const insideAnswer = (node: Element): boolean =>
   (node.parentElement?.closest(".answer") ?? null) !== null;
 
 const bodyOf = (card: Element): HTMLElement | null =>
@@ -27,9 +27,9 @@ const bodyOf = (card: Element): HTMLElement | null =>
 const partsOf = (card: Element): Element[] =>
   [...card.querySelectorAll(":scope > .card-body, :scope > .card-foot")]
     .flatMap((node) => [node, ...node.querySelectorAll("*")])
-    .filter((node) => !insideLine(node));
+    .filter((node) => !insideAnswer(node));
 
-const marksOf = (card: Element): Map<Element, Mark> => {
+const marksOf = (card: Element): Map<Element, Line> => {
   const origin = card.getBoundingClientRect().top;
 
   return new Map(
@@ -66,7 +66,6 @@ const copyOf = (card: HTMLElement): HTMLElement => {
   }
 
   delete copy.dataset.key;
-  delete copy.dataset.panel;
   copy.removeAttribute("role");
   copy.removeAttribute("aria-label");
   copy.removeAttribute("style");
@@ -95,7 +94,7 @@ const snapshotOf = (card: Element | null): Snapshot | null => {
 
 const firstChange = (
   before: Snapshot,
-  after: Map<Element, Mark>
+  after: Map<Element, Line>
 ): number | null => {
   let first = Infinity;
 
@@ -121,7 +120,7 @@ const firstChange = (
   return Number.isFinite(first) ? Math.floor(Math.max(first, floor)) : null;
 };
 
-const layer = (
+const overlayCopy = (
   card: HTMLElement,
   before: Snapshot,
   from: number
@@ -169,7 +168,7 @@ const playSwap = (
   card.dataset.swapping = token;
   card.append(veil);
 
-  const copy = layer(card, before, from);
+  const copy = overlayCopy(card, before, from);
   const grows = height > before.height;
   const resize = card.animate(
     [{ height: `${before.height}px` }, { height: `${height}px` }],

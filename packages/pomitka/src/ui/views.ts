@@ -1,15 +1,15 @@
 import { parseColor, toHex } from "../core/color";
 import { evidenceOf, fixOf, valueOf } from "../report/describe";
 import type { Evidence, Fix, Issue, Rule, Target } from "../types";
+import { isFine } from "./answered";
 import { CATEGORIES, sentence } from "./category";
 import type { Category } from "./category";
 import { h } from "./dom";
+import type { Attrs } from "./dom";
 import { iconOf, markOf, svgOf } from "./icons";
 import type { Icon } from "./icons";
 import type { Theme } from "./palette";
 import { understandingOf } from "./wcag";
-
-type Attrs = Record<string, string | undefined>;
 
 type Tab = "certain" | "review" | "ignored";
 
@@ -165,8 +165,6 @@ const factsOf = (evidence: Evidence): HTMLElement | null => {
   );
 };
 
-const isIgnored = (issue: Issue): boolean => issue.answered === "fine";
-
 const blockOf = (
   issue: Issue,
   rule: Rule | undefined,
@@ -197,7 +195,7 @@ const blockOf = (
     say.append(h("p", { "data-key": "why" }, sentence(text)));
   }
 
-  if (isIgnored(issue)) {
+  if (isFine(issue)) {
     return block;
   }
 
@@ -220,7 +218,7 @@ const blockOf = (
 };
 
 const answerView = (issue: Issue): HTMLElement | null => {
-  if (isIgnored(issue)) {
+  if (isFine(issue)) {
     return h(
       "div",
       {
@@ -338,7 +336,7 @@ const spacerView = (): HTMLElement => h("div", { class: "gap4" });
 const checkingText = (checked: number): string =>
   `Checking the page, ${NUMBER.format(checked)} elements so far`;
 
-const busyView = (): HTMLElement => {
+const busyView = (text: string): HTMLElement => {
   const svg = svgOf("svg", {
     "aria-hidden": "true",
     class: "icon",
@@ -368,7 +366,7 @@ const busyView = (): HTMLElement => {
     "div",
     { class: "busy", "data-busy": "", role: "status" },
     svg,
-    "Checking the page"
+    text
   );
 };
 
@@ -593,7 +591,6 @@ const settingsView = (
       "aria-label": "pomitka settings",
       class: "panel settings",
       "data-key": "panel:settings",
-      "data-panel": "settings",
       role: "dialog",
     },
     h("div", { class: "page", "data-key": `page:${page}` }, ...children)
@@ -607,7 +604,7 @@ const stepView = (step: -1 | 1, disabled: boolean): HTMLElement =>
       "data-act": "card-page",
       "data-key": step === 1 ? "card:next" : "card:prev",
       "data-step": String(step),
-      disabled: disabled ? "" : undefined,
+      disabled,
     },
     markOf(step === 1 ? "next" : "back")
   );
@@ -668,7 +665,6 @@ const cardView = (model: CardModel, key: string): HTMLElement => {
       "aria-label": first ? titleOf(first.issue, first.rule) : "finding",
       class: "panel card",
       "data-key": key,
-      "data-panel": "card",
       role: "dialog",
     },
     h("div", { class: "card-head" }, badges, unsure),
@@ -682,7 +678,7 @@ const cardView = (model: CardModel, key: string): HTMLElement => {
           answerView(entry.issue),
         ])
     ),
-    model.entries.every((entry) => isIgnored(entry.issue))
+    model.entries.every((entry) => isFine(entry.issue))
       ? null
       : h(
           "div",

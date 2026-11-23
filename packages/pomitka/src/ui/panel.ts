@@ -8,10 +8,20 @@ import { RULES } from "../rules";
 import type { Issue, Rule, Target } from "../types";
 import { activeOf, isFine, shownOf } from "./answered";
 import { createBar } from "./bar";
+import type { BarTier } from "./bar";
 import { CATEGORIES, byTier, categoryOf, chipOf, sentence } from "./category";
 import type { Category } from "./category";
-import { h } from "./dom";
+import { CARD_GAP, EDGE, RING_OFF, cardLeft, cardMax } from "./dock";
+import { h, isPage } from "./dom";
 import { spriteOf } from "./icons";
+import {
+  BAR_STACK,
+  MENU_W,
+  PAGE_CHIP_H,
+  PANEL_EASE,
+  ROW,
+  TABS_H,
+} from "./metrics";
 import { calm, moving } from "./motion";
 import type { Theme } from "./palette";
 import { morphInto, reconcile } from "./reconcile";
@@ -87,19 +97,12 @@ const EMPTY: Record<Tab, string> = {
   ignored: "Nothing ignored",
   review: "Nothing to check",
 };
-const GAP = 8;
-const MIN_CARD = 160;
-const EDGE = 8;
-const ROW = 32;
-const BAR_STACK = 76;
-const TABS_H = 42;
 const FOOT_H = 40;
-const LIST_COPIED_MS = 2000;
+const COPIED_MS = 2000;
 const CLI_COPIED_MS = 1500;
 const MAX_COUNT = 999;
 const PLACE_CAP = 200;
-const MENU_W = 148;
-const PAGE_TOP = EDGE + 18 + 8;
+const PAGE_TOP = EDGE + PAGE_CHIP_H + 8;
 const PAGE_CHIPS = 3;
 
 const NOTHING = (): void => undefined;
@@ -160,8 +163,6 @@ const RING_VARS: Record<Theme, Record<Issue["tier"], string>> = {
   light: { certain: "var(--c9)", review: "var(--n9)" },
 };
 
-const isPage = (el: Element): boolean => el === DOC.documentElement(document);
-
 const shellQuote = (text: string): string =>
   `'${text.replaceAll("'", String.raw`'\''`)}'`;
 
@@ -201,7 +202,7 @@ const countsOf = (list: readonly Issue[]): Totals => {
   return { certain, review: list.length - certain };
 };
 
-const barTier = (allOff: boolean, totals: Totals): string | null => {
+const barTier = (allOff: boolean, totals: Totals): BarTier | null => {
   if (allOff) {
     return "off";
   }
@@ -240,16 +241,6 @@ const placeValue = (issue: Issue, rule: Rule | undefined): string => {
   return rule ? sentence(valueOf(issue, rule)) : "";
 };
 
-const onRight = (node: HTMLElement): boolean => {
-  if (isExpanded(node, "false") || node.dataset.act === "page") {
-    node.click();
-
-    return true;
-  }
-
-  return false;
-};
-
 const createPanel = (options: PanelOptions): Panel => {
   const { instance, root } = options;
   let { view } = options;
@@ -273,7 +264,6 @@ const createPanel = (options: PanelOptions): Panel => {
   let destroyed = false;
   let stale = true;
   let visible: Issue[] = [];
-  let counting: Issue[] = [];
   let counted: Totals = { certain: 0, review: 0 };
   let ignored = 0;
   let swap: Snapshot | null = null;
@@ -289,7 +279,6 @@ const createPanel = (options: PanelOptions): Panel => {
   let nextId = 0;
   const sigs = new Map<Slot, string>();
   const rows: Rows = new Map();
-  const places = new WeakMap<Element, string>();
   const families = new Map<string, Category>();
   const later = { paint: NOTHING };
 
@@ -307,7 +296,7 @@ const createPanel = (options: PanelOptions): Panel => {
   };
   const list = h(
     "div",
-    { class: "panel list", "data-key": "panel:list", "data-panel": "list" },
+    { class: "panel list", "data-key": "panel:list" },
     slots.tabs,
     slots.body,
     slots.foot
@@ -463,19 +452,13 @@ const createPanel = (options: PanelOptions): Panel => {
   };
 
   const placeOf = (el: Element): string => {
-    let known = places.get(el);
-
-    if (known === undefined) {
-      const [component] = componentChain(el);
-
-      known = isPage(el)
-        ? "page"
-        : `${tagOf(el)}${component === undefined ? "" : ` in ${component}`}`;
-
-      places.set(el, known);
+    if (isPage(el)) {
+      return "page";
     }
 
-    return known;
+    const component = componentOf(el);
+
+    return `${tagOf(el)}${component === null ? "" : ` in ${component}`}`;
   };
 
   const elementId = (el: Element): number => {
@@ -559,31 +542,26 @@ const createPanel = (options: PanelOptions): Panel => {
 
     problems = byRule;
 
-    const sorted = [...byRule.values()].toSorted(
+    return [...byRule.values()].toSorted(
       (a, b) => b.issues.length - a.issues.length
     );
-
-    return sorted;
   };
-
-  const problemTitle = (problem: Problem, first: Issue | undefined): string =>
-    first ? titleOf(first, problem.rule) : problem.id;
 
   const rowItems = (
     sorted: readonly Problem[],
     openId: string,
-    busy: boolean
+    busy: string | null
   ): Item[] => {
     const items: Item[] = [];
 
-    if (busy) {
-      items.push({ build: busyView, key: "busy", sig: "" });
+    if (busy !== null) {
+      items.push({ build: () => busyView(busy), key: "busy", sig: "" });
     }
 
     for (const [index, problem] of sorted.entries()) {
       const isOpen = problem.id === openId;
       const [first] = problem.issues;
-      const title = problemTitle(problem, first);
+      const title = first ? titleOf(first, problem.rule) : problem.id;
       const icon = categoryOf(problem.rule);
       const count = countText(problem.issues.length);
 
@@ -616,6 +594,23 @@ const createPanel = (options: PanelOptions): Panel => {
     return items;
   };
 
+  const patchBusy = (text: string): void => {
+    const last = slots.body.querySelector("[data-busy]")?.lastChild;
+
+    if (last && last.textContent !== text) {
+      last.replaceWith(DOC.createTextNode(document, text));
+    }
+  };
+
+  const lineNeeded = (): boolean => {
+    const { body } = slots;
+
+    return (
+      body.style.maxHeight !== "" &&
+      body.scrollTop + body.clientHeight < body.scrollHeight - 1
+    );
+  };
+
   const fitRows = (hasFoot: boolean): void => {
     const { body } = slots;
     const spare =
@@ -629,15 +624,13 @@ const createPanel = (options: PanelOptions): Panel => {
       body.style.maxHeight = `${Math.max(ROW * 2, Math.floor(spare / ROW) * ROW - ROW / 2)}px`;
     }
 
-    slots.foot.dataset.line = String(
-      !fits && body.scrollTop + body.clientHeight < body.scrollHeight - 1
-    );
+    slots.foot.dataset.line = String(lineNeeded());
   };
 
-  const paintList = (shown: readonly Issue[], totals: Totals): boolean => {
+  const paintList = (): boolean => {
     const stats = instance.stats();
     const first = stats.passes === 0;
-    const sorted = problemsOf(shown);
+    const sorted = problemsOf(visible);
     const openId = expanded ?? sorted[0]?.id ?? "";
     const empty = !first && sorted.length === 0;
     let moved = region("panel", "list", () => [list]);
@@ -645,12 +638,12 @@ const createPanel = (options: PanelOptions): Panel => {
     moved =
       region(
         "tabs",
-        `${tab}|${totals.certain}|${totals.review}|${ignored}`,
+        `${tab}|${counted.certain}|${counted.review}|${ignored}`,
         () => [
           tabsView(
             tab,
-            countText(totals.certain),
-            countText(totals.review),
+            countText(counted.certain),
+            countText(counted.review),
             ignored === 0 ? null : countText(ignored)
           ),
         ]
@@ -670,15 +663,16 @@ const createPanel = (options: PanelOptions): Panel => {
         rows.clear();
       }
 
-      moved =
-        reconcile(slots.body, rowItems(sorted, openId, first), rows) || moved;
-
-      const busy = slots.body.querySelector("[data-busy]");
       const text = checkingText(stats.checked);
 
-      if (busy && busy.lastChild?.textContent !== text) {
-        busy.lastChild?.replaceWith(DOC.createTextNode(document, text));
-      }
+      moved =
+        reconcile(
+          slots.body,
+          rowItems(sorted, openId, first ? text : null),
+          rows
+        ) || moved;
+
+      patchBusy(text);
     }
 
     const hasFoot = !first && sorted.length > 0 && tab !== "ignored";
@@ -758,8 +752,6 @@ const createPanel = (options: PanelOptions): Panel => {
       return;
     }
 
-    card.style.removeProperty("--card-max");
-
     if (isPage(el)) {
       card.style.left = `${EDGE}px`;
       card.style.top = `${PAGE_TOP}px`;
@@ -772,26 +764,24 @@ const createPanel = (options: PanelOptions): Panel => {
       return;
     }
 
+    if (card.dataset.swapping !== undefined) {
+      return;
+    }
+
+    card.style.removeProperty("--card-max");
+
     const box = options.boxOf(el);
 
     if (!box) {
       return;
     }
 
-    const height = card.offsetHeight;
-    const below = box.bottom + 2 + GAP;
-    const under = innerHeight - EDGE - below;
-    const over = box.top - 2 - GAP - EDGE;
-    const down = height <= under || (height > over && under >= over);
-    const shown = Math.min(height, Math.max(down ? under : over, MIN_CARD));
+    const { above, height } = cardMax(card, box);
+    const top = above
+      ? box.top - RING_OFF - CARD_GAP - height
+      : box.bottom + RING_OFF + CARD_GAP;
 
-    if (shown < height) {
-      card.style.setProperty("--card-max", `${shown}px`);
-    }
-
-    const top = down ? below : box.top - 2 - GAP - shown;
-
-    card.style.left = `${Math.max(EDGE, Math.min(box.left - 2, innerWidth - card.offsetWidth - EDGE))}px`;
+    card.style.left = `${cardLeft(box, card.offsetWidth)}px`;
     card.style.top = `${Math.max(EDGE, top)}px`;
   };
 
@@ -844,18 +834,22 @@ const createPanel = (options: PanelOptions): Panel => {
         issue,
         rule: instance.ruleOf(issue.rule),
       })),
-      page: Math.min(cardPage, own.length - 1),
+      page: cardPage,
       where: component === null ? [head] : [head, component],
     };
   };
 
   const paintCard = (): void => {
     const el = view.card;
-    const alive = el !== null && visible.some((issue) => issue.el === el);
+    const count =
+      el === null ? 0 : visible.filter((issue) => issue.el === el).length;
+    const alive = count > 0;
 
     if (el && !alive) {
       setView({ card: null, picked: null });
     }
+
+    cardPage = Math.min(cardPage, Math.max(0, count - 1));
 
     const copied = cardCopied > performance.now();
     const sig =
@@ -872,9 +866,9 @@ const createPanel = (options: PanelOptions): Panel => {
     }
   };
 
-  const paintMarks = (shown: readonly Issue[]): void => {
+  const paintMarks = (): void => {
     const own = view.rings
-      ? shown.filter((issue) => isPage(issue.el)).toSorted(byTier)
+      ? visible.filter((issue) => isPage(issue.el)).toSorted(byTier)
       : [];
     const tier = own.some((issue) => issue.tier === "certain")
       ? "certain"
@@ -936,12 +930,13 @@ const createPanel = (options: PanelOptions): Panel => {
 
     sizing = now.animate(
       [{ height: `${before}px` }, { height: `${after}px` }],
-      { duration: RESIZE_MS, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
+      { duration: RESIZE_MS, easing: PANEL_EASE }
     );
   };
 
   const recount = (): void => {
-    counting = activeOf(visible);
+    const counting = activeOf(visible);
+
     counted = countsOf(counting);
     ignored = visible.length - counting.length;
 
@@ -991,7 +986,7 @@ const createPanel = (options: PanelOptions): Panel => {
     let changed = false;
 
     if (open === "list") {
-      changed = paintList(visible, counted);
+      changed = paintList();
     } else if (open === "settings") {
       changed = paintSettings();
     } else {
@@ -1012,7 +1007,7 @@ const createPanel = (options: PanelOptions): Panel => {
 
     paintCard();
     swapIn();
-    paintMarks(visible);
+    paintMarks();
     force = false;
 
     if (pendingFocus !== null) {
@@ -1114,7 +1109,7 @@ const createPanel = (options: PanelOptions): Panel => {
     issues.get(node.dataset.issue ?? "");
 
   const copied = (until: "list" | "card"): void => {
-    const at = performance.now() + LIST_COPIED_MS;
+    const at = performance.now() + COPIED_MS;
 
     if (until === "list") {
       listCopied = at;
@@ -1123,7 +1118,7 @@ const createPanel = (options: PanelOptions): Panel => {
     }
 
     clearTimeout(copyTimer);
-    copyTimer = window.setTimeout(schedule, LIST_COPIED_MS + 16);
+    copyTimer = window.setTimeout(schedule, COPIED_MS + 16);
     schedule();
   };
 
@@ -1198,7 +1193,7 @@ const createPanel = (options: PanelOptions): Panel => {
           )
         : [];
 
-      copyThen(instance.markdown(own.toSorted(byTier)), () => {
+      copyThen(instance.markdown(own.toSorted(byRank)), () => {
         copied("card");
       });
     },
@@ -1299,6 +1294,10 @@ const createPanel = (options: PanelOptions): Panel => {
     },
   };
 
+  const run = (node: HTMLElement): void => {
+    ACTIONS[node.dataset.act ?? ""]?.(node);
+  };
+
   const fromCard = (event: Event): boolean =>
     !event.isTrusted ||
     (event.currentTarget === layer &&
@@ -1314,7 +1313,7 @@ const createPanel = (options: PanelOptions): Panel => {
 
     if (node) {
       viaKeys = event.detail === 0;
-      ACTIONS[node.dataset.act ?? ""]?.(node);
+      run(node);
     }
   };
 
@@ -1473,9 +1472,19 @@ const createPanel = (options: PanelOptions): Panel => {
     next?.focus();
   };
 
+  const onRight = (node: HTMLElement): boolean => {
+    if (isExpanded(node, "false") || node.dataset.act === "page") {
+      run(node);
+
+      return true;
+    }
+
+    return false;
+  };
+
   const onLeft = (node: HTMLElement): boolean => {
     if (isExpanded(node, "true")) {
-      node.click();
+      run(node);
 
       return true;
     }
@@ -1523,12 +1532,7 @@ const createPanel = (options: PanelOptions): Panel => {
   };
 
   const onRowsScroll = (): void => {
-    const { body } = slots;
-
-    slots.foot.dataset.line = String(
-      body.style.maxHeight !== "" &&
-        body.scrollTop + body.clientHeight < body.scrollHeight - 1
-    );
+    slots.foot.dataset.line = String(lineNeeded());
   };
 
   const onResize = (): void => {

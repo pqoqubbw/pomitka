@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
+import { CARD_GAP, RING_OFF, cardLeft, cardMax } from "./dock";
 import { sealed } from "./dom";
 import { drawIcon } from "./icons";
 import type { Icon } from "./icons";
@@ -166,7 +167,6 @@ type Ring = {
   radius: number;
   tier: Shown["tier"];
   chips: ChipSpec[];
-  active: boolean;
   hover: boolean;
 };
 
@@ -198,12 +198,12 @@ type TimelineCtor = new (options: {
   axis: string;
 }) => AnimationTimeline;
 
-const DOCK_MIN = 160;
 const CHIP_SLOP_X = 4;
 const CHIP_SLOP_Y = 6;
+const PICK_SLOP = 3;
 const TIERS = ["review", "certain"] as const;
 
-const REST = {
+const CHIP = {
   font: "500 11px pomitka-sans, system-ui, sans-serif",
   gap: 4,
   h: 18,
@@ -212,16 +212,12 @@ const REST = {
   right: 7,
   spacing: "0.055px",
 };
-const LABEL_H = REST.h;
 const GAP = 4;
-const RING_OFF = 2;
 const BETWEEN = 2;
 const DOT = 8;
 const DOT_GAP = 1.5;
 const MAX_CHIPS = 3;
 const CROSS_CAP = 400;
-const DOCK_GAP = 8;
-const DOCK_EDGE = 8;
 const BAND = 2;
 const MAX_PIXELS = 12_000_000;
 const SCROLL_IDLE = 140;
@@ -748,8 +744,8 @@ const hiddenOrSkipped = (el: Element): "hidden" | "skipped" | null => {
   return el.checkVisibility() ? "skipped" : "hidden";
 };
 
-const BLACK = (alpha: number): string => `rgb(0 0 0 / ${alpha})`;
-const WHITE = (alpha: number): string => `rgb(255 255 255 / ${alpha})`;
+const black = (alpha: number): string => `rgb(0 0 0 / ${alpha})`;
+const white = (alpha: number): string => `rgb(255 255 255 / ${alpha})`;
 
 const toneOf = (tier: Shown["tier"], paint: Paint): Tone => {
   const { theme } = paint.look;
@@ -769,8 +765,8 @@ const toneOf = (tier: Shown["tier"], paint: Paint): Tone => {
     };
   }
 
-  const edge = light ? BLACK(0.1) : WHITE(0.16);
-  const shadow = light ? BLACK(0.16) : BLACK(0.5);
+  const edge = light ? black(0.1) : white(0.16);
+  const shadow = light ? black(0.16) : black(0.5);
   const blur = light ? 2 : 3;
 
   if (tier === "certain") {
@@ -845,7 +841,7 @@ const paintRings = (s: Surface, rings: Ring[], paint: Paint) => {
         continue;
       }
 
-      if (ring.hover || ring.active) {
+      if (ring.hover) {
         ctx.lineWidth = 3;
         ctx.strokeStyle = tone.tint;
         ringPath(s, ring.box, RING_OFF + 2.5, ring.radius + RING_OFF + 2.5, 3);
@@ -860,14 +856,12 @@ const paintRings = (s: Surface, rings: Ring[], paint: Paint) => {
   }
 };
 
-type Size = typeof REST;
+type Laid = { box: Box; chip: ChipSpec };
 
-type Laid = { box: Box; chip: ChipSpec; size: Size; text: string };
-
-const chipWidth = (paint: Paint, size: Size, chip: ChipSpec, text: string) =>
-  Math.ceil(paint.widthOf(size.font, size.spacing, text)) +
-  (chip.icon ? size.icon + size.gap + size.left : size.right) +
-  size.right;
+const chipWidth = (paint: Paint, chip: ChipSpec) =>
+  Math.ceil(paint.widthOf(CHIP.font, CHIP.spacing, chip.text)) +
+  (chip.icon ? CHIP.icon + CHIP.gap + CHIP.left : CHIP.right) +
+  CHIP.right;
 
 const runOf = (ring: Ring, paint: Paint): Laid[] => {
   const chips =
@@ -883,10 +877,8 @@ const runOf = (ring: Ring, paint: Paint): Laid[] => {
       : ring.chips;
 
   return chips.map((chip) => ({
-    box: { h: REST.h, w: chipWidth(paint, REST, chip, chip.text), x: 0, y: 0 },
+    box: { h: CHIP.h, w: chipWidth(paint, chip), x: 0, y: 0 },
     chip,
-    size: REST,
-    text: chip.text,
   }));
 };
 
@@ -912,8 +904,8 @@ const cellsOf = (b: Box): number[] => {
   const keys: number[] = [];
 
   for (
-    let cy = Math.floor(b.y / REST.h);
-    cy <= Math.floor((b.y + b.h) / REST.h);
+    let cy = Math.floor(b.y / CHIP.h);
+    cy <= Math.floor((b.y + b.h) / CHIP.h);
     cy += 1
   ) {
     for (
@@ -1014,7 +1006,7 @@ const capOf = (ctx: CanvasRenderingContext2D, font: string) => {
 
 const paintChip = (s: Surface, laid: Laid, paint: Paint) => {
   const { ctx } = s;
-  const { box, chip, size, text } = laid;
+  const { box, chip } = laid;
   const tone = toneOf(chip.tier, paint);
 
   ctx.fillStyle = tone.chip;
@@ -1045,29 +1037,29 @@ const paintChip = (s: Surface, laid: Laid, paint: Paint) => {
 
   ctx.stroke();
 
-  let x = box.x + (chip.icon ? size.left : size.right);
+  let x = box.x + (chip.icon ? CHIP.left : CHIP.right);
 
   if (chip.icon) {
     drawIcon(
       ctx,
       chip.icon,
       x,
-      box.y + (box.h - size.icon) / 2,
-      size.icon,
+      box.y + (box.h - CHIP.icon) / 2,
+      CHIP.icon,
       tone.text
     );
 
-    x += size.icon + size.gap;
+    x += CHIP.icon + CHIP.gap;
   }
 
-  ctx.font = size.font;
-  ctx.letterSpacing = size.spacing;
+  ctx.font = CHIP.font;
+  ctx.letterSpacing = CHIP.spacing;
   ctx.fillStyle = tone.text;
 
   ctx.fillText(
-    text,
+    chip.text,
     x,
-    Math.round(box.y + box.h / 2 + capOf(ctx, size.font) / 2)
+    Math.round(box.y + box.h / 2 + capOf(ctx, CHIP.font) / 2)
   );
 };
 
@@ -1530,8 +1522,8 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     layer.bandTop < 0 ||
     layer.whole ||
     !(isPageKind(layer.kind) || layer.kind === "scroller") ||
-    (e.y + e.h >= layer.bandTop - LABEL_H - GAP &&
-      e.y <= layer.bandTop + layer.bandHeight + LABEL_H + GAP);
+    (e.y + e.h >= layer.bandTop - CHIP.h - GAP &&
+      e.y <= layer.bandTop + layer.bandHeight + CHIP.h + GAP);
 
   const settle = (e: Entry, layer: Layer | null, r: DOMRect) => {
     const o = layer ? originOf(layer) : pageAt;
@@ -2107,7 +2099,6 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       const { group } = e;
 
       return {
-        active: group.active,
         box,
         chips: group.chips,
         el: e.el,
@@ -2175,7 +2166,6 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       merged += 1;
 
       rings.push({
-        active: false,
         box: unionBox(cell.boxes),
         chips: [
           {
@@ -2290,7 +2280,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       right = Math.max(right, e.x + e.w);
     }
 
-    const reach = LABEL_H + GAP + WHOLE_PAD;
+    const reach = CHIP.h + GAP + WHOLE_PAD;
 
     top = Math.floor(top - reach);
     left = Math.floor(left - WHOLE_PAD);
@@ -2360,8 +2350,8 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     gridQuery(
       layer.grid,
-      band.top - LABEL_H - GAP,
-      band.top + band.height + LABEL_H + GAP,
+      band.top - CHIP.h - GAP,
+      band.top + band.height + CHIP.h + GAP,
       mark,
       list
     );
@@ -2408,33 +2398,18 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     const w = node.offsetWidth;
 
     if (node.querySelector("[data-swapping]") === null) {
-      node.style.removeProperty("--card-max");
-
-      const natural = node.offsetHeight;
-      const under = innerHeight - DOCK_EDGE - (r.bottom + RING_OFF + DOCK_GAP);
-      const over = r.top - RING_OFF - DOCK_GAP - DOCK_EDGE;
-
-      docked.above ??= natural > under && (natural <= over || over > under);
-
-      const room = Math.max(DOCK_MIN, docked.above ? over : under);
-
-      if (natural > room) {
-        node.style.setProperty("--card-max", `${Math.floor(room)}px`);
-      }
+      docked.above = cardMax(node, r, docked.above).above;
     }
 
     const above = docked.above === true;
 
     node.dataset.above = String(above);
 
-    const x = Math.max(
-      DOCK_EDGE,
-      Math.min(r.left - RING_OFF, innerWidth - w - DOCK_EDGE)
-    );
+    const x = cardLeft(r, w);
     const left = e.x + x - r.left;
     const top = above
-      ? e.y - RING_OFF - DOCK_GAP
-      : e.y + e.h + RING_OFF + DOCK_GAP;
+      ? e.y - RING_OFF - CARD_GAP
+      : e.y + e.h + RING_OFF + CARD_GAP;
 
     node.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
   };
@@ -3162,10 +3137,10 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         const top = e.y + o.y;
 
         if (
-          x < left - 3 ||
-          x > left + e.w + 3 ||
-          y < top - 3 ||
-          y > top + e.h + 3
+          x < left - PICK_SLOP ||
+          x > left + e.w + PICK_SLOP ||
+          y < top - PICK_SLOP ||
+          y > top + e.h + PICK_SLOP
         ) {
           continue;
         }
