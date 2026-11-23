@@ -3,6 +3,8 @@ import { tagOf } from "../core/dom";
 import { parentOf } from "../core/el";
 import { focusRulesStayIn } from "../core/focus-rules";
 import type { Reach } from "../core/focus-rules";
+import type { Finding, LiveContext } from "../types";
+import { onKeyboardFocus, settle } from "./keyboard";
 
 type Snapshot = string[];
 
@@ -15,6 +17,26 @@ type Tracker = {
 };
 
 type StyleChange = { node: Element; property: string };
+
+type FocusEntry<Extra> = {
+  nodes: Element[];
+  focused: Snapshot;
+  provable: boolean;
+  mark: Mark;
+  extra: Extra;
+};
+
+type FocusWatch<Extra> = {
+  id: string;
+  skip: (el: Element) => boolean;
+  capture: (el: Element) => Extra;
+  judge: (
+    el: Element,
+    entry: FocusEntry<Extra>,
+    now: Snapshot,
+    calm: boolean
+  ) => Finding | null;
+};
 
 const ANCESTORS = 3;
 const MAX_NODES = 24;
@@ -305,7 +327,111 @@ const createTracker = (isOwn: (el: Element) => boolean): Tracker => {
   };
 };
 
-export type { Mark, Snapshot, StyleChange };
+const watchFocusChange = <Extra>(
+  ctx: LiveContext,
+  options: FocusWatch<Extra>
+): (() => void) => {
+  const focused = new Map<Element, FocusEntry<Extra>>();
+  const blurred = new Map<Element, FocusEntry<Extra>>();
+  const marks = new WeakMap<Element, Mark>();
+  const tracker = createTracker(ctx.isOwn);
+
+  trackHosts();
+
+  const outside = (entry: FocusEntry<Extra>): boolean => {
+    const active = DOC.activeElement(document);
+
+    return active === null || !entry.nodes.includes(active);
+  };
+
+  const onFocusStart = ctx.guard((event: FocusEvent): void => {
+    if (event.target instanceof Element) {
+      marks.set(event.target, tracker.mark());
+    }
+  });
+
+  const compare = ctx.guard(
+    async (el: Element, entry: FocusEntry<Extra>): Promise<void> => {
+      const settled = await settle(entry.nodes);
+
+      if (!settled || !el.isConnected || hovered(el) || !outside(entry)) {
+        return;
+      }
+
+      ctx.report(
+        el,
+        options.id,
+        options.judge(
+          el,
+          entry,
+          snapshot(entry.nodes),
+          tracker.calmSince(entry.mark)
+        )
+      );
+    }
+  );
+
+  const flushBlurred = ctx.guard((): void => {
+    for (const [el, entry] of blurred) {
+      if (outside(entry)) {
+        blurred.delete(el);
+        compare(el, entry);
+      }
+    }
+  });
+
+  const onBlur = ctx.guard((event: FocusEvent): void => {
+    const { target } = event;
+    const entry = target instanceof Element ? focused.get(target) : undefined;
+
+    if (target instanceof Element && entry) {
+      focused.delete(target);
+      blurred.set(target, entry);
+    }
+  });
+
+  const inspect = ctx.guard(async (el: Element): Promise<void> => {
+    const nodes = nodesAround(el);
+    const mark = marks.get(el) ?? tracker.mark();
+    const settled = await settle(nodes);
+
+    if (settled && DOC.activeElement(document) === el && !hovered(el)) {
+      focused.set(el, {
+        extra: options.capture(el),
+        focused: snapshot(nodes),
+        mark,
+        nodes,
+        provable: provable(el, nodes, ctx.isOwn, ctx.shadowRootOf),
+      });
+    }
+  });
+
+  const keyboard = onKeyboardFocus(
+    ctx.isOwn,
+    ctx.guard((el) => {
+      if (!options.skip(el)) {
+        inspect(el);
+      }
+    })
+  );
+
+  DOC.addEventListener(document, "focus", onFocusStart, true);
+  DOC.addEventListener(document, "focusout", onBlur, true);
+  DOC.addEventListener(document, "focusin", flushBlurred, true);
+
+  return () => {
+    keyboard.stop();
+    DOC.removeEventListener(document, "focus", onFocusStart, true);
+    DOC.removeEventListener(document, "focusout", onBlur, true);
+    DOC.removeEventListener(document, "focusin", flushBlurred, true);
+    tracker.stop();
+
+    focused.clear();
+    blurred.clear();
+  };
+};
+
+export type { FocusEntry, Mark, Snapshot, StyleChange };
 export {
   changes,
   createTracker,
@@ -316,4 +442,5 @@ export {
   same,
   snapshot,
   trackHosts,
+  watchFocusChange,
 };

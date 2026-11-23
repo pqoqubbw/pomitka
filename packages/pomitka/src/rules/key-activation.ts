@@ -2,7 +2,14 @@ import { describe, isFocusable, styleOf } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { onAction, stillFor } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
-import { hasEffect, isStill, popupOpen, roleOf } from "../live/effect";
+import {
+  GENERIC_ROLES,
+  hasEffect,
+  isDragHandle,
+  isStill,
+  popupOpen,
+  roleOf,
+} from "../live/effect";
 import { watchLeaving } from "../live/navigation";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
@@ -33,19 +40,6 @@ const KEYS: Record<Kind, readonly string[]> = {
 const NATIVE =
   'a[href], area[href], button, input, select, textarea, summary, iframe, audio[controls], video[controls], [contenteditable]:not([contenteditable="false" i])';
 
-const GENERIC_ROLES = new Set(["", "generic", "none", "presentation"]);
-
-const DRAG = /drag|sortable|handle|resiz|grip|reorder/iu;
-
-const DRAG_CURSOR = /grab|move|resize|crosshair/u;
-
-const isDragHandle = (el: Element, cursor: string): boolean =>
-  attrOf(el, "draggable") === "true" ||
-  DRAG_CURSOR.test(cursor) ||
-  DRAG.test(attrOf(el, "aria-roledescription") ?? "") ||
-  DRAG.test(attrOf(el, "class") ?? "") ||
-  [...el.attributes].some((attr) => DRAG.test(attr.name));
-
 const kindOf = (el: Element): Kind | null => {
   if (
     attrOf(el, "aria-disabled") === "true" ||
@@ -55,9 +49,8 @@ const kindOf = (el: Element): Kind | null => {
   }
 
   const role = roleOf(el);
-  const { cursor } = styleOf(el);
 
-  if (isDragHandle(el, cursor)) {
+  if (isDragHandle(el)) {
     return null;
   }
 
@@ -68,7 +61,7 @@ const kindOf = (el: Element): Kind | null => {
   return GENERIC_ROLES.has(role) &&
     el instanceof HTMLElement &&
     el.tabIndex >= 0 &&
-    cursor === "pointer"
+    styleOf(el).cursor === "pointer"
     ? "generic"
     : null;
 };

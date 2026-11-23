@@ -1,4 +1,5 @@
 import { DOC } from "../core/doc";
+import { wholeSeconds } from "../core/number";
 import { navigationOf } from "../live/action";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
@@ -53,7 +54,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     const start = Math.max(loadEnd(), lastInput);
 
     ctx.report(html, RULE_ID, {
-      data: { delay: Math.round((at - start) / 1000), kind, to },
+      data: { delay: wholeSeconds(at - start), kind, to },
       reason:
         "check that people can turn off, adjust or extend this time limit, or that it is longer than 20 hours",
       rule: RULE_ID,

@@ -1,5 +1,5 @@
 import { describe } from "../core/dom";
-import { onRoute } from "../live/routes";
+import { onRoute, overlap } from "../live/routes";
 import type { Link } from "../live/routes";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
@@ -30,24 +30,12 @@ const flipsOf = (
   }).length;
 };
 
-const watch = (ctx: LiveContext): (() => void) => {
-  const flagged = new Set<Element>();
-
-  return onRoute(ctx, (before, after) => {
-    for (const el of flagged) {
-      ctx.report(el, RULE_ID, null);
-    }
-
-    flagged.clear();
-
-    const keysAfter = new Set(after.links.map((link) => link.key));
-    const old = before.links
-      .map((link) => link.key)
-      .filter((key) => keysAfter.has(key));
-    const keysBefore = new Set(old);
-    const now = after.links
-      .map((link) => link.key)
-      .filter((key) => keysBefore.has(key));
+const watch = (ctx: LiveContext): (() => void) =>
+  onRoute(ctx, RULE_ID, (before, after, flag) => {
+    const keysBefore = before.links.map((link) => link.key);
+    const keysAfter = after.links.map((link) => link.key);
+    const old = overlap(keysBefore, keysAfter);
+    const now = overlap(keysAfter, keysBefore);
 
     for (const link of after.links) {
       const was = before.links.find((item) => item.key === link.key);
@@ -60,9 +48,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         continue;
       }
 
-      flagged.add(link.el);
-
-      ctx.report(link.el, RULE_ID, {
+      flag(link.el, {
         data: {
           element: describe(link.el),
           from: before.path,
@@ -76,7 +62,6 @@ const watch = (ctx: LiveContext): (() => void) => {
       });
     }
   });
-};
 
 const headline = (issue: Issue): string =>
   `"${issue.data?.name}" moved between ${issue.data?.from} and ${issue.data?.to}`;

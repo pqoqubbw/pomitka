@@ -1,6 +1,8 @@
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
-import { attrOf, closestOf } from "../core/el";
+import { closestOf } from "../core/el";
+import { indexIn } from "../core/epoch";
+import { tokensOf } from "../core/ids";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "td-headers";
@@ -9,26 +11,25 @@ const TABLE_ROLES = new Set(["table", "grid", "treegrid"]);
 
 const CELLS = new Set(["td", "th"]);
 
-const cellsOf = (table: Element): Map<string, Element> => {
-  const cells = new Map<string, Element>();
+const cellsOf = (table: Element): Map<string, Element> =>
+  indexIn("td-headers:cells", table, () => {
+    const cells = new Map<string, Element>();
 
-  for (const cell of table.querySelectorAll("td[id], th[id]")) {
-    if (closestOf(cell, "table") === table && !cells.has(cell.id)) {
-      cells.set(cell.id, cell);
+    for (const cell of table.querySelectorAll("td[id], th[id]")) {
+      if (closestOf(cell, "table") === table && !cells.has(cell.id)) {
+        cells.set(cell.id, cell);
+      }
     }
-  }
 
-  return cells;
-};
+    return cells;
+  });
 
 const check = (el: Element): Finding | null => {
   if (!CELLS.has(el.localName)) {
     return null;
   }
 
-  const tokens = (attrOf(el, "headers") ?? "")
-    .split(/[\t\n\f\r ]+/u)
-    .filter(Boolean);
+  const tokens = tokensOf(el, "headers");
   const table = closestOf(el, "table");
 
   if (

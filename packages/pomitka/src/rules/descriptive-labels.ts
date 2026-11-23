@@ -1,7 +1,8 @@
 import { roleOf } from "../core/aria";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
-import { attrOf, closestOf } from "../core/el";
+import { closestOf } from "../core/el";
+import { levelOf } from "../core/heading";
 import type {
   Evidence,
   Finding,
@@ -29,12 +30,6 @@ const SLIDES =
 
 const CONTROLS =
   'select, textarea, button, datalist, output, [role~="listbox" i], [role~="combobox" i]';
-
-const TAG_LEVEL = /^h(?<level>[1-6])$/u;
-
-const LEVEL = /^[1-9]\d*$/u;
-
-const DEFAULT_LEVEL = 2;
 
 const SPACE = /\s+/gu;
 
@@ -80,18 +75,6 @@ const PAGE = Symbol("page");
 
 const normalize = (text: string): string =>
   text.replaceAll(SPACE, " ").trim().toLowerCase().replace(TRAILING, "");
-
-const levelOf = (el: Element): number => {
-  const aria = attrOf(el, "aria-level")?.trim() ?? "";
-
-  if (LEVEL.test(aria)) {
-    return Number(aria);
-  }
-
-  const tag = TAG_LEVEL.exec(el.localName);
-
-  return tag?.groups ? Number(tag.groups.level) : DEFAULT_LEVEL;
-};
 
 const ownText = (el: Element): string => {
   let text = "";

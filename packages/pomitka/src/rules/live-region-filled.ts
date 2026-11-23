@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isRendered, textOf } from "../core/dom";
 import { attrOf, closestOf, matchesOf } from "../core/el";
+import { SNIPPET_LENGTH } from "../core/text";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
 const RULE_ID = "live-region-filled";
@@ -77,7 +78,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       reported.add(region);
 
       ctx.report(region, RULE_ID, {
-        data: { text: textOf(region, 60), where: describe(region) },
+        data: { text: textOf(region, SNIPPET_LENGTH), where: describe(region) },
         reason:
           "the live region was added with its message already inside. screen readers often only notice changes to a region that already exists, so this message may never be read",
         rule: RULE_ID,

@@ -1,8 +1,10 @@
-import { ROLES, isValidRole } from "../core/aria";
+import { ROLES, isValidRole, roleTokens } from "../core/aria";
 import { closest } from "../core/closest";
 import { describe, isAriaHidden, isInert } from "../core/dom";
 import { attrOf } from "../core/el";
 import type { Evidence, Finding, Issue, Fix, Rule } from "../types";
+
+const RULE_ID = "role";
 
 const WHITESPACE = /\s+/u;
 
@@ -21,7 +23,7 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  const tokens = raw.toLowerCase().split(WHITESPACE);
+  const tokens = roleTokens(el);
 
   if (tokens.some(isValidRole)) {
     return null;
@@ -31,7 +33,7 @@ const check = (el: Element): Finding | null => {
     return {
       data: { value: raw },
       reason: KNOWN_EXTRA_REASON,
-      rule: "role",
+      rule: RULE_ID,
       source: "ARIA 1.3 ED",
       tier: "review",
     };
@@ -41,10 +43,10 @@ const check = (el: Element): Finding | null => {
     ? {
         data: { value: raw },
         reason: HIDDEN_REASON,
-        rule: "role",
+        rule: RULE_ID,
         tier: "review",
       }
-    : { data: { value: raw }, rule: "role", tier: "certain" };
+    : { data: { value: raw }, rule: RULE_ID, tier: "certain" };
 };
 
 const headline = (issue: Issue): string =>
@@ -77,7 +79,7 @@ const role: Rule = {
     family: "aria",
     gate: { attrs: ["role"] },
     help: "use a role from the aria spec, or remove it and use the native element.",
-    id: "role",
+    id: RULE_ID,
     inputs: "dom",
     label: "role",
     level: "a",

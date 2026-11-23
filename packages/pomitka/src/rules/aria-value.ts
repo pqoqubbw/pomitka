@@ -4,6 +4,8 @@ import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
+const RULE_ID = "aria-value";
+
 const TRUTHY_FALLBACK = new Set(["aria-current", "aria-invalid"]);
 
 const DEFAULTS: Record<string, string> = {
@@ -36,10 +38,10 @@ const check = (el: Element): Finding[] | null => {
           ? {
               data,
               reason: "assistive tech reads an unknown value as true",
-              rule: "aria-value",
+              rule: RULE_ID,
               tier: "review",
             }
-          : { data, rule: "aria-value", tier: "certain" }
+          : { data, rule: RULE_ID, tier: "certain" }
       );
     }
   }
@@ -88,7 +90,7 @@ const ariaValue: Rule = {
     family: "aria",
     gate: { attributes: true },
     help: "use one of the values the spec allows for this attribute.",
-    id: "aria-value",
+    id: RULE_ID,
     inputs: "dom",
     label: "aria value",
     level: "a",

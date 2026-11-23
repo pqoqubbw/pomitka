@@ -3,6 +3,8 @@ import { isAriaHidden, isFocusable, isInert } from "../core/dom";
 import { attrOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
+const RULE_ID = "aria-required";
+
 const NATIVE_STATE = new Set([
   "input",
   "select",
@@ -96,11 +98,11 @@ const check = (el: Element): Finding | null => {
   const reason = softReason(el, role, missing);
 
   return reason === null
-    ? { data, rule: "aria-required", tier: "certain" }
+    ? { data, rule: RULE_ID, tier: "certain" }
     : {
         data,
         reason,
-        rule: "aria-required",
+        rule: RULE_ID,
         ...(reason === DRAFT_REASON ? { source: "ARIA 1.3 ED" as const } : {}),
         tier: "review",
       };
@@ -135,7 +137,7 @@ const ariaRequired: Rule = {
     family: "aria",
     gate: { attrs: ["role"] },
     help: "this role needs the listed attribute to expose its state.",
-    id: "aria-required",
+    id: RULE_ID,
     inputs: "dom",
     label: "aria missing",
     level: "a",

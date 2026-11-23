@@ -18,12 +18,7 @@ import {
   styleOf,
   tagOf,
 } from "../core/dom";
-import {
-  attrOf,
-  closestOf,
-  matchesOf,
-  parentOf as elementParent,
-} from "../core/el";
+import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { leadingNumber } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
@@ -39,6 +34,8 @@ import type {
   RuleContext,
   Target,
 } from "../types";
+
+const RULE_ID = "contrast";
 
 type Flow = "inline" | "atomic" | "block" | "none";
 
@@ -191,8 +188,6 @@ const MIN_TEXT = 2;
 const EDGE = 1;
 const PROBE = 2;
 const CENTS = 100;
-const TEXT_NODE = 3;
-const CDATA_NODE = 4;
 
 const pseudoUnder = (
   el: Element,
@@ -523,7 +518,7 @@ const canvasColor = (ctx: RuleContext): Canvas =>
 const isText = (node: Node): node is Text => {
   const type = node.nodeType;
 
-  return type === TEXT_NODE || type === CDATA_NODE;
+  return type === Node.TEXT_NODE || type === Node.CDATA_SECTION_NODE;
 };
 
 const DIRECT: { text: string; first: Text | null } = { first: null, text: "" };
@@ -617,16 +612,16 @@ const hostOf = (node: Element): Element | null => {
 };
 
 const lightParent = (node: Element): Element | null =>
-  elementParent(node) ?? hostOf(node);
+  parentOf(node) ?? hostOf(node);
 
-const parentOf = (node: Element, ctx?: RuleContext): Element | null => {
+const composedParentOf = (node: Element, ctx?: RuleContext): Element | null => {
   const slot = node.assignedSlot;
 
   if (slot) {
     return slot;
   }
 
-  const parent = elementParent(node);
+  const parent = parentOf(node);
 
   if (parent) {
     return ctx && parent.shadowRoot === null && tagOf(parent).includes("-")
@@ -660,12 +655,12 @@ const chainInto = (
     let next = parents.get(node);
 
     if (next === undefined) {
-      next = parentOf(node, ctx);
+      next = composedParentOf(node, ctx);
       parents.set(node, next);
 
       if (
         next !== null &&
-        next === elementParent(node) &&
+        next === parentOf(node) &&
         tagOf(next).includes("-") &&
         isSealed(next, ctx)
       ) {
@@ -689,7 +684,7 @@ const chainOf = (el: Element, ctx?: RuleContext): Element[] => {
     return chain;
   }
 
-  for (let node: Element | null = el; node; node = parentOf(node)) {
+  for (let node: Element | null = el; node; node = composedParentOf(node)) {
     chain.push(node);
   }
 
@@ -1272,7 +1267,7 @@ const disabledLabelsIn = (root: Document | ShadowRoot): Set<string> =>
     : disabledLabelIds(root);
 
 const labelsDisabled = (el: Element): boolean => {
-  for (let node: Element | null = el; node; node = elementParent(node)) {
+  for (let node: Element | null = el; node; node = parentOf(node)) {
     const id = attrOf(node, "id") ?? "";
     const root = node.getRootNode();
 
@@ -1333,7 +1328,7 @@ const verdict = (
   const base = {
     data,
     level: failsAa ? "aa" : "aaa",
-    rule: "contrast",
+    rule: RULE_ID,
     wcag: failsAa ? "1.4.3" : "1.4.6",
   } as const;
   const review = (reason: string): Finding => ({
@@ -1850,7 +1845,7 @@ const looksDisabled = (el: Element): boolean => {
       return true;
     }
 
-    node = elementParent(node);
+    node = parentOf(node);
   }
 
   return false;
@@ -1907,7 +1902,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
       : {
           data: { ...shapeOf(need, sample), ratio: "?" },
           reason,
-          rule: "contrast",
+          rule: RULE_ID,
           tier: "review",
         };
   }
@@ -1932,7 +1927,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     return {
       data: { ...shapeOf(need, sample), ratio: "?" },
       reason: PSEUDO_REASON,
-      rule: "contrast",
+      rule: RULE_ID,
       tier: "review",
     };
   }
@@ -1946,7 +1941,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   };
 
   if (looksDisabled(el)) {
-    return { data, reason: DISABLED_REASON, rule: "contrast", tier: "review" };
+    return { data, reason: DISABLED_REASON, rule: RULE_ID, tier: "review" };
   }
 
   return verdict(
@@ -2212,7 +2207,7 @@ const contrast: Rule = {
   meta: {
     family: "contrast",
     help: CONTRAST_HELP,
-    id: "contrast",
+    id: RULE_ID,
     label: "contrast",
     level: "aa",
     local: true,

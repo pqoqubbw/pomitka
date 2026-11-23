@@ -1,4 +1,4 @@
-import { describe, styleOf } from "../core/dom";
+import { describe, styleOf, VISIBILITY_OPTIONS } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
@@ -56,14 +56,8 @@ const TEXT_ENTRY =
 
 const NATIVE_STATE = 'input[type="checkbox"], input[type="radio"], option';
 
-const VISIBLE: CheckVisibilityOptions = {
-  checkVisibilityCSS: true,
-  contentVisibilityAuto: true,
-  visibilityProperty: true,
-};
-
 const OPAQUE: CheckVisibilityOptions = {
-  ...VISIBLE,
+  ...VISIBILITY_OPTIONS,
   checkOpacity: true,
   opacityProperty: true,
 };
@@ -83,7 +77,7 @@ const shownOf = (el: Element | null): Shown => {
     return "unknown";
   }
 
-  if (!el.checkVisibility(VISIBLE)) {
+  if (!el.checkVisibility(VISIBILITY_OPTIONS)) {
     return "hidden";
   }
 

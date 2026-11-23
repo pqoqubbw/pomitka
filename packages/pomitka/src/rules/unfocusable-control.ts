@@ -2,7 +2,13 @@ import { FOCUSABLE, describe, isFocusable, styleOf } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
-import { hasEffect, popupOpen, roleOf } from "../live/effect";
+import {
+  GENERIC_ROLES,
+  hasEffect,
+  isDragHandle,
+  popupOpen,
+  roleOf,
+} from "../live/effect";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
 type Pending = { control: Element; role: string };
@@ -14,20 +20,10 @@ const CONTROL_ROLES = new Set(["button", "link", "checkbox", "switch"]);
 const ROLED =
   '[role~="button"], [role~="link"], [role~="checkbox"], [role~="switch"]';
 
-const GENERIC_ROLES = new Set(["", "generic", "none", "presentation"]);
-
 const SKIP =
   'label, [contenteditable]:not([contenteditable="false" i]), [role~="application"], [inert], canvas, video, audio, iframe, object, embed';
 
-const DRAG = /drag|sortable|handle|resiz|grip|reorder/iu;
-
 const BACKDROP_SHARE = 0.8;
-
-const isDragHandle = (el: Element): boolean =>
-  attrOf(el, "draggable") === "true" ||
-  DRAG.test(attrOf(el, "aria-roledescription") ?? "") ||
-  DRAG.test(attrOf(el, "class") ?? "") ||
-  [...el.attributes].some((attr) => DRAG.test(attr.name));
 
 const reachable = (target: Element): boolean => {
   for (let node: Element | null = target; node; node = parentOf(node)) {

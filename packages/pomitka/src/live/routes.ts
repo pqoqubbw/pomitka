@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
+import { STYLE_VISIBLE } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
-import type { LiveContext } from "../types";
+import type { Finding, LiveContext } from "../types";
 import { onAction } from "./action";
 import type { Action, ActionStart } from "./action";
 import { wait } from "./keyboard";
@@ -17,6 +18,8 @@ type Page = {
 };
 
 type Taken = { id: number; page: Page };
+
+type Flag = (el: Element, finding: Finding) => void;
 
 const LATE_MS = 1000;
 const MAX_LINKS = 400;
@@ -38,11 +41,6 @@ const REGIONS: readonly [string, string][] = [
   ['aside, [role~="complementary"]', "side"],
   [NAVS, "nav"],
 ];
-
-const VISIBLE: CheckVisibilityOptions = {
-  checkVisibilityCSS: true,
-  visibilityProperty: true,
-};
 
 const BEFORE = new WeakMap<Window, Taken>();
 const AFTER = new WeakMap<Window, Taken>();
@@ -86,7 +84,7 @@ const regionOf = (el: Element): string => {
 };
 
 const usable = (el: Element): boolean =>
-  closestOf(el, POPUP) === null && el.checkVisibility(VISIBLE);
+  closestOf(el, POPUP) === null && el.checkVisibility(STYLE_VISIBLE);
 
 const pageOf = (ctx: LiveContext): Page => {
   const links: Link[] = [];
@@ -157,9 +155,16 @@ const cached = (
 
 const onRoute = (
   ctx: LiveContext,
-  judge: (before: Page, after: Page) => void
+  rule: string,
+  judge: (before: Page, after: Page, flag: Flag) => void
 ): (() => void) => {
   let before: { id: number; page: Page } | null = null;
+  const flagged = new Set<Element>();
+
+  const flag: Flag = (el, finding) => {
+    flagged.add(el);
+    ctx.report(el, rule, finding);
+  };
 
   const late = ctx.guard(async (was: Page, id: number): Promise<void> => {
     await wait(LATE_MS);
@@ -167,7 +172,12 @@ const onRoute = (
     const now = cached(AFTER, ctx, id);
 
     if (now.path !== was.path && now.lang === was.lang) {
-      judge(was, now);
+      for (const el of flagged) {
+        ctx.report(el, rule, null);
+      }
+
+      flagged.clear();
+      judge(was, now, flag);
     }
   });
 

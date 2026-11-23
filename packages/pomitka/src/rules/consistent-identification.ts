@@ -18,16 +18,8 @@ const unrelated = (a: string, b: string): boolean => {
   );
 };
 
-const watch = (ctx: LiveContext): (() => void) => {
-  const flagged = new Set<Element>();
-
-  return onRoute(ctx, (before, after) => {
-    for (const el of flagged) {
-      ctx.report(el, RULE_ID, null);
-    }
-
-    flagged.clear();
-
+const watch = (ctx: LiveContext): (() => void) =>
+  onRoute(ctx, RULE_ID, (before, after, flag) => {
     const names = new Map(before.links.map((link) => [link.key, link.name]));
 
     for (const link of after.links) {
@@ -37,9 +29,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         continue;
       }
 
-      flagged.add(link.el);
-
-      ctx.report(link.el, RULE_ID, {
+      flag(link.el, {
         data: {
           before: was,
           element: describe(link.el),
@@ -53,7 +43,6 @@ const watch = (ctx: LiveContext): (() => void) => {
       });
     }
   });
-};
 
 const headline = (issue: Issue): string =>
   `"${issue.data?.now}" was "${issue.data?.before}" on the previous page`;

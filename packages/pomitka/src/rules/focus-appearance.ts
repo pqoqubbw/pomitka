@@ -11,17 +11,8 @@ import { DOC } from "../core/doc";
 import { describe, tagOf } from "../core/dom";
 import { parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
-import {
-  changes,
-  createTracker,
-  hovered,
-  nodesAround,
-  provable,
-  snapshot,
-  trackHosts,
-} from "../live/focus-style";
-import type { Mark, Snapshot, StyleChange } from "../live/focus-style";
-import { onKeyboardFocus, settle } from "../live/keyboard";
+import { changes, watchFocusChange } from "../live/focus-style";
+import type { FocusEntry, StyleChange } from "../live/focus-style";
 import type {
   Evidence,
   Finding,
@@ -33,13 +24,7 @@ import type {
 
 type Ring = { style: string; width: number; color: string; offset: number };
 
-type Pending = {
-  nodes: Element[];
-  focused: Snapshot;
-  ring: Ring;
-  provable: boolean;
-  mark: Mark;
-};
+type Pending = FocusEntry<Ring>;
 
 type Measure = { area: number; required: number; ratio: number };
 
@@ -83,12 +68,6 @@ const ringOf = (el: Element): Ring => {
     style: style.outlineStyle,
     width: px(style.outlineWidth),
   };
-};
-
-const outside = (entry: Pending): boolean => {
-  const active = DOC.activeElement(document);
-
-  return active === null || !entry.nodes.includes(active);
 };
 
 const visibleRects = (rects: DOMRectList): DOMRect[] =>
@@ -311,23 +290,23 @@ const verdict = (
     (change) => change.node === el && OUTLINE_PROPERTIES.has(change.property)
   );
 
-  if (!outlined || entry.ring.width <= 0) {
+  if (!outlined || entry.extra.width <= 0) {
     return review("focus is shown by something other than an outline");
   }
 
-  if (entry.ring.style === "auto") {
+  if (entry.extra.style === "auto") {
     return onlyOutline
       ? null
       : review("the browser focus ring is mixed with other changes");
   }
 
-  if (entry.ring.style !== "solid") {
+  if (entry.extra.style !== "solid") {
     return review(
-      `the outline is ${entry.ring.style}, so its painted area is unclear`
+      `the outline is ${entry.extra.style}, so its painted area is unclear`
     );
   }
 
-  const result = measure(el, entry.ring, isOwn);
+  const result = measure(el, entry.extra, isOwn);
 
   if (typeof result === "string") {
     return review(result);
@@ -342,7 +321,7 @@ const verdict = (
     element: describe(el),
     ratio: Math.round(result.ratio * 100) / 100,
     required: Math.round(result.required),
-    width: entry.ring.width,
+    width: entry.extra.width,
   };
 
   if (onlyOutline && entry.provable && calm) {
@@ -357,98 +336,19 @@ const verdict = (
   };
 };
 
-const watch = (ctx: LiveContext): (() => void) => {
-  const focused = new Map<Element, Pending>();
-  const blurred = new Map<Element, Pending>();
-  const marks = new WeakMap<Element, Mark>();
-  const tracker = createTracker(ctx.isOwn);
+const watch = (ctx: LiveContext): (() => void) =>
+  watchFocusChange(ctx, {
+    capture: ringOf,
+    id: RULE_ID,
+    judge: (el, entry, now, calm) => {
+      const diff = changes(entry.nodes, entry.focused, now);
 
-  trackHosts();
-
-  const onFocusStart = ctx.guard((event: FocusEvent): void => {
-    if (event.target instanceof Element) {
-      marks.set(event.target, tracker.mark());
-    }
+      return diff.length === 0
+        ? null
+        : verdict(el, entry, diff, calm, ctx.isOwn);
+    },
+    skip: isSkipped,
   });
-
-  const compare = ctx.guard(
-    async (el: Element, entry: Pending): Promise<void> => {
-      const settled = await settle(entry.nodes);
-
-      if (!settled || !el.isConnected || hovered(el) || !outside(entry)) {
-        return;
-      }
-
-      const diff = changes(entry.nodes, entry.focused, snapshot(entry.nodes));
-      const calm = tracker.calmSince(entry.mark);
-
-      ctx.report(
-        el,
-        RULE_ID,
-        diff.length === 0 ? null : verdict(el, entry, diff, calm, ctx.isOwn)
-      );
-    }
-  );
-
-  const flushBlurred = ctx.guard((): void => {
-    for (const [el, entry] of blurred) {
-      if (outside(entry)) {
-        blurred.delete(el);
-        compare(el, entry);
-      }
-    }
-  });
-
-  const onBlur = ctx.guard((event: FocusEvent): void => {
-    const { target } = event;
-    const entry = target instanceof Element ? focused.get(target) : undefined;
-
-    if (target instanceof Element && entry) {
-      focused.delete(target);
-      blurred.set(target, entry);
-    }
-  });
-
-  const inspect = ctx.guard(async (el: Element): Promise<void> => {
-    const nodes = nodesAround(el);
-    const mark = marks.get(el) ?? tracker.mark();
-    const settled = await settle(nodes);
-
-    if (settled && DOC.activeElement(document) === el && !hovered(el)) {
-      focused.set(el, {
-        focused: snapshot(nodes),
-        mark,
-        nodes,
-        provable: provable(el, nodes, ctx.isOwn, ctx.shadowRootOf),
-        ring: ringOf(el),
-      });
-    }
-  });
-
-  const keyboard = onKeyboardFocus(
-    ctx.isOwn,
-    ctx.guard((el) => {
-      if (!isSkipped(el)) {
-        inspect(el);
-      }
-    })
-  );
-
-  DOC.addEventListener(document, "focus", onFocusStart, true);
-  DOC.addEventListener(document, "focusout", onBlur, true);
-  DOC.addEventListener(document, "focusin", flushBlurred, true);
-
-  return () => {
-    keyboard.stop();
-    DOC.removeEventListener(document, "focus", onFocusStart, true);
-    DOC.removeEventListener(document, "focusout", onBlur, true);
-    DOC.removeEventListener(document, "focusin", flushBlurred, true);
-    tracker.stop();
-
-    focused.clear();
-    blurred.clear();
-  };
-};
 
 const headline = (issue: Issue): string =>
   issue.tier === "certain"

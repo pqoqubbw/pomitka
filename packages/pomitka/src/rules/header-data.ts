@@ -1,6 +1,7 @@
 import { explicitRole } from "../core/aria";
 import { describe, textOf } from "../core/dom";
-import { attrOf, closestOf, closestUp } from "../core/el";
+import { closestOf, closestUp, hasAttrOf } from "../core/el";
+import { tokensOf } from "../core/ids";
 import type {
   Evidence,
   Finding,
@@ -38,13 +39,8 @@ const ARIA_TABLE = '[role="table"], [role="grid"], [role="treegrid"]';
 const ARIA_CELLS =
   '[role="cell"], [role="gridcell"], [role="columnheader"], [role="rowheader"]';
 
-const ID_SPLIT = /\s+/u;
-
-const headerIdsOf = (cell: Element): string[] | null => {
-  const raw = attrOf(cell, "headers");
-
-  return raw === null ? null : raw.trim().split(ID_SPLIT);
-};
+const headerIdsOf = (cell: Element): string[] | null =>
+  hasAttrOf(cell, "headers") ? tokensOf(cell, "headers") : null;
 
 const kindOf = (cell: Element): Kind | null => {
   const role = explicitRole(cell);

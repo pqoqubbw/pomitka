@@ -9,6 +9,8 @@ import {
   isRendered,
 } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { tokensOf } from "../core/ids";
+import { isModalShape } from "../core/modal";
 import { deepActive } from "../live/action";
 import { nextFrame, wait } from "../live/keyboard";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
@@ -26,10 +28,6 @@ const MIN_PRESSES = 4;
 
 const MAX_SET = 12;
 
-const ROLE_SPLIT = /\s+/u;
-
-const MODAL_ROLES = new Set(["dialog", "alertdialog"]);
-
 const EDITORS =
   'textarea, [contenteditable]:not([contenteditable="false" i]), [role="application"], [role="textbox"][aria-multiline="true" i], .cm-editor, .CodeMirror, .monaco-editor, .ace_editor';
 
@@ -38,23 +36,8 @@ const ESCAPABLE =
 
 const ADVICE = /\b(?:press|esc(?:ape)?|ctrl|control|alt|option|cmd|tab)\b/iu;
 
-const isModal = (el: Element): boolean => {
-  if (el.localName === "dialog") {
-    try {
-      return matchesOf(el, ":modal");
-    } catch {
-      return false;
-    }
-  }
-
-  const [role] = (attrOf(el, "role") ?? "").trim().split(ROLE_SPLIT);
-
-  return (
-    MODAL_ROLES.has(role ?? "") &&
-    attrOf(el, "aria-modal") === "true" &&
-    isRendered(el)
-  );
-};
+const isModal = (el: Element): boolean =>
+  isModalShape(el) && (el.localName === "dialog" || isRendered(el));
 
 const inModal = (el: Element): boolean => {
   for (let node: Element | null = el; node; node = parentOf(node)) {
@@ -102,9 +85,8 @@ const commonAncestor = (seen: readonly Element[], doc: Document): Element => {
 };
 
 const textOfIds = (el: Element, ctx: LiveContext, attr: string): string =>
-  (attrOf(el, attr) ?? "")
-    .split(ROLE_SPLIT)
-    .map((id) => (id === "" ? "" : (ctx.byId(el, id)?.textContent ?? "")))
+  tokensOf(el, attr)
+    .map((id) => ctx.byId(el, id)?.textContent ?? "")
     .join(" ");
 
 const advised = (el: Element, ctx: LiveContext): boolean => {

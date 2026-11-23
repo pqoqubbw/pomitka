@@ -2,6 +2,7 @@ import { labelsOf } from "../core/accname";
 import { explicitRole } from "../core/aria";
 import { describe, isInert, isRendered } from "../core/dom";
 import { attrOf, matchesOf } from "../core/el";
+import { tokensOf } from "../core/ids";
 import type {
   Evidence,
   Finding,
@@ -49,22 +50,15 @@ const visibleText = (el: Element): string =>
   isRendered(el) && el instanceof HTMLElement ? el.textContent.trim() : "";
 
 const referenced = (el: Element, attr: string, ctx: RuleContext): boolean =>
-  (attrOf(el, attr) ?? "")
-    .trim()
-    .split(/\s+/u)
-    .filter((id) => id !== "")
-    .some((id) => {
-      const target = ctx.byId(el, id);
+  tokensOf(el, attr).some((id) => {
+    const target = ctx.byId(el, id);
 
-      return target !== null && visibleText(target) !== "";
-    });
+    return target !== null && visibleText(target) !== "";
+  });
 
 const labelMentionsError = (el: Element, ctx: RuleContext): boolean => {
   const labels = labelsOf(el);
-  const labelledby = (attrOf(el, "aria-labelledby") ?? "")
-    .trim()
-    .split(/\s+/u)
-    .filter((id) => id !== "")
+  const labelledby = tokensOf(el, "aria-labelledby")
     .map((id) => ctx.byId(el, id))
     .filter((node): node is Element => node !== null);
 

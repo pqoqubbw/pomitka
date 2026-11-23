@@ -2,6 +2,7 @@ import { accessibleName } from "../core/accname";
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { hasAttrOf, parentOf } from "../core/el";
+import { wholeSeconds } from "../core/number";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
 type Media = HTMLMediaElement & {
@@ -135,7 +136,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
         ctx.report(el, RULE_ID, {
           data: {
-            seconds: Math.round((now - state.since) / 1000),
+            seconds: wholeSeconds(now - state.since),
             where: describe(el),
           },
           reason:

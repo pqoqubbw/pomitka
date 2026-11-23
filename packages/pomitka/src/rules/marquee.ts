@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
+import { wholeSeconds } from "../core/number";
 import type {
   Evidence,
   Finding,
@@ -35,6 +36,8 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 const INTEGER = /^[\t\n\f\r ]*(?<value>[+-]?\d+)/u;
 
 const MOVING_MS = 5000;
+
+const MOVING_S = wholeSeconds(MOVING_MS);
 
 const positionOf = (el: Element): string => {
   const range = DOC.createRange(el.ownerDocument);
@@ -86,7 +89,7 @@ const reviewOf = (el: Element): Finding | null => {
     return {
       ...base,
       data: { kind: `loop ${loop}` },
-      reason: `it stops after ${loop} loops, check that this takes under 5 s`,
+      reason: `it stops after ${loop} loops, check that this takes under ${MOVING_S} s`,
     };
   }
 
@@ -168,7 +171,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     if (moving) {
       send(el, state, {
-        data: { kind: "endless", seconds: MOVING_MS / TICK_MS },
+        data: { kind: "endless", seconds: MOVING_S },
         rule: RULE_ID,
         tier: "certain",
       });
@@ -212,7 +215,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 const headline = (issue: Issue): string =>
   issue.tier === "certain"
     ? "text keeps scrolling with no way to stop it"
-    : "scrolling text may move longer than 5 s";
+    : `scrolling text may move longer than ${MOVING_S} s`;
 
 const value = (issue: Issue): string =>
   issue.data?.kind === "endless" ? "endless scroll" : String(issue.data?.kind);
@@ -227,7 +230,7 @@ const evidence = (issue: Issue): Evidence => ({
     [
       "found",
       issue.tier === "certain"
-        ? "still moving after 5 s"
+        ? `still moving after ${MOVING_S} s`
         : (issue.reason ?? String(issue.data?.kind)),
     ],
     ["where", describe(issue.el)],
@@ -240,7 +243,7 @@ const marquee: Rule = {
   headline,
   meta: {
     family: "motion",
-    help: "moving text that runs longer than 5 s needs a way to pause, stop or hide it. it distracts and is hard to read.",
+    help: `moving text that runs longer than ${MOVING_S} s needs a way to pause, stop or hide it. it distracts and is hard to read.`,
     id: RULE_ID,
     label: "moving text",
     level: "a",

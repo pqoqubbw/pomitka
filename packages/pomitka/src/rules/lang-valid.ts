@@ -1,13 +1,18 @@
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
-import { attrOf, hasAttrOf, parentOf } from "../core/el";
+import {
+  attrOf,
+  hasAttrOf,
+  parentOf,
+  isElementNode,
+  isTextNode,
+} from "../core/el";
 import { langValidity } from "../core/lang";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
-const NON_SPACE = /\S/u;
+const RULE_ID = "lang-valid";
 
-const isElementNode = (node: Node): node is Element =>
-  node.nodeType === Node.ELEMENT_NODE;
+const NON_SPACE = /\S/u;
 
 const TEXT_ATTRIBUTES = ["alt", "aria-label", "title"] as const;
 
@@ -28,7 +33,7 @@ const hasOwnText = (root: Element): boolean => {
   );
 
   for (let node: Node | null = root; node; node = walker.nextNode()) {
-    if (node.nodeType === Node.TEXT_NODE) {
+    if (isTextNode(node)) {
       const parent = parentOf(node);
 
       if (
@@ -70,7 +75,7 @@ const check = (el: Element): Finding | null => {
 
   return {
     data: { value: raw },
-    rule: "lang-valid",
+    rule: RULE_ID,
     tier: validity === "invalid" ? "certain" : "review",
   };
 };
@@ -102,7 +107,7 @@ const langValid: Rule = {
     family: "page",
     gate: { attrs: ["lang"] },
     help: "a part in another language needs a valid code so it is read with the right voice.",
-    id: "lang-valid",
+    id: RULE_ID,
     label: "language code",
     level: "aa",
     local: true,

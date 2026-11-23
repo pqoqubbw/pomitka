@@ -9,6 +9,11 @@ import {
 } from "./el";
 import { truncate } from "./text";
 
+const STYLE_VISIBLE: CheckVisibilityOptions = {
+  checkVisibilityCSS: true,
+  visibilityProperty: true,
+};
+
 const VISIBILITY_OPTIONS = {
   checkVisibilityCSS: true,
   contentVisibilityAuto: true,
@@ -131,6 +136,11 @@ const describe = (el: Element): string => {
 
 const NON_SPACE = /\S/u;
 
+const CLIPPED = /^rect\((?:0(?:px)?[ ,]+){3}0(?:px)?\)$|^inset\(50%\)$/u;
+
+const clipsAll = (style: CSSStyleDeclaration): boolean =>
+  CLIPPED.test(style.getPropertyValue("clip")) || CLIPPED.test(style.clipPath);
+
 const hasOwnText = (el: Element): boolean => {
   for (let node = el.firstChild; node; node = node.nextSibling) {
     if (isTextNode(node) && NON_SPACE.test(node.nodeValue ?? "")) {
@@ -162,9 +172,13 @@ const textOf = (el: Element, max = 32): string => {
 
 export {
   FOCUSABLE,
+  STYLE_VISIBLE,
+  VISIBILITY_OPTIONS,
   behindModal,
+  clipsAll,
   describe,
   hasOwnText,
+  hasTabIndex,
   isAriaHidden,
   isDisabled,
   isFirstSummary,

@@ -20,6 +20,12 @@ const WITH_COPY = `<!doctype html><html lang="en"><head><title>copy</title></hea
 const FRAMED = `<!doctype html><html lang="en"><head><title>framed</title></head>
 <body><main><button></button><iframe src="/page" title="inner page"></iframe></main></body></html>`;
 
+const BARE = `<!doctype html><html><head><meta name="viewport" content="width=device-width, user-scalable=no"></head>
+<body><main><p>plain text that reads well</p></main></body></html>`;
+
+const FRAMED_BARE = `<!doctype html><html lang="en"><head><title>framed bare</title></head>
+<body><main><button></button><iframe src="/bare" title="bare document"></iframe></main></body></html>`;
+
 const CLOSED = `<!doctype html><html lang="en"><head><title>closed</title></head>
 <body><main><x-card></x-card></main>
 <script>
@@ -81,11 +87,13 @@ const COPY_OPENER = OPENER.replace(
 );
 
 const PAGES = {
+  "/bare": BARE,
   "/clean": CLEAN,
   "/closed": CLOSED,
   "/copy": WITH_COPY,
   "/copy-opener": COPY_OPENER,
   "/framed": FRAMED,
+  "/framed-bare": FRAMED_BARE,
   "/opener": OPENER,
   "/overlap": OVERLAP,
   "/page": PAGE,
@@ -249,6 +257,22 @@ describe("extension", () => {
           timeout: TIMEOUT_MS,
         })
         .toBe("4");
+    },
+    TIMEOUT_MS * 2
+  );
+
+  it(
+    "leaves page title, language and zoom checks to the top document",
+    async () => {
+      const tab = await harness.open("/framed-bare");
+
+      await harness.click(tab);
+
+      await expect
+        .poll(async () => await harness.text(tab), {
+          timeout: TIMEOUT_MS,
+        })
+        .toBe("1");
     },
     TIMEOUT_MS * 2
   );

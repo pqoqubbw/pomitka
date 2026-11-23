@@ -1,8 +1,10 @@
 import { explicitRole } from "../core/aria";
 import { describe, isAriaHidden, tagOf } from "../core/dom";
-import { attrOf, hasAttrOf, parentOf } from "../core/el";
+import { attrOf, hasAttrOf, upOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+
+const RULE_ID = "list";
 
 const LIST_PARENTS = new Set(["ul", "ol", "menu", "dir"]);
 
@@ -25,18 +27,6 @@ const isRenderedChild = (el: Element): boolean =>
 
 const isListLike = (el: Element): boolean =>
   LIST_PARENTS.has(el.localName) || LIST_ROLES.has(explicitRole(el) ?? "");
-
-const upOf = (el: Element): Element | null => {
-  const parent = parentOf(el);
-
-  if (parent !== null) {
-    return parent;
-  }
-
-  const root = el.parentNode;
-
-  return root instanceof ShadowRoot ? root.host : null;
-};
 
 const listParent = (el: Element) => {
   let parent = upOf(el);
@@ -78,7 +68,7 @@ const checkItem = (el: Element): Finding | null => {
     return {
       data: { kind: "item", problem: `li inside <${parent.localName}>` },
       reason: "a custom element may expose a list role",
-      rule: "list",
+      rule: RULE_ID,
       tier: "review",
     };
   }
@@ -89,7 +79,7 @@ const checkItem = (el: Element): Finding | null => {
           data: { kind: "item", problem: "li wrapped inside the list" },
           reason:
             "a display:contents wrapper sits between the list and its item",
-          rule: "list",
+          rule: RULE_ID,
           tier: "review",
         }
       : null;
@@ -99,14 +89,14 @@ const checkItem = (el: Element): Finding | null => {
     return {
       data: { kind: "item", problem: "li wrapped inside the list" },
       reason: WRAPPER_REASON,
-      rule: "list",
+      rule: RULE_ID,
       tier: "review",
     };
   }
 
   return {
     data: { kind: "item", problem: `li inside <${parent.localName}>` },
-    rule: "list",
+    rule: RULE_ID,
     tier: "certain",
   };
 };
@@ -148,7 +138,7 @@ const checkContainer = (el: Element): Finding | null => {
     return {
       data,
       reason: "the wrapper uses display:contents",
-      rule: "list",
+      rule: RULE_ID,
       tier: "review",
     };
   }
@@ -157,25 +147,25 @@ const checkContainer = (el: Element): Finding | null => {
     return {
       data,
       reason: "a custom element may expose a listitem role",
-      rule: "list",
+      rule: RULE_ID,
       tier: "review",
     };
   }
 
   if (isPresentational(stray) && stray.querySelector(":scope > li") !== null) {
-    return { data, reason: WRAPPER_REASON, rule: "list", tier: "review" };
+    return { data, reason: WRAPPER_REASON, rule: RULE_ID, tier: "review" };
   }
 
   if (el.localName === "menu") {
     return {
       data,
       reason: "menu is often used as a toolbar of buttons",
-      rule: "list",
+      rule: RULE_ID,
       tier: "review",
     };
   }
 
-  return { data, rule: "list", tier: "certain" };
+  return { data, rule: RULE_ID, tier: "certain" };
 };
 
 const check = (el: Element): Finding | null => {
@@ -217,7 +207,7 @@ const list: Rule = {
     family: "structure",
     gate: { tags: ["li", "ul", "ol", "menu"] },
     help: "screen readers announce list size and position only when items sit directly inside the list.",
-    id: "list",
+    id: RULE_ID,
     label: "list structure",
     level: "a",
     local: true,

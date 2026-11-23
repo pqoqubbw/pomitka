@@ -1,17 +1,16 @@
 import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { closestOf } from "../core/el";
+import { MODAL_CANDIDATES, isModal, openModals } from "../core/modal";
 import { deepActive, onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { settle } from "../live/keyboard";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
-import { isModal, isTolerated } from "./focus-escape";
+import { isTolerated } from "./focus-escape";
 
 type Kind = "open" | "close";
 
 const RULE_ID = "dialog-focus";
-
-const CANDIDATES = 'dialog, [aria-modal="true"]';
 
 const CLOSE_KEYS = new Set(["Escape", "Enter", " "]);
 
@@ -21,17 +20,14 @@ const OPEN_REASON =
 const CLOSE_REASON =
   "the modal dialog closed and keyboard focus fell back to the page. return it to the control that opened the dialog";
 
-const openModals = (doc: Document): Element[] =>
-  [...DOC.querySelectorAll(doc, CANDIDATES)].filter(isModal);
-
 const isPage = (el: Element | null, doc: Document): boolean =>
   el === null || el === DOC.body(doc) || el === DOC.documentElement(doc);
 
-const placed = (active: Element, modal: Element): boolean =>
+const placed = (active: Element, modal: Element, ctx: LiveContext): boolean =>
   modal.contains(active) ||
   active.contains(modal) ||
-  closestOf(active, CANDIDATES) !== null ||
-  isTolerated(active, modal);
+  closestOf(active, MODAL_CANDIDATES) !== null ||
+  isTolerated(active, modal, ctx);
 
 const watch = (ctx: LiveContext): (() => void) => {
   const openers = new WeakMap<Element, Element>();
@@ -64,7 +60,11 @@ const watch = (ctx: LiveContext): (() => void) => {
       return;
     }
 
-    if (active !== null && !isPage(active, ctx.doc) && placed(active, modal)) {
+    if (
+      active !== null &&
+      !isPage(active, ctx.doc) &&
+      placed(active, modal, ctx)
+    ) {
       clear(modal);
 
       return;

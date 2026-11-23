@@ -2,6 +2,8 @@ import { attrOf } from "../core/el";
 import { langValidity } from "../core/lang";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
+const RULE_ID = "lang";
+
 const TRANSLATED = /\btranslated-(?:ltr|rtl)\b/u;
 
 const primary = (tag: string): string =>
@@ -23,7 +25,7 @@ const mismatch = (el: Element, lang: string): Finding | null => {
     data: { problem: "mismatch", value: lang, xml },
     reason:
       "browsers and screen readers use lang, and xml:lang does nothing in html",
-    rule: "lang",
+    rule: RULE_ID,
     tier: "review",
   };
 };
@@ -38,7 +40,7 @@ const check = (el: Element): Finding | null => {
   if (lang === "") {
     return {
       data: { problem: "missing", value: "" },
-      rule: "lang",
+      rule: RULE_ID,
       tier: "certain",
     };
   }
@@ -48,7 +50,7 @@ const check = (el: Element): Finding | null => {
   if (validity !== "valid") {
     return {
       data: { problem: "invalid", value: lang },
-      rule: "lang",
+      rule: RULE_ID,
       tier: validity === "invalid" ? "certain" : "review",
     };
   }
@@ -100,12 +102,13 @@ const lang: Rule = {
   meta: {
     family: "page",
     help: "screen readers pick the voice and pronunciation from the page language.",
-    id: "lang",
+    id: RULE_ID,
     label: "page language",
     level: "a",
     source: "WCAG 2.2",
     tier: "certain",
     title: "page language is missing or invalid",
+    topOnly: true,
     wcag: "3.1.1",
   },
   scope: "document",

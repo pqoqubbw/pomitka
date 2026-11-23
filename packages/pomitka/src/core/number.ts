@@ -22,4 +22,8 @@ const leadingNumber = (value: string): number => {
   return parsed;
 };
 
-export { leadingNumber };
+const MS_PER_SECOND = 1000;
+
+const wholeSeconds = (ms: number): number => Math.round(ms / MS_PER_SECOND);
+
+export { leadingNumber, wholeSeconds };

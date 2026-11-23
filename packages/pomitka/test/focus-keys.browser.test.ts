@@ -221,6 +221,7 @@ describe("keyboard contracts", () => {
           <input id="agree" type="checkbox"><label id="label" for="agree" style="cursor: pointer">agree</label>
           <div id="field-label" style="cursor: pointer" onclick="document.getElementById('field').focus()">email</div><input id="field" aria-label="email">
           <div id="noop" role="button">noop</div>
+          <div id="grab" role="button" style="cursor: grab" onclick="${ADD}">reorder</div>
           <div id="focusable" role="button" tabindex="0" onclick="${ADD}">focusable</div>
           <div id="self" style="cursor: pointer" onclick="this.textContent = 'less'">more</div>
           <div id="option-box" role="listbox" aria-label="fruit"><div id="option" role="option" aria-selected="false" style="cursor: pointer" onclick="this.setAttribute('aria-selected', 'true')">apple</div></div>
@@ -237,6 +238,7 @@ describe("keyboard contracts", () => {
           "#label",
           "#field-label",
           "#noop",
+          "#grab",
           "#focusable",
           "#self",
           "#option",

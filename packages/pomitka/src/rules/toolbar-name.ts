@@ -1,7 +1,6 @@
 import { accessibleName } from "../core/accname";
-import { isValidRole } from "../core/aria";
+import { isValidRole, roleTokens } from "../core/aria";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
-import { attrOf } from "../core/el";
 import type {
   Evidence,
   Finding,
@@ -13,8 +12,6 @@ import type {
 
 const RULE_ID = "toolbar-name";
 
-const WHITESPACE = /\s+/u;
-
 const SELECTOR = '[role~="toolbar" i]';
 
 const FALLBACK_REASON =
@@ -22,15 +19,8 @@ const FALLBACK_REASON =
 
 const UNSURE_REASON = "the name may come from shadow dom or generated content";
 
-const tokensOf = (el: Element): string[] =>
-  (attrOf(el, "role") ?? "")
-    .trim()
-    .toLowerCase()
-    .split(WHITESPACE)
-    .filter((part) => part !== "");
-
 const isToolbar = (el: Element, ctx: RuleContext): boolean =>
-  tokensOf(el).find(isValidRole) === "toolbar" &&
+  roleTokens(el).find(isValidRole) === "toolbar" &&
   !ctx.isOwn(el) &&
   !isAriaHidden(el) &&
   !isInert(el) &&
@@ -56,7 +46,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 
     const data = { count, where: describe(el) };
 
-    if (unsure || tokensOf(el).length > 1) {
+    if (unsure || roleTokens(el).length > 1) {
       return [
         {
           data,

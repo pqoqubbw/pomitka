@@ -5,6 +5,8 @@ import { inEpoch, indexIn } from "../core/epoch";
 import { scopeOf } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
+const RULE_ID = "dup-id";
+
 const REFERENCES = ["aria-labelledby", "aria-describedby"];
 
 const WHITESPACE = /\s+/u;
@@ -51,7 +53,7 @@ const check = (el: Element): Finding | null => {
       return {
         data: { count, id },
         reason: "the first match wins and may be the intended one",
-        rule: "dup-id",
+        rule: RULE_ID,
         tier: "review",
       };
     }
@@ -87,7 +89,7 @@ const dupId: Rule = {
     family: "structure",
     gate: { attrs: ["aria-labelledby", "aria-describedby", "for"] },
     help: "an id must be unique, or a reference to it may resolve to the wrong element.",
-    id: "dup-id",
+    id: RULE_ID,
     inputs: "dom",
     label: "duplicate id",
     level: "a",

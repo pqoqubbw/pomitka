@@ -2,7 +2,7 @@ import { accessibleName } from "../core/accname";
 import { explicitRole } from "../core/aria";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
-import { attrOf, hasAttrOf } from "../core/el";
+import { attrOf, hasAttrOf, isElementNode, isTextNode } from "../core/el";
 import { inPresentationalChildren } from "../core/presentational";
 import type {
   Evidence,
@@ -12,6 +12,8 @@ import type {
   Rule,
   RuleContext,
 } from "../types";
+
+const RULE_ID = "image-alt";
 
 const PRESENTATIONAL = new Set(["none", "presentation"]);
 
@@ -88,12 +90,9 @@ const kindOf = (el: Element): string | null => {
   return role === "img" ? `${el.localName} with role="img"` : null;
 };
 
-const isElement = (node: Node): node is Element =>
-  node.nodeType === Node.ELEMENT_NODE;
-
 const fallbackShowing = (el: Element): boolean =>
   [...el.childNodes].some((node) => {
-    if (node.nodeType === Node.TEXT_NODE) {
+    if (isTextNode(node)) {
       if ((node.textContent?.trim() ?? "") === "") {
         return false;
       }
@@ -106,15 +105,17 @@ const fallbackShowing = (el: Element): boolean =>
     }
 
     return (
-      isElement(node) && node.localName !== "param" && node.checkVisibility()
+      isElementNode(node) &&
+      node.localName !== "param" &&
+      node.checkVisibility()
     );
   });
 
 const hasFallback = (el: Element): boolean =>
   [...el.childNodes].some((node) =>
-    node.nodeType === Node.TEXT_NODE
+    isTextNode(node)
       ? Boolean(node.textContent?.trim())
-      : isElement(node) && node.localName !== "param"
+      : isElementNode(node) && node.localName !== "param"
   );
 
 const objectSkipped = (el: Element): boolean => {
@@ -128,7 +129,7 @@ const objectFinding = (el: Element, kind: string): Finding => {
     return {
       data: { kind: "object" },
       reason: "the object has no type, so it may not be an image or media",
-      rule: "image-alt",
+      rule: RULE_ID,
       tier: "review",
     };
   }
@@ -137,10 +138,10 @@ const objectFinding = (el: Element, kind: string): Finding => {
     ? {
         data: { kind },
         reason: "the fallback content shows if the resource fails to load",
-        rule: "image-alt",
+        rule: RULE_ID,
         tier: "review",
       }
-    : { data: { kind }, rule: "image-alt", tier: "certain" };
+    : { data: { kind }, rule: RULE_ID, tier: "certain" };
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
@@ -166,11 +167,11 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     }
 
     return (attrOf(el, "value")?.trim() ?? "") === ""
-      ? { data: { kind }, rule: "image-alt", tier: "certain" }
+      ? { data: { kind }, rule: RULE_ID, tier: "certain" }
       : {
           data: { kind },
           reason: "some browsers name an image button from its value",
-          rule: "image-alt",
+          rule: RULE_ID,
           tier: "review",
         };
   }
@@ -195,10 +196,10 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     ? {
         data: { kind },
         reason: "the name may come from shadow dom or generated content",
-        rule: "image-alt",
+        rule: RULE_ID,
         tier: "review",
       }
-    : { data: { kind }, rule: "image-alt", tier: "certain" };
+    : { data: { kind }, rule: RULE_ID, tier: "certain" };
 };
 
 const headline = (issue: Issue): string =>
@@ -236,7 +237,7 @@ const imageAlt: Rule = {
     family: "names",
     gate: { attrs: ["role"], tags: ["img", "svg", "object", "input"] },
     help: 'screen readers cannot describe an image without text. add alt, or alt="" when it is decoration.',
-    id: "image-alt",
+    id: RULE_ID,
     label: "image alt",
     level: "a",
     local: true,

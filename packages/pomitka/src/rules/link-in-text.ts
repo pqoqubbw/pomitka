@@ -2,9 +2,11 @@ import { contrastRatio, deltaE2000, parseColor, toHex } from "../core/color";
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
-import { closestOf, matchesOf, parentOf } from "../core/el";
+import { closestOf, matchesOf, parentOf, isTextNode } from "../core/el";
 import { leadingNumber } from "../core/number";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+
+const RULE_ID = "link-in-text";
 
 const LINK = "a[href]";
 
@@ -199,7 +201,7 @@ const sameLine = (node: Text, lines: readonly DOMRect[]): boolean => {
 };
 
 const isText = (node: Node | null): node is Text =>
-  node !== null && node.nodeType === Node.TEXT_NODE;
+  node !== null && isTextNode(node);
 
 const labelOnly = (el: Element): boolean => {
   const before = el.previousSibling;
@@ -352,7 +354,7 @@ const check = (el: Element): Finding | null => {
 
   return {
     data: { link: toHex(link), ratio: format(ratio), text: toHex(around) },
-    rule: "link-in-text",
+    rule: RULE_ID,
     tier: "certain",
   };
 };
@@ -385,7 +387,7 @@ const linkInText: Rule = {
     family: "contrast",
     gate: { tags: ["a"] },
     help: "people who cannot tell the colours apart miss the link. underline it, or reach 3:1 against the text and add a cue.",
-    id: "link-in-text",
+    id: RULE_ID,
     label: "link in text",
     level: "a",
     source: "WCAG 2.2",

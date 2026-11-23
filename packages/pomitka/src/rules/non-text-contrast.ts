@@ -18,8 +18,9 @@ import {
   isInert,
   isInvisible,
   tagOf,
+  clipsAll,
 } from "../core/dom";
-import { attrOf, closestOf, parentOf } from "../core/el";
+import { attrOf, closestOf, isTextNode, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import type {
@@ -110,8 +111,6 @@ const HAIRLINE = 1;
 
 const COLOUR_STEP = 1.5 / 255;
 
-const TEXT_NODE = 3;
-
 const PRIVATE_FIRST = 0xe0_00;
 
 const PRIVATE_LAST = 0xf8_ff;
@@ -135,8 +134,6 @@ const SHADOW_COLOR =
   /(?:rgba?|hsla?|color|oklch|oklab|lab|lch)\([^)]*\)|#[\da-f]+|transparent/iu;
 
 const PX = /-?[\d.]+px/gu;
-
-const CLIPPED = /^rect\((?:0(?:px)?[ ,]+){3}0(?:px)?\)$|^inset\(50%\)$/u;
 
 const SHAPES =
   "path, circle, rect, ellipse, line, polyline, polygon, text, use, image";
@@ -218,8 +215,7 @@ const faded = (color: Rgba, opacity: number): Rgba => ({
 const clippedAway = (style: CSSStyleDeclaration): boolean =>
   style.position !== "static" &&
   style.position !== "relative" &&
-  (CLIPPED.test(style.getPropertyValue("clip")) ||
-    CLIPPED.test(style.clipPath));
+  clipsAll(style);
 
 const tiny = (el: Element, style: CSSStyleDeclaration): boolean => {
   const rect = el.getBoundingClientRect();
@@ -261,7 +257,7 @@ const directText = (el: Element): string => {
   let text = "";
 
   for (let node = el.firstChild; node; node = node.nextSibling) {
-    if (node.nodeType === TEXT_NODE) {
+    if (isTextNode(node)) {
       text += node.nodeValue ?? "";
     }
   }

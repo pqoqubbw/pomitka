@@ -2,6 +2,8 @@ type Grouping = CSSRule & { cssRules: CSSRuleList };
 
 type GroupStep = "enter" | "skip" | "stop";
 
+type SheetMemo<T> = WeakMap<CSSStyleSheet, { rules: CSSRule[]; value: T }>;
+
 type StyleVisitor = {
   style: (selector: string, style: CSSStyleDeclaration) => boolean;
   group?: (rule: Grouping) => GroupStep;
@@ -76,5 +78,35 @@ const walkStyleRules = (
   return true;
 };
 
-export type { GroupStep, Grouping, StyleVisitor };
-export { hasStyle, isGrouping, nestedSelector, sheetRules, walkStyleRules };
+const sameRules = (list: CSSRuleList, known: readonly CSSRule[]): boolean =>
+  list.length === known.length &&
+  known.every((rule, index) => list[index] === rule);
+
+const memoSheet = <T>(
+  memo: SheetMemo<T>,
+  sheet: CSSStyleSheet,
+  rules: CSSRuleList,
+  build: () => T
+): T => {
+  const known = memo.get(sheet);
+
+  if (known !== undefined && sameRules(rules, known.rules)) {
+    return known.value;
+  }
+
+  const value = build();
+
+  memo.set(sheet, { rules: [...rules], value });
+
+  return value;
+};
+
+export type { GroupStep, Grouping, SheetMemo, StyleVisitor };
+export {
+  hasStyle,
+  isGrouping,
+  memoSheet,
+  nestedSelector,
+  sheetRules,
+  walkStyleRules,
+};

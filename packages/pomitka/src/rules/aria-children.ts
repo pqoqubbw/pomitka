@@ -1,6 +1,13 @@
 import { explicitRole, roleOf } from "../core/aria";
-import { describe, isFocusable, isRendered, tagOf } from "../core/dom";
+import {
+  describe,
+  hasOwnText,
+  isFocusable,
+  isRendered,
+  tagOf,
+} from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { tokensOf } from "../core/ids";
 import { isOwned } from "../core/scope";
 import type {
   Evidence,
@@ -65,8 +72,6 @@ const TEXT_REASON =
 const SELECT_REASON =
   "a select with another role still holds native options, and browsers differ in how they expose them";
 
-const NON_SPACE = /\S/u;
-
 const TEXT_FINDING: Wrong = {
   reason: TEXT_REASON,
   role: "text",
@@ -122,24 +127,8 @@ const isHidden = (el: Element): boolean =>
     ? hasAttrOf(el, "hidden")
     : !(isRendered(el) || isContents(el)));
 
-const hasOwnText = (el: Element): boolean => {
-  for (let node = el.firstChild; node; node = node.nextSibling) {
-    if (
-      node.nodeType === Node.TEXT_NODE &&
-      NON_SPACE.test(node.nodeValue ?? "")
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-};
-
 const ownedOf = (container: Element, ctx: RuleContext): Element[] => {
-  const ids = (attrOf(container, "aria-owns") ?? "")
-    .split(/\s+/u)
-    .filter(Boolean);
-  const owned = ids.flatMap((id) => {
+  const owned = tokensOf(container, "aria-owns").flatMap((id) => {
     const target = ctx.byId(container, id);
 
     return target && !target.contains(container) ? [target] : [];

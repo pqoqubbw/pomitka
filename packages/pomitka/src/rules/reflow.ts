@@ -131,7 +131,7 @@ const check = (root: Element, ctx: RuleContext): Finding | null => {
       width: Math.round(found.width),
     },
     node: found.el,
-    reason: "the page scrolls sideways at 320 px",
+    reason: `the page scrolls sideways at ${MAX_WIDTH} px`,
     rule: RULE_ID,
     tier: "review",
   };
@@ -143,7 +143,7 @@ const value = (issue: Issue): string => `${issue.data?.width} px wide`;
 
 const fix = (): Fix => ({
   code: "max-width: 100%;",
-  text: "let this element shrink or wrap at 320 px, for example with max-width, flex-wrap or overflow-wrap",
+  text: `let this element shrink or wrap at ${MAX_WIDTH} px, for example with max-width, flex-wrap or overflow-wrap`,
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -162,13 +162,13 @@ const reflow: Rule = {
   headline,
   meta: {
     family: "page",
-    help: "at 320 px wide, which is 400% zoom on a laptop, content should fit without scrolling sideways.",
+    help: `at ${MAX_WIDTH} px wide, which is 400% zoom on a laptop, content should fit without scrolling sideways.`,
     id: RULE_ID,
     label: "reflow",
     level: "aa",
     source: "WCAG 2.2",
     tier: "review",
-    title: "content does not reflow at 320 px",
+    title: `content does not reflow at ${MAX_WIDTH} px`,
     wcag: "1.4.10",
   },
   scope: "page",

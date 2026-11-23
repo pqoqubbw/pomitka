@@ -81,6 +81,7 @@ const genericTitle: Rule = {
     source: "WCAG 2.2",
     tier: "review",
     title: "page title is a template default",
+    topOnly: true,
     wcag: "2.4.2",
   },
   scope: "document",

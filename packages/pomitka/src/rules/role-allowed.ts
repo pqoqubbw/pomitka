@@ -1,5 +1,11 @@
-import { declaredRole, isValidRole } from "../core/aria";
-import { describe, isAriaHidden, isRendered, tagOf } from "../core/dom";
+import { declaredRole, isValidRole, roleTokens } from "../core/aria";
+import {
+  describe,
+  isAriaHidden,
+  isFirstSummary,
+  isRendered,
+  tagOf,
+} from "../core/dom";
 import { attrOf, closestOf, closestUp, hasAttrOf, parentOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -14,8 +20,6 @@ type RowSpec = { allowed: string; legacy?: string; stable: boolean };
 const RULE_ID = "role-allowed";
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
-
-const WHITESPACE = /\s+/u;
 
 const NON_1_2_ROLES: ReadonlySet<string> = new Set(
   "comment image mark sectionfooter sectionheader suggestion".split(" ")
@@ -345,16 +349,6 @@ const inOptionList = (el: Element): boolean => {
   return holder !== null && tagOf(holder) === "select";
 };
 
-const isFirstSummary = (el: Element): boolean => {
-  const parent = parentOf(el);
-
-  return (
-    parent !== null &&
-    tagOf(parent) === "details" &&
-    parent.querySelector(":scope > summary") === el
-  );
-};
-
 const CONTEXT_ROWS: Record<string, (el: Element) => string | null> = {
   a: (el) => (hasAttrOf(el, "href") ? "a-href" : null),
   img: imgRow,
@@ -394,13 +388,6 @@ const rowKeyOf = (el: Element): string | null => {
   return SIMPLE_ROWS.get(tag) ?? contextRow(el, tag);
 };
 
-const tokensOf = (el: Element): string[] =>
-  (attrOf(el, "role") ?? "")
-    .trim()
-    .toLowerCase()
-    .split(WHITESPACE)
-    .filter((part) => part !== "");
-
 const reasonFor = (
   row: Row,
   role: string,
@@ -435,7 +422,7 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  const tokens = tokensOf(el);
+  const tokens = roleTokens(el);
   const role = tokens.find(isValidRole);
 
   if (role === undefined) {

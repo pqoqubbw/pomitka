@@ -1,4 +1,4 @@
-import { describe } from "../core/dom";
+import { describe, STYLE_VISIBLE } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
 import { onAction } from "../live/action";
 import type { Action } from "../live/action";
@@ -36,11 +36,6 @@ const SAME =
 
 const CHOICES =
   'input[type="checkbox" i], input[type="radio" i], [role~="checkbox"], [role~="switch"], [role~="radio"], button, select, label';
-
-const VISIBLE: CheckVisibilityOptions = {
-  checkVisibilityCSS: true,
-  visibilityProperty: true,
-};
 
 const squash = (text: string): string =>
   text.toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, "");
@@ -89,7 +84,7 @@ const keysOf = (field: Element): string[] | null => {
 const isGone = (fill: Fill): boolean => {
   const el = fill.ref.deref();
 
-  return el?.isConnected !== true || !el.checkVisibility(VISIBLE);
+  return el?.isConnected !== true || !el.checkVisibility(STYLE_VISIBLE);
 };
 
 const valueOf = (field: Element): string =>
@@ -219,7 +214,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         reported.has(field) ||
         !keys ||
         !field.isConnected ||
-        !field.checkVisibility(VISIBLE) ||
+        !field.checkVisibility(STYLE_VISIBLE) ||
         valueOf(field) !== "" ||
         (field instanceof HTMLInputElement && field.list !== null)
       ) {

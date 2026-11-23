@@ -1,8 +1,20 @@
 import { DOC } from "../core/doc";
+import { styleOf, STYLE_VISIBLE } from "../core/dom";
 import { attrOf, closestOf, matchesOf } from "../core/el";
 import type { Action } from "./action";
 
 const PROMPT_MS = 150;
+
+const GENERIC_ROLES: ReadonlySet<string> = new Set([
+  "",
+  "generic",
+  "none",
+  "presentation",
+]);
+
+const DRAG = /drag|sortable|handle|resiz|grip|reorder/iu;
+
+const DRAG_CURSOR = /grab|move|resize|crosshair/u;
 
 const SPLIT = /\s+/u;
 
@@ -24,13 +36,15 @@ const POPUPS =
 
 const TOOLTIP = '[role~="tooltip"]';
 
-const VISIBLE: CheckVisibilityOptions = {
-  checkVisibilityCSS: true,
-  visibilityProperty: true,
-};
-
 const roleOf = (el: Element): string =>
   (attrOf(el, "role") ?? "").trim().split(SPLIT)[0] ?? "";
+
+const isDragHandle = (el: Element): boolean =>
+  attrOf(el, "draggable") === "true" ||
+  DRAG_CURSOR.test(styleOf(el).cursor) ||
+  DRAG.test(attrOf(el, "aria-roledescription") ?? "") ||
+  DRAG.test(attrOf(el, "class") ?? "") ||
+  [...el.attributes].some((attr) => DRAG.test(attr.name));
 
 const isModality = (el: Element, name: string, old: string | null): boolean => {
   if (INTERACTION_ATTRIBUTE.test(name) || MODALITY.test(name)) {
@@ -133,7 +147,7 @@ const hasEffect = (action: Action, control: Element): boolean => {
 
 const popupOpen = (doc: Document, target: Element): boolean => {
   for (const el of DOC.querySelectorAll(doc, POPUPS)) {
-    if (!el.contains(target) && el.checkVisibility(VISIBLE)) {
+    if (!el.contains(target) && el.checkVisibility(STYLE_VISIBLE)) {
       return true;
     }
   }
@@ -151,4 +165,4 @@ const popupOpen = (doc: Document, target: Element): boolean => {
   return false;
 };
 
-export { hasEffect, isStill, popupOpen, roleOf };
+export { GENERIC_ROLES, hasEffect, isDragHandle, isStill, popupOpen, roleOf };

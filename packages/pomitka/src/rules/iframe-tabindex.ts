@@ -5,6 +5,8 @@ import {
   isAriaHidden,
   isFocusable,
   isInert,
+  VISIBILITY_OPTIONS,
+  behindModal,
 } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import type {
@@ -16,11 +18,7 @@ import type {
   RuleContext,
 } from "../types";
 
-const VISIBLE = {
-  checkVisibilityCSS: true,
-  contentVisibilityAuto: true,
-  visibilityProperty: true,
-} as CheckVisibilityOptions;
+const RULE_ID = "iframe-tabindex";
 
 const BLANK = "about:blank";
 
@@ -48,7 +46,7 @@ const loading = (frame: Element, doc: Document): boolean => {
 const tabbable = (el: Element): boolean =>
   isFocusable(el) &&
   closestOf(el, "[inert], [hidden]") === null &&
-  el.checkVisibility(VISIBLE);
+  el.checkVisibility(VISIBILITY_OPTIONS);
 
 const firstTabbable = (doc: Document): Element | null => {
   if (doc.designMode === "on" && DOC.body(doc) !== null) {
@@ -80,19 +78,13 @@ const readable = (el: Element): Document | null => {
   }
 };
 
-const behindModal = (el: Element, doc: Document): boolean => {
-  const modal = DOC.querySelector(doc, "dialog:modal");
-
-  return modal !== null && !modal.contains(el);
-};
-
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     el.localName !== "iframe" ||
     !negativeTabIndex(el) ||
     isInert(el) ||
     isAriaHidden(el) ||
-    behindModal(el, ctx.doc)
+    behindModal(el)
   ) {
     return null;
   }
@@ -100,8 +92,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const rect = el.getBoundingClientRect();
 
   if (
-    rect.width < 1 ||
-    rect.height < 1 ||
+    rect.width < TINY_VIEWPORT ||
+    rect.height < TINY_VIEWPORT ||
     el.clientWidth <= TINY_VIEWPORT ||
     el.clientHeight <= TINY_VIEWPORT
   ) {
@@ -120,7 +112,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
         !sandbox.toLowerCase().split(/\s+/u).includes(SAME_ORIGIN)
           ? "the frame is sandboxed, so its content cannot be read"
           : "the frame comes from another origin, so its content cannot be read",
-      rule: "iframe-tabindex",
+      rule: RULE_ID,
       tier: "review",
     };
   }
@@ -138,7 +130,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   return {
     ...tag(ctx),
     data: { frame: attrOf(el, "src") ?? "", inside: describe(found) },
-    rule: "iframe-tabindex",
+    rule: RULE_ID,
     tier: "certain",
   };
 };
@@ -168,7 +160,7 @@ const iframeTabindex: Rule = {
     family: "focus",
     gate: { tags: ["iframe"] },
     help: "a negative tabindex on a frame takes everything inside it out of the tab order.",
-    id: "iframe-tabindex",
+    id: RULE_ID,
     label: "frame tabindex",
     level: "a",
     local: true,

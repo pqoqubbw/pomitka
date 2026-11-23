@@ -1,4 +1,10 @@
-import { nestedSelector } from "../core/css-rules";
+import {
+  isGrouping,
+  memoSheet,
+  nestedSelector,
+  sheetRules,
+} from "../core/css-rules";
+import type { SheetMemo } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
@@ -17,15 +23,11 @@ import type {
   RuleContext,
 } from "../types";
 
-type Grouping = CSSRule & { cssRules: CSSRuleList };
-
-type Cached = { length: number; selectors: string[] };
-
 type Item = { el: Element; rect: DOMRect; letters: number };
 
 const RULE_ID = "meaningful-sequence";
 
-const CACHE = new WeakMap<CSSStyleSheet, Cached>();
+const CACHE: SheetMemo<string[]> = new WeakMap();
 
 const PLACEMENT = [
   "grid-row-start",
@@ -83,16 +85,6 @@ const reorders = (style: CSSStyleDeclaration): boolean => {
   );
 };
 
-const rulesOf = (sheet: CSSStyleSheet): CSSRuleList | null => {
-  try {
-    return sheet.cssRules;
-  } catch {
-    return null;
-  }
-};
-
-const isGrouping = (rule: CSSRule): rule is Grouping => "cssRules" in rule;
-
 const walk = (
   rules: CSSRuleList,
   parent: string | null,
@@ -100,7 +92,7 @@ const walk = (
 ): void => {
   for (const rule of rules) {
     if (rule instanceof CSSImportRule) {
-      const inner = rule.styleSheet ? rulesOf(rule.styleSheet) : null;
+      const inner = rule.styleSheet ? sheetRules(rule.styleSheet) : null;
 
       if (inner !== null) {
         walk(inner, parent, found);
@@ -120,24 +112,19 @@ const walk = (
 };
 
 const selectorsIn = (sheet: CSSStyleSheet): string[] => {
-  const rules = sheet.disabled ? null : rulesOf(sheet);
+  const rules = sheet.disabled ? null : sheetRules(sheet);
 
   if (rules === null) {
     return [];
   }
 
-  const known = CACHE.get(sheet);
+  return memoSheet(CACHE, sheet, rules, () => {
+    const selectors: string[] = [];
 
-  if (known?.length === rules.length) {
-    return known.selectors;
-  }
+    walk(rules, null, selectors);
 
-  const selectors: string[] = [];
-
-  walk(rules, null, selectors);
-  CACHE.set(sheet, { length: rules.length, selectors });
-
-  return selectors;
+    return selectors;
+  });
 };
 
 const select = (root: Element, selectors: readonly string[]): Element[] => {

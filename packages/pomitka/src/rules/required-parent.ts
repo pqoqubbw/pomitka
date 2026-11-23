@@ -1,8 +1,10 @@
 import { explicitRole, roleOf } from "../core/aria";
 import { describe, isAriaHidden, tagOf } from "../core/dom";
-import { attrOf, hasAttrOf, parentOf } from "../core/el";
+import { attrOf, hasAttrOf, upOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+
+const RULE_ID = "aria-parent";
 
 const CONTEXTS: ReadonlyMap<string, readonly string[]> = new Map([
   ["cell", ["row"]],
@@ -42,18 +44,6 @@ const exposes = (node: Element): boolean =>
 
 const isSlotted = (node: Element): boolean =>
   "assignedSlot" in node && node.assignedSlot !== null;
-
-const upOf = (node: Element): Element | null => {
-  const parent = parentOf(node);
-
-  if (parent !== null) {
-    return parent;
-  }
-
-  const root = node.parentNode;
-
-  return root instanceof ShadowRoot ? root.host : null;
-};
 
 const GROUP_CONTEXTS: ReadonlyMap<string, readonly string[]> = new Map([
   ["menuitem", ["menu", "menubar"]],
@@ -141,27 +131,27 @@ const check = (el: Element): Finding | null => {
     const data = { found, required: required.join(" or "), role };
 
     if (!required.includes(found)) {
-      return { data, rule: "aria-parent", tier: "certain" };
+      return { data, rule: RULE_ID, tier: "certain" };
     }
 
     if (found === "group" && outsideGroupContext(role, node)) {
       return {
         data,
         reason: GROUP_REASON,
-        rule: "aria-parent",
+        rule: RULE_ID,
         source: "ARIA 1.3 ED",
         tier: "review",
       };
     }
 
     return exposed
-      ? { data, reason: EXPOSED_REASON, rule: "aria-parent", tier: "review" }
+      ? { data, reason: EXPOSED_REASON, rule: RULE_ID, tier: "review" }
       : null;
   }
 
   return {
     data: { found: "none", required: required.join(" or "), role },
-    rule: "aria-parent",
+    rule: RULE_ID,
     tier: "certain",
   };
 };
@@ -199,7 +189,7 @@ const requiredParent: Rule = {
     family: "aria",
     gate: { attrs: ["role"] },
     help: "this role only works inside a specific parent role.",
-    id: "aria-parent",
+    id: RULE_ID,
     inputs: "dom",
     label: "aria parent",
     level: "a",

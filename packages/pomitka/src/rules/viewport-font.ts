@@ -1,4 +1,5 @@
-import { nestedSelector } from "../core/css-rules";
+import { memoSheet, sheetRules, walkStyleRules } from "../core/css-rules";
+import type { SheetMemo } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
@@ -13,10 +14,6 @@ import type {
 } from "../types";
 
 type Declared = { selector: string; value: string };
-
-type Cached = { length: number; found: Declared[] };
-
-type Grouping = CSSRule & { cssRules: CSSRuleList };
 
 type Token = {
   kind: "number" | "unit" | "open" | "close" | "op" | "comma" | "fn";
@@ -55,7 +52,7 @@ const TOLERANCE = 0.5;
 
 const PRECISION = 10;
 
-const CACHE = new WeakMap<CSSStyleSheet, Cached>();
+const CACHE: SheetMemo<Declared[]> = new WeakMap();
 
 const tokenize = (raw: string): Token[] | null => {
   const tokens: Token[] = [];
@@ -269,21 +266,6 @@ const applies = (
     : null;
 };
 
-const rulesOf = (sheet: CSSStyleSheet): CSSRuleList | null => {
-  try {
-    return sheet.cssRules;
-  } catch {
-    return null;
-  }
-};
-
-const isGrouping = (rule: CSSRule): rule is Grouping => "cssRules" in rule;
-
-const hasStyle = (
-  rule: CSSRule
-): rule is CSSRule & { style: CSSStyleDeclaration } =>
-  "style" in rule && rule.style instanceof CSSStyleDeclaration;
-
 const collect = (
   style: CSSStyleDeclaration,
   selector: string,
@@ -296,50 +278,26 @@ const collect = (
   }
 };
 
-const walk = (
-  rules: CSSRuleList,
-  parent: string | null,
-  found: Declared[]
-): void => {
-  for (const rule of rules) {
-    if (rule instanceof CSSImportRule) {
-      const inner = rule.styleSheet ? rulesOf(rule.styleSheet) : null;
-
-      if (inner !== null) {
-        walk(inner, parent, found);
-      }
-    } else if (rule instanceof CSSStyleRule) {
-      const selector = nestedSelector(rule.selectorText, parent);
-
-      collect(rule.style, selector, found);
-      walk(rule.cssRules, selector, found);
-    } else if (isGrouping(rule)) {
-      walk(rule.cssRules, parent, found);
-    } else if (parent !== null && hasStyle(rule)) {
-      collect(rule.style, parent, found);
-    }
-  }
-};
-
 const declaredIn = (sheet: CSSStyleSheet): Declared[] => {
-  const rules = sheet.disabled ? null : rulesOf(sheet);
+  const rules = sheet.disabled ? null : sheetRules(sheet);
 
   if (rules === null) {
     return [];
   }
 
-  const known = CACHE.get(sheet);
+  return memoSheet(CACHE, sheet, rules, () => {
+    const found: Declared[] = [];
 
-  if (known?.length === rules.length) {
-    return known.found;
-  }
+    walkStyleRules(rules, {
+      style: (selector, style) => {
+        collect(style, selector, found);
 
-  const found: Declared[] = [];
+        return true;
+      },
+    });
 
-  walk(rules, null, found);
-  CACHE.set(sheet, { found, length: rules.length });
-
-  return found;
+    return found;
+  });
 };
 
 const matching = (root: Element, selector: string): Element[] => {

@@ -1,7 +1,8 @@
 import { parseColor, toOklch } from "../core/color";
 import { DOC } from "../core/doc";
-import { describe, textOf } from "../core/dom";
+import { describe, textOf, STYLE_VISIBLE } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { SNIPPET_LENGTH } from "../core/text";
 import { onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { settle } from "../live/keyboard";
@@ -60,21 +61,28 @@ const COLOR_TOKEN =
 
 const SIDES = ["Top", "Right", "Bottom", "Left"] as const;
 
-const VISIBLE: CheckVisibilityOptions = {
-  checkVisibilityCSS: true,
-  visibilityProperty: true,
-};
+const RED_MIN_ALPHA = 0.5;
+const RED_MIN_CHROMA = 0.09;
+const RED_MIN_LIGHTNESS = 0.35;
+const RED_MAX_LIGHTNESS = 0.85;
+const RED_HUE_FROM = 340;
+const RED_HUE_TO = 45;
 
 const isReddish = (value: string): boolean => {
   const parsed = parseColor(value);
 
-  if (!parsed || parsed.rgba.a < 0.5) {
+  if (!parsed || parsed.rgba.a < RED_MIN_ALPHA) {
     return false;
   }
 
   const { l, c, h } = toOklch(parsed.rgba);
 
-  return c >= 0.09 && l >= 0.35 && l <= 0.85 && (h <= 45 || h >= 340);
+  return (
+    c >= RED_MIN_CHROMA &&
+    l >= RED_MIN_LIGHTNESS &&
+    l <= RED_MAX_LIGHTNESS &&
+    (h <= RED_HUE_TO || h >= RED_HUE_FROM)
+  );
 };
 
 const channelsOf = (el: Element, text: boolean): Set<string> => {
@@ -200,7 +208,7 @@ const became = (field: Element, before: Marks): boolean =>
   });
 
 const hasText = (el: Element): boolean => {
-  if (!el.isConnected || !el.checkVisibility(VISIBLE)) {
+  if (!el.isConnected || !el.checkVisibility(STYLE_VISIBLE)) {
     return false;
   }
 
@@ -343,7 +351,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     if (
       !field.isConnected ||
       (field === active && field !== action.focusBefore) ||
-      !field.checkVisibility(VISIBLE) ||
+      !field.checkVisibility(STYLE_VISIBLE) ||
       attrOf(field, "aria-invalid")?.trim().toLowerCase() === "true" ||
       tried.invalid.some((event) => event.target === field) ||
       isUserInvalid(field) ||
@@ -374,7 +382,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       );
 
       if (red && loose.length === texts.length) {
-        report(field, "unlinked", textOf(red, 60));
+        report(field, "unlinked", textOf(red, SNIPPET_LENGTH));
       }
 
       return;

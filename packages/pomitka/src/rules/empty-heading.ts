@@ -2,18 +2,18 @@ import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isInert } from "../core/dom";
 import { closestOf } from "../core/el";
+import { NON_SPACE_CHAR } from "../core/text";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "empty-heading";
-
-const TEXT = /[^\t\n\f\r ]/u;
 
 const ownText = (el: Element): boolean =>
   !el.hasAttribute("aria-label") &&
   !el.hasAttribute("aria-labelledby") &&
   [...el.childNodes].some(
     (node) =>
-      node.nodeType === Node.TEXT_NODE && TEXT.test(node.textContent ?? "")
+      node.nodeType === Node.TEXT_NODE &&
+      NON_SPACE_CHAR.test(node.textContent ?? "")
   );
 
 const hasCustomElement = (el: Element): boolean =>

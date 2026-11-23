@@ -1,6 +1,8 @@
 import { DOC } from "../core/doc";
-import { describe } from "../core/dom";
-import { attrOf, closestOf, matchesOf } from "../core/el";
+import { describe, STYLE_VISIBLE } from "../core/dom";
+import { attrOf, closestOf } from "../core/el";
+import { tokensOf } from "../core/ids";
+import { isAriaModal, matchesModal } from "../core/modal";
 import { onAction, stillFor } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { isStill, roleOf } from "../live/effect";
@@ -12,33 +14,13 @@ const RULE_ID = "escape-close";
 
 const FOLLOW_MS = 300;
 
-const SPLIT = /\s+/u;
-
 const POPUPS =
   '[role~="menu"], [role~="listbox"], [role~="dialog"], [role~="tree"], [role~="grid"], dialog';
 
-const VISIBLE: CheckVisibilityOptions = {
-  checkVisibilityCSS: true,
-  visibilityProperty: true,
-};
-
-const idsOf = (el: Element, name: string): string[] =>
-  (attrOf(el, name) ?? "").trim().split(SPLIT).filter(Boolean);
-
-const isModal = (el: Element): boolean => {
-  if (attrOf(el, "aria-modal") === "true") {
-    return true;
-  }
-
-  try {
-    return matchesOf(el, ":modal");
-  } catch {
-    return false;
-  }
-};
+const isModal = (el: Element): boolean => isAriaModal(el) || matchesModal(el);
 
 const isOpen = (el: Element): boolean =>
-  el.isConnected && el.checkVisibility(VISIBLE);
+  el.isConnected && el.checkVisibility(STYLE_VISIBLE);
 
 const comboboxPopup = (target: Element, ctx: LiveContext): Open | null => {
   if (
@@ -49,8 +31,8 @@ const comboboxPopup = (target: Element, ctx: LiveContext): Open | null => {
   }
 
   for (const id of [
-    ...idsOf(target, "aria-controls"),
-    ...idsOf(target, "aria-owns"),
+    ...tokensOf(target, "aria-controls"),
+    ...tokensOf(target, "aria-owns"),
   ]) {
     const popup = ctx.byId(target, id);
 
@@ -63,7 +45,7 @@ const comboboxPopup = (target: Element, ctx: LiveContext): Open | null => {
 };
 
 const triggerOf = (popup: Element, ctx: LiveContext): Element | null => {
-  const labels = idsOf(popup, "aria-labelledby");
+  const labels = tokensOf(popup, "aria-labelledby");
 
   for (const el of DOC.querySelectorAll(ctx.doc, '[aria-expanded="true"]')) {
     if (popup.contains(el) || !isOpen(el)) {
@@ -71,7 +53,7 @@ const triggerOf = (popup: Element, ctx: LiveContext): Element | null => {
     }
 
     if (
-      (popup.id !== "" && idsOf(el, "aria-controls").includes(popup.id)) ||
+      (popup.id !== "" && tokensOf(el, "aria-controls").includes(popup.id)) ||
       (el.id !== "" && labels.includes(el.id))
     ) {
       return el;

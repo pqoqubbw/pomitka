@@ -22,16 +22,8 @@ const matchOf = (nav: Nav, before: Page): Nav | null => {
   return best;
 };
 
-const watch = (ctx: LiveContext): (() => void) => {
-  const flagged = new Set<Element>();
-
-  return onRoute(ctx, (before, after) => {
-    for (const el of flagged) {
-      ctx.report(el, RULE_ID, null);
-    }
-
-    flagged.clear();
-
+const watch = (ctx: LiveContext): (() => void) =>
+  onRoute(ctx, RULE_ID, (before, after, flag) => {
     for (const nav of after.navs) {
       const was = matchOf(nav, before);
 
@@ -47,9 +39,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         continue;
       }
 
-      flagged.add(nav.el);
-
-      ctx.report(nav.el, RULE_ID, {
+      flag(nav.el, {
         data: {
           element: describe(nav.el),
           from: before.path,
@@ -63,7 +53,6 @@ const watch = (ctx: LiveContext): (() => void) => {
       });
     }
   });
-};
 
 const headline = (issue: Issue): string =>
   `navigation order changed between ${issue.data?.from} and ${issue.data?.to}`;

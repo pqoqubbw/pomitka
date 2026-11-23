@@ -2,6 +2,7 @@ import { accessibleName } from "../core/accname";
 import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
+import { wholeSeconds } from "../core/number";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
 type Track = {
@@ -161,7 +162,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       ctx.report(root, RULE_ID, {
         data: {
           element: describe(root),
-          seconds: Math.round((now - track.from) / 1000),
+          seconds: wholeSeconds(now - track.from),
         },
         reason:
           "check that a visible control pauses, stops or hides the moving content",

@@ -1,4 +1,4 @@
-import { describe, styleOf } from "../core/dom";
+import { describe, styleOf, STYLE_VISIBLE } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { onAction, stillFor } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
@@ -45,11 +45,6 @@ const ARROWS: Record<string, { axis: Axis; step: number }> = {
 const TYPING =
   'input, textarea, select, [contenteditable]:not([contenteditable="false" i]), [role~="textbox"], [role~="searchbox"], [role~="combobox"]';
 
-const VISIBLE: CheckVisibilityOptions = {
-  checkVisibilityCSS: true,
-  visibilityProperty: true,
-};
-
 const numberOf = (text: string | null): number =>
   text === null || text.trim() === "" ? Number.NaN : Number(text);
 
@@ -71,7 +66,7 @@ const ownedBy = (
     (el) =>
       roles.has(roleOf(el)) &&
       closestOf(parentOf(el) ?? el, WIDGETS) === widget &&
-      el.checkVisibility(VISIBLE)
+      el.checkVisibility(STYLE_VISIBLE)
   );
 
 const flowOf = (items: readonly Element[]): Axis | null => {

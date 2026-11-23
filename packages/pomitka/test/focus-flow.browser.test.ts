@@ -123,6 +123,36 @@ describe("live focus flow checks", () => {
     expect(findings(current)).toStrictEqual([]);
   });
 
+  it.each([
+    ['role="Dialog" aria-modal="true"', "a capitalised role"],
+    ['role="x dialog" aria-modal="true"', "a fallback role list"],
+    ['role="dialog" aria-modal="TRUE"', "an upper-case aria-modal"],
+  ])("flags tab leaving a dialog with %s (%s)", async (attributes) => {
+    const current = await run(
+      DIALOG.replace('role="dialog" aria-modal="true"', attributes)
+    );
+
+    await tabThrough(3);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["dialog:focus-escape:certain"]);
+  });
+
+  it("accepts tab onto a headless ui focus guard outside the dialog", async () => {
+    const current = await run(
+      DIALOG.replace(
+        '<button id="page"',
+        '<button id="guard" data-headlessui-focus-guard style="position: fixed; top: 1px; left: 1px; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0">guard</button><button id="page"'
+      )
+    );
+
+    await tabThrough(3);
+
+    expect(document.activeElement?.id).toBe("guard");
+    expect(findings(current)).toStrictEqual([]);
+  });
+
   it("accepts a focus trap written by the page", async () => {
     const current = await run(DIALOG);
     const dialog = element("#dialog");

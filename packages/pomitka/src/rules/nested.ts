@@ -1,8 +1,16 @@
 import { EDITABLE, roleOf } from "../core/aria";
-import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
+import {
+  describe,
+  hasTabIndex,
+  isAriaHidden,
+  isInert,
+  isRendered,
+} from "../core/dom";
 import { attrOf, closestOf, matchesOf } from "../core/el";
 import { PRESENTATIONAL_CHILDREN } from "../core/presentational";
 import type { Evidence, Finding, Issue, Rule } from "../types";
+
+const RULE_ID = "nested";
 
 const OUTER = "a[href], button";
 
@@ -20,8 +28,6 @@ const CONTENT_MODEL =
   "only the HTML content model forbids this, because a link's children are not presentational in ARIA 1.2";
 
 type Strength = "certain" | "review";
-
-const hasTabIndex = (el: Element): el is HTMLElement => "tabIndex" in el;
 
 const isEditingHost = (el: Element): boolean =>
   el instanceof HTMLElement &&
@@ -118,7 +124,7 @@ const check = (el: Element): Finding | null => {
     if (strength === "certain" && presentational) {
       return {
         data: { inner: `<${inner.localName}>`, where: describe(inner) },
-        rule: "nested",
+        rule: RULE_ID,
         tier: "certain",
       };
     }
@@ -136,7 +142,7 @@ const check = (el: Element): Finding | null => {
     return {
       data: { inner: `<${content.localName}>`, where: describe(content) },
       reason: CONTENT_MODEL,
-      rule: "nested",
+      rule: RULE_ID,
       tier: "review",
     };
   }
@@ -149,7 +155,7 @@ const check = (el: Element): Finding | null => {
       : {
           data: { inner: `<${shadowed.localName}>`, where: describe(shadowed) },
           reason: SHADOW_REASON,
-          rule: "nested",
+          rule: RULE_ID,
           tier: "review",
         };
   }
@@ -158,7 +164,7 @@ const check = (el: Element): Finding | null => {
     data: { inner: `<${review.localName}>`, where: describe(review) },
     reason:
       "the inner element is interactive by role, or kept out of the tab order",
-    rule: "nested",
+    rule: RULE_ID,
     tier: "review",
   };
 };
@@ -192,7 +198,7 @@ const nested: Rule = {
       tags: ["a", "button", "meter", "progress", "option"],
     },
     help: "a control inside a link, button or other control whose children are presentational breaks keyboard and screen reader behaviour. keep them as siblings.",
-    id: "nested",
+    id: RULE_ID,
     label: "nested",
     level: "a",
     source: "WCAG 2.2",

@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { dupId } from "../src/rules/dup-id";
+import { headingOrder } from "../src/rules/heading-order";
 import { lang } from "../src/rules/lang";
 import { langValid } from "../src/rules/lang-valid";
 import { list } from "../src/rules/list";
 import { requiredParent } from "../src/rules/required-parent";
 import { title } from "../src/rules/title";
+import { viewportFont } from "../src/rules/viewport-font";
 import { zoom } from "../src/rules/zoom";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
@@ -123,6 +125,13 @@ describe("structure rules", () => {
       .toSorted();
   };
 
+  const fontFlags = async (): Promise<string[]> => {
+    engine?.stop();
+    engine = await audit("aa", [viewportFont]);
+
+    return [...engine.issues.values()].map((issue) => issue.el.className);
+  };
+
   it("flags exactly the planted element problems", async () => {
     document.body.innerHTML = FIXTURE;
     attachShadows();
@@ -170,5 +179,45 @@ describe("structure rules", () => {
     document.head.querySelector('meta[name="viewport"]')?.remove();
     setViewport("width=device-width, maximum-scale=1.0");
     await expect(documentRules()).resolves.toStrictEqual(["zoom:certain"]);
+  });
+
+  it("is only sure about the last viewport meta, which browsers use", async () => {
+    document.documentElement.lang = "en";
+    document.title = "home";
+    setViewport("width=device-width, user-scalable=no");
+    setViewport("width=device-width, initial-scale=1");
+    await expect(documentRules()).resolves.toStrictEqual(["zoom:review"]);
+    engine?.stop();
+    setViewport("width=device-width, maximum-scale=1");
+    await expect(documentRules()).resolves.toStrictEqual(["zoom:certain"]);
+  });
+
+  it("suggests aria-level when the next heading level has no tag", async () => {
+    document.body.innerHTML = `<h1>top</h1><h2>section</h2><h3>a</h3><h4>b</h4><h5>c</h5><h6>d</h6><div role="heading" aria-level="8">deep</div><h4>e</h4><h6>f</h6>`;
+    engine = await audit("aa", [headingOrder]);
+
+    const codes = [...engine.issues.values()]
+      .map((issue) => headingOrder.fix?.(issue).code ?? "")
+      .toSorted();
+
+    expect(codes).toStrictEqual(["<h5>", 'aria-level="7"']);
+  });
+
+  it("rereads a stylesheet whose rules were swapped in place", async () => {
+    const style = document.createElement("style");
+
+    style.textContent = ".first { color: black } .second { color: black }";
+
+    document.body.innerHTML =
+      '<p class="first">first paragraph of text</p><p class="second">second paragraph of text</p>';
+
+    document.body.append(style);
+
+    await expect(fontFlags()).resolves.toStrictEqual([]);
+
+    style.sheet?.deleteRule(1);
+    style.sheet?.insertRule(".second { font-size: 3vw }", 1);
+
+    await expect(fontFlags()).resolves.toStrictEqual(["second"]);
   });
 });

@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
-import { describe, styleOf, textOf } from "../core/dom";
+import { describe, styleOf, textOf, VISIBILITY_OPTIONS } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { SNIPPET_LENGTH } from "../core/text";
 import { onAction } from "../live/action";
 import type { Action } from "../live/action";
 import { settle } from "../live/keyboard";
@@ -33,17 +34,11 @@ const ACTIVATE_KEYS = new Set(["Enter", " "]);
 const SUBMITS =
   'button:not([type]), button[type="submit"], input[type="submit"], input[type="image"]';
 
-const VISIBLE: CheckVisibilityOptions = {
-  checkVisibilityCSS: true,
-  contentVisibilityAuto: true,
-  visibilityProperty: true,
-};
-
 const normal = (text: string): string =>
   text.replaceAll(SPACE, " ").trim().toLowerCase();
 
 const isShown = (el: Element): boolean => {
-  if (!el.checkVisibility(VISIBLE)) {
+  if (!el.checkVisibility(VISIBILITY_OPTIONS)) {
     return false;
   }
 
@@ -220,7 +215,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         data: {
           element: describe(el),
           kind: inline ? "inline" : "toast",
-          text: textOf(el, 60),
+          text: textOf(el, SNIPPET_LENGTH),
         },
         reason: inline
           ? "new text appeared next to the form after it was sent. if it reports the result, put it in a live region"

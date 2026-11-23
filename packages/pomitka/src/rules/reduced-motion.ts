@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { closestOf } from "../core/el";
+import { wholeSeconds } from "../core/number";
 import type {
   Evidence,
   Finding,
@@ -115,7 +116,7 @@ const motionOf = (
 
   return {
     name: nameOf(animation),
-    seconds: endless ? "infinite" : Math.round(active / 1000),
+    seconds: endless ? "infinite" : wholeSeconds(active),
   };
 };
 

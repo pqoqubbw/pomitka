@@ -7,9 +7,11 @@ import {
   isFocusable,
   isInert,
   isRendered,
+  clipsAll,
 } from "../core/dom";
 import { hasAttrOf, matchesOf } from "../core/el";
 import { epochMemo, indexIn } from "../core/epoch";
+import { FOCUS_GUARDS } from "../core/focus-guards";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const HELP =
@@ -17,9 +19,6 @@ const HELP =
 
 const MODAL_REASON =
   "an aria-modal dialog is open and usually keeps focus out of the page behind it";
-
-const FOCUS_GUARD =
-  "[data-radix-focus-guard], [data-floating-ui-focus-guard], [data-focus-guard], [data-headlessui-focus-guard]";
 
 const ENGINE_STOPS: Record<string, string> = {
   audio:
@@ -30,21 +29,16 @@ const ENGINE_STOPS: Record<string, string> = {
     "browsers differ on whether media controls take keyboard focus, check it with tab",
 };
 
-const CLIPPED = /^rect\((?:0(?:px)?[ ,]+){3}0(?:px)?\)$|^inset\(50%\)$/u;
-
 const isGuard = (el: Element): boolean => {
-  if (matchesOf(el, FOCUS_GUARD)) {
+  if (matchesOf(el, FOCUS_GUARDS)) {
     return true;
   }
 
   const style = getComputedStyle(el);
 
   const empty = el.childElementCount === 0 && !el.textContent?.trim();
-  const clipped =
-    CLIPPED.test(style.getPropertyValue("clip")) ||
-    CLIPPED.test(style.clipPath);
 
-  return empty && (Number(style.opacity) === 0 || clipped);
+  return empty && (Number(style.opacity) === 0 || clipsAll(style));
 };
 
 const openModals = (): readonly Element[] =>

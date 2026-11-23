@@ -71,6 +71,7 @@ type RuleMeta = {
   input?: boolean;
   inputs?: "dom";
   gate?: RuleGate;
+  topOnly?: boolean;
 };
 
 type RuleContext = {

@@ -1,15 +1,13 @@
 import { accessibleName } from "../core/accname";
-import { isValidRole } from "../core/aria";
+import { isValidRole, roleTokens } from "../core/aria";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
-import { attrOf } from "../core/el";
 import { indexIn } from "../core/epoch";
+import { tokensOf } from "../core/ids";
 import { inPresentationalChildren } from "../core/presentational";
 import { scopeOf } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "container-name";
-
-const WHITESPACE = /\s+/u;
 
 const REQUIRED: ReadonlySet<string> = new Set(["form", "region"]);
 
@@ -34,20 +32,13 @@ const FALLBACK_REASON =
 
 const UNSURE_REASON = "the name may come from shadow dom or generated content";
 
-const roleTokens = (el: Element): string[] =>
-  (attrOf(el, "role") ?? "")
-    .trim()
-    .toLowerCase()
-    .split(WHITESPACE)
-    .filter((part) => part !== "");
-
 const controlledIn = (scope: ParentNode): Set<string> =>
   indexIn("container-name:controlled", scope, () => {
     const ids = new Set<string>();
 
     for (const owner of scope.querySelectorAll(CONTROLLERS)) {
       for (const attribute of ["aria-controls", "aria-owns"]) {
-        for (const id of (attrOf(owner, attribute) ?? "").split(WHITESPACE)) {
+        for (const id of tokensOf(owner, attribute)) {
           ids.add(id);
         }
       }

@@ -1,9 +1,11 @@
 import { DOC } from "../core/doc";
 import type { Evidence, Finding, Fix, Rule } from "../types";
 
+const RULE_ID = "title";
+
 const check = (el: Element): Finding | null =>
   DOC.title(el.ownerDocument).trim() === ""
-    ? { rule: "title", tier: "certain" }
+    ? { rule: RULE_ID, tier: "certain" }
     : null;
 
 const headline = (): string => "page has no title";
@@ -31,12 +33,13 @@ const title: Rule = {
   meta: {
     family: "page",
     help: "the title names the page in tabs, history and screen reader announcements.",
-    id: "title",
+    id: RULE_ID,
     label: "page title",
     level: "a",
     source: "WCAG 2.2",
     tier: "certain",
     title: "page has no title",
+    topOnly: true,
     wcag: "2.4.2",
   },
   scope: "document",

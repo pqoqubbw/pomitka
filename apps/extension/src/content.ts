@@ -1,4 +1,4 @@
-import { attachOverlay, createPomitka } from "pomitka/core";
+import { RULES, attachOverlay, createPomitka } from "pomitka/core";
 import type { Instance, PomitkaEvent } from "pomitka/core";
 
 import {
@@ -21,6 +21,8 @@ const FRAMES_DELAY_MS = 1000;
 const SCOPE: typeof globalThis & { [KEY]?: Running } = globalThis;
 
 const isTop = window === window.top;
+
+const FRAME_RULES = RULES.filter((rule) => rule.meta.topOnly !== true);
 
 const MARK = /^(?<id>[\w-]{1,64})@(?<version>\d{1,4}\.\d{1,4}\.\d{1,6})$/u;
 
@@ -201,6 +203,7 @@ const run = (): Running => {
     instance = createPomitka({
       id: OWN_ID,
       level,
+      rules: isTop ? RULES : FRAME_RULES,
       shadowRootOf: shadowRootOf(),
     });
 

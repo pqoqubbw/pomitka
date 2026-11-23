@@ -20,6 +20,8 @@ import type {
   RuleContext,
 } from "../types";
 
+const RULE_ID = "target";
+
 type Entry = {
   el: Element;
   x: number;
@@ -66,6 +68,14 @@ type State = {
 type Damage = { boxes: Box[]; reread: Set<Element>; budget: number };
 
 type Area = { findings: Finding[]; owners: readonly Element[] };
+
+type Spec = {
+  limit: number;
+  level: "aa" | "aaa";
+  wcag: string;
+  spacing: boolean;
+  preset?: "wcag" | "platform";
+};
 
 const TARGETS =
   'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="slider"]';
@@ -129,14 +139,6 @@ const BOX_LIMIT = 64;
 const WHITESPACE = /\s+/gu;
 
 const STATES = new WeakMap<RuleContext, State>();
-
-type Spec = {
-  limit: number;
-  level: "aa" | "aaa";
-  wcag: string;
-  spacing: boolean;
-  preset?: "wcag" | "platform";
-};
 
 const format = (value: number): string =>
   Math.abs(value - Math.round(value)) < ROUND
@@ -882,7 +884,7 @@ const decide = (
   const base: Finding = {
     data,
     level: spec.level,
-    rule: "target",
+    rule: RULE_ID,
     tier: "certain",
     wcag: spec.wcag,
     ...(spec.preset === "platform"
@@ -1478,7 +1480,7 @@ const target: Rule = {
   meta: {
     family: "targets",
     help: "make the target at least 24px, or keep a 24px circle around it free of other targets. At AAA the target must be 44px.",
-    id: "target",
+    id: RULE_ID,
     label: "target",
     level: "aa",
     source: "WCAG 2.2",

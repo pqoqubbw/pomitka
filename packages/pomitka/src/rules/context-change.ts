@@ -1,6 +1,8 @@
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
+import { FOCUS_GUARDS } from "../core/focus-guards";
+import { MODAL_CANDIDATES, isModal, openModals } from "../core/modal";
 import { deepActive } from "../live/action";
 import {
   countInput,
@@ -9,7 +11,6 @@ import {
   wait,
 } from "../live/keyboard";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
-import { isModal } from "./focus-escape";
 
 type Cause = "focus" | "change";
 
@@ -27,12 +28,7 @@ type Shot = {
 const RULE_ID = "context-change";
 const WINDOW_MS = 300;
 
-const CANDIDATES = 'dialog, [aria-modal="true"]';
-
 const CHOICES = new Set(["radio", "checkbox"]);
-
-const GUARDS =
-  "[data-radix-focus-guard], [data-floating-ui-focus-guard], [data-focus-guard], [data-headlessui-focus-guard], [data-testid^='sentinel']";
 
 const LAYERS =
   'dialog, [role~="dialog"], [role~="alertdialog"], [popover], [role~="menu"], [role~="menubar"], [role~="listbox"], [role~="tree"], [role~="treegrid"], [role~="grid"], [role~="toolbar"], [role~="tablist"], [role~="radiogroup"], [role~="combobox"], [data-radix-popper-content-wrapper], [data-floating-ui-portal], [data-headlessui-portal]';
@@ -48,16 +44,13 @@ const SAID: Record<Cause, string> = {
   focus: "tabbing to",
 };
 
-const openModals = (doc: Document): Element[] =>
-  [...DOC.querySelectorAll(doc, CANDIDATES)].filter(isModal);
-
 const isChoice = (el: Element): boolean =>
   el.localName === "select" ||
   (el.localName === "input" &&
     CHOICES.has((attrOf(el, "type") ?? "").toLowerCase()));
 
 const isGuard = (el: Element): boolean => {
-  if (closestOf(el, GUARDS) !== null) {
+  if (closestOf(el, FOCUS_GUARDS) !== null) {
     return true;
   }
 
@@ -84,7 +77,7 @@ const sameGroup = (el: Element, active: Element): boolean =>
 const related = (shot: Shot, active: Element): boolean => {
   const { el, prev } = shot;
   const layer = closestOf(el, LAYERS);
-  const trap = closestOf(active, CANDIDATES);
+  const trap = closestOf(active, MODAL_CANDIDATES);
 
   return (
     el.contains(active) ||

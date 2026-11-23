@@ -9,10 +9,19 @@ import {
   isInvisible,
   tagOf,
 } from "../core/dom";
-import { attrOf, hasAttrOf, matchesOf, parentOf } from "../core/el";
+import {
+  attrOf,
+  hasAttrOf,
+  matchesOf,
+  parentOf,
+  isElementNode,
+  isTextNode,
+} from "../core/el";
 import { leadingNumber } from "../core/number";
 import { inPresentationalChildren } from "../core/presentational";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+
+const RULE_ID = "label-in-name";
 
 type Flags = {
   clip: boolean;
@@ -256,11 +265,6 @@ const sameLook = (
   style.fontWeight === parent.fontWeight &&
   style.fontStyle === parent.fontStyle;
 
-const isText = (node: Node): node is Text => node.nodeType === Node.TEXT_NODE;
-
-const isElement = (node: Node): node is Element =>
-  node.nodeType === Node.ELEMENT_NODE;
-
 const isImage = (el: Element): boolean =>
   matchesOf(el, IMAGES) &&
   attrOf(el, "aria-hidden") !== "true" &&
@@ -337,7 +341,7 @@ const collect = (
   }
 
   for (const node of el.childNodes) {
-    if (isText(node)) {
+    if (isTextNode(node)) {
       if (textVisible(node, state.root)) {
         state.pieces.push({ plain, text: node.textContent ?? "" });
 
@@ -345,7 +349,7 @@ const collect = (
           state.flags.clip = true;
         }
       }
-    } else if (isElement(node)) {
+    } else if (isElementNode(node)) {
       collectChild(node, plain, style, state, collect);
     }
   }
@@ -534,7 +538,7 @@ const check = (el: Element): Finding | null => {
     return {
       data,
       reason: "the visible words are in the name but in another order or split",
-      rule: "label-in-name",
+      rule: RULE_ID,
       tier: "review",
     };
   }
@@ -544,8 +548,8 @@ const check = (el: Element): Finding | null => {
     (unsure ? "the name may come from shadow dom or generated content" : null);
 
   return reason === null
-    ? { data, rule: "label-in-name", tier: "certain" }
-    : { data, reason, rule: "label-in-name", tier: "review" };
+    ? { data, rule: RULE_ID, tier: "certain" }
+    : { data, reason, rule: RULE_ID, tier: "review" };
 };
 
 const headline = (issue: Issue): string =>
@@ -587,7 +591,7 @@ const labelInName: Rule = {
     family: "names",
     gate: { attrs: ["aria-label", "aria-labelledby"] },
     help: "speech users say what they see. the accessible name must contain the visible label, best at the start.",
-    id: "label-in-name",
+    id: RULE_ID,
     label: "label in name",
     level: "a",
     local: true,

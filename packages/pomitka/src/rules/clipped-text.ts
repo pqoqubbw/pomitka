@@ -16,6 +16,8 @@ type Extent = { bottom: number; right: number };
 
 const RULE_ID = "clipped-text";
 
+const TEXT_LENGTH = 80;
+
 const CLIPS = new Set(["hidden", "clip"]);
 
 const SKIPPED = new Set([
@@ -149,7 +151,7 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
-  const text = textOf(el, 80);
+  const text = textOf(el, TEXT_LENGTH);
 
   if (
     letters(text) < MIN_LETTERS ||

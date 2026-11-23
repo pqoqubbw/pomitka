@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
 import { closestOf, matchesOf, parentOf } from "../core/el";
+import { FOCUS_GUARDS } from "../core/focus-guards";
 import { leadingNumber } from "../core/number";
 import { deepActive } from "../live/action";
 import { countInput, onKeyboardFocus, settle } from "../live/keyboard";
@@ -18,9 +19,6 @@ const SEEN = {
   opacityProperty: true,
   visibilityProperty: true,
 } as CheckVisibilityOptions;
-
-const GUARDS =
-  "[data-radix-focus-guard], [data-floating-ui-focus-guard], [data-focus-guard], [data-headlessui-focus-guard], [data-testid^='sentinel']";
 
 const CONTROLS =
   'input, select, textarea, [role="checkbox"], [role="radio"], [role="switch"]';
@@ -139,7 +137,7 @@ const hasProxy = (el: Element): boolean => {
 const isSkipped = (el: Element): boolean =>
   el.localName === "iframe" ||
   el === DOC.body(document) ||
-  closestOf(el, GUARDS) !== null ||
+  closestOf(el, FOCUS_GUARDS) !== null ||
   (matchesOf(el, CONTROLS) && hasProxy(el));
 
 const watch = (ctx: LiveContext): (() => void) => {

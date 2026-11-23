@@ -3,6 +3,8 @@ import { closest } from "../core/closest";
 import { describe } from "../core/dom";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
+const RULE_ID = "aria-attr";
+
 const DRAFT_ATTRS = new Set(["aria-actions"]);
 
 const UNLISTED_REASON = "it is not in wai-aria 1.2 yet, only in newer drafts";
@@ -19,11 +21,11 @@ const check = (el: Element): Finding[] | null => {
           ? {
               data: { attribute },
               reason: UNLISTED_REASON,
-              rule: "aria-attr",
+              rule: RULE_ID,
               source: "ARIA 1.3 ED",
               tier: "review",
             }
-          : { data: { attribute }, rule: "aria-attr", tier: "certain" }
+          : { data: { attribute }, rule: RULE_ID, tier: "certain" }
       );
     }
   }
@@ -61,7 +63,7 @@ const ariaAttr: Rule = {
     family: "aria",
     gate: { attributes: true },
     help: "check the spelling. unknown aria-* attributes are ignored by assistive tech.",
-    id: "aria-attr",
+    id: RULE_ID,
     inputs: "dom",
     label: "aria",
     level: "a",

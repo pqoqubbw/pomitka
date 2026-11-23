@@ -8,14 +8,19 @@ import {
 } from "../core/aria";
 import {
   describe,
+  hasOwnText,
+  hasTabIndex,
   isAriaHidden,
+  isFirstSummary,
   isInert,
   isInvisible,
   isRendered,
 } from "../core/dom";
-import { attrOf, closestUp, hasAttrOf, matchesOf, parentOf } from "../core/el";
+import { attrOf, closestUp, hasAttrOf, matchesOf } from "../core/el";
 import { inPresentationalChildren } from "../core/presentational";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+
+const RULE_ID = "name";
 
 const FIELD_INPUTS: ReadonlySet<string> = new Set(
   "color date datetime-local file month password time week".split(" ")
@@ -64,39 +69,13 @@ const LINK_ROLES: ReadonlySet<string> = new Set([
   "doc-noteref",
 ]);
 
-const NON_SPACE = /\S/u;
-
 const PRESENTATIONAL: ReadonlySet<string> = new Set(["none", "presentation"]);
 
 const FRAMES = "iframe, frame";
 
-const hasOwnText = (el: Element): boolean => {
-  for (let node = el.firstChild; node; node = node.nextSibling) {
-    if (
-      node.nodeType === Node.TEXT_NODE &&
-      NON_SPACE.test(node.nodeValue ?? "")
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-};
-
-const hasTabIndex = (el: Element): el is HTMLElement => "tabIndex" in el;
-
 const frameInFocusOrder = (el: Element): boolean =>
   !PRESENTATIONAL.has(declaredRole(el) ?? "") &&
   !(hasAttrOf(el, "tabindex") && hasTabIndex(el) && el.tabIndex < 0);
-
-const isFirstSummary = (el: Element): boolean => {
-  const parent = parentOf(el);
-
-  return (
-    parent?.localName === "details" &&
-    parent.querySelector(":scope > summary") === el
-  );
-};
 
 const roleToCheck = (el: Element): string | null => {
   if (el.localName === "area") {
@@ -275,7 +254,7 @@ const imageMapCheck = (img: Element): Finding[] | null => {
           href: attrOf(area, "href") ?? "",
           role: "image map area",
         },
-        rule: "name",
+        rule: RULE_ID,
         tier: "certain",
       });
     }
@@ -325,7 +304,7 @@ const check = (el: Element): Finding | Finding[] | null => {
     return {
       data: { role },
       reason: "the control is invisible and may sit on top of a visible one",
-      rule: "name",
+      rule: RULE_ID,
       tier: "review",
     };
   }
@@ -334,7 +313,7 @@ const check = (el: Element): Finding | Finding[] | null => {
     return {
       data: { role },
       reason: "the name may come from shadow dom or generated content",
-      rule: "name",
+      rule: RULE_ID,
       tier: "review",
     };
   }
@@ -346,7 +325,7 @@ const check = (el: Element): Finding | Finding[] | null => {
         role === "tooltip"
           ? "tooltip text often arrives when it opens"
           : "a dialog without a name is announced only by its role",
-      rule: "name",
+      rule: RULE_ID,
       tier: "review",
     };
   }
@@ -355,12 +334,12 @@ const check = (el: Element): Finding | Finding[] | null => {
     return {
       data: { role },
       reason: "status indicators are often described by nearby text",
-      rule: "name",
+      rule: RULE_ID,
       tier: "review",
     };
   }
 
-  return { data: { role }, rule: "name", tier: "certain" };
+  return { data: { role }, rule: RULE_ID, tier: "certain" };
 };
 
 const headline = (issue: Issue): string =>
@@ -423,7 +402,7 @@ const name: Rule = {
     family: "names",
     gate: { attrs: ["role"], tags: NAME_TAGS },
     help: "screen readers announce an unnamed control as just its role. add a label, visible text or aria-label.",
-    id: "name",
+    id: RULE_ID,
     label: "name",
     level: "a",
     shadow: true,

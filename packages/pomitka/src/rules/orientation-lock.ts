@@ -1,4 +1,9 @@
-import { nestedSelector } from "../core/css-rules";
+import {
+  hasStyle,
+  isGrouping,
+  nestedSelector,
+  sheetRules,
+} from "../core/css-rules";
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { matchesOf } from "../core/el";
@@ -10,6 +15,8 @@ import type {
   Rule,
   RuleContext,
 } from "../types";
+
+const RULE_ID = "orientation-lock";
 
 type Declared = { selector: string; transform: string; rotate: string };
 
@@ -23,8 +30,6 @@ type Context = {
   active: boolean;
   known: boolean;
 };
-
-type Grouping = CSSRule & { cssRules: CSSRuleList };
 
 const FULL_TURN = 360;
 
@@ -190,16 +195,6 @@ const declaredAngle = (declared: Declared): number | null => {
   return transform === null || rotate === null ? null : transform + rotate;
 };
 
-const rulesOf = (sheet: CSSStyleSheet): CSSRuleList | null => {
-  try {
-    return sheet.cssRules;
-  } catch {
-    return null;
-  }
-};
-
-const isGrouping = (rule: CSSRule): rule is Grouping => "cssRules" in rule;
-
 const withMedia = (context: Context, media: string, win: Window): Context => {
   if (media.trim() === "" || media.trim() === "all") {
     return context;
@@ -239,11 +234,6 @@ const collectStyle = (
   }
 };
 
-const hasStyle = (
-  rule: CSSRule
-): rule is CSSRule & { style: CSSStyleDeclaration } =>
-  "style" in rule && rule.style instanceof CSSStyleDeclaration;
-
 const walk = (
   rules: CSSRuleList,
   context: Context,
@@ -252,7 +242,7 @@ const walk = (
 ): void => {
   for (const rule of rules) {
     if (rule instanceof CSSImportRule) {
-      const inner = rule.styleSheet ? rulesOf(rule.styleSheet) : null;
+      const inner = rule.styleSheet ? sheetRules(rule.styleSheet) : null;
 
       if (inner !== null) {
         walk(inner, withMedia(context, rule.media.mediaText, win), found, win);
@@ -308,7 +298,7 @@ const collectSheets = (doc: Document, win: Window): Found => {
     ...DOC.styleSheets(doc),
     ...DOC.adoptedStyleSheets(doc),
   ]) {
-    const rules = sheet.disabled ? null : rulesOf(sheet);
+    const rules = sheet.disabled ? null : sheetRules(sheet);
 
     if (rules !== null) {
       walk(rules, withMedia(base, sheet.media.mediaText, win), found, win);
@@ -407,7 +397,7 @@ const finding = (
     selector: hit.selector,
   },
   node: el,
-  rule: "orientation-lock",
+  rule: RULE_ID,
   tier,
   ...(reason === undefined ? {} : { reason }),
 });
@@ -516,7 +506,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
       data: { orientation: "api" },
       node: DOC.body(doc),
       reason: "a script calls screen.orientation.lock, check it is essential",
-      rule: "orientation-lock",
+      rule: RULE_ID,
       tier: "review",
     });
   }
@@ -558,7 +548,7 @@ const orientationLock: Rule = {
   meta: {
     family: "page",
     help: "people with a mounted device cannot turn it. content must work in portrait and landscape.",
-    id: "orientation-lock",
+    id: RULE_ID,
     label: "orientation",
     level: "aa",
     source: "WCAG 2.2",

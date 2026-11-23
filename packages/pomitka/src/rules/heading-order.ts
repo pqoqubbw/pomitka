@@ -1,6 +1,7 @@
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isRendered, textOf } from "../core/dom";
-import { attrOf, closestOf } from "../core/el";
+import { closestOf } from "../core/el";
+import { MAX_TAG_LEVEL, levelOf } from "../core/heading";
 import type {
   Evidence,
   Finding,
@@ -17,25 +18,7 @@ const SELECTOR = 'h1, h2, h3, h4, h5, h6, [role~="heading" i], [aria-level]';
 const DIALOGS =
   'dialog, [role="dialog" i], [role="alertdialog" i], [aria-modal="true" i]';
 
-const TAG_LEVEL = /^h(?<level>[1-6])$/u;
-
-const LEVEL = /^[1-9]\d*$/u;
-
-const DEFAULT_LEVEL = 2;
-
 const PAGE = Symbol("page");
-
-const levelOf = (el: Element): number => {
-  const aria = attrOf(el, "aria-level")?.trim() ?? "";
-
-  if (LEVEL.test(aria)) {
-    return Number(aria);
-  }
-
-  const tag = TAG_LEVEL.exec(el.localName);
-
-  return tag?.groups ? Number(tag.groups.level) : DEFAULT_LEVEL;
-};
 
 const counts = (el: Element, ctx: RuleContext): boolean =>
   roleOf(el) === "heading" &&
@@ -81,10 +64,14 @@ const headline = (issue: Issue): string =>
 const value = (issue: Issue): string =>
   `h${String(issue.data?.from)} → h${String(issue.data?.to)}`;
 
-const fix = (issue: Issue): Fix => ({
-  code: `<h${Number(issue.data?.from) + 1}>`,
-  text: "use the next level down for a subsection, and change the size with css instead of the level",
-});
+const fix = (issue: Issue): Fix => {
+  const next = Number(issue.data?.from) + 1;
+
+  return {
+    code: next > MAX_TAG_LEVEL ? `aria-level="${next}"` : `<h${next}>`,
+    text: "use the next level down for a subsection, and change the size with css instead of the level",
+  };
+};
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",

@@ -11,6 +11,7 @@ import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isInert, isInvisible } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
+import { tokensOf } from "../core/ids";
 import { leadingNumber } from "../core/number";
 import type {
   Evidence,
@@ -400,10 +401,7 @@ const showsLabel = (el: Element): boolean => {
 };
 
 const hasVisibleLabel = (el: Field, ctx: RuleContext): boolean => {
-  const labelled = (attrOf(el, "aria-labelledby") ?? "")
-    .trim()
-    .split(/\s+/u)
-    .filter((id) => id !== "")
+  const labelled = tokensOf(el, "aria-labelledby")
     .map((id) => ctx.byId(el, id))
     .filter((node): node is Element => node !== null && node !== el);
 

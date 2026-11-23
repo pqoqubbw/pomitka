@@ -452,6 +452,15 @@ const hasSvgName = (el: Element): boolean =>
     (child) => tagOf(child) === "title" && filledText(child.textContent ?? null)
   );
 
+const ROLE_SPLIT = /\s+/u;
+
+const roleTokens = (el: Element): string[] =>
+  (attrOf(el, "role") ?? "")
+    .trim()
+    .toLowerCase()
+    .split(ROLE_SPLIT)
+    .filter((part) => part !== "");
+
 const declaredRole = (el: Element): string | null => {
   const raw = attrOf(el, "role");
 
@@ -459,7 +468,7 @@ const declaredRole = (el: Element): string | null => {
     return null;
   }
 
-  for (const part of raw.trim().toLowerCase().split(/\s+/u)) {
+  for (const part of raw.trim().toLowerCase().split(ROLE_SPLIT)) {
     if (isValidRole(part) && (!NAMED_ROLES.has(part) || hasNameOrTitle(el))) {
       return part;
     }
@@ -800,6 +809,7 @@ export {
   ROLE_ATTRS_1_2,
   TAG_ROLES,
   declaredRole,
+  roleTokens,
   explicitRole,
   implicitRole,
   isEditable,

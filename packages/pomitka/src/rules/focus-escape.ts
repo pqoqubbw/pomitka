@@ -1,43 +1,17 @@
 import { DOC } from "../core/doc";
-import { describe, isInvisible, isRendered } from "../core/dom";
-import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { describe, isInvisible } from "../core/dom";
+import { closestOf, parentOf } from "../core/el";
+import { FOCUS_GUARDS } from "../core/focus-guards";
+import { tokensOf } from "../core/ids";
+import { isModal } from "../core/modal";
 import { nextFrame, wait } from "../live/keyboard";
 import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
 
 const RULE_ID = "focus-escape";
-const ROLE_SPLIT = /\s+/u;
-
-const MODAL_ROLES = new Set(["dialog", "alertdialog"]);
-
-const GUARDS =
-  "[data-radix-focus-guard], [data-floating-ui-focus-guard], [data-focus-guard]";
-
 const POPOVER = "[popover]:popover-open";
 
 const FLOATING =
   '[data-radix-popper-content-wrapper], [data-floating-ui-portal], [data-headlessui-portal], [role="listbox"], [role="menu"]';
-
-const safeMatches = (el: Element, selector: string): boolean => {
-  try {
-    return matchesOf(el, selector);
-  } catch {
-    return false;
-  }
-};
-
-const isModal = (el: Element): boolean => {
-  if (!isRendered(el)) {
-    return false;
-  }
-
-  if (el.localName === "dialog") {
-    return safeMatches(el, ":modal");
-  }
-
-  const [role] = (attrOf(el, "role") ?? "").trim().split(ROLE_SPLIT);
-
-  return MODAL_ROLES.has(role ?? "") && attrOf(el, "aria-modal") === "true";
-};
 
 const modalAround = (start: Element): Element | null => {
   for (let node: Element | null = start; node; node = parentOf(node)) {
@@ -49,23 +23,14 @@ const modalAround = (start: Element): Element | null => {
   return null;
 };
 
-const owns = (dialog: Element, active: Element): boolean => {
-  const owners = [
-    dialog,
-    ...dialog.querySelectorAll("[aria-owns], [aria-controls]"),
-  ];
-
-  return owners.some((owner) =>
-    [attrOf(owner, "aria-owns"), attrOf(owner, "aria-controls")]
-      .flatMap((value) => (value ?? "").split(ROLE_SPLIT))
-      .some((id) => {
-        const target =
-          id === "" ? null : DOC.querySelector(document, `#${CSS.escape(id)}`);
-
-        return target !== null && target.contains(active);
-      })
+const owns = (dialog: Element, active: Element, ctx: LiveContext): boolean =>
+  [dialog, ...dialog.querySelectorAll("[aria-owns], [aria-controls]")].some(
+    (owner) =>
+      [
+        ...tokensOf(owner, "aria-owns"),
+        ...tokensOf(owner, "aria-controls"),
+      ].some((id) => ctx.byId(owner, id)?.contains(active) ?? false)
   );
-};
 
 const isSentinel = (el: Element): boolean => {
   const rect = el.getBoundingClientRect();
@@ -90,12 +55,16 @@ const floatingOpen = (): boolean =>
     layer.checkVisibility({ checkVisibilityCSS: true })
   );
 
-const isTolerated = (active: Element, dialog: Element): boolean =>
-  closestOf(active, GUARDS) !== null ||
+const isTolerated = (
+  active: Element,
+  dialog: Element,
+  ctx: LiveContext
+): boolean =>
+  closestOf(active, FOCUS_GUARDS) !== null ||
   active.localName === "iframe" ||
   modalAround(active) !== null ||
   insidePopover(active) ||
-  owns(dialog, active) ||
+  owns(dialog, active, ctx) ||
   isSentinel(active);
 
 const watch = (ctx: LiveContext): (() => void) => {
@@ -141,7 +110,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         return;
       }
 
-      if (isTolerated(active, dialog) || closing(dialog)) {
+      if (isTolerated(active, dialog, ctx) || closing(dialog)) {
         return;
       }
 
@@ -235,4 +204,4 @@ const focusEscape: Rule = {
   watch,
 };
 
-export { focusEscape, isModal, isTolerated };
+export { focusEscape, isTolerated };

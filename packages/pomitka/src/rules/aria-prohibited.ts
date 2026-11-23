@@ -13,6 +13,8 @@ import {
 import { attrOf, parentOf } from "../core/el";
 import type { Finding, Fix, Issue, Rule } from "../types";
 
+const RULE_ID = "aria-prohibited";
+
 const PRESENTATIONAL = new Set(["none", "presentation"]);
 
 const PHRASE_ROLES: ReadonlyMap<string, string> = new Map([
@@ -137,11 +139,11 @@ const labelFinding = (el: Element): Finding | null => {
   };
 
   if (!unnamedLandmark(el)) {
-    return { data, rule: "aria-prohibited", tier: "certain" };
+    return { data, rule: RULE_ID, tier: "certain" };
   }
 
   return accessibleName(el).name === ""
-    ? { data, reason: UNNAMED_REASON, rule: "aria-prohibited", tier: "review" }
+    ? { data, reason: UNNAMED_REASON, rule: RULE_ID, tier: "review" }
     : null;
 };
 
@@ -156,7 +158,7 @@ const roledescriptionFinding = (el: Element): Finding | null => {
   return role === "generic" && (declared === "" || declared === "generic")
     ? {
         data: { attribute: "aria-roledescription", role },
-        rule: "aria-prohibited",
+        rule: RULE_ID,
         tier: "certain",
       }
     : null;
@@ -187,7 +189,7 @@ const brailleFinding = (el: Element): Finding | null => {
     : {
         data: { attribute, role },
         reason: DRAFT_REASON,
-        rule: "aria-prohibited",
+        rule: RULE_ID,
         source: "ARIA 1.3 ED",
         tier: "review",
       };
@@ -223,7 +225,7 @@ const ariaProhibited: Rule = {
       ],
     },
     help: "generic elements cannot be named. move the label to a control or give the element a role.",
-    id: "aria-prohibited",
+    id: RULE_ID,
     label: "label ignored",
     level: "a",
     local: true,

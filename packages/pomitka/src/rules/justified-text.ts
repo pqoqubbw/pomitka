@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import { describe, isInvisible } from "../core/dom";
+import { isElementNode, isTextNode } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "justified-text";
@@ -18,18 +19,16 @@ const BLOCKS = new Set([
   "inline-block",
 ]);
 
-const isText = (node: Node): node is Text => node.nodeType === Node.TEXT_NODE;
-
 const inlineTexts = (el: Element): Text[] => {
   const texts: Text[] = [];
 
   for (const child of el.childNodes) {
-    if (isText(child)) {
+    if (isTextNode(child)) {
       if (child.data.trim() !== "") {
         texts.push(child);
       }
     } else if (
-      child instanceof Element &&
+      isElementNode(child) &&
       INLINE.has(getComputedStyle(child).display)
     ) {
       texts.push(...inlineTexts(child));
