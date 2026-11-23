@@ -13,7 +13,8 @@
     "size": "node scripts/size.ts",
     "oracle": "node scripts/oracle.ts",
     "mutate": "node scripts/mutate.ts",
-    "ledger": "node scripts/ledger.ts"
+    "ledger": "node scripts/ledger.ts",
+    "zip": "pnpm build && node scripts/zip.ts"
   },
   "devDependencies": {
     "@stylistic/eslint-plugin": "5.10.0",

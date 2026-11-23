@@ -13,3 +13,4 @@ coverage
 .visual
 packages/pomitka/README.md
 packages/pomitka/LICENSE
+apps/extension/release
