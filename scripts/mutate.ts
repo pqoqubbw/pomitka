@@ -12,6 +12,8 @@ import { stripTypeScriptTypes } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { ORACLE_FILE, PACKAGE, ROOT, TESTS, escapeRegExp } from "./shared.ts";
+
 type Kind = "flip" | "drop" | "negate" | "guard" | "exclusion";
 
 type Mutation = {
@@ -32,10 +34,7 @@ type Result = Omit<Mutation, "start" | "end" | "replacement"> & {
   files: string[];
 };
 
-const ROOT = path.join(import.meta.dirname, "..");
-const PACKAGE = path.join(ROOT, "packages/pomitka");
 const RULES_DIR = path.join(PACKAGE, "src/rules");
-const TESTS = path.join(PACKAGE, "test");
 const SHARD = (process.env.POMITKA_MUTATE_SHARD ?? "0/1")
   .split("/")
   .map(Number);
@@ -60,8 +59,6 @@ const KIND_ORDER: readonly Kind[] = [
 ];
 const SKIP_FILES = new Set(["index.ts", "cli.ts"]);
 const FOCUS_FILE = /^(?:focus.*|live-2|review)\.browser\.test\.ts$/u;
-const ORACLE_FILE =
-  /^(?:act|act-all-\d+|axe|gds|ibm|wpt|contrast-oracle|non-text-contrast-oracle|colour-oracle)\.browser\.test\.ts$/u;
 const ORACLE_MAPS: readonly [string, string][] = [
   ["act.browser.test.ts", "act/map.json"],
   ["axe.browser.test.ts", "axe-map.json"],
@@ -285,17 +282,14 @@ const ruleIds = (text: string): string[] => {
   return [...ids];
 };
 
-const escape = (value: string): string =>
-  value.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-
 const testsFor = (file: string, ids: readonly string[]): string[] => {
   const base = path.basename(file, ".ts");
   const patterns = [
-    new RegExp(`rules/${escape(base)}"`, "u"),
+    new RegExp(`rules/${escapeRegExp(base)}"`, "u"),
     ...ids.flatMap((id) => [
-      new RegExp(`["\\s]${escape(id)}:(?:certain|review)\\b`, "u"),
+      new RegExp(`["\\s]${escapeRegExp(id)}:(?:certain|review)\\b`, "u"),
       new RegExp(
-        `(?:^\\s+|[{,]\\s*)"?${escape(id)}"?: (?:[A-Z][A-Z0-9_]*\\b|\\[)`,
+        `(?:^\\s+|[{,]\\s*)"?${escapeRegExp(id)}"?: (?:[A-Z][A-Z0-9_]*\\b|\\[)`,
         "mu"
       ),
     ]),

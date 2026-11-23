@@ -6,6 +6,13 @@ import type { Server as NetServer, Socket } from "node:net";
 import nodePath from "node:path";
 
 import {
+  LIVE_WAIT_MS,
+  MAX_ID,
+  MAX_TABS,
+  isLoopbackOrigin,
+} from "../../live/wire";
+import { NOTHING, isRecord, parseJson } from "../util";
+import {
   CLOSE,
   MAX_PAYLOAD,
   PING,
@@ -18,7 +25,7 @@ import {
 } from "./frames";
 import { createHub } from "./hub";
 import type { Hub, Query } from "./hub";
-import { ensureDir, isRecord, readKeys, saveKeys, socketPathOf } from "./keys";
+import { ensureDir, readKeys, saveKeys, socketPathOf } from "./keys";
 import { samePeer } from "./peer";
 
 type ServiceOptions = {
@@ -34,20 +41,11 @@ type Service = {
   socketPath: string;
 };
 
-const DEFAULT_PORT = 7457;
-
-const NOTHING = (): void => undefined;
 const IDLE_MS = 30 * 60 * 1000;
 const SWEEP_MS = 30_000;
-const MAX_TABS = 64;
 const READ_LIMIT = 65_536;
-const DEFAULT_WAIT_MS = 8000;
 const MAX_WAIT_MS = 120_000;
 const FRAME_SLACK = 16;
-const MAX_ID = 64;
-
-const LOOPBACK =
-  /^https?:\/\/(?:localhost|[\w-]+(?:\.[\w-]+)*\.localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/u;
 
 const upgradeOk = (
   request: IncomingMessage,
@@ -55,20 +53,10 @@ const upgradeOk = (
   sockets: number
 ): boolean =>
   request.headers.host === `127.0.0.1:${port}` &&
-  LOOPBACK.test(request.headers.origin ?? "") &&
+  isLoopbackOrigin(request.headers.origin ?? "") &&
   typeof request.headers["sec-websocket-key"] === "string" &&
   request.headers["sec-websocket-version"] === "13" &&
   sockets < MAX_TABS;
-
-const parseJson = (text: string): unknown => {
-  try {
-    const value: unknown = JSON.parse(text);
-
-    return value;
-  } catch {
-    return null;
-  }
-};
 
 const attachTab = (hub: Hub, socket: Socket, origin: string): void => {
   const send = (message: unknown): void => {
@@ -143,7 +131,7 @@ const queryOf = (command: Record<string, unknown>): Query => ({
   timeout:
     typeof command.timeout === "number"
       ? Math.min(Math.max(command.timeout, 0), MAX_WAIT_MS)
-      : DEFAULT_WAIT_MS,
+      : LIVE_WAIT_MS,
   ...(typeof command.tab === "string" ? { tab: command.tab } : {}),
   ...(typeof command.after === "number" ? { after: command.after } : {}),
 });
@@ -197,7 +185,7 @@ const isRelay = (line: string): boolean => {
     isRecord(command) &&
     command.cmd === "relay" &&
     typeof command.origin === "string" &&
-    LOOPBACK.test(command.origin)
+    isLoopbackOrigin(command.origin)
   );
 };
 
@@ -321,7 +309,11 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
   ): Promise<void> => {
     if (
       !upgradeOk(request, port, sockets.size) ||
-      !(await samePeer(socket.remotePort, socket.remoteAddress))
+      !(await samePeer(
+        socket.remotePort,
+        socket.remoteAddress,
+        socket.localPort
+      ))
     ) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
 
@@ -382,6 +374,7 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
 
     let text = "";
     let relay: ((line: string) => void) | null = null;
+    let answered = false;
 
     socket.setEncoding("utf-8");
 
@@ -390,6 +383,10 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
     });
 
     socket.on("data", (chunk: string) => {
+      if (answered) {
+        return;
+      }
+
       text += chunk;
 
       if (text.length > (relay === null ? READ_LIMIT : MAX_PAYLOAD)) {
@@ -410,6 +407,7 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
           relay = openRelay(hub, socket, line);
           life.last = Date.now();
         } else {
+          answered = true;
           answer(socket, line);
 
           return;
@@ -450,4 +448,4 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
   return { close, closed, socketPath };
 };
 
-export { DEFAULT_PORT, startService };
+export { startService };

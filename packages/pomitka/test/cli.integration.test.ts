@@ -641,8 +641,8 @@ describe("pomitka cli on a hostile page", () => {
           flagged: true,
           forged: false,
           names: [
-            ["#named", ["SaveButton"]],
             ["#evil", []],
+            ["#named", ["SaveButton"]],
           ],
           role: true,
         });

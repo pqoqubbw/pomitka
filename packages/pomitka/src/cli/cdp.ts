@@ -1,3 +1,5 @@
+import { isRecord } from "./util";
+
 type Params = Record<string, unknown>;
 
 type Pending = {
@@ -17,13 +19,9 @@ type CdpClient = {
   close: () => void;
 };
 
-const OPEN_TIMEOUT_MS = 10_000;
 const CALL_TIMEOUT_MS = 30_000;
 const LONG_CALL_TIMEOUT_MS = 60_000;
 const OPEN_STATE = 1;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 
 const textOfData = (data: unknown): string => {
   if (typeof data === "string") {
@@ -160,35 +158,5 @@ const createClient = (
   return { close, on, send };
 };
 
-const connect = async (url: string): Promise<CdpClient> => {
-  const socket = new WebSocket(url);
-
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error("timed out connecting to the browser"));
-    }, OPEN_TIMEOUT_MS);
-
-    socket.addEventListener(
-      "open",
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true }
-    );
-
-    socket.addEventListener(
-      "error",
-      () => {
-        clearTimeout(timer);
-        reject(new Error("could not connect to the browser"));
-      },
-      { once: true }
-    );
-  });
-
-  return createClient(socket);
-};
-
 export type { CdpClient, Socket };
-export { connect, createClient, isRecord };
+export { createClient };

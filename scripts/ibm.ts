@@ -1,14 +1,16 @@
-import { execFileSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+
+import { TESTS, commitOf, sourceArg } from "./shared.ts";
 
 type Literal =
   | string
@@ -36,16 +38,10 @@ type Case = {
   results: Expected[];
 };
 
-const [source] = process.argv.slice(2);
-
-if (source === undefined) {
-  throw new Error(
-    "usage: node scripts/ibm.ts <clone of IBMa/equal-access> (writes packages/pomitka/test/ibm)"
-  );
-}
-
-const ROOT = path.resolve(import.meta.dirname, "..");
-const TARGET = path.join(ROOT, "packages", "pomitka", "test", "ibm");
+const source = sourceArg(
+  "node scripts/ibm.ts <clone of IBMa/equal-access> (writes packages/pomitka/test/ibm)"
+);
+const TARGET = path.join(TESTS, "ibm");
 const FROM = path.join(
   source,
   "accessibility-checker-engine",
@@ -365,13 +361,13 @@ const localFiles = (file: string, text: string): string[] =>
         statSync(path.join(FROM, ref)).isFile()
     );
 
-const commit = execFileSync("git", ["-C", source, "rev-parse", "HEAD"], {
-  encoding: "utf-8",
-}).trim();
+const commit = commitOf(source);
 const cases: Case[] = [];
 const dropped: string[] = [];
 const rewritten: string[] = [];
 const copied = new Set<string>();
+
+rmSync(path.join(TARGET, "rules"), { force: true, recursive: true });
 
 for (const file of readdirSync(FROM, { recursive: true })
   .map(String)

@@ -1,8 +1,9 @@
 import { readFileSync, realpathSync } from "node:fs";
 import nodePath from "node:path";
 
-import { isRecord } from "./cdp";
+import { isLoopbackHost } from "../live/wire";
 import { failWith } from "./failure";
+import { isRecord } from "./util";
 
 type Cookie = {
   name: string;
@@ -34,8 +35,6 @@ type AuthInput = {
   env: Readonly<Record<string, string | undefined>>;
 };
 
-const LOOPBACK = /^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/u;
-
 const HEADER_NAME = /^[!#$%&'*+.^_`|~\w-]+$/u;
 
 const FORBIDDEN_HEADERS = new Set([
@@ -62,7 +61,7 @@ const originOf = (value: string): string | null => {
 
 const hostOf = (origin: string): string => new URL(origin).hostname;
 
-const isLoopback = (origin: string): boolean => LOOPBACK.test(hostOf(origin));
+const isLoopback = (origin: string): boolean => isLoopbackHost(hostOf(origin));
 
 const listOf = (value: string | undefined): string[] =>
   (value ?? "").split(/[\s,]+/u).flatMap((item) => {
@@ -232,13 +231,14 @@ const headersOf = (
 
 const authOf = async (input: AuthInput): Promise<Auth | null> => {
   const { env } = input;
+  const listed = new Set(listOf(env.POMITKA_AUTH_ORIGINS));
   const trusted = new Set([
     ...input.trusted.flatMap((value) => {
       const origin = originOf(value);
 
       return origin === null ? [] : [origin];
     }),
-    ...listOf(env.POMITKA_AUTH_ORIGINS),
+    ...listed,
   ]);
   const origins = new Set(
     input.urls.flatMap((url) => {
@@ -250,7 +250,6 @@ const authOf = async (input: AuthInput): Promise<Auth | null> => {
     })
   );
   const wantsState = input.state !== undefined || input.saved !== undefined;
-  const listed = new Set(listOf(env.POMITKA_AUTH_ORIGINS));
   const headers = headersOf(
     env,
     new Set(
@@ -325,5 +324,5 @@ const secretsOf = (auth: Auth | null): string[] =>
         ),
       ].filter((value) => value.length >= 4);
 
-export type { Auth, Cookie, Storage };
-export { authOf, isLoopback, originOf, secretsOf };
+export type { Auth };
+export { authOf, domainMatches, isLoopback, originOf, secretsOf };

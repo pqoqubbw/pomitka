@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import nodePath from "node:path";
 
 import { failWith, messageOf } from "./failure";
+import { isRecord } from "./util";
 
 type Level = "aa" | "aaa";
 
@@ -17,7 +18,9 @@ type Found = { path: string; config: Config; unknown: string[] };
 
 const CONFIG_NAME = "pomitka.config.json";
 
-const KNOWN_KEYS = new Set(["$schema", "all", "base", "level", "routes"]);
+const KEYS = ["base", "routes", "level", "all"] as const;
+
+const KNOWN_KEYS = new Set<string>(["$schema", ...KEYS]);
 
 const PAGE_EXTENSIONS = new Set([
   "asp",
@@ -32,9 +35,6 @@ const PAGE_EXTENSIONS = new Set([
   "xhtml",
   "xml",
 ]);
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const isLevel = (value: unknown): value is Level =>
   value === "aa" || value === "aaa";
@@ -222,4 +222,12 @@ const urlsOf = (positional: string[], config: Config): string[] => {
 };
 
 export type { Found, Level };
-export { CONFIG_NAME, allOf, findConfig, parseConfig, stateRootOf, urlsOf };
+export {
+  CONFIG_NAME,
+  KEYS,
+  allOf,
+  findConfig,
+  parseConfig,
+  stateRootOf,
+  urlsOf,
+};

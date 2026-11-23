@@ -3,6 +3,8 @@ import type { Socket } from "node:net";
 
 import { samePeer } from "./cli/live/peer";
 import { ensureService, reachable } from "./cli/live/reader";
+import { NOTHING, isRecord, parseJson } from "./cli/util";
+import { isLoopbackOrigin, MAX_ID, MAX_TABS } from "./live/wire";
 
 type Client = {
   socket?: unknown;
@@ -20,7 +22,11 @@ type ViteServer = {
           socket: RawSocket,
           request: {
             headers: { origin?: string };
-            socket?: { remoteAddress?: string; remotePort?: number };
+            socket?: {
+              remoteAddress?: string;
+              remotePort?: number;
+              localPort?: number;
+            };
           }
         ) => void
       ): void;
@@ -41,28 +47,9 @@ type Plugin = {
   configureServer: (server: ViteServer) => void;
 };
 
-const LOOPBACK =
-  /^https?:\/\/(?:localhost|[\w-]+(?:\.[\w-]+)*\.localhost|127(?:\.\d{1,3}){3}|\[::1\])(?::\d+)?$/u;
 const RETRY_MS = 5000;
 const START_BACKOFF_MS = 30_000;
 const LOOPBACK_ADDRESS = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
-
-const NOTHING = (): void => undefined;
-const MAX_TABS = 64;
-const MAX_ID = 64;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const parseLine = (line: string): unknown => {
-  try {
-    const value: unknown = JSON.parse(line);
-
-    return value;
-  } catch {
-    return null;
-  }
-};
 
 const portOf = (origin: string): string => {
   try {
@@ -98,7 +85,7 @@ const pomitka = (): Plugin => ({
 
     const allowed = (origin: string | undefined): origin is string =>
       origin !== undefined &&
-      LOOPBACK.test(origin) &&
+      isLoopbackOrigin(origin) &&
       (port === "" || portOf(origin) === port);
 
     const owners = new Map<string, { raw: object; client: Client }>();
@@ -122,7 +109,7 @@ const pomitka = (): Plugin => ({
     };
 
     const deliver = (origin: string, line: string): void => {
-      const value = parseLine(line);
+      const value = parseJson(line);
 
       if (isRecord(value) && typeof value.tabId === "string") {
         sendTo(origin, value.tabId, value);
@@ -238,7 +225,11 @@ const pomitka = (): Plugin => ({
       vetted.set(
         socket,
         LOOPBACK_ADDRESS.has(address)
-          ? samePeer(request.socket?.remotePort, request.socket?.remoteAddress)
+          ? samePeer(
+              request.socket?.remotePort,
+              request.socket?.remoteAddress,
+              request.socket?.localPort
+            )
           : Promise.resolve(false)
       );
 

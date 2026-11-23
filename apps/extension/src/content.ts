@@ -8,7 +8,7 @@ import {
   isTarget,
   isToPage,
 } from "./protocol";
-import type { FromPage, Summary, Target, ToPage } from "./protocol";
+import type { FromPage, Summary, Target } from "./protocol";
 
 type Running = { stop: () => void };
 
@@ -22,28 +22,32 @@ const SCOPE: typeof globalThis & { [KEY]?: Running } = globalThis;
 
 const isTop = window === window.top;
 
-type PageCopy = { id: string | null; label: string };
-
 const MARK = /^(?<id>[\w-]{1,64})@(?<version>\d{1,4}\.\d{1,4}\.\d{1,6})$/u;
 
-const pageCopyOf = (): PageCopy | null => {
+const pageCopyOf = (): string | null => {
   for (const host of document.querySelectorAll("pomitka-root")) {
     const mark = host instanceof HTMLElement ? host.dataset.pomitka : undefined;
 
     if (mark === undefined) {
-      return host.shadowRoot === null
-        ? null
-        : { id: null, label: "an older pomitka" };
+      return host.shadowRoot === null ? null : "an older pomitka";
     }
 
     const parsed = MARK.exec(mark)?.groups;
 
     if (parsed?.id !== undefined && parsed.id !== OWN_ID) {
-      return { id: parsed.id, label: `pomitka ${parsed.version ?? ""}` };
+      return `pomitka ${parsed.version ?? ""}`;
     }
   }
 
   return null;
+};
+
+const urlOf = (src: string): URL | null => {
+  try {
+    return new URL(src, location.href);
+  } catch {
+    return null;
+  }
 };
 
 const foreignFrames = (): number => {
@@ -54,19 +58,14 @@ const foreignFrames = (): number => {
   let count = 0;
 
   for (const frame of document.querySelectorAll("iframe, frame")) {
-    const src = frame.getAttribute("src") ?? "";
+    const url = urlOf(frame.getAttribute("src") ?? "");
 
-    try {
-      const url = new URL(src, location.href);
-
-      if (
-        (url.protocol === "http:" || url.protocol === "https:") &&
-        url.origin !== location.origin
-      ) {
-        count += 1;
-      }
-    } catch {
-      count += 0;
+    if (
+      url !== null &&
+      (url.protocol === "http:" || url.protocol === "https:") &&
+      url.origin !== location.origin
+    ) {
+      count += 1;
     }
   }
 
@@ -91,29 +90,25 @@ const shadowRootOf = (): ((el: Element) => ShadowRoot | null) => {
     : (el) => el.shadowRoot;
 };
 
+const once = async (target: EventTarget, type: string): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    target.addEventListener(
+      type,
+      () => {
+        resolve();
+      },
+      { once: true }
+    );
+  });
+};
+
 const ready = async (): Promise<void> => {
   if (Reflect.get(document, "prerendering") === true) {
-    await new Promise<void>((resolve) => {
-      document.addEventListener(
-        "prerenderingchange",
-        () => {
-          resolve();
-        },
-        { once: true }
-      );
-    });
+    await once(document, "prerenderingchange");
   }
 
   if (document.readyState !== "complete") {
-    await new Promise<void>((resolve) => {
-      window.addEventListener(
-        "load",
-        () => {
-          resolve();
-        },
-        { once: true }
-      );
-    });
+    await once(window, "load");
   }
 
   await new Promise<void>((resolve) => {
@@ -142,7 +137,7 @@ const run = (): Running => {
   let detach: (() => void) | null = null;
   let port: chrome.runtime.Port | null = null;
   let stopped = false;
-  let pageCopy: PageCopy | null = null;
+  let pageCopy: string | null = null;
   let reconnectTimer = 0;
   let hooksOpen = false;
   let last: Summary = {
@@ -168,7 +163,7 @@ const run = (): Running => {
       ...last,
       ...next,
       foreignFrames: foreignFrames(),
-      pageCopy: pageCopy?.label ?? null,
+      pageCopy,
     };
 
     post(last);
@@ -189,7 +184,7 @@ const run = (): Running => {
     }
   };
 
-  const yieldToPage = (copy: PageCopy): void => {
+  const yieldToPage = (copy: string): void => {
     pageCopy = copy;
     detach?.();
     detach = null;
@@ -278,12 +273,10 @@ const run = (): Running => {
       return;
     }
 
-    const command: ToPage = message;
-
-    if (command.type === "stop") {
+    if (message.type === "stop") {
       stop();
     } else {
-      instance?.setLevel(command.level);
+      instance?.setLevel(message.level);
     }
   };
 

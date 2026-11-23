@@ -65,6 +65,7 @@ export default defineConfig({
         "packages/pomitka/src/cli/live/service.ts",
         "packages/pomitka/src/cli/live/hub.ts",
         "packages/pomitka/src/cli/live/peer.ts",
+        "packages/pomitka/src/cli/util.ts",
       ],
       rules: { "eslint/no-await-in-loop": "off", "promise/avoid-new": "off" },
     },
@@ -93,6 +94,10 @@ export default defineConfig({
         "eslint/prefer-destructuring": "off",
         "typescript/no-unsafe-type-assertion": "off",
       },
+    },
+    {
+      files: ["lint/**"],
+      rules: { "typescript/consistent-type-definitions": ["error", "type"] },
     },
     {
       files: ["packages/pomitka/src/cli/live/frames.ts"],

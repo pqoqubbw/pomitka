@@ -5,6 +5,7 @@ import nodePath from "node:path";
 import { CONFIG_NAME, parseConfig } from "./config";
 import type { Level } from "./config";
 import { SHARED_MODE, writeAtomic } from "./state";
+import { isRecord } from "./util";
 
 type Framework = "next" | "vite" | "plain" | "workspace";
 
@@ -13,7 +14,7 @@ type Manager = "pnpm" | "yarn" | "bun" | "npm";
 type Write = {
   path: string;
   content: string;
-  exists: boolean;
+  unchanged: boolean;
   update?: boolean;
 };
 
@@ -23,7 +24,9 @@ type Plan = {
   framework: Framework;
   manager: Manager | null;
   base: string;
+  root: string;
   writes: Write[];
+  skipped: string[];
   install: string[] | null;
   snippet: Snippet;
 };
@@ -56,11 +59,10 @@ const AGENTS_FILE = "AGENTS.md";
 const CLAUDE_FILE = "CLAUDE.md";
 const AGENTS_IMPORT = /^@AGENTS\.md\s*$/mu;
 
-const DEFAULT_PORT: Record<Framework, number> = {
+const DEFAULT_PORT: Record<Exclude<Framework, "workspace">, number> = {
   next: 3000,
   plain: 8080,
   vite: 5173,
-  workspace: 8080,
 };
 
 const PORT_FLAG = /(?:--port|-p)[\s=](?<port>\d+)/u;
@@ -142,9 +144,6 @@ type Package = {
   packageManager?: unknown;
 };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
 const readPackage = (cwd: string): Package | null => {
   try {
     const raw: unknown = JSON.parse(
@@ -206,7 +205,11 @@ const portOf = (
     PORT_ENV.exec(script)?.groups?.port ??
     CONFIG_PORT.exec(vite)?.groups?.port;
 
-  return port === undefined ? DEFAULT_PORT[framework] : Number(port);
+  if (port !== undefined) {
+    return Number(port);
+  }
+
+  return DEFAULT_PORT[framework === "workspace" ? "plain" : framework];
 };
 
 const managerOf = (cwd: string, pkg: Package): Manager => {
@@ -299,11 +302,24 @@ const insideOf = (cwd: string, path: string): string | null => {
   }
 };
 
+const nearestExisting = (path: string): string => {
+  let dir = path;
+
+  while (!existsSync(dir) && nodePath.dirname(dir) !== dir) {
+    dir = nodePath.dirname(dir);
+  }
+
+  return dir;
+};
+
+const parentInside = (cwd: string, path: string): boolean =>
+  insideOf(cwd, nearestExisting(nodePath.dirname(path))) !== null;
+
 const instructionWrite = (cwd: string, file: string): Write | null => {
   const path = nodePath.join(cwd, file);
 
   if (!existsSync(path)) {
-    return { content: withBlock(""), exists: false, path };
+    return { content: withBlock(""), path, unchanged: false };
   }
 
   const real = insideOf(cwd, path);
@@ -315,7 +331,7 @@ const instructionWrite = (cwd: string, file: string): Write | null => {
   const text = readFileSync(real, "utf-8");
   const next = withBlock(text);
 
-  return { content: next, exists: next === text, path: real, update: true };
+  return { content: next, path: real, unchanged: next === text, update: true };
 };
 
 const instructionWrites = (cwd: string): Write[] => {
@@ -340,28 +356,31 @@ const instructionWrites = (cwd: string): Write[] => {
   );
 };
 
-const jsonFileOf = (
-  cwd: string,
-  file: string
-): Record<string, unknown> | null => {
+type JsonFile =
+  | { ok: true; value: Record<string, unknown> }
+  | { ok: false; why: string };
+
+const jsonFileOf = (cwd: string, file: string): JsonFile => {
   const path = nodePath.join(cwd, file);
 
   if (!existsSync(path)) {
-    return {};
+    return { ok: true, value: {} };
   }
 
   const real = insideOf(cwd, path);
 
   if (real === null) {
-    return null;
+    return { ok: false, why: "it links outside the project" };
   }
 
   try {
     const value: unknown = JSON.parse(readFileSync(real, "utf-8"));
 
-    return isRecord(value) ? value : null;
+    return isRecord(value)
+      ? { ok: true, value }
+      : { ok: false, why: "it is not a JSON object" };
   } catch {
-    return null;
+    return { ok: false, why: "it is not valid JSON" };
   }
 };
 
@@ -371,71 +390,53 @@ const listOf = (value: unknown): unknown[] =>
 const mentionsHook = (value: unknown): boolean =>
   JSON.stringify(value ?? null).includes(HOOK_COMMAND);
 
-const claudeHook = (cwd: string): Write | null => {
-  const file = ".claude/settings.json";
-  const current = jsonFileOf(cwd, file);
+const HOOKS = [
+  {
+    entry: { hooks: [{ command: HOOK_COMMAND, type: "command" }] },
+    event: "Stop",
+    file: ".claude/settings.json",
+    head: {},
+  },
+  {
+    entry: { command: HOOK_COMMAND },
+    event: "stop",
+    file: ".cursor/hooks.json",
+    head: { version: 1 },
+  },
+] as const;
 
-  if (current === null) {
-    return null;
+const hookWrite = (
+  cwd: string,
+  hook: (typeof HOOKS)[number]
+): Write | string => {
+  const current = jsonFileOf(cwd, hook.file);
+
+  if (!current.ok) {
+    return `can't add the hook to ${hook.file}: ${current.why}.`;
   }
 
-  const hooks = isRecord(current.hooks) ? current.hooks : {};
-  const exists = mentionsHook(hooks.Stop);
+  const hooks = isRecord(current.value.hooks) ? current.value.hooks : {};
+  const unchanged = mentionsHook(hooks[hook.event]);
   const next = {
-    ...current,
+    ...hook.head,
+    ...current.value,
     hooks: {
       ...hooks,
-      Stop: [
-        ...listOf(hooks.Stop),
-        ...(exists
-          ? []
-          : [{ hooks: [{ command: HOOK_COMMAND, type: "command" }] }]),
+      [hook.event]: [
+        ...listOf(hooks[hook.event]),
+        ...(unchanged ? [] : [hook.entry]),
       ],
     },
   };
+  const path = nodePath.join(cwd, hook.file);
 
   return {
     content: `${JSON.stringify(next, null, 2)}\n`,
-    exists,
-    path: nodePath.join(cwd, file),
-    update: existsSync(nodePath.join(cwd, file)),
+    path,
+    unchanged,
+    update: existsSync(path),
   };
 };
-
-const cursorHook = (cwd: string): Write | null => {
-  const file = ".cursor/hooks.json";
-  const current = jsonFileOf(cwd, file);
-
-  if (current === null) {
-    return null;
-  }
-
-  const hooks = isRecord(current.hooks) ? current.hooks : {};
-  const exists = mentionsHook(hooks.stop);
-  const next = {
-    version: 1,
-    ...current,
-    hooks: {
-      ...hooks,
-      stop: [
-        ...listOf(hooks.stop),
-        ...(exists ? [] : [{ command: HOOK_COMMAND }]),
-      ],
-    },
-  };
-
-  return {
-    content: `${JSON.stringify(next, null, 2)}\n`,
-    exists,
-    path: nodePath.join(cwd, file),
-    update: existsSync(nodePath.join(cwd, file)),
-  };
-};
-
-const hookWrites = (cwd: string): Write[] =>
-  [claudeHook(cwd), cursorHook(cwd)].filter(
-    (write): write is Write => write !== null
-  );
 
 const configOf = (base: string, level: Level): string =>
   `${JSON.stringify({ base, level, routes: ["/"] }, null, 2)}\n`;
@@ -447,6 +448,26 @@ const planInit = (cwd: string, options: PlanOptions): Plan => {
   const installed = pkg !== null && hasDependency(pkg, "pomitka");
   const manager = pkg === null ? null : managerOf(cwd, pkg);
   const config = nodePath.join(cwd, CONFIG_NAME);
+  const hooks =
+    options.hook === true ? HOOKS.map((hook) => hookWrite(cwd, hook)) : [];
+  const skipped = hooks.filter((hook) => typeof hook === "string");
+  const writes: Write[] = [
+    {
+      content: configOf(base, options.level),
+      path: config,
+      unchanged: existsSync(config),
+    },
+    ...SKILL_PATHS.map((file) => {
+      const path = nodePath.join(cwd, file);
+
+      return { content: options.skill, path, unchanged: existsSync(path) };
+    }),
+    ...instructionWrites(cwd),
+    ...hooks.filter((hook) => typeof hook !== "string"),
+  ];
+  const outside = writes.filter(
+    (write) => !write.unchanged && !parentInside(cwd, write.path)
+  );
 
   return {
     base,
@@ -456,21 +477,16 @@ const planInit = (cwd: string, options: PlanOptions): Plan => {
         ? addOf(manager, options.version ?? "")
         : null,
     manager,
-    snippet: snippetOf(cwd, framework),
-    writes: [
-      {
-        content: configOf(base, options.level),
-        exists: existsSync(config),
-        path: config,
-      },
-      ...SKILL_PATHS.map((file) => {
-        const path = nodePath.join(cwd, file);
-
-        return { content: options.skill, exists: existsSync(path), path };
-      }),
-      ...instructionWrites(cwd),
-      ...(options.hook === true ? hookWrites(cwd) : []),
+    root: cwd,
+    skipped: [
+      ...skipped,
+      ...outside.map(
+        (write) =>
+          `can't write ${nodePath.relative(cwd, write.path)}: its folder links outside the project.`
+      ),
     ],
+    snippet: snippetOf(cwd, framework),
+    writes: writes.filter((write) => !outside.includes(write)),
   };
 };
 
@@ -516,7 +532,7 @@ const notesOf = (plan: Plan): string[] => {
 };
 
 const writeLine = (write: Write, file: string): string => {
-  if (write.exists) {
+  if (write.unchanged) {
     return `  keep    ${file} (already there)`;
   }
 
@@ -550,13 +566,13 @@ const formatResult = (
   glyphs: { ok: string; color: (text: string) => string }
 ): string => {
   const done = plan.writes
-    .filter((write) => !write.exists)
+    .filter((write) => !write.unchanged)
     .map(
       (write) =>
         `${glyphs.color(glyphs.ok)} ${write.update === true ? "updated" : "created"} ${nodePath.relative(cwd, write.path)}`
     );
   const kept = plan.writes
-    .filter((write) => write.exists)
+    .filter((write) => write.unchanged)
     .map((write) => `  kept ${nodePath.relative(cwd, write.path)}`);
   const installed =
     plan.install === null || plan.manager === null
@@ -574,7 +590,7 @@ const formatResult = (
 const keptLevel = (plan: Plan): Level | null => {
   const config = plan.writes.find((write) => write.path.endsWith(CONFIG_NAME));
 
-  if (config === undefined || !config.exists) {
+  if (config === undefined || !config.unchanged) {
     return null;
   }
 
@@ -587,7 +603,7 @@ const keptLevel = (plan: Plan): Level | null => {
 
 const writeFiles = (plan: Plan): void => {
   for (const write of plan.writes) {
-    if (!write.exists) {
+    if (!write.unchanged && parentInside(plan.root, write.path)) {
       mkdirSync(nodePath.dirname(write.path), { recursive: true });
       writeAtomic(write.path, write.content, SHARED_MODE);
     }

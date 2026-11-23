@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -9,6 +8,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import path from "node:path";
+
+import { TESTS, commitOf, sourceArg } from "./shared.ts";
 
 type Check =
   | { kind: "label" | "role"; selector: string }
@@ -25,16 +26,10 @@ type Page = {
   roles: number;
 };
 
-const [source] = process.argv.slice(2);
-
-if (source === undefined) {
-  throw new Error(
-    "usage: node scripts/wpt.ts <path to a clone of web-platform-tests/wpt>"
-  );
-}
-
-const ROOT = path.resolve(import.meta.dirname, "..");
-const TARGET = path.join(ROOT, "packages", "pomitka", "test", "wpt");
+const source = sourceArg(
+  "node scripts/wpt.ts <path to a clone of web-platform-tests/wpt>"
+);
+const TARGET = path.join(TESTS, "wpt");
 const FOLDERS = [
   "accname",
   "core-aam",
@@ -288,9 +283,7 @@ writeFileSync(
   `${JSON.stringify(pages, null, 2)}\n`
 );
 
-const commit = execFileSync("git", ["-C", source, "rev-parse", "HEAD"], {
-  encoding: "utf-8",
-}).trim();
+const commit = commitOf(source);
 const labels = pages.reduce((sum, page) => sum + page.labels, 0);
 const roles = pages.reduce((sum, page) => sum + page.roles, 0);
 

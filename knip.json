@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "ignoreDependencies": ["@stylistic/eslint-plugin"],
+  "workspaces": {
+    ".": {
+      "entry": ["scripts/*.ts", "lint/*.mjs", "lint/*.d.mts"]
+    },
+    "packages/pomitka": {
+      "entry": ["test/**/*.ts"],
+      "ignore": ["test/{act,axe,gds,ibm,wpt}/**"]
+    },
+    "apps/*": {}
+  }
+}

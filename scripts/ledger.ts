@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { PACKAGE, ROOT, TESTS, escapeRegExp } from "./shared.ts";
+
 type Counts = Record<string, number>;
 
 type Entry = {
@@ -17,18 +19,12 @@ type Entry = {
 
 type MutationResult = { rules: string[]; status: string };
 
-const ROOT = path.join(import.meta.dirname, "..");
-const PACKAGE = path.join(ROOT, "packages/pomitka");
-const TESTS = path.join(PACKAGE, "test");
 const REPORTS = path.join(ROOT, ".vitest");
 const OUT = path.join(TESTS, "ledger.json");
 const ENGINE = process.env.POMITKA_LEDGER_ENGINE ?? "chromium";
 
 const read = (file: string): unknown =>
   existsSync(file) ? JSON.parse(readFileSync(file, "utf-8")) : null;
-
-const escape = (value: string): string =>
-  value.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 const rules = (): Map<string, boolean> => {
   const found = new Map<string, boolean>();
@@ -88,14 +84,15 @@ const fixtures = (ids: readonly string[]): Map<string, Entry["fixtures"]> => {
       }
 
       const pattern = new RegExp(
-        `(?<![\\w-])${escape(id)}:(?:certain|review)\\b`,
+        `(?<![\\w-])${escapeRegExp(id)}:(?:certain|review)\\b`,
         "gu"
       );
       const hits = text.match(pattern)?.length ?? 0;
 
       if (name.startsWith("invariance")) {
         entry.invariance +=
-          text.match(new RegExp(`name: "${escape(id)}:`, "gu"))?.length ?? 0;
+          text.match(new RegExp(`name: "${escapeRegExp(id)}:`, "gu"))?.length ??
+          0;
 
         continue;
       }
@@ -104,7 +101,7 @@ const fixtures = (ids: readonly string[]): Map<string, Entry["fixtures"]> => {
 
       for (const match of text.matchAll(
         new RegExp(
-          `(?:^\\s+|[{,]\\s*)"?${escape(id)}"?: (?<table>[A-Z][A-Z0-9_]*\\b|\\[[^\\]]*\\])`,
+          `(?:^\\s+|[{,]\\s*)"?${escapeRegExp(id)}"?: (?<table>[A-Z][A-Z0-9_]*\\b|\\[[^\\]]*\\])`,
           "gmu"
         )
       )) {

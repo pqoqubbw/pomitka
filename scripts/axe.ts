@@ -9,6 +9,8 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { TESTS, sourceArg } from "./shared.ts";
+
 type Expectations = {
   rule?: string;
   description?: string;
@@ -17,14 +19,8 @@ type Expectations = {
   incomplete?: unknown[];
 };
 
-const [source] = process.argv.slice(2);
-
-if (source === undefined) {
-  throw new Error("usage: node scripts/axe.ts <clone of dequelabs/axe-core>");
-}
-
-const ROOT = path.resolve(import.meta.dirname, "..");
-const TARGET = path.join(ROOT, "packages", "pomitka", "test", "axe");
+const source = sourceArg("node scripts/axe.ts <clone of dequelabs/axe-core>");
+const TARGET = path.join(TESTS, "axe");
 const FROM = path.join(source, "test", "integration", "rules");
 const HEADER = `The files in this folder are copied from axe-core
 (https://github.com/dequelabs/axe-core, test/integration/rules).

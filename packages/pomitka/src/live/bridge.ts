@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import type { Instance } from "../instance";
 import { hotChannel } from "./hot";
 import type { Hot } from "./hot";
+import { LIVE_PORT, isLoopbackHost } from "./wire";
 
 type BridgeOptions = { port?: number };
 
@@ -9,14 +10,11 @@ type Pairing = { kid: string; key: string };
 
 type Link = { pairing: Pairing | null; nonce: string; authed: boolean };
 
-const PORT = 7457;
 const STORE_KEY = "pomitka:live";
 const TAB_KEY = "pomitka:tab";
 const MISS_KEY = "pomitka:live-miss";
 const MISS_MS = 30_000;
 const HOT_WAIT_MS = 1500;
-const LOOPBACK_HOST =
-  /^(?:localhost|[\w-]+(?:\.[\w-]+)*\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/u;
 const AWAY_STEPS_S = [3, 6, 10, 15, 20, 25, 30, 40, 50, 60, 75, 90, 105, 120];
 const NONCE_BYTES = 16;
 const HEX = 16;
@@ -163,7 +161,7 @@ const connectBridge = (
   options: BridgeOptions = {}
 ): (() => void) => {
   if (
-    !LOOPBACK_HOST.test(location.hostname) ||
+    !isLoopbackHost(location.hostname) ||
     !globalThis.isSecureContext ||
     crypto.subtle === undefined ||
     typeof WebSocket === "undefined"
@@ -171,7 +169,7 @@ const connectBridge = (
     return NOTHING;
   }
 
-  const port = options.port ?? PORT;
+  const port = options.port ?? LIVE_PORT;
   const tabId = tabIdOf();
   const loadId = randomHex(NONCE_BYTES);
   const state: {

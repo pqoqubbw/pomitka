@@ -7,13 +7,11 @@ import type { Format } from "./mode";
 
 type Scheme = "light" | "dark";
 
-type Shared = {
+type Listing = { all: boolean; limit: number };
+
+type Shared = Listing & {
   level?: Level;
   wcag?: WcagVersion;
-  json: boolean;
-  format?: Format;
-  all: boolean;
-  limit: number;
   scheme?: Scheme;
   storageState?: string;
 };
@@ -34,7 +32,7 @@ type Parsed =
   | { kind: "hook" }
   | { kind: "login"; url?: string }
   | { kind: "logout" }
-  | ({ kind: "now"; after?: number; timeout?: number; tab?: string } & Shared)
+  | ({ kind: "now"; after?: number; timeout?: number; tab?: string } & Listing)
   | { kind: "live"; stop: boolean };
 
 type Globals = {
@@ -148,8 +146,6 @@ const setValue = (
     options.wcag = value === "2.1" ? "2.1" : "2.2";
   } else if (name === "--scheme" && (value === "light" || value === "dark")) {
     options.scheme = value;
-  } else if (name === "--format" && isFormat(value)) {
-    options.format = value;
   } else if (LIVE_VALUES.has(name)) {
     return setLive(name, value, options);
   } else if (name === "--storage-state") {
@@ -160,7 +156,7 @@ const setValue = (
     }
 
     options.limit = Number(value);
-  } else {
+  } else if (name === "--against") {
     options.against = value;
   }
 
@@ -168,9 +164,7 @@ const setValue = (
 };
 
 const setBoolean = (name: string, options: Options): void => {
-  if (name === "--json") {
-    options.json = true;
-  } else if (name === "--all") {
+  if (name === "--all") {
     options.all = true;
   } else if (name === "--yes") {
     options.yes = true;
@@ -196,7 +190,6 @@ const readOptions = (
     all: false,
     hook: false,
     install: true,
-    json: false,
     limit: 0,
     stop: false,
     urls: [],
@@ -245,11 +238,9 @@ const readOptions = (
 
 const sharedOf = (options: Options): Shared => ({
   all: options.all,
-  json: options.json,
   limit: options.limit,
   ...(options.level === undefined ? {} : { level: options.level }),
   ...(options.wcag === undefined ? {} : { wcag: options.wcag }),
-  ...(options.format === undefined ? {} : { format: options.format }),
   ...(options.scheme === undefined ? {} : { scheme: options.scheme }),
   ...(options.storageState === undefined
     ? {}
@@ -276,8 +267,9 @@ const commandResult = (
     return name === "live"
       ? { kind: "live", stop: options.stop }
       : {
+          all: options.all,
           kind: "now",
-          ...sharedOf(options),
+          limit: options.limit,
           ...(options.after === undefined ? {} : { after: options.after }),
           ...(options.timeout === undefined
             ? {}

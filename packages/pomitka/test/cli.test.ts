@@ -2,6 +2,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -15,7 +16,7 @@ import { parseArgs } from "../src/cli/args";
 import { authOf } from "../src/cli/auth";
 import { createClient } from "../src/cli/cdp";
 import type { Socket } from "../src/cli/cdp";
-import { findBinary, flagsFor, majorOf } from "../src/cli/chrome";
+import { findBinary, flagsFor, majorOf, profileBase } from "../src/cli/chrome";
 import type { Locate, Platform } from "../src/cli/chrome";
 import {
   allOf,
@@ -144,7 +145,6 @@ describe(parseArgs, () => {
       ])
     ).toStrictEqual({
       all: true,
-      json: true,
       kind: "check",
       level: "aaa",
       limit: 0,
@@ -165,7 +165,6 @@ describe(parseArgs, () => {
     expect(parseArgs(["check", "x", "-v"])).toStrictEqual({ kind: "version" });
 
     expect(parseArgs(["verify", "--json", "--limit", "3"])).toMatchObject({
-      json: true,
       kind: "verify",
       limit: 3,
     });
@@ -290,6 +289,14 @@ describe(modeOf, () => {
         (agent) => modeWith({ env: { npm_config_user_agent: agent } }).runner
       )
     ).toStrictEqual(["pnpm dlx", "yarn dlx", "bunx", "npx", "npx"]);
+  });
+
+  it("reads CI=0 and CI=false as not in ci", () => {
+    expect(
+      ["1", "true", "0", "false", undefined].map(
+        (value) => modeWith({ env: { CI: value } }).ci
+      )
+    ).toStrictEqual([true, true, false, false, false]);
   });
 });
 
@@ -674,6 +681,31 @@ describe(checkJson, () => {
     });
   });
 
+  it("sorts issues the same way with and without --limit", () => {
+    const runs = [
+      runOf([
+        issueOf({ id: "r", rule: "name", tier: "review" }),
+        issueOf({ id: "b", rule: "name" }),
+        issueOf({ id: "a", rule: "contrast" }),
+      ]),
+    ];
+    const meta = {
+      exit: 1,
+      level: "aa",
+      scheme: "light",
+      version: "0.0.0",
+    } as const;
+    const idsOf = (limit: number): string[] =>
+      checkJson(runs, [], { ...meta, limit }).reports[0]?.issues.map(
+        (issue) => issue.id
+      ) ?? [];
+
+    expect([idsOf(0), idsOf(2)]).toStrictEqual([
+      ["a", "b", "r"],
+      ["a", "b"],
+    ]);
+  });
+
   it("adds per-criterion coverage for the cli rule set", () => {
     const doc = checkJson(
       [
@@ -990,7 +1022,7 @@ describe("init agent instructions", () => {
       once.includes("keep this") && once.includes("and this"),
       once.includes("old"),
       once.split("<!-- pomitka:start -->").length,
-      again.writes.find((write) => write.path.endsWith("AGENTS.md"))?.exists,
+      again.writes.find((write) => write.path.endsWith("AGENTS.md"))?.unchanged,
     ]).toStrictEqual([true, false, 2, true]);
   });
 
@@ -1073,6 +1105,40 @@ describe("init --hook", () => {
         hooks: { stop: [{ command: "npx --no-install pomitka hook" }] },
         version: 1,
       },
+    ]);
+  });
+
+  it("never writes through a folder that links outside the project", () => {
+    const dir = projectOf({ "index.html": "" });
+    const away = mkdtempSync(path.join(tmpdir(), "pomitka-away-"));
+
+    symlinkSync(away, path.join(dir, ".claude"));
+
+    const plan = planInit(dir, { ...INIT, hook: true, install: false });
+
+    writeFiles(plan);
+
+    expect([
+      readdirSync(away),
+      plan.skipped.toSorted(),
+      read(dir, ".agents/skills/pomitka/SKILL.md"),
+    ]).toStrictEqual([
+      [],
+      [
+        "can't write .claude/settings.json: its folder links outside the project.",
+        "can't write .claude/skills/pomitka/SKILL.md: its folder links outside the project.",
+      ],
+      "# skill\n",
+    ]);
+  });
+
+  it("warns when the settings file is not valid JSON", () => {
+    const dir = projectOf({ ".claude/settings.json": "{ nope" });
+    const plan = planInit(dir, { ...INIT, hook: true, install: false });
+
+    expect([plan.skipped, read(dir, ".claude/settings.json")]).toStrictEqual([
+      ["can't add the hook to .claude/settings.json: it is not valid JSON."],
+      "{ nope",
     ]);
   });
 
@@ -1187,6 +1253,23 @@ describe(findBinary, () => {
         ])
       )
     ).toBe(fresh);
+  });
+});
+
+describe(profileBase, () => {
+  it("keeps snap profiles in their own folder of the cache root", () => {
+    const cache = mkdtempSync(path.join(tmpdir(), "pomitka-cache-"));
+
+    vi.stubEnv("POMITKA_CACHE_DIR", cache);
+
+    try {
+      expect([
+        profileBase("/snap/bin/chromium"),
+        profileBase("/usr/bin/chromium"),
+      ]).toStrictEqual([path.join(cache, "profiles"), tmpdir()]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

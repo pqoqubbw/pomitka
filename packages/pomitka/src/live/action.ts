@@ -277,6 +277,9 @@ const navigationOf = (win: Window): Navigation | null => {
     : null;
 };
 
+const isPageOwnOf = (el: Element, isOwn: (el: Element) => boolean): boolean =>
+  closestOf(el, FOREIGN) === null && !isOwn(el);
+
 const createHub = (win: Window): Hub => {
   const doc = win.document;
   const watchers = new Set<ActionWatcher>();
@@ -286,18 +289,19 @@ const createHub = (win: Window): Hub => {
   };
   let count = 0;
 
-  const isForeign = (el: Element): boolean =>
-    closestOf(el, FOREIGN) === null &&
-    ![...watchers].some((watcher) => watcher.isOwn(el));
+  const isPageOwn = (el: Element): boolean =>
+    isPageOwnOf(el, (own) =>
+      [...watchers].some((watcher) => watcher.isOwn(own))
+    );
 
   const net = (open: Open, records: readonly MutationRecord[]): Action => {
     const found = collect(records);
 
     return {
       added: [...found.added].filter(
-        (el) => el.isConnected && isForeign(el) && !insideAny(el, found.added)
+        (el) => el.isConnected && isPageOwn(el) && !insideAny(el, found.added)
       ),
-      attributes: netAttributes(found.attributes, isForeign),
+      attributes: netAttributes(found.attributes, isPageOwn),
       cause: open.cause,
       changes: open.changes,
       events: open.events,
@@ -307,12 +311,12 @@ const createHub = (win: Window): Hub => {
       noisy: open.noisy || found.hot,
       removed: new Map(
         [...found.removed].filter(
-          ([el, from]) => !el.isConnected && isForeign(el) && isForeign(from)
+          ([el, from]) => !el.isConnected && isPageOwn(el) && isPageOwn(from)
         )
       ),
       routed: open.routed || win.location.href !== open.href,
       started: open.started,
-      texts: [...found.texts].filter((el) => el.isConnected && isForeign(el)),
+      texts: [...found.texts].filter((el) => el.isConnected && isPageOwn(el)),
       times: open.times,
     };
   };
@@ -424,7 +428,7 @@ const createHub = (win: Window): Hub => {
 
     const target = eventTarget(event);
 
-    if (target && !isForeign(target)) {
+    if (target && !isPageOwn(target)) {
       return;
     }
 
@@ -486,9 +490,6 @@ const fetchedSince = (since: number): boolean =>
     .getEntriesByType("resource")
     .some((entry) => entry.startTime >= since);
 
-const outsideOf = (el: Element, isOwn: (el: Element) => boolean): boolean =>
-  closestOf(el, FOREIGN) === null && !isOwn(el);
-
 const stillFor = async (
   win: Window,
   ms: number,
@@ -512,12 +513,12 @@ const stillFor = async (
 
       resolve(
         !found.hot &&
-          !live.some((el) => el.isConnected && outsideOf(el, isOwn)) &&
+          !live.some((el) => el.isConnected && isPageOwnOf(el, isOwn)) &&
           ![...found.removed.keys()].some(
-            (el) => !el.isConnected && outsideOf(el, isOwn)
+            (el) => !el.isConnected && isPageOwnOf(el, isOwn)
           ) &&
-          netAttributes(found.attributes, (el) => outsideOf(el, isOwn)).size ===
-            0 &&
+          netAttributes(found.attributes, (el) => isPageOwnOf(el, isOwn))
+            .size === 0 &&
           !fetchedSince(since)
       );
     }, ms);
@@ -545,5 +546,5 @@ const onAction = (win: Window, watcher: ActionWatcher): (() => void) => {
   };
 };
 
-export type { Action, ActionCause, ActionStart, ActionWatcher };
+export type { Action, ActionStart };
 export { deepActive, navigationOf, onAction, stillFor };

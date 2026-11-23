@@ -9,16 +9,12 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-const [source] = process.argv.slice(2);
+import { TESTS, sourceArg } from "./shared.ts";
 
-if (source === undefined) {
-  throw new Error(
-    "usage: node scripts/gds.ts <clone of alphagov/accessibility-tool-audit>"
-  );
-}
-
-const ROOT = path.resolve(import.meta.dirname, "..");
-const TARGET = path.join(ROOT, "packages", "pomitka", "test", "gds");
+const source = sourceArg(
+  "node scripts/gds.ts <clone of alphagov/accessibility-tool-audit>"
+);
+const TARGET = path.join(TESTS, "gds");
 const COPIED = [
   "LICENSE",
   "tests.json",

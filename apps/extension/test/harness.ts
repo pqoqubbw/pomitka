@@ -8,6 +8,7 @@ import { chromium } from "playwright";
 
 import { launchBrowser } from "../../../packages/pomitka/src/cli/chrome";
 import type { Browser } from "../../../packages/pomitka/src/cli/chrome";
+import { isRecord } from "../src/protocol";
 
 type Pages = Record<string, string>;
 
@@ -42,9 +43,6 @@ const IIFE = fileURLToPath(
   new URL("../../../packages/pomitka/dist/pomitka.iife.js", import.meta.url)
 );
 const STEP_MS = 100;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null;
 
 const sleep = async (ms: number): Promise<void> => {
   await new Promise<void>((resolve) => {
@@ -357,5 +355,5 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
   };
 };
 
-export type { Harness, Tab };
-export { sleep, startHarness };
+export type { Harness };
+export { startHarness };

@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import nodePath from "node:path";
 
-import type { IssueJson, Report } from "../report/json";
+import { LIVE_PORT } from "../live/wire";
+import type { Report } from "../report/json";
 import { globalsOf, parseArgs } from "./args";
 import type { Parsed, Scheme } from "./args";
 import { authOf, isLoopback, originOf, secretsOf } from "./auth";
@@ -9,7 +10,14 @@ import type { Auth } from "./auth";
 import type { CdpClient } from "./cdp";
 import { INSTALL_COMMAND, isNotFound, launchBrowser } from "./chrome";
 import type { Browser } from "./chrome";
-import { CONFIG_NAME, allOf, findConfig, stateRootOf, urlsOf } from "./config";
+import {
+  CONFIG_NAME,
+  KEYS,
+  allOf,
+  findConfig,
+  stateRootOf,
+  urlsOf,
+} from "./config";
 import type { Found } from "./config";
 import type { Scope } from "./coverage";
 import {
@@ -50,10 +58,10 @@ import {
   planInit,
   writeFiles,
 } from "./init";
-import type { Found as LiveFound } from "./live/hub";
 import { liveDir, socketPathOf } from "./live/keys";
 import { ask, ensureService, reachable } from "./live/reader";
-import { DEFAULT_PORT, startService } from "./live/service";
+import { startService } from "./live/service";
+import { diffLine, liveRun, otherTabs, tabLine } from "./live/view";
 import {
   captureSession,
   keysPathOf,
@@ -70,6 +78,7 @@ import type { Output } from "./output";
 import { auditAll, isReport } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
 import { STATE_DIR, readState, trackedState, writeState } from "./state";
+import { LAST_FILE } from "./util";
 
 type Check = Extract<Parsed, { kind: "check" }>;
 
@@ -85,14 +94,22 @@ type Init = Extract<Parsed, { kind: "init" }>;
 
 type Context = { argv: readonly string[]; cwd: string; output: Output };
 
-const LAST_FILE = ".pomitka/last.json";
+type Settled = {
+  runs: readonly Run[];
+  raw: readonly Report[];
+  carried: readonly Entry[];
+  diff: ReturnType<typeof guardDiff>;
+  checked: ReadonlySet<string>;
+  incomplete: boolean;
+  certain: number;
+};
+
 const WEB_URL = /^https?:\/\//iu;
 const HIDDEN_FILE = ".pomitka/hidden.json";
 const PACKAGE_URL = new URL("../package.json", import.meta.url);
 const SKILL_URL = new URL("../skills/pomitka/SKILL.md", import.meta.url);
 const STILL_MS = 15_000;
 const TYPICAL_SECONDS = 10;
-const KNOWN_KEYS = "base, routes, level, all";
 
 const state: {
   browser: Browser | null;
@@ -186,17 +203,13 @@ const noBrowser = (runner: string): Failure => ({
   reason: "no_browser",
 });
 
-const withBrowser = async <T>(
+const startBrowser = async (
   output: Output,
-  work: (cdp: CdpClient) => Promise<T>,
-  auth: Auth | null = null
-): Promise<T> => {
+  options: { headed?: boolean; sandboxed: boolean }
+): Promise<Browser> => {
   output.progress(`starting chrome${output.glyphs.more}`);
 
-  const launching = launchBrowser({
-    sandboxed: auth !== null,
-    warn: output.warn,
-  });
+  const launching = launchBrowser({ ...options, warn: output.warn });
 
   state.launching = launching;
 
@@ -210,8 +223,18 @@ const withBrowser = async <T>(
 
   output.debug(`chrome ${state.browser.version} at ${state.browser.binary}`);
 
+  return state.browser;
+};
+
+const withBrowser = async <T>(
+  output: Output,
+  work: (cdp: CdpClient) => Promise<T>,
+  auth: Auth | null = null
+): Promise<T> => {
+  const browser = await startBrowser(output, { sandboxed: auth !== null });
+
   try {
-    return await work(state.browser.cdp);
+    return await work(browser.cdp);
   } finally {
     shutdown();
     output.stop();
@@ -305,8 +328,8 @@ const playwrightState = (root: string): string | null => {
   return null;
 };
 
-const readStdin = async (): Promise<string> => {
-  if (process.stdin.isTTY) {
+const readStdin = async (piped: boolean): Promise<string> => {
+  if (!piped) {
     throw failWith({
       details: ["pipe it in: node login.mjs | pomitka check --storage-state -"],
       headline: "can't read a storage state from a terminal.",
@@ -333,13 +356,13 @@ const sessionOf = async (
   root: string
 ): Promise<Auth | null> => {
   const saved =
-    input.state === undefined && process.env.CI === undefined
+    input.state === undefined && !output.mode.ci
       ? readSaved(root, process.env)
       : null;
   const auth = await authOf({
     env: process.env,
     root,
-    stdin: readStdin,
+    stdin: async () => await readStdin(output.mode.piped),
     trusted: input.trusted,
     urls: input.urls,
     ...(input.state === undefined ? {} : { state: input.state }),
@@ -414,6 +437,41 @@ const nextAfter = (
     output.next(`${runner} pomitka ${command}`);
   }
 };
+
+const settle = (root: string, done: Settled): number => {
+  const { runs } = done;
+
+  writeJson(root, LAST_FILE, lastOf(runs, done.raw));
+
+  writeHidden(
+    root,
+    nextCarried(done.carried, done.diff, done.checked, done.incomplete)
+  );
+
+  return exitCodeOf({
+    certain: done.certain,
+    failed: runs.filter(
+      (run) => run.error !== undefined && run.error.reason !== "auth_required"
+    ).length,
+    hidden: done.diff.hidden.length,
+    incomplete: done.incomplete,
+    signIn: runs.filter((run) => run.error?.reason === "auth_required").length,
+  });
+};
+
+const metaOf = (
+  exit: number,
+  scope: Scope,
+  scheme: Scheme,
+  limit: number
+): Meta => ({
+  coverage: scope,
+  exit,
+  level: scope.level,
+  limit,
+  scheme,
+  version: versionOf(),
+});
 
 const runCheck = async (
   parsed: Check,
@@ -499,26 +557,16 @@ const runCheck = async (
     ok
   );
 
-  writeJson(root, LAST_FILE, lastOf(runs, raw));
-  writeHidden(root, nextCarried(carried, diff, checked, incomplete));
-
-  const exit = exitCodeOf({
+  const exit = settle(root, {
+    carried,
     certain: certainOf(reports),
-    failed: runs.filter(
-      (run) => run.error !== undefined && run.error.reason !== "auth_required"
-    ).length,
-    hidden: diff.hidden.length,
+    checked,
+    diff,
     incomplete,
-    signIn: runs.filter((run) => run.error?.reason === "auth_required").length,
+    raw,
+    runs,
   });
-  const meta: Meta = {
-    coverage: scope,
-    exit,
-    level,
-    limit: parsed.limit,
-    scheme,
-    version: versionOf(),
-  };
+  const meta = metaOf(exit, scope, scheme, parsed.limit);
 
   render(output, {
     github: () => githubRun(runs, diff.hidden, view),
@@ -668,26 +716,16 @@ const runVerify = async (
   );
   const incomplete = runs.some((run) => statusOf(run) === "incomplete");
 
-  writeJson(root, LAST_FILE, lastOf(runs, raw));
-  writeHidden(root, nextCarried(carried, diff, checked, incomplete));
-
-  const exit = exitCodeOf({
+  const exit = settle(root, {
+    carried,
     certain: certainOf(okOf(pair.second)),
-    failed: runs.filter(
-      (run) => run.error !== undefined && run.error.reason !== "auth_required"
-    ).length,
-    hidden: diff.hidden.length,
+    checked,
+    diff,
     incomplete,
-    signIn: runs.filter((run) => run.error?.reason === "auth_required").length,
+    raw,
+    runs,
   });
-  const meta: Meta = {
-    coverage: scope,
-    exit,
-    level,
-    limit: parsed.limit,
-    scheme,
-    version: versionOf(),
-  };
+  const meta = metaOf(exit, scope, scheme, parsed.limit);
 
   render(output, {
     github: () => githubDiff(diff, runs, view),
@@ -722,6 +760,10 @@ const runInit = async (parsed: Init, context: Context): Promise<number> => {
   }
 
   output.note(`${formatPlan(plan, cwd)}\n`);
+
+  for (const skipped of plan.skipped) {
+    output.warn(skipped);
+  }
 
   if (!parsed.yes) {
     if (!mode.interactive) {
@@ -801,7 +843,7 @@ const runLogin = async (
   const { runner } = output.mode;
   const { env } = process;
 
-  if (env.CI !== undefined) {
+  if (output.mode.ci) {
     throw failWith({
       details: ["pass a session with --storage-state instead"],
       headline: "can't open a sign-in window in ci.",
@@ -842,17 +884,8 @@ const runLogin = async (
     );
   }
 
-  output.progress(`starting chrome${output.glyphs.more}`);
+  const browser = await startBrowser(output, { headed: true, sandboxed: true });
 
-  const browser = await launchBrowser({
-    headed: true,
-    sandboxed: true,
-    warn: output.warn,
-  }).catch((error: unknown) => {
-    throw isNotFound(error) ? failWith(noBrowser(runner)) : error;
-  });
-
-  state.browser = browser;
   output.stop();
   output.note(`sign in at ${url} in the chrome window, then close the tab.`);
 
@@ -886,128 +919,12 @@ const AFTER_WAIT_S = 20;
 const livePort = (): number => {
   const raw = Number(process.env.POMITKA_LIVE_PORT ?? "");
 
-  return Number.isInteger(raw) && raw > 0 && raw < 65_536 ? raw : DEFAULT_PORT;
-};
-
-const textField = (value: unknown): string =>
-  typeof value === "string" ? value : "";
-
-const numberField = (value: unknown): number =>
-  typeof value === "number" && Number.isFinite(value) ? value : 0;
-
-const issueOf = (issue: Record<string, unknown>): IssueJson => {
-  const { fix, rect } = issue;
-  const box = typeof rect === "object" && rect !== null ? rect : {};
-
-  return {
-    component: Array.isArray(issue.component)
-      ? issue.component.filter(
-          (name): name is string => typeof name === "string"
-        )
-      : [],
-    data: {},
-    element: textField(issue.element),
-    fix: {
-      text:
-        typeof fix === "object" && fix !== null && "text" in fix
-          ? textField(fix.text)
-          : "",
-    },
-    headline: textField(issue.headline),
-    id: textField(issue.id),
-    level: issue.level === "a" || issue.level === "aaa" ? issue.level : "aa",
-    markup: textField(issue.markup),
-    rect: {
-      height: numberField("height" in box ? box.height : 0),
-      width: numberField("width" in box ? box.width : 0),
-      x: numberField("x" in box ? box.x : 0),
-      y: numberField("y" in box ? box.y : 0),
-    },
-    rule: textField(issue.rule),
-    selector: textField(issue.selector),
-    text: textField(issue.text),
-    tier: issue.tier === "certain" ? "certain" : "review",
-    wcag: textField(issue.wcag),
-  };
-};
-
-const liveRun = (found: LiveFound): Run => ({
-  complete: true,
-  report: {
-    at: new Date(Date.now() - found.tab.ageMs).toISOString(),
-    colorScheme: "light",
-    counts: found.counts,
-    issues: found.issues.map((issue) => issueOf(issue)),
-    level: found.level === "aaa" ? "aaa" : "aa",
-    schema: "pomitka/1",
-    stats: { checked: 0, checking: false, ms: 0, passes: 0 },
-    unchecked: 0,
-    url: found.tab.url,
-    version: versionOf(),
-    viewport: { height: 0, width: 0 },
-  },
-  seconds: 0,
-  url: found.tab.url,
-});
-
-const tabLine = (found: LiveFound): string => {
-  const age = Math.round(found.tab.ageMs / 1000);
-  let where = "in the background";
-
-  if (found.tab.focused) {
-    where = "focused";
-  } else if (found.tab.visible) {
-    where = "visible";
-  }
-
-  return `tab ${found.tab.url}, ${where}, checked ${age} s ago, rev ${found.rev}`;
-};
-
-const diffLine = (found: LiveFound): string | null => {
-  if (found.reloaded === true) {
-    return "the tab reloaded, so this is a fresh check.";
-  }
-
-  if (found.diff === undefined) {
-    return null;
-  }
-
-  const { added, fixed, still } = found.diff;
-
-  return `fixed ${fixed.length}, new ${added.length}, still ${still.length}`;
-};
-
-const otherTabs = (answer: unknown, origins: readonly string[]): string[] => {
-  if (
-    origins.length === 0 ||
-    typeof answer !== "object" ||
-    answer === null ||
-    !("tabs" in answer) ||
-    !Array.isArray(answer.tabs)
-  ) {
-    return [];
-  }
-
-  const urls = answer.tabs.flatMap((tab: unknown) =>
-    typeof tab === "object" &&
-    tab !== null &&
-    "url" in tab &&
-    typeof tab.url === "string"
-      ? [tab.url]
-      : []
-  );
-
-  return urls.length === 0
-    ? []
-    : [
-        `open tabs are on ${urls.slice(0, 3).join(", ")}, not on this project's ${origins.join(", ")}`,
-      ];
+  return Number.isInteger(raw) && raw > 0 && raw < 65_536 ? raw : LIVE_PORT;
 };
 
 const runNow = async (
   parsed: Now,
   found: Found | null,
-  root: string,
   context: Context
 ): Promise<number> => {
   const { output } = context;
@@ -1072,7 +989,7 @@ const runNow = async (
     );
   }
 
-  const run = liveRun(answer);
+  const run = liveRun(answer, versionOf());
   const view = viewOf(output, { all: parsed.all, limit: parsed.limit }, [
     run.url,
   ]);
@@ -1185,7 +1102,7 @@ const hookReason = (certain: number, runner: string): string =>
   `pomitka: the last check still has ${certain} certain accessibility ${certain === 1 ? "issue" : "issues"}. fix ${certain === 1 ? "it" : "them"} in the source, then run ${runner} pomitka verify.`;
 
 const runHook = async (root: string, output: Output): Promise<number> => {
-  const input = process.stdin.isTTY ? "" : await readStdin().catch(() => "");
+  const input = output.mode.piped ? await readStdin(true).catch(() => "") : "";
   let event: Record<string, unknown> = {};
 
   try {
@@ -1270,7 +1187,7 @@ const main = async (context: Context): Promise<number> => {
 
   for (const key of found?.unknown ?? []) {
     output.warn(
-      `${nodePath.relative(cwd, found?.path ?? "") || CONFIG_NAME} has an unknown key ${key}. known keys: ${KNOWN_KEYS}.`
+      `${nodePath.relative(cwd, found?.path ?? "") || CONFIG_NAME} has an unknown key ${key}. known keys: ${KEYS.join(", ")}.`
     );
   }
 
@@ -1289,7 +1206,7 @@ const main = async (context: Context): Promise<number> => {
   }
 
   if (parsed.kind === "now") {
-    return await runNow(parsed, found, root, context);
+    return await runNow(parsed, found, context);
   }
 
   return parsed.kind === "verify"

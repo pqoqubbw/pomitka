@@ -2,8 +2,10 @@ import { spawn } from "node:child_process";
 import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
 
+import { LIVE_WAIT_MS } from "../../live/wire";
+import { isRecord, parseJson, sleep } from "../util";
 import type { Answer } from "./hub";
-import { isRecord, liveDir, socketPathOf } from "./keys";
+import { liveDir, socketPathOf } from "./keys";
 
 type Command = {
   cmd: "now" | "wait" | "stop";
@@ -19,23 +21,13 @@ const ANSWER_SLACK_MS = 5000;
 
 const CLI_PATH = fileURLToPath(new URL("cli.js", import.meta.url));
 
-const sleep = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 const isAnswer = (value: unknown): value is Answer =>
   isRecord(value) && typeof value.ok === "boolean";
 
 const answerOf = (text: string): Answer | { ok: true } | null => {
-  try {
-    const value: unknown = JSON.parse(text);
+  const value = parseJson(text);
 
-    return isAnswer(value) ? value : null;
-  } catch {
-    return null;
-  }
+  return isAnswer(value) ? value : null;
 };
 
 const ask = async (
@@ -50,7 +42,7 @@ const ask = async (
         socket.destroy();
         resolve(null);
       },
-      (command.timeout ?? 8000) + ANSWER_SLACK_MS
+      (command.timeout ?? LIVE_WAIT_MS) + ANSWER_SLACK_MS
     );
 
     socket.setEncoding("utf-8");

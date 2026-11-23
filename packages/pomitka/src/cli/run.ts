@@ -4,9 +4,9 @@ import type { WcagVersion } from "../core/wcag";
 import type { Hiding, Probe as GuardProbe } from "../report/guard";
 import { hash } from "../report/json";
 import type { IssueJson, Report } from "../report/json";
+import { SCHEMA } from "../version";
 import type { Scheme } from "./args";
 import type { Auth } from "./auth";
-import { isRecord } from "./cdp";
 import type { CdpClient } from "./cdp";
 import { cleanDeep, cleanText } from "./clean";
 import type { Level } from "./config";
@@ -14,6 +14,7 @@ import { failWith, failureOf, messageOf } from "./failure";
 import type { Failure } from "./failure";
 import { signInOf } from "./signin";
 import type { SignIn } from "./signin";
+import { NOTHING, emptyReport, isRecord, sleep, textOf } from "./util";
 
 type Session = { cdp: CdpClient; sessionId: string; label: string };
 
@@ -54,6 +55,12 @@ const OVERLAY_DELAY_MS = 400;
 const SIGN_IN_DWELL_MS = 2000;
 const MAX_FRAMES = 20;
 const SCAN_BUDGET_MS = 45_000;
+const SCROLL_STEPS = 20;
+const SETTLE_STEP_MS = 10_000;
+const SCROLL_PAUSE_MS = 60;
+const FINAL_SETTLE_MS = 1000;
+const RESIZE_PAUSE_MS = 400;
+const RESIZE_SETTLE_MS = 5000;
 const VIEWPORT = { height: 800, width: 1280 };
 const NARROW = { height: 256, width: 320 };
 const REFLOW_RULE = "reflow";
@@ -110,9 +117,9 @@ const scanScript = (frame: boolean): string => `(async () => {
     return null;
   }
 
-  const MAX = 20;
+  const MAX = ${SCROLL_STEPS};
   const BUDGET = ${SCAN_BUDGET_MS};
-  const STEP = 10000;
+  const STEP = ${SETTLE_STEP_MS};
   const started = performance.now();
   const left = () => Math.max(0, BUDGET - (performance.now() - started));
   const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -131,13 +138,13 @@ const scanScript = (frame: boolean): string => `(async () => {
     }
 
     scrollTo(0, next);
-    await pause(60);
+    await pause(${SCROLL_PAUSE_MS});
   }
 
   scrollTo(0, 0);
-  await pause(60);
+  await pause(${SCROLL_PAUSE_MS});
 
-  const settled = await lens.settled(Math.max(1000, Math.min(STEP, left())));
+  const settled = await lens.settled(Math.max(${FINAL_SETTLE_MS}, Math.min(STEP, left())));
   const flush = globalThis[Symbol.for("pomitka.cli")]?.flush;
 
   if (!settled && flush) {
@@ -157,8 +164,8 @@ const resizedScript = (rule: string): string => `(async () => {
     return [];
   }
 
-  await new Promise((done) => setTimeout(done, 400));
-  await lens.settled(5000);
+  await new Promise((done) => setTimeout(done, ${RESIZE_PAUSE_MS}));
+  await lens.settled(${RESIZE_SETTLE_MS});
 
   return lens.report().issues.filter((issue) => issue.rule === ${JSON.stringify(rule)});
 })()`;
@@ -176,8 +183,6 @@ const isHiding = (value: unknown): value is Hiding =>
 
 const ignore = (error: unknown): unknown => error;
 
-const NOTHING = (): void => undefined;
-
 const originOfUrl = (url: string): string => {
   try {
     return new URL(url).origin;
@@ -186,18 +191,12 @@ const originOfUrl = (url: string): string => {
   }
 };
 
-const sleep = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 const isCount = (value: unknown): boolean =>
   typeof value === "number" && Number.isInteger(value) && value >= 0;
 
 const isReport = (value: unknown): value is Report =>
   isRecord(value) &&
-  value.schema === "pomitka/1" &&
+  value.schema === SCHEMA &&
   typeof value.url === "string" &&
   Array.isArray(value.issues) &&
   isRecord(value.counts) &&
@@ -221,7 +220,7 @@ const scriptOf = (level: Level, wcag: WcagVersion = "2.2"): Scripts => {
   } catch {
     throw failWith({
       details: [
-        "dist/pomitka.iife.js is missing",
+        "dist/pomitka.cli.iife.js or dist/pomitka.chain.iife.js is missing",
         "reinstall pomitka, or run the build in a checkout",
       ],
       headline: "failed to load the pomitka page script.",
@@ -262,10 +261,7 @@ const cleanChain = (value: unknown): string[] =>
 
 const thrownText = (details: Record<string, unknown>): string => {
   const { exception, text } = details;
-  const description =
-    isRecord(exception) && typeof exception.description === "string"
-      ? exception.description
-      : "";
+  const description = textOf(exception, "description");
 
   return cleanText(
     (description || (typeof text === "string" ? text : "")).split("\n")[0] ??
@@ -408,16 +404,10 @@ const navigate = async (
     for (;;) {
       const loaded = watch.arm();
       const response = await cdp.send("Page.navigate", { url }, sessionId);
-      const errorText =
-        isRecord(response) && typeof response.errorText === "string"
-          ? response.errorText
-          : "";
+      const errorText = textOf(response, "errorText");
 
       if (errorText === "") {
-        const frameId =
-          isRecord(response) && typeof response.frameId === "string"
-            ? response.frameId
-            : "";
+        const frameId = textOf(response, "frameId");
 
         await waitUpTo(loaded, LOAD_TIMEOUT_MS);
 
@@ -778,7 +768,7 @@ const finalUrlOf = async (session: Session): Promise<string> => {
 
   const entry: unknown = history.entries[history.currentIndex];
 
-  return isRecord(entry) && typeof entry.url === "string" ? entry.url : "";
+  return textOf(entry, "url");
 };
 
 const placeOf = (requested: string, final: string): string => {
@@ -866,18 +856,12 @@ const openSession = async (
     url: "about:blank",
     ...(browserContextId === undefined ? {} : { browserContextId }),
   });
-  const id =
-    isRecord(created) && typeof created.targetId === "string"
-      ? created.targetId
-      : "";
+  const id = textOf(created, "targetId");
   const attached = await cdp.send("Target.attachToTarget", {
     flatten: true,
     targetId: id,
   });
-  const sessionId =
-    isRecord(attached) && typeof attached.sessionId === "string"
-      ? attached.sessionId
-      : "";
+  const sessionId = textOf(attached, "sessionId");
 
   if (id === "" || sessionId === "") {
     throw failWith({
@@ -889,19 +873,13 @@ const openSession = async (
   return { cdp, id, label, sessionId };
 };
 
-const shellOf = (url: string, level: Level, scheme: Scheme): Report => ({
-  at: new Date().toISOString(),
-  colorScheme: scheme,
-  counts: { certain: 0, review: 0 },
-  issues: [],
-  level,
-  schema: "pomitka/1",
-  stats: { checked: 0, checking: false, ms: 0, passes: 0 },
-  unchecked: 0,
-  url,
-  version: "",
-  viewport: VIEWPORT,
-});
+const shellOf = (url: string, level: Level, scheme: Scheme): Report =>
+  emptyReport(url, {
+    at: new Date().toISOString(),
+    colorScheme: scheme,
+    level,
+    viewport: VIEWPORT,
+  });
 
 const failureFor = (label: string, error: unknown): Failure => {
   const known = failureOf(error);
@@ -966,8 +944,7 @@ const sendHeaders = async (
     }
 
     const { request, requestId } = params;
-    const url =
-      isRecord(request) && typeof request.url === "string" ? request.url : "";
+    const url = textOf(request, "url");
     const origin = originOfUrl(url);
 
     const extra = auth.headers.get(origin);
@@ -1096,7 +1073,7 @@ const auditUrl = async (
 ): Promise<Run> => {
   const script = scripts.page;
   const label = options.label(url);
-  const phase = options.phase ?? ignore;
+  const phase = options.phase ?? NOTHING;
   const probes = options.probes?.get(url) ?? [];
   const session = await openSession(cdp, label, browserContextId);
   const { sessionId } = session;
@@ -1239,10 +1216,7 @@ const auditUrl = async (
 
 const openContext = async (cdp: CdpClient, auth: Auth): Promise<string> => {
   const created = await cdp.send("Target.createBrowserContext", {});
-  const id =
-    isRecord(created) && typeof created.browserContextId === "string"
-      ? created.browserContextId
-      : "";
+  const id = textOf(created, "browserContextId");
 
   if (id === "") {
     throw failWith({
@@ -1266,9 +1240,10 @@ const auditEach = async (
   urls: readonly string[],
   scripts: Scripts,
   options: AuditOptions,
-  runs: Run[],
   browserContextId: string | undefined
-): Promise<void> => {
+): Promise<Run[]> => {
+  const runs: Run[] = [];
+
   for (const url of urls) {
     options.phase?.("loading", url);
 
@@ -1286,6 +1261,8 @@ const auditEach = async (
 
     options.phase?.("done", url);
   }
+
+  return runs;
 };
 
 const auditAll = async (
@@ -1298,13 +1275,12 @@ const auditAll = async (
     ...base,
     page: `${storageScript(options.auth)}${base.page}`,
   };
-  const runs: Run[] = [];
   const browserContextId = options.auth
     ? await openContext(cdp, options.auth)
     : undefined;
 
   try {
-    await auditEach(cdp, urls, scripts, options, runs, browserContextId);
+    return await auditEach(cdp, urls, scripts, options, browserContextId);
   } finally {
     if (browserContextId !== undefined) {
       await cdp
@@ -1312,8 +1288,6 @@ const auditAll = async (
         .catch(ignore);
     }
   }
-
-  return runs;
 };
 
 export type { AuditOptions, Phase, Run };

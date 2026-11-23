@@ -9,11 +9,11 @@ import {
 import { homedir } from "node:os";
 import nodePath from "node:path";
 
-import { originOf } from "./auth";
-import { isRecord } from "./cdp";
+import { domainMatches, originOf } from "./auth";
 import type { CdpClient } from "./cdp";
 import { failWith } from "./failure";
 import { writeAtomic } from "./state";
+import { DIR_MODE, isRecord, sleep, textOf } from "./util";
 
 type Captured = {
   cookies: unknown[];
@@ -26,7 +26,6 @@ type Captured = {
 const POLL_MS = 1000;
 const LOGIN_TIMEOUT_MS = 600_000;
 const MAX_MISSES = 3;
-const DIR_MODE = 0o700;
 const HASH_LENGTH = 16;
 
 const cacheRoot = (
@@ -169,20 +168,18 @@ const removeSaved = (
   return true;
 };
 
-const sleep = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
+const cookiesFor = (origin: string, value: unknown): unknown[] | null => {
+  const host = new URL(origin).hostname;
+  const list = isRecord(value) ? value.cookies : null;
 
-const hostMatches = (host: string, domain: unknown): boolean => {
-  if (typeof domain !== "string") {
-    return false;
-  }
-
-  const bare = domain.replace(/^\./u, "").toLowerCase();
-
-  return host === bare || host.endsWith(`.${bare}`);
+  return Array.isArray(list)
+    ? list.filter(
+        (cookie: unknown) =>
+          isRecord(cookie) &&
+          typeof cookie.domain === "string" &&
+          domainMatches(host, cookie.domain)
+      )
+    : null;
 };
 
 const snapshot = async (
@@ -191,7 +188,6 @@ const snapshot = async (
   sessionId: string,
   origin: string
 ): Promise<Captured | null> => {
-  const host = new URL(origin).hostname;
   const cookies = await cdp
     .send("Storage.getCookies", { browserContextId: contextId })
     .catch(() => null);
@@ -206,7 +202,9 @@ const snapshot = async (
     )
     .catch(() => null);
 
-  if (!isRecord(cookies) || !Array.isArray(cookies.cookies)) {
+  const kept = cookiesFor(origin, cookies);
+
+  if (kept === null) {
     return null;
   }
 
@@ -223,9 +221,7 @@ const snapshot = async (
     : null;
 
   return {
-    cookies: cookies.cookies.filter(
-      (cookie: unknown) => isRecord(cookie) && hostMatches(host, cookie.domain)
-    ),
+    cookies: kept,
     origins: items === null ? [] : [{ localStorage: items, origin }],
   };
 };
@@ -244,26 +240,17 @@ const captureSession = async (
   }
 
   const created = await cdp.send("Target.createBrowserContext", {});
-  const contextId =
-    isRecord(created) && typeof created.browserContextId === "string"
-      ? created.browserContextId
-      : "";
+  const contextId = textOf(created, "browserContextId");
   const target = await cdp.send("Target.createTarget", {
     browserContextId: contextId,
     url,
   });
-  const targetId =
-    isRecord(target) && typeof target.targetId === "string"
-      ? target.targetId
-      : "";
+  const targetId = textOf(target, "targetId");
   const attached = await cdp.send("Target.attachToTarget", {
     flatten: true,
     targetId,
   });
-  const sessionId =
-    isRecord(attached) && typeof attached.sessionId === "string"
-      ? attached.sessionId
-      : "";
+  const sessionId = textOf(attached, "sessionId");
   let last: Captured = { cookies: [], origins: [] };
   const tab = { open: true };
   const off = cdp.on("Target.detachedFromTarget", (params) => {
@@ -297,7 +284,6 @@ const captureSession = async (
     off();
   }
 
-  const host = new URL(origin).hostname;
   const final = await cdp
     .send("Storage.getCookies", { browserContextId: contextId })
     .catch(() => null);
@@ -306,18 +292,13 @@ const captureSession = async (
     .send("Target.disposeBrowserContext", { browserContextId: contextId })
     .catch(() => null);
 
-  return isRecord(final) && Array.isArray(final.cookies)
-    ? {
-        ...last,
-        cookies: final.cookies.filter(
-          (cookie: unknown) =>
-            isRecord(cookie) && hostMatches(host, cookie.domain)
-        ),
-      }
-    : last;
+  const kept = cookiesFor(origin, final);
+
+  return kept === null ? last : { ...last, cookies: kept };
 };
 
 export {
+  cacheRoot,
   captureSession,
   keysPathOf,
   readSaved,

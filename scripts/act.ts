@@ -11,6 +11,8 @@ import {
 } from "node:fs";
 import path from "node:path";
 
+import { TESTS } from "./shared.ts";
+
 type Testcase = {
   ruleId: string;
   ruleName: string;
@@ -81,8 +83,7 @@ const shrink = (file: string): void => {
   rmSync(temporary);
 };
 
-const ROOT = path.resolve(import.meta.dirname, "..");
-const ACT = path.join(ROOT, "packages", "pomitka", "test", "act");
+const ACT = path.join(TESTS, "act");
 const ASSET_REF = /\/test-assets\/[^"')\s]+/gu;
 const EXAMPLE =
   /^#### (?<kind>Passed|Failed|Inapplicable) Example (?<number>\d+)\s*$[\s\S]*?^```(?<language>\w*)\n(?<code>[\s\S]*?)\n```/gmu;

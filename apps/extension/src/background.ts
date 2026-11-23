@@ -5,6 +5,7 @@ type Frames = Map<chrome.runtime.Port, Summary>;
 
 const TABS = new Map<number, Frames>();
 const GENERATIONS = new Map<number, number>();
+const CLICKS = new Map<number, Promise<void>>();
 
 const generationOf = (tabId: number): number => GENERATIONS.get(tabId) ?? 0;
 
@@ -55,10 +56,16 @@ const countText = (count: number): string =>
 const plural = (count: number, word: string): string =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
 
+const totalsOf = (
+  frames: readonly Summary[]
+): { certain: number; review: number; checking: boolean } => ({
+  certain: frames.reduce((sum, frame) => sum + frame.certain, 0),
+  checking: frames.length === 0 || frames.some((frame) => frame.checking),
+  review: frames.reduce((sum, frame) => sum + frame.review, 0),
+});
+
 const titleOf = (frames: readonly Summary[], level: Target): string => {
-  const certain = frames.reduce((sum, frame) => sum + frame.certain, 0);
-  const review = frames.reduce((sum, frame) => sum + frame.review, 0);
-  const checking = frames.some((frame) => frame.checking);
+  const { certain, review, checking } = totalsOf(frames);
   const copy = frames.find((frame) => frame.pageCopy !== null)?.pageCopy;
   const foreign = frames.find((frame) => frame.top)?.foreignFrames ?? 0;
   const lines = [
@@ -101,10 +108,7 @@ const render = async (tabId: number): Promise<void> => {
   }
 
   const frames = [...framesOf(tabId).values()];
-  const certain = frames.reduce((sum, frame) => sum + frame.certain, 0);
-  const review = frames.reduce((sum, frame) => sum + frame.review, 0);
-  const checking =
-    frames.length === 0 || frames.some((frame) => frame.checking);
+  const { certain, review, checking } = totalsOf(frames);
   let text = "0";
 
   if (certain > 0) {
@@ -385,10 +389,16 @@ const onUpdated = async (
   await render(tabId);
 };
 
+const forget = (tabId: number): void => {
+  TABS.delete(tabId);
+  GENERATIONS.delete(tabId);
+  CLICKS.delete(tabId);
+};
+
 const onReplaced = async (added: number, removed: number): Promise<void> => {
   const on = await isOn(removed);
 
-  TABS.delete(removed);
+  forget(removed);
   await setOn(removed, false);
 
   if (on) {
@@ -399,7 +409,7 @@ const onReplaced = async (added: number, removed: number): Promise<void> => {
 };
 
 const onRemoved = async (tabId: number): Promise<void> => {
-  TABS.delete(tabId);
+  forget(tabId);
   await setOn(tabId, false);
 };
 
@@ -441,8 +451,6 @@ const onMenu = async (info: chrome.contextMenus.OnClickData): Promise<void> => {
     void render(tabId);
   }
 };
-
-const CLICKS = new Map<number, Promise<void>>();
 
 const queued = async (tab: chrome.tabs.Tab): Promise<void> => {
   try {

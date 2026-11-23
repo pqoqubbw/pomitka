@@ -174,5 +174,5 @@ const coverageText = (result: CoverageJson): string => {
   return `wcag ${result.wcag} ${result.level}: ${clauses.join(", ")}`;
 };
 
-export type { CoverageJson, CriterionJson, CriterionState, Scope };
+export type { CoverageJson, Scope };
 export { CLI_META, coverageOf, coverageText };

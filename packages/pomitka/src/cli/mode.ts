@@ -2,7 +2,7 @@ type Env = Record<string, string | undefined>;
 
 type Format = "text" | "json" | "github";
 
-type Agent = { name: string; vars: readonly string[]; source: string };
+type Agent = { name: string; vars: readonly string[] };
 
 type ModeInput = {
   env: Env;
@@ -12,6 +12,8 @@ type ModeInput = {
 };
 
 type Mode = {
+  ci: boolean;
+  piped: boolean;
   interactive: boolean;
   animate: boolean;
   format: Format;
@@ -23,34 +25,13 @@ type Mode = {
   debug: boolean;
 };
 
-const STD_ENV = "std-env 4.3.0, src/agents.ts (github.com/unjs/std-env)";
-
 const AGENTS: readonly Agent[] = [
-  { name: "claude code", source: STD_ENV, vars: ["CLAUDECODE", "CLAUDE_CODE"] },
-  { name: "cursor", source: STD_ENV, vars: ["CURSOR_AGENT"] },
-  {
-    name: "codex",
-    source: STD_ENV,
-    vars: ["CODEX_SANDBOX", "CODEX_THREAD_ID"],
-  },
-  { name: "gemini cli", source: STD_ENV, vars: ["GEMINI_CLI"] },
-  { name: "copilot", source: STD_ENV, vars: ["COPILOT_AGENT", "COPILOT_CLI"] },
-  {
-    name: "aider",
-    source: "no documented variable, caught by AI_AGENT or a non-tty stdin",
-    vars: [],
-  },
-  {
-    name: "windsurf",
-    source: "no documented variable, caught by AI_AGENT or a non-tty stdin",
-    vars: [],
-  },
-  {
-    name: "agent",
-    source:
-      "AI_AGENT, the generic marker read by std-env and @vercel/detect-agent",
-    vars: ["AI_AGENT"],
-  },
+  { name: "claude code", vars: ["CLAUDECODE", "CLAUDE_CODE"] },
+  { name: "cursor", vars: ["CURSOR_AGENT"] },
+  { name: "codex", vars: ["CODEX_SANDBOX", "CODEX_THREAD_ID"] },
+  { name: "gemini cli", vars: ["GEMINI_CLI"] },
+  { name: "copilot", vars: ["COPILOT_AGENT", "COPILOT_CLI"] },
+  { name: "agent", vars: ["AI_AGENT"] },
 ];
 
 const RUNNERS: readonly [string, string][] = [
@@ -112,17 +93,15 @@ const modeOf = (input: ModeInput): Mode => {
   const { env, flags, tty } = input;
   const format = formatOf(input);
   const agent = agentOf(env);
+  const ci = isCi(env);
   const interactive =
-    format === "text" &&
-    !isCi(env) &&
-    agent === null &&
-    tty.stdin &&
-    tty.stderr;
+    format === "text" && !ci && agent === null && tty.stdin && tty.stderr;
 
   return {
     agent,
     animate: interactive && env.TERM !== "dumb",
     ascii: asciiOf(env, input.platform),
+    ci,
     color: {
       stderr: colorOf(env, flags.noColor, tty.stderr),
       stdout: colorOf(env, flags.noColor, tty.stdout),
@@ -130,10 +109,11 @@ const modeOf = (input: ModeInput): Mode => {
     debug: flags.debug,
     format,
     interactive,
+    piped: !tty.stdin,
     pretty: tty.stdout,
     runner: runnerOf(env),
   };
 };
 
 export type { Format, Mode, ModeInput };
-export { AGENTS, modeOf };
+export { modeOf };

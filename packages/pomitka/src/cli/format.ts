@@ -1,5 +1,6 @@
 import type { Probe } from "../report/guard";
 import type { IssueJson, Report } from "../report/json";
+import { SCHEMA } from "../version";
 import { UNTRUSTED } from "./clean";
 import { coverageOf, coverageText } from "./coverage";
 import type { CoverageJson, Scope } from "./coverage";
@@ -14,6 +15,7 @@ import type { Failure } from "./failure";
 import type { Glyphs, Paint } from "./output";
 import type { Run } from "./run";
 import type { SignIn } from "./signin";
+import { LAST_FILE, emptyReport } from "./util";
 
 type Entry = { url: string; issue: IssueJson };
 
@@ -118,10 +120,6 @@ type VerifyJson = Head & {
 };
 
 const GAP = "  ";
-
-const LAST_FILE = ".pomitka/last.json";
-
-const SCHEMA = "pomitka/1";
 
 const SOURCE = /^(?<file>.+):(?<line>\d+):(?<col>\d+)$/u;
 
@@ -293,7 +291,7 @@ const summaryText = (
   return `incomplete: ${names} did not settle in ${seconds} s. ${clauses.join(", ")} so far.`;
 };
 
-const urlOrder = (entries: readonly Entry[], urls: readonly string[]) => {
+const urlOrder = (urls: readonly string[]) => {
   const rank = (url: string): number => {
     const index = urls.indexOf(url);
 
@@ -307,7 +305,7 @@ const urlOrder = (entries: readonly Entry[], urls: readonly string[]) => {
 const sortEntries = <T extends Entry>(
   entries: readonly T[],
   urls: readonly string[]
-): T[] => entries.toSorted(urlOrder(entries, urls));
+): T[] => entries.toSorted(urlOrder(urls));
 
 const SECTION_GLYPH: Record<SectionName, keyof Glyphs> = {
   fixed: "ok",
@@ -515,7 +513,7 @@ const reportJson = (run: Run, limit: number): ReportJson => {
 
   return {
     ...run.report,
-    issues: truncated ? issues.slice(0, limit) : run.report.issues,
+    issues: truncated ? issues.slice(0, limit) : issues,
     status: statusOf(run),
     ...(run.error === undefined ? {} : { error: errorJson(run.error) }),
     ...(truncated ? { truncated: true } : {}),
@@ -785,19 +783,19 @@ const guardDiff = (diff: Diff, runs: readonly Run[]): Diff => {
   return next;
 };
 
-const shellOf = (url: string, like: Report | undefined): Report => ({
-  at: like?.at ?? "",
-  colorScheme: like?.colorScheme ?? "light",
-  counts: { certain: 0, review: 0 },
-  issues: [],
-  level: like?.level ?? "aa",
-  schema: SCHEMA,
-  stats: { checked: 0, checking: false, ms: 0, passes: 0 },
-  unchecked: 0,
-  url,
-  version: like?.version ?? "",
-  viewport: like?.viewport ?? { height: 0, width: 0 },
-});
+const shellOf = (url: string, like: Report | undefined): Report =>
+  emptyReport(
+    url,
+    like === undefined
+      ? {}
+      : {
+          at: like.at,
+          colorScheme: like.colorScheme,
+          level: like.level,
+          version: like.version,
+          viewport: like.viewport,
+        }
+  );
 
 const withCarried = (
   before: readonly Report[],

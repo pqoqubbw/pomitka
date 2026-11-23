@@ -15,9 +15,9 @@ import type { Stats } from "node:fs";
 import nodePath from "node:path";
 
 import { failWith } from "./failure";
+import { DIR_MODE } from "./util";
 
 const STATE_DIR = ".pomitka";
-const DIR_MODE = 0o700;
 const FILE_MODE = 0o600;
 const IGNORE_ALL = "*\n";
 const SHARED_MODE = 0o644;

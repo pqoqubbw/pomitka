@@ -107,7 +107,7 @@ const signInOf = (
       : []),
   ];
 
-  return signals.length === 0 ? null : { final, requested, signals };
+  return { final, requested, signals };
 };
 
 export type { SignIn };

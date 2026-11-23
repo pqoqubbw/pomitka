@@ -4,14 +4,11 @@ import { tmpdir, userInfo } from "node:os";
 import nodePath from "node:path";
 
 import { writeAtomic } from "../state";
+import { DIR_MODE, isRecord } from "../util";
 
 type Key = { key: string; origin: string };
 
-const DIR_MODE = 0o700;
 const PIPE_HASH = 12;
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const liveDir = (): string => {
   const own = process.env.POMITKA_LIVE_DIR;
@@ -85,4 +82,4 @@ const saveKeys = (path: string, keys: ReadonlyMap<string, Key>): void => {
 };
 
 export type { Key };
-export { ensureDir, isRecord, liveDir, readKeys, saveKeys, socketPathOf };
+export { ensureDir, liveDir, readKeys, saveKeys, socketPathOf };

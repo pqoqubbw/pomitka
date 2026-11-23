@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createHub, macOf } from "../src/cli/live/hub";
 import type { Hub } from "../src/cli/live/hub";
 import type { Key } from "../src/cli/live/keys";
+import { uidOfClient, uidOfProc } from "../src/cli/live/peer";
 
 const ORIGIN = "http://localhost:3000";
 const NONCE = "a".repeat(32);
@@ -283,5 +284,79 @@ describe("live hub", () => {
     });
 
     expect(results.filter(Boolean)).toHaveLength(31);
+  });
+
+  it("refuses a proof with characters outside hex without throwing", () => {
+    const { hub } = hubOf();
+    const wire: Wire = { sent: [] };
+    const liar = hub.open(ORIGIN, (message) => {
+      wire.sent.push(message);
+    });
+
+    hub.message(liar, { nonce: NONCE, t: "hello" });
+
+    const forged = hub.message(liar, {
+      loadId: "l",
+      mac: "\u00E9".repeat(64),
+      t: "auth",
+      tabId: "t",
+      url: `${ORIGIN}/`,
+    });
+
+    expect(forged).toBeFalsy();
+  });
+});
+
+describe("live peer", () => {
+  const HEADER =
+    "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode";
+
+  it("finds the client end of a loopback connection in /proc", () => {
+    const text = [
+      HEADER,
+      "   0: 0100007F:1D21 0100007F:CC34 01 00000000:00000000 00:00000000 00000000   501        0 1 1",
+      "   1: 0A00000F:CC34 08080808:01BB 01 00000000:00000000 00:00000000 00000000  1001        0 2 1",
+      "   2: 0100007F:CC34 0100007F:0050 01 00000000:00000000 00:00000000 00000000  1002        0 3 1",
+      "   3: 0100007F:CC34 0100007F:1D21 01 00000000:00000000 00:00000000 00000000  1000        0 4 1",
+    ].join("\n");
+
+    expect(uidOfProc(text, 0xcc_34, 7457)).toBe(1000);
+  });
+
+  it("reads loopback ends from /proc/net/tcp6", () => {
+    const text = [
+      HEADER,
+      "   0: 00000000000000000000000001000000:CC34 00000000000000000000000001000000:1D21 01 00000000:00000000 00:00000000 00000000  1000        0 1 1",
+    ].join("\n");
+
+    expect([
+      uidOfProc(text, 0xcc_34, 7457),
+      uidOfProc(text, 0xcc_34, 80),
+    ]).toStrictEqual([1000, null]);
+  });
+
+  it("ignores a connection with the same port on another address", () => {
+    const text = [
+      HEADER,
+      "   0: 0A00000F:CC34 0100007F:1D21 01 00000000:00000000 00:00000000 00000000  1001        0 1 1",
+    ].join("\n");
+
+    expect(uidOfProc(text, 0xcc_34, 7457)).toBeNull();
+  });
+
+  it("matches the client end in lsof output", () => {
+    const text = [
+      "p1",
+      "u501",
+      "n127.0.0.1:7457->127.0.0.1:52276",
+      "p2",
+      "u1000",
+      "n127.0.0.1:52276->127.0.0.1:80",
+      "p3",
+      "u1001",
+      "n127.0.0.1:52276->127.0.0.1:7457",
+    ].join("\n");
+
+    expect(uidOfClient(text, 52_276, "127.0.0.1", 7457)).toBe(1001);
   });
 });

@@ -1,7 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
+import { MAX_ID } from "../../live/wire";
 import { cleanDeep, cleanText } from "../clean";
-import { isRecord } from "./keys";
+import { isRecord } from "../util";
 import type { Key } from "./keys";
 
 type Issue = Record<string, unknown> & { id: string; tier: string };
@@ -92,7 +93,6 @@ const NONCE_BYTES = 16;
 const KEY_BYTES = 32;
 const KID_BYTES = 8;
 const NONCE_MIN = 16;
-const ID_MAX = 64;
 const URL_MAX = 2000;
 const MAX_TABS = 256;
 const MAX_TABS_PER_ORIGIN = 32;
@@ -106,8 +106,11 @@ const hex = (bytes: number): string => randomBytes(bytes).toString("hex");
 const macOf = (key: string, message: string): string =>
   createHmac("sha256", Buffer.from(key, "hex")).update(message).digest("hex");
 
+const MAC = /^[0-9a-f]{64}$/u;
+
 const sameMac = (a: unknown, b: string): boolean =>
   typeof a === "string" &&
+  MAC.test(a) &&
   a.length === b.length &&
   timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
@@ -138,9 +141,8 @@ const pickTab = (
   }
 
   const origins = new Set(query.origins);
-  const preferred =
+  const pool =
     origins.size === 0 ? list : list.filter((tab) => origins.has(tab.origin));
-  const pool = origins.size === 0 ? list : preferred;
 
   return (
     pool.toSorted(
@@ -350,9 +352,9 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
           macOf(key, `tab|${session.nonce}|${session.tabNonce}`)
         )) ||
       typeof message.tabId !== "string" ||
-      message.tabId.length > ID_MAX ||
+      message.tabId.length > MAX_ID ||
       typeof message.loadId !== "string" ||
-      message.loadId.length > ID_MAX ||
+      message.loadId.length > MAX_ID ||
       typeof message.url !== "string"
     ) {
       return false;

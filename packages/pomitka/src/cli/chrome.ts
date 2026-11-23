@@ -14,6 +14,8 @@ import type { Readable, Writable } from "node:stream";
 import { createClient } from "./cdp";
 import type { CdpClient, Socket } from "./cdp";
 import { failWith, failureOf, messageOf } from "./failure";
+import { cacheRoot } from "./login";
+import { DIR_MODE, sleep } from "./util";
 
 type Browser = {
   cdp: CdpClient;
@@ -246,9 +248,9 @@ const flagsFor = (
 
 const profileBase = (binary: string): string => {
   if (binary.startsWith("/snap/")) {
-    const dir = nodePath.join(homedir(), ".cache/pomitka");
+    const dir = nodePath.join(cacheRoot(process.env), "profiles");
 
-    mkdirSync(dir, { recursive: true });
+    mkdirSync(dir, { mode: DIR_MODE, recursive: true });
 
     return dir;
   }
@@ -361,12 +363,6 @@ const removeProfile = (profile: string, warn?: Warn): boolean => {
   }
 };
 
-const sleep = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 const productOf = (value: unknown): string =>
   typeof value === "object" &&
   value !== null &&
@@ -412,13 +408,21 @@ type LaunchOptions = {
   headed?: boolean;
 };
 
-const spawnBrowser = async (
-  binary: string,
-  sandbox: boolean,
-  extra: readonly string[],
-  warn?: Warn,
-  headed = false
-): Promise<Browser> => {
+type Spawn = {
+  binary: string;
+  sandbox: boolean;
+  extra: readonly string[];
+  warn?: Warn;
+  headed?: boolean;
+};
+
+const spawnBrowser = async ({
+  binary,
+  sandbox,
+  extra,
+  warn,
+  headed = false,
+}: Spawn): Promise<Browser> => {
   const profile = mkdtempSync(nodePath.join(profileBase(binary), "pomitka-"));
   const child = spawn(
     binary,
@@ -525,7 +529,6 @@ const noSandbox = (): Error =>
 
 const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
   const binary = options.binary ?? findBinary(hostLocate());
-  const extra = options.flags ?? [];
 
   if (binary === null) {
     throw notFound();
@@ -539,14 +542,15 @@ const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
     throw noSandbox();
   }
 
+  const base = {
+    binary,
+    extra: options.flags ?? [],
+    ...(options.headed === undefined ? {} : { headed: options.headed }),
+    ...(options.warn === undefined ? {} : { warn: options.warn }),
+  };
+
   try {
-    browser = await spawnBrowser(
-      binary,
-      !isRoot(),
-      extra,
-      options.warn,
-      options.headed
-    );
+    browser = await spawnBrowser({ ...base, sandbox: !isRoot() });
   } catch (error) {
     if (!isSandboxError(error)) {
       throw error;
@@ -560,13 +564,7 @@ const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
       "the chrome sandbox is not available here, so chrome runs without one."
     );
 
-    browser = await spawnBrowser(
-      binary,
-      false,
-      extra,
-      options.warn,
-      options.headed
-    );
+    browser = await spawnBrowser({ ...base, sandbox: false });
   }
 
   const major = majorOf(browser.version);
@@ -593,4 +591,5 @@ export {
   isNotFound,
   launchBrowser,
   majorOf,
+  profileBase,
 };
