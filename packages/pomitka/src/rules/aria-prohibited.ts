@@ -1,37 +1,207 @@
-import { NAME_PROHIBITED, explicitRole, implicitRole } from "../core/aria";
-import { isFocusable } from "../core/dom";
-import { hasAttrOf } from "../core/el";
+import { accessibleName } from "../core/accname";
+import {
+  NAMED_ROLES,
+  NAME_FROM_CONTENT,
+  NAME_PROHIBITED,
+  declaredRole,
+  explicitRole,
+  implicitRole,
+  isEditable,
+  isValidRole,
+  roleOf,
+} from "../core/aria";
+import { attrOf, parentOf } from "../core/el";
 import type { Finding, Fix, Issue, Rule } from "../types";
 
 const PRESENTATIONAL = new Set(["none", "presentation"]);
 
-const check = (el: Element): Finding | null => {
-  if (!hasAttrOf(el, "aria-label") && !hasAttrOf(el, "aria-labelledby")) {
-    return null;
-  }
+const PHRASE_ROLES: ReadonlyMap<string, string> = new Map([
+  ["caption", "caption"],
+  ["code", "code"],
+  ["del", "deletion"],
+  ["em", "emphasis"],
+  ["ins", "insertion"],
+  ["p", "paragraph"],
+  ["strong", "strong"],
+  ["sub", "subscript"],
+  ["sup", "superscript"],
+]);
 
-  const role = explicitRole(el);
-  const effective =
-    role === null || PRESENTATIONAL.has(role) ? implicitRole(el) : role;
-  const generic = el.localName === "div" || el.localName === "span";
+const LANDMARK_TAGS = new Set(["header", "footer", "section"]);
 
+const DRAFT_TAGS: ReadonlySet<string> = new Set(["dfn", "dt", "mark", "time"]);
+
+const HTML_NS = "http://www.w3.org/1999/xhtml";
+
+const filled = (el: Element, attribute: string): boolean =>
+  (attrOf(el, attribute)?.trim() ?? "") !== "";
+
+const implicitOf = (el: Element): string | null => {
   if (
-    (!generic && role === null) ||
-    !NAME_PROHIBITED.has(effective) ||
-    isFocusable(el)
+    el.namespaceURI !== HTML_NS ||
+    el.localName === "input" ||
+    LANDMARK_TAGS.has(el.localName) ||
+    DRAFT_TAGS.has(el.localName)
   ) {
     return null;
   }
 
-  return {
-    data: { role: effective },
-    rule: "aria-prohibited",
-    tier: "certain",
+  const role = PHRASE_ROLES.get(el.localName) ?? implicitRole(el);
+
+  return PRESENTATIONAL.has(role) ? null : role;
+};
+
+const WIDGET_ROLES = new Set([
+  "button",
+  "checkbox",
+  "combobox",
+  "gridcell",
+  "link",
+  "menuitem",
+  "menuitemcheckbox",
+  "menuitemradio",
+  "option",
+  "radio",
+  "searchbox",
+  "slider",
+  "spinbutton",
+  "switch",
+  "tab",
+  "textbox",
+  "treeitem",
+]);
+
+const insideNamedContent = (el: Element): boolean => {
+  for (let node = parentOf(el); node; node = parentOf(node)) {
+    const role = roleOf(node);
+
+    if (WIDGET_ROLES.has(role) || NAME_FROM_CONTENT.has(role)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const DRAFT_REASON =
+  "this attribute comes from aria 1.3, which is still a draft";
+
+const BRAILLE_ROLEDESCRIPTION_PROHIBITED = new Set([
+  "generic",
+  "none",
+  "presentation",
+]);
+
+const UNNAMED_REASON =
+  "the role needs a name to stay a landmark, and this one has none, so the label may be what the author meant to give it";
+
+const skipped = (el: Element): boolean =>
+  isEditable(el) || el.localName.includes("-") || insideNamedContent(el);
+
+const effectiveRole = (el: Element): string | null => {
+  const role = explicitRole(el);
+
+  return role === null || PRESENTATIONAL.has(role) ? implicitOf(el) : role;
+};
+
+const draftRole = (el: Element): string | null =>
+  declaredRole(el) ?? effectiveRole(el);
+
+const firstRole = (el: Element): string | null =>
+  (attrOf(el, "role") ?? "")
+    .trim()
+    .toLowerCase()
+    .split(/\s+/u)
+    .find(isValidRole) ?? null;
+
+const unnamedLandmark = (el: Element): boolean => {
+  const role = firstRole(el);
+
+  return role !== null && NAMED_ROLES.has(role) && declaredRole(el) !== role;
+};
+
+const labelFinding = (el: Element): Finding | null => {
+  if (!filled(el, "aria-label") && !filled(el, "aria-labelledby")) {
+    return null;
+  }
+
+  const role = effectiveRole(el);
+
+  if (role === null || !NAME_PROHIBITED.has(role)) {
+    return null;
+  }
+
+  const data = {
+    attribute: filled(el, "aria-label") ? "aria-label" : "aria-labelledby",
+    role,
   };
+
+  if (!unnamedLandmark(el)) {
+    return { data, rule: "aria-prohibited", tier: "certain" };
+  }
+
+  return accessibleName(el).name === ""
+    ? { data, reason: UNNAMED_REASON, rule: "aria-prohibited", tier: "review" }
+    : null;
+};
+
+const roledescriptionFinding = (el: Element): Finding | null => {
+  if (!filled(el, "aria-roledescription")) {
+    return null;
+  }
+
+  const declared = (attrOf(el, "role") ?? "").trim().toLowerCase();
+  const role = effectiveRole(el);
+
+  return role === "generic" && (declared === "" || declared === "generic")
+    ? {
+        data: { attribute: "aria-roledescription", role },
+        rule: "aria-prohibited",
+        tier: "certain",
+      }
+    : null;
+};
+
+const brailleAttribute = (el: Element, role: string): string | null => {
+  if (filled(el, "aria-braillelabel") && NAME_PROHIBITED.has(role)) {
+    return "aria-braillelabel";
+  }
+
+  return filled(el, "aria-brailleroledescription") &&
+    BRAILLE_ROLEDESCRIPTION_PROHIBITED.has(role)
+    ? "aria-brailleroledescription"
+    : null;
+};
+
+const brailleFinding = (el: Element): Finding | null => {
+  const role = draftRole(el);
+
+  if (role === null) {
+    return null;
+  }
+
+  const attribute = brailleAttribute(el, role);
+
+  return attribute === null
+    ? null
+    : {
+        data: { attribute, role },
+        reason: DRAFT_REASON,
+        rule: "aria-prohibited",
+        source: "ARIA 1.3 ED",
+        tier: "review",
+      };
+};
+
+const check = (el: Element): Finding | null => {
+  const finding =
+    labelFinding(el) ?? roledescriptionFinding(el) ?? brailleFinding(el);
+
+  return finding === null || skipped(el) ? null : finding;
 };
 
 const headline = (issue: Issue): string =>
-  `aria-label is ignored on ${issue.data?.role}`;
+  `${issue.data?.attribute ?? "aria-label"} is ignored on ${issue.data?.role}`;
 
 const fix = (): Fix => ({
   text: "move the label to a control, or give the element a role",
@@ -43,13 +213,23 @@ const ariaProhibited: Rule = {
   headline,
   meta: {
     family: "aria",
-    gate: { attrs: ["aria-label", "aria-labelledby"] },
+    gate: {
+      attrs: [
+        "aria-label",
+        "aria-labelledby",
+        "aria-roledescription",
+        "aria-braillelabel",
+        "aria-brailleroledescription",
+      ],
+    },
     help: "generic elements cannot be named. move the label to a control or give the element a role.",
     id: "aria-prohibited",
     label: "label ignored",
     level: "a",
     local: true,
     shadow: true,
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "aria-label is not allowed on this element",
     wcag: "4.1.2",
   },

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import type { WcagVersion } from "../core/wcag";
 import type { Hiding, Probe as GuardProbe } from "../report/guard";
 import { hash } from "../report/json";
 import type { IssueJson, Report } from "../report/json";
@@ -31,6 +32,7 @@ type Run = {
 
 type AuditOptions = {
   level: Level;
+  wcag?: WcagVersion;
   scheme: Scheme;
   label: (url: string) => string;
   probes?: ReadonlyMap<string, GuardProbe[]>;
@@ -53,6 +55,8 @@ const SIGN_IN_DWELL_MS = 2000;
 const MAX_FRAMES = 20;
 const SCAN_BUDGET_MS = 45_000;
 const VIEWPORT = { height: 800, width: 1280 };
+const NARROW = { height: 256, width: 320 };
+const REFLOW_RULE = "reflow";
 
 const REFUSED = /ERR_CONNECTION_REFUSED/u;
 const NET_ERROR = /^net::ERR_/u;
@@ -146,6 +150,22 @@ const scanScript = (frame: boolean): string => `(async () => {
 const SCAN = scanScript(false);
 const FRAME_SCAN = scanScript(true);
 
+const resizedScript = (rule: string): string => `(async () => {
+  const lens = globalThis[Symbol.for("pomitka.cli")]?.instance;
+
+  if (!lens) {
+    return [];
+  }
+
+  await new Promise((done) => setTimeout(done, 400));
+  await lens.settled(5000);
+
+  return lens.report().issues.filter((issue) => issue.rule === ${JSON.stringify(rule)});
+})()`;
+
+const NARROW_SCAN = resizedScript(REFLOW_RULE);
+const WIDE_SETTLE = resizedScript("");
+
 const guardScript = (probes: readonly GuardProbe[]): string =>
   `(() => { const cli = globalThis[Symbol.for("pomitka.cli")]; return cli ? cli.guard(${JSON.stringify(probes)}) : []; })()`;
 
@@ -191,7 +211,7 @@ const isProbe = (value: unknown): value is Probe =>
 
 type Scripts = { page: string; chain: string };
 
-const scriptOf = (level: Level): Scripts => {
+const scriptOf = (level: Level, wcag: WcagVersion = "2.2"): Scripts => {
   let source = "";
   let chain = "";
 
@@ -211,7 +231,7 @@ const scriptOf = (level: Level): Scripts => {
 
   return {
     chain,
-    page: `globalThis.__POMITKA__ = ${JSON.stringify({ level })};\n${source}`,
+    page: `globalThis.__POMITKA__ = ${JSON.stringify({ level, wcag })};\n${source}`,
   };
 };
 
@@ -1009,6 +1029,64 @@ const prepareTab = async (
   );
 };
 
+const isIssue = (value: unknown): value is IssueJson =>
+  isRecord(value) &&
+  typeof value.id === "string" &&
+  typeof value.rule === "string" &&
+  (value.tier === "certain" || value.tier === "review");
+
+const narrowPass = async (
+  session: Session,
+  contextId: number
+): Promise<IssueJson[]> => {
+  const { cdp, sessionId } = session;
+
+  try {
+    await cdp.send(
+      "Emulation.setDeviceMetricsOverride",
+      { deviceScaleFactor: 1, mobile: false, ...NARROW },
+      sessionId
+    );
+
+    const found = await evaluate(session, NARROW_SCAN, contextId);
+
+    return Array.isArray(found) ? found.filter((item) => isIssue(item)) : [];
+  } catch {
+    return [];
+  } finally {
+    await cdp
+      .send(
+        "Emulation.setDeviceMetricsOverride",
+        { deviceScaleFactor: 1, mobile: false, ...VIEWPORT },
+        sessionId
+      )
+      .catch(ignore);
+
+    await evaluate(session, WIDE_SETTLE, contextId).catch(ignore);
+  }
+};
+
+const withNarrow = (report: Report, extra: readonly IssueJson[]): Report => {
+  const added = extra.filter(
+    (issue) => !report.issues.some((known) => known.id === issue.id)
+  );
+
+  return added.length === 0
+    ? report
+    : {
+        ...report,
+        counts: {
+          certain:
+            report.counts.certain +
+            added.filter((issue) => issue.tier === "certain").length,
+          review:
+            report.counts.review +
+            added.filter((issue) => issue.tier === "review").length,
+        },
+        issues: [...report.issues, ...added],
+      };
+};
+
 const auditUrl = async (
   cdp: CdpClient,
   url: string,
@@ -1109,6 +1187,7 @@ const auditUrl = async (
       });
     }
 
+    const narrow = await narrowPass(session, own.contextId);
     const hidden =
       probes.length === 0
         ? []
@@ -1121,7 +1200,7 @@ const auditUrl = async (
     );
     const report = await withChains(
       session,
-      scanned.report,
+      withNarrow(scanned.report, narrow),
       scripts.chain,
       latestContext(all, main, "main", sessionId)
     );
@@ -1214,7 +1293,7 @@ const auditAll = async (
   urls: readonly string[],
   options: AuditOptions
 ): Promise<Run[]> => {
-  const base = scriptOf(options.level);
+  const base = scriptOf(options.level, options.wcag);
   const scripts = {
     ...base,
     page: `${storageScript(options.auth)}${base.page}`,

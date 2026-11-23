@@ -82,6 +82,11 @@ const shown = (): string[] =>
           .join(",")}`
     );
 
+const chipsOf = (id: string): string[] =>
+  [...model.values()]
+    .find((group) => group.el.id === id)
+    ?.chips.map((chip) => `${chip.icon} ${chip.text}`) ?? [];
+
 const settle = async (instance: Instance): Promise<void> => {
   await new Promise((resolve) => {
     setTimeout(resolve, 60);
@@ -157,6 +162,45 @@ describe("overlay glue", () => {
     }
 
     expect(CALLS.apply).toBeGreaterThan(0);
+
+    detach();
+  });
+
+  it("keeps findings answered fine as ignored and shows bugs as certain", async () => {
+    document.body.innerHTML = `<main><div id="t" role="text">hi</div><div id="u" role="text">yo</div></main>`;
+
+    const instance = createPomitka({ rules: [role] });
+
+    live.push(instance);
+
+    const detach = attachOverlay(instance);
+
+    await settle(instance);
+
+    expect(shown().toSorted()).toStrictEqual([
+      "t review role",
+      "u review role",
+    ]);
+
+    const idOf = (id: string): string =>
+      instance.json().find((issue) => issue.selector.includes(id))?.id ?? "";
+
+    expect(instance.answer(idOf("#t"), "fine")).toBeTruthy();
+    expect(instance.answer(idOf("#u"), "bug")).toBeTruthy();
+    await settle(instance);
+
+    expect([shown().toSorted(), chipsOf("t")]).toStrictEqual([
+      ["t review role", "u certain role"],
+      ["ignored Ignored"],
+    ]);
+
+    instance.answer(idOf("#t"), null);
+    await settle(instance);
+
+    expect(shown().toSorted()).toStrictEqual([
+      "t review role",
+      "u certain role",
+    ]);
 
     detach();
   });

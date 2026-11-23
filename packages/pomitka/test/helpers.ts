@@ -78,4 +78,15 @@ const pressTab = async (): Promise<void> => {
   await userEvent.keyboard(TAB_KEY);
 };
 
-export { audit, isOwn, mismatches, pressTab, settled };
+const parkPointer = async (): Promise<void> => {
+  const corner = document.createElement("div");
+
+  corner.style.cssText =
+    "position: fixed; right: 0; bottom: 0; width: 4px; height: 4px";
+
+  document.body.append(corner);
+  await userEvent.hover(corner);
+  corner.remove();
+};
+
+export { audit, isOwn, mismatches, parkPointer, pressTab, settled };

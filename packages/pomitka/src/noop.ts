@@ -6,6 +6,8 @@ const STATS = { checked: 0, checking: false, ms: 0, passes: 0 };
 const detachNothing = (): void => {};
 
 const noop: Instance = {
+  answer: () => false,
+  answers: () => [],
   destroy: () => {},
   destroyed: () => true,
   id: "noop",
@@ -35,7 +37,9 @@ const noop: Instance = {
   settled: async () => await Promise.resolve(true),
   stats: () => ({ ...STATS }),
   subscribe: () => () => {},
+  targetSize: () => 24,
   version: VERSION,
+  wcag: () => "2.2",
 };
 
 export { detachNothing, noop };

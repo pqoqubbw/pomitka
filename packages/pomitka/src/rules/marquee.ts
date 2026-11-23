@@ -244,6 +244,8 @@ const marquee: Rule = {
     id: RULE_ID,
     label: "moving text",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "text moves with no way to pause it",
     wcag: "2.2.2",
   },

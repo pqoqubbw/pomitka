@@ -1,0 +1,290 @@
+import { describe } from "../core/dom";
+import { attrOf } from "../core/el";
+import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+
+type Kind =
+  | "modifier"
+  | "alias"
+  | "loose-modifier"
+  | "soft-modifier"
+  | "key"
+  | "loose-key"
+  | "unknown";
+
+type Problem = { problem: string; tier: "certain" | "review" };
+
+const RULE_ID = "aria-keyshortcuts";
+
+const WHITESPACE = /[\t\n\f\r ]+/u;
+
+const SINGLE = /^.$/su;
+
+const FUNCTION_KEY = /^F(?:[1-9]|1\d|2[0-4])$/u;
+
+const MODIFIERS = new Set(["Alt", "AltGraph", "Control", "Meta", "Shift"]);
+
+const ALIASES = new Set([
+  "cmd",
+  "command",
+  "ctl",
+  "ctrl",
+  "opt",
+  "option",
+  "win",
+  "windows",
+]);
+
+const SOFT_MODIFIERS = new Set([
+  "capslock",
+  "fn",
+  "fnlock",
+  "hyper",
+  "numlock",
+  "os",
+  "scrolllock",
+  "super",
+  "symbol",
+  "symbollock",
+]);
+
+const NAMED_KEYS = new Set([
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "Backspace",
+  "Clear",
+  "ContextMenu",
+  "Delete",
+  "End",
+  "Enter",
+  "Escape",
+  "Help",
+  "Home",
+  "Insert",
+  "PageDown",
+  "PageUp",
+  "Pause",
+  "Plus",
+  "PrintScreen",
+  "Space",
+  "Tab",
+]);
+
+const LOOSE_KEYS = new Map(
+  [
+    ...NAMED_KEYS,
+    "Del",
+    "Down",
+    "Esc",
+    "Ins",
+    "Left",
+    "PgDn",
+    "PgUp",
+    "Return",
+    "Right",
+    "Spacebar",
+    "Up",
+  ].map((name) => [name.toLowerCase(), name])
+);
+
+const LOOSE_MODIFIERS = new Set(
+  [...MODIFIERS].map((name) => name.toLowerCase())
+);
+
+const SHIFTED: ReadonlySet<string> = new Set('~!@#$%^&*()_{}|:"<>?');
+
+const kindOf = (token: string): Kind => {
+  const lower = token.toLowerCase();
+
+  if (MODIFIERS.has(token)) {
+    return "modifier";
+  }
+
+  if (ALIASES.has(lower)) {
+    return "alias";
+  }
+
+  if (LOOSE_MODIFIERS.has(lower)) {
+    return "loose-modifier";
+  }
+
+  if (SOFT_MODIFIERS.has(lower)) {
+    return "soft-modifier";
+  }
+
+  if (SINGLE.test(token) || NAMED_KEYS.has(token)) {
+    return "key";
+  }
+
+  if (FUNCTION_KEY.test(token)) {
+    return "key";
+  }
+
+  return LOOSE_KEYS.has(lower) || FUNCTION_KEY.test(token.toUpperCase())
+    ? "loose-key"
+    : "unknown";
+};
+
+const isModifier = (kind: Kind): boolean =>
+  kind === "modifier" ||
+  kind === "alias" ||
+  kind === "loose-modifier" ||
+  kind === "soft-modifier";
+
+const isFirm = (kind: Kind): boolean =>
+  kind === "modifier" || kind === "alias" || kind === "key";
+
+const certain = (problem: string): Problem => ({ problem, tier: "certain" });
+
+const review = (problem: string): Problem => ({ problem, tier: "review" });
+
+const structure = (kinds: readonly Kind[]): Problem | null => {
+  const firm = kinds.every(isFirm);
+
+  if (kinds.every(isModifier)) {
+    return firm ? certain("modifier-only") : review("modifier-only");
+  }
+
+  const last = kinds.length - 1;
+  const lastKey = kinds.findLastIndex((kind) => !isModifier(kind));
+
+  if (lastKey < last) {
+    return firm ? certain("order") : review("order");
+  }
+
+  const keys = kinds.filter((kind) => !isModifier(kind));
+
+  if (keys.length > 1) {
+    return firm ? certain("keys") : review("keys");
+  }
+
+  return null;
+};
+
+const problemOf = (shortcut: string): Problem | null => {
+  const tokens = shortcut.split("+");
+
+  if (tokens.includes("")) {
+    return certain("empty");
+  }
+
+  const kinds = tokens.map(kindOf);
+  const shape = structure(kinds);
+
+  if (shape?.tier === "certain") {
+    return shape;
+  }
+
+  if (kinds.includes("alias")) {
+    return certain("alias");
+  }
+
+  if (shape) {
+    return shape;
+  }
+
+  if (kinds.includes("loose-modifier") || kinds.includes("loose-key")) {
+    return review("case");
+  }
+
+  const key = tokens.at(-1) ?? "";
+
+  return tokens.includes("Shift") && SHIFTED.has(key)
+    ? review("shifted")
+    : null;
+};
+
+const REASONS: Record<string, string> = {
+  case: "key names are case-sensitive, but assistive tech may still read this one",
+  keys: "one of these names is not a key value pomitka knows",
+  "modifier-only": "it uses a key that may act as a modifier on some keyboards",
+  order: "one of these names is not a key value pomitka knows",
+  shifted:
+    "on most keyboards this character already needs shift, so name the unshifted key; some layouts type it directly",
+};
+
+const check = (el: Element): Finding | null => {
+  const shortcuts = (attrOf(el, "aria-keyshortcuts") ?? "")
+    .split(WHITESPACE)
+    .filter((shortcut) => shortcut !== "");
+  let found: { problem: Problem; shortcut: string } | null = null;
+
+  for (const shortcut of shortcuts) {
+    const problem = problemOf(shortcut);
+
+    if (problem?.tier === "certain") {
+      return {
+        data: { problem: problem.problem, shortcut },
+        rule: RULE_ID,
+        tier: "certain",
+      };
+    }
+
+    if (problem && !found) {
+      found = { problem, shortcut };
+    }
+  }
+
+  return found
+    ? {
+        data: { problem: found.problem.problem, shortcut: found.shortcut },
+        reason: REASONS[found.problem.problem] ?? "this shortcut may be wrong",
+        rule: RULE_ID,
+        tier: "review",
+      }
+    : null;
+};
+
+const HEADLINES: Record<string, string> = {
+  alias: "shortcut uses a modifier name browsers don't define",
+  case: "shortcut key name has the wrong case",
+  empty: "shortcut has an empty key",
+  keys: "shortcut has more than one non-modifier key",
+  "modifier-only": "shortcut has no non-modifier key",
+  order: "shortcut lists a modifier after the key",
+  shifted: "shortcut names a shifted character",
+};
+
+const headline = (issue: Issue): string =>
+  HEADLINES[String(issue.data?.problem)] ?? "aria-keyshortcuts is malformed";
+
+const value = (issue: Issue): string => String(issue.data?.shortcut);
+
+const fix = (): Fix => ({
+  text: 'write modifiers first with their exact key names (Control, Alt, Shift, Meta), then one key, like "Control+Shift+K"; use "Plus" for +',
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["shortcut", String(issue.data?.shortcut)],
+    ["where", describe(issue.el)],
+  ],
+});
+
+const ariaKeyshortcuts: Rule = {
+  check,
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "aria",
+    gate: { attrs: ["aria-keyshortcuts"] },
+    help: "screen readers announce aria-keyshortcuts as written, so each shortcut needs exact modifier names first and exactly one key last.",
+    id: RULE_ID,
+    inputs: "dom",
+    label: "aria",
+    level: "a",
+    local: true,
+    shadow: true,
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
+    title: "keyboard shortcut is written wrong",
+    wcag: "4.1.2",
+  },
+  scope: "element",
+  value,
+};
+
+export { ariaKeyshortcuts };

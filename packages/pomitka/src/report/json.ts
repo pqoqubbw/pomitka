@@ -2,7 +2,19 @@ import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { parentOf } from "../core/el";
 import { componentChain } from "../core/source";
-import type { Data, Issue, Level, Rule, Stats, Target, Tier } from "../types";
+import { criterionOf } from "../core/wcag";
+import type { Criterion, WcagVersion } from "../core/wcag";
+import type {
+  Answer,
+  Data,
+  Issue,
+  Level,
+  Rule,
+  Source,
+  Stats,
+  Target,
+  Tier,
+} from "../types";
 import { SCHEMA, VERSION } from "../version";
 import { fixOf, headlineOf, wcagOf } from "./describe";
 import { markupOf, visibleTextOf } from "./markup";
@@ -13,6 +25,9 @@ type IssueJson = {
   tier: Tier;
   level: Level;
   wcag: string;
+  since?: Criterion["since"];
+  spec?: Source;
+  answered?: Answer;
   headline: string;
   reason?: string;
   data: Data;
@@ -31,6 +46,7 @@ type Report = {
   version: string;
   url: string;
   level: Target;
+  wcag?: WcagVersion;
   viewport: { width: number; height: number };
   colorScheme: "light" | "dark";
   at: string;
@@ -133,6 +149,11 @@ const selectorOf = (el: Element, steps: Steps = new Map()): string => {
   return path.join(" > ");
 };
 
+const idOf = (issue: Issue, steps: Steps = new Map()): string =>
+  hash(
+    `${issue.rule}|${issue.data?.attribute ?? ""}|${selectorOf(issue.el, steps)}`
+  );
+
 const rectOf = (el: Element): IssueJson["rect"] => {
   const rect = el.getBoundingClientRect();
 
@@ -168,6 +189,7 @@ const issueJson = (
   const attribute = issue.data?.attribute;
   const fix = fixOf(issue, rule);
   const [wcag = "", level = rule.meta.level] = wcagOf(issue, rule).split(" ");
+  const since = criterionOf(wcag)?.since;
 
   return {
     component: chainOf(issue.el),
@@ -187,10 +209,13 @@ const issueJson = (
     rect: rectOf(issue.el),
     rule: issue.rule,
     selector,
+    spec: issue.source ?? rule.meta.source ?? "WCAG 2.2",
     text:
       issue.el === DOC.documentElement(document) ? "" : visibleTextOf(issue.el),
     tier: issue.tier,
     wcag,
+    ...(since === undefined ? {} : { since }),
+    ...(issue.answered === undefined ? {} : { answered: issue.answered }),
     ...(issue.reason === undefined ? {} : { reason: capped(issue.reason) }),
   };
 };
@@ -200,6 +225,7 @@ const reportOf = (
   ruleOf: (id: string) => Rule | undefined,
   context: {
     level: Target;
+    wcag?: WcagVersion;
     stats: Stats;
     unchecked: number;
     chainOf?: (el: Element) => string[];
@@ -221,8 +247,12 @@ const reportOf = (
       ? "dark"
       : "light",
     counts: {
-      certain: list.filter((issue) => issue.tier === "certain").length,
-      review: list.filter((issue) => issue.tier === "review").length,
+      certain: list.filter(
+        (issue) => issue.tier === "certain" && issue.answered !== "fine"
+      ).length,
+      review: list.filter(
+        (issue) => issue.tier === "review" && issue.answered !== "fine"
+      ).length,
     },
     issues: list,
     level: context.level,
@@ -232,8 +262,9 @@ const reportOf = (
     url: location.href,
     version: VERSION,
     viewport: { height: innerHeight, width: innerWidth },
+    wcag: context.wcag ?? "2.2",
   };
 };
 
 export type { IssueJson, Report };
-export { hash, reportOf };
+export { hash, idOf, reportOf };

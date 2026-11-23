@@ -425,6 +425,8 @@ const skipLink: Rule = {
     id: RULE_ID,
     label: "link target",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "same-page link has no target",
     wcag: "2.4.1",
   },

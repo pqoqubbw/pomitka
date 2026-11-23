@@ -31,6 +31,24 @@ const LINEAR_P3_TO_XYZ: Matrix = [
   [0, 0.04511338185890264, 1.043944368900976],
 ];
 
+const LINEAR_A98_TO_XYZ: Matrix = [
+  [573_536 / 994_567, 263_643 / 1_420_810, 187_206 / 994_567],
+  [591_459 / 1_989_134, 6_239_551 / 9_945_670, 374_183 / 4_972_835],
+  [53_769 / 1_989_134, 351_524 / 4_972_835, 4_929_758 / 4_972_835],
+];
+
+const LINEAR_PROPHOTO_TO_XYZ_D50: Matrix = [
+  [0.7977666449006423, 0.13518129740053308, 0.03134773412839229],
+  [0.2880748288194013, 0.711835234241873, 0.00008993693872564],
+  [0, 0, 0.8251046025104602],
+];
+
+const LINEAR_REC2020_TO_XYZ: Matrix = [
+  [63_426_534 / 99_577_255, 20_160_776 / 139_408_157, 47_086_771 / 278_816_314],
+  [26_158_966 / 99_577_255, 472_592_308 / 697_040_785, 8_267_143 / 139_408_157],
+  [0, 19_567_812 / 697_040_785, 295_819_943 / 278_816_314],
+];
+
 const LMS_TO_LINEAR_SRGB: Matrix = [
   [4.0767416621, -3.3077115913, 0.2309699292],
   [-1.2684380046, 2.6097574011, -0.3413193965],
@@ -67,6 +85,14 @@ const SRGB_SLOPE = 12.92;
 const SRGB_OFFSET = 0.055;
 const SRGB_GAMMA = 2.4;
 const GAMUT_SLACK = 0.001;
+const A98_GAMMA = 563 / 256;
+const PROPHOTO_GAMMA = 1.8;
+const PROPHOTO_EDGE = 16 / 512;
+const PROPHOTO_SLOPE = 16;
+const REC2020_ALPHA = 1.09929682680944;
+const REC2020_BETA = 0.018053968510807;
+const REC2020_SLOPE = 4.5;
+const REC2020_GAMMA = 1 / 0.45;
 const CONTRAST_FLARE = 0.05;
 const DEGREES = 180;
 const FULL_TURN = 360;
@@ -108,6 +134,30 @@ const toLinear = (channel: number): number => {
       : ((abs + SRGB_OFFSET) / (1 + SRGB_OFFSET)) ** SRGB_GAMMA;
 
   return channel < 0 ? -value : value;
+};
+
+const signedPower = (channel: number, gamma: number): number =>
+  Math.sign(channel) * Math.abs(channel) ** gamma;
+
+const a98ToLinear = (channel: number): number =>
+  signedPower(channel, A98_GAMMA);
+
+const prophotoToLinear = (channel: number): number =>
+  Math.abs(channel) <= PROPHOTO_EDGE
+    ? channel / PROPHOTO_SLOPE
+    : signedPower(channel, PROPHOTO_GAMMA);
+
+const rec2020ToLinear = (channel: number): number => {
+  const abs = Math.abs(channel);
+
+  if (abs < REC2020_BETA * REC2020_SLOPE) {
+    return channel / REC2020_SLOPE;
+  }
+
+  return (
+    Math.sign(channel) *
+    ((abs + REC2020_ALPHA - 1) / REC2020_ALPHA) ** REC2020_GAMMA
+  );
 };
 
 const fromLinear = (channel: number): number => {
@@ -214,8 +264,23 @@ const polar = (chroma: number, hue: number): [number, number] => [
 
 const PREDEFINED: Record<string, (values: Vec3, alpha: number) => ParsedColor> =
   {
+    "a98-rgb": (values, alpha) =>
+      fromXyzD65(multiply(LINEAR_A98_TO_XYZ, map3(values, a98ToLinear)), alpha),
     "display-p3": (values, alpha) =>
       fromXyzD65(multiply(LINEAR_P3_TO_XYZ, map3(values, toLinear)), alpha),
+    "prophoto-rgb": (values, alpha) =>
+      fromXyzD65(
+        multiply(
+          D50_TO_D65,
+          multiply(LINEAR_PROPHOTO_TO_XYZ_D50, map3(values, prophotoToLinear))
+        ),
+        alpha
+      ),
+    rec2020: (values, alpha) =>
+      fromXyzD65(
+        multiply(LINEAR_REC2020_TO_XYZ, map3(values, rec2020ToLinear)),
+        alpha
+      ),
     srgb: (values, alpha) => fromLinearSrgb(map3(values, toLinear), alpha),
     "srgb-linear": (values, alpha) => fromLinearSrgb(values, alpha),
     xyz: (values, alpha) => fromXyzD65(values, alpha),
@@ -522,11 +587,13 @@ export {
   contrastRatio,
   deltaE2000,
   fromOklch,
+  luminance,
   over,
   parseColor,
   premultiply,
   toCss,
   toHex,
+  toLinear,
   toOklch,
   unpremultiply,
 };

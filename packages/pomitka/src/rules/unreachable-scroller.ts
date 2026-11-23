@@ -7,7 +7,8 @@ import {
   isInert,
   isRendered,
 } from "../core/dom";
-import { hasAttrOf, matchesOf } from "../core/el";
+import { attrOf, hasAttrOf, matchesOf } from "../core/el";
+import { inEpoch, indexIn } from "../core/epoch";
 import type {
   Evidence,
   Finding,
@@ -24,6 +25,8 @@ const APPLE_VENDOR = "Apple";
 const SCROLLING = new Set(["auto", "scroll"]);
 
 const SLACK = 1;
+
+const ID_SPLIT = /\s+/u;
 
 const NATIVE = new Set([
   "textarea",
@@ -46,32 +49,65 @@ const WIDGET_ROLES = new Set([
   "radiogroup",
 ]);
 
+const MEDIA = "img, svg, video, canvas, picture, object, embed";
+
+const NEGATIVE_REASON =
+  "tabindex=-1 keeps the scroll area out of the tab order, so the keyboard cannot reach it";
+
+const SAFARI_REASON =
+  "this browser does not let the keyboard reach a scroll area on its own";
+
 const scrollersFocusable = (ctx: RuleContext): boolean =>
   !ctx.win.navigator.vendor.startsWith(APPLE_VENDOR);
 
 const overflows = (el: Element): boolean => {
-  const style = getComputedStyle(el);
-  const vertical =
-    SCROLLING.has(style.overflowY) && el.scrollHeight > el.clientHeight + SLACK;
-  const horizontal =
-    SCROLLING.has(style.overflowX) && el.scrollWidth > el.clientWidth + SLACK;
+  const tall = el.scrollHeight > el.clientHeight + SLACK;
+  const wide = el.scrollWidth > el.clientWidth + SLACK;
 
-  return vertical || horizontal;
+  if (!(tall || wide)) {
+    return false;
+  }
+
+  const style = getComputedStyle(el);
+
+  return (
+    (tall && SCROLLING.has(style.overflowY)) ||
+    (wide && SCROLLING.has(style.overflowX))
+  );
 };
 
-const referenced = (el: Element, ctx: RuleContext): boolean => {
+const referencedIn = (root: Node): Set<string> =>
+  indexIn(`${RULE_ID}:referenced`, root, () => {
+    const ids = new Set<string>();
+    const scope =
+      root instanceof Document || root instanceof ShadowRoot ? root : null;
+
+    for (const owner of scope?.querySelectorAll(
+      "[aria-controls], [aria-owns]"
+    ) ?? []) {
+      for (const name of ["aria-controls", "aria-owns"]) {
+        for (const id of (attrOf(owner, name) ?? "").split(ID_SPLIT)) {
+          ids.add(id);
+        }
+      }
+    }
+
+    return ids;
+  });
+
+const referenced = (el: Element): boolean => {
   if (el.id === "") {
     return false;
   }
 
-  const id = CSS.escape(el.id);
+  const root = el.getRootNode();
 
-  return (
-    DOC.querySelector(
-      ctx.doc,
-      `[aria-controls~="${id}"], [aria-owns~="${id}"]`
-    ) !== null
-  );
+  return inEpoch()
+    ? referencedIn(root).has(el.id)
+    : DOC.querySelector(
+        el.ownerDocument,
+        `[aria-controls~="${CSS.escape(el.id)}"], [aria-owns~="${CSS.escape(el.id)}"]`
+      ) !== null;
 };
 
 const widget = (el: Element): boolean => {
@@ -83,36 +119,49 @@ const widget = (el: Element): boolean => {
   );
 };
 
+const negativeTabindex = (el: Element): boolean =>
+  hasAttrOf(el, "tabindex") && el instanceof HTMLElement && el.tabIndex < 0;
+
+const hasContent = (el: Element): boolean =>
+  el.textContent.trim() !== "" || el.querySelector(MEDIA) !== null;
+
 const unreachable = (el: Element, ctx: RuleContext): boolean =>
   !NATIVE.has(el.localName) &&
   el !== DOC.scrollingElement(ctx.doc) &&
-  !hasAttrOf(el, "tabindex") &&
+  (!hasAttrOf(el, "tabindex") || negativeTabindex(el)) &&
   !matchesOf(el, '[contenteditable=""], [contenteditable="true"]') &&
   !widget(el) &&
-  overflows(el) &&
   el instanceof HTMLElement &&
-  el.textContent.trim() !== "" &&
+  overflows(el) &&
+  hasContent(el) &&
   el.querySelector(FOCUSABLE) === null &&
   !isInert(el) &&
   !isAriaHidden(el) &&
   isRendered(el) &&
-  !referenced(el, ctx);
+  !referenced(el);
+
+const findingOf = (el: Element, reason: string): Finding => ({
+  data: { where: describe(el) },
+  node: el,
+  reason,
+  rule: RULE_ID,
+  tier: "review",
+});
 
 const check = (root: Element, ctx: RuleContext): Finding[] => {
   if (scrollersFocusable(ctx)) {
-    return [];
+    return [...root.querySelectorAll("[tabindex]")]
+      .filter(
+        (el) => negativeTabindex(el) && !ctx.isOwn(el) && unreachable(el, ctx)
+      )
+      .map((el) => findingOf(el, NEGATIVE_REASON));
   }
 
   return [...root.querySelectorAll("*")]
     .filter((el) => !ctx.isOwn(el) && unreachable(el, ctx))
-    .map((el) => ({
-      data: { where: describe(el) },
-      node: el,
-      reason:
-        "this browser does not let the keyboard reach a scroll area on its own",
-      rule: RULE_ID,
-      tier: "review",
-    }));
+    .map((el) =>
+      findingOf(el, negativeTabindex(el) ? NEGATIVE_REASON : SAFARI_REASON)
+    );
 };
 
 const headline = (): string => "scroll area cannot be reached by keyboard";
@@ -129,7 +178,12 @@ const evidence = (issue: Issue): Evidence => ({
   pairs: [
     ["scroll area", String(issue.data?.where)],
     ["found", "content overflows and nothing inside can take focus"],
-    ["browser", "Safari does not focus scroll areas by default"],
+    [
+      "browser",
+      issue.reason === NEGATIVE_REASON
+        ? "no browser puts it in the tab order"
+        : "Safari does not focus scroll areas by default",
+    ],
   ],
 });
 
@@ -144,6 +198,8 @@ const unreachableScroller: Rule = {
     id: RULE_ID,
     label: "scroll area",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "scroll area is not keyboard reachable",
     wcag: "2.1.1",
   },

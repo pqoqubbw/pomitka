@@ -3,6 +3,7 @@ import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./app";
+import { Fresh } from "./fresh";
 
 import "./demo.css";
 
@@ -27,7 +28,7 @@ if (root) {
         </Suspense>
       ) : (
         <>
-          <App />
+          {location.search.includes("new") ? <Fresh /> : <App />}
           {location.search.includes("off") ? null : (
             <Pomitka {...(LEVEL ? { level: LEVEL } : {})} />
           )}

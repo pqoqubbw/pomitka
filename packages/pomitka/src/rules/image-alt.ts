@@ -4,7 +4,14 @@ import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
 import { inPresentationalChildren } from "../core/presentational";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const PRESENTATIONAL = new Set(["none", "presentation"]);
 
@@ -12,6 +19,10 @@ const SVG_ROLES: ReadonlySet<string> = new Set([
   "graphics-document",
   "graphics-symbol",
 ]);
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const ID_SPLIT = /\s+/u;
 
 const MEDIA_TYPE = /^(?:image|audio|video)\//iu;
 
@@ -36,11 +47,20 @@ const objectKind = (el: Element): string | null => {
 const isImageInput = (el: Element): boolean =>
   el instanceof HTMLInputElement && el.type === "image";
 
-const imageInputNamed = (el: Element): boolean =>
+const labelledbyResolves = (el: Element, ctx: RuleContext): boolean =>
+  (attrOf(el, "aria-labelledby") ?? "")
+    .trim()
+    .split(ID_SPLIT)
+    .some((id) => id !== "" && ctx.byId(el, id) !== null);
+
+const imageInputNamed = (el: Element, ctx: RuleContext): boolean =>
   Boolean(attrOf(el, "alt")?.trim()) ||
   Boolean(attrOf(el, "aria-label")?.trim()) ||
-  Boolean(attrOf(el, "aria-labelledby")?.trim()) ||
-  Boolean(attrOf(el, "title")?.trim());
+  labelledbyResolves(el, ctx) ||
+  Boolean(attrOf(el, "title")?.trim()) ||
+  (el instanceof HTMLInputElement ? [...(el.labels ?? [])] : []).some(
+    (label) => (label.textContent?.trim() ?? "") !== ""
+  );
 
 const kindOf = (el: Element): string | null => {
   if (isImageInput(el)) {
@@ -57,8 +77,8 @@ const kindOf = (el: Element): string | null => {
     return "image";
   }
 
-  if (el.localName === "svg" && role !== null && SVG_ROLES.has(role)) {
-    return `svg with role="${role}"`;
+  if (el.namespaceURI === SVG_NS && role !== null && SVG_ROLES.has(role)) {
+    return `${el.localName} with role="${role}"`;
   }
 
   if (el.localName === "object" && role === null) {
@@ -123,7 +143,7 @@ const objectFinding = (el: Element, kind: string): Finding => {
     : { data: { kind }, rule: "image-alt", tier: "certain" };
 };
 
-const check = (el: Element): Finding | null => {
+const check = (el: Element, ctx: RuleContext): Finding | null => {
   const kind = kindOf(el);
 
   if (
@@ -141,7 +161,7 @@ const check = (el: Element): Finding | null => {
   }
 
   if (isImageInput(el)) {
-    if (imageInputNamed(el)) {
+    if (imageInputNamed(el, ctx)) {
       return null;
     }
 
@@ -221,6 +241,8 @@ const imageAlt: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "image has no text alternative",
     wcag: "1.1.1",
   },

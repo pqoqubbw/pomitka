@@ -92,6 +92,8 @@ const dupId: Rule = {
     label: "duplicate id",
     level: "a",
     local: true,
+    source: "WCAG 2.2",
+    tier: "review",
     title: "a referenced id is used more than once",
     wcag: "4.1.2",
   },

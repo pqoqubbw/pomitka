@@ -2,6 +2,7 @@ import { accessibleName, labelsOf } from "../core/accname";
 import { DOC } from "../core/doc";
 import { describe, isInvisible, tagOf } from "../core/dom";
 import {
+  attrOf,
   closestOf,
   closestUp,
   hasAttrOf,
@@ -90,6 +91,25 @@ const INLINE = new Set([
 const CLIPPING = new Set(["auto", "scroll", "hidden", "clip"]);
 const FRAMES = new Set(["fixed", "sticky"]);
 const NATIVE_BOX = new Set(["checkbox", "radio"]);
+const NATIVE_DEFAULT = new Set([
+  "checkbox",
+  "date",
+  "datetime-local",
+  "email",
+  "file",
+  "month",
+  "number",
+  "password",
+  "radio",
+  "range",
+  "search",
+  "tel",
+  "text",
+  "time",
+  "url",
+  "week",
+]);
+const UNSKINNED = new Set(["file"]);
 const NATIVE_FACE = new Set(["button", "submit", "reset", "color", "file"]);
 
 const AA_SIZE = 24;
@@ -109,6 +129,14 @@ const BOX_LIMIT = 64;
 const WHITESPACE = /\s+/gu;
 
 const STATES = new WeakMap<RuleContext, State>();
+
+type Spec = {
+  limit: number;
+  level: "aa" | "aaa";
+  wcag: string;
+  spacing: boolean;
+  preset?: "wcag" | "platform";
+};
 
 const format = (value: number): string =>
   Math.abs(value - Math.round(value)) < ROUND
@@ -156,7 +184,7 @@ const frameOf = (
 
 type Reading = {
   hits: number;
-  blocks: Map<Element, boolean>;
+  blocks: Map<Element, number>;
   frames: Map<Element, Element | null>;
   clips: Map<Element, DOMRect | null>;
   width: number;
@@ -479,7 +507,7 @@ const blockOf = (el: Element): Element | null => {
   return block;
 };
 
-const blockHasText = (block: Element): boolean => {
+const blockText = (block: Element): number => {
   const walker = DOC.createTreeWalker(document, block, NodeFilter.SHOW_TEXT);
   let length = 0;
 
@@ -490,23 +518,23 @@ const blockHasText = (block: Element): boolean => {
         .trim().length;
 
       if (length >= TEXT_MIN) {
-        return true;
+        return TEXT_MIN;
       }
     }
   }
 
-  return false;
+  return length;
 };
 
-const inlineInText = (el: Element, blocks: Map<Element, boolean>): boolean => {
+const inlineText = (el: Element, blocks: Map<Element, number>): number => {
   if (!INLINE.has(getComputedStyle(el).display)) {
-    return false;
+    return 0;
   }
 
   const block = blockOf(el);
 
   if (!block) {
-    return false;
+    return 0;
   }
 
   const known = blocks.get(block);
@@ -515,21 +543,95 @@ const inlineInText = (el: Element, blocks: Map<Element, boolean>): boolean => {
     return known;
   }
 
-  const found = blockHasText(block);
+  const found = blockText(block);
 
   blocks.set(block, found);
 
   return found;
 };
 
-const nativeDefault = (t: Entry): boolean =>
-  t.el instanceof HTMLInputElement &&
-  NATIVE_BOX.has(t.el.type) &&
-  getComputedStyle(t.el).appearance === "auto" &&
-  t.w >= NATIVE_MIN &&
-  t.w <= NATIVE_MAX &&
-  t.h >= NATIVE_MIN &&
-  t.h <= NATIVE_MAX;
+const UA_PROBES = new WeakMap<Document, Map<string, string>>();
+
+const hasLayout = (el: Element): el is HTMLElement => "offsetWidth" in el;
+
+const sizeOf = (el: Element): string =>
+  hasLayout(el) ? `${el.offsetWidth}x${el.offsetHeight}` : "";
+
+const faceOf = (el: Element): string => {
+  const style = getComputedStyle(el);
+
+  return [
+    style.borderTopStyle,
+    style.borderTopWidth,
+    style.borderTopLeftRadius,
+    style.paddingTop,
+    style.paddingLeft,
+    style.backgroundColor,
+  ].join(" ");
+};
+
+const probe = (
+  el: Element,
+  fontSize: string,
+  read: (control: Element) => string
+): string => {
+  const doc = el.ownerDocument;
+  const known = UA_PROBES.get(doc) ?? new Map<string, string>();
+  const type = attrOf(el, "type") ?? "";
+  const key = `${read === sizeOf}:${el.localName}:${type}:${fontSize}`;
+  const cached = known.get(key);
+
+  UA_PROBES.set(doc, known);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  const holder = DOC.createElement(doc, "pomitka-probe");
+  const control = DOC.createElement(doc, el.localName);
+
+  control.setAttribute("type", type);
+
+  if (hasLayout(control)) {
+    control.style.fontSize = fontSize;
+  }
+
+  holder.attachShadow({ mode: "open" }).append(control);
+  DOC.documentElement(doc).append(holder);
+
+  const value = read(control);
+
+  holder.remove();
+  known.set(key, value);
+
+  return value;
+};
+
+const nativeDefault = (t: Entry): boolean => {
+  if (!(t.el instanceof HTMLInputElement) || !NATIVE_DEFAULT.has(t.el.type)) {
+    return false;
+  }
+
+  const style = getComputedStyle(t.el);
+
+  if (style.appearance !== "auto" && !UNSKINNED.has(t.el.type)) {
+    return false;
+  }
+
+  if (
+    NATIVE_BOX.has(t.el.type) &&
+    !(
+      t.w >= NATIVE_MIN &&
+      t.w <= NATIVE_MAX &&
+      t.h >= NATIVE_MIN &&
+      t.h <= NATIVE_MAX
+    )
+  ) {
+    return false;
+  }
+
+  return sizeOf(t.el) === probe(t.el, style.fontSize, sizeOf);
+};
 
 const NATIVE_BORDERS = new Set(["outset", "inset", "groove", "ridge"]);
 
@@ -543,7 +645,8 @@ const looksUnstyled = (el: Element): boolean => {
   return (
     face &&
     style.appearance === "auto" &&
-    NATIVE_BORDERS.has(style.borderTopStyle)
+    (NATIVE_BORDERS.has(style.borderTopStyle) ||
+      faceOf(el) === probe(el, style.fontSize, faceOf))
   );
 };
 
@@ -655,6 +758,38 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   );
 };
 
+const TWIN_TARGETS = 'a[href], button, [role="button"], [role="link"]';
+const TWIN_GAP = 4;
+
+const besideLarger = (t: Entry, limit: number): boolean => {
+  const parent = t.el.parentElement;
+
+  if (
+    !parent ||
+    !(t.el.hasAttribute("aria-expanded") || t.el.hasAttribute("aria-haspopup"))
+  ) {
+    return false;
+  }
+
+  for (const other of parent.children) {
+    if (other !== t.el && other.matches(TWIN_TARGETS)) {
+      const rect = other.getBoundingClientRect();
+      const gapX = Math.max(rect.left - t.rect.right, t.rect.left - rect.right);
+      const gapY = Math.max(rect.top - t.rect.bottom, t.rect.top - rect.bottom);
+
+      if (
+        rect.width >= limit - ROUND &&
+        rect.height >= limit - ROUND &&
+        Math.max(gapX, gapY) <= TWIN_GAP
+      ) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+};
+
 const reviewReason = (
   t: Entry,
   index: Equivalents,
@@ -683,6 +818,10 @@ const reviewReason = (
     return "another target on the page does the same thing and is large enough";
   }
 
+  if (besideLarger(t, limit)) {
+    return "a large enough link or button right beside it may do the same thing";
+  }
+
   if (!t.visible && (!aaa || under(t, AA_SIZE))) {
     return "offscreen, the spacing around it can't be confirmed";
   }
@@ -690,16 +829,45 @@ const reviewReason = (
   return null;
 };
 
+const AA_SPEC: Spec = {
+  level: "aa",
+  limit: AA_SIZE,
+  spacing: true,
+  wcag: "2.5.8",
+};
+
+const AAA_SPEC: Spec = {
+  level: "aaa",
+  limit: AAA_SIZE,
+  spacing: false,
+  wcag: "2.5.5",
+};
+
+const INLINE_REASON =
+  "it shares its line with a little non-target text, so the inline exception may apply";
+
+const PRESET_REASON =
+  "smaller than the 44px of WCAG 2.5.5, the target size this check is set to";
+const PLATFORM_REASON =
+  "meets 44px but is smaller than the 48px platform guideline this check is set to";
+
+const presetOf = (t: Entry, size: number): Spec => ({
+  ...AAA_SPEC,
+  limit: size,
+  preset: under(t, AAA_SIZE) ? "wcag" : "platform",
+});
+
 const decide = (
   t: Entry,
   index: Equivalents,
   conflict: Entry | null,
-  aaa: boolean,
-  blocks: Map<Element, boolean>,
+  spec: Spec,
+  blocks: Map<Element, number>,
   live: Live,
   ctx: RuleContext
 ): Finding | null => {
-  const limit = aaa ? AAA_SIZE : AA_SIZE;
+  const { limit } = spec;
+  const aaa = !spec.spacing;
   const data: Data = {
     h: Math.round(t.h),
     need: limit,
@@ -711,12 +879,16 @@ const decide = (
     data.near = describe(conflict.el);
   }
 
-  const base = {
+  const base: Finding = {
     data,
-    level: aaa ? "aaa" : "aa",
+    level: spec.level,
     rule: "target",
-    wcag: aaa ? "2.5.5" : "2.5.8",
-  } as const;
+    tier: "certain",
+    wcag: spec.wcag,
+    ...(spec.preset === "platform"
+      ? { source: "platform guideline" as const }
+      : {}),
+  };
 
   const review = (reason: string): Finding => ({
     ...base,
@@ -724,7 +896,9 @@ const decide = (
     tier: "review",
   });
 
-  if (inlineInText(t.el, blocks) || nativeDefault(t)) {
+  const text = inlineText(t.el, blocks);
+
+  if (text >= TEXT_MIN || nativeDefault(t)) {
     return null;
   }
 
@@ -734,11 +908,19 @@ const decide = (
     return { ...review(reason), pending: !t.visible };
   }
 
+  if (text > 0) {
+    return { ...review(INLINE_REASON), pending: !t.visible };
+  }
+
   if (conflict && !(t.visible && conflict.visible)) {
     return review("a neighbouring target is offscreen or unconfirmed");
   }
 
-  return { ...base, tier: "certain" };
+  if (spec.preset !== undefined) {
+    return review(spec.preset === "wcag" ? PRESET_REASON : PLATFORM_REASON);
+  }
+
+  return base;
 };
 
 const isTarget = (el: Element): boolean =>
@@ -780,8 +962,10 @@ const judge = function* judge(
   const aaa = ctx.target === "aaa";
   const { hits } = reading;
   const live = liveIn(ctx);
+  const own = aaa ? AAA_SIZE : AA_SIZE;
+  const preset = Math.max(ctx.targetSize ?? AA_SIZE, own);
 
-  if (!under(t, aaa ? AAA_SIZE : AA_SIZE)) {
+  if (!under(t, preset)) {
     return null;
   }
 
@@ -804,7 +988,7 @@ const judge = function* judge(
         t,
         yield* indexFor(AA_SIZE),
         conflict,
-        false,
+        AA_SPEC,
         reading.blocks,
         live,
         ctx
@@ -831,7 +1015,27 @@ const judge = function* judge(
       t,
       yield* indexFor(AAA_SIZE),
       null,
-      true,
+      AAA_SPEC,
+      reading.blocks,
+      live,
+      ctx
+    );
+  }
+
+  if (finding === null && preset > own && under(t, preset)) {
+    if (!live(t)) {
+      yield DECIDE_WEIGHT * (reading.hits - hits);
+
+      return null;
+    }
+
+    decided = true;
+
+    finding = decide(
+      t,
+      yield* indexFor(preset),
+      null,
+      presetOf(t, preset),
       reading.blocks,
       live,
       ctx
@@ -1245,7 +1449,7 @@ const fix = (issue: Issue): Fix => {
   const text =
     need === AA_SIZE
       ? "make it at least 24px, or leave a 24px circle around it clear of other targets"
-      : "make it at least 44px, there is no spacing exception at this level";
+      : `make it at least ${need}px, there is no spacing exception at this level`;
 
   return {
     code: `min-width: ${need}px; min-height: ${need}px;`,
@@ -1277,6 +1481,8 @@ const target: Rule = {
     id: "target",
     label: "target",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "touch target is too small",
     wcag: "2.5.8",
   },

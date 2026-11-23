@@ -8,7 +8,15 @@ import { PADDING } from "./lint/padding.mjs";
 export default defineConfig({
   env: core.env ?? {},
   extends: [core, react, vitest],
-  ignorePatterns: [...(core.ignorePatterns ?? []), "**/fixtures/**"],
+  ignorePatterns: [
+    ...(core.ignorePatterns ?? []),
+    "**/fixtures/**",
+    "**/test/act/**",
+    "**/test/axe/**",
+    "**/test/gds/**",
+    "**/test/ibm/**",
+    "**/test/wpt/**",
+  ],
   options: { typeAware: true },
   overrides: [
     {
@@ -95,11 +103,12 @@ export default defineConfig({
       rules: { "eslint/no-empty-function": "off" },
     },
     {
-      files: ["apps/playground/src/app.tsx"],
+      files: ["apps/playground/src/app.tsx", "apps/playground/src/fresh.tsx"],
       rules: {
         "jsx-a11y/alt-text": "off",
         "jsx-a11y/aria-role": "off",
         "jsx-a11y/click-events-have-key-events": "off",
+        "jsx-a11y/media-has-caption": "off",
         "jsx-a11y/no-noninteractive-tabindex": "off",
         "jsx-a11y/prefer-tag-over-role": "off",
         "jsx-a11y/role-has-required-aria-props": "off",
@@ -117,6 +126,10 @@ export default defineConfig({
         "apps/extension/test/harness.ts",
         "**/*.browser.test.ts",
         "packages/*/test/helpers.ts",
+        "packages/*/test/oracle.ts",
+        "packages/*/test/act-all.ts",
+        "packages/*/test/oracle-probe.ts",
+        "packages/*/test/invariance*.ts",
         "packages/*/test/cli.integration.test.ts",
         "packages/*/test/live.integration.test.ts",
         "packages/*/test/live-vite.integration.test.ts",

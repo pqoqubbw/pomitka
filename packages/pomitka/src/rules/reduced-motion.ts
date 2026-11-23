@@ -240,6 +240,8 @@ const reducedMotion: Rule = {
     id: RULE_ID,
     label: "reduced motion",
     level: "aaa",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "motion ignores reduced motion",
     wcag: "2.3.3",
   },

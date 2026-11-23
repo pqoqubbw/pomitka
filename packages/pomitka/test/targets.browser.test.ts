@@ -11,6 +11,8 @@ const FIXTURE = `
   <section id="crowded" style="display: flex; gap: 2px; margin: 8px">
     <button data-expect="target:certain" style="width: 16px; height: 16px; border: 0; background: #ddd"></button>
     <button data-expect="target:certain" style="width: 16px; height: 16px; border: 0; background: #ddd"></button>
+    <input type="checkbox" aria-label="a" data-expect="target:certain" style="width: 16px; height: 16px; margin: 0" />
+    <input type="checkbox" aria-label="b" data-expect="target:certain" style="width: 16px; height: 16px; margin: 0" />
   </section>
   <section id="isolated" style="margin: 120px 8px">
     <button data-expect-aaa="target:certain" style="width: 16px; height: 16px; border: 0; background: #ddd"></button>
@@ -31,6 +33,10 @@ const FIXTURE = `
     <input data-expect="placeholder-contrast:certain" placeholder="search" style="background: #fff; color: #000; width: 200px; height: 44px" />
     <input placeholder="search" style="background: #fff; width: 200px; height: 44px" class="dark" />
     <input disabled placeholder="search" class="faint" style="width: 200px; height: 44px" />
+  </section>
+  <section id="native" style="margin: 120px 8px">
+    <input type="range" aria-label="volume" /><br /><input type="range" aria-label="balance" />
+    <input placeholder="browser default" style="width: 200px; height: 44px" />
   </section>
   <style>
     #fields input:not(.dark)::placeholder { color: #aaa; }

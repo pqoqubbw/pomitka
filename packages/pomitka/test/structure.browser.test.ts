@@ -25,6 +25,8 @@ const FIXTURE = `
     <div><li id="owned-li">owned</li></div>
     <ul aria-owns="owned-li"></ul>
     <ul><li>item</li><script></script><template></template></ul>
+    <ul><li>x</li><div aria-hidden="true">decoration</div></ul>
+    <div aria-hidden="true"><li>hidden item</li></div>
   </section>
   <section>
     <span id="dup"></span><span id="dup"></span>
@@ -37,6 +39,7 @@ const FIXTURE = `
     <div role="tab" data-expect="aria-parent:certain">alone</div>
     <div role="menu"><div role="tab" data-expect="aria-parent:certain">wrong</div></div>
     <div role="tablist"><div role="tab">ok</div></div>
+    <div role="list"><div aria-live="polite"><div role="listitem" data-expect="aria-parent:review">live wrapper</div></div></div>
     <div role="tablist"><div><span role="tab">through generics</span></div></div>
     <div role="list"><div style="display:contents"><div role="listitem">contents</div></div></div>
     <ul role="menu"><li role="none"><a href="#a" role="menuitem">ok</a></li></ul>
@@ -48,6 +51,7 @@ const FIXTURE = `
     <table><tr role="row"><td role="cell">a</td><th role="columnheader">b</th></tr></table>
     <div role="grid"><div role="rowgroup"><div role="row"><div role="gridcell">c</div></div></div></div>
     <div id="slot-tab-host"><div role="tab">slotted tab</div></div>
+    <div aria-hidden="true"><div role="tab">hidden tab</div></div>
   </section>
   <section>
     <p lang="">empty is fine</p>

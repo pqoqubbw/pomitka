@@ -26,6 +26,8 @@ const BLANK = "about:blank";
 
 const SAME_ORIGIN = "allow-same-origin";
 
+const TINY_VIEWPORT = 1;
+
 const negativeTabIndex = (el: Element): boolean => {
   const raw = attrOf(el, "tabindex")?.trim() ?? "";
 
@@ -97,7 +99,12 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   const rect = el.getBoundingClientRect();
 
-  if (rect.width < 1 || rect.height < 1) {
+  if (
+    rect.width < 1 ||
+    rect.height < 1 ||
+    el.clientWidth <= TINY_VIEWPORT ||
+    el.clientHeight <= TINY_VIEWPORT
+  ) {
     return null;
   }
 
@@ -165,6 +172,8 @@ const iframeTabindex: Rule = {
     label: "frame tabindex",
     level: "a",
     local: true,
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "frame content is out of the tab order",
     wcag: "2.1.1",
   },

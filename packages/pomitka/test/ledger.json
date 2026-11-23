@@ -1,0 +1,2170 @@
+{
+  "engine": "chromium",
+  "note": "oracle: cases (act) or nodes (axe, ibm) per expected outcome from the last pnpm oracle run in this engine; 'certain where the oracle passes' is a raw disagreement, the strict act and axe gates fail on unaccepted ones and ibm runs as a report. fixtures: data-expect and expectation strings, edge-table cases, invariance fixtures. mutation: pnpm mutate results (killed includes timeouts).",
+  "rules": {
+    "alt-quality": {
+      "certain": false,
+      "fixtures": {
+        "edges": 15,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "alt-text": {
+      "certain": true,
+      "fixtures": {
+        "edges": 20,
+        "expectations": 0,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "ibm": {
+          "fail": 13,
+          "pass": 16
+        }
+      }
+    },
+    "aria-activedescendant": {
+      "certain": true,
+      "fixtures": {
+        "edges": 32,
+        "expectations": 0,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "aria-allowed": {
+      "certain": true,
+      "fixtures": {
+        "edges": 10,
+        "expectations": 6,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 13,
+          "failed": 2,
+          "inapplicable": 2
+        },
+        "axe": {
+          "violations": 18,
+          "incomplete": 7,
+          "passes": 109
+        },
+        "ibm": {
+          "fail": 114,
+          "pass": 257,
+          "certain where the oracle passes": 13
+        }
+      }
+    },
+    "aria-attr": {
+      "certain": true,
+      "fixtures": {
+        "edges": 14,
+        "expectations": 1,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 5,
+          "failed": 2,
+          "inapplicable": 1
+        },
+        "axe": {
+          "passes": 50,
+          "violations": 8
+        },
+        "ibm": {
+          "fail": 114,
+          "pass": 257
+        }
+      }
+    },
+    "aria-children": {
+      "certain": true,
+      "fixtures": {
+        "edges": 22,
+        "expectations": 21,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 10,
+          "failed": 10,
+          "inapplicable": 4
+        },
+        "axe": {
+          "passes": 26,
+          "violations": 16,
+          "incomplete": 11
+        },
+        "ibm": {
+          "skipped": 38,
+          "pass": 52,
+          "fail": 2
+        }
+      }
+    },
+    "aria-conflict": {
+      "certain": true,
+      "fixtures": {
+        "edges": 13,
+        "expectations": 0,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "ibm": {
+          "certain where the oracle passes": 26
+        }
+      }
+    },
+    "aria-keyshortcuts": {
+      "certain": true,
+      "fixtures": {
+        "edges": 5,
+        "expectations": 0,
+        "invariance": 2
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "aria-owns": {
+      "certain": true,
+      "fixtures": {
+        "edges": 18,
+        "expectations": 0,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "aria-parent": {
+      "certain": true,
+      "fixtures": {
+        "edges": 26,
+        "expectations": 3,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 6,
+          "failed": 4,
+          "inapplicable": 5
+        },
+        "axe": {
+          "passes": 15,
+          "violations": 8
+        },
+        "ibm": {
+          "fail": 7,
+          "pass": 16,
+          "skipped": 2,
+          "certain where the oracle passes": 34
+        }
+      }
+    },
+    "aria-prohibited": {
+      "certain": true,
+      "fixtures": {
+        "edges": 26,
+        "expectations": 5,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 16,
+          "failed": 7,
+          "inapplicable": 3
+        },
+        "axe": {
+          "violations": 132,
+          "incomplete": 12,
+          "passes": 126,
+          "certain where the oracle passes": 6
+        },
+        "ibm": {
+          "fail": 114,
+          "pass": 257
+        }
+      }
+    },
+    "aria-range": {
+      "certain": true,
+      "fixtures": {
+        "edges": 8,
+        "expectations": 0,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "aria-ref": {
+      "certain": false,
+      "fixtures": {
+        "edges": 15,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "aria-required": {
+      "certain": true,
+      "fixtures": {
+        "edges": 15,
+        "expectations": 4,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 7,
+          "failed": 5,
+          "inapplicable": 4
+        },
+        "axe": {
+          "passes": 15,
+          "violations": 7
+        },
+        "ibm": {
+          "pass": 5,
+          "fail": 3,
+          "certain where the oracle passes": 16
+        }
+      }
+    },
+    "aria-state-sync": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 9,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "aria-value": {
+      "certain": true,
+      "fixtures": {
+        "edges": 19,
+        "expectations": 2,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 10,
+          "failed": 7,
+          "inapplicable": 3,
+          "skipped": 1
+        },
+        "axe": {
+          "passes": 187,
+          "violations": 45,
+          "incomplete": 9
+        },
+        "ibm": {
+          "pass": 28,
+          "fail": 6,
+          "certain where the oracle passes": 5
+        }
+      }
+    },
+    "auto-advance": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 3,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "autocomplete": {
+      "certain": true,
+      "fixtures": {
+        "edges": 18,
+        "expectations": 22,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 9,
+          "failed": 10,
+          "inapplicable": 11
+        },
+        "axe": {
+          "passes": 96,
+          "violations": 5,
+          "incomplete": 5
+        },
+        "ibm": {
+          "fail": 11,
+          "pass": 25
+        }
+      }
+    },
+    "autocomplete-missing": {
+      "certain": false,
+      "fixtures": {
+        "edges": 16,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "autoplay-audio": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 1,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 3,
+          "failed": 2,
+          "inapplicable": 3
+        }
+      }
+    },
+    "autoplay-loop": {
+      "certain": false,
+      "fixtures": {
+        "edges": 6,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "body-hidden": {
+      "certain": true,
+      "fixtures": {
+        "edges": 1,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "bypass": {
+      "certain": false,
+      "fixtures": {
+        "edges": 9,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "character-shortcuts": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 3,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "skipped": 10
+        }
+      }
+    },
+    "clipped-text": {
+      "certain": false,
+      "fixtures": {
+        "edges": 15,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "composite-keys": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 3,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "consistent-help": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 1,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "consistent-identification": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 1,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "consistent-navigation": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 1,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "container-name": {
+      "certain": true,
+      "fixtures": {
+        "edges": 20,
+        "expectations": 0,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "ibm": {
+          "certain where the oracle passes": 3
+        }
+      }
+    },
+    "context-change": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 6,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "contrast": {
+      "certain": true,
+      "fixtures": {
+        "edges": 70,
+        "expectations": 13,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 23,
+          "failed": 24,
+          "inapplicable": 22
+        },
+        "axe": {
+          "passes": 191,
+          "violations": 151,
+          "incomplete": 33
+        },
+        "ibm": {
+          "fail": 26,
+          "skipped": 10,
+          "pass": 52,
+          "certain where the oracle passes": 1
+        }
+      }
+    },
+    "deprecated-aria": {
+      "certain": false,
+      "fixtures": {
+        "edges": 8,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "axe": {
+          "passes": 7,
+          "violations": 3
+        }
+      }
+    },
+    "dialog-focus": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 3,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "dl": {
+      "certain": false,
+      "fixtures": {
+        "edges": 12,
+        "expectations": 5,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "axe": {
+          "passes": 9,
+          "violations": 12
+        }
+      }
+    },
+    "dragging": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 2,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "dup-id": {
+      "certain": false,
+      "fixtures": {
+        "edges": 12,
+        "expectations": 2,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "axe": {
+          "passes": 2,
+          "incomplete": 1
+        },
+        "ibm": {
+          "pass": 4
+        }
+      }
+    },
+    "empty-caption": {
+      "certain": false,
+      "fixtures": {
+        "edges": 10,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "empty-heading": {
+      "certain": true,
+      "fixtures": {
+        "edges": 12,
+        "expectations": 0,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "ibm": {
+          "pass": 10,
+          "skipped": 4
+        }
+      }
+    },
+    "empty-roledescription": {
+      "certain": false,
+      "fixtures": {
+        "edges": 6,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "empty-th": {
+      "certain": false,
+      "fixtures": {
+        "edges": 9,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "error-identification": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 5,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "escape-close": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 2,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "field-boundary": {
+      "certain": false,
+      "fixtures": {
+        "edges": 19,
+        "expectations": 4,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "flashes": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "focus-appearance": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 6,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "focus-escape": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 2,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "focus-invisible": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 4,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "focus-lost": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 2,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "focus-navigation": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 3,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "focus-obscured": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 2,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "focus-visible": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 8,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "skipped": 9
+        },
+        "ibm": {
+          "pass": 9,
+          "skipped": 6
+        }
+      }
+    },
+    "form-group": {
+      "certain": false,
+      "fixtures": {
+        "edges": 20,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "generic-title": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "headers-without-data": {
+      "certain": false,
+      "fixtures": {
+        "edges": 12,
+        "expectations": 4,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 6,
+          "failed": 3,
+          "inapplicable": 7
+        },
+        "axe": {
+          "passes": 8,
+          "incomplete": 4
+        }
+      }
+    },
+    "heading-order": {
+      "certain": false,
+      "fixtures": {
+        "edges": 13,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "hidden-focus": {
+      "certain": true,
+      "fixtures": {
+        "edges": 22,
+        "expectations": 3,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 6,
+          "failed": 6,
+          "inapplicable": 3
+        },
+        "axe": {
+          "passes": 7,
+          "violations": 7,
+          "incomplete": 2
+        },
+        "ibm": {
+          "pass": 46,
+          "fail": 9
+        }
+      }
+    },
+    "hover-content": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 7,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "iframe-tabindex": {
+      "certain": true,
+      "fixtures": {
+        "edges": 14,
+        "expectations": 7,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 2,
+          "failed": 1,
+          "inapplicable": 7
+        },
+        "axe": {
+          "skipped": 4
+        },
+        "ibm": {
+          "pass": 2
+        }
+      }
+    },
+    "image-alt": {
+      "certain": true,
+      "fixtures": {
+        "edges": 23,
+        "expectations": 14,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 19,
+          "failed": 18,
+          "inapplicable": 21
+        },
+        "axe": {
+          "passes": 44,
+          "violations": 53
+        },
+        "ibm": {
+          "skipped": 8,
+          "pass": 38,
+          "fail": 30,
+          "certain where the oracle passes": 5
+        }
+      }
+    },
+    "input-navigates": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 2,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "invalid-without-message": {
+      "certain": false,
+      "fixtures": {
+        "edges": 13,
+        "expectations": 5,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 3,
+          "failed": 5,
+          "inapplicable": 1
+        }
+      }
+    },
+    "justified-text": {
+      "certain": false,
+      "fixtures": {
+        "edges": 11,
+        "expectations": 2,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "key-activation": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 4,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "keyboard-trap": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 5,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "label-for": {
+      "certain": false,
+      "fixtures": {
+        "edges": 13,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "label-in-name": {
+      "certain": true,
+      "fixtures": {
+        "edges": 30,
+        "expectations": 21,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 16,
+          "failed": 16,
+          "inapplicable": 4
+        },
+        "axe": {
+          "passes": 19,
+          "violations": 9,
+          "incomplete": 21
+        },
+        "ibm": {
+          "fail": 3,
+          "pass": 4,
+          "certain where the oracle passes": 1
+        }
+      }
+    },
+    "lang": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 3,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 3,
+          "failed": 8,
+          "skipped": 3
+        },
+        "ibm": {
+          "fail": 5,
+          "skipped": 1
+        }
+      }
+    },
+    "lang-script": {
+      "certain": false,
+      "fixtures": {
+        "edges": 12,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "lang-valid": {
+      "certain": true,
+      "fixtures": {
+        "edges": 17,
+        "expectations": 4,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 5,
+          "failed": 9,
+          "inapplicable": 5
+        },
+        "axe": {
+          "passes": 12,
+          "violations": 5
+        },
+        "ibm": {
+          "fail": 5,
+          "pass": 2
+        }
+      }
+    },
+    "layout-table": {
+      "certain": false,
+      "fixtures": {
+        "edges": 9,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "link-in-text": {
+      "certain": true,
+      "fixtures": {
+        "edges": 21,
+        "expectations": 8,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "axe": {
+          "passes": 7,
+          "violations": 2,
+          "incomplete": 2
+        }
+      }
+    },
+    "link-purpose": {
+      "certain": false,
+      "fixtures": {
+        "edges": 15,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "list": {
+      "certain": true,
+      "fixtures": {
+        "edges": 18,
+        "expectations": 5,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "axe": {
+          "passes": 16,
+          "violations": 14
+        }
+      }
+    },
+    "marquee": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 6,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 5,
+          "failed": 1,
+          "inapplicable": 5
+        },
+        "axe": {
+          "passes": 1,
+          "violations": 3
+        }
+      }
+    },
+    "meaningful-sequence": {
+      "certain": false,
+      "fixtures": {
+        "edges": 14,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "meta-refresh": {
+      "certain": true,
+      "fixtures": {
+        "edges": 14,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 2,
+          "skipped": 3,
+          "failed": 7,
+          "inapplicable": 16
+        },
+        "axe": {
+          "violations": 1
+        },
+        "ibm": {
+          "skipped": 3,
+          "pass": 2
+        }
+      }
+    },
+    "name": {
+      "certain": true,
+      "fixtures": {
+        "edges": 41,
+        "expectations": 28,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 44,
+          "failed": 37,
+          "inapplicable": 29
+        },
+        "axe": {
+          "passes": 131,
+          "violations": 136,
+          "incomplete": 4,
+          "skipped": 2
+        },
+        "ibm": {
+          "fail": 81,
+          "pass": 104,
+          "skipped": 8,
+          "certain where the oracle passes": 96
+        }
+      }
+    },
+    "nested": {
+      "certain": true,
+      "fixtures": {
+        "edges": 27,
+        "expectations": 11,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 4,
+          "failed": 5,
+          "inapplicable": 3
+        },
+        "axe": {
+          "passes": 11,
+          "certain where the oracle passes": 2,
+          "violations": 5
+        },
+        "ibm": {
+          "fail": 2,
+          "pass": 18,
+          "skipped": 7,
+          "certain where the oracle passes": 4
+        }
+      }
+    },
+    "non-text-contrast": {
+      "certain": true,
+      "fixtures": {
+        "edges": 85,
+        "expectations": 0,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "orientation-lock": {
+      "certain": true,
+      "fixtures": {
+        "edges": 15,
+        "expectations": 14,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 3,
+          "failed": 4,
+          "inapplicable": 6
+        },
+        "ibm": {
+          "fail": 12,
+          "pass": 8
+        }
+      }
+    },
+    "paste-blocked": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 7,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "placeholder-contrast": {
+      "certain": false,
+      "fixtures": {
+        "edges": 16,
+        "expectations": 1,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "placeholder-label": {
+      "certain": false,
+      "fixtures": {
+        "edges": 14,
+        "expectations": 5,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "axe": {
+          "passes": 28,
+          "violations": 18
+        },
+        "ibm": {
+          "pass": 52,
+          "fail": 38
+        }
+      }
+    },
+    "pointer-cancel": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 4,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "positive-tabindex": {
+      "certain": false,
+      "fixtures": {
+        "edges": 14,
+        "expectations": 3,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "axe": {
+          "passes": 2,
+          "violations": 1
+        }
+      }
+    },
+    "reduced-motion": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 3,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "redundant-entry": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 2,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "reflow": {
+      "certain": false,
+      "fixtures": {
+        "edges": 15,
+        "expectations": 2,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "required-marker": {
+      "certain": false,
+      "fixtures": {
+        "edges": 11,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "role": {
+      "certain": true,
+      "fixtures": {
+        "edges": 14,
+        "expectations": 2,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 3,
+          "failed": 2,
+          "inapplicable": 6
+        },
+        "axe": {
+          "passes": 126,
+          "certain where the oracle passes": 3,
+          "violations": 16
+        },
+        "ibm": {
+          "pass": 323,
+          "fail": 150,
+          "skipped": 1
+        }
+      }
+    },
+    "role-allowed": {
+      "certain": true,
+      "fixtures": {
+        "edges": 39,
+        "expectations": 0,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "axe": {
+          "passes": 98,
+          "violations": 31,
+          "incomplete": 2
+        },
+        "ibm": {
+          "certain where the oracle passes": 13
+        }
+      }
+    },
+    "route-title": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 1,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "same-frame-names": {
+      "certain": false,
+      "fixtures": {
+        "edges": 12,
+        "expectations": 1,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 10,
+          "failed": 4,
+          "inapplicable": 9
+        },
+        "axe": {
+          "skipped": 1,
+          "passes": 1,
+          "incomplete": 2
+        }
+      }
+    },
+    "same-name-links": {
+      "certain": false,
+      "fixtures": {
+        "edges": 10,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "server-image-map": {
+      "certain": false,
+      "fixtures": {
+        "edges": 6,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "skip-link-target": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 3,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "spacing": {
+      "certain": true,
+      "fixtures": {
+        "edges": 19,
+        "expectations": 4,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 20,
+          "failed": 14,
+          "skipped": 3,
+          "inapplicable": 25
+        },
+        "axe": {
+          "passes": 17,
+          "violations": 5
+        },
+        "ibm": {
+          "fail": 17,
+          "pass": 24
+        }
+      }
+    },
+    "status-message": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 2,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "target": {
+      "certain": true,
+      "fixtures": {
+        "edges": 33,
+        "expectations": 8,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "axe": {
+          "passes": 44,
+          "violations": 19,
+          "incomplete": 8
+        },
+        "ibm": {
+          "pass": 84,
+          "skipped": 15,
+          "fail": 2,
+          "certain where the oracle passes": 83
+        }
+      }
+    },
+    "td-headers": {
+      "certain": true,
+      "fixtures": {
+        "edges": 13,
+        "expectations": 8,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 8,
+          "failed": 4,
+          "inapplicable": 7
+        },
+        "axe": {
+          "passes": 5,
+          "violations": 6
+        },
+        "ibm": {
+          "fail": 11,
+          "pass": 23
+        }
+      }
+    },
+    "th-scope": {
+      "certain": false,
+      "fixtures": {
+        "edges": 5,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "timed-redirect": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 2,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "title": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 1,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 6,
+          "failed": 6,
+          "skipped": 1
+        },
+        "ibm": {
+          "pass": 1
+        }
+      }
+    },
+    "toolbar-name": {
+      "certain": true,
+      "fixtures": {
+        "edges": 5,
+        "expectations": 0,
+        "invariance": 1
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "unfocusable-control": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 4,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "unreachable-scroller": {
+      "certain": false,
+      "fixtures": {
+        "edges": 12,
+        "expectations": 2,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 4,
+          "failed": 2,
+          "inapplicable": 9
+        },
+        "axe": {
+          "passes": 2,
+          "violations": 4,
+          "incomplete": 3
+        },
+        "ibm": {
+          "fail": 3,
+          "pass": 6
+        }
+      }
+    },
+    "video-captions": {
+      "certain": false,
+      "fixtures": {
+        "edges": 10,
+        "expectations": 4,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 4,
+          "failed": 6,
+          "inapplicable": 4
+        },
+        "axe": {
+          "passes": 2,
+          "incomplete": 2
+        }
+      }
+    },
+    "viewport-font": {
+      "certain": false,
+      "fixtures": {
+        "edges": 15,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {}
+    },
+    "zoom": {
+      "certain": true,
+      "fixtures": {
+        "edges": 15,
+        "expectations": 2,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 0,
+        "score": null,
+        "survived": 0,
+        "total": 0
+      },
+      "oracle": {
+        "act": {
+          "passed": 5,
+          "failed": 7,
+          "inapplicable": 4
+        },
+        "axe": {
+          "violations": 4,
+          "passes": 7
+        },
+        "ibm": {
+          "skipped": 5,
+          "pass": 3
+        }
+      }
+    }
+  }
+}

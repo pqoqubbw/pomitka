@@ -49,6 +49,10 @@ const AUTOCOMPLETE_FIXTURE = `
     <input autocomplete="username webauthn">
     <input autocomplete="  ">
     <input type="tel" autocomplete="email">
+    <input type="number" autocomplete="email" data-expect="autocomplete:certain">
+    <input type="email" autocomplete="tel" data-expect="autocomplete:certain">
+    <input type="number" autocomplete="postal-code">
+    <input type="email" autocomplete="username">
     <input disabled autocomplete="emial">
     <input disabled autocomplete="given_name">
     <fieldset disabled><input autocomplete="given_name"></fieldset>
@@ -116,7 +120,14 @@ const CHILDREN_FIXTURE = `
     <div role="list"><div style="display:contents"><div role="listitem">contents</div></div></div>
     <div role="list"><span hidden><a href="#hid">hidden</a></span></div>
     <div role="list" style="display:none"><a href="#n">x</a></div>
-    <div role="list">just text <span>and a span</span></div>
+    <div role="list" data-expect="aria-children:review">just text <span>and a span</span></div>
+    <div role="list" data-expect="aria-children:review"><span>Item 1</span></div>
+    <div role="grid"><div role="row" data-expect="aria-children:review"><span>Item 1</span></div></div>
+    <div role="menu" data-expect="aria-children:certain"><div role="group"><span role="menuitem">a</span><div role="group"><span role="treeitem">b</span></div></div></div>
+    <select role="menu" aria-label="m" data-expect="aria-children:review"><option>a</option><option>b</option></select>
+    <div role="menu"><div role="group"><div>Label</div><div role="menuitem">a</div><div role="group"><div role="menuitemradio" aria-checked="true">r</div></div></div></div>
+    <div role="listbox"><div>No results</div></div>
+    <div role="listbox"><div role="group"><div role="presentation">Fruit</div><div role="option">apple</div></div></div>
     <ul role="list"><li>a</li><div><li>b</li></div></ul>
     <ul role="menu"><li role="none"><a href="#m" role="menuitem">ok</a></li></ul>
     <div role="table"><div role="rowgroup"><div role="row"><span role="cell">x</span><span role="columnheader">y</span></div></div></div>
@@ -143,6 +154,7 @@ const DL_FIXTURE = `
     <dl><div role="group"><dt data-expect="dl:review">role on div</dt></div></dl>
     <dl><dt>a</dt><dd>b</dd></dl>
     <dl><div><dt>a</dt><dd>b</dd></div></dl>
+    <dl><div role="presentation"><dt>a</dt><dd>b</dd></div><div role="none"><dt>c</dt><dd>d</dd></div></dl>
     <dl><script></script><template><p>x</p></template><dt>a</dt></dl>
     <dl><p hidden>hidden</p><dt>a</dt></dl>
     <dl role="list"><p>role on dl</p></dl>
@@ -280,13 +292,13 @@ describe("structure rules, batch 2", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("sends aria-hidden on body to review", async () => {
+  it("flags aria-hidden on body as certain", async () => {
     document.body.innerHTML = "<section><p>page</p></section>";
     document.body.setAttribute("aria-hidden", "TRUE");
     engine = await audit("aa", [bodyHidden]);
 
     expect(keysOf(engine, document.body)).toStrictEqual([
-      "body-hidden::review",
+      "body-hidden::certain",
     ]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);

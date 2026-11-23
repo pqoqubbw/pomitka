@@ -1,9 +1,11 @@
+import "../core/lang";
 import { DOC } from "../core/doc";
-import { createPomitka, flushOf } from "../instance";
+import { createInstance, flushOf } from "../instance";
 import type { Instance } from "../instance";
 import { guard } from "../report/guard";
+import { CLI_RULES } from "../rules/cli";
 
-type Injected = { level?: string };
+type Injected = { level?: string; wcag?: string };
 
 type Cli = {
   instance: Instance;
@@ -27,10 +29,14 @@ const boot = (): void => {
     return;
   }
 
-  const instance = createPomitka({
-    id: "cli",
-    level: injected.level === "aaa" ? "aaa" : "aa",
-  });
+  const instance = createInstance(
+    {
+      id: "cli",
+      level: injected.level === "aaa" ? "aaa" : "aa",
+      wcag: injected.wcag === "2.1" ? "2.1" : "2.2",
+    },
+    CLI_RULES
+  );
 
   SCOPE[CLI_KEY] = {
     flush: async () => {

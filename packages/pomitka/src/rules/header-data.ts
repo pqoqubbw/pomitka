@@ -1,6 +1,6 @@
 import { explicitRole } from "../core/aria";
 import { describe, textOf } from "../core/dom";
-import { closestOf, closestUp } from "../core/el";
+import { attrOf, closestOf, closestUp } from "../core/el";
 import type {
   Evidence,
   Finding,
@@ -37,6 +37,14 @@ const ARIA_TABLE = '[role="table"], [role="grid"], [role="treegrid"]';
 
 const ARIA_CELLS =
   '[role="cell"], [role="gridcell"], [role="columnheader"], [role="rowheader"]';
+
+const ID_SPLIT = /\s+/u;
+
+const headerIdsOf = (cell: Element): string[] | null => {
+  const raw = attrOf(cell, "headers");
+
+  return raw === null ? null : raw.trim().split(ID_SPLIT);
+};
 
 const kindOf = (cell: Element): Kind | null => {
   const role = explicitRole(cell);
@@ -196,7 +204,11 @@ const tableOf = (cell: Element): Element | null => {
 const gridOf = (table: Element): Grid =>
   table instanceof HTMLTableElement ? nativeGrid(table) : ariaGrid(table);
 
-const positionOf = (grid: Grid, cell: Element, start: number) => {
+const positionOf = (
+  grid: Grid,
+  cell: Element,
+  start: number
+): { columns: Set<number>; rows: Set<number> } => {
   const rows = new Set<number>();
   const columns = new Set<number>();
 
@@ -220,21 +232,69 @@ const positionOf = (grid: Grid, cell: Element, start: number) => {
   return { columns, rows };
 };
 
-const dataIn = (grid: Grid, line: (Element | undefined)[]): boolean =>
-  line.some((slot) => slot !== undefined && grid.kinds.get(slot) === "data");
+const assigned = (
+  grid: Grid,
+  slot: Element | undefined,
+  header: Element
+): boolean => {
+  if (slot === undefined || grid.kinds.get(slot) !== "data") {
+    return false;
+  }
 
-const columnHasData = (grid: Grid, column: number): boolean => {
-  for (let row = 0; ; row += 1) {
+  const ids = headerIdsOf(slot);
+
+  return ids === null || (header.id !== "" && ids.includes(header.id));
+};
+
+const dataIn = (
+  grid: Grid,
+  line: (Element | undefined)[],
+  after: number,
+  header: Element
+): boolean =>
+  line.some((slot, column) => column > after && assigned(grid, slot, header));
+
+const columnHasData = (
+  grid: Grid,
+  column: number,
+  after: number,
+  header: Element
+): boolean => {
+  for (let row = after + 1; ; row += 1) {
     if (row >= grid.slots.length && !grow(grid)) {
       return false;
     }
 
-    const slot = grid.slots[row]?.[column];
-
-    if (slot !== undefined && grid.kinds.get(slot) === "data") {
+    if (assigned(grid, grid.slots[row]?.[column], header)) {
       return true;
     }
   }
+};
+
+const referencedIds = (table: Element, ctx: RuleContext): Set<string> => {
+  const known = ctx.pass(
+    `${RULE_ID}:referenced`,
+    () => new Map<Element, Set<string>>()
+  );
+  const cached = known.get(table);
+
+  if (cached) {
+    return cached;
+  }
+
+  const ids = new Set<string>();
+
+  for (const cell of table.querySelectorAll("[headers]")) {
+    if (kindOf(cell) === "data") {
+      for (const id of headerIdsOf(cell) ?? []) {
+        ids.add(id);
+      }
+    }
+  }
+
+  known.set(table, ids);
+
+  return ids;
 };
 
 const cachedGrid = (table: Element, ctx: RuleContext): Grid => {
@@ -273,9 +333,12 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   growUntil(grid, () => grid.built > last);
 
+  const right = Math.max(...columns);
+
   if (
-    [...rows].some((row) => dataIn(grid, grid.slots[row] ?? [])) ||
-    [...columns].some((column) => columnHasData(grid, column))
+    (el.id !== "" && referencedIds(table, ctx).has(el.id)) ||
+    [...rows].some((row) => dataIn(grid, grid.slots[row] ?? [], right, el)) ||
+    [...columns].some((column) => columnHasData(grid, column, last, el))
   ) {
     return null;
   }
@@ -301,16 +364,19 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       return slot !== undefined && kinds.get(slot) === "header";
     });
 
+  const headerRow = rowLines.every((line) => full(line, width));
+
   if (
-    rowLines.every((line) => full(line, width)) &&
-    columnLines.every((line) => full(line, slots.length))
+    headerRow &&
+    (columnLines.every((line) => full(line, slots.length)) ||
+      [...columns].some((column) => columnHasData(grid, column, -1, el)))
   ) {
     return null;
   }
 
   return {
     data: { header: textOf(el), where: describe(el) },
-    reason: "no data cell shares its row or column",
+    reason: "no data cell sits below it or to its right",
     rule: RULE_ID,
     tier: "review",
   };
@@ -330,7 +396,7 @@ const evidence = (issue: Issue): Evidence => ({
   pairs: [
     ["header", String(issue.data?.header)],
     ["where", String(issue.data?.where)],
-    ["found", "no td in its row or column"],
+    ["found", "no td below it or to its right"],
   ],
 });
 
@@ -346,6 +412,8 @@ const headerData: Rule = {
     id: RULE_ID,
     label: "empty header",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "table header has no data cells",
     wcag: "1.3.1",
   },
@@ -353,4 +421,4 @@ const headerData: Rule = {
   value,
 };
 
-export { headerData };
+export { cachedGrid, growUntil, headerData, kindOf, positionOf, tableOf };

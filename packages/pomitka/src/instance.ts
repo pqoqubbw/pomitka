@@ -5,12 +5,23 @@ import { anonymousId, claim, release } from "./core/registry";
 import type { Entry } from "./core/registry";
 import { createChains } from "./core/source";
 import type { SourceResolver } from "./core/source";
+import type { WcagVersion } from "./core/wcag";
 import { detachNothing } from "./noop";
+import { createAnswers, memoryAnswers } from "./report/answers";
+import type { AnswerEntry, AnswerStorage } from "./report/answers";
 import { markdownOf } from "./report/describe";
 import { reportOf } from "./report/json";
 import type { IssueJson, Report } from "./report/json";
 import { RULES } from "./rules";
-import type { Change, Issue, Rule, Stats, Target } from "./types";
+import type {
+  Answer,
+  Change,
+  Issue,
+  Rule,
+  Stats,
+  Target,
+  TargetSize,
+} from "./types";
 import { VERSION } from "./version";
 import { createEngine } from "./watch/engine";
 
@@ -18,6 +29,9 @@ type PomitkaOptions = {
   id?: string;
   root?: Element;
   level?: Target;
+  wcag?: WcagVersion;
+  targetSize?: TargetSize;
+  answers?: AnswerStorage;
   rules?: readonly Rule[];
   ignore?: readonly string[];
   isOwn?: (el: Element) => boolean;
@@ -63,6 +77,10 @@ type Instance = {
   markdown: (issues?: readonly Issue[]) => string;
   level: () => Target;
   setLevel: (level: Target) => void;
+  wcag: () => WcagVersion;
+  targetSize: () => TargetSize;
+  answer: (findingId: string, value: Answer | null) => boolean;
+  answers: () => AnswerEntry[];
   rescan: () => void;
   stats: () => Stats;
   settled: (timeout?: number) => Promise<boolean>;
@@ -92,7 +110,10 @@ const validSelectors = (list: readonly string[]): string[] =>
     }
   });
 
-const createPomitka = (given: PomitkaOptions = {}): Instance => {
+const createInstance = (
+  given: PomitkaOptions,
+  defaults: readonly Rule[]
+): Instance => {
   const options = ownOf(given);
   const root = options.root ?? DOC.body(document);
 
@@ -106,6 +127,18 @@ const createPomitka = (given: PomitkaOptions = {}): Instance => {
   const listeners = new Set<Listener>();
   const chains = createChains(options.sources);
   let level: Target = options.level ?? "aa";
+  const wcag: WcagVersion = options.wcag === "2.1" ? "2.1" : "2.2";
+  const targetSize: TargetSize =
+    options.targetSize === 44 || options.targetSize === 48
+      ? options.targetSize
+      : 24;
+  const rules = options.rules ?? defaults;
+
+  const catalog = new Map(rules.map((rule) => [rule.meta.id, rule]));
+  const answers = createAnswers(options.answers ?? memoryAnswers(), (rule) =>
+    catalog.get(rule)
+  );
+
   let seq = 0;
   let destroyed = false;
   let settledSent = false;
@@ -128,6 +161,7 @@ const createPomitka = (given: PomitkaOptions = {}): Instance => {
   };
 
   const engine = createEngine({
+    annotate: answers.annotate,
     follow: options.root === undefined,
     ...(options.shadowRootOf ? { shadowRootOf: options.shadowRootOf } : {}),
     ignore: validSelectors(options.ignore ?? []),
@@ -150,8 +184,10 @@ const createPomitka = (given: PomitkaOptions = {}): Instance => {
       });
     },
     root,
-    rules: options.rules ?? RULES,
+    rules,
     target: level,
+    targetSize,
+    wcag,
   });
 
   const calm = (): boolean =>
@@ -222,6 +258,7 @@ const createPomitka = (given: PomitkaOptions = {}): Instance => {
       level,
       stats: { ...engine.stats },
       unchecked: engine.unchecked(),
+      wcag,
     }).issues;
 
   const markdown = (list: readonly Issue[] = issues()): string =>
@@ -305,7 +342,28 @@ const createPomitka = (given: PomitkaOptions = {}): Instance => {
   claim(entry);
   engine.start();
 
+  const report = (): Report =>
+    reportOf(issues(), engine.ruleOf, {
+      chainOf: chains.chainOf,
+      level,
+      stats: { ...engine.stats },
+      unchecked: engine.unchecked(),
+      wcag,
+    });
+
+  const answer = (findingId: string, value: Answer | null): boolean => {
+    if (destroyed || !answers.answer(findingId, value, issues())) {
+      return false;
+    }
+
+    engine.refresh();
+
+    return true;
+  };
+
   const instance: Instance = {
+    answer,
+    answers: answers.list,
     destroy,
     destroyed: () => destroyed,
     id,
@@ -313,13 +371,7 @@ const createPomitka = (given: PomitkaOptions = {}): Instance => {
     json,
     level: () => level,
     markdown,
-    report: () =>
-      reportOf(issues(), engine.ruleOf, {
-        chainOf: chains.chainOf,
-        level,
-        stats: { ...engine.stats },
-        unchecked: engine.unchecked(),
-      }),
+    report,
     rescan: () => {
       chains.clear();
       engine.rescan();
@@ -332,7 +384,9 @@ const createPomitka = (given: PomitkaOptions = {}): Instance => {
     settled,
     stats: () => ({ ...engine.stats }),
     subscribe,
+    targetSize: () => targetSize,
     version: VERSION,
+    wcag: () => wcag,
   };
 
   FLUSHES.set(instance, engine.flushNow);
@@ -340,5 +394,8 @@ const createPomitka = (given: PomitkaOptions = {}): Instance => {
   return instance;
 };
 
+const createPomitka = (given: PomitkaOptions = {}): Instance =>
+  createInstance(given, RULES);
+
 export type { Counts, Instance, Listener, PomitkaEvent, PomitkaOptions };
-export { createPomitka, flushOf, isOwnElement };
+export { createInstance, createPomitka, flushOf, isOwnElement };

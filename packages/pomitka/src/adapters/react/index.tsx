@@ -3,15 +3,18 @@
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 
+import type { WcagVersion } from "../../core/wcag";
 import { start } from "../../index";
 import type { Instance as Controller } from "../../instance";
 import { noop } from "../../noop";
-import type { Rule, Target } from "../../types";
+import type { Rule, Target, TargetSize } from "../../types";
 
 type PomitkaProps = {
   root?: RefObject<Element | null>;
   ignore?: string[];
   level?: Target;
+  wcag?: WcagVersion;
+  targetSize?: TargetSize;
   rules?: readonly Rule[];
   live?: boolean | { port?: number };
 };
@@ -112,23 +115,41 @@ const safeStart = (options: Parameters<typeof start>[0]): Controller => {
   }
 };
 
-const Pomitka = ({ ignore, level, live, root, rules }: PomitkaProps): null => {
+const Pomitka = ({
+  ignore,
+  level,
+  live,
+  root,
+  rules,
+  targetSize,
+  wcag,
+}: PomitkaProps): null => {
   const controller = useRef<Controller | null>(null);
-  const latest = useRef({ level, live, rules });
+  const latest = useRef({ level, live, rules, targetSize, wcag });
   const ignoreKey = JSON.stringify(ignore ?? []);
+  const profileKey = `${wcag ?? "2.2"}|${targetSize ?? 24}`;
 
   useEffect(() => {
-    latest.current = { level, live, rules };
+    latest.current = { level, live, rules, targetSize, wcag };
   });
 
   useEffect(() => {
-    const { level: initial, live: bridge, rules: custom } = latest.current;
+    const {
+      level: initial,
+      live: bridge,
+      rules: custom,
+      targetSize: size,
+      wcag: version,
+    } = latest.current;
     const element = root?.current ?? null;
+    const key = `${ignoreKey}|${profileKey}`;
     const instance =
-      reclaim(ignoreKey, element, custom) ??
+      reclaim(key, element, custom) ??
       safeStart({
         ignore: parseList(ignoreKey),
         ...(initial ? { level: initial } : {}),
+        ...(version ? { wcag: version } : {}),
+        ...(size ? { targetSize: size } : {}),
         ...(element ? { root: element } : {}),
         ...(custom ? { rules: custom } : {}),
         ...(bridge === undefined ? {} : { live: bridge }),
@@ -142,9 +163,9 @@ const Pomitka = ({ ignore, level, live, root, rules }: PomitkaProps): null => {
 
     return () => {
       controller.current = null;
-      keep(instance, ignoreKey, element, custom);
+      keep(instance, key, element, custom);
     };
-  }, [ignoreKey, root]);
+  }, [ignoreKey, profileKey, root]);
 
   useEffect(() => {
     const { current } = controller;

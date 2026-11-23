@@ -21,6 +21,7 @@ type Flags = {
   pseudo: boolean;
   font: boolean;
   icon: boolean;
+  hidden: boolean;
 };
 
 type Piece = { text: string; plain: boolean };
@@ -42,6 +43,12 @@ const ROLES: ReadonlySet<string> = new Set(
   )
 );
 
+const VALUE_BUTTONS: ReadonlySet<string> = new Set([
+  "button",
+  "reset",
+  "submit",
+]);
+
 const STRUCTURE =
   'h1, h2, h3, h4, h5, h6, p, ul, ol, li, dl, table, kbd, input, select, textarea, video, canvas, [role="heading"], [role="paragraph"], [role="list"]';
 
@@ -50,6 +57,15 @@ const IMAGES = 'img, svg, picture, [role="img"]';
 const INLINE: ReadonlySet<string> = new Set(["inline", "contents"]);
 
 const ICON_FONT = /icon|symbol|glyph|awesome|icomoon/iu;
+
+const FAMILY_SPLIT = /,/u;
+
+const QUOTES = /^["']|["']$/gu;
+
+const isIconFont = (family: string): boolean =>
+  ICON_FONT.test(
+    (family.split(FAMILY_SPLIT)[0] ?? "").trim().replaceAll(QUOTES, "")
+  );
 
 const INVISIBLE_CHARS = /[­​-‍⁠﻿]/gu;
 
@@ -63,7 +79,25 @@ const PARENTHESES = /\([^)]*\)/gu;
 
 const LETTERS = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]{2,}$/u;
 
+const SPACED_SCRIPTS: readonly RegExp[] = [
+  /^\p{Script=Hebrew}{2,}$/u,
+  /^\p{Script=Arabic}{2,}$/u,
+  /^\p{Script=Armenian}{2,}$/u,
+  /^\p{Script=Georgian}{2,}$/u,
+  /^\p{Script=Devanagari}{2,}$/u,
+  /^\p{Script=Bengali}{2,}$/u,
+  /^\p{Script=Gujarati}{2,}$/u,
+  /^\p{Script=Gurmukhi}{2,}$/u,
+  /^\p{Script=Tamil}{2,}$/u,
+  /^\p{Script=Telugu}{2,}$/u,
+  /^\p{Script=Kannada}{2,}$/u,
+  /^\p{Script=Malayalam}{2,}$/u,
+  /^\p{Script=Ethiopic}{2,}$/u,
+];
+
 const PSEUDO_TEXT = /[\p{L}\p{N}]/u;
+
+const CLOSE_GLYPH = /^[xX]$/u;
 
 const MAX_WORDS = 6;
 
@@ -245,9 +279,12 @@ const collectChild = (
     return;
   }
 
-  if (attrOf(child, "aria-hidden") === "true" || isInvisible(child)) {
+  if (isInvisible(child)) {
     return;
   }
+
+  const hidden = attrOf(child, "aria-hidden")?.trim().toLowerCase() === "true";
+  const before = state.pieces.length;
 
   if (matchesOf(child, STRUCTURE) || isImage(child)) {
     state.flags.structure = true;
@@ -255,8 +292,8 @@ const collectChild = (
 
   const style = getComputedStyle(child);
 
-  if (ICON_FONT.test(style.fontFamily)) {
-    state.flags.icon = true;
+  if (isIconFont(style.fontFamily)) {
+    state.flags.icon ||= !hidden;
 
     return;
   }
@@ -275,6 +312,13 @@ const collectChild = (
 
   if (block) {
     state.pieces.push({ plain, text: " " });
+  }
+
+  if (
+    hidden &&
+    state.pieces.slice(before).some((piece) => PSEUDO_TEXT.test(piece.text))
+  ) {
+    state.flags.hidden = true;
   }
 };
 
@@ -336,11 +380,43 @@ const isAbbreviation = (raw: string): boolean =>
   raw === raw.toUpperCase() &&
   raw !== raw.toLowerCase();
 
+const PREFIX_MAX = 2;
+
+const prefixed = (one: string, other: string): boolean => {
+  const [short, long] = one.length < other.length ? [one, other] : [other, one];
+
+  return long.endsWith(short) && long.length - short.length <= PREFIX_MAX;
+};
+
+const scriptOf = (word: string): number =>
+  SPACED_SCRIPTS.findIndex((script) => script.test(word));
+
+const sameScript = (
+  words: readonly Word[],
+  named: readonly string[],
+  missing: readonly Word[]
+): boolean => {
+  const scripts = new Set(words.map((word) => scriptOf(word.word)));
+  const [script = -1] = scripts;
+
+  return (
+    scripts.size === 1 &&
+    script !== -1 &&
+    named.some((word) => scriptOf(word) === script) &&
+    missing.some((word) => !named.some((part) => prefixed(word.word, part)))
+  );
+};
+
 const doubt = (
   flags: Flags,
   words: readonly Word[],
-  missing: readonly Word[]
+  missing: readonly Word[],
+  named: readonly string[]
 ) => {
+  if (flags.hidden) {
+    return "part of the visible text is hidden from assistive tech";
+  }
+
   if (flags.structure) {
     return "the control holds headings, paragraphs, images or keys";
   }
@@ -365,7 +441,10 @@ const doubt = (
     return "the visible text is long, so it may not be the label";
   }
 
-  if (words.some((word) => !LETTERS.test(word.word))) {
+  if (
+    words.some((word) => !LETTERS.test(word.word)) &&
+    !sameScript(words, named, missing)
+  ) {
     return "the visible text has digits, symbols, single letters or another script";
   }
 
@@ -379,6 +458,9 @@ const doubt = (
 
   return null;
 };
+
+const closeGlyph = (words: readonly Word[]): boolean =>
+  words.length === 1 && CLOSE_GLYPH.test(words[0]?.raw ?? "");
 
 const filled = (el: Element, attribute: string): boolean =>
   (attrOf(el, attribute)?.trim() ?? "") !== "";
@@ -402,7 +484,8 @@ const check = (el: Element): Finding | null => {
     flags: {
       clip: false,
       font: false,
-      icon: false,
+      hidden: false,
+      icon: isIconFont(style.fontFamily),
       pseudo: false,
       shadow: false,
       structure: false,
@@ -412,11 +495,15 @@ const check = (el: Element): Finding | null => {
     root: el,
   };
 
-  collect(el, true, style, state);
+  if (el instanceof HTMLInputElement && VALUE_BUTTONS.has(el.type)) {
+    state.pieces.push({ plain: true, text: el.value });
+  } else {
+    collect(el, true, style, state);
+  }
 
   const words = wordsOf(state.pieces);
 
-  if (state.flags.icon || words.length === 0) {
+  if (state.flags.icon || words.length === 0 || closeGlyph(words)) {
     return null;
   }
 
@@ -443,7 +530,7 @@ const check = (el: Element): Finding | null => {
     visible: shown,
   };
 
-  if (missing.length === 0) {
+  if (missing.length === 0 || named.join("").includes(visible.join(""))) {
     return {
       data,
       reason: "the visible words are in the name but in another order or split",
@@ -453,7 +540,7 @@ const check = (el: Element): Finding | null => {
   }
 
   const reason =
-    doubt(state.flags, words, missing) ??
+    doubt(state.flags, words, missing, named) ??
     (unsure ? "the name may come from shadow dom or generated content" : null);
 
   return reason === null
@@ -504,6 +591,8 @@ const labelInName: Rule = {
     label: "label in name",
     level: "a",
     local: true,
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "accessible name does not contain the visible label",
     wcag: "2.5.3",
   },

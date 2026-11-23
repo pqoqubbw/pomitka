@@ -21,6 +21,8 @@ const EXEMPT =
 
 const CLIPPING = new Set(["auto", "scroll", "hidden", "clip"]);
 
+const NON_SPACE = /\S/u;
+
 const SKIP = new Set(["script", "style", "template", "head", "noscript"]);
 
 const exempt = (el: Element, ctx: RuleContext): boolean => {
@@ -67,6 +69,42 @@ const widest = (root: Element, ctx: RuleContext, limit: number) => {
   return best;
 };
 
+const textRight = (el: Element, ctx: RuleContext): number => {
+  let right = 0;
+
+  for (let node = el.firstChild; node; node = node.nextSibling) {
+    if (
+      node.nodeType === Node.TEXT_NODE &&
+      NON_SPACE.test(node.nodeValue ?? "")
+    ) {
+      const range = DOC.createRange(ctx.doc);
+
+      range.selectNodeContents(node);
+      right = Math.max(right, range.getBoundingClientRect().right);
+    }
+  }
+
+  return right + ctx.win.scrollX;
+};
+
+const overflowingText = (root: Element, ctx: RuleContext, limit: number) => {
+  for (const el of root.querySelectorAll("*")) {
+    const right =
+      SKIP.has(el.localName) || ctx.isOwn(el) ? 0 : textRight(el, ctx);
+
+    if (
+      right > limit + SLACK &&
+      getComputedStyle(el).position !== "fixed" &&
+      !CLIPPING.has(getComputedStyle(el).overflowX) &&
+      !exempt(el, ctx)
+    ) {
+      return { el, right, width: right - el.getBoundingClientRect().left };
+    }
+  }
+
+  return null;
+};
+
 const check = (root: Element, ctx: RuleContext): Finding | null => {
   if (ctx.win.innerWidth > MAX_WIDTH) {
     return null;
@@ -80,7 +118,7 @@ const check = (root: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const found = widest(root, ctx, limit);
+  const found = widest(root, ctx, limit) ?? overflowingText(root, ctx, limit);
 
   if (found === null) {
     return null;
@@ -128,6 +166,8 @@ const reflow: Rule = {
     id: RULE_ID,
     label: "reflow",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "content does not reflow at 320 px",
     wcag: "1.4.10",
   },

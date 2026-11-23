@@ -1,10 +1,17 @@
 import { explicitRole } from "../core/aria";
-import { describe, tagOf } from "../core/dom";
-import { hasAttrOf, parentOf } from "../core/el";
+import { describe, isAriaHidden, tagOf } from "../core/dom";
+import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
-const LIST_PARENTS = new Set(["ul", "ol", "menu"]);
+const LIST_PARENTS = new Set(["ul", "ol", "menu", "dir"]);
+
+const CONTAINERS = new Set(["ul", "ol", "menu"]);
+
+const PRESENTATIONAL = new Set(["none", "presentation"]);
+
+const WRAPPER_REASON =
+  "browsers disagree on whether a role=none wrapper keeps the item in the list";
 
 const LIST_CHILDREN = new Set(["li", "script", "template"]);
 
@@ -19,16 +26,41 @@ const isRenderedChild = (el: Element): boolean =>
 const isListLike = (el: Element): boolean =>
   LIST_PARENTS.has(el.localName) || LIST_ROLES.has(explicitRole(el) ?? "");
 
+const upOf = (el: Element): Element | null => {
+  const parent = parentOf(el);
+
+  if (parent !== null) {
+    return parent;
+  }
+
+  const root = el.parentNode;
+
+  return root instanceof ShadowRoot ? root.host : null;
+};
+
 const listParent = (el: Element) => {
-  let parent = parentOf(el);
+  let parent = upOf(el);
   let throughContents = false;
 
   while (parent && !isListLike(parent) && isContents(parent)) {
     throughContents = true;
-    parent = parentOf(parent);
+    parent = upOf(parent);
   }
 
   return { parent, throughContents };
+};
+
+const isPresentational = (el: Element): boolean =>
+  PRESENTATIONAL.has(explicitRole(el) ?? "");
+
+const listBehindWrappers = (el: Element): boolean => {
+  let node: Element | null = el;
+
+  while (node && isPresentational(node)) {
+    node = upOf(node);
+  }
+
+  return node !== null && node !== el && isListLike(node);
 };
 
 const checkItem = (el: Element): Finding | null => {
@@ -63,6 +95,15 @@ const checkItem = (el: Element): Finding | null => {
       : null;
   }
 
+  if (listBehindWrappers(parent)) {
+    return {
+      data: { kind: "item", problem: "li wrapped inside the list" },
+      reason: WRAPPER_REASON,
+      rule: "list",
+      tier: "review",
+    };
+  }
+
   return {
     data: { kind: "item", problem: `li inside <${parent.localName}>` },
     rule: "list",
@@ -86,6 +127,7 @@ const checkContainer = (el: Element): Finding | null => {
       !LIST_CHILDREN.has(child.localName) &&
       child.localName !== "slot" &&
       explicitRole(child) !== "listitem" &&
+      attrOf(child, "aria-hidden")?.trim().toLowerCase() !== "true" &&
       isRenderedChild(child)
     ) {
       stray = child;
@@ -120,6 +162,10 @@ const checkContainer = (el: Element): Finding | null => {
     };
   }
 
+  if (isPresentational(stray) && stray.querySelector(":scope > li") !== null) {
+    return { data, reason: WRAPPER_REASON, rule: "list", tier: "review" };
+  }
+
   if (el.localName === "menu") {
     return {
       data,
@@ -133,11 +179,15 @@ const checkContainer = (el: Element): Finding | null => {
 };
 
 const check = (el: Element): Finding | null => {
+  if (isAriaHidden(el)) {
+    return null;
+  }
+
   if (el.localName === "li") {
     return checkItem(el);
   }
 
-  return LIST_PARENTS.has(el.localName) ? checkContainer(el) : null;
+  return CONTAINERS.has(el.localName) ? checkContainer(el) : null;
 };
 
 const headline = (issue: Issue): string => String(issue.data?.problem);
@@ -171,6 +221,8 @@ const list: Rule = {
     label: "list structure",
     level: "a",
     local: true,
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "list and items are not structured as a list",
     wcag: "1.3.1",
   },

@@ -1,10 +1,25 @@
 import { NAME_FROM_CONTENT, roleOf } from "./aria";
+import { contentText } from "./css-content";
 import { DOC } from "./doc";
-import { isAriaHidden, isRendered, tagOf } from "./dom";
-import { attrOf, closestUp, hasAttrOf, matchesOf } from "./el";
+import { isRendered, tagOf } from "./dom";
+import {
+  attrOf,
+  closestOf,
+  closestUp,
+  flatClosestOf,
+  hasAttrOf,
+  matchesOf,
+} from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 
-type NameState = { unsure: boolean; visited: Set<Node>; depth: number };
+type NameState = {
+  unsure: boolean;
+  visited: Set<Node>;
+  depth: number;
+  hiddenRef: boolean;
+  relocated: Element | null;
+  root: Element;
+};
 
 type NameResult = { name: string; unsure: boolean };
 
@@ -23,6 +38,24 @@ type IdRoot = Node & {
 
 const MAX_DEPTH = 200;
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const OPTION_TAGS: ReadonlySet<string> = new Set(["optgroup", "option"]);
+
+const ARIA_HIDDEN = '[aria-hidden="true" i]';
+
+const ASCII_TEXT = /[^\t\n\f\r ]/u;
+
+const ASCII_RUN = /[\t\n\f\r ]+/gu;
+
+const ASCII_EDGES = /^[\t\n\f\r ]+|[\t\n\f\r ]+$/gu;
+
+const ANY_TEXT = /\S/u;
+
+const WORD_START = /(?<lead>^|[^\p{L}\p{N}\p{M}'’])(?<letter>\p{L})/gu;
+
+const SHOWN_ONLY: CheckVisibilityOptions = { contentVisibilityAuto: true };
+
 const EMBEDDED_CONTROLS = new Set([
   "textbox",
   "searchbox",
@@ -33,6 +66,16 @@ const EMBEDDED_CONTROLS = new Set([
 ]);
 
 const BLOCK_DISPLAYS = new Set(["inline", "contents"]);
+
+const EMPTY_CONTENT: ReadonlySet<string> = new Set([
+  "",
+  "none",
+  "normal",
+  "no-open-quote",
+  "no-close-quote",
+]);
+
+const VENDOR_KEYWORD = /^-[a-z]+-[a-z-]+$/u;
 
 const LABELLED_TAGS: ReadonlySet<string> = new Set([
   "button",
@@ -124,35 +167,98 @@ const isTextNode = (node: Node): node is Text =>
 const isElementNode = (node: Node): node is Element =>
   node.nodeType === Node.ELEMENT_NODE;
 
-const hiddenForName = (el: Element) => isAriaHidden(el) || !isRendered(el);
+const asciiTrim = (text: string): string => text.replaceAll(ASCII_EDGES, "");
+
+const hasText = (text: string): boolean => ASCII_TEXT.test(text);
+
+const SKIPPED_ONLY = {
+  checkVisibilityCSS: true,
+  contentVisibilityAuto: false,
+  visibilityProperty: true,
+} as CheckVisibilityOptions;
+
+const visibleIgnoringSkip = (el: Element): boolean =>
+  el.checkVisibility(SKIPPED_ONLY);
+
+const hiddenForName = (el: Element, state?: NameState): boolean => {
+  const hider = flatClosestOf(el, ARIA_HIDDEN);
+
+  if (
+    hider !== null &&
+    (!state?.relocated || state.relocated.contains(hider))
+  ) {
+    return true;
+  }
+
+  if (isRendered(el) || visibleIgnoringSkip(el)) {
+    return false;
+  }
+
+  const select = OPTION_TAGS.has(tagOf(el)) ? closestOf(el, "select") : null;
+
+  return !(
+    select instanceof HTMLSelectElement &&
+    (select.multiple || select.size > 1) &&
+    isRendered(select)
+  );
+};
+
+const visibilityHidden = (el: Element, state: NameState): boolean => {
+  const hider = flatClosestOf(el, ARIA_HIDDEN);
+
+  return (
+    (hider === null ||
+      (state.relocated !== null && !state.relocated.contains(hider))) &&
+    el.checkVisibility(SHOWN_ONLY) &&
+    getComputedStyle(el).visibility !== "visible"
+  );
+};
+
+const transformed = (text: string, transform: string): string => {
+  if (transform === "uppercase") {
+    return text.toUpperCase();
+  }
+
+  if (transform === "lowercase") {
+    return text.toLowerCase();
+  }
+
+  if (transform === "capitalize") {
+    return text.replaceAll(
+      WORD_START,
+      (_match: string, lead: string, letter: string) =>
+        lead + letter.toUpperCase()
+    );
+  }
+
+  return text;
+};
 
 const pseudoText = (
   el: Element,
   pseudo: "::before" | "::after",
   state: NameState
 ): string => {
-  const { content } = getComputedStyle(el, pseudo);
+  const style = getComputedStyle(el, pseudo);
+  const { content } = style;
 
-  if (!content || content === "none" || content === "normal") {
+  if (EMPTY_CONTENT.has(content) || VENDOR_KEYWORD.test(content)) {
     return "";
   }
 
-  const alt = /\/\s*"(?<value>(?:[^"\\]|\\.)*)"\s*$/u.exec(content);
+  const resolved = contentText(el, style, content);
 
-  if (alt) {
-    return alt.groups?.value ?? "";
+  if (resolved.unsure) {
+    state.unsure = true;
   }
 
-  const plain = /^"(?<value>(?:[^"\\]|\\.)*)"$/u.exec(content);
-
-  if (plain) {
-    return plain.groups?.value ?? "";
-  }
-
-  state.unsure = true;
-
-  return "";
+  return resolved.text;
 };
+
+const selectedOptions = (el: Element): string =>
+  [...el.querySelectorAll('[role~="option"][aria-selected="true" i]')]
+    .map((option) => option.textContent ?? "")
+    .join(" ");
 
 const controlValue = (el: Element, role: string) => {
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
@@ -168,6 +274,14 @@ const controlValue = (el: Element, role: string) => {
   }
 
   if (role === "textbox" || role === "searchbox") {
+    return el.textContent ?? "";
+  }
+
+  if (role === "listbox") {
+    return selectedOptions(el);
+  }
+
+  if (role === "combobox") {
     return el.textContent ?? "";
   }
 
@@ -234,7 +348,13 @@ const labelsName = (el: Element, state: NameState, walk: Walk): string => {
     return "";
   }
 
-  return labels.map((label) => walk(label, state, true, true)).join(" ");
+  return labels
+    .filter((label) => !hiddenForName(label, state))
+    .map(
+      (label) =>
+        labelledbyName(label, state, walk) || walk(label, state, true, true)
+    )
+    .join(" ");
 };
 
 const buttonName = (
@@ -243,7 +363,7 @@ const buttonName = (
   state: NameState,
   walk: Walk
 ): string => {
-  const labelled = labelsName(el, state, walk).trim();
+  const labelled = asciiTrim(labelsName(el, state, walk));
 
   if (labelled) {
     return labelled;
@@ -276,18 +396,33 @@ const inputName = (el: Element, state: NameState, walk: Walk): string => {
   }
 
   if (type === "image") {
-    return attrOf(el, "alt") ?? attrOf(el, "value") ?? "Submit";
+    const labelled = asciiTrim(labelsName(el, state, walk));
+    const alt = asciiTrim(attrOf(el, "alt") ?? "");
+
+    return labelled || alt || asciiTrim(attrOf(el, "title") ?? "");
   }
 
   return labelsName(el, state, walk);
 };
 
-const tableCaption = (el: Element): string => {
-  if (!isTable(el)) {
-    return "";
+const firstShown = (el: Element, tag: string, state: NameState): string => {
+  for (const child of el.children) {
+    if (tagOf(child) === tag && !hiddenForName(child, state)) {
+      return child.textContent ?? "";
+    }
   }
 
-  return el.caption?.textContent ?? "";
+  return "";
+};
+
+const svgTitle = (el: Element): string => {
+  for (const child of el.children) {
+    if (tagOf(child) === "title" && child.namespaceURI === SVG_NS) {
+      return child.textContent ?? "";
+    }
+  }
+
+  return "";
 };
 
 const nativeName = (el: Element, state: NameState, walk: Walk): string => {
@@ -305,51 +440,19 @@ const nativeName = (el: Element, state: NameState, walk: Walk): string => {
     return attrOf(el, "alt") ?? "";
   }
 
-  if (tag === "svg") {
-    return el.querySelector(":scope > title")?.textContent ?? "";
+  if (el.namespaceURI === SVG_NS) {
+    return svgTitle(el);
   }
 
   if (tag === "fieldset") {
-    return el.querySelector(":scope > legend")?.textContent ?? "";
+    return firstShown(el, "legend", state);
   }
 
-  if (tag === "figure") {
-    return el.querySelector(":scope > figcaption")?.textContent ?? "";
-  }
-
-  if (tag === "table") {
-    return tableCaption(el);
+  if (tag === "table" && isTable(el)) {
+    return firstShown(el, "caption", state);
   }
 
   return "";
-};
-
-const contentName = (
-  el: Element,
-  state: NameState,
-  inLabelledby: boolean,
-  walk: Walk
-): string => {
-  let text = pseudoText(el, "::before", state);
-
-  for (const child of childNodesOf(el, state)) {
-    if (isTextNode(child)) {
-      text += child.data;
-
-      continue;
-    }
-
-    if (!isElementNode(child)) {
-      continue;
-    }
-
-    const part = walk(child, state, true, inLabelledby);
-    const { display } = getComputedStyle(child);
-
-    text += BLOCK_DISPLAYS.has(display) ? part : ` ${part} `;
-  }
-
-  return text + pseudoText(el, "::after", state);
 };
 
 const lookupById = (root: Node, id: string): Element | null => {
@@ -358,37 +461,228 @@ const lookupById = (root: Node, id: string): Element | null => {
   return found ?? DOC.getElementById(document, id);
 };
 
+const ownersIn = (root: Document | ShadowRoot): Map<Element, Element> =>
+  indexIn("accname:owners", root, () => {
+    const owners = new Map<Element, Element>();
+
+    for (const owner of root.querySelectorAll("[aria-owns]")) {
+      if (hiddenForName(owner)) {
+        continue;
+      }
+
+      for (const id of (attrOf(owner, "aria-owns") ?? "").split(ASCII_RUN)) {
+        const target = id === "" ? null : lookupById(root, id);
+
+        if (
+          target !== null &&
+          !owners.has(target) &&
+          !target.contains(owner) &&
+          isRendered(target)
+        ) {
+          owners.set(target, owner);
+        }
+      }
+    }
+
+    return owners;
+  });
+
+const ownersOf = (el: Element): Map<Element, Element> | null => {
+  const root = el.getRootNode();
+
+  return root instanceof Document || root instanceof ShadowRoot
+    ? ownersIn(root)
+    : null;
+};
+
+const ownedElsewhere = (child: Element, parent: Element): boolean => {
+  if (child.id === "") {
+    return false;
+  }
+
+  const owner = ownersOf(child)?.get(child);
+
+  return owner !== undefined && owner !== parent;
+};
+
+const ownedBy = (el: Element): Element[] => {
+  const raw = attrOf(el, "aria-owns");
+
+  if (raw === null || !hasText(raw)) {
+    return [];
+  }
+
+  const owners = ownersOf(el);
+
+  if (owners === null) {
+    return [];
+  }
+
+  const root = el.getRootNode();
+
+  return raw
+    .split(ASCII_RUN)
+    .map((id) => (id === "" ? null : lookupById(root, id)))
+    .filter(
+      (target): target is Element =>
+        target !== null && owners.get(target) === el
+    );
+};
+
+const spaced = (child: Element, part: string): string =>
+  BLOCK_DISPLAYS.has(getComputedStyle(child).display) ? part : ` ${part} `;
+
+const walkOwned = (
+  node: Element,
+  state: NameState,
+  inLabelledby: boolean,
+  walk: Walk
+): string => {
+  const saved = state.relocated;
+
+  state.relocated = node;
+
+  const text = walk(node, state, true, inLabelledby);
+
+  state.relocated = saved;
+
+  return text;
+};
+
+const contentName = (
+  el: Element,
+  state: NameState,
+  inLabelledby: boolean,
+  walk: Walk,
+  ownText: boolean
+): string => {
+  let text = ownText ? pseudoText(el, "::before", state) : "";
+  let transform: string | null = null;
+
+  for (const child of childNodesOf(el, state)) {
+    if (isTextNode(child)) {
+      if (ownText) {
+        transform ??= getComputedStyle(el).textTransform;
+        text += transformed(child.data, transform);
+      }
+
+      continue;
+    }
+
+    if (!isElementNode(child) || ownedElsewhere(child, el)) {
+      continue;
+    }
+
+    text += spaced(child, walk(child, state, true, inLabelledby));
+  }
+
+  for (const owned of ownedBy(el)) {
+    text += spaced(owned, walkOwned(owned, state, inLabelledby, walk));
+  }
+
+  return ownText ? text + pseudoText(el, "::after", state) : text;
+};
+
+const walkReferenced = (
+  node: Element,
+  state: NameState,
+  walk: Walk
+): string => {
+  const { hiddenRef, relocated } = state;
+
+  state.hiddenRef = hiddenForName(node);
+  state.relocated = null;
+
+  const text = walk(node, state, true, true);
+
+  state.hiddenRef = hiddenRef;
+  state.relocated = relocated;
+
+  return text;
+};
+
 const labelledbyName = (el: Element, state: NameState, walk: Walk): string => {
   const labelledby = attrOf(el, "aria-labelledby");
 
-  if (labelledby === null || labelledby === "") {
+  if (labelledby === null || !hasText(labelledby)) {
     return "";
   }
 
   const root = el.getRootNode();
   const parts = labelledby
-    .trim()
-    .split(/\s+/u)
-    .map((id) => lookupById(root, id))
-    .filter((node): node is HTMLElement => node !== null)
-    .map((node) => walk(node, state, true, true));
+    .split(ASCII_RUN)
+    .map((id) => (id === "" ? null : lookupById(root, id)))
+    .filter((node): node is Element => node !== null)
+    .map((node) => walkReferenced(node, state, walk));
 
-  return parts.join(" ").trim();
+  return asciiTrim(parts.join(" "));
 };
 
 const fallbackName = (el: Element): string => {
-  const title = attrOf(el, "title")?.trim();
+  const title = asciiTrim(attrOf(el, "title") ?? "");
 
-  if (title !== undefined && title !== "") {
+  if (title !== "") {
     return title;
   }
 
+  if (el.namespaceURI === SVG_NS && tagOf(el) === "a") {
+    return asciiTrim(attrOf(el, "xlink:title") ?? "");
+  }
+
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-    return attrOf(el, "placeholder")?.trim() ?? "";
+    return asciiTrim(attrOf(el, "placeholder") ?? "");
   }
 
   return "";
 };
+
+const hiddenName = (
+  el: Element,
+  state: NameState,
+  inTraversal: boolean,
+  inLabelledby: boolean
+): string => {
+  if (!inTraversal || !visibilityHidden(el, state)) {
+    return "";
+  }
+
+  state.visited.add(el);
+
+  return contentName(el, state, inLabelledby, compute, false);
+};
+
+const ownName = (
+  el: Element,
+  role: string,
+  state: NameState,
+  inTraversal: boolean,
+  inLabelledby: boolean
+): string => {
+  if (role !== "presentation" && role !== "none") {
+    const native = asciiTrim(nativeName(el, state, compute));
+
+    if (native) {
+      return native;
+    }
+  }
+
+  if (inTraversal || NAME_FROM_CONTENT.has(role)) {
+    const content = contentName(el, state, inLabelledby, compute, true);
+
+    if (hasText(content)) {
+      return content;
+    }
+
+    const fallback = fallbackName(el);
+
+    return fallback === "" && inTraversal ? content : fallback;
+  }
+
+  return fallbackName(el);
+};
+
+const controlRole = (el: Element, role: string): string =>
+  role === "" && tagOf(el) === "input" ? "textbox" : role;
 
 const computeIn = (
   el: Element,
@@ -400,11 +694,13 @@ const computeIn = (
     return "";
   }
 
-  if (!inLabelledby && hiddenForName(el)) {
-    return "";
+  if ((!inLabelledby || !state.hiddenRef) && hiddenForName(el, state)) {
+    return hiddenName(el, state, inTraversal, inLabelledby);
   }
 
-  if (!inLabelledby) {
+  const slot = tagOf(el) === "slot";
+
+  if (!(inLabelledby || slot)) {
     const labelled = labelledbyName(el, state, compute);
 
     if (labelled) {
@@ -415,34 +711,23 @@ const computeIn = (
   state.visited.add(el);
 
   const role = roleOf(el);
+  const control = controlRole(el, role);
+  const label = slot ? "" : asciiTrim(attrOf(el, "aria-label") ?? "");
+  const labelled = ANY_TEXT.test(label);
 
-  if (inTraversal && EMBEDDED_CONTROLS.has(role)) {
-    return controlValue(el, role);
+  if (
+    inTraversal &&
+    EMBEDDED_CONTROLS.has(control) &&
+    !(labelled && el === state.root)
+  ) {
+    return controlValue(el, control);
   }
 
-  const label = attrOf(el, "aria-label")?.trim();
-
-  if (label !== undefined && label !== "") {
+  if (labelled) {
     return label;
   }
 
-  if (role !== "presentation" && role !== "none") {
-    const native = nativeName(el, state, compute).trim();
-
-    if (native) {
-      return native;
-    }
-  }
-
-  if (inTraversal || NAME_FROM_CONTENT.has(role)) {
-    const content = contentName(el, state, inLabelledby, compute);
-
-    if (content.trim()) {
-      return content;
-    }
-  }
-
-  return fallbackName(el);
+  return ownName(el, role, state, inTraversal, inLabelledby);
 };
 
 const compute: Walk = (el, state, inTraversal, inLabelledby) => {
@@ -471,9 +756,21 @@ const accessibleName = (el: Element): NameResult => {
     return known;
   }
 
-  const state: NameState = { depth: 0, unsure: false, visited: new Set() };
-  const name = compute(el, state, false, false).replaceAll(/\s+/gu, " ").trim();
-  const result = { name, unsure: state.unsure };
+  const state: NameState = {
+    depth: 0,
+    hiddenRef: false,
+    relocated: null,
+    root: el,
+    unsure: false,
+    visited: new Set(),
+  };
+  const name = asciiTrim(
+    compute(el, state, false, false).replaceAll(ASCII_RUN, " ")
+  );
+  const result = {
+    name: ANY_TEXT.test(name) ? name : "",
+    unsure: state.unsure,
+  };
 
   names?.set(el, result);
 

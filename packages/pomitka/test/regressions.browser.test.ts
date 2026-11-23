@@ -19,7 +19,7 @@ const FIXTURE = `
       <input type="file" data-expect="name:review" style="position: absolute; inset: 0; opacity: 0" />
     </div>
     <input type="image" src="go.png" value="go" data-expect="image-alt:review" />
-    <span lang="i-klingon">qapla</span>
+    <span lang="i-klingon" data-expect="lang-valid:certain">qapla</span>
     <menu data-expect="list:review"><button>bold</button></menu>
     <div aria-labelledby=":r0:" role="button" tabindex="0" data-expect="name:certain"></div>
   </section>

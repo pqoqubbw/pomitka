@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsdown && node ../../scripts/ascii.ts dist/content.js dist/background.js && cp -R static/. dist/",
+    "build": "tsdown && node ../../scripts/ascii.ts dist/content.js dist/open.js dist/background.js && cp -R static/. dist/",
     "type": "tsc -p tsconfig.json"
   },
   "dependencies": {

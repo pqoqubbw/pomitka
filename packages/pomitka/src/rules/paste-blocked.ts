@@ -293,6 +293,8 @@ const pasteBlocked: Rule = {
     id: RULE_ID,
     label: "paste blocked",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "paste is blocked in a login field",
     wcag: "3.3.8",
   },

@@ -1,0 +1,134 @@
+import { accessibleName } from "../core/accname";
+import { describe, isAriaHidden } from "../core/dom";
+import { attrOf } from "../core/el";
+import { idCounts, rootOf, tokensOf } from "../core/ids";
+import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+
+const RULE_ID = "aria-ref";
+
+const ATTRIBUTES = [
+  "aria-controls",
+  "aria-describedby",
+  "aria-details",
+  "aria-errormessage",
+  "aria-flowto",
+  "aria-labelledby",
+] as const;
+
+const REASON =
+  "no element in this tree has the id. the ARIA 1.3 draft lets browsers ignore it, and ACT in6db8 that checked it is deprecated";
+
+const ACROSS_REASON =
+  "the id is in the page outside this shadow root, so the description never reaches it";
+
+const CLOSED_VALUES = new Set(["false"]);
+
+const valueOf = (el: Element, name: string): string =>
+  attrOf(el, name)?.trim().toLowerCase() ?? "";
+
+const closedPopup = (el: Element): boolean =>
+  CLOSED_VALUES.has(valueOf(el, "aria-expanded")) ||
+  CLOSED_VALUES.has(valueOf(el, "aria-selected"));
+
+const named = (el: Element): boolean => accessibleName(el).name !== "";
+
+const exempt = (el: Element, name: string): boolean => {
+  if (name === "aria-controls") {
+    return closedPopup(el);
+  }
+
+  if (name === "aria-errormessage") {
+    return valueOf(el, "aria-invalid") !== "true";
+  }
+
+  return name === "aria-labelledby" && !named(el);
+};
+
+const outsideTree = (el: Element, root: Node, id: string): boolean =>
+  root.nodeType === Node.DOCUMENT_FRAGMENT_NODE &&
+  el.ownerDocument.querySelector(`#${id}`) !== null;
+
+const missingOf = (
+  el: Element,
+  name: string,
+  counts: ReadonlyMap<string, number>,
+  root: Node
+): string[] => {
+  const missing = tokensOf(el, name).filter((id) => !counts.has(id));
+
+  return name === "aria-describedby"
+    ? missing.filter((id) => outsideTree(el, root, id))
+    : missing;
+};
+
+const check = (el: Element): Finding[] | null => {
+  const root = rootOf(el);
+
+  if (root === null || isAriaHidden(el)) {
+    return null;
+  }
+
+  const counts = idCounts(root);
+  const findings: Finding[] = [];
+
+  for (const name of ATTRIBUTES) {
+    const missing = missingOf(el, name, counts, root);
+
+    if (missing.length > 0 && !exempt(el, name)) {
+      findings.push({
+        data: { attribute: name, ids: missing.join(" ") },
+        reason: name === "aria-describedby" ? ACROSS_REASON : REASON,
+        rule: RULE_ID,
+        tier: "review",
+      });
+    }
+  }
+
+  return findings.length === 0 ? null : findings;
+};
+
+const headline = (issue: Issue): string =>
+  `${issue.data?.attribute} points at an id that does not exist`;
+
+const value = (issue: Issue): string =>
+  String(issue.data?.ids)
+    .split(" ")
+    .map((id) => `#${id}`)
+    .join(" ");
+
+const fix = (issue: Issue): Fix => ({
+  text: `point ${issue.data?.attribute} at an element that exists, or remove it while the target is not rendered`,
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["attribute", String(issue.data?.attribute)],
+    ["missing", value(issue)],
+    ["where", describe(issue.el)],
+  ],
+});
+
+const ariaRef: Rule = {
+  check,
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "aria",
+    gate: { attrs: [...ATTRIBUTES] },
+    help: "an id reference that points at nothing links nothing. assistive tech gets no label, description or relation from it.",
+    id: RULE_ID,
+    inputs: "dom",
+    label: "missing id",
+    level: "a",
+    source: "ARIA 1.3 ED",
+    tier: "review",
+    title: "aria attribute points at a missing id",
+    wcag: "4.1.2",
+  },
+  scope: "element",
+  value,
+};
+
+export { ariaRef };

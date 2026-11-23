@@ -233,7 +233,10 @@ describe("pomitka cli", () => {
 
       expect(mixed.stdout).toContain("✗ couldn't load /404: http 404\n");
       expect(mixed.stdout).toContain("✗ contrast");
-      expect(mixed.stdout).toMatch(/2 certain issues, 2 urls, 1 failed\n$/u);
+
+      expect(mixed.stdout).toMatch(
+        /2 certain issues, 2 urls, 1 failed\nwcag 2\.2 aa: [1-9]\d* fail, (?:\d+ to review, )?\d+ checked clean, \d+ left to a person\n$/u
+      );
     },
     TIMEOUT_MS
   );
@@ -338,6 +341,48 @@ describe("pomitka cli", () => {
         json: (JSON.parse(again.stdout) as { hidden: unknown[] }).hidden.length,
         summary: rechecked.stdout.includes("1 hidden instead of fixed"),
       }).toStrictEqual({ fixed: [true, false], json: 1, summary: true });
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "checks reflow at 320 px and keeps the other findings from 1280 px",
+    async () => {
+      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-reflow-"));
+
+      const rulesOf = async (html: string): Promise<string[]> => {
+        state.html = html;
+
+        const checked = await runCli(["check", "--json", state.url], cwd);
+        const doc = JSON.parse(checked.stdout) as {
+          reports: {
+            issues: { rule: string }[];
+            viewport: { width: number };
+          }[];
+        };
+        const [report] = doc.reports;
+
+        return [
+          String(report?.viewport.width),
+          ...(report?.issues ?? []).map((issue) => issue.rule).toSorted(),
+        ];
+      };
+
+      const wide = await rulesOf(
+        page(
+          '<div style="width:600px">a fixed column of text</div><p class="d" style="color:#ccc;background:#fff">faint</p><style>@media (max-width: 500px) { .d { display: none } }</style>'
+        )
+      );
+      const fluid = await rulesOf(
+        page('<div style="max-width:600px">a fluid column of text</div>')
+      );
+
+      state.html = BROKEN;
+
+      expect({ fluid, wide }).toStrictEqual({
+        fluid: ["1280"],
+        wide: ["1280", "contrast", "reflow"],
+      });
     },
     TIMEOUT_MS
   );

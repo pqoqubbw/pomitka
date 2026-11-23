@@ -39,11 +39,13 @@ const knownSilent = (el: AudioProbe): boolean => {
 };
 
 const check = (el: Element): Finding | null => {
-  if (!isVideo(el) || el.muted || hasCaptions(el)) {
+  if (!isVideo(el) || hasCaptions(el)) {
     return null;
   }
 
-  if (!hasAttrOf(el, "controls") && !hasAttrOf(el, "autoplay")) {
+  const controls = hasAttrOf(el, "controls");
+
+  if (el.muted ? !controls : !controls && !hasAttrOf(el, "autoplay")) {
     return null;
   }
 
@@ -94,6 +96,8 @@ const videoCaptions: Rule = {
     label: "captions",
     level: "a",
     local: true,
+    source: "WCAG 2.2",
+    tier: "review",
     title: "video without captions",
     wcag: "1.2.2",
   },
@@ -101,4 +105,4 @@ const videoCaptions: Rule = {
   value,
 };
 
-export { videoCaptions };
+export { knownSilent, videoCaptions };

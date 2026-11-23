@@ -1,6 +1,6 @@
 import { explicitRole, roleOf } from "../core/aria";
-import { describe, tagOf } from "../core/dom";
-import { attrOf, parentOf } from "../core/el";
+import { describe, isAriaHidden, tagOf } from "../core/dom";
+import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -24,9 +24,82 @@ const TRANSPARENT = new Set(["", "generic", "none", "presentation"]);
 
 const OPAQUE_TAGS = new Set(["select", "datalist"]);
 
+const EXPOSING_ATTRS = [
+  "aria-live",
+  "aria-atomic",
+  "aria-relevant",
+  "aria-describedby",
+  "aria-details",
+  "aria-roledescription",
+  "aria-keyshortcuts",
+];
+
+const EXPOSED_REASON =
+  "a wrapper with global aria attributes sits between them, and browsers may expose it as the parent";
+
+const exposes = (node: Element): boolean =>
+  EXPOSING_ATTRS.some((name) => hasAttrOf(node, name));
+
+const isSlotted = (node: Element): boolean =>
+  "assignedSlot" in node && node.assignedSlot !== null;
+
+const upOf = (node: Element): Element | null => {
+  const parent = parentOf(node);
+
+  if (parent !== null) {
+    return parent;
+  }
+
+  const root = node.parentNode;
+
+  return root instanceof ShadowRoot ? root.host : null;
+};
+
+const GROUP_CONTEXTS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["menuitem", ["menu", "menubar"]],
+  ["menuitemcheckbox", ["menu", "menubar"]],
+  ["menuitemradio", ["menu", "menubar"]],
+  ["option", ["listbox"]],
+]);
+
+const GROUP_REASON =
+  "its group sits in no menu or listbox. ARIA 1.2 lists group alone, the ARIA 1.3 draft asks for group inside a menu or listbox";
+
 const isTransparent = (node: Element): boolean =>
   TRANSPARENT.has(roleOf(node)) ||
   (node.localName === "li" && explicitRole(node) === null);
+
+const contextOf = (group: Element): string => {
+  for (let node = upOf(group); node !== null; node = upOf(node)) {
+    if (
+      tagOf(node).includes("-") ||
+      OPAQUE_TAGS.has(node.localName) ||
+      attrOf(node, "aria-busy")?.toLowerCase() === "true" ||
+      isSlotted(node) ||
+      isOwned(node)
+    ) {
+      return "";
+    }
+
+    if (!isTransparent(node)) {
+      return roleOf(node);
+    }
+  }
+
+  return "none";
+};
+
+const outsideGroupContext = (role: string, group: Element): boolean => {
+  const contexts = GROUP_CONTEXTS.get(role);
+
+  if (contexts === undefined || isOwned(group)) {
+    return false;
+  }
+
+  const context = contextOf(group);
+
+  return context !== "" && context !== "group" && !contexts.includes(context);
+};
 
 const check = (el: Element): Finding | null => {
   const role = explicitRole(el);
@@ -36,41 +109,54 @@ const check = (el: Element): Finding | null => {
     role === null ||
     required === undefined ||
     el.assignedSlot !== null ||
-    isOwned(el)
+    isOwned(el) ||
+    isAriaHidden(el)
   ) {
     return null;
   }
 
-  let last = el;
+  let exposed = false;
 
-  for (let node = parentOf(el); node !== null; node = parentOf(node)) {
+  for (let node = upOf(el); node !== null; node = upOf(node)) {
     if (
       tagOf(node).includes("-") ||
       OPAQUE_TAGS.has(node.localName) ||
-      attrOf(node, "aria-busy") === "true"
+      attrOf(node, "aria-busy")?.toLowerCase() === "true" ||
+      isSlotted(node)
     ) {
       return null;
     }
 
-    last = node;
-
     if (isTransparent(node)) {
+      if (isOwned(node)) {
+        return null;
+      }
+
+      exposed ||= exposes(node);
+
       continue;
     }
 
     const found = roleOf(node);
+    const data = { found, required: required.join(" or "), role };
 
-    return required.includes(found)
-      ? null
-      : {
-          data: { found, required: required.join(" or "), role },
-          rule: "aria-parent",
-          tier: "certain",
-        };
-  }
+    if (!required.includes(found)) {
+      return { data, rule: "aria-parent", tier: "certain" };
+    }
 
-  if (last.parentNode instanceof ShadowRoot) {
-    return null;
+    if (found === "group" && outsideGroupContext(role, node)) {
+      return {
+        data,
+        reason: GROUP_REASON,
+        rule: "aria-parent",
+        source: "ARIA 1.3 ED",
+        tier: "review",
+      };
+    }
+
+    return exposed
+      ? { data, reason: EXPOSED_REASON, rule: "aria-parent", tier: "review" }
+      : null;
   }
 
   return {
@@ -118,6 +204,8 @@ const requiredParent: Rule = {
     label: "aria parent",
     level: "a",
     local: true,
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "role is missing its required parent",
     wcag: "1.3.1",
   },

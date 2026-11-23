@@ -1,0 +1,901 @@
+import {
+  WHITE,
+  luminance,
+  over,
+  parseColor,
+  premultiply,
+  toLinear,
+} from "../core/color";
+import type { Rgba } from "../core/color";
+import { DOC } from "../core/doc";
+import { describe, isRendered } from "../core/dom";
+import { closestOf, parentOf } from "../core/el";
+import type {
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
+
+type Frame = {
+  offset: number;
+  opacity: number;
+  bg: Rgba | null;
+  visible: boolean;
+  proxy: number;
+};
+
+type Sample = { t: number; v: number; color: Rgba | null };
+
+type Swing = { start: number; end: number; up: boolean; low: number };
+
+type Analysis = { exact: boolean; pairs: number; red: number; rate: number };
+
+type Flash = { analysis: Analysis; area: number; field: number };
+
+type Shift = {
+  at: number;
+  from: Frame;
+  to: Frame;
+  ms: number;
+  exact: boolean;
+};
+
+const RULE_ID = "flashes";
+
+const STEP = 0.1;
+
+const DARK = 0.8;
+
+const WINDOW_MS = 1000;
+
+const MIN_PAIRS = 4;
+
+const FIELD_W = 341;
+
+const FIELD_H = 256;
+
+const FIELD_AREA = FIELD_W * FIELD_H * 0.25;
+
+const MAX_SAMPLES = 2000;
+
+const RED_SHARE = 0.8;
+
+const RED_DISTANCE = 0.2;
+
+const INPUT_SCAN_MS = 400;
+
+const SHIFT_KEEP_MS = 2000;
+
+const FIRST_SCAN_MS = 1000;
+
+const LUMA_KEYS = new Set([
+  "opacity",
+  "backgroundColor",
+  "background",
+  "visibility",
+  "color",
+  "filter",
+]);
+
+const EXACT_KEYS = new Set([
+  "opacity",
+  "backgroundColor",
+  "background",
+  "visibility",
+]);
+
+const LUMA_PROPERTIES = new Set([
+  "opacity",
+  "background-color",
+  "background",
+  "visibility",
+  "color",
+  "filter",
+]);
+
+const EXACT_PROPERTIES = new Set([
+  "opacity",
+  "background-color",
+  "background",
+  "visibility",
+]);
+
+const RECHECK_EVENTS = [
+  "animationstart",
+  "animationcancel",
+  "animationend",
+  "transitioncancel",
+  "transitionend",
+];
+
+const FILTER_AMOUNT =
+  /(?<fn>brightness|invert)\((?<amount>[\d.]+)(?<unit>%?)\)/u;
+
+const D65_UV = { u: 0.1978, v: 0.4683 };
+
+const chromaticity = (color: Rgba): { u: number; v: number } => {
+  const r = toLinear(color.r);
+  const g = toLinear(color.g);
+  const b = toLinear(color.b);
+  const x = 0.4124 * r + 0.3576 * g + 0.1805 * b;
+  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const z = 0.0193 * r + 0.1192 * g + 0.9505 * b;
+  const sum = x + 15 * y + 3 * z;
+
+  return sum < 1e-6 ? D65_UV : { u: (4 * x) / sum, v: (9 * y) / sum };
+};
+
+const isRed = (color: Rgba): boolean => {
+  const sum = color.r + color.g + color.b;
+
+  return sum > 0 && color.r / sum >= RED_SHARE;
+};
+
+const redShift = (from: Rgba, to: Rgba): boolean => {
+  if (isRed(from) === isRed(to)) {
+    return false;
+  }
+
+  const a = chromaticity(from);
+  const b = chromaticity(to);
+
+  return Math.hypot(a.u - b.u, a.v - b.v) > RED_DISTANCE;
+};
+
+const filterProxy = (value: string): number => {
+  const match = FILTER_AMOUNT.exec(value);
+
+  if (!match?.groups) {
+    return 1;
+  }
+
+  const raw = Number(match.groups.amount);
+  const amount = match.groups.unit === "%" ? raw / 100 : raw;
+
+  return match.groups.fn === "invert"
+    ? Math.abs(1 - amount)
+    : Math.min(amount, 1);
+};
+
+const colorOf = (value: unknown): Rgba | null => {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  return parseColor(value.trim().toLowerCase())?.rgba ?? null;
+};
+
+const fill = (frames: ComputedKeyframe[], key: string): unknown[] => {
+  const values = frames.map((frame) => frame[key]);
+  const first = values.find((value) => value !== undefined);
+  let last: unknown = first;
+
+  return values.map((value) => {
+    if (value !== undefined) {
+      last = value;
+    }
+
+    return last;
+  });
+};
+
+const framesOf = (
+  frames: ComputedKeyframe[],
+  style: CSSStyleDeclaration
+): Frame[] => {
+  const opacity = fill(frames, "opacity");
+  const bg = fill(frames, "backgroundColor");
+  const short = fill(frames, "background");
+  const visibility = fill(frames, "visibility");
+  const color = fill(frames, "color");
+  const filter = fill(frames, "filter");
+  const baseBg = colorOf(style.backgroundColor);
+  const baseColor = colorOf(style.color);
+
+  return frames.map((frame, index) => {
+    const alpha = Number(opacity[index] ?? style.opacity);
+    const visible = (visibility[index] ?? style.visibility) !== "hidden";
+    const text = colorOf(color[index]) ?? baseColor;
+    const proxy =
+      (visible ? 1 : 0) *
+      (Number.isFinite(alpha) ? alpha : 1) *
+      filterProxy(typeof filter[index] === "string" ? filter[index] : "none") *
+      (color[index] === undefined || !text ? 1 : luminance(text));
+
+    return {
+      bg: colorOf(bg[index]) ?? colorOf(short[index]) ?? baseBg,
+      offset: frame.computedOffset,
+      opacity: Number.isFinite(alpha) ? alpha : 1,
+      proxy,
+      visible,
+    };
+  });
+};
+
+const backdropOf = (el: Element): Rgba | null => {
+  let below: Rgba = { a: 0, b: 0, g: 0, r: 0 };
+
+  for (let node = parentOf(el); node; node = parentOf(node)) {
+    const style = getComputedStyle(node);
+
+    if (
+      style.backgroundImage !== "none" ||
+      Number(style.opacity) < 1 ||
+      style.filter !== "none" ||
+      style.mixBlendMode !== "normal"
+    ) {
+      return null;
+    }
+
+    const color = colorOf(style.backgroundColor);
+
+    if (color && color.a > 0) {
+      below = over(premultiply(below), premultiply(color));
+
+      if (below.a >= 1) {
+        return below;
+      }
+    }
+  }
+
+  return over(premultiply(below), WHITE);
+};
+
+const paint = (frame: Frame, backdrop: Rgba): Rgba => {
+  const bg = frame.bg ?? { a: 0, b: 0, g: 0, r: 0 };
+  const alpha = frame.visible ? bg.a * frame.opacity : 0;
+
+  return over(premultiply({ ...bg, a: alpha }), backdrop);
+};
+
+const paintable = (
+  frames: readonly Frame[],
+  keys: ReadonlySet<string>,
+  style: CSSStyleDeclaration
+): boolean =>
+  [...keys].every((key) => EXACT_KEYS.has(key)) &&
+  style.backgroundImage === "none" &&
+  style.filter === "none" &&
+  style.mixBlendMode === "normal" &&
+  frames.some((frame) => (frame.bg?.a ?? 0) > 0);
+
+const order = (offsets: readonly number[], reverse: boolean): number[] =>
+  reverse ? offsets.map((offset) => 1 - offset) : [...offsets];
+
+const isReversed = (direction: string, iteration: number): boolean => {
+  if (direction === "reverse") {
+    return true;
+  }
+
+  if (direction === "alternate") {
+    return iteration % 2 === 1;
+  }
+
+  return direction === "alternate-reverse" && iteration % 2 === 0;
+};
+
+const unroll = (
+  values: readonly { v: number; color: Rgba | null; offset: number }[],
+  duration: number,
+  iterations: number,
+  direction: string
+): Sample[] => {
+  const samples: Sample[] = [];
+  const count = Math.min(
+    iterations,
+    Math.ceil((2 * WINDOW_MS) / duration) + 1,
+    Math.floor(MAX_SAMPLES / Math.max(values.length, 1))
+  );
+
+  for (let iteration = 0; iteration < count; iteration += 1) {
+    const reverse = isReversed(direction, iteration);
+    const times = order(
+      values.map((value) => value.offset),
+      reverse
+    );
+    const points = values.map((value, index) => ({
+      color: value.color,
+      t: (iteration + (times[index] ?? 0)) * duration,
+      v: value.v,
+    }));
+
+    samples.push(...(reverse ? points.toReversed() : points));
+  }
+
+  return samples;
+};
+
+const swingsOf = (samples: readonly Sample[]): Swing[] => {
+  const swings: Swing[] = [];
+  const [first] = samples;
+
+  if (!first) {
+    return swings;
+  }
+
+  let low = first;
+  let high = first;
+  let start: Sample | null = null;
+  let peak = first;
+  let up = true;
+
+  for (const sample of samples) {
+    if (start === null) {
+      if (sample.v <= low.v) {
+        low = sample;
+      }
+
+      if (sample.v >= high.v) {
+        high = sample;
+      }
+
+      if (sample.v - low.v >= STEP) {
+        start = low;
+        up = true;
+        peak = sample;
+      } else if (high.v - sample.v >= STEP) {
+        start = high;
+        up = false;
+        peak = sample;
+      }
+
+      continue;
+    }
+
+    if (up ? sample.v >= peak.v : sample.v <= peak.v) {
+      peak = sample;
+    } else if (Math.abs(peak.v - sample.v) >= STEP) {
+      swings.push({
+        end: peak.t,
+        low: Math.min(start.v, peak.v),
+        start: start.t,
+        up,
+      });
+
+      start = peak;
+      peak = sample;
+      up = !up;
+    }
+  }
+
+  if (start && Math.abs(peak.v - start.v) >= STEP) {
+    swings.push({
+      end: peak.t,
+      low: Math.min(start.v, peak.v),
+      start: start.t,
+      up,
+    });
+  }
+
+  return swings;
+};
+
+const pairsIn = (swings: readonly Swing[]): number => {
+  let best = 0;
+
+  for (const [index, first] of swings.entries()) {
+    const limit = first.start + WINDOW_MS;
+    let pairs = 0;
+    let open: Swing | null = null;
+
+    for (const swing of swings.slice(index)) {
+      if (swing.end > limit) {
+        break;
+      }
+
+      if (open && open.up !== swing.up) {
+        pairs += 1;
+        open = null;
+      } else {
+        open = swing;
+      }
+    }
+
+    best = Math.max(best, pairs);
+  }
+
+  return best;
+};
+
+const redSwings = (samples: readonly Sample[]): Swing[] => {
+  const swings: Swing[] = [];
+
+  for (const [index, sample] of samples.entries()) {
+    const next = samples[index + 1];
+
+    if (
+      next &&
+      sample.color &&
+      next.color &&
+      redShift(sample.color, next.color)
+    ) {
+      swings.push({
+        end: next.t,
+        low: 0,
+        start: sample.t,
+        up: isRed(next.color),
+      });
+    }
+  }
+
+  return swings;
+};
+
+const analyse = (
+  frames: readonly Frame[],
+  exact: boolean,
+  backdrop: Rgba | null,
+  timing: { duration: number; iterations: number; direction: string }
+): Analysis => {
+  const values = frames.map((frame) => {
+    const color = exact && backdrop ? paint(frame, backdrop) : null;
+
+    return {
+      color,
+      offset: frame.offset,
+      v: color ? luminance(color) : frame.proxy,
+    };
+  });
+  const samples = unroll(
+    values,
+    timing.duration,
+    timing.iterations,
+    timing.direction
+  );
+  const swings = swingsOf(samples).filter(
+    (swing) => !exact || swing.low < DARK
+  );
+  const flashes = swings.length / 2;
+  const span = (samples.at(-1)?.t ?? 0) - (samples[0]?.t ?? 0);
+
+  return {
+    exact,
+    pairs: pairsIn(swings),
+    rate: span > 0 ? Math.round((flashes * WINDOW_MS) / span) : 0,
+    red: exact ? pairsIn(redSwings(samples)) : 0,
+  };
+};
+
+const clipBox = (el: Element, win: Window): DOMRect | null => {
+  const rect = el.getBoundingClientRect();
+  let left = Math.max(rect.left, 0);
+  let top = Math.max(rect.top, 0);
+  let right = Math.min(rect.right, win.innerWidth);
+  let bottom = Math.min(rect.bottom, win.innerHeight);
+
+  for (let node = parentOf(el); node; node = parentOf(node)) {
+    const style = getComputedStyle(node);
+
+    if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+      const clip = node.getBoundingClientRect();
+
+      left = Math.max(left, clip.left);
+      top = Math.max(top, clip.top);
+      right = Math.min(right, clip.right);
+      bottom = Math.min(bottom, clip.bottom);
+    }
+  }
+
+  return right > left && bottom > top
+    ? new DOMRect(left, top, right - left, bottom - top)
+    : null;
+};
+
+const fieldShare = (box: DOMRect): number =>
+  Math.min(box.width, FIELD_W) * Math.min(box.height, FIELD_H);
+
+const keysOf = (frames: ComputedKeyframe[]): Set<string> =>
+  new Set(
+    frames.flatMap((frame) =>
+      Object.keys(frame).filter((key) => LUMA_KEYS.has(key))
+    )
+  );
+
+const timingOf = (
+  animation: Animation,
+  effect: KeyframeEffect
+): { duration: number; iterations: number; direction: string } | null => {
+  const timing = effect.getComputedTiming();
+  const rate = Math.abs(animation.playbackRate);
+  const duration = Number(timing.duration) / (rate || 1);
+
+  if (!(duration > 0) || rate === 0) {
+    return null;
+  }
+
+  return {
+    direction: effect.getTiming().direction ?? "normal",
+    duration,
+    iterations: timing.iterations ?? 1,
+  };
+};
+
+const analysisOf = (animation: Animation, target: Element): Analysis | null => {
+  const { effect } = animation;
+
+  if (!(effect instanceof KeyframeEffect)) {
+    return null;
+  }
+
+  const keyframes = effect.getKeyframes();
+  const keys = keysOf(keyframes);
+  const timing = keys.size === 0 ? null : timingOf(animation, effect);
+
+  if (!timing) {
+    return null;
+  }
+
+  const style = getComputedStyle(target);
+  const frames = framesOf(keyframes, style);
+  const backdrop = backdropOf(target);
+  const exact = backdrop !== null && paintable(frames, keys, style);
+
+  return analyse(frames, exact, backdrop, timing);
+};
+
+const isShown = (el: Element): boolean => {
+  const parent = parentOf(el);
+
+  return (
+    isRendered(el) &&
+    (parent === null ||
+      parent.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+  );
+};
+
+const flashOf = (
+  analysis: Analysis,
+  target: Element,
+  win: Window
+): Flash | null => {
+  if (Math.max(analysis.pairs, analysis.red) < MIN_PAIRS || !isShown(target)) {
+    return null;
+  }
+
+  const box = clipBox(target, win);
+
+  if (!box) {
+    return null;
+  }
+
+  return {
+    analysis,
+    area: Math.round(box.width * box.height),
+    field: fieldShare(box),
+  };
+};
+
+const findingOf = (
+  flash: Flash,
+  target: Element,
+  ctx: LiveContext
+): Finding | null => {
+  const large = flash.field > FIELD_AREA;
+  const { analysis } = flash;
+
+  if (!large && ctx.target !== "aaa") {
+    return null;
+  }
+
+  const general = analysis.pairs >= MIN_PAIRS;
+  const data = {
+    area: flash.area,
+    kind: general ? "general" : "red",
+    rate: analysis.rate,
+    where: describe(target),
+  };
+  const sc = large ? {} : ({ level: "aaa", wcag: "2.3.2" } as const);
+
+  if (!analysis.exact) {
+    return {
+      ...sc,
+      data,
+      reason:
+        "it blinks fast, but its colours depend on text, images or filters, so the brightness change could not be measured",
+      rule: RULE_ID,
+      tier: "review",
+    };
+  }
+
+  return { ...sc, data, rule: RULE_ID, tier: "certain" };
+};
+
+const watch = (ctx: LiveContext): (() => void) => {
+  const cache = new WeakMap<Animation, Analysis | null>();
+  const reported = new Map<Element, string>();
+  const shifts = new Map<Element, Shift[]>();
+  let timer = 0;
+  let inputTimer = 0;
+  let shiftTimer = 0;
+  let waiting = false;
+
+  const cached = (animation: Animation, target: Element): Analysis | null => {
+    if (!cache.has(animation)) {
+      cache.set(animation, analysisOf(animation, target));
+    }
+
+    return cache.get(animation) ?? null;
+  };
+
+  const shiftFlash = (el: Element, now: number): Flash | null => {
+    const list = (shifts.get(el) ?? []).filter(
+      (shift) => now - shift.at <= SHIFT_KEEP_MS
+    );
+
+    if (list.length === 0) {
+      shifts.delete(el);
+
+      return null;
+    }
+
+    shifts.set(el, list);
+
+    const backdrop = backdropOf(el);
+    const style = getComputedStyle(el);
+    const exact =
+      backdrop !== null &&
+      style.backgroundImage === "none" &&
+      style.filter === "none" &&
+      list.every((shift) => shift.exact) &&
+      list.some((shift) => (shift.from.bg?.a ?? 0) > 0);
+    const samples = list.flatMap((shift) =>
+      [shift.from, shift.to].map((frame, index) => {
+        const color =
+          exact && backdrop !== null ? paint(frame, backdrop) : null;
+
+        return {
+          color,
+          t: shift.at + index * shift.ms,
+          v: color ? luminance(color) : frame.proxy,
+        };
+      })
+    );
+    const swings = swingsOf(samples).filter(
+      (swing) => !exact || swing.low < DARK
+    );
+    const analysis = {
+      exact,
+      pairs: pairsIn(swings),
+      rate: Math.round(swings.length / 2 / (SHIFT_KEEP_MS / WINDOW_MS)),
+      red: exact ? pairsIn(redSwings(samples)) : 0,
+    };
+
+    return flashOf(analysis, el, ctx.win);
+  };
+
+  const collect = (): Map<Element, Flash> => {
+    const found = new Map<Element, Flash>();
+
+    waiting = false;
+
+    for (const animation of DOC.getAnimations(ctx.doc)) {
+      const { effect } = animation;
+      const target = effect instanceof KeyframeEffect ? effect.target : null;
+
+      if (
+        target === null ||
+        found.has(target) ||
+        animation.playState !== "running" ||
+        "transitionProperty" in animation ||
+        ctx.isOwn(target) ||
+        closestOf(target, "[inert]") !== null
+      ) {
+        continue;
+      }
+
+      const analysis = cached(animation, target);
+      const flash = analysis ? flashOf(analysis, target, ctx.win) : null;
+
+      if (flash) {
+        found.set(target, flash);
+      } else if (
+        analysis &&
+        Math.max(analysis.pairs, analysis.red) >= MIN_PAIRS
+      ) {
+        waiting = true;
+      }
+    }
+
+    const now = performance.now();
+
+    for (const el of shifts.keys()) {
+      const flash = found.has(el) ? null : shiftFlash(el, now);
+
+      if (flash) {
+        found.set(el, flash);
+      }
+    }
+
+    return found;
+  };
+
+  const scan = ctx.guard((): void => {
+    timer = 0;
+
+    const found = collect();
+    const next = new Map<Element, Finding>();
+
+    for (const [el, flash] of found) {
+      const finding = findingOf(flash, el, ctx);
+
+      if (finding) {
+        next.set(el, finding);
+      }
+    }
+
+    for (const el of reported.keys()) {
+      if (!next.has(el)) {
+        reported.delete(el);
+        ctx.report(el, RULE_ID, null);
+      }
+    }
+
+    for (const [el, finding] of next) {
+      const signature = `${finding.tier}:${finding.wcag ?? ""}`;
+
+      if (reported.get(el) !== signature) {
+        reported.set(el, signature);
+        ctx.report(el, RULE_ID, finding);
+      }
+    }
+  });
+
+  const later = ctx.guard((): void => {
+    if (timer === 0) {
+      timer = ctx.win.setTimeout(scan, 0);
+    }
+  });
+
+  const onShift = ctx.guard((event: TransitionEvent): void => {
+    const { target } = event;
+
+    if (
+      !(target instanceof Element) ||
+      !LUMA_PROPERTIES.has(event.propertyName) ||
+      ctx.isOwn(target)
+    ) {
+      return;
+    }
+
+    const transition = target
+      .getAnimations()
+      .find(
+        (animation) =>
+          "transitionProperty" in animation &&
+          animation.transitionProperty === event.propertyName
+      );
+    const effect = transition?.effect;
+
+    if (!(effect instanceof KeyframeEffect)) {
+      return;
+    }
+
+    const style = getComputedStyle(target);
+    const frames = framesOf(effect.getKeyframes(), style);
+    const [from, to] = frames;
+    const list = shifts.get(target) ?? [];
+
+    if (from && to) {
+      list.push({
+        at: performance.now(),
+        exact: EXACT_PROPERTIES.has(event.propertyName),
+        from,
+        ms: Number(effect.getComputedTiming().duration) || 0,
+        to,
+      });
+
+      shifts.set(target, list);
+      later();
+      ctx.win.clearTimeout(shiftTimer);
+      shiftTimer = ctx.win.setTimeout(later, SHIFT_KEEP_MS + WINDOW_MS / 10);
+    }
+  });
+
+  const onInput = ctx.guard((event: Event): void => {
+    if (event.isTrusted && inputTimer === 0) {
+      inputTimer = ctx.win.setTimeout(() => {
+        inputTimer = 0;
+        later();
+      }, INPUT_SCAN_MS);
+    }
+  });
+
+  const onScrollEnd = ctx.guard((): void => {
+    if (waiting) {
+      later();
+    }
+  });
+
+  for (const type of RECHECK_EVENTS) {
+    DOC.addEventListener(ctx.doc, type, later, { capture: true });
+  }
+
+  DOC.addEventListener(ctx.doc, "transitionrun", onShift, { capture: true });
+
+  DOC.addEventListener(ctx.doc, "pointerdown", onInput, {
+    capture: true,
+    passive: true,
+  });
+
+  DOC.addEventListener(ctx.doc, "keydown", onInput, {
+    capture: true,
+    passive: true,
+  });
+
+  DOC.addEventListener(ctx.doc, "scrollend", onScrollEnd, {
+    capture: true,
+    passive: true,
+  });
+
+  timer = ctx.win.setTimeout(scan, FIRST_SCAN_MS);
+
+  return () => {
+    ctx.win.clearTimeout(timer);
+    ctx.win.clearTimeout(inputTimer);
+    ctx.win.clearTimeout(shiftTimer);
+
+    for (const type of RECHECK_EVENTS) {
+      DOC.removeEventListener(ctx.doc, type, later, { capture: true });
+    }
+
+    DOC.removeEventListener(ctx.doc, "transitionrun", onShift, {
+      capture: true,
+    });
+
+    DOC.removeEventListener(ctx.doc, "pointerdown", onInput, { capture: true });
+
+    DOC.removeEventListener(ctx.doc, "keydown", onInput, { capture: true });
+
+    DOC.removeEventListener(ctx.doc, "scrollend", onScrollEnd, {
+      capture: true,
+    });
+
+    reported.clear();
+    shifts.clear();
+  };
+};
+
+const headline = (issue: Issue): string =>
+  issue.data?.kind === "red"
+    ? "red flashes more than 3 times a second"
+    : "flashes more than 3 times a second";
+
+const value = (issue: Issue): string => `${issue.data?.rate} flashes/s`;
+
+const fix = (): Fix => ({
+  text: "slow it to 3 flashes a second or fewer, make the change in brightness smaller, or shrink the flashing area",
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["element", String(issue.data?.where)],
+    ["rate", `${issue.data?.rate} flashes a second`],
+    ["visible area", `${issue.data?.area} px²`],
+  ],
+});
+
+const flashes: Rule = {
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "motion",
+    help: "content that flashes more than 3 times a second can cause seizures. large or bright flashes are the most dangerous.",
+    id: RULE_ID,
+    label: "flashes",
+    level: "a",
+    source: "WCAG 2.2",
+    tier: "certain",
+    title: "content flashes too fast",
+    wcag: "2.3.1",
+  },
+  scope: "live",
+  value,
+  watch,
+};
+
+export { flashes };

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { start } from "../src";
+import { ariaAllowed } from "../src/rules/aria-allowed";
 import { ariaAttr } from "../src/rules/aria-attr";
 import { ariaProhibited } from "../src/rules/aria-prohibited";
 import { ariaRequired } from "../src/rules/aria-required";
@@ -25,6 +26,13 @@ const FIXTURE = `
       <p style="color: rgb(238 238 238)">collapsed away</p>
     </div>
     <p aria-hidden="true" data-expect="contrast:review" style="color: rgb(221 221 221)">decoration</p>
+    <p aria-hidden="true" style="color: rgb(255 255 255)">invisible</p>
+    <div style="background: rgb(115 115 115)">
+      <p style="color: rgb(0 0 0); text-shadow: white 0 0 3px">haloed</p>
+    </div>
+    <p data-expect="contrast:review" style="color: rgb(102 102 102); text-shadow: rgb(170 170 170) 2px 2px 4px">offset shadow</p>
+    <p style="color: rgb(51 51 51); background: linear-gradient(to right, #fff, #00f); width: 500px">short</p>
+    <p data-expect="contrast:review" style="color: rgb(51 51 51); background: linear-gradient(to left, #fff, #00f); width: 500px">short</p>
     <button disabled style="color: rgb(204 204 204)">disabled</button>
     <p style="color: rgb(0 0 0)">black on white</p>
   </section>
@@ -36,18 +44,58 @@ const FIXTURE = `
     <div role="checkbox" tabindex="0" data-expect="aria-required:certain">x</div>
     <div role="heading" data-expect="aria-required:review">x</div>
     <div aria-label="label" data-expect="aria-prohibited:certain">x</div>
+    <p aria-label="label" data-expect="aria-prohibited:certain">x</p>
+    <a aria-label="label" data-expect="aria-prohibited:certain">x</a>
+    <div aria-label="">x</div>
+    <img alt="" aria-label="label" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+    <input role="combobox" aria-label="c" data-expect="aria-required:certain">
+    <input role="combobox" aria-label="c" aria-expanded="false">
+    <div role="doc-nonsense" data-expect="role:certain">x</div>
+    <div role="doc-toc graphics-object">x</div>
     <div aria-hidden="true"><button data-expect="hidden-focus:certain">x</button></div>
     <span data-radix-focus-guard tabindex="0" aria-hidden="true" data-expect="hidden-focus:review" style="opacity: 0; position: fixed"></span>
     <button aria-pressed="true">x</button>
     <div role="presentation">x</div>
     <input type="checkbox" role="switch" aria-checked="false" />
     <div role="checkbox" aria-checked="false" tabindex="0">x</div>
+    <div role="separator" tabindex="0" data-expect="aria-required:certain"></div>
+    <div role="separator" tabindex="0" aria-valuenow="50"></div>
+    <div role="separator"></div>
+    <div aria-roledescription="note" data-expect="aria-prohibited:certain">x</div>
+    <h2 role="none" aria-roledescription="note">x</h2>
+    <div role="region" aria-roledescription="carousel">x</div>
+    <p aria-braillelabel="x" data-expect="aria-prohibited:review">x</p>
+    <div role="heading" aria-level="2" aria-braillelabel="x">x</div>
+  </section>
+  <section id="allowed">
+    <button aria-sort="ascending" data-expect="aria-allowed:certain">x</button>
+    <div aria-checked="true" data-expect="aria-allowed:certain">x</div>
+    <li aria-selected="true" data-expect="aria-allowed:certain">x</li>
+    <audio controls aria-orientation="horizontal" data-expect="aria-allowed:certain"></audio>
+    <div role="button" aria-pressed="false" aria-expanded="false">x</div>
+    <nav aria-expanded="false">x</nav>
+    <div role="tab" aria-selected="true" aria-posinset="1" aria-setsize="2">x</div>
+    <table><tr aria-selected="true"><th aria-sort="none">h</th></tr></table>
+    <input type="range" aria-orientation="vertical" aria-valuetext="low">
+    <div role="none" aria-checked="true">x</div>
+    <header aria-expanded="false">x</header>
+    <x-thing aria-checked="true">x</x-thing>
+    <div role="button" aria-sort="" style="display: none"></div>
+    <div aria-hidden="true"><div aria-checked="true">x</div></div>
+    <div aria-busy="true" aria-live="polite">x</div>
+    <button aria-required="false" data-expect="aria-allowed:review">x</button>
+    <input type="date" aria-required="true" aria-readonly="true">
+    <input type="file" aria-required="true">
+    <input type="time" aria-required="true">
+    <input type="number" aria-placeholder="1" data-expect="aria-allowed:review">
+    <input type="button" role="link menuitemcheckbox" aria-checked="true" aria-label="x">
   </section>
 `;
 
 const CORE = [
   contrast,
   role,
+  ariaAllowed,
   ariaAttr,
   ariaValue,
   ariaRequired,
@@ -164,9 +212,9 @@ describe("pomitka", () => {
   });
 
   describe("modal dialogs", () => {
-    it("sends focusable content behind an aria-modal dialog to review", async () => {
+    it("sends focusable content behind an aria-modal dialog to one review on the first of them", async () => {
       document.body.innerHTML = `
-        <section><div aria-hidden="true"><button data-expect="hidden-focus:review">x</button></div></section>
+        <section><div aria-hidden="true"><button data-expect="hidden-focus:review">x</button><a href="#y">y</a></div></section>
         <div role="dialog" aria-modal="true" aria-label="dialog"><button>ok</button></div>
       `;
 
@@ -179,7 +227,7 @@ describe("pomitka", () => {
   describe("fixes", () => {
     it("suggests the nearest valid role and an allowed value", async () => {
       document.body.innerHTML =
-        '<div role="buton">x</div><h2 aria-sort="asc">x</h2>';
+        '<div role="buton">x</div><table><tr><th aria-sort="asc">x</th></tr></table>';
 
       engine = await audit("aa", CORE);
 

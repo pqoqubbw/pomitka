@@ -225,6 +225,8 @@ const focusEscape: Rule = {
     id: RULE_ID,
     label: "focus escapes",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "focus escapes an open modal",
     wcag: "2.4.3",
   },
@@ -233,4 +235,4 @@ const focusEscape: Rule = {
   watch,
 };
 
-export { focusEscape };
+export { focusEscape, isModal, isTolerated };

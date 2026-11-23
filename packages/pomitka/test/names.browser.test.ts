@@ -31,6 +31,9 @@ const NAMES = `
     <div aria-hidden="true"><button></button></div>
     <div inert><button></button></div>
     <div role="slider" tabindex="0" aria-valuenow="1" data-expect="name:certain"></div>
+    <button role="presentation" data-expect="name:certain"></button>
+    <iframe tabindex="-1" src="about:blank"></iframe>
+    <iframe role="none" src="about:blank"></iframe>
   </section>
 `;
 
@@ -49,6 +52,8 @@ const IMAGES = `
     <button aria-label="Close"><svg role="img" width="10" height="10"></svg></button>
     <button aria-label="Search"><img src="data:," /></button>
     <div aria-hidden="true"><img src="data:," /></div>
+    <img src="data:," role="presentation" tabindex="0" data-expect="image-alt:certain" />
+    <img src="data:," role="presentation" />
   </section>
 `;
 
@@ -67,15 +72,39 @@ const nameOf = (id: string): string =>
 
 const NESTING = `
   <section>
-    <a href="#a" data-expect="nested:certain">go <button>x</button></a>
+    <a href="#a" data-expect="nested:review">go <button>x</button></a>
     <button data-expect="nested:certain">go <a href="#b">x</a></button>
-    <a href="#c" data-expect="nested:certain">go <span tabindex="0"></span></a>
+    <a href="#c" data-expect="nested:review">go <span tabindex="0"></span></a>
     <a href="#d" data-expect="nested:review">go <button tabindex="-1">x</button></a>
     <button data-expect="nested:review">go <span role="checkbox"></span></button>
+    <p role="checkbox" aria-checked="false" tabindex="0" data-expect="nested:certain">agree to <a href="#terms">terms</a></p>
+    <ul role="tablist"><li role="tab" data-expect="nested:certain"><a href="#t1">Tab 1</a></li></ul>
+    <span role="img" aria-label="art" data-expect="nested:certain">art <a href="#art">link</a></span>
+    <ul role="menu"><li role="menuitemcheckbox" aria-checked="true" data-expect="nested:certain"><input type="checkbox" aria-label="sort" checked> sort</li></ul>
+    <ul role="menu"><li role="menuitemcheckbox" aria-checked="true"><input type="checkbox" role="none" disabled checked> sort</li></ul>
+    <div role="listbox" aria-label="l"><div role="option" aria-selected="false">plain option</div></div>
+    <div role="tablist"><div role="tab" aria-selected="true">plain tab</div><button>close</button></div>
     <a href="#e">go <button disabled>x</button></a>
     <a href="#f">go <span style="display: none"><button>x</button></span></a>
     <a href="#g">plain <span>text</span></a>
   </section>
+`;
+
+const GIF = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+
+const HIDDEN_PARTS = `
+  <button id="hp-a" aria-labelledby="l1">x</button><span id="l1">Save <span hidden>draft</span></span>
+  <label for="hp-b">Email <span style="display:none">secret</span></label><input id="hp-b" />
+  <button id="hp-c" aria-labelledby="l2">x</button><span id="l2">Ship<span aria-hidden="true">*</span></span>
+  <button id="hp-d" aria-labelledby="l3">x</button><span id="l3" hidden>Hidden whole <span hidden>draft</span></span>
+`;
+
+const IMAGE_BUTTONS = `
+  <label>Search <input id="ib-a" type="image" src="${GIF}" alt="Go" /></label>
+  <input id="ib-b" type="image" src="${GIF}" alt="Find" title="Tip" value="v" />
+  <input id="ib-c" type="image" src="${GIF}" alt="Go" />
+  <input id="ib-d" type="image" src="${GIF}" title="Tip" value="v" />
+  <input id="ib-e" type="image" src="${GIF}" value="v" />
 `;
 
 describe("names rules", () => {
@@ -112,5 +141,24 @@ describe("names rules", () => {
     expect(nameOf("self-b")).toBe("Remove row 3");
     expect(nameOf("self-c")).toBe("Only me");
     expect(nameOf("self-d")).toBe("Row inner Edit");
+  });
+
+  it("leaves out hidden parts of a visible label", () => {
+    document.body.innerHTML = HIDDEN_PARTS;
+
+    expect(nameOf("hp-a")).toBe("Save");
+    expect(nameOf("hp-b")).toBe("Email");
+    expect(nameOf("hp-c")).toBe("Ship");
+    expect(nameOf("hp-d")).toBe("Hidden whole draft");
+  });
+
+  it("names image buttons from labels, alt and title", () => {
+    document.body.innerHTML = IMAGE_BUTTONS;
+
+    expect(nameOf("ib-a")).toBe("Search");
+    expect(nameOf("ib-b")).toBe("Find");
+    expect(nameOf("ib-c")).toBe("Go");
+    expect(nameOf("ib-d")).toBe("Tip");
+    expect(nameOf("ib-e")).toBe("");
   });
 });

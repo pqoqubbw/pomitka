@@ -1,5 +1,6 @@
 import { contrastRatio, parseColor, toCss } from "../core/color";
 import type { ParsedColor } from "../core/color";
+import { DOC } from "../core/doc";
 import { isAriaHidden, isDisabled, isInvisible, isRendered } from "../core/dom";
 import { matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
@@ -46,6 +47,69 @@ const NORMAL_WEIGHT = 400;
 const MIN_SIDE = 1;
 const CENTS = 100;
 
+const UA_PLACEHOLDERS = new WeakMap<Document, Map<string, Look>>();
+
+type Look = { colour: string; background: string };
+
+const placeholderLook = (
+  style: CSSStyleDeclaration,
+  field: CSSStyleDeclaration
+): Look => ({
+  background: `${field.backgroundColor}|${field.backgroundImage}`,
+  colour: `${style.color}|${style.opacity}`,
+});
+
+const defaultPlaceholder = (el: Element, field: CSSStyleDeclaration): Look => {
+  const doc = el.ownerDocument;
+  const looks = UA_PLACEHOLDERS.get(doc) ?? new Map<string, Look>();
+  const key = `${el.localName}|${field.color}|${field.colorScheme}`;
+  const known = looks.get(key);
+
+  UA_PLACEHOLDERS.set(doc, looks);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const holder = DOC.createElement(doc, "pomitka-probe");
+  const control = DOC.createElement(doc, el.localName);
+
+  control.setAttribute("placeholder", "x");
+
+  control.setAttribute(
+    "style",
+    `color:${field.color};color-scheme:${field.colorScheme}`
+  );
+
+  holder.attachShadow({ mode: "open" }).append(control);
+  DOC.documentElement(doc).append(holder);
+
+  const look = placeholderLook(
+    getComputedStyle(control, "::placeholder"),
+    getComputedStyle(control)
+  );
+
+  holder.remove();
+  looks.set(key, look);
+
+  return look;
+};
+
+const browserLook = (
+  el: Element,
+  style: CSSStyleDeclaration
+): "all" | "colour" | "none" => {
+  const field = getComputedStyle(el);
+  const look = placeholderLook(style, field);
+  const fallback = defaultPlaceholder(el, field);
+
+  if (look.colour !== fallback.colour) {
+    return "none";
+  }
+
+  return look.background === fallback.background ? "all" : "colour";
+};
+
 const isField = (el: Element): boolean => {
   if (el instanceof HTMLTextAreaElement) {
     return el.placeholder.trim() !== "";
@@ -87,18 +151,25 @@ const reasonsOf = (
   return reasons;
 };
 
+const applies = (el: Element): boolean =>
+  isField(el) &&
+  matchesOf(el, ":placeholder-shown") &&
+  !isDisabled(el) &&
+  isRendered(el) &&
+  !isInvisible(el);
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
-  if (
-    !isField(el) ||
-    !matchesOf(el, ":placeholder-shown") ||
-    isDisabled(el) ||
-    !isRendered(el) ||
-    isInvisible(el)
-  ) {
+  if (!applies(el)) {
     return null;
   }
 
   const style = getComputedStyle(el, "::placeholder");
+  const browser = browserLook(el, style);
+
+  if (browser === "all") {
+    return null;
+  }
+
   const size = leadingNumber(style.fontSize);
   const parsed = parseColor(style.color);
   const rect = el.getBoundingClientRect();
@@ -162,6 +233,15 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     ratio: Math.floor(ratio * CENTS) / CENTS,
   };
 
+  if (browser === "colour") {
+    return {
+      data,
+      reason: "the placeholder keeps the browser's default colour",
+      rule: RULE_ID,
+      tier: "review",
+    };
+  }
+
   const finding = verdict(
     { fg, size, textRect: rect, weight },
     ratio,
@@ -218,6 +298,8 @@ const placeholderContrast: Rule = {
     label: "placeholder",
     level: "aa",
     local: true,
+    source: "WCAG 2.2",
+    tier: "review",
     title: "placeholder contrast is too low",
     wcag: "1.4.3",
   },

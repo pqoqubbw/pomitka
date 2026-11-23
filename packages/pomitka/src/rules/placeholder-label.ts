@@ -130,6 +130,8 @@ const placeholderLabel: Rule = {
     label: "placeholder label",
     level: "a",
     local: true,
+    source: "WCAG 2.2",
+    tier: "review",
     title: "field has no label besides a placeholder or title",
     wcag: "3.3.2",
   },

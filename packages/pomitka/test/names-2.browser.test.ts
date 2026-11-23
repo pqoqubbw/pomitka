@@ -132,12 +132,15 @@ const LABELS = `
     <button aria-label="保存する" data-expect="label-in-name:review">保存</button>
     <button aria-label="Save draft now" data-expect="label-in-name:review">Draft save</button>
     <button aria-label="Send the message" data-expect="label-in-name:review">Send message</button>
-    <button aria-label="Close" data-expect="label-in-name:review">x</button>
+    <button aria-label="Close">x</button>
     <button aria-label="Close">×</button>
     <button aria-label="Frequently asked questions" data-expect="label-in-name:review">FAQ</button>
     <button aria-label="Go" class="pseudo" data-expect="label-in-name:review">Start</button>
     <button aria-label="Run" data-expect="label-in-name:review">Go <code>now</code></button>
-    <button aria-label="Save">Save <span aria-hidden="true">now</span></button>
+    <button aria-label="Save" data-expect="label-in-name:review">Save <span aria-hidden="true">now</span></button>
+    <button aria-label="Search" data-expect="label-in-name:review"><span aria-hidden="true">Find</span></button>
+    <button aria-label="Find" style="font-family: 'Material Icons', monospace">search</button>
+    <button aria-label="Close dialog" style="font-family: ui-sans-serif, system-ui, 'Segoe UI Symbol'" data-expect="label-in-name:certain"><span>Cancel</span></button>
     <button aria-label="Submit the order">Submit</button>
     <button aria-label="Cafe menu">Café menu</button>
     <button aria-label="Close">CLOSE</button>
@@ -182,7 +185,7 @@ const LINKS = `
     <p>Read <a href="#21" style="background-color: #ffd">the docs</a> today.</p>
     <p>Read <a href="#22" style="font-family: Georgia, serif">the docs</a> today.</p>
     <p>Read <a href="#23" style="font-style: italic">the docs</a> today.</p>
-    <p>Read <a href="#24" style="display: inline-block">the docs</a> today.</p>
+    <p>Read <a href="#24" style="display: inline-block" data-expect="link-in-text:certain">the docs</a> today.</p>
     <p>Read <a href="#25"><img src="${PNG}" width="8" height="8" alt="" /> the docs</a> today.</p>
     <p>See <a href="#26" data-expect="link-in-text:certain"><span>this page</span></a> now.</p>
     <p>Read <a href="#27" style="background: linear-gradient(#555, #999); background-clip: text; color: transparent">the docs</a> today.</p>
@@ -192,6 +195,11 @@ const LINKS = `
     <p>Read <a href="#31" style="color: rgb(85 85 85 / 0.5)">the docs</a> today.</p>
     <p>Read <a href="#32" style="opacity: 0.8">the docs</a> today.</p>
     <p>Read <a style="color: #999">no href</a> today.</p>
+    <p>Read <a href="#33" style="text-decoration: underline transparent" data-expect="link-in-text:certain">the docs</a> today.</p>
+    <p>Read <span><a href="#34" data-expect="link-in-text:certain">the docs</a></span> today.</p>
+    <p><span>Read the</span> <a href="#35" data-expect="link-in-text:certain">docs</a> <span>today.</span></p>
+    <p style="background: #fff">Read <a href="#36" style="background: #fff; border-bottom: 1px solid #fff" data-expect="link-in-text:certain">the docs</a> today.</p>
+    <p><a href="#37">One</a> <a href="#38">two</a></p>
   </section>
 `;
 
@@ -210,6 +218,7 @@ const FRAMES = `
     <iframe class="wait" title="k" tabindex="0" srcdoc="<button>Go</button>"></iframe>
     <iframe class="wait" title="l" tabindex="-1" aria-hidden="true" srcdoc="<button>Go</button>"></iframe>
     <iframe class="wait" title="m" tabindex="-1" width="0" height="0" style="border: 0" srcdoc="<button>Go</button>"></iframe>
+    <iframe class="wait" title="p" tabindex="-1" width="1" height="1" srcdoc="<a href='/'>Home</a>"></iframe>
     <iframe class="wait" title="n" tabindex="abc" srcdoc="<button>Go</button>"></iframe>
     <iframe class="wait" title="o" tabindex="-0" srcdoc="<button>Go</button>"></iframe>
   </section>
@@ -312,9 +321,32 @@ describe("names, labels, links, frames and orientation", () => {
     const nine = document.querySelector('img[usemap="#m9"]');
 
     expect(
-      [...engine.issues.values()].find((issue) => issue.el === nine)?.data
-        ?.areas
-    ).toBe(2);
+      [...engine.issues.values()]
+        .filter((issue) => issue.el === nine)
+        .map((issue) => issue.data?.href)
+    ).toStrictEqual(["/a", "/b"]);
+  });
+
+  it("gives every unnamed area of the paulgraham menu map its own finding", async () => {
+    const areas = Array.from(
+      { length: 17 },
+      (_, index) =>
+        `<area shape="rect" coords="0,${index * 20},69,${index * 20 + 20}" href="page-${index}.html">`
+    ).join("");
+
+    document.body.innerHTML = `<img ${IMAGE} width="69" height="357" usemap="#nav" ismap><map name="nav">${areas}<area shape="rect" coords="0,340,69,357" href="last.html" alt="Last"></map>`;
+    engine = await audit("aa", [name]);
+
+    const img = document.querySelector('img[usemap="#nav"]');
+    const found = [...engine.issues.values()].filter(
+      (issue) => issue.el === img && issue.rule === "name"
+    );
+
+    expect(found.map((issue) => issue.tier)).toStrictEqual(
+      Array.from({ length: 17 }, () => "certain")
+    );
+
+    expect(new Set(found.map((issue) => issue.data?.href)).size).toBe(17);
   });
 
   it("checks svg graphics roles", async () => {

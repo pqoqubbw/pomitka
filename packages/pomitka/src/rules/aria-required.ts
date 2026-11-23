@@ -1,4 +1,5 @@
 import { REQUIRED_ATTRS, explicitRole } from "../core/aria";
+import { isAriaHidden, isFocusable, isInert } from "../core/dom";
 import { attrOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -16,7 +17,56 @@ const NATIVE_STATE = new Set([
   "h6",
 ]);
 
+const nativeState = (el: Element, role: string): boolean =>
+  NATIVE_STATE.has(el.localName) &&
+  !(role === "combobox" && el.localName === "input");
+
 const SOFT_REQUIRED = new Set(["heading"]);
+
+const DRAFT_REASON = "newer aria drafts no longer require this";
+
+const DRAFT_DROPPED: ReadonlyMap<string, string> = new Map([
+  ["scrollbar", "aria-controls"],
+]);
+
+const softReason = (
+  el: Element,
+  role: string,
+  missing: string[]
+): string | null => {
+  if (isAriaHidden(el) || isInert(el)) {
+    return "it is hidden from assistive tech now, so the state only matters once it is shown";
+  }
+
+  if (el.localName.includes("-")) {
+    return "a custom element can set this through ElementInternals, which pages cannot read";
+  }
+
+  if (SOFT_REQUIRED.has(role)) {
+    return "assistive tech falls back to a default value";
+  }
+
+  if (
+    missing.every((attribute) => attribute === "aria-valuenow") &&
+    (attrOf(el, "aria-valuetext")?.trim() ?? "") !== ""
+  ) {
+    return "aria-valuetext gives the value in words, check that a number is not needed";
+  }
+
+  if (missing.every((attribute) => DRAFT_DROPPED.get(role) === attribute)) {
+    return DRAFT_REASON;
+  }
+
+  return null;
+};
+
+const FOCUSABLE_REQUIRED: Record<string, string[]> = {
+  separator: ["aria-valuenow"],
+};
+
+const requiredOf = (el: Element, role: string): readonly string[] =>
+  REQUIRED_ATTRS[role] ??
+  (isFocusable(el) ? (FOCUSABLE_REQUIRED[role] ?? []) : []);
 
 const DEFAULTS: Record<string, string> = {
   "aria-checked": "false",
@@ -29,11 +79,11 @@ const DEFAULTS: Record<string, string> = {
 const check = (el: Element): Finding | null => {
   const role = explicitRole(el);
 
-  if (role === null || NATIVE_STATE.has(el.localName)) {
+  if (role === null || nativeState(el, role)) {
     return null;
   }
 
-  const missing = (REQUIRED_ATTRS[role] ?? []).filter(
+  const missing = requiredOf(el, role).filter(
     (attribute) => (attrOf(el, attribute)?.trim() ?? "") === ""
   );
 
@@ -43,14 +93,17 @@ const check = (el: Element): Finding | null => {
 
   const data = { missing: missing.join(", "), role };
 
-  return SOFT_REQUIRED.has(role)
-    ? {
+  const reason = softReason(el, role, missing);
+
+  return reason === null
+    ? { data, rule: "aria-required", tier: "certain" }
+    : {
         data,
-        reason: "assistive tech falls back to a default value",
+        reason,
         rule: "aria-required",
+        ...(reason === DRAFT_REASON ? { source: "ARIA 1.3 ED" as const } : {}),
         tier: "review",
-      }
-    : { data, rule: "aria-required", tier: "certain" };
+      };
 };
 
 const headline = (issue: Issue): string =>
@@ -88,6 +141,8 @@ const ariaRequired: Rule = {
     level: "a",
     local: true,
     shadow: true,
+    source: "WAI-ARIA 1.2",
+    tier: "certain",
     title: "role is missing a required attribute",
     wcag: "4.1.2",
   },

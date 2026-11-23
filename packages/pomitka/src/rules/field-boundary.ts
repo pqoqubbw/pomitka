@@ -1,7 +1,6 @@
 import { accessibleName, labelsOf } from "../core/accname";
 import {
   TRANSPARENT,
-  WHITE,
   contrastRatio,
   over,
   parseColor,
@@ -21,6 +20,9 @@ import type {
   Rule,
   RuleContext,
 } from "../types";
+import { canvasColor } from "./contrast";
+
+type Canvas = ReturnType<typeof canvasColor>;
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
@@ -119,8 +121,9 @@ const isField = (el: Element): el is Field =>
   el instanceof HTMLTextAreaElement ||
   (el instanceof HTMLInputElement && TEXT_TYPES.has(el.type));
 
-const backdropOf = (el: Element): Rgba | null => {
+const backdropOf = (el: Element, canvas: Canvas): Rgba | null => {
   const layers: Rgba[] = [];
+  let opaque = false;
 
   for (let node = parentOf(el); node; node = parentOf(node)) {
     const style = getComputedStyle(node);
@@ -145,11 +148,16 @@ const backdropOf = (el: Element): Rgba | null => {
     }
 
     if (color.a >= 1) {
+      opaque = true;
       break;
     }
   }
 
-  let result = WHITE;
+  if (!opaque && canvas.unknown) {
+    return null;
+  }
+
+  let result = canvas.color;
 
   for (const layer of layers.toReversed()) {
     result = blend(layer, result);
@@ -170,7 +178,7 @@ const shadowCues = (
   return style.boxShadow.split(SHADOW_SPLIT).flatMap((part) => {
     const color = colorOf(SHADOW_COLOR.exec(part)?.[0] ?? "");
     const [x = 0, y = 0, blur = 0, spread = 0] = (part.match(PX) ?? []).map(
-      Number
+      leadingNumber
     );
     const inset = part.includes("inset");
 
@@ -303,12 +311,12 @@ const best = (cues: readonly Cue[]): Cue | null => {
   return top;
 };
 
-const lookOf = (el: Field): Look | null => {
+const lookOf = (el: Field, canvas: Canvas): Look | null => {
   if (styleKey(getComputedStyle(el)) === defaultLook(el)) {
     return null;
   }
 
-  const parent = backdropOf(el);
+  const parent = backdropOf(el, canvas);
 
   if (parent === null) {
     return null;
@@ -320,37 +328,27 @@ const lookOf = (el: Field): Look | null => {
     return null;
   }
 
-  if (own.length > 0) {
-    const style = getComputedStyle(el);
+  const mine = best(own);
 
-    return {
-      best: best(own),
-      parent,
-      signature: [
-        style.borderTopColor,
-        style.borderBottomColor,
-        style.borderBottomWidth,
-        style.outlineStyle,
-        style.boxShadow,
-        style.backgroundColor,
-        String(parent.r + parent.g + parent.b),
-      ].join("|"),
-    };
+  if (mine !== null && mine.ratio >= MIN_RATIO) {
+    return null;
   }
 
   for (const wrapper of wrappersOf(el)) {
-    const outer = backdropOf(wrapper);
+    const outer = backdropOf(wrapper, canvas);
     const around = outer ? cuesOf(wrapper, outer) : null;
 
     if (outer === null || around === null) {
       return null;
     }
 
-    if (around.length > 0) {
+    const top = best(around);
+
+    if (top !== null && (mine === null || top.ratio > mine.ratio)) {
       const style = getComputedStyle(wrapper);
 
       return {
-        best: best(around),
+        best: top,
         parent: outer,
         signature: [
           "wrapper",
@@ -364,7 +362,29 @@ const lookOf = (el: Field): Look | null => {
     }
   }
 
-  return null;
+  if (mine !== null) {
+    const style = getComputedStyle(el);
+
+    return {
+      best: mine,
+      parent,
+      signature: [
+        style.borderTopColor,
+        style.borderBottomColor,
+        style.borderBottomWidth,
+        style.outlineStyle,
+        style.boxShadow,
+        style.backgroundColor,
+        String(parent.r + parent.g + parent.b),
+      ].join("|"),
+    };
+  }
+
+  return {
+    best: { color: parent, kind: "no edge", ratio: 1 },
+    parent,
+    signature: ["none", String(parent.r + parent.g + parent.b)].join("|"),
+  };
 };
 
 const showsLabel = (el: Element): boolean => {
@@ -418,7 +438,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
       continue;
     }
 
-    const look = lookOf(el);
+    const look = lookOf(el, canvasColor(ctx));
 
     if (look === null || look.best === null || look.best.ratio >= MIN_RATIO) {
       continue;
@@ -481,6 +501,8 @@ const fieldBoundary: Rule = {
     id: RULE_ID,
     label: "field edge",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "text field edge has low contrast",
     wcag: "1.4.11",
   },

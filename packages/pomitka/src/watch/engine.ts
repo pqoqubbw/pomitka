@@ -17,6 +17,8 @@ import {
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
 import { NATIVE_PROMISE } from "../core/native";
 import { createSlicer, nextFrame } from "../core/schedule";
+import { NEW_IN_22, NOT_IN_21_REASON } from "../core/wcag";
+import type { WcagVersion } from "../core/wcag";
 import type {
   Change,
   Finding,
@@ -28,6 +30,7 @@ import type {
   RuleResult,
   Stats,
   Target,
+  TargetSize,
 } from "../types";
 import { createDispatch } from "./dispatch";
 import type { Dispatch } from "./dispatch";
@@ -38,6 +41,9 @@ type EngineOptions = {
   root: Element;
   rules: readonly Rule[];
   target: Target;
+  wcag?: WcagVersion;
+  targetSize?: TargetSize;
+  annotate?: (issue: Issue) => Issue;
   ignore: string[];
   isOwn: (el: Element) => boolean;
   follow?: boolean;
@@ -57,6 +63,7 @@ type Engine = {
   stop: () => void;
   rescan: () => void;
   setTarget: (target: Target) => void;
+  refresh: () => void;
   subscribe: (listener: Listener) => () => void;
   idle: () => boolean;
   rest: (ms: number) => Promise<void>;
@@ -178,7 +185,24 @@ const EDITABLE = /^(?:input|textarea|select)$/u;
 
 const EMPTY_TRIGGER: Trigger = { el: null, priority: 0, verb: "" };
 
-const REF_ATTRS = ["aria-labelledby", "aria-describedby", "for"] as const;
+const REF_ATTRS = [
+  "aria-labelledby",
+  "aria-describedby",
+  "for",
+  "aria-owns",
+  "aria-activedescendant",
+  "aria-controls",
+  "aria-details",
+  "aria-errormessage",
+  "aria-flowto",
+] as const;
+
+const LINK_ATTRS: ReadonlySet<string> = new Set([
+  "aria-owns",
+  "aria-activedescendant",
+]);
+
+const LINKED = "[id], [aria-owns], [aria-activedescendant]";
 
 const CV_EVENT = "contentvisibilityautostatechange";
 
@@ -329,7 +353,7 @@ const isShown = (entry: IntersectionObserverEntry): boolean => {
   return entry.intersectionRatio >= VISIBLE_SHARE || cover >= VISIBLE_SHARE;
 };
 
-const byIdIn = (el: Element, id: string): Element | null => {
+const byIdIn = (el: Node, id: string): Element | null => {
   const scope = el.getRootNode();
 
   if (!(scope instanceof Document || scope instanceof ShadowRoot)) {
@@ -359,6 +383,23 @@ const OBSERVED = {
 
 const inShadow = (el: Element): boolean =>
   el.getRootNode() instanceof ShadowRoot;
+
+const slottedUnder = (el: Element): Element[] => {
+  if (!inShadow(el)) {
+    return [];
+  }
+
+  const slots = [
+    ...(el instanceof HTMLSlotElement ? [el] : []),
+    ...el.querySelectorAll("slot"),
+  ];
+
+  return slots.flatMap((slot) =>
+    slot instanceof HTMLSlotElement
+      ? slot.assignedElements({ flatten: true })
+      : []
+  );
+};
 
 const composedContains = (scope: Element, el: Element): boolean => {
   for (let node: Node | null = el; node;) {
@@ -544,6 +585,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const passthrough = new Set<Element>();
   const broken = new Set<string>();
   const refs = new Map<string, Set<Element>>();
+  let linksSeen = false;
   let removedAt = new WeakMap<Node, Removal>();
   const cvContainers = new WeakSet<Element>();
   const slicer = createSlicer();
@@ -552,6 +594,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const sliceMemo = new Map<string, unknown>();
   const ignoreSelector = [`[${IGNORE_ATTR}]`, ...ignore].join(", ");
   let { target } = options;
+  const { annotate, targetSize = 24, wcag = "2.2" } = options;
   let nextId = 1;
   let full = true;
   let documentDirty = true;
@@ -606,6 +649,7 @@ const createEngine = (options: EngineOptions): Engine => {
     get target() {
       return target;
     },
+    targetSize,
     win,
   };
 
@@ -913,6 +957,8 @@ const createEngine = (options: EngineOptions): Engine => {
 
     for (const name of REF_ATTRS) {
       if (hasAttrOf(el, name)) {
+        linksSeen ||= LINK_ATTRS.has(name);
+
         for (const id of tokensOf(el, name)) {
           if (id !== "") {
             const set = refs.get(id);
@@ -1144,7 +1190,7 @@ const createEngine = (options: EngineOptions): Engine => {
     );
   };
 
-  const confirmWith = (rule: Rule, el: Element): boolean | null => {
+  const confirmWith = (rule: Rule, el: Element): boolean | string | null => {
     if (!rule.confirm || broken.has(rule.meta.id)) {
       return true;
     }
@@ -1201,10 +1247,10 @@ const createEngine = (options: EngineOptions): Engine => {
 
         if (result === true) {
           draft.set(key, rest);
-        } else if (result === false) {
+        } else if (result === false || typeof result === "string") {
           draft.set(key, {
             ...rest,
-            reason: "another element overlaps it",
+            reason: result === false ? "another element overlaps it" : result,
             tier: "review",
           });
         } else {
@@ -1925,11 +1971,89 @@ const createEngine = (options: EngineOptions): Engine => {
     return stale && !other;
   };
 
+  const profiled = (issue: Issue): Issue => {
+    if (wcag !== "2.1" || issue.tier !== "certain") {
+      return issue;
+    }
+
+    const sc = issue.wcag ?? catalog.get(issue.rule)?.meta.wcag ?? "";
+
+    return NEW_IN_22.has(sc)
+      ? { ...issue, reason: NOT_IN_21_REASON, tier: "review" }
+      : issue;
+  };
+
+  const annotateDraft = (draft: Draft): void => {
+    if (wcag === "2.2" && annotate === undefined) {
+      return;
+    }
+
+    for (const [key, issue] of draft) {
+      if (issue) {
+        const profiledIssue = profiled(issue);
+        const next = annotate ? annotate(profiledIssue) : profiledIssue;
+
+        if (next !== issue) {
+          draft.set(key, next);
+        }
+      }
+    }
+  };
+
+  const refresh = (): void => {
+    if (annotate === undefined || stopped) {
+      return;
+    }
+
+    const draft: Draft = new Map();
+
+    for (const issue of store.all()) {
+      const next = annotate(issue);
+
+      if (next.answered !== issue.answered) {
+        draft.set(issue.key, next);
+      }
+    }
+
+    if (draft.size === 0) {
+      return;
+    }
+
+    const { added, changed, resolved } = store.apply(
+      draft,
+      "rank",
+      () => 0,
+      () => 0
+    );
+
+    timeline.push({
+      added,
+      at: Date.now(),
+      changed,
+      id: changeId,
+      resolved,
+      trigger: "answer",
+    });
+
+    changeId += 1;
+    trimTimeline();
+
+    for (const listener of listeners) {
+      try {
+        listener(true, true);
+      } catch (error) {
+        fail("pomitka: a subscriber failed", error);
+      }
+    }
+  };
+
   const publish = (
     work: PassWork,
     placement: Placement,
     partial: boolean
   ): void => {
+    annotateDraft(work.draft);
+
     const { added, changed, resolved } = store.apply(
       work.draft,
       placement,
@@ -2450,6 +2574,39 @@ const createEngine = (options: EngineOptions): Engine => {
     schedule();
   };
 
+  const touchTokens = (
+    raw: string | null,
+    scope: Node,
+    owns: boolean
+  ): void => {
+    for (const id of (raw ?? "").trim().split(/\s+/u)) {
+      if (id !== "") {
+        touchedIds.add(id);
+
+        if (owns) {
+          markShallow(byIdIn(scope, id));
+        }
+      }
+    }
+  };
+
+  const touchLinked = (node: Node, scope: Node): void => {
+    if (!(node instanceof Element) || refs.size === 0) {
+      return;
+    }
+
+    for (const el of [node, ...node.querySelectorAll(LINKED)]) {
+      if (el.id !== "" && refs.has(el.id)) {
+        touchedIds.add(el.id);
+      }
+
+      if (linksSeen) {
+        touchTokens(attrOf(el, "aria-owns"), scope, true);
+        touchTokens(attrOf(el, "aria-activedescendant"), scope, false);
+      }
+    }
+  };
+
   const onAttribute = (el: Element, record: MutationRecord): void => {
     const name = record.attributeName ?? "";
 
@@ -2469,6 +2626,11 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     }
 
+    if (LINK_ATTRS.has(name)) {
+      touchTokens(record.oldValue, el, name === "aria-owns");
+      touchTokens(attrOf(el, name), el, name === "aria-owns");
+    }
+
     if (name === IGNORE_ATTR && ignored(el)) {
       ignoredRoots.push(el);
       addDamage(parentOf(el));
@@ -2480,6 +2642,14 @@ const createEngine = (options: EngineOptions): Engine => {
     if (SUBTREE_ATTRS.has(name) || name.startsWith("data-")) {
       addDamage(el);
       markDirty(el);
+
+      if (!STYLE_ATTRS.has(name) && !name.startsWith("data-")) {
+        touchLinked(el, el);
+
+        for (const slotted of slottedUnder(el)) {
+          markDirty(slotted);
+        }
+      }
     } else {
       markShallow(el);
       markNameOwners(el);
@@ -2655,6 +2825,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
       if (removed instanceof Element) {
         removedRoots.push(removed);
+        touchLinked(removed, record.target);
       }
     }
 
@@ -2673,6 +2844,7 @@ const createEngine = (options: EngineOptions): Engine => {
       for (const added of record.addedNodes) {
         if (added instanceof Element && !ignored(added)) {
           addDamage(added);
+          touchLinked(added, record.target);
 
           if (moves.has(added)) {
             moved.add(added);
@@ -3309,6 +3481,7 @@ const createEngine = (options: EngineOptions): Engine => {
     flushNow,
     idle,
     issues,
+    refresh,
     rescan,
     rest,
     root: () => root,

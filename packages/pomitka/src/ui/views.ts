@@ -11,7 +11,7 @@ import { understandingOf } from "./wcag";
 
 type Attrs = Record<string, string | undefined>;
 
-type Tab = "certain" | "review";
+type Tab = "certain" | "review" | "ignored";
 
 type Page = "main" | "rules" | "agents";
 
@@ -34,6 +34,7 @@ type CardModel = {
   categories: readonly Category[];
   where: readonly string[];
   copied: boolean;
+  page: number;
 };
 
 const CATEGORY_NAMES: Record<Category, string> = {
@@ -146,7 +147,7 @@ const diffOf = (
     )
   );
 
-  return h("div", { class: "diff" }, ...lines);
+  return h("div", { class: "diff", "data-key": "diff" }, ...lines);
 };
 
 const factsOf = (evidence: Evidence): HTMLElement | null => {
@@ -156,13 +157,15 @@ const factsOf = (evidence: Evidence): HTMLElement | null => {
 
   return h(
     "dl",
-    { class: "facts s12" },
+    { class: "facts s12", "data-key": "facts" },
     ...evidence.pairs.flatMap(([key, value]) => [
       h("dt", {}, key),
       h("dd", { class: "mono" }, value),
     ])
   );
 };
+
+const isIgnored = (issue: Issue): boolean => issue.answered === "fine";
 
 const blockOf = (
   issue: Issue,
@@ -176,7 +179,11 @@ const blockOf = (
     single ? null : linkOf(criterionOf(issue, rule))
   );
   const say = h("div", { class: "say" }, title);
-  const block = h("div", { class: "finding" }, say);
+  const block = h(
+    "div",
+    { class: "finding", "data-key": `finding:${issue.key}` },
+    say
+  );
 
   if (!rule) {
     return block;
@@ -187,11 +194,15 @@ const blockOf = (
   const text = sayOf(issue, evidence);
 
   if (text !== "") {
-    say.append(h("p", {}, sentence(text)));
+    say.append(h("p", { "data-key": "why" }, sentence(text)));
+  }
+
+  if (isIgnored(issue)) {
+    return block;
   }
 
   if (fix.code === undefined || ratioIn(fix.text) === null) {
-    say.append(h("p", {}, sentence(fix.text)));
+    say.append(h("p", { "data-key": "fix" }, sentence(fix.text)));
   }
 
   const diff = diffOf(issue, rule, evidence, fix);
@@ -208,10 +219,56 @@ const blockOf = (
   return block;
 };
 
-const tipView = (text: string): HTMLElement =>
-  h("div", { "aria-hidden": "true", class: "tip", "data-key": "tip" }, text);
+const answerView = (issue: Issue): HTMLElement | null => {
+  if (isIgnored(issue)) {
+    return h(
+      "div",
+      {
+        class: "answer",
+        "data-answer": "fine",
+        "data-key": `line:${issue.key}`,
+      },
+      iconOf("ignored", 14),
+      h("span", {}, "Ignored, not counted"),
+      button(
+        {
+          "data-act": "answer",
+          "data-answer": "",
+          "data-issue": issue.key,
+          "data-key": `answer:${issue.key}:undo`,
+        },
+        "Undo"
+      )
+    );
+  }
 
-const tabsView = (tab: Tab, certain: string, review: string): HTMLElement =>
+  if (issue.tier !== "review") {
+    return null;
+  }
+
+  return h(
+    "div",
+    { class: "answer", "data-key": `line:${issue.key}` },
+    iconOf("unsure", 14),
+    h("span", {}, "Looks fine on your page?"),
+    button(
+      {
+        "data-act": "answer",
+        "data-answer": "fine",
+        "data-issue": issue.key,
+        "data-key": `answer:${issue.key}:fine`,
+      },
+      "Ignore"
+    )
+  );
+};
+
+const tabsView = (
+  tab: Tab,
+  certain: string,
+  review: string,
+  ignored: string | null
+): HTMLElement =>
   h(
     "div",
     { class: "tabs", role: "tablist" },
@@ -219,26 +276,31 @@ const tabsView = (tab: Tab, certain: string, review: string): HTMLElement =>
       [
         ["certain", "To fix", certain],
         ["review", "To check", review],
+        ["ignored", "Ignored", ignored],
       ] as const
-    ).map(([name, label, count]) =>
-      button(
-        {
-          "aria-selected": String(tab === name),
-          class: "tab",
-          "data-act": "tab",
-          "data-key": `tab:${name}`,
-          "data-tab": name,
-          role: "tab",
-        },
-        h("span", {}, label),
-        h("span", {}, count)
-      )
+    ).flatMap(([name, label, count]) =>
+      count === null
+        ? []
+        : [
+            button(
+              {
+                "aria-selected": String(tab === name),
+                class: "tab",
+                "data-act": "tab",
+                "data-key": `tab:${name}`,
+                "data-tab": name,
+                role: "tab",
+              },
+              h("span", {}, label),
+              h("span", {}, count)
+            ),
+          ]
     )
   );
 
 const problemView = (
   id: string,
-  icon: Category,
+  icon: Icon,
   title: string,
   count: string,
   open: boolean
@@ -409,7 +471,7 @@ const mainView = (model: MainModel): HTMLElement[] => [
   ),
   rowView(
     "rules",
-    "Rules",
+    "Rule groups",
     h(
       "span",
       { class: "trail" },
@@ -466,8 +528,11 @@ const backView = (title: string): HTMLElement =>
     h("b", {}, title)
   );
 
-const rulesView = (off: ReadonlySet<Category>): HTMLElement[] => [
-  backView("Rules"),
+const rulesView = (
+  off: ReadonlySet<Category>,
+  counts: ReadonlyMap<Category, number>
+): HTMLElement[] => [
+  backView("Rule groups"),
   ...CATEGORIES.map((category) => {
     const isOff = off.has(category);
 
@@ -478,7 +543,11 @@ const rulesView = (off: ReadonlySet<Category>): HTMLElement[] => [
         "span",
         { class: "trail" },
         h("span", { class: "hint" }, "Off"),
-        h("span", { class: "state" }, isOff ? "Off" : "")
+        h(
+          "span",
+          { class: "state" },
+          isOff ? "Off" : NUMBER.format(counts.get(category) ?? 0)
+        )
       ),
       {
         "aria-checked": String(!isOff),
@@ -530,6 +599,32 @@ const settingsView = (
     h("div", { class: "page", "data-key": `page:${page}` }, ...children)
   );
 
+const stepView = (step: -1 | 1, disabled: boolean): HTMLElement =>
+  button(
+    {
+      "aria-label": step === 1 ? "Next finding" : "Previous finding",
+      class: "step",
+      "data-act": "card-page",
+      "data-key": step === 1 ? "card:next" : "card:prev",
+      "data-step": String(step),
+      disabled: disabled ? "" : undefined,
+    },
+    markOf(step === 1 ? "next" : "back")
+  );
+
+const pagerView = (page: number, count: number): HTMLElement =>
+  h(
+    "span",
+    { class: "pager" },
+    stepView(-1, page === 0),
+    h(
+      "span",
+      { "aria-live": "polite" },
+      `${NUMBER.format(page + 1)} of ${NUMBER.format(count)}`
+    ),
+    stepView(1, page === count - 1)
+  );
+
 const cardView = (model: CardModel, key: string): HTMLElement => {
   const [first] = model.entries;
   const single = model.entries.length === 1;
@@ -543,19 +638,19 @@ const cardView = (model: CardModel, key: string): HTMLElement => {
         iconOf(category, 14),
         CATEGORY_NAMES[category]
       )
-    )
+    ),
+    single && first
+      ? linkOf(criterionOf(first.issue, first.rule))
+      : pagerView(model.page, model.entries.length)
   );
-
-  if (model.entries.every((entry) => entry.issue.tier === "review")) {
-    badges.append(
-      h(
+  const unsure = model.entries.every((entry) => entry.issue.tier === "review")
+    ? h(
         "span",
         { class: "badge", "data-kind": "unsure" },
         iconOf("unsure", 14),
         "Unsure"
       )
-    );
-  }
+    : null;
 
   const where = h("div", { class: "where" });
 
@@ -576,22 +671,29 @@ const cardView = (model: CardModel, key: string): HTMLElement => {
       "data-panel": "card",
       role: "dialog",
     },
+    h("div", { class: "card-head" }, badges, unsure),
     h(
       "div",
-      { class: "card-head" },
-      badges,
-      single && first ? linkOf(criterionOf(first.issue, first.rule)) : null
+      { class: "card-body", "data-key": "body" },
+      ...model.entries
+        .slice(model.page, model.page + 1)
+        .flatMap((entry) => [
+          blockOf(entry.issue, entry.rule, single),
+          answerView(entry.issue),
+        ])
     ),
-    ...model.entries.map((entry) => blockOf(entry.issue, entry.rule, single)),
-    h("div", { class: "card-foot" }, where, copyView("copy-card", model.copied))
+    model.entries.every((entry) => isIgnored(entry.issue))
+      ? null
+      : h(
+          "div",
+          { class: "card-foot", "data-key": "foot" },
+          where,
+          copyView("copy-card", model.copied)
+        )
   );
 };
 
-const pageChipView = (
-  issue: Issue,
-  icon: Category,
-  text: string
-): HTMLElement =>
+const pageChipView = (issue: Issue, icon: Icon, text: string): HTMLElement =>
   button(
     {
       class: "page-chip",
@@ -633,6 +735,5 @@ export {
   settingsView,
   spacerView,
   tabsView,
-  tipView,
   titleOf,
 };

@@ -1,0 +1,759 @@
+import { describe } from "vitest";
+
+import { edgeSuite } from "./edges";
+import type { EdgeCase } from "./edges";
+
+const SR_ONLY = [
+  "position:absolute",
+  "width:1px",
+  "height:1px",
+  "padding:0",
+  "margin:-1px",
+  "overflow:hidden",
+  "clip:rect(0,0,0,0)",
+  "white-space:nowrap",
+  "border:0",
+].join(";");
+
+const BOX = [
+  "display:inline-block",
+  "width:16px",
+  "height:16px",
+  "padding:0",
+  "margin:0;",
+].join(";");
+
+const page = (inner: string, bg = "#fff"): string =>
+  `<section style="background:${bg};padding:24px;font:16px/24px sans-serif">${inner}</section>`;
+
+const box = (style: string, attrs = 'role="checkbox" aria-checked="false"') =>
+  page(
+    `<button type="button" id="t" ${attrs} aria-label="Accept" style="${BOX}${style}"></button>`
+  );
+
+const PATH = '<path d="M4 4h16v16H4z"/>';
+
+const STROKE =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+
+const SOLID = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${PATH}</svg>`;
+
+const ICON_BUTTON = [
+  "display:inline-flex",
+  "align-items:center",
+  "justify-content:center",
+  "width:32px",
+  "height:32px",
+  "padding:0",
+  "border:0",
+  "background:transparent;",
+].join(";");
+
+const iconButton = (style: string, icon = STROKE, extra = "") =>
+  page(
+    `<button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}${style}">${icon}${extra}</button>`
+  );
+
+const BOXES: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "certain" },
+    html: box("border:1px solid #ccc;background:#fff"),
+    name: "custom checkbox with a #ccc border",
+    why: "the border is the only edge, 1.61:1 < 3:1, Understanding 1.4.11 checkbox example",
+  },
+  {
+    expect: { "#t": "none" },
+    html: box("border:1px solid #767676;background:#fff"),
+    name: "checkbox border at 4.54:1",
+    why: "the border reaches 3:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: box("border:1px solid #949494;background:#fff"),
+    name: "checkbox border at 3.03:1",
+    why: "just above 3:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: box("border:1px solid #969696;background:#fff"),
+    name: "checkbox border at 2.96:1",
+    why: "within rounding of 3:1, review only",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: box(
+      "border:1px solid #ddd;border-radius:50%;background:#fff",
+      'role="radio" aria-checked="false"'
+    ),
+    name: "custom radio with a #ddd ring border",
+    why: "1.36:1 border on white, nothing else draws it",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: box("border:0;box-shadow:0 0 0 1px #ccc;background:transparent"),
+    name: "checkbox drawn by a faint ring shadow",
+    why: "a spread ring with no blur is an exact edge, 1.61:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: box("border:0;box-shadow:0 0 0 1px #18181b;background:transparent"),
+    name: "radix checkbox with a dark ring",
+    why: "the ring is 17:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: box("border:1px solid #ccc;background:#333"),
+    name: "faint border on a dark fill",
+    why: "the fill itself contrasts 12.6:1 with the page",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: box(
+      "border:1px solid #e5e5e5;background:transparent;box-shadow:0 1px 2px 0 rgba(0,0,0,.05)"
+    ),
+    name: "shadcn checkbox with border-input and shadow-xs",
+    why: "#e5e5e5 is 1.26:1 and a 5% shadow can never reach 3:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: box(
+      "border:1px solid #ddd;background:#fff;box-shadow:0 2px 4px #000"
+    ),
+    name: "faint border with a strong soft shadow",
+    why: "a blurred black shadow may outline the box, so a person decides",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="background:linear-gradient(#fff,#eee);padding:8px"><button type="button" id="t" role="checkbox" aria-checked="false" aria-label="A" style="${BOX}border:1px solid #ddd;background:transparent"></button></div>`
+    ),
+    name: "checkbox on a gradient",
+    why: "the adjacent colour is a gradient, review",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<div style="background:rgba(0,0,0,.05);padding:8px"><button type="button" id="t" role="checkbox" aria-checked="false" aria-label="A" style="${BOX}border:1px solid #ccc;background:transparent"></button></div>`
+    ),
+    name: "checkbox on a translucent tint",
+    why: "the tint composites to a solid grey, the border stays under 3:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: box(
+      "border:1px solid #ccc;background:#fff",
+      'role="checkbox" aria-checked="false" aria-disabled="true"'
+    ),
+    name: "aria-disabled checkbox",
+    why: "inactive components are exempt",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<input type="checkbox" id="t" disabled style="appearance:none;width:16px;height:16px;border:1px solid #eee">'
+    ),
+    name: "disabled native checkbox with appearance none",
+    why: "inactive components are exempt",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<div aria-hidden="true"><button type="button" id="t" role="checkbox" aria-checked="false" style="${BOX}border:1px solid #eee"></button></div>`
+    ),
+    name: "aria-hidden checkbox",
+    why: "hidden from everyone who could operate it",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page('<input type="checkbox" id="t" aria-label="A">'),
+    name: "browser default checkbox",
+    why: "appearance determined by the user agent is exempt",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<input type="checkbox" id="t" aria-label="A" style="accent-color:#eee">'
+    ),
+    name: "native checkbox with only accent-color",
+    why: "the browser still draws it",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      '<input type="checkbox" class="form-check-input" id="t" aria-label="A" style="appearance:none;width:1em;height:1em;margin:0;background-color:#fff;border:1px solid #dee2e6;border-radius:.25em">'
+    ),
+    name: "bootstrap 5.3 form-check-input",
+    why: "#dee2e6 border is 1.30:1 and is the only edge",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<input type="checkbox" class="form-check-input" id="t" aria-label="A" checked style="appearance:none;width:1em;height:1em;margin:0;background-color:#0d6efd;border:1px solid #0d6efd;background-image:url(&quot;data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23fff' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e&quot;)">`
+    ),
+    name: "bootstrap checked checkbox",
+    why: "the blue fill is 4.5:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<input type="checkbox" id="t" aria-label="A" style="appearance:none;width:16px;height:16px;border:1px solid #6b7280;border-radius:4px;background:#fff;color:#2563eb">'
+    ),
+    name: "tailwind forms checkbox",
+    why: "gray-500 border is 4.83:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<input type="radio" id="t" aria-label="A" checked style="appearance:none;width:16px;height:16px;border:1px solid transparent;border-radius:100%;background-color:#2563eb;background-image:url(&quot;data:image/svg+xml,%3csvg viewBox='0 0 16 16' xmlns='http://www.w3.org/2000/svg'%3e%3ccircle cx='8' cy='8' r='3' fill='%23fff'/%3e%3c/svg%3e&quot;)">`
+    ),
+    name: "tailwind forms checked radio",
+    why: "the filled circle is 5.17:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      '<input type="radio" id="t" aria-label="A" style="appearance:none;width:16px;height:16px;margin:0;border:2px solid #e2e8f0;border-radius:50%">'
+    ),
+    name: "native radio with appearance none and a faint border",
+    why: "#e2e8f0 is 1.23:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<input type="checkbox" id="t" aria-label="A" style="appearance:none;width:16px;height:16px;margin:0;border:0;background:transparent">'
+    ),
+    name: "appearance none with nothing drawn",
+    why: "something else may draw it, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: box(
+      "border:1px solid #171717;background:#171717;color:#fafafa",
+      'role="checkbox" aria-checked="true" data-state="checked"'
+    ).replace(
+      "></button>",
+      '><span data-state="checked" style="display:flex;pointer-events:none"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg></span></button>'
+    ),
+    name: "shadcn checked checkbox",
+    why: "near-black fill, white check mark",
+  },
+  {
+    expect: { "#t": "review" },
+    html: box(
+      "border:1px solid #2563eb;background:#2563eb;color:#93c5fd",
+      'role="checkbox" aria-checked="true" data-state="checked"'
+    ).replace(
+      "></button>",
+      '><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg></button>'
+    ),
+    name: "faint check mark on a blue box",
+    why: "the state indicator is 2.87:1 against the fill, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<div role="radiogroup"><button type="button" role="radio" id="t" aria-checked="true" data-state="checked" aria-label="Default" style="${BOX}border-radius:50%;border:0;box-shadow:0 0 0 1px #18181b;background:transparent"><span data-state="checked" style="display:flex;align-items:center;justify-content:center"><span style="display:block;width:8px;height:8px;border-radius:50%;background:#18181b"></span></span></button></div>`
+    ),
+    name: "radix radio checked",
+    why: "dark ring and dot",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<label style="display:inline-flex;align-items:center;gap:8px"><input type="checkbox" class="chakra-checkbox__input" id="t" style="${SR_ONLY}"><span class="chakra-checkbox__control" aria-hidden="true" style="display:inline-flex;width:16px;height:16px;border:2px solid #e2e8f0;border-radius:2px;box-sizing:border-box"></span><span>Remember me</span></label>`
+    ),
+    name: "chakra v2 checkbox control",
+    why: "the styled sibling of a hidden input is the box, its gray.200 border is 1.23:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<label style="display:inline-flex;align-items:center;gap:8px"><input type="checkbox" id="t" checked style="${SR_ONLY}"><span aria-hidden="true" style="display:inline-flex;width:16px;height:16px;border:2px solid #3182ce;background:#3182ce;box-sizing:border-box"></span><span>Remember me</span></label>`
+    ),
+    name: "chakra checked checkbox",
+    why: "blue fill 4.03:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<span style="position:relative;display:inline-flex;padding:9px;color:rgba(0,0,0,.6)"><input type="checkbox" id="t" aria-label="A" style="opacity:0;position:absolute;top:0;left:0;width:100%;height:100%;margin:0"><svg focusable="false" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z"/></svg></span>'
+    ),
+    name: "mui checkbox",
+    why: "the svg box is drawn at 60% black, 5.7:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      '<span style="position:relative;display:inline-flex;padding:9px;color:#ccc"><input type="checkbox" id="t" aria-label="A" style="opacity:0;position:absolute;top:0;left:0;width:100%;height:100%;margin:0"><svg focusable="false" aria-hidden="true" viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M19 5v14H5V5h14m0-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z"/></svg></span>'
+    ),
+    name: "mui checkbox recoloured to #ccc",
+    why: "the svg is the only drawing, 1.61:1; the transparent input over it is part of the control",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<label style="display:flex;gap:8px"><input type="checkbox" id="t" style="position:absolute;opacity:0"><span>Remember me</span></label>'
+    ),
+    name: "hidden input next to a text label",
+    why: "the sibling is text, the box is drawn elsewhere",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<div role="radio" id="t" aria-checked="false" tabindex="0" style="display:block;width:240px;padding:16px;border:1px solid #eee">Pro plan, 20 dollars</div>'
+    ),
+    name: "radio card with text",
+    why: "identified by its text; out of scope for the box check",
+  },
+];
+
+const SWITCHES: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<button id="t" role="switch" type="button" aria-checked="false" style="display:inline-flex;align-items:center;width:44px;height:24px;padding:2px;border:0;border-radius:999px;background:#e5e7eb"><span style="${SR_ONLY}">Enable notifications</span><span aria-hidden="true" style="display:block;width:20px;height:20px;border-radius:50%;background:#fff"></span></button>`
+    ),
+    name: "headless ui switch, off",
+    why: "track and thumb are both under 3:1, but a switch is judged as a whole, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<button id="t" role="switch" type="button" aria-checked="true" style="display:inline-flex;align-items:center;width:44px;height:24px;padding:2px;border:0;border-radius:999px;background:#4f46e5"><span style="${SR_ONLY}">Enable notifications</span><span aria-hidden="true" style="display:block;width:20px;height:20px;border-radius:50%;background:#fff;transform:translateX(20px)"></span></button>`
+    ),
+    name: "headless ui switch, on",
+    why: "indigo track 6.29:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<button type="button" role="switch" id="t" aria-checked="false" data-state="unchecked" aria-label="Airplane" style="display:inline-flex;align-items:center;width:32px;height:18px;padding:0;border:1px solid transparent;border-radius:999px;background:#e5e5e5;box-shadow:0 1px 2px 0 rgba(0,0,0,.05)"><span data-state="unchecked" style="display:block;width:16px;height:16px;border-radius:50%;background:#fff"></span></button>'
+    ),
+    name: "shadcn switch, off",
+    why: "input token track, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<input type="checkbox" class="sr-only" id="t" style="${SR_ONLY}"><label for="t" style="display:inline-block;width:44px;height:24px;background:#e5e7eb;border-radius:999px"><span style="${SR_ONLY}">Toggle</span></label>`
+    ),
+    name: "tailwind peer switch on a hidden input",
+    why: "switch-shaped sibling under 3:1, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<label style="display:inline-flex;gap:8px"><span style="${SR_ONLY}"><input type="checkbox" role="switch" id="t"></span><div style="width:30px;height:18px;background:#18181b;border-radius:999px"></div>Low power mode</label>`
+    ),
+    name: "react aria switch",
+    why: "dark track",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<label style="display:inline-flex;gap:8px"><input type="checkbox" role="switch" id="t" checked style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)"><span aria-hidden="true" style="display:inline-block;width:34px;height:20px;background:#3182ce;border-radius:999px"></span><span>Email alerts</span></label>'
+    ),
+    name: "chakra switch, on",
+    why: "4.03:1 track",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<span style="display:inline-flex;width:58px;height:38px;padding:12px;box-sizing:border-box;position:relative"><span style="position:absolute;top:0;left:0;padding:9px;display:inline-flex"><input type="checkbox" id="t" aria-label="Wifi" style="opacity:0;position:absolute;inset:0;width:100%;height:100%;margin:0"><span style="display:block;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0px 2px 1px -1px rgba(0,0,0,0.2),0px 1px 1px 0px rgba(0,0,0,0.14),0px 1px 3px 0px rgba(0,0,0,0.12)"></span></span><span style="display:block;width:100%;height:100%;border-radius:7px;background:#000;opacity:.38"></span></span>`
+    ),
+    name: "mui switch, off",
+    why: "the white thumb draws nothing measurable on its own, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<input type="checkbox" role="switch" id="t" aria-label="A" style="appearance:none;width:2em;height:1em;margin:0;border:1px solid #dee2e6;border-radius:2em;background-color:#fff;background-image:url(&quot;data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='rgba%280, 0, 0, 0.25%29'/%3e%3c/svg%3e&quot;)">`
+    ),
+    name: "bootstrap form-switch",
+    why: "switch with a faint border and an image thumb, review",
+  },
+];
+
+const ICONS: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "certain" },
+    html: iconButton("color:#a1a1aa"),
+    name: "ghost icon button with zinc-400 lucide icon",
+    why: "the icon is the only thing that says what the button does, 2.56:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: iconButton("color:#71717a"),
+    name: "ghost icon button with zinc-500 icon",
+    why: "4.83:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: iconButton("color:#d4d4d8"),
+    name: "lucide stroke icon in zinc-300",
+    why: "1.48:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: iconButton("color:#9ca3af", SOLID),
+    name: "heroicons solid in gray-400",
+    why: "2.54:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: iconButton("color:#a1a1aa;background:#f4f4f5;border-radius:6px"),
+    name: "secondary icon button",
+    why: "icon 2.33:1 against the button's own fill",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(iconButton("color:#3f3f46;background:#18181b"), "#09090b"),
+    name: "dark icon button",
+    why: "zinc-700 on zinc-900 is 1.70:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<section style="color-scheme:dark;background:#09090b;padding:24px"><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#3f3f46">${STROKE}</button></section>`,
+    name: "dark mode via color-scheme with an explicit background",
+    why: "the background is known, 1.91:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.dark{background:#0a0a0a;color:#262626}</style><section class="dark" style="padding:24px"><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:inherit">${STROKE}</button></section>`,
+    name: "dark mode via a class",
+    why: "1.31:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>:root{color-scheme:dark}</style><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#3f3f46">${STROKE}</button>`,
+    name: "dark color-scheme with no background set",
+    why: "the canvas colour depends on the scheme, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: iconButton("color:#d4d4d8", STROKE, "<span>Close</span>"),
+    name: "icon button with visible text",
+    why: "the text identifies the button",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: iconButton(
+      "color:#d4d4d8",
+      STROKE,
+      `<span style="${SR_ONLY}">Close</span>`
+    ),
+    name: "shadcn close with sr-only text",
+    why: "the hidden text is not visible, the icon still is the only cue",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<button type="button" id="t" aria-label="Close" disabled style="${ICON_BUTTON}color:#d4d4d8">${STROKE}</button>`
+    ),
+    name: "disabled icon button",
+    why: "inactive",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<a href="/x" id="t" aria-label="Close" aria-disabled="true" style="${ICON_BUTTON}color:#d4d4d8">${STROKE}</a>`
+    ),
+    name: "aria-disabled icon link",
+    why: "inactive",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "",
+      `<svg width="16" height="16" viewBox="0 0 24 24"><defs><linearGradient id="g"><stop offset="0" stop-color="#ddd"/><stop offset="1" stop-color="#eee"/></linearGradient></defs><path fill="url(#g)" d="M4 4h16v16H4z"/></svg>`
+    ),
+    name: "gradient-filled icon",
+    why: "a gradient paint can't be measured as one colour",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "",
+      '<svg width="16" height="16" viewBox="0 0 24 24"><path fill="#ddd" d="M4 4h8v16H4z"/><path fill="#eee" d="M12 4h8v16h-8z"/></svg>'
+    ),
+    name: "two-colour faint icon",
+    why: "several colours, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "color:#bbb",
+      `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fill-opacity=".5">${PATH}</svg>`
+    ),
+    name: "half-transparent icon",
+    why: "overlapping translucent shapes darken, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: iconButton(
+      "color:#ddd;background-image:linear-gradient(#fff,#fafafa)"
+    ),
+    name: "icon on a button with a gradient background",
+    why: "an image background is not measured",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.fa-x::before{content:"\\f00d";font-family:"Font Awesome 6 Free"}</style>${iconButton("color:#bbb", '<i class="fa-x" aria-hidden="true"></i>')}`,
+    name: "font awesome glyph in a pseudo-element",
+    why: "a private-use glyph in #bbb, 1.92:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: iconButton(
+      "color:#bbb",
+      '<span class="material-icons" style="font-family:\'Material Icons\';font-size:16px" aria-hidden="true">close</span>'
+    ),
+    name: "material icons ligature",
+    why: "an icon font ligature is an icon, not text",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<a href="/" id="t" aria-label="Acme home" style="${ICON_BUTTON}color:#eee">${SOLID}</a>`
+    ),
+    name: "home logo link",
+    why: "logos are exempt",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<a href="/about" id="t" class="site-logo" aria-label="Acme" style="${ICON_BUTTON}color:#eee">${SOLID}</a>`
+    ),
+    name: "link with a logo class",
+    why: "logos are exempt",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<a href="https://github.com/acme" id="t" aria-label="GitHub" style="${ICON_BUTTON}color:#ccc">${SOLID}</a>`
+    ),
+    name: "faint github brand link",
+    why: "the icon may be a logo, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite icon",
+    why: "the symbol may set its own colours, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<a href="/p" id="t" aria-label="Product" style="display:inline-flex;color:#ccc"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="16" height="16" alt="">${SOLID}</a>`
+    ),
+    name: "link with an image and an icon",
+    why: "image content can't be measured",
+  },
+  {
+    expect: { "#t": "none" },
+    html: iconButton("color:#ccc", STROKE + SOLID),
+    name: "two icons",
+    why: "not a single icon, left out",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "color:#ccc",
+      STROKE.replace(
+        'aria-hidden="true"',
+        'aria-hidden="true" style="filter:drop-shadow(0 0 1px #000)"'
+      )
+    ),
+    name: "icon with a drop-shadow filter",
+    why: "a filter changes the painted colour, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="background-image:linear-gradient(#fff,#f5f5f5);padding:8px"><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc">${STROKE}</button></div>`
+    ),
+    name: "icon button on a gradient section",
+    why: "image background behind the icon, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="position:relative;width:48px;height:48px"><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc">${STROKE}</button><div style="position:absolute;inset:0;background:#000"></div></div>`
+    ),
+    name: "icon button covered by another box",
+    why: "another element overlaps it, confirmed only by a person",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="height:3000px"></div><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc">${STROKE}</button>`
+    ),
+    name: "offscreen icon button",
+    why: "confirmed when scrolled into view",
+  },
+  {
+    expect: { "#t": "none" },
+    html: iconButton(
+      "color:#ccc",
+      '<span aria-hidden="true" style="display:inline-block;width:16px;height:16px;background:currentColor;-webkit-mask:url(data:image/svg+xml,%3Csvg%3E%3C/svg%3E);mask:url(data:image/svg+xml,%3Csvg%3E%3C/svg%3E)"></span>'
+    ),
+    name: "css mask icon",
+    why: "the mask shape is not read, left out",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<button type="button" id="t" aria-label="Bold" aria-pressed="false" style="${ICON_BUTTON}color:#ccc">${STROKE}</button>`
+    ),
+    name: "icon toggle button",
+    why: "pressed state aside, the icon is the only cue, 1.61:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: iconButton(
+      "color:#ccc",
+      STROKE.replace('aria-hidden="true"', 'style="display:none"')
+    ),
+    name: "icon hidden with display none",
+    why: "nothing visible",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(`<a id="t" style="${ICON_BUTTON}color:#ccc">${STROKE}</a>`),
+    name: "anchor without href",
+    why: "not a link or a control",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<button type="button" id="t" aria-label="Menu" style="${ICON_BUTTON}color:#ccc;background:#18181b;border-radius:6px">${STROKE}</button>`
+    ),
+    name: "light icon on a dark button",
+    why: "12:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<div role="button" tabindex="0" id="t" aria-label="More" style="${ICON_BUTTON}color:#ddd">${SOLID}</div>`
+    ),
+    name: "div role button with an icon",
+    why: "1.36:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#fff;background:#d4d4d8">${STROKE}</button>`
+    ),
+    name: "white icon on a light grey button",
+    why: "white on zinc-300 is 1.48:1 against the button fill",
+  },
+];
+
+const OTHERS: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<span style="position:relative;display:flex;width:200px;height:20px;align-items:center"><span style="flex:1;height:4px;background:#e4e4e7"></span><span role="slider" id="t" tabindex="0" aria-valuenow="50" aria-label="Volume" style="position:absolute;left:50%;display:block;width:16px;height:16px;border-radius:50%;background:#fff;border:1px solid #ddd"></span></span>'
+    ),
+    name: "slider thumb with a faint border",
+    why: "the thumb's edge is 1.36:1, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<span style="position:relative;display:flex;width:200px;height:20px;align-items:center"><span style="flex:1;height:4px;background:#e4e4e7"></span><span role="slider" id="t" tabindex="0" aria-valuenow="50" aria-label="Volume" style="position:absolute;left:50%;display:block;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #18181b"></span></span>'
+    ),
+    name: "radix slider thumb",
+    why: "dark ring",
+  },
+  {
+    expect: { "#t": "review", "#u": "none" },
+    html: page(
+      '<div role="tablist" style="display:flex"><button role="tab" id="t" aria-selected="true" style="border:0;border-bottom:2px solid #ddd;background:none;padding:8px;font:inherit;color:#111">Account</button><button role="tab" id="u" aria-selected="false" style="border:0;border-bottom:2px solid transparent;background:none;padding:8px;font:inherit;color:#111">Password</button></div>'
+    ),
+    name: "tab marked only by a faint underline",
+    why: "the selected state shows only as a 1.36:1 line, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<div role="tablist" style="display:flex"><button role="tab" id="t" aria-selected="true" style="border:0;border-bottom:2px solid #2563eb;background:none;padding:8px;font:inherit;color:#111">Account</button><button role="tab" aria-selected="false" style="border:0;border-bottom:2px solid transparent;background:none;padding:8px;font:inherit;color:#111">Password</button></div>'
+    ),
+    name: "tab with a blue underline",
+    why: "5.17:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<div role="tablist" style="display:flex"><button role="tab" id="t" aria-selected="true" style="border:0;border-bottom:2px solid #ddd;background:none;padding:8px;font:inherit;color:#111;font-weight:600">Account</button><button role="tab" aria-selected="false" style="border:0;border-bottom:2px solid transparent;background:none;padding:8px;font:inherit;color:#666">Password</button></div>'
+    ),
+    name: "tab whose text also changes",
+    why: "the text carries the state too",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<div role="radiogroup" style="display:inline-flex;background:#fff;padding:2px"><button type="button" role="radio" id="t" aria-checked="true" style="border:0;background:#f4f4f5;padding:4px 12px;font:inherit;color:#111">Day</button><button type="button" role="radio" aria-checked="false" style="border:0;background:transparent;padding:4px 12px;font:inherit;color:#111">Week</button></div>'
+    ),
+    name: "segmented control with a faint selected fill",
+    why: "1.10:1 fill is the only state cue, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<div role="radiogroup" style="display:inline-flex"><button type="button" role="radio" id="t" aria-checked="true" style="border:0;background:#18181b;color:#fff;padding:4px 12px;font:inherit">Day</button><button type="button" role="radio" aria-checked="false" style="border:0;background:transparent;color:#111;padding:4px 12px;font:inherit">Week</button></div>'
+    ),
+    name: "segmented control with a dark selected fill",
+    why: "strong fill and text change",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<div role="group" style="display:inline-flex"><button type="button" id="t" aria-pressed="true" style="border:0;background:#f4f4f5;padding:4px 12px;font:inherit;color:#111">Bold</button><button type="button" aria-pressed="false" style="border:0;background:transparent;padding:4px 12px;font:inherit;color:#111">Italic</button></div>'
+    ),
+    name: "toggle group with a faint pressed fill",
+    why: "1.10:1, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<div role="tablist"><button role="tab" id="t" aria-selected="true">Account</button><button role="tab" aria-selected="false">Password</button></div>'
+    ),
+    name: "unstyled tabs",
+    why: "no painted difference, nothing to measure",
+  },
+];
+
+const BOUNDARY: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<div style="display:inline-block;border:1px solid #333;padding:2px"><input id="t" style="border:0;outline:0;background:#f7f7f7;width:180px"></div>'
+    ),
+    name: "faint field fill inside a dark-bordered wrapper",
+    why: "the wrapper's border is the edge",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<div style="display:inline-block;border:1px solid #eee;padding:2px"><input id="t" style="border:0;outline:0;background:#f7f7f7;width:180px"></div>'
+    ),
+    name: "faint field fill inside a faint wrapper",
+    why: "no edge reaches 3:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<style>:root{color-scheme:dark}</style><input id="t" style="border:1px solid #555;background:transparent;width:180px">`,
+    name: "field on an unknown dark canvas",
+    why: "the canvas colour depends on the scheme, not guessed as white",
+  },
+];
+
+describe("non-text contrast edges", () => {
+  edgeSuite("non-text", {
+    "field-boundary": BOUNDARY,
+    "non-text-contrast": [...BOXES, ...SWITCHES, ...ICONS, ...OTHERS],
+  });
+});

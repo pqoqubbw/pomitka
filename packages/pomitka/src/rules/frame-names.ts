@@ -12,7 +12,25 @@ import type {
 
 const RULE_ID = "same-frame-names";
 
+const NESTING = 3;
+
+const loadedOf = (frame: HTMLIFrameElement): Document | null => {
+  try {
+    const doc = frame.contentDocument;
+
+    return doc !== null && doc.readyState === "complete" ? doc : null;
+  } catch {
+    return null;
+  }
+};
+
 const sourceOf = (frame: HTMLIFrameElement): string => {
+  const doc = loadedOf(frame);
+
+  if (doc !== null && doc.URL !== "about:srcdoc" && doc.URL !== "about:blank") {
+    return doc.URL.split("#")[0] ?? doc.URL;
+  }
+
   const srcdoc = attrOf(frame, "srcdoc");
 
   if (srcdoc !== null) {
@@ -22,14 +40,54 @@ const sourceOf = (frame: HTMLIFrameElement): string => {
   return frame.src;
 };
 
-const check = (root: Element, ctx: RuleContext): Finding[] => {
-  const groups = new Map<string, HTMLIFrameElement[]>();
+const contentOf = (frame: HTMLIFrameElement): string | null =>
+  loadedOf(frame)?.documentElement.outerHTML ?? null;
 
+const sameContent = (frames: readonly HTMLIFrameElement[]): boolean => {
+  const [first] = frames;
+  const content = first === undefined ? null : contentOf(first);
+
+  return (
+    content !== null && frames.every((frame) => contentOf(frame) === content)
+  );
+};
+
+const isFrame = (el: Element): el is HTMLIFrameElement =>
+  el.localName === "iframe" && "contentDocument" in el;
+
+const framesIn = (
+  root: ParentNode,
+  ctx: RuleContext,
+  depth: number,
+  out: HTMLIFrameElement[]
+): void => {
   for (const frame of root.querySelectorAll("iframe")) {
-    if (ctx.isOwn(frame) || isAriaHidden(frame) || !isRendered(frame)) {
+    if (
+      !isFrame(frame) ||
+      ctx.isOwn(frame) ||
+      isAriaHidden(frame) ||
+      !isRendered(frame)
+    ) {
       continue;
     }
 
+    out.push(frame);
+
+    const inner = depth < NESTING ? loadedOf(frame) : null;
+
+    if (inner !== null) {
+      framesIn(inner, ctx, depth + 1, out);
+    }
+  }
+};
+
+const check = (root: Element, ctx: RuleContext): Finding[] => {
+  const groups = new Map<string, HTMLIFrameElement[]>();
+  const frames: HTMLIFrameElement[] = [];
+
+  framesIn(root, ctx, 0, frames);
+
+  for (const frame of frames) {
     const { name } = accessibleName(frame);
 
     if (name !== "") {
@@ -37,18 +95,18 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
     }
   }
 
-  return [...groups.values()].flatMap((frames) => {
-    const sources = new Set(frames.map(sourceOf));
-    const [first] = frames;
+  return [...groups.values()].flatMap((group) => {
+    const sources = new Set(group.map(sourceOf));
+    const [first] = group;
 
-    if (first === undefined || sources.size < 2) {
+    if (first === undefined || sources.size < 2 || sameContent(group)) {
       return [];
     }
 
     return [
       {
         data: {
-          count: frames.length,
+          count: group.length,
           name: accessibleName(first).name,
           sources: sources.size,
           where: describe(first),
@@ -92,6 +150,8 @@ const frameNames: Rule = {
     id: RULE_ID,
     label: "frame names",
     level: "a",
+    source: "WCAG 2.2",
+    tier: "review",
     title: "frames share one name",
     wcag: "4.1.2",
   },

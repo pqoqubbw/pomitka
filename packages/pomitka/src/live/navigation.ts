@@ -9,12 +9,15 @@ type LeaveListener = (kind: Leave) => void;
 type LeaveWatch = { stop: () => void };
 
 type OpenHook = {
-  listeners: Set<() => void>;
+  users: number;
+  calling: boolean;
   wrappers: WeakSet<object>;
   restore: (() => void) | null;
 };
 
-const OPEN_KEY = Symbol.for("pomitka.window-open/1");
+const OPEN_KEY = Symbol.for("pomitka.window-open/2");
+
+const OPEN_EVENT = "pomitka:window-open";
 
 const SAME_CONTEXT = new Set(["", "_self", "_top", "_parent", "_blank"]);
 
@@ -29,8 +32,9 @@ const openHook = (win: Window): OpenHook => {
   }
 
   const hook: OpenHook = {
-    listeners: new Set(),
+    calling: false,
     restore: null,
+    users: 0,
     wrappers: new WeakSet(),
   };
 
@@ -44,6 +48,14 @@ const openHook = (win: Window): OpenHook => {
   return hook;
 };
 
+const signal = (win: Window): boolean => {
+  try {
+    return win.dispatchEvent(new Event(OPEN_EVENT));
+  } catch {
+    return false;
+  }
+};
+
 const wrapOpen = (win: Window, hook: OpenHook): void => {
   const original: unknown = Reflect.get(win, "open");
 
@@ -52,11 +64,19 @@ const wrapOpen = (win: Window, hook: OpenHook): void => {
   }
 
   const wrapped = function wrapped(this: unknown, ...args: unknown[]): unknown {
-    for (const listener of hook.listeners) {
-      listener();
+    if (hook.calling) {
+      return Reflect.apply(original, this, args);
     }
 
-    return Reflect.apply(original, this, args);
+    hook.calling = true;
+
+    try {
+      signal(win);
+
+      return Reflect.apply(original, this, args);
+    } finally {
+      hook.calling = false;
+    }
   };
 
   hook.wrappers.add(wrapped);
@@ -68,6 +88,27 @@ const wrapOpen = (win: Window, hook: OpenHook): void => {
     }
 
     hook.restore = null;
+  };
+};
+
+const holdOpen = (win: Window): (() => void) => {
+  const hook = openHook(win);
+  let held = true;
+
+  hook.users += 1;
+  wrapOpen(win, hook);
+
+  return () => {
+    if (!held) {
+      return;
+    }
+
+    held = false;
+    hook.users -= 1;
+
+    if (hook.users === 0) {
+      hook.restore?.();
+    }
   };
 };
 
@@ -98,7 +139,6 @@ const leavesContext = (form: HTMLFormElement, event: SubmitEvent): boolean => {
 
 const watchLeaving = (win: Window, listener: LeaveListener): LeaveWatch => {
   const doc = win.document;
-  const hook = openHook(win);
 
   const onOpen = (): void => {
     listener("window");
@@ -148,8 +188,9 @@ const watchLeaving = (win: Window, listener: LeaveListener): LeaveWatch => {
       ? win.navigation
       : null;
 
-  hook.listeners.add(onOpen);
-  wrapOpen(win, hook);
+  const release = holdOpen(win);
+
+  win.addEventListener(OPEN_EVENT, onOpen, true);
   navigation?.addEventListener("navigate", onNavigate);
   win.addEventListener("beforeunload", onUnload, true);
   win.addEventListener("pagehide", onUnload, true);
@@ -157,12 +198,8 @@ const watchLeaving = (win: Window, listener: LeaveListener): LeaveWatch => {
 
   return {
     stop: () => {
-      hook.listeners.delete(onOpen);
-
-      if (hook.listeners.size === 0) {
-        hook.restore?.();
-      }
-
+      win.removeEventListener(OPEN_EVENT, onOpen, true);
+      release();
       navigation?.removeEventListener("navigate", onNavigate);
       win.removeEventListener("beforeunload", onUnload, true);
       win.removeEventListener("pagehide", onUnload, true);
@@ -172,4 +209,4 @@ const watchLeaving = (win: Window, listener: LeaveListener): LeaveWatch => {
 };
 
 export type { Leave };
-export { watchLeaving };
+export { OPEN_EVENT, holdOpen, watchLeaving };

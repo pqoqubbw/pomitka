@@ -6,6 +6,20 @@ type Tier = "certain" | "review";
 
 type Data = Record<string, string | number>;
 
+type Source =
+  | "WCAG 2.2"
+  | "WAI-ARIA 1.2"
+  | "ARIA in HTML"
+  | "ARIA 1.3 ED"
+  | "AccName ED"
+  | "HTML-AAM WD"
+  | "APG"
+  | "platform guideline";
+
+type TargetSize = 24 | 44 | 48;
+
+type Answer = "fine" | "bug";
+
 type Finding = {
   rule: string;
   tier: Tier;
@@ -13,6 +27,7 @@ type Finding = {
   data?: Data;
   wcag?: string;
   level?: Level;
+  source?: Source;
   pending?: boolean;
   confirm?: boolean;
   node?: Element;
@@ -22,6 +37,7 @@ type Issue = Finding & {
   key: string;
   el: Element;
   first: number;
+  answered?: Answer;
 };
 
 type Fix = { text: string; code?: string; swatch?: string };
@@ -46,14 +62,18 @@ type RuleMeta = {
   wcag: string;
   level: Level;
   family: string;
+  tier?: Tier;
+  source?: Source;
   shadow?: boolean;
   local?: boolean;
+  input?: boolean;
   inputs?: "dom";
   gate?: RuleGate;
 };
 
 type RuleContext = {
   target: Target;
+  targetSize?: TargetSize;
   doc: Document;
   win: Window;
   byId: (el: Element, id: string) => Element | null;
@@ -92,11 +112,12 @@ type Rule = {
     undefined
   >;
   watch?: (ctx: LiveContext) => () => void;
-  confirm?: (el: Element, ctx: RuleContext) => boolean | null;
+  confirm?: (el: Element, ctx: RuleContext) => boolean | string | null;
   headline?: (issue: Issue) => string;
   value?: (issue: Issue) => string;
   fix?: (issue: Issue) => Fix;
   evidence?: (issue: Issue) => Evidence;
+  judged?: (issue: Issue) => string;
 };
 
 type Change = {
@@ -124,6 +145,7 @@ type Options = {
 };
 
 export type {
+  Answer,
   Change,
   Data,
   Evidence,
@@ -138,7 +160,9 @@ export type {
   RuleGate,
   RuleMeta,
   RuleResult,
+  Source,
   Stats,
   Target,
+  TargetSize,
   Tier,
 };

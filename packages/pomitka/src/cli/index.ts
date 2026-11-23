@@ -11,6 +11,7 @@ import { INSTALL_COMMAND, isNotFound, launchBrowser } from "./chrome";
 import type { Browser } from "./chrome";
 import { CONFIG_NAME, allOf, findConfig, stateRootOf, urlsOf } from "./config";
 import type { Found } from "./config";
+import type { Scope } from "./coverage";
 import {
   EXIT_CLEAN,
   EXIT_INTERRUPT,
@@ -435,11 +436,15 @@ const runCheck = async (
 
   const level = parsed.level ?? config.level ?? "aa";
   const scheme: Scheme = parsed.scheme ?? "light";
-  const view = viewOf(
-    output,
-    { all: allOf(parsed.all, config), limit: parsed.limit },
-    urls
-  );
+  const scope: Scope = { level, wcag: parsed.wcag ?? "2.2" };
+  const view: View = {
+    ...viewOf(
+      output,
+      { all: allOf(parsed.all, config), limit: parsed.limit },
+      urls
+    ),
+    coverage: scope,
+  };
   const carried = readHidden(root);
   const raw = readPrior(root);
   const wanted = new Set(urls);
@@ -471,6 +476,7 @@ const runCheck = async (
     auth,
     label: view.label,
     level,
+    ...(parsed.wcag === undefined ? {} : { wcag: parsed.wcag }),
     phase: tracker(output, view.label, "checking"),
     probes: probesOf(prior),
     scheme,
@@ -506,6 +512,7 @@ const runCheck = async (
     signIn: runs.filter((run) => run.error?.reason === "auth_required").length,
   });
   const meta: Meta = {
+    coverage: scope,
     exit,
     level,
     limit: parsed.limit,
@@ -620,7 +627,15 @@ const runVerify = async (
     },
     root
   );
-  const base = { auth, label: view.label, level, scheme };
+  const wcag = parsed.wcag ?? before[0]?.wcag;
+  const scope: Scope = { level, wcag: wcag ?? "2.2" };
+  const base = {
+    auth,
+    label: view.label,
+    level,
+    scheme,
+    ...(wcag === undefined ? {} : { wcag }),
+  };
   const pair = await withBrowser(
     output,
     async (cdp) => {
@@ -666,6 +681,7 @@ const runVerify = async (
     signIn: runs.filter((run) => run.error?.reason === "auth_required").length,
   });
   const meta: Meta = {
+    coverage: scope,
     exit,
     level,
     limit: parsed.limit,
@@ -676,7 +692,7 @@ const runVerify = async (
   render(output, {
     github: () => githubDiff(diff, runs, view),
     json: () => verifyJson(diff, runs, meta),
-    text: () => formatDiff(diff, runs, view),
+    text: () => formatDiff(diff, runs, { ...view, coverage: scope }),
   });
 
   nextAfter(output, runs, exit, "verify", () => {

@@ -1,0 +1,179 @@
+import { describe, isInert, isRendered } from "../core/dom";
+import { attrOf, hasAttrOf, matchesOf } from "../core/el";
+import type {
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
+
+const RULE_ID = "error-suggestion";
+
+const FORMAT_TYPES = new Set([
+  "date",
+  "datetime-local",
+  "email",
+  "month",
+  "number",
+  "tel",
+  "time",
+  "url",
+  "week",
+]);
+
+const LIMITS = ["pattern", "minlength", "maxlength", "min", "max", "step"];
+
+const REFS = ["aria-errormessage", "aria-describedby"];
+
+const SPACE = /\s+/u;
+
+const SPACES = /\s+/gu;
+
+const EDGES = /^[\s!*.:;\-–—!]+|[\s!*.:;\-–—!]+$/gu;
+
+const LEAD = /^(?:error|warning)\s*:\s*/u;
+
+const GENERIC: ReadonlySet<string> = new Set([
+  "bad value",
+  "check this field",
+  "enter a valid value",
+  "error",
+  "error in this field",
+  "field is invalid",
+  "fix this field",
+  "format is invalid",
+  "incorrect",
+  "incorrect format",
+  "incorrect value",
+  "input is invalid",
+  "invalid",
+  "invalid data",
+  "invalid entry",
+  "invalid field",
+  "invalid format",
+  "invalid input",
+  "invalid value",
+  "not valid",
+  "please check this field",
+  "please correct this field",
+  "please enter a valid value",
+  "please fix this field",
+  "the value is invalid",
+  "this field is invalid",
+  "this field is not valid",
+  "this value is invalid",
+  "this value is not valid",
+  "value is invalid",
+  "wrong",
+  "wrong format",
+  "wrong value",
+]);
+
+const constraintOf = (el: Element): string | null => {
+  if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
+    return null;
+  }
+
+  const type = (attrOf(el, "type") ?? "").trim().toLowerCase();
+
+  if (el instanceof HTMLInputElement && FORMAT_TYPES.has(type)) {
+    return `type="${type}"`;
+  }
+
+  const limit = LIMITS.find((name) => hasAttrOf(el, name));
+
+  return limit === undefined ? null : `${limit}="${attrOf(el, limit) ?? ""}"`;
+};
+
+const normalize = (text: string): string =>
+  text
+    .replaceAll(SPACES, " ")
+    .trim()
+    .toLowerCase()
+    .replaceAll(EDGES, "")
+    .replace(LEAD, "");
+
+const messageOf = (el: Element, ctx: RuleContext): string =>
+  REFS.flatMap((name) => (attrOf(el, name) ?? "").trim().split(SPACE))
+    .filter((id) => id !== "")
+    .map((id) => ctx.byId(el, id))
+    .filter((node): node is Element => node !== null && isRendered(node))
+    .map((node) => node.textContent ?? "")
+    .join(" ")
+    .replaceAll(SPACES, " ")
+    .trim();
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  if (
+    attrOf(el, "aria-invalid")?.trim().toLowerCase() !== "true" ||
+    matchesOf(el, ":disabled") ||
+    isInert(el)
+  ) {
+    return null;
+  }
+
+  const constraint = constraintOf(el);
+
+  if (constraint === null) {
+    return null;
+  }
+
+  const message = messageOf(el, ctx);
+
+  if (message === "" || !GENERIC.has(normalize(message))) {
+    return null;
+  }
+
+  return {
+    data: { constraint, message, where: describe(el) },
+    reason:
+      "the field expects a known format, but the error only says it is wrong, not what to enter",
+    rule: RULE_ID,
+    tier: "review",
+  };
+};
+
+const headline = (issue: Issue): string =>
+  `error “${String(issue.data?.message)}” does not say what to enter`;
+
+const value = (issue: Issue): string => `“${String(issue.data?.message)}”`;
+
+const fix = (): Fix => ({
+  code: '<p id="date-error">enter the date as dd/mm/yyyy, for example 21/11/2026</p>',
+  text: "say what the field expects, with an example when the format is not obvious",
+});
+
+const evidence = (issue: Issue): Evidence => ({
+  kind: "pairs",
+  pairs: [
+    ["field", String(issue.data?.where)],
+    ["expects", String(issue.data?.constraint)],
+    ["message", String(issue.data?.message)],
+  ],
+});
+
+const errorSuggestion: Rule = {
+  check,
+  evidence,
+  fix,
+  headline,
+  meta: {
+    family: "forms",
+    gate: { attrs: ["aria-invalid", "aria-describedby", "aria-errormessage"] },
+    help: "when the page knows what a field expects, the error should say it, so people can fix the entry instead of guessing.",
+    id: RULE_ID,
+    label: "error suggestion",
+    level: "aa",
+    local: true,
+    source: "WCAG 2.2",
+    tier: "review",
+    title: "error message gives no suggestion",
+    wcag: "3.3.3",
+  },
+  scope: "element",
+  value,
+};
+
+export { errorSuggestion };

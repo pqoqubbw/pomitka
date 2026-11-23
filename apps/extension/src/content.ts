@@ -1,7 +1,13 @@
 import { attachOverlay, createPomitka } from "pomitka/core";
 import type { Instance, PomitkaEvent } from "pomitka/core";
 
-import { LEVEL_KEY, PORT_NAME, isTarget, isToPage } from "./protocol";
+import {
+  LEVEL_KEY,
+  PORT_NAME,
+  RELEASE_EVENT,
+  isTarget,
+  isToPage,
+} from "./protocol";
 import type { FromPage, Summary, Target, ToPage } from "./protocol";
 
 type Running = { stop: () => void };
@@ -138,6 +144,7 @@ const run = (): Running => {
   let stopped = false;
   let pageCopy: PageCopy | null = null;
   let reconnectTimer = 0;
+  let hooksOpen = false;
   let last: Summary = {
     certain: 0,
     checking: true,
@@ -165,6 +172,11 @@ const run = (): Running => {
     };
 
     post(last);
+  };
+
+  const hookOpen = (): void => {
+    hooksOpen = true;
+    post({ type: "open" });
   };
 
   const onEvent = (event: PomitkaEvent): void => {
@@ -199,6 +211,7 @@ const run = (): Running => {
 
     if (pageCopy === null) {
       detach = attachOverlay(instance, { closed: true });
+      hookOpen();
     }
 
     instance.subscribe(onEvent, { replay: true });
@@ -209,6 +222,7 @@ const run = (): Running => {
 
     if (instance !== null && detach === null) {
       detach = attachOverlay(instance, { closed: true });
+      hookOpen();
     }
 
     publish({});
@@ -249,6 +263,10 @@ const run = (): Running => {
     instance?.destroy();
     port?.disconnect();
     port = null;
+
+    if (hooksOpen) {
+      window.dispatchEvent(new Event(RELEASE_EVENT));
+    }
 
     if (SCOPE[KEY]?.stop === stop) {
       Reflect.deleteProperty(SCOPE, KEY);
@@ -293,6 +311,10 @@ const run = (): Running => {
     });
 
     post(last);
+
+    if (hooksOpen) {
+      post({ type: "open" });
+    }
   };
 
   const onPageShow = (event: PageTransitionEvent): void => {

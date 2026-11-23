@@ -1,5 +1,11 @@
 import { accessibleName } from "../core/accname";
-import { NEEDS_NAME, TAG_ROLES, explicitRole, roleOf } from "../core/aria";
+import {
+  NEEDS_NAME,
+  TAG_ROLES,
+  declaredRole,
+  explicitRole,
+  roleOf,
+} from "../core/aria";
 import {
   describe,
   isAriaHidden,
@@ -12,7 +18,7 @@ import { inPresentationalChildren } from "../core/presentational";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const FIELD_INPUTS: ReadonlySet<string> = new Set(
-  "color date datetime-local file month time week".split(" ")
+  "color date datetime-local file month password time week".split(" ")
 );
 
 const LABELLED_ROLES: ReadonlySet<string> = new Set([
@@ -51,6 +57,13 @@ const NAME_TAGS: readonly string[] = [
     .map(([tag]) => tag),
 ];
 
+const LINK_ROLES: ReadonlySet<string> = new Set([
+  "doc-backlink",
+  "doc-biblioref",
+  "doc-glossref",
+  "doc-noteref",
+]);
+
 const NON_SPACE = /\S/u;
 
 const PRESENTATIONAL: ReadonlySet<string> = new Set(["none", "presentation"]);
@@ -70,6 +83,12 @@ const hasOwnText = (el: Element): boolean => {
   return false;
 };
 
+const hasTabIndex = (el: Element): el is HTMLElement => "tabIndex" in el;
+
+const frameInFocusOrder = (el: Element): boolean =>
+  !PRESENTATIONAL.has(declaredRole(el) ?? "") &&
+  !(hasAttrOf(el, "tabindex") && hasTabIndex(el) && el.tabIndex < 0);
+
 const isFirstSummary = (el: Element): boolean => {
   const parent = parentOf(el);
 
@@ -85,7 +104,7 @@ const roleToCheck = (el: Element): string | null => {
   }
 
   if (matchesOf(el, FRAMES)) {
-    return "frame";
+    return frameInFocusOrder(el) ? "frame" : null;
   }
 
   if (el instanceof HTMLInputElement) {
@@ -108,11 +127,48 @@ const roleToCheck = (el: Element): string | null => {
     return role;
   }
 
+  if (LINK_ROLES.has(role)) {
+    return "link";
+  }
+
   if (role === "img" || !NEEDS_NAME.has(role)) {
     return null;
   }
 
   return role;
+};
+
+const popupOf = (el: Element): boolean => {
+  const { id } = el;
+
+  if (id === "") {
+    return false;
+  }
+
+  const escaped = CSS.escape(id);
+  const selector = `[aria-controls~="${escaped}"], [aria-owns~="${escaped}"]`;
+  const root = el.getRootNode();
+  const scopes = root instanceof ShadowRoot ? [root, document] : [document];
+
+  return scopes.some((scope) =>
+    [...scope.querySelectorAll(selector)].some(
+      (owner) =>
+        (attrOf(owner, "role") ?? "").includes("combobox") ||
+        owner.localName === "input"
+    )
+  );
+};
+
+const namedElsewhere = (el: Element, role: string): boolean => {
+  if (role === "listbox" || role === "tree" || role === "grid") {
+    return popupOf(el);
+  }
+
+  if (role === "combobox" && !(el instanceof HTMLInputElement)) {
+    return Boolean(el.querySelector('input, textarea, [role~="textbox"]'));
+  }
+
+  return false;
 };
 
 const skipped = (el: Element): boolean =>
@@ -122,20 +178,20 @@ const skipped = (el: Element): boolean =>
   inPresentationalChildren(el) ||
   Boolean(closestUp(el, "select, datalist"));
 
+const filled = (el: Element, attribute: string): boolean =>
+  Boolean(attrOf(el, attribute)?.trim());
+
 const frameIsNamed = (el: Element): boolean => {
   const rect = el.getBoundingClientRect();
 
   return (
     rect.width <= 1 ||
     rect.height <= 1 ||
-    hasAttrOf(el, "title") ||
-    hasAttrOf(el, "aria-label") ||
+    filled(el, "title") ||
+    filled(el, "aria-label") ||
     hasAttrOf(el, "aria-labelledby")
   );
 };
-
-const filled = (el: Element, attribute: string): boolean =>
-  Boolean(attrOf(el, attribute)?.trim());
 
 const isParent = (node: Node): node is Node & ParentNode =>
   "querySelectorAll" in node;
@@ -187,7 +243,7 @@ const areaNamed = (area: Element, areas: readonly Element[]): boolean => {
   );
 };
 
-const imageMapCheck = (img: Element): Finding | null => {
+const imageMapCheck = (img: Element): Finding[] | null => {
   const map = mapOf(img);
 
   if (
@@ -208,35 +264,34 @@ const imageMapCheck = (img: Element): Finding | null => {
   }
 
   const areas = [...map.querySelectorAll("area[href]")];
-  const unnamed = areas.filter(
-    (area) => !isAriaHidden(area) && !areaNamed(area, areas)
-  );
-  const [first] = unnamed;
+  const findings: Finding[] = [];
 
-  if (first === undefined) {
-    return null;
+  for (const [index, area] of areas.entries()) {
+    if (!isAriaHidden(area) && !areaNamed(area, areas)) {
+      findings.push({
+        data: {
+          area: describe(area),
+          attribute: `area ${index + 1} of ${areas.length}`,
+          href: attrOf(area, "href") ?? "",
+          role: "image map area",
+        },
+        rule: "name",
+        tier: "certain",
+      });
+    }
   }
 
-  return {
-    data: {
-      area: describe(first),
-      areas: unnamed.length,
-      href: attrOf(first, "href") ?? "",
-      role: "image map area",
-    },
-    rule: "name",
-    tier: "certain",
-  };
+  return findings.length === 0 ? null : findings;
 };
 
-const check = (el: Element): Finding | null => {
+const check = (el: Element): Finding | Finding[] | null => {
   if (el.localName === "img" && hasAttrOf(el, "usemap")) {
     return imageMapCheck(el);
   }
 
   const role = roleToCheck(el);
 
-  if (role === null) {
+  if (role === null || namedElsewhere(el, role)) {
     return null;
   }
 
@@ -256,6 +311,12 @@ const check = (el: Element): Finding | null => {
     return null;
   }
 
+  const { name, unsure } = accessibleName(el);
+
+  if (name !== "") {
+    return null;
+  }
+
   if (isInvisible(el)) {
     if (OPTIONAL_ROLES.has(role)) {
       return null;
@@ -267,12 +328,6 @@ const check = (el: Element): Finding | null => {
       rule: "name",
       tier: "review",
     };
-  }
-
-  const { name, unsure } = accessibleName(el);
-
-  if (name !== "") {
-    return null;
   }
 
   if (unsure) {
@@ -308,17 +363,8 @@ const check = (el: Element): Finding | null => {
   return { data: { role }, rule: "name", tier: "certain" };
 };
 
-const areaCount = (issue: Issue): number => Number(issue.data?.areas ?? 0);
-
-const headline = (issue: Issue): string => {
-  const count = areaCount(issue);
-
-  if (count > 1) {
-    return `${count} image map areas have no accessible name`;
-  }
-
-  return `${issue.data?.role} has no accessible name`;
-};
+const headline = (issue: Issue): string =>
+  `${issue.data?.role} has no accessible name`;
 
 const value = (): string => "no name";
 
@@ -339,7 +385,7 @@ const fix = (issue: Issue): Fix => {
   if (role === "image map area") {
     return {
       code: 'alt="…"',
-      text: "describe where each area leads in its alt",
+      text: "describe where the area leads in its alt",
     };
   }
 
@@ -353,7 +399,7 @@ const evidence = (issue: Issue): Evidence => {
       pairs: [
         ["area", String(issue.data.area)],
         ["href", String(issue.data.href)],
-        ["unnamed", String(areaCount(issue))],
+        ["which", String(issue.data.attribute)],
         ["image", describe(issue.el)],
       ],
     };
@@ -381,6 +427,8 @@ const name: Rule = {
     label: "name",
     level: "a",
     shadow: true,
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "interactive element has no accessible name",
     wcag: "4.1.2",
   },

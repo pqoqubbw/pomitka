@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+  <title>Tentative: HTML-AAM Contextual-Specific Role Verification Tests</title>
+  <script>var AriaUtils = new Proxy({}, { get: function () { return function () {}; } }); function promise_test() {} function test() {} function setup() {}</script>
+          </head>
+<body>
+
+<!--
+  New sectionheader and sectionfooter roles.
+  See https://github.com/w3c/aria/pull/1931
+-->
+<nav>
+  <footer data-testname="el-footer" aria-label="x" data-expectedrole="sectionfooter" class="ex">x</footer>
+</nav>
+<main>
+  <footer data-testname="el-footer-ancestormain" data-expectedrole="sectionfooter" class="ex">x</footer>
+</main>
+<nav>
+  <header data-testname="el-header" aria-label="x" data-expectedrole="sectionheader" class="ex">x</header>
+</nav>
+<main>
+  <header data-testname="el-header-ancestormain" data-expectedrole="sectionheader" class="ex">x</header>
+</main>
+
+<script>
+AriaUtils.verifyRolesBySelector(".ex");
+</script>
+
+</body>
+</html>

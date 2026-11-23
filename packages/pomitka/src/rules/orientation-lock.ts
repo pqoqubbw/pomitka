@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
-import { describe } from "../core/dom";
+import { describe, isRendered } from "../core/dom";
 import { matchesOf } from "../core/el";
+import { nestedSelector } from "../core/focus-rules";
 import type {
   Evidence,
   Finding,
@@ -50,6 +51,10 @@ const FUNCTION = /(?<name>[a-z-]+[a-z0-9]*)\((?<args>[^()]*)\)/giu;
 const TRANSLATE = /^translate(?:x|y|z|3d)?$/iu;
 
 const ORIENTATION = /orientation/iu;
+
+const ASPECT_RATIO = /aspect-ratio/iu;
+
+const LANDSCAPE = /landscape|min-(?:device-)?aspect-ratio|aspect-ratio\s*>/iu;
 
 const PSEUDO_ELEMENT =
   /::?(?:before|after|marker|placeholder|selection|backdrop|first-line|first-letter)\b|::[\w-]+/iu;
@@ -106,39 +111,6 @@ const parseRotate = (raw: string): number | null => {
   return null;
 };
 
-const parseTransform = (raw: string): number | null => {
-  const value = raw.trim().toLowerCase();
-
-  if (value === "" || value === "none") {
-    return 0;
-  }
-
-  if (value.replaceAll(FUNCTION, "").trim() !== "") {
-    return null;
-  }
-
-  let total = 0;
-
-  for (const match of value.matchAll(FUNCTION)) {
-    const name = match.groups?.name ?? "";
-    const args = (match.groups?.args ?? "").split(",").map((arg) => arg.trim());
-
-    if (name === "rotate" || name === "rotatez") {
-      const angle = parseAngle(args[0] ?? "");
-
-      if (angle === null || args.length !== 1) {
-        return null;
-      }
-
-      total += angle;
-    } else if (!TRANSLATE.test(name)) {
-      return null;
-    }
-  }
-
-  return total;
-};
-
 const matrixAngle = (raw: string): number | null => {
   if (raw === "none") {
     return 0;
@@ -164,6 +136,47 @@ const matrixAngle = (raw: string): number | null => {
   return (Math.atan2(b, a) * HALF_TURN) / Math.PI;
 };
 
+const parseTransform = (raw: string): number | null => {
+  const value = raw.trim().toLowerCase();
+
+  if (value === "" || value === "none") {
+    return 0;
+  }
+
+  if (value.replaceAll(FUNCTION, "").trim() !== "") {
+    return null;
+  }
+
+  let total = 0;
+
+  for (const match of value.matchAll(FUNCTION)) {
+    const name = match.groups?.name ?? "";
+    const args = (match.groups?.args ?? "").split(",").map((arg) => arg.trim());
+
+    if (name === "matrix" || name === "matrix3d") {
+      const angle = matrixAngle(match[0]);
+
+      if (angle === null) {
+        return null;
+      }
+
+      total += angle;
+    } else if (name === "rotate" || name === "rotatez") {
+      const angle = parseAngle(args[0] ?? "");
+
+      if (angle === null || args.length !== 1) {
+        return null;
+      }
+
+      total += angle;
+    } else if (!TRANSLATE.test(name)) {
+      return null;
+    }
+  }
+
+  return total;
+};
+
 const turn = (angle: number): number =>
   ((angle % FULL_TURN) + FULL_TURN) % FULL_TURN;
 
@@ -175,16 +188,6 @@ const declaredAngle = (declared: Declared): number | null => {
   const rotate = parseRotate(declared.rotate);
 
   return transform === null || rotate === null ? null : transform + rotate;
-};
-
-const nested = (selector: string, parent: string | null): string => {
-  if (parent === null) {
-    return selector;
-  }
-
-  return selector.includes("&")
-    ? selector.replaceAll("&", `:is(${parent})`)
-    : `:is(${parent}) ${selector}`;
 };
 
 const rulesOf = (sheet: CSSStyleSheet): CSSRuleList | null => {
@@ -205,7 +208,10 @@ const withMedia = (context: Context, media: string, win: Window): Context => {
   return {
     ...context,
     active: context.active && win.matchMedia(media).matches,
-    orientation: ORIENTATION.test(media) ? media : context.orientation,
+    orientation:
+      ORIENTATION.test(media) || ASPECT_RATIO.test(media)
+        ? media
+        : context.orientation,
   };
 };
 
@@ -252,7 +258,7 @@ const walk = (
         walk(inner, withMedia(context, rule.media.mediaText, win), found, win);
       }
     } else if (rule instanceof CSSStyleRule) {
-      const selector = nested(rule.selectorText, context.parent);
+      const selector = nestedSelector(rule.selectorText, context.parent);
 
       collectStyle(selector, rule.style, context, found);
 
@@ -380,7 +386,7 @@ const covers = (el: Element, doc: Document, win: Window): boolean => {
 };
 
 const orientationOf = (media: string): string =>
-  /landscape/iu.test(media) ? "landscape" : "portrait";
+  LANDSCAPE.test(media) ? "landscape" : "portrait";
 
 const computedAngle = (el: Element, win: Window): number | null => {
   const style = win.getComputedStyle(el);
@@ -418,19 +424,17 @@ const judgeActive = (
     return finding(el, hit, "review", "the rotation could not be read");
   }
 
-  if (!quarter(angle)) {
-    return null;
-  }
-
   const other = otherAngle(el, others);
 
   if (other === null) {
-    return finding(
-      el,
-      hit,
-      "review",
-      "other rules also rotate it, so the other orientation is unclear"
-    );
+    return quarter(angle)
+      ? finding(
+          el,
+          hit,
+          "review",
+          "other rules also rotate it, so the other orientation is unclear"
+        )
+      : null;
   }
 
   if (!quarter(angle - other)) {
@@ -441,9 +445,18 @@ const judgeActive = (
     return finding(el, hit, "review", "an animation may be rotating it");
   }
 
-  return covers(el, ctx.doc, ctx.win)
+  if (!covers(el, ctx.doc, ctx.win)) {
+    return finding(el, hit, "review", "only a small part of the page turns");
+  }
+
+  return ORIENTATION.test(hit.media)
     ? finding(el, hit, "certain")
-    : finding(el, hit, "review", "only a small part of the page turns");
+    : finding(
+        el,
+        hit,
+        "review",
+        "the media query tests the aspect ratio, check that it follows the orientation"
+      );
 };
 
 const judgeInactive = (
@@ -480,7 +493,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
     const inactive = hits.filter((other) => !other.active && other !== hit);
 
     for (const el of matching(doc, hit.selector).filter(
-      (node) => root.contains(node) || node.contains(root)
+      (node) => (root.contains(node) || node.contains(root)) && isRendered(node)
     )) {
       const own = inline(el);
       const others = [...outside, ...(own === null ? [] : [own])];
@@ -548,6 +561,8 @@ const orientationLock: Rule = {
     id: "orientation-lock",
     label: "orientation",
     level: "aa",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "content is locked to one orientation",
     wcag: "1.3.4",
   },

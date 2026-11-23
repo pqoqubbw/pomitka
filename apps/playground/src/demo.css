@@ -498,3 +498,13 @@ h2 {
   width: 14px;
   height: 14px;
 }
+
+.fresh {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px 24px 120px;
+}
+
+.plain-table td {
+  padding: 6px 16px 6px 0;
+}

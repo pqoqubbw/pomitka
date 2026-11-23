@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { focusObscured } from "../src/rules/focus-obscured";
 import { focusVisible } from "../src/rules/focus-visible";
 import type { Target } from "../src/types";
 import type { Engine } from "../src/watch/engine";
-import { audit, pressTab } from "./helpers";
+import { audit, parkPointer, pressTab } from "./helpers";
 
 const HEADER =
   '<header style="position: fixed; top: 0; left: 0; right: 0; height: 120px; background: rgb(255 255 255); z-index: 10"></header>';
@@ -58,7 +59,7 @@ describe("live focus checks", () => {
 
   it("flags focus that changes nothing when nothing else reacts", async () => {
     addStyle(
-      "#styled:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(0 0 255); } #plain:focus { outline: none; }"
+      "#styled { appearance: none; } #styled:focus-visible { outline: none; box-shadow: 0 0 0 3px rgb(0 0 255); } #plain:focus { outline: none; }"
     );
 
     const current = await run(
@@ -66,11 +67,13 @@ describe("live focus checks", () => {
        <button id="native">native</button>
        <button id="plain">plain</button>
        <button id="styled">styled</button>
-       <button id="last">last</button>`,
+       <button id="last">last</button>
+       <div><input id="field" aria-label="field" style="outline: none"></div>
+       <div><button id="tail">tail</button></div>`,
       "aa"
     );
 
-    await tabThrough(5);
+    await tabThrough(7);
 
     await expect
       .poll(() => findings(current), POLL)
@@ -199,6 +202,57 @@ describe("live focus checks", () => {
     await expect
       .poll(() => findings(atAaa), POLL)
       .toStrictEqual(["half:focus-obscured:certain"]);
+  });
+
+  it("leaves a hovered element alone when hover and focus share a style", async () => {
+    addStyle(
+      "#both { outline: none; } #both:hover, #both:focus-visible { background: rgb(0 0 255); }"
+    );
+
+    const current = await run(
+      '<div><button id="both">both</button></div><div><button id="next">next</button></div>',
+      "aa"
+    );
+
+    try {
+      await tabThrough(1);
+
+      await userEvent.hover(
+        document.querySelector<HTMLElement>("#both") ?? document.body
+      );
+
+      await tabThrough(1);
+
+      expect(findings(current)).toStrictEqual([]);
+    } finally {
+      await parkPointer();
+    }
+  });
+
+  it("flags focus scrolled under a sticky header", async () => {
+    const current = await run(
+      `<header style="position: sticky; top: 0; height: 120px; background: rgb(255 255 255); z-index: 10"></header><div style="height: 1000px"></div><button id="under" style="display: block">under</button><div style="height: 2000px"></div>`,
+      "aa"
+    );
+    const under = document.querySelector<HTMLElement>("#under");
+
+    scrollTo(0, (under?.offsetTop ?? 0) - 30);
+    await tabThrough(1);
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["under:focus-obscured:certain"]);
+  });
+
+  it("ignores a zero-size element and a header faded to nothing", async () => {
+    const current = await run(
+      `${HEADER}<div style="position: fixed; top: 180px; left: 0; right: 0; height: 100px; background: rgb(255 255 255); opacity: 0; z-index: 20"></div><button id="zero" style="position: absolute; top: 40px; left: 40px; width: 0; height: 0; padding: 0; border: 0; overflow: hidden"></button><button id="faded" style="position: absolute; top: 200px; left: 40px">faded</button>`,
+      "aa"
+    );
+
+    await tabThrough(2);
+
+    expect(findings(current)).toStrictEqual([]);
   });
 
   it("ignores a header that does not paint", async () => {

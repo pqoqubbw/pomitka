@@ -130,6 +130,8 @@ const invalidMessage: Rule = {
     label: "error message",
     level: "a",
     local: true,
+    source: "WCAG 2.2",
+    tier: "review",
     title: "invalid field without an error message",
     wcag: "3.3.1",
   },
