@@ -1,0 +1,22 @@
+{
+  "name": "site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 4530",
+    "build": "next build",
+    "start": "next start --port 4530",
+    "type": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "typescript": "catalog:"
+  }
+}
