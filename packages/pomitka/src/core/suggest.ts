@@ -5,10 +5,13 @@ import {
   parseColor,
   toHex,
   toOklch,
+  toP3,
 } from "./color";
 import type { Rgba } from "./color";
 
 type Suggestion = { css: string; hex: string; ratio: number };
+
+type Space = "hex" | "oklch" | "p3";
 
 const MARGIN = 0.05;
 const STEPS = 24;
@@ -16,6 +19,41 @@ const CHROMA_STEPS = 12;
 const CHROMA_DECAY = 0.85;
 const CHROMA_FLOOR = 0.001;
 const RATIO_PRECISION = 100;
+const BYTE = 255;
+const P3 = /^color\(\s*display-p3\b/iu;
+const OK_FAMILY = /^(?:oklch|oklab|lab|lch|color)\(/iu;
+
+const spaceOf = (authored: string): Space => {
+  const value = authored.trim();
+
+  if (P3.test(value)) {
+    return "p3";
+  }
+
+  return OK_FAMILY.test(value) ? "oklch" : "hex";
+};
+
+const quantized = (color: Rgba): Rgba => ({
+  a: 1,
+  b: Math.round(Math.min(1, Math.max(0, color.b)) * BYTE) / BYTE,
+  g: Math.round(Math.min(1, Math.max(0, color.g)) * BYTE) / BYTE,
+  r: Math.round(Math.min(1, Math.max(0, color.r)) * BYTE) / BYTE,
+});
+
+const write = (
+  space: Space,
+  best: { l: number; c: number },
+  hue: number,
+  rgba: Rgba
+): string => {
+  if (space === "hex") {
+    return toHex(rgba);
+  }
+
+  return space === "p3"
+    ? toP3(rgba)
+    : `oklch(${(best.l * PERCENT).toFixed(1)}% ${best.c.toFixed(3)} ${Math.round(hue)})`;
+};
 
 const passesAt = (
   lightness: number,
@@ -70,7 +108,8 @@ const searchLightness = (
 const suggestColor = (
   fgCss: string,
   bgCss: string,
-  need: number
+  need: number,
+  space: Space = "oklch"
 ): Suggestion | null => {
   const fg = parseColor(fgCss);
   const bg = parseColor(bgCss);
@@ -98,14 +137,21 @@ const suggestColor = (
   }
 
   const color = fromOklch(best.l, best.c, h).rgba;
+  const css = write(space, best, h, color);
+  const shown =
+    space === "hex" ? quantized(color) : (parseColor(css)?.rgba ?? color);
+  const ratio = contrastRatio(shown, bg.rgba);
+
+  if (ratio < need) {
+    return null;
+  }
 
   return {
-    css: `oklch(${(best.l * PERCENT).toFixed(1)}% ${best.c.toFixed(3)} ${Math.round(h)})`,
-    hex: toHex(color),
-    ratio:
-      Math.floor(contrastRatio(color, bg.rgba) * RATIO_PRECISION) /
-      RATIO_PRECISION,
+    css,
+    hex: toHex(shown),
+    ratio: Math.floor(ratio * RATIO_PRECISION) / RATIO_PRECISION,
   };
 };
 
-export { suggestColor };
+export type { Space };
+export { spaceOf, suggestColor };

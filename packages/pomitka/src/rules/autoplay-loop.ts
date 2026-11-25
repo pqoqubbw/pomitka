@@ -25,7 +25,7 @@ const check = (el: Element): Finding | null => {
   return {
     data: { tag: el.localName },
     reason:
-      "it starts on its own, loops forever and is not muted, so any sound it has plays with no way to stop it. browsers often block it, which hides the problem while you test",
+      "it autoplays in a loop without muted, and browsers that block it hide the problem in testing",
     rule: RULE_ID,
     tier: "review",
   };
@@ -56,6 +56,7 @@ const autoplayLoop: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Autoplay?",
     family: "media",
     gate: { tags: ["video"] },
     help: "sound that starts on its own and keeps playing covers the screen reader unless people can pause or mute it.",

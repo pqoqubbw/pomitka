@@ -1,0 +1,123 @@
+import type { Hiding } from "../report/guard";
+import { countsOf } from "../report/json";
+import type { IssueJson, Report } from "../report/json";
+import type { Scheme, Schemes } from "./args";
+import type { CdpClient } from "./cdp";
+import { auditAll } from "./run";
+import type { AuditOptions, Phase, Run } from "./run";
+
+type SchemeIssue = IssueJson & { onlyIn?: Scheme };
+
+type SchemeReport = Report & { schemes?: Scheme[] };
+
+const BOTH: Scheme[] = ["light", "dark"];
+
+const onlyInOf = (issue: SchemeIssue): Scheme | null => issue.onlyIn ?? null;
+
+const schemesOf = (report: Report | undefined): Schemes | undefined => {
+  if (report === undefined) {
+    return undefined;
+  }
+
+  const value: unknown = Reflect.get(report, "schemes");
+
+  return Array.isArray(value) &&
+    value.includes("light") &&
+    value.includes("dark")
+    ? "both"
+    : report.colorScheme;
+};
+
+const schemeText = (scheme: Schemes): string =>
+  scheme === "both" ? " in light and dark" : "";
+
+const mergeReports = (light: Report, dark: Report): SchemeReport => {
+  const darks = new Map(dark.issues.map((issue) => [issue.id, issue]));
+  const lights = new Set(light.issues.map((issue) => issue.id));
+  const issues: SchemeIssue[] = [
+    ...light.issues.map((issue): SchemeIssue => {
+      const other = darks.get(issue.id);
+
+      if (other === undefined) {
+        return { ...issue, onlyIn: "light" };
+      }
+
+      return other.tier === "certain" && issue.tier !== "certain"
+        ? other
+        : issue;
+    }),
+    ...dark.issues
+      .filter((issue) => !lights.has(issue.id))
+      .map((issue): SchemeIssue => ({ ...issue, onlyIn: "dark" })),
+  ];
+
+  return {
+    ...light,
+    counts: countsOf(issues),
+    issues,
+    schemes: BOTH,
+    unchecked: Math.max(light.unchecked, dark.unchecked),
+  };
+};
+
+const mergeHidden = (
+  light: readonly Hiding[] | undefined,
+  dark: readonly Hiding[] | undefined
+): Hiding[] => [
+  ...new Map(
+    [...(light ?? []), ...(dark ?? [])].map((hiding) => [hiding.id, hiding])
+  ).values(),
+];
+
+const mergeRuns = (light: readonly Run[], dark: readonly Run[]): Run[] =>
+  light.map((run, index) => {
+    const other = dark[index];
+
+    if (run.error !== undefined || other === undefined) {
+      return run;
+    }
+
+    if (other.error !== undefined) {
+      return other;
+    }
+
+    return {
+      complete: run.complete && other.complete,
+      hidden: mergeHidden(run.hidden, other.hidden),
+      report: mergeReports(run.report, other.report),
+      seconds: Math.max(run.seconds, other.seconds),
+      url: run.url,
+    };
+  });
+
+const auditSchemes = async (
+  cdp: CdpClient,
+  urls: readonly string[],
+  options: Omit<AuditOptions, "scheme">,
+  scheme: Schemes
+): Promise<Run[]> => {
+  if (scheme !== "both") {
+    return await auditAll(cdp, urls, { ...options, scheme });
+  }
+
+  const light = await auditAll(cdp, urls, { ...options, scheme: "light" });
+  const { phase } = options;
+  const dark = await auditAll(cdp, urls, {
+    ...options,
+    scheme: "dark",
+    ...(phase === undefined
+      ? {}
+      : {
+          phase: (step: Phase, url: string) => {
+            if (step !== "loading") {
+              phase(step, url);
+            }
+          },
+        }),
+  });
+
+  return mergeRuns(light, dark);
+};
+
+export type { SchemeIssue, SchemeReport };
+export { auditSchemes, mergeRuns, onlyInOf, schemeText, schemesOf };

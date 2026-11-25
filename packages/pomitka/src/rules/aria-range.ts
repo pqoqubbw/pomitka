@@ -25,7 +25,7 @@ const finding = (problem: string, detail: string, reason?: string): Finding =>
     ? { data: { detail, problem }, rule: RULE_ID, tier: "certain" }
     : { data: { detail, problem }, reason, rule: RULE_ID, tier: "review" };
 
-const SHOULD = "wai-aria asks for this but browsers clamp the value";
+const SHOULD = "WAI-ARIA asks for this, but browsers clamp the value";
 
 const indexFindings = (el: Element): Finding[] => {
   const out: Finding[] = [];
@@ -105,7 +105,7 @@ const HEADLINES: Record<string, string> = {
 const headline = (issue: Issue): string =>
   HEADLINES[String(issue.data?.problem)] ?? "aria value is out of range";
 
-const value = (issue: Issue): string => String(issue.data?.detail);
+const value = (): string => "out of range";
 
 const fix = (): Fix => ({
   text: "keep positions, levels and values inside the range the attributes describe",
@@ -125,6 +125,7 @@ const ariaRange: Rule = {
   fix,
   headline,
   meta: {
+    ask: "ARIA range?",
     family: "aria",
     gate: { attributes: true },
     help: "assistive tech reads positions, levels and values from these attributes, so impossible numbers mislead.",

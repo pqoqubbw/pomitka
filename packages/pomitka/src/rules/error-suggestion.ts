@@ -129,19 +129,19 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   return {
     data: { constraint, message, where: describe(el) },
     reason:
-      "the field expects a known format, but the error only says it is wrong, not what to enter",
+      "the field expects a known format, but the error doesn't say what it is",
     rule: RULE_ID,
     tier: "review",
   };
 };
 
 const headline = (issue: Issue): string =>
-  `error “${String(issue.data?.message)}” does not say what to enter`;
+  `error "${String(issue.data?.message)}" does not say what to enter`;
 
 const value = (issue: Issue): string => `“${String(issue.data?.message)}”`;
 
 const fix = (): Fix => ({
-  code: '<p id="date-error">enter the date as dd/mm/yyyy, for example 21/11/2026</p>',
+  code: '<p id="date-error">Enter the date as dd/mm/yyyy, for example 21/11/2026</p>',
   text: "say what the field expects, with an example when the format is not obvious",
 });
 
@@ -160,6 +160,7 @@ const errorSuggestion: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Suggestion?",
     family: "forms",
     gate: { attrs: ["aria-invalid", "aria-describedby", "aria-errormessage"] },
     help: "when the page knows what a field expects, the error should say it, so people can fix the entry instead of guessing.",
@@ -169,7 +170,7 @@ const errorSuggestion: Rule = {
     local: true,
     source: "WCAG 2.2",
     tier: "review",
-    title: "error message gives no suggestion",
+    title: "error message doesn't suggest a fix",
     wcag: "3.3.3",
   },
   scope: "element",

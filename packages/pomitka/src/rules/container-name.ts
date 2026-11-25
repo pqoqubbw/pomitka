@@ -106,7 +106,7 @@ const fix = (issue: Issue): Fix =>
       }
     : {
         code: 'aria-labelledby="heading-id"',
-        text: "point it at its visible heading, or give it an aria-label",
+        text: "point aria-labelledby at its visible heading, or add an aria-label",
       };
 
 const evidence = (issue: Issue): Evidence => ({
@@ -123,6 +123,7 @@ const containerName: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Name?",
     family: "names",
     gate: { attrs: ["role"] },
     help: "screen readers list regions and forms by name, and announce a container's name when focus enters it. wai-aria 1.2 requires a name on every region and form role.",
@@ -131,7 +132,7 @@ const containerName: Rule = {
     level: "a",
     source: "WAI-ARIA 1.2",
     tier: "certain",
-    title: "region, form or widget container has no accessible name",
+    title: "region, form or widget has no accessible name",
     wcag: "4.1.2",
   },
   scope: "element",

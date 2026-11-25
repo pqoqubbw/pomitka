@@ -146,7 +146,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       reason:
         cause === "change"
           ? "fine only if the page says beforehand that changing this field does it"
-          : "a change of focus, route or a modal on focus alone disorients keyboard users",
+          : "moving focus, opening a dialog or changing the route on focus loses keyboard users' place",
       rule: RULE_ID,
       tier: "review",
       wcag: cause === "change" ? "3.2.2" : "3.2.1",
@@ -216,7 +216,7 @@ const fix = (issue: Issue): Fix =>
         text: "let people pick a value first and then confirm with a button, or say next to the field what changing it will do",
       }
     : {
-        text: "do nothing but show focus when an element receives it. open dialogs, move focus or change the route only when the user presses a key or clicks",
+        text: "open dialogs, move focus or change the route only on a key press or click",
       };
 
 const evidence = (issue: Issue): Evidence => ({
@@ -235,6 +235,7 @@ const contextChange: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Context change?",
     family: "focus",
     help: "receiving focus or changing a field must not move focus, open a modal dialog or switch the route by itself. people lose their place when the context shifts without a clear action.",
     id: RULE_ID,

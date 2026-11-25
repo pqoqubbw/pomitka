@@ -461,21 +461,24 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
     },
     node: el,
     reason:
-      "the field has no visible label, so its edge is what shows it is a field",
+      "the field has no visible label, so only its edge shows where it is",
     rule: RULE_ID,
     tier: "review",
   }));
 };
 
-const headline = (issue: Issue): string =>
-  Number(issue.data?.others) > 0
-    ? `field edge is hard to see, ${issue.data?.others} more like it`
-    : "field edge is hard to see";
+const headline = (issue: Issue): string => {
+  const base = `field edge contrast ${issue.data?.ratio}:1, needs 3:1`;
+
+  return Number(issue.data?.others) > 0
+    ? `${base}, ${issue.data?.others} more like it`
+    : base;
+};
 
 const value = (issue: Issue): string => `${issue.data?.ratio}:1`;
 
 const fix = (): Fix => ({
-  text: "give the field a border or fill with at least 3:1 against the background, or add a visible label",
+  text: "give the field a border or fill of at least 3:1 against the background, or add a visible label",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -494,6 +497,7 @@ const fieldBoundary: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Field edge?",
     family: "contrast",
     help: "when nothing else marks a text field, its border or fill needs 3:1 contrast with the background so people can find it.",
     id: RULE_ID,
@@ -501,7 +505,7 @@ const fieldBoundary: Rule = {
     level: "aa",
     source: "WCAG 2.2",
     tier: "review",
-    title: "text field edge has low contrast",
+    title: "field edge contrast is too low",
     wcag: "1.4.11",
   },
   scope: "page",

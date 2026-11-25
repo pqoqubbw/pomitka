@@ -58,7 +58,7 @@ const check = (el: Element): Finding | null => {
       src: el.currentSrc === "" ? (attrOf(el, "src") ?? "") : el.currentSrc,
       where: describe(el),
     },
-    reason: "no captions or subtitles track, check for burned-in captions",
+    reason: "no captions track, but captions may be burned into the picture",
     rule: RULE_ID,
     tier: "review",
   };
@@ -88,6 +88,7 @@ const videoCaptions: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Captions?",
     family: "media",
     gate: { tags: ["video"] },
     help: "people who cannot hear the sound need captions for speech and important sounds in a video.",
@@ -98,7 +99,7 @@ const videoCaptions: Rule = {
     local: true,
     source: "WCAG 2.2",
     tier: "review",
-    title: "video without captions",
+    title: "video has no captions",
     wcag: "1.2.2",
   },
   scope: "element",

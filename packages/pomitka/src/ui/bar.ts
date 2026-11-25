@@ -1,9 +1,20 @@
 import { h } from "./dom";
 import { iconOf } from "./icons";
-import { BAR_EASE as EASE } from "./metrics";
-import { moving } from "./motion";
+import {
+  BASE,
+  CHIP_SCALE,
+  EASE,
+  FAST,
+  GROW,
+  LAYOUT,
+  QUICK,
+  ROLL_BLUR,
+  ROLL_EM,
+  SHRINK,
+} from "./metrics";
+import { calm, fades } from "./motion";
 
-type BarTier = "certain" | "review" | "off";
+type BarTier = "certain" | "review" | "improve" | "off";
 
 type BarState = {
   tier: BarTier | null;
@@ -19,19 +30,30 @@ type Bar = {
   destroy: () => void;
 };
 
-const QUICK_MS = 150;
-const ROLL_MS = 300;
-const SLOT_MS = 250;
-const EXIT_SLOT_MS = 200;
 const GEAR_PX = 28;
-const BUMP_MS = 150;
-const SHOWN = { filter: "blur(0px)", opacity: 1, transform: "translateY(0)" };
-const ABOVE = {
-  filter: "blur(2px)",
-  opacity: 0,
-  transform: "translateY(-12px)",
+
+type Pose = { opacity: number; scale: number };
+
+const offset = (up: boolean, ahead: boolean): string =>
+  `translateY(${(up === ahead ? 1 : -1) * ROLL_EM}em)`;
+
+const away = (travel: string | null): Keyframe =>
+  travel === null
+    ? { opacity: 0 }
+    : { filter: `blur(${ROLL_BLUR}px)`, opacity: 0, transform: travel };
+
+const landed = (travel: boolean): Keyframe =>
+  travel
+    ? { filter: "blur(0px)", opacity: 1, transform: "translateY(0)" }
+    : { opacity: 1 };
+
+const poseOf = (node: Element): Pose => {
+  const style = getComputedStyle(node);
+  const matrix =
+    style.transform === "none" ? null : new DOMMatrixReadOnly(style.transform);
+
+  return { opacity: Number(style.opacity), scale: matrix?.a ?? 1 };
 };
-const BELOW = { filter: "blur(2px)", opacity: 0, transform: "translateY(8px)" };
 
 const numberOf = (text: string): number =>
   Math.trunc(Number(text.replaceAll(/\D/gu, ""))) || 0;
@@ -75,15 +97,26 @@ const createBar = (): Bar => {
     iconOf("gear", 14)
   );
   const node = h("div", { class: "bar" }, gear);
-  let shown = "";
+  let shownText = "";
   let changedAt = 0;
-  let bumpTimer = 0;
+  let tierTimer = 0;
   let slotMotion: Animation | null = null;
   let chipMotion: Animation | null = null;
+
+  let fadeMotion: Animation | null = null;
+  let placed = Number.NaN;
 
   const stopChip = (): void => {
     chipMotion?.cancel();
     chipMotion = null;
+    fadeMotion?.cancel();
+    fadeMotion = null;
+  };
+
+  const stopSlot = (): void => {
+    slotMotion?.cancel();
+    slotMotion = null;
+    delete slot.dataset.moving;
   };
 
   const cssWidth = (target: Element): number => {
@@ -99,9 +132,13 @@ const createBar = (): Bar => {
   };
 
   const place = (text: string, animate: boolean): void => {
-    const width = `${widthOf(text)}px`;
+    const next = widthOf(text);
+    const width = `${next}px`;
+    const before = placed;
 
-    if (animate) {
+    placed = next;
+
+    if (animate && !(Math.abs(next - before) < 1)) {
       digits.style.width = width;
 
       return;
@@ -113,7 +150,9 @@ const createBar = (): Bar => {
     digits.style.transition = "";
   };
 
-  const roll = (text: string): void => {
+  const roll = (text: string, up: boolean): void => {
+    const travel = !calm();
+
     for (const child of digits.querySelectorAll("[data-leaving]")) {
       if (child.getAnimations().every((a) => a.playState !== "running")) {
         child.remove();
@@ -127,8 +166,8 @@ const createBar = (): Bar => {
         child.setAttribute("aria-hidden", "true");
 
         child
-          .animate([ABOVE], {
-            duration: ROLL_MS,
+          .animate([away(travel ? offset(up, false) : null)], {
+            duration: FAST,
             easing: EASE,
             fill: "forwards",
           })
@@ -141,27 +180,22 @@ const createBar = (): Bar => {
     const coming = h("span", { class: "digit" }, text);
 
     digits.append(coming);
-    coming.animate([BELOW, SHOWN], { duration: ROLL_MS, easing: EASE });
-  };
 
-  const bump = (): void => {
-    clearTimeout(bumpTimer);
-    node.dataset.bump = "true";
-
-    bumpTimer = window.setTimeout(() => {
-      delete node.dataset.bump;
-    }, BUMP_MS);
+    coming.animate([away(travel ? offset(up, true) : null), landed(travel)], {
+      duration: travel ? BASE : FAST,
+      easing: EASE,
+    });
   };
 
   const setCount = (text: string, entering: boolean): void => {
     const now = performance.now();
-    const quick = now - changedAt < QUICK_MS;
-    const before = shown;
-    const live = !entering && before !== "" && moving(digits);
+    const quick = now - changedAt < QUICK;
+    const before = shownText;
+    const live = !entering && before !== "" && fades(digits);
 
     changedAt = now;
-    shown = text;
-    place(text, live);
+    shownText = text;
+    place(text, live && !calm());
 
     if (!live) {
       digits.replaceChildren(h("span", { class: "digit" }, text));
@@ -184,46 +218,57 @@ const createBar = (): Bar => {
       return;
     }
 
-    roll(text);
-
-    if (numberOf(text) > numberOf(before)) {
-      bump();
-    }
+    roll(text, numberOf(text) >= numberOf(before));
   };
 
-  const openSlot = (from: number): void => {
-    slotMotion?.cancel();
-    slotMotion = null;
-
+  const openSlot = (from: number, pose: Pose): void => {
+    stopSlot();
     stopChip();
 
-    if (!moving(slot)) {
+    if (!fades(slot)) {
       return;
     }
 
-    const target = slot.scrollWidth;
+    if (calm()) {
+      chipMotion = chip.animate([{ opacity: pose.opacity }, { opacity: 1 }], {
+        duration: FAST,
+        easing: EASE,
+      });
+
+      return;
+    }
+
+    const target = cssWidth(slot);
+
+    if (Math.abs(target - from) < 1) {
+      return;
+    }
 
     slot.dataset.moving = "";
 
     slotMotion = slot.animate(
       [{ width: `${from}px` }, { width: `${target}px` }],
-      { duration: SLOT_MS, easing: EASE }
+      { duration: GROW, easing: LAYOUT }
     );
 
-    const start = from / Math.max(1, target);
+    const scale = Math.max(CHIP_SCALE, pose.scale);
 
     chipMotion = chip.animate(
       [
-        { opacity: start, transform: `scale(${start})` },
+        { easing: EASE, opacity: pose.opacity, transform: `scale(${scale})` },
         { offset: 0.6, opacity: 1 },
         { opacity: 1, transform: "scale(1)" },
       ],
-      { duration: SLOT_MS, easing: EASE }
+      { duration: GROW }
     );
 
-    slotMotion.addEventListener("finish", () => {
-      delete slot.dataset.moving;
-      slotMotion = null;
+    const motion = slotMotion;
+
+    motion.addEventListener("finish", () => {
+      if (slotMotion === motion) {
+        delete slot.dataset.moving;
+        slotMotion = null;
+      }
     });
   };
 
@@ -232,47 +277,80 @@ const createBar = (): Bar => {
       return;
     }
 
-    if (!moving(slot)) {
+    if (!fades(slot)) {
       slot.remove();
 
       return;
     }
 
     const from = cssWidth(slot);
+    const pose = poseOf(chip);
 
-    slotMotion?.cancel();
-    slot.dataset.moving = "";
+    stopSlot();
     slot.dataset.closing = "";
-
-    slotMotion = slot.animate([{ width: `${from}px` }, { width: "0px" }], {
-      duration: EXIT_SLOT_MS,
-      easing: EASE,
-      fill: "forwards",
-    });
+    delete chip.dataset.pressed;
 
     stopChip();
 
-    chipMotion = chip.animate(
-      [
-        { opacity: 1, transform: "scale(1)" },
-        { offset: 0.4, opacity: 1 },
-        { opacity: 0, transform: "scale(0)" },
-      ],
-      { duration: EXIT_SLOT_MS, easing: EASE, fill: "forwards" }
-    );
+    if (calm()) {
+      chipMotion = chip.animate([{ opacity: pose.opacity }, { opacity: 0 }], {
+        duration: FAST,
+        easing: EASE,
+        fill: "forwards",
+      });
+    } else {
+      slot.dataset.moving = "";
 
-    slotMotion.addEventListener("finish", () => {
+      slotMotion = slot.animate([{ width: `${from}px` }, { width: "0px" }], {
+        duration: SHRINK,
+        easing: LAYOUT,
+        fill: "forwards",
+      });
+
+      chipMotion = chip.animate(
+        [
+          { transform: `scale(${pose.scale})` },
+          { transform: `scale(${CHIP_SCALE})` },
+        ],
+        { duration: SHRINK, easing: EASE, fill: "forwards" }
+      );
+
+      fadeMotion = chip.animate(
+        [
+          { opacity: pose.opacity },
+          { offset: 0.35, opacity: 0 },
+          { opacity: 0 },
+        ],
+        { duration: SHRINK, fill: "forwards" }
+      );
+    }
+
+    const ending = slotMotion ?? chipMotion;
+
+    ending.addEventListener("finish", () => {
       if (slot.dataset.closing !== undefined) {
         slot.remove();
 
         stopChip();
-
-        slotMotion?.cancel();
-        slotMotion = null;
-        delete slot.dataset.moving;
+        stopSlot();
         delete slot.dataset.closing;
       }
     });
+  };
+
+  const markTier = (tier: BarTier): void => {
+    const before = chip.dataset.tier;
+
+    if (before === undefined || before === tier) {
+      return;
+    }
+
+    clearTimeout(tierTimer);
+    chip.dataset.tierChanging = "";
+
+    tierTimer = window.setTimeout(() => {
+      delete chip.dataset.tierChanging;
+    }, BASE + FAST);
   };
 
   const update = (state: BarState): void => {
@@ -287,13 +365,12 @@ const createBar = (): Bar => {
     const reopening = slot.dataset.closing !== undefined;
     const entering = !slot.isConnected || reopening;
     const from = reopening ? cssWidth(slot) : 0;
+    const pose = reopening ? poseOf(chip) : { opacity: 0, scale: CHIP_SCALE };
 
     delete slot.dataset.closing;
 
     if (entering) {
-      slotMotion?.cancel();
-      slotMotion = null;
-
+      stopSlot();
       stopChip();
     }
 
@@ -301,22 +378,28 @@ const createBar = (): Bar => {
       node.prepend(slot);
     }
 
+    if (entering) {
+      delete chip.dataset.tierChanging;
+    } else {
+      markTier(state.tier);
+    }
+
     chip.dataset.tier = state.tier;
     chip.setAttribute("aria-label", state.label);
     chip.setAttribute("aria-expanded", String(state.list));
 
-    if (state.shown !== shown || entering) {
+    if (state.shown !== shownText || entering) {
       setCount(state.shown, entering && !reopening);
     }
 
     if (entering) {
-      openSlot(from);
+      openSlot(from, pose);
     }
   };
 
   const destroy = (): void => {
-    clearTimeout(bumpTimer);
-    slotMotion?.cancel();
+    clearTimeout(tierTimer);
+    stopSlot();
     stopChip();
     node.remove();
   };

@@ -6,7 +6,8 @@ const calm = (): boolean => {
   }
 };
 
-const moving = (node: Element): boolean =>
-  !calm() && typeof node.animate === "function";
+const fades = (node: Element): boolean => typeof node.animate === "function";
 
-export { calm, moving };
+const moving = (node: Element): boolean => !calm() && fades(node);
+
+export { calm, fades, moving };

@@ -39,8 +39,9 @@ const fix = (): Fix => ({
 const focusVisible: Rule = {
   fix,
   meta: {
+    ask: "Focus style?",
     family: "focus",
-    help: "keyboard users need to see which element has focus. add an outline, ring or other clear change on :focus-visible.",
+    help: "keyboard users can't see which element has focus",
     id: RULE_ID,
     input: true,
     label: "no focus style",

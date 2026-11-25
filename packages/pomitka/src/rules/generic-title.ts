@@ -43,7 +43,7 @@ const check = (el: Element): Finding | null => {
   return {
     data: { title: raw },
     reason:
-      "it reads like a template or tool default, so it does not say what this page is about",
+      "it reads like a template default and doesn't say what the page is about",
     rule: RULE_ID,
     tier: "review",
   };
@@ -73,6 +73,7 @@ const genericTitle: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Page title?",
     family: "page",
     help: "the title is the first thing screen reader users hear and the name of the tab, so a template default does not tell pages apart.",
     id: RULE_ID,

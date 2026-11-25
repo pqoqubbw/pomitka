@@ -63,7 +63,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 };
 
 const headline = (issue: Issue): string =>
-  `toolbar has no name, and the page has ${issue.data?.count} toolbars`;
+  `toolbar has no accessible name, the page has ${issue.data?.count}`;
 
 const value = (): string => "no name";
 
@@ -86,6 +86,7 @@ const toolbarName: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Name?",
     family: "names",
     help: "with more than one toolbar on the page, wai-aria 1.2 requires a name on each, so people can tell them apart.",
     id: RULE_ID,

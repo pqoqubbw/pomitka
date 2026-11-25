@@ -179,7 +179,7 @@ const check = (el: Element): Finding[] | null => {
 const headline = (issue: Issue): string =>
   `${issue.data?.aria} is not allowed with the native ${issue.data?.native}`;
 
-const value = (issue: Issue): string => String(issue.data?.aria);
+const value = (): string => "native conflict";
 
 const fix = (issue: Issue): Fix => ({
   text: `remove ${String(issue.data?.aria)}, the browser uses ${String(issue.data?.native)} instead`,
@@ -211,7 +211,7 @@ const ariaConflict: Rule = {
     shadow: true,
     source: "ARIA in HTML",
     tier: "certain",
-    title: "aria attribute repeats or overrides a native attribute",
+    title: "ARIA attribute conflicts with a native attribute",
     wcag: "4.1.2",
   },
   scope: "element",

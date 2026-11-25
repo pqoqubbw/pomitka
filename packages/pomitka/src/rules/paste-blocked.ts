@@ -258,10 +258,10 @@ const isSplit = (issue: Issue): boolean => issue.data?.split === "yes";
 const headline = (issue: Issue): string =>
   isSplit(issue)
     ? `pasting a code into ${issue.data?.element} fills only one box`
-    : `pasting into ${issue.data?.element} is blocked`;
+    : `paste is blocked in ${issue.data?.element}`;
 
 const value = (issue: Issue): string =>
-  isSplit(issue) ? "one box" : "no paste";
+  isSplit(issue) ? "one box" : "paste blocked";
 
 const fix = (issue: Issue): Fix =>
   isSplit(issue)
@@ -269,7 +269,7 @@ const fix = (issue: Issue): Fix =>
         text: 'when a code is pasted into the first box, spread its characters over all boxes, or use one input with autocomplete="one-time-code"',
       }
     : {
-        text: "let people paste into login fields, so password managers and copied codes work. remove the paste or beforeinput handler that blocks it",
+        text: "remove the paste or beforeinput handler that blocks pasting",
       };
 
 const evidence = (issue: Issue): Evidence => ({
@@ -288,6 +288,7 @@ const pasteBlocked: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Paste?",
     family: "forms",
     help: "logging in must not depend on remembering or retyping a password. blocking paste breaks password managers and copied codes.",
     id: RULE_ID,

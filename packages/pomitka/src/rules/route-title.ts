@@ -116,6 +116,7 @@ const routeTitle: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Page title?",
     family: "page",
     help: "every view of a single-page app needs its own title. when the route and the main heading change but the title does not, people cannot tell the pages apart in tabs, history and screen readers.",
     id: RULE_ID,
@@ -124,7 +125,7 @@ const routeTitle: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "title stays the same after a route change",
+    title: "page title stays the same after a route change",
     wcag: "2.4.2",
   },
   scope: "live",

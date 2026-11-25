@@ -16,7 +16,7 @@ const ROLES: ReadonlyMap<string, string> = new Map([
 const ATTRIBUTES: readonly string[] = ["aria-dropeffect", "aria-grabbed"];
 
 const REASON =
-  "aria in html asks checkers to warn about deprecated features. they still work, but assistive tech may stop supporting them";
+  "deprecated features still work, but screen readers may drop them";
 
 const deprecatedRole = (el: Element): string | null => {
   const role = (attrOf(el, "role") ?? "")
@@ -76,6 +76,7 @@ const deprecatedAria: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Deprecated?",
     family: "aria",
     gate: { attrs: ["role", ...ATTRIBUTES] },
     help: "wai-aria 1.2 deprecated these roles and attributes. they still pass, but support may go away.",
@@ -86,7 +87,7 @@ const deprecatedAria: Rule = {
     shadow: true,
     source: "WAI-ARIA 1.2",
     tier: "review",
-    title: "deprecated aria role or attribute",
+    title: "ARIA role or attribute is deprecated",
     wcag: "4.1.2",
   },
   scope: "element",

@@ -1,3 +1,5 @@
+import { IMPROVE_FAMILY_LIST, improveCategoryOf } from "../core/improve";
+import type { ImproveCategory, ImproveFamily } from "../core/improve";
 import type { Issue, Rule } from "../types";
 import { isFine } from "./answered";
 
@@ -10,7 +12,11 @@ type Category =
   | "structure"
   | "targets";
 
-type Chip = { icon: Category | "ignored"; text: string; tier: Issue["tier"] };
+type Kind = Category | ImproveCategory;
+
+type RuleGroup = Category | ImproveFamily;
+
+type Chip = { icon: Kind | "ignored"; text: string; tier: Issue["tier"] };
 
 const CATEGORIES: readonly Category[] = [
   "contrast",
@@ -22,15 +28,21 @@ const CATEGORIES: readonly Category[] = [
   "page",
 ];
 
-const tierRank = (issue: Issue): number => {
-  if (isFine(issue)) {
-    return 2;
-  }
+const GROUPS: readonly RuleGroup[] = [...CATEGORIES, ...IMPROVE_FAMILY_LIST];
 
-  return issue.tier === "certain" ? 0 : 1;
+const TIER_RANK: Record<Issue["tier"], number> = {
+  certain: 0,
+  improve: 2,
+  review: 1,
 };
 
+const tierRank = (issue: Issue): number =>
+  isFine(issue) ? 3 : TIER_RANK[issue.tier];
+
 const byTier = (a: Issue, b: Issue): number => tierRank(a) - tierRank(b);
+
+const byRank = (a: Issue, b: Issue): number =>
+  TIER_RANK[a.tier] - TIER_RANK[b.tier];
 
 const FOCUS_FORMS = new Set(["input-navigates", "paste-blocked"]);
 const UPPER = new Map([
@@ -59,6 +71,15 @@ const categoryOf = (rule: Rule | undefined): Category => {
   return "page";
 };
 
+const kindOf = (rule: Rule | undefined): Kind =>
+  improveCategoryOf(rule?.meta.family ?? "") ?? categoryOf(rule);
+
+const ruleGroupOf = (rule: Rule | undefined): RuleGroup => {
+  const improve = improveCategoryOf(rule?.meta.family ?? "");
+
+  return improve === null ? categoryOf(rule) : `improve-${improve}`;
+};
+
 const wordsOf = (text: string): string =>
   text
     .split(" ")
@@ -81,11 +102,15 @@ const chipOf = (issue: Issue, rule: Rule | undefined): Chip => {
     return { icon: "ignored", text: "Ignored", tier: "review" };
   }
 
-  const icon = categoryOf(rule);
+  const icon = kindOf(rule);
   const label = rule?.meta.label ?? issue.rule;
 
   if (issue.tier === "review") {
-    return { icon, text: `Check ${wordsOf(label)}`, tier: issue.tier };
+    return {
+      icon,
+      text: rule?.meta.ask ?? `${sentence(label)}?`,
+      tier: issue.tier,
+    };
   }
 
   const value = rule?.value?.(issue);
@@ -93,5 +118,15 @@ const chipOf = (issue: Issue, rule: Rule | undefined): Chip => {
   return { icon, text: sentence(value ?? label), tier: issue.tier };
 };
 
-export type { Category };
-export { CATEGORIES, byTier, categoryOf, chipOf, sentence };
+export type { RuleGroup, Kind };
+export {
+  CATEGORIES,
+  GROUPS,
+  TIER_RANK,
+  byRank,
+  byTier,
+  chipOf,
+  ruleGroupOf,
+  kindOf,
+  sentence,
+};

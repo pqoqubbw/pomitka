@@ -172,6 +172,7 @@ const altQuality: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Alt text?",
     family: "names",
     gate: { tags: ["img"] },
     help: "alt text like image or photo, or the same text twice, tells screen reader users nothing about the image.",
@@ -180,7 +181,7 @@ const altQuality: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "alt text is a placeholder word or repeats the image next to it",
+    title: "alt text is a placeholder or repeats a nearby image",
     wcag: "1.1.1",
   },
   scope: "element",

@@ -4,7 +4,7 @@ import nodePath from "node:path";
 import { LIVE_PORT } from "../live/wire";
 import type { Report } from "../report/json";
 import { globalsOf, parseArgs } from "./args";
-import type { Parsed, Scheme } from "./args";
+import type { Parsed, Schemes } from "./args";
 import { authOf, isLoopback, originOf, secretsOf } from "./auth";
 import type { Auth } from "./auth";
 import type { CdpClient } from "./cdp";
@@ -75,8 +75,9 @@ import { renderHelp } from "./meta";
 import { modeOf } from "./mode";
 import { createOutput } from "./output";
 import type { Output } from "./output";
-import { auditAll, isReport } from "./run";
+import { isReport } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
+import { auditSchemes, schemeText, schemesOf } from "./scheme";
 import { STATE_DIR, readState, trackedState, writeState } from "./state";
 import { LAST_FILE } from "./util";
 
@@ -244,7 +245,8 @@ const withBrowser = async <T>(
 const tracker = (
   output: Output,
   label: (url: string) => string,
-  verb: string
+  verb: string,
+  suffix = ""
 ): ((phase: Phase, url: string) => void) => {
   const { more } = output.glyphs;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -254,7 +256,11 @@ const tracker = (
 
     if (phase === "loading") {
       clearTimeout(timer);
-      output.progress(`${verb} ${name}${more}`, `${verb} ${url}`);
+
+      output.progress(
+        `${verb} ${name}${suffix}${more}`,
+        `${verb} ${url}${suffix}`
+      );
 
       timer = setTimeout(() => {
         const still = `still ${verb} ${name}. most pages finish within ${TYPICAL_SECONDS} s.`;
@@ -462,7 +468,7 @@ const settle = (root: string, done: Settled): number => {
 const metaOf = (
   exit: number,
   scope: Scope,
-  scheme: Scheme,
+  scheme: Schemes,
   limit: number
 ): Meta => ({
   coverage: scope,
@@ -493,7 +499,7 @@ const runCheck = async (
   }
 
   const level = parsed.level ?? config.level ?? "aa";
-  const scheme: Scheme = parsed.scheme ?? "light";
+  const scheme: Schemes = parsed.scheme ?? "light";
   const scope: Scope = { level, wcag: parsed.wcag ?? "2.2" };
   const view: View = {
     ...viewOf(
@@ -530,18 +536,17 @@ const runCheck = async (
     );
   }
 
-  const options: AuditOptions = {
+  const options: Omit<AuditOptions, "scheme"> = {
     auth,
     label: view.label,
     level,
     ...(parsed.wcag === undefined ? {} : { wcag: parsed.wcag }),
-    phase: tracker(output, view.label, "checking"),
+    phase: tracker(output, view.label, "checking", schemeText(scheme)),
     probes: probesOf(prior),
-    scheme,
   };
   const runs = await withBrowser(
     output,
-    async (cdp) => await auditAll(cdp, urls, options),
+    async (cdp) => await auditSchemes(cdp, urls, options, scheme),
     auth
   );
   const ok = runs.filter((run) => run.error === undefined);
@@ -662,7 +667,7 @@ const runVerify = async (
     });
   }
 
-  const scheme: Scheme = parsed.scheme ?? before[0]?.colorScheme ?? "light";
+  const scheme: Schemes = parsed.scheme ?? schemesOf(before[0]) ?? "light";
   const view = viewOf(output, parsed, urls);
   const auth = await sessionOf(
     output,
@@ -681,21 +686,30 @@ const runVerify = async (
     auth,
     label: view.label,
     level,
-    scheme,
     ...(wcag === undefined ? {} : { wcag }),
   };
   const pair = await withBrowser(
     output,
     async (cdp) => {
-      const first = await auditAll(cdp, urls, {
-        ...base,
-        phase: tracker(output, view.label, "checking"),
-      });
-      const second = await auditAll(cdp, urls, {
-        ...base,
-        phase: tracker(output, view.label, "confirming"),
-        probes: probesOf(before),
-      });
+      const first = await auditSchemes(
+        cdp,
+        urls,
+        {
+          ...base,
+          phase: tracker(output, view.label, "checking", schemeText(scheme)),
+        },
+        scheme
+      );
+      const second = await auditSchemes(
+        cdp,
+        urls,
+        {
+          ...base,
+          phase: tracker(output, view.label, "confirming", schemeText(scheme)),
+          probes: probesOf(before),
+        },
+        scheme
+      );
 
       return { first, second };
     },

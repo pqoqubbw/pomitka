@@ -12,6 +12,12 @@ const WHAT: Record<Leave, string> = {
   window: "opens a new window",
 };
 
+const CHIP: Record<Leave, string> = {
+  form: "submits on focus",
+  page: "loads on focus",
+  window: "opens on focus",
+};
+
 const watch = (ctx: LiveContext): (() => void) => {
   let armed = false;
   let focused: Element | null = null;
@@ -83,11 +89,10 @@ const kindOf = (issue: Issue): Leave => {
 const headline = (issue: Issue): string =>
   `tabbing to ${issue.data?.element} ${WHAT[kindOf(issue)]}`;
 
-const value = (issue: Issue): string =>
-  kindOf(issue) === "window" ? "opens window" : "navigates";
+const value = (issue: Issue): string => CHIP[kindOf(issue)];
 
 const fix = (): Fix => ({
-  text: "do not navigate, submit or open windows from a focus handler. let the user press a button or a link to do it",
+  text: "navigate, submit or open windows only on click, never on focus",
 });
 
 const evidence = (issue: Issue): Evidence => ({

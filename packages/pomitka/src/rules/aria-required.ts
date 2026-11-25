@@ -37,7 +37,7 @@ const softReason = (
   missing: string[]
 ): string | null => {
   if (isAriaHidden(el) || isInert(el)) {
-    return "it is hidden from assistive tech now, so the state only matters once it is shown";
+    return "it's hidden from screen readers now, so the state matters only once it shows";
   }
 
   if (el.localName.includes("-")) {
@@ -111,12 +111,20 @@ const check = (el: Element): Finding | null => {
 const headline = (issue: Issue): string =>
   `role ${issue.data?.role} needs ${issue.data?.missing}`;
 
-const fix = (issue: Issue): Fix => {
+const firstMissing = (issue: Issue): string => {
   const [attribute = ""] = String(issue.data?.missing).split(", ");
+
+  return attribute;
+};
+
+const value = (issue: Issue): string => `no ${firstMissing(issue)}`;
+
+const fix = (issue: Issue): Fix => {
+  const attribute = firstMissing(issue);
 
   return {
     code: `${attribute}="${DEFAULTS[attribute] ?? "…"}"`,
-    text: "keep it in sync with the real state",
+    text: `add ${attribute} and keep it in sync with the real state`,
   };
 };
 
@@ -134,6 +142,7 @@ const ariaRequired: Rule = {
   fix,
   headline,
   meta: {
+    ask: "ARIA state?",
     family: "aria",
     gate: { attrs: ["role"] },
     help: "this role needs the listed attribute to expose its state.",
@@ -149,6 +158,7 @@ const ariaRequired: Rule = {
     wcag: "4.1.2",
   },
   scope: "element",
+  value,
 };
 
 export { ariaRequired };

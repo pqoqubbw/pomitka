@@ -99,7 +99,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   return {
     data: { label: label.slice(0, 80), where: describe(el) },
     reason:
-      "the label marks the field as required, but the field does not say so, so screen readers announce it as optional",
+      "the label says required, but the field doesn't, so screen readers don't announce it",
     rule: RULE_ID,
     tier: "review",
   };
@@ -130,6 +130,7 @@ const requiredMarker: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Required?",
     family: "forms",
     gate: { tags: ["input", "select", "textarea"] },
     help: "a visual asterisk only helps people who can see it, so the field itself has to be marked required.",

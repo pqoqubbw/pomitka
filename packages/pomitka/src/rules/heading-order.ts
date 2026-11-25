@@ -45,7 +45,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
             where: describe(el),
           },
           node: el,
-          reason: `level ${before + 1} is skipped; check whether this section really sits that deep`,
+          reason: `level ${before + 1} is missing, unless this section really sits that deep`,
           rule: RULE_ID,
           tier: "review",
         });
@@ -89,6 +89,7 @@ const headingOrder: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Heading level?",
     family: "structure",
     help: "screen reader users skim by heading level, and a skipped level suggests a missing section.",
     id: RULE_ID,
@@ -96,7 +97,7 @@ const headingOrder: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "heading level skips a level",
+    title: "heading skips a level",
     wcag: "1.3.1",
   },
   scope: "page",

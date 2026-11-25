@@ -165,7 +165,7 @@ const watch = (ctx: LiveContext): (() => void) => {
           seconds: wholeSeconds(now - track.from),
         },
         reason:
-          "check that a visible control pauses, stops or hides the moving content",
+          "couldn't find a visible control that pauses, stops or hides it",
         rule: RULE_ID,
         tier: "review",
       });
@@ -276,7 +276,7 @@ const headline = (issue: Issue): string =>
 const value = (): string => "no pause";
 
 const fix = (): Fix => ({
-  code: '<button aria-label="pause slideshow">pause</button>',
+  code: '<button aria-label="Pause slideshow">Pause</button>',
   text: "add a pause or stop button next to the moving content, or let it advance only when people ask for the next slide",
 });
 
@@ -294,6 +294,7 @@ const autoAdvance: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Auto-advance?",
     family: "motion",
     help: "content that moves or updates by itself for more than five seconds needs a way to pause, stop or hide it. otherwise it pulls attention and moves on before people finish reading.",
     id: RULE_ID,

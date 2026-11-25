@@ -170,10 +170,11 @@ const watch = (ctx: LiveContext): (() => void) => {
 };
 
 const headline = (issue: Issue): string =>
-  `tab leaves ${issue.data?.dialog} for ${issue.data?.target}`;
+  `tab moves focus from ${issue.data?.dialog} to ${issue.data?.target}`;
 
 const fix = (): Fix => ({
-  text: "keep focus inside the open dialog: wrap from the last element to the first, or use a native dialog opened with showModal()",
+  code: "dialog.showModal()",
+  text: "open the dialog with showModal(), or wrap Tab from the last element to the first",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -189,6 +190,7 @@ const focusEscape: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Focus escapes?",
     family: "focus",
     help: "while a modal dialog is open, tab must stay inside it. when focus lands on the page behind, keyboard users lose their place.",
     id: RULE_ID,
@@ -196,7 +198,7 @@ const focusEscape: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "certain",
-    title: "focus escapes an open modal",
+    title: "focus leaves an open modal dialog",
     wcag: "2.4.3",
   },
   scope: "live",

@@ -68,6 +68,7 @@ const emptyCaption: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Caption?",
     family: "structure",
     gate: { tags: ["caption"] },
     help: "screen readers announce the caption when entering a table, and an empty one says nothing about what the table holds.",

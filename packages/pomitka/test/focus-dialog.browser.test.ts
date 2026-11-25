@@ -9,7 +9,9 @@ import type { Engine } from "../src/watch/engine";
 import { audit, parkPointer, pressTab } from "./helpers";
 
 const POLL = { interval: 50, timeout: 5000 };
-const ACTION_MS = 1100;
+const MARGIN_MS = 50;
+const CALM_MS = 400;
+const WINDOW_MS = 300;
 const LONG = 60_000;
 
 const pause = async (ms: number): Promise<void> => {
@@ -33,10 +35,38 @@ const findings = (engine: Engine): string[] =>
     .map((issue) => `${issue.el.id}:${issue.rule}:${issue.tier}`)
     .toSorted();
 
+const nextFrame = async (): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      resolve();
+    });
+  });
+};
+
+const settleFrames = async (): Promise<void> => {
+  await Promise.allSettled(
+    [document.activeElement, document.activeElement?.parentElement].flatMap(
+      (el) =>
+        el
+          ?.getAnimations()
+          .map(async (animation) => await animation.finished) ?? []
+    )
+  );
+
+  await nextFrame();
+  await nextFrame();
+  await pause(MARGIN_MS);
+};
+
+const actionEnd = async (): Promise<void> => {
+  await pause(CALM_MS);
+  await settleFrames();
+};
+
 const press = async (selector: string, key: string): Promise<void> => {
   element(selector).focus();
   await userEvent.keyboard(key);
-  await pause(ACTION_MS);
+  await actionEnd();
 };
 
 const MODAL = (id: string, inner: string, focus: string): string =>
@@ -60,7 +90,7 @@ const addStyle = (css: string): void => {
 const tabThrough = async (presses: number): Promise<void> => {
   for (let count = 0; count < presses; count += 1) {
     await pressTab();
-    await pause(400);
+    await settleFrames();
   }
 };
 
@@ -72,12 +102,12 @@ const startUrl = location.href;
 const tabFrom = async (selector: string): Promise<void> => {
   element(selector).focus();
   await pressTab();
-  await pause(600);
+  await pause(WINDOW_MS + MARGIN_MS);
 };
 
 const clickOn = async (selector: string): Promise<void> => {
   await userEvent.click(element(selector));
-  await pause(600);
+  await pause(WINDOW_MS + MARGIN_MS);
 };
 
 const POPUP =
@@ -170,7 +200,8 @@ describe("live dialog and focus checks", () => {
         scripted.setAttribute("aria-modal", "true");
         scripted.textContent = "cookies";
         document.body.append(scripted);
-        await pause(ACTION_MS);
+        await actionEnd();
+        await current.flushNow();
 
         expect(findings(current)).toStrictEqual([]);
       },
@@ -232,6 +263,7 @@ describe("live dialog and focus checks", () => {
 
         element("#start").focus();
         await tabThrough(8);
+        await current.flushNow();
 
         expect(document.activeElement?.id).toBe("plain");
         expect(findings(current)).toStrictEqual([]);
@@ -320,13 +352,14 @@ describe("live dialog and focus checks", () => {
         await tabFrom("#s3");
         await tabFrom("#s4");
         await tabFrom("#s5");
-        await pause(400);
+        await expect.poll(() => document.activeElement?.id, POLL).toBe("far");
+        await pause(WINDOW_MS + MARGIN_MS);
         await clickOn("#filter");
         await clickOn("#reveal");
         await clickOn("#proxy");
         await clickOn("#small");
         await userEvent.keyboard("{ArrowDown}");
-        await pause(600);
+        await pause(WINDOW_MS + MARGIN_MS);
 
         const pick = element("#pick");
 
@@ -335,7 +368,8 @@ describe("live dialog and focus checks", () => {
         }
 
         pick.dispatchEvent(new Event("change", { bubbles: true }));
-        await pause(600);
+        await pause(WINDOW_MS + MARGIN_MS);
+        await current.flushNow();
 
         expect(findings(current)).toStrictEqual([]);
       },

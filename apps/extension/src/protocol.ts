@@ -34,6 +34,14 @@ const isFromPage = (value: unknown): value is FromPage =>
     value.type === "frames" ||
     value.type === "open");
 
+const tallyOf = ({
+  certain,
+  review,
+}: {
+  certain: number;
+  review: number;
+}): Pick<Summary, "certain" | "review"> => ({ certain, review });
+
 const isToPage = (value: unknown): value is ToPage =>
   isRecord(value) &&
   (value.type === "stop" || (value.type === "level" && isTarget(value.level)));
@@ -47,4 +55,5 @@ export {
   isRecord,
   isTarget,
   isToPage,
+  tallyOf,
 };

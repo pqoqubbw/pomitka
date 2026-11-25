@@ -202,6 +202,7 @@ const autoplayAudio: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Autoplay?",
     family: "media",
     help: "sound that starts on its own and plays longer than 3 s makes screen readers hard to hear unless people can pause or mute it.",
     id: RULE_ID,

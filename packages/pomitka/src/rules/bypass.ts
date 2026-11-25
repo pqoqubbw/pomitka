@@ -132,7 +132,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
       data: { links: leading.length },
       node: root,
       reason:
-        "the page has no main landmark, no skip link and no heading after its first link blocks. check how a keyboard user gets past the repeated links",
+        "the page has no main landmark, skip link or heading after its first link blocks",
       rule: RULE_ID,
       tier: "review",
     },
@@ -165,6 +165,7 @@ const bypass: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Skip link?",
     family: "structure",
     help: "keyboard and screen reader users need a way past navigation that repeats on every page: a main landmark, a skip link or headings.",
     id: RULE_ID,

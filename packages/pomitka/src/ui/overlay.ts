@@ -6,9 +6,12 @@ import { CARD_GAP, RING_OFF, cardLeft, cardMax } from "./dock";
 import { sealed } from "./dom";
 import { drawIcon } from "./icons";
 import type { Icon } from "./icons";
+import { EASE, FAST } from "./metrics";
 import { colorOf, wideScreen } from "./palette";
 import type { Theme } from "./palette";
 import { REPLAY_BLOCK } from "./replay";
+
+type ChipBox = { el: Element; left: number; top: number; w: number; h: number };
 
 type ChipSpec = { icon: Icon | null; text: string; tier: Tier };
 
@@ -34,6 +37,7 @@ type Overlay = {
   refresh: () => void;
   pick: (x: number, y: number) => Element | null;
   chipAt: (x: number, y: number) => Element | null;
+  chipBox: (x: number, y: number) => ChipBox | null;
   boxOf: (el: Element) => DOMRect | null;
   dock: (el: Element | null, node: HTMLElement | null) => boolean;
   layerKind: (el: Element) => Kind;
@@ -178,6 +182,7 @@ type Tone = {
   edge: string;
   shadow: string;
   blur: number;
+  spread: number;
 };
 
 type Paint = {
@@ -201,7 +206,7 @@ type TimelineCtor = new (options: {
 const CHIP_SLOP_X = 4;
 const CHIP_SLOP_Y = 6;
 const PICK_SLOP = 3;
-const TIERS = ["review", "certain"] as const;
+const TIERS = ["improve", "review", "certain"] as const;
 
 const CHIP = {
   font: "500 11px pomitka-sans, system-ui, sans-serif",
@@ -209,10 +214,13 @@ const CHIP = {
   h: 18,
   icon: 12,
   left: 5,
+  numeric: "500 11px pomitka-tnum, pomitka-sans, system-ui, sans-serif",
   right: 7,
   spacing: "0.055px",
 };
 const GAP = 4;
+const DIGIT = /\d/gu;
+const LETTER = /\p{L}/gu;
 const BETWEEN = 2;
 const DOT = 8;
 const DOT_GAP = 1.5;
@@ -712,7 +720,13 @@ const composedContains = (node: Node, el: Element) => {
   }
 };
 
-const rank = (tier: Shown["tier"]) => (tier === "certain" ? 1 : 0);
+const RANKS: Record<Shown["tier"], number> = {
+  certain: 2,
+  improve: 0,
+  review: 1,
+};
+
+const rank = (tier: Shown["tier"]) => RANKS[tier];
 
 const unionBox = (boxes: Box[]): Box => {
   let left = Number.POSITIVE_INFINITY;
@@ -745,7 +759,6 @@ const hiddenOrSkipped = (el: Element): "hidden" | "skipped" | null => {
 };
 
 const black = (alpha: number): string => `rgb(0 0 0 / ${alpha})`;
-const white = (alpha: number): string => `rgb(255 255 255 / ${alpha})`;
 
 const toneOf = (tier: Shown["tier"], paint: Paint): Tone => {
   const { theme } = paint.look;
@@ -760,14 +773,16 @@ const toneOf = (tier: Shown["tier"], paint: Paint): Tone => {
       edge: "Canvas",
       ring: "CanvasText",
       shadow: "transparent",
+      spread: 0,
       text: "Canvas",
       tint: "Highlight",
     };
   }
 
-  const edge = light ? black(0.1) : white(0.16);
-  const shadow = light ? black(0.16) : black(0.5);
-  const blur = light ? 2 : 3;
+  const edge = black(0.16);
+  const shadow = light ? black(0.12) : black(0.4);
+  const blur = 2;
+  const spread = light ? -0.5 : 0.5;
 
   if (tier === "certain") {
     return {
@@ -776,8 +791,22 @@ const toneOf = (tier: Shown["tier"], paint: Paint): Tone => {
       edge,
       ring: color(light ? "c9" : "c10"),
       shadow,
+      spread,
       text: "#fff",
       tint: colorOf("c9", "light", paint.wide, light ? 0.16 : 0.4),
+    };
+  }
+
+  if (tier === "improve") {
+    return {
+      blur,
+      chip: color("teal-solid"),
+      edge,
+      ring: color("teal-11"),
+      shadow,
+      spread,
+      text: "#fff",
+      tint: color("teal-11", light ? 0.16 : 0.4),
     };
   }
 
@@ -787,6 +816,7 @@ const toneOf = (tier: Shown["tier"], paint: Paint): Tone => {
     edge,
     ring: color(light ? "n9" : "n10"),
     shadow,
+    spread,
     text: "#fff",
     tint: color(light ? "n9" : "n10", light ? 0.16 : 0.4),
   };
@@ -858,8 +888,17 @@ const paintRings = (s: Surface, rings: Ring[], paint: Paint) => {
 
 type Laid = { box: Box; chip: ChipSpec };
 
+const isNumeric = (text: string): boolean => {
+  const digits = text.match(DIGIT)?.length ?? 0;
+
+  return digits > 0 && digits >= (text.match(LETTER)?.length ?? 0);
+};
+
+const chipFont = (text: string): string =>
+  isNumeric(text) ? CHIP.numeric : CHIP.font;
+
 const chipWidth = (paint: Paint, chip: ChipSpec) =>
-  Math.ceil(paint.widthOf(CHIP.font, CHIP.spacing, chip.text)) +
+  Math.ceil(paint.widthOf(chipFont(chip.text), CHIP.spacing, chip.text)) +
   (chip.icon ? CHIP.icon + CHIP.gap + CHIP.left : CHIP.right) +
   CHIP.right;
 
@@ -1009,19 +1048,37 @@ const paintChip = (s: Surface, laid: Laid, paint: Paint) => {
   const { box, chip } = laid;
   const tone = toneOf(chip.tier, paint);
 
-  ctx.fillStyle = tone.chip;
+  if (tone.shadow !== "transparent") {
+    const far = s.width + box.w + 16;
 
-  ctx.shadowColor = tone.shadow;
-  ctx.shadowBlur = tone.blur;
-  ctx.shadowOffsetY = 1;
+    ctx.shadowColor = tone.shadow;
+    ctx.shadowBlur = tone.blur * s.dpr;
+    ctx.shadowOffsetX = far * s.dpr;
+    ctx.shadowOffsetY = s.dpr;
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+
+    ctx.roundRect(
+      box.x - far - tone.spread,
+      box.y - tone.spread,
+      box.w + tone.spread * 2,
+      box.h + tone.spread * 2,
+      Math.max(0, 4 + tone.spread)
+    );
+
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+  }
+
+  ctx.fillStyle = tone.chip;
   ctx.beginPath();
   ctx.roundRect(box.x, box.y, box.w, box.h, 4);
   ctx.fill();
-  ctx.shadowColor = "transparent";
-  ctx.shadowBlur = 0;
-  ctx.shadowOffsetY = 0;
 
-  const edge = s.dpr >= 2 ? 0.5 : 1;
+  const edge = 1 / s.dpr;
 
   ctx.lineWidth = edge;
   ctx.strokeStyle = tone.edge;
@@ -1052,14 +1109,16 @@ const paintChip = (s: Surface, laid: Laid, paint: Paint) => {
     x += CHIP.icon + CHIP.gap;
   }
 
-  ctx.font = CHIP.font;
+  const font = chipFont(chip.text);
+
+  ctx.font = font;
   ctx.letterSpacing = CHIP.spacing;
   ctx.fillStyle = tone.text;
 
   ctx.fillText(
     chip.text,
     x,
-    Math.round(box.y + box.h / 2 + capOf(ctx, CHIP.font) / 2)
+    Math.round(box.y + box.h / 2 + capOf(ctx, font) / 2)
   );
 };
 
@@ -1099,8 +1158,17 @@ const paintDot = (s: Surface, ring: Ring, paint: Paint): Box => {
   return { h: DOT + 4, w: DOT + 4, x: cx - DOT / 2 - 2, y: cy - DOT / 2 - 2 };
 };
 
-const worstOf = (list: Entry[]): Shown["tier"] =>
-  list.some((e) => e.group.tier === "certain") ? "certain" : "review";
+const worstOf = (list: Entry[]): Shown["tier"] => {
+  let worst: Shown["tier"] = "improve";
+
+  for (const e of list) {
+    if (rank(e.group.tier) > rank(worst)) {
+      worst = e.group.tier;
+    }
+  }
+
+  return worst;
+};
 
 const chipsKey = (group: Shown) =>
   group.chips
@@ -1142,7 +1210,10 @@ const scopesOf = (record: MutationRecord): (Node | null)[] => {
   return [isRoot(target.parentNode) ? target : target.parentNode];
 };
 
-const createOverlay = (shadow: ShadowRoot): Overlay => {
+const createOverlay = (
+  shadow: ShadowRoot,
+  snap: (value: number) => number = (value) => value
+): Overlay => {
   const scroller =
     DOC.scrollingElement(document) ?? DOC.documentElement(document);
   const panelHost = shadow.host;
@@ -2197,7 +2268,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     const dots: Ring[] = [];
     const near = rings.length <= CROSS_CAP ? rings : [];
 
-    for (const level of [1, 0]) {
+    for (const level of [2, 1, 0]) {
       for (const ring of rings) {
         if (ring.chips.length === 0 || rank(ring.tier) !== level) {
           continue;
@@ -2405,13 +2476,19 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     node.dataset.above = String(above);
 
-    const x = cardLeft(r, w);
-    const left = e.x + x - r.left;
+    const left = e.x + cardLeft(r, w) - r.left;
     const top = above
       ? e.y - RING_OFF - CARD_GAP
       : e.y + e.h + RING_OFF + CARD_GAP;
 
-    node.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    const x = Math.round(left);
+    const y = Math.round(top);
+
+    node.style.transform = `translate(${x}px, ${y}px)`;
+
+    const at = node.getBoundingClientRect();
+
+    node.style.transform = `translate(${x + snap(at.left) - at.left}px, ${y + snap(at.top) - at.top}px)`;
   };
 
   const dock = (el: Element | null, node: HTMLElement | null) => {
@@ -2485,8 +2562,19 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       paint(layer.surface, rings);
     }
 
-    if (layer.kind === "loose" && !scrollTimer) {
+    if (
+      layer.kind === "loose" &&
+      !scrollTimer &&
+      layer.clip.style.visibility === "hidden"
+    ) {
       layer.clip.style.visibility = "";
+
+      if (typeof layer.clip.animate === "function") {
+        layer.clip.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: FAST,
+          easing: EASE,
+        });
+      }
     }
 
     if (layer.kind === "scroller" && !HAS_TIMELINE && !scrollTimer) {
@@ -3157,8 +3245,8 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     return best;
   };
 
-  const chipAt = (x: number, y: number): Element | null => {
-    let best: Element | null = null;
+  const chipBox = (x: number, y: number): ChipBox | null => {
+    let best: ChipBox | null = null;
     let nearest = Number.POSITIVE_INFINITY;
 
     for (const layer of layers.values()) {
@@ -3176,22 +3264,24 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         const top = r.top + box.y;
         const dx = Math.max(left - x, 0, x - left - box.w);
         const dy = Math.max(top - y, 0, y - top - box.h);
-
-        if (dx === 0 && dy === 0) {
-          return hit.el;
-        }
-
         const gap = Math.hypot(dx, dy);
 
         if (dx <= CHIP_SLOP_X && dy <= CHIP_SLOP_Y && gap < nearest) {
           nearest = gap;
-          best = hit.el;
+          best = { el: hit.el, h: box.h, left, top, w: box.w };
+
+          if (gap === 0) {
+            return best;
+          }
         }
       }
     }
 
     return best;
   };
+
+  const chipAt = (x: number, y: number): Element | null =>
+    chipBox(x, y)?.el ?? null;
 
   const stats = (): Stats => {
     const out: Stats = { items: 0, merged: 0, rings: 0 };
@@ -3209,6 +3299,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     applyShown,
     boxOf,
     chipAt,
+    chipBox,
     destroy,
     dock,
     layerKind,
@@ -3222,5 +3313,5 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   };
 };
 
-export type { ChipSpec, Overlay, Shown };
+export type { ChipBox, ChipSpec, Overlay, Shown };
 export { createOverlay };

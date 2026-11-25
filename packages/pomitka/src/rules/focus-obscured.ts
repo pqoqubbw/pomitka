@@ -1,6 +1,6 @@
 import { parseColor } from "../core/color";
 import { DOC } from "../core/doc";
-import { describe } from "../core/dom";
+import { describe, firstOwnHit } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
 import { onKeyboardFocus, settle, wait } from "../live/keyboard";
 import type {
@@ -80,16 +80,13 @@ const pinnedCover = (hit: Element, focused: Element): Element | null => {
   return null;
 };
 
-const firstHit = (x: number, y: number, ctx: LiveContext): Element | null =>
-  DOC.elementsFromPoint(document, x, y).find((hit) => !ctx.isOwn(hit)) ?? null;
-
 const measure = (el: Element, ctx: LiveContext): Coverage => {
   const points = pointsIn(el.getBoundingClientRect());
   let covered = 0;
   let cover: Element | null = null;
 
   for (const [x, y] of points) {
-    const hit = firstHit(x, y, ctx);
+    const hit = firstOwnHit(document, x, y, ctx.isOwn);
     const pinned =
       hit && hit !== el && !el.contains(hit) ? pinnedCover(hit, el) : null;
 
@@ -165,7 +162,7 @@ const headline = (issue: Issue): string =>
 
 const fix = (): Fix => ({
   code: "scroll-padding-top: <height of the sticky header>;",
-  text: "keep focused elements out from under sticky and fixed bars",
+  text: "add scroll-padding so focused elements stop clear of sticky and fixed bars",
 });
 
 const evidence = (issue: Issue): Evidence => ({

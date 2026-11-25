@@ -1,5 +1,6 @@
 import { h } from "./dom";
-import { moving } from "./motion";
+import { BASE, EASE, FADE_OUT, FAST, GROW, LAYOUT, SHRINK } from "./metrics";
+import { calm, fades } from "./motion";
 
 type Line = { top: number; height: number };
 
@@ -10,13 +11,6 @@ type Snapshot = {
   copy: HTMLElement;
   marks: Map<Element, Line>;
 };
-
-const GROW_MS = 260;
-const SHRINK_MS = 220;
-const OUT_MS = 90;
-const IN_MS = 200;
-const IN_DELAY_MS = 50;
-const EASE = "cubic-bezier(0.19, 1, 0.22, 1)";
 
 const insideAnswer = (node: Element): boolean =>
   (node.parentElement?.closest(".answer") ?? null) !== null;
@@ -149,7 +143,7 @@ const playSwap = (
     before === null ||
     card !== before.card ||
     !(card instanceof HTMLElement) ||
-    !moving(card)
+    !fades(card)
   ) {
     return;
   }
@@ -161,34 +155,44 @@ const playSwap = (
     return;
   }
 
+  const still = calm();
   const token = String(performance.now());
-  const veil = h("div", { "aria-hidden": "true", class: "swap-veil" });
+  const motions: Animation[] = [];
 
-  veil.style.top = `${from}px`;
   card.dataset.swapping = token;
-  card.append(veil);
 
   const copy = overlayCopy(card, before, from);
-  const grows = height > before.height;
-  const resize = card.animate(
-    [{ height: `${before.height}px` }, { height: `${height}px` }],
-    { duration: grows ? GROW_MS : SHRINK_MS, easing: EASE }
+
+  motions.push(
+    copy.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: FAST,
+      easing: FADE_OUT,
+      fill: "forwards",
+    })
   );
 
-  copy.animate([{ opacity: 1 }, { opacity: 0 }], {
-    duration: OUT_MS,
-    easing: "ease-out",
-    fill: "forwards",
-  });
+  const veil = still
+    ? null
+    : h("div", { "aria-hidden": "true", class: "swap-veil" });
 
-  const reveal = veil.animate([{ opacity: 1 }, { opacity: 0 }], {
-    delay: IN_DELAY_MS,
-    duration: IN_MS,
-    easing: "ease-out",
-    fill: "both",
-  });
+  if (veil) {
+    veil.style.top = `${from}px`;
+    copy.before(veil);
 
-  let left = 2;
+    motions.push(
+      card.animate(
+        [{ height: `${before.height}px` }, { height: `${height}px` }],
+        { duration: height > before.height ? GROW : SHRINK, easing: LAYOUT }
+      ),
+      veil.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: BASE,
+        easing: EASE,
+        fill: "both",
+      })
+    );
+  }
+
+  let left = motions.length;
 
   const end = (): void => {
     left -= 1;
@@ -199,11 +203,11 @@ const playSwap = (
 
     delete card.dataset.swapping;
     copy.remove();
-    veil.remove();
+    veil?.remove();
     settled();
   };
 
-  for (const motion of [resize, reveal]) {
+  for (const motion of motions) {
     motion.addEventListener("finish", end);
     motion.addEventListener("cancel", end);
   }

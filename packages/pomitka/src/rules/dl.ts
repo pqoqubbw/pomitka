@@ -12,7 +12,7 @@ const DL_CHILDREN = new Set(["dt", "dd", "div", "script", "template"]);
 const GROUP_ROLES = new Set(["", "presentation", "none"]);
 
 const REASON =
-  "html allows dt and dd only inside a dl, and screen readers differ in how they read them elsewhere";
+  "HTML allows dt and dd only inside a dl, and screen readers differ in how they read them elsewhere";
 
 const isContents = (el: Element): boolean =>
   getComputedStyle(el).display === "contents";
@@ -112,6 +112,7 @@ const dl: Rule = {
   fix,
   headline,
   meta: {
+    ask: "List?",
     family: "structure",
     gate: { tags: ["dl", "dt", "dd"] },
     help: "terms and descriptions are announced as a group only when they sit in a dl.",
@@ -121,7 +122,7 @@ const dl: Rule = {
     local: true,
     source: "WCAG 2.2",
     tier: "review",
-    title: "description list is not structured as one",
+    title: "description list structure is broken",
     wcag: "1.3.1",
   },
   scope: "element",

@@ -274,8 +274,8 @@ const headline = (issue: Issue): string =>
 const value = (): string => "asked again";
 
 const fix = (): Fix => ({
-  code: '<label><input type="checkbox"> billing address is the same as shipping</label>',
-  text: "fill the field with what the person already entered, or offer it to pick, such as a same as shipping checkbox",
+  code: '<label><input type="checkbox"> Billing address is the same as shipping</label>',
+  text: 'prefill the field, or offer the earlier answer, like a "Same as shipping" checkbox',
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -292,6 +292,7 @@ const redundantEntry: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Asked again?",
     family: "forms",
     help: "a multi-step form should not make people type the same thing twice. fill it in for them, or let them pick what they entered before.",
     id: RULE_ID,

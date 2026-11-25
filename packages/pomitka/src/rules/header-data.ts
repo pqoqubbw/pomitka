@@ -379,7 +379,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 };
 
 const headline = (issue: Issue): string =>
-  `header “${issue.data?.header}” has no data cells`;
+  `header "${issue.data?.header}" has no data cells`;
 
 const value = (): string => "no cells";
 
@@ -402,6 +402,7 @@ const headerData: Rule = {
   fix,
   headline,
   meta: {
+    ask: "No data?",
     family: "structure",
     gate: { attrs: ["role"], tags: ["th", "td"] },
     help: "a header cell that labels nothing confuses screen reader table navigation.",

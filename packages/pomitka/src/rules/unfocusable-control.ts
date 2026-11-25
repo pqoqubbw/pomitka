@@ -187,6 +187,7 @@ const unfocusableControl: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Keyboard?",
     family: "focus",
     help: "a mouse click on this element did something, but it is not focusable, so Tab never lands on it. people who use a keyboard or a switch cannot run it.",
     id: RULE_ID,
@@ -195,7 +196,7 @@ const unfocusableControl: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "clickable element out of keyboard reach",
+    title: "clickable element can't be reached by keyboard",
     wcag: "2.1.1",
   },
   scope: "live",

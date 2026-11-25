@@ -2,9 +2,9 @@ type Level = "a" | "aa" | "aaa";
 
 type Target = "aa" | "aaa";
 
-type Tier = "certain" | "review";
+type Tier = "certain" | "review" | "improve";
 
-type Counts = { certain: number; review: number };
+type Counts = { certain: number; review: number; improve: number };
 
 type Data = Record<string, string | number>;
 
@@ -59,6 +59,7 @@ type RuleGate = {
 type RuleMeta = {
   id: string;
   label: string;
+  ask?: string;
   title: string;
   help: string;
   wcag: string;
@@ -137,6 +138,7 @@ type Stats = {
   checked: number;
   ms: number;
   passes: number;
+  wcagMs?: number;
 };
 
 export type {

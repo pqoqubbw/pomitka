@@ -431,16 +431,5 @@ const watchFocusChange = <Extra>(
   };
 };
 
-export type { FocusEntry, Mark, Snapshot, StyleChange };
-export {
-  changes,
-  createTracker,
-  hovered,
-  isTrackedHost,
-  nodesAround,
-  provable,
-  same,
-  snapshot,
-  trackHosts,
-  watchFocusChange,
-};
+export type { FocusEntry, StyleChange };
+export { changes, isTrackedHost, same, trackHosts, watchFocusChange };

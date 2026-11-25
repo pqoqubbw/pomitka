@@ -16,7 +16,7 @@ const ATTRIBUTES = [
 ] as const;
 
 const REASON =
-  "no element in this tree has the id. the ARIA 1.3 draft lets browsers ignore it, and ACT in6db8 that checked it is deprecated";
+  "no element in this tree has the ID, and the ARIA 1.3 draft lets browsers ignore it";
 
 const ACROSS_REASON =
   "the id is in the page outside this shadow root, so the description never reaches it";
@@ -115,6 +115,7 @@ const ariaRef: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Missing ID?",
     family: "aria",
     gate: { attrs: [...ATTRIBUTES] },
     help: "an id reference that points at nothing links nothing. assistive tech gets no label, description or relation from it.",

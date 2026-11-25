@@ -103,7 +103,7 @@ const finding = (el: Element, kind: Kind, text: string): Finding => ({
   node: el,
   reason:
     kind === "repeat"
-      ? "a heading with the same text and level sits in the same section, so a list of headings cannot tell them apart"
+      ? "another heading in this section has the same text and level"
       : "the text reads like a template placeholder, not a description of the content",
   rule: RULE_ID,
   tier: "review",
@@ -186,12 +186,12 @@ const headline = (issue: Issue): string => {
   const text = String(issue.data?.text);
 
   if (issue.data?.kind === "repeat") {
-    return `two headings in one section both say “${text}”`;
+    return `two headings in one section both say "${text}"`;
   }
 
   return issue.data?.kind === "label"
-    ? `label “${text}” is a placeholder`
-    : `heading “${text}” is a placeholder`;
+    ? `label "${text}" is a placeholder`
+    : `heading "${text}" is a placeholder`;
 };
 
 const value = (issue: Issue): string => `“${String(issue.data?.text)}”`;
@@ -224,6 +224,7 @@ const descriptiveLabels: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Vague heading?",
     family: "structure",
     help: "headings and labels are how people find their way. a placeholder word, or two headings with the same text in one section, says nothing about what follows.",
     id: RULE_ID,

@@ -161,7 +161,7 @@ const judge = (
       where: describe(node),
     },
     node,
-    reason: `lang="${lang}" expects ${expected.join(" or ")} text, but ${share}% of the ${letters} letters sampled are ${top.name}. check whether the text or the lang is wrong`,
+    reason: `${share}% of ${letters} sampled letters are ${top.name}, but lang="${lang}" expects ${expected.join(" or ")}`,
     rule: RULE_ID,
     tier: "review",
   };
@@ -232,6 +232,7 @@ const langScript: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Language?",
     family: "page",
     help: "screen readers pick a voice from lang, so text in another script is mispronounced or spelled out.",
     id: RULE_ID,
@@ -239,7 +240,7 @@ const langScript: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "lang does not match the script of the text",
+    title: "text script doesn't match lang",
     wcag: "3.1.1",
   },
   scope: "page",

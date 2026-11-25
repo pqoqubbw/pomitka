@@ -465,7 +465,7 @@ const judgeInactive = (
     el,
     hit,
     "review",
-    `the rotation applies in ${orientationOf(hit.media)}, so turn the device to check`
+    `the rotation applies only in ${orientationOf(hit.media)}`
   );
 };
 
@@ -546,6 +546,7 @@ const orientationLock: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Orientation?",
     family: "page",
     help: "people with a mounted device cannot turn it. content must work in portrait and landscape.",
     id: RULE_ID,

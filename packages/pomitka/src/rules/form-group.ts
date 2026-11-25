@@ -253,6 +253,7 @@ const formGroup: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Group?",
     family: "structure",
     gate: { tags: ["fieldset", "input"] },
     help: "screen readers announce the group name before each option, so related radio buttons and checkboxes need a named group.",

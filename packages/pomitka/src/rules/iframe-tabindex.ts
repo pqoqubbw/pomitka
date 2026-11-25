@@ -110,8 +110,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       reason:
         sandbox !== null &&
         !sandbox.toLowerCase().split(/\s+/u).includes(SAME_ORIGIN)
-          ? "the frame is sandboxed, so its content cannot be read"
-          : "the frame comes from another origin, so its content cannot be read",
+          ? "couldn't read inside the sandboxed frame"
+          : "couldn't read inside the frame, it comes from another origin",
       rule: RULE_ID,
       tier: "review",
     };
@@ -135,12 +135,12 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   };
 };
 
-const headline = (): string => "frame with tabbable content is skipped by tab";
+const headline = (): string => "frame content is out of the tab order";
 
-const value = (): string => "tabindex -1";
+const value = (): string => "frame skipped";
 
 const fix = (): Fix => ({
-  text: "remove the negative tabindex so keyboard users can reach the content inside",
+  text: 'remove tabindex="-1" from the frame',
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -157,6 +157,7 @@ const iframeTabindex: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Frame?",
     family: "focus",
     gate: { tags: ["iframe"] },
     help: "a negative tabindex on a frame takes everything inside it out of the tab order.",

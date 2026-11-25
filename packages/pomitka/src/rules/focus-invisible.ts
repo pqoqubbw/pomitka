@@ -167,7 +167,7 @@ const watch = (ctx: LiveContext): (() => void) => {
         ? null
         : {
             data: { element: describe(el), why },
-            reason: "check whether something else shows where focus is",
+            reason: "something else on the page may show where focus is",
             rule: RULE_ID,
             tier: "review",
           }
@@ -199,7 +199,7 @@ const value = (): string => "focus unseen";
 
 const fix = (): Fix => ({
   code: ".sr-only:focus-visible { position: static; width: auto; height: auto; clip: auto; }",
-  text: "show the element while it has focus, as skip links do, or take it out of the tab order with tabindex=-1 if nobody should reach it",
+  text: 'show the element while it has focus, as skip links do, or take it out of the tab order with tabindex="-1"',
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -215,6 +215,7 @@ const focusInvisible: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Invisible?",
     family: "focus",
     help: "tab landed on an element nobody can see, so sighted keyboard users lose track of where they are.",
     id: RULE_ID,

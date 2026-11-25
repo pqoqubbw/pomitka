@@ -70,6 +70,7 @@ const thScope: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Scope?",
     family: "structure",
     gate: { attrs: ["scope"] },
     help: "screen readers use scope to pair headers with cells, so it belongs on a th with a valid value.",

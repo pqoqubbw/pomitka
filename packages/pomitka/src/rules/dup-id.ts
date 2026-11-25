@@ -67,8 +67,8 @@ const headline = (issue: Issue): string =>
 
 const value = (issue: Issue): string => `#${issue.data?.id}`;
 
-const fix = (issue: Issue): Fix => ({
-  text: `give each element a unique id, then point at the right one: ${issue.data?.id}`,
+const fix = (): Fix => ({
+  text: "give each element a unique ID, then point at the right one",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -86,6 +86,7 @@ const dupId: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Duplicate ID?",
     family: "structure",
     gate: { attrs: ["aria-labelledby", "aria-describedby", "for"] },
     help: "an id must be unique, or a reference to it may resolve to the wrong element.",

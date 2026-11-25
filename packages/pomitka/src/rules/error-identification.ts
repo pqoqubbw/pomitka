@@ -23,8 +23,8 @@ type Kind = { headline: string; value: string; wcag: string };
 const RULE_ID = "error-identification";
 
 const COLOUR: Kind = {
-  headline: "only a colour change marks the field as wrong",
-  value: "colour only",
+  headline: "only a color change marks the field as wrong",
+  value: "color only",
   wcag: "1.4.1",
 };
 
@@ -503,15 +503,16 @@ const errorIdentification: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Error text?",
     family: "forms",
-    help: "when a form finds a mistake, people need to read which field is wrong and why. a red border alone is invisible to screen readers and to many people with colour blindness.",
+    help: "when a form finds a mistake, people need to read which field is wrong and why. a red border alone is invisible to screen readers and to many people with color blindness.",
     id: RULE_ID,
     input: true,
     label: "error without text",
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "form error is shown only by colour",
+    title: "form error has no linked text",
     wcag: "3.3.1",
   },
   scope: "live",

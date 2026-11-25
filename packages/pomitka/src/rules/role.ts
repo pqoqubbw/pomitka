@@ -14,7 +14,7 @@ const KNOWN_EXTRA_REASON =
   "not in wai-aria 1.2, but some screen readers and newer drafts know it";
 
 const HIDDEN_REASON =
-  "it is hidden from assistive tech now, so the role only matters once it is shown";
+  "it's hidden from screen readers now, so the role matters only once it shows";
 
 const check = (el: Element): Finding | null => {
   const raw = attrOf(el, "role")?.trim() ?? "";
@@ -49,6 +49,8 @@ const check = (el: Element): Finding | null => {
     : { data: { value: raw }, rule: RULE_ID, tier: "certain" };
 };
 
+const value = (): string => "invalid role";
+
 const headline = (issue: Issue): string =>
   `role="${issue.data?.value}" is not a valid role`;
 
@@ -76,6 +78,7 @@ const role: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Role?",
     family: "aria",
     gate: { attrs: ["role"] },
     help: "use a role from the aria spec, or remove it and use the native element.",
@@ -91,6 +94,7 @@ const role: Rule = {
     wcag: "4.1.2",
   },
   scope: "element",
+  value,
 };
 
 export { role };

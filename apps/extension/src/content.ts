@@ -7,6 +7,7 @@ import {
   RELEASE_EVENT,
   isTarget,
   isToPage,
+  tallyOf,
 } from "./protocol";
 import type { FromPage, Summary, Target } from "./protocol";
 
@@ -180,9 +181,9 @@ const run = (): Running => {
     if (event.type === "checking") {
       publish({ checking: true });
     } else if (event.type === "pass") {
-      publish({ ...event.counts, checking: event.stats.checking });
+      publish({ ...tallyOf(event.counts), checking: event.stats.checking });
     } else if (event.type === "settled") {
-      publish({ ...event.counts, checking: false });
+      publish({ ...tallyOf(event.counts), checking: false });
     }
   };
 

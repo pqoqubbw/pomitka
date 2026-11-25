@@ -249,10 +249,10 @@ const HEADLINES: Record<string, string> = {
 const headline = (issue: Issue): string =>
   HEADLINES[String(issue.data?.problem)] ?? "aria-keyshortcuts is malformed";
 
-const value = (issue: Issue): string => String(issue.data?.shortcut);
+const value = (): string => "invalid shortcut";
 
 const fix = (): Fix => ({
-  text: 'write modifiers first with their exact key names (Control, Alt, Shift, Meta), then one key, like "Control+Shift+K"; use "Plus" for +',
+  text: 'write modifiers first by their exact names, Control, Alt, Shift or Meta, then one key, like "Control+Shift+K", and write + as "Plus"',
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -269,6 +269,7 @@ const ariaKeyshortcuts: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Shortcut?",
     family: "aria",
     gate: { attrs: ["aria-keyshortcuts"] },
     help: "screen readers announce aria-keyshortcuts as written, so each shortcut needs exact modifier names first and exactly one key last.",
@@ -280,7 +281,7 @@ const ariaKeyshortcuts: Rule = {
     shadow: true,
     source: "WAI-ARIA 1.2",
     tier: "certain",
-    title: "keyboard shortcut is written wrong",
+    title: "aria-keyshortcuts value is invalid",
     wcag: "4.1.2",
   },
   scope: "element",

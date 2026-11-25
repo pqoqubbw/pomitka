@@ -399,6 +399,7 @@ const viewportFont: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Font size?",
     family: "text",
     help: "browser zoom does not enlarge text sized only in vw or vh, so people who zoom to 200% cannot read it larger.",
     id: RULE_ID,

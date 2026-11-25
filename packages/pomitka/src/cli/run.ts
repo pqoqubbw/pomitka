@@ -744,6 +744,7 @@ const mergeFrames = (main: Report, frames: readonly FrameScan[]): Report => {
     ...main,
     counts: {
       certain: issues.filter((issue) => issue.tier === "certain").length,
+      improve: issues.filter((issue) => issue.tier === "improve").length,
       review: issues.filter((issue) => issue.tier === "review").length,
     },
     issues,
@@ -1056,6 +1057,9 @@ const withNarrow = (report: Report, extra: readonly IssueJson[]): Report => {
           certain:
             report.counts.certain +
             added.filter((issue) => issue.tier === "certain").length,
+          improve:
+            report.counts.improve +
+            added.filter((issue) => issue.tier === "improve").length,
           review:
             report.counts.review +
             added.filter((issue) => issue.tier === "review").length,

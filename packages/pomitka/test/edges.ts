@@ -1,8 +1,10 @@
 import { expect, it } from "vitest";
 
 import { RULES } from "../src/rules";
-import type { Target } from "../src/types";
-import { audit } from "./helpers";
+import type { Rule, Target } from "../src/types";
+import { createEngine } from "../src/watch/engine";
+import type { Engine } from "../src/watch/engine";
+import { isOwn, settled } from "./helpers";
 import { selected } from "./oracle";
 import { writeReport } from "./report";
 
@@ -72,6 +74,42 @@ const openModals = (): void => {
   }
 };
 
+const pendingIn = (root: ParentNode): Element[] => [
+  ...root.querySelectorAll("iframe[srcdoc]"),
+  ...[...root.querySelectorAll<HTMLImageElement>("img[src]")].filter(
+    (img) => !img.complete && img.loading !== "lazy"
+  ),
+  ...[...root.querySelectorAll("*")].flatMap((el) =>
+    el.shadowRoot ? pendingIn(el.shadowRoot) : []
+  ),
+];
+
+const LOADED = new WeakSet<EventTarget>();
+
+const LOAD_TIMEOUT_MS = 10_000;
+
+const markLoaded = (event: Event): void => {
+  if (event.target) {
+    LOADED.add(event.target);
+  }
+};
+
+const loaded = async (root: ParentNode): Promise<void> => {
+  const pending = pendingIn(root);
+
+  for (const el of pending) {
+    el.addEventListener("load", markLoaded, { once: true });
+    el.addEventListener("error", markLoaded, { once: true });
+  }
+
+  await expect
+    .poll(() => pending.filter((el) => !LOADED.has(el)).length, {
+      interval: 5,
+      timeout: LOAD_TIMEOUT_MS,
+    })
+    .toBe(0);
+};
+
 const find = (selector: string): Element | null => {
   if (selector === "html") {
     return document.documentElement;
@@ -87,6 +125,28 @@ const find = (selector: string): Element | null => {
   return found;
 };
 
+const auditNow = async (
+  target: Target,
+  rules: readonly Rule[]
+): Promise<Engine> => {
+  await loaded(document.body);
+
+  const engine = createEngine({
+    ignore: [],
+    isOwn,
+    root: document.body,
+    rules,
+    target,
+  });
+  const done = settled(engine);
+
+  engine.start();
+  await engine.flushNow();
+  await done;
+
+  return engine;
+};
+
 const runEdge = async (ruleId: string, edge: EdgeCase): Promise<Miss[]> => {
   const rule = RULES.find((item) => item.meta.id === ruleId);
 
@@ -99,7 +159,7 @@ const runEdge = async (ruleId: string, edge: EdgeCase): Promise<Miss[]> => {
   edge.setup?.(document.body);
   openModals();
 
-  const engine = await audit(edge.level ?? "aa", [rule]);
+  const engine = await auditNow(edge.level ?? "aa", [rule]);
   const misses: Miss[] = [];
 
   for (const [selector, expected] of Object.entries(edge.expect)) {
@@ -181,4 +241,4 @@ const edgeSuite = (
 };
 
 export type { EdgeCase, Outcome };
-export { edgeSuite };
+export { auditNow, edgeSuite };

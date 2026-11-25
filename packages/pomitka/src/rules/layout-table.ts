@@ -44,8 +44,7 @@ const check = (el: Element): Finding | null => {
 
   return {
     data: { caption: caption ? 1 : 0, headers, role },
-    reason:
-      "a layout table may use th only for bold text, check whether it holds data",
+    reason: "a layout table may use th only for bold text",
     rule: RULE_ID,
     tier: "review",
   };
@@ -89,6 +88,7 @@ const layoutTable: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Layout table?",
     family: "structure",
     gate: { tags: ["table"] },
     help: "role none or presentation removes table semantics, so screen readers lose the headers and caption that give the data meaning.",

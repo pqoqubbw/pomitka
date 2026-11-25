@@ -1,0 +1,89 @@
+import { styleOf } from "../core/dom";
+import { attrOf, closestOf, hasAttrOf, matchesOf } from "../core/el";
+import type { Finding, Fix, Rule } from "../types";
+
+const RULE_ID = ["cursor", "link"].join("-");
+
+const XHTML = "http://www.w3.org/1999/xhtml";
+
+const PLAIN = new Set(["default", "text"]);
+
+const isCurrent = (el: Element): boolean => {
+  const current = attrOf(el, "aria-current");
+
+  return current !== null && current.trim().toLowerCase() !== "false";
+};
+
+const hasOtherRole = (el: Element): boolean => {
+  const role = (attrOf(el, "role") ?? "").trim().toLowerCase();
+
+  return role !== "" && role !== "link";
+};
+
+const isEditable = (el: Element): boolean => {
+  if (matchesOf(el, ":read-write")) {
+    return true;
+  }
+
+  const host = closestOf(el, "[contenteditable]");
+
+  return (
+    host !== null &&
+    (attrOf(host, "contenteditable") ?? "").trim().toLowerCase() !== "false"
+  );
+};
+
+const check = (el: Element): Finding | null => {
+  if (
+    el.localName !== "a" ||
+    el.namespaceURI !== XHTML ||
+    !hasAttrOf(el, "href")
+  ) {
+    return null;
+  }
+
+  const style = styleOf(el);
+  const { cursor } = style;
+
+  if (
+    !PLAIN.has(cursor) ||
+    style.pointerEvents === "none" ||
+    isCurrent(el) ||
+    hasOtherRole(el) ||
+    closestOf(el, '[aria-disabled="true" i]') !== null ||
+    isEditable(el)
+  ) {
+    return null;
+  }
+
+  return { data: { cursor }, rule: RULE_ID, tier: "improve" };
+};
+
+const value = (): string => "no pointer";
+
+const fix = (): Fix => ({
+  code: "cursor: pointer;",
+  text: "give the link the pointer cursor so it reads as something to click",
+});
+
+const cursorLink: Rule = {
+  check,
+  fix,
+  meta: {
+    family: "improve-pointer",
+    gate: { tags: ["a"] },
+    help: "the cursor on this link is not a pointer, so it reads as plain text.",
+    id: RULE_ID,
+    label: "link cursor",
+    level: "aa",
+    local: true,
+    source: "platform guideline",
+    tier: "improve",
+    title: "link has the wrong cursor",
+    wcag: "",
+  },
+  scope: "element",
+  value,
+};
+
+export { cursorLink };

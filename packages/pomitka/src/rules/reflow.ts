@@ -161,6 +161,7 @@ const reflow: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Reflow?",
     family: "page",
     help: `at ${MAX_WIDTH} px wide, which is 400% zoom on a laptop, content should fit without scrolling sideways.`,
     id: RULE_ID,

@@ -124,6 +124,7 @@ const emptyTh: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Empty header?",
     family: "structure",
     gate: { attrs: ["role"], tags: ["th", "td"] },
     help: "screen readers read the header before each cell, and an empty header leaves the data without a label.",
@@ -132,7 +133,7 @@ const emptyTh: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "table header with data cells has no text",
+    title: "table header has no text",
     wcag: "1.3.1",
   },
   scope: "element",

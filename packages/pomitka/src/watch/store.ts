@@ -71,7 +71,7 @@ const createStore = (): Store => {
   let ordered = true;
   const cellOf = new Map<string, Cell>();
   const byEl = new Map<Element, string | Set<string>>();
-  const tally: Record<Tier, number> = { certain: 0, review: 0 };
+  const tally: Record<Tier, number> = { certain: 0, improve: 0, review: 0 };
 
   const all = function* all(): IterableIterator<Issue> {
     for (const cell of cells) {
@@ -318,7 +318,11 @@ const createStore = (): Store => {
   return {
     all,
     apply,
-    counts: () => ({ certain: tally.certain, review: tally.review }),
+    counts: () => ({
+      certain: tally.certain,
+      improve: tally.improve,
+      review: tally.review,
+    }),
     get: (key) => cellOf.get(key)?.issue ?? undefined,
     holds: (el) => byEl.has(el),
     keysOf,
@@ -331,4 +335,4 @@ const createStore = (): Store => {
 };
 
 export type { Placement };
-export { createStore, precedes };
+export { createStore, INSERT_LIMIT, precedes };

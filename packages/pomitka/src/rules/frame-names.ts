@@ -112,7 +112,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
           where: describe(first),
         },
         node: first,
-        reason: "frames with different content share one name",
+        reason: "screen readers list frames by name, so these sound identical",
         rule: RULE_ID,
         tier: "review",
       },
@@ -121,7 +121,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 };
 
 const headline = (issue: Issue): string =>
-  `${issue.data?.count} frames are all called “${issue.data?.name}”`;
+  `${issue.data?.count} frames share the name "${issue.data?.name}"`;
 
 const value = (issue: Issue): string => `${issue.data?.count} same names`;
 
@@ -145,6 +145,7 @@ const frameNames: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Same name?",
     family: "names",
     help: "screen readers list frames by name, so frames with different content need different names.",
     id: RULE_ID,
@@ -152,7 +153,7 @@ const frameNames: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "frames share one name",
+    title: "frames with different content share a name",
     wcag: "4.1.2",
   },
   scope: "page",

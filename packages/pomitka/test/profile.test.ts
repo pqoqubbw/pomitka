@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
+import { IMPROVE_FAMILIES } from "../src/core/improve";
 import { CRITERIA, criteriaFor, criterionOf } from "../src/core/wcag";
 import { TITLES, coverage, criteriaOf } from "../src/report/coverage";
 import type { IssueJson } from "../src/report/json";
@@ -18,12 +19,19 @@ const RULE_FILES = new URL("../src/rules/", import.meta.url);
 
 const SC_LITERAL = /"(?<sc>[1-4]\.\d+\.\d+)"/gu;
 
-const ID = /(?:RULE_ID = |\n {4}id: )"(?<id>[a-z-]+)"/u;
+const ID =
+  /(?:RULE_ID = |\n {4}id: )(?:"(?<id>[a-z-]+)"|\[(?<parts>"[a-z]+"(?:, "[a-z]+")*)\]\.join\("-"\))/u;
+
+const idOf = (text: string): string | undefined => {
+  const groups = ID.exec(text)?.groups;
+
+  return groups?.id ?? groups?.parts?.replaceAll('"', "").split(", ").join("-");
+};
 
 const SOURCES: ReadonlyMap<string, string> = new Map(
   readdirSync(RULE_FILES).flatMap((file) => {
     const text = readFileSync(new URL(file, RULE_FILES), "utf-8");
-    const id = ID.exec(text)?.groups?.id;
+    const id = idOf(text);
 
     return id === undefined ? [] : [[id, text] as const];
   })
@@ -91,6 +99,34 @@ describe("rule meta", () => {
     expect(wrong).toStrictEqual([]);
   });
 
+  it("keeps improve rules to platform guidelines, improve families and no criterion", () => {
+    const wrong = RULES.filter((rule) => {
+      const improve = rule.meta.tier === "improve";
+
+      return (
+        improve !== fileOf(rule.meta.id).includes('"improve"') ||
+        improve !== IMPROVE_FAMILIES.has(rule.meta.family) ||
+        (improve &&
+          (rule.meta.source !== "platform guideline" ||
+            rule.meta.wcag !== "" ||
+            rule.meta.level !== "aa" ||
+            /"(?:certain|review)"/u.test(fileOf(rule.meta.id))))
+      );
+    }).map((rule) => rule.meta.id);
+
+    expect(wrong).toStrictEqual([]);
+  });
+
+  it("cites a criterion on every rule outside the improve tier", () => {
+    const wrong = RULES.filter(
+      (rule) =>
+        rule.meta.tier !== "improve" &&
+        criterionOf(rule.meta.wcag) === undefined
+    ).map((rule) => rule.meta.id);
+
+    expect(wrong).toStrictEqual([]);
+  });
+
   it("maps every criterion a rule can cite", () => {
     const missing = RULES.flatMap((rule) => {
       const cited = [...fileOf(rule.meta.id).matchAll(SC_LITERAL)].map(
@@ -124,6 +160,11 @@ describe(coverage, () => {
     });
 
     expect(row("1.2.4")).toMatchObject({ rules: [], state: "person" });
+
+    expect(
+      result.criteria.flatMap((criterion) => criterion.rules)
+    ).not.toContain("video-inline");
+
     expect(row("1.4.6")).toBeUndefined();
     expect(result.totals).toStrictEqual({ checked: 0, partly: 49, person: 6 });
   });

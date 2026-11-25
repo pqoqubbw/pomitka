@@ -60,8 +60,8 @@ const watch = (ctx: LiveContext): (() => void) => {
         ? {}
         : {
             reason: held.during
-              ? "the route changed on the down event. check that it can be cancelled by moving the pointer away before release"
-              : "this happened while the pointer was still held down. check whether it is a long press that can be cancelled",
+              ? "the route changed on pointer down, which people may still be able to cancel"
+              : "this happened while the pointer was still held down, which may be a long press people can cancel",
           }),
     });
   };
@@ -159,7 +159,7 @@ const value = (issue: Issue): string =>
   kindOf(issue) === "window" ? "opens on press" : "fires on press";
 
 const fix = (): Fix => ({
-  text: "run the action on click, after the pointer is released, so people can slide off the control to cancel. use onclick instead of onmousedown, onpointerdown or ontouchstart",
+  text: "run the action on click instead of mousedown, pointerdown or touchstart",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -175,6 +175,7 @@ const pointerCancel: Rule = {
   fix,
   headline,
   meta: {
+    ask: "On press?",
     family: "focus",
     help: "an action that fires as soon as the pointer goes down cannot be cancelled. people with tremors or who mis-tap need to slide off and release elsewhere to back out.",
     id: RULE_ID,

@@ -159,10 +159,16 @@ const check = (el: Element): Finding | null => {
 const headline = (issue: Issue): string =>
   `role ${issue.data?.role} needs a ${issue.data?.required} parent`;
 
-const value = (issue: Issue): string => String(issue.data?.role);
+const parentOf = (issue: Issue): string => {
+  const [first = ""] = String(issue.data?.required).split(" or ");
+
+  return first;
+};
+
+const value = (issue: Issue): string => `no ${parentOf(issue)}`;
 
 const fix = (issue: Issue): Fix => {
-  const [first = ""] = String(issue.data?.required).split(" or ");
+  const first = parentOf(issue);
 
   return {
     code: `role="${first}"`,
@@ -186,6 +192,7 @@ const requiredParent: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Parent?",
     family: "aria",
     gate: { attrs: ["role"] },
     help: "this role only works inside a specific parent role.",

@@ -11,8 +11,12 @@ import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer, pressTab } from "./helpers";
 
 const POLL = { interval: 50, timeout: 4000 };
-const QUIET_MS = 400;
-const SETTLE_MS = 600;
+const MARGIN_MS = 50;
+const EFFECT_MS = 200;
+const AFTER_MS = 100;
+const CHANGE_MS = 300;
+const SLOW_MS = 700;
+const TICK_MS = 50;
 const LONG = 40_000;
 
 const pause = async (ms: number): Promise<void> => {
@@ -49,10 +53,24 @@ const findings = (engine: Engine): string[] =>
     )
     .toSorted();
 
+const nextFrame = async (): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      resolve();
+    });
+  });
+};
+
+const settleFrames = async (): Promise<void> => {
+  await nextFrame();
+  await nextFrame();
+  await pause(MARGIN_MS);
+};
+
 const tabThrough = async (presses: number): Promise<void> => {
   for (let press = 0; press < presses; press += 1) {
     await pressTab();
-    await pause(QUIET_MS);
+    await settleFrames();
   }
 };
 
@@ -169,7 +187,9 @@ const pasteInto = async (selector: string, selectAll = false) => {
   }
 
   await userEvent.paste();
-  await pause(QUIET_MS);
+  await nextFrame();
+  await nextFrame();
+  await pause(AFTER_MS + MARGIN_MS);
 };
 
 const wirePaste = (): void => {
@@ -241,7 +261,7 @@ describe("live interaction checks", () => {
         const current = await run(APPEARANCE, "aaa", [focusAppearance]);
 
         await tabThrough(APPEARANCE_STOPS);
-        await pause(SETTLE_MS);
+        await current.flushNow();
 
         await expect
           .poll(() => mismatches(current, "aaa"), POLL)
@@ -258,7 +278,7 @@ describe("live interaction checks", () => {
         const current = await run(APPEARANCE, "aa", [focusAppearance]);
 
         await tabThrough(APPEARANCE_STOPS);
-        await pause(SETTLE_MS);
+        await current.flushNow();
 
         expect(findings(current)).toStrictEqual([]);
 
@@ -301,7 +321,7 @@ describe("live interaction checks", () => {
           await tabThrough(2);
           await userEvent.hover(element("#hovered"));
           await tabThrough(1);
-          await pause(SETTLE_MS);
+          await current.flushNow();
 
           await expect
             .poll(() => findings(current), POLL)
@@ -327,7 +347,7 @@ describe("live interaction checks", () => {
         );
 
         await tabThrough(3);
-        await pause(SETTLE_MS);
+        await current.flushNow();
 
         await expect
           .poll(() => findings(current), POLL)
@@ -389,19 +409,19 @@ describe("live interaction checks", () => {
         });
 
         await userEvent.click(element("#clicker"));
-        await pause(QUIET_MS);
+        await pause(MARGIN_MS);
 
         element("#field").blur();
         element("#field").focus();
         location.href = "/scripted";
 
-        await pause(QUIET_MS);
+        await pause(MARGIN_MS);
         await tabThrough(1);
         await userEvent.keyboard("{Enter}");
-        await pause(QUIET_MS);
+        await pause(MARGIN_MS);
         await tabThrough(1);
         await userEvent.keyboard("{Enter}");
-        await pause(QUIET_MS);
+        await pause(MARGIN_MS);
 
         element("#query").addEventListener("keydown", (event) => {
           if (event.key === "Enter") {
@@ -412,7 +432,8 @@ describe("live interaction checks", () => {
 
         element("#query").focus();
         await userEvent.keyboard("{Enter}");
-        await pause(QUIET_MS);
+        await pause(MARGIN_MS);
+        await current.flushNow();
 
         expect(attempts).toContain("/searched");
         expect(attempts).toContain("/clicked");
@@ -442,13 +463,13 @@ describe("live interaction checks", () => {
         );
 
         await userEvent.click(element("#filter"));
-        await pause(QUIET_MS);
+        await pause(CHANGE_MS + MARGIN_MS);
         await userEvent.click(element("#small"));
-        await pause(QUIET_MS);
+        await pause(CHANGE_MS + MARGIN_MS);
         await userEvent.click(element("#quiet"));
-        await pause(QUIET_MS);
+        await pause(CHANGE_MS + MARGIN_MS);
         await userEvent.click(element("#slow"));
-        await pause(1000);
+        await pause(SLOW_MS + MARGIN_MS);
 
         const pick = element("#pick");
 
@@ -460,7 +481,8 @@ describe("live interaction checks", () => {
 
         await userEvent.click(element("#option"));
         await userEvent.click(element("#apply"));
-        await pause(QUIET_MS);
+        await pause(CHANGE_MS + MARGIN_MS);
+        await current.flushNow();
 
         await expect
           .poll(() => mismatches(current, "aa"), POLL)
@@ -506,7 +528,8 @@ describe("live interaction checks", () => {
         element("#focus").focus();
         await userEvent.keyboard("{Control>}j{/Control}");
         await userEvent.keyboard("x");
-        await pause(QUIET_MS);
+        await pause(EFFECT_MS + MARGIN_MS);
+        await current.flushNow();
 
         expect(findings(current)).toStrictEqual([]);
 
@@ -517,7 +540,8 @@ describe("live interaction checks", () => {
           .toStrictEqual(["focus:character-shortcuts:review"]);
 
         await userEvent.keyboard("j");
-        await pause(QUIET_MS);
+        await pause(EFFECT_MS + MARGIN_MS);
+        await current.flushNow();
 
         expect(findings(current)).toHaveLength(1);
       },
@@ -594,11 +618,12 @@ describe("live interaction checks", () => {
         });
 
         element("#idle").focus();
-        await pause(QUIET_MS);
+        await pause(TICK_MS * 2 + MARGIN_MS);
         await userEvent.keyboard("q");
         await userEvent.keyboard("x");
-        await pause(QUIET_MS);
+        await pause(EFFECT_MS + MARGIN_MS);
         clearInterval(ticker);
+        await current.flushNow();
 
         expect(findings(current)).toStrictEqual([]);
       },
@@ -646,7 +671,10 @@ describe("live interaction checks", () => {
           new ClipboardEvent("paste", { bubbles: true, cancelable: true })
         );
 
-        await pause(QUIET_MS);
+        await nextFrame();
+        await nextFrame();
+        await pause(AFTER_MS + MARGIN_MS);
+        await current.flushNow();
 
         await expect
           .poll(() => mismatches(current, "aa"), POLL)

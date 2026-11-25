@@ -359,13 +359,14 @@ const check = (el: Element): Finding | null => {
   };
 };
 
-const headline = (): string => "link differs from the text only by colour";
+const headline = (issue: Issue): string =>
+  `link in text is marked by color alone, ${issue.data?.ratio}`;
 
 const value = (issue: Issue): string => String(issue.data?.ratio);
 
 const fix = (): Fix => ({
   code: "text-decoration-line: underline;",
-  text: "underline links inside text, or give them another cue that is not colour",
+  text: "underline links in text, or give them a cue other than color",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -386,13 +387,13 @@ const linkInText: Rule = {
   meta: {
     family: "contrast",
     gate: { tags: ["a"] },
-    help: "people who cannot tell the colours apart miss the link. underline it, or reach 3:1 against the text and add a cue.",
+    help: "people who cannot tell the colors apart miss the link. underline it, or reach 3:1 against the text and add a cue.",
     id: RULE_ID,
     label: "link in text",
     level: "a",
     source: "WCAG 2.2",
     tier: "certain",
-    title: "link in text is marked by colour alone",
+    title: "link in text is marked by color alone",
     wcag: "1.4.1",
   },
   scope: "element",

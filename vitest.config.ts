@@ -70,10 +70,15 @@ const untouchedFixtures = (): Plugin => ({
 
 const CHROMIUM_ARGS = ["--js-flags=--expose-gc"];
 
-const browserOptions = () => ({
+const PARALLEL_FOCUS = BROWSERS.filter((browser) => browser !== "firefox");
+const SERIAL_FOCUS = BROWSERS.filter((browser) => browser === "firefox");
+
+const browserOptions = (
+  engines: readonly (typeof ALL)[number][] = BROWSERS
+) => ({
   enabled: true,
   headless: true,
-  instances: BROWSERS.map((browser) =>
+  instances: engines.map((browser) =>
     browser === "chromium"
       ? {
           browser,
@@ -87,6 +92,7 @@ const browserOptions = () => ({
 const SOURCE = process.env.POMITKA_SRC;
 
 const ONLY_RULES = {
+  POMITKA_BENCH: JSON.stringify(process.env.POMITKA_BENCH ?? ""),
   POMITKA_ONLY_RULES: JSON.stringify(process.env.POMITKA_ONLY_RULES ?? ""),
 };
 
@@ -103,7 +109,7 @@ const source = () =>
 
 const config = defineConfig({
   test: {
-    maxWorkers: Number(process.env.POMITKA_WORKERS ?? 3),
+    maxWorkers: Number(process.env.POMITKA_WORKERS ?? 6),
     projects: [
       {
         test: {
@@ -122,15 +128,31 @@ const config = defineConfig({
           name: "browser",
         },
       },
-      {
-        ...source(),
-        test: {
-          browser: browserOptions(),
-          fileParallelism: false,
-          include: FOCUS,
-          name: "focus",
-        },
-      },
+      ...(PARALLEL_FOCUS.length > 0
+        ? [
+            {
+              ...source(),
+              test: {
+                browser: browserOptions(PARALLEL_FOCUS),
+                include: FOCUS,
+                name: "focus",
+              },
+            },
+          ]
+        : []),
+      ...(SERIAL_FOCUS.length > 0
+        ? [
+            {
+              ...source(),
+              test: {
+                browser: browserOptions(SERIAL_FOCUS),
+                fileParallelism: false,
+                include: FOCUS,
+                name: "focus-serial",
+              },
+            },
+          ]
+        : []),
       {
         ...source(),
         plugins: [untouchedFixtures()],

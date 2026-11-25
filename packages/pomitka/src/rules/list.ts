@@ -182,6 +182,8 @@ const check = (el: Element): Finding | null => {
 
 const headline = (issue: Issue): string => String(issue.data?.problem);
 
+const value = (): string => "broken list";
+
 const fix = (issue: Issue): Fix =>
   issue.data?.kind === "item"
     ? {
@@ -204,6 +206,7 @@ const list: Rule = {
   fix,
   headline,
   meta: {
+    ask: "List?",
     family: "structure",
     gate: { tags: ["li", "ul", "ol", "menu"] },
     help: "screen readers announce list size and position only when items sit directly inside the list.",
@@ -213,10 +216,11 @@ const list: Rule = {
     local: true,
     source: "WCAG 2.2",
     tier: "certain",
-    title: "list and items are not structured as a list",
+    title: "list structure is broken",
     wcag: "1.3.1",
   },
   scope: "element",
+  value,
 };
 
 export { list };

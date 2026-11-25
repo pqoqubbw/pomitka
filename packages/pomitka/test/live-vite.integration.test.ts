@@ -78,7 +78,7 @@ describe("pomitka now through vite", () => {
     async () => {
       writeFileSync(
         path.join(ROOT, "index.html"),
-        '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>vite</title></head><body><main><button id="save"></button></main><script type="module" src="/main.js"></script></body></html>'
+        '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>vite</title></head><body><main><button id="save"></button></main><script type="module" src="/main.js"></script></body></html>'
       );
 
       writeFileSync(

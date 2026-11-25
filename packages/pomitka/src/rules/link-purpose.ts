@@ -149,7 +149,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   return {
     data: { name: name.trim(), where: describe(el) },
-    reason: `the link only says "${name.trim()}" and no sentence, list item, table cell or description around it says where it goes`,
+    reason: `nothing around "${name.trim()}" says where the link goes`,
     rule: RULE_ID,
     tier: "review",
   };
@@ -180,6 +180,7 @@ const linkPurpose: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Link text?",
     family: "names",
     gate: { attrs: ["role"], tags: ["a", "area"] },
     help: "screen reader users often list the links on a page, and a list of read more links does not tell them apart.",

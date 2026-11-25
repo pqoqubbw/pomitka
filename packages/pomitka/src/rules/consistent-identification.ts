@@ -50,7 +50,7 @@ const headline = (issue: Issue): string =>
 const value = (): string => "renamed";
 
 const fix = (): Fix => ({
-  text: "give a repeated link the same name on every page, such as search on every page instead of search on one and find on another",
+  text: 'give a repeated link the same name on every page, like "Search" everywhere',
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -66,6 +66,7 @@ const consistentIdentification: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Renamed link?",
     family: "names",
     help: "a link that does the same thing on several pages should carry the same name, so people recognise it and voice users can say it.",
     id: RULE_ID,

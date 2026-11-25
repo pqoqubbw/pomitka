@@ -50,7 +50,7 @@ const check = (el: Element): Finding | null => {
 
 const headline = (): string => "heading has no text";
 
-const value = (): string => "empty";
+const value = (): string => "empty heading";
 
 const fix = (): Fix => ({
   text: "give the heading text, or remove it if it only adds space",
@@ -67,6 +67,7 @@ const emptyHeading: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Heading?",
     family: "structure",
     help: "screen reader users jump between headings, and an empty one announces nothing.",
     id: RULE_ID,

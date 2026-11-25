@@ -116,27 +116,26 @@ const check = (el: Element): Finding | null => {
 
   return {
     data: { kind, phrase, where: describe(el) },
-    reason:
-      "the instruction points at something only by how it looks, where it sits or how it sounds. people who cannot see or hear it cannot follow it",
+    reason: "the instruction names a thing only by its look, place or sound",
     rule: RULE_ID,
     tier: "review",
   };
 };
 
 const RELIES: Record<string, string | undefined> = {
-  look: "colour or shape",
+  look: "color or shape",
   place: "position",
   sound: "sound",
 };
 
 const headline = (issue: Issue): string =>
-  `instruction relies on ${RELIES[String(issue.data?.kind)] ?? "colour or shape"}`;
+  `instruction relies on ${RELIES[String(issue.data?.kind)] ?? "color or shape"}`;
 
 const value = (issue: Issue): string => `“${String(issue.data?.phrase)}”`;
 
 const fix = (): Fix => ({
-  code: "select “Save draft”, the green button below the form",
-  text: "name the thing in words as well, by its visible label, and keep colour, shape, position or sound as extra hints",
+  code: 'Select "Save draft", the green button below the form',
+  text: "name the thing in words as well, by its visible label, and keep color, shape, position or sound as extra hints",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -153,9 +152,10 @@ const sensoryInstructions: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Instruction?",
     family: "structure",
     gate: { tags: BLOCKS, text: true },
-    help: "instructions that say “the green button” or “the icon on the right” leave out people who cannot see colour, shape or layout. name the control as well.",
+    help: 'instructions that say "the green button" or "the icon on the right" leave out people who cannot see color, shape or layout. name the control as well.',
     id: RULE_ID,
     inputs: "dom",
     label: "sensory instruction",
@@ -163,7 +163,7 @@ const sensoryInstructions: Rule = {
     local: true,
     source: "WCAG 2.2",
     tier: "review",
-    title: "instruction relies on shape, colour, position or sound",
+    title: "instruction relies on shape, color, position or sound",
     wcag: "1.3.3",
   },
   scope: "element",

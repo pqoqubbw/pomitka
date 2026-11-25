@@ -169,16 +169,16 @@ const check = (el: Element): Finding | null => {
     : {
         data: { kind, text, where: describe(el) },
         reason:
-          "the cut part is not in a title, tooltip, link or expand control, so people who see the page cannot read it",
+          "no title, tooltip, link or expand control shows the cut part, so nobody can read it",
         rule: RULE_ID,
         tier: "review",
       };
 };
 
 const HEADLINES: Record<string, string> = {
-  clamp: "text is cut after a few lines",
+  clamp: "text is cut off after a few lines",
   cut: "text is cut off by its box",
-  ellipsis: "text is cut with an ellipsis",
+  ellipsis: "text is cut off with an ellipsis",
 };
 
 const headline = (issue: Issue): string =>
@@ -188,7 +188,7 @@ const value = (issue: Issue): string => String(issue.data?.kind);
 
 const fix = (): Fix => ({
   code: 'title="full text" or a "show more" button',
-  text: "let the box grow with its text, or give the full text another way: a title, a tooltip, an expand control or a link to the full item",
+  text: "let the box grow with its text, or put the full text in a title, tooltip, expand control or link",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -206,6 +206,7 @@ const clippedText: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Clipped?",
     family: "text",
     gate: { attrs: ["class", "style"] },
     help: "text cut off by a fixed box is lost for everyone, and more of it is lost when people enlarge text or spacing.",
@@ -214,7 +215,7 @@ const clippedText: Rule = {
     level: "aa",
     source: "WCAG 2.2",
     tier: "review",
-    title: "text is cut off with no other way to read it",
+    title: "text is cut off with no way to read the rest",
     wcag: "1.4.4",
   },
   scope: "element",

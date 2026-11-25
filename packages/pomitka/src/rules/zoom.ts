@@ -1,11 +1,10 @@
 import { DOC } from "../core/doc";
 import { attrOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { propsOf } from "../core/viewport";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "zoom";
-
-const SEPARATOR = /[,;]/u;
 
 const MIN_SCALE = 2;
 
@@ -18,18 +17,6 @@ const KEYWORDS: ReadonlyMap<string, number> = new Map([
 
 const SUPERSEDED_REASON =
   "a later viewport meta replaces this one in browsers, but ACT b4f0c3 checks every viewport meta";
-
-const propsOf = (content: string): Map<string, string> => {
-  const props = new Map<string, string>();
-
-  for (const part of content.split(SEPARATOR)) {
-    const [key = "", raw = ""] = part.split("=");
-
-    props.set(key.trim().toLowerCase(), raw.trim().toLowerCase());
-  }
-
-  return props;
-};
 
 const numberOf = (raw: string): number => {
   const keyword = KEYWORDS.get(raw);
@@ -88,7 +75,7 @@ const check = (el: Element): Finding | null => {
 const headline = (issue: Issue): string =>
   `viewport blocks zoom with ${issue.data?.setting}`;
 
-const value = (issue: Issue): string => String(issue.data?.setting);
+const value = (): string => "zoom blocked";
 
 const fix = (): Fix => ({
   code: '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -109,6 +96,7 @@ const zoom: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Zoom?",
     family: "page",
     help: "people with low vision need to zoom the page to at least 200 percent.",
     id: RULE_ID,
@@ -116,7 +104,7 @@ const zoom: Rule = {
     level: "aa",
     source: "WCAG 2.2",
     tier: "certain",
-    title: "viewport prevents zooming",
+    title: "viewport blocks zoom",
     topOnly: true,
     wcag: "1.4.4",
   },

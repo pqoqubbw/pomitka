@@ -172,13 +172,13 @@ const DARK_CANVAS: Rgba = { a: 1, b: 18 / 255, g: 18 / 255, r: 18 / 255 };
 const OFFSCREEN = "offscreen, confirmed when scrolled into view";
 
 const REASONS = {
-  border: "the border style shades its own colour",
+  border: "the border style shades its own color",
   brand: "the icon may be a logo, which 1.4.11 exempts",
   children: "something inside the control also paints",
-  colours: "the icon uses more than one colour",
-  context: "the icon colour comes from context paint",
+  colors: "the icon uses more than one color",
+  context: "the icon color comes from context paint",
   drawn: "nothing on the control itself draws it, a neighbour may",
-  filter: "a filter changes the icon colour",
+  filter: "a filter changes the icon color",
   hairline: "the edge is thinner than a pixel",
   image: "the control has a background image",
   inside: "the edge stands out only against the control's own fill",
@@ -186,15 +186,15 @@ const REASONS = {
   paint: "the icon is painted with a gradient or pattern",
   pseudo: "a pseudo-element draws part of the control",
   rounding: "the ratio is within rounding of the threshold",
-  scheme: "the page background depends on the colour scheme",
+  scheme: "the page background depends on the color scheme",
   selected: "the selected item is marked only by a faint line or fill",
   shadow: "a soft shadow may outline the control",
   slider: "the slider thumb is hard to see",
-  sprite: "the icon comes from a sprite, its colours may be set inside it",
+  sprite: "the icon comes from a sprite, its colors may be set inside it",
   switch: "a switch is judged by its track and thumb together",
   translucent: "part of the icon is see-through",
-  unparsed: "a colour could not be read",
-  wide: "a wide-gamut colour is clipped to srgb before measuring",
+  unparsed: "a color could not be read",
+  wide: "a wide-gamut color is clipped to srgb before measuring",
 } as const;
 
 const TARGETS = new WeakMap<Element, Target>();
@@ -846,7 +846,7 @@ const svgPaint = (svg: Element): Paint => {
   }
 
   if (colours.length > 1) {
-    reasons.push(REASONS.colours);
+    reasons.push(REASONS.colors);
   }
 
   const [color] = colours;
@@ -1538,7 +1538,7 @@ const confirm = (el: Element, ctx: RuleContext): boolean | string | null => {
 };
 
 const PARTS: Record<string, string> = {
-  box: "control edge",
+  box: "control",
   icon: "icon",
   mark: "check mark",
   selected: "selected marker",
@@ -1584,14 +1584,15 @@ const evidence = (issue: Issue): Evidence => {
 
   const fg = String(data.fg);
   const bg = String(data.bg);
+  const part = String(data.part);
+  const shown = `${part.charAt(0).toUpperCase()}${part.slice(1)}`;
 
   return {
     bg,
     fg,
     kind: "swatch",
     lines: [
-      `${data.ratio}:1, needs 3:1`,
-      `${data.part} ${hexOf(fg)} on ${hexOf(bg)}`,
+      `${data.ratio}:1, needs 3:1. ${shown} ${hexOf(fg)} on ${hexOf(bg)}`,
     ],
   };
 };
@@ -1603,9 +1604,10 @@ const nonTextContrast: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Contrast?",
     family: "contrast",
     gate: { attrs: ["role", "href"], tags: ["input", "button"] },
-    help: "checkboxes, radios, switches and icon-only buttons need 3:1 contrast against the colours next to them, so people can find them and see their state.",
+    help: "checkboxes, radios, switches and icon-only buttons need 3:1 contrast against the colors next to them, so people can find them and see their state.",
     id: RULE_ID,
     label: "non-text contrast",
     level: "aa",

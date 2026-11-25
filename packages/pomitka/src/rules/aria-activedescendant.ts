@@ -196,7 +196,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return review(
       "missing",
       id,
-      "no element has this id now; the popup may be closed or the row virtualised"
+      "no element has this id now; the popup may be closed or the row virtualized"
     );
   }
 
@@ -218,7 +218,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return review(
       "controls",
       id,
-      "the target sits in a controlled element whose role does not take aria-activedescendant"
+      "the target sits in a controlled element whose role doesn't take aria-activedescendant"
     );
   }
 
@@ -236,7 +236,8 @@ const HEADLINES: Record<string, string> = {
 const headline = (issue: Issue): string =>
   HEADLINES[String(issue.data?.problem)] ?? "aria-activedescendant is broken";
 
-const value = (issue: Issue): string => `#${issue.data?.id}`;
+const value = (issue: Issue): string =>
+  issue.data?.problem === "missing" ? "missing ID" : "not owned";
 
 const fix = (issue: Issue): Fix => ({
   text:
@@ -260,6 +261,7 @@ const ariaActivedescendant: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Active item?",
     family: "aria",
     gate: { attrs: ["aria-activedescendant"] },
     help: "the active descendant must be inside the focused element, in its aria-owns, or in the popup a combobox or text box controls.",

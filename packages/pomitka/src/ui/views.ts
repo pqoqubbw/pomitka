@@ -1,9 +1,10 @@
 import { parseColor, toHex } from "../core/color";
+import { IMPROVE_CATEGORIES } from "../core/improve";
 import { evidenceOf, fixOf, valueOf } from "../report/describe";
 import type { Evidence, Fix, Issue, Rule, Target } from "../types";
 import { isFine } from "./answered";
 import { CATEGORIES, sentence } from "./category";
-import type { Category } from "./category";
+import type { Kind, RuleGroup } from "./category";
 import { h } from "./dom";
 import type { Attrs } from "./dom";
 import { iconOf, markOf, svgOf } from "./icons";
@@ -11,9 +12,9 @@ import type { Icon } from "./icons";
 import type { Theme } from "./palette";
 import { understandingOf } from "./wcag";
 
-type Tab = "certain" | "review" | "ignored";
+type Bucket = "certain" | "review" | "improve" | "ignored";
 
-type Page = "main" | "rules" | "agents";
+type Page = "main" | "wcag" | "improve" | "agents";
 
 type Command = "init" | "check" | "verify";
 
@@ -22,38 +23,65 @@ type MainModel = {
   theme: Theme;
   level: Target;
   locked: boolean;
-  menu: boolean;
   rings: boolean;
-  on: number;
+  wcag: number;
+  improve: number;
 };
 
-type CardEntry = { issue: Issue; rule: Rule | undefined };
+type CardEntry = { issue: Issue; rule: Rule | undefined; kind: Kind };
 
 type CardModel = {
   entries: readonly CardEntry[];
-  categories: readonly Category[];
   where: readonly string[];
   copied: boolean;
   page: number;
 };
 
-const CATEGORY_NAMES: Record<Category, string> = {
+const KIND_NAMES: Record<Kind, string> = {
   aria: "ARIA",
   contrast: "Contrast",
   focus: "Focus",
+  input: "Input",
+  layout: "Layout",
+  links: "Links",
+  media: "Media",
+  modes: "Modes",
+  motion: "Motion",
   names: "Names",
   page: "Page",
+  pointer: "Pointer",
   structure: "Structure",
   targets: "Targets",
+  touch: "Touch",
+};
+const BUCKETS: readonly Bucket[] = ["certain", "review", "improve", "ignored"];
+const BUCKET_NAMES: Record<Bucket, string> = {
+  certain: "To fix",
+  ignored: "Ignored",
+  improve: "To improve",
+  review: "To check",
+};
+const BUCKET_ICONS: Record<Bucket, Icon> = {
+  certain: "fix",
+  ignored: "ignored",
+  improve: "diamond",
+  review: "unsure",
+};
+const GROUP_ROWS: Record<
+  "wcag" | "improve",
+  readonly (readonly [Kind, RuleGroup])[]
+> = {
+  improve: IMPROVE_CATEGORIES.map((kind) => [kind, `improve-${kind}`] as const),
+  wcag: CATEGORIES.map((kind) => [kind, kind] as const),
+};
+const PAGE_TITLES: Record<"wcag" | "improve", string> = {
+  improve: "Improve checks",
+  wcag: "WCAG checks",
 };
 const COMMANDS: readonly (readonly [Icon, string, Command])[] = [
   ["plus", "Set up for agents", "init"],
   ["search", "Check this page", "check"],
   ["refresh", "Confirm fixes", "verify"],
-];
-const LEVELS: readonly (readonly [Target, string, string])[] = [
-  ["aa", "AA", "Most laws"],
-  ["aaa", "AAA", "Strictest"],
 ];
 const NUMBER = new Intl.NumberFormat("en-US");
 
@@ -240,14 +268,14 @@ const answerView = (issue: Issue): HTMLElement | null => {
     );
   }
 
-  if (issue.tier !== "review") {
+  if (issue.tier === "certain") {
     return null;
   }
 
   return h(
     "div",
     { class: "answer", "data-key": `line:${issue.key}` },
-    iconOf("unsure", 14),
+    iconOf(issue.tier === "improve" ? "improve" : "unsure", 14),
     h("span", {}, "Looks fine on your page?"),
     button(
       {
@@ -261,39 +289,45 @@ const answerView = (issue: Issue): HTMLElement | null => {
   );
 };
 
-const tabsView = (
-  tab: Tab,
-  certain: string,
-  review: string,
-  ignored: string | null
-): HTMLElement =>
-  h(
+const headView = (
+  bucket: Bucket | null,
+  count: string,
+  back: boolean
+): HTMLElement => {
+  const title = h("b", {}, bucket === null ? "Findings" : BUCKET_NAMES[bucket]);
+  const tail = bucket === null ? null : h("span", { class: "tail" }, count);
+
+  return h(
     "div",
-    { class: "tabs", role: "tablist" },
-    ...(
-      [
-        ["certain", "To fix", certain],
-        ["review", "To check", review],
-        ["ignored", "Ignored", ignored],
-      ] as const
-    ).flatMap(([name, label, count]) =>
-      count === null
-        ? []
-        : [
-            button(
-              {
-                "aria-selected": String(tab === name),
-                class: "tab",
-                "data-act": "tab",
-                "data-key": `tab:${name}`,
-                "data-tab": name,
-                role: "tab",
-              },
-              h("span", {}, label),
-              h("span", {}, count)
-            ),
-          ]
-    )
+    { class: "top" },
+    back
+      ? button(
+          {
+            "aria-label": `Back to findings from ${bucket === null ? "Findings" : BUCKET_NAMES[bucket]} ${count}`,
+            class: "top-row",
+            "data-act": "home",
+            "data-back": "true",
+            "data-key": "home",
+          },
+          markOf("back"),
+          title,
+          tail
+        )
+      : h("div", { class: "top-row", "data-back": "false" }, title, tail)
+  );
+};
+
+const bucketView = (bucket: Bucket, count: string): HTMLElement =>
+  button(
+    {
+      class: "bucket",
+      "data-act": "bucket",
+      "data-bucket": bucket,
+      "data-key": `bucket:${bucket}`,
+    },
+    iconOf(BUCKET_ICONS[bucket], 14),
+    h("span", { class: "grow cut" }, BUCKET_NAMES[bucket]),
+    h("span", { class: "trail" }, h("span", {}, count), markOf("next"))
   );
 
 const problemView = (
@@ -370,7 +404,7 @@ const busyView = (text: string): HTMLElement => {
   );
 };
 
-const emptyView = (title: string, checked: number): HTMLElement =>
+const emptyView = (title: string, detail: string): HTMLElement =>
   h(
     "div",
     { class: "empty", role: "status" },
@@ -383,19 +417,26 @@ const emptyView = (title: string, checked: number): HTMLElement =>
       "div",
       { class: "words" },
       h("span", {}, title),
-      h(
-        "span",
-        { class: "s12 dim" },
-        `${NUMBER.format(checked)} elements checked`
-      )
+      h("span", { class: "s12 dim" }, detail)
     )
+  );
+
+const checkedText = (checked: number): string =>
+  `${NUMBER.format(checked)} elements checked`;
+
+const reserveView = (text: string, room: string, kind: string): HTMLElement =>
+  h(
+    "span",
+    { class: `reserve ${kind}`.trim() },
+    h("span", {}, text),
+    h("span", { "aria-hidden": "true" }, room)
   );
 
 const copyView = (act: string, copied: boolean): HTMLElement =>
   button(
     { "aria-live": "polite", class: "copy", "data-act": act, "data-key": act },
     iconOf(copied ? "check" : "copy", 14),
-    copied ? "Copied" : "Copy prompt"
+    reserveView(copied ? "Copied" : "Copy prompt", "Copy prompt", "")
   );
 
 const rowView = (
@@ -415,12 +456,26 @@ const rowView = (
     : button({ class: "row", ...attrs }, ...children);
 };
 
+const levelName = (level: Target): string => (level === "aaa" ? "AAA" : "AA");
+
 const levelTrail = (model: MainModel): HTMLElement =>
   h(
     "span",
     { class: "trail" },
-    model.level === "aaa" ? "AAA" : "AA",
+    h(
+      "span",
+      { class: "slot" },
+      h("span", { class: "value" }, levelName(model.level))
+    ),
     model.locked ? iconOf("lock", 12) : markOf("updown")
+  );
+
+const pagesTrail = (on: number, total: number): HTMLElement =>
+  h(
+    "span",
+    { class: "trail" },
+    on === 0 ? "None" : `${on} of ${total}`,
+    markOf("next")
   );
 
 const mainView = (model: MainModel): HTMLElement[] => [
@@ -448,11 +503,14 @@ const mainView = (model: MainModel): HTMLElement[] => [
     "WCAG level",
     levelTrail(model),
     model.locked
-      ? null
+      ? {
+          "aria-disabled": "true",
+          "aria-label": `WCAG level, ${levelName(model.level)}, locked`,
+          "data-key": "main:level",
+        }
       : {
-          "aria-expanded": String(model.menu),
-          "aria-haspopup": "menu",
-          "data-act": "menu",
+          "aria-label": `WCAG level, ${levelName(model.level)}`,
+          "data-act": "level",
           "data-key": "main:level",
         }
   ),
@@ -467,16 +525,16 @@ const mainView = (model: MainModel): HTMLElement[] => [
       role: "switch",
     }
   ),
+  rowView("rules", "WCAG checks", pagesTrail(model.wcag, CATEGORIES.length), {
+    "data-act": "page",
+    "data-key": "main:wcag",
+    "data-page": "wcag",
+  }),
   rowView(
-    "rules",
-    "Rule groups",
-    h(
-      "span",
-      { class: "trail" },
-      model.on === 0 ? "None" : `${model.on} of ${CATEGORIES.length}`,
-      markOf("next")
-    ),
-    { "data-act": "page", "data-key": "main:rules", "data-page": "rules" }
+    "improve",
+    "Improve checks",
+    pagesTrail(model.improve, IMPROVE_CATEGORIES.length),
+    { "data-act": "page", "data-key": "main:improve", "data-page": "improve" }
   ),
   rowView("agents", "Agents and CLI", markOf("next"), {
     "data-act": "page",
@@ -489,31 +547,6 @@ const mainView = (model: MainModel): HTMLElement[] => [
   }),
 ];
 
-const menuView = (level: Target): HTMLElement =>
-  h(
-    "div",
-    { class: "menu", "data-key": "menu", role: "menu" },
-    ...LEVELS.map(([value, label, note]) =>
-      button(
-        {
-          "aria-checked": String(level === value),
-          class: "row",
-          "data-act": "level",
-          "data-key": `level:${value}`,
-          "data-level": value,
-          role: "menuitemradio",
-        },
-        h(
-          "span",
-          { class: "tick" },
-          level === value ? iconOf("check", 14) : null
-        ),
-        h("span", { class: "grow" }, label),
-        h("small", {}, note)
-      )
-    )
-  );
-
 const backView = (title: string): HTMLElement =>
   button(
     {
@@ -522,36 +555,31 @@ const backView = (title: string): HTMLElement =>
       "data-act": "back",
       "data-key": "back",
     },
-    h("span", { class: "square" }, markOf("back")),
+    markOf("back"),
     h("b", {}, title)
   );
 
-const rulesView = (
-  off: ReadonlySet<Category>,
-  counts: ReadonlyMap<Category, number>
+const groupsView = (
+  page: "wcag" | "improve",
+  off: ReadonlySet<RuleGroup>
 ): HTMLElement[] => [
-  backView("Rule groups"),
-  ...CATEGORIES.map((category) => {
-    const isOff = off.has(category);
+  backView(PAGE_TITLES[page]),
+  ...GROUP_ROWS[page].map(([kind, group]) => {
+    const isOff = off.has(group);
 
     return rowView(
-      category,
-      CATEGORY_NAMES[category],
+      kind,
+      KIND_NAMES[kind],
       h(
         "span",
         { class: "trail" },
-        h("span", { class: "hint" }, "Off"),
-        h(
-          "span",
-          { class: "state" },
-          isOff ? "Off" : NUMBER.format(counts.get(category) ?? 0)
-        )
+        isOff ? "Off" : h("span", { class: "hint" }, "Off")
       ),
       {
         "aria-checked": String(!isOff),
         "data-act": "rule",
-        "data-category": category,
-        "data-key": `rule:${category}`,
+        "data-category": group,
+        "data-key": `rule:${group}`,
         "data-off": String(isOff),
         role: "switch",
       }
@@ -568,7 +596,11 @@ const agentsView = (copied: Command | null): HTMLElement[] => [
       h(
         "span",
         { class: "trail wide" },
-        h("span", { class: "mono" }, copied === command ? "copied" : command),
+        reserveView(
+          copied === command ? "copied" : command,
+          copied === command ? command : "copied",
+          "mono"
+        ),
         iconOf(copied === command ? "check" : "copy", 14)
       ),
       {
@@ -622,33 +654,59 @@ const pagerView = (page: number, count: number): HTMLElement =>
     stepView(1, page === count - 1)
   );
 
+const tierBadge = (issue: Issue): HTMLElement | null => {
+  if (issue.tier === "certain") {
+    return null;
+  }
+
+  const improve = issue.tier === "improve";
+
+  return h(
+    "span",
+    { class: "badge", "data-kind": improve ? "improve" : "unsure" },
+    iconOf(improve ? "improve" : "unsure", 14),
+    improve ? "Improve" : "Unsure"
+  );
+};
+
+const headOf = (model: CardModel): HTMLElement => {
+  const single = model.entries.length === 1;
+  const current = model.entries[model.page] ?? model.entries[0];
+  const kind = current
+    ? h(
+        "span",
+        { class: "badge" },
+        iconOf(current.kind, 14),
+        KIND_NAMES[current.kind]
+      )
+    : null;
+  const tier = current ? tierBadge(current.issue) : null;
+
+  if (single) {
+    return h(
+      "div",
+      { class: "card-head" },
+      h(
+        "div",
+        { class: "badges" },
+        kind,
+        current ? linkOf(criterionOf(current.issue, current.rule)) : null
+      ),
+      tier
+    );
+  }
+
+  return h(
+    "div",
+    { class: "card-head" },
+    h("div", { class: "badges" }, kind, tier),
+    pagerView(model.page, model.entries.length)
+  );
+};
+
 const cardView = (model: CardModel, key: string): HTMLElement => {
   const [first] = model.entries;
   const single = model.entries.length === 1;
-  const badges = h(
-    "div",
-    { class: "badges" },
-    ...model.categories.map((category) =>
-      h(
-        "span",
-        { class: "badge" },
-        iconOf(category, 14),
-        CATEGORY_NAMES[category]
-      )
-    ),
-    single && first
-      ? linkOf(criterionOf(first.issue, first.rule))
-      : pagerView(model.page, model.entries.length)
-  );
-  const unsure = model.entries.every((entry) => entry.issue.tier === "review")
-    ? h(
-        "span",
-        { class: "badge", "data-kind": "unsure" },
-        iconOf("unsure", 14),
-        "Unsure"
-      )
-    : null;
-
   const where = h("div", { class: "where" });
 
   for (const [index, part] of model.where.entries()) {
@@ -667,7 +725,7 @@ const cardView = (model: CardModel, key: string): HTMLElement => {
       "data-key": key,
       role: "dialog",
     },
-    h("div", { class: "card-head" }, badges, unsure),
+    headOf(model),
     h(
       "div",
       { class: "card-body", "data-key": "body" },
@@ -689,14 +747,19 @@ const cardView = (model: CardModel, key: string): HTMLElement => {
   );
 };
 
-const pageChipView = (issue: Issue, icon: Icon, text: string): HTMLElement =>
+const pageChipView = (
+  issue: Issue,
+  icon: Icon,
+  text: string,
+  tier: Issue["tier"]
+): HTMLElement =>
   button(
     {
       class: "page-chip",
       "data-act": "page-chip",
       "data-issue": issue.key,
       "data-key": `page:${issue.key}`,
-      "data-tier": issue.tier,
+      "data-tier": tier,
     },
     iconOf(icon, 12),
     text
@@ -713,23 +776,25 @@ const marksView = (
   return h("div", {}, node, h("div", { class: "page-chips" }, ...chips));
 };
 
-export type { CardModel, Command, Page, Tab };
+export type { Bucket, CardModel, Command, Page };
 export {
+  BUCKETS,
   agentsView,
+  bucketView,
   busyView,
   checkingText,
   cardView,
   copyView,
+  checkedText,
   emptyView,
+  groupsView,
+  headView,
   mainView,
   marksView,
-  menuView,
   pageChipView,
   placeView,
   problemView,
-  rulesView,
   settingsView,
   spacerView,
-  tabsView,
   titleOf,
 };

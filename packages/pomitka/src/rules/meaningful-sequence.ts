@@ -279,7 +279,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
           },
           node: container,
           reason:
-            "css order, reverse or grid placement shows these in a different order than screen readers and the tab key follow; check whether the order matters",
+            "screen readers and Tab follow the source order, but CSS shows it in another order",
           rule: RULE_ID,
           tier: "review",
         });
@@ -314,6 +314,7 @@ const meaningfulSequence: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Reading order?",
     family: "structure",
     help: "screen readers and the tab key follow the source order, so content that css shows in another order reads differently than it looks.",
     id: RULE_ID,
@@ -321,7 +322,7 @@ const meaningfulSequence: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "css shows content in a different order than the source",
+    title: "CSS shows content in a different order than the source",
     wcag: "1.3.2",
   },
   scope: "page",

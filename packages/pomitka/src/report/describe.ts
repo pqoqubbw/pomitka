@@ -22,6 +22,14 @@ const evidenceOf = (issue: Issue, rule: Rule): Evidence =>
 const wcagOf = (issue: Issue, rule: Rule): string =>
   `${issue.wcag ?? rule.meta.wcag} ${issue.level ?? rule.meta.level}`;
 
+const tierLine = (issue: Issue, rule: Rule): string => {
+  if (issue.tier === "improve") {
+    return `- improve, ${inline(issue.source ?? rule.meta.source ?? "platform guideline")}, not a wcag failure`;
+  }
+
+  return `- wcag ${inline(wcagOf(issue, rule))}, ${issue.tier === "certain" ? "certain" : `check manually: ${inline(issue.reason ?? "")}`}`;
+};
+
 const evidenceLines = (evidence: Evidence): string[] => {
   if (evidence.kind === "swatch") {
     return evidence.lines.map((line) => `- ${line}`);
@@ -43,7 +51,7 @@ const markdownOf = (
   const chain = chainOf(issue.el);
   const lines = [
     `### ${inline(headlineOf(issue, rule))}`,
-    `- wcag ${inline(wcagOf(issue, rule))}, ${issue.tier === "certain" ? "certain" : `check manually: ${inline(issue.reason ?? "")}`}`,
+    tierLine(issue, rule),
     `- element: \`${inline(describe(issue.el))}\``,
   ];
 
@@ -60,4 +68,4 @@ const markdownOf = (
   return lines.join("\n");
 };
 
-export { evidenceOf, fixOf, headlineOf, markdownOf, valueOf, wcagOf };
+export { evidenceOf, fixOf, headlineOf, markdownOf, valueOf };

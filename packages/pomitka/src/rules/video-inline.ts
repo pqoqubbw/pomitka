@@ -1,0 +1,48 @@
+import { hasAttrOf } from "../core/el";
+import type { Finding, Fix, Rule } from "../types";
+
+const RULE_ID = "video-inline";
+
+const INLINE_ATTRIBUTES = ["playsinline", "webkit-playsinline"];
+
+const check = (el: Element): Finding | null => {
+  if (
+    el.localName !== "video" ||
+    !hasAttrOf(el, "autoplay") ||
+    INLINE_ATTRIBUTES.some((name) => hasAttrOf(el, name))
+  ) {
+    return null;
+  }
+
+  return { rule: RULE_ID, tier: "improve" };
+};
+
+const value = (): string => "no playsinline";
+
+const fix = (): Fix => ({
+  code: "playsinline",
+  text: "add playsinline so the video plays in place on iPhone",
+});
+
+const videoInline: Rule = {
+  check,
+  fix,
+  meta: {
+    family: "improve-media",
+    gate: { tags: ["video"] },
+    help: "it autoplays without playsinline, so Safari on iPhone plays it full screen over the page.",
+    id: RULE_ID,
+    inputs: "dom",
+    label: "inline video",
+    level: "aa",
+    local: true,
+    source: "platform guideline",
+    tier: "improve",
+    title: "video opens full screen on iPhone",
+    wcag: "",
+  },
+  scope: "element",
+  value,
+};
+
+export { videoInline };

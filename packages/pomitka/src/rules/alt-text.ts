@@ -118,7 +118,7 @@ const check = (el: Element): Finding | null => {
     ? { data: { alt, problem: "file-name" }, rule: RULE_ID, tier: "certain" }
     : {
         data: { alt, problem: "file-name" },
-        reason: "a file name can happen to describe the image, check it",
+        reason: "the file name might describe the image",
         rule: RULE_ID,
         tier: "review",
       };
@@ -135,8 +135,15 @@ const HEADLINES: Record<string, string> = {
 const headline = (issue: Issue): string =>
   HEADLINES[String(issue.data?.problem)] ?? "image alt text is wrong";
 
+const VALUES: Record<string, string> = {
+  "alt-hidden": "hidden by role",
+  "decorative-named": 'label on alt=""',
+  "decorative-title": 'title on alt=""',
+  "file-name": "file name",
+};
+
 const value = (issue: Issue): string =>
-  issue.data?.problem === "file-name" ? String(issue.data.alt) : "alt";
+  VALUES[String(issue.data?.problem)] ?? "alt";
 
 const fix = (issue: Issue): Fix => {
   const problem = String(issue.data?.problem);
@@ -170,6 +177,7 @@ const altText: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Alt text?",
     family: "names",
     gate: { tags: ["img"] },
     help: "a file name or a contradicting role tells screen reader users nothing about the image.",
@@ -180,7 +188,7 @@ const altText: Rule = {
     shadow: true,
     source: "WCAG 2.2",
     tier: "certain",
-    title: "image alt text is a file name or contradicts its role",
+    title: "alt text is a file name or contradicts its role",
     wcag: "1.1.1",
   },
   scope: "element",

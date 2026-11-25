@@ -309,7 +309,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 const headline = (issue: Issue): string =>
   `role ${issue.data?.role} holds a ${issue.data?.child} it does not allow`;
 
-const value = (issue: Issue): string => String(issue.data?.child);
+const value = (): string => "invalid child";
 
 const fix = (issue: Issue): Fix => {
   const [first = ""] = String(issue.data?.allowed).split(", ");
@@ -336,6 +336,7 @@ const ariaChildren: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Children?",
     family: "aria",
     gate: { attrs: ["role"] },
     help: "screen readers count and announce the items of this role. other children break the count or are skipped.",

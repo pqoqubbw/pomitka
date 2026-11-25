@@ -20,10 +20,14 @@ const bytesOf = (base64: string): Uint8Array<ArrayBuffer> => {
 const addFace = async (
   family: string,
   data: string,
-  weight: string
+  weight: string,
+  featureSettings = "normal"
 ): Promise<boolean> => {
   try {
-    const face = new FontFace(family, bytesOf(data).buffer, { weight });
+    const face = new FontFace(family, bytesOf(data).buffer, {
+      featureSettings,
+      weight,
+    });
 
     DOC.fonts(document).add(await face.load());
 
@@ -40,6 +44,7 @@ const loadFonts = async (): Promise<void> => {
 
   STATE.loading ??= Promise.all([
     addFace("pomitka-sans", SANS, "500 600"),
+    addFace("pomitka-tnum", SANS, "500 600", '"tnum"'),
     addFace("pomitka-mono", MONO, "400 500"),
   ]);
 

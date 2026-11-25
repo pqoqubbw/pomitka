@@ -56,7 +56,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     ctx.report(html, RULE_ID, {
       data: { delay: wholeSeconds(at - start), kind, to },
       reason:
-        "check that people can turn off, adjust or extend this time limit, or that it is longer than 20 hours",
+        "couldn't tell whether people can turn off, adjust or extend this time limit",
       rule: RULE_ID,
       tier: "review",
     });
@@ -115,7 +115,7 @@ const headline = (issue: Issue): string =>
 const value = (issue: Issue): string => `redirect ${issue.data?.delay} s`;
 
 const fix = (): Fix => ({
-  text: "do not send people away on a timer. let them follow a link, or warn them first and let them extend the time",
+  text: "let people follow a link instead of moving them on a timer, or warn them and let them extend the time",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -132,6 +132,7 @@ const timedRedirect: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Redirect?",
     family: "page",
     help: "a script moved the page on with no click or key press, long after it loaded. a time limit like this cuts people off before they finish reading or typing.",
     id: RULE_ID,

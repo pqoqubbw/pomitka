@@ -46,7 +46,7 @@ const OUTLINE_PROPERTIES = new Set([
 ]);
 
 const UNKNOWN_BACKGROUND =
-  "the background behind the outline is not one known colour";
+  "the background behind the outline is not one known color";
 
 const isSkipped = (el: Element): boolean =>
   SKIPPED.has(el.localName) ||
@@ -352,17 +352,17 @@ const watch = (ctx: LiveContext): (() => void) =>
 
 const headline = (issue: Issue): string =>
   issue.tier === "certain"
-    ? `the focus outline on ${issue.data?.element} is too thin or too faint`
+    ? `focus indicator on ${issue.data?.element} is too small or faint`
     : `check the focus indicator on ${issue.data?.element ?? "this element"}`;
 
 const value = (issue: Issue): string =>
   issue.data?.ratio === undefined
     ? "check focus"
-    : `${issue.data.width}px, ${issue.data.ratio}:1`;
+    : `${issue.data.width} px, ${issue.data.ratio}:1`;
 
 const fix = (): Fix => ({
   code: ":focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }",
-  text: "draw a solid outline at least 2px thick that has 3:1 contrast with the background around it",
+  text: "draw a solid outline at least 2 px thick with 3:1 contrast against the colors around it",
 });
 
 const evidence = (issue: Issue): Evidence =>
@@ -382,6 +382,7 @@ const focusAppearance: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Focus style?",
     family: "focus",
     help: "the keyboard focus indicator should be at least as large as a 2px line around the element and have 3:1 contrast with what it covers.",
     id: RULE_ID,

@@ -244,7 +244,7 @@ const watch = (ctx: LiveContext): (() => void) => {
           ...(escaped ? { escape: "yes" } : {}),
         },
         reason:
-          "tab kept focus inside this part of the page; check whether a documented key lets keyboard users leave",
+          "Tab kept focus here, but a documented key may still let people leave",
         rule: RULE_ID,
         tier: "review",
       });
@@ -303,7 +303,7 @@ const headline = (): string => "tab can't move focus out of this part";
 const value = (issue: Issue): string => `${issue.data?.count} stops`;
 
 const fix = (): Fix => ({
-  text: "let tab and shift+tab move on to the rest of the page, or tell people which key releases focus (escape is the usual one)",
+  text: "let Tab and Shift+Tab leave this part, or say which key releases focus, usually Escape",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -325,6 +325,7 @@ const keyboardTrap: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Trapped?",
     family: "focus",
     help: "keyboard users must be able to move focus away from every part of the page with the keyboard alone.",
     id: RULE_ID,
@@ -333,7 +334,7 @@ const keyboardTrap: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "focus is trapped",
+    title: "keyboard focus is trapped",
     wcag: "2.1.2",
   },
   scope: "live",

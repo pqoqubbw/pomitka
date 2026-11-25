@@ -555,7 +555,7 @@ const check = (el: Element): Finding | null => {
 const headline = (issue: Issue): string =>
   `${issue.data?.role} name does not contain its visible label`;
 
-const value = (): string => "label not in name";
+const value = (): string => "label mismatch";
 
 const fix = (issue: Issue): Fix => {
   const visible = String(issue.data?.visible ?? "");
@@ -588,6 +588,7 @@ const labelInName: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Label in name?",
     family: "names",
     gate: { attrs: ["aria-label", "aria-labelledby"] },
     help: "speech users say what they see. the accessible name must contain the visible label, best at the start.",

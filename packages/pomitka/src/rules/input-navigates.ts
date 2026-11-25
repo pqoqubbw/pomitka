@@ -57,7 +57,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
       ctx.report(current.el, RULE_ID, {
         data: { element: describe(current.el), kind },
-        reason: "the page may have said beforehand that this happens",
+        reason: "the page may say beforehand that this happens",
         rule: RULE_ID,
         tier: "review",
       });
@@ -99,7 +99,7 @@ const value = (issue: Issue): string =>
 
 const fix = (): Fix => ({
   code: '<button type="submit">Apply</button>',
-  text: "let people pick an option first and then press a button, or say next to the field that changing it loads a new page",
+  text: "add an Apply button, or say next to the field that changing it loads a new page",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -115,6 +115,7 @@ const inputNavigates: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Navigates?",
     family: "forms",
     help: "changing a field should not load a page or open a window by itself unless people were told beforehand. keyboard users often move through options one by one.",
     id: RULE_ID,

@@ -89,7 +89,7 @@ const reviewOf = (el: Element): Finding | null => {
     return {
       ...base,
       data: { kind: `loop ${loop}` },
-      reason: `it stops after ${loop} loops, check that this takes under ${MOVING_S} s`,
+      reason: `it stops after ${loop} loops, which may take under ${MOVING_S} s`,
     };
   }
 
@@ -242,6 +242,7 @@ const marquee: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Moving text?",
     family: "motion",
     help: `moving text that runs longer than ${MOVING_S} s needs a way to pause, stop or hide it. it distracts and is hard to read.`,
     id: RULE_ID,

@@ -24,7 +24,7 @@ const mismatch = (el: Element, lang: string): Finding | null => {
   return {
     data: { problem: "mismatch", value: lang, xml },
     reason:
-      "browsers and screen readers use lang, and xml:lang does nothing in html",
+      "browsers and screen readers use lang, and xml:lang does nothing in HTML",
     rule: RULE_ID,
     tier: "review",
   };
@@ -71,7 +71,7 @@ const headline = (issue: Issue): string => {
 };
 
 const value = (issue: Issue): string =>
-  issue.data?.problem === "missing" ? "none" : String(issue.data?.value);
+  issue.data?.problem === "missing" ? "no lang" : "invalid lang";
 
 const fix = (issue: Issue): Fix =>
   issue.data?.problem === "mismatch"
@@ -100,6 +100,7 @@ const lang: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Language?",
     family: "page",
     help: "screen readers pick the voice and pronunciation from the page language.",
     id: RULE_ID,

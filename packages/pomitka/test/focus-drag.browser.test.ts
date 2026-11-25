@@ -6,7 +6,8 @@ import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer } from "./helpers";
 
 const POLL = { interval: 50, timeout: 5000 };
-const DRAG_MS = 1200;
+const LATE_MS = 450;
+const MARGIN_MS = 50;
 const LONG = 60_000;
 
 const CSS = `
@@ -24,6 +25,25 @@ const pause = async (ms: number): Promise<void> => {
   await new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
   });
+};
+
+const frame = async (): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      resolve();
+    });
+  });
+};
+
+const judged = async (): Promise<void> => {
+  await pause(LATE_MS + MARGIN_MS);
+
+  await Promise.all(
+    document.getAnimations().map(async (animation) => await animation.finished)
+  );
+
+  await frame();
+  await frame();
 };
 
 const element = (selector: string): HTMLElement => {
@@ -144,7 +164,7 @@ const drag = async (
     ...options,
   });
 
-  await pause(DRAG_MS);
+  await judged();
 };
 
 const CORNER = {
@@ -225,6 +245,8 @@ describe("live dragging checks", () => {
       await drag("#range", "#range-end");
 
       expect(element("#buttons").lastElementChild?.id).toBe("buttons-0");
+
+      await engine.flushNow();
 
       await expect
         .poll(() => engine && mismatches(engine, "aa"), POLL)

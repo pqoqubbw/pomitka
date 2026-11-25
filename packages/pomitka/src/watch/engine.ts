@@ -1,4 +1,5 @@
 import { accessibleName } from "../core/accname";
+import { cssVersion, cssWatcher } from "../core/css-index";
 import { DOC } from "../core/doc";
 import { isRendered, styleOf, tagOf, textOf } from "../core/dom";
 import {
@@ -36,7 +37,7 @@ import type {
 } from "../types";
 import { createDispatch } from "./dispatch";
 import type { Dispatch } from "./dispatch";
-import { createStore } from "./store";
+import { createStore, INSERT_LIMIT } from "./store";
 import type { Placement } from "./store";
 
 type EngineOptions = {
@@ -78,8 +79,26 @@ type Listener = (changed: boolean, partial?: boolean) => void;
 
 type Draft = Map<string, Issue | null>;
 
+type Later = {
+  els: Element[];
+  ranks: number[];
+  styleOnly: boolean[];
+  shifted: Element[];
+  page: boolean;
+  document: boolean;
+  changed: Element[];
+  removed: Node[];
+  ordered: boolean;
+  full: boolean;
+  visited: Element[];
+};
+
 type PassWork = {
   announced: boolean;
+  improve: boolean;
+  later: Later;
+  rules: Rule[];
+  everyStyle: Rule[];
   batch: boolean;
   checked: number;
   confirmations: Confirmation[];
@@ -101,6 +120,8 @@ type PassWork = {
   started: number;
   styleRules: Rule[];
 };
+
+type Publish = "batch" | "core" | "done";
 
 type Frame = { next: Element | null; misses: number; near: boolean };
 
@@ -470,6 +491,68 @@ const sameData = (a: Finding["data"], b: Finding["data"]): boolean => {
   );
 };
 
+const isImprove = (rule: Rule): boolean => rule.meta.tier === "improve";
+
+const emptyLater = (ordered: boolean): Later => ({
+  changed: [],
+  document: false,
+  els: [],
+  full: false,
+  ordered,
+  page: false,
+  ranks: [],
+  removed: [],
+  shifted: [],
+  styleOnly: [],
+  visited: [],
+});
+
+const mergeLater = (before: Later | null, next: Later): Later => {
+  if (before === null || (next.ordered && next.full)) {
+    return next;
+  }
+
+  const flags = new Map<Element, boolean>();
+
+  for (const [index, el] of before.els.entries()) {
+    flags.set(el, before.styleOnly[index] === true);
+  }
+
+  const merged: Later = {
+    changed: [...before.changed, ...next.changed],
+    document: before.document || next.document,
+    els: [],
+    full: false,
+    ordered: next.ordered,
+    page: before.page || next.page,
+    ranks: [],
+    removed: [...before.removed, ...next.removed],
+    shifted: [...new Set([...before.shifted, ...next.shifted])],
+    styleOnly: [],
+    visited: next.visited,
+  };
+
+  for (const [index, el] of next.els.entries()) {
+    const known = flags.get(el);
+    const styleOnly = next.styleOnly[index] === true;
+
+    flags.delete(el);
+    merged.els.push(el);
+    merged.ranks.push(next.ranks[index] ?? -1);
+    merged.styleOnly.push(styleOnly && known !== false);
+  }
+
+  if (!next.ordered) {
+    for (const [el, styleOnly] of flags) {
+      merged.els.push(el);
+      merged.ranks.push(-1);
+      merged.styleOnly.push(styleOnly);
+    }
+  }
+
+  return merged;
+};
+
 const isSkipped = (el: Element): boolean =>
   el.isConnected && el.checkVisibility(SKIPPED_OPTIONS);
 
@@ -488,6 +571,18 @@ const shadowSafe = (rule: Rule, el: Element, finding: Finding): Finding => {
   return insideClobbered(el)
     ? { ...finding, reason: CLOBBER_REASON, tier: "review" }
     : finding;
+};
+
+const freshOf = (draft: Draft): Set<Element> => {
+  const fresh = new Set<Element>();
+
+  for (const issue of draft.values()) {
+    if (issue) {
+      fresh.add(issue.el);
+    }
+  }
+
+  return fresh;
 };
 
 const rankIn =
@@ -593,6 +688,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const slicer = createSlicer();
   const cvEvents = `on${CV_EVENT}` in HTMLElement.prototype;
   const passMemo = new Map<string, unknown>();
+  const cssMoved = cssWatcher();
   const sliceMemo = new Map<string, unknown>();
   const ignoreSelector = [`[${IGNORE_ATTR}]`, ...ignore].join(", ");
   let { target } = options;
@@ -623,6 +719,8 @@ const createEngine = (options: EngineOptions): Engine => {
   let passthroughReady = false;
   let restyle = false;
   let pageKeys = new Set<string>();
+  let improvePageKeys = new Set<string>();
+  let carry: Later | null = null;
   let lastFull = 0;
   let changedSinceFull = false;
   let sweepTimer = 0;
@@ -796,12 +894,8 @@ const createEngine = (options: EngineOptions): Engine => {
     return `${idOf(el)}:${finding.rule}${attribute === undefined ? "" : `:${attribute}`}`;
   };
 
-  const runOne = (rule: Rule, el: Element): RuleResult => {
+  const runChecked = (rule: Rule, el: Element): RuleResult => {
     if (broken.has(rule.meta.id)) {
-      return null;
-    }
-
-    if (isClobbered(el)) {
       return null;
     }
 
@@ -817,6 +911,9 @@ const createEngine = (options: EngineOptions): Engine => {
       return null;
     }
   };
+
+  const runOne = (rule: Rule, el: Element): RuleResult =>
+    isClobbered(el) ? null : runChecked(rule, el);
 
   const run = (rule: Rule, el: Element): Finding[] => toList(runOne(rule, el));
 
@@ -1171,6 +1268,35 @@ const createEngine = (options: EngineOptions): Engine => {
     );
   };
 
+  const unconfirmed = (
+    key: string,
+    issue: Issue,
+    result: false | string | null
+  ): Issue | null => {
+    const before = store.get(key);
+
+    if (issue.tier === "improve") {
+      return result === null && before?.tier === "improve" ? before : null;
+    }
+
+    if (result !== null) {
+      return {
+        ...issue,
+        reason: result === false ? "another element overlaps it" : result,
+        tier: "review",
+      };
+    }
+
+    return before && keep(key, issue)
+      ? before
+      : {
+          ...issue,
+          pending: true,
+          reason: "offscreen, confirmed when scrolled into view",
+          tier: "review",
+        };
+  };
+
   const confirmWith = (rule: Rule, el: Element): boolean | string | null => {
     if (!rule.confirm || broken.has(rule.meta.id)) {
       return true;
@@ -1228,28 +1354,12 @@ const createEngine = (options: EngineOptions): Engine => {
 
         if (result === true) {
           draft.set(key, rest);
-        } else if (result === false || typeof result === "string") {
-          draft.set(key, {
-            ...rest,
-            reason: result === false ? "another element overlaps it" : result,
-            tier: "review",
-          });
         } else {
-          const before = store.get(key);
+          draft.set(key, unconfirmed(key, rest, result));
 
-          draft.set(
-            key,
-            before && keep(key, rest)
-              ? before
-              : {
-                  ...rest,
-                  pending: true,
-                  reason: "offscreen, confirmed when scrolled into view",
-                  tier: "review",
-                }
-          );
-
-          addPending(el);
+          if (result === null) {
+            addPending(el);
+          }
         }
       }
     }
@@ -1381,6 +1491,40 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const runAll = (
+    el: Element,
+    rules: readonly Rule[],
+    work: PassWork
+  ): void => {
+    for (const rule of rules) {
+      const result = runChecked(rule, el);
+
+      if (Array.isArray(result)) {
+        for (const finding of result) {
+          place(el, rule, finding, work.draft, work.confirmations);
+        }
+      } else if (result) {
+        place(el, rule, result, work.draft, work.confirmations);
+      }
+    }
+  };
+
+  const checkImprove = (
+    el: Element,
+    work: PassWork,
+    restyleOnly: boolean
+  ): void => {
+    if (!el.isConnected || !isRendered(el)) {
+      return;
+    }
+
+    clearKeys(el, work.draft, restyleOnly ? work.styleRules : work.rules);
+
+    if (!isClobbered(el)) {
+      runAll(el, (restyleOnly ? work.stylePlan : work.elementPlan)(el), work);
+    }
+  };
+
   const checkOne = (
     el: Element,
     work: PassWork,
@@ -1389,7 +1533,9 @@ const createEngine = (options: EngineOptions): Engine => {
     const rendered = el.isConnected && !SKIP.has(tagOf(el)) && isRendered(el);
     const flipped = rendered !== renderedBefore.has(el);
     const restyled = restyleOnly && !flipped;
-    const only = restyled ? work.styleRules : null;
+    const tier = restyled ? work.styleRules : work.rules;
+    const every = restyled ? work.everyStyle : null;
+    const only = rendered ? tier : every;
 
     if (rendered || !isSkipped(el)) {
       clearKeys(el, work.draft, only);
@@ -1402,18 +1548,12 @@ const createEngine = (options: EngineOptions): Engine => {
       markPassthrough(el);
 
       const plan = restyled ? work.stylePlan : work.elementPlan;
+      const rules = isClobbered(el) ? [] : plan(el);
 
-      for (const rule of plan(el)) {
-        const result = runOne(rule, el);
-
-        if (Array.isArray(result)) {
-          for (const finding of result) {
-            place(el, rule, finding, work.draft, work.confirmations);
-          }
-        } else if (result) {
-          place(el, rule, result, work.draft, work.confirmations);
-        }
-      }
+      runAll(el, rules, work);
+      work.later.els.push(el);
+      work.later.ranks.push(visits);
+      work.later.styleOnly.push(restyled);
     } else {
       renderedBefore.delete(el);
 
@@ -1424,6 +1564,13 @@ const createEngine = (options: EngineOptions): Engine => {
       ) {
         noBox = el;
       }
+    }
+  };
+
+  const placeIn = (work: PassWork, el: Element, rank: number): void => {
+    if (rank >= 0 && (store.holds(el) || work.draft.size > work.ranked)) {
+      work.order.set(el, rank);
+      work.ranked = work.draft.size;
     }
   };
 
@@ -1438,9 +1585,8 @@ const createEngine = (options: EngineOptions): Engine => {
 
       if (work.rankAll) {
         work.visited.push(el);
-      } else if (store.holds(el) || work.draft.size > work.ranked) {
-        work.order.set(el, visits);
-        work.ranked = work.draft.size;
+      } else {
+        placeIn(work, el, visits);
       }
 
       work.checked += 1;
@@ -1489,6 +1635,10 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (!renderedBefore.has(el) || pending.has(el)) {
       return;
+    }
+
+    if (!work.improve) {
+      work.later.shifted.push(el);
     }
 
     const rules = work.shiftPlan(el);
@@ -1669,13 +1819,20 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const checkPage = async (draft: Draft): Promise<boolean> => {
+  const tierOf = (scope: Rule["scope"], improve: boolean): Rule[] =>
+    active(scope).filter((rule) => isImprove(rule) === improve);
+
+  const checkPage = async (
+    draft: Draft,
+    improve: boolean,
+    confirmations: Confirmation[]
+  ): Promise<boolean> => {
     const strict = pageAborts < PAGE_RETRIES;
     const epoch = mutations;
     const since = performance.now();
-    const found: { finding: Finding; el: Element }[] = [];
+    const found: { finding: Finding; el: Element; rule: Rule }[] = [];
 
-    for (const rule of active("page")) {
+    for (const rule of tierOf("page", improve)) {
       const findings = await drive(rule, strict);
 
       if (findings === null) {
@@ -1685,7 +1842,7 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       for (const { node, ...finding } of findings) {
-        found.push({ el: node ?? root, finding });
+        found.push({ el: node ?? root, finding, rule });
       }
     }
 
@@ -1694,7 +1851,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     pageAborts = 0;
 
-    for (const { el, finding } of found) {
+    for (const { el, finding, rule } of found) {
       if (!ignored(el)) {
         const settledFinding: Finding =
           shaken && finding.tier === "certain"
@@ -1705,16 +1862,24 @@ const createEngine = (options: EngineOptions): Engine => {
         keys.add(key);
 
         draft.set(key, issueOf(key, el, settledFinding));
+
+        if (settledFinding.confirm === true) {
+          confirmations.push({ el, key, rule });
+        }
       }
     }
 
-    for (const key of pageKeys) {
+    for (const key of improve ? improvePageKeys : pageKeys) {
       if (!keys.has(key)) {
         draft.set(key, null);
       }
     }
 
-    pageKeys = keys;
+    if (improve) {
+      improvePageKeys = keys;
+    } else {
+      pageKeys = keys;
+    }
 
     return true;
   };
@@ -1760,9 +1925,12 @@ const createEngine = (options: EngineOptions): Engine => {
   const checkRegion = async (
     draft: Draft,
     changed: Element[],
-    removed: Node[]
+    removed: Node[],
+    improve: boolean,
+    confirmations: Confirmation[]
   ): Promise<boolean> => {
-    const rules = active("page");
+    const rules = tierOf("page", improve);
+    const tierKeys = improve ? improvePageKeys : pageKeys;
     const epoch = mutations;
     const since = performance.now();
 
@@ -1779,7 +1947,7 @@ const createEngine = (options: EngineOptions): Engine => {
         for (const key of store.keysOf(owner) ?? []) {
           if (store.get(key)?.rule === rule.meta.id) {
             draft.set(key, null);
-            pageKeys.delete(key);
+            tierKeys.delete(key);
           }
         }
       }
@@ -1798,9 +1966,13 @@ const createEngine = (options: EngineOptions): Engine => {
               ? { ...finding, reason: CHANGED_REASON, tier: "review" }
               : finding;
 
-          pageKeys.add(key);
+          tierKeys.add(key);
 
           draft.set(key, issueOf(key, el, settledFinding));
+
+          if (settledFinding.confirm === true) {
+            confirmations.push({ el, key, rule });
+          }
         }
       }
     }
@@ -1836,7 +2008,7 @@ const createEngine = (options: EngineOptions): Engine => {
     schedule();
   };
 
-  const checkDocument = (draft: Draft): void => {
+  const checkDocument = (draft: Draft, improve: boolean): void => {
     if (!whole()) {
       return;
     }
@@ -1850,12 +2022,14 @@ const createEngine = (options: EngineOptions): Engine => {
     const html = DOC.documentElement(document);
 
     for (const key of store.keysOf(html) ?? []) {
-      if (catalog.get(store.get(key)?.rule ?? "")?.scope === "document") {
+      const rule = catalog.get(store.get(key)?.rule ?? "");
+
+      if (rule?.scope === "document" && isImprove(rule) === improve) {
         draft.set(key, null);
       }
     }
 
-    for (const rule of active("document")) {
+    for (const rule of tierOf("document", improve)) {
       for (const finding of run(rule, html)) {
         const key = keyOf(html, finding);
 
@@ -1892,6 +2066,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const hasWork = (): boolean =>
+    carry !== null ||
     dirty.size > 0 ||
     shallow.size > 0 ||
     touchedIds.size > 0 ||
@@ -1994,8 +2169,10 @@ const createEngine = (options: EngineOptions): Engine => {
   const publish = (
     work: PassWork,
     placement: Placement,
-    partial: boolean
+    mode: Publish
   ): void => {
+    const partial = mode !== "done";
+
     annotateDraft(work.draft);
 
     const { added, changed, resolved } = store.apply(
@@ -2027,6 +2204,10 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (work.removed) {
       detachTimeline();
+    }
+
+    if (mode === "core") {
+      stats.wcagMs = Math.round(performance.now() - work.started);
     }
 
     if (!partial) {
@@ -2084,7 +2265,7 @@ const createEngine = (options: EngineOptions): Engine => {
       return false;
     }
 
-    publish(work, "append", true);
+    publish(work, "append", "batch");
     work.nextBatch = performance.now() + BATCH_MS;
 
     return true;
@@ -2257,13 +2438,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const rankVisited = async (work: PassWork): Promise<boolean> => {
-    const fresh = new Set<Element>();
-
-    for (const issue of work.draft.values()) {
-      if (issue) {
-        fresh.add(issue.el);
-      }
-    }
+    const fresh = freshOf(work.draft);
 
     work.order.clear();
 
@@ -2291,10 +2466,12 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const rankAll = async (work: PassWork): Promise<boolean> => {
+    const fresh = freshOf(work.draft);
+
     work.order.clear();
 
     for (const el of elementsOf([root], [], false, null)) {
-      if (store.holds(el)) {
+      if (store.holds(el) || fresh.has(el)) {
         work.order.set(el, visits);
       }
 
@@ -2310,8 +2487,10 @@ const createEngine = (options: EngineOptions): Engine => {
     return true;
   };
 
-  const newWork = (wide: boolean): PassWork => {
-    const rules = active("element");
+  const newWork = (wide: boolean, improve: boolean): PassWork => {
+    const every = active("element");
+    const everyStyle = every.filter((rule) => rule.meta.inputs !== "dom");
+    const rules = every.filter((rule) => isImprove(rule) === improve);
     const styles = rules.filter((rule) => rule.meta.inputs !== "dom");
     const now = performance.now();
 
@@ -2323,13 +2502,17 @@ const createEngine = (options: EngineOptions): Engine => {
       done: new Set(),
       draft: new Map(),
       elementPlan: createDispatch(rules),
+      everyStyle,
+      improve,
       label: describeTrigger(trigger),
+      later: emptyLater(wide),
       nextBatch: now + BATCH_MS,
       order: new Map(),
       rankAll: wide,
       ranked: 0,
       removed: false,
       reorder: false,
+      rules,
       seen: new Set(),
       shiftPlan: createDispatch(
         rules.filter((rule) => rule.meta.local !== true)
@@ -2342,8 +2525,12 @@ const createEngine = (options: EngineOptions): Engine => {
     };
   };
 
-  const runPageRules = async (draft: Draft): Promise<void> => {
-    if (await checkPage(draft)) {
+  const runPageRules = async (
+    draft: Draft,
+    improve: boolean,
+    confirmations: Confirmation[]
+  ): Promise<void> => {
+    if (await checkPage(draft, improve, confirmations)) {
       pageStale = false;
       staleSince = 0;
     } else {
@@ -2351,41 +2538,189 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const finish = async (
-    work: PassWork,
-    runPage: boolean,
-    runDocument: boolean,
-    wide: boolean,
-    area: { changed: Element[]; removed: Node[] }
+  const runWhole = async (
+    draft: Draft,
+    later: Later,
+    improve: boolean,
+    confirmations: Confirmation[]
   ): Promise<void> => {
-    if (runPage) {
-      await runPageRules(work.draft);
+    if (later.page) {
+      await runPageRules(draft, improve, confirmations);
     } else if (
-      (area.changed.length > 0 || area.removed.length > 0) &&
-      !(await checkRegion(work.draft, area.changed, area.removed)) &&
+      (later.changed.length > 0 || later.removed.length > 0) &&
+      !(await checkRegion(
+        draft,
+        later.changed,
+        later.removed,
+        improve,
+        confirmations
+      )) &&
       !stopped
     ) {
-      await runPageRules(work.draft);
+      await runPageRules(draft, improve, confirmations);
     }
 
-    if (stopped) {
-      return;
+    if (!stopped && later.document) {
+      checkDocument(draft, improve);
     }
+  };
 
-    if (runDocument) {
-      checkDocument(work.draft);
+  const finish = async (work: PassWork, wide: boolean): Promise<boolean> => {
+    await runWhole(work.draft, work.later, false, work.confirmations);
+
+    if (stopped || !(await confirmAll(work.draft, work.confirmations))) {
+      return false;
     }
 
     if (!wide && !store.sorted() && !(await rankAll(work))) {
-      return;
+      return false;
     }
+
+    work.later.visited = work.visited;
 
     if (wide && !(await rankVisited(work))) {
+      return false;
+    }
+
+    if (stopped) {
+      return false;
+    }
+
+    publish(work, wide || !store.sorted() ? "rank" : "insert", "core");
+
+    return true;
+  };
+
+  const freshCount = (draft: Draft): number => {
+    let count = 0;
+
+    for (const [key, issue] of draft) {
+      if (issue !== null && store.get(key) === undefined) {
+        count += 1;
+      }
+    }
+
+    return count;
+  };
+
+  const restOf = (job: Later, from: number): Later => ({
+    ...job,
+    els: job.els.slice(from),
+    full: false,
+    ordered: false,
+    ranks: job.ranks.slice(from),
+    styleOnly: job.styleOnly.slice(from),
+    visited: [],
+  });
+
+  const improveElements = async (
+    job: Later,
+    work: PassWork
+  ): Promise<number | null> => {
+    const epoch = mutations;
+
+    for (let index = 0; index < job.els.length; index += 1) {
+      const el = job.els[index];
+
+      if (el) {
+        checkImprove(el, work, job.styleOnly[index] === true);
+        placeIn(work, el, job.ranks[index] ?? -1);
+      }
+
+      if (due()) {
+        await pauseWork();
+
+        if (stopped) {
+          return null;
+        }
+
+        if (mutations !== epoch) {
+          return index + 1;
+        }
+      }
+    }
+
+    for (const el of job.shifted) {
+      recheckShifted(el, work);
+    }
+
+    return job.els.length;
+  };
+
+  const rankImprove = async (
+    work: PassWork,
+    ordered: boolean
+  ): Promise<Placement | null> => {
+    const fresh = freshCount(work.draft);
+
+    if (!work.reorder && fresh === 0) {
+      return "insert";
+    }
+
+    if (ordered && !work.reorder) {
+      return (await rankVisited(work)) ? "rank" : null;
+    }
+
+    if (!work.reorder && store.sorted() && fresh <= INSERT_LIMIT) {
+      return "insert";
+    }
+
+    store.unsort();
+
+    return (await rankAll(work)) ? "rank" : null;
+  };
+
+  const improve = async (core: PassWork): Promise<void> => {
+    const job = mergeLater(carry, core.later);
+    const work = newWork(job.ordered, true);
+
+    carry = null;
+    work.announced = core.announced;
+    work.checked = core.checked;
+    work.label = core.label;
+    work.started = core.started;
+    work.visited = job.visited;
+
+    const reached = await improveElements(job, work);
+
+    if (reached === null) {
       return;
     }
 
-    if (!stopped) {
-      publish(work, wide || !store.sorted() ? "rank" : "insert", false);
+    const complete = reached >= job.els.length;
+
+    if (complete) {
+      await runWhole(work.draft, job, true, work.confirmations);
+    } else {
+      carry = restOf(job, reached);
+    }
+
+    if (
+      stopped ||
+      !(await confirmAll(work.draft, work.confirmations)) ||
+      stopped
+    ) {
+      return;
+    }
+
+    const placement = await rankImprove(work, complete && job.ordered);
+
+    if (placement !== null && !stopped) {
+      publish(work, placement, "done");
+    }
+  };
+
+  const cssBefore = (): number => {
+    if (cssMoved(doc) && !full) {
+      restyle = true;
+    }
+
+    return cssVersion(doc);
+  };
+
+  const cssAfter = (wide: boolean, at: number): void => {
+    if (!wide && cssVersion(doc) !== at) {
+      restyle = true;
     }
   };
 
@@ -2400,12 +2735,13 @@ const createEngine = (options: EngineOptions): Engine => {
     passMemo.clear();
     sliceMemo.clear();
 
+    const cssAt = cssBefore();
     const wasFull = full;
     const wasRestyle = restyle && !full;
     const wide = wasFull || wasRestyle;
     const runDocument = documentDirty || wasFull;
     const runPage = geometry || wide || catchUpDue();
-    const work = newWork(wide);
+    const work = newWork(wide, false);
 
     visits = 0;
     groupStarts = [];
@@ -2444,10 +2780,17 @@ const createEngine = (options: EngineOptions): Engine => {
       return;
     }
 
-    await finish(work, runPage, runDocument, wide, {
-      changed: changedArea,
-      removed: runPage ? [] : removedNodes,
-    });
+    work.later.page = runPage;
+    work.later.document = runDocument;
+    work.later.full = wasFull;
+    work.later.changed = changedArea;
+    work.later.removed = runPage ? [] : removedNodes;
+
+    if (await finish(work, wide)) {
+      await improve(work);
+    }
+
+    cssAfter(wide, cssAt);
   };
 
   const settle = (): void => {

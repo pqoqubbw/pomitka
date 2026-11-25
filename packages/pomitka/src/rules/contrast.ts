@@ -22,7 +22,7 @@ import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { leadingNumber } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
-import { suggestColor } from "../core/suggest";
+import { spaceOf, suggestColor } from "../core/suggest";
 import { isTrackedHost } from "../live/focus-style";
 import type {
   Data,
@@ -36,6 +36,7 @@ import type {
 } from "../types";
 
 const RULE_ID = "contrast";
+const FORMATS = ["hex", "oklch", "p3"] as const;
 
 type Flow = "inline" | "atomic" | "block" | "none";
 
@@ -321,7 +322,7 @@ const imageReason = (
   ctx: RuleContext
 ): string | null => {
   if (!parsed) {
-    return "a background colour could not be parsed";
+    return "a background color could not be parsed";
   }
 
   if (style.backgroundImage !== "none") {
@@ -943,7 +944,7 @@ const textReason = (
   }
 
   if (usesLinePseudos(ctx) && linePseudoColors(el, style)) {
-    return "a ::first-line or ::first-letter rule changes the colour";
+    return "a ::first-line or ::first-letter rule changes the color";
   }
 
   const stroke = style.webkitTextStrokeWidth;
@@ -1348,7 +1349,7 @@ const verdict = (
   }
 
   if (sample.fg.outOfGamut || walked.wide) {
-    return review("a wide-gamut colour is clipped to srgb before measuring");
+    return review("a wide-gamut color is clipped to srgb before measuring");
   }
 
   if (walked.offscreen || !inViewport(sample.textRect)) {
@@ -1449,7 +1450,7 @@ const reasonOf = (
   textReason(el, sample.style, sample.fg.rgba.a, ctx) ??
   walked.reasons[0] ??
   (!walked.opaque && canvas.unknown
-    ? "the page background depends on the colour scheme"
+    ? "the page background depends on the color scheme"
     : null);
 
 const inkless = (sample: Sample): boolean =>
@@ -1938,6 +1939,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     bg: toCss(BACK_MIX),
     fg: toCss(TEXT_MIX),
     ratio: Math.floor(ratio * CENTS) / CENTS,
+    space: spaceOf(sample.style.webkitTextFillColor || sample.style.color),
   };
 
   if (looksDisabled(el)) {
@@ -2133,13 +2135,17 @@ const confirm = (el: Element, ctx: RuleContext): boolean | string | null => {
 const measured = (issue: Issue): boolean =>
   issue.data?.ratio !== "?" && issue.data?.fg !== undefined;
 
-const headline = (issue: Issue): string => {
-  const need = issue.data?.need;
+const headlineOf =
+  (noun: string) =>
+  (issue: Issue): string => {
+    const need = issue.data?.need;
 
-  return measured(issue)
-    ? `contrast ${issue.data?.ratio}:1, needs ${need}:1`
-    : `contrast can't be measured, needs ${need}:1`;
-};
+    return measured(issue)
+      ? `${noun} ${issue.data?.ratio}:1, needs ${need}:1`
+      : `${noun} can't be measured, needs ${need}:1`;
+  };
+
+const headline: (issue: Issue) => string = headlineOf("text contrast");
 
 const value = (issue: Issue): string =>
   measured(issue) ? `${issue.data?.ratio}:1` : "contrast ?";
@@ -2150,29 +2156,34 @@ const hexOf = (css: string): string => {
   return parsed ? toHex(parsed.rgba) : css;
 };
 
-const fix = (issue: Issue): Fix => {
-  if (!measured(issue)) {
-    return { text: CONTRAST_HELP };
-  }
+const fixOf =
+  (part: string) =>
+  (issue: Issue): Fix => {
+    if (!measured(issue)) {
+      return { text: CONTRAST_HELP };
+    }
 
-  const suggestion = suggestColor(
-    String(issue.data?.fg),
-    String(issue.data?.bg),
-    Number(issue.data?.need)
-  );
+    const suggestion = suggestColor(
+      String(issue.data?.fg),
+      String(issue.data?.bg),
+      Number(issue.data?.need),
+      FORMATS.find((format) => format === issue.data?.space) ?? "hex"
+    );
 
-  if (!suggestion) {
+    if (!suggestion) {
+      return {
+        text: "no text color reaches the ratio on this background, change the background",
+      };
+    }
+
     return {
-      text: "no text colour reaches the ratio on this background, change the background",
+      code: `color: ${suggestion.css};`,
+      swatch: suggestion.hex,
+      text: `change the ${part} color to reach ${suggestion.ratio}:1`,
     };
-  }
-
-  return {
-    code: `color: ${suggestion.css};`,
-    swatch: suggestion.hex,
-    text: `reaches ${suggestion.ratio}:1`,
   };
-};
+
+const fix: (issue: Issue) => Fix = fixOf("text");
 
 const evidence = (issue: Issue): Evidence => {
   const data = issue.data ?? {};
@@ -2192,8 +2203,7 @@ const evidence = (issue: Issue): Evidence => {
     fg,
     kind: "swatch",
     lines: [
-      `${data.ratio}:1, needs ${data.need}:1`,
-      `${hexOf(fg)} on ${hexOf(bg)}, ${data.size}px ${data.weight}`,
+      `${data.ratio}:1, needs ${data.need}:1. ${hexOf(fg)} on ${hexOf(bg)} at ${data.size} px, weight ${data.weight}`,
     ],
   };
 };
@@ -2205,6 +2215,7 @@ const contrast: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Contrast?",
     family: "contrast",
     help: CONTRAST_HELP,
     id: RULE_ID,
@@ -2229,7 +2240,9 @@ export {
   contrast,
   evidence,
   fix,
+  fixOf,
   headline,
+  headlineOf,
   inViewport,
   intersects,
   isLarge,

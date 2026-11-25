@@ -239,7 +239,7 @@ const check = (el: Element): Finding | null => {
   return {
     data: { token: purpose.token, where: describe(el) },
     reason:
-      "the label suggests the person's own data; if the field asks about someone else, autocomplete is not needed",
+      "the label suggests the person's own data, but the field may ask about someone else",
     rule: RULE_ID,
     tier: "review",
   };
@@ -252,7 +252,7 @@ const value = (issue: Issue): string => String(issue.data?.token);
 
 const fix = (issue: Issue): Fix => ({
   code: `autocomplete="${String(issue.data?.token)}"`,
-  text: "name the purpose so browsers can fill it in and tools can show it with a familiar icon",
+  text: "add autocomplete so browsers can fill the field in",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -270,6 +270,7 @@ const autocompleteMissing: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Autocomplete?",
     family: "forms",
     gate: { tags: ["input", "select", "textarea"] },
     help: "people with memory or motor impairments rely on autofill to enter their own name, email and address.",

@@ -80,7 +80,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       ctx.report(region, RULE_ID, {
         data: { text: textOf(region, SNIPPET_LENGTH), where: describe(region) },
         reason:
-          "the live region was added with its message already inside. screen readers often only notice changes to a region that already exists, so this message may never be read",
+          "screen readers often skip a message that arrives inside a new live region",
         rule: RULE_ID,
         tier: "review",
       });
@@ -110,7 +110,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 };
 
 const headline = (issue: Issue): string =>
-  `“${String(issue.data?.text)}” arrives inside a new live region`;
+  `"${String(issue.data?.text)}" arrives inside a new live region`;
 
 const value = (): string => "added already filled";
 
@@ -133,6 +133,7 @@ const liveRegionFilled: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Live region?",
     family: "aria",
     help: "screen readers watch live regions that already exist. a region added together with its message is often skipped, so the status never reaches people who cannot see it.",
     id: RULE_ID,

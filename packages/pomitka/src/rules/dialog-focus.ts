@@ -14,8 +14,7 @@ const RULE_ID = "dialog-focus";
 
 const CLOSE_KEYS = new Set(["Escape", "Enter", " "]);
 
-const OPEN_REASON =
-  "a modal dialog opened but keyboard focus stayed behind it. move focus to the first control or the title inside the dialog";
+const OPEN_REASON = "focus stayed behind the dialog when it opened";
 
 const CLOSE_REASON =
   "the modal dialog closed and keyboard focus fell back to the page. return it to the control that opened the dialog";
@@ -204,6 +203,7 @@ const dialogFocus: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Dialog focus?",
     family: "focus",
     help: "when a modal dialog opens, keyboard focus has to move into it, and when it closes, focus has to come back to where the user was. otherwise keyboard and screen reader users are left on content the dialog covers.",
     id: RULE_ID,

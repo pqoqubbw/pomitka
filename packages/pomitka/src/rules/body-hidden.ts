@@ -31,7 +31,7 @@ const headline = (issue: Issue): string =>
 const value = (issue: Issue): string => `hidden ${onOf(issue)}`;
 
 const fix = (issue: Issue): Fix => ({
-  text: `remove aria-hidden from ${onOf(issue)}. to hide the page behind a dialog, use inert or aria-hidden on the app root instead`,
+  text: `remove aria-hidden from ${onOf(issue)}, and use inert on the app root to hide the page behind a dialog`,
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -50,7 +50,7 @@ const bodyHidden: Rule = {
   meta: {
     family: "aria",
     gate: { tags: ["body"] },
-    help: "aria in html does not allow aria-hidden on body or html. browsers that honour it hide every element on the page from screen readers.",
+    help: "aria in html does not allow aria-hidden on body or html. browsers that honor it hide every element on the page from screen readers.",
     id: RULE_ID,
     inputs: "dom",
     label: "hidden body",
@@ -58,7 +58,7 @@ const bodyHidden: Rule = {
     local: true,
     source: "ARIA in HTML",
     tier: "certain",
-    title: "body is hidden from assistive technology",
+    title: "page body is hidden from screen readers",
     wcag: "4.1.2",
   },
   scope: "element",

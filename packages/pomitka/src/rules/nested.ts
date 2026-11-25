@@ -172,7 +172,7 @@ const check = (el: Element): Finding | null => {
 const headline = (issue: Issue): string =>
   `${issue.data?.inner} nested inside <${issue.el.localName}>`;
 
-const value = (): string => "nested";
+const value = (): string => "nested control";
 
 const fix = (): { text: string } => ({
   text: "move the inner control out, or split the outer element into siblings",
@@ -192,6 +192,7 @@ const nested: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Nested?",
     family: "structure",
     gate: {
       attrs: ["role"],

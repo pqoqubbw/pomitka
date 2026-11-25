@@ -50,6 +50,7 @@ const emptyRoledescription: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Role text?",
     family: "aria",
     gate: { attrs: ["aria-roledescription"] },
     help: "aria-roledescription replaces the role that screen readers announce, so it should not be empty.",

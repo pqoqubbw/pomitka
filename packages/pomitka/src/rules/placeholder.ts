@@ -19,8 +19,8 @@ import {
   chainOf,
   compose,
   evidence as contrastEvidence,
-  fix as contrastFix,
-  headline,
+  fixOf,
+  headlineOf,
   inViewport,
   intersects,
   isLarge,
@@ -98,7 +98,7 @@ const defaultPlaceholder = (el: Element, field: CSSStyleDeclaration): Look => {
 const browserLook = (
   el: Element,
   style: CSSStyleDeclaration
-): "all" | "colour" | "none" => {
+): "all" | "color" | "none" => {
   const field = getComputedStyle(el);
   const look = placeholderLook(style, field);
   const fallback = defaultPlaceholder(el, field);
@@ -107,7 +107,7 @@ const browserLook = (
     return "none";
   }
 
-  return look.background === fallback.background ? "all" : "colour";
+  return look.background === fallback.background ? "all" : "color";
 };
 
 const isField = (el: Element): boolean => {
@@ -205,7 +205,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const reasons = [...reasonsOf(el, style, alpha), ...walked.reasons];
 
   if (!walked.opaque && canvas.unknown) {
-    reasons.push("the page background depends on the colour scheme");
+    reasons.push("the page background depends on the color scheme");
   }
 
   const [reason] = reasons;
@@ -233,10 +233,10 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     ratio: Math.floor(ratio * CENTS) / CENTS,
   };
 
-  if (browser === "colour") {
+  if (browser === "color") {
     return {
       data,
-      reason: "the placeholder keeps the browser's default colour",
+      reason: "the placeholder keeps the browser's default color",
       rule: RULE_ID,
       tier: "review",
     };
@@ -274,8 +274,12 @@ const confirm = (el: Element, ctx: RuleContext): boolean | null => {
   return overlapFree(el, chainOf(el, ctx), rect, ctx);
 };
 
+const placeholderFix = fixOf("placeholder");
+
+const headline = headlineOf("placeholder contrast");
+
 const fix = (issue: Issue): Fix => {
-  const base = contrastFix(issue);
+  const base = placeholderFix(issue);
 
   return base.code === undefined
     ? base
@@ -291,6 +295,7 @@ const placeholderContrast: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Contrast?",
     family: "contrast",
     gate: { tags: ["input", "textarea"] },
     help: "darken the placeholder or lighten the field background until the ratio reaches the threshold.",

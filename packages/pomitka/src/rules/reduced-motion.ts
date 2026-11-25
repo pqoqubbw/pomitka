@@ -169,7 +169,7 @@ const watch = (ctx: LiveContext): (() => void) => {
             seconds: motion.seconds,
             where: describe(el),
           },
-          reason: "the page asked for reduced motion but this keeps moving",
+          reason: "reduced motion is on, and this keeps moving",
           rule: RULE_ID,
           tier: "review",
         };
@@ -236,6 +236,7 @@ const reducedMotion: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Motion?",
     family: "motion",
     help: "people who turn on reduced motion can get dizzy or sick from large or endless movement.",
     id: RULE_ID,

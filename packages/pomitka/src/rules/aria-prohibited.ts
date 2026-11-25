@@ -214,6 +214,7 @@ const ariaProhibited: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Label?",
     family: "aria",
     gate: {
       attrs: [
@@ -224,7 +225,7 @@ const ariaProhibited: Rule = {
         "aria-brailleroledescription",
       ],
     },
-    help: "generic elements cannot be named. move the label to a control or give the element a role.",
+    help: "screen readers ignore a name on a generic element",
     id: RULE_ID,
     label: "label ignored",
     level: "a",

@@ -76,6 +76,7 @@ const consistentNavigation: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Nav order?",
     family: "structure",
     help: "navigation that repeats across pages should keep its links in the same order, so people who learn where things are can find them again.",
     id: RULE_ID,

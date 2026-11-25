@@ -86,7 +86,7 @@ const headline = (issue: Issue): string =>
     : `some ids in headers="${issue.data?.value}" do not point to a header cell`;
 
 const value = (issue: Issue): string =>
-  issue.tier === "certain" ? "no header" : "bad header id";
+  issue.tier === "certain" ? "broken headers" : "bad header id";
 
 const fix = (): Fix => ({
   code: '<th id="price">…</th> … <td headers="price">…</td>',
@@ -108,6 +108,7 @@ const tdHeaders: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Headers?",
     family: "structure",
     gate: { tags: ["td", "th"] },
     help: "screen readers read the cells named in headers when moving through a table. ids that point nowhere leave the cell without headers.",

@@ -239,16 +239,24 @@ const headline = (issue: Issue): string =>
 
 const value = (issue: Issue): string => `${issue.data?.keys} ignored`;
 
+const FIXES: Record<string, Fix> = {
+  "clickable element": {
+    code: '<button type="button">…</button>',
+    text: "use a real button or link, which the keyboard activates for free",
+  },
+  link: {
+    code: '<a href="…">…</a>',
+    text: "use a real <a href>, or run the click handler on Enter too",
+  },
+};
+
+const BUTTON_FIX: Fix = {
+  code: '<button type="button">…</button>',
+  text: "use a real <button>, or run the click handler on Enter and Space too",
+};
+
 const fix = (issue: Issue): Fix =>
-  issue.data?.role === "clickable element"
-    ? {
-        code: '<button type="button">…</button>',
-        text: "use a real button or link, which the keyboard activates for free",
-      }
-    : {
-        code: '<button type="button">…</button>',
-        text: `use a real ${issue.data?.role === "link" ? "<a href>" : "<button>"}, or run the click handler on ${issue.data?.role === "link" ? "Enter" : "Enter and Space"} too`,
-      };
+  FIXES[String(issue.data?.role)] ?? BUTTON_FIX;
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
@@ -265,6 +273,7 @@ const keyActivation: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Keyboard?",
     family: "focus",
     help: "a mouse click on this control did something, but Enter or Space while it had focus did nothing. people who use a keyboard or a switch cannot run it from here.",
     id: RULE_ID,

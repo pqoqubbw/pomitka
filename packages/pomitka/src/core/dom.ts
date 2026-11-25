@@ -170,6 +170,21 @@ const textOf = (el: Element, max = 32): string => {
   return truncate(text, max);
 };
 
+const firstOwnHit = (
+  doc: Document,
+  x: number,
+  y: number,
+  isOwn: (el: Element) => boolean
+): Element | null => {
+  const top = DOC.elementFromPoint(doc, x, y);
+
+  if (top === null || !isOwn(top)) {
+    return top;
+  }
+
+  return DOC.elementsFromPoint(doc, x, y).find((hit) => !isOwn(hit)) ?? null;
+};
+
 export {
   FOCUSABLE,
   STYLE_VISIBLE,
@@ -177,6 +192,7 @@ export {
   behindModal,
   clipsAll,
   describe,
+  firstOwnHit,
   hasOwnText,
   hasTabIndex,
   isAriaHidden,

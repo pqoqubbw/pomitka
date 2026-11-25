@@ -128,7 +128,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     ctx.report(item, RULE_ID, {
       data: { element: describe(item) },
       reason:
-        "this moved only by dragging. people who cannot hold and drag need a way to do it with single clicks",
+        "it moves only by dragging, which people who can't hold a pointer down can't do",
       rule: RULE_ID,
       tier: "review",
     });
@@ -232,13 +232,13 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (): string => "this can only be moved by dragging";
+const headline = (): string => "item moves only by dragging";
 
 const value = (): string => "drag only";
 
 const fix = (): Fix => ({
-  code: '<button aria-label="move up">↑</button>\n<button aria-label="move down">↓</button>',
-  text: "add a way to do the same with single clicks: move up and down buttons, a move to menu, or clicking where the item should go",
+  code: '<button aria-label="Move up">↑</button>\n<button aria-label="Move down">↓</button>',
+  text: "add single-click controls, such as Move up and Move down buttons",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -255,6 +255,7 @@ const dragging: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Drag only?",
     family: "targets",
     help: "anything that works by dragging also needs a way to work with single taps or clicks, for people who use a head pointer, eye tracking or have tremors. keyboard support alone is not enough.",
     id: RULE_ID,

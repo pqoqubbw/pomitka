@@ -40,7 +40,10 @@ const issueOf = (issue: Record<string, unknown>): IssueJson => {
     rule: textField(issue.rule),
     selector: textField(issue.selector),
     text: textField(issue.text),
-    tier: issue.tier === "certain" ? "certain" : "review",
+    tier:
+      issue.tier === "certain" || issue.tier === "improve"
+        ? issue.tier
+        : "review",
     wcag: textField(issue.wcag),
   };
 };

@@ -804,21 +804,27 @@ const watch = (ctx: LiveContext): (() => void) => {
 };
 
 const NAMES: Record<string, string> = {
-  dismissible: "escape doesn't hide it",
+  dismissible: "Escape doesn't hide it",
   hoverable: "it disappears before the pointer reaches it",
   persistent: "it disappears on its own",
 };
 
-const headline = (issue: Issue): string => {
-  const [first] = String(issue.data?.kinds).split(", ");
-
-  return `content shown on hover or focus: ${NAMES[first ?? ""] ?? "misbehaves"}`;
+const PROBLEMS: Record<string, string> = {
+  dismissible: "doesn't close on Escape",
+  hoverable: "disappears before the pointer reaches it",
+  persistent: "disappears on its own",
 };
 
-const value = (issue: Issue): string => String(issue.data?.kinds);
+const firstKind = (issue: Issue): string =>
+  String(issue.data?.kinds).split(", ")[0] ?? "";
+
+const headline = (issue: Issue): string =>
+  `hover content ${PROBLEMS[firstKind(issue)] ?? "closes too early or won't close"}`;
+
+const value = (issue: Issue): string => `not ${firstKind(issue)}`;
 
 const fix = (): Fix => ({
-  text: "keep the content open while the pointer is over the trigger or the content, until hover or focus leaves, and close it on escape",
+  text: "keep the content open while the pointer is over the trigger or the content, until hover or focus leaves, and close it on Escape",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -836,6 +842,7 @@ const hoverContent: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Hover content?",
     family: "focus",
     help: "tooltips and popups that open on hover or focus must stay while the pointer moves onto them, stay until hover or focus leaves, and close with escape.",
     id: RULE_ID,
@@ -844,7 +851,7 @@ const hoverContent: Rule = {
     level: "aa",
     source: "WCAG 2.2",
     tier: "certain",
-    title: "content on hover or focus misbehaves",
+    title: "content on hover or focus closes too early or won't close",
     wcag: "1.4.13",
   },
   scope: "live",

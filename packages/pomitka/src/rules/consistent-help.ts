@@ -85,6 +85,7 @@ const consistentHelp: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Help moved?",
     family: "structure",
     help: "help such as contact details, a help page or a chat should sit in the same place relative to the rest of the page on every page, so people who need it can find it again.",
     id: RULE_ID,

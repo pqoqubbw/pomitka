@@ -23,13 +23,13 @@ const check = (el: Element): Finding | null => {
   };
 };
 
-const headline = (): string => "tab order is set by hand";
+const headline = (): string => "tab order is set by a positive tabindex";
 
 const value = (issue: Issue): string => `tabindex ${issue.data?.index}`;
 
 const fix = (): Fix => ({
   code: 'tabindex="0"',
-  text: "use tabindex 0 or none, and put the element where it belongs in the source order",
+  text: 'use tabindex="0" or none, and move the element to its place in the source order',
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -47,6 +47,7 @@ const positiveTabindex: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Tab order?",
     family: "focus",
     gate: { attrs: ["tabindex"] },
     help: "elements with a positive tabindex are reached before everything else, so keyboard users often jump around the page.",

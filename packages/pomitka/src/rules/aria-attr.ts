@@ -7,7 +7,7 @@ const RULE_ID = "aria-attr";
 
 const DRAFT_ATTRS = new Set(["aria-actions"]);
 
-const UNLISTED_REASON = "it is not in wai-aria 1.2 yet, only in newer drafts";
+const UNLISTED_REASON = "it isn't in WAI-ARIA 1.2 yet, only in newer drafts";
 
 const check = (el: Element): Finding[] | null => {
   let out: Finding[] | null = null;
@@ -43,7 +43,7 @@ const fix = (issue: Issue): Fix => {
 
   return guess === null
     ? { text: "the browser ignores unknown attributes, check the spelling" }
-    : { code: guess, text: "the browser ignores unknown attributes" };
+    : { code: guess, text: `rename it to ${guess}` };
 };
 
 const evidence = (issue: Issue): Evidence => ({
@@ -60,6 +60,7 @@ const ariaAttr: Rule = {
   fix,
   headline,
   meta: {
+    ask: "ARIA attribute?",
     family: "aria",
     gate: { attributes: true },
     help: "check the spelling. unknown aria-* attributes are ignored by assistive tech.",

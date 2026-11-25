@@ -51,7 +51,7 @@ const KINDS: Record<Kind, { wcag: string; level: Level; reason: string }> = {
   video: {
     level: "a",
     reason:
-      "no audio description and no transcript nearby. check whether the picture shows anything the sound track does not say",
+      "no audio description or transcript nearby, and the picture may show what the sound doesn't say",
     wcag: "1.2.3",
   },
   "video-only": {
@@ -258,6 +258,7 @@ const mediaAlternative: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Transcript?",
     family: "media",
     gate: { tags: ["video", "audio"] },
     help: "people who cannot hear need a transcript of audio, and people who cannot see need the picture of a video described in sound or text.",
@@ -267,7 +268,7 @@ const mediaAlternative: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "media without a transcript or audio description",
+    title: "media has no transcript or audio description",
     wcag: "1.2.1",
   },
   scope: "element",

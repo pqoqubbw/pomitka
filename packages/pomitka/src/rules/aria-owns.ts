@@ -129,7 +129,14 @@ const HEADLINES: Record<string, string> = {
 const headline = (issue: Issue): string =>
   HEADLINES[String(issue.data?.problem)] ?? "aria-owns is broken";
 
-const value = (issue: Issue): string => `#${issue.data?.id}`;
+const VALUES: Record<string, string> = {
+  ancestor: "owns ancestor",
+  cycle: "owns ancestor",
+  self: "owns itself",
+};
+
+const value = (issue: Issue): string =>
+  VALUES[String(issue.data?.problem)] ?? "two owners";
 
 const fix = (issue: Issue): Fix => ({
   text:
@@ -153,6 +160,7 @@ const ariaOwns: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Owner?",
     family: "aria",
     gate: { attrs: ["aria-owns"] },
     help: "an element can have only one owner, so the same id must not appear in two aria-owns lists.",
@@ -162,7 +170,7 @@ const ariaOwns: Rule = {
     level: "a",
     source: "WAI-ARIA 1.2",
     tier: "certain",
-    title: "an element has more than one owner",
+    title: "element has more than one owner",
     wcag: "4.1.2",
   },
   scope: "element",

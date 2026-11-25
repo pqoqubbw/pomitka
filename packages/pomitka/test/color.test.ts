@@ -7,7 +7,7 @@ import {
   parseColor,
   toHex,
 } from "../src/core/color";
-import { suggestColor } from "../src/core/suggest";
+import { spaceOf, suggestColor } from "../src/core/suggest";
 
 const ratioOf = (fg: string, bg: string): number => {
   const a = parseColor(fg);
@@ -74,7 +74,7 @@ describe("colour difference", () => {
   });
 });
 
-describe("suggested colour", () => {
+describe("suggested color", () => {
   it("reaches the asked ratio with a margin", () => {
     for (const need of [3, 4.5, 7]) {
       const suggestion = suggestColor(
@@ -93,5 +93,37 @@ describe("suggested colour", () => {
 
   it("gives up when no lightness reaches the ratio", () => {
     expect(suggestColor("rgb(120 120 120)", "rgb(128 128 128)", 7)).toBeNull();
+  });
+
+  it("writes the color in the format the page uses", () => {
+    const cases = [
+      ["rgb(167 171 177)", "hex"],
+      ["oklch(0.72 0.01 258)", "oklch"],
+      ["color(display-p3 0.66 0.67 0.69)", "p3"],
+      ["lab(70 0 -4)", "oklch"],
+    ] as const;
+
+    expect(
+      cases.map(([authored, space]) => {
+        const suggestion = suggestColor(
+          authored,
+          "rgb(255 255 255)",
+          4.5,
+          spaceOf(authored)
+        );
+        const css = suggestion?.css ?? "";
+        const comparable = css.startsWith("#")
+          ? `rgb(${[1, 3, 5].map((at) => Number.parseInt(css.slice(at, at + 2), 16)).join(" ")})`
+          : css;
+
+        return [
+          space,
+          spaceOf(authored),
+          /^#[\da-f]{6}$/u.test(css) ||
+            css.startsWith(space === "p3" ? "color(display-p3 " : "oklch("),
+          ratioOf(comparable, "rgb(255 255 255)") >= 4.5,
+        ];
+      })
+    ).toStrictEqual(cases.map(([, space]) => [space, space, true, true]));
   });
 });

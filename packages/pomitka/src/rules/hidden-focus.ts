@@ -9,13 +9,15 @@ import {
   isRendered,
   clipsAll,
 } from "../core/dom";
-import { hasAttrOf, matchesOf } from "../core/el";
+import { closestOf, hasAttrOf, matchesOf } from "../core/el";
 import { epochMemo, indexIn } from "../core/epoch";
 import { FOCUS_GUARDS } from "../core/focus-guards";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
 
-const HELP =
-  "keyboard users can reach it but screen readers announce nothing. remove aria-hidden or make it inert.";
+const HELP = "keyboard users reach it, but screen readers announce nothing";
+
+const HIDDEN_BY_POPUP =
+  "[data-base-ui-inert], [data-floating-ui-inert], [data-aria-hidden]";
 
 const MODAL_REASON =
   "an aria-modal dialog is open and usually keeps focus out of the page behind it";
@@ -81,7 +83,13 @@ const modalFinding = (el: Element): Finding | null | undefined => {
 };
 
 const check = (el: Element): Finding | null => {
-  if (!isAriaHidden(el) || !isFocusable(el) || isInert(el) || behindModal(el)) {
+  if (
+    !isAriaHidden(el) ||
+    !isFocusable(el) ||
+    isInert(el) ||
+    behindModal(el) ||
+    closestOf(el, HIDDEN_BY_POPUP) !== null
+  ) {
     return null;
   }
 
@@ -106,10 +114,17 @@ const check = (el: Element): Finding | null => {
     : { rule: "hidden-focus", tier: "certain" };
 };
 
-const headline = (issue: Issue): string =>
-  issue.data?.count === undefined
-    ? "focusable element is hidden from assistive tech"
-    : `${issue.data.count} focusable elements behind an open dialog are hidden from assistive tech`;
+const headline = (issue: Issue): string => {
+  const count = issue.data?.count;
+
+  if (count === undefined) {
+    return "focusable element is hidden from screen readers";
+  }
+
+  return count === 1
+    ? "1 focusable element behind an open dialog is hidden from screen readers"
+    : `${count} focusable elements behind an open dialog are hidden from screen readers`;
+};
 
 const evidence = (issue: Issue): Evidence =>
   issue.data?.count === undefined
@@ -137,6 +152,7 @@ const hiddenFocus: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Hidden?",
     family: "aria",
     gate: {
       attrs: ["tabindex", "contenteditable", "controls"],
@@ -159,7 +175,7 @@ const hiddenFocus: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "certain",
-    title: "focusable element is hidden from assistive tech",
+    title: "focusable element is hidden from screen readers",
     wcag: "4.1.2",
   },
   scope: "element",

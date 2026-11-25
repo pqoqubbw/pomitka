@@ -490,6 +490,27 @@ const toHex = (color: Rgba): string =>
 const toCss = (color: Rgba): string =>
   `rgb(${Math.round(color.r * BYTE)} ${Math.round(color.g * BYTE)} ${Math.round(color.b * BYTE)})`;
 
+const LINEAR_SRGB_TO_P3: Matrix = [
+  [0.8224619687143623, 0.17753803128563775, 0],
+  [0.0331941988504504, 0.9668058011495496, 0],
+  [0.0170826308236444, 0.0723974406543069, 0.9105199285220487],
+];
+
+const P3_DIGITS = 4;
+
+const toP3 = (color: Rgba): string => {
+  const p3 = map3(
+    multiply(LINEAR_SRGB_TO_P3, [
+      toLinear(color.r),
+      toLinear(color.g),
+      toLinear(color.b),
+    ]),
+    fromLinear
+  );
+
+  return `color(display-p3 ${p3.map((channel) => Number(clamp01(channel).toFixed(P3_DIGITS))).join(" ")})`;
+};
+
 const LINEAR_SRGB_TO_XYZ: Matrix = [
   [0.4123907992659595, 0.357584339383878, 0.1804807884018343],
   [0.21263900587151036, 0.715168678767756, 0.07219231536073371],
@@ -608,5 +629,6 @@ export {
   toHex,
   toLinear,
   toOklch,
+  toP3,
   unpremultiply,
 };

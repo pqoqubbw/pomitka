@@ -1,6 +1,6 @@
 import { accessibleName, labelsOf } from "../core/accname";
 import { DOC } from "../core/doc";
-import { describe, isInvisible, tagOf } from "../core/dom";
+import { describe, firstOwnHit, isInvisible, tagOf } from "../core/dom";
 import {
   attrOf,
   closestOf,
@@ -242,22 +242,6 @@ const clippedAway = (
   return false;
 };
 
-const firstHit = (cx: number, cy: number, ctx: RuleContext): Element | null => {
-  const top = DOC.elementFromPoint(document, cx, cy);
-
-  if (top === null || !ctx.isOwn(top)) {
-    return top;
-  }
-
-  for (const hit of DOC.elementsFromPoint(document, cx, cy)) {
-    if (!ctx.isOwn(hit)) {
-      return hit;
-    }
-  }
-
-  return null;
-};
-
 const eligible = (el: Element, ctx: RuleContext): boolean =>
   !(
     ctx.isOwn(el) ||
@@ -341,10 +325,11 @@ const settle = (t: Entry, ctx: RuleContext): boolean => {
 
   t.reading.hits += 1;
 
-  const hit = firstHit(
+  const hit = firstOwnHit(
+    document,
     rect.left + rect.width / 2,
     rect.top + rect.height / 2,
-    ctx
+    ctx.isOwn
   );
 
   return hit !== null && (hit === t.el || t.el.contains(hit));
@@ -801,7 +786,7 @@ const reviewReason = (
   ctx: RuleContext
 ): string | null => {
   if (Math.min(t.w, t.h) >= limit - BAND) {
-    return `the target is within half a pixel of ${limit}px`;
+    return `the target is within half a pixel of ${limit} px`;
   }
 
   if (looksUnstyled(t.el)) {
@@ -1438,9 +1423,9 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 };
 
 const headline = (issue: Issue): string =>
-  `target is ${issue.data?.size}, needs ${issue.data?.need}×${issue.data?.need}`;
+  `target is ${issue.data?.size} px, needs ${issue.data?.need}×${issue.data?.need} px`;
 
-const value = (issue: Issue): string => String(issue.data?.size);
+const value = (issue: Issue): string => `${issue.data?.size} px`;
 
 const fix = (issue: Issue): Fix => {
   const need = Number(issue.data?.need);
@@ -1448,14 +1433,14 @@ const fix = (issue: Issue): Fix => {
   const h = Number(issue.data?.h);
   const x = Math.max(Math.ceil((need - w) / 2), 0);
   const y = Math.max(Math.ceil((need - h) / 2), 0);
-  const text =
-    need === AA_SIZE
-      ? "make it at least 24px, or leave a 24px circle around it clear of other targets"
-      : `make it at least ${need}px, there is no spacing exception at this level`;
+  const padding = `add about ${x} px more horizontal and ${y} px more vertical padding`;
 
   return {
     code: `min-width: ${need}px; min-height: ${need}px;`,
-    text: `${text}, about ${x}px horizontal and ${y}px vertical padding more`,
+    text:
+      need === AA_SIZE
+        ? `${padding}, or keep a ${AA_SIZE} px circle around it clear of other targets`
+        : `${padding} to reach ${need} px, there is no spacing exception at this level`,
   };
 };
 
@@ -1478,6 +1463,7 @@ const target: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Target size?",
     family: "targets",
     help: "make the target at least 24px, or keep a 24px circle around it free of other targets. At AAA the target must be 44px.",
     id: RULE_ID,
@@ -1485,7 +1471,7 @@ const target: Rule = {
     level: "aa",
     source: "WCAG 2.2",
     tier: "certain",
-    title: "touch target is too small",
+    title: "target is too small",
     wcag: "2.5.8",
   },
   region,

@@ -321,7 +321,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 const headline = (issue: Issue): string =>
   `${issue.data?.state} on ${issue.data?.element} stays "${issue.data?.value}" after it changed what it controls`;
 
-const value = (issue: Issue): string => `stale ${issue.data?.state}`;
+const value = (): string => "stale state";
 
 const fix = (issue: Issue): Fix => ({
   text: `update ${issue.data?.state} in the same handler that shows, hides or changes the content, so screen readers hear the new state`,
@@ -341,6 +341,7 @@ const ariaStateSync: Rule = {
   fix,
   headline,
   meta: {
+    ask: "State?",
     family: "aria",
     help: "the control changed what it shows but its aria state did not. screen readers keep announcing the old state, so people cannot tell what happened.",
     id: RULE_ID,
@@ -349,7 +350,7 @@ const ariaStateSync: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "certain",
-    title: "aria state not updated",
+    title: "ARIA state is out of date",
     wcag: "4.1.2",
   },
   scope: "live",

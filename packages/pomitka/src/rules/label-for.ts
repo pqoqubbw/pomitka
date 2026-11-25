@@ -107,6 +107,7 @@ const labelFor: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Label?",
     family: "forms",
     gate: { tags: ["label"] },
     help: "a label names only form controls. pointed at anything else, it names nothing and clicking it does nothing.",

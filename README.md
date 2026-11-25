@@ -2,10 +2,11 @@
 
 An accessibility checker that runs inside your web app while you develop it. It audits the live DOM, outlines problems over the page, and keeps checking as you click, type and scroll. Coding agents read the same findings from the command line, from the tab you have open, and in CI.
 
-Findings come in two tiers:
+Findings come in three tiers:
 
 - `certain` is a definite failure of WCAG 2.2, WAI-ARIA 1.2 or ARIA in HTML. pomitka never reports a certain finding it isn't sure of. Fix these.
 - `review` means pomitka couldn't decide and a person has to look. The page may be fine. If it is, ignore the finding and it stops counting.
+- `improve` is advice beyond WCAG that pomitka can still prove: a video that opens full screen on iPhone, a field that zooms the page, `transition: all`. It never counts toward WCAG or the CLI exit code. The bar shows the improve count only when there is nothing to fix or check.
 
 The package has zero runtime dependencies. Production builds get a no-op, so nothing ships to your users.
 
@@ -70,13 +71,13 @@ A card shows what is wrong, the measured values, the fix as code, the WCAG crite
 
 A review card has one more line: `Looks fine on your page?` with an `Ignore` button. Ignore takes the finding out of the counts. The card then says `Ignored, not counted` with `Undo`, and on the page the element keeps a grey ring with an `Ignored` chip. The choice is stored per page and dropped when the element changes in a way the rule cares about, so the question comes back after a real change.
 
-The bar in the bottom right counts what to fix. Click the number to see the problems grouped by rule, in tabs `To fix`, `To check` and, once you've ignored something, `Ignored`. Hover a place to mark it on the page, click it to scroll there and open its card. `Copy prompt` at the bottom copies every problem in the tab.
+The bar in the bottom right counts what to fix, or what to check when nothing fails. Click the number to open the list on its most urgent bucket. The back arrow leads to the list home, one row per bucket that has findings: `To fix`, `To check`, `To improve` and `Ignored`. Inside a bucket the problems are grouped by rule. Hover a place to mark it on the page, click it to scroll there and open its card. `Copy prompt` at the bottom copies every problem in the bucket. Ignored has no copy.
 
 The gear opens settings:
 
 - `WCAG level`: AA or AAA. Locked when the level is set in code.
 - `Show rings`: hide the rings and chips without turning checks off.
-- `Rule groups`: the seven groups below, with the number of rules in each. Turn a group off to hide its findings.
+- `WCAG checks` and `Improve checks`: the groups below, each one on or off. Turning a group off hides its findings.
 - `Agents and CLI`: the commands to copy for a coding agent.
 - `Hide pomitka`: until the next reload.
 
@@ -144,7 +145,7 @@ The instance has `issues()`, `json()`, `markdown()`, `report()`, `level()`, `set
 | --- | --- |
 | `id` | stable id for `answer()` and for `now --after` diffs |
 | `rule` | the rule id, such as `contrast` |
-| `tier` | `certain` or `review` |
+| `tier` | `certain`, `review` or `improve` |
 | `level`, `wcag`, `since` | the WCAG level, the criterion such as `1.4.3`, and the version that added it |
 | `spec` | the source the finding rests on |
 | `headline`, `reason` | what is wrong, and for review why pomitka couldn't decide |
@@ -205,11 +206,11 @@ npx pomitka verify
 
 `check` with no arguments reads `base` and `routes` from `pomitka.config.json`, and a path like `/pricing` joins the configured `base`. The config also takes `level` and `all`.
 
-The CLI prints certain issues only. Pass `--all` to list review findings too; they never fail the run. The CLI leaves out the 24 rules that need a person's keyboard or pointer, so it runs 92 of the 116 rules.
+The CLI prints certain issues only. Pass `--all` to list review and improve findings too; they never fail the run. The CLI leaves out the 26 rules that need a person's keyboard or pointer, so it runs 115 of the 141 rules.
 
 A finding that went away because its element was hidden (`aria-hidden`, `display: none`, `opacity: 0` and similar) is not fixed. `check` and `verify` record it in `.pomitka/hidden.json` and keep failing until the hiding is undone.
 
-Flags: `--level aaa`, `--wcag 2.1`, `--all`, `--limit n` for lines per URL, `--scheme dark`, `--storage-state file` to sign in, `--json`, and `--format github` for GitHub Actions annotations (on by itself when `GITHUB_ACTIONS=true`). `pomitka <command> --help` lists the rest.
+Flags: `--level aaa`, `--wcag 2.1`, `--all`, `--limit n` for lines per URL, `--scheme dark` or `--scheme both` to check light and dark in one run, `--storage-state file` to sign in, `--json`, and `--format github` for GitHub Actions annotations (on by itself when `GITHUB_ACTIONS=true`). `pomitka <command> --help` lists the rest.
 
 The text output ends with WCAG coverage for the run on one line:
 
@@ -219,7 +220,7 @@ wcag 2.2 aa: 1 fail, 1 to review, 36 checked clean, 17 left to a person
 
 `fail` counts criteria with a certain finding, `to review` criteria with only review findings, `checked clean` criteria the CLI rules checked without finding anything, and `left to a person` criteria no CLI rule covers. Clean doesn't mean conformant; a person still has to check every criterion.
 
-`--json` prints one document with schema `pomitka/1`; changes to it are additive. Every report has a `status` (`ok`, `failed` or `incomplete`), and a failed one has `error: { reason, message }`. The `untrusted` field lists the issue fields that can contain text from the checked page. `check` and `verify` also add `coverage`: `{ wcag, level, criteria, totals }`, one entry per criterion at the run's level with `sc`, `title`, `level`, `state` (`fails`, `review`, `clean` or `person`) and the `certain` and `review` counts.
+`--json` prints one document with schema `pomitka/1`; changes to it are additive. Every report has a `status` (`ok`, `failed` or `incomplete`), and a failed one has `error: { reason, message }`. The `untrusted` field lists the issue fields that can contain text from the checked page. Each report has `counts` with `certain`, `review` and `improve`, leaving out findings answered fine. With `--scheme both` the document's `scheme` is `both`, each report lists `schemes: ["light", "dark"]`, and a finding seen in only one of them has `onlyIn: "light"` or `"dark"`. `check` and `verify` also add `coverage`: `{ wcag, level, criteria, totals }`, one entry per criterion at the run's level with `sc`, `title`, `level`, `state` (`fails`, `review`, `clean` or `person`) and the `certain` and `review` counts.
 
 | exit code | meaning |
 | --- | --- |
@@ -305,7 +306,7 @@ With `init --hook`, Claude Code and Cursor get a stop hook (`.claude/settings.js
 
 ## Rules
 
-116 rules in seven groups, the same groups as in the settings. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1. `*` marks AAA-only rules, `^` rules that watch real keyboard and pointer use and so don't run in the CLI.
+141 rules: 116 WCAG rules in seven groups and 25 improve rules in eight, the same groups as in the settings. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1. `*` marks AAA-only rules, `^` rules that watch real keyboard and pointer use and so don't run in the CLI.
 
 | group | rules |
 | --- | --- |
@@ -317,6 +318,19 @@ With `init --hook`, Claude Code and Cursor get a stop hook (`.claude/settings.js
 | structure (21) | `nested`, `list`, `dl`, `td-headers`, `th-scope`, `headers-without-data`, `empty-th`, `table-headers`, `empty-heading`, `heading-order`, `descriptive-labels`, `meaningful-sequence`, `sensory-instructions`, `layout-table`, `empty-caption`, `form-group`, `skip-link-target`, `bypass`, `dup-id`, `consistent-navigation^`, `consistent-help^` |
 | page (23) | `lang`, `lang-valid`, `lang-script`, `title`, `generic-title`, `route-title^`, `zoom`, `reflow`, `orientation-lock`, `meta-refresh`, `timed-redirect`, `spacing`, `clipped-text`, `viewport-font`, `justified-text*`, `marquee`, `auto-advance`, `flashes`, `reduced-motion*`, `video-captions`, `media-alternative`, `autoplay-audio`, `autoplay-loop` |
 
+Improve rules:
+
+| group | rules |
+| --- | --- |
+| media (2) | `video-inline`, `video-autoplay-muted` |
+| touch (5) | `input-zoom-ios`, `touch-action`, `viewport`, `safe-area`, `sticky-hover` |
+| input (2) | `input-type`, `spellcheck-codes` |
+| motion (3) | `transition-all`, `layout-animation`, `motion-reduced` |
+| links (3) | `target-blank`, `fake-link^`, `anchor-under-header^` |
+| pointer (4) | `cursor-link`, `covered-control`, `cursor-disabled`, `user-select` |
+| modes (4) | `color-scheme`, `select-colors`, `forced-focus`, `forced-icon` |
+| layout (2) | `img-no-size`, `hover-shift` |
+
 The `^` rules never send synthetic input to your page, so they report only what you actually tried: press Tab through a form and the focus rules see it.
 
 Some findings are review instead of certain because pomitka can't prove them there: inside shadow roots, and inside a form where a field's `name` hides a property of the form (for example `<input name="title">`).
@@ -325,7 +339,7 @@ Some findings are review instead of certain because pomitka can't prove them the
 
 The engine checks only what changed, in 4 ms slices that leave room for every frame. Elements near the viewport go first. The overlay draws on canvas layers that scroll natively, so it costs nothing while you scroll.
 
-Measured in Chromium on a laptop in November 2026, with 53 of today's 116 rules. Later spot checks with every rule came within about 10%: the 50k-row table took 2.6 s.
+Measured in Chromium on a laptop in November 2026, with 53 of today's 141 rules. Later spot checks with every rule came within about 10%: the 50k-row table took 2.6 s.
 
 | page                 | full check  |
 | -------------------- | ----------- |

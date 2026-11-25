@@ -162,17 +162,22 @@ const check = (el: Element): Finding[] => {
 const propertyOf = (data: Data | undefined): string =>
   String(data?.property ?? "spacing");
 
-const headline = (issue: Issue): string =>
-  `${propertyOf(issue.data)} is locked below what readers may need`;
+const amount = (property: string, ratio: Data[string] | undefined): string =>
+  `${String(ratio ?? "")}${property === "line-height" ? "" : "em"}`;
 
-const value = (issue: Issue): string =>
-  `${propertyOf(issue.data).replace("-spacing", "")} ${String(issue.data?.ratio ?? "")}`;
+const headline = (issue: Issue): string => {
+  const property = propertyOf(issue.data);
+
+  return `text spacing is locked, ${property} ${amount(property, issue.data?.ratio)} with !important`;
+};
+
+const value = (): string => "locked spacing";
 
 const fix = (issue: Issue): Fix => {
   const property = propertyOf(issue.data);
 
   return {
-    text: `remove !important from ${property} in the style attribute, so readers can raise it to ${String(issue.data?.minimum ?? "")} times the font size`,
+    text: `remove !important from ${property} in the style attribute, so readers can raise it to ${amount(property, issue.data?.minimum)}`,
   };
 };
 
@@ -200,7 +205,7 @@ const textSpacing: Rule = {
     local: true,
     source: "WCAG 2.2",
     tier: "certain",
-    title: "text spacing can't be adjusted",
+    title: "text spacing is locked",
     wcag: "1.4.12",
   },
   scope: "element",

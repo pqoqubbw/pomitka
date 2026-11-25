@@ -1,3 +1,14 @@
+import {
+  CONTACT_FIELDS,
+  CONTACTS,
+  FIELDS,
+  grammarProblem,
+  isField,
+  MODES,
+  SECTION,
+  SWITCHES,
+  WEBAUTHN,
+} from "../core/autofill";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, matchesOf } from "../core/el";
 import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -11,34 +22,7 @@ type Verdict = {
 
 const RULE_ID = "autocomplete";
 
-const FIELDS: ReadonlySet<string> = new Set(
-  (
-    "name honorific-prefix given-name additional-name family-name honorific-suffix nickname username " +
-    "new-password current-password one-time-code organization-title organization street-address " +
-    "address-line1 address-line2 address-line3 address-level4 address-level3 address-level2 address-level1 " +
-    "country country-name postal-code cc-name cc-given-name cc-additional-name cc-family-name cc-number " +
-    "cc-exp cc-exp-month cc-exp-year cc-csc cc-type transaction-currency transaction-amount language bday " +
-    "bday-day bday-month bday-year sex url photo"
-  ).split(" ")
-);
-
-const CONTACT_FIELDS: ReadonlySet<string> = new Set(
-  "tel tel-country-code tel-national tel-area-code tel-local tel-local-prefix tel-local-suffix tel-extension email impp".split(
-    " "
-  )
-);
-
 const ALL_FIELDS: readonly string[] = [...FIELDS, ...CONTACT_FIELDS];
-
-const MODES = new Set(["shipping", "billing"]);
-
-const CONTACTS = new Set(["home", "work", "mobile", "fax", "pager"]);
-
-const SWITCHES = new Set(["on", "off"]);
-
-const WEBAUTHN = "webauthn";
-
-const SECTION = "section-";
 
 const OFF_LIKE = new Set(
   "none false true no nope disabled disable enabled undefined null xoff xon chrome-off nofill noautofill".split(
@@ -78,9 +62,6 @@ const isKnown = (token: string): boolean =>
   token === WEBAUTHN ||
   FIELDS.has(token) ||
   CONTACT_FIELDS.has(token);
-
-const isField = (token: string): boolean =>
-  FIELDS.has(token) || CONTACT_FIELDS.has(token);
 
 const isOffLike = (token: string): boolean =>
   OFF_LIKE.has(token) ||
@@ -164,73 +145,6 @@ const canonical = (tokens: readonly string[]): string => {
   }
 
   return [...section, ...mode, ...contact, field, ...webauthn].join(" ");
-};
-
-const grammarProblem = (tokens: readonly string[]): string | null => {
-  let index = 0;
-  const at = (): string => tokens[index] ?? "";
-
-  if (at().startsWith(SECTION)) {
-    index += 1;
-  }
-
-  if (MODES.has(at())) {
-    index += 1;
-  }
-
-  const contact = CONTACTS.has(at());
-
-  if (contact) {
-    index += 1;
-  }
-
-  const field = at();
-  const fieldOk = contact ? CONTACT_FIELDS.has(field) : isField(field);
-
-  if (fieldOk) {
-    index += 1;
-
-    if (at() === WEBAUTHN) {
-      index += 1;
-    }
-
-    if (index === tokens.length) {
-      return null;
-    }
-  }
-
-  const fields = tokens.filter(isField);
-
-  if (fields.length > 1) {
-    return `two field names: ${fields.join(", ")}`;
-  }
-
-  if (tokens.some((token) => SWITCHES.has(token))) {
-    return "on and off cannot be combined with other tokens";
-  }
-
-  if (tokens.includes(WEBAUTHN) && fields.length === 0) {
-    return "webauthn needs a field name before it";
-  }
-
-  if (tokens.includes(WEBAUTHN) && tokens.at(-1) !== WEBAUTHN) {
-    return "webauthn must come last";
-  }
-
-  const sectionAt = tokens.findIndex((token) => token.startsWith(SECTION));
-
-  if (sectionAt > 0) {
-    return "section- must come first";
-  }
-
-  const [only = ""] = fields;
-  const qualifier = tokens.find((token) => CONTACTS.has(token));
-
-  if (qualifier !== undefined && FIELDS.has(only)) {
-    return `${qualifier} only works with tel, email and impp`;
-  }
-
-  return "tokens are in the wrong order";
 };
 
 const classify = (tokens: readonly string[]): Verdict | null => {
@@ -351,7 +265,7 @@ const check = (el: Element): Finding | null => {
     ...(verdict.tier === "review"
       ? {
           reason:
-            "the token is not in the html list, it may be a deliberate custom value",
+            "the token isn't in the HTML autofill list, but it may be a deliberate custom value",
         }
       : {}),
     rule: RULE_ID,
@@ -362,7 +276,7 @@ const check = (el: Element): Finding | null => {
 const headline = (issue: Issue): string =>
   `autocomplete="${issue.data?.value}" is not valid`;
 
-const value = (issue: Issue): string => String(issue.data?.value);
+const value = (): string => "invalid value";
 
 const fix = (issue: Issue): Fix => {
   if (issue.data?.kind === "type") {
@@ -375,11 +289,11 @@ const fix = (issue: Issue): Fix => {
 
   return suggestion === ""
     ? {
-        text: "use field names from the html autofill list, in the order section, shipping or billing, home or work, field, webauthn",
+        text: "use field names from the HTML autofill list, in the order section, shipping or billing, home or work, field, webauthn",
       }
     : {
         code: `autocomplete="${suggestion}"`,
-        text: "use the field name from the html autofill list",
+        text: "use the field name from the HTML autofill list",
       };
 };
 
@@ -398,6 +312,7 @@ const autocomplete: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Autocomplete?",
     family: "forms",
     gate: { attrs: ["autocomplete"] },
     help: "a valid autocomplete value tells browsers and assistive tools what a field asks for, so they can fill it in or show an icon.",
@@ -408,7 +323,7 @@ const autocomplete: Rule = {
     shadow: true,
     source: "WCAG 2.2",
     tier: "certain",
-    title: "autocomplete value is not valid",
+    title: "autocomplete value is invalid",
     wcag: "1.3.5",
   },
   scope: "element",

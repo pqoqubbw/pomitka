@@ -368,7 +368,10 @@ const fix = (issue: Issue): Fix => {
     };
   }
 
-  return { code: 'aria-label="…"', text: "give it a name" };
+  return {
+    code: 'aria-label="…"',
+    text: "give it a visible label or an aria-label",
+  };
 };
 
 const evidence = (issue: Issue): Evidence => {
@@ -399,6 +402,7 @@ const name: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Name?",
     family: "names",
     gate: { attrs: ["role"], tags: NAME_TAGS },
     help: "screen readers announce an unnamed control as just its role. add a label, visible text or aria-label.",

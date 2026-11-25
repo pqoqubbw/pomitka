@@ -1,13 +1,13 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { MAX_ID } from "../../live/wire";
+import { countsOf } from "../../report/json";
+import type { Counts } from "../../types";
 import { cleanDeep, cleanText } from "../clean";
 import { isRecord } from "../util";
 import type { Key } from "./keys";
 
 type Issue = Record<string, unknown> & { id: string; tier: string };
-
-type Counts = { certain: number; review: number };
 
 type Tab = {
   id: string;
@@ -198,7 +198,7 @@ const tabOf = (
 
   return {
     connected: true,
-    counts: old?.counts ?? { certain: 0, review: 0 },
+    counts: old?.counts ?? { certain: 0, improve: 0, review: 0 },
     focusAt: focused ? Date.now() : (old?.focusAt ?? 0),
     focused,
     history: old?.history ?? [],
@@ -230,11 +230,6 @@ const issuesOf = (value: unknown): Issue[] => {
 };
 
 const urlOf = (value: string): string => cleanText(value, URL_MAX);
-
-const countsOf = (issues: readonly Issue[]): Counts => ({
-  certain: issues.filter((issue) => issue.tier === "certain").length,
-  review: issues.filter((issue) => issue.tier === "review").length,
-});
 
 const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
   const tabs = new Map<string, Tab>();

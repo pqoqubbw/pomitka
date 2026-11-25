@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { createPomitka } from "../src";
 import type { Instance } from "../src";
+import { idOf } from "../src/report/json";
 import { ariaAttr } from "../src/rules/aria-attr";
 import { name } from "../src/rules/name";
 import { role } from "../src/rules/role";
@@ -56,6 +57,7 @@ const mount = async (
     onHide: () => {},
     onView: () => {},
     root,
+    snap: (value) => value,
     view: {
       card: null,
       hovered: [],
@@ -80,6 +82,20 @@ const mount = async (
 
   return { instance, panel, shadow };
 };
+
+const looseRule = (id: string): Rule => ({
+  check: (el) => (el.id === "loose" ? { rule: id, tier: "review" } : null),
+  meta: {
+    family: "page",
+    help: `${id} help`,
+    id,
+    label: id,
+    level: "aa",
+    title: `${id} title`,
+    wcag: "4.1.2",
+  },
+  scope: "element",
+});
 
 const byKey = (shadow: ShadowRoot, key: string): HTMLElement | null =>
   shadow.querySelector<HTMLElement>(`[data-key="${key}"]`);
@@ -122,6 +138,34 @@ describe("panel keys", () => {
     await press(closed ?? null, "{ArrowRight}");
 
     expect(byKey(shadow, key)?.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("keeps an ignored finding on its card page instead of moving it last", async () => {
+    const { instance, panel, shadow } = await mount('<div id="loose">x</div>', [
+      looseRule("loose-a"),
+      looseRule("loose-b"),
+    ]);
+    const target = document.querySelector("#loose") ?? document.body;
+
+    panel.openCard(target);
+    await frames();
+
+    const pager = (): string =>
+      shadow.querySelector(".pager [aria-live]")?.textContent ?? "";
+    const shown = (): string =>
+      shadow.querySelector<HTMLElement>(".finding")?.dataset.key ?? "";
+    const before = shown();
+    const first = instance
+      .issues()
+      .find((issue) => `finding:${issue.key}` === before);
+
+    expect([pager(), first?.tier]).toStrictEqual(["1 of 2", "review"]);
+
+    instance.answer(first ? idOf(first) : "", "fine");
+    await settle(instance);
+
+    expect([pager(), shown()]).toStrictEqual(["1 of 2", before]);
+    expect(byKey(shadow, `answer:${first?.key ?? ""}:undo`)).not.toBeNull();
   });
 
   it("steps back from a card page that no longer exists", async () => {

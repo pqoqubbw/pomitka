@@ -162,6 +162,7 @@ const ariaAllowed: Rule = {
   fix,
   headline,
   meta: {
+    ask: "ARIA attribute?",
     family: "aria",
     gate: { attributes: true },
     help: "aria 1.2 lists which states and properties each role supports. others are ignored, so the state never reaches assistive tech.",

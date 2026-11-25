@@ -10,7 +10,7 @@ const check = (el: Element): Finding | null =>
 
 const headline = (): string => "page has no title";
 
-const value = (): string => "none";
+const value = (): string => "no title";
 
 const fix = (): Fix => ({
   code: "<title>…</title>",

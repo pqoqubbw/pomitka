@@ -420,6 +420,7 @@ const skipLink: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Link target?",
     family: "structure",
     help: "a same-page link whose target is missing goes nowhere, so a skip link fails to skip the repeated blocks.",
     id: RULE_ID,

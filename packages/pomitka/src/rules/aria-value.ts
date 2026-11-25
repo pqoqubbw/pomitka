@@ -50,7 +50,9 @@ const check = (el: Element): Finding[] | null => {
 };
 
 const headline = (issue: Issue): string =>
-  `${issue.data?.attribute}="${issue.data?.value}" is not allowed`;
+  `${issue.data?.attribute}="${issue.data?.value}" is not a valid value`;
+
+const value = (): string => "invalid value";
 
 const fallback = (spec: AttrSpec | undefined): string => {
   if (spec?.values?.[0] !== undefined) {
@@ -87,6 +89,7 @@ const ariaValue: Rule = {
   fix,
   headline,
   meta: {
+    ask: "ARIA value?",
     family: "aria",
     gate: { attributes: true },
     help: "use one of the values the spec allows for this attribute.",
@@ -102,6 +105,7 @@ const ariaValue: Rule = {
     wcag: "4.1.2",
   },
   scope: "element",
+  value,
 };
 
 export { ariaValue };

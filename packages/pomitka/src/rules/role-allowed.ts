@@ -210,7 +210,7 @@ const SIMPLE_ROWS: ReadonlyMap<string, string> = new Map([
 ]);
 
 const REVIEW_TEXT_INPUT =
-  "aria in html allows no role here, but axe and older drafts allow combobox and spinbutton, and libraries still ship them";
+  "ARIA in HTML allows no role here, but axe and older drafts allow combobox and spinbutton";
 
 const REVIEW_DRIFT =
   "the allowed roles for this element changed between versions of aria in html";
@@ -489,9 +489,10 @@ const roleAllowed: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Role?",
     family: "aria",
     gate: { attrs: ["role"] },
-    help: "aria in html limits which roles each element may take. a role that fights the native element confuses assistive tech, because the browser keeps the native behaviour.",
+    help: "aria in html limits which roles each element may take. a role that fights the native element confuses assistive tech, because the browser keeps the native behavior.",
     id: RULE_ID,
     label: "role not allowed",
     level: "a",

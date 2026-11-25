@@ -238,6 +238,23 @@ const issuesJson = (
   });
 };
 
+const countsOf = (
+  issues: readonly { tier: string; answered?: unknown }[]
+): Counts => {
+  const counts: Counts = { certain: 0, improve: 0, review: 0 };
+
+  for (const { answered, tier } of issues) {
+    if (
+      answered !== "fine" &&
+      (tier === "certain" || tier === "improve" || tier === "review")
+    ) {
+      counts[tier] += 1;
+    }
+  }
+
+  return counts;
+};
+
 const reportOf = (
   issues: readonly Issue[],
   ruleOf: (id: string) => Rule | undefined,
@@ -256,14 +273,7 @@ const reportOf = (
     colorScheme: matchMedia("(prefers-color-scheme: dark)").matches
       ? "dark"
       : "light",
-    counts: {
-      certain: list.filter(
-        (issue) => issue.tier === "certain" && issue.answered !== "fine"
-      ).length,
-      review: list.filter(
-        (issue) => issue.tier === "review" && issue.answered !== "fine"
-      ).length,
-    },
+    counts: countsOf(list),
     issues: list,
     level: context.level,
     schema: SCHEMA,
@@ -277,4 +287,4 @@ const reportOf = (
 };
 
 export type { IssueJson, Report };
-export { hash, idOf, issuesJson, reportOf };
+export { countsOf, hash, idOf, issuesJson, reportOf };

@@ -44,6 +44,7 @@ const serverImageMap: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Image map?",
     family: "focus",
     gate: { tags: ["img"] },
     help: "a server-side image map sends mouse coordinates on click, so keyboard users can only reach one destination.",

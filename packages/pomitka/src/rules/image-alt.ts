@@ -213,7 +213,7 @@ const fix = (issue: Issue): Fix =>
   issue.el.localName === "img" || issue.el.localName === "input"
     ? {
         code: 'alt="…"',
-        text: 'describe the image, or use alt="" if it is decoration',
+        text: 'describe the image in alt, or use alt="" if it is decoration',
       }
     : {
         code: 'aria-label="…"',
@@ -234,6 +234,7 @@ const imageAlt: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Alt text?",
     family: "names",
     gate: { attrs: ["role"], tags: ["img", "svg", "object", "input"] },
     help: 'screen readers cannot describe an image without text. add alt, or alt="" when it is decoration.',
@@ -244,7 +245,7 @@ const imageAlt: Rule = {
     shadow: true,
     source: "WCAG 2.2",
     tier: "certain",
-    title: "image has no text alternative",
+    title: "image has no alt text",
     wcag: "1.1.1",
   },
   scope: "element",

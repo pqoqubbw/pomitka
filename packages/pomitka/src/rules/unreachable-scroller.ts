@@ -193,6 +193,7 @@ const unreachableScroller: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Scroll area?",
     family: "focus",
     help: "keyboard users scroll with arrow keys only after focus is inside the scroll area. without a focusable element they cannot read the hidden part.",
     id: RULE_ID,
@@ -200,7 +201,7 @@ const unreachableScroller: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "scroll area is not keyboard reachable",
+    title: "scroll area can't be reached by keyboard",
     wcag: "2.1.1",
   },
   scope: "page",

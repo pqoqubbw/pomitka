@@ -123,6 +123,7 @@ const placeholderLabel: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Label?",
     family: "forms",
     gate: { tags: ["input", "textarea"] },
     help: "a placeholder disappears as soon as people type and a title shows only on hover, so neither works as the label of a field.",
@@ -132,7 +133,7 @@ const placeholderLabel: Rule = {
     local: true,
     source: "WCAG 2.2",
     tier: "review",
-    title: "field has no label besides a placeholder or title",
+    title: "field is labelled only by a placeholder or title",
     wcag: "3.3.2",
   },
   scope: "element",

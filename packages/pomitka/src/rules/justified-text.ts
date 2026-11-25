@@ -124,6 +124,7 @@ const justifiedText: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Justified?",
     family: "page",
     help: "justified text stretches the gaps between words, which makes rivers of white space that people with dyslexia find hard to read.",
     id: RULE_ID,

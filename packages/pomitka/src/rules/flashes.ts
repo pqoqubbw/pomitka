@@ -31,7 +31,7 @@ type Sample = { t: number; v: number; color: Rgba | null };
 
 type Swing = { start: number; end: number; up: boolean; low: number };
 
-type Analysis = { exact: boolean; pairs: number; red: number; rate: number };
+type Analysis = { exact: boolean; pairs: number; red: number };
 
 type Flash = { analysis: Analysis; area: number; field: number };
 
@@ -448,13 +448,10 @@ const analyse = (
   const swings = swingsOf(samples).filter(
     (swing) => !exact || swing.low < DARK
   );
-  const flashes = swings.length / 2;
-  const span = (samples.at(-1)?.t ?? 0) - (samples[0]?.t ?? 0);
 
   return {
     exact,
     pairs: pairsIn(swings),
-    rate: span > 0 ? Math.round((flashes * WINDOW_MS) / span) : 0,
     red: exact ? pairsIn(redSwings(samples)) : 0,
   };
 };
@@ -584,7 +581,7 @@ const findingOf = (
   const data = {
     area: flash.area,
     kind: general ? "general" : "red",
-    rate: analysis.rate,
+    rate: general ? analysis.pairs : analysis.red,
     where: describe(target),
   };
   const sc = large ? {} : ({ level: "aaa", wcag: "2.3.2" } as const);
@@ -594,7 +591,7 @@ const findingOf = (
       ...sc,
       data,
       reason:
-        "it blinks fast, but its colours depend on text, images or filters, so the brightness change could not be measured",
+        "couldn't measure the brightness change, because text, images or filters set its colors",
       rule: RULE_ID,
       tier: "review",
     };
@@ -659,7 +656,6 @@ const watch = (ctx: LiveContext): (() => void) => {
     const analysis = {
       exact,
       pairs: pairsIn(swings),
-      rate: Math.round(swings.length / 2 / (SHIFT_KEEP_MS / WINDOW_MS)),
       red: exact ? pairsIn(redSwings(samples)) : 0,
     };
 
@@ -883,6 +879,7 @@ const flashes: Rule = {
   fix,
   headline,
   meta: {
+    ask: "Flashes?",
     family: "motion",
     help: "content that flashes more than 3 times a second can cause seizures. large or bright flashes are the most dangerous.",
     id: RULE_ID,
