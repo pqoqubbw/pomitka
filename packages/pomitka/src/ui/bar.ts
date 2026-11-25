@@ -31,6 +31,7 @@ type Bar = {
 };
 
 const GEAR_PX = 28;
+const DIGITS_MIN = 10;
 
 type Pose = { opacity: number; scale: number };
 
@@ -132,7 +133,7 @@ const createBar = (): Bar => {
   };
 
   const place = (text: string, animate: boolean): void => {
-    const next = widthOf(text);
+    const next = Math.max(DIGITS_MIN, widthOf(text));
     const width = `${next}px`;
     const before = placed;
 
@@ -254,11 +255,12 @@ const createBar = (): Bar => {
     const scale = Math.max(CHIP_SCALE, pose.scale);
 
     chipMotion = chip.animate(
-      [
-        { easing: EASE, opacity: pose.opacity, transform: `scale(${scale})` },
-        { offset: 0.6, opacity: 1 },
-        { opacity: 1, transform: "scale(1)" },
-      ],
+      [{ transform: `scale(${scale})` }, { transform: "scale(1)" }],
+      { duration: GROW, easing: EASE }
+    );
+
+    fadeMotion = chip.animate(
+      [{ opacity: pose.opacity }, { offset: 0.6, opacity: 1 }, { opacity: 1 }],
       { duration: GROW }
     );
 
