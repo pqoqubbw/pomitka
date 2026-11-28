@@ -169,12 +169,4 @@ const groupIdOf = (rule: Rule | undefined): GroupId =>
 const groupOf = (rule: Rule | undefined): Group => GROUP[groupIdOf(rule)];
 
 export type { Group, GroupId, WcagGroup };
-export {
-  GROUP,
-  GROUPS,
-  IMPROVE_GROUPS,
-  WCAG_GROUPS,
-  groupIdOf,
-  groupOf,
-  wcagIdOf,
-};
+export { GROUP, GROUPS, IMPROVE_GROUPS, WCAG_GROUPS, groupIdOf, groupOf };

@@ -3,7 +3,7 @@ import { commands, userEvent } from "vitest/browser";
 
 import { createPomitka } from "../src";
 import { name } from "../src/rules/name";
-import { NEXT, find, frames, mountNext, until } from "./ui-kit";
+import { SEL, find, frames, mount as mountUi, until } from "./ui-kit";
 import type { Mounted } from "./ui-kit";
 
 type Step =
@@ -23,7 +23,7 @@ const pointer = async (steps: readonly Step[]): Promise<void> => {
 const cleanups: (() => void)[] = [];
 
 const mount = async (markup: string): Promise<Mounted> => {
-  const mounted = await mountNext(markup, [name]);
+  const mounted = await mountUi(markup, [name]);
 
   cleanups.push(mounted.detach);
 
@@ -31,9 +31,9 @@ const mount = async (markup: string): Promise<Mounted> => {
 };
 
 const parts = (shadow: ShadowRoot) => ({
-  badge: find(shadow, NEXT.badge),
+  badge: find(shadow, SEL.badge),
   root: find(shadow, '[data-slice="badge"]'),
-  ui: find(shadow, NEXT.ui),
+  ui: find(shadow, SEL.ui),
 });
 
 const centre = (node: Element): readonly [number, number] => {

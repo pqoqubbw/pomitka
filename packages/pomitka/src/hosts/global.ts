@@ -1,6 +1,6 @@
 import "../ui/fonts";
 import "../core/lang";
-import "../ui/icons";
+import "../ui/icon-data";
 import { isLocalPage } from "../core/local";
 import { start } from "../lens";
 import { warnNotStarted, whenReady } from "./boot";

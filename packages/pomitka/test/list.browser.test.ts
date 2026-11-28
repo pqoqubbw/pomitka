@@ -3,7 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { byKey, ignore, mountList, texts } from "./list-kit";
 import type { ListMount } from "./list-kit";
-import { frames } from "./ui-kit";
+import { frames, until } from "./ui-kit";
 
 const mounted: ListMount[] = [];
 
@@ -214,7 +214,7 @@ describe("findings list", () => {
     }
 
     await settle(ui);
-    await frames(12);
+    await until(() => ui.shadow.querySelector('[data-slice="list"]') === null);
 
     expect([
       ui.ctx.open(),

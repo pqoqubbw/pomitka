@@ -1,6 +1,7 @@
 import { DOC } from "../../core/doc";
 import type { Instance } from "../../instance";
-import { CARD_GAP, EDGE, RING_OFF, cardLeft, cardMax } from "../dock";
+import { RING_OFF } from "../chips/ring";
+import { CARD_GAP, EDGE, cardLeft, cardMax } from "../dock";
 import { h, isPage } from "../dom";
 import { createFindings } from "../findings";
 import type { Findings } from "../findings";

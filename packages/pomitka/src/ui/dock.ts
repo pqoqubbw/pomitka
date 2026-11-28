@@ -44,4 +44,4 @@ const cardMax = (
   return { ...fit, height };
 };
 
-export { EDGE, CARD_GAP, RING_OFF, cardLeft, cardMax };
+export { EDGE, CARD_GAP, cardLeft, cardMax };

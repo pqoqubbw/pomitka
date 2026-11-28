@@ -234,4 +234,4 @@ const createFindings = (instance: Instance): FindingsSource => {
 };
 
 export type { Findings, FindingsSource, RuleRow, TierRows };
-export { createFindings, keepOrder, rowKey, rowOrder };
+export { createFindings, keepOrder, rowOrder };

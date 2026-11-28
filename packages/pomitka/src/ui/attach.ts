@@ -15,14 +15,12 @@ import type { GroupId } from "./groups";
 import { createHairline } from "./hairline";
 import { createOverlay } from "./overlay";
 import type { ChipBox, ChipSpec, Shown } from "./overlay";
-import { createPanel } from "./panel";
 import { REPLAY_BLOCK } from "./replay";
-import { cssText as nextCss } from "./sheet";
+import { cssText } from "./sheet";
 import { DEFAULT_CORNER, isCorner } from "./shell/corner";
 import { createShell } from "./shell/shell";
 import type { Corner, View } from "./shell/types";
 import { SLICES } from "./slices";
-import { cssText as oldCss } from "./styles";
 import { watchGamut, wideGamut } from "./tokens";
 import type { Theme } from "./tokens";
 
@@ -71,7 +69,6 @@ const mountHost = (
 type AttachOptions = {
   closed?: boolean;
   levelLocked?: boolean;
-  ui?: "next";
 };
 
 const THEME_KEY = "pomitka:theme";
@@ -141,10 +138,7 @@ const storedCorner = (): Corner => {
   return isCorner(value) ? value : DEFAULT_CORNER;
 };
 
-const adopt = (
-  shadow: ShadowRoot,
-  cssText: (wide: boolean) => string
-): (() => void) => {
+const adopt = (shadow: ShadowRoot): (() => void) => {
   let apply: (text: string) => void;
 
   try {
@@ -182,8 +176,7 @@ const attachOverlay = (
   let remounts: number[] = [];
   const changed = { run: NOTHING };
 
-  const fresh = options.ui === "next";
-  const unwatchGamut = adopt(shadow, fresh ? nextCss : oldCss);
+  const unwatchGamut = adopt(shadow);
 
   const hairline = createHairline(shadow, () => {
     changed.run();
@@ -486,8 +479,7 @@ const attachOverlay = (
     snap: hairline.snap,
     view,
   };
-  const shell = fresh ? createShell({ ...controls, slices: SLICES }) : null;
-  const panel = shell ?? createPanel(controls);
+  const shell = createShell({ ...controls, slices: SLICES });
 
   const onPick = (event: MouseEvent): void => {
     if (!event.isTrusted || isOwnAt(event)) {
@@ -502,7 +494,7 @@ const attachOverlay = (
       (event.altKey ? overlay.pick(event.clientX, event.clientY) : null);
 
     if (!el) {
-      panel.closeCard();
+      shell.closeCard();
 
       return;
     }
@@ -511,14 +503,10 @@ const attachOverlay = (
     event.stopPropagation();
     const key = chip?.key ?? null;
 
-    if (shell === null) {
-      panel.openCard(el);
-    } else {
-      shell.openCard(
-        el,
-        key === null ? { from: "canvas" } : { from: "canvas", key }
-      );
-    }
+    shell.openCard(
+      el,
+      key === null ? { from: "canvas" } : { from: "canvas", key }
+    );
   };
 
   const onScroll = (): void => {
@@ -628,7 +616,7 @@ const attachOverlay = (
     unsubscribe?.();
     unsubscribe = null;
     overlay.destroy();
-    panel.destroy();
+    shell.destroy();
     cancelAnimationFrame(hoverFrame);
     DOC.removeEventListener(document, "pointermove", onMove, true);
     DOC.removeEventListener(document, "scroll", onScroll, true);
@@ -647,7 +635,7 @@ const attachOverlay = (
 
   changed.run = () => {
     overlay.refresh();
-    panel.reflow();
+    shell.reflow();
   };
 
   unsubscribe = instance.subscribe((event) => {
@@ -656,13 +644,13 @@ const attachOverlay = (
 
       if (event.change.trigger === "answer") {
         onPass();
-        panel.render();
+        shell.render();
       }
     } else if (event.type === "pass") {
       onPass();
-      panel.render();
+      shell.render();
     } else if (event.type === "level" || event.type === "checking") {
-      panel.render();
+      shell.render();
     } else if (event.type === "destroy") {
       detach();
     }
@@ -697,7 +685,7 @@ const attachOverlay = (
 
     if (host.isConnected) {
       overlay.refresh();
-      panel.render();
+      shell.render();
     }
   })();
 

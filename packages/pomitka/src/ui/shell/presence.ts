@@ -171,4 +171,4 @@ const twinOf = (
       );
 
 export type { Pose };
-export { drop, enter, freeze, keyOf, leave, poseOf, revive, reviveAll, twinOf };
+export { drop, enter, freeze, keyOf, leave, reviveAll, twinOf };

@@ -6,7 +6,7 @@ import { chevronOf } from "../src/ui/kit/chevron";
 import { countText } from "../src/ui/kit/count";
 import { tileOf } from "../src/ui/kit/tile";
 import { placeTip, tipOf } from "../src/ui/kit/tooltip";
-import { OLD, mountNext } from "./ui-kit";
+import { SEL, mount } from "./ui-kit";
 import type { Mounted } from "./ui-kit";
 
 const KEYS = ["pomitka:corner", "pomitka:off"];
@@ -30,26 +30,26 @@ const cleanup = (): void => {
   document.body.innerHTML = "";
 };
 
-describe("next ui", () => {
+describe("ui", () => {
   afterEach(cleanup);
 
-  it("mounts the shell instead of the old panel, in the stored corner", async () => {
+  it("mounts the badge in the stored corner", async () => {
     localStorage.setItem("pomitka:corner", "top-left");
 
-    const ui = await mountNext('<button id="fix"></button>', [name]);
+    const ui = await mount('<button id="fix"></button>', [name]);
 
     mounted.push(ui);
 
     expect([
       ui.shadow.querySelector<HTMLElement>(".ui")?.dataset.corner,
-      ui.shadow.querySelector(OLD.badge),
+      ui.shadow.querySelector(SEL.badge) !== null,
       ui.shadow.querySelector('[role="status"]') !== null,
-    ]).toStrictEqual(["top-left", null, true]);
+    ]).toStrictEqual(["top-left", true, true]);
   });
 
   it("reads old improve group ids and writes the new form back", async () => {
     localStorage.setItem("pomitka:off", "improve-media,aria,improve-nope");
-    mounted.push(await mountNext("<main></main>", [name]));
+    mounted.push(await mount("<main></main>", [name]));
 
     expect(localStorage.getItem("pomitka:off")).toBe("aria,media");
   });

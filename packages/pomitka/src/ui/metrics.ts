@@ -1,8 +1,5 @@
 const ROW = 32;
-const HEAD_H = 36;
 const LIST_SHARE = 0.5;
-const BAR_STACK = 76;
-const PAGE_CHIP_H = 18;
 const BADGE = 32;
 const BADGE_EDGE = 16;
 const BADGE_STACK: number = BADGE + BADGE_EDGE * 2;
@@ -28,17 +25,12 @@ const HEIGHT_FROM = 140;
 const HEIGHT_PER_PX = 0.25;
 const GROW = 200;
 const SHRINK = 180;
-const SPIN = 800;
-const BUSY_DELAY = 150;
-const BUSY_HOLD = 300;
 const COPIED = 1500;
 const QUICK = 150;
 const ENTER_SCALE = 0.97;
 const EXIT_SCALE = 0.98;
 const CHIP_SCALE = 0.95;
 const PRESS_SCALE = 0.97;
-const ROLL_EM = 0.3;
-const ROLL_BLUR = 1;
 
 const heightMs = (delta: number): number =>
   Math.min(
@@ -50,10 +42,7 @@ export {
   BADGE,
   BADGE_EDGE,
   BADGE_STACK,
-  BAR_STACK,
   BASE,
-  BUSY_DELAY,
-  BUSY_HOLD,
   CHIP_SCALE,
   COPIED,
   DIP_AT,
@@ -68,21 +57,16 @@ export {
   FADE_OUT,
   FAST,
   GROW,
-  HEAD_H,
   HEIGHT_MAX,
   LAYOUT,
   LIST_SHARE,
-  PAGE_CHIP_H,
   PRESS_SCALE,
   QUICK,
-  ROLL_BLUR,
-  ROLL_EM,
   ROLL_PX,
   ROW,
   SHRINK,
   SLOT,
   SLOT_EDGE,
   SLOW,
-  SPIN,
   heightMs,
 };

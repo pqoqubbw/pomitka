@@ -16,4 +16,4 @@ const copyThen = (text: string, onDone: () => void): void => {
   })();
 };
 
-export { copyThen, writeClipboard };
+export { copyThen };

@@ -24,7 +24,6 @@ vi.mock(import("../src/ui/overlay"), () => ({
       }
     },
     boxOf: () => null,
-    chipAt: () => null,
     chipBox: () => null,
     destroy: () => {},
     dock: () => false,

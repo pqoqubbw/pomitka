@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { userEvent } from "vitest/browser";
 
 import { attachOverlay, createPomitka } from "../src";
 import type { Instance } from "../src";
@@ -74,11 +74,6 @@ const query = (selector: string): HTMLElement => {
   }
 
   throw new Error(`missing ${selector}`);
-};
-
-const click = async (selector: string): Promise<void> => {
-  await userEvent.click(query(selector));
-  await motion();
 };
 
 const PROBE = (() => {
@@ -203,6 +198,7 @@ const faintTexts = (): string[] => {
         box.width > 0 &&
         box.height > 0 &&
         style.visibility !== "hidden" &&
+        style.clipPath === "none" &&
         opaque(el)
       ) {
         const backdrop = backdropOf(el);
@@ -216,6 +212,36 @@ const faintTexts = (): string[] => {
   }
 
   return faint;
+};
+
+const selfFindings = async (): Promise<string[]> => {
+  const found: string[] = [];
+
+  for (const host of hostsOf()) {
+    const audit = createPomitka({
+      id: `self-${found.length}`,
+      isOwn: () => false,
+      root: host,
+    });
+
+    await audit.settled();
+    await wait(300);
+    await audit.settled();
+
+    for (const issue of audit.issues()) {
+      if (issue.tier !== "improve" || issue.rule === "sticky-hover") {
+        const key = issue.el instanceof HTMLElement ? issue.el.dataset.key : "";
+
+        found.push(
+          `${issue.rule} ${issue.tier} ${key ?? issue.el.localName} ${issue.el.textContent.slice(0, 20)} ${issue.reason ?? ""} ${JSON.stringify(issue.data ?? {})}`
+        );
+      }
+    }
+
+    audit.destroy();
+  }
+
+  return found;
 };
 
 const mount = async (theme: Theme, markup = PAGE): Promise<void> => {
@@ -234,34 +260,48 @@ const mount = async (theme: Theme, markup = PAGE): Promise<void> => {
 };
 
 const STEPS: readonly (readonly [string, readonly string[]])[] = [
-  ["bar", []],
+  ["badge", []],
   ["list", [SEL.badge]],
-  ["home", ['[data-act="home"]']],
-  ["improve", ['[data-bucket="improve"]']],
-  ["card", [".rows .place"]],
-  ["hover ignore", []],
-  ["settings", ["{Escape}", SEL.settingsOpener]],
-  ["checks", ['[data-page="wcag"]']],
+  ["improve", ['[data-act="list:tab"][data-tier="improve"]']],
+  ["card", ['[data-act="list:row"]']],
+  ["hover ignore", ["{hover}"]],
+  ["ignored", ['[data-act="card:ignore"]']],
+  ["settings", ["{Escape}", "{Escape}", "{menu}"]],
+  ["checks", ['[data-act="settings:page"][data-page="wcag"]']],
+  [
+    "agents",
+    [
+      '[data-act="settings:back"]',
+      '[data-act="settings:page"][data-page="agents"]',
+    ],
+  ],
 ];
 
-const walk = async (
-  look: () => Promise<string[]> | string[]
-): Promise<Record<string, string[]>> => {
+const act = async (step: string): Promise<void> => {
+  if (step === "{hover}") {
+    await userEvent.hover(query('[data-act="card:ignore"]'));
+  } else if (step === "{menu}") {
+    await userEvent.click(query(SEL.badge), { button: "right" });
+  } else if (step.startsWith("{")) {
+    await userEvent.keyboard(step);
+  } else {
+    await userEvent.click(query(step));
+  }
+
+  await motion();
+};
+
+const look = async (): Promise<string[]> => [
+  ...faintTexts().map((text) => `faint ${text}`),
+  ...(await selfFindings()),
+];
+
+const walk = async (): Promise<Record<string, string[]>> => {
   const seen: Record<string, string[]> = {};
 
-  for (const [step, clicks] of STEPS) {
-    for (const selector of clicks) {
-      if (selector.startsWith("{")) {
-        await userEvent.keyboard(selector);
-        await motion();
-      } else {
-        await click(selector);
-      }
-    }
-
-    if (step === "hover ignore") {
-      await userEvent.hover(query('[data-act="answer"]'));
-      await motion();
+  for (const [step, actions] of STEPS) {
+    for (const action of actions) {
+      await act(action);
     }
 
     seen[step] = await look();
@@ -283,56 +323,11 @@ describe("pomitka's own UI", () => {
   });
 
   it.each(["light", "dark"] as const)(
-    "keeps every text at 4.5:1 in the %s theme",
+    "passes its own rules and keeps text at 4.5:1 in the %s theme",
     async (theme) => {
       await mount(theme);
 
-      await expect(walk(faintTexts)).resolves.toStrictEqual(clean);
+      await expect(walk()).resolves.toStrictEqual(clean);
     }
   );
-
-  it("closes the list when a card opens under it on a phone", async () => {
-    await page.viewport(390, 700);
-
-    await mount(
-      "light",
-      '<main><div style="height:560px"></div><button id="fix"></button><div style="height:900px"></div></main>'
-    );
-
-    const focusedKey = (): string => {
-      for (const host of hostsOf()) {
-        const active = host.shadowRoot?.activeElement;
-
-        if (active instanceof HTMLElement) {
-          return active.dataset.key ?? "";
-        }
-      }
-
-      return "";
-    };
-
-    query('[data-key="bar:list"]').focus();
-    await userEvent.keyboard("{Enter}");
-    await motion();
-    query('[data-act="place"]').focus();
-    await userEvent.keyboard("{Enter}");
-    await motion();
-
-    const card = query(SEL.card).getBoundingClientRect();
-    const open = hostsOf().some(
-      (host) =>
-        host.shadowRoot?.querySelector(`${SEL.list}:not(.leaving)`) !== null
-    );
-
-    await userEvent.keyboard("{Escape}");
-    await motion();
-
-    expect([open, card.height > 0, focusedKey()]).toStrictEqual([
-      false,
-      true,
-      "bar:list",
-    ]);
-
-    await page.viewport(414, 896);
-  });
 });

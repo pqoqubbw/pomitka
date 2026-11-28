@@ -62,7 +62,6 @@ export {
   CORNERS,
   DEFAULT_CORNER,
   anchorCss,
-  cornerOf,
   isCorner,
   nearest,
   neighbour,

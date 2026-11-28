@@ -44,7 +44,6 @@ const loadFonts = async (): Promise<void> => {
 
   STATE.loading ??= Promise.all([
     addFace("pomitka-sans", SANS, "500 600"),
-    addFace("pomitka-tnum", SANS, "500 600", '"tnum"'),
     addFace("pomitka-mono", MONO, "400 500"),
   ]);
 
