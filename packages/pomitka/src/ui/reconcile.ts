@@ -55,7 +55,7 @@ const keyOfNode = (node: Node, index: number): string =>
 
 const syncAttributes = (from: Element, to: Element): void => {
   for (const name of from.getAttributeNames()) {
-    if (name !== "style" && !to.hasAttribute(name)) {
+    if (name !== "style" && name !== "data-pressed" && !to.hasAttribute(name)) {
       from.removeAttribute(name);
     }
   }

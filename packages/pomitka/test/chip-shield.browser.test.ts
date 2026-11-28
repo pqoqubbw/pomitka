@@ -87,7 +87,7 @@ const chipPoint = (): { x: number; y: number } => {
     throw new Error("no target");
   }
 
-  return { x: box.right + 20, y: box.top + 20 };
+  return { x: box.left + 30, y: box.top - 15 };
 };
 
 describe("pointer over a chip", () => {

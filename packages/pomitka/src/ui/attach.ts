@@ -5,7 +5,9 @@ import type { Instance } from "../instance";
 import type { Change, Issue } from "../types";
 import { precedes } from "../watch/store";
 import { shownOf } from "./answered";
-import { TIER_RANK, byTier, chipOf } from "./category";
+import { TIER_RANK, byTier } from "./category";
+import { CHIP_SLOP_X, CHIP_SLOP_Y } from "./chips/chip";
+import { chipOf } from "./chips/spec";
 import { h, isPage, sealed } from "./dom";
 import { loadFonts } from "./fonts";
 import { GROUPS, groupIdOf } from "./groups";
@@ -41,8 +43,6 @@ const HOST_STYLE = sealed(
   "display:block;position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;color-scheme:light dark;"
 );
 
-const SHIELD_X = 4;
-const SHIELD_Y = 6;
 const SHIELD_STYLE =
   "position:fixed;display:none;margin:0;padding:0;border:0;background:transparent;pointer-events:auto;cursor:default;";
 
@@ -205,19 +205,19 @@ const attachOverlay = (
       return;
     }
 
-    shield.style.left = `${box.left - SHIELD_X}px`;
-    shield.style.top = `${box.top - SHIELD_Y}px`;
-    shield.style.width = `${box.w + SHIELD_X * 2}px`;
-    shield.style.height = `${box.h + SHIELD_Y * 2}px`;
+    shield.style.left = `${box.left - CHIP_SLOP_X}px`;
+    shield.style.top = `${box.top - CHIP_SLOP_Y}px`;
+    shield.style.width = `${box.w + CHIP_SLOP_X * 2}px`;
+    shield.style.height = `${box.h + CHIP_SLOP_Y * 2}px`;
     shield.style.display = "block";
   };
 
   const onShield = (x: number, y: number): boolean =>
     shieldBox !== null &&
-    x >= shieldBox.left - SHIELD_X &&
-    x <= shieldBox.left + shieldBox.w + SHIELD_X &&
-    y >= shieldBox.top - SHIELD_Y &&
-    y <= shieldBox.top + shieldBox.h + SHIELD_Y;
+    x >= shieldBox.left - CHIP_SLOP_X &&
+    x <= shieldBox.left + shieldBox.w + CHIP_SLOP_X &&
+    y >= shieldBox.top - CHIP_SLOP_Y &&
+    y <= shieldBox.top + shieldBox.h + CHIP_SLOP_Y;
 
   const isOwnAt = (event: MouseEvent): boolean =>
     isOwnTag(event.target) && !onShield(event.clientX, event.clientY);
@@ -332,16 +332,18 @@ const attachOverlay = (
         return null;
       }
 
+      const open = chips.filter((chip) => !chip.hollow);
+
       group.tier = "improve";
 
-      for (const chip of chips) {
+      for (const chip of open.length === 0 ? chips : open) {
         if (TIER_RANK[chip.tier] < TIER_RANK[group.tier]) {
           group.tier = chip.tier;
         }
       }
 
       group.active = view.picked === el;
-      group.chips = view.card === el ? [] : chips;
+      group.chips = chips;
     }
 
     return group;
@@ -484,9 +486,8 @@ const attachOverlay = (
     snap: hairline.snap,
     view,
   };
-  const panel = fresh
-    ? createShell({ ...controls, slices: SLICES })
-    : createPanel(controls);
+  const shell = fresh ? createShell({ ...controls, slices: SLICES }) : null;
+  const panel = shell ?? createPanel(controls);
 
   const onPick = (event: MouseEvent): void => {
     if (!event.isTrusted || isOwnAt(event)) {
@@ -494,10 +495,10 @@ const attachOverlay = (
     }
 
     const chip = view.rings
-      ? overlay.chipAt(event.clientX, event.clientY)
+      ? overlay.chipBox(event.clientX, event.clientY)
       : null;
     const el =
-      chip ??
+      chip?.el ??
       (event.altKey ? overlay.pick(event.clientX, event.clientY) : null);
 
     if (!el) {
@@ -508,7 +509,16 @@ const attachOverlay = (
 
     event.preventDefault();
     event.stopPropagation();
-    panel.openCard(el);
+    const key = chip?.key ?? null;
+
+    if (shell === null) {
+      panel.openCard(el);
+    } else {
+      shell.openCard(
+        el,
+        key === null ? { from: "canvas" } : { from: "canvas", key }
+      );
+    }
   };
 
   const onScroll = (): void => {
@@ -522,7 +532,7 @@ const attachOverlay = (
       event.isTrusted &&
       !isOwnAt(event) &&
       view.rings &&
-      overlay.chipAt(event.clientX, event.clientY)
+      overlay.chipBox(event.clientX, event.clientY)
     ) {
       event.preventDefault();
       event.stopPropagation();

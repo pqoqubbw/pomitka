@@ -87,7 +87,9 @@ const shown = (): string[] =>
 const chipsOf = (id: string): string[] =>
   [...model.values()]
     .find((group) => group.el.id === id)
-    ?.chips.map((chip) => `${chip.icon} ${chip.text}`) ?? [];
+    ?.chips.map((chip) =>
+      chip.hollow ? "ignored" : `${chip.group} ${chip.text}`
+    ) ?? [];
 
 const settle = async (instance: Instance): Promise<void> => {
   await new Promise((resolve) => {
@@ -193,7 +195,7 @@ describe("overlay glue", () => {
 
     expect([shown().toSorted(), chipsOf("t")]).toStrictEqual([
       ["t review role", "u certain role"],
-      ["ignored Ignored"],
+      ["ignored"],
     ]);
 
     instance.answer(idOf("#t"), null);

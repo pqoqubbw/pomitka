@@ -2,19 +2,45 @@ import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
-import { CARD_GAP, RING_OFF, cardLeft, cardMax } from "./dock";
+import {
+  CHIP_GAP,
+  CHIP_H,
+  CHIP_REACH,
+  CHIP_SLOP_X,
+  CHIP_SLOP_Y,
+  createChipStamps,
+  layoutChip,
+  soloOf,
+} from "./chips/chip";
+import type { ChipLayout, ChipStamps } from "./chips/chip";
+import {
+  HALO_OFF,
+  HALO_OUT,
+  HALO_W,
+  RING_OFF,
+  RING_OUT,
+  RING_W,
+  TONES,
+  haloColor,
+  ringColor,
+} from "./chips/ring";
+import type { Tone } from "./chips/ring";
+import { CARD_GAP, cardLeft, cardMax } from "./dock";
 import { sealed } from "./dom";
-import { drawIcon } from "./icons";
-import type { Icon } from "./icons";
+import type { GroupId } from "./groups";
 import { EASE, FAST } from "./metrics";
-import { colorOf } from "./palette";
-import type { Theme } from "./palette";
 import { REPLAY_BLOCK } from "./replay";
 import { wideCanvas } from "./tokens";
+import type { Theme } from "./tokens";
 
-type ChipBox = { el: Element; left: number; top: number; w: number; h: number };
-
-type ChipSpec = { icon: Icon | null; text: string; tier: Tier };
+type ChipBox = {
+  el: Element;
+  key: string | null;
+  left: number;
+  top: number;
+  w: number;
+  h: number;
+};
 
 type Shown = {
   el: Element;
@@ -26,7 +52,15 @@ type Shown = {
 
 type Look = { theme: Theme; rings: boolean };
 
-type ChipHit = { box: Box; el: Element };
+type ChipSpec = {
+  group: GroupId | null;
+  hollow: boolean;
+  key: string | null;
+  text: string;
+  tier: Tier;
+};
+
+type ChipHit = { box: Box; el: Element; keys: readonly (string | null)[] };
 
 type Stats = { rings: number; items: number; merged: number };
 
@@ -37,7 +71,6 @@ type Overlay = {
   setLook: (look: Look) => void;
   refresh: () => void;
   pick: (x: number, y: number) => Element | null;
-  chipAt: (x: number, y: number) => Element | null;
   chipBox: (x: number, y: number) => ChipBox | null;
   boxOf: (el: Element) => DOMRect | null;
   dock: (el: Element | null, node: HTMLElement | null) => boolean;
@@ -172,24 +205,15 @@ type Ring = {
   radius: number;
   tier: Shown["tier"];
   chips: ChipSpec[];
+  issues: readonly Issue[];
   hover: boolean;
-};
-
-type Tone = {
-  ring: string;
-  chip: string;
-  text: string;
-  tint: string;
-  edge: string;
-  shadow: string;
-  blur: number;
-  spread: number;
 };
 
 type Paint = {
   look: Look;
   wide: boolean;
   forced: boolean;
+  stamps: ChipStamps;
   widthOf: (font: string, spacing: string, text: string) => number;
 };
 
@@ -204,28 +228,7 @@ type TimelineCtor = new (options: {
   axis: string;
 }) => AnimationTimeline;
 
-const CHIP_SLOP_X = 4;
-const CHIP_SLOP_Y = 6;
 const PICK_SLOP = 3;
-const TIERS = ["improve", "review", "certain"] as const;
-
-const CHIP = {
-  font: "500 11px pomitka-sans, system-ui, sans-serif",
-  gap: 4,
-  h: 18,
-  icon: 12,
-  left: 5,
-  numeric: "500 11px pomitka-tnum, pomitka-sans, system-ui, sans-serif",
-  right: 7,
-  spacing: "0.055px",
-};
-const GAP = 4;
-const DIGIT = /\d/gu;
-const LETTER = /\p{L}/gu;
-const BETWEEN = 2;
-const DOT = 8;
-const DOT_GAP = 1.5;
-const MAX_CHIPS = 3;
 const CROSS_CAP = 400;
 const BAND = 2;
 const MAX_PIXELS = 12_000_000;
@@ -240,7 +243,7 @@ const MERGE_AT = 2;
 const MERGE_SIZE = CELL * 2;
 const DENSE_AT = 150;
 const CHIP_COL = 24;
-const CORNER = 1 - Math.SQRT1_2;
+const PLACE_ORDER: readonly Tone[] = TONES.toReversed();
 const WHOLE_MAX = 256;
 const WHOLE_PAD = 8;
 const WHOLE_CHIP = 160;
@@ -759,72 +762,11 @@ const hiddenOrSkipped = (el: Element): "hidden" | "skipped" | null => {
   return el.checkVisibility() ? "skipped" : "hidden";
 };
 
-const black = (alpha: number): string => `rgb(0 0 0 / ${alpha})`;
-
-const toneOf = (tier: Shown["tier"], paint: Paint): Tone => {
-  const { theme } = paint.look;
-  const light = theme === "light";
-  const color = (name: string, alpha = 1) =>
-    colorOf(name, theme, paint.wide, alpha);
-
-  if (paint.forced) {
-    return {
-      blur: 0,
-      chip: "CanvasText",
-      edge: "Canvas",
-      ring: "CanvasText",
-      shadow: "transparent",
-      spread: 0,
-      text: "Canvas",
-      tint: "Highlight",
-    };
-  }
-
-  const edge = black(0.16);
-  const shadow = light ? black(0.12) : black(0.4);
-  const blur = 2;
-  const spread = light ? -0.5 : 0.5;
-
-  if (tier === "certain") {
-    return {
-      blur,
-      chip: color("certain-solid"),
-      edge,
-      ring: color(light ? "c9" : "c10"),
-      shadow,
-      spread,
-      text: "#fff",
-      tint: colorOf("c9", "light", paint.wide, light ? 0.16 : 0.4),
-    };
-  }
-
-  if (tier === "improve") {
-    return {
-      blur,
-      chip: color("teal-solid"),
-      edge,
-      ring: color("teal-11"),
-      shadow,
-      spread,
-      text: "#fff",
-      tint: color("teal-11", light ? 0.16 : 0.4),
-    };
-  }
-
-  return {
-    blur,
-    chip: color(light ? "n11" : "n8"),
-    edge,
-    ring: color(light ? "n9" : "n10"),
-    shadow,
-    spread,
-    text: "#fff",
-    tint: color(light ? "n9" : "n10", light ? 0.16 : 0.4),
-  };
-};
-
 const boxOf = (el: Element): DOMRect | null =>
   el.isConnected ? el.getBoundingClientRect() : null;
+
+const lineOf = (s: Surface, lw: number) =>
+  Math.max(1, Math.round(lw * s.dpr)) / s.dpr;
 
 const snapLine = (s: Surface, v: number, lw: number) => {
   const d = Math.max(1, Math.round(lw * s.dpr));
@@ -850,90 +792,91 @@ const ringPath = (
   const w = Math.max(0, right - x);
   const h = Math.max(0, bottom - y);
 
-  s.ctx.beginPath();
   s.ctx.roundRect(x, y, w, h, Math.max(0, Math.min(radius, w / 2, h / 2)));
 };
 
-const outerOf = (ring: Ring): Box => ({
-  h: ring.box.h + RING_OFF * 2,
-  w: ring.box.w + RING_OFF * 2,
-  x: ring.box.x - RING_OFF,
-  y: ring.box.y - RING_OFF,
-});
+const toneOf = (ring: Ring): Tone =>
+  ring.chips.length > 0 && ring.chips.every((chip) => chip.hollow)
+    ? "ignored"
+    : ring.tier;
 
-const paintRings = (s: Surface, rings: Ring[], paint: Paint) => {
-  const { ctx } = s;
+const outerOf = (s: Surface, ring: Ring): Box => {
+  const half = lineOf(s, RING_W) / 2;
+  const grow = ring.hover ? HALO_OUT - RING_OUT : 0;
+  const { box } = ring;
+  const x = snapLine(s, box.x - RING_OFF, RING_W) - half - grow;
+  const y = snapLine(s, box.y - RING_OFF, RING_W) - half - grow;
+  const right = snapLine(s, box.x + box.w + RING_OFF, RING_W) + half + grow;
+  const bottom = snapLine(s, box.y + box.h + RING_OFF, RING_W) + half + grow;
 
-  for (const tier of TIERS) {
-    const tone = toneOf(tier, paint);
+  return { h: bottom - y, w: right - x, x, y };
+};
 
-    for (const ring of rings) {
-      if (ring.tier !== tier) {
-        continue;
-      }
+const strokeRings = (
+  s: Surface,
+  rings: readonly Ring[],
+  tone: Tone,
+  halo: boolean,
+  color: string
+) => {
+  const off = halo ? HALO_OFF : RING_OFF;
+  const lw = halo ? HALO_W : RING_W;
+  let drawn = false;
 
-      if (ring.hover) {
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = tone.tint;
-        ringPath(s, ring.box, RING_OFF + 2.5, ring.radius + RING_OFF + 2.5, 3);
-        ctx.stroke();
-      }
+  s.ctx.beginPath();
 
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = tone.ring;
-      ringPath(s, ring.box, RING_OFF + 0.5, ring.radius + RING_OFF + 0.5, 1);
-      ctx.stroke();
+  for (const ring of rings) {
+    if ((!halo || ring.hover) && toneOf(ring) === tone) {
+      ringPath(s, ring.box, off, ring.radius + off, lw);
+      drawn = true;
     }
+  }
+
+  if (drawn) {
+    s.ctx.lineWidth = lineOf(s, lw);
+    s.ctx.strokeStyle = color;
+    s.ctx.stroke();
   }
 };
 
-type Laid = { box: Box; chip: ChipSpec };
+const paintRings = (s: Surface, rings: readonly Ring[], paint: Paint) => {
+  const { forced, look, wide } = paint;
+  const color = (tone: Tone, lit: boolean) =>
+    ringColor(tone, look.theme, wide, forced, lit);
 
-const isNumeric = (text: string): boolean => {
-  const digits = text.match(DIGIT)?.length ?? 0;
+  if (forced) {
+    const lit = rings.filter((ring) => ring.hover);
 
-  return digits > 0 && digits >= (text.match(LETTER)?.length ?? 0);
+    for (const tone of TONES) {
+      strokeRings(s, rings, tone, false, color(tone, false));
+      strokeRings(s, lit, tone, false, color(tone, true));
+    }
+
+    return;
+  }
+
+  for (const tone of TONES) {
+    strokeRings(s, rings, tone, true, haloColor(tone, look.theme, wide));
+  }
+
+  for (const tone of TONES) {
+    strokeRings(s, rings, tone, false, color(tone, false));
+  }
 };
 
-const chipFont = (text: string): string =>
-  isNumeric(text) ? CHIP.numeric : CHIP.font;
-
-const chipWidth = (paint: Paint, chip: ChipSpec) =>
-  Math.ceil(paint.widthOf(chipFont(chip.text), CHIP.spacing, chip.text)) +
-  (chip.icon ? CHIP.icon + CHIP.gap + CHIP.left : CHIP.right) +
-  CHIP.right;
-
-const runOf = (ring: Ring, paint: Paint): Laid[] => {
-  const chips =
-    ring.chips.length > MAX_CHIPS
-      ? [
-          ...ring.chips.slice(0, MAX_CHIPS - 1),
-          {
-            icon: null,
-            text: `+${ring.chips.length - MAX_CHIPS + 1}`,
-            tier: ring.chips[MAX_CHIPS - 1]?.tier ?? "review",
-          },
-        ]
-      : ring.chips;
-
-  return chips.map((chip) => ({
-    box: { h: CHIP.h, w: chipWidth(paint, chip), x: 0, y: 0 },
-    chip,
-  }));
-};
-
-const spots = (ring: Ring, width: number, height: number): Point[] => {
-  const outer = outerOf(ring);
-  const inset = Math.max(0, Math.min(8, ring.radius + RING_OFF - 10));
-  const right = outer.x + outer.w;
-  const bottom = outer.y + outer.h;
+const spotsFor = (s: Surface, o: Box, w: number): Point[] => {
+  const clamped = Math.max(0, Math.min(o.x, s.width - w));
+  const left = clamped + w > o.x && clamped < o.x + o.w ? clamped : o.x;
+  const right = o.x + o.w - w;
+  const above = o.y - CHIP_GAP - CHIP_H;
+  const below = o.y + o.h + CHIP_GAP;
 
   return [
-    { x: right + GAP, y: outer.y + outer.h / 2 - height / 2 },
-    { x: outer.x + inset, y: outer.y - GAP - height },
-    { x: outer.x + inset, y: bottom + GAP },
-    { x: right - inset - width, y: outer.y - GAP - height },
-    { x: right - inset - width, y: bottom + GAP },
+    { x: left, y: above },
+    { x: right, y: above },
+    { x: left, y: below },
+    { x: right, y: below },
+    { x: o.x + o.w + CHIP_GAP, y: o.y + o.h / 2 - CHIP_H / 2 },
   ];
 };
 
@@ -944,8 +887,8 @@ const cellsOf = (b: Box): number[] => {
   const keys: number[] = [];
 
   for (
-    let cy = Math.floor(b.y / CHIP.h);
-    cy <= Math.floor((b.y + b.h) / CHIP.h);
+    let cy = Math.floor(b.y / CHIP_H);
+    cy <= Math.floor((b.y + b.h) / CHIP_H);
     cy += 1
   ) {
     for (
@@ -960,13 +903,13 @@ const cellsOf = (b: Box): number[] => {
   return keys;
 };
 
-const crosses = (b: Box, ring: Ring, others: readonly Ring[]) => {
+const crosses = (s: Surface, b: Box, ring: Ring, others: readonly Ring[]) => {
   for (const other of others) {
     if (other === ring) {
       continue;
     }
 
-    const o = outerOf(other);
+    const o = outerOf(s, other);
 
     if (
       b.x < o.x + o.w &&
@@ -987,29 +930,27 @@ const crosses = (b: Box, ring: Ring, others: readonly Ring[]) => {
   return false;
 };
 
-const placeRun = (
+const placeChip = (
   s: Surface,
   ring: Ring,
-  run: Laid[],
-  taken: Set<number>,
+  w: number,
+  taken: Set<number> | null,
   others: readonly Ring[]
-): boolean => {
-  const width =
-    run.reduce((sum, laid) => sum + laid.box.w, 0) + BETWEEN * (run.length - 1);
-  const height = run[0]?.box.h ?? 0;
-  const span = { h: height, w: width, x: 0, y: 0 };
+): Box | null => {
+  for (const spot of spotsFor(s, outerOf(s, ring), w)) {
+    const box = { h: CHIP_H, w, x: spot.x, y: spot.y };
 
-  for (const spot of spots(ring, width, height)) {
-    span.x = Math.round(spot.x);
-    span.y = Math.round(spot.y);
-
-    if (!fits(s, span)) {
+    if (!fits(s, box)) {
       continue;
     }
 
-    const keys = cellsOf(span);
+    if (taken === null) {
+      return box;
+    }
 
-    if (keys.some((key) => taken.has(key)) || crosses(span, ring, others)) {
+    const keys = cellsOf(box);
+
+    if (keys.some((key) => taken.has(key)) || crosses(s, box, ring, others)) {
       continue;
     }
 
@@ -1017,146 +958,46 @@ const placeRun = (
       taken.add(key);
     }
 
-    let { x } = span;
-
-    for (const laid of run) {
-      laid.box.x = x;
-      laid.box.y = span.y;
-      x += laid.box.w + BETWEEN;
-    }
-
-    return true;
+    return box;
   }
 
-  return false;
+  return null;
 };
 
-const capHeights = new Map<string, number>();
-
-const capOf = (ctx: CanvasRenderingContext2D, font: string) => {
-  let cap = capHeights.get(font);
-
-  if (cap === undefined) {
-    cap = ctx.measureText("H").actualBoundingBoxAscent || 8;
-    capHeights.set(font, cap);
-  }
-
-  return cap;
-};
-
-const paintChip = (s: Surface, laid: Laid, paint: Paint) => {
-  const { ctx } = s;
-  const { box, chip } = laid;
-  const tone = toneOf(chip.tier, paint);
-
-  if (tone.shadow !== "transparent") {
-    const far = s.width + box.w + 16;
-
-    ctx.shadowColor = tone.shadow;
-    ctx.shadowBlur = tone.blur * s.dpr;
-    ctx.shadowOffsetX = far * s.dpr;
-    ctx.shadowOffsetY = s.dpr;
-    ctx.fillStyle = "#000";
-    ctx.beginPath();
-
-    ctx.roundRect(
-      box.x - far - tone.spread,
-      box.y - tone.spread,
-      box.w + tone.spread * 2,
-      box.h + tone.spread * 2,
-      Math.max(0, 4 + tone.spread)
-    );
-
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
-  }
-
-  ctx.fillStyle = tone.chip;
-  ctx.beginPath();
-  ctx.roundRect(box.x, box.y, box.w, box.h, 4);
-  ctx.fill();
-
-  const edge = 1 / s.dpr;
-
-  ctx.lineWidth = edge;
-  ctx.strokeStyle = tone.edge;
-  ctx.beginPath();
-
-  ctx.roundRect(
-    box.x - edge / 2,
-    box.y - edge / 2,
-    box.w + edge,
-    box.h + edge,
-    4 + edge / 2
-  );
-
-  ctx.stroke();
-
-  let x = box.x + (chip.icon ? CHIP.left : CHIP.right);
-
-  if (chip.icon) {
-    drawIcon(
-      ctx,
-      chip.icon,
-      x,
-      box.y + (box.h - CHIP.icon) / 2,
-      CHIP.icon,
-      tone.text
-    );
-
-    x += CHIP.icon + CHIP.gap;
-  }
-
-  const font = chipFont(chip.text);
-
-  ctx.font = font;
-  ctx.letterSpacing = CHIP.spacing;
-  ctx.fillStyle = tone.text;
-
-  ctx.fillText(
-    chip.text,
-    x,
-    Math.round(box.y + box.h / 2 + capOf(ctx, font) / 2)
-  );
-};
-
-const paintRun = (
+const paintChip = (
   s: Surface,
   ring: Ring,
-  run: readonly Laid[],
+  layout: ChipLayout,
+  box: Box,
   paint: Paint
 ) => {
-  for (const laid of run) {
-    paintChip(s, laid, paint);
+  const stamp = paint.stamps.get(
+    {
+      dpr: s.dpr,
+      forced: paint.forced,
+      theme: paint.look.theme,
+      wide: paint.wide,
+    },
+    layout
+  );
 
-    if (ring.el) {
-      s.hits.push({ box: laid.box, el: ring.el });
-    }
+  if (stamp === null) {
+    return;
   }
-};
 
-const paintDot = (s: Surface, ring: Ring, paint: Paint): Box => {
-  const { ctx } = s;
-  const outer = outerOf(ring);
-  const r = Math.min(ring.radius + RING_OFF, outer.w / 2, outer.h / 2);
-  const cx = outer.x + outer.w - r * CORNER;
-  const cy = outer.y + r * CORNER;
-  const tone = toneOf(ring.chips[0]?.tier ?? "review", paint);
+  s.ctx.drawImage(
+    stamp.image,
+    Math.round(box.x * s.dpr) - stamp.inset,
+    Math.round(box.y * s.dpr) - stamp.inset
+  );
 
-  ctx.globalCompositeOperation = "destination-out";
-  ctx.beginPath();
-  ctx.arc(cx, cy, DOT / 2 + DOT_GAP, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalCompositeOperation = "source-over";
-  ctx.fillStyle = tone.chip;
-  ctx.beginPath();
-  ctx.arc(cx, cy, DOT / 2, 0, Math.PI * 2);
-  ctx.fill();
-
-  return { h: DOT + 4, w: DOT + 4, x: cx - DOT / 2 - 2, y: cy - DOT / 2 - 2 };
+  if (ring.el) {
+    s.hits.push({
+      box,
+      el: ring.el,
+      keys: layout.tiles.map((tile) => tile.key),
+    });
+  }
 };
 
 const worstOf = (list: Entry[]): Shown["tier"] => {
@@ -1173,7 +1014,10 @@ const worstOf = (list: Entry[]): Shown["tier"] => {
 
 const chipsKey = (group: Shown) =>
   group.chips
-    .map((chip) => `${chip.tier}${chip.icon ?? ""}${chip.text}`)
+    .map(
+      (chip) =>
+        `${chip.tier}${chip.hollow ? "o" : ""}${chip.group ?? ""}${chip.key ?? ""}${chip.text}`
+    )
     .join("\u0000");
 
 const changed = (a: Shown, b: Shown) =>
@@ -1339,6 +1183,8 @@ const createOverlay = (
   );
   let look: Look = { rings: true, theme: "light" };
 
+  meter.textRendering = "geometricPrecision";
+
   const widthOf = (font: string, spacing: string, text: string) => {
     const key = `${font}\u0000${text}`;
     let w = widths.get(key);
@@ -1357,9 +1203,12 @@ const createOverlay = (
     return w;
   };
 
+  const stamps = createChipStamps();
+
   const paintState = (): Paint => ({
     forced: forced.matches,
     look,
+    stamps,
     wide,
     widthOf,
   });
@@ -1594,8 +1443,8 @@ const createOverlay = (
     layer.bandTop < 0 ||
     layer.whole ||
     !(isPageKind(layer.kind) || layer.kind === "scroller") ||
-    (e.y + e.h >= layer.bandTop - CHIP.h - GAP &&
-      e.y <= layer.bandTop + layer.bandHeight + CHIP.h + GAP);
+    (e.y + e.h >= layer.bandTop - CHIP_REACH &&
+      e.y <= layer.bandTop + layer.bandHeight + CHIP_REACH);
 
   const settle = (e: Entry, layer: Layer | null, r: DOMRect) => {
     const o = layer ? originOf(layer) : pageAt;
@@ -2175,6 +2024,7 @@ const createOverlay = (
         chips: group.chips,
         el: e.el,
         hover: hover || group.active,
+        issues: group.issues,
         radius: e.radius,
         tier: group.tier,
       };
@@ -2241,13 +2091,18 @@ const createOverlay = (
         box: unionBox(cell.boxes),
         chips: [
           {
-            icon: null,
+            group: null,
+            hollow: cell.entries.every((e) =>
+              e.group.chips.every((chip) => chip.hollow)
+            ),
+            key: null,
             text: `${cell.entries.length} findings`,
             tier,
           },
         ],
         el: null,
         hover: false,
+        issues: [],
         radius: 0,
         tier,
       });
@@ -2264,34 +2119,39 @@ const createOverlay = (
     }
 
     paintRings(s, rings, state);
+    s.ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     const taken = new Set<number>();
-    const dots: Ring[] = [];
+    const loose: [Ring, ChipLayout][] = [];
     const near = rings.length <= CROSS_CAP ? rings : [];
 
-    for (const level of [2, 1, 0]) {
+    for (const tone of PLACE_ORDER) {
       for (const ring of rings) {
-        if (ring.chips.length === 0 || rank(ring.tier) !== level) {
+        if (toneOf(ring) !== tone) {
           continue;
         }
 
-        const run = runOf(ring, state);
+        const layout = layoutChip(ring.chips, widthOf);
+        const box = layout && placeChip(s, ring, layout.w, taken, near);
 
-        if (placeRun(s, ring, run, taken, near)) {
-          paintRun(s, ring, run, state);
-        } else {
-          dots.push(ring);
+        if (box) {
+          paintChip(s, ring, required(layout), box, state);
+        } else if (layout) {
+          loose.push([ring, layout]);
         }
       }
     }
 
-    for (const ring of dots) {
-      const hit = paintDot(s, ring, state);
+    for (const [ring, layout] of loose) {
+      const solo = soloOf(layout);
+      const box = solo && placeChip(s, ring, solo.w, null, near);
 
-      if (ring.el) {
-        s.hits.push({ box: hit, el: ring.el });
+      if (box) {
+        paintChip(s, ring, required(solo), box, state);
       }
     }
+
+    s.ctx.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
   };
 
   const reattachHosts = () => {
@@ -2352,10 +2212,10 @@ const createOverlay = (
       right = Math.max(right, e.x + e.w);
     }
 
-    const reach = CHIP.h + GAP + WHOLE_PAD;
+    const reach = CHIP_REACH + WHOLE_PAD;
 
     top = Math.floor(top - reach);
-    left = Math.floor(left - WHOLE_PAD);
+    left = Math.floor(left - HALO_OUT - WHOLE_PAD);
 
     const height = Math.ceil(bottom + reach) - top;
     const edge = layer.source ? layer.source.scrollWidth : right + WHOLE_CHIP;
@@ -2422,8 +2282,8 @@ const createOverlay = (
 
     gridQuery(
       layer.grid,
-      band.top - CHIP.h - GAP,
-      band.top + band.height + CHIP.h + GAP,
+      band.top - CHIP_REACH,
+      band.top + band.height + CHIP_REACH,
       mark,
       list
     );
@@ -2793,6 +2653,11 @@ const createOverlay = (
     request();
   };
 
+  const onForced = () => {
+    stamps.clear();
+    redrawAll();
+  };
+
   const follow = () => {
     settleEarly = false;
     animationUntil = performance.now() + FOLLOW_MS;
@@ -2924,7 +2789,7 @@ const createOverlay = (
 
   const refresh = () => {
     widths.clear();
-    capHeights.clear();
+    stamps.clear();
     redrawAll();
   };
 
@@ -3162,6 +3027,7 @@ const createOverlay = (
   );
 
   DOC.fonts(document).addEventListener("loadingdone", onLayout);
+  forced.addEventListener("change", onForced);
   bindDpr(onDpr);
 
   const bodyTimer = window.setInterval(rebindBody, 2000);
@@ -3195,6 +3061,7 @@ const createOverlay = (
 
     DOC.fonts(document).removeEventListener("loadingdone", onLayout);
     dprQuery?.removeEventListener("change", onDpr);
+    forced.removeEventListener("change", onForced);
 
     for (const layer of layers.values()) {
       dropLayer(layer);
@@ -3268,8 +3135,18 @@ const createOverlay = (
         const gap = Math.hypot(dx, dy);
 
         if (dx <= CHIP_SLOP_X && dy <= CHIP_SLOP_Y && gap < nearest) {
+          const tile = Math.max(0, Math.floor((x - left) / CHIP_H));
+
           nearest = gap;
-          best = { el: hit.el, h: box.h, left, top, w: box.w };
+
+          best = {
+            el: hit.el,
+            h: box.h,
+            key: hit.keys[tile] ?? null,
+            left,
+            top,
+            w: box.w,
+          };
 
           if (gap === 0) {
             return best;
@@ -3280,9 +3157,6 @@ const createOverlay = (
 
     return best;
   };
-
-  const chipAt = (x: number, y: number): Element | null =>
-    chipBox(x, y)?.el ?? null;
 
   const stats = (): Stats => {
     const out: Stats = { items: 0, merged: 0, rings: 0 };
@@ -3299,7 +3173,6 @@ const createOverlay = (
   return {
     applyShown,
     boxOf,
-    chipAt,
     chipBox,
     destroy,
     dock,

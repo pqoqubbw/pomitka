@@ -69,6 +69,7 @@ export {
   FAST,
   GROW,
   HEAD_H,
+  HEIGHT_MAX,
   LAYOUT,
   LIST_SHARE,
   PAGE_CHIP_H,

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { loadFonts } from "../src/ui/fonts";
 import { createOverlay } from "../src/ui/overlay";
 import type { Overlay, Shown } from "../src/ui/overlay";
 
@@ -38,50 +37,13 @@ const frames = async (count = 4): Promise<void> => {
 
 const groupOf = (el: Element): Shown => ({
   active: false,
-  chips: [{ icon: "names", text: "Name", tier: "certain" }],
+  chips: [
+    { group: "names", hollow: false, key: null, text: "Name", tier: "certain" },
+  ],
   el,
   issues: [],
   tier: "certain",
 });
-
-const tierGroup = (el: Element, tier: Shown["tier"]): Shown => ({
-  active: false,
-  chips: [{ icon: "media", text: "No playsinline", tier }],
-  el,
-  issues: [],
-  tier,
-});
-
-const canvasesOf = (): HTMLCanvasElement[] =>
-  [...document.querySelectorAll("*")].flatMap((el) => [
-    ...(el.shadowRoot?.querySelectorAll("canvas") ?? []),
-  ]);
-
-const huesOf = (): { red: number; teal: number } => {
-  const tally = { red: 0, teal: 0 };
-
-  for (const canvas of canvasesOf()) {
-    const ctx = canvas.getContext("2d");
-
-    if (ctx === null || canvas.width < 2) {
-      continue;
-    }
-
-    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-
-    for (let i = 0; i < data.length; i += 4) {
-      const [r = 0, g = 0, b = 0, a = 0] = data.subarray(i, i + 4);
-
-      if (a > 200 && g > r + 60 && b > r + 40) {
-        tally.teal += 1;
-      } else if (a > 200 && r > g + 80 && r > b + 60) {
-        tally.red += 1;
-      }
-    }
-  }
-
-  return tally;
-};
 
 const boxes = (count: number, css: (i: number) => string): HTMLElement[] => {
   const list: HTMLElement[] = [];
@@ -399,89 +361,5 @@ describe("overlay at scale", () => {
     await frames(6);
 
     expect(overlay.pick(...centre(last))).toBe(last);
-  });
-
-  it("draws improve rings and chips in teal and certain ones in red", async () => {
-    const [el] = boxes(
-      1,
-      () => "left:120px;top:160px;width:120px;height:40px;"
-    );
-    const overlay = mountOverlay();
-
-    overlay.setShown([tierGroup(required(el), "improve")]);
-    await frames(4);
-
-    const improve = huesOf();
-
-    overlay.setShown([tierGroup(required(el), "certain")]);
-    await frames(4);
-
-    const certain = huesOf();
-
-    expect([
-      improve.teal > 20,
-      improve.red,
-      certain.red > 20,
-      certain.teal,
-    ]).toStrictEqual([true, 0, true, 0]);
-  });
-
-  it("draws chips made mostly of digits with tabular figures", async () => {
-    await loadFonts();
-
-    const fonts = new Map<string, string>();
-    const spy = vi
-      .spyOn(CanvasRenderingContext2D.prototype, "fillText")
-      .mockImplementation(function record(
-        this: CanvasRenderingContext2D,
-        text: string
-      ) {
-        fonts.set(text, this.font);
-      });
-    const [el] = boxes(
-      1,
-      () => "left:120px;top:160px;width:120px;height:40px;"
-    );
-    const overlay = mountOverlay();
-
-    overlay.setShown([
-      {
-        active: false,
-        chips: [
-          { icon: "contrast", text: "1 px, 1.61:1", tier: "certain" },
-          { icon: "names", text: "Focus style?", tier: "review" },
-          { icon: "media", text: "0 flashes/s", tier: "certain" },
-        ],
-        el: required(el),
-        issues: [],
-        tier: "certain",
-      },
-    ]);
-
-    await frames(4);
-    spy.mockRestore();
-
-    const canvas = document.createElement("canvas").getContext("2d");
-
-    if (!canvas) {
-      throw new TypeError("no canvas");
-    }
-
-    canvas.font = required(fonts.get("1 px, 1.61:1"));
-
-    const ones = canvas.measureText("1111").width;
-    const zeros = canvas.measureText("0000").width;
-
-    expect({
-      flashes: fonts.get("0 flashes/s")?.includes("pomitka-tnum"),
-      focus: fonts.get("Focus style?")?.includes("pomitka-tnum"),
-      numeric: fonts.get("1 px, 1.61:1")?.includes("pomitka-tnum"),
-      tabular: Math.abs(ones - zeros) < 0.1,
-    }).toStrictEqual({
-      flashes: false,
-      focus: false,
-      numeric: true,
-      tabular: true,
-    });
   });
 });

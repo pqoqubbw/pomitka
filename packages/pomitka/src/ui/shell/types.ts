@@ -10,7 +10,7 @@ type SlotId = "badge" | "panel" | "card";
 
 type PanelId = "none" | "list" | "settings";
 
-type SliceId = "badge" | "list" | "card" | "settings" | "chips";
+type SliceId = "badge" | "list" | "card" | "settings";
 
 type CardFrom = "canvas" | "list";
 
@@ -48,6 +48,7 @@ type Ctx = {
   readonly schedule: () => void;
   readonly region: (slot: SlotId, sig: string, build: Build) => boolean;
   readonly open: () => PanelId;
+  readonly panel: () => HTMLElement | null;
   readonly setOpen: (next: PanelId, from?: HTMLElement | null) => void;
   readonly card: () => CardAt | null;
   readonly openCard: (el: Element, options?: CardOpen) => void;
@@ -65,12 +66,14 @@ type Ctx = {
   readonly hide: () => void;
 };
 
+type Painted = boolean | "instant";
+
 type Action = (node: HTMLElement, event: Event) => void;
 
 type Slice = {
   readonly id: SliceId;
   readonly actions?: Readonly<Record<string, Action>>;
-  readonly paint?: () => boolean;
+  readonly paint?: () => Painted;
   readonly key?: (event: KeyboardEvent, node: HTMLElement) => boolean;
   readonly menu?: (event: MouseEvent, node: HTMLElement) => boolean;
   readonly hover?: (node: HTMLElement | null) => void;
@@ -89,6 +92,7 @@ export type {
   Corner,
   Ctx,
   PanelId,
+  Painted,
   Slice,
   SliceFactory,
   SliceId,

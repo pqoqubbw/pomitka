@@ -1,8 +1,9 @@
+import { RING_OFF } from "./chips/ring";
+
 type Edges = { top: number; bottom: number; left: number };
 
 type Fit = { above: boolean; room: number };
 
-const RING_OFF = 2;
 const CARD_GAP = 8;
 const EDGE = 8;
 const CARD_MIN = 160;

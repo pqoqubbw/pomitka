@@ -1,10 +1,12 @@
 import { readFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { playwright } from "@vitest/browser-playwright";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
+import type { BrowserCommand } from "vitest/node";
 
 const ALL = ["chromium", "firefox", "webkit"] as const;
 
@@ -70,12 +72,61 @@ const untouchedFixtures = (): Plugin => ({
 
 const CHROMIUM_ARGS = ["--js-flags=--expose-gc"];
 
+type Step =
+  | readonly ["move", number, number, number?]
+  | readonly ["down" | "up"]
+  | readonly ["press", string]
+  | readonly ["wait", number];
+
+const pointer: BrowserCommand<[readonly Step[]]> = async (context, steps) => {
+  if (context.provider.name !== "playwright") {
+    throw new Error("pointer needs playwright");
+  }
+
+  const frame = await context.frame();
+  const element = await frame.frameElement();
+  const box = await element.boundingBox();
+  const width = await frame.evaluate(() => innerWidth);
+  const scale = (box?.width ?? width) / width;
+  const { keyboard, mouse } = context.page;
+
+  const run = async (step: Step): Promise<void> => {
+    if (step[0] === "move") {
+      await mouse.move(
+        (box?.x ?? 0) + step[1] * scale,
+        (box?.y ?? 0) + step[2] * scale,
+        { steps: step[3] ?? 1 }
+      );
+    } else if (step[0] === "down") {
+      await mouse.down();
+    } else if (step[0] === "up") {
+      await mouse.up();
+    } else if (step[0] === "press") {
+      await keyboard.press(step[1]);
+    } else {
+      await sleep(step[1]);
+    }
+  };
+
+  const from = async (index: number): Promise<void> => {
+    const step = steps[index];
+
+    if (step !== undefined) {
+      await run(step);
+      await from(index + 1);
+    }
+  };
+
+  await from(0);
+};
+
 const PARALLEL_FOCUS = BROWSERS.filter((browser) => browser !== "firefox");
 const SERIAL_FOCUS = BROWSERS.filter((browser) => browser === "firefox");
 
 const browserOptions = (
   engines: readonly (typeof ALL)[number][] = BROWSERS
 ) => ({
+  commands: { pointer },
   enabled: true,
   headless: true,
   instances: engines.map((browser) =>

@@ -1,14 +1,23 @@
 type Role =
+  | "--color-bg"
+  | "--color-bg-subtle"
   | "--color-border"
   | "--color-border-control"
   | "--color-border-strong"
+  | "--color-brand"
+  | "--color-control"
+  | "--color-control-hover"
+  | "--color-counter-outline"
+  | "--color-dark-border-strong"
   | "--color-dark-fg-body"
   | "--color-fg"
+  | "--color-fg-body"
   | "--color-fg-inverse"
   | "--color-fg-muted"
   | "--color-fg-subtle"
   | "--color-fix"
   | "--color-fix-fg"
+  | "--color-fix-text"
   | "--color-focus"
   | "--color-group-aria"
   | "--color-group-aria-fg"
@@ -44,27 +53,43 @@ type Role =
   | "--color-hover"
   | "--color-improve"
   | "--color-improve-fg"
+  | "--color-mock-fill"
+  | "--color-mock-fill-strong"
   | "--color-panel"
+  | "--color-pass-text"
   | "--color-review"
   | "--color-review-fg"
   | "--color-ring"
+  | "--color-selected"
   | "--color-shadow"
+  | "--color-shadow-drag"
+  | "--color-shadow-lift"
+  | "--color-shadow-mid"
   | "--color-shadow-near"
   | "--color-shadow-soft"
   | "--color-shadow-strong"
   | "--color-tile-outline";
 
 const COLORS: readonly (readonly [Role, string, string, string, string])[] = [
+  ["--color-bg", "#ffffff", "", "#0a0a0a", ""],
+  ["--color-bg-subtle", "#f4f4f4", "", "#1f1f1f", ""],
   ["--color-border", "#e5e5e5", "", "#2e2e2e", ""],
   ["--color-border-control", "#767676", "", "#8f8f8f", ""],
   ["--color-border-strong", "#d4d4d4", "", "#404040", ""],
+  ["--color-brand", "#000000", "", "#ffffff", ""],
+  ["--color-control", "rgb(0 0 0/3%)", "", "#1f1f1f", ""],
+  ["--color-control-hover", "rgb(0 0 0/6%)", "", "#2e2e2e", ""],
+  ["--color-counter-outline", "rgb(0 0 0/24%)", "", "rgb(0 0 0/24%)", ""],
+  ["--color-dark-border-strong", "#404040", "", "#d4d4d4", ""],
   ["--color-dark-fg-body", "#d4d4d4", "", "#404040", ""],
   ["--color-fg", "#171717", "", "#efefef", ""],
+  ["--color-fg-body", "#404040", "", "#d4d4d4", ""],
   ["--color-fg-inverse", "#ffffff", "", "#171717", ""],
   ["--color-fg-muted", "#666666", "", "#a3a3a3", ""],
   ["--color-fg-subtle", "#767676", "", "#8f8f8f", ""],
   ["--color-fix", "#c60000", "0.716 0 0.048", "#c60000", "0.716 0 0.048"],
   ["--color-fix-fg", "#ffffff", "", "#ffffff", ""],
+  ["--color-fix-text", "#b70000", "0.659 0 0.04", "#ff9c9d", "1 0.623 0.619"],
   ["--color-focus", "#171717", "", "#efefef", ""],
   [
     "--color-group-aria",
@@ -202,11 +227,18 @@ const COLORS: readonly (readonly [Role, string, string, string, string])[] = [
     "0.082 0.514 0.491",
   ],
   ["--color-improve-fg", "#ffffff", "", "#ffffff", ""],
+  ["--color-mock-fill", "rgb(0 0 0/2%)", "", "rgb(0 0 0/2%)", ""],
+  ["--color-mock-fill-strong", "rgb(0 0 0/4%)", "", "rgb(0 0 0/4%)", ""],
   ["--color-panel", "#ffffff", "", "#171717", ""],
+  ["--color-pass-text", "#007924", "0 0.475 0.154", "#5bf69d", ""],
   ["--color-review", "#bd4a00", "0.688 0.32 0", "#bd4a00", "0.688 0.32 0"],
   ["--color-review-fg", "#ffffff", "", "#ffffff", ""],
   ["--color-ring", "rgb(0 0 0/16%)", "", "rgb(0 0 0/60%)", ""],
+  ["--color-selected", "#efefef", "", "#2e2e2e", ""],
   ["--color-shadow", "rgb(0 0 0/5%)", "", "rgb(0 0 0/20%)", ""],
+  ["--color-shadow-drag", "rgb(0 0 0/16%)", "", "rgb(0 0 0/16%)", ""],
+  ["--color-shadow-lift", "rgb(0 0 0/10%)", "", "rgb(0 0 0/10%)", ""],
+  ["--color-shadow-mid", "rgb(0 0 0/8%)", "", "rgb(0 0 0/8%)", ""],
   ["--color-shadow-near", "rgb(0 0 0/12%)", "", "rgb(0 0 0/12%)", ""],
   ["--color-shadow-soft", "rgb(0 0 0/2%)", "", "rgb(0 0 0/16%)", ""],
   ["--color-shadow-strong", "rgb(0 0 0/24%)", "", "rgb(0 0 0/24%)", ""],
@@ -214,7 +246,7 @@ const COLORS: readonly (readonly [Role, string, string, string, string])[] = [
 ];
 
 const TYPE_CSS =
-  "--font-weight-book:450;--font-weight-medium:500;--leading-line-16:16px;--leading-line-20:20px;--text-12:12px;--text-13:13px;--tracking-0:0em;--tracking-13:-0.0025em;";
+  "--font-weight-book:450;--font-weight-medium:500;--font-weight-semibold:600;--leading-13:20px;--leading-15:22px;--leading-line-16:16px;--leading-line-20:20px;--text-11:11px;--text-12:12px;--text-13:13px;--text-15:15px;--tracking-0:0em;--tracking-13:-0.0025em;--tracking-15:-0.009em;";
 
 export type { Role };
 export { COLORS, TYPE_CSS };

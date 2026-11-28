@@ -410,8 +410,14 @@ const createShell = (options: ShellOptions): Shell => {
     }
 
     const box = options.boxOf(el);
+    const panel = slots.panel.firstElementChild;
 
-    if (box && (box.bottom < 0 || box.top > innerHeight)) {
+    if (
+      box &&
+      (box.top < 0 ||
+        box.bottom > innerHeight ||
+        (panel !== null && overlaps(box, panel.getBoundingClientRect())))
+    ) {
       el.scrollIntoView({ behavior: "instant", block: "center" });
     }
   };
@@ -434,6 +440,10 @@ const createShell = (options: ShellOptions): Shell => {
     levelLocked: options.levelLocked,
     open: () => open,
     openCard,
+    panel: () =>
+      slots.panel.firstElementChild instanceof HTMLElement
+        ? slots.panel.firstElementChild
+        : null,
     region,
     reveal,
     schedule,
@@ -510,7 +520,12 @@ const createShell = (options: ShellOptions): Shell => {
     const panel = open === "none" ? undefined : byId.get(open);
     const changed = panel?.paint?.() ?? region("panel", "", () => []);
 
-    height.resize(slots.panel.firstElementChild, changed, keyed);
+    height.resize(
+      slots.panel.firstElementChild,
+      changed !== false,
+      keyed || changed === "instant"
+    );
+
     byId.get("card")?.paint?.();
 
     if (view.card === null) {
@@ -519,7 +534,6 @@ const createShell = (options: ShellOptions): Shell => {
 
     uncover();
     swapIn();
-    byId.get("chips")?.paint?.();
     force = false;
     keyed = false;
     keys.clear();

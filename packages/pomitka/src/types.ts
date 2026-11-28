@@ -98,6 +98,20 @@ type LiveContext = RuleContext & {
   ) => (...args: A) => void;
 };
 
+type Sign = "+" | "-" | "";
+
+type SheetRow =
+  | {
+      readonly kind: "code";
+      readonly sign: Sign;
+      readonly text: string;
+      readonly swatch?: string | undefined;
+      readonly ratio?: string | undefined;
+    }
+  | { readonly kind: "note"; readonly text: string };
+
+type CardCopy = { readonly line: string; readonly sheet: readonly SheetRow[] };
+
 type Rule = {
   meta: RuleMeta;
   scope: "element" | "document" | "page" | "live";
@@ -122,6 +136,7 @@ type Rule = {
   fix?: (issue: Issue) => Fix;
   evidence?: (issue: Issue) => Evidence;
   judged?: (issue: Issue) => string;
+  card?: (issue: Issue) => CardCopy;
 };
 
 type Change = {
@@ -143,6 +158,7 @@ type Stats = {
 
 export type {
   Answer,
+  CardCopy,
   Change,
   Counts,
   Data,
@@ -157,6 +173,7 @@ export type {
   RuleGate,
   RuleMeta,
   RuleResult,
+  SheetRow,
   Source,
   Stats,
   Target,

@@ -153,11 +153,10 @@ const mount = async (): Promise<Mounted> => {
       badge,
       panelOf("list"),
       panelOf("settings"),
-      card,
       (given) => {
         ctx = given;
 
-        return { id: "chips" };
+        return card(given);
       },
     ],
     snap: (value) => value,

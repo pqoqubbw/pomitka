@@ -14,6 +14,12 @@ const OUT = path.join(UI, "token-data.ts");
 const USE =
   /--(?:color|text|leading|tracking|font-weight|measure)-[a-z0-9-]+/gu;
 const SAME_IN_DARK: ReadonlySet<string> = new Set<string>([
+  "--color-counter-outline",
+  "--color-mock-fill",
+  "--color-mock-fill-strong",
+  "--color-shadow-drag",
+  "--color-shadow-lift",
+  "--color-shadow-mid",
   "--color-shadow-near",
   "--color-shadow-strong",
   "--color-tile-outline",
