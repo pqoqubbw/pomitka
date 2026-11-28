@@ -58,13 +58,6 @@ describe("touch-action", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("runs at aaa too", async () => {
-    document.body.innerHTML = FIXTURE;
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
-
   it("flags the page when it scrolls", async () => {
     document.body.innerHTML =
       '<section><div style="height: 3000px">long page</div></section>';

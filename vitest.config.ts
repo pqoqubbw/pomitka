@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import path from "node:path";
@@ -14,11 +15,14 @@ const BROWSERS = ALL.filter((name) =>
   (process.env.POMITKA_BROWSERS ?? ALL.join(",")).split(",").includes(name)
 );
 
-const FOCUS = [
-  "packages/*/test/focus*.browser.test.ts",
-  "packages/*/test/live-2.browser.test.ts",
-  "packages/*/test/review.browser.test.ts",
-];
+const TESTS = "packages/pomitka/test";
+
+const FOCUS_FILE = /^(?:focus.*|live-2|review)\.browser\.test\.ts$/u;
+
+const FOCUS = readdirSync(path.join(import.meta.dirname, TESTS))
+  .filter((name) => FOCUS_FILE.test(name))
+  .toSorted()
+  .map((name) => `${TESTS}/${name}`);
 
 const ORACLES = [
   "packages/*/test/act.browser.test.ts",
@@ -30,7 +34,10 @@ const ORACLES = [
   "packages/*/test/contrast-oracle.browser.test.ts",
   "packages/*/test/non-text-contrast-oracle.browser.test.ts",
   "packages/*/test/colour-oracle.browser.test.ts",
+  "packages/*/test/invariance-coverage.browser.test.ts",
 ];
+
+const BENCH = ["packages/*/test/*-bench.browser.test.ts"];
 
 const FIXTURE_PAGES =
   /^\/packages\/pomitka\/test\/(?:act|axe|gds|ibm|wpt)\/[^?#]*\.html$/u;
@@ -132,7 +139,7 @@ const media: BrowserCommand<[{ forcedColors: "active" | "none" }]> = async (
 };
 
 const PARALLEL_FOCUS = BROWSERS.filter((browser) => browser !== "firefox");
-const SERIAL_FOCUS = BROWSERS.filter((browser) => browser === "firefox");
+const SOLO_FOCUS = BROWSERS.filter((browser) => browser === "firefox");
 
 const browserOptions = (
   engines: readonly (typeof ALL)[number][] = BROWSERS
@@ -158,11 +165,16 @@ const ONLY_RULES = {
   POMITKA_ONLY_RULES: JSON.stringify(process.env.POMITKA_ONLY_RULES ?? ""),
 };
 
+const SCAN = {
+  entries: ["**/*.html", "!packages/*/test/{act,axe,gds,ibm,wpt}/**"],
+};
+
 const source = () =>
   SOURCE === undefined
-    ? { define: ONLY_RULES }
+    ? { define: ONLY_RULES, optimizeDeps: SCAN }
     : {
         define: ONLY_RULES,
+        optimizeDeps: SCAN,
         resolve: {
           alias: [{ find: /^\.\.\/src(?=\/|$)/u, replacement: SOURCE }],
         },
@@ -185,7 +197,7 @@ const config = defineConfig({
         ...source(),
         test: {
           browser: browserOptions(),
-          exclude: [...FOCUS, ...ORACLES, "**/node_modules/**"],
+          exclude: [...FOCUS, ...ORACLES, ...BENCH, "**/node_modules/**"],
           include: ["packages/*/test/**/*.browser.test.ts"],
           name: "browser",
         },
@@ -202,18 +214,15 @@ const config = defineConfig({
             },
           ]
         : []),
-      ...(SERIAL_FOCUS.length > 0
-        ? [
-            {
-              ...source(),
-              test: {
-                browser: browserOptions(SERIAL_FOCUS),
-                fileParallelism: false,
-                include: FOCUS,
-                name: "focus-serial",
-              },
+      ...(SOLO_FOCUS.length > 0
+        ? FOCUS.map((file) => ({
+            ...source(),
+            test: {
+              browser: browserOptions(SOLO_FOCUS),
+              include: [file],
+              name: `focus-alone-${path.basename(file, ".browser.test.ts")}`,
             },
-          ]
+          }))
         : []),
       {
         ...source(),
@@ -223,6 +232,15 @@ const config = defineConfig({
           fileParallelism: false,
           include: ORACLES,
           name: "oracle",
+        },
+      },
+      {
+        ...source(),
+        test: {
+          browser: browserOptions(),
+          fileParallelism: false,
+          include: BENCH,
+          name: "bench",
         },
       },
     ],

@@ -87,13 +87,6 @@ describe("select-colors", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("runs at aaa too", async () => {
-    mount();
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
-
   it("clears when a background arrives later", async () => {
     mount();
     engine = await audit("aa", RULES);

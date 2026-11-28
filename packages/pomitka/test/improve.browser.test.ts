@@ -82,6 +82,18 @@ describe("improve tier", () => {
     expect(seen.at(-1)).toStrictEqual({ certain: 1, improve: 1, review: 0 });
   });
 
+  it("runs the improve rules at aaa too", async () => {
+    document.body.innerHTML = FIXTURE;
+
+    const instance = make({ level: "aaa" });
+
+    await instance.settled();
+
+    expect(improveOf(instance).map((issue) => issue.selector)).toStrictEqual([
+      "#clip",
+    ]);
+  });
+
   it("serialises improve findings with their source and no criterion", async () => {
     document.body.innerHTML = FIXTURE;
 

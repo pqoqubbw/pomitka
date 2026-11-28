@@ -362,9 +362,8 @@ describe.concurrent("pomitka cli", () => {
 
       served.html = HIDDEN;
 
-      const hidden = await runCli(["verify"], cwd);
+      const hidden = await runCli(["verify", "--json"], cwd);
       const rechecked = await runCli(["check", served.url], cwd);
-      const again = await runCli(["verify", "--json"], cwd);
 
       served.html = FIXED;
 
@@ -374,20 +373,18 @@ describe.concurrent("pomitka cli", () => {
         checked.code,
         hidden.code,
         rechecked.code,
-        again.code,
         fixed.code,
-      ]).toStrictEqual([1, 1, 1, 1, 0]);
+      ]).toStrictEqual([1, 1, 1, 0]);
 
-      expect(`${hidden.stdout}${rechecked.stdout}`).toMatch(
-        /hidden with aria-hidden="true"[\s\S]*hidden with aria-hidden="true"/u
-      );
+      expect(rechecked.stdout).toMatch(/hidden with aria-hidden="true"/u);
 
       expect({
         fixed: [
           fixed.stdout.includes("fixed 1"),
           fixed.stdout.includes("hidden 1"),
         ],
-        json: (JSON.parse(again.stdout) as { hidden: unknown[] }).hidden.length,
+        json: (JSON.parse(hidden.stdout) as { hidden: unknown[] }).hidden
+          .length,
         summary: rechecked.stdout.includes("1 hidden instead of fixed"),
       }).toStrictEqual({ fixed: [true, false], json: 1, summary: true });
     },

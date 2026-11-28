@@ -53,13 +53,6 @@ describe("cursor-link", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("runs at aaa too", async () => {
-    document.body.innerHTML = FIXTURE;
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
-
   it("follows the cursor set from script", async () => {
     document.body.innerHTML = '<section><a id="l" href="/x">link</a></section>';
     engine = await audit("aa", RULES);

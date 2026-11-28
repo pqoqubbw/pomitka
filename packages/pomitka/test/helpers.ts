@@ -18,6 +18,11 @@ const settled = async (engine: Engine): Promise<void> => {
   });
 };
 
+const instant = (rules: readonly Rule[]): boolean =>
+  rules.every((rule) => rule.scope !== "live") &&
+  document.body.querySelector("iframe, object, embed") === null &&
+  [...document.body.querySelectorAll("img")].every((img) => img.complete);
+
 const audit = async (
   target: Target,
   rules: readonly Rule[] = RULES
@@ -32,6 +37,11 @@ const audit = async (
   const done = settled(engine);
 
   engine.start();
+
+  if (instant(rules)) {
+    await engine.flushNow();
+  }
+
   await done;
 
   return engine;

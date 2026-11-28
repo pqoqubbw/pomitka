@@ -84,13 +84,6 @@ describe("input-zoom-ios", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("runs at aaa too", async () => {
-    document.body.innerHTML = FIXTURE;
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
-
   it("stays quiet at desktop width, where phone styles do not apply", async () => {
     await page.viewport(DESKTOP, DESKTOP_HEIGHT);
     document.body.innerHTML = `<section><input style="font-size: 12px"><textarea style="font-size: 12px"></textarea></section>`;

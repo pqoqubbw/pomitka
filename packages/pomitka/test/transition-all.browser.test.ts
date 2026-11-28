@@ -50,13 +50,6 @@ describe("transition-all", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("runs at aaa too", async () => {
-    document.body.innerHTML = FIXTURE;
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
-
   it("reports one place for a global transition: all", async () => {
     document.body.innerHTML = `
       <style>#g, #g * { transition: all 200ms }</style>

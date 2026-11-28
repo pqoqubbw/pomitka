@@ -79,13 +79,6 @@ describe("video-autoplay-muted", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("runs at aaa too", async () => {
-    document.body.innerHTML = FIXTURE;
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
-
   it("trusts the muted property that react sets instead of the attribute", async () => {
     const video = document.createElement("video");
 

@@ -51,13 +51,6 @@ describe("video-inline", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("runs at aaa too", async () => {
-    document.body.innerHTML = FIXTURE;
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
-
   it("follows autoplay and playsinline set from script", async () => {
     document.body.innerHTML = `<section><video id="v" muted ${BOX}></video></section>`;
     engine = await audit("aa", RULES);

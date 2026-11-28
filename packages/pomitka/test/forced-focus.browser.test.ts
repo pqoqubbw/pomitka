@@ -100,13 +100,6 @@ describe("forced-focus", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("runs at aaa too", async () => {
-    mount();
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
-
   it("stays quiet when a stylesheet cannot be read", async () => {
     mount();
 

@@ -99,13 +99,6 @@ describe("sticky-hover", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("runs at aaa too", async () => {
-    mount();
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
-
   it("goes quiet once the rule moves into @media (hover: hover)", async () => {
     style = document.createElement("style");
     style.textContent = ".m:hover .s { display: block } .s { display: none }";

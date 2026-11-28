@@ -71,13 +71,6 @@ describe("layout-animation", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("runs at aaa too", async () => {
-    document.body.innerHTML = FIXTURE;
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
-
   it("names the properties it found", async () => {
     document.body.innerHTML =
       '<section><div style="transition: width 200ms, height 200ms, opacity 200ms">box</div></section>';

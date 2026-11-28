@@ -81,11 +81,4 @@ describe("hover-shift", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
-
-  it("runs at aaa too", async () => {
-    mount();
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
 });

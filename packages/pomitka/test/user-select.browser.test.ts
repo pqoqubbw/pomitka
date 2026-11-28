@@ -60,13 +60,6 @@ describe("user-select", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("runs at aaa too", async () => {
-    document.body.innerHTML = FIXTURE;
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
-
   it("quotes the text it found", async () => {
     document.body.innerHTML = `<section><p style="${NONE}">${LONG}</p></section>`;
     engine = await audit("aa", RULES);

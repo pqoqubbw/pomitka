@@ -174,11 +174,4 @@ describe("safe-area", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
-
-  it("runs at aaa too", async () => {
-    document.body.innerHTML = `<section><nav style="${BOTTOM}" data-expect="safe-area:improve">bar</nav></section>`;
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
 });

@@ -215,29 +215,28 @@ const faintTexts = (): string[] => {
 };
 
 const selfFindings = async (): Promise<string[]> => {
-  const found: string[] = [];
+  const audits = hostsOf().map((host, index) =>
+    createPomitka({ id: `self-${index}`, isOwn: () => false, root: host })
+  );
 
-  for (const host of hostsOf()) {
-    const audit = createPomitka({
-      id: `self-${found.length}`,
-      isOwn: () => false,
-      root: host,
-    });
+  await Promise.all(audits.map(async (audit) => await audit.settled()));
+  await wait(300);
+  await Promise.all(audits.map(async (audit) => await audit.settled()));
 
-    await audit.settled();
-    await wait(300);
-    await audit.settled();
-
-    for (const issue of audit.issues()) {
-      if (issue.tier !== "improve" || issue.rule === "sticky-hover") {
+  const found = audits.flatMap((audit) =>
+    audit
+      .issues()
+      .filter(
+        (issue) => issue.tier !== "improve" || issue.rule === "sticky-hover"
+      )
+      .map((issue) => {
         const key = issue.el instanceof HTMLElement ? issue.el.dataset.key : "";
 
-        found.push(
-          `${issue.rule} ${issue.tier} ${key ?? issue.el.localName} ${issue.el.textContent.slice(0, 20)} ${issue.reason ?? ""} ${JSON.stringify(issue.data ?? {})}`
-        );
-      }
-    }
+        return `${issue.rule} ${issue.tier} ${key ?? issue.el.localName} ${issue.el.textContent.slice(0, 20)} ${issue.reason ?? ""} ${JSON.stringify(issue.data ?? {})}`;
+      })
+  );
 
+  for (const audit of audits) {
     audit.destroy();
   }
 

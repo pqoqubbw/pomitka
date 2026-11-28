@@ -100,14 +100,6 @@ describe("motion-reduced", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("runs at aaa too", async () => {
-    addStyle(CSS);
-    document.body.innerHTML = FIXTURE;
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
-
   it("stays quiet under a blanket reduced-motion reset", async () => {
     addStyle(CSS);
 

@@ -365,7 +365,7 @@ describe("structure rules, batch 2", () => {
   });
 
   it(
-    "flags a marquee that keeps moving for 5 s",
+    "flags a marquee that keeps moving for 5 s and clears it once it stops",
     async () => {
       document.body.innerHTML = MARQUEE_FIXTURE;
 
@@ -387,8 +387,17 @@ describe("structure rules, batch 2", () => {
           timeout: MARQUEE_WAIT_MS,
         })
         .toStrictEqual([]);
+
+      endless?.setAttribute("scrollamount", "0");
+
+      await expect
+        .poll(() => (endless ? keysOf(live, endless) : ["missing"]), {
+          interval: 250,
+          timeout: 4000,
+        })
+        .toStrictEqual([]);
     },
-    MARQUEE_WAIT_MS + 5000
+    MARQUEE_WAIT_MS + 8000
   );
 
   it(
@@ -410,35 +419,5 @@ describe("structure rules, batch 2", () => {
         .toStrictEqual(["marquee::review"]);
     },
     MARQUEE_WAIT_MS + 5000
-  );
-
-  it(
-    "clears a marquee once it stops",
-    async () => {
-      document.body.innerHTML =
-        '<section><marquee scrollamount="20">ticker text</marquee></section>';
-
-      const live = await audit("aa", [marquee]);
-      const el = document.querySelector<HTMLElement>("marquee");
-
-      engine = live;
-
-      await expect
-        .poll(() => (el ? keysOf(live, el) : []), {
-          interval: 250,
-          timeout: MARQUEE_WAIT_MS,
-        })
-        .toStrictEqual(["marquee::certain"]);
-
-      el?.setAttribute("scrollamount", "0");
-
-      await expect
-        .poll(() => (el ? keysOf(live, el) : ["missing"]), {
-          interval: 250,
-          timeout: 4000,
-        })
-        .toStrictEqual([]);
-    },
-    MARQUEE_WAIT_MS + 8000
   );
 });

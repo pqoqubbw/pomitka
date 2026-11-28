@@ -89,18 +89,6 @@ describe("forced-icon", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("runs at aaa too", async () => {
-    document.body.innerHTML = FIXTURE;
-
-    if (!SUPPORTED) {
-      expectedNone();
-    }
-
-    engine = await audit("aaa", RULES);
-
-    expect(mismatches(engine, "aaa")).toStrictEqual([]);
-  });
-
   it.runIf(SUPPORTED)("reports the fixed colour", async () => {
     document.body.innerHTML = `<section><button>${icon('fill="#111827"')}</button></section>`;
     engine = await audit("aa", RULES);
