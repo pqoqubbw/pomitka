@@ -49,6 +49,7 @@ const badgeCss = (): string => `
 .b-mark{fill:var(--color-brand)}
 .b-anchor{position:absolute;left:${PILL_AT.x}px;top:${PILL_AT.y}px;width:0;height:${PILL}px;display:flex;justify-content:center}
 .b-pill{position:relative;flex:none;display:flex;align-items:center;justify-content:center;height:${PILL}px;min-width:${PILL}px;padding:0 5px;border-radius:${PILL / 2}px;overflow:clip;background:var(--b-fill);color:var(--b-ink);box-shadow:inset 0 0 0 1px var(--color-counter-outline);font-family:var(--font-mono);font-size:var(--text-11);line-height:${PILL_LEADING}px;font-weight:var(--font-weight-medium);letter-spacing:var(--tracking-0);font-feature-settings:"tnum";white-space:pre}
+.ui[data-corner$="left"] .b-pill{translate:max(0px,calc(50% - ${BADGE_EDGE + PILL_AT.x}px))}
 ${TINTS}
 .b-digit{display:block}
 .b-digit[data-leaving]{position:absolute}
@@ -63,7 +64,7 @@ ${PLACES}
 @media (prefers-reduced-motion:no-preference){.b-badge::before,.b-badge::after{transition:opacity ${BASE}ms ${EASE}}.b-pill{transition:background-color ${BASE}ms ${EASE}}}
 @media (prefers-reduced-motion:reduce){.b-badge::before,.b-badge::after{transition:opacity ${FAST}ms ${EASE}}.b-pill{transition:background-color ${FAST}ms ${EASE}}}
 @media (forced-colors:active){
-  .b-badge{outline:1px solid CanvasText}
+  .ui .b-badge:not(:focus-visible){outline:1px solid CanvasText}
   .ui .b-badge{background:Canvas}
   .b-mark{fill:CanvasText}
   .b-pill{forced-color-adjust:none;background:CanvasText;color:Canvas}

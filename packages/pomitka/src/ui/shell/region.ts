@@ -1,4 +1,4 @@
-import { morphInto } from "../reconcile";
+import { morphInto } from "../morph";
 import { enter, keyOf, leave, reviveAll, twinOf } from "./presence";
 
 type Build = () => readonly (HTMLElement | null)[];
@@ -12,12 +12,10 @@ type RegionOptions<S extends string> = {
   readonly exits: Readonly<Partial<Record<S, Exit>>>;
   readonly force: () => boolean;
   readonly keyed: () => boolean;
-  readonly arrive?: (slot: S, node: HTMLElement) => void;
 };
 
 type Regions<S extends string> = {
   readonly region: (slot: S, sig: string, build: Build) => boolean;
-  readonly forget: (slot: S) => void;
 };
 
 const createRegions = <S extends string>(
@@ -61,22 +59,14 @@ const createRegions = <S extends string>(
 
     const arrived = twin ?? first;
 
-    if (fresh && arrived) {
-      options.arrive?.(slot, arrived);
-
-      if (!options.keyed()) {
-        enter(arrived, revived.get(arrived) ?? null);
-      }
+    if (fresh && arrived && !options.keyed()) {
+      enter(arrived, revived.get(arrived) ?? null);
     }
 
     return true;
   };
 
-  const forget = (slot: S): void => {
-    sigs.delete(slot);
-  };
-
-  return { forget, region };
+  return { region };
 };
 
 export type { Build, Exit, Regions };

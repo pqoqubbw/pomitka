@@ -9,6 +9,7 @@ import { COPIED } from "../src/ui/metrics";
 import { cssText } from "../src/ui/sheet";
 import { createShell } from "../src/ui/shell/shell";
 import type { Ctx, SliceFactory, View } from "../src/ui/shell/types";
+import { need } from "./settings-kit";
 import { frames } from "./ui-kit";
 
 type Mounted = {
@@ -178,7 +179,7 @@ const mount = async (): Promise<Mounted> => {
   });
 
   await instance.settled();
-  shell.render();
+  shell.invalidate();
   await frames();
 
   if (ctx === null) {
@@ -186,16 +187,6 @@ const mount = async (): Promise<Mounted> => {
   }
 
   return { ctx, shadow, views };
-};
-
-const need = (shadow: ShadowRoot, key: string): HTMLElement => {
-  const node = shadow.querySelector<HTMLElement>(`[data-key="${key}"]`);
-
-  if (!node) {
-    throw new Error(`no ${key}`);
-  }
-
-  return node;
 };
 
 const activeKey = (shadow: ShadowRoot): string | undefined =>
@@ -300,6 +291,108 @@ describe("shell", () => {
       null,
       "list:card",
     ]);
+  });
+
+  it("tabs from the card's last control to the row after its opener", async () => {
+    const { ctx, shadow } = await mount();
+
+    need(shadow, "badge:open").focus();
+    await press("{Enter}");
+    await press("{Enter}");
+    await press("{Tab}");
+
+    const inCard = activeKey(shadow);
+
+    await press("{Tab}");
+
+    expect([inCard, ctx.view().card !== null, activeKey(shadow)]).toStrictEqual(
+      ["card:copy", true, "list:copy"]
+    );
+  });
+
+  it("leaves focus on a page control clicked while the list is open", async () => {
+    const { ctx, shadow } = await mount();
+    const input = document.createElement("input");
+
+    input.setAttribute("aria-label", "field");
+    document.body.prepend(input);
+    need(shadow, "badge:open").focus();
+    await press("{Enter}");
+
+    const before = activeKey(shadow);
+
+    await userEvent.click(input);
+    await frames(2);
+
+    expect([
+      before,
+      ctx.open(),
+      document.activeElement === input,
+    ]).toStrictEqual(["list:card", "none", true]);
+  });
+
+  it("closes the list on Escape in a page input and keeps the focus there", async () => {
+    const { ctx, shadow } = await mount();
+    const input = document.createElement("input");
+
+    input.setAttribute("aria-label", "field");
+    document.body.prepend(input);
+    await userEvent.click(need(shadow, "badge:open"));
+    await frames();
+    input.focus();
+    await press("{Escape}");
+    await frames(2);
+
+    expect([ctx.open(), document.activeElement === input]).toStrictEqual([
+      "none",
+      true,
+    ]);
+  });
+
+  it("opens the list over a canvas card and closes the card, not the list", async () => {
+    const { ctx, shadow } = await mount();
+    const fix = document.querySelector("#fix");
+
+    if (!fix) {
+      throw new Error("no fix");
+    }
+
+    ctx.openCard(fix);
+    await frames();
+
+    need(shadow, "card:root").style.cssText +=
+      ";position:fixed;right:16px;bottom:64px;width:240px;height:80px";
+
+    await userEvent.click(need(shadow, "badge:open"));
+    await frames(4);
+
+    expect([
+      ctx.open(),
+      shadow.querySelector('[data-slice="list"]') !== null,
+      ctx.view().card,
+    ]).toStrictEqual(["list", true, null]);
+  });
+
+  it("closes the list when a canvas card opens over it", async () => {
+    const { ctx, shadow } = await mount();
+    const fix = document.querySelector("#fix");
+
+    if (!fix) {
+      throw new Error("no fix");
+    }
+
+    await userEvent.click(need(shadow, "badge:open"));
+    await frames();
+    ctx.openCard(fix);
+    await frames();
+
+    need(shadow, "card:root").style.cssText +=
+      ";position:fixed;right:16px;bottom:64px;width:240px;height:80px";
+
+    ctx.schedule();
+    await frames(4);
+
+    expect([ctx.open(), ctx.view().card === fix]).toStrictEqual(["none", true]);
   });
 
   it("routes the context menu to the owning slice", async () => {

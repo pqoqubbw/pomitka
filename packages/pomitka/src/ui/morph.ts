@@ -1,53 +1,3 @@
-type Item = { key: string; sig: string; build: () => HTMLElement };
-
-type Rows = Map<string, { sig: string; node: HTMLElement }>;
-
-const reconcile = (
-  parent: HTMLElement,
-  items: readonly Item[],
-  cache: Rows
-): boolean => {
-  const next: Rows = new Map();
-  let cursor = parent.firstElementChild;
-  let changed = false;
-
-  for (const item of items) {
-    const known = cache.get(item.key);
-    const node =
-      known !== undefined && known.sig === item.sig ? known.node : item.build();
-
-    next.set(item.key, { node, sig: item.sig });
-
-    if (node === cursor) {
-      cursor = cursor.nextElementSibling;
-    } else {
-      if (cursor) {
-        cursor.before(node);
-      } else {
-        parent.append(node);
-      }
-
-      changed = true;
-    }
-  }
-
-  while (cursor) {
-    const after = cursor.nextElementSibling;
-
-    cursor.remove();
-    cursor = after;
-    changed = true;
-  }
-
-  cache.clear();
-
-  for (const [key, value] of next) {
-    cache.set(key, value);
-  }
-
-  return changed;
-};
-
 const keyOfNode = (node: Node, index: number): string =>
   node instanceof HTMLElement && node.dataset.key !== undefined
     ? `k:${node.dataset.key}`
@@ -144,5 +94,4 @@ const morphNode = (from: Node, to: Node): boolean => {
 
 MORPH.node = morphNode;
 
-export type { Item, Rows };
-export { morphInto, reconcile };
+export { morphInto };

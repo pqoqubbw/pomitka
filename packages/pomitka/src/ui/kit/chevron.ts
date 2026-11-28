@@ -16,20 +16,22 @@ const CHEVRONS: Readonly<Record<Direction, Glyph>> = {
   up: ICON_CHEVRON_UP,
 };
 
-const chevronOf = (direction: Direction, size = 10): SVGSVGElement => {
+const SIZE = 10;
+
+const chevronOf = (direction: Direction): SVGSVGElement => {
   const glyph = CHEVRONS[direction];
 
   if (direction === "left" || direction === "right") {
-    return glyphOf(glyph, size, "glyph k-chev");
+    return glyphOf(glyph, SIZE, "glyph k-chev");
   }
 
   const svg = glyphOf(
     glyph,
-    Math.round((size * glyph.box[3] * 1000) / glyph.box[2]) / 1000,
+    Math.round((SIZE * glyph.box[3] * 1000) / glyph.box[2]) / 1000,
     "glyph k-chev"
   );
 
-  svg.setAttribute("width", String(size));
+  svg.setAttribute("width", String(SIZE));
 
   return svg;
 };

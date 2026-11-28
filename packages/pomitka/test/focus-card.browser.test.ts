@@ -5,11 +5,13 @@ import { autocompleteMissing } from "../src/rules/autocomplete-missing";
 import { name } from "../src/rules/name";
 import { mountCard } from "./card-kit";
 import type { CardMount } from "./card-kit";
+import { byKey, mountList } from "./list-kit";
+import type { ListMount } from "./list-kit";
 import { frames, until } from "./ui-kit";
 
-const mounted: CardMount[] = [];
+const mounted: (CardMount | ListMount)[] = [];
 
-const focusedKey = (card: CardMount): string | undefined =>
+const focusedKey = (card: CardMount | ListMount): string | undefined =>
   card.shadow.activeElement instanceof HTMLElement
     ? card.shadow.activeElement.dataset.key
     : undefined;
@@ -47,9 +49,11 @@ describe("card keyboard", () => {
 
     await press("{ArrowRight}");
 
+    const tip = card.card()?.querySelector(".c-spec > .k-tip");
+
     expect(
-      `${card.card()?.querySelector(".c-pager")?.textContent} ${focusedKey(card)}`
-    ).toBe("2 of 2 card:spec");
+      `${card.card()?.querySelector(".c-pager")?.textContent} ${focusedKey(card)} ${tip ? getComputedStyle(tip).visibility : ""}`
+    ).toBe("2 of 2 card:spec visible");
 
     card.shadow.querySelector<HTMLElement>('[data-key="card:ignore"]')?.focus();
     await press("{Enter}");
@@ -62,5 +66,32 @@ describe("card keyboard", () => {
 
     await press("{Escape}");
     expect(card.card()).toBeNull();
+  });
+
+  it("returns focus to the row when the card's element is removed", async () => {
+    const ui = await mountList(
+      '<main><button type="button" data-f="a"></button><button type="button" data-f="a"></button></main>',
+      [["a", "certain"]]
+    );
+    const [first] = document.querySelectorAll("[data-f=a]");
+
+    mounted.push(ui);
+    byKey(ui.shadow, "badge:open").focus();
+    await press("{Enter}");
+    await press("{ArrowDown}");
+    await press("{Enter}");
+    await press("{Tab}");
+
+    const inCard = focusedKey(ui);
+
+    first?.remove();
+    await until(() => ui.ctx.view().card === null);
+    await frames();
+
+    expect([inCard, ui.ctx.view().card, focusedKey(ui)]).toStrictEqual([
+      "card:copy",
+      null,
+      "list:row:certain:a",
+    ]);
   });
 });

@@ -13,25 +13,34 @@ const focusedIn = (roots: readonly HTMLElement[]): Element | null => {
   return null;
 };
 
-const focusKeyIn = (
+const byKeyIn = (
   roots: readonly HTMLElement[],
   key: string | null
-): boolean => {
+): HTMLElement | null => {
   if (key === null) {
-    return false;
+    return null;
   }
 
   for (const root of roots) {
     for (const node of root.querySelectorAll<HTMLElement>("[data-key]")) {
       if (node.dataset.key === key) {
-        node.focus({ preventScroll: true });
-
-        return true;
+        return node;
       }
     }
   }
 
-  return false;
+  return null;
+};
+
+const focusKeyIn = (
+  roots: readonly HTMLElement[],
+  key: string | null
+): boolean => {
+  const node = byKeyIn(roots, key);
+
+  node?.focus({ preventScroll: true });
+
+  return node !== null;
 };
 
 const focusFirstIn = (scope: Element): boolean => {
@@ -42,4 +51,4 @@ const focusFirstIn = (scope: Element): boolean => {
   return first !== null;
 };
 
-export { focusFirstIn, focusKeyIn, focusedIn };
+export { byKeyIn, focusFirstIn, focusKeyIn, focusedIn };

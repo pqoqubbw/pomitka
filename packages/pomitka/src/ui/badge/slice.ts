@@ -6,6 +6,7 @@ import { countText } from "../kit/count";
 import { BADGE, SLOT } from "../metrics";
 import { moving } from "../motion";
 import { CORNERS, neighbour } from "../shell/corner";
+import { PANEL_ID } from "../shell/panel-id";
 import type { PanelId, Slice, SliceFactory } from "../shell/types";
 import { TIERS } from "../tiers";
 import type { TierId } from "../tiers";
@@ -115,7 +116,7 @@ const badgeSlice: SliceFactory = (ctx): Slice => {
 
   let shown: TierId | null = null;
 
-  const target = (): PanelId =>
+  const target = (): Exclude<PanelId, "none"> =>
     ctx.data().shown.length > 0 ? "list" : "settings";
 
   const drag = createDrag({
@@ -156,8 +157,10 @@ const badgeSlice: SliceFactory = (ctx): Slice => {
     }
   };
 
-  const set = (name: string, value: string): void => {
-    if (button.getAttribute(name) !== value) {
+  const set = (name: string, value: string | null): void => {
+    if (value === null) {
+      button.removeAttribute(name);
+    } else if (button.getAttribute(name) !== value) {
       button.setAttribute(name, value);
     }
   };
@@ -229,7 +232,11 @@ const badgeSlice: SliceFactory = (ctx): Slice => {
       );
 
       set("aria-label", labelOf(data, first));
-      set("aria-expanded", String(ctx.open() === target()));
+      const panel = target();
+      const expanded = ctx.open() === panel;
+
+      set("aria-expanded", String(expanded));
+      set("aria-controls", expanded ? PANEL_ID[panel] : null);
 
       return false;
     },

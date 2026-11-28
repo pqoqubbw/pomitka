@@ -30,9 +30,11 @@ type Look2D = {
   readonly theme: Theme;
   readonly wide: boolean;
   readonly forced: boolean;
+  readonly ink: string;
+  readonly paper: string;
 };
 
-type Measure = (font: string, spacing: string, text: string) => number;
+type Measure = (font: string, text: string) => number;
 
 type ChipStamps = {
   readonly get: (
@@ -45,6 +47,7 @@ type ChipStamps = {
 const CHIP_H: number = TILE.size;
 const CHIP_R: number = TILE.radius;
 const CHIP_GAP = 6;
+const CHIP_CLEAR = 4;
 const CHIP_REACH: number = RING_OUT + CHIP_GAP + CHIP_H;
 const CHIP_SLOP_X = 4;
 const CHIP_SLOP_Y = 6;
@@ -62,6 +65,7 @@ const MORE = `500 ${MORE_SIZE}px ${MONO_STACK}`;
 const ELLIPSIS = "…";
 const DIGIT = /\d/gu;
 const LETTER = /\p{L}/gu;
+const RATIOS = 3;
 const LAYOUTS = new WeakMap<
   readonly ChipSpec[],
   { readonly epoch: number; readonly layout: ChipLayout | null }
@@ -76,7 +80,7 @@ const isNumeric = (text: string): boolean => {
 };
 
 const fitText = (text: string, font: string, measure: Measure): string => {
-  if (measure(font, TRACKING, text) <= LABEL_MAX) {
+  if (measure(font, text) <= LABEL_MAX) {
     return text;
   }
 
@@ -84,8 +88,7 @@ const fitText = (text: string, font: string, measure: Measure): string => {
 
   while (
     end > 1 &&
-    measure(font, TRACKING, `${text.slice(0, end).trimEnd()}${ELLIPSIS}`) >
-      LABEL_MAX
+    measure(font, `${text.slice(0, end).trimEnd()}${ELLIPSIS}`) > LABEL_MAX
   ) {
     end -= 1;
   }
@@ -125,8 +128,7 @@ const build = (
   const text = all.length === 0 || solo ? first.text : null;
   const font = text !== null && isNumeric(text) ? MONO : SANS;
   const label = text === null ? null : fitText(text, font, measure);
-  const textW =
-    label === null ? 0 : measure(font, TRACKING, label) + LABEL_PAD * 2;
+  const textW = label === null ? 0 : measure(font, label) + LABEL_PAD * 2;
 
   return {
     font,
@@ -216,18 +218,21 @@ const paintTile = (
   const color = (role: Role) => colorOf(role, theme, wide);
   const group = GROUP[tile.group];
   const [first, last] = edges;
-  let ink = forced ? "Canvas" : color(group.ink);
+  let ink = forced ? look.paper : color(group.ink);
 
   if (tile.hollow) {
     const inset = 0.5;
     const left = first ? CHIP_R - inset : 0;
     const right = last ? CHIP_R - inset : 0;
 
-    ink = forced ? "CanvasText" : color("--color-fg-muted");
+    ink = forced ? look.ink : color("--color-fg-muted");
+    ctx.fillStyle = forced ? look.paper : color("--color-bg");
+    segment(ctx, x, CHIP_H, first, last);
+    ctx.fill();
     ctx.lineWidth = 1;
 
     ctx.strokeStyle = forced
-      ? "CanvasText"
+      ? look.ink
       : color(
           theme === "dark" ? "--color-border-strong" : "--color-tile-outline"
         );
@@ -243,7 +248,7 @@ const paintTile = (
 
     ctx.stroke();
   } else {
-    ctx.fillStyle = forced ? "CanvasText" : color(group.tile);
+    ctx.fillStyle = forced ? look.ink : color(group.tile);
     segment(ctx, x, CHIP_H, first, last);
     ctx.fill();
   }
@@ -255,8 +260,8 @@ const paintTile = (
 
 const drawChip = (ctx: Paint2D, layout: ChipLayout, look: Look2D): void => {
   const { forced, theme, wide } = look;
-  const fill = forced ? "CanvasText" : colorOf("--color-fg", theme, wide);
-  const text = forced ? "Canvas" : colorOf("--color-fg-inverse", theme, wide);
+  const fill = forced ? look.ink : colorOf("--color-fg", theme, wide);
+  const text = forced ? look.paper : colorOf("--color-fg-inverse", theme, wide);
   const count =
     layout.tiles.length +
     (layout.label === null ? 0 : 1) +
@@ -317,9 +322,20 @@ const createChipStamps = (): ChipStamps => {
     let stamps = byRatio.get(look.dpr);
 
     if (stamps === undefined) {
+      if (byRatio.size >= RATIOS) {
+        const [oldest] = byRatio.keys();
+
+        if (oldest !== undefined) {
+          byRatio.delete(oldest);
+        }
+      }
+
       stamps = createStamps();
-      byRatio.set(look.dpr, stamps);
+    } else {
+      byRatio.delete(look.dpr);
     }
+
+    byRatio.set(look.dpr, stamps);
 
     return stamps.get(
       {
@@ -328,7 +344,9 @@ const createChipStamps = (): ChipStamps => {
         space: look.wide ? "display-p3" : "srgb",
         theme: look.theme,
       },
-      look.forced ? `${layout.key}\u0000f` : layout.key,
+      look.forced
+        ? `${layout.key}\u0000${look.ink}\u0000${look.paper}`
+        : layout.key,
       { h: CHIP_H, pad: 0, w: layout.w },
       (ctx) => {
         drawChip(ctx, layout, look);
@@ -347,6 +365,7 @@ const createChipStamps = (): ChipStamps => {
 
 export type { ChipLayout, ChipStamps };
 export {
+  CHIP_CLEAR,
   CHIP_GAP,
   CHIP_H,
   CHIP_REACH,

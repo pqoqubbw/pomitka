@@ -1,4 +1,5 @@
 import { EDGE } from "../dock";
+import { TIP } from "../kit/tooltip";
 import {
   BADGE_STACK,
   EASE,
@@ -33,7 +34,7 @@ const settingsCss = (): string => `
 .s-chip[data-locked]{gap:6px;padding:0 8px;overflow:visible;background:none}
 .s-lock{display:block;flex:none;color:var(--color-fg-muted)}
 .s-level[data-pressed] .s-chip:not([data-locked]){scale:${PRESS_SCALE}}
-.s-box{width:16px;height:16px;flex:none;margin-right:2px;border-radius:${BOX_RADIUS}px;color:var(--color-fg-inverse);background:var(--color-bg-subtle);box-shadow:inset 0 0 0 1px var(--color-border-strong);transition:background-color ${FAST}ms ${EASE},box-shadow ${FAST}ms ${EASE},scale ${QUICK}ms ${EASE}}
+.s-box{width:16px;height:16px;flex:none;margin-right:2px;border-radius:${BOX_RADIUS}px;color:var(--color-fg-inverse);background:var(--color-bg-subtle);box-shadow:inset 0 0 0 1px var(--color-border-control);transition:background-color ${FAST}ms ${EASE},box-shadow ${FAST}ms ${EASE},scale ${QUICK}ms ${EASE}}
 .s-box path{stroke-dasharray:1 2;stroke-dashoffset:1;transition:stroke-dashoffset ${FAST}ms ${FADE_OUT}}
 .s-rings[aria-checked="true"]>.s-box{background:var(--color-fg);box-shadow:inset 0 0 0 1px transparent}
 .s-rings[aria-checked="true"]>.s-box path{stroke-dashoffset:0;transition:stroke-dashoffset ${SLOW}ms ${EASE}}
@@ -41,7 +42,9 @@ const settingsCss = (): string => `
 .s-group{padding:0 10px 0 6px}
 .s-group[aria-checked="false"]>.k-label,.s-off{color:var(--color-fg-muted)}
 .s-off,.s-cmd-name{flex:none;white-space:pre;font-family:var(--font-mono);font-size:var(--text-12);font-weight:var(--font-weight-book);letter-spacing:var(--tracking-0)}
-.s-cmd-trail{gap:8px;color:var(--color-fg-subtle)}
+.s-cmd>.k-trail{gap:8px;color:var(--color-fg-subtle)}
+[data-corner^="top"] :is(.s-theme,.s-chip).k-tipped>.k-tip{top:calc(100% + ${TIP.gap}px);bottom:auto}
+[data-corner^="top"] :is(.s-theme,.s-chip).k-tipped>.k-tip::before{top:auto;bottom:100%}
 .s-top{height:${ROW}px;flex:none;display:flex}
 .ui .s-back{flex:1;height:${ROW}px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:${ROW_RADIUS}px;user-select:none}
 .s-back>.k-chev{color:var(--color-fg-muted)}
@@ -52,8 +55,7 @@ const settingsCss = (): string => `
   .k-row.s-level:hover{background:none}
   .s-level:hover .s-chip:not([data-locked]){background:var(--color-control-hover)}
   .s-level:hover .s-arrows{color:var(--color-fg)}
-  .s-rings[aria-checked="false"]:hover>.s-box{box-shadow:inset 0 0 0 1px var(--color-border-control)}
-  ${LIGHT} .s-nav:hover>.k-trail>*,${LIGHT} .s-cmd:hover>.s-cmd-trail{color:var(--color-fg-muted)}
+  ${LIGHT} .s-nav:hover>.k-trail>*,${LIGHT} .s-cmd:hover>.k-trail{color:var(--color-fg-muted)}
 }
 @media (prefers-reduced-motion:reduce){
   .s-level[data-pressed] .s-chip:not([data-locked]),.s-rings[data-pressed]>.s-box{scale:1}

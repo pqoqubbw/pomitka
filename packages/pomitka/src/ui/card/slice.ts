@@ -4,9 +4,11 @@ import { idOf } from "../../report/json";
 import type { Issue } from "../../types";
 import { isFine } from "../answered";
 import { sentence } from "../category";
+import { EDGE } from "../dock";
 import { MONO_STACK, SANS_STACK } from "../fonts";
 import type { CardAt, Ctx, Slice, SliceFactory } from "../shell/types";
 import { copyOf } from "./body";
+import { CARD_WIDTH } from "./css";
 import { specOf } from "./spec";
 import { tagParts } from "./tag";
 import { cardView } from "./view";
@@ -17,10 +19,10 @@ const SANS_FONT = `500 13px ${SANS_STACK}`;
 const HEAD = {
   gap: 8,
   host: 6,
+  inset: 32,
   pad: 10,
   spec: 19,
   tile: 20,
-  width: 288,
 };
 const WIDTH_CAP = 500;
 
@@ -94,6 +96,12 @@ const cardSlice: SliceFactory = (ctx: Ctx): Slice => {
     return list.find((issue) => issue.key === shown);
   };
 
+  const titleOf = (issue: Issue): string => {
+    const rule = instance.ruleOf(issue.rule);
+
+    return sentence(rule ? headlineOf(issue, rule) : issue.rule);
+  };
+
   const modelOf = (
     at: CardAt,
     issue: Issue,
@@ -105,7 +113,8 @@ const cardSlice: SliceFactory = (ctx: Ctx): Slice => {
     const spec = specOf(issue, rule);
     const host = hostOf();
     const budget =
-      HEAD.width -
+      Math.min(CARD_WIDTH, innerWidth - EDGE * 2) -
+      HEAD.inset -
       HEAD.tile -
       HEAD.gap -
       HEAD.pad -
@@ -127,7 +136,7 @@ const cardSlice: SliceFactory = (ctx: Ctx): Slice => {
       tag: tagParts(at.el, data.componentOf(at.el), budget, (text) =>
         measure(MONO_FONT, text)
       ),
-      title: sentence(rule ? headlineOf(issue, rule) : issue.rule),
+      title: titleOf(issue),
     };
   };
 
@@ -155,7 +164,7 @@ const cardSlice: SliceFactory = (ctx: Ctx): Slice => {
       at.from === "canvas" && order.length > 1
         ? { index: order.indexOf(issue.key), total: order.length }
         : null;
-    const copied = ctx.copied("card");
+    const copied = ctx.copied(`card:${issue.key}`);
     const sig = [
       data.version,
       data.elementId(at.el),
@@ -176,8 +185,23 @@ const cardSlice: SliceFactory = (ctx: Ctx): Slice => {
     }
 
     const index = order.indexOf(shown ?? "");
+    const next = (index + by + order.length) % order.length;
+    const at = ctx.card();
 
-    shown = order[(index + by + order.length) % order.length] ?? shown;
+    shown = order[next] ?? shown;
+
+    const issue =
+      at === null
+        ? undefined
+        : ctx
+            .data()
+            .byElement(at.el)
+            .find((item) => item.key === shown);
+
+    if (issue !== undefined) {
+      ctx.announce(`${titleOf(issue)}, ${next + 1} of ${order.length}`);
+    }
+
     ctx.schedule();
   };
 
@@ -202,7 +226,7 @@ const cardSlice: SliceFactory = (ctx: Ctx): Slice => {
     actions: {
       copy: () => {
         if (current !== null) {
-          ctx.copy(instance.markdown([current]), "card");
+          ctx.copy(instance.markdown([current]), `card:${current.key}`);
         }
       },
       ignore: () => {

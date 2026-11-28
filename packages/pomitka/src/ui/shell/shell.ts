@@ -1,21 +1,20 @@
 import { DOC } from "../../core/doc";
 import type { Instance } from "../../instance";
-import { RING_OFF } from "../chips/ring";
-import { CARD_GAP, EDGE, cardLeft, cardMax } from "../dock";
+import { EDGE, cardLeft, cardMax, cardTop, clampCard } from "../dock";
 import { h, isPage } from "../dom";
 import { createFindings } from "../findings";
 import type { Findings } from "../findings";
 import { placeTip } from "../kit/tooltip";
 import { BADGE_EDGE, COPIED } from "../metrics";
 import { playSwap, snapshotOf } from "../swap";
-import type { Snapshot, SwapParts } from "../swap";
+import type { Snapshot } from "../swap";
 import { copyThen } from "./clipboard";
-import { focusFirstIn, focusKeyIn, focusedIn } from "./focus";
+import { byKeyIn, focusFirstIn, focusKeyIn, focusedIn } from "./focus";
+import { createHeight } from "./height";
 import { FOCUSABLE, actionKey, createKeys, moveFocus } from "./keys";
 import { drop, keyOf } from "./presence";
 import { press } from "./press";
 import { createRegions } from "./region";
-import { createHeight } from "./scrollbox";
 import type {
   CardAt,
   CardOpen,
@@ -41,6 +40,7 @@ type ShellOptions = {
 };
 
 type Shell = {
+  readonly invalidate: () => void;
   readonly render: () => void;
   readonly reflow: () => void;
   readonly openCard: (el: Element, options?: CardOpen) => void;
@@ -50,13 +50,6 @@ type Shell = {
 
 const SCOPE = "[data-scope]";
 const PRESSABLE = "[data-press]";
-const CARD_SWAP: SwapParts = {
-  copy: null,
-  floor: null,
-  parts: ":scope > :not(.swap-copy, .swap-veil)",
-  scroll: null,
-  skip: null,
-};
 
 const sameView = (a: View, b: View): boolean =>
   a.theme === b.theme &&
@@ -78,6 +71,23 @@ const ownerOf = (node: Element | null): string => {
   return (act ?? key ?? "").split(":")[0] ?? "";
 };
 
+const nearOf = (node: Element | null): readonly string[] => {
+  const scope = node?.closest(SCOPE);
+
+  if (!node || !scope) {
+    return [];
+  }
+
+  const keys = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].flatMap(
+    (item) => (item === node ? [""] : [keyOf(item) ?? ""])
+  );
+  const at = keys.indexOf("");
+
+  return [keys[at + 1], keys[at - 1]].filter(
+    (key): key is string => key !== undefined && key !== ""
+  );
+};
+
 const overlaps = (a: DOMRect, b: DOMRect): boolean =>
   a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top;
 
@@ -95,6 +105,7 @@ const createShell = (options: ShellOptions): Shell => {
   let cardReturn: string | null = null;
   let data: Findings | null = null;
   let stale = true;
+  let panelLast = false;
   let keyed = false;
   let force = false;
   let frame = 0;
@@ -133,6 +144,19 @@ const createShell = (options: ShellOptions): Shell => {
   const focused = (): Element | null => focusedIn([cardHost, root]);
 
   const focusKey = (key: string | null): boolean => focusKeyIn(roots, key);
+
+  const pageFocused = (): boolean => {
+    const active = DOC.activeElement(document);
+    const top = root.getRootNode();
+
+    return (
+      active !== null &&
+      focused() === null &&
+      active !== DOC.body(document) &&
+      active !== DOC.documentElement(document) &&
+      !(top instanceof ShadowRoot && active === top.host)
+    );
+  };
 
   const schedule = (): void => {
     if (frame === 0 && !destroyed) {
@@ -173,6 +197,37 @@ const createShell = (options: ShellOptions): Shell => {
     schedule();
   };
 
+  const placeCard = (el: Element): void => {
+    const card = slots.card.firstElementChild;
+
+    if (!(card instanceof HTMLElement)) {
+      return;
+    }
+
+    if (isPage(el)) {
+      const left = view.corner.endsWith("left")
+        ? layer.clientWidth - BADGE_EDGE - card.offsetWidth
+        : Math.min(BADGE_EDGE, (innerWidth - card.offsetWidth) / 2);
+
+      card.style.left = `${options.snap(left)}px`;
+      card.style.top = `${options.snap(BADGE_EDGE)}px`;
+      clampCard(card, innerHeight - BADGE_EDGE * 2);
+
+      return;
+    }
+
+    const box = options.boxOf(el);
+
+    if (!box || card.dataset.swapping !== undefined) {
+      return;
+    }
+
+    const { above, height } = cardMax(card, box);
+
+    card.style.left = `${options.snap(cardLeft(box, card.offsetWidth))}px`;
+    card.style.top = `${options.snap(Math.max(EDGE, cardTop(box, above, height)))}px`;
+  };
+
   const setView = (patch: Partial<View>): void => {
     const next = { ...view, ...patch };
 
@@ -195,6 +250,14 @@ const createShell = (options: ShellOptions): Shell => {
     for (const node of roots) {
       node.dataset.theme = view.theme;
       node.dataset.corner = view.corner;
+    }
+
+    if (
+      view.corner !== previous.corner &&
+      view.card !== null &&
+      isPage(view.card)
+    ) {
+      placeCard(view.card);
     }
 
     options.onView(view, previous);
@@ -227,36 +290,6 @@ const createShell = (options: ShellOptions): Shell => {
     slots,
   });
 
-  const placeCard = (el: Element): void => {
-    const card = slots.card.firstElementChild;
-
-    if (!(card instanceof HTMLElement)) {
-      return;
-    }
-
-    if (isPage(el)) {
-      card.style.left = `${options.snap(BADGE_EDGE)}px`;
-      card.style.top = `${options.snap(BADGE_EDGE)}px`;
-      card.style.setProperty("--card-max", `${innerHeight - BADGE_EDGE * 2}px`);
-
-      return;
-    }
-
-    const box = options.boxOf(el);
-
-    if (!box || card.dataset.swapping !== undefined) {
-      return;
-    }
-
-    const { above, height } = cardMax(card, box);
-    const top = above
-      ? box.top - RING_OFF - CARD_GAP - height
-      : box.bottom + RING_OFF + CARD_GAP;
-
-    card.style.left = `${options.snap(cardLeft(box, card.offsetWidth))}px`;
-    card.style.top = `${options.snap(Math.max(EDGE, top))}px`;
-  };
-
   const showCard = (el: Element | null): void => {
     if (el === null) {
       if (cardExits.firstElementChild === null) {
@@ -283,6 +316,8 @@ const createShell = (options: ShellOptions): Shell => {
 
     options.dock(null, null);
     cardHost.classList.remove("docked");
+    cardHost.style.removeProperty("transform");
+    delete cardHost.dataset.above;
     layer.append(cardHost);
     placeCard(el);
   };
@@ -292,6 +327,15 @@ const createShell = (options: ShellOptions): Shell => {
     sig: string,
     build: () => readonly (HTMLElement | null)[]
   ): boolean => {
+    if (
+      slot === "card" &&
+      view.card !== null &&
+      slots.card.firstElementChild instanceof HTMLElement &&
+      slots.card.firstElementChild.dataset.swapping !== undefined
+    ) {
+      return false;
+    }
+
     const changed = paintRegion(slot, sig, build);
 
     if (changed && slot === "card") {
@@ -329,6 +373,8 @@ const createShell = (options: ShellOptions): Shell => {
 
     cardReturn = cardHost.contains(from) ? cardReturn : keyOf(from);
 
+    panelLast = false;
+
     cardAt = {
       el,
       from: at.from ?? "canvas",
@@ -345,7 +391,11 @@ const createShell = (options: ShellOptions): Shell => {
     schedule();
   };
 
-  const setOpen = (next: PanelId, from: HTMLElement | null = null): void => {
+  const setOpen = (
+    next: PanelId,
+    from: HTMLElement | null = null,
+    restore = true
+  ): void => {
     if (next === open) {
       return;
     }
@@ -358,10 +408,11 @@ const createShell = (options: ShellOptions): Shell => {
     if (next === "none") {
       setView({ halo: [], picked: view.card });
 
-      if (wasInside || keys.recent()) {
+      if (restore && (wasInside || (keys.recent() && !pageFocused()))) {
         focusSoon(returnTo ?? "");
       }
     } else {
+      panelLast = true;
       returnTo = keyOf(from) ?? keyOf(now) ?? returnTo;
 
       if (keys.recent()) {
@@ -425,13 +476,11 @@ const createShell = (options: ShellOptions): Shell => {
 
   const ctx: Ctx = {
     announce,
-    boxOf: options.boxOf,
     card: () => (view.card === null ? null : cardAt),
     closeCard,
     copied: (id) => (copiedUntil.get(id) ?? 0) > performance.now(),
     copy,
     data: current,
-    focusFirst,
     focusSoon,
     hide: () => {
       options.onHide();
@@ -446,16 +495,18 @@ const createShell = (options: ShellOptions): Shell => {
         ? slots.panel.firstElementChild
         : null,
     region,
+    retarget: (key) => {
+      if (view.card !== null && cardReturn !== null) {
+        cardReturn = key;
+      }
+    },
     reveal,
     schedule,
     setOpen,
     setView,
-    snap: options.snap,
     still,
     swapNext: () => {
-      swap = keys.recent()
-        ? null
-        : snapshotOf(slots.card.firstElementChild, CARD_SWAP);
+      swap = keys.recent() ? null : snapshotOf(slots.card.firstElementChild);
     },
     view: () => view,
   };
@@ -482,7 +533,11 @@ const createShell = (options: ShellOptions): Shell => {
       return;
     }
 
-    setOpen("none");
+    if (panelLast) {
+      closeCard();
+    } else {
+      setOpen("none");
+    }
   };
 
   const swapIn = (): void => {
@@ -501,15 +556,40 @@ const createShell = (options: ShellOptions): Shell => {
 
   const height = createHeight();
 
+  const holdFocus = (): (() => void) => {
+    const was = focused();
+    const key = keyOf(was);
+    const near = nearOf(was);
+    const inCard = cardHost.contains(was);
+
+    return () => {
+      if (
+        key === null ||
+        keyOf(focused()) === key ||
+        focusKey(key) ||
+        focused() !== null ||
+        near.some((item) => focusKey(item))
+      ) {
+        return;
+      }
+
+      if (inCard && view.card !== null) {
+        focusFirstIn(slots.card);
+      } else if (open !== "none") {
+        focusFirstIn(slots.panel);
+      }
+    };
+  };
+
   const paint = (): void => {
     keyed = keys.recent();
 
     if (view.picked !== null && !view.picked.isConnected) {
-      cardAt = null;
-      setView({ card: null, halo: [], picked: null });
+      closeCard();
+      setView({ halo: [], picked: null });
     }
 
-    const key = keyOf(focused());
+    const refocus = holdFocus();
     const findings = current();
 
     if (view.card !== null && findings.byElement(view.card).length === 0) {
@@ -539,13 +619,13 @@ const createShell = (options: ShellOptions): Shell => {
     keyed = false;
     keys.clear();
 
-    if (pendingFocus !== null) {
+    if (pendingFocus === null) {
+      refocus();
+    } else {
       const run = pendingFocus;
 
       pendingFocus = null;
       run();
-    } else if (key !== null && keyOf(focused()) !== key) {
-      focusKey(key);
     }
   };
 
@@ -624,7 +704,20 @@ const createShell = (options: ShellOptions): Shell => {
   };
 
   const onFocus = (event: FocusEvent): void => {
-    const node = fromCard(event) ? null : actOf(event.target);
+    if (fromCard(event)) {
+      return;
+    }
+
+    const tipped =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>(".k-tipped")
+        : null;
+
+    if (tipped) {
+      placeTip(tipped);
+    }
+
+    const node = actOf(event.target);
 
     if (node) {
       byId.get(ownerOf(node))?.focus?.(node);
@@ -654,9 +747,28 @@ const createShell = (options: ShellOptions): Shell => {
       return focusFirstIn(slots.card);
     }
 
-    const first = slots.card.querySelector(FOCUSABLE);
+    const items = [...slots.card.querySelectorAll<HTMLElement>(FOCUSABLE)];
 
-    return back && first !== null && first === now && focusKey(cardReturn);
+    if (back) {
+      return items[0] === now && focusKey(cardReturn);
+    }
+
+    if (now === null || items.at(-1) !== now) {
+      return false;
+    }
+
+    const row = byKeyIn([slots.panel], cardReturn);
+
+    if (row === null) {
+      return focusKey(returnTo);
+    }
+
+    const order = [...slots.panel.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    const after = order[order.indexOf(row) + 1];
+
+    after?.focus({ preventScroll: true });
+
+    return after !== undefined;
   };
 
   const onKey = (event: KeyboardEvent): void => {
@@ -719,7 +831,7 @@ const createShell = (options: ShellOptions): Shell => {
     keys.clear();
 
     if (!inside(event)) {
-      setOpen("none");
+      setOpen("none", null, false);
     }
   };
 
@@ -765,8 +877,12 @@ const createShell = (options: ShellOptions): Shell => {
 
   paint();
 
-  const render = (): void => {
+  const invalidate = (): void => {
     stale = true;
+    schedule();
+  };
+
+  const render = (): void => {
     schedule();
   };
 
@@ -778,7 +894,7 @@ const createShell = (options: ShellOptions): Shell => {
     render();
   };
 
-  return { closeCard, destroy, openCard, reflow, render };
+  return { closeCard, destroy, invalidate, openCard, reflow, render };
 };
 
 export type { Shell, ShellOptions };

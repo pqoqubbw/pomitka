@@ -166,7 +166,5 @@ const wcagIdOf = (rule: Rule | undefined): WcagGroup => {
 const groupIdOf = (rule: Rule | undefined): GroupId =>
   improveCategoryOf(rule?.meta.family ?? "") ?? wcagIdOf(rule);
 
-const groupOf = (rule: Rule | undefined): Group => GROUP[groupIdOf(rule)];
-
-export type { Group, GroupId, WcagGroup };
-export { GROUP, GROUPS, IMPROVE_GROUPS, WCAG_GROUPS, groupIdOf, groupOf };
+export type { GroupId };
+export { GROUP, GROUPS, IMPROVE_GROUPS, WCAG_GROUPS, groupIdOf };

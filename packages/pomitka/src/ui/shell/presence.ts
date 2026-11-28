@@ -25,7 +25,6 @@ const drop = (node: HTMLElement): void => {
 
   node.remove();
   node.inert = false;
-  node.classList.remove("leaving");
 };
 
 const poseOf = (node: Element): Pose => {
@@ -52,7 +51,6 @@ const revive = (node: HTMLElement): Pose | null => {
   }
 
   node.inert = false;
-  node.classList.remove("leaving");
 
   return pose;
 };
@@ -97,18 +95,6 @@ const enter = (node: HTMLElement, from: Pose | null): void => {
   );
 };
 
-const freeze = (node: Element): void => {
-  for (const animation of node.getAnimations()) {
-    try {
-      animation.commitStyles();
-    } catch {
-      node.removeAttribute("style");
-    }
-
-    animation.cancel();
-  }
-};
-
 const leave = (
   node: HTMLElement,
   into: HTMLElement,
@@ -130,7 +116,6 @@ const leave = (
   }
 
   node.inert = true;
-  node.classList.add("leaving");
   LEAVING.set(node, null);
   into.append(node);
 
@@ -171,4 +156,4 @@ const twinOf = (
       );
 
 export type { Pose };
-export { drop, enter, freeze, keyOf, leave, reviveAll, twinOf };
+export { drop, enter, keyOf, leave, reviveAll, twinOf };

@@ -66,11 +66,11 @@ const mountCard = async (
     },
   });
   const unsubscribe = instance.subscribe(() => {
-    shell.render();
+    shell.invalidate();
   });
 
   await instance.settled();
-  shell.render();
+  shell.invalidate();
   await frames();
 
   if (ctx === null) {

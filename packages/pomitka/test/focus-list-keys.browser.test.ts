@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { byKey, mountList, texts } from "./list-kit";
+import { idOf } from "../src/report/json";
+import { byKey, ignore, mountList, texts } from "./list-kit";
 import type { ListMount } from "./list-kit";
 import { frames } from "./ui-kit";
 
@@ -30,6 +31,21 @@ const active = (ui: ListMount): string | undefined =>
 const press = async (key: string): Promise<void> => {
   await userEvent.keyboard(key);
   await frames();
+};
+
+const settle = async (ui: ListMount): Promise<void> => {
+  await ui.instance.settled();
+  await frames();
+};
+
+const openRow = async (ui: ListMount, tab: string, row: string) => {
+  byKey(ui.shadow, "badge:open").focus();
+  await press("{Enter}");
+  byKey(ui.shadow, `list:tab:${tab}`).focus();
+  await press("{Enter}");
+  byKey(ui.shadow, `list:row:${row}`).focus();
+  await press("{Enter}");
+  await press("{Tab}");
 };
 
 describe("findings list keyboard", () => {
@@ -125,5 +141,102 @@ describe("findings list keyboard", () => {
       "none",
       "badge:open",
     ]);
+  });
+
+  it("moves focus to the next row when the focused row's findings go away", async () => {
+    const ui = await mountList(
+      '<main><button type="button" data-f="a"></button><button type="button" data-f="b"></button><button type="button" data-f="b"></button></main>',
+      [
+        ["a", "certain"],
+        ["b", "certain"],
+      ]
+    );
+
+    mounted.push(ui);
+    byKey(ui.shadow, "badge:open").focus();
+    await press("{Enter}");
+    byKey(ui.shadow, "list:row:certain:b").focus();
+
+    for (const el of document.querySelectorAll("[data-f=b]")) {
+      el.remove();
+    }
+
+    await settle(ui);
+
+    expect([ui.ctx.open(), active(ui)]).toStrictEqual([
+      "list",
+      "list:row:certain:a",
+    ]);
+  });
+
+  it("returns from the card to the ignored row after Ignore", async () => {
+    const ui = await mount();
+    const [el] = document.querySelectorAll("[data-f=r]");
+
+    await openRow(ui, "review", "review:r");
+
+    const inCard = active(ui);
+
+    if (el) {
+      ignore(ui.instance, el, "r");
+    }
+
+    await settle(ui);
+    await press("{Escape}");
+
+    expect([inCard, ui.ctx.view().card, active(ui)]).toStrictEqual([
+      "card:copy",
+      null,
+      "list:row:review:r:ignored",
+    ]);
+  });
+
+  it("returns from the card to the open row after Restore", async () => {
+    const ui = await mount();
+    const [el] = document.querySelectorAll("[data-f=r]");
+
+    const id = (): string | undefined => {
+      const issue = ui.instance.issues().find((item) => item.el === el);
+
+      return issue === undefined ? undefined : idOf(issue);
+    };
+
+    if (el) {
+      ignore(ui.instance, el, "r");
+    }
+
+    await settle(ui);
+    await openRow(ui, "review", "review:r:ignored");
+
+    const inCard = active(ui);
+
+    ui.instance.answer(id() ?? "", null);
+    await settle(ui);
+    await press("{Shift>}{Tab}{/Shift}");
+
+    const back = active(ui);
+
+    await press("{Tab}");
+    await press("{Escape}");
+
+    expect([inCard, back, ui.ctx.view().card, active(ui)]).toStrictEqual([
+      "card:copy",
+      "list:row:review:r",
+      null,
+      "list:row:review:r",
+    ]);
+  });
+
+  it("announces the rule when Enter opens its card", async () => {
+    const ui = await mount();
+
+    byKey(ui.shadow, "badge:open").focus();
+    await press("{Enter}");
+    await press("{ArrowDown}");
+    await press("{Enter}");
+
+    expect(ui.shadow.querySelector('[role="status"]')?.textContent).toBe(
+      "Rule a, 1 of 2"
+    );
   });
 });

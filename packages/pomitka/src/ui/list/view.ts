@@ -3,7 +3,7 @@ import type { GroupId } from "../groups";
 import { chevronOf } from "../kit/chevron";
 import { copyButton } from "../kit/copy";
 import { countOf } from "../kit/count";
-import { rowOf, sepOf } from "../kit/row";
+import { labelOf, rowOf, sepOf } from "../kit/row";
 import { tileOf } from "../kit/tile";
 import { TIER } from "../tiers";
 import type { TierId } from "../tiers";
@@ -86,7 +86,7 @@ const rowView = (row: RowModel): HTMLElement =>
         "data-row": row.key,
       },
       tileOf(row.group, row.ignored),
-      h("span", { class: "k-label l-title" }, row.title),
+      labelOf(row.title),
       h(
         "span",
         { class: "l-end" },

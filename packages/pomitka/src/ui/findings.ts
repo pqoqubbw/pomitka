@@ -29,9 +29,8 @@ type TierRows = {
 
 type Findings = {
   readonly version: number;
-  readonly visible: readonly Issue[];
-  readonly byKey: ReadonlyMap<string, Issue>;
   readonly row: (key: string) => RuleRow | undefined;
+  readonly twin: (key: string) => RuleRow | undefined;
   readonly byElement: (el: Element) => readonly Issue[];
   readonly tiers: Readonly<Record<TierId, TierRows>>;
   readonly shown: readonly TierId[];
@@ -57,9 +56,15 @@ type Draft = {
 };
 
 const NONE: readonly Issue[] = [];
+const IGNORED_SUFFIX = ":ignored";
 
 const rowKey = (tier: TierId, rule: string, ignored: boolean): string =>
-  `${tier}:${rule}${ignored ? ":ignored" : ""}`;
+  `${tier}:${rule}${ignored ? IGNORED_SUFFIX : ""}`;
+
+const twinKey = (key: string): string =>
+  key.endsWith(IGNORED_SUFFIX)
+    ? key.slice(0, -IGNORED_SUFFIX.length)
+    : `${key}${IGNORED_SUFFIX}`;
 
 const byOpenRank = (a: Issue, b: Issue): number =>
   Number(isFine(a)) - Number(isFine(b)) ||
@@ -125,14 +130,15 @@ const createFindings = (instance: Instance): FindingsSource => {
   };
 
   const build = (off: ReadonlySet<GroupId>): Findings => {
-    const visible = instance
-      .issues()
-      .filter((issue) => !off.has(groupOf(issue.rule)))
-      .map(shownOf);
     const drafts = new Map<string, Draft>();
     const own = new Map<Element, Issue[]>();
 
-    for (const issue of visible) {
+    for (const raw of instance.issues()) {
+      if (off.has(groupOf(raw.rule))) {
+        continue;
+      }
+
+      const issue = shownOf(raw);
       const ignored = isFine(issue);
       const key = rowKey(issue.tier, issue.rule, ignored);
       let draft = drafts.get(key);
@@ -215,7 +221,6 @@ const createFindings = (instance: Instance): FindingsSource => {
     return {
       allOff: off.size >= GROUPS.length,
       byElement: (el) => own.get(el) ?? NONE,
-      byKey: new Map(visible.map((issue) => [issue.key, issue])),
       componentOf,
       elementId,
       groupOf,
@@ -224,8 +229,8 @@ const createFindings = (instance: Instance): FindingsSource => {
         (tier) => tiers[tier].open.length + tiers[tier].ignored.length > 0
       ),
       tiers,
+      twin: (key) => rows.get(twinKey(key)),
       version,
-      visible,
       worst: TIERS.find((tier) => tiers[tier].count > 0) ?? null,
     };
   };
@@ -233,5 +238,5 @@ const createFindings = (instance: Instance): FindingsSource => {
   return { build };
 };
 
-export type { Findings, FindingsSource, RuleRow, TierRows };
+export type { Findings, RuleRow };
 export { createFindings, keepOrder, rowOrder };

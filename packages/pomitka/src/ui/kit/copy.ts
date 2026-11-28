@@ -3,7 +3,7 @@ import type { Attrs } from "../dom";
 import { glyphOf } from "../glyph";
 import { ICON_CHECK, ICON_COPY } from "../icon-data";
 import type { Glyph } from "../icon-data";
-import { classOf } from "./row";
+import { classOf, labelOf } from "./row";
 
 const CHECK_SIZE = 12;
 
@@ -28,7 +28,7 @@ const copyButton = (
     "button",
     { type: "button", ...attrs, class: classOf("k-copy-row", attrs.class) },
     h("span", { class: "k-copy-slot" }, copyMark(copied)),
-    h("span", { class: "k-label" }, label)
+    labelOf(label)
   );
 
 export { copyButton, copyMark };

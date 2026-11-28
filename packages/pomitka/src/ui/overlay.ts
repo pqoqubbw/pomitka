@@ -3,6 +3,7 @@ import { tagOf } from "../core/dom";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
 import {
+  CHIP_CLEAR,
   CHIP_GAP,
   CHIP_H,
   CHIP_REACH,
@@ -18,19 +19,18 @@ import {
   HALO_OUT,
   HALO_W,
   RING_OFF,
-  RING_OUT,
   RING_W,
   TONES,
   haloColor,
   ringColor,
 } from "./chips/ring";
 import type { Tone } from "./chips/ring";
-import { CARD_GAP, cardLeft, cardMax } from "./dock";
+import { cardLeft, cardMax, cardTop } from "./dock";
 import { sealed } from "./dom";
 import type { GroupId } from "./groups";
 import { EASE, FAST } from "./metrics";
 import { REPLAY_BLOCK } from "./replay";
-import { wideCanvas } from "./tokens";
+import { watchGamut, wideCanvas } from "./tokens";
 import type { Theme } from "./tokens";
 
 type ChipBox = {
@@ -213,8 +213,10 @@ type Paint = {
   look: Look;
   wide: boolean;
   forced: boolean;
+  ink: string;
+  paper: string;
   stamps: ChipStamps;
-  widthOf: (font: string, spacing: string, text: string) => number;
+  widthOf: (font: string, text: string) => number;
 };
 
 type Cell = { entries: Entry[]; boxes: Box[] };
@@ -231,6 +233,7 @@ type TimelineCtor = new (options: {
 const PICK_SLOP = 3;
 const CROSS_CAP = 400;
 const BAND = 2;
+const BAND_MIN = 1.5;
 const MAX_PIXELS = 12_000_000;
 const SCROLL_IDLE = 140;
 const STICKY_PAD = 40;
@@ -284,12 +287,14 @@ const makeSurface = (canvas: HTMLCanvasElement, wide: boolean): Surface => ({
   width: 0,
 });
 
-const ratioFor = (w: number, h: number) =>
-  Math.min(
-    devicePixelRatio || 1,
-    2,
-    Math.sqrt(MAX_PIXELS / Math.max(1, w * h))
-  );
+const deviceRatio = () => Math.min(devicePixelRatio || 1, 2);
+
+const ratioFor = (w: number, h: number) => {
+  const device = deviceRatio();
+  const most = Math.sqrt(MAX_PIXELS / Math.max(1, w * h));
+
+  return most < device ? Math.max(1, Math.floor(most * 4) / 4) : device;
+};
 
 const sizeSurface = (s: Surface, w: number, h: number) => {
   const ratio = ratioFor(w, h);
@@ -616,6 +621,19 @@ const clipCss = (kind: Kind) => {
   return "position:absolute;left:0;top:0;";
 };
 
+const canvasCss = (kind: Kind) =>
+  kind === "scroller"
+    ? "position:absolute;left:0;top:0;"
+    : "position:absolute;left:0;top:0;will-change:transform;";
+
+const floorOf = (plan: Plan) => {
+  if (plan.sticky) {
+    return Math.max(0, -plan.sticky.pin);
+  }
+
+  return plan.layer.whole ? Math.max(0, -plan.layer.bandTop) : 0;
+};
+
 const unclipped = (css: string): string =>
   css.replace(/overflow:\s*hidden;?/u, "overflow: visible;");
 
@@ -802,12 +820,11 @@ const toneOf = (ring: Ring): Tone =>
 
 const outerOf = (s: Surface, ring: Ring): Box => {
   const half = lineOf(s, RING_W) / 2;
-  const grow = ring.hover ? HALO_OUT - RING_OUT : 0;
   const { box } = ring;
-  const x = snapLine(s, box.x - RING_OFF, RING_W) - half - grow;
-  const y = snapLine(s, box.y - RING_OFF, RING_W) - half - grow;
-  const right = snapLine(s, box.x + box.w + RING_OFF, RING_W) + half + grow;
-  const bottom = snapLine(s, box.y + box.h + RING_OFF, RING_W) + half + grow;
+  const x = snapLine(s, box.x - RING_OFF, RING_W) - half;
+  const y = snapLine(s, box.y - RING_OFF, RING_W) - half;
+  const right = snapLine(s, box.x + box.w + RING_OFF, RING_W) + half;
+  const bottom = snapLine(s, box.y + box.h + RING_OFF, RING_W) + half;
 
   return { h: bottom - y, w: right - x, x, y };
 };
@@ -903,25 +920,35 @@ const cellsOf = (b: Box): number[] => {
   return keys;
 };
 
-const crosses = (s: Surface, b: Box, ring: Ring, others: readonly Ring[]) => {
-  for (const other of others) {
-    if (other === ring) {
+const nearBox = (b: Box, o: Box, by: number) =>
+  b.x < o.x + o.w + by &&
+  b.x + b.w > o.x - by &&
+  b.y < o.y + o.h + by &&
+  b.y + b.h > o.y - by;
+
+const within = (b: Box, o: Box, by: number) =>
+  b.x >= o.x + by &&
+  b.y >= o.y + by &&
+  b.x + b.w <= o.x + o.w - by &&
+  b.y + b.h <= o.y + o.h - by;
+
+const crosses = (
+  s: Surface,
+  b: Box,
+  ring: Ring,
+  others: readonly Ring[],
+  outers: readonly Box[]
+) => {
+  for (let i = 0; i < others.length; i += 1) {
+    const o = required(outers[i]);
+
+    if (others[i] === ring || !nearBox(b, o, CHIP_CLEAR)) {
       continue;
     }
 
-    const o = outerOf(s, other);
-
     if (
-      b.x < o.x + o.w &&
-      b.x + b.w > o.x &&
-      b.y < o.y + o.h &&
-      b.y + b.h > o.y &&
-      !(
-        o.x <= ring.box.x &&
-        o.y <= ring.box.y &&
-        o.x + o.w >= ring.box.x + ring.box.w &&
-        o.y + o.h >= ring.box.y + ring.box.h
-      )
+      !within(ring.box, o, 0) ||
+      !within(b, o, lineOf(s, RING_W) + CHIP_CLEAR)
     ) {
       return true;
     }
@@ -930,17 +957,24 @@ const crosses = (s: Surface, b: Box, ring: Ring, others: readonly Ring[]) => {
   return false;
 };
 
+const systemColor = (s: Surface, keyword: string) => {
+  s.ctx.fillStyle = keyword;
+
+  return s.ctx.fillStyle;
+};
+
 const placeChip = (
   s: Surface,
   ring: Ring,
   w: number,
   taken: Set<number> | null,
-  others: readonly Ring[]
+  others: readonly Ring[],
+  outers: readonly Box[]
 ): Box | null => {
   for (const spot of spotsFor(s, outerOf(s, ring), w)) {
     const box = { h: CHIP_H, w, x: spot.x, y: spot.y };
 
-    if (!fits(s, box)) {
+    if (!fits(s, box) || crosses(s, box, ring, others, outers)) {
       continue;
     }
 
@@ -950,7 +984,7 @@ const placeChip = (
 
     const keys = cellsOf(box);
 
-    if (keys.some((key) => taken.has(key)) || crosses(s, box, ring, others)) {
+    if (keys.some((key) => taken.has(key))) {
       continue;
     }
 
@@ -975,6 +1009,8 @@ const paintChip = (
     {
       dpr: s.dpr,
       forced: paint.forced,
+      ink: paint.ink,
+      paper: paint.paper,
       theme: paint.look.theme,
       wide: paint.wide,
     },
@@ -1151,7 +1187,9 @@ const createOverlay = (
           : `display:block;position:absolute;left:0;top:0;width:0;height:0;margin:0;padding:0;border:0;overflow:visible;pointer-events:none;z-index:${z};`
       );
 
-      const inner = div("position:absolute;left:0;top:0;");
+      const inner = div(
+        fixed ? "position:absolute;inset:0;" : "position:absolute;left:0;top:0;"
+      );
 
       const own = el.attachShadow({ mode: shadow.mode });
 
@@ -1176,7 +1214,7 @@ const createOverlay = (
     }
   };
 
-  const wide = wideCanvas();
+  let wide = wideCanvas();
   const forced = matchMedia("(forced-colors: active)");
   const meter = required(
     DOC.createElement(document, "canvas").getContext("2d")
@@ -1185,7 +1223,7 @@ const createOverlay = (
 
   meter.textRendering = "geometricPrecision";
 
-  const widthOf = (font: string, spacing: string, text: string) => {
+  const widthOf = (font: string, text: string) => {
     const key = `${font}\u0000${text}`;
     let w = widths.get(key);
 
@@ -1195,7 +1233,6 @@ const createOverlay = (
       }
 
       meter.font = font;
-      meter.letterSpacing = spacing;
       w = meter.measureText(text).width;
       widths.set(key, w);
     }
@@ -1205,13 +1242,19 @@ const createOverlay = (
 
   const stamps = createChipStamps();
 
-  const paintState = (): Paint => ({
-    forced: forced.matches,
-    look,
-    stamps,
-    wide,
-    widthOf,
-  });
+  const paintState = (s: Surface): Paint => {
+    const on = forced.matches;
+
+    return {
+      forced: on,
+      ink: on ? systemColor(s, "CanvasText") : "",
+      look,
+      paper: on ? systemColor(s, "Canvas") : "",
+      stamps,
+      wide,
+      widthOf,
+    };
+  };
 
   const scrollWith = (source: Element, layer: Layer) => {
     const Timeline = timelineCtor();
@@ -1269,10 +1312,7 @@ const createOverlay = (
     clip.append(content);
     const canvas = DOC.createElement(document, "canvas");
 
-    canvas.style.cssText =
-      kind === "scroller"
-        ? "position:absolute;left:0;top:0;"
-        : "position:absolute;left:0;top:0;will-change:transform;";
+    canvas.style.cssText = canvasCss(kind);
 
     const layer: Layer = {
       animations: [],
@@ -1753,7 +1793,15 @@ const createOverlay = (
   const bandFor = (layer: Layer) => {
     if (isPageKind(layer.kind)) {
       const total = docHeight;
-      const height = Math.min(total, innerHeight * BAND);
+      const ratio = deviceRatio();
+      const height = Math.min(
+        total,
+        innerHeight * BAND,
+        Math.max(
+          innerHeight * BAND_MIN,
+          MAX_PIXELS / (Math.max(1, innerWidth) * ratio * ratio)
+        )
+      );
       const top = Math.round(
         Math.min(
           Math.max(0, total - height),
@@ -2112,7 +2160,7 @@ const createOverlay = (
   };
 
   const paint = (s: Surface, rings: Ring[]) => {
-    const state = paintState();
+    const state = paintState(s);
 
     if (!state.look.rings) {
       return;
@@ -2123,7 +2171,8 @@ const createOverlay = (
 
     const taken = new Set<number>();
     const loose: [Ring, ChipLayout][] = [];
-    const near = rings.length <= CROSS_CAP ? rings : [];
+    const others = rings.length <= CROSS_CAP ? rings : [];
+    const outers = others.map((ring) => outerOf(s, ring));
 
     for (const tone of PLACE_ORDER) {
       for (const ring of rings) {
@@ -2132,7 +2181,8 @@ const createOverlay = (
         }
 
         const layout = layoutChip(ring.chips, widthOf);
-        const box = layout && placeChip(s, ring, layout.w, taken, near);
+        const box =
+          layout && placeChip(s, ring, layout.w, taken, others, outers);
 
         if (box) {
           paintChip(s, ring, required(layout), box, state);
@@ -2144,7 +2194,7 @@ const createOverlay = (
 
     for (const [ring, layout] of loose) {
       const solo = soloOf(layout);
-      const box = solo && placeChip(s, ring, solo.w, null, near);
+      const box = solo && placeChip(s, ring, solo.w, null, others, outers);
 
       if (box) {
         paintChip(s, ring, required(solo), box, state);
@@ -2313,7 +2363,7 @@ const createOverlay = (
       return;
     }
 
-    const { node } = docked;
+    const { el, node } = docked;
     const { host } = rootLayer(layer);
 
     if (host && host.shadow.adoptedStyleSheets.length === 0) {
@@ -2328,9 +2378,24 @@ const createOverlay = (
 
     const r = e.el.getBoundingClientRect();
     const w = node.offsetWidth;
+    const chip = layer.surface.hits.find((hit) => hit.el === el)?.box;
+    const chipTop = chip === undefined ? 0 : chip.y + layer.bandTop;
+    const under =
+      chip !== undefined && chipTop >= e.y + e.h
+        ? Math.max(0, chipTop + chip.h - RING_OFF - e.y - e.h)
+        : 0;
+    const over =
+      chip !== undefined && chipTop + chip.h <= e.y
+        ? Math.max(0, e.y - chipTop - RING_OFF)
+        : 0;
+    const edges = {
+      bottom: r.bottom + under,
+      left: r.left,
+      top: r.top - over,
+    };
 
     if (node.querySelector("[data-swapping]") === null) {
-      docked.above = cardMax(node, r, docked.above).above;
+      docked.above = cardMax(node, edges, docked.above).above;
     }
 
     const above = docked.above === true;
@@ -2338,9 +2403,7 @@ const createOverlay = (
     node.dataset.above = String(above);
 
     const left = e.x + cardLeft(r, w) - r.left;
-    const top = above
-      ? e.y - RING_OFF - CARD_GAP
-      : e.y + e.h + RING_OFF + CARD_GAP;
+    const top = cardTop({ bottom: e.y + e.h + under, top: e.y - over }, above);
 
     const x = Math.round(left);
     const y = Math.round(top);
@@ -2400,10 +2463,6 @@ const createOverlay = (
 
     const { items, merged, rings } = ringsOf(layer, plan.entries);
 
-    if (docked && entries.get(docked.el)?.layer === layer) {
-      placeDock();
-    }
-
     layer.items = items;
     layer.drawn = rings.length;
     layer.merged = merged;
@@ -2419,8 +2478,12 @@ const createOverlay = (
       }
 
       sizeSurface(layer.surface, plan.width, layer.bandHeight);
-      layer.surface.floor = plan.sticky ? Math.max(0, -plan.sticky.pin) : 0;
+      layer.surface.floor = floorOf(plan);
       paint(layer.surface, rings);
+    }
+
+    if (docked && entries.get(docked.el)?.layer === layer) {
+      placeDock();
     }
 
     if (
@@ -2929,7 +2992,30 @@ const createOverlay = (
 
   const onDpr = () => {
     bindDpr(onDpr);
+    stamps.clear();
     onLayout();
+  };
+
+  const onGamut = () => {
+    const next = wideCanvas();
+
+    if (next === wide) {
+      return;
+    }
+
+    wide = next;
+
+    for (const layer of layers.values()) {
+      const fresh = DOC.createElement(document, "canvas");
+
+      fresh.style.cssText = canvasCss(layer.kind);
+      layer.shift = "";
+      layer.canvas.replaceWith(fresh);
+      layer.canvas = fresh;
+      layer.surface = makeSurface(fresh, wide);
+    }
+
+    refresh();
   };
 
   const onFollow = (event: Event) => {
@@ -3030,6 +3116,7 @@ const createOverlay = (
   forced.addEventListener("change", onForced);
   bindDpr(onDpr);
 
+  const unwatchGamut = watchGamut(onGamut);
   const bodyTimer = window.setInterval(rebindBody, 2000);
 
   const destroy = () => {
@@ -3062,6 +3149,7 @@ const createOverlay = (
     DOC.fonts(document).removeEventListener("loadingdone", onLayout);
     dprQuery?.removeEventListener("change", onDpr);
     forced.removeEventListener("change", onForced);
+    unwatchGamut();
 
     for (const layer of layers.values()) {
       dropLayer(layer);

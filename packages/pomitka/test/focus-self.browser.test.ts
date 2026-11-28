@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { commands, page, server, userEvent } from "vitest/browser";
 
 import { attachOverlay, createPomitka } from "../src";
 import type { Instance } from "../src";
@@ -296,7 +296,9 @@ const look = async (): Promise<string[]> => [
   ...(await selfFindings()),
 ];
 
-const walk = async (): Promise<Record<string, string[]>> => {
+const walk = async (
+  see: () => Promise<string[]> = look
+): Promise<Record<string, string[]>> => {
   const seen: Record<string, string[]> = {};
 
   for (const [step, actions] of STEPS) {
@@ -304,11 +306,72 @@ const walk = async (): Promise<Record<string, string[]>> => {
       await act(action);
     }
 
-    seen[step] = await look();
+    seen[step] = await see();
   }
 
   return seen;
 };
+
+const surfaces = (): HTMLElement[] =>
+  hostsOf().flatMap((host) =>
+    [
+      ...(host.shadowRoot?.querySelectorAll<HTMLElement>(
+        ".k-surface, .b-badge"
+      ) ?? []),
+    ].filter((el) => el.getBoundingClientRect().width > 0)
+  );
+
+const unframed = (): string[] => [
+  ...faintTexts().map((text) => `faint ${text}`),
+  ...surfaces()
+    .filter((el) => getComputedStyle(el).outlineStyle === "none")
+    .map((el) => `no outline ${el.className}`),
+];
+
+const focused = (): { key: string; outline: string } => {
+  const el = hostsOf()
+    .map((host) => host.shadowRoot?.activeElement)
+    .find((node) => node instanceof HTMLElement);
+
+  if (!(el instanceof HTMLElement)) {
+    return { key: "", outline: "" };
+  }
+
+  const style = getComputedStyle(el);
+
+  return {
+    key: el.dataset.key ?? el.localName,
+    outline: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineOffset}`,
+  };
+};
+
+const press = async (key: string): Promise<void> => {
+  await userEvent.keyboard(key);
+  await motion();
+};
+
+const media = async (forcedColors: "active" | "none"): Promise<void> => {
+  await (
+    commands as unknown as {
+      media: (options: { forcedColors: "active" | "none" }) => Promise<void>;
+    }
+  ).media({ forcedColors });
+};
+
+const escapes = (): string[] =>
+  surfaces()
+    .map((el) => [el.className, el.getBoundingClientRect()] as const)
+    .filter(
+      ([, box]) =>
+        box.left < 0 ||
+        box.top < 0 ||
+        box.right > innerWidth ||
+        box.bottom > innerHeight
+    )
+    .map(
+      ([label, box]) =>
+        `${label} ${Math.round(box.left)},${Math.round(box.top)} ${Math.round(box.right)},${Math.round(box.bottom)}`
+    );
 
 const clean = Object.fromEntries(STEPS.map(([step]) => [step, []]));
 
@@ -330,4 +393,90 @@ describe("pomitka's own UI", () => {
       await expect(walk()).resolves.toStrictEqual(clean);
     }
   );
+
+  it("draws the focus ring for keys and none for clicks", async () => {
+    await mount("light");
+    document.querySelector<HTMLElement>("#fix")?.focus();
+    await userEvent.keyboard("{Tab}");
+    query(SEL.badge).focus();
+
+    const badge = focused();
+
+    await press("{Enter}");
+    await press("{ArrowRight}");
+
+    const tab = focused();
+
+    await press("{ArrowDown}");
+
+    const row = focused();
+
+    await press("{Escape}");
+    await userEvent.click(query(SEL.badge));
+    await motion();
+    await userEvent.click(query(SEL.row));
+    await motion();
+
+    const RING = "solid 2px 2px";
+
+    const clicked = focused().outline;
+
+    expect([
+      badge,
+      tab,
+      row.key.startsWith("list:row:"),
+      row.outline,
+      clicked === "" || clicked.startsWith("none "),
+    ]).toStrictEqual([
+      { key: "badge:open", outline: RING },
+      { key: "list:tab:review", outline: RING },
+      true,
+      RING,
+      true,
+    ]);
+  });
+
+  it.runIf(server.browser === "chromium")(
+    "keeps text and surface edges under forced colors",
+    async () => {
+      await media("active");
+
+      try {
+        await mount("light");
+
+        await expect(
+          walk(async () => await Promise.resolve(unframed()))
+        ).resolves.toStrictEqual(clean);
+      } finally {
+        await media("none");
+      }
+    }
+  );
+
+  it("keeps the list, card and settings inside a 320 px viewport", async () => {
+    const { innerHeight: height, innerWidth: width } = window;
+    const seen: string[][] = [];
+
+    await page.viewport(320, 256);
+
+    try {
+      await mount("light");
+
+      for (const steps of [
+        [SEL.badge],
+        [SEL.row],
+        ["{Escape}", "{Escape}", "{menu}"],
+      ]) {
+        for (const step of steps) {
+          await act(step);
+        }
+
+        seen.push(escapes());
+      }
+    } finally {
+      await page.viewport(width, height);
+    }
+
+    expect(seen).toStrictEqual([[], [], []]);
+  });
 });

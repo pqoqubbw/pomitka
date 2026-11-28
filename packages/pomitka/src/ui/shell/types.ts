@@ -53,16 +53,14 @@ type Ctx = {
   readonly card: () => CardAt | null;
   readonly openCard: (el: Element, options?: CardOpen) => void;
   readonly closeCard: () => boolean;
+  readonly retarget: (key: string) => void;
   readonly swapNext: () => void;
   readonly focusSoon: (key: string) => void;
-  readonly focusFirst: (scope: Element) => void;
   readonly copy: (text: string, id: string) => void;
   readonly copied: (id: string) => boolean;
   readonly announce: (text: string) => void;
   readonly still: () => void;
   readonly reveal: (el: Element) => void;
-  readonly boxOf: (el: Element) => DOMRect | null;
-  readonly snap: (value: number) => number;
   readonly hide: () => void;
 };
 

@@ -24,9 +24,20 @@ const tipOf = (label: string, options: TipOptions = {}): HTMLSpanElement =>
       : null
   );
 
+const clipTop = (node: Element | null): number => {
+  if (node === null) {
+    return EDGE;
+  }
+
+  return getComputedStyle(node).overflowY === "visible"
+    ? clipTop(node.parentElement)
+    : Math.max(EDGE, node.getBoundingClientRect().top);
+};
+
 const placeTip = (trigger: HTMLElement): void => {
   const below =
-    trigger.getBoundingClientRect().top - TIP.gap - TIP.height < EDGE;
+    trigger.getBoundingClientRect().top - TIP.gap - TIP.height <
+    clipTop(trigger.parentElement);
 
   if (below) {
     trigger.dataset.below = "";

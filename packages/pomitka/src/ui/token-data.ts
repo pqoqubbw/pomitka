@@ -60,9 +60,11 @@ type Role =
   | "--color-review"
   | "--color-review-fg"
   | "--color-ring"
+  | "--color-ring-faint"
   | "--color-selected"
   | "--color-shadow"
   | "--color-shadow-drag"
+  | "--color-shadow-faint"
   | "--color-shadow-lift"
   | "--color-shadow-mid"
   | "--color-shadow-near"
@@ -234,9 +236,11 @@ const COLORS: readonly (readonly [Role, string, string, string, string])[] = [
   ["--color-review", "#bd4a00", "0.688 0.32 0", "#bd4a00", "0.688 0.32 0"],
   ["--color-review-fg", "#ffffff", "", "#ffffff", ""],
   ["--color-ring", "rgb(0 0 0/16%)", "", "rgb(0 0 0/60%)", ""],
+  ["--color-ring-faint", "rgb(0 0 0/6%)", "", "rgb(0 0 0/6%)", ""],
   ["--color-selected", "#efefef", "", "#2e2e2e", ""],
   ["--color-shadow", "rgb(0 0 0/5%)", "", "rgb(0 0 0/20%)", ""],
   ["--color-shadow-drag", "rgb(0 0 0/16%)", "", "rgb(0 0 0/16%)", ""],
+  ["--color-shadow-faint", "rgb(0 0 0/4%)", "", "rgb(0 0 0/4%)", ""],
   ["--color-shadow-lift", "rgb(0 0 0/10%)", "", "rgb(0 0 0/10%)", ""],
   ["--color-shadow-mid", "rgb(0 0 0/8%)", "", "rgb(0 0 0/8%)", ""],
   ["--color-shadow-near", "rgb(0 0 0/12%)", "", "rgb(0 0 0/12%)", ""],

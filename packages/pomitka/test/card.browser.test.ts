@@ -1,16 +1,20 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { page as browser, userEvent } from "vitest/browser";
 
+import { flushOf } from "../src/instance";
 import { autocompleteMissing } from "../src/rules/autocomplete-missing";
 import { contrast } from "../src/rules/contrast";
+import { lang as langRule } from "../src/rules/lang";
 import { name } from "../src/rules/name";
+import { title } from "../src/rules/title";
 import type { Issue } from "../src/types";
 import { copyOf } from "../src/ui/card/body";
 import { specOf } from "../src/ui/card/spec";
 import { tagParts, textOf } from "../src/ui/card/tag";
 import { mountCard } from "./card-kit";
 import type { CardMount } from "./card-kit";
-import { frames, until } from "./ui-kit";
+import { SEL, find, frames, mount, until } from "./ui-kit";
+import type { Mounted } from "./ui-kit";
 
 const CHAR = 7;
 const BUDGET = 31 * CHAR;
@@ -68,6 +72,34 @@ const click = async (card: CardMount, key: string): Promise<void> => {
 
   await userEvent.click(node);
   await frames();
+};
+
+const openRow = async (
+  shadow: ShadowRoot,
+  label: RegExp
+): Promise<HTMLElement> => {
+  const row = [...shadow.querySelectorAll<HTMLElement>(SEL.row)].find((node) =>
+    label.test(node.textContent ?? "")
+  );
+
+  if (!row) {
+    throw new Error(`no row ${label.source}`);
+  }
+
+  await userEvent.click(row);
+  await frames();
+
+  const card = [...document.querySelectorAll("*")]
+    .map((el) => el.shadowRoot?.querySelector<HTMLElement>(SEL.card))
+    .find((node) => node instanceof HTMLElement);
+
+  if (!card) {
+    throw new Error("no card");
+  }
+
+  await until(() => card.getAnimations().length === 0);
+
+  return card;
 };
 
 describe("card", () => {
@@ -206,6 +238,62 @@ describe("card", () => {
       expect(text(card, ".c-title")).toMatch(/autocomplete/iu);
     });
 
+    it("keeps the copied check on the copied finding and announces each page", async () => {
+      vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+
+      const card = await open(field);
+      const copied = (): boolean =>
+        card.card()?.querySelector<HTMLElement>(".c-prompt > .k-copy")?.dataset
+          .copied !== undefined;
+      const live = (): string =>
+        card.shadow.querySelector(".sh-live")?.textContent ?? "";
+
+      await click(card, "card:copy");
+      await until(copied);
+
+      const before = copied();
+
+      await click(card, "card:next");
+      await until(() => live().endsWith("2 of 2"));
+
+      expect([before, copied(), live()]).toStrictEqual([
+        true,
+        false,
+        `${text(card, ".c-title")}, 2 of 2`,
+      ]);
+
+      vi.restoreAllMocks();
+    });
+
+    it("holds repaints until the ignore crossfade ends", async () => {
+      const card = await open(field, "list");
+      const swapping = (): boolean =>
+        card.card()?.querySelector(":scope > .swap-copy") !== null;
+
+      card.ctx.openCard(document.querySelector("#email") ?? document.body, {
+        from: "list",
+        rule: "autocomplete-missing",
+      });
+
+      await frames();
+
+      const button = card.shadow.querySelector<HTMLElement>(
+        '[data-key="card:ignore"]'
+      );
+
+      await userEvent.click(button ?? document.body);
+      await until(swapping, 20);
+      card.instance.rescan();
+      await flushOf(card.instance)?.();
+      await frames(1);
+
+      const held = swapping();
+
+      await until(() => !swapping());
+
+      expect([held, swapping()]).toStrictEqual([true, false]);
+    });
+
     it("ignores in place and restores", async () => {
       const card = await open(field, "list");
 
@@ -261,6 +349,105 @@ describe("card", () => {
       el?.setAttribute("autocomplete", "email");
       await until(() => card.card() === null);
       expect(card.card()).toBeNull();
+    });
+  });
+
+  describe("page card", () => {
+    const page = document.documentElement;
+    const was = { lang: page.lang, title: document.querySelector("title") };
+    const ui: Mounted[] = [];
+
+    const size = { height: innerHeight, width: innerWidth };
+
+    afterEach(async () => {
+      for (const item of ui.splice(0)) {
+        item.detach();
+      }
+
+      await browser.viewport(size.width, size.height);
+
+      page.lang = was.lang;
+
+      if (was.title) {
+        document.head.append(was.title);
+      }
+
+      localStorage.removeItem("pomitka:corner");
+    });
+
+    const mountPage = async (): Promise<Mounted> => {
+      page.removeAttribute("lang");
+      was.title?.remove();
+
+      const ready = await mount(
+        '<button style="margin:300px 0 0 400px"></button>',
+        [name, title, langRule]
+      );
+
+      ui.push(ready);
+      await userEvent.click(find(ready.shadow, SEL.badge));
+      await frames();
+
+      return ready;
+    };
+
+    it("opens at the top inset after an element card", async () => {
+      const { shadow } = await mountPage();
+
+      await openRow(shadow, /name/iu);
+
+      const card = await openRow(shadow, /title/iu);
+      const box = card.getBoundingClientRect();
+
+      expect([
+        box.left,
+        box.top,
+        getComputedStyle(card).overflowY,
+      ]).toStrictEqual([16, 16, "visible"]);
+    });
+
+    it("scrolls inside the viewport when it is taller than the room", async () => {
+      await browser.viewport(1280, 200);
+
+      const { shadow } = await mountPage();
+      const card = await openRow(shadow, /title/iu);
+
+      expect([
+        card.getBoundingClientRect().bottom <= innerHeight - 16,
+        card.scrollHeight > card.clientHeight,
+        getComputedStyle(card).overflowY,
+      ]).toStrictEqual([true, true, "auto"]);
+    });
+
+    it("moves to the right when the badge sits on the left", async () => {
+      localStorage.setItem("pomitka:corner", "top-left");
+      await browser.viewport(1280, 800);
+
+      const { shadow } = await mountPage();
+      const badge = find(shadow, SEL.badge);
+      const list = find(shadow, SEL.list);
+      const node = await openRow(shadow, /title/iu);
+      const card = node.getBoundingClientRect();
+      const at = badge.getBoundingClientRect();
+      const apart = (other: DOMRect): boolean =>
+        card.right <= other.left ||
+        other.right <= card.left ||
+        card.bottom <= other.top ||
+        other.bottom <= card.top;
+
+      expect([
+        apart(at),
+        apart(list.getBoundingClientRect()),
+        shadow
+          .elementFromPoint(at.left + at.width / 2, at.top + at.height / 2)
+          ?.closest(SEL.badge) === badge,
+      ]).toStrictEqual([true, true, true]);
+
+      badge.focus();
+      await userEvent.keyboard("{ArrowRight}");
+      await frames();
+
+      expect(node.getBoundingClientRect().left).toBe(16);
     });
   });
 });

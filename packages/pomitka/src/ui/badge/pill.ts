@@ -3,6 +3,7 @@ import {
   BASE,
   CHIP_SCALE,
   EASE,
+  FADE_OUT,
   FAST,
   GROW,
   LAYOUT,
@@ -123,7 +124,7 @@ const createPill = (): Pill => {
     const travel = up ? -ROLL_PX : ROLL_PX;
     const fade = {
       duration: FAST,
-      easing: "linear",
+      easing: FADE_OUT,
       fill: "forwards",
     } as const;
 

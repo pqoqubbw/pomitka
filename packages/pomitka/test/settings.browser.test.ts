@@ -6,7 +6,7 @@ import { IMPROVE_GROUPS } from "../src/ui/groups";
 import type { Theme } from "../src/ui/tokens";
 import { mountSettings, need, panelOf, settled, tap } from "./settings-kit";
 import type { Mounted, Options } from "./settings-kit";
-import { frames } from "./ui-kit";
+import { SEL, find, frames, mount, until } from "./ui-kit";
 
 const cleanups: (() => void)[] = [];
 
@@ -59,6 +59,7 @@ describe("settings", () => {
     }
 
     vi.restoreAllMocks();
+    localStorage.removeItem("pomitka:corner");
     document.body.innerHTML = "";
   });
 
@@ -197,6 +198,67 @@ describe("settings", () => {
     await tap(shadow, "settings:hide");
 
     expect(hidden()).toBe(1);
+  });
+
+  it("clips the page switch while the height moves and ends on the layout height", async () => {
+    const { shadow } = await open();
+    const panel = panelOf(shadow);
+
+    await tap(shadow, "settings:improve");
+
+    const motion = panel
+      ?.getAnimations()
+      .find((item) =>
+        item.effect instanceof KeyframeEffect
+          ? item.effect.getKeyframes().some((frame) => "height" in frame)
+          : false
+      );
+    const during = panel ? getComputedStyle(panel).overflow : "";
+    const last =
+      motion?.effect instanceof KeyframeEffect
+        ? motion.effect.getKeyframes().at(-1)?.height
+        : undefined;
+
+    await settled(shadow);
+
+    expect([
+      motion?.playState !== undefined,
+      during,
+      panel ? getComputedStyle(panel).overflow : "",
+      last,
+    ]).toStrictEqual([
+      true,
+      "clip",
+      "visible",
+      panel ? getComputedStyle(panel).height : "",
+    ]);
+  });
+
+  it("opens the header tips below when the badge sits in a top corner", async () => {
+    localStorage.setItem("pomitka:corner", "top-right");
+
+    const mounted = await mount("<p>fine</p>");
+
+    cleanups.push(mounted.detach);
+
+    const { shadow } = mounted;
+    const badge = find(shadow, SEL.badge);
+
+    await userEvent.click(badge);
+    await until(() => shadow.querySelector(SEL.settings) !== null);
+    await settled(shadow);
+
+    const tip = find(shadow, ".s-theme>.k-tip").getBoundingClientRect();
+    const theme = find(shadow, ".s-theme").getBoundingClientRect();
+    const mark = badge.getBoundingClientRect();
+
+    expect([
+      tip.top >= theme.bottom,
+      tip.right <= mark.left ||
+        tip.left >= mark.right ||
+        tip.bottom <= mark.top ||
+        tip.top >= mark.bottom,
+    ]).toStrictEqual([true, true]);
   });
 
   it.each<[Theme, Options, readonly string[]]>([

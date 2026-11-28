@@ -42,6 +42,14 @@ const centre = (node: Element): readonly [number, number] => {
   return [box.left + box.width / 2, box.top + box.height / 2];
 };
 
+const controlled = (shadow: ShadowRoot, badge: Element): string | null => {
+  const id = badge.getAttribute("aria-controls");
+
+  return id === null
+    ? null
+    : (shadow.querySelector<HTMLElement>(`#${id}`)?.dataset.slice ?? "");
+};
+
 const press = (node: Element): Step[] => [["move", ...centre(node)], ["down"]];
 
 describe("corner badge", () => {
@@ -74,6 +82,37 @@ describe("corner badge", () => {
     expect(badge.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("points aria-controls at the open panel only", async () => {
+    const { shadow } = await mount("<button></button>");
+    const { badge } = parts(shadow);
+
+    expect(controlled(shadow, badge)).toBeNull();
+
+    await userEvent.click(badge);
+    await frames(2);
+    expect(controlled(shadow, badge)).toBe("list");
+
+    await userEvent.click(badge);
+    await frames(2);
+    expect(controlled(shadow, badge)).toBeNull();
+  });
+
+  it("keeps a 999+ pill inside the viewport in a left corner", async () => {
+    localStorage.setItem("pomitka:corner", "top-left");
+    const { shadow } = await mount("<button></button>".repeat(1000));
+
+    await until(() => find(shadow, ".b-pill").textContent === "999+");
+
+    await until(
+      () =>
+        find(shadow, ".b-pill").getAnimations({ subtree: true }).length === 0
+    );
+
+    expect(
+      find(shadow, ".b-pill").getBoundingClientRect().left
+    ).toBeGreaterThan(-0.05);
+  });
+
   it("has no pill on a clean page and opens settings instead", async () => {
     const { shadow } = await mount("<p>fine</p>");
     const { badge } = parts(shadow);
@@ -84,6 +123,7 @@ describe("corner badge", () => {
     await userEvent.click(badge);
     await frames(2);
     expect(badge.getAttribute("aria-expanded")).toBe("true");
+    expect(controlled(shadow, badge)).toBe("settings");
   });
 
   it("moves to the neighbouring corner with arrow keys", async () => {

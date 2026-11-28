@@ -3,18 +3,14 @@ import type { GroupId } from "../groups";
 import { QUICK } from "../metrics";
 import type { Slice, SliceFactory } from "../shell/types";
 import { createLevel } from "./level";
-import { levelName, settingsView } from "./view";
+import { COMMANDS, TITLES, levelName, settingsView } from "./view";
 import type { Command, Page } from "./view";
 
-const PAGES: ReadonlySet<string> = new Set(["wcag", "improve", "agents"]);
-const COMMAND_LIST: readonly Command[] = ["init", "check", "verify"];
-const COMMANDS: ReadonlySet<string> = new Set(COMMAND_LIST);
-
 const isPage = (value: string | undefined): value is Exclude<Page, "main"> =>
-  value !== undefined && PAGES.has(value);
+  value !== undefined && Object.hasOwn(TITLES, value);
 
 const isCommand = (value: string | undefined): value is Command =>
-  value !== undefined && COMMANDS.has(value);
+  COMMANDS.some(([command]) => command === value);
 
 const isGroup = (value: string | undefined): value is GroupId =>
   value !== undefined && Object.hasOwn(GROUP, value);
@@ -59,7 +55,9 @@ const settingsSlice: SliceFactory = (ctx): Slice => {
   const paint = (): boolean => {
     const view = ctx.view();
     const copied =
-      page === "agents" ? COMMAND_LIST.map(copiedOf).join(",") : "";
+      page === "agents"
+        ? COMMANDS.map(([command]) => copiedOf(command)).join(",")
+        : "";
     const sig = `${page}|${instance.level()}|${view.rings}|${view.theme}|${[...view.off].join(",")}|${copied}`;
     let held: readonly Element[] = [];
 

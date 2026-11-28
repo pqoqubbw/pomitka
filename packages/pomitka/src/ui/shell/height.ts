@@ -9,7 +9,10 @@ type Height = {
   ) => void;
 };
 
-const createHeight = (settled?: (node: HTMLElement) => void): Height => {
+const measure = (el: HTMLElement): number =>
+  Number(getComputedStyle(el).height.slice(0, -2)) || 0;
+
+const createHeight = (): Height => {
   let sizing: Animation | null = null;
   let sized: HTMLElement | null = null;
   let height = 0;
@@ -31,19 +34,19 @@ const createHeight = (settled?: (node: HTMLElement) => void): Height => {
     }
 
     const live = sizing?.playState === "running";
-    const before = live ? now.offsetHeight : height;
+    const before = live ? measure(now) : height;
 
     sizing?.cancel();
     sizing = null;
     delete now.dataset.sizing;
 
-    const after = now.offsetHeight;
+    const after = measure(now);
 
     height = after;
 
     if (
       sized !== now ||
-      Math.abs(after - before) < 1 ||
+      Math.abs(after - before) < 0.5 ||
       instant ||
       !moving(now)
     ) {
@@ -59,8 +62,8 @@ const createHeight = (settled?: (node: HTMLElement) => void): Height => {
 
     const settle = (): void => {
       if (sizing === motion) {
+        sizing = null;
         delete now.dataset.sizing;
-        settled?.(now);
       }
     };
 
@@ -73,25 +76,5 @@ const createHeight = (settled?: (node: HTMLElement) => void): Height => {
   return { resize };
 };
 
-const snapped = (body: HTMLElement, spare: number, row: number): number => {
-  let best = 0;
-
-  for (const child of body.children) {
-    if (!(child instanceof HTMLElement) || child.offsetHeight < row / 2) {
-      continue;
-    }
-
-    const cut = child.offsetTop - body.offsetTop + child.offsetHeight / 2;
-
-    if (cut > spare) {
-      break;
-    }
-
-    best = cut;
-  }
-
-  return best > 0 ? best : spare;
-};
-
 export type { Height };
-export { createHeight, snapped };
+export { createHeight };

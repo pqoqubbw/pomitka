@@ -5,7 +5,8 @@ import type { Findings, RuleRow } from "../findings";
 import { keepOrder, rowOrder } from "../findings";
 import { countText } from "../kit/count";
 import { BADGE_STACK, LIST_SHARE } from "../metrics";
-import { morphInto } from "../reconcile";
+import { morphInto } from "../morph";
+import { PANEL_ID } from "../shell/panel-id";
 import type { Painted, Slice, SliceFactory } from "../shell/types";
 import type { TierId } from "../tiers";
 import { listView } from "./view";
@@ -14,16 +15,12 @@ import type { Fold, ListModel, RowModel } from "./view";
 type Selected = { readonly key: string; readonly el: Element };
 
 const COPY_ID = "list:copy";
-const IGNORED = ":ignored";
 const TAB_KEYS: ReadonlySet<string> = new Set([
   "ArrowLeft",
   "ArrowRight",
   "End",
   "Home",
 ]);
-
-const twinOf = (key: string): string =>
-  key.endsWith(IGNORED) ? key.slice(0, -IGNORED.length) : `${key}${IGNORED}`;
 
 const nextOf = (
   els: readonly Element[],
@@ -69,6 +66,7 @@ const listSlice: SliceFactory = (ctx): Slice => {
     "data-key": "list:root",
     "data-scope": "",
     "data-slice": "list",
+    id: PANEL_ID.list,
     role: "dialog",
   });
   const order = new Map<TierId, readonly string[]>();
@@ -118,10 +116,11 @@ const listSlice: SliceFactory = (ctx): Slice => {
       return;
     }
 
-    const twin = data.row(twinOf(selected.key));
+    const twin = data.twin(selected.key);
 
     if (twin?.els.includes(selected.el) === true) {
       selected = { el: selected.el, key: twin.key };
+      ctx.retarget(`list:row:${twin.key}`);
 
       if (twin.ignored) {
         folds.add(twin.tier);
@@ -294,11 +293,11 @@ const listSlice: SliceFactory = (ctx): Slice => {
     ctx.reveal(el);
     ctx.openCard(el, { from: "list", key: issue.key, rule: row.rule });
 
-    if (again !== null && row.els.length > 1) {
-      ctx.announce(
-        `${titleOf(row)}, ${row.els.indexOf(el) + 1} of ${row.els.length}`
-      );
-    }
+    ctx.announce(
+      row.els.length > 1
+        ? `${titleOf(row)}, ${row.els.indexOf(el) + 1} of ${row.els.length}`
+        : titleOf(row)
+    );
   };
 
   const key = (event: KeyboardEvent, node: HTMLElement): boolean => {
@@ -381,13 +380,16 @@ const listSlice: SliceFactory = (ctx): Slice => {
       const data = ctx.data();
 
       syncSelected(data);
-      tab = pickTab(data, data.row(selected?.key ?? "")?.tier ?? null);
+
+      const row = data.row(selected?.key ?? "");
+
+      tab = pickTab(data, row?.tier ?? null);
       order.clear();
       folds.clear();
       hovered = null;
       fresh = true;
 
-      if (selected?.key.endsWith(IGNORED) === true && tab !== null) {
+      if (row?.ignored === true && tab !== null) {
         folds.add(tab);
       }
     },

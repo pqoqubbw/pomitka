@@ -640,9 +640,18 @@ const attachOverlay = (
 
   unsubscribe = instance.subscribe((event) => {
     if (event.type === "change") {
-      absorb(event.change);
+      const { change } = event;
 
-      if (event.change.trigger === "answer") {
+      absorb(change);
+
+      if (
+        change.added.length + change.changed.length + change.resolved.length >
+        0
+      ) {
+        shell.invalidate();
+      }
+
+      if (change.trigger === "answer") {
         onPass();
         shell.render();
       }

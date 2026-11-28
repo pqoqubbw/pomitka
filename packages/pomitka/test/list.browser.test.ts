@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { byKey, ignore, mountList, texts } from "./list-kit";
 import type { ListMount } from "./list-kit";
@@ -240,6 +240,29 @@ describe("findings list", () => {
       panel.offsetHeight <= Math.round(innerHeight / 2),
       ui.shadow.querySelector('[data-act="list:copy"]') !== null,
     ]).toStrictEqual([0, true, true, true]);
+  });
+
+  it("fits a 320 px viewport with the badge inset on both sides", async () => {
+    const ui = await mount(`<main>${buttons("a", 2)}</main>`, [
+      ["a", "certain"],
+    ]);
+
+    try {
+      await page.viewport(320, 256);
+      await frames();
+
+      const list = byKey(ui.shadow, "list:root");
+
+      for (const motion of list.getAnimations()) {
+        motion.finish();
+      }
+
+      const box = list.getBoundingClientRect();
+
+      expect([box.left, box.right]).toStrictEqual([16, 304]);
+    } finally {
+      await page.viewport(414, 896);
+    }
   });
 
   it("copies every open finding of every tier, never the ignored ones", async () => {

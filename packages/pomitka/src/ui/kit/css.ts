@@ -20,6 +20,7 @@ const kitCss = (): string => `
 .k-surface{border-radius:${SURFACE_RADIUS}px;box-shadow:${SURFACE_LIGHT};pointer-events:auto}
 .ui[data-theme="dark"] .k-surface{box-shadow:${SURFACE_DARK}}
 .k-panel{display:flex;flex-direction:column;padding:4px;background:var(--color-panel)}
+.k-panel[data-sizing]{overflow:clip}
 .k-sep{display:block;flex:none;height:var(--hairline);margin:4px -4px;background:var(--color-border)}
 .k-row{height:${ROW}px;flex:none;width:100%;display:flex;align-items:center;gap:10px;padding:0 6px 0 10px;border-radius:${ROW_RADIUS}px;color:var(--color-fg);user-select:none}
 @media (hover:hover){.k-row:hover{background:var(--color-hover)}}
@@ -46,7 +47,10 @@ ${TILES}
 .k-tipped[data-below]>.k-tip{top:calc(100% + ${TIP.gap}px);bottom:auto}
 .k-tip-code{font-family:var(--font-mono);font-weight:var(--font-weight-book)}
 .k-tip-arrow{display:block;flex:none;color:var(--color-dark-fg-body)}
-@media (hover:hover){.k-tipped:hover>.k-tip{opacity:1;visibility:visible;transition:opacity ${FAST}ms ${EASE}}}
+.k-tip::before{content:"";position:absolute;left:0;right:0;top:100%;height:${TIP.gap}px}
+.k-tipped[data-below]>.k-tip::before{top:auto;bottom:100%}
+@media (hover:hover){.k-tipped:hover>.k-tip{opacity:1;visibility:visible;pointer-events:auto;transition:opacity ${FAST}ms ${EASE}}}
+.k-tipped:focus-visible>.k-tip{opacity:1;visibility:visible}
 @media (prefers-reduced-motion:no-preference){.k-copy>.glyph{transition:opacity ${BASE}ms ${EASE},scale ${BASE}ms ${EASE}}}
 @media (prefers-reduced-motion:reduce){.k-copy>.glyph{transition:opacity ${FAST}ms ${EASE}}}
 @media (forced-colors:active){

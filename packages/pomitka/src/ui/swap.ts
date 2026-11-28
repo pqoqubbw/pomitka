@@ -4,41 +4,26 @@ import { calm, fades } from "./motion";
 
 type Line = { top: number; height: number };
 
-type SwapParts = {
-  readonly parts: string;
-  readonly skip: string | null;
-  readonly floor: string | null;
-  readonly scroll: string | null;
-  readonly copy: string | null;
-};
-
 type Snapshot = {
   card: HTMLElement;
-  shape: SwapParts;
   height: number;
-  scroll: number;
   copy: HTMLElement;
   marks: Map<Element, Line>;
 };
 
-const skipped = (node: Element, skip: string | null): boolean =>
-  skip !== null && (node.parentElement?.closest(skip) ?? null) !== null;
+const PARTS = ":scope > :not(.swap-copy, .swap-veil)";
 
-const scrollOf = (card: Element, shape: SwapParts): number =>
-  shape.scroll === null
-    ? 0
-    : (card.querySelector<HTMLElement>(shape.scroll)?.scrollTop ?? 0);
+const partsOf = (card: Element): Element[] =>
+  [...card.querySelectorAll(PARTS)].flatMap((node) => [
+    node,
+    ...node.querySelectorAll("*"),
+  ]);
 
-const partsOf = (card: Element, shape: SwapParts): Element[] =>
-  [...card.querySelectorAll(shape.parts)]
-    .flatMap((node) => [node, ...node.querySelectorAll("*")])
-    .filter((node) => !skipped(node, shape.skip));
-
-const marksOf = (card: Element, shape: SwapParts): Map<Element, Line> => {
+const marksOf = (card: Element): Map<Element, Line> => {
   const origin = card.getBoundingClientRect().top;
 
   return new Map(
-    partsOf(card, shape).map((node) => {
+    partsOf(card).map((node) => {
       const box = node.getBoundingClientRect();
 
       return [node, { height: box.height, top: box.top - origin }];
@@ -54,7 +39,7 @@ const clear = (card: Element): void => {
   }
 };
 
-const copyOf = (card: HTMLElement, shape: SwapParts): HTMLElement => {
+const copyOf = (card: HTMLElement): HTMLElement => {
   const copy = card.cloneNode(true);
 
   if (!(copy instanceof HTMLElement)) {
@@ -75,11 +60,7 @@ const copyOf = (card: HTMLElement, shape: SwapParts): HTMLElement => {
   copy.removeAttribute("aria-label");
   copy.removeAttribute("style");
 
-  if (shape.copy === null) {
-    copy.classList.add("swap-copy");
-  } else {
-    copy.className = shape.copy;
-  }
+  copy.classList.add("swap-copy");
 
   copy.inert = true;
   copy.setAttribute("aria-hidden", "true");
@@ -87,11 +68,8 @@ const copyOf = (card: HTMLElement, shape: SwapParts): HTMLElement => {
   return copy;
 };
 
-const snapshotOf = (
-  card: Element | null,
-  shape: SwapParts
-): Snapshot | null => {
-  if (!(card instanceof HTMLElement)) {
+const snapshotOf = (card: Element | null): Snapshot | null => {
+  if (!(card instanceof HTMLElement) || card.scrollTop > 0) {
     return null;
   }
 
@@ -99,11 +77,9 @@ const snapshotOf = (
 
   return {
     card,
-    copy: copyOf(card, shape),
+    copy: copyOf(card),
     height: card.getBoundingClientRect().height,
-    marks: marksOf(card, shape),
-    scroll: scrollOf(card, shape),
-    shape,
+    marks: marksOf(card),
   };
 };
 
@@ -127,14 +103,7 @@ const firstChange = (
     }
   }
 
-  const { floor: selector } = before.shape;
-  const body =
-    selector === null
-      ? undefined
-      : [...after.keys()].find((node) => node.matches(selector));
-  const floor = body === undefined ? 0 : (after.get(body)?.top ?? 0);
-
-  return Number.isFinite(first) ? Math.floor(Math.max(first, floor)) : null;
+  return Number.isFinite(first) ? Math.floor(Math.max(first, 0)) : null;
 };
 
 const overlayCopy = (
@@ -148,15 +117,6 @@ const overlayCopy = (
   copy.style.clipPath = `inset(${from}px 0 0 0)`;
   card.append(copy);
 
-  const body =
-    before.shape.scroll === null
-      ? null
-      : copy.querySelector(before.shape.scroll);
-
-  if (body) {
-    body.scrollTop = before.scroll;
-  }
-
   return copy;
 };
 
@@ -169,12 +129,13 @@ const playSwap = (
     before === null ||
     card !== before.card ||
     !(card instanceof HTMLElement) ||
+    card.scrollTop > 0 ||
     !fades(card)
   ) {
     return;
   }
 
-  const from = firstChange(before, marksOf(card, before.shape));
+  const from = firstChange(before, marksOf(card));
   const { height } = card.getBoundingClientRect();
 
   if (from === null) {
@@ -239,5 +200,5 @@ const playSwap = (
   }
 };
 
-export type { Snapshot, SwapParts };
+export type { Snapshot };
 export { playSwap, snapshotOf };

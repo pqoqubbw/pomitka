@@ -1,4 +1,4 @@
-import { ROW } from "../metrics";
+import { BADGE_EDGE, ROW } from "../metrics";
 
 const WIDTH = 320;
 const TAB = 28;
@@ -7,7 +7,7 @@ const HEAD = 28;
 const RADIUS = 8;
 
 const listCss = (): string => `
-.l-list{width:${WIDTH}px}
+.l-list{width:min(${WIDTH}px,calc(100vw - ${BADGE_EDGE * 2}px))}
 .l-tabs{height:${ROW}px;flex:none;display:flex;align-items:center;gap:2px;padding:0 2px}
 .l-tabs>.l-tab{position:relative;height:${TAB}px;flex:none;display:flex;align-items:center;gap:5px;padding:0 8px;border-radius:${RADIUS}px;white-space:pre;color:var(--color-fg-muted);user-select:none}
 .l-tab>.k-count{color:var(--color-fg-subtle)}
@@ -20,7 +20,7 @@ const listCss = (): string => `
 .l-slot{height:${ROW}px;flex:none;display:flex;flex-direction:column;padding:1px 0}
 .l-row{position:relative;height:${FILL}px;gap:11px;padding:0 8px 0 5px}
 .l-row[aria-current="true"]{background:var(--color-selected)}
-.l-row[data-ignored]>.l-title{color:var(--color-fg-muted)}
+.l-row[data-ignored]>.k-label{color:var(--color-fg-muted)}
 .l-end{flex:none;min-width:24px;height:20px;display:flex;align-items:center;justify-content:flex-end;margin-right:2px}
 .l-end>*{display:none}
 .l-end>.k-count{display:block}
@@ -38,7 +38,7 @@ const listCss = (): string => `
 .l-row[data-next]:focus-visible .l-end>.k-chev{display:none}
 .l-row[data-next]:focus-visible .l-end>.l-next{display:flex}
 @media (hover:hover){
-  .l-row:hover>.l-title{color:var(--color-fg)}
+  .l-row:hover>.k-label{color:var(--color-fg)}
   .l-row:hover .l-end>.k-count{display:none}
   .l-row:hover .l-end>.k-chev{display:block}
   .l-row[data-next]:hover .l-end>.k-chev{display:none}

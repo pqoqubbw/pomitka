@@ -120,13 +120,24 @@ const pointer: BrowserCommand<[readonly Step[]]> = async (context, steps) => {
   await from(0);
 };
 
+const media: BrowserCommand<[{ forcedColors: "active" | "none" }]> = async (
+  context,
+  options
+) => {
+  if (context.provider.name !== "playwright") {
+    throw new Error("media needs playwright");
+  }
+
+  await context.page.emulateMedia(options);
+};
+
 const PARALLEL_FOCUS = BROWSERS.filter((browser) => browser !== "firefox");
 const SERIAL_FOCUS = BROWSERS.filter((browser) => browser === "firefox");
 
 const browserOptions = (
   engines: readonly (typeof ALL)[number][] = BROWSERS
 ) => ({
-  commands: { pointer },
+  commands: { media, pointer },
   enabled: true,
   headless: true,
   instances: engines.map((browser) =>

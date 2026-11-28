@@ -23,6 +23,7 @@ import { countOf } from "../kit/count";
 import { labelOf, rowOf, sepOf, trailOf } from "../kit/row";
 import { tileOf } from "../kit/tile";
 import { tipOf } from "../kit/tooltip";
+import { PANEL_ID } from "../shell/panel-id";
 import type { Theme } from "../tokens";
 
 type Page = "main" | "wcag" | "improve" | "agents";
@@ -234,9 +235,7 @@ const commandRow = (
       "data-key": `settings:cli-${command}`,
     },
     labelOf(label),
-    h(
-      "span",
-      { class: "k-trail s-cmd-trail" },
+    trailOf(
       h("span", { "aria-hidden": "true", class: "s-cmd-name" }, command),
       copyMark(copied)
     )
@@ -268,10 +267,11 @@ const settingsView = (model: Model): HTMLElement =>
       "data-key": "settings:root",
       "data-scope": "",
       "data-slice": "settings",
+      id: PANEL_ID.settings,
       role: "dialog",
     },
     ...pageOf(model)
   );
 
 export type { Command, Model, Page };
-export { levelName, settingsView };
+export { COMMANDS, TITLES, levelName, settingsView };

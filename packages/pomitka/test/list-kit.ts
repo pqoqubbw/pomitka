@@ -140,12 +140,12 @@ const mountList = async (
 
   const unsubscribe = instance.subscribe((event) => {
     if (event.type === "change" || event.type === "pass") {
-      shell.render();
+      shell.invalidate();
     }
   });
 
   await instance.settled();
-  shell.render();
+  shell.invalidate();
   await frames();
 
   if (ctx === null) {
