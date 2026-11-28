@@ -7,9 +7,10 @@ import { sealed } from "./dom";
 import { drawIcon } from "./icons";
 import type { Icon } from "./icons";
 import { EASE, FAST } from "./metrics";
-import { colorOf, wideScreen } from "./palette";
+import { colorOf } from "./palette";
 import type { Theme } from "./palette";
 import { REPLAY_BLOCK } from "./replay";
+import { wideCanvas } from "./tokens";
 
 type ChipBox = { el: Element; left: number; top: number; w: number; h: number };
 
@@ -1331,7 +1332,7 @@ const createOverlay = (
     }
   };
 
-  const wide = wideScreen();
+  const wide = wideCanvas();
   const forced = matchMedia("(forced-colors: active)");
   const meter = required(
     DOC.createElement(document, "canvas").getContext("2d")

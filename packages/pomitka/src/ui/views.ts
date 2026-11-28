@@ -1,12 +1,12 @@
 import { parseColor, toHex } from "../core/color";
-import { IMPROVE_CATEGORIES } from "../core/improve";
 import { evidenceOf, fixOf, valueOf } from "../report/describe";
 import type { Evidence, Fix, Issue, Rule, Target } from "../types";
 import { isFine } from "./answered";
-import { CATEGORIES, sentence } from "./category";
+import { sentence } from "./category";
 import type { Kind, RuleGroup } from "./category";
 import { h } from "./dom";
 import type { Attrs } from "./dom";
+import { GROUP, IMPROVE_GROUPS, WCAG_GROUPS } from "./groups";
 import { iconOf, markOf, svgOf } from "./icons";
 import type { Icon } from "./icons";
 import type { Theme } from "./palette";
@@ -37,23 +37,6 @@ type CardModel = {
   page: number;
 };
 
-const KIND_NAMES: Record<Kind, string> = {
-  aria: "ARIA",
-  contrast: "Contrast",
-  focus: "Focus",
-  input: "Input",
-  layout: "Layout",
-  links: "Links",
-  media: "Media",
-  modes: "Modes",
-  motion: "Motion",
-  names: "Names",
-  page: "Page",
-  pointer: "Pointer",
-  structure: "Structure",
-  targets: "Targets",
-  touch: "Touch",
-};
 const BUCKETS: readonly Bucket[] = ["certain", "review", "improve", "ignored"];
 const BUCKET_NAMES: Record<Bucket, string> = {
   certain: "To fix",
@@ -71,8 +54,8 @@ const GROUP_ROWS: Record<
   "wcag" | "improve",
   readonly (readonly [Kind, RuleGroup])[]
 > = {
-  improve: IMPROVE_CATEGORIES.map((kind) => [kind, `improve-${kind}`] as const),
-  wcag: CATEGORIES.map((kind) => [kind, kind] as const),
+  improve: IMPROVE_GROUPS.map((kind) => [kind, `improve-${kind}`] as const),
+  wcag: WCAG_GROUPS.map((kind) => [kind, kind] as const),
 };
 const PAGE_TITLES: Record<"wcag" | "improve", string> = {
   improve: "Improve checks",
@@ -411,7 +394,7 @@ const emptyView = (title: string, detail: string): HTMLElement =>
     h(
       "div",
       { "aria-hidden": "true", class: "dots" },
-      ...CATEGORIES.map(() => h("i"))
+      ...WCAG_GROUPS.map(() => h("i"))
     ),
     h(
       "div",
@@ -525,7 +508,7 @@ const mainView = (model: MainModel): HTMLElement[] => [
       role: "switch",
     }
   ),
-  rowView("rules", "WCAG checks", pagesTrail(model.wcag, CATEGORIES.length), {
+  rowView("rules", "WCAG checks", pagesTrail(model.wcag, WCAG_GROUPS.length), {
     "data-act": "page",
     "data-key": "main:wcag",
     "data-page": "wcag",
@@ -533,7 +516,7 @@ const mainView = (model: MainModel): HTMLElement[] => [
   rowView(
     "improve",
     "Improve checks",
-    pagesTrail(model.improve, IMPROVE_CATEGORIES.length),
+    pagesTrail(model.improve, IMPROVE_GROUPS.length),
     { "data-act": "page", "data-key": "main:improve", "data-page": "improve" }
   ),
   rowView("agents", "Agents and CLI", markOf("next"), {
@@ -569,7 +552,7 @@ const groupsView = (
 
     return rowView(
       kind,
-      KIND_NAMES[kind],
+      GROUP[kind].label,
       h(
         "span",
         { class: "trail" },
@@ -677,7 +660,7 @@ const headOf = (model: CardModel): HTMLElement => {
         "span",
         { class: "badge" },
         iconOf(current.kind, 14),
-        KIND_NAMES[current.kind]
+        GROUP[current.kind].label
       )
     : null;
   const tier = current ? tierBadge(current.issue) : null;

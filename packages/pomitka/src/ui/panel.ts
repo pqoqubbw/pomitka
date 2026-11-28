@@ -10,18 +10,17 @@ import { isFine, shownOf } from "./answered";
 import { createBar } from "./bar";
 import type { BarTier } from "./bar";
 import {
-  CATEGORIES,
-  GROUPS,
+  RULE_GROUPS,
   byRank,
   byTier,
   chipOf,
-  kindOf,
   ruleGroupOf,
   sentence,
 } from "./category";
 import type { Kind, RuleGroup } from "./category";
 import { CARD_GAP, EDGE, RING_OFF, cardLeft, cardMax } from "./dock";
 import { h, isPage } from "./dom";
+import { WCAG_GROUPS, groupIdOf } from "./groups";
 import { spriteOf } from "./icons";
 import {
   BAR_STACK,
@@ -641,7 +640,7 @@ const createPanel = (options: PanelOptions): Panel => {
     let known = kinds.get(id);
 
     if (known === undefined) {
-      known = kindOf(instance.ruleOf(id));
+      known = groupIdOf(instance.ruleOf(id));
       kinds.set(id, known);
     }
 
@@ -967,7 +966,7 @@ const createPanel = (options: PanelOptions): Panel => {
     if (at === "empty" && !first) {
       rows.clear();
 
-      const allOff = view.off.size === GROUPS.length;
+      const allOff = view.off.size === RULE_GROUPS.length;
 
       moved =
         region("body", `empty|${allOff}|${stats.checked}`, () => [
@@ -1025,7 +1024,7 @@ const createPanel = (options: PanelOptions): Panel => {
     rings: view.rings,
     theme: view.theme,
     version: instance.version,
-    wcag: onCount(CATEGORIES),
+    wcag: onCount(WCAG_GROUPS),
   });
 
   const paintSettings = (): boolean => {
@@ -1437,7 +1436,7 @@ const createPanel = (options: PanelOptions): Panel => {
       version += 1;
     }
 
-    const allOff = view.off.size === GROUPS.length;
+    const allOff = view.off.size === RULE_GROUPS.length;
     const tier = barTier(allOff, sizes);
     const label = allOff
       ? "pomitka is off, every rule is hidden"
@@ -1787,7 +1786,9 @@ const createPanel = (options: PanelOptions): Panel => {
       setView({ rings: !view.rings });
     },
     rule: (node) => {
-      const category = GROUPS.find((item) => item === node.dataset.category);
+      const category = RULE_GROUPS.find(
+        (item) => item === node.dataset.category
+      );
 
       if (category === undefined) {
         return;

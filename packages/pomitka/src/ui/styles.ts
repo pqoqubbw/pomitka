@@ -15,12 +15,13 @@ import {
   SPIN,
 } from "./metrics";
 import { paletteCss } from "./palette";
+import { tokenCss } from "./tokens";
 
 const RULES = `
 .ui{
   --surface:#fff;
   --text:var(--n12);
-  --text-2:var(--n11);
+  --subtext:var(--n11);
   --hover:var(--n3);
   --well:var(--n2);
   --badge:var(--n3);
@@ -45,7 +46,7 @@ const RULES = `
   --improve-bg:var(--teal-3);
   --improve:var(--teal-11);
   --improve-text:var(--teal-12);
-  --hint:var(--text-2);
+  --hint:var(--subtext);
   --track:var(--n12);
   --track-off:var(--n6);
   --chip:var(--certain-solid);
@@ -91,7 +92,7 @@ a{color:inherit}
 button:focus{outline:none}
 button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offset:-2px}
 .sprite{position:absolute;width:0;height:0;overflow:hidden}
-.icon,.mark{flex:none;display:block;pointer-events:none;color:var(--text-2);fill:currentColor;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.icon,.mark{flex:none;display:block;pointer-events:none;color:var(--subtext);fill:currentColor;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
 .panel{position:fixed;pointer-events:auto;background:var(--surface);border-radius:8px;box-shadow:var(--shadow-base);overflow:clip}
 .panel::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:var(--shadow-inset);pointer-events:none;z-index:2}
 .swap-copy::after{content:none}
@@ -107,7 +108,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 .pager .step:disabled .mark{color:var(--n8)}
 .mono{font-family:${MONO_STACK};font-weight:400;font-size:12px;line-height:16px;letter-spacing:0;font-feature-settings:"zero"}
 .s12{font-size:12px;line-height:16px;letter-spacing:0}
-.dim{color:var(--text-2)}
+.dim{color:var(--subtext)}
 .grow{flex:1 1 0%;min-width:0}
 .cut{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [hidden]{display:none!important}
@@ -128,7 +129,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 .count[data-tier="improve"]{background:var(--chip-improve)}
 .count[data-tier="improve"][aria-expanded="true"]{background:var(--chip-improve-hover)}
 @media (hover:hover){.count[data-tier="improve"]:hover{background:var(--chip-improve-hover)}}
-.count[data-tier="off"]{background:var(--badge);color:var(--text-2)}
+.count[data-tier="off"]{background:var(--badge);color:var(--subtext)}
 .count[data-pressed]{background-image:linear-gradient(var(--press-solid),var(--press-solid))}
 .count:focus-visible,.gear:focus-visible{outline:none;box-shadow:0 0 0 1px var(--surface),0 0 0 3px var(--text)}
 .gear{width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:4px}
@@ -143,12 +144,12 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 @media (hover:hover){.top-row[data-back="true"]:hover{background:var(--hover)}}
 :is(.top-row,.back-head)>.mark:first-child{margin:0 5px}
 .top-row b{font-weight:600;white-space:nowrap}
-.top-row .tail{margin-left:-2px;font-size:12px;line-height:16px;letter-spacing:0;color:var(--text-2);font-variant-numeric:tabular-nums}
+.top-row .tail{margin-left:-2px;font-size:12px;line-height:16px;letter-spacing:0;color:var(--subtext);font-variant-numeric:tabular-nums}
 .bucket{height:${ROW}px;flex:none;display:flex;align-items:center;gap:8px;padding:0 6px;border-radius:4px;width:100%}
 :is(.bucket,.problem,.busy,.row)>.icon:first-child{margin:0 1px}
 @media (hover:hover){.bucket:hover{background:var(--hover)}}
-.bucket[data-bucket="ignored"]>.grow{color:var(--text-2)}
-.bucket .trail{display:flex;align-items:center;gap:6px;flex:none;color:var(--text-2);font-size:12px;line-height:16px;letter-spacing:0;font-variant-numeric:tabular-nums}
+.bucket[data-bucket="ignored"]>.grow{color:var(--subtext)}
+.bucket .trail{display:flex;align-items:center;gap:6px;flex:none;color:var(--subtext);font-size:12px;line-height:16px;letter-spacing:0;font-variant-numeric:tabular-nums}
 .cap{position:relative;z-index:1;flex:none}
 .cap::after,.foot::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0}
 .cap::after{box-shadow:0 var(--hairline) 0 var(--ring)}
@@ -164,7 +165,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 .rows{display:flex;flex-direction:column;padding:0 4px 4px}
 .problem{height:${ROW}px;flex:none;display:flex;align-items:center;gap:8px;padding:0 6px;border-radius:4px;width:100%}
 @media (hover:hover){.problem:hover,.place:hover{background:var(--hover)}}
-.problem .tail{font-size:12px;line-height:16px;letter-spacing:0;color:var(--text-2);font-variant-numeric:tabular-nums}
+.problem .tail{font-size:12px;line-height:16px;letter-spacing:0;color:var(--subtext);font-variant-numeric:tabular-nums}
 .problem .icon.chev{display:none}
 .problem[aria-expanded="true"] .tail{display:none}
 @media (hover:hover){.problem:hover .tail{display:none}}
@@ -174,10 +175,10 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 .place{height:28px;flex:none;display:flex;align-items:center;gap:8px;padding:0 6px 0 30px;border-radius:4px;width:100%}
 .place>span:first-child{flex:1 1 auto;min-width:48px}
 .place .value{flex:0 1 auto;max-width:62%;color:var(--bad)}
-.place:is([data-tier="review"],[data-tier="improve"]) .value{color:var(--text-2)}
+.place:is([data-tier="review"],[data-tier="improve"]) .value{color:var(--subtext)}
 .gap4{height:4px;flex:none}
 .foot{position:relative;z-index:1;display:flex;justify-content:flex-end;padding:4px;flex:none;margin-top:auto}
-.busy{height:${ROW}px;flex:none;display:flex;align-items:center;gap:8px;padding:0 6px;color:var(--text-2)}
+.busy{height:${ROW}px;flex:none;display:flex;align-items:center;gap:8px;padding:0 6px;color:var(--subtext)}
 .busy .ring{stroke:var(--n5)}
 .busy .arc{stroke:var(--n11)}
 .busy{animation:pomitka-wait ${BUSY_DELAY}ms}
@@ -204,14 +205,14 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 .badge[data-kind="unsure"] .icon{color:var(--unsure)}
 .badge[data-kind="improve"]{background:var(--improve-bg);color:var(--improve-text)}
 .badge[data-kind="improve"] .icon{color:var(--improve-text)}
-.link{font-size:12px;line-height:16px;letter-spacing:0;color:var(--text-2);text-decoration:underline 1px var(--n7);text-underline-offset:3px;flex:none;white-space:nowrap}
+.link{font-size:12px;line-height:16px;letter-spacing:0;color:var(--subtext);text-decoration:underline 1px var(--n7);text-underline-offset:3px;flex:none;white-space:nowrap}
 @media (hover:hover){.link:hover{color:var(--text);text-decoration-color:currentColor}}
 .finding{display:flex;flex-direction:column;gap:12px}
 .finding+.finding{padding-top:8px}
 .say{display:flex;flex-direction:column;gap:4px}
 .title{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .title b{flex:1;font-size:14px;line-height:20px;font-weight:500;letter-spacing:-0.001em;text-wrap:pretty}
-.say p{color:var(--text-2);text-wrap:pretty}
+.say p{color:var(--subtext);text-wrap:pretty}
 .diff{display:flex;flex-direction:column;padding:3px 0;border-radius:4px;background:var(--well)}
 .diff div{min-height:26px;display:flex;align-items:flex-start;gap:8px;padding:0 8px}
 .diff div>span{padding:5px 0}
@@ -222,13 +223,13 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 .diff .code{flex:1 1 0%;min-width:0;white-space:pre-wrap;word-break:break-all}
 .swatch{width:10px;height:10px;flex:none;border-radius:3px;box-shadow:inset 0 0 0 var(--hairline) rgb(0 0 0/16%)}
 .facts{display:grid;grid-template-columns:auto 1fr;column-gap:12px;row-gap:4px;padding:8px;border-radius:4px;background:var(--well)}
-.facts dt{color:var(--text-2)}
+.facts dt{color:var(--subtext)}
 .facts dd{overflow-wrap:anywhere}
 .answer{--tap:rgb(0 0 0/3%);--tap-hover:rgb(0 0 0/6%);min-height:32px;display:flex;align-items:center;gap:6px;padding:4px 4px 4px 9px;border-radius:6px;background:var(--well)}
 .answer:not([data-answer]){--tap:color-mix(in srgb,var(--unsure) 6%,transparent);--tap-hover:color-mix(in srgb,var(--unsure) 10%,transparent);background:var(--unsure-bg);color:var(--unsure)}
 .answer:not([data-answer]) .icon{color:var(--unsure)}
 .answer>span{flex:1;min-width:0}
-.answer[data-answer]>span{color:var(--text-2)}
+.answer[data-answer]>span{color:var(--subtext)}
 .answer button{height:24px;padding:0 8px;flex:none;display:flex;align-items:center;border-radius:4px;white-space:nowrap;background:var(--tap)}
 @media (hover:hover){.answer button:hover{background:var(--tap-hover)}}
 .ui[data-theme="dark"] .answer{--tap:rgb(255 255 255/5%);--tap-hover:rgb(255 255 255/9%)}
@@ -239,7 +240,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 .card-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .where{display:flex;align-items:center;gap:4px;min-width:0;flex-wrap:wrap}
 .where code{padding:1px 4px;border-radius:4px;background:var(--badge);color:var(--text);white-space:nowrap}
-.where span{font-size:12px;line-height:16px;letter-spacing:0;color:var(--text-2)}
+.where span{font-size:12px;line-height:16px;letter-spacing:0;color:var(--subtext)}
 
 .settings{width:240px;padding:4px;display:flex;flex-direction:column}
 .head{height:${ROW}px;flex:none;display:flex;align-items:center;padding:0 4px 0 6px}
@@ -253,9 +254,9 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 .back-head b{font-weight:600}
 .row{height:${ROW}px;flex:none;display:flex;align-items:center;gap:8px;padding:0 6px;border-radius:4px;width:100%}
 @media (hover:hover){button.row:not([aria-disabled="true"]):hover{background:var(--hover)}}
-.row .trail{display:flex;align-items:center;gap:6px;flex:none;color:var(--text-2);font-size:12px;line-height:16px;font-variant-numeric:tabular-nums}
+.row .trail{display:flex;align-items:center;gap:6px;flex:none;color:var(--subtext);font-size:12px;line-height:16px;font-variant-numeric:tabular-nums}
 .row .trail.wide{gap:8px}
-.row[data-off="true"]{color:var(--text-2)}
+.row[data-off="true"]{color:var(--subtext)}
 .row[data-off="true"] .icon{color:var(--n8)}
 .row .hint{display:none;color:var(--hint);font-size:12px;line-height:16px;letter-spacing:0}
 @media (hover:hover){.row[data-off="false"]:hover .hint{display:block}}
@@ -303,6 +304,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offse
 }
 `;
 
-const cssText = (): string => `${paletteCss()}${RULES}`;
+const cssText = (wide: boolean): string =>
+  `${paletteCss()}${tokenCss(".ui", wide)}${RULES}`;
 
 export { cssText };

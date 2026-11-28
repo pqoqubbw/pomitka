@@ -6,6 +6,7 @@ export default defineConfig({
   ignorePatterns: [
     ...(ultracite.ignorePatterns ?? []),
     "**/fixtures/**",
+    "packages/pomitka/design/**",
     "**/test/act/**",
     "**/test/axe/**",
     "**/test/gds/**",

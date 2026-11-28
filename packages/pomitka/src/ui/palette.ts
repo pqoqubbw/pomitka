@@ -75,19 +75,6 @@ const PALETTE: readonly (readonly [string, string, string, string, string])[] =
     ["pass-11", "#008500", "0.189 0.513 0.129", "#23af32", "0.333 0.678 0.272"],
   ];
 
-const P3_QUERY = "(color-gamut: p3)";
-
-const wideScreen = (): boolean => {
-  try {
-    return (
-      CSS.supports("color", "color(display-p3 0 0 0)") &&
-      matchMedia(P3_QUERY).matches
-    );
-  } catch {
-    return false;
-  }
-};
-
 const block = (theme: Theme, wide: boolean): string =>
   PALETTE.map(([name, lightHex, lightP3, darkHex, darkP3]) => {
     if (wide) {
@@ -101,7 +88,7 @@ const paletteCss = (): string =>
   [
     `.ui{${block("light", false)}}`,
     `.ui[data-theme="dark"]{${block("dark", false)}}`,
-    `@supports (color:color(display-p3 0 0 0)){@media ${P3_QUERY}{.ui{${block("light", true)}}.ui[data-theme="dark"]{${block("dark", true)}}}}`,
+    `@supports (color:color(display-p3 0 0 0)){@media (color-gamut: p3){.ui{${block("light", true)}}.ui[data-theme="dark"]{${block("dark", true)}}}}`,
   ].join("");
 
 const COLORS = new Map(
@@ -144,4 +131,4 @@ const colorOf = (
 };
 
 export type { Theme };
-export { colorOf, paletteCss, wideScreen };
+export { colorOf, paletteCss };

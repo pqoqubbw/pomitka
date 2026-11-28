@@ -61,7 +61,7 @@ const mount = async (
   const root = document.createElement("div");
   const sheet = new CSSStyleSheet();
 
-  sheet.replaceSync(cssText());
+  sheet.replaceSync(cssText(false));
   shadow.adoptedStyleSheets = [sheet];
   shadow.append(root);
   document.body.append(host);

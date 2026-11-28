@@ -283,7 +283,7 @@ describe("busy spinner", () => {
     const shadow = host.attachShadow({ mode: "open" });
     const sheet = new CSSStyleSheet();
 
-    sheet.replaceSync(cssText());
+    sheet.replaceSync(cssText(false));
     shadow.adoptedStyleSheets = [sheet];
     shadow.append(busyView("Checking the page"));
     document.body.append(host);
@@ -317,7 +317,7 @@ const barOf = (): {
   const ui = document.createElement("div");
   const bar = createBar();
 
-  sheet.replaceSync(cssText());
+  sheet.replaceSync(cssText(false));
   shadow.adoptedStyleSheets = [sheet];
   ui.className = "ui";
   ui.append(bar.node);

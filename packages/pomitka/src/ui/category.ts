@@ -1,34 +1,20 @@
 import { IMPROVE_FAMILY_LIST, improveCategoryOf } from "../core/improve";
-import type { ImproveCategory, ImproveFamily } from "../core/improve";
+import type { ImproveFamily } from "../core/improve";
 import type { Issue, Rule } from "../types";
 import { isFine } from "./answered";
+import { WCAG_GROUPS, groupIdOf, wcagIdOf } from "./groups";
+import type { GroupId, WcagGroup } from "./groups";
 
-type Category =
-  | "aria"
-  | "contrast"
-  | "focus"
-  | "names"
-  | "page"
-  | "structure"
-  | "targets";
+type Kind = GroupId;
 
-type Kind = Category | ImproveCategory;
-
-type RuleGroup = Category | ImproveFamily;
+type RuleGroup = WcagGroup | ImproveFamily;
 
 type Chip = { icon: Kind | "ignored"; text: string; tier: Issue["tier"] };
 
-const CATEGORIES: readonly Category[] = [
-  "contrast",
-  "names",
-  "targets",
-  "focus",
-  "aria",
-  "structure",
-  "page",
+const RULE_GROUPS: readonly RuleGroup[] = [
+  ...WCAG_GROUPS,
+  ...IMPROVE_FAMILY_LIST,
 ];
-
-const GROUPS: readonly RuleGroup[] = [...CATEGORIES, ...IMPROVE_FAMILY_LIST];
 
 const TIER_RANK: Record<Issue["tier"], number> = {
   certain: 0,
@@ -44,40 +30,15 @@ const byTier = (a: Issue, b: Issue): number => tierRank(a) - tierRank(b);
 const byRank = (a: Issue, b: Issue): number =>
   TIER_RANK[a.tier] - TIER_RANK[b.tier];
 
-const FOCUS_FORMS = new Set(["input-navigates", "paste-blocked"]);
 const UPPER = new Map([
   ["aria", "ARIA"],
   ["id", "ID"],
 ]);
 
-const categoryOf = (rule: Rule | undefined): Category => {
-  const family = rule?.meta.family ?? "page";
-
-  if (family === "forms") {
-    return FOCUS_FORMS.has(rule?.meta.id ?? "") ? "focus" : "names";
-  }
-
-  if (
-    family === "contrast" ||
-    family === "names" ||
-    family === "targets" ||
-    family === "focus" ||
-    family === "aria" ||
-    family === "structure"
-  ) {
-    return family;
-  }
-
-  return "page";
-};
-
-const kindOf = (rule: Rule | undefined): Kind =>
-  improveCategoryOf(rule?.meta.family ?? "") ?? categoryOf(rule);
-
 const ruleGroupOf = (rule: Rule | undefined): RuleGroup => {
   const improve = improveCategoryOf(rule?.meta.family ?? "");
 
-  return improve === null ? categoryOf(rule) : `improve-${improve}`;
+  return improve === null ? wcagIdOf(rule) : `improve-${improve}`;
 };
 
 const wordsOf = (text: string): string =>
@@ -102,7 +63,7 @@ const chipOf = (issue: Issue, rule: Rule | undefined): Chip => {
     return { icon: "ignored", text: "Ignored", tier: "review" };
   }
 
-  const icon = kindOf(rule);
+  const icon = groupIdOf(rule);
   const label = rule?.meta.label ?? issue.rule;
 
   if (issue.tier === "review") {
@@ -120,13 +81,11 @@ const chipOf = (issue: Issue, rule: Rule | undefined): Chip => {
 
 export type { RuleGroup, Kind };
 export {
-  CATEGORIES,
-  GROUPS,
+  RULE_GROUPS,
   TIER_RANK,
   byRank,
   byTier,
   chipOf,
   ruleGroupOf,
-  kindOf,
   sentence,
 };

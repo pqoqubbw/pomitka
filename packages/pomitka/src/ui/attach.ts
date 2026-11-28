@@ -5,7 +5,13 @@ import type { Instance } from "../instance";
 import type { Change, Issue } from "../types";
 import { precedes } from "../watch/store";
 import { shownOf } from "./answered";
-import { GROUPS, TIER_RANK, byTier, chipOf, ruleGroupOf } from "./category";
+import {
+  RULE_GROUPS,
+  TIER_RANK,
+  byTier,
+  chipOf,
+  ruleGroupOf,
+} from "./category";
 import type { RuleGroup } from "./category";
 import { h, isPage, sealed } from "./dom";
 import { loadFonts } from "./fonts";
@@ -17,6 +23,7 @@ import { createPanel } from "./panel";
 import type { View } from "./panel";
 import { REPLAY_BLOCK } from "./replay";
 import { cssText } from "./styles";
+import { watchGamut, wideGamut } from "./tokens";
 
 const OWN_PREFIX = "pomitka";
 const RAISE_CAP = 20;
@@ -106,20 +113,34 @@ const storedTheme = (): Theme => {
 const storedOff = (): Set<RuleGroup> => {
   const saved = new Set((read(OFF_KEY) ?? "").split(","));
 
-  return new Set(GROUPS.filter((group) => saved.has(group)));
+  return new Set(RULE_GROUPS.filter((group) => saved.has(group)));
 };
 
-const adopt = (shadow: ShadowRoot): void => {
-  const text = cssText();
+const adopt = (shadow: ShadowRoot): (() => void) => {
+  let apply: (text: string) => void;
 
   try {
     const sheet = new CSSStyleSheet();
 
-    sheet.replaceSync(text);
+    apply = (text) => {
+      sheet.replaceSync(text);
+    };
+
+    apply(cssText(wideGamut()));
     shadow.adoptedStyleSheets = [sheet];
   } catch {
-    shadow.append(h("style", {}, text));
+    const style = h("style", {}, cssText(wideGamut()));
+
+    apply = (text) => {
+      style.textContent = text;
+    };
+
+    shadow.append(style);
   }
+
+  return watchGamut((wide) => {
+    apply(cssText(wide));
+  });
 };
 
 const attachOverlay = (
@@ -133,7 +154,7 @@ const attachOverlay = (
   let remounts: number[] = [];
   const changed = { run: NOTHING };
 
-  adopt(shadow);
+  const unwatchGamut = adopt(shadow);
 
   const hairline = createHairline(shadow, () => {
     changed.run();
@@ -571,6 +592,7 @@ const attachOverlay = (
     DOC.removeEventListener(document, "fullscreenchange", onFullscreen);
     DOC.removeEventListener(document, "click", onPick, true);
     hairline.destroy();
+    unwatchGamut();
     host.remove();
   };
 
