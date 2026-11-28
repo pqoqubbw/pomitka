@@ -1,10 +1,17 @@
-import { contrastRatio, parseColor, toCss } from "../core/color";
+import {
+  contrastRatio,
+  luminance,
+  parseColor,
+  toCss,
+  toHex,
+} from "../core/color";
 import type { ParsedColor } from "../core/color";
 import { DOC } from "../core/doc";
 import { isAriaHidden, isDisabled, isInvisible, isRendered } from "../core/dom";
 import { matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import type {
+  CardCopy,
   Data,
   Evidence,
   Finding,
@@ -42,6 +49,18 @@ const TEXT_TYPES = new Set([
   "password",
   "number",
 ]);
+
+const SCHEME_REASON = "the page background depends on the color scheme";
+
+const BROWSER_REASON = "the placeholder keeps the browser's default color";
+
+const TO_RATIO = /(?<ratio>\d+(?:\.\d+)?:1)\s*$/u;
+
+const DECLARATION = /^color:\s*(?<value>.+?);?$/u;
+
+const WIDE = /^color\((?<space>[\w-]+) (?<channels>[^)]+)\)$/u;
+
+const BYTE = 255;
 
 const NORMAL_WEIGHT = 400;
 const MIN_SIDE = 1;
@@ -205,14 +224,14 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const reasons = [...reasonsOf(el, style, alpha), ...walked.reasons];
 
   if (!walked.opaque && canvas.unknown) {
-    reasons.push("the page background depends on the color scheme");
+    reasons.push(SCHEME_REASON);
   }
 
   const [reason] = reasons;
 
   if (reason !== undefined) {
     return {
-      data: { ...shape, ratio: "?" },
+      data: { ...shape, color: toCss(fg.rgba), ratio: "?" },
       reason,
       rule: RULE_ID,
       tier: "review",
@@ -236,7 +255,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (browser === "color") {
     return {
       data,
-      reason: "the placeholder keeps the browser's default color",
+      reason: BROWSER_REASON,
       rule: RULE_ID,
       tier: "review",
     };
@@ -276,7 +295,111 @@ const confirm = (el: Element, ctx: RuleContext): boolean | null => {
 
 const placeholderFix = fixOf("placeholder");
 
-const headline = headlineOf("placeholder contrast");
+const measuredHeadline = headlineOf("placeholder contrast");
+
+const headline = (issue: Issue): string =>
+  issue.data?.ratio === "?"
+    ? "placeholder contrast unknown"
+    : measuredHeadline(issue);
+
+const hexOf = (css: string): string => {
+  const parsed = parseColor(css);
+
+  return parsed ? toHex(parsed.rgba) : css;
+};
+
+const valueOf = (code: string): string => {
+  const declared = DECLARATION.exec(code)?.groups?.value ?? code;
+  const wide = WIDE.exec(declared)?.groups;
+
+  return wide === undefined
+    ? declared
+    : `${wide.space} ${(wide.channels ?? "").replaceAll(/\b0(?=\.)/gu, "")}`;
+};
+
+const hexLuminance = (hex: string): number => {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map(
+    (at) => Number.parseInt(hex.slice(at, at + 2), 16) / BYTE
+  );
+
+  return luminance({ a: 1, b, g, r });
+};
+
+const darker = (from: string, to: string): boolean => {
+  const parsed = parseColor(from);
+
+  return parsed !== null && hexLuminance(to) < luminance(parsed.rgba);
+};
+
+const unknownCard = (issue: Issue): CardCopy => {
+  const color = String(issue.data?.color ?? "");
+  const reason = issue.reason ?? "";
+  const scheme = reason === SCHEME_REASON;
+
+  return {
+    line: scheme
+      ? "The background follows the color scheme"
+      : `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`,
+    sheet: [
+      ...(color === ""
+        ? []
+        : [
+            {
+              kind: "code",
+              sign: "-",
+              swatch: color,
+              text: hexOf(color),
+            } as const,
+          ]),
+      {
+        kind: "note",
+        text: scheme ? "check it in light and dark mode" : "check it by eye",
+      },
+    ],
+  };
+};
+
+const card = (issue: Issue): CardCopy => {
+  if (issue.data?.ratio === "?") {
+    return unknownCard(issue);
+  }
+
+  const fg = String(issue.data?.fg);
+  const was = {
+    kind: "code",
+    ratio: `${String(issue.data?.ratio)}:1`,
+    sign: "-",
+    swatch: fg,
+    text: hexOf(fg),
+  } as const;
+  const suggestion = placeholderFix(issue);
+
+  if (suggestion.code === undefined || suggestion.swatch === undefined) {
+    return {
+      line: "No color passes on this background",
+      sheet: [was, { kind: "note", text: "change the field background" }],
+    };
+  }
+
+  const verb = darker(fg, suggestion.swatch) ? "Darkened" : "Lightened";
+
+  return {
+    line:
+      issue.reason === BROWSER_REASON
+        ? "Keeps the browser's default color"
+        : `${verb} just enough, on ::placeholder`,
+    sheet: [
+      was,
+      {
+        kind: "code",
+        ratio: TO_RATIO.exec(suggestion.text)?.groups?.ratio,
+        sign: "+",
+        swatch: suggestion.swatch,
+        text: valueOf(suggestion.code),
+      },
+    ],
+  };
+};
 
 const fix = (issue: Issue): Fix => {
   const base = placeholderFix(issue);
@@ -289,6 +412,7 @@ const fix = (issue: Issue): Fix => {
 const evidence = (issue: Issue): Evidence => contrastEvidence(issue);
 
 const placeholderContrast: Rule = {
+  card,
   check,
   confirm,
   evidence,

@@ -1,7 +1,7 @@
 import { DOC } from "../core/doc";
 import { styleOf } from "../core/dom";
 import { attrOf } from "../core/el";
-import type { Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "touch-action";
 
@@ -93,8 +93,8 @@ const check = (el: Element): Finding | null => {
 
 const headline = (issue: Issue): string =>
   issue.data?.kind === "page"
-    ? "scrolling is blocked on the whole page"
-    : "scrolling is blocked here";
+    ? "touch-action blocks page scrolling"
+    : "touch-action blocks scrolling here";
 
 const value = (): string => "scroll blocked";
 
@@ -103,7 +103,20 @@ const fix = (): Fix => ({
   text: "allow panning and pinch zoom, and keep touch-action: none only on the part that handles its own gestures",
 });
 
+const card = (issue: Issue): CardCopy => ({
+  line:
+    issue.data?.kind === "page"
+      ? "Panning and pinch zoom work again"
+      : "Touch scrolls this box again",
+  sheet: [
+    { kind: "code", sign: "-", text: "touch-action: none;" },
+    { kind: "code", sign: "+", text: "touch-action: manipulation;" },
+    { kind: "note", text: "keep none on gesture areas only" },
+  ],
+});
+
 const touchAction: Rule = {
+  card,
   check,
   fix,
   headline,

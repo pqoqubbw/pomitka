@@ -2,7 +2,14 @@ import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isRendered, textOf } from "../core/dom";
 import { attrOf, closestOf, matchesOf } from "../core/el";
 import { SNIPPET_LENGTH } from "../core/text";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "live-region-filled";
 
@@ -109,8 +116,36 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `"${String(issue.data?.text)}" arrives inside a new live region`;
+const headline = (): string => "live region arrives with its message";
+
+const NAMED_ROLES = ["status", "log"];
+
+const card = (issue: Issue): CardCopy => {
+  const { el } = issue;
+  const role = (attrOf(el, "role") ?? "").trim().toLowerCase().split(SPACE);
+  const named = NAMED_ROLES.find((each) => role.includes(each));
+  const live = (attrOf(el, "aria-live") ?? "").trim().toLowerCase();
+  const marker =
+    named === undefined ? `aria-live="${live}"` : `role="${named}"`;
+  const text = String(issue.data?.text ?? "").replaceAll('"', '\\"');
+
+  return {
+    line: "Screen readers often skip it",
+    sheet: [
+      {
+        kind: "code",
+        sign: "+",
+        text: `<${el.localName} ${marker}></${el.localName}>`,
+      },
+      { kind: "note", text: "mount on load, then later:" },
+      {
+        kind: "code",
+        sign: "+",
+        text: `${named ?? "region"}.textContent = "${text}"`,
+      },
+    ],
+  };
+};
 
 const value = (): string => "added already filled";
 
@@ -129,6 +164,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const liveRegionFilled: Rule = {
+  card,
   evidence,
   fix,
   headline,

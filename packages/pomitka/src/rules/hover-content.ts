@@ -4,6 +4,7 @@ import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { deepActive } from "../live/action";
 import { onKeyboardFocus } from "../live/keyboard";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -810,16 +811,37 @@ const NAMES: Record<string, string> = {
 };
 
 const PROBLEMS: Record<string, string> = {
-  dismissible: "doesn't close on Escape",
-  hoverable: "disappears before the pointer reaches it",
+  dismissible: "ignores Escape",
+  hoverable: "closes on the way to it",
   persistent: "disappears on its own",
 };
 
 const firstKind = (issue: Issue): string =>
   String(issue.data?.kinds).split(", ")[0] ?? "";
 
+const COPY: Record<string, CardCopy> = {
+  dismissible: {
+    line: "Must hide without moving pointer",
+    sheet: [{ kind: "note", text: "hide it on Escape, keep focus" }],
+  },
+  hoverable: {
+    line: "Zoomed-in users must move onto it",
+    sheet: [{ kind: "note", text: "keep it open while it's hovered" }],
+  },
+  persistent: {
+    line: "Trigger was still hovered",
+    sheet: [{ kind: "note", text: "keep until hover or focus leave" }],
+  },
+};
+
 const headline = (issue: Issue): string =>
   `hover content ${PROBLEMS[firstKind(issue)] ?? "closes too early or won't close"}`;
+
+const card = (issue: Issue): CardCopy =>
+  COPY[firstKind(issue)] ?? {
+    line: "Closed too early or never closed",
+    sheet: [{ kind: "note", text: "keep until hover or focus leave" }],
+  };
 
 const value = (issue: Issue): string => `not ${firstKind(issue)}`;
 
@@ -838,6 +860,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const hoverContent: Rule = {
+  card,
   evidence,
   fix,
   headline,

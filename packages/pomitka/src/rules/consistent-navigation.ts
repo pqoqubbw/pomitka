@@ -1,7 +1,14 @@
 import { describe } from "../core/dom";
-import { onRoute, overlap } from "../live/routes";
+import { keyOf, nameOf, onRoute, overlap } from "../live/routes";
 import type { Nav, Page } from "../live/routes";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "consistent-navigation";
 const MIN_COMMON = 3;
@@ -22,6 +29,14 @@ const matchOf = (nav: Nav, before: Page): Nav | null => {
   return best;
 };
 
+const linkName = (nav: Element, key: string, win: Window): string => {
+  const link = [...nav.querySelectorAll("a[href]")].find(
+    (candidate) => keyOf(candidate, win) === key
+  );
+
+  return link === undefined ? "" : nameOf(link);
+};
+
 const watch = (ctx: LiveContext): (() => void) =>
   onRoute(ctx, RULE_ID, (before, after, flag) => {
     for (const nav of after.navs) {
@@ -39,11 +54,14 @@ const watch = (ctx: LiveContext): (() => void) =>
         continue;
       }
 
+      const link = now[at] ?? "";
+
       flag(nav.el, {
         data: {
           element: describe(nav.el),
           from: before.path,
-          link: now[at] ?? "",
+          link,
+          name: linkName(nav.el, link, ctx.win),
           to: after.path,
         },
         reason:
@@ -54,8 +72,19 @@ const watch = (ctx: LiveContext): (() => void) =>
     }
   });
 
-const headline = (issue: Issue): string =>
-  `navigation order changed between ${issue.data?.from} and ${issue.data?.to}`;
+const headline = (): string => "navigation links changed order";
+
+const card = (issue: Issue): CardCopy => {
+  const name = String(issue.data?.name ?? "");
+
+  return {
+    line: `“${name === "" ? String(issue.data?.link) : name}” moved since ${String(issue.data?.from)}`,
+    sheet: [
+      { kind: "note", text: "share one nav component" },
+      { kind: "note", text: "fine if they're different menus" },
+    ],
+  };
+};
 
 const value = (): string => "order changed";
 
@@ -72,6 +101,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const consistentNavigation: Rule = {
+  card,
   evidence,
   fix,
   headline,

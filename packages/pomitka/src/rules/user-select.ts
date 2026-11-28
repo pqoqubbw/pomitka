@@ -2,7 +2,7 @@ import { DOC } from "../core/doc";
 import { styleOf } from "../core/dom";
 import { closestOf, flatParentOf, isTextNode, parentOf } from "../core/el";
 import { truncate } from "../core/text";
-import type { Finding, Fix, Rule } from "../types";
+import type { CardCopy, Finding, Fix, Rule } from "../types";
 
 const RULE_ID = "user-select";
 
@@ -115,7 +115,18 @@ const check = (el: Element): Finding | null => {
   };
 };
 
+const headline = (): string => "text can't be selected or copied";
+
 const value = (): string => "unselectable";
+
+const card = (): CardCopy => ({
+  line: "Turned back on for the text",
+  sheet: [
+    { kind: "code", sign: "-", text: "user-select: none;" },
+    { kind: "code", sign: "+", text: "user-select: text;" },
+    { kind: "note", text: "keep none on the controls in it" },
+  ],
+});
 
 const fix = (): Fix => ({
   code: "user-select: text;",
@@ -123,8 +134,10 @@ const fix = (): Fix => ({
 });
 
 const userSelect: Rule = {
+  card,
   check,
   fix,
+  headline,
   meta: {
     family: "improve-pointer",
     help: "people may want to copy this text, but user-select: none blocks it",

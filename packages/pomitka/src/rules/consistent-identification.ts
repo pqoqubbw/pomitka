@@ -1,6 +1,14 @@
 import { describe } from "../core/dom";
+import { attrOf } from "../core/el";
 import { onRoute } from "../live/routes";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "consistent-identification";
 const WORD = /\p{L}{2,}/gu;
@@ -44,8 +52,7 @@ const watch = (ctx: LiveContext): (() => void) =>
     }
   });
 
-const headline = (issue: Issue): string =>
-  `"${issue.data?.now}" was "${issue.data?.before}" on the previous page`;
+const headline = (): string => "link renamed since the previous page";
 
 const value = (): string => "renamed";
 
@@ -61,7 +68,27 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (issue: Issue): CardCopy => {
+  const tag = issue.el.localName;
+  const href = attrOf(issue.el, "href");
+  const open = href === null ? `<${tag}>` : `<${tag} href="${href}">`;
+
+  return {
+    line: `Matched the name used on ${issue.data?.from}`,
+    sheet: [
+      { kind: "code", sign: "-", text: `${open}${issue.data?.now}</${tag}>` },
+      {
+        kind: "code",
+        sign: "+",
+        text: `${open}${issue.data?.before}</${tag}>`,
+      },
+      { kind: "note", text: "fine if they do different jobs" },
+    ],
+  };
+};
+
 const consistentIdentification: Rule = {
+  card,
   evidence,
   fix,
   headline,

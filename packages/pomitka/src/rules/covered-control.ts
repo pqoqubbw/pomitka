@@ -8,9 +8,10 @@ import {
   styleOf,
   firstOwnHit,
 } from "../core/dom";
-import { closestOf, parentOf } from "../core/el";
+import { attrOf, closestOf, parentOf } from "../core/el";
 import { openModals } from "../core/modal";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -244,9 +245,45 @@ const coverOf = (el: Element, memo: Memo): Element | null => {
 const inModal = (el: Element, modals: readonly Element[]): boolean =>
   modals.length === 0 || modals.some((modal) => modal.contains(el));
 
+const NOUNS: Record<string, string> = {
+  a: "link",
+  button: "button",
+  input: "field",
+  select: "field",
+  summary: "summary",
+  textarea: "field",
+};
+
+const selectorOf = (el: Element): string => {
+  const id = el.id === "" ? "" : `#${CSS.escape(el.id)}`;
+  const classes = [...el.classList]
+    .slice(0, 2)
+    .map((name) => `.${CSS.escape(name)}`)
+    .join("");
+
+  return `${el.localName}${id === "" ? classes : id}`;
+};
+
+const nounOf = (el: Element): string => {
+  const known = NOUNS[el.localName];
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const [role = ""] = (attrOf(el, "role") ?? "").trim().split(/\s+/u);
+
+  return role === "" ? "control" : role.toLowerCase();
+};
+
 const findingOf = (el: Element, cover: Element): Finding => ({
   confirm: true,
-  data: { control: describe(el), cover: describe(cover) },
+  data: {
+    control: describe(el),
+    cover: describe(cover),
+    noun: nounOf(el),
+    selector: selectorOf(cover),
+  },
   node: el,
   rule: RULE_ID,
   tier: "improve",
@@ -289,7 +326,19 @@ const confirm = (el: Element, ctx: RuleContext): boolean =>
   candidate(el, ctx) &&
   coverOf(el, memoOf(ctx)) !== null;
 
+const headline = (): string => "another element covers it";
+
 const value = (): string => "covered";
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Clicks now pass through to it",
+  sheet: [
+    { kind: "code", sign: "+", text: `${issue.data?.selector} {` },
+    { kind: "code", sign: "+", text: "  pointer-events: none;" },
+    { kind: "code", sign: "+", text: "}" },
+    { kind: "note", text: `or move it off the ${issue.data?.noun}` },
+  ],
+});
 
 const fix = (issue: Issue): Fix => ({
   code: "pointer-events: none;",
@@ -305,9 +354,11 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const coveredControl: Rule = {
+  card,
   confirm,
   evidence,
   fix,
+  headline,
   meta: {
     family: "improve-pointer",
     help: "another element sits on top of it, so clicks never reach it.",

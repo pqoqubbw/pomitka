@@ -5,7 +5,14 @@ import { MODAL_CANDIDATES, isModal, openModals } from "../core/modal";
 import { deepActive, onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { settle } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 import { isTolerated } from "./focus-escape";
 
 type Kind = "open" | "close";
@@ -164,8 +171,27 @@ const isClose = (issue: Issue): boolean => issue.data?.kind === "close";
 
 const headline = (issue: Issue): string =>
   isClose(issue)
-    ? `focus is lost when the dialog opened from ${issue.data?.element} closes`
-    : `focus stays behind ${issue.data?.element} when it opens`;
+    ? "focus is lost when the dialog closes"
+    : "focus stays outside the opened dialog";
+
+const card = (issue: Issue): CardCopy =>
+  isClose(issue)
+    ? {
+        line: "It went to the page, not back here",
+        sheet: [
+          {
+            kind: "note",
+            text: `on close, focus this ${issue.el.localName === "button" ? "button" : "control"}`,
+          },
+        ],
+      }
+    : {
+        line: "Opened from here, focus stayed put",
+        sheet: [
+          { kind: "code", sign: "+", text: "dialog.showModal()" },
+          { kind: "note", text: "or focus its first control" },
+        ],
+      };
 
 const value = (issue: Issue): string =>
   isClose(issue) ? "focus not returned" : "focus not moved";
@@ -199,6 +225,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const dialogFocus: Rule = {
+  card,
   evidence,
   fix,
   headline,

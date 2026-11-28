@@ -2,7 +2,7 @@ import { DOC } from "../core/doc";
 import { attrOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { propsOf } from "../core/viewport";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "zoom";
 
@@ -72,8 +72,7 @@ const check = (el: Element): Finding | null => {
       };
 };
 
-const headline = (issue: Issue): string =>
-  `viewport blocks zoom with ${issue.data?.setting}`;
+const headline = (issue: Issue): string => `${issue.data?.setting} blocks zoom`;
 
 const value = (): string => "zoom blocked";
 
@@ -90,7 +89,26 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const lineOf = (issue: Issue): string => {
+  if (issue.tier === "review") {
+    return "A later viewport meta overrides it";
+  }
+
+  return String(issue.data?.setting).startsWith("user-scalable")
+    ? "Turned pinch zoom back on"
+    : "Removed the cap on pinch zoom";
+};
+
+const card = (issue: Issue): CardCopy => ({
+  line: lineOf(issue),
+  sheet: [
+    { kind: "code", sign: "", text: String(issue.data?.setting) },
+    { kind: "note", text: "keep the rest of content" },
+  ],
+});
+
 const zoom: Rule = {
+  card,
   check,
   evidence,
   fix,

@@ -3,6 +3,7 @@ import { describe, isRendered } from "../core/dom";
 import { closestOf } from "../core/el";
 import { wholeSeconds } from "../core/number";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -205,7 +206,20 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (): string => "animation ignores the reduced motion setting";
+const headline = (): string => "animation ignores reduced motion";
+
+const card = (issue: Issue): CardCopy => ({
+  line:
+    issue.data?.seconds === "infinite"
+      ? "It loops forever"
+      : `It runs for ${issue.data?.seconds} s`,
+  sheet: [
+    { kind: "code", sign: "+", text: "@media (prefers-reduced-motion) {" },
+    { kind: "code", sign: "+", text: "  * { animation: none; }" },
+    { kind: "code", sign: "+", text: "}" },
+    { kind: "note", text: "fine if the movement is small" },
+  ],
+});
 
 const value = (issue: Issue): string =>
   issue.data?.seconds === "infinite"
@@ -232,6 +246,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const reducedMotion: Rule = {
+  card,
   evidence,
   fix,
   headline,

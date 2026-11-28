@@ -10,6 +10,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -78,6 +79,24 @@ const readable = (el: Element): Document | null => {
   }
 };
 
+const FIELDS = new Set(["input", "select", "textarea"]);
+
+const kindOf = (el: Element): string => {
+  if (el.localName === "a" || el.localName === "area") {
+    return "a link";
+  }
+
+  if (el.localName === "button" || el.localName === "summary") {
+    return "a button";
+  }
+
+  if (FIELDS.has(el.localName)) {
+    return "a field";
+  }
+
+  return el.localName === "body" ? "editable text" : "a control";
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     el.localName !== "iframe" ||
@@ -129,13 +148,41 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   return {
     ...tag(ctx),
-    data: { frame: attrOf(el, "src") ?? "", inside: describe(found) },
+    data: {
+      frame: attrOf(el, "src") ?? "",
+      inside: describe(found),
+      kind: kindOf(found),
+    },
     rule: RULE_ID,
     tier: "certain",
   };
 };
 
-const headline = (): string => "frame content is out of the tab order";
+const headline = (issue: Issue): string =>
+  issue.tier === "certain"
+    ? "tab can't reach the frame content"
+    : "tab may not reach the frame content";
+
+const card = (issue: Issue): CardCopy => {
+  const own = {
+    kind: "code",
+    sign: "",
+    text: `tabIndex={${attrOf(issue.el, "tabindex")?.trim() ?? "-1"}}`,
+  } as const;
+
+  return issue.tier === "certain"
+    ? {
+        line: `It holds ${issue.data?.kind ?? "a control"} that Tab skips`,
+        sheet: [own],
+      }
+    : {
+        line: "Couldn't read inside the frame",
+        sheet: [
+          own,
+          { kind: "note", text: "remove it if the frame has links" },
+        ],
+      };
+};
 
 const value = (): string => "frame skipped";
 
@@ -152,6 +199,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const iframeTabindex: Rule = {
+  card,
   check,
   evidence,
   fix,

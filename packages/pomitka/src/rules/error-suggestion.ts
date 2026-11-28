@@ -1,6 +1,7 @@
 import { describe, isInert, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -135,8 +136,66 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `error "${String(issue.data?.message)}" does not say what to enter`;
+const PATTERN = "a set format";
+
+const KINDS: Record<string, string> = {
+  date: "a date",
+  "datetime-local": "a date and time",
+  email: "an email",
+  month: "a month",
+  number: "a number",
+  tel: "a phone number",
+  time: "a time",
+  url: "a web address",
+  week: "a week",
+};
+
+const LIMITS_SAID: Record<string, (value: string) => string> = {
+  max: (value) => `a value up to ${value}`,
+  maxlength: (value) => `at most ${value} characters`,
+  min: (value) => `a value from ${value}`,
+  minlength: (value) => `at least ${value} characters`,
+  pattern: () => PATTERN,
+  step: (value) => `a multiple of ${value}`,
+};
+
+const CONSTRAINT = /^(?<name>[\w-]+)="(?<value>.*)"$/su;
+
+const MESSAGE_MAX = 30;
+
+const expectedOf = (issue: Issue): string => {
+  const { name = "", value = "" } =
+    CONSTRAINT.exec(String(issue.data?.constraint))?.groups ?? {};
+
+  return name === "type"
+    ? (KINDS[value] ?? `a ${value}`)
+    : (LIMITS_SAID[name]?.(value) ?? PATTERN);
+};
+
+const clip = (text: string): string =>
+  text.length > MESSAGE_MAX ? `${text.slice(0, MESSAGE_MAX - 1)}…` : text;
+
+const headline = (): string => "error doesn't say what to enter";
+
+const card = (issue: Issue): CardCopy => {
+  const expected = expectedOf(issue);
+
+  return {
+    line: `Field expects ${expected}`,
+    sheet: [
+      { kind: "code", sign: "-", text: clip(String(issue.data?.message)) },
+      {
+        kind: "code",
+        sign: "+",
+        text:
+          expected === PATTERN
+            ? "Name the format, for example …"
+            : `Enter ${expected}, for example …`,
+      },
+      { kind: "note", text: "fine if a hint nearby shows it" },
+    ],
+  };
+};
 
 const value = (issue: Issue): string => `“${String(issue.data?.message)}”`;
 
@@ -155,6 +214,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const errorSuggestion: Rule = {
+  card,
   check,
   evidence,
   fix,

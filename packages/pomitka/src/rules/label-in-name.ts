@@ -19,7 +19,15 @@ import {
 } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { inPresentationalChildren } from "../core/presentational";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  SheetRow,
+} from "../types";
 
 const RULE_ID = "label-in-name";
 
@@ -115,6 +123,9 @@ const ABBREVIATION = 4;
 const CLIP_SIZE = 1;
 
 const SHOWN = 40;
+
+const ORDER_REASON =
+  "the visible words are in the name but in another order or split";
 
 const clean = (text: string): string =>
   text
@@ -537,7 +548,7 @@ const check = (el: Element): Finding | null => {
   if (missing.length === 0 || named.join("").includes(visible.join(""))) {
     return {
       data,
-      reason: "the visible words are in the name but in another order or split",
+      reason: ORDER_REASON,
       rule: RULE_ID,
       tier: "review",
     };
@@ -552,8 +563,56 @@ const check = (el: Element): Finding | null => {
     : { data, reason, rule: RULE_ID, tier: "review" };
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.role} name does not contain its visible label`;
+const VALUE_MAX = 20;
+
+const clip = (text: string): string =>
+  text.length > VALUE_MAX ? `${text.slice(0, VALUE_MAX - 1)}…` : text;
+
+const headline = (): string => "accessible name lacks the visible label";
+
+const noteOf = (issue: Issue, labelled: boolean): string | null => {
+  if (issue.reason === ORDER_REASON) {
+    return "fine if it reads the same";
+  }
+
+  if (issue.tier === "review") {
+    return "fine if the text is not its label";
+  }
+
+  return labelled ? "or drop aria-label" : null;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const visible = clip(String(issue.data?.visible ?? ""));
+  const label = attrOf(issue.el, "aria-label");
+
+  if (hasAttrOf(issue.el, "aria-labelledby")) {
+    return {
+      line: "The text it points to lacks the label",
+      sheet: [{ kind: "note", text: `start that text with “${visible}”` }],
+    };
+  }
+
+  const sheet: SheetRow[] = [];
+
+  if (label !== null) {
+    sheet.push({
+      kind: "code",
+      sign: "-",
+      text: `aria-label="${clip(label.trim())}"`,
+    });
+  }
+
+  sheet.push({ kind: "code", sign: "+", text: `aria-label="${visible}"` });
+
+  const note = noteOf(issue, label !== null);
+
+  if (note !== null) {
+    sheet.push({ kind: "note", text: note });
+  }
+
+  return { line: "Renamed to the words people see", sheet };
+};
 
 const value = (): string => "label mismatch";
 
@@ -583,6 +642,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const labelInName: Rule = {
+  card,
   check,
   evidence,
   fix,

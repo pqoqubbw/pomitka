@@ -7,6 +7,7 @@ import {
   premultiply,
   toCss,
   toHex,
+  luminance,
   unpremultiply,
 } from "../core/color";
 import type { ParsedColor, Rgba } from "../core/color";
@@ -23,8 +24,10 @@ import { inEpoch, indexIn } from "../core/epoch";
 import { leadingNumber } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import { spaceOf, suggestColor } from "../core/suggest";
+import type { Suggestion } from "../core/suggest";
 import { isTrackedHost } from "../live/focus-style";
 import type {
+  CardCopy,
   Data,
   Evidence,
   Finding,
@@ -1858,6 +1861,36 @@ const shown = (el: Element, text: TextBox): DOMRect | null => {
   return rect === null || isSkipped(el) ? null : rect;
 };
 
+const FILL_PROPERTY = "-webkit-text-fill-color";
+
+const FUNCTION_NAME = /^(?<name>[\w-]+)\(/u;
+
+const authoredData = (
+  sample: Sample,
+  authored: string,
+  large: boolean
+): Data => {
+  const data: Data = large ? { large: 1 } : {};
+  const name = FUNCTION_NAME.exec(authored.trim())?.groups?.name;
+
+  if (sample.fg.rgba.a < 1) {
+    data.alpha = sample.fg.rgba.a;
+  }
+
+  if (
+    sample.style.webkitTextFillColor !== "" &&
+    sample.style.webkitTextFillColor !== sample.style.color
+  ) {
+    data.property = FILL_PROPERTY;
+  }
+
+  if (name !== undefined && spaceOf(authored) !== "hex") {
+    data.format = name.toLowerCase();
+  }
+
+  return data;
+};
+
 const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   const sample = sampleOf(el);
 
@@ -1901,7 +1934,11 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
       clearedBy(reason, el, sample, walked, canvas, need, ctx)
       ? null
       : {
-          data: { ...shapeOf(need, sample), ratio: "?" },
+          data: {
+            ...shapeOf(need, sample),
+            color: toCss(sample.fg.rgba),
+            ratio: "?",
+          },
           reason,
           rule: RULE_ID,
           tier: "review",
@@ -1926,7 +1963,11 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
 
   if (worst === null || worst >= need) {
     return {
-      data: { ...shapeOf(need, sample), ratio: "?" },
+      data: {
+        ...shapeOf(need, sample),
+        color: toCss(sample.fg.rgba),
+        ratio: "?",
+      },
       reason: PSEUDO_REASON,
       rule: RULE_ID,
       tier: "review",
@@ -1934,12 +1975,14 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const shape = shapeOf(need, sample);
+  const authored = sample.style.webkitTextFillColor || sample.style.color;
   const data: Data = {
     ...shape,
     bg: toCss(BACK_MIX),
     fg: toCss(TEXT_MIX),
     ratio: Math.floor(ratio * CENTS) / CENTS,
-    space: spaceOf(sample.style.webkitTextFillColor || sample.style.color),
+    space: spaceOf(authored),
+    ...authoredData(sample, authored, need === threshold.large),
   };
 
   if (looksDisabled(el)) {
@@ -2133,7 +2176,9 @@ const confirm = (el: Element, ctx: RuleContext): boolean | string | null => {
 };
 
 const measured = (issue: Issue): boolean =>
-  issue.data?.ratio !== "?" && issue.data?.fg !== undefined;
+  issue.data?.ratio !== "?" &&
+  issue.data?.fg !== undefined &&
+  issue.reason !== MEDIA_REASON;
 
 const headlineOf =
   (noun: string) =>
@@ -2141,8 +2186,8 @@ const headlineOf =
     const need = issue.data?.need;
 
     return measured(issue)
-      ? `${noun} ${issue.data?.ratio}:1, needs ${need}:1`
-      : `${noun} can't be measured, needs ${need}:1`;
+      ? `${noun} ${Number(issue.data?.ratio).toFixed(2)}:1, needs ${need}:1`
+      : `${noun} unknown, needs ${need}:1`;
   };
 
 const headline: (issue: Issue) => string = headlineOf("text contrast");
@@ -2208,7 +2253,181 @@ const evidence = (issue: Issue): Evidence => {
   };
 };
 
+const WIDE_VALUE = /^color\((?<space>[\w-]+) (?<channels>[^)]+)\)$/u;
+
+const UNKNOWN_LINES: Record<string, string> = {
+  [HIDDEN_REASON]: "Hidden from assistive tech",
+  [IMAGE_REASON]: "Text sits on an image or gradient",
+  [INLINE_REASON]: "An inline background may not reach",
+  [MEDIA_REASON]: "Text sits on an image",
+  [NATIVE_REASON]: "Safari draws this control natively",
+  [PSEUDO_REASON]: "A pseudo-element paints behind it",
+  [SEALED_REASON]: "Its background is in a closed root",
+  [SHADOW_REASON]: "The text has a shadow",
+  "a ::first-line or ::first-letter rule changes the color":
+    "A ::first-line rule changes the color",
+  "the page background depends on the color scheme":
+    "The page background follows the scheme",
+  "the text has a stroke": "The text has a stroke",
+  "the text is transparent or clipped to a background":
+    "The text is clipped to a background",
+};
+
+const REVIEW_LINES: Record<string, string> = {
+  [DISABLED_REASON]: "Looks disabled, which is exempt",
+  "a wide-gamut color is clipped to srgb before measuring":
+    "Measured after clipping to sRGB",
+  "another element overlaps it": "Another element overlaps it",
+  "offscreen, confirmed when scrolled into view":
+    "Checked again once scrolled into view",
+  "the ratio is within rounding of the threshold":
+    "Within rounding of the threshold",
+};
+
+const capitalized = (text: string): string =>
+  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+const CHANNEL_DIGITS = 3;
+
+const channelText = (channel: string): string => {
+  const amount = Number(channel);
+
+  return Number.isFinite(amount)
+    ? amount.toFixed(CHANNEL_DIGITS).replace(/^0(?=\.)/u, "")
+    : channel;
+};
+
+const shortValue = (css: string): string => {
+  const wide = WIDE_VALUE.exec(css)?.groups;
+
+  return wide === undefined
+    ? css
+    : `${wide.space} ${(wide.channels ?? "").trim().split(/\s+/u).map(channelText).join(" ")}`;
+};
+
+const ratioText = (ratio: number): string => `${ratio.toFixed(2)}:1`;
+
+const lumaOf = (css: string): number => {
+  const parsed = parseColor(css);
+
+  return parsed ? luminance(parsed.rgba) : 0;
+};
+
+const fixLine = (data: Data, suggestion: Suggestion): string => {
+  const fg = lumaOf(String(data.fg));
+  const darker = lumaOf(suggestion.hex) < fg;
+  const verb = darker ? "Darkened" : "Lightened";
+
+  if (data.property !== undefined) {
+    return `${verb}, on ${data.property}`;
+  }
+
+  if (darker === fg > lumaOf(String(data.bg))) {
+    return `${verb}, no ${darker ? "lighter" : "darker"} color passes`;
+  }
+
+  if (data.large !== undefined) {
+    return `${data.size} px counts as large text`;
+  }
+
+  if (data.alpha !== undefined) {
+    return `Made opaque, ${verb.toLowerCase()} just enough`;
+  }
+
+  if (data.space === "p3") {
+    return `${verb} just enough, P3 kept`;
+  }
+
+  if (data.space === "oklch") {
+    return data.format === "oklch"
+      ? `${verb} just enough, hue kept`
+      : `${verb} just enough, as oklch`;
+  }
+
+  return `${verb} just enough to pass`;
+};
+
+const unknownCard = (issue: Issue): CardCopy => {
+  const color = issue.data?.fg ?? issue.data?.color;
+
+  return {
+    line: UNKNOWN_LINES[issue.reason ?? ""] ?? capitalized(issue.reason ?? ""),
+    sheet: [
+      ...(color === undefined
+        ? []
+        : [
+            {
+              kind: "code",
+              sign: "-",
+              swatch: String(color),
+              text: hexOf(String(color)),
+            } as const,
+          ]),
+      { kind: "note", text: "check the weakest spot by eye" },
+    ],
+  };
+};
+
+const cardOf =
+  (part: string) =>
+  (issue: Issue): CardCopy => {
+    if (!measured(issue)) {
+      return unknownCard(issue);
+    }
+
+    const data = issue.data ?? {};
+    const fg = String(data.fg);
+    const bg = String(data.bg);
+    const before = {
+      kind: "code",
+      ratio: ratioText(Number(data.ratio)),
+      sign: "-",
+      swatch: fg,
+      text: hexOf(fg),
+    } as const;
+    const suggestion = suggestColor(
+      fg,
+      bg,
+      Number(data.need),
+      FORMATS.find((format) => format === data.space) ?? "hex"
+    );
+    const review =
+      issue.tier === "review"
+        ? (REVIEW_LINES[issue.reason ?? ""] ?? capitalized(issue.reason ?? ""))
+        : null;
+
+    if (suggestion === null) {
+      return {
+        line: review ?? `${capitalized(part)} color alone can\u2019t fix this`,
+        sheet: [
+          before,
+          {
+            kind: "note",
+            text: `make the background ${lumaOf(fg) > lumaOf(bg) ? "darker" : "lighter"}`,
+          },
+        ],
+      };
+    }
+
+    return {
+      line: review ?? fixLine(data, suggestion),
+      sheet: [
+        before,
+        {
+          kind: "code",
+          ratio: ratioText(suggestion.ratio),
+          sign: "+",
+          swatch: suggestion.hex,
+          text: shortValue(suggestion.css),
+        },
+      ],
+    };
+  };
+
+const card: (issue: Issue) => CardCopy = cardOf("text");
+
 const contrast: Rule = {
+  card,
   check,
   confirm,
   evidence,

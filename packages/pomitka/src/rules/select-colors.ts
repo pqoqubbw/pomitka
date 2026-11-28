@@ -7,7 +7,7 @@ import {
 import type { CssEntry } from "../core/css-index";
 import { styleOf } from "../core/dom";
 import { hasAttrOf } from "../core/el";
-import type { Finding, Fix, Rule, RuleContext } from "../types";
+import type { CardCopy, Finding, Fix, Rule, RuleContext } from "../types";
 
 const RULE_ID = "select-colors";
 
@@ -108,9 +108,18 @@ const fix = (): Fix => ({
   text: "set a background color next to the text color, or use colors that follow color-scheme",
 });
 
+const headline = (): string => "options can turn light on light";
+
+const card = (): CardCopy => ({
+  line: "Text color is set, background isn’t",
+  sheet: [{ kind: "code", sign: "+", text: "background-color: …;" }],
+});
+
 const selectColors: Rule = {
+  card,
   check,
   fix,
+  headline,
   meta: {
     family: "improve-modes",
     gate: { tags: ["select"] },

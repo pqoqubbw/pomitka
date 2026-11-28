@@ -2,6 +2,7 @@ import { accessibleName } from "../core/accname";
 import { isValidRole, roleTokens } from "../core/aria";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -63,7 +64,15 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 };
 
 const headline = (issue: Issue): string =>
-  `toolbar has no accessible name, the page has ${issue.data?.count}`;
+  `no name to tell ${issue.data?.count} toolbars apart`;
+
+const card = (): CardCopy => ({
+  line: "Read out as just “toolbar”",
+  sheet: [
+    { kind: "code", sign: "+", text: 'aria-label="…"' },
+    { kind: "note", text: "name it by what it controls" },
+  ],
+});
 
 const value = (): string => "no name";
 
@@ -81,6 +90,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const toolbarName: Rule = {
+  card,
   check,
   evidence,
   fix,

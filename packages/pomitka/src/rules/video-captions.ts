@@ -1,6 +1,6 @@
 import { describe } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type AudioProbe = HTMLVideoElement & {
   audioTracks?: { length: number };
@@ -64,7 +64,17 @@ const check = (el: Element): Finding | null => {
   };
 };
 
-const headline = (): string => "video may have no captions";
+const headline = (): string => "captions may be missing";
+
+const card = (): CardCopy => ({
+  line: "No text track, may be burned in",
+  sheet: [
+    { kind: "code", sign: "+", text: '<track kind="captions"' },
+    { kind: "code", sign: "+", text: '  src="captions.vtt"' },
+    { kind: "code", sign: "+", text: '  srclang="en" label="English">' },
+    { kind: "note", text: "skip if no one speaks" },
+  ],
+});
 
 const value = (): string => "no captions";
 
@@ -83,6 +93,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const videoCaptions: Rule = {
+  card,
   check,
   evidence,
   fix,

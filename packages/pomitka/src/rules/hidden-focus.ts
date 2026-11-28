@@ -12,7 +12,7 @@ import {
 import { closestOf, hasAttrOf, matchesOf } from "../core/el";
 import { epochMemo, indexIn } from "../core/epoch";
 import { FOCUS_GUARDS } from "../core/focus-guards";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const HELP = "keyboard users reach it, but screen readers announce nothing";
 
@@ -118,12 +118,12 @@ const headline = (issue: Issue): string => {
   const count = issue.data?.count;
 
   if (count === undefined) {
-    return "focusable element is hidden from screen readers";
+    return "focusable but aria-hidden";
   }
 
   return count === 1
-    ? "1 focusable element behind an open dialog is hidden from screen readers"
-    : `${count} focusable elements behind an open dialog are hidden from screen readers`;
+    ? "behind the dialog but still focusable"
+    : `${count} hidden elements still focusable`;
 };
 
 const evidence = (issue: Issue): Evidence =>
@@ -146,7 +146,61 @@ const fix = (): Fix => ({
   text: "remove aria-hidden, or take it out of the tab order",
 });
 
+const DIALOG_NOTE = "fine if Tab stays in the dialog";
+
+const REVIEW_CARDS: Record<string, readonly [string, string]> = {
+  "it looks like a focus guard that keeps focus inside a popup": [
+    "Looks like a focus guard for a popup",
+    "fine if it keeps focus in a popup",
+  ],
+};
+
+const ENGINE_CARD: readonly [string, string] = [
+  "Browsers differ on this tab stop",
+  "check it with Tab",
+];
+
+const hiderOf = (el: Element): string => {
+  const hider = closestOf(el, '[aria-hidden="true" i]') ?? el;
+
+  return `<${hider.localName} aria-hidden>`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const count = issue.data?.count;
+
+  if (count !== undefined) {
+    return {
+      line:
+        count === 1
+          ? "The modal usually keeps focus out"
+          : `First one, behind ${String(issue.data?.dialog)}`,
+      sheet: [{ kind: "note", text: DIALOG_NOTE }],
+    };
+  }
+
+  if (issue.tier === "review") {
+    const [line, note] = REVIEW_CARDS[issue.reason ?? ""] ?? ENGINE_CARD;
+
+    return { line, sheet: [{ kind: "note", text: note }] };
+  }
+
+  return {
+    line: "Tab stops on it, nothing is read",
+    sheet: [
+      { kind: "code", sign: "-", text: hiderOf(issue.el) },
+      { kind: "note", text: "or keep it and skip Tab here" },
+      {
+        kind: "code",
+        sign: "+",
+        text: `<${issue.el.localName} tabIndex={-1}>`,
+      },
+    ],
+  };
+};
+
 const hiddenFocus: Rule = {
+  card,
   check,
   evidence,
   fix,

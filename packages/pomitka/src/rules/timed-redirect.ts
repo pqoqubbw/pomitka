@@ -1,7 +1,14 @@
 import { DOC } from "../core/doc";
 import { wholeSeconds } from "../core/number";
 import { navigationOf } from "../live/action";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "timed-redirect";
 const MIN_DELAY_MS = 1000;
@@ -110,7 +117,12 @@ const watch = (ctx: LiveContext): (() => void) => {
 };
 
 const headline = (issue: Issue): string =>
-  `the page moves on to ${issue.data?.to} by itself after ${issue.data?.delay} s`;
+  `moves to another page after ${issue.data?.delay} s`;
+
+const card = (issue: Issue): CardCopy => ({
+  line: `Went to ${issue.data?.to} with no input`,
+  sheet: [{ kind: "note", text: "fine if people can extend it" }],
+});
 
 const value = (issue: Issue): string => `redirect ${issue.data?.delay} s`;
 
@@ -128,6 +140,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const timedRedirect: Rule = {
+  card,
   evidence,
   fix,
   headline,

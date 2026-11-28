@@ -1,6 +1,6 @@
 import { describe } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type Conflict = { aria: string; native: string };
 
@@ -176,8 +176,53 @@ const check = (el: Element): Finding[] | null => {
       }));
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.aria} is not allowed with the native ${issue.data?.native}`;
+const CLASHES: Record<string, string> = {
+  colspan: "Browsers use the cell's own colspan",
+  disabled: "The control stays disabled anyway",
+  'hidden="until-found"': "Find in page can still reveal it",
+  readonly: "The field stays read-only anyway",
+  required: "The field stays mandatory anyway",
+  rowspan: "Browsers use the cell's own rowspan",
+};
+
+const NATIVE_TYPE = /^type="(?<type>[^"]+)"$/u;
+
+const nameOf = (issue: Issue): string =>
+  String(issue.data?.aria).split("=")[0] ?? "";
+
+const nativeOf = (issue: Issue): string => String(issue.data?.native);
+
+const typeIn = (native: string): string | undefined =>
+  NATIVE_TYPE.exec(native)?.groups?.type;
+
+const headline = (issue: Issue): string => {
+  const name = nameOf(issue);
+  const native = nativeOf(issue);
+  const type = typeIn(native);
+
+  if (CLASHES[native] !== undefined) {
+    return `${name} clashes with ${native.split("=")[0]}`;
+  }
+
+  return `${name} on a native ${type ?? native}`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const name = nameOf(issue);
+  const native = nativeOf(issue);
+  const own = typeIn(native) === undefined ? native : "state";
+
+  return {
+    line: CLASHES[native] ?? `Browsers use the input's own ${own}`,
+    sheet: [
+      {
+        kind: "code",
+        sign: "",
+        text: `${name}="${attrOf(issue.el, name) ?? ""}"`,
+      },
+    ],
+  };
+};
 
 const value = (): string => "native conflict";
 
@@ -195,6 +240,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const ariaConflict: Rule = {
+  card,
   check,
   evidence,
   fix,

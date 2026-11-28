@@ -1,7 +1,7 @@
 import { declaredRole } from "../core/aria";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "alt-text";
 
@@ -125,10 +125,9 @@ const check = (el: Element): Finding | null => {
 };
 
 const HEADLINES: Record<string, string> = {
-  "alt-hidden": "image has alt text but a role that hides it",
-  "decorative-named":
-    'image is marked decorative with alt="" but also has a label',
-  "decorative-title": 'image is marked decorative with alt="" but has a title',
+  "alt-hidden": "role hides the alt text",
+  "decorative-named": "marked decorative but also has a label",
+  "decorative-title": "marked decorative but also has a title",
   "file-name": "alt text is a file name",
 };
 
@@ -171,7 +170,65 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const labelOf = (el: Element): string => {
+  const label = attrOf(el, "aria-label")?.trim() ?? "";
+
+  return label === ""
+    ? `aria-labelledby="${attrOf(el, "aria-labelledby")?.trim() ?? ""}"`
+    : `aria-label="${label}"`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const problem = String(issue.data?.problem);
+
+  if (problem === "alt-hidden") {
+    return {
+      line: "The role keeps it from being read",
+      sheet: [
+        {
+          kind: "code",
+          sign: "",
+          text: `role="${attrOf(issue.el, "role")?.trim() ?? ""}"`,
+        },
+        { kind: "note", text: `or alt="" if it's decoration` },
+      ],
+    };
+  }
+
+  if (problem === "decorative-named") {
+    return {
+      line: "One hides it, the other names it",
+      sheet: [
+        { kind: "code", sign: "", text: labelOf(issue.el) },
+        { kind: "note", text: "or describe the image in alt" },
+      ],
+    };
+  }
+
+  if (problem === "decorative-title") {
+    return {
+      line: "It still gives the image a name",
+      sheet: [
+        { kind: "note", text: "drop title if it's decoration" },
+        { kind: "note", text: "or describe it in alt instead" },
+      ],
+    };
+  }
+
+  return {
+    line:
+      issue.tier === "certain"
+        ? "Replaced with what it shows"
+        : "The file name might describe it",
+    sheet: [
+      { kind: "code", sign: "+", text: 'alt="…"' },
+      { kind: "note", text: 'or alt="" if decorative' },
+    ],
+  };
+};
+
 const altText: Rule = {
+  card,
   check,
   evidence,
   fix,

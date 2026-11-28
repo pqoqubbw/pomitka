@@ -86,7 +86,9 @@ describe("layout-animation", () => {
 
     expect(
       [...engine.issues.values()].map((issue) => issue.data)
-    ).toStrictEqual([{ how: "transition", properties: "width, height" }]);
+    ).toStrictEqual([
+      { how: "transition", ms: 200, properties: "width, height" },
+    ]);
   });
 
   it("points reveals at grid-template-rows in the fix", async () => {

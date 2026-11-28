@@ -3,6 +3,7 @@ import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, parentOf } from "../core/el";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -156,7 +157,17 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 };
 
 const headline = (issue: Issue): string =>
-  `link text "${String(issue.data?.name)}" does not say where it goes`;
+  `vague link text "${String(issue.data?.name)}"`;
+
+const card = (): CardCopy => ({
+  line: "Nothing around it names the topic",
+  sheet: [
+    { kind: "code", sign: "+", text: '<span class="sr-only">' },
+    { kind: "code", sign: "+", text: "  about …" },
+    { kind: "code", sign: "+", text: "</span>" },
+    { kind: "note", text: "fine if a heading names it" },
+  ],
+});
 
 const value = (issue: Issue): string => `"${String(issue.data?.name)}"`;
 
@@ -175,6 +186,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const linkPurpose: Rule = {
+  card,
   check,
   evidence,
   fix,

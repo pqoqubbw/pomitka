@@ -8,7 +8,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf, matchesOf } from "../core/el";
 import { PRESENTATIONAL_CHILDREN } from "../core/presentational";
-import type { Evidence, Finding, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Issue, Rule } from "../types";
 
 const RULE_ID = "nested";
 
@@ -74,6 +74,22 @@ const strengthOf = (inner: Element, outer: Element): Strength | null => {
     : "review";
 };
 
+const dataOf = (inner: Element): Record<string, string> => {
+  const data = { inner: `<${inner.localName}>`, where: describe(inner) };
+
+  if (matchesOf(inner, NATIVE)) {
+    return data;
+  }
+
+  if (matchesOf(inner, EDITABLE)) {
+    return { ...data, editable: attrOf(inner, "contenteditable") ?? "" };
+  }
+
+  const tabindex = attrOf(inner, "tabindex");
+
+  return tabindex === null ? data : { ...data, tabindex };
+};
+
 const shadowRootsIn = (root: ParentNode): ShadowRoot[] => {
   const roots: ShadowRoot[] = [];
 
@@ -123,7 +139,7 @@ const check = (el: Element): Finding | null => {
 
     if (strength === "certain" && presentational) {
       return {
-        data: { inner: `<${inner.localName}>`, where: describe(inner) },
+        data: dataOf(inner),
         rule: RULE_ID,
         tier: "certain",
       };
@@ -140,7 +156,7 @@ const check = (el: Element): Finding | null => {
 
   if (content !== null) {
     return {
-      data: { inner: `<${content.localName}>`, where: describe(content) },
+      data: dataOf(content),
       reason: CONTENT_MODEL,
       rule: RULE_ID,
       tier: "review",
@@ -153,7 +169,7 @@ const check = (el: Element): Finding | null => {
     return shadowed === null
       ? null
       : {
-          data: { inner: `<${shadowed.localName}>`, where: describe(shadowed) },
+          data: dataOf(shadowed),
           reason: SHADOW_REASON,
           rule: RULE_ID,
           tier: "review",
@@ -161,7 +177,7 @@ const check = (el: Element): Finding | null => {
   }
 
   return {
-    data: { inner: `<${review.localName}>`, where: describe(review) },
+    data: dataOf(review),
     reason:
       "the inner element is interactive by role, or kept out of the tab order",
     rule: RULE_ID,
@@ -169,8 +185,78 @@ const check = (el: Element): Finding | null => {
   };
 };
 
+const VOWEL = /^[aeiou]/u;
+
+const REVIEW_NOTES = new Map([
+  [CONTENT_MODEL, "only HTML forbids it, ARIA allows it"],
+  [SHADOW_REASON, "it sits in a shadow root"],
+]);
+
 const headline = (issue: Issue): string =>
-  `${issue.data?.inner} nested inside <${issue.el.localName}>`;
+  `nested interactive ${issue.data?.inner}`;
+
+const outerOf = (el: Element): string => {
+  const role = attrOf(el, "role")?.trim();
+
+  return role === undefined || role === ""
+    ? `<${el.localName}>`
+    : `<${el.localName} role="${role}">`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const role = roleOf(issue.el) || issue.el.localName;
+  const outer = outerOf(issue.el);
+  const inner = String(issue.data?.inner);
+  const close = `</${issue.el.localName}>`;
+  const shut = `${inner.slice(0, 1)}/${inner.slice(1)}`;
+  const note =
+    issue.tier === "review"
+      ? (REVIEW_NOTES.get(issue.reason ?? "") ?? "check if it can take focus")
+      : `or move it next to the ${role}`;
+
+  if (typeof issue.data?.tabindex === "string") {
+    return {
+      line: "Its tabindex makes it a control",
+      sheet: [
+        { kind: "code", sign: "", text: `tabindex="${issue.data.tabindex}"` },
+        { kind: "note", text: note },
+      ],
+    };
+  }
+
+  if (typeof issue.data?.editable === "string") {
+    return {
+      line: "Editing makes it a control",
+      sheet: [
+        {
+          kind: "code",
+          sign: "",
+          text: `contenteditable="${issue.data.editable}"`,
+        },
+        { kind: "note", text: note },
+      ],
+    };
+  }
+
+  return {
+    line:
+      issue.tier === "review"
+        ? "Browsers may merge the two controls"
+        : `${VOWEL.test(role) ? "An" : "A"} ${role} reads its content as text`,
+    sheet: [
+      {
+        kind: "code",
+        sign: "-",
+        text: `${outer}${inner}…${shut}${close}`,
+      },
+      { kind: "code", sign: "+", text: `${outer}…${close}` },
+      { kind: "code", sign: "+", text: `${inner}…${shut}` },
+      ...(issue.tier === "review"
+        ? [{ kind: "note" as const, text: note }]
+        : []),
+    ],
+  };
+};
 
 const value = (): string => "nested control";
 
@@ -187,6 +273,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const nested: Rule = {
+  card,
   check,
   evidence,
   fix,

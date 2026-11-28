@@ -1,6 +1,7 @@
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, parentOf } from "../core/el";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -207,14 +208,14 @@ const headline = (issue: Issue): string => {
   const kind = kindIn(issue);
 
   if (kind === "audio") {
-    return "audio may have no transcript";
+    return "transcript may be missing";
   }
 
   if (kind === "video-only") {
-    return "silent video may have no text alternative";
+    return "text alternative may be missing";
   }
 
-  return "video may have no audio description";
+  return "audio description may be missing";
 };
 
 const value = (issue: Issue): string => {
@@ -244,6 +245,63 @@ const fix = (issue: Issue): Fix => {
   };
 };
 
+const TRANSCRIPT_LINK = {
+  kind: "code",
+  sign: "+",
+  text: '<a href="…">Transcript</a>',
+} as const;
+
+const TRACK: CardCopy["sheet"] = [
+  { kind: "code", sign: "+", text: '<track kind="descriptions"' },
+  { kind: "code", sign: "+", text: '  src="descriptions.vtt"' },
+  { kind: "code", sign: "+", text: '  srclang="en">' },
+];
+
+const SAYS_ALL = {
+  kind: "note",
+  text: "fine if the sound says it all",
+} as const;
+
+const card = (issue: Issue): CardCopy => {
+  const kind = kindIn(issue);
+
+  if (kind === "audio") {
+    return {
+      line: "None found next to the player",
+      sheet: [
+        TRANSCRIPT_LINK,
+        { kind: "note", text: "fine if one is linked elsewhere" },
+      ],
+    };
+  }
+
+  if (kind === "video-only") {
+    return {
+      line: "Has no sound and no text nearby",
+      sheet: [
+        TRANSCRIPT_LINK,
+        { kind: "note", text: "fine if it's only decoration" },
+      ],
+    };
+  }
+
+  if (kind === "described") {
+    return {
+      line: "Has a transcript but no description",
+      sheet: [...TRACK, SAYS_ALL],
+    };
+  }
+
+  return {
+    line: "No description or transcript near",
+    sheet: [
+      ...TRACK,
+      { kind: "note", text: "or a transcript next to it" },
+      SAYS_ALL,
+    ],
+  };
+};
+
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
   pairs: [
@@ -253,6 +311,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const mediaAlternative: Rule = {
+  card,
   check,
   evidence,
   fix,

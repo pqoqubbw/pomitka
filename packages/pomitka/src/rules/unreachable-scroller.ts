@@ -10,6 +10,7 @@ import {
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -164,7 +165,23 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
     );
 };
 
-const headline = (): string => "scroll area cannot be reached by keyboard";
+const headline = (): string => "keyboard can't scroll this area";
+
+const card = (issue: Issue): CardCopy => {
+  const own = attrOf(issue.el, "tabindex")?.trim();
+
+  return {
+    line: "Nothing inside it can take focus",
+    sheet: [
+      ...(own === undefined
+        ? []
+        : [{ kind: "code", sign: "-", text: `tabIndex={${own}}` } as const]),
+      { kind: "code", sign: "+", text: 'tabIndex={0} role="region"' },
+      { kind: "code", sign: "+", text: 'aria-label="…"' },
+      { kind: "note", text: "or put a link or button inside" },
+    ],
+  };
+};
 
 const value = (): string => "no keyboard";
 
@@ -188,6 +205,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const unreachableScroller: Rule = {
+  card,
   check,
   evidence,
   fix,

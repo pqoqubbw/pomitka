@@ -1,6 +1,6 @@
 import { styleOf } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
-import type { Evidence, Finding, Fix, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Rule } from "../types";
 
 type StyleMapped = Element & {
   computedStyleMap?: () => { get: (property: string) => unknown };
@@ -114,6 +114,16 @@ const check = (el: Element): Finding | null => {
 
 const value = (): string => "no size";
 
+const headline = (): string => "no width and height, layout shifts";
+
+const card = (): CardCopy => ({
+  line: "Reserved its space before load",
+  sheet: [
+    { kind: "code", sign: "+", text: 'width="…" height="…"' },
+    { kind: "note", text: "or aspect-ratio in CSS" },
+  ],
+});
+
 const fix = (): Fix => ({
   code: 'width="640" height="360"',
   text: "set width and height to the image's real size, or give it an aspect-ratio in CSS, so the page keeps room for it",
@@ -128,9 +138,11 @@ const evidence = (): Evidence => ({
 });
 
 const imgNoSize: Rule = {
+  card,
   check,
   evidence,
   fix,
+  headline,
   meta: {
     family: "improve-layout",
     gate: { tags: ["img"] },

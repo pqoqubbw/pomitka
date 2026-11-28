@@ -5,12 +5,14 @@ import { describe, isRendered } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
   Issue,
   Rule,
   RuleContext,
+  SheetRow,
 } from "../types";
 
 type Declared = { selector: string; value: string };
@@ -53,6 +55,10 @@ const TOLERANCE = 0.5;
 const PRECISION = 10;
 
 const CACHE: SheetMemo<Declared[]> = new WeakMap();
+
+const SINGLE = /^(?<amount>\d*\.?\d+)(?<unit>[a-z]+)$/iu;
+
+const HALF = 2;
 
 const tokenize = (raw: string): Token[] | null => {
   const tokens: Token[] = [];
@@ -375,7 +381,41 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
   return out;
 };
 
-const headline = (): string => "text size follows only the viewport";
+const headline = (): string => "viewport-unit font size ignores zoom";
+
+const card = (issue: Issue): CardCopy => {
+  const declared = String(issue.data?.value).trim();
+  const groups = SINGLE.exec(declared)?.groups;
+  const note: SheetRow = {
+    kind: "note",
+    text: "fine if a media query adds rem",
+  };
+  const was: SheetRow = {
+    kind: "code",
+    sign: "-",
+    text: `font-size: ${declared};`,
+  };
+
+  if (groups === undefined) {
+    return { line: "Mix in rem so zoom grows it", sheet: [was, note] };
+  }
+
+  const half =
+    Math.round((Number(groups.amount) / HALF) * PRECISION) / PRECISION;
+
+  return {
+    line: "Mixed in rem so zoom grows it",
+    sheet: [
+      was,
+      {
+        kind: "code",
+        sign: "+",
+        text: `font-size: calc(1rem + ${half}${groups.unit});`,
+      },
+      note,
+    ],
+  };
+};
 
 const value = (issue: Issue): string => String(issue.data?.value);
 
@@ -394,6 +434,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const viewportFont: Rule = {
+  card,
   check,
   evidence,
   fix,

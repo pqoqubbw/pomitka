@@ -1,7 +1,15 @@
 import { roleOf } from "../core/aria";
 import { isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
-import type { Evidence, Finding, Fix, Rule, RuleContext } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "bypass";
 
@@ -139,8 +147,17 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
   ];
 };
 
-const headline = (): string =>
-  "no way to skip the repeated links at the top of the page";
+const headline = (issue: Issue): string =>
+  `no way to skip the ${Number(issue.data?.links ?? LINKS)} links at the top`;
+
+const card = (): CardCopy => ({
+  line: "No landmark, skip link or heading",
+  sheet: [
+    { kind: "code", sign: "+", text: '<a href="#main">…</a>' },
+    { kind: "code", sign: "+", text: '<main id="main">…</main>' },
+    { kind: "note", text: "make the skip link come first" },
+  ],
+});
 
 const value = (): string => "no main";
 
@@ -160,6 +177,7 @@ const evidence = (): Evidence => ({
 });
 
 const bypass: Rule = {
+  card,
   check,
   evidence,
   fix,

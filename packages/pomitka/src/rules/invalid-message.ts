@@ -1,9 +1,11 @@
 import { labelsOf } from "../core/accname";
 import { explicitRole } from "../core/aria";
 import { describe, isInert, isRendered } from "../core/dom";
-import { attrOf, matchesOf } from "../core/el";
+import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import type {
+  CardCopy,
+  Data,
   Evidence,
   Finding,
   Fix,
@@ -56,6 +58,20 @@ const referenced = (el: Element, attr: string, ctx: RuleContext): boolean =>
     return target !== null && visibleText(target) !== "";
   });
 
+const hiddenTarget = (el: Element, ctx: RuleContext): Element | null => {
+  for (const attr of ["aria-errormessage", "aria-describedby"]) {
+    for (const id of tokensOf(el, attr)) {
+      const target = ctx.byId(el, id);
+
+      if (target !== null && !isRendered(target)) {
+        return target;
+      }
+    }
+  }
+
+  return null;
+};
+
 const labelMentionsError = (el: Element, ctx: RuleContext): boolean => {
   const labels = labelsOf(el);
   const labelledby = tokensOf(el, "aria-labelledby")
@@ -85,15 +101,60 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
+  const data: Data = {
+    field: el.id || (attrOf(el, "name") ?? "") || "field",
+    where: describe(el),
+  };
+  const hidden = hiddenTarget(el, ctx);
+
+  if (hidden !== null) {
+    data.ref = hidden.id;
+    data.refTag = hidden.localName;
+    data.refHidden = hasAttrOf(hidden, "hidden") ? "yes" : "no";
+  }
+
   return {
-    data: { where: describe(el) },
+    data,
     reason: "the field is marked invalid but no visible message is tied to it",
     rule: RULE_ID,
     tier: "review",
   };
 };
 
-const headline = (): string => "invalid field has no linked error message";
+const headline = (): string => "marked invalid with no error message";
+
+const card = (issue: Issue): CardCopy => {
+  const ref = issue.data?.ref;
+
+  if (typeof ref === "string") {
+    const open = `<${issue.data?.refTag} id="${ref}"`;
+
+    return {
+      line: "Its linked message is hidden",
+      sheet:
+        issue.data?.refHidden === "yes"
+          ? [
+              { kind: "code", sign: "-", text: `${open} hidden>` },
+              { kind: "code", sign: "+", text: `${open}>` },
+              { kind: "note", text: "show it while it's invalid" },
+            ]
+          : [
+              { kind: "code", sign: "", text: `${open}>` },
+              { kind: "note", text: "show it while it's invalid" },
+            ],
+    };
+  }
+
+  const id = `${issue.data?.field ?? "field"}-error`;
+
+  return {
+    line: "No visible text is linked to it",
+    sheet: [
+      { kind: "code", sign: "+", text: `aria-describedby="${id}"` },
+      { kind: "code", sign: "+", text: `<p id="${id}">…</p>` },
+    ],
+  };
+};
 
 const value = (): string => "no message";
 
@@ -112,6 +173,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const invalidMessage: Rule = {
+  card,
   check,
   evidence,
   fix,

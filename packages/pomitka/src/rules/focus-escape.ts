@@ -5,7 +5,14 @@ import { FOCUS_GUARDS } from "../core/focus-guards";
 import { tokensOf } from "../core/ids";
 import { isModal } from "../core/modal";
 import { nextFrame, wait } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "focus-escape";
 const POPOVER = "[popover]:popover-open";
@@ -169,8 +176,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `tab moves focus from ${issue.data?.dialog} to ${issue.data?.target}`;
+const headline = (): string => "tab moves focus out of the open dialog";
 
 const fix = (): Fix => ({
   code: "dialog.showModal()",
@@ -185,7 +191,16 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (issue: Issue): CardCopy => ({
+  line: `Landed on ${issue.data?.target} behind it`,
+  sheet: [
+    { kind: "code", sign: "+", text: "dialog.showModal()" },
+    { kind: "note", text: "or wrap Tab back to the first" },
+  ],
+});
+
 const focusEscape: Rule = {
+  card,
   evidence,
   fix,
   headline,

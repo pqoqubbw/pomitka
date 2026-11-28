@@ -1,6 +1,6 @@
 import { autofillField } from "../core/autofill";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "spellcheck-codes";
 
@@ -86,6 +86,13 @@ const check = (el: Element): Finding | null => {
 
 const value = (): string => "spellchecked";
 
+const headline = (): string => "spellcheck underlines codes as typos";
+
+const card = (): CardCopy => ({
+  line: "Turned off, a code isn't a word",
+  sheet: [{ kind: "code", sign: "+", text: 'spellcheck="false"' }],
+});
+
 const fix = (): Fix => ({
   code: 'spellcheck="false"',
   text: "turn spellcheck off so codes, emails and usernames are not marked as typos",
@@ -100,9 +107,11 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const spellcheckCodes: Rule = {
+  card,
   check,
   evidence,
   fix,
+  headline,
   meta: {
     family: "improve-input",
     gate: { attrs: ["autocomplete"] },

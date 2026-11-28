@@ -2,7 +2,14 @@ import { DOC } from "../core/doc";
 import { textOf, describe, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import { createSlicer } from "../core/schedule";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type State = { since: number; reported: boolean };
 
@@ -395,8 +402,15 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `link points to #${issue.data?.fragment}, which is not on the page`;
+const headline = (): string => "points to an id that isn't on the page";
+
+const card = (issue: Issue): CardCopy => ({
+  line: "None found 2 s after load",
+  sheet: [
+    { kind: "code", sign: "+", text: `<main id="${issue.data?.fragment}">` },
+    { kind: "note", text: "or point it at an existing id" },
+  ],
+});
 
 const value = (): string => "missing target";
 
@@ -416,6 +430,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const skipLink: Rule = {
+  card,
   evidence,
   fix,
   headline,

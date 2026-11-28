@@ -11,7 +11,7 @@ import {
   roleOf,
 } from "../core/aria";
 import { attrOf, parentOf } from "../core/el";
-import type { Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-prohibited";
 
@@ -202,14 +202,42 @@ const check = (el: Element): Finding | null => {
   return finding === null || skipped(el) ? null : finding;
 };
 
+const NOUNS: ReadonlyMap<string, string> = new Map([
+  ["aria-braillelabel", "braille label"],
+  ["aria-brailleroledescription", "braille role description"],
+  ["aria-roledescription", "role description"],
+]);
+
+const VOWEL = /^[aeiou]/u;
+
 const headline = (issue: Issue): string =>
-  `${issue.data?.attribute ?? "aria-label"} is ignored on ${issue.data?.role}`;
+  `${issue.data?.attribute ?? "aria-label"} ignored here`;
+
+const card = (issue: Issue): CardCopy => {
+  const attribute = String(issue.data?.attribute ?? "aria-label");
+  const role = String(issue.data?.role);
+  const tag = issue.el.localName;
+  const noun = NOUNS.get(attribute) ?? "name";
+  const line =
+    role === "generic"
+      ? `${VOWEL.test(tag) ? "An" : "A"} ${tag} is generic and takes no ${noun}`
+      : `Role ${role} takes no ${noun}`;
+
+  return {
+    line,
+    sheet: [
+      { kind: "code", sign: "", text: attribute },
+      { kind: "note", text: `or give the ${tag} a role` },
+    ],
+  };
+};
 
 const fix = (): Fix => ({
   text: "move the label to a control, or give the element a role",
 });
 
 const ariaProhibited: Rule = {
+  card,
   check,
   fix,
   headline,

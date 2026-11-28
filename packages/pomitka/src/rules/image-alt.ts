@@ -5,6 +5,7 @@ import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, isElementNode, isTextNode } from "../core/el";
 import { inPresentationalChildren } from "../core/presentational";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -25,6 +26,9 @@ const SVG_ROLES: ReadonlySet<string> = new Set([
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const ID_SPLIT = /\s+/u;
+
+const UNTYPED_REASON =
+  "the object has no type, so it may not be an image or media";
 
 const MEDIA_TYPE = /^(?:image|audio|video)\//iu;
 
@@ -128,7 +132,7 @@ const objectFinding = (el: Element, kind: string): Finding => {
   if (kind !== "object") {
     return {
       data: { kind: "object" },
-      reason: "the object has no type, so it may not be an image or media",
+      reason: UNTYPED_REASON,
       rule: RULE_ID,
       tier: "review",
     };
@@ -202,10 +206,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     : { data: { kind }, rule: RULE_ID, tier: "certain" };
 };
 
-const headline = (issue: Issue): string =>
-  issue.data?.kind === "image" || issue.data?.kind === "image button"
-    ? `${issue.data.kind} has no alt text`
-    : `${issue.data?.kind} has no accessible name`;
+const headline = (): string => "no accessible name";
 
 const value = (): string => "no alt";
 
@@ -228,7 +229,69 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const objectLine = (issue: Issue): string => {
+  if (issue.tier === "certain") {
+    return "Read with no name or fallback";
+  }
+
+  return issue.reason === UNTYPED_REASON
+    ? "No type, so it may not be media"
+    : "Its fallback shows only if it fails";
+};
+
+const lineOf = (issue: Issue): string => {
+  const kind = String(issue.data?.kind);
+
+  if (kind === "image button") {
+    return issue.tier === "review"
+      ? "Some browsers use its value as name"
+      : "Read as a generic submit button";
+  }
+
+  if (kind === "object") {
+    return objectLine(issue);
+  }
+
+  if (issue.tier === "review") {
+    return "Name may come from CSS or shadow DOM";
+  }
+
+  if (kind === "image") {
+    return (attrOf(issue.el, "src")?.trim() ?? "") === ""
+      ? "Read with no name"
+      : "May be read out as its file name";
+  }
+
+  return "Read as just “image”";
+};
+
+const card = (issue: Issue): CardCopy => {
+  const tag = issue.el.localName;
+  const line = lineOf(issue);
+
+  if (tag === "input") {
+    return { line, sheet: [{ kind: "code", sign: "+", text: 'alt="…"' }] };
+  }
+
+  return tag === "img"
+    ? {
+        line,
+        sheet: [
+          { kind: "code", sign: "+", text: 'alt="…"' },
+          { kind: "note", text: 'or alt="" if decorative' },
+        ],
+      }
+    : {
+        line,
+        sheet: [
+          { kind: "code", sign: "+", text: 'aria-label="…"' },
+          { kind: "note", text: "or aria-hidden if decorative" },
+        ],
+      };
+};
+
 const imageAlt: Rule = {
+  card,
   check,
   evidence,
   fix,

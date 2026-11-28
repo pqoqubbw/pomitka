@@ -1,7 +1,15 @@
 import { DOC } from "../core/doc";
 import { isRendered } from "../core/dom";
 import { leadingNumber } from "../core/number";
-import type { Data, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Data,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+} from "../types";
 
 type Property = "letter-spacing" | "word-spacing" | "line-height";
 
@@ -145,6 +153,7 @@ const check = (el: Element): Finding[] => {
       if (ratio !== null && ratio < MINIMUM[property] - EPSILON) {
         findings.push({
           data: {
+            declared,
             minimum: MINIMUM[property],
             property,
             ratio: Math.round(ratio * PRECISION) / PRECISION,
@@ -168,7 +177,7 @@ const amount = (property: string, ratio: Data[string] | undefined): string =>
 const headline = (issue: Issue): string => {
   const property = propertyOf(issue.data);
 
-  return `text spacing is locked, ${property} ${amount(property, issue.data?.ratio)} with !important`;
+  return `!important blocks user ${property}`;
 };
 
 const value = (): string => "locked spacing";
@@ -190,7 +199,25 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (issue: Issue): CardCopy => {
+  const property = propertyOf(issue.data);
+  const declared = String(issue.data?.declared ?? "");
+
+  return {
+    line: `Unlocked so readers can set ${amount(property, issue.data?.minimum)}`,
+    sheet: [
+      {
+        kind: "code",
+        sign: "-",
+        text: `${property}: ${declared} !important;`,
+      },
+      { kind: "code", sign: "+", text: `${property}: ${declared};` },
+    ],
+  };
+};
+
 const textSpacing: Rule = {
+  card,
   check,
   evidence,
   fix,

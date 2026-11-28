@@ -1,7 +1,7 @@
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { ownersById, rootOf, tokensOf, uniqueTarget } from "../core/ids";
 import type { IdRoot } from "../core/ids";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-owns";
 
@@ -154,7 +154,36 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const DUPLICATE_CARD: readonly [string, string] = [
+  "An earlier element owns it first",
+  "or render one owner at a time",
+];
+
+const CARDS: Record<string, readonly [string, string]> = {
+  ancestor: ["It already sits inside that one", "check the accessibility tree"],
+  cycle: ["The owned one owns it right back", "check the accessibility tree"],
+  duplicate: DUPLICATE_CARD,
+  "hidden-owner": [
+    "The other owner is hidden now",
+    "fine if both never show at once",
+  ],
+  self: ["Name another element's id here", "check which id was meant"],
+};
+
+const card = (issue: Issue): CardCopy => {
+  const [line, note] = CARDS[String(issue.data?.problem)] ?? DUPLICATE_CARD;
+
+  return {
+    line,
+    sheet: [
+      { kind: "code", sign: "", text: `aria-owns="${issue.data?.id}"` },
+      { kind: "note", text: note },
+    ],
+  };
+};
+
 const ariaOwns: Rule = {
+  card,
   check,
   evidence,
   fix,

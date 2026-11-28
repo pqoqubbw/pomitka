@@ -4,7 +4,7 @@ import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { scopeOf } from "../core/scope";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type Leader = { first: Element; count: number };
 
@@ -181,15 +181,15 @@ const choices = (issue: Issue): string =>
 const headline = (issue: Issue): string => {
   switch (String(issue.data?.kind)) {
     case "legends": {
-      return `fieldset has ${String(issue.data?.count)} legends`;
+      return `${String(issue.data?.count)} legends in one fieldset`;
     }
 
     case "unnamed": {
-      return "fieldset of options has no legend";
+      return "option group has no legend";
     }
 
     default: {
-      return `${String(issue.data?.count)} ${choices(issue)} share a name but have no group`;
+      return `${String(issue.data?.count)} ${choices(issue)} with no fieldset`;
     }
   }
 };
@@ -247,7 +247,46 @@ const evidence = (issue: Issue): Evidence => {
   return { kind: "pairs", pairs };
 };
 
+const card = (issue: Issue): CardCopy => {
+  switch (String(issue.data?.kind)) {
+    case "legends": {
+      return {
+        line: "Only the first one names the group",
+        sheet: [
+          { kind: "code", sign: "-", text: "<legend>…</legend>" },
+          { kind: "code", sign: "+", text: "<p>…</p>" },
+          { kind: "note", text: "for each legend after the first" },
+        ],
+      };
+    }
+
+    case "unnamed": {
+      return {
+        line: "No question is read before them",
+        sheet: [
+          { kind: "code", sign: "+", text: "<legend>…</legend>" },
+          { kind: "note", text: "fine if a heading above asks it" },
+        ],
+      };
+    }
+
+    default: {
+      return {
+        line: "Each is read with no question",
+        sheet: [
+          { kind: "code", sign: "+", text: "<fieldset>" },
+          { kind: "code", sign: "+", text: "  <legend>…</legend>" },
+          { kind: "code", sign: "+", text: "  …" },
+          { kind: "code", sign: "+", text: "</fieldset>" },
+          { kind: "note", text: "fine if each label stands alone" },
+        ],
+      };
+    }
+  }
+};
+
 const formGroup: Rule = {
+  card,
   check,
   evidence,
   fix,

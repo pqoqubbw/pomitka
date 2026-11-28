@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -203,7 +204,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 };
 
 const headline = (issue: Issue): string =>
-  `text is in ${String(issue.data?.script)} script but lang="${String(issue.data?.lang)}"`;
+  `${String(issue.data?.script)} text in lang="${String(issue.data?.lang)}"`;
 
 const value = (issue: Issue): string =>
   `${String(issue.data?.share)}% ${String(issue.data?.script)}`;
@@ -226,7 +227,37 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const VOWEL = /^[aeiou]/iu;
+
+const languageName = (lang: string): string | null => {
+  try {
+    return (
+      new Intl.DisplayNames(["en"], { fallback: "none", type: "language" }).of(
+        lang.split("-")[0] ?? lang
+      ) ?? null
+    );
+  } catch {
+    return null;
+  }
+};
+
+const card = (issue: Issue): CardCopy => {
+  const name = languageName(String(issue.data?.lang));
+
+  return {
+    line:
+      name === null
+        ? `Read aloud with the ${String(issue.data?.lang)} voice`
+        : `Read aloud with ${VOWEL.test(name) ? "an" : "a"} ${name} voice`,
+    sheet: [
+      { kind: "code", sign: "+", text: 'lang="…"' },
+      { kind: "note", text: "or set it on that passage only" },
+    ],
+  };
+};
+
 const langScript: Rule = {
+  card,
   check,
   evidence,
   fix,

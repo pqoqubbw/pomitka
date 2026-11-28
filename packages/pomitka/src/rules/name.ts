@@ -18,7 +18,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestUp, hasAttrOf, matchesOf } from "../core/el";
 import { inPresentationalChildren } from "../core/presentational";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "name";
 
@@ -72,6 +72,15 @@ const LINK_ROLES: ReadonlySet<string> = new Set([
 const PRESENTATIONAL: ReadonlySet<string> = new Set(["none", "presentation"]);
 
 const FRAMES = "iframe, frame";
+
+const INVISIBLE_REASON =
+  "the control is invisible and may sit on top of a visible one";
+
+const UNSURE_REASON = "the name may come from shadow dom or generated content";
+
+const TOOLTIP_REASON = "tooltip text often arrives when it opens";
+
+const STATUS_REASON = "status indicators are often described by nearby text";
 
 const frameInFocusOrder = (el: Element): boolean =>
   !PRESENTATIONAL.has(declaredRole(el) ?? "") &&
@@ -303,7 +312,7 @@ const check = (el: Element): Finding | Finding[] | null => {
 
     return {
       data: { role },
-      reason: "the control is invisible and may sit on top of a visible one",
+      reason: INVISIBLE_REASON,
       rule: RULE_ID,
       tier: "review",
     };
@@ -312,7 +321,7 @@ const check = (el: Element): Finding | Finding[] | null => {
   if (unsure) {
     return {
       data: { role },
-      reason: "the name may come from shadow dom or generated content",
+      reason: UNSURE_REASON,
       rule: RULE_ID,
       tier: "review",
     };
@@ -323,7 +332,7 @@ const check = (el: Element): Finding | Finding[] | null => {
       data: { role },
       reason:
         role === "tooltip"
-          ? "tooltip text often arrives when it opens"
+          ? TOOLTIP_REASON
           : "a dialog without a name is announced only by its role",
       rule: RULE_ID,
       tier: "review",
@@ -333,7 +342,7 @@ const check = (el: Element): Finding | Finding[] | null => {
   if (STATUS_ROLES.has(role)) {
     return {
       data: { role },
-      reason: "status indicators are often described by nearby text",
+      reason: STATUS_REASON,
       rule: RULE_ID,
       tier: "review",
     };
@@ -342,8 +351,36 @@ const check = (el: Element): Finding | Finding[] | null => {
   return { data: { role }, rule: RULE_ID, tier: "certain" };
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.role} has no accessible name`;
+const headline = (): string => "no accessible name";
+
+const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
+  [INVISIBLE_REASON, "Invisible, may cover a visible control"],
+  [UNSURE_REASON, "Its name may come from shadow DOM"],
+  [TOOLTIP_REASON, "Tooltip text often arrives on open"],
+  [STATUS_REASON, "Often described by nearby text"],
+]);
+
+const reviewLine = (issue: Issue): string =>
+  REVIEW_LINES.get(issue.reason ?? "") ??
+  `Read as just “${String(issue.data?.role)}”, often fine`;
+
+const certainLine = (issue: Issue): string => {
+  const role = String(issue.data?.role);
+
+  if (role === "frame") {
+    return "Screen readers list frames by title";
+  }
+
+  if (role === "image map area") {
+    return `${String(issue.data?.attribute).replace("area", "Area")} is read as just “link”`;
+  }
+
+  if (LABELLED_ROLES.has(role) && issue.el.id === "") {
+    return "Give it an id, then point a label at it";
+  }
+
+  return `Read as just “${role}”`;
+};
 
 const value = (): string => "no name";
 
@@ -374,6 +411,20 @@ const fix = (issue: Issue): Fix => {
   };
 };
 
+const card = (issue: Issue): CardCopy => {
+  if (issue.tier === "review") {
+    return {
+      line: reviewLine(issue),
+      sheet: [{ kind: "code", sign: "+", text: 'aria-label="…"' }],
+    };
+  }
+
+  return {
+    line: certainLine(issue),
+    sheet: [{ kind: "code", sign: "+", text: String(fix(issue).code) }],
+  };
+};
+
 const evidence = (issue: Issue): Evidence => {
   if (issue.data?.area !== undefined) {
     return {
@@ -397,6 +448,7 @@ const evidence = (issue: Issue): Evidence => {
 };
 
 const name: Rule = {
+  card,
   check,
   evidence,
   fix,

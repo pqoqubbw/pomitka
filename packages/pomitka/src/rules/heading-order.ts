@@ -1,8 +1,9 @@
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isRendered, textOf } from "../core/dom";
-import { closestOf } from "../core/el";
+import { closestOf, hasAttrOf } from "../core/el";
 import { MAX_TAG_LEVEL, levelOf } from "../core/heading";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -59,7 +60,29 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 };
 
 const headline = (issue: Issue): string =>
-  `heading jumps from level ${String(issue.data?.from)} to level ${String(issue.data?.to)}`;
+  `heading level jumps from h${String(issue.data?.from)} to h${String(issue.data?.to)}`;
+
+const TAGGED = /^h[1-6]$/u;
+
+const card = (issue: Issue): CardCopy => {
+  const to = Number(issue.data?.to);
+  const next = Number(issue.data?.from) + 1;
+  const tagged =
+    TAGGED.test(issue.el.localName) &&
+    !hasAttrOf(issue.el, "aria-level") &&
+    next <= MAX_TAG_LEVEL;
+  const code = (level: number): string =>
+    tagged ? `<h${level}>` : `aria-level="${level}"`;
+
+  return {
+    line: "Moved up to the next level",
+    sheet: [
+      { kind: "code", sign: "-", text: code(to) },
+      { kind: "code", sign: "+", text: code(next) },
+      { kind: "note", text: "fine if it really sits deeper" },
+    ],
+  };
+};
 
 const value = (issue: Issue): string =>
   `h${String(issue.data?.from)} → h${String(issue.data?.to)}`;
@@ -84,6 +107,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const headingOrder: Rule = {
+  card,
   check,
   evidence,
   fix,

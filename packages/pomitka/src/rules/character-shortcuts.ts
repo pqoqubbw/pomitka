@@ -3,7 +3,14 @@ import { describe, isRendered } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
 import { deepActive } from "../live/action";
 import { wait } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "character-shortcuts";
 const EFFECT_MS = 200;
@@ -173,7 +180,15 @@ const watch = (ctx: LiveContext): (() => void) => {
 };
 
 const headline = (issue: Issue): string =>
-  `pressing "${issue.data?.key}" alone does something on ${issue.data?.element}`;
+  `pressing "${issue.data?.key}" alone triggers a shortcut`;
+
+const card = (): CardCopy => ({
+  line: "Spoken words can fire it",
+  sheet: [
+    { kind: "note", text: "let people turn it off or remap" },
+    { kind: "note", text: "or require Ctrl or Alt" },
+  ],
+});
 
 const value = (issue: Issue): string => `key ${issue.data?.key}`;
 
@@ -190,6 +205,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const characterShortcuts: Rule = {
+  card,
   evidence,
   fix,
   headline,

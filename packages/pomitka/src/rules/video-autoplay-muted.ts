@@ -1,5 +1,5 @@
 import { hasAttrOf } from "../core/el";
-import type { Finding, Fix, Rule } from "../types";
+import type { CardCopy, Finding, Fix, Rule } from "../types";
 
 const RULE_ID = "video-autoplay-muted";
 
@@ -21,14 +21,23 @@ const check = (el: Element): Finding | null => {
 
 const value = (): string => "not muted";
 
+const headline = (): string => "autoplay with sound never starts";
+
+const card = (): CardCopy => ({
+  line: "Silenced so browsers let it start",
+  sheet: [{ kind: "code", sign: "+", text: "muted" }],
+});
+
 const fix = (): Fix => ({
   code: "muted",
   text: "add muted so browsers let the video start on its own",
 });
 
 const videoAutoplayMuted: Rule = {
+  card,
   check,
   fix,
+  headline,
   meta: {
     family: "improve-media",
     gate: { tags: ["video"] },

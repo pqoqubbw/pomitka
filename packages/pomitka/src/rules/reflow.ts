@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -137,7 +138,7 @@ const check = (root: Element, ctx: RuleContext): Finding | null => {
   };
 };
 
-const headline = (): string => "page scrolls sideways on a narrow screen";
+const headline = (): string => `page scrolls sideways at ${MAX_WIDTH} px`;
 
 const value = (issue: Issue): string => `${issue.data?.width} px wide`;
 
@@ -155,7 +156,16 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (issue: Issue): CardCopy => ({
+  line: `This part is ${issue.data?.width} px wide`,
+  sheet: [
+    { kind: "code", sign: "+", text: "max-width: 100%;" },
+    { kind: "note", text: "fine if it needs 2D scrolling" },
+  ],
+});
+
 const reflow: Rule = {
+  card,
   check,
   evidence,
   fix,

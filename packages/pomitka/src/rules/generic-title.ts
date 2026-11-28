@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "generic-title";
 
@@ -50,7 +50,20 @@ const check = (el: Element): Finding | null => {
 };
 
 const headline = (issue: Issue): string =>
-  `page title "${String(issue.data?.title)}" is a default`;
+  `default page title "${String(issue.data?.title)}"`;
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Left over from the project setup",
+  sheet: [
+    {
+      kind: "code",
+      sign: "-",
+      text: `<title>${String(issue.data?.title)}</title>`,
+    },
+    { kind: "code", sign: "+", text: "<title>…</title>" },
+    { kind: "note", text: "name the page, then the app" },
+  ],
+});
 
 const value = (issue: Issue): string => `"${String(issue.data?.title)}"`;
 
@@ -68,6 +81,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const genericTitle: Rule = {
+  card,
   check,
   evidence,
   fix,

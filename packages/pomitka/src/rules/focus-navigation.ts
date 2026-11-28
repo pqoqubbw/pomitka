@@ -2,7 +2,14 @@ import { describe } from "../core/dom";
 import { focusTarget } from "../live/keyboard";
 import { watchLeaving } from "../live/navigation";
 import type { Leave } from "../live/navigation";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "focus-navigation";
 
@@ -87,7 +94,15 @@ const kindOf = (issue: Issue): Leave => {
 };
 
 const headline = (issue: Issue): string =>
-  `tabbing to ${issue.data?.element} ${WHAT[kindOf(issue)]}`;
+  `tabbing here ${WHAT[kindOf(issue)]}`;
+
+const card = (): CardCopy => ({
+  line: "Moved the handler to click",
+  sheet: [
+    { kind: "code", sign: "-", text: "onFocus={…}" },
+    { kind: "code", sign: "+", text: "onClick={…}" },
+  ],
+});
 
 const value = (issue: Issue): string => CHIP[kindOf(issue)];
 
@@ -104,6 +119,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const focusNavigation: Rule = {
+  card,
   evidence,
   fix,
   headline,

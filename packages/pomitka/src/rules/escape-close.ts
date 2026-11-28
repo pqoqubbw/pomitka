@@ -1,3 +1,4 @@
+import { roleOf as computedRole } from "../core/aria";
 import { DOC } from "../core/doc";
 import { describe, STYLE_VISIBLE } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
@@ -6,7 +7,14 @@ import { isAriaModal, matchesModal } from "../core/modal";
 import { onAction, stillFor } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { isStill, roleOf } from "../live/effect";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Open = { trigger: Element; popup: Element; role: string };
 
@@ -150,7 +158,25 @@ const watch = (ctx: LiveContext): (() => void) => {
 };
 
 const headline = (issue: Issue): string =>
-  `Escape did not close the ${issue.data?.popup} opened by ${issue.data?.element}`;
+  `Escape leaves the ${issue.data?.popup} open`;
+
+const TRIGGERS: Record<string, string> = {
+  button: "button",
+  combobox: "field",
+  link: "link",
+};
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Closed on Escape, focus returned",
+  sheet: [
+    { kind: "code", sign: "-", text: 'aria-expanded="true"' },
+    { kind: "code", sign: "+", text: 'aria-expanded="false"' },
+    {
+      kind: "note",
+      text: `then focus this ${TRIGGERS[computedRole(issue.el)] ?? "control"} again`,
+    },
+  ],
+});
 
 const value = (): string => "Escape ignored";
 
@@ -168,6 +194,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const escapeClose: Rule = {
+  card,
   evidence,
   fix,
   headline,

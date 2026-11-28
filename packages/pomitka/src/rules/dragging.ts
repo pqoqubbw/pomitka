@@ -1,7 +1,14 @@
 import { describe } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { settle, wait } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Spot = { el: Element; x: number; y: number };
 
@@ -232,7 +239,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (): string => "item moves only by dragging";
+const headline = (): string => "works only by dragging";
 
 const value = (): string => "drag only";
 
@@ -250,7 +257,17 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (): CardCopy => ({
+  line: "No single-click way found nearby",
+  sheet: [
+    { kind: "code", sign: "+", text: "<button>Move up</button>" },
+    { kind: "code", sign: "+", text: "<button>Move down</button>" },
+    { kind: "note", text: "fine if a menu moves it too" },
+  ],
+});
+
 const dragging: Rule = {
+  card,
   evidence,
   fix,
   headline,

@@ -11,6 +11,7 @@ import {
 } from "../core/el";
 import { mayHavePseudos } from "../core/pseudo";
 import type {
+  CardCopy,
   Data,
   Evidence,
   Finding,
@@ -18,6 +19,7 @@ import type {
   Issue,
   Rule,
   RuleContext,
+  SheetRow,
 } from "../types";
 
 const RULE_ID = "target";
@@ -866,6 +868,8 @@ const decide = (
     data.near = describe(conflict.el);
   }
 
+  data.short = `${t.w < limit - ROUND ? "w" : ""}${t.h < limit - ROUND ? "h" : ""}`;
+
   const base: Finding = {
     data,
     level: spec.level,
@@ -1423,7 +1427,35 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 };
 
 const headline = (issue: Issue): string =>
-  `target is ${issue.data?.size} px, needs ${issue.data?.need}×${issue.data?.need} px`;
+  `target ${issue.data?.size}, needs ${issue.data?.need}×${issue.data?.need} px`;
+
+const SHORT: Record<string, string> = {
+  h: "Only the height falls short",
+  w: "Only the width falls short",
+};
+
+const card = (issue: Issue): CardCopy => {
+  const need = Number(issue.data?.need);
+  const short = String(issue.data?.short ?? "") || "wh";
+  const sheet: SheetRow[] = [];
+
+  if (short.includes("w")) {
+    sheet.push({ kind: "code", sign: "+", text: `min-width: ${need}px;` });
+  }
+
+  if (short.includes("h")) {
+    sheet.push({ kind: "code", sign: "+", text: `min-height: ${need}px;` });
+  }
+
+  if (need === AA_SIZE) {
+    sheet.push({ kind: "note", text: `or keep ${need} px clear around it` });
+  }
+
+  return {
+    line: SHORT[short] ?? "Both sides fall short",
+    sheet,
+  };
+};
 
 const value = (issue: Issue): string => `${issue.data?.size} px`;
 
@@ -1458,6 +1490,7 @@ const evidence = (issue: Issue): Evidence => {
 };
 
 const target: Rule = {
+  card,
   check,
   evidence,
   fix,

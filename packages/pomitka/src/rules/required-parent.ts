@@ -2,7 +2,7 @@ import { explicitRole, roleOf } from "../core/aria";
 import { describe, isAriaHidden, tagOf } from "../core/dom";
 import { attrOf, hasAttrOf, upOf } from "../core/el";
 import { isOwned } from "../core/scope";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-parent";
 
@@ -156,13 +156,77 @@ const check = (el: Element): Finding | null => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `role ${issue.data?.role} needs a ${issue.data?.required} parent`;
+const requiredOf = (issue: Issue): string[] =>
+  String(issue.data?.required).split(" or ");
 
 const parentOf = (issue: Issue): string => {
-  const [first = ""] = String(issue.data?.required).split(" or ");
+  const [first = ""] = requiredOf(issue);
 
   return first;
+};
+
+const isGroupCase = (issue: Issue): boolean =>
+  issue.tier === "review" && issue.source === "ARIA 1.3 ED";
+
+const missingOf = (issue: Issue): string => {
+  const [first = "", second = "", ...rest] = requiredOf(issue);
+
+  if (second === "") {
+    return `no ${first} parent`;
+  }
+
+  return rest.length === 0
+    ? `no ${first} or ${second} parent`
+    : `no ${first}, ${second} or other allowed parent`;
+};
+
+const headline = (issue: Issue): string => {
+  if (isGroupCase(issue)) {
+    return "group sits in no menu or listbox";
+  }
+
+  return issue.tier === "review"
+    ? `a wrapper may hide the ${issue.data?.found} parent`
+    : missingOf(issue);
+};
+
+const card = (issue: Issue): CardCopy => {
+  if (isGroupCase(issue)) {
+    return {
+      line: "The ARIA 1.3 draft asks for one",
+      sheet: [
+        { kind: "code", sign: "+", text: '<div role="menu">' },
+        { kind: "note", text: "or listbox, around the group" },
+      ],
+    };
+  }
+
+  if (issue.tier === "review") {
+    return {
+      line: "Its ARIA attributes may expose it",
+      sheet: [{ kind: "note", text: "move them off the wrapper" }],
+    };
+  }
+
+  const [first = "", ...rest] = requiredOf(issue);
+  const found = String(issue.data?.found);
+
+  return {
+    line:
+      found === "none"
+        ? "Nothing around it has a role"
+        : `The nearest role around it is ${found}`,
+    sheet: [
+      { kind: "code", sign: "+", text: `<div role="${first}">` },
+      {
+        kind: "note",
+        text:
+          rest.length === 0
+            ? `wrap every ${issue.data?.role} in it`
+            : `or ${rest.join(", ")}`,
+      },
+    ],
+  };
 };
 
 const value = (issue: Issue): string => `no ${parentOf(issue)}`;
@@ -187,6 +251,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const requiredParent: Rule = {
+  card,
   check,
   evidence,
   fix,

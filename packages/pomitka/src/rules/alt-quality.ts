@@ -1,6 +1,6 @@
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "alt-quality";
 
@@ -138,8 +138,8 @@ const check = (el: Element): Finding | null => {
 
 const headline = (issue: Issue): string =>
   issue.data?.problem === "repeated"
-    ? "image repeats the alt text of the image next to it"
-    : `alt text "${String(issue.data?.alt)}" does not describe the image`;
+    ? "same alt text as the image next to it"
+    : `placeholder alt text "${String(issue.data?.alt)}"`;
 
 const value = (issue: Issue): string => `"${String(issue.data?.alt)}"`;
 
@@ -166,7 +166,26 @@ const evidence = (issue: Issue): Evidence => ({
         ],
 });
 
+const card = (issue: Issue): CardCopy =>
+  issue.data?.problem === "repeated"
+    ? {
+        line: "Read twice in one link or figure",
+        sheet: [
+          { kind: "code", sign: "+", text: 'alt=""' },
+          { kind: "note", text: "fine if the two images differ" },
+        ],
+      }
+    : {
+        line: "Names the kind, not the content",
+        sheet: [
+          { kind: "code", sign: "-", text: `alt="${String(issue.data?.alt)}"` },
+          { kind: "code", sign: "+", text: 'alt="…"' },
+          { kind: "note", text: 'or alt="" if it\'s decoration' },
+        ],
+      };
+
 const altQuality: Rule = {
+  card,
   check,
   evidence,
   fix,

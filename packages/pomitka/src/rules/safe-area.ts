@@ -11,7 +11,14 @@ import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import { lastViewportContent, propsOf } from "../core/viewport";
-import type { Finding, Fix, Issue, Rule, RuleContext } from "../types";
+import type {
+  CardCopy,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 type Side = "bottom" | "top";
 
@@ -29,6 +36,11 @@ const SAFE = /env\(|constant\(|safe-?area/iu;
 const VAR = /var\(\s*(?<name>--[\w-]+)/gu;
 
 const ZERO = /(?:^|[^\d.])0(?:\.0+)?px\b/u;
+
+const PAD_CLASS: Record<Side, RegExp> = {
+  bottom: /^(?:[\w-]+:)*!?(?:p|py|pb)-\S+$/u,
+  top: /^(?:[\w-]+:)*!?(?:p|py|pt)-\S+$/u,
+};
 
 const CONTENT = "img, svg, video, canvas, button, input, select, textarea";
 
@@ -194,6 +206,18 @@ const barsAt = (
   return bars;
 };
 
+const padOf = (bar: Element, side: Side): string => {
+  const padding = styleOf(bar).getPropertyValue(`padding-${side}`);
+
+  if (padding === "" || padding === "0px") {
+    return "";
+  }
+
+  const utility = PAD_CLASS[side];
+
+  return [...bar.classList].find((name) => utility.test(name)) ?? padding;
+};
+
 const steps = function* steps(
   root: Element,
   ctx: RuleContext
@@ -235,7 +259,7 @@ const steps = function* steps(
         seen.add(bar);
 
         out.push({
-          data: { element: describe(bar), side },
+          data: { element: describe(bar), pad: padOf(bar, side), side },
           node: bar,
           rule: RULE_ID,
           tier: "improve",
@@ -252,8 +276,28 @@ const sideOf = (issue: Issue): Side =>
 
 const headline = (issue: Issue): string =>
   sideOf(issue) === "top"
-    ? "bar sits under the status bar"
-    : "bar sits under the home indicator";
+    ? "sits under the status bar on iPhone"
+    : "sits under the home indicator on iPhone";
+
+const card = (issue: Issue): CardCopy => {
+  const side = sideOf(issue);
+  const pad = String(issue.data?.pad ?? "");
+
+  return {
+    line:
+      side === "top"
+        ? "Padded to clear the notch"
+        : "Padded to clear the swipe bar",
+    sheet: [
+      { kind: "code", sign: "+", text: `env(safe-area-inset-${side})` },
+      {
+        kind: "note",
+        text:
+          pad === "" ? `as padding-${side}` : `add it to ${pad}, don't replace`,
+      },
+    ],
+  };
+};
 
 const value = (): string => "no safe area";
 
@@ -267,6 +311,7 @@ const fix = (issue: Issue): Fix => {
 };
 
 const safeArea: Rule = {
+  card,
   fix,
   headline,
   meta: {

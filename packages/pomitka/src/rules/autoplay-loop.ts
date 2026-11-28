@@ -1,6 +1,6 @@
 import { describe, isAriaHidden } from "../core/dom";
 import { hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "autoplay-loop";
 
@@ -31,8 +31,7 @@ const check = (el: Element): Finding | null => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `${String(issue.data?.tag)} autoplays in a loop without muted`;
+const headline = (): string => "autoplays in a loop with sound";
 
 const value = (): string => "autoplay loop";
 
@@ -50,7 +49,16 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (): CardCopy => ({
+  line: "Blocked autoplay hides it in tests",
+  sheet: [
+    { kind: "code", sign: "+", text: "muted" },
+    { kind: "note", text: "or show controls" },
+  ],
+});
+
 const autoplayLoop: Rule = {
+  card,
   check,
   evidence,
   fix,

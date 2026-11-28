@@ -1,6 +1,6 @@
 import { DOC } from "../core/doc";
 import { attrOf, parentOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "body-hidden";
 
@@ -25,8 +25,16 @@ const check = (el: Element): Finding | null => {
 
 const onOf = (issue: Issue): string => String(issue.data?.on ?? "body");
 
-const headline = (issue: Issue): string =>
-  `${onOf(issue)} has aria-hidden=true`;
+const headline = (): string => "aria-hidden hides the whole page";
+
+const card = (issue: Issue): CardCopy => ({
+  line: "For a dialog, hide the app root",
+  sheet: [
+    { kind: "code", sign: "-", text: 'aria-hidden="true"' },
+    { kind: "code", sign: "+", text: "inert" },
+    { kind: "note", text: `on the app root, not on ${onOf(issue)}` },
+  ],
+});
 
 const value = (issue: Issue): string => `hidden ${onOf(issue)}`;
 
@@ -43,6 +51,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const bodyHidden: Rule = {
+  card,
   check,
   evidence,
   fix,

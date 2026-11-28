@@ -11,13 +11,22 @@ import {
 } from "../core/autofill";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, matchesOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  SheetRow,
+} from "../types";
 
 type Verdict = {
   problem: string;
   suggestion: string;
   tier: "certain" | "review";
   mismatch?: boolean;
+  unknown?: string;
 };
 
 const RULE_ID = "autocomplete";
@@ -172,6 +181,7 @@ const classify = (tokens: readonly string[]): Verdict | null => {
         problem: `${unknown.join(", ")} is not a field name`,
         suggestion: (grammarProblem(fixed) === null ? fixed : []).join(" "),
         tier: "certain",
+        unknown: unknown.join(" "),
       };
     }
 
@@ -179,6 +189,7 @@ const classify = (tokens: readonly string[]): Verdict | null => {
       problem: `${unknown.join(", ")} is not a field name`,
       suggestion: "",
       tier: "review",
+      unknown: unknown.join(" "),
     };
   }
 
@@ -260,6 +271,7 @@ const check = (el: Element): Finding | null => {
       kind: verdict.mismatch === true ? "type" : "token",
       problem: verdict.problem,
       suggestion: verdict.suggestion,
+      ...(verdict.unknown === undefined ? {} : { unknown: verdict.unknown }),
       value: raw,
     },
     ...(verdict.tier === "review"
@@ -273,8 +285,121 @@ const check = (el: Element): Finding | null => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `autocomplete="${issue.data?.value}" is not valid`;
+const COUNTS = ["", "one", "two", "three", "four"];
+
+const TYPE_IN = /type=(?<type>\S+)/u;
+
+const capital = (text: string): string =>
+  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+const tokensIn = (value: string): string[] =>
+  value.trim().toLowerCase().split(/\s+/u);
+
+const fieldsIn = (issue: Issue): string[] =>
+  tokensIn(String(issue.data?.value)).filter(isField);
+
+const isReorder = (issue: Issue): boolean => {
+  const suggestion = String(issue.data?.suggestion ?? "");
+
+  return (
+    suggestion !== "" &&
+    typeof issue.data?.unknown !== "string" &&
+    tokensIn(suggestion).toSorted().join(" ") ===
+      tokensIn(String(issue.data?.value)).toSorted().join(" ")
+  );
+};
+
+const headline = (issue: Issue): string => {
+  if (typeof issue.data?.unknown === "string") {
+    return `unknown autocomplete "${issue.data.unknown}"`;
+  }
+
+  if (issue.data?.kind === "type") {
+    const type = TYPE_IN.exec(String(issue.data?.problem))?.groups?.type;
+
+    return `autocomplete "${fieldsIn(issue)[0] ?? ""}" doesn't fit type=${type ?? "text"}`;
+  }
+
+  if (fieldsIn(issue).length > 1) {
+    const count = fieldsIn(issue).length;
+
+    return `autocomplete names ${COUNTS[count] ?? count} fields`;
+  }
+
+  return isReorder(issue)
+    ? "autocomplete tokens out of order"
+    : `autocomplete="${issue.data?.value}" is not valid`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const found = `autocomplete="${issue.data?.value}"`;
+  const suggestion = String(issue.data?.suggestion ?? "");
+  const fields = fieldsIn(issue);
+
+  if (issue.data?.kind === "type") {
+    return {
+      line: "The input type asks for other data",
+      sheet: [
+        { kind: "code", sign: "", text: found },
+        { kind: "note", text: "pick a name that fits the type" },
+      ],
+    };
+  }
+
+  if (typeof issue.data?.unknown === "string") {
+    return suggestion === ""
+      ? {
+          line: "Not in the HTML autofill list",
+          sheet: [{ kind: "note", text: "fine if it's a custom value" }],
+        }
+      : {
+          line: "Fixed to the closest field name",
+          sheet: [
+            { kind: "code", sign: "-", text: found },
+            { kind: "code", sign: "+", text: `autocomplete="${suggestion}"` },
+          ],
+        };
+  }
+
+  if (fields.length > 1) {
+    const tokens = tokensIn(String(issue.data?.value));
+
+    return {
+      line: "Split, one name per input",
+      sheet: [
+        { kind: "code", sign: "-", text: tokens.join(" ") },
+        ...fields.map((field): SheetRow => ({
+          kind: "code",
+          sign: "+",
+          text: tokens
+            .filter((token) => !isField(token) || token === field)
+            .join(" "),
+        })),
+        { kind: "note", text: "one token per input" },
+      ],
+    };
+  }
+
+  if (suggestion !== "") {
+    return {
+      line: isReorder(issue)
+        ? "Reordered so browsers accept it"
+        : "Rewritten in the order browsers read",
+      sheet: [
+        { kind: "code", sign: "-", text: found },
+        { kind: "code", sign: "+", text: `autocomplete="${suggestion}"` },
+      ],
+    };
+  }
+
+  return {
+    line: capital(String(issue.data?.problem)),
+    sheet: [
+      { kind: "code", sign: "-", text: found },
+      { kind: "note", text: "follow the autofill token order" },
+    ],
+  };
+};
 
 const value = (): string => "invalid value";
 
@@ -307,6 +432,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const autocomplete: Rule = {
+  card,
   check,
   evidence,
   fix,

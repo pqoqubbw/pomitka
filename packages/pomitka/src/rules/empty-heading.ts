@@ -1,9 +1,9 @@
 import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
-import { describe, isAriaHidden, isInert } from "../core/dom";
-import { closestOf } from "../core/el";
+import { describe, isAriaHidden, isInert, tagOf } from "../core/dom";
+import { attrOf, closestOf } from "../core/el";
 import { NON_SPACE_CHAR } from "../core/text";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "empty-heading";
 
@@ -48,7 +48,44 @@ const check = (el: Element): Finding | null => {
     : { rule: RULE_ID, tier: "certain" };
 };
 
-const headline = (): string => "heading has no text";
+const headline = (): string => "empty heading";
+
+const card = (issue: Issue): CardCopy => {
+  const tag = tagOf(issue.el);
+  const remove = /^h[1-6]$/u.test(tag) ? tag : "it";
+  const labelledby = attrOf(issue.el, "aria-labelledby");
+  const label = attrOf(issue.el, "aria-label");
+
+  if (issue.tier === "review") {
+    return {
+      line: "Its text may come from shadow DOM",
+      sheet: [{ kind: "note", text: "check what a screen reader says" }],
+    };
+  }
+
+  if (labelledby !== null) {
+    return {
+      line: "Its label points at empty text",
+      sheet: [
+        { kind: "code", sign: "", text: `aria-labelledby="${labelledby}"` },
+        { kind: "note", text: `point it at text or remove ${remove}` },
+      ],
+    };
+  }
+
+  return {
+    line:
+      label === null ? "It has no text to announce" : "Its aria-label is empty",
+    sheet: [
+      {
+        kind: "code",
+        sign: "",
+        text: label === null ? `<${tag}></${tag}>` : `aria-label="${label}"`,
+      },
+      { kind: "note", text: `add text or remove ${remove}` },
+    ],
+  };
+};
 
 const value = (): string => "empty heading";
 
@@ -62,6 +99,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const emptyHeading: Rule = {
+  card,
   check,
   evidence,
   fix,

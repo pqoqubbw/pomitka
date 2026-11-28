@@ -1,5 +1,5 @@
 import { hasAttrOf } from "../core/el";
-import type { Finding, Fix, Rule } from "../types";
+import type { CardCopy, Finding, Fix, Rule } from "../types";
 
 const RULE_ID = "video-inline";
 
@@ -24,9 +24,18 @@ const fix = (): Fix => ({
   text: "add playsinline so the video plays in place on iPhone",
 });
 
+const headline = (): string => "plays full screen on iPhone";
+
+const card = (): CardCopy => ({
+  line: "Kept in place on the page",
+  sheet: [{ kind: "code", sign: "+", text: "playsinline" }],
+});
+
 const videoInline: Rule = {
+  card,
   check,
   fix,
+  headline,
   meta: {
     family: "improve-media",
     gate: { tags: ["video"] },

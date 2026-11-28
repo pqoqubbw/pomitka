@@ -15,6 +15,7 @@ import {
 } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -290,7 +291,12 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
   return findings;
 };
 
-const headline = (): string => "visual order differs from the reading order";
+const headline = (): string => "visual order differs from source order";
+
+const card = (): CardCopy => ({
+  line: "Screen readers follow the source",
+  sheet: [{ kind: "note", text: "reorder the source, not the css" }],
+});
 
 const value = (issue: Issue): string =>
   `"${String(issue.data?.second)}" before "${String(issue.data?.first)}"`;
@@ -309,6 +315,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const meaningfulSequence: Rule = {
+  card,
   check,
   evidence,
   fix,

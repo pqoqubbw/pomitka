@@ -10,6 +10,7 @@ import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { isOwned } from "../core/scope";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -19,7 +20,13 @@ import type {
   Tier,
 } from "../types";
 
-type Wrong = { role: string; tier: Tier; reason?: string };
+type Wrong = {
+  role: string;
+  tier: Tier;
+  reason?: string;
+  tag?: string;
+  text?: string;
+};
 
 const RULE_ID = "aria-children";
 
@@ -72,11 +79,49 @@ const TEXT_REASON =
 const SELECT_REASON =
   "a select with another role still holds native options, and browsers differ in how they expose them";
 
-const TEXT_FINDING: Wrong = {
+const CUSTOM_REASON = "a custom element may expose its own role";
+
+const THROUGH_LI_REASON =
+  "it sits inside an li, which may not expose a list item role here";
+
+const BARE_LI_REASON =
+  "an li outside a list has no list item role, it may be a heading or a divider";
+
+const MAX_TEXT = 24;
+
+const SPACES = /\s+/gu;
+
+const LIST_TAGS = new Set(["ol", "ul", "menu"]);
+
+const LINES: ReadonlyMap<string, string> = new Map([
+  [TEXT_REASON, "Screen readers may skip loose text"],
+  [SELECT_REASON, "Browsers expose its options differently"],
+  [CUSTOM_REASON, "It may set its own role inside"],
+  [THROUGH_LI_REASON, "An li in between may hide its role"],
+  [BARE_LI_REASON, "It may be a heading or a divider"],
+]);
+
+const looseText = (el: Element): string => {
+  for (let node = el.firstChild; node; node = node.nextSibling) {
+    const text =
+      node.nodeType === Node.TEXT_NODE
+        ? (node.nodeValue ?? "").replaceAll(SPACES, " ").trim()
+        : "";
+
+    if (text !== "") {
+      return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1)}…` : text;
+    }
+  }
+
+  return "";
+};
+
+const textFinding = (el: Element): Wrong => ({
   reason: TEXT_REASON,
   role: "text",
+  text: looseText(el),
   tier: "review",
-};
+});
 
 const STRUCTURAL = new Set([
   "listitem",
@@ -142,14 +187,15 @@ const judge = (child: Element, role: string, throughLi: boolean): Wrong => {
     STRUCTURAL.has(role) || (INTERACTIVE.has(role) && isFocusable(child));
 
   if (strong && !throughLi) {
-    return { role, tier: "certain" };
+    return { role, tag: child.localName, tier: "certain" };
   }
 
   return {
     reason: throughLi
-      ? "it sits inside an li, which may not expose a list item role here"
+      ? THROUGH_LI_REASON
       : `role ${role} is not allowed here, but its effect on screen readers varies`,
     role,
+    tag: child.localName,
     tier: "review",
   };
 };
@@ -164,7 +210,7 @@ const skippedChild = (child: Element, found: Wrong[]): boolean => {
   }
 
   found.push({
-    reason: "a custom element may expose its own role",
+    reason: CUSTOM_REASON,
     role: child.localName,
     tier: "review",
   });
@@ -220,7 +266,7 @@ const walk = (
       const before = found.length;
 
       if (!isBareLi && textInside(child, container)) {
-        found.push(TEXT_FINDING);
+        found.push(textFinding(child));
       }
 
       const inner = walk(
@@ -240,8 +286,7 @@ const walk = (
         child.textContent?.trim()
       ) {
         found.push({
-          reason:
-            "an li outside a list has no list item role, it may be a heading or a divider",
+          reason: BARE_LI_REASON,
           role: "li",
           tier: "review",
         });
@@ -279,7 +324,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const found: Wrong[] = [];
 
   if (textInside(el, role)) {
-    found.push(TEXT_FINDING);
+    found.push(textFinding(el));
   }
 
   walk(ownedOf(el, ctx), allowed, role, false, found);
@@ -293,7 +338,10 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const data = {
     allowed: allowed.join(", "),
     child: worst.role,
+    noun: LIST_TAGS.has(el.localName) ? "list" : role,
     role,
+    ...(worst.tag === undefined ? {} : { tag: worst.tag }),
+    ...(worst.text === undefined ? {} : { text: worst.text }),
   };
 
   return worst.tier === "certain"
@@ -306,8 +354,73 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       };
 };
 
+const article = (word: string): string =>
+  `${/^[aeiou]/u.test(word) ? "an" : "a"} ${word}`;
+
+const childOf = (child: string): string => {
+  if (child === "text") {
+    return "bare text";
+  }
+
+  return child.includes("-") || child === "li" ? `<${child}>` : article(child);
+};
+
 const headline = (issue: Issue): string =>
-  `role ${issue.data?.role} holds a ${issue.data?.child} it does not allow`;
+  `can't contain ${childOf(String(issue.data?.child))}`;
+
+const firstAllowed = (issue: Issue): string => {
+  const [first = ""] = String(issue.data?.allowed).split(", ");
+
+  return first;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const child = String(issue.data?.child);
+  const first = firstAllowed(issue);
+  const each: CardCopy["sheet"] = [
+    { kind: "code", sign: "+", text: `role="${first}"` },
+    {
+      kind: "note",
+      text: `on each ${String(issue.data?.tag ?? child)} in the ${String(issue.data?.noun ?? issue.data?.role)}`,
+    },
+  ];
+
+  if (issue.tier === "certain") {
+    return { line: "Screen readers skip or miscount it", sheet: each };
+  }
+
+  const line =
+    LINES.get(issue.reason ?? "") ?? "Screen readers may skip or miscount it";
+
+  if (child === "text") {
+    return {
+      line,
+      sheet: [
+        {
+          kind: "code",
+          sign: "+",
+          text: `<div role="${first}">${String(issue.data?.text ?? "…")}</div>`,
+        },
+        {
+          kind: "note",
+          text: `inside the ${String(issue.data?.role)}, around the text`,
+        },
+      ],
+    };
+  }
+
+  if (child.includes("-")) {
+    return {
+      line,
+      sheet: [
+        { kind: "code", sign: "", text: `<${child}>` },
+        { kind: "note", text: `fine if it acts as ${article(first)}` },
+      ],
+    };
+  }
+
+  return { line, sheet: each };
+};
 
 const value = (): string => "invalid child";
 
@@ -331,6 +444,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const ariaChildren: Rule = {
+  card,
   check,
   evidence,
   fix,

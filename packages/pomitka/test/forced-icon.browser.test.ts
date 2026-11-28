@@ -107,6 +107,6 @@ describe("forced-icon", () => {
 
     expect(
       [...engine.issues.values()].map((issue) => issue.data)
-    ).toStrictEqual([{ color: "#111827" }]);
+    ).toStrictEqual([{ color: "#111827", paint: "fill" }]);
   });
 });

@@ -14,7 +14,14 @@ import {
   transitionAt,
   transitionDurationOf,
 } from "../core/transitions";
-import type { Finding, Fix, Issue, Rule, RuleContext } from "../types";
+import type {
+  CardCopy,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "motion-reduced";
 
@@ -240,6 +247,12 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   return reduced.hits.length > 0 || reduced.unsure.length > 0 ? null : finding;
 };
 
+const TAILWIND_ANIMATION = /^(?:[\w-]+:)*animate-/u;
+
+const TAILWIND_TRANSITION = /^(?:[\w-]+:)*transition(?:-|$)/u;
+
+const headline = (): string => "keeps moving with reduced motion on";
+
 const value = (): string => "keeps moving";
 
 const fix = (issue: Issue): Fix =>
@@ -253,9 +266,43 @@ const fix = (issue: Issue): Fix =>
         text: "stop the animation, or swap it for a fade, when the system asks for less motion",
       };
 
+const card = (issue: Issue): CardCopy => {
+  const transition = issue.data?.kind === "transition";
+  const classes = [...issue.el.classList];
+  const utility = transition ? TAILWIND_TRANSITION : TAILWIND_ANIMATION;
+  const property = transition ? "transition" : "animation";
+  const line = transition
+    ? "Turned off when the system asks"
+    : "Stopped when the system asks";
+
+  if (classes.some((name) => utility.test(name))) {
+    return {
+      line,
+      sheet: [
+        {
+          kind: "code",
+          sign: "+",
+          text: `motion-reduce:${transition ? "transition" : "animate"}-none`,
+        },
+      ],
+    };
+  }
+
+  return {
+    line,
+    sheet: [
+      { kind: "code", sign: "+", text: "@media (prefers-reduced-motion) {" },
+      { kind: "code", sign: "+", text: `  ${property}: none;` },
+      { kind: "code", sign: "+", text: "}" },
+    ],
+  };
+};
+
 const motionReduced: Rule = {
+  card,
   check,
   fix,
+  headline,
   meta: {
     family: "improve-motion",
     help: "this animation keeps running when the system asks for less motion.",

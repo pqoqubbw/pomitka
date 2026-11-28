@@ -7,7 +7,15 @@ import {
   tagOf,
 } from "../core/dom";
 import { attrOf, closestOf, closestUp, hasAttrOf, parentOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  SheetRow,
+} from "../types";
 
 type Row = {
   allowed: ReadonlySet<string>;
@@ -458,8 +466,82 @@ const check = (el: Element): Finding | null => {
     : { data, reason, rule: RULE_ID, tier: "review" };
 };
 
+const FIELD_ROLES: ReadonlySet<string> = new Set(
+  "combobox searchbox spinbutton textbox".split(" ")
+);
+
+const NOTE_WIDTH = 32;
+
+const NOTE_LINES = 3;
+
+const INPUT_TAG = /^input type=(?<type>\S+)$/u;
+
 const headline = (issue: Issue): string =>
-  `role="${issue.data?.role}" is not allowed on ${issue.data?.tag}`;
+  `role ${issue.data?.role} not allowed`;
+
+const nounOf = (tag: string): string => {
+  const type = INPUT_TAG.exec(tag)?.groups?.type;
+
+  return type === undefined
+    ? `<${tag}> elements`
+    : `${type.charAt(0).toUpperCase()}${type.slice(1)} inputs`;
+};
+
+const takesOf = (allowed: readonly string[]): string => {
+  if (allowed.length === 0) {
+    return "no role";
+  }
+
+  if (allowed.length === 1) {
+    return `role ${allowed[0]} only`;
+  }
+
+  return allowed.every((role) => FIELD_ROLES.has(role))
+    ? "field roles only"
+    : "other roles only";
+};
+
+const wrapNotes = (roles: readonly string[]): SheetRow[] => {
+  const lines: string[] = [];
+  let line = "or";
+
+  for (const [index, role] of roles.entries()) {
+    const word = `${role}${index < roles.length - 1 ? "," : ""}`;
+
+    if (`${line} ${word}`.length > NOTE_WIDTH) {
+      lines.push(line);
+      line = `  ${word}`;
+    } else {
+      line = `${line} ${word}`;
+    }
+  }
+
+  lines.push(line);
+
+  const shown = lines.slice(0, NOTE_LINES);
+
+  if (lines.length > NOTE_LINES) {
+    shown[NOTE_LINES - 1] = `${shown[NOTE_LINES - 1]} …`;
+  }
+
+  return shown.map((text) => ({ kind: "note", text }));
+};
+
+const card = (issue: Issue): CardCopy => {
+  const allowed = String(issue.data?.allowed ?? "")
+    .split(", ")
+    .filter((role) => role !== "");
+
+  return {
+    line: `${nounOf(String(issue.data?.tag))} take ${takesOf(allowed)}`,
+    sheet: [
+      { kind: "code", sign: "", text: `role="${issue.data?.role}"` },
+      ...(allowed.length === 0
+        ? [{ kind: "note", text: "remove the role" } as const]
+        : wrapNotes(allowed)),
+    ],
+  };
+};
 
 const value = (issue: Issue): string => `role="${issue.data?.role}"`;
 
@@ -484,6 +566,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const roleAllowed: Rule = {
+  card,
   check,
   evidence,
   fix,

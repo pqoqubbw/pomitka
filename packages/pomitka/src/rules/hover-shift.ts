@@ -8,7 +8,14 @@ import type { CssEntry } from "../core/css-index";
 import { DOC } from "../core/doc";
 import { hasOwnText, styleOf } from "../core/dom";
 import { parentOf } from "../core/el";
-import type { Finding, Fix, Issue, Rule, RuleContext } from "../types";
+import type {
+  CardCopy,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "hover-shift";
 
@@ -273,6 +280,14 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   };
 };
 
+const bolder = (issue: Issue): boolean =>
+  Number(issue.data?.hover) > Number(issue.data?.rest);
+
+const headline = (issue: Issue): string =>
+  bolder(issue)
+    ? "bold on hover shifts nearby text"
+    : "lighter on hover shifts nearby text";
+
 const value = (): string => "bold on hover";
 
 const fix = (issue: Issue): Fix => ({
@@ -280,9 +295,28 @@ const fix = (issue: Issue): Fix => ({
   text: "keep the weight on hover and change the color or underline instead",
 });
 
+const card = (issue: Issue): CardCopy => ({
+  line: "Kept the resting weight on hover",
+  sheet: [
+    {
+      kind: "code",
+      sign: "-",
+      text: `font-weight: ${String(issue.data?.hover)};`,
+    },
+    {
+      kind: "code",
+      sign: "+",
+      text: `font-weight: ${String(issue.data?.rest ?? 400)};`,
+    },
+    { kind: "note", text: "mark hover with an underline" },
+  ],
+});
+
 const hoverShift: Rule = {
+  card,
   check,
   fix,
+  headline,
   meta: {
     family: "improve-layout",
     help: "bold on hover makes the label wider and pushes its neighbours.",

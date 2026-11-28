@@ -1,5 +1,5 @@
 import { lastViewportContent, propsOf } from "../core/viewport";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "viewport";
 
@@ -40,10 +40,43 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const WIDTH_TOKEN = /(?:^|[,;\s])(?<token>width\s*=\s*[^,;\s]+)/iu;
+
+const headline = (issue: Issue): string =>
+  issue.data?.found === ""
+    ? "no mobile viewport"
+    : "viewport lacks width=device-width";
+
+const card = (issue: Issue): CardCopy => {
+  if (issue.data?.found === "") {
+    return {
+      line: "Added so phones use their width",
+      sheet: [
+        { kind: "code", sign: "+", text: '<meta name="viewport"' },
+        { kind: "code", sign: "+", text: '  content="width=device-width">' },
+      ],
+    };
+  }
+
+  const width = WIDTH_TOKEN.exec(String(issue.data?.found))?.groups?.token;
+
+  return {
+    line: "Matched to the phone's width",
+    sheet: [
+      ...(width === undefined
+        ? []
+        : [{ kind: "code", sign: "-", text: width } as const]),
+      { kind: "code", sign: "+", text: "width=device-width" },
+    ],
+  };
+};
+
 const viewport: Rule = {
+  card,
   check,
   evidence,
   fix,
+  headline,
   meta: {
     family: "improve-touch",
     help: "without width=device-width, phones draw the page at desktop width and shrink it.",

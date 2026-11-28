@@ -1,7 +1,7 @@
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "empty-caption";
 
@@ -46,7 +46,7 @@ const check = (el: Element): Finding | null => {
   };
 };
 
-const headline = (): string => "table caption is empty";
+const headline = (): string => "empty table caption";
 
 const value = (): string => "empty";
 
@@ -62,7 +62,16 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (): CardCopy => ({
+  line: "A script may fill it in later",
+  sheet: [
+    { kind: "code", sign: "+", text: "<caption>…</caption>" },
+    { kind: "note", text: "or remove the empty caption" },
+  ],
+});
+
 const emptyCaption: Rule = {
+  card,
   check,
   evidence,
   fix,

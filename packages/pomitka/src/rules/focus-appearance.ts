@@ -4,6 +4,7 @@ import {
   over,
   parseColor,
   premultiply,
+  toHex,
   unpremultiply,
 } from "../core/color";
 import type { Rgba } from "../core/color";
@@ -14,12 +15,14 @@ import { leadingNumber } from "../core/number";
 import { changes, watchFocusChange } from "../live/focus-style";
 import type { FocusEntry, StyleChange } from "../live/focus-style";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
   Issue,
   LiveContext,
   Rule,
+  SheetRow,
 } from "../types";
 
 type Ring = { style: string; width: number; color: string; offset: number };
@@ -47,6 +50,27 @@ const OUTLINE_PROPERTIES = new Set([
 
 const UNKNOWN_BACKGROUND =
   "the background behind the outline is not one known color";
+
+const SHORT_HEX = /^#(?<r>[\da-f])\k<r>(?<g>[\da-f])\k<g>(?<b>[\da-f])\k<b>$/u;
+
+const hexOf = (css: string): string => {
+  const parsed = parseColor(css);
+
+  if (parsed === null) {
+    return css;
+  }
+
+  const hex = toHex(parsed.rgba);
+  const short = SHORT_HEX.exec(hex)?.groups;
+
+  return short === undefined ? hex : `#${short.r}${short.g}${short.b}`;
+};
+
+const ringData = (ring: Ring) => ({
+  color: hexOf(ring.color),
+  style: ring.style,
+  width: ring.width,
+});
 
 const isSkipped = (el: Element): boolean =>
   SKIPPED.has(el.localName) ||
@@ -301,9 +325,12 @@ const verdict = (
   }
 
   if (entry.extra.style !== "solid") {
-    return review(
-      `the outline is ${entry.extra.style}, so its painted area is unclear`
-    );
+    return {
+      ...review(
+        `the outline is ${entry.extra.style}, so its painted area is unclear`
+      ),
+      data: ringData(entry.extra),
+    };
   }
 
   const result = measure(el, entry.extra, isOwn);
@@ -317,11 +344,11 @@ const verdict = (
   }
 
   const data = {
+    ...ringData(entry.extra),
     area: Math.round(result.area),
     element: describe(el),
     ratio: Math.round(result.ratio * 100) / 100,
     required: Math.round(result.required),
-    width: entry.extra.width,
   };
 
   if (onlyOutline && entry.provable && calm) {
@@ -350,10 +377,69 @@ const watch = (ctx: LiveContext): (() => void) =>
     skip: isSkipped,
   });
 
-const headline = (issue: Issue): string =>
-  issue.tier === "certain"
-    ? `focus indicator on ${issue.data?.element} is too small or faint`
-    : `check the focus indicator on ${issue.data?.element ?? "this element"}`;
+const headline = (issue: Issue): string => {
+  if (issue.tier === "certain") {
+    return "focus indicator is too small or faint";
+  }
+
+  return issue.data?.style === undefined
+    ? "check the focus indicator"
+    : "focus indicator may be too faint";
+};
+
+const SHORT_REASONS: Record<string, string> = {
+  "content sticks out of the element, so the outline may grow around it":
+    "Content sticks out of the element",
+  "focus is shown by something other than an outline":
+    "Focus shows without an outline",
+  "the background behind the outline is not one known color":
+    "The background is not one known color",
+  "the browser focus ring is mixed with other changes":
+    "Browser ring mixes with other changes",
+  "the element wraps over more than one line":
+    "It wraps over more than one line",
+  "the outline is drawn over the border":
+    "The outline is drawn over the border",
+  "the outline offset is larger than the element":
+    "Outline offset exceeds the element",
+};
+
+const outlineOf = (issue: Issue): string =>
+  `outline: ${issue.data?.width}px ${issue.data?.style} ${issue.data?.color};`;
+
+const measured = (issue: Issue): string =>
+  Number(issue.data?.ratio) < MIN_RATIO - RATIO_SLACK
+    ? `Ring contrast is ${issue.data?.ratio}:1, needs 3:1`
+    : `Ring area is ${issue.data?.area} px², needs ${issue.data?.required}`;
+
+const card = (issue: Issue): CardCopy => {
+  if (issue.data?.style === undefined) {
+    const reason = issue.reason ?? "";
+
+    return {
+      line: SHORT_REASONS[reason] ?? reason,
+      sheet: [{ kind: "note", text: "tab to it and look at the ring" }],
+    };
+  }
+
+  if (issue.data.ratio === undefined) {
+    return {
+      line: "Dots make the painted area unclear",
+      sheet: [
+        { kind: "code", sign: "", text: outlineOf(issue) },
+        { kind: "note", text: "fine if the dots stand out" },
+      ],
+    };
+  }
+
+  const sheet: SheetRow[] = [
+    { kind: "code", sign: "-", text: outlineOf(issue) },
+    { kind: "code", sign: "+", text: "outline: 2px solid currentColor;" },
+    { kind: "code", sign: "+", text: "outline-offset: 2px;" },
+  ];
+
+  return { line: measured(issue), sheet };
+};
 
 const value = (issue: Issue): string =>
   issue.data?.ratio === undefined
@@ -378,6 +464,7 @@ const evidence = (issue: Issue): Evidence =>
       };
 
 const focusAppearance: Rule = {
+  card,
   evidence,
   fix,
   headline,

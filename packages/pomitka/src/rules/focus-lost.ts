@@ -3,6 +3,7 @@ import { describe, isInert, isRendered } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
 import { countInput, onKeyboardFocus, wait } from "../live/keyboard";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -93,10 +94,37 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  issue.tier === "certain"
-    ? `focus is dropped as soon as ${issue.data?.element} gets it`
-    : `focus fell back to the page after ${issue.data?.element} went away`;
+const headline = (issue: Issue): string => {
+  if (issue.tier === "certain") {
+    return "drops focus as soon as it gets it";
+  }
+
+  return issue.reason === MOVED
+    ? "moved while focused, focus is lost"
+    : "removed while focused, focus is lost";
+};
+
+const card = (issue: Issue): CardCopy => {
+  if (issue.tier === "certain") {
+    return {
+      line: "Focus fell back to the page",
+      sheet: [{ kind: "note", text: "find a blur() call on focus" }],
+    };
+  }
+
+  return {
+    line: "Tab may start over from the top",
+    sheet: [
+      {
+        kind: "note",
+        text:
+          issue.reason === MOVED
+            ? "focus it again after moving it"
+            : "move focus before removing it",
+      },
+    ],
+  };
+};
 
 const fix = (issue: Issue): Fix =>
   issue.tier === "certain"
@@ -116,6 +144,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const focusLost: Rule = {
+  card,
   evidence,
   fix,
   headline,

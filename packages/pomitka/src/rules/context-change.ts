@@ -10,7 +10,14 @@ import {
   onKeyboardFocus,
   wait,
 } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Cause = "focus" | "change";
 
@@ -35,13 +42,19 @@ const LAYERS =
 
 const WHAT: Record<Kind, string> = {
   dialog: "opens a modal dialog",
-  focus: "moves focus somewhere else",
+  focus: "moves focus elsewhere",
   route: "changes the route",
 };
 
 const SAID: Record<Cause, string> = {
-  change: "changing",
-  focus: "tabbing to",
+  change: "changing it",
+  focus: "tabbing here",
+};
+
+const ACT: Record<Kind, string> = {
+  dialog: "open it",
+  focus: "move focus",
+  route: "route",
 };
 
 const isChoice = (el: Element): boolean =>
@@ -204,7 +217,24 @@ const causeOf = (issue: Issue): Cause =>
   issue.data?.cause === "change" ? "change" : "focus";
 
 const headline = (issue: Issue): string =>
-  `${SAID[causeOf(issue)]} ${issue.data?.element} ${WHAT[kindOfIssue(issue)]}`;
+  `${SAID[causeOf(issue)]} ${WHAT[kindOfIssue(issue)]}`;
+
+const card = (issue: Issue): CardCopy => {
+  const act = ACT[kindOfIssue(issue)];
+
+  return causeOf(issue) === "change"
+    ? {
+        line: "Fine if the page warns beforehand",
+        sheet: [
+          { kind: "code", sign: "+", text: "<button>Apply</button>" },
+          { kind: "note", text: `and ${act} only on its click` },
+        ],
+      }
+    : {
+        line: "Keyboard users lose their place",
+        sheet: [{ kind: "note", text: `${act} on click or key only` }],
+      };
+};
 
 const value = (issue: Issue): string =>
   causeOf(issue) === "change" ? "changes on input" : "changes on focus";
@@ -231,6 +261,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const contextChange: Rule = {
+  card,
   evidence,
   fix,
   headline,

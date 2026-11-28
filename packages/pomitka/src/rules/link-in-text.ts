@@ -4,7 +4,7 @@ import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
 import { closestOf, matchesOf, parentOf, isTextNode } from "../core/el";
 import { leadingNumber } from "../core/number";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "link-in-text";
 
@@ -360,7 +360,7 @@ const check = (el: Element): Finding | null => {
 };
 
 const headline = (issue: Issue): string =>
-  `link in text is marked by color alone, ${issue.data?.ratio}`;
+  `link marked by color alone, ${issue.data?.ratio}`;
 
 const value = (issue: Issue): string => String(issue.data?.ratio);
 
@@ -379,7 +379,16 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (): CardCopy => ({
+  line: "Underlined, the usual link cue",
+  sheet: [
+    { kind: "code", sign: "+", text: "text-decoration-line: underline;" },
+    { kind: "note", text: "or another cue besides color" },
+  ],
+});
+
 const linkInText: Rule = {
+  card,
   check,
   evidence,
   fix,

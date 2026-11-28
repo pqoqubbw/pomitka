@@ -1,6 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -58,6 +59,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   return { data: { name: name.trim() }, rule: RULE_ID, tier: "improve" };
 };
 
+const headline = (): string => "opens a new tab without saying so";
+
 const value = (): string => "new tab";
 
 const fix = (): Fix => ({
@@ -73,10 +76,22 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (): CardCopy => ({
+  line: "Said in its name, add an icon too",
+  sheet: [
+    { kind: "code", sign: "+", text: '<span class="sr-only">' },
+    { kind: "code", sign: "+", text: "  (opens in a new tab)" },
+    { kind: "code", sign: "+", text: "</span>" },
+    { kind: "note", text: 'or drop target="_blank"' },
+  ],
+});
+
 const targetBlank: Rule = {
+  card,
   check,
   evidence,
   fix,
+  headline,
   meta: {
     family: "improve-links",
     gate: { attrs: ["target"] },

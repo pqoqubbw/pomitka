@@ -3,7 +3,14 @@ import { attrOf, closestOf, parentOf } from "../core/el";
 import { onAction } from "../live/action";
 import type { Action } from "../live/action";
 import { settle } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Fill = {
   ref: WeakRef<Element>;
@@ -268,8 +275,20 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `"${issue.data?.was}" is asked for again`;
+const LEADING_CAPITAL = /^\p{Lu}(?=\p{Ll})/u;
+
+const headline = (): string => "asks again for data already entered";
+
+const card = (issue: Issue): CardCopy => ({
+  line: `Typed as “${String(issue.data?.was).replace(LEADING_CAPITAL, (letter) => letter.toLowerCase())}” earlier`,
+  sheet: [
+    { kind: "code", sign: "+", text: "<label>" },
+    { kind: "code", sign: "+", text: '  <input type="checkbox">' },
+    { kind: "code", sign: "+", text: "  Same as shipping" },
+    { kind: "code", sign: "+", text: "</label>" },
+    { kind: "note", text: "or prefill the field" },
+  ],
+});
 
 const value = (): string => "asked again";
 
@@ -288,6 +307,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const redundantEntry: Rule = {
+  card,
   evidence,
   fix,
   headline,

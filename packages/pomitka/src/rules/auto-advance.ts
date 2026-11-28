@@ -3,7 +3,14 @@ import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
 import { wholeSeconds } from "../core/number";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Track = {
   shown: readonly boolean[];
@@ -270,8 +277,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.element} keeps changing by itself with no way to pause it`;
+const headline = (): string => "changes by itself with no way to pause";
 
 const value = (): string => "no pause";
 
@@ -289,7 +295,13 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (): CardCopy => ({
+  line: "Found no control that pauses it",
+  sheet: [{ kind: "code", sign: "+", text: "<button>Pause</button>" }],
+});
+
 const autoAdvance: Rule = {
+  card,
   evidence,
   fix,
   headline,

@@ -4,6 +4,7 @@ import { describe, firstOwnHit } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
 import { onKeyboardFocus, settle, wait } from "../live/keyboard";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -20,6 +21,10 @@ const INSET = 1;
 const RECHECK_MS = 300;
 
 const PINNED = new Set(["fixed", "sticky"]);
+
+const HEADER = 'header, [role="banner" i]';
+
+const FOOTER = 'footer, [role="contentinfo" i]';
 
 const VISIBLE = {
   checkOpacity: true,
@@ -99,13 +104,29 @@ const measure = (el: Element, ctx: LiveContext): Coverage => {
   return { cover, covered, total: points.length };
 };
 
+const barOf = (cover: Element): string => {
+  if (closestOf(cover, HEADER) !== null) {
+    return "header";
+  }
+
+  return closestOf(cover, FOOTER) === null ? "bar" : "footer";
+};
+
+const edgeOf = (cover: Element): string => {
+  const rect = cover.getBoundingClientRect();
+
+  return rect.top + rect.height / 2 > innerHeight / 2 ? "bottom" : "top";
+};
+
 const findingFor = (coverage: Coverage, ctx: LiveContext): Finding | null => {
   if (coverage.total === 0 || coverage.covered === 0 || !coverage.cover) {
     return null;
   }
 
   const data = {
+    bar: barOf(coverage.cover),
     cover: describe(coverage.cover),
+    edge: edgeOf(coverage.cover),
     share: `${coverage.covered}/${coverage.total}`,
   };
 
@@ -157,8 +178,8 @@ const watch = (ctx: LiveContext): (() => void) => {
 
 const headline = (issue: Issue): string =>
   issue.wcag === "2.4.12"
-    ? `focused element is partly under ${issue.data?.cover}`
-    : `focused element is hidden under ${issue.data?.cover}`;
+    ? "partly covered when it gets focus"
+    : "fully covered when it gets focus";
 
 const fix = (): Fix => ({
   code: "scroll-padding-top: <height of the sticky header>;",
@@ -173,7 +194,34 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const BAR_NAMES: Record<string, string> = {
+  bar: "sticky bar",
+  footer: "footer",
+  header: "header",
+};
+
+const card = (issue: Issue): CardCopy => {
+  const bar = BAR_NAMES[String(issue.data?.bar)] ?? "sticky bar";
+  const subject = bar === "sticky bar" ? `A ${bar}` : `The ${bar}`;
+  const edge = issue.data?.edge === "bottom" ? "bottom" : "top";
+
+  return {
+    line:
+      issue.wcag === "2.4.12"
+        ? `${subject} overlaps it`
+        : `${subject} sits on top of it`,
+    sheet: [
+      { kind: "code", sign: "+", text: `scroll-padding-${edge}: …;` },
+      {
+        kind: "note",
+        text: `use the ${bar.replace("sticky ", "")}'s height for …`,
+      },
+    ],
+  };
+};
+
 const focusObscured: Rule = {
+  card,
   evidence,
   fix,
   headline,

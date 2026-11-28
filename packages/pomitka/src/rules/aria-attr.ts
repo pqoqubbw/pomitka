@@ -1,11 +1,15 @@
+import { accessibleName } from "../core/accname";
 import { ATTRS } from "../core/aria";
 import { closest } from "../core/closest";
 import { describe } from "../core/dom";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { attrOf } from "../core/el";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-attr";
 
 const DRAFT_ATTRS = new Set(["aria-actions"]);
+
+const NAMING = new Set(["aria-label", "aria-labelledby"]);
 
 const UNLISTED_REASON = "it isn't in WAI-ARIA 1.2 yet, only in newer drafts";
 
@@ -34,7 +38,9 @@ const check = (el: Element): Finding[] | null => {
 };
 
 const headline = (issue: Issue): string =>
-  `${issue.data?.attribute} does not exist`;
+  issue.tier === "review"
+    ? `draft attribute ${issue.data?.attribute}`
+    : `unknown attribute ${issue.data?.attribute}`;
 
 const value = (issue: Issue): string => String(issue.data?.attribute);
 
@@ -54,7 +60,40 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (issue: Issue): CardCopy => {
+  const attribute = String(issue.data?.attribute);
+  const written = `="${attrOf(issue.el, attribute) ?? ""}"`;
+
+  if (issue.tier === "review") {
+    return {
+      line: "Only ARIA drafts define it so far",
+      sheet: [
+        { kind: "code", sign: "", text: `${attribute}${written}` },
+        { kind: "note", text: "fine once browsers support it" },
+      ],
+    };
+  }
+
+  const guess = closest(attribute, Object.keys(ATTRS));
+
+  return {
+    line:
+      guess !== null &&
+      NAMING.has(guess) &&
+      accessibleName(issue.el).name === ""
+        ? "Browsers skip it, so no name"
+        : "Browsers skip it",
+    sheet: [
+      { kind: "code", sign: "-", text: `${attribute}${written}` },
+      guess === null
+        ? { kind: "note", text: "check the spelling" }
+        : { kind: "code", sign: "+", text: `${guess}${written}` },
+    ],
+  };
+};
+
 const ariaAttr: Rule = {
+  card,
   check,
   evidence,
   fix,

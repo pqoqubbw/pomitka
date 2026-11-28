@@ -3,7 +3,15 @@ import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { settle } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+  SheetRow,
+} from "../types";
 
 type Shown = "shown" | "hidden" | "unknown";
 
@@ -24,6 +32,8 @@ type Snapshot = {
 
 const RULE_ID = "aria-state-sync";
 const SPLIT = /\s+/u;
+const LOOKS =
+  "the control looks different after the click but this state did not change";
 const ON_CLASS =
   /(?:^|[-_])(?:active|selected|checked|pressed|on|toggled|open|expanded)$/iu;
 
@@ -281,11 +291,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     for (const name of ["aria-pressed", "aria-checked", "aria-selected"]) {
       if (kept(name) && look.signature !== snap.look.signature) {
-        report(
-          name,
-          "review",
-          "the control looks different after the click but this state did not change"
-        );
+        report(name, "review", LOOKS);
 
         return;
       }
@@ -319,7 +325,55 @@ const watch = (ctx: LiveContext): (() => void) => {
 };
 
 const headline = (issue: Issue): string =>
-  `${issue.data?.state} on ${issue.data?.element} stays "${issue.data?.value}" after it changed what it controls`;
+  `${String(issue.data?.state)} stuck at "${issue.data?.value}"`;
+
+const card = (issue: Issue): CardCopy => {
+  const state = String(issue.data?.state);
+  const stale = String(issue.data?.value);
+  const was: SheetRow = {
+    kind: "code",
+    sign: "-",
+    text: `${state}="${stale}"`,
+  };
+  const now = stale === "true" ? "false" : "true";
+  const swap = (line: string, note: string): CardCopy => ({
+    line,
+    sheet: [
+      was,
+      { kind: "code", sign: "+", text: `${state}="${now}"` },
+      { kind: "note", text: note },
+    ],
+  });
+
+  if (state === "aria-expanded") {
+    return stale === "true"
+      ? swap("What it controls is now hidden", "set it in the close handler")
+      : swap("What it controls is now shown", "set it in the open handler");
+  }
+
+  if (state === "aria-selected" && issue.reason !== LOOKS) {
+    return stale === "true"
+      ? swap("Its panel is now hidden", "set it where the tab switches")
+      : swap("Its panel is now shown", "set it where the tab switches");
+  }
+
+  return {
+    line:
+      state === "aria-valuenow"
+        ? "The value on screen changed"
+        : "The control looks different now",
+    sheet: [
+      was,
+      {
+        kind: "note",
+        text:
+          state === "aria-valuenow"
+            ? "update it with the value"
+            : "update it in the click handler",
+      },
+    ],
+  };
+};
 
 const value = (): string => "stale state";
 
@@ -337,6 +391,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const ariaStateSync: Rule = {
+  card,
   evidence,
   fix,
   headline,

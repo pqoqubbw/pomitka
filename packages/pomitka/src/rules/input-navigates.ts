@@ -3,7 +3,14 @@ import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
 import { watchLeaving } from "../live/navigation";
 import type { Leave } from "../live/navigation";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Pending = { el: Element; at: number };
 
@@ -91,8 +98,21 @@ const kindOf = (issue: Issue): Leave => {
   return kind === "form" || kind === "window" ? kind : "page";
 };
 
-const headline = (issue: Issue): string =>
-  `changing ${issue.data?.element} ${WHAT[kindOf(issue)]}`;
+const DONE: Record<Leave, string> = {
+  form: "Sent the form right after a change",
+  page: "Left the page right after a change",
+  window: "Opened a window right after a change",
+};
+
+const headline = (issue: Issue): string => `changing it ${WHAT[kindOf(issue)]}`;
+
+const card = (issue: Issue): CardCopy => ({
+  line: DONE[kindOf(issue)],
+  sheet: [
+    { kind: "code", sign: "+", text: "<button>Apply</button>" },
+    { kind: "note", text: "fine if text before it warns" },
+  ],
+});
 
 const value = (issue: Issue): string =>
   kindOf(issue) === "window" ? "opens window" : "navigates";
@@ -111,6 +131,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const inputNavigates: Rule = {
+  card,
   evidence,
   fix,
   headline,

@@ -3,7 +3,14 @@ import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { onAction, stillFor } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { isStill, roleOf } from "../live/effect";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Axis = "horizontal" | "vertical" | "both";
 
@@ -296,6 +303,7 @@ const watch = (ctx: LiveContext): (() => void) => {
           data: {
             element: describe(widget),
             key: press.key,
+            now: attrOf(widget, "aria-valuenow") ?? "",
             role: press.role,
           },
           rule: RULE_ID,
@@ -333,10 +341,48 @@ const watch = (ctx: LiveContext): (() => void) => {
 
 const RANGE = new Set(["slider", "spinbutton"]);
 
+const ITEMS: ReadonlyMap<string, string> = new Map([
+  ["grid", "cell"],
+  ["listbox", "option"],
+  ["radiogroup", "radio"],
+  ["tablist", "tab"],
+]);
+
 const headline = (issue: Issue): string =>
   RANGE.has(String(issue.data?.role))
-    ? `${issue.data?.key} did not change the value of ${issue.data?.element}`
-    : `${issue.data?.key} did not move inside ${issue.data?.element}`;
+    ? `${issue.data?.key} doesn't change the value`
+    : `${issue.data?.key} doesn't move focus inside`;
+
+const card = (issue: Issue): CardCopy => {
+  const role = String(issue.data?.role);
+  const line = "Pressed twice, nothing happened";
+
+  if (RANGE.has(role)) {
+    return {
+      line,
+      sheet: [
+        {
+          kind: "code",
+          sign: "-",
+          text: `aria-valuenow="${String(issue.data?.now ?? "")}"`,
+        },
+        { kind: "code", sign: "+", text: 'aria-valuenow="…"' },
+        { kind: "note", text: "step it on arrows, Home and End" },
+      ],
+    };
+  }
+
+  return {
+    line,
+    sheet: [
+      {
+        kind: "note",
+        text: `focus the next ${ITEMS.get(role) ?? "item"} on arrows`,
+      },
+      { kind: "note", text: `as in the APG ${role} pattern` },
+    ],
+  };
+};
 
 const value = (issue: Issue): string => `${issue.data?.key} ignored`;
 
@@ -360,6 +406,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const compositeKeys: Rule = {
+  card,
   evidence,
   fix,
   headline,

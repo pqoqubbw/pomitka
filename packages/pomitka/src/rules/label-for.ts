@@ -1,6 +1,7 @@
 import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -76,15 +77,41 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   return {
-    data: { id, target: describe(target) },
+    data: { id, tag: target.localName, target: describe(target) },
     reason: "the element may get its name another way",
     rule: RULE_ID,
     tier: "review",
   };
 };
 
-const headline = (issue: Issue): string =>
-  `label points at ${String(issue.data?.target)}, which can't be labelled`;
+const tagOf = (issue: Issue): string =>
+  String(issue.data?.tag ?? issue.data?.target);
+
+const article = (word: string): string => (/^[aeiou]/u.test(word) ? "an" : "a");
+
+const headline = (issue: Issue): string => {
+  const tag = tagOf(issue);
+
+  return `label points at ${article(tag)} <${tag}>, not a field`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const tag = tagOf(issue);
+  const { id } = issue.el;
+
+  return {
+    line: `${article(tag) === "an" ? "An" : "A"} ${tag} takes no name from a label`,
+    sheet: [
+      { kind: "note", text: "point for at a real field, or" },
+      {
+        kind: "code",
+        sign: "+",
+        text: `aria-labelledby="${id === "" ? "…" : id}"`,
+      },
+      { kind: "note", text: `on the ${tag}, with the label's id` },
+    ],
+  };
+};
 
 const value = (issue: Issue): string => `for="${String(issue.data?.id)}"`;
 
@@ -102,6 +129,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const labelFor: Rule = {
+  card,
   check,
   evidence,
   fix,

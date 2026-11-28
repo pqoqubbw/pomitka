@@ -10,6 +10,8 @@ import { attrOf, matchesOf } from "../core/el";
 import { idCounts, ownersById, rootOf, tokensOf } from "../core/ids";
 import type { IdRoot } from "../core/ids";
 import type {
+  CardCopy,
+  Data,
   Evidence,
   Finding,
   Fix,
@@ -97,12 +99,12 @@ const throughControls = (
   el: Element,
   target: Element,
   ctx: RuleContext
-): "supported" | "unsupported" | null => {
+): { popup: string } | "supported" | null => {
   if (!CONTROLLING.has(roleOf(el))) {
     return null;
   }
 
-  let found: "unsupported" | null = null;
+  let found: { popup: string } | null = null;
 
   for (const id of tokensOf(el, "aria-controls")) {
     const controlled = ctx.byId(el, id);
@@ -116,19 +118,29 @@ const throughControls = (
         return "supported";
       }
 
-      found = "unsupported";
+      found = { popup: roleOf(controlled) };
     }
   }
 
   return found;
 };
 
-const review = (problem: string, id: string, reason: string): Finding => ({
-  data: { id, problem },
+const review = (
+  problem: string,
+  id: string,
+  reason: string,
+  extra: Data = {}
+): Finding => ({
+  data: { ...extra, id, problem },
   reason,
   rule: RULE_ID,
   tier: "review",
 });
+
+const AMBIGUOUS_REASON =
+  "this id is used more than once, so the target is unclear";
+
+const HIDDEN_REASON = "the target is hidden, so the popup may be closed";
 
 const FOCUS_REASONS: Record<
   Exclude<Focus, "focusable" | "elsewhere">,
@@ -137,6 +149,18 @@ const FOCUS_REASONS: Record<
   none: "the element can't take focus, so the rule may not apply; check how focus reaches it",
   programmatic:
     "the element is focused only from script, if at all, so the rule may not apply",
+};
+
+const listIdOf = (target: Element): Data => {
+  for (let node = target.parentElement; node; node = node.parentElement) {
+    const id = attrOf(node, "id") ?? "";
+
+    if (id !== "") {
+      return { list: id };
+    }
+  }
+
+  return {};
 };
 
 const unowned = (
@@ -159,27 +183,25 @@ const unowned = (
     return null;
   }
 
+  const list = listIdOf(target);
+
   if (focus !== "focusable") {
-    return review("not-owned", id, FOCUS_REASONS[focus]);
+    return review("not-owned", id, FOCUS_REASONS[focus], list);
   }
 
   if (ambiguous) {
-    return review(
-      "not-owned",
-      id,
-      "this id is used more than once, so the target is unclear"
-    );
+    return review("not-owned", id, AMBIGUOUS_REASON, list);
   }
 
   if (!isShown(target)) {
-    return review(
-      "not-owned",
-      id,
-      "the target is hidden, so the popup may be closed"
-    );
+    return review("not-owned", id, HIDDEN_REASON, list);
   }
 
-  return { data: { id, problem: "not-owned" }, rule: RULE_ID, tier: "certain" };
+  return {
+    data: { ...list, id, problem: "not-owned" },
+    rule: RULE_ID,
+    tier: "certain",
+  };
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
@@ -214,11 +236,12 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  if (controls === "unsupported") {
+  if (controls !== null) {
     return review(
       "controls",
       id,
-      "the target sits in a controlled element whose role doesn't take aria-activedescendant"
+      "the target sits in a controlled element whose role doesn't take aria-activedescendant",
+      controls
     );
   }
 
@@ -226,11 +249,93 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 };
 
 const HEADLINES: Record<string, string> = {
-  controls: "active descendant sits in an unexpected popup",
-  editor: "active descendant is outside the editor",
-  missing: "active descendant does not exist",
-  "not-owned": "active descendant is outside the element",
+  controls: "active item sits in an unexpected popup",
+  editor: "active item is outside the editor",
+  missing: "active item id doesn't exist",
+  "not-owned": "active item is outside this widget",
   self: "aria-activedescendant points at itself",
+};
+
+const UNOWNED_LINES: ReadonlyMap<string, string> = new Map([
+  [AMBIGUOUS_REASON, "This id is used more than once"],
+  [FOCUS_REASONS.none, "It can't take focus, so may not apply"],
+  [FOCUS_REASONS.programmatic, "Focused only from script, if at all"],
+  [HIDDEN_REASON, "Hidden, so the popup may be closed"],
+]);
+
+const pointer = (issue: Issue): CardCopy["sheet"][number] => ({
+  kind: "code",
+  sign: "",
+  text: `aria-activedescendant="${String(issue.data?.id)}"`,
+});
+
+const ANNOUNCE = { kind: "note", text: "check what arrows announce" } as const;
+
+const unownedCard = (issue: Issue): CardCopy => {
+  const field = CONTROLLING.has(roleOf(issue.el));
+  const fallback = field
+    ? "The field doesn't link its list"
+    : "The widget doesn't own it";
+
+  return {
+    line: UNOWNED_LINES.get(issue.reason ?? "") ?? fallback,
+    sheet: [
+      field
+        ? {
+            kind: "code",
+            sign: "+",
+            text: `aria-controls="${String(issue.data?.list ?? "…")}"`,
+          }
+        : {
+            kind: "code",
+            sign: "+",
+            text: `aria-owns="${String(issue.data?.id)}"`,
+          },
+    ],
+  };
+};
+
+const card = (issue: Issue): CardCopy => {
+  const problem = String(issue.data?.problem);
+
+  if (problem === "controls") {
+    const popup = String(issue.data?.popup ?? "");
+    const named = popup === "" || popup === "generic" ? "" : `${popup} `;
+
+    return {
+      line: `The ${named}popup can't track it`,
+      sheet: [pointer(issue), ANNOUNCE],
+    };
+  }
+
+  if (problem === "editor") {
+    return {
+      line: "Editor has no role to allow it",
+      sheet: [
+        { kind: "code", sign: "+", text: 'role="textbox"' },
+        { kind: "code", sign: "+", text: 'aria-controls="…"' },
+      ],
+    };
+  }
+
+  if (problem === "missing") {
+    return {
+      line: "Clear it while the popup is closed",
+      sheet: [
+        { kind: "code", sign: "", text: String(issue.data?.id) },
+        { kind: "note", text: "fine if a virtual row unmounted" },
+      ],
+    };
+  }
+
+  if (problem === "self") {
+    return {
+      line: "It should name an item inside it",
+      sheet: [pointer(issue), ANNOUNCE],
+    };
+  }
+
+  return unownedCard(issue);
 };
 
 const headline = (issue: Issue): string =>
@@ -256,6 +361,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const ariaActivedescendant: Rule = {
+  card,
   check,
   evidence,
   fix,

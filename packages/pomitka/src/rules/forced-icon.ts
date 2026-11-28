@@ -4,6 +4,7 @@ import { cssIndexOf, matchingIn, viewOf } from "../core/css-index";
 import { styleOf } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -187,6 +188,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   const paints = fixedPaintsOf(el);
   const color = paints?.[0]?.value;
+  const paint = paints?.[0]?.name ?? "fill";
 
   if (
     !paints ||
@@ -198,10 +200,24 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  return { data: { color }, rule: RULE_ID, tier: "improve" };
+  return { data: { color, paint }, rule: RULE_ID, tier: "improve" };
 };
 
+const headline = (): string => "icon disappears in high contrast mode";
+
 const value = (): string => "fixed color";
+
+const card = (issue: Issue): CardCopy => {
+  const paint = String(issue.data?.paint ?? "fill");
+
+  return {
+    line: `High contrast can’t recolor a fixed ${paint}`,
+    sheet: [
+      { kind: "code", sign: "-", text: `${paint}="${issue.data?.color}"` },
+      { kind: "code", sign: "+", text: `${paint}="currentColor"` },
+    ],
+  };
+};
 
 const fix = (): Fix => ({
   code: 'fill="currentColor"',
@@ -214,9 +230,11 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const forcedIcon: Rule = {
+  card,
   check,
   evidence,
   fix,
+  headline,
   meta: {
     family: "improve-modes",
     gate: { tags: ["svg"] },

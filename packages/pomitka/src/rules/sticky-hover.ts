@@ -9,6 +9,7 @@ import type { CssEntry, State } from "../core/css-index";
 import { styleOf } from "../core/dom";
 import { truncate } from "../core/text";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -228,6 +229,22 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
 const value = (): string => "sticky hover";
 
+const headline = (): string => "hover state sticks after a tap";
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Kept to devices that can hover",
+  sheet: [
+    { kind: "code", sign: "+", text: "@media (hover: hover) {" },
+    {
+      kind: "code",
+      sign: "+",
+      text: `  ${String(issue.data?.selector ?? ":hover")} {…}`,
+    },
+    { kind: "code", sign: "+", text: "}" },
+    { kind: "note", text: "open it on tap or focus too" },
+  ],
+});
+
 const fix = (): Fix => ({
   code: "@media (hover: hover) { … }",
   text: "wrap the :hover rule in @media (hover: hover), and open the content on tap or focus instead",
@@ -239,9 +256,11 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const stickyHover: Rule = {
+  card,
   check,
   evidence,
   fix,
+  headline,
   meta: {
     family: "improve-touch",
     help: ":hover shows content outside (hover: hover), so on a phone it stays open after a tap.",

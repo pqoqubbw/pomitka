@@ -1,6 +1,6 @@
 import { styleOf } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, matchesOf } from "../core/el";
-import type { Finding, Fix, Rule } from "../types";
+import type { CardCopy, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = ["cursor", "link"].join("-");
 
@@ -59,7 +59,17 @@ const check = (el: Element): Finding | null => {
   return { data: { cursor }, rule: RULE_ID, tier: "improve" };
 };
 
+const headline = (): string => "no pointer cursor";
+
 const value = (): string => "no pointer";
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Now reads as something to click",
+  sheet: [
+    { kind: "code", sign: "-", text: `cursor: ${issue.data?.cursor};` },
+    { kind: "code", sign: "+", text: "cursor: pointer;" },
+  ],
+});
 
 const fix = (): Fix => ({
   code: "cursor: pointer;",
@@ -67,8 +77,10 @@ const fix = (): Fix => ({
 });
 
 const cursorLink: Rule = {
+  card,
   check,
   fix,
+  headline,
   meta: {
     family: "improve-pointer",
     gate: { tags: ["a"] },

@@ -13,7 +13,14 @@ import { tokensOf } from "../core/ids";
 import { isModalShape } from "../core/modal";
 import { deepActive } from "../live/action";
 import { nextFrame, wait } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Press = { el: Element; prevented: boolean };
 
@@ -298,7 +305,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (): string => "tab can't move focus out of this part";
+const headline = (): string => "tab can't move focus out of here";
 
 const value = (issue: Issue): string => `${issue.data?.count} stops`;
 
@@ -320,7 +327,23 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const trapLine = (issue: Issue): string => {
+  if (issue.data?.escape === "yes") {
+    return "Not even Escape let focus out";
+  }
+
+  return issue.data?.count === 1
+    ? "Stayed on its only stop"
+    : `Circled its ${issue.data?.count} stops and stayed`;
+};
+
+const card = (issue: Issue): CardCopy => ({
+  line: trapLine(issue),
+  sheet: [{ kind: "note", text: "fine if a documented key exits" }],
+});
+
 const keyboardTrap: Rule = {
+  card,
   evidence,
   fix,
   headline,

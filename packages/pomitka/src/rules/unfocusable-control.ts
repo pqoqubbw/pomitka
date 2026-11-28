@@ -9,7 +9,14 @@ import {
   popupOpen,
   roleOf,
 } from "../live/effect";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Pending = { control: Element; role: string };
 
@@ -159,8 +166,29 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.element} works with a click but the keyboard cannot reach it`;
+const headline = (): string => "click works, keyboard can't reach it";
+
+const card = (issue: Issue): CardCopy => {
+  const tag = issue.el.localName;
+  const role = attrOf(issue.el, "role")?.trim() ?? "";
+  const open = role === "" ? tag : `${tag} role="${role}"`;
+
+  return {
+    line: "Not focusable, so Tab skips it",
+    sheet: [
+      { kind: "code", sign: "-", text: `<${open}>…</${tag}>` },
+      {
+        kind: "code",
+        sign: "+",
+        text:
+          issue.data?.role === "link"
+            ? '<a href="…">…</a>'
+            : '<button type="button">…</button>',
+      },
+      { kind: "note", text: "or tabIndex={0} with key events" },
+    ],
+  };
+};
 
 const value = (): string => "not focusable";
 
@@ -183,6 +211,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const unfocusableControl: Rule = {
+  card,
   evidence,
   fix,
   headline,

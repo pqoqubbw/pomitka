@@ -3,11 +3,20 @@ import { textOf } from "../core/dom";
 import { onAction } from "../live/action";
 import type { Action } from "../live/action";
 import { wait } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Page = { title: string; path: string; heading: string };
 
 const RULE_ID = "route-title";
+
+const SITE_SEPARATOR = /\s[|\u2013\u2014-]\s/u;
 const LATE_MS = 1000;
 const MAX_TEXT = 80;
 
@@ -92,8 +101,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `the title stays "${issue.data?.title}" after the route changed to ${issue.data?.to}`;
+const headline = (): string => "title stays the same after navigation";
 
 const value = (): string => "title unchanged";
 
@@ -111,7 +119,32 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const quoted = (text: string): string =>
+  text.replaceAll("\\", "\\\\").replaceAll("'", "\\'");
+
+const card = (issue: Issue): CardCopy => {
+  const title = String(issue.data?.title ?? "none");
+  const site =
+    title === "none" ? "" : (title.split(SITE_SEPARATOR).at(-1) ?? "");
+  const heading = String(issue.data?.heading ?? "");
+  const next =
+    site === "" || site === heading ? heading : `${heading} | ${site}`;
+
+  return {
+    line: "Announced first on every route",
+    sheet: [
+      {
+        kind: "code",
+        sign: "+",
+        text: `document.title = '${quoted(next.trim())}';`,
+      },
+      { kind: "note", text: "set it on every route change" },
+    ],
+  };
+};
+
 const routeTitle: Rule = {
+  card,
   evidence,
   fix,
   headline,

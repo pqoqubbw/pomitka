@@ -3,6 +3,7 @@ import { describe, textOf } from "../core/dom";
 import { closestOf, closestUp, hasAttrOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -378,8 +379,29 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `header "${issue.data?.header}" has no data cells`;
+const HEADER_MAX = 24;
+
+const headline = (): string => "no data cells under this header";
+
+const card = (issue: Issue): CardCopy => {
+  const text = String(issue.data?.header);
+  const short =
+    text.length > HEADER_MAX ? `${text.slice(0, HEADER_MAX - 1)}…` : text;
+  const role = explicitRole(issue.el);
+  const swap =
+    role !== null && HEADER_ROLES.has(role)
+      ? [`role="${role}"`, 'role="cell"']
+      : [`<th>${short}</th>`, `<td>${short}</td>`];
+
+  return {
+    line: "No cell below it or to its right",
+    sheet: [
+      { kind: "code", sign: "-", text: swap[0] ?? "" },
+      { kind: "code", sign: "+", text: swap[1] ?? "" },
+      { kind: "note", text: "or add the cells it heads" },
+    ],
+  };
+};
 
 const value = (): string => "no cells";
 
@@ -397,6 +419,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const headerData: Rule = {
+  card,
   check,
   evidence,
   fix,

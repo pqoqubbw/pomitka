@@ -2,6 +2,7 @@ import { accessibleName, labelsOf } from "../core/accname";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -96,10 +97,31 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   };
 };
 
+const MAX_TEXT = 30;
+
 const headline = (issue: Issue): string =>
   issue.data?.source === "title"
-    ? "field is labelled only by a tooltip"
-    : "field is labelled only by its placeholder";
+    ? "title attribute is the only label"
+    : "placeholder is the only label";
+
+const card = (issue: Issue): CardCopy => {
+  const name = String(issue.data?.name ?? "");
+  const text =
+    name.length > MAX_TEXT ? `${name.slice(0, MAX_TEXT - 1)}…` : name;
+  const id = issue.el.id === "" ? "…" : issue.el.id;
+
+  return {
+    line:
+      issue.data?.source === "title"
+        ? "Shows only on mouse hover"
+        : "Gone once people start typing",
+    sheet: [
+      { kind: "code", sign: "+", text: `<label for="${id}">` },
+      { kind: "code", sign: "+", text: `  ${text}` },
+      { kind: "code", sign: "+", text: "</label>" },
+    ],
+  };
+};
 
 const value = (issue: Issue): string => `${issue.data?.source} only`;
 
@@ -118,6 +140,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const placeholderLabel: Rule = {
+  card,
   check,
   evidence,
   fix,

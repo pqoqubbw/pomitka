@@ -153,5 +153,5 @@ const suggestColor = (
   };
 };
 
-export type { Space };
+export type { Space, Suggestion };
 export { spaceOf, suggestColor };

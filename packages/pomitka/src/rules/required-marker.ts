@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -105,7 +106,15 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   };
 };
 
-const headline = (): string => "label says required, the field does not";
+const headline = (): string => "required in the label only";
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Not announced to screen readers",
+  sheet: [
+    { kind: "code", sign: "+", text: `<${issue.el.localName} required>` },
+    { kind: "note", text: 'or aria-required="true"' },
+  ],
+});
 
 const value = (issue: Issue): string => `"${String(issue.data?.label)}"`;
 
@@ -125,6 +134,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const requiredMarker: Rule = {
+  card,
   check,
   evidence,
   fix,

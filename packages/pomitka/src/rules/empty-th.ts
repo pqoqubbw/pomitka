@@ -7,6 +7,7 @@ import {
   textOf,
 } from "../core/dom";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -100,7 +101,26 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       };
 };
 
-const headline = (): string => "table header is empty";
+const headline = (): string => "empty header cell";
+
+const card = (issue: Issue): CardCopy => {
+  const tag = issue.el.localName;
+
+  return {
+    line: "Its cells are read with no label",
+    sheet: [
+      { kind: "code", sign: "-", text: `<${tag}></${tag}>` },
+      { kind: "code", sign: "+", text: `<${tag}>…</${tag}>` },
+      {
+        kind: "note",
+        text:
+          tag === "th"
+            ? "or <td></td> if it's no header"
+            : "or drop its header role if it's no header",
+      },
+    ],
+  };
+};
 
 const value = (): string => "empty";
 
@@ -119,6 +139,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const emptyTh: Rule = {
+  card,
   check,
   evidence,
   fix,

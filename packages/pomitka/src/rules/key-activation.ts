@@ -11,7 +11,14 @@ import {
   roleOf,
 } from "../live/effect";
 import { watchLeaving } from "../live/navigation";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Kind = "button" | "link" | "generic";
 
@@ -234,8 +241,11 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.element} works with a click but ${issue.data?.keys} did nothing`;
+const headline = (issue: Issue): string => {
+  const keys = String(issue.data?.keys);
+
+  return `click works, ${keys} ${keys.includes(" and ") ? "don't" : "doesn't"}`;
+};
 
 const value = (issue: Issue): string => `${issue.data?.keys} ignored`;
 
@@ -258,6 +268,27 @@ const BUTTON_FIX: Fix = {
 const fix = (issue: Issue): Fix =>
   FIXES[String(issue.data?.role)] ?? BUTTON_FIX;
 
+const LINES: Record<string, string> = {
+  "clickable element": "A real button handles Enter",
+  link: "A real link handles Enter",
+};
+
+const card = (issue: Issue): CardCopy => {
+  const tag = issue.el.localName;
+  const role = attrOf(issue.el, "role")?.trim();
+  const open =
+    role === undefined || role === "" ? tag : `${tag} role="${role}"`;
+
+  return {
+    line: LINES[String(issue.data?.role)] ?? "A real button handles both keys",
+    sheet: [
+      { kind: "code", sign: "-", text: `<${open}>…</${tag}>` },
+      { kind: "code", sign: "+", text: fix(issue).code ?? "" },
+      { kind: "note", text: "or run the click on keydown too" },
+    ],
+  };
+};
+
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
   pairs: [
@@ -269,6 +300,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const keyActivation: Rule = {
+  card,
   evidence,
   fix,
   headline,

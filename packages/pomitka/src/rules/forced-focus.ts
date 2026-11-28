@@ -7,7 +7,7 @@ import {
 import type { CssEntry, CssView } from "../core/css-index";
 import { isFocusable, styleOf } from "../core/dom";
 import { hasAttrOf } from "../core/el";
-import type { Finding, Fix, Rule, RuleContext } from "../types";
+import type { CardCopy, Finding, Fix, Rule, RuleContext } from "../types";
 
 const RULE_ID = "forced-focus";
 
@@ -140,6 +140,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   return shadow ? { rule: RULE_ID, tier: "improve" } : null;
 };
 
+const headline = (): string => "focus disappears in high contrast mode";
+
 const value = (): string => "shadow focus";
 
 const fix = (): Fix => ({
@@ -147,9 +149,19 @@ const fix = (): Fix => ({
   text: "add a transparent outline on focus, which high contrast mode paints and other modes hide",
 });
 
+const card = (): CardCopy => ({
+  line: "Focus ring is only a box-shadow",
+  sheet: [
+    { kind: "code", sign: "+", text: "outline: 2px solid transparent;" },
+    { kind: "note", text: "add it next to the box-shadow" },
+  ],
+});
+
 const forcedFocus: Rule = {
+  card,
   check,
   fix,
+  headline,
   meta: {
     family: "improve-modes",
     gate: { attrs: ["contenteditable", "tabindex"], tags: TAGS },

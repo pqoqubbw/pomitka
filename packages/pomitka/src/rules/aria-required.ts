@@ -1,7 +1,7 @@
 import { REQUIRED_ATTRS, explicitRole } from "../core/aria";
 import { isAriaHidden, isFocusable, isInert } from "../core/dom";
 import { attrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-required";
 
@@ -27,6 +27,17 @@ const SOFT_REQUIRED = new Set(["heading"]);
 
 const DRAFT_REASON = "newer aria drafts no longer require this";
 
+const HIDDEN_REASON =
+  "it's hidden from screen readers now, so the state matters only once it shows";
+
+const CUSTOM_REASON =
+  "a custom element can set this through ElementInternals, which pages cannot read";
+
+const DEFAULT_REASON = "assistive tech falls back to a default value";
+
+const VALUETEXT_REASON =
+  "aria-valuetext gives the value in words, check that a number is not needed";
+
 const DRAFT_DROPPED: ReadonlyMap<string, string> = new Map([
   ["scrollbar", "aria-controls"],
 ]);
@@ -37,22 +48,22 @@ const softReason = (
   missing: string[]
 ): string | null => {
   if (isAriaHidden(el) || isInert(el)) {
-    return "it's hidden from screen readers now, so the state matters only once it shows";
+    return HIDDEN_REASON;
   }
 
   if (el.localName.includes("-")) {
-    return "a custom element can set this through ElementInternals, which pages cannot read";
+    return CUSTOM_REASON;
   }
 
   if (SOFT_REQUIRED.has(role)) {
-    return "assistive tech falls back to a default value";
+    return DEFAULT_REASON;
   }
 
   if (
     missing.every((attribute) => attribute === "aria-valuenow") &&
     (attrOf(el, "aria-valuetext")?.trim() ?? "") !== ""
   ) {
-    return "aria-valuetext gives the value in words, check that a number is not needed";
+    return VALUETEXT_REASON;
   }
 
   if (missing.every((attribute) => DRAFT_DROPPED.get(role) === attribute)) {
@@ -108,8 +119,7 @@ const check = (el: Element): Finding | null => {
       };
 };
 
-const headline = (issue: Issue): string =>
-  `role ${issue.data?.role} needs ${issue.data?.missing}`;
+const headline = (issue: Issue): string => `missing ${issue.data?.missing}`;
 
 const firstMissing = (issue: Issue): string => {
   const [attribute = ""] = String(issue.data?.missing).split(", ");
@@ -128,6 +138,46 @@ const fix = (issue: Issue): Fix => {
   };
 };
 
+const SAYS: Record<string, string> = {
+  "aria-controls": "what it controls",
+  "aria-expanded": "if it's open",
+  "aria-level": "its level",
+  "aria-valuenow": "its value",
+};
+
+const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
+  [HIDDEN_REASON, "Hidden now, it matters once it shows"],
+  [CUSTOM_REASON, "It may set it through ElementInternals"],
+  [DEFAULT_REASON, "Screen readers fall back to a default"],
+  [VALUETEXT_REASON, "Aria-valuetext gives the value in words"],
+  [DRAFT_REASON, "Newer ARIA drafts no longer require it"],
+]);
+
+const saysOf = (role: string, attribute: string): string => {
+  if (attribute === "aria-checked") {
+    return role === "switch" ? "if it's on" : "if it's checked";
+  }
+
+  return SAYS[attribute] ?? `its ${attribute.replace("aria-", "")}`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const role = String(issue.data?.role);
+  const attribute = firstMissing(issue);
+  const line =
+    issue.tier === "certain"
+      ? `${role.charAt(0).toUpperCase()}${role.slice(1)} can't say ${saysOf(role, attribute)}`
+      : (REVIEW_LINES.get(issue.reason ?? "") ?? "");
+
+  return {
+    line,
+    sheet: [
+      { kind: "code", sign: "+", text: String(fix(issue).code) },
+      { kind: "note", text: "keep it in sync with the state" },
+    ],
+  };
+};
+
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
   pairs: [
@@ -137,6 +187,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const ariaRequired: Rule = {
+  card,
   check,
   evidence,
   fix,

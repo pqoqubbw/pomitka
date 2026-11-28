@@ -5,7 +5,15 @@ import { indexIn } from "../core/epoch";
 import { tokensOf } from "../core/ids";
 import { inPresentationalChildren } from "../core/presentational";
 import { scopeOf } from "../core/scope";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  SheetRow,
+} from "../types";
 
 const RULE_ID = "container-name";
 
@@ -93,8 +101,33 @@ const check = (el: Element): Finding | null => {
     : { data, rule: RULE_ID, tier: "certain" };
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.role} has no accessible name`;
+const NOTES = new Map([
+  [EXPECTED_REASON, "fine if text nearby names it"],
+  [FALLBACK_REASON, "browsers differ on fallback roles"],
+  [UNSURE_REASON, "check names from shadow DOM"],
+]);
+
+const headline = (): string => "no accessible name";
+
+const card = (issue: Issue): CardCopy => {
+  const role = String(issue.data?.role);
+  const note =
+    role === "tabpanel" ? "point it at its tab" : NOTES.get(issue.reason ?? "");
+  const sheet: SheetRow[] = [
+    { kind: "code", sign: "+", text: 'aria-labelledby="…"' },
+  ];
+
+  if (note !== undefined) {
+    sheet.push({ kind: "note", text: note });
+  }
+
+  return {
+    line: REQUIRED.has(role)
+      ? "Left out of the landmark list"
+      : `Announced as just “${role}”`,
+    sheet,
+  };
+};
 
 const value = (): string => "no name";
 
@@ -118,6 +151,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const containerName: Rule = {
+  card,
   check,
   evidence,
   fix,

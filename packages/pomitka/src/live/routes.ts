@@ -210,4 +210,4 @@ const overlap = (a: readonly string[], b: readonly string[]): string[] => {
 };
 
 export type { Link, Nav, Page };
-export { onRoute, overlap };
+export { keyOf, nameOf, onRoute, overlap };

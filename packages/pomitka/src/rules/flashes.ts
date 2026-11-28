@@ -11,6 +11,7 @@ import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -874,7 +875,23 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const lineOf = (issue: Issue): string => {
+  if (issue.tier === "review") {
+    return "Its brightness change can't be measured";
+  }
+
+  return issue.data?.kind === "red"
+    ? "The riskiest kind of flash"
+    : "Can trigger seizures";
+};
+
+const card = (issue: Issue): CardCopy => ({
+  line: lineOf(issue),
+  sheet: [{ kind: "note", text: "slow it or shrink the area" }],
+});
+
 const flashes: Rule = {
+  card,
   evidence,
   fix,
   headline,

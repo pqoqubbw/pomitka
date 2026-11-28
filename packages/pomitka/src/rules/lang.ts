@@ -1,6 +1,6 @@
 import { attrOf } from "../core/el";
 import { langValidity } from "../core/lang";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "lang";
 
@@ -60,14 +60,46 @@ const check = (el: Element): Finding | null => {
 
 const headline = (issue: Issue): string => {
   if (issue.data?.problem === "missing") {
-    return "page has no language";
+    return "no page language";
   }
 
   if (issue.data?.problem === "mismatch") {
-    return `lang="${issue.data?.value}" and xml:lang="${issue.data?.xml}" name different languages`;
+    return "lang and xml:lang disagree";
   }
 
   return `lang="${issue.data?.value}" is not a ${issue.tier === "certain" ? "valid" : "known"} language`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  if (issue.data?.problem === "missing") {
+    return {
+      line: "Sets the screen reader voice",
+      sheet: [
+        { kind: "code", sign: "+", text: '<html lang="en">' },
+        { kind: "note", text: "if the page is in English" },
+      ],
+    };
+  }
+
+  if (issue.data?.problem === "mismatch") {
+    return {
+      line: "Only lang counts in HTML",
+      sheet: [
+        { kind: "code", sign: "-", text: `xml:lang="${issue.data.xml}"` },
+        { kind: "code", sign: "+", text: `xml:lang="${issue.data.value}"` },
+        { kind: "note", text: "or drop xml:lang" },
+      ],
+    };
+  }
+
+  return {
+    line: "Sets the screen reader voice",
+    sheet: [
+      { kind: "code", sign: "-", text: `lang="${issue.data?.value}"` },
+      { kind: "code", sign: "+", text: 'lang="…"' },
+      { kind: "note", text: "a tag like en or fr-CA" },
+    ],
+  };
 };
 
 const value = (issue: Issue): string =>
@@ -95,6 +127,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const lang: Rule = {
+  card,
   check,
   evidence,
   fix,

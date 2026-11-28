@@ -1,7 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type Purpose = { token: string; pattern: RegExp; strong: boolean };
 
@@ -237,7 +237,11 @@ const check = (el: Element): Finding | null => {
   }
 
   return {
-    data: { token: purpose.token, where: describe(el) },
+    data: {
+      from: TYPE_PURPOSES.has(type) ? "type" : "label",
+      token: purpose.token,
+      where: describe(el),
+    },
     reason:
       "the label suggests the person's own data, but the field may ask about someone else",
     rule: RULE_ID,
@@ -246,7 +250,22 @@ const check = (el: Element): Finding | null => {
 };
 
 const headline = (issue: Issue): string =>
-  `field looks like ${String(issue.data?.token)} but has no autocomplete`;
+  `needs autocomplete="${String(issue.data?.token)}"`;
+
+const card = (issue: Issue): CardCopy => ({
+  line:
+    issue.data?.from === "type"
+      ? "Its type asks for the user's own data"
+      : "Label asks for the user's own data",
+  sheet: [
+    {
+      kind: "code",
+      sign: "+",
+      text: `autocomplete="${String(issue.data?.token)}"`,
+    },
+    { kind: "note", text: "skip if it's someone else's" },
+  ],
+});
 
 const value = (issue: Issue): string => String(issue.data?.token);
 
@@ -265,6 +284,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const autocompleteMissing: Rule = {
+  card,
   check,
   evidence,
   fix,

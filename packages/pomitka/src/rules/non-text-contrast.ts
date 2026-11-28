@@ -3,6 +3,7 @@ import { roleOf } from "../core/aria";
 import {
   TRANSPARENT,
   contrastRatio,
+  luminance,
   over,
   parseColor,
   premultiply,
@@ -23,7 +24,9 @@ import {
 import { attrOf, closestOf, isTextNode, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
+import { suggestColor } from "../core/suggest";
 import type {
+  CardCopy,
   Data,
   Evidence,
   Finding,
@@ -31,6 +34,7 @@ import type {
   Issue,
   Rule,
   RuleContext,
+  SheetRow,
 } from "../types";
 import {
   MEDIA_REASON,
@@ -1549,12 +1553,106 @@ const PARTS: Record<string, string> = {
 const known = (issue: Issue): boolean =>
   typeof issue.data?.ratio === "number" && issue.data.fg !== undefined;
 
-const headline = (issue: Issue): string => {
-  const part = PARTS[String(issue.data?.kind)] ?? "control";
+const EDGES: Record<string, string> = {
+  border: "border",
+  fill: "fill",
+  "inset ring": "ring",
+  outline: "outline",
+  ring: "ring",
+};
 
-  return known(issue)
-    ? `${part} contrast ${issue.data?.ratio}:1, needs 3:1`
-    : `${part} contrast can't be measured, needs 3:1`;
+const SURE: ReadonlySet<string> = new Set([
+  REASONS.mark,
+  REASONS.rounding,
+  REASONS.selected,
+  REASONS.slider,
+  OFFSCREEN,
+]);
+
+const LINES: Record<string, string> = {
+  [REASONS.border]: "Its border style shades the color",
+  [REASONS.brand]: "It may be a logo, which is exempt",
+  [REASONS.children]: "Something inside it also paints",
+  [REASONS.colors]: "It uses more than one color",
+  [REASONS.context]: "Its color comes from context paint",
+  [REASONS.drawn]: "A neighbor may draw its edge",
+  [REASONS.filter]: "A filter changes its color",
+  [REASONS.hairline]: "Its edge is thinner than a pixel",
+  [REASONS.inside]: "It stands out only on its own fill",
+  [REASONS.mark]: "The mark is faint inside the box",
+  [REASONS.paint]: "It is painted with a gradient or pattern",
+  [REASONS.pseudo]: "A pseudo-element draws part of it",
+  [REASONS.rounding]: "Within rounding of the threshold",
+  [REASONS.scheme]: "The background follows the color scheme",
+  [REASONS.selected]: "Only a faint line or fill marks it",
+  [REASONS.shadow]: "A soft shadow may outline it",
+  [REASONS.slider]: "The thumb is hard to see",
+  [REASONS.sprite]: "Its colors may be set in the sprite",
+  [REASONS.switch]: "Judged by track and thumb together",
+  [REASONS.translucent]: "Part of it is see-through",
+  [REASONS.unparsed]: "A color could not be read",
+  [REASONS.wide]: "Its wide-gamut color is clipped",
+  [MEDIA_REASON]: "It sits over an image or video",
+  [OFFSCREEN]: "Confirmed once scrolled into view",
+};
+
+const NOTES: Record<string, string> = {
+  [REASONS.brand]: "fine if it is a brand mark",
+};
+
+const GRADIENT = /gradient\(/u;
+
+const backdropOf = (el: Element): string => {
+  for (let node: Element | null = el; node; node = parentOf(node)) {
+    const image = getComputedStyle(node).backgroundImage;
+
+    if (image !== "none" && image !== "") {
+      return GRADIENT.test(image) ? "gradient" : "image";
+    }
+  }
+
+  return "image";
+};
+
+const isBackdrop = (reason: string): boolean =>
+  reason !== REASONS.paint &&
+  (reason === REASONS.image || reason.includes("gradient"));
+
+const isSure = (issue: Issue): boolean =>
+  known(issue) && (issue.tier === "certain" || SURE.has(String(issue.reason)));
+
+const partOf = (issue: Issue): string => {
+  const kind = String(issue.data?.kind);
+  const edge = EDGES[String(issue.data?.part)];
+
+  return kind === "box" && edge !== undefined
+    ? edge
+    : (PARTS[kind] ?? "control");
+};
+
+const headline = (issue: Issue): string =>
+  isSure(issue)
+    ? `${PARTS[String(issue.data?.kind)] ?? "control"} contrast ${issue.data?.ratio}:1, needs 3:1`
+    : `${partOf(issue)} contrast unknown, needs 3:1`;
+
+const reasonLine = (issue: Issue): string => {
+  const reason = issue.reason ?? "";
+
+  if (isBackdrop(reason)) {
+    return `It sits on ${backdropOf(issue.el) === "gradient" ? "a gradient" : "an image"}`;
+  }
+
+  return LINES[reason] ?? `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`;
+};
+
+const noteOf = (issue: Issue): string | undefined => {
+  const reason = issue.reason ?? "";
+
+  if (isBackdrop(reason) && backdropOf(issue.el) === "gradient") {
+    return "check the edge at both ends";
+  }
+
+  return NOTES[reason];
 };
 
 const value = (issue: Issue): string =>
@@ -1597,7 +1695,81 @@ const evidence = (issue: Issue): Evidence => {
   };
 };
 
+const isShown = (data: Data): boolean =>
+  typeof data.fg === "string" && data.part !== "none" && data.ratio !== "?";
+
+const verbOf = (fgCss: string, nextCss: string): string => {
+  const fg = parseColor(fgCss)?.rgba;
+  const next = parseColor(nextCss)?.rgba;
+
+  return fg !== undefined &&
+    next !== undefined &&
+    luminance(next) > luminance(fg)
+    ? "Lightened"
+    : "Darkened";
+};
+
+const fixedLine = (issue: Issue, nextCss: string): string => {
+  const verb = verbOf(String(issue.data?.fg), nextCss);
+  const kind = String(issue.data?.kind);
+
+  return kind === "icon" || kind === "mark"
+    ? `${verb} just enough to pass`
+    : `${verb} the ${partOf(issue)} just enough`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const data = issue.data ?? {};
+  const sure = isSure(issue);
+  const shown = isShown(data);
+  const sheet: SheetRow[] = shown
+    ? [
+        {
+          kind: "code",
+          ratio: sure ? `${data.ratio}:1` : undefined,
+          sign: "-",
+          swatch: String(data.fg),
+          text: hexOf(String(data.fg)),
+        },
+      ]
+    : [];
+  const suggestion =
+    sure && shown
+      ? suggestColor(String(data.fg), String(data.bg), NEED, "hex")
+      : null;
+  const note = noteOf(issue);
+
+  if (suggestion !== null) {
+    sheet.push({
+      kind: "code",
+      ratio: `${suggestion.ratio}:1`,
+      sign: "+",
+      swatch: suggestion.hex,
+      text: suggestion.css,
+    });
+  } else if (sure) {
+    sheet.push({ kind: "note", text: "change the background behind it" });
+  }
+
+  if (note !== undefined) {
+    sheet.push({ kind: "note", text: note });
+  }
+
+  if (issue.tier !== "certain") {
+    return { line: reasonLine(issue), sheet };
+  }
+
+  return {
+    line:
+      suggestion === null
+        ? "No lighter or darker shade passes"
+        : fixedLine(issue, suggestion.hex),
+    sheet,
+  };
+};
+
 const nonTextContrast: Rule = {
+  card,
   check,
   confirm,
   evidence,

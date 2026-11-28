@@ -1,9 +1,18 @@
 import { describe } from "../core/dom";
+import { hasAttrOf, parentOf } from "../core/el";
 import { navigationOf } from "../live/action";
 import { focusTarget } from "../live/keyboard";
 import { watchLeaving } from "../live/navigation";
 import type { Leave } from "../live/navigation";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+  SheetRow,
+} from "../types";
 
 type Kind = Leave | "route";
 
@@ -11,6 +20,12 @@ type Down = { target: Element; at: number; during: boolean };
 
 const RULE_ID = "pointer-cancel";
 const HELD_MS = 5000;
+const HANDLER_DEPTH = 4;
+const REACT_PROPS = "__reactProps$";
+
+const REACT_HANDLERS = ["onPointerDown", "onMouseDown", "onTouchStart"];
+
+const INLINE_HANDLERS = ["onpointerdown", "onmousedown", "ontouchstart"];
 
 const DOWN_EVENTS = ["pointerdown", "mousedown", "touchstart"];
 
@@ -153,7 +168,7 @@ const kindOf = (issue: Issue): Kind => {
 };
 
 const headline = (issue: Issue): string =>
-  `pressing down on ${issue.data?.element} ${WHAT[kindOf(issue)]}`;
+  `pressing down ${WHAT[kindOf(issue)]}`;
 
 const value = (issue: Issue): string =>
   kindOf(issue) === "window" ? "opens on press" : "fires on press";
@@ -170,7 +185,74 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const reactHandler = (el: Element): string | null => {
+  const key = Object.keys(el).find((name) => name.startsWith(REACT_PROPS));
+  const props: unknown =
+    key === undefined ? null : (Reflect.get(el, key) as unknown);
+
+  if (typeof props !== "object" || props === null) {
+    return null;
+  }
+
+  return (
+    REACT_HANDLERS.find(
+      (name) => typeof Reflect.get(props, name) === "function"
+    ) ?? null
+  );
+};
+
+const ownHandler = (el: Element): SheetRow[] | null => {
+  const react = reactHandler(el);
+
+  if (react !== null) {
+    return [
+      { kind: "code", sign: "-", text: react },
+      { kind: "code", sign: "+", text: "onClick" },
+    ];
+  }
+
+  const inline = INLINE_HANDLERS.find((name) => hasAttrOf(el, name));
+
+  return inline === undefined
+    ? null
+    : [
+        { kind: "code", sign: "-", text: inline },
+        { kind: "code", sign: "+", text: "onclick" },
+      ];
+};
+
+const handlerOf = (el: Element, depth = 0): SheetRow[] | null => {
+  const own = ownHandler(el);
+  const up = parentOf(el);
+
+  if (own !== null || up === null || depth + 1 >= HANDLER_DEPTH) {
+    return own;
+  }
+
+  return handlerOf(up, depth + 1);
+};
+
+const card = (issue: Issue): CardCopy => {
+  let handler: SheetRow[] | null = null;
+
+  try {
+    handler = handlerOf(issue.el);
+  } catch {
+    handler = null;
+  }
+
+  return {
+    line: "Moved to click, fires on release",
+    sheet: handler ?? [
+      { kind: "code", sign: "-", text: '"pointerdown"' },
+      { kind: "code", sign: "+", text: '"click"' },
+      { kind: "note", text: "same for mousedown and touchstart" },
+    ],
+  };
+};
+
 const pointerCancel: Rule = {
+  card,
   evidence,
   fix,
   headline,

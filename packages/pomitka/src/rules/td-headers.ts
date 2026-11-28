@@ -3,7 +3,15 @@ import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { closestOf } from "../core/el";
 import { indexIn } from "../core/epoch";
 import { tokensOf } from "../core/ids";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "td-headers";
 
@@ -24,7 +32,19 @@ const cellsOf = (table: Element): Map<string, Element> =>
     return cells;
   });
 
-const check = (el: Element): Finding | null => {
+const offOf = (el: Element, token: string | undefined, ctx: RuleContext) => {
+  const target = token === undefined ? null : ctx.byId(el, token);
+
+  if (target === null) {
+    return {};
+  }
+
+  const cell = CELLS.has(target.localName) ? null : closestOf(target, "td, th");
+
+  return { off: target.localName, offCell: cell?.localName ?? "" };
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (!CELLS.has(el.localName)) {
     return null;
   }
@@ -53,6 +73,7 @@ const check = (el: Element): Finding | null => {
   }
 
   const data = {
+    ...offOf(el, missing[0], ctx),
     missing: missing.join(" "),
     self: self.join(" "),
     value: tokens.join(" "),
@@ -80,10 +101,84 @@ const problemOf = (issue: Issue): string => {
   return parts.filter(Boolean).join(", ");
 };
 
-const headline = (issue: Issue): string =>
-  issue.tier === "certain"
-    ? `headers="${issue.data?.value}" points to no header cell`
-    : `some ids in headers="${issue.data?.value}" do not point to a header cell`;
+const onlySelf = (issue: Issue): boolean =>
+  String(issue.data?.missing ?? "") === "";
+
+const headline = (issue: Issue): string => {
+  if (issue.tier === "review") {
+    return "some headers ids match no header cell";
+  }
+
+  return onlySelf(issue)
+    ? "headers points at the cell itself"
+    : "headers ids match no header cell";
+};
+
+const offLine = (issue: Issue): string => {
+  const off = String(issue.data?.off ?? "");
+
+  if (off === "") {
+    return "No element on the page has that id";
+  }
+
+  return CELLS.has(off)
+    ? "The id sits on a cell in another table"
+    : `The id sits on a ${off}, not a cell`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const value = String(issue.data?.value ?? "");
+  const tokens = value.split(" ");
+  const bad = new Set(
+    `${issue.data?.missing ?? ""} ${issue.data?.self ?? ""}`.split(" ")
+  );
+  const kept = tokens.filter((token) => !bad.has(token));
+  const was = { kind: "code", sign: "-", text: `headers="${value}"` } as const;
+
+  if (issue.tier === "review") {
+    return {
+      line:
+        kept.length === 1
+          ? "One id still points to a header"
+          : `${kept.length} ids still point to headers`,
+      sheet: [
+        was,
+        { kind: "code", sign: "+", text: `headers="${kept.join(" ")}"` },
+        { kind: "note", text: "or fix it if it's a typo" },
+      ],
+    };
+  }
+
+  if (onlySelf(issue)) {
+    return {
+      line: "A cell can't be its own header",
+      sheet: [
+        was,
+        { kind: "code", sign: "+", text: 'headers="…"' },
+        { kind: "note", text: "or drop it, use th with scope" },
+      ],
+    };
+  }
+
+  const id = String(issue.data?.missing).split(" ")[0] ?? "";
+  const off = String(issue.data?.off ?? "");
+  const cell = String(issue.data?.offCell ?? "");
+
+  return {
+    line: offLine(issue),
+    sheet:
+      off === "" || CELLS.has(off)
+        ? [was, { kind: "code", sign: "+", text: 'headers="…"' }]
+        : [
+            {
+              kind: "code",
+              sign: "-",
+              text: `${cell === "" ? "" : `<${cell}>`}<${off} id="${id}">`,
+            },
+            { kind: "code", sign: "+", text: `<th id="${id}">` },
+          ],
+  };
+};
 
 const value = (issue: Issue): string =>
   issue.tier === "certain" ? "broken headers" : "bad header id";
@@ -103,6 +198,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const tdHeaders: Rule = {
+  card,
   check,
   evidence,
   fix,

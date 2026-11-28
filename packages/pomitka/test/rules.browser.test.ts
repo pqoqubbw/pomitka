@@ -289,7 +289,7 @@ describe("pomitka", () => {
 
       await expect.poll(() => pomitka.issues().length).toBe(1);
       expect(document.querySelector("pomitka-root")).not.toBeNull();
-      expect(pomitka.markdown()).toContain('role="buton" is not a valid role');
+      expect(pomitka.markdown()).toContain('unknown role "buton"');
 
       pomitka.destroy();
 

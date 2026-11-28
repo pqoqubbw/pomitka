@@ -11,6 +11,7 @@ import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { styleOf } from "../core/dom";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -93,7 +94,17 @@ const check = (root: Element, ctx: RuleContext): Finding | null => {
   };
 };
 
+const headline = (): string => "dark page, light scrollbars and fields";
+
 const value = (): string => "light controls";
+
+const card = (): CardCopy => ({
+  line: "Scrollbars and fields stay light",
+  sheet: [
+    { kind: "code", sign: "+", text: "color-scheme: dark;" },
+    { kind: "note", text: "on :root, or in a meta tag" },
+  ],
+});
 
 const fix = (): Fix => ({
   code: "color-scheme: dark;",
@@ -109,9 +120,11 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const colorScheme: Rule = {
+  card,
   check,
   evidence,
   fix,
+  headline,
   meta: {
     family: "improve-modes",
     help: "the page is dark, but color-scheme isn't set, so scrollbars and fields stay light.",

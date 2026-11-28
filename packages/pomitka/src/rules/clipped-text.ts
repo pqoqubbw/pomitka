@@ -8,7 +8,7 @@ import {
 } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type Kind = "ellipsis" | "clamp" | "cut";
 
@@ -176,9 +176,9 @@ const check = (el: Element): Finding | null => {
 };
 
 const HEADLINES: Record<string, string> = {
-  clamp: "text is cut off after a few lines",
-  cut: "text is cut off by its box",
-  ellipsis: "text is cut off with an ellipsis",
+  clamp: "clamped text has no way to expand",
+  cut: "text is cut off with no way to read it",
+  ellipsis: "ellipsis hides text, no way to read it",
 };
 
 const headline = (issue: Issue): string =>
@@ -200,7 +200,30 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const CLIPPED_LINES: Record<string, string> = {
+  clamp: "Lines past the clamp are lost",
+  cut: "Nothing shows the cut part",
+  ellipsis: "No title, tooltip or link shows it",
+};
+
+const card = (issue: Issue): CardCopy => {
+  const kind = String(issue.data?.kind);
+
+  return {
+    line: CLIPPED_LINES[kind] ?? "Nothing shows the cut part",
+    sheet: [
+      {
+        kind: "code",
+        sign: "+",
+        text: kind === "clamp" ? "<button>Show more</button>" : 'title="…"',
+      },
+      { kind: "note", text: "or let the box grow with it" },
+    ],
+  };
+};
+
 const clippedText: Rule = {
+  card,
   check,
   evidence,
   fix,

@@ -1,6 +1,6 @@
 import { autofillField } from "../core/autofill";
 import { attrOf, hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "input-type";
 
@@ -62,6 +62,13 @@ const check = (el: Element): Finding | null => {
   return { data: { field, type }, rule: RULE_ID, tier: "improve" };
 };
 
+const headline = (): string => "phones open the letter keyboard";
+
+const card = (issue: Issue): CardCopy => ({
+  line: `Field asks for ${ASKS.get(String(issue.data?.type)) ?? "a special value"}`,
+  sheet: [{ kind: "code", sign: "+", text: `type="${issue.data?.type}"` }],
+});
+
 const value = (): string => "wrong keyboard";
 
 const fix = (issue: Issue): Fix => ({
@@ -78,9 +85,11 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const inputType: Rule = {
+  card,
   check,
   evidence,
   fix,
+  headline,
   meta: {
     family: "improve-input",
     gate: { attrs: ["autocomplete"] },

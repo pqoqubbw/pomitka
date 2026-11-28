@@ -3,7 +3,14 @@ import { DOC } from "../core/doc";
 import { describe, firstOwnHit, styleOf } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Cover = { el: Element; bottom: number; content: number };
 
@@ -300,7 +307,20 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
+const headline = (): string => "sticky header covers the jump target";
+
 const value = (issue: Issue): string => `${issue.data?.overlap} px hidden`;
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Offset by the header's height",
+  sheet: [
+    {
+      kind: "code",
+      sign: "+",
+      text: `scroll-margin-top: ${issue.data?.margin}px;`,
+    },
+  ],
+});
 
 const fix = (issue: Issue): Fix => ({
   code: `scroll-margin-top: ${issue.data?.margin}px;`,
@@ -317,8 +337,10 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const anchorUnderHeader: Rule = {
+  card,
   evidence,
   fix,
+  headline,
   meta: {
     family: "improve-links",
     help: "after the jump, the sticky header covers the top of the section.",

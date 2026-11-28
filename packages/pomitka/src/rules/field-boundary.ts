@@ -5,6 +5,8 @@ import {
   over,
   parseColor,
   premultiply,
+  toCss,
+  toHex,
   unpremultiply,
 } from "../core/color";
 import type { Rgba } from "../core/color";
@@ -13,13 +15,16 @@ import { describe, isAriaHidden, isInert, isInvisible } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { leadingNumber } from "../core/number";
+import { suggestColor } from "../core/suggest";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
   Issue,
   Rule,
   RuleContext,
+  SheetRow,
 } from "../types";
 import { canvasColor } from "./contrast";
 
@@ -27,7 +32,7 @@ type Canvas = ReturnType<typeof canvasColor>;
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
-type Cue = { kind: string; color: Rgba; ratio: number };
+type Cue = { kind: string; color: Rgba; ratio: number; against: Rgba };
 
 type Look = { best: Cue | null; parent: Rgba; signature: string };
 
@@ -195,7 +200,12 @@ const shadowCues = (
     const painted = blend(color, base);
 
     return [
-      { color: painted, kind: "shadow", ratio: contrastRatio(painted, base) },
+      {
+        against: base,
+        color: painted,
+        kind: "shadow",
+        ratio: contrastRatio(painted, base),
+      },
     ];
   });
 };
@@ -223,6 +233,7 @@ const borderCues = (style: CSSStyleDeclaration, outside: Rgba): Cue[] =>
 
     return [
       {
+        against: outside,
         color: painted,
         kind: side === "Bottom" ? "underline" : "border",
         ratio: contrastRatio(painted, outside),
@@ -241,7 +252,12 @@ const outlineCue = (style: CSSStyleDeclaration, outside: Rgba): Cue[] => {
   const painted = blend(color, outside);
 
   return [
-    { color: painted, kind: "outline", ratio: contrastRatio(painted, outside) },
+    {
+      against: outside,
+      color: painted,
+      kind: "outline",
+      ratio: contrastRatio(painted, outside),
+    },
   ];
 };
 
@@ -269,6 +285,7 @@ const cuesOf = (el: Element, outside: Rgba): Cue[] | null => {
 
   if (fill.a > 0) {
     cues.push({
+      against: outside,
       color: inside,
       kind: "fill",
       ratio: contrastRatio(inside, outside),
@@ -382,7 +399,7 @@ const lookOf = (el: Field, canvas: Canvas): Look | null => {
   }
 
   return {
-    best: { color: parent, kind: "no edge", ratio: 1 },
+    best: { against: parent, color: parent, kind: "no edge", ratio: 1 },
     parent,
     signature: ["none", String(parent.r + parent.g + parent.b)].join("|"),
   };
@@ -453,7 +470,9 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 
   return [...groups.values()].map(({ el, look, count }) => ({
     data: {
+      against: toCss(look.best?.against ?? look.parent),
       cue: look.best?.kind ?? "border",
+      edge: toCss(look.best?.color ?? look.parent),
       name: accessibleName(el).name,
       others: count,
       ratio: (look.best?.ratio ?? 1).toFixed(RATIO_DIGITS),
@@ -467,8 +486,19 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
   }));
 };
 
+const CUE_WORDS: Record<string, string> = {
+  border: "border",
+  fill: "fill",
+  outline: "outline",
+  shadow: "shadow",
+  underline: "underline",
+};
+
+const cueWord = (issue: Issue): string =>
+  CUE_WORDS[String(issue.data?.cue)] ?? "edge";
+
 const headline = (issue: Issue): string => {
-  const base = `field edge contrast ${issue.data?.ratio}:1, needs 3:1`;
+  const base = `field ${cueWord(issue)} contrast ${issue.data?.ratio}:1, needs 3:1`;
 
   return Number(issue.data?.others) > 0
     ? `${base}, ${issue.data?.others} more like it`
@@ -491,7 +521,50 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (issue: Issue): CardCopy => {
+  const edge = String(issue.data?.edge ?? "");
+  const against = String(issue.data?.against ?? "");
+  const parsed = parseColor(edge);
+  const hex = parsed === null ? "" : toHex(parsed.rgba);
+  const none = cueWord(issue) === "edge";
+  const better =
+    edge === "" || against === ""
+      ? null
+      : suggestColor(edge, against, MIN_RATIO, "hex");
+  const sheet: SheetRow[] = [];
+
+  if (!none && hex !== "") {
+    sheet.push({
+      kind: "code",
+      ratio: `${issue.data?.ratio}:1`,
+      sign: "-",
+      swatch: hex,
+      text: hex,
+    });
+  }
+
+  if (better !== null) {
+    sheet.push({
+      kind: "code",
+      ratio: `${better.ratio.toFixed(RATIO_DIGITS)}:1`,
+      sign: "+",
+      swatch: better.hex,
+      text: none ? `border: 1px solid ${better.hex};` : better.hex,
+    });
+  }
+
+  sheet.push({ kind: "note", text: "or add a visible label" });
+
+  return {
+    line: none
+      ? "No label and no visible edge"
+      : `No label, only its ${cueWord(issue)} shows it`,
+    sheet,
+  };
+};
+
 const fieldBoundary: Rule = {
+  card,
   check,
   evidence,
   fix,

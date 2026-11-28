@@ -4,12 +4,14 @@ import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { closestOf } from "../core/el";
 import { levelOf } from "../core/heading";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
   Issue,
   Rule,
   RuleContext,
+  SheetRow,
 } from "../types";
 
 type Kind = "repeat" | "heading" | "label";
@@ -32,6 +34,8 @@ const CONTROLS =
   'select, textarea, button, datalist, output, [role~="listbox" i], [role~="combobox" i]';
 
 const SPACE = /\s+/gu;
+
+const MAX_SHOWN = 32;
 
 const TRAILING = /[\s.:*!?]+$/u;
 
@@ -98,8 +102,19 @@ const isFiller = (text: string): boolean =>
 const counts = (el: Element, ctx: RuleContext): boolean =>
   !ctx.isOwn(el) && !isAriaHidden(el) && isRendered(el);
 
-const finding = (el: Element, kind: Kind, text: string): Finding => ({
-  data: { kind, text, where: describe(el) },
+const shown = (text: string): string => {
+  const clean = text.replaceAll(SPACE, " ").trim();
+
+  return clean.length > MAX_SHOWN ? `${clean.slice(0, MAX_SHOWN - 1)}…` : clean;
+};
+
+const finding = (
+  el: Element,
+  kind: Kind,
+  text: string,
+  raw: string
+): Finding => ({
+  data: { kind, raw: shown(raw), tag: el.localName, text, where: describe(el) },
   node: el,
   reason:
     kind === "repeat"
@@ -119,7 +134,8 @@ const headingFindings = (root: Element, ctx: RuleContext): Finding[] => {
       continue;
     }
 
-    const text = normalize(el.textContent ?? "");
+    const raw = el.textContent ?? "";
+    const text = normalize(raw);
 
     if (text === "") {
       continue;
@@ -140,7 +156,7 @@ const headingFindings = (root: Element, ctx: RuleContext): Finding[] => {
     stack.push({ el, level });
 
     if (HEADING_WORDS.has(text) || isFiller(text)) {
-      findings.push(finding(el, "heading", text));
+      findings.push(finding(el, "heading", text, raw));
 
       continue;
     }
@@ -155,7 +171,7 @@ const headingFindings = (root: Element, ctx: RuleContext): Finding[] => {
     seen.set(parent, known);
 
     if (known.has(key)) {
-      findings.push(finding(el, "repeat", text));
+      findings.push(finding(el, "repeat", text, raw));
     }
 
     known.add(key);
@@ -170,10 +186,11 @@ const labelFindings = (root: Element, ctx: RuleContext): Finding[] =>
       return [];
     }
 
-    const text = normalize(ownText(el));
+    const raw = ownText(el);
+    const text = normalize(raw);
 
     return text !== "" && (LABEL_WORDS.has(text) || isFiller(text))
-      ? [finding(el, "label", text)]
+      ? [finding(el, "label", text, raw)]
       : [];
   });
 
@@ -182,16 +199,45 @@ const check = (root: Element, ctx: RuleContext): Finding[] => [
   ...labelFindings(root, ctx),
 ];
 
-const headline = (issue: Issue): string => {
-  const text = String(issue.data?.text);
+const rawOf = (issue: Issue): string =>
+  String(issue.data?.raw ?? issue.data?.text);
 
+const headline = (issue: Issue): string => {
   if (issue.data?.kind === "repeat") {
-    return `two headings in one section both say "${text}"`;
+    return "same text as another heading here";
   }
 
-  return issue.data?.kind === "label"
-    ? `label "${text}" is a placeholder`
-    : `heading "${text}" is a placeholder`;
+  return `placeholder ${issue.data?.kind === "label" ? "label" : "heading"} "${rawOf(issue)}"`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const kind = issue.data?.kind;
+  const tag = String(issue.data?.tag ?? (kind === "label" ? "label" : "h2"));
+  const sheet: SheetRow[] = [
+    { kind: "code", sign: "-", text: `<${tag}>${rawOf(issue)}</${tag}>` },
+    { kind: "code", sign: "+", text: `<${tag}>…</${tag}>` },
+  ];
+
+  if (kind === "repeat") {
+    return {
+      line: "Same level, in the same section",
+      sheet: [...sheet, { kind: "note", text: "fine for one repeated part" }],
+    };
+  }
+
+  return {
+    line: "Reads like template text",
+    sheet: [
+      ...sheet,
+      {
+        kind: "note",
+        text:
+          kind === "label"
+            ? "name what the field asks for"
+            : "name what the section covers",
+      },
+    ],
+  };
 };
 
 const value = (issue: Issue): string => `“${String(issue.data?.text)}”`;
@@ -219,6 +265,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const descriptiveLabels: Rule = {
+  card,
   check,
   evidence,
   fix,

@@ -2,7 +2,14 @@ import { describe, isDisabled, styleOf } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { navigationOf } from "../live/action";
 import { GENERIC_ROLES, roleOf } from "../live/effect";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Pending = {
   control: Element;
@@ -345,9 +352,31 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const openingTag = (el: Element): string => {
+  const attrs = ["type", "role"].flatMap((name) => {
+    const found = attrOf(el, name);
+
+    return found === null ? [] : [` ${name}="${found}"`];
+  });
+
+  return `<${el.localName}${attrs.join("")}>`;
+};
+
+const headline = (): string => "opens a page but isn't a link";
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Made a link, so new tabs work",
+  sheet: [
+    { kind: "code", sign: "-", text: openingTag(issue.el) },
+    { kind: "code", sign: "+", text: '<a href="…">' },
+  ],
+});
+
 const fakeLink: Rule = {
+  card,
   evidence,
   fix,
+  headline,
   meta: {
     family: "improve-links",
     help: "a click here opens another page, but cmd-click and middle-click don't work on a button.",

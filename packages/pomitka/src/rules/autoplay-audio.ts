@@ -3,7 +3,14 @@ import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { hasAttrOf, parentOf } from "../core/el";
 import { wholeSeconds } from "../core/number";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Media = HTMLMediaElement & {
   audioTracks?: { length: number };
@@ -179,7 +186,15 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (): string => "sound plays on its own with no way to stop it";
+const headline = (): string => "plays sound with no way to stop it";
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Started with no click or key press",
+  sheet: [
+    { kind: "code", sign: "+", text: `<${issue.el.localName} controls>` },
+    { kind: "note", text: "or a pause button near the top" },
+  ],
+});
 
 const value = (): string => "autoplay audio";
 
@@ -198,6 +213,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const autoplayAudio: Rule = {
+  card,
   evidence,
   fix,
   headline,

@@ -1,7 +1,14 @@
 import { clipsAll, isAriaHidden, styleOf } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
-import type { Finding, Fix, Issue, Rule, RuleContext } from "../types";
+import type {
+  CardCopy,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "input-zoom-ios";
 
@@ -125,9 +132,26 @@ const fix = (): Fix => ({
   text: "set the field's text to at least 16 px so Safari keeps the page still on focus",
 });
 
+const headline = (issue: Issue): string =>
+  `font ${String(issue.data?.size)} px, needs 16 px on iPhone`;
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Enlarged so Safari skips the zoom",
+  sheet: [
+    {
+      kind: "code",
+      sign: "-",
+      text: `font-size: ${String(issue.data?.size)}px;`,
+    },
+    { kind: "code", sign: "+", text: "font-size: 16px;" },
+  ],
+});
+
 const inputZoomIos: Rule = {
+  card,
   check,
   fix,
+  headline,
   meta: {
     family: "improve-touch",
     gate: { tags: ["input", "textarea", "select"] },

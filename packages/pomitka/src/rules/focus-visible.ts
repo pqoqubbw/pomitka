@@ -1,6 +1,6 @@
 import { tagOf } from "../core/dom";
 import { same, watchFocusChange } from "../live/focus-style";
-import type { Fix, LiveContext, Rule } from "../types";
+import type { CardCopy, Fix, Issue, LiveContext, Rule } from "../types";
 
 const RULE_ID = "focus-visible";
 const SKIPPED = new Set(["input", "textarea", "select", "canvas", "iframe"]);
@@ -36,8 +36,35 @@ const fix = (): Fix => ({
   text: "give keyboard focus a visible style",
 });
 
+const headline = (issue: Issue): string =>
+  issue.tier === "certain"
+    ? "no visible focus style"
+    : "nothing visibly changes on focus";
+
+const card = (issue: Issue): CardCopy =>
+  issue.tier === "certain"
+    ? {
+        line: "No style or script reacts to focus",
+        sheet: [
+          { kind: "code", sign: "+", text: ":focus-visible {" },
+          {
+            kind: "code",
+            sign: "+",
+            text: "  outline: 2px solid currentColor;",
+          },
+          { kind: "code", sign: "+", text: "  outline-offset: 2px;" },
+          { kind: "code", sign: "+", text: "}" },
+        ],
+      }
+    : {
+        line: "Couldn't prove no style reacts",
+        sheet: [{ kind: "note", text: "tab to it and look for a change" }],
+      };
+
 const focusVisible: Rule = {
+  card,
   fix,
+  headline,
   meta: {
     ask: "Focus style?",
     family: "focus",

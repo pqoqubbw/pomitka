@@ -3,6 +3,7 @@ import { describe, isRendered } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
 import { countInput, nextFrame, wait } from "../live/keyboard";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -256,9 +257,21 @@ const watch = (ctx: LiveContext): (() => void) => {
 const isSplit = (issue: Issue): boolean => issue.data?.split === "yes";
 
 const headline = (issue: Issue): string =>
+  isSplit(issue) ? "pasting a code fills only one box" : "paste is blocked";
+
+const card = (issue: Issue): CardCopy =>
   isSplit(issue)
-    ? `pasting a code into ${issue.data?.element} fills only one box`
-    : `paste is blocked in ${issue.data?.element}`;
+    ? {
+        line: "Spread the code over all boxes",
+        sheet: [
+          { kind: "note", text: "or use one input with" },
+          { kind: "code", sign: "+", text: 'autocomplete="one-time-code"' },
+        ],
+      }
+    : {
+        line: "A real paste left it unchanged",
+        sheet: [{ kind: "note", text: "remove the handler blocking it" }],
+      };
 
 const value = (issue: Issue): string =>
   isSplit(issue) ? "one box" : "paste blocked";
@@ -284,6 +297,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const pasteBlocked: Rule = {
+  card,
   evidence,
   fix,
   headline,

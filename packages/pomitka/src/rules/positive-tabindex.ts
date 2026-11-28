@@ -1,6 +1,6 @@
 import { describe, isFocusable, isInert } from "../core/dom";
 import { hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "positive-tabindex";
 
@@ -23,7 +23,17 @@ const check = (el: Element): Finding | null => {
   };
 };
 
-const headline = (): string => "tab order is set by a positive tabindex";
+const headline = (issue: Issue): string =>
+  `tabindex="${issue.data?.index}" reorders tabbing`;
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Tab reaches it before the rest",
+  sheet: [
+    { kind: "code", sign: "-", text: `tabIndex={${issue.data?.index}}` },
+    { kind: "code", sign: "+", text: "tabIndex={0}" },
+    { kind: "note", text: "and move it where it belongs" },
+  ],
+});
 
 const value = (issue: Issue): string => `tabindex ${issue.data?.index}`;
 
@@ -42,6 +52,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const positiveTabindex: Rule = {
+  card,
   check,
   evidence,
   fix,

@@ -5,7 +5,14 @@ import { SNIPPET_LENGTH } from "../core/text";
 import { onAction } from "../live/action";
 import type { Action } from "../live/action";
 import { settle } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "status-message";
 const MIN_TEXT = 2;
@@ -248,8 +255,15 @@ const watch = (ctx: LiveContext): (() => void) => {
   return stop;
 };
 
-const headline = (issue: Issue): string =>
-  `"${issue.data?.text}" appears without being announced`;
+const headline = (): string => "screen readers miss this message";
+
+const card = (): CardCopy => ({
+  line: "It showed outside any live region",
+  sheet: [
+    { kind: "code", sign: "+", text: '<div role="status"></div>' },
+    { kind: "note", text: "on load, then set its text" },
+  ],
+});
 
 const value = (): string => "not announced";
 
@@ -268,6 +282,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const statusMessage: Rule = {
+  card,
   evidence,
   fix,
   headline,

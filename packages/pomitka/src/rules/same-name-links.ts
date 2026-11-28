@@ -3,6 +3,7 @@ import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -159,7 +160,15 @@ const check = (root: Element, ctx: RuleContext): Finding[] =>
   candidates(root).flatMap((list) => findingsFor(list, ctx));
 
 const headline = (issue: Issue): string =>
-  `${String(issue.data?.targets)} links say "${String(issue.data?.name)}" but go to different places`;
+  `same link text, ${String(issue.data?.targets)} different destinations`;
+
+const card = (): CardCopy => ({
+  line: "Nothing near them tells them apart",
+  sheet: [
+    { kind: "code", sign: "+", text: 'aria-describedby="…"' },
+    { kind: "note", text: "or give each its own text" },
+  ],
+});
 
 const value = (issue: Issue): string => `"${String(issue.data?.name)}"`;
 
@@ -179,6 +188,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const sameNameLinks: Rule = {
+  card,
   check,
   evidence,
   fix,

@@ -34,4 +34,7 @@ const sentence = (text: string): string => {
   return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 };
 
-export { TIER_RANK, byTier, sentence };
+const heading = (text: string): string =>
+  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+export { TIER_RANK, byTier, heading, sentence };
