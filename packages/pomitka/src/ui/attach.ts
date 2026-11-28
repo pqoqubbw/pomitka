@@ -5,25 +5,24 @@ import type { Instance } from "../instance";
 import type { Change, Issue } from "../types";
 import { precedes } from "../watch/store";
 import { shownOf } from "./answered";
-import {
-  RULE_GROUPS,
-  TIER_RANK,
-  byTier,
-  chipOf,
-  ruleGroupOf,
-} from "./category";
-import type { RuleGroup } from "./category";
+import { TIER_RANK, byTier, chipOf } from "./category";
 import { h, isPage, sealed } from "./dom";
 import { loadFonts } from "./fonts";
+import { GROUPS, groupIdOf } from "./groups";
+import type { GroupId } from "./groups";
 import { createHairline } from "./hairline";
 import { createOverlay } from "./overlay";
 import type { ChipBox, ChipSpec, Shown } from "./overlay";
-import type { Theme } from "./palette";
 import { createPanel } from "./panel";
-import type { View } from "./panel";
 import { REPLAY_BLOCK } from "./replay";
-import { cssText } from "./styles";
+import { cssText as nextCss } from "./sheet";
+import { DEFAULT_CORNER, isCorner } from "./shell/corner";
+import { createShell } from "./shell/shell";
+import type { Corner, View } from "./shell/types";
+import { SLICES } from "./slices";
+import { cssText as oldCss } from "./styles";
 import { watchGamut, wideGamut } from "./tokens";
+import type { Theme } from "./tokens";
 
 const OWN_PREFIX = "pomitka";
 const RAISE_CAP = 20;
@@ -69,12 +68,18 @@ const mountHost = (
   return { host, shadow };
 };
 
-type AttachOptions = { closed?: boolean; levelLocked?: boolean };
+type AttachOptions = {
+  closed?: boolean;
+  levelLocked?: boolean;
+  ui?: "next";
+};
 
 const THEME_KEY = "pomitka:theme";
 const NOTHING = (): void => undefined;
 const RINGS_KEY = "pomitka:rings";
 const OFF_KEY = "pomitka:off";
+const CORNER_KEY = "pomitka:corner";
+const OLD_IMPROVE = "improve-";
 
 const read = (key: string): string | null => {
   try {
@@ -110,13 +115,36 @@ const storedTheme = (): Theme => {
   }
 };
 
-const storedOff = (): Set<RuleGroup> => {
-  const saved = new Set((read(OFF_KEY) ?? "").split(","));
+const offText = (off: ReadonlySet<GroupId>): string => [...off].join(",");
 
-  return new Set(RULE_GROUPS.filter((group) => saved.has(group)));
+const storedOff = (): Set<GroupId> => {
+  const raw = read(OFF_KEY) ?? "";
+  const saved = new Set(
+    raw
+      .split(",")
+      .map((id) =>
+        id.startsWith(OLD_IMPROVE) ? id.slice(OLD_IMPROVE.length) : id
+      )
+  );
+  const off = new Set(GROUPS.filter((group) => saved.has(group)));
+
+  if (raw !== "" && offText(off) !== raw) {
+    write(OFF_KEY, offText(off));
+  }
+
+  return off;
 };
 
-const adopt = (shadow: ShadowRoot): (() => void) => {
+const storedCorner = (): Corner => {
+  const value = read(CORNER_KEY);
+
+  return isCorner(value) ? value : DEFAULT_CORNER;
+};
+
+const adopt = (
+  shadow: ShadowRoot,
+  cssText: (wide: boolean) => string
+): (() => void) => {
   let apply: (text: string) => void;
 
   try {
@@ -154,7 +182,8 @@ const attachOverlay = (
   let remounts: number[] = [];
   const changed = { run: NOTHING };
 
-  const unwatchGamut = adopt(shadow);
+  const fresh = options.ui === "next";
+  const unwatchGamut = adopt(shadow, fresh ? nextCss : oldCss);
 
   const hairline = createHairline(shadow, () => {
     changed.run();
@@ -194,7 +223,8 @@ const attachOverlay = (
     isOwnTag(event.target) && !onShield(event.clientX, event.clientY);
   let view: View = {
     card: null,
-    hovered: [],
+    corner: storedCorner(),
+    halo: [],
     off: storedOff(),
     picked: null,
     rings: read(RINGS_KEY) !== "off",
@@ -293,7 +323,7 @@ const attachOverlay = (
       for (const issue of ordered) {
         const rule = instance.ruleOf(issue.rule);
 
-        if (!view.off.has(ruleGroupOf(rule))) {
+        if (!view.off.has(groupIdOf(rule))) {
           chips.push(chipOf(issue, rule));
         }
       }
@@ -397,7 +427,7 @@ const attachOverlay = (
       theme: view.theme,
     });
 
-    overlay.setHover(view.hovered, pointerHover);
+    overlay.setHover(view.halo, pointerHover);
   };
 
   const deferred = { detach: NOTHING };
@@ -405,7 +435,7 @@ const attachOverlay = (
 
   shadow.append(panelRoot);
 
-  const panel = createPanel({
+  const controls = {
     boxOf: overlay.boxOf,
     dock: overlay.dock,
     instance,
@@ -413,26 +443,30 @@ const attachOverlay = (
     onHide: () => {
       deferred.detach();
     },
-    onView: (next, previous) => {
-      if (next.theme !== previous.theme) {
-        write(THEME_KEY, next.theme);
+    onView: (now: View, previous: View) => {
+      if (now.theme !== previous.theme) {
+        write(THEME_KEY, now.theme);
       }
 
-      if (next.rings !== previous.rings) {
-        write(RINGS_KEY, next.rings ? "on" : "off");
+      if (now.rings !== previous.rings) {
+        write(RINGS_KEY, now.rings ? "on" : "off");
       }
 
-      view = next;
+      if (now.corner !== previous.corner) {
+        write(CORNER_KEY, now.corner);
+      }
+
+      view = now;
       looks();
 
-      if (next.off !== previous.off) {
-        write(OFF_KEY, [...next.off].join(","));
+      if (now.off !== previous.off) {
+        write(OFF_KEY, offText(now.off));
         rebuild();
 
         return;
       }
 
-      const marked = [previous.picked, previous.card, next.picked, next.card];
+      const marked = [previous.picked, previous.card, now.picked, now.card];
       let moved = false;
 
       for (const el of marked) {
@@ -449,7 +483,10 @@ const attachOverlay = (
     root: panelRoot,
     snap: hairline.snap,
     view,
-  });
+  };
+  const panel = fresh
+    ? createShell({ ...controls, slices: SLICES })
+    : createPanel(controls);
 
   const onPick = (event: MouseEvent): void => {
     if (!event.isTrusted || isOwnAt(event)) {
@@ -659,4 +696,5 @@ const attachOverlay = (
   return detach;
 };
 
+export type { AttachOptions };
 export { attachOverlay };

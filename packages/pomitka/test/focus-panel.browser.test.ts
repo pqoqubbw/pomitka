@@ -60,7 +60,8 @@ const mount = async (
     snap: (value) => value,
     view: {
       card: null,
-      hovered: [],
+      corner: "bottom-right",
+      halo: [],
       off: new Set(),
       picked: null,
       rings: true,

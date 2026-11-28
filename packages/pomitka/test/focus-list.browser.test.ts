@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { wait } from "../src/live/keyboard";
-import { RULE_GROUPS } from "../src/ui/category";
+import { GROUPS } from "../src/ui/groups";
 import {
   CHECK,
   FIX,
@@ -145,7 +145,7 @@ describe("list buckets", () => {
   });
 
   it("says every check is off instead of nothing to fix", async () => {
-    const { shadow } = await mount(FIX, { off: new Set(RULE_GROUPS) });
+    const { shadow } = await mount(FIX, { off: new Set(GROUPS) });
 
     await click(need(shadow, "bar:list"));
 

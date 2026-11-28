@@ -39,5 +39,5 @@ const sealed = (css: string): string =>
     .map((rule) => `${rule.replace("!important", "").trim()} !important;`)
     .join("")}`;
 
-export type { Attrs };
+export type { Attrs, Child };
 export { h, isPage, sealed };

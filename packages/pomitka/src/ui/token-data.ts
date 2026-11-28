@@ -1,7 +1,15 @@
 type Role =
+  | "--color-border"
   | "--color-border-control"
+  | "--color-border-strong"
+  | "--color-dark-fg-body"
+  | "--color-fg"
+  | "--color-fg-inverse"
+  | "--color-fg-muted"
+  | "--color-fg-subtle"
   | "--color-fix"
   | "--color-fix-fg"
+  | "--color-focus"
   | "--color-group-aria"
   | "--color-group-aria-fg"
   | "--color-group-contrast"
@@ -32,15 +40,32 @@ type Role =
   | "--color-group-targets-fg"
   | "--color-group-touch"
   | "--color-group-touch-fg"
+  | "--color-highlight"
+  | "--color-hover"
   | "--color-improve"
   | "--color-improve-fg"
+  | "--color-panel"
   | "--color-review"
-  | "--color-review-fg";
+  | "--color-review-fg"
+  | "--color-ring"
+  | "--color-shadow"
+  | "--color-shadow-near"
+  | "--color-shadow-soft"
+  | "--color-shadow-strong"
+  | "--color-tile-outline";
 
 const COLORS: readonly (readonly [Role, string, string, string, string])[] = [
+  ["--color-border", "#e5e5e5", "", "#2e2e2e", ""],
   ["--color-border-control", "#767676", "", "#8f8f8f", ""],
+  ["--color-border-strong", "#d4d4d4", "", "#404040", ""],
+  ["--color-dark-fg-body", "#d4d4d4", "", "#404040", ""],
+  ["--color-fg", "#171717", "", "#efefef", ""],
+  ["--color-fg-inverse", "#ffffff", "", "#171717", ""],
+  ["--color-fg-muted", "#666666", "", "#a3a3a3", ""],
+  ["--color-fg-subtle", "#767676", "", "#8f8f8f", ""],
   ["--color-fix", "#c60000", "0.716 0 0.048", "#c60000", "0.716 0 0.048"],
   ["--color-fix-fg", "#ffffff", "", "#ffffff", ""],
+  ["--color-focus", "#171717", "", "#efefef", ""],
   [
     "--color-group-aria",
     "#3cebff",
@@ -167,6 +192,8 @@ const COLORS: readonly (readonly [Role, string, string, string, string])[] = [
     "#ffb450",
     "1 0.72 0.386",
   ],
+  ["--color-highlight", "rgb(255 255 255/80%)", "", "rgb(255 255 255/10%)", ""],
+  ["--color-hover", "#f4f4f4", "", "#262626", ""],
   [
     "--color-improve",
     "#00847d",
@@ -175,11 +202,19 @@ const COLORS: readonly (readonly [Role, string, string, string, string])[] = [
     "0.082 0.514 0.491",
   ],
   ["--color-improve-fg", "#ffffff", "", "#ffffff", ""],
+  ["--color-panel", "#ffffff", "", "#171717", ""],
   ["--color-review", "#bd4a00", "0.688 0.32 0", "#bd4a00", "0.688 0.32 0"],
   ["--color-review-fg", "#ffffff", "", "#ffffff", ""],
+  ["--color-ring", "rgb(0 0 0/16%)", "", "rgb(0 0 0/60%)", ""],
+  ["--color-shadow", "rgb(0 0 0/5%)", "", "rgb(0 0 0/20%)", ""],
+  ["--color-shadow-near", "rgb(0 0 0/12%)", "", "rgb(0 0 0/12%)", ""],
+  ["--color-shadow-soft", "rgb(0 0 0/2%)", "", "rgb(0 0 0/16%)", ""],
+  ["--color-shadow-strong", "rgb(0 0 0/24%)", "", "rgb(0 0 0/24%)", ""],
+  ["--color-tile-outline", "rgb(0 0 0/16%)", "", "rgb(0 0 0/16%)", ""],
 ];
 
-const TYPE_CSS = "";
+const TYPE_CSS =
+  "--font-weight-book:450;--font-weight-medium:500;--leading-line-16:16px;--leading-line-20:20px;--text-12:12px;--text-13:13px;--tracking-0:0em;--tracking-13:-0.0025em;";
 
 export type { Role };
 export { COLORS, TYPE_CSS };

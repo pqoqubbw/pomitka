@@ -13,7 +13,11 @@ const UI = path.join(PACKAGE, "src", "ui");
 const OUT = path.join(UI, "token-data.ts");
 const USE =
   /--(?:color|text|leading|tracking|font-weight|measure)-[a-z0-9-]+/gu;
-const SAME_IN_DARK: ReadonlySet<string> = new Set<string>();
+const SAME_IN_DARK: ReadonlySet<string> = new Set<string>([
+  "--color-shadow-near",
+  "--color-shadow-strong",
+  "--color-tile-outline",
+]);
 const JND = 0.02;
 const EPSILON = 0.0001;
 
@@ -289,12 +293,6 @@ const render = (css: string, files: readonly string[]): string => {
   const rest: string[] = [];
 
   for (const name of used) {
-    if (name.startsWith("--color-dark-")) {
-      throw new Error(
-        `${name}: use ${name.replace("-dark", "")}, the dark theme swaps it`
-      );
-    }
-
     if (!tokens.has(name)) {
       throw new Error(`${name} is not in design/tokens.css`);
     }
@@ -304,8 +302,11 @@ const render = (css: string, files: readonly string[]): string => {
       continue;
     }
 
+    const inverse = name.startsWith("--color-dark-");
     const light = colorOf(follow(tokens, name));
-    const night = darkOf(tokens, name);
+    const night = inverse
+      ? colorOf(follow(tokens, name.replace("--color-dark-", "--color-")))
+      : darkOf(tokens, name);
 
     colors.push(
       `  ${JSON.stringify([name, light.hex, light.p3, night.hex, night.p3])},`

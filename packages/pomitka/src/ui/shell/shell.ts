@@ -1,0 +1,770 @@
+import { DOC } from "../../core/doc";
+import type { Instance } from "../../instance";
+import { CARD_GAP, EDGE, RING_OFF, cardLeft, cardMax } from "../dock";
+import { h, isPage } from "../dom";
+import { createFindings } from "../findings";
+import type { Findings } from "../findings";
+import { placeTip } from "../kit/tooltip";
+import { BADGE_EDGE, COPIED } from "../metrics";
+import { playSwap, snapshotOf } from "../swap";
+import type { Snapshot, SwapParts } from "../swap";
+import { copyThen } from "./clipboard";
+import { focusFirstIn, focusKeyIn, focusedIn } from "./focus";
+import { FOCUSABLE, actionKey, createKeys, moveFocus } from "./keys";
+import { drop, keyOf } from "./presence";
+import { press } from "./press";
+import { createRegions } from "./region";
+import { createHeight } from "./scrollbox";
+import type {
+  CardAt,
+  CardOpen,
+  Ctx,
+  PanelId,
+  Slice,
+  SliceFactory,
+  SlotId,
+  View,
+} from "./types";
+
+type ShellOptions = {
+  readonly root: HTMLElement;
+  readonly instance: Instance;
+  readonly view: View;
+  readonly levelLocked: boolean;
+  readonly slices: readonly SliceFactory[];
+  readonly onView: (view: View, previous: View) => void;
+  readonly onHide: () => void;
+  readonly boxOf: (el: Element) => DOMRect | null;
+  readonly snap: (value: number) => number;
+  readonly dock: (el: Element | null, node: HTMLElement | null) => boolean;
+};
+
+type Shell = {
+  readonly render: () => void;
+  readonly reflow: () => void;
+  readonly openCard: (el: Element, options?: CardOpen) => void;
+  readonly closeCard: () => boolean;
+  readonly destroy: () => void;
+};
+
+const SCOPE = "[data-scope]";
+const PRESSABLE = "[data-press]";
+const CARD_SWAP: SwapParts = {
+  copy: null,
+  floor: null,
+  parts: ":scope > :not(.swap-copy, .swap-veil)",
+  scroll: null,
+  skip: null,
+};
+
+const sameView = (a: View, b: View): boolean =>
+  a.theme === b.theme &&
+  a.rings === b.rings &&
+  a.off === b.off &&
+  a.corner === b.corner &&
+  a.picked === b.picked &&
+  a.card === b.card &&
+  a.halo.length === b.halo.length &&
+  a.halo.every((el, index) => el === b.halo[index]);
+
+const actOf = (target: EventTarget | null): HTMLElement | null =>
+  target instanceof Element ? target.closest<HTMLElement>("[data-act]") : null;
+
+const ownerOf = (node: Element | null): string => {
+  const act = node?.closest<HTMLElement>("[data-act]")?.dataset.act;
+  const key = node?.closest<HTMLElement>("[data-key]")?.dataset.key;
+
+  return (act ?? key ?? "").split(":")[0] ?? "";
+};
+
+const overlaps = (a: DOMRect, b: DOMRect): boolean =>
+  a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top;
+
+const createShell = (options: ShellOptions): Shell => {
+  const { instance, root } = options;
+  const source = createFindings(instance);
+  const keys = createKeys();
+  const later = { paint: (): void => undefined };
+  const copiedUntil = new Map<string, number>();
+  const copyTimers = new Map<string, number>();
+  let { view } = options;
+  let open: PanelId = "none";
+  let returnTo: string | null = null;
+  let cardAt: CardAt | null = null;
+  let cardReturn: string | null = null;
+  let data: Findings | null = null;
+  let stale = true;
+  let keyed = false;
+  let force = false;
+  let frame = 0;
+  let destroyed = false;
+  let pendingFocus: (() => void) | null = null;
+  let swap: Snapshot | null = null;
+  const slices: Slice[] = [];
+  const byId = new Map<string, Slice>();
+
+  const theme = { "data-corner": view.corner, "data-theme": view.theme };
+  const slots: Record<SlotId, HTMLElement> = {
+    badge: h("div"),
+    card: h("div", { class: "sh-card" }),
+    panel: h("div"),
+  };
+  const exits = h("div", { class: "sh-exits" });
+  const cardExits = h("div", { class: "sh-exits sh-card" });
+  const live = h("div", {
+    "aria-live": "polite",
+    class: "sh-live",
+    role: "status",
+  });
+  const layer = h(
+    "div",
+    { class: "ui", ...theme },
+    slots.badge,
+    slots.panel,
+    exits,
+    live
+  );
+  const cardHost = h("div", { class: "ui", ...theme }, slots.card, cardExits);
+  const roots = [layer, cardHost];
+
+  root.append(layer);
+
+  const focused = (): Element | null => focusedIn([cardHost, root]);
+
+  const focusKey = (key: string | null): boolean => focusKeyIn(roots, key);
+
+  const schedule = (): void => {
+    if (frame === 0 && !destroyed) {
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        later.paint();
+      });
+    }
+  };
+
+  const still = (): void => {
+    for (const node of roots) {
+      node.classList.add("still");
+    }
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        for (const node of roots) {
+          node.classList.remove("still");
+        }
+      });
+    });
+  };
+
+  const focusSoon = (key: string): void => {
+    pendingFocus = () => {
+      focusKey(key);
+    };
+
+    schedule();
+  };
+
+  const focusFirst = (scope: Element): void => {
+    pendingFocus = () => {
+      focusFirstIn(scope);
+    };
+
+    schedule();
+  };
+
+  const setView = (patch: Partial<View>): void => {
+    const next = { ...view, ...patch };
+
+    if (sameView(next, view)) {
+      return;
+    }
+
+    const previous = view;
+
+    if (next.theme !== view.theme) {
+      still();
+    }
+
+    if (next.off !== view.off) {
+      stale = true;
+    }
+
+    view = next;
+
+    for (const node of roots) {
+      node.dataset.theme = view.theme;
+      node.dataset.corner = view.corner;
+    }
+
+    options.onView(view, previous);
+    schedule();
+  };
+
+  const current = (): Findings => {
+    if (stale || data === null) {
+      stale = false;
+      data = source.build(view.off);
+    }
+
+    return data;
+  };
+
+  const dropCard = (): void => {
+    if (view.card === null && slots.card.firstElementChild === null) {
+      options.dock(null, null);
+      cardHost.remove();
+    }
+  };
+
+  const { region: paintRegion } = createRegions<SlotId>({
+    exits: {
+      card: { gone: dropCard, into: cardExits },
+      panel: { into: exits },
+    },
+    force: () => force,
+    keyed: () => keyed,
+    slots,
+  });
+
+  const placeCard = (el: Element): void => {
+    const card = slots.card.firstElementChild;
+
+    if (!(card instanceof HTMLElement)) {
+      return;
+    }
+
+    if (isPage(el)) {
+      card.style.left = `${options.snap(BADGE_EDGE)}px`;
+      card.style.top = `${options.snap(BADGE_EDGE)}px`;
+      card.style.setProperty("--card-max", `${innerHeight - BADGE_EDGE * 2}px`);
+
+      return;
+    }
+
+    const box = options.boxOf(el);
+
+    if (!box || card.dataset.swapping !== undefined) {
+      return;
+    }
+
+    const { above, height } = cardMax(card, box);
+    const top = above
+      ? box.top - RING_OFF - CARD_GAP - height
+      : box.bottom + RING_OFF + CARD_GAP;
+
+    card.style.left = `${options.snap(cardLeft(box, card.offsetWidth))}px`;
+    card.style.top = `${options.snap(Math.max(EDGE, top))}px`;
+  };
+
+  const showCard = (el: Element | null): void => {
+    if (el === null) {
+      if (cardExits.firstElementChild === null) {
+        options.dock(null, null);
+        cardHost.remove();
+      }
+
+      return;
+    }
+
+    for (
+      let node = cardExits.firstElementChild;
+      node instanceof HTMLElement;
+      node = cardExits.firstElementChild
+    ) {
+      drop(node);
+    }
+
+    cardHost.classList.add("docked");
+
+    if (!isPage(el) && options.dock(el, cardHost)) {
+      return;
+    }
+
+    options.dock(null, null);
+    cardHost.classList.remove("docked");
+    layer.append(cardHost);
+    placeCard(el);
+  };
+
+  const region = (
+    slot: SlotId,
+    sig: string,
+    build: () => readonly (HTMLElement | null)[]
+  ): boolean => {
+    const changed = paintRegion(slot, sig, build);
+
+    if (changed && slot === "card") {
+      showCard(slots.card.firstElementChild === null ? null : view.card);
+    }
+
+    return changed;
+  };
+
+  const closeCard = (): boolean => {
+    if (view.card === null) {
+      return false;
+    }
+
+    const inside = cardHost.contains(focused());
+    const back = cardReturn;
+
+    cardAt = null;
+    cardReturn = null;
+    setView({ card: null, picked: null });
+
+    if (inside) {
+      pendingFocus = () => {
+        if (!focusKey(back)) {
+          focusKey(returnTo);
+        }
+      };
+    }
+
+    return true;
+  };
+
+  const openCard = (el: Element, at: CardOpen = {}): void => {
+    const from = focused();
+
+    cardReturn = cardHost.contains(from) ? cardReturn : keyOf(from);
+
+    cardAt = {
+      el,
+      from: at.from ?? "canvas",
+      key: at.key ?? null,
+      rule: at.rule ?? null,
+    };
+
+    setView({ card: el, picked: el });
+
+    if (at.focus === true) {
+      focusFirst(slots.card);
+    }
+
+    schedule();
+  };
+
+  const setOpen = (next: PanelId, from: HTMLElement | null = null): void => {
+    if (next === open) {
+      return;
+    }
+
+    const now = focused();
+    const wasInside = slots.panel.contains(now);
+
+    open = next;
+
+    if (next === "none") {
+      setView({ halo: [], picked: view.card });
+
+      if (wasInside || keys.recent()) {
+        focusSoon(returnTo ?? "");
+      }
+    } else {
+      returnTo = keyOf(from) ?? keyOf(now) ?? returnTo;
+
+      if (keys.recent()) {
+        focusFirst(slots.panel);
+      }
+
+      for (const slice of slices) {
+        slice.opened?.(next);
+      }
+    }
+
+    schedule();
+  };
+
+  const announce = (text: string): void => {
+    live.replaceChildren();
+
+    requestAnimationFrame(() => {
+      live.replaceChildren(DOC.createTextNode(document, text));
+    });
+  };
+
+  const copy = (text: string, id: string): void => {
+    const instant = keys.recent();
+
+    copyThen(text, () => {
+      if (destroyed) {
+        return;
+      }
+
+      copiedUntil.set(id, performance.now() + COPIED);
+      clearTimeout(copyTimers.get(id));
+      copyTimers.set(id, window.setTimeout(schedule, COPIED + 16));
+
+      if (instant) {
+        still();
+      }
+
+      announce("Copied");
+      schedule();
+    });
+  };
+
+  const reveal = (el: Element): void => {
+    if (isPage(el)) {
+      return;
+    }
+
+    const box = options.boxOf(el);
+
+    if (box && (box.bottom < 0 || box.top > innerHeight)) {
+      el.scrollIntoView({ behavior: "instant", block: "center" });
+    }
+  };
+
+  const ctx: Ctx = {
+    announce,
+    boxOf: options.boxOf,
+    card: () => (view.card === null ? null : cardAt),
+    closeCard,
+    copied: (id) => (copiedUntil.get(id) ?? 0) > performance.now(),
+    copy,
+    data: current,
+    focusFirst,
+    focusSoon,
+    hide: () => {
+      options.onHide();
+    },
+    instance,
+    keyed: () => keyed || keys.recent(),
+    levelLocked: options.levelLocked,
+    open: () => open,
+    openCard,
+    region,
+    reveal,
+    schedule,
+    setOpen,
+    setView,
+    snap: options.snap,
+    still,
+    swapNext: () => {
+      swap = keys.recent()
+        ? null
+        : snapshotOf(slots.card.firstElementChild, CARD_SWAP);
+    },
+    view: () => view,
+  };
+
+  for (const make of options.slices) {
+    const slice = make(ctx);
+
+    slices.push(slice);
+    byId.set(slice.id, slice);
+  }
+
+  const uncover = (): void => {
+    const card = slots.card.firstElementChild;
+    const panel = slots.panel.firstElementChild;
+
+    if (
+      open === "none" ||
+      cardAt === null ||
+      cardAt.from === "list" ||
+      !(card instanceof HTMLElement) ||
+      !(panel instanceof HTMLElement) ||
+      !overlaps(card.getBoundingClientRect(), panel.getBoundingClientRect())
+    ) {
+      return;
+    }
+
+    setOpen("none");
+  };
+
+  const swapIn = (): void => {
+    const before = swap;
+
+    swap = null;
+
+    playSwap(slots.card.firstElementChild, before, () => {
+      if (view.card !== null && cardHost.classList.contains("docked")) {
+        options.dock(view.card, cardHost);
+      }
+
+      schedule();
+    });
+  };
+
+  const height = createHeight();
+
+  const paint = (): void => {
+    keyed = keys.recent();
+
+    if (view.picked !== null && !view.picked.isConnected) {
+      cardAt = null;
+      setView({ card: null, halo: [], picked: null });
+    }
+
+    const key = keyOf(focused());
+    const findings = current();
+
+    if (view.card !== null && findings.byElement(view.card).length === 0) {
+      closeCard();
+    }
+
+    byId.get("badge")?.paint?.();
+
+    const panel = open === "none" ? undefined : byId.get(open);
+    const changed = panel?.paint?.() ?? region("panel", "", () => []);
+
+    height.resize(slots.panel.firstElementChild, changed, keyed);
+    byId.get("card")?.paint?.();
+
+    if (view.card === null) {
+      region("card", "", () => []);
+    }
+
+    uncover();
+    swapIn();
+    byId.get("chips")?.paint?.();
+    force = false;
+    keyed = false;
+    keys.clear();
+
+    if (pendingFocus !== null) {
+      const run = pendingFocus;
+
+      pendingFocus = null;
+      run();
+    } else if (key !== null && keyOf(focused()) !== key) {
+      focusKey(key);
+    }
+  };
+
+  later.paint = paint;
+
+  const run = (node: HTMLElement, event: Event): void => {
+    const act = node.dataset.act ?? "";
+    const at = act.indexOf(":");
+
+    byId.get(act.slice(0, at))?.actions?.[act.slice(at + 1)]?.(node, event);
+  };
+
+  const fromCard = (event: Event): boolean =>
+    !event.isTrusted ||
+    (event.currentTarget === layer &&
+      event.target instanceof Node &&
+      cardHost.contains(event.target));
+
+  const onClick = (event: MouseEvent): void => {
+    const node = fromCard(event) ? null : actOf(event.target);
+
+    if (!node) {
+      return;
+    }
+
+    if (event.detail === 0) {
+      keys.stamp();
+    } else {
+      keys.clear();
+    }
+
+    run(node, event);
+  };
+
+  const onMenu = (event: MouseEvent): void => {
+    const node = fromCard(event) ? null : actOf(event.target);
+
+    if (node && byId.get(ownerOf(node))?.menu?.(event, node) === true) {
+      event.preventDefault();
+    }
+  };
+
+  const onPress = (event: PointerEvent): void => {
+    keys.clear();
+
+    if (!fromCard(event)) {
+      press(event, PRESSABLE);
+    }
+  };
+
+  const onOver = (event: PointerEvent): void => {
+    if (fromCard(event) || !(event.target instanceof Element)) {
+      return;
+    }
+
+    const tipped = event.target.closest<HTMLElement>(".k-tipped");
+
+    if (tipped) {
+      placeTip(tipped);
+    }
+
+    const node = actOf(event.target);
+
+    if (node && !node.contains(actOf(event.relatedTarget))) {
+      byId.get(ownerOf(node))?.hover?.(node);
+    }
+  };
+
+  const onOut = (event: PointerEvent): void => {
+    const node = fromCard(event) ? null : actOf(event.target);
+    const to = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+
+    if (node && !node.contains(to)) {
+      byId.get(ownerOf(node))?.hover?.(null);
+    }
+  };
+
+  const onFocus = (event: FocusEvent): void => {
+    const node = fromCard(event) ? null : actOf(event.target);
+
+    if (node) {
+      byId.get(ownerOf(node))?.focus?.(node);
+    }
+  };
+
+  const onEscape = (): boolean => {
+    if (closeCard()) {
+      return true;
+    }
+
+    if (open === "none") {
+      return false;
+    }
+
+    setOpen("none");
+
+    return true;
+  };
+
+  const intoCard = (back: boolean, now: Element | null): boolean => {
+    if (view.card === null || cardReturn === null) {
+      return false;
+    }
+
+    if (!back && keyOf(now) === cardReturn) {
+      return focusFirstIn(slots.card);
+    }
+
+    const first = slots.card.querySelector(FOCUSABLE);
+
+    return back && first !== null && first === now && focusKey(cardReturn);
+  };
+
+  const onKey = (event: KeyboardEvent): void => {
+    if (fromCard(event)) {
+      return;
+    }
+
+    if (actionKey(event)) {
+      keys.stamp();
+    }
+
+    const now = focused();
+    const node = now instanceof HTMLElement ? now : null;
+    let handled =
+      node !== null && byId.get(ownerOf(node))?.key?.(event, node) === true;
+
+    if (!handled && event.key === "Escape") {
+      handled = onEscape();
+    } else if (!handled && event.key === "Tab") {
+      handled = intoCard(event.shiftKey, now);
+    } else if (
+      !handled &&
+      (event.key === "ArrowDown" || event.key === "ArrowUp")
+    ) {
+      handled = moveFocus(now, SCOPE, event.key === "ArrowDown" ? 1 : -1);
+    }
+
+    if (handled) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
+  const inside = (event: Event): boolean => {
+    const path = event.composedPath();
+
+    return path.includes(layer) || path.includes(cardHost);
+  };
+
+  const onDocKey = (event: KeyboardEvent): void => {
+    if (!event.isTrusted || event.key !== "Escape" || inside(event)) {
+      return;
+    }
+
+    if (actionKey(event)) {
+      keys.stamp();
+    }
+
+    if (onEscape()) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+
+  const onDocDown = (event: PointerEvent): void => {
+    if (!event.isTrusted) {
+      return;
+    }
+
+    keys.clear();
+
+    if (!inside(event)) {
+      setOpen("none");
+    }
+  };
+
+  const onResize = (): void => {
+    force = true;
+    schedule();
+  };
+
+  for (const node of roots) {
+    node.addEventListener("pointerdown", onPress);
+    node.addEventListener("click", onClick);
+    node.addEventListener("contextmenu", onMenu);
+    node.addEventListener("pointerover", onOver);
+    node.addEventListener("pointerout", onOut);
+    node.addEventListener("focusin", onFocus);
+    node.addEventListener("keydown", onKey);
+  }
+
+  DOC.addEventListener(document, "keydown", onDocKey, true);
+  DOC.addEventListener(document, "pointerdown", onDocDown, true);
+  addEventListener("resize", onResize, { passive: true });
+
+  const destroy = (): void => {
+    destroyed = true;
+    cancelAnimationFrame(frame);
+
+    for (const timer of copyTimers.values()) {
+      clearTimeout(timer);
+    }
+
+    for (const slice of slices) {
+      slice.destroy?.();
+    }
+
+    options.dock(null, null);
+    cardHost.remove();
+    removeEventListener("resize", onResize);
+    DOC.removeEventListener(document, "keydown", onDocKey, true);
+    DOC.removeEventListener(document, "pointerdown", onDocDown, true);
+    data = null;
+    layer.remove();
+  };
+
+  paint();
+
+  const render = (): void => {
+    stale = true;
+    schedule();
+  };
+
+  const reflow = (): void => {
+    if (view.card !== null && slots.card.firstElementChild !== null) {
+      showCard(view.card);
+    }
+
+    render();
+  };
+
+  return { closeCard, destroy, openCard, reflow, render };
+};
+
+export type { Shell, ShellOptions };
+export { createShell };

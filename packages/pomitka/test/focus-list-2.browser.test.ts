@@ -92,24 +92,24 @@ describe("settings checks", () => {
     await click(need(shadow, "main:improve"));
 
     expect(switchesOf(shadow)).toStrictEqual([
-      "improve-media:true",
-      "improve-touch:true",
-      "improve-input:true",
-      "improve-motion:true",
-      "improve-links:true",
-      "improve-pointer:true",
-      "improve-modes:true",
-      "improve-layout:true",
+      "media:true",
+      "touch:true",
+      "input:true",
+      "motion:true",
+      "links:true",
+      "pointer:true",
+      "modes:true",
+      "layout:true",
     ]);
 
-    await click(need(shadow, "rule:improve-media"));
+    await click(need(shadow, "rule:media"));
     await click(need(shadow, "back"));
 
     expect([
       trailOf(shadow, "main:improve"),
       trailOf(shadow, "main:wcag"),
       [...(views.at(-1)?.off ?? [])],
-    ]).toStrictEqual(["7 of 8", "7 of 7", ["improve-media"]]);
+    ]).toStrictEqual(["7 of 8", "7 of 7", ["media"]]);
 
     await click(need(shadow, "bar:list"));
 
@@ -127,7 +127,7 @@ describe("settings checks", () => {
 
     expect(focusedKey(shadow)).toBe("back");
 
-    await press(byKey(shadow, "rule:improve-touch"), "{ArrowLeft}");
+    await press(byKey(shadow, "rule:touch"), "{ArrowLeft}");
 
     expect(focusedKey(shadow)).toBe("main:improve");
   });

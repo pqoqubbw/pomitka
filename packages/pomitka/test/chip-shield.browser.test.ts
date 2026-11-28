@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { attachOverlay, createPomitka } from "../src";
 import { name } from "../src/rules/name";
+import { SEL } from "./ui-kit";
 
 const PAGE = `
 <style>#under:hover { background: rgb(255, 0, 0) }</style>
@@ -48,7 +49,7 @@ const mount = async (): Promise<{ host: Element; root: ShadowRoot }> => {
     throw new Error("ui did not mount");
   }
 
-  await until(() => root.querySelector(".count") !== null);
+  await until(() => root.querySelector(SEL.badge) !== null);
   await frames();
 
   return { host, root };
@@ -58,7 +59,7 @@ const cardOpen = (): boolean =>
   [...document.querySelectorAll("*")].some(
     (el) =>
       el.tagName.startsWith("POMITKA") &&
-      el.shadowRoot?.querySelector(".card") !== null &&
+      el.shadowRoot?.querySelector(SEL.card) !== null &&
       el.shadowRoot !== null
   );
 

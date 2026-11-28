@@ -6,6 +6,7 @@ import type { Instance } from "../src";
 import { name } from "../src/rules/name";
 import { role } from "../src/rules/role";
 import { videoInline } from "../src/rules/video-inline";
+import { SEL } from "./ui-kit";
 
 type Theme = "light" | "dark";
 
@@ -234,12 +235,12 @@ const mount = async (theme: Theme, markup = PAGE): Promise<void> => {
 
 const STEPS: readonly (readonly [string, readonly string[]])[] = [
   ["bar", []],
-  ["list", [".count"]],
+  ["list", [SEL.badge]],
   ["home", ['[data-act="home"]']],
   ["improve", ['[data-bucket="improve"]']],
   ["card", [".rows .place"]],
   ["hover ignore", []],
-  ["settings", ["{Escape}", ".gear"]],
+  ["settings", ["{Escape}", SEL.settingsOpener]],
   ["checks", ['[data-page="wcag"]']],
 ];
 
@@ -317,9 +318,10 @@ describe("pomitka's own UI", () => {
     await userEvent.keyboard("{Enter}");
     await motion();
 
-    const card = query(".card").getBoundingClientRect();
+    const card = query(SEL.card).getBoundingClientRect();
     const open = hostsOf().some(
-      (host) => host.shadowRoot?.querySelector(".list:not(.leaving)") !== null
+      (host) =>
+        host.shadowRoot?.querySelector(`${SEL.list}:not(.leaving)`) !== null
     );
 
     await userEvent.keyboard("{Escape}");

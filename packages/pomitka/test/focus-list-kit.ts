@@ -8,9 +8,9 @@ import { name } from "../src/rules/name";
 import { role } from "../src/rules/role";
 import { videoInline } from "../src/rules/video-inline";
 import type { Rule } from "../src/types";
-import type { RuleGroup } from "../src/ui/category";
+import type { GroupId } from "../src/ui/groups";
 import { createPanel } from "../src/ui/panel";
-import type { View } from "../src/ui/panel";
+import type { View } from "../src/ui/shell/types";
 import { cssText } from "../src/ui/styles";
 
 type Mounted = {
@@ -23,7 +23,7 @@ type Mounted = {
 type MountOptions = {
   rules?: readonly Rule[];
   levelLocked?: boolean;
-  off?: ReadonlySet<RuleGroup>;
+  off?: ReadonlySet<GroupId>;
 };
 
 const RULES: readonly Rule[] = [name, role, videoInline];
@@ -86,7 +86,8 @@ const mount = async (
     snap: (value) => value,
     view: {
       card: null,
-      hovered: [],
+      corner: "bottom-right",
+      halo: [],
       off: options.off ?? new Set(),
       picked: null,
       rings: true,

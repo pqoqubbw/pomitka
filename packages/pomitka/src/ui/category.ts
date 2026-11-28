@@ -1,20 +1,9 @@
-import { IMPROVE_FAMILY_LIST, improveCategoryOf } from "../core/improve";
-import type { ImproveFamily } from "../core/improve";
 import type { Issue, Rule } from "../types";
 import { isFine } from "./answered";
-import { WCAG_GROUPS, groupIdOf, wcagIdOf } from "./groups";
-import type { GroupId, WcagGroup } from "./groups";
+import { groupIdOf } from "./groups";
+import type { GroupId } from "./groups";
 
-type Kind = GroupId;
-
-type RuleGroup = WcagGroup | ImproveFamily;
-
-type Chip = { icon: Kind | "ignored"; text: string; tier: Issue["tier"] };
-
-const RULE_GROUPS: readonly RuleGroup[] = [
-  ...WCAG_GROUPS,
-  ...IMPROVE_FAMILY_LIST,
-];
+type Chip = { icon: GroupId | "ignored"; text: string; tier: Issue["tier"] };
 
 const TIER_RANK: Record<Issue["tier"], number> = {
   certain: 0,
@@ -34,12 +23,6 @@ const UPPER = new Map([
   ["aria", "ARIA"],
   ["id", "ID"],
 ]);
-
-const ruleGroupOf = (rule: Rule | undefined): RuleGroup => {
-  const improve = improveCategoryOf(rule?.meta.family ?? "");
-
-  return improve === null ? wcagIdOf(rule) : `improve-${improve}`;
-};
 
 const wordsOf = (text: string): string =>
   text
@@ -79,13 +62,4 @@ const chipOf = (issue: Issue, rule: Rule | undefined): Chip => {
   return { icon, text: sentence(value ?? label), tier: issue.tier };
 };
 
-export type { RuleGroup, Kind };
-export {
-  RULE_GROUPS,
-  TIER_RANK,
-  byRank,
-  byTier,
-  chipOf,
-  ruleGroupOf,
-  sentence,
-};
+export { TIER_RANK, byRank, byTier, chipOf, sentence };

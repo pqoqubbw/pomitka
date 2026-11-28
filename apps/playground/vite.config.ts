@@ -14,6 +14,7 @@ const config = defineConfig({
         find: /^pomitka\/react$/u,
         replacement: source("adapters/react/index.tsx"),
       },
+      { find: /^pomitka\/core$/u, replacement: source("embed.ts") },
       { find: /^pomitka$/u, replacement: source("index.ts") },
     ],
   },

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { attachOverlay, createPomitka } from "../src";
 import { name } from "../src/rules/name";
+import { SEL } from "./ui-kit";
 
 const HOSTILE = `
 :root { --text: red; --n12: red; --surface: red; --c9: lime }
@@ -81,9 +82,9 @@ describe("style isolation", () => {
     const host = document.querySelector("pomitka-root");
     const root = host?.shadowRoot;
 
-    await until(() => root?.querySelector(".count") !== null);
+    await until(() => root?.querySelector(SEL.badge) !== null);
 
-    const chip = root?.querySelector(".count");
+    const chip = root?.querySelector(SEL.badge);
     const ui = root?.querySelector(".ui");
 
     if (!host || !chip || !ui) {

@@ -300,7 +300,10 @@ const ICON_SPEC: Glyph = {
 
 const ICON_STEPPER: Glyph = {
   box: [0, 0, 12, 12],
-  parts: [[false, 1.333, "M8.5 7.5L6 10L3.5 7.5M8.5 4.5L6 2L3.5 4.5"]],
+  parts: [
+    [false, 1.333, "M8.5 4.5L6 2L3.5 4.5"],
+    [false, 1.333, "M8.5 7.5L6 10L3.5 7.5"],
+  ],
 };
 
 const ICON_STRUCTURE: Glyph = {

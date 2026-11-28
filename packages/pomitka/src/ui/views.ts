@@ -3,10 +3,10 @@ import { evidenceOf, fixOf, valueOf } from "../report/describe";
 import type { Evidence, Fix, Issue, Rule, Target } from "../types";
 import { isFine } from "./answered";
 import { sentence } from "./category";
-import type { Kind, RuleGroup } from "./category";
 import { h } from "./dom";
 import type { Attrs } from "./dom";
 import { GROUP, IMPROVE_GROUPS, WCAG_GROUPS } from "./groups";
+import type { GroupId } from "./groups";
 import { iconOf, markOf, svgOf } from "./icons";
 import type { Icon } from "./icons";
 import type { Theme } from "./palette";
@@ -28,7 +28,7 @@ type MainModel = {
   improve: number;
 };
 
-type CardEntry = { issue: Issue; rule: Rule | undefined; kind: Kind };
+type CardEntry = { issue: Issue; rule: Rule | undefined; kind: GroupId };
 
 type CardModel = {
   entries: readonly CardEntry[];
@@ -50,12 +50,9 @@ const BUCKET_ICONS: Record<Bucket, Icon> = {
   improve: "diamond",
   review: "unsure",
 };
-const GROUP_ROWS: Record<
-  "wcag" | "improve",
-  readonly (readonly [Kind, RuleGroup])[]
-> = {
-  improve: IMPROVE_GROUPS.map((kind) => [kind, `improve-${kind}`] as const),
-  wcag: WCAG_GROUPS.map((kind) => [kind, kind] as const),
+const GROUP_ROWS: Record<"wcag" | "improve", readonly GroupId[]> = {
+  improve: IMPROVE_GROUPS,
+  wcag: WCAG_GROUPS,
 };
 const PAGE_TITLES: Record<"wcag" | "improve", string> = {
   improve: "Improve checks",
@@ -544,15 +541,15 @@ const backView = (title: string): HTMLElement =>
 
 const groupsView = (
   page: "wcag" | "improve",
-  off: ReadonlySet<RuleGroup>
+  off: ReadonlySet<GroupId>
 ): HTMLElement[] => [
   backView(PAGE_TITLES[page]),
-  ...GROUP_ROWS[page].map(([kind, group]) => {
+  ...GROUP_ROWS[page].map((group) => {
     const isOff = off.has(group);
 
     return rowView(
-      kind,
-      GROUP[kind].label,
+      group,
+      GROUP[group].label,
       h(
         "span",
         { class: "trail" },

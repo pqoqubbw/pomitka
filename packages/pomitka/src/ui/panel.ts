@@ -1,6 +1,5 @@
 import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
-import { IMPROVE_FAMILY_LIST } from "../core/improve";
 import { componentChain } from "../core/source";
 import type { Instance } from "../instance";
 import { valueOf } from "../report/describe";
@@ -9,18 +8,11 @@ import type { Issue, Rule } from "../types";
 import { isFine, shownOf } from "./answered";
 import { createBar } from "./bar";
 import type { BarTier } from "./bar";
-import {
-  RULE_GROUPS,
-  byRank,
-  byTier,
-  chipOf,
-  ruleGroupOf,
-  sentence,
-} from "./category";
-import type { Kind, RuleGroup } from "./category";
+import { byRank, byTier, chipOf, sentence } from "./category";
 import { CARD_GAP, EDGE, RING_OFF, cardLeft, cardMax } from "./dock";
 import { h, isPage } from "./dom";
-import { WCAG_GROUPS, groupIdOf } from "./groups";
+import { GROUPS, IMPROVE_GROUPS, WCAG_GROUPS, groupIdOf } from "./groups";
+import type { GroupId } from "./groups";
 import { spriteOf } from "./icons";
 import {
   BAR_STACK,
@@ -29,25 +21,27 @@ import {
   BUSY_HOLD,
   COPIED,
   EASE,
-  ENTER_SCALE,
-  EXIT_SCALE,
-  FADE_OUT,
   FAST,
-  LAYOUT,
   LIST_SHARE,
   PAGE_CHIP_H,
   ROLL_BLUR,
   ROLL_EM,
   ROW,
-  SLOW,
-  heightMs,
 } from "./metrics";
-import { calm, fades, moving } from "./motion";
-import type { Theme } from "./palette";
-import { morphInto, reconcile } from "./reconcile";
+import { calm, fades } from "./motion";
+import { reconcile } from "./reconcile";
 import type { Item, Rows } from "./reconcile";
+import { copyThen } from "./shell/clipboard";
+import { focusKeyIn, focusedIn } from "./shell/focus";
+import { actionKey, createKeys, moveFocus } from "./shell/keys";
+import { drop, freeze, keyOf } from "./shell/presence";
+import { press } from "./shell/press";
+import { createRegions } from "./shell/region";
+import { createHeight, snapped } from "./shell/scrollbox";
+import type { View } from "./shell/types";
 import { playSwap, snapshotOf } from "./swap";
-import type { Snapshot } from "./swap";
+import type { Snapshot, SwapParts } from "./swap";
+import type { Theme } from "./tokens";
 import {
   BUCKETS,
   agentsView,
@@ -70,15 +64,6 @@ import {
   titleOf,
 } from "./views";
 import type { Bucket, CardModel, Command, Page } from "./views";
-
-type View = {
-  theme: Theme;
-  rings: boolean;
-  off: ReadonlySet<RuleGroup>;
-  picked: Element | null;
-  card: Element | null;
-  hovered: readonly Element[];
-};
 
 type PanelOptions = {
   root: HTMLElement;
@@ -112,8 +97,6 @@ type Roll = { from: string; up: boolean; y: number; opacity: number };
 
 type Slot = "bar" | "panel" | "card" | "marks" | "head" | "body" | "foot";
 
-type Pose = { opacity: number; transform: string };
-
 const MAX_COUNT = 999;
 const PLACE_CAP = 200;
 const PAGE_TOP = EDGE + PAGE_CHIP_H + 8;
@@ -121,172 +104,14 @@ const PAGE_CHIPS = 3;
 
 const NOTHING = (): void => undefined;
 
-const KEY_MS = 100;
 const PRESSABLE = ".copy, .count, .gear, .pager .step";
-const RELEASE = ["pointerup", "pointercancel"] as const;
-const ACTION_KEYS = new Set([
-  " ",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "ArrowUp",
-  "End",
-  "Enter",
-  "Escape",
-  "Home",
-  "PageDown",
-  "PageUp",
-]);
-const EXITS: Partial<Record<Slot, "layer" | "card">> = {
-  card: "card",
-  panel: "layer",
+const OLD_SWAP: SwapParts = {
+  copy: "card swap-copy",
+  floor: ".card-body",
+  parts: ":scope > .card-body, :scope > .card-foot",
+  scroll: ":scope > .card-body",
+  skip: ".answer",
 };
-
-const LEAVING = new WeakMap<HTMLElement, Animation | null>();
-
-const drop = (node: HTMLElement): void => {
-  LEAVING.delete(node);
-
-  for (const animation of node.getAnimations()) {
-    animation.cancel();
-  }
-
-  node.remove();
-  node.inert = false;
-  node.classList.remove("leaving");
-};
-
-const poseOf = (node: Element): Pose => {
-  const style = getComputedStyle(node);
-
-  return {
-    opacity: Number(style.opacity || 1),
-    transform: style.transform === "" ? "none" : style.transform,
-  };
-};
-
-const revive = (node: HTMLElement): Pose | null => {
-  if (!LEAVING.has(node)) {
-    return null;
-  }
-
-  const pose = poseOf(node);
-
-  LEAVING.get(node)?.cancel();
-  LEAVING.delete(node);
-
-  for (const animation of node.getAnimations()) {
-    animation.cancel();
-  }
-
-  node.inert = false;
-  node.classList.remove("leaving");
-
-  return pose;
-};
-
-const enter = (node: HTMLElement, from: Pose | null): void => {
-  if (!fades(node)) {
-    return;
-  }
-
-  if (calm()) {
-    node.animate([{ opacity: from?.opacity ?? 0 }, { opacity: 1 }], {
-      duration: FAST,
-      easing: EASE,
-    });
-
-    return;
-  }
-
-  node.animate(
-    [
-      {
-        opacity: from?.opacity ?? 0,
-        transform: from?.transform ?? `scale(${ENTER_SCALE})`,
-      },
-      { opacity: 1, transform: "none" },
-    ],
-    { duration: SLOW, easing: EASE }
-  );
-};
-
-const freeze = (node: Element): void => {
-  for (const animation of node.getAnimations()) {
-    try {
-      animation.commitStyles();
-    } catch {
-      node.removeAttribute("style");
-    }
-
-    animation.cancel();
-  }
-};
-
-const leave = (
-  node: HTMLElement,
-  into: HTMLElement,
-  instant: boolean,
-  gone: () => void
-): void => {
-  if (instant || !fades(node)) {
-    node.remove();
-    gone();
-
-    return;
-  }
-
-  const from = poseOf(node);
-  const still = calm();
-
-  for (const animation of node.getAnimations()) {
-    animation.cancel();
-  }
-
-  node.inert = true;
-  node.classList.add("leaving");
-  LEAVING.set(node, null);
-  into.append(node);
-
-  const fade = node.animate([{ opacity: from.opacity }, { opacity: 0 }], {
-    duration: still ? FAST : BASE,
-    easing: FADE_OUT,
-    fill: "forwards",
-  });
-
-  if (!still) {
-    node.animate(
-      [{ transform: from.transform }, { transform: `scale(${EXIT_SCALE})` }],
-      { duration: BASE, easing: EASE, fill: "forwards" }
-    );
-  }
-
-  LEAVING.set(node, fade);
-
-  fade.addEventListener("finish", () => {
-    if (LEAVING.get(node) === fade) {
-      drop(node);
-      gone();
-    }
-  });
-};
-
-const reviveAll = (nodes: readonly HTMLElement[]): Map<HTMLElement, Pose> => {
-  const revived = new Map<HTMLElement, Pose>();
-
-  for (const node of nodes) {
-    const pose = revive(node);
-
-    if (pose !== null) {
-      revived.set(node, pose);
-    }
-  }
-
-  return revived;
-};
-
-const actionKey = (event: KeyboardEvent): boolean =>
-  !event.repeat && ACTION_KEYS.has(event.key);
 
 const RING_VARS: Record<Theme, Record<Issue["tier"], string>> = {
   dark: {
@@ -306,24 +131,6 @@ const shellQuote = (text: string): string =>
 
 const countText = (count: number): string =>
   count > MAX_COUNT ? `${MAX_COUNT}+` : String(count);
-
-const writeClipboard = async (text: string): Promise<boolean> => {
-  try {
-    await navigator.clipboard.writeText(text);
-
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const copyThen = (text: string, onDone: () => void): void => {
-  void (async () => {
-    if (await writeClipboard(text)) {
-      onDone();
-    }
-  })();
-};
 
 const bucketOf = (issue: Issue): Bucket =>
   isFine(issue) ? "ignored" : issue.tier;
@@ -368,27 +175,12 @@ const sameView = (a: View, b: View): boolean =>
   a.off === b.off &&
   a.picked === b.picked &&
   a.card === b.card &&
-  a.hovered.length === b.hovered.length &&
-  a.hovered.every((el, index) => el === b.hovered[index]);
+  a.corner === b.corner &&
+  a.halo.length === b.halo.length &&
+  a.halo.every((el, index) => el === b.halo[index]);
 
 const actOf = (target: EventTarget | null): HTMLElement | null =>
   target instanceof Element ? target.closest<HTMLElement>("[data-act]") : null;
-
-const keyOf = (node: Element | null): string | null =>
-  node instanceof HTMLElement ? (node.dataset.key ?? null) : null;
-
-const twinOf = (
-  away: HTMLElement,
-  first: HTMLElement | undefined
-): HTMLElement | undefined =>
-  first === undefined || keyOf(first) === null
-    ? undefined
-    : [...away.children].find(
-        (node): node is HTMLElement =>
-          node instanceof HTMLElement &&
-          node !== first &&
-          keyOf(node) === keyOf(first)
-      );
 
 const isExpanded = (node: HTMLElement, state: string): boolean =>
   node.dataset.act === "problem" &&
@@ -422,14 +214,11 @@ const createPanel = (options: PanelOptions): Panel => {
   let busyAt: number | null = null;
   let busyTimer = 0;
   let pendingFocus: (() => void) | null = null;
-  let keyAt = Number.NEGATIVE_INFINITY;
+  const keys = createKeys();
   let keyed = false;
   let lineTop = 0;
   let jumped = false;
   let version = 0;
-  let sizing: Animation | null = null;
-  let sized: HTMLElement | null = null;
-  let panelHeight = 0;
   let destroyed = false;
   let stale = true;
   let visible: Issue[] = [];
@@ -446,10 +235,9 @@ const createPanel = (options: PanelOptions): Panel => {
   let problems = new Map<string, Problem>();
   let ids = new WeakMap<Element, number>();
   let nextId = 0;
-  const sigs = new Map<Slot, string>();
+  let rowsMode = false;
   const rows: Rows = new Map();
-  const kinds = new Map<string, Kind>();
-  const groups = new Map<string, RuleGroup>();
+  const kinds = new Map<string, GroupId>();
   const later = { paint: NOTHING };
 
   const layer = h("div", { class: "ui", "data-theme": view.theme });
@@ -494,39 +282,12 @@ const createPanel = (options: PanelOptions): Panel => {
   root.append(layer);
   slots.bar.append(bar.node);
 
-  const focused = (): Element | null => {
-    for (const node of [cardHost, root]) {
-      const top = node.getRootNode();
-      const active = top instanceof ShadowRoot ? top.activeElement : null;
+  const focused = (): Element | null => focusedIn([cardHost, root]);
 
-      if (active && (node === root || cardHost.contains(active))) {
-        return active;
-      }
-    }
+  const viaKeys = (): boolean => keys.recent();
 
-    return null;
-  };
-
-  const viaKeys = (): boolean => performance.now() - keyAt < KEY_MS;
-
-  const focusKey = (key: string | null): boolean => {
-    if (key === null) {
-      return false;
-    }
-
-    for (const node of [
-      ...layer.querySelectorAll<HTMLElement>("[data-key]"),
-      ...cardHost.querySelectorAll<HTMLElement>("[data-key]"),
-    ]) {
-      if (node.dataset.key === key) {
-        node.focus({ preventScroll: true });
-
-        return true;
-      }
-    }
-
-    return false;
-  };
+  const focusKey = (key: string | null): boolean =>
+    focusKeyIn([layer, cardHost], key);
 
   const still = (): void => {
     layer.classList.add("still");
@@ -636,23 +397,12 @@ const createPanel = (options: PanelOptions): Panel => {
     schedule();
   };
 
-  const kindFor = (id: string): Kind => {
+  const kindFor = (id: string): GroupId => {
     let known = kinds.get(id);
 
     if (known === undefined) {
       known = groupIdOf(instance.ruleOf(id));
       kinds.set(id, known);
-    }
-
-    return known;
-  };
-
-  const groupFor = (issue: Issue): RuleGroup => {
-    let known = groups.get(issue.rule);
-
-    if (known === undefined) {
-      known = ruleGroupOf(instance.ruleOf(issue.rule));
-      groups.set(issue.rule, known);
     }
 
     return known;
@@ -691,64 +441,20 @@ const createPanel = (options: PanelOptions): Panel => {
     return id;
   };
 
-  const arrive = (
-    node: HTMLElement | undefined,
-    revived: ReadonlyMap<HTMLElement, Pose>
-  ): void => {
-    if (node === list) {
-      aim();
-    }
-
-    if (node && !keyed) {
-      enter(node, revived.get(node) ?? null);
-    }
-  };
-
-  const region = (
-    slot: Slot,
-    sig: string,
-    build: () => readonly (HTMLElement | null)[]
-  ): boolean => {
-    if (!force && sigs.get(slot) === sig) {
-      return false;
-    }
-
-    sigs.set(slot, sig);
-
-    const next = build().filter((node): node is HTMLElement => node !== null);
-
-    const into = EXITS[slot];
-    const old = slots[slot].firstElementChild;
-    const [first] = next;
-    const away = into === "card" ? cardExits : exits;
-    const fresh = into !== undefined && !(old instanceof HTMLElement);
-    const twin = fresh ? twinOf(away, first) : undefined;
-    const revived = reviveAll(twin ? [...next, twin] : next);
-
-    if (twin) {
-      slots[slot].append(twin);
-    }
-
-    if (
-      into !== undefined &&
-      old instanceof HTMLElement &&
-      keyOf(old) !== keyOf(first ?? null)
-    ) {
-      if (first) {
-        old.remove();
-      } else {
-        leave(old, away, keyed, into === "card" ? dropCard : NOTHING);
+  const { forget, region } = createRegions<Slot>({
+    arrive: (_slot, node) => {
+      if (node === list) {
+        aim();
       }
-    }
-
-    morphInto(slots[slot], next);
-
-    if (fresh) {
-      arrive(twin ?? first, revived);
-    }
-
-    return true;
-  };
+    },
+    exits: {
+      card: { gone: dropCard, into: cardExits },
+      panel: { into: exits },
+    },
+    force: () => force,
+    keyed: () => keyed,
+    slots,
+  });
 
   const problemsOf = (shown: readonly Issue[], at: ListPage): Problem[] => {
     const byRule = new Map<string, Problem>();
@@ -825,27 +531,6 @@ const createPanel = (options: PanelOptions): Panel => {
     }
   };
 
-  const snapped = (spare: number): number => {
-    const { body } = slots;
-    let best = 0;
-
-    for (const child of body.children) {
-      if (!(child instanceof HTMLElement) || child.offsetHeight < ROW / 2) {
-        continue;
-      }
-
-      const cut = child.offsetTop - body.offsetTop + child.offsetHeight / 2;
-
-      if (cut > spare) {
-        break;
-      }
-
-      best = cut;
-    }
-
-    return best > 0 ? best : spare;
-  };
-
   const fitRows = (): void => {
     const cap = Math.min(
       Math.round(innerHeight * LIST_SHARE),
@@ -859,7 +544,9 @@ const createPanel = (options: PanelOptions): Panel => {
     snapNext = false;
 
     scroller.style.maxHeight =
-      slots.body.offsetHeight <= spare ? "" : `${snapped(spare)}px`;
+      slots.body.offsetHeight <= spare
+        ? ""
+        : `${snapped(slots.body, spare, ROW)}px`;
   };
 
   const syncLines = (fade = false): void => {
@@ -965,8 +652,9 @@ const createPanel = (options: PanelOptions): Panel => {
 
     if (at === "empty" && !first) {
       rows.clear();
+      rowsMode = false;
 
-      const allOff = view.off.size === RULE_GROUPS.length;
+      const allOff = view.off.size === GROUPS.length;
 
       moved =
         region("body", `empty|${allOff}|${stats.checked}`, () => [
@@ -975,8 +663,9 @@ const createPanel = (options: PanelOptions): Panel => {
             : emptyView("Nothing to fix", checkedText(stats.checked)),
         ]) || moved;
     } else {
-      if (sigs.get("body") !== "rows") {
-        sigs.set("body", "rows");
+      if (!rowsMode) {
+        rowsMode = true;
+        forget("body");
         slots.body.replaceChildren();
         rows.clear();
       }
@@ -1014,11 +703,11 @@ const createPanel = (options: PanelOptions): Panel => {
     return moved;
   };
 
-  const onCount = (groupsOf: readonly RuleGroup[]): number =>
+  const onCount = (groupsOf: readonly GroupId[]): number =>
     groupsOf.filter((group) => !view.off.has(group)).length;
 
   const mainModel = () => ({
-    improve: onCount(IMPROVE_FAMILY_LIST),
+    improve: onCount(IMPROVE_GROUPS),
     level: instance.level(),
     locked: options.levelLocked,
     rings: view.rings,
@@ -1350,60 +1039,10 @@ const createPanel = (options: PanelOptions): Panel => {
     );
   };
 
-  const resize = (changed: boolean): void => {
-    const now = slots.panel.firstElementChild;
-
-    if (!(now instanceof HTMLElement)) {
-      sized = null;
-      panelHeight = 0;
-
-      return;
-    }
-
-    if (!changed && sized === now) {
-      return;
-    }
-
-    const live = sizing?.playState === "running";
-    const before = live ? now.offsetHeight : panelHeight;
-
-    sizing?.cancel();
-    sizing = null;
-    delete now.dataset.sizing;
-
-    const after = now.offsetHeight;
-
-    panelHeight = after;
-
-    if (
-      sized !== now ||
-      Math.abs(after - before) < 1 ||
-      keyed ||
-      !moving(now)
-    ) {
-      sized = now;
-
-      return;
-    }
-
-    const motion = now.animate(
-      [{ height: `${before}px` }, { height: `${after}px` }],
-      { duration: heightMs(after - before), easing: LAYOUT }
-    );
-
-    const settle = (): void => {
-      if (sizing === motion) {
-        now.dataset.fade = "";
-        delete now.dataset.sizing;
-        syncLines(true);
-      }
-    };
-
-    sizing = motion;
-    now.dataset.sizing = "true";
-    motion.addEventListener("finish", settle);
-    motion.addEventListener("cancel", settle);
-  };
+  const height = createHeight((node) => {
+    node.dataset.fade = "";
+    syncLines(true);
+  });
 
   const recount = (): void => {
     sizes = sizesOf(visible);
@@ -1418,7 +1057,7 @@ const createPanel = (options: PanelOptions): Panel => {
     keyed = viaKeys();
 
     if (view.picked !== null && !view.picked.isConnected) {
-      setView({ card: null, hovered: [], picked: null });
+      setView({ card: null, halo: [], picked: null });
     }
 
     const key = keyOf(focused());
@@ -1428,7 +1067,7 @@ const createPanel = (options: PanelOptions): Panel => {
 
       visible = instance
         .issues()
-        .filter((issue) => !view.off.has(groupFor(issue)))
+        .filter((issue) => !view.off.has(kindFor(issue.rule)))
         .map(shownOf);
 
       recount();
@@ -1436,7 +1075,7 @@ const createPanel = (options: PanelOptions): Panel => {
       version += 1;
     }
 
-    const allOff = view.off.size === RULE_GROUPS.length;
+    const allOff = view.off.size === GROUPS.length;
     const tier = barTier(allOff, sizes);
     const label = allOff
       ? "pomitka is off, every rule is hidden"
@@ -1461,7 +1100,7 @@ const createPanel = (options: PanelOptions): Panel => {
       region("panel", "", () => []);
     }
 
-    resize(changed);
+    height.resize(slots.panel.firstElementChild, changed, keyed);
     syncLines(!jumped && scroller.scrollTop !== lineTop);
     jumped = false;
     playRoll();
@@ -1471,7 +1110,7 @@ const createPanel = (options: PanelOptions): Panel => {
     paintMarks();
     force = false;
     keyed = false;
-    keyAt = Number.NEGATIVE_INFINITY;
+    keys.clear();
 
     if (pendingFocus !== null) {
       pendingFocus();
@@ -1529,7 +1168,7 @@ const createPanel = (options: PanelOptions): Panel => {
   };
 
   const quiet = (): void => {
-    setView({ hovered: [], picked: view.card });
+    setView({ halo: [], picked: view.card });
   };
 
   const toggle = (next: Open, from: HTMLElement): void => {
@@ -1627,7 +1266,9 @@ const createPanel = (options: PanelOptions): Panel => {
         return;
       }
 
-      swap = viaKeys() ? null : snapshotOf(slots.card.firstElementChild);
+      swap = viaKeys()
+        ? null
+        : snapshotOf(slots.card.firstElementChild, OLD_SWAP);
 
       instance.answer(idOf(issue), value === "fine" ? "fine" : null);
 
@@ -1786,9 +1427,7 @@ const createPanel = (options: PanelOptions): Panel => {
       setView({ rings: !view.rings });
     },
     rule: (node) => {
-      const category = RULE_GROUPS.find(
-        (item) => item === node.dataset.category
-      );
+      const category = GROUPS.find((item) => item === node.dataset.category);
 
       if (category === undefined) {
         return;
@@ -1834,46 +1473,19 @@ const createPanel = (options: PanelOptions): Panel => {
     const node = actOf(event.target);
 
     if (node) {
-      keyAt = event.detail === 0 ? performance.now() : Number.NEGATIVE_INFINITY;
+      if (event.detail === 0) {
+        keys.stamp();
+      } else {
+        keys.clear();
+      }
 
       run(node);
     }
   };
 
   const onPress = (event: PointerEvent): void => {
-    const node =
-      event.target instanceof Element
-        ? event.target.closest<HTMLElement>(PRESSABLE)
-        : null;
-
-    keyAt = Number.NEGATIVE_INFINITY;
-
-    if (
-      node === null ||
-      event.button !== 0 ||
-      !event.isPrimary ||
-      node.dataset.pressed !== undefined ||
-      node.matches(":disabled")
-    ) {
-      return;
-    }
-
-    node.dataset.pressed = "";
-
-    const release = (): void => {
-      delete node.dataset.pressed;
-      node.removeEventListener("pointerleave", release);
-
-      for (const type of RELEASE) {
-        DOC.removeEventListener(document, type, release, true);
-      }
-    };
-
-    node.addEventListener("pointerleave", release);
-
-    for (const type of RELEASE) {
-      DOC.addEventListener(document, type, release, true);
-    }
+    keys.clear();
+    press(event, PRESSABLE);
   };
 
   const onOver = (event: PointerEvent): void => {
@@ -1891,7 +1503,7 @@ const createPanel = (options: PanelOptions): Panel => {
       const problem = problems.get(node.dataset.problem ?? "");
 
       setView({
-        hovered: problem ? problem.issues.map((issue) => issue.el) : [],
+        halo: problem ? problem.issues.map((issue) => issue.el) : [],
       });
     } else if (node.dataset.act === "place") {
       const issue = issueOf(node);
@@ -1919,7 +1531,7 @@ const createPanel = (options: PanelOptions): Panel => {
     }
 
     if (node.dataset.act === "problem") {
-      setView({ hovered: [] });
+      setView({ halo: [] });
     } else if (node.dataset.act === "place" && view.card === null) {
       setView({ picked: null });
     }
@@ -1970,7 +1582,7 @@ const createPanel = (options: PanelOptions): Panel => {
     }
 
     if (actionKey(event)) {
-      keyAt = performance.now();
+      keys.stamp();
     }
 
     if (onEscape()) {
@@ -1984,7 +1596,7 @@ const createPanel = (options: PanelOptions): Panel => {
       return;
     }
 
-    keyAt = Number.NEGATIVE_INFINITY;
+    keys.clear();
 
     if (inside(event)) {
       return;
@@ -1995,21 +1607,6 @@ const createPanel = (options: PanelOptions): Panel => {
       quiet();
       schedule();
     }
-  };
-
-  const moveFocus = (step: number): void => {
-    const now = focused();
-    const scope = now?.closest(".list, .settings, .card");
-
-    if (!scope || !(now instanceof HTMLElement)) {
-      return;
-    }
-
-    const items = [...scope.querySelectorAll<HTMLElement>("button, a")];
-    const next =
-      items[Math.max(0, Math.min(items.length - 1, items.indexOf(now) + step))];
-
-    next?.focus();
   };
 
   const onRight = (node: HTMLElement): boolean => {
@@ -2060,7 +1657,7 @@ const createPanel = (options: PanelOptions): Panel => {
     }
 
     if (actionKey(event)) {
-      keyAt = performance.now();
+      keys.stamp();
     }
 
     const now = focused();
@@ -2069,7 +1666,12 @@ const createPanel = (options: PanelOptions): Panel => {
     if (event.key === "Escape") {
       handled = onEscape();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      moveFocus(event.key === "ArrowDown" ? 1 : -1);
+      moveFocus(
+        focused(),
+        ".list, .settings, .card",
+        event.key === "ArrowDown" ? 1 : -1
+      );
+
       handled = true;
     } else if (now instanceof HTMLElement && event.key === "ArrowRight") {
       handled = onRight(now);
@@ -2152,5 +1754,5 @@ const createPanel = (options: PanelOptions): Panel => {
   return { closeCard, destroy, openCard, reflow, render };
 };
 
-export type { View };
+export type { Panel, PanelOptions };
 export { createPanel };
