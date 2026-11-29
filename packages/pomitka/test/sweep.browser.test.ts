@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { trackHosts } from "../src/live/focus-style";
+import { trackHosts } from "../src/live/hosts";
 import { contrast } from "../src/rules/contrast";
 import { name } from "../src/rules/name";
 import type { Engine } from "../src/watch/engine";

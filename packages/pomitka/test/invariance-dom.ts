@@ -143,11 +143,19 @@ const findings = async (
     [...box.querySelectorAll("*")].map((el, index) => [el, index])
   );
 
+  const images = [...box.querySelectorAll("img")];
+
   if (sheet) {
     document.head.append(sheet);
   }
 
   mount(box, layout);
+
+  await Promise.all(
+    images.map(async (img) => {
+      await img.decode().catch(() => null);
+    })
+  );
 
   const engine = await settle(target);
   const found = engine.issues().flatMap((issue) => {

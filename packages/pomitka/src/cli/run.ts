@@ -61,6 +61,7 @@ const SCROLL_PAUSE_MS = 60;
 const FINAL_SETTLE_MS = 1000;
 const RESIZE_PAUSE_MS = 400;
 const RESIZE_SETTLE_MS = 5000;
+const TABS = 4;
 const VIEWPORT = { height: 800, width: 1280 };
 const NARROW = { height: 256, width: 320 };
 const REFLOW_RULE = "reflow";
@@ -854,6 +855,7 @@ const openSession = async (
   browserContextId?: string
 ): Promise<Session & { id: string }> => {
   const created = await cdp.send("Target.createTarget", {
+    newWindow: true,
     url: "about:blank",
     ...(browserContextId === undefined ? {} : { browserContextId }),
   });
@@ -1153,6 +1155,10 @@ const auditUrl = async (
     const started = performance.now();
     const scanned = await evaluate(session, SCAN, own.contextId);
     const seconds = Math.round((performance.now() - started) / MS_PER_SECOND);
+    const narrow =
+      isRecord(scanned) && isReport(scanned.report)
+        ? await narrowPass(session, own.contextId)
+        : [];
 
     await sleep(Math.max(0, SIGN_IN_DWELL_MS - (performance.now() - loadedAt)));
     await signInCheck(session, url, status);
@@ -1168,7 +1174,6 @@ const auditUrl = async (
       });
     }
 
-    const narrow = await narrowPass(session, own.contextId);
     const hidden =
       probes.length === 0
         ? []
@@ -1247,24 +1252,43 @@ const auditEach = async (
   browserContextId: string | undefined
 ): Promise<Run[]> => {
   const runs: Run[] = [];
+  let next = 0;
 
-  for (const url of urls) {
-    options.phase?.("loading", url);
-
+  const auditOne = async (url: string): Promise<Run> => {
     try {
-      runs.push(await auditUrl(cdp, url, scripts, options, browserContextId));
+      return await auditUrl(cdp, url, scripts, options, browserContextId);
     } catch (error) {
-      runs.push({
+      return {
         complete: false,
         error: failureFor(options.label(url), error),
         report: shellOf(url, options.level, options.scheme),
         seconds: 0,
         url,
-      });
+      };
+    }
+  };
+
+  const work = async (): Promise<void> => {
+    const index = next;
+    const url = urls[index];
+
+    if (url === undefined) {
+      return;
     }
 
+    next += 1;
+    options.phase?.("loading", url);
+    runs[index] = await auditOne(url);
     options.phase?.("done", url);
-  }
+
+    await work();
+  };
+
+  await Promise.all(
+    Array.from({ length: Math.min(TABS, urls.length) }, async () => {
+      await work();
+    })
+  );
 
   return runs;
 };

@@ -1,5 +1,4 @@
 import { chmodSync, rmSync } from "node:fs";
-import { createServer } from "node:http";
 import type { IncomingMessage, Server } from "node:http";
 import { createServer as createNetServer } from "node:net";
 import type { Server as NetServer, Socket } from "node:net";
@@ -251,6 +250,7 @@ const openRelay = (
 
 const startService = async (options: ServiceOptions): Promise<Service> => {
   const { dir, port } = options;
+  const { createServer } = await import("node:http");
 
   ensureDir(dir);
   ensureDir(nodePath.dirname(options.keysPath));

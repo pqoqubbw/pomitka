@@ -1,5 +1,5 @@
 import { explicitRole } from "../core/aria";
-import { describe, isAriaHidden, tagOf } from "../core/dom";
+import { describe, isAriaHidden, tagOf, isContents } from "../core/dom";
 import { attrOf, hasAttrOf, upOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import { code, note } from "../core/sheet";
@@ -30,9 +30,6 @@ const MENU_REASON = "menu is often used as a toolbar of buttons";
 const LIST_CHILDREN = new Set(["li", "script", "template"]);
 
 const LIST_ROLES = new Set(["list", "directory"]);
-
-const isContents = (el: Element): boolean =>
-  getComputedStyle(el).display === "contents";
 
 const isRenderedChild = (el: Element): boolean =>
   el.checkVisibility({ checkVisibilityCSS: true }) || isContents(el);

@@ -109,4 +109,4 @@ const inputType: Rule = {
   value,
 };
 
-export { inputType };
+export { KEYBOARD_MODES, inputType };

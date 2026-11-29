@@ -71,6 +71,60 @@ const untouchedFixtures = (): Plugin => ({
   name: "untouched-fixtures",
 });
 
+const HELD_IMAGE = /^\/__pomitka\/(?<verb>hold|release)\/(?<key>[\w-]+)$/u;
+
+const HELD_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="16"></svg>';
+
+const serveHeld = (response: ServerResponse): void => {
+  response.setHeader("content-type", "image/svg+xml");
+  response.setHeader("cache-control", "no-store");
+  response.end(HELD_SVG);
+};
+
+const heldImages = (): Plugin => {
+  const held = new Map<string, ServerResponse>();
+  const released = new Set<string>();
+
+  return {
+    configureServer: (server) => {
+      server.middlewares.use((request, response, next) => {
+        const { key = "", verb } =
+          HELD_IMAGE.exec(request.url ?? "")?.groups ?? {};
+
+        if (verb === "hold") {
+          if (released.delete(key)) {
+            serveHeld(response);
+          } else {
+            held.set(key, response);
+          }
+
+          return;
+        }
+
+        if (verb !== "release") {
+          next();
+
+          return;
+        }
+
+        const image = held.get(key);
+
+        held.delete(key);
+
+        if (image) {
+          serveHeld(image);
+        } else {
+          released.add(key);
+        }
+
+        response.end();
+      });
+    },
+    name: "held-images",
+  };
+};
+
 const CHROMIUM_ARGS = ["--js-flags=--expose-gc"];
 
 type Step =
@@ -189,6 +243,7 @@ const config = defineConfig({
       },
       {
         ...source(),
+        plugins: [heldImages()],
         test: {
           browser: browserOptions(),
           exclude: [...FOCUS, ...ORACLES, ...BENCH, "**/node_modules/**"],

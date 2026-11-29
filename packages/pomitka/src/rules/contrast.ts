@@ -6,7 +6,7 @@ import {
   parseColor,
   premultiply,
   toCss,
-  toHex,
+  hexOf,
   luminance,
   unpremultiply,
 } from "../core/color";
@@ -18,6 +18,8 @@ import {
   isInvisible,
   styleOf,
   tagOf,
+  probeControl,
+  clipsAll,
 } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
@@ -34,7 +36,7 @@ import { note } from "../core/sheet";
 import { spaceOf, suggestColor } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
 import { capitalize } from "../core/text";
-import { isTrackedHost } from "../live/focus-style";
+import { isTrackedHost } from "../live/hosts";
 import type {
   CardCopy,
   Data,
@@ -193,8 +195,8 @@ const ICON_FONT =
   /material (?:icons|symbols)|font ?awesome|icomoon|glyphicons|ionicons|remixicon|codicon/iu;
 const SHADOW_COLOR =
   /rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\)|lab\([^)]*\)|#[0-9a-f]+/giu;
-const SHADOW_LENGTH = /-?[\d.]+px/gu;
-const SHADOW_SPLIT = /,(?![^(]*\))/u;
+const SHADOW_LENGTH: Readonly<RegExp> = /-?[\d.]+px/gu;
+const SHADOW_SPLIT: Readonly<RegExp> = /,(?![^(]*\))/u;
 
 const LARGE_SIZE = 24;
 const BOLD_SIZE = 18.6;
@@ -391,19 +393,17 @@ const defaultLook = (el: Element): string => {
     return cached;
   }
 
-  const holder = DOC.createElement(document, "pomitka-probe");
-  const control = DOC.createElement(document, el.localName);
+  const look = probeControl(
+    document,
+    el.localName,
+    (control) => {
+      if (type !== "") {
+        control.setAttribute("type", type);
+      }
+    },
+    (control) => lookOf(getComputedStyle(control))
+  );
 
-  if (type !== "") {
-    control.setAttribute("type", type);
-  }
-
-  holder.attachShadow({ mode: "open" }).append(control);
-  DOC.documentElement(document).append(holder);
-
-  const look = lookOf(getComputedStyle(control));
-
-  holder.remove();
   uaLook.set(key, look);
 
   return look;
@@ -1307,13 +1307,10 @@ const labelsDisabled = (el: Element): boolean => {
   return false;
 };
 
-const CLIPPED_AWAY = /^rect\((?:0(?:px)?[ ,]+){3}0(?:px)?\)$|^inset\(50%\)$/u;
-
 const clippedAway = (style: CSSStyleDeclaration): boolean =>
   style.position !== "static" &&
   style.position !== "relative" &&
-  (CLIPPED_AWAY.test(style.getPropertyValue("clip")) ||
-    CLIPPED_AWAY.test(style.clipPath));
+  clipsAll(style);
 
 const isSkipped = (el: Element): boolean => {
   if (SKIP_TEXT.has(el.localName) || closestOf(el, "svg")) {
@@ -2209,12 +2206,6 @@ const headline: (issue: Issue) => string = headlineOf("text contrast");
 const value = (issue: Issue): string =>
   measured(issue) ? `${issue.data?.ratio}:1` : "contrast ?";
 
-const hexOf = (css: string): string => {
-  const parsed = parseColor(css);
-
-  return parsed ? toHex(parsed.rgba) : css;
-};
-
 const fixOf =
   (part: string) =>
   (issue: Issue): Fix => {
@@ -2456,6 +2447,8 @@ const contrast: Rule = {
 
 export {
   MEDIA_REASON,
+  SHADOW_LENGTH,
+  SHADOW_SPLIT,
   THRESHOLDS,
   canvasColor,
   chainOf,

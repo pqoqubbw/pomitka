@@ -1,8 +1,8 @@
 import { parseColor } from "../core/color";
 import { DOC } from "../core/doc";
-import { describe, firstOwnHit, styleOf } from "../core/dom";
+import { describe, firstOwnHit, styleOf, STYLE_OPAQUE } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
-import { leadingNumber } from "../core/number";
+import { pixelsOf } from "../core/number";
 import { code } from "../core/sheet";
 import type {
   CardCopy,
@@ -32,13 +32,6 @@ const SCROLLS = new Set(["auto", "scroll", "overlay"]);
 
 const EXEMPT =
   'dialog, [popover], [role~="dialog"], [role~="alertdialog"], [role~="alert"], [role~="status"], [role~="log"], [role~="tooltip"], [role~="menu"], [role~="listbox"]';
-
-const VISIBLE = {
-  checkOpacity: true,
-  checkVisibilityCSS: true,
-  opacityProperty: true,
-  visibilityProperty: true,
-} as CheckVisibilityOptions;
 
 const fragmentOf = (link: Element, win: Window): string | null => {
   const href = attrOf(link, "href");
@@ -104,7 +97,7 @@ const pinnedCover = (hit: Element, target: Element): Element | null => {
   let opaque = false;
 
   for (let node: Element | null = hit; node; node = parentOf(node)) {
-    if (node.contains(target) || !node.checkVisibility(VISIBLE)) {
+    if (node.contains(target) || !node.checkVisibility(STYLE_OPAQUE)) {
       return null;
     }
 
@@ -118,12 +111,6 @@ const pinnedCover = (hit: Element, target: Element): Element | null => {
   return null;
 };
 
-const pixels = (value: string): number => {
-  const parsed = leadingNumber(value);
-
-  return Number.isFinite(parsed) ? parsed : 0;
-};
-
 const coverOf = (target: Element, ctx: LiveContext): Cover | null => {
   const style = styleOf(target);
 
@@ -135,7 +122,7 @@ const coverOf = (target: Element, ctx: LiveContext): Cover | null => {
   const html = DOC.documentElement(ctx.doc);
   const { top, scrolled } = portOf(target, ctx.doc);
   const content =
-    rect.top + pixels(style.borderTopWidth) + pixels(style.paddingTop);
+    rect.top + pixelsOf(style.borderTopWidth) + pixelsOf(style.paddingTop);
   const y = content + 1;
 
   if (
@@ -196,7 +183,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       return;
     }
 
-    const margin = pixels(styleOf(target).scrollMarginTop);
+    const margin = pixelsOf(styleOf(target).scrollMarginTop);
 
     ctx.report(target, RULE_ID, {
       data: {

@@ -1,6 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { isValidRole, roleTokens } from "../core/aria";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
+import { FALLBACK_REASON, UNSURE_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -15,11 +16,6 @@ import type {
 const RULE_ID = "toolbar-name";
 
 const SELECTOR = '[role~="toolbar" i]';
-
-const FALLBACK_REASON =
-  "the role attribute lists fallback roles, and browsers differ in which one they use";
-
-const UNSURE_REASON = "the name may come from shadow dom or generated content";
 
 const isToolbar = (el: Element, ctx: RuleContext): boolean =>
   roleTokens(el).find(isValidRole) === "toolbar" &&

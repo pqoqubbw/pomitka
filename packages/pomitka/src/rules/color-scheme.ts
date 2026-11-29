@@ -1,12 +1,4 @@
-import {
-  luminance,
-  over,
-  parseColor,
-  premultiply,
-  toHex,
-  unpremultiply,
-  WHITE,
-} from "../core/color";
+import { luminance, parseColor, toHex, WHITE, blend } from "../core/color";
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { styleOf } from "../core/dom";
@@ -81,7 +73,7 @@ const check = (root: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const canvas = unpremultiply(over(premultiply(fill), premultiply(WHITE)));
+  const canvas = blend(fill, WHITE);
 
   if (luminance(canvas) >= DARK_LUMINANCE) {
     return null;

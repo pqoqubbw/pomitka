@@ -138,4 +138,4 @@ const focusNavigation: Rule = {
   watch,
 };
 
-export { focusNavigation };
+export { focusNavigation, kindOf };

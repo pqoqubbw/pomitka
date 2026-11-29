@@ -40,6 +40,8 @@ type Shown = {
 
 type Failure = { kinds: Set<Kind>; certain: boolean; content: string };
 
+type Tips = { at: number; tips: Element[] };
+
 const RULE_ID = "hover-content";
 
 const ARM_MS = 1500;
@@ -212,7 +214,11 @@ const appeared = (record: MutationRecord): boolean => {
   return false;
 };
 
-const describedBy = (trigger: Element, ctx: LiveContext): Element[] => {
+const describedBy = (
+  trigger: Element,
+  ctx: LiveContext,
+  tipsIn: (parent: Element) => Element[]
+): Element[] => {
   const found: Element[] = [];
 
   const chain = [
@@ -237,7 +243,7 @@ const describedBy = (trigger: Element, ctx: LiveContext): Element[] => {
   const parent = parentOf(trigger);
 
   if (parent) {
-    found.push(...parent.querySelectorAll(TOOLTIP));
+    found.push(...tipsIn(parent));
   }
 
   return found;
@@ -299,6 +305,8 @@ const watch = (ctx: LiveContext): (() => void) => {
   let observing = false;
   let tickTimer = 0;
   let idleTimer = 0;
+  let tipsAt = 0;
+  const tipCache = new WeakMap<Element, Tips>();
 
   const chasing = new Set<Shown>();
 
@@ -526,6 +534,32 @@ const watch = (ctx: LiveContext): (() => void) => {
     })
   );
 
+  const tipObserver = new MutationObserver(
+    ctx.guard((): void => {
+      tipsAt += 1;
+    })
+  );
+
+  const tipsIn = (parent: Element): Element[] => {
+    if (tipObserver.takeRecords().length > 0) {
+      tipsAt += 1;
+    }
+
+    const cached = tipCache.get(parent);
+
+    if (cached?.at === tipsAt) {
+      return cached.tips;
+    }
+
+    const tips = [...parent.querySelectorAll(TOOLTIP)];
+
+    if (observing && DOC.documentElement(ctx.doc).contains(parent)) {
+      tipCache.set(parent, { at: tipsAt, tips });
+    }
+
+    return tips;
+  };
+
   const idle = ctx.guard((): void => {
     idleTimer = 0;
 
@@ -539,6 +573,8 @@ const watch = (ctx: LiveContext): (() => void) => {
     pending.clear();
     observing = false;
     observer.disconnect();
+    tipObserver.disconnect();
+    tipsAt += 1;
   });
 
   const connect = (): void => {
@@ -555,6 +591,13 @@ const watch = (ctx: LiveContext): (() => void) => {
           "aria-hidden",
         ],
         attributeOldValue: true,
+        attributes: true,
+        childList: true,
+        subtree: true,
+      });
+
+      tipObserver.observe(ctx.doc, {
+        attributeFilter: ["role"],
         attributes: true,
         childList: true,
         subtree: true,
@@ -579,7 +622,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     armed = { at: performance.now(), trigger, via };
     connect();
 
-    for (const related of describedBy(trigger, ctx)) {
+    for (const related of describedBy(trigger, ctx, tipsIn)) {
       if (!isShowing(related)) {
         seenHidden.add(related);
         pending.add(related);
@@ -797,6 +840,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     ctx.win.removeEventListener("scroll", interrupt, capture);
     focus.stop();
     observer.disconnect();
+    tipObserver.disconnect();
     ctx.win.clearTimeout(tickTimer);
     ctx.win.clearTimeout(idleTimer);
     shown.clear();

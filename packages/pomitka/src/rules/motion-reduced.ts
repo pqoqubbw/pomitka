@@ -4,6 +4,7 @@ import {
   documentIndexOf,
   matchingIn,
   viewOf,
+  ROTATE_ONLY,
 } from "../core/css-index";
 import type { CssEntry, CssIndex, Keyframes } from "../core/css-index";
 import { styleOf } from "../core/dom";
@@ -48,8 +49,6 @@ const MOVING = new Set([
 ]);
 
 const MOVING_PREFIXES = ["inset-", "offset-"];
-
-const ROTATE_ONLY = /^(?:none|rotate[xyz]?\([^)]*\)|\s)*$/iu;
 
 const STILL = new Set(["", "0", "0%", "0px", "initial", "none", "unset"]);
 

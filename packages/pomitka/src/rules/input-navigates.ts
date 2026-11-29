@@ -12,6 +12,7 @@ import type {
   LiveContext,
   Rule,
 } from "../types";
+import { kindOf } from "./focus-navigation";
 
 type Pending = { el: Element; at: number };
 
@@ -91,12 +92,6 @@ const watch = (ctx: LiveContext): (() => void) => {
       DOC.removeEventListener(ctx.doc, type, onAction, true);
     }
   };
-};
-
-const kindOf = (issue: Issue): Leave => {
-  const kind = issue.data?.kind;
-
-  return kind === "form" || kind === "window" ? kind : "page";
 };
 
 const DONE: Record<Leave, string> = {

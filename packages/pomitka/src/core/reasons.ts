@@ -8,10 +8,17 @@ const SCHEME_REASON = "the page background depends on the color scheme";
 
 const OVERLAP_REASON = "another element overlaps it";
 
+const FALLBACK_REASON =
+  "the role attribute lists fallback roles, and browsers differ in which one they use";
+
+const UNSURE_REASON = "the name may come from shadow dom or generated content";
+
 export {
+  FALLBACK_REASON,
   OFFSCREEN_REASON,
   OVERLAP_REASON,
   ROUNDING_REASON,
   SCHEME_REASON,
+  UNSURE_REASON,
   WIDE_REASON,
 };

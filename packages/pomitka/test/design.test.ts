@@ -6,10 +6,11 @@ import { gamutMap, hexOf } from "../../../scripts/tokens.ts";
 import { IMPROVE_CATEGORIES } from "../src/core/improve";
 import { RULES } from "../src/rules";
 import { GROUP, GROUPS, IMPROVE_GROUPS, groupIdOf } from "../src/ui/groups";
-import { COLORS } from "../src/ui/token-data";
-import { colorOf, tokenCss } from "../src/ui/tokens";
+import type { Role } from "../src/ui/token-data";
+import { COLORS, colorOf, tokenCss } from "../src/ui/tokens";
 
 const NARROW = false;
+const isRole = (name: string): name is Role => name.startsWith("--color-");
 const WIDE = true;
 
 describe("design data", () => {
@@ -64,6 +65,12 @@ describe("tokens", () => {
 
   it("gives canvas the same values as css", () => {
     for (const [role] of COLORS) {
+      expect(role).toMatch(/^--color-[a-z-]+$/u);
+
+      if (!isRole(role)) {
+        continue;
+      }
+
       for (const gamut of [NARROW, WIDE]) {
         expect(tokenCss(".ui", gamut)).toContain(
           `${role}:${colorOf(role, "light", gamut)};`

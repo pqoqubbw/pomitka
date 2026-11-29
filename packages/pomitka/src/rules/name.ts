@@ -1,6 +1,8 @@
 import { accessibleName } from "../core/accname";
 import {
+  FIELD_INPUTS,
   NEEDS_NAME,
+  PRESENTATIONAL_ROLES,
   TAG_ROLES,
   declaredRole,
   explicitRole,
@@ -18,14 +20,11 @@ import {
 } from "../core/dom";
 import { attrOf, closestUp, hasAttrOf, matchesOf } from "../core/el";
 import { inPresentationalChildren } from "../core/presentational";
+import { UNSURE_REASON } from "../core/reasons";
 import { code } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "name";
-
-const FIELD_INPUTS: ReadonlySet<string> = new Set(
-  "color date datetime-local file month password time week".split(" ")
-);
 
 const LABELLED_ROLES: ReadonlySet<string> = new Set([
   "textbox",
@@ -70,21 +69,17 @@ const LINK_ROLES: ReadonlySet<string> = new Set([
   "doc-noteref",
 ]);
 
-const PRESENTATIONAL: ReadonlySet<string> = new Set(["none", "presentation"]);
-
 const FRAMES = "iframe, frame";
 
 const INVISIBLE_REASON =
   "the control is invisible and may sit on top of a visible one";
-
-const UNSURE_REASON = "the name may come from shadow dom or generated content";
 
 const TOOLTIP_REASON = "tooltip text often arrives when it opens";
 
 const STATUS_REASON = "status indicators are often described by nearby text";
 
 const frameInFocusOrder = (el: Element): boolean =>
-  !PRESENTATIONAL.has(declaredRole(el) ?? "") &&
+  !PRESENTATIONAL_ROLES.has(declaredRole(el) ?? "") &&
   !(hasAttrOf(el, "tabindex") && hasTabIndex(el) && el.tabIndex < 0);
 
 const roleToCheck = (el: Element): string | null => {
@@ -238,7 +233,7 @@ const imageMapCheck = (img: Element): Finding[] | null => {
   if (
     map === null ||
     attrOf(img, "alt") === "" ||
-    PRESENTATIONAL.has(explicitRole(img) ?? "") ||
+    PRESENTATIONAL_ROLES.has(explicitRole(img) ?? "") ||
     isAriaHidden(img) ||
     isInert(img) ||
     inPresentationalChildren(img)

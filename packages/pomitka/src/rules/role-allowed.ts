@@ -1,4 +1,11 @@
-import { declaredRole, isValidRole, roleTokens } from "../core/aria";
+import {
+  FIELD_INPUTS,
+  PRESENTATIONAL_ROLES,
+  declaredRole,
+  inputType,
+  isValidRole,
+  roleTokens,
+} from "../core/aria";
 import {
   describe,
   isAriaHidden,
@@ -7,6 +14,7 @@ import {
   tagOf,
 } from "../core/dom";
 import { attrOf, closestOf, closestUp, hasAttrOf, parentOf } from "../core/el";
+import { FALLBACK_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import { capitalize } from "../core/text";
 import type {
@@ -43,17 +51,7 @@ const BUTTON_ROLES =
 const LIST_ROLES =
   "list directory group listbox menu menubar none presentation radiogroup tablist toolbar tree";
 
-const FIELD_INPUTS: ReadonlySet<string> = new Set(
-  "color date datetime-local file month password time week".split(" ")
-);
-
 const TEXT_INPUTS: ReadonlySet<string> = new Set(["email", "tel", "url"]);
-
-const INPUT_TYPES: ReadonlySet<string> = new Set(
-  "button checkbox color date datetime-local email file hidden image month number password radio range reset search submit tel text time url week".split(
-    " "
-  )
-);
 
 const HEADINGS: ReadonlySet<string> = new Set("h1 h2 h3 h4 h5 h6".split(" "));
 
@@ -191,33 +189,11 @@ const ROWS: ReadonlyMap<string, Row> = new Map(
   ])
 );
 
-const SIMPLE_ROWS: ReadonlyMap<string, string> = new Map([
-  ["article", "article"],
-  ["aside", "aside"],
-  ["button", "button"],
-  ["caption", "caption"],
-  ["dd", "dd"],
-  ["details", "details"],
-  ["dialog", "dialog"],
-  ["dt", "dt"],
-  ["embed", "embed"],
-  ["fieldset", "fieldset"],
-  ["figcaption", "figcaption"],
-  ["footer", "footer"],
-  ["form", "form"],
-  ["header", "header"],
-  ["hr", "hr"],
-  ["iframe", "iframe"],
-  ["legend", "legend"],
-  ["main", "main"],
-  ["math", "math"],
-  ["meter", "meter"],
-  ["nav", "nav"],
-  ["picture", "picture"],
-  ["progress", "progress"],
-  ["section", "section"],
-  ["textarea", "textarea"],
-]);
+const SIMPLE_ROWS: ReadonlySet<string> = new Set(
+  "article aside button caption dd details dialog dt embed fieldset figcaption footer form header hr iframe legend main math meter nav picture progress section textarea".split(
+    " "
+  )
+);
 
 const REVIEW_TEXT_INPUT =
   "ARIA in HTML allows no role here, but axe and older drafts allow combobox and spinbutton";
@@ -228,16 +204,11 @@ const REVIEW_DRIFT =
 const REVIEW_LEGACY =
   "the 2021 aria in html allowed this role here, the current version does not";
 
-const REVIEW_FALLBACK =
-  "the role attribute lists fallback roles, and browsers differ in which one they use";
-
 const REVIEW_OUTSIDE =
   "this role comes from a module or draft outside wai-aria 1.2";
 
 const REVIEW_PRESENTATIONAL =
   "browsers ignore none and presentation on focusable elements, and axe allows them on disabled ones";
-
-const PRESENTATIONAL: ReadonlySet<string> = new Set(["none", "presentation"]);
 
 type TypedInput = Element & { list: Element | null };
 
@@ -251,14 +222,8 @@ const isLabel = (el: Element): el is Labelish => "control" in el;
 
 const isSized = (el: Element): el is Sized => "multiple" in el && "size" in el;
 
-const inputTypeOf = (el: Element): string => {
-  const type = (attrOf(el, "type") ?? "").trim().toLowerCase();
-
-  return INPUT_TYPES.has(type) ? type : "text";
-};
-
 const inputRow = (el: Element): string | null => {
-  const type = inputTypeOf(el);
+  const type = inputType(el);
 
   if (type === "hidden") {
     return null;
@@ -395,7 +360,7 @@ const rowKeyOf = (el: Element): string | null => {
     return null;
   }
 
-  return SIMPLE_ROWS.get(tag) ?? contextRow(el, tag);
+  return SIMPLE_ROWS.has(tag) ? tag : contextRow(el, tag);
 };
 
 const reasonFor = (
@@ -408,12 +373,12 @@ const reasonFor = (
     return REVIEW_OUTSIDE;
   }
 
-  if (PRESENTATIONAL.has(role)) {
+  if (PRESENTATIONAL_ROLES.has(role)) {
     return REVIEW_PRESENTATIONAL;
   }
 
   if (tokens.length > 1) {
-    return REVIEW_FALLBACK;
+    return FALLBACK_REASON;
   }
 
   if (row.legacy.has(role)) {
@@ -459,7 +424,7 @@ const check = (el: Element): Finding | null => {
   const data = {
     allowed: [...row.allowed].join(", "),
     role,
-    tag: tag === "input" ? `input type=${inputTypeOf(el)}` : tag,
+    tag: tag === "input" ? `input type=${inputType(el)}` : tag,
   };
   const reason = reasonFor(row, role, tokens, key);
 

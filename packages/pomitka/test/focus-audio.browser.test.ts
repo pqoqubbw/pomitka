@@ -3,8 +3,10 @@ import { userEvent } from "vitest/browser";
 
 import { wait } from "../src/live/keyboard";
 import { autoplayAudio } from "../src/rules/autoplay-audio";
+import type { Rule, Target } from "../src/types";
+import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { isOwn, settled } from "./helpers";
 
 const POLL = { interval: 100, timeout: 6000 };
 
@@ -98,10 +100,45 @@ const keys = (engine: Engine): string[] =>
     .map((issue) => `${issue.el.id}:${issue.rule}:${issue.tier}`)
     .toSorted();
 
-const everAdded = (engine: Engine): string[] =>
-  engine.timeline.flatMap((change) =>
-    change.added.map((issue) => `${issue.el.id}:${issue.rule}`)
-  );
+const ADDED = new WeakMap<Engine, string[]>();
+
+const audit = async (
+  target: Target,
+  rules: readonly Rule[]
+): Promise<Engine> => {
+  const engine = createEngine({
+    ignore: [],
+    isOwn,
+    root: document.body,
+    rules,
+    target,
+  });
+  const added: string[] = [];
+  const seen = new Set<number>();
+
+  ADDED.set(engine, added);
+
+  engine.subscribe(() => {
+    const change = engine.last();
+
+    if (change && !seen.has(change.id)) {
+      seen.add(change.id);
+
+      added.push(
+        ...change.added.map((issue) => `${issue.el.id}:${issue.rule}`)
+      );
+    }
+  });
+
+  const done = settled(engine);
+
+  engine.start();
+  await done;
+
+  return engine;
+};
+
+const everAdded = (engine: Engine): string[] => ADDED.get(engine) ?? [];
 
 const activate = async (): Promise<void> => {
   const spot = document.createElement("p");

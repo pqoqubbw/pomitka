@@ -1,5 +1,3 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-
 import { MAX_ID } from "../../live/wire";
 import { countsOf } from "../../report/json";
 import type { Counts } from "../../types";
@@ -101,10 +99,15 @@ const MAX_KEYS = 256;
 const PAIRS_PER_MINUTE = 20;
 const MINUTE_MS = 60_000;
 
-const hex = (bytes: number): string => randomBytes(bytes).toString("hex");
+const hex = (bytes: number): string =>
+  process.getBuiltinModule("node:crypto").randomBytes(bytes).toString("hex");
 
 const macOf = (key: string, message: string): string =>
-  createHmac("sha256", Buffer.from(key, "hex")).update(message).digest("hex");
+  process
+    .getBuiltinModule("node:crypto")
+    .createHmac("sha256", Buffer.from(key, "hex"))
+    .update(message)
+    .digest("hex");
 
 const MAC = /^[0-9a-f]{64}$/u;
 
@@ -112,7 +115,9 @@ const sameMac = (a: unknown, b: string): boolean =>
   typeof a === "string" &&
   MAC.test(a) &&
   a.length === b.length &&
-  timingSafeEqual(Buffer.from(a), Buffer.from(b));
+  process
+    .getBuiltinModule("node:crypto")
+    .timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 const infoOf = (tab: Tab): TabInfo => ({
   ageMs: Date.now() - tab.updatedAt,

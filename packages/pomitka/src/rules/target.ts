@@ -1,6 +1,12 @@
 import { accessibleName, labelsOf } from "../core/accname";
 import { DOC } from "../core/doc";
-import { describe, firstOwnHit, isInvisible, tagOf } from "../core/dom";
+import {
+  describe,
+  firstOwnHit,
+  isInvisible,
+  tagOf,
+  probeControl,
+} from "../core/dom";
 import {
   attrOf,
   closestOf,
@@ -577,21 +583,19 @@ const probe = (
     return cached;
   }
 
-  const holder = DOC.createElement(doc, "pomitka-probe");
-  const control = DOC.createElement(doc, el.localName);
+  const value = probeControl(
+    doc,
+    el.localName,
+    (control) => {
+      control.setAttribute("type", type);
 
-  control.setAttribute("type", type);
+      if (hasLayout(control)) {
+        control.style.fontSize = fontSize;
+      }
+    },
+    read
+  );
 
-  if (hasLayout(control)) {
-    control.style.fontSize = fontSize;
-  }
-
-  holder.attachShadow({ mode: "open" }).append(control);
-  DOC.documentElement(doc).append(holder);
-
-  const value = read(control);
-
-  holder.remove();
   known.set(key, value);
 
   return value;

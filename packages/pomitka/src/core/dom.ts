@@ -26,6 +26,12 @@ const OPAQUE_OPTIONS = {
   opacityProperty: true,
 } as CheckVisibilityOptions;
 
+const STYLE_OPAQUE = {
+  ...STYLE_VISIBLE,
+  checkOpacity: true,
+  opacityProperty: true,
+} as CheckVisibilityOptions;
+
 const FOCUSABLE =
   'a[href], a[*|href], area[href], button, input:not([type="hidden"]), select, textarea, summary, iframe, [tabindex], [contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i], audio[controls], video[controls]';
 
@@ -185,8 +191,47 @@ const firstOwnHit = (
   return DOC.elementsFromPoint(doc, x, y).find((hit) => !isOwn(hit)) ?? null;
 };
 
+const pointerOrigin = (target: Element): Element | null => {
+  let origin: Element | null = null;
+
+  for (let node: Element | null = target; node; node = parentOf(node)) {
+    if (styleOf(node).cursor !== "pointer") {
+      break;
+    }
+
+    origin = node;
+  }
+
+  return origin;
+};
+
+const isContents = (el: Element): boolean =>
+  getComputedStyle(el).display === "contents";
+
+const probeControl = <T>(
+  doc: Document,
+  tag: string,
+  setup: (control: HTMLElement) => void,
+  read: (control: HTMLElement) => T
+): T => {
+  const holder = DOC.createElement(doc, "pomitka-probe");
+  const control = DOC.createElement(doc, tag);
+
+  setup(control);
+  holder.attachShadow({ mode: "open" }).append(control);
+  DOC.documentElement(doc).append(holder);
+
+  const value = read(control);
+
+  holder.remove();
+
+  return value;
+};
+
 export {
   FOCUSABLE,
+  OPAQUE_OPTIONS,
+  STYLE_OPAQUE,
   STYLE_VISIBLE,
   VISIBILITY_OPTIONS,
   behindModal,
@@ -196,12 +241,15 @@ export {
   hasOwnText,
   hasTabIndex,
   isAriaHidden,
+  isContents,
   isDisabled,
   isFirstSummary,
   isFocusable,
   isInert,
   isInvisible,
   isRendered,
+  pointerOrigin,
+  probeControl,
   styleOf,
   tagOf,
   textOf,

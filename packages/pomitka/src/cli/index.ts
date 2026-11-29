@@ -134,6 +134,12 @@ const shutdown = (): void => {
   state.browser = null;
 };
 
+const closeBrowser = async (): Promise<void> => {
+  state.browser?.cdp.close();
+  await state.browser?.close();
+  state.browser = null;
+};
+
 const readLast = (file: string, own = true): Report[] => {
   const raw: unknown = JSON.parse(
     own ? readState(file) : readFileSync(file, "utf-8")
@@ -237,7 +243,7 @@ const withBrowser = async <T>(
   try {
     return await work(browser.cdp);
   } finally {
-    shutdown();
+    await closeBrowser();
     output.stop();
   }
 };
@@ -249,33 +255,34 @@ const tracker = (
   suffix = ""
 ): ((phase: Phase, url: string) => void) => {
   const { more } = output.glyphs;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
   return (phase, url) => {
     const name = label(url);
 
-    if (phase === "loading") {
-      clearTimeout(timer);
+    if (phase !== "scrolling") {
+      clearTimeout(timers.get(url));
+      timers.delete(url);
+    }
 
+    if (phase === "loading") {
       output.progress(
         `${verb} ${name}${suffix}${more}`,
         `${verb} ${url}${suffix}`
       );
 
-      timer = setTimeout(() => {
+      const timer = setTimeout(() => {
         const still = `still ${verb} ${name}. most pages finish within ${TYPICAL_SECONDS} s.`;
 
         output.progress(still, still);
       }, STILL_MS);
 
       timer.unref();
+      timers.set(url, timer);
     } else if (phase === "waiting") {
-      clearTimeout(timer);
       output.progress(`waiting for ${url}${more}`, `waiting for ${url}${more}`);
     } else if (phase === "scrolling") {
       output.progress(`scrolling ${name}${more}`);
-    } else {
-      clearTimeout(timer);
     }
   };
 };

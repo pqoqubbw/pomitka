@@ -1,4 +1,9 @@
-import { describe, styleOf, VISIBILITY_OPTIONS } from "../core/dom";
+import {
+  describe,
+  styleOf,
+  VISIBILITY_OPTIONS,
+  OPAQUE_OPTIONS,
+} from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { onAction } from "../live/action";
@@ -67,12 +72,6 @@ const TEXT_ENTRY =
 
 const NATIVE_STATE = 'input[type="checkbox"], input[type="radio"], option';
 
-const OPAQUE: CheckVisibilityOptions = {
-  ...VISIBILITY_OPTIONS,
-  checkOpacity: true,
-  opacityProperty: true,
-};
-
 const roleOf = (el: Element): string =>
   (attrOf(el, "role") ?? "").trim().split(SPLIT)[0] ?? "";
 
@@ -94,7 +93,7 @@ const shownOf = (el: Element | null): Shown => {
 
   const rect = el.getBoundingClientRect();
 
-  return el.checkVisibility(OPAQUE) && rect.width > 0 && rect.height > 0
+  return el.checkVisibility(OPAQUE_OPTIONS) && rect.width > 0 && rect.height > 0
     ? "shown"
     : "unknown";
 };

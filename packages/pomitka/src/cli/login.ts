@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import {
   lstatSync,
   mkdirSync,
@@ -61,7 +60,12 @@ const projectKey = (root: string): string => {
     real = nodePath.resolve(root);
   }
 
-  return createHash("sha256").update(real).digest("hex").slice(0, HASH_LENGTH);
+  return process
+    .getBuiltinModule("node:crypto")
+    .createHash("sha256")
+    .update(real)
+    .digest("hex")
+    .slice(0, HASH_LENGTH);
 };
 
 const trustPathOf = (

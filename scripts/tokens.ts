@@ -26,6 +26,7 @@ const SAME_IN_DARK: ReadonlySet<string> = new Set<string>([
   "--color-shadow-strong",
   "--color-tile-outline",
 ]);
+const COLOR_PREFIX = "--color-";
 const JND = 0.02;
 const EPSILON = 0.0001;
 
@@ -317,7 +318,13 @@ const render = (css: string, files: readonly string[]): string => {
       : darkOf(tokens, name);
 
     colors.push(
-      `  ${JSON.stringify([name, light.hex, light.p3, night.hex, night.p3])},`
+      [
+        name.slice(COLOR_PREFIX.length),
+        light.hex,
+        light.p3,
+        night.hex,
+        night.p3,
+      ].join(",")
     );
   }
 
@@ -326,14 +333,12 @@ const render = (css: string, files: readonly string[]): string => {
   return [
     `type Role =${roles.length === 0 ? " never" : roles.map((name) => `\n  | "${name}"`).join("")};`,
     "",
-    "const COLORS: readonly (readonly [Role, string, string, string, string])[] = [",
-    ...colors,
-    "];",
+    `const COLOR_DATA = ${JSON.stringify(colors.join(";"))};`,
     "",
     `const TYPE_CSS = ${JSON.stringify(rest.join(""))};`,
     "",
     "export type { Role };",
-    "export { COLORS, TYPE_CSS };",
+    "export { COLOR_DATA, TYPE_CSS };",
     "",
   ].join("\n");
 };

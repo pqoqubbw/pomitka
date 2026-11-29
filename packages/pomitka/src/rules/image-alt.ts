@@ -1,9 +1,10 @@
-import { accessibleName } from "../core/accname";
+import { accessibleName, labelsOf } from "../core/accname";
 import { explicitRole } from "../core/aria";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, isElementNode, isTextNode } from "../core/el";
 import { inPresentationalChildren } from "../core/presentational";
+import { UNSURE_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -65,9 +66,7 @@ const imageInputNamed = (el: Element, ctx: RuleContext): boolean =>
   Boolean(attrOf(el, "aria-label")?.trim()) ||
   labelledbyResolves(el, ctx) ||
   Boolean(attrOf(el, "title")?.trim()) ||
-  (el instanceof HTMLInputElement ? [...(el.labels ?? [])] : []).some(
-    (label) => (label.textContent?.trim() ?? "") !== ""
-  );
+  labelsOf(el).some((label) => (label.textContent?.trim() ?? "") !== "");
 
 const kindOf = (el: Element): string | null => {
   if (isImageInput(el)) {
@@ -200,7 +199,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   return unsure
     ? {
         data: { kind },
-        reason: "the name may come from shadow dom or generated content",
+        reason: UNSURE_REASON,
         rule: RULE_ID,
         tier: "review",
       }

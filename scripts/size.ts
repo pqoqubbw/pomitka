@@ -9,19 +9,19 @@ type Row = Budget & { brotli: number; gzip: number; raw: number };
 const DIST = path.join(import.meta.dirname, "../packages/pomitka/dist");
 
 const BUDGETS: readonly Budget[] = [
-  { file: "pomitka.iife.js", limit: 274_700 },
-  { file: "pomitka.cli.iife.js", limit: 150_300 },
-  { file: "pomitka.chain.iife.js", limit: 2000 },
-  { file: "cli.js", limit: 40_500 },
-  { file: "vite.js", limit: 4000 },
-  { file: "instance.js", limit: 2500 },
-  { file: "react.js", limit: 1500 },
-  { file: "lens.js", limit: 1200 },
-  { file: "index.js", limit: 600 },
-  { file: "core.js", limit: 400 },
-  { file: "production.js", limit: 400 },
-  { file: "noop.js", limit: 700 },
-  { file: "react-noop.js", limit: 300 },
+  { file: "pomitka.iife.js", limit: 268_800 },
+  { file: "pomitka.cli.iife.js", limit: 135_100 },
+  { file: "pomitka.chain.iife.js", limit: 1120 },
+  { file: "cli.js", limit: 39_700 },
+  { file: "vite.js", limit: 3590 },
+  { file: "instance.js", limit: 2160 },
+  { file: "react.js", limit: 990 },
+  { file: "lens.js", limit: 810 },
+  { file: "index.js", limit: 330 },
+  { file: "core.js", limit: 250 },
+  { file: "production.js", limit: 360 },
+  { file: "noop.js", limit: 520 },
+  { file: "react-noop.js", limit: 100 },
 ];
 
 const measure = (budget: Budget): Row => {

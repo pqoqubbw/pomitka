@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { chmodSync, lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import nodePath from "node:path";
@@ -27,7 +26,7 @@ const liveDir = (): string => {
 
 const socketPathOf = (dir: string): string =>
   process.platform === "win32"
-    ? `\\\\.\\pipe\\pomitka-live-${userInfo().username}-${createHash("sha256").update(dir).digest("hex").slice(0, PIPE_HASH)}`
+    ? `\\\\.\\pipe\\pomitka-live-${userInfo().username}-${process.getBuiltinModule("node:crypto").createHash("sha256").update(dir).digest("hex").slice(0, PIPE_HASH)}`
     : nodePath.join(dir, "live.sock");
 
 const ensureDir = (dir: string): void => {

@@ -169,7 +169,7 @@ const EDGES = new Set([
 
 const KEYFRAME_SKIP = /^(?:animation|offset$|composite$)/u;
 
-const ROTATE_ONLY = /^(?:none|rotate[xyz]?\([^)]*\)|\s)*$/iu;
+const ROTATE_ONLY: Readonly<RegExp> = /^(?:none|rotate[xyz]?\([^)]*\)|\s)*$/iu;
 
 const HOVER_MEDIA = /(?:^|[\s(,])(?:any-)?(?:hover|pointer)\b/iu;
 const REDUCED_MEDIA = /prefers-reduced-motion/iu;
@@ -1335,10 +1335,11 @@ const cssVersion = (doc: Document): number => VERSIONS.get(doc) ?? 0;
 
 export type { CssEntry, CssIndex, CssView, Keyframes, State };
 export {
+  ROTATE_ONLY,
   conditionsHold,
   cssIndexOf,
-  cssWatcher,
   cssVersion,
+  cssWatcher,
   declaredValue,
   declaresMatching,
   documentIndexOf,

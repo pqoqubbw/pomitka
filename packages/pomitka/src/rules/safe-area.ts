@@ -8,7 +8,7 @@ import {
 } from "../core/css-index";
 import type { CssEntry, CssIndex } from "../core/css-index";
 import { DOC } from "../core/doc";
-import { describe, styleOf } from "../core/dom";
+import { describe, styleOf, OPAQUE_OPTIONS } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { lastViewportContent, propsOf } from "../core/viewport";
@@ -46,14 +46,6 @@ const PAD_CLASS: Record<Side, RegExp> = {
 const CONTENT = "img, svg, video, canvas, button, input, select, textarea";
 
 const PINNED = new Set(["fixed", "sticky"]);
-
-const VISIBLE = {
-  checkOpacity: true,
-  checkVisibilityCSS: true,
-  contentVisibilityAuto: true,
-  opacityProperty: true,
-  visibilityProperty: true,
-} as CheckVisibilityOptions;
 
 const SAMPLES = 9;
 const EDGE = 1;
@@ -252,7 +244,7 @@ const steps = function* steps(
       if (
         !seen.has(bar) &&
         root.contains(bar) &&
-        bar.checkVisibility(VISIBLE) &&
+        bar.checkVisibility(OPAQUE_OPTIONS) &&
         touches(bar, side, height) &&
         paints(bar) &&
         proven(bar, side, index)

@@ -17,8 +17,10 @@ import {
   isElementNode,
   isTextNode,
 } from "../core/el";
+import { lazy } from "../core/lazy";
 import { leadingNumber } from "../core/number";
 import { inPresentationalChildren } from "../core/presentational";
+import { UNSURE_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -95,9 +97,11 @@ const SEPARATOR = /[^\p{L}\p{N}]+/u;
 
 const PARENTHESES = /\([^)]*\)/gu;
 
-const LETTERS = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]{2,}$/u;
+const LETTERS = lazy(
+  () => /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]{2,}$/u
+);
 
-const SPACED_SCRIPTS: readonly RegExp[] = [
+const SPACED_SCRIPTS = lazy((): readonly RegExp[] => [
   /^\p{Script=Hebrew}{2,}$/u,
   /^\p{Script=Arabic}{2,}$/u,
   /^\p{Script=Armenian}{2,}$/u,
@@ -111,7 +115,7 @@ const SPACED_SCRIPTS: readonly RegExp[] = [
   /^\p{Script=Kannada}{2,}$/u,
   /^\p{Script=Malayalam}{2,}$/u,
   /^\p{Script=Ethiopic}{2,}$/u,
-];
+]);
 
 const PSEUDO_TEXT = /[\p{L}\p{N}]/u;
 
@@ -405,7 +409,7 @@ const prefixed = (one: string, other: string): boolean => {
 };
 
 const scriptOf = (word: string): number =>
-  SPACED_SCRIPTS.findIndex((script) => script.test(word));
+  SPACED_SCRIPTS().findIndex((script) => script.test(word));
 
 const sameScript = (
   words: readonly Word[],
@@ -458,7 +462,7 @@ const doubt = (
   }
 
   if (
-    words.some((word) => !LETTERS.test(word.word)) &&
+    words.some((word) => !LETTERS().test(word.word)) &&
     !sameScript(words, named, missing)
   ) {
     return "the visible text has digits, symbols, single letters or another script";
@@ -557,7 +561,7 @@ const check = (el: Element): Finding | null => {
 
   const reason =
     doubt(state.flags, words, missing, named) ??
-    (unsure ? "the name may come from shadow dom or generated content" : null);
+    (unsure ? UNSURE_REASON : null);
 
   return reason === null
     ? { data, rule: RULE_ID, tier: "certain" }

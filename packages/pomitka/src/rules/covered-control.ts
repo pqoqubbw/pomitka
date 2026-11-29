@@ -7,6 +7,7 @@ import {
   isInert,
   styleOf,
   firstOwnHit,
+  OPAQUE_OPTIONS,
 } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
 import { openModals } from "../core/modal";
@@ -41,14 +42,6 @@ const POPUPS =
 const PINNED = new Set(["fixed", "sticky"]);
 
 const CLIPPING = new Set(["auto", "scroll", "hidden", "clip"]);
-
-const VISIBLE = {
-  checkOpacity: true,
-  checkVisibilityCSS: true,
-  contentVisibilityAuto: true,
-  opacityProperty: true,
-  visibilityProperty: true,
-} as CheckVisibilityOptions;
 
 const MIN_SIZE = 8;
 const EDGE = 1;
@@ -163,7 +156,7 @@ const coverAt = (
     control.contains(hit) ||
     hit.contains(control) ||
     labelled(hit, control) ||
-    !hit.checkVisibility(VISIBLE)
+    !hit.checkVisibility(OPAQUE_OPTIONS)
   ) {
     return null;
   }
@@ -201,7 +194,7 @@ const candidate = (el: Element, ctx: RuleContext): boolean =>
     isInert(el) ||
     isAriaHidden(el) ||
     styleOf(el).pointerEvents === "none" ||
-    !el.checkVisibility(VISIBLE)
+    !el.checkVisibility(OPAQUE_OPTIONS)
   );
 
 const inView = (rect: DOMRect, memo: Memo): boolean =>

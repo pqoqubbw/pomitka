@@ -4,12 +4,11 @@ import {
   TRANSPARENT,
   contrastRatio,
   luminance,
-  over,
   parseColor,
-  premultiply,
   toCss,
-  toHex,
-  unpremultiply,
+  hexOf,
+  blend,
+  rgbaOf,
 } from "../core/color";
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
@@ -54,6 +53,8 @@ import {
   isMedia,
   rootsOf,
   walkChain,
+  SHADOW_LENGTH,
+  SHADOW_SPLIT,
 } from "./contrast";
 
 type Kind = "box" | "switch" | "icon" | "mark" | "thumb" | "selected";
@@ -140,12 +141,8 @@ const PSEUDOS = ["::before", "::after"] as const;
 
 const PLAIN_BORDERS = new Set(["solid", "dashed", "dotted", "double"]);
 
-const SHADOW_SPLIT = /,(?![^(]*\))/u;
-
-const SHADOW_COLOR =
+const SHADOW_COLOR: Readonly<RegExp> =
   /(?:rgba?|hsla?|color|oklch|oklab|lab|lch)\([^)]*\)|#[\da-f]+|transparent/iu;
-
-const PX = /-?[\d.]+px/gu;
 
 const SHAPES =
   "path, circle, rect, ellipse, line, polyline, polygon, text, use, image";
@@ -209,13 +206,8 @@ const REASONS = {
 
 const TARGETS = new WeakMap<Element, Target>();
 
-const colorOf = (value: string): Rgba | null => parseColor(value)?.rgba ?? null;
-
 const isWide = (value: string): boolean =>
   parseColor(value)?.outOfGamut ?? false;
-
-const stack = (top: Rgba, bottom: Rgba): Rgba =>
-  unpremultiply(over(premultiply(top), premultiply(bottom)));
 
 const faded = (color: Rgba, opacity: number): Rgba => ({
   ...color,
@@ -431,12 +423,12 @@ const shadowParts = (raw: string) =>
     : raw.split(SHADOW_SPLIT).map((part) => {
         const colour = SHADOW_COLOR.exec(part)?.[0] ?? "";
         const [x = 0, y = 0, blur = 0, spread = 0] = (
-          part.replace(colour, "").match(PX) ?? []
+          part.replace(colour, "").match(SHADOW_LENGTH) ?? []
         ).map(leadingNumber);
 
         return {
           blur,
-          color: colorOf(colour === "" ? "currentcolor" : colour),
+          color: rgbaOf(colour === "" ? "currentcolor" : colour),
           inset: part.includes("inset"),
           raw: colour,
           spread,
@@ -475,7 +467,7 @@ const addBorder = (
   const width = leadingNumber(style.getPropertyValue(`border-${side}-width`));
   const kind = style.getPropertyValue(`border-${side}-style`);
   const raw = style.getPropertyValue(`border-${side}-color`);
-  const color = colorOf(raw);
+  const color = rgbaOf(raw);
 
   if (!(width > 0) || kind === "none" || kind === "hidden") {
     return;
@@ -506,7 +498,7 @@ const addBorder = (
   addCue(
     painter,
     "border",
-    style.backgroundClip === "border-box" ? stack(color, painter.fill) : color
+    style.backgroundClip === "border-box" ? blend(color, painter.fill) : color
   );
 };
 
@@ -531,7 +523,7 @@ const addShadows = (painter: Painter, style: CSSStyleDeclaration): void => {
       Math.abs(shadow.x) < HAIRLINE &&
       Math.abs(shadow.y) < HAIRLINE;
     const local = shadow.inset
-      ? stack(shadow.color, painter.fill)
+      ? blend(shadow.color, painter.fill)
       : shadow.color;
 
     if (ring) {
@@ -552,7 +544,7 @@ const addShadows = (painter: Painter, style: CSSStyleDeclaration): void => {
 };
 
 const addOutline = (painter: Painter, style: CSSStyleDeclaration): void => {
-  const outline = colorOf(style.outlineColor);
+  const outline = rgbaOf(style.outlineColor);
 
   if (
     style.outlineStyle !== "none" &&
@@ -570,7 +562,7 @@ const lookOf = (
   opacity: number,
   ctx: RuleContext
 ): Look => {
-  const fill = colorOf(style.backgroundColor);
+  const fill = rgbaOf(style.backgroundColor);
 
   if (fill === null) {
     return { cues: [], inside: scene.outside, reasons: [REASONS.unparsed] };
@@ -609,8 +601,10 @@ const lookOf = (
   return { cues: painter.cues, inside, reasons: painter.reasons };
 };
 
-const strongest = (cues: readonly Cue[]): Cue | null => {
-  let top: Cue | null = null;
+const strongest = <T extends { ratio: number }>(
+  cues: readonly T[]
+): T | null => {
+  let top: T | null = null;
 
   for (const cue of cues) {
     if (top === null || cue.ratio > top.ratio) {
@@ -657,7 +651,7 @@ const paintsSomething = (el: Element): boolean => {
   }
 
   const style = getComputedStyle(el);
-  const fill = colorOf(style.backgroundColor);
+  const fill = rgbaOf(style.backgroundColor);
 
   return (
     (fill !== null && fill.a > 0) ||
@@ -778,7 +772,7 @@ const addPaint = (
     return;
   }
 
-  const color = colorOf(raw);
+  const color = rgbaOf(raw);
 
   if (color === null) {
     reasons.push(REASONS.unparsed);
@@ -871,7 +865,7 @@ const svgPaint = (svg: Element): Paint => {
 const fontPaint = (graphic: Graphic): Paint => {
   const style = getComputedStyle(graphic.el, graphic.pseudo);
   const raw = style.webkitTextFillColor || style.color;
-  const color = colorOf(raw);
+  const color = rgbaOf(raw);
 
   if (color === null) {
     return null;
@@ -1488,7 +1482,7 @@ const clearAt = (
       return MEDIA_REASON;
     }
 
-    const painted = colorOf(getComputedStyle(hit).backgroundColor);
+    const painted = rgbaOf(getComputedStyle(hit).backgroundColor);
 
     if (rooted) {
       if (painted !== null && painted.a > 0) {
@@ -1664,12 +1658,6 @@ const noteOf = (issue: Issue): string | undefined => {
 const value = (issue: Issue): string =>
   known(issue) ? `${issue.data?.ratio}:1` : "contrast ?";
 
-const hexOf = (css: string): string => {
-  const parsed = parseColor(css);
-
-  return parsed ? toHex(parsed.rgba) : css;
-};
-
 const fix = (issue: Issue): Fix =>
   issue.data?.kind === "icon" || issue.data?.kind === "mark"
     ? {
@@ -1798,4 +1786,4 @@ const nonTextContrast: Rule = {
   value,
 };
 
-export { nonTextContrast };
+export { SHADOW_COLOR, nonTextContrast, strongest };

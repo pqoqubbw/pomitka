@@ -523,6 +523,44 @@ describe.concurrent("pomitka cli without a page", () => {
     });
   });
 
+  it(
+    "starts chrome again when the first launch fails",
+    async ({ onTestFinished }) => {
+      const served = await site(BROKEN, onTestFinished);
+      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-relaunch-"));
+      const mark = path.join(cwd, "launched");
+      const flaky = path.join(cwd, "flaky-chrome");
+      const dead = path.join(cwd, "dead-chrome");
+
+      writeFileSync(
+        flaky,
+        `#!/bin/sh\nif [ ! -e "${mark}" ]; then : > "${mark}"; exit 1; fi\nexec "${CHROME_PATH}" "$@"\n`,
+        { mode: 0o755 }
+      );
+
+      writeFileSync(dead, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+
+      const again = await runCli(["check", served.url], cwd, {
+        env: { CHROME_PATH: flaky },
+      });
+      const never = await runCli(["check", "--json", served.url], cwd, {
+        env: { CHROME_PATH: dead },
+      });
+
+      expect([again.code, never.code, never.stdout]).toStrictEqual([1, 3, ""]);
+      expect(again.stdout).toContain("✗ contrast");
+
+      expect(again.stderr).toContain(
+        "! chrome didn't start, so pomitka starts it again.\n"
+      );
+
+      expect(JSON.parse(never.stderr.split("\n").at(-2) ?? "")).toMatchObject({
+        error: { message: "failed to start chrome.", reason: "browser_error" },
+      });
+    },
+    TIMEOUT_MS
+  );
+
   it("does not apply init without --yes in a pipe", async () => {
     const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-init-"));
     const result = await runCli(["init", "--no-install"], cwd);

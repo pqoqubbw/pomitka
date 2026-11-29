@@ -1,4 +1,4 @@
-import { describe, isRendered, tagOf } from "../core/dom";
+import { describe, isRendered, tagOf, isContents } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import { code, note } from "../core/sheet";
@@ -14,9 +14,6 @@ const GROUP_ROLES = new Set(["", "presentation", "none"]);
 
 const REASON =
   "HTML allows dt and dd only inside a dl, and screen readers differ in how they read them elsewhere";
-
-const isContents = (el: Element): boolean =>
-  getComputedStyle(el).display === "contents";
 
 const isRenderedChild = (el: Element): boolean =>
   isRendered(el) || isContents(el);

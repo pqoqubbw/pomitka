@@ -6,7 +6,20 @@ const MONO_STACK = "pomitka-mono, ui-monospace, monospace";
 
 const STATE: { loading: Promise<boolean[]> | null } = { loading: null };
 
-const bytesOf = (base64: string): Uint8Array<ArrayBuffer> => {
+const FROM_BASE64: unknown = Reflect.get(Uint8Array, "fromBase64");
+
+const bytesOf = (base64: string): ArrayBuffer => {
+  if (typeof FROM_BASE64 === "function") {
+    const decoded: unknown = Reflect.apply(FROM_BASE64, Uint8Array, [base64]);
+
+    if (
+      decoded instanceof Uint8Array &&
+      decoded.buffer instanceof ArrayBuffer
+    ) {
+      return decoded.buffer;
+    }
+  }
+
   const text = atob(base64);
   const bytes = new Uint8Array(text.length);
 
@@ -14,7 +27,7 @@ const bytesOf = (base64: string): Uint8Array<ArrayBuffer> => {
     bytes[index] = text.codePointAt(index) ?? 0;
   }
 
-  return bytes;
+  return bytes.buffer;
 };
 
 const addFace = async (
@@ -24,7 +37,7 @@ const addFace = async (
   featureSettings = "normal"
 ): Promise<boolean> => {
   try {
-    const face = new FontFace(family, bytesOf(data).buffer, {
+    const face = new FontFace(family, bytesOf(data), {
       featureSettings,
       weight,
     });

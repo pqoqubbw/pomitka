@@ -1,15 +1,18 @@
 import { accessibleName } from "../core/accname";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { lazy } from "../core/lazy";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
-type Purpose = { token: string; pattern: RegExp; strong: boolean };
+type Purpose = { token: string; pattern: () => RegExp; strong: boolean };
 
 const RULE_ID = "autocomplete-missing";
 
-const word = (body: string): RegExp =>
-  new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`, "u");
+const word = (body: string): (() => RegExp) =>
+  lazy(
+    () => new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`, "u")
+  );
 
 const PURPOSES: readonly Purpose[] = [
   {
@@ -177,7 +180,7 @@ const labelOf = (el: Element): string =>
 const purposeOf = (el: Element, type: string): Purpose | null => {
   const label = labelOf(el);
 
-  if (OTHERS.test(label)) {
+  if (OTHERS().test(label)) {
     return null;
   }
 
@@ -189,8 +192,8 @@ const purposeOf = (el: Element, type: string): Purpose | null => {
 
   for (const purpose of PURPOSES) {
     if (
-      purpose.pattern.test(label) &&
-      !(purpose.token === "street-address" && ADDRESS_LIKE.test(label))
+      purpose.pattern().test(label) &&
+      !(purpose.token === "street-address" && ADDRESS_LIKE().test(label))
     ) {
       return purpose;
     }

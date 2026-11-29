@@ -1,3 +1,4 @@
+import { labelsOf } from "../core/accname";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
@@ -54,11 +55,11 @@ const labelText = (label: Element, ctx: RuleContext): string => {
   return text.trim();
 };
 
-const labelsOf = (
+const labelNodes = (
   el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
   ctx: RuleContext
 ): Element[] => {
-  const found: Element[] = [...(el.labels ?? [])];
+  const found: Element[] = labelsOf(el);
 
   for (const id of (attrOf(el, "aria-labelledby") ?? "").split(WHITESPACE)) {
     const target = id === "" ? null : ctx.byId(el, id);
@@ -90,7 +91,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const label = labelsOf(el, ctx)
+  const label = labelNodes(el, ctx)
     .map((node) => labelText(node, ctx))
     .find(marked);
 

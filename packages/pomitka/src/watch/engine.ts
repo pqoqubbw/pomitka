@@ -60,7 +60,7 @@ type Engine = {
   flushNow: () => Promise<void>;
   issues: ReadonlyMap<string, Issue>;
   counts: () => Counts;
-  timeline: Change[];
+  last: () => Change | null;
   stats: Stats;
   ruleOf: (id: string) => Rule | undefined;
   start: () => void;
@@ -133,6 +133,8 @@ type Confirmation = { el: Element; key: string; rule: Rule };
 type Removal = { parent: Node; next: Node | null; stamp: number };
 
 type Scope = Element | ShadowRoot;
+
+type Kept = { ref: WeakRef<Change>; items: number };
 
 const QUIET_MS = 150;
 const MAX_WAIT_MS = 1000;
@@ -670,8 +672,9 @@ const createEngine = (options: EngineOptions): Engine => {
   const renderedBefore = new WeakSet<Element>();
   const removedRoots: Node[] = [];
   const ignoredRoots: Element[] = [];
-  const timeline: Change[] = [];
+  const timeline: Kept[] = [];
   let timelineItems = 0;
+  let last: Change | null = null;
   const stats: Stats = { checked: 0, checking: false, ms: 0, passes: 0 };
   const dirty = new Set<Element>();
   const shallow = new Set<Element>();
@@ -2040,22 +2043,29 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const recordChange = (change: Change): void => {
-    timeline.push(change);
-    timelineItems += itemsOf(change);
+    const items = itemsOf(change);
+
+    last = change;
+    timeline.push({ items, ref: new WeakRef(change) });
+    timelineItems += items;
     changeId += 1;
 
     while (
       timeline.length > 1 &&
       (timeline.length > TIMELINE_CAP || timelineItems > TIMELINE_ITEMS)
     ) {
-      const dropped = timeline.shift();
-
-      timelineItems -= dropped ? itemsOf(dropped) : 0;
+      timelineItems -= timeline.shift()?.items ?? 0;
     }
   };
 
   const detachTimeline = (): void => {
-    for (const change of timeline) {
+    for (const kept of timeline) {
+      const change = kept.ref.deref();
+
+      if (!change) {
+        continue;
+      }
+
       for (const list of [change.added, change.changed, change.resolved]) {
         for (const [index, issue] of list.entries()) {
           if (!issue.el.isConnected) {
@@ -3427,6 +3437,8 @@ const createEngine = (options: EngineOptions): Engine => {
       rescanFor("stylesheet loaded");
     } else if (el instanceof Element && EMBEDS.has(el.localName)) {
       markShallow(el);
+    } else if (el instanceof Element && el.localName === "img" && inside(el)) {
+      addDamage(el);
     }
   };
 
@@ -3760,6 +3772,7 @@ const createEngine = (options: EngineOptions): Engine => {
     flushNow,
     idle,
     issues,
+    last: () => last,
     refresh,
     rescan,
     rest,
@@ -3770,7 +3783,6 @@ const createEngine = (options: EngineOptions): Engine => {
     stats,
     stop,
     subscribe,
-    timeline,
     unchecked: () => pending.size,
   };
 };

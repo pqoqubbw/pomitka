@@ -11,18 +11,9 @@ import type {
   Rule,
   RuleContext,
 } from "../types";
+import { TEXT_TYPES } from "./field-boundary";
 
 const RULE_ID = "placeholder-label";
-
-const TEXT_TYPES = new Set([
-  "text",
-  "search",
-  "email",
-  "url",
-  "tel",
-  "password",
-  "number",
-]);
 
 const isTextField = (
   el: Element

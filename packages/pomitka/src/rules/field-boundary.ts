@@ -2,16 +2,20 @@ import { accessibleName, labelsOf } from "../core/accname";
 import {
   TRANSPARENT,
   contrastRatio,
-  over,
   parseColor,
-  premultiply,
   toCss,
   toHex,
-  unpremultiply,
+  blend,
+  rgbaOf,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { DOC } from "../core/doc";
-import { describe, isAriaHidden, isInert, isInvisible } from "../core/dom";
+import {
+  describe,
+  isAriaHidden,
+  isInert,
+  isInvisible,
+  probeControl,
+} from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { leadingNumber } from "../core/number";
@@ -27,7 +31,8 @@ import type {
   RuleContext,
   SheetRow,
 } from "../types";
-import { canvasColor } from "./contrast";
+import { canvasColor, SHADOW_LENGTH, SHADOW_SPLIT } from "./contrast";
+import { SHADOW_COLOR, strongest } from "./non-text-contrast";
 
 type Canvas = ReturnType<typeof canvasColor>;
 
@@ -53,7 +58,7 @@ const LABEL_MIN = 2;
 
 const RATIO_DIGITS = 2;
 
-const TEXT_TYPES = new Set([
+const TEXT_TYPES: ReadonlySet<string> = new Set([
   "text",
   "search",
   "email",
@@ -66,13 +71,6 @@ const TEXT_TYPES = new Set([
 const SIDES = ["Top", "Right", "Bottom", "Left"] as const;
 
 const PSEUDOS = ["::before", "::after"] as const;
-
-const SHADOW_SPLIT = /,(?![^(]*\))/u;
-
-const SHADOW_COLOR =
-  /(?:rgba?|hsla?|color|oklch|oklab|lab|lch)\([^)]*\)|#[\da-f]+|transparent/iu;
-
-const PX = /-?[\d.]+px/gu;
 
 const UA_LOOKS = new WeakMap<Document, Map<string, string>>();
 
@@ -100,29 +98,22 @@ const defaultLook = (el: Element): string => {
     return known;
   }
 
-  const holder = DOC.createElement(doc, "pomitka-probe");
-  const control = DOC.createElement(doc, el.localName);
   const type = attrOf(el, "type");
+  const look = probeControl(
+    doc,
+    el.localName,
+    (control) => {
+      if (type !== null) {
+        control.setAttribute("type", type);
+      }
+    },
+    (control) => styleKey(getComputedStyle(control))
+  );
 
-  if (type !== null) {
-    control.setAttribute("type", type);
-  }
-
-  holder.attachShadow({ mode: "open" }).append(control);
-  DOC.documentElement(doc).append(holder);
-
-  const look = styleKey(getComputedStyle(control));
-
-  holder.remove();
   looks.set(key, look);
 
   return look;
 };
-
-const blend = (top: Rgba, bottom: Rgba): Rgba =>
-  unpremultiply(over(premultiply(top), premultiply(bottom)));
-
-const colorOf = (value: string): Rgba | null => parseColor(value)?.rgba ?? null;
 
 const isField = (el: Element): el is Field =>
   el instanceof HTMLTextAreaElement ||
@@ -144,7 +135,7 @@ const backdropOf = (el: Element, canvas: Canvas): Rgba | null => {
       return null;
     }
 
-    const color = colorOf(style.backgroundColor);
+    const color = rgbaOf(style.backgroundColor);
 
     if (color === null) {
       return null;
@@ -183,10 +174,10 @@ const shadowCues = (
   }
 
   return style.boxShadow.split(SHADOW_SPLIT).flatMap((part) => {
-    const color = colorOf(SHADOW_COLOR.exec(part)?.[0] ?? "");
-    const [x = 0, y = 0, blur = 0, spread = 0] = (part.match(PX) ?? []).map(
-      leadingNumber
-    );
+    const color = rgbaOf(SHADOW_COLOR.exec(part)?.[0] ?? "");
+    const [x = 0, y = 0, blur = 0, spread = 0] = (
+      part.match(SHADOW_LENGTH) ?? []
+    ).map(leadingNumber);
     const inset = part.includes("inset");
 
     if (color === null || color.a === 0 || blur > 1) {
@@ -217,7 +208,7 @@ const borderCues = (style: CSSStyleDeclaration, outside: Rgba): Cue[] =>
       style.getPropertyValue(`border-${side.toLowerCase()}-width`)
     );
     const kind = style.getPropertyValue(`border-${side.toLowerCase()}-style`);
-    const color = colorOf(
+    const color = rgbaOf(
       style.getPropertyValue(`border-${side.toLowerCase()}-color`)
     );
 
@@ -244,7 +235,7 @@ const borderCues = (style: CSSStyleDeclaration, outside: Rgba): Cue[] =>
 
 const outlineCue = (style: CSSStyleDeclaration, outside: Rgba): Cue[] => {
   const width = leadingNumber(style.outlineWidth);
-  const color = colorOf(style.outlineColor);
+  const color = rgbaOf(style.outlineColor);
 
   if (style.outlineStyle === "none" || !(width >= 1) || color === null) {
     return [];
@@ -276,7 +267,7 @@ const cuesOf = (el: Element, outside: Rgba): Cue[] | null => {
     return null;
   }
 
-  const fill = colorOf(style.backgroundColor) ?? TRANSPARENT;
+  const fill = rgbaOf(style.backgroundColor) ?? TRANSPARENT;
   const inside = blend(fill, outside);
   const cues = [
     ...borderCues(style, outside),
@@ -318,18 +309,6 @@ const wrappersOf = (el: Element): Element[] => {
   return found;
 };
 
-const best = (cues: readonly Cue[]): Cue | null => {
-  let top: Cue | null = null;
-
-  for (const cue of cues) {
-    if (top === null || cue.ratio > top.ratio) {
-      top = cue;
-    }
-  }
-
-  return top;
-};
-
 const lookOf = (el: Field, canvas: Canvas): Look | null => {
   if (styleKey(getComputedStyle(el)) === defaultLook(el)) {
     return null;
@@ -347,7 +326,7 @@ const lookOf = (el: Field, canvas: Canvas): Look | null => {
     return null;
   }
 
-  const mine = best(own);
+  const mine = strongest(own);
 
   if (mine !== null && mine.ratio >= MIN_RATIO) {
     return null;
@@ -361,7 +340,7 @@ const lookOf = (el: Field, canvas: Canvas): Look | null => {
       return null;
     }
 
-    const top = best(around);
+    const top = strongest(around);
 
     if (top !== null && (mine === null || top.ratio > mine.ratio)) {
       const style = getComputedStyle(wrapper);
@@ -586,4 +565,4 @@ const fieldBoundary: Rule = {
   value,
 };
 
-export { fieldBoundary };
+export { TEXT_TYPES, fieldBoundary };

@@ -4,6 +4,7 @@ import { parentOf } from "../core/el";
 import { focusRulesStayIn } from "../core/focus-rules";
 import type { Reach } from "../core/focus-rules";
 import type { Finding, LiveContext } from "../types";
+import { hostSet, trackHosts } from "./hosts";
 import { onKeyboardFocus, settle } from "./keyboard";
 
 type Snapshot = string[];
@@ -89,11 +90,6 @@ const CLEAR_COLOR = /^rgba\((?:[^,]+,){3}\s*0\)$|^transparent$/u;
 
 const NATIVE_UI = new Set(["audio", "video", "summary", "object", "embed"]);
 
-const HOSTS_KEY = Symbol.for("pomitka.shadow-hosts/1");
-
-const HOSTS_SCOPE: typeof globalThis & { [HOSTS_KEY]?: WeakSet<Element> } =
-  globalThis;
-
 const nodesAround = (el: Element): Element[] => {
   const nodes = new Set<Element>([el, ...el.children]);
 
@@ -175,14 +171,6 @@ const hovered = (el: Element): boolean =>
     (node) => node?.matches(":hover") === true
   );
 
-const hostSet = (): WeakSet<Element> | null => {
-  const current = HOSTS_SCOPE[HOSTS_KEY];
-
-  return current instanceof WeakSet ? current : null;
-};
-
-const isTrackedHost = (el: Element): boolean => hostSet()?.has(el) ?? false;
-
 type ShadowOf = (el: Element) => ShadowRoot | null;
 
 const isHost = (
@@ -215,49 +203,6 @@ const isPlain = (
   }
 
   return true;
-};
-
-const isAttach = (value: unknown): value is Element["attachShadow"] =>
-  typeof value === "function";
-
-const trackHosts = (): void => {
-  if (hostSet() !== null) {
-    return;
-  }
-
-  const descriptor = Object.getOwnPropertyDescriptor(
-    Element.prototype,
-    "attachShadow"
-  );
-  const original: unknown = descriptor?.value;
-
-  if (
-    descriptor === undefined ||
-    descriptor.configurable !== true ||
-    !isAttach(original)
-  ) {
-    return;
-  }
-
-  const native = original;
-
-  const hosts = new WeakSet<Element>();
-
-  Object.defineProperty(HOSTS_SCOPE, HOSTS_KEY, {
-    configurable: false,
-    enumerable: false,
-    value: hosts,
-    writable: false,
-  });
-
-  Object.defineProperty(Element.prototype, "attachShadow", {
-    ...descriptor,
-    value(this: Element, init: ShadowRootInit): ShadowRoot {
-      hosts.add(this);
-
-      return native.call(this, init);
-    },
-  });
 };
 
 const reachOf = (nodes: readonly Element[]): Reach => ({
@@ -432,4 +377,4 @@ const watchFocusChange = <Extra>(
 };
 
 export type { FocusEntry, StyleChange };
-export { changes, isTrackedHost, same, trackHosts, watchFocusChange };
+export { changes, same, watchFocusChange };

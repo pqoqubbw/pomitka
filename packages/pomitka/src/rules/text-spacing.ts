@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import { isRendered } from "../core/dom";
+import { lazy } from "../core/lazy";
 import { leadingNumber } from "../core/number";
 import { replaced } from "../core/sheet";
 import type {
@@ -35,11 +36,15 @@ const NORMAL_LINE = new Set(["normal", "initial"]);
 const EPSILON = 0.005;
 const PRECISION = 100;
 
-const NO_LETTER_SPACING =
-  /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Tibetan}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Mongolian}\p{Script=Nko}]/u;
+const NO_LETTER_SPACING = lazy(
+  () =>
+    /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Tibetan}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Mongolian}\p{Script=Nko}]/u
+);
 
-const NO_WORD_SPACING =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const NO_WORD_SPACING = lazy(
+  () =>
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
+);
 
 const ownText = (el: Element): string =>
   [...el.childNodes]
@@ -119,8 +124,8 @@ const ratioOf = (
 };
 
 const exempt = (property: Property, text: string): boolean =>
-  (property === "letter-spacing" && NO_LETTER_SPACING.test(text)) ||
-  (property === "word-spacing" && NO_WORD_SPACING.test(text));
+  (property === "letter-spacing" && NO_LETTER_SPACING().test(text)) ||
+  (property === "word-spacing" && NO_WORD_SPACING().test(text));
 
 const check = (el: Element): Finding[] => {
   if (!(el instanceof HTMLElement || el instanceof SVGElement)) {

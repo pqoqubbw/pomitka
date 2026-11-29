@@ -1,4 +1,4 @@
-import { describe, isDisabled, styleOf } from "../core/dom";
+import { describe, isDisabled, pointerOrigin } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { replaced } from "../core/sheet";
 import { navigationOf } from "../live/action";
@@ -61,20 +61,6 @@ const buttonOf = (el: Element): Element | null => {
   }
 
   return BUTTON_INPUTS.has(type) ? el : null;
-};
-
-const pointerOrigin = (target: Element): Element | null => {
-  let origin: Element | null = null;
-
-  for (let node: Element | null = target; node; node = parentOf(node)) {
-    if (styleOf(node).cursor !== "pointer") {
-      break;
-    }
-
-    origin = node;
-  }
-
-  return origin;
 };
 
 const nativeOrRoled = (target: Element): Element | null | undefined => {

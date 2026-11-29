@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { lazy } from "../core/lazy";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -12,7 +13,7 @@ import type {
   RuleContext,
 } from "../types";
 
-type Script = { name: string; pattern: RegExp };
+type Script = { name: string; pattern: () => RegExp };
 
 const RULE_ID = "lang-script";
 
@@ -28,7 +29,10 @@ const SCRIPTS: readonly Script[] = [
   "Hangul",
   "Devanagari",
   "Thai",
-].map((name) => ({ name, pattern: new RegExp(`\\p{Script=${name}}`, "gu") }));
+].map((name) => ({
+  name,
+  pattern: lazy(() => new RegExp(`\\p{Script=${name}}`, "gu")),
+}));
 
 const TABLE =
   "Latin:af ca cs cy da de en es et eu fi fil fr ga gl hr hu id is it lt lv ms nb nl nn no pl pt ro sk sl sq sv sw tl tr vi latn;Cyrillic:be bg kk ky mk mn ru tg uk cyrl;Cyrillic Latin:az sr uz;Greek:el grek;Arabic:ar fa ur arab;Hebrew:he iw yi hebr;Han:zh hans hant;Han Hiragana Katakana:ja jpan;Hangul Han:ko kore;Devanagari:hi mr ne deva;Thai:th thai";
@@ -139,7 +143,7 @@ const judge = (
   let topCount = 0;
 
   for (const script of SCRIPTS) {
-    const found = count(text, script.pattern);
+    const found = count(text, script.pattern());
 
     if (expected.includes(script.name)) {
       own += found;

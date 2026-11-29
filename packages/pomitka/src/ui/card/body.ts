@@ -1,4 +1,4 @@
-import { parseColor, toHex } from "../../core/color";
+import { hexOf } from "../../core/color";
 import { describe } from "../../core/dom";
 import { evidenceOf, fixOf, valueOf } from "../../report/describe";
 import type { CardCopy, Evidence, Issue, Rule, SheetRow } from "../../types";
@@ -13,12 +13,6 @@ const WIDE = /^color\((?<space>[\w-]+) (?<channels>[^)]+)\)$/u;
 
 const ratioIn = (text: string): string | undefined =>
   RATIO.exec(text)?.groups?.ratio;
-
-const hexOf = (css: string): string => {
-  const parsed = parseColor(css);
-
-  return parsed ? toHex(parsed.rgba) : css;
-};
 
 const valueText = (code: string): string => {
   const value = DECLARATION.exec(code)?.groups?.value ?? code;

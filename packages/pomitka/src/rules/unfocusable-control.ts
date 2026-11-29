@@ -1,4 +1,4 @@
-import { FOCUSABLE, describe, isFocusable, styleOf } from "../core/dom";
+import { FOCUSABLE, describe, isFocusable, pointerOrigin } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { onAction } from "../live/action";
@@ -41,20 +41,6 @@ const reachable = (target: Element): boolean => {
   }
 
   return false;
-};
-
-const pointerOrigin = (target: Element): Element | null => {
-  let origin: Element | null = null;
-
-  for (let node: Element | null = target; node; node = parentOf(node)) {
-    if (styleOf(node).cursor !== "pointer") {
-      break;
-    }
-
-    origin = node;
-  }
-
-  return origin;
 };
 
 const controlOf = (target: Element | null): Pending | null => {

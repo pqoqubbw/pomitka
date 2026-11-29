@@ -2,6 +2,7 @@ import { autofillField } from "../core/autofill";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { code } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { KEYBOARD_MODES } from "./input-type";
 
 const RULE_ID = "spellcheck-codes";
 
@@ -12,16 +13,6 @@ const CODE_FIELDS: ReadonlySet<string> = new Set([
 ]);
 
 const CHECKED_TYPES: ReadonlySet<string> = new Set(["search", "text"]);
-
-const KEYBOARD_MODES: ReadonlySet<string> = new Set([
-  "decimal",
-  "email",
-  "none",
-  "numeric",
-  "search",
-  "tel",
-  "url",
-]);
 
 const DIGIT_PATTERN = /^(?:\[0-9\]|\\d)(?:[*+]|\{\d+(?:,\d*)?\})?$/u;
 

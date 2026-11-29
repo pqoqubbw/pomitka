@@ -1,15 +1,21 @@
 import { DOC } from "../core/doc";
 import { MONO_STACK, SANS_STACK } from "./fonts";
-import { COLORS, TYPE_CSS } from "./token-data";
+import { COLOR_DATA, TYPE_CSS } from "./token-data";
 import type { Role } from "./token-data";
 
 type Theme = "light" | "dark";
 
-type Entry = readonly [Role, string, string, string, string];
+type Entry = readonly [string, string, string, string, string];
 
 const P3_QUERY = "(color-gamut: p3)";
+const COLORS: readonly Entry[] = COLOR_DATA.split(";").map((row) => {
+  const [name = "", lightHex = "", lightP3 = "", darkHex = "", darkP3 = ""] =
+    row.split(",");
+
+  return [`--color-${name}`, lightHex, lightP3, darkHex, darkP3];
+});
 const FONTS = `--font-sans:${SANS_STACK};--font-mono:${MONO_STACK};`;
-const BY_ROLE: ReadonlyMap<Role, Entry> = new Map(
+const BY_ROLE: ReadonlyMap<string, Entry> = new Map(
   COLORS.map((entry) => [entry[0], entry])
 );
 
@@ -118,4 +124,4 @@ const wideCanvas = (): boolean => {
 };
 
 export type { Theme };
-export { colorOf, tokenCss, watchGamut, wideCanvas, wideGamut };
+export { COLORS, colorOf, tokenCss, watchGamut, wideCanvas, wideGamut };

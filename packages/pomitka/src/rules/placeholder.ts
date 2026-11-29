@@ -3,11 +3,16 @@ import {
   luminance,
   parseColor,
   toCss,
-  toHex,
+  hexOf,
 } from "../core/color";
 import type { ParsedColor } from "../core/color";
-import { DOC } from "../core/doc";
-import { isAriaHidden, isDisabled, isInvisible, isRendered } from "../core/dom";
+import {
+  isAriaHidden,
+  isDisabled,
+  isInvisible,
+  isRendered,
+  probeControl,
+} from "../core/dom";
 import { matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { SCHEME_REASON } from "../core/reasons";
@@ -91,25 +96,24 @@ const defaultPlaceholder = (el: Element, field: CSSStyleDeclaration): Look => {
     return known;
   }
 
-  const holder = DOC.createElement(doc, "pomitka-probe");
-  const control = DOC.createElement(doc, el.localName);
+  const look = probeControl(
+    doc,
+    el.localName,
+    (control) => {
+      control.setAttribute("placeholder", "x");
 
-  control.setAttribute("placeholder", "x");
-
-  control.setAttribute(
-    "style",
-    `color:${field.color};color-scheme:${field.colorScheme}`
+      control.setAttribute(
+        "style",
+        `color:${field.color};color-scheme:${field.colorScheme}`
+      );
+    },
+    (control) =>
+      placeholderLook(
+        getComputedStyle(control, "::placeholder"),
+        getComputedStyle(control)
+      )
   );
 
-  holder.attachShadow({ mode: "open" }).append(control);
-  DOC.documentElement(doc).append(holder);
-
-  const look = placeholderLook(
-    getComputedStyle(control, "::placeholder"),
-    getComputedStyle(control)
-  );
-
-  holder.remove();
   looks.set(key, look);
 
   return look;
@@ -302,12 +306,6 @@ const headline = (issue: Issue): string =>
   issue.data?.ratio === "?"
     ? "placeholder contrast unknown"
     : measuredHeadline(issue);
-
-const hexOf = (css: string): string => {
-  const parsed = parseColor(css);
-
-  return parsed ? toHex(parsed.rgba) : css;
-};
 
 const valueOf = (code: string): string => {
   const declared = DECLARATION.exec(code)?.groups?.value ?? code;

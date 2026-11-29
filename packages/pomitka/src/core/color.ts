@@ -613,18 +613,32 @@ const deltaE2000 = (first: Rgba, second: Rgba): number => {
   );
 };
 
+const blend = (top: Rgba, bottom: Rgba): Rgba =>
+  unpremultiply(over(premultiply(top), premultiply(bottom)));
+
+const rgbaOf = (value: string): Rgba | null => parseColor(value)?.rgba ?? null;
+
+const hexOf = (css: string): string => {
+  const parsed = parseColor(css);
+
+  return parsed ? toHex(parsed.rgba) : css;
+};
+
 export type { ParsedColor, Rgba };
 export {
   PERCENT,
   TRANSPARENT,
   WHITE,
+  blend,
   contrastRatio,
   deltaE2000,
   fromOklch,
+  hexOf,
   luminance,
   over,
   parseColor,
   premultiply,
+  rgbaOf,
   toCss,
   toHex,
   toLinear,

@@ -6,12 +6,13 @@ import {
   premultiply,
   toHex,
   unpremultiply,
+  blend,
 } from "../core/color";
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, tagOf } from "../core/dom";
 import { parentOf } from "../core/el";
-import { leadingNumber } from "../core/number";
+import { leadingNumber, pixelsOf } from "../core/number";
 import { code, note } from "../core/sheet";
 import { changes, watchFocusChange } from "../live/focus-style";
 import type { FocusEntry, StyleChange } from "../live/focus-style";
@@ -78,20 +79,14 @@ const isSkipped = (el: Element): boolean =>
   (el instanceof HTMLElement && el.isContentEditable) ||
   (tagOf(el).includes("-") && el.shadowRoot !== null);
 
-const px = (value: string): number => {
-  const parsed = leadingNumber(value);
-
-  return Number.isFinite(parsed) ? parsed : 0;
-};
-
 const ringOf = (el: Element): Ring => {
   const style = getComputedStyle(el);
 
   return {
     color: style.outlineColor,
-    offset: px(style.outlineOffset),
+    offset: pixelsOf(style.outlineOffset),
     style: style.outlineStyle,
-    width: px(style.outlineWidth),
+    width: pixelsOf(style.outlineWidth),
   };
 };
 
@@ -225,10 +220,10 @@ const borderWidth = (el: Element): number => {
   const style = getComputedStyle(el);
 
   return Math.max(
-    px(style.borderTopWidth),
-    px(style.borderRightWidth),
-    px(style.borderBottomWidth),
-    px(style.borderLeftWidth)
+    pixelsOf(style.borderTopWidth),
+    pixelsOf(style.borderRightWidth),
+    pixelsOf(style.borderBottomWidth),
+    pixelsOf(style.borderLeftWidth)
   );
 };
 
@@ -281,10 +276,7 @@ const measure = (
     innerWidth * innerHeight;
   const ratio = Math.min(
     ...backgrounds.map((background) =>
-      contrastRatio(
-        unpremultiply(over(premultiply(color.rgba), premultiply(background))),
-        background
-      )
+      contrastRatio(blend(color.rgba, background), background)
     )
   );
 

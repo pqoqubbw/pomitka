@@ -1,9 +1,10 @@
 import { accessibleName } from "../core/accname";
-import { isValidRole, roleTokens } from "../core/aria";
+import { isValidRole, roleTokens, NAMED_ROLES } from "../core/aria";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { indexIn } from "../core/epoch";
 import { tokensOf } from "../core/ids";
 import { inPresentationalChildren } from "../core/presentational";
+import { FALLBACK_REASON, UNSURE_REASON } from "../core/reasons";
 import { scopeOf } from "../core/scope";
 import { code, note } from "../core/sheet";
 import type {
@@ -17,8 +18,6 @@ import type {
 } from "../types";
 
 const RULE_ID = "container-name";
-
-const REQUIRED: ReadonlySet<string> = new Set(["form", "region"]);
 
 const EXPECTED: ReadonlySet<string> = new Set([
   "application",
@@ -35,11 +34,6 @@ const CONTROLLERS = "[aria-controls], [aria-owns]";
 
 const EXPECTED_REASON =
   "wai-aria 1.2 marks the name as required for this role, but sets no author must, and nearby text often names it";
-
-const FALLBACK_REASON =
-  "the role attribute lists fallback roles, and browsers differ in which one they use";
-
-const UNSURE_REASON = "the name may come from shadow dom or generated content";
 
 const controlledIn = (scope: ParentNode): Set<string> =>
   indexIn("container-name:controlled", scope, () => {
@@ -69,7 +63,7 @@ const check = (el: Element): Finding | null => {
   const tokens = roleTokens(el);
   const role = tokens.find(isValidRole);
 
-  if (role === undefined || !(REQUIRED.has(role) || EXPECTED.has(role))) {
+  if (role === undefined || !(NAMED_ROLES.has(role) || EXPECTED.has(role))) {
     return null;
   }
 
@@ -93,7 +87,7 @@ const check = (el: Element): Finding | null => {
     return { data, reason: UNSURE_REASON, rule: RULE_ID, tier: "review" };
   }
 
-  if (!REQUIRED.has(role)) {
+  if (!NAMED_ROLES.has(role)) {
     return { data, reason: EXPECTED_REASON, rule: RULE_ID, tier: "review" };
   }
 
@@ -121,7 +115,7 @@ const card = (issue: Issue): CardCopy => {
   }
 
   return {
-    line: REQUIRED.has(role)
+    line: NAMED_ROLES.has(role)
       ? "Left out of the landmark list"
       : `Announced as just “${role}”`,
     sheet,

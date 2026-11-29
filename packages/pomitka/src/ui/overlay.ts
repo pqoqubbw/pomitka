@@ -221,6 +221,13 @@ type Paint = {
 
 type Cell = { entries: Entry[]; boxes: Box[] };
 
+type Crossing = {
+  rings: readonly Ring[];
+  outers: readonly Box[];
+  cells: Map<number, number[]>;
+  wide: number[];
+};
+
 type Mutated = { node: Node; stamp: number };
 
 type Extent = { x: number; y: number };
@@ -246,6 +253,8 @@ const MERGE_AT = 2;
 const MERGE_SIZE = CELL * 2;
 const DENSE_AT = 150;
 const CHIP_COL = 24;
+const CROSS_CELL = 128;
+const CROSS_SPAN = 64;
 const PLACE_ORDER: readonly Tone[] = TONES.toReversed();
 const WHOLE_MAX = 256;
 const WHOLE_PAD = 8;
@@ -904,25 +913,80 @@ const within = (b: Box, o: Box, by: number) =>
   b.x + b.w <= o.x + o.w - by &&
   b.y + b.h <= o.y + o.h - by;
 
-const crosses = (
-  s: Surface,
-  b: Box,
-  ring: Ring,
-  others: readonly Ring[],
-  outers: readonly Box[]
-) => {
-  for (let i = 0; i < others.length; i += 1) {
-    const o = required(outers[i]);
+const spanOf = (from: number, to: number) =>
+  [
+    Math.floor(Math.min(from, to) / CROSS_CELL),
+    Math.floor(Math.max(from, to) / CROSS_CELL),
+  ] as const;
 
-    if (others[i] === ring || !nearBox(b, o, CHIP_CLEAR)) {
+const crossingOf = (s: Surface, rings: readonly Ring[]): Crossing => {
+  const outers = rings.map((ring) => outerOf(s, ring));
+  const cells = new Map<number, number[]>();
+  const wide: number[] = [];
+
+  for (const [i, o] of outers.entries()) {
+    const [x0, x1] = spanOf(o.x, o.x + o.w);
+    const [y0, y1] = spanOf(o.y, o.y + o.h);
+
+    if (!((x1 - x0 + 1) * (y1 - y0 + 1) <= CROSS_SPAN)) {
+      wide.push(i);
       continue;
     }
 
-    if (
-      !within(ring.box, o, 0) ||
-      !within(b, o, lineOf(s, RING_W) + CHIP_CLEAR)
-    ) {
+    for (let cy = y0; cy <= y1; cy += 1) {
+      for (let cx = x0; cx <= x1; cx += 1) {
+        const key = cellKey(cx, cy);
+        const list = cells.get(key);
+
+        if (list) {
+          list.push(i);
+        } else {
+          cells.set(key, [i]);
+        }
+      }
+    }
+  }
+
+  return { cells, outers, rings, wide };
+};
+
+const crossesAt = (
+  s: Surface,
+  b: Box,
+  ring: Ring,
+  crossing: Crossing,
+  i: number
+) => {
+  const o = required(crossing.outers[i]);
+
+  return (
+    crossing.rings[i] !== ring &&
+    nearBox(b, o, CHIP_CLEAR) &&
+    (!within(ring.box, o, 0) || !within(b, o, lineOf(s, RING_W) + CHIP_CLEAR))
+  );
+};
+
+const crosses = (s: Surface, b: Box, ring: Ring, crossing: Crossing) => {
+  for (const i of crossing.wide) {
+    if (crossesAt(s, b, ring, crossing, i)) {
       return true;
+    }
+  }
+
+  const [x0, x1] = spanOf(b.x - CHIP_CLEAR, b.x + b.w + CHIP_CLEAR);
+  const [y0, y1] = spanOf(b.y - CHIP_CLEAR, b.y + b.h + CHIP_CLEAR);
+
+  if (!((x1 - x0 + 1) * (y1 - y0 + 1) <= CROSS_SPAN)) {
+    return crossing.outers.some((_, i) => crossesAt(s, b, ring, crossing, i));
+  }
+
+  for (let cy = y0; cy <= y1; cy += 1) {
+    for (let cx = x0; cx <= x1; cx += 1) {
+      for (const i of crossing.cells.get(cellKey(cx, cy)) ?? []) {
+        if (crossesAt(s, b, ring, crossing, i)) {
+          return true;
+        }
+      }
     }
   }
 
@@ -940,13 +1004,12 @@ const placeChip = (
   ring: Ring,
   w: number,
   taken: Set<number> | null,
-  others: readonly Ring[],
-  outers: readonly Box[]
+  crossing: Crossing
 ): Box | null => {
   for (const spot of spotsFor(s, outerOf(s, ring), w)) {
     const box = { h: CHIP_H, w, x: spot.x, y: spot.y };
 
-    if (!fits(s, box) || crosses(s, box, ring, others, outers)) {
+    if (!fits(s, box) || crosses(s, box, ring, crossing)) {
       continue;
     }
 
@@ -2140,8 +2203,7 @@ const createOverlay = (
 
     const taken = new Set<number>();
     const loose: [Ring, ChipLayout][] = [];
-    const others = rings.length <= CROSS_CAP ? rings : [];
-    const outers = others.map((ring) => outerOf(s, ring));
+    const crossing = crossingOf(s, rings.length <= CROSS_CAP ? rings : []);
 
     for (const tone of PLACE_ORDER) {
       for (const ring of rings) {
@@ -2150,8 +2212,7 @@ const createOverlay = (
         }
 
         const layout = layoutChip(ring.chips, widthOf);
-        const box =
-          layout && placeChip(s, ring, layout.w, taken, others, outers);
+        const box = layout && placeChip(s, ring, layout.w, taken, crossing);
 
         if (box) {
           paintChip(s, ring, required(layout), box, state);
@@ -2163,7 +2224,7 @@ const createOverlay = (
 
     for (const [ring, layout] of loose) {
       const solo = soloOf(layout);
-      const box = solo && placeChip(s, ring, solo.w, null, others, outers);
+      const box = solo && placeChip(s, ring, solo.w, null, crossing);
 
       if (box) {
         paintChip(s, ring, required(solo), box, state);
@@ -3045,19 +3106,33 @@ const createOverlay = (
   });
 
   let observedBody = DOC.body(document);
+  let observedRoot = DOC.documentElement(document);
   const bodySize = new ResizeObserver(onLayout);
 
   bodySize.observe(observedBody);
 
-  const rebindBody = () => {
-    if (DOC.body(document) === observedBody) {
+  const rebindBody = (_: MutationRecord[], watch: MutationObserver) => {
+    const root: HTMLElement | null = DOC.documentElement(document);
+    const body: HTMLElement | null = DOC.body(document);
+
+    if (root !== null && root !== observedRoot) {
+      observedRoot = root;
+      watch.observe(root, { childList: true });
+    }
+
+    if (body === null || body === observedBody) {
       return;
     }
 
     bodySize.disconnect();
-    observedBody = DOC.body(document);
-    bodySize.observe(observedBody);
+    observedBody = body;
+    bodySize.observe(body);
   };
+
+  const bodyWatch = new MutationObserver(rebindBody);
+
+  bodyWatch.observe(document, { childList: true });
+  bodyWatch.observe(observedRoot, { childList: true });
 
   get("page", "page", null, scroller, null, 0);
 
@@ -3086,7 +3161,6 @@ const createOverlay = (
   bindDpr(onDpr);
 
   const unwatchGamut = watchGamut(onGamut);
-  const bodyTimer = window.setInterval(rebindBody, 2000);
 
   const destroy = () => {
     docked?.node.remove();
@@ -3094,11 +3168,11 @@ const createOverlay = (
     sources.disconnect();
     mutation.disconnect();
     bodySize.disconnect();
+    bodyWatch.disconnect();
     extents.disconnect();
     extentWaits.clear();
     cancelAnimationFrame(frame);
     window.clearTimeout(scrollTimer);
-    window.clearInterval(bodyTimer);
     DOC.removeEventListener(document, "scroll", onScroll, true);
     window.removeEventListener("resize", onLayout);
     DOC.removeEventListener(document, "visibilitychange", onVisible);
