@@ -1,5 +1,6 @@
 import { describe, isDisabled, styleOf } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { replaced } from "../core/sheet";
 import { navigationOf } from "../live/action";
 import { GENERIC_ROLES, roleOf } from "../live/effect";
 import type {
@@ -366,10 +367,7 @@ const headline = (): string => "opens a page but isn't a link";
 
 const card = (issue: Issue): CardCopy => ({
   line: "Made a link, so new tabs work",
-  sheet: [
-    { kind: "code", sign: "-", text: openingTag(issue.el) },
-    { kind: "code", sign: "+", text: '<a href="…">' },
-  ],
+  sheet: replaced(openingTag(issue.el), '<a href="…">'),
 });
 
 const fakeLink: Rule = {

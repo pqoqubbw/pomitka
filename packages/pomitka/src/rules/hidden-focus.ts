@@ -12,6 +12,7 @@ import {
 import { closestOf, hasAttrOf, matchesOf } from "../core/el";
 import { epochMemo, indexIn } from "../core/epoch";
 import { FOCUS_GUARDS } from "../core/focus-guards";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const HELP = "keyboard users reach it, but screen readers announce nothing";
@@ -175,26 +176,22 @@ const card = (issue: Issue): CardCopy => {
         count === 1
           ? "The modal usually keeps focus out"
           : `First one, behind ${String(issue.data?.dialog)}`,
-      sheet: [{ kind: "note", text: DIALOG_NOTE }],
+      sheet: [note(DIALOG_NOTE)],
     };
   }
 
   if (issue.tier === "review") {
-    const [line, note] = REVIEW_CARDS[issue.reason ?? ""] ?? ENGINE_CARD;
+    const [line, hint] = REVIEW_CARDS[issue.reason ?? ""] ?? ENGINE_CARD;
 
-    return { line, sheet: [{ kind: "note", text: note }] };
+    return { line, sheet: [note(hint)] };
   }
 
   return {
     line: "Tab stops on it, nothing is read",
     sheet: [
-      { kind: "code", sign: "-", text: hiderOf(issue.el) },
-      { kind: "note", text: "or keep it and skip Tab here" },
-      {
-        kind: "code",
-        sign: "+",
-        text: `<${issue.el.localName} tabIndex={-1}>`,
-      },
+      code("-", hiderOf(issue.el)),
+      note("or keep it and skip Tab here"),
+      code("+", `<${issue.el.localName} tabIndex={-1}>`),
     ],
   };
 };

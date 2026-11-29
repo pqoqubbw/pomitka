@@ -2,6 +2,7 @@ import { accessibleName } from "../core/accname";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
 import { idCounts, rootOf, tokensOf } from "../core/ids";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-ref";
@@ -139,19 +140,13 @@ const card = (issue: Issue): CardCopy => {
         count === 1
           ? "The id is outside this shadow root"
           : "The ids are outside this shadow root",
-      sheet: [
-        { kind: "code", sign: "", text: ids },
-        { kind: "note", text: "move the text into the same root" },
-      ],
+      sheet: [code("", ids), note("move the text into the same root")],
     };
   }
 
   return {
     line: missingLine(count),
-    sheet: [
-      { kind: "code", sign: "", text: ids },
-      { kind: "note", text: laterNote(count) },
-    ],
+    sheet: [code("", ids), note(laterNote(count))],
   };
 };
 

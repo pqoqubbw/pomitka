@@ -1333,16 +1333,7 @@ const cssWatcher = (): ((doc: Document) => boolean) => {
 
 const cssVersion = (doc: Document): number => VERSIONS.get(doc) ?? 0;
 
-export type {
-  Condition,
-  CssEntry,
-  CssIndex,
-  CssView,
-  Keyframes,
-  Lookup,
-  Mentions,
-  State,
-};
+export type { CssEntry, CssIndex, CssView, Keyframes, State };
 export {
   conditionsHold,
   cssIndexOf,

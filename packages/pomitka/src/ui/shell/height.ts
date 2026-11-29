@@ -76,5 +76,4 @@ const createHeight = (): Height => {
   return { resize };
 };
 
-export type { Height };
 export { createHeight };

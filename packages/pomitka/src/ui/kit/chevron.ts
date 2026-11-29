@@ -36,5 +36,4 @@ const chevronOf = (direction: Direction): SVGSVGElement => {
   return svg;
 };
 
-export type { Direction };
 export { chevronOf };

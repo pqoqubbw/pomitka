@@ -9,6 +9,8 @@ import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import type { BrowserCommand } from "vitest/node";
 
+import { ORACLE_FILE } from "./scripts/shared.ts";
+
 const ALL = ["chromium", "firefox", "webkit"] as const;
 
 const BROWSERS = ALL.filter((name) =>
@@ -24,18 +26,10 @@ const FOCUS = readdirSync(path.join(import.meta.dirname, TESTS))
   .toSorted()
   .map((name) => `${TESTS}/${name}`);
 
-const ORACLES = [
-  "packages/*/test/act.browser.test.ts",
-  "packages/*/test/act-all-*.browser.test.ts",
-  "packages/*/test/axe.browser.test.ts",
-  "packages/*/test/gds.browser.test.ts",
-  "packages/*/test/ibm.browser.test.ts",
-  "packages/*/test/wpt.browser.test.ts",
-  "packages/*/test/contrast-oracle.browser.test.ts",
-  "packages/*/test/non-text-contrast-oracle.browser.test.ts",
-  "packages/*/test/colour-oracle.browser.test.ts",
-  "packages/*/test/invariance-coverage.browser.test.ts",
-];
+const ORACLES = readdirSync(path.join(import.meta.dirname, TESTS))
+  .filter((name) => ORACLE_FILE.test(name))
+  .toSorted()
+  .map((name) => `${TESTS}/${name}`);
 
 const BENCH = ["packages/*/test/*-bench.browser.test.ts"];
 

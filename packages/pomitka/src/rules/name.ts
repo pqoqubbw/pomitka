@@ -18,6 +18,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestUp, hasAttrOf, matchesOf } from "../core/el";
 import { inPresentationalChildren } from "../core/presentational";
+import { code } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "name";
@@ -415,13 +416,13 @@ const card = (issue: Issue): CardCopy => {
   if (issue.tier === "review") {
     return {
       line: reviewLine(issue),
-      sheet: [{ kind: "code", sign: "+", text: 'aria-label="…"' }],
+      sheet: [code("+", 'aria-label="…"')],
     };
   }
 
   return {
     line: certainLine(issue),
-    sheet: [{ kind: "code", sign: "+", text: String(fix(issue).code) }],
+    sheet: [code("+", String(fix(issue).code))],
   };
 };
 

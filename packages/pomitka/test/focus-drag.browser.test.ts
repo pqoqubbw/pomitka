@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { wait } from "../src/live/keyboard";
 import { dragging } from "../src/rules/dragging";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer } from "./helpers";
@@ -21,12 +22,6 @@ const CSS = `
   .track [role="slider"] { position: absolute; left: 0; width: 20px; height: 20px; background: #333; }
 `;
 
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 const frame = async (): Promise<void> => {
   await new Promise<void>((resolve) => {
     requestAnimationFrame(() => {
@@ -36,7 +31,7 @@ const frame = async (): Promise<void> => {
 };
 
 const judged = async (): Promise<void> => {
-  await pause(LATE_MS + MARGIN_MS);
+  await wait(LATE_MS + MARGIN_MS);
 
   await Promise.all(
     document.getAnimations().map(async (animation) => await animation.finished)

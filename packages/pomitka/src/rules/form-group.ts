@@ -4,6 +4,7 @@ import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { scopeOf } from "../core/scope";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type Leader = { first: Element; count: number };
@@ -253,9 +254,9 @@ const card = (issue: Issue): CardCopy => {
       return {
         line: "Only the first one names the group",
         sheet: [
-          { kind: "code", sign: "-", text: "<legend>…</legend>" },
-          { kind: "code", sign: "+", text: "<p>…</p>" },
-          { kind: "note", text: "for each legend after the first" },
+          code("-", "<legend>…</legend>"),
+          code("+", "<p>…</p>"),
+          note("for each legend after the first"),
         ],
       };
     }
@@ -264,8 +265,8 @@ const card = (issue: Issue): CardCopy => {
       return {
         line: "No question is read before them",
         sheet: [
-          { kind: "code", sign: "+", text: "<legend>…</legend>" },
-          { kind: "note", text: "fine if a heading above asks it" },
+          code("+", "<legend>…</legend>"),
+          note("fine if a heading above asks it"),
         ],
       };
     }
@@ -274,11 +275,11 @@ const card = (issue: Issue): CardCopy => {
       return {
         line: "Each is read with no question",
         sheet: [
-          { kind: "code", sign: "+", text: "<fieldset>" },
-          { kind: "code", sign: "+", text: "  <legend>…</legend>" },
-          { kind: "code", sign: "+", text: "  …" },
-          { kind: "code", sign: "+", text: "</fieldset>" },
-          { kind: "note", text: "fine if each label stands alone" },
+          code("+", "<fieldset>"),
+          code("+", "  <legend>…</legend>"),
+          code("+", "  …"),
+          code("+", "</fieldset>"),
+          note("fine if each label stands alone"),
         ],
       };
     }

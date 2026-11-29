@@ -1,5 +1,6 @@
 import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { onRoute } from "../live/routes";
 import type {
   CardCopy,
@@ -76,13 +77,9 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: `Matched the name used on ${issue.data?.from}`,
     sheet: [
-      { kind: "code", sign: "-", text: `${open}${issue.data?.now}</${tag}>` },
-      {
-        kind: "code",
-        sign: "+",
-        text: `${open}${issue.data?.before}</${tag}>`,
-      },
-      { kind: "note", text: "fine if they do different jobs" },
+      code("-", `${open}${issue.data?.now}</${tag}>`),
+      code("+", `${open}${issue.data?.before}</${tag}>`),
+      note("fine if they do different jobs"),
     ],
   };
 };

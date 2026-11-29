@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { styleOf } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "touch-action";
@@ -109,9 +110,9 @@ const card = (issue: Issue): CardCopy => ({
       ? "Panning and pinch zoom work again"
       : "Touch scrolls this box again",
   sheet: [
-    { kind: "code", sign: "-", text: "touch-action: none;" },
-    { kind: "code", sign: "+", text: "touch-action: manipulation;" },
-    { kind: "note", text: "keep none on gesture areas only" },
+    code("-", "touch-action: none;"),
+    code("+", "touch-action: manipulation;"),
+    note("keep none on gesture areas only"),
   ],
 });
 

@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isRendered, textOf } from "../core/dom";
 import { attrOf, closestOf, matchesOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { SNIPPET_LENGTH } from "../core/text";
 import type {
   CardCopy,
@@ -132,17 +133,9 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: "Screen readers often skip it",
     sheet: [
-      {
-        kind: "code",
-        sign: "+",
-        text: `<${el.localName} ${marker}></${el.localName}>`,
-      },
-      { kind: "note", text: "mount on load, then later:" },
-      {
-        kind: "code",
-        sign: "+",
-        text: `${named ?? "region"}.textContent = "${text}"`,
-      },
+      code("+", `<${el.localName} ${marker}></${el.localName}>`),
+      note("mount on load, then later:"),
+      code("+", `${named ?? "region"}.textContent = "${text}"`),
     ],
   };
 };

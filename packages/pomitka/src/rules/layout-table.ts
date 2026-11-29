@@ -1,5 +1,6 @@
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden } from "../core/dom";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "layout-table";
@@ -80,22 +81,19 @@ const card = (issue: Issue): CardCopy => {
   const caption = hasCaption(issue);
   const both = headers > 0 && caption;
   const one = caption || headers === 1;
-  let note = "for layout, drop the caption";
+  let hint = "for layout, drop the caption";
 
   if (both) {
-    note = "for layout, use css instead";
+    hint = "for layout, use css instead";
   } else if (!caption) {
-    note = "if it's layout, use css, not th";
+    hint = "if it's layout, use css, not th";
   }
 
   return {
     line: both
       ? "Screen readers hear neither"
       : `Screen readers never hear ${one ? "it" : "them"}`,
-    sheet: [
-      { kind: "code", sign: "", text: `role="${String(issue.data?.role)}"` },
-      { kind: "note", text: note },
-    ],
+    sheet: [code("", `role="${String(issue.data?.role)}"`), note(hint)],
   };
 };
 

@@ -8,6 +8,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf, matchesOf } from "../core/el";
 import { PRESENTATIONAL_CHILDREN } from "../core/presentational";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Issue, Rule } from "../types";
 
 const RULE_ID = "nested";
@@ -209,7 +210,7 @@ const card = (issue: Issue): CardCopy => {
   const inner = String(issue.data?.inner);
   const close = `</${issue.el.localName}>`;
   const shut = `${inner.slice(0, 1)}/${inner.slice(1)}`;
-  const note =
+  const hint =
     issue.tier === "review"
       ? (REVIEW_NOTES.get(issue.reason ?? "") ?? "check if it can take focus")
       : `or move it next to the ${role}`;
@@ -217,24 +218,14 @@ const card = (issue: Issue): CardCopy => {
   if (typeof issue.data?.tabindex === "string") {
     return {
       line: "Its tabindex makes it a control",
-      sheet: [
-        { kind: "code", sign: "", text: `tabindex="${issue.data.tabindex}"` },
-        { kind: "note", text: note },
-      ],
+      sheet: [code("", `tabindex="${issue.data.tabindex}"`), note(hint)],
     };
   }
 
   if (typeof issue.data?.editable === "string") {
     return {
       line: "Editing makes it a control",
-      sheet: [
-        {
-          kind: "code",
-          sign: "",
-          text: `contenteditable="${issue.data.editable}"`,
-        },
-        { kind: "note", text: note },
-      ],
+      sheet: [code("", `contenteditable="${issue.data.editable}"`), note(hint)],
     };
   }
 
@@ -244,16 +235,10 @@ const card = (issue: Issue): CardCopy => {
         ? "Browsers may merge the two controls"
         : `${VOWEL.test(role) ? "An" : "A"} ${role} reads its content as text`,
     sheet: [
-      {
-        kind: "code",
-        sign: "-",
-        text: `${outer}${inner}…${shut}${close}`,
-      },
-      { kind: "code", sign: "+", text: `${outer}…${close}` },
-      { kind: "code", sign: "+", text: `${inner}…${shut}` },
-      ...(issue.tier === "review"
-        ? [{ kind: "note" as const, text: note }]
-        : []),
+      code("-", `${outer}${inner}…${shut}${close}`),
+      code("+", `${outer}…${close}`),
+      code("+", `${inner}…${shut}`),
+      ...(issue.tier === "review" ? [note(hint)] : []),
     ],
   };
 };

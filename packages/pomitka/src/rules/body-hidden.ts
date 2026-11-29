@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import { attrOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "body-hidden";
@@ -30,9 +31,9 @@ const headline = (): string => "aria-hidden hides the whole page";
 const card = (issue: Issue): CardCopy => ({
   line: "For a dialog, hide the app root",
   sheet: [
-    { kind: "code", sign: "-", text: 'aria-hidden="true"' },
-    { kind: "code", sign: "+", text: "inert" },
-    { kind: "note", text: `on the app root, not on ${onOf(issue)}` },
+    code("-", 'aria-hidden="true"'),
+    code("+", "inert"),
+    note(`on the app root, not on ${onOf(issue)}`),
   ],
 });
 

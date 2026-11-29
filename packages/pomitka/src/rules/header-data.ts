@@ -2,6 +2,7 @@ import { explicitRole } from "../core/aria";
 import { describe, textOf } from "../core/dom";
 import { closestOf, closestUp, hasAttrOf } from "../core/el";
 import { tokensOf } from "../core/ids";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -396,9 +397,9 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: "No cell below it or to its right",
     sheet: [
-      { kind: "code", sign: "-", text: swap[0] ?? "" },
-      { kind: "code", sign: "+", text: swap[1] ?? "" },
-      { kind: "note", text: "or add the cells it heads" },
+      code("-", swap[0] ?? ""),
+      code("+", swap[1] ?? ""),
+      note("or add the cells it heads"),
     ],
   };
 };

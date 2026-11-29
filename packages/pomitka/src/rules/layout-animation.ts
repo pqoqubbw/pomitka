@@ -1,6 +1,7 @@
 import { cssIndexOf, documentIndexOf } from "../core/css-index";
 import { styleOf } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import {
   animationNameOf,
   listOf,
@@ -129,11 +130,9 @@ const transitionSheet = (issue: Issue): CardCopy["sheet"] => {
   const ms = `${String(issue.data?.ms)}ms`;
 
   return [
-    { kind: "code", sign: "-", text: `transition: ${property} ${ms};` },
-    { kind: "code", sign: "+", text: `transition: transform ${ms};` },
-    ...(OPENS.has(property)
-      ? [{ kind: "note", text: "or grid-template-rows to open" } as const]
-      : []),
+    code("-", `transition: ${property} ${ms};`),
+    code("+", `transition: transform ${ms};`),
+    ...(OPENS.has(property) ? [note("or grid-template-rows to open")] : []),
   ];
 };
 
@@ -146,10 +145,7 @@ const card = (issue: Issue): CardCopy =>
     : {
         line: "Its keyframes change the layout",
         sheet: [
-          {
-            kind: "note",
-            text: `animate transform in @keyframes ${String(issue.data?.name)}`,
-          },
+          note(`animate transform in @keyframes ${String(issue.data?.name)}`),
         ],
       };
 

@@ -1,6 +1,7 @@
 import { closest } from "../core/closest";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "th-scope";
@@ -79,9 +80,9 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: "Outdated HTML, browsers differ",
       sheet: [
-        { kind: "code", sign: "-", text: `<td scope="${scope}">` },
-        { kind: "code", sign: "+", text: `<th scope="${kept}">` },
-        { kind: "note", text: "or drop scope if it holds data" },
+        code("-", `<td scope="${scope}">`),
+        code("+", `<th scope="${kept}">`),
+        note("or drop scope if it holds data"),
       ],
     };
   }
@@ -91,12 +92,9 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: "Ignored, browsers guess the cells",
     sheet: [
-      { kind: "code", sign: "-", text: `scope="${scope}"` },
-      { kind: "code", sign: "+", text: `scope="${guess}"` },
-      {
-        kind: "note",
-        text: `or ${SCOPES.filter((name) => name !== guess).join(", ")}`,
-      },
+      code("-", `scope="${scope}"`),
+      code("+", `scope="${guess}"`),
+      note(`or ${SCOPES.filter((name) => name !== guess).join(", ")}`),
     ],
   };
 };

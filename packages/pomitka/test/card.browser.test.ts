@@ -268,7 +268,7 @@ describe("card", () => {
     it("holds repaints until the ignore crossfade ends", async () => {
       const card = await open(field, "list");
       const swapping = (): boolean =>
-        card.card()?.querySelector(":scope > .swap-copy") !== null;
+        card.card()?.querySelector(":scope > .sh-swap-copy") !== null;
 
       card.ctx.openCard(document.querySelector("#email") ?? document.body, {
         from: "list",

@@ -11,7 +11,7 @@ type Snapshot = {
   marks: Map<Element, Line>;
 };
 
-const PARTS = ":scope > :not(.swap-copy, .swap-veil)";
+const PARTS = ":scope > :not(.sh-swap-copy, .sh-swap-veil)";
 
 const partsOf = (card: Element): Element[] =>
   [...card.querySelectorAll(PARTS)].flatMap((node) => [
@@ -33,7 +33,7 @@ const marksOf = (card: Element): Map<Element, Line> => {
 
 const clear = (card: Element): void => {
   for (const node of card.querySelectorAll(
-    ":scope > .swap-copy, :scope > .swap-veil"
+    ":scope > .sh-swap-copy, :scope > .sh-swap-veil"
   )) {
     node.remove();
   }
@@ -60,7 +60,7 @@ const copyOf = (card: HTMLElement): HTMLElement => {
   copy.removeAttribute("aria-label");
   copy.removeAttribute("style");
 
-  copy.classList.add("swap-copy");
+  copy.classList.add("sh-swap-copy");
 
   copy.inert = true;
   copy.setAttribute("aria-hidden", "true");
@@ -160,7 +160,7 @@ const playSwap = (
 
   const veil = still
     ? null
-    : h("div", { "aria-hidden": "true", class: "swap-veil" });
+    : h("div", { "aria-hidden": "true", class: "sh-swap-veil" });
 
   if (veil) {
     veil.style.top = `${from}px`;

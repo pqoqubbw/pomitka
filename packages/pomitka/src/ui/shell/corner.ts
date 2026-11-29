@@ -57,7 +57,6 @@ const anchorCss = (selector: string): string =>
     return `.ui[data-corner="${corner}"] ${selector}{${x}:${BADGE_EDGE}px;${y}:${BADGE_STACK}px;transform-origin:${originX} ${originY}}@supports (right:round(1px,1px)){.ui[data-corner="${corner}"] ${selector}{${x}:round(${BADGE_EDGE}px,var(--dp));${y}:round(${BADGE_STACK}px,var(--dp))}}`;
   }).join("");
 
-export type { Side };
 export {
   CORNERS,
   DEFAULT_CORNER,

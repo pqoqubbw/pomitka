@@ -83,9 +83,7 @@ type Slice = {
 type SliceFactory = (ctx: Ctx) => Slice;
 
 export type {
-  Action,
   CardAt,
-  CardFrom,
   CardOpen,
   Corner,
   Ctx,
@@ -93,7 +91,6 @@ export type {
   Painted,
   Slice,
   SliceFactory,
-  SliceId,
   SlotId,
   View,
 };

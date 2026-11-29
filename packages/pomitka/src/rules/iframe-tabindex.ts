@@ -9,6 +9,7 @@ import {
   behindModal,
 } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -164,11 +165,10 @@ const headline = (issue: Issue): string =>
     : "tab may not reach the frame content";
 
 const card = (issue: Issue): CardCopy => {
-  const own = {
-    kind: "code",
-    sign: "",
-    text: `tabIndex={${attrOf(issue.el, "tabindex")?.trim() ?? "-1"}}`,
-  } as const;
+  const own = code(
+    "",
+    `tabIndex={${attrOf(issue.el, "tabindex")?.trim() ?? "-1"}}`
+  );
 
   return issue.tier === "certain"
     ? {
@@ -177,10 +177,7 @@ const card = (issue: Issue): CardCopy => {
       }
     : {
         line: "Couldn't read inside the frame",
-        sheet: [
-          own,
-          { kind: "note", text: "remove it if the frame has links" },
-        ],
+        sheet: [own, note("remove it if the frame has links")],
       };
 };
 

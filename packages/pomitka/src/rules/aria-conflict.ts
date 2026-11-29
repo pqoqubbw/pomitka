@@ -1,5 +1,6 @@
 import { describe } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
+import { code } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type Conflict = { aria: string; native: string };
@@ -214,13 +215,7 @@ const card = (issue: Issue): CardCopy => {
 
   return {
     line: CLASHES[native] ?? `Browsers use the input's own ${own}`,
-    sheet: [
-      {
-        kind: "code",
-        sign: "",
-        text: `${name}="${attrOf(issue.el, name) ?? ""}"`,
-      },
-    ],
+    sheet: [code("", `${name}="${attrOf(issue.el, name) ?? ""}"`)],
   };
 };
 

@@ -7,6 +7,8 @@ import {
   tagOf,
 } from "../core/dom";
 import { attrOf, closestOf, closestUp, hasAttrOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
+import { capitalize } from "../core/text";
 import type {
   CardCopy,
   Evidence,
@@ -484,7 +486,7 @@ const nounOf = (tag: string): string => {
 
   return type === undefined
     ? `<${tag}> elements`
-    : `${type.charAt(0).toUpperCase()}${type.slice(1)} inputs`;
+    : `${capitalize(type)} inputs`;
 };
 
 const takesOf = (allowed: readonly string[]): string => {
@@ -524,7 +526,7 @@ const wrapNotes = (roles: readonly string[]): SheetRow[] => {
     shown[NOTE_LINES - 1] = `${shown[NOTE_LINES - 1]} …`;
   }
 
-  return shown.map((text) => ({ kind: "note", text }));
+  return shown.map((text) => note(text));
 };
 
 const card = (issue: Issue): CardCopy => {
@@ -535,9 +537,9 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: `${nounOf(String(issue.data?.tag))} take ${takesOf(allowed)}`,
     sheet: [
-      { kind: "code", sign: "", text: `role="${issue.data?.role}"` },
+      code("", `role="${issue.data?.role}"`),
       ...(allowed.length === 0
-        ? [{ kind: "note", text: "remove the role" } as const]
+        ? [note("remove the role")]
         : wrapNotes(allowed)),
     ],
   };

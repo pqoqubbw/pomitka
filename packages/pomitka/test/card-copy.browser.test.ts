@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 
 import { parseColor, toHex } from "../src/core/color";
+import { capitalize } from "../src/core/text";
 import { headlineOf } from "../src/report/describe";
 import { altQuality } from "../src/rules/alt-quality";
 import { altText } from "../src/rules/alt-text";
@@ -153,7 +154,6 @@ import type {
   Tier,
 } from "../src/types";
 import { copyOf } from "../src/ui/card/body";
-import { heading } from "../src/ui/category";
 import type { Engine } from "../src/watch/engine";
 import { audit } from "./helpers";
 
@@ -2316,7 +2316,7 @@ const shownOf = (issue: Issue, rule: Rule): Shown => {
   return {
     line: copy.line,
     sheet: copy.sheet.map(rowText),
-    title: heading(headlineOf(issue, rule)),
+    title: capitalize(headlineOf(issue, rule)),
   };
 };
 

@@ -4,6 +4,7 @@ import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -386,18 +387,11 @@ const headline = (): string => "viewport-unit font size ignores zoom";
 const card = (issue: Issue): CardCopy => {
   const declared = String(issue.data?.value).trim();
   const groups = SINGLE.exec(declared)?.groups;
-  const note: SheetRow = {
-    kind: "note",
-    text: "fine if a media query adds rem",
-  };
-  const was: SheetRow = {
-    kind: "code",
-    sign: "-",
-    text: `font-size: ${declared};`,
-  };
+  const hint = note("fine if a media query adds rem");
+  const was: SheetRow = code("-", `font-size: ${declared};`);
 
   if (groups === undefined) {
-    return { line: "Mix in rem so zoom grows it", sheet: [was, note] };
+    return { line: "Mix in rem so zoom grows it", sheet: [was, hint] };
   }
 
   const half =
@@ -407,12 +401,8 @@ const card = (issue: Issue): CardCopy => {
     line: "Mixed in rem so zoom grows it",
     sheet: [
       was,
-      {
-        kind: "code",
-        sign: "+",
-        text: `font-size: calc(1rem + ${half}${groups.unit});`,
-      },
-      note,
+      code("+", `font-size: calc(1rem + ${half}${groups.unit});`),
+      hint,
     ],
   };
 };

@@ -1,4 +1,5 @@
 const ROW = 32;
+const ROW_RADIUS = 8;
 const LIST_SHARE = 0.5;
 const BADGE = 32;
 const BADGE_EDGE = 16;
@@ -26,6 +27,7 @@ const HEIGHT_PER_PX = 0.25;
 const GROW = 200;
 const SHRINK = 180;
 const COPIED = 1500;
+const FRAME = 16;
 const QUICK = 150;
 const ENTER_SCALE = 0.97;
 const EXIT_SCALE = 0.98;
@@ -56,6 +58,7 @@ export {
   EXIT_SCALE,
   FADE_OUT,
   FAST,
+  FRAME,
   GROW,
   HEIGHT_MAX,
   LAYOUT,
@@ -64,6 +67,7 @@ export {
   QUICK,
   ROLL_PX,
   ROW,
+  ROW_RADIUS,
   SHRINK,
   SLOT,
   SLOT_EDGE,

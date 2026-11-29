@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
+import { TIER_RANK } from "./category";
 import {
   CHIP_CLEAR,
   CHIP_GAP,
@@ -74,7 +75,6 @@ type Overlay = {
   chipBox: (x: number, y: number) => ChipBox | null;
   boxOf: (el: Element) => DOMRect | null;
   dock: (el: Element | null, node: HTMLElement | null) => boolean;
-  layerKind: (el: Element) => Kind;
   request: () => void;
   stats: () => Stats;
   destroy: () => void;
@@ -585,26 +585,6 @@ const walkChain = (el: Element) => {
   return walk;
 };
 
-const kindOf = (walk: Walk): Kind => {
-  if (walk.loose) {
-    return "loose";
-  }
-
-  if (walk.sticky) {
-    return "sticky";
-  }
-
-  if (walk.chain.length > 0) {
-    return "scroller";
-  }
-
-  if (walk.fixed) {
-    return "fixed";
-  }
-
-  return walk.z > 0 ? "raised" : "page";
-};
-
 const clipCss = (kind: Kind) => {
   if (kind === "scroller") {
     return "position:absolute;overflow:hidden;";
@@ -741,14 +721,6 @@ const composedContains = (node: Node, el: Element) => {
     current = root.host;
   }
 };
-
-const RANKS: Record<Shown["tier"], number> = {
-  certain: 2,
-  improve: 0,
-  review: 1,
-};
-
-const rank = (tier: Shown["tier"]) => RANKS[tier];
 
 const unionBox = (boxes: Box[]): Box => {
   let left = Number.POSITIVE_INFINITY;
@@ -1040,7 +1012,7 @@ const worstOf = (list: Entry[]): Shown["tier"] => {
   let worst: Shown["tier"] = "improve";
 
   for (const e of list) {
-    if (rank(e.group.tier) > rank(worst)) {
+    if (TIER_RANK[e.group.tier] < TIER_RANK[worst]) {
       worst = e.group.tier;
     }
   }
@@ -1068,9 +1040,6 @@ const ownList = (nodes: NodeList) => {
 
   return true;
 };
-
-const layerKind = (el: Element): Kind =>
-  inTopLayer(el) ? "top" : kindOf(walkChain(el));
 
 const isRoot = (node: Node | null) =>
   node === null ||
@@ -3264,7 +3233,6 @@ const createOverlay = (
     chipBox,
     destroy,
     dock,
-    layerKind,
     pick,
     refresh,
     request: redrawAll,

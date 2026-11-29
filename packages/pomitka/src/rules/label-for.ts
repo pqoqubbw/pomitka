@@ -1,5 +1,6 @@
 import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -102,13 +103,9 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: `${article(tag) === "an" ? "An" : "A"} ${tag} takes no name from a label`,
     sheet: [
-      { kind: "note", text: "point for at a real field, or" },
-      {
-        kind: "code",
-        sign: "+",
-        text: `aria-labelledby="${id === "" ? "…" : id}"`,
-      },
-      { kind: "note", text: `on the ${tag}, with the label's id` },
+      note("point for at a real field, or"),
+      code("+", `aria-labelledby="${id === "" ? "…" : id}"`),
+      note(`on the ${tag}, with the label's id`),
     ],
   };
 };

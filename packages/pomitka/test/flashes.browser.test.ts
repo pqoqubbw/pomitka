@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { wait } from "../src/live/keyboard";
 import { flashes } from "../src/rules/flashes";
 import type { Target } from "../src/types";
 import type { Engine } from "../src/watch/engine";
@@ -23,12 +24,6 @@ const CSS = `
 
 const STACK = "position: absolute; top: 0; left: 0";
 
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 const findings = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map(
@@ -51,7 +46,7 @@ describe("live flash check", () => {
     document.head.append(style);
     document.body.innerHTML = html;
     before?.();
-    await pause(50);
+    await wait(50);
     engine = await audit(target, [flashes]);
 
     return engine;
@@ -108,7 +103,7 @@ describe("live flash check", () => {
         .poll(() => findings(aaa), POLL)
         .toStrictEqual(["a:certain:2.3.2:general"]);
 
-      await pause(200);
+      await wait(200);
       expect(findings(aa)).toStrictEqual([]);
     } finally {
       aa.stop();
@@ -178,7 +173,7 @@ describe("live flash check", () => {
       getComputedStyle(b).getPropertyValue("background-color");
     }
 
-    await pause(200);
+    await wait(200);
     document.querySelector("#a")?.classList.add("fast");
 
     await expect
@@ -201,7 +196,7 @@ describe("live flash check", () => {
       "aaa"
     );
 
-    await pause(1200);
+    await wait(1200);
 
     expect(findings(current)).toStrictEqual([]);
   });

@@ -1,4 +1,5 @@
 import { DOC } from "../core/doc";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "generic-title";
@@ -55,13 +56,9 @@ const headline = (issue: Issue): string =>
 const card = (issue: Issue): CardCopy => ({
   line: "Left over from the project setup",
   sheet: [
-    {
-      kind: "code",
-      sign: "-",
-      text: `<title>${String(issue.data?.title)}</title>`,
-    },
-    { kind: "code", sign: "+", text: "<title>…</title>" },
-    { kind: "note", text: "name the page, then the app" },
+    code("-", `<title>${String(issue.data?.title)}</title>`),
+    code("+", "<title>…</title>"),
+    note("name the page, then the app"),
   ],
 });
 

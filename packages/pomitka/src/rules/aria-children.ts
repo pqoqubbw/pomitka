@@ -9,6 +9,7 @@ import {
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { isOwned } from "../core/scope";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -378,11 +379,10 @@ const card = (issue: Issue): CardCopy => {
   const child = String(issue.data?.child);
   const first = firstAllowed(issue);
   const each: CardCopy["sheet"] = [
-    { kind: "code", sign: "+", text: `role="${first}"` },
-    {
-      kind: "note",
-      text: `on each ${String(issue.data?.tag ?? child)} in the ${String(issue.data?.noun ?? issue.data?.role)}`,
-    },
+    code("+", `role="${first}"`),
+    note(
+      `on each ${String(issue.data?.tag ?? child)} in the ${String(issue.data?.noun ?? issue.data?.role)}`
+    ),
   ];
 
   if (issue.tier === "certain") {
@@ -396,15 +396,11 @@ const card = (issue: Issue): CardCopy => {
     return {
       line,
       sheet: [
-        {
-          kind: "code",
-          sign: "+",
-          text: `<div role="${first}">${String(issue.data?.text ?? "…")}</div>`,
-        },
-        {
-          kind: "note",
-          text: `inside the ${String(issue.data?.role)}, around the text`,
-        },
+        code(
+          "+",
+          `<div role="${first}">${String(issue.data?.text ?? "…")}</div>`
+        ),
+        note(`inside the ${String(issue.data?.role)}, around the text`),
       ],
     };
   }
@@ -413,8 +409,8 @@ const card = (issue: Issue): CardCopy => {
     return {
       line,
       sheet: [
-        { kind: "code", sign: "", text: `<${child}>` },
-        { kind: "note", text: `fine if it acts as ${article(first)}` },
+        code("", `<${child}>`),
+        note(`fine if it acts as ${article(first)}`),
       ],
     };
   }

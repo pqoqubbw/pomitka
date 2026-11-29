@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { start } from "../src";
 import type { Instance } from "../src";
+import { wait } from "../src/live/keyboard";
 import type { Change, Issue } from "../src/types";
 
 const ROWS = 2000;
@@ -9,12 +10,6 @@ const GC_ROUNDS = 4;
 const FADE_MS = 1600;
 
 const live: Instance[] = [];
-
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
-};
 
 const released = async (
   refs: readonly WeakRef<Element>[]
@@ -27,7 +22,7 @@ const released = async (
 
   for (let round = 0; round < GC_ROUNDS; round += 1) {
     gc();
-    await pause(0);
+    await wait(0);
   }
 
   return refs.map((ref) => ref.deref() === undefined);
@@ -119,7 +114,7 @@ const removeSection = async (
     issuesIn(changes).some((issue) => issue.el.matches(`section ${PROBE}`))
   ).toBeFalsy();
 
-  await pause(FADE_MS);
+  await wait(FADE_MS);
 
   return { changes, gone };
 };
@@ -164,7 +159,7 @@ describe("removed subtrees", () => {
 
     for (const selector of ["#a", "#b", "#c"]) {
       document.querySelector(selector)?.remove();
-      await pause(0);
+      await wait(0);
     }
 
     await instance.settled();

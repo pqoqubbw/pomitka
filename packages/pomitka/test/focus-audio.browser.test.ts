@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { wait } from "../src/live/keyboard";
 import { autoplayAudio } from "../src/rules/autoplay-audio";
 import type { Engine } from "../src/watch/engine";
 import { audit } from "./helpers";
@@ -102,12 +103,6 @@ const everAdded = (engine: Engine): string[] =>
     change.added.map((issue) => `${issue.el.id}:${issue.rule}`)
   );
 
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 const activate = async (): Promise<void> => {
   const spot = document.createElement("p");
 
@@ -115,7 +110,7 @@ const activate = async (): Promise<void> => {
   document.body.prepend(spot);
   await userEvent.click(spot);
   spot.remove();
-  await pause(GESTURE_MS + MARGIN_MS);
+  await wait(GESTURE_MS + MARGIN_MS);
 };
 
 describe("review rules, batch D", () => {
@@ -152,7 +147,7 @@ describe("review rules, batch D", () => {
       const played = await Promise.all([loud, quiet].map(tryPlay));
 
       expect(played).toStrictEqual([true, true]);
-      await pause(1000);
+      await wait(1000);
       expect(keys(live)).toStrictEqual([]);
 
       await expect
@@ -186,7 +181,7 @@ describe("review rules, batch D", () => {
         await userEvent.click(button);
       }
 
-      await pause(AUDIBLE_MS + TICK_MS + MARGIN_MS);
+      await wait(AUDIBLE_MS + TICK_MS + MARGIN_MS);
       await live.flushNow();
       expect(clicked.currentTime).toBeGreaterThan(3);
       expect(everAdded(live)).toStrictEqual([]);
@@ -208,7 +203,7 @@ describe("review rules, batch D", () => {
 
       engine = live;
       await expect(tryPlay(behind)).resolves.toBeTruthy();
-      await pause(AUDIBLE_MS + TICK_MS + MARGIN_MS);
+      await wait(AUDIBLE_MS + TICK_MS + MARGIN_MS);
       await live.flushNow();
       expect(behind.currentTime).toBeGreaterThan(3);
       expect(everAdded(live)).toStrictEqual([]);
@@ -229,7 +224,7 @@ describe("review rules, batch D", () => {
 
       engine = live;
       await expect(tryPlay(shown)).resolves.toBeTruthy();
-      await pause(AUDIBLE_MS + TICK_MS + MARGIN_MS);
+      await wait(AUDIBLE_MS + TICK_MS + MARGIN_MS);
       await live.flushNow();
       expect(shown.currentTime).toBeGreaterThan(3);
       expect(everAdded(live)).toStrictEqual([]);

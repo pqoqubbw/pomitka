@@ -1,6 +1,7 @@
 import { declaredRole } from "../core/aria";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "alt-text";
@@ -185,12 +186,8 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: "The role keeps it from being read",
       sheet: [
-        {
-          kind: "code",
-          sign: "",
-          text: `role="${attrOf(issue.el, "role")?.trim() ?? ""}"`,
-        },
-        { kind: "note", text: `or alt="" if it's decoration` },
+        code("", `role="${attrOf(issue.el, "role")?.trim() ?? ""}"`),
+        note(`or alt="" if it's decoration`),
       ],
     };
   }
@@ -199,8 +196,8 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: "One hides it, the other names it",
       sheet: [
-        { kind: "code", sign: "", text: labelOf(issue.el) },
-        { kind: "note", text: "or describe the image in alt" },
+        code("", labelOf(issue.el)),
+        note("or describe the image in alt"),
       ],
     };
   }
@@ -209,8 +206,8 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: "It still gives the image a name",
       sheet: [
-        { kind: "note", text: "drop title if it's decoration" },
-        { kind: "note", text: "or describe it in alt instead" },
+        note("drop title if it's decoration"),
+        note("or describe it in alt instead"),
       ],
     };
   }
@@ -220,10 +217,7 @@ const card = (issue: Issue): CardCopy => {
       issue.tier === "certain"
         ? "Replaced with what it shows"
         : "The file name might describe it",
-    sheet: [
-      { kind: "code", sign: "+", text: 'alt="…"' },
-      { kind: "note", text: 'or alt="" if decorative' },
-    ],
+    sheet: [code("+", 'alt="…"'), note('or alt="" if decorative')],
   };
 };
 

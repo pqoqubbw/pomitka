@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { nextFrame, wait } from "../src/live/keyboard";
 import { contextChange } from "../src/rules/context-change";
 import { dialogFocus } from "../src/rules/dialog-focus";
 import { focusInvisible } from "../src/rules/focus-invisible";
@@ -13,12 +14,6 @@ const MARGIN_MS = 50;
 const CALM_MS = 400;
 const WINDOW_MS = 300;
 const LONG = 60_000;
-
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
 
 const element = (selector: string): HTMLElement => {
   const el = document.querySelector<HTMLElement>(selector);
@@ -35,14 +30,6 @@ const findings = (engine: Engine): string[] =>
     .map((issue) => `${issue.el.id}:${issue.rule}:${issue.tier}`)
     .toSorted();
 
-const nextFrame = async (): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    requestAnimationFrame(() => {
-      resolve();
-    });
-  });
-};
-
 const settleFrames = async (): Promise<void> => {
   await Promise.allSettled(
     [document.activeElement, document.activeElement?.parentElement].flatMap(
@@ -55,11 +42,11 @@ const settleFrames = async (): Promise<void> => {
 
   await nextFrame();
   await nextFrame();
-  await pause(MARGIN_MS);
+  await wait(MARGIN_MS);
 };
 
 const actionEnd = async (): Promise<void> => {
-  await pause(CALM_MS);
+  await wait(CALM_MS);
   await settleFrames();
 };
 
@@ -102,12 +89,12 @@ const startUrl = location.href;
 const tabFrom = async (selector: string): Promise<void> => {
   element(selector).focus();
   await pressTab();
-  await pause(WINDOW_MS + MARGIN_MS);
+  await wait(WINDOW_MS + MARGIN_MS);
 };
 
 const clickOn = async (selector: string): Promise<void> => {
   await userEvent.click(element(selector));
-  await pause(WINDOW_MS + MARGIN_MS);
+  await wait(WINDOW_MS + MARGIN_MS);
 };
 
 const POPUP =
@@ -353,13 +340,13 @@ describe("live dialog and focus checks", () => {
         await tabFrom("#s4");
         await tabFrom("#s5");
         await expect.poll(() => document.activeElement?.id, POLL).toBe("far");
-        await pause(WINDOW_MS + MARGIN_MS);
+        await wait(WINDOW_MS + MARGIN_MS);
         await clickOn("#filter");
         await clickOn("#reveal");
         await clickOn("#proxy");
         await clickOn("#small");
         await userEvent.keyboard("{ArrowDown}");
-        await pause(WINDOW_MS + MARGIN_MS);
+        await wait(WINDOW_MS + MARGIN_MS);
 
         const pick = element("#pick");
 
@@ -368,7 +355,7 @@ describe("live dialog and focus checks", () => {
         }
 
         pick.dispatchEvent(new Event("change", { bubbles: true }));
-        await pause(WINDOW_MS + MARGIN_MS);
+        await wait(WINDOW_MS + MARGIN_MS);
         await current.flushNow();
 
         expect(findings(current)).toStrictEqual([]);

@@ -11,6 +11,8 @@ import {
 } from "../core/autofill";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, matchesOf } from "../core/el";
+import { code, note, replaced } from "../core/sheet";
+import { capitalize } from "../core/text";
 import type {
   CardCopy,
   Evidence,
@@ -289,9 +291,6 @@ const COUNTS = ["", "one", "two", "three", "four"];
 
 const TYPE_IN = /type=(?<type>\S+)/u;
 
-const capital = (text: string): string =>
-  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-
 const tokensIn = (value: string): string[] =>
   value.trim().toLowerCase().split(/\s+/u);
 
@@ -339,10 +338,7 @@ const card = (issue: Issue): CardCopy => {
   if (issue.data?.kind === "type") {
     return {
       line: "The input type asks for other data",
-      sheet: [
-        { kind: "code", sign: "", text: found },
-        { kind: "note", text: "pick a name that fits the type" },
-      ],
+      sheet: [code("", found), note("pick a name that fits the type")],
     };
   }
 
@@ -350,14 +346,11 @@ const card = (issue: Issue): CardCopy => {
     return suggestion === ""
       ? {
           line: "Not in the HTML autofill list",
-          sheet: [{ kind: "note", text: "fine if it's a custom value" }],
+          sheet: [note("fine if it's a custom value")],
         }
       : {
           line: "Fixed to the closest field name",
-          sheet: [
-            { kind: "code", sign: "-", text: found },
-            { kind: "code", sign: "+", text: `autocomplete="${suggestion}"` },
-          ],
+          sheet: replaced(found, `autocomplete="${suggestion}"`),
         };
   }
 
@@ -367,15 +360,16 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: "Split, one name per input",
       sheet: [
-        { kind: "code", sign: "-", text: tokens.join(" ") },
-        ...fields.map((field): SheetRow => ({
-          kind: "code",
-          sign: "+",
-          text: tokens
-            .filter((token) => !isField(token) || token === field)
-            .join(" "),
-        })),
-        { kind: "note", text: "one token per input" },
+        code("-", tokens.join(" ")),
+        ...fields.map((field): SheetRow =>
+          code(
+            "+",
+            tokens
+              .filter((token) => !isField(token) || token === field)
+              .join(" ")
+          )
+        ),
+        note("one token per input"),
       ],
     };
   }
@@ -385,19 +379,13 @@ const card = (issue: Issue): CardCopy => {
       line: isReorder(issue)
         ? "Reordered so browsers accept it"
         : "Rewritten in the order browsers read",
-      sheet: [
-        { kind: "code", sign: "-", text: found },
-        { kind: "code", sign: "+", text: `autocomplete="${suggestion}"` },
-      ],
+      sheet: replaced(found, `autocomplete="${suggestion}"`),
     };
   }
 
   return {
-    line: capital(String(issue.data?.problem)),
-    sheet: [
-      { kind: "code", sign: "-", text: found },
-      { kind: "note", text: "follow the autofill token order" },
-    ],
+    line: capitalize(String(issue.data?.problem)),
+    sheet: [code("-", found), note("follow the autofill token order")],
   };
 };
 

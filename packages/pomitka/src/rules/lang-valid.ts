@@ -8,6 +8,7 @@ import {
   isTextNode,
 } from "../core/el";
 import { langValidity } from "../core/lang";
+import { code, note, replaced } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "lang-valid";
@@ -31,12 +32,12 @@ const LANGUAGES =
 
 const CODES: ReadonlyMap<string, readonly [string, "code" | "name"]> = new Map(
   LANGUAGES.split(",").flatMap((entry) => {
-    const [code = "", ...rest] = entry.split(" ");
+    const [subtag = "", ...rest] = entry.split(" ");
     const name = rest.at(-1) ?? "";
 
     return rest.map((word): [string, readonly [string, "code" | "name"]] => [
       word,
-      [code, word === name ? "name" : "code"],
+      [subtag, word === name ? "name" : "code"],
     ]);
   })
 );
@@ -127,10 +128,7 @@ const card = (issue: Issue): CardCopy => {
   if (issue.tier !== "certain") {
     return {
       line: "Missing from our registry copy",
-      sheet: [
-        { kind: "code", sign: "", text: found },
-        { kind: "note", text: "fine if newly registered" },
-      ],
+      sheet: [code("", found), note("fine if newly registered")],
     };
   }
 
@@ -139,10 +137,7 @@ const card = (issue: Issue): CardCopy => {
   if (suggestion === null) {
     return {
       line: "Not a valid language code",
-      sheet: [
-        { kind: "code", sign: "-", text: found },
-        { kind: "note", text: "use a code like en or fr" },
-      ],
+      sheet: [code("-", found), note("use a code like en or fr")],
     };
   }
 
@@ -151,10 +146,7 @@ const card = (issue: Issue): CardCopy => {
       suggestion[1] === "name"
         ? "Swapped the name for its code"
         : "Swapped for the two-letter code",
-    sheet: [
-      { kind: "code", sign: "-", text: found },
-      { kind: "code", sign: "+", text: `lang="${suggestion[0]}"` },
-    ],
+    sheet: replaced(found, `lang="${suggestion[0]}"`),
   };
 };
 

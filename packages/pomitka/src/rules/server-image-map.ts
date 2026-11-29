@@ -1,5 +1,6 @@
 import { describe } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "server-image-map";
@@ -40,10 +41,7 @@ const evidence = (issue: Issue): Evidence => ({
 
 const card = (): CardCopy => ({
   line: "Keys reach only one destination",
-  sheet: [
-    { kind: "code", sign: "", text: "ismap" },
-    { kind: "note", text: "add a text link per destination" },
-  ],
+  sheet: [code("", "ismap"), note("add a text link per destination")],
 });
 
 const serverImageMap: Rule = {

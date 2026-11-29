@@ -1,5 +1,6 @@
 import { styleOf } from "../core/dom";
 import { parentOf } from "../core/el";
+import { code } from "../core/sheet";
 import {
   parseTransitions,
   transitionPropertyOf,
@@ -112,9 +113,9 @@ const card = (issue: Issue): CardCopy => ({
   line: "Named only what should animate",
   sheet: [
     ...(typeof issue.data?.value === "string"
-      ? [{ kind: "code", sign: "-", text: issue.data.value } as const]
+      ? [code("-", issue.data.value)]
       : []),
-    { kind: "code", sign: "+", text: "opacity 150ms, transform 150ms" },
+    code("+", "opacity 150ms, transform 150ms"),
   ],
 });
 

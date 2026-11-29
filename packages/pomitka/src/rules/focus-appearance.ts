@@ -12,6 +12,7 @@ import { DOC } from "../core/doc";
 import { describe, tagOf } from "../core/dom";
 import { parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { code, note } from "../core/sheet";
 import { changes, watchFocusChange } from "../live/focus-style";
 import type { FocusEntry, StyleChange } from "../live/focus-style";
 import type {
@@ -418,24 +419,21 @@ const card = (issue: Issue): CardCopy => {
 
     return {
       line: SHORT_REASONS[reason] ?? reason,
-      sheet: [{ kind: "note", text: "tab to it and look at the ring" }],
+      sheet: [note("tab to it and look at the ring")],
     };
   }
 
   if (issue.data.ratio === undefined) {
     return {
       line: "Dots make the painted area unclear",
-      sheet: [
-        { kind: "code", sign: "", text: outlineOf(issue) },
-        { kind: "note", text: "fine if the dots stand out" },
-      ],
+      sheet: [code("", outlineOf(issue)), note("fine if the dots stand out")],
     };
   }
 
   const sheet: SheetRow[] = [
-    { kind: "code", sign: "-", text: outlineOf(issue) },
-    { kind: "code", sign: "+", text: "outline: 2px solid currentColor;" },
-    { kind: "code", sign: "+", text: "outline-offset: 2px;" },
+    code("-", outlineOf(issue)),
+    code("+", "outline: 2px solid currentColor;"),
+    code("+", "outline-offset: 2px;"),
   ];
 
   return { line: measured(issue), sheet };

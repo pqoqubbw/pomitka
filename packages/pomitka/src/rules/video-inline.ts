@@ -1,4 +1,5 @@
 import { hasAttrOf } from "../core/el";
+import { code } from "../core/sheet";
 import type { CardCopy, Finding, Fix, Rule } from "../types";
 
 const RULE_ID = "video-inline";
@@ -28,7 +29,7 @@ const headline = (): string => "plays full screen on iPhone";
 
 const card = (): CardCopy => ({
   line: "Kept in place on the page",
-  sheet: [{ kind: "code", sign: "+", text: "playsinline" }],
+  sheet: [code("+", "playsinline")],
 });
 
 const videoInline: Rule = {

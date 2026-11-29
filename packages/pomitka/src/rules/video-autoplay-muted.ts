@@ -1,4 +1,5 @@
 import { hasAttrOf } from "../core/el";
+import { code } from "../core/sheet";
 import type { CardCopy, Finding, Fix, Rule } from "../types";
 
 const RULE_ID = "video-autoplay-muted";
@@ -25,7 +26,7 @@ const headline = (): string => "autoplay with sound never starts";
 
 const card = (): CardCopy => ({
   line: "Silenced so browsers let it start",
-  sheet: [{ kind: "code", sign: "+", text: "muted" }],
+  sheet: [code("+", "muted")],
 });
 
 const fix = (): Fix => ({

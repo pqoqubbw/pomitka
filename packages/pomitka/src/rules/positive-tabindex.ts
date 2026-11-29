@@ -1,5 +1,6 @@
 import { describe, isFocusable, isInert } from "../core/dom";
 import { hasAttrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "positive-tabindex";
@@ -29,9 +30,9 @@ const headline = (issue: Issue): string =>
 const card = (issue: Issue): CardCopy => ({
   line: "Tab reaches it before the rest",
   sheet: [
-    { kind: "code", sign: "-", text: `tabIndex={${issue.data?.index}}` },
-    { kind: "code", sign: "+", text: "tabIndex={0}" },
-    { kind: "note", text: "and move it where it belongs" },
+    code("-", `tabIndex={${issue.data?.index}}`),
+    code("+", "tabIndex={0}"),
+    note("and move it where it belongs"),
   ],
 });
 

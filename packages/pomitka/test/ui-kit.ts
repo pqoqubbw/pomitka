@@ -81,4 +81,4 @@ const mount = async (
 };
 
 export type { Mounted };
-export { SEL, find, frames, mount, shadowOf, until };
+export { SEL, find, frames, mount, until };

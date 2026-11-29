@@ -1,6 +1,7 @@
 import { roleOf } from "../core/aria";
 import { isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -153,9 +154,9 @@ const headline = (issue: Issue): string =>
 const card = (): CardCopy => ({
   line: "No landmark, skip link or heading",
   sheet: [
-    { kind: "code", sign: "+", text: '<a href="#main">…</a>' },
-    { kind: "code", sign: "+", text: '<main id="main">…</main>' },
-    { kind: "note", text: "make the skip link come first" },
+    code("+", '<a href="#main">…</a>'),
+    code("+", '<main id="main">…</main>'),
+    note("make the skip link come first"),
   ],
 });
 

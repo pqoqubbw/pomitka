@@ -1,5 +1,6 @@
 import { describe, isFocusable, styleOf } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { onAction, stillFor } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import {
@@ -282,9 +283,9 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: LINES[String(issue.data?.role)] ?? "A real button handles both keys",
     sheet: [
-      { kind: "code", sign: "-", text: `<${open}>…</${tag}>` },
-      { kind: "code", sign: "+", text: fix(issue).code ?? "" },
-      { kind: "note", text: "or run the click on keydown too" },
+      code("-", `<${open}>…</${tag}>`),
+      code("+", fix(issue).code ?? ""),
+      note("or run the click on keydown too"),
     ],
   };
 };

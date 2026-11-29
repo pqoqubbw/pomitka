@@ -10,6 +10,7 @@ import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
+import { note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -887,7 +888,7 @@ const lineOf = (issue: Issue): string => {
 
 const card = (issue: Issue): CardCopy => ({
   line: lineOf(issue),
-  sheet: [{ kind: "note", text: "slow it or shrink the area" }],
+  sheet: [note("slow it or shrink the area")],
 });
 
 const flashes: Rule = {

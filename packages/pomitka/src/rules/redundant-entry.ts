@@ -1,5 +1,6 @@
 import { describe, STYLE_VISIBLE } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { onAction } from "../live/action";
 import type { Action } from "../live/action";
 import { settle } from "../live/keyboard";
@@ -282,11 +283,11 @@ const headline = (): string => "asks again for data already entered";
 const card = (issue: Issue): CardCopy => ({
   line: `Typed as “${String(issue.data?.was).replace(LEADING_CAPITAL, (letter) => letter.toLowerCase())}” earlier`,
   sheet: [
-    { kind: "code", sign: "+", text: "<label>" },
-    { kind: "code", sign: "+", text: '  <input type="checkbox">' },
-    { kind: "code", sign: "+", text: "  Same as shipping" },
-    { kind: "code", sign: "+", text: "</label>" },
-    { kind: "note", text: "or prefill the field" },
+    code("+", "<label>"),
+    code("+", '  <input type="checkbox">'),
+    code("+", "  Same as shipping"),
+    code("+", "</label>"),
+    note("or prefill the field"),
   ],
 });
 

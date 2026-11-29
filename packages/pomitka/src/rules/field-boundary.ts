@@ -15,6 +15,7 @@ import { describe, isAriaHidden, isInert, isInvisible } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { leadingNumber } from "../core/number";
+import { note } from "../core/sheet";
 import { suggestColor } from "../core/suggest";
 import type {
   CardCopy,
@@ -553,7 +554,7 @@ const card = (issue: Issue): CardCopy => {
     });
   }
 
-  sheet.push({ kind: "note", text: "or add a visible label" });
+  sheet.push(note("or add a visible label"));
 
   return {
     line: none

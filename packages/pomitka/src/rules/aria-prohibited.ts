@@ -11,6 +11,7 @@ import {
   roleOf,
 } from "../core/aria";
 import { attrOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-prohibited";
@@ -225,10 +226,7 @@ const card = (issue: Issue): CardCopy => {
 
   return {
     line,
-    sheet: [
-      { kind: "code", sign: "", text: attribute },
-      { kind: "note", text: `or give the ${tag} a role` },
-    ],
+    sheet: [code("", attribute), note(`or give the ${tag} a role`)],
   };
 };
 

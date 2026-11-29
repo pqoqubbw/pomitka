@@ -2,6 +2,7 @@ import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -164,10 +165,7 @@ const headline = (issue: Issue): string =>
 
 const card = (): CardCopy => ({
   line: "Nothing near them tells them apart",
-  sheet: [
-    { kind: "code", sign: "+", text: 'aria-describedby="…"' },
-    { kind: "note", text: "or give each its own text" },
-  ],
+  sheet: [code("+", 'aria-describedby="…"'), note("or give each its own text")],
 });
 
 const value = (issue: Issue): string => `"${String(issue.data?.name)}"`;

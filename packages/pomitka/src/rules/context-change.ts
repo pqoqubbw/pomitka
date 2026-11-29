@@ -3,6 +3,7 @@ import { describe, isAriaHidden } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
 import { FOCUS_GUARDS } from "../core/focus-guards";
 import { MODAL_CANDIDATES, isModal, openModals } from "../core/modal";
+import { code, note } from "../core/sheet";
 import { deepActive } from "../live/action";
 import {
   countInput,
@@ -226,13 +227,13 @@ const card = (issue: Issue): CardCopy => {
     ? {
         line: "Fine if the page warns beforehand",
         sheet: [
-          { kind: "code", sign: "+", text: "<button>Apply</button>" },
-          { kind: "note", text: `and ${act} only on its click` },
+          code("+", "<button>Apply</button>"),
+          note(`and ${act} only on its click`),
         ],
       }
     : {
         line: "Keyboard users lose their place",
-        sheet: [{ kind: "note", text: `${act} on click or key only` }],
+        sheet: [note(`${act} on click or key only`)],
       };
 };
 

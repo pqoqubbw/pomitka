@@ -1,6 +1,7 @@
 import { isValidRole } from "../core/aria";
 import { describe, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -102,20 +103,14 @@ const attributesOf = (el: Element): SheetRow[] =>
   el
     .getAttributeNames()
     .filter((name) => ATTRIBUTES.includes(name))
-    .map((name) => ({
-      kind: "code",
-      sign: "",
-      text: `${name}="${attrOf(el, name) ?? ""}"`,
-    }));
+    .map((name) => code("", `${name}="${attrOf(el, name) ?? ""}"`));
 
 const roleRows = (role: string): SheetRow[] => {
   const replacement = ROLES.get(role);
 
   return [
-    { kind: "code", sign: "-", text: `role="${role}"` },
-    ...(replacement === undefined
-      ? []
-      : [{ kind: "code", sign: "+", text: replacement } as const]),
+    code("-", `role="${role}"`),
+    ...(replacement === undefined ? [] : [code("+", replacement)]),
   ];
 };
 
@@ -138,12 +133,7 @@ const roleNote = (issue: Issue, role: string): SheetRow[] => {
   const native = NATIVE.get(ROLES.get(role) ?? "") ?? [];
 
   return native.includes(tag)
-    ? [
-        {
-          kind: "note",
-          text: `or remove it on ${tag === "li" ? "an" : "a"} ${tag}`,
-        },
-      ]
+    ? [note(`or remove it on ${tag === "li" ? "an" : "a"} ${tag}`)]
     : [];
 };
 
@@ -164,13 +154,11 @@ const card = (issue: Issue): CardCopy => {
     sheet: [
       ...(role === "" ? [] : roleRows(role)),
       ...attributes,
-      {
-        kind: "note",
-        text:
-          count === 1
-            ? "explain the drag in text"
-            : "announce drag and drop instead",
-      },
+      note(
+        count === 1
+          ? "explain the drag in text"
+          : "announce drag and drop instead"
+      ),
     ],
   };
 };

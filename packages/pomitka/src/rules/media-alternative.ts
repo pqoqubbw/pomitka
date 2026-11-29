@@ -1,5 +1,6 @@
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -245,22 +246,15 @@ const fix = (issue: Issue): Fix => {
   };
 };
 
-const TRANSCRIPT_LINK = {
-  kind: "code",
-  sign: "+",
-  text: '<a href="…">Transcript</a>',
-} as const;
+const TRANSCRIPT_LINK = code("+", '<a href="…">Transcript</a>');
 
 const TRACK: CardCopy["sheet"] = [
-  { kind: "code", sign: "+", text: '<track kind="descriptions"' },
-  { kind: "code", sign: "+", text: '  src="descriptions.vtt"' },
-  { kind: "code", sign: "+", text: '  srclang="en">' },
+  code("+", '<track kind="descriptions"'),
+  code("+", '  src="descriptions.vtt"'),
+  code("+", '  srclang="en">'),
 ];
 
-const SAYS_ALL = {
-  kind: "note",
-  text: "fine if the sound says it all",
-} as const;
+const SAYS_ALL = note("fine if the sound says it all");
 
 const card = (issue: Issue): CardCopy => {
   const kind = kindIn(issue);
@@ -268,20 +262,14 @@ const card = (issue: Issue): CardCopy => {
   if (kind === "audio") {
     return {
       line: "None found next to the player",
-      sheet: [
-        TRANSCRIPT_LINK,
-        { kind: "note", text: "fine if one is linked elsewhere" },
-      ],
+      sheet: [TRANSCRIPT_LINK, note("fine if one is linked elsewhere")],
     };
   }
 
   if (kind === "video-only") {
     return {
       line: "Has no sound and no text nearby",
-      sheet: [
-        TRANSCRIPT_LINK,
-        { kind: "note", text: "fine if it's only decoration" },
-      ],
+      sheet: [TRANSCRIPT_LINK, note("fine if it's only decoration")],
     };
   }
 
@@ -294,11 +282,7 @@ const card = (issue: Issue): CardCopy => {
 
   return {
     line: "No description or transcript near",
-    sheet: [
-      ...TRACK,
-      { kind: "note", text: "or a transcript next to it" },
-      SAYS_ALL,
-    ],
+    sheet: [...TRACK, note("or a transcript next to it"), SAYS_ALL],
   };
 };
 

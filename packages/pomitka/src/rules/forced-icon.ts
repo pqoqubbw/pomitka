@@ -3,6 +3,7 @@ import type { Rgba } from "../core/color";
 import { cssIndexOf, matchingIn, viewOf } from "../core/css-index";
 import { styleOf } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { replaced } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -212,10 +213,10 @@ const card = (issue: Issue): CardCopy => {
 
   return {
     line: `High contrast can’t recolor a fixed ${paint}`,
-    sheet: [
-      { kind: "code", sign: "-", text: `${paint}="${issue.data?.color}"` },
-      { kind: "code", sign: "+", text: `${paint}="currentColor"` },
-    ],
+    sheet: replaced(
+      `${paint}="${issue.data?.color}"`,
+      `${paint}="currentColor"`
+    ),
   };
 };
 

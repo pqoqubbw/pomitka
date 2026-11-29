@@ -7,6 +7,7 @@ import {
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { matchesOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -583,8 +584,8 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: "Found in a script on the page",
       sheet: [
-        { kind: "code", sign: "", text: "screen.orientation.lock()" },
-        { kind: "note", text: "fine if one way is essential" },
+        code("", "screen.orientation.lock()"),
+        note("fine if one way is essential"),
       ],
     };
   }
@@ -592,14 +593,13 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: lineOf(issue),
     sheet: [
-      { kind: "code", sign: "", text: `@media ${String(issue.data?.media)} {` },
-      {
-        kind: "code",
-        sign: "",
-        text: `  ${String(issue.data?.selector)} { ${String(issue.data?.declared)} }`,
-      },
-      { kind: "code", sign: "", text: "}" },
-      { kind: "note", text: "keep if one way is essential" },
+      code("", `@media ${String(issue.data?.media)} {`),
+      code(
+        "",
+        `  ${String(issue.data?.selector)} { ${String(issue.data?.declared)} }`
+      ),
+      code("", "}"),
+      note("keep if one way is essential"),
     ],
   };
 };

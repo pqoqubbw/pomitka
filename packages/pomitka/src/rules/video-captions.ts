@@ -1,5 +1,6 @@
 import { describe } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type AudioProbe = HTMLVideoElement & {
@@ -69,10 +70,10 @@ const headline = (): string => "captions may be missing";
 const card = (): CardCopy => ({
   line: "No text track, may be burned in",
   sheet: [
-    { kind: "code", sign: "+", text: '<track kind="captions"' },
-    { kind: "code", sign: "+", text: '  src="captions.vtt"' },
-    { kind: "code", sign: "+", text: '  srclang="en" label="English">' },
-    { kind: "note", text: "skip if no one speaks" },
+    code("+", '<track kind="captions"'),
+    code("+", '  src="captions.vtt"'),
+    code("+", '  srclang="en" label="English">'),
+    note("skip if no one speaks"),
   ],
 });
 

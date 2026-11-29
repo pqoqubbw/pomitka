@@ -1,3 +1,4 @@
+import { valueOf } from "../../report/describe";
 import type { Issue, Rule } from "../../types";
 import { isFine } from "../answered";
 import { sentence } from "../category";
@@ -5,13 +6,11 @@ import { groupIdOf } from "../groups";
 import type { ChipSpec } from "../overlay";
 
 const textOf = (issue: Issue, rule: Rule | undefined): string => {
-  const label = rule?.meta.label ?? issue.rule;
-
   if (issue.tier === "review") {
-    return rule?.meta.ask ?? `${sentence(label)}?`;
+    return rule?.meta.ask ?? `${sentence(rule?.meta.label ?? issue.rule)}?`;
   }
 
-  return sentence(rule?.value?.(issue) ?? label);
+  return sentence(rule ? valueOf(issue, rule) : issue.rule);
 };
 
 const chipOf = (issue: Issue, rule: Rule | undefined): ChipSpec => ({

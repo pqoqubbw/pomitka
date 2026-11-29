@@ -2,6 +2,7 @@ import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -162,10 +163,10 @@ const headline = (issue: Issue): string =>
 const card = (): CardCopy => ({
   line: "Nothing around it names the topic",
   sheet: [
-    { kind: "code", sign: "+", text: '<span class="sr-only">' },
-    { kind: "code", sign: "+", text: "  about …" },
-    { kind: "code", sign: "+", text: "</span>" },
-    { kind: "note", text: "fine if a heading names it" },
+    code("+", '<span class="sr-only">'),
+    code("+", "  about …"),
+    code("+", "</span>"),
+    note("fine if a heading names it"),
   ],
 });
 

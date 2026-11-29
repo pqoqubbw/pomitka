@@ -1,6 +1,7 @@
 import { accessibleName, labelsOf } from "../core/accname";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -116,9 +117,9 @@ const card = (issue: Issue): CardCopy => {
         ? "Shows only on mouse hover"
         : "Gone once people start typing",
     sheet: [
-      { kind: "code", sign: "+", text: `<label for="${id}">` },
-      { kind: "code", sign: "+", text: `  ${text}` },
-      { kind: "code", sign: "+", text: "</label>" },
+      code("+", `<label for="${id}">`),
+      code("+", `  ${text}`),
+      code("+", "</label>"),
     ],
   };
 };

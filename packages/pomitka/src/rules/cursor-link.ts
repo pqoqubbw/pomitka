@@ -1,5 +1,6 @@
 import { styleOf } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, matchesOf } from "../core/el";
+import { replaced } from "../core/sheet";
 import type { CardCopy, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = ["cursor", "link"].join("-");
@@ -65,10 +66,7 @@ const value = (): string => "no pointer";
 
 const card = (issue: Issue): CardCopy => ({
   line: "Now reads as something to click",
-  sheet: [
-    { kind: "code", sign: "-", text: `cursor: ${issue.data?.cursor};` },
-    { kind: "code", sign: "+", text: "cursor: pointer;" },
-  ],
+  sheet: replaced(`cursor: ${issue.data?.cursor};`, "cursor: pointer;"),
 });
 
 const fix = (): Fix => ({

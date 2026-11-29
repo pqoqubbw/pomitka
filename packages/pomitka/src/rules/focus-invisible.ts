@@ -3,6 +3,7 @@ import { describe, styleOf } from "../core/dom";
 import { closestOf, matchesOf, parentOf } from "../core/el";
 import { FOCUS_GUARDS } from "../core/focus-guards";
 import { leadingNumber } from "../core/number";
+import { code, note } from "../core/sheet";
 import { deepActive } from "../live/action";
 import { countInput, onKeyboardFocus, settle } from "../live/keyboard";
 import type {
@@ -273,7 +274,7 @@ const whyOf = (issue: Issue): Why => {
 const headline = (issue: Issue): string =>
   `takes focus but ${WHAT[whyOf(issue)]}`;
 
-const SKIP: SheetRow = { kind: "note", text: "or tabIndex={-1} to skip it" };
+const SKIP: SheetRow = note("or tabIndex={-1} to skip it");
 
 const SHOW: Record<Exclude<Why, "clipped">, string> = {
   empty: "give it a size while focused",
@@ -286,25 +287,20 @@ const sheetOf = (issue: Issue): SheetRow[] => {
 
   if (why === "clipped") {
     return [
-      {
-        kind: "code",
-        sign: "+",
-        text: `${String(issue.data?.selector ?? ".sr-only")}:focus-visible {`,
-      },
-      { kind: "code", sign: "+", text: "  position: static; clip: auto;" },
-      { kind: "code", sign: "+", text: "  width: auto; height: auto;" },
-      { kind: "code", sign: "+", text: "}" },
+      code(
+        "+",
+        `${String(issue.data?.selector ?? ".sr-only")}:focus-visible {`
+      ),
+      code("+", "  position: static; clip: auto;"),
+      code("+", "  width: auto; height: auto;"),
+      code("+", "}"),
       SKIP,
     ];
   }
 
   const css = String(issue.data?.css ?? "");
 
-  return [
-    ...(css === "" ? [] : [{ kind: "code", sign: "", text: css } as const]),
-    { kind: "note", text: SHOW[why] },
-    SKIP,
-  ];
+  return [...(css === "" ? [] : [code("", css)]), note(SHOW[why]), SKIP];
 };
 
 const card = (issue: Issue): CardCopy => ({

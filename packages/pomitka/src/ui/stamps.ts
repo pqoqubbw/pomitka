@@ -105,27 +105,5 @@ const createStamps = (limit: number = STAMP_LIMIT): Stamps => {
   return { clear, get };
 };
 
-const blit = (
-  ctx: CanvasRenderingContext2D,
-  stamp: Stamp,
-  x: number,
-  y: number
-): void => {
-  const matrix = ctx.getTransform();
-  const left = matrix.a * x + matrix.c * y + matrix.e;
-  const top = matrix.b * x + matrix.d * y + matrix.f;
-
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-
-  ctx.drawImage(
-    stamp.image,
-    Math.round(left) - stamp.inset,
-    Math.round(top) - stamp.inset
-  );
-
-  ctx.restore();
-};
-
 export type { Paint2D, Stamp, Stamps, Surface2D };
-export { blit, createStamps };
+export { createStamps };

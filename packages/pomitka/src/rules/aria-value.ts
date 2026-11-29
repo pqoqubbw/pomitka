@@ -2,6 +2,7 @@ import { ATTRS, isValidValue } from "../core/aria";
 import type { AttrSpec } from "../core/aria";
 import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
+import { note, replaced } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -109,18 +110,14 @@ const evidence = (issue: Issue): Evidence => ({
 const card = (issue: Issue): CardCopy => {
   const attribute = String(issue.data?.attribute);
   const read = READ_AS[attribute];
-  const note = NOTES[attribute];
-  const sheet: SheetRow[] = [
-    {
-      kind: "code",
-      sign: "-",
-      text: `${attribute}="${issue.data?.value}"`,
-    },
-    { kind: "code", sign: "+", text: fix(issue).code ?? "" },
-  ];
+  const hint = NOTES[attribute];
+  const sheet: SheetRow[] = replaced(
+    `${attribute}="${issue.data?.value}"`,
+    fix(issue).code ?? ""
+  );
 
-  if (note !== undefined) {
-    sheet.push({ kind: "note", text: note });
+  if (hint !== undefined) {
+    sheet.push(note(hint));
   }
 
   return {

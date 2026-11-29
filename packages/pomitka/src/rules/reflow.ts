@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -158,10 +159,7 @@ const evidence = (issue: Issue): Evidence => ({
 
 const card = (issue: Issue): CardCopy => ({
   line: `This part is ${issue.data?.width} px wide`,
-  sheet: [
-    { kind: "code", sign: "+", text: "max-width: 100%;" },
-    { kind: "note", text: "fine if it needs 2D scrolling" },
-  ],
+  sheet: [code("+", "max-width: 100%;"), note("fine if it needs 2D scrolling")],
 });
 
 const reflow: Rule = {

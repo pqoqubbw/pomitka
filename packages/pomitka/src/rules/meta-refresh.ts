@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import { attrOf, closestOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -141,20 +142,16 @@ const card = (issue: Issue): CardCopy => {
     ? {
         line: "Redirected at once instead",
         sheet: [
-          { kind: "code", sign: "-", text: `content="${content}"` },
-          {
-            kind: "code",
-            sign: "+",
-            text: `content="${content.replace(DELAY, "0")}"`,
-          },
-          { kind: "note", text: "or redirect on the server" },
+          code("-", `content="${content}"`),
+          code("+", `content="${content.replace(DELAY, "0")}"`),
+          note("or redirect on the server"),
         ],
       }
     : {
         line: "Removed the timer",
         sheet: [
-          { kind: "code", sign: "", text: '<meta http-equiv="refresh">' },
-          { kind: "note", text: "let people reload themselves" },
+          code("", '<meta http-equiv="refresh">'),
+          note("let people reload themselves"),
         ],
       };
 };

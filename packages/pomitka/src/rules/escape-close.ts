@@ -4,6 +4,7 @@ import { describe, STYLE_VISIBLE } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { isAriaModal, matchesModal } from "../core/modal";
+import { code, note } from "../core/sheet";
 import { onAction, stillFor } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { isStill, roleOf } from "../live/effect";
@@ -169,12 +170,11 @@ const TRIGGERS: Record<string, string> = {
 const card = (issue: Issue): CardCopy => ({
   line: "Closed on Escape, focus returned",
   sheet: [
-    { kind: "code", sign: "-", text: 'aria-expanded="true"' },
-    { kind: "code", sign: "+", text: 'aria-expanded="false"' },
-    {
-      kind: "note",
-      text: `then focus this ${TRIGGERS[computedRole(issue.el)] ?? "control"} again`,
-    },
+    code("-", 'aria-expanded="true"'),
+    code("+", 'aria-expanded="false"'),
+    note(
+      `then focus this ${TRIGGERS[computedRole(issue.el)] ?? "control"} again`
+    ),
   ],
 });
 

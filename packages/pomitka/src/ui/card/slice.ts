@@ -1,9 +1,10 @@
 import { DOC } from "../../core/doc";
+import { capitalize } from "../../core/text";
 import { headlineOf } from "../../report/describe";
 import { idOf } from "../../report/json";
 import type { Issue } from "../../types";
 import { isFine } from "../answered";
-import { heading, sentence } from "../category";
+import { sentence } from "../category";
 import { EDGE } from "../dock";
 import { MONO_STACK, SANS_STACK } from "../fonts";
 import type { CardAt, Ctx, Slice, SliceFactory } from "../shell/types";
@@ -99,7 +100,7 @@ const cardSlice: SliceFactory = (ctx: Ctx): Slice => {
   const titleOf = (issue: Issue): string => {
     const rule = instance.ruleOf(issue.rule);
 
-    return heading(rule ? headlineOf(issue, rule) : issue.rule);
+    return capitalize(rule ? headlineOf(issue, rule) : issue.rule);
   };
 
   const modelOf = (

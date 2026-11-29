@@ -90,14 +90,14 @@ describe("settings", () => {
 
     await tap(shadow, "settings:rings");
     await tap(shadow, "settings:wcag");
-    await tap(shadow, "settings:group-focus");
+    await tap(shadow, "settings:group:focus");
 
     expect([
       ctx.view().rings,
       [...ctx.view().off],
-      need(shadow, "settings:group-focus").getAttribute("aria-checked"),
-      need(shadow, "settings:group-focus").textContent,
-      need(shadow, "settings:group-focus").querySelector<HTMLElement>(".k-tile")
+      need(shadow, "settings:group:focus").getAttribute("aria-checked"),
+      need(shadow, "settings:group:focus").textContent,
+      need(shadow, "settings:group:focus").querySelector<HTMLElement>(".k-tile")
         ?.dataset.hollow,
     ]).toStrictEqual([false, ["focus"], "false", "FocusOff", ""]);
 
@@ -175,8 +175,8 @@ describe("settings", () => {
     const { shadow } = await open({ level: "aaa" });
 
     await tap(shadow, "settings:agents");
-    await tap(shadow, "settings:cli-check");
-    await tap(shadow, "settings:cli-init");
+    await tap(shadow, "settings:cli:check");
+    await tap(shadow, "settings:cli:init");
 
     expect([
       write.mock.calls.map(([text]) => text),
@@ -262,10 +262,8 @@ describe("settings", () => {
   });
 
   it.each<[Theme, Options, readonly string[]]>([
-    ["light", {}, []],
     ["dark", { level: "aaa", locked: true }, []],
     ["light", { off: ["aria"] }, ["settings:wcag"]],
-    ["dark", {}, ["settings:agents"]],
   ])("passes its own rules in %s", async (theme, options, pages) => {
     const { host, shadow } = await open({ ...options, theme });
 

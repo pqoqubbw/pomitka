@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { wait } from "../src/live/keyboard";
 import { focusEscape } from "../src/rules/focus-escape";
 import { focusLost } from "../src/rules/focus-lost";
 import type { Engine } from "../src/watch/engine";
@@ -13,16 +14,10 @@ const findings = (engine: Engine): string[] =>
     .map((issue) => `${issue.el.id}:${issue.rule}:${issue.tier}`)
     .toSorted();
 
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 const tabThrough = async (presses: number): Promise<void> => {
   for (let press = 0; press < presses; press += 1) {
     await pressTab();
-    await pause(QUIET_MS);
+    await wait(QUIET_MS);
   }
 };
 

@@ -1,5 +1,6 @@
 import { autofillField } from "../core/autofill";
 import { attrOf, hasAttrOf } from "../core/el";
+import { code } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "input-type";
@@ -66,7 +67,7 @@ const headline = (): string => "phones open the letter keyboard";
 
 const card = (issue: Issue): CardCopy => ({
   line: `Field asks for ${ASKS.get(String(issue.data?.type)) ?? "a special value"}`,
-  sheet: [{ kind: "code", sign: "+", text: `type="${issue.data?.type}"` }],
+  sheet: [code("+", `type="${issue.data?.type}"`)],
 });
 
 const value = (): string => "wrong keyboard";

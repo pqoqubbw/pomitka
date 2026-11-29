@@ -8,7 +8,7 @@ import { moving } from "../motion";
 import { CORNERS, neighbour } from "../shell/corner";
 import { PANEL_ID } from "../shell/panel-id";
 import type { PanelId, Slice, SliceFactory } from "../shell/types";
-import { TIERS } from "../tiers";
+import { TIER, TIERS } from "../tiers";
 import type { TierId } from "../tiers";
 import { SLOT_LINE, SLOT_RADIUS } from "./css";
 import { createDrag } from "./drag";
@@ -22,11 +22,6 @@ const ARROWS: ReadonlySet<string> = new Set([
   "ArrowRight",
   "ArrowUp",
 ]);
-const PHRASE: Readonly<Record<TierId, string>> = {
-  certain: "to fix",
-  improve: "to improve",
-  review: "to check",
-};
 const MENU_HINT = ". Press Shift+F10 for settings";
 
 const markOf = (): SVGSVGElement => {
@@ -77,7 +72,7 @@ const labelOf = (data: Findings, first: boolean): string => {
   }
 
   const counts = TIERS.filter((tier) => data.tiers[tier].count > 0).map(
-    (tier) => `${data.tiers[tier].count} ${PHRASE[tier]}`
+    (tier) => `${data.tiers[tier].count} ${TIER[tier].phrase}`
   );
   const hint = data.shown.length > 0 ? MENU_HINT : "";
 

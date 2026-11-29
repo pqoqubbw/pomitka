@@ -8,6 +8,7 @@ import type { CssEntry } from "../core/css-index";
 import { DOC } from "../core/doc";
 import { hasOwnText, styleOf } from "../core/dom";
 import { parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Finding,
@@ -298,17 +299,9 @@ const fix = (issue: Issue): Fix => ({
 const card = (issue: Issue): CardCopy => ({
   line: "Kept the resting weight on hover",
   sheet: [
-    {
-      kind: "code",
-      sign: "-",
-      text: `font-weight: ${String(issue.data?.hover)};`,
-    },
-    {
-      kind: "code",
-      sign: "+",
-      text: `font-weight: ${String(issue.data?.rest ?? 400)};`,
-    },
-    { kind: "note", text: "mark hover with an underline" },
+    code("-", `font-weight: ${String(issue.data?.hover)};`),
+    code("+", `font-weight: ${String(issue.data?.rest ?? 400)};`),
+    note("mark hover with an underline"),
   ],
 });
 

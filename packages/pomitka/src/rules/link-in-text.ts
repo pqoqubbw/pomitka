@@ -4,6 +4,7 @@ import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
 import { closestOf, matchesOf, parentOf, isTextNode } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "link-in-text";
@@ -382,8 +383,8 @@ const evidence = (issue: Issue): Evidence => ({
 const card = (): CardCopy => ({
   line: "Underlined, the usual link cue",
   sheet: [
-    { kind: "code", sign: "+", text: "text-decoration-line: underline;" },
-    { kind: "note", text: "or another cue besides color" },
+    code("+", "text-decoration-line: underline;"),
+    note("or another cue besides color"),
   ],
 });
 

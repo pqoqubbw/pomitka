@@ -1,4 +1,5 @@
 import { describe } from "../core/dom";
+import { replaced } from "../core/sheet";
 import { focusTarget } from "../live/keyboard";
 import { watchLeaving } from "../live/navigation";
 import type { Leave } from "../live/navigation";
@@ -98,10 +99,7 @@ const headline = (issue: Issue): string =>
 
 const card = (): CardCopy => ({
   line: "Moved the handler to click",
-  sheet: [
-    { kind: "code", sign: "-", text: "onFocus={…}" },
-    { kind: "code", sign: "+", text: "onClick={…}" },
-  ],
+  sheet: replaced("onFocus={…}", "onClick={…}"),
 });
 
 const value = (issue: Issue): string => CHIP[kindOf(issue)];

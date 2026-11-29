@@ -51,6 +51,40 @@ const RULE_ORDER: Rolldown.Plugin = {
   transform: groupRules,
 };
 
+const RULE_FILE = /[/\\]src[/\\]rules[/\\][\w-]+\.ts$/u;
+
+const RULE_OBJECT = /^const \w+: Rule = \{\n[\s\S]*?^\};$/mu;
+
+const UI_ONLY =
+  /^ {2}(?:card|value(?:: \(\) => "[^"\n]*")?),\n|^ {4}ask: "[^"\n]*",\n/gmu;
+
+const LEFT_OVER = /^ {2}card\b|^ {2}value\b|^ {4}ask:/mu;
+
+const dropUiCopy = (code: string, id: string): string | null => {
+  if (!RULE_FILE.test(id) || RULE_LISTS.test(id)) {
+    return null;
+  }
+
+  const rule = RULE_OBJECT.exec(code)?.[0];
+
+  if (rule === undefined) {
+    return null;
+  }
+
+  const stripped = rule.replaceAll(UI_ONLY, "");
+
+  if (LEFT_OVER.test(stripped)) {
+    throw new Error(`can't strip the card copy from ${id}`);
+  }
+
+  return code.replace(rule, () => stripped);
+};
+
+const UI_COPY: Rolldown.Plugin = {
+  name: "pomitka:ui-copy",
+  transform: dropUiCopy,
+};
+
 const config = defineConfig([
   {
     deps: { neverBundle: ["react"] },
@@ -83,7 +117,7 @@ const config = defineConfig([
     minify: true,
     outputOptions: { comments: false },
     platform: "browser",
-    plugins: [RULE_ORDER],
+    plugins: [RULE_ORDER, UI_COPY],
   },
   {
     entry: { "pomitka.chain": "src/hosts/chain.ts" },

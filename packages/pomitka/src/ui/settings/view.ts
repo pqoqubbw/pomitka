@@ -213,7 +213,7 @@ const groupRow = (group: GroupId, off: boolean): HTMLElement =>
       class: "s-group",
       "data-act": "settings:group",
       "data-group": group,
-      "data-key": `settings:group-${group}`,
+      "data-key": `settings:group:${group}`,
       role: "switch",
     },
     tileOf(group, off),
@@ -232,7 +232,7 @@ const commandRow = (
       class: "s-cmd",
       "data-act": "settings:cli",
       "data-command": command,
-      "data-key": `settings:cli-${command}`,
+      "data-key": `settings:cli:${command}`,
     },
     labelOf(label),
     trailOf(
@@ -273,5 +273,5 @@ const settingsView = (model: Model): HTMLElement =>
     ...pageOf(model)
   );
 
-export type { Command, Model, Page };
+export type { Command, Page };
 export { COMMANDS, TITLES, levelName, settingsView };

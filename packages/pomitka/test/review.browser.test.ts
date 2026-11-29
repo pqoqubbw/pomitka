@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { page, server, userEvent } from "vitest/browser";
 
+import { wait } from "../src/live/keyboard";
 import { autoplayAudio } from "../src/rules/autoplay-audio";
 import { fieldBoundary } from "../src/rules/field-boundary";
 import { frameNames } from "../src/rules/frame-names";
@@ -344,12 +345,6 @@ const reduceMotion = (matches: boolean): (() => void) => {
   };
 };
 
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 describe("review rules, batch D", () => {
   let engine: Engine | null = null;
   let restore: (() => void) | null = null;
@@ -521,7 +516,7 @@ describe("review rules, batch D", () => {
 
     const current = await run(MOTION_FIXTURE, "aaa", [reducedMotion]);
 
-    await pause(300);
+    await wait(300);
     expect(keys(current)).toStrictEqual([]);
   });
 
@@ -571,7 +566,7 @@ describe("review rules, batch D", () => {
       [reflow]
     );
 
-    await pause(300);
+    await wait(300);
     expect(keys(current)).toStrictEqual([]);
   });
 
@@ -593,7 +588,7 @@ describe("review rules, batch D", () => {
 
     const current = engine;
 
-    await pause(2500);
+    await wait(2500);
     expect(mismatches(current, "aaa")).toStrictEqual([]);
   });
 });

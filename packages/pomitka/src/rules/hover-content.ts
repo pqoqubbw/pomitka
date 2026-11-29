@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isInvisible } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { note } from "../core/sheet";
 import { deepActive } from "../live/action";
 import { onKeyboardFocus } from "../live/keyboard";
 import type {
@@ -822,15 +823,15 @@ const firstKind = (issue: Issue): string =>
 const COPY: Record<string, CardCopy> = {
   dismissible: {
     line: "Must hide without moving pointer",
-    sheet: [{ kind: "note", text: "hide it on Escape, keep focus" }],
+    sheet: [note("hide it on Escape, keep focus")],
   },
   hoverable: {
     line: "Zoomed-in users must move onto it",
-    sheet: [{ kind: "note", text: "keep it open while it's hovered" }],
+    sheet: [note("keep it open while it's hovered")],
   },
   persistent: {
     line: "Trigger was still hovered",
-    sheet: [{ kind: "note", text: "keep until hover or focus leave" }],
+    sheet: [note("keep until hover or focus leave")],
   },
 };
 
@@ -840,7 +841,7 @@ const headline = (issue: Issue): string =>
 const card = (issue: Issue): CardCopy =>
   COPY[firstKind(issue)] ?? {
     line: "Closed too early or never closed",
-    sheet: [{ kind: "note", text: "keep until hover or focus leave" }],
+    sheet: [note("keep until hover or focus leave")],
   };
 
 const value = (issue: Issue): string => `not ${firstKind(issue)}`;

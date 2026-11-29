@@ -3,6 +3,7 @@ import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
 import { wholeSeconds } from "../core/number";
+import { code } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -297,7 +298,7 @@ const evidence = (issue: Issue): Evidence => ({
 
 const card = (): CardCopy => ({
   line: "Found no control that pauses it",
-  sheet: [{ kind: "code", sign: "+", text: "<button>Pause</button>" }],
+  sheet: [code("+", "<button>Pause</button>")],
 });
 
 const autoAdvance: Rule = {

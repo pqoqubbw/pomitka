@@ -1,5 +1,6 @@
 import { attrOf } from "../core/el";
 import { langValidity } from "../core/lang";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "lang";
@@ -74,10 +75,7 @@ const card = (issue: Issue): CardCopy => {
   if (issue.data?.problem === "missing") {
     return {
       line: "Sets the screen reader voice",
-      sheet: [
-        { kind: "code", sign: "+", text: '<html lang="en">' },
-        { kind: "note", text: "if the page is in English" },
-      ],
+      sheet: [code("+", '<html lang="en">'), note("if the page is in English")],
     };
   }
 
@@ -85,9 +83,9 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: "Only lang counts in HTML",
       sheet: [
-        { kind: "code", sign: "-", text: `xml:lang="${issue.data.xml}"` },
-        { kind: "code", sign: "+", text: `xml:lang="${issue.data.value}"` },
-        { kind: "note", text: "or drop xml:lang" },
+        code("-", `xml:lang="${issue.data.xml}"`),
+        code("+", `xml:lang="${issue.data.value}"`),
+        note("or drop xml:lang"),
       ],
     };
   }
@@ -95,9 +93,9 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: "Sets the screen reader voice",
     sheet: [
-      { kind: "code", sign: "-", text: `lang="${issue.data?.value}"` },
-      { kind: "code", sign: "+", text: 'lang="…"' },
-      { kind: "note", text: "a tag like en or fr-CA" },
+      code("-", `lang="${issue.data?.value}"`),
+      code("+", 'lang="…"'),
+      note("a tag like en or fr-CA"),
     ],
   };
 };

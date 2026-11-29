@@ -8,6 +8,7 @@ import {
 } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type Kind = "ellipsis" | "clamp" | "cut";
@@ -212,12 +213,8 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: CLIPPED_LINES[kind] ?? "Nothing shows the cut part",
     sheet: [
-      {
-        kind: "code",
-        sign: "+",
-        text: kind === "clamp" ? "<button>Show more</button>" : 'title="…"',
-      },
-      { kind: "note", text: "or let the box grow with it" },
+      code("+", kind === "clamp" ? "<button>Show more</button>" : 'title="…"'),
+      note("or let the box grow with it"),
     ],
   };
 };

@@ -1,5 +1,6 @@
 import { styleOf } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Rule } from "../types";
 
 type StyleMapped = Element & {
@@ -118,10 +119,7 @@ const headline = (): string => "no width and height, layout shifts";
 
 const card = (): CardCopy => ({
   line: "Reserved its space before load",
-  sheet: [
-    { kind: "code", sign: "+", text: 'width="…" height="…"' },
-    { kind: "note", text: "or aspect-ratio in CSS" },
-  ],
+  sheet: [code("+", 'width="…" height="…"'), note("or aspect-ratio in CSS")],
 });
 
 const fix = (): Fix => ({

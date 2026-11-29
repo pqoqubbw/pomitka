@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { isRendered } from "../core/dom";
 import { leadingNumber } from "../core/number";
+import { replaced } from "../core/sheet";
 import type {
   CardCopy,
   Data,
@@ -205,14 +206,10 @@ const card = (issue: Issue): CardCopy => {
 
   return {
     line: `Unlocked so readers can set ${amount(property, issue.data?.minimum)}`,
-    sheet: [
-      {
-        kind: "code",
-        sign: "-",
-        text: `${property}: ${declared} !important;`,
-      },
-      { kind: "code", sign: "+", text: `${property}: ${declared};` },
-    ],
+    sheet: replaced(
+      `${property}: ${declared} !important;`,
+      `${property}: ${declared};`
+    ),
   };
 };
 

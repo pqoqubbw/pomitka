@@ -174,6 +174,7 @@ export type {
   RuleMeta,
   RuleResult,
   SheetRow,
+  Sign,
   Source,
   Stats,
   Target,

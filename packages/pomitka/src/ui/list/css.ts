@@ -1,15 +1,14 @@
-import { BADGE_EDGE, ROW } from "../metrics";
+import { BADGE_EDGE, ROW, ROW_RADIUS } from "../metrics";
 
 const WIDTH = 320;
 const TAB = 28;
 const FILL = ROW - 2;
 const HEAD = 28;
-const RADIUS = 8;
 
 const listCss = (): string => `
 .l-list{width:min(${WIDTH}px,calc(100vw - ${BADGE_EDGE * 2}px))}
 .l-tabs{height:${ROW}px;flex:none;display:flex;align-items:center;gap:2px;padding:0 2px}
-.l-tabs>.l-tab{position:relative;height:${TAB}px;flex:none;display:flex;align-items:center;gap:5px;padding:0 8px;border-radius:${RADIUS}px;white-space:pre;color:var(--color-fg-muted);user-select:none}
+.l-tabs>.l-tab{position:relative;height:${TAB}px;flex:none;display:flex;align-items:center;gap:5px;padding:0 8px;border-radius:${ROW_RADIUS}px;white-space:pre;color:var(--color-fg-muted);user-select:none}
 .l-tab>.k-count{color:var(--color-fg-subtle)}
 .l-tab[aria-selected="true"]{background:var(--color-selected);color:var(--color-fg)}
 .l-tab[aria-selected="true"]>.k-count{color:var(--color-fg-muted)}
@@ -46,7 +45,7 @@ const listCss = (): string => `
   .l-row[aria-current="true"]:hover{background:var(--color-selected)}
   .l-fold:hover{background:var(--color-hover)}
 }
-.l-fold{height:${FILL}px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px 0 10px;border-radius:${RADIUS}px;user-select:none}
+.l-fold{height:${FILL}px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px 0 10px;border-radius:${ROW_RADIUS}px;user-select:none}
 .l-fold>.k-chev{margin-left:2px;color:var(--color-fg-subtle)}
 .l-head{height:${HEAD}px;flex:none;display:flex;align-items:flex-end;padding:8px 10px 4px}
 .l-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:pre}

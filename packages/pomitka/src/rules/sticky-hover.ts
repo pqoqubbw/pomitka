@@ -7,6 +7,7 @@ import {
 } from "../core/css-index";
 import type { CssEntry, State } from "../core/css-index";
 import { styleOf } from "../core/dom";
+import { code, note } from "../core/sheet";
 import { truncate } from "../core/text";
 import type {
   CardCopy,
@@ -234,14 +235,10 @@ const headline = (): string => "hover state sticks after a tap";
 const card = (issue: Issue): CardCopy => ({
   line: "Kept to devices that can hover",
   sheet: [
-    { kind: "code", sign: "+", text: "@media (hover: hover) {" },
-    {
-      kind: "code",
-      sign: "+",
-      text: `  ${String(issue.data?.selector ?? ":hover")} {…}`,
-    },
-    { kind: "code", sign: "+", text: "}" },
-    { kind: "note", text: "open it on tap or focus too" },
+    code("+", "@media (hover: hover) {"),
+    code("+", `  ${String(issue.data?.selector ?? ":hover")} {…}`),
+    code("+", "}"),
+    note("open it on tap or focus too"),
   ],
 });
 

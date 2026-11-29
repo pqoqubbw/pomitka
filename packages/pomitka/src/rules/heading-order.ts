@@ -2,6 +2,7 @@ import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isRendered, textOf } from "../core/dom";
 import { closestOf, hasAttrOf } from "../core/el";
 import { MAX_TAG_LEVEL, levelOf } from "../core/heading";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -71,15 +72,15 @@ const card = (issue: Issue): CardCopy => {
     TAGGED.test(issue.el.localName) &&
     !hasAttrOf(issue.el, "aria-level") &&
     next <= MAX_TAG_LEVEL;
-  const code = (level: number): string =>
+  const markup = (level: number): string =>
     tagged ? `<h${level}>` : `aria-level="${level}"`;
 
   return {
     line: "Moved up to the next level",
     sheet: [
-      { kind: "code", sign: "-", text: code(to) },
-      { kind: "code", sign: "+", text: code(next) },
-      { kind: "note", text: "fine if it really sits deeper" },
+      code("-", markup(to)),
+      code("+", markup(next)),
+      note("fine if it really sits deeper"),
     ],
   };
 };

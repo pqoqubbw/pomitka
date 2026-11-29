@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { wait } from "../src/live/keyboard";
 import { errorIdentification } from "../src/rules/error-identification";
 import { redundantEntry } from "../src/rules/redundant-entry";
 import type { Rule } from "../src/types";
@@ -23,12 +24,6 @@ const CSS = `
   .label-bad { color: #b91c1c; }
 `;
 
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 const quiet = async (ms: number): Promise<void> => {
   const seen = { changed: true };
   const observer = new MutationObserver(() => {
@@ -44,7 +39,7 @@ const quiet = async (ms: number): Promise<void> => {
 
   while (seen.changed) {
     seen.changed = false;
-    await pause(ms);
+    await wait(ms);
   }
 
   observer.disconnect();

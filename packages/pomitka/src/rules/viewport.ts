@@ -1,3 +1,4 @@
+import { code } from "../core/sheet";
 import { lastViewportContent, propsOf } from "../core/viewport";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -52,8 +53,8 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: "Added so phones use their width",
       sheet: [
-        { kind: "code", sign: "+", text: '<meta name="viewport"' },
-        { kind: "code", sign: "+", text: '  content="width=device-width">' },
+        code("+", '<meta name="viewport"'),
+        code("+", '  content="width=device-width">'),
       ],
     };
   }
@@ -63,10 +64,8 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: "Matched to the phone's width",
     sheet: [
-      ...(width === undefined
-        ? []
-        : [{ kind: "code", sign: "-", text: width } as const]),
-      { kind: "code", sign: "+", text: "width=device-width" },
+      ...(width === undefined ? [] : [code("-", width)]),
+      code("+", "width=device-width"),
     ],
   };
 };

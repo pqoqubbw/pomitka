@@ -118,7 +118,7 @@ const memoSheet = <T>(
   return value;
 };
 
-export type { GroupStep, Grouping, SheetMemo, StyleVisitor };
+export type { SheetMemo, StyleVisitor };
 export {
   hasStyle,
   isGrouping,

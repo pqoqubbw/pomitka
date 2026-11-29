@@ -1,6 +1,7 @@
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "empty-roledescription";
@@ -47,8 +48,8 @@ const evidence = (issue: Issue): Evidence => ({
 const card = (issue: Issue): CardCopy => ({
   line: `Browsers say ${issue.data?.role} instead`,
   sheet: [
-    { kind: "code", sign: "", text: 'aria-roledescription=""' },
-    { kind: "note", text: "or give it a short role name" },
+    code("", 'aria-roledescription=""'),
+    note("or give it a short role name"),
   ],
 });
 

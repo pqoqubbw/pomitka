@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { countInput, nextFrame, wait } from "../live/keyboard";
 import type {
   CardCopy,
@@ -264,13 +265,13 @@ const card = (issue: Issue): CardCopy =>
     ? {
         line: "Spread the code over all boxes",
         sheet: [
-          { kind: "note", text: "or use one input with" },
-          { kind: "code", sign: "+", text: 'autocomplete="one-time-code"' },
+          note("or use one input with"),
+          code("+", 'autocomplete="one-time-code"'),
         ],
       }
     : {
         line: "A real paste left it unchanged",
-        sheet: [{ kind: "note", text: "remove the handler blocking it" }],
+        sheet: [note("remove the handler blocking it")],
       };
 
 const value = (issue: Issue): string =>

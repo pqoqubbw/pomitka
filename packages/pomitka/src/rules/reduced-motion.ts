@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { closestOf } from "../core/el";
 import { wholeSeconds } from "../core/number";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -214,10 +215,10 @@ const card = (issue: Issue): CardCopy => ({
       ? "It loops forever"
       : `It runs for ${issue.data?.seconds} s`,
   sheet: [
-    { kind: "code", sign: "+", text: "@media (prefers-reduced-motion) {" },
-    { kind: "code", sign: "+", text: "  * { animation: none; }" },
-    { kind: "code", sign: "+", text: "}" },
-    { kind: "note", text: "fine if the movement is small" },
+    code("+", "@media (prefers-reduced-motion) {"),
+    code("+", "  * { animation: none; }"),
+    code("+", "}"),
+    note("fine if the movement is small"),
   ],
 });
 

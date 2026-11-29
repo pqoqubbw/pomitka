@@ -46,5 +46,4 @@ const placeTip = (trigger: HTMLElement): void => {
   }
 };
 
-export type { TipOptions };
 export { TIP, placeTip, tipOf };

@@ -1,4 +1,5 @@
 import { describe } from "../core/dom";
+import { note } from "../core/sheet";
 import { keyOf, nameOf, onRoute, overlap } from "../live/routes";
 import type { Nav, Page } from "../live/routes";
 import type {
@@ -80,8 +81,8 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: `“${name === "" ? String(issue.data?.link) : name}” moved since ${String(issue.data?.from)}`,
     sheet: [
-      { kind: "note", text: "share one nav component" },
-      { kind: "note", text: "fine if they're different menus" },
+      note("share one nav component"),
+      note("fine if they're different menus"),
     ],
   };
 };

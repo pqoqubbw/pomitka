@@ -246,5 +246,4 @@ const createDrag = (options: DragOptions): Drag => {
   };
 };
 
-export type { Drag, DragOptions };
 export { createDrag };

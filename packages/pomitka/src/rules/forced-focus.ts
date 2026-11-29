@@ -7,6 +7,7 @@ import {
 import type { CssEntry, CssView } from "../core/css-index";
 import { isFocusable, styleOf } from "../core/dom";
 import { hasAttrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Finding, Fix, Rule, RuleContext } from "../types";
 
 const RULE_ID = "forced-focus";
@@ -152,8 +153,8 @@ const fix = (): Fix => ({
 const card = (): CardCopy => ({
   line: "Focus ring is only a box-shadow",
   sheet: [
-    { kind: "code", sign: "+", text: "outline: 2px solid transparent;" },
-    { kind: "note", text: "add it next to the box-shadow" },
+    code("+", "outline: 2px solid transparent;"),
+    note("add it next to the box-shadow"),
   ],
 });
 

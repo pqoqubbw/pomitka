@@ -7,6 +7,7 @@ import {
 } from "../core/aria";
 import { describe, isAriaHidden, isRendered, tagOf } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -185,26 +186,21 @@ const card = (issue: Issue): CardCopy => {
   const names = namesOf(issue);
   const role = String(issue.data?.role);
   const shown = names.length > MAX_ROWS ? names.slice(0, MAX_ROWS - 1) : names;
-  const sheet: SheetRow[] = shown.map((name) => ({
-    kind: "code",
-    sign: "",
-    text: `${name}="${attrOf(issue.el, name) ?? ""}"`,
-  }));
+  const sheet: SheetRow[] = shown.map((name) =>
+    code("", `${name}="${attrOf(issue.el, name) ?? ""}"`)
+  );
 
   if (shown.length < names.length) {
-    sheet.push({
-      kind: "note",
-      text: `and ${names.length - shown.length} more`,
-    });
+    sheet.push(note(`and ${names.length - shown.length} more`));
   }
 
-  sheet.push({
-    kind: "note",
-    text:
+  sheet.push(
+    note(
       names.length === 1
         ? "or use a role that supports it"
-        : "or use a role that has them",
-  });
+        : "or use a role that has them"
+    )
+  );
 
   return { line: lineOf(role, names), sheet };
 };

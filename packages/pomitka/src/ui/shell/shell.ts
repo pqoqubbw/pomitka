@@ -5,7 +5,7 @@ import { h, isPage } from "../dom";
 import { createFindings } from "../findings";
 import type { Findings } from "../findings";
 import { placeTip } from "../kit/tooltip";
-import { BADGE_EDGE, COPIED } from "../metrics";
+import { BADGE_EDGE, COPIED, FRAME } from "../metrics";
 import { playSwap, snapshotOf } from "../swap";
 import type { Snapshot } from "../swap";
 import { copyThen } from "./clipboard";
@@ -169,13 +169,13 @@ const createShell = (options: ShellOptions): Shell => {
 
   const still = (): void => {
     for (const node of roots) {
-      node.classList.add("still");
+      node.classList.add("sh-still");
     }
 
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         for (const node of roots) {
-          node.classList.remove("still");
+          node.classList.remove("sh-still");
         }
       });
     });
@@ -308,14 +308,14 @@ const createShell = (options: ShellOptions): Shell => {
       drop(node);
     }
 
-    cardHost.classList.add("docked");
+    cardHost.classList.add("sh-docked");
 
     if (!isPage(el) && options.dock(el, cardHost)) {
       return;
     }
 
     options.dock(null, null);
-    cardHost.classList.remove("docked");
+    cardHost.classList.remove("sh-docked");
     cardHost.style.removeProperty("transform");
     delete cardHost.dataset.above;
     layer.append(cardHost);
@@ -445,7 +445,7 @@ const createShell = (options: ShellOptions): Shell => {
 
       copiedUntil.set(id, performance.now() + COPIED);
       clearTimeout(copyTimers.get(id));
-      copyTimers.set(id, window.setTimeout(schedule, COPIED + 16));
+      copyTimers.set(id, window.setTimeout(schedule, COPIED + FRAME));
 
       if (instant) {
         still();
@@ -546,7 +546,7 @@ const createShell = (options: ShellOptions): Shell => {
     swap = null;
 
     playSwap(slots.card.firstElementChild, before, () => {
-      if (view.card !== null && cardHost.classList.contains("docked")) {
+      if (view.card !== null && cardHost.classList.contains("sh-docked")) {
         options.dock(view.card, cardHost);
       }
 
@@ -882,20 +882,22 @@ const createShell = (options: ShellOptions): Shell => {
     schedule();
   };
 
-  const render = (): void => {
-    schedule();
-  };
-
   const reflow = (): void => {
     if (view.card !== null && slots.card.firstElementChild !== null) {
       showCard(view.card);
     }
 
-    render();
+    schedule();
   };
 
-  return { closeCard, destroy, invalidate, openCard, reflow, render };
+  return {
+    closeCard,
+    destroy,
+    invalidate,
+    openCard,
+    reflow,
+    render: schedule,
+  };
 };
 
-export type { Shell, ShellOptions };
 export { createShell };

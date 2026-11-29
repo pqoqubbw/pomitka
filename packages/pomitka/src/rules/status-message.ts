@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, styleOf, textOf, VISIBILITY_OPTIONS } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { SNIPPET_LENGTH } from "../core/text";
 import { onAction } from "../live/action";
 import type { Action } from "../live/action";
@@ -260,8 +261,8 @@ const headline = (): string => "screen readers miss this message";
 const card = (): CardCopy => ({
   line: "It showed outside any live region",
   sheet: [
-    { kind: "code", sign: "+", text: '<div role="status"></div>' },
-    { kind: "note", text: "on load, then set its text" },
+    code("+", '<div role="status"></div>'),
+    note("on load, then set its text"),
   ],
 });
 

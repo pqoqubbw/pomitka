@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import { wholeSeconds } from "../core/number";
+import { note } from "../core/sheet";
 import { navigationOf } from "../live/action";
 import type {
   CardCopy,
@@ -121,7 +122,7 @@ const headline = (issue: Issue): string =>
 
 const card = (issue: Issue): CardCopy => ({
   line: `Went to ${issue.data?.to} with no input`,
-  sheet: [{ kind: "note", text: "fine if people can extend it" }],
+  sheet: [note("fine if people can extend it")],
 });
 
 const value = (issue: Issue): string => `redirect ${issue.data?.delay} s`;

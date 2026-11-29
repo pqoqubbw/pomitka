@@ -11,6 +11,7 @@ import {
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { isModalShape } from "../core/modal";
+import { note } from "../core/sheet";
 import { deepActive } from "../live/action";
 import { nextFrame, wait } from "../live/keyboard";
 import type {
@@ -339,7 +340,7 @@ const trapLine = (issue: Issue): string => {
 
 const card = (issue: Issue): CardCopy => ({
   line: trapLine(issue),
-  sheet: [{ kind: "note", text: "fine if a documented key exits" }],
+  sheet: [note("fine if a documented key exits")],
 });
 
 const keyboardTrap: Rule = {

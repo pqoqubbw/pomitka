@@ -14,6 +14,7 @@ import {
   textOf,
 } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
+import { note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -295,7 +296,7 @@ const headline = (): string => "visual order differs from source order";
 
 const card = (): CardCopy => ({
   line: "Screen readers follow the source",
-  sheet: [{ kind: "note", text: "reorder the source, not the css" }],
+  sheet: [note("reorder the source, not the css")],
 });
 
 const value = (issue: Issue): string =>

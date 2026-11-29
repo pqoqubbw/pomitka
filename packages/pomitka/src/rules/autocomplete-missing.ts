@@ -1,6 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type Purpose = { token: string; pattern: RegExp; strong: boolean };
@@ -258,12 +259,8 @@ const card = (issue: Issue): CardCopy => ({
       ? "Its type asks for the user's own data"
       : "Label asks for the user's own data",
   sheet: [
-    {
-      kind: "code",
-      sign: "+",
-      text: `autocomplete="${String(issue.data?.token)}"`,
-    },
-    { kind: "note", text: "skip if it's someone else's" },
+    code("+", `autocomplete="${String(issue.data?.token)}"`),
+    note("skip if it's someone else's"),
   ],
 });
 

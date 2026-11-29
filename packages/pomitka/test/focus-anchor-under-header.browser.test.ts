@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { wait } from "../src/live/keyboard";
 import { anchorUnderHeader } from "../src/rules/anchor-under-header";
 import type { Finding, LiveContext } from "../src/types";
 import type { Engine } from "../src/watch/engine";
@@ -38,16 +39,10 @@ const element = (selector: string): HTMLElement => {
   return el;
 };
 
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 const jump = async (selectors: readonly string[]): Promise<void> => {
   for (const selector of selectors) {
     await userEvent.click(element(selector));
-    await pause(SETTLE_MS);
+    await wait(SETTLE_MS);
   }
 };
 
@@ -237,7 +232,7 @@ describe("anchor-under-header", () => {
 
     link.addEventListener("click", () => live?.(), { once: true });
     await userEvent.click(link);
-    await pause(SETTLE_MS);
+    await wait(SETTLE_MS);
 
     expect(reports).toStrictEqual([]);
 
@@ -246,9 +241,9 @@ describe("anchor-under-header", () => {
     history.replaceState(null, "", START);
     scrollTo(0, 0);
     await userEvent.click(link);
-    await pause(16);
+    await wait(16);
     again?.();
-    await pause(SETTLE_MS);
+    await wait(SETTLE_MS);
 
     expect(reports).toStrictEqual([]);
   });

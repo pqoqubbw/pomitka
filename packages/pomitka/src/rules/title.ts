@@ -1,4 +1,5 @@
 import { DOC } from "../core/doc";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Rule } from "../types";
 
 const RULE_ID = "title";
@@ -12,10 +13,7 @@ const headline = (): string => "no page title";
 
 const card = (): CardCopy => ({
   line: "Read first when the page opens",
-  sheet: [
-    { kind: "code", sign: "+", text: "<title>…</title>" },
-    { kind: "note", text: "name what the page is about" },
-  ],
+  sheet: [code("+", "<title>…</title>"), note("name what the page is about")],
 });
 
 const value = (): string => "no title";

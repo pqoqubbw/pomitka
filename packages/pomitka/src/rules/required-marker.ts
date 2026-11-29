@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -111,8 +112,8 @@ const headline = (): string => "required in the label only";
 const card = (issue: Issue): CardCopy => ({
   line: "Not announced to screen readers",
   sheet: [
-    { kind: "code", sign: "+", text: `<${issue.el.localName} required>` },
-    { kind: "note", text: 'or aria-required="true"' },
+    code("+", `<${issue.el.localName} required>`),
+    note('or aria-required="true"'),
   ],
 });
 

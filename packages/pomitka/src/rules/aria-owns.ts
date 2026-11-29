@@ -1,6 +1,7 @@
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { ownersById, rootOf, tokensOf, uniqueTarget } from "../core/ids";
 import type { IdRoot } from "../core/ids";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-owns";
@@ -171,14 +172,11 @@ const CARDS: Record<string, readonly [string, string]> = {
 };
 
 const card = (issue: Issue): CardCopy => {
-  const [line, note] = CARDS[String(issue.data?.problem)] ?? DUPLICATE_CARD;
+  const [line, hint] = CARDS[String(issue.data?.problem)] ?? DUPLICATE_CARD;
 
   return {
     line,
-    sheet: [
-      { kind: "code", sign: "", text: `aria-owns="${issue.data?.id}"` },
-      { kind: "note", text: note },
-    ],
+    sheet: [code("", `aria-owns="${issue.data?.id}"`), note(hint)],
   };
 };
 

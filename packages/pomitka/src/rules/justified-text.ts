@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isInvisible } from "../core/dom";
 import { isElementNode, isTextNode } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "justified-text";
@@ -121,13 +122,9 @@ const evidence = (issue: Issue): Evidence => ({
 const card = (issue: Issue): CardCopy => ({
   line: "Leaves uneven gaps between words",
   sheet: [
-    {
-      kind: "code",
-      sign: "-",
-      text: `text-align: ${String(issue.data?.align ?? "justify")};`,
-    },
-    { kind: "code", sign: "+", text: "text-align: start;" },
-    { kind: "note", text: "fine if readers can turn it off" },
+    code("-", `text-align: ${String(issue.data?.align ?? "justify")};`),
+    code("+", "text-align: start;"),
+    note("fine if readers can turn it off"),
   ],
 });
 

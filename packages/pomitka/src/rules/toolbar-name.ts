@@ -1,6 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { isValidRole, roleTokens } from "../core/aria";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -68,10 +69,7 @@ const headline = (issue: Issue): string =>
 
 const card = (): CardCopy => ({
   line: "Read out as just “toolbar”",
-  sheet: [
-    { kind: "code", sign: "+", text: 'aria-label="…"' },
-    { kind: "note", text: "name it by what it controls" },
-  ],
+  sheet: [code("+", 'aria-label="…"'), note("name it by what it controls")],
 });
 
 const value = (): string => "no name";

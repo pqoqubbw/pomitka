@@ -1,5 +1,6 @@
 import { describe } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { settle, wait } from "../live/keyboard";
 import type {
   CardCopy,
@@ -260,9 +261,9 @@ const evidence = (issue: Issue): Evidence => ({
 const card = (): CardCopy => ({
   line: "No single-click way found nearby",
   sheet: [
-    { kind: "code", sign: "+", text: "<button>Move up</button>" },
-    { kind: "code", sign: "+", text: "<button>Move down</button>" },
-    { kind: "note", text: "fine if a menu moves it too" },
+    code("+", "<button>Move up</button>"),
+    code("+", "<button>Move down</button>"),
+    note("fine if a menu moves it too"),
   ],
 });
 

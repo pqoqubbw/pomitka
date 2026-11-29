@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import { textOf } from "../core/dom";
+import { code, note } from "../core/sheet";
 import { onAction } from "../live/action";
 import type { Action } from "../live/action";
 import { wait } from "../live/keyboard";
@@ -133,12 +134,8 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: "Announced first on every route",
     sheet: [
-      {
-        kind: "code",
-        sign: "+",
-        text: `document.title = '${quoted(next.trim())}';`,
-      },
-      { kind: "note", text: "set it on every route change" },
+      code("+", `document.title = '${quoted(next.trim())}';`),
+      note("set it on every route change"),
     ],
   };
 };

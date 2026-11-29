@@ -2,15 +2,8 @@ import { explicitRole } from "../core/aria";
 import { describe, isAriaHidden, tagOf } from "../core/dom";
 import { attrOf, hasAttrOf, upOf } from "../core/el";
 import { isOwned } from "../core/scope";
-import type {
-  CardCopy,
-  Evidence,
-  Finding,
-  Fix,
-  Issue,
-  Rule,
-  SheetRow,
-} from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "list";
 
@@ -260,14 +253,6 @@ const headline = (issue: Issue): string => {
     ? "extra wrapper between it and its items"
     : `child <${tagIn(issue)}> isn't <li>`;
 };
-
-const code = (sign: "+" | "-", text: string): SheetRow => ({
-  kind: "code",
-  sign,
-  text,
-});
-
-const note = (text: string): SheetRow => ({ kind: "note", text });
 
 const itemCard = (issue: Issue): CardCopy => {
   const tag = tagIn(issue);

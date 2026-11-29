@@ -3,6 +3,7 @@ import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { closestOf } from "../core/el";
 import { indexIn } from "../core/epoch";
 import { tokensOf } from "../core/ids";
+import { code, note, replaced } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -133,7 +134,7 @@ const card = (issue: Issue): CardCopy => {
     `${issue.data?.missing ?? ""} ${issue.data?.self ?? ""}`.split(" ")
   );
   const kept = tokens.filter((token) => !bad.has(token));
-  const was = { kind: "code", sign: "-", text: `headers="${value}"` } as const;
+  const was = code("-", `headers="${value}"`);
 
   if (issue.tier === "review") {
     return {
@@ -143,8 +144,8 @@ const card = (issue: Issue): CardCopy => {
           : `${kept.length} ids still point to headers`,
       sheet: [
         was,
-        { kind: "code", sign: "+", text: `headers="${kept.join(" ")}"` },
-        { kind: "note", text: "or fix it if it's a typo" },
+        code("+", `headers="${kept.join(" ")}"`),
+        note("or fix it if it's a typo"),
       ],
     };
   }
@@ -154,8 +155,8 @@ const card = (issue: Issue): CardCopy => {
       line: "A cell can't be its own header",
       sheet: [
         was,
-        { kind: "code", sign: "+", text: 'headers="…"' },
-        { kind: "note", text: "or drop it, use th with scope" },
+        code("+", 'headers="…"'),
+        note("or drop it, use th with scope"),
       ],
     };
   }
@@ -168,15 +169,11 @@ const card = (issue: Issue): CardCopy => {
     line: offLine(issue),
     sheet:
       off === "" || CELLS.has(off)
-        ? [was, { kind: "code", sign: "+", text: 'headers="…"' }]
-        : [
-            {
-              kind: "code",
-              sign: "-",
-              text: `${cell === "" ? "" : `<${cell}>`}<${off} id="${id}">`,
-            },
-            { kind: "code", sign: "+", text: `<th id="${id}">` },
-          ],
+        ? [was, code("+", 'headers="…"')]
+        : replaced(
+            `${cell === "" ? "" : `<${cell}>`}<${off} id="${id}">`,
+            `<th id="${id}">`
+          ),
   };
 };
 

@@ -8,13 +8,13 @@ import {
   PRESS_SCALE,
   QUICK,
   ROW,
+  ROW_RADIUS,
   SLOW,
 } from "../metrics";
 
 const WIDTH = 256;
 const CHIP_RADIUS = 6;
 const BOX_RADIUS = 4.5;
-const ROW_RADIUS = 8;
 const TALLEST = ROW * 9 + 17;
 const LIGHT = '.ui:not([data-theme="dark"])';
 

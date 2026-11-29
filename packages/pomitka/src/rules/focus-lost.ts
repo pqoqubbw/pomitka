@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isInert, isRendered } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
+import { note } from "../core/sheet";
 import { countInput, onKeyboardFocus, wait } from "../live/keyboard";
 import type {
   CardCopy,
@@ -108,20 +109,18 @@ const card = (issue: Issue): CardCopy => {
   if (issue.tier === "certain") {
     return {
       line: "Focus fell back to the page",
-      sheet: [{ kind: "note", text: "find a blur() call on focus" }],
+      sheet: [note("find a blur() call on focus")],
     };
   }
 
   return {
     line: "Tab may start over from the top",
     sheet: [
-      {
-        kind: "note",
-        text:
-          issue.reason === MOVED
-            ? "focus it again after moving it"
-            : "move focus before removing it",
-      },
+      note(
+        issue.reason === MOVED
+          ? "focus it again after moving it"
+          : "move focus before removing it"
+      ),
     ],
   };
 };

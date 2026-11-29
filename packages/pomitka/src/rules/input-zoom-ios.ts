@@ -1,6 +1,7 @@
 import { clipsAll, isAriaHidden, styleOf } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { replaced } from "../core/sheet";
 import type {
   CardCopy,
   Finding,
@@ -137,14 +138,10 @@ const headline = (issue: Issue): string =>
 
 const card = (issue: Issue): CardCopy => ({
   line: "Enlarged so Safari skips the zoom",
-  sheet: [
-    {
-      kind: "code",
-      sign: "-",
-      text: `font-size: ${String(issue.data?.size)}px;`,
-    },
-    { kind: "code", sign: "+", text: "font-size: 16px;" },
-  ],
+  sheet: replaced(
+    `font-size: ${String(issue.data?.size)}px;`,
+    "font-size: 16px;"
+  ),
 });
 
 const inputZoomIos: Rule = {

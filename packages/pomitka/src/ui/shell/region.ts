@@ -69,5 +69,5 @@ const createRegions = <S extends string>(
   return { region };
 };
 
-export type { Build, Exit, Regions };
+export type { Build };
 export { createRegions };

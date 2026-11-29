@@ -3,6 +3,7 @@ import { commands, page, server, userEvent } from "vitest/browser";
 
 import { attachOverlay, createPomitka } from "../src";
 import type { Instance } from "../src";
+import { nextFrame, wait } from "../src/live/keyboard";
 import { name } from "../src/rules/name";
 import { role } from "../src/rules/role";
 import { videoInline } from "../src/rules/video-inline";
@@ -14,18 +15,6 @@ const PAGE =
   '<main><button id="fix"></button><div id="check" role="text">hi</div><video id="clip" autoplay muted width="160" height="90"></video></main>';
 
 const cleanups: (() => void)[] = [];
-
-const wait = async (ms: number): Promise<void> => {
-  await new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
-const nextFrame = async (): Promise<void> => {
-  await new Promise((resolve) => {
-    requestAnimationFrame(resolve);
-  });
-};
 
 const hostsOf = (): HTMLElement[] =>
   [...document.querySelectorAll<HTMLElement>("*")].filter(

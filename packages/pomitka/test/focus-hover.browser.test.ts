@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { wait } from "../src/live/keyboard";
 import { hoverContent } from "../src/rules/hover-content";
 import type { Engine } from "../src/watch/engine";
 import { audit, parkPointer, pressTab } from "./helpers";
@@ -14,12 +15,6 @@ const findings = (engine: Engine): string[] =>
         `${issue.el.id}:${issue.rule}:${issue.tier}:${issue.data?.kinds}`
     )
     .toSorted();
-
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
 
 const element = (selector: string): HTMLElement => {
   const el = document.querySelector<HTMLElement>(selector);
@@ -164,7 +159,7 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), {});
     await userEvent.hover(element("#trigger"));
-    await pause(200);
+    await wait(200);
 
     await userEvent.hover(element("#landing"));
 
@@ -178,7 +173,7 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { fade: 250 });
     await userEvent.hover(element("#trigger"));
-    await pause(200);
+    await wait(200);
     await userEvent.hover(element("#landing"));
 
     await expect
@@ -191,7 +186,7 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { role: "hidden" });
     await userEvent.hover(element("#trigger"));
-    await pause(200);
+    await wait(200);
     await userEvent.hover(element("#landing"));
 
     await expect
@@ -204,11 +199,11 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { hoverable: true });
     await userEvent.hover(element("#trigger"));
-    await pause(200);
+    await wait(200);
     await userEvent.hover(element("#tip"));
-    await pause(200);
+    await wait(200);
     await parkPointer();
-    await pause(300);
+    await wait(300);
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -218,7 +213,7 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { role: "" });
     await userEvent.hover(element("#trigger"));
-    await pause(200);
+    await wait(200);
 
     await userEvent.hover(element("#landing"));
 
@@ -232,7 +227,7 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { autoHide: 400, hoverable: true });
     await userEvent.hover(element("#trigger"));
-    await pause(1000);
+    await wait(1000);
 
     await expect
       .poll(() => findings(current), POLL)
@@ -244,9 +239,9 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { autoHide: 400, hoverable: true });
     await userEvent.hover(element("#trigger"));
-    await pause(100);
+    await wait(100);
     window.dispatchEvent(new Event("scroll"));
-    await pause(900);
+    await wait(900);
 
     await expect
       .poll(() => findings(current), POLL)
@@ -258,9 +253,9 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { hoverable: true });
     await userEvent.hover(element("#trigger"));
-    await pause(200);
+    await wait(200);
     await userEvent.click(element("#trigger"));
-    await pause(600);
+    await wait(600);
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -270,7 +265,7 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { escape: false, hoverable: true });
     await userEvent.hover(element("#trigger"));
-    await pause(200);
+    await wait(200);
     await userEvent.keyboard("{Escape}");
 
     await expect
@@ -283,9 +278,9 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { hoverable: true });
     await userEvent.hover(element("#trigger"));
-    await pause(200);
+    await wait(200);
     await userEvent.keyboard("{Escape}");
-    await pause(900);
+    await wait(900);
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -295,9 +290,9 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { escape: false, hoverable: true });
     await userEvent.hover(element("#trigger"));
-    await pause(200);
+    await wait(200);
     await userEvent.keyboard("{Escape}");
-    await pause(900);
+    await wait(900);
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -309,9 +304,9 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { escape: false, role: "" });
     await userEvent.hover(element("#trigger"));
-    await pause(200);
+    await wait(200);
     await userEvent.keyboard("{Escape}");
-    await pause(900);
+    await wait(900);
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -324,7 +319,7 @@ describe("live hover content check", () => {
     tooltipFor(element("#trigger"), { autoHide: 400 });
     element("#start").focus();
     await pressTab();
-    await pause(1000);
+    await wait(1000);
 
     await expect
       .poll(() => findings(current), POLL)
@@ -345,11 +340,11 @@ describe("live hover content check", () => {
 
     for (let round = 0; round < 2; round += 1) {
       await userEvent.hover(element("#trigger"));
-      await pause(200);
+      await wait(200);
       await userEvent.hover(element("#css-tip"));
-      await pause(200);
+      await wait(200);
       await parkPointer();
-      await pause(200);
+      await wait(200);
     }
 
     style.remove();
@@ -374,7 +369,7 @@ describe("live hover content check", () => {
     });
 
     await userEvent.hover(element("#trigger"));
-    await pause(900);
+    await wait(900);
 
     expect(findings(current)).toStrictEqual([]);
   });

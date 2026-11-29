@@ -3,6 +3,7 @@ import { ATTRS } from "../core/aria";
 import { closest } from "../core/closest";
 import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-attr";
@@ -68,8 +69,8 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: "Only ARIA drafts define it so far",
       sheet: [
-        { kind: "code", sign: "", text: `${attribute}${written}` },
-        { kind: "note", text: "fine once browsers support it" },
+        code("", `${attribute}${written}`),
+        note("fine once browsers support it"),
       ],
     };
   }
@@ -84,10 +85,10 @@ const card = (issue: Issue): CardCopy => {
         ? "Browsers skip it, so no name"
         : "Browsers skip it",
     sheet: [
-      { kind: "code", sign: "-", text: `${attribute}${written}` },
+      code("-", `${attribute}${written}`),
       guess === null
-        ? { kind: "note", text: "check the spelling" }
-        : { kind: "code", sign: "+", text: `${guess}${written}` },
+        ? note("check the spelling")
+        : code("+", `${guess}${written}`),
     ],
   };
 };

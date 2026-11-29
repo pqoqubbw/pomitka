@@ -6,7 +6,7 @@ Findings come in three tiers:
 
 - `certain` is a definite failure of WCAG 2.2, WAI-ARIA 1.2 or ARIA in HTML. pomitka never reports a certain finding it isn't sure of. Fix these.
 - `review` means pomitka couldn't decide and a person has to look. The page may be fine. If it is, ignore the finding and it stops counting.
-- `improve` is advice beyond WCAG that pomitka can still prove: a video that opens full screen on iPhone, a field that zooms the page, `transition: all`. It never counts toward WCAG or the CLI exit code. The bar shows the improve count only when there is nothing to fix or check.
+- `improve` is advice beyond WCAG that pomitka can still prove: a video that opens full screen on iPhone, a field that zooms the page, `transition: all`. It never counts toward WCAG or the CLI exit code. The badge shows the improve count only when there is nothing to fix or check.
 
 The package has zero runtime dependencies. Production builds get a no-op, so nothing ships to your users.
 
@@ -65,15 +65,15 @@ A script tag works too. `pomitka/global` is a self-contained build. It reads `da
 
 ### On the page
 
-Each problem gets a 1px ring 2px off the element and a chip next to it. Red is a certain failure and its chip shows what was measured, such as `2.3:1` or `16×16`. Grey is a review finding and its chip says what to check, such as `Check contrast`. Hover a chip to mark its element, click it to open the card. Alt+click opens the card of any element.
+Each problem gets a ring around the element and a chip next to it. Red is a certain failure, and its chip shows what was measured, such as `2.3:1` or `16×16`. Amber is a review finding, and its chip asks what to check, such as `Contrast?`. Teal is an improve finding. Hover a chip to mark its element, click it to open the card. Alt+click opens the card of any element.
 
 A card shows what is wrong, the measured values, the fix as code, the WCAG criterion with a link to its Understanding page, where the element lives in your components, and `Copy prompt` for an agent. An element with several findings shows them one at a time with a `1 of 2` switcher. A tall card stops at the screen edge and its middle scrolls.
 
-A review card has one more line: `Looks fine on your page?` with an `Ignore` button. Ignore takes the finding out of the counts. The card then says `Ignored, not counted` with `Undo`, and on the page the element keeps a grey ring with an `Ignored` chip. The choice is stored per page and dropped when the element changes in a way the rule cares about, so the question comes back after a real change.
+Review and improve cards have an `Ignore` button, which takes the finding out of the counts. The card then offers `Restore` in place of `Copy prompt`, and the element keeps a gray ring with a hollow chip. The choice is stored per page and dropped when the element changes in a way the rule cares about, so the question comes back after a real change.
 
-The bar in the bottom right counts what to fix, or what to check when nothing fails. Click the number to open the list on its most urgent bucket. The back arrow leads to the list home, one row per bucket that has findings: `To fix`, `To check`, `To improve` and `Ignored`. Inside a bucket the problems are grouped by rule. Hover a place to mark it on the page, click it to scroll there and open its card. `Copy prompt` at the bottom copies every problem in the bucket. Ignored has no copy.
+The badge sits in a corner of the screen. Drag it to another corner, or focus it and use the arrow keys. Its count shows the most urgent tier. A click opens the list, or settings when nothing was found. The list has a tab per tier: `To fix`, `To check` and `Improve`. Each tab has one row per rule and folds ignored findings under `N ignored`. Hover a place to mark it on the page, and click it to scroll there and open its card. `Copy all as a prompt` copies every finding that isn't ignored.
 
-The gear opens settings:
+Right-click the badge, or press Shift+F10 while it has focus, to open settings. A click opens them when nothing was found:
 
 - `WCAG level`: AA or AAA. Locked when the level is set in code.
 - `Show rings`: hide the rings and chips without turning checks off.
@@ -81,7 +81,7 @@ The gear opens settings:
 - `Agents and CLI`: the commands to copy for a coding agent.
 - `Hide pomitka`: until the next reload.
 
-The theme, the rings switch and hidden groups are remembered per site. The UI lives in shadow roots whose hosts reset every inherited style, so the app's CSS can't restyle it and none of its CSS reaches the app. It brings its own subset of Inter and Paper Mono, about 30 KB, and only in development.
+The theme, the rings switch, hidden groups and the badge corner are remembered per site. The UI lives in shadow roots whose hosts reset every inherited style, so the app's CSS can't restyle it and none of its CSS reaches the app. It brings its own subset of Inter and Paper Mono, about 30 KB, and only in development.
 
 Options for `start()` and `<Pomitka />`:
 
@@ -108,7 +108,7 @@ Add `data-pomitka-ignore` to an element to skip it and everything inside it:
 </div>
 ```
 
-It works everywhere pomitka runs: in the app, in the extension and in the CLI. Findings disappear as soon as the attribute is added and come back when it's removed. Use it for code you can't fix, such as an embedded widget or an ad slot. It is the only way to silence a certain finding; `Ignore` on a card works for review findings only.
+It works everywhere pomitka runs: in the app, in the extension and in the CLI. Findings disappear as soon as the attribute is added and come back when it's removed. Use it for code you can't fix, such as an embedded widget or an ad slot. It is the only way to silence a certain finding; `Ignore` on a card works for review and improve findings, never for certain ones.
 
 ### Production
 

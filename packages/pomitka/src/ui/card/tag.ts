@@ -174,5 +174,5 @@ const tagParts = (
       );
 };
 
-export type { Measure, TagPart, TagRole };
+export type { TagPart };
 export { tagParts, textOf };

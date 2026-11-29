@@ -58,7 +58,7 @@ const tabView = (tab: TabModel): HTMLButtonElement =>
       type: "button",
     },
     TIER[tab.tier].label,
-    h("span", { "aria-hidden": "true", class: "k-count" }, tab.count),
+    countOf(tab.count, true),
     h("span", { class: "l-hidden" }, ` ${tab.count}`)
   );
 
@@ -90,7 +90,7 @@ const rowView = (row: RowModel): HTMLElement =>
       h(
         "span",
         { class: "l-end" },
-        h("span", { "aria-hidden": "true", class: "k-count" }, row.count),
+        countOf(row.count, true),
         row.next === null ? null : nextView(row.next),
         chevronOf("right")
       ),
@@ -190,5 +190,5 @@ const listView = (model: ListModel): HTMLElement[] => [
     : []),
 ];
 
-export type { Fold, ListModel, RowModel, TabModel };
+export type { Fold, ListModel, RowModel };
 export { listView };

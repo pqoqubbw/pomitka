@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { wait } from "../src/live/keyboard";
 import { routeTitle } from "../src/rules/route-title";
 import { timedRedirect } from "../src/rules/timed-redirect";
 import type { Rule } from "../src/types";
@@ -15,12 +16,6 @@ const LATE_MS = 1000;
 const ROUTE_MS = CALM_MS + LATE_MS + MARGIN_MS;
 const NETWORK_CHECK_MS = 100;
 const LAST_TIMER_MS = 1800;
-
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
 
 const element = (selector: string): HTMLElement => {
   const el = document.querySelector<HTMLElement>(selector);
@@ -72,7 +67,7 @@ const run = async (html: string, rules: readonly Rule[]): Promise<Engine> => {
 
 const clickOn = async (selector: string): Promise<void> => {
   await userEvent.click(element(selector));
-  await pause(ROUTE_MS);
+  await wait(ROUTE_MS);
 };
 
 describe("live timing and route checks", () => {
@@ -229,7 +224,7 @@ describe("live timing and route checks", () => {
 
         await expect.poll(() => attempts, POLL).toStrictEqual(["/after-fetch"]);
 
-        await pause(
+        await wait(
           Math.max(began + LAST_TIMER_MS - performance.now(), 0) +
             NETWORK_CHECK_MS +
             MARGIN_MS
@@ -241,7 +236,7 @@ describe("live timing and route checks", () => {
           .poll(() => attempts, POLL)
           .toStrictEqual(["/after-fetch", "/saved"]);
 
-        await pause(NETWORK_CHECK_MS + MARGIN_MS);
+        await wait(NETWORK_CHECK_MS + MARGIN_MS);
         await current.flushNow();
 
         expect(attempts).toStrictEqual(["/after-fetch", "/saved"]);

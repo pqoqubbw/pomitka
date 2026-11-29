@@ -23,8 +23,17 @@ import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { leadingNumber } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
+import {
+  OFFSCREEN_REASON,
+  OVERLAP_REASON,
+  ROUNDING_REASON,
+  SCHEME_REASON,
+  WIDE_REASON,
+} from "../core/reasons";
+import { note } from "../core/sheet";
 import { spaceOf, suggestColor } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
+import { capitalize } from "../core/text";
 import { isTrackedHost } from "../live/focus-style";
 import type {
   CardCopy,
@@ -112,6 +121,13 @@ const INLINE_REASON =
   "an inline background may not reach behind the text in a nested box";
 
 const PSEUDO_REASON = "a pseudo-element paints behind the text";
+
+const CLIPPED_REASON = "the text is transparent or clipped to a background";
+
+const FIRST_LINE_REASON =
+  "a ::first-line or ::first-letter rule changes the color";
+
+const STROKE_REASON = "the text has a stroke";
 
 const IMAGE_REASON = "the background is an image or gradient";
 
@@ -939,7 +955,7 @@ const textReason = (
   ctx: RuleContext
 ): string | null => {
   if (alpha === 0 || style.backgroundClip === "text") {
-    return "the text is transparent or clipped to a background";
+    return CLIPPED_REASON;
   }
 
   if (style.textShadow !== "none") {
@@ -947,13 +963,13 @@ const textReason = (
   }
 
   if (usesLinePseudos(ctx) && linePseudoColors(el, style)) {
-    return "a ::first-line or ::first-letter rule changes the color";
+    return FIRST_LINE_REASON;
   }
 
   const stroke = style.webkitTextStrokeWidth;
 
   if (stroke && leadingNumber(stroke) > 0) {
-    return "the text has a stroke";
+    return STROKE_REASON;
   }
 
   if (isAriaHidden(el)) {
@@ -1348,16 +1364,16 @@ const verdict = (
   }
 
   if (ratio > need - MARGIN) {
-    return review("the ratio is within rounding of the threshold");
+    return review(ROUNDING_REASON);
   }
 
   if (sample.fg.outOfGamut || walked.wide) {
-    return review("a wide-gamut color is clipped to srgb before measuring");
+    return review(WIDE_REASON);
   }
 
   if (walked.offscreen || !inViewport(sample.textRect)) {
     return {
-      ...review("offscreen, confirmed when scrolled into view"),
+      ...review(OFFSCREEN_REASON),
       pending: true,
     };
   }
@@ -1452,9 +1468,7 @@ const reasonOf = (
 ): string | null =>
   textReason(el, sample.style, sample.fg.rgba.a, ctx) ??
   walked.reasons[0] ??
-  (!walked.opaque && canvas.unknown
-    ? "the page background depends on the color scheme"
-    : null);
+  (!walked.opaque && canvas.unknown ? SCHEME_REASON : null);
 
 const inkless = (sample: Sample): boolean =>
   sample.fg.rgba.a === 0 &&
@@ -2256,36 +2270,27 @@ const evidence = (issue: Issue): Evidence => {
 const WIDE_VALUE = /^color\((?<space>[\w-]+) (?<channels>[^)]+)\)$/u;
 
 const UNKNOWN_LINES: Record<string, string> = {
+  [CLIPPED_REASON]: "The text is clipped to a background",
+  [FIRST_LINE_REASON]: "A ::first-line rule changes the color",
   [HIDDEN_REASON]: "Hidden from assistive tech",
   [IMAGE_REASON]: "Text sits on an image or gradient",
   [INLINE_REASON]: "An inline background may not reach",
   [MEDIA_REASON]: "Text sits on an image",
   [NATIVE_REASON]: "Safari draws this control natively",
   [PSEUDO_REASON]: "A pseudo-element paints behind it",
+  [SCHEME_REASON]: "The page background follows the scheme",
   [SEALED_REASON]: "Its background is in a closed root",
   [SHADOW_REASON]: "The text has a shadow",
-  "a ::first-line or ::first-letter rule changes the color":
-    "A ::first-line rule changes the color",
-  "the page background depends on the color scheme":
-    "The page background follows the scheme",
-  "the text has a stroke": "The text has a stroke",
-  "the text is transparent or clipped to a background":
-    "The text is clipped to a background",
+  [STROKE_REASON]: "The text has a stroke",
 };
 
 const REVIEW_LINES: Record<string, string> = {
   [DISABLED_REASON]: "Looks disabled, which is exempt",
-  "a wide-gamut color is clipped to srgb before measuring":
-    "Measured after clipping to sRGB",
-  "another element overlaps it": "Another element overlaps it",
-  "offscreen, confirmed when scrolled into view":
-    "Checked again once scrolled into view",
-  "the ratio is within rounding of the threshold":
-    "Within rounding of the threshold",
+  [OFFSCREEN_REASON]: "Checked again once scrolled into view",
+  [OVERLAP_REASON]: "Another element overlaps it",
+  [ROUNDING_REASON]: "Within rounding of the threshold",
+  [WIDE_REASON]: "Measured after clipping to sRGB",
 };
-
-const capitalized = (text: string): string =>
-  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 const CHANNEL_DIGITS = 3;
 
@@ -2351,7 +2356,7 @@ const unknownCard = (issue: Issue): CardCopy => {
   const color = issue.data?.fg ?? issue.data?.color;
 
   return {
-    line: UNKNOWN_LINES[issue.reason ?? ""] ?? capitalized(issue.reason ?? ""),
+    line: UNKNOWN_LINES[issue.reason ?? ""] ?? capitalize(issue.reason ?? ""),
     sheet: [
       ...(color === undefined
         ? []
@@ -2363,7 +2368,7 @@ const unknownCard = (issue: Issue): CardCopy => {
               text: hexOf(String(color)),
             } as const,
           ]),
-      { kind: "note", text: "check the weakest spot by eye" },
+      note("check the weakest spot by eye"),
     ],
   };
 };
@@ -2393,18 +2398,17 @@ const cardOf =
     );
     const review =
       issue.tier === "review"
-        ? (REVIEW_LINES[issue.reason ?? ""] ?? capitalized(issue.reason ?? ""))
+        ? (REVIEW_LINES[issue.reason ?? ""] ?? capitalize(issue.reason ?? ""))
         : null;
 
     if (suggestion === null) {
       return {
-        line: review ?? `${capitalized(part)} color alone can\u2019t fix this`,
+        line: review ?? `${capitalize(part)} color alone can\u2019t fix this`,
         sheet: [
           before,
-          {
-            kind: "note",
-            text: `make the background ${lumaOf(fg) > lumaOf(bg) ? "darker" : "lighter"}`,
-          },
+          note(
+            `make the background ${lumaOf(fg) > lumaOf(bg) ? "darker" : "lighter"}`
+          ),
         ],
       };
     }
@@ -2458,9 +2462,7 @@ export {
   compose,
   contrast,
   evidence,
-  fix,
   fixOf,
-  headline,
   headlineOf,
   inViewport,
   intersects,

@@ -7,6 +7,7 @@ import {
 import type { CssEntry } from "../core/css-index";
 import { styleOf } from "../core/dom";
 import { hasAttrOf } from "../core/el";
+import { code } from "../core/sheet";
 import type { CardCopy, Finding, Fix, Rule, RuleContext } from "../types";
 
 const RULE_ID = "select-colors";
@@ -112,7 +113,7 @@ const headline = (): string => "options can turn light on light";
 
 const card = (): CardCopy => ({
   line: "Text color is set, background isn’t",
-  sheet: [{ kind: "code", sign: "+", text: "background-color: …;" }],
+  sheet: [code("+", "background-color: …;")],
 });
 
 const selectColors: Rule = {

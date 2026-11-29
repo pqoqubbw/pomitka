@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import { textOf, describe, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import { createSlicer } from "../core/schedule";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -407,8 +408,8 @@ const headline = (): string => "points to an id that isn't on the page";
 const card = (issue: Issue): CardCopy => ({
   line: "None found 2 s after load",
   sheet: [
-    { kind: "code", sign: "+", text: `<main id="${issue.data?.fragment}">` },
-    { kind: "note", text: "or point it at an existing id" },
+    code("+", `<main id="${issue.data?.fragment}">`),
+    note("or point it at an existing id"),
   ],
 });
 

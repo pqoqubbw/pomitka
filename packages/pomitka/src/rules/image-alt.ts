@@ -4,6 +4,7 @@ import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, isElementNode, isTextNode } from "../core/el";
 import { inPresentationalChildren } from "../core/presentational";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -270,22 +271,19 @@ const card = (issue: Issue): CardCopy => {
   const line = lineOf(issue);
 
   if (tag === "input") {
-    return { line, sheet: [{ kind: "code", sign: "+", text: 'alt="…"' }] };
+    return { line, sheet: [code("+", 'alt="…"')] };
   }
 
   return tag === "img"
     ? {
         line,
-        sheet: [
-          { kind: "code", sign: "+", text: 'alt="…"' },
-          { kind: "note", text: 'or alt="" if decorative' },
-        ],
+        sheet: [code("+", 'alt="…"'), note('or alt="" if decorative')],
       }
     : {
         line,
         sheet: [
-          { kind: "code", sign: "+", text: 'aria-label="…"' },
-          { kind: "note", text: "or aria-hidden if decorative" },
+          code("+", 'aria-label="…"'),
+          note("or aria-hidden if decorative"),
         ],
       };
 };

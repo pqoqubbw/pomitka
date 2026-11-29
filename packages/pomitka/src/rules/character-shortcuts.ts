@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { note } from "../core/sheet";
 import { deepActive } from "../live/action";
 import { wait } from "../live/keyboard";
 import type {
@@ -185,8 +186,8 @@ const headline = (issue: Issue): string =>
 const card = (): CardCopy => ({
   line: "Spoken words can fire it",
   sheet: [
-    { kind: "note", text: "let people turn it off or remap" },
-    { kind: "note", text: "or require Ctrl or Alt" },
+    note("let people turn it off or remap"),
+    note("or require Ctrl or Alt"),
   ],
 });
 

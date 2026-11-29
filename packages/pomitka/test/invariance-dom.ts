@@ -164,4 +164,4 @@ const findings = async (
 };
 
 export type { Layout, Transform };
-export { findings, STATIC_RULES };
+export { findings };

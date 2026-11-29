@@ -2,6 +2,7 @@ import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isInert, tagOf } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { NON_SPACE_CHAR } from "../core/text";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -59,7 +60,7 @@ const card = (issue: Issue): CardCopy => {
   if (issue.tier === "review") {
     return {
       line: "Its text may come from shadow DOM",
-      sheet: [{ kind: "note", text: "check what a screen reader says" }],
+      sheet: [note("check what a screen reader says")],
     };
   }
 
@@ -67,8 +68,8 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: "Its label points at empty text",
       sheet: [
-        { kind: "code", sign: "", text: `aria-labelledby="${labelledby}"` },
-        { kind: "note", text: `point it at text or remove ${remove}` },
+        code("", `aria-labelledby="${labelledby}"`),
+        note(`point it at text or remove ${remove}`),
       ],
     };
   }
@@ -77,12 +78,8 @@ const card = (issue: Issue): CardCopy => {
     line:
       label === null ? "It has no text to announce" : "Its aria-label is empty",
     sheet: [
-      {
-        kind: "code",
-        sign: "",
-        text: label === null ? `<${tag}></${tag}>` : `aria-label="${label}"`,
-      },
-      { kind: "note", text: `add text or remove ${remove}` },
+      code("", label === null ? `<${tag}></${tag}>` : `aria-label="${label}"`),
+      note(`add text or remove ${remove}`),
     ],
   };
 };

@@ -1,3 +1,4 @@
+import { capitalize } from "../core/text";
 import type { Issue } from "../types";
 import { isFine } from "./answered";
 
@@ -31,10 +32,7 @@ const sentence = (text: string): string => {
     return words;
   }
 
-  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+  return capitalize(words);
 };
 
-const heading = (text: string): string =>
-  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
-
-export { TIER_RANK, byTier, heading, sentence };
+export { TIER_RANK, byTier, sentence };

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { nextFrame, wait } from "../src/live/keyboard";
 import { focusObscured } from "../src/rules/focus-obscured";
 import { focusVisible } from "../src/rules/focus-visible";
 import type { Target } from "../src/types";
@@ -19,20 +20,6 @@ const RECHECK_MS = 300;
 const MARGIN_MS = 200;
 const POLL = { interval: 50, timeout: 4000 };
 
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
-const nextFrame = async (): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    requestAnimationFrame(() => {
-      resolve();
-    });
-  });
-};
-
 const addStyle = (css: string): void => {
   const style = document.createElement("style");
 
@@ -46,7 +33,7 @@ const tabThrough = async (presses: number): Promise<void> => {
     await pressTab();
     await nextFrame();
     await nextFrame();
-    await pause(RECHECK_MS + MARGIN_MS);
+    await wait(RECHECK_MS + MARGIN_MS);
   }
 };
 

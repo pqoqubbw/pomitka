@@ -3,6 +3,7 @@ import { explicitRole } from "../core/aria";
 import { describe, isInert, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import { tokensOf } from "../core/ids";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Data,
@@ -134,14 +135,11 @@ const card = (issue: Issue): CardCopy => {
       sheet:
         issue.data?.refHidden === "yes"
           ? [
-              { kind: "code", sign: "-", text: `${open} hidden>` },
-              { kind: "code", sign: "+", text: `${open}>` },
-              { kind: "note", text: "show it while it's invalid" },
+              code("-", `${open} hidden>`),
+              code("+", `${open}>`),
+              note("show it while it's invalid"),
             ]
-          : [
-              { kind: "code", sign: "", text: `${open}>` },
-              { kind: "note", text: "show it while it's invalid" },
-            ],
+          : [code("", `${open}>`), note("show it while it's invalid")],
     };
   }
 
@@ -150,8 +148,8 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: "No visible text is linked to it",
     sheet: [
-      { kind: "code", sign: "+", text: `aria-describedby="${id}"` },
-      { kind: "code", sign: "+", text: `<p id="${id}">…</p>` },
+      code("+", `aria-describedby="${id}"`),
+      code("+", `<p id="${id}">…</p>`),
     ],
   };
 };

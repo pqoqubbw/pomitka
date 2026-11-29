@@ -1,5 +1,6 @@
 import { describe } from "../core/dom";
 import { hasAttrOf, parentOf } from "../core/el";
+import { code, note, replaced } from "../core/sheet";
 import { navigationOf } from "../live/action";
 import { focusTarget } from "../live/keyboard";
 import { watchLeaving } from "../live/navigation";
@@ -205,20 +206,12 @@ const ownHandler = (el: Element): SheetRow[] | null => {
   const react = reactHandler(el);
 
   if (react !== null) {
-    return [
-      { kind: "code", sign: "-", text: react },
-      { kind: "code", sign: "+", text: "onClick" },
-    ];
+    return replaced(react, "onClick");
   }
 
   const inline = INLINE_HANDLERS.find((name) => hasAttrOf(el, name));
 
-  return inline === undefined
-    ? null
-    : [
-        { kind: "code", sign: "-", text: inline },
-        { kind: "code", sign: "+", text: "onclick" },
-      ];
+  return inline === undefined ? null : replaced(inline, "onclick");
 };
 
 const handlerOf = (el: Element, depth = 0): SheetRow[] | null => {
@@ -244,9 +237,9 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: "Moved to click, fires on release",
     sheet: handler ?? [
-      { kind: "code", sign: "-", text: '"pointerdown"' },
-      { kind: "code", sign: "+", text: '"click"' },
-      { kind: "note", text: "same for mousedown and touchstart" },
+      code("-", '"pointerdown"'),
+      code("+", '"click"'),
+      note("same for mousedown and touchstart"),
     ],
   };
 };

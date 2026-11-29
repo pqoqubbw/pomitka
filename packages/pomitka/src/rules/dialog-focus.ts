@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { closestOf } from "../core/el";
 import { MODAL_CANDIDATES, isModal, openModals } from "../core/modal";
+import { code, note } from "../core/sheet";
 import { deepActive, onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { settle } from "../live/keyboard";
@@ -179,17 +180,16 @@ const card = (issue: Issue): CardCopy =>
     ? {
         line: "It went to the page, not back here",
         sheet: [
-          {
-            kind: "note",
-            text: `on close, focus this ${issue.el.localName === "button" ? "button" : "control"}`,
-          },
+          note(
+            `on close, focus this ${issue.el.localName === "button" ? "button" : "control"}`
+          ),
         ],
       }
     : {
         line: "Opened from here, focus stayed put",
         sheet: [
-          { kind: "code", sign: "+", text: "dialog.showModal()" },
-          { kind: "note", text: "or focus its first control" },
+          code("+", "dialog.showModal()"),
+          note("or focus its first control"),
         ],
       };
 

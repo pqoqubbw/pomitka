@@ -2,6 +2,7 @@ import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
 import { wholeSeconds } from "../core/number";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -254,16 +255,16 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: "Replaced with static text",
       sheet: [
-        { kind: "code", sign: "-", text: "<marquee>…</marquee>" },
-        { kind: "code", sign: "+", text: "<p>…</p>" },
-        { kind: "note", text: "or add a visible pause button" },
+        code("-", "<marquee>…</marquee>"),
+        code("+", "<p>…</p>"),
+        note("or add a visible pause button"),
       ],
     };
   }
 
   const kind = String(issue.data?.kind);
   const count = LOOP.exec(kind)?.groups?.count;
-  const [line, note] =
+  const [line, hint] =
     count === undefined
       ? (REVIEW_LINES[kind] ?? ["It may stop on its own", MARQUEE_NOTE])
       : [
@@ -271,7 +272,7 @@ const card = (issue: Issue): CardCopy => {
           MARQUEE_NOTE,
         ];
 
-  return { line, sheet: [{ kind: "note", text: note }] };
+  return { line, sheet: [note(hint)] };
 };
 
 const marquee: Rule = {

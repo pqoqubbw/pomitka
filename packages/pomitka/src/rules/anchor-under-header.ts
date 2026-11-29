@@ -3,6 +3,7 @@ import { DOC } from "../core/doc";
 import { describe, firstOwnHit, styleOf } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { code } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -313,13 +314,7 @@ const value = (issue: Issue): string => `${issue.data?.overlap} px hidden`;
 
 const card = (issue: Issue): CardCopy => ({
   line: "Offset by the header's height",
-  sheet: [
-    {
-      kind: "code",
-      sign: "+",
-      text: `scroll-margin-top: ${issue.data?.margin}px;`,
-    },
-  ],
+  sheet: [code("+", `scroll-margin-top: ${issue.data?.margin}px;`)],
 });
 
 const fix = (issue: Issue): Fix => ({

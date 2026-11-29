@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { wait } from "../src/live/keyboard";
 import { fakeLink } from "../src/rules/fake-link";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer } from "./helpers";
@@ -61,12 +62,6 @@ const element = (selector: string): HTMLElement => {
   return el;
 };
 
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 describe("fake-link", () => {
   let engine: Engine | null = null;
 
@@ -89,7 +84,7 @@ describe("fake-link", () => {
 
     for (const selector of CLICKS) {
       await userEvent.click(element(selector));
-      await pause(selector === "#slow" ? QUIET_MS + 200 : 50);
+      await wait(selector === "#slow" ? QUIET_MS + 200 : 50);
       history.replaceState(null, "", START);
     }
 
@@ -130,12 +125,12 @@ describe("fake-link", () => {
 
     for (const selector of ["#saves", "#fires", "#opens"]) {
       await userEvent.click(element(selector));
-      await pause(QUIET_MS);
+      await wait(QUIET_MS);
       history.replaceState(null, "", START);
     }
 
     await expect.poll(() => mismatches(current, "aa"), POLL).toStrictEqual([]);
-    await pause(QUIET_MS * 2);
+    await wait(QUIET_MS * 2);
     expect(mismatches(current, "aa")).toStrictEqual([]);
   });
 });

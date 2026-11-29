@@ -2,6 +2,7 @@ import { ROLES, implicitRole, isValidRole, roleTokens } from "../core/aria";
 import { closest } from "../core/closest";
 import { describe, isAriaHidden, isInert } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Issue, Fix, Rule } from "../types";
 
 const RULE_ID = "role";
@@ -97,14 +98,12 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: "No word in it is an ARIA role",
       sheet: [
-        { kind: "code", sign: "", text: raw },
-        {
-          kind: "note",
-          text:
-            first === undefined
-              ? "or use the native element"
-              : `${first.token} may be ${first.guess} misspelled`,
-        },
+        code("", raw),
+        note(
+          first === undefined
+            ? "or use the native element"
+            : `${first.token} may be ${first.guess} misspelled`
+        ),
       ],
     };
   }
@@ -112,10 +111,10 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: readAs(issue),
     sheet: [
-      { kind: "code", sign: "-", text: `role="${raw}"` },
+      code("-", `role="${raw}"`),
       first === undefined
-        ? { kind: "note", text: "or use the native element" }
-        : { kind: "code", sign: "+", text: `role="${first.guess}"` },
+        ? note("or use the native element")
+        : code("+", `role="${first.guess}"`),
     ],
   };
 };

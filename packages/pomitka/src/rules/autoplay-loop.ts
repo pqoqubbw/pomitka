@@ -1,5 +1,6 @@
 import { describe, isAriaHidden } from "../core/dom";
 import { hasAttrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "autoplay-loop";
@@ -51,10 +52,7 @@ const evidence = (issue: Issue): Evidence => ({
 
 const card = (): CardCopy => ({
   line: "Blocked autoplay hides it in tests",
-  sheet: [
-    { kind: "code", sign: "+", text: "muted" },
-    { kind: "note", text: "or show controls" },
-  ],
+  sheet: [code("+", "muted"), note("or show controls")],
 });
 
 const autoplayLoop: Rule = {

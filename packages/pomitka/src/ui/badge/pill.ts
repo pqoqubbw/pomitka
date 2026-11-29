@@ -12,7 +12,7 @@ import {
   SHRINK,
   SLOW,
 } from "../metrics";
-import { calm, fades } from "../motion";
+import { calm, cancelAll, fades, rise } from "../motion";
 import type { TierId } from "../tiers";
 
 type Count = { readonly tier: TierId; readonly text: string };
@@ -40,8 +40,6 @@ const settle = (node: Element): void => {
 const digitOf = (text: string): HTMLSpanElement =>
   h("span", { class: "b-digit" }, text);
 
-const shift = (px: number): Keyframe => ({ transform: `translateY(${px}px)` });
-
 const createPill = (): Pill => {
   const pill = h("span", { class: "b-pill" });
   const node = h("span", { "aria-hidden": "true", class: "b-anchor" }, pill);
@@ -53,9 +51,7 @@ const createPill = (): Pill => {
   node.hidden = true;
 
   const stop = (): void => {
-    for (const animation of pill.getAnimations({ subtree: true })) {
-      animation.cancel();
-    }
+    cancelAll(pill, true);
 
     for (const child of pill.querySelectorAll("[data-leaving]")) {
       child.remove();
@@ -135,7 +131,7 @@ const createPill = (): Pill => {
         const faded = child.animate([{ opacity: 0 }], fade);
         const out = still
           ? faded
-          : child.animate([shift(travel)], {
+          : child.animate([rise(travel)], {
               duration: SLOW,
               easing: EASE,
               fill: "forwards",
@@ -153,7 +149,7 @@ const createPill = (): Pill => {
     coming.animate([{ opacity: 0 }, { opacity: 1 }], { ...fade, fill: "none" });
 
     if (!still) {
-      coming.animate([shift(-travel), shift(0)], {
+      coming.animate([rise(-travel), rise(0)], {
         duration: SLOW,
         easing: EASE,
       });
@@ -221,5 +217,4 @@ const createPill = (): Pill => {
   return { node, set };
 };
 
-export type { Count, Pill };
 export { createPill };

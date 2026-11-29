@@ -7,7 +7,7 @@ import {
   FAST,
   SLOW,
 } from "../metrics";
-import { calm, fades } from "../motion";
+import { calm, cancelAll, fades } from "../motion";
 
 type Pose = { opacity: number; transform: string };
 
@@ -19,9 +19,7 @@ const keyOf = (node: Element | null): string | null =>
 const drop = (node: HTMLElement): void => {
   LEAVING.delete(node);
 
-  for (const animation of node.getAnimations()) {
-    animation.cancel();
-  }
+  cancelAll(node);
 
   node.remove();
   node.inert = false;
@@ -46,9 +44,7 @@ const revive = (node: HTMLElement): Pose | null => {
   LEAVING.get(node)?.cancel();
   LEAVING.delete(node);
 
-  for (const animation of node.getAnimations()) {
-    animation.cancel();
-  }
+  cancelAll(node);
 
   node.inert = false;
 
@@ -111,9 +107,7 @@ const leave = (
   const from = poseOf(node);
   const still = calm();
 
-  for (const animation of node.getAnimations()) {
-    animation.cancel();
-  }
+  cancelAll(node);
 
   node.inert = true;
   LEAVING.set(node, null);
@@ -155,5 +149,4 @@ const twinOf = (
           keyOf(node) === keyOf(first)
       );
 
-export type { Pose };
 export { drop, enter, keyOf, leave, reviveAll, twinOf };

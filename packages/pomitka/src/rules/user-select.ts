@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { styleOf } from "../core/dom";
 import { closestOf, flatParentOf, isTextNode, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { truncate } from "../core/text";
 import type { CardCopy, Finding, Fix, Rule } from "../types";
 
@@ -122,9 +123,9 @@ const value = (): string => "unselectable";
 const card = (): CardCopy => ({
   line: "Turned back on for the text",
   sheet: [
-    { kind: "code", sign: "-", text: "user-select: none;" },
-    { kind: "code", sign: "+", text: "user-select: text;" },
-    { kind: "note", text: "keep none on the controls in it" },
+    code("-", "user-select: none;"),
+    code("+", "user-select: text;"),
+    note("keep none on the controls in it"),
   ],
 });
 

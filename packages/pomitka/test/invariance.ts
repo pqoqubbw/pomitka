@@ -1,3 +1,4 @@
+import { wait } from "../src/live/keyboard";
 import { RULES } from "../src/rules";
 import type { Target } from "../src/types";
 import { findings } from "./invariance-dom";
@@ -45,12 +46,6 @@ const WAIT_MS = 60_000;
 const FRAMES = 4;
 const TESTER_CSS =
   "html { padding: 0; margin: 0; } body { padding: 0; margin: 0; min-height: 100vh; }";
-
-const pause = async (ms: number): Promise<void> => {
-  await new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
 
 const loaded = async (fixture: Fixture): Promise<Fixture> => {
   if (fixture.src === undefined) {
@@ -147,7 +142,7 @@ const framed = async (
         throw new Error(`probe timed out on ${fixture.name}`);
       }
 
-      await pause(20);
+      await wait(20);
     }
   } finally {
     frame.remove();

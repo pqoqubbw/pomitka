@@ -24,7 +24,15 @@ import {
 import { attrOf, closestOf, isTextNode, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
+import {
+  OFFSCREEN_REASON,
+  ROUNDING_REASON,
+  SCHEME_REASON,
+  WIDE_REASON,
+} from "../core/reasons";
+import { note } from "../core/sheet";
 import { suggestColor } from "../core/suggest";
+import { capitalize } from "../core/text";
 import type {
   CardCopy,
   Data,
@@ -173,8 +181,6 @@ const BRANDS =
 
 const DARK_CANVAS: Rgba = { a: 1, b: 18 / 255, g: 18 / 255, r: 18 / 255 };
 
-const OFFSCREEN = "offscreen, confirmed when scrolled into view";
-
 const REASONS = {
   border: "the border style shades its own color",
   brand: "the icon may be a logo, which 1.4.11 exempts",
@@ -189,8 +195,8 @@ const REASONS = {
   mark: "the check mark is faint against the box",
   paint: "the icon is painted with a gradient or pattern",
   pseudo: "a pseudo-element draws part of the control",
-  rounding: "the ratio is within rounding of the threshold",
-  scheme: "the page background depends on the color scheme",
+  rounding: ROUNDING_REASON,
+  scheme: SCHEME_REASON,
   selected: "the selected item is marked only by a faint line or fill",
   shadow: "a soft shadow may outline the control",
   slider: "the slider thumb is hard to see",
@@ -198,7 +204,7 @@ const REASONS = {
   switch: "a switch is judged by its track and thumb together",
   translucent: "part of the icon is see-through",
   unparsed: "a color could not be read",
-  wide: "a wide-gamut color is clipped to srgb before measuring",
+  wide: WIDE_REASON,
 } as const;
 
 const TARGETS = new WeakMap<Element, Target>();
@@ -934,7 +940,7 @@ const decide = (
   }
 
   if (!inViewport(rect)) {
-    return { ...review(OFFSCREEN, data), pending: true };
+    return { ...review(OFFSCREEN_REASON, data), pending: true };
   }
 
   TARGETS.set(el, target);
@@ -1566,7 +1572,7 @@ const SURE: ReadonlySet<string> = new Set([
   REASONS.rounding,
   REASONS.selected,
   REASONS.slider,
-  OFFSCREEN,
+  OFFSCREEN_REASON,
 ]);
 
 const LINES: Record<string, string> = {
@@ -1593,7 +1599,7 @@ const LINES: Record<string, string> = {
   [REASONS.unparsed]: "A color could not be read",
   [REASONS.wide]: "Its wide-gamut color is clipped",
   [MEDIA_REASON]: "It sits over an image or video",
-  [OFFSCREEN]: "Confirmed once scrolled into view",
+  [OFFSCREEN_REASON]: "Confirmed once scrolled into view",
 };
 
 const NOTES: Record<string, string> = {
@@ -1642,7 +1648,7 @@ const reasonLine = (issue: Issue): string => {
     return `It sits on ${backdropOf(issue.el) === "gradient" ? "a gradient" : "an image"}`;
   }
 
-  return LINES[reason] ?? `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`;
+  return LINES[reason] ?? capitalize(reason);
 };
 
 const noteOf = (issue: Issue): string | undefined => {
@@ -1683,7 +1689,7 @@ const evidence = (issue: Issue): Evidence => {
   const fg = String(data.fg);
   const bg = String(data.bg);
   const part = String(data.part);
-  const shown = `${part.charAt(0).toUpperCase()}${part.slice(1)}`;
+  const shown = capitalize(part);
 
   return {
     bg,
@@ -1737,7 +1743,7 @@ const card = (issue: Issue): CardCopy => {
     sure && shown
       ? suggestColor(String(data.fg), String(data.bg), NEED, "hex")
       : null;
-  const note = noteOf(issue);
+  const hint = noteOf(issue);
 
   if (suggestion !== null) {
     sheet.push({
@@ -1748,11 +1754,11 @@ const card = (issue: Issue): CardCopy => {
       text: suggestion.css,
     });
   } else if (sure) {
-    sheet.push({ kind: "note", text: "change the background behind it" });
+    sheet.push(note("change the background behind it"));
   }
 
-  if (note !== undefined) {
-    sheet.push({ kind: "note", text: note });
+  if (hint !== undefined) {
+    sheet.push(note(hint));
   }
 
   if (issue.tier !== "certain") {

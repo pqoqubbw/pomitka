@@ -10,6 +10,7 @@ import type { CssEntry, CssIndex } from "../core/css-index";
 import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { lastViewportContent, propsOf } from "../core/viewport";
 import type {
   CardCopy,
@@ -289,12 +290,10 @@ const card = (issue: Issue): CardCopy => {
         ? "Padded to clear the notch"
         : "Padded to clear the swipe bar",
     sheet: [
-      { kind: "code", sign: "+", text: `env(safe-area-inset-${side})` },
-      {
-        kind: "note",
-        text:
-          pad === "" ? `as padding-${side}` : `add it to ${pad}, don't replace`,
-      },
+      code("+", `env(safe-area-inset-${side})`),
+      note(
+        pad === "" ? `as padding-${side}` : `add it to ${pad}, don't replace`
+      ),
     ],
   };
 };

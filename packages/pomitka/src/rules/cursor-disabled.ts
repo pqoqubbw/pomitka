@@ -1,5 +1,6 @@
 import { styleOf } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = ["cursor", "disabled"].join("-");
@@ -65,15 +66,11 @@ const fix = (): Fix => ({
 const card = (issue: Issue): CardCopy => ({
   line: "Dropped while it can't be used",
   sheet: [
-    { kind: "code", sign: "-", text: "cursor: pointer;" },
-    { kind: "code", sign: "+", text: "cursor: default;" },
-    {
-      kind: "note",
-      text:
-        issue.data?.via === "aria"
-          ? 'on [aria-disabled="true"]'
-          : "on :disabled",
-    },
+    code("-", "cursor: pointer;"),
+    code("+", "cursor: default;"),
+    note(
+      issue.data?.via === "aria" ? 'on [aria-disabled="true"]' : "on :disabled"
+    ),
   ],
 });
 

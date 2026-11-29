@@ -10,6 +10,7 @@ import {
   parentOf,
 } from "../core/el";
 import { mayHavePseudos } from "../core/pseudo";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Data,
@@ -1440,15 +1441,15 @@ const card = (issue: Issue): CardCopy => {
   const sheet: SheetRow[] = [];
 
   if (short.includes("w")) {
-    sheet.push({ kind: "code", sign: "+", text: `min-width: ${need}px;` });
+    sheet.push(code("+", `min-width: ${need}px;`));
   }
 
   if (short.includes("h")) {
-    sheet.push({ kind: "code", sign: "+", text: `min-height: ${need}px;` });
+    sheet.push(code("+", `min-height: ${need}px;`));
   }
 
   if (need === AA_SIZE) {
-    sheet.push({ kind: "note", text: `or keep ${need} px clear around it` });
+    sheet.push(note(`or keep ${need} px clear around it`));
   }
 
   return {

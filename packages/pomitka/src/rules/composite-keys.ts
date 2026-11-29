@@ -1,5 +1,6 @@
 import { describe, styleOf, STYLE_VISIBLE } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { onAction, stillFor } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { isStill, roleOf } from "../live/effect";
@@ -361,13 +362,9 @@ const card = (issue: Issue): CardCopy => {
     return {
       line,
       sheet: [
-        {
-          kind: "code",
-          sign: "-",
-          text: `aria-valuenow="${String(issue.data?.now ?? "")}"`,
-        },
-        { kind: "code", sign: "+", text: 'aria-valuenow="…"' },
-        { kind: "note", text: "step it on arrows, Home and End" },
+        code("-", `aria-valuenow="${String(issue.data?.now ?? "")}"`),
+        code("+", 'aria-valuenow="…"'),
+        note("step it on arrows, Home and End"),
       ],
     };
   }
@@ -375,11 +372,8 @@ const card = (issue: Issue): CardCopy => {
   return {
     line,
     sheet: [
-      {
-        kind: "note",
-        text: `focus the next ${ITEMS.get(role) ?? "item"} on arrows`,
-      },
-      { kind: "note", text: `as in the APG ${role} pattern` },
+      note(`focus the next ${ITEMS.get(role) ?? "item"} on arrows`),
+      note(`as in the APG ${role} pattern`),
     ],
   };
 };

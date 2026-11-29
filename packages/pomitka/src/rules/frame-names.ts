@@ -1,6 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -136,9 +137,9 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: "But they load different pages",
     sheet: [
-      { kind: "code", sign: "-", text: `${attribute}="${short}"` },
-      { kind: "code", sign: "+", text: `${attribute}="…"` },
-      { kind: "note", text: "say what each one shows" },
+      code("-", `${attribute}="${short}"`),
+      code("+", `${attribute}="…"`),
+      note("say what each one shows"),
     ],
   };
 };

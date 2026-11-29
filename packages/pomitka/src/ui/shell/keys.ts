@@ -59,5 +59,4 @@ const moveFocus = (
   return true;
 };
 
-export type { Keys };
 export { FOCUSABLE, actionKey, createKeys, moveFocus };

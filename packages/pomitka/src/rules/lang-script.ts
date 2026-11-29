@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -37,7 +38,9 @@ const EXPECTED = new Map<string, readonly string[]>(
     const [scripts = "", codes = ""] = row.split(":");
     const names = scripts.split(" ");
 
-    return codes.split(" ").map((code): [string, string[]] => [code, names]);
+    return codes
+      .split(" ")
+      .map((subtag): [string, string[]] => [subtag, names]);
   })
 );
 
@@ -249,10 +252,7 @@ const card = (issue: Issue): CardCopy => {
       name === null
         ? `Read aloud with the ${String(issue.data?.lang)} voice`
         : `Read aloud with ${VOWEL.test(name) ? "an" : "a"} ${name} voice`,
-    sheet: [
-      { kind: "code", sign: "+", text: 'lang="…"' },
-      { kind: "note", text: "or set it on that passage only" },
-    ],
+    sheet: [code("+", 'lang="…"'), note("or set it on that passage only")],
   };
 };
 

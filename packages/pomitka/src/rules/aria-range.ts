@@ -1,6 +1,7 @@
 import { roleOf } from "../core/aria";
 import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note, replaced } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -162,12 +163,8 @@ const nounOf = (el: Element): string => {
   return NOUNS.has(role) ? role : "item";
 };
 
-const context = (text: string): SheetRow => ({ kind: "code", sign: "", text });
-
-const renumber = (name: string, raw: string): SheetRow[] => [
-  { kind: "code", sign: "-", text: `${name}="${raw}"` },
-  { kind: "code", sign: "+", text: `${name}="1"` },
-];
+const renumber = (name: string, raw: string): SheetRow[] =>
+  replaced(`${name}="${raw}"`, `${name}="1"`);
 
 const card = (issue: Issue): CardCopy => {
   const detail = String(issue.data?.detail ?? "");
@@ -196,9 +193,9 @@ const card = (issue: Issue): CardCopy => {
       return {
         line: "This item sits past the set's end",
         sheet: [
-          { kind: "code", sign: "-", text: `aria-setsize="${size}"` },
-          { kind: "code", sign: "+", text: 'aria-setsize="…"' },
-          { kind: "note", text: `count every ${noun} in the set` },
+          code("-", `aria-setsize="${size}"`),
+          code("+", 'aria-setsize="…"'),
+          note(`count every ${noun} in the set`),
         ],
       };
     }
@@ -206,10 +203,7 @@ const card = (issue: Issue): CardCopy => {
     case "level": {
       return {
         line: "Browsers clamp it to a valid level",
-        sheet: [
-          context(detail),
-          { kind: "note", text: "check the level it announces" },
-        ],
+        sheet: [code("", detail), note("check the level it announces")],
       };
     }
 
@@ -217,8 +211,8 @@ const card = (issue: Issue): CardCopy => {
       return {
         line: "The range runs backwards",
         sheet: [
-          ...pairs.map(([key, val]) => context(`${key}="${val}"`)),
-          { kind: "note", text: CHECK_READER },
+          ...pairs.map(([key, val]) => code("", `${key}="${val}"`)),
+          note(CHECK_READER),
         ],
       };
     }
@@ -229,9 +223,9 @@ const card = (issue: Issue): CardCopy => {
       return {
         line: "Browsers clamp it into the range",
         sheet: [
-          ...(bound === "" ? [] : [context(bound)]),
-          context(detail),
-          { kind: "note", text: CHECK_READER },
+          ...(bound === "" ? [] : [code("", bound)]),
+          code("", detail),
+          note(CHECK_READER),
         ],
       };
     }

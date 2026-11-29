@@ -1,5 +1,6 @@
 import { describe, isInert, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -183,16 +184,14 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: `Field expects ${expected}`,
     sheet: [
-      { kind: "code", sign: "-", text: clip(String(issue.data?.message)) },
-      {
-        kind: "code",
-        sign: "+",
-        text:
-          expected === PATTERN
-            ? "Name the format, for example …"
-            : `Enter ${expected}, for example …`,
-      },
-      { kind: "note", text: "fine if a hint nearby shows it" },
+      code("-", clip(String(issue.data?.message))),
+      code(
+        "+",
+        expected === PATTERN
+          ? "Name the format, for example …"
+          : `Enter ${expected}, for example …`
+      ),
+      note("fine if a hint nearby shows it"),
     ],
   };
 };

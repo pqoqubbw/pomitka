@@ -1,4 +1,5 @@
 import { describe } from "../core/dom";
+import { note } from "../core/sheet";
 import { onRoute, overlap } from "../live/routes";
 import type { Link } from "../live/routes";
 import type {
@@ -78,7 +79,7 @@ const shortPath = (path: string): string =>
 
 const card = (issue: Issue): CardCopy => ({
   line: `It sat elsewhere on ${shortPath(String(issue.data?.from ?? ""))}`,
-  sheet: [{ kind: "note", text: "keep it in the same place" }],
+  sheet: [note("keep it in the same place")],
 });
 
 const value = (): string => "help moved";

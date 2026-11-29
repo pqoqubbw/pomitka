@@ -2,6 +2,7 @@ import { parseColor } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, firstOwnHit } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { onKeyboardFocus, settle, wait } from "../live/keyboard";
 import type {
   CardCopy,
@@ -211,11 +212,8 @@ const card = (issue: Issue): CardCopy => {
         ? `${subject} overlaps it`
         : `${subject} sits on top of it`,
     sheet: [
-      { kind: "code", sign: "+", text: `scroll-padding-${edge}: …;` },
-      {
-        kind: "note",
-        text: `use the ${bar.replace("sticky ", "")}'s height for …`,
-      },
+      code("+", `scroll-padding-${edge}: …;`),
+      note(`use the ${bar.replace("sticky ", "")}'s height for …`),
     ],
   };
 };

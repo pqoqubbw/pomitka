@@ -104,4 +104,4 @@ const drawGlyph = (
   ctx.restore();
 };
 
-export { drawGlyph, glyphOf, svgOf, widthAt };
+export { drawGlyph, glyphOf, svgOf };

@@ -19,6 +19,7 @@ import {
 } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { inPresentationalChildren } from "../core/presentational";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -589,26 +590,22 @@ const card = (issue: Issue): CardCopy => {
   if (hasAttrOf(issue.el, "aria-labelledby")) {
     return {
       line: "The text it points to lacks the label",
-      sheet: [{ kind: "note", text: `start that text with “${visible}”` }],
+      sheet: [note(`start that text with “${visible}”`)],
     };
   }
 
   const sheet: SheetRow[] = [];
 
   if (label !== null) {
-    sheet.push({
-      kind: "code",
-      sign: "-",
-      text: `aria-label="${clip(label.trim())}"`,
-    });
+    sheet.push(code("-", `aria-label="${clip(label.trim())}"`));
   }
 
-  sheet.push({ kind: "code", sign: "+", text: `aria-label="${visible}"` });
+  sheet.push(code("+", `aria-label="${visible}"`));
 
-  const note = noteOf(issue, label !== null);
+  const hint = noteOf(issue, label !== null);
 
-  if (note !== null) {
-    sheet.push({ kind: "note", text: note });
+  if (hint !== null) {
+    sheet.push(note(hint));
   }
 
   return { line: "Renamed to the words people see", sheet };

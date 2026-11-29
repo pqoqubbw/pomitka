@@ -1,3 +1,5 @@
+import { wait } from "../src/live/keyboard";
+
 type Found = {
   rule: string;
   tier: string;
@@ -26,12 +28,6 @@ const ONLY = new Set(
 const selected = (rules: readonly string[]): boolean =>
   ONLY.size === 0 || rules.some((rule) => ONLY.has(rule));
 const WAIT_MS = 12_000;
-
-const pause = async (ms: number): Promise<void> => {
-  await new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
 
 const isFound = (value: unknown): value is Found =>
   typeof value === "object" &&
@@ -90,7 +86,7 @@ const audited = async (win: Window, doc: Document): Promise<Found[]> => {
       throw new Error("probe timed out");
     }
 
-    await pause(25);
+    await wait(25);
   }
 };
 

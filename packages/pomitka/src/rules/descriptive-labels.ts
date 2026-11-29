@@ -3,6 +3,7 @@ import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { closestOf } from "../core/el";
 import { levelOf } from "../core/heading";
+import { note, replaced } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -213,15 +214,15 @@ const headline = (issue: Issue): string => {
 const card = (issue: Issue): CardCopy => {
   const kind = issue.data?.kind;
   const tag = String(issue.data?.tag ?? (kind === "label" ? "label" : "h2"));
-  const sheet: SheetRow[] = [
-    { kind: "code", sign: "-", text: `<${tag}>${rawOf(issue)}</${tag}>` },
-    { kind: "code", sign: "+", text: `<${tag}>…</${tag}>` },
-  ];
+  const sheet: SheetRow[] = replaced(
+    `<${tag}>${rawOf(issue)}</${tag}>`,
+    `<${tag}>…</${tag}>`
+  );
 
   if (kind === "repeat") {
     return {
       line: "Same level, in the same section",
-      sheet: [...sheet, { kind: "note", text: "fine for one repeated part" }],
+      sheet: [...sheet, note("fine for one repeated part")],
     };
   }
 
@@ -229,13 +230,11 @@ const card = (issue: Issue): CardCopy => {
     line: "Reads like template text",
     sheet: [
       ...sheet,
-      {
-        kind: "note",
-        text:
-          kind === "label"
-            ? "name what the field asks for"
-            : "name what the section covers",
-      },
+      note(
+        kind === "label"
+          ? "name what the field asks for"
+          : "name what the section covers"
+      ),
     ],
   };
 };

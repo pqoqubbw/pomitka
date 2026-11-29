@@ -11,7 +11,7 @@ import {
   SHRINK,
   SLOW,
 } from "../metrics";
-import { calm, fades } from "../motion";
+import { calm, cancelAll, fades, rise } from "../motion";
 
 type Live = {
   readonly width: number;
@@ -36,14 +36,6 @@ const CHIP = ".s-chip:not([data-locked])";
 const WORD = ".s-word:not(.s-ghost)";
 const GHOST = ".s-ghost";
 
-const shift = (y: number): string => `translateY(${y}px)`;
-
-const stop = (node: Element | null | undefined): void => {
-  for (const motion of node?.getAnimations() ?? []) {
-    motion.cancel();
-  }
-};
-
 const liveOf = (chip: HTMLElement): Live => {
   const word = chip.querySelector(WORD);
 
@@ -64,11 +56,11 @@ const liveOf = (chip: HTMLElement): Live => {
 };
 
 const settle = (chip: HTMLElement | null): void => {
-  stop(chip);
-  stop(chip?.querySelector(WORD));
+  cancelAll(chip);
+  cancelAll(chip?.querySelector(WORD));
 
   for (const path of chip?.querySelectorAll(".s-arrows path") ?? []) {
-    stop(path);
+    cancelAll(path);
   }
 };
 
@@ -149,29 +141,20 @@ const createLevel = (chipOf: () => HTMLElement | null): Level => {
     });
 
     ghost
-      .animate(
-        [
-          { transform: shift(roll.live.y) },
-          { transform: shift(sign * ROLL_PX) },
-        ],
-        travel
-      )
+      .animate([rise(roll.live.y), rise(sign * ROLL_PX)], travel)
       .addEventListener("finish", () => {
         ghost.remove();
       });
 
     word.animate([{ opacity: 0 }, { opacity: 1 }], fade);
 
-    word.animate(
-      [{ transform: shift(-sign * ROLL_PX) }, { transform: shift(0) }],
-      travel
-    );
+    word.animate([rise(-sign * ROLL_PX), rise(0)], travel);
 
     chip.querySelectorAll(".s-arrows path")[roll.down ? 1 : 0]?.animate(
       [
-        { easing: EASE, offset: 0, transform: shift(0) },
-        { easing: EASE, offset: DIP_AT, transform: shift(sign * DIP_PX) },
-        { offset: 1, transform: shift(0) },
+        { easing: EASE, offset: 0, ...rise(0) },
+        { easing: EASE, offset: DIP_AT, ...rise(sign * DIP_PX) },
+        { offset: 1, ...rise(0) },
       ],
       SLOW
     );
@@ -190,5 +173,4 @@ const createLevel = (chipOf: () => HTMLElement | null): Level => {
   return { grab, hold, play, skip };
 };
 
-export type { Level };
 export { createLevel };

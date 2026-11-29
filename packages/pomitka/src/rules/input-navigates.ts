@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { watchLeaving } from "../live/navigation";
 import type { Leave } from "../live/navigation";
 import type {
@@ -109,8 +110,8 @@ const headline = (issue: Issue): string => `changing it ${WHAT[kindOf(issue)]}`;
 const card = (issue: Issue): CardCopy => ({
   line: DONE[kindOf(issue)],
   sheet: [
-    { kind: "code", sign: "+", text: "<button>Apply</button>" },
-    { kind: "note", text: "fine if text before it warns" },
+    code("+", "<button>Apply</button>"),
+    note("fine if text before it warns"),
   ],
 });
 

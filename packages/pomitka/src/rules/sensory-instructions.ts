@@ -1,5 +1,6 @@
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
+import { code, replaced } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type Kind = "look" | "place" | "sound";
@@ -170,7 +171,7 @@ const card = (issue: Issue): CardCopy => {
   if (fixed === null) {
     return {
       line: "Name the thing in words too",
-      sheet: [{ kind: "code", sign: "", text: phrase }],
+      sheet: [code("", phrase)],
     };
   }
 
@@ -181,10 +182,7 @@ const card = (issue: Issue): CardCopy => {
       kind === "sound"
         ? "Added a cue people can see"
         : `Named the ${noun} in words too`,
-    sheet: [
-      { kind: "code", sign: "-", text: phrase },
-      { kind: "code", sign: "+", text },
-    ],
+    sheet: replaced(phrase, text),
   };
 };
 

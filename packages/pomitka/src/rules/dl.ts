@@ -1,6 +1,7 @@
 import { describe, isRendered, tagOf } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { isOwned } from "../core/scope";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "dl";
@@ -100,19 +101,16 @@ const card = (issue: Issue): CardCopy =>
   issue.data?.kind === "term"
     ? {
         line: `Some screen readers drop the ${issue.data.tag === "dd" ? "description" : "term"}`,
-        sheet: [
-          { kind: "code", sign: "+", text: "<dl><dt>…</dt><dd>…</dd></dl>" },
-        ],
+        sheet: [code("+", "<dl><dt>…</dt><dd>…</dd></dl>")],
       }
     : {
         line: "A dl holds only dt, dd and div",
         sheet: [
-          {
-            kind: "code",
-            sign: "",
-            text: `<${String(issue.data?.tag)}>…</${String(issue.data?.tag)}>`,
-          },
-          { kind: "note", text: "or move it out of the list" },
+          code(
+            "",
+            `<${String(issue.data?.tag)}>…</${String(issue.data?.tag)}>`
+          ),
+          note("or move it out of the list"),
         ],
       };
 

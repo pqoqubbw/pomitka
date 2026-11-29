@@ -4,6 +4,7 @@ import { closestOf, parentOf } from "../core/el";
 import { FOCUS_GUARDS } from "../core/focus-guards";
 import { tokensOf } from "../core/ids";
 import { isModal } from "../core/modal";
+import { code, note } from "../core/sheet";
 import { nextFrame, wait } from "../live/keyboard";
 import type {
   CardCopy,
@@ -194,8 +195,8 @@ const evidence = (issue: Issue): Evidence => ({
 const card = (issue: Issue): CardCopy => ({
   line: `Landed on ${issue.data?.target} behind it`,
   sheet: [
-    { kind: "code", sign: "+", text: "dialog.showModal()" },
-    { kind: "note", text: "or wrap Tab back to the first" },
+    code("+", "dialog.showModal()"),
+    note("or wrap Tab back to the first"),
   ],
 });
 

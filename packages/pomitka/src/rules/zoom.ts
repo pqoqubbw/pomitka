@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { attrOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { code, note } from "../core/sheet";
 import { propsOf } from "../core/viewport";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -102,8 +103,8 @@ const lineOf = (issue: Issue): string => {
 const card = (issue: Issue): CardCopy => ({
   line: lineOf(issue),
   sheet: [
-    { kind: "code", sign: "", text: String(issue.data?.setting) },
-    { kind: "note", text: "keep the rest of content" },
+    code("", String(issue.data?.setting)),
+    note("keep the rest of content"),
   ],
 });
 

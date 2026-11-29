@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { wait } from "../src/live/keyboard";
 import { autoAdvance } from "../src/rules/auto-advance";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
@@ -13,12 +14,6 @@ const EVAL_MS = 250;
 const MARGIN_MS = 50;
 const ADVANCE_MS = LASTS_MS + TICK_MS + EVAL_MS + MARGIN_MS;
 const POLL = { interval: 50, timeout: ADVANCE_MS + 2000 };
-
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
 
 const element = (selector: string): HTMLElement => {
   const el = document.querySelector<HTMLElement>(selector);
@@ -182,7 +177,7 @@ describe("live timing and route checks", () => {
           }
         });
 
-        await pause(ADVANCE_MS);
+        await wait(ADVANCE_MS);
         await current.flushNow();
 
         expect(findings(current)).toStrictEqual([]);

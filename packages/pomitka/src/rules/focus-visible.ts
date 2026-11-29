@@ -1,4 +1,5 @@
 import { tagOf } from "../core/dom";
+import { code, note } from "../core/sheet";
 import { same, watchFocusChange } from "../live/focus-style";
 import type { CardCopy, Fix, Issue, LiveContext, Rule } from "../types";
 
@@ -46,19 +47,15 @@ const card = (issue: Issue): CardCopy =>
     ? {
         line: "No style or script reacts to focus",
         sheet: [
-          { kind: "code", sign: "+", text: ":focus-visible {" },
-          {
-            kind: "code",
-            sign: "+",
-            text: "  outline: 2px solid currentColor;",
-          },
-          { kind: "code", sign: "+", text: "  outline-offset: 2px;" },
-          { kind: "code", sign: "+", text: "}" },
+          code("+", ":focus-visible {"),
+          code("+", "  outline: 2px solid currentColor;"),
+          code("+", "  outline-offset: 2px;"),
+          code("+", "}"),
         ],
       }
     : {
         line: "Couldn't prove no style reacts",
-        sheet: [{ kind: "note", text: "tab to it and look for a change" }],
+        sheet: [note("tab to it and look for a change")],
       };
 
 const focusVisible: Rule = {

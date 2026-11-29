@@ -1,5 +1,6 @@
 import { describe, styleOf, VISIBILITY_OPTIONS } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { settle } from "../live/keyboard";
@@ -330,19 +331,11 @@ const headline = (issue: Issue): string =>
 const card = (issue: Issue): CardCopy => {
   const state = String(issue.data?.state);
   const stale = String(issue.data?.value);
-  const was: SheetRow = {
-    kind: "code",
-    sign: "-",
-    text: `${state}="${stale}"`,
-  };
+  const was: SheetRow = code("-", `${state}="${stale}"`);
   const now = stale === "true" ? "false" : "true";
-  const swap = (line: string, note: string): CardCopy => ({
+  const swap = (line: string, hint: string): CardCopy => ({
     line,
-    sheet: [
-      was,
-      { kind: "code", sign: "+", text: `${state}="${now}"` },
-      { kind: "note", text: note },
-    ],
+    sheet: [was, code("+", `${state}="${now}"`), note(hint)],
   });
 
   if (state === "aria-expanded") {
@@ -364,13 +357,11 @@ const card = (issue: Issue): CardCopy => {
         : "The control looks different now",
     sheet: [
       was,
-      {
-        kind: "note",
-        text:
-          state === "aria-valuenow"
-            ? "update it with the value"
-            : "update it in the click handler",
-      },
+      note(
+        state === "aria-valuenow"
+          ? "update it with the value"
+          : "update it in the click handler"
+      ),
     ],
   };
 };

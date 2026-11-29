@@ -7,6 +7,7 @@ import {
 } from "../core/css-index";
 import type { CssEntry, CssIndex, Keyframes } from "../core/css-index";
 import { styleOf } from "../core/dom";
+import { code } from "../core/sheet";
 import {
   animationNameOf,
   listOf,
@@ -279,11 +280,10 @@ const card = (issue: Issue): CardCopy => {
     return {
       line,
       sheet: [
-        {
-          kind: "code",
-          sign: "+",
-          text: `motion-reduce:${transition ? "transition" : "animate"}-none`,
-        },
+        code(
+          "+",
+          `motion-reduce:${transition ? "transition" : "animate"}-none`
+        ),
       ],
     };
   }
@@ -291,9 +291,9 @@ const card = (issue: Issue): CardCopy => {
   return {
     line,
     sheet: [
-      { kind: "code", sign: "+", text: "@media (prefers-reduced-motion) {" },
-      { kind: "code", sign: "+", text: `  ${property}: none;` },
-      { kind: "code", sign: "+", text: "}" },
+      code("+", "@media (prefers-reduced-motion) {"),
+      code("+", `  ${property}: none;`),
+      code("+", "}"),
     ],
   };
 };

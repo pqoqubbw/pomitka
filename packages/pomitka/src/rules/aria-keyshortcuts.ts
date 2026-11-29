@@ -1,5 +1,6 @@
 import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note, replaced } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -346,14 +347,11 @@ const card = (issue: Issue): CardCopy => {
   const copy = CARDS[problem] ?? { line: "Screen readers say it as written" };
   const sheet: SheetRow[] =
     problem === "shifted"
-      ? [{ kind: "code", sign: "", text: shortcut }]
-      : [
-          { kind: "code", sign: "-", text: shortcut },
-          { kind: "code", sign: "+", text: corrected(problem, shortcut) },
-        ];
+      ? [code("", shortcut)]
+      : replaced(shortcut, corrected(problem, shortcut));
 
   if (copy.note !== undefined) {
-    sheet.push({ kind: "note", text: copy.note });
+    sheet.push(note(copy.note));
   }
 
   return { line: copy.line, sheet };

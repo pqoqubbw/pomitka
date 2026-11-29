@@ -3,6 +3,7 @@ import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { scopeOf } from "../core/scope";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "dup-id";
@@ -79,8 +80,8 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: `Only the first one gets ${GETS[attr] ?? "the reference"}`,
     sheet: [
-      { kind: "code", sign: "", text: `${attr}="${issue.data?.id}"` },
-      { kind: "note", text: "fine if that one is meant" },
+      code("", `${attr}="${issue.data?.id}"`),
+      note("fine if that one is meant"),
     ],
   };
 };

@@ -16,3 +16,4 @@ packages/pomitka/LICENSE
 apps/extension/release
 .next
 apps/site/next-env.d.ts
+apps/site/AGENTS.md

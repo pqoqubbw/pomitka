@@ -10,6 +10,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
 import { openModals } from "../core/modal";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -333,10 +334,10 @@ const value = (): string => "covered";
 const card = (issue: Issue): CardCopy => ({
   line: "Clicks now pass through to it",
   sheet: [
-    { kind: "code", sign: "+", text: `${issue.data?.selector} {` },
-    { kind: "code", sign: "+", text: "  pointer-events: none;" },
-    { kind: "code", sign: "+", text: "}" },
-    { kind: "note", text: `or move it off the ${issue.data?.noun}` },
+    code("+", `${issue.data?.selector} {`),
+    code("+", "  pointer-events: none;"),
+    code("+", "}"),
+    note(`or move it off the ${issue.data?.noun}`),
   ],
 });
 

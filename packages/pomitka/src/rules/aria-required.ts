@@ -1,6 +1,8 @@
 import { REQUIRED_ATTRS, explicitRole } from "../core/aria";
 import { isAriaHidden, isFocusable, isInert } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note } from "../core/sheet";
+import { capitalize } from "../core/text";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-required";
@@ -166,14 +168,14 @@ const card = (issue: Issue): CardCopy => {
   const attribute = firstMissing(issue);
   const line =
     issue.tier === "certain"
-      ? `${role.charAt(0).toUpperCase()}${role.slice(1)} can't say ${saysOf(role, attribute)}`
+      ? `${capitalize(role)} can't say ${saysOf(role, attribute)}`
       : (REVIEW_LINES.get(issue.reason ?? "") ?? "");
 
   return {
     line,
     sheet: [
-      { kind: "code", sign: "+", text: String(fix(issue).code) },
-      { kind: "note", text: "keep it in sync with the state" },
+      code("+", String(fix(issue).code)),
+      note("keep it in sync with the state"),
     ],
   };
 };

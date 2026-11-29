@@ -1,5 +1,6 @@
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "alt-quality";
@@ -170,17 +171,14 @@ const card = (issue: Issue): CardCopy =>
   issue.data?.problem === "repeated"
     ? {
         line: "Read twice in one link or figure",
-        sheet: [
-          { kind: "code", sign: "+", text: 'alt=""' },
-          { kind: "note", text: "fine if the two images differ" },
-        ],
+        sheet: [code("+", 'alt=""'), note("fine if the two images differ")],
       }
     : {
         line: "Names the kind, not the content",
         sheet: [
-          { kind: "code", sign: "-", text: `alt="${String(issue.data?.alt)}"` },
-          { kind: "code", sign: "+", text: 'alt="…"' },
-          { kind: "note", text: 'or alt="" if it\'s decoration' },
+          code("-", `alt="${String(issue.data?.alt)}"`),
+          code("+", 'alt="…"'),
+          note('or alt="" if it\'s decoration'),
         ],
       };
 

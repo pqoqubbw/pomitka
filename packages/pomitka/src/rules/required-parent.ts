@@ -2,6 +2,7 @@ import { explicitRole, roleOf } from "../core/aria";
 import { describe, isAriaHidden, tagOf } from "../core/dom";
 import { attrOf, hasAttrOf, upOf } from "../core/el";
 import { isOwned } from "../core/scope";
+import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-parent";
@@ -195,8 +196,8 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: "The ARIA 1.3 draft asks for one",
       sheet: [
-        { kind: "code", sign: "+", text: '<div role="menu">' },
-        { kind: "note", text: "or listbox, around the group" },
+        code("+", '<div role="menu">'),
+        note("or listbox, around the group"),
       ],
     };
   }
@@ -204,7 +205,7 @@ const card = (issue: Issue): CardCopy => {
   if (issue.tier === "review") {
     return {
       line: "Its ARIA attributes may expose it",
-      sheet: [{ kind: "note", text: "move them off the wrapper" }],
+      sheet: [note("move them off the wrapper")],
     };
   }
 
@@ -217,14 +218,12 @@ const card = (issue: Issue): CardCopy => {
         ? "Nothing around it has a role"
         : `The nearest role around it is ${found}`,
     sheet: [
-      { kind: "code", sign: "+", text: `<div role="${first}">` },
-      {
-        kind: "note",
-        text:
-          rest.length === 0
-            ? `wrap every ${issue.data?.role} in it`
-            : `or ${rest.join(", ")}`,
-      },
+      code("+", `<div role="${first}">`),
+      note(
+        rest.length === 0
+          ? `wrap every ${issue.data?.role} in it`
+          : `or ${rest.join(", ")}`
+      ),
     ],
   };
 };

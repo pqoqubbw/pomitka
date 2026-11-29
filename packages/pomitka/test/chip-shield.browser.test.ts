@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { attachOverlay, createPomitka } from "../src";
 import { name } from "../src/rules/name";
-import { SEL } from "./ui-kit";
+import { SEL, frames, mount as mountUi, until } from "./ui-kit";
 
 const PAGE = `
 <style>#under:hover { background: rgb(255, 0, 0) }</style>
@@ -13,46 +12,15 @@ const PAGE = `
 
 const cleanups: (() => void)[] = [];
 
-const frames = async (count = 4): Promise<void> => {
-  for (let index = 0; index < count; index += 1) {
-    await new Promise((resolve) => {
-      requestAnimationFrame(resolve);
-    });
-  }
-};
-
-const until = async (check: () => boolean): Promise<void> => {
-  for (let tries = 0; tries < 100 && !check(); tries += 1) {
-    await new Promise((resolve) => {
-      requestAnimationFrame(resolve);
-    });
-  }
-};
-
 const mount = async (): Promise<{ host: Element; root: ShadowRoot }> => {
-  document.body.innerHTML = PAGE;
+  const mounted = await mountUi(PAGE, [name]);
 
-  const instance = createPomitka({ rules: [name] });
-  const detach = attachOverlay(instance);
+  cleanups.push(mounted.detach);
 
-  cleanups.push(() => {
-    detach();
-    instance.destroy();
-  });
+  await until(() => mounted.shadow.querySelector(SEL.badge) !== null);
+  await frames(4);
 
-  await instance.settled();
-
-  const host = document.querySelector("pomitka-root");
-  const root = host?.shadowRoot;
-
-  if (!host || !root) {
-    throw new Error("ui did not mount");
-  }
-
-  await until(() => root.querySelector(SEL.badge) !== null);
-  await frames();
-
-  return { host, root };
+  return { host: mounted.shadow.host, root: mounted.shadow };
 };
 
 const cardOpen = (): boolean =>
@@ -77,7 +45,7 @@ const at = async (x: number, y: number): Promise<void> => {
     position: { x: x - box.left, y: y - box.top },
   });
 
-  await frames();
+  await frames(4);
 };
 
 const chipPoint = (): { x: number; y: number } => {
@@ -174,7 +142,7 @@ describe("pointer over a chip", () => {
     const before = document.elementFromPoint(x, y) === host;
 
     scrollBy(0, 40);
-    await frames();
+    await frames(4);
 
     expect([before, document.elementFromPoint(x, y) === host]).toStrictEqual([
       true,

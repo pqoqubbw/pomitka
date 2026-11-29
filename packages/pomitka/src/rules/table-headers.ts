@@ -1,6 +1,7 @@
 import { explicitRole } from "../core/aria";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { closestOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -134,8 +135,8 @@ const evidence = (issue: Issue): Evidence => ({
 const card = (): CardCopy => ({
   line: "Cells are read with no column name",
   sheet: [
-    { kind: "code", sign: "+", text: '<th scope="col">…</th>' },
-    { kind: "note", text: "fine if it only places content" },
+    code("+", '<th scope="col">…</th>'),
+    note("fine if it only places content"),
   ],
 });
 

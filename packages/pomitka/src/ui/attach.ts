@@ -294,7 +294,6 @@ const attachOverlay = (
         group.issues.push(issue);
 
         if (TIER_RANK[issue.tier] < TIER_RANK[group.worst.tier]) {
-          group.tier = issue.tier;
           group.worst = issue;
         }
       } else {
@@ -703,5 +702,4 @@ const attachOverlay = (
   return detach;
 };
 
-export type { AttachOptions };
 export { attachOverlay };

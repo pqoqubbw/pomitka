@@ -6,6 +6,7 @@ import {
   isRendered,
   textOf,
 } from "../core/dom";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -109,15 +110,13 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: "Its cells are read with no label",
     sheet: [
-      { kind: "code", sign: "-", text: `<${tag}></${tag}>` },
-      { kind: "code", sign: "+", text: `<${tag}>…</${tag}>` },
-      {
-        kind: "note",
-        text:
-          tag === "th"
-            ? "or <td></td> if it's no header"
-            : "or drop its header role if it's no header",
-      },
+      code("-", `<${tag}></${tag}>`),
+      code("+", `<${tag}>…</${tag}>`),
+      note(
+        tag === "th"
+          ? "or <td></td> if it's no header"
+          : "or drop its header role if it's no header"
+      ),
     ],
   };
 };

@@ -9,6 +9,7 @@ import {
 } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -173,12 +174,10 @@ const card = (issue: Issue): CardCopy => {
   return {
     line: "Nothing inside it can take focus",
     sheet: [
-      ...(own === undefined
-        ? []
-        : [{ kind: "code", sign: "-", text: `tabIndex={${own}}` } as const]),
-      { kind: "code", sign: "+", text: 'tabIndex={0} role="region"' },
-      { kind: "code", sign: "+", text: 'aria-label="…"' },
-      { kind: "note", text: "or put a link or button inside" },
+      ...(own === undefined ? [] : [code("-", `tabIndex={${own}}`)]),
+      code("+", 'tabIndex={0} role="region"'),
+      code("+", 'aria-label="…"'),
+      note("or put a link or button inside"),
     ],
   };
 };

@@ -10,6 +10,9 @@ import { DOC } from "../core/doc";
 import { isAriaHidden, isDisabled, isInvisible, isRendered } from "../core/dom";
 import { matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { SCHEME_REASON } from "../core/reasons";
+import { note } from "../core/sheet";
+import { capitalize } from "../core/text";
 import type {
   CardCopy,
   Data,
@@ -49,8 +52,6 @@ const TEXT_TYPES = new Set([
   "password",
   "number",
 ]);
-
-const SCHEME_REASON = "the page background depends on the color scheme";
 
 const BROWSER_REASON = "the placeholder keeps the browser's default color";
 
@@ -339,7 +340,7 @@ const unknownCard = (issue: Issue): CardCopy => {
   return {
     line: scheme
       ? "The background follows the color scheme"
-      : `${reason.charAt(0).toUpperCase()}${reason.slice(1)}`,
+      : capitalize(reason),
     sheet: [
       ...(color === ""
         ? []
@@ -351,10 +352,7 @@ const unknownCard = (issue: Issue): CardCopy => {
               text: hexOf(color),
             } as const,
           ]),
-      {
-        kind: "note",
-        text: scheme ? "check it in light and dark mode" : "check it by eye",
-      },
+      note(scheme ? "check it in light and dark mode" : "check it by eye"),
     ],
   };
 };
@@ -377,7 +375,7 @@ const card = (issue: Issue): CardCopy => {
   if (suggestion.code === undefined || suggestion.swatch === undefined) {
     return {
       line: "No color passes on this background",
-      sheet: [was, { kind: "note", text: "change the field background" }],
+      sheet: [was, note("change the field background")],
     };
   }
 

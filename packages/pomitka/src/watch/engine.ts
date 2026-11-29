@@ -18,6 +18,7 @@ import {
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
 import { tokensOf } from "../core/ids";
 import { NATIVE_PROMISE } from "../core/native";
+import { OFFSCREEN_REASON, OVERLAP_REASON } from "../core/reasons";
 import { createSlicer, nextFrame } from "../core/schedule";
 import { truncate } from "../core/text";
 import { LEVEL_RANK, NEW_IN_22, NOT_IN_21_REASON } from "../core/wcag";
@@ -1282,7 +1283,7 @@ const createEngine = (options: EngineOptions): Engine => {
     if (result !== null) {
       return {
         ...issue,
-        reason: result === false ? "another element overlaps it" : result,
+        reason: result === false ? OVERLAP_REASON : result,
         tier: "review",
       };
     }
@@ -1292,7 +1293,7 @@ const createEngine = (options: EngineOptions): Engine => {
       : {
           ...issue,
           pending: true,
-          reason: "offscreen, confirmed when scrolled into view",
+          reason: OFFSCREEN_REASON,
           tier: "review",
         };
   };

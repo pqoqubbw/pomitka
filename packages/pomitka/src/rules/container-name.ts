@@ -5,6 +5,7 @@ import { indexIn } from "../core/epoch";
 import { tokensOf } from "../core/ids";
 import { inPresentationalChildren } from "../core/presentational";
 import { scopeOf } from "../core/scope";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -111,14 +112,12 @@ const headline = (): string => "no accessible name";
 
 const card = (issue: Issue): CardCopy => {
   const role = String(issue.data?.role);
-  const note =
+  const hint =
     role === "tabpanel" ? "point it at its tab" : NOTES.get(issue.reason ?? "");
-  const sheet: SheetRow[] = [
-    { kind: "code", sign: "+", text: 'aria-labelledby="…"' },
-  ];
+  const sheet: SheetRow[] = [code("+", 'aria-labelledby="…"')];
 
-  if (note !== undefined) {
-    sheet.push({ kind: "note", text: note });
+  if (hint !== undefined) {
+    sheet.push(note(hint));
   }
 
   return {

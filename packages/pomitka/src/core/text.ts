@@ -8,6 +8,9 @@ const SPACE_RUN: Readonly<RegExp> = /[\t\n\f\r ]+/gu;
 
 const NON_SPACE_CHAR: Readonly<RegExp> = /[^\t\n\f\r ]/u;
 
+const capitalize = (text: string): string =>
+  `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
 const truncate = (text: string, max: number): string =>
   text.length > max ? `${text.slice(0, max - 1)}${ELLIPSIS}` : text;
 
@@ -17,5 +20,6 @@ export {
   SNIPPET_LENGTH,
   SPACE_RUN,
   SVG_NS,
+  capitalize,
   truncate,
 };

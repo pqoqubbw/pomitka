@@ -1,5 +1,5 @@
 import { GROUP, GROUPS } from "../groups";
-import { BASE, EASE, ENTER_SCALE, FAST, ROW } from "../metrics";
+import { BASE, EASE, ENTER_SCALE, FAST, ROW, ROW_RADIUS } from "../metrics";
 import { TILE } from "./tile";
 import { TIP } from "./tooltip";
 
@@ -8,7 +8,6 @@ const SURFACE_LIGHT =
 const SURFACE_DARK =
   "inset 0 0 0 0.5px var(--color-highlight),0 16px 8px -4px var(--color-shadow-soft),0 8px 4px -2px var(--color-shadow-soft),0 4px 2px -1px var(--color-shadow),0 0 0 0.5px var(--color-ring)";
 const SURFACE_RADIUS = 12;
-const ROW_RADIUS = 8;
 const TIP_RADIUS = 6.5;
 
 const TILES = GROUPS.map(

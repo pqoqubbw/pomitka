@@ -10,6 +10,7 @@ import {
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { styleOf } from "../core/dom";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -100,10 +101,7 @@ const value = (): string => "light controls";
 
 const card = (): CardCopy => ({
   line: "Scrollbars and fields stay light",
-  sheet: [
-    { kind: "code", sign: "+", text: "color-scheme: dark;" },
-    { kind: "note", text: "on :root, or in a meta tag" },
-  ],
+  sheet: [code("+", "color-scheme: dark;"), note("on :root, or in a meta tag")],
 });
 
 const fix = (): Fix => ({

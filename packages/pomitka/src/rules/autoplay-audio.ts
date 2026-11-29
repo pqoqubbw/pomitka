@@ -3,6 +3,7 @@ import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { hasAttrOf, parentOf } from "../core/el";
 import { wholeSeconds } from "../core/number";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -191,8 +192,8 @@ const headline = (): string => "plays sound with no way to stop it";
 const card = (issue: Issue): CardCopy => ({
   line: "Started with no click or key press",
   sheet: [
-    { kind: "code", sign: "+", text: `<${issue.el.localName} controls>` },
-    { kind: "note", text: "or a pause button near the top" },
+    code("+", `<${issue.el.localName} controls>`),
+    note("or a pause button near the top"),
   ],
 });
 

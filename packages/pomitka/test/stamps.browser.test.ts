@@ -3,7 +3,7 @@ import { server } from "vitest/browser";
 
 import { drawGlyph } from "../src/ui/glyph";
 import { ICON_CONTRAST } from "../src/ui/icon-data";
-import { blit, createStamps } from "../src/ui/stamps";
+import { createStamps } from "../src/ui/stamps";
 import type { Paint2D, Surface2D } from "../src/ui/stamps";
 
 const DPR = 2;
@@ -43,7 +43,7 @@ const pixels = (paint: (ctx: CanvasRenderingContext2D) => void): number[] => {
 };
 
 describe("stamps", () => {
-  it("blits a chip exactly where drawing it directly would land", () => {
+  it("draws a stamp exactly where drawing it directly would land", () => {
     const stamps = createStamps();
     const direct = pixels((ctx) => {
       ctx.translate(10, 8);
@@ -53,7 +53,13 @@ describe("stamps", () => {
       const stamp = stamps.get(SURFACE, "contrast", SIZE, tile);
 
       if (stamp !== null) {
-        blit(ctx, stamp, 10, 8);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+        ctx.drawImage(
+          stamp.image,
+          Math.round((7 + 10) * DPR) - stamp.inset,
+          Math.round((5 + 8) * DPR) - stamp.inset
+        );
       }
     });
 

@@ -1,5 +1,6 @@
 import { autofillField } from "../core/autofill";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
+import { code } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "spellcheck-codes";
@@ -90,7 +91,7 @@ const headline = (): string => "spellcheck underlines codes as typos";
 
 const card = (): CardCopy => ({
   line: "Turned off, a code isn't a word",
-  sheet: [{ kind: "code", sign: "+", text: 'spellcheck="false"' }],
+  sheet: [code("+", 'spellcheck="false"')],
 });
 
 const fix = (): Fix => ({

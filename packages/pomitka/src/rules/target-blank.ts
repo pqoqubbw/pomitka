@@ -1,5 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Evidence,
@@ -79,10 +80,10 @@ const evidence = (issue: Issue): Evidence => ({
 const card = (): CardCopy => ({
   line: "Said in its name, add an icon too",
   sheet: [
-    { kind: "code", sign: "+", text: '<span class="sr-only">' },
-    { kind: "code", sign: "+", text: "  (opens in a new tab)" },
-    { kind: "code", sign: "+", text: "</span>" },
-    { kind: "note", text: 'or drop target="_blank"' },
+    code("+", '<span class="sr-only">'),
+    code("+", "  (opens in a new tab)"),
+    code("+", "</span>"),
+    note('or drop target="_blank"'),
   ],
 });
 

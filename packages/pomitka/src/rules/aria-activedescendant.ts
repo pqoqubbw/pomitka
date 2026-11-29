@@ -9,6 +9,7 @@ import {
 import { attrOf, matchesOf } from "../core/el";
 import { idCounts, ownersById, rootOf, tokensOf } from "../core/ids";
 import type { IdRoot } from "../core/ids";
+import { code, note } from "../core/sheet";
 import type {
   CardCopy,
   Data,
@@ -263,13 +264,10 @@ const UNOWNED_LINES: ReadonlyMap<string, string> = new Map([
   [HIDDEN_REASON, "Hidden, so the popup may be closed"],
 ]);
 
-const pointer = (issue: Issue): CardCopy["sheet"][number] => ({
-  kind: "code",
-  sign: "",
-  text: `aria-activedescendant="${String(issue.data?.id)}"`,
-});
+const pointer = (issue: Issue): CardCopy["sheet"][number] =>
+  code("", `aria-activedescendant="${String(issue.data?.id)}"`);
 
-const ANNOUNCE = { kind: "note", text: "check what arrows announce" } as const;
+const ANNOUNCE = note("check what arrows announce");
 
 const unownedCard = (issue: Issue): CardCopy => {
   const field = CONTROLLING.has(roleOf(issue.el));
@@ -281,16 +279,8 @@ const unownedCard = (issue: Issue): CardCopy => {
     line: UNOWNED_LINES.get(issue.reason ?? "") ?? fallback,
     sheet: [
       field
-        ? {
-            kind: "code",
-            sign: "+",
-            text: `aria-controls="${String(issue.data?.list ?? "…")}"`,
-          }
-        : {
-            kind: "code",
-            sign: "+",
-            text: `aria-owns="${String(issue.data?.id)}"`,
-          },
+        ? code("+", `aria-controls="${String(issue.data?.list ?? "…")}"`)
+        : code("+", `aria-owns="${String(issue.data?.id)}"`),
     ],
   };
 };
@@ -311,10 +301,7 @@ const card = (issue: Issue): CardCopy => {
   if (problem === "editor") {
     return {
       line: "Editor has no role to allow it",
-      sheet: [
-        { kind: "code", sign: "+", text: 'role="textbox"' },
-        { kind: "code", sign: "+", text: 'aria-controls="…"' },
-      ],
+      sheet: [code("+", 'role="textbox"'), code("+", 'aria-controls="…"')],
     };
   }
 
@@ -322,8 +309,8 @@ const card = (issue: Issue): CardCopy => {
     return {
       line: "Clear it while the popup is closed",
       sheet: [
-        { kind: "code", sign: "", text: String(issue.data?.id) },
-        { kind: "note", text: "fine if a virtual row unmounted" },
+        code("", String(issue.data?.id)),
+        note("fine if a virtual row unmounted"),
       ],
     };
   }
