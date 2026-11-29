@@ -1,4 +1,6 @@
 import type { Issue } from "../types";
+import { ICON_IGNORED } from "./icon-data";
+import type { Glyph } from "./icon-data";
 import type { Role } from "./token-data";
 
 type TierId = Issue["tier"];
@@ -33,7 +35,21 @@ const TIER: Readonly<Record<TierId, Tier>> = {
 
 const TIERS: readonly TierId[] = ["certain", "review", "improve"];
 
-const IGNORED_RING: Role = "--color-fg-subtle";
+type Ignored = {
+  readonly label: string;
+  readonly icon: Glyph;
+  readonly ring: Role;
+  readonly tile: Role;
+  readonly ink: Role;
+};
+
+const IGNORED: Ignored = {
+  icon: ICON_IGNORED,
+  ink: "--color-group-level-fg",
+  label: "Ignored",
+  ring: "--color-fg-subtle",
+  tile: "--color-group-level",
+};
 
 export type { TierId };
-export { IGNORED_RING, TIER, TIERS };
+export { IGNORED, TIER, TIERS };

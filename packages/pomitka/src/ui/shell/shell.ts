@@ -1,16 +1,13 @@
 import { DOC } from "../../core/doc";
 import type { Instance } from "../../instance";
-import { EDGE, cardLeft, cardMax, cardTop, clampCard } from "../dock";
+import { EDGE, cardLeft, cardMax, cardTop, clampCard, clearOf } from "../dock";
 import { h, isPage } from "../dom";
 import { createFindings } from "../findings";
 import type { Findings } from "../findings";
 import { placeTip } from "../kit/tooltip";
 import { BADGE_EDGE, COPIED, FRAME } from "../metrics";
-import { playSwap, snapshotOf } from "../swap";
-import type { Snapshot } from "../swap";
 import { copyThen } from "./clipboard";
 import { byKeyIn, focusFirstIn, focusKeyIn, focusedIn } from "./focus";
-import { createHeight } from "./height";
 import { FOCUSABLE, actionKey, createKeys, moveFocus } from "./keys";
 import { drop, keyOf } from "./presence";
 import { press } from "./press";
@@ -43,6 +40,7 @@ type Shell = {
   readonly invalidate: () => void;
   readonly render: () => void;
   readonly reflow: () => void;
+  readonly refit: () => void;
   readonly openCard: (el: Element, options?: CardOpen) => void;
   readonly closeCard: () => boolean;
   readonly destroy: () => void;
@@ -63,6 +61,18 @@ const sameView = (a: View, b: View): boolean =>
 
 const actOf = (target: EventTarget | null): HTMLElement | null =>
   target instanceof Element ? target.closest<HTMLElement>("[data-act]") : null;
+
+const tipOf = (target: EventTarget | null): void => {
+  const tipped =
+    target instanceof Element
+      ? (target.closest<HTMLElement>(".k-tipped") ??
+        actOf(target)?.querySelector<HTMLElement>(".k-tipped"))
+      : null;
+
+  if (tipped) {
+    placeTip(tipped);
+  }
+};
 
 const ownerOf = (node: Element | null): string => {
   const act = node?.closest<HTMLElement>("[data-act]")?.dataset.act;
@@ -111,8 +121,6 @@ const createShell = (options: ShellOptions): Shell => {
   let frame = 0;
   let destroyed = false;
   let pendingFocus: (() => void) | null = null;
-  let swap: Snapshot | null = null;
-  const slices: Slice[] = [];
   const byId = new Map<string, Slice>();
 
   const theme = { "data-corner": view.corner, "data-theme": view.theme };
@@ -125,7 +133,7 @@ const createShell = (options: ShellOptions): Shell => {
   const cardExits = h("div", { class: "sh-exits sh-card" });
   const live = h("div", {
     "aria-live": "polite",
-    class: "sh-live",
+    class: "k-sr sh-live",
     role: "status",
   });
   const layer = h(
@@ -218,14 +226,24 @@ const createShell = (options: ShellOptions): Shell => {
 
     const box = options.boxOf(el);
 
-    if (!box || card.dataset.swapping !== undefined) {
+    if (!box) {
       return;
     }
 
     const { above, height } = cardMax(card, box);
+    const left = cardLeft(box, card.offsetWidth);
 
-    card.style.left = `${options.snap(cardLeft(box, card.offsetWidth))}px`;
+    card.style.left = `${options.snap(left)}px`;
     card.style.top = `${options.snap(Math.max(EDGE, cardTop(box, above, height)))}px`;
+
+    const shift = clearOf(
+      card.getBoundingClientRect(),
+      slots.panel.firstElementChild?.getBoundingClientRect() ?? null
+    );
+
+    if (shift !== 0) {
+      card.style.left = `${options.snap(left + shift)}px`;
+    }
   };
 
   const setView = (patch: Partial<View>): void => {
@@ -273,14 +291,18 @@ const createShell = (options: ShellOptions): Shell => {
     return data;
   };
 
+  const unmountCard = (): void => {
+    options.dock(null, null);
+    cardHost.remove();
+  };
+
   const dropCard = (): void => {
     if (view.card === null && slots.card.firstElementChild === null) {
-      options.dock(null, null);
-      cardHost.remove();
+      unmountCard();
     }
   };
 
-  const { region: paintRegion } = createRegions<SlotId>({
+  const paintRegion = createRegions<SlotId>({
     exits: {
       card: { gone: dropCard, into: cardExits },
       panel: { into: exits },
@@ -293,8 +315,7 @@ const createShell = (options: ShellOptions): Shell => {
   const showCard = (el: Element | null): void => {
     if (el === null) {
       if (cardExits.firstElementChild === null) {
-        options.dock(null, null);
-        cardHost.remove();
+        unmountCard();
       }
 
       return;
@@ -327,15 +348,6 @@ const createShell = (options: ShellOptions): Shell => {
     sig: string,
     build: () => readonly (HTMLElement | null)[]
   ): boolean => {
-    if (
-      slot === "card" &&
-      view.card !== null &&
-      slots.card.firstElementChild instanceof HTMLElement &&
-      slots.card.firstElementChild.dataset.swapping !== undefined
-    ) {
-      return false;
-    }
-
     const changed = paintRegion(slot, sig, build);
 
     if (changed && slot === "card") {
@@ -419,7 +431,7 @@ const createShell = (options: ShellOptions): Shell => {
         focusFirst(slots.panel);
       }
 
-      for (const slice of slices) {
+      for (const slice of byId.values()) {
         slice.opened?.(next);
       }
     }
@@ -482,9 +494,7 @@ const createShell = (options: ShellOptions): Shell => {
     copy,
     data: current,
     focusSoon,
-    hide: () => {
-      options.onHide();
-    },
+    hide: options.onHide,
     instance,
     keyed: () => keyed || keys.recent(),
     levelLocked: options.levelLocked,
@@ -505,16 +515,12 @@ const createShell = (options: ShellOptions): Shell => {
     setOpen,
     setView,
     still,
-    swapNext: () => {
-      swap = keys.recent() ? null : snapshotOf(slots.card.firstElementChild);
-    },
     view: () => view,
   };
 
   for (const make of options.slices) {
     const slice = make(ctx);
 
-    slices.push(slice);
     byId.set(slice.id, slice);
   }
 
@@ -539,22 +545,6 @@ const createShell = (options: ShellOptions): Shell => {
       setOpen("none");
     }
   };
-
-  const swapIn = (): void => {
-    const before = swap;
-
-    swap = null;
-
-    playSwap(slots.card.firstElementChild, before, () => {
-      if (view.card !== null && cardHost.classList.contains("sh-docked")) {
-        options.dock(view.card, cardHost);
-      }
-
-      schedule();
-    });
-  };
-
-  const height = createHeight();
 
   const holdFocus = (): (() => void) => {
     const was = focused();
@@ -599,13 +589,12 @@ const createShell = (options: ShellOptions): Shell => {
     byId.get("badge")?.paint?.();
 
     const panel = open === "none" ? undefined : byId.get(open);
-    const changed = panel?.paint?.() ?? region("panel", "", () => []);
 
-    height.resize(
-      slots.panel.firstElementChild,
-      changed !== false,
-      keyed || changed === "instant"
-    );
+    if (panel?.paint === undefined) {
+      region("panel", "", () => []);
+    } else {
+      panel.paint();
+    }
 
     byId.get("card")?.paint?.();
 
@@ -614,7 +603,6 @@ const createShell = (options: ShellOptions): Shell => {
     }
 
     uncover();
-    swapIn();
     force = false;
     keyed = false;
     keys.clear();
@@ -681,11 +669,7 @@ const createShell = (options: ShellOptions): Shell => {
       return;
     }
 
-    const tipped = event.target.closest<HTMLElement>(".k-tipped");
-
-    if (tipped) {
-      placeTip(tipped);
-    }
+    tipOf(event.target);
 
     const node = actOf(event.target);
 
@@ -708,14 +692,7 @@ const createShell = (options: ShellOptions): Shell => {
       return;
     }
 
-    const tipped =
-      event.target instanceof Element
-        ? event.target.closest<HTMLElement>(".k-tipped")
-        : null;
-
-    if (tipped) {
-      placeTip(tipped);
-    }
+    tipOf(event.target);
 
     const node = actOf(event.target);
 
@@ -862,12 +839,11 @@ const createShell = (options: ShellOptions): Shell => {
       clearTimeout(timer);
     }
 
-    for (const slice of slices) {
+    for (const slice of byId.values()) {
       slice.destroy?.();
     }
 
-    options.dock(null, null);
-    cardHost.remove();
+    unmountCard();
     removeEventListener("resize", onResize);
     DOC.removeEventListener(document, "keydown", onDocKey, true);
     DOC.removeEventListener(document, "pointerdown", onDocDown, true);
@@ -895,6 +871,7 @@ const createShell = (options: ShellOptions): Shell => {
     destroy,
     invalidate,
     openCard,
+    refit: onResize,
     reflow,
     render: schedule,
   };

@@ -1,3 +1,4 @@
+import { createChart } from "../chart";
 import { h } from "../dom";
 import {
   BASE,
@@ -16,6 +17,11 @@ import { calm, cancelAll, fades, rise } from "../motion";
 import type { TierId } from "../tiers";
 
 type Count = { readonly tier: TierId; readonly text: string };
+
+type PillEvent =
+  | { readonly name: "set"; readonly count: Count; readonly instant: boolean }
+  | { readonly name: "clear"; readonly instant: boolean }
+  | { readonly name: "gone" };
 
 type Pill = {
   readonly node: HTMLElement;
@@ -58,7 +64,6 @@ const createPill = (): Pill => {
   );
   const node = h("span", { class: "b-anchor" }, hit);
   let shown = "";
-  let leaving = false;
   let changedAt = Number.NEGATIVE_INFINITY;
   let resize: Animation | null = null;
 
@@ -74,64 +79,6 @@ const createPill = (): Pill => {
     for (const child of pill.querySelectorAll("[data-leaving]")) {
       child.remove();
     }
-  };
-
-  const hide = (instant: boolean): void => {
-    shown = "";
-
-    if (node.hidden === true || leaving) {
-      return;
-    }
-
-    if (instant || !fades(pill)) {
-      node.hidden = true;
-
-      return;
-    }
-
-    leaving = true;
-    settle(pill);
-
-    pill
-      .animate(
-        calm()
-          ? [{ opacity: 0 }]
-          : [{ opacity: 0, transform: `scale(${CHIP_SCALE})` }],
-        { duration: FAST, easing: EASE, fill: "forwards" }
-      )
-      .addEventListener("finish", () => {
-        if (leaving) {
-          leaving = false;
-          node.hidden = true;
-          stop();
-          pill.removeAttribute("style");
-        }
-      });
-  };
-
-  const enter = (text: string, instant: boolean): void => {
-    const from = leaving ? Number(getComputedStyle(pill).opacity) : 0;
-
-    leaving = false;
-    stop();
-    pill.removeAttribute("style");
-    size(text);
-    pill.replaceChildren(digitOf(text));
-    node.hidden = false;
-
-    if (instant || !fades(pill)) {
-      return;
-    }
-
-    pill.animate(
-      calm()
-        ? [{ opacity: from }, { opacity: 1 }]
-        : [
-            { opacity: from, transform: `scale(${CHIP_SCALE})` },
-            { opacity: 1, transform: "none" },
-          ],
-      { duration: calm() ? FAST : BASE, easing: EASE }
-    );
   };
 
   const roll = (text: string, up: boolean): void => {
@@ -175,6 +122,16 @@ const createPill = (): Pill => {
     }
   };
 
+  const reset = (text: string | null): void => {
+    stop();
+    pill.removeAttribute("style");
+
+    if (text !== null) {
+      size(text);
+      pill.replaceChildren(digitOf(text));
+    }
+  };
+
   const count = (text: string, instant: boolean): void => {
     const now = performance.now();
     const quick = now - changedAt < QUICK;
@@ -183,10 +140,7 @@ const createPill = (): Pill => {
     changedAt = now;
 
     if (instant || !fades(pill)) {
-      stop();
-      pill.removeAttribute("style");
-      size(text);
-      pill.replaceChildren(digitOf(text));
+      reset(text);
 
       return;
     }
@@ -218,22 +172,113 @@ const createPill = (): Pill => {
     }
   };
 
+  const show = (text: string, instant: boolean, from: number): void => {
+    reset(text);
+    node.hidden = false;
+
+    if (instant || !fades(pill)) {
+      return;
+    }
+
+    pill.animate(
+      calm()
+        ? [{ opacity: from }, { opacity: 1 }]
+        : [
+            { opacity: from, transform: `scale(${CHIP_SCALE})` },
+            { opacity: 1, transform: "none" },
+          ],
+      { duration: calm() ? FAST : BASE, easing: EASE }
+    );
+  };
+
+  const chart = createChart<PillEvent>({
+    children: {
+      hidden: {
+        enter: () => {
+          shown = "";
+          node.hidden = true;
+          reset(null);
+        },
+        on: {
+          set: (event) => {
+            chart.to("shown", event);
+          },
+        },
+      },
+      leaving: {
+        enter: () => {
+          shown = "";
+          settle(pill);
+
+          if (!calm()) {
+            pill.animate([{ transform: `scale(${CHIP_SCALE})` }], {
+              duration: FAST,
+              easing: EASE,
+              fill: "forwards",
+            });
+          }
+
+          pill
+            .animate([{ opacity: 0 }], {
+              duration: FAST,
+              easing: FADE_OUT,
+              fill: "forwards",
+            })
+            .addEventListener("finish", () => {
+              chart.send({ name: "gone" });
+            });
+        },
+        on: {
+          gone: () => {
+            chart.to("hidden");
+          },
+          set: (event) => {
+            chart.to("shown", event);
+          },
+        },
+      },
+      shown: {
+        enter: (event, from) => {
+          if (event?.name !== "set") {
+            return;
+          }
+
+          show(
+            event.count.text,
+            event.instant,
+            from === "leaving" ? Number(getComputedStyle(pill).opacity) : 0
+          );
+
+          shown = event.count.text;
+        },
+        on: {
+          clear: (event) => {
+            chart.to(
+              event.instant || !fades(pill) ? "hidden" : "leaving",
+              event
+            );
+          },
+          set: (event) => {
+            if (event.count.text !== shown) {
+              count(event.count.text, event.instant);
+              shown = event.count.text;
+            }
+          },
+        },
+      },
+    },
+    initial: "hidden",
+  });
+
   const set = (next: Count | null, instant: boolean): void => {
     if (next === null) {
-      hide(instant);
+      chart.send({ instant, name: "clear" });
 
       return;
     }
 
     pill.dataset.tier = next.tier;
-
-    if (node.hidden === true || leaving) {
-      enter(next.text, instant);
-    } else if (next.text !== shown) {
-      count(next.text, instant);
-    }
-
-    shown = next.text;
+    chart.send({ count: next, instant, name: "set" });
   };
 
   return { hit, node, set };

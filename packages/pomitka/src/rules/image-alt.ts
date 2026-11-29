@@ -299,7 +299,7 @@ const imageAlt: Rule = {
     gate: { attrs: ["role"], tags: ["img", "svg", "object", "input"] },
     help: 'screen readers cannot describe an image without text. add alt, or alt="" when it is decoration.',
     id: RULE_ID,
-    label: "image alt",
+    label: "no alt",
     level: "a",
     local: true,
     shadow: true,

@@ -110,7 +110,6 @@ const leave = (
   cancelAll(node);
 
   node.inert = true;
-  LEAVING.set(node, null);
   into.append(node);
 
   const fade = node.animate([{ opacity: from.opacity }, { opacity: 0 }], {

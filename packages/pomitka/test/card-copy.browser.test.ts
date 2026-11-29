@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 
-import { parseColor, toHex } from "../src/core/color";
-import { capitalize } from "../src/core/text";
-import { headlineOf } from "../src/report/describe";
 import { altQuality } from "../src/rules/alt-quality";
 import { altText } from "../src/rules/alt-text";
 import { anchorUnderHeader } from "../src/rules/anchor-under-header";
@@ -145,20 +142,9 @@ import { videoInline } from "../src/rules/video-inline";
 import { viewport } from "../src/rules/viewport";
 import { viewportFont } from "../src/rules/viewport-font";
 import { zoom } from "../src/rules/zoom";
-import type {
-  Finding,
-  Issue,
-  Rule,
-  RuleContext,
-  SheetRow,
-  Target,
-  Tier,
-} from "../src/types";
-import { copyOf } from "../src/ui/card/body";
-import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
-
-type Made = Omit<Finding, "rule" | "tier"> & { readonly tier?: Tier };
+import type { Issue, Rule, RuleContext, Target } from "../src/types";
+import type { Made } from "./copy-kit";
+import { issueOf, shownOf, stopAudit } from "./copy-kit";
 
 type Case = {
   readonly rule: Rule;
@@ -177,8 +163,6 @@ type Case = {
   readonly line: string;
   readonly sheet: readonly string[];
 };
-
-type Shown = Pick<Case, "line" | "sheet" | "title">;
 
 const ICON =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
@@ -596,7 +580,7 @@ const CASES: readonly Case[] = [
     html: '<input id="bill">',
     line: "Typed as “street address” earlier",
     made: {
-      data: { element: "input#bill", was: "Street address" },
+      data: { address: "yes", element: "input#bill", was: "Street address" },
       tier: "review",
     },
     rule: redundantEntry,
@@ -656,7 +640,7 @@ const CASES: readonly Case[] = [
   {
     html: '<p id="a" style="color:#333;background:#7a7a7a;font-size:14px">Terms apply</p>',
     level: "aaa",
-    line: "Text color alone can’t fix this",
+    line: "Text color alone can't fix this",
     rule: contrast,
     sheet: ["− [#333333] #333333 2.94:1", "// make the background lighter"],
     title: "Text contrast 2.94:1, needs 7:1",
@@ -813,7 +797,7 @@ const CASES: readonly Case[] = [
   },
   {
     html: '<div style="color-scheme: light dark"><select id="a" style="color: #333" aria-label="a"><option>one</option></select></div>',
-    line: "Text color is set, background isn’t",
+    line: "Text color is set, background isn't",
     rule: selectColors,
     sheet: ["+ background-color: …;"],
     title: "Options can turn light on light",
@@ -933,11 +917,11 @@ const CASES: readonly Case[] = [
     line: "No label, only its border shows it",
     rule: fieldBoundary,
     sheet: [
-      "− [#e5e7eb] #e5e7eb 1.24:1",
+      "− [#e5e7eb] #e5e7eb 1.23:1",
       "+ [#929497] #929497 3.04:1",
       "// or add a visible label",
     ],
-    title: "Field border contrast 1.24:1, needs 3:1",
+    title: "Field border contrast 1.23:1, needs 3:1",
   },
   {
     at: "body",
@@ -1023,7 +1007,7 @@ const CASES: readonly Case[] = [
   },
   {
     html: '<p lang="xyz">Hello there</p>',
-    line: "Missing from our registry copy",
+    line: "Not in the language registry yet",
     rule: langValid,
     sheet: ['lang="xyz"', "// fine if newly registered"],
     title: 'Unknown lang value "xyz"',
@@ -1369,7 +1353,7 @@ const CASES: readonly Case[] = [
   },
   {
     html: '<button aria-label="close"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h12v12H2z" fill="#000000"/></svg></button>',
-    line: "High contrast can’t recolor a fixed fill",
+    line: "High contrast can't recolor a fixed fill",
     rule: forcedIcon,
     sheet: ['− fill="#000000"', '+ fill="currentColor"'],
     skip: !CSS.supports("forced-color-adjust", "none"),
@@ -1469,7 +1453,7 @@ const CASES: readonly Case[] = [
     html: '<input type="search" placeholder="Search">',
     line: "Gone once people start typing",
     rule: placeholderLabel,
-    sheet: ['+ <label for="id">', "+   Search", "+ </label>"],
+    sheet: ["+ <label>", "+   Search", "+   <input …>", "+ </label>"],
     title: "Placeholder is the only label",
   },
   {
@@ -2221,7 +2205,7 @@ const CASES: readonly Case[] = [
     html: '<button><testutils-element tabindex="0">x</testutils-element></button>',
     line: "Its tabindex makes it a control",
     rule: nested,
-    sheet: ['tabindex="0"', "// or move it next to the button"],
+    sheet: ["tabIndex={0}", "// or move it next to the button"],
     title: "Nested interactive <testutils-element>",
   },
   {
@@ -2355,85 +2339,9 @@ const CASES: readonly Case[] = [
   },
 ];
 
-const SIGNS = { "": "", "+": "+ ", "-": "− " } as const;
-
-const hexOf = (css: string): string => {
-  const parsed = parseColor(css);
-
-  return parsed ? toHex(parsed.rgba) : css;
-};
-
-const rowText = (row: SheetRow): string => {
-  if (row.kind === "note") {
-    return `// ${row.text}`;
-  }
-
-  const swatch = row.swatch === undefined ? "" : `[${hexOf(row.swatch)}] `;
-  const ratio = row.ratio === undefined ? "" : ` ${row.ratio}`;
-
-  return `${SIGNS[row.sign]}${swatch}${row.text}${ratio}`;
-};
-
-const shownOf = (issue: Issue, rule: Rule): Shown => {
-  const copy = copyOf(issue, rule);
-
-  return {
-    line: copy.line,
-    sheet: copy.sheet.map(rowText),
-    title: capitalize(headlineOf(issue, rule)),
-  };
-};
-
-const elementOf = (item: Case): Element | null =>
-  item.at === undefined
-    ? (document.body.firstElementChild ?? document.body)
-    : document.querySelector(item.at);
-
-const madeOf = (item: Case, made: Made): Issue => {
-  const el = elementOf(item);
-
-  if (el === null) {
-    throw new Error(`no ${item.at}`);
-  }
-
-  return {
-    ...made,
-    el,
-    first: 0,
-    key: item.rule.meta.id,
-    rule: item.rule.meta.id,
-    tier: made.tier ?? item.rule.meta.tier ?? "review",
-  };
-};
-
-const foundIn = (engine: Engine, item: Case): Issue | undefined => {
-  const el = item.at === undefined ? null : document.querySelector(item.at);
-
-  return [...engine.issues.values()].find(
-    (issue) =>
-      issue.rule === item.rule.meta.id && (el === null || issue.el === el)
-  );
-};
-
 const VIEWPORT = 'meta[name="viewport"]';
 
-const WAIT = 5000;
-
-const STEP = 50;
-
 const saved: Element[] = [];
-
-let engine: Engine | null = null;
-
-const waitFor = async (check: () => boolean): Promise<void> => {
-  const end = performance.now() + WAIT;
-
-  while (!check() && performance.now() < end) {
-    await new Promise((resolve) => {
-      setTimeout(resolve, STEP);
-    });
-  }
-};
 
 const plant = (item: Case): void => {
   if (item.head !== undefined) {
@@ -2458,28 +2366,6 @@ const plant = (item: Case): void => {
   item.setup?.();
 };
 
-const issueOf = async (item: Case): Promise<Issue | undefined> => {
-  if (item.ready !== undefined) {
-    await waitFor(item.ready);
-  }
-
-  if (item.issue !== undefined) {
-    return item.issue();
-  }
-
-  if (item.made !== undefined) {
-    return madeOf(item, item.made);
-  }
-
-  const audited = await audit(item.level ?? "aa", [item.rule]);
-
-  engine = audited;
-  item.after?.();
-  await waitFor(() => foundIn(audited, item) !== undefined);
-
-  return foundIn(audited, item);
-};
-
 describe("card copy", () => {
   const root = document.documentElement;
   const pageTitle = document.title;
@@ -2488,8 +2374,7 @@ describe("card copy", () => {
   let resized = false;
 
   afterEach(async () => {
-    engine?.stop();
-    engine = null;
+    stopAudit();
     document.title = pageTitle;
     document.body.replaceChildren();
     document.body.removeAttribute("aria-hidden");

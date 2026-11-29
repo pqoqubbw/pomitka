@@ -2,10 +2,12 @@ import { MONO_STACK, SANS_STACK } from "../fonts";
 import { drawGlyph } from "../glyph";
 import { GROUP } from "../groups";
 import type { GroupId } from "../groups";
+import type { Glyph } from "../icon-data";
 import { TILE } from "../kit/tile";
 import type { ChipSpec } from "../overlay";
 import { createStamps } from "../stamps";
 import type { Paint2D, Stamp, Stamps } from "../stamps";
+import { IGNORED } from "../tiers";
 import type { Role } from "../token-data";
 import { colorOf } from "../tokens";
 import type { Theme } from "../tokens";
@@ -15,6 +17,7 @@ type Tile = {
   readonly group: GroupId;
   readonly hollow: boolean;
   readonly key: string | null;
+  readonly ignored?: boolean;
 };
 
 type ChipLayout = {
@@ -98,7 +101,7 @@ const fitText = (text: string, font: string, measure: Measure): string => {
 };
 
 const tileKey = (tile: Tile): string =>
-  `${tile.hollow ? "o" : ""}${tile.group}`;
+  `${tile.ignored === true ? "i" : ""}${tile.hollow ? "o" : ""}${tile.group}`;
 
 const tilesOf = (chips: readonly ChipSpec[]): Tile[] => {
   const tiles: Tile[] = [];
@@ -122,11 +125,15 @@ const build = (
     return null;
   }
 
-  const all = tilesOf(chips);
-  const tiles = all.length > MAX_TILES ? all.slice(0, MAX_TILES) : all;
+  const found = tilesOf(chips);
+  const [only] = found;
+  const ignored = found.length === 1 && only?.hollow === true;
+  const all = ignored ? [{ ...only, hollow: false, ignored: true }] : found;
+  const tiles = all.slice(0, MAX_TILES);
   const more = all.length - tiles.length;
-  const solo = all.length === 1 && all[0]?.hollow !== true;
-  const text = all.length === 0 || solo ? first.text : null;
+  const solo = all.length === 1;
+  const own = all.length === 0 || solo ? first.text : null;
+  const text = ignored ? IGNORED.label : own;
   const font = text !== null && isNumeric(text) ? MONO : SANS;
   const label = text === null ? null : fitText(text, font, measure);
   const textW = label === null ? 0 : measure(font, label) + LABEL_PAD * 2;
@@ -208,6 +215,37 @@ const segment = (
   ctx.roundRect(x, 0, w, CHIP_H, [left, right, right, left]);
 };
 
+type Tone = {
+  readonly fill: Role;
+  readonly ink: Role;
+  readonly icon: Glyph;
+  readonly hollow: boolean;
+};
+
+const toneOf = (tile: Tile): Tone => {
+  const group = GROUP[tile.group];
+
+  if (tile.ignored === true) {
+    return {
+      fill: IGNORED.tile,
+      hollow: false,
+      icon: IGNORED.icon,
+      ink: IGNORED.ink,
+    };
+  }
+
+  if (tile.hollow) {
+    return {
+      fill: "--color-bg-subtle",
+      hollow: true,
+      icon: group.icon,
+      ink: "--color-fg-muted",
+    };
+  }
+
+  return { fill: group.tile, hollow: false, icon: group.icon, ink: group.ink };
+};
+
 const paintTile = (
   ctx: Paint2D,
   tile: Tile,
@@ -217,28 +255,27 @@ const paintTile = (
 ): void => {
   const { forced, theme, wide } = look;
   const color = (role: Role) => colorOf(role, theme, wide);
-  const group = GROUP[tile.group];
   const [first, last] = edges;
-  let ink = forced ? look.paper : color(group.ink);
+  const tone = toneOf(tile);
+  const [back, front] = tone.hollow
+    ? [look.paper, look.ink]
+    : [look.ink, look.paper];
 
-  if (tile.hollow) {
-    const inset = 0.5;
-    const left = first ? CHIP_R - inset : 0;
-    const right = last ? CHIP_R - inset : 0;
+  ctx.fillStyle = forced ? back : color(tone.fill);
+  segment(ctx, x, CHIP_H, first, last);
+  ctx.fill();
 
-    ink = forced ? look.ink : color("--color-fg-muted");
-    ctx.fillStyle = forced ? look.paper : color("--color-bg");
-    segment(ctx, x, CHIP_H, first, last);
-    ctx.fill();
-    ctx.lineWidth = 1;
+  if (tone.hollow) {
+    const line = 1 / (ctx.getTransform().a || 1);
+    const half = line / 2;
+    const left = first ? CHIP_R - half : 0;
+    const right = last ? CHIP_R - half : 0;
 
-    ctx.strokeStyle = forced
-      ? look.ink
-      : color(theme === "dark" ? "--color-border-strong" : "--color-shade-16");
-
+    ctx.lineWidth = line;
+    ctx.strokeStyle = forced ? look.ink : color("--color-border-strong");
     ctx.beginPath();
 
-    ctx.roundRect(x + inset, inset, CHIP_H - 1, CHIP_H - 1, [
+    ctx.roundRect(x + half, half, CHIP_H - line, CHIP_H - line, [
       left,
       right,
       right,
@@ -246,15 +283,18 @@ const paintTile = (
     ]);
 
     ctx.stroke();
-  } else {
-    ctx.fillStyle = forced ? look.ink : color(group.tile);
-    segment(ctx, x, CHIP_H, first, last);
-    ctx.fill();
   }
 
   const inset = (CHIP_H - TILE.glyph) / 2;
 
-  drawGlyph(ctx, group.icon, x + inset, inset, TILE.glyph, ink);
+  drawGlyph(
+    ctx,
+    tone.icon,
+    x + inset,
+    inset,
+    TILE.glyph,
+    forced ? front : color(tone.ink)
+  );
 };
 
 const drawChip = (ctx: Paint2D, layout: ChipLayout, look: Look2D): void => {
@@ -363,7 +403,6 @@ const createChipStamps = (): ChipStamps => {
     return stamps.get(
       {
         dpr: look.dpr,
-        fonts: true,
         space: look.wide ? "display-p3" : "srgb",
         theme: look.theme,
       },
@@ -395,6 +434,7 @@ export {
   CHIP_SLOP_X,
   CHIP_SLOP_Y,
   createChipStamps,
+  isNumeric,
   layoutChip,
   soloOf,
 };

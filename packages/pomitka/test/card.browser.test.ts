@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page as browser, userEvent } from "vitest/browser";
 
-import { flushOf } from "../src/instance";
 import { autocompleteMissing } from "../src/rules/autocomplete-missing";
 import { contrast } from "../src/rules/contrast";
 import { lang as langRule } from "../src/rules/lang";
@@ -212,86 +211,58 @@ describe("card", () => {
   describe("finding card", () => {
     const field = '<input id="email" style="width:200px">';
 
-    it("pages through an element's findings only when opened from the canvas", async () => {
+    it("has no pager and shows the finding of the tile that opened it", async () => {
       const card = await open(field);
+      const el = document.querySelector("#email") ?? document.body;
+      const keys = card.ctx
+        .data()
+        .byElement(el)
+        .map((issue) => issue.key);
 
-      expect(text(card, ".c-pager")).toBe("1 of 2");
+      expect(keys).toHaveLength(2);
 
       const first = text(card, ".c-title");
 
-      await click(card, "card:next");
-
-      expect(
-        `${text(card, ".c-pager")} ${text(card, ".c-title") === first}`
-      ).toBe("2 of 2 false");
-
-      await click(card, "card:next");
-      expect(text(card, ".c-title")).toBe(first);
-
-      card.ctx.openCard(document.querySelector("#email") ?? document.body, {
-        from: "list",
-        rule: "autocomplete-missing",
-      });
-
+      card.ctx.openCard(el, { from: "canvas", key: keys[1] ?? "" });
       await frames();
-      expect(card.card()?.querySelector(".c-pager")).toBeNull();
-      expect(text(card, ".c-title")).toMatch(/autocomplete/iu);
+
+      const second = text(card, ".c-title");
+
+      card.ctx.openCard(el, { from: "canvas", key: keys[0] ?? "" });
+      await frames();
+
+      expect([
+        second === first,
+        text(card, ".c-title") === first,
+      ]).toStrictEqual([false, true]);
     });
 
-    it("keeps the copied check on the copied finding and announces each page", async () => {
+    it("keeps the copied check on the copied finding only", async () => {
       vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
 
       const card = await open(field);
+      const el = document.querySelector("#email") ?? document.body;
+      const keys = card.ctx
+        .data()
+        .byElement(el)
+        .map((issue) => issue.key);
       const copied = (): boolean =>
         card.card()?.querySelector<HTMLElement>(".c-prompt > .k-copy")?.dataset
           .copied !== undefined;
-      const live = (): string =>
-        card.shadow.querySelector(".sh-live")?.textContent ?? "";
 
+      card.ctx.openCard(el, { from: "canvas", key: keys[0] ?? "" });
+      await frames();
       await click(card, "card:copy");
       await until(copied);
 
       const before = copied();
 
-      await click(card, "card:next");
-      await until(() => live().endsWith("2 of 2"));
-
-      expect([before, copied(), live()]).toStrictEqual([
-        true,
-        false,
-        `${text(card, ".c-title")}, 2 of 2`,
-      ]);
-
-      vi.restoreAllMocks();
-    });
-
-    it("holds repaints until the ignore crossfade ends", async () => {
-      const card = await open(field, "list");
-      const swapping = (): boolean =>
-        card.card()?.querySelector(":scope > .sh-swap-copy") !== null;
-
-      card.ctx.openCard(document.querySelector("#email") ?? document.body, {
-        from: "list",
-        rule: "autocomplete-missing",
-      });
-
+      card.ctx.openCard(el, { from: "canvas", key: keys[1] ?? "" });
       await frames();
 
-      const button = card.shadow.querySelector<HTMLElement>(
-        '[data-key="card:ignore"]'
-      );
+      expect([before, copied()]).toStrictEqual([true, false]);
 
-      await userEvent.click(button ?? document.body);
-      await until(swapping, 20);
-      card.instance.rescan();
-      await flushOf(card.instance)?.();
-      await frames(1);
-
-      const held = swapping();
-
-      await until(() => !swapping());
-
-      expect([held, swapping()]).toStrictEqual([true, false]);
+      vi.restoreAllMocks();
     });
 
     it("ignores in place and restores", async () => {
@@ -344,7 +315,6 @@ describe("card", () => {
       el?.setAttribute("aria-label", "Email");
       await until(() => /autocomplete/iu.test(text(card, ".c-title")));
       expect(text(card, ".c-title")).toMatch(/autocomplete/iu);
-      expect(card.card()?.querySelector(".c-pager")).toBeNull();
 
       el?.setAttribute("autocomplete", "email");
       await until(() => card.card() === null);

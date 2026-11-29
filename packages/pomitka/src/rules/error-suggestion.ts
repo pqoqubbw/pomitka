@@ -180,17 +180,15 @@ const headline = (): string => "error doesn't say what to enter";
 
 const card = (issue: Issue): CardCopy => {
   const expected = expectedOf(issue);
+  const name = CONSTRAINT.exec(String(issue.data?.constraint))?.groups?.name;
+  const said = expected === PATTERN ? "Name the format" : `Enter ${expected}`;
+  const example = expected === PATTERN || name === "type";
 
   return {
     line: `Field expects ${expected}`,
     sheet: [
       code("-", clip(String(issue.data?.message))),
-      code(
-        "+",
-        expected === PATTERN
-          ? "Name the format, for example …"
-          : `Enter ${expected}, for example …`
-      ),
+      code("+", example ? `${said}, for example …` : said),
       note("fine if a hint nearby shows it"),
     ],
   };

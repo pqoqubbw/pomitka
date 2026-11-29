@@ -218,7 +218,7 @@ const card = (issue: Issue): CardCopy => {
   if (typeof issue.data?.tabindex === "string") {
     return {
       line: "Its tabindex makes it a control",
-      sheet: [code("", `tabindex="${issue.data.tabindex}"`), note(hint)],
+      sheet: [code("", `tabIndex={${issue.data.tabindex}}`), note(hint)],
     };
   }
 

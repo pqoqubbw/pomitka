@@ -204,7 +204,7 @@ const hiddenFocus: Rule = {
   headline,
   meta: {
     ask: "Hidden?",
-    family: "aria",
+    family: "focus",
     gate: {
       attrs: ["tabindex", "contenteditable", "controls"],
       tags: [

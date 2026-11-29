@@ -200,38 +200,21 @@ describe("settings", () => {
     expect(hidden()).toBe(1);
   });
 
-  it("clips the page switch while the height moves and ends on the layout height", async () => {
+  it("switches pages without animating the panel height", async () => {
     const { shadow } = await open();
     const panel = panelOf(shadow);
 
     await tap(shadow, "settings:improve");
 
-    const motion = panel
+    const sizing = panel
       ?.getAnimations()
-      .find((item) =>
+      .some((item) =>
         item.effect instanceof KeyframeEffect
           ? item.effect.getKeyframes().some((frame) => "height" in frame)
           : false
       );
-    const during = panel ? getComputedStyle(panel).overflow : "";
-    const last =
-      motion?.effect instanceof KeyframeEffect
-        ? motion.effect.getKeyframes().at(-1)?.height
-        : undefined;
 
-    await settled(shadow);
-
-    expect([
-      motion?.playState !== undefined,
-      during,
-      panel ? getComputedStyle(panel).overflow : "",
-      last,
-    ]).toStrictEqual([
-      true,
-      "clip",
-      "visible",
-      panel ? getComputedStyle(panel).height : "",
-    ]);
+    expect(sizing).toBeFalsy();
   });
 
   it("opens the header tips below when the badge sits in a top corner", async () => {

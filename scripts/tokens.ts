@@ -14,7 +14,6 @@ const OUT = path.join(UI, "token-data.ts");
 const USE =
   /--(?:color|text|leading|tracking|font-weight|measure)-[a-z0-9-]+/gu;
 const SAME_IN_DARK: ReadonlySet<string> = new Set<string>([
-  "--color-shade-2",
   "--color-shade-4",
   "--color-shade-6",
   "--color-shade-8",
@@ -24,6 +23,7 @@ const SAME_IN_DARK: ReadonlySet<string> = new Set<string>([
   "--color-shade-24",
 ]);
 const COLOR_PREFIX = "--color-";
+const DARK_PREFIX = "--color-dark-";
 const JND = 0.02;
 const EPSILON = 0.0001;
 
@@ -277,7 +277,7 @@ const colorOf = (raw: string): Value => {
 };
 
 const darkOf = (tokens: ReadonlyMap<string, string>, name: string): Value => {
-  const dark = name.replace("--color-", "--color-dark-");
+  const dark = name.replace(COLOR_PREFIX, DARK_PREFIX);
 
   if (tokens.has(dark)) {
     return colorOf(follow(tokens, dark));
@@ -303,15 +303,15 @@ const render = (css: string, files: readonly string[]): string => {
       throw new Error(`${name} is not in design/tokens.css`);
     }
 
-    if (!name.startsWith("--color-")) {
+    if (!name.startsWith(COLOR_PREFIX)) {
       rest.push(`${name}:${follow(tokens, name)};`);
       continue;
     }
 
-    const inverse = name.startsWith("--color-dark-");
+    const inverse = name.startsWith(DARK_PREFIX);
     const light = colorOf(follow(tokens, name));
     const night = inverse
-      ? colorOf(follow(tokens, name.replace("--color-dark-", "--color-")))
+      ? colorOf(follow(tokens, name.replace(DARK_PREFIX, COLOR_PREFIX)))
       : darkOf(tokens, name);
 
     colors.push(
@@ -325,7 +325,7 @@ const render = (css: string, files: readonly string[]): string => {
     );
   }
 
-  const roles = used.filter((name) => name.startsWith("--color-"));
+  const roles = used.filter((name) => name.startsWith(COLOR_PREFIX));
 
   return [
     `type Role =${roles.length === 0 ? " never" : roles.map((name) => `\n  | "${name}"`).join("")};`,

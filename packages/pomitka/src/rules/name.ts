@@ -33,6 +33,10 @@ const LABELLED_ROLES: ReadonlySet<string> = new Set([
   "listbox",
 ]);
 
+const LABELABLE: ReadonlySet<string> = new Set(["input", "select", "textarea"]);
+
+const SPOKEN: ReadonlyMap<string, string> = new Map([["summary", "button"]]);
+
 const STATUS_ROLES: ReadonlySet<string> = new Set(["meter", "progressbar"]);
 
 const OPTIONAL_ROLES: ReadonlySet<string> = new Set([
@@ -357,9 +361,19 @@ const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
   [STATUS_REASON, "Often described by nearby text"],
 ]);
 
+const spokenOf = (issue: Issue): string => {
+  const role = String(issue.data?.role);
+
+  return SPOKEN.get(role) ?? role;
+};
+
+const takesLabel = (issue: Issue): boolean =>
+  LABELLED_ROLES.has(String(issue.data?.role)) &&
+  LABELABLE.has(issue.el.localName);
+
 const reviewLine = (issue: Issue): string =>
   REVIEW_LINES.get(issue.reason ?? "") ??
-  `Read as just “${String(issue.data?.role)}”, often fine`;
+  `Read as just “${spokenOf(issue)}”, often fine`;
 
 const certainLine = (issue: Issue): string => {
   const role = String(issue.data?.role);
@@ -378,11 +392,11 @@ const certainLine = (issue: Issue): string => {
       : leads;
   }
 
-  if (LABELLED_ROLES.has(role) && issue.el.id === "") {
+  if (takesLabel(issue) && issue.el.id === "") {
     return "Give it an id, then point a label at it";
   }
 
-  return `Read as just “${role}”`;
+  return `Read as just “${spokenOf(issue)}”`;
 };
 
 const value = (): string => "no name";
@@ -390,10 +404,17 @@ const value = (): string => "no name";
 const fix = (issue: Issue): Fix => {
   const role = String(issue.data?.role);
 
-  if (LABELLED_ROLES.has(role)) {
+  if (takesLabel(issue)) {
     return {
       code: `<label for="${issue.el.id || "id"}">…</label>`,
       text: "add a visible label that points at the field",
+    };
+  }
+
+  if (LABELLED_ROLES.has(role)) {
+    return {
+      code: 'aria-labelledby="…"',
+      text: "point aria-labelledby at the id of its visible label",
     };
   }
 
@@ -462,7 +483,7 @@ const name: Rule = {
     gate: { attrs: ["role"], tags: NAME_TAGS },
     help: "screen readers announce an unnamed control as just its role. add a label, visible text or aria-label.",
     id: RULE_ID,
-    label: "name",
+    label: "no name",
     level: "a",
     shadow: true,
     source: "WCAG 2.2",

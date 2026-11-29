@@ -19,10 +19,7 @@ ${anchorCss(".sh-anchor")}
 .ui.sh-docked{position:absolute;inset:auto;left:0;top:0;width:max-content;height:auto;z-index:1}
 .ui.sh-docked .sh-card>*{position:relative}
 .ui.sh-docked[data-above="true"] .sh-card>*{translate:0 -100%;transform-origin:bottom left}
-.ui .sh-swap-copy{position:absolute;left:0;top:0;margin:0;translate:none;max-height:none;pointer-events:none}
-.ui .sh-swap-veil{position:absolute;left:0;right:0;bottom:0;background:inherit;pointer-events:none}
 .sh-exits{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none}
-.sh-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (forced-colors:active){.ui :focus-visible{outline-color:Highlight}}
 `;
 

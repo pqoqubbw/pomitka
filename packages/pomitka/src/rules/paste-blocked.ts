@@ -42,6 +42,13 @@ const OTP_REASON = "paste was blocked in a one-time code field";
 const SPLIT_REASON =
   "the pasted code filled only one box of a split code field";
 
+const HEDGE = "fine if it isn't for signing in";
+
+const HEDGES: Readonly<Record<string, string>> = {
+  [PASSKEY_REASON]: "fine if a passkey also signs in",
+  [SIGN_UP]: "fine if it sets a new password",
+};
+
 const tokensOf = (el: Element): string[] =>
   (attrOf(el, "autocomplete") ?? "")
     .trim()
@@ -271,7 +278,12 @@ const card = (issue: Issue): CardCopy =>
       }
     : {
         line: "A real paste left it unchanged",
-        sheet: [note("remove the handler blocking it")],
+        sheet: [
+          note("remove the handler blocking it"),
+          ...(issue.tier === "review"
+            ? [note(HEDGES[issue.reason ?? ""] ?? HEDGE)]
+            : []),
+        ],
       };
 
 const value = (issue: Issue): string =>

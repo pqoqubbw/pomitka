@@ -54,7 +54,6 @@ type Ctx = {
   readonly openCard: (el: Element, options?: CardOpen) => void;
   readonly closeCard: () => boolean;
   readonly retarget: (key: string) => void;
-  readonly swapNext: () => void;
   readonly focusSoon: (key: string) => void;
   readonly copy: (text: string, id: string) => void;
   readonly copied: (id: string) => boolean;
@@ -64,14 +63,12 @@ type Ctx = {
   readonly hide: () => void;
 };
 
-type Painted = boolean | "instant";
-
 type Action = (node: HTMLElement, event: Event) => void;
 
 type Slice = {
   readonly id: SliceId;
   readonly actions?: Readonly<Record<string, Action>>;
-  readonly paint?: () => Painted;
+  readonly paint?: () => void;
   readonly key?: (event: KeyboardEvent, node: HTMLElement) => boolean;
   readonly menu?: (event: MouseEvent, node: HTMLElement) => boolean;
   readonly hover?: (node: HTMLElement | null) => void;
@@ -88,7 +85,6 @@ export type {
   Corner,
   Ctx,
   PanelId,
-  Painted,
   Slice,
   SliceFactory,
   SlotId,

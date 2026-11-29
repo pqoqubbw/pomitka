@@ -3,6 +3,8 @@ import {
   TRANSPARENT,
   contrastRatio,
   parseColor,
+  ratioDigits,
+  ratioText,
   toCss,
   toHex,
   blend,
@@ -55,8 +57,6 @@ const WRAPPER_SLACK_X = 80;
 const WRAPPER_SLACK_Y = 24;
 
 const LABEL_MIN = 2;
-
-const RATIO_DIGITS = 2;
 
 const TEXT_TYPES: ReadonlySet<string> = new Set([
   "text",
@@ -455,7 +455,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
       edge: toCss(look.best?.color ?? look.parent),
       name: accessibleName(el).name,
       others: count,
-      ratio: (look.best?.ratio ?? 1).toFixed(RATIO_DIGITS),
+      ratio: ratioDigits(look.best?.ratio ?? 1),
       where: describe(el),
     },
     node: el,
@@ -478,14 +478,14 @@ const cueWord = (issue: Issue): string =>
   CUE_WORDS[String(issue.data?.cue)] ?? "edge";
 
 const headline = (issue: Issue): string => {
-  const base = `field ${cueWord(issue)} contrast ${issue.data?.ratio}:1, needs 3:1`;
+  const base = `field ${cueWord(issue)} contrast ${ratioText(Number(issue.data?.ratio))}, needs 3:1`;
 
   return Number(issue.data?.others) > 0
     ? `${base}, ${issue.data?.others} more like it`
     : base;
 };
 
-const value = (issue: Issue): string => `${issue.data?.ratio}:1`;
+const value = (issue: Issue): string => ratioText(Number(issue.data?.ratio));
 
 const fix = (): Fix => ({
   text: "give the field a border or fill of at least 3:1 against the background, or add a visible label",
@@ -495,7 +495,10 @@ const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
   pairs: [
     ["field", String(issue.data?.where)],
-    ["strongest edge", `${issue.data?.cue} at ${issue.data?.ratio}:1`],
+    [
+      "strongest edge",
+      `${issue.data?.cue} at ${ratioText(Number(issue.data?.ratio))}`,
+    ],
     ["needs", "3:1"],
     ["same style", `${issue.data?.others} more fields`],
   ],
@@ -516,7 +519,7 @@ const card = (issue: Issue): CardCopy => {
   if (!none && hex !== "") {
     sheet.push({
       kind: "code",
-      ratio: `${issue.data?.ratio}:1`,
+      ratio: ratioText(Number(issue.data?.ratio)),
       sign: "-",
       swatch: hex,
       text: hex,
@@ -526,7 +529,7 @@ const card = (issue: Issue): CardCopy => {
   if (better !== null) {
     sheet.push({
       kind: "code",
-      ratio: `${better.ratio.toFixed(RATIO_DIGITS)}:1`,
+      ratio: ratioText(better.ratio),
       sign: "+",
       swatch: better.hex,
       text: none ? `border: 1px solid ${better.hex};` : better.hex,

@@ -3,25 +3,31 @@ import type { Findings } from "../findings";
 import { svgOf } from "../glyph";
 import { ICON_MARK } from "../icon-data";
 import { countText } from "../kit/count";
-import { BADGE, SLOT } from "../metrics";
+import { BADGE } from "../metrics";
 import { moving } from "../motion";
-import { CORNERS, neighbour } from "../shell/corner";
+import { neighbour } from "../shell/corner";
 import { PANEL_ID } from "../shell/panel-id";
 import type { PanelId, Slice, SliceFactory } from "../shell/types";
 import { TIER, TIERS } from "../tiers";
 import type { TierId } from "../tiers";
-import { SLOT_LINE, SLOT_RADIUS } from "./css";
 import { createDrag } from "./drag";
 import { createPill } from "./pill";
 
-const DASHES = 16;
-const DASH = 3;
 const ARROWS: ReadonlySet<string> = new Set([
   "ArrowDown",
   "ArrowLeft",
   "ArrowRight",
   "ArrowUp",
 ]);
+
+const MARK = ICON_MARK.parts[0]?.[2] ?? "";
+
+const notchOf = (mark: string): string => {
+  const corner = mark.slice(mark.indexOf(" ") + 1, mark.indexOf("A"));
+  const inner = mark.slice(mark.indexOf("L") + 1, mark.indexOf("L0 "));
+
+  return `M${inner}L0 ${corner}A${corner} ${corner} 0 0 1 ${corner} 0Z`;
+};
 
 const markOf = (): SVGSVGElement => {
   const svg = svgOf("svg", {
@@ -32,34 +38,9 @@ const markOf = (): SVGSVGElement => {
     width: String(BADGE),
   });
 
-  svg.append(svgOf("path", { d: ICON_MARK.parts[0]?.[2] ?? "" }));
-
-  return svg;
-};
-
-const dashOf = (): SVGSVGElement => {
-  const inset = SLOT_LINE / 2;
-  const side = SLOT - SLOT_LINE;
-  const radius = SLOT_RADIUS - inset;
-  const straight = side - radius * 2;
-  const gap = (straight * 4 + Math.PI * radius * 2) / DASHES - DASH;
-  const svg = svgOf("svg", {
-    class: "b-dash",
-    height: String(SLOT),
-    viewBox: `0 0 ${SLOT} ${SLOT}`,
-    width: String(SLOT),
-  });
-
   svg.append(
-    svgOf("rect", {
-      height: String(side),
-      rx: String(radius),
-      "stroke-dasharray": `${DASH} ${gap.toFixed(3)}`,
-      "stroke-dashoffset": String(-straight / 2),
-      width: String(side),
-      x: String(inset),
-      y: String(inset),
-    })
+    svgOf("path", { class: "b-notch", d: notchOf(MARK) }),
+    svgOf("path", { d: MARK })
   );
 
   return svg;
@@ -106,24 +87,11 @@ const badgeSlice: SliceFactory = (ctx): Slice => {
     markOf()
   );
   const badge = h("div", { class: "b-badge" }, logo, pill.node);
-  const slots = CORNERS.map((corner) =>
-    h("div", { class: "b-slot", "data-corner": corner }, dashOf())
-  );
-  const root = h(
-    "div",
-    { class: "b-root", "data-slice": "badge" },
-    h("div", { "aria-hidden": "true", class: "b-slots" }, ...slots),
-    badge
-  );
+  const root = h("div", { class: "b-root", "data-slice": "badge" }, badge);
 
   let shown: TierId | null = null;
 
   const drag = createDrag({
-    aim: (corner) => {
-      for (const slot of slots) {
-        slot.toggleAttribute("data-lit", slot.dataset.corner === corner);
-      }
-    },
     corner: () => ctx.view().corner,
     drop: (corner) => {
       delete root.dataset.lifted;
@@ -247,8 +215,6 @@ const badgeSlice: SliceFactory = (ctx): Slice => {
 
       expose(pill.hit, "list");
       expose(logo, "settings");
-
-      return false;
     },
   };
 };

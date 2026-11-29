@@ -26,7 +26,7 @@ import {
   ringColor,
 } from "./chips/ring";
 import type { Tone } from "./chips/ring";
-import { cardLeft, cardMax, cardTop } from "./dock";
+import { cardLeft, cardMax, cardTop, clearOf } from "./dock";
 import { sealed } from "./dom";
 import type { GroupId } from "./groups";
 import { EASE, FAST } from "./metrics";
@@ -273,10 +273,6 @@ const WIDTH_CAP = 2048;
 const LOOSE_PROBE = 8;
 const PROBE_SAMPLES = 8;
 const PROBE_SCOPES = 32;
-
-const HAS_TIMELINE =
-  typeof (globalThis as { ScrollTimeline?: unknown }).ScrollTimeline ===
-  "function";
 
 const required = <T>(value: T | null | undefined): T => {
   if (value === null || value === undefined) {
@@ -690,7 +686,7 @@ const applyKeyframes = (layer: Layer, max: Extent) => {
 };
 
 const documentHeight = () => {
-  const { body } = document;
+  const body = DOC.body(document);
   const margin = leadingNumber(getComputedStyle(body).marginBottom) || 0;
 
   return Math.max(
@@ -719,12 +715,12 @@ const isPageKind = (kind: Kind) => kind === "page" || kind === "raised";
 const isTimelineCtor = (value: unknown): value is TimelineCtor =>
   typeof value === "function";
 
-const timelineCtor = (): TimelineCtor | null => {
+const TIMELINE: TimelineCtor | null = (() => {
   const value: unknown = (globalThis as { ScrollTimeline?: unknown })
     .ScrollTimeline;
 
   return isTimelineCtor(value) ? value : null;
-};
+})();
 
 const isOwnNode = (node: Node) =>
   node instanceof Element && tagOf(node).startsWith("pomitka");
@@ -1141,12 +1137,15 @@ const scopesOf = (record: MutationRecord): (Node | null)[] => {
 
 const UNTRACKED_STOP = (): void => undefined;
 
+const UNBLOCKED = (): DOMRect | null => null;
+
 const UNTRACKED = (): (() => void) => UNTRACKED_STOP;
 
 const createOverlay = (
   shadow: ShadowRoot,
   snap: (value: number) => number = (value) => value,
-  track: (root: ShadowRoot) => () => void = UNTRACKED
+  track: (root: ShadowRoot) => () => void = UNTRACKED,
+  blocked: () => DOMRect | null = UNBLOCKED
 ): Overlay => {
   const scroller =
     DOC.scrollingElement(document) ?? DOC.documentElement(document);
@@ -1311,7 +1310,7 @@ const createOverlay = (
   };
 
   const scrollWith = (source: Element, layer: Layer) => {
-    const Timeline = timelineCtor();
+    const Timeline = TIMELINE;
 
     if (!Timeline) {
       return;
@@ -1940,7 +1939,7 @@ const createOverlay = (
 
     applyKeyframes(layer, place.max);
 
-    if (!HAS_TIMELINE) {
+    if (TIMELINE === null) {
       const shift = `translate(${-place.scroll.x}px, ${-place.scroll.y}px)`;
 
       layer.content.style.transform = shift;
@@ -1966,7 +1965,7 @@ const createOverlay = (
     const root = div(unclipped(layer.clip.style.cssText));
     const y = div("position:absolute;left:0;top:0;");
     const x = div("position:absolute;left:0;top:0;");
-    const Timeline = timelineCtor();
+    const Timeline = TIMELINE;
 
     y.append(x);
     root.append(y);
@@ -2248,7 +2247,7 @@ const createOverlay = (
 
     for (const [ring, layout] of loose) {
       const solo = soloOf(layout);
-      const box = solo && placeChip(s, ring, solo.w, null, crossing);
+      const box = solo && placeChip(s, ring, solo.w, taken, crossing);
 
       if (box) {
         paintChip(s, ring, required(solo), box, state);
@@ -2448,11 +2447,9 @@ const createOverlay = (
       top: r.top - over,
     };
 
-    if (node.querySelector("[data-swapping]") === null) {
-      docked.above = cardMax(node, edges, docked.above).above;
-    }
+    docked.above = cardMax(node, edges, docked.above).above;
 
-    const above = docked.above === true;
+    const { above } = docked;
 
     node.dataset.above = String(above);
 
@@ -2465,8 +2462,9 @@ const createOverlay = (
     node.style.transform = `translate(${x}px, ${y}px)`;
 
     const at = node.getBoundingClientRect();
+    const shift = clearOf(at, blocked());
 
-    node.style.transform = `translate(${x + snap(at.left) - at.left}px, ${y + snap(at.top) - at.top}px)`;
+    node.style.transform = `translate(${x + snap(at.left + shift) - at.left}px, ${y + snap(at.top) - at.top}px)`;
   };
 
   const dock = (el: Element | null, node: HTMLElement | null) => {
@@ -2555,7 +2553,7 @@ const createOverlay = (
       }
     }
 
-    if (layer.kind === "scroller" && !HAS_TIMELINE && !scrollTimer) {
+    if (layer.kind === "scroller" && TIMELINE === null && !scrollTimer) {
       layer.clip.style.visibility = "";
     }
   };
@@ -2949,7 +2947,7 @@ const createOverlay = (
         restale(layer);
       }
 
-      if (!HAS_TIMELINE && layer.kind === "scroller") {
+      if (TIMELINE === null && layer.kind === "scroller") {
         layer.dirty = true;
       }
     }
@@ -3014,7 +3012,7 @@ const createOverlay = (
       extents.observe(layer.source);
     }
 
-    if (!HAS_TIMELINE) {
+    if (TIMELINE === null) {
       layer.clip.style.visibility = "hidden";
 
       return;
@@ -3251,10 +3249,6 @@ const createOverlay = (
 
     for (const layer of layers.values()) {
       dropLayer(layer);
-    }
-
-    for (const host of hosts.values()) {
-      host.el.remove();
     }
 
     entries.clear();

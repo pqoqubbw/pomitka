@@ -8,10 +8,9 @@ const TIER_RANK: Record<Issue["tier"], number> = {
   review: 1,
 };
 
-const tierRank = (issue: Issue): number =>
-  isFine(issue) ? 3 : TIER_RANK[issue.tier];
-
-const byTier = (a: Issue, b: Issue): number => tierRank(a) - tierRank(b);
+const byTier = (a: Issue, b: Issue): number =>
+  Number(isFine(a)) - Number(isFine(b)) ||
+  TIER_RANK[a.tier] - TIER_RANK[b.tier];
 
 const UPPER = new Map([
   ["aria", "ARIA"],

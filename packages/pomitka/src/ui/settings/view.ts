@@ -1,6 +1,6 @@
 import type { Target } from "../../types";
 import { h } from "../dom";
-import { glyphOf } from "../glyph";
+import { glyphOf, svgOf } from "../glyph";
 import { GROUP, IMPROVE_GROUPS, WCAG_GROUPS } from "../groups";
 import type { GroupId } from "../groups";
 import {
@@ -13,7 +13,6 @@ import {
   ICON_RINGS,
   ICON_STEPPER,
   ICON_THEME_DARK,
-  ICON_THEME_LIGHT,
   ICON_TICK,
 } from "../icon-data";
 import type { Glyph } from "../icon-data";
@@ -62,6 +61,25 @@ const levelName = (level: Target): string => level.toUpperCase();
 const iconOf = (glyph: Glyph): SVGSVGElement =>
   glyphOf(glyph, ICON, "glyph s-icon");
 
+const themeGlyph = (): SVGSVGElement => {
+  const svg = glyphOf(ICON_THEME_DARK, ICON);
+  const path = svg.querySelector("path");
+  const d = path?.getAttribute("d") ?? "";
+  const at = d.indexOf("M", 1);
+
+  path?.setAttribute("d", d.slice(0, at));
+
+  svg.append(
+    svgOf("path", {
+      class: "s-arc",
+      d: d.slice(at),
+      "stroke-width": path?.getAttribute("stroke-width") ?? "",
+    })
+  );
+
+  return svg;
+};
+
 const themeButton = (theme: Theme): HTMLElement => {
   const label = `Switch to ${theme === "light" ? "dark" : "light"} theme`;
 
@@ -72,9 +90,10 @@ const themeButton = (theme: Theme): HTMLElement => {
       class: "s-theme k-tipped",
       "data-act": "settings:theme",
       "data-key": "settings:theme",
+      "data-theme": theme,
       type: "button",
     },
-    glyphOf(theme === "light" ? ICON_THEME_LIGHT : ICON_THEME_DARK, ICON),
+    themeGlyph(),
     tipOf(label)
   );
 };
@@ -138,7 +157,10 @@ const ringsRow = (on: boolean): HTMLElement =>
     h("span", { "aria-hidden": "true", class: "s-box" }, tickOf())
   );
 
-const countIn = (groups: readonly GroupId[], off: ReadonlySet<GroupId>) => {
+const countIn = (
+  groups: readonly GroupId[],
+  off: ReadonlySet<GroupId>
+): string => {
   const on = groups.filter((group) => !off.has(group)).length;
 
   return on === 0 ? "None" : `${on} of ${groups.length}`;
@@ -265,7 +287,7 @@ const settingsView = (model: Model): HTMLElement =>
       "aria-label": "Pomitka settings",
       class: "k-surface k-panel sh-anchor s-panel",
       "data-key": "settings:root",
-      "data-scope": "",
+      "data-scope": true,
       "data-slice": "settings",
       id: PANEL_ID.settings,
       role: "dialog",

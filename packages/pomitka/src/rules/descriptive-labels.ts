@@ -1,7 +1,7 @@
 import { roleOf } from "../core/aria";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
-import { closestOf } from "../core/el";
+import { attrOf, closestOf } from "../core/el";
 import { levelOf } from "../core/heading";
 import { note, replaced } from "../core/sheet";
 import type {
@@ -115,7 +115,14 @@ const finding = (
   text: string,
   raw: string
 ): Finding => ({
-  data: { kind, raw: shown(raw), tag: el.localName, text, where: describe(el) },
+  data: {
+    for: attrOf(el, "for") ?? "",
+    kind,
+    raw: shown(raw),
+    tag: el.localName,
+    text,
+    where: describe(el),
+  },
   node: el,
   reason:
     kind === "repeat"
@@ -214,9 +221,11 @@ const headline = (issue: Issue): string => {
 const card = (issue: Issue): CardCopy => {
   const kind = issue.data?.kind;
   const tag = String(issue.data?.tag ?? (kind === "label" ? "label" : "h2"));
+  const target = String(issue.data?.for ?? "");
+  const open = target === "" ? `<${tag}>` : `<${tag} for="${target}">`;
   const sheet: SheetRow[] = replaced(
-    `<${tag}>${rawOf(issue)}</${tag}>`,
-    `<${tag}>…</${tag}>`
+    `${open}${rawOf(issue)}</${tag}>`,
+    `${open}…</${tag}>`
   );
 
   if (kind === "repeat") {
@@ -228,14 +237,10 @@ const card = (issue: Issue): CardCopy => {
 
   return {
     line: "Reads like template text",
-    sheet: [
-      ...sheet,
-      note(
-        kind === "label"
-          ? "name what the field asks for"
-          : "name what the section covers"
-      ),
-    ],
+    sheet:
+      kind === "label"
+        ? sheet
+        : [...sheet, note("name what the section covers")],
   };
 };
 

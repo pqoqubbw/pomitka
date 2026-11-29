@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./app";
+import { BadgeLab } from "./badge-lab";
 import { Fresh } from "./fresh";
 
 import "./demo.css";
@@ -18,8 +19,14 @@ const root = document.querySelector("#root");
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      {PARAMS.has("new") ? <Fresh /> : <App />}
-      {PARAMS.has("off") ? null : OVERLAY}
+      {PARAMS.has("badge") ? (
+        <BadgeLab />
+      ) : (
+        <>
+          {PARAMS.has("new") ? <Fresh /> : <App />}
+          {PARAMS.has("off") ? null : OVERLAY}
+        </>
+      )}
     </StrictMode>
   );
 }

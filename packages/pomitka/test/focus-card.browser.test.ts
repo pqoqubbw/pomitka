@@ -30,7 +30,7 @@ describe("card keyboard", () => {
     document.body.innerHTML = "";
   });
 
-  it("steps with arrows, ignores and restores from the keyboard, and closes on Escape", async () => {
+  it("ignores and restores from the keyboard, and closes on Escape", async () => {
     const card = await mountCard('<input id="email" style="width:200px">', [
       name,
       autocompleteMissing,
@@ -43,17 +43,9 @@ describe("card keyboard", () => {
       throw new Error("no field");
     }
 
-    card.ctx.openCard(el, { focus: true });
+    card.ctx.openCard(el, { focus: true, rule: "autocomplete-missing" });
     await frames();
     expect(focusedKey(card)).toBe("card:spec");
-
-    await press("{ArrowRight}");
-
-    const tip = card.card()?.querySelector(".c-spec > .k-tip");
-
-    expect(
-      `${card.card()?.querySelector(".c-pager")?.textContent} ${focusedKey(card)} ${tip ? getComputedStyle(tip).visibility : ""}`
-    ).toBe("2 of 2 card:spec visible");
 
     card.shadow.querySelector<HTMLElement>('[data-key="card:ignore"]')?.focus();
     await press("{Enter}");

@@ -4,6 +4,7 @@ import {
   over,
   parseColor,
   premultiply,
+  ratioText,
   toHex,
   unpremultiply,
   blend,
@@ -397,12 +398,20 @@ const SHORT_REASONS: Record<string, string> = {
     "Outline offset exceeds the element",
 };
 
+const STYLE_COPY: Record<string, readonly [string, string]> = {
+  dashed: [
+    "Dashes make the painted area unclear",
+    "fine if the dashes stand out",
+  ],
+  dotted: ["Dots make the painted area unclear", "fine if the dots stand out"],
+};
+
 const outlineOf = (issue: Issue): string =>
   `outline: ${issue.data?.width}px ${issue.data?.style} ${issue.data?.color};`;
 
 const measured = (issue: Issue): string =>
   Number(issue.data?.ratio) < MIN_RATIO - RATIO_SLACK
-    ? `Ring contrast is ${issue.data?.ratio}:1, needs 3:1`
+    ? `Ring contrast is ${ratioText(Number(issue.data?.ratio))}, needs 3:1`
     : `Ring area is ${issue.data?.area} px², needs ${issue.data?.required}`;
 
 const card = (issue: Issue): CardCopy => {
@@ -416,10 +425,12 @@ const card = (issue: Issue): CardCopy => {
   }
 
   if (issue.data.ratio === undefined) {
-    return {
-      line: "Dots make the painted area unclear",
-      sheet: [code("", outlineOf(issue)), note("fine if the dots stand out")],
-    };
+    const [line, hint] = STYLE_COPY[String(issue.data.style)] ?? [
+      `A ${issue.data.style} ring makes the painted area unclear`,
+      "fine if it stands out",
+    ];
+
+    return { line, sheet: [code("", outlineOf(issue)), note(hint)] };
   }
 
   const sheet: SheetRow[] = [
@@ -434,7 +445,7 @@ const card = (issue: Issue): CardCopy => {
 const value = (issue: Issue): string =>
   issue.data?.ratio === undefined
     ? "check focus"
-    : `${issue.data.width} px, ${issue.data.ratio}:1`;
+    : `${issue.data.width} px, ${ratioText(Number(issue.data.ratio))}`;
 
 const fix = (): Fix => ({
   code: ":focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }",
@@ -449,7 +460,7 @@ const evidence = (issue: Issue): Evidence =>
         pairs: [
           ["outline", `${issue.data.width}px`],
           ["area", `${issue.data.area} of ${issue.data.required} needed`],
-          ["contrast", `${issue.data.ratio}:1 of 3:1`],
+          ["contrast", `${ratioText(Number(issue.data.ratio))} of 3:1`],
         ],
       };
 

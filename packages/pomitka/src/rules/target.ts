@@ -1462,7 +1462,7 @@ const card = (issue: Issue): CardCopy => {
   };
 };
 
-const value = (issue: Issue): string => `${issue.data?.size} px`;
+const value = (issue: Issue): string => String(issue.data?.size);
 
 const fix = (issue: Issue): Fix => {
   const need = Number(issue.data?.need);

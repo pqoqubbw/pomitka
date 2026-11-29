@@ -882,11 +882,21 @@ const COPY: Record<string, CardCopy> = {
 const headline = (issue: Issue): string =>
   `hover content ${PROBLEMS[firstKind(issue)] ?? "closes too early or won't close"}`;
 
-const card = (issue: Issue): CardCopy =>
-  COPY[firstKind(issue)] ?? {
+const REVIEW_LINES: Record<string, string> = {
+  dismissible: "Fine if another key hides it",
+};
+
+const card = (issue: Issue): CardCopy => {
+  const kind = firstKind(issue);
+  const copy = COPY[kind] ?? {
     line: "Closed too early or never closed",
     sheet: [note("keep until hover or focus leave")],
   };
+
+  return issue.tier === "review"
+    ? { ...copy, line: REVIEW_LINES[kind] ?? "Fine if it isn't a tooltip" }
+    : copy;
+};
 
 const value = (issue: Issue): string => `not ${firstKind(issue)}`;
 

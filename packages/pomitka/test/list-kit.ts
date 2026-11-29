@@ -46,7 +46,7 @@ const badge: SliceFactory = (ctx) => ({
     },
   },
   id: "badge",
-  paint: () =>
+  paint: () => {
     ctx.region("badge", "", () => [
       h(
         "button",
@@ -60,7 +60,8 @@ const badge: SliceFactory = (ctx) => ({
         },
         ""
       ),
-    ]),
+    ]);
+  },
 });
 
 const card: SliceFactory = (ctx) => ({
@@ -68,7 +69,7 @@ const card: SliceFactory = (ctx) => ({
   paint: () => {
     const el = ctx.view().card;
 
-    return ctx.region("card", el ? "open" : "", () => [
+    ctx.region("card", el ? "open" : "", () => [
       el
         ? h(
             "div",

@@ -127,6 +127,8 @@
   --color-improve: var(--color-teal-600);
   --color-improve-fg: var(--color-gray-0);
   --color-pass-text: var(--color-green-700);
+  --color-group-level: var(--color-gray-300);
+  --color-group-level-fg: var(--color-gray-900);
   --color-group-contrast: var(--color-fuchsia-300);
   --color-group-contrast-fg: var(--color-fuchsia-800);
   --color-group-names: var(--color-yellow-300);
@@ -174,6 +176,8 @@
   --color-dark-improve: var(--color-teal-600);
   --color-dark-improve-fg: var(--color-gray-0);
   --color-dark-pass-text: var(--color-green-300);
+  --color-dark-group-level: var(--color-gray-700);
+  --color-dark-group-level-fg: var(--color-gray-300);
   --color-dark-group-contrast: var(--color-fuchsia-800);
   --color-dark-group-contrast-fg: var(--color-fuchsia-300);
   --color-dark-group-names: var(--color-yellow-800);
@@ -225,7 +229,6 @@
   --color-dark-hover: var(--color-gray-800);
   --color-selected: var(--color-gray-150);
   --color-dark-selected: var(--color-gray-750);
-  --color-shade-2: rgb(0 0 0 / 2%);
   --color-shade-4: rgb(0 0 0 / 4%);
   --color-shade-6: rgb(0 0 0 / 6%);
   --color-shade-8: rgb(0 0 0 / 8%);
@@ -237,7 +240,6 @@
   --font-mono: "Paper Mono";
   --text-11: 11px;
   --text-12: 12px;
-  --text-code: 12.5px;
   --text-13: 13px;
   --text-14: 14px;
   --text-15: 15px;
@@ -265,7 +267,6 @@
   --leading-line-24: 24px;
   --leading-11: 16px;
   --leading-12: 18px;
-  --leading-code: 18px;
   --leading-13: 20px;
   --leading-14: 20px;
   --leading-15: 22px;

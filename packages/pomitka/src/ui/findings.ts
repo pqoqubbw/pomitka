@@ -2,7 +2,7 @@ import { componentChain } from "../core/source";
 import type { Instance } from "../instance";
 import type { Issue, Rule } from "../types";
 import { isFine, shownOf } from "./answered";
-import { TIER_RANK } from "./category";
+import { byTier } from "./category";
 import { isPage } from "./dom";
 import { GROUPS, groupIdOf } from "./groups";
 import type { GroupId } from "./groups";
@@ -21,7 +21,6 @@ type RuleRow = {
 };
 
 type TierRows = {
-  readonly tier: TierId;
   readonly open: readonly RuleRow[];
   readonly ignored: readonly RuleRow[];
   readonly count: number;
@@ -65,10 +64,6 @@ const twinKey = (key: string): string =>
   key.endsWith(IGNORED_SUFFIX)
     ? key.slice(0, -IGNORED_SUFFIX.length)
     : `${key}${IGNORED_SUFFIX}`;
-
-const byOpenRank = (a: Issue, b: Issue): number =>
-  Number(isFine(a)) - Number(isFine(b)) ||
-  TIER_RANK[a.tier] - TIER_RANK[b.tier];
 
 const rowOrder = (rows: readonly RuleRow[]): RuleRow[] =>
   rows.toSorted((a, b) => b.els.length - a.els.length);
@@ -202,7 +197,6 @@ const createFindings = (instance: Instance): FindingsSource => {
         count: open.reduce((sum, row) => sum + row.els.length, 0),
         ignored,
         open,
-        tier,
       };
     };
 
@@ -213,7 +207,7 @@ const createFindings = (instance: Instance): FindingsSource => {
     };
 
     for (const list of own.values()) {
-      list.sort(byOpenRank);
+      list.sort(byTier);
     }
 
     version += 1;

@@ -7,7 +7,6 @@ type Surface2D = {
   readonly dpr: number;
   readonly space: PredefinedColorSpace;
   readonly theme: Theme;
-  readonly fonts: boolean;
 };
 
 type Stamp = {
@@ -52,7 +51,7 @@ const createStamps = (limit: number = STAMP_LIMIT): Stamps => {
   };
 
   const get: Stamps["get"] = (surface, key, size, paint) => {
-    const next = `${surface.dpr} ${surface.space} ${surface.theme} ${surface.fonts}`;
+    const next = `${surface.dpr} ${surface.space} ${surface.theme}`;
 
     if (next !== epoch) {
       clear();

@@ -50,7 +50,6 @@ const listCss = (): string => `
 .l-fold{height:${FILL}px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px 0 10px;border-radius:${ROW_RADIUS}px;user-select:none}
 .l-fold>.k-chev{margin-left:2px;color:var(--color-fg-subtle)}
 .l-head{height:${HEAD}px;flex:none;display:flex;align-items:flex-end;padding:8px 10px 4px}
-.l-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:pre}
 @media (forced-colors:active){
   .l-tab[aria-selected="true"],.l-row[aria-current="true"]{outline:1px solid Highlight;outline-offset:-1px}
   .l-row .k-tile[data-hollow]{outline-color:GrayText}

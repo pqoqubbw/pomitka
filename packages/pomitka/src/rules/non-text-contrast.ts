@@ -5,6 +5,7 @@ import {
   contrastRatio,
   luminance,
   parseColor,
+  ratioText,
   toCss,
   hexOf,
   blend,
@@ -24,6 +25,7 @@ import { attrOf, closestOf, isTextNode, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import {
+  OFFSCREEN_LINE,
   OFFSCREEN_REASON,
   ROUNDING_REASON,
   SCHEME_REASON,
@@ -45,6 +47,8 @@ import type {
 } from "../types";
 import {
   MEDIA_REASON,
+  aloneLine,
+  backgroundNote,
   canvasColor,
   chainOf,
   compose,
@@ -184,7 +188,7 @@ const REASONS = {
   children: "something inside the control also paints",
   colors: "the icon uses more than one color",
   context: "the icon color comes from context paint",
-  drawn: "nothing on the control itself draws it, a neighbour may",
+  drawn: "nothing on the control itself draws it, a neighbor may",
   filter: "a filter changes the icon color",
   hairline: "the edge is thinner than a pixel",
   image: "the control has a background image",
@@ -1593,7 +1597,7 @@ const LINES: Record<string, string> = {
   [REASONS.unparsed]: "A color could not be read",
   [REASONS.wide]: "Its wide-gamut color is clipped",
   [MEDIA_REASON]: "It sits over an image or video",
-  [OFFSCREEN_REASON]: "Confirmed once scrolled into view",
+  [OFFSCREEN_REASON]: OFFSCREEN_LINE,
 };
 
 const NOTES: Record<string, string> = {
@@ -1632,7 +1636,7 @@ const partOf = (issue: Issue): string => {
 
 const headline = (issue: Issue): string =>
   isSure(issue)
-    ? `${PARTS[String(issue.data?.kind)] ?? "control"} contrast ${issue.data?.ratio}:1, needs 3:1`
+    ? `${PARTS[String(issue.data?.kind)] ?? "control"} contrast ${ratioText(Number(issue.data?.ratio))}, needs 3:1`
     : `${partOf(issue)} contrast unknown, needs 3:1`;
 
 const reasonLine = (issue: Issue): string => {
@@ -1656,7 +1660,7 @@ const noteOf = (issue: Issue): string | undefined => {
 };
 
 const value = (issue: Issue): string =>
-  known(issue) ? `${issue.data?.ratio}:1` : "contrast ?";
+  known(issue) ? ratioText(Number(issue.data?.ratio)) : "contrast ?";
 
 const fix = (issue: Issue): Fix =>
   issue.data?.kind === "icon" || issue.data?.kind === "mark"
@@ -1684,7 +1688,7 @@ const evidence = (issue: Issue): Evidence => {
     fg,
     kind: "swatch",
     lines: [
-      `${data.ratio}:1, needs 3:1. ${shown} ${hexOf(fg)} on ${hexOf(bg)}`,
+      `${ratioText(Number(data.ratio))}, needs 3:1. ${shown} ${hexOf(fg)} on ${hexOf(bg)}`,
     ],
   };
 };
@@ -1720,7 +1724,7 @@ const card = (issue: Issue): CardCopy => {
     ? [
         {
           kind: "code",
-          ratio: sure ? `${data.ratio}:1` : undefined,
+          ratio: sure ? ratioText(Number(data.ratio)) : undefined,
           sign: "-",
           swatch: String(data.fg),
           text: hexOf(String(data.fg)),
@@ -1736,13 +1740,13 @@ const card = (issue: Issue): CardCopy => {
   if (suggestion !== null) {
     sheet.push({
       kind: "code",
-      ratio: `${suggestion.ratio}:1`,
+      ratio: ratioText(suggestion.ratio),
       sign: "+",
       swatch: suggestion.hex,
       text: suggestion.css,
     });
   } else if (sure) {
-    sheet.push(note("change the background behind it"));
+    sheet.push(backgroundNote(String(data.fg), String(data.bg)));
   }
 
   if (hint !== undefined) {
@@ -1756,7 +1760,7 @@ const card = (issue: Issue): CardCopy => {
   return {
     line:
       suggestion === null
-        ? "No lighter or darker shade passes"
+        ? aloneLine(partOf(issue))
         : fixedLine(issue, suggestion.hex),
     sheet,
   };

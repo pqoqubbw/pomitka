@@ -1,4 +1,5 @@
-import { DRAG_SAMPLE_MS, DRAG_SLOP, DRAG_SLOP_TOUCH, EASE } from "../metrics";
+import { createChart } from "../chart";
+import { DRAG_SLOP, DRAG_SLOP_TOUCH, EASE } from "../metrics";
 import type { Corner } from "../shell/types";
 import { ZERO, aimOf, freshOf, snapMs, velocityOf } from "./aim";
 import type { Point, Sample } from "./aim";
@@ -8,7 +9,6 @@ type DragOptions = {
   readonly corner: () => Corner;
   readonly moving: () => boolean;
   readonly lift: () => void;
-  readonly aim: (corner: Corner) => void;
   readonly drop: (corner: Corner) => void;
 };
 
@@ -19,6 +19,19 @@ type Drag = {
   readonly destroy: () => void;
 };
 
+type PointerStep<N extends string> = {
+  readonly name: N;
+  readonly pointer: PointerEvent;
+};
+
+type DragStep =
+  | PointerStep<"down">
+  | PointerStep<"move">
+  | PointerStep<"up">
+  | PointerStep<"lost">
+  | { readonly name: "cancel" }
+  | { readonly name: "settled" };
+
 const shiftOf = (node: HTMLElement): Point => {
   const [x = 0, y = 0] = getComputedStyle(node)
     .translate.split(" ")
@@ -27,20 +40,18 @@ const shiftOf = (node: HTMLElement): Point => {
   return { x, y };
 };
 
+const pointerOf = (event: DragStep | null): PointerEvent | null =>
+  event !== null && "pointer" in event ? event.pointer : null;
+
 const createDrag = (options: DragOptions): Drag => {
   const { handle } = options;
   let pointer = -1;
   let press = ZERO;
   let start = ZERO;
-  let lifted = false;
   let samples: Sample[] = [];
-  let aimed: Corner | null = null;
   let snap: Animation | null = null;
-  let swallow = false;
-  let held = -1;
   let grabbed: HTMLElement = handle;
   let timer = 0;
-  let idle = 0;
 
   const aimAt = (now: number): Corner => {
     const box = handle.getBoundingClientRect();
@@ -80,54 +91,34 @@ const createDrag = (options: DragOptions): Drag => {
     });
   };
 
-  const reaim = (now: number): void => {
-    const next = aimAt(now);
+  const follow = (event: PointerEvent): void => {
+    handle.style.translate = `${start.x + event.clientX - press.x}px ${start.y + event.clientY - press.y}px`;
 
-    if (next !== aimed) {
-      aimed = next;
-      options.aim(next);
+    samples = [
+      ...freshOf(samples, event.timeStamp),
+      { t: event.timeStamp, x: event.clientX, y: event.clientY },
+    ];
+  };
+
+  const grab = (event: PointerEvent): boolean => {
+    if (!event.isTrusted || !event.isPrimary || event.button !== 0) {
+      return false;
     }
-  };
 
-  const release = (): void => {
-    clearTimeout(timer);
+    press = { x: event.clientX, y: event.clientY };
 
-    timer = window.setTimeout(() => {
-      swallow = false;
-    }, 0);
-  };
+    grabbed =
+      event.target instanceof Element
+        ? (event.target.closest<HTMLElement>("button") ?? handle)
+        : handle;
 
-  const end = (corner: Corner | null, now: number): void => {
-    const was = lifted;
-    const velocity = corner === null ? ZERO : velocityOf(samples, now);
-
-    clearTimeout(idle);
-    pointer = -1;
-    lifted = false;
-    samples = [];
-    aimed = null;
-
-    swallow ||= was;
-
-    if (was || start !== ZERO) {
-      start = ZERO;
-      land(corner ?? options.corner(), velocity);
-    }
-  };
-
-  const onDown = (event: PointerEvent): void => {
-    if (
-      !event.isTrusted ||
-      !event.isPrimary ||
-      event.button !== 0 ||
-      pointer !== -1
-    ) {
-      return;
+    try {
+      grabbed.setPointerCapture(event.pointerId);
+    } catch {
+      return false;
     }
 
     start = ZERO;
-    held = -1;
-    swallow = false;
 
     if (snap !== null) {
       start = shiftOf(handle);
@@ -137,99 +128,183 @@ const createDrag = (options: DragOptions): Drag => {
     }
 
     pointer = event.pointerId;
-    press = { x: event.clientX, y: event.clientY };
-
-    grabbed =
-      event.target instanceof Element
-        ? (event.target.closest<HTMLElement>("button") ?? handle)
-        : handle;
-
-    try {
-      grabbed.setPointerCapture(pointer);
-    } catch {
-      pointer = -1;
-    }
-  };
-
-  const onMove = (event: PointerEvent): void => {
-    if (event.pointerId !== pointer) {
-      return;
-    }
-
-    const dx = event.clientX - press.x;
-    const dy = event.clientY - press.y;
-    const slop = event.pointerType === "touch" ? DRAG_SLOP_TOUCH : DRAG_SLOP;
-
-    if (!lifted && Math.hypot(dx, dy) < slop) {
-      return;
-    }
-
-    if (!lifted) {
-      lifted = true;
-      grabbed.focus({ preventScroll: true });
-      options.lift();
-    }
-
-    handle.style.translate = `${start.x + dx}px ${start.y + dy}px`;
-
-    samples = [
-      ...freshOf(samples, event.timeStamp),
-      { t: event.timeStamp, x: event.clientX, y: event.clientY },
-    ];
-
-    reaim(event.timeStamp);
-    clearTimeout(idle);
-
-    idle = window.setTimeout(() => {
-      if (lifted) {
-        reaim(performance.now());
-      }
-    }, DRAG_SAMPLE_MS);
-  };
-
-  const onUp = (event: PointerEvent): void => {
-    if (event.pointerId === pointer) {
-      end(lifted ? aimAt(event.timeStamp) : null, event.timeStamp);
-      release();
-    } else if (event.pointerId === held) {
-      held = -1;
-      release();
-    }
-  };
-
-  const onLost = (event: PointerEvent): void => {
-    if (event.pointerId === pointer || event.pointerId === held) {
-      held = -1;
-      end(null, event.timeStamp);
-      release();
-    }
-  };
-
-  const cancel = (): boolean => {
-    if (!lifted) {
-      return false;
-    }
-
-    held = pointer;
-    end(null, performance.now());
 
     return true;
   };
 
+  const home = (): void => {
+    if (start !== ZERO) {
+      land(options.corner(), ZERO);
+    }
+  };
+
+  const chart = createChart<DragStep>({
+    children: {
+      dragging: {
+        enter: (event) => {
+          grabbed.focus({ preventScroll: true });
+          options.lift();
+
+          const moved = pointerOf(event);
+
+          if (moved) {
+            follow(moved);
+          }
+        },
+        exit: () => {
+          samples = [];
+          start = ZERO;
+        },
+        on: {
+          cancel: () => {
+            land(options.corner(), ZERO);
+            chart.to("held");
+          },
+          lost: (event) => {
+            if (event.pointer.pointerId === pointer) {
+              land(options.corner(), ZERO);
+              chart.to("released");
+            }
+          },
+          move: (event) => {
+            if (event.pointer.pointerId === pointer) {
+              follow(event.pointer);
+            }
+          },
+          up: (event) => {
+            if (event.pointer.pointerId === pointer) {
+              const now = event.pointer.timeStamp;
+
+              land(aimAt(now), velocityOf(samples, now));
+              chart.to("released");
+            }
+          },
+        },
+      },
+      held: {
+        on: {
+          lost: (event) => {
+            if (event.pointer.pointerId === pointer) {
+              chart.to("released");
+            }
+          },
+          up: (event) => {
+            if (event.pointer.pointerId === pointer) {
+              chart.to("released");
+            }
+          },
+        },
+      },
+      idle: {
+        enter: () => {
+          pointer = -1;
+        },
+        on: {
+          down: (event) => {
+            if (grab(event.pointer)) {
+              chart.to("pointing", event);
+            }
+          },
+        },
+      },
+      pointing: {
+        on: {
+          lost: (event) => {
+            if (event.pointer.pointerId === pointer) {
+              home();
+              chart.to("idle");
+            }
+          },
+          move: (event) => {
+            if (event.pointer.pointerId !== pointer) {
+              return;
+            }
+
+            const { pointer: moved } = event;
+            const slop =
+              moved.pointerType === "touch" ? DRAG_SLOP_TOUCH : DRAG_SLOP;
+
+            if (
+              Math.hypot(moved.clientX - press.x, moved.clientY - press.y) >=
+              slop
+            ) {
+              chart.to("dragging", event);
+            }
+          },
+          up: (event) => {
+            if (event.pointer.pointerId === pointer) {
+              home();
+              chart.to("idle");
+            }
+          },
+        },
+      },
+      released: {
+        enter: () => {
+          pointer = -1;
+          clearTimeout(timer);
+
+          timer = window.setTimeout(() => {
+            chart.send({ name: "settled" });
+          }, 0);
+        },
+        exit: () => {
+          clearTimeout(timer);
+        },
+        on: {
+          down: (event) => {
+            if (grab(event.pointer)) {
+              chart.to("pointing", event);
+            }
+          },
+          settled: () => {
+            chart.to("idle");
+          },
+        },
+      },
+    },
+    initial: "idle",
+  });
+
   const listeners = [
-    ["pointerdown", onDown],
-    ["pointermove", onMove],
-    ["pointerup", onUp],
-    ["pointercancel", onLost],
-    ["lostpointercapture", onLost],
+    ["pointerdown", "down"],
+    ["pointermove", "move"],
+    ["pointerup", "up"],
+    ["pointercancel", "lost"],
+    ["lostpointercapture", "lost"],
   ] as const;
 
-  for (const [type, listener] of listeners) {
-    handle.addEventListener(type, listener);
+  const handlers = listeners.map(
+    ([type, name]) =>
+      [
+        type,
+        (event: PointerEvent): void => {
+          chart.send({ name, pointer: event });
+        },
+      ] as const
+  );
+
+  for (const [type, handler] of handlers) {
+    handle.addEventListener(type, handler);
   }
 
-  const onBlur = (): void => {
-    cancel();
+  const cancel = (): boolean => {
+    if (!chart.isIn("dragging")) {
+      return false;
+    }
+
+    chart.send({ name: "cancel" });
+
+    return true;
+  };
+
+  const onBlur = (event: FocusEvent): void => {
+    if (
+      !(event.relatedTarget instanceof Node) ||
+      !handle.contains(event.relatedTarget)
+    ) {
+      cancel();
+    }
   };
 
   handle.addEventListener("focusout", onBlur);
@@ -238,17 +313,17 @@ const createDrag = (options: DragOptions): Drag => {
     cancel,
     destroy: () => {
       clearTimeout(timer);
-      clearTimeout(idle);
       snap?.cancel();
 
-      for (const [type, listener] of listeners) {
-        handle.removeEventListener(type, listener);
+      for (const [type, handler] of handlers) {
+        handle.removeEventListener(type, handler);
       }
 
       handle.removeEventListener("focusout", onBlur);
     },
-    lifted: () => lifted,
-    swallows: () => swallow,
+    lifted: () => chart.isIn("dragging"),
+    swallows: () =>
+      chart.isIn("dragging") || chart.isIn("held") || chart.isIn("released"),
   };
 };
 

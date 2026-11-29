@@ -1,3 +1,4 @@
+import { DOC } from "../core/doc";
 import { NATIVE_PROMISE } from "../core/native";
 import { h } from "./dom";
 
@@ -11,7 +12,6 @@ type Shifted = { readonly position: string | null; written: Written[] };
 
 type Hairline = {
   destroy: () => void;
-  pixel: () => number;
   snap: (value: number) => number;
   track: (root: ShadowRoot) => () => void;
 };
@@ -157,9 +157,13 @@ const createHairline = (shadow: ShadowRoot, onChange: () => void): Hairline => {
       return;
     }
 
+    const clock = DOC.timeline(document);
     const running = [...roots]
       .flatMap((root) => root.getAnimations())
-      .filter((animation) => animation.playState === "running");
+      .filter(
+        (animation) =>
+          animation.playState === "running" && animation.timeline === clock
+      );
 
     if (running.length > 0) {
       void NATIVE_PROMISE.all(
@@ -331,7 +335,7 @@ const createHairline = (shadow: ShadowRoot, onChange: () => void): Hairline => {
     };
   };
 
-  return { destroy, pixel, snap, track };
+  return { destroy, snap, track };
 };
 
 export { createHairline, declarations };

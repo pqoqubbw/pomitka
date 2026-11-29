@@ -2,6 +2,7 @@ import {
   contrastRatio,
   luminance,
   parseColor,
+  ratioText,
   toCss,
   hexOf,
 } from "../core/color";
@@ -16,8 +17,6 @@ import {
 import { matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { SCHEME_REASON } from "../core/reasons";
-import { note } from "../core/sheet";
-import { capitalize } from "../core/text";
 import type {
   CardCopy,
   Data,
@@ -30,6 +29,8 @@ import type {
 } from "../types";
 import {
   THRESHOLDS,
+  aloneLine,
+  backgroundNote,
   canvasColor,
   chainOf,
   compose,
@@ -40,6 +41,9 @@ import {
   intersects,
   isLarge,
   overlapFree,
+  reviewLine,
+  suggestionOf,
+  unknownCard as contrastUnknownCard,
   value,
   verdict,
   walkChain,
@@ -59,8 +63,6 @@ const TEXT_TYPES = new Set([
 ]);
 
 const BROWSER_REASON = "the placeholder keeps the browser's default color";
-
-const TO_RATIO = /(?<ratio>\d+(?:\.\d+)?:1)\s*$/u;
 
 const DECLARATION = /^color:\s*(?<value>.+?);?$/u;
 
@@ -146,6 +148,20 @@ const isField = (el: Element): boolean => {
   );
 };
 
+const REASONS = {
+  hidden: "the field is hidden from assistive tech",
+  shadow: "the placeholder has a shadow",
+  stroke: "the placeholder has a stroke",
+  transparent: "the placeholder is transparent",
+};
+
+const LINES: Record<string, string> = {
+  [REASONS.hidden]: "Hidden from assistive tech",
+  [REASONS.shadow]: "The placeholder has a shadow",
+  [REASONS.stroke]: "The placeholder has a stroke",
+  [REASONS.transparent]: "The placeholder is see-through",
+};
+
 const reasonsOf = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -154,22 +170,22 @@ const reasonsOf = (
   const reasons: string[] = [];
 
   if (alpha === 0) {
-    reasons.push("the placeholder is transparent");
+    reasons.push(REASONS.transparent);
   }
 
   if (style.textShadow !== "none") {
-    reasons.push("the placeholder has a shadow");
+    reasons.push(REASONS.shadow);
   }
 
   if (
     style.webkitTextStrokeWidth &&
     leadingNumber(style.webkitTextStrokeWidth) > 0
   ) {
-    reasons.push("the placeholder has a stroke");
+    reasons.push(REASONS.stroke);
   }
 
   if (isAriaHidden(el)) {
-    reasons.push("the field is hidden from assistive tech");
+    reasons.push(REASONS.hidden);
   }
 
   return reasons;
@@ -331,29 +347,16 @@ const darker = (from: string, to: string): boolean => {
 };
 
 const unknownCard = (issue: Issue): CardCopy => {
-  const color = String(issue.data?.color ?? "");
-  const reason = issue.reason ?? "";
-  const scheme = reason === SCHEME_REASON;
+  const base = contrastUnknownCard(issue);
+  const line = LINES[issue.reason ?? ""];
 
-  return {
-    line: scheme
-      ? "The background follows the color scheme"
-      : capitalize(reason),
-    sheet: [
-      ...(color === ""
-        ? []
-        : [
-            {
-              kind: "code",
-              sign: "-",
-              swatch: color,
-              text: hexOf(color),
-            } as const,
-          ]),
-      note(scheme ? "check it in light and dark mode" : "check it by eye"),
-    ],
-  };
+  return line === undefined ? base : { ...base, line };
 };
+
+const reasonLine = (issue: Issue): string | null =>
+  issue.reason === BROWSER_REASON
+    ? "Uses the browser's default color"
+    : reviewLine(issue);
 
 const card = (issue: Issue): CardCopy => {
   if (issue.data?.ratio === "?") {
@@ -363,35 +366,32 @@ const card = (issue: Issue): CardCopy => {
   const fg = String(issue.data?.fg);
   const was = {
     kind: "code",
-    ratio: `${String(issue.data?.ratio)}:1`,
+    ratio: ratioText(Number(issue.data?.ratio)),
     sign: "-",
     swatch: fg,
     text: hexOf(fg),
   } as const;
-  const suggestion = placeholderFix(issue);
+  const suggestion = suggestionOf(issue);
 
-  if (suggestion.code === undefined || suggestion.swatch === undefined) {
+  if (suggestion === null) {
     return {
-      line: "No color passes on this background",
-      sheet: [was, note("change the field background")],
+      line: reasonLine(issue) ?? aloneLine("placeholder"),
+      sheet: [was, backgroundNote(fg, String(issue.data?.bg))],
     };
   }
 
-  const verb = darker(fg, suggestion.swatch) ? "Darkened" : "Lightened";
-
   return {
     line:
-      issue.reason === BROWSER_REASON
-        ? "Keeps the browser's default color"
-        : `${verb} just enough, on ::placeholder`,
+      reasonLine(issue) ??
+      `${darker(fg, suggestion.hex) ? "Darkened" : "Lightened"} just enough, on ::placeholder`,
     sheet: [
       was,
       {
         kind: "code",
-        ratio: TO_RATIO.exec(suggestion.text)?.groups?.ratio,
+        ratio: ratioText(suggestion.ratio),
         sign: "+",
-        swatch: suggestion.swatch,
-        text: valueOf(suggestion.code),
+        swatch: suggestion.hex,
+        text: valueOf(suggestion.css),
       },
     ],
   };

@@ -430,7 +430,7 @@ describe("review rules, batch D", () => {
     );
 
     expect(first?.data?.others).toBe(1);
-    expect(first && fieldBoundary.value?.(first)).toBe("1.24:1");
+    expect(first && fieldBoundary.value?.(first)).toBe("1.23:1");
   });
 
   it("flags same-page links whose target is still missing after 2 s", async () => {

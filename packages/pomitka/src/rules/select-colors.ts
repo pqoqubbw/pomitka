@@ -112,7 +112,7 @@ const fix = (): Fix => ({
 const headline = (): string => "options can turn light on light";
 
 const card = (): CardCopy => ({
-  line: "Text color is set, background isn’t",
+  line: "Text color is set, background isn't",
   sheet: [code("+", "background-color: …;")],
 });
 

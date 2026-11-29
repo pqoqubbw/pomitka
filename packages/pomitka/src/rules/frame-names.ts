@@ -2,6 +2,7 @@ import { accessibleName } from "../core/accname";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf } from "../core/el";
 import { code, note } from "../core/sheet";
+import { clip } from "../core/text";
 import type {
   CardCopy,
   Evidence,
@@ -122,7 +123,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
   });
 };
 
-const NAME_MAX = 24;
+const ROW_MAX = 34;
 
 const headline = (issue: Issue): string =>
   `${issue.data?.count} frames share this name`;
@@ -131,8 +132,7 @@ const card = (issue: Issue): CardCopy => {
   const label = attrOf(issue.el, "aria-label")?.trim() ?? "";
   const attribute = label === "" ? "title" : "aria-label";
   const name = String(issue.data?.name);
-  const short =
-    name.length > NAME_MAX ? `${name.slice(0, NAME_MAX - 1)}…` : name;
+  const short = clip(name, ROW_MAX - attribute.length - 3);
 
   return {
     line: "But they load different pages",

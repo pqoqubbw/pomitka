@@ -2,6 +2,7 @@ import { accessibleName, labelsOf } from "../core/accname";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
 import { code } from "../core/sheet";
+import { clip } from "../core/text";
 import type {
   CardCopy,
   Evidence,
@@ -98,20 +99,27 @@ const headline = (issue: Issue): string =>
 
 const card = (issue: Issue): CardCopy => {
   const name = String(issue.data?.name ?? "");
-  const text =
-    name.length > MAX_TEXT ? `${name.slice(0, MAX_TEXT - 1)}…` : name;
-  const id = issue.el.id === "" ? "id" : issue.el.id;
+  const text = clip(name, MAX_TEXT);
+  const { id, localName } = issue.el;
 
   return {
     line:
       issue.data?.source === "title"
         ? "Shows only on mouse hover"
         : "Gone once people start typing",
-    sheet: [
-      code("+", `<label for="${id}">`),
-      code("+", `  ${text}`),
-      code("+", "</label>"),
-    ],
+    sheet:
+      id === ""
+        ? [
+            code("+", "<label>"),
+            code("+", `  ${text}`),
+            code("+", `  <${localName} …>`),
+            code("+", "</label>"),
+          ]
+        : [
+            code("+", `<label for="${id}">`),
+            code("+", `  ${text}`),
+            code("+", "</label>"),
+          ],
   };
 };
 

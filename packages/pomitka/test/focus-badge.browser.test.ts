@@ -161,7 +161,7 @@ describe("corner badge", () => {
     expect(find(shadow, ".sh-live").textContent).toBe("Moved to the top left");
   });
 
-  it("drags to the corner it lights, keeps it and swallows the click", async () => {
+  it("drags to the aimed corner, keeps it and swallows the click", async () => {
     const { shadow } = await mount("<button></button>");
     const { badge, box, root, ui } = parts(shadow);
 
@@ -169,7 +169,6 @@ describe("corner badge", () => {
 
     await frames(1);
     expect(root.dataset.lifted).toBe("");
-    expect(find(shadow, ".b-slot[data-lit]").dataset.corner).toBe("top-left");
     expect(ui.dataset.corner).toBe("bottom-right");
 
     await pointer([["up"]]);

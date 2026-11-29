@@ -42,7 +42,7 @@ const badge =
         },
       },
       id: "badge",
-      paint: () =>
+      paint: () => {
         ctx.region("badge", "", () => [
           h(
             "button",
@@ -56,7 +56,8 @@ const badge =
             },
             ""
           ),
-        ]),
+        ]);
+      },
     };
   };
 

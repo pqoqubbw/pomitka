@@ -177,7 +177,10 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (): string => "tab moves focus out of the open dialog";
+const headline = (issue: Issue): string =>
+  issue.tier === "review"
+    ? "tab may leave the open dialog"
+    : "tab moves focus out of the open dialog";
 
 const fix = (): Fix => ({
   code: "dialog.showModal()",
@@ -192,13 +195,19 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
-const card = (issue: Issue): CardCopy => ({
-  line: `Landed on ${issue.data?.target} behind it`,
-  sheet: [
-    code("+", "dialog.showModal()"),
-    note("or wrap Tab back to the first"),
-  ],
-});
+const card = (issue: Issue): CardCopy =>
+  issue.tier === "review"
+    ? {
+        line: "Tab landed in another open popup",
+        sheet: [note("fine if the popup belongs to it")],
+      }
+    : {
+        line: `Landed on ${issue.data?.target} behind it`,
+        sheet: [
+          code("+", "dialog.showModal()"),
+          note("or wrap Tab back to the first"),
+        ],
+      };
 
 const focusEscape: Rule = {
   card,

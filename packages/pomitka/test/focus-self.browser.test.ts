@@ -388,7 +388,10 @@ describe("pomitka's own UI", () => {
     await userEvent.keyboard("{Tab}");
     query(SEL.badge).focus();
 
-    const badge = focused();
+    const badge = focused().key;
+    const ring =
+      getComputedStyle(query(SEL.badge)).boxShadow.split("0px 0px 0px").length -
+      1;
 
     await press("{Enter}");
     await press("{ArrowRight}");
@@ -411,12 +414,14 @@ describe("pomitka's own UI", () => {
 
     expect([
       badge,
+      ring,
       tab,
       row.key.startsWith("list:row:"),
       row.outline,
       clicked === "" || clicked.startsWith("none "),
     ]).toStrictEqual([
-      { key: "badge:open", outline: RING },
+      "badge:open",
+      2,
       { key: "list:tab:review", outline: RING },
       true,
       RING,

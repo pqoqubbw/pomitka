@@ -32,6 +32,29 @@ const cardTop = (
 const cardLeft = (box: Edges, width: number): number =>
   Math.max(EDGE, Math.min(box.left - RING_OFF, innerWidth - width - EDGE));
 
+const clearOf = (card: DOMRect, panel: DOMRect | null): number => {
+  if (
+    panel === null ||
+    panel.width === 0 ||
+    card.right <= panel.left - EDGE ||
+    card.left >= panel.right + EDGE ||
+    card.bottom <= panel.top - EDGE ||
+    card.top >= panel.bottom + EDGE
+  ) {
+    return 0;
+  }
+
+  const onLeft = panel.left + panel.width / 2 < innerWidth / 2;
+  const shift = onLeft
+    ? panel.right + EDGE - card.left
+    : panel.left - EDGE - card.right;
+  const fits = onLeft
+    ? card.right + shift <= innerWidth - EDGE
+    : card.left + shift >= EDGE;
+
+  return fits ? shift : 0;
+};
+
 const unclamp = (card: HTMLElement): number => {
   card.style.removeProperty("--card-max");
   card.style.removeProperty("--card-scroll");
@@ -66,4 +89,4 @@ const cardMax = (
   return { ...fit, height: clamp(card, natural, fit.room) };
 };
 
-export { EDGE, cardLeft, cardMax, cardTop, clampCard };
+export { EDGE, cardLeft, cardMax, cardTop, clampCard, clearOf };

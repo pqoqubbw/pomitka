@@ -32,7 +32,7 @@ const badge: SliceFactory = (ctx) => ({
 
     return true;
   },
-  paint: () =>
+  paint: () => {
     ctx.region("badge", "", () => [
       h(
         "button",
@@ -46,7 +46,8 @@ const badge: SliceFactory = (ctx) => ({
         },
         ""
       ),
-    ]),
+    ]);
+  },
 });
 
 const panelOf =
@@ -65,7 +66,7 @@ const panelOf =
       },
     },
     id,
-    paint: () =>
+    paint: () => {
       ctx.region("panel", `${id}|${ctx.copied(`${id}:copy`)}`, () => [
         h(
           "div",
@@ -90,7 +91,8 @@ const panelOf =
             labelOf("Copy")
           )
         ),
-      ]),
+      ]);
+    },
   });
 
 const card: SliceFactory = (ctx) => ({
@@ -98,7 +100,7 @@ const card: SliceFactory = (ctx) => ({
   paint: () => {
     const el = ctx.view().card;
 
-    return ctx.region("card", el ? "open" : "", () => [
+    ctx.region("card", el ? "open" : "", () => [
       el
         ? h(
             "div",

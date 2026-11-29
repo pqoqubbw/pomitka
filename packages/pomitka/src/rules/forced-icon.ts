@@ -212,7 +212,7 @@ const card = (issue: Issue): CardCopy => {
   const paint = String(issue.data?.paint ?? "fill");
 
   return {
-    line: `High contrast can’t recolor a fixed ${paint}`,
+    line: `High contrast can't recolor a fixed ${paint}`,
     sheet: replaced(
       `${paint}="${issue.data?.color}"`,
       `${paint}="currentColor"`

@@ -5,6 +5,7 @@ import {
   over,
   parseColor,
   premultiply,
+  ratioText,
   toCss,
   hexOf,
   luminance,
@@ -26,6 +27,7 @@ import { inEpoch, indexIn } from "../core/epoch";
 import { leadingNumber } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import {
+  OFFSCREEN_LINE,
   OFFSCREEN_REASON,
   OVERLAP_REASON,
   ROUNDING_REASON,
@@ -46,6 +48,7 @@ import type {
   Issue,
   Rule,
   RuleContext,
+  SheetRow,
   Target,
 } from "../types";
 
@@ -2197,14 +2200,22 @@ const headlineOf =
     const need = issue.data?.need;
 
     return measured(issue)
-      ? `${noun} ${Number(issue.data?.ratio).toFixed(2)}:1, needs ${need}:1`
+      ? `${noun} ${ratioText(Number(issue.data?.ratio))}, needs ${need}:1`
       : `${noun} unknown, needs ${need}:1`;
   };
 
 const headline: (issue: Issue) => string = headlineOf("text contrast");
 
 const value = (issue: Issue): string =>
-  measured(issue) ? `${issue.data?.ratio}:1` : "contrast ?";
+  measured(issue) ? ratioText(Number(issue.data?.ratio)) : "contrast ?";
+
+const suggestionOf = (issue: Issue): Suggestion | null =>
+  suggestColor(
+    String(issue.data?.fg),
+    String(issue.data?.bg),
+    Number(issue.data?.need),
+    FORMATS.find((format) => format === issue.data?.space) ?? "hex"
+  );
 
 const fixOf =
   (part: string) =>
@@ -2213,12 +2224,7 @@ const fixOf =
       return { text: CONTRAST_HELP };
     }
 
-    const suggestion = suggestColor(
-      String(issue.data?.fg),
-      String(issue.data?.bg),
-      Number(issue.data?.need),
-      FORMATS.find((format) => format === issue.data?.space) ?? "hex"
-    );
+    const suggestion = suggestionOf(issue);
 
     if (!suggestion) {
       return {
@@ -2229,7 +2235,7 @@ const fixOf =
     return {
       code: `color: ${suggestion.css};`,
       swatch: suggestion.hex,
-      text: `change the ${part} color to reach ${suggestion.ratio}:1`,
+      text: `change the ${part} color to reach ${ratioText(suggestion.ratio)}`,
     };
   };
 
@@ -2253,7 +2259,7 @@ const evidence = (issue: Issue): Evidence => {
     fg,
     kind: "swatch",
     lines: [
-      `${data.ratio}:1, needs ${data.need}:1. ${hexOf(fg)} on ${hexOf(bg)} at ${data.size} px, weight ${data.weight}`,
+      `${ratioText(Number(data.ratio))}, needs ${data.need}:1. ${hexOf(fg)} on ${hexOf(bg)} at ${data.size} px, weight ${data.weight}`,
     ],
   };
 };
@@ -2269,7 +2275,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [MEDIA_REASON]: "Text sits on an image",
   [NATIVE_REASON]: "Safari draws this control natively",
   [PSEUDO_REASON]: "A pseudo-element paints behind it",
-  [SCHEME_REASON]: "The page background follows the scheme",
+  [SCHEME_REASON]: "The background follows the color scheme",
   [SEALED_REASON]: "Its background is in a closed root",
   [SHADOW_REASON]: "The text has a shadow",
   [STROKE_REASON]: "The text has a stroke",
@@ -2277,7 +2283,7 @@ const UNKNOWN_LINES: Record<string, string> = {
 
 const REVIEW_LINES: Record<string, string> = {
   [DISABLED_REASON]: "Looks disabled, which is exempt",
-  [OFFSCREEN_REASON]: "Checked again once scrolled into view",
+  [OFFSCREEN_REASON]: OFFSCREEN_LINE,
   [OVERLAP_REASON]: "Another element overlaps it",
   [ROUNDING_REASON]: "Within rounding of the threshold",
   [WIDE_REASON]: "Measured after clipping to sRGB",
@@ -2301,13 +2307,22 @@ const shortValue = (css: string): string => {
     : `${wide.space} ${(wide.channels ?? "").trim().split(/\s+/u).map(channelText).join(" ")}`;
 };
 
-const ratioText = (ratio: number): string => `${ratio.toFixed(2)}:1`;
-
 const lumaOf = (css: string): number => {
   const parsed = parseColor(css);
 
   return parsed ? luminance(parsed.rgba) : 0;
 };
+
+const reviewLine = (issue: Issue): string | null =>
+  issue.tier === "review"
+    ? (REVIEW_LINES[issue.reason ?? ""] ?? capitalize(issue.reason ?? ""))
+    : null;
+
+const aloneLine = (part: string): string =>
+  `${capitalize(part)} color alone can't fix this`;
+
+const backgroundNote = (fg: string, bg: string): SheetRow =>
+  note(`make the background ${lumaOf(fg) > lumaOf(bg) ? "darker" : "lighter"}`);
 
 const fixLine = (data: Data, suggestion: Suggestion): string => {
   const fg = lumaOf(String(data.fg));
@@ -2343,11 +2358,27 @@ const fixLine = (data: Data, suggestion: Suggestion): string => {
   return `${verb} just enough to pass`;
 };
 
+const BACKDROP_REASONS: ReadonlySet<string> = new Set([
+  IMAGE_REASON,
+  MEDIA_REASON,
+]);
+
+const unknownNote = (reason: string): string => {
+  if (reason === SCHEME_REASON) {
+    return "check it in light and dark mode";
+  }
+
+  return BACKDROP_REASONS.has(reason)
+    ? "check the weakest spot by eye"
+    : "check it by eye";
+};
+
 const unknownCard = (issue: Issue): CardCopy => {
   const color = issue.data?.fg ?? issue.data?.color;
+  const reason = issue.reason ?? "";
 
   return {
-    line: UNKNOWN_LINES[issue.reason ?? ""] ?? capitalize(issue.reason ?? ""),
+    line: UNKNOWN_LINES[reason] ?? capitalize(reason),
     sheet: [
       ...(color === undefined
         ? []
@@ -2359,7 +2390,7 @@ const unknownCard = (issue: Issue): CardCopy => {
               text: hexOf(String(color)),
             } as const,
           ]),
-      note("check the weakest spot by eye"),
+      note(unknownNote(reason)),
     ],
   };
 };
@@ -2381,26 +2412,13 @@ const cardOf =
       swatch: fg,
       text: hexOf(fg),
     } as const;
-    const suggestion = suggestColor(
-      fg,
-      bg,
-      Number(data.need),
-      FORMATS.find((format) => format === data.space) ?? "hex"
-    );
-    const review =
-      issue.tier === "review"
-        ? (REVIEW_LINES[issue.reason ?? ""] ?? capitalize(issue.reason ?? ""))
-        : null;
+    const suggestion = suggestionOf(issue);
+    const review = reviewLine(issue);
 
     if (suggestion === null) {
       return {
-        line: review ?? `${capitalize(part)} color alone can\u2019t fix this`,
-        sheet: [
-          before,
-          note(
-            `make the background ${lumaOf(fg) > lumaOf(bg) ? "darker" : "lighter"}`
-          ),
-        ],
+        line: review ?? aloneLine(part),
+        sheet: [before, backgroundNote(fg, bg)],
       };
     }
 
@@ -2450,6 +2468,8 @@ export {
   SHADOW_LENGTH,
   SHADOW_SPLIT,
   THRESHOLDS,
+  aloneLine,
+  backgroundNote,
   canvasColor,
   chainOf,
   compose,
@@ -2462,7 +2482,10 @@ export {
   isLarge,
   isMedia,
   overlapFree,
+  reviewLine,
   rootsOf,
+  suggestionOf,
+  unknownCard,
   value,
   verdict,
   walkChain,

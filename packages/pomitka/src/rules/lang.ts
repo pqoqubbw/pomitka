@@ -1,5 +1,5 @@
 import { attrOf } from "../core/el";
-import { langValidity } from "../core/lang";
+import { invalidLangCard, langValidity } from "../core/lang";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -68,7 +68,7 @@ const headline = (issue: Issue): string => {
     return "lang and xml:lang disagree";
   }
 
-  return `lang="${issue.data?.value}" is not a ${issue.tier === "certain" ? "valid" : "known"} language`;
+  return `${issue.tier === "certain" ? "invalid" : "unknown"} lang value "${issue.data?.value}"`;
 };
 
 const card = (issue: Issue): CardCopy => {
@@ -90,14 +90,7 @@ const card = (issue: Issue): CardCopy => {
     };
   }
 
-  return {
-    line: "Sets the screen reader voice",
-    sheet: [
-      code("-", `lang="${issue.data?.value}"`),
-      code("+", 'lang="…"'),
-      note("a tag like en or fr-CA"),
-    ],
-  };
+  return invalidLangCard(issue.tier, String(issue.data?.value));
 };
 
 const value = (issue: Issue): string =>

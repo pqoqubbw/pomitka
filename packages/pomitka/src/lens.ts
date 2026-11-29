@@ -8,6 +8,7 @@ import { noop } from "./noop";
 import { localAnswers } from "./report/answers";
 import type { Target } from "./types";
 import { attachOverlay } from "./ui/attach";
+import { read, write } from "./ui/store";
 
 type StartOptions = PomitkaOptions & {
   overlay?: boolean;
@@ -24,23 +25,9 @@ const SCOPE: typeof globalThis & { pomitka?: Instance } = globalThis;
 let warnedRemote = false;
 
 const storedLevel = (): Target | null => {
-  try {
-    const value = localStorage.getItem(LEVEL_KEY);
+  const value = read(LEVEL_KEY);
 
-    return value === "aa" || value === "aaa" ? value : null;
-  } catch {
-    return null;
-  }
-};
-
-const storeLevel = (level: Target): boolean => {
-  try {
-    localStorage.setItem(LEVEL_KEY, level);
-
-    return true;
-  } catch {
-    return false;
-  }
+  return value === "aa" || value === "aaa" ? value : null;
 };
 
 const start = (given: StartOptions = {}): Instance => {
@@ -88,7 +75,7 @@ const start = (given: StartOptions = {}): Instance => {
 
   instance.subscribe((event) => {
     if (event.type === "level") {
-      storeLevel(event.level);
+      write(LEVEL_KEY, event.level);
     } else if (event.type === "destroy" && SCOPE.pomitka === instance) {
       delete SCOPE.pomitka;
     }

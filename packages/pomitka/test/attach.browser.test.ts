@@ -224,7 +224,7 @@ describe("overlay glue", () => {
       chipsOf("m").length,
     ]).toStrictEqual([
       ["m certain role,video-inline", "v improve video-inline"],
-      ["media No playsinline"],
+      ["media Inline video"],
       2,
     ]);
 

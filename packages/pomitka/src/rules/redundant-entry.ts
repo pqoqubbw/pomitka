@@ -42,6 +42,9 @@ const PREFIX = /^(?:shipping|billing|delivery|invoice|ship|bill|recipient)/u;
 const SAME =
   /\b(?:same|copy|identical|as above|use (?:my|the|this|shipping|billing|previous|saved|delivery))\b/iu;
 
+const ADDRESS =
+  /address|street|city|town|postal|postcode|zip|country|region|province/iu;
+
 const CHOICES =
   'input[type="checkbox" i], input[type="radio" i], [role~="checkbox"], [role~="switch"], [role~="radio"], button, select, label';
 
@@ -246,6 +249,10 @@ const watch = (ctx: LiveContext): (() => void) => {
 
       ctx.report(field, RULE_ID, {
         data: {
+          ...(earlier.keys.some((key) => ADDRESS.test(key)) ||
+          ADDRESS.test(earlier.label)
+            ? { address: "yes" }
+            : {}),
           element: describe(field),
           was: earlier.label,
         },
@@ -280,23 +287,32 @@ const LEADING_CAPITAL = /^\p{Lu}(?=\p{Ll})/u;
 
 const headline = (): string => "asks again for data already entered";
 
+const isAddress = (issue: Issue): boolean => issue.data?.address === "yes";
+
 const card = (issue: Issue): CardCopy => ({
   line: `Typed as “${String(issue.data?.was).replace(LEADING_CAPITAL, (letter) => letter.toLowerCase())}” earlier`,
-  sheet: [
-    code("+", "<label>"),
-    code("+", '  <input type="checkbox">'),
-    code("+", "  Same as shipping"),
-    code("+", "</label>"),
-    note("or prefill the field"),
-  ],
+  sheet: isAddress(issue)
+    ? [
+        code("+", "<label>"),
+        code("+", '  <input type="checkbox">'),
+        code("+", "  Same as shipping"),
+        code("+", "</label>"),
+        note("or prefill the field"),
+      ]
+    : [code("+", 'value="…"'), note("prefill it with the earlier answer")],
 });
 
 const value = (): string => "asked again";
 
-const fix = (): Fix => ({
-  code: '<label><input type="checkbox"> Billing address is the same as shipping</label>',
-  text: 'prefill the field, or offer the earlier answer, like a "Same as shipping" checkbox',
-});
+const fix = (issue: Issue): Fix =>
+  isAddress(issue)
+    ? {
+        code: '<label><input type="checkbox"> Billing address is the same as shipping</label>',
+        text: 'prefill the field, or offer the earlier answer, like a "Same as shipping" checkbox',
+      }
+    : {
+        text: "prefill the field with the answer given earlier, or let people pick it instead of typing it again",
+      };
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",

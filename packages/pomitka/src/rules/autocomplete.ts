@@ -289,6 +289,19 @@ const check = (el: Element): Finding | null => {
 
 const COUNTS = ["", "one", "two", "three", "four"];
 
+const TYPE_NOUNS: Readonly<Record<string, string>> = {
+  date: "a date",
+  email: "an email",
+  month: "a month",
+  number: "a number",
+  url: "a URL",
+};
+
+const TYPE_TOKENS: Readonly<Record<string, string>> = {
+  email: "email",
+  url: "url",
+};
+
 const TYPE_IN = /type=(?<type>\S+)/u;
 
 const tokensIn = (value: string): string[] =>
@@ -308,15 +321,66 @@ const isReorder = (issue: Issue): boolean => {
   );
 };
 
+const typeIn = (issue: Issue): string =>
+  TYPE_IN.exec(String(issue.data?.problem))?.groups?.type ?? "text";
+
+const typeFix = (issue: Issue): string => {
+  const token = TYPE_TOKENS[typeIn(issue)];
+
+  return token === undefined
+    ? ""
+    : tokensIn(String(issue.data?.value))
+        .map((item) => (isField(item) ? token : item))
+        .join(" ");
+};
+
+const fallbackOf = (
+  tokens: readonly string[]
+): { line: string; hint: string } => {
+  const count = (test: (token: string) => boolean): number =>
+    tokens.filter(test).length;
+
+  if (count((token) => SWITCHES.has(token)) > 0) {
+    return {
+      hint: "use on alone, or a field name",
+      line: "On or off must stand alone",
+    };
+  }
+
+  if (count(isField) === 0) {
+    return { hint: "add one, like email", line: "Has no field name" };
+  }
+
+  if (count((token) => token.startsWith(SECTION)) > 1) {
+    return { hint: "keep one section- token", line: "Names two sections" };
+  }
+
+  if (count((token) => MODES.has(token)) > 1) {
+    return {
+      hint: "keep shipping or billing",
+      line: "Names both shipping and billing",
+    };
+  }
+
+  if (count((token) => CONTACTS.has(token)) > 1) {
+    return { hint: "keep one of them", line: "Names two kinds of contact" };
+  }
+
+  return {
+    hint: "follow the autofill token order",
+    line: "Tokens are in the wrong order",
+  };
+};
+
 const headline = (issue: Issue): string => {
   if (typeof issue.data?.unknown === "string") {
     return `unknown autocomplete "${issue.data.unknown}"`;
   }
 
   if (issue.data?.kind === "type") {
-    const type = TYPE_IN.exec(String(issue.data?.problem))?.groups?.type;
+    const type = typeIn(issue);
 
-    return `autocomplete "${fieldsIn(issue)[0] ?? ""}" doesn't fit type=${type ?? "text"}`;
+    return `autocomplete "${fieldsIn(issue)[0] ?? ""}" on ${TYPE_NOUNS[type] ?? `a ${type}`} field`;
   }
 
   if (fieldsIn(issue).length > 1) {
@@ -336,9 +400,14 @@ const card = (issue: Issue): CardCopy => {
   const fields = fieldsIn(issue);
 
   if (issue.data?.kind === "type") {
+    const fixed = typeFix(issue);
+
     return {
       line: "The input type asks for other data",
-      sheet: [code("", found), note("pick a name that fits the type")],
+      sheet:
+        fixed === ""
+          ? [note("pick a name that fits the type")]
+          : replaced(found, `autocomplete="${fixed}"`),
     };
   }
 
@@ -374,6 +443,17 @@ const card = (issue: Issue): CardCopy => {
     };
   }
 
+  const dropped = tokensIn(String(issue.data?.value)).find(
+    (token) => CONTACTS.has(token) && !tokensIn(suggestion).includes(token)
+  );
+
+  if (suggestion !== "" && dropped !== undefined) {
+    return {
+      line: `${capitalize(dropped)} fits only tel, email or impp`,
+      sheet: replaced(found, `autocomplete="${suggestion}"`),
+    };
+  }
+
   if (suggestion !== "") {
     return {
       line: isReorder(issue)
@@ -383,19 +463,25 @@ const card = (issue: Issue): CardCopy => {
     };
   }
 
-  return {
-    line: capitalize(String(issue.data?.problem)),
-    sheet: [code("-", found), note("follow the autofill token order")],
-  };
+  const { hint, line } = fallbackOf(tokensIn(String(issue.data?.value)));
+
+  return { line, sheet: [note(hint)] };
 };
 
 const value = (): string => "invalid value";
 
 const fix = (issue: Issue): Fix => {
   if (issue.data?.kind === "type") {
-    return {
-      text: "use a field name that fits the input type, or change the type",
-    };
+    const fixed = typeFix(issue);
+
+    return fixed === ""
+      ? {
+          text: "use a field name that fits the input type, or change the type",
+        }
+      : {
+          code: `autocomplete="${fixed}"`,
+          text: "use a field name that fits the input type, or change the type",
+        };
   }
 
   const suggestion = String(issue.data?.suggestion ?? "");

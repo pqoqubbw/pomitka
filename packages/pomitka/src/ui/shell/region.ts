@@ -14,13 +14,9 @@ type RegionOptions<S extends string> = {
   readonly keyed: () => boolean;
 };
 
-type Regions<S extends string> = {
-  readonly region: (slot: S, sig: string, build: Build) => boolean;
-};
-
 const createRegions = <S extends string>(
   options: RegionOptions<S>
-): Regions<S> => {
+): ((slot: S, sig: string, build: Build) => boolean) => {
   const sigs = new Map<S, string>();
 
   const region = (slot: S, sig: string, build: Build): boolean => {
@@ -66,7 +62,7 @@ const createRegions = <S extends string>(
     return true;
   };
 
-  return { region };
+  return region;
 };
 
 export type { Build };

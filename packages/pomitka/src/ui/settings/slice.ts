@@ -6,7 +6,7 @@ import { createLevel } from "./level";
 import { COMMANDS, TITLES, levelName, settingsView } from "./view";
 import type { Command, Page } from "./view";
 
-const isPage = (value: string | undefined): value is Exclude<Page, "main"> =>
+const isSubPage = (value: string | undefined): value is Exclude<Page, "main"> =>
   value !== undefined && Object.hasOwn(TITLES, value);
 
 const isCommand = (value: string | undefined): value is Command =>
@@ -52,7 +52,7 @@ const settingsSlice: SliceFactory = (ctx): Slice => {
     ctx.focusSoon(next === "main" ? `settings:${from}` : "settings:back");
   };
 
-  const paint = (): boolean => {
+  const paint = (): void => {
     const view = ctx.view();
     const copied =
       page === "agents"
@@ -61,7 +61,7 @@ const settingsSlice: SliceFactory = (ctx): Slice => {
     const sig = `${page}|${instance.level()}|${view.rings}|${view.theme}|${[...view.off].join(",")}|${copied}`;
     let held: readonly Element[] = [];
 
-    const changed = ctx.region("panel", sig, () => {
+    ctx.region("panel", sig, () => {
       held = level.hold();
 
       return [
@@ -79,8 +79,6 @@ const settingsSlice: SliceFactory = (ctx): Slice => {
     });
 
     level.play(held);
-
-    return changed;
   };
 
   return {
@@ -136,7 +134,7 @@ const settingsSlice: SliceFactory = (ctx): Slice => {
       page: (node) => {
         const { page: next } = node.dataset;
 
-        if (isPage(next)) {
+        if (isSubPage(next)) {
           go(next);
           ctx.schedule();
         }
@@ -154,7 +152,7 @@ const settingsSlice: SliceFactory = (ctx): Slice => {
     },
     id: "settings",
     key: (event, node) => {
-      if (event.key === "ArrowRight" && isPage(node.dataset.page)) {
+      if (event.key === "ArrowRight" && isSubPage(node.dataset.page)) {
         go(node.dataset.page);
         ctx.schedule();
 

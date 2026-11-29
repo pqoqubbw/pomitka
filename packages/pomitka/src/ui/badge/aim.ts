@@ -2,7 +2,8 @@ import {
   BASE,
   DRAG_DECELERATION,
   DRAG_SAMPLE_MS,
-  HEIGHT_MAX,
+  EASE_SLOPE,
+  SNAP_MAX,
 } from "../metrics";
 import { nearest } from "../shell/corner";
 import type { Corner } from "../shell/types";
@@ -12,7 +13,6 @@ type Point = { readonly x: number; readonly y: number };
 type Sample = Point & { readonly t: number };
 
 const ZERO: Point = { x: 0, y: 0 };
-const EASE_SLOPE = 1 / 0.22;
 
 const project = (velocity: number): number =>
   ((velocity / 1000) * DRAG_DECELERATION) / (1 - DRAG_DECELERATION);
@@ -55,8 +55,8 @@ const snapMs = (from: Point, velocity: Point): number => {
       : -(velocity.x * from.x + velocity.y * from.y) / distance / 1000;
 
   return toward <= 0
-    ? HEIGHT_MAX
-    : Math.min(HEIGHT_MAX, Math.max(BASE, (EASE_SLOPE * distance) / toward));
+    ? SNAP_MAX
+    : Math.min(SNAP_MAX, Math.max(BASE, (EASE_SLOPE * distance) / toward));
 };
 
 export type { Point, Sample };

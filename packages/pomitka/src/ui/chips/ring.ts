@@ -1,4 +1,4 @@
-import { IGNORED_RING, TIER } from "../tiers";
+import { IGNORED, TIER } from "../tiers";
 import type { TierId } from "../tiers";
 import type { Role } from "../token-data";
 import { colorOf } from "../tokens";
@@ -16,7 +16,7 @@ const HALO_ALPHA: Readonly<Record<Theme, number>> = { dark: 0.32, light: 0.16 };
 const TONES: readonly Tone[] = ["ignored", "improve", "review", "certain"];
 
 const roleOf = (tone: Tone): Role =>
-  tone === "ignored" ? IGNORED_RING : TIER[tone].color;
+  tone === "ignored" ? IGNORED.ring : TIER[tone].color;
 
 const ringColor = (
   tone: Tone,

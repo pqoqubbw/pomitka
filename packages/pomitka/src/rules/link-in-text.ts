@@ -1,4 +1,10 @@
-import { contrastRatio, deltaE2000, parseColor, toHex } from "../core/color";
+import {
+  contrastRatio,
+  deltaE2000,
+  parseColor,
+  ratioText,
+  toHex,
+} from "../core/color";
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
@@ -44,8 +50,6 @@ const LINE_SLACK = 1;
 const SAME_COLOR_DELTA = 2;
 
 const LINK_DISPLAYS = new Set(["inline", "inline-block"]);
-
-const RATIO_DIGITS = 2;
 
 const opaque = (value: string): Rgba | null => {
   const color = parseColor(value)?.rgba;
@@ -294,9 +298,6 @@ const besideText = (
   return false;
 };
 
-const format = (ratio: number): string =>
-  `${(Math.floor(ratio * 10 ** RATIO_DIGITS) / 10 ** RATIO_DIGITS).toFixed(RATIO_DIGITS)}:1`;
-
 const check = (el: Element): Finding | null => {
   if (!matchesOf(el, LINK) || !LETTER.test(el.textContent ?? "")) {
     return null;
@@ -354,7 +355,7 @@ const check = (el: Element): Finding | null => {
   }
 
   return {
-    data: { link: toHex(link), ratio: format(ratio), text: toHex(around) },
+    data: { link: toHex(link), ratio: ratioText(ratio), text: toHex(around) },
     rule: RULE_ID,
     tier: "certain",
   };

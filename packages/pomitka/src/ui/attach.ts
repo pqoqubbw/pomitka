@@ -22,6 +22,7 @@ import { DEFAULT_CORNER, isCorner } from "./shell/corner";
 import { createShell } from "./shell/shell";
 import type { Corner, View } from "./shell/types";
 import { SLICES } from "./slices";
+import { read, write } from "./store";
 import { watchGamut, wideGamut } from "./tokens";
 import type { Theme } from "./tokens";
 
@@ -78,24 +79,6 @@ const RINGS_KEY = "pomitka:rings";
 const OFF_KEY = "pomitka:off";
 const CORNER_KEY = "pomitka:corner";
 const OLD_IMPROVE = "improve-";
-
-const read = (key: string): string | null => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-
-const write = (key: string, value: string): boolean => {
-  try {
-    localStorage.setItem(key, value);
-
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 const SOLID = 0.5;
 const MIDDLE = 0.18;
@@ -205,7 +188,12 @@ const attachOverlay = (
   const hairline = createHairline(shadow, () => {
     changed.run();
   });
-  const overlay = createOverlay(shadow, hairline.snap, hairline.track);
+  const overlay = createOverlay(
+    shadow,
+    hairline.snap,
+    hairline.track,
+    () => shadow.querySelector(".k-panel")?.getBoundingClientRect() ?? null
+  );
   const shield = h("div", { "aria-hidden": "true" });
 
   shield.style.cssText = SHIELD_STYLE;
@@ -717,7 +705,7 @@ const attachOverlay = (
 
     if (host.isConnected) {
       overlay.refresh();
-      shell.render();
+      shell.refit();
     }
   })();
 

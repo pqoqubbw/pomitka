@@ -9,7 +9,6 @@ import type { Paint2D, Surface2D } from "../src/ui/stamps";
 const DPR = 2;
 const SURFACE: Surface2D = {
   dpr: DPR,
-  fonts: true,
   space: "srgb",
   theme: "light",
 };

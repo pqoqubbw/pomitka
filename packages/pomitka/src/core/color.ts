@@ -374,6 +374,10 @@ const FUNCTIONS: Record<
 
 const PARSED_CAP = 1024;
 
+const RATIO_DIGITS = 2;
+const RATIO_CENTS = 10 ** RATIO_DIGITS;
+const RATIO_SLACK = 1e-9;
+
 const parsedColors = new Map<string, ParsedColor | null>();
 
 const parseFresh = (input: string): ParsedColor | null => {
@@ -624,6 +628,13 @@ const hexOf = (css: string): string => {
   return parsed ? toHex(parsed.rgba) : css;
 };
 
+const ratioDigits = (ratio: number): string =>
+  (Math.floor(ratio * RATIO_CENTS + RATIO_SLACK) / RATIO_CENTS).toFixed(
+    RATIO_DIGITS
+  );
+
+const ratioText = (ratio: number): string => `${ratioDigits(ratio)}:1`;
+
 export type { ParsedColor, Rgba };
 export {
   PERCENT,
@@ -638,6 +649,8 @@ export {
   over,
   parseColor,
   premultiply,
+  ratioDigits,
+  ratioText,
   rgbaOf,
   toCss,
   toHex,

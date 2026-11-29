@@ -59,7 +59,7 @@ const tabView = (tab: TabModel): HTMLButtonElement =>
     },
     TIER[tab.tier].label,
     countOf(tab.count, true),
-    h("span", { class: "l-hidden" }, ` ${tab.count}`)
+    h("span", { class: "k-sr" }, ` ${tab.count}`)
   );
 
 const nextView = (at: string): HTMLElement =>
@@ -96,7 +96,7 @@ const rowView = (row: RowModel): HTMLElement =>
       ),
       h(
         "span",
-        { class: "l-hidden" },
+        { class: "k-sr" },
         row.ignored ? `, ${row.count}, ignored` : `, ${row.count}`
       )
     )

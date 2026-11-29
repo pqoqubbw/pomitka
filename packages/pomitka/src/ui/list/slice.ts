@@ -7,7 +7,7 @@ import { countText } from "../kit/count";
 import { BADGE_STACK, LIST_SHARE } from "../metrics";
 import { morphInto } from "../morph";
 import { PANEL_ID } from "../shell/panel-id";
-import type { Painted, Slice, SliceFactory } from "../shell/types";
+import type { Slice, SliceFactory } from "../shell/types";
 import type { TierId } from "../tiers";
 import { listView } from "./view";
 import type { Fold, ListModel, RowModel } from "./view";
@@ -64,7 +64,7 @@ const listSlice: SliceFactory = (ctx): Slice => {
     "aria-label": "Findings",
     class: "k-surface k-panel sh-anchor l-list",
     "data-key": "list:root",
-    "data-scope": "",
+    "data-scope": true,
     "data-slice": "list",
     id: PANEL_ID.list,
     role: "dialog",
@@ -76,7 +76,6 @@ const listSlice: SliceFactory = (ctx): Slice => {
   let hovered: string | null = null;
   let sig = "";
   let fresh = true;
-  let instant = false;
 
   const bodyOf = (): HTMLElement | null =>
     root.querySelector<HTMLElement>(".l-body");
@@ -234,11 +233,10 @@ const listSlice: SliceFactory = (ctx): Slice => {
     tab = tier;
     order.delete(tier);
     fresh = true;
-    instant = true;
     ctx.schedule();
   };
 
-  const paint = (): Painted => {
+  const paint = (): void => {
     const data = ctx.data();
 
     syncSelected(data);
@@ -248,7 +246,9 @@ const listSlice: SliceFactory = (ctx): Slice => {
       sig = "";
       ctx.setOpen("none");
 
-      return ctx.region("panel", "", () => []);
+      ctx.region("panel", "", () => []);
+
+      return;
     }
 
     syncHalo(data);
@@ -258,20 +258,12 @@ const listSlice: SliceFactory = (ctx): Slice => {
     const next = JSON.stringify(model);
 
     if (!opened && next === sig) {
-      return false;
+      return;
     }
 
     sig = next;
     morphInto(root, listView(model));
     fit();
-
-    if (instant) {
-      instant = false;
-
-      return "instant";
-    }
-
-    return true;
   };
 
   const step = (node: HTMLElement): void => {

@@ -8,11 +8,21 @@ const SPACE_RUN: Readonly<RegExp> = /[\t\n\f\r ]+/gu;
 
 const NON_SPACE_CHAR: Readonly<RegExp> = /[^\t\n\f\r ]/u;
 
+const LAST_WORD: Readonly<RegExp> = /\s+\S*$/u;
+
 const capitalize = (text: string): string =>
   `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 
 const truncate = (text: string, max: number): string =>
   text.length > max ? `${text.slice(0, max - 1)}${ELLIPSIS}` : text;
+
+const clip = (text: string, max: number): string =>
+  text.length > max
+    ? `${text
+        .slice(0, max)
+        .replace(LAST_WORD, "")
+        .slice(0, max - 1)}${ELLIPSIS}`
+    : text;
 
 export {
   ELLIPSIS,
@@ -21,5 +31,6 @@ export {
   SPACE_RUN,
   SVG_NS,
   capitalize,
+  clip,
   truncate,
 };
