@@ -18,11 +18,11 @@ const PILL_LEADING = 12;
 const PILL_AT = { x: 1.59, y: -7.41 } as const;
 
 const REST =
-  "0 16px 8px -4px var(--color-shadow-soft),0 8px 4px -2px var(--color-shadow-soft),0 4px 2px -1px var(--color-shadow),0 1px 2px -0.5px var(--color-shadow-near)";
+  "0 16px 8px -4px var(--color-shadow-soft),0 8px 4px -2px var(--color-shadow-soft),0 4px 2px -1px var(--color-shadow),0 1px 2px -0.5px var(--color-shade-12)";
 const REST_DARK =
   "0 16px 8px -4px var(--color-shadow-soft),0 8px 4px -2px var(--color-shadow-soft),0 4px 2px -1px var(--color-shadow)";
 const LIFTED =
-  "0 24px 24px -12px var(--color-shadow-drag),0 12px 12px -6px var(--color-shadow-lift),0 4px 4px -2px var(--color-shadow-mid)";
+  "0 24px 24px -12px var(--color-shade-16),0 12px 12px -6px var(--color-shade-10),0 4px 4px -2px var(--color-shade-8)";
 
 const PLACES = CORNERS.map((corner) => {
   const { x, y } = sideOf(corner);
@@ -48,17 +48,17 @@ const badgeCss = (): string => `
 .ui .b-badge{background:var(--color-bg)}
 .b-mark{fill:var(--color-brand)}
 .b-anchor{position:absolute;left:${PILL_AT.x}px;top:${PILL_AT.y}px;width:0;height:${PILL}px;display:flex;justify-content:center}
-.b-pill{position:relative;flex:none;display:flex;align-items:center;justify-content:center;height:${PILL}px;min-width:${PILL}px;padding:0 5px;border-radius:${PILL / 2}px;overflow:clip;background:var(--b-fill);color:var(--b-ink);box-shadow:inset 0 0 0 1px var(--color-counter-outline);font-family:var(--font-mono);font-size:var(--text-11);line-height:${PILL_LEADING}px;font-weight:var(--font-weight-medium);letter-spacing:var(--tracking-0);font-feature-settings:"tnum";white-space:pre}
+.b-pill{position:relative;flex:none;display:flex;align-items:center;justify-content:center;height:${PILL}px;min-width:${PILL}px;padding:0 5px;border-radius:${PILL / 2}px;overflow:clip;background:var(--b-fill);color:var(--b-ink);box-shadow:inset 0 0 0 1px var(--color-shade-24);font-family:var(--font-mono);font-size:var(--text-11);line-height:${PILL_LEADING}px;font-weight:var(--font-weight-medium);letter-spacing:var(--tracking-0);font-feature-settings:"tnum";white-space:pre}
 .ui[data-corner$="left"] .b-pill{translate:max(0px,calc(50% - ${BADGE_EDGE + PILL_AT.x}px))}
 ${TINTS}
 .b-digit{display:block}
 .b-digit[data-leaving]{position:absolute}
 .b-slots{opacity:0;visibility:hidden;transition:opacity ${FAST}ms ${EASE},visibility 0s linear ${FAST}ms}
 .b-root[data-lifted] .b-slots{opacity:1;visibility:visible;transition:opacity ${FAST}ms ${EASE}}
-.b-slot{position:absolute;width:${SLOT}px;height:${SLOT}px;border-radius:${SLOT_RADIUS}px;background:var(--color-mock-fill)}
+.b-slot{position:absolute;width:${SLOT}px;height:${SLOT}px;border-radius:${SLOT_RADIUS}px;background:var(--color-shade-2)}
 .b-dash{position:absolute;left:0;top:0;display:block}
 .b-dash>rect{fill:none;stroke:var(--color-border);stroke-width:${SLOT_LINE}px;stroke-linecap:round}
-.b-slot[data-lit]{background:var(--color-mock-fill-strong);box-shadow:inset 0 0 0 ${SLOT_LINE}px var(--color-border-strong)}
+.b-slot[data-lit]{background:var(--color-shade-4);box-shadow:inset 0 0 0 ${SLOT_LINE}px var(--color-border-strong)}
 .b-slot[data-lit]>.b-dash{display:none}
 ${PLACES}
 @media (prefers-reduced-motion:no-preference){.b-badge::before,.b-badge::after{transition:opacity ${BASE}ms ${EASE}}.b-pill{transition:background-color ${BASE}ms ${EASE}}}

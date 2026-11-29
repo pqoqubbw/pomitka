@@ -50,6 +50,7 @@ import { emptyCaption } from "../src/rules/empty-caption";
 import { emptyHeading } from "../src/rules/empty-heading";
 import { emptyRoledescription } from "../src/rules/empty-roledescription";
 import { emptyTh } from "../src/rules/empty-th";
+import { errorIdentification } from "../src/rules/error-identification";
 import { errorSuggestion } from "../src/rules/error-suggestion";
 import { escapeClose } from "../src/rules/escape-close";
 import { fakeLink } from "../src/rules/fake-link";
@@ -1417,6 +1418,61 @@ const CASES: readonly Case[] = [
     title: "Redirects after 30 s without asking",
   },
   {
+    at: "#c-email",
+    html: '<input id="c-email">',
+    line: "Linked so it's read on focus",
+    made: {
+      data: { element: "input#c-email", kind: "unlinked", text: "required" },
+      tier: "review",
+    },
+    rule: errorIdentification,
+    sheet: [
+      '+ aria-invalid="true"',
+      '+ aria-describedby="c-email-error"',
+      '+ <p id="c-email-error">…</p>',
+    ],
+    title: "Error message isn't tied to its field",
+  },
+  {
+    at: "#b-email",
+    html: '<input id="b-email">',
+    line: "Added text that names the error",
+    made: {
+      data: { element: "input#b-email", kind: "icon", text: "" },
+      tier: "review",
+    },
+    rule: errorIdentification,
+    sheet: [
+      '+ aria-describedby="b-email-error"',
+      '+ <p id="b-email-error">…</p>',
+      "// or give the icon a text name",
+    ],
+    title: "Only an icon marks the error",
+  },
+  {
+    at: "input",
+    html: "<input>",
+    line: "Added text that says what is wrong",
+    made: {
+      data: { element: "input", kind: "colour", text: "" },
+      tier: "review",
+    },
+    rule: errorIdentification,
+    sheet: [
+      '+ aria-describedby="field-error"',
+      '+ <p id="field-error">…</p>',
+      "// keep the color, add the words",
+    ],
+    title: "Only a color marks the error",
+  },
+  {
+    html: '<input type="search" placeholder="Search">',
+    line: "Gone once people start typing",
+    rule: placeholderLabel,
+    sheet: ['+ <label for="id">', "+   Search", "+ </label>"],
+    title: "Placeholder is the only label",
+  },
+  {
     html: '<input type="search" id="search-main" placeholder="Search">',
     line: "Gone once people start typing",
     rule: placeholderLabel,
@@ -1858,6 +1914,14 @@ const CASES: readonly Case[] = [
       "// fine if a heading names it",
     ],
     title: 'Vague link text "Read more"',
+  },
+  {
+    at: "img",
+    html: '<img usemap="#plan" alt="Plans" width="200" height="100" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><map name="plan"><area href="/" alt="Home" shape="rect" coords="0,0,50,50"><area href="/pricing" shape="rect" coords="50,0,100,50"><area href="/docs" alt="Docs" shape="rect" coords="100,0,150,50"><area href="/blog" alt="Blog" shape="rect" coords="150,0,200,50"></map>',
+    line: "Area 2 of 4, leads to /pricing",
+    rule: name,
+    sheet: ['+ alt="…"'],
+    title: "No accessible name",
   },
   {
     at: "button",

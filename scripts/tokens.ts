@@ -14,17 +14,14 @@ const OUT = path.join(UI, "token-data.ts");
 const USE =
   /--(?:color|text|leading|tracking|font-weight|measure)-[a-z0-9-]+/gu;
 const SAME_IN_DARK: ReadonlySet<string> = new Set<string>([
-  "--color-counter-outline",
-  "--color-mock-fill",
-  "--color-mock-fill-strong",
-  "--color-ring-faint",
-  "--color-shadow-drag",
-  "--color-shadow-faint",
-  "--color-shadow-lift",
-  "--color-shadow-mid",
-  "--color-shadow-near",
-  "--color-shadow-strong",
-  "--color-tile-outline",
+  "--color-shade-2",
+  "--color-shade-4",
+  "--color-shade-6",
+  "--color-shade-8",
+  "--color-shade-10",
+  "--color-shade-12",
+  "--color-shade-16",
+  "--color-shade-24",
 ]);
 const COLOR_PREFIX = "--color-";
 const JND = 0.02;

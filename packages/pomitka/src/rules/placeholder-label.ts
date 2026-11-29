@@ -100,7 +100,7 @@ const card = (issue: Issue): CardCopy => {
   const name = String(issue.data?.name ?? "");
   const text =
     name.length > MAX_TEXT ? `${name.slice(0, MAX_TEXT - 1)}…` : name;
-  const id = issue.el.id === "" ? "…" : issue.el.id;
+  const id = issue.el.id === "" ? "id" : issue.el.id;
 
   return {
     line:

@@ -33,7 +33,7 @@ const TIER: Readonly<Record<TierId, Tier>> = {
 
 const TIERS: readonly TierId[] = ["certain", "review", "improve"];
 
-const IGNORED_RING: Role = "--color-border-control";
+const IGNORED_RING: Role = "--color-fg-subtle";
 
 export type { TierId };
 export { IGNORED_RING, TIER, TIERS };

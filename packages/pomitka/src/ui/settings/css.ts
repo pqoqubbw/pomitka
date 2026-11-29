@@ -34,7 +34,7 @@ const settingsCss = (): string => `
 .s-chip[data-locked]{gap:6px;padding:0 8px;overflow:visible;background:none}
 .s-lock{display:block;flex:none;color:var(--color-fg-muted)}
 .s-level[data-pressed] .s-chip:not([data-locked]){scale:${PRESS_SCALE}}
-.s-box{width:16px;height:16px;flex:none;margin-right:2px;border-radius:${BOX_RADIUS}px;color:var(--color-fg-inverse);background:var(--color-bg-subtle);box-shadow:inset 0 0 0 1px var(--color-border-control);transition:background-color ${FAST}ms ${EASE},box-shadow ${FAST}ms ${EASE},scale ${QUICK}ms ${EASE}}
+.s-box{width:16px;height:16px;flex:none;margin-right:2px;border-radius:${BOX_RADIUS}px;color:var(--color-fg-inverse);background:var(--color-bg-subtle);box-shadow:inset 0 0 0 1px var(--color-fg-subtle);transition:background-color ${FAST}ms ${EASE},box-shadow ${FAST}ms ${EASE},scale ${QUICK}ms ${EASE}}
 .s-box path{stroke-dasharray:1 2;stroke-dashoffset:1;transition:stroke-dashoffset ${FAST}ms ${FADE_OUT}}
 .s-rings[aria-checked="true"]>.s-box{background:var(--color-fg);box-shadow:inset 0 0 0 1px transparent}
 .s-rings[aria-checked="true"]>.s-box path{stroke-dashoffset:0;transition:stroke-dashoffset ${SLOW}ms ${EASE}}

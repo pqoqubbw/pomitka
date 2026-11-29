@@ -65,7 +65,7 @@ describe("tokens", () => {
 
   it("gives canvas the same values as css", () => {
     for (const [role] of COLORS) {
-      expect(role).toMatch(/^--color-[a-z-]+$/u);
+      expect(role).toMatch(/^--color-[a-z0-9-]+$/u);
 
       if (!isRole(role)) {
         continue;

@@ -233,9 +233,7 @@ const paintTile = (
 
     ctx.strokeStyle = forced
       ? look.ink
-      : color(
-          theme === "dark" ? "--color-border-strong" : "--color-tile-outline"
-        );
+      : color(theme === "dark" ? "--color-border-strong" : "--color-shade-16");
 
     ctx.beginPath();
 

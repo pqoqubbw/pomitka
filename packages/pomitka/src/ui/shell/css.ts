@@ -10,7 +10,7 @@ const shellCss = (): string => `
 .ui button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;text-align:inherit;cursor:default;-webkit-tap-highlight-color:transparent}
 .ui a{color:inherit;text-decoration:none;cursor:default}
 .ui :focus{outline:none}
-.ui :focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.ui :focus-visible{outline:2px solid var(--color-fg);outline-offset:2px}
 .ui [hidden]{display:none!important}
 .ui.sh-still *,.ui.sh-still *::before,.ui.sh-still *::after{transition:none!important}
 .sh-anchor{position:fixed;max-height:${PANEL_MAX}}

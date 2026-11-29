@@ -135,13 +135,13 @@ describe("removed subtrees", () => {
       issuesIn(changes).every((issue) => !issue.el.isConnected)
     ).toBeTruthy();
 
-    await expect(released(gone)).resolves.toStrictEqual([true, true]);
+    await expect.poll(() => released(gone)).toStrictEqual([true, true]);
   });
 
   it("are let go when they are removed with a finding still open", async () => {
     const { gone } = await removeSection(false);
 
-    await expect(released(gone)).resolves.toStrictEqual([true, true]);
+    await expect.poll(() => released(gone)).toStrictEqual([true, true]);
   });
 
   it("do not keep removed siblings alive through each other", async () => {
@@ -164,7 +164,7 @@ describe("removed subtrees", () => {
 
     await instance.settled();
 
-    await expect(released(refs)).resolves.toStrictEqual([true, true]);
+    await expect.poll(() => released(refs)).toStrictEqual([true, true]);
 
     expect(kept?.isConnected).toBeFalsy();
   });

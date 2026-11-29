@@ -75,6 +75,7 @@ const INVISIBLE_REASON =
   "the control is invisible and may sit on top of a visible one";
 
 const TOOLTIP_REASON = "tooltip text often arrives when it opens";
+const LINE_MAX = 40;
 
 const STATUS_REASON = "status indicators are often described by nearby text";
 
@@ -368,7 +369,13 @@ const certainLine = (issue: Issue): string => {
   }
 
   if (role === "image map area") {
-    return `${String(issue.data?.attribute).replace("area", "Area")} is read as just “link”`;
+    const area = String(issue.data?.attribute).replace("area", "Area");
+    const href = String(issue.data?.href ?? "");
+    const leads = `${area}, leads to ${href}`;
+
+    return href === "" || leads.length > LINE_MAX
+      ? `${area} is read as just “link”`
+      : leads;
   }
 
   if (LABELLED_ROLES.has(role) && issue.el.id === "") {

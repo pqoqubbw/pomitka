@@ -4,7 +4,7 @@ import { TILE } from "./tile";
 import { TIP } from "./tooltip";
 
 const SURFACE_LIGHT =
-  "inset 0 0 0 0.5px var(--color-highlight),0 16px 8px -4px var(--color-shadow-soft),0 8px 4px -2px var(--color-shadow-soft),0 4px 2px -1px var(--color-shadow),0 1px 2px -0.5px var(--color-shadow-near),0 0 0 0.5px var(--color-ring)";
+  "inset 0 0 0 0.5px var(--color-highlight),0 16px 8px -4px var(--color-shadow-soft),0 8px 4px -2px var(--color-shadow-soft),0 4px 2px -1px var(--color-shadow),0 1px 2px -0.5px var(--color-shade-12),0 0 0 0.5px var(--color-ring)";
 const SURFACE_DARK =
   "inset 0 0 0 0.5px var(--color-highlight),0 16px 8px -4px var(--color-shadow-soft),0 8px 4px -2px var(--color-shadow-soft),0 4px 2px -1px var(--color-shadow),0 0 0 0.5px var(--color-ring)";
 const SURFACE_RADIUS = 12;
@@ -27,7 +27,7 @@ const kitCss = (): string => `
 .k-trail{flex:none;display:flex;align-items:center;gap:6px;margin-right:2px}
 .k-count{font-family:var(--font-mono);font-size:var(--text-12);line-height:var(--leading-line-20);font-weight:var(--font-weight-book);letter-spacing:var(--tracking-0);word-spacing:-0.3em;font-variant-numeric:tabular-nums;white-space:pre;color:var(--color-fg-subtle)}
 .k-chev{display:block;flex:none;color:var(--color-fg-subtle)}
-.k-tile{width:${TILE.size}px;height:${TILE.size}px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:${TILE.radius}px;background:var(--k-tile);color:var(--k-tile-ink);box-shadow:inset 0 0 0 1px var(--color-tile-outline)}
+.k-tile{width:${TILE.size}px;height:${TILE.size}px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:${TILE.radius}px;background:var(--k-tile);color:var(--k-tile-ink);box-shadow:inset 0 0 0 1px var(--color-shade-16)}
 .k-tile>.glyph{display:block}
 .k-tile[data-hollow]{background:none;color:var(--color-fg-muted)}
 .ui[data-theme="dark"] .k-tile[data-hollow]{box-shadow:inset 0 0 0 1px var(--color-border-strong)}
@@ -41,7 +41,7 @@ ${TILES}
 @media (hover:hover){.k-copy-row:hover{background:var(--color-hover)}}
 .k-copy-slot{width:16px;height:16px;flex:none;display:flex;align-items:center;justify-content:center}
 .k-tipped{position:relative}
-.k-tip{position:absolute;right:0;bottom:calc(100% + ${TIP.gap}px);z-index:1;display:flex;align-items:center;gap:6px;height:${TIP.height}px;padding:0 8px;border-radius:${TIP_RADIUS}px;background:var(--color-fg);color:var(--color-fg-inverse);box-shadow:0 4px 12px -4px var(--color-shadow-strong);font-family:var(--font-sans);font-size:var(--text-12);line-height:var(--leading-line-16);font-weight:var(--font-weight-medium);letter-spacing:var(--tracking-0);white-space:pre;pointer-events:none;opacity:0;visibility:hidden}
+.k-tip{position:absolute;right:0;bottom:calc(100% + ${TIP.gap}px);z-index:1;display:flex;align-items:center;gap:6px;height:${TIP.height}px;padding:0 8px;border-radius:${TIP_RADIUS}px;background:var(--color-fg);color:var(--color-fg-inverse);box-shadow:0 4px 12px -4px var(--color-shade-24);font-family:var(--font-sans);font-size:var(--text-12);line-height:var(--leading-line-16);font-weight:var(--font-weight-medium);letter-spacing:var(--tracking-0);white-space:pre;pointer-events:none;opacity:0;visibility:hidden}
 .k-tip[data-new-tab]{gap:2px;padding:0 6px 0 8px}
 .k-tipped[data-below]>.k-tip{top:calc(100% + ${TIP.gap}px);bottom:auto}
 .k-tip-code{font-family:var(--font-mono);font-weight:var(--font-weight-book)}
