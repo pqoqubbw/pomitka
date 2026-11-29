@@ -242,7 +242,7 @@ describe("settings", () => {
     cleanups.push(mounted.detach);
 
     const { shadow } = mounted;
-    const badge = find(shadow, SEL.badge);
+    const badge = find(shadow, SEL.logo);
 
     await userEvent.click(badge);
     await until(() => shadow.querySelector(SEL.settings) !== null);

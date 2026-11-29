@@ -22,7 +22,6 @@ const ARROWS: ReadonlySet<string> = new Set([
   "ArrowRight",
   "ArrowUp",
 ]);
-const MENU_HINT = ". Press Shift+F10 for settings";
 
 const markOf = (): SVGSVGElement => {
   const svg = svgOf("svg", {
@@ -74,31 +73,39 @@ const labelOf = (data: Findings, first: boolean): string => {
   const counts = TIERS.filter((tier) => data.tiers[tier].count > 0).map(
     (tier) => `${data.tiers[tier].count} ${TIER[tier].phrase}`
   );
-  const hint = data.shown.length > 0 ? MENU_HINT : "";
 
   if (counts.length > 0) {
-    return `pomitka, ${counts.join(", ")}${hint}`;
+    return `pomitka, ${counts.join(", ")}`;
   }
 
-  return `pomitka, ${data.allOff ? "all checks are off" : "nothing to fix"}${hint}`;
+  return `pomitka, ${data.allOff ? "all checks are off" : "nothing to fix"}`;
+};
+
+const setAttr = (node: Element, name: string, value: string | null): void => {
+  if (value === null) {
+    node.removeAttribute(name);
+  } else if (node.getAttribute(name) !== value) {
+    node.setAttribute(name, value);
+  }
 };
 
 const badgeSlice: SliceFactory = (ctx): Slice => {
   const pill = createPill();
-  const button = h(
+  const logo = h(
     "button",
     {
       "aria-expanded": "false",
       "aria-haspopup": "dialog",
-      "aria-label": "pomitka, checking",
-      class: "b-badge",
-      "data-act": "badge:open",
-      "data-key": "badge:open",
+      "aria-label": "pomitka settings",
+      class: "b-logo",
+      "data-act": "badge:settings",
+      "data-key": "badge:settings",
+      "data-press": true,
       type: "button",
     },
-    markOf(),
-    pill.node
+    markOf()
   );
+  const badge = h("div", { class: "b-badge" }, logo, pill.node);
   const slots = CORNERS.map((corner) =>
     h("div", { class: "b-slot", "data-corner": corner }, dashOf())
   );
@@ -106,13 +113,10 @@ const badgeSlice: SliceFactory = (ctx): Slice => {
     "div",
     { class: "b-root", "data-slice": "badge" },
     h("div", { "aria-hidden": "true", class: "b-slots" }, ...slots),
-    button
+    badge
   );
 
   let shown: TierId | null = null;
-
-  const target = (): Exclude<PanelId, "none"> =>
-    ctx.data().shown.length > 0 ? "list" : "settings";
 
   const drag = createDrag({
     aim: (corner) => {
@@ -125,13 +129,13 @@ const badgeSlice: SliceFactory = (ctx): Slice => {
       delete root.dataset.lifted;
       ctx.setView({ corner });
     },
-    handle: button,
+    handle: badge,
     lift: () => {
       root.dataset.lifted = "";
       ctx.closeCard();
       ctx.setOpen("none");
     },
-    moving: () => moving(button),
+    moving: () => moving(badge),
   });
 
   const settings = (node: HTMLElement): boolean => {
@@ -152,27 +156,32 @@ const badgeSlice: SliceFactory = (ctx): Slice => {
     }
   };
 
-  const set = (name: string, value: string | null): void => {
-    if (value === null) {
-      button.removeAttribute(name);
-    } else if (button.getAttribute(name) !== value) {
-      button.setAttribute(name, value);
-    }
+  const clicked = (event: Event): boolean =>
+    !drag.lifted() &&
+    !(drag.swallows() && event instanceof MouseEvent && event.detail > 0);
+
+  const toggle = (panel: Exclude<PanelId, "none">, node: HTMLElement): void => {
+    ctx.setOpen(ctx.open() === panel ? "none" : panel, node);
+  };
+
+  const expose = (node: Element, panel: Exclude<PanelId, "none">): void => {
+    const expanded = ctx.open() === panel;
+
+    setAttr(node, "aria-expanded", String(expanded));
+    setAttr(node, "aria-controls", expanded ? PANEL_ID[panel] : null);
   };
 
   return {
     actions: {
       open: (node, event) => {
-        if (
-          drag.lifted() ||
-          (drag.swallows() && event instanceof MouseEvent && event.detail > 0)
-        ) {
-          return;
+        if (clicked(event)) {
+          toggle("list", node);
         }
-
-        const next = target();
-
-        ctx.setOpen(ctx.open() === next ? "none" : next, node);
+      },
+      settings: (node, event) => {
+        if (clicked(event)) {
+          toggle("settings", node);
+        }
       },
     },
     destroy: drag.destroy,
@@ -226,12 +235,18 @@ const badgeSlice: SliceFactory = (ctx): Slice => {
         ctx.keyed()
       );
 
-      set("aria-label", labelOf(data, first));
-      const panel = target();
-      const expanded = ctx.open() === panel;
+      const label = labelOf(data, first);
 
-      set("aria-expanded", String(expanded));
-      set("aria-controls", expanded ? PANEL_ID[panel] : null);
+      setAttr(pill.hit, "aria-label", label);
+
+      setAttr(
+        logo,
+        "aria-label",
+        worst === null ? `${label}, settings` : "pomitka settings"
+      );
+
+      expose(pill.hit, "list");
+      expose(logo, "settings");
 
       return false;
     },

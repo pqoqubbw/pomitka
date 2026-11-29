@@ -218,7 +218,7 @@ const groupRow = (group: GroupId, off: boolean): HTMLElement =>
     },
     tileOf(group, off),
     labelOf(GROUP[group].label),
-    off ? h("span", { "aria-hidden": "true", class: "s-off" }, "Off") : null
+    h("span", { "aria-hidden": "true", class: "s-off" }, "Off")
   );
 
 const commandRow = (

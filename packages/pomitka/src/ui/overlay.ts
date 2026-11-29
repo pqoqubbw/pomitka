@@ -243,6 +243,8 @@ const CROSS_CAP = 400;
 const BAND = 2;
 const BAND_MIN = 1.5;
 const MAX_PIXELS = 12_000_000;
+const PINCH_SETTLE_MS = 120;
+const PINCH_BUDGET = 1.5;
 const SCROLL_IDLE = 140;
 const STICKY_PAD = 40;
 const FOLLOW_MS = 600;
@@ -297,11 +299,24 @@ const makeSurface = (canvas: HTMLCanvasElement, wide: boolean): Surface => ({
   width: 0,
 });
 
-const deviceRatio = () => Math.min(devicePixelRatio || 1, 2);
+const pinchOf = (): number =>
+  Math.max(1, globalThis.visualViewport?.scale ?? 1);
+
+const deviceRatio = () => (devicePixelRatio || 1) * pinchOf();
+
+const budget = (): number => MAX_PIXELS * Math.min(PINCH_BUDGET, pinchOf());
+
+const pageView = (): { readonly top: number; readonly height: number } => {
+  const visual = globalThis.visualViewport;
+
+  return visual && visual.scale > 1
+    ? { height: visual.height, top: visual.pageTop }
+    : { height: innerHeight, top: scrollY };
+};
 
 const ratioFor = (w: number, h: number) => {
   const device = deviceRatio();
-  const most = Math.sqrt(MAX_PIXELS / Math.max(1, w * h));
+  const most = Math.sqrt(budget() / Math.max(1, w * h));
 
   return most < device ? Math.max(1, Math.floor(most * 4) / 4) : device;
 };
@@ -1833,18 +1848,19 @@ const createOverlay = (
     if (isPageKind(layer.kind)) {
       const total = docHeight;
       const ratio = deviceRatio();
+      const view = pageView();
       const height = Math.min(
         total,
-        innerHeight * BAND,
+        view.height * BAND,
         Math.max(
-          innerHeight * BAND_MIN,
-          MAX_PIXELS / (Math.max(1, innerWidth) * ratio * ratio)
+          view.height * BAND_MIN,
+          budget() / (Math.max(1, innerWidth) * ratio * ratio)
         )
       );
       const top = Math.round(
         Math.min(
           Math.max(0, total - height),
-          Math.max(0, scrollY - (height - innerHeight) / 2)
+          Math.max(0, view.top - (height - view.height) / 2)
         )
       );
 
@@ -1879,9 +1895,10 @@ const createOverlay = (
 
     const page = isPageKind(layer.kind);
     const s = required(layer.source);
-    const view = page ? innerHeight : s.clientHeight;
+    const shown = pageView();
+    const view = page ? shown.height : s.clientHeight;
     const total = page ? docHeight : s.scrollHeight;
-    const top = page ? scrollY : s.scrollTop;
+    const top = page ? shown.top : s.scrollTop;
     const slack = view * 0.15;
     const atTop = layer.bandTop === 0;
     const atBottom = layer.bandTop + layer.bandHeight >= total - 1;
@@ -3033,6 +3050,32 @@ const createOverlay = (
     onLayout();
   };
 
+  let pinch = pinchOf();
+  let pinchTimer = 0;
+
+  const onPinch = () => {
+    window.clearTimeout(pinchTimer);
+
+    pinchTimer = window.setTimeout(() => {
+      const next = pinchOf();
+
+      if (next !== pinch) {
+        pinch = next;
+        stamps.clear();
+        onLayout();
+
+        return;
+      }
+
+      for (const layer of layers.values()) {
+        if (isPageKind(layer.kind) && !covers(layer)) {
+          layer.dirty = true;
+          request();
+        }
+      }
+    }, PINCH_SETTLE_MS);
+  };
+
   const onGamut = () => {
     const next = wideCanvas();
 
@@ -3166,6 +3209,8 @@ const createOverlay = (
   DOC.fonts(document).addEventListener("loadingdone", onLayout);
   forced.addEventListener("change", onForced);
   bindDpr(onDpr);
+  globalThis.visualViewport?.addEventListener("resize", onPinch);
+  globalThis.visualViewport?.addEventListener("scroll", onPinch);
 
   const unwatchGamut = watchGamut(onGamut);
 
@@ -3198,6 +3243,9 @@ const createOverlay = (
 
     DOC.fonts(document).removeEventListener("loadingdone", onLayout);
     dprQuery?.removeEventListener("change", onDpr);
+    globalThis.visualViewport?.removeEventListener("resize", onPinch);
+    globalThis.visualViewport?.removeEventListener("scroll", onPinch);
+    window.clearTimeout(pinchTimer);
     forced.removeEventListener("change", onForced);
     unwatchGamut();
 

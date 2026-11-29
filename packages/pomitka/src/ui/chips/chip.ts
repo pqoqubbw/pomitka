@@ -46,6 +46,7 @@ type ChipStamps = {
 
 const CHIP_H: number = TILE.size;
 const CHIP_R: number = TILE.radius;
+const CHIP_PAD = 2;
 const CHIP_GAP = 6;
 const CHIP_CLEAR = 4;
 const CHIP_REACH: number = RING_OUT + CHIP_GAP + CHIP_H;
@@ -266,8 +267,21 @@ const drawChip = (ctx: Paint2D, layout: ChipLayout, look: Look2D): void => {
     (layout.more > 0 ? 1 : 0);
   let x = 0;
   let index = 0;
+  const unit = ctx.getTransform().a || 1;
 
   ctx.textRendering = RENDERING;
+
+  if (!forced) {
+    ctx.save();
+    ctx.shadowColor = colorOf("--color-shade-4", theme, wide);
+    ctx.shadowOffsetY = unit;
+    ctx.shadowBlur = unit;
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect(0, 0, layout.w, CHIP_H, CHIP_R);
+    ctx.fill();
+    ctx.restore();
+  }
 
   for (const tile of layout.tiles) {
     paintTile(ctx, tile, x, [index === 0, index === count - 1], look);
@@ -311,6 +325,17 @@ const drawChip = (ctx: Paint2D, layout: ChipLayout, look: Look2D): void => {
       baselineOf(ctx, MORE, MORE_SIZE)
     );
   }
+
+  if (!forced) {
+    const line = 1 / unit;
+    const half = line / 2;
+
+    ctx.lineWidth = line;
+    ctx.strokeStyle = colorOf("--color-shade-6", theme, wide);
+    ctx.beginPath();
+    ctx.roundRect(half, half, layout.w - line, CHIP_H - line, CHIP_R - half);
+    ctx.stroke();
+  }
 };
 
 const createChipStamps = (): ChipStamps => {
@@ -345,7 +370,7 @@ const createChipStamps = (): ChipStamps => {
       look.forced
         ? `${layout.key}\u0000${look.ink}\u0000${look.paper}`
         : layout.key,
-      { h: CHIP_H, pad: 0, w: layout.w },
+      { h: CHIP_H, pad: CHIP_PAD, w: layout.w },
       (ctx) => {
         drawChip(ctx, layout, look);
       }

@@ -19,7 +19,7 @@ type Hairline = {
 const UNITS = 64;
 const EPSILON = 1e-6;
 const STILL = 1e-4;
-const RINGED = ".k-surface, .c-btn, .c-head > .k-tile";
+const RINGED = ".k-surface, .c-btn, .k-tile";
 const WATCHED: MutationObserverInit = {
   attributes: true,
   characterData: true,

@@ -41,10 +41,12 @@ const settingsCss = (): string => `
 .s-rings[data-pressed]>.s-box{scale:${PRESS_SCALE}}
 .s-group{padding:0 10px 0 6px}
 .s-group[aria-checked="false"]>.k-label,.s-off{color:var(--color-fg-muted)}
+.s-group[aria-checked="true"]>.s-off{visibility:hidden}
+.s-group[aria-checked="true"]:focus-visible>.s-off{visibility:visible}
+@media (hover:hover){.s-group[aria-checked="true"]:hover>.s-off{visibility:visible}}
 .s-off,.s-cmd-name{flex:none;white-space:pre;font-family:var(--font-mono);font-size:var(--text-12);font-weight:var(--font-weight-book);letter-spacing:var(--tracking-0)}
 .s-cmd>.k-trail{gap:8px;color:var(--color-fg-subtle)}
 [data-corner^="top"] :is(.s-theme,.s-chip).k-tipped>.k-tip{top:calc(100% + ${TIP.gap}px);bottom:auto}
-[data-corner^="top"] :is(.s-theme,.s-chip).k-tipped>.k-tip::before{top:auto;bottom:100%}
 .s-top{height:${ROW}px;flex:none;display:flex}
 .ui .s-back{flex:1;height:${ROW}px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:${ROW_RADIUS}px;user-select:none}
 .s-back>.k-chev{color:var(--color-fg-muted)}

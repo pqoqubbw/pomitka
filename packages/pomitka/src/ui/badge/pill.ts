@@ -19,6 +19,7 @@ type Count = { readonly tier: TierId; readonly text: string };
 
 type Pill = {
   readonly node: HTMLElement;
+  readonly hit: HTMLButtonElement;
   readonly set: (count: Count | null, instant: boolean) => void;
 };
 
@@ -42,13 +43,30 @@ const digitOf = (text: string): HTMLSpanElement =>
 
 const createPill = (): Pill => {
   const pill = h("span", { class: "b-pill" });
-  const node = h("span", { "aria-hidden": "true", class: "b-anchor" }, pill);
+  const hit = h(
+    "button",
+    {
+      "aria-expanded": "false",
+      "aria-haspopup": "dialog",
+      class: "b-count",
+      "data-act": "badge:open",
+      "data-key": "badge:open",
+      "data-press": true,
+      type: "button",
+    },
+    pill
+  );
+  const node = h("span", { class: "b-anchor" }, hit);
   let shown = "";
   let leaving = false;
   let changedAt = Number.NEGATIVE_INFINITY;
   let resize: Animation | null = null;
 
   node.hidden = true;
+
+  const size = (text: string): void => {
+    pill.dataset.size = String(text.length);
+  };
 
   const stop = (): void => {
     cancelAll(pill, true);
@@ -97,6 +115,7 @@ const createPill = (): Pill => {
     leaving = false;
     stop();
     pill.removeAttribute("style");
+    size(text);
     pill.replaceChildren(digitOf(text));
     node.hidden = false;
 
@@ -166,12 +185,15 @@ const createPill = (): Pill => {
     if (instant || !fades(pill)) {
       stop();
       pill.removeAttribute("style");
+      size(text);
       pill.replaceChildren(digitOf(text));
 
       return;
     }
 
     const from = pill.offsetWidth;
+
+    size(text);
     const current = [...pill.children].findLast(
       (child) =>
         child instanceof HTMLElement && child.dataset.leaving === undefined
@@ -214,7 +236,7 @@ const createPill = (): Pill => {
     shown = next.text;
   };
 
-  return { node, set };
+  return { hit, node, set };
 };
 
 export { createPill };

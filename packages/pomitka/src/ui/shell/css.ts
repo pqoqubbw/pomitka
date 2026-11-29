@@ -8,7 +8,7 @@ const shellCss = (): string => `
 .ui{--hairline:0.5px;--dp:0.015625px;position:fixed;inset:0;pointer-events:none;color:var(--color-fg);font-family:var(--font-sans);font-size:var(--text-13);line-height:var(--leading-line-20);font-weight:var(--font-weight-medium);letter-spacing:var(--tracking-13);font-feature-settings:"calt" 1;font-synthesis:none;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
 .ui *,.ui *::before,.ui *::after{box-sizing:border-box;margin:0;padding:0}
 .ui button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;text-align:inherit;cursor:default;-webkit-tap-highlight-color:transparent}
-.ui a{color:inherit;text-decoration:none;cursor:default}
+.ui a{color:inherit;text-decoration:none;cursor:pointer}
 .ui :focus{outline:none}
 .ui :focus-visible{outline:2px solid var(--color-fg);outline-offset:2px}
 .ui [hidden]{display:none!important}

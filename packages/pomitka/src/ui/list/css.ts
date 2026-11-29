@@ -36,6 +36,8 @@ const listCss = (): string => `
 .l-row:focus-visible .l-end>.k-chev{display:block}
 .l-row[data-next]:focus-visible .l-end>.k-chev{display:none}
 .l-row[data-next]:focus-visible .l-end>.l-next{display:flex}
+.l-row[data-next][aria-current="true"] .l-end>:is(.k-count,.k-chev){display:none}
+.l-row[data-next][aria-current="true"] .l-end>.l-next{display:flex}
 @media (hover:hover){
   .l-row:hover>.k-label{color:var(--color-fg)}
   .l-row:hover .l-end>.k-count{display:none}

@@ -11,7 +11,6 @@ const cardCss = (): string => `
 .c-card{width:min(${CARD_WIDTH}px,calc(100vw - ${EDGE * 2}px));max-height:var(--card-max,none);overflow-y:var(--card-scroll,visible);overscroll-behavior:contain;display:flex;flex-direction:column;padding:16px;background:var(--color-panel)}
 .c-head{display:flex;align-items:center;gap:8px;height:20px;flex:none}
 .c-head>.k-tile{transition:background-color ${FAST}ms ${EASE},box-shadow ${FAST}ms ${EASE},color ${FAST}ms ${EASE}}
-.c-head>.k-tile:not([data-hollow]){box-shadow:inset 0 0 0 var(--hairline) var(--color-shade-6),0 1px 1px var(--color-shade-4)}
 .c-where{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:6px}
 .c-host{flex:none;white-space:pre;font-size:var(--text-13);line-height:var(--leading-line-16);color:var(--color-fg-muted)}
 .c-tag{flex:none;display:flex;align-items:center;height:20px;padding:0 5px;border-radius:${TAG_RADIUS}px;background:var(--color-control-hover);font-family:var(--font-mono);font-size:var(--text-12);line-height:var(--leading-line-16);font-weight:var(--font-weight-book);letter-spacing:var(--tracking-0);white-space:pre;color:var(--color-fg-muted)}

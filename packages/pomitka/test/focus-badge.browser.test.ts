@@ -32,6 +32,8 @@ const mount = async (markup: string): Promise<Mounted> => {
 
 const parts = (shadow: ShadowRoot) => ({
   badge: find(shadow, SEL.badge),
+  box: find(shadow, ".b-badge"),
+  logo: find(shadow, SEL.logo),
   root: find(shadow, '[data-slice="badge"]'),
   ui: find(shadow, SEL.ui),
 });
@@ -69,9 +71,7 @@ describe("corner badge", () => {
     expect(find(shadow, ".b-pill").dataset.tier).toBe("certain");
     expect(find(shadow, ".b-pill").textContent).toBe("1");
 
-    expect(badge.getAttribute("aria-label")).toBe(
-      "pomitka, 1 to fix. Press Shift+F10 for settings"
-    );
+    expect(badge.getAttribute("aria-label")).toBe("pomitka, 1 to fix");
 
     await userEvent.click(badge);
     await frames(2);
@@ -113,24 +113,45 @@ describe("corner badge", () => {
     ).toBeGreaterThan(-0.05);
   });
 
-  it("has no pill on a clean page and opens settings instead", async () => {
+  it("has no pill on a clean page and opens settings from the mark", async () => {
     const { shadow } = await mount("<p>fine</p>");
-    const { badge } = parts(shadow);
+    const { logo } = parts(shadow);
 
     expect(find(shadow, ".b-anchor").hidden).toBeTruthy();
-    expect(badge.getAttribute("aria-label")).toBe("pomitka, nothing to fix");
+
+    expect(logo.getAttribute("aria-label")).toBe(
+      "pomitka, nothing to fix, settings"
+    );
+
+    await userEvent.click(logo);
+    await frames(2);
+    expect(logo.getAttribute("aria-expanded")).toBe("true");
+    expect(controlled(shadow, logo)).toBe("settings");
+  });
+
+  it("opens settings from the mark while the pill opens the list", async () => {
+    const { shadow } = await mount("<button></button>");
+    const { badge, logo } = parts(shadow);
+
+    await until(() => shadow.querySelector(".b-anchor[hidden]") === null);
+    expect(logo.getAttribute("aria-label")).toBe("pomitka settings");
+
+    await userEvent.click(logo);
+    await frames(2);
+    expect(controlled(shadow, logo)).toBe("settings");
+    expect(badge.getAttribute("aria-expanded")).toBe("false");
 
     await userEvent.click(badge);
     await frames(2);
-    expect(badge.getAttribute("aria-expanded")).toBe("true");
-    expect(controlled(shadow, badge)).toBe("settings");
+    expect(controlled(shadow, badge)).toBe("list");
+    expect(logo.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("moves to the neighbouring corner with arrow keys", async () => {
     const { shadow } = await mount("<p>fine</p>");
-    const { badge, ui } = parts(shadow);
+    const { logo, ui } = parts(shadow);
 
-    badge.focus();
+    logo.focus();
     await userEvent.keyboard("{ArrowUp}");
     expect(ui.dataset.corner).toBe("top-right");
     await userEvent.keyboard("{ArrowLeft}");
@@ -142,7 +163,7 @@ describe("corner badge", () => {
 
   it("drags to the corner it lights, keeps it and swallows the click", async () => {
     const { shadow } = await mount("<button></button>");
-    const { badge, root, ui } = parts(shadow);
+    const { badge, box, root, ui } = parts(shadow);
 
     await pointer([...press(badge), ["move", 60, 60, 12], ["wait", 160]]);
 
@@ -159,12 +180,12 @@ describe("corner badge", () => {
     ]);
 
     await frames(2);
-    await until(() => badge.getAnimations().length === 0, 40);
+    await until(() => box.getAnimations().length === 0, 40);
 
     expect([
       badge.getAttribute("aria-expanded"),
-      badge.getBoundingClientRect().left,
-      badge.getBoundingClientRect().top,
+      box.getBoundingClientRect().left,
+      box.getBoundingClientRect().top,
     ]).toStrictEqual(["false", 16, 16]);
   });
 

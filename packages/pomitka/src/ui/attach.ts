@@ -1,3 +1,4 @@
+import { luminance, parseColor } from "../core/color";
 import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { microtask } from "../core/native";
@@ -96,6 +97,25 @@ const write = (key: string, value: string): boolean => {
   }
 };
 
+const SOLID = 0.5;
+const MIDDLE = 0.18;
+
+const pageIsDark = (): boolean => {
+  const root = DOC.documentElement(document);
+
+  for (const el of [DOC.body(document), root]) {
+    const fill = parseColor(getComputedStyle(el).backgroundColor);
+
+    if (fill && fill.rgba.a >= SOLID) {
+      return luminance(fill.rgba) < MIDDLE;
+    }
+  }
+
+  const scheme = getComputedStyle(root).colorScheme;
+
+  return scheme.includes("dark") && !scheme.includes("light");
+};
+
 const storedTheme = (): Theme => {
   const value = read(THEME_KEY);
 
@@ -103,13 +123,17 @@ const storedTheme = (): Theme => {
     return value;
   }
 
+  let theme: Theme = "light";
+
   try {
-    return matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light";
+    theme = pageIsDark() ? "light" : "dark";
   } catch {
-    return "light";
+    theme = "light";
   }
+
+  write(THEME_KEY, theme);
+
+  return theme;
 };
 
 const offText = (off: ReadonlySet<GroupId>): string => [...off].join(",");

@@ -14,6 +14,7 @@ const SEL = {
   badge: '[data-act="badge:open"]',
   card: '[data-slice="card"]',
   list: '[data-slice="list"]',
+  logo: '[data-act="badge:settings"]',
   row: '[data-act="list:row"]',
   settings: '[data-slice="settings"]',
   ui: ".ui",

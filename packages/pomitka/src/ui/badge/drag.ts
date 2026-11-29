@@ -38,6 +38,7 @@ const createDrag = (options: DragOptions): Drag => {
   let snap: Animation | null = null;
   let swallow = false;
   let held = -1;
+  let grabbed: HTMLElement = handle;
   let timer = 0;
   let idle = 0;
 
@@ -138,8 +139,13 @@ const createDrag = (options: DragOptions): Drag => {
     pointer = event.pointerId;
     press = { x: event.clientX, y: event.clientY };
 
+    grabbed =
+      event.target instanceof Element
+        ? (event.target.closest<HTMLElement>("button") ?? handle)
+        : handle;
+
     try {
-      handle.setPointerCapture(pointer);
+      grabbed.setPointerCapture(pointer);
     } catch {
       pointer = -1;
     }
@@ -160,7 +166,7 @@ const createDrag = (options: DragOptions): Drag => {
 
     if (!lifted) {
       lifted = true;
-      handle.focus({ preventScroll: true });
+      grabbed.focus({ preventScroll: true });
       options.lift();
     }
 
@@ -226,7 +232,7 @@ const createDrag = (options: DragOptions): Drag => {
     cancel();
   };
 
-  handle.addEventListener("blur", onBlur);
+  handle.addEventListener("focusout", onBlur);
 
   return {
     cancel,
@@ -239,7 +245,7 @@ const createDrag = (options: DragOptions): Drag => {
         handle.removeEventListener(type, listener);
       }
 
-      handle.removeEventListener("blur", onBlur);
+      handle.removeEventListener("focusout", onBlur);
     },
     lifted: () => lifted,
     swallows: () => swallow,
