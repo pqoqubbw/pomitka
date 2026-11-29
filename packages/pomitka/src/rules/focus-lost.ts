@@ -1,8 +1,10 @@
 import { DOC } from "../core/doc";
 import { describe, isInert, isRendered } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
+import { note } from "../core/sheet";
 import { countInput, onKeyboardFocus, wait } from "../live/keyboard";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -13,7 +15,7 @@ import type {
 
 const RULE_ID = "focus-lost";
 const REASON = "focus fell back to the page after the element went away";
-const MOVED = "focus fell back to the page after the element moved in the dom";
+const MOVED = "focus fell back to the page after the element moved in the DOM";
 
 const ancestorsOf = (el: Element): Element[] => {
   const list: Element[] = [];
@@ -93,15 +95,40 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  issue.tier === "certain"
-    ? `focus is dropped as soon as ${issue.data?.element} gets it`
-    : `focus fell back to the page after ${issue.data?.element} went away`;
+const headline = (issue: Issue): string => {
+  if (issue.tier === "certain") {
+    return "drops focus as soon as it gets it";
+  }
+
+  return issue.reason === MOVED
+    ? "moved while focused, focus is lost"
+    : "removed while focused, focus is lost";
+};
+
+const card = (issue: Issue): CardCopy => {
+  if (issue.tier === "certain") {
+    return {
+      line: "Focus fell back to the page",
+      sheet: [note("find a blur() call on focus")],
+    };
+  }
+
+  return {
+    line: "Tab may start over from the top",
+    sheet: [
+      note(
+        issue.reason === MOVED
+          ? "focus it again after moving it"
+          : "move focus before removing it"
+      ),
+    ],
+  };
+};
 
 const fix = (issue: Issue): Fix =>
   issue.tier === "certain"
     ? {
-        text: "do not blur an element that just got keyboard focus. leave focus where the user put it",
+        text: "leave focus where the user put it, without calling blur() on focus",
       }
     : {
         text: "when you remove or hide the focused element, move focus to the next sensible element yourself",
@@ -116,10 +143,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const focusLost: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Focus lost?",
     family: "focus",
     help: "keyboard focus was dropped to the page without any key or click. the user has to start over from the top.",
     id: RULE_ID,

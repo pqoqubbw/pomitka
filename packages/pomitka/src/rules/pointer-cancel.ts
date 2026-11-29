@@ -1,9 +1,19 @@
 import { describe } from "../core/dom";
+import { hasAttrOf, parentOf } from "../core/el";
+import { code, note, replaced } from "../core/sheet";
 import { navigationOf } from "../live/action";
 import { focusTarget } from "../live/keyboard";
 import { watchLeaving } from "../live/navigation";
 import type { Leave } from "../live/navigation";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+  SheetRow,
+} from "../types";
 
 type Kind = Leave | "route";
 
@@ -11,6 +21,12 @@ type Down = { target: Element; at: number; during: boolean };
 
 const RULE_ID = "pointer-cancel";
 const HELD_MS = 5000;
+const HANDLER_DEPTH = 4;
+const REACT_PROPS = "__reactProps$";
+
+const REACT_HANDLERS = ["onPointerDown", "onMouseDown", "onTouchStart"];
+
+const INLINE_HANDLERS = ["onpointerdown", "onmousedown", "ontouchstart"];
 
 const DOWN_EVENTS = ["pointerdown", "mousedown", "touchstart"];
 
@@ -60,8 +76,8 @@ const watch = (ctx: LiveContext): (() => void) => {
         ? {}
         : {
             reason: held.during
-              ? "the route changed on the down event. check that it can be cancelled by moving the pointer away before release"
-              : "this happened while the pointer was still held down. check whether it is a long press that can be cancelled",
+              ? "the route changed on pointer down, which people may still be able to cancel"
+              : "this happened while the pointer was still held down, which may be a long press people can cancel",
           }),
     });
   };
@@ -153,13 +169,13 @@ const kindOf = (issue: Issue): Kind => {
 };
 
 const headline = (issue: Issue): string =>
-  `pressing down on ${issue.data?.element} ${WHAT[kindOf(issue)]}`;
+  `pressing down ${WHAT[kindOf(issue)]}`;
 
 const value = (issue: Issue): string =>
   kindOf(issue) === "window" ? "opens on press" : "fires on press";
 
 const fix = (): Fix => ({
-  text: "run the action on click, after the pointer is released, so people can slide off the control to cancel. use onclick instead of onmousedown, onpointerdown or ontouchstart",
+  text: "run the action on click instead of mousedown, pointerdown or touchstart",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -170,11 +186,71 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const reactHandler = (el: Element): string | null => {
+  const key = Object.keys(el).find((name) => name.startsWith(REACT_PROPS));
+  const props: unknown =
+    key === undefined ? null : (Reflect.get(el, key) as unknown);
+
+  if (typeof props !== "object" || props === null) {
+    return null;
+  }
+
+  return (
+    REACT_HANDLERS.find(
+      (name) => typeof Reflect.get(props, name) === "function"
+    ) ?? null
+  );
+};
+
+const ownHandler = (el: Element): SheetRow[] | null => {
+  const react = reactHandler(el);
+
+  if (react !== null) {
+    return replaced(react, "onClick");
+  }
+
+  const inline = INLINE_HANDLERS.find((name) => hasAttrOf(el, name));
+
+  return inline === undefined ? null : replaced(inline, "onclick");
+};
+
+const handlerOf = (el: Element, depth = 0): SheetRow[] | null => {
+  const own = ownHandler(el);
+  const up = parentOf(el);
+
+  if (own !== null || up === null || depth + 1 >= HANDLER_DEPTH) {
+    return own;
+  }
+
+  return handlerOf(up, depth + 1);
+};
+
+const card = (issue: Issue): CardCopy => {
+  let handler: SheetRow[] | null = null;
+
+  try {
+    handler = handlerOf(issue.el);
+  } catch {
+    handler = null;
+  }
+
+  return {
+    line: "Moved to click, fires on release",
+    sheet: handler ?? [
+      code("-", '"pointerdown"'),
+      code("+", '"click"'),
+      note("same for mousedown and touchstart"),
+    ],
+  };
+};
+
 const pointerCancel: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "On press?",
     family: "focus",
     help: "an action that fires as soon as the pointer goes down cannot be cancelled. people with tremors or who mis-tap need to slide off and release elsewhere to back out.",
     id: RULE_ID,

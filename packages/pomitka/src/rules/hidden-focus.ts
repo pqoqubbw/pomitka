@@ -9,13 +9,16 @@ import {
   isRendered,
   clipsAll,
 } from "../core/dom";
-import { hasAttrOf, matchesOf } from "../core/el";
+import { closestOf, hasAttrOf, matchesOf } from "../core/el";
 import { epochMemo, indexIn } from "../core/epoch";
 import { FOCUS_GUARDS } from "../core/focus-guards";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
-const HELP =
-  "keyboard users can reach it but screen readers announce nothing. remove aria-hidden or make it inert.";
+const HELP = "keyboard users reach it, but screen readers announce nothing";
+
+const HIDDEN_BY_POPUP =
+  "[data-base-ui-inert], [data-floating-ui-inert], [data-aria-hidden]";
 
 const MODAL_REASON =
   "an aria-modal dialog is open and usually keeps focus out of the page behind it";
@@ -81,7 +84,13 @@ const modalFinding = (el: Element): Finding | null | undefined => {
 };
 
 const check = (el: Element): Finding | null => {
-  if (!isAriaHidden(el) || !isFocusable(el) || isInert(el) || behindModal(el)) {
+  if (
+    !isAriaHidden(el) ||
+    !isFocusable(el) ||
+    isInert(el) ||
+    behindModal(el) ||
+    closestOf(el, HIDDEN_BY_POPUP) !== null
+  ) {
     return null;
   }
 
@@ -106,10 +115,17 @@ const check = (el: Element): Finding | null => {
     : { rule: "hidden-focus", tier: "certain" };
 };
 
-const headline = (issue: Issue): string =>
-  issue.data?.count === undefined
-    ? "focusable element is hidden from assistive tech"
-    : `${issue.data.count} focusable elements behind an open dialog are hidden from assistive tech`;
+const headline = (issue: Issue): string => {
+  const count = issue.data?.count;
+
+  if (count === undefined) {
+    return "focusable but aria-hidden";
+  }
+
+  return count === 1
+    ? "behind the dialog but still focusable"
+    : `${count} hidden elements still focusable`;
+};
 
 const evidence = (issue: Issue): Evidence =>
   issue.data?.count === undefined
@@ -131,13 +147,64 @@ const fix = (): Fix => ({
   text: "remove aria-hidden, or take it out of the tab order",
 });
 
+const DIALOG_NOTE = "fine if Tab stays in the dialog";
+
+const REVIEW_CARDS: Record<string, readonly [string, string]> = {
+  "it looks like a focus guard that keeps focus inside a popup": [
+    "Looks like a focus guard for a popup",
+    "fine if it keeps focus in a popup",
+  ],
+};
+
+const ENGINE_CARD: readonly [string, string] = [
+  "Browsers differ on this tab stop",
+  "check it with Tab",
+];
+
+const hiderOf = (el: Element): string => {
+  const hider = closestOf(el, '[aria-hidden="true" i]') ?? el;
+
+  return `<${hider.localName} aria-hidden>`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const count = issue.data?.count;
+
+  if (count !== undefined) {
+    return {
+      line:
+        count === 1
+          ? "The modal usually keeps focus out"
+          : `First one, behind ${String(issue.data?.dialog)}`,
+      sheet: [note(DIALOG_NOTE)],
+    };
+  }
+
+  if (issue.tier === "review") {
+    const [line, hint] = REVIEW_CARDS[issue.reason ?? ""] ?? ENGINE_CARD;
+
+    return { line, sheet: [note(hint)] };
+  }
+
+  return {
+    line: "Tab stops on it, nothing is read",
+    sheet: [
+      code("-", hiderOf(issue.el)),
+      note("or keep it and skip Tab here"),
+      code("+", `<${issue.el.localName} tabIndex={-1}>`),
+    ],
+  };
+};
+
 const hiddenFocus: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
-    family: "aria",
+    ask: "Hidden?",
+    family: "focus",
     gate: {
       attrs: ["tabindex", "contenteditable", "controls"],
       tags: [
@@ -159,7 +226,7 @@ const hiddenFocus: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "certain",
-    title: "focusable element is hidden from assistive tech",
+    title: "focusable element is hidden from screen readers",
     wcag: "4.1.2",
   },
   scope: "element",

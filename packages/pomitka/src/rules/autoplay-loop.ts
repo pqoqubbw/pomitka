@@ -1,6 +1,7 @@
 import { describe, isAriaHidden } from "../core/dom";
 import { hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "autoplay-loop";
 
@@ -25,14 +26,13 @@ const check = (el: Element): Finding | null => {
   return {
     data: { tag: el.localName },
     reason:
-      "it starts on its own, loops forever and is not muted, so any sound it has plays with no way to stop it. browsers often block it, which hides the problem while you test",
+      "it autoplays in a loop without muted, and browsers that block it hide the problem in testing",
     rule: RULE_ID,
     tier: "review",
   };
 };
 
-const headline = (issue: Issue): string =>
-  `${String(issue.data?.tag)} autoplays in a loop without muted`;
+const headline = (): string => "autoplays in a loop with sound";
 
 const value = (): string => "autoplay loop";
 
@@ -50,12 +50,19 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (): CardCopy => ({
+  line: "Blocked autoplay hides it in tests",
+  sheet: [code("+", "muted"), note("or show controls")],
+});
+
 const autoplayLoop: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Autoplay?",
     family: "media",
     gate: { tags: ["video"] },
     help: "sound that starts on its own and keeps playing covers the screen reader unless people can pause or mute it.",

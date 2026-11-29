@@ -3,6 +3,7 @@ import { describe, isAriaHidden } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
 import { FOCUS_GUARDS } from "../core/focus-guards";
 import { MODAL_CANDIDATES, isModal, openModals } from "../core/modal";
+import { code, note } from "../core/sheet";
 import { deepActive } from "../live/action";
 import {
   countInput,
@@ -10,7 +11,14 @@ import {
   onKeyboardFocus,
   wait,
 } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Cause = "focus" | "change";
 
@@ -35,13 +43,19 @@ const LAYERS =
 
 const WHAT: Record<Kind, string> = {
   dialog: "opens a modal dialog",
-  focus: "moves focus somewhere else",
+  focus: "moves focus elsewhere",
   route: "changes the route",
 };
 
 const SAID: Record<Cause, string> = {
-  change: "changing",
-  focus: "tabbing to",
+  change: "changing it",
+  focus: "tabbing here",
+};
+
+const ACT: Record<Kind, string> = {
+  dialog: "open it",
+  focus: "move focus",
+  route: "route",
 };
 
 const isChoice = (el: Element): boolean =>
@@ -146,7 +160,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       reason:
         cause === "change"
           ? "fine only if the page says beforehand that changing this field does it"
-          : "a change of focus, route or a modal on focus alone disorients keyboard users",
+          : "moving focus, opening a dialog or changing the route on focus loses keyboard users' place",
       rule: RULE_ID,
       tier: "review",
       wcag: cause === "change" ? "3.2.2" : "3.2.1",
@@ -204,7 +218,24 @@ const causeOf = (issue: Issue): Cause =>
   issue.data?.cause === "change" ? "change" : "focus";
 
 const headline = (issue: Issue): string =>
-  `${SAID[causeOf(issue)]} ${issue.data?.element} ${WHAT[kindOfIssue(issue)]}`;
+  `${SAID[causeOf(issue)]} ${WHAT[kindOfIssue(issue)]}`;
+
+const card = (issue: Issue): CardCopy => {
+  const act = ACT[kindOfIssue(issue)];
+
+  return causeOf(issue) === "change"
+    ? {
+        line: "Fine if the page warns beforehand",
+        sheet: [
+          code("+", "<button>Apply</button>"),
+          note(`and ${act} only on its click`),
+        ],
+      }
+    : {
+        line: "Keyboard users lose their place",
+        sheet: [note(`${act} on click or key only`)],
+      };
+};
 
 const value = (issue: Issue): string =>
   causeOf(issue) === "change" ? "changes on input" : "changes on focus";
@@ -216,7 +247,7 @@ const fix = (issue: Issue): Fix =>
         text: "let people pick a value first and then confirm with a button, or say next to the field what changing it will do",
       }
     : {
-        text: "do nothing but show focus when an element receives it. open dialogs, move focus or change the route only when the user presses a key or clicks",
+        text: "open dialogs, move focus or change the route only on a key press or click",
       };
 
 const evidence = (issue: Issue): Evidence => ({
@@ -231,10 +262,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const contextChange: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Context change?",
     family: "focus",
     help: "receiving focus or changing a field must not move focus, open a modal dialog or switch the route by itself. people lose their place when the context shifts without a clear action.",
     id: RULE_ID,

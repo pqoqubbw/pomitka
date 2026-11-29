@@ -1,9 +1,10 @@
 import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
-import { describe, isAriaHidden, isInert } from "../core/dom";
-import { closestOf } from "../core/el";
+import { describe, isAriaHidden, isInert, tagOf } from "../core/dom";
+import { attrOf, closestOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { NON_SPACE_CHAR } from "../core/text";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "empty-heading";
 
@@ -48,9 +49,42 @@ const check = (el: Element): Finding | null => {
     : { rule: RULE_ID, tier: "certain" };
 };
 
-const headline = (): string => "heading has no text";
+const headline = (): string => "empty heading";
 
-const value = (): string => "empty";
+const card = (issue: Issue): CardCopy => {
+  const tag = tagOf(issue.el);
+  const remove = /^h[1-6]$/u.test(tag) ? tag : "it";
+  const labelledby = attrOf(issue.el, "aria-labelledby");
+  const label = attrOf(issue.el, "aria-label");
+
+  if (issue.tier === "review") {
+    return {
+      line: "Its text may come from shadow DOM",
+      sheet: [note("check what a screen reader says")],
+    };
+  }
+
+  if (labelledby !== null) {
+    return {
+      line: "Its label points at empty text",
+      sheet: [
+        code("", `aria-labelledby="${labelledby}"`),
+        note(`point it at text or remove ${remove}`),
+      ],
+    };
+  }
+
+  return {
+    line:
+      label === null ? "It has no text to announce" : "Its aria-label is empty",
+    sheet: [
+      code("", label === null ? `<${tag}></${tag}>` : `aria-label="${label}"`),
+      note(`add text or remove ${remove}`),
+    ],
+  };
+};
+
+const value = (): string => "empty heading";
 
 const fix = (): Fix => ({
   text: "give the heading text, or remove it if it only adds space",
@@ -62,11 +96,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const emptyHeading: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Heading?",
     family: "structure",
     help: "screen reader users jump between headings, and an empty one announces nothing.",
     id: RULE_ID,

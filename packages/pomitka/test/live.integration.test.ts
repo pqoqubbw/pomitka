@@ -56,7 +56,7 @@ const runCli = async (args: string[]): Promise<Result> =>
     });
   });
 
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>live</title></head>
+const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>live</title></head>
 <body><main><button id="save"></button><p>words</p></main>
 <script src="/pomitka.js" data-live-port="${PORT}"></script></body></html>`;
 

@@ -1,7 +1,16 @@
 import { isValidRole } from "../core/aria";
 import { describe, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  SheetRow,
+} from "../types";
 
 const RULE_ID = "deprecated-aria";
 
@@ -15,8 +24,15 @@ const ROLES: ReadonlyMap<string, string> = new Map([
 
 const ATTRIBUTES: readonly string[] = ["aria-dropeffect", "aria-grabbed"];
 
+const NATIVE: ReadonlyMap<string, readonly string[]> = new Map([
+  ['role="list"', ["ul", "ol", "menu"]],
+  ['role="listitem"', ["li"]],
+]);
+
+const SEPARATOR = ", ";
+
 const REASON =
-  "aria in html asks checkers to warn about deprecated features. they still work, but assistive tech may stop supporting them";
+  "deprecated features still work, but screen readers may drop them";
 
 const deprecatedRole = (el: Element): string | null => {
   const role = (attrOf(el, "role") ?? "")
@@ -47,8 +63,21 @@ const check = (el: Element): Finding | null => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.features} is deprecated`;
+const featuresOf = (issue: Issue): string[] =>
+  String(issue.data?.features).split(SEPARATOR);
+
+const headline = (issue: Issue): string => {
+  const features = featuresOf(issue);
+  const role = String(issue.data?.role ?? "");
+
+  if (features.length > 1) {
+    return `${features.length} deprecated aria ${role === "" ? "attributes" : "features"}`;
+  }
+
+  return role === ""
+    ? `deprecated ${features[0]}`
+    : `deprecated role "${role}"`;
+};
 
 const value = (issue: Issue): string => String(issue.data?.features);
 
@@ -70,12 +99,78 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const attributesOf = (el: Element): SheetRow[] =>
+  el
+    .getAttributeNames()
+    .filter((name) => ATTRIBUTES.includes(name))
+    .map((name) => code("", `${name}="${attrOf(el, name) ?? ""}"`));
+
+const roleRows = (role: string): SheetRow[] => {
+  const replacement = ROLES.get(role);
+
+  return [
+    code("-", `role="${role}"`),
+    ...(replacement === undefined ? [] : [code("+", replacement)]),
+  ];
+};
+
+const lineOf = (count: number, role: string): string => {
+  if (count > 2) {
+    return "Screen readers may drop them";
+  }
+
+  if (count === 2) {
+    return "Screen readers may drop both";
+  }
+
+  return role === ""
+    ? "Screen readers may drop it"
+    : "Screen readers may drop the role";
+};
+
+const roleNote = (issue: Issue, role: string): SheetRow[] => {
+  const tag = issue.el.localName;
+  const native = NATIVE.get(ROLES.get(role) ?? "") ?? [];
+
+  return native.includes(tag)
+    ? [note(`or remove it on ${tag === "li" ? "an" : "a"} ${tag}`)]
+    : [];
+};
+
+const card = (issue: Issue): CardCopy => {
+  const role = String(issue.data?.role ?? "");
+  const count = featuresOf(issue).length;
+  const attributes = attributesOf(issue.el);
+
+  if (attributes.length === 0) {
+    return {
+      line: lineOf(count, role),
+      sheet: [...roleRows(role), ...roleNote(issue, role)],
+    };
+  }
+
+  return {
+    line: lineOf(count, role),
+    sheet: [
+      ...(role === "" ? [] : roleRows(role)),
+      ...attributes,
+      note(
+        count === 1
+          ? "explain the drag in text"
+          : "announce drag and drop instead"
+      ),
+    ],
+  };
+};
+
 const deprecatedAria: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Deprecated?",
     family: "aria",
     gate: { attrs: ["role", ...ATTRIBUTES] },
     help: "wai-aria 1.2 deprecated these roles and attributes. they still pass, but support may go away.",
@@ -86,7 +181,7 @@ const deprecatedAria: Rule = {
     shadow: true,
     source: "WAI-ARIA 1.2",
     tier: "review",
-    title: "deprecated aria role or attribute",
+    title: "ARIA role or attribute is deprecated",
     wcag: "4.1.2",
   },
   scope: "element",

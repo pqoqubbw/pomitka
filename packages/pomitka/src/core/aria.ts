@@ -290,6 +290,10 @@ const LANDMARK_SCOPES = "article, aside, main, nav, section";
 
 const ASIDE_SCOPES = "article, aside, nav, section";
 
+const FIELD_INPUTS: ReadonlySet<string> = new Set(
+  "color date datetime-local file month password time week".split(" ")
+);
+
 const GENERIC_INPUTS = new Set(
   "color date datetime-local file month time week".split(" ")
 );
@@ -799,11 +803,13 @@ export type { AttrSpec };
 export {
   ATTRS,
   EDITABLE,
+  FIELD_INPUTS,
   ROLES,
   NAME_FROM_CONTENT,
   NAMED_ROLES,
   NAME_PROHIBITED,
   NEEDS_NAME,
+  PRESENTATIONAL_ROLES,
   REQUIRED_ATTRS,
   ROLE_ATTRS,
   ROLE_ATTRS_1_2,
@@ -812,6 +818,7 @@ export {
   roleTokens,
   explicitRole,
   implicitRole,
+  inputType,
   isEditable,
   isValidRole,
   isValidValue,

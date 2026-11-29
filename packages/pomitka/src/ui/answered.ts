@@ -7,7 +7,4 @@ const shownOf = (issue: Issue): Issue =>
     ? { ...issue, tier: "certain" }
     : issue;
 
-const activeOf = (issues: readonly Issue[]): Issue[] =>
-  issues.filter((issue) => !isFine(issue)).map(shownOf);
-
-export { activeOf, isFine, shownOf };
+export { isFine, shownOf };

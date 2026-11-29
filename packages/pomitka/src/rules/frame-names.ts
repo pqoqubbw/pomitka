@@ -1,7 +1,10 @@
 import { accessibleName } from "../core/accname";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code, note } from "../core/sheet";
+import { clip } from "../core/text";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -112,7 +115,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
           where: describe(first),
         },
         node: first,
-        reason: "frames with different content share one name",
+        reason: "screen readers list frames by name, so these sound identical",
         rule: RULE_ID,
         tier: "review",
       },
@@ -120,8 +123,26 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
   });
 };
 
+const ROW_MAX = 34;
+
 const headline = (issue: Issue): string =>
-  `${issue.data?.count} frames are all called “${issue.data?.name}”`;
+  `${issue.data?.count} frames share this name`;
+
+const card = (issue: Issue): CardCopy => {
+  const label = attrOf(issue.el, "aria-label")?.trim() ?? "";
+  const attribute = label === "" ? "title" : "aria-label";
+  const name = String(issue.data?.name);
+  const short = clip(name, ROW_MAX - attribute.length - 3);
+
+  return {
+    line: "But they load different pages",
+    sheet: [
+      code("-", `${attribute}="${short}"`),
+      code("+", `${attribute}="…"`),
+      note("say what each one shows"),
+    ],
+  };
+};
 
 const value = (issue: Issue): string => `${issue.data?.count} same names`;
 
@@ -140,11 +161,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const frameNames: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Same name?",
     family: "names",
     help: "screen readers list frames by name, so frames with different content need different names.",
     id: RULE_ID,
@@ -152,7 +175,7 @@ const frameNames: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "frames share one name",
+    title: "frames with different content share a name",
     wcag: "4.1.2",
   },
   scope: "page",

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { nextFrame, wait } from "../src/live/keyboard";
 import { focusObscured } from "../src/rules/focus-obscured";
 import { focusVisible } from "../src/rules/focus-visible";
 import type { Target } from "../src/types";
@@ -15,14 +16,9 @@ const findings = (engine: Engine): string[] =>
     .map((issue) => `${issue.el.id}:${issue.rule}:${issue.tier}`)
     .toSorted();
 
-const QUIET_MS = 900;
+const RECHECK_MS = 300;
+const MARGIN_MS = 200;
 const POLL = { interval: 50, timeout: 4000 };
-
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
 
 const addStyle = (css: string): void => {
   const style = document.createElement("style");
@@ -35,7 +31,9 @@ const addStyle = (css: string): void => {
 const tabThrough = async (presses: number): Promise<void> => {
   for (let press = 0; press < presses; press += 1) {
     await pressTab();
-    await pause(QUIET_MS);
+    await nextFrame();
+    await nextFrame();
+    await wait(RECHECK_MS + MARGIN_MS);
   }
 };
 
@@ -189,6 +187,7 @@ describe("live focus checks", () => {
     const atAa = await run(html, "aa");
 
     await tabThrough(1);
+    await atAa.flushNow();
 
     expect(findings(atAa)).toStrictEqual([]);
 
@@ -222,6 +221,7 @@ describe("live focus checks", () => {
       );
 
       await tabThrough(1);
+      await current.flushNow();
 
       expect(findings(current)).toStrictEqual([]);
     } finally {
@@ -251,6 +251,7 @@ describe("live focus checks", () => {
     );
 
     await tabThrough(2);
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -262,6 +263,7 @@ describe("live focus checks", () => {
     );
 
     await tabThrough(1);
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });

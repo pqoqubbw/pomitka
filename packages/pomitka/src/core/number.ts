@@ -22,8 +22,14 @@ const leadingNumber = (value: string): number => {
   return parsed;
 };
 
+const pixelsOf = (value: string): number => {
+  const parsed = leadingNumber(value);
+
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
 const MS_PER_SECOND = 1000;
 
 const wholeSeconds = (ms: number): number => Math.round(ms / MS_PER_SECOND);
 
-export { leadingNumber, wholeSeconds };
+export { leadingNumber, pixelsOf, wholeSeconds };

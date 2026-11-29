@@ -2,11 +2,13 @@ import { epochMemo, inEpoch } from "./epoch";
 
 type Getter = (this: Node) => unknown;
 
-const GETTERS = new Map<string, Getter | null>();
+const NODE_GETTERS = new Map<string, Getter | null>();
+
+const ELEMENT_GETTERS = new Map<string, Getter | null>();
 
 const getterOf = (proto: object, name: string): Getter | null => {
-  const key = `${proto === Node.prototype ? "node" : "element"}:${name}`;
-  const known = GETTERS.get(key);
+  const getters = proto === Node.prototype ? NODE_GETTERS : ELEMENT_GETTERS;
+  const known = getters.get(name);
 
   if (known !== undefined) {
     return known;
@@ -14,7 +16,7 @@ const getterOf = (proto: object, name: string): Getter | null => {
 
   const found = Object.getOwnPropertyDescriptor(proto, name)?.get ?? null;
 
-  GETTERS.set(key, found);
+  getters.set(name, found);
 
   return found;
 };
@@ -141,10 +143,17 @@ const flatClosestOf = (el: Element, selector: string): Element | null => {
     return walkFlat(el, selector);
   }
 
-  const memo = epochMemo(
-    `flat-closest:${selector}`,
-    () => new WeakMap<Element, Element | null>()
+  const memos = epochMemo(
+    "flat-closest",
+    () => new Map<string, WeakMap<Element, Element | null>>()
   );
+  let memo = memos.get(selector);
+
+  if (!memo) {
+    memo = new WeakMap();
+    memos.set(selector, memo);
+  }
+
   const path: Element[] = [];
   let found: Element | null = null;
 

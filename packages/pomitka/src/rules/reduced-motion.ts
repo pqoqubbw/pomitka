@@ -2,7 +2,9 @@ import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { closestOf } from "../core/el";
 import { wholeSeconds } from "../core/number";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -169,7 +171,7 @@ const watch = (ctx: LiveContext): (() => void) => {
             seconds: motion.seconds,
             where: describe(el),
           },
-          reason: "the page asked for reduced motion but this keeps moving",
+          reason: "reduced motion is on, and this keeps moving",
           rule: RULE_ID,
           tier: "review",
         };
@@ -205,7 +207,20 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (): string => "animation ignores the reduced motion setting";
+const headline = (): string => "animation ignores reduced motion";
+
+const card = (issue: Issue): CardCopy => ({
+  line:
+    issue.data?.seconds === "infinite"
+      ? "It loops forever"
+      : `It runs for ${issue.data?.seconds} s`,
+  sheet: [
+    code("+", "@media (prefers-reduced-motion) {"),
+    code("+", "  * { animation: none; }"),
+    code("+", "}"),
+    note("fine if the movement is small"),
+  ],
+});
 
 const value = (issue: Issue): string =>
   issue.data?.seconds === "infinite"
@@ -232,10 +247,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const reducedMotion: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Motion?",
     family: "motion",
     help: "people who turn on reduced motion can get dizzy or sick from large or endless movement.",
     id: RULE_ID,

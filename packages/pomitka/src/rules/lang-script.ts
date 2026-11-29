@@ -1,7 +1,10 @@
 import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { lazy } from "../core/lazy";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -10,7 +13,7 @@ import type {
   RuleContext,
 } from "../types";
 
-type Script = { name: string; pattern: RegExp };
+type Script = { name: string; pattern: () => RegExp };
 
 const RULE_ID = "lang-script";
 
@@ -26,7 +29,10 @@ const SCRIPTS: readonly Script[] = [
   "Hangul",
   "Devanagari",
   "Thai",
-].map((name) => ({ name, pattern: new RegExp(`\\p{Script=${name}}`, "gu") }));
+].map((name) => ({
+  name,
+  pattern: lazy(() => new RegExp(`\\p{Script=${name}}`, "gu")),
+}));
 
 const TABLE =
   "Latin:af ca cs cy da de en es et eu fi fil fr ga gl hr hu id is it lt lv ms nb nl nn no pl pt ro sk sl sq sv sw tl tr vi latn;Cyrillic:be bg kk ky mk mn ru tg uk cyrl;Cyrillic Latin:az sr uz;Greek:el grek;Arabic:ar fa ur arab;Hebrew:he iw yi hebr;Han:zh hans hant;Han Hiragana Katakana:ja jpan;Hangul Han:ko kore;Devanagari:hi mr ne deva;Thai:th thai";
@@ -36,7 +42,9 @@ const EXPECTED = new Map<string, readonly string[]>(
     const [scripts = "", codes = ""] = row.split(":");
     const names = scripts.split(" ");
 
-    return codes.split(" ").map((code): [string, string[]] => [code, names]);
+    return codes
+      .split(" ")
+      .map((subtag): [string, string[]] => [subtag, names]);
   })
 );
 
@@ -135,7 +143,7 @@ const judge = (
   let topCount = 0;
 
   for (const script of SCRIPTS) {
-    const found = count(text, script.pattern);
+    const found = count(text, script.pattern());
 
     if (expected.includes(script.name)) {
       own += found;
@@ -161,7 +169,7 @@ const judge = (
       where: describe(node),
     },
     node,
-    reason: `lang="${lang}" expects ${expected.join(" or ")} text, but ${share}% of the ${letters} letters sampled are ${top.name}. check whether the text or the lang is wrong`,
+    reason: `${share}% of ${letters} sampled letters are ${top.name}, but lang="${lang}" expects ${expected.join(" or ")}`,
     rule: RULE_ID,
     tier: "review",
   };
@@ -203,7 +211,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 };
 
 const headline = (issue: Issue): string =>
-  `text is in ${String(issue.data?.script)} script but lang="${String(issue.data?.lang)}"`;
+  `${String(issue.data?.script)} text in lang="${String(issue.data?.lang)}"`;
 
 const value = (issue: Issue): string =>
   `${String(issue.data?.share)}% ${String(issue.data?.script)}`;
@@ -226,12 +234,40 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const VOWEL = /^[aeiou]/iu;
+
+const languageName = (lang: string): string | null => {
+  try {
+    return (
+      new Intl.DisplayNames(["en"], { fallback: "none", type: "language" }).of(
+        lang.split("-")[0] ?? lang
+      ) ?? null
+    );
+  } catch {
+    return null;
+  }
+};
+
+const card = (issue: Issue): CardCopy => {
+  const name = languageName(String(issue.data?.lang));
+
+  return {
+    line:
+      name === null
+        ? `Read aloud with the ${String(issue.data?.lang)} voice`
+        : `Read aloud with ${VOWEL.test(name) ? "an" : "a"} ${name} voice`,
+    sheet: [code("+", 'lang="…"'), note("or set it on that passage only")],
+  };
+};
+
 const langScript: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Language?",
     family: "page",
     help: "screen readers pick a voice from lang, so text in another script is mispronounced or spelled out.",
     id: RULE_ID,
@@ -239,7 +275,7 @@ const langScript: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "lang does not match the script of the text",
+    title: "text script doesn't match lang",
     wcag: "3.1.1",
   },
   scope: "page",

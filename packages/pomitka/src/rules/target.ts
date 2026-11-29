@@ -1,6 +1,12 @@
 import { accessibleName, labelsOf } from "../core/accname";
 import { DOC } from "../core/doc";
-import { describe, isInvisible, tagOf } from "../core/dom";
+import {
+  describe,
+  firstOwnHit,
+  isInvisible,
+  tagOf,
+  probeControl,
+} from "../core/dom";
 import {
   attrOf,
   closestOf,
@@ -10,7 +16,9 @@ import {
   parentOf,
 } from "../core/el";
 import { mayHavePseudos } from "../core/pseudo";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Data,
   Evidence,
   Finding,
@@ -18,6 +26,7 @@ import type {
   Issue,
   Rule,
   RuleContext,
+  SheetRow,
 } from "../types";
 
 const RULE_ID = "target";
@@ -242,22 +251,6 @@ const clippedAway = (
   return false;
 };
 
-const firstHit = (cx: number, cy: number, ctx: RuleContext): Element | null => {
-  const top = DOC.elementFromPoint(document, cx, cy);
-
-  if (top === null || !ctx.isOwn(top)) {
-    return top;
-  }
-
-  for (const hit of DOC.elementsFromPoint(document, cx, cy)) {
-    if (!ctx.isOwn(hit)) {
-      return hit;
-    }
-  }
-
-  return null;
-};
-
 const eligible = (el: Element, ctx: RuleContext): boolean =>
   !(
     ctx.isOwn(el) ||
@@ -341,10 +334,11 @@ const settle = (t: Entry, ctx: RuleContext): boolean => {
 
   t.reading.hits += 1;
 
-  const hit = firstHit(
+  const hit = firstOwnHit(
+    document,
     rect.left + rect.width / 2,
     rect.top + rect.height / 2,
-    ctx
+    ctx.isOwn
   );
 
   return hit !== null && (hit === t.el || t.el.contains(hit));
@@ -589,21 +583,19 @@ const probe = (
     return cached;
   }
 
-  const holder = DOC.createElement(doc, "pomitka-probe");
-  const control = DOC.createElement(doc, el.localName);
+  const value = probeControl(
+    doc,
+    el.localName,
+    (control) => {
+      control.setAttribute("type", type);
 
-  control.setAttribute("type", type);
+      if (hasLayout(control)) {
+        control.style.fontSize = fontSize;
+      }
+    },
+    read
+  );
 
-  if (hasLayout(control)) {
-    control.style.fontSize = fontSize;
-  }
-
-  holder.attachShadow({ mode: "open" }).append(control);
-  DOC.documentElement(doc).append(holder);
-
-  const value = read(control);
-
-  holder.remove();
   known.set(key, value);
 
   return value;
@@ -801,7 +793,7 @@ const reviewReason = (
   ctx: RuleContext
 ): string | null => {
   if (Math.min(t.w, t.h) >= limit - BAND) {
-    return `the target is within half a pixel of ${limit}px`;
+    return `the target is within half a pixel of ${limit} px`;
   }
 
   if (looksUnstyled(t.el)) {
@@ -880,6 +872,8 @@ const decide = (
   if (conflict) {
     data.near = describe(conflict.el);
   }
+
+  data.short = `${t.w < limit - ROUND ? "w" : ""}${t.h < limit - ROUND ? "h" : ""}`;
 
   const base: Finding = {
     data,
@@ -1438,7 +1432,35 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 };
 
 const headline = (issue: Issue): string =>
-  `target is ${issue.data?.size}, needs ${issue.data?.need}×${issue.data?.need}`;
+  `target ${issue.data?.size}, needs ${issue.data?.need}×${issue.data?.need} px`;
+
+const SHORT: Record<string, string> = {
+  h: "Only the height falls short",
+  w: "Only the width falls short",
+};
+
+const card = (issue: Issue): CardCopy => {
+  const need = Number(issue.data?.need);
+  const short = String(issue.data?.short ?? "") || "wh";
+  const sheet: SheetRow[] = [];
+
+  if (short.includes("w")) {
+    sheet.push(code("+", `min-width: ${need}px;`));
+  }
+
+  if (short.includes("h")) {
+    sheet.push(code("+", `min-height: ${need}px;`));
+  }
+
+  if (need === AA_SIZE) {
+    sheet.push(note(`or keep ${need} px clear around it`));
+  }
+
+  return {
+    line: SHORT[short] ?? "Both sides fall short",
+    sheet,
+  };
+};
 
 const value = (issue: Issue): string => String(issue.data?.size);
 
@@ -1448,14 +1470,14 @@ const fix = (issue: Issue): Fix => {
   const h = Number(issue.data?.h);
   const x = Math.max(Math.ceil((need - w) / 2), 0);
   const y = Math.max(Math.ceil((need - h) / 2), 0);
-  const text =
-    need === AA_SIZE
-      ? "make it at least 24px, or leave a 24px circle around it clear of other targets"
-      : `make it at least ${need}px, there is no spacing exception at this level`;
+  const padding = `add about ${x} px more horizontal and ${y} px more vertical padding`;
 
   return {
     code: `min-width: ${need}px; min-height: ${need}px;`,
-    text: `${text}, about ${x}px horizontal and ${y}px vertical padding more`,
+    text:
+      need === AA_SIZE
+        ? `${padding}, or keep a ${AA_SIZE} px circle around it clear of other targets`
+        : `${padding} to reach ${need} px, there is no spacing exception at this level`,
   };
 };
 
@@ -1473,11 +1495,13 @@ const evidence = (issue: Issue): Evidence => {
 };
 
 const target: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Target size?",
     family: "targets",
     help: "make the target at least 24px, or keep a 24px circle around it free of other targets. At AAA the target must be 44px.",
     id: RULE_ID,
@@ -1485,7 +1509,7 @@ const target: Rule = {
     level: "aa",
     source: "WCAG 2.2",
     tier: "certain",
-    title: "touch target is too small",
+    title: "target is too small",
     wcag: "2.5.8",
   },
   region,

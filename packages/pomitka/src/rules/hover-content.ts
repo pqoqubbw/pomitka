@@ -1,9 +1,11 @@
 import { DOC } from "../core/doc";
 import { describe, isInvisible } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { note } from "../core/sheet";
 import { deepActive } from "../live/action";
 import { onKeyboardFocus } from "../live/keyboard";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -37,6 +39,8 @@ type Shown = {
 };
 
 type Failure = { kinds: Set<Kind>; certain: boolean; content: string };
+
+type Tips = { at: number; tips: Element[] };
 
 const RULE_ID = "hover-content";
 
@@ -210,7 +214,11 @@ const appeared = (record: MutationRecord): boolean => {
   return false;
 };
 
-const describedBy = (trigger: Element, ctx: LiveContext): Element[] => {
+const describedBy = (
+  trigger: Element,
+  ctx: LiveContext,
+  tipsIn: (parent: Element) => Element[]
+): Element[] => {
   const found: Element[] = [];
 
   const chain = [
@@ -235,7 +243,7 @@ const describedBy = (trigger: Element, ctx: LiveContext): Element[] => {
   const parent = parentOf(trigger);
 
   if (parent) {
-    found.push(...parent.querySelectorAll(TOOLTIP));
+    found.push(...tipsIn(parent));
   }
 
   return found;
@@ -297,6 +305,8 @@ const watch = (ctx: LiveContext): (() => void) => {
   let observing = false;
   let tickTimer = 0;
   let idleTimer = 0;
+  let tipsAt = 0;
+  const tipCache = new WeakMap<Element, Tips>();
 
   const chasing = new Set<Shown>();
 
@@ -524,6 +534,32 @@ const watch = (ctx: LiveContext): (() => void) => {
     })
   );
 
+  const tipObserver = new MutationObserver(
+    ctx.guard((): void => {
+      tipsAt += 1;
+    })
+  );
+
+  const tipsIn = (parent: Element): Element[] => {
+    if (tipObserver.takeRecords().length > 0) {
+      tipsAt += 1;
+    }
+
+    const cached = tipCache.get(parent);
+
+    if (cached?.at === tipsAt) {
+      return cached.tips;
+    }
+
+    const tips = [...parent.querySelectorAll(TOOLTIP)];
+
+    if (observing && DOC.documentElement(ctx.doc).contains(parent)) {
+      tipCache.set(parent, { at: tipsAt, tips });
+    }
+
+    return tips;
+  };
+
   const idle = ctx.guard((): void => {
     idleTimer = 0;
 
@@ -537,6 +573,8 @@ const watch = (ctx: LiveContext): (() => void) => {
     pending.clear();
     observing = false;
     observer.disconnect();
+    tipObserver.disconnect();
+    tipsAt += 1;
   });
 
   const connect = (): void => {
@@ -553,6 +591,13 @@ const watch = (ctx: LiveContext): (() => void) => {
           "aria-hidden",
         ],
         attributeOldValue: true,
+        attributes: true,
+        childList: true,
+        subtree: true,
+      });
+
+      tipObserver.observe(ctx.doc, {
+        attributeFilter: ["role"],
         attributes: true,
         childList: true,
         subtree: true,
@@ -577,7 +622,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     armed = { at: performance.now(), trigger, via };
     connect();
 
-    for (const related of describedBy(trigger, ctx)) {
+    for (const related of describedBy(trigger, ctx, tipsIn)) {
       if (!isShowing(related)) {
         seenHidden.add(related);
         pending.add(related);
@@ -795,6 +840,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     ctx.win.removeEventListener("scroll", interrupt, capture);
     focus.stop();
     observer.disconnect();
+    tipObserver.disconnect();
     ctx.win.clearTimeout(tickTimer);
     ctx.win.clearTimeout(idleTimer);
     shown.clear();
@@ -804,21 +850,58 @@ const watch = (ctx: LiveContext): (() => void) => {
 };
 
 const NAMES: Record<string, string> = {
-  dismissible: "escape doesn't hide it",
+  dismissible: "Escape doesn't hide it",
   hoverable: "it disappears before the pointer reaches it",
   persistent: "it disappears on its own",
 };
 
-const headline = (issue: Issue): string => {
-  const [first] = String(issue.data?.kinds).split(", ");
-
-  return `content shown on hover or focus: ${NAMES[first ?? ""] ?? "misbehaves"}`;
+const PROBLEMS: Record<string, string> = {
+  dismissible: "ignores Escape",
+  hoverable: "closes on the way to it",
+  persistent: "disappears on its own",
 };
 
-const value = (issue: Issue): string => String(issue.data?.kinds);
+const firstKind = (issue: Issue): string =>
+  String(issue.data?.kinds).split(", ")[0] ?? "";
+
+const COPY: Record<string, CardCopy> = {
+  dismissible: {
+    line: "Must hide without moving pointer",
+    sheet: [note("hide it on Escape, keep focus")],
+  },
+  hoverable: {
+    line: "Zoomed-in users must move onto it",
+    sheet: [note("keep it open while it's hovered")],
+  },
+  persistent: {
+    line: "Trigger was still hovered",
+    sheet: [note("keep until hover or focus leave")],
+  },
+};
+
+const headline = (issue: Issue): string =>
+  `hover content ${PROBLEMS[firstKind(issue)] ?? "closes too early or won't close"}`;
+
+const REVIEW_LINES: Record<string, string> = {
+  dismissible: "Fine if another key hides it",
+};
+
+const card = (issue: Issue): CardCopy => {
+  const kind = firstKind(issue);
+  const copy = COPY[kind] ?? {
+    line: "Closed too early or never closed",
+    sheet: [note("keep until hover or focus leave")],
+  };
+
+  return issue.tier === "review"
+    ? { ...copy, line: REVIEW_LINES[kind] ?? "Fine if it isn't a tooltip" }
+    : copy;
+};
+
+const value = (issue: Issue): string => `not ${firstKind(issue)}`;
 
 const fix = (): Fix => ({
-  text: "keep the content open while the pointer is over the trigger or the content, until hover or focus leaves, and close it on escape",
+  text: "keep the content open while the pointer is over the trigger or the content, until hover or focus leaves, and close it on Escape",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -832,10 +915,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const hoverContent: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Hover content?",
     family: "focus",
     help: "tooltips and popups that open on hover or focus must stay while the pointer moves onto them, stay until hover or focus leaves, and close with escape.",
     id: RULE_ID,
@@ -844,7 +929,7 @@ const hoverContent: Rule = {
     level: "aa",
     source: "WCAG 2.2",
     tier: "certain",
-    title: "content on hover or focus misbehaves",
+    title: "content on hover or focus closes too early or won't close",
     wcag: "1.4.13",
   },
   scope: "live",

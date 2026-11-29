@@ -1,6 +1,15 @@
 import { describe } from "../core/dom";
+import { attrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { onRoute } from "../live/routes";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "consistent-identification";
 const WORD = /\p{L}{2,}/gu;
@@ -44,13 +53,12 @@ const watch = (ctx: LiveContext): (() => void) =>
     }
   });
 
-const headline = (issue: Issue): string =>
-  `"${issue.data?.now}" was "${issue.data?.before}" on the previous page`;
+const headline = (): string => "link renamed since the previous page";
 
 const value = (): string => "renamed";
 
 const fix = (): Fix => ({
-  text: "give a repeated link the same name on every page, such as search on every page instead of search on one and find on another",
+  text: 'give a repeated link the same name on every page, like "Search" everywhere',
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -61,11 +69,28 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (issue: Issue): CardCopy => {
+  const tag = issue.el.localName;
+  const href = attrOf(issue.el, "href");
+  const open = href === null ? `<${tag}>` : `<${tag} href="${href}">`;
+
+  return {
+    line: `Matched the name used on ${issue.data?.from}`,
+    sheet: [
+      code("-", `${open}${issue.data?.now}</${tag}>`),
+      code("+", `${open}${issue.data?.before}</${tag}>`),
+      note("fine if they do different jobs"),
+    ],
+  };
+};
+
 const consistentIdentification: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Renamed link?",
     family: "names",
     help: "a link that does the same thing on several pages should carry the same name, so people recognise it and voice users can say it.",
     id: RULE_ID,

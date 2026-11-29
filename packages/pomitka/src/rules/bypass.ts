@@ -1,7 +1,16 @@
 import { roleOf } from "../core/aria";
 import { isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
-import type { Evidence, Finding, Fix, Rule, RuleContext } from "../types";
+import { code, note } from "../core/sheet";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "bypass";
 
@@ -132,15 +141,24 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
       data: { links: leading.length },
       node: root,
       reason:
-        "the page has no main landmark, no skip link and no heading after its first link blocks. check how a keyboard user gets past the repeated links",
+        "the page has no main landmark, skip link or heading after its first link blocks",
       rule: RULE_ID,
       tier: "review",
     },
   ];
 };
 
-const headline = (): string =>
-  "no way to skip the repeated links at the top of the page";
+const headline = (issue: Issue): string =>
+  `no way to skip the ${Number(issue.data?.links ?? LINKS)} links at the top`;
+
+const card = (): CardCopy => ({
+  line: "No landmark, skip link or heading",
+  sheet: [
+    code("+", '<a href="#main">…</a>'),
+    code("+", '<main id="main">…</main>'),
+    note("make the skip link come first"),
+  ],
+});
 
 const value = (): string => "no main";
 
@@ -160,11 +178,13 @@ const evidence = (): Evidence => ({
 });
 
 const bypass: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Skip link?",
     family: "structure",
     help: "keyboard and screen reader users need a way past navigation that repeats on every page: a main landmark, a skip link or headings.",
     id: RULE_ID,

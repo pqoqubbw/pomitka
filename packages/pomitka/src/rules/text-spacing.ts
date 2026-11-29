@@ -1,7 +1,17 @@
 import { DOC } from "../core/doc";
 import { isRendered } from "../core/dom";
+import { lazy } from "../core/lazy";
 import { leadingNumber } from "../core/number";
-import type { Data, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { replaced } from "../core/sheet";
+import type {
+  CardCopy,
+  Data,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+} from "../types";
 
 type Property = "letter-spacing" | "word-spacing" | "line-height";
 
@@ -26,11 +36,15 @@ const NORMAL_LINE = new Set(["normal", "initial"]);
 const EPSILON = 0.005;
 const PRECISION = 100;
 
-const NO_LETTER_SPACING =
-  /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Tibetan}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Mongolian}\p{Script=Nko}]/u;
+const NO_LETTER_SPACING = lazy(
+  () =>
+    /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\p{Script=Tibetan}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Mongolian}\p{Script=Nko}]/u
+);
 
-const NO_WORD_SPACING =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const NO_WORD_SPACING = lazy(
+  () =>
+    /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
+);
 
 const ownText = (el: Element): string =>
   [...el.childNodes]
@@ -110,8 +124,8 @@ const ratioOf = (
 };
 
 const exempt = (property: Property, text: string): boolean =>
-  (property === "letter-spacing" && NO_LETTER_SPACING.test(text)) ||
-  (property === "word-spacing" && NO_WORD_SPACING.test(text));
+  (property === "letter-spacing" && NO_LETTER_SPACING().test(text)) ||
+  (property === "word-spacing" && NO_WORD_SPACING().test(text));
 
 const check = (el: Element): Finding[] => {
   if (!(el instanceof HTMLElement || el instanceof SVGElement)) {
@@ -145,6 +159,7 @@ const check = (el: Element): Finding[] => {
       if (ratio !== null && ratio < MINIMUM[property] - EPSILON) {
         findings.push({
           data: {
+            declared,
             minimum: MINIMUM[property],
             property,
             ratio: Math.round(ratio * PRECISION) / PRECISION,
@@ -162,17 +177,22 @@ const check = (el: Element): Finding[] => {
 const propertyOf = (data: Data | undefined): string =>
   String(data?.property ?? "spacing");
 
-const headline = (issue: Issue): string =>
-  `${propertyOf(issue.data)} is locked below what readers may need`;
+const amount = (property: string, ratio: Data[string] | undefined): string =>
+  `${String(ratio ?? "")}${property === "line-height" ? "" : "em"}`;
 
-const value = (issue: Issue): string =>
-  `${propertyOf(issue.data).replace("-spacing", "")} ${String(issue.data?.ratio ?? "")}`;
+const headline = (issue: Issue): string => {
+  const property = propertyOf(issue.data);
+
+  return `!important blocks user ${property}`;
+};
+
+const value = (): string => "locked spacing";
 
 const fix = (issue: Issue): Fix => {
   const property = propertyOf(issue.data);
 
   return {
-    text: `remove !important from ${property} in the style attribute, so readers can raise it to ${String(issue.data?.minimum ?? "")} times the font size`,
+    text: `remove !important from ${property} in the style attribute, so readers can raise it to ${amount(property, issue.data?.minimum)}`,
   };
 };
 
@@ -185,7 +205,21 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (issue: Issue): CardCopy => {
+  const property = propertyOf(issue.data);
+  const declared = String(issue.data?.declared ?? "");
+
+  return {
+    line: `Unlocked so readers can set ${amount(property, issue.data?.minimum)}`,
+    sheet: replaced(
+      `${property}: ${declared} !important;`,
+      `${property}: ${declared};`
+    ),
+  };
+};
+
 const textSpacing: Rule = {
+  card,
   check,
   evidence,
   fix,
@@ -200,7 +234,7 @@ const textSpacing: Rule = {
     local: true,
     source: "WCAG 2.2",
     tier: "certain",
-    title: "text spacing can't be adjusted",
+    title: "text spacing is locked",
     wcag: "1.4.12",
   },
   scope: "element",

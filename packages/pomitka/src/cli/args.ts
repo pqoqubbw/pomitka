@@ -7,12 +7,14 @@ import type { Format } from "./mode";
 
 type Scheme = "light" | "dark";
 
+type Schemes = Scheme | "both";
+
 type Listing = { all: boolean; limit: number };
 
 type Shared = Listing & {
   level?: Level;
   wcag?: WcagVersion;
-  scheme?: Scheme;
+  scheme?: Schemes;
   storageState?: string;
 };
 
@@ -144,7 +146,10 @@ const setValue = (
     options.level = value;
   } else if (name === "--wcag") {
     options.wcag = value === "2.1" ? "2.1" : "2.2";
-  } else if (name === "--scheme" && (value === "light" || value === "dark")) {
+  } else if (
+    name === "--scheme" &&
+    (value === "light" || value === "dark" || value === "both")
+  ) {
     options.scheme = value;
   } else if (LIVE_VALUES.has(name)) {
     return setLive(name, value, options);
@@ -357,5 +362,5 @@ const parseArgs = (argv: readonly string[], runner = "npx"): Parsed => {
   return commandResult(command.name, options, runner);
 };
 
-export type { Parsed, Scheme };
+export type { Parsed, Scheme, Schemes };
 export { globalsOf, parseArgs };

@@ -1,6 +1,8 @@
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -51,7 +53,7 @@ const KINDS: Record<Kind, { wcag: string; level: Level; reason: string }> = {
   video: {
     level: "a",
     reason:
-      "no audio description and no transcript nearby. check whether the picture shows anything the sound track does not say",
+      "no audio description or transcript nearby, and the picture may show what the sound doesn't say",
     wcag: "1.2.3",
   },
   "video-only": {
@@ -207,14 +209,14 @@ const headline = (issue: Issue): string => {
   const kind = kindIn(issue);
 
   if (kind === "audio") {
-    return "audio may have no transcript";
+    return "transcript may be missing";
   }
 
   if (kind === "video-only") {
-    return "silent video may have no text alternative";
+    return "text alternative may be missing";
   }
 
-  return "video may have no audio description";
+  return "audio description may be missing";
 };
 
 const value = (issue: Issue): string => {
@@ -244,6 +246,46 @@ const fix = (issue: Issue): Fix => {
   };
 };
 
+const TRANSCRIPT_LINK = code("+", '<a href="…">Transcript</a>');
+
+const TRACK: CardCopy["sheet"] = [
+  code("+", '<track kind="descriptions"'),
+  code("+", '  src="descriptions.vtt"'),
+  code("+", '  srclang="en">'),
+];
+
+const SAYS_ALL = note("fine if the sound says it all");
+
+const card = (issue: Issue): CardCopy => {
+  const kind = kindIn(issue);
+
+  if (kind === "audio") {
+    return {
+      line: "None found next to the player",
+      sheet: [TRANSCRIPT_LINK, note("fine if one is linked elsewhere")],
+    };
+  }
+
+  if (kind === "video-only") {
+    return {
+      line: "Has no sound and no text nearby",
+      sheet: [TRANSCRIPT_LINK, note("fine if it's only decoration")],
+    };
+  }
+
+  if (kind === "described") {
+    return {
+      line: "Has a transcript but no description",
+      sheet: [...TRACK, SAYS_ALL],
+    };
+  }
+
+  return {
+    line: "No description or transcript near",
+    sheet: [...TRACK, note("or a transcript next to it"), SAYS_ALL],
+  };
+};
+
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
   pairs: [
@@ -253,11 +295,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const mediaAlternative: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Transcript?",
     family: "media",
     gate: { tags: ["video", "audio"] },
     help: "people who cannot hear need a transcript of audio, and people who cannot see need the picture of a video described in sound or text.",
@@ -267,7 +311,7 @@ const mediaAlternative: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "media without a transcript or audio description",
+    title: "media has no transcript or audio description",
     wcag: "1.2.1",
   },
   scope: "element",

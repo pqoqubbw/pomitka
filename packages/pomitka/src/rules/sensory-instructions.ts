@@ -1,6 +1,7 @@
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, replaced } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type Kind = "look" | "place" | "sound";
 
@@ -66,6 +67,15 @@ const PATTERNS: readonly (readonly [Kind, RegExp])[] = [
   ],
 ];
 
+const LOOK_SPLIT = /^(?<head>.*?)\s+the\s+(?<rest>.*?(?<noun>\S+))$/iu;
+
+const PLACE_SPLIT = new RegExp(
+  String.raw`^(?<head>.*?\bthe\s+)(?<rest>(?:(?:${ADJ})\s+)?(?<noun>${NOUN})\s+(?:on|to|at|in)\b.*)$`,
+  "iu"
+);
+
+const SOUND_SPLIT = /^(?<head>when)\s+you\s+hear\s+(?<rest>.+)$/iu;
+
 const NAMED =
   /^\s*(?:,\s*)?(?:labell?ed|named|called|marked|titled|that says|saying|with the (?:text|label|word)|["“'(])/iu;
 
@@ -116,27 +126,74 @@ const check = (el: Element): Finding | null => {
 
   return {
     data: { kind, phrase, where: describe(el) },
-    reason:
-      "the instruction points at something only by how it looks, where it sits or how it sounds. people who cannot see or hear it cannot follow it",
+    reason: "the instruction names a thing only by its look, place or sound",
     rule: RULE_ID,
     tier: "review",
   };
 };
 
 const RELIES: Record<string, string | undefined> = {
-  look: "colour or shape",
+  look: "color or shape",
   place: "position",
   sound: "sound",
 };
 
+const rewrite = (kind: string, phrase: string): [string, string] | null => {
+  if (kind === "sound") {
+    const groups = SOUND_SPLIT.exec(phrase)?.groups;
+
+    return groups === undefined
+      ? null
+      : [`${groups.head} … shows and ${groups.rest} plays`, ""];
+  }
+
+  const groups = (kind === "place" ? PLACE_SPLIT : LOOK_SPLIT).exec(
+    phrase
+  )?.groups;
+
+  if (groups === undefined) {
+    return null;
+  }
+
+  return [
+    kind === "place"
+      ? `${groups.head}"…" ${groups.rest}`
+      : `${groups.head} "…", the ${groups.rest}`,
+    (groups.noun ?? "").toLowerCase(),
+  ];
+};
+
+const card = (issue: Issue): CardCopy => {
+  const kind = String(issue.data?.kind);
+  const phrase = String(issue.data?.phrase);
+  const fixed = rewrite(kind, phrase);
+
+  if (fixed === null) {
+    return {
+      line: "Name the thing in words too",
+      sheet: [code("", phrase)],
+    };
+  }
+
+  const [text, noun] = fixed;
+
+  return {
+    line:
+      kind === "sound"
+        ? "Added a cue people can see"
+        : `Named the ${noun} in words too`,
+    sheet: replaced(phrase, text),
+  };
+};
+
 const headline = (issue: Issue): string =>
-  `instruction relies on ${RELIES[String(issue.data?.kind)] ?? "colour or shape"}`;
+  `instruction relies on ${RELIES[String(issue.data?.kind)] ?? "color or shape"}`;
 
 const value = (issue: Issue): string => `“${String(issue.data?.phrase)}”`;
 
 const fix = (): Fix => ({
-  code: "select “Save draft”, the green button below the form",
-  text: "name the thing in words as well, by its visible label, and keep colour, shape, position or sound as extra hints",
+  code: 'Select "Save draft", the green button below the form',
+  text: "name the thing in words as well, by its visible label, and keep color, shape, position or sound as extra hints",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -148,14 +205,16 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const sensoryInstructions: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Instruction?",
     family: "structure",
     gate: { tags: BLOCKS, text: true },
-    help: "instructions that say “the green button” or “the icon on the right” leave out people who cannot see colour, shape or layout. name the control as well.",
+    help: 'instructions that say "the green button" or "the icon on the right" leave out people who cannot see color, shape or layout. name the control as well.',
     id: RULE_ID,
     inputs: "dom",
     label: "sensory instruction",
@@ -163,7 +222,7 @@ const sensoryInstructions: Rule = {
     local: true,
     source: "WCAG 2.2",
     tier: "review",
-    title: "instruction relies on shape, colour, position or sound",
+    title: "instruction relies on shape, color, position or sound",
     wcag: "1.3.3",
   },
   scope: "element",

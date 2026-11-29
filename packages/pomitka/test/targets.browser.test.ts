@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { placeholderContrast } from "../src/rules/placeholder";
 import { target } from "../src/rules/target";
@@ -70,5 +71,44 @@ describe("targets", () => {
       .map((issue) => issue.wcag);
 
     expect(sizes).toContain("2.5.5");
+  });
+
+  it("rechecks spacing once an image between two targets loads", async () => {
+    document.body.innerHTML = '<section style="margin: 8px"></section>';
+    engine = await audit("aa", [target]);
+
+    const section = document.body.querySelector("section");
+    const key = `${server.browser}-${Date.now()}`;
+    const button =
+      '<button style="width: 16px; height: 16px; border: 0; background: #ddd"></button>';
+
+    section?.setAttribute("style", "margin: 8px; display: flex; gap: 2px");
+
+    section?.insertAdjacentHTML(
+      "beforeend",
+      `${button}<img alt="" src="/__pomitka/hold/${key}">${button}`
+    );
+
+    const img = section?.querySelector("img");
+    const loaded = new Promise<void>((resolve) => {
+      img?.addEventListener("load", () => {
+        resolve();
+      });
+    });
+    const certain = (): number =>
+      [...(engine?.issues.values() ?? [])].filter(
+        (issue) => issue.rule === "target" && issue.tier === "certain"
+      ).length;
+    const pending = img?.complete === false;
+
+    await engine.flushNow();
+
+    const before = certain();
+
+    await fetch(`/__pomitka/release/${key}`);
+    await loaded;
+    await engine.flushNow();
+
+    expect([pending, before, certain()]).toStrictEqual([true, 2, 0]);
   });
 });

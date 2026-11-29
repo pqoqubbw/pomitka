@@ -1,7 +1,10 @@
+import { labelsOf } from "../core/accname";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -52,11 +55,11 @@ const labelText = (label: Element, ctx: RuleContext): string => {
   return text.trim();
 };
 
-const labelsOf = (
+const labelNodes = (
   el: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement,
   ctx: RuleContext
 ): Element[] => {
-  const found: Element[] = [...(el.labels ?? [])];
+  const found: Element[] = labelsOf(el);
 
   for (const id of (attrOf(el, "aria-labelledby") ?? "").split(WHITESPACE)) {
     const target = id === "" ? null : ctx.byId(el, id);
@@ -88,7 +91,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const label = labelsOf(el, ctx)
+  const label = labelNodes(el, ctx)
     .map((node) => labelText(node, ctx))
     .find(marked);
 
@@ -99,13 +102,21 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   return {
     data: { label: label.slice(0, 80), where: describe(el) },
     reason:
-      "the label marks the field as required, but the field does not say so, so screen readers announce it as optional",
+      "the label says required, but the field doesn't, so screen readers don't announce it",
     rule: RULE_ID,
     tier: "review",
   };
 };
 
-const headline = (): string => "label says required, the field does not";
+const headline = (): string => "required in the label only";
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Not announced to screen readers",
+  sheet: [
+    code("+", `<${issue.el.localName} required>`),
+    note('or aria-required="true"'),
+  ],
+});
 
 const value = (issue: Issue): string => `"${String(issue.data?.label)}"`;
 
@@ -125,11 +136,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const requiredMarker: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Required?",
     family: "forms",
     gate: { tags: ["input", "select", "textarea"] },
     help: "a visual asterisk only helps people who can see it, so the field itself has to be marked required.",

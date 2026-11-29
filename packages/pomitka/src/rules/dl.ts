@@ -1,7 +1,8 @@
-import { describe, isRendered, tagOf } from "../core/dom";
+import { describe, isRendered, tagOf, isContents } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { isOwned } from "../core/scope";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "dl";
 
@@ -12,16 +13,13 @@ const DL_CHILDREN = new Set(["dt", "dd", "div", "script", "template"]);
 const GROUP_ROLES = new Set(["", "presentation", "none"]);
 
 const REASON =
-  "html allows dt and dd only inside a dl, and screen readers differ in how they read them elsewhere";
-
-const isContents = (el: Element): boolean =>
-  getComputedStyle(el).display === "contents";
+  "HTML allows dt and dd only inside a dl, and screen readers differ in how they read them elsewhere";
 
 const isRenderedChild = (el: Element): boolean =>
   isRendered(el) || isContents(el);
 
-const finding = (kind: string, problem: string): Finding => ({
-  data: { kind, problem },
+const finding = (kind: string, problem: string, tag: string): Finding => ({
+  data: { kind, problem, tag },
   reason: REASON,
   rule: RULE_ID,
   tier: "review",
@@ -55,7 +53,11 @@ const checkTerm = (el: Element): Finding | null => {
     return null;
   }
 
-  return finding("term", `${el.localName} inside <${parent.localName}>`);
+  return finding(
+    "term",
+    `${el.localName} inside <${parent.localName}>`,
+    el.localName
+  );
 };
 
 const checkList = (el: Element): Finding | null => {
@@ -72,7 +74,11 @@ const checkList = (el: Element): Finding | null => {
 
   return stray === undefined
     ? null
-    : finding("list", `<${stray.localName}> directly inside <dl>`);
+    : finding(
+        "list",
+        `<${stray.localName}> directly inside <dl>`,
+        stray.localName
+      );
 };
 
 const check = (el: Element): Finding | null => {
@@ -83,7 +89,27 @@ const check = (el: Element): Finding | null => {
   return el.localName === "dl" ? checkList(el) : null;
 };
 
-const headline = (issue: Issue): string => String(issue.data?.problem);
+const headline = (issue: Issue): string =>
+  issue.data?.kind === "term"
+    ? "not inside a <dl>"
+    : `child <${String(issue.data?.tag)}> isn't <dt> or <dd>`;
+
+const card = (issue: Issue): CardCopy =>
+  issue.data?.kind === "term"
+    ? {
+        line: `Some screen readers drop the ${issue.data.tag === "dd" ? "description" : "term"}`,
+        sheet: [code("+", "<dl><dt>…</dt><dd>…</dd></dl>")],
+      }
+    : {
+        line: "A dl holds only dt, dd and div",
+        sheet: [
+          code(
+            "",
+            `<${String(issue.data?.tag)}>…</${String(issue.data?.tag)}>`
+          ),
+          note("or move it out of the list"),
+        ],
+      };
 
 const value = (issue: Issue): string =>
   issue.data?.kind === "term" ? "outside dl" : "stray child";
@@ -107,11 +133,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const dl: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "List?",
     family: "structure",
     gate: { tags: ["dl", "dt", "dd"] },
     help: "terms and descriptions are announced as a group only when they sit in a dl.",
@@ -121,7 +149,7 @@ const dl: Rule = {
     local: true,
     source: "WCAG 2.2",
     tier: "review",
-    title: "description list is not structured as one",
+    title: "description list structure is broken",
     wcag: "1.3.1",
   },
   scope: "element",

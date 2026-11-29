@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { attachOverlay, createPomitka } from "../src";
 import { name } from "../src/rules/name";
+import { SEL, until } from "./ui-kit";
 
 const HOSTILE = `
 :root { --text: red; --n12: red; --surface: red; --c9: lime }
@@ -30,14 +31,6 @@ const snapshot = (el: Element): string => {
   return JSON.stringify(
     [...style].map((key) => [key, style.getPropertyValue(key)])
   );
-};
-
-const until = async (check: () => boolean): Promise<void> => {
-  for (let tries = 0; tries < 200 && !check(); tries += 1) {
-    await new Promise((resolve) => {
-      requestAnimationFrame(resolve);
-    });
-  }
 };
 
 describe("style isolation", () => {
@@ -81,9 +74,9 @@ describe("style isolation", () => {
     const host = document.querySelector("pomitka-root");
     const root = host?.shadowRoot;
 
-    await until(() => root?.querySelector(".count") !== null);
+    await until(() => root?.querySelector(SEL.badge) !== null, 200);
 
-    const chip = root?.querySelector(".count");
+    const chip = root?.querySelector(SEL.badge);
     const ui = root?.querySelector(".ui");
 
     if (!host || !chip || !ui) {

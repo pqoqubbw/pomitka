@@ -1,10 +1,24 @@
-import { contrastRatio, parseColor, toCss } from "../core/color";
+import {
+  contrastRatio,
+  luminance,
+  parseColor,
+  ratioText,
+  toCss,
+  hexOf,
+} from "../core/color";
 import type { ParsedColor } from "../core/color";
-import { DOC } from "../core/doc";
-import { isAriaHidden, isDisabled, isInvisible, isRendered } from "../core/dom";
+import {
+  isAriaHidden,
+  isDisabled,
+  isInvisible,
+  isRendered,
+  probeControl,
+} from "../core/dom";
 import { matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { SCHEME_REASON } from "../core/reasons";
 import type {
+  CardCopy,
   Data,
   Evidence,
   Finding,
@@ -15,16 +29,21 @@ import type {
 } from "../types";
 import {
   THRESHOLDS,
+  aloneLine,
+  backgroundNote,
   canvasColor,
   chainOf,
   compose,
   evidence as contrastEvidence,
-  fix as contrastFix,
-  headline,
+  fixOf,
+  headlineOf,
   inViewport,
   intersects,
   isLarge,
   overlapFree,
+  reviewLine,
+  suggestionOf,
+  unknownCard as contrastUnknownCard,
   value,
   verdict,
   walkChain,
@@ -42,6 +61,14 @@ const TEXT_TYPES = new Set([
   "password",
   "number",
 ]);
+
+const BROWSER_REASON = "the placeholder keeps the browser's default color";
+
+const DECLARATION = /^color:\s*(?<value>.+?);?$/u;
+
+const WIDE = /^color\((?<space>[\w-]+) (?<channels>[^)]+)\)$/u;
+
+const BYTE = 255;
 
 const NORMAL_WEIGHT = 400;
 const MIN_SIDE = 1;
@@ -71,25 +98,24 @@ const defaultPlaceholder = (el: Element, field: CSSStyleDeclaration): Look => {
     return known;
   }
 
-  const holder = DOC.createElement(doc, "pomitka-probe");
-  const control = DOC.createElement(doc, el.localName);
+  const look = probeControl(
+    doc,
+    el.localName,
+    (control) => {
+      control.setAttribute("placeholder", "x");
 
-  control.setAttribute("placeholder", "x");
-
-  control.setAttribute(
-    "style",
-    `color:${field.color};color-scheme:${field.colorScheme}`
+      control.setAttribute(
+        "style",
+        `color:${field.color};color-scheme:${field.colorScheme}`
+      );
+    },
+    (control) =>
+      placeholderLook(
+        getComputedStyle(control, "::placeholder"),
+        getComputedStyle(control)
+      )
   );
 
-  holder.attachShadow({ mode: "open" }).append(control);
-  DOC.documentElement(doc).append(holder);
-
-  const look = placeholderLook(
-    getComputedStyle(control, "::placeholder"),
-    getComputedStyle(control)
-  );
-
-  holder.remove();
   looks.set(key, look);
 
   return look;
@@ -98,7 +124,7 @@ const defaultPlaceholder = (el: Element, field: CSSStyleDeclaration): Look => {
 const browserLook = (
   el: Element,
   style: CSSStyleDeclaration
-): "all" | "colour" | "none" => {
+): "all" | "color" | "none" => {
   const field = getComputedStyle(el);
   const look = placeholderLook(style, field);
   const fallback = defaultPlaceholder(el, field);
@@ -107,7 +133,7 @@ const browserLook = (
     return "none";
   }
 
-  return look.background === fallback.background ? "all" : "colour";
+  return look.background === fallback.background ? "all" : "color";
 };
 
 const isField = (el: Element): boolean => {
@@ -122,6 +148,20 @@ const isField = (el: Element): boolean => {
   );
 };
 
+const REASONS = {
+  hidden: "the field is hidden from assistive tech",
+  shadow: "the placeholder has a shadow",
+  stroke: "the placeholder has a stroke",
+  transparent: "the placeholder is transparent",
+};
+
+const LINES: Record<string, string> = {
+  [REASONS.hidden]: "Hidden from assistive tech",
+  [REASONS.shadow]: "The placeholder has a shadow",
+  [REASONS.stroke]: "The placeholder has a stroke",
+  [REASONS.transparent]: "The placeholder is see-through",
+};
+
 const reasonsOf = (
   el: Element,
   style: CSSStyleDeclaration,
@@ -130,22 +170,22 @@ const reasonsOf = (
   const reasons: string[] = [];
 
   if (alpha === 0) {
-    reasons.push("the placeholder is transparent");
+    reasons.push(REASONS.transparent);
   }
 
   if (style.textShadow !== "none") {
-    reasons.push("the placeholder has a shadow");
+    reasons.push(REASONS.shadow);
   }
 
   if (
     style.webkitTextStrokeWidth &&
     leadingNumber(style.webkitTextStrokeWidth) > 0
   ) {
-    reasons.push("the placeholder has a stroke");
+    reasons.push(REASONS.stroke);
   }
 
   if (isAriaHidden(el)) {
-    reasons.push("the field is hidden from assistive tech");
+    reasons.push(REASONS.hidden);
   }
 
   return reasons;
@@ -205,14 +245,14 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const reasons = [...reasonsOf(el, style, alpha), ...walked.reasons];
 
   if (!walked.opaque && canvas.unknown) {
-    reasons.push("the page background depends on the colour scheme");
+    reasons.push(SCHEME_REASON);
   }
 
   const [reason] = reasons;
 
   if (reason !== undefined) {
     return {
-      data: { ...shape, ratio: "?" },
+      data: { ...shape, color: toCss(fg.rgba), ratio: "?" },
       reason,
       rule: RULE_ID,
       tier: "review",
@@ -233,10 +273,10 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     ratio: Math.floor(ratio * CENTS) / CENTS,
   };
 
-  if (browser === "colour") {
+  if (browser === "color") {
     return {
       data,
-      reason: "the placeholder keeps the browser's default colour",
+      reason: BROWSER_REASON,
       rule: RULE_ID,
       tier: "review",
     };
@@ -274,8 +314,91 @@ const confirm = (el: Element, ctx: RuleContext): boolean | null => {
   return overlapFree(el, chainOf(el, ctx), rect, ctx);
 };
 
+const placeholderFix = fixOf("placeholder");
+
+const measuredHeadline = headlineOf("placeholder contrast");
+
+const headline = (issue: Issue): string =>
+  issue.data?.ratio === "?"
+    ? "placeholder contrast unknown"
+    : measuredHeadline(issue);
+
+const valueOf = (code: string): string => {
+  const declared = DECLARATION.exec(code)?.groups?.value ?? code;
+  const wide = WIDE.exec(declared)?.groups;
+
+  return wide === undefined
+    ? declared
+    : `${wide.space} ${(wide.channels ?? "").replaceAll(/\b0(?=\.)/gu, "")}`;
+};
+
+const hexLuminance = (hex: string): number => {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map(
+    (at) => Number.parseInt(hex.slice(at, at + 2), 16) / BYTE
+  );
+
+  return luminance({ a: 1, b, g, r });
+};
+
+const darker = (from: string, to: string): boolean => {
+  const parsed = parseColor(from);
+
+  return parsed !== null && hexLuminance(to) < luminance(parsed.rgba);
+};
+
+const unknownCard = (issue: Issue): CardCopy => {
+  const base = contrastUnknownCard(issue);
+  const line = LINES[issue.reason ?? ""];
+
+  return line === undefined ? base : { ...base, line };
+};
+
+const reasonLine = (issue: Issue): string | null =>
+  issue.reason === BROWSER_REASON
+    ? "Uses the browser's default color"
+    : reviewLine(issue);
+
+const card = (issue: Issue): CardCopy => {
+  if (issue.data?.ratio === "?") {
+    return unknownCard(issue);
+  }
+
+  const fg = String(issue.data?.fg);
+  const was = {
+    kind: "code",
+    ratio: ratioText(Number(issue.data?.ratio)),
+    sign: "-",
+    swatch: fg,
+    text: hexOf(fg),
+  } as const;
+  const suggestion = suggestionOf(issue);
+
+  if (suggestion === null) {
+    return {
+      line: reasonLine(issue) ?? aloneLine("placeholder"),
+      sheet: [was, backgroundNote(fg, String(issue.data?.bg))],
+    };
+  }
+
+  return {
+    line:
+      reasonLine(issue) ??
+      `${darker(fg, suggestion.hex) ? "Darkened" : "Lightened"} just enough, on ::placeholder`,
+    sheet: [
+      was,
+      {
+        kind: "code",
+        ratio: ratioText(suggestion.ratio),
+        sign: "+",
+        swatch: suggestion.hex,
+        text: valueOf(suggestion.css),
+      },
+    ],
+  };
+};
+
 const fix = (issue: Issue): Fix => {
-  const base = contrastFix(issue);
+  const base = placeholderFix(issue);
 
   return base.code === undefined
     ? base
@@ -285,12 +408,14 @@ const fix = (issue: Issue): Fix => {
 const evidence = (issue: Issue): Evidence => contrastEvidence(issue);
 
 const placeholderContrast: Rule = {
+  card,
   check,
   confirm,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Contrast?",
     family: "contrast",
     gate: { tags: ["input", "textarea"] },
     help: "darken the placeholder or lighten the field background until the ratio reaches the threshold.",

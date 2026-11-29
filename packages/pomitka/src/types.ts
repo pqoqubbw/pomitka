@@ -2,9 +2,9 @@ type Level = "a" | "aa" | "aaa";
 
 type Target = "aa" | "aaa";
 
-type Tier = "certain" | "review";
+type Tier = "certain" | "review" | "improve";
 
-type Counts = { certain: number; review: number };
+type Counts = { certain: number; review: number; improve: number };
 
 type Data = Record<string, string | number>;
 
@@ -59,6 +59,7 @@ type RuleGate = {
 type RuleMeta = {
   id: string;
   label: string;
+  ask?: string;
   title: string;
   help: string;
   wcag: string;
@@ -97,6 +98,20 @@ type LiveContext = RuleContext & {
   ) => (...args: A) => void;
 };
 
+type Sign = "+" | "-" | "";
+
+type SheetRow =
+  | {
+      readonly kind: "code";
+      readonly sign: Sign;
+      readonly text: string;
+      readonly swatch?: string | undefined;
+      readonly ratio?: string | undefined;
+    }
+  | { readonly kind: "note"; readonly text: string };
+
+type CardCopy = { readonly line: string; readonly sheet: readonly SheetRow[] };
+
 type Rule = {
   meta: RuleMeta;
   scope: "element" | "document" | "page" | "live";
@@ -121,6 +136,7 @@ type Rule = {
   fix?: (issue: Issue) => Fix;
   evidence?: (issue: Issue) => Evidence;
   judged?: (issue: Issue) => string;
+  card?: (issue: Issue) => CardCopy;
 };
 
 type Change = {
@@ -137,10 +153,12 @@ type Stats = {
   checked: number;
   ms: number;
   passes: number;
+  wcagMs?: number;
 };
 
 export type {
   Answer,
+  CardCopy,
   Change,
   Counts,
   Data,
@@ -155,6 +173,8 @@ export type {
   RuleGate,
   RuleMeta,
   RuleResult,
+  SheetRow,
+  Sign,
   Source,
   Stats,
   Target,

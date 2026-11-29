@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { wait } from "../src/live/keyboard";
 import { errorIdentification } from "../src/rules/error-identification";
 import { redundantEntry } from "../src/rules/redundant-entry";
 import type { Rule } from "../src/types";
@@ -8,7 +9,8 @@ import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer } from "./helpers";
 
 const POLL = { interval: 50, timeout: 5000 };
-const ACTION_MS = 1300;
+const CALM_MS = 400;
+const MARGIN_MS = 50;
 const LONG = 60_000;
 
 const CSS = `
@@ -22,10 +24,44 @@ const CSS = `
   .label-bad { color: #b91c1c; }
 `;
 
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
+const quiet = async (ms: number): Promise<void> => {
+  const seen = { changed: true };
+  const observer = new MutationObserver(() => {
+    seen.changed = true;
   });
+
+  observer.observe(document, {
+    attributes: true,
+    characterData: true,
+    childList: true,
+    subtree: true,
+  });
+
+  while (seen.changed) {
+    seen.changed = false;
+    await wait(ms);
+  }
+
+  observer.disconnect();
+};
+
+const frame = async (): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      resolve();
+    });
+  });
+};
+
+const acted = async (): Promise<void> => {
+  await quiet(CALM_MS + MARGIN_MS);
+
+  await Promise.all(
+    document.getAnimations().map(async (animation) => await animation.finished)
+  );
+
+  await frame();
+  await frame();
 };
 
 const element = (selector: string): HTMLElement => {
@@ -134,7 +170,7 @@ const run = async (html: string, rules: readonly Rule[]): Promise<Engine> => {
 const send = async (ids: readonly string[]): Promise<void> => {
   for (const id of ids) {
     await userEvent.click(element(`#${id}-send`));
-    await pause(ACTION_MS);
+    await acted();
   }
 };
 
@@ -226,6 +262,7 @@ describe("live form error checks", () => {
       );
 
       await send(["d", "e", "f", "g", "h", "i", "j", "k"]);
+      await current.flushNow();
 
       await expect
         .poll(() => mismatches(current, "aa"), POLL)
@@ -247,9 +284,9 @@ describe("live form error checks", () => {
       );
 
       await userEvent.click(element("#l-email"));
-      await pause(ACTION_MS);
+      await acted();
       await userEvent.keyboard("{Enter}");
-      await pause(ACTION_MS);
+      await acted();
 
       await expect
         .poll(() => mismatches(current, "aa"), POLL)
@@ -286,7 +323,7 @@ describe("live redundant entry checks", () => {
       await type("#a-email", "ada@example.com");
       await type("#a-street", "12 main st");
       await userEvent.click(element("#a .next"));
-      await pause(ACTION_MS);
+      await acted();
 
       await expect
         .poll(() => engine && mismatches(engine, "aa"), POLL)
@@ -327,20 +364,21 @@ describe("live redundant entry checks", () => {
 
       await type("#b-street", "12 main st");
       await userEvent.click(element("#b .next"));
-      await pause(ACTION_MS);
+      await acted();
       await type("#c-pass", "hunter22");
       await type("#c-user", "ada");
       await userEvent.click(element("#c .next"));
-      await pause(ACTION_MS);
+      await acted();
       await type("#d-email", "ada@example.com");
       await userEvent.click(element("#d .next"));
-      await pause(ACTION_MS);
+      await acted();
       await type("#e-street", "12 main st");
       await userEvent.click(element("#e .next"));
-      await pause(ACTION_MS);
+      await acted();
       await type("#f-email", "ada@example.com");
       await userEvent.click(element("#f-next"));
-      await pause(ACTION_MS);
+      await acted();
+      await engine.flushNow();
 
       await expect
         .poll(() => engine && mismatches(engine, "aa"), POLL)

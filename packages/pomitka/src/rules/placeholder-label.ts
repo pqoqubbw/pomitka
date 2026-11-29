@@ -1,7 +1,10 @@
 import { accessibleName, labelsOf } from "../core/accname";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
+import { code } from "../core/sheet";
+import { clip } from "../core/text";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -9,18 +12,9 @@ import type {
   Rule,
   RuleContext,
 } from "../types";
+import { TEXT_TYPES } from "./field-boundary";
 
 const RULE_ID = "placeholder-label";
-
-const TEXT_TYPES = new Set([
-  "text",
-  "search",
-  "email",
-  "url",
-  "tel",
-  "password",
-  "number",
-]);
 
 const isTextField = (
   el: Element
@@ -96,10 +90,38 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   };
 };
 
+const MAX_TEXT = 30;
+
 const headline = (issue: Issue): string =>
   issue.data?.source === "title"
-    ? "field is labelled only by a tooltip"
-    : "field is labelled only by its placeholder";
+    ? "title attribute is the only label"
+    : "placeholder is the only label";
+
+const card = (issue: Issue): CardCopy => {
+  const name = String(issue.data?.name ?? "");
+  const text = clip(name, MAX_TEXT);
+  const { id, localName } = issue.el;
+
+  return {
+    line:
+      issue.data?.source === "title"
+        ? "Shows only on mouse hover"
+        : "Gone once people start typing",
+    sheet:
+      id === ""
+        ? [
+            code("+", "<label>"),
+            code("+", `  ${text}`),
+            code("+", `  <${localName} …>`),
+            code("+", "</label>"),
+          ]
+        : [
+            code("+", `<label for="${id}">`),
+            code("+", `  ${text}`),
+            code("+", "</label>"),
+          ],
+  };
+};
 
 const value = (issue: Issue): string => `${issue.data?.source} only`;
 
@@ -118,11 +140,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const placeholderLabel: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Label?",
     family: "forms",
     gate: { tags: ["input", "textarea"] },
     help: "a placeholder disappears as soon as people type and a title shows only on hover, so neither works as the label of a field.",
@@ -132,7 +156,7 @@ const placeholderLabel: Rule = {
     local: true,
     source: "WCAG 2.2",
     tier: "review",
-    title: "field has no label besides a placeholder or title",
+    title: "field is labelled only by a placeholder or title",
     wcag: "3.3.2",
   },
   scope: "element",

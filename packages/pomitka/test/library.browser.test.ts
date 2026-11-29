@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { RULES } from "../src/rules";
-import { audit } from "./helpers";
+import { auditNow } from "./edges";
 
 const SR_ONLY =
   "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0";
@@ -466,7 +466,7 @@ const LIBRARY: readonly (readonly [string, string])[] = [
 const reviewIn = async (html: string): Promise<string[]> => {
   document.body.innerHTML = `<style>.sr-only{${SR_ONLY}}</style>${html}`;
 
-  const engine = await audit("aaa", QUIET_RULES);
+  const engine = await auditNow("aaa", QUIET_RULES);
   const found = [...engine.issues.values()].map(
     (issue) => `${issue.rule}: ${issue.el.outerHTML.slice(0, 90)}`
   );
@@ -480,7 +480,7 @@ const reviewIn = async (html: string): Promise<string[]> => {
 const certainIn = async (html: string): Promise<string[]> => {
   document.body.innerHTML = `<style>.sr-only{${SR_ONLY}}</style>${html}`;
 
-  const engine = await audit("aa", STATIC);
+  const engine = await auditNow("aa", STATIC);
   const found = [...engine.issues.values()]
     .filter((issue) => issue.tier === "certain")
     .map((issue) => `${issue.rule}: ${issue.el.outerHTML.slice(0, 90)}`);

@@ -21,6 +21,7 @@ type Glyphs = {
   warn: string;
   fail: string;
   review: string;
+  improve: string;
   more: string;
 };
 
@@ -54,6 +55,7 @@ const SPIN_MS = 80;
 
 const UNICODE: Glyphs = {
   fail: "✗",
+  improve: "◇",
   more: "…",
   ok: "✓",
   review: "?",
@@ -62,6 +64,7 @@ const UNICODE: Glyphs = {
 
 const ASCII: Glyphs = {
   fail: "x",
+  improve: "*",
   more: "...",
   ok: "+",
   review: "?",

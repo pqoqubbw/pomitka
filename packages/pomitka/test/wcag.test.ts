@@ -5,9 +5,9 @@ import { understandingOf } from "../src/ui/wcag";
 
 describe("understanding links", () => {
   it("has a slug for every criterion a rule cites", () => {
-    const missing = RULES.map((rule) => rule.meta.wcag.trim()).filter(
-      (criterion) => understandingOf(criterion) === null
-    );
+    const missing = RULES.filter((rule) => rule.meta.tier !== "improve")
+      .map((rule) => rule.meta.wcag.trim())
+      .filter((criterion) => understandingOf(criterion) === null);
 
     expect(missing).toStrictEqual([]);
   });

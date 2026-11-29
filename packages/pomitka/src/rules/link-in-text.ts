@@ -1,10 +1,17 @@
-import { contrastRatio, deltaE2000, parseColor, toHex } from "../core/color";
+import {
+  contrastRatio,
+  deltaE2000,
+  parseColor,
+  ratioText,
+  toHex,
+} from "../core/color";
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, styleOf } from "../core/dom";
 import { closestOf, matchesOf, parentOf, isTextNode } from "../core/el";
 import { leadingNumber } from "../core/number";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "link-in-text";
 
@@ -43,8 +50,6 @@ const LINE_SLACK = 1;
 const SAME_COLOR_DELTA = 2;
 
 const LINK_DISPLAYS = new Set(["inline", "inline-block"]);
-
-const RATIO_DIGITS = 2;
 
 const opaque = (value: string): Rgba | null => {
   const color = parseColor(value)?.rgba;
@@ -293,9 +298,6 @@ const besideText = (
   return false;
 };
 
-const format = (ratio: number): string =>
-  `${(Math.floor(ratio * 10 ** RATIO_DIGITS) / 10 ** RATIO_DIGITS).toFixed(RATIO_DIGITS)}:1`;
-
 const check = (el: Element): Finding | null => {
   if (!matchesOf(el, LINK) || !LETTER.test(el.textContent ?? "")) {
     return null;
@@ -353,19 +355,20 @@ const check = (el: Element): Finding | null => {
   }
 
   return {
-    data: { link: toHex(link), ratio: format(ratio), text: toHex(around) },
+    data: { link: toHex(link), ratio: ratioText(ratio), text: toHex(around) },
     rule: RULE_ID,
     tier: "certain",
   };
 };
 
-const headline = (): string => "link differs from the text only by colour";
+const headline = (issue: Issue): string =>
+  `link marked by color alone, ${issue.data?.ratio}`;
 
 const value = (issue: Issue): string => String(issue.data?.ratio);
 
 const fix = (): Fix => ({
   code: "text-decoration-line: underline;",
-  text: "underline links inside text, or give them another cue that is not colour",
+  text: "underline links in text, or give them a cue other than color",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -378,7 +381,16 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (): CardCopy => ({
+  line: "Underlined, the usual link cue",
+  sheet: [
+    code("+", "text-decoration-line: underline;"),
+    note("or another cue besides color"),
+  ],
+});
+
 const linkInText: Rule = {
+  card,
   check,
   evidence,
   fix,
@@ -386,13 +398,13 @@ const linkInText: Rule = {
   meta: {
     family: "contrast",
     gate: { tags: ["a"] },
-    help: "people who cannot tell the colours apart miss the link. underline it, or reach 3:1 against the text and add a cue.",
+    help: "people who cannot tell the colors apart miss the link. underline it, or reach 3:1 against the text and add a cue.",
     id: RULE_ID,
     label: "link in text",
     level: "a",
     source: "WCAG 2.2",
     tier: "certain",
-    title: "link in text is marked by colour alone",
+    title: "link in text is marked by color alone",
     wcag: "1.4.1",
   },
   scope: "element",

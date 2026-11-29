@@ -1,3 +1,6 @@
+import type { CardCopy, Tier } from "../types";
+import { code, note, replaced } from "./sheet";
+
 const ISO_639_1: ReadonlySet<string> = new Set(
   (
     "aa ab ae af ak am an ar as av ay az ba be bg bh bi bm bn bo br bs ca ce ch co cr cs cu cv cy da de dv dz " +
@@ -94,15 +97,42 @@ const registeredBits = (): Uint8Array => {
   return bits;
 };
 
-const isRegisteredThree = (code: string): boolean => {
+const isRegisteredThree = (subtag: string): boolean => {
   const index =
-    ((code.codePointAt(0) ?? 0) - LETTER_A) * LETTERS * LETTERS +
-    ((code.codePointAt(1) ?? 0) - LETTER_A) * LETTERS +
-    ((code.codePointAt(2) ?? 0) - LETTER_A);
+    ((subtag.codePointAt(0) ?? 0) - LETTER_A) * LETTERS * LETTERS +
+    ((subtag.codePointAt(1) ?? 0) - LETTER_A) * LETTERS +
+    ((subtag.codePointAt(2) ?? 0) - LETTER_A);
   const byte = registeredBits()[Math.floor(index / BITS_PER_BYTE)] ?? 0;
 
   return Math.floor(byte / 2 ** (index % BITS_PER_BYTE)) % 2 === 1;
 };
+
+const LANGUAGES =
+  "ar ara arabic,bg bul bulgarian,bn ben bengali,ca cat catalan,cs ces cze czech," +
+  "cy cym wel welsh,da dan danish,de deu ger german,el ell gre greek,en eng english," +
+  "es spa spanish,et est estonian,eu eus baq basque,fa fas per persian,fi fin finnish," +
+  "fr fra fre french,ga gle irish,he heb hebrew,hi hin hindi,hr hrv croatian," +
+  "hu hun hungarian,hy hye arm armenian,id ind indonesian,is isl ice icelandic," +
+  "it ita italian,ja jpn japanese,ka kat geo georgian,kk kaz kazakh,ko kor korean," +
+  "lt lit lithuanian,lv lav latvian,mk mkd mac macedonian,ms msa may malay," +
+  "nl nld dut dutch,no nor norwegian,pl pol polish,pt por portuguese,ro ron rum romanian," +
+  "ru rus russian,sk slk slo slovak,sl slv slovenian,sq sqi alb albanian,sr srp serbian," +
+  "sv swe swedish,sw swa swahili,ta tam tamil,th tha thai,tr tur turkish," +
+  "uk ukr ukrainian,ur urd urdu,vi vie vietnamese,zh zho chi chinese";
+
+const CODES: ReadonlyMap<string, readonly [string, "code" | "name"]> = new Map(
+  LANGUAGES.split(",").flatMap((entry) => {
+    const [subtag = "", ...rest] = entry.split(" ");
+    const name = rest.at(-1) ?? "";
+
+    return rest.map((word): [string, readonly [string, "code" | "name"]] => [
+      word,
+      [subtag, word === name ? "name" : "code"],
+    ]);
+  })
+);
+
+const PRIMARY = /^(?<primary>[a-z]+)(?<rest>(?:-[a-z0-9]+)*)$/iu;
 
 type LangValidity = "valid" | "invalid" | "unknown";
 
@@ -130,4 +160,43 @@ const langValidity = (value: string): LangValidity => {
   return ISO_639_2_ALIASES.has(primary) ? "invalid" : "unknown";
 };
 
-export { langValidity };
+const suggestionOf = (
+  value: string
+): readonly [string, "code" | "name"] | null => {
+  const groups = PRIMARY.exec(value.trim())?.groups;
+  const known = CODES.get(groups?.primary?.toLowerCase() ?? "");
+
+  return known === undefined
+    ? null
+    : [`${known[0]}${groups?.rest ?? ""}`, known[1]];
+};
+
+const invalidLangCard = (tier: Tier, value: string): CardCopy => {
+  const found = `lang="${value}"`;
+
+  if (tier !== "certain") {
+    return {
+      line: "Not in the language registry yet",
+      sheet: [code("", found), note("fine if newly registered")],
+    };
+  }
+
+  const suggestion = suggestionOf(value);
+
+  if (suggestion === null) {
+    return {
+      line: "Not a valid language code",
+      sheet: [code("-", found), note("use a code like en or fr")],
+    };
+  }
+
+  return {
+    line:
+      suggestion[1] === "name"
+        ? "Swapped the name for its code"
+        : "Swapped for the two-letter code",
+    sheet: replaced(found, `lang="${suggestion[0]}"`),
+  };
+};
+
+export { invalidLangCard, langValidity };

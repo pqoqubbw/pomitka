@@ -2,32 +2,45 @@ import { accessibleName, labelsOf } from "../core/accname";
 import {
   TRANSPARENT,
   contrastRatio,
-  over,
   parseColor,
-  premultiply,
-  unpremultiply,
+  ratioDigits,
+  ratioText,
+  toCss,
+  toHex,
+  blend,
+  rgbaOf,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { DOC } from "../core/doc";
-import { describe, isAriaHidden, isInert, isInvisible } from "../core/dom";
+import {
+  describe,
+  isAriaHidden,
+  isInert,
+  isInvisible,
+  probeControl,
+} from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { leadingNumber } from "../core/number";
+import { note } from "../core/sheet";
+import { suggestColor } from "../core/suggest";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
   Issue,
   Rule,
   RuleContext,
+  SheetRow,
 } from "../types";
-import { canvasColor } from "./contrast";
+import { canvasColor, SHADOW_LENGTH, SHADOW_SPLIT } from "./contrast";
+import { SHADOW_COLOR, strongest } from "./non-text-contrast";
 
 type Canvas = ReturnType<typeof canvasColor>;
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
-type Cue = { kind: string; color: Rgba; ratio: number };
+type Cue = { kind: string; color: Rgba; ratio: number; against: Rgba };
 
 type Look = { best: Cue | null; parent: Rgba; signature: string };
 
@@ -45,9 +58,7 @@ const WRAPPER_SLACK_Y = 24;
 
 const LABEL_MIN = 2;
 
-const RATIO_DIGITS = 2;
-
-const TEXT_TYPES = new Set([
+const TEXT_TYPES: ReadonlySet<string> = new Set([
   "text",
   "search",
   "email",
@@ -60,13 +71,6 @@ const TEXT_TYPES = new Set([
 const SIDES = ["Top", "Right", "Bottom", "Left"] as const;
 
 const PSEUDOS = ["::before", "::after"] as const;
-
-const SHADOW_SPLIT = /,(?![^(]*\))/u;
-
-const SHADOW_COLOR =
-  /(?:rgba?|hsla?|color|oklch|oklab|lab|lch)\([^)]*\)|#[\da-f]+|transparent/iu;
-
-const PX = /-?[\d.]+px/gu;
 
 const UA_LOOKS = new WeakMap<Document, Map<string, string>>();
 
@@ -94,29 +98,22 @@ const defaultLook = (el: Element): string => {
     return known;
   }
 
-  const holder = DOC.createElement(doc, "pomitka-probe");
-  const control = DOC.createElement(doc, el.localName);
   const type = attrOf(el, "type");
+  const look = probeControl(
+    doc,
+    el.localName,
+    (control) => {
+      if (type !== null) {
+        control.setAttribute("type", type);
+      }
+    },
+    (control) => styleKey(getComputedStyle(control))
+  );
 
-  if (type !== null) {
-    control.setAttribute("type", type);
-  }
-
-  holder.attachShadow({ mode: "open" }).append(control);
-  DOC.documentElement(doc).append(holder);
-
-  const look = styleKey(getComputedStyle(control));
-
-  holder.remove();
   looks.set(key, look);
 
   return look;
 };
-
-const blend = (top: Rgba, bottom: Rgba): Rgba =>
-  unpremultiply(over(premultiply(top), premultiply(bottom)));
-
-const colorOf = (value: string): Rgba | null => parseColor(value)?.rgba ?? null;
 
 const isField = (el: Element): el is Field =>
   el instanceof HTMLTextAreaElement ||
@@ -138,7 +135,7 @@ const backdropOf = (el: Element, canvas: Canvas): Rgba | null => {
       return null;
     }
 
-    const color = colorOf(style.backgroundColor);
+    const color = rgbaOf(style.backgroundColor);
 
     if (color === null) {
       return null;
@@ -177,10 +174,10 @@ const shadowCues = (
   }
 
   return style.boxShadow.split(SHADOW_SPLIT).flatMap((part) => {
-    const color = colorOf(SHADOW_COLOR.exec(part)?.[0] ?? "");
-    const [x = 0, y = 0, blur = 0, spread = 0] = (part.match(PX) ?? []).map(
-      leadingNumber
-    );
+    const color = rgbaOf(SHADOW_COLOR.exec(part)?.[0] ?? "");
+    const [x = 0, y = 0, blur = 0, spread = 0] = (
+      part.match(SHADOW_LENGTH) ?? []
+    ).map(leadingNumber);
     const inset = part.includes("inset");
 
     if (color === null || color.a === 0 || blur > 1) {
@@ -195,7 +192,12 @@ const shadowCues = (
     const painted = blend(color, base);
 
     return [
-      { color: painted, kind: "shadow", ratio: contrastRatio(painted, base) },
+      {
+        against: base,
+        color: painted,
+        kind: "shadow",
+        ratio: contrastRatio(painted, base),
+      },
     ];
   });
 };
@@ -206,7 +208,7 @@ const borderCues = (style: CSSStyleDeclaration, outside: Rgba): Cue[] =>
       style.getPropertyValue(`border-${side.toLowerCase()}-width`)
     );
     const kind = style.getPropertyValue(`border-${side.toLowerCase()}-style`);
-    const color = colorOf(
+    const color = rgbaOf(
       style.getPropertyValue(`border-${side.toLowerCase()}-color`)
     );
 
@@ -223,6 +225,7 @@ const borderCues = (style: CSSStyleDeclaration, outside: Rgba): Cue[] =>
 
     return [
       {
+        against: outside,
         color: painted,
         kind: side === "Bottom" ? "underline" : "border",
         ratio: contrastRatio(painted, outside),
@@ -232,7 +235,7 @@ const borderCues = (style: CSSStyleDeclaration, outside: Rgba): Cue[] =>
 
 const outlineCue = (style: CSSStyleDeclaration, outside: Rgba): Cue[] => {
   const width = leadingNumber(style.outlineWidth);
-  const color = colorOf(style.outlineColor);
+  const color = rgbaOf(style.outlineColor);
 
   if (style.outlineStyle === "none" || !(width >= 1) || color === null) {
     return [];
@@ -241,7 +244,12 @@ const outlineCue = (style: CSSStyleDeclaration, outside: Rgba): Cue[] => {
   const painted = blend(color, outside);
 
   return [
-    { color: painted, kind: "outline", ratio: contrastRatio(painted, outside) },
+    {
+      against: outside,
+      color: painted,
+      kind: "outline",
+      ratio: contrastRatio(painted, outside),
+    },
   ];
 };
 
@@ -259,7 +267,7 @@ const cuesOf = (el: Element, outside: Rgba): Cue[] | null => {
     return null;
   }
 
-  const fill = colorOf(style.backgroundColor) ?? TRANSPARENT;
+  const fill = rgbaOf(style.backgroundColor) ?? TRANSPARENT;
   const inside = blend(fill, outside);
   const cues = [
     ...borderCues(style, outside),
@@ -269,6 +277,7 @@ const cuesOf = (el: Element, outside: Rgba): Cue[] | null => {
 
   if (fill.a > 0) {
     cues.push({
+      against: outside,
       color: inside,
       kind: "fill",
       ratio: contrastRatio(inside, outside),
@@ -300,18 +309,6 @@ const wrappersOf = (el: Element): Element[] => {
   return found;
 };
 
-const best = (cues: readonly Cue[]): Cue | null => {
-  let top: Cue | null = null;
-
-  for (const cue of cues) {
-    if (top === null || cue.ratio > top.ratio) {
-      top = cue;
-    }
-  }
-
-  return top;
-};
-
 const lookOf = (el: Field, canvas: Canvas): Look | null => {
   if (styleKey(getComputedStyle(el)) === defaultLook(el)) {
     return null;
@@ -329,7 +326,7 @@ const lookOf = (el: Field, canvas: Canvas): Look | null => {
     return null;
   }
 
-  const mine = best(own);
+  const mine = strongest(own);
 
   if (mine !== null && mine.ratio >= MIN_RATIO) {
     return null;
@@ -343,7 +340,7 @@ const lookOf = (el: Field, canvas: Canvas): Look | null => {
       return null;
     }
 
-    const top = best(around);
+    const top = strongest(around);
 
     if (top !== null && (mine === null || top.ratio > mine.ratio)) {
       const style = getComputedStyle(wrapper);
@@ -382,7 +379,7 @@ const lookOf = (el: Field, canvas: Canvas): Look | null => {
   }
 
   return {
-    best: { color: parent, kind: "no edge", ratio: 1 },
+    best: { against: parent, color: parent, kind: "no edge", ratio: 1 },
     parent,
     signature: ["none", String(parent.r + parent.g + parent.b)].join("|"),
   };
@@ -453,47 +450,110 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 
   return [...groups.values()].map(({ el, look, count }) => ({
     data: {
+      against: toCss(look.best?.against ?? look.parent),
       cue: look.best?.kind ?? "border",
+      edge: toCss(look.best?.color ?? look.parent),
       name: accessibleName(el).name,
       others: count,
-      ratio: (look.best?.ratio ?? 1).toFixed(RATIO_DIGITS),
+      ratio: ratioDigits(look.best?.ratio ?? 1),
       where: describe(el),
     },
     node: el,
     reason:
-      "the field has no visible label, so its edge is what shows it is a field",
+      "the field has no visible label, so only its edge shows where it is",
     rule: RULE_ID,
     tier: "review",
   }));
 };
 
-const headline = (issue: Issue): string =>
-  Number(issue.data?.others) > 0
-    ? `field edge is hard to see, ${issue.data?.others} more like it`
-    : "field edge is hard to see";
+const CUE_WORDS: Record<string, string> = {
+  border: "border",
+  fill: "fill",
+  outline: "outline",
+  shadow: "shadow",
+  underline: "underline",
+};
 
-const value = (issue: Issue): string => `${issue.data?.ratio}:1`;
+const cueWord = (issue: Issue): string =>
+  CUE_WORDS[String(issue.data?.cue)] ?? "edge";
+
+const headline = (issue: Issue): string => {
+  const base = `field ${cueWord(issue)} contrast ${ratioText(Number(issue.data?.ratio))}, needs 3:1`;
+
+  return Number(issue.data?.others) > 0
+    ? `${base}, ${issue.data?.others} more like it`
+    : base;
+};
+
+const value = (issue: Issue): string => ratioText(Number(issue.data?.ratio));
 
 const fix = (): Fix => ({
-  text: "give the field a border or fill with at least 3:1 against the background, or add a visible label",
+  text: "give the field a border or fill of at least 3:1 against the background, or add a visible label",
 });
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
   pairs: [
     ["field", String(issue.data?.where)],
-    ["strongest edge", `${issue.data?.cue} at ${issue.data?.ratio}:1`],
+    [
+      "strongest edge",
+      `${issue.data?.cue} at ${ratioText(Number(issue.data?.ratio))}`,
+    ],
     ["needs", "3:1"],
     ["same style", `${issue.data?.others} more fields`],
   ],
 });
 
+const card = (issue: Issue): CardCopy => {
+  const edge = String(issue.data?.edge ?? "");
+  const against = String(issue.data?.against ?? "");
+  const parsed = parseColor(edge);
+  const hex = parsed === null ? "" : toHex(parsed.rgba);
+  const none = cueWord(issue) === "edge";
+  const better =
+    edge === "" || against === ""
+      ? null
+      : suggestColor(edge, against, MIN_RATIO, "hex");
+  const sheet: SheetRow[] = [];
+
+  if (!none && hex !== "") {
+    sheet.push({
+      kind: "code",
+      ratio: ratioText(Number(issue.data?.ratio)),
+      sign: "-",
+      swatch: hex,
+      text: hex,
+    });
+  }
+
+  if (better !== null) {
+    sheet.push({
+      kind: "code",
+      ratio: ratioText(better.ratio),
+      sign: "+",
+      swatch: better.hex,
+      text: none ? `border: 1px solid ${better.hex};` : better.hex,
+    });
+  }
+
+  sheet.push(note("or add a visible label"));
+
+  return {
+    line: none
+      ? "No label and no visible edge"
+      : `No label, only its ${cueWord(issue)} shows it`,
+    sheet,
+  };
+};
+
 const fieldBoundary: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Field edge?",
     family: "contrast",
     help: "when nothing else marks a text field, its border or fill needs 3:1 contrast with the background so people can find it.",
     id: RULE_ID,
@@ -501,11 +561,11 @@ const fieldBoundary: Rule = {
     level: "aa",
     source: "WCAG 2.2",
     tier: "review",
-    title: "text field edge has low contrast",
+    title: "field edge contrast is too low",
     wcag: "1.4.11",
   },
   scope: "page",
   value,
 };
 
-export { fieldBoundary };
+export { TEXT_TYPES, fieldBoundary };

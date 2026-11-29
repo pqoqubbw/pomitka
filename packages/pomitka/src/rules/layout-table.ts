@@ -1,6 +1,7 @@
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden } from "../core/dom";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "layout-table";
 
@@ -44,12 +45,16 @@ const check = (el: Element): Finding | null => {
 
   return {
     data: { caption: caption ? 1 : 0, headers, role },
-    reason:
-      "a layout table may use th only for bold text, check whether it holds data",
+    reason: "a layout table may use th only for bold text",
     rule: RULE_ID,
     tier: "review",
   };
 };
+
+const headersOf = (issue: Issue): number => Number(issue.data?.headers ?? 0);
+
+const hasCaption = (issue: Issue): boolean =>
+  Number(issue.data?.caption ?? 0) > 0;
 
 const found = (issue: Issue): string => {
   const parts: string[] = [];
@@ -66,7 +71,31 @@ const found = (issue: Issue): string => {
   return parts.join(" and ");
 };
 
-const headline = (issue: Issue): string => `layout table has ${found(issue)}`;
+const headline = (issue: Issue): string =>
+  headersOf(issue) > 0 && hasCaption(issue)
+    ? "layout table has headers and a caption"
+    : `layout table has ${found(issue)}`;
+
+const card = (issue: Issue): CardCopy => {
+  const headers = headersOf(issue);
+  const caption = hasCaption(issue);
+  const both = headers > 0 && caption;
+  const one = caption || headers === 1;
+  let hint = "for layout, drop the caption";
+
+  if (both) {
+    hint = "for layout, use css instead";
+  } else if (!caption) {
+    hint = "if it's layout, use css, not th";
+  }
+
+  return {
+    line: both
+      ? "Screen readers hear neither"
+      : `Screen readers never hear ${one ? "it" : "them"}`,
+    sheet: [code("", `role="${String(issue.data?.role)}"`), note(hint)],
+  };
+};
 
 const value = (issue: Issue): string => `role="${String(issue.data?.role)}"`;
 
@@ -84,11 +113,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const layoutTable: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Layout table?",
     family: "structure",
     gate: { tags: ["table"] },
     help: "role none or presentation removes table semantics, so screen readers lose the headers and caption that give the data meaning.",

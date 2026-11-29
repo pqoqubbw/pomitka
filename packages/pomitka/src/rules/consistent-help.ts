@@ -1,10 +1,19 @@
 import { describe } from "../core/dom";
+import { note } from "../core/sheet";
 import { onRoute, overlap } from "../live/routes";
 import type { Link } from "../live/routes";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "consistent-help";
 const MIN_FLIPS = 2;
+const MAX_PATH = 20;
 
 const HELP_NAME =
   /\b(?:help|support|contact|faqs?|live chat|chat with us|customer service|get in touch)\b/iu;
@@ -63,8 +72,15 @@ const watch = (ctx: LiveContext): (() => void) =>
     }
   });
 
-const headline = (issue: Issue): string =>
-  `"${issue.data?.name}" moved between ${issue.data?.from} and ${issue.data?.to}`;
+const headline = (): string => "help moved since the previous page";
+
+const shortPath = (path: string): string =>
+  path.length > MAX_PATH ? `${path.slice(0, MAX_PATH - 1)}…` : path;
+
+const card = (issue: Issue): CardCopy => ({
+  line: `It sat elsewhere on ${shortPath(String(issue.data?.from ?? ""))}`,
+  sheet: [note("keep it in the same place")],
+});
 
 const value = (): string => "help moved";
 
@@ -81,10 +97,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const consistentHelp: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Help moved?",
     family: "structure",
     help: "help such as contact details, a help page or a chat should sit in the same place relative to the rest of the page on every page, so people who need it can find it again.",
     id: RULE_ID,

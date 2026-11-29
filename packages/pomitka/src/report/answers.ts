@@ -111,6 +111,9 @@ const judgedOf = (issue: Issue, rule: Rule | undefined): string => {
 const contentHash = (issue: Issue, rule: Rule | undefined): string =>
   hash(judgedOf(issue, rule));
 
+const answerable = (issue: Issue, value: Answer): boolean =>
+  issue.tier === "review" || (issue.tier === "improve" && value === "fine");
+
 const plain = (issue: Issue): Issue => {
   if (issue.answered === undefined) {
     return issue;
@@ -199,7 +202,7 @@ const createAnswers = (
     const steps = new Map<Element, string>();
     const issue = issues.find(
       (candidate) =>
-        candidate.tier === "review" &&
+        answerable(candidate, value) &&
         candidate.el.isConnected &&
         idOf(candidate, steps) === id
     );

@@ -1,5 +1,6 @@
 import { describe, isFocusable, styleOf } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { onAction, stillFor } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import {
@@ -11,7 +12,14 @@ import {
   roleOf,
 } from "../live/effect";
 import { watchLeaving } from "../live/navigation";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Kind = "button" | "link" | "generic";
 
@@ -234,21 +242,53 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.element} works with a click but ${issue.data?.keys} did nothing`;
+const headline = (issue: Issue): string => {
+  const keys = String(issue.data?.keys);
+
+  return `click works, ${keys} ${keys.includes(" and ") ? "don't" : "doesn't"}`;
+};
 
 const value = (issue: Issue): string => `${issue.data?.keys} ignored`;
 
+const FIXES: Record<string, Fix> = {
+  "clickable element": {
+    code: '<button type="button">…</button>',
+    text: "use a real button or link, which the keyboard activates for free",
+  },
+  link: {
+    code: '<a href="…">…</a>',
+    text: "use a real <a href>, or run the click handler on Enter too",
+  },
+};
+
+const BUTTON_FIX: Fix = {
+  code: '<button type="button">…</button>',
+  text: "use a real <button>, or run the click handler on Enter and Space too",
+};
+
 const fix = (issue: Issue): Fix =>
-  issue.data?.role === "clickable element"
-    ? {
-        code: '<button type="button">…</button>',
-        text: "use a real button or link, which the keyboard activates for free",
-      }
-    : {
-        code: '<button type="button">…</button>',
-        text: `use a real ${issue.data?.role === "link" ? "<a href>" : "<button>"}, or run the click handler on ${issue.data?.role === "link" ? "Enter" : "Enter and Space"} too`,
-      };
+  FIXES[String(issue.data?.role)] ?? BUTTON_FIX;
+
+const LINES: Record<string, string> = {
+  "clickable element": "A real button handles Enter",
+  link: "A real link handles Enter",
+};
+
+const card = (issue: Issue): CardCopy => {
+  const tag = issue.el.localName;
+  const role = attrOf(issue.el, "role")?.trim();
+  const open =
+    role === undefined || role === "" ? tag : `${tag} role="${role}"`;
+
+  return {
+    line: LINES[String(issue.data?.role)] ?? "A real button handles both keys",
+    sheet: [
+      code("-", `<${open}>…</${tag}>`),
+      code("+", fix(issue).code ?? ""),
+      note("or run the click on keydown too"),
+    ],
+  };
+};
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
@@ -261,10 +301,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const keyActivation: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Keyboard?",
     family: "focus",
     help: "a mouse click on this control did something, but Enter or Space while it had focus did nothing. people who use a keyboard or a switch cannot run it from here.",
     id: RULE_ID,

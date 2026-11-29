@@ -38,7 +38,7 @@ const emptyReport = (
 ): Report => ({
   at: "",
   colorScheme: "light",
-  counts: { certain: 0, review: 0 },
+  counts: { certain: 0, improve: 0, review: 0 },
   issues: [],
   level: "aa",
   stats: { checked: 0, checking: false, ms: 0, passes: 0 },

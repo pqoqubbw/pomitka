@@ -1,7 +1,8 @@
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { ownersById, rootOf, tokensOf, uniqueTarget } from "../core/ids";
 import type { IdRoot } from "../core/ids";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-owns";
 
@@ -129,7 +130,14 @@ const HEADLINES: Record<string, string> = {
 const headline = (issue: Issue): string =>
   HEADLINES[String(issue.data?.problem)] ?? "aria-owns is broken";
 
-const value = (issue: Issue): string => `#${issue.data?.id}`;
+const VALUES: Record<string, string> = {
+  ancestor: "owns ancestor",
+  cycle: "owns ancestor",
+  self: "owns itself",
+};
+
+const value = (issue: Issue): string =>
+  VALUES[String(issue.data?.problem)] ?? "two owners";
 
 const fix = (issue: Issue): Fix => ({
   text:
@@ -147,12 +155,39 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const DUPLICATE_CARD: readonly [string, string] = [
+  "An earlier element owns it first",
+  "or render one owner at a time",
+];
+
+const CARDS: Record<string, readonly [string, string]> = {
+  ancestor: ["It already sits inside that one", "check the accessibility tree"],
+  cycle: ["The owned one owns it right back", "check the accessibility tree"],
+  duplicate: DUPLICATE_CARD,
+  "hidden-owner": [
+    "The other owner is hidden now",
+    "fine if both never show at once",
+  ],
+  self: ["Name another element's id here", "check which id was meant"],
+};
+
+const card = (issue: Issue): CardCopy => {
+  const [line, hint] = CARDS[String(issue.data?.problem)] ?? DUPLICATE_CARD;
+
+  return {
+    line,
+    sheet: [code("", `aria-owns="${issue.data?.id}"`), note(hint)],
+  };
+};
+
 const ariaOwns: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Owner?",
     family: "aria",
     gate: { attrs: ["aria-owns"] },
     help: "an element can have only one owner, so the same id must not appear in two aria-owns lists.",
@@ -162,7 +197,7 @@ const ariaOwns: Rule = {
     level: "a",
     source: "WAI-ARIA 1.2",
     tier: "certain",
-    title: "an element has more than one owner",
+    title: "element has more than one owner",
     wcag: "4.1.2",
   },
   scope: "element",

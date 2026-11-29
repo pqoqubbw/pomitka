@@ -1,9 +1,17 @@
 import { describe, styleOf, STYLE_VISIBLE } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { onAction, stillFor } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { isStill, roleOf } from "../live/effect";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Axis = "horizontal" | "vertical" | "both";
 
@@ -296,6 +304,7 @@ const watch = (ctx: LiveContext): (() => void) => {
           data: {
             element: describe(widget),
             key: press.key,
+            now: attrOf(widget, "aria-valuenow") ?? "",
             role: press.role,
           },
           rule: RULE_ID,
@@ -333,10 +342,41 @@ const watch = (ctx: LiveContext): (() => void) => {
 
 const RANGE = new Set(["slider", "spinbutton"]);
 
+const ITEMS: ReadonlyMap<string, string> = new Map([
+  ["grid", "cell"],
+  ["listbox", "option"],
+  ["radiogroup", "radio"],
+  ["tablist", "tab"],
+]);
+
 const headline = (issue: Issue): string =>
   RANGE.has(String(issue.data?.role))
-    ? `${issue.data?.key} did not change the value of ${issue.data?.element}`
-    : `${issue.data?.key} did not move inside ${issue.data?.element}`;
+    ? `${issue.data?.key} doesn't change the value`
+    : `${issue.data?.key} doesn't move focus inside`;
+
+const card = (issue: Issue): CardCopy => {
+  const role = String(issue.data?.role);
+  const line = "Pressed twice, nothing happened";
+
+  if (RANGE.has(role)) {
+    return {
+      line,
+      sheet: [
+        code("-", `aria-valuenow="${String(issue.data?.now ?? "")}"`),
+        code("+", 'aria-valuenow="…"'),
+        note("step it on arrows, Home and End"),
+      ],
+    };
+  }
+
+  return {
+    line,
+    sheet: [
+      note(`focus the next ${ITEMS.get(role) ?? "item"} on arrows`),
+      note(`as in the APG ${role} pattern`),
+    ],
+  };
+};
 
 const value = (issue: Issue): string => `${issue.data?.key} ignored`;
 
@@ -360,10 +400,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const compositeKeys: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Arrow keys?",
     family: "focus",
     help: "this widget has a role that keyboard users drive with the arrow keys, but pressing them did nothing. screen reader users expect the arrows to move between items or change the value.",
     id: RULE_ID,

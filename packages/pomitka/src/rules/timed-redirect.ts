@@ -1,7 +1,15 @@
 import { DOC } from "../core/doc";
 import { wholeSeconds } from "../core/number";
+import { note } from "../core/sheet";
 import { navigationOf } from "../live/action";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "timed-redirect";
 const MIN_DELAY_MS = 1000;
@@ -56,7 +64,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     ctx.report(html, RULE_ID, {
       data: { delay: wholeSeconds(at - start), kind, to },
       reason:
-        "check that people can turn off, adjust or extend this time limit, or that it is longer than 20 hours",
+        "couldn't tell whether people can turn off, adjust or extend this time limit",
       rule: RULE_ID,
       tier: "review",
     });
@@ -110,12 +118,17 @@ const watch = (ctx: LiveContext): (() => void) => {
 };
 
 const headline = (issue: Issue): string =>
-  `the page moves on to ${issue.data?.to} by itself after ${issue.data?.delay} s`;
+  `moves to another page after ${issue.data?.delay} s`;
+
+const card = (issue: Issue): CardCopy => ({
+  line: `Went to ${issue.data?.to} with no input`,
+  sheet: [note("fine if people can extend it")],
+});
 
 const value = (issue: Issue): string => `redirect ${issue.data?.delay} s`;
 
 const fix = (): Fix => ({
-  text: "do not send people away on a timer. let them follow a link, or warn them first and let them extend the time",
+  text: "let people follow a link instead of moving them on a timer, or warn them and let them extend the time",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -128,10 +141,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const timedRedirect: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Redirect?",
     family: "page",
     help: "a script moved the page on with no click or key press, long after it loaded. a time limit like this cuts people off before they finish reading or typing.",
     id: RULE_ID,

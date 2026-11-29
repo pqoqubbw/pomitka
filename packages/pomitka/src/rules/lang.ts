@@ -1,6 +1,7 @@
 import { attrOf } from "../core/el";
-import { langValidity } from "../core/lang";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { invalidLangCard, langValidity } from "../core/lang";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "lang";
 
@@ -24,7 +25,7 @@ const mismatch = (el: Element, lang: string): Finding | null => {
   return {
     data: { problem: "mismatch", value: lang, xml },
     reason:
-      "browsers and screen readers use lang, and xml:lang does nothing in html",
+      "browsers and screen readers use lang, and xml:lang does nothing in HTML",
     rule: RULE_ID,
     tier: "review",
   };
@@ -60,18 +61,40 @@ const check = (el: Element): Finding | null => {
 
 const headline = (issue: Issue): string => {
   if (issue.data?.problem === "missing") {
-    return "page has no language";
+    return "no page language";
   }
 
   if (issue.data?.problem === "mismatch") {
-    return `lang="${issue.data?.value}" and xml:lang="${issue.data?.xml}" name different languages`;
+    return "lang and xml:lang disagree";
   }
 
-  return `lang="${issue.data?.value}" is not a ${issue.tier === "certain" ? "valid" : "known"} language`;
+  return `${issue.tier === "certain" ? "invalid" : "unknown"} lang value "${issue.data?.value}"`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  if (issue.data?.problem === "missing") {
+    return {
+      line: "Sets the screen reader voice",
+      sheet: [code("+", '<html lang="en">'), note("if the page is in English")],
+    };
+  }
+
+  if (issue.data?.problem === "mismatch") {
+    return {
+      line: "Only lang counts in HTML",
+      sheet: [
+        code("-", `xml:lang="${issue.data.xml}"`),
+        code("+", `xml:lang="${issue.data.value}"`),
+        note("or drop xml:lang"),
+      ],
+    };
+  }
+
+  return invalidLangCard(issue.tier, String(issue.data?.value));
 };
 
 const value = (issue: Issue): string =>
-  issue.data?.problem === "missing" ? "none" : String(issue.data?.value);
+  issue.data?.problem === "missing" ? "no lang" : "invalid lang";
 
 const fix = (issue: Issue): Fix =>
   issue.data?.problem === "mismatch"
@@ -95,11 +118,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const lang: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Language?",
     family: "page",
     help: "screen readers pick the voice and pronunciation from the page language.",
     id: RULE_ID,

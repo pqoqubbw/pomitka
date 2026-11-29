@@ -1,9 +1,23 @@
-import { describe, styleOf, VISIBILITY_OPTIONS } from "../core/dom";
+import {
+  describe,
+  styleOf,
+  VISIBILITY_OPTIONS,
+  OPAQUE_OPTIONS,
+} from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { settle } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+  SheetRow,
+} from "../types";
 
 type Shown = "shown" | "hidden" | "unknown";
 
@@ -24,6 +38,8 @@ type Snapshot = {
 
 const RULE_ID = "aria-state-sync";
 const SPLIT = /\s+/u;
+const LOOKS =
+  "the control looks different after the click but this state did not change";
 const ON_CLASS =
   /(?:^|[-_])(?:active|selected|checked|pressed|on|toggled|open|expanded)$/iu;
 
@@ -56,12 +72,6 @@ const TEXT_ENTRY =
 
 const NATIVE_STATE = 'input[type="checkbox"], input[type="radio"], option';
 
-const OPAQUE: CheckVisibilityOptions = {
-  ...VISIBILITY_OPTIONS,
-  checkOpacity: true,
-  opacityProperty: true,
-};
-
 const roleOf = (el: Element): string =>
   (attrOf(el, "role") ?? "").trim().split(SPLIT)[0] ?? "";
 
@@ -83,7 +93,7 @@ const shownOf = (el: Element | null): Shown => {
 
   const rect = el.getBoundingClientRect();
 
-  return el.checkVisibility(OPAQUE) && rect.width > 0 && rect.height > 0
+  return el.checkVisibility(OPAQUE_OPTIONS) && rect.width > 0 && rect.height > 0
     ? "shown"
     : "unknown";
 };
@@ -281,11 +291,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     for (const name of ["aria-pressed", "aria-checked", "aria-selected"]) {
       if (kept(name) && look.signature !== snap.look.signature) {
-        report(
-          name,
-          "review",
-          "the control looks different after the click but this state did not change"
-        );
+        report(name, "review", LOOKS);
 
         return;
       }
@@ -319,9 +325,47 @@ const watch = (ctx: LiveContext): (() => void) => {
 };
 
 const headline = (issue: Issue): string =>
-  `${issue.data?.state} on ${issue.data?.element} stays "${issue.data?.value}" after it changed what it controls`;
+  `${String(issue.data?.state)} stuck at "${issue.data?.value}"`;
 
-const value = (issue: Issue): string => `stale ${issue.data?.state}`;
+const card = (issue: Issue): CardCopy => {
+  const state = String(issue.data?.state);
+  const stale = String(issue.data?.value);
+  const was: SheetRow = code("-", `${state}="${stale}"`);
+  const now = stale === "true" ? "false" : "true";
+  const swap = (line: string, hint: string): CardCopy => ({
+    line,
+    sheet: [was, code("+", `${state}="${now}"`), note(hint)],
+  });
+
+  if (state === "aria-expanded") {
+    return stale === "true"
+      ? swap("What it controls is now hidden", "set it in the close handler")
+      : swap("What it controls is now shown", "set it in the open handler");
+  }
+
+  if (state === "aria-selected" && issue.reason !== LOOKS) {
+    return stale === "true"
+      ? swap("Its panel is now hidden", "set it where the tab switches")
+      : swap("Its panel is now shown", "set it where the tab switches");
+  }
+
+  return {
+    line:
+      state === "aria-valuenow"
+        ? "The value on screen changed"
+        : "The control looks different now",
+    sheet: [
+      was,
+      note(
+        state === "aria-valuenow"
+          ? "update it with the value"
+          : "update it in the click handler"
+      ),
+    ],
+  };
+};
+
+const value = (): string => "stale state";
 
 const fix = (issue: Issue): Fix => ({
   text: `update ${issue.data?.state} in the same handler that shows, hides or changes the content, so screen readers hear the new state`,
@@ -337,10 +381,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const ariaStateSync: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "State?",
     family: "aria",
     help: "the control changed what it shows but its aria state did not. screen readers keep announcing the old state, so people cannot tell what happened.",
     id: RULE_ID,
@@ -349,7 +395,7 @@ const ariaStateSync: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "certain",
-    title: "aria state not updated",
+    title: "ARIA state is out of date",
     wcag: "4.1.2",
   },
   scope: "live",

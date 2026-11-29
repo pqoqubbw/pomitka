@@ -3,7 +3,15 @@ import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { hasAttrOf, parentOf } from "../core/el";
 import { wholeSeconds } from "../core/number";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Media = HTMLMediaElement & {
   audioTracks?: { length: number };
@@ -70,6 +78,8 @@ const watch = (ctx: LiveContext): (() => void) => {
   const states = new Map<Media, State>();
   const touched = new WeakSet<Element>();
   let lastGesture = Number.NEGATIVE_INFINITY;
+  let due = performance.now();
+  let timer = 0;
 
   const onGesture = ctx.guard((event: Event): void => {
     lastGesture = performance.now();
@@ -93,18 +103,6 @@ const watch = (ctx: LiveContext): (() => void) => {
     return false;
   };
 
-  const onPlay = ctx.guard((event: Event): void => {
-    const el = event.target;
-
-    if (!isMedia(el) || ctx.isOwn(el) || states.has(el)) {
-      return;
-    }
-
-    if (!userStarted(el)) {
-      states.set(el, { reported: false, since: performance.now() });
-    }
-  });
-
   const clear = (el: Media, state: State): void => {
     if (state.reported) {
       ctx.report(el, RULE_ID, null);
@@ -113,7 +111,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     states.delete(el);
   };
 
-  const tick = ctx.guard((): void => {
+  const tick = (): void => {
     const now = performance.now();
 
     for (const [el, state] of states) {
@@ -146,9 +144,42 @@ const watch = (ctx: LiveContext): (() => void) => {
         });
       }
     }
+  };
+
+  const arm = ctx.guard((fired: boolean): void => {
+    if (fired) {
+      timer = 0;
+      due += TICK_MS;
+      tick();
+    }
+
+    if (timer !== 0 || states.size === 0) {
+      return;
+    }
+
+    const now = performance.now();
+
+    while (due <= now) {
+      due += TICK_MS;
+    }
+
+    timer = ctx.win.setTimeout(() => {
+      arm(true);
+    }, due - now);
   });
 
-  const timer = ctx.win.setInterval(tick, TICK_MS);
+  const onPlay = ctx.guard((event: Event): void => {
+    const el = event.target;
+
+    if (!isMedia(el) || ctx.isOwn(el) || states.has(el)) {
+      return;
+    }
+
+    if (!userStarted(el)) {
+      states.set(el, { reported: false, since: performance.now() });
+      arm(false);
+    }
+  });
 
   for (const type of GESTURES) {
     DOC.addEventListener(ctx.doc, type, onGesture, { capture: true });
@@ -167,8 +198,10 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
   }
 
+  arm(false);
+
   return () => {
-    ctx.win.clearInterval(timer);
+    ctx.win.clearTimeout(timer);
 
     for (const type of GESTURES) {
       DOC.removeEventListener(ctx.doc, type, onGesture, { capture: true });
@@ -179,7 +212,15 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (): string => "sound plays on its own with no way to stop it";
+const headline = (): string => "plays sound with no way to stop it";
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Started with no click or key press",
+  sheet: [
+    code("+", `<${issue.el.localName} controls>`),
+    note("or a pause button near the top"),
+  ],
+});
 
 const value = (): string => "autoplay audio";
 
@@ -198,10 +239,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const autoplayAudio: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Autoplay?",
     family: "media",
     help: "sound that starts on its own and plays longer than 3 s makes screen readers hard to hear unless people can pause or mute it.",
     id: RULE_ID,

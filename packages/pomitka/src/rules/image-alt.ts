@@ -1,10 +1,13 @@
-import { accessibleName } from "../core/accname";
+import { accessibleName, labelsOf } from "../core/accname";
 import { explicitRole } from "../core/aria";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, isElementNode, isTextNode } from "../core/el";
 import { inPresentationalChildren } from "../core/presentational";
+import { UNSURE_REASON } from "../core/reasons";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -25,6 +28,9 @@ const SVG_ROLES: ReadonlySet<string> = new Set([
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 const ID_SPLIT = /\s+/u;
+
+const UNTYPED_REASON =
+  "the object has no type, so it may not be an image or media";
 
 const MEDIA_TYPE = /^(?:image|audio|video)\//iu;
 
@@ -60,9 +66,7 @@ const imageInputNamed = (el: Element, ctx: RuleContext): boolean =>
   Boolean(attrOf(el, "aria-label")?.trim()) ||
   labelledbyResolves(el, ctx) ||
   Boolean(attrOf(el, "title")?.trim()) ||
-  (el instanceof HTMLInputElement ? [...(el.labels ?? [])] : []).some(
-    (label) => (label.textContent?.trim() ?? "") !== ""
-  );
+  labelsOf(el).some((label) => (label.textContent?.trim() ?? "") !== "");
 
 const kindOf = (el: Element): string | null => {
   if (isImageInput(el)) {
@@ -128,7 +132,7 @@ const objectFinding = (el: Element, kind: string): Finding => {
   if (kind !== "object") {
     return {
       data: { kind: "object" },
-      reason: "the object has no type, so it may not be an image or media",
+      reason: UNTYPED_REASON,
       rule: RULE_ID,
       tier: "review",
     };
@@ -195,17 +199,14 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   return unsure
     ? {
         data: { kind },
-        reason: "the name may come from shadow dom or generated content",
+        reason: UNSURE_REASON,
         rule: RULE_ID,
         tier: "review",
       }
     : { data: { kind }, rule: RULE_ID, tier: "certain" };
 };
 
-const headline = (issue: Issue): string =>
-  issue.data?.kind === "image" || issue.data?.kind === "image button"
-    ? `${issue.data.kind} has no alt text`
-    : `${issue.data?.kind} has no accessible name`;
+const headline = (): string => "no accessible name";
 
 const value = (): string => "no alt";
 
@@ -213,7 +214,7 @@ const fix = (issue: Issue): Fix =>
   issue.el.localName === "img" || issue.el.localName === "input"
     ? {
         code: 'alt="…"',
-        text: 'describe the image, or use alt="" if it is decoration',
+        text: 'describe the image in alt, or use alt="" if it is decoration',
       }
     : {
         code: 'aria-label="…"',
@@ -228,23 +229,83 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const objectLine = (issue: Issue): string => {
+  if (issue.tier === "certain") {
+    return "Read with no name or fallback";
+  }
+
+  return issue.reason === UNTYPED_REASON
+    ? "No type, so it may not be media"
+    : "Its fallback shows only if it fails";
+};
+
+const lineOf = (issue: Issue): string => {
+  const kind = String(issue.data?.kind);
+
+  if (kind === "image button") {
+    return issue.tier === "review"
+      ? "Some browsers use its value as name"
+      : "Read as a generic submit button";
+  }
+
+  if (kind === "object") {
+    return objectLine(issue);
+  }
+
+  if (issue.tier === "review") {
+    return "Name may come from CSS or shadow DOM";
+  }
+
+  if (kind === "image") {
+    return (attrOf(issue.el, "src")?.trim() ?? "") === ""
+      ? "Read with no name"
+      : "May be read out as its file name";
+  }
+
+  return "Read as just “image”";
+};
+
+const card = (issue: Issue): CardCopy => {
+  const tag = issue.el.localName;
+  const line = lineOf(issue);
+
+  if (tag === "input") {
+    return { line, sheet: [code("+", 'alt="…"')] };
+  }
+
+  return tag === "img"
+    ? {
+        line,
+        sheet: [code("+", 'alt="…"'), note('or alt="" if decorative')],
+      }
+    : {
+        line,
+        sheet: [
+          code("+", 'aria-label="…"'),
+          note("or aria-hidden if decorative"),
+        ],
+      };
+};
+
 const imageAlt: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Alt text?",
     family: "names",
     gate: { attrs: ["role"], tags: ["img", "svg", "object", "input"] },
     help: 'screen readers cannot describe an image without text. add alt, or alt="" when it is decoration.',
     id: RULE_ID,
-    label: "image alt",
+    label: "no alt",
     level: "a",
     local: true,
     shadow: true,
     source: "WCAG 2.2",
     tier: "certain",
-    title: "image has no text alternative",
+    title: "image has no alt text",
     wcag: "1.1.1",
   },
   scope: "element",

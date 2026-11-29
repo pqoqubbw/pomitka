@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 
+import { wait } from "../src/live/keyboard";
 import { iframeTabindex } from "../src/rules/iframe-tabindex";
 import { imageAlt } from "../src/rules/image-alt";
 import { labelInName } from "../src/rules/label-in-name";
@@ -284,12 +285,6 @@ const ORIENTATION = `
   </section>
 `;
 
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 const framesReady = (): boolean =>
   [...document.querySelectorAll<HTMLIFrameElement>("iframe.wait")].every(
     (frame) =>
@@ -436,7 +431,7 @@ describe("names, labels, links, frames and orientation", () => {
 
   it("checks rotation inside orientation media queries", async () => {
     await page.viewport(LANDSCAPE.width, LANDSCAPE.height);
-    await pause(100);
+    await wait(100);
     document.body.innerHTML = ORIENTATION;
     engine = await audit("aa", [orientationLock]);
     expect(mismatches(engine, "aa")).toStrictEqual([]);
@@ -444,7 +439,7 @@ describe("names, labels, links, frames and orientation", () => {
 
   it("checks the root element and orientation lock calls", async () => {
     await page.viewport(LANDSCAPE.width, LANDSCAPE.height);
-    await pause(100);
+    await wait(100);
 
     document.body.innerHTML = `
       <style>@media (orientation: landscape) { html { transform: rotate(-90deg); } }</style>

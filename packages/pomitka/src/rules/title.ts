@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
-import type { Evidence, Finding, Fix, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Rule } from "../types";
 
 const RULE_ID = "title";
 
@@ -8,9 +9,14 @@ const check = (el: Element): Finding | null =>
     ? { rule: RULE_ID, tier: "certain" }
     : null;
 
-const headline = (): string => "page has no title";
+const headline = (): string => "no page title";
 
-const value = (): string => "none";
+const card = (): CardCopy => ({
+  line: "Read first when the page opens",
+  sheet: [code("+", "<title>…</title>"), note("name what the page is about")],
+});
+
+const value = (): string => "no title";
 
 const fix = (): Fix => ({
   code: "<title>…</title>",
@@ -26,6 +32,7 @@ const evidence = (): Evidence => ({
 });
 
 const title: Rule = {
+  card,
   check,
   evidence,
   fix,

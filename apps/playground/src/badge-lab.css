@@ -1,0 +1,94 @@
+.lab {
+  min-height: 100vh;
+  font:
+    14px/1.4 system-ui,
+    sans-serif;
+}
+
+.lab-panel {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  width: 360px;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 16px;
+  border-radius: 12px;
+  background: #fff;
+  color: #111;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 10%),
+    0 8px 24px rgb(0 0 0 / 12%);
+}
+
+.lab-panel h1 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.lab-panel h2 {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #555;
+}
+
+.lab-note {
+  margin: 0;
+  color: #555;
+  font-size: 12px;
+}
+
+.lab-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.lab-row button {
+  padding: 3px 8px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  background: #fafafa;
+  color: #111;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lab-row button[aria-pressed="true"] {
+  border-color: #111;
+  background: #111;
+  color: #fff;
+}
+
+.lab-planted {
+  position: fixed;
+  top: 16px;
+  left: 400px;
+  right: 120px;
+  max-height: 40vh;
+  overflow: auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 24px;
+}
+
+.lab-fix {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: #ddd;
+}
+
+.lab-check {
+  width: 80px;
+  padding: 4px;
+}
+
+.lab-improve {
+  color: #2448d8;
+}

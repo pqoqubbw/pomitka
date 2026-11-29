@@ -1,13 +1,11 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-
 import { MAX_ID } from "../../live/wire";
+import { countsOf } from "../../report/json";
+import type { Counts } from "../../types";
 import { cleanDeep, cleanText } from "../clean";
 import { isRecord } from "../util";
 import type { Key } from "./keys";
 
 type Issue = Record<string, unknown> & { id: string; tier: string };
-
-type Counts = { certain: number; review: number };
 
 type Tab = {
   id: string;
@@ -101,10 +99,15 @@ const MAX_KEYS = 256;
 const PAIRS_PER_MINUTE = 20;
 const MINUTE_MS = 60_000;
 
-const hex = (bytes: number): string => randomBytes(bytes).toString("hex");
+const hex = (bytes: number): string =>
+  process.getBuiltinModule("node:crypto").randomBytes(bytes).toString("hex");
 
 const macOf = (key: string, message: string): string =>
-  createHmac("sha256", Buffer.from(key, "hex")).update(message).digest("hex");
+  process
+    .getBuiltinModule("node:crypto")
+    .createHmac("sha256", Buffer.from(key, "hex"))
+    .update(message)
+    .digest("hex");
 
 const MAC = /^[0-9a-f]{64}$/u;
 
@@ -112,7 +115,9 @@ const sameMac = (a: unknown, b: string): boolean =>
   typeof a === "string" &&
   MAC.test(a) &&
   a.length === b.length &&
-  timingSafeEqual(Buffer.from(a), Buffer.from(b));
+  process
+    .getBuiltinModule("node:crypto")
+    .timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 const infoOf = (tab: Tab): TabInfo => ({
   ageMs: Date.now() - tab.updatedAt,
@@ -198,7 +203,7 @@ const tabOf = (
 
   return {
     connected: true,
-    counts: old?.counts ?? { certain: 0, review: 0 },
+    counts: old?.counts ?? { certain: 0, improve: 0, review: 0 },
     focusAt: focused ? Date.now() : (old?.focusAt ?? 0),
     focused,
     history: old?.history ?? [],
@@ -230,11 +235,6 @@ const issuesOf = (value: unknown): Issue[] => {
 };
 
 const urlOf = (value: string): string => cleanText(value, URL_MAX);
-
-const countsOf = (issues: readonly Issue[]): Counts => ({
-  certain: issues.filter((issue) => issue.tier === "certain").length,
-  review: issues.filter((issue) => issue.tier === "review").length,
-});
 
 const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
   const tabs = new Map<string, Tab>();

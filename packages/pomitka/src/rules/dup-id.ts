@@ -3,7 +3,8 @@ import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { scopeOf } from "../core/scope";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "dup-id";
 
@@ -11,15 +12,23 @@ const REFERENCES = ["aria-labelledby", "aria-describedby"];
 
 const WHITESPACE = /\s+/u;
 
-const referencedIds = (el: Element): string[] => {
+const GETS: Record<string, string> = {
+  "aria-describedby": "the description",
+  "aria-labelledby": "the name",
+  for: "the label",
+};
+
+const referencedIds = (el: Element): [string, string][] => {
   const ids = REFERENCES.flatMap((attribute) => {
     const value = attrOf(el, attribute)?.trim() ?? "";
 
-    return value === "" ? [] : value.split(WHITESPACE);
+    return value === ""
+      ? []
+      : value.split(WHITESPACE).map((id): [string, string] => [attribute, id]);
   });
 
   if (el instanceof HTMLLabelElement && el.htmlFor !== "") {
-    ids.push(el.htmlFor);
+    ids.push(["for", el.htmlFor]);
   }
 
   return ids;
@@ -46,12 +55,12 @@ const countOf = (scope: ParentNode, id: string): number => {
 const check = (el: Element): Finding | null => {
   const scope = scopeOf(el);
 
-  for (const id of referencedIds(el)) {
+  for (const [attr, id] of referencedIds(el)) {
     const count = countOf(scope, id);
 
     if (count > 1) {
       return {
-        data: { count, id },
+        data: { attr, count, id },
         reason: "the first match wins and may be the intended one",
         rule: RULE_ID,
         tier: "review",
@@ -63,12 +72,24 @@ const check = (el: Element): Finding | null => {
 };
 
 const headline = (issue: Issue): string =>
-  `id "${issue.data?.id}" is used ${issue.data?.count} times`;
+  `${issue.data?.count} elements share this id`;
+
+const card = (issue: Issue): CardCopy => {
+  const attr = String(issue.data?.attr ?? "for");
+
+  return {
+    line: `Only the first one gets ${GETS[attr] ?? "the reference"}`,
+    sheet: [
+      code("", `${attr}="${issue.data?.id}"`),
+      note("fine if that one is meant"),
+    ],
+  };
+};
 
 const value = (issue: Issue): string => `#${issue.data?.id}`;
 
-const fix = (issue: Issue): Fix => ({
-  text: `give each element a unique id, then point at the right one: ${issue.data?.id}`,
+const fix = (): Fix => ({
+  text: "give each element a unique ID, then point at the right one",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -81,11 +102,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const dupId: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Duplicate ID?",
     family: "structure",
     gate: { attrs: ["aria-labelledby", "aria-describedby", "for"] },
     help: "an id must be unique, or a reference to it may resolve to the wrong element.",

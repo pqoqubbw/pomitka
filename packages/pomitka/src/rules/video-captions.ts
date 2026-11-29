@@ -1,6 +1,7 @@
 import { describe } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 type AudioProbe = HTMLVideoElement & {
   audioTracks?: { length: number };
@@ -58,13 +59,23 @@ const check = (el: Element): Finding | null => {
       src: el.currentSrc === "" ? (attrOf(el, "src") ?? "") : el.currentSrc,
       where: describe(el),
     },
-    reason: "no captions or subtitles track, check for burned-in captions",
+    reason: "no captions track, but captions may be burned into the picture",
     rule: RULE_ID,
     tier: "review",
   };
 };
 
-const headline = (): string => "video may have no captions";
+const headline = (): string => "captions may be missing";
+
+const card = (): CardCopy => ({
+  line: "No text track, may be burned in",
+  sheet: [
+    code("+", '<track kind="captions"'),
+    code("+", '  src="captions.vtt"'),
+    code("+", '  srclang="en" label="English">'),
+    note("skip if no one speaks"),
+  ],
+});
 
 const value = (): string => "no captions";
 
@@ -83,11 +94,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const videoCaptions: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Captions?",
     family: "media",
     gate: { tags: ["video"] },
     help: "people who cannot hear the sound need captions for speech and important sounds in a video.",
@@ -98,7 +111,7 @@ const videoCaptions: Rule = {
     local: true,
     source: "WCAG 2.2",
     tier: "review",
-    title: "video without captions",
+    title: "video has no captions",
     wcag: "1.2.2",
   },
   scope: "element",

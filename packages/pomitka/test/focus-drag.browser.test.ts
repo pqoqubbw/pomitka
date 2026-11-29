@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { wait } from "../src/live/keyboard";
 import { dragging } from "../src/rules/dragging";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer } from "./helpers";
 
 const POLL = { interval: 50, timeout: 5000 };
-const DRAG_MS = 1200;
+const LATE_MS = 450;
+const MARGIN_MS = 50;
 const LONG = 60_000;
 
 const CSS = `
@@ -20,10 +22,23 @@ const CSS = `
   .track [role="slider"] { position: absolute; left: 0; width: 20px; height: 20px; background: #333; }
 `;
 
-const pause = async (ms: number): Promise<void> => {
+const frame = async (): Promise<void> => {
   await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
+    requestAnimationFrame(() => {
+      resolve();
+    });
   });
+};
+
+const judged = async (): Promise<void> => {
+  await wait(LATE_MS + MARGIN_MS);
+
+  await Promise.all(
+    document.getAnimations().map(async (animation) => await animation.finished)
+  );
+
+  await frame();
+  await frame();
 };
 
 const element = (selector: string): HTMLElement => {
@@ -144,7 +159,7 @@ const drag = async (
     ...options,
   });
 
-  await pause(DRAG_MS);
+  await judged();
 };
 
 const CORNER = {
@@ -225,6 +240,8 @@ describe("live dragging checks", () => {
       await drag("#range", "#range-end");
 
       expect(element("#buttons").lastElementChild?.id).toBe("buttons-0");
+
+      await engine.flushNow();
 
       await expect
         .poll(() => engine && mismatches(engine, "aa"), POLL)

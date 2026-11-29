@@ -2,7 +2,9 @@ import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -144,7 +146,7 @@ const findingsFor = (list: readonly Entry[], ctx: RuleContext): Finding[] => {
           },
           node: second.link,
           reason:
-            "another link in the same region has the same text but goes somewhere else, and nothing around them tells them apart",
+            "another link here has the same text and a different target, and nothing tells them apart",
           rule: RULE_ID,
           tier: "review",
         });
@@ -159,13 +161,18 @@ const check = (root: Element, ctx: RuleContext): Finding[] =>
   candidates(root).flatMap((list) => findingsFor(list, ctx));
 
 const headline = (issue: Issue): string =>
-  `${String(issue.data?.targets)} links named "${String(issue.data?.name)}" go to different pages`;
+  `same link text, ${String(issue.data?.targets)} different destinations`;
+
+const card = (): CardCopy => ({
+  line: "Nothing near them tells them apart",
+  sheet: [code("+", 'aria-describedby="…"'), note("or give each its own text")],
+});
 
 const value = (issue: Issue): string => `"${String(issue.data?.name)}"`;
 
 const fix = (): Fix => ({
   code: 'aria-describedby="card-title"',
-  text: "make the link texts different, or tie each link to the text that tells it apart with aria-describedby",
+  text: "make the link texts differ, or point aria-describedby at the text that tells them apart",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -179,11 +186,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const sameNameLinks: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Same name?",
     family: "names",
     help: "in a list of links, two with the same text that go to different places sound identical, so people cannot tell which one they need.",
     id: RULE_ID,

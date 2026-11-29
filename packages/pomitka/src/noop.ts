@@ -18,7 +18,7 @@ const noop: Instance = {
   report: () => ({
     at: "",
     colorScheme: "light",
-    counts: { certain: 0, review: 0 },
+    counts: { certain: 0, improve: 0, review: 0 },
     issues: [],
     level: "aa",
     schema: SCHEMA,

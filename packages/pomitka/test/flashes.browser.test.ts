@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { wait } from "../src/live/keyboard";
 import { flashes } from "../src/rules/flashes";
 import type { Target } from "../src/types";
 import type { Engine } from "../src/watch/engine";
@@ -21,11 +22,7 @@ const CSS = `
 .slow { animation: blink 1s infinite }
 `;
 
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
+const STACK = "position: absolute; top: 0; left: 0";
 
 const findings = (engine: Engine): string[] =>
   [...engine.issues.values()]
@@ -49,7 +46,7 @@ describe("live flash check", () => {
     document.head.append(style);
     document.body.innerHTML = html;
     before?.();
-    await pause(50);
+    await wait(50);
     engine = await audit(target, [flashes]);
 
     return engine;
@@ -62,76 +59,55 @@ describe("live flash check", () => {
     document.body.replaceChildren();
   });
 
-  it("flags a large dark area blinking 5 times a second", async () => {
-    const current = await run('<div id="a" class="big fast"></div>');
-
-    await expect
-      .poll(() => findings(current), POLL)
-      .toStrictEqual(["a:certain:2.3.1:general"]);
-  });
-
-  it("flags an alternating fade at 10 changes a second", async () => {
+  it("flags large blinks, fades, red flashes and script animations, and asks about blinking text", async () => {
     const current = await run(
-      '<div id="a" class="big" style="animation: fade 0.1s infinite alternate"></div>'
+      [
+        `<div id="blink" class="big fast" style="${STACK}"></div>`,
+        `<div id="fade" class="big" style="${STACK}; animation: fade 0.1s infinite alternate"></div>`,
+        `<div id="red" class="big" style="${STACK}; animation: red 0.2s infinite"></div>`,
+        `<div id="script" class="big" style="${STACK}"></div>`,
+        `<p id="text" class="fast" style="${STACK}; width: 400px; height: 300px; margin: 0">${"warning ".repeat(80)}</p>`,
+      ].join(""),
+      "aa",
+      () => {
+        document
+          .querySelector("#script")
+          ?.animate(
+            [
+              { backgroundColor: "#000" },
+              { backgroundColor: "#fff" },
+              { backgroundColor: "#000" },
+            ],
+            { duration: 150, iterations: Number.POSITIVE_INFINITY }
+          );
+      }
     );
 
     await expect
       .poll(() => findings(current), POLL)
-      .toStrictEqual(["a:certain:2.3.1:general"]);
-  });
-
-  it("flags a red flash with little brightness change", async () => {
-    const current = await run(
-      '<div id="a" class="big" style="animation: red 0.2s infinite"></div>'
-    );
-
-    await expect
-      .poll(() => findings(current), POLL)
-      .toStrictEqual(["a:certain:2.3.1:red"]);
-  });
-
-  it("flags a script animation on the background", async () => {
-    const current = await run('<div id="a" class="big"></div>', "aa", () => {
-      document
-        .querySelector("#a")
-        ?.animate(
-          [
-            { backgroundColor: "#000" },
-            { backgroundColor: "#fff" },
-            { backgroundColor: "#000" },
-          ],
-          { duration: 150, iterations: Number.POSITIVE_INFINITY }
-        );
-    });
-
-    await expect
-      .poll(() => findings(current), POLL)
-      .toStrictEqual(["a:certain:2.3.1:general"]);
-  });
-
-  it("asks about fast blinking text with no background", async () => {
-    const current = await run(
-      `<p id="a" class="fast" style="width: 400px; height: 300px; margin: 0">${"warning ".repeat(80)}</p>`
-    );
-
-    await expect
-      .poll(() => findings(current), POLL)
-      .toStrictEqual(["a:review:2.3.1:general"]);
+      .toStrictEqual([
+        "blink:certain:2.3.1:general",
+        "fade:certain:2.3.1:general",
+        "red:certain:2.3.1:red",
+        "script:certain:2.3.1:general",
+        "text:review:2.3.1:general",
+      ]);
   });
 
   it("flags a small fast blink only at aaa", async () => {
-    const aa = await run('<div id="a" class="small fast"></div>');
-
-    await pause(300);
-    expect(findings(aa)).toStrictEqual([]);
-    aa.stop();
-    style?.remove();
-
     const aaa = await run('<div id="a" class="small fast"></div>', "aaa");
+    const aa = await audit("aa", [flashes]);
 
-    await expect
-      .poll(() => findings(aaa), POLL)
-      .toStrictEqual(["a:certain:2.3.2:general"]);
+    try {
+      await expect
+        .poll(() => findings(aaa), POLL)
+        .toStrictEqual(["a:certain:2.3.2:general"]);
+
+      await wait(200);
+      expect(findings(aa)).toStrictEqual([]);
+    } finally {
+      aa.stop();
+    }
   });
 
   it("flags a background that a script toggles with a transition", async () => {
@@ -197,7 +173,7 @@ describe("live flash check", () => {
       getComputedStyle(b).getPropertyValue("background-color");
     }
 
-    await pause(200);
+    await wait(200);
     document.querySelector("#a")?.classList.add("fast");
 
     await expect
@@ -220,7 +196,7 @@ describe("live flash check", () => {
       "aaa"
     );
 
-    await pause(1200);
+    await wait(1200);
 
     expect(findings(current)).toStrictEqual([]);
   });

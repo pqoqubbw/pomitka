@@ -7,7 +7,9 @@ import {
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { matchesOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -386,6 +388,20 @@ const computedAngle = (el: Element, win: Window): number | null => {
   return transform === null || rotate === null ? null : transform + rotate;
 };
 
+const TRANSFORM_FUNCTION = /^\s*(?<name>[\w-]+)\(/u;
+
+const declarationOf = (hit: Hit): string => {
+  const name = TRANSFORM_FUNCTION.exec(hit.transform)?.groups?.name;
+
+  if (name !== undefined) {
+    return `transform: ${name}(…)`;
+  }
+
+  return hit.rotate === ""
+    ? `transform: ${hit.transform}`
+    : `rotate: ${hit.rotate}`;
+};
+
 const finding = (
   el: Element,
   hit: Hit,
@@ -393,6 +409,8 @@ const finding = (
   reason?: string
 ): Finding => ({
   data: {
+    declared: declarationOf(hit),
+    media: hit.media,
     orientation: orientationOf(hit.media),
     selector: hit.selector,
   },
@@ -465,7 +483,7 @@ const judgeInactive = (
     el,
     hit,
     "review",
-    `the rotation applies in ${orientationOf(hit.media)}, so turn the device to check`
+    `the rotation applies only in ${orientationOf(hit.media)}`
   );
 };
 
@@ -516,8 +534,8 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 
 const headline = (issue: Issue): string =>
   issue.data?.orientation === "api"
-    ? "page may lock the screen orientation"
-    : `content is rotated to stay ${issue.data?.orientation}`;
+    ? "may lock the screen orientation"
+    : `rotated to stay in ${issue.data?.orientation}`;
 
 const value = (issue: Issue): string =>
   issue.data?.orientation === "api" ? "lock()" : "rotated 90°";
@@ -540,12 +558,60 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const ROTATED_LINES: Record<string, string> = {
+  "an animation may be rotating it": "An animation may be rotating it",
+  "only a small part of the page turns": "Only a small part of the page turns",
+  "other rules also rotate it, so the other orientation is unclear":
+    "Other rules also rotate it",
+  "the media query tests the aspect ratio, check that it follows the orientation":
+    "The query tests the aspect ratio",
+  "the rotation could not be read": "The rotation could not be read",
+};
+
+const lineOf = (issue: Issue): string => {
+  if (issue.tier === "certain") {
+    return "Removed the rotation";
+  }
+
+  return (
+    ROTATED_LINES[issue.reason ?? ""] ??
+    `Applies only in ${String(issue.data?.orientation)}`
+  );
+};
+
+const card = (issue: Issue): CardCopy => {
+  if (issue.data?.orientation === "api") {
+    return {
+      line: "Found in a script on the page",
+      sheet: [
+        code("", "screen.orientation.lock()"),
+        note("fine if one way is essential"),
+      ],
+    };
+  }
+
+  return {
+    line: lineOf(issue),
+    sheet: [
+      code("", `@media ${String(issue.data?.media)} {`),
+      code(
+        "",
+        `  ${String(issue.data?.selector)} { ${String(issue.data?.declared)} }`
+      ),
+      code("", "}"),
+      note("keep if one way is essential"),
+    ],
+  };
+};
+
 const orientationLock: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Orientation?",
     family: "page",
     help: "people with a mounted device cannot turn it. content must work in portrait and landscape.",
     id: RULE_ID,

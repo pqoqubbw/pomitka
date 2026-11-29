@@ -2,13 +2,23 @@ import { ATTRS, isValidValue } from "../core/aria";
 import type { AttrSpec } from "../core/aria";
 import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { note, replaced } from "../core/sheet";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  SheetRow,
+} from "../types";
 
 const RULE_ID = "aria-value";
 
 const TRUTHY_FALLBACK = new Set(["aria-current", "aria-invalid"]);
 
 const DEFAULTS: Record<string, string> = {
+  "aria-busy": "false",
   "aria-checked": "false",
   "aria-current": "page",
   "aria-expanded": "false",
@@ -49,8 +59,24 @@ const check = (el: Element): Finding[] | null => {
   return out;
 };
 
+const READ_AS: Record<string, string> = {
+  "aria-busy": "not busy",
+  "aria-checked": "not checkable",
+  "aria-current": "the current item",
+  "aria-expanded": "not expandable",
+  "aria-invalid": "invalid",
+  "aria-pressed": "not a toggle",
+  "aria-selected": "not selectable",
+};
+
+const NOTES: Record<string, string> = {
+  "aria-busy": 'or "true" while it loads',
+};
+
 const headline = (issue: Issue): string =>
-  `${issue.data?.attribute}="${issue.data?.value}" is not allowed`;
+  `invalid ${issue.data?.attribute} value`;
+
+const value = (): string => "invalid value";
 
 const fallback = (spec: AttrSpec | undefined): string => {
   if (spec?.values?.[0] !== undefined) {
@@ -81,12 +107,36 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (issue: Issue): CardCopy => {
+  const attribute = String(issue.data?.attribute);
+  const read = READ_AS[attribute];
+  const hint = NOTES[attribute];
+  const sheet: SheetRow[] = replaced(
+    `${attribute}="${issue.data?.value}"`,
+    fix(issue).code ?? ""
+  );
+
+  if (hint !== undefined) {
+    sheet.push(note(hint));
+  }
+
+  return {
+    line:
+      read === undefined
+        ? "Browsers ignore the value"
+        : `Browsers read it as ${read}`,
+    sheet,
+  };
+};
+
 const ariaValue: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "ARIA value?",
     family: "aria",
     gate: { attributes: true },
     help: "use one of the values the spec allows for this attribute.",
@@ -102,6 +152,7 @@ const ariaValue: Rule = {
     wcag: "4.1.2",
   },
   scope: "element",
+  value,
 };
 
 export { ariaValue };

@@ -224,6 +224,48 @@ describe("pomitka", () => {
     });
   });
 
+  describe("popup libraries", () => {
+    it("ignores page content a modal menu hid while it keeps focus", async () => {
+      document.body.innerHTML = `
+        <header data-base-ui-inert aria-hidden="true"><a href="#a">a</a><button>b</button></header>
+        <main data-floating-ui-inert aria-hidden="true"><button>c</button></main>
+        <aside data-aria-hidden="true" aria-hidden="true"><a href="#d">d</a></aside>
+        <section data-base-ui-inert><div aria-hidden="true"><button>e</button></div></section>
+        <footer aria-hidden="true"><button data-expect="hidden-focus:certain">f</button></footer>
+        <div role="menu" aria-label="menu"><div role="menuitem" tabindex="0">item</div></div>
+      `;
+
+      engine = await audit("aa", CORE);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+  });
+
+  describe("contrast fix format", () => {
+    it("suggests the color in the format the page wrote it in", async () => {
+      document.body.innerHTML = `
+        <p id="hex" style="color:#aaaaaa;background:#fff">hex</p>
+        <p id="ok" style="color:oklch(75% 0.02 250);background:#fff">oklch</p>
+        <p id="p3" style="color:color(display-p3 0.67 0.67 0.69);background:#fff">p3</p>
+      `;
+
+      engine = await audit("aa", [contrast]);
+
+      const codes = Object.fromEntries(
+        [...engine.issues.values()].map((issue) => [
+          issue.el.id,
+          engine?.ruleOf(issue.rule)?.fix?.(issue).code ?? "",
+        ])
+      );
+
+      expect({
+        hex: /^color: #[\da-f]{6};$/u.test(codes.hex ?? ""),
+        ok: (codes.ok ?? "").startsWith("color: oklch("),
+        p3: (codes.p3 ?? "").startsWith("color: color(display-p3 "),
+      }).toStrictEqual({ hex: true, ok: true, p3: true });
+    });
+  });
+
   describe("fixes", () => {
     it("suggests the nearest valid role and an allowed value", async () => {
       document.body.innerHTML =
@@ -247,7 +289,7 @@ describe("pomitka", () => {
 
       await expect.poll(() => pomitka.issues().length).toBe(1);
       expect(document.querySelector("pomitka-root")).not.toBeNull();
-      expect(pomitka.markdown()).toContain('role="buton" is not a valid role');
+      expect(pomitka.markdown()).toContain('unknown role "buton"');
 
       pomitka.destroy();
 

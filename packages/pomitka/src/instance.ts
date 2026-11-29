@@ -323,7 +323,7 @@ const createInstance = (
   entry.destroy = destroy;
 
   engine.subscribe((changed, partial) => {
-    const change = engine.timeline.at(-1);
+    const change = engine.last();
     const counts = engine.counts();
 
     if (changed && change) {

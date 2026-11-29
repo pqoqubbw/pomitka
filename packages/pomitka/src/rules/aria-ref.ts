@@ -2,7 +2,8 @@ import { accessibleName } from "../core/accname";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
 import { idCounts, rootOf, tokensOf } from "../core/ids";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-ref";
 
@@ -16,7 +17,7 @@ const ATTRIBUTES = [
 ] as const;
 
 const REASON =
-  "no element in this tree has the id. the ARIA 1.3 draft lets browsers ignore it, and ACT in6db8 that checked it is deprecated";
+  "no element in this tree has the ID, and the ARIA 1.3 draft lets browsers ignore it";
 
 const ACROSS_REASON =
   "the id is in the page outside this shadow root, so the description never reaches it";
@@ -88,7 +89,7 @@ const check = (el: Element): Finding[] | null => {
 };
 
 const headline = (issue: Issue): string =>
-  `${issue.data?.attribute} points at an id that does not exist`;
+  `missing id in ${issue.data?.attribute}`;
 
 const value = (issue: Issue): string =>
   String(issue.data?.ids)
@@ -109,12 +110,54 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const missingLine = (count: number): string => {
+  if (count === 1) {
+    return "The id is not on the page now";
+  }
+
+  return count === 2
+    ? "Neither id is on the page now"
+    : `None of the ${count} ids are on the page now`;
+};
+
+const laterNote = (count: number): string => {
+  if (count === 1) {
+    return "fine if it renders later";
+  }
+
+  return count === 2
+    ? "fine if both render later"
+    : "fine if they render later";
+};
+
+const card = (issue: Issue): CardCopy => {
+  const ids = String(issue.data?.ids);
+  const count = ids.split(" ").length;
+
+  if (issue.reason === ACROSS_REASON) {
+    return {
+      line:
+        count === 1
+          ? "The id is outside this shadow root"
+          : "The ids are outside this shadow root",
+      sheet: [code("", ids), note("move the text into the same root")],
+    };
+  }
+
+  return {
+    line: missingLine(count),
+    sheet: [code("", ids), note(laterNote(count))],
+  };
+};
+
 const ariaRef: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Missing ID?",
     family: "aria",
     gate: { attrs: [...ATTRIBUTES] },
     help: "an id reference that points at nothing links nothing. assistive tech gets no label, description or relation from it.",

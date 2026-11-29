@@ -6,7 +6,16 @@ const calm = (): boolean => {
   }
 };
 
-const moving = (node: Element): boolean =>
-  !calm() && typeof node.animate === "function";
+const fades = (node: Element): boolean => typeof node.animate === "function";
 
-export { calm, moving };
+const moving = (node: Element): boolean => !calm() && fades(node);
+
+const cancelAll = (node: Element | null | undefined, subtree = false): void => {
+  for (const animation of node?.getAnimations({ subtree }) ?? []) {
+    animation.cancel();
+  }
+};
+
+const rise = (y: number): Keyframe => ({ transform: `translateY(${y}px)` });
+
+export { calm, cancelAll, fades, moving, rise };

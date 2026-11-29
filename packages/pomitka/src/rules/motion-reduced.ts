@@ -1,0 +1,320 @@
+import {
+  conditionsHold,
+  cssIndexOf,
+  documentIndexOf,
+  matchingIn,
+  viewOf,
+  ROTATE_ONLY,
+} from "../core/css-index";
+import type { CssEntry, CssIndex, Keyframes } from "../core/css-index";
+import { styleOf } from "../core/dom";
+import { code } from "../core/sheet";
+import {
+  animationNameOf,
+  listOf,
+  msOf,
+  transitionAt,
+  transitionDurationOf,
+} from "../core/transitions";
+import type {
+  CardCopy,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
+
+const RULE_ID = "motion-reduced";
+
+const MOVE_VIEW = `${RULE_ID}:move`;
+
+const REDUCE_VIEW = `${RULE_ID}:reduce`;
+
+const MOVING = new Set([
+  "bottom",
+  "inset",
+  "left",
+  "margin-bottom",
+  "margin-left",
+  "margin-right",
+  "margin-top",
+  "offset-distance",
+  "right",
+  "rotate",
+  "scale",
+  "top",
+  "transform",
+  "translate",
+]);
+
+const MOVING_PREFIXES = ["inset-", "offset-"];
+
+const STILL = new Set(["", "0", "0%", "0px", "initial", "none", "unset"]);
+
+const REDUCE_QUERY = "(prefers-reduced-motion: reduce)";
+
+const MOTION_HINT = /reduc|motion/iu;
+
+const moving = (name: string): boolean =>
+  MOVING.has(name) || MOVING_PREFIXES.some((prefix) => name.startsWith(prefix));
+
+const movesFrames = (frames: Keyframes | undefined): boolean =>
+  frames !== undefined && !frames.rotateOnly && [...frames.props].some(moving);
+
+const keyframesOf = (
+  name: string,
+  index: CssIndex,
+  outer: CssIndex
+): Keyframes | undefined =>
+  index.keyframes.get(name) ?? outer.keyframes.get(name);
+
+const loopingAnimation = (
+  style: CSSStyleDeclaration,
+  index: CssIndex,
+  outer: CssIndex
+): string | null => {
+  const names = listOf(style.animationName);
+  const durations = listOf(style.animationDuration);
+  const counts = listOf(style.animationIterationCount);
+  const states = listOf(style.animationPlayState);
+
+  for (const [position, name] of names.entries()) {
+    const count = transitionAt(counts, position);
+
+    if (
+      name !== "none" &&
+      msOf(transitionAt(durations, position)) > 0 &&
+      transitionAt(states, position) !== "paused" &&
+      (count === "infinite" || Number(count) > 1) &&
+      movesFrames(keyframesOf(name, index, outer))
+    ) {
+      return name;
+    }
+  }
+
+  return null;
+};
+
+const movesOnState = (
+  entry: CssEntry,
+  rest: CSSStyleDeclaration | null = null
+): string | null => {
+  for (const [name, value] of entry.props) {
+    if (
+      moving(name) &&
+      (rest === null || rest.getPropertyValue(name).trim() !== value) &&
+      !STILL.has(value.toLowerCase()) &&
+      !((name === "transform" || name === "rotate") && ROTATE_ONLY.test(value))
+    ) {
+      return name;
+    }
+  }
+
+  return null;
+};
+
+const keepMove = (entry: CssEntry): boolean =>
+  entry.states.size > 0 &&
+  entry.pseudo === "" &&
+  !entry.mentions.reduced &&
+  movesOnState(entry) !== null;
+
+const keepReduced = (entry: CssEntry): boolean => entry.mentions.reduced;
+
+const transitioned = (style: CSSStyleDeclaration, name: string): boolean => {
+  const properties = listOf(style.transitionProperty);
+  const durations = listOf(style.transitionDuration);
+
+  return properties.some(
+    (property, position) =>
+      (property === "all" || property === name) &&
+      msOf(transitionAt(durations, position)) > 0
+  );
+};
+
+const movingTransition = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  index: CssIndex,
+  ctx: RuleContext
+): string | null => {
+  const view = viewOf(index, MOVE_VIEW, keepMove);
+
+  if (view.size === 0) {
+    return null;
+  }
+
+  for (const entry of matchingIn(el, view).hits) {
+    const name = movesOnState(entry, style);
+
+    if (
+      name !== null &&
+      conditionsHold(entry, ctx) &&
+      transitioned(style, name)
+    ) {
+      return name;
+    }
+  }
+
+  return null;
+};
+
+const HINTED = new WeakMap<CssIndex, boolean>();
+
+const hinted = (index: CssIndex): boolean => {
+  const known = HINTED.get(index);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const value = index.entries.some(
+    (entry) =>
+      !entry.mentions.reduced &&
+      MOTION_HINT.test(entry.selector) &&
+      entry.animates
+  );
+
+  HINTED.set(index, value);
+
+  return value;
+};
+
+const hasTransition = (el: Element, ctx: RuleContext): boolean =>
+  listOf(transitionDurationOf(el, ctx)).some((value) => msOf(value) > 0);
+
+const movers = (el: Element, ctx: RuleContext): boolean =>
+  viewOf(cssIndexOf(el, ctx), MOVE_VIEW, keepMove).size > 0;
+
+const osReduces = (ctx: RuleContext): boolean =>
+  ctx.pass(`${RULE_ID}:os`, () => ctx.win.matchMedia(REDUCE_QUERY).matches);
+
+const motionOf = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): Finding | null => {
+  const index = cssIndexOf(el, ctx);
+
+  if (style.animationName !== "none") {
+    const outer = documentIndexOf(el, ctx);
+    const name = loopingAnimation(style, index, outer);
+
+    return name === null || !outer.complete || hinted(outer)
+      ? null
+      : { data: { kind: "animation", name }, rule: RULE_ID, tier: "improve" };
+  }
+
+  const moved = movingTransition(el, style, index, ctx);
+
+  return moved === null
+    ? null
+    : {
+        data: { kind: "transition", name: moved },
+        rule: RULE_ID,
+        tier: "improve",
+      };
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  if (
+    (animationNameOf(el, ctx) === "none" &&
+      !(
+        transitionDurationOf(el, ctx) !== "0s" &&
+        movers(el, ctx) &&
+        hasTransition(el, ctx)
+      )) ||
+    (ctx.target === "aaa" && osReduces(ctx))
+  ) {
+    return null;
+  }
+
+  const finding = motionOf(el, styleOf(el), ctx);
+
+  if (finding === null) {
+    return null;
+  }
+
+  const index = cssIndexOf(el, ctx);
+
+  if (!index.complete || hinted(index)) {
+    return null;
+  }
+
+  const reduced = matchingIn(el, viewOf(index, REDUCE_VIEW, keepReduced));
+
+  return reduced.hits.length > 0 || reduced.unsure.length > 0 ? null : finding;
+};
+
+const TAILWIND_ANIMATION = /^(?:[\w-]+:)*animate-/u;
+
+const TAILWIND_TRANSITION = /^(?:[\w-]+:)*transition(?:-|$)/u;
+
+const headline = (): string => "keeps moving with reduced motion on";
+
+const value = (): string => "keeps moving";
+
+const fix = (issue: Issue): Fix =>
+  issue.data?.kind === "transition"
+    ? {
+        code: "@media (prefers-reduced-motion: reduce) { transition: none; }",
+        text: "turn the movement off when the system asks for less motion",
+      }
+    : {
+        code: "@media (prefers-reduced-motion: reduce) { animation: none; }",
+        text: "stop the animation, or swap it for a fade, when the system asks for less motion",
+      };
+
+const card = (issue: Issue): CardCopy => {
+  const transition = issue.data?.kind === "transition";
+  const classes = [...issue.el.classList];
+  const utility = transition ? TAILWIND_TRANSITION : TAILWIND_ANIMATION;
+  const property = transition ? "transition" : "animation";
+  const line = transition
+    ? "Turned off when the system asks"
+    : "Stopped when the system asks";
+
+  if (classes.some((name) => utility.test(name))) {
+    return {
+      line,
+      sheet: [
+        code(
+          "+",
+          `motion-reduce:${transition ? "transition" : "animate"}-none`
+        ),
+      ],
+    };
+  }
+
+  return {
+    line,
+    sheet: [
+      code("+", "@media (prefers-reduced-motion) {"),
+      code("+", `  ${property}: none;`),
+      code("+", "}"),
+    ],
+  };
+};
+
+const motionReduced: Rule = {
+  card,
+  check,
+  fix,
+  headline,
+  meta: {
+    family: "improve-motion",
+    help: "this animation keeps running when the system asks for less motion.",
+    id: RULE_ID,
+    label: "reduced motion override",
+    level: "aa",
+    source: "platform guideline",
+    tier: "improve",
+    title: "motion ignores reduced motion",
+    wcag: "",
+  },
+  scope: "element",
+  value,
+};
+
+export { motionReduced };

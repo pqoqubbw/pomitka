@@ -37,7 +37,9 @@ const frames = async (count = 4): Promise<void> => {
 
 const groupOf = (el: Element): Shown => ({
   active: false,
-  chips: [{ icon: "names", text: "Name", tier: "certain" }],
+  chips: [
+    { group: "names", hollow: false, key: null, text: "Name", tier: "certain" },
+  ],
   el,
   issues: [],
   tier: "certain",
@@ -262,7 +264,6 @@ describe("overlay at scale", () => {
     overlay.setShown([groupOf(target)]);
     await frames(4);
 
-    expect(overlay.layerKind(target)).toBe("scroller");
     expect(overlay.pick(...centre(target))).toBe(target);
 
     const before = overlay.stats();

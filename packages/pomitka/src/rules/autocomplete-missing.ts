@@ -1,14 +1,18 @@
 import { accessibleName } from "../core/accname";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { lazy } from "../core/lazy";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
-type Purpose = { token: string; pattern: RegExp; strong: boolean };
+type Purpose = { token: string; pattern: () => RegExp; strong: boolean };
 
 const RULE_ID = "autocomplete-missing";
 
-const word = (body: string): RegExp =>
-  new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`, "u");
+const word = (body: string): (() => RegExp) =>
+  lazy(
+    () => new RegExp(`(?<![\\p{L}\\p{N}])(?:${body})(?![\\p{L}\\p{N}])`, "u")
+  );
 
 const PURPOSES: readonly Purpose[] = [
   {
@@ -176,7 +180,7 @@ const labelOf = (el: Element): string =>
 const purposeOf = (el: Element, type: string): Purpose | null => {
   const label = labelOf(el);
 
-  if (OTHERS.test(label)) {
+  if (OTHERS().test(label)) {
     return null;
   }
 
@@ -188,8 +192,8 @@ const purposeOf = (el: Element, type: string): Purpose | null => {
 
   for (const purpose of PURPOSES) {
     if (
-      purpose.pattern.test(label) &&
-      !(purpose.token === "street-address" && ADDRESS_LIKE.test(label))
+      purpose.pattern().test(label) &&
+      !(purpose.token === "street-address" && ADDRESS_LIKE().test(label))
     ) {
       return purpose;
     }
@@ -237,22 +241,37 @@ const check = (el: Element): Finding | null => {
   }
 
   return {
-    data: { token: purpose.token, where: describe(el) },
+    data: {
+      from: TYPE_PURPOSES.has(type) ? "type" : "label",
+      token: purpose.token,
+      where: describe(el),
+    },
     reason:
-      "the label suggests the person's own data; if the field asks about someone else, autocomplete is not needed",
+      "the label suggests the person's own data, but the field may ask about someone else",
     rule: RULE_ID,
     tier: "review",
   };
 };
 
 const headline = (issue: Issue): string =>
-  `field looks like ${String(issue.data?.token)} but has no autocomplete`;
+  `needs autocomplete="${String(issue.data?.token)}"`;
+
+const card = (issue: Issue): CardCopy => ({
+  line:
+    issue.data?.from === "type"
+      ? "Its type asks for the user's own data"
+      : "Label asks for the user's own data",
+  sheet: [
+    code("+", `autocomplete="${String(issue.data?.token)}"`),
+    note("skip if it's someone else's"),
+  ],
+});
 
 const value = (issue: Issue): string => String(issue.data?.token);
 
 const fix = (issue: Issue): Fix => ({
   code: `autocomplete="${String(issue.data?.token)}"`,
-  text: "name the purpose so browsers can fill it in and tools can show it with a familiar icon",
+  text: "add autocomplete so browsers can fill the field in",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -265,11 +284,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const autocompleteMissing: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Autocomplete?",
     family: "forms",
     gate: { tags: ["input", "select", "textarea"] },
     help: "people with memory or motor impairments rely on autofill to enter their own name, email and address.",

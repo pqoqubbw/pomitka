@@ -1,7 +1,8 @@
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "empty-roledescription";
 
@@ -28,7 +29,7 @@ const check = (el: Element): Finding | null => {
       };
 };
 
-const headline = (): string => "aria-roledescription is empty";
+const headline = (): string => "empty aria-roledescription";
 
 const value = (): string => 'aria-roledescription=""';
 
@@ -44,12 +45,22 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (issue: Issue): CardCopy => ({
+  line: `Browsers say ${issue.data?.role} instead`,
+  sheet: [
+    code("", 'aria-roledescription=""'),
+    note("or give it a short role name"),
+  ],
+});
+
 const emptyRoledescription: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Role text?",
     family: "aria",
     gate: { attrs: ["aria-roledescription"] },
     help: "aria-roledescription replaces the role that screen readers announce, so it should not be empty.",

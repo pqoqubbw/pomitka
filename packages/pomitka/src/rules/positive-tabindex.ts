@@ -1,6 +1,7 @@
 import { describe, isFocusable, isInert } from "../core/dom";
 import { hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "positive-tabindex";
 
@@ -23,13 +24,23 @@ const check = (el: Element): Finding | null => {
   };
 };
 
-const headline = (): string => "tab order is set by hand";
+const headline = (issue: Issue): string =>
+  `tabindex="${issue.data?.index}" reorders tabbing`;
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Tab reaches it before the rest",
+  sheet: [
+    code("-", `tabIndex={${issue.data?.index}}`),
+    code("+", "tabIndex={0}"),
+    note("and move it where it belongs"),
+  ],
+});
 
 const value = (issue: Issue): string => `tabindex ${issue.data?.index}`;
 
 const fix = (): Fix => ({
   code: 'tabindex="0"',
-  text: "use tabindex 0 or none, and put the element where it belongs in the source order",
+  text: 'use tabindex="0" or none, and move the element to its place in the source order',
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -42,11 +53,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const positiveTabindex: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Tab order?",
     family: "focus",
     gate: { attrs: ["tabindex"] },
     help: "elements with a positive tabindex are reached before everything else, so keyboard users often jump around the page.",

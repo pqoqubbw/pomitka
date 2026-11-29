@@ -1,8 +1,10 @@
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { countInput, nextFrame, wait } from "../live/keyboard";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -39,6 +41,13 @@ const OTP_REASON = "paste was blocked in a one-time code field";
 
 const SPLIT_REASON =
   "the pasted code filled only one box of a split code field";
+
+const HEDGE = "fine if it isn't for signing in";
+
+const HEDGES: Readonly<Record<string, string>> = {
+  [PASSKEY_REASON]: "fine if a passkey also signs in",
+  [SIGN_UP]: "fine if it sets a new password",
+};
 
 const tokensOf = (el: Element): string[] =>
   (attrOf(el, "autocomplete") ?? "")
@@ -256,12 +265,29 @@ const watch = (ctx: LiveContext): (() => void) => {
 const isSplit = (issue: Issue): boolean => issue.data?.split === "yes";
 
 const headline = (issue: Issue): string =>
+  isSplit(issue) ? "pasting a code fills only one box" : "paste is blocked";
+
+const card = (issue: Issue): CardCopy =>
   isSplit(issue)
-    ? `pasting a code into ${issue.data?.element} fills only one box`
-    : `pasting into ${issue.data?.element} is blocked`;
+    ? {
+        line: "Spread the code over all boxes",
+        sheet: [
+          note("or use one input with"),
+          code("+", 'autocomplete="one-time-code"'),
+        ],
+      }
+    : {
+        line: "A real paste left it unchanged",
+        sheet: [
+          note("remove the handler blocking it"),
+          ...(issue.tier === "review"
+            ? [note(HEDGES[issue.reason ?? ""] ?? HEDGE)]
+            : []),
+        ],
+      };
 
 const value = (issue: Issue): string =>
-  isSplit(issue) ? "one box" : "no paste";
+  isSplit(issue) ? "one box" : "paste blocked";
 
 const fix = (issue: Issue): Fix =>
   isSplit(issue)
@@ -269,7 +295,7 @@ const fix = (issue: Issue): Fix =>
         text: 'when a code is pasted into the first box, spread its characters over all boxes, or use one input with autocomplete="one-time-code"',
       }
     : {
-        text: "let people paste into login fields, so password managers and copied codes work. remove the paste or beforeinput handler that blocks it",
+        text: "remove the paste or beforeinput handler that blocks pasting",
       };
 
 const evidence = (issue: Issue): Evidence => ({
@@ -284,10 +310,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const pasteBlocked: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Paste?",
     family: "forms",
     help: "logging in must not depend on remembering or retyping a password. blocking paste breaks password managers and copied codes.",
     id: RULE_ID,

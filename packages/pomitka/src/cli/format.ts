@@ -14,6 +14,8 @@ import {
 import type { Failure } from "./failure";
 import type { Glyphs, Paint } from "./output";
 import type { Run } from "./run";
+import { onlyInOf } from "./scheme";
+import type { SchemeIssue, SchemeReport } from "./scheme";
 import type { SignIn } from "./signin";
 import { LAST_FILE, emptyReport } from "./util";
 
@@ -32,6 +34,8 @@ type Diff = {
 
 type Status = "ok" | "failed" | "incomplete";
 
+type Kind = "error" | "warning" | "notice";
+
 type View = {
   paint: Paint;
   glyphs: Glyphs;
@@ -44,6 +48,7 @@ type View = {
 type Summary = {
   certain: number;
   review: number;
+  improve: number;
   hidden: number;
   urls: number;
   failed: number;
@@ -81,7 +86,8 @@ type ErrorJson = {
   auth?: SignIn;
 };
 
-type ReportJson = Report & {
+type ReportJson = SchemeReport & {
+  issues: SchemeIssue[];
   status: Status;
   error?: ErrorJson;
   truncated?: boolean;
@@ -153,6 +159,12 @@ const whereOf = (issue: IssueJson): string =>
     ? issue.selector
     : `${issue.selector} in frame ${issue.frame}`;
 
+const onlyText = (issue: IssueJson): string => {
+  const only = onlyInOf(issue);
+
+  return only === null ? "" : `only in ${only}`;
+};
+
 const lineOf = (issue: IssueJson, glyph: string, paint: Paint): string =>
   `${glyph} ${[
     sourceOf(issue),
@@ -160,6 +172,7 @@ const lineOf = (issue: IssueJson, glyph: string, paint: Paint): string =>
     oneLine(issue.headline),
     whoOf(issue),
     paint.faint(whereOf(issue)),
+    onlyText(issue),
   ]
     .filter((part) => part !== "")
     .join(GAP)}`;
@@ -172,8 +185,14 @@ const statusOf = (run: Run): Status => {
   return run.complete ? "ok" : "incomplete";
 };
 
+const TIER_RANK: Record<IssueJson["tier"], number> = {
+  certain: 0,
+  improve: 2,
+  review: 1,
+};
+
 const byIssue = (a: IssueJson, b: IssueJson): number =>
-  Number(b.tier === "certain") - Number(a.tier === "certain") ||
+  TIER_RANK[a.tier] - TIER_RANK[b.tier] ||
   a.rule.localeCompare(b.rule) ||
   a.selector.localeCompare(b.selector);
 
@@ -221,10 +240,24 @@ const failureLines = (failure: Failure, view: View): string[] => [
   ...(failure.details ?? []).map((detail) => `${GAP}${detail}`),
 ];
 
-const glyphOf = (issue: IssueJson, view: View): string =>
-  issue.tier === "certain"
-    ? view.paint.red(view.glyphs.fail)
+const glyphOf = (issue: IssueJson, view: View): string => {
+  if (issue.tier === "certain") {
+    return view.paint.red(view.glyphs.fail);
+  }
+
+  return issue.tier === "improve"
+    ? view.paint.cyan(view.glyphs.improve)
     : view.glyphs.review;
+};
+
+const issueLines = (issues: readonly IssueJson[], view: View): string[] => {
+  const first = issues.findIndex((issue) => issue.tier === "improve");
+
+  return issues.flatMap((issue, index) => [
+    ...(index === first ? [view.paint.bold("improve")] : []),
+    lineOf(issue, glyphOf(issue, view), view.paint),
+  ]);
+};
 
 const blockOf = (run: Run, view: View): string[] => {
   const { paint } = view;
@@ -235,7 +268,9 @@ const blockOf = (run: Run, view: View): string[] => {
   }
 
   const { counts } = run.report;
-  const review = view.all ? `, ${counts.review} review` : "";
+  const review = view.all
+    ? `, ${counts.review} review${counts.improve > 0 ? `, ${counts.improve} improve` : ""}`
+    : "";
   const mark =
     status === "incomplete"
       ? `${GAP}${paint.yellow(view.glyphs.warn)} incomplete`
@@ -244,7 +279,7 @@ const blockOf = (run: Run, view: View): string[] => {
 
   return [
     `${paint.bold(run.url)}${GAP}${counts.certain} certain${review}${mark}`,
-    ...shown.map((issue) => lineOf(issue, glyphOf(issue, view), paint)),
+    ...issueLines(shown, view),
     ...(more > 0 ? [moreLine(more)] : []),
   ];
 };
@@ -258,6 +293,7 @@ const summaryOf = (runs: readonly Run[], hidden: number): Summary => {
     certain: certainOf(reports),
     failed: runs.filter((run) => run.error !== undefined).length,
     hidden,
+    improve: reports.reduce((sum, report) => sum + report.counts.improve, 0),
     review: reports.reduce((sum, report) => sum + report.counts.review, 0),
     urls: runs.length,
   };
@@ -274,7 +310,10 @@ const summaryText = (
       ? plural(summary.certain, "certain issue")
       : "no certain issues",
     summary.review > 0
-      ? `${summary.review} to review${view.all ? "" : " (add --all)"}`
+      ? `${summary.review} to review${view.all || summary.improve > 0 ? "" : " (add --all)"}`
+      : "",
+    summary.improve > 0
+      ? `${summary.improve} to improve${view.all ? "" : " (add --all)"}`
       : "",
     summary.hidden > 0 ? `${summary.hidden} hidden instead of fixed` : "",
     incomplete.length > 0 ? "" : plural(summary.urls, "url"),
@@ -446,6 +485,15 @@ const sectionsOf = (diff: Diff): Record<SectionName, readonly Entry[]> => ({
   unstable: diff.unstable,
 });
 
+const tierEntries = (runs: readonly Run[], tier: IssueJson["tier"]): Entry[] =>
+  runs.flatMap((run) =>
+    run.error === undefined
+      ? run.report.issues
+          .filter((issue) => issue.tier === tier)
+          .map((issue) => ({ issue, url: run.url }))
+      : []
+  );
+
 const formatDiff = (diff: Diff, runs: readonly Run[], view: View): string => {
   const urls = runs.map((run) => run.url);
   const sections = sectionsOf(diff);
@@ -468,13 +516,7 @@ const formatDiff = (diff: Diff, runs: readonly Run[], view: View): string => {
     }
   }
 
-  const review = runs.flatMap((run) =>
-    run.error === undefined
-      ? run.report.issues
-          .filter((issue) => issue.tier === "review")
-          .map((issue) => ({ issue, url: run.url }))
-      : []
-  );
+  const review = tierEntries(runs, "review");
 
   if (view.all && review.length > 0) {
     parts.push(
@@ -482,6 +524,19 @@ const formatDiff = (diff: Diff, runs: readonly Run[], view: View): string => {
         "review",
         view.glyphs.review,
         sortEntries(review, urls),
+        view
+      ).join("\n")
+    );
+  }
+
+  const improve = tierEntries(runs, "improve");
+
+  if (view.all && improve.length > 0) {
+    parts.push(
+      sectionOf(
+        "improve",
+        view.paint.cyan(view.glyphs.improve),
+        sortEntries(improve, urls),
         view
       ).join("\n")
     );
@@ -612,14 +667,17 @@ const escapeData = (text: string): string =>
 const escapeProperty = (text: string): string =>
   escapeData(text).replaceAll(":", "%3A").replaceAll(",", "%2C");
 
-const annotation = (
-  kind: "error" | "warning",
-  entry: Entry,
-  suffix = ""
-): string => {
+const KIND_OF: Record<IssueJson["tier"], Kind> = {
+  certain: "error",
+  improve: "notice",
+  review: "warning",
+};
+
+const annotation = (kind: Kind, entry: Entry, suffix = ""): string => {
   const { issue, url } = entry;
   const match = SOURCE.exec(sourceOf(issue))?.groups;
-  const text = `${oneLine(issue.headline)} (${whereOf(issue)})${suffix}`;
+  const only = onlyText(issue);
+  const text = `${oneLine(issue.headline)} (${whereOf(issue)})${only === "" ? "" : `, ${only}`}${suffix}`;
 
   if (match?.file !== undefined) {
     return `::${kind} file=${escapeProperty(match.file)},line=${match.line ?? ""},col=${match.col ?? ""},title=${escapeProperty(issue.rule)}::${escapeData(text)}`;
@@ -637,7 +695,7 @@ const runAnnotations = (run: Run, view: View): string[] => {
 
   const [shown] = capped(sortedIssues(run.report, view.all), view.limit);
   const lines = shown.map((issue) =>
-    annotation(issue.tier === "certain" ? "error" : "warning", {
+    annotation(KIND_OF[issue.tier], {
       issue,
       url: run.url,
     })

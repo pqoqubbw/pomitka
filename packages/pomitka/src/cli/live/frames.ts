@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 type Frame = { opcode: number; payload: Buffer };
 
 type Parsed = { frames: Frame[]; rest: Buffer; error: string | null };
@@ -19,7 +17,11 @@ const WORD_MAX = 65_535;
 const MASK_SIZE = 4;
 
 const acceptOf = (key: string): string =>
-  createHash("sha1").update(`${key}${GUID}`).digest("base64");
+  process
+    .getBuiltinModule("node:crypto")
+    .createHash("sha1")
+    .update(`${key}${GUID}`)
+    .digest("base64");
 
 const encode = (opcode: number, payload: Buffer): Buffer => {
   const { length } = payload;

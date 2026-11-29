@@ -150,6 +150,11 @@ const main = async (): Promise<number> => {
         deviceScaleFactor: 2,
         viewport: { height: 900, width: 1280 },
       });
+
+      await page.addInitScript(() => {
+        localStorage.setItem("pomitka:theme", "light");
+      });
+
       const [png, issues] = await capture(page, shot);
 
       results.push(compare(shot, png, issues));

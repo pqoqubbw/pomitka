@@ -1,8 +1,16 @@
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isRendered, textOf } from "../core/dom";
 import { attrOf, closestOf, matchesOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { SNIPPET_LENGTH } from "../core/text";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "live-region-filled";
 
@@ -80,7 +88,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       ctx.report(region, RULE_ID, {
         data: { text: textOf(region, SNIPPET_LENGTH), where: describe(region) },
         reason:
-          "the live region was added with its message already inside. screen readers often only notice changes to a region that already exists, so this message may never be read",
+          "screen readers often skip a message that arrives inside a new live region",
         rule: RULE_ID,
         tier: "review",
       });
@@ -109,8 +117,28 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `“${String(issue.data?.text)}” arrives inside a new live region`;
+const headline = (): string => "live region arrives with its message";
+
+const NAMED_ROLES = ["status", "log"];
+
+const card = (issue: Issue): CardCopy => {
+  const { el } = issue;
+  const role = (attrOf(el, "role") ?? "").trim().toLowerCase().split(SPACE);
+  const named = NAMED_ROLES.find((each) => role.includes(each));
+  const live = (attrOf(el, "aria-live") ?? "").trim().toLowerCase();
+  const marker =
+    named === undefined ? `aria-live="${live}"` : `role="${named}"`;
+  const text = String(issue.data?.text ?? "").replaceAll('"', '\\"');
+
+  return {
+    line: "Screen readers often skip it",
+    sheet: [
+      code("+", `<${el.localName} ${marker}></${el.localName}>`),
+      note("mount on load, then later:"),
+      code("+", `${named ?? "region"}.textContent = "${text}"`),
+    ],
+  };
+};
 
 const value = (): string => "added already filled";
 
@@ -129,10 +157,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const liveRegionFilled: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Live region?",
     family: "aria",
     help: "screen readers watch live regions that already exist. a region added together with its message is often skipped, so the status never reaches people who cannot see it.",
     id: RULE_ID,

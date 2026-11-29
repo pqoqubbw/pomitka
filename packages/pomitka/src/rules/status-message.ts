@@ -1,11 +1,19 @@
 import { DOC } from "../core/doc";
 import { describe, styleOf, textOf, VISIBILITY_OPTIONS } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { SNIPPET_LENGTH } from "../core/text";
 import { onAction } from "../live/action";
 import type { Action } from "../live/action";
 import { settle } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "status-message";
 const MIN_TEXT = 2;
@@ -218,8 +226,8 @@ const watch = (ctx: LiveContext): (() => void) => {
           text: textOf(el, SNIPPET_LENGTH),
         },
         reason: inline
-          ? "new text appeared next to the form after it was sent. if it reports the result, put it in a live region"
-          : "a message popped up after the action. if it reports a result, put it in a live region",
+          ? "new text appeared next to the form after it was sent, outside any live region"
+          : "a message appeared after the action outside any live region",
         rule: RULE_ID,
         tier: "review",
       });
@@ -248,14 +256,21 @@ const watch = (ctx: LiveContext): (() => void) => {
   return stop;
 };
 
-const headline = (issue: Issue): string =>
-  `"${issue.data?.text}" appears without being announced`;
+const headline = (): string => "screen readers miss this message";
+
+const card = (): CardCopy => ({
+  line: "It showed outside any live region",
+  sheet: [
+    code("+", '<div role="status"></div>'),
+    note("on load, then set its text"),
+  ],
+});
 
 const value = (): string => "not announced";
 
 const fix = (): Fix => ({
   code: '<div role="status">saved</div>',
-  text: "render an empty live region on page load (role=status, or role=alert for errors) and put the message text into it, so screen readers read it without moving focus",
+  text: 'render an empty role="status" region on load and put the message text into it',
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -268,10 +283,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const statusMessage: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Announced?",
     family: "aria",
     help: "a message that reports a result, progress or an error must reach screen readers without moving focus. outside a live region it shows on screen but stays silent.",
     id: RULE_ID,

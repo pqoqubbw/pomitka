@@ -1,6 +1,7 @@
 import { describe } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "server-image-map";
 
@@ -22,7 +23,7 @@ const check = (el: Element): Finding | null => {
       };
 };
 
-const headline = (): string => "image is a server-side image map";
+const headline = (): string => "server-side image map";
 
 const value = (): string => "ismap";
 
@@ -38,12 +39,19 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (): CardCopy => ({
+  line: "Keys reach only one destination",
+  sheet: [code("", "ismap"), note("add a text link per destination")],
+});
+
 const serverImageMap: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Image map?",
     family: "focus",
     gate: { tags: ["img"] },
     help: "a server-side image map sends mouse coordinates on click, so keyboard users can only reach one destination.",

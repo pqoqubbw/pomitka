@@ -4,6 +4,7 @@ import { attachOverlay, createPomitka } from "../src";
 import type { Instance } from "../src";
 import { name } from "../src/rules/name";
 import { role } from "../src/rules/role";
+import { videoInline } from "../src/rules/video-inline";
 import type { Shown } from "../src/ui/overlay";
 
 const model = new Map<Element, Shown>();
@@ -23,10 +24,9 @@ vi.mock(import("../src/ui/overlay"), () => ({
       }
     },
     boxOf: () => null,
-    chipAt: () => null,
+    chipBox: () => null,
     destroy: () => {},
     dock: () => false,
-    layerKind: () => "page",
     pick: () => null,
     refresh: () => {},
     request: () => {},
@@ -85,7 +85,9 @@ const shown = (): string[] =>
 const chipsOf = (id: string): string[] =>
   [...model.values()]
     .find((group) => group.el.id === id)
-    ?.chips.map((chip) => `${chip.icon} ${chip.text}`) ?? [];
+    ?.chips.map((chip) =>
+      chip.hollow ? "ignored" : `${chip.group} ${chip.text}`
+    ) ?? [];
 
 const settle = async (instance: Instance): Promise<void> => {
   await new Promise((resolve) => {
@@ -191,7 +193,7 @@ describe("overlay glue", () => {
 
     expect([shown().toSorted(), chipsOf("t")]).toStrictEqual([
       ["t review role", "u certain role"],
-      ["ignored Ignored"],
+      ["ignored"],
     ]);
 
     instance.answer(idOf("#t"), null);
@@ -203,5 +205,71 @@ describe("overlay glue", () => {
     ]);
 
     detach();
+  });
+
+  it("ranks improve below certain and hides an improve category turned off", async () => {
+    document.body.innerHTML = `<main><video id="v" autoplay muted></video><video id="m" autoplay muted role="buton"></video></main>`;
+
+    const instance = createPomitka({ rules: [role, videoInline] });
+
+    live.push(instance);
+
+    let detach = attachOverlay(instance);
+
+    await settle(instance);
+
+    expect([
+      shown().toSorted(),
+      chipsOf("v"),
+      chipsOf("m").length,
+    ]).toStrictEqual([
+      ["m certain role,video-inline", "v improve video-inline"],
+      ["media Inline video"],
+      2,
+    ]);
+
+    detach();
+    localStorage.setItem("pomitka:off", "improve-media");
+    detach = attachOverlay(instance);
+    await settle(instance);
+
+    expect([
+      shown().map((line) => line.split(" ")[0]),
+      chipsOf("m").length,
+    ]).toStrictEqual([["m"], 1]);
+
+    detach();
+    localStorage.removeItem("pomitka:off");
+  });
+
+  it("gives every instance its own device-pixel hairline and drops it on detach", async () => {
+    document.body.innerHTML = "<main><button></button></main>";
+
+    const first = createPomitka({ rules: [name] });
+    const second = createPomitka({ id: "second", rules: [name] });
+
+    live.push(first, second);
+
+    const detachFirst = attachOverlay(first);
+    const detachSecond = attachOverlay(second);
+
+    await settle(first);
+
+    const hosts = [...document.querySelectorAll("pomitka-root")];
+    const lines = hosts.map((host) => {
+      const ui = host.shadowRoot?.querySelector(".ui");
+
+      return ui ? getComputedStyle(ui).getPropertyValue("--hairline") : "";
+    });
+    const hairline = `${1 / devicePixelRatio}px`;
+
+    detachFirst();
+
+    expect([
+      lines,
+      document.querySelectorAll("pomitka-root").length,
+    ]).toStrictEqual([[hairline, hairline], 1]);
+
+    detachSecond();
   });
 });

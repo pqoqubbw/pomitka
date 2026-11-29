@@ -1,3 +1,4 @@
+import { luminance, parseColor } from "../core/color";
 import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { microtask } from "../core/native";
@@ -5,17 +6,25 @@ import type { Instance } from "../instance";
 import type { Change, Issue } from "../types";
 import { precedes } from "../watch/store";
 import { shownOf } from "./answered";
-import { CATEGORIES, byTier, categoryOf, chipOf } from "./category";
-import type { Category } from "./category";
+import { TIER_RANK, byTier } from "./category";
+import { CHIP_SLOP_X, CHIP_SLOP_Y } from "./chips/chip";
+import { chipOf } from "./chips/spec";
 import { h, isPage, sealed } from "./dom";
 import { loadFonts } from "./fonts";
+import { GROUPS, groupIdOf } from "./groups";
+import type { GroupId } from "./groups";
+import { createHairline } from "./hairline";
 import { createOverlay } from "./overlay";
-import type { ChipSpec, Shown } from "./overlay";
-import type { Theme } from "./palette";
-import { createPanel } from "./panel";
-import type { View } from "./panel";
+import type { ChipBox, ChipSpec, Shown } from "./overlay";
 import { REPLAY_BLOCK } from "./replay";
-import { cssText } from "./styles";
+import { cssText } from "./sheet";
+import { DEFAULT_CORNER, isCorner } from "./shell/corner";
+import { createShell } from "./shell/shell";
+import type { Corner, View } from "./shell/types";
+import { SLICES } from "./slices";
+import { read, write } from "./store";
+import { watchGamut, wideGamut } from "./tokens";
+import type { Theme } from "./tokens";
 
 const OWN_PREFIX = "pomitka";
 const RAISE_CAP = 20;
@@ -33,6 +42,9 @@ const byPosition = (a: Group, b: Group): number =>
 const HOST_STYLE = sealed(
   "display:block;position:fixed;inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;color-scheme:light dark;"
 );
+
+const SHIELD_STYLE =
+  "position:fixed;display:none;margin:0;padding:0;border:0;background:transparent;pointer-events:auto;cursor:default;";
 
 const isOwnTag = (target: EventTarget | null): boolean =>
   target instanceof Element && tagOf(target).startsWith(OWN_PREFIX);
@@ -56,29 +68,35 @@ const mountHost = (
   return { host, shadow };
 };
 
-type AttachOptions = { closed?: boolean; levelLocked?: boolean };
+type AttachOptions = {
+  closed?: boolean;
+  levelLocked?: boolean;
+};
 
 const THEME_KEY = "pomitka:theme";
 const NOTHING = (): void => undefined;
 const RINGS_KEY = "pomitka:rings";
 const OFF_KEY = "pomitka:off";
+const CORNER_KEY = "pomitka:corner";
+const OLD_IMPROVE = "improve-";
 
-const read = (key: string): string | null => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
+const SOLID = 0.5;
+const MIDDLE = 0.18;
+
+const pageIsDark = (): boolean => {
+  const root = DOC.documentElement(document);
+
+  for (const el of [DOC.body(document), root]) {
+    const fill = parseColor(getComputedStyle(el).backgroundColor);
+
+    if (fill && fill.rgba.a >= SOLID) {
+      return luminance(fill.rgba) < MIDDLE;
+    }
   }
-};
 
-const write = (key: string, value: string): boolean => {
-  try {
-    localStorage.setItem(key, value);
+  const scheme = getComputedStyle(root).colorScheme;
 
-    return true;
-  } catch {
-    return false;
-  }
+  return scheme.includes("dark") && !scheme.includes("light");
 };
 
 const storedTheme = (): Theme => {
@@ -88,32 +106,70 @@ const storedTheme = (): Theme => {
     return value;
   }
 
+  let theme: Theme = "light";
+
   try {
-    return matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light";
+    theme = pageIsDark() ? "light" : "dark";
   } catch {
-    return "light";
+    theme = "light";
   }
+
+  write(THEME_KEY, theme);
+
+  return theme;
 };
 
-const storedOff = (): Set<Category> => {
-  const saved = new Set((read(OFF_KEY) ?? "").split(","));
+const offText = (off: ReadonlySet<GroupId>): string => [...off].join(",");
 
-  return new Set(CATEGORIES.filter((category) => saved.has(category)));
+const storedOff = (): Set<GroupId> => {
+  const raw = read(OFF_KEY) ?? "";
+  const saved = new Set(
+    raw
+      .split(",")
+      .map((id) =>
+        id.startsWith(OLD_IMPROVE) ? id.slice(OLD_IMPROVE.length) : id
+      )
+  );
+  const off = new Set(GROUPS.filter((group) => saved.has(group)));
+
+  if (raw !== "" && offText(off) !== raw) {
+    write(OFF_KEY, offText(off));
+  }
+
+  return off;
 };
 
-const adopt = (shadow: ShadowRoot): void => {
-  const text = cssText();
+const storedCorner = (): Corner => {
+  const value = read(CORNER_KEY);
+
+  return isCorner(value) ? value : DEFAULT_CORNER;
+};
+
+const adopt = (shadow: ShadowRoot): (() => void) => {
+  let apply: (text: string) => void;
 
   try {
     const sheet = new CSSStyleSheet();
 
-    sheet.replaceSync(text);
+    apply = (text) => {
+      sheet.replaceSync(text);
+    };
+
+    apply(cssText(wideGamut()));
     shadow.adoptedStyleSheets = [sheet];
   } catch {
-    shadow.append(h("style", {}, text));
+    const style = h("style", {}, cssText(wideGamut()));
+
+    apply = (text) => {
+      style.textContent = text;
+    };
+
+    shadow.append(style);
   }
+
+  return watchGamut((wide) => {
+    apply(cssText(wide));
+  });
 };
 
 const attachOverlay = (
@@ -125,18 +181,61 @@ const attachOverlay = (
     options.closed === true ? "closed" : "open"
   );
   let remounts: number[] = [];
-  const overlay = createOverlay(shadow);
+  const changed = { run: NOTHING };
+
+  const unwatchGamut = adopt(shadow);
+
+  const hairline = createHairline(shadow, () => {
+    changed.run();
+  });
+  const overlay = createOverlay(
+    shadow,
+    hairline.snap,
+    hairline.track,
+    () => shadow.querySelector(".k-panel")?.getBoundingClientRect() ?? null
+  );
+  const shield = h("div", { "aria-hidden": "true" });
+
+  shield.style.cssText = SHIELD_STYLE;
+  shadow.prepend(shield);
+
+  let shieldBox: ChipBox | null = null;
+
+  const setShield = (box: ChipBox | null): void => {
+    shieldBox = box;
+
+    if (box === null) {
+      shield.style.display = "none";
+
+      return;
+    }
+
+    shield.style.left = `${box.left - CHIP_SLOP_X}px`;
+    shield.style.top = `${box.top - CHIP_SLOP_Y}px`;
+    shield.style.width = `${box.w + CHIP_SLOP_X * 2}px`;
+    shield.style.height = `${box.h + CHIP_SLOP_Y * 2}px`;
+    shield.style.display = "block";
+  };
+
+  const onShield = (x: number, y: number): boolean =>
+    shieldBox !== null &&
+    x >= shieldBox.left - CHIP_SLOP_X &&
+    x <= shieldBox.left + shieldBox.w + CHIP_SLOP_X &&
+    y >= shieldBox.top - CHIP_SLOP_Y &&
+    y <= shieldBox.top + shieldBox.h + CHIP_SLOP_Y;
+
+  const isOwnAt = (event: MouseEvent): boolean =>
+    isOwnTag(event.target) && !onShield(event.clientX, event.clientY);
   let view: View = {
     card: null,
-    hovered: [],
+    corner: storedCorner(),
+    halo: [],
     off: storedOff(),
     picked: null,
     rings: read(RINGS_KEY) !== "off",
     theme: storedTheme(),
   };
   let pointerHover: Element | null = null;
-
-  adopt(shadow);
   let raises: number[] = [];
 
   const members = new Map<Element, Map<string, Issue>>();
@@ -206,8 +305,7 @@ const attachOverlay = (
       if (group) {
         group.issues.push(issue);
 
-        if (issue.tier === "certain" && group.worst.tier !== "certain") {
-          group.tier = "certain";
+        if (TIER_RANK[issue.tier] < TIER_RANK[group.worst.tier]) {
           group.worst = issue;
         }
       } else {
@@ -229,7 +327,7 @@ const attachOverlay = (
       for (const issue of ordered) {
         const rule = instance.ruleOf(issue.rule);
 
-        if (!view.off.has(categoryOf(rule))) {
+        if (!view.off.has(groupIdOf(rule))) {
           chips.push(chipOf(issue, rule));
         }
       }
@@ -238,12 +336,18 @@ const attachOverlay = (
         return null;
       }
 
-      group.tier = chips.some((chip) => chip.tier === "certain")
-        ? "certain"
-        : "review";
+      const open = chips.filter((chip) => !chip.hollow);
+
+      group.tier = "improve";
+
+      for (const chip of open.length === 0 ? chips : open) {
+        if (TIER_RANK[chip.tier] < TIER_RANK[group.tier]) {
+          group.tier = chip.tier;
+        }
+      }
 
       group.active = view.picked === el;
-      group.chips = view.card === el ? [] : chips;
+      group.chips = chips;
     }
 
     return group;
@@ -329,7 +433,7 @@ const attachOverlay = (
       theme: view.theme,
     });
 
-    overlay.setHover(view.hovered, pointerHover);
+    overlay.setHover(view.halo, pointerHover);
   };
 
   const deferred = { detach: NOTHING };
@@ -337,7 +441,7 @@ const attachOverlay = (
 
   shadow.append(panelRoot);
 
-  const panel = createPanel({
+  const controls = {
     boxOf: overlay.boxOf,
     dock: overlay.dock,
     instance,
@@ -345,26 +449,30 @@ const attachOverlay = (
     onHide: () => {
       deferred.detach();
     },
-    onView: (next, previous) => {
-      if (next.theme !== previous.theme) {
-        write(THEME_KEY, next.theme);
+    onView: (now: View, previous: View) => {
+      if (now.theme !== previous.theme) {
+        write(THEME_KEY, now.theme);
       }
 
-      if (next.rings !== previous.rings) {
-        write(RINGS_KEY, next.rings ? "on" : "off");
+      if (now.rings !== previous.rings) {
+        write(RINGS_KEY, now.rings ? "on" : "off");
       }
 
-      view = next;
+      if (now.corner !== previous.corner) {
+        write(CORNER_KEY, now.corner);
+      }
+
+      view = now;
       looks();
 
-      if (next.off !== previous.off) {
-        write(OFF_KEY, [...next.off].join(","));
+      if (now.off !== previous.off) {
+        write(OFF_KEY, offText(now.off));
         rebuild();
 
         return;
       }
 
-      const marked = [previous.picked, previous.card, next.picked, next.card];
+      const marked = [previous.picked, previous.card, now.picked, now.card];
       let moved = false;
 
       for (const el of marked) {
@@ -379,38 +487,51 @@ const attachOverlay = (
       }
     },
     root: panelRoot,
+    snap: hairline.snap,
     view,
-  });
+  };
+  const shell = createShell({ ...controls, slices: SLICES });
 
   const onPick = (event: MouseEvent): void => {
-    if (!event.isTrusted || isOwnTag(event.target)) {
+    if (!event.isTrusted || isOwnAt(event)) {
       return;
     }
 
     const chip = view.rings
-      ? overlay.chipAt(event.clientX, event.clientY)
+      ? overlay.chipBox(event.clientX, event.clientY)
       : null;
     const el =
-      chip ??
+      chip?.el ??
       (event.altKey ? overlay.pick(event.clientX, event.clientY) : null);
 
     if (!el) {
-      panel.closeCard();
+      shell.closeCard();
 
       return;
     }
 
     event.preventDefault();
     event.stopPropagation();
-    panel.openCard(el);
+    const key = chip?.key ?? null;
+
+    shell.openCard(
+      el,
+      key === null ? { from: "canvas" } : { from: "canvas", key }
+    );
+  };
+
+  const onScroll = (): void => {
+    if (shieldBox !== null) {
+      setShield(null);
+    }
   };
 
   const onPress = (event: MouseEvent): void => {
     if (
       event.isTrusted &&
-      !isOwnTag(event.target) &&
+      !isOwnAt(event) &&
       view.rings &&
-      overlay.chipAt(event.clientX, event.clientY)
+      overlay.chipBox(event.clientX, event.clientY)
     ) {
       event.preventDefault();
       event.stopPropagation();
@@ -427,7 +548,7 @@ const attachOverlay = (
 
     hoverAt = {
       alt: event.altKey,
-      own: isOwnTag(event.target),
+      own: isOwnAt(event),
       x: event.clientX,
       y: event.clientY,
     };
@@ -439,11 +560,17 @@ const attachOverlay = (
     hoverFrame = requestAnimationFrame(() => {
       hoverFrame = 0;
 
-      const next =
+      const chip =
         view.rings && !hoverAt.own
-          ? (overlay.chipAt(hoverAt.x, hoverAt.y) ??
-            (hoverAt.alt ? overlay.pick(hoverAt.x, hoverAt.y) : null))
+          ? overlay.chipBox(hoverAt.x, hoverAt.y)
           : null;
+      const next =
+        chip?.el ??
+        (view.rings && !hoverAt.own && hoverAt.alt
+          ? overlay.pick(hoverAt.x, hoverAt.y)
+          : null);
+
+      setShield(chip);
 
       if (next !== pointerHover) {
         pointerHover = next;
@@ -500,32 +627,50 @@ const attachOverlay = (
     unsubscribe?.();
     unsubscribe = null;
     overlay.destroy();
-    panel.destroy();
+    shell.destroy();
     cancelAnimationFrame(hoverFrame);
     DOC.removeEventListener(document, "pointermove", onMove, true);
+    DOC.removeEventListener(document, "scroll", onScroll, true);
+    DOC.removeEventListener(document, "wheel", onScroll, true);
     DOC.removeEventListener(document, "pointerdown", onPress, true);
     DOC.removeEventListener(document, "mousedown", onPress, true);
     DOC.removeEventListener(document, "toggle", raise, true);
     DOC.removeEventListener(document, "fullscreenchange", onFullscreen);
     DOC.removeEventListener(document, "click", onPick, true);
+    hairline.destroy();
+    unwatchGamut();
     host.remove();
   };
 
   deferred.detach = detach;
 
+  changed.run = () => {
+    overlay.refresh();
+    shell.reflow();
+  };
+
   unsubscribe = instance.subscribe((event) => {
     if (event.type === "change") {
-      absorb(event.change);
+      const { change } = event;
 
-      if (event.change.trigger === "answer") {
+      absorb(change);
+
+      if (
+        change.added.length + change.changed.length + change.resolved.length >
+        0
+      ) {
+        shell.invalidate();
+      }
+
+      if (change.trigger === "answer") {
         onPass();
-        panel.render();
+        shell.render();
       }
     } else if (event.type === "pass") {
       onPass();
-      panel.render();
+      shell.render();
     } else if (event.type === "level" || event.type === "checking") {
-      panel.render();
+      shell.render();
     } else if (event.type === "destroy") {
       detach();
     }
@@ -543,6 +688,16 @@ const attachOverlay = (
     passive: true,
   });
 
+  DOC.addEventListener(document, "scroll", onScroll, {
+    capture: true,
+    passive: true,
+  });
+
+  DOC.addEventListener(document, "wheel", onScroll, {
+    capture: true,
+    passive: true,
+  });
+
   looks();
 
   void (async () => {
@@ -550,7 +705,7 @@ const attachOverlay = (
 
     if (host.isConnected) {
       overlay.refresh();
-      panel.render();
+      shell.refit();
     }
   })();
 

@@ -2,7 +2,9 @@ import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
 import { wholeSeconds } from "../core/number";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -89,7 +91,7 @@ const reviewOf = (el: Element): Finding | null => {
     return {
       ...base,
       data: { kind: `loop ${loop}` },
-      reason: `it stops after ${loop} loops, check that this takes under ${MOVING_S} s`,
+      reason: `it stops after ${loop} loops, which may take under ${MOVING_S} s`,
     };
   }
 
@@ -214,7 +216,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
 const headline = (issue: Issue): string =>
   issue.tier === "certain"
-    ? "text keeps scrolling with no way to stop it"
+    ? "scrolls with no way to stop it"
     : `scrolling text may move longer than ${MOVING_S} s`;
 
 const value = (issue: Issue): string =>
@@ -237,11 +239,49 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const LOOP = /^loop (?<count>\d+)$/u;
+
+const MARQUEE_NOTE = `time it, fine if under ${MOVING_S} s`;
+
+const REVIEW_LINES: Record<string, readonly [string, string]> = {
+  controls: ["A control on the page may pause it", "check that it pauses it"],
+  handlers: ["A handler on it may pause it", "check that it pauses it"],
+  hidden: ["Hidden, but this browser shows it", "fine if it never shows"],
+  slide: ["Slides in once and stops", MARQUEE_NOTE],
+};
+
+const card = (issue: Issue): CardCopy => {
+  if (issue.tier === "certain") {
+    return {
+      line: "Replaced with static text",
+      sheet: [
+        code("-", "<marquee>…</marquee>"),
+        code("+", "<p>…</p>"),
+        note("or add a visible pause button"),
+      ],
+    };
+  }
+
+  const kind = String(issue.data?.kind);
+  const count = LOOP.exec(kind)?.groups?.count;
+  const [line, hint] =
+    count === undefined
+      ? (REVIEW_LINES[kind] ?? ["It may stop on its own", MARQUEE_NOTE])
+      : [
+          `Stops after ${count} ${count === "1" ? "loop" : "loops"}`,
+          MARQUEE_NOTE,
+        ];
+
+  return { line, sheet: [note(hint)] };
+};
+
 const marquee: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Moving text?",
     family: "motion",
     help: `moving text that runs longer than ${MOVING_S} s needs a way to pause, stop or hide it. it distracts and is hard to read.`,
     id: RULE_ID,

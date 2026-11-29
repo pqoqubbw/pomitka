@@ -11,10 +11,20 @@ type StyleVisitor = {
   other?: (rule: CSSRule) => boolean;
 };
 
+const LOCKED = new WeakSet<CSSStyleSheet>();
+
 const sheetRules = (sheet: CSSStyleSheet): CSSRuleList | null => {
+  if (LOCKED.has(sheet)) {
+    return null;
+  }
+
   try {
     return sheet.cssRules;
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "SecurityError") {
+      LOCKED.add(sheet);
+    }
+
     return null;
   }
 };
@@ -41,8 +51,15 @@ const walkStyleRules = (
   visitor: StyleVisitor,
   parent: string | null = null
 ): boolean => {
-  for (const rule of rules) {
+  const count = rules.length;
+
+  for (let index = 0; index < count; index += 1) {
+    const rule = rules.item(index);
     let goOn = true;
+
+    if (!rule) {
+      continue;
+    }
 
     if (rule instanceof CSSImportRule) {
       const inner = rule.styleSheet ? sheetRules(rule.styleSheet) : null;
@@ -101,7 +118,7 @@ const memoSheet = <T>(
   return value;
 };
 
-export type { GroupStep, Grouping, SheetMemo, StyleVisitor };
+export type { SheetMemo, StyleVisitor };
 export {
   hasStyle,
   isGrouping,

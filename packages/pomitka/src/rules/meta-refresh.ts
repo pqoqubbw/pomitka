@@ -1,6 +1,8 @@
 import { DOC } from "../core/doc";
 import { attrOf, closestOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -10,7 +12,7 @@ import type {
   RuleContext,
 } from "../types";
 
-type Refresh = { delay: number; url: string };
+type Refresh = { content: string; delay: number; url: string };
 
 const RULE_ID = "meta-refresh";
 
@@ -70,7 +72,11 @@ const parse = (content: string, base: string): Refresh | null => {
 
   return url === null
     ? null
-    : { delay: digits === "" ? 0 : Math.trunc(Number(digits)), url };
+    : {
+        content: content.trim(),
+        delay: digits === "" ? 0 : Math.trunc(Number(digits)),
+        url,
+      };
 };
 
 const firstRefresh = (doc: Document): Refresh | null => {
@@ -109,6 +115,7 @@ const check = (_el: Element, ctx: RuleContext): Finding[] => {
   return CHECKS.filter((item) => (item.aaOnly ? inAa : aaa)).map((item) => ({
     data: {
       attribute: item.wcag,
+      content: refresh.content,
       delay: refresh.delay,
       kind: refresh.url === "" ? "reload" : "redirect",
     },
@@ -121,10 +128,33 @@ const check = (_el: Element, ctx: RuleContext): Finding[] => {
 
 const isRedirect = (issue: Issue): boolean => issue.data?.kind === "redirect";
 
+const DELAY = /^[\d.]*/u;
+
 const headline = (issue: Issue): string =>
   isRedirect(issue)
-    ? `page redirects after ${issue.data?.delay} s without asking`
-    : `page reloads every ${issue.data?.delay} s without asking`;
+    ? `redirects after ${issue.data?.delay} s without asking`
+    : `reloads every ${issue.data?.delay} s without asking`;
+
+const card = (issue: Issue): CardCopy => {
+  const content = String(issue.data?.content ?? "");
+
+  return isRedirect(issue)
+    ? {
+        line: "Redirected at once instead",
+        sheet: [
+          code("-", `content="${content}"`),
+          code("+", `content="${content.replace(DELAY, "0")}"`),
+          note("or redirect on the server"),
+        ],
+      }
+    : {
+        line: "Removed the timer",
+        sheet: [
+          code("", '<meta http-equiv="refresh">'),
+          note("let people reload themselves"),
+        ],
+      };
+};
 
 const value = (issue: Issue): string => `refresh ${issue.data?.delay} s`;
 
@@ -148,6 +178,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const metaRefresh: Rule = {
+  card,
   check,
   evidence,
   fix,

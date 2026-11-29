@@ -1,7 +1,8 @@
 import { declaredRole } from "../core/aria";
 import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "alt-text";
 
@@ -118,25 +119,31 @@ const check = (el: Element): Finding | null => {
     ? { data: { alt, problem: "file-name" }, rule: RULE_ID, tier: "certain" }
     : {
         data: { alt, problem: "file-name" },
-        reason: "a file name can happen to describe the image, check it",
+        reason: "the file name might describe the image",
         rule: RULE_ID,
         tier: "review",
       };
 };
 
 const HEADLINES: Record<string, string> = {
-  "alt-hidden": "image has alt text but a role that hides it",
-  "decorative-named":
-    'image is marked decorative with alt="" but also has a label',
-  "decorative-title": 'image is marked decorative with alt="" but has a title',
+  "alt-hidden": "role hides the alt text",
+  "decorative-named": "marked decorative but also has a label",
+  "decorative-title": "marked decorative but also has a title",
   "file-name": "alt text is a file name",
 };
 
 const headline = (issue: Issue): string =>
   HEADLINES[String(issue.data?.problem)] ?? "image alt text is wrong";
 
+const VALUES: Record<string, string> = {
+  "alt-hidden": "hidden by role",
+  "decorative-named": 'label on alt=""',
+  "decorative-title": 'title on alt=""',
+  "file-name": "file name",
+};
+
 const value = (issue: Issue): string =>
-  issue.data?.problem === "file-name" ? String(issue.data.alt) : "alt";
+  VALUES[String(issue.data?.problem)] ?? "alt";
 
 const fix = (issue: Issue): Fix => {
   const problem = String(issue.data?.problem);
@@ -164,12 +171,64 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const labelOf = (el: Element): string => {
+  const label = attrOf(el, "aria-label")?.trim() ?? "";
+
+  return label === ""
+    ? `aria-labelledby="${attrOf(el, "aria-labelledby")?.trim() ?? ""}"`
+    : `aria-label="${label}"`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const problem = String(issue.data?.problem);
+
+  if (problem === "alt-hidden") {
+    return {
+      line: "The role keeps it from being read",
+      sheet: [
+        code("", `role="${attrOf(issue.el, "role")?.trim() ?? ""}"`),
+        note(`or alt="" if it's decoration`),
+      ],
+    };
+  }
+
+  if (problem === "decorative-named") {
+    return {
+      line: "One hides it, the other names it",
+      sheet: [
+        code("", labelOf(issue.el)),
+        note("or describe the image in alt"),
+      ],
+    };
+  }
+
+  if (problem === "decorative-title") {
+    return {
+      line: "It still gives the image a name",
+      sheet: [
+        note("drop title if it's decoration"),
+        note("or describe it in alt instead"),
+      ],
+    };
+  }
+
+  return {
+    line:
+      issue.tier === "certain"
+        ? "Replaced with what it shows"
+        : "The file name might describe it",
+    sheet: [code("+", 'alt="…"'), note('or alt="" if decorative')],
+  };
+};
+
 const altText: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Alt text?",
     family: "names",
     gate: { tags: ["img"] },
     help: "a file name or a contradicting role tells screen reader users nothing about the image.",
@@ -180,7 +239,7 @@ const altText: Rule = {
     shadow: true,
     source: "WCAG 2.2",
     tier: "certain",
-    title: "image alt text is a file name or contradicts its role",
+    title: "alt text is a file name or contradicts its role",
     wcag: "1.1.1",
   },
   scope: "element",

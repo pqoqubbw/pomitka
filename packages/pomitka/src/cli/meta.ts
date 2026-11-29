@@ -29,7 +29,7 @@ const LEVELS = ["aa", "aaa"] as const;
 
 const WCAG_VERSIONS = ["2.2", "2.1"] as const;
 
-const SCHEMES = ["light", "dark"] as const;
+const SCHEMES = ["light", "dark", "both"] as const;
 
 const FORMATS = ["text", "json", "github"] as const;
 
@@ -53,13 +53,13 @@ const FLAGS: readonly Flag[] = [
     name: "--format",
     value: "name",
   },
-  { help: "also list the issues to review", name: "--all" },
+  { help: "also list the issues to review and to improve", name: "--all" },
   { help: "lines per url, 0 for all (default 0)", name: "--limit", value: "n" },
   {
     choices: SCHEMES,
-    help: "colour scheme to check (default light)",
+    help: "colour scheme: light, dark or both (default light)",
     name: "--scheme",
-    value: "light|dark",
+    value: "light|dark|both",
   },
   { help: "compare with this report file", name: "--against", value: "file" },
   {
@@ -109,13 +109,15 @@ const COMMANDS: readonly Command[] = [
       "certain issue as: rule  headline  element-or-component  selector.",
       "urls come from the arguments, else from pomitka.config.json (base and",
       "routes). a path like /pricing joins the configured base. the report",
-      "is written to .pomitka/last.json.",
+      "is written to .pomitka/last.json. --all adds what to review and what",
+      "to improve; improve findings never change the exit code.",
     ],
     args: "[url...]",
     examples: [
       "pomitka check http://localhost:3000",
       "pomitka check /pricing --level aaa",
       "pomitka check --json --limit 20",
+      "pomitka check --all --scheme both",
     ],
     flags: [
       "--level",

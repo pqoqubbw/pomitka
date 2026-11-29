@@ -13,9 +13,13 @@ describe("cli rules", () => {
     );
   });
 
-  it("keeps the cli coverage table in step with the cli rules", () => {
+  it("keeps the cli coverage table in step with the wcag cli rules", () => {
     expect(CLI_META).toStrictEqual(
-      CLI_RULES.map((rule) => [rule.meta.id, rule.meta.wcag, rule.meta.level])
+      CLI_RULES.filter((rule) => rule.meta.tier !== "improve").map((rule) => [
+        rule.meta.id,
+        rule.meta.wcag,
+        rule.meta.level,
+      ])
     );
   });
 

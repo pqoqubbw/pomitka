@@ -1,6 +1,8 @@
 import { describe, isInert, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -129,19 +131,73 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   return {
     data: { constraint, message, where: describe(el) },
     reason:
-      "the field expects a known format, but the error only says it is wrong, not what to enter",
+      "the field expects a known format, but the error doesn't say what it is",
     rule: RULE_ID,
     tier: "review",
   };
 };
 
-const headline = (issue: Issue): string =>
-  `error “${String(issue.data?.message)}” does not say what to enter`;
+const PATTERN = "a set format";
+
+const KINDS: Record<string, string> = {
+  date: "a date",
+  "datetime-local": "a date and time",
+  email: "an email",
+  month: "a month",
+  number: "a number",
+  tel: "a phone number",
+  time: "a time",
+  url: "a web address",
+  week: "a week",
+};
+
+const LIMITS_SAID: Record<string, (value: string) => string> = {
+  max: (value) => `a value up to ${value}`,
+  maxlength: (value) => `at most ${value} characters`,
+  min: (value) => `a value from ${value}`,
+  minlength: (value) => `at least ${value} characters`,
+  pattern: () => PATTERN,
+  step: (value) => `a multiple of ${value}`,
+};
+
+const CONSTRAINT = /^(?<name>[\w-]+)="(?<value>.*)"$/su;
+
+const MESSAGE_MAX = 30;
+
+const expectedOf = (issue: Issue): string => {
+  const { name = "", value = "" } =
+    CONSTRAINT.exec(String(issue.data?.constraint))?.groups ?? {};
+
+  return name === "type"
+    ? (KINDS[value] ?? `a ${value}`)
+    : (LIMITS_SAID[name]?.(value) ?? PATTERN);
+};
+
+const clip = (text: string): string =>
+  text.length > MESSAGE_MAX ? `${text.slice(0, MESSAGE_MAX - 1)}…` : text;
+
+const headline = (): string => "error doesn't say what to enter";
+
+const card = (issue: Issue): CardCopy => {
+  const expected = expectedOf(issue);
+  const name = CONSTRAINT.exec(String(issue.data?.constraint))?.groups?.name;
+  const said = expected === PATTERN ? "Name the format" : `Enter ${expected}`;
+  const example = expected === PATTERN || name === "type";
+
+  return {
+    line: `Field expects ${expected}`,
+    sheet: [
+      code("-", clip(String(issue.data?.message))),
+      code("+", example ? `${said}, for example …` : said),
+      note("fine if a hint nearby shows it"),
+    ],
+  };
+};
 
 const value = (issue: Issue): string => `“${String(issue.data?.message)}”`;
 
 const fix = (): Fix => ({
-  code: '<p id="date-error">enter the date as dd/mm/yyyy, for example 21/11/2026</p>',
+  code: '<p id="date-error">Enter the date as dd/mm/yyyy, for example 21/11/2026</p>',
   text: "say what the field expects, with an example when the format is not obvious",
 });
 
@@ -155,11 +211,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const errorSuggestion: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Suggestion?",
     family: "forms",
     gate: { attrs: ["aria-invalid", "aria-describedby", "aria-errormessage"] },
     help: "when the page knows what a field expects, the error should say it, so people can fix the entry instead of guessing.",
@@ -169,7 +227,7 @@ const errorSuggestion: Rule = {
     local: true,
     source: "WCAG 2.2",
     tier: "review",
-    title: "error message gives no suggestion",
+    title: "error message doesn't suggest a fix",
     wcag: "3.3.3",
   },
   scope: "element",

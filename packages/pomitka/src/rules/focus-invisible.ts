@@ -3,9 +3,18 @@ import { describe, styleOf } from "../core/dom";
 import { closestOf, matchesOf, parentOf } from "../core/el";
 import { FOCUS_GUARDS } from "../core/focus-guards";
 import { leadingNumber } from "../core/number";
+import { code, note } from "../core/sheet";
 import { deepActive } from "../live/action";
 import { countInput, onKeyboardFocus, settle } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+  SheetRow,
+} from "../types";
 
 type Why = "transparent" | "empty" | "clipped" | "offscreen";
 
@@ -54,7 +63,7 @@ const isZeroClip = (style: CSSStyleDeclaration): boolean => {
   return right - left <= TINY || bottom - top <= TINY;
 };
 
-const isClipped = (el: Element): boolean => {
+const upFrom = function* upFrom(el: Element): Generator<Element> {
   const body = DOC.body(document);
 
   for (
@@ -62,12 +71,82 @@ const isClipped = (el: Element): boolean => {
     node && node !== body;
     node = parentOf(node)
   ) {
+    yield node;
+  }
+};
+
+const clipperOf = (el: Element): Element | null => {
+  for (const node of upFrom(el)) {
     if (isZeroClip(styleOf(node))) {
-      return true;
+      return node;
     }
   }
 
-  return false;
+  return null;
+};
+
+const isClipped = (el: Element): boolean => clipperOf(el) !== null;
+
+const selectorOf = (el: Element): string => {
+  const [first] = el.classList;
+
+  return first === undefined ? el.localName : `.${CSS.escape(first)}`;
+};
+
+const hiddenCss = (el: Element): string => {
+  for (const node of upFrom(el)) {
+    const style = styleOf(node);
+
+    if (style.opacity === "0") {
+      return "opacity: 0;";
+    }
+
+    if (style.visibility === "hidden") {
+      return "visibility: hidden;";
+    }
+  }
+
+  return "";
+};
+
+const offscreenCss = (el: Element): string => {
+  for (const node of upFrom(el)) {
+    const style = styleOf(node);
+    const positioned = POSITIONED.has(style.position);
+
+    for (const [name, moved] of [
+      ["left", positioned],
+      ["top", positioned],
+      ["margin-left", true],
+      ["margin-top", true],
+      ["text-indent", true],
+    ] as const) {
+      const css = style.getPropertyValue(name);
+
+      if (moved && leadingNumber(css) < 0) {
+        return `${name}: ${css};`;
+      }
+    }
+  }
+
+  return "";
+};
+
+const CSS_OF: Partial<Record<Why, (el: Element) => string>> = {
+  offscreen: offscreenCss,
+  transparent: hiddenCss,
+};
+
+const cssOf = (el: Element, why: Why): Record<string, string> => {
+  if (why === "clipped") {
+    const clipper = clipperOf(el);
+
+    return { selector: selectorOf(clipper ?? el) };
+  }
+
+  const css = (CSS_OF[why] ?? ((): string => ""))(el);
+
+  return css === "" ? {} : { css };
 };
 
 const boxOf = (el: Element): DOMRect | null => {
@@ -166,8 +245,8 @@ const watch = (ctx: LiveContext): (() => void) => {
       why === null
         ? null
         : {
-            data: { element: describe(el), why },
-            reason: "check whether something else shows where focus is",
+            data: { element: describe(el), why, ...cssOf(el, why) },
+            reason: "something else on the page may show where focus is",
             rule: RULE_ID,
             tier: "review",
           }
@@ -193,13 +272,47 @@ const whyOf = (issue: Issue): Why => {
 };
 
 const headline = (issue: Issue): string =>
-  `${issue.data?.element} takes keyboard focus but ${WHAT[whyOf(issue)]}`;
+  `takes focus but ${WHAT[whyOf(issue)]}`;
+
+const SKIP: SheetRow = note("or tabIndex={-1} to skip it");
+
+const SHOW: Record<Exclude<Why, "clipped">, string> = {
+  empty: "give it a size while focused",
+  offscreen: "show it on screen while focused",
+  transparent: "show it while focused",
+};
+
+const sheetOf = (issue: Issue): SheetRow[] => {
+  const why = whyOf(issue);
+
+  if (why === "clipped") {
+    return [
+      code(
+        "+",
+        `${String(issue.data?.selector ?? ".sr-only")}:focus-visible {`
+      ),
+      code("+", "  position: static; clip: auto;"),
+      code("+", "  width: auto; height: auto;"),
+      code("+", "}"),
+      SKIP,
+    ];
+  }
+
+  const css = String(issue.data?.css ?? "");
+
+  return [...(css === "" ? [] : [code("", css)]), note(SHOW[why]), SKIP];
+};
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Fine if something else shows focus",
+  sheet: sheetOf(issue),
+});
 
 const value = (): string => "focus unseen";
 
 const fix = (): Fix => ({
   code: ".sr-only:focus-visible { position: static; width: auto; height: auto; clip: auto; }",
-  text: "show the element while it has focus, as skip links do, or take it out of the tab order with tabindex=-1 if nobody should reach it",
+  text: 'show the element while it has focus, as skip links do, or take it out of the tab order with tabindex="-1"',
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -211,10 +324,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const focusInvisible: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Invisible?",
     family: "focus",
     help: "tab landed on an element nobody can see, so sighted keyboard users lose track of where they are.",
     id: RULE_ID,

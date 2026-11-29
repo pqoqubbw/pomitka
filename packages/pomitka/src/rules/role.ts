@@ -1,12 +1,21 @@
-import { ROLES, isValidRole, roleTokens } from "../core/aria";
+import { ROLES, implicitRole, isValidRole, roleTokens } from "../core/aria";
 import { closest } from "../core/closest";
 import { describe, isAriaHidden, isInert } from "../core/dom";
 import { attrOf } from "../core/el";
-import type { Evidence, Finding, Issue, Fix, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Issue, Fix, Rule } from "../types";
 
 const RULE_ID = "role";
 
 const WHITESPACE = /\s+/u;
+
+const SHORT_MAX = 20;
+
+const SHORT_HEAD = 8;
+
+const SHORT_TAIL = 7;
+
+const VOWEL = /^[aeiou]/u;
 
 const KNOWN_EXTRA = new Set(["text", "image"]);
 
@@ -14,7 +23,7 @@ const KNOWN_EXTRA_REASON =
   "not in wai-aria 1.2, but some screen readers and newer drafts know it";
 
 const HIDDEN_REASON =
-  "it is hidden from assistive tech now, so the role only matters once it is shown";
+  "it's hidden from screen readers now, so the role matters only once it shows";
 
 const check = (el: Element): Finding | null => {
   const raw = attrOf(el, "role")?.trim() ?? "";
@@ -49,8 +58,66 @@ const check = (el: Element): Finding | null => {
     : { data: { value: raw }, rule: RULE_ID, tier: "certain" };
 };
 
+const value = (): string => "invalid role";
+
+const shortOf = (text: string): string =>
+  text.length > SHORT_MAX
+    ? `${text.slice(0, SHORT_HEAD)}…${text.slice(-SHORT_TAIL)}`
+    : text;
+
 const headline = (issue: Issue): string =>
-  `role="${issue.data?.value}" is not a valid role`;
+  `unknown role "${shortOf(String(issue.data?.value))}"`;
+
+const readAs = (issue: Issue): string => {
+  if (issue.reason === HIDDEN_REASON) {
+    return "Hidden now, matters once it shows";
+  }
+
+  if (issue.reason === KNOWN_EXTRA_REASON) {
+    return "Newer drafts know it, ARIA 1.2 doesn't";
+  }
+
+  const native = implicitRole(issue.el);
+
+  return native === "" || native === "generic"
+    ? "Read as plain text for now"
+    : `Read as ${VOWEL.test(native) ? "an" : "a"} ${native} for now`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const raw = String(issue.data?.value);
+  const tokens = raw.toLowerCase().split(WHITESPACE);
+  const guesses = tokens.flatMap((token) => {
+    const guess = closest(token, ROLES);
+
+    return guess === null ? [] : [{ guess, token }];
+  });
+  const [first] = guesses;
+
+  if (tokens.length > 1) {
+    return {
+      line: "No word in it is an ARIA role",
+      sheet: [
+        code("", raw),
+        note(
+          first === undefined
+            ? "or use the native element"
+            : `${first.token} may be ${first.guess} misspelled`
+        ),
+      ],
+    };
+  }
+
+  return {
+    line: readAs(issue),
+    sheet: [
+      code("-", `role="${raw}"`),
+      first === undefined
+        ? note("or use the native element")
+        : code("+", `role="${first.guess}"`),
+    ],
+  };
+};
 
 const fix = (issue: Issue): Fix => {
   const [first = ""] = String(issue.data?.value)
@@ -71,11 +138,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const role: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Role?",
     family: "aria",
     gate: { attrs: ["role"] },
     help: "use a role from the aria spec, or remove it and use the native element.",
@@ -91,6 +160,7 @@ const role: Rule = {
     wcag: "4.1.2",
   },
   scope: "element",
+  value,
 };
 
 export { role };

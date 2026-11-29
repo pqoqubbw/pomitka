@@ -1,6 +1,15 @@
 import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note, replaced } from "../core/sheet";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  SheetRow,
+} from "../types";
 
 type Kind =
   | "modifier"
@@ -236,23 +245,122 @@ const check = (el: Element): Finding | null => {
     : null;
 };
 
-const HEADLINES: Record<string, string> = {
-  alias: "shortcut uses a modifier name browsers don't define",
-  case: "shortcut key name has the wrong case",
-  empty: "shortcut has an empty key",
-  keys: "shortcut has more than one non-modifier key",
-  "modifier-only": "shortcut has no non-modifier key",
-  order: "shortcut lists a modifier after the key",
-  shifted: "shortcut names a shifted character",
+const COUNTS = ["no", "one", "two", "three", "four", "five"];
+
+const ALIAS_NAMES: Record<string, string> = {
+  cmd: "Meta",
+  command: "Meta",
+  ctl: "Control",
+  ctrl: "Control",
+  opt: "Alt",
+  option: "Alt",
+  win: "Meta",
+  windows: "Meta",
+};
+
+const tokensIn = (issue: Issue): string[] =>
+  String(issue.data?.shortcut ?? "").split("+");
+
+const keysIn = (tokens: readonly string[]): string[] =>
+  tokens.filter((token) => !isModifier(kindOf(token)));
+
+const HEADLINES: Record<string, (issue: Issue) => string> = {
+  alias: () => "shortcut uses an unknown modifier",
+  case: () => "shortcut key name has the wrong case",
+  empty: () => "shortcut has an empty key",
+  keys: (issue) => {
+    const count = keysIn(tokensIn(issue)).length;
+
+    return `shortcut has ${COUNTS[count] ?? count} non-modifier keys`;
+  },
+  "modifier-only": () => "shortcut has only modifier keys",
+  order: () => "shortcut lists a modifier after the key",
+  shifted: () => "shortcut names a shifted character",
 };
 
 const headline = (issue: Issue): string =>
-  HEADLINES[String(issue.data?.problem)] ?? "aria-keyshortcuts is malformed";
+  HEADLINES[String(issue.data?.problem)]?.(issue) ??
+  "aria-keyshortcuts is malformed";
 
-const value = (issue: Issue): string => String(issue.data?.shortcut);
+const canonical = (token: string): string => {
+  const lower = token.toLowerCase();
+  const kind = kindOf(token);
+
+  if (kind === "alias") {
+    return ALIAS_NAMES[lower] ?? token;
+  }
+
+  if (kind === "loose-modifier") {
+    return [...MODIFIERS].find((name) => name.toLowerCase() === lower) ?? token;
+  }
+
+  if (kind === "loose-key") {
+    return LOOSE_KEYS.get(lower) ?? token.toUpperCase();
+  }
+
+  return token;
+};
+
+const corrected = (problem: string, shortcut: string): string => {
+  const tokens = shortcut.split("+");
+  const modifiers = tokens.filter((token) => isModifier(kindOf(token)));
+
+  if (problem === "empty") {
+    return shortcut.endsWith("++")
+      ? `${shortcut.slice(0, -1)}Plus`
+      : `${tokens.filter((token) => token !== "").join("+")}+…`;
+  }
+
+  if (problem === "keys" || problem === "modifier-only") {
+    return [...modifiers, "…"].join("+");
+  }
+
+  if (problem === "order") {
+    return [...modifiers, ...keysIn(tokens)].join("+");
+  }
+
+  return tokens.map(canonical).join("+");
+};
+
+const CARDS: Record<string, { line: string; note?: string }> = {
+  alias: { line: "Screen readers say it as written" },
+  case: {
+    line: "Key names are case-sensitive",
+    note: "fine if readers say it right",
+  },
+  empty: { line: "Write the plus key as a word" },
+  keys: {
+    line: "Each shortcut takes a single key",
+    note: "a space separates shortcuts",
+  },
+  "modifier-only": { line: "The key goes last, after these" },
+  order: { line: "Read out in the order written" },
+  shifted: {
+    line: "Most layouts already shift for it",
+    note: "fine if your layout types it",
+  },
+};
+
+const card = (issue: Issue): CardCopy => {
+  const problem = String(issue.data?.problem);
+  const shortcut = String(issue.data?.shortcut ?? "");
+  const copy = CARDS[problem] ?? { line: "Screen readers say it as written" };
+  const sheet: SheetRow[] =
+    problem === "shifted"
+      ? [code("", shortcut)]
+      : replaced(shortcut, corrected(problem, shortcut));
+
+  if (copy.note !== undefined) {
+    sheet.push(note(copy.note));
+  }
+
+  return { line: copy.line, sheet };
+};
+
+const value = (): string => "invalid shortcut";
 
 const fix = (): Fix => ({
-  text: 'write modifiers first with their exact key names (Control, Alt, Shift, Meta), then one key, like "Control+Shift+K"; use "Plus" for +',
+  text: 'write modifiers first by their exact names, Control, Alt, Shift or Meta, then one key, like "Control+Shift+K", and write + as "Plus"',
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -264,11 +372,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const ariaKeyshortcuts: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Shortcut?",
     family: "aria",
     gate: { attrs: ["aria-keyshortcuts"] },
     help: "screen readers announce aria-keyshortcuts as written, so each shortcut needs exact modifier names first and exactly one key last.",
@@ -280,7 +390,7 @@ const ariaKeyshortcuts: Rule = {
     shadow: true,
     source: "WAI-ARIA 1.2",
     tier: "certain",
-    title: "keyboard shortcut is written wrong",
+    title: "aria-keyshortcuts value is invalid",
     wcag: "4.1.2",
   },
   scope: "element",

@@ -1,5 +1,6 @@
-import { FOCUSABLE, describe, isFocusable, styleOf } from "../core/dom";
+import { FOCUSABLE, describe, isFocusable, pointerOrigin } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import {
@@ -9,7 +10,14 @@ import {
   popupOpen,
   roleOf,
 } from "../live/effect";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Pending = { control: Element; role: string };
 
@@ -33,20 +41,6 @@ const reachable = (target: Element): boolean => {
   }
 
   return false;
-};
-
-const pointerOrigin = (target: Element): Element | null => {
-  let origin: Element | null = null;
-
-  for (let node: Element | null = target; node; node = parentOf(node)) {
-    if (styleOf(node).cursor !== "pointer") {
-      break;
-    }
-
-    origin = node;
-  }
-
-  return origin;
 };
 
 const controlOf = (target: Element | null): Pending | null => {
@@ -159,8 +153,27 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.element} works with a click but the keyboard cannot reach it`;
+const headline = (): string => "click works, keyboard can't reach it";
+
+const card = (issue: Issue): CardCopy => {
+  const tag = issue.el.localName;
+  const role = attrOf(issue.el, "role")?.trim() ?? "";
+  const open = role === "" ? tag : `${tag} role="${role}"`;
+
+  return {
+    line: "Not focusable, so Tab skips it",
+    sheet: [
+      code("-", `<${open}>…</${tag}>`),
+      code(
+        "+",
+        issue.data?.role === "link"
+          ? '<a href="…">…</a>'
+          : '<button type="button">…</button>'
+      ),
+      note("or tabIndex={0} with key events"),
+    ],
+  };
+};
 
 const value = (): string => "not focusable";
 
@@ -183,10 +196,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const unfocusableControl: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Keyboard?",
     family: "focus",
     help: "a mouse click on this element did something, but it is not focusable, so Tab never lands on it. people who use a keyboard or a switch cannot run it.",
     id: RULE_ID,
@@ -195,7 +210,7 @@ const unfocusableControl: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "clickable element out of keyboard reach",
+    title: "clickable element can't be reached by keyboard",
     wcag: "2.1.1",
   },
   scope: "live",

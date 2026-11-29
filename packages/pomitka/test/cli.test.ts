@@ -27,6 +27,7 @@ import {
 } from "../src/cli/config";
 import { failureOf } from "../src/cli/failure";
 import {
+  certainOf,
   checkJson,
   diffRuns,
   exitCodeOf,
@@ -47,6 +48,7 @@ import type { Mode, ModeInput } from "../src/cli/mode";
 import { createOutput, paintOf } from "../src/cli/output";
 import { overlayText } from "../src/cli/run";
 import type { Run } from "../src/cli/run";
+import { mergeRuns, onlyInOf } from "../src/cli/scheme";
 import { signInOf } from "../src/cli/signin";
 import type { IssueJson, Report } from "../src/report/json";
 
@@ -75,6 +77,7 @@ const reportOf = (issues: IssueJson[], url = "http://x.test/"): Report => ({
   colorScheme: "light",
   counts: {
     certain: issues.filter((issue) => issue.tier === "certain").length,
+    improve: issues.filter((issue) => issue.tier === "improve").length,
     review: issues.filter((issue) => issue.tier === "review").length,
   },
   issues,
@@ -101,7 +104,14 @@ const runOf = (
 
 const viewOf = (patch: Partial<View> = {}, color = false): View => ({
   all: false,
-  glyphs: { fail: "✗", more: "…", ok: "✓", review: "?", warn: "!" },
+  glyphs: {
+    fail: "✗",
+    improve: "◇",
+    more: "…",
+    ok: "✓",
+    review: "?",
+    warn: "!",
+  },
   label: labelsOf(["http://x.test/"]),
   limit: 0,
   paint: paintOf(color),
@@ -154,6 +164,15 @@ describe(parseArgs, () => {
     });
   });
 
+  it("takes --scheme both for check and verify", () => {
+    const schemes = [
+      parseArgs(["check", "--scheme", "both"]),
+      parseArgs(["verify", "--scheme=both"]),
+    ].map((parsed) => ("scheme" in parsed ? parsed.scheme : parsed.kind));
+
+    expect(schemes).toStrictEqual(["both", "both"]);
+  });
+
   it("finds help and version anywhere, and help per command", () => {
     expect(parseArgs([])).toStrictEqual({ kind: "help" });
 
@@ -177,6 +196,7 @@ describe(parseArgs, () => {
       ["check", "--level", "a"],
       ["check", "--limit", "-1"],
       ["check", "--limit"],
+      ["check", "--scheme", "dim"],
       ["init", "--json"],
       ["verify", "http://x.test"],
     ].map((argv) => {
@@ -191,6 +211,7 @@ describe(parseArgs, () => {
       "can't use --level a: use aa or aaa.",
       "can't use --limit -1: use a whole number, 0 for all.",
       "can't use --limit without a value.",
+      "can't use --scheme dim: use light, dark or both.",
       "can't use --json with init: no such flag.",
       "can't pass urls to verify: it reruns the urls of the last check.",
     ]);
@@ -215,7 +236,7 @@ describe(renderHelp, () => {
     expect({
       codes: pages.every((help) => help.includes("143  terminated")),
       long: lines.filter((line) => line.length > 80),
-      own: pages[1]?.includes("--scheme light|dark"),
+      own: pages[1]?.includes("--scheme light|dark|both"),
     }).toStrictEqual({ codes: true, long: [], own: true });
   });
 });
@@ -677,7 +698,14 @@ describe(checkJson, () => {
       issues: 1,
       schema: "pomitka/1",
       second: ["failed", "page_error"],
-      summary: { certain: 2, failed: 1, hidden: 0, review: 0, urls: 2 },
+      summary: {
+        certain: 2,
+        failed: 1,
+        hidden: 0,
+        improve: 0,
+        review: 0,
+        urls: 2,
+      },
     });
   });
 
@@ -770,6 +798,247 @@ describe(githubRun, () => {
       "::error title=name::http://x.test/ contrast 2.1:1, needs 4.5:1 (main > button)",
       "2 certain issues, 1 url",
     ]);
+  });
+});
+
+describe("improve findings", () => {
+  const certain = issueOf({ id: "c1" });
+  const review = issueOf({ id: "r1", rule: "name", tier: "review" });
+  const improve = issueOf({
+    component: ["Hero"],
+    element: "video",
+    headline: "video opens full screen on iphone",
+    id: "i1",
+    rule: "video-inline",
+    selector: "video",
+    tier: "improve",
+    wcag: "",
+  });
+  const zoom = issueOf({
+    element: "input",
+    headline: "field zooms the page on iphone",
+    id: "i2",
+    rule: "input-zoom-ios",
+    selector: "input",
+    tier: "improve",
+    wcag: "",
+  });
+
+  it("lists them only with --all, after review, under their own heading", () => {
+    const runs = [runOf([zoom, improve, review, certain])];
+
+    expect(formatRun(runs, [], viewOf({ all: true }))).toBe(
+      [
+        "http://x.test/  1 certain, 1 review, 2 improve",
+        "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > button",
+        "? name  contrast 2.1:1, needs 4.5:1  button  main > button",
+        "improve",
+        "◇ input-zoom-ios  field zooms the page on iphone  input  input",
+        "◇ video-inline  video opens full screen on iphone  Hero  video",
+        "",
+        "1 certain issue, 1 to review, 2 to improve, 1 url",
+        "",
+      ].join("\n")
+    );
+
+    expect(formatRun(runs, [], viewOf())).toBe(
+      [
+        "http://x.test/  1 certain",
+        "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > button",
+        "",
+        "1 certain issue, 1 to review, 2 to improve (add --all), 1 url",
+        "",
+      ].join("\n")
+    );
+  });
+
+  it("counts them against --limit like the others", () => {
+    const text = formatRun(
+      [runOf([certain, review, improve, zoom])],
+      [],
+      viewOf({ all: true, limit: 3 })
+    );
+
+    expect(text.split("\n").slice(1, 6)).toStrictEqual([
+      "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > button",
+      "? name  contrast 2.1:1, needs 4.5:1  button  main > button",
+      "improve",
+      "◇ input-zoom-ios  field zooms the page on iphone  input  input",
+      "  and 1 more. run with --limit 0, or read .pomitka/last.json",
+    ]);
+  });
+
+  it("changes only escape codes when colour is on, and falls back to ascii", () => {
+    const runs = [runOf([certain, improve])];
+    const plain = formatRun(runs, [], viewOf({ all: true }));
+    const colored = formatRun(runs, [], viewOf({ all: true }, true));
+    const ascii = createOutput(
+      modeWith({ env: {} }),
+      { stderr: new PassThrough(), stdout: new PassThrough() },
+      () => {}
+    );
+    const windows = createOutput(
+      modeOf({ ...INPUT, platform: "win32" }),
+      { stderr: new PassThrough(), stdout: new PassThrough() },
+      () => {}
+    );
+
+    expect(colored).not.toBe(plain);
+    expect(colored.replaceAll(ESCAPES, "")).toBe(plain);
+
+    expect([ascii.glyphs.improve, windows.glyphs.improve]).toStrictEqual([
+      "◇",
+      "*",
+    ]);
+  });
+
+  it("gets its own section in verify with --all", () => {
+    const runs = [runOf([certain, improve])];
+    const diff = diffRuns(
+      [],
+      [runs[0]?.report ?? reportOf([])],
+      [runs[0]?.report ?? reportOf([])]
+    );
+    const sections = (all: boolean): string[] =>
+      formatDiff(diff, runs, viewOf({ all }))
+        .split("\n")
+        .filter((line) => /^[a-z]+ \d$/u.test(line));
+
+    expect([sections(false), sections(true)]).toStrictEqual([
+      ["new 1"],
+      ["new 1", "improve 1"],
+    ]);
+  });
+
+  it("never changes the exit code", () => {
+    const reports = [reportOf([improve, zoom])];
+
+    expect(exitCodeOf({ certain: certainOf(reports), incomplete: false })).toBe(
+      0
+    );
+  });
+
+  it("adds an improve count to json and annotates them as notices", () => {
+    const runs = [runOf([improve, certain])];
+    const doc = checkJson(runs, [], {
+      exit: 1,
+      level: "aa",
+      limit: 0,
+      scheme: "light",
+      version: "0.0.0",
+    });
+    const github = githubRun(runs, [], viewOf({ all: true }));
+
+    expect({
+      counts: doc.reports[0]?.counts,
+      improve: doc.summary.improve,
+      tiers: doc.reports[0]?.issues.map((issue) => issue.tier),
+    }).toStrictEqual({
+      counts: { certain: 1, improve: 1, review: 0 },
+      improve: 1,
+      tiers: ["certain", "improve"],
+    });
+
+    expect(github.split("\n").slice(0, 3)).toStrictEqual([
+      "::error title=contrast::http://x.test/ contrast 2.1:1, needs 4.5:1 (main > button)",
+      "::notice title=video-inline::http://x.test/ video opens full screen on iphone (video)",
+      "1 certain issue, 1 to improve, 1 url",
+    ]);
+  });
+});
+
+describe(mergeRuns, () => {
+  const certain = issueOf({ id: "c1" });
+  const dark = issueOf({
+    element: "html",
+    headline: "dark page, light controls",
+    id: "i3",
+    rule: "color-scheme",
+    selector: "html",
+    tier: "improve",
+    wcag: "",
+  });
+  const faint = issueOf({ id: "c2", rule: "name", selector: "main > p" });
+
+  it("keeps one finding seen in both runs and marks the others", () => {
+    const runs = mergeRuns(
+      [runOf([certain, faint], { complete: true, seconds: 2 })],
+      [runOf([certain, dark], { complete: false, seconds: 5 })]
+    );
+    const [run] = runs;
+    const doc = checkJson(runs, [], {
+      exit: 1,
+      level: "aa",
+      limit: 0,
+      scheme: "both",
+      version: "0.0.0",
+    });
+    const [report] = doc.reports;
+
+    expect({
+      complete: run?.complete,
+      counts: run?.report.counts,
+      onlyIn: report?.issues.map(
+        (issue) => `${issue.id} ${onlyInOf(issue) ?? "both"}`
+      ),
+      scheme: doc.scheme,
+      schemes: report?.schemes,
+      seconds: run?.seconds,
+    }).toStrictEqual({
+      complete: false,
+      counts: { certain: 2, improve: 1, review: 0 },
+      onlyIn: ["c1 both", "c2 light", "i3 dark"],
+      scheme: "both",
+      schemes: ["light", "dark"],
+      seconds: 5,
+    });
+
+    expect(
+      formatRun(runs, [], viewOf({ all: true }))
+        .split("\n")
+        .slice(1, 5)
+    ).toStrictEqual([
+      "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > button",
+      "✗ name  contrast 2.1:1, needs 4.5:1  button  main > p  only in light",
+      "improve",
+      "◇ color-scheme  dark page, light controls  html  html  only in dark",
+    ]);
+  });
+
+  it("leaves findings answered fine out of the merged counts", () => {
+    const [run] = mergeRuns(
+      [runOf([certain, issueOf({ answered: "fine", id: "c3" })])],
+      [runOf([certain, { ...dark, answered: "fine" }])]
+    );
+
+    expect(run?.report.counts).toStrictEqual({
+      certain: 1,
+      improve: 0,
+      review: 0,
+    });
+  });
+
+  it("keeps the stronger tier and a failed run", () => {
+    const failed = mergeRuns(
+      [runOf([certain])],
+      [
+        runOf([], {
+          error: {
+            headline: "couldn't load /: http 500",
+            reason: "page_error",
+          },
+        }),
+      ]
+    );
+    const [run] = mergeRuns(
+      [runOf([issueOf({ id: "c1", tier: "review" })])],
+      [runOf([certain])]
+    );
+
+    expect([
+      failed[0]?.error?.reason,
+      run?.report.issues.map((issue) => issue.tier),
+    ]).toStrictEqual(["page_error", ["certain"]]);
   });
 });
 

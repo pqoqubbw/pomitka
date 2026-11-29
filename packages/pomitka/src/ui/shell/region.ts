@@ -1,0 +1,69 @@
+import { morphInto } from "../morph";
+import { enter, keyOf, leave, reviveAll, twinOf } from "./presence";
+
+type Build = () => readonly (HTMLElement | null)[];
+
+type Exit = { readonly into: HTMLElement; readonly gone?: () => void };
+
+const NOTHING = (): void => undefined;
+
+type RegionOptions<S extends string> = {
+  readonly slots: Readonly<Record<S, HTMLElement>>;
+  readonly exits: Readonly<Partial<Record<S, Exit>>>;
+  readonly force: () => boolean;
+  readonly keyed: () => boolean;
+};
+
+const createRegions = <S extends string>(
+  options: RegionOptions<S>
+): ((slot: S, sig: string, build: Build) => boolean) => {
+  const sigs = new Map<S, string>();
+
+  const region = (slot: S, sig: string, build: Build): boolean => {
+    if (!options.force() && sigs.get(slot) === sig) {
+      return false;
+    }
+
+    sigs.set(slot, sig);
+
+    const next = build().filter((node): node is HTMLElement => node !== null);
+    const exit = options.exits[slot];
+    const host = options.slots[slot];
+    const old = host.firstElementChild;
+    const [first] = next;
+    const fresh = exit !== undefined && !(old instanceof HTMLElement);
+    const twin = fresh ? twinOf(exit.into, first) : undefined;
+    const revived = reviveAll(twin ? [...next, twin] : next);
+
+    if (twin) {
+      host.append(twin);
+    }
+
+    if (
+      exit !== undefined &&
+      old instanceof HTMLElement &&
+      keyOf(old) !== keyOf(first ?? null)
+    ) {
+      if (first) {
+        old.remove();
+      } else {
+        leave(old, exit.into, options.keyed(), exit.gone ?? NOTHING);
+      }
+    }
+
+    morphInto(host, next);
+
+    const arrived = twin ?? first;
+
+    if (fresh && arrived && !options.keyed()) {
+      enter(arrived, revived.get(arrived) ?? null);
+    }
+
+    return true;
+  };
+
+  return region;
+};
+
+export type { Build };
+export { createRegions };

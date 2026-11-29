@@ -2,10 +2,18 @@ import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { closestOf } from "../core/el";
 import { MODAL_CANDIDATES, isModal, openModals } from "../core/modal";
+import { code, note } from "../core/sheet";
 import { deepActive, onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { settle } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 import { isTolerated } from "./focus-escape";
 
 type Kind = "open" | "close";
@@ -14,8 +22,7 @@ const RULE_ID = "dialog-focus";
 
 const CLOSE_KEYS = new Set(["Escape", "Enter", " "]);
 
-const OPEN_REASON =
-  "a modal dialog opened but keyboard focus stayed behind it. move focus to the first control or the title inside the dialog";
+const OPEN_REASON = "focus stayed behind the dialog when it opened";
 
 const CLOSE_REASON =
   "the modal dialog closed and keyboard focus fell back to the page. return it to the control that opened the dialog";
@@ -165,8 +172,26 @@ const isClose = (issue: Issue): boolean => issue.data?.kind === "close";
 
 const headline = (issue: Issue): string =>
   isClose(issue)
-    ? `focus is lost when the dialog opened from ${issue.data?.element} closes`
-    : `focus stays behind ${issue.data?.element} when it opens`;
+    ? "focus is lost when the dialog closes"
+    : "focus stays outside the opened dialog";
+
+const card = (issue: Issue): CardCopy =>
+  isClose(issue)
+    ? {
+        line: "It went to the page, not back here",
+        sheet: [
+          note(
+            `on close, focus this ${issue.el.localName === "button" ? "button" : "control"}`
+          ),
+        ],
+      }
+    : {
+        line: "Opened from here, focus stayed put",
+        sheet: [
+          code("+", "dialog.showModal()"),
+          note("or focus its first control"),
+        ],
+      };
 
 const value = (issue: Issue): string =>
   isClose(issue) ? "focus not returned" : "focus not moved";
@@ -200,10 +225,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const dialogFocus: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Dialog focus?",
     family: "focus",
     help: "when a modal dialog opens, keyboard focus has to move into it, and when it closes, focus has to come back to where the user was. otherwise keyboard and screen reader users are left on content the dialog covers.",
     id: RULE_ID,

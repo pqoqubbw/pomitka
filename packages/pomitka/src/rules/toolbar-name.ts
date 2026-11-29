@@ -1,7 +1,10 @@
 import { accessibleName } from "../core/accname";
 import { isValidRole, roleTokens } from "../core/aria";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
+import { FALLBACK_REASON, UNSURE_REASON } from "../core/reasons";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -13,11 +16,6 @@ import type {
 const RULE_ID = "toolbar-name";
 
 const SELECTOR = '[role~="toolbar" i]';
-
-const FALLBACK_REASON =
-  "the role attribute lists fallback roles, and browsers differ in which one they use";
-
-const UNSURE_REASON = "the name may come from shadow dom or generated content";
 
 const isToolbar = (el: Element, ctx: RuleContext): boolean =>
   roleTokens(el).find(isValidRole) === "toolbar" &&
@@ -63,7 +61,12 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
 };
 
 const headline = (issue: Issue): string =>
-  `toolbar has no name, and the page has ${issue.data?.count} toolbars`;
+  `no name to tell ${issue.data?.count} toolbars apart`;
+
+const card = (): CardCopy => ({
+  line: "Read out as just “toolbar”",
+  sheet: [code("+", 'aria-label="…"'), note("name it by what it controls")],
+});
 
 const value = (): string => "no name";
 
@@ -81,11 +84,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const toolbarName: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Name?",
     family: "names",
     help: "with more than one toolbar on the page, wai-aria 1.2 requires a name on each, so people can tell them apart.",
     id: RULE_ID,

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { Instance } from "../src";
 import { Pomitka } from "../src/adapters/react";
+import { wait } from "../src/live/keyboard";
 import { name } from "../src/rules/name";
 import { role } from "../src/rules/role";
 
@@ -23,12 +24,6 @@ const render = (root: Root, key: string): void => {
 
 const GRACE_MS = 300;
 const GATE_MS = 30;
-
-const tick = async (ms = 0): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    window.setTimeout(resolve, ms);
-  });
-};
 
 describe("react adapter", () => {
   afterEach(() => {
@@ -58,7 +53,7 @@ describe("react adapter", () => {
     const passes = first?.stats().passes;
 
     render(root, "two");
-    await tick();
+    await wait(0);
 
     expect([SCOPE.pomitka === first, first?.stats().passes]).toStrictEqual([
       true,
@@ -69,9 +64,9 @@ describe("react adapter", () => {
       root.render(null);
     });
 
-    await tick(GATE_MS);
+    await wait(GATE_MS);
     render(root, "three");
-    await tick();
+    await wait(0);
 
     expect(SCOPE.pomitka).toBe(first);
 
@@ -79,7 +74,7 @@ describe("react adapter", () => {
       root.render(null);
     });
 
-    await tick(GRACE_MS);
+    await wait(GRACE_MS);
 
     expect(first?.destroyed()).toBeTruthy();
   });
@@ -110,7 +105,7 @@ describe("react adapter", () => {
     expect(first?.issues().map((issue) => issue.rule)).toStrictEqual(["name"]);
 
     show({ live: false, rules: [role] });
-    await tick(GRACE_MS);
+    await wait(GRACE_MS);
 
     const second = SCOPE.pomitka;
 
@@ -121,12 +116,12 @@ describe("react adapter", () => {
     expect(second?.issues().map((issue) => issue.rule)).toStrictEqual(["role"]);
 
     show({ live: false, rules: [role] });
-    await tick();
+    await wait(0);
 
     expect(SCOPE.pomitka).toBe(second);
 
     show({ live: { port: 1 }, rules: [role] });
-    await tick();
+    await wait(0);
 
     expect(SCOPE.pomitka).not.toBe(second);
   });

@@ -1,8 +1,16 @@
 import { describe } from "../core/dom";
+import { replaced } from "../core/sheet";
 import { focusTarget } from "../live/keyboard";
 import { watchLeaving } from "../live/navigation";
 import type { Leave } from "../live/navigation";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "focus-navigation";
 
@@ -10,6 +18,12 @@ const WHAT: Record<Leave, string> = {
   form: "submits a form",
   page: "loads another page",
   window: "opens a new window",
+};
+
+const CHIP: Record<Leave, string> = {
+  form: "submits on focus",
+  page: "loads on focus",
+  window: "opens on focus",
 };
 
 const watch = (ctx: LiveContext): (() => void) => {
@@ -81,13 +95,17 @@ const kindOf = (issue: Issue): Leave => {
 };
 
 const headline = (issue: Issue): string =>
-  `tabbing to ${issue.data?.element} ${WHAT[kindOf(issue)]}`;
+  `tabbing here ${WHAT[kindOf(issue)]}`;
 
-const value = (issue: Issue): string =>
-  kindOf(issue) === "window" ? "opens window" : "navigates";
+const card = (): CardCopy => ({
+  line: "Moved the handler to click",
+  sheet: replaced("onFocus={…}", "onClick={…}"),
+});
+
+const value = (issue: Issue): string => CHIP[kindOf(issue)];
 
 const fix = (): Fix => ({
-  text: "do not navigate, submit or open windows from a focus handler. let the user press a button or a link to do it",
+  text: "navigate, submit or open windows only on click, never on focus",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -99,6 +117,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const focusNavigation: Rule = {
+  card,
   evidence,
   fix,
   headline,
@@ -119,4 +138,4 @@ const focusNavigation: Rule = {
   watch,
 };
 
-export { focusNavigation };
+export { focusNavigation, kindOf };

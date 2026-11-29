@@ -11,9 +11,17 @@ import {
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { isModalShape } from "../core/modal";
+import { note } from "../core/sheet";
 import { deepActive } from "../live/action";
 import { nextFrame, wait } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Press = { el: Element; prevented: boolean };
 
@@ -244,7 +252,7 @@ const watch = (ctx: LiveContext): (() => void) => {
           ...(escaped ? { escape: "yes" } : {}),
         },
         reason:
-          "tab kept focus inside this part of the page; check whether a documented key lets keyboard users leave",
+          "Tab kept focus here, but a documented key may still let people leave",
         rule: RULE_ID,
         tier: "review",
       });
@@ -298,12 +306,12 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (): string => "tab can't move focus out of this part";
+const headline = (): string => "tab can't move focus out of here";
 
 const value = (issue: Issue): string => `${issue.data?.count} stops`;
 
 const fix = (): Fix => ({
-  text: "let tab and shift+tab move on to the rest of the page, or tell people which key releases focus (escape is the usual one)",
+  text: "let Tab and Shift+Tab leave this part, or say which key releases focus, usually Escape",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -320,11 +328,28 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const trapLine = (issue: Issue): string => {
+  if (issue.data?.escape === "yes") {
+    return "Not even Escape let focus out";
+  }
+
+  return issue.data?.count === 1
+    ? "Stayed on its only stop"
+    : `Circled its ${issue.data?.count} stops and stayed`;
+};
+
+const card = (issue: Issue): CardCopy => ({
+  line: trapLine(issue),
+  sheet: [note("fine if a documented key exits")],
+});
+
 const keyboardTrap: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Trapped?",
     family: "focus",
     help: "keyboard users must be able to move focus away from every part of the page with the keyboard alone.",
     id: RULE_ID,
@@ -333,7 +358,7 @@ const keyboardTrap: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "focus is trapped",
+    title: "keyboard focus is trapped",
     wcag: "2.1.2",
   },
   scope: "live",

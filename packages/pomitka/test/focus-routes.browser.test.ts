@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { wait } from "../src/live/keyboard";
 import { consistentHelp } from "../src/rules/consistent-help";
 import { consistentIdentification } from "../src/rules/consistent-identification";
 import { consistentNavigation } from "../src/rules/consistent-navigation";
@@ -9,16 +10,13 @@ import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer } from "./helpers";
 
 const POLL = { interval: 50, timeout: 5000 };
-const ROUTE_MS = 1800;
+const CALM_MS = 400;
+const LATE_MS = 1000;
+const MARGIN_MS = 50;
+const ROUTE_MS = CALM_MS + LATE_MS + MARGIN_MS;
 const LONG = 60_000;
 
 const startUrl = location.href;
-
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
 
 const element = (selector: string): HTMLElement => {
   const el = document.querySelector<HTMLElement>(selector);
@@ -83,7 +81,8 @@ const run = async (
 
 const go = async (selector: string): Promise<void> => {
   await userEvent.click(element(selector));
-  await pause(ROUTE_MS);
+  await wait(ROUTE_MS);
+  await engine?.flushNow();
 };
 
 describe("live consistency across routes", () => {

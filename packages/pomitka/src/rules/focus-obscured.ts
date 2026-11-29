@@ -1,9 +1,11 @@
 import { parseColor } from "../core/color";
 import { DOC } from "../core/doc";
-import { describe } from "../core/dom";
+import { describe, firstOwnHit, STYLE_OPAQUE } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { onKeyboardFocus, settle, wait } from "../live/keyboard";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -21,12 +23,9 @@ const RECHECK_MS = 300;
 
 const PINNED = new Set(["fixed", "sticky"]);
 
-const VISIBLE = {
-  checkOpacity: true,
-  checkVisibilityCSS: true,
-  opacityProperty: true,
-  visibilityProperty: true,
-} as CheckVisibilityOptions;
+const HEADER = 'header, [role="banner" i]';
+
+const FOOTER = 'footer, [role="contentinfo" i]';
 
 const EXEMPT =
   'dialog[open], [popover], [role="alert"], [role="status"], [role="log"], [role="dialog"]';
@@ -66,7 +65,7 @@ const pinnedCover = (hit: Element, focused: Element): Element | null => {
   let opaque = false;
 
   for (let node: Element | null = hit; node; node = parentOf(node)) {
-    if (node.contains(focused) || !node.checkVisibility(VISIBLE)) {
+    if (node.contains(focused) || !node.checkVisibility(STYLE_OPAQUE)) {
       return null;
     }
 
@@ -80,16 +79,13 @@ const pinnedCover = (hit: Element, focused: Element): Element | null => {
   return null;
 };
 
-const firstHit = (x: number, y: number, ctx: LiveContext): Element | null =>
-  DOC.elementsFromPoint(document, x, y).find((hit) => !ctx.isOwn(hit)) ?? null;
-
 const measure = (el: Element, ctx: LiveContext): Coverage => {
   const points = pointsIn(el.getBoundingClientRect());
   let covered = 0;
   let cover: Element | null = null;
 
   for (const [x, y] of points) {
-    const hit = firstHit(x, y, ctx);
+    const hit = firstOwnHit(document, x, y, ctx.isOwn);
     const pinned =
       hit && hit !== el && !el.contains(hit) ? pinnedCover(hit, el) : null;
 
@@ -102,13 +98,29 @@ const measure = (el: Element, ctx: LiveContext): Coverage => {
   return { cover, covered, total: points.length };
 };
 
+const barOf = (cover: Element): string => {
+  if (closestOf(cover, HEADER) !== null) {
+    return "header";
+  }
+
+  return closestOf(cover, FOOTER) === null ? "bar" : "footer";
+};
+
+const edgeOf = (cover: Element): string => {
+  const rect = cover.getBoundingClientRect();
+
+  return rect.top + rect.height / 2 > innerHeight / 2 ? "bottom" : "top";
+};
+
 const findingFor = (coverage: Coverage, ctx: LiveContext): Finding | null => {
   if (coverage.total === 0 || coverage.covered === 0 || !coverage.cover) {
     return null;
   }
 
   const data = {
+    bar: barOf(coverage.cover),
     cover: describe(coverage.cover),
+    edge: edgeOf(coverage.cover),
     share: `${coverage.covered}/${coverage.total}`,
   };
 
@@ -160,12 +172,12 @@ const watch = (ctx: LiveContext): (() => void) => {
 
 const headline = (issue: Issue): string =>
   issue.wcag === "2.4.12"
-    ? `focused element is partly under ${issue.data?.cover}`
-    : `focused element is hidden under ${issue.data?.cover}`;
+    ? "partly covered when it gets focus"
+    : "fully covered when it gets focus";
 
 const fix = (): Fix => ({
   code: "scroll-padding-top: <height of the sticky header>;",
-  text: "keep focused elements out from under sticky and fixed bars",
+  text: "add scroll-padding so focused elements stop clear of sticky and fixed bars",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -176,7 +188,31 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const BAR_NAMES: Record<string, string> = {
+  bar: "sticky bar",
+  footer: "footer",
+  header: "header",
+};
+
+const card = (issue: Issue): CardCopy => {
+  const bar = BAR_NAMES[String(issue.data?.bar)] ?? "sticky bar";
+  const subject = bar === "sticky bar" ? `A ${bar}` : `The ${bar}`;
+  const edge = issue.data?.edge === "bottom" ? "bottom" : "top";
+
+  return {
+    line:
+      issue.wcag === "2.4.12"
+        ? `${subject} overlaps it`
+        : `${subject} sits on top of it`,
+    sheet: [
+      code("+", `scroll-padding-${edge}: …;`),
+      note(`use the ${bar.replace("sticky ", "")}'s height for …`),
+    ],
+  };
+};
+
 const focusObscured: Rule = {
+  card,
   evidence,
   fix,
   headline,

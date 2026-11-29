@@ -2,7 +2,15 @@ import { DOC } from "../core/doc";
 import { textOf, describe, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
 import { createSlicer } from "../core/schedule";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type State = { since: number; reported: boolean };
 
@@ -395,14 +403,40 @@ const watch = (ctx: LiveContext): (() => void) => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `link points to #${issue.data?.fragment}, which is not on the page`;
+const headline = (): string => "points to an id that isn't on the page";
+
+const SKIP_TEXT = /\bskip\b|\bjump to\b|main content/iu;
+
+const MAIN_IDS = /^(?:main|content|main-?content|main_content)$/iu;
+
+const isSkip = (issue: Issue): boolean =>
+  MAIN_IDS.test(String(issue.data?.fragment)) ||
+  SKIP_TEXT.test(String(issue.data?.text ?? ""));
+
+const targetOf = (issue: Issue): string =>
+  isSkip(issue)
+    ? `<main id="${issue.data?.fragment}">`
+    : `id="${issue.data?.fragment}"`;
+
+const card = (issue: Issue): CardCopy => ({
+  line: "None found 2 s after load",
+  sheet: [
+    code("+", targetOf(issue)),
+    note(
+      isSkip(issue)
+        ? "or point it at an existing id"
+        : "on the section it should jump to"
+    ),
+  ],
+});
 
 const value = (): string => "missing target";
 
 const fix = (issue: Issue): Fix => ({
-  code: `<main id="${issue.data?.fragment}">`,
-  text: "give the target element this id, or point the link at an id that exists",
+  code: targetOf(issue),
+  text: isSkip(issue)
+    ? "give the main content this id, or point the link at an id that exists"
+    : "give the section the link should jump to this id, or point the link at an id that exists",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -416,10 +450,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const skipLink: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Link target?",
     family: "structure",
     help: "a same-page link whose target is missing goes nowhere, so a skip link fails to skip the repeated blocks.",
     id: RULE_ID,

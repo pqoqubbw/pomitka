@@ -296,9 +296,7 @@ const testsFor = (file: string, ids: readonly string[]): string[] => {
   ];
   const plain = readdirSync(TESTS)
     .filter((name) => name.endsWith(".browser.test.ts"))
-    .filter(
-      (name) => !ORACLE_FILE.test(name) && name !== "invariance.browser.test.ts"
-    )
+    .filter((name) => !ORACLE_FILE.test(name) && !name.startsWith("invariance"))
     .filter((name) => {
       const text = readFileSync(path.join(TESTS, name), "utf-8");
 

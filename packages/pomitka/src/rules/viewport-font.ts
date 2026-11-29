@@ -4,13 +4,16 @@ import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
   Issue,
   Rule,
   RuleContext,
+  SheetRow,
 } from "../types";
 
 type Declared = { selector: string; value: string };
@@ -53,6 +56,10 @@ const TOLERANCE = 0.5;
 const PRECISION = 10;
 
 const CACHE: SheetMemo<Declared[]> = new WeakMap();
+
+const SINGLE = /^(?<amount>\d*\.?\d+)(?<unit>[a-z]+)$/iu;
+
+const HALF = 2;
 
 const tokenize = (raw: string): Token[] | null => {
   const tokens: Token[] = [];
@@ -375,7 +382,30 @@ const check = (root: Element, ctx: RuleContext): Finding[] => {
   return out;
 };
 
-const headline = (): string => "text size follows only the viewport";
+const headline = (): string => "viewport-unit font size ignores zoom";
+
+const card = (issue: Issue): CardCopy => {
+  const declared = String(issue.data?.value).trim();
+  const groups = SINGLE.exec(declared)?.groups;
+  const hint = note("fine if a media query adds rem");
+  const was: SheetRow = code("-", `font-size: ${declared};`);
+
+  if (groups === undefined) {
+    return { line: "Mix in rem so zoom grows it", sheet: [was, hint] };
+  }
+
+  const half =
+    Math.round((Number(groups.amount) / HALF) * PRECISION) / PRECISION;
+
+  return {
+    line: "Mixed in rem so zoom grows it",
+    sheet: [
+      was,
+      code("+", `font-size: calc(1rem + ${half}${groups.unit});`),
+      hint,
+    ],
+  };
+};
 
 const value = (issue: Issue): string => String(issue.data?.value);
 
@@ -394,11 +424,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const viewportFont: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Font size?",
     family: "text",
     help: "browser zoom does not enlarge text sized only in vw or vh, so people who zoom to 200% cannot read it larger.",
     id: RULE_ID,

@@ -2,11 +2,19 @@ import { parseColor, toOklch } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, textOf, STYLE_VISIBLE } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import { SNIPPET_LENGTH } from "../core/text";
 import { onAction } from "../live/action";
 import type { Action, ActionStart } from "../live/action";
 import { settle } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 type Marks = Map<Element, Set<string>>;
 
@@ -23,20 +31,20 @@ type Kind = { headline: string; value: string; wcag: string };
 const RULE_ID = "error-identification";
 
 const COLOUR: Kind = {
-  headline: "only a colour change marks the field as wrong",
-  value: "colour only",
+  headline: "only a color marks the error",
+  value: "color only",
   wcag: "1.4.1",
 };
 
 const KINDS: Record<string, Kind | undefined> = {
   colour: COLOUR,
   icon: {
-    headline: "an icon marks the field as wrong, with no text",
+    headline: "only an icon marks the error",
     value: "icon only",
     wcag: "3.3.1",
   },
   unlinked: {
-    headline: "the error message is not tied to its field",
+    headline: "error message isn't tied to its field",
     value: "message not linked",
     wcag: "1.3.1",
   },
@@ -468,10 +476,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 const kindOf = (issue: Issue): Kind =>
   KINDS[String(issue.data?.kind)] ?? COLOUR;
 
-const headline = (issue: Issue): string =>
-  issue.data?.kind === "unlinked"
-    ? `"${issue.data.text}" is not tied to its field`
-    : kindOf(issue).headline;
+const headline = (issue: Issue): string => kindOf(issue).headline;
 
 const value = (issue: Issue): string => kindOf(issue).value;
 
@@ -486,6 +491,31 @@ const fix = (issue: Issue): Fix =>
         text: "show a text message next to the field that says what is wrong, link it with aria-describedby and set aria-invalid",
       };
 
+const card = (issue: Issue): CardCopy => {
+  const id = `${issue.el.id === "" ? "field" : issue.el.id}-error`;
+  const linked = [
+    code("+", `aria-describedby="${id}"`),
+    code("+", `<p id="${id}">…</p>`),
+  ];
+
+  if (issue.data?.kind === "unlinked") {
+    return {
+      line: "Linked so it's read on focus",
+      sheet: [code("+", 'aria-invalid="true"'), ...linked],
+    };
+  }
+
+  return issue.data?.kind === "icon"
+    ? {
+        line: "Added text that names the error",
+        sheet: [...linked, note("or give the icon a text name")],
+      }
+    : {
+        line: "Added text that says what is wrong",
+        sheet: [...linked, note("keep the color, add the words")],
+      };
+};
+
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
   pairs: [
@@ -499,19 +529,21 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const errorIdentification: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Error text?",
     family: "forms",
-    help: "when a form finds a mistake, people need to read which field is wrong and why. a red border alone is invisible to screen readers and to many people with colour blindness.",
+    help: "when a form finds a mistake, people need to read which field is wrong and why. a red border alone is invisible to screen readers and to many people with color blindness.",
     id: RULE_ID,
     input: true,
     label: "error without text",
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "form error is shown only by colour",
+    title: "form error has no linked text",
     wcag: "3.3.1",
   },
   scope: "live",

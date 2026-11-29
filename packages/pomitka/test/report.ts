@@ -17,4 +17,4 @@ const writeReport = async (name: string, rows: unknown): Promise<void> => {
   );
 };
 
-export { engineName, writeReport };
+export { writeReport };

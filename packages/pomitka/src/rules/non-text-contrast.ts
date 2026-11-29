@@ -3,12 +3,13 @@ import { roleOf } from "../core/aria";
 import {
   TRANSPARENT,
   contrastRatio,
-  over,
+  luminance,
   parseColor,
-  premultiply,
+  ratioText,
   toCss,
-  toHex,
-  unpremultiply,
+  hexOf,
+  blend,
+  rgbaOf,
 } from "../core/color";
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
@@ -23,7 +24,18 @@ import {
 import { attrOf, closestOf, isTextNode, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
+import {
+  OFFSCREEN_LINE,
+  OFFSCREEN_REASON,
+  ROUNDING_REASON,
+  SCHEME_REASON,
+  WIDE_REASON,
+} from "../core/reasons";
+import { note } from "../core/sheet";
+import { suggestColor } from "../core/suggest";
+import { capitalize } from "../core/text";
 import type {
+  CardCopy,
   Data,
   Evidence,
   Finding,
@@ -31,9 +43,12 @@ import type {
   Issue,
   Rule,
   RuleContext,
+  SheetRow,
 } from "../types";
 import {
   MEDIA_REASON,
+  aloneLine,
+  backgroundNote,
   canvasColor,
   chainOf,
   compose,
@@ -42,6 +57,8 @@ import {
   isMedia,
   rootsOf,
   walkChain,
+  SHADOW_LENGTH,
+  SHADOW_SPLIT,
 } from "./contrast";
 
 type Kind = "box" | "switch" | "icon" | "mark" | "thumb" | "selected";
@@ -128,12 +145,8 @@ const PSEUDOS = ["::before", "::after"] as const;
 
 const PLAIN_BORDERS = new Set(["solid", "dashed", "dotted", "double"]);
 
-const SHADOW_SPLIT = /,(?![^(]*\))/u;
-
-const SHADOW_COLOR =
+const SHADOW_COLOR: Readonly<RegExp> =
   /(?:rgba?|hsla?|color|oklch|oklab|lab|lch)\([^)]*\)|#[\da-f]+|transparent/iu;
-
-const PX = /-?[\d.]+px/gu;
 
 const SHAPES =
   "path, circle, rect, ellipse, line, polyline, polygon, text, use, image";
@@ -169,43 +182,36 @@ const BRANDS =
 
 const DARK_CANVAS: Rgba = { a: 1, b: 18 / 255, g: 18 / 255, r: 18 / 255 };
 
-const OFFSCREEN = "offscreen, confirmed when scrolled into view";
-
 const REASONS = {
-  border: "the border style shades its own colour",
+  border: "the border style shades its own color",
   brand: "the icon may be a logo, which 1.4.11 exempts",
   children: "something inside the control also paints",
-  colours: "the icon uses more than one colour",
-  context: "the icon colour comes from context paint",
-  drawn: "nothing on the control itself draws it, a neighbour may",
-  filter: "a filter changes the icon colour",
+  colors: "the icon uses more than one color",
+  context: "the icon color comes from context paint",
+  drawn: "nothing on the control itself draws it, a neighbor may",
+  filter: "a filter changes the icon color",
   hairline: "the edge is thinner than a pixel",
   image: "the control has a background image",
   inside: "the edge stands out only against the control's own fill",
   mark: "the check mark is faint against the box",
   paint: "the icon is painted with a gradient or pattern",
   pseudo: "a pseudo-element draws part of the control",
-  rounding: "the ratio is within rounding of the threshold",
-  scheme: "the page background depends on the colour scheme",
+  rounding: ROUNDING_REASON,
+  scheme: SCHEME_REASON,
   selected: "the selected item is marked only by a faint line or fill",
   shadow: "a soft shadow may outline the control",
   slider: "the slider thumb is hard to see",
-  sprite: "the icon comes from a sprite, its colours may be set inside it",
+  sprite: "the icon comes from a sprite, its colors may be set inside it",
   switch: "a switch is judged by its track and thumb together",
   translucent: "part of the icon is see-through",
-  unparsed: "a colour could not be read",
-  wide: "a wide-gamut colour is clipped to srgb before measuring",
+  unparsed: "a color could not be read",
+  wide: WIDE_REASON,
 } as const;
 
 const TARGETS = new WeakMap<Element, Target>();
 
-const colorOf = (value: string): Rgba | null => parseColor(value)?.rgba ?? null;
-
 const isWide = (value: string): boolean =>
   parseColor(value)?.outOfGamut ?? false;
-
-const stack = (top: Rgba, bottom: Rgba): Rgba =>
-  unpremultiply(over(premultiply(top), premultiply(bottom)));
 
 const faded = (color: Rgba, opacity: number): Rgba => ({
   ...color,
@@ -421,12 +427,12 @@ const shadowParts = (raw: string) =>
     : raw.split(SHADOW_SPLIT).map((part) => {
         const colour = SHADOW_COLOR.exec(part)?.[0] ?? "";
         const [x = 0, y = 0, blur = 0, spread = 0] = (
-          part.replace(colour, "").match(PX) ?? []
+          part.replace(colour, "").match(SHADOW_LENGTH) ?? []
         ).map(leadingNumber);
 
         return {
           blur,
-          color: colorOf(colour === "" ? "currentcolor" : colour),
+          color: rgbaOf(colour === "" ? "currentcolor" : colour),
           inset: part.includes("inset"),
           raw: colour,
           spread,
@@ -465,7 +471,7 @@ const addBorder = (
   const width = leadingNumber(style.getPropertyValue(`border-${side}-width`));
   const kind = style.getPropertyValue(`border-${side}-style`);
   const raw = style.getPropertyValue(`border-${side}-color`);
-  const color = colorOf(raw);
+  const color = rgbaOf(raw);
 
   if (!(width > 0) || kind === "none" || kind === "hidden") {
     return;
@@ -496,7 +502,7 @@ const addBorder = (
   addCue(
     painter,
     "border",
-    style.backgroundClip === "border-box" ? stack(color, painter.fill) : color
+    style.backgroundClip === "border-box" ? blend(color, painter.fill) : color
   );
 };
 
@@ -521,7 +527,7 @@ const addShadows = (painter: Painter, style: CSSStyleDeclaration): void => {
       Math.abs(shadow.x) < HAIRLINE &&
       Math.abs(shadow.y) < HAIRLINE;
     const local = shadow.inset
-      ? stack(shadow.color, painter.fill)
+      ? blend(shadow.color, painter.fill)
       : shadow.color;
 
     if (ring) {
@@ -542,7 +548,7 @@ const addShadows = (painter: Painter, style: CSSStyleDeclaration): void => {
 };
 
 const addOutline = (painter: Painter, style: CSSStyleDeclaration): void => {
-  const outline = colorOf(style.outlineColor);
+  const outline = rgbaOf(style.outlineColor);
 
   if (
     style.outlineStyle !== "none" &&
@@ -560,7 +566,7 @@ const lookOf = (
   opacity: number,
   ctx: RuleContext
 ): Look => {
-  const fill = colorOf(style.backgroundColor);
+  const fill = rgbaOf(style.backgroundColor);
 
   if (fill === null) {
     return { cues: [], inside: scene.outside, reasons: [REASONS.unparsed] };
@@ -599,8 +605,10 @@ const lookOf = (
   return { cues: painter.cues, inside, reasons: painter.reasons };
 };
 
-const strongest = (cues: readonly Cue[]): Cue | null => {
-  let top: Cue | null = null;
+const strongest = <T extends { ratio: number }>(
+  cues: readonly T[]
+): T | null => {
+  let top: T | null = null;
 
   for (const cue of cues) {
     if (top === null || cue.ratio > top.ratio) {
@@ -647,7 +655,7 @@ const paintsSomething = (el: Element): boolean => {
   }
 
   const style = getComputedStyle(el);
-  const fill = colorOf(style.backgroundColor);
+  const fill = rgbaOf(style.backgroundColor);
 
   return (
     (fill !== null && fill.a > 0) ||
@@ -768,7 +776,7 @@ const addPaint = (
     return;
   }
 
-  const color = colorOf(raw);
+  const color = rgbaOf(raw);
 
   if (color === null) {
     reasons.push(REASONS.unparsed);
@@ -846,7 +854,7 @@ const svgPaint = (svg: Element): Paint => {
   }
 
   if (colours.length > 1) {
-    reasons.push(REASONS.colours);
+    reasons.push(REASONS.colors);
   }
 
   const [color] = colours;
@@ -861,7 +869,7 @@ const svgPaint = (svg: Element): Paint => {
 const fontPaint = (graphic: Graphic): Paint => {
   const style = getComputedStyle(graphic.el, graphic.pseudo);
   const raw = style.webkitTextFillColor || style.color;
-  const color = colorOf(raw);
+  const color = rgbaOf(raw);
 
   if (color === null) {
     return null;
@@ -930,7 +938,7 @@ const decide = (
   }
 
   if (!inViewport(rect)) {
-    return { ...review(OFFSCREEN, data), pending: true };
+    return { ...review(OFFSCREEN_REASON, data), pending: true };
   }
 
   TARGETS.set(el, target);
@@ -1478,7 +1486,7 @@ const clearAt = (
       return MEDIA_REASON;
     }
 
-    const painted = colorOf(getComputedStyle(hit).backgroundColor);
+    const painted = rgbaOf(getComputedStyle(hit).backgroundColor);
 
     if (rooted) {
       if (painted !== null && painted.a > 0) {
@@ -1538,7 +1546,7 @@ const confirm = (el: Element, ctx: RuleContext): boolean | string | null => {
 };
 
 const PARTS: Record<string, string> = {
-  box: "control edge",
+  box: "control",
   icon: "icon",
   mark: "check mark",
   selected: "selected marker",
@@ -1549,22 +1557,110 @@ const PARTS: Record<string, string> = {
 const known = (issue: Issue): boolean =>
   typeof issue.data?.ratio === "number" && issue.data.fg !== undefined;
 
-const headline = (issue: Issue): string => {
-  const part = PARTS[String(issue.data?.kind)] ?? "control";
+const EDGES: Record<string, string> = {
+  border: "border",
+  fill: "fill",
+  "inset ring": "ring",
+  outline: "outline",
+  ring: "ring",
+};
 
-  return known(issue)
-    ? `${part} contrast ${issue.data?.ratio}:1, needs 3:1`
-    : `${part} contrast can't be measured, needs 3:1`;
+const SURE: ReadonlySet<string> = new Set([
+  REASONS.mark,
+  REASONS.rounding,
+  REASONS.selected,
+  REASONS.slider,
+  OFFSCREEN_REASON,
+]);
+
+const LINES: Record<string, string> = {
+  [REASONS.border]: "Its border style shades the color",
+  [REASONS.brand]: "It may be a logo, which is exempt",
+  [REASONS.children]: "Something inside it also paints",
+  [REASONS.colors]: "It uses more than one color",
+  [REASONS.context]: "Its color comes from context paint",
+  [REASONS.drawn]: "A neighbor may draw its edge",
+  [REASONS.filter]: "A filter changes its color",
+  [REASONS.hairline]: "Its edge is thinner than a pixel",
+  [REASONS.inside]: "It stands out only on its own fill",
+  [REASONS.mark]: "The mark is faint inside the box",
+  [REASONS.paint]: "It is painted with a gradient or pattern",
+  [REASONS.pseudo]: "A pseudo-element draws part of it",
+  [REASONS.rounding]: "Within rounding of the threshold",
+  [REASONS.scheme]: "The background follows the color scheme",
+  [REASONS.selected]: "Only a faint line or fill marks it",
+  [REASONS.shadow]: "A soft shadow may outline it",
+  [REASONS.slider]: "The thumb is hard to see",
+  [REASONS.sprite]: "Its colors may be set in the sprite",
+  [REASONS.switch]: "Judged by track and thumb together",
+  [REASONS.translucent]: "Part of it is see-through",
+  [REASONS.unparsed]: "A color could not be read",
+  [REASONS.wide]: "Its wide-gamut color is clipped",
+  [MEDIA_REASON]: "It sits over an image or video",
+  [OFFSCREEN_REASON]: OFFSCREEN_LINE,
+};
+
+const NOTES: Record<string, string> = {
+  [REASONS.brand]: "fine if it is a brand mark",
+};
+
+const GRADIENT = /gradient\(/u;
+
+const backdropOf = (el: Element): string => {
+  for (let node: Element | null = el; node; node = parentOf(node)) {
+    const image = getComputedStyle(node).backgroundImage;
+
+    if (image !== "none" && image !== "") {
+      return GRADIENT.test(image) ? "gradient" : "image";
+    }
+  }
+
+  return "image";
+};
+
+const isBackdrop = (reason: string): boolean =>
+  reason !== REASONS.paint &&
+  (reason === REASONS.image || reason.includes("gradient"));
+
+const isSure = (issue: Issue): boolean =>
+  known(issue) && (issue.tier === "certain" || SURE.has(String(issue.reason)));
+
+const partOf = (issue: Issue): string => {
+  const kind = String(issue.data?.kind);
+  const edge = EDGES[String(issue.data?.part)];
+
+  return kind === "box" && edge !== undefined
+    ? edge
+    : (PARTS[kind] ?? "control");
+};
+
+const headline = (issue: Issue): string =>
+  isSure(issue)
+    ? `${PARTS[String(issue.data?.kind)] ?? "control"} contrast ${ratioText(Number(issue.data?.ratio))}, needs 3:1`
+    : `${partOf(issue)} contrast unknown, needs 3:1`;
+
+const reasonLine = (issue: Issue): string => {
+  const reason = issue.reason ?? "";
+
+  if (isBackdrop(reason)) {
+    return `It sits on ${backdropOf(issue.el) === "gradient" ? "a gradient" : "an image"}`;
+  }
+
+  return LINES[reason] ?? capitalize(reason);
+};
+
+const noteOf = (issue: Issue): string | undefined => {
+  const reason = issue.reason ?? "";
+
+  if (isBackdrop(reason) && backdropOf(issue.el) === "gradient") {
+    return "check the edge at both ends";
+  }
+
+  return NOTES[reason];
 };
 
 const value = (issue: Issue): string =>
-  known(issue) ? `${issue.data?.ratio}:1` : "contrast ?";
-
-const hexOf = (css: string): string => {
-  const parsed = parseColor(css);
-
-  return parsed ? toHex(parsed.rgba) : css;
-};
+  known(issue) ? ratioText(Number(issue.data?.ratio)) : "contrast ?";
 
 const fix = (issue: Issue): Fix =>
   issue.data?.kind === "icon" || issue.data?.kind === "mark"
@@ -1584,28 +1680,104 @@ const evidence = (issue: Issue): Evidence => {
 
   const fg = String(data.fg);
   const bg = String(data.bg);
+  const part = String(data.part);
+  const shown = capitalize(part);
 
   return {
     bg,
     fg,
     kind: "swatch",
     lines: [
-      `${data.ratio}:1, needs 3:1`,
-      `${data.part} ${hexOf(fg)} on ${hexOf(bg)}`,
+      `${ratioText(Number(data.ratio))}, needs 3:1. ${shown} ${hexOf(fg)} on ${hexOf(bg)}`,
     ],
   };
 };
 
+const isShown = (data: Data): boolean =>
+  typeof data.fg === "string" && data.part !== "none" && data.ratio !== "?";
+
+const verbOf = (fgCss: string, nextCss: string): string => {
+  const fg = parseColor(fgCss)?.rgba;
+  const next = parseColor(nextCss)?.rgba;
+
+  return fg !== undefined &&
+    next !== undefined &&
+    luminance(next) > luminance(fg)
+    ? "Lightened"
+    : "Darkened";
+};
+
+const fixedLine = (issue: Issue, nextCss: string): string => {
+  const verb = verbOf(String(issue.data?.fg), nextCss);
+  const kind = String(issue.data?.kind);
+
+  return kind === "icon" || kind === "mark"
+    ? `${verb} just enough to pass`
+    : `${verb} the ${partOf(issue)} just enough`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const data = issue.data ?? {};
+  const sure = isSure(issue);
+  const shown = isShown(data);
+  const sheet: SheetRow[] = shown
+    ? [
+        {
+          kind: "code",
+          ratio: sure ? ratioText(Number(data.ratio)) : undefined,
+          sign: "-",
+          swatch: String(data.fg),
+          text: hexOf(String(data.fg)),
+        },
+      ]
+    : [];
+  const suggestion =
+    sure && shown
+      ? suggestColor(String(data.fg), String(data.bg), NEED, "hex")
+      : null;
+  const hint = noteOf(issue);
+
+  if (suggestion !== null) {
+    sheet.push({
+      kind: "code",
+      ratio: ratioText(suggestion.ratio),
+      sign: "+",
+      swatch: suggestion.hex,
+      text: suggestion.css,
+    });
+  } else if (sure) {
+    sheet.push(backgroundNote(String(data.fg), String(data.bg)));
+  }
+
+  if (hint !== undefined) {
+    sheet.push(note(hint));
+  }
+
+  if (issue.tier !== "certain") {
+    return { line: reasonLine(issue), sheet };
+  }
+
+  return {
+    line:
+      suggestion === null
+        ? aloneLine(partOf(issue))
+        : fixedLine(issue, suggestion.hex),
+    sheet,
+  };
+};
+
 const nonTextContrast: Rule = {
+  card,
   check,
   confirm,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Contrast?",
     family: "contrast",
     gate: { attrs: ["role", "href"], tags: ["input", "button"] },
-    help: "checkboxes, radios, switches and icon-only buttons need 3:1 contrast against the colours next to them, so people can find them and see their state.",
+    help: "checkboxes, radios, switches and icon-only buttons need 3:1 contrast against the colors next to them, so people can find them and see their state.",
     id: RULE_ID,
     label: "non-text contrast",
     level: "aa",
@@ -1618,4 +1790,4 @@ const nonTextContrast: Rule = {
   value,
 };
 
-export { nonTextContrast };
+export { SHADOW_COLOR, nonTextContrast, strongest };

@@ -1,7 +1,9 @@
 import { explicitRole } from "../core/aria";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { closestOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -104,7 +106,7 @@ const check = (root: Element, ctx: RuleContext): Finding[] =>
         data: { columns, rows, where: describe(table) },
         node: table,
         reason:
-          "it looks like a data table, but no cell is a header, so screen readers read the values without saying what they are",
+          "screen readers read the values without saying which row or column they belong to",
         rule: RULE_ID,
         tier: "review" as const,
       },
@@ -130,12 +132,22 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (): CardCopy => ({
+  line: "Cells are read with no column name",
+  sheet: [
+    code("+", '<th scope="col">…</th>'),
+    note("fine if it only places content"),
+  ],
+});
+
 const tableHeaders: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Headers?",
     family: "structure",
     help: "screen readers announce the row and column header with each cell. a data table without th leaves a stream of values with no meaning.",
     id: RULE_ID,
@@ -143,7 +155,7 @@ const tableHeaders: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "data table without header cells",
+    title: "data table has no header cells",
     wcag: "1.3.1",
   },
   scope: "page",

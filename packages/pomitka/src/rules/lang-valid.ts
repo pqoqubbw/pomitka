@@ -7,8 +7,8 @@ import {
   isElementNode,
   isTextNode,
 } from "../core/el";
-import { langValidity } from "../core/lang";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { invalidLangCard, langValidity } from "../core/lang";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "lang-valid";
 
@@ -81,9 +81,12 @@ const check = (el: Element): Finding | null => {
 };
 
 const headline = (issue: Issue): string =>
-  `lang="${issue.data?.value}" is not a ${issue.tier === "certain" ? "valid" : "known"} language`;
+  `${issue.tier === "certain" ? "invalid" : "unknown"} lang value "${issue.data?.value}"`;
 
-const value = (issue: Issue): string => String(issue.data?.value);
+const card = (issue: Issue): CardCopy =>
+  invalidLangCard(issue.tier, String(issue.data?.value));
+
+const value = (): string => "invalid lang";
 
 const fix = (): Fix => ({
   code: 'lang="fr"',
@@ -99,11 +102,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const langValid: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Language?",
     family: "page",
     gate: { attrs: ["lang"] },
     help: "a part in another language needs a valid code so it is read with the right voice.",
@@ -114,7 +119,7 @@ const langValid: Rule = {
     shadow: true,
     source: "WCAG 2.2",
     tier: "certain",
-    title: "language of a part is not valid",
+    title: "language code is invalid",
     wcag: "3.1.2",
   },
   scope: "element",

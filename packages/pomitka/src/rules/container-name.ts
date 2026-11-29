@@ -1,15 +1,23 @@
 import { accessibleName } from "../core/accname";
-import { isValidRole, roleTokens } from "../core/aria";
+import { isValidRole, roleTokens, NAMED_ROLES } from "../core/aria";
 import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { indexIn } from "../core/epoch";
 import { tokensOf } from "../core/ids";
 import { inPresentationalChildren } from "../core/presentational";
+import { FALLBACK_REASON, UNSURE_REASON } from "../core/reasons";
 import { scopeOf } from "../core/scope";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  SheetRow,
+} from "../types";
 
 const RULE_ID = "container-name";
-
-const REQUIRED: ReadonlySet<string> = new Set(["form", "region"]);
 
 const EXPECTED: ReadonlySet<string> = new Set([
   "application",
@@ -26,11 +34,6 @@ const CONTROLLERS = "[aria-controls], [aria-owns]";
 
 const EXPECTED_REASON =
   "wai-aria 1.2 marks the name as required for this role, but sets no author must, and nearby text often names it";
-
-const FALLBACK_REASON =
-  "the role attribute lists fallback roles, and browsers differ in which one they use";
-
-const UNSURE_REASON = "the name may come from shadow dom or generated content";
 
 const controlledIn = (scope: ParentNode): Set<string> =>
   indexIn("container-name:controlled", scope, () => {
@@ -60,7 +63,7 @@ const check = (el: Element): Finding | null => {
   const tokens = roleTokens(el);
   const role = tokens.find(isValidRole);
 
-  if (role === undefined || !(REQUIRED.has(role) || EXPECTED.has(role))) {
+  if (role === undefined || !(NAMED_ROLES.has(role) || EXPECTED.has(role))) {
     return null;
   }
 
@@ -84,7 +87,7 @@ const check = (el: Element): Finding | null => {
     return { data, reason: UNSURE_REASON, rule: RULE_ID, tier: "review" };
   }
 
-  if (!REQUIRED.has(role)) {
+  if (!NAMED_ROLES.has(role)) {
     return { data, reason: EXPECTED_REASON, rule: RULE_ID, tier: "review" };
   }
 
@@ -93,8 +96,31 @@ const check = (el: Element): Finding | null => {
     : { data, rule: RULE_ID, tier: "certain" };
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.role} has no accessible name`;
+const NOTES = new Map([
+  [EXPECTED_REASON, "fine if text nearby names it"],
+  [FALLBACK_REASON, "browsers differ on fallback roles"],
+  [UNSURE_REASON, "check names from shadow DOM"],
+]);
+
+const headline = (): string => "no accessible name";
+
+const card = (issue: Issue): CardCopy => {
+  const role = String(issue.data?.role);
+  const hint =
+    role === "tabpanel" ? "point it at its tab" : NOTES.get(issue.reason ?? "");
+  const sheet: SheetRow[] = [code("+", 'aria-labelledby="…"')];
+
+  if (hint !== undefined) {
+    sheet.push(note(hint));
+  }
+
+  return {
+    line: NAMED_ROLES.has(role)
+      ? "Left out of the landmark list"
+      : `Announced as just “${role}”`,
+    sheet,
+  };
+};
 
 const value = (): string => "no name";
 
@@ -106,7 +132,7 @@ const fix = (issue: Issue): Fix =>
       }
     : {
         code: 'aria-labelledby="heading-id"',
-        text: "point it at its visible heading, or give it an aria-label",
+        text: "point aria-labelledby at its visible heading, or add an aria-label",
       };
 
 const evidence = (issue: Issue): Evidence => ({
@@ -118,11 +144,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const containerName: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Name?",
     family: "names",
     gate: { attrs: ["role"] },
     help: "screen readers list regions and forms by name, and announce a container's name when focus enters it. wai-aria 1.2 requires a name on every region and form role.",
@@ -131,7 +159,7 @@ const containerName: Rule = {
     level: "a",
     source: "WAI-ARIA 1.2",
     tier: "certain",
-    title: "region, form or widget container has no accessible name",
+    title: "region, form or widget has no accessible name",
     wcag: "4.1.2",
   },
   scope: "element",

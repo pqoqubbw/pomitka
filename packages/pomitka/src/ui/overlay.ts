@@ -2,15 +2,46 @@ import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
-import { CARD_GAP, RING_OFF, cardLeft, cardMax } from "./dock";
+import { TIER_RANK } from "./category";
+import {
+  CHIP_CLEAR,
+  CHIP_GAP,
+  CHIP_H,
+  CHIP_REACH,
+  CHIP_SLOP_X,
+  CHIP_SLOP_Y,
+  createChipStamps,
+  layoutChip,
+  soloOf,
+} from "./chips/chip";
+import type { ChipLayout, ChipStamps } from "./chips/chip";
+import {
+  HALO_OFF,
+  HALO_OUT,
+  HALO_W,
+  RING_OFF,
+  RING_W,
+  TONES,
+  haloColor,
+  ringColor,
+} from "./chips/ring";
+import type { Tone } from "./chips/ring";
+import { cardLeft, cardMax, cardTop, clearOf } from "./dock";
 import { sealed } from "./dom";
-import { drawIcon } from "./icons";
-import type { Icon } from "./icons";
-import { colorOf, wideScreen } from "./palette";
-import type { Theme } from "./palette";
+import type { GroupId } from "./groups";
+import { EASE, FAST } from "./metrics";
 import { REPLAY_BLOCK } from "./replay";
+import { watchGamut, wideCanvas } from "./tokens";
+import type { Theme } from "./tokens";
 
-type ChipSpec = { icon: Icon | null; text: string; tier: Tier };
+type ChipBox = {
+  el: Element;
+  key: string | null;
+  left: number;
+  top: number;
+  w: number;
+  h: number;
+};
 
 type Shown = {
   el: Element;
@@ -22,7 +53,15 @@ type Shown = {
 
 type Look = { theme: Theme; rings: boolean };
 
-type ChipHit = { box: Box; el: Element };
+type ChipSpec = {
+  group: GroupId | null;
+  hollow: boolean;
+  key: string | null;
+  text: string;
+  tier: Tier;
+};
+
+type ChipHit = { box: Box; el: Element; keys: readonly (string | null)[] };
 
 type Stats = { rings: number; items: number; merged: number };
 
@@ -33,10 +72,9 @@ type Overlay = {
   setLook: (look: Look) => void;
   refresh: () => void;
   pick: (x: number, y: number) => Element | null;
-  chipAt: (x: number, y: number) => Element | null;
+  chipBox: (x: number, y: number) => ChipBox | null;
   boxOf: (el: Element) => DOMRect | null;
   dock: (el: Element | null, node: HTMLElement | null) => boolean;
-  layerKind: (el: Element) => Kind;
   request: () => void;
   stats: () => Stats;
   destroy: () => void;
@@ -146,6 +184,7 @@ type Host = {
   el: HTMLElement;
   inner: HTMLDivElement;
   shadow: ShadowRoot;
+  untrack: () => void;
   users: number;
 };
 
@@ -167,27 +206,28 @@ type Ring = {
   radius: number;
   tier: Shown["tier"];
   chips: ChipSpec[];
+  issues: readonly Issue[];
   hover: boolean;
-};
-
-type Tone = {
-  ring: string;
-  chip: string;
-  text: string;
-  tint: string;
-  edge: string;
-  shadow: string;
-  blur: number;
 };
 
 type Paint = {
   look: Look;
   wide: boolean;
   forced: boolean;
-  widthOf: (font: string, spacing: string, text: string) => number;
+  ink: string;
+  paper: string;
+  stamps: ChipStamps;
+  widthOf: (font: string, text: string) => number;
 };
 
 type Cell = { entries: Entry[]; boxes: Box[] };
+
+type Crossing = {
+  rings: readonly Ring[];
+  outers: readonly Box[];
+  cells: Map<number, number[]>;
+  wide: number[];
+};
 
 type Mutated = { node: Node; stamp: number };
 
@@ -198,28 +238,13 @@ type TimelineCtor = new (options: {
   axis: string;
 }) => AnimationTimeline;
 
-const CHIP_SLOP_X = 4;
-const CHIP_SLOP_Y = 6;
 const PICK_SLOP = 3;
-const TIERS = ["review", "certain"] as const;
-
-const CHIP = {
-  font: "500 11px pomitka-sans, system-ui, sans-serif",
-  gap: 4,
-  h: 18,
-  icon: 12,
-  left: 5,
-  right: 7,
-  spacing: "0.055px",
-};
-const GAP = 4;
-const BETWEEN = 2;
-const DOT = 8;
-const DOT_GAP = 1.5;
-const MAX_CHIPS = 3;
 const CROSS_CAP = 400;
 const BAND = 2;
+const BAND_MIN = 1.5;
 const MAX_PIXELS = 12_000_000;
+const PINCH_SETTLE_MS = 120;
+const PINCH_BUDGET = 1.5;
 const SCROLL_IDLE = 140;
 const STICKY_PAD = 40;
 const FOLLOW_MS = 600;
@@ -231,7 +256,9 @@ const MERGE_AT = 2;
 const MERGE_SIZE = CELL * 2;
 const DENSE_AT = 150;
 const CHIP_COL = 24;
-const CORNER = 1 - Math.SQRT1_2;
+const CROSS_CELL = 128;
+const CROSS_SPAN = 64;
+const PLACE_ORDER: readonly Tone[] = TONES.toReversed();
 const WHOLE_MAX = 256;
 const WHOLE_PAD = 8;
 const WHOLE_CHIP = 160;
@@ -246,10 +273,6 @@ const WIDTH_CAP = 2048;
 const LOOSE_PROBE = 8;
 const PROBE_SAMPLES = 8;
 const PROBE_SCOPES = 32;
-
-const HAS_TIMELINE =
-  typeof (globalThis as { ScrollTimeline?: unknown }).ScrollTimeline ===
-  "function";
 
 const required = <T>(value: T | null | undefined): T => {
   if (value === null || value === undefined) {
@@ -272,12 +295,27 @@ const makeSurface = (canvas: HTMLCanvasElement, wide: boolean): Surface => ({
   width: 0,
 });
 
-const ratioFor = (w: number, h: number) =>
-  Math.min(
-    devicePixelRatio || 1,
-    2,
-    Math.sqrt(MAX_PIXELS / Math.max(1, w * h))
-  );
+const pinchOf = (): number =>
+  Math.max(1, globalThis.visualViewport?.scale ?? 1);
+
+const deviceRatio = () => (devicePixelRatio || 1) * pinchOf();
+
+const budget = (): number => MAX_PIXELS * Math.min(PINCH_BUDGET, pinchOf());
+
+const pageView = (): { readonly top: number; readonly height: number } => {
+  const visual = globalThis.visualViewport;
+
+  return visual && visual.scale > 1
+    ? { height: visual.height, top: visual.pageTop }
+    : { height: innerHeight, top: scrollY };
+};
+
+const ratioFor = (w: number, h: number) => {
+  const device = deviceRatio();
+  const most = Math.sqrt(budget() / Math.max(1, w * h));
+
+  return most < device ? Math.max(1, Math.floor(most * 4) / 4) : device;
+};
 
 const sizeSurface = (s: Surface, w: number, h: number) => {
   const ratio = ratioFor(w, h);
@@ -568,26 +606,6 @@ const walkChain = (el: Element) => {
   return walk;
 };
 
-const kindOf = (walk: Walk): Kind => {
-  if (walk.loose) {
-    return "loose";
-  }
-
-  if (walk.sticky) {
-    return "sticky";
-  }
-
-  if (walk.chain.length > 0) {
-    return "scroller";
-  }
-
-  if (walk.fixed) {
-    return "fixed";
-  }
-
-  return walk.z > 0 ? "raised" : "page";
-};
-
 const clipCss = (kind: Kind) => {
   if (kind === "scroller") {
     return "position:absolute;overflow:hidden;";
@@ -602,6 +620,19 @@ const clipCss = (kind: Kind) => {
   }
 
   return "position:absolute;left:0;top:0;";
+};
+
+const canvasCss = (kind: Kind) =>
+  kind === "scroller"
+    ? "position:absolute;left:0;top:0;"
+    : "position:absolute;left:0;top:0;will-change:transform;";
+
+const floorOf = (plan: Plan) => {
+  if (plan.sticky) {
+    return Math.max(0, -plan.sticky.pin);
+  }
+
+  return plan.layer.whole ? Math.max(0, -plan.layer.bandTop) : 0;
 };
 
 const unclipped = (css: string): string =>
@@ -655,7 +686,7 @@ const applyKeyframes = (layer: Layer, max: Extent) => {
 };
 
 const documentHeight = () => {
-  const { body } = document;
+  const body = DOC.body(document);
   const margin = leadingNumber(getComputedStyle(body).marginBottom) || 0;
 
   return Math.max(
@@ -684,12 +715,12 @@ const isPageKind = (kind: Kind) => kind === "page" || kind === "raised";
 const isTimelineCtor = (value: unknown): value is TimelineCtor =>
   typeof value === "function";
 
-const timelineCtor = (): TimelineCtor | null => {
+const TIMELINE: TimelineCtor | null = (() => {
   const value: unknown = (globalThis as { ScrollTimeline?: unknown })
     .ScrollTimeline;
 
   return isTimelineCtor(value) ? value : null;
-};
+})();
 
 const isOwnNode = (node: Node) =>
   node instanceof Element && tagOf(node).startsWith("pomitka");
@@ -711,8 +742,6 @@ const composedContains = (node: Node, el: Element) => {
     current = root.host;
   }
 };
-
-const rank = (tier: Shown["tier"]) => (tier === "certain" ? 1 : 0);
 
 const unionBox = (boxes: Box[]): Box => {
   let left = Number.POSITIVE_INFINITY;
@@ -744,56 +773,11 @@ const hiddenOrSkipped = (el: Element): "hidden" | "skipped" | null => {
   return el.checkVisibility() ? "skipped" : "hidden";
 };
 
-const black = (alpha: number): string => `rgb(0 0 0 / ${alpha})`;
-const white = (alpha: number): string => `rgb(255 255 255 / ${alpha})`;
-
-const toneOf = (tier: Shown["tier"], paint: Paint): Tone => {
-  const { theme } = paint.look;
-  const light = theme === "light";
-  const color = (name: string, alpha = 1) =>
-    colorOf(name, theme, paint.wide, alpha);
-
-  if (paint.forced) {
-    return {
-      blur: 0,
-      chip: "CanvasText",
-      edge: "Canvas",
-      ring: "CanvasText",
-      shadow: "transparent",
-      text: "Canvas",
-      tint: "Highlight",
-    };
-  }
-
-  const edge = light ? black(0.1) : white(0.16);
-  const shadow = light ? black(0.16) : black(0.5);
-  const blur = light ? 2 : 3;
-
-  if (tier === "certain") {
-    return {
-      blur,
-      chip: color("certain-solid"),
-      edge,
-      ring: color(light ? "c9" : "c10"),
-      shadow,
-      text: "#fff",
-      tint: colorOf("c9", "light", paint.wide, light ? 0.16 : 0.4),
-    };
-  }
-
-  return {
-    blur,
-    chip: color(light ? "n11" : "n8"),
-    edge,
-    ring: color(light ? "n9" : "n10"),
-    shadow,
-    text: "#fff",
-    tint: color(light ? "n9" : "n10", light ? 0.16 : 0.4),
-  };
-};
-
 const boxOf = (el: Element): DOMRect | null =>
   el.isConnected ? el.getBoundingClientRect() : null;
+
+const lineOf = (s: Surface, lw: number) =>
+  Math.max(1, Math.round(lw * s.dpr)) / s.dpr;
 
 const snapLine = (s: Surface, v: number, lw: number) => {
   const d = Math.max(1, Math.round(lw * s.dpr));
@@ -819,81 +803,90 @@ const ringPath = (
   const w = Math.max(0, right - x);
   const h = Math.max(0, bottom - y);
 
-  s.ctx.beginPath();
   s.ctx.roundRect(x, y, w, h, Math.max(0, Math.min(radius, w / 2, h / 2)));
 };
 
-const outerOf = (ring: Ring): Box => ({
-  h: ring.box.h + RING_OFF * 2,
-  w: ring.box.w + RING_OFF * 2,
-  x: ring.box.x - RING_OFF,
-  y: ring.box.y - RING_OFF,
-});
+const toneOf = (ring: Ring): Tone =>
+  ring.chips.length > 0 && ring.chips.every((chip) => chip.hollow)
+    ? "ignored"
+    : ring.tier;
 
-const paintRings = (s: Surface, rings: Ring[], paint: Paint) => {
-  const { ctx } = s;
+const outerOf = (s: Surface, ring: Ring): Box => {
+  const half = lineOf(s, RING_W) / 2;
+  const { box } = ring;
+  const x = snapLine(s, box.x - RING_OFF, RING_W) - half;
+  const y = snapLine(s, box.y - RING_OFF, RING_W) - half;
+  const right = snapLine(s, box.x + box.w + RING_OFF, RING_W) + half;
+  const bottom = snapLine(s, box.y + box.h + RING_OFF, RING_W) + half;
 
-  for (const tier of TIERS) {
-    const tone = toneOf(tier, paint);
+  return { h: bottom - y, w: right - x, x, y };
+};
 
-    for (const ring of rings) {
-      if (ring.tier !== tier) {
-        continue;
-      }
+const strokeRings = (
+  s: Surface,
+  rings: readonly Ring[],
+  tone: Tone,
+  halo: boolean,
+  color: string
+) => {
+  const off = halo ? HALO_OFF : RING_OFF;
+  const lw = halo ? HALO_W : RING_W;
+  let drawn = false;
 
-      if (ring.hover) {
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = tone.tint;
-        ringPath(s, ring.box, RING_OFF + 2.5, ring.radius + RING_OFF + 2.5, 3);
-        ctx.stroke();
-      }
+  s.ctx.beginPath();
 
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = tone.ring;
-      ringPath(s, ring.box, RING_OFF + 0.5, ring.radius + RING_OFF + 0.5, 1);
-      ctx.stroke();
+  for (const ring of rings) {
+    if ((!halo || ring.hover) && toneOf(ring) === tone) {
+      ringPath(s, ring.box, off, ring.radius + off, lw);
+      drawn = true;
     }
+  }
+
+  if (drawn) {
+    s.ctx.lineWidth = lineOf(s, lw);
+    s.ctx.strokeStyle = color;
+    s.ctx.stroke();
   }
 };
 
-type Laid = { box: Box; chip: ChipSpec };
+const paintRings = (s: Surface, rings: readonly Ring[], paint: Paint) => {
+  const { forced, look, wide } = paint;
+  const color = (tone: Tone, lit: boolean) =>
+    ringColor(tone, look.theme, wide, forced, lit);
 
-const chipWidth = (paint: Paint, chip: ChipSpec) =>
-  Math.ceil(paint.widthOf(CHIP.font, CHIP.spacing, chip.text)) +
-  (chip.icon ? CHIP.icon + CHIP.gap + CHIP.left : CHIP.right) +
-  CHIP.right;
+  if (forced) {
+    const lit = rings.filter((ring) => ring.hover);
 
-const runOf = (ring: Ring, paint: Paint): Laid[] => {
-  const chips =
-    ring.chips.length > MAX_CHIPS
-      ? [
-          ...ring.chips.slice(0, MAX_CHIPS - 1),
-          {
-            icon: null,
-            text: `+${ring.chips.length - MAX_CHIPS + 1}`,
-            tier: ring.chips[MAX_CHIPS - 1]?.tier ?? "review",
-          },
-        ]
-      : ring.chips;
+    for (const tone of TONES) {
+      strokeRings(s, rings, tone, false, color(tone, false));
+      strokeRings(s, lit, tone, false, color(tone, true));
+    }
 
-  return chips.map((chip) => ({
-    box: { h: CHIP.h, w: chipWidth(paint, chip), x: 0, y: 0 },
-    chip,
-  }));
+    return;
+  }
+
+  for (const tone of TONES) {
+    strokeRings(s, rings, tone, true, haloColor(tone, look.theme, wide));
+  }
+
+  for (const tone of TONES) {
+    strokeRings(s, rings, tone, false, color(tone, false));
+  }
 };
 
-const spots = (ring: Ring, width: number, height: number): Point[] => {
-  const outer = outerOf(ring);
-  const inset = Math.max(0, Math.min(8, ring.radius + RING_OFF - 10));
-  const right = outer.x + outer.w;
-  const bottom = outer.y + outer.h;
+const spotsFor = (s: Surface, o: Box, w: number): Point[] => {
+  const clamped = Math.max(0, Math.min(o.x, s.width - w));
+  const left = clamped + w > o.x && clamped < o.x + o.w ? clamped : o.x;
+  const right = o.x + o.w - w;
+  const above = o.y - CHIP_GAP - CHIP_H;
+  const below = o.y + o.h + CHIP_GAP;
 
   return [
-    { x: right + GAP, y: outer.y + outer.h / 2 - height / 2 },
-    { x: outer.x + inset, y: outer.y - GAP - height },
-    { x: outer.x + inset, y: bottom + GAP },
-    { x: right - inset - width, y: outer.y - GAP - height },
-    { x: right - inset - width, y: bottom + GAP },
+    { x: left, y: above },
+    { x: right, y: above },
+    { x: left, y: below },
+    { x: right, y: below },
+    { x: o.x + o.w + CHIP_GAP, y: o.y + o.h / 2 - CHIP_H / 2 },
   ];
 };
 
@@ -904,8 +897,8 @@ const cellsOf = (b: Box): number[] => {
   const keys: number[] = [];
 
   for (
-    let cy = Math.floor(b.y / CHIP.h);
-    cy <= Math.floor((b.y + b.h) / CHIP.h);
+    let cy = Math.floor(b.y / CHIP_H);
+    cy <= Math.floor((b.y + b.h) / CHIP_H);
     cy += 1
   ) {
     for (
@@ -920,56 +913,125 @@ const cellsOf = (b: Box): number[] => {
   return keys;
 };
 
-const crosses = (b: Box, ring: Ring, others: readonly Ring[]) => {
-  for (const other of others) {
-    if (other === ring) {
+const nearBox = (b: Box, o: Box, by: number) =>
+  b.x < o.x + o.w + by &&
+  b.x + b.w > o.x - by &&
+  b.y < o.y + o.h + by &&
+  b.y + b.h > o.y - by;
+
+const within = (b: Box, o: Box, by: number) =>
+  b.x >= o.x + by &&
+  b.y >= o.y + by &&
+  b.x + b.w <= o.x + o.w - by &&
+  b.y + b.h <= o.y + o.h - by;
+
+const spanOf = (from: number, to: number) =>
+  [
+    Math.floor(Math.min(from, to) / CROSS_CELL),
+    Math.floor(Math.max(from, to) / CROSS_CELL),
+  ] as const;
+
+const crossingOf = (s: Surface, rings: readonly Ring[]): Crossing => {
+  const outers = rings.map((ring) => outerOf(s, ring));
+  const cells = new Map<number, number[]>();
+  const wide: number[] = [];
+
+  for (const [i, o] of outers.entries()) {
+    const [x0, x1] = spanOf(o.x, o.x + o.w);
+    const [y0, y1] = spanOf(o.y, o.y + o.h);
+
+    if (!((x1 - x0 + 1) * (y1 - y0 + 1) <= CROSS_SPAN)) {
+      wide.push(i);
       continue;
     }
 
-    const o = outerOf(other);
+    for (let cy = y0; cy <= y1; cy += 1) {
+      for (let cx = x0; cx <= x1; cx += 1) {
+        const key = cellKey(cx, cy);
+        const list = cells.get(key);
 
-    if (
-      b.x < o.x + o.w &&
-      b.x + b.w > o.x &&
-      b.y < o.y + o.h &&
-      b.y + b.h > o.y &&
-      !(
-        o.x <= ring.box.x &&
-        o.y <= ring.box.y &&
-        o.x + o.w >= ring.box.x + ring.box.w &&
-        o.y + o.h >= ring.box.y + ring.box.h
-      )
-    ) {
+        if (list) {
+          list.push(i);
+        } else {
+          cells.set(key, [i]);
+        }
+      }
+    }
+  }
+
+  return { cells, outers, rings, wide };
+};
+
+const crossesAt = (
+  s: Surface,
+  b: Box,
+  ring: Ring,
+  crossing: Crossing,
+  i: number
+) => {
+  const o = required(crossing.outers[i]);
+
+  return (
+    crossing.rings[i] !== ring &&
+    nearBox(b, o, CHIP_CLEAR) &&
+    (!within(ring.box, o, 0) || !within(b, o, lineOf(s, RING_W) + CHIP_CLEAR))
+  );
+};
+
+const crosses = (s: Surface, b: Box, ring: Ring, crossing: Crossing) => {
+  for (const i of crossing.wide) {
+    if (crossesAt(s, b, ring, crossing, i)) {
       return true;
+    }
+  }
+
+  const [x0, x1] = spanOf(b.x - CHIP_CLEAR, b.x + b.w + CHIP_CLEAR);
+  const [y0, y1] = spanOf(b.y - CHIP_CLEAR, b.y + b.h + CHIP_CLEAR);
+
+  if (!((x1 - x0 + 1) * (y1 - y0 + 1) <= CROSS_SPAN)) {
+    return crossing.outers.some((_, i) => crossesAt(s, b, ring, crossing, i));
+  }
+
+  for (let cy = y0; cy <= y1; cy += 1) {
+    for (let cx = x0; cx <= x1; cx += 1) {
+      for (const i of crossing.cells.get(cellKey(cx, cy)) ?? []) {
+        if (crossesAt(s, b, ring, crossing, i)) {
+          return true;
+        }
+      }
     }
   }
 
   return false;
 };
 
-const placeRun = (
+const systemColor = (s: Surface, keyword: string) => {
+  s.ctx.fillStyle = keyword;
+
+  return s.ctx.fillStyle;
+};
+
+const placeChip = (
   s: Surface,
   ring: Ring,
-  run: Laid[],
-  taken: Set<number>,
-  others: readonly Ring[]
-): boolean => {
-  const width =
-    run.reduce((sum, laid) => sum + laid.box.w, 0) + BETWEEN * (run.length - 1);
-  const height = run[0]?.box.h ?? 0;
-  const span = { h: height, w: width, x: 0, y: 0 };
+  w: number,
+  taken: Set<number> | null,
+  crossing: Crossing
+): Box | null => {
+  for (const spot of spotsFor(s, outerOf(s, ring), w)) {
+    const box = { h: CHIP_H, w, x: spot.x, y: spot.y };
 
-  for (const spot of spots(ring, width, height)) {
-    span.x = Math.round(spot.x);
-    span.y = Math.round(spot.y);
-
-    if (!fits(s, span)) {
+    if (!fits(s, box) || crosses(s, box, ring, crossing)) {
       continue;
     }
 
-    const keys = cellsOf(span);
+    if (taken === null) {
+      return box;
+    }
 
-    if (keys.some((key) => taken.has(key)) || crosses(span, ring, others)) {
+    const keys = cellsOf(box);
+
+    if (keys.some((key) => taken.has(key))) {
       continue;
     }
 
@@ -977,134 +1039,68 @@ const placeRun = (
       taken.add(key);
     }
 
-    let { x } = span;
-
-    for (const laid of run) {
-      laid.box.x = x;
-      laid.box.y = span.y;
-      x += laid.box.w + BETWEEN;
-    }
-
-    return true;
+    return box;
   }
 
-  return false;
+  return null;
 };
 
-const capHeights = new Map<string, number>();
-
-const capOf = (ctx: CanvasRenderingContext2D, font: string) => {
-  let cap = capHeights.get(font);
-
-  if (cap === undefined) {
-    cap = ctx.measureText("H").actualBoundingBoxAscent || 8;
-    capHeights.set(font, cap);
-  }
-
-  return cap;
-};
-
-const paintChip = (s: Surface, laid: Laid, paint: Paint) => {
-  const { ctx } = s;
-  const { box, chip } = laid;
-  const tone = toneOf(chip.tier, paint);
-
-  ctx.fillStyle = tone.chip;
-
-  ctx.shadowColor = tone.shadow;
-  ctx.shadowBlur = tone.blur;
-  ctx.shadowOffsetY = 1;
-  ctx.beginPath();
-  ctx.roundRect(box.x, box.y, box.w, box.h, 4);
-  ctx.fill();
-  ctx.shadowColor = "transparent";
-  ctx.shadowBlur = 0;
-  ctx.shadowOffsetY = 0;
-
-  const edge = s.dpr >= 2 ? 0.5 : 1;
-
-  ctx.lineWidth = edge;
-  ctx.strokeStyle = tone.edge;
-  ctx.beginPath();
-
-  ctx.roundRect(
-    box.x - edge / 2,
-    box.y - edge / 2,
-    box.w + edge,
-    box.h + edge,
-    4 + edge / 2
-  );
-
-  ctx.stroke();
-
-  let x = box.x + (chip.icon ? CHIP.left : CHIP.right);
-
-  if (chip.icon) {
-    drawIcon(
-      ctx,
-      chip.icon,
-      x,
-      box.y + (box.h - CHIP.icon) / 2,
-      CHIP.icon,
-      tone.text
-    );
-
-    x += CHIP.icon + CHIP.gap;
-  }
-
-  ctx.font = CHIP.font;
-  ctx.letterSpacing = CHIP.spacing;
-  ctx.fillStyle = tone.text;
-
-  ctx.fillText(
-    chip.text,
-    x,
-    Math.round(box.y + box.h / 2 + capOf(ctx, CHIP.font) / 2)
-  );
-};
-
-const paintRun = (
+const paintChip = (
   s: Surface,
   ring: Ring,
-  run: readonly Laid[],
+  layout: ChipLayout,
+  box: Box,
   paint: Paint
 ) => {
-  for (const laid of run) {
-    paintChip(s, laid, paint);
+  const stamp = paint.stamps.get(
+    {
+      dpr: s.dpr,
+      forced: paint.forced,
+      ink: paint.ink,
+      paper: paint.paper,
+      theme: paint.look.theme,
+      wide: paint.wide,
+    },
+    layout
+  );
 
-    if (ring.el) {
-      s.hits.push({ box: laid.box, el: ring.el });
-    }
+  if (stamp === null) {
+    return;
+  }
+
+  s.ctx.drawImage(
+    stamp.image,
+    Math.round(box.x * s.dpr) - stamp.inset,
+    Math.round(box.y * s.dpr) - stamp.inset
+  );
+
+  if (ring.el) {
+    s.hits.push({
+      box,
+      el: ring.el,
+      keys: layout.tiles.map((tile) => tile.key),
+    });
   }
 };
 
-const paintDot = (s: Surface, ring: Ring, paint: Paint): Box => {
-  const { ctx } = s;
-  const outer = outerOf(ring);
-  const r = Math.min(ring.radius + RING_OFF, outer.w / 2, outer.h / 2);
-  const cx = outer.x + outer.w - r * CORNER;
-  const cy = outer.y + r * CORNER;
-  const tone = toneOf(ring.chips[0]?.tier ?? "review", paint);
+const worstOf = (list: Entry[]): Shown["tier"] => {
+  let worst: Shown["tier"] = "improve";
 
-  ctx.globalCompositeOperation = "destination-out";
-  ctx.beginPath();
-  ctx.arc(cx, cy, DOT / 2 + DOT_GAP, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.globalCompositeOperation = "source-over";
-  ctx.fillStyle = tone.chip;
-  ctx.beginPath();
-  ctx.arc(cx, cy, DOT / 2, 0, Math.PI * 2);
-  ctx.fill();
+  for (const e of list) {
+    if (TIER_RANK[e.group.tier] < TIER_RANK[worst]) {
+      worst = e.group.tier;
+    }
+  }
 
-  return { h: DOT + 4, w: DOT + 4, x: cx - DOT / 2 - 2, y: cy - DOT / 2 - 2 };
+  return worst;
 };
-
-const worstOf = (list: Entry[]): Shown["tier"] =>
-  list.some((e) => e.group.tier === "certain") ? "certain" : "review";
 
 const chipsKey = (group: Shown) =>
   group.chips
-    .map((chip) => `${chip.tier}${chip.icon ?? ""}${chip.text}`)
+    .map(
+      (chip) =>
+        `${chip.tier}${chip.hollow ? "o" : ""}${chip.group ?? ""}${chip.key ?? ""}${chip.text}`
+    )
     .join("\u0000");
 
 const changed = (a: Shown, b: Shown) =>
@@ -1119,9 +1115,6 @@ const ownList = (nodes: NodeList) => {
 
   return true;
 };
-
-const layerKind = (el: Element): Kind =>
-  inTopLayer(el) ? "top" : kindOf(walkChain(el));
 
 const isRoot = (node: Node | null) =>
   node === null ||
@@ -1142,7 +1135,18 @@ const scopesOf = (record: MutationRecord): (Node | null)[] => {
   return [isRoot(target.parentNode) ? target : target.parentNode];
 };
 
-const createOverlay = (shadow: ShadowRoot): Overlay => {
+const UNTRACKED_STOP = (): void => undefined;
+
+const UNBLOCKED = (): DOMRect | null => null;
+
+const UNTRACKED = (): (() => void) => UNTRACKED_STOP;
+
+const createOverlay = (
+  shadow: ShadowRoot,
+  snap: (value: number) => number = (value) => value,
+  track: (root: ShadowRoot) => () => void = UNTRACKED,
+  blocked: () => DOMRect | null = UNBLOCKED
+): Overlay => {
   const scroller =
     DOC.scrollingElement(document) ?? DOC.documentElement(document);
   const panelHost = shadow.host;
@@ -1235,12 +1239,14 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
           : `display:block;position:absolute;left:0;top:0;width:0;height:0;margin:0;padding:0;border:0;overflow:visible;pointer-events:none;z-index:${z};`
       );
 
-      const inner = div("position:absolute;left:0;top:0;");
+      const inner = div(
+        fixed ? "position:absolute;inset:0;" : "position:absolute;left:0;top:0;"
+      );
 
       const own = el.attachShadow({ mode: shadow.mode });
 
       own.append(inner);
-      host = { el, inner, key, shadow: own, users: 0 };
+      host = { el, inner, key, shadow: own, untrack: track(own), users: 0 };
       hosts.set(key, host);
     }
 
@@ -1255,19 +1261,22 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     host.users -= 1;
 
     if (host.users <= 0) {
+      host.untrack();
       host.el.remove();
       hosts.delete(host.key);
     }
   };
 
-  const wide = wideScreen();
+  let wide = wideCanvas();
   const forced = matchMedia("(forced-colors: active)");
   const meter = required(
     DOC.createElement(document, "canvas").getContext("2d")
   );
   let look: Look = { rings: true, theme: "light" };
 
-  const widthOf = (font: string, spacing: string, text: string) => {
+  meter.textRendering = "geometricPrecision";
+
+  const widthOf = (font: string, text: string) => {
     const key = `${font}\u0000${text}`;
     let w = widths.get(key);
 
@@ -1277,7 +1286,6 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       }
 
       meter.font = font;
-      meter.letterSpacing = spacing;
       w = meter.measureText(text).width;
       widths.set(key, w);
     }
@@ -1285,15 +1293,24 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     return w;
   };
 
-  const paintState = (): Paint => ({
-    forced: forced.matches,
-    look,
-    wide,
-    widthOf,
-  });
+  const stamps = createChipStamps();
+
+  const paintState = (s: Surface): Paint => {
+    const on = forced.matches;
+
+    return {
+      forced: on,
+      ink: on ? systemColor(s, "CanvasText") : "",
+      look,
+      paper: on ? systemColor(s, "Canvas") : "",
+      stamps,
+      wide,
+      widthOf,
+    };
+  };
 
   const scrollWith = (source: Element, layer: Layer) => {
-    const Timeline = timelineCtor();
+    const Timeline = TIMELINE;
 
     if (!Timeline) {
       return;
@@ -1348,10 +1365,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     clip.append(content);
     const canvas = DOC.createElement(document, "canvas");
 
-    canvas.style.cssText =
-      kind === "scroller"
-        ? "position:absolute;left:0;top:0;"
-        : "position:absolute;left:0;top:0;will-change:transform;";
+    canvas.style.cssText = canvasCss(kind);
 
     const layer: Layer = {
       animations: [],
@@ -1522,8 +1536,8 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     layer.bandTop < 0 ||
     layer.whole ||
     !(isPageKind(layer.kind) || layer.kind === "scroller") ||
-    (e.y + e.h >= layer.bandTop - CHIP.h - GAP &&
-      e.y <= layer.bandTop + layer.bandHeight + CHIP.h + GAP);
+    (e.y + e.h >= layer.bandTop - CHIP_REACH &&
+      e.y <= layer.bandTop + layer.bandHeight + CHIP_REACH);
 
   const settle = (e: Entry, layer: Layer | null, r: DOMRect) => {
     const o = layer ? originOf(layer) : pageAt;
@@ -1832,11 +1846,20 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   const bandFor = (layer: Layer) => {
     if (isPageKind(layer.kind)) {
       const total = docHeight;
-      const height = Math.min(total, innerHeight * BAND);
+      const ratio = deviceRatio();
+      const view = pageView();
+      const height = Math.min(
+        total,
+        view.height * BAND,
+        Math.max(
+          view.height * BAND_MIN,
+          budget() / (Math.max(1, innerWidth) * ratio * ratio)
+        )
+      );
       const top = Math.round(
         Math.min(
           Math.max(0, total - height),
-          Math.max(0, scrollY - (height - innerHeight) / 2)
+          Math.max(0, view.top - (height - view.height) / 2)
         )
       );
 
@@ -1871,9 +1894,10 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     const page = isPageKind(layer.kind);
     const s = required(layer.source);
-    const view = page ? innerHeight : s.clientHeight;
+    const shown = pageView();
+    const view = page ? shown.height : s.clientHeight;
     const total = page ? docHeight : s.scrollHeight;
-    const top = page ? scrollY : s.scrollTop;
+    const top = page ? shown.top : s.scrollTop;
     const slack = view * 0.15;
     const atTop = layer.bandTop === 0;
     const atBottom = layer.bandTop + layer.bandHeight >= total - 1;
@@ -1915,7 +1939,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     applyKeyframes(layer, place.max);
 
-    if (!HAS_TIMELINE) {
+    if (TIMELINE === null) {
       const shift = `translate(${-place.scroll.x}px, ${-place.scroll.y}px)`;
 
       layer.content.style.transform = shift;
@@ -1941,7 +1965,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     const root = div(unclipped(layer.clip.style.cssText));
     const y = div("position:absolute;left:0;top:0;");
     const x = div("position:absolute;left:0;top:0;");
-    const Timeline = timelineCtor();
+    const Timeline = TIMELINE;
 
     y.append(x);
     root.append(y);
@@ -2103,6 +2127,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         chips: group.chips,
         el: e.el,
         hover: hover || group.active,
+        issues: group.issues,
         radius: e.radius,
         tier: group.tier,
       };
@@ -2169,13 +2194,18 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         box: unionBox(cell.boxes),
         chips: [
           {
-            icon: null,
+            group: null,
+            hollow: cell.entries.every((e) =>
+              e.group.chips.every((chip) => chip.hollow)
+            ),
+            key: null,
             text: `${cell.entries.length} findings`,
             tier,
           },
         ],
         el: null,
         hover: false,
+        issues: [],
         radius: 0,
         tier,
       });
@@ -2185,41 +2215,46 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   };
 
   const paint = (s: Surface, rings: Ring[]) => {
-    const state = paintState();
+    const state = paintState(s);
 
     if (!state.look.rings) {
       return;
     }
 
     paintRings(s, rings, state);
+    s.ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     const taken = new Set<number>();
-    const dots: Ring[] = [];
-    const near = rings.length <= CROSS_CAP ? rings : [];
+    const loose: [Ring, ChipLayout][] = [];
+    const crossing = crossingOf(s, rings.length <= CROSS_CAP ? rings : []);
 
-    for (const level of [1, 0]) {
+    for (const tone of PLACE_ORDER) {
       for (const ring of rings) {
-        if (ring.chips.length === 0 || rank(ring.tier) !== level) {
+        if (toneOf(ring) !== tone) {
           continue;
         }
 
-        const run = runOf(ring, state);
+        const layout = layoutChip(ring.chips, widthOf);
+        const box = layout && placeChip(s, ring, layout.w, taken, crossing);
 
-        if (placeRun(s, ring, run, taken, near)) {
-          paintRun(s, ring, run, state);
-        } else {
-          dots.push(ring);
+        if (box) {
+          paintChip(s, ring, required(layout), box, state);
+        } else if (layout) {
+          loose.push([ring, layout]);
         }
       }
     }
 
-    for (const ring of dots) {
-      const hit = paintDot(s, ring, state);
+    for (const [ring, layout] of loose) {
+      const solo = soloOf(layout);
+      const box = solo && placeChip(s, ring, solo.w, taken, crossing);
 
-      if (ring.el) {
-        s.hits.push({ box: hit, el: ring.el });
+      if (box) {
+        paintChip(s, ring, required(solo), box, state);
       }
     }
+
+    s.ctx.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
   };
 
   const reattachHosts = () => {
@@ -2280,10 +2315,10 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       right = Math.max(right, e.x + e.w);
     }
 
-    const reach = CHIP.h + GAP + WHOLE_PAD;
+    const reach = CHIP_REACH + WHOLE_PAD;
 
     top = Math.floor(top - reach);
-    left = Math.floor(left - WHOLE_PAD);
+    left = Math.floor(left - HALO_OUT - WHOLE_PAD);
 
     const height = Math.ceil(bottom + reach) - top;
     const edge = layer.source ? layer.source.scrollWidth : right + WHOLE_CHIP;
@@ -2350,8 +2385,8 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     gridQuery(
       layer.grid,
-      band.top - CHIP.h - GAP,
-      band.top + band.height + CHIP.h + GAP,
+      band.top - CHIP_REACH,
+      band.top + band.height + CHIP_REACH,
       mark,
       list
     );
@@ -2381,7 +2416,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       return;
     }
 
-    const { node } = docked;
+    const { el, node } = docked;
     const { host } = rootLayer(layer);
 
     if (host && host.shadow.adoptedStyleSheets.length === 0) {
@@ -2396,22 +2431,40 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     const r = e.el.getBoundingClientRect();
     const w = node.offsetWidth;
+    const chip = layer.surface.hits.find((hit) => hit.el === el)?.box;
+    const chipTop = chip === undefined ? 0 : chip.y + layer.bandTop;
+    const under =
+      chip !== undefined && chipTop >= e.y + e.h
+        ? Math.max(0, chipTop + chip.h - RING_OFF - e.y - e.h)
+        : 0;
+    const over =
+      chip !== undefined && chipTop + chip.h <= e.y
+        ? Math.max(0, e.y - chipTop - RING_OFF)
+        : 0;
+    const edges = {
+      bottom: r.bottom + under,
+      left: r.left,
+      top: r.top - over,
+    };
 
-    if (node.querySelector("[data-swapping]") === null) {
-      docked.above = cardMax(node, r, docked.above).above;
-    }
+    docked.above = cardMax(node, edges, docked.above).above;
 
-    const above = docked.above === true;
+    const { above } = docked;
 
     node.dataset.above = String(above);
 
-    const x = cardLeft(r, w);
-    const left = e.x + x - r.left;
-    const top = above
-      ? e.y - RING_OFF - CARD_GAP
-      : e.y + e.h + RING_OFF + CARD_GAP;
+    const left = e.x + cardLeft(r, w) - r.left;
+    const top = cardTop({ bottom: e.y + e.h + under, top: e.y - over }, above);
 
-    node.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    const x = Math.round(left);
+    const y = Math.round(top);
+
+    node.style.transform = `translate(${x}px, ${y}px)`;
+
+    const at = node.getBoundingClientRect();
+    const shift = clearOf(at, blocked());
+
+    node.style.transform = `translate(${x + snap(at.left + shift) - at.left}px, ${y + snap(at.top) - at.top}px)`;
   };
 
   const dock = (el: Element | null, node: HTMLElement | null) => {
@@ -2462,10 +2515,6 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     const { items, merged, rings } = ringsOf(layer, plan.entries);
 
-    if (docked && entries.get(docked.el)?.layer === layer) {
-      placeDock();
-    }
-
     layer.items = items;
     layer.drawn = rings.length;
     layer.merged = merged;
@@ -2481,15 +2530,30 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       }
 
       sizeSurface(layer.surface, plan.width, layer.bandHeight);
-      layer.surface.floor = plan.sticky ? Math.max(0, -plan.sticky.pin) : 0;
+      layer.surface.floor = floorOf(plan);
       paint(layer.surface, rings);
     }
 
-    if (layer.kind === "loose" && !scrollTimer) {
-      layer.clip.style.visibility = "";
+    if (docked && entries.get(docked.el)?.layer === layer) {
+      placeDock();
     }
 
-    if (layer.kind === "scroller" && !HAS_TIMELINE && !scrollTimer) {
+    if (
+      layer.kind === "loose" &&
+      !scrollTimer &&
+      layer.clip.style.visibility === "hidden"
+    ) {
+      layer.clip.style.visibility = "";
+
+      if (typeof layer.clip.animate === "function") {
+        layer.clip.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: FAST,
+          easing: EASE,
+        });
+      }
+    }
+
+    if (layer.kind === "scroller" && TIMELINE === null && !scrollTimer) {
       layer.clip.style.visibility = "";
     }
   };
@@ -2704,6 +2768,11 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     request();
   };
 
+  const onForced = () => {
+    stamps.clear();
+    redrawAll();
+  };
+
   const follow = () => {
     settleEarly = false;
     animationUntil = performance.now() + FOLLOW_MS;
@@ -2835,7 +2904,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
   const refresh = () => {
     widths.clear();
-    capHeights.clear();
+    stamps.clear();
     redrawAll();
   };
 
@@ -2878,7 +2947,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         restale(layer);
       }
 
-      if (!HAS_TIMELINE && layer.kind === "scroller") {
+      if (TIMELINE === null && layer.kind === "scroller") {
         layer.dirty = true;
       }
     }
@@ -2943,7 +3012,7 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
       extents.observe(layer.source);
     }
 
-    if (!HAS_TIMELINE) {
+    if (TIMELINE === null) {
       layer.clip.style.visibility = "hidden";
 
       return;
@@ -2975,7 +3044,56 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
   const onDpr = () => {
     bindDpr(onDpr);
+    stamps.clear();
     onLayout();
+  };
+
+  let pinch = pinchOf();
+  let pinchTimer = 0;
+
+  const onPinch = () => {
+    window.clearTimeout(pinchTimer);
+
+    pinchTimer = window.setTimeout(() => {
+      const next = pinchOf();
+
+      if (next !== pinch) {
+        pinch = next;
+        stamps.clear();
+        onLayout();
+
+        return;
+      }
+
+      for (const layer of layers.values()) {
+        if (isPageKind(layer.kind) && !covers(layer)) {
+          layer.dirty = true;
+          request();
+        }
+      }
+    }, PINCH_SETTLE_MS);
+  };
+
+  const onGamut = () => {
+    const next = wideCanvas();
+
+    if (next === wide) {
+      return;
+    }
+
+    wide = next;
+
+    for (const layer of layers.values()) {
+      const fresh = DOC.createElement(document, "canvas");
+
+      fresh.style.cssText = canvasCss(layer.kind);
+      layer.shift = "";
+      layer.canvas.replaceWith(fresh);
+      layer.canvas = fresh;
+      layer.surface = makeSurface(fresh, wide);
+    }
+
+    refresh();
   };
 
   const onFollow = (event: Event) => {
@@ -3036,19 +3154,33 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   });
 
   let observedBody = DOC.body(document);
+  let observedRoot = DOC.documentElement(document);
   const bodySize = new ResizeObserver(onLayout);
 
   bodySize.observe(observedBody);
 
-  const rebindBody = () => {
-    if (DOC.body(document) === observedBody) {
+  const rebindBody = (_: MutationRecord[], watch: MutationObserver) => {
+    const root: HTMLElement | null = DOC.documentElement(document);
+    const body: HTMLElement | null = DOC.body(document);
+
+    if (root !== null && root !== observedRoot) {
+      observedRoot = root;
+      watch.observe(root, { childList: true });
+    }
+
+    if (body === null || body === observedBody) {
       return;
     }
 
     bodySize.disconnect();
-    observedBody = DOC.body(document);
-    bodySize.observe(observedBody);
+    observedBody = body;
+    bodySize.observe(body);
   };
+
+  const bodyWatch = new MutationObserver(rebindBody);
+
+  bodyWatch.observe(document, { childList: true });
+  bodyWatch.observe(observedRoot, { childList: true });
 
   get("page", "page", null, scroller, null, 0);
 
@@ -3073,9 +3205,12 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   );
 
   DOC.fonts(document).addEventListener("loadingdone", onLayout);
+  forced.addEventListener("change", onForced);
   bindDpr(onDpr);
+  globalThis.visualViewport?.addEventListener("resize", onPinch);
+  globalThis.visualViewport?.addEventListener("scroll", onPinch);
 
-  const bodyTimer = window.setInterval(rebindBody, 2000);
+  const unwatchGamut = watchGamut(onGamut);
 
   const destroy = () => {
     docked?.node.remove();
@@ -3083,11 +3218,11 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     sources.disconnect();
     mutation.disconnect();
     bodySize.disconnect();
+    bodyWatch.disconnect();
     extents.disconnect();
     extentWaits.clear();
     cancelAnimationFrame(frame);
     window.clearTimeout(scrollTimer);
-    window.clearInterval(bodyTimer);
     DOC.removeEventListener(document, "scroll", onScroll, true);
     window.removeEventListener("resize", onLayout);
     DOC.removeEventListener(document, "visibilitychange", onVisible);
@@ -3106,13 +3241,14 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
 
     DOC.fonts(document).removeEventListener("loadingdone", onLayout);
     dprQuery?.removeEventListener("change", onDpr);
+    globalThis.visualViewport?.removeEventListener("resize", onPinch);
+    globalThis.visualViewport?.removeEventListener("scroll", onPinch);
+    window.clearTimeout(pinchTimer);
+    forced.removeEventListener("change", onForced);
+    unwatchGamut();
 
     for (const layer of layers.values()) {
       dropLayer(layer);
-    }
-
-    for (const host of hosts.values()) {
-      host.el.remove();
     }
 
     entries.clear();
@@ -3157,8 +3293,8 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
     return best;
   };
 
-  const chipAt = (x: number, y: number): Element | null => {
-    let best: Element | null = null;
+  const chipBox = (x: number, y: number): ChipBox | null => {
+    let best: ChipBox | null = null;
     let nearest = Number.POSITIVE_INFINITY;
 
     for (const layer of layers.values()) {
@@ -3176,16 +3312,25 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
         const top = r.top + box.y;
         const dx = Math.max(left - x, 0, x - left - box.w);
         const dy = Math.max(top - y, 0, y - top - box.h);
-
-        if (dx === 0 && dy === 0) {
-          return hit.el;
-        }
-
         const gap = Math.hypot(dx, dy);
 
         if (dx <= CHIP_SLOP_X && dy <= CHIP_SLOP_Y && gap < nearest) {
+          const tile = Math.max(0, Math.floor((x - left) / CHIP_H));
+
           nearest = gap;
-          best = hit.el;
+
+          best = {
+            el: hit.el,
+            h: box.h,
+            key: hit.keys[tile] ?? null,
+            left,
+            top,
+            w: box.w,
+          };
+
+          if (gap === 0) {
+            return best;
+          }
         }
       }
     }
@@ -3208,10 +3353,9 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   return {
     applyShown,
     boxOf,
-    chipAt,
+    chipBox,
     destroy,
     dock,
-    layerKind,
     pick,
     refresh,
     request: redrawAll,
@@ -3222,5 +3366,5 @@ const createOverlay = (shadow: ShadowRoot): Overlay => {
   };
 };
 
-export type { ChipSpec, Overlay, Shown };
+export type { ChipBox, ChipSpec, Overlay, Shown };
 export { createOverlay };

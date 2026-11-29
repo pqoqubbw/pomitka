@@ -7,7 +7,16 @@ import {
 } from "../core/aria";
 import { describe, isAriaHidden, isRendered, tagOf } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  SheetRow,
+} from "../types";
 
 const RULE_ID = "aria-allowed";
 
@@ -138,8 +147,63 @@ const check = (el: Element): Finding | null => {
       };
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.attributes} is not supported on role ${issue.data?.role}`;
+const STATES: Record<string, string> = {
+  "aria-checked": "checked state",
+  "aria-expanded": "expanded state",
+  "aria-pressed": "pressed state",
+  "aria-selected": "selected state",
+  "aria-sort": "sort state",
+};
+
+const MAX_ROWS = 4;
+
+const VOWEL = /^[aeiou]/u;
+
+const namesOf = (issue: Issue): string[] =>
+  String(issue.data?.attributes ?? "")
+    .split(", ")
+    .filter((name) => name !== "");
+
+const headline = (issue: Issue): string => {
+  const names = namesOf(issue);
+
+  return names.length === 1
+    ? `unsupported ${names[0]}`
+    : `${names.length} unsupported aria attributes`;
+};
+
+const lineOf = (role: string, names: readonly string[]): string => {
+  if (names.length > 1) {
+    return `Role ${role} supports ${names.length === 2 ? "neither" : "none of them"}`;
+  }
+
+  const [name = ""] = names;
+
+  return `${VOWEL.test(role) ? "An" : "A"} ${role} can't carry ${STATES[name] ?? name}`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const names = namesOf(issue);
+  const role = String(issue.data?.role);
+  const shown = names.length > MAX_ROWS ? names.slice(0, MAX_ROWS - 1) : names;
+  const sheet: SheetRow[] = shown.map((name) =>
+    code("", `${name}="${attrOf(issue.el, name) ?? ""}"`)
+  );
+
+  if (shown.length < names.length) {
+    sheet.push(note(`and ${names.length - shown.length} more`));
+  }
+
+  sheet.push(
+    note(
+      names.length === 1
+        ? "or use a role that supports it"
+        : "or use a role that has them"
+    )
+  );
+
+  return { line: lineOf(role, names), sheet };
+};
 
 const value = (issue: Issue): string => String(issue.data?.attributes);
 
@@ -157,11 +221,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const ariaAllowed: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "ARIA attribute?",
     family: "aria",
     gate: { attributes: true },
     help: "aria 1.2 lists which states and properties each role supports. others are ignored, so the state never reaches assistive tech.",

@@ -1,11 +1,11 @@
 import { DOC } from "../core/doc";
 import { attrOf } from "../core/el";
 import { leadingNumber } from "../core/number";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import { propsOf } from "../core/viewport";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "zoom";
-
-const SEPARATOR = /[,;]/u;
 
 const MIN_SCALE = 2;
 
@@ -18,18 +18,6 @@ const KEYWORDS: ReadonlyMap<string, number> = new Map([
 
 const SUPERSEDED_REASON =
   "a later viewport meta replaces this one in browsers, but ACT b4f0c3 checks every viewport meta";
-
-const propsOf = (content: string): Map<string, string> => {
-  const props = new Map<string, string>();
-
-  for (const part of content.split(SEPARATOR)) {
-    const [key = "", raw = ""] = part.split("=");
-
-    props.set(key.trim().toLowerCase(), raw.trim().toLowerCase());
-  }
-
-  return props;
-};
 
 const numberOf = (raw: string): number => {
   const keyword = KEYWORDS.get(raw);
@@ -85,10 +73,9 @@ const check = (el: Element): Finding | null => {
       };
 };
 
-const headline = (issue: Issue): string =>
-  `viewport blocks zoom with ${issue.data?.setting}`;
+const headline = (issue: Issue): string => `${issue.data?.setting} blocks zoom`;
 
-const value = (issue: Issue): string => String(issue.data?.setting);
+const value = (): string => "zoom blocked";
 
 const fix = (): Fix => ({
   code: '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -103,12 +90,32 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const lineOf = (issue: Issue): string => {
+  if (issue.tier === "review") {
+    return "A later viewport meta overrides it";
+  }
+
+  return String(issue.data?.setting).startsWith("user-scalable")
+    ? "Turned pinch zoom back on"
+    : "Removed the cap on pinch zoom";
+};
+
+const card = (issue: Issue): CardCopy => ({
+  line: lineOf(issue),
+  sheet: [
+    code("", String(issue.data?.setting)),
+    note("keep the rest of content"),
+  ],
+});
+
 const zoom: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Zoom?",
     family: "page",
     help: "people with low vision need to zoom the page to at least 200 percent.",
     id: RULE_ID,
@@ -116,7 +123,7 @@ const zoom: Rule = {
     level: "aa",
     source: "WCAG 2.2",
     tier: "certain",
-    title: "viewport prevents zooming",
+    title: "viewport blocks zoom",
     topOnly: true,
     wcag: "1.4.4",
   },

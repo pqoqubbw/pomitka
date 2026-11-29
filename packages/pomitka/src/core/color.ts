@@ -374,6 +374,10 @@ const FUNCTIONS: Record<
 
 const PARSED_CAP = 1024;
 
+const RATIO_DIGITS = 2;
+const RATIO_CENTS = 10 ** RATIO_DIGITS;
+const RATIO_SLACK = 1e-9;
+
 const parsedColors = new Map<string, ParsedColor | null>();
 
 const parseFresh = (input: string): ParsedColor | null => {
@@ -490,6 +494,27 @@ const toHex = (color: Rgba): string =>
 const toCss = (color: Rgba): string =>
   `rgb(${Math.round(color.r * BYTE)} ${Math.round(color.g * BYTE)} ${Math.round(color.b * BYTE)})`;
 
+const LINEAR_SRGB_TO_P3: Matrix = [
+  [0.8224619687143623, 0.17753803128563775, 0],
+  [0.0331941988504504, 0.9668058011495496, 0],
+  [0.0170826308236444, 0.0723974406543069, 0.9105199285220487],
+];
+
+const P3_DIGITS = 4;
+
+const toP3 = (color: Rgba): string => {
+  const p3 = map3(
+    multiply(LINEAR_SRGB_TO_P3, [
+      toLinear(color.r),
+      toLinear(color.g),
+      toLinear(color.b),
+    ]),
+    fromLinear
+  );
+
+  return `color(display-p3 ${p3.map((channel) => Number(clamp01(channel).toFixed(P3_DIGITS))).join(" ")})`;
+};
+
 const LINEAR_SRGB_TO_XYZ: Matrix = [
   [0.4123907992659595, 0.357584339383878, 0.1804807884018343],
   [0.21263900587151036, 0.715168678767756, 0.07219231536073371],
@@ -592,21 +617,45 @@ const deltaE2000 = (first: Rgba, second: Rgba): number => {
   );
 };
 
+const blend = (top: Rgba, bottom: Rgba): Rgba =>
+  unpremultiply(over(premultiply(top), premultiply(bottom)));
+
+const rgbaOf = (value: string): Rgba | null => parseColor(value)?.rgba ?? null;
+
+const hexOf = (css: string): string => {
+  const parsed = parseColor(css);
+
+  return parsed ? toHex(parsed.rgba) : css;
+};
+
+const ratioDigits = (ratio: number): string =>
+  (Math.floor(ratio * RATIO_CENTS + RATIO_SLACK) / RATIO_CENTS).toFixed(
+    RATIO_DIGITS
+  );
+
+const ratioText = (ratio: number): string => `${ratioDigits(ratio)}:1`;
+
 export type { ParsedColor, Rgba };
 export {
   PERCENT,
   TRANSPARENT,
   WHITE,
+  blend,
   contrastRatio,
   deltaE2000,
   fromOklch,
+  hexOf,
   luminance,
   over,
   parseColor,
   premultiply,
+  ratioDigits,
+  ratioText,
+  rgbaOf,
   toCss,
   toHex,
   toLinear,
   toOklch,
+  toP3,
   unpremultiply,
 };

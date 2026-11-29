@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createPomitka } from "../src";
 import type { Instance } from "../src";
+import { wait } from "../src/live/keyboard";
 import { focusObscured } from "../src/rules/focus-obscured";
 import { focusVisible } from "../src/rules/focus-visible";
 import type { LiveContext, Rule } from "../src/types";
@@ -10,12 +11,6 @@ import { pressTab } from "./helpers";
 const QUIET_MS = 400;
 
 const live: Instance[] = [];
-
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
 
 const THROWS_ON_KEY: Rule = {
   meta: {
@@ -33,7 +28,7 @@ const THROWS_ON_KEY: Rule = {
       throw new Error("broken handler");
     });
     const onFocus = ctx.guard(async () => {
-      await pause(1);
+      await wait(1);
 
       throw new Error("broken async handler");
     });
@@ -113,9 +108,9 @@ describe("focus rules on hostile pages", () => {
     try {
       Reflect.set(window, "Promise", partial);
       await pressTab();
-      await pause(QUIET_MS);
+      await wait(QUIET_MS);
       await pressTab();
-      await pause(QUIET_MS);
+      await wait(QUIET_MS);
     } finally {
       Reflect.set(window, "Promise", native);
       page.stop();
@@ -139,9 +134,9 @@ describe("focus rules on hostile pages", () => {
 
     try {
       await pressTab();
-      await pause(QUIET_MS);
+      await wait(QUIET_MS);
       await pressTab();
-      await pause(QUIET_MS);
+      await wait(QUIET_MS);
     } finally {
       page.stop();
     }

@@ -1,44 +1,39 @@
+import {
+  CONTACT_FIELDS,
+  CONTACTS,
+  FIELDS,
+  grammarProblem,
+  isField,
+  MODES,
+  SECTION,
+  SWITCHES,
+  WEBAUTHN,
+} from "../core/autofill";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, matchesOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note, replaced } from "../core/sheet";
+import { capitalize } from "../core/text";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  SheetRow,
+} from "../types";
 
 type Verdict = {
   problem: string;
   suggestion: string;
   tier: "certain" | "review";
   mismatch?: boolean;
+  unknown?: string;
 };
 
 const RULE_ID = "autocomplete";
 
-const FIELDS: ReadonlySet<string> = new Set(
-  (
-    "name honorific-prefix given-name additional-name family-name honorific-suffix nickname username " +
-    "new-password current-password one-time-code organization-title organization street-address " +
-    "address-line1 address-line2 address-line3 address-level4 address-level3 address-level2 address-level1 " +
-    "country country-name postal-code cc-name cc-given-name cc-additional-name cc-family-name cc-number " +
-    "cc-exp cc-exp-month cc-exp-year cc-csc cc-type transaction-currency transaction-amount language bday " +
-    "bday-day bday-month bday-year sex url photo"
-  ).split(" ")
-);
-
-const CONTACT_FIELDS: ReadonlySet<string> = new Set(
-  "tel tel-country-code tel-national tel-area-code tel-local tel-local-prefix tel-local-suffix tel-extension email impp".split(
-    " "
-  )
-);
-
 const ALL_FIELDS: readonly string[] = [...FIELDS, ...CONTACT_FIELDS];
-
-const MODES = new Set(["shipping", "billing"]);
-
-const CONTACTS = new Set(["home", "work", "mobile", "fax", "pager"]);
-
-const SWITCHES = new Set(["on", "off"]);
-
-const WEBAUTHN = "webauthn";
-
-const SECTION = "section-";
 
 const OFF_LIKE = new Set(
   "none false true no nope disabled disable enabled undefined null xoff xon chrome-off nofill noautofill".split(
@@ -78,9 +73,6 @@ const isKnown = (token: string): boolean =>
   token === WEBAUTHN ||
   FIELDS.has(token) ||
   CONTACT_FIELDS.has(token);
-
-const isField = (token: string): boolean =>
-  FIELDS.has(token) || CONTACT_FIELDS.has(token);
 
 const isOffLike = (token: string): boolean =>
   OFF_LIKE.has(token) ||
@@ -166,73 +158,6 @@ const canonical = (tokens: readonly string[]): string => {
   return [...section, ...mode, ...contact, field, ...webauthn].join(" ");
 };
 
-const grammarProblem = (tokens: readonly string[]): string | null => {
-  let index = 0;
-  const at = (): string => tokens[index] ?? "";
-
-  if (at().startsWith(SECTION)) {
-    index += 1;
-  }
-
-  if (MODES.has(at())) {
-    index += 1;
-  }
-
-  const contact = CONTACTS.has(at());
-
-  if (contact) {
-    index += 1;
-  }
-
-  const field = at();
-  const fieldOk = contact ? CONTACT_FIELDS.has(field) : isField(field);
-
-  if (fieldOk) {
-    index += 1;
-
-    if (at() === WEBAUTHN) {
-      index += 1;
-    }
-
-    if (index === tokens.length) {
-      return null;
-    }
-  }
-
-  const fields = tokens.filter(isField);
-
-  if (fields.length > 1) {
-    return `two field names: ${fields.join(", ")}`;
-  }
-
-  if (tokens.some((token) => SWITCHES.has(token))) {
-    return "on and off cannot be combined with other tokens";
-  }
-
-  if (tokens.includes(WEBAUTHN) && fields.length === 0) {
-    return "webauthn needs a field name before it";
-  }
-
-  if (tokens.includes(WEBAUTHN) && tokens.at(-1) !== WEBAUTHN) {
-    return "webauthn must come last";
-  }
-
-  const sectionAt = tokens.findIndex((token) => token.startsWith(SECTION));
-
-  if (sectionAt > 0) {
-    return "section- must come first";
-  }
-
-  const [only = ""] = fields;
-  const qualifier = tokens.find((token) => CONTACTS.has(token));
-
-  if (qualifier !== undefined && FIELDS.has(only)) {
-    return `${qualifier} only works with tel, email and impp`;
-  }
-
-  return "tokens are in the wrong order";
-};
-
 const classify = (tokens: readonly string[]): Verdict | null => {
   if (tokens.includes("off") || (tokens.length === 1 && tokens[0] === "on")) {
     return null;
@@ -258,6 +183,7 @@ const classify = (tokens: readonly string[]): Verdict | null => {
         problem: `${unknown.join(", ")} is not a field name`,
         suggestion: (grammarProblem(fixed) === null ? fixed : []).join(" "),
         tier: "certain",
+        unknown: unknown.join(" "),
       };
     }
 
@@ -265,6 +191,7 @@ const classify = (tokens: readonly string[]): Verdict | null => {
       problem: `${unknown.join(", ")} is not a field name`,
       suggestion: "",
       tier: "review",
+      unknown: unknown.join(" "),
     };
   }
 
@@ -346,12 +273,13 @@ const check = (el: Element): Finding | null => {
       kind: verdict.mismatch === true ? "type" : "token",
       problem: verdict.problem,
       suggestion: verdict.suggestion,
+      ...(verdict.unknown === undefined ? {} : { unknown: verdict.unknown }),
       value: raw,
     },
     ...(verdict.tier === "review"
       ? {
           reason:
-            "the token is not in the html list, it may be a deliberate custom value",
+            "the token isn't in the HTML autofill list, but it may be a deliberate custom value",
         }
       : {}),
     rule: RULE_ID,
@@ -359,27 +287,212 @@ const check = (el: Element): Finding | null => {
   };
 };
 
-const headline = (issue: Issue): string =>
-  `autocomplete="${issue.data?.value}" is not valid`;
+const COUNTS = ["", "one", "two", "three", "four"];
 
-const value = (issue: Issue): string => String(issue.data?.value);
+const TYPE_NOUNS: Readonly<Record<string, string>> = {
+  date: "a date",
+  email: "an email",
+  month: "a month",
+  number: "a number",
+  url: "a URL",
+};
+
+const TYPE_TOKENS: Readonly<Record<string, string>> = {
+  email: "email",
+  url: "url",
+};
+
+const TYPE_IN = /type=(?<type>\S+)/u;
+
+const tokensIn = (value: string): string[] =>
+  value.trim().toLowerCase().split(/\s+/u);
+
+const fieldsIn = (issue: Issue): string[] =>
+  tokensIn(String(issue.data?.value)).filter(isField);
+
+const isReorder = (issue: Issue): boolean => {
+  const suggestion = String(issue.data?.suggestion ?? "");
+
+  return (
+    suggestion !== "" &&
+    typeof issue.data?.unknown !== "string" &&
+    tokensIn(suggestion).toSorted().join(" ") ===
+      tokensIn(String(issue.data?.value)).toSorted().join(" ")
+  );
+};
+
+const typeIn = (issue: Issue): string =>
+  TYPE_IN.exec(String(issue.data?.problem))?.groups?.type ?? "text";
+
+const typeFix = (issue: Issue): string => {
+  const token = TYPE_TOKENS[typeIn(issue)];
+
+  return token === undefined
+    ? ""
+    : tokensIn(String(issue.data?.value))
+        .map((item) => (isField(item) ? token : item))
+        .join(" ");
+};
+
+const fallbackOf = (
+  tokens: readonly string[]
+): { line: string; hint: string } => {
+  const count = (test: (token: string) => boolean): number =>
+    tokens.filter(test).length;
+
+  if (count((token) => SWITCHES.has(token)) > 0) {
+    return {
+      hint: "use on alone, or a field name",
+      line: "On or off must stand alone",
+    };
+  }
+
+  if (count(isField) === 0) {
+    return { hint: "add one, like email", line: "Has no field name" };
+  }
+
+  if (count((token) => token.startsWith(SECTION)) > 1) {
+    return { hint: "keep one section- token", line: "Names two sections" };
+  }
+
+  if (count((token) => MODES.has(token)) > 1) {
+    return {
+      hint: "keep shipping or billing",
+      line: "Names both shipping and billing",
+    };
+  }
+
+  if (count((token) => CONTACTS.has(token)) > 1) {
+    return { hint: "keep one of them", line: "Names two kinds of contact" };
+  }
+
+  return {
+    hint: "follow the autofill token order",
+    line: "Tokens are in the wrong order",
+  };
+};
+
+const headline = (issue: Issue): string => {
+  if (typeof issue.data?.unknown === "string") {
+    return `unknown autocomplete "${issue.data.unknown}"`;
+  }
+
+  if (issue.data?.kind === "type") {
+    const type = typeIn(issue);
+
+    return `autocomplete "${fieldsIn(issue)[0] ?? ""}" on ${TYPE_NOUNS[type] ?? `a ${type}`} field`;
+  }
+
+  if (fieldsIn(issue).length > 1) {
+    const count = fieldsIn(issue).length;
+
+    return `autocomplete names ${COUNTS[count] ?? count} fields`;
+  }
+
+  return isReorder(issue)
+    ? "autocomplete tokens out of order"
+    : `autocomplete="${issue.data?.value}" is not valid`;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const found = `autocomplete="${issue.data?.value}"`;
+  const suggestion = String(issue.data?.suggestion ?? "");
+  const fields = fieldsIn(issue);
+
+  if (issue.data?.kind === "type") {
+    const fixed = typeFix(issue);
+
+    return {
+      line: "The input type asks for other data",
+      sheet:
+        fixed === ""
+          ? [note("pick a name that fits the type")]
+          : replaced(found, `autocomplete="${fixed}"`),
+    };
+  }
+
+  if (typeof issue.data?.unknown === "string") {
+    return suggestion === ""
+      ? {
+          line: "Not in the HTML autofill list",
+          sheet: [note("fine if it's a custom value")],
+        }
+      : {
+          line: "Fixed to the closest field name",
+          sheet: replaced(found, `autocomplete="${suggestion}"`),
+        };
+  }
+
+  if (fields.length > 1) {
+    const tokens = tokensIn(String(issue.data?.value));
+
+    return {
+      line: "Split, one name per input",
+      sheet: [
+        code("-", tokens.join(" ")),
+        ...fields.map((field): SheetRow =>
+          code(
+            "+",
+            tokens
+              .filter((token) => !isField(token) || token === field)
+              .join(" ")
+          )
+        ),
+        note("one token per input"),
+      ],
+    };
+  }
+
+  const dropped = tokensIn(String(issue.data?.value)).find(
+    (token) => CONTACTS.has(token) && !tokensIn(suggestion).includes(token)
+  );
+
+  if (suggestion !== "" && dropped !== undefined) {
+    return {
+      line: `${capitalize(dropped)} fits only tel, email or impp`,
+      sheet: replaced(found, `autocomplete="${suggestion}"`),
+    };
+  }
+
+  if (suggestion !== "") {
+    return {
+      line: isReorder(issue)
+        ? "Reordered so browsers accept it"
+        : "Rewritten in the order browsers read",
+      sheet: replaced(found, `autocomplete="${suggestion}"`),
+    };
+  }
+
+  const { hint, line } = fallbackOf(tokensIn(String(issue.data?.value)));
+
+  return { line, sheet: [note(hint)] };
+};
+
+const value = (): string => "invalid value";
 
 const fix = (issue: Issue): Fix => {
   if (issue.data?.kind === "type") {
-    return {
-      text: "use a field name that fits the input type, or change the type",
-    };
+    const fixed = typeFix(issue);
+
+    return fixed === ""
+      ? {
+          text: "use a field name that fits the input type, or change the type",
+        }
+      : {
+          code: `autocomplete="${fixed}"`,
+          text: "use a field name that fits the input type, or change the type",
+        };
   }
 
   const suggestion = String(issue.data?.suggestion ?? "");
 
   return suggestion === ""
     ? {
-        text: "use field names from the html autofill list, in the order section, shipping or billing, home or work, field, webauthn",
+        text: "use field names from the HTML autofill list, in the order section, shipping or billing, home or work, field, webauthn",
       }
     : {
         code: `autocomplete="${suggestion}"`,
-        text: "use the field name from the html autofill list",
+        text: "use the field name from the HTML autofill list",
       };
 };
 
@@ -393,11 +506,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const autocomplete: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Autocomplete?",
     family: "forms",
     gate: { attrs: ["autocomplete"] },
     help: "a valid autocomplete value tells browsers and assistive tools what a field asks for, so they can fill it in or show an icon.",
@@ -408,7 +523,7 @@ const autocomplete: Rule = {
     shadow: true,
     source: "WCAG 2.2",
     tier: "certain",
-    title: "autocomplete value is not valid",
+    title: "autocomplete value is invalid",
     wcag: "1.3.5",
   },
   scope: "element",

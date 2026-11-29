@@ -4,8 +4,16 @@ import { closestOf, parentOf } from "../core/el";
 import { FOCUS_GUARDS } from "../core/focus-guards";
 import { tokensOf } from "../core/ids";
 import { isModal } from "../core/modal";
+import { code, note } from "../core/sheet";
 import { nextFrame, wait } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "focus-escape";
 const POPOVER = "[popover]:popover-open";
@@ -170,10 +178,13 @@ const watch = (ctx: LiveContext): (() => void) => {
 };
 
 const headline = (issue: Issue): string =>
-  `tab leaves ${issue.data?.dialog} for ${issue.data?.target}`;
+  issue.tier === "review"
+    ? "tab may leave the open dialog"
+    : "tab moves focus out of the open dialog";
 
 const fix = (): Fix => ({
-  text: "keep focus inside the open dialog: wrap from the last element to the first, or use a native dialog opened with showModal()",
+  code: "dialog.showModal()",
+  text: "open the dialog with showModal(), or wrap Tab from the last element to the first",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -184,11 +195,27 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (issue: Issue): CardCopy =>
+  issue.tier === "review"
+    ? {
+        line: "Tab landed in another open popup",
+        sheet: [note("fine if the popup belongs to it")],
+      }
+    : {
+        line: `Landed on ${issue.data?.target} behind it`,
+        sheet: [
+          code("+", "dialog.showModal()"),
+          note("or wrap Tab back to the first"),
+        ],
+      };
+
 const focusEscape: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Focus escapes?",
     family: "focus",
     help: "while a modal dialog is open, tab must stay inside it. when focus lands on the page behind, keyboard users lose their place.",
     id: RULE_ID,
@@ -196,7 +223,7 @@ const focusEscape: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "certain",
-    title: "focus escapes an open modal",
+    title: "focus leaves an open modal dialog",
     wcag: "2.4.3",
   },
   scope: "live",

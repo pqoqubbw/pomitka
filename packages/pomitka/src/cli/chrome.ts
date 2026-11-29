@@ -22,6 +22,7 @@ type Browser = {
   binary: string;
   version: string;
   kill: () => void;
+  close: () => Promise<void>;
 };
 
 type Platform = "darwin" | "linux" | "win32";
@@ -331,15 +332,15 @@ const pipeSocket = (input: Writable, output: Readable): Socket => {
   };
 };
 
-const killTree = (child: ChildProcess): void => {
+const signalTree = (child: ChildProcess): boolean => {
   if (child.exitCode !== null || child.pid === undefined) {
-    return;
+    return false;
   }
 
   if (process.platform === "win32") {
     spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"]);
 
-    return;
+    return false;
   }
 
   try {
@@ -348,7 +349,13 @@ const killTree = (child: ChildProcess): void => {
     child.kill("SIGKILL");
   }
 
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, KILL_WAIT_MS);
+  return true;
+};
+
+const killTree = (child: ChildProcess): void => {
+  if (signalTree(child)) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, KILL_WAIT_MS);
+  }
 };
 
 const removeProfile = (profile: string, warn?: Warn): boolean => {
@@ -458,12 +465,23 @@ const spawnBrowser = async ({
     });
   });
 
-  const kill = (): void => {
-    killTree(child);
-
+  const dropProfile = (): void => {
     if (!removeProfile(profile)) {
       void exited.then(() => removeProfile(profile, warn));
     }
+  };
+
+  const kill = (): void => {
+    killTree(child);
+    dropProfile();
+  };
+
+  const close = async (): Promise<void> => {
+    if (signalTree(child)) {
+      await Promise.race([exited, sleep(KILL_WAIT_MS)]);
+    }
+
+    dropProfile();
   };
 
   if (!isWritable(input) || !isReadable(output)) {
@@ -495,7 +513,7 @@ const spawnBrowser = async ({
       failed(),
     ]);
 
-    return { binary, cdp, kill, version };
+    return { binary, cdp, close, kill, version };
   } catch (error) {
     cdp.close();
     kill();
@@ -527,6 +545,20 @@ const noSandbox = (): Error =>
     reason: "browser_error",
   });
 
+const spawnRetried = async (spawning: Spawn): Promise<Browser> => {
+  try {
+    return await spawnBrowser(spawning);
+  } catch (error) {
+    if (isSandboxError(error) || failureOf(error)?.reason !== "browser_error") {
+      throw error;
+    }
+
+    spawning.warn?.("chrome didn't start, so pomitka starts it again.");
+
+    return await spawnBrowser(spawning);
+  }
+};
+
 const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
   const binary = options.binary ?? findBinary(hostLocate());
 
@@ -550,7 +582,7 @@ const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
   };
 
   try {
-    browser = await spawnBrowser({ ...base, sandbox: !isRoot() });
+    browser = await spawnRetried({ ...base, sandbox: !isRoot() });
   } catch (error) {
     if (!isSandboxError(error)) {
       throw error;
@@ -564,7 +596,7 @@ const launchBrowser = async (options: LaunchOptions = {}): Promise<Browser> => {
       "the chrome sandbox is not available here, so chrome runs without one."
     );
 
-    browser = await spawnBrowser({ ...base, sandbox: false });
+    browser = await spawnRetried({ ...base, sandbox: false });
   }
 
   const major = majorOf(browser.version);

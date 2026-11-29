@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "generic-title";
 
@@ -43,14 +44,23 @@ const check = (el: Element): Finding | null => {
   return {
     data: { title: raw },
     reason:
-      "it reads like a template or tool default, so it does not say what this page is about",
+      "it reads like a template default and doesn't say what the page is about",
     rule: RULE_ID,
     tier: "review",
   };
 };
 
 const headline = (issue: Issue): string =>
-  `page title "${String(issue.data?.title)}" is a default`;
+  `default page title "${String(issue.data?.title)}"`;
+
+const card = (issue: Issue): CardCopy => ({
+  line: "Left over from the project setup",
+  sheet: [
+    code("-", `<title>${String(issue.data?.title)}</title>`),
+    code("+", "<title>…</title>"),
+    note("name the page, then the app"),
+  ],
+});
 
 const value = (issue: Issue): string => `"${String(issue.data?.title)}"`;
 
@@ -68,11 +78,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const genericTitle: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Page title?",
     family: "page",
     help: "the title is the first thing screen reader users hear and the name of the tab, so a template default does not tell pages apart.",
     id: RULE_ID,

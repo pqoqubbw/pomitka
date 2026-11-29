@@ -5,11 +5,13 @@ import type { Report } from "./json";
 
 type CoverageState = "checked" | "partly" | "person";
 
+type WcagCounts = Pick<Counts, "certain" | "review">;
+
 type CriterionCoverage = Criterion & {
   title: string;
   state: CoverageState;
   rules: string[];
-  findings: Counts;
+  findings: WcagCounts;
 };
 
 type Coverage = {
@@ -132,10 +134,10 @@ const TITLES: Readonly<Record<string, string>> = {
   "4.1.3": "Status Messages",
 };
 
-const criteriaOf = (rule: Rule): readonly string[] => [
-  rule.meta.wcag,
-  ...(ALSO[rule.meta.id] ?? []),
-];
+const criteriaOf = (rule: Rule): readonly string[] =>
+  rule.meta.tier === "improve"
+    ? []
+    : [rule.meta.wcag, ...(ALSO[rule.meta.id] ?? [])];
 
 const rulesBySc = (
   rules: readonly Rule[],
@@ -179,10 +181,14 @@ const coverage = (
   const wcag = options.wcag ?? "2.2";
   const full = options.full ?? FULL;
   const bySc = rulesBySc(rules, options.level);
-  const found = new Map<string, Counts>();
+  const found = new Map<string, WcagCounts>();
 
   for (const issue of report.issues) {
-    if (issue.answered !== "fine" && issue.spec !== "platform guideline") {
+    if (
+      issue.answered !== "fine" &&
+      issue.tier !== "improve" &&
+      issue.spec !== "platform guideline"
+    ) {
       const tally = found.get(issue.wcag) ?? { certain: 0, review: 0 };
 
       tally[issue.tier] += 1;
@@ -217,4 +223,4 @@ const coverage = (
 };
 
 export type { Coverage, CoverageOptions, CoverageState, CriterionCoverage };
-export { FULL, TITLES, coverage, criteriaOf };
+export { TITLES, coverage, criteriaOf };

@@ -6,7 +6,9 @@ import {
   isRendered,
   textOf,
 } from "../core/dom";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -100,7 +102,24 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
       };
 };
 
-const headline = (): string => "table header is empty";
+const headline = (): string => "empty header cell";
+
+const card = (issue: Issue): CardCopy => {
+  const tag = issue.el.localName;
+
+  return {
+    line: "Its cells are read with no label",
+    sheet: [
+      code("-", `<${tag}></${tag}>`),
+      code("+", `<${tag}>…</${tag}>`),
+      note(
+        tag === "th"
+          ? "or <td></td> if it's no header"
+          : "or drop its header role if it's no header"
+      ),
+    ],
+  };
+};
 
 const value = (): string => "empty";
 
@@ -119,11 +138,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const emptyTh: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Empty header?",
     family: "structure",
     gate: { attrs: ["role"], tags: ["th", "td"] },
     help: "screen readers read the header before each cell, and an empty header leaves the data without a label.",
@@ -132,7 +153,7 @@ const emptyTh: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "table header with data cells has no text",
+    title: "table header has no text",
     wcag: "1.3.1",
   },
   scope: "element",

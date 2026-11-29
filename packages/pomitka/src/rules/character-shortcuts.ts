@@ -1,9 +1,17 @@
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { note } from "../core/sheet";
 import { deepActive } from "../live/action";
 import { wait } from "../live/keyboard";
-import type { Evidence, Fix, Issue, LiveContext, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Fix,
+  Issue,
+  LiveContext,
+  Rule,
+} from "../types";
 
 const RULE_ID = "character-shortcuts";
 const EFFECT_MS = 200;
@@ -136,7 +144,7 @@ const watch = (ctx: LiveContext): (() => void) => {
           key: event.key,
         },
         reason:
-          "a single character key does something here. check that people can turn it off or remap it, or that it only works while this element has focus",
+          "a single character key does something here, and people may not be able to turn it off",
         rule: RULE_ID,
         tier: "review",
       });
@@ -173,12 +181,20 @@ const watch = (ctx: LiveContext): (() => void) => {
 };
 
 const headline = (issue: Issue): string =>
-  `pressing "${issue.data?.key}" alone does something on ${issue.data?.element}`;
+  `pressing "${issue.data?.key}" alone triggers a shortcut`;
+
+const card = (): CardCopy => ({
+  line: "Spoken words can fire it",
+  sheet: [
+    note("let people turn it off or remap"),
+    note("or require Ctrl or Alt"),
+  ],
+});
 
 const value = (issue: Issue): string => `key ${issue.data?.key}`;
 
 const fix = (): Fix => ({
-  text: "let people turn single key shortcuts off or remap them, require a modifier like ctrl or alt, or only listen while the widget has focus",
+  text: "let people turn single key shortcuts off or remap them, require a modifier like Ctrl or Alt, or only listen while the widget has focus",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -190,10 +206,12 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const characterShortcuts: Rule = {
+  card,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Shortcut?",
     family: "focus",
     help: "speech input users say words, and every letter can fire a one key shortcut by accident. people need a way to turn such shortcuts off or remap them.",
     id: RULE_ID,
@@ -201,7 +219,7 @@ const characterShortcuts: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "single character key shortcut",
+    title: "shortcut uses a single character key",
     wcag: "2.1.4",
   },
   scope: "live",

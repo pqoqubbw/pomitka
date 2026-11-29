@@ -1,6 +1,7 @@
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "alt-quality";
 
@@ -138,8 +139,8 @@ const check = (el: Element): Finding | null => {
 
 const headline = (issue: Issue): string =>
   issue.data?.problem === "repeated"
-    ? "image repeats the alt text of the image next to it"
-    : `alt text "${String(issue.data?.alt)}" does not describe the image`;
+    ? "same alt text as the image next to it"
+    : `placeholder alt text "${String(issue.data?.alt)}"`;
 
 const value = (issue: Issue): string => `"${String(issue.data?.alt)}"`;
 
@@ -166,12 +167,29 @@ const evidence = (issue: Issue): Evidence => ({
         ],
 });
 
+const card = (issue: Issue): CardCopy =>
+  issue.data?.problem === "repeated"
+    ? {
+        line: "Read twice in one link or figure",
+        sheet: [code("+", 'alt=""'), note("fine if the two images differ")],
+      }
+    : {
+        line: "Names the kind, not the content",
+        sheet: [
+          code("-", `alt="${String(issue.data?.alt)}"`),
+          code("+", 'alt="…"'),
+          note('or alt="" if it\'s decoration'),
+        ],
+      };
+
 const altQuality: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Alt text?",
     family: "names",
     gate: { tags: ["img"] },
     help: "alt text like image or photo, or the same text twice, tells screen reader users nothing about the image.",
@@ -180,7 +198,7 @@ const altQuality: Rule = {
     level: "a",
     source: "WCAG 2.2",
     tier: "review",
-    title: "alt text is a placeholder word or repeats the image next to it",
+    title: "alt text is a placeholder or repeats a nearby image",
     wcag: "1.1.1",
   },
   scope: "element",

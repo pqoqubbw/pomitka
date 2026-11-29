@@ -1,6 +1,16 @@
+import { roleOf } from "../core/aria";
 import { describe } from "../core/dom";
 import { attrOf } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note, replaced } from "../core/sheet";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  SheetRow,
+} from "../types";
 
 const RULE_ID = "aria-range";
 
@@ -20,12 +30,20 @@ const numberOf = (el: Element, attribute: string): number | null => {
   return NUMBER.test(raw) ? Number(raw) : null;
 };
 
-const finding = (problem: string, detail: string, reason?: string): Finding =>
-  reason === undefined
-    ? { data: { detail, problem }, rule: RULE_ID, tier: "certain" }
-    : { data: { detail, problem }, reason, rule: RULE_ID, tier: "review" };
+const finding = (
+  problem: string,
+  detail: string,
+  reason?: string,
+  bound = ""
+): Finding => {
+  const data = bound === "" ? { detail, problem } : { bound, detail, problem };
 
-const SHOULD = "wai-aria asks for this but browsers clamp the value";
+  return reason === undefined
+    ? { data, rule: RULE_ID, tier: "certain" }
+    : { data, reason, rule: RULE_ID, tier: "review" };
+};
+
+const SHOULD = "WAI-ARIA asks for this, but browsers clamp the value";
 
 const indexFindings = (el: Element): Finding[] => {
   const out: Finding[] = [];
@@ -77,11 +95,26 @@ const valueFindings = (el: Element): Finding[] => {
     ];
   }
 
-  if (
-    now !== null &&
-    ((min !== null && now < min) || (max !== null && now > max))
-  ) {
-    return [finding("now", `aria-valuenow="${now}"`, SHOULD)];
+  if (min !== null && now !== null && now < min) {
+    return [
+      finding(
+        "now",
+        `aria-valuenow="${now}"`,
+        SHOULD,
+        `aria-valuemin="${min}"`
+      ),
+    ];
+  }
+
+  if (max !== null && now !== null && now > max) {
+    return [
+      finding(
+        "now",
+        `aria-valuenow="${now}"`,
+        SHOULD,
+        `aria-valuemax="${max}"`
+      ),
+    ];
   }
 
   return [];
@@ -97,15 +130,107 @@ const HEADLINES: Record<string, string> = {
   index: "index must start at 1",
   level: "aria-level must be 1 or more",
   "min-max": "aria-valuemin is above aria-valuemax",
-  now: "aria-valuenow is outside its range",
+  now: "aria-valuenow is out of range",
   posinset: "aria-posinset must be 1 or more",
-  "posinset-size": "aria-posinset is larger than aria-setsize",
+  "posinset-size": "aria-posinset is above aria-setsize",
 };
 
 const headline = (issue: Issue): string =>
   HEADLINES[String(issue.data?.problem)] ?? "aria value is out of range";
 
-const value = (issue: Issue): string => String(issue.data?.detail);
+const value = (): string => "out of range";
+
+const PAIR = /(?<name>[\w-]+)="(?<value>[^"]*)"/gu;
+
+const RENUMBER: Record<string, string> = {
+  "aria-colindex": "Renumber every column in the row",
+  "aria-rowindex": "Renumber every row in the table",
+};
+
+const NOUNS = new Set(["article", "option", "row", "tab"]);
+
+const CHECK_READER = "check what a screen reader says";
+
+const pairsOf = (detail: string): [string, string][] =>
+  [...detail.matchAll(PAIR)].map((match) => [
+    match.groups?.name ?? "",
+    match.groups?.value ?? "",
+  ]);
+
+const nounOf = (el: Element): string => {
+  const role = roleOf(el);
+
+  return NOUNS.has(role) ? role : "item";
+};
+
+const renumber = (name: string, raw: string): SheetRow[] =>
+  replaced(`${name}="${raw}"`, `${name}="1"`);
+
+const card = (issue: Issue): CardCopy => {
+  const detail = String(issue.data?.detail ?? "");
+  const pairs = pairsOf(detail);
+  const [[name, raw] = ["", ""]] = pairs;
+  const noun = nounOf(issue.el);
+
+  switch (String(issue.data?.problem ?? "")) {
+    case "index": {
+      return {
+        line: RENUMBER[name] ?? "Renumber every cell",
+        sheet: renumber(name, raw),
+      };
+    }
+
+    case "posinset": {
+      return {
+        line: `Renumber every ${noun} in the set`,
+        sheet: renumber(name, raw),
+      };
+    }
+
+    case "posinset-size": {
+      const size = pairs[1]?.[1] ?? "";
+
+      return {
+        line: "This item sits past the set's end",
+        sheet: [
+          code("-", `aria-setsize="${size}"`),
+          code("+", 'aria-setsize="…"'),
+          note(`count every ${noun} in the set`),
+        ],
+      };
+    }
+
+    case "level": {
+      return {
+        line: "Browsers clamp it to a valid level",
+        sheet: [code("", detail), note("check the level it announces")],
+      };
+    }
+
+    case "min-max": {
+      return {
+        line: "The range runs backwards",
+        sheet: [
+          ...pairs.map(([key, val]) => code("", `${key}="${val}"`)),
+          note(CHECK_READER),
+        ],
+      };
+    }
+
+    default: {
+      const bound = String(issue.data?.bound ?? "");
+
+      return {
+        line: "Browsers clamp it into the range",
+        sheet: [
+          ...(bound === "" ? [] : [code("", bound)]),
+          code("", detail),
+          note(CHECK_READER),
+        ],
+      };
+    }
+  }
+};
 
 const fix = (): Fix => ({
   text: "keep positions, levels and values inside the range the attributes describe",
@@ -120,11 +245,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const ariaRange: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "ARIA range?",
     family: "aria",
     gate: { attributes: true },
     help: "assistive tech reads positions, levels and values from these attributes, so impossible numbers mislead.",

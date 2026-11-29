@@ -1,7 +1,9 @@
 import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import type {
+  CardCopy,
   Evidence,
   Finding,
   Fix,
@@ -137,7 +139,7 @@ const check = (root: Element, ctx: RuleContext): Finding | null => {
   };
 };
 
-const headline = (): string => "page scrolls sideways on a narrow screen";
+const headline = (): string => `page scrolls sideways at ${MAX_WIDTH} px`;
 
 const value = (issue: Issue): string => `${issue.data?.width} px wide`;
 
@@ -155,12 +157,19 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (issue: Issue): CardCopy => ({
+  line: `This part is ${issue.data?.width} px wide`,
+  sheet: [code("+", "max-width: 100%;"), note("fine if it needs 2D scrolling")],
+});
+
 const reflow: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Reflow?",
     family: "page",
     help: `at ${MAX_WIDTH} px wide, which is 400% zoom on a laptop, content should fit without scrolling sideways.`,
     id: RULE_ID,

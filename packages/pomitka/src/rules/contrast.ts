@@ -5,8 +5,10 @@ import {
   over,
   parseColor,
   premultiply,
+  ratioText,
   toCss,
-  toHex,
+  hexOf,
+  luminance,
   unpremultiply,
 } from "../core/color";
 import type { ParsedColor, Rgba } from "../core/color";
@@ -17,14 +19,28 @@ import {
   isInvisible,
   styleOf,
   tagOf,
+  probeControl,
+  clipsAll,
 } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { leadingNumber } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
-import { suggestColor } from "../core/suggest";
-import { isTrackedHost } from "../live/focus-style";
+import {
+  OFFSCREEN_LINE,
+  OFFSCREEN_REASON,
+  OVERLAP_REASON,
+  ROUNDING_REASON,
+  SCHEME_REASON,
+  WIDE_REASON,
+} from "../core/reasons";
+import { note } from "../core/sheet";
+import { spaceOf, suggestColor } from "../core/suggest";
+import type { Suggestion } from "../core/suggest";
+import { capitalize } from "../core/text";
+import { isTrackedHost } from "../live/hosts";
 import type {
+  CardCopy,
   Data,
   Evidence,
   Finding,
@@ -32,10 +48,12 @@ import type {
   Issue,
   Rule,
   RuleContext,
+  SheetRow,
   Target,
 } from "../types";
 
 const RULE_ID = "contrast";
+const FORMATS = ["hex", "oklch", "p3"] as const;
 
 type Flow = "inline" | "atomic" | "block" | "none";
 
@@ -109,6 +127,13 @@ const INLINE_REASON =
 
 const PSEUDO_REASON = "a pseudo-element paints behind the text";
 
+const CLIPPED_REASON = "the text is transparent or clipped to a background";
+
+const FIRST_LINE_REASON =
+  "a ::first-line or ::first-letter rule changes the color";
+
+const STROKE_REASON = "the text has a stroke";
+
 const IMAGE_REASON = "the background is an image or gradient";
 
 const SHADOW_REASON = "the text has a shadow";
@@ -173,8 +198,8 @@ const ICON_FONT =
   /material (?:icons|symbols)|font ?awesome|icomoon|glyphicons|ionicons|remixicon|codicon/iu;
 const SHADOW_COLOR =
   /rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\)|lab\([^)]*\)|#[0-9a-f]+/giu;
-const SHADOW_LENGTH = /-?[\d.]+px/gu;
-const SHADOW_SPLIT = /,(?![^(]*\))/u;
+const SHADOW_LENGTH: Readonly<RegExp> = /-?[\d.]+px/gu;
+const SHADOW_SPLIT: Readonly<RegExp> = /,(?![^(]*\))/u;
 
 const LARGE_SIZE = 24;
 const BOLD_SIZE = 18.6;
@@ -321,7 +346,7 @@ const imageReason = (
   ctx: RuleContext
 ): string | null => {
   if (!parsed) {
-    return "a background colour could not be parsed";
+    return "a background color could not be parsed";
   }
 
   if (style.backgroundImage !== "none") {
@@ -371,19 +396,17 @@ const defaultLook = (el: Element): string => {
     return cached;
   }
 
-  const holder = DOC.createElement(document, "pomitka-probe");
-  const control = DOC.createElement(document, el.localName);
+  const look = probeControl(
+    document,
+    el.localName,
+    (control) => {
+      if (type !== "") {
+        control.setAttribute("type", type);
+      }
+    },
+    (control) => lookOf(getComputedStyle(control))
+  );
 
-  if (type !== "") {
-    control.setAttribute("type", type);
-  }
-
-  holder.attachShadow({ mode: "open" }).append(control);
-  DOC.documentElement(document).append(holder);
-
-  const look = lookOf(getComputedStyle(control));
-
-  holder.remove();
   uaLook.set(key, look);
 
   return look;
@@ -935,7 +958,7 @@ const textReason = (
   ctx: RuleContext
 ): string | null => {
   if (alpha === 0 || style.backgroundClip === "text") {
-    return "the text is transparent or clipped to a background";
+    return CLIPPED_REASON;
   }
 
   if (style.textShadow !== "none") {
@@ -943,13 +966,13 @@ const textReason = (
   }
 
   if (usesLinePseudos(ctx) && linePseudoColors(el, style)) {
-    return "a ::first-line or ::first-letter rule changes the colour";
+    return FIRST_LINE_REASON;
   }
 
   const stroke = style.webkitTextStrokeWidth;
 
   if (stroke && leadingNumber(stroke) > 0) {
-    return "the text has a stroke";
+    return STROKE_REASON;
   }
 
   if (isAriaHidden(el)) {
@@ -1287,13 +1310,10 @@ const labelsDisabled = (el: Element): boolean => {
   return false;
 };
 
-const CLIPPED_AWAY = /^rect\((?:0(?:px)?[ ,]+){3}0(?:px)?\)$|^inset\(50%\)$/u;
-
 const clippedAway = (style: CSSStyleDeclaration): boolean =>
   style.position !== "static" &&
   style.position !== "relative" &&
-  (CLIPPED_AWAY.test(style.getPropertyValue("clip")) ||
-    CLIPPED_AWAY.test(style.clipPath));
+  clipsAll(style);
 
 const isSkipped = (el: Element): boolean => {
   if (SKIP_TEXT.has(el.localName) || closestOf(el, "svg")) {
@@ -1344,16 +1364,16 @@ const verdict = (
   }
 
   if (ratio > need - MARGIN) {
-    return review("the ratio is within rounding of the threshold");
+    return review(ROUNDING_REASON);
   }
 
   if (sample.fg.outOfGamut || walked.wide) {
-    return review("a wide-gamut colour is clipped to srgb before measuring");
+    return review(WIDE_REASON);
   }
 
   if (walked.offscreen || !inViewport(sample.textRect)) {
     return {
-      ...review("offscreen, confirmed when scrolled into view"),
+      ...review(OFFSCREEN_REASON),
       pending: true,
     };
   }
@@ -1448,9 +1468,7 @@ const reasonOf = (
 ): string | null =>
   textReason(el, sample.style, sample.fg.rgba.a, ctx) ??
   walked.reasons[0] ??
-  (!walked.opaque && canvas.unknown
-    ? "the page background depends on the colour scheme"
-    : null);
+  (!walked.opaque && canvas.unknown ? SCHEME_REASON : null);
 
 const inkless = (sample: Sample): boolean =>
   sample.fg.rgba.a === 0 &&
@@ -1857,6 +1875,36 @@ const shown = (el: Element, text: TextBox): DOMRect | null => {
   return rect === null || isSkipped(el) ? null : rect;
 };
 
+const FILL_PROPERTY = "-webkit-text-fill-color";
+
+const FUNCTION_NAME = /^(?<name>[\w-]+)\(/u;
+
+const authoredData = (
+  sample: Sample,
+  authored: string,
+  large: boolean
+): Data => {
+  const data: Data = large ? { large: 1 } : {};
+  const name = FUNCTION_NAME.exec(authored.trim())?.groups?.name;
+
+  if (sample.fg.rgba.a < 1) {
+    data.alpha = sample.fg.rgba.a;
+  }
+
+  if (
+    sample.style.webkitTextFillColor !== "" &&
+    sample.style.webkitTextFillColor !== sample.style.color
+  ) {
+    data.property = FILL_PROPERTY;
+  }
+
+  if (name !== undefined && spaceOf(authored) !== "hex") {
+    data.format = name.toLowerCase();
+  }
+
+  return data;
+};
+
 const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   const sample = sampleOf(el);
 
@@ -1900,7 +1948,11 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
       clearedBy(reason, el, sample, walked, canvas, need, ctx)
       ? null
       : {
-          data: { ...shapeOf(need, sample), ratio: "?" },
+          data: {
+            ...shapeOf(need, sample),
+            color: toCss(sample.fg.rgba),
+            ratio: "?",
+          },
           reason,
           rule: RULE_ID,
           tier: "review",
@@ -1925,7 +1977,11 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
 
   if (worst === null || worst >= need) {
     return {
-      data: { ...shapeOf(need, sample), ratio: "?" },
+      data: {
+        ...shapeOf(need, sample),
+        color: toCss(sample.fg.rgba),
+        ratio: "?",
+      },
       reason: PSEUDO_REASON,
       rule: RULE_ID,
       tier: "review",
@@ -1933,11 +1989,14 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const shape = shapeOf(need, sample);
+  const authored = sample.style.webkitTextFillColor || sample.style.color;
   const data: Data = {
     ...shape,
     bg: toCss(BACK_MIX),
     fg: toCss(TEXT_MIX),
     ratio: Math.floor(ratio * CENTS) / CENTS,
+    space: spaceOf(authored),
+    ...authoredData(sample, authored, need === threshold.large),
   };
 
   if (looksDisabled(el)) {
@@ -2131,48 +2190,56 @@ const confirm = (el: Element, ctx: RuleContext): boolean | string | null => {
 };
 
 const measured = (issue: Issue): boolean =>
-  issue.data?.ratio !== "?" && issue.data?.fg !== undefined;
+  issue.data?.ratio !== "?" &&
+  issue.data?.fg !== undefined &&
+  issue.reason !== MEDIA_REASON;
 
-const headline = (issue: Issue): string => {
-  const need = issue.data?.need;
+const headlineOf =
+  (noun: string) =>
+  (issue: Issue): string => {
+    const need = issue.data?.need;
 
-  return measured(issue)
-    ? `contrast ${issue.data?.ratio}:1, needs ${need}:1`
-    : `contrast can't be measured, needs ${need}:1`;
-};
+    return measured(issue)
+      ? `${noun} ${ratioText(Number(issue.data?.ratio))}, needs ${need}:1`
+      : `${noun} unknown, needs ${need}:1`;
+  };
+
+const headline: (issue: Issue) => string = headlineOf("text contrast");
 
 const value = (issue: Issue): string =>
-  measured(issue) ? `${issue.data?.ratio}:1` : "contrast ?";
+  measured(issue) ? ratioText(Number(issue.data?.ratio)) : "contrast ?";
 
-const hexOf = (css: string): string => {
-  const parsed = parseColor(css);
-
-  return parsed ? toHex(parsed.rgba) : css;
-};
-
-const fix = (issue: Issue): Fix => {
-  if (!measured(issue)) {
-    return { text: CONTRAST_HELP };
-  }
-
-  const suggestion = suggestColor(
+const suggestionOf = (issue: Issue): Suggestion | null =>
+  suggestColor(
     String(issue.data?.fg),
     String(issue.data?.bg),
-    Number(issue.data?.need)
+    Number(issue.data?.need),
+    FORMATS.find((format) => format === issue.data?.space) ?? "hex"
   );
 
-  if (!suggestion) {
-    return {
-      text: "no text colour reaches the ratio on this background, change the background",
-    };
-  }
+const fixOf =
+  (part: string) =>
+  (issue: Issue): Fix => {
+    if (!measured(issue)) {
+      return { text: CONTRAST_HELP };
+    }
 
-  return {
-    code: `color: ${suggestion.css};`,
-    swatch: suggestion.hex,
-    text: `reaches ${suggestion.ratio}:1`,
+    const suggestion = suggestionOf(issue);
+
+    if (!suggestion) {
+      return {
+        text: "no text color reaches the ratio on this background, change the background",
+      };
+    }
+
+    return {
+      code: `color: ${suggestion.css};`,
+      swatch: suggestion.hex,
+      text: `change the ${part} color to reach ${ratioText(suggestion.ratio)}`,
+    };
   };
-};
+
+const fix: (issue: Issue) => Fix = fixOf("text");
 
 const evidence = (issue: Issue): Evidence => {
   const data = issue.data ?? {};
@@ -2192,19 +2259,195 @@ const evidence = (issue: Issue): Evidence => {
     fg,
     kind: "swatch",
     lines: [
-      `${data.ratio}:1, needs ${data.need}:1`,
-      `${hexOf(fg)} on ${hexOf(bg)}, ${data.size}px ${data.weight}`,
+      `${ratioText(Number(data.ratio))}, needs ${data.need}:1. ${hexOf(fg)} on ${hexOf(bg)} at ${data.size} px, weight ${data.weight}`,
     ],
   };
 };
 
+const WIDE_VALUE = /^color\((?<space>[\w-]+) (?<channels>[^)]+)\)$/u;
+
+const UNKNOWN_LINES: Record<string, string> = {
+  [CLIPPED_REASON]: "The text is clipped to a background",
+  [FIRST_LINE_REASON]: "A ::first-line rule changes the color",
+  [HIDDEN_REASON]: "Hidden from assistive tech",
+  [IMAGE_REASON]: "Text sits on an image or gradient",
+  [INLINE_REASON]: "An inline background may not reach",
+  [MEDIA_REASON]: "Text sits on an image",
+  [NATIVE_REASON]: "Safari draws this control natively",
+  [PSEUDO_REASON]: "A pseudo-element paints behind it",
+  [SCHEME_REASON]: "The background follows the color scheme",
+  [SEALED_REASON]: "Its background is in a closed root",
+  [SHADOW_REASON]: "The text has a shadow",
+  [STROKE_REASON]: "The text has a stroke",
+};
+
+const REVIEW_LINES: Record<string, string> = {
+  [DISABLED_REASON]: "Looks disabled, which is exempt",
+  [OFFSCREEN_REASON]: OFFSCREEN_LINE,
+  [OVERLAP_REASON]: "Another element overlaps it",
+  [ROUNDING_REASON]: "Within rounding of the threshold",
+  [WIDE_REASON]: "Measured after clipping to sRGB",
+};
+
+const CHANNEL_DIGITS = 3;
+
+const channelText = (channel: string): string => {
+  const amount = Number(channel);
+
+  return Number.isFinite(amount)
+    ? amount.toFixed(CHANNEL_DIGITS).replace(/^0(?=\.)/u, "")
+    : channel;
+};
+
+const shortValue = (css: string): string => {
+  const wide = WIDE_VALUE.exec(css)?.groups;
+
+  return wide === undefined
+    ? css
+    : `${wide.space} ${(wide.channels ?? "").trim().split(/\s+/u).map(channelText).join(" ")}`;
+};
+
+const lumaOf = (css: string): number => {
+  const parsed = parseColor(css);
+
+  return parsed ? luminance(parsed.rgba) : 0;
+};
+
+const reviewLine = (issue: Issue): string | null =>
+  issue.tier === "review"
+    ? (REVIEW_LINES[issue.reason ?? ""] ?? capitalize(issue.reason ?? ""))
+    : null;
+
+const aloneLine = (part: string): string =>
+  `${capitalize(part)} color alone can't fix this`;
+
+const backgroundNote = (fg: string, bg: string): SheetRow =>
+  note(`make the background ${lumaOf(fg) > lumaOf(bg) ? "darker" : "lighter"}`);
+
+const fixLine = (data: Data, suggestion: Suggestion): string => {
+  const fg = lumaOf(String(data.fg));
+  const darker = lumaOf(suggestion.hex) < fg;
+  const verb = darker ? "Darkened" : "Lightened";
+
+  if (data.property !== undefined) {
+    return `${verb}, on ${data.property}`;
+  }
+
+  if (darker === fg > lumaOf(String(data.bg))) {
+    return `${verb}, no ${darker ? "lighter" : "darker"} color passes`;
+  }
+
+  if (data.large !== undefined) {
+    return `${data.size} px counts as large text`;
+  }
+
+  if (data.alpha !== undefined) {
+    return `Made opaque, ${verb.toLowerCase()} just enough`;
+  }
+
+  if (data.space === "p3") {
+    return `${verb} just enough, P3 kept`;
+  }
+
+  if (data.space === "oklch") {
+    return data.format === "oklch"
+      ? `${verb} just enough, hue kept`
+      : `${verb} just enough, as oklch`;
+  }
+
+  return `${verb} just enough to pass`;
+};
+
+const BACKDROP_REASONS: ReadonlySet<string> = new Set([
+  IMAGE_REASON,
+  MEDIA_REASON,
+]);
+
+const unknownNote = (reason: string): string => {
+  if (reason === SCHEME_REASON) {
+    return "check it in light and dark mode";
+  }
+
+  return BACKDROP_REASONS.has(reason)
+    ? "check the weakest spot by eye"
+    : "check it by eye";
+};
+
+const unknownCard = (issue: Issue): CardCopy => {
+  const color = issue.data?.fg ?? issue.data?.color;
+  const reason = issue.reason ?? "";
+
+  return {
+    line: UNKNOWN_LINES[reason] ?? capitalize(reason),
+    sheet: [
+      ...(color === undefined
+        ? []
+        : [
+            {
+              kind: "code",
+              sign: "-",
+              swatch: String(color),
+              text: hexOf(String(color)),
+            } as const,
+          ]),
+      note(unknownNote(reason)),
+    ],
+  };
+};
+
+const cardOf =
+  (part: string) =>
+  (issue: Issue): CardCopy => {
+    if (!measured(issue)) {
+      return unknownCard(issue);
+    }
+
+    const data = issue.data ?? {};
+    const fg = String(data.fg);
+    const bg = String(data.bg);
+    const before = {
+      kind: "code",
+      ratio: ratioText(Number(data.ratio)),
+      sign: "-",
+      swatch: fg,
+      text: hexOf(fg),
+    } as const;
+    const suggestion = suggestionOf(issue);
+    const review = reviewLine(issue);
+
+    if (suggestion === null) {
+      return {
+        line: review ?? aloneLine(part),
+        sheet: [before, backgroundNote(fg, bg)],
+      };
+    }
+
+    return {
+      line: review ?? fixLine(data, suggestion),
+      sheet: [
+        before,
+        {
+          kind: "code",
+          ratio: ratioText(suggestion.ratio),
+          sign: "+",
+          swatch: suggestion.hex,
+          text: shortValue(suggestion.css),
+        },
+      ],
+    };
+  };
+
+const card: (issue: Issue) => CardCopy = cardOf("text");
+
 const contrast: Rule = {
+  card,
   check,
   confirm,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Contrast?",
     family: "contrast",
     help: CONTRAST_HELP,
     id: RULE_ID,
@@ -2222,20 +2465,27 @@ const contrast: Rule = {
 
 export {
   MEDIA_REASON,
+  SHADOW_LENGTH,
+  SHADOW_SPLIT,
   THRESHOLDS,
+  aloneLine,
+  backgroundNote,
   canvasColor,
   chainOf,
   compose,
   contrast,
   evidence,
-  fix,
-  headline,
+  fixOf,
+  headlineOf,
   inViewport,
   intersects,
   isLarge,
   isMedia,
   overlapFree,
+  reviewLine,
   rootsOf,
+  suggestionOf,
+  unknownCard,
   value,
   verdict,
   walkChain,

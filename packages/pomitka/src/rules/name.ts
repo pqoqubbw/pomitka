@@ -1,6 +1,8 @@
 import { accessibleName } from "../core/accname";
 import {
+  FIELD_INPUTS,
   NEEDS_NAME,
+  PRESENTATIONAL_ROLES,
   TAG_ROLES,
   declaredRole,
   explicitRole,
@@ -18,13 +20,11 @@ import {
 } from "../core/dom";
 import { attrOf, closestUp, hasAttrOf, matchesOf } from "../core/el";
 import { inPresentationalChildren } from "../core/presentational";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { UNSURE_REASON } from "../core/reasons";
+import { code } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "name";
-
-const FIELD_INPUTS: ReadonlySet<string> = new Set(
-  "color date datetime-local file month password time week".split(" ")
-);
 
 const LABELLED_ROLES: ReadonlySet<string> = new Set([
   "textbox",
@@ -32,6 +32,10 @@ const LABELLED_ROLES: ReadonlySet<string> = new Set([
   "searchbox",
   "listbox",
 ]);
+
+const LABELABLE: ReadonlySet<string> = new Set(["input", "select", "textarea"]);
+
+const SPOKEN: ReadonlyMap<string, string> = new Map([["summary", "button"]]);
 
 const STATUS_ROLES: ReadonlySet<string> = new Set(["meter", "progressbar"]);
 
@@ -69,12 +73,18 @@ const LINK_ROLES: ReadonlySet<string> = new Set([
   "doc-noteref",
 ]);
 
-const PRESENTATIONAL: ReadonlySet<string> = new Set(["none", "presentation"]);
-
 const FRAMES = "iframe, frame";
 
+const INVISIBLE_REASON =
+  "the control is invisible and may sit on top of a visible one";
+
+const TOOLTIP_REASON = "tooltip text often arrives when it opens";
+const LINE_MAX = 40;
+
+const STATUS_REASON = "status indicators are often described by nearby text";
+
 const frameInFocusOrder = (el: Element): boolean =>
-  !PRESENTATIONAL.has(declaredRole(el) ?? "") &&
+  !PRESENTATIONAL_ROLES.has(declaredRole(el) ?? "") &&
   !(hasAttrOf(el, "tabindex") && hasTabIndex(el) && el.tabIndex < 0);
 
 const roleToCheck = (el: Element): string | null => {
@@ -228,7 +238,7 @@ const imageMapCheck = (img: Element): Finding[] | null => {
   if (
     map === null ||
     attrOf(img, "alt") === "" ||
-    PRESENTATIONAL.has(explicitRole(img) ?? "") ||
+    PRESENTATIONAL_ROLES.has(explicitRole(img) ?? "") ||
     isAriaHidden(img) ||
     isInert(img) ||
     inPresentationalChildren(img)
@@ -303,7 +313,7 @@ const check = (el: Element): Finding | Finding[] | null => {
 
     return {
       data: { role },
-      reason: "the control is invisible and may sit on top of a visible one",
+      reason: INVISIBLE_REASON,
       rule: RULE_ID,
       tier: "review",
     };
@@ -312,7 +322,7 @@ const check = (el: Element): Finding | Finding[] | null => {
   if (unsure) {
     return {
       data: { role },
-      reason: "the name may come from shadow dom or generated content",
+      reason: UNSURE_REASON,
       rule: RULE_ID,
       tier: "review",
     };
@@ -323,7 +333,7 @@ const check = (el: Element): Finding | Finding[] | null => {
       data: { role },
       reason:
         role === "tooltip"
-          ? "tooltip text often arrives when it opens"
+          ? TOOLTIP_REASON
           : "a dialog without a name is announced only by its role",
       rule: RULE_ID,
       tier: "review",
@@ -333,7 +343,7 @@ const check = (el: Element): Finding | Finding[] | null => {
   if (STATUS_ROLES.has(role)) {
     return {
       data: { role },
-      reason: "status indicators are often described by nearby text",
+      reason: STATUS_REASON,
       rule: RULE_ID,
       tier: "review",
     };
@@ -342,18 +352,69 @@ const check = (el: Element): Finding | Finding[] | null => {
   return { data: { role }, rule: RULE_ID, tier: "certain" };
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.role} has no accessible name`;
+const headline = (): string => "no accessible name";
+
+const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
+  [INVISIBLE_REASON, "Invisible, may cover a visible control"],
+  [UNSURE_REASON, "Its name may come from shadow DOM"],
+  [TOOLTIP_REASON, "Tooltip text often arrives on open"],
+  [STATUS_REASON, "Often described by nearby text"],
+]);
+
+const spokenOf = (issue: Issue): string => {
+  const role = String(issue.data?.role);
+
+  return SPOKEN.get(role) ?? role;
+};
+
+const takesLabel = (issue: Issue): boolean =>
+  LABELLED_ROLES.has(String(issue.data?.role)) &&
+  LABELABLE.has(issue.el.localName);
+
+const reviewLine = (issue: Issue): string =>
+  REVIEW_LINES.get(issue.reason ?? "") ??
+  `Read as just “${spokenOf(issue)}”, often fine`;
+
+const certainLine = (issue: Issue): string => {
+  const role = String(issue.data?.role);
+
+  if (role === "frame") {
+    return "Screen readers list frames by title";
+  }
+
+  if (role === "image map area") {
+    const area = String(issue.data?.attribute).replace("area", "Area");
+    const href = String(issue.data?.href ?? "");
+    const leads = `${area}, leads to ${href}`;
+
+    return href === "" || leads.length > LINE_MAX
+      ? `${area} is read as just “link”`
+      : leads;
+  }
+
+  if (takesLabel(issue) && issue.el.id === "") {
+    return "Give it an id, then point a label at it";
+  }
+
+  return `Read as just “${spokenOf(issue)}”`;
+};
 
 const value = (): string => "no name";
 
 const fix = (issue: Issue): Fix => {
   const role = String(issue.data?.role);
 
-  if (LABELLED_ROLES.has(role)) {
+  if (takesLabel(issue)) {
     return {
       code: `<label for="${issue.el.id || "id"}">…</label>`,
       text: "add a visible label that points at the field",
+    };
+  }
+
+  if (LABELLED_ROLES.has(role)) {
+    return {
+      code: 'aria-labelledby="…"',
+      text: "point aria-labelledby at the id of its visible label",
     };
   }
 
@@ -368,7 +429,24 @@ const fix = (issue: Issue): Fix => {
     };
   }
 
-  return { code: 'aria-label="…"', text: "give it a name" };
+  return {
+    code: 'aria-label="…"',
+    text: "give it a visible label or an aria-label",
+  };
+};
+
+const card = (issue: Issue): CardCopy => {
+  if (issue.tier === "review") {
+    return {
+      line: reviewLine(issue),
+      sheet: [code("+", 'aria-label="…"')],
+    };
+  }
+
+  return {
+    line: certainLine(issue),
+    sheet: [code("+", String(fix(issue).code))],
+  };
 };
 
 const evidence = (issue: Issue): Evidence => {
@@ -394,16 +472,18 @@ const evidence = (issue: Issue): Evidence => {
 };
 
 const name: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Name?",
     family: "names",
     gate: { attrs: ["role"], tags: NAME_TAGS },
     help: "screen readers announce an unnamed control as just its role. add a label, visible text or aria-label.",
     id: RULE_ID,
-    label: "name",
+    label: "no name",
     level: "a",
     shadow: true,
     source: "WCAG 2.2",

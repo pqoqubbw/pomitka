@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { wait } from "../src/live/keyboard";
 import { keyboardTrap } from "../src/rules/keyboard-trap";
 import type { Engine } from "../src/watch/engine";
 import { audit, pressTab } from "./helpers";
@@ -13,22 +14,16 @@ const findings = (engine: Engine): string[] =>
     .map((issue) => `${issue.el.id}:${issue.rule}:${issue.tier}`)
     .toSorted();
 
-const pause = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 const tabThrough = async (presses: number): Promise<void> => {
   for (let press = 0; press < presses; press += 1) {
     await pressTab();
-    await pause(QUIET_MS);
+    await wait(QUIET_MS);
   }
 };
 
 const escape = async (): Promise<void> => {
   await userEvent.keyboard("{Escape}");
-  await pause(QUIET_MS);
+  await wait(QUIET_MS);
 };
 
 const element = (selector: string): HTMLElement => {
@@ -306,10 +301,10 @@ describe("live keyboard trap check", () => {
         new KeyboardEvent("keydown", { bubbles: true, key: "Tab" })
       );
 
-      await pause(30);
+      await wait(30);
     }
 
-    await pause(300);
+    await wait(300);
 
     expect(findings(current)).toStrictEqual([]);
   });

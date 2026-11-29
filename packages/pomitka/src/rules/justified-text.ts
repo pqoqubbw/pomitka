@@ -1,7 +1,8 @@
 import { DOC } from "../core/doc";
 import { describe, isInvisible } from "../core/dom";
 import { isElementNode, isTextNode } from "../core/el";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { code, note } from "../core/sheet";
+import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "justified-text";
 
@@ -93,14 +94,14 @@ const check = (el: Element): Finding | null => {
   }
 
   return {
-    data: { lines, where: describe(el) },
+    data: { align: style.textAlign, lines, where: describe(el) },
     reason: "justified text leaves uneven gaps between words",
     rule: RULE_ID,
     tier: "review",
   };
 };
 
-const headline = (): string => "text is justified";
+const headline = (): string => "justified text";
 
 const value = (): string => "justified";
 
@@ -118,12 +119,23 @@ const evidence = (issue: Issue): Evidence => ({
   ],
 });
 
+const card = (issue: Issue): CardCopy => ({
+  line: "Leaves uneven gaps between words",
+  sheet: [
+    code("-", `text-align: ${String(issue.data?.align ?? "justify")};`),
+    code("+", "text-align: start;"),
+    note("fine if readers can turn it off"),
+  ],
+});
+
 const justifiedText: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Justified?",
     family: "page",
     help: "justified text stretches the gaps between words, which makes rivers of white space that people with dyslexia find hard to read.",
     id: RULE_ID,

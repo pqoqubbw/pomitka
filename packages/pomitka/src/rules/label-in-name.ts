@@ -17,9 +17,20 @@ import {
   isElementNode,
   isTextNode,
 } from "../core/el";
+import { lazy } from "../core/lazy";
 import { leadingNumber } from "../core/number";
 import { inPresentationalChildren } from "../core/presentational";
-import type { Evidence, Finding, Fix, Issue, Rule } from "../types";
+import { UNSURE_REASON } from "../core/reasons";
+import { code, note } from "../core/sheet";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  SheetRow,
+} from "../types";
 
 const RULE_ID = "label-in-name";
 
@@ -86,9 +97,11 @@ const SEPARATOR = /[^\p{L}\p{N}]+/u;
 
 const PARENTHESES = /\([^)]*\)/gu;
 
-const LETTERS = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]{2,}$/u;
+const LETTERS = lazy(
+  () => /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}]{2,}$/u
+);
 
-const SPACED_SCRIPTS: readonly RegExp[] = [
+const SPACED_SCRIPTS = lazy((): readonly RegExp[] => [
   /^\p{Script=Hebrew}{2,}$/u,
   /^\p{Script=Arabic}{2,}$/u,
   /^\p{Script=Armenian}{2,}$/u,
@@ -102,7 +115,7 @@ const SPACED_SCRIPTS: readonly RegExp[] = [
   /^\p{Script=Kannada}{2,}$/u,
   /^\p{Script=Malayalam}{2,}$/u,
   /^\p{Script=Ethiopic}{2,}$/u,
-];
+]);
 
 const PSEUDO_TEXT = /[\p{L}\p{N}]/u;
 
@@ -115,6 +128,9 @@ const ABBREVIATION = 4;
 const CLIP_SIZE = 1;
 
 const SHOWN = 40;
+
+const ORDER_REASON =
+  "the visible words are in the name but in another order or split";
 
 const clean = (text: string): string =>
   text
@@ -393,7 +409,7 @@ const prefixed = (one: string, other: string): boolean => {
 };
 
 const scriptOf = (word: string): number =>
-  SPACED_SCRIPTS.findIndex((script) => script.test(word));
+  SPACED_SCRIPTS().findIndex((script) => script.test(word));
 
 const sameScript = (
   words: readonly Word[],
@@ -446,7 +462,7 @@ const doubt = (
   }
 
   if (
-    words.some((word) => !LETTERS.test(word.word)) &&
+    words.some((word) => !LETTERS().test(word.word)) &&
     !sameScript(words, named, missing)
   ) {
     return "the visible text has digits, symbols, single letters or another script";
@@ -537,7 +553,7 @@ const check = (el: Element): Finding | null => {
   if (missing.length === 0 || named.join("").includes(visible.join(""))) {
     return {
       data,
-      reason: "the visible words are in the name but in another order or split",
+      reason: ORDER_REASON,
       rule: RULE_ID,
       tier: "review",
     };
@@ -545,17 +561,61 @@ const check = (el: Element): Finding | null => {
 
   const reason =
     doubt(state.flags, words, missing, named) ??
-    (unsure ? "the name may come from shadow dom or generated content" : null);
+    (unsure ? UNSURE_REASON : null);
 
   return reason === null
     ? { data, rule: RULE_ID, tier: "certain" }
     : { data, reason, rule: RULE_ID, tier: "review" };
 };
 
-const headline = (issue: Issue): string =>
-  `${issue.data?.role} name does not contain its visible label`;
+const VALUE_MAX = 20;
 
-const value = (): string => "label not in name";
+const clip = (text: string): string =>
+  text.length > VALUE_MAX ? `${text.slice(0, VALUE_MAX - 1)}…` : text;
+
+const headline = (): string => "accessible name lacks the visible label";
+
+const noteOf = (issue: Issue, labelled: boolean): string | null => {
+  if (issue.reason === ORDER_REASON) {
+    return "fine if it reads the same";
+  }
+
+  if (issue.tier === "review") {
+    return "fine if the text is not its label";
+  }
+
+  return labelled ? "or drop aria-label" : null;
+};
+
+const card = (issue: Issue): CardCopy => {
+  const visible = clip(String(issue.data?.visible ?? ""));
+  const label = attrOf(issue.el, "aria-label");
+
+  if (hasAttrOf(issue.el, "aria-labelledby")) {
+    return {
+      line: "The text it points to lacks the label",
+      sheet: [note(`start that text with “${visible}”`)],
+    };
+  }
+
+  const sheet: SheetRow[] = [];
+
+  if (label !== null) {
+    sheet.push(code("-", `aria-label="${clip(label.trim())}"`));
+  }
+
+  sheet.push(code("+", `aria-label="${visible}"`));
+
+  const hint = noteOf(issue, label !== null);
+
+  if (hint !== null) {
+    sheet.push(note(hint));
+  }
+
+  return { line: "Renamed to the words people see", sheet };
+};
+
+const value = (): string => "label mismatch";
 
 const fix = (issue: Issue): Fix => {
   const visible = String(issue.data?.visible ?? "");
@@ -583,11 +643,13 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const labelInName: Rule = {
+  card,
   check,
   evidence,
   fix,
   headline,
   meta: {
+    ask: "Label in name?",
     family: "names",
     gate: { attrs: ["aria-label", "aria-labelledby"] },
     help: "speech users say what they see. the accessible name must contain the visible label, best at the start.",
