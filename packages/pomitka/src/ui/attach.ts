@@ -181,7 +181,7 @@ const attachOverlay = (
   const hairline = createHairline(shadow, () => {
     changed.run();
   });
-  const overlay = createOverlay(shadow, hairline.snap);
+  const overlay = createOverlay(shadow, hairline.snap, hairline.track);
   const shield = h("div", { "aria-hidden": "true" });
 
   shield.style.cssText = SHIELD_STYLE;

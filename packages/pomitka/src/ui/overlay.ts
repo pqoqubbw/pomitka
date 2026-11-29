@@ -184,6 +184,7 @@ type Host = {
   el: HTMLElement;
   inner: HTMLDivElement;
   shadow: ShadowRoot;
+  untrack: () => void;
   users: number;
 };
 
@@ -1123,9 +1124,14 @@ const scopesOf = (record: MutationRecord): (Node | null)[] => {
   return [isRoot(target.parentNode) ? target : target.parentNode];
 };
 
+const UNTRACKED_STOP = (): void => undefined;
+
+const UNTRACKED = (): (() => void) => UNTRACKED_STOP;
+
 const createOverlay = (
   shadow: ShadowRoot,
-  snap: (value: number) => number = (value) => value
+  snap: (value: number) => number = (value) => value,
+  track: (root: ShadowRoot) => () => void = UNTRACKED
 ): Overlay => {
   const scroller =
     DOC.scrollingElement(document) ?? DOC.documentElement(document);
@@ -1226,7 +1232,7 @@ const createOverlay = (
       const own = el.attachShadow({ mode: shadow.mode });
 
       own.append(inner);
-      host = { el, inner, key, shadow: own, users: 0 };
+      host = { el, inner, key, shadow: own, untrack: track(own), users: 0 };
       hosts.set(key, host);
     }
 
@@ -1241,6 +1247,7 @@ const createOverlay = (
     host.users -= 1;
 
     if (host.users <= 0) {
+      host.untrack();
       host.el.remove();
       hosts.delete(host.key);
     }
