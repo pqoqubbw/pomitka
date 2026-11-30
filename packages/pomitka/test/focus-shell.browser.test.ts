@@ -126,11 +126,11 @@ const card: SliceFactory = (ctx) => ({
   },
 });
 
-const mount = async (): Promise<Mounted> => {
+const mount = async (mode: ShadowRootMode = "open"): Promise<Mounted> => {
   document.body.innerHTML = '<main><button id="fix"></button></main>';
 
   const host = document.createElement("pomitka-test");
-  const shadow = host.attachShadow({ mode: "open" });
+  const shadow = host.attachShadow({ mode });
   const root = document.createElement("div");
   const sheet = new CSSStyleSheet();
   const views: View[] = [];
@@ -426,6 +426,28 @@ describe("shell", () => {
     await frames();
 
     expect(ctx.open()).toBe("none");
+  });
+
+  it("keeps a panel in a closed root open on a press inside it", async () => {
+    const { ctx, shadow } = await mount("closed");
+
+    ctx.setOpen("list");
+    await frames();
+    const panel = need(shadow, "list:root").getBoundingClientRect();
+    const page = document.body.getBoundingClientRect();
+
+    await userEvent.click(document.body, {
+      position: { x: panel.left - page.left + 8, y: panel.top - page.top + 4 },
+    });
+
+    await frames();
+
+    const kept = ctx.open();
+
+    await userEvent.click(document.body, { position: { x: 400, y: 400 } });
+    await frames();
+
+    expect([kept, ctx.open()]).toStrictEqual(["list", "none"]);
   });
 
   it("marks a copy, announces it, and drops the mark once the copied time is over", async () => {

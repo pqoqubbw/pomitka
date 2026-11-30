@@ -101,6 +101,31 @@ const nearOf = (node: Element | null): readonly string[] => {
 const overlaps = (a: DOMRect, b: DOMRect): boolean =>
   a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top;
 
+const hiddenIn = (node: HTMLElement, event: Event, path: EventTarget[]) => {
+  const own = node.getRootNode();
+
+  if (!(own instanceof ShadowRoot)) {
+    return false;
+  }
+
+  let scope: Node = own;
+
+  while (scope instanceof ShadowRoot && !path.includes(scope.host)) {
+    scope = scope.host.getRootNode();
+  }
+
+  if (!(scope instanceof ShadowRoot)) {
+    return false;
+  }
+
+  const at =
+    event instanceof MouseEvent
+      ? own.elementFromPoint(event.clientX, event.clientY)
+      : own.activeElement;
+
+  return at !== null && node.contains(at);
+};
+
 const createShell = (options: ShellOptions): Shell => {
   const { instance, root } = options;
   const source = createFindings(instance);
@@ -782,7 +807,9 @@ const createShell = (options: ShellOptions): Shell => {
   const inside = (event: Event): boolean => {
     const path = event.composedPath();
 
-    return path.includes(layer) || path.includes(cardHost);
+    return roots.some(
+      (node) => path.includes(node) || hiddenIn(node, event, path)
+    );
   };
 
   const onDocKey = (event: KeyboardEvent): void => {
