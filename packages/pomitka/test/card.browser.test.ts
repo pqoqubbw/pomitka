@@ -421,3 +421,60 @@ describe("card", () => {
     });
   });
 });
+
+describe("card over the page", () => {
+  const ui: Mounted[] = [];
+
+  afterEach(() => {
+    for (const ready of ui.splice(0)) {
+      ready.detach();
+    }
+
+    document.body.innerHTML = "";
+  });
+
+  it("opens inside an element taller than the screen, at the top of what shows", async () => {
+    await browser.viewport(1280, 800);
+
+    const ready = await mount(
+      '<button id="t" style="display:block;margin:200px 0 0 120px;width:600px;height:3000px"></button>',
+      [name]
+    );
+
+    ui.push(ready);
+    await userEvent.click(find(ready.shadow, SEL.badge));
+    await frames();
+
+    const card = await openRow(ready.shadow, /name/iu);
+    const box = card.getBoundingClientRect();
+    const top = document.querySelector("#t")?.getBoundingClientRect().top ?? 0;
+
+    expect([
+      box.top >= Math.max(top, 0) && box.top < Math.max(top, 0) + 40,
+      box.bottom <= innerHeight,
+    ]).toStrictEqual([true, true]);
+  });
+
+  it("paints above a sticky bar with a high z-index while open", async () => {
+    const ready = await mount(
+      '<button id="t" style="margin:120px 0 0 120px"></button><div id="bar" style="position:fixed;left:0;right:0;top:150px;height:400px;z-index:999;background:#ff0"></div>',
+      [name]
+    );
+
+    ui.push(ready);
+    await userEvent.click(find(ready.shadow, SEL.badge));
+    await frames();
+
+    const card = await openRow(ready.shadow, /name/iu);
+    const box = card.getBoundingClientRect();
+    const hit = document.elementFromPoint(
+      box.left + box.width / 2,
+      box.top + box.height / 2
+    );
+
+    expect([
+      box.top < 550 && box.bottom > 150,
+      hit?.localName.startsWith("pomitka"),
+    ]).toStrictEqual([true, true]);
+  });
+});

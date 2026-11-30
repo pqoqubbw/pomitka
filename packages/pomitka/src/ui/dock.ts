@@ -1,33 +1,66 @@
 import { RING_OFF } from "./chips/ring";
 
-type Edges = { top: number; bottom: number; left: number };
+type Edges = { top: number; bottom: number; left: number; inner?: number };
 
-type Fit = { above: boolean; room: number };
+type Side = "above" | "below" | "inside";
+
+type Fit = { above: boolean; room: number; side: Side };
 
 const CARD_GAP = 8;
 const EDGE = 8;
 const CARD_MIN = 160;
 
-const cardFit = (
-  box: Edges,
-  height: number,
-  above: boolean | null = null
-): Fit => {
+type Anchor = { top: number; bottom: number; inner?: number; floor?: number };
+
+const insideTop = (box: Anchor): number =>
+  Math.max(box.floor ?? EDGE, (box.inner ?? box.top) + RING_OFF + CARD_GAP);
+
+const sideOf = (box: Edges, height: number): Side => {
   const under = innerHeight - EDGE - (box.bottom + RING_OFF + CARD_GAP);
   const over = box.top - RING_OFF - CARD_GAP - EDGE;
-  const up = above ?? (height > under && (height <= over || over > under));
+  const start = insideTop(box);
+  const within = innerHeight - EDGE - start;
 
-  return { above: up, room: Math.max(CARD_MIN, up ? over : under) };
+  if (height <= under) {
+    return "below";
+  }
+
+  if (height <= over) {
+    return "above";
+  }
+
+  if (box.bottom > innerHeight && within > Math.max(under, over, CARD_MIN)) {
+    return "inside";
+  }
+
+  return over > under ? "above" : "below";
 };
 
-const cardTop = (
-  box: { top: number; bottom: number },
-  above: boolean,
-  height = 0
-): number =>
-  above
+const ROOM: Record<Side, (box: Edges) => number> = {
+  above: (box) => box.top - RING_OFF - CARD_GAP - EDGE,
+  below: (box) => innerHeight - EDGE - (box.bottom + RING_OFF + CARD_GAP),
+  inside: (box) => innerHeight - EDGE - insideTop(box),
+};
+
+const cardFit = (box: Edges, height: number, last: Side | null = null): Fit => {
+  const side = last ?? sideOf(box, height);
+
+  return {
+    above: side === "above",
+    room: Math.max(CARD_MIN, ROOM[side](box)),
+    side,
+  };
+};
+
+const cardTop = (box: Anchor, side: Side, height = 0): number => {
+  if (side === "inside") {
+    return insideTop(box);
+  }
+
+  return side === "above"
     ? box.top - RING_OFF - CARD_GAP - height
     : box.bottom + RING_OFF + CARD_GAP;
+};
 
 const cardLeft = (box: Edges, width: number): number =>
   Math.max(EDGE, Math.min(box.left - RING_OFF, innerWidth - width - EDGE));
@@ -81,12 +114,13 @@ const clampCard = (card: HTMLElement, room: number): number =>
 const cardMax = (
   card: HTMLElement,
   box: Edges,
-  above: boolean | null = null
+  last: Side | null = null
 ): Fit & { height: number } => {
   const natural = unclamp(card);
-  const fit = cardFit(box, natural, above);
+  const fit = cardFit(box, natural, last);
 
   return { ...fit, height: clamp(card, natural, fit.room) };
 };
 
+export type { Side };
 export { EDGE, cardLeft, cardMax, cardTop, clampCard, clearOf };

@@ -347,7 +347,7 @@ const createInstance = (
       chainOf: chains.chainOf,
       level,
       stats: { ...engine.stats },
-      unchecked: engine.unchecked(),
+      unchecked: 0,
       wcag,
     });
 

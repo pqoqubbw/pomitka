@@ -20,7 +20,8 @@ type Row = Omit<Found, "el">;
 
 declare const POMITKA_ONLY_RULES: string;
 
-const PROBE = "/packages/pomitka/test/oracle-probe.ts";
+const PROBE = "/__pomitka/probe/oracle-probe.js";
+const FRAMES = 4;
 const ONLY = new Set(
   POMITKA_ONLY_RULES.split(",").filter((rule) => rule !== "")
 );
@@ -58,7 +59,6 @@ const opened = async (frame: HTMLIFrameElement, page: Page): Promise<void> => {
 const audited = async (win: Window, doc: Document): Promise<Found[]> => {
   const script = doc.createElement("script");
 
-  script.type = "module";
   script.src = PROBE;
   (doc.head ?? doc.documentElement).append(script);
 
@@ -104,16 +104,13 @@ const silence = (frame: HTMLIFrameElement): void => {
   }
 };
 
-const withPage = async <T>(
-  page: Page,
-  inspect: (doc: Document, issues: readonly Found[]) => T
-): Promise<T> => {
-  const frame =
-    document.querySelector<HTMLIFrameElement>("iframe[data-oracle]") ??
-    document.createElement("iframe");
+const idle: HTMLIFrameElement[] = [];
 
+const FRAME_CSS = "position:absolute;width:1024px;height:768px;border:0;";
+
+const placed = (frame: HTMLIFrameElement): HTMLIFrameElement => {
   frame.dataset.oracle = "";
-  frame.style.cssText = "width:1024px;height:768px;border:0;";
+  frame.style.cssText = FRAME_CSS;
 
   frame.setAttribute(
     "sandbox",
@@ -121,6 +118,15 @@ const withPage = async <T>(
   );
 
   document.body.append(frame);
+
+  return frame;
+};
+
+const withPage = async <T>(
+  page: Page,
+  inspect: (doc: Document, issues: readonly Found[]) => T
+): Promise<T> => {
+  const frame = idle.pop() ?? placed(document.createElement("iframe"));
 
   try {
     await opened(frame, page);
@@ -142,7 +148,30 @@ const withPage = async <T>(
     return inspect(doc, issues);
   } finally {
     silence(frame);
+    idle.push(frame);
   }
+};
+
+const pooled = async <T, R>(
+  items: readonly T[],
+  run: (item: T) => Promise<R>,
+  limit = FRAMES
+): Promise<R[]> => {
+  const results: R[] = Array.from({ length: items.length });
+  let next = 0;
+
+  const worker = async (): Promise<void> => {
+    while (next < items.length) {
+      const index = next;
+
+      next += 1;
+      results[index] = await run(items[index] as T);
+    }
+  };
+
+  await Promise.all(Array.from({ length: limit }, worker));
+
+  return results;
 };
 
 const rowOf = ({ rule, tier, reason, tag, html }: Found): Row => ({
@@ -154,4 +183,4 @@ const rowOf = ({ rule, tier, reason, tag, html }: Found): Row => ({
 });
 
 export type { Found, Page, Row };
-export { rowOf, selected, withPage };
+export { FRAME_CSS, FRAMES, pooled, rowOf, selected, withPage };

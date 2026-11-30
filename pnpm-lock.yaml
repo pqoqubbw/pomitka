@@ -59,6 +59,9 @@ importers:
       pngjs:
         specifier: 7.0.0
         version: 7.0.0
+      rolldown:
+        specifier: 1.2.16
+        version: 1.2.16
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

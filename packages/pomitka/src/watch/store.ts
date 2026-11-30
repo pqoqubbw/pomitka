@@ -28,7 +28,7 @@ const COMPACT_SHARE = 4;
 const INSERT_LIMIT = 64;
 
 const signature = (issue: Issue): string => {
-  let sig = `${issue.tier}|${issue.reason ?? ""}|${issue.pending === true ? 1 : 0}|${issue.answered ?? ""}`;
+  let sig = `${issue.tier}|${issue.reason ?? ""}|${issue.answered ?? ""}`;
   const { data } = issue;
 
   if (data) {

@@ -26,7 +26,8 @@ import {
   ringColor,
 } from "./chips/ring";
 import type { Tone } from "./chips/ring";
-import { cardLeft, cardMax, cardTop, clearOf } from "./dock";
+import { EDGE, cardLeft, cardMax, cardTop, clearOf } from "./dock";
+import type { Side } from "./dock";
 import { sealed } from "./dom";
 import type { GroupId } from "./groups";
 import { EASE, FAST } from "./metrics";
@@ -101,6 +102,8 @@ type Surface = {
   dpr: number;
   live: boolean;
   floor: number;
+  left: number;
+  right: number;
   hits: ChipHit[];
 };
 
@@ -180,6 +183,7 @@ type Layer = {
 };
 
 type Host = {
+  z: number;
   key: string;
   el: HTMLElement;
   inner: HTMLDivElement;
@@ -188,7 +192,7 @@ type Host = {
   users: number;
 };
 
-type Dock = { el: Element; node: HTMLElement; above: boolean | null };
+type Dock = { el: Element; node: HTMLElement; side: Side | null };
 
 type Region = { left: number; top: number; right: number; bottom: number };
 
@@ -237,6 +241,8 @@ type TimelineCtor = new (options: {
   source: Element;
   axis: string;
 }) => AnimationTimeline;
+
+const CARD_Z = 2_147_483_647;
 
 const PICK_SLOP = 3;
 const CROSS_CAP = 400;
@@ -291,7 +297,9 @@ const makeSurface = (canvas: HTMLCanvasElement, wide: boolean): Surface => ({
   floor: 0,
   height: 0,
   hits: [],
+  left: 0,
   live: false,
+  right: Number.POSITIVE_INFINITY,
   width: 0,
 });
 
@@ -627,6 +635,17 @@ const canvasCss = (kind: Kind) =>
     ? "position:absolute;left:0;top:0;"
     : "position:absolute;left:0;top:0;will-change:transform;";
 
+const viewOf = (layer: Layer): void => {
+  const source = layer.kind === "scroller" ? layer.source : null;
+
+  layer.surface.left = source === null ? 0 : source.scrollLeft - layer.bandLeft;
+
+  layer.surface.right =
+    source === null
+      ? Number.POSITIVE_INFINITY
+      : source.scrollLeft + source.clientWidth - layer.bandLeft;
+};
+
 const floorOf = (plan: Plan) => {
   if (plan.sticky) {
     return Math.max(0, -plan.sticky.pin);
@@ -891,7 +910,10 @@ const spotsFor = (s: Surface, o: Box, w: number): Point[] => {
 };
 
 const fits = (s: Surface, b: Box) =>
-  b.x >= 0 && b.y >= s.floor && b.x + b.w <= s.width && b.y + b.h <= s.height;
+  b.x >= Math.max(0, s.left) &&
+  b.y >= s.floor &&
+  b.x + b.w <= Math.min(s.width, s.right) &&
+  b.y + b.h <= s.height;
 
 const cellsOf = (b: Box): number[] => {
   const keys: number[] = [];
@@ -1009,6 +1031,38 @@ const systemColor = (s: Surface, keyword: string) => {
   s.ctx.fillStyle = keyword;
 
   return s.ctx.fillStyle;
+};
+
+const clampBox = (s: Surface, x: number, y: number, w: number): Box => ({
+  h: CHIP_H,
+  w,
+  x: Math.max(Math.max(0, s.left), Math.min(x, Math.min(s.width, s.right) - w)),
+  y: Math.max(s.floor, Math.min(y, s.height - CHIP_H)),
+});
+
+const forcedSpot = (
+  s: Surface,
+  ring: Ring,
+  w: number,
+  taken: Set<number>
+): Box => {
+  const o = outerOf(s, ring);
+  const spots = [
+    ...spotsFor(s, o, w),
+    { x: o.x + CHIP_GAP, y: o.y + CHIP_GAP },
+    { x: o.x + o.w - w - CHIP_GAP, y: o.y + CHIP_GAP },
+    { x: o.x + CHIP_GAP, y: o.y + o.h - CHIP_H - CHIP_GAP },
+  ].map((spot) => clampBox(s, spot.x, spot.y, w));
+  const free = spots.find((box) =>
+    cellsOf(box).every((key) => !taken.has(key))
+  );
+  const box = free ?? spots[0] ?? clampBox(s, o.x, o.y, w);
+
+  for (const key of cellsOf(box)) {
+    taken.add(key);
+  }
+
+  return box;
 };
 
 const placeChip = (
@@ -1246,7 +1300,17 @@ const createOverlay = (
       const own = el.attachShadow({ mode: shadow.mode });
 
       own.append(inner);
-      host = { el, inner, key, shadow: own, untrack: track(own), users: 0 };
+
+      host = {
+        el,
+        inner,
+        key,
+        shadow: own,
+        untrack: track(own),
+        users: 0,
+        z,
+      };
+
       hosts.set(key, host);
     }
 
@@ -2245,13 +2309,30 @@ const createOverlay = (
       }
     }
 
+    const stuck: [Ring, ChipLayout][] = [];
+
     for (const [ring, layout] of loose) {
       const solo = soloOf(layout);
       const box = solo && placeChip(s, ring, solo.w, taken, crossing);
 
       if (box) {
         paintChip(s, ring, required(solo), box, state);
+      } else {
+        stuck.push([ring, solo ?? layout]);
       }
+    }
+
+    const open = stuck.length > 0 ? crossingOf(s, []) : crossing;
+
+    for (const [ring, solo] of stuck) {
+      paintChip(
+        s,
+        ring,
+        solo,
+        placeChip(s, ring, solo.w, taken, open) ??
+          forcedSpot(s, ring, solo.w, taken),
+        state
+      );
     }
 
     s.ctx.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
@@ -2400,6 +2481,17 @@ const createOverlay = (
   };
 
   let docked: Dock | null = null;
+  let raised: Host | null = null;
+
+  const raise = (host: Host | null) => {
+    if (raised === host) {
+      return;
+    }
+
+    raised?.el.style.setProperty("z-index", String(raised.z), "important");
+    host?.el.style.setProperty("z-index", String(CARD_Z), "important");
+    raised = host;
+  };
 
   const rootLayer = (layer: Layer): Layer =>
     layer.parent ? rootLayer(layer.parent) : layer;
@@ -2418,6 +2510,8 @@ const createOverlay = (
 
     const { el, node } = docked;
     const { host } = rootLayer(layer);
+
+    raise(host);
 
     if (host && host.shadow.adoptedStyleSheets.length === 0) {
       host.shadow.adoptedStyleSheets = [...shadow.adoptedStyleSheets];
@@ -2443,18 +2537,27 @@ const createOverlay = (
         : 0;
     const edges = {
       bottom: r.bottom + under,
+      inner: r.top,
       left: r.left,
       top: r.top - over,
     };
 
-    docked.above = cardMax(node, edges, docked.above).above;
+    docked.side = cardMax(node, edges, docked.side).side;
 
-    const { above } = docked;
+    const { side } = docked;
 
-    node.dataset.above = String(above);
+    node.dataset.above = String(side === "above");
 
     const left = e.x + cardLeft(r, w) - r.left;
-    const top = cardTop({ bottom: e.y + e.h + under, top: e.y - over }, above);
+    const top = cardTop(
+      {
+        bottom: e.y + e.h + under,
+        floor: e.y - r.top + EDGE,
+        inner: e.y,
+        top: e.y - over,
+      },
+      side
+    );
 
     const x = Math.round(left);
     const y = Math.round(top);
@@ -2472,20 +2575,15 @@ const createOverlay = (
       docked.node.remove();
     }
 
-    if (!el || !node) {
+    if (!el || !node || !entries.has(el)) {
       docked = null;
-
-      return false;
-    }
-
-    if (!entries.has(el)) {
-      docked = null;
+      raise(null);
 
       return false;
     }
 
     if (!docked || docked.el !== el || docked.node !== node) {
-      docked = { above: null, el, node };
+      docked = { el, node, side: null };
     }
 
     placeDock();
@@ -2531,6 +2629,7 @@ const createOverlay = (
 
       sizeSurface(layer.surface, plan.width, layer.bandHeight);
       layer.surface.floor = floorOf(plan);
+      viewOf(layer);
       paint(layer.surface, rings);
     }
 

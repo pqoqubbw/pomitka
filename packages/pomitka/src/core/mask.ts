@@ -1,0 +1,321 @@
+import { parseColor } from "./color";
+import {
+  argsOfList,
+  cycled,
+  linearLayers,
+  listOf,
+  positionOf,
+  regionOf,
+  wordsOf,
+} from "./layers";
+import type { Region } from "./layers";
+
+type Stop = { alpha: number; at: number | null };
+
+type Span = [number, number];
+
+type Axis = "x" | "y";
+
+type Layer = { axis: Axis; reversed: boolean; stops: Stop[] };
+
+const COLOR =
+  /^(?<color>(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\((?:[^()]|\([^()]*\))*\)|transparent|[a-z]+)\s*(?<rest>.*)$/iu;
+
+const DIRECTIONS: Readonly<Record<string, { axis: Axis; reversed: boolean }>> =
+  {
+    "0deg": { axis: "y", reversed: true },
+    "180deg": { axis: "y", reversed: false },
+    "270deg": { axis: "x", reversed: true },
+    "90deg": { axis: "x", reversed: false },
+    "to bottom": { axis: "y", reversed: false },
+    "to left": { axis: "x", reversed: true },
+    "to right": { axis: "x", reversed: false },
+    "to top": { axis: "y", reversed: true },
+  };
+
+const SLACK = 0.5;
+
+const stopsOf = (args: readonly string[], length: number): Stop[] | null => {
+  const stops: Stop[] = [];
+
+  for (const arg of args) {
+    const groups = COLOR.exec(arg.trim())?.groups;
+    const color = groups?.color === undefined ? null : parseColor(groups.color);
+
+    if (color === null) {
+      return null;
+    }
+
+    const positions = wordsOf(groups?.rest ?? "");
+
+    if (positions.length > 2) {
+      return null;
+    }
+
+    const [first = "", second] = positions;
+    const at = positionOf(first, length);
+
+    if (Number.isNaN(at)) {
+      return null;
+    }
+
+    stops.push({ alpha: color.rgba.a, at });
+
+    if (second !== undefined) {
+      const next = positionOf(second, length);
+
+      if (next === null || Number.isNaN(next)) {
+        return null;
+      }
+
+      stops.push({ alpha: color.rgba.a, at: next });
+    }
+  }
+
+  return stops.length >= 2 ? stops : null;
+};
+
+const placed = (stops: Stop[], length: number): number[] => {
+  const out: (number | null)[] = stops.map((stop) => stop.at);
+
+  out[0] ??= 0;
+  out[out.length - 1] ??= length;
+
+  let last = 0;
+
+  for (let index = 0; index < out.length; index += 1) {
+    const at = out[index];
+
+    if (at === null || at === undefined) {
+      const next = out.findIndex((value, j) => j > index && value !== null);
+      const end = out[next] ?? length;
+      const gap = (end - last) / (next - index + 1);
+
+      out[index] = last + gap;
+    }
+
+    last = Math.max(last, out[index] ?? last);
+    out[index] = last;
+  }
+
+  return out.map((value) => value ?? 0);
+};
+
+const layerOf = (
+  inner: string,
+  width: number,
+  height: number
+): Layer | null => {
+  const args = argsOfList(inner);
+  const head = (args[0] ?? "").trim();
+  const direction = DIRECTIONS[head];
+  const { axis, reversed } = direction ?? { axis: "y", reversed: false };
+  const rest = direction ? args.slice(1) : args;
+
+  if (!direction && !COLOR.test(head)) {
+    return null;
+  }
+
+  const stops = stopsOf(rest, axis === "x" ? width : height);
+
+  return stops === null ? null : { axis, reversed, stops };
+};
+
+const opaqueSpans = (layer: Layer, length: number): Span[] => {
+  const at = placed(layer.stops, length);
+  const alphas = layer.stops.map((stop) => stop.alpha);
+  const spans: Span[] = [];
+
+  const add = (from: number, to: number): void => {
+    const a = Math.max(from, 0);
+    const b = Math.min(to, length);
+
+    if (b > a) {
+      spans.push(layer.reversed ? [length - b, length - a] : [a, b]);
+    }
+  };
+
+  if (alphas[0] === 1) {
+    add(Number.NEGATIVE_INFINITY, at[0] ?? 0);
+  }
+
+  for (let index = 0; index + 1 < alphas.length; index += 1) {
+    if (alphas[index] === 1 && alphas[index + 1] === 1) {
+      add(at[index] ?? 0, at[index + 1] ?? 0);
+    }
+  }
+
+  if (alphas.at(-1) === 1) {
+    add(at.at(-1) ?? length, Number.POSITIVE_INFINITY);
+  }
+
+  return spans;
+};
+
+const opaqueRects = (layer: Layer, region: Region): Region[] => {
+  const along = layer.axis === "x";
+
+  return opaqueSpans(layer, along ? region.w : region.h).map(([from, to]) =>
+    along
+      ? { h: region.h, w: to - from, x: region.x + from, y: region.y }
+      : { h: to - from, w: region.w, x: region.x, y: region.y + from }
+  );
+};
+
+const merged = (spans: Span[]): Span[] => {
+  const out: Span[] = [];
+
+  for (const [from, to] of spans.toSorted((a, b) => a[0] - b[0])) {
+    const last = out.at(-1);
+
+    if (last && from <= last[1] + SLACK) {
+      last[1] = Math.max(last[1], to);
+    } else {
+      out.push([from, to]);
+    }
+  }
+
+  return out;
+};
+
+type Scroll = { x: boolean; y: boolean };
+
+const reaches = (
+  rects: readonly Region[],
+  text: Region,
+  scroll: Scroll
+): boolean => {
+  if (scroll.x && scroll.y) {
+    return rects.some(
+      (rect) => rect.w >= text.w - SLACK && rect.h >= text.h - SLACK
+    );
+  }
+
+  const along = scroll.x || !scroll.y;
+  const spans = merged(
+    rects
+      .filter((rect) =>
+        along
+          ? rect.y <= text.y + SLACK &&
+            rect.y + rect.h >= text.y + text.h - SLACK
+          : rect.x <= text.x + SLACK &&
+            rect.x + rect.w >= text.x + text.w - SLACK
+      )
+      .map((rect): Span =>
+        along ? [rect.x, rect.x + rect.w] : [rect.y, rect.y + rect.h]
+      )
+  );
+  const start = along ? text.x : text.y;
+  const size = along ? text.w : text.h;
+  const moves = along ? scroll.x : scroll.y;
+
+  return spans.some(([from, to]) =>
+    moves
+      ? to - from >= size - SLACK
+      : from <= start + SLACK && to >= start + size - SLACK
+  );
+};
+
+const compositeOf = (
+  style: CSSStyleDeclaration,
+  layers: number
+): "add" | "intersect" | null => {
+  const modes = new Set(listOf(style.maskComposite));
+
+  if (layers === 1) {
+    return "add";
+  }
+
+  if (modes.size !== 1) {
+    return null;
+  }
+
+  const [mode] = modes;
+
+  return mode === "add" || mode === "intersect" ? mode : null;
+};
+
+const plainMode = (style: CSSStyleDeclaration): boolean =>
+  style.maskMode
+    .split(",")
+    .every((mode) => ["match-source", "alpha"].includes(mode.trim()));
+
+const overlap = (a: Region, b: Region): Region | null => {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+
+  return w > 0 && h > 0 ? { h, w, x, y } : null;
+};
+
+const intersectAll = (
+  left: readonly Region[],
+  right: readonly Region[]
+): Region[] =>
+  left.flatMap((a) =>
+    right.flatMap((b) => {
+      const both = overlap(a, b);
+
+      return both === null ? [] : [both];
+    })
+  );
+
+const maskIsInert = (
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  text: DOMRect,
+  scroll: Scroll
+): boolean => {
+  const image = style.maskImage;
+
+  const layers = linearLayers(image);
+
+  const composite = layers === null ? null : compositeOf(style, layers.length);
+
+  if (layers === null || composite === null || !plainMode(style)) {
+    return false;
+  }
+
+  const sizes = listOf(style.maskSize);
+  const positions = listOf(style.maskPosition);
+  const repeats = listOf(style.maskRepeat);
+  const perLayer: Region[][] = [];
+
+  for (const [index, inner] of layers.entries()) {
+    const region = regionOf(
+      cycled(sizes, index, "auto"),
+      cycled(positions, index, "0px 0px"),
+      cycled(repeats, index, "repeat"),
+      box
+    );
+    const layer = region === null ? null : layerOf(inner, region.w, region.h);
+
+    if (region === null || layer === null) {
+      return false;
+    }
+
+    perLayer.push(opaqueRects(layer, region));
+  }
+
+  let rects = composite === "add" ? perLayer.flat() : (perLayer[0] ?? []);
+
+  if (composite === "intersect") {
+    for (const layer of perLayer.slice(1)) {
+      rects = intersectAll(rects, layer);
+    }
+  }
+
+  return reaches(
+    rects,
+    {
+      h: text.height,
+      w: text.width,
+      x: text.left - box.left,
+      y: text.top - box.top,
+    },
+    scroll
+  );
+};
+
+export { maskIsInert };

@@ -25,7 +25,6 @@ import { clippedText } from "./clipped-text";
 import { colorScheme } from "./color-scheme";
 import { containerName } from "./container-name";
 import { contrast } from "./contrast";
-import { coveredControl } from "./covered-control";
 import { cursorDisabled } from "./cursor-disabled";
 import { cursorLink } from "./cursor-link";
 import { deprecatedAria } from "./deprecated-aria";
@@ -197,6 +196,7 @@ const CLI_RULES: readonly Rule[] = [
   zoom,
   reflow,
   justifiedText,
+  targetBlank,
   orientationLock,
   metaRefresh,
   timedRedirect,
@@ -220,9 +220,7 @@ const CLI_RULES: readonly Rule[] = [
   transitionAll,
   layoutAnimation,
   motionReduced,
-  targetBlank,
   cursorLink,
-  coveredControl,
   cursorDisabled,
   userSelect,
   colorScheme,

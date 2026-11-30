@@ -105,6 +105,7 @@ const CLI_META: readonly (readonly [string, string, Level])[] = [
   ["zoom", "1.4.4", "aa"],
   ["reflow", "1.4.10", "aa"],
   ["justified-text", "1.4.8", "aaa"],
+  ["target-blank", "3.2.5", "aaa"],
   ["orientation-lock", "1.3.4", "aa"],
   ["meta-refresh", "2.2.1", "a"],
   ["timed-redirect", "2.2.1", "a"],

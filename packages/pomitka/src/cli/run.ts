@@ -20,7 +20,7 @@ type Session = { cdp: CdpClient; sessionId: string; label: string };
 
 type Probe = { kind: string; text: string };
 
-type Phase = "loading" | "waiting" | "scrolling" | "done";
+type Phase = "loading" | "waiting" | "checking" | "done";
 
 type Run = {
   url: string;
@@ -54,11 +54,7 @@ const HTTP_ERROR_STATUS = 400;
 const OVERLAY_DELAY_MS = 400;
 const SIGN_IN_DWELL_MS = 2000;
 const MAX_FRAMES = 20;
-const SCAN_BUDGET_MS = 45_000;
-const SCROLL_STEPS = 20;
-const SETTLE_STEP_MS = 10_000;
-const SCROLL_PAUSE_MS = 60;
-const FINAL_SETTLE_MS = 1000;
+const SETTLE_MS = 45_000;
 const RESIZE_PAUSE_MS = 400;
 const RESIZE_SETTLE_MS = 5000;
 const TABS = 4;
@@ -118,34 +114,7 @@ const scanScript = (frame: boolean): string => `(async () => {
     return null;
   }
 
-  const MAX = ${SCROLL_STEPS};
-  const BUDGET = ${SCAN_BUDGET_MS};
-  const STEP = ${SETTLE_STEP_MS};
-  const started = performance.now();
-  const left = () => Math.max(0, BUDGET - (performance.now() - started));
-  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
-  const total = () => Math.max(
-    document.documentElement.scrollHeight,
-    document.body ? document.body.scrollHeight : 0
-  );
-
-  for (let step = 0; step < MAX && left() > 0; step += 1) {
-    await lens.settled(Math.min(STEP, left()));
-
-    const next = (step + 1) * innerHeight;
-
-    if (next >= total() || step === MAX - 1) {
-      break;
-    }
-
-    scrollTo(0, next);
-    await pause(${SCROLL_PAUSE_MS});
-  }
-
-  scrollTo(0, 0);
-  await pause(${SCROLL_PAUSE_MS});
-
-  const settled = await lens.settled(Math.max(${FINAL_SETTLE_MS}, Math.min(STEP, left())));
+  const settled = await lens.settled(${SETTLE_MS});
   const flush = globalThis[Symbol.for("pomitka.cli")]?.flush;
 
   if (!settled && flush) {
@@ -1150,7 +1119,7 @@ const auditUrl = async (
       });
     }
 
-    phase("scrolling", url);
+    phase("checking", url);
 
     const started = performance.now();
     const scanned = await evaluate(session, SCAN, own.contextId);

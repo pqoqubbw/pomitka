@@ -37,10 +37,7 @@ import {
   evidence as contrastEvidence,
   fixOf,
   headlineOf,
-  inViewport,
-  intersects,
   isLarge,
-  overlapFree,
   reviewLine,
   suggestionOf,
   unknownCard as contrastUnknownCard,
@@ -259,7 +256,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     };
   }
 
-  const colors = compose(chain, fg.rgba, canvas, ctx);
+  const colors = compose(chain, fg.rgba, canvas, ctx, walked);
   const ratio = contrastRatio(colors.fg, colors.bg);
 
   if (Number.isNaN(ratio) || ratio >= need) {
@@ -274,44 +271,28 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   };
 
   if (browser === "color") {
+    const aa = isLarge(size, weight)
+      ? THRESHOLDS.aa.large
+      : THRESHOLDS.aa.normal;
+
     return {
       data,
       reason: BROWSER_REASON,
       rule: RULE_ID,
       tier: "review",
+      ...(ratio < aa ? {} : { level: "aaa" as const, wcag: "1.4.6" }),
     };
   }
 
   const finding = verdict(
-    { fg, size, textRect: rect, weight },
+    { el, fg, size, textRect: rect, weight },
     ratio,
     data,
     walked,
     ctx
   );
 
-  return { ...finding, rule: RULE_ID };
-};
-
-const confirm = (el: Element, ctx: RuleContext): boolean | null => {
-  const rect = el.getBoundingClientRect();
-
-  if (!inViewport(rect)) {
-    return null;
-  }
-
-  for (const other of ctx.passthrough) {
-    if (
-      other.isConnected &&
-      !other.contains(el) &&
-      !el.contains(other) &&
-      intersects(other.getBoundingClientRect(), rect)
-    ) {
-      return false;
-    }
-  }
-
-  return overlapFree(el, chainOf(el, ctx), rect, ctx);
+  return finding && { ...finding, rule: RULE_ID };
 };
 
 const placeholderFix = fixOf("placeholder");
@@ -410,7 +391,6 @@ const evidence = (issue: Issue): Evidence => contrastEvidence(issue);
 const placeholderContrast: Rule = {
   card,
   check,
-  confirm,
   evidence,
   fix,
   headline,

@@ -14,6 +14,14 @@ const findings = (engine: Engine): string[] =>
     .map((issue) => `${issue.el.id}:${issue.rule}:${issue.tier}`)
     .toSorted();
 
+const withSc = (engine: Engine): string[] =>
+  [...engine.issues.values()]
+    .map(
+      (issue) =>
+        `${issue.el.id}:${issue.rule}:${issue.tier}:${issue.wcag ?? engine.ruleOf(issue.rule)?.meta.wcag}`
+    )
+    .toSorted();
+
 const tabThrough = async (presses: number): Promise<void> => {
   for (let press = 0; press < presses; press += 1) {
     await pressTab();
@@ -203,8 +211,8 @@ describe("live focus flow checks", () => {
     await tabThrough(1);
 
     await expect
-      .poll(() => findings(current), POLL)
-      .toStrictEqual(["drop:focus-lost:certain"]);
+      .poll(() => withSc(current), POLL)
+      .toStrictEqual(["drop:focus-lost:certain:2.1.1"]);
   });
 
   it("asks about a button that removes itself on focus", async () => {
@@ -221,8 +229,8 @@ describe("live focus flow checks", () => {
     await tabThrough(1);
 
     await expect
-      .poll(() => findings(current), POLL)
-      .toStrictEqual(["list:focus-lost:review"]);
+      .poll(() => withSc(current), POLL)
+      .toStrictEqual(["list:focus-lost:review:2.4.3"]);
   });
 
   it("accepts focus moving between buttons", async () => {

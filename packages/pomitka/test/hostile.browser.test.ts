@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { createPomitka, start } from "../src";
 import type { Instance } from "../src";
@@ -300,7 +301,18 @@ describe("hostile pages", () => {
       "ownerDocument",
     ];
 
-    document.body.innerHTML = `${shadowed.map((key) => `<img name="${key}" alt="">`).join("")}<form aria-label="search">${fields.map((key) => `<input name="${key}" aria-label="${key}">`).join("")}<button></button></form>`;
+    document.body.innerHTML = `<style>#spot:hover, form:hover input { outline: 1px solid; }</style><div id="spot" style="width: 20px; height: 20px"></div>`;
+
+    const spot = document.body.querySelector("#spot");
+
+    if (spot) {
+      await userEvent.hover(spot);
+    }
+
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `${shadowed.map((key) => `<img name="${key}" alt="">`).join("")}<form aria-label="search">${fields.map((key) => `<input name="${key}" aria-label="${key}">`).join("")}<button></button></form>`
+    );
 
     const instance = make({ rules: RULES });
     const errors = await errorsDuring(async () => {

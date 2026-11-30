@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import map from "./ibm-map.json";
 import cases from "./ibm/cases.json";
-import { rowOf, withPage } from "./oracle";
+import { pooled, rowOf, withPage } from "./oracle";
 import type { Found, Row } from "./oracle";
 import { writeReport } from "./report";
 
@@ -292,9 +292,7 @@ describe("ibm equal access rule test pages", () => {
     const checks: Check[] = [];
     const extra: Extra[] = [];
 
-    for (const page of cases) {
-      const outcome = await outcomeOf(page);
-
+    for (const outcome of await pooled(cases, outcomeOf)) {
       checks.push(...outcome.checks);
       extra.push(...outcome.extra);
     }

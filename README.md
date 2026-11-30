@@ -6,7 +6,9 @@ Findings come in three tiers:
 
 - `certain` is a definite failure of WCAG 2.2, WAI-ARIA 1.2 or ARIA in HTML. pomitka never reports a certain finding it isn't sure of. Fix these.
 - `review` means pomitka couldn't decide and a person has to look. The page may be fine. If it is, ignore the finding and it stops counting.
-- `improve` is advice beyond WCAG that pomitka can still prove: a video that opens full screen on iPhone, a field that zooms the page, `transition: all`. It never counts toward WCAG or the CLI exit code. The badge shows the improve count only when there is nothing to fix or check.
+- `improve` is advice beyond WCAG that pomitka can still prove: a video that opens full screen on iPhone, a field that zooms the page, `transition: all`. It never counts toward WCAG or the CLI exit code.
+
+The badge shows how many findings are open, all tiers together, in the color of the most serious one: red while anything is left to fix, then amber, then teal. Ignored findings don't count. When only ignored ones are left, the badge shows their number in gray.
 
 The package has zero runtime dependencies. Production builds get a no-op, so nothing ships to your users.
 
@@ -206,7 +208,7 @@ npx pomitka verify
 
 `check` with no arguments reads `base` and `routes` from `pomitka.config.json`, and a path like `/pricing` joins the configured `base`. The config also takes `level` and `all`.
 
-The CLI prints certain issues only. Pass `--all` to list review and improve findings too; they never fail the run. The CLI leaves out the 26 rules that need a person's keyboard or pointer, so it runs 115 of the 141 rules.
+The CLI prints certain issues only. Pass `--all` to list review and improve findings too; they never fail the run. The CLI leaves out the 26 rules that need a person's keyboard or pointer, so it runs 114 of the 140 rules.
 
 A finding that went away because its element was hidden (`aria-hidden`, `display: none`, `opacity: 0` and similar) is not fixed. `check` and `verify` record it in `.pomitka/hidden.json` and keep failing until the hiding is undone.
 
@@ -306,7 +308,7 @@ With `init --hook`, Claude Code and Cursor get a stop hook (`.claude/settings.js
 
 ## Rules
 
-141 rules: 116 WCAG rules in seven groups and 25 improve rules in eight, the same groups as in the settings. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1. `*` marks AAA-only rules, `^` rules that watch real keyboard and pointer use and so don't run in the CLI.
+140 rules: 117 WCAG rules in seven groups and 23 improve rules in eight, the same groups as in the settings. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1. `*` marks AAA-only rules, `^` rules that watch real keyboard and pointer use and so don't run in the CLI.
 
 | group | rules |
 | --- | --- |
@@ -316,7 +318,7 @@ With `init --hook`, Claude Code and Cursor get a stop hook (`.claude/settings.js
 | focus (23) | `focus-visible^`, `focus-appearance*^`, `focus-obscured^`, `focus-escape`, `focus-lost^`, `focus-invisible^`, `dialog-focus^`, `keyboard-trap^`, `key-activation^`, `unfocusable-control^`, `composite-keys^`, `escape-close^`, `context-change^`, `focus-navigation^`, `hover-content^`, `pointer-cancel^`, `paste-blocked`, `input-navigates`, `iframe-tabindex`, `character-shortcuts`, `unreachable-scroller`, `positive-tabindex`, `server-image-map` |
 | aria (22) | `role`, `role-allowed`, `aria-attr`, `deprecated-aria`, `aria-value`, `aria-required`, `aria-prohibited`, `aria-allowed`, `aria-conflict`, `aria-range`, `aria-owns`, `aria-activedescendant`, `aria-ref`, `aria-keyshortcuts`, `aria-state-sync^`, `status-message^`, `live-region-filled`, `aria-parent`, `aria-children`, `body-hidden`, `hidden-focus`, `empty-roledescription` |
 | structure (21) | `nested`, `list`, `dl`, `td-headers`, `th-scope`, `headers-without-data`, `empty-th`, `table-headers`, `empty-heading`, `heading-order`, `descriptive-labels`, `meaningful-sequence`, `sensory-instructions`, `layout-table`, `empty-caption`, `form-group`, `skip-link-target`, `bypass`, `dup-id`, `consistent-navigation^`, `consistent-help^` |
-| page (23) | `lang`, `lang-valid`, `lang-script`, `title`, `generic-title`, `route-title^`, `zoom`, `reflow`, `orientation-lock`, `meta-refresh`, `timed-redirect`, `spacing`, `clipped-text`, `viewport-font`, `justified-text*`, `marquee`, `auto-advance`, `flashes`, `reduced-motion*`, `video-captions`, `media-alternative`, `autoplay-audio`, `autoplay-loop` |
+| page (24) | `lang`, `lang-valid`, `lang-script`, `title`, `generic-title`, `route-title^`, `zoom`, `reflow`, `orientation-lock`, `meta-refresh`, `timed-redirect`, `spacing`, `clipped-text`, `viewport-font`, `justified-text*`, `target-blank*`, `marquee`, `auto-advance`, `flashes`, `reduced-motion*`, `video-captions`, `media-alternative`, `autoplay-audio`, `autoplay-loop` |
 
 Improve rules:
 
@@ -326,8 +328,8 @@ Improve rules:
 | touch (5) | `input-zoom-ios`, `touch-action`, `viewport`, `safe-area`, `sticky-hover` |
 | input (2) | `input-type`, `spellcheck-codes` |
 | motion (3) | `transition-all`, `layout-animation`, `motion-reduced` |
-| links (3) | `target-blank`, `fake-link^`, `anchor-under-header^` |
-| pointer (4) | `cursor-link`, `covered-control`, `cursor-disabled`, `user-select` |
+| links (2) | `fake-link^`, `anchor-under-header^` |
+| pointer (3) | `cursor-link`, `cursor-disabled`, `user-select` |
 | modes (4) | `color-scheme`, `select-colors`, `forced-focus`, `forced-icon` |
 | layout (2) | `img-no-size`, `hover-shift` |
 
@@ -339,7 +341,7 @@ Some findings are review instead of certain because pomitka can't prove them the
 
 The engine checks only what changed, in 4 ms slices that leave room for every frame. Elements near the viewport go first. The overlay draws on canvas layers that scroll natively, so it costs nothing while you scroll.
 
-Measured in Chromium on a laptop in November 2026, with 53 of today's 141 rules. Later spot checks with every rule came within about 10%: the 50k-row table took 2.6 s.
+Measured in Chromium on a laptop in November 2026, with 53 of today's 140 rules. Later spot checks with every rule came within about 10%: the 50k-row table took 2.6 s.
 
 | page                 | full check  |
 | -------------------- | ----------- |

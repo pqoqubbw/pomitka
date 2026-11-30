@@ -75,7 +75,7 @@ describe("pending findings", () => {
     expect(passes).toBeLessThan(PASS_CAP);
   });
 
-  it("confirms text in a huge element once its line scrolls into view", async () => {
+  it("confirms text in a huge element without waiting for its line to scroll into view", async () => {
     document.body.innerHTML = `
       <p style="color: rgb(170 170 170); margin: 0; height: ${innerHeight * HUGE}px">faint words at the top</p>
       <div style="height: ${innerHeight * SPACE}px"></div>
@@ -96,7 +96,7 @@ describe("pending findings", () => {
 
     pomitka.destroy();
 
-    expect([before, after]).toStrictEqual([["review"], ["certain"]]);
+    expect([before, after]).toStrictEqual([["certain"], ["certain"]]);
   });
 });
 

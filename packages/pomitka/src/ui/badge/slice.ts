@@ -46,6 +46,28 @@ const markOf = (): SVGSVGElement => {
   return svg;
 };
 
+const ignoredOf = (data: Findings): number =>
+  TIERS.reduce(
+    (sum, tier) =>
+      sum +
+      data.tiers[tier].ignored.reduce((rows, row) => rows + row.els.length, 0),
+    0
+  );
+
+const countOf = (
+  data: Findings
+): { text: string; tier: TierId | "ignored" } | null => {
+  const open = TIERS.reduce((sum, tier) => sum + data.tiers[tier].count, 0);
+
+  if (data.worst !== null) {
+    return { text: countText(open), tier: data.worst };
+  }
+
+  const ignored = ignoredOf(data);
+
+  return ignored > 0 ? { text: countText(ignored), tier: "ignored" } : null;
+};
+
 const labelOf = (data: Findings, first: boolean): string => {
   if (first) {
     return "pomitka, checking";
@@ -55,8 +77,18 @@ const labelOf = (data: Findings, first: boolean): string => {
     (tier) => `${data.tiers[tier].count} ${TIER[tier].phrase}`
   );
 
+  if (counts.length > 1) {
+    const total = TIERS.reduce((sum, tier) => sum + data.tiers[tier].count, 0);
+
+    return `pomitka, ${countText(total)} open: ${counts.join(", ")}`;
+  }
+
   if (counts.length > 0) {
     return `pomitka, ${counts.join(", ")}`;
+  }
+
+  if (ignoredOf(data) > 0) {
+    return `pomitka, ${ignoredOf(data)} ignored`;
   }
 
   return `pomitka, ${data.allOff ? "all checks are off" : "nothing to fix"}`;
@@ -196,12 +228,9 @@ const badgeSlice: SliceFactory = (ctx): Slice => {
 
       shown = worst;
 
-      pill.set(
-        worst === null
-          ? null
-          : { text: countText(data.tiers[worst].count), tier: worst },
-        ctx.keyed()
-      );
+      const count = first ? null : countOf(data);
+
+      pill.set(count, ctx.keyed());
 
       const label = labelOf(data, first);
 
@@ -210,7 +239,7 @@ const badgeSlice: SliceFactory = (ctx): Slice => {
       setAttr(
         logo,
         "aria-label",
-        worst === null ? `${label}, settings` : "pomitka settings"
+        count === null ? `${label}, settings` : "pomitka settings"
       );
 
       expose(pill.hit, "list");

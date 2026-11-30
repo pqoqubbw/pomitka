@@ -394,7 +394,7 @@ describe("canvas chips", () => {
     ]).toStrictEqual([true, false, true]);
   });
 
-  it("drops the fallback tile rather than lay it on another ring", async () => {
+  it("lays the chip on another ring only when no free spot is left", async () => {
     const boxed = place("left:120px;top:2px;width:120px;height:30px;");
     const below = place("left:120px;top:44px;width:120px;height:30px;");
     const right = place("left:260px;top:2px;width:60px;height:30px;");
@@ -406,7 +406,75 @@ describe("canvas chips", () => {
     overlay.setShown([named(boxed), named(below), named(right)]);
     await frames(4);
 
-    expect(overlay.chipBox(...belowLeft(boxed))?.el).not.toBe(boxed);
+    expect(overlay.chipBox(...belowLeft(boxed))?.el).toBe(boxed);
+  });
+
+  it("gives every ring a chip even when no free spot is left anywhere", async () => {
+    const all: HTMLElement[] = [];
+
+    for (let row = 0; row < 12; row += 1) {
+      for (let col = 0; col < 3; col += 1) {
+        const el = place(
+          `left:${col * 134}px;top:${row * 34}px;width:130px;height:30px;`
+        );
+
+        el.id = `cell-${row}-${col}`;
+        all.push(el);
+      }
+    }
+
+    const overlay = mount();
+
+    overlay.setShown(all.map((el) => named(el)));
+    await frames(4);
+
+    const seen = new Set<Element>();
+
+    for (let y = 0; y < 440; y += 2) {
+      for (let x = 0; x < innerWidth; x += 2) {
+        const hit = overlay.chipBox(x, y)?.el;
+
+        if (hit) {
+          seen.add(hit);
+        }
+      }
+    }
+
+    expect(all.filter((el) => !seen.has(el)).map((el) => el.id)).toStrictEqual(
+      []
+    );
+  });
+
+  it("gives every ring a chip inside a horizontal scroller with clipped rows", async () => {
+    const keys = ["a", "b", "c", "d", "e"];
+    const scroller = place("left:20px;top:60px;width:380px;overflow-x:auto;");
+
+    scroller.innerHTML = `<table style="border-collapse:collapse;white-space:nowrap;font:14px/1 sans-serif">${keys
+      .map(
+        (k) =>
+          `<tr style="height:40px"><td style="width:120px;padding:0 8px">--${k}</td><td style="padding:0 8px"><p id="${k}" style="margin:0">The width of the positioner, set it when you animate size changes</p></td></tr>`
+      )
+      .join("")}</table>`;
+
+    const els = keys.map((k) => document.querySelector(`#${k}`) ?? scroller);
+    const overlay = mount();
+
+    overlay.setShown(els.map((el) => named(el)));
+    await frames(6);
+
+    const seen = new Set<string>();
+
+    for (let y = 0; y < 320; y += 2) {
+      for (let x = 0; x < innerWidth; x += 2) {
+        const hit = overlay.chipBox(x, y)?.el;
+
+        if (hit) {
+          seen.add(hit.id);
+        }
+      }
+    }
+
+    expect([...seen].toSorted()).toStrictEqual(keys);
   });
 
   it("shows rings and chips of fixed elements", async () => {

@@ -10,6 +10,9 @@ import { launchBrowser } from "../../../packages/pomitka/src/cli/chrome";
 import type { Browser } from "../../../packages/pomitka/src/cli/chrome";
 import { isRecord } from "../src/protocol";
 
+const COUNTS =
+  /: (?<certain>\d+) problems?, (?<review>\d+) to review(?<checking>, still checking)?/u;
+
 type Pages = Record<string, string>;
 
 type Tab = {
@@ -274,8 +277,21 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
 
   const text = async (tab: Tab): Promise<string> => {
     const shown = await badge(tab);
+    const groups = COUNTS.exec(shown.title)?.groups;
 
-    return shown.text;
+    if (shown.text !== "" || groups === undefined) {
+      return shown.text === "" ? "" : `badge:${shown.text}`;
+    }
+
+    if (Number(groups.certain) > 0) {
+      return groups.certain ?? "";
+    }
+
+    if (Number(groups.review) > 0) {
+      return groups.review ?? "";
+    }
+
+    return groups.checking === undefined ? "0" : "…";
   };
 
   const title = async (tab: Tab): Promise<string> => {

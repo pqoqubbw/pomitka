@@ -1314,8 +1314,20 @@ const HIDDEN_FOCUS: EdgeCase[] = [
   edge(
     "Radix focus guard",
     '<span id="a" data-radix-focus-guard="" tabindex="0" aria-hidden="true" style="outline:none;opacity:0;position:fixed;pointer-events:none"></span>',
+    { "#a": "none" },
+    "a library focus guard moves focus on arrival"
+  ),
+  edge(
+    "Base UI focus guard",
+    '<span id="a" data-type="inside" aria-hidden="true" tabindex="0" data-base-ui-focus-guard="" style="clip-path:inset(50%);overflow:hidden;white-space:nowrap;border:0;padding:0;width:1px;height:1px;margin:0;position:fixed;top:0;left:0"></span>',
+    { "#a": "none" },
+    "a library focus guard moves focus on arrival"
+  ),
+  edge(
+    "unmarked invisible focusable span",
+    '<span id="a" aria-hidden="true" tabindex="0" style="opacity:0;position:fixed"></span>',
     { "#a": "review" },
-    "rule design: focus guards redirect focus"
+    "looks like a guard but no library vouches for it"
   ),
   edge(
     "aria-modal dialog open",

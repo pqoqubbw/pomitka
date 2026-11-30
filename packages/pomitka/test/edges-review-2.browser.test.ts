@@ -159,6 +159,18 @@ const BYPASS: readonly EdgeCase[] = [
 
 const LINK_PURPOSE: readonly EdgeCase[] = [
   {
+    expect: { "#a": "none" },
+    html: '<nav><ul><li><a id="a" href="#link">Link</a></li></ul></nav><h3 id="link">Link</h3>',
+    name: "table of contents entry named like its section",
+    why: "the text is the title of the section it jumps to, WCAG technique G91",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<nav><ul><li><a id="a" href="#pricing">More</a></li></ul></nav><h3 id="pricing">Pricing plans</h3>',
+    name: "vague text pointing at a differently named section",
+    why: "the target is named, but not by the link text",
+  },
+  {
     expect: { "#a": "review" },
     html: '<article><h3>Pricing</h3><p>Plans for every team</p><a id="a" href="/pricing">Read more</a></article>',
     name: "card read more",

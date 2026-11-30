@@ -5,6 +5,8 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { playwright } from "@vitest/browser-playwright";
+import { rolldown } from "rolldown";
+import type { PluginContext } from "rolldown";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import type { BrowserCommand } from "vitest/node";
@@ -18,6 +20,8 @@ const BROWSERS = ALL.filter((name) =>
 );
 
 const TESTS = "packages/pomitka/test";
+
+const WORKERS = 6;
 
 const FOCUS_FILE = /^(?:focus.*|live-2|review)\.browser\.test\.ts$/u;
 
@@ -125,7 +129,9 @@ const heldImages = (): Plugin => {
   };
 };
 
-const CHROMIUM_ARGS = ["--js-flags=--expose-gc"];
+const CHROMIUM_ARGS = ["--js-flags=--expose-gc", "--mute-audio"];
+
+const FIREFOX_PREFS = { "media.volume_scale": "0.0" };
 
 type Step =
   | readonly ["move", number, number, number?]
@@ -189,20 +195,22 @@ const media: BrowserCommand<[{ forcedColors: "active" | "none" }]> = async (
 const PARALLEL_FOCUS = BROWSERS.filter((browser) => browser !== "firefox");
 const SOLO_FOCUS = BROWSERS.filter((browser) => browser === "firefox");
 
+const LAUNCH = {
+  chromium: { args: CHROMIUM_ARGS },
+  firefox: { firefoxUserPrefs: FIREFOX_PREFS },
+  webkit: {},
+};
+
 const browserOptions = (
   engines: readonly (typeof ALL)[number][] = BROWSERS
 ) => ({
   commands: { media, pointer },
   enabled: true,
   headless: true,
-  instances: engines.map((browser) =>
-    browser === "chromium"
-      ? {
-          browser,
-          provider: playwright({ launchOptions: { args: CHROMIUM_ARGS } }),
-        }
-      : { browser }
-  ),
+  instances: engines.map((browser) => ({
+    browser,
+    provider: playwright({ launchOptions: LAUNCH[browser] }),
+  })),
   provider: playwright(),
 });
 
@@ -216,6 +224,91 @@ const ONLY_RULES = {
 const SCAN = {
   entries: ["**/*.html", "!packages/*/test/{act,axe,gds,ibm,wpt}/**"],
 };
+
+const PROBE_URL = /^\/__pomitka\/probe\/(?<name>[\w-]+-probe)\.js$/u;
+const PROBES = new Set(["act-probe", "oracle-probe", "wpt-probe"]);
+const LOCAL_SOURCE = /^\.\.\/src(?=\/|$)/u;
+
+const probeSource = {
+  name: "probe-source",
+  resolveId: async function resolveId(
+    this: PluginContext,
+    id: string,
+    importer: string | undefined
+  ) {
+    if (SOURCE === undefined || !LOCAL_SOURCE.test(id)) {
+      return null;
+    }
+
+    return await this.resolve(id.replace(LOCAL_SOURCE, SOURCE), importer, {
+      skipSelf: true,
+    });
+  },
+};
+
+const bundleProbe = async (name: string): Promise<string> => {
+  const bundle = await rolldown({
+    input: path.join(import.meta.dirname, TESTS, `${name}.ts`),
+    logLevel: "warn",
+    platform: "browser",
+    plugins: [probeSource],
+    transform: {
+      define: {
+        ...ONLY_RULES,
+        "process.env.NODE_ENV": JSON.stringify(process.env.NODE_ENV ?? "test"),
+      },
+    },
+  });
+  const { output } = await bundle.generate({ format: "iife" });
+
+  await bundle.close();
+
+  return output[0].code;
+};
+
+const BUILT = new Map<string, Promise<string>>();
+
+const serveProbe = async (
+  name: string,
+  response: ServerResponse
+): Promise<void> => {
+  const code = BUILT.get(name) ?? bundleProbe(name);
+
+  BUILT.set(name, code);
+
+  try {
+    const text = await code;
+
+    response.setHeader("content-type", "text/javascript");
+    response.setHeader("cache-control", "max-age=3600");
+    response.end(text);
+  } catch (error) {
+    BUILT.delete(name);
+    response.statusCode = 500;
+    response.end(String(error));
+  }
+};
+
+const bundledProbes = (): Plugin => ({
+  configureServer: (server) => {
+    server.watcher.on("change", () => {
+      BUILT.clear();
+    });
+
+    server.middlewares.use((request, response, next) => {
+      const name = PROBE_URL.exec(request.url ?? "")?.groups?.name ?? "";
+
+      if (!PROBES.has(name)) {
+        next();
+
+        return;
+      }
+
+      void serveProbe(name, response);
+    });
+  },
+  name: "bundled-probes",
+});
 
 const source = () =>
   SOURCE === undefined
@@ -231,7 +324,7 @@ const source = () =>
 
 const config = defineConfig({
   test: {
-    maxWorkers: Number(process.env.POMITKA_WORKERS ?? 6),
+    maxWorkers: Number(process.env.POMITKA_WORKERS ?? WORKERS),
     projects: [
       {
         test: {
@@ -275,7 +368,7 @@ const config = defineConfig({
         : []),
       {
         ...source(),
-        plugins: [untouchedFixtures()],
+        plugins: [untouchedFixtures(), bundledProbes()],
         test: {
           browser: browserOptions(),
           fileParallelism: false,

@@ -30,7 +30,6 @@ type Finding = {
   wcag?: string;
   level?: Level;
   source?: Source;
-  pending?: boolean;
   confirm?: boolean;
   node?: Element;
 };
@@ -130,7 +129,7 @@ type Rule = {
     undefined
   >;
   watch?: (ctx: LiveContext) => () => void;
-  confirm?: (el: Element, ctx: RuleContext) => boolean | string | null;
+  confirm?: (el: Element, ctx: RuleContext) => boolean | string;
   headline?: (issue: Issue) => string;
   value?: (issue: Issue) => string;
   fix?: (issue: Issue) => Fix;

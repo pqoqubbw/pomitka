@@ -9,7 +9,7 @@ import {
   QUICK,
 } from "../metrics";
 import { CORNERS, sideOf } from "../shell/corner";
-import { TIER, TIERS } from "../tiers";
+import { IGNORED, TIER, TIERS } from "../tiers";
 
 const BADGE_RADIUS = 8.75;
 const PILL = 18;
@@ -36,10 +36,12 @@ const SIZES = Array.from(
   (_, index) => `.b-pill[data-size="${index + 1}"]{--b-size:${index + 1}}`
 ).join("");
 
-const TINTS = TIERS.map(
+const TINTS = `${TIERS.map(
   (tier) =>
     `.b-pill[data-tier="${tier}"]{--b-fill:var(${TIER[tier].color});--b-ink:var(${TIER[tier].ink})}`
-).join("");
+).join(
+  ""
+)}.b-pill[data-tier="ignored"]{--b-fill:var(${IGNORED.ring});--b-ink:var(--color-bg)}`;
 
 const badgeCss = (): string => `
 .b-badge{position:absolute;width:${BADGE}px;height:${BADGE}px;display:flex;align-items:center;justify-content:center;border-radius:${BADGE_RADIUS}px;isolation:isolate;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:scale ${QUICK}ms ${EASE}}

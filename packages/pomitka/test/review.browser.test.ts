@@ -177,6 +177,12 @@ const FRAMES_FIXTURE = `
   </section>
 `;
 
+const onHash = (): void => {
+  document
+    .querySelector(`#user-content-${CSS.escape(location.hash.slice(1))}`)
+    ?.scrollIntoView();
+};
+
 const SKIP_FIXTURE = `
   <section>
     <a href="#main" data-expect="skip-link-target:review">Skip to content</a>
@@ -187,6 +193,8 @@ const SKIP_FIXTURE = `
     <a href="#/settings">Settings</a>
     <a href="#!/inbox">Inbox</a>
     <a href="#top">Back to top</a>
+    <a href="#install" data-expect="skip-link-target:review">Install</a>
+    <h2 id="user-content-install">Install</h2>
     <a href="#late">Late</a>
     <a href="#old">Named anchor</a>
     <a name="old"></a>
@@ -448,7 +456,30 @@ describe("review rules, batch D", () => {
     }, 500);
 
     await expect.poll(() => mismatches(live, "aa"), POLL).toStrictEqual([]);
-    expect(keys(live)).toHaveLength(2);
+    expect(keys(live)).toHaveLength(3);
+  });
+
+  it("clears user-content links once a click really scrolls to the prefixed id", async () => {
+    document.body.innerHTML =
+      '<a id="go" href="#usage">Usage</a><div style="height:3000px"></div><h2 id="user-content-usage">Usage</h2><div style="height:3000px"></div>';
+
+    addEventListener("hashchange", onHash);
+
+    try {
+      const live = await audit("aa", [skipLink]);
+
+      engine = live;
+
+      await expect.poll(() => keys(live).length, POLL).toBe(1);
+
+      await userEvent.click(page.getByRole("link", { name: "Usage" }));
+
+      await expect.poll(() => keys(live).length, POLL).toBe(0);
+    } finally {
+      removeEventListener("hashchange", onHash);
+      history.replaceState(null, "", location.pathname + location.search);
+      scrollTo(0, 0);
+    }
   });
 
   it("clears a hash link once a click handler prevents its default", async () => {

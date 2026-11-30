@@ -22,8 +22,8 @@ const SPLIT_BOXES = 4;
 const TOKENS = /\s+/u;
 const NEWLINES = /[\r\n]+/gu;
 
-const PASSKEY =
-  /passkey|security key|webauthn|magic link|email me a (?:sign[- ]in )?link|sign[- ]in link/iu;
+const OTHER_WAY =
+  /passkey|security key|webauthn|magic link|email me a (?:sign[- ]in )?link|sign[- ]in link|(?:continue|sign[- ]?in|log[- ]?in) with \w|single sign[- ]on|\bsso\b/iu;
 
 const SPLIT_TYPES = new Set(["", "text", "tel", "number", "password"]);
 
@@ -33,7 +33,7 @@ const SIGN_UP =
   "this form creates or changes a password, and 3.3.8 does not cover creating an account";
 
 const PASSKEY_REASON =
-  "the form offers a passkey or a sign-in link, which may be the other way in";
+  "the page offers a passkey, a sign-in link or another account, which may be the other way in";
 
 const UNCLEAR = "could not tell whether this field logs people in to this site";
 
@@ -45,7 +45,7 @@ const SPLIT_REASON =
 const HEDGE = "fine if it isn't for signing in";
 
 const HEDGES: Readonly<Record<string, string>> = {
-  [PASSKEY_REASON]: "fine if a passkey also signs in",
+  [PASSKEY_REASON]: "fine if that other way also signs in",
   [SIGN_UP]: "fine if it sets a new password",
 };
 
@@ -62,22 +62,26 @@ const scopeOf = (el: HTMLInputElement): ParentNode =>
 const inputsIn = (scope: ParentNode): HTMLInputElement[] =>
   [...scope.querySelectorAll("input")].filter((input) => isRendered(input));
 
-const offersPasskey = (
+const WAY_CONTROLS =
+  'button, a, [role="button"], input[type="button"], input[type="submit"]';
+
+const labelOfControl = (control: Element): string =>
+  control instanceof HTMLInputElement
+    ? control.value
+    : (control.textContent ?? "");
+
+const offersOtherWay = (
+  el: HTMLInputElement,
   scope: ParentNode,
   inputs: HTMLInputElement[]
 ): boolean =>
   inputs.some((input) => tokensOf(input).includes("webauthn")) ||
   [
-    ...scope.querySelectorAll(
-      'button, a, [role="button"], input[type="button"], input[type="submit"]'
+    ...scope.querySelectorAll(WAY_CONTROLS),
+    ...[...el.ownerDocument.querySelectorAll(WAY_CONTROLS)].filter(
+      (control) => closestOf(control, "form") === null
     ),
-  ].some((control) =>
-    PASSKEY.test(
-      control instanceof HTMLInputElement
-        ? control.value
-        : (control.textContent ?? "")
-    )
-  );
+  ].some((control) => OTHER_WAY.test(labelOfControl(control)));
 
 const splitGroup = (el: HTMLInputElement): HTMLInputElement[] => {
   if (el.maxLength !== 1) {
@@ -121,7 +125,7 @@ const classify = (el: HTMLInputElement): Verdict | null => {
     return { reason: SIGN_UP, split: false, tier: "review" };
   }
 
-  if (offersPasskey(scope, inputs)) {
+  if (offersOtherWay(el, scope, inputs)) {
     return { reason: PASSKEY_REASON, split: false, tier: "review" };
   }
 

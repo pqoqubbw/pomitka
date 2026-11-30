@@ -143,6 +143,12 @@ describe("rule meta", () => {
   });
 });
 
+const aria = (rule: string, wcag: string): IssueJson => ({
+  ...issue(wcag, "certain"),
+  rule,
+  spec: "WAI-ARIA 1.2",
+});
+
 describe(coverage, () => {
   it("is partly where rules exist and person where none do", () => {
     const result = coverage(
@@ -167,6 +173,23 @@ describe(coverage, () => {
 
     expect(row("1.4.6")).toBeUndefined();
     expect(result.totals).toStrictEqual({ checked: 0, partly: 49, person: 6 });
+  });
+
+  it("counts a certain finding that rests only on ARIA as a review of the related criterion", () => {
+    const result = coverage(
+      {
+        issues: [aria("aria-attr", "4.1.2"), aria("aria-parent", "1.3.1")],
+      },
+      RULES,
+      { level: "aa" }
+    );
+    const row = (sc: string) =>
+      result.criteria.find((criterion) => criterion.sc === sc)?.findings;
+
+    expect([row("4.1.2"), row("1.3.1")]).toStrictEqual([
+      { certain: 0, review: 1 },
+      { certain: 1, review: 0 },
+    ]);
   });
 
   it("calls a criterion checked only when a full mapping and a certain rule meet", () => {

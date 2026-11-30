@@ -16,7 +16,7 @@ const STYLE_VISIBLE: CheckVisibilityOptions = {
 
 const VISIBILITY_OPTIONS = {
   checkVisibilityCSS: true,
-  contentVisibilityAuto: true,
+  contentVisibilityAuto: false,
   visibilityProperty: true,
 } as CheckVisibilityOptions;
 

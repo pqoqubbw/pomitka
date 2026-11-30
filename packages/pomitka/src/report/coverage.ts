@@ -33,16 +33,31 @@ const ALSO: Readonly<Record<string, readonly string[]>> = {
   "dup-id": ["4.1.1"],
   "error-identification": ["1.3.1", "1.4.1"],
   flashes: ["2.3.2"],
+  "focus-lost": ["2.4.3", "2.4.7", "3.2.1"],
   "focus-obscured": ["2.4.12"],
   "iframe-tabindex": ["2.1.3"],
   "lang-script": ["3.1.2"],
   "media-alternative": ["1.2.3", "1.2.5"],
   "meta-refresh": ["2.2.4", "3.2.5"],
   "paste-blocked": ["3.3.9"],
+  "placeholder-contrast": ["1.4.6"],
   target: ["2.5.5"],
 };
 
 const FULL: ReadonlySet<string> = new Set();
+
+const ARIA_SPECS: ReadonlySet<string> = new Set([
+  "WAI-ARIA 1.2",
+  "ARIA in HTML",
+]);
+
+const ARIA_IN_WCAG: ReadonlySet<string> = new Set([
+  "aria-children",
+  "aria-parent",
+]);
+
+const failsWcag = (issue: Report["issues"][number]): boolean =>
+  !ARIA_SPECS.has(issue.spec ?? "") || ARIA_IN_WCAG.has(issue.rule);
 
 const TITLES: Readonly<Record<string, string>> = {
   "1.1.1": "Non-text Content",
@@ -191,7 +206,7 @@ const coverage = (
     ) {
       const tally = found.get(issue.wcag) ?? { certain: 0, review: 0 };
 
-      tally[issue.tier] += 1;
+      tally[failsWcag(issue) ? issue.tier : "review"] += 1;
       found.set(issue.wcag, tally);
     }
   }

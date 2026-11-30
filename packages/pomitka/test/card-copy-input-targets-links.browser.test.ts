@@ -27,7 +27,7 @@ const SIGN_UP =
   "this form creates or changes a password, and 3.3.8 does not cover creating an account";
 
 const PASSKEY =
-  "the form offers a passkey or a sign-in link, which may be the other way in";
+  "the page offers a passkey, a sign-in link or another account, which may be the other way in";
 
 const MISSING = "Points to an id that isn't on the page";
 
@@ -131,7 +131,7 @@ const CASES: readonly Case[] = [
     rule: pasteBlocked,
     sheet: [
       "// remove the handler blocking it",
-      "// fine if a passkey also signs in",
+      "// fine if that other way also signs in",
     ],
     title: BLOCKED,
   },

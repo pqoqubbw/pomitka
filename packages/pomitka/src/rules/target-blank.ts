@@ -16,7 +16,7 @@ const RULE_ID = "target-blank";
 const WEB_PROTOCOLS: ReadonlySet<string> = new Set(["http:", "https:"]);
 
 const SAYS_NEW_TAB =
-  /\bnew\s+(?:browser\s+)?(?:tab|window)\b|\bopens?\s+(?:in\s+)?(?:a\s+)?new\b|\bnew-(?:tab|window)\b/iu;
+  /\b(?:new|separate|another)\s+(?:browser\s+)?(?:tab|window)\b|\bopens?\s+(?:in\s+)?(?:a\s+)?new\b|\bnew-(?:tab|window)\b/iu;
 
 const ENGLISH = /^en(?:-|$)/iu;
 
@@ -57,7 +57,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  return { data: { name: name.trim() }, rule: RULE_ID, tier: "improve" };
+  return { data: { name: name.trim() }, rule: RULE_ID, tier: "certain" };
 };
 
 const headline = (): string => "opens a new tab without saying so";
@@ -66,7 +66,7 @@ const value = (): string => "new tab";
 
 const fix = (): Fix => ({
   code: '<span class="sr-only"> (opens in a new tab)</span>',
-  text: "open it in the same tab, or say in its name that it opens a new tab and show an icon",
+  text: "open it in the same tab, or say in its name that it opens a new tab",
 });
 
 const evidence = (issue: Issue): Evidence => ({
@@ -78,7 +78,7 @@ const evidence = (issue: Issue): Evidence => ({
 });
 
 const card = (): CardCopy => ({
-  line: "Said in its name, add an icon too",
+  line: "Said in its name",
   sheet: [
     code("+", '<span class="sr-only">'),
     code("+", "  (opens in a new tab)"),
@@ -94,16 +94,16 @@ const targetBlank: Rule = {
   fix,
   headline,
   meta: {
-    family: "improve-links",
+    family: "page",
     gate: { attrs: ["target"] },
-    help: 'open it in the same tab, or say so: a visible icon and "opens in a new tab" in its name. rel="noopener" is no longer needed.',
+    help: 'a link that opens a new tab without saying so changes the context nobody asked for (WCAG F22). Open it in the same tab, or say "opens in a new tab" in its name. An icon is optional.',
     id: RULE_ID,
     label: "new tab link",
-    level: "aa",
-    source: "platform guideline",
-    tier: "improve",
+    level: "aaa",
+    source: "WCAG 2.2",
+    tier: "certain",
     title: "link opens a new tab without warning",
-    wcag: "",
+    wcag: "3.2.5",
   },
   scope: "element",
   value,

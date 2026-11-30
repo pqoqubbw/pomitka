@@ -1,6 +1,6 @@
 import cases from "./act/all/cases.json";
 import map from "./act/map.json";
-import { rowOf, withPage } from "./oracle";
+import { pooled, rowOf, withPage } from "./oracle";
 import type { Row } from "./oracle";
 import { writeReport } from "./report";
 
@@ -81,11 +81,7 @@ const runShard = async (
 ): Promise<{ ran: number; total: number }> => {
   const size = Math.ceil(cases.length / SHARDS);
   const slice = cases.slice(shard * size, (shard + 1) * size);
-  const results: Result[] = [];
-
-  for (const testcase of slice) {
-    results.push(await resultOf(testcase));
-  }
+  const results = await pooled(slice, resultOf);
 
   const suspects = results.filter(
     (result) =>

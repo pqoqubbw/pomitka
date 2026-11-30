@@ -33,10 +33,6 @@ const ENGINE_STOPS: Record<string, string> = {
 };
 
 const isGuard = (el: Element): boolean => {
-  if (matchesOf(el, FOCUS_GUARDS)) {
-    return true;
-  }
-
   const style = getComputedStyle(el);
 
   const empty = el.childElementCount === 0 && !el.textContent?.trim();
@@ -89,7 +85,8 @@ const check = (el: Element): Finding | null => {
     !isFocusable(el) ||
     isInert(el) ||
     behindModal(el) ||
-    closestOf(el, HIDDEN_BY_POPUP) !== null
+    closestOf(el, HIDDEN_BY_POPUP) !== null ||
+    matchesOf(el, FOCUS_GUARDS)
   ) {
     return null;
   }

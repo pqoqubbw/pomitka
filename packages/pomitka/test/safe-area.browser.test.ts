@@ -92,6 +92,25 @@ describe("safe-area", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("flags a sticky header far down the page before it sticks, and leaves a sticky bar inside a scroller alone", async () => {
+    document.body.innerHTML = `
+      <section>
+        <div style="height: 3000px"></div>
+        <header style="position: sticky; top: 0; height: 40px; background: white" data-expect="safe-area:improve">later</header>
+        <div style="height: 200px; overflow: auto">
+          <div style="position: sticky; top: 0; height: 40px; background: white">inner</div>
+          <div style="height: 600px"></div>
+        </div>
+        <div style="height: 3000px"></div>
+      </section>
+    `;
+
+    scrollTo(0, 0);
+    engine = await audit("aa", RULES);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("stays quiet when the bar or something inside it uses the safe area", async () => {
     addStyle(
       ":root { --sab: env(safe-area-inset-bottom) } .pb-safe-var { padding-bottom: var(--sab) }"

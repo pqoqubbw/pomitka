@@ -94,6 +94,16 @@ describe("live flash check", () => {
       ]);
   });
 
+  it("flags a large blink far below the fold without scrolling", async () => {
+    const current = await run(
+      `<div style="height: 4000px"></div><div id="low" class="big fast"></div>`
+    );
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["low:certain:2.3.1:general"]);
+  });
+
   it("flags a small fast blink only at aaa", async () => {
     const aaa = await run('<div id="a" class="small fast"></div>', "aaa");
     const aa = await audit("aa", [flashes]);
@@ -108,6 +118,19 @@ describe("live flash check", () => {
     } finally {
       aa.stop();
     }
+  });
+
+  it("drops the aaa blink finding when the level goes back to aa", async () => {
+    const current = await run('<div id="a" class="small fast"></div>', "aaa");
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["a:certain:2.3.2:general"]);
+
+    current.setTarget("aa");
+    await current.flushNow();
+
+    expect(findings(current)).toStrictEqual([]);
   });
 
   it("flags a background that a script toggles with a transition", async () => {

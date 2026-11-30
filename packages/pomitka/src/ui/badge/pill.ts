@@ -16,7 +16,7 @@ import {
 import { calm, cancelAll, fades, rise } from "../motion";
 import type { TierId } from "../tiers";
 
-type Count = { readonly tier: TierId; readonly text: string };
+type Count = { readonly tier: TierId | "ignored"; readonly text: string };
 
 type PillEvent =
   | { readonly name: "set"; readonly count: Count; readonly instant: boolean }

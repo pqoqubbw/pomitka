@@ -54,7 +54,8 @@ describe("contrast overlaps", () => {
     }
 
     const engine = await audit("aa", [contrast]);
-    const overlap = "review another element overlaps it";
+    const overlap =
+      "review measured on its own background, but another element might cover it";
 
     expect(verdictsOf(engine)).toStrictEqual({
       clear: "certain",

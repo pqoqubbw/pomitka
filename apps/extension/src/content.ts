@@ -148,6 +148,7 @@ const run = (): Running => {
     checking: true,
     foreignFrames: foreignFrames(),
     pageCopy: null,
+    ready: false,
     review: 0,
     top: isTop,
     type: "summary",
@@ -181,9 +182,13 @@ const run = (): Running => {
     if (event.type === "checking") {
       publish({ checking: true });
     } else if (event.type === "pass") {
-      publish({ ...tallyOf(event.counts), checking: event.stats.checking });
+      publish({
+        ...tallyOf(event.counts),
+        checking: event.stats.checking,
+        ready: last.ready || event.stats.passes > 0,
+      });
     } else if (event.type === "settled") {
-      publish({ ...tallyOf(event.counts), checking: false });
+      publish({ ...tallyOf(event.counts), checking: false, ready: true });
     }
   };
 

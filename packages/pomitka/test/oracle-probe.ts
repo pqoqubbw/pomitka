@@ -1,4 +1,5 @@
 import { createPomitka } from "../src";
+import { flushOf } from "../src/instance";
 
 type Probe = {
   level?: "aa" | "aaa";
@@ -71,6 +72,27 @@ const snippet = (el: Element): string => {
   return head.replaceAll(/\s+/gu, " ");
 };
 
+const instant = (): boolean =>
+  document.body !== null &&
+  document.body.querySelector("iframe, object, embed, video, audio") === null &&
+  [...document.images].every((img) => img.complete);
+
+const settle = async (
+  instance: ReturnType<typeof createPomitka>
+): Promise<void> => {
+  const flush = flushOf(instance);
+
+  if (flush !== undefined && instant()) {
+    await flush();
+
+    if (await instance.settled(0)) {
+      return;
+    }
+  }
+
+  await instance.settled();
+};
+
 const run = async (): Promise<void> => {
   try {
     if (probe.fixture !== undefined) {
@@ -89,7 +111,7 @@ const run = async (): Promise<void> => {
       level: probe.level ?? "aa",
     });
 
-    await instance.settled();
+    await settle(instance);
 
     probe.result = {
       issues: instance.issues().map((issue) => ({

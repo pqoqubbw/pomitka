@@ -100,8 +100,38 @@ const titled = (link: Element, name: string): boolean => {
   return title !== "" && title !== name;
 };
 
+const fragmentOf = (link: Element): string | null => {
+  const href = attrOf(link, "href")?.trim() ?? "";
+
+  if (!href.startsWith("#") || href.length < 2) {
+    return null;
+  }
+
+  try {
+    return decodeURIComponent(href.slice(1));
+  } catch {
+    return href.slice(1);
+  }
+};
+
+const namesTarget = (
+  link: Element,
+  name: string,
+  ctx: RuleContext
+): boolean => {
+  const fragment = fragmentOf(link);
+  const target = fragment === null ? null : ctx.byId(link, fragment);
+
+  return target !== null && normalize(target.textContent ?? "") === name;
+};
+
 const hasContext = (link: Element, name: string, ctx: RuleContext): boolean => {
-  if (described(link, ctx) || titled(link, name) || inSentence(link)) {
+  if (
+    described(link, ctx) ||
+    titled(link, name) ||
+    inSentence(link) ||
+    namesTarget(link, name, ctx)
+  ) {
     return true;
   }
 

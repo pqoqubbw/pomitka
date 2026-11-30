@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { FRAME_CSS, pooled } from "./oracle";
 import { writeReport } from "./report";
 import pages from "./wpt/cases.json";
 
@@ -40,7 +41,7 @@ type FolderSummary = {
 };
 
 const BASE = "/packages/pomitka/test/wpt/";
-const PROBE = "/packages/pomitka/test/wpt-probe.ts";
+const PROBE = "/__pomitka/probe/wpt-probe.js";
 const WAIT_MS = 10_000;
 const ASCII_WHITESPACE = /[\t\n\f\r ]+/gu;
 const ROLE_NAME = /^[a-z-]*$/u;
@@ -76,7 +77,7 @@ const verdictOf = (measured: Measured, actual: string): Verdict => {
 const load = async (page: Page): Promise<Measured[]> => {
   const frame = document.createElement("iframe");
 
-  frame.style.cssText = "width:1024px;height:768px;border:0;";
+  frame.style.cssText = FRAME_CSS;
   document.body.append(frame);
 
   try {
@@ -103,7 +104,6 @@ const load = async (page: Page): Promise<Measured[]> => {
 
     const script = doc.createElement("script");
 
-    script.type = "module";
     script.src = PROBE;
     (doc.head ?? doc.documentElement).append(script);
 
@@ -189,48 +189,53 @@ const summarise = (rows: readonly Row[]) => {
   return { causes, folders };
 };
 
+const rowsOf = async (page: Page): Promise<Row[]> => {
+  const base = {
+    file: page.file,
+    folder: page.folder,
+    tentative: page.tentative,
+  };
+
+  try {
+    const measuredRows = await load(page);
+
+    return measuredRows.map((measured) => {
+      const actual =
+        measured.kind === "label"
+          ? normalise(measured.name)
+          : computedRole(measured.role);
+
+      return {
+        ...base,
+        actual,
+        expected: measured.expected,
+        html: measured.html,
+        kind: measured.kind,
+        testname: measured.testname,
+        unsure: measured.unsure,
+        verdict: verdictOf(measured, actual),
+      };
+    });
+  } catch (error) {
+    return [
+      {
+        ...base,
+        actual: String(error),
+        expected: [],
+        html: "",
+        kind: "page",
+        testname: page.file,
+        unsure: false,
+        verdict: "error",
+      },
+    ];
+  }
+};
+
 describe("web platform tests accname and role cases", () => {
   it("runs every vendored case and writes the report", async () => {
-    const rows: Row[] = [];
-
-    for (const page of pages) {
-      const base = {
-        file: page.file,
-        folder: page.folder,
-        tentative: page.tentative,
-      };
-
-      try {
-        for (const measured of await load(page)) {
-          const actual =
-            measured.kind === "label"
-              ? normalise(measured.name)
-              : computedRole(measured.role);
-
-          rows.push({
-            ...base,
-            actual,
-            expected: measured.expected,
-            html: measured.html,
-            kind: measured.kind,
-            testname: measured.testname,
-            unsure: measured.unsure,
-            verdict: verdictOf(measured, actual),
-          });
-        }
-      } catch (error) {
-        rows.push({
-          ...base,
-          actual: String(error),
-          expected: [],
-          html: "",
-          kind: "page",
-          testname: page.file,
-          unsure: false,
-          verdict: "error",
-        });
-      }
-    }
+    const perPage = await pooled(pages, rowsOf);
+    const rows = perPage.flat();
 
     await writeReport("wpt", rows);
     await writeReport("wpt-summary", summarise(rows));

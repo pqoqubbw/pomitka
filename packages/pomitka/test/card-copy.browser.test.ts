@@ -1249,7 +1249,8 @@ const CASES: readonly Case[] = [
   {
     at: "#a",
     html: '<div lang="en"><a id="a" href="https://example.com/" target="_blank">Docs</a></div>',
-    line: "Said in its name, add an icon too",
+    level: "aaa",
+    line: "Said in its name",
     rule: targetBlank,
     sheet: [
       '+ <span class="sr-only">',

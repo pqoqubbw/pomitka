@@ -22,6 +22,22 @@ const FIRST_TICK_MS = 500;
 
 const LATE_MS = 2000;
 
+const SETTLE_MS = 300;
+
+const TOP_SLOP = 8;
+
+const USER_CONTENT = "user-content-";
+
+const MAPPING_HOSTS = new Set([
+  "github.com",
+  "gist.github.com",
+  "npmjs.com",
+  "www.npmjs.com",
+]);
+
+const PREFIXED_REASON =
+  "only an id with the user-content- prefix exists, which works only if a page script maps the link to it";
+
 const SCRIPTED_ROLES = new Set([
   "button",
   "tab",
@@ -183,6 +199,13 @@ const watch = (ctx: LiveContext): (() => void) => {
     return decoded !== fragment && found(decoded);
   };
 
+  const prefixedOf = (link: Element, fragment: string): Element | null =>
+    ctx.byId(link, `${USER_CONTENT}${decode(fragment)}`);
+
+  const mapping = {
+    proven: MAPPING_HOSTS.has(ctx.win.location.hostname),
+  };
+
   const clear = (link: Element, state: State): void => {
     if (state.reported) {
       ctx.report(link, RULE_ID, null);
@@ -205,9 +228,12 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     const fragment = fragmentOf(link);
 
+    const prefixed = fragment === null ? null : prefixedOf(link, fragment);
+
     if (
       fragment === null ||
       exists(link, fragment, names) ||
+      (prefixed !== null && mapping.proven) ||
       ctx.isOwn(link) ||
       handled.has(link) ||
       scripted(link) ||
@@ -235,7 +261,10 @@ const watch = (ctx: LiveContext): (() => void) => {
           text: textOf(link),
           where: describe(link),
         },
-        reason: "no element on the page has this id",
+        reason:
+          prefixed === null
+            ? "no element on the page has this id"
+            : PREFIXED_REASON,
         rule: RULE_ID,
         tier: "review",
       });
@@ -367,6 +396,31 @@ const watch = (ctx: LiveContext): (() => void) => {
       }),
       0
     );
+
+    const fragment = isHashLink(link) ? fragmentOf(link) : null;
+    const target = fragment === null ? null : prefixedOf(link, fragment);
+
+    if (target === null || mapping.proven) {
+      return;
+    }
+
+    const from = ctx.win.scrollY;
+
+    ctx.win.setTimeout(
+      ctx.guard(() => {
+        const { top } = target.getBoundingClientRect();
+
+        if (
+          Math.abs(ctx.win.scrollY - from) > 1 &&
+          top >= -TOP_SLOP &&
+          top < ctx.win.innerHeight / 2
+        ) {
+          mapping.proven = true;
+          request(0);
+        }
+      }),
+      SETTLE_MS
+    );
   });
 
   const onChange = ctx.guard((): void => {
@@ -418,7 +472,23 @@ const targetOf = (issue: Issue): string =>
     ? `<main id="${issue.data?.fragment}">`
     : `id="${issue.data?.fragment}"`;
 
-const card = (issue: Issue): CardCopy => ({
+const isPrefixed = (issue: Issue): boolean => issue.reason === PREFIXED_REASON;
+
+const prefixedHref = (issue: Issue): string =>
+  `href="#${USER_CONTENT}${issue.data?.fragment}"`;
+
+const card = (issue: Issue): CardCopy =>
+  isPrefixed(issue)
+    ? {
+        line: `Only id="${USER_CONTENT}${issue.data?.fragment}" exists`,
+        sheet: [
+          code("+", prefixedHref(issue)),
+          note("or map the hash to that id with a script"),
+        ],
+      }
+    : plainCard(issue);
+
+const plainCard = (issue: Issue): CardCopy => ({
   line: "None found 2 s after load",
   sheet: [
     code("+", targetOf(issue)),
@@ -432,7 +502,15 @@ const card = (issue: Issue): CardCopy => ({
 
 const value = (): string => "missing target";
 
-const fix = (issue: Issue): Fix => ({
+const fix = (issue: Issue): Fix =>
+  isPrefixed(issue)
+    ? {
+        code: prefixedHref(issue),
+        text: "point the link at the prefixed id, or map the hash to it with a script",
+      }
+    : plainFix(issue);
+
+const plainFix = (issue: Issue): Fix => ({
   code: targetOf(issue),
   text: isSkip(issue)
     ? "give the main content this id, or point the link at an id that exists"
@@ -445,7 +523,12 @@ const evidence = (issue: Issue): Evidence => ({
     ["link", String(issue.data?.where)],
     ["text", String(issue.data?.text ?? "")],
     ["target", `#${issue.data?.fragment}`],
-    ["found", "no element with this id after 2 s"],
+    [
+      "found",
+      isPrefixed(issue)
+        ? `only id="${USER_CONTENT}${issue.data?.fragment}"`
+        : "no element with this id after 2 s",
+    ],
   ],
 });
 

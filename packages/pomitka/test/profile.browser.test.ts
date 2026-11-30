@@ -78,6 +78,23 @@ describe("profiles", () => {
     ).toMatchObject([{ since: "2.0", tier: "certain" }]);
   });
 
+  it("marks a review for a 2.2-only criterion as outside 2.1", async () => {
+    document.body.innerHTML = `
+      <section style="display: flex; margin: 8px">
+        <a id="one" href="/same" style="display: block; width: 16px; height: 16px; background: #ddd"></a>
+        <a id="two" href="/same" style="display: block; width: 16px; height: 16px; background: #ddd"></a>
+      </section>
+    `;
+
+    const old = make({ id: "old", wcag: "2.1" });
+
+    await old.settled();
+
+    expect(byId(old, "one").map((issue) => issue.reason)).toStrictEqual([
+      NOT_IN_21_REASON,
+    ]);
+  });
+
   it("adds review targets for the 44 and 48 presets", async () => {
     document.body.innerHTML = FIXTURE;
 

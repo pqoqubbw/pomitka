@@ -16,9 +16,10 @@ import {
   previousSiblingOf,
 } from "../core/el";
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
+import { hoverTainted } from "../core/hover";
 import { tokensOf } from "../core/ids";
 import { NATIVE_PROMISE } from "../core/native";
-import { OFFSCREEN_REASON, OVERLAP_REASON } from "../core/reasons";
+import { OVERLAP_REASON } from "../core/reasons";
 import { createSlicer, nextFrame } from "../core/schedule";
 import { truncate } from "../core/text";
 import { LEVEL_RANK, NEW_IN_22, NOT_IN_21_REASON } from "../core/wcag";
@@ -72,7 +73,6 @@ type Engine = {
   drain: () => void;
   idle: () => boolean;
   rest: (ms: number) => Promise<void>;
-  unchecked: () => number;
   root: () => Element;
 };
 
@@ -140,7 +140,6 @@ const QUIET_MS = 150;
 const MAX_WAIT_MS = 1000;
 const MINOR_WAIT_MS = 300;
 const ANIMATION_POLL_MS = 50;
-const HOVER_AFTER_SCROLL_MS = 200;
 const RESIZE_MS = 200;
 const PAGE_RETRIES = 2;
 const CONFIRM_WEIGHT = 32;
@@ -154,13 +153,10 @@ const BATCH_MS = 250;
 const SMALL_STORE = 2000;
 const IGNORE_ATTR = "data-pomitka-ignore";
 const SWEEP_MS = 60_000;
-const IO_CAP = 10_000;
 const TRIGGER_TEXT = 24;
 const FIRST_PRIORITY = 5;
-const VISIBLE_SHARE = 0.5;
 const CATCH_UP_MS = 1000;
 const CATCH_UP_MAX_MS = 5000;
-const VISIBLE_STEPS = [0, 0.01, 0.05, 0.1, 0.25, 0.5, 0.75, 1];
 
 const SUBTREE_ATTRS = new Set([
   "class",
@@ -200,9 +196,6 @@ const PRIORITY: Record<string, number> = {
 
 const NAME_OWNERS =
   'button, a[href], summary, label, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="treeitem"]';
-
-const HOVERABLE =
-  'a[href], button, label, summary, input, select, textarea, [tabindex], [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"]';
 
 const CONTROL =
   'button, a[href], [role="button"], [role="menuitem"], label, input, select';
@@ -369,17 +362,6 @@ const memoIn =
 
     return value;
   };
-
-const isShown = (entry: IntersectionObserverEntry): boolean => {
-  if (!entry.isIntersecting) {
-    return false;
-  }
-
-  const view = entry.rootBounds?.height ?? 0;
-  const cover = view > 0 ? entry.intersectionRect.height / view : 0;
-
-  return entry.intersectionRatio >= VISIBLE_SHARE || cover >= VISIBLE_SHARE;
-};
 
 const byIdIn = (el: Node, id: string): Element | null => {
   const scope = el.getRootNode();
@@ -620,26 +602,14 @@ const groupIn =
     return low - 1;
   };
 
-const shownRect = (el: Element): boolean => {
-  const rect = el.getBoundingClientRect();
-  const top = Math.max(rect.top, 0);
-  const bottom = Math.min(rect.bottom, innerHeight);
-  const visible = bottom - top;
-
-  if (
-    visible <= 0 ||
-    rect.right <= 0 ||
-    rect.left >= innerWidth ||
-    rect.height <= 0
-  ) {
-    return false;
-  }
-
-  return (
-    visible / rect.height >= VISIBLE_SHARE ||
-    visible / innerHeight >= VISIBLE_SHARE
-  );
-};
+const unconfirmed = (issue: Issue, result: false | string): Issue | null =>
+  issue.tier === "improve"
+    ? null
+    : {
+        ...issue,
+        reason: result === false ? OVERLAP_REASON : result,
+        tier: "review",
+      };
 
 const createEngine = (options: EngineOptions): Engine => {
   const { ignore, isOwn } = options;
@@ -678,7 +648,6 @@ const createEngine = (options: EngineOptions): Engine => {
   const stats: Stats = { checked: 0, checking: false, ms: 0, passes: 0 };
   const dirty = new Set<Element>();
   const shallow = new Set<Element>();
-  const pending = new Set<Element>();
   const touchedIds = new Set<string>();
   const damage = new Set<Element>();
   const moved = new Set<Element>();
@@ -707,11 +676,9 @@ const createEngine = (options: EngineOptions): Engine => {
   let lastHeavy = 0;
   let minorSignal = false;
   let lastScroll = 0;
-  let scrollEndTimer = 0;
   let firstSignal = 0;
   let timer = 0;
   let resizeTimer = 0;
-  let watchFrame = 0;
   let changeId = 1;
   let mutations = 0;
   let removals = 0;
@@ -1118,10 +1085,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const holdsState = (el: Element): boolean =>
-    renderedBefore.has(el) ||
-    store.holds(el) ||
-    pending.has(el) ||
-    passthrough.has(el);
+    renderedBefore.has(el) || store.holds(el) || passthrough.has(el);
 
   const leftovers = function* leftovers(top: Element): Generator<Element> {
     const stack: Element[] = [];
@@ -1264,44 +1228,7 @@ const createEngine = (options: EngineOptions): Engine => {
     sliceMemo.clear();
   };
 
-  const keep = (key: string, finding: Finding): boolean => {
-    const before = store.get(key);
-
-    return (
-      before?.tier === "certain" && before.data?.ratio === finding.data?.ratio
-    );
-  };
-
-  const unconfirmed = (
-    key: string,
-    issue: Issue,
-    result: false | string | null
-  ): Issue | null => {
-    const before = store.get(key);
-
-    if (issue.tier === "improve") {
-      return result === null && before?.tier === "improve" ? before : null;
-    }
-
-    if (result !== null) {
-      return {
-        ...issue,
-        reason: result === false ? OVERLAP_REASON : result,
-        tier: "review",
-      };
-    }
-
-    return before && keep(key, issue)
-      ? before
-      : {
-          ...issue,
-          pending: true,
-          reason: OFFSCREEN_REASON,
-          tier: "review",
-        };
-  };
-
-  const confirmWith = (rule: Rule, el: Element): boolean | string | null => {
+  const confirmWith = (rule: Rule, el: Element): boolean | string => {
     if (!rule.confirm || broken.has(rule.meta.id)) {
       return true;
     }
@@ -1359,11 +1286,7 @@ const createEngine = (options: EngineOptions): Engine => {
         if (result === true) {
           draft.set(key, rest);
         } else {
-          draft.set(key, unconfirmed(key, rest, result));
-
-          if (result === null) {
-            addPending(el);
-          }
+          draft.set(key, unconfirmed(rest, result));
         }
       }
     }
@@ -1382,19 +1305,8 @@ const createEngine = (options: EngineOptions): Engine => {
   ): void => {
     const safe = shadowSafe(rule, el, finding);
     const key = keyOf(el, safe);
-    const before = store.get(key);
-
-    if (safe.pending === true && before && keep(key, safe)) {
-      draft.set(key, before);
-
-      return;
-    }
 
     draft.set(key, issueOf(key, el, safe));
-
-    if (safe.pending === true) {
-      addPending(el);
-    }
 
     if (safe.confirm === true) {
       confirmations.push({ el, key, rule });
@@ -1475,6 +1387,39 @@ const createEngine = (options: EngineOptions): Engine => {
     return true;
   };
 
+  const held = new Set<Element>();
+
+  const restingHeld = (rule: Rule, el: Element): boolean => {
+    if (
+      rule.scope !== "element" ||
+      rule.meta.input === true ||
+      !hoverTainted(el, ctx)
+    ) {
+      return false;
+    }
+
+    held.add(el);
+
+    return true;
+  };
+
+  const releaseHeld = (): void => {
+    sliceMemo.clear();
+
+    for (const el of held) {
+      if (!el.isConnected || !hoverTainted(el, ctx)) {
+        held.delete(el);
+
+        if (el.isConnected) {
+          setTrigger("hover", "hover", el);
+          markDirty(el);
+        }
+      }
+    }
+
+    sliceMemo.clear();
+  };
+
   const clearKeys = (
     el: Element,
     draft: Draft,
@@ -1489,7 +1434,11 @@ const createEngine = (options: EngineOptions): Engine => {
     for (const key of keys) {
       const rule = catalog.get(store.get(key)?.rule ?? "");
 
-      if (rule?.scope === "element" && (only === null || only.includes(rule))) {
+      if (
+        rule?.scope === "element" &&
+        (only === null || only.includes(rule)) &&
+        !restingHeld(rule, el)
+      ) {
         draft.set(key, null);
       }
     }
@@ -1501,6 +1450,10 @@ const createEngine = (options: EngineOptions): Engine => {
     work: PassWork
   ): void => {
     for (const rule of rules) {
+      if (restingHeld(rule, el)) {
+        continue;
+      }
+
       const result = runChecked(rule, el);
 
       if (Array.isArray(result)) {
@@ -1543,7 +1496,6 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (rendered || !isSkipped(el)) {
       clearKeys(el, work.draft, only);
-      dropPending(el);
       passthrough.delete(el);
     }
 
@@ -1637,7 +1589,7 @@ const createEngine = (options: EngineOptions): Engine => {
       work.reorder = true;
     }
 
-    if (!renderedBefore.has(el) || pending.has(el)) {
+    if (!renderedBefore.has(el)) {
       return;
     }
 
@@ -1654,6 +1606,10 @@ const createEngine = (options: EngineOptions): Engine => {
     clearKeys(el, work.draft, rules);
 
     for (const rule of rules) {
+      if (restingHeld(rule, el)) {
+        continue;
+      }
+
       for (const finding of toList(runOne(rule, el))) {
         place(el, rule, finding, work.draft, work.confirmations);
       }
@@ -2105,7 +2061,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const profiled = (issue: Issue): Issue => {
-    if (wcag !== "2.1" || issue.tier !== "certain") {
+    if (wcag !== "2.1" || issue.tier === "improve") {
       return issue;
     }
 
@@ -2228,7 +2184,6 @@ const createEngine = (options: EngineOptions): Engine => {
       stats.passes += 1;
       stats.checking = false;
       running = false;
-      watchFrame = requestAnimationFrame(watchPending);
     }
 
     for (const listener of listeners) {
@@ -2348,7 +2303,7 @@ const createEngine = (options: EngineOptions): Engine => {
       draft.set(key, null);
     }
 
-    dropPending(el);
+    held.delete(el);
     passthrough.delete(el);
     bareHosts.delete(el);
     waitingHosts.get(el.localName)?.delete(el);
@@ -2376,9 +2331,9 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const pruneAll = (draft: Draft): void => {
-    for (const el of pending) {
+    for (const el of held) {
       if (!el.isConnected) {
-        dropPending(el);
+        held.delete(el);
       }
     }
 
@@ -3216,56 +3171,6 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const observer = new MutationObserver(onObserved);
 
-  const observed = new Set<Element>();
-  const pendingAdded = new Set<Element>();
-  const sweepSlicer = createSlicer();
-  let sweeping = false;
-
-  const addPending = (el: Element): void => {
-    pending.add(el);
-    pendingAdded.add(el);
-  };
-
-  const dropPending = (el: Element): void => {
-    pending.delete(el);
-    pendingAdded.delete(el);
-
-    if (observed.delete(el)) {
-      visibility.unobserve(el);
-      inView.delete(el);
-    }
-  };
-
-  const inView = new Set<Element>();
-  const seenAt = new WeakMap<Element, number>();
-
-  const visibility = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        const el = entry.target;
-
-        if (isShown(entry)) {
-          inView.add(el);
-        } else {
-          inView.delete(el);
-        }
-
-        if (!entry.isIntersecting) {
-          seenAt.delete(el);
-        } else if (
-          isShown(entry) &&
-          pending.has(el) &&
-          seenAt.get(el) !== entry.intersectionRatio
-        ) {
-          seenAt.set(el, entry.intersectionRatio);
-          setTrigger("", "scrolled into view");
-          markDirty(el);
-        }
-      }
-    },
-    { threshold: VISIBLE_STEPS }
-  );
-
   const cvSeen = new WeakMap<Element, boolean>();
 
   const cvFallback = new IntersectionObserver(
@@ -3296,54 +3201,6 @@ const createEngine = (options: EngineOptions): Engine => {
     ) {
       setTrigger("", "scrolled into view");
       markDirty(el);
-    }
-  };
-
-  const watchPending = (): void => {
-    if (stopped) {
-      return;
-    }
-
-    for (const el of pendingAdded) {
-      if (
-        observed.size < IO_CAP &&
-        pending.has(el) &&
-        el.isConnected &&
-        !observed.has(el)
-      ) {
-        visibility.observe(el);
-        observed.add(el);
-      }
-    }
-
-    pendingAdded.clear();
-  };
-
-  const sweepPending = async (): Promise<void> => {
-    if (sweeping || pending.size <= observed.size) {
-      return;
-    }
-
-    sweeping = true;
-    sweepSlicer.restart();
-
-    try {
-      for (const el of pending) {
-        if (!observed.has(el) && el.isConnected && shownRect(el)) {
-          setTrigger("", "scrolled into view");
-          markDirty(el);
-        }
-
-        if (sweepSlicer.due()) {
-          await sweepSlicer.pause();
-
-          if (stopped || scrolling()) {
-            return;
-          }
-        }
-      }
-    } finally {
-      sweeping = false;
     }
   };
 
@@ -3379,18 +3236,6 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const recheckInView = (): void => {
-    scrollEndTimer = 0;
-    void sweepPending();
-
-    for (const el of inView) {
-      if (pending.has(el)) {
-        setTrigger("", "scrolled into view");
-        markDirty(el);
-      }
-    }
-  };
-
   const onScroll = (event: Event): void => {
     if (
       event.target instanceof Element &&
@@ -3400,23 +3245,11 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     lastScroll = performance.now();
-
-    if (inView.size > 0 || pending.size > observed.size) {
-      window.clearTimeout(scrollEndTimer);
-      scrollEndTimer = window.setTimeout(recheckInView, QUIET_MS);
-    }
   };
 
-  const onHover = (event: Event): void => {
-    if (performance.now() - lastScroll < HOVER_AFTER_SCROLL_MS) {
-      return;
-    }
-
-    const el = eventTarget(event)?.closest(HOVERABLE) ?? null;
-
-    if (el && !ignored(el)) {
-      setTrigger("hover", "hover", el);
-      markDirty(el);
+  const onHover = (): void => {
+    if (held.size > 0) {
+      window.setTimeout(releaseHeld, 0);
     }
   };
 
@@ -3506,7 +3339,7 @@ const createEngine = (options: EngineOptions): Engine => {
     for (const issue of issues.values()) {
       if (
         catalog.get(issue.rule)?.scope === "live" &&
-        !wanted.has(issue.rule)
+        (!wanted.has(issue.rule) || (target !== "aaa" && issue.level === "aaa"))
       ) {
         liveUpdates.set(issue.key, { el: issue.el, finding: null });
       }
@@ -3659,16 +3492,10 @@ const createEngine = (options: EngineOptions): Engine => {
     window.clearTimeout(hostTimer);
     bareHosts.clear();
     waitingHosts.clear();
-    visibility.disconnect();
     cvFallback.disconnect();
-    observed.clear();
-    pendingAdded.clear();
-    inView.clear();
     window.clearTimeout(sweepTimer);
-    window.clearTimeout(scrollEndTimer);
     window.clearTimeout(timer);
     window.clearTimeout(resizeTimer);
-    cancelAnimationFrame(watchFrame);
 
     for (const [type, listener, listenerOptions] of handlers) {
       DOC.removeEventListener(document, type, listener, listenerOptions);
@@ -3720,8 +3547,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const idle = (): boolean =>
-    !running && timer === 0 && scrollEndTimer === 0 && !hasWork();
+  const idle = (): boolean => !running && timer === 0 && !hasWork();
 
   const rest = async (ms: number): Promise<void> => {
     await new NATIVE_PROMISE<void>((resolve) => {
@@ -3783,7 +3609,6 @@ const createEngine = (options: EngineOptions): Engine => {
     stats,
     stop,
     subscribe,
-    unchecked: () => pending.size,
   };
 };
 

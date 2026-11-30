@@ -43,9 +43,7 @@ const INPUTS = [
   "keydown",
   "pointerdown",
   "pointermove",
-  "wheel",
   "touchstart",
-  "touchmove",
   "scroll",
   "focusin",
 ];
@@ -139,6 +137,9 @@ const hasPause = (root: Element): boolean => {
   return false;
 };
 
+const pageScroll = (event: Event): boolean =>
+  event.type === "scroll" && !(event.target instanceof Element);
+
 const watch = (ctx: LiveContext): (() => void) => {
   const tracks = new Map<Element, Track>();
   const pending = new Set<Element>();
@@ -147,7 +148,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   let timer = 0;
 
   const onInput = ctx.guard((event: Event): void => {
-    if (event.isTrusted) {
+    if (event.isTrusted && !pageScroll(event)) {
       lastInput = performance.now();
     }
   });

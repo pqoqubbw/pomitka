@@ -5,6 +5,7 @@ type Summary = {
   certain: number;
   review: number;
   checking: boolean;
+  ready: boolean;
   top: boolean;
   foreignFrames: number;
   pageCopy: string | null;

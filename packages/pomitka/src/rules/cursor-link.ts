@@ -15,6 +15,16 @@ const isCurrent = (el: Element): boolean => {
   return current !== null && current.trim().toLowerCase() !== "false";
 };
 
+const TOGGLE_ATTRS = [
+  "aria-expanded",
+  "aria-controls",
+  "data-toggle",
+  "data-bs-toggle",
+];
+
+const isToggle = (el: Element): boolean =>
+  TOGGLE_ATTRS.some((attr) => hasAttrOf(el, attr));
+
 const hasOtherRole = (el: Element): boolean => {
   const role = (attrOf(el, "role") ?? "").trim().toLowerCase();
 
@@ -50,6 +60,7 @@ const check = (el: Element): Finding | null => {
     !PLAIN.has(cursor) ||
     style.pointerEvents === "none" ||
     isCurrent(el) ||
+    isToggle(el) ||
     hasOtherRole(el) ||
     closestOf(el, '[aria-disabled="true" i]') !== null ||
     isEditable(el)

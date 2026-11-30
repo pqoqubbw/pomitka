@@ -23,6 +23,7 @@ const FIXTURE = `
     <a href="/m" aria-disabled="true" style="cursor: default">aria-disabled</a>
     <a href="/n" aria-current="page" class="cursor-default" style="cursor: default">current page</a>
     <a href="/o" role="tab" style="cursor: default">tab</a>
+    <a href="#col_overview" aria-expanded="true" data-toggle="tab" aria-controls="col_overview" style="cursor: default">scripted tab</a>
     <a href="/p" style="cursor: default; pointer-events: none">inert link</a>
     <a style="cursor: default">no href</a>
     <a name="anchor" style="cursor: text">named anchor</a>

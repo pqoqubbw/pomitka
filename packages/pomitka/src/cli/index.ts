@@ -260,7 +260,7 @@ const tracker = (
   return (phase, url) => {
     const name = label(url);
 
-    if (phase !== "scrolling") {
+    if (phase !== "checking") {
       clearTimeout(timers.get(url));
       timers.delete(url);
     }
@@ -281,8 +281,8 @@ const tracker = (
       timers.set(url, timer);
     } else if (phase === "waiting") {
       output.progress(`waiting for ${url}${more}`, `waiting for ${url}${more}`);
-    } else if (phase === "scrolling") {
-      output.progress(`scrolling ${name}${more}`);
+    } else if (phase === "checking") {
+      output.progress(`checking ${name}${more}`);
     }
   };
 };

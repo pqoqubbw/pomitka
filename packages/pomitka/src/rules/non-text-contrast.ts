@@ -12,7 +12,7 @@ import {
   rgbaOf,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { DOC } from "../core/doc";
+import { mightBeCovered, outOfReach } from "../core/cover";
 import {
   isAriaHidden,
   isDisabled,
@@ -25,8 +25,8 @@ import { attrOf, closestOf, isTextNode, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import {
-  OFFSCREEN_LINE,
-  OFFSCREEN_REASON,
+  COVERED_LINE,
+  COVERED_REASON,
   ROUNDING_REASON,
   SCHEME_REASON,
   WIDE_REASON,
@@ -52,14 +52,11 @@ import {
   canvasColor,
   chainOf,
   compose,
-  inViewport,
-  intersects,
-  isMedia,
-  rootsOf,
   walkChain,
   SHADOW_LENGTH,
   SHADOW_SPLIT,
 } from "./contrast";
+import type { Layers } from "./contrast";
 
 type Kind = "box" | "switch" | "icon" | "mark" | "thumb" | "selected";
 
@@ -70,6 +67,7 @@ type Canvas = ReturnType<typeof canvasColor>;
 type Scene = {
   canvas: Canvas;
   chain: Element[];
+  layers: Layers;
   outside: Rgba;
   reasons: string[];
 };
@@ -121,8 +119,6 @@ const MAX_DEPTH = 12;
 const MAX_CHILDREN = 8;
 
 const MAX_TABS = 24;
-
-const PROBE = 2;
 
 const HAIRLINE = 1;
 
@@ -207,8 +203,6 @@ const REASONS = {
   unparsed: "a color could not be read",
   wide: WIDE_REASON,
 } as const;
-
-const TARGETS = new WeakMap<Element, Target>();
 
 const isWide = (value: string): boolean =>
   parseColor(value)?.outOfGamut ?? false;
@@ -413,13 +407,14 @@ const sceneOf = (
   return {
     canvas,
     chain,
-    outside: compose(chain, TRANSPARENT, canvas, ctx).bg,
+    layers: walked,
+    outside: compose(chain, TRANSPARENT, canvas, ctx, walked).bg,
     reasons,
   };
 };
 
 const paintOn = (scene: Scene, color: Rgba, ctx: RuleContext): Rgba =>
-  compose(scene.chain, color, scene.canvas, ctx).fg;
+  compose(scene.chain, color, scene.canvas, ctx, scene.layers).fg;
 
 const shadowParts = (raw: string) =>
   raw === "none"
@@ -923,11 +918,15 @@ const decide = (
   el: Element,
   target: Target,
   rect: DOMRect,
-  reasons: readonly string[],
-  ratio: number,
-  data: Data
-): Finding => {
+  measure: { reasons: readonly string[]; ratio: number; data: Data },
+  ctx: RuleContext
+): Finding | null => {
+  const { data, ratio, reasons } = measure;
   const [reason] = reasons;
+
+  if (outOfReach(target.el, rect)) {
+    return null;
+  }
 
   if (reason !== undefined) {
     return review(reason, data);
@@ -937,13 +936,9 @@ const decide = (
     return review(REASONS.rounding, data);
   }
 
-  if (!inViewport(rect)) {
-    return { ...review(OFFSCREEN_REASON, data), pending: true };
-  }
-
-  TARGETS.set(el, target);
-
-  return { confirm: true, data, rule: RULE_ID, tier: "certain" };
+  return mightBeCovered(target.el, rect, ctx, target.allowed)
+    ? review(COVERED_REASON, data)
+    : { data, rule: RULE_ID, tier: "certain" };
 };
 
 const isHome = (control: Element): boolean => {
@@ -1020,7 +1015,7 @@ const iconFinding = (
 
   const { color } = paint;
   const [colors] = canvasesOf(ctx)
-    .map((each) => compose(chain, color, each, ctx))
+    .map((each) => compose(chain, color, each, ctx, walked))
     .toSorted((a, b) => contrastRatio(a.fg, a.bg) - contrastRatio(b.fg, b.bg));
 
   if (colors === undefined) {
@@ -1047,9 +1042,8 @@ const iconFinding = (
     owner,
     { allowed: [control, owner], el: graphic.el },
     rect,
-    reasons,
-    ratio,
-    data
+    { data, ratio, reasons },
+    ctx
   );
 };
 
@@ -1200,7 +1194,13 @@ const choiceFinding = (
   const reasons = boxReasons(kind, scene, look, best, [pseudos, children]);
   const allowed = owner === visual ? [visual] : [visual, owner];
 
-  return decide(owner, { allowed, el: visual }, rect, reasons, ratio, data);
+  return decide(
+    owner,
+    { allowed, el: visual },
+    rect,
+    { data, ratio, reasons },
+    ctx
+  );
 };
 
 const hiddenInputVisual = (
@@ -1452,99 +1452,6 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   return iconOnly(el, ctx);
 };
 
-const probePoints = (rect: DOMRect): [number, number][] => {
-  const y = rect.top + rect.height / 2;
-
-  return [
-    [rect.left + rect.width / 2, y],
-    [rect.left + PROBE, y],
-    [rect.right - PROBE, y],
-  ];
-};
-
-const clearAt = (
-  target: Target,
-  chain: Set<Element>,
-  [x, y]: [number, number],
-  ctx: RuleContext
-): boolean | string => {
-  const roots = rootsOf(ctx);
-  let rooted = false;
-
-  for (const hit of DOC.elementsFromPoint(document, x, y)) {
-    if (
-      ctx.isOwn(hit) ||
-      hit === target.el ||
-      target.el.contains(hit) ||
-      target.allowed.includes(hit) ||
-      (rooted && roots.has(hit))
-    ) {
-      continue;
-    }
-
-    if (isMedia(hit)) {
-      return MEDIA_REASON;
-    }
-
-    const painted = rgbaOf(getComputedStyle(hit).backgroundColor);
-
-    if (rooted) {
-      if (painted !== null && painted.a > 0) {
-        return false;
-      }
-
-      continue;
-    }
-
-    if (!chain.has(hit)) {
-      return false;
-    }
-
-    if (roots.has(hit)) {
-      rooted = true;
-    } else if (painted?.a === 1) {
-      return true;
-    }
-  }
-
-  return true;
-};
-
-const confirm = (el: Element, ctx: RuleContext): boolean | string | null => {
-  const target = TARGETS.get(el);
-
-  if (target === undefined || !target.el.isConnected) {
-    return false;
-  }
-
-  const rect = target.el.getBoundingClientRect();
-
-  if (!inViewport(rect)) {
-    return null;
-  }
-
-  for (const other of ctx.passthrough) {
-    if (
-      other.isConnected &&
-      !other.contains(target.el) &&
-      !target.el.contains(other) &&
-      !target.allowed.includes(other) &&
-      intersects(other.getBoundingClientRect(), rect)
-    ) {
-      return false;
-    }
-  }
-
-  const chain = new Set(chainOf(target.el, ctx));
-
-  const results = probePoints(rect).map((point) =>
-    clearAt(target, chain, point, ctx)
-  );
-  const reason = results.find((result) => typeof result === "string");
-
-  return reason ?? results.every((result) => result === true);
-};
-
 const PARTS: Record<string, string> = {
   box: "control",
   icon: "icon",
@@ -1570,10 +1477,11 @@ const SURE: ReadonlySet<string> = new Set([
   REASONS.rounding,
   REASONS.selected,
   REASONS.slider,
-  OFFSCREEN_REASON,
+  COVERED_REASON,
 ]);
 
 const LINES: Record<string, string> = {
+  [COVERED_REASON]: COVERED_LINE,
   [REASONS.border]: "Its border style shades the color",
   [REASONS.brand]: "It may be a logo, which is exempt",
   [REASONS.children]: "Something inside it also paints",
@@ -1597,7 +1505,6 @@ const LINES: Record<string, string> = {
   [REASONS.unparsed]: "A color could not be read",
   [REASONS.wide]: "Its wide-gamut color is clipped",
   [MEDIA_REASON]: "It sits over an image or video",
-  [OFFSCREEN_REASON]: OFFSCREEN_LINE,
 };
 
 const NOTES: Record<string, string> = {
@@ -1769,7 +1676,6 @@ const card = (issue: Issue): CardCopy => {
 const nonTextContrast: Rule = {
   card,
   check,
-  confirm,
   evidence,
   fix,
   headline,

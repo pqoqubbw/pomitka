@@ -13,9 +13,6 @@ const bump = (tabId: number): void => {
   GENERATIONS.set(tabId, generationOf(tabId) + 1);
 };
 
-const CERTAIN_COLOR = "#B23232";
-const QUIET_COLOR = "#5C5C5C";
-const BADGE_MAX = 999;
 const LEVEL_MENU = { aa: "level-aa", aaa: "level-aaa" } as const;
 const IDLE_TITLE = "Check this page with pomitka";
 const ON_ICON = { 16: "icons/16.png", 32: "icons/32.png" };
@@ -50,9 +47,6 @@ const setOn = async (tabId: number, on: boolean): Promise<void> => {
     : chrome.storage.session.remove(sessionKey(tabId)));
 };
 
-const countText = (count: number): string =>
-  count > BADGE_MAX ? `${BADGE_MAX}+` : String(count);
-
 const plural = (count: number, word: string): string =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
 
@@ -60,7 +54,9 @@ const totalsOf = (
   frames: readonly Summary[]
 ): { certain: number; review: number; checking: boolean } => ({
   certain: frames.reduce((sum, frame) => sum + frame.certain, 0),
-  checking: frames.length === 0 || frames.some((frame) => frame.checking),
+  checking:
+    frames.length === 0 ||
+    frames.some((frame) => frame.checking || !frame.ready),
   review: frames.reduce((sum, frame) => sum + frame.review, 0),
 });
 
@@ -108,25 +104,10 @@ const render = async (tabId: number): Promise<void> => {
   }
 
   const frames = [...framesOf(tabId).values()];
-  const { certain, review, checking } = totalsOf(frames);
-  let text = "0";
-
-  if (certain > 0) {
-    text = countText(certain);
-  } else if (review > 0) {
-    text = countText(review);
-  } else if (checking) {
-    text = "…";
-  }
 
   try {
     await Promise.all([
-      chrome.action.setBadgeText({ tabId, text }),
-      chrome.action.setBadgeBackgroundColor({
-        color: certain > 0 ? CERTAIN_COLOR : QUIET_COLOR,
-        tabId,
-      }),
-      chrome.action.setBadgeTextColor({ color: "#FFFFFF", tabId }),
+      chrome.action.setBadgeText({ tabId, text: "" }),
       chrome.action.setTitle({
         tabId,
         title: titleOf(frames, level),
@@ -152,8 +133,7 @@ const showOff = async (tabId: number, title = IDLE_TITLE): Promise<void> => {
 const showOn = async (tabId: number): Promise<void> => {
   await Promise.all([
     chrome.action.setIcon({ path: ON_ICON, tabId }),
-    chrome.action.setBadgeText({ tabId, text: "…" }),
-    chrome.action.setBadgeBackgroundColor({ color: QUIET_COLOR, tabId }),
+    chrome.action.setBadgeText({ tabId, text: "" }),
   ]);
 };
 
@@ -303,6 +283,7 @@ const summaryOf = (message: Summary, top: boolean): Summary => ({
     typeof message.pageCopy === "string" && PAGE_COPY.test(message.pageCopy)
       ? message.pageCopy
       : null,
+  ready: message.ready,
   review: countOf(message.review),
   top,
   type: "summary",

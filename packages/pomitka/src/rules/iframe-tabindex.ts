@@ -64,10 +64,20 @@ const firstTabbable = (doc: Document): Element | null => {
   return null;
 };
 
-const tag = (ctx: RuleContext) =>
-  ctx.target === "aaa"
-    ? ({ level: "aaa", wcag: "2.1.3" } as const)
-    : ({ level: "a", wcag: "2.1.1" } as const);
+const LEVELS = [
+  { level: "a", wcag: "2.1.1" },
+  { level: "aaa", wcag: "2.1.3" },
+] as const;
+
+const tagged = (finding: Finding, ctx: RuleContext): Finding[] =>
+  LEVELS.filter((item) => item.level === "a" || ctx.target === "aaa").map(
+    (item) => ({
+      ...finding,
+      data: { ...finding.data, attribute: item.wcag },
+      level: item.level,
+      wcag: item.wcag,
+    })
+  );
 
 const isFrame = (el: Element): el is HTMLIFrameElement =>
   el.localName === "iframe" && "contentDocument" in el;
@@ -98,7 +108,7 @@ const kindOf = (el: Element): string => {
   return el.localName === "body" ? "editable text" : "a control";
 };
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
+const check = (el: Element, ctx: RuleContext): Finding[] | null => {
   if (
     el.localName !== "iframe" ||
     !negativeTabIndex(el) ||
@@ -124,17 +134,19 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   const inner = readable(el);
 
   if (inner === null) {
-    return {
-      ...tag(ctx),
-      data: { frame: attrOf(el, "src") ?? "" },
-      reason:
-        sandbox !== null &&
-        !sandbox.toLowerCase().split(/\s+/u).includes(SAME_ORIGIN)
-          ? "couldn't read inside the sandboxed frame"
-          : "couldn't read inside the frame, it comes from another origin",
-      rule: RULE_ID,
-      tier: "review",
-    };
+    return tagged(
+      {
+        data: { frame: attrOf(el, "src") ?? "" },
+        reason:
+          sandbox !== null &&
+          !sandbox.toLowerCase().split(/\s+/u).includes(SAME_ORIGIN)
+            ? "couldn't read inside the sandboxed frame"
+            : "couldn't read inside the frame, it comes from another origin",
+        rule: RULE_ID,
+        tier: "review",
+      },
+      ctx
+    );
   }
 
   if (loading(el, inner)) {
@@ -147,16 +159,18 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  return {
-    ...tag(ctx),
-    data: {
-      frame: attrOf(el, "src") ?? "",
-      inside: describe(found),
-      kind: kindOf(found),
+  return tagged(
+    {
+      data: {
+        frame: attrOf(el, "src") ?? "",
+        inside: describe(found),
+        kind: kindOf(found),
+      },
+      rule: RULE_ID,
+      tier: "certain",
     },
-    rule: RULE_ID,
-    tier: "certain",
-  };
+    ctx
+  );
 };
 
 const headline = (issue: Issue): string =>

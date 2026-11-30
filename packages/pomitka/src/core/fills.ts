@@ -1,0 +1,663 @@
+import { parseColor } from "./color";
+import type { Rgba } from "./color";
+import { cycled, linearLayers, listOf, regionOf } from "./layers";
+import { leadingNumber } from "./number";
+
+type Fill = {
+  after: boolean;
+  color: Rgba | null;
+  rect: DOMRect;
+  z: number | null;
+};
+
+type Look = { fills: readonly Fill[] | null; context: boolean };
+
+const PSEUDOS = ["::before", "::after"] as const;
+
+const COLOR_TOKEN =
+  /(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\((?:[^()]|\([^()]*\))*\)|transparent/gu;
+
+const CORNER = 1 - Math.SQRT1_2;
+
+const SLACK = 0.5;
+
+const same = (a: Rgba, b: Rgba): boolean =>
+  a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
+
+const flatLayer = (layer: string): Rgba | null => {
+  const tokens = layer.match(COLOR_TOKEN) ?? [];
+  const colors = tokens.map((token) => parseColor(token));
+  const [first] = colors;
+
+  if (!first || colors.some((color) => color === null || color.outOfGamut)) {
+    return null;
+  }
+
+  return colors.every((color) => color !== null && same(color.rgba, first.rgba))
+    ? first.rgba
+    : null;
+};
+
+type Patch = { rect: DOMRect; color: Rgba | null };
+
+const scaled = (color: Rgba, opacity: number): Rgba => ({
+  ...color,
+  a: color.a * opacity,
+});
+
+const shrink = (rect: DOMRect, by: readonly number[]): DOMRect => {
+  const [top = 0, right = 0, bottom = 0, left = 0] = by;
+
+  return new DOMRect(
+    rect.left + left,
+    rect.top + top,
+    Math.max(rect.width - left - right, 0),
+    Math.max(rect.height - top - bottom, 0)
+  );
+};
+
+const boxIn = (
+  rect: DOMRect,
+  style: CSSStyleDeclaration,
+  box: string
+): DOMRect => {
+  const borders = [
+    style.borderTopWidth,
+    style.borderRightWidth,
+    style.borderBottomWidth,
+    style.borderLeftWidth,
+  ].map((value) => leadingNumber(value));
+  const paddings = [
+    style.paddingTop,
+    style.paddingRight,
+    style.paddingBottom,
+    style.paddingLeft,
+  ].map((value) => leadingNumber(value));
+
+  if (box === "content-box") {
+    return shrink(
+      rect,
+      borders.map((value, index) => value + (paddings[index] ?? 0))
+    );
+  }
+
+  return box === "padding-box" ? shrink(rect, borders) : rect;
+};
+
+const imagePatches = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
+  const image = style.backgroundImage;
+
+  if (image === "none") {
+    return [];
+  }
+
+  const layers = linearLayers(image);
+
+  if (layers === null) {
+    return [{ color: null, rect }];
+  }
+
+  const sizes = listOf(style.backgroundSize);
+  const positions = listOf(style.backgroundPosition);
+  const repeats = listOf(style.backgroundRepeat);
+  const origins = listOf(style.backgroundOrigin);
+  const patches: Patch[] = [];
+
+  for (const [index, layer] of layers.entries()) {
+    const origin = boxIn(rect, style, cycled(origins, index, "padding-box"));
+    const region = regionOf(
+      cycled(sizes, index, "auto"),
+      cycled(positions, index, "0px 0px"),
+      cycled(repeats, index, "repeat"),
+      origin
+    );
+
+    patches.unshift(
+      region === null
+        ? { color: null, rect }
+        : {
+            color: flatLayer(layer),
+            rect: new DOMRect(
+              origin.left + region.x,
+              origin.top + region.y,
+              region.w,
+              region.h
+            ),
+          }
+    );
+  }
+
+  return patches;
+};
+
+const patchesOf = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
+  const bg = parseColor(style.backgroundColor);
+  const clip = boxIn(
+    rect,
+    style,
+    listOf(style.backgroundClip)[0] ?? "border-box"
+  );
+  const base: Patch[] =
+    bg !== null && bg.rgba.a === 0
+      ? []
+      : [{ color: bg === null || bg.outOfGamut ? null : bg.rgba, rect: clip }];
+  const patches = [...base, ...imagePatches(style, rect)];
+  const opacity = Number(style.opacity);
+
+  if (opacity === 1) {
+    return patches;
+  }
+
+  return patches.length === 1
+    ? patches.map((patch) => ({
+        ...patch,
+        color: patch.color === null ? null : scaled(patch.color, opacity),
+      }))
+    : patches.map((patch) => ({ ...patch, color: null }));
+};
+
+const px = (value: string): number => leadingNumber(value);
+
+const TRANSLATE = /^matrix\(1, 0, 0, 1, (?<x>-?[\d.e-]+), (?<y>-?[\d.e-]+)\)$/u;
+
+const shiftOf = (transform: string): { x: number; y: number } | null => {
+  if (transform === "none") {
+    return { x: 0, y: 0 };
+  }
+
+  const groups = TRANSLATE.exec(transform)?.groups;
+
+  return groups === undefined
+    ? null
+    : { x: Number(groups.x), y: Number(groups.y) };
+};
+
+const QUOTED = /"(?<text>(?:[^"\\]|\\.)*)"/gu;
+
+const INVISIBLE = /^[\s\u200B-\u200D\u2060\uFEFF]*$/u;
+
+const silent = (content: string): boolean => {
+  const [shown = ""] = content.split(" / ");
+  const strings = [...shown.matchAll(QUOTED)];
+
+  return (
+    strings.length > 0 &&
+    shown.replaceAll(QUOTED, "").trim() === "" &&
+    strings.every((match) => INVISIBLE.test(match.groups?.text ?? ""))
+  );
+};
+
+const visibleShadow = (shadow: string): boolean =>
+  shadow !== "none" &&
+  (shadow.match(COLOR_TOKEN) ?? ["?"]).some(
+    (token) => parseColor(token)?.rgba.a !== 0
+  );
+
+const SHADOW_SPLIT = /,(?![^(]*\))/u;
+
+const plainEffects = (style: CSSStyleDeclaration): boolean =>
+  style.filter === "none" &&
+  style.mixBlendMode === "normal" &&
+  (style.maskImage === "" || style.maskImage === "none") &&
+  style.clipPath === "none";
+
+const rectOfPseudo = (
+  host: DOMRect,
+  hostStyle: CSSStyleDeclaration,
+  style: CSSStyleDeclaration
+): DOMRect => {
+  const left = host.left + px(hostStyle.borderLeftWidth) + px(style.left);
+  const top = host.top + px(hostStyle.borderTopWidth) + px(style.top);
+  const padded = style.boxSizing === "border-box";
+  const width =
+    px(style.width) +
+    (padded
+      ? 0
+      : px(style.paddingLeft) +
+        px(style.paddingRight) +
+        px(style.borderLeftWidth) +
+        px(style.borderRightWidth));
+  const height =
+    px(style.height) +
+    (padded
+      ? 0
+      : px(style.paddingTop) +
+        px(style.paddingBottom) +
+        px(style.borderTopWidth) +
+        px(style.borderBottomWidth));
+  const radius = Math.max(
+    ...[
+      style.borderTopLeftRadius,
+      style.borderTopRightRadius,
+      style.borderBottomRightRadius,
+      style.borderBottomLeftRadius,
+    ].map((value) => px(value))
+  );
+  const inset = Math.min(radius, width / 2, height / 2) * CORNER;
+
+  return new DOMRect(
+    left + inset,
+    top + inset,
+    Math.max(width - inset * 2, 0),
+    Math.max(height - inset * 2, 0)
+  );
+};
+
+const zOf = (z: string): number | null => (z === "auto" ? null : Number(z));
+
+const SCROLLS: ReadonlySet<string> = new Set(["auto", "scroll"]);
+
+const SIDES = ["Top", "Right", "Bottom", "Left"] as const;
+
+const stripOf = (
+  rect: DOMRect,
+  side: (typeof SIDES)[number],
+  width: number
+): DOMRect => {
+  if (side === "Top") {
+    return new DOMRect(rect.left, rect.top, rect.width, width);
+  }
+
+  if (side === "Bottom") {
+    return new DOMRect(rect.left, rect.bottom - width, rect.width, width);
+  }
+
+  return side === "Left"
+    ? new DOMRect(rect.left, rect.top, width, rect.height)
+    : new DOMRect(rect.right - width, rect.top, width, rect.height);
+};
+
+const strips = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] =>
+  SIDES.flatMap((side) => {
+    const width = px(
+      style.getPropertyValue(`border-${side.toLowerCase()}-width`)
+    );
+    const line = style.getPropertyValue(`border-${side.toLowerCase()}-style`);
+    const color = parseColor(
+      style.getPropertyValue(`border-${side.toLowerCase()}-color`)
+    );
+
+    return width > 0 &&
+      line !== "none" &&
+      line !== "hidden" &&
+      color?.rgba.a !== 0
+      ? [stripOf(rect, side, width)]
+      : [];
+  });
+
+const paintsBox = (style: CSSStyleDeclaration): boolean =>
+  parseColor(style.backgroundColor)?.rgba.a !== 0 ||
+  style.backgroundImage !== "none" ||
+  visibleShadow(style.boxShadow) ||
+  style.filter !== "none" ||
+  style.backdropFilter !== "none" ||
+  SIDES.some(
+    (side) =>
+      leadingNumber(
+        style.getPropertyValue(`border-${side.toLowerCase()}-width`)
+      ) > 0 &&
+      parseColor(style.getPropertyValue(`border-${side.toLowerCase()}-color`))
+        ?.rgba.a !== 0 &&
+      style.getPropertyValue(`border-${side.toLowerCase()}-style`) !== "none"
+  );
+
+const IN_FLOW: ReadonlySet<string> = new Set(["static", "relative", "sticky"]);
+
+const TOWARD_TEXT = {
+  "::after": ["marginTop", "marginLeft"],
+  "::before": ["marginRight", "marginBottom"],
+} as const;
+
+const inFlow = (
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean =>
+  IN_FLOW.has(style.position) &&
+  style.float === "none" &&
+  style.transform === "none" &&
+  style.rotate === "none" &&
+  style.scale === "none" &&
+  style.translate === "none" &&
+  TOWARD_TEXT[pseudo].every((margin) => leadingNumber(style[margin]) >= 0) &&
+  (style.position !== "relative" ||
+    [style.top, style.right, style.bottom, style.left].every(
+      (offset) => offset === "auto" || leadingNumber(offset) === 0
+    ));
+
+const SHADOW_LENGTHS = /-?[\d.]+px/gu;
+
+const ring = (rect: DOMRect, width: number, inside: boolean): DOMRect[] => {
+  const outer = inside
+    ? rect
+    : new DOMRect(
+        rect.left - width,
+        rect.top - width,
+        rect.width + width * 2,
+        rect.height + width * 2
+      );
+
+  return SIDES.map((side) => stripOf(outer, side, width));
+};
+
+const shadowBands = (shadow: string, rect: DOMRect): DOMRect[] =>
+  shadow === "none"
+    ? []
+    : shadow.split(SHADOW_SPLIT).flatMap((part) => {
+        if (!visibleShadow(part)) {
+          return [];
+        }
+
+        const [x = 0, y = 0, blur = 0, spread = 0] = (
+          part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []
+        ).map((value) => Math.abs(leadingNumber(value)));
+        const width = spread + blur + Math.max(x, y);
+
+        return width > 0 ? ring(rect, width, part.includes("inset")) : [];
+      });
+
+const scrollsNow = (host: Element, style: CSSStyleDeclaration): boolean =>
+  (SCROLLS.has(style.overflowX) && host.scrollWidth > host.clientWidth) ||
+  (SCROLLS.has(style.overflowY) && host.scrollHeight > host.clientHeight);
+
+const fillsOf = (
+  host: Element,
+  hostStyle: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): Fill[] | null => {
+  const style = getComputedStyle(host, pseudo);
+
+  if (
+    style.content === "none" ||
+    style.content === "normal" ||
+    style.display === "none"
+  ) {
+    return [];
+  }
+
+  if (!paintsBox(style) || inFlow(style, pseudo)) {
+    return [];
+  }
+
+  if (
+    style.position !== "absolute" ||
+    hostStyle.position === "static" ||
+    scrollsNow(host, hostStyle) ||
+    shiftOf(style.transform) === null
+  ) {
+    return null;
+  }
+
+  const plain = plainEffects(style) && silent(style.content);
+  const shift = shiftOf(style.transform) ?? { x: 0, y: 0 };
+  const placed = rectOfPseudo(host.getBoundingClientRect(), hostStyle, style);
+  const rect = new DOMRect(
+    placed.left + shift.x,
+    placed.top + shift.y,
+    placed.width,
+    placed.height
+  );
+  const after = pseudo === "::after";
+  const z = zOf(style.zIndex);
+  const patches: Patch[] = plain
+    ? patchesOf(style, rect)
+    : [{ color: null, rect }];
+
+  return [
+    ...patches,
+    ...strips(style, rect).map((strip) => ({ color: null, rect: strip })),
+    ...shadowBands(style.boxShadow, rect).map((band) => ({
+      color: null,
+      rect: band,
+    })),
+  ].map((patch): Fill => ({ after, color: patch.color, rect: patch.rect, z }));
+};
+
+const formsContext = (style: CSSStyleDeclaration): boolean =>
+  (style.position !== "static" && style.zIndex !== "auto") ||
+  style.opacity !== "1" ||
+  style.transform !== "none" ||
+  style.filter !== "none" ||
+  style.isolation === "isolate" ||
+  style.mixBlendMode !== "normal" ||
+  style.willChange !== "auto" ||
+  (style.maskImage !== "" && style.maskImage !== "none") ||
+  style.clipPath !== "none" ||
+  style.contain.includes("paint") ||
+  style.contain.includes("layout") ||
+  style.contain === "strict" ||
+  style.contain === "content";
+
+const pseudoLook = (host: Element, style: CSSStyleDeclaration): Look => {
+  const fills: Fill[] = [];
+
+  for (const pseudo of PSEUDOS) {
+    const found = fillsOf(host, style, pseudo);
+
+    if (found === null) {
+      return { context: formsContext(style), fills: null };
+    }
+
+    fills.push(...found);
+  }
+
+  return { context: formsContext(style), fills };
+};
+
+const meets = (a: DOMRect, b: DOMRect): boolean =>
+  a.left < b.right - SLACK &&
+  a.right > b.left + SLACK &&
+  a.top < b.bottom - SLACK &&
+  a.bottom > b.top + SLACK;
+
+const covers = (outer: DOMRect, inner: DOMRect): boolean =>
+  outer.left <= inner.left + SLACK &&
+  outer.right >= inner.right - SLACK &&
+  outer.top <= inner.top + SLACK &&
+  outer.bottom >= inner.bottom - SLACK;
+
+type Step = {
+  style: CSSStyleDeclaration;
+  look: Look | null;
+  scroller: { rect: DOMRect; x: boolean; y: boolean } | null;
+};
+
+const EDGE = 2;
+
+const BAND_SHARE = 1 / 3;
+
+const atEdge = (fill: DOMRect, box: DOMRect, along: "x" | "y"): boolean => {
+  const [start, end, size, low, high, length] =
+    along === "x"
+      ? [fill.left, fill.right, fill.width, box.left, box.right, box.width]
+      : [fill.top, fill.bottom, fill.height, box.top, box.bottom, box.height];
+
+  return (
+    size <= length * BAND_SHARE && (start <= low + EDGE || end >= high - EDGE)
+  );
+};
+
+const scrollsAway = (fill: Fill, steps: readonly Step[], at: number): boolean =>
+  steps
+    .slice(0, at + 1)
+    .some(({ scroller }) =>
+      scroller === null
+        ? false
+        : (scroller.x && atEdge(fill.rect, scroller.rect, "x")) ||
+          (scroller.y && atEdge(fill.rect, scroller.rect, "y"))
+    );
+
+const raisedAbove = (
+  fill: Fill,
+  steps: readonly Step[],
+  at: number
+): boolean => {
+  const level = fill.z ?? 0;
+
+  for (let index = at - 1; index >= 0; index -= 1) {
+    const step = steps[index];
+
+    if (!step) {
+      return false;
+    }
+
+    const { style } = step;
+    const context = formsContext(style);
+
+    if (style.position !== "static" || context) {
+      const z = style.position === "static" ? 0 : (zOf(style.zIndex) ?? 0);
+
+      if (z > level || (z === level && !fill.after)) {
+        return true;
+      }
+
+      if (z < level || context) {
+        return false;
+      }
+    }
+  }
+
+  return false;
+};
+
+const sunk = (fill: Fill): boolean => fill.z !== null && fill.z < 0;
+
+const contextAbove = (steps: readonly Step[], at: number): number => {
+  for (let index = at + 1; index < steps.length; index += 1) {
+    const step = steps[index];
+
+    if (step && formsContext(step.style)) {
+      return index;
+    }
+  }
+
+  return steps.length - 1;
+};
+
+const slotOf = (
+  fill: Fill,
+  steps: readonly Step[],
+  at: number,
+  context: boolean
+): number | null => {
+  if (!sunk(fill)) {
+    return raisedAbove(fill, steps, at) ? at : null;
+  }
+
+  return context ? at : contextAbove(steps, at);
+};
+
+type Maybe = { slot: number; color: Rgba; above: boolean };
+
+type Painted = {
+  under: Rgba[][];
+  over: Rgba[];
+  maybe: Maybe[];
+};
+
+const MAX_MAYBE = 4;
+
+const place = (
+  painted: Painted,
+  fill: Fill,
+  slot: number | null,
+  at: number,
+  whole: boolean
+): boolean => {
+  const { color } = fill;
+
+  if (color === null) {
+    return false;
+  }
+
+  if (slot !== null && whole) {
+    painted.under[slot]?.push(color);
+
+    return true;
+  }
+
+  if (slot === null && color.a >= 1) {
+    return false;
+  }
+
+  if (slot === null && whole) {
+    painted.over.push(color);
+
+    return true;
+  }
+
+  painted.maybe.push({ above: slot === null, color, slot: slot ?? at });
+
+  return painted.maybe.length <= MAX_MAYBE;
+};
+
+type Placed = { fill: Fill; at: number; slot: number | null };
+
+const placedOf = (steps: readonly Step[], text: DOMRect): Placed[] | null => {
+  const out: Placed[] = [];
+
+  for (const [at, step] of steps.entries()) {
+    const { look } = step;
+
+    if (look?.fills === null) {
+      return null;
+    }
+
+    for (const fill of look?.fills.toReversed() ?? []) {
+      if (meets(fill.rect, text) && !scrollsAway(fill, steps, at)) {
+        out.push({
+          at,
+          fill,
+          slot: slotOf(fill, steps, at, look?.context ?? false),
+        });
+      }
+    }
+  }
+
+  return out;
+};
+
+const opaqueFloor = (placed: readonly Placed[], text: DOMRect): number => {
+  let floor = Number.POSITIVE_INFINITY;
+
+  for (const { fill, slot } of placed) {
+    if (
+      slot !== null &&
+      fill.color !== null &&
+      fill.color.a >= 1 &&
+      covers(fill.rect, text)
+    ) {
+      floor = Math.min(floor, slot);
+    }
+  }
+
+  return floor;
+};
+
+const fillsUnder = (steps: readonly Step[], text: DOMRect): Painted | null => {
+  const placed = placedOf(steps, text);
+
+  if (placed === null) {
+    return null;
+  }
+
+  const floor = opaqueFloor(placed, text);
+  const painted: Painted = {
+    maybe: [],
+    over: [],
+    under: steps.map(() => []),
+  };
+
+  for (const { at, fill, slot } of placed) {
+    if (
+      !(slot !== null && slot > floor) &&
+      !place(painted, fill, slot, at, covers(fill.rect, text))
+    ) {
+      return null;
+    }
+  }
+
+  return painted;
+};
+
+export type { Fill, Look, Maybe, Painted, Step };
+export { fillsUnder, pseudoLook, shadowBands, visibleShadow };

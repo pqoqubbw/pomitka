@@ -1,12 +1,7 @@
 import { accessibleName, labelsOf } from "../core/accname";
+import { mightBeHidden } from "../core/cover";
 import { DOC } from "../core/doc";
-import {
-  describe,
-  firstOwnHit,
-  isInvisible,
-  tagOf,
-  probeControl,
-} from "../core/dom";
+import { describe, isInvisible, tagOf, probeControl } from "../core/dom";
 import {
   attrOf,
   closestOf,
@@ -38,7 +33,7 @@ type Entry = {
   w: number;
   h: number;
   frame: Element | null | undefined;
-  visible: boolean;
+  clear: boolean | undefined;
   rect: DOMRect;
   reading: Reading;
   sx: number;
@@ -107,7 +102,7 @@ const INLINE = new Set([
   "inline-grid",
 ]);
 
-const CLIPPING = new Set(["auto", "scroll", "hidden", "clip"]);
+const CLIPPING = new Set(["hidden", "clip"]);
 const FRAMES = new Set(["fixed", "sticky"]);
 const NATIVE_BOX = new Set(["checkbox", "radio"]);
 const NATIVE_DEFAULT = new Set([
@@ -202,15 +197,11 @@ type Reading = {
   height: number;
   sx: number;
   sy: number;
-  vw: number;
-  vh: number;
 };
 
 const look = (reading: Reading): void => {
   reading.sx = scrollX;
   reading.sy = scrollY;
-  reading.vw = innerWidth;
-  reading.vh = innerHeight;
 };
 
 const clipOf = (node: Element, reading: Reading): DOMRect | null => {
@@ -259,17 +250,35 @@ const eligible = (el: Element, ctx: RuleContext): boolean =>
     isInvisible(el)
   );
 
+const outside = (
+  rect: DOMRect,
+  frame: Element | null,
+  reading: Reading
+): boolean => {
+  if (frame !== null && getComputedStyle(frame).position === "fixed") {
+    return (
+      rect.right <= 0 ||
+      rect.bottom <= 0 ||
+      rect.left >= innerWidth ||
+      rect.top >= innerHeight
+    );
+  }
+
+  return (
+    rect.right + scrollX <= 0 ||
+    rect.bottom + scrollY <= 0 ||
+    rect.left + scrollX >= reading.width ||
+    rect.top + scrollY >= reading.height
+  );
+};
+
 const unreachable = (
   el: Element,
   rect: DOMRect,
   frame: Element | null,
   reading: Reading
 ): boolean =>
-  frame !== null ||
-  rect.right + scrollX <= 0 ||
-  rect.bottom + scrollY <= 0 ||
-  rect.left + scrollX >= reading.width ||
-  rect.top + scrollY >= reading.height ||
+  outside(rect, frame, reading) ||
   clippedAway(
     el,
     rect.left + rect.width / 2,
@@ -295,12 +304,10 @@ const readEntry = (
 
   const { left, top } = rect;
   const { sx, sy } = reading;
-  const cx = left + width / 2;
-  const cy = top + height / 2;
-  const visible = cx >= 0 && cy >= 0 && cx < reading.vw && cy < reading.vh;
 
   return {
     alive: undefined,
+    clear: undefined,
     el,
     frame: undefined,
     h: height,
@@ -308,7 +315,6 @@ const readEntry = (
     rect,
     sx,
     sy,
-    visible,
     w: width,
     x: left + sx,
     y: top + sy,
@@ -323,34 +329,30 @@ const frameIn = (t: Entry): Element | null => {
   return t.frame;
 };
 
-const settle = (t: Entry, ctx: RuleContext): boolean => {
-  const moved = scrollX !== t.sx || scrollY !== t.sy;
-  const rect = moved ? t.el.getBoundingClientRect() : t.rect;
-  const frame = frameIn(t);
+const rectOf = (t: Entry): DOMRect =>
+  scrollX === t.sx && scrollY === t.sy ? t.rect : t.el.getBoundingClientRect();
 
-  if (!t.visible) {
-    return !unreachable(t.el, rect, frame, t.reading);
-  }
+const liveIn = (): Live => (t) => {
+  t.alive ??= !unreachable(t.el, rectOf(t), frameIn(t), t.reading);
 
-  t.reading.hits += 1;
-
-  const hit = firstOwnHit(
-    document,
-    rect.left + rect.width / 2,
-    rect.top + rect.height / 2,
-    ctx.isOwn
-  );
-
-  return hit !== null && (hit === t.el || t.el.contains(hit));
+  return t.alive;
 };
 
-const liveIn =
-  (ctx: RuleContext): Live =>
-  (t) => {
-    t.alive ??= settle(t, ctx);
+const clearOf = (t: Entry, ctx: RuleContext): boolean => {
+  if (t.clear === undefined) {
+    t.reading.hits += 1;
+    t.clear = !mightBeHidden(t.el, t.el.getBoundingClientRect(), ctx);
+  }
 
-    return t.alive;
-  };
+  return t.clear;
+};
+
+const clearBeside = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
+  clearOf(t, ctx) ||
+  !mightBeHidden(t.el, t.el.getBoundingClientRect(), ctx, [other.el]);
+
+const clearPair = (t: Entry, other: Entry, ctx: RuleContext): boolean =>
+  clearBeside(t, other, ctx) && clearBeside(other, t, ctx);
 
 const NO_ENTRIES: readonly Entry[] = [];
 
@@ -449,7 +451,12 @@ const distanceToRect = (x: number, y: number, t: Entry): number => {
   return Math.hypot(dx, dy);
 };
 
-const conflictOf = (t: Entry, grid: Grid, live: Live): Entry | null => {
+const conflictOf = (
+  t: Entry,
+  grid: Grid,
+  live: Live,
+  ctx: RuleContext
+): Entry | null => {
   const cx = t.x + t.w / 2;
   const cy = t.y + t.h / 2;
   let seen = null as Set<Entry> | null;
@@ -482,7 +489,7 @@ const conflictOf = (t: Entry, grid: Grid, live: Live): Entry | null => {
     seen.add(other);
 
     if (live(other)) {
-      if (other.visible && t.visible) {
+      if (clearPair(t, other, ctx)) {
         return other;
       }
 
@@ -661,6 +668,12 @@ const mayEnlarge = (el: Element, ctx: RuleContext): boolean =>
 const hrefOf = (el: Element): string | null =>
   el instanceof HTMLAnchorElement ? el.href : null;
 
+const sameDestination = (t: Entry, other: Entry): boolean => {
+  const href = hrefOf(t.el);
+
+  return href !== null && href !== "" && href === hrefOf(other.el);
+};
+
 const push = (map: Map<string, Entry[]>, key: string, entry: Entry): void => {
   const list = map.get(key);
 
@@ -784,6 +797,8 @@ const besideLarger = (t: Entry, limit: number): boolean => {
   return false;
 };
 
+const COVER_REASON = "another element might cover it";
+
 const reviewReason = (
   t: Entry,
   index: Equivalents,
@@ -816,8 +831,8 @@ const reviewReason = (
     return "a large enough link or button right beside it may do the same thing";
   }
 
-  if (!t.visible && (!aaa || under(t, AA_SIZE))) {
-    return "offscreen, the spacing around it can't be confirmed";
+  if (!clearOf(t, ctx) && (!aaa || under(t, AA_SIZE))) {
+    return COVER_REASON;
   }
 
   return null;
@@ -836,6 +851,12 @@ const AAA_SPEC: Spec = {
   spacing: false,
   wcag: "2.5.5",
 };
+
+const SAME_PLACE_REASON =
+  "the target next to it goes to the same place, so the two may count as one";
+
+const NEIGHBOR_REASON =
+  "another element might cover it or the target next to it";
 
 const INLINE_REASON =
   "it shares its line with a little non-target text, so the inline exception may apply";
@@ -901,15 +922,19 @@ const decide = (
   const reason = reviewReason(t, index, limit, aaa, live, ctx);
 
   if (reason !== null) {
-    return { ...review(reason), pending: !t.visible };
+    return review(reason);
   }
 
   if (text > 0) {
-    return { ...review(INLINE_REASON), pending: !t.visible };
+    return review(INLINE_REASON);
   }
 
-  if (conflict && !(t.visible && conflict.visible)) {
-    return review("a neighbouring target is offscreen or unconfirmed");
+  if (conflict && !clearPair(t, conflict, ctx)) {
+    return review(NEIGHBOR_REASON);
+  }
+
+  if (conflict && sameDestination(t, conflict)) {
+    return review(SAME_PLACE_REASON);
   }
 
   if (spec.preset !== undefined) {
@@ -957,7 +982,7 @@ const judge = function* judge(
 ): Generator<number | undefined, Finding | null, undefined> {
   const aaa = ctx.target === "aaa";
   const { hits } = reading;
-  const live = liveIn(ctx);
+  const live = liveIn();
   const own = aaa ? AAA_SIZE : AA_SIZE;
   const preset = Math.max(ctx.targetSize ?? AA_SIZE, own);
 
@@ -969,7 +994,7 @@ const judge = function* judge(
   let decided = false;
 
   if (under(t, AA_SIZE)) {
-    const conflict = conflictOf(t, grid, live);
+    const conflict = conflictOf(t, grid, live, ctx);
 
     if (conflict && !live(t)) {
       yield DECIDE_WEIGHT * (reading.hits - hits);
@@ -1053,8 +1078,6 @@ const newReading = (): Reading => ({
   hits: 0,
   sx: scrollX,
   sy: scrollY,
-  vh: innerHeight,
-  vw: innerWidth,
   width: DOC.documentElement(document).scrollWidth,
 });
 
@@ -1288,8 +1311,7 @@ const scanShown = (shown: Set<Entry>, damage: Damage): boolean => {
 
 const hitStale = (t: Entry, damage: Damage): boolean =>
   !damage.reread.has(t.el) &&
-  t.alive !== undefined &&
-  t.visible &&
+  (t.alive !== undefined || t.clear !== undefined) &&
   damage.boxes.some((box) => inside(box, t.x + t.w / 2, t.y + t.h / 2));
 
 const refresh = function* refresh(

@@ -21,7 +21,6 @@ import { safeArea } from "../src/rules/safe-area";
 import { selectColors } from "../src/rules/select-colors";
 import { spellcheckCodes } from "../src/rules/spellcheck-codes";
 import { stickyHover } from "../src/rules/sticky-hover";
-import { targetBlank } from "../src/rules/target-blank";
 import { touchAction } from "../src/rules/touch-action";
 import { transitionAll } from "../src/rules/transition-all";
 import { userSelect } from "../src/rules/user-select";
@@ -52,7 +51,6 @@ const RULES: readonly Rule[] = [
   selectColors,
   spellcheckCodes,
   stickyHover,
-  targetBlank,
   touchAction,
   transitionAll,
   userSelect,

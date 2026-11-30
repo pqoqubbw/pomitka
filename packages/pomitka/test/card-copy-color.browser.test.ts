@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { ratioText } from "../src/core/color";
 import {
-  OFFSCREEN_REASON,
+  COVERED_LINE,
+  COVERED_REASON,
   ROUNDING_REASON,
   SCHEME_REASON,
 } from "../src/core/reasons";
@@ -140,7 +141,7 @@ const CASES: readonly Case[] = [
   {
     at: "#a",
     html: '<button id="a" aria-label="Close">x</button>',
-    line: "Checked again once scrolled into view",
+    line: COVERED_LINE,
     made: {
       data: {
         bg: "rgb(255, 255, 255)",
@@ -149,7 +150,7 @@ const CASES: readonly Case[] = [
         part: "icon",
         ratio: 2.5,
       },
-      reason: OFFSCREEN_REASON,
+      reason: COVERED_REASON,
       tier: "review",
     },
     rule: nonTextContrast,

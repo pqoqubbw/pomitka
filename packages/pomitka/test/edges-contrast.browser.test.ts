@@ -132,10 +132,16 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the real background is unknown without pixels; review",
   },
   {
-    expect: { "#t": "safe" },
+    expect: { "#t": "certain" },
     html: p("color:#fff;background:linear-gradient(90deg,#ffd166,#06d6a0)"),
     name: "text over a gradient",
-    why: "contrast varies along the gradient; review",
+    why: "white fails on every color of the gradient, about 1.9:1 at best",
+  },
+  {
+    expect: { "#t": "safe" },
+    html: p("color:#888;background:linear-gradient(90deg,#fff,#000 20px)"),
+    name: "text over a gradient it passes on in part",
+    why: "the text starts on white and runs onto black; review",
   },
   {
     expect: { "#t": "safe" },
@@ -194,7 +200,7 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "#334155 on #1e293b is about 1.4:1",
   },
   {
-    expect: { "#t": "certain" },
+    expect: { "#t": "review" },
     html: `<div style="position:relative;background:#fff"><div style="position:absolute;inset:0;background:#e5e7eb"></div><p id="t" style="${BASE}position:relative;color:#9ca3af">over a sibling layer</p></div>`,
     name: "background from a positioned sibling",
     why: "#9ca3af on #e5e7eb is about 2.1:1",
@@ -297,10 +303,10 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "#aaa on white is 2.3:1",
   },
   {
-    expect: { "#t": "safe" },
+    expect: { "#t": "none" },
     html: `<div aria-hidden="true" style="background:#fff"><p id="t" style="${BASE}color:#999">decorative</p></div>`,
     name: "aria-hidden text that is still visible",
-    why: "visible text still falls under 1.4.3 unless it is decoration; aria-hidden alone doesn't decide that",
+    why: "ACT afw4f7 assumes text meant to be ignored is hidden from assistive technologies",
   },
   {
     expect: { "#t": "safe" },
@@ -429,10 +435,10 @@ const MEDIA: readonly EdgeCase[] = [
     why: "image backdrop is unknown",
   },
   {
-    expect: { "#t": "certain" },
+    expect: { "#t": "review" },
     html: '<div style="position:relative;width:400px;height:120px"><div style="position:absolute;inset:0;background:#fff"></div><p id="t" style="position:relative;color:#eee;margin:0;padding:40px;font:16px sans-serif">Over a plain white sibling</p></div>',
-    name: "text over a plain opaque sibling stays certain",
-    why: "the sibling is a solid colour, 1.16:1",
+    name: "text over a plain opaque sibling",
+    why: "the sibling is a solid colour, 1.16:1; review until the scene reads sibling backgrounds",
   },
   {
     expect: { "#t": "certain" },

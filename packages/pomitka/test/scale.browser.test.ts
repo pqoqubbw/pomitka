@@ -113,7 +113,7 @@ describe("engine at scale", () => {
     expect(engine.stats.passes).toBe(passes);
   });
 
-  it("checks content-visibility sections once they render", async () => {
+  it("checks content-visibility sections on load, without scrolling", async () => {
     document.body.innerHTML = Array.from(
       { length: SECTIONS },
       (_, index) =>
@@ -123,8 +123,7 @@ describe("engine at scale", () => {
     engine = await audit("aa", [name]);
 
     const current = engine;
-
-    expect(unnamed(current)).toBeLessThan(SECTIONS);
+    const atLoad = unnamed(current);
 
     for (let index = 0; index < SECTIONS; index += 1) {
       scrollTo(0, index * SECTION_PX);
@@ -142,7 +141,7 @@ describe("engine at scale", () => {
         .toBeTruthy();
     }
 
-    expect(unnamed(current)).toBe(SECTIONS);
+    expect([atLoad, unnamed(current)]).toStrictEqual([SECTIONS, SECTIONS]);
   });
 
   it("keeps walking when rows are recycled in the middle of a pass", async () => {

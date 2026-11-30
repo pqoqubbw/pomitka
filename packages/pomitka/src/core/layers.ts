@@ -1,0 +1,215 @@
+type Region = { x: number; y: number; w: number; h: number };
+
+const splitTop = (value: string, comma: boolean): string[] => {
+  const parts: string[] = [];
+  let depth = 0;
+  let part = "";
+
+  for (const char of value) {
+    const breaks = comma ? char === "," : char.trim() === "";
+
+    if (depth === 0 && breaks) {
+      parts.push(part);
+      part = "";
+    } else {
+      depth += Number(char === "(") - Number(char === ")");
+      part += char;
+    }
+  }
+
+  parts.push(part);
+
+  return parts.map((item) => item.trim()).filter((item) => item !== "");
+};
+
+const argsOfList = (value: string): string[] => splitTop(value, true);
+
+const wordsOf = (value: string): string[] => splitTop(value, false);
+
+const SLACK = 0.5;
+
+const TOKENS = /\d*\.?\d+(?:e-?\d+)?(?:px|%)?|[a-z]+\(|[-+*/(),]/giu;
+
+type Cursor = {
+  tokens: string[];
+  at: number;
+  total: number;
+  read: (cursor: Cursor) => number;
+};
+
+const peek = (cursor: Cursor): string => cursor.tokens[cursor.at] ?? "";
+
+const take = (cursor: Cursor): string => {
+  const token = peek(cursor);
+
+  cursor.at += 1;
+
+  return token;
+};
+
+const argsOf = (cursor: Cursor, read: (c: Cursor) => number): number[] => {
+  const values = [read(cursor)];
+
+  while (peek(cursor) === ",") {
+    take(cursor);
+    values.push(read(cursor));
+  }
+
+  if (take(cursor) !== ")") {
+    return [Number.NaN];
+  }
+
+  return values;
+};
+
+const FUNCTIONS: Readonly<Record<string, (values: number[]) => number>> = {
+  "calc(": (values) => values[0] ?? Number.NaN,
+  "clamp(": ([low = Number.NaN, value = Number.NaN, high = Number.NaN]) =>
+    Math.max(low, Math.min(value, high)),
+  "max(": (values) => Math.max(...values),
+  "min(": (values) => Math.min(...values),
+};
+
+const unitOf = (token: string, total: number): number => {
+  if (token.endsWith("%")) {
+    return (Number(token.slice(0, -1)) / 100) * total;
+  }
+
+  return token.endsWith("px") ? Number(token.slice(0, -2)) : Number(token);
+};
+
+const factor = (cursor: Cursor): number => {
+  const token = take(cursor);
+  const fn = FUNCTIONS[token.toLowerCase()];
+
+  if (fn) {
+    return fn(argsOf(cursor, cursor.read));
+  }
+
+  if (token === "(") {
+    return argsOf(cursor, cursor.read)[0] ?? Number.NaN;
+  }
+
+  if (token === "-") {
+    return -factor(cursor);
+  }
+
+  return unitOf(token, cursor.total);
+};
+
+const product = (cursor: Cursor): number => {
+  let value = factor(cursor);
+
+  while (peek(cursor) === "*" || peek(cursor) === "/") {
+    const op = take(cursor);
+    const next = factor(cursor);
+
+    value = op === "*" ? value * next : value / next;
+  }
+
+  return value;
+};
+
+const sum = (cursor: Cursor): number => {
+  let value = product(cursor);
+
+  while (peek(cursor) === "+" || peek(cursor) === "-") {
+    const op = take(cursor);
+    const next = product(cursor);
+
+    value = op === "+" ? value + next : value - next;
+  }
+
+  return value;
+};
+
+const positionOf = (raw: string, length: number): number | null => {
+  const value = raw.trim();
+
+  if (value === "") {
+    return null;
+  }
+
+  const tokens = value.match(TOKENS) ?? [];
+
+  if (tokens.join("") !== value.replaceAll(/\s+/gu, "")) {
+    return Number.NaN;
+  }
+
+  const cursor: Cursor = { at: 0, read: sum, tokens, total: length };
+  const result = sum(cursor);
+
+  return cursor.at === tokens.length ? result : Number.NaN;
+};
+
+const listOf = (value: string): string[] => argsOfList(value);
+
+const cycled = (
+  list: readonly string[],
+  index: number,
+  fallback: string
+): string =>
+  list.length === 0 ? fallback : (list[index % list.length] ?? fallback);
+
+const sizeOf = (token: string | undefined, total: number): number | null => {
+  if (token === undefined || token === "auto") {
+    return total;
+  }
+
+  const value = positionOf(token, total);
+
+  return value === null || Number.isNaN(value) ? null : value;
+};
+
+const regionOf = (
+  size: string,
+  position: string,
+  repeat: string,
+  box: { width: number; height: number }
+): Region | null => {
+  const sizes = wordsOf(size);
+  const full = sizes[0] === "cover" || sizes[0] === "contain";
+  const w = full ? box.width : sizeOf(sizes[0], box.width);
+  const h = full ? box.height : sizeOf(sizes[1] ?? "auto", box.height);
+
+  if (w === null || h === null) {
+    return null;
+  }
+
+  const [px = "0px", py = "0px"] = wordsOf(position);
+  const x = positionOf(px, box.width - w);
+  const y = positionOf(py, box.height - h);
+
+  if (x === null || y === null || Number.isNaN(x) || Number.isNaN(y)) {
+    return null;
+  }
+
+  const covering = w >= box.width - SLACK && h >= box.height - SLACK;
+
+  return wordsOf(repeat).every((word) => word === "no-repeat") || covering
+    ? { h, w, x, y }
+    : null;
+};
+
+const LINEAR_CALL = /^linear-gradient\((?<inner>.*)\)$/su;
+
+const linearLayers = (image: string): string[] | null => {
+  const inners = argsOfList(image).map(
+    (layer) => LINEAR_CALL.exec(layer)?.groups?.inner ?? null
+  );
+
+  return inners.length > 0 && inners.every((inner) => inner !== null)
+    ? inners.filter((inner): inner is string => inner !== null)
+    : null;
+};
+
+export type { Region };
+export {
+  argsOfList,
+  cycled,
+  linearLayers,
+  listOf,
+  positionOf,
+  regionOf,
+  wordsOf,
+};

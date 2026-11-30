@@ -1,4 +1,5 @@
 import { parseColor } from "../core/color";
+import { pinnedRoots } from "../core/cover";
 import {
   declaredValue,
   declaresMatching,
@@ -45,9 +46,8 @@ const PAD_CLASS: Record<Side, RegExp> = {
 
 const CONTENT = "img, svg, video, canvas, button, input, select, textarea";
 
-const PINNED = new Set(["fixed", "sticky"]);
+const UNCLIPPED: ReadonlySet<string> = new Set(["visible", "clip"]);
 
-const SAMPLES = 9;
 const EDGE = 1;
 const MIN_SIZE = 8;
 const MAX_BAR_SHARE = 0.4;
@@ -126,23 +126,6 @@ const proven = (bar: Element, side: Side, index: CssIndex): boolean => {
   );
 };
 
-const outerPinned = (
-  el: Element,
-  memo: Map<Element, Element | null>
-): Element | null => {
-  if (memo.has(el)) {
-    return memo.get(el) ?? null;
-  }
-
-  const parent = parentOf(el);
-  const above = parent ? outerPinned(parent, memo) : null;
-  const found = above ?? (PINNED.has(styleOf(el).position) ? el : null);
-
-  memo.set(el, found);
-
-  return found;
-};
-
 const paints = (el: Element): boolean => {
   const style = styleOf(el);
   const bg = parseColor(style.backgroundColor);
@@ -155,48 +138,50 @@ const paints = (el: Element): boolean => {
   );
 };
 
+const stuckToPage = (bar: Element): boolean => {
+  for (let node = parentOf(bar); node; node = parentOf(node)) {
+    const style = styleOf(node);
+
+    if (!UNCLIPPED.has(style.overflowX) || !UNCLIPPED.has(style.overflowY)) {
+      return (
+        node === DOC.documentElement(document) || node === DOC.body(document)
+      );
+    }
+  }
+
+  return true;
+};
+
+const sticks = (bar: Element, side: Side): boolean => {
+  const offset = styleOf(bar)[side];
+
+  return (
+    offset.endsWith("px") &&
+    Number(offset.slice(0, -2)) <= EDGE &&
+    stuckToPage(bar)
+  );
+};
+
 const touches = (bar: Element, side: Side, height: number): boolean => {
   const rect = bar.getBoundingClientRect();
-  const style = styleOf(bar);
+  const { position } = styleOf(bar);
 
   if (
     rect.width < MIN_SIZE ||
     rect.height < MIN_SIZE ||
     rect.height > height * MAX_BAR_SHARE ||
-    rect.width < rect.height ||
-    (style.position === "sticky" && style[side] === "auto")
+    rect.width < rect.height
   ) {
     return false;
+  }
+
+  if (position === "sticky") {
+    return sticks(bar, side);
   }
 
   return side === "bottom"
     ? rect.bottom >= height - EDGE && rect.top > EDGE
     : rect.top <= EDGE && rect.bottom < height - EDGE;
-};
-
-const barsAt = (
-  side: Side,
-  ctx: RuleContext,
-  memo: Map<Element, Element | null>
-): Set<Element> => {
-  const html = DOC.documentElement(ctx.doc);
-  const width = html.clientWidth;
-  const y = side === "bottom" ? html.clientHeight - EDGE : EDGE / 2;
-  const bars = new Set<Element>();
-
-  for (let step = 0; step < SAMPLES; step += 1) {
-    const x = EDGE + ((width - 2 * EDGE) * step) / (SAMPLES - 1);
-
-    for (const hit of DOC.elementsFromPoint(ctx.doc, x, y)) {
-      const bar = ctx.isOwn(hit) ? null : outerPinned(hit, memo);
-
-      if (bar !== null && !ctx.isOwn(bar)) {
-        bars.add(bar);
-      }
-    }
-  }
-
-  return bars;
 };
 
 const padOf = (bar: Element, side: Side): string => {
@@ -231,14 +216,13 @@ const steps = function* steps(
   }
 
   const out: Finding[] = [];
-  const memo = new Map<Element, Element | null>();
   const height = DOC.documentElement(ctx.doc).clientHeight;
   const seen = new Set<Element>();
 
   for (const side of SIDES) {
     yield WEIGHT;
 
-    for (const bar of barsAt(side, ctx, memo)) {
+    for (const bar of pinnedRoots(ctx)) {
       yield WEIGHT;
 
       if (

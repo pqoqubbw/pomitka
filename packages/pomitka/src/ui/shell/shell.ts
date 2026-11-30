@@ -255,11 +255,11 @@ const createShell = (options: ShellOptions): Shell => {
       return;
     }
 
-    const { above, height } = cardMax(card, box);
+    const { height, side } = cardMax(card, box);
     const left = cardLeft(box, card.offsetWidth);
 
     card.style.left = `${options.snap(left)}px`;
-    card.style.top = `${options.snap(Math.max(EDGE, cardTop(box, above, height)))}px`;
+    card.style.top = `${options.snap(Math.max(EDGE, cardTop(box, side, height)))}px`;
 
     const shift = clearOf(
       card.getBoundingClientRect(),

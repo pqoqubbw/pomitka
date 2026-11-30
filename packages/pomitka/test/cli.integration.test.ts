@@ -14,6 +14,8 @@ import path from "node:path";
 import { chromium } from "playwright";
 import { describe, expect, it } from "vitest";
 
+import { COVERED_REASON } from "../src/core/reasons";
+
 type Result = { code: number | null; stdout: string; stderr: string };
 
 type RunOptions = {
@@ -489,8 +491,8 @@ describe.concurrent("pomitka cli overlaps", () => {
             };
           })
         ).toStrictEqual([
-          { certain: 30, covered: "review another element overlaps it" },
-          { certain: 30, covered: "review another element overlaps it" },
+          { certain: 30, covered: `review ${COVERED_REASON}` },
+          { certain: 30, covered: `review ${COVERED_REASON}` },
         ]);
       } finally {
         await new Promise<void>((resolve) => {

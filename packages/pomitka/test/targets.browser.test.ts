@@ -30,6 +30,10 @@ const FIXTURE = `
     <button data-expect="target:certain" style="width: 16px; height: 16px; border: 0; background: #ddd; margin-right: 100px"></button>
     <a href="#same" style="display: block; width: 50px; height: 50px; background: #ddd"></a>
   </section>
+  <section id="same-place" style="margin: 120px 8px; display: flex">
+    <a data-expect="target:review" href="/same-place" style="display: block; width: 16px; height: 16px; background: #ddd"></a>
+    <a data-expect="target:review" href="/same-place" style="display: block; width: 16px; height: 16px; background: #ddd"></a>
+  </section>
   <section id="fields" style="margin: 8px">
     <input data-expect="placeholder-contrast:certain" placeholder="search" style="background: #fff; color: #000; width: 200px; height: 44px" />
     <input placeholder="search" style="background: #fff; width: 200px; height: 44px" class="dark" />
@@ -110,5 +114,57 @@ describe("targets", () => {
     await engine.flushNow();
 
     expect([pending, before, certain()]).toStrictEqual([true, 2, 0]);
+  });
+
+  it("decides crowded targets below the fold and under a sticky bar the same at every scroll", async () => {
+    const pair = `<button style="width: 16px; height: 16px; border: 0; background: #ddd"></button>`;
+
+    document.body.innerHTML = `
+      <header style="position: sticky; top: 0; height: 40px; background: #000; z-index: 5"></header>
+      <div style="height: 3000px"></div>
+      <section id="low" style="display: flex; gap: 2px; margin: 8px">${pair}${pair}</section>
+      <div style="height: 2000px"></div>
+    `;
+
+    scrollTo(0, 0);
+    engine = await audit("aa", [target]);
+
+    const tiers = (): string[] =>
+      [...(engine?.issues.values() ?? [])]
+        .map((issue) => `${issue.el.parentElement?.id}:${issue.tier}`)
+        .toSorted();
+
+    await engine.flushNow();
+
+    const top = tiers();
+
+    document.querySelector("#low")?.scrollIntoView();
+    await engine.flushNow();
+
+    const low = tiers();
+
+    scrollTo(0, 0);
+    await engine.flushNow();
+
+    expect([top, low, tiers()]).toStrictEqual([
+      ["low:certain", "low:certain"],
+      ["low:certain", "low:certain"],
+      ["low:certain", "low:certain"],
+    ]);
+  });
+
+  it("cites 1.4.6 for a placeholder that passes aa but not aaa", async () => {
+    document.body.innerHTML = `
+      <style>#mid::placeholder { color: #666; }</style>
+      <input id="mid" placeholder="search" style="background: #fff; width: 200px; height: 44px" />
+    `;
+
+    engine = await audit("aaa", [placeholderContrast]);
+
+    expect(
+      [...engine.issues.values()].map(
+        (issue) => `${issue.tier}:${issue.level}:${issue.wcag}`
+      )
+    ).toStrictEqual(["certain:aaa:1.4.6"]);
   });
 });

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import everyCase from "./act/all/cases.json";
 import cases from "./act/cases.json";
 import map from "./act/map.json";
-import { selected } from "./oracle";
+import { FRAME_CSS, pooled, selected } from "./oracle";
 import { writeReport } from "./report";
 
 type Case = (typeof cases)[number];
@@ -22,7 +22,7 @@ type Verdict =
   | "skipped";
 
 const BASE = "/packages/pomitka/test/act/";
-const PROBE = "/packages/pomitka/test/act-probe.ts";
+const PROBE = "/__pomitka/probe/act-probe.js";
 const WAIT_MS = 12_000;
 const MAPPING = new Map<string, Mapping>(
   Object.entries(map).map(([id, entry]) => [
@@ -79,7 +79,7 @@ const verdictOf = (expected: string, found: readonly Found[]): Verdict => {
 const load = async (testcase: Case, level: string): Promise<Found[]> => {
   const frame = document.createElement("iframe");
 
-  frame.style.cssText = "width:1024px;height:768px;border:0;";
+  frame.style.cssText = FRAME_CSS;
   document.body.append(frame);
 
   try {
@@ -106,7 +106,6 @@ const load = async (testcase: Case, level: string): Promise<Found[]> => {
 
     const script = doc.createElement("script");
 
-    script.type = "module";
     script.src = PROBE;
     (doc.head ?? doc.documentElement).append(script);
 
@@ -141,62 +140,59 @@ const load = async (testcase: Case, level: string): Promise<Found[]> => {
   }
 };
 
+type Row = {
+  act: string;
+  id: string;
+  title: string;
+  expected: string;
+  verdict: Verdict;
+  found: Found[];
+  error?: string;
+};
+
+const rowOf = async (testcase: Case): Promise<Row> => {
+  const mapping = MAPPING.get(testcase.rule) ?? { level: "aa", rules: [] };
+  const { expected, id, rule: act, title } = testcase;
+
+  if (mapping.interaction === true) {
+    return { act, expected, found: [], id, title, verdict: "skipped" };
+  }
+
+  try {
+    const all = await load(testcase, mapping.level);
+    const found = all.filter((item) => mapping.rules.includes(item.rule));
+
+    return {
+      act,
+      expected,
+      found,
+      id,
+      title,
+      verdict: verdictOf(expected, found),
+    };
+  } catch (error) {
+    return {
+      act,
+      error: String(error),
+      expected,
+      found: [],
+      id,
+      title,
+      verdict: "skipped",
+    };
+  }
+};
+
 describe("act rules test cases", () => {
   it("runs every mapped case and writes the report", async () => {
-    const rows: {
-      act: string;
-      id: string;
-      title: string;
-      expected: string;
-      verdict: Verdict;
-      found: Found[];
-      error?: string;
-    }[] = [];
+    const rows = await pooled(
+      CASES.filter((testcase) => {
+        const mapping = MAPPING.get(testcase.rule);
 
-    for (const testcase of CASES) {
-      const mapping = MAPPING.get(testcase.rule);
-
-      if (!mapping || !selected(mapping.rules)) {
-        continue;
-      }
-
-      if (mapping.interaction === true) {
-        rows.push({
-          act: testcase.rule,
-          expected: testcase.expected,
-          found: [],
-          id: testcase.id,
-          title: testcase.title,
-          verdict: "skipped",
-        });
-
-        continue;
-      }
-
-      try {
-        const all = await load(testcase, mapping.level);
-        const found = all.filter((item) => mapping.rules.includes(item.rule));
-
-        rows.push({
-          act: testcase.rule,
-          expected: testcase.expected,
-          found,
-          id: testcase.id,
-          title: testcase.title,
-          verdict: verdictOf(testcase.expected, found),
-        });
-      } catch (error) {
-        rows.push({
-          act: testcase.rule,
-          error: String(error),
-          expected: testcase.expected,
-          found: [],
-          id: testcase.id,
-          title: testcase.title,
-          verdict: "skipped",
-        });
-      }
-    }
+        return mapping !== undefined && selected(mapping.rules);
+      }),
+      rowOf
+    );
 
     await writeReport("act", rows);
 

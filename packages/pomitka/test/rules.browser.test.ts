@@ -20,19 +20,19 @@ const FIXTURE = `
     <p data-expect-aaa="contrast:certain" style="font-size: 24px; color: rgb(140 140 140)">large text</p>
     <p data-expect="contrast:review" style="color: rgb(200 200 200); text-shadow: 0 0 2px black">shadowed</p>
     <div style="background: linear-gradient(red, blue)">
-      <span data-expect="contrast:review" style="color: rgb(136 136 136)">on a gradient</span>
+      <span data-expect="contrast:certain" style="color: rgb(136 136 136)">on a gradient</span>
     </div>
     <div style="height: 0; overflow: hidden">
       <p style="color: rgb(238 238 238)">collapsed away</p>
     </div>
-    <p aria-hidden="true" data-expect="contrast:review" style="color: rgb(221 221 221)">decoration</p>
+    <p aria-hidden="true" style="color: rgb(221 221 221)">decoration</p>
     <p aria-hidden="true" style="color: rgb(255 255 255)">invisible</p>
     <div style="background: rgb(115 115 115)">
       <p style="color: rgb(0 0 0); text-shadow: white 0 0 3px">haloed</p>
     </div>
     <p data-expect="contrast:review" style="color: rgb(102 102 102); text-shadow: rgb(170 170 170) 2px 2px 4px">offset shadow</p>
     <p style="color: rgb(51 51 51); background: linear-gradient(to right, #fff, #00f); width: 500px">short</p>
-    <p data-expect="contrast:review" style="color: rgb(51 51 51); background: linear-gradient(to left, #fff, #00f); width: 500px">short</p>
+    <p data-expect="contrast:certain" style="color: rgb(51 51 51); background: linear-gradient(to left, #fff, #00f); width: 500px">short</p>
     <button disabled style="color: rgb(204 204 204)">disabled</button>
     <p style="color: rgb(0 0 0)">black on white</p>
   </section>
@@ -53,7 +53,7 @@ const FIXTURE = `
     <div role="doc-nonsense" data-expect="role:certain">x</div>
     <div role="doc-toc graphics-object">x</div>
     <div aria-hidden="true"><button data-expect="hidden-focus:certain">x</button></div>
-    <span data-radix-focus-guard tabindex="0" aria-hidden="true" data-expect="hidden-focus:review" style="opacity: 0; position: fixed"></span>
+    <span data-radix-focus-guard tabindex="0" aria-hidden="true" style="opacity: 0; position: fixed"></span>
     <button aria-pressed="true">x</button>
     <div role="presentation">x</div>
     <input type="checkbox" role="switch" aria-checked="false" />

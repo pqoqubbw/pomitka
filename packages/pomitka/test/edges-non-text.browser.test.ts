@@ -586,12 +586,12 @@ const ICONS: readonly EdgeCase[] = [
     why: "another element overlaps it, confirmed only by a person",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: page(
       `<div style="height:3000px"></div><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc">${STROKE}</button>`
     ),
     name: "offscreen icon button",
-    why: "confirmed when scrolled into view",
+    why: "decided below the fold, without scrolling",
   },
   {
     expect: { "#t": "none" },

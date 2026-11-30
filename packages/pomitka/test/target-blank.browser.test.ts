@@ -9,17 +9,19 @@ const ICON =
 
 const FIXTURE = `
   <section lang="en" id="fail">
-    <a data-expect="target-blank:improve" href="https://example.com" target="_blank">Docs</a>
-    <a data-expect="target-blank:improve" href="/docs" target="_BLANK" rel="noopener noreferrer">Docs</a>
-    <a data-expect="target-blank:improve" href="https://example.com" target="_blank" class="inline-flex items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">GitHub ${ICON}</a>
-    <a data-expect="target-blank:improve" href="https://example.com" target="_blank" class="MuiLink-root MuiTypography-root">Read more</a>
-    <a data-expect="target-blank:improve" href="https://example.com" target="_blank" aria-label="GitHub">${ICON}</a>
-    <div lang="en-GB"><a data-expect="target-blank:improve" href="https://example.com" target="_blank">Shop</a></div>
+    <a data-expect="target-blank:certain" href="https://example.com" target="_blank">Docs</a>
+    <a data-expect="target-blank:certain" href="/docs" target="_BLANK" rel="noopener noreferrer">Docs</a>
+    <a data-expect="target-blank:certain" href="https://example.com" target="_blank" class="inline-flex items-center gap-1 text-sm font-medium underline-offset-4 hover:underline">GitHub ${ICON}</a>
+    <a data-expect="target-blank:certain" href="https://example.com" target="_blank" class="MuiLink-root MuiTypography-root">Read more</a>
+    <a data-expect="target-blank:certain" href="https://example.com" target="_blank" aria-label="GitHub">${ICON}</a>
+    <div lang="en-GB"><a data-expect="target-blank:certain" href="https://example.com" target="_blank">Shop</a></div>
   </section>
   <section lang="en" id="pass">
     <a href="https://example.com" target="_blank">Docs <span class="sr-only">(opens in a new tab)</span></a>
     <a href="https://example.com" target="_blank" aria-label="GitHub, opens in new window">${ICON}</a>
     <a href="https://example.com" target="_blank">Docs (new tab)</a>
+    <a href="https://example.com" target="_blank">Docs (opens in a separate window)</a>
+    <a href="https://example.com" target="_blank">Docs, in another tab</a>
     <a href="https://example.com" target="_blank" title="Opens in a new tab">Docs</a>
     <a href="https://example.com" target="_blank" aria-describedby="newtab">Docs</a>
     <span id="newtab" hidden>Opens a new window</span>
@@ -61,15 +63,23 @@ describe("target-blank", () => {
   it("flags new-tab links whose name does not say so", async () => {
     document.documentElement.removeAttribute("lang");
     document.body.innerHTML = FIXTURE;
+    engine = await audit("aaa", RULES);
+
+    expect(mismatches(engine, "aaa")).toStrictEqual([]);
+  });
+
+  it("stays silent at AA, where 3.2.5 does not apply", async () => {
+    document.documentElement.removeAttribute("lang");
+    document.body.innerHTML = FIXTURE;
     engine = await audit("aa", RULES);
 
-    expect(mismatches(engine, "aa")).toStrictEqual([]);
+    expect(engine.issues.size).toBe(0);
   });
 
   it("clears when the name starts saying new tab", async () => {
     document.documentElement.lang = "en";
     document.body.innerHTML = `<section><a id="l" href="https://example.com" target="_blank">Docs</a></section>`;
-    engine = await audit("aa", RULES);
+    engine = await audit("aaa", RULES);
 
     expect(engine.issues.size).toBe(1);
 

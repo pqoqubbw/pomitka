@@ -1,0 +1,103 @@
+import type { RuleContext } from "../types";
+import { cssIndexOf, matchingIn, safeMatches, viewOf } from "./css-index";
+import type { CssEntry } from "./css-index";
+import { DOC } from "./doc";
+import { closestOf, flatParentOf, hasAttrOf, matchesOf } from "./el";
+
+const HOVER = /:hover\b/iu;
+
+const NEGATED = /:not\((?:[^()]|\([^()]*\))*\)/giu;
+
+const PSEUDO_ELEMENT = /::?(?:before|after)\s*$/iu;
+
+const HOVERABLE =
+  'a[href], button, label, summary, input, select, textarea, [tabindex], [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"]';
+
+const SCRIPTED = ["data-hover", "data-hovered", "data-highlighted"] as const;
+
+const hoverEntry = (entry: CssEntry): boolean =>
+  HOVER.test(entry.selector.replaceAll(NEGATED, ""));
+
+const liveSelector = (entry: CssEntry): string =>
+  entry.selector.replace(PSEUDO_ELEMENT, "");
+
+const scripted = (el: Element): boolean =>
+  SCRIPTED.some((name) => hasAttrOf(el, name));
+
+const indexOf = (ctx: RuleContext): ReturnType<typeof cssIndexOf> =>
+  cssIndexOf(DOC.documentElement(ctx.doc), ctx);
+
+const styledNow = (el: Element, ctx: RuleContext): boolean => {
+  const view = viewOf(indexOf(ctx), "hover", hoverEntry);
+
+  if (view.size === 0) {
+    return false;
+  }
+
+  const { hits, unsure } = matchingIn(el, view);
+
+  return [...hits, ...unsure].some(
+    (entry) => safeMatches(el, liveSelector(entry)) === true
+  );
+};
+
+const fallback = (el: Element): boolean => {
+  const control = closestOf(el, HOVERABLE);
+
+  return control !== null && matchesOf(control, ":hover");
+};
+
+const taintOf = (node: Element, ctx: RuleContext): boolean => {
+  const memo = ctx.slice("hover:taint", () => new Map<Element, boolean>());
+  const known = memo.get(node);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const value = scripted(node) || styledNow(node, ctx);
+
+  memo.set(node, value);
+
+  return value;
+};
+
+const taintedNow = (el: Element, ctx: RuleContext): boolean => {
+  const anything = ctx.slice(
+    "hover:any",
+    () => DOC.querySelector(ctx.doc, ":hover") !== null
+  );
+
+  if (!anything) {
+    return false;
+  }
+
+  if (
+    !indexOf(ctx).complete ||
+    Node.prototype.getRootNode.call(el) !== ctx.doc
+  ) {
+    return fallback(el);
+  }
+
+  for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    if (node === DOC.body(ctx.doc)) {
+      return false;
+    }
+
+    if (taintOf(node, ctx)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const hoverTainted = (el: Element, ctx: RuleContext): boolean => {
+  try {
+    return taintedNow(el, ctx);
+  } catch {
+    return false;
+  }
+};
+
+export { hoverTainted };

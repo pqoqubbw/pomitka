@@ -395,7 +395,7 @@ describe("names, labels, links, frames and orientation", () => {
     ]);
   });
 
-  it("tags frames with 2.1.3 at aaa", async () => {
+  it("tags frames with 2.1.1 and adds 2.1.3 at aaa", async () => {
     document.body.innerHTML = FRAMES;
     await expect.poll(framesReady, POLL).toBeTruthy();
     engine = await audit("aaa", [iframeTabindex]);
@@ -404,6 +404,7 @@ describe("names, labels, links, frames and orientation", () => {
     const first = document.querySelector('iframe[title="a"]');
 
     expect(issuesOn(engine, first ?? document.body)).toStrictEqual([
+      "iframe-tabindex:certain:2.1.1",
       "iframe-tabindex:certain:2.1.3",
     ]);
   });

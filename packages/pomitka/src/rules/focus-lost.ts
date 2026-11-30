@@ -75,6 +75,7 @@ const watch = (ctx: LiveContext): (() => void) => {
             reason: moved ? MOVED : REASON,
             rule: RULE_ID,
             tier: "review",
+            wcag: "2.4.3",
           }
         : { data: { element: describe(el) }, rule: RULE_ID, tier: "certain" };
 
@@ -158,7 +159,7 @@ const focusLost: Rule = {
     source: "WCAG 2.2",
     tier: "certain",
     title: "focus is lost",
-    wcag: "2.4.3",
+    wcag: "2.1.1",
   },
   scope: "live",
   value: () => "focus lost",

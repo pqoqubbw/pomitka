@@ -32,7 +32,6 @@ import { consistentNavigation } from "./consistent-navigation";
 import { containerName } from "./container-name";
 import { contextChange } from "./context-change";
 import { contrast } from "./contrast";
-import { coveredControl } from "./covered-control";
 import { cursorDisabled } from "./cursor-disabled";
 import { cursorLink } from "./cursor-link";
 import { deprecatedAria } from "./deprecated-aria";
@@ -247,6 +246,7 @@ const RULES: readonly Rule[] = [
   zoom,
   reflow,
   justifiedText,
+  targetBlank,
   orientationLock,
   metaRefresh,
   timedRedirect,
@@ -270,11 +270,9 @@ const RULES: readonly Rule[] = [
   transitionAll,
   layoutAnimation,
   motionReduced,
-  targetBlank,
   fakeLink,
   anchorUnderHeader,
   cursorLink,
-  coveredControl,
   cursorDisabled,
   userSelect,
   colorScheme,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import cases from "./gds/cases.json";
-import { rowOf, withPage } from "./oracle";
+import { pooled, rowOf, withPage } from "./oracle";
 import type { Row } from "./oracle";
 import { writeReport } from "./report";
 
@@ -91,11 +91,7 @@ const tableOf = (results: readonly Result[]) => {
 
 describe("gds accessibility tool audit", () => {
   it("runs every test page and compares with the audited tools", async () => {
-    const results: Result[] = [];
-
-    for (const page of cases) {
-      results.push(await resultOf(page));
-    }
+    const results = await pooled(cases, resultOf);
 
     const ran = results.filter((result) => result.pomitka !== "skipped");
 

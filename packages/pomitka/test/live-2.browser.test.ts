@@ -674,6 +674,32 @@ describe("live interaction checks", () => {
     );
 
     it(
+      "asks instead of failing when the page offers another account outside the form",
+      async () => {
+        await copyText();
+
+        const current = await run(
+          `<section><button type="button">Continue with Google</button><form>${LOGIN}<input id="sso" type="password" autocomplete="current-password" aria-label="password" onpaste="return false"></form></section>`,
+          "aa",
+          [pasteBlocked]
+        );
+
+        await pasteInto("#sso");
+
+        await expect
+          .poll(
+            () =>
+              [...current.issues.values()].map(
+                (issue) => `${issue.el.id}:${issue.tier}`
+              ),
+            POLL
+          )
+          .toStrictEqual(["sso:review"]);
+      },
+      LONG
+    );
+
+    it(
       "adds 3.3.9 at aaa",
       async () => {
         await copyText();

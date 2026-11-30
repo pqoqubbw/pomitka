@@ -105,6 +105,8 @@ const EXACT_PROPERTIES = new Set([
   "visibility",
 ]);
 
+const SCROLLS: ReadonlySet<string> = new Set(["auto", "scroll"]);
+
 const RECHECK_EVENTS = [
   "animationstart",
   "animationcancel",
@@ -460,15 +462,17 @@ const analyse = (
 
 const clipBox = (el: Element, win: Window): DOMRect | null => {
   const rect = el.getBoundingClientRect();
-  let left = Math.max(rect.left, 0);
-  let top = Math.max(rect.top, 0);
-  let right = Math.min(rect.right, win.innerWidth);
-  let bottom = Math.min(rect.bottom, win.innerHeight);
+  let { left, top, right, bottom } = rect;
+  let wide = win.innerWidth;
+  let tall = win.innerHeight;
 
   for (let node = parentOf(el); node; node = parentOf(node)) {
     const style = getComputedStyle(node);
 
-    if (style.overflowX !== "visible" || style.overflowY !== "visible") {
+    if (SCROLLS.has(style.overflowX) || SCROLLS.has(style.overflowY)) {
+      wide = Math.min(wide, node.clientWidth);
+      tall = Math.min(tall, node.clientHeight);
+    } else if (style.overflowX !== "visible" || style.overflowY !== "visible") {
       const clip = node.getBoundingClientRect();
 
       left = Math.max(left, clip.left);
@@ -479,7 +483,12 @@ const clipBox = (el: Element, win: Window): DOMRect | null => {
   }
 
   return right > left && bottom > top
-    ? new DOMRect(left, top, right - left, bottom - top)
+    ? new DOMRect(
+        left,
+        top,
+        Math.min(right - left, wide),
+        Math.min(bottom - top, tall)
+      )
     : null;
 };
 
@@ -609,7 +618,6 @@ const watch = (ctx: LiveContext): (() => void) => {
   let timer = 0;
   let inputTimer = 0;
   let shiftTimer = 0;
-  let waiting = false;
 
   const cached = (animation: Animation, target: Element): Analysis | null => {
     if (!cache.has(animation)) {
@@ -667,8 +675,6 @@ const watch = (ctx: LiveContext): (() => void) => {
   const collect = (): Map<Element, Flash> => {
     const found = new Map<Element, Flash>();
 
-    waiting = false;
-
     for (const animation of DOC.getAnimations(ctx.doc)) {
       const { effect } = animation;
       const target = effect instanceof KeyframeEffect ? effect.target : null;
@@ -689,11 +695,6 @@ const watch = (ctx: LiveContext): (() => void) => {
 
       if (flash) {
         found.set(target, flash);
-      } else if (
-        analysis &&
-        Math.max(analysis.pairs, analysis.red) >= MIN_PAIRS
-      ) {
-        waiting = true;
       }
     }
 
@@ -801,12 +802,6 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
   });
 
-  const onScrollEnd = ctx.guard((): void => {
-    if (waiting) {
-      later();
-    }
-  });
-
   for (const type of RECHECK_EVENTS) {
     DOC.addEventListener(ctx.doc, type, later, { capture: true });
   }
@@ -819,11 +814,6 @@ const watch = (ctx: LiveContext): (() => void) => {
   });
 
   DOC.addEventListener(ctx.doc, "keydown", onInput, {
-    capture: true,
-    passive: true,
-  });
-
-  DOC.addEventListener(ctx.doc, "scrollend", onScrollEnd, {
     capture: true,
     passive: true,
   });
@@ -846,10 +836,6 @@ const watch = (ctx: LiveContext): (() => void) => {
     DOC.removeEventListener(ctx.doc, "pointerdown", onInput, { capture: true });
 
     DOC.removeEventListener(ctx.doc, "keydown", onInput, { capture: true });
-
-    DOC.removeEventListener(ctx.doc, "scrollend", onScrollEnd, {
-      capture: true,
-    });
 
     reported.clear();
     shifts.clear();

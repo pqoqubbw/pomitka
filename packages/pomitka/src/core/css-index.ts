@@ -1170,8 +1170,14 @@ const viewOf = (
   return view;
 };
 
+const localNameOf = (el: Element): string => {
+  const name: unknown = Reflect.get(Element.prototype, "localName", el);
+
+  return typeof name === "string" ? name : "";
+};
+
 const keysOf = (el: Element): string[] => {
-  const keys = ["*", el.localName.toLowerCase()];
+  const keys = ["*", localNameOf(el).toLowerCase()];
   const id = attrOf(el, "id");
   const classes = attrOf(el, "class");
 
@@ -1344,6 +1350,7 @@ export {
   declaresMatching,
   documentIndexOf,
   matchingIn,
+  safeMatches,
   subjectMatches,
   triggeredIn,
   viewOf,
