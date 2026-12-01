@@ -29,7 +29,6 @@ import { clippedText } from "../src/rules/clipped-text";
 import { colorScheme } from "../src/rules/color-scheme";
 import { compositeKeys } from "../src/rules/composite-keys";
 import { consistentHelp } from "../src/rules/consistent-help";
-import { consistentIdentification } from "../src/rules/consistent-identification";
 import { consistentNavigation } from "../src/rules/consistent-navigation";
 import { containerName } from "../src/rules/container-name";
 import { contextChange } from "../src/rules/context-change";
@@ -1518,22 +1517,6 @@ const CASES: readonly Case[] = [
     rule: autoplayLoop,
     sheet: ["+ muted", "// or show controls"],
     title: "Autoplays in a loop with sound",
-  },
-  {
-    at: "[data-card]",
-    html: '<a data-card href="/app/search">find</a>',
-    line: "Matched the name used on /app",
-    made: {
-      data: { before: "search", from: "/app", now: "find", to: "/app/docs" },
-      tier: "review",
-    },
-    rule: consistentIdentification,
-    sheet: [
-      '− <a href="/app/search">find</a>',
-      '+ <a href="/app/search">search</a>',
-      "// fine if they do different jobs",
-    ],
-    title: "Link renamed since the previous page",
   },
   {
     at: "[data-card]",

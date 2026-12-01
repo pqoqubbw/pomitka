@@ -551,21 +551,6 @@
       },
       "oracle": {}
     },
-    "consistent-identification": {
-      "certain": false,
-      "fixtures": {
-        "edges": 0,
-        "expectations": 1,
-        "invariance": 0
-      },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
-    },
     "consistent-navigation": {
       "certain": false,
       "fixtures": {

@@ -27,7 +27,6 @@ import { clippedText } from "./clipped-text";
 import { colorScheme } from "./color-scheme";
 import { compositeKeys } from "./composite-keys";
 import { consistentHelp } from "./consistent-help";
-import { consistentIdentification } from "./consistent-identification";
 import { consistentNavigation } from "./consistent-navigation";
 import { containerName } from "./container-name";
 import { contextChange } from "./context-change";
@@ -237,7 +236,6 @@ const RULES: readonly Rule[] = [
   genericTitle,
   routeTitle,
   consistentNavigation,
-  consistentIdentification,
   consistentHelp,
   zoom,
   reflow,
