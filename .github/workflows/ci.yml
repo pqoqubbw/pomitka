@@ -101,7 +101,7 @@ jobs:
             shard: "2/2"
     env:
       POMITKA_BROWSERS: ${{ matrix.engine }}
-      POMITKA_WORKERS: ${{ matrix.project == 'browser' && 2 || 4 }}
+      POMITKA_WORKERS: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
