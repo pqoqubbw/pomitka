@@ -123,7 +123,10 @@ describe("video-autoplay-muted", () => {
     video.src = silentWav();
     await userEvent.click(video);
 
-    const played = await video.play().then(() => true, String);
+    const played = await video
+      .play()
+      .then(() => true)
+      .catch(String);
 
     expect([played, video.paused]).toStrictEqual([true, false]);
     engine = await audit("aa", RULES);
