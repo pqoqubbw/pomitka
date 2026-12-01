@@ -17,6 +17,7 @@ type Outcome = {
   transform: Transform;
   missing: string[];
   extra: string[];
+  found?: string[];
 };
 
 type Checked = { fixture: Fixture; base: string[]; outcomes: Outcome[] };
@@ -213,7 +214,18 @@ const compare = (
   const extra = got.filter((item) => !want.includes(item));
 
   return missing.length > 0 || extra.length > 0
-    ? [{ extra, fixture: fixture.name, missing, transform }]
+    ? [
+        {
+          extra,
+          fixture: fixture.name,
+          found: found.filter((item) =>
+            item.startsWith("-1 ") ||
+            missing.some((miss) => item.startsWith(`${miss.split(" ")[0]} `))
+          ),
+          missing,
+          transform,
+        },
+      ]
     : [];
 };
 

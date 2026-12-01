@@ -102,6 +102,7 @@ const mount = (box: HTMLElement, layout: Layout): void => {
 const settle = async (
   target: Target
 ): Promise<{
+  idle: () => boolean;
   issues: () => { el: Element; rule: string; tier: string }[];
   stop: () => void;
 }> => {
@@ -124,7 +125,11 @@ const settle = async (
     engine.start();
   });
 
-  return { issues: () => [...engine.issues.values()], stop: engine.stop };
+  return {
+    idle: engine.idle,
+    issues: () => [...engine.issues.values()],
+    stop: engine.stop,
+  };
 };
 
 const findings = async (
@@ -163,6 +168,17 @@ const findings = async (
 
     return key === undefined ? [] : [`${key} ${issue.rule} ${issue.tier}`];
   });
+
+  const idleNow = engine.idle();
+  await new Promise((resolve) => {
+    setTimeout(resolve, 400);
+  });
+  const later = engine.issues().flatMap((issue) => {
+    const key = keys.get(issue.el);
+
+    return key === undefined ? [] : [`${key} ${issue.rule} ${issue.tier}`];
+  });
+  found.push(`-1 idle ${idleNow} later ${later.filter((item) => !found.includes(item)).join("|")}`);
 
   engine.stop();
   sheet?.remove();
