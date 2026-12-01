@@ -103,7 +103,7 @@ jobs:
         run: |
           if ! output="$(npm stage publish "./tarballs/pomitka-$VERSION.tgz" 2>&1)"; then
             echo "$output"
-            if echo "$output" | grep -qE 'E409|previously published'; then
+            if echo "$output" | grep -qiE 'already|exists|previously|E409'; then
               echo "::warning::pomitka@$VERSION was staged or published before"
               exit 0
             fi
