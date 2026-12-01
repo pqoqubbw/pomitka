@@ -103,7 +103,21 @@ describe("live focus checks", () => {
       "aa"
     );
 
-    await tabThrough(8);
+    const seen: string[] = [String(document.activeElement?.id)];
+    const focusLog: string[] = [];
+    document.addEventListener("focusin", (event) => { focusLog.push(`${(event.target as Element).id}@${Math.round(performance.now())}`); }, true);
+    const t0 = Math.round(performance.now());
+    for (let press = 0; press < 8; press += 1) {
+      await pressTab();
+      await nextFrame();
+      await nextFrame();
+      seen.push(`${document.activeElement?.id || document.activeElement?.className}`);
+      await wait(RECHECK_MS + MARGIN_MS);
+    }
+    await wait(3000);
+    if (!findings(current).some((f) => f.startsWith("far:"))) {
+      throw new Error(`PROBE realfar t0=${t0} hasFocus=${document.hasFocus()} ${JSON.stringify(seen)} ${JSON.stringify(focusLog)} ${JSON.stringify([...current.issues.values()].map((i) => [i.el.id, i.rule, i.tier, i.reason]))}`);
+    }
 
     await expect
       .poll(() => findings(current), POLL)
