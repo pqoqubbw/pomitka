@@ -317,6 +317,22 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
   };
 
   const click = async (tab: Tab): Promise<void> => {
+    await cdp.send("Target.activateTarget", { targetId: tab.tabId });
+
+    const url = JSON.stringify(await urlOf(tab));
+
+    for (let tries = 0; tries < 50; tries += 1) {
+      const active = await inWorker(
+        `chrome.tabs.query({ active: true, url: ${url} }).then((tabs) => tabs.length > 0)`
+      );
+
+      if (active === true) {
+        break;
+      }
+
+      await sleep(STEP_MS);
+    }
+
     await cdp.send("Extensions.triggerAction", { id, targetId: tab.tabId });
   };
 
