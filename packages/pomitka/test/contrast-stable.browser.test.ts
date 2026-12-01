@@ -72,6 +72,41 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it("ignores a full-screen fixed layer that paints nothing", async () => {
+    document.body.innerHTML = `
+      <p id="faint" style="${TEXT}color:#999">Faint text under an empty layer</p>
+      <div style="position:fixed;inset:0;pointer-events:none;z-index:100"><div style="opacity:0"><div style="position:absolute;background:#fff;width:80px;height:40px">Tip</div></div></div>
+      <div style="position:fixed;inset:0;pointer-events:none;background:rgba(0,0,0,0.5);opacity:0"></div>
+    `;
+
+    const quiet = await audit("aa", [contrast]);
+
+    engines.push(quiet);
+    await settle(quiet);
+
+    const empty = snapshot(quiet);
+
+    quiet.stop();
+    engines.pop();
+
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<div style="position:fixed;inset:0;pointer-events:none"><div style="position:absolute;left:0;top:0;width:60px;height:30px;background:#000"></div></div>'
+    );
+
+    const covered = await audit("aa", [contrast]);
+
+    engines.push(covered);
+    await settle(covered);
+
+    expect([empty, snapshot(covered)]).toStrictEqual([
+      ["faint:contrast:certain:"],
+      [
+        "faint:contrast:review:measured on its own background, but another element might cover it",
+      ],
+    ]);
+  });
+
   it("keeps the same issues while the page scrolls down and back", async () => {
     document.body.innerHTML = PAGE;
     scrollTo(0, 0);

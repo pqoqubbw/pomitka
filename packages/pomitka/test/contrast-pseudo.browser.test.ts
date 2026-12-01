@@ -329,6 +329,35 @@ describe("contrast with pseudo-element fills", () => {
     ]);
   });
 
+  it("reads a frame cut out of a pseudo-element by an evenodd clip-path polygon", async () => {
+    const frame =
+      'content: ""; position: absolute; inset: -1px; z-index: 1; background: rgb(41, 41, 41); pointer-events: none;';
+    const folded =
+      "polygon(evenodd, 0px 0px, calc(100% - 32px) 0px, calc(100% - 32px) 32px, 100% 32px, 100% 100%, 0px 100%, 0px 0px, 1px 1px, 1px calc(100% - 1px), calc(100% - 1px) calc(100% - 1px), calc(100% - 1px) 33px, calc(100% - 33px) 33px, calc(100% - 33px) 1px, 1px 1px, 0px 0px)";
+    const card =
+      "position: relative; display: block; width: 300px; padding: 32px; background: #000; font: 16px/24px sans-serif;";
+
+    document.body.innerHTML = `
+      <style>
+        .frame::before { ${frame} clip-path: ${folded}; }
+        .wedge::before { ${frame} clip-path: polygon(0 0, 100% 0, 0 100%); }
+      </style>
+      <a href="#a" class="frame" style="${card}"><span id="title" style="color: rgb(237, 237, 237)">AI Chat with Notion</span></a>
+      <a href="#b" class="frame" style="${card}"><span id="dim" style="color: rgb(70, 70, 70)">Dim description</span></a>
+      <a href="#c" class="wedge" style="${card}"><span id="wedged" style="color: rgb(237, 237, 237)">Under a wedge</span></a>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "dim:certain:",
+      "wedged:review:a pseudo-element paints behind the text",
+    ]);
+  });
+
   it("blends a badge tint painted over the text with multiply, screen, darken or lighten", async () => {
     const badge =
       "position: relative; display: inline-block; padding: 0 8px; border-radius: 9px; font: 500 11px/20px sans-serif;";
@@ -341,11 +370,14 @@ describe("contrast with pseudo-element fills", () => {
         ${tint("dim", "darken", "rgb(90, 90, 90)")}
         ${tint("grouped", "screen", "oklch(0.27 0 0)")}
         ${tint("odd", "overlay", "oklch(0.27 0 0)")}
+        .wrap::before { content: ""; position: absolute; inset: 0; border-radius: 9px; mix-blend-mode: screen; background: oklch(0.27 0 0); }
       </style>
       <div style="background: #000; padding: 8px">
         <span id="dark" style="${badge} color: rgb(237, 237, 237)">New</span>
         <span id="grouped" style="${badge} z-index: 1; color: rgb(237, 237, 237)">New</span>
         <span id="odd" style="${badge} color: rgb(237, 237, 237)">New</span>
+        <span class="wrap" style="${badge}"><span id="label" style="position: relative; color: rgb(237, 237, 237)">Popular</span></span>
+        <span class="wrap" style="${badge}"><span id="faint" style="position: relative; color: rgb(90, 90, 90)">Soon</span></span>
       </div>
       <div style="background: #fff; padding: 8px">
         <span id="light" style="${badge} color: rgb(23, 23, 23)">New</span>
@@ -361,6 +393,7 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "dim:certain:",
+      "faint:certain:",
       "grouped:review:a pseudo-element paints behind the text",
       "odd:review:a pseudo-element paints behind the text",
       "washed:certain:",

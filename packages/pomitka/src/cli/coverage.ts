@@ -29,7 +29,6 @@ const CLI_META: readonly (readonly [string, string, Level])[] = [
   ["field-boundary", "1.4.11", "aa"],
   ["non-text-contrast", "1.4.11", "aa"],
   ["link-in-text", "1.4.1", "a"],
-  ["same-name-links", "2.4.4", "a"],
   ["spacing", "1.4.12", "aa"],
   ["clipped-text", "1.4.4", "aa"],
   ["name", "4.1.2", "a"],

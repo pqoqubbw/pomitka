@@ -172,7 +172,7 @@ describe(coverage, () => {
     ).not.toContain("video-inline");
 
     expect(row("1.4.6")).toBeUndefined();
-    expect(result.totals).toStrictEqual({ checked: 0, partly: 49, person: 6 });
+    expect(result.totals).toStrictEqual({ checked: 0, partly: 48, person: 7 });
   });
 
   it("counts a certain finding that rests only on ARIA as a review of the related criterion", () => {

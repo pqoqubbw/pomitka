@@ -2,7 +2,6 @@ import { roleOf } from "../core/aria";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
-import { levelOf } from "../core/heading";
 import { note, replaced } from "../core/sheet";
 import type {
   CardCopy,
@@ -15,21 +14,13 @@ import type {
   SheetRow,
 } from "../types";
 
-type Kind = "repeat" | "heading" | "label";
-
-type Open = { el: Element; level: number };
+type Kind = "heading" | "label";
 
 const RULE_ID = "descriptive-labels";
 
 const HEADINGS = 'h1, h2, h3, h4, h5, h6, [role~="heading" i], [aria-level]';
 
 const LABELS = "label, legend";
-
-const GROUPS =
-  'dialog, [role="dialog" i], [role="alertdialog" i], [aria-modal="true" i]';
-
-const SLIDES =
-  '[aria-roledescription~="slide" i], .swiper-slide, .slick-slide, .splide__slide, .embla__slide, .carousel-item';
 
 const CONTROLS =
   'select, textarea, button, datalist, output, [role~="listbox" i], [role~="combobox" i]';
@@ -75,8 +66,6 @@ const LABEL_WORDS: ReadonlySet<string> = new Set([
   "text field",
   "text input",
 ]);
-
-const PAGE = Symbol("page");
 
 const normalize = (text: string): string =>
   text.replaceAll(SPACE, " ").trim().toLowerCase().replace(TRAILING, "");
@@ -125,68 +114,24 @@ const finding = (
   },
   node: el,
   reason:
-    kind === "repeat"
-      ? "another heading in this section has the same text and level"
-      : "the text reads like a template placeholder, not a description of the content",
+    "the text reads like a template placeholder, not a description of the content",
   rule: RULE_ID,
   tier: "review",
 });
 
-const headingFindings = (root: Element, ctx: RuleContext): Finding[] => {
-  const findings: Finding[] = [];
-  const stacks = new Map<Element | typeof PAGE, Open[]>();
-  const seen = new Map<Element | typeof PAGE, Set<string>>();
-
-  for (const el of root.querySelectorAll(HEADINGS)) {
+const headingFindings = (root: Element, ctx: RuleContext): Finding[] =>
+  [...root.querySelectorAll(HEADINGS)].flatMap((el) => {
     if (roleOf(el) !== "heading" || !counts(el, ctx)) {
-      continue;
+      return [];
     }
 
     const raw = el.textContent ?? "";
     const text = normalize(raw);
 
-    if (text === "") {
-      continue;
-    }
-
-    const group = closestOf(el, GROUPS) ?? PAGE;
-    const stack = stacks.get(group) ?? [];
-    const level = levelOf(el);
-
-    stacks.set(group, stack);
-
-    while ((stack.at(-1)?.level ?? 0) >= level) {
-      stack.pop();
-    }
-
-    const parent = stack.at(-1)?.el ?? group;
-
-    stack.push({ el, level });
-
-    if (HEADING_WORDS.has(text) || isFiller(text)) {
-      findings.push(finding(el, "heading", text, raw));
-
-      continue;
-    }
-
-    if (closestOf(el, SLIDES) !== null) {
-      continue;
-    }
-
-    const key = `${level} ${text}`;
-    const known = seen.get(parent) ?? new Set<string>();
-
-    seen.set(parent, known);
-
-    if (known.has(key)) {
-      findings.push(finding(el, "repeat", text, raw));
-    }
-
-    known.add(key);
-  }
-
-  return findings;
-};
+    return text !== "" && (HEADING_WORDS.has(text) || isFiller(text))
+      ? [finding(el, "heading", text, raw)]
+      : [];
+  });
 
 const labelFindings = (root: Element, ctx: RuleContext): Finding[] =>
   [...root.querySelectorAll(LABELS)].flatMap((el) => {
@@ -210,13 +155,8 @@ const check = (root: Element, ctx: RuleContext): Finding[] => [
 const rawOf = (issue: Issue): string =>
   String(issue.data?.raw ?? issue.data?.text);
 
-const headline = (issue: Issue): string => {
-  if (issue.data?.kind === "repeat") {
-    return "same text as another heading here";
-  }
-
-  return `placeholder ${issue.data?.kind === "label" ? "label" : "heading"} "${rawOf(issue)}"`;
-};
+const headline = (issue: Issue): string =>
+  `placeholder ${issue.data?.kind === "label" ? "label" : "heading"} "${rawOf(issue)}"`;
 
 const card = (issue: Issue): CardCopy => {
   const kind = issue.data?.kind;
@@ -227,13 +167,6 @@ const card = (issue: Issue): CardCopy => {
     `${open}${rawOf(issue)}</${tag}>`,
     `${open}…</${tag}>`
   );
-
-  if (kind === "repeat") {
-    return {
-      line: "Same level, in the same section",
-      sheet: [...sheet, note("fine for one repeated part")],
-    };
-  }
 
   return {
     line: "Reads like template text",
@@ -246,19 +179,13 @@ const card = (issue: Issue): CardCopy => {
 
 const value = (issue: Issue): string => `“${String(issue.data?.text)}”`;
 
-const fix = (issue: Issue): Fix =>
-  issue.data?.kind === "repeat"
-    ? {
-        code: "<h3>Pro plan features</h3>",
-        text: "make each heading say what its part covers, so they differ in a list of headings",
-      }
-    : {
-        code:
-          issue.data?.kind === "label"
-            ? '<label for="email">Work email</label>'
-            : "<h2>Billing history</h2>",
-        text: "replace the placeholder with words that describe the field or the section",
-      };
+const fix = (issue: Issue): Fix => ({
+  code:
+    issue.data?.kind === "label"
+      ? '<label for="email">Work email</label>'
+      : "<h2>Billing history</h2>",
+  text: "replace the placeholder with words that describe the field or the section",
+});
 
 const evidence = (issue: Issue): Evidence => ({
   kind: "pairs",
@@ -277,7 +204,7 @@ const descriptiveLabels: Rule = {
   meta: {
     ask: "Vague heading?",
     family: "structure",
-    help: "headings and labels are how people find their way. a placeholder word, or two headings with the same text in one section, says nothing about what follows.",
+    help: "headings and labels are how people find their way. a placeholder word says nothing about what follows.",
     id: RULE_ID,
     label: "unclear heading",
     level: "aa",

@@ -288,20 +288,41 @@ const required = <T>(value: T | null | undefined): T => {
   return value;
 };
 
-const makeSurface = (canvas: HTMLCanvasElement, wide: boolean): Surface => ({
-  canvas,
-  ctx: required(
-    canvas.getContext("2d", wide ? { colorSpace: "display-p3" } : undefined)
-  ),
-  dpr: 0,
-  floor: 0,
-  height: 0,
-  hits: [],
-  left: 0,
-  live: false,
-  right: Number.POSITIVE_INFINITY,
-  width: 0,
-});
+const makeSurface = (canvas: HTMLCanvasElement, wide: boolean): Surface => {
+  canvas.width = 1;
+  canvas.height = 1;
+  canvas.style.width = "0px";
+  canvas.style.height = "0px";
+
+  return {
+    canvas,
+    ctx: required(
+      canvas.getContext("2d", wide ? { colorSpace: "display-p3" } : undefined)
+    ),
+    dpr: 0,
+    floor: 0,
+    height: 0,
+    hits: [],
+    left: 0,
+    live: false,
+    right: Number.POSITIVE_INFINITY,
+    width: 0,
+  };
+};
+
+const spanX = (source: Element): { left: number; width: number } => {
+  const view = source.clientWidth;
+  const width = Math.min(view * 2, source.scrollWidth);
+  const left = Math.max(
+    0,
+    Math.min(
+      Math.floor(source.scrollLeft - view / 2),
+      source.scrollWidth - width
+    )
+  );
+
+  return { left, width };
+};
 
 const pinchOf = (): number =>
   Math.max(1, globalThis.visualViewport?.scale ?? 1);
@@ -1065,6 +1086,13 @@ const forcedSpot = (
   return box;
 };
 
+const meets = (a: Box, b: Box): boolean =>
+  a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+const inView = (s: Surface, ring: Ring): boolean =>
+  ring.box.x + ring.box.w > Math.max(0, s.left) &&
+  ring.box.x < Math.min(s.width, s.right);
+
 const placeChip = (
   s: Surface,
   ring: Ring,
@@ -1097,6 +1125,37 @@ const placeChip = (
   }
 
   return null;
+};
+
+const lastSpot = (
+  s: Surface,
+  ring: Ring,
+  w: number,
+  taken: Set<number>,
+  open: Crossing,
+  rings: readonly Ring[]
+): Box => {
+  const near = placeChip(s, ring, w, new Set(taken), open);
+
+  if (near === null) {
+    return forcedSpot(s, ring, w, taken);
+  }
+
+  const beside =
+    near.y < ring.box.y + ring.box.h && near.y + near.h > ring.box.y;
+
+  if (
+    beside &&
+    rings.some((other) => other !== ring && meets(near, other.box))
+  ) {
+    return forcedSpot(s, ring, w, taken);
+  }
+
+  for (const key of cellsOf(near)) {
+    taken.add(key);
+  }
+
+  return near;
 };
 
 const paintChip = (
@@ -1958,6 +2017,20 @@ const createOverlay = (
 
     const page = isPageKind(layer.kind);
     const s = required(layer.source);
+
+    if (!page) {
+      const right = layer.bandLeft + spanX(s).width;
+      const edge = s.clientWidth * 0.15;
+
+      if (
+        (layer.bandLeft > 0 && s.scrollLeft < layer.bandLeft + edge) ||
+        (right < s.scrollWidth - 1 &&
+          s.scrollLeft + s.clientWidth > right - edge)
+      ) {
+        return false;
+      }
+    }
+
     const shown = pageView();
     const view = page ? shown.height : s.clientHeight;
     const total = page ? docHeight : s.scrollHeight;
@@ -2200,7 +2273,7 @@ const createOverlay = (
     const boxes: Box[] = [];
 
     for (const e of list) {
-      if ((e.w === 0 && e.h === 0) || !e.el.isConnected) {
+      if (e.w === 0 || e.h === 0 || !e.el.isConnected) {
         continue;
       }
 
@@ -2294,7 +2367,7 @@ const createOverlay = (
 
     for (const tone of PLACE_ORDER) {
       for (const ring of rings) {
-        if (toneOf(ring) !== tone) {
+        if (toneOf(ring) !== tone || !inView(s, ring)) {
           continue;
         }
 
@@ -2329,8 +2402,7 @@ const createOverlay = (
         s,
         ring,
         solo,
-        placeChip(s, ring, solo.w, taken, open) ??
-          forcedSpot(s, ring, solo.w, taken),
+        lastSpot(s, ring, solo.w, taken, open, rings),
         state
       );
     }
@@ -2456,9 +2528,12 @@ const createOverlay = (
     const place = layer.kind === "scroller" ? measureScroller(layer) : null;
     const band = bandFor(layer);
 
+    const span =
+      layer.kind === "scroller" && layer.source ? spanX(layer.source) : null;
+
     layer.bandTop = band.top;
     layer.bandHeight = band.height;
-    layer.bandLeft = 0;
+    layer.bandLeft = span?.left ?? 0;
 
     const list: Entry[] = [];
 
@@ -2472,10 +2547,7 @@ const createOverlay = (
       list
     );
 
-    const width =
-      layer.kind === "scroller" && layer.source
-        ? layer.source.clientWidth
-        : DOC.documentElement(document).clientWidth;
+    const width = span?.width ?? DOC.documentElement(document).clientWidth;
 
     return { entries: list, layer, place, sticky: null, width };
   };
@@ -3030,6 +3102,11 @@ const createOverlay = (
     }
   };
 
+  const shiftedX = (layer: Layer): boolean =>
+    layer.surface.live &&
+    layer.source !== null &&
+    layer.source.scrollLeft - layer.bandLeft !== layer.surface.left;
+
   const settleScroll = () => {
     scrollTimer = 0;
 
@@ -3046,7 +3123,7 @@ const createOverlay = (
         restale(layer);
       }
 
-      if (TIMELINE === null && layer.kind === "scroller") {
+      if (layer.kind === "scroller" && (TIMELINE === null || shiftedX(layer))) {
         layer.dirty = true;
       }
     }

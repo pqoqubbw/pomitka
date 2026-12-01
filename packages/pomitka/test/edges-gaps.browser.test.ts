@@ -77,10 +77,10 @@ const DESCRIPTIVE_LABELS: readonly EdgeCase[] = [
     why: "each Includes sits under its own card title",
   },
   {
-    expect: { "#a": "review" },
+    expect: { "#a": "none" },
     html: '<h2>Plans</h2><h3>Includes</h3><p>Storage</p><h3 id="a">Includes</h3><p>Seats</p>',
     name: "same heading twice in one section",
-    why: "a heading list reads Includes, Includes with nothing to tell them apart",
+    why: "WCAG does not ask headings to be unique, and only a person can tell whether the context sets them apart",
   },
   {
     expect: { "#a": "none" },

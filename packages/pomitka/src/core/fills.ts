@@ -1,3 +1,4 @@
+import { clipRects } from "./clip";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { cycled, linearLayers, listOf, regionOf } from "./layers";
@@ -211,8 +212,7 @@ const SHADOW_SPLIT = /,(?![^(]*\))/u;
 
 const plainEffects = (style: CSSStyleDeclaration): boolean =>
   style.filter === "none" &&
-  (style.maskImage === "" || style.maskImage === "none") &&
-  style.clipPath === "none";
+  (style.maskImage === "" || style.maskImage === "none");
 
 const rectOfPseudo = (
   host: DOMRect,
@@ -372,6 +372,30 @@ const scrollsNow = (host: Element, style: CSSStyleDeclaration): boolean =>
   (SCROLLS.has(style.overflowX) && host.scrollWidth > host.clientWidth) ||
   (SCROLLS.has(style.overflowY) && host.scrollHeight > host.clientHeight);
 
+const cut = (
+  patches: readonly Patch[],
+  clips: readonly DOMRect[] | null
+): Patch[] =>
+  clips === null
+    ? [...patches]
+    : patches.flatMap((patch) =>
+        clips.flatMap((clip) => {
+          const left = Math.max(patch.rect.left, clip.left);
+          const top = Math.max(patch.rect.top, clip.top);
+          const right = Math.min(patch.rect.right, clip.right);
+          const bottom = Math.min(patch.rect.bottom, clip.bottom);
+
+          return right > left && bottom > top
+            ? [
+                {
+                  color: patch.color,
+                  rect: new DOMRect(left, top, right - left, bottom - top),
+                },
+              ]
+            : [];
+        })
+      );
+
 const fillsOf = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
@@ -401,7 +425,6 @@ const fillsOf = (
   }
 
   const mode = modeOf(style);
-  const plain = plainEffects(style) && silent(style.content) && mode !== null;
   const shift = shiftOf(style.transform) ?? { x: 0, y: 0 };
   const placed = rectOfPseudo(host.getBoundingClientRect(), hostStyle, style);
   const rect = new DOMRect(
@@ -410,20 +433,29 @@ const fillsOf = (
     placed.width,
     placed.height
   );
+  const clips = clipRects(style.clipPath, rect);
+  const plain =
+    plainEffects(style) &&
+    silent(style.content) &&
+    mode !== null &&
+    clips !== null;
   const after = pseudo === "::after";
   const z = zOf(style.zIndex);
   const patches: Patch[] = plain
     ? patchesOf(style, rect)
     : [{ color: null, rect }];
 
-  return [
-    ...patches,
-    ...strips(style, rect).map((strip) => ({ color: null, rect: strip })),
-    ...shadowBands(style.boxShadow, rect).map((band) => ({
-      color: null,
-      rect: band,
-    })),
-  ].map((patch): Fill => ({
+  return cut(
+    [
+      ...patches,
+      ...strips(style, rect).map((strip) => ({ color: null, rect: strip })),
+      ...shadowBands(style.boxShadow, rect).map((band) => ({
+        color: null,
+        rect: band,
+      })),
+    ],
+    plain && style.clipPath !== "none" ? clips : null
+  ).map((patch): Fill => ({
     after,
     color: patch.color,
     mode: mode ?? "normal",
@@ -568,7 +600,7 @@ const slotOf = (
 
 type Maybe = { slot: number; color: Rgba; above: boolean };
 
-type Tint = { color: Rgba; mode: Mode };
+type Tint = { color: Rgba; mode: Mode; slot: number | null };
 
 type Painted = {
   under: Rgba[][];
@@ -593,9 +625,9 @@ const place = (
   }
 
   if (fill.mode !== "normal") {
-    painted.tints.push({ color, mode: fill.mode });
+    painted.tints.push({ color, mode: fill.mode, slot });
 
-    return slot === null && whole;
+    return whole;
   }
 
   if (slot !== null && whole) {
@@ -666,13 +698,23 @@ const tintsHold = (
   painted: Painted,
   steps: readonly Step[],
   floor: number
-): boolean =>
-  painted.over.length === 0 &&
-  painted.maybe.length === 0 &&
-  steps.every(
-    ({ style }, index) =>
-      style.opacity === "1" && (index >= floor || !formsContext(style))
+): boolean => {
+  const slot = painted.tints[0]?.slot ?? null;
+  const from = slot ?? 0;
+
+  return (
+    painted.maybe.length === 0 &&
+    painted.tints.every((tint) => tint.slot === slot) &&
+    (slot === null
+      ? painted.over.length === 0
+      : (painted.under[slot]?.length ?? 0) === 0) &&
+    steps.every(
+      ({ style }, index) =>
+        index < from ||
+        (style.opacity === "1" && (index >= floor || !formsContext(style)))
+    )
   );
+};
 
 const fillsUnder = (
   steps: readonly Step[],

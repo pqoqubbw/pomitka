@@ -113,7 +113,6 @@ import { role } from "../src/rules/role";
 import { roleAllowed } from "../src/rules/role-allowed";
 import { routeTitle } from "../src/rules/route-title";
 import { safeArea } from "../src/rules/safe-area";
-import { sameNameLinks } from "../src/rules/same-name-links";
 import { selectColors } from "../src/rules/select-colors";
 import { sensoryInstructions } from "../src/rules/sensory-instructions";
 import { serverImageMap } from "../src/rules/server-image-map";
@@ -469,14 +468,6 @@ const CASES: readonly Case[] = [
     rule: nonTextContrast,
     sheet: ["− [#c9d1d9] #c9d1d9", "// fine if it is a brand mark"],
     title: "Icon contrast unknown, needs 3:1",
-  },
-  {
-    at: "#b",
-    html: '<main><a id="a" href="/act/one">ACT rules</a> <a id="b" href="/act/two">ACT rules</a></main>',
-    line: "Nothing near them tells them apart",
-    rule: sameNameLinks,
-    sheet: ['+ aria-describedby="…"', "// or give each its own text"],
-    title: "Same link text, 2 different destinations",
   },
   {
     at: "#first",
@@ -1826,18 +1817,6 @@ const CASES: readonly Case[] = [
       "// on the app root, not on body",
     ],
     title: "Aria-hidden hides the whole page",
-  },
-  {
-    at: "#again",
-    html: "<h1>Site</h1><h2>Institutional Links</h2><p>one</p><h2 id=again>Institutional Links</h2>",
-    line: "Same level, in the same section",
-    rule: descriptiveLabels,
-    sheet: [
-      "− <h2>Institutional Links</h2>",
-      "+ <h2>…</h2>",
-      "// fine for one repeated part",
-    ],
-    title: "Same text as another heading here",
   },
   {
     at: "h2",

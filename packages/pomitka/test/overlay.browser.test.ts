@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createOverlay } from "../src/ui/overlay";
 import type { Overlay, Shown } from "../src/ui/overlay";
+import { until } from "./ui-kit";
 
 const required = <T>(value: T | undefined): T => {
   if (value === undefined) {
@@ -44,6 +45,27 @@ const groupOf = (el: Element): Shown => ({
   issues: [],
   tier: "certain",
 });
+
+const ownersIn = (
+  overlay: Overlay,
+  right: number,
+  top: number,
+  bottom: number
+): Set<Element> => {
+  const owners = new Set<Element>();
+
+  for (let x = 0; x < right; x += 4) {
+    for (let y = top; y < bottom; y += 4) {
+      const hit = overlay.chipBox(x, y);
+
+      if (hit) {
+        owners.add(hit.el);
+      }
+    }
+  }
+
+  return owners;
+};
 
 const boxes = (count: number, css: (i: number) => string): HTMLElement[] => {
   const list: HTMLElement[] = [];
@@ -211,6 +233,107 @@ describe("overlay at scale", () => {
     } finally {
       reads.mockRestore();
     }
+  });
+
+  it("draws no chip for a ring scrolled out of an inner scroller", async () => {
+    const track = document.createElement("div");
+
+    track.style.cssText =
+      "position:absolute;left:20px;top:100px;width:300px;height:120px;overflow-x:auto;display:flex;gap:16px;";
+
+    const slides = Array.from({ length: 5 }, () => {
+      const slide = document.createElement("div");
+
+      slide.style.cssText = "flex:none;width:260px;height:120px;";
+
+      return slide;
+    });
+
+    track.append(...slides);
+    document.body.append(track);
+
+    const overlay = mountOverlay();
+
+    overlay.setShown(slides.map(groupOf));
+    await frames(6);
+
+    const owners = ownersIn(overlay, 360, 60, 260);
+
+    expect({
+      far: slides.slice(2).some((slide) => owners.has(slide)),
+      near: owners.size > 0,
+    }).toStrictEqual({ far: false, near: true });
+  });
+
+  it("follows an inner scroller wider than one canvas to its far end", async () => {
+    const track = document.createElement("div");
+
+    track.style.cssText =
+      "position:absolute;left:20px;top:100px;width:600px;height:120px;overflow-x:auto;display:flex;gap:16px;";
+
+    const slides = Array.from({ length: 12 }, () => {
+      const slide = document.createElement("div");
+
+      slide.style.cssText = "flex:none;width:560px;height:120px;";
+
+      return slide;
+    });
+
+    track.append(...slides);
+    document.body.append(track);
+
+    const overlay = mountOverlay();
+
+    overlay.setShown(slides.map(groupOf));
+    await frames(6);
+
+    track.scrollLeft = track.scrollWidth;
+
+    await until(() =>
+      ownersIn(overlay, 640, 100, 240).has(slides.at(-1) ?? track)
+    );
+
+    const owners = ownersIn(overlay, 640, 100, 240);
+
+    expect({
+      first: owners.has(slides[0] ?? track),
+      last: owners.has(slides.at(-1) ?? track),
+    }).toStrictEqual({ first: false, last: true });
+  });
+
+  it("keeps the page as wide as it was", async () => {
+    const edge = document.createElement("aside");
+
+    edge.style.cssText =
+      "position:sticky;top:0;margin-left:auto;width:0;height:200px;overflow:hidden;";
+
+    document.body.append(edge);
+
+    const before = document.documentElement.scrollWidth;
+    const overlay = mountOverlay();
+
+    overlay.setShown([groupOf(edge)]);
+    await frames(6);
+
+    expect(document.documentElement.scrollWidth).toBe(before);
+  });
+
+  it("draws no ring around a box with no width or no height", async () => {
+    const [shut, flat, open] = boxes(
+      3,
+      (i) =>
+        [
+          "right:0;top:0;width:0;height:300px;",
+          "left:20px;top:40px;width:200px;height:0;",
+          "left:20px;top:80px;width:40px;height:20px;",
+        ][i] ?? ""
+    );
+    const overlay = mountOverlay();
+
+    overlay.setShown([shut, flat, open].map((el) => groupOf(required(el))));
+    await frames(4);
+
+    expect(overlay.stats()).toStrictEqual({ items: 1, merged: 0, rings: 1 });
   });
 
   it("merges neighbours into rings with a count only when dense", async () => {

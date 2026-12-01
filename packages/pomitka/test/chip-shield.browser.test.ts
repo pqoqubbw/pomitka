@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { commands, userEvent } from "vitest/browser";
 
 import { name } from "../src/rules/name";
 import { SEL, frames, mount as mountUi, until } from "./ui-kit";
@@ -9,6 +9,18 @@ const PAGE = `
 <div id="under" style="position:absolute;left:60px;top:200px;width:320px;height:80px;cursor:text"></div>
 <button id="target" style="position:absolute;left:100px;top:220px;width:120px;height:40px"></button>
 `;
+
+type Step =
+  | readonly ["move", number, number, number?]
+  | readonly ["down" | "up"];
+
+const pointer = async (steps: readonly Step[]): Promise<void> => {
+  await (
+    commands as unknown as {
+      pointer: (steps: readonly Step[]) => Promise<void>;
+    }
+  ).pointer(steps);
+};
 
 const cleanups: (() => void)[] = [];
 
@@ -124,6 +136,54 @@ describe("pointer over a chip", () => {
       card: cardOpen(),
       clicks,
     }).toStrictEqual({ card: true, clicks: 0 });
+  });
+
+  it("keeps the card open when a text selection starts inside it and ends outside", async () => {
+    await mount();
+    const under = document.querySelector("#under");
+    const { x, y } = chipPoint();
+    const box = under?.getBoundingClientRect();
+
+    if (!under || !box) {
+      throw new Error("no page element");
+    }
+
+    await at(x, y);
+
+    await userEvent.click(under, {
+      force: true,
+      position: { x: x - box.left, y: y - box.top },
+    });
+
+    await until(cardOpen);
+
+    const title = [...document.querySelectorAll("*")]
+      .map((el) =>
+        el.shadowRoot?.querySelector(`${SEL.card} h2, ${SEL.card} p`)
+      )
+      .find((el) => el !== null && el !== undefined);
+
+    if (!title) {
+      throw new Error("no card text");
+    }
+
+    const from = title.getBoundingClientRect();
+
+    await pointer([
+      ["move", from.left + 4, from.top + from.height / 2],
+      ["down"],
+      ["move", box.right - 10, box.bottom - 10, 8],
+      ["up"],
+    ]);
+
+    await frames(30);
+
+    expect(cardOpen()).toBeTruthy();
+
+    await userEvent.click(under, { force: true, position: { x: 5, y: 5 } });
+    await until(() => !cardOpen());
+
+    expect(cardOpen()).toBeFalsy();
   });
 
   it("drops the shield when the page scrolls", async () => {

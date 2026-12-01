@@ -136,6 +136,41 @@ const paints = (
   bordered(s) ||
   placedPseudo(el, ctx);
 
+const SHOWN = { opacityProperty: true, visibilityProperty: true } as const;
+
+const showsPaint = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean => {
+  if (s.opacity === "0") {
+    return false;
+  }
+
+  if (el.checkVisibility(SHOWN) && paints(el, s, ctx)) {
+    return true;
+  }
+
+  for (const inner of el.querySelectorAll("*")) {
+    const box = inner.getBoundingClientRect();
+
+    if (ctx.shadowRootOf(inner) !== null) {
+      return true;
+    }
+
+    if (
+      box.width > 0 &&
+      box.height > 0 &&
+      inner.checkVisibility(SHOWN) &&
+      paints(inner, getComputedStyle(inner), ctx)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const islandOrigin = (island: Island): { x: number; y: number } => {
   if (island === null) {
     return { x: scrollX, y: scrollY };
@@ -275,7 +310,8 @@ const visit = (
       el,
       full:
         r.width >= ctx.win.innerWidth - SLACK &&
-        r.height >= ctx.win.innerHeight - SLACK,
+        r.height >= ctx.win.innerHeight - SLACK &&
+        showsPaint(el, s, ctx),
     });
   } else if (s.display !== "contents") {
     addPaint(el, s, walk, index, order, ctx);

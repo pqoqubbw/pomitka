@@ -86,7 +86,6 @@ import { requiredParent } from "./required-parent";
 import { role } from "./role";
 import { roleAllowed } from "./role-allowed";
 import { safeArea } from "./safe-area";
-import { sameNameLinks } from "./same-name-links";
 import { selectColors } from "./select-colors";
 import { sensoryInstructions } from "./sensory-instructions";
 import { serverImageMap } from "./server-image-map";
@@ -119,7 +118,6 @@ const CLI_RULES: readonly Rule[] = [
   fieldBoundary,
   nonTextContrast,
   linkInText,
-  sameNameLinks,
   textSpacing,
   clippedText,
   name,

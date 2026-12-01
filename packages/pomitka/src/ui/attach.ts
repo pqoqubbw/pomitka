@@ -492,8 +492,14 @@ const attachOverlay = (
   };
   const shell = createShell({ ...controls, slices: SLICES });
 
+  const pressed = { own: false };
+
   const onPick = (event: MouseEvent): void => {
-    if (!event.isTrusted || isOwnAt(event)) {
+    const { own } = pressed;
+
+    pressed.own = false;
+
+    if (!event.isTrusted || own || isOwnAt(event)) {
       return;
     }
 
@@ -527,9 +533,11 @@ const attachOverlay = (
   };
 
   const onPress = (event: MouseEvent): void => {
+    pressed.own = event.isTrusted && isOwnAt(event);
+
     if (
       event.isTrusted &&
-      !isOwnAt(event) &&
+      !pressed.own &&
       view.rings &&
       overlay.chipBox(event.clientX, event.clientY)
     ) {

@@ -63,14 +63,14 @@ const LABELS_FIXTURE = `
     <h1>Pricing</h1>
     <h2>Starter</h2>
     <h3>Features</h3>
-    <h3 data-expect="descriptive-labels:review">Features</h3>
+    <h3>Features</h3>
     <h2>Pro</h2>
     <h3>Features</h3>
     <h2 data-expect="descriptive-labels:review">Heading</h2>
     <h2 data-expect="descriptive-labels:review">Lorem ipsum dolor sit amet</h2>
     <div role="heading" aria-level="2" data-expect="descriptive-labels:review">Heading 2</div>
     <h2>Title</h2>
-    <h2 data-expect="descriptive-labels:review">Starter. </h2>
+    <h2>Starter. </h2>
     <h3>FAQ</h3>
     <h4>Features:</h4>
     <h3 style="display:none">FAQ</h3>
@@ -206,7 +206,7 @@ describe(descriptiveLabels.meta.id, () => {
     document.body.replaceChildren();
   });
 
-  it("reviews repeated sibling headings and placeholder headings and labels", async () => {
+  it("reviews placeholder headings and labels, not repeated ones", async () => {
     document.body.innerHTML = LABELS_FIXTURE;
     engine = await audit("aa", [descriptiveLabels]);
 

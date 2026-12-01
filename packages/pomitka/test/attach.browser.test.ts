@@ -168,6 +168,27 @@ describe("overlay glue", () => {
     detach();
   });
 
+  it("leaves findings on the body to the list, like the root", async () => {
+    document.body.innerHTML = `<main><div id="t" role="text">hi</div></main>`;
+    document.body.setAttribute("role", "text");
+
+    const instance = createPomitka({ rules: [role] });
+
+    live.push(instance);
+
+    const detach = attachOverlay(instance);
+
+    await settle(instance);
+    document.body.removeAttribute("role");
+
+    expect([
+      instance.issues().some((issue) => issue.el === document.body),
+      shown(),
+    ]).toStrictEqual([true, ["t review role"]]);
+
+    detach();
+  });
+
   it("keeps findings answered fine as ignored and shows bugs as certain", async () => {
     document.body.innerHTML = `<main><div id="t" role="text">hi</div><div id="u" role="text">yo</div></main>`;
 

@@ -649,7 +649,7 @@ describe(formatRun, () => {
 
     expect(text.trim().split("\n").slice(-2)).toStrictEqual([
       "1 certain issue, 1 to review (add --all), 1 url",
-      "wcag 2.2 aa: 1 fail, 1 to review, 36 checked clean, 17 left to a person",
+      "wcag 2.2 aa: 1 fail, 1 to review, 35 checked clean, 18 left to a person",
     ]);
   });
 
@@ -775,7 +775,7 @@ describe(checkJson, () => {
       name: "review",
       targetSize: undefined,
       title: "clean",
-      totals: { clean: 35, fails: 1, person: 13, review: 1 },
+      totals: { clean: 34, fails: 1, person: 14, review: 1 },
     });
   });
 });

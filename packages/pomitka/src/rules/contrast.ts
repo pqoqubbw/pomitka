@@ -947,60 +947,28 @@ const blend = (mix: Mix, bg: Rgba, flat: boolean, opacity: number): void => {
   mix.r = (mix.r + br * keep) * opacity;
 };
 
-const compose = (
-  chain: Element[],
-  fg: Rgba,
-  canvas: Canvas,
-  ctx: RuleContext,
-  { fills, over: overlays, bare, tints }: Layers = NO_LAYERS
-): { fg: Rgba; bg: Rgba } => {
-  const html = DOC.documentElement(document);
-  const propagated =
-    readLayer(html, ctx).bg.a === 0 ? DOC.body(document) : html;
-  const withText: Mix = { a: 0, b: 0, g: 0, r: 0 };
-  const withoutText: Mix = { a: 0, b: 0, g: 0, r: 0 };
-
-  for (const color of overlays) {
-    blend(withText, color, false, 1);
-    blend(withoutText, color, false, 1);
-  }
-
-  blend(withText, fg, false, 1);
-
-  let below: Flow = "none";
-
-  for (const [at, node] of chain.entries()) {
-    const layer = readLayer(node, ctx);
-    const flat = node === propagated || node === html;
-    const bg =
-      paintOf(layer, below) === "no" || bare.has(at) ? TRANSPARENT : layer.bg;
-
-    below = flowBelow(layer, below);
-
-    for (const fill of fills[at] ?? NO_COLORS) {
-      blend(withText, fill, false, 1);
-      blend(withoutText, fill, false, 1);
-    }
-
-    blend(withText, bg, flat, layer.opacity);
-    blend(withoutText, bg, flat, layer.opacity);
-  }
-
-  const base = premultiply(canvas.color);
-  const back = { ...unpremultiply(over(withoutText, base)) };
-  const front = { ...unpremultiply(over(withText, base)) };
-
-  tinted(back, tints);
-  tinted(front, tints);
-
-  return { bg: back, fg: front };
-};
-
 const CHAIN: Element[] = [];
 
 const TEXT_MIX: Mix = { a: 0, b: 0, g: 0, r: 0 };
 
 const BACK_MIX: Mix = { a: 0, b: 0, g: 0, r: 0 };
+
+const EMPTY_MIX: Readonly<Mix> = { a: 0, b: 0, g: 0, r: 0 };
+
+const under = (mix: Mix, top: Mix): void => {
+  const keep = 1 - top.a;
+
+  mix.r = top.r + mix.r * mix.a * keep;
+  mix.g = top.g + mix.g * mix.a * keep;
+  mix.b = top.b + mix.b * mix.a * keep;
+  mix.a = top.a + mix.a * keep;
+
+  if (mix.a > 0) {
+    mix.r /= mix.a;
+    mix.g /= mix.a;
+    mix.b /= mix.a;
+  }
+};
 
 const finishMix = (mix: Mix, base: Rgba): void => {
   const keep = 1 - mix.a;
@@ -1031,6 +999,9 @@ const composeMixes = (
   ctx: RuleContext,
   { fills, over: overlays, bare, tints }: Layers = NO_LAYERS
 ): void => {
+  const split = tints[0]?.slot ?? null;
+  let front: { back: Mix; text: Mix } | null = null;
+
   const html = DOC.documentElement(document);
   const propagated =
     readLayer(html, ctx).bg.a === 0 ? DOC.body(document) : html;
@@ -1059,6 +1030,12 @@ const composeMixes = (
 
     below = flowBelow(layer, below);
 
+    if (at === split) {
+      front = { back: { ...BACK_MIX }, text: { ...TEXT_MIX } };
+      Object.assign(TEXT_MIX, EMPTY_MIX);
+      Object.assign(BACK_MIX, EMPTY_MIX);
+    }
+
     for (const fill of fills[at] ?? NO_COLORS) {
       blend(TEXT_MIX, fill, false, 1);
       blend(BACK_MIX, fill, false, 1);
@@ -1072,6 +1049,23 @@ const composeMixes = (
   finishMix(BACK_MIX, canvas.color);
   tinted(TEXT_MIX, tints);
   tinted(BACK_MIX, tints);
+
+  if (front !== null) {
+    under(TEXT_MIX, front.text);
+    under(BACK_MIX, front.back);
+  }
+};
+
+const compose = (
+  chain: Element[],
+  fg: Rgba,
+  canvas: Canvas,
+  ctx: RuleContext,
+  layers: Layers = NO_LAYERS
+): { fg: Rgba; bg: Rgba } => {
+  composeMixes(chain, fg, canvas, ctx, layers);
+
+  return { bg: { ...BACK_MIX }, fg: { ...TEXT_MIX } };
 };
 
 type TextBox = { node: Text | null; rect: DOMRect | null; sized: boolean };

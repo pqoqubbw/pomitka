@@ -24,7 +24,6 @@ const QUIET = new Set([
   "lang-script",
   "meaningful-sequence",
   "required-marker",
-  "same-name-links",
   "sensory-instructions",
   "table-headers",
   "th-scope",

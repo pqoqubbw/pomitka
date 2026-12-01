@@ -1822,21 +1822,6 @@
         }
       }
     },
-    "same-name-links": {
-      "certain": false,
-      "fixtures": {
-        "edges": 10,
-        "expectations": 0,
-        "invariance": 0
-      },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
-    },
     "server-image-map": {
       "certain": false,
       "fixtures": {

@@ -1,0 +1,176 @@
+type Point = { x: number; y: number };
+
+const POLYGON = /^polygon\((?<inner>.*)\)$/u;
+
+const TOKEN = /calc\([^()]*\)|-?[\d.]+(?:px|%)?/gu;
+
+const TERM = /(?<sign>[+-])?\s*(?<amount>[\d.]+)(?<unit>px|%)/gu;
+
+const RULE = /^\s*(?<rule>evenodd|nonzero)\s*,/u;
+
+const lengthOf = (token: string, size: number): number => {
+  if (token.startsWith("calc(")) {
+    const inner = token.slice(5, -1);
+    let total = 0;
+    let found = false;
+
+    for (const match of inner.matchAll(TERM)) {
+      const groups = match.groups ?? {};
+      const amount = Number(groups.amount);
+      const value = groups.unit === "%" ? (amount / 100) * size : amount;
+
+      total += groups.sign === "-" ? -value : value;
+      found = true;
+    }
+
+    return found && inner.replaceAll(TERM, "").trim() === ""
+      ? total
+      : Number.NaN;
+  }
+
+  if (token.endsWith("%")) {
+    return (Number(token.slice(0, -1)) / 100) * size;
+  }
+
+  if (token.endsWith("px")) {
+    return Number(token.slice(0, -2));
+  }
+
+  return Number(token) === 0 ? 0 : Number.NaN;
+};
+
+const pointsOf = (
+  inner: string,
+  width: number,
+  height: number
+): Point[] | null => {
+  const points: Point[] = [];
+
+  for (const part of inner.split(",")) {
+    const tokens = part.trim().match(TOKEN) ?? [];
+    const [x = "", y = ""] = tokens;
+    const point = { x: lengthOf(x, width), y: lengthOf(y, height) };
+
+    if (tokens.length !== 2 || Number.isNaN(point.x + point.y)) {
+      return null;
+    }
+
+    points.push(point);
+  }
+
+  return points.length >= 3 ? points : null;
+};
+
+const bandRects = (
+  points: readonly Point[],
+  evenodd: boolean,
+  top: number,
+  bottom: number
+): { left: number; right: number }[] => {
+  const middle = (top + bottom) / 2;
+  const crossings: { x: number; turn: number }[] = [];
+
+  for (const [index, from] of points.entries()) {
+    const to = points[(index + 1) % points.length] ?? from;
+
+    if (
+      from.x === to.x &&
+      Math.min(from.y, to.y) < middle &&
+      Math.max(from.y, to.y) > middle
+    ) {
+      crossings.push({ turn: to.y > from.y ? 1 : -1, x: from.x });
+    }
+  }
+
+  crossings.sort((a, b) => a.x - b.x);
+
+  const spans: { left: number; right: number }[] = [];
+  let count = 0;
+  let start = 0;
+
+  for (const { turn, x } of crossings) {
+    const inside = evenodd ? count % 2 !== 0 : count !== 0;
+
+    count += evenodd ? 1 : turn;
+
+    const now = evenodd ? count % 2 !== 0 : count !== 0;
+
+    if (!inside && now) {
+      start = x;
+    } else if (inside && !now && x > start) {
+      spans.push({ left: start, right: x });
+    }
+  }
+
+  return spans;
+};
+
+const rectilinear = (points: readonly Point[]): boolean => {
+  const edges = points.map((from, index) => {
+    const to = points[(index + 1) % points.length] ?? from;
+
+    return { from, to };
+  });
+
+  return edges.every(
+    ({ from, to }) =>
+      from.x === to.x ||
+      from.y === to.y ||
+      edges.some(
+        (other) =>
+          other.from.x === to.x &&
+          other.from.y === to.y &&
+          other.to.x === from.x &&
+          other.to.y === from.y
+      )
+  );
+};
+
+const clipRects = (value: string, box: DOMRect): DOMRect[] | null => {
+  if (value === "none") {
+    return [box];
+  }
+
+  const inner = POLYGON.exec(value.trim())?.groups?.inner;
+
+  if (inner === undefined) {
+    return null;
+  }
+
+  const rule = RULE.exec(inner)?.groups?.rule;
+  const points = pointsOf(
+    rule === undefined ? inner : inner.replace(RULE, ""),
+    box.width,
+    box.height
+  );
+
+  if (points === null || !rectilinear(points)) {
+    return null;
+  }
+
+  const ys = [...new Set(points.map((point) => point.y))].toSorted(
+    (a, b) => a - b
+  );
+  const rects: DOMRect[] = [];
+
+  for (const [index, top] of ys.entries()) {
+    const bottom = ys[index + 1];
+
+    if (bottom !== undefined && bottom > top) {
+      for (const span of bandRects(points, rule === "evenodd", top, bottom)) {
+        rects.push(
+          new DOMRect(
+            box.left + span.left,
+            box.top + top,
+            span.right - span.left,
+            bottom - top
+          )
+        );
+      }
+    }
+  }
+
+  return rects;
+};
+
+export { clipRects };
