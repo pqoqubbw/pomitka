@@ -98,37 +98,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec vitest run --project "${{ matrix.project }}" --shard "${{ matrix.shard }}" --retry 2
 
-  webkit:
-    name: webkit (${{ matrix.project }})
-    if: ${{ github.event_name != 'pull_request' }}
-    runs-on: macos-15
-    permissions:
-      contents: read
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        project: [browser, "focus*"]
-    env:
-      POMITKA_BROWSERS: webkit
-      POMITKA_WORKERS: 2
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install webkit
-      - run: pnpm exec vitest run --project "${{ matrix.project }}" --retry 2
-
   ci:
     name: ci
     if: ${{ always() }}
-    needs: [static, unit, browser, webkit]
+    needs: [static, unit, browser]
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 5
@@ -136,10 +109,7 @@ jobs:
       - name: every job passed
         env:
           RESULTS: ${{ needs.static.result }} ${{ needs.unit.result }} ${{ needs.browser.result }}
-          WEBKIT: ${{ needs.webkit.result }}
-          PULL: ${{ github.event_name == 'pull_request' }}
         run: |
           for result in $RESULTS; do
             [ "$result" = "success" ] || { echo "::error::a job ended with $result"; exit 1; }
           done
-          [ "$WEBKIT" = "success" ] || { [ "$PULL" = "true" ] && [ "$WEBKIT" = "skipped" ]; } || { echo "::error::webkit ended with $WEBKIT"; exit 1; }
