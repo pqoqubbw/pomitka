@@ -322,6 +322,8 @@ const source = () =>
         server: { fs: { allow: [SOURCE, import.meta.dirname] } },
       };
 
+const POINTER_SETUP = "packages/pomitka/test/pointer-setup.ts";
+
 const config = defineConfig({
   test: {
     maxWorkers: Number(process.env.POMITKA_WORKERS ?? WORKERS),
@@ -352,6 +354,7 @@ const config = defineConfig({
                 browser: browserOptions(PARALLEL_FOCUS),
                 include: FOCUS,
                 name: "focus",
+                setupFiles: [POINTER_SETUP],
               },
             },
           ]
@@ -363,6 +366,7 @@ const config = defineConfig({
               browser: browserOptions(SOLO_FOCUS),
               include: [file],
               name: `focus-alone-${path.basename(file, ".browser.test.ts")}`,
+              setupFiles: [POINTER_SETUP],
             },
           }))
         : []),
