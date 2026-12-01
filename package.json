@@ -20,7 +20,7 @@
     "lint:package": "pnpm --filter pomitka lint:package"
   },
   "devDependencies": {
-    "@stylistic/eslint-plugin": "5.10.0",
+    "@stylistic/eslint-plugin": "6.0.1",
     "@types/node": "^22.20.5",
     "@types/pngjs": "^6.0.5",
     "@vitest/browser-playwright": "5.0.5",
