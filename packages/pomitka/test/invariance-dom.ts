@@ -1,3 +1,4 @@
+import { wait } from "../src/live/keyboard";
 import { RULES } from "../src/rules";
 import type { Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
@@ -11,6 +12,8 @@ type Transform =
   | "iframe";
 
 type Layout = Transform | "base";
+
+const FRAME_MS = 5000;
 
 const STATIC_RULES = RULES.filter((rule) => rule.scope !== "live");
 
@@ -127,6 +130,24 @@ const settle = async (
   return { issues: () => [...engine.issues.values()], stop: engine.stop };
 };
 
+const frameReady = (frame: HTMLIFrameElement): boolean => {
+  const doc = frame.contentDocument;
+
+  return (
+    doc !== null &&
+    doc.readyState === "complete" &&
+    (doc.URL !== "about:blank" || !frame.hasAttribute("srcdoc"))
+  );
+};
+
+const framesLoaded = async (frame: HTMLIFrameElement): Promise<void> => {
+  const started = performance.now();
+
+  while (!frameReady(frame) && performance.now() - started < FRAME_MS) {
+    await wait(20);
+  }
+};
+
 const findings = async (
   html: string,
   layout: Layout,
@@ -144,6 +165,7 @@ const findings = async (
   );
 
   const images = [...box.querySelectorAll("img")];
+  const frames = [...box.querySelectorAll("iframe")];
 
   if (sheet) {
     document.head.append(sheet);
@@ -156,6 +178,8 @@ const findings = async (
       await img.decode().catch(() => null);
     })
   );
+
+  await Promise.all(frames.map(framesLoaded));
 
   const engine = await settle(target);
   const found = engine.issues().flatMap((issue) => {
