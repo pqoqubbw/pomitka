@@ -4,6 +4,8 @@ An accessibility checker that runs inside your web app while you develop it. It 
 
 > **Work in progress.** pomitka is still `0.x`, so options and APIs can change between minor versions, and some checks will still get things wrong. If one does, please [open an issue](#reporting-problems). The JSON report (`pomitka/1`) only ever gains fields.
 
+What changed in each version: [pomitka.com/changelog](https://pomitka.com/changelog).
+
 ## Quick start
 
 ```sh
