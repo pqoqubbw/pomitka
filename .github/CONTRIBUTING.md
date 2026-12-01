@@ -69,7 +69,7 @@ pnpm size
 | `pnpm visual` | Overlay screenshots against the goldens |
 | `pnpm oracle` | The W3C ACT, WPT, axe-core, IBM and GDS fixtures in three engines |
 
-`pnpm test` and `pnpm oracle` start many browsers at once and take a while. A few tests that measure memory or many pages at once (`leak`, `invariance-*`) can fail under load; run that file on its own before you report it.
+`pnpm test` and `pnpm oracle` start many browsers at once and take a while. A few tests measure memory or real time (`leak`, `focus-*`) and can fail under load. CI retries a failed test twice; locally, run that file on its own before you report it.
 
 ## Rules for the code
 
