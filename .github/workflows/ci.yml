@@ -57,7 +57,7 @@ jobs:
       contents: read
     timeout-minutes: 20
     env:
-      POMITKA_WORKERS: 2
+      POMITKA_WORKERS: 4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -79,7 +79,7 @@ jobs:
   browser:
     name: browser (${{ matrix.engine }}, ${{ matrix.project }}, ${{ matrix.shard }})
     needs: static
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     timeout-minutes: 20
@@ -113,7 +113,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps ${{ matrix.engine }}
-      - run: pnpm exec vitest run --project "${{ matrix.project }}" --shard "${{ matrix.shard }}" --retry 2
+      - run: pnpm exec vitest run --project "${{ matrix.project }}" --shard "${{ matrix.shard }}"
 
   ci:
     name: ci
