@@ -1,4 +1,4 @@
-import { MAX_ID } from "../../live/wire";
+import { MAX_ID, isLoopbackOrigin } from "../../live/wire";
 import { countsOf } from "../../report/json";
 import type { Counts } from "../../types";
 import { cleanDeep, cleanText } from "../clean";
@@ -74,12 +74,15 @@ type Session = {
   tab: Tab | null;
 };
 
+type Invite = { origin: string; kid: string; key: string };
+
 type Hub = {
   open: (origin: string, send: (message: unknown) => void) => Session;
   relay: (origin: string, send: (message: unknown) => void) => Session;
   message: (session: Session, message: unknown) => boolean;
   closed: (session: Session) => void;
   query: (query: Query) => Promise<Answer>;
+  invite: (origins: readonly string[]) => Invite[];
   connected: () => boolean;
   sweep: (now: number) => void;
   wake: () => void;
@@ -96,8 +99,7 @@ const MAX_TABS = 256;
 const MAX_TABS_PER_ORIGIN = 32;
 const MAX_ISSUES = 5000;
 const MAX_KEYS = 256;
-const PAIRS_PER_MINUTE = 20;
-const MINUTE_MS = 60_000;
+const MAX_WAITING = 32;
 
 const hex = (bytes: number): string =>
   process.getBuiltinModule("node:crypto").randomBytes(bytes).toString("hex");
@@ -262,7 +264,7 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
     return true;
   };
 
-  const pairedAt: number[] = [];
+  const waiting = new Map<string, number>();
   const waiters = new Set<() => void>();
   let rev = 0;
 
@@ -283,37 +285,22 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
     session.tabNonce = message.nonce;
 
     if (typeof message.kid !== "string") {
-      const now = Date.now();
+      waiting.delete(session.origin);
+      waiting.set(session.origin, Date.now());
 
-      while (pairedAt.length > 0 && now - (pairedAt[0] ?? 0) > MINUTE_MS) {
-        pairedAt.shift();
-      }
-
-      if (pairedAt.length >= PAIRS_PER_MINUTE) {
-        return false;
-      }
-
-      pairedAt.push(now);
-
-      while (keys.size >= MAX_KEYS) {
-        const oldest = keys.keys().next().value;
+      while (waiting.size > MAX_WAITING) {
+        const oldest = waiting.keys().next().value;
 
         if (oldest === undefined) {
           break;
         }
 
-        keys.delete(oldest);
+        waiting.delete(oldest);
       }
 
-      const kid = hex(KID_BYTES);
-      const key = hex(KEY_BYTES);
+      session.send({ t: "unpaired" });
 
-      keys.set(kid, { key, origin: session.origin });
-      saveKeys();
-      session.key = key;
-      session.send({ key, kid, nonce: session.nonce, t: "pair" });
-
-      return true;
+      return false;
     }
 
     const known = keys.get(message.kid);
@@ -522,7 +509,46 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
     });
   };
 
+  const invite = (origins: readonly string[]): Invite[] => {
+    const now = Date.now();
+    const wanted = new Set(
+      [...waiting].flatMap(([origin, at]) =>
+        now - at < DROP_MS &&
+        isLoopbackOrigin(origin) &&
+        (origins.length === 0 || origins.includes(origin))
+          ? [origin]
+          : []
+      )
+    );
+
+    return [...wanted].map((origin) => {
+      while (keys.size >= MAX_KEYS) {
+        const oldest = keys.keys().next().value;
+
+        if (oldest === undefined) {
+          break;
+        }
+
+        keys.delete(oldest);
+      }
+
+      const kid = hex(KID_BYTES);
+      const key = hex(KEY_BYTES);
+
+      keys.set(kid, { key, origin });
+      waiting.delete(origin);
+
+      return { key, kid, origin };
+    });
+  };
+
   const sweep = (now: number): void => {
+    for (const [origin, at] of waiting) {
+      if (now - at > DROP_MS) {
+        waiting.delete(origin);
+      }
+    }
+
     for (const [id, tab] of tabs) {
       if (!tab.connected && now - tab.updatedAt > DROP_MS) {
         tabs.delete(id);
@@ -533,6 +559,15 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
   return {
     closed,
     connected: () => [...tabs.values()].some((tab) => tab.connected),
+    invite: (origins) => {
+      const found = invite(origins);
+
+      if (found.length > 0) {
+        saveKeys();
+      }
+
+      return found;
+    },
     message,
     open: (origin, send) => ({
       key: null,
@@ -558,5 +593,5 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
   };
 };
 
-export type { Answer, Found, Hub, Query };
+export type { Answer, Found, Hub, Invite, Query };
 export { createHub, macOf };

@@ -1,0 +1,49 @@
+name: extension
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+cache-mode: none
+
+concurrency:
+  group: extension
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.2
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm zip
+      - id: version
+        run: echo "version=$(node -p 'require("./apps/extension/dist/manifest.json").version')" >> "$GITHUB_OUTPUT"
+      - env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tag="extension-v$VERSION"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "::error::$tag already exists. Bump the version in apps/extension/static/manifest.json"
+            exit 1
+          fi
+          zip="apps/extension/release/pomitka-$VERSION.zip"
+          sum="$(sha256sum "$zip" | cut -d' ' -f1)"
+          printf 'Chrome extension %s.\n\nsha256 `%s`\n' "$VERSION" "$sum" > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" "$zip" --target "$GITHUB_SHA" --title "extension $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest=false
+          echo "Download pomitka-$VERSION.zip from the $tag release and upload it to the Chrome Web Store. sha256 $sum" >> "$GITHUB_STEP_SUMMARY"

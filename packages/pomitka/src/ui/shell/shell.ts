@@ -367,7 +367,7 @@ const createShell = (options: ShellOptions): Shell => {
 
     const box = isPage(el) ? null : options.boxOf(el);
 
-    badged = box === null || roomless(box) ? el : null;
+    badged = isPage(el) || (box !== null && roomless(box)) ? el : null;
 
     if (badged === null && options.dock(el, cardHost)) {
       return;

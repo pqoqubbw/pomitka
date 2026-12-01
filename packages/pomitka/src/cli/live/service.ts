@@ -357,6 +357,14 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
       return;
     }
 
+    if (command.cmd === "pair") {
+      socket.end(
+        `${JSON.stringify({ invites: hub.invite(queryOf(command).origins), ok: true })}\n`
+      );
+
+      return;
+    }
+
     void (async () => {
       const found = await hub.query(queryOf(command));
 

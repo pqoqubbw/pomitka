@@ -105,7 +105,7 @@ const GLOBAL_FLAGS: readonly string[] = [
 const COMMANDS: readonly Command[] = [
   {
     about: [
-      "opens each url in headless chrome, scrolls the page and lists every",
+      "opens each url in headless chrome and lists every",
       "certain issue as: rule  headline  element-or-component  selector.",
       "urls come from the arguments, else from pomitka.config.json (base and",
       "routes). a path like /pricing joins the configured base. the report",
@@ -158,9 +158,10 @@ const COMMANDS: readonly Command[] = [
   {
     about: [
       "reads the findings from the browser tab you have open, where <Pomitka />",
-      "or start() runs, through a local service it starts when needed. the",
-      "focused tab wins, then the one you used last. after a fix, run it with",
-      "--after <rev> to wait for the tab to check again and see what changed.",
+      "or start() runs, through a local service it starts when needed. a",
+      "connected tab wins, then the focused one, then the one you used last.",
+      "after a fix, run it with --after <rev> to wait for the tab to check",
+      "again and see what changed.",
     ],
     args: "",
     examples: ["pomitka now", "pomitka now --after 41", "pomitka now --json"],

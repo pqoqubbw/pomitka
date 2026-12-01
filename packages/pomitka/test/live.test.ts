@@ -34,26 +34,33 @@ const pairTab = (
   key: string;
   kid: string;
 } => {
+  hub.message(
+    hub.open(origin, () => {}),
+    { nonce: NONCE, t: "hello" }
+  );
+
+  const [invite] = hub.invite([origin]);
+  const key = invite?.key ?? "";
+  const kid = invite?.kid ?? "";
   const wire: Wire = { sent: [] };
   const session = hub.open(origin, (message) => {
     wire.sent.push(message);
   });
 
-  hub.message(session, { nonce: NONCE, t: "hello" });
+  hub.message(session, { kid, nonce: NONCE, t: "hello" });
 
-  const pair = lastOf(wire);
-  const key = String(pair.key);
+  const proof = lastOf(wire);
 
   hub.message(session, {
     loadId: "load-1",
-    mac: macOf(key, `tab|${String(pair.nonce)}|${NONCE}`),
+    mac: macOf(key, `tab|${String(proof.nonce)}|${NONCE}`),
     t: "auth",
     tabId,
     url: `${origin}/`,
     visible: true,
   });
 
-  return { key, kid: String(pair.kid), session, wire };
+  return { key, kid, session, wire };
 };
 
 const issue = (id: string): Record<string, unknown> => ({
@@ -207,16 +214,42 @@ describe("live hub", () => {
     expect(answer.ok ? "found" : answer.reason).toBe("no_tab");
   });
 
-  it("limits new pairings to a burst per minute", () => {
+  it("never hands a key to whoever answers, only to the CLI for a tab that asked", () => {
     const { hub, keys } = hubOf();
-    const results = Array.from({ length: 25 }, () =>
-      hub.message(
-        hub.open(ORIGIN, () => {}),
-        { nonce: NONCE, t: "hello" }
-      )
+    const wire: Wire = { sent: [] };
+    const knocked = hub.message(
+      hub.open(ORIGIN, (message) => {
+        wire.sent.push(message);
+      }),
+      { nonce: NONCE, t: "hello" }
+    );
+    const before = keys.size;
+    const stranger = hub.invite(["http://localhost:4000"]);
+    const first = hub.invite([ORIGIN]).map((invite) => invite.origin);
+    const again = hub.invite([]);
+
+    hub.message(
+      hub.open("https://example.com", () => {}),
+      { nonce: NONCE, t: "hello" }
     );
 
-    expect([results.filter(Boolean).length, keys.size]).toStrictEqual([20, 20]);
+    expect({
+      again: again.length,
+      before,
+      first,
+      knocked,
+      remote: hub.invite([]).length,
+      reply: lastOf(wire).t,
+      stranger: stranger.length,
+    }).toStrictEqual({
+      again: 0,
+      before: 0,
+      first: [ORIGIN],
+      knocked: false,
+      remote: 0,
+      reply: "unpaired",
+      stranger: 0,
+    });
   });
 
   it("keeps tabs from one origin apart from another and refuses a takeover", async () => {
@@ -245,10 +278,9 @@ describe("live hub", () => {
 
     hub.message(thief, { nonce: NONCE, t: "hello" });
 
-    const pair = lastOf(wire);
     const taken = hub.message(thief, {
       loadId: "x",
-      mac: macOf(String(pair.key), `tab|${String(pair.nonce)}|${NONCE}`),
+      mac: macOf("0".repeat(64), `tab|${String(lastOf(wire).nonce)}|${NONCE}`),
       t: "auth",
       tabId: "same",
       url: `${ORIGIN}/`,

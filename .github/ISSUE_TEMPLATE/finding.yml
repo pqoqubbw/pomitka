@@ -1,0 +1,89 @@
+name: Wrong finding
+description: pomitka flags something that is fine, misses a real problem, or gets the tier, numbers or fix wrong.
+labels: ["finding"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search [open and closed issues](https://github.com/pqoqubbw/pomitka/issues?q=is%3Aissue) first. Security problems go to the [private report form](https://github.com/pqoqubbw/pomitka/security/advisories/new), never here.
+
+        The fastest way to fill this in: open the finding's card and press `Copy prompt`. It copies the rule, the element, the measured values and the fix. Paste it below.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is wrong
+      options:
+        - It flags something that is fine
+        - It misses a real problem
+        - Wrong tier (certain should be review, or the other way round)
+        - Wrong numbers, wrong element or a wrong fix in the card
+    validations:
+      required: true
+  - type: input
+    id: reproduction
+    attributes:
+      label: Where I can see it
+      description: A public page where it happens, or a StackBlitz, CodePen or public repo with the smallest markup that shows it. No localhost links. I close issues I can't reproduce.
+      placeholder: https://example.com/pricing
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What pomitka says and what it should say
+      description: Which element, what the card says, and what is correct instead. If you rely on WCAG, link the success criterion or the Understanding page.
+      placeholder: |
+        The "Sign up" button gets "Contrast?" (review). Its text is #fff on #2563eb, which is 5.2:1, so it should pass.
+    validations:
+      required: true
+  - type: upload
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: The element with its ring and the open card.
+    validations:
+      required: true
+  - type: textarea
+    id: finding
+    attributes:
+      label: Copied finding
+      description: Optional. What `Copy prompt` gave you on the card.
+      render: markdown
+  - type: dropdown
+    id: host
+    attributes:
+      label: Where you ran pomitka
+      multiple: true
+      options:
+        - Chrome extension
+        - In my app (start() or <Pomitka />)
+        - CLI (pomitka check or now)
+        - Headless core (createPomitka)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The pomitka version from your lockfile, or the extension version from chrome://extensions. Not "latest".
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: browsers
+    attributes:
+      label: Browser
+      multiple: true
+      options:
+        - Chrome
+        - Safari
+        - Firefox
+        - Edge
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: prompt
+    attributes:
+      label: Fix prompt
+      description: Optional. If you know the fix, write the prompt you would give a coding agent instead of a pull request. CONTRIBUTING.md has an example.

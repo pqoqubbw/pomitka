@@ -16,7 +16,8 @@
     "oracle": "node scripts/oracle.ts",
     "mutate": "node scripts/mutate.ts",
     "ledger": "node scripts/ledger.ts",
-    "zip": "pnpm build && node scripts/zip.ts"
+    "zip": "pnpm build && node scripts/zip.ts",
+    "lint:package": "pnpm --filter pomitka lint:package"
   },
   "devDependencies": {
     "@stylistic/eslint-plugin": "5.10.0",

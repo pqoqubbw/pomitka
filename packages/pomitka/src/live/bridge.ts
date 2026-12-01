@@ -11,6 +11,9 @@ type Pairing = { kid: string; key: string };
 type Link = { pairing: Pairing | null; nonce: string; authed: boolean };
 
 const STORE_KEY = "pomitka:live";
+const STALE_KEY = "pomitka:live-stale";
+const PAIR_PARAM = "pomitka-pair";
+const PAIR_LINK = /^(?<kid>[\da-f]{16})\.(?<key>[\da-f]{64})$/u;
 const TAB_KEY = "pomitka:tab";
 const MISS_KEY = "pomitka:live-miss";
 const MISS_MS = 30_000;
@@ -106,6 +109,45 @@ const pairingOf = (): Pairing | null => {
   }
 };
 
+const takePairing = (): void => {
+  const parts = location.hash.slice(1).split("&");
+  const found = parts.find((part) => part.startsWith(`${PAIR_PARAM}=`));
+
+  if (found === undefined) {
+    return;
+  }
+
+  const rest = parts.filter((part) => part !== found).join("&");
+
+  try {
+    history.replaceState(
+      history.state,
+      "",
+      `${location.pathname}${location.search}${rest === "" ? "" : `#${rest}`}`
+    );
+  } catch {
+    location.hash = rest;
+  }
+
+  const groups = PAIR_LINK.exec(found.slice(PAIR_PARAM.length + 1))?.groups;
+
+  if (
+    groups?.kid === undefined ||
+    groups.key === undefined ||
+    (pairingOf() !== null && read(localStorage, STALE_KEY) === null)
+  ) {
+    return;
+  }
+
+  write(
+    localStorage,
+    STORE_KEY,
+    JSON.stringify({ key: groups.key, kid: groups.kid })
+  );
+
+  write(localStorage, STALE_KEY, null);
+};
+
 const tabIdOf = (): string => {
   const known = read(sessionStorage, TAB_KEY);
 
@@ -168,6 +210,8 @@ const connectBridge = (
   ) {
     return NOTHING;
   }
+
+  takePairing();
 
   const port = options.port ?? LIVE_PORT;
   const tabId = tabIdOf();
@@ -250,28 +294,6 @@ const connectBridge = (
       ...focusOf(),
     });
 
-  const onPair = async (
-    socket: WebSocket,
-    message: Message,
-    link: Link
-  ): Promise<void> => {
-    if (
-      link.pairing !== null ||
-      typeof message.kid !== "string" ||
-      typeof message.key !== "string" ||
-      typeof message.nonce !== "string"
-    ) {
-      socket.close();
-
-      return;
-    }
-
-    link.pairing = { key: message.key, kid: message.kid };
-    write(localStorage, STORE_KEY, JSON.stringify(link.pairing));
-    socket.send(await authFrame(link.pairing, message.nonce, link.nonce));
-    link.authed = true;
-  };
-
   const onProof = async (
     socket: WebSocket,
     message: Message,
@@ -306,14 +328,19 @@ const connectBridge = (
     message: Message,
     link: Link
   ): Promise<void> => {
-    if (message.t === "pair") {
-      await onPair(socket, message, link);
-    } else if (message.t === "proof") {
+    if (message.t === "proof") {
       await onProof(socket, message, link);
-    } else if (message.t === "unknown") {
+    } else if (message.t === "unpaired") {
       refuse(
         socket,
-        'pomitka: the live service does not know this tab. to pair it again, run localStorage.removeItem("pomitka:live") here and reload.'
+        "pomitka: this app isn't connected to pomitka yet. run pomitka now and open the link it prints."
+      );
+    } else if (message.t === "unknown") {
+      write(localStorage, STALE_KEY, "1");
+
+      refuse(
+        socket,
+        "pomitka: the live service doesn't know this tab's key. run pomitka now and open the link it prints to connect it again."
       );
     } else if (message.t === "ready") {
       if (!link.authed) {
@@ -478,6 +505,15 @@ const connectBridge = (
     );
   };
 
+  const onHash = (): void => {
+    takePairing();
+
+    if (pairingOf() !== null && state.socket === null) {
+      state.refused = false;
+      connect(true);
+    }
+  };
+
   const listeners: { off: () => void } = { off: NOTHING };
 
   const stop = (): void => {
@@ -485,6 +521,7 @@ const connectBridge = (
     listeners.off();
     globalThis.removeEventListener("focus", onFocus);
     globalThis.removeEventListener("blur", onBlur);
+    globalThis.removeEventListener("hashchange", onHash);
     DOC.removeEventListener(document, "visibilitychange", onFocus);
     stayHome();
     state.socket?.close();
@@ -507,6 +544,7 @@ const connectBridge = (
 
   globalThis.addEventListener("focus", onFocus);
   globalThis.addEventListener("blur", onBlur);
+  globalThis.addEventListener("hashchange", onHash);
   DOC.addEventListener(document, "visibilitychange", onFocus);
 
   if (hot !== null) {

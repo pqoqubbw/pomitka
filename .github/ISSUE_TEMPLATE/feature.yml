@@ -1,0 +1,35 @@
+name: Feature request
+description: Propose a new check, option or behavior.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        pomitka has no runtime dependencies and reports a `certain` finding only when it can prove it. It judges markup, styles and behavior, never the wording of your text. Good ideas sometimes still get a no. Start with the problem.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The page or flow you are checking, and where pomitka gets in the way or falls short.
+    validations:
+      required: true
+  - type: input
+    id: example
+    attributes:
+      label: Example page
+      description: Optional. A public page or reproduction where the new check or behavior would matter.
+  - type: textarea
+    id: today
+    attributes:
+      label: What do you do today?
+      description: Your workaround, if you have one.
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like pomitka to do?
+      description: Optional. For a new check, name the WCAG criterion or platform guideline it rests on.
+  - type: textarea
+    id: prompt
+    attributes:
+      label: Fix prompt
+      description: Optional. If you know how to build it, write the prompt you would give a coding agent instead of a pull request. CONTRIBUTING.md has an example.

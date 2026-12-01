@@ -9,10 +9,11 @@ permissions: {}
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   static:
+    name: static
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -21,6 +22,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: every lockfile entry comes from the registry with an integrity hash
+        run: |
+          test "$(grep -c 'resolution:' pnpm-lock.yaml)" = "$(grep -c 'resolution: {integrity: sha512-' pnpm-lock.yaml)"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -30,11 +34,13 @@ jobs:
       - run: pnpm check
       - run: pnpm type
       - run: pnpm build
+      - run: pnpm lint:package
+      - run: pnpm size
       - name: package contents
         working-directory: packages/pomitka
         run: |
           npm pack --dry-run --json > pack.json
-          node -e 'const [p] = require("./pack.json"); const bad = p.files.map((f) => f.path).filter((f) => !/^(dist|skills)\/|^(package\.json|README\.md|LICENSE)$/.test(f) || f.endsWith(".map")); if (bad.length) { console.error(bad); process.exit(1); }'
+          node -e 'const [p] = require("./pack.json"); const bad = p.files.map((f) => f.path).filter((f) => !/^(dist|skills)\/|^fonts\/OFL-[\w-]+\.txt$|^(package\.json|README\.md|LICENSE)$/.test(f) || f.endsWith(".map")); if (bad.length) { console.error(bad); process.exit(1); }'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: dist
@@ -44,6 +50,7 @@ jobs:
           retention-days: 1
 
   unit:
+    name: unit
     needs: static
     runs-on: ubuntu-latest
     permissions:
@@ -68,6 +75,7 @@ jobs:
       - run: pnpm exec vitest run --project unit
 
   browser:
+    name: browser (${{ matrix.engine }}, ${{ matrix.project }}, ${{ matrix.shard }})
     needs: static
     runs-on: ubuntu-latest
     permissions:
@@ -104,3 +112,19 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps ${{ matrix.engine }}
       - run: pnpm exec vitest run --project "${{ matrix.project }}" --shard "${{ matrix.shard }}"
+
+  ci:
+    name: ci
+    if: ${{ always() }}
+    needs: [static, unit, browser]
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            [ "$result" = "success" ] || { echo "::error::a job ended with $result"; exit 1; }
+          done

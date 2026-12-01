@@ -1,0 +1,77 @@
+name: Bug
+description: The overlay, a card, the list, the CLI, the extension or the API does not work as the README says.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A finding that is wrong goes in "Wrong finding" instead. Search [open and closed issues](https://github.com/pqoqubbw/pomitka/issues?q=is%3Aissue) first. Security problems go to the [private report form](https://github.com/pqoqubbw/pomitka/security/advisories/new), never here.
+  - type: input
+    id: reproduction
+    attributes:
+      label: Where I can see it
+      description: A public page where it happens, or a StackBlitz, CodeSandbox or public repo with the smallest setup that shows it. No localhost links. I close issues I can't reproduce.
+      placeholder: https://stackblitz.com/edit/...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: What to open, click, scroll or run.
+      placeholder: |
+        1. Open the page and click the toolbar icon
+        2. Scroll the carousel to the third slide
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened and how it should be
+    validations:
+      required: true
+  - type: upload
+    id: screenshot
+    attributes:
+      label: Screenshot or recording
+      description: For a CLI bug, a screenshot of the terminal works.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Optional. CLI output, or errors from the browser console.
+      render: shell
+  - type: dropdown
+    id: host
+    attributes:
+      label: Where you ran pomitka
+      multiple: true
+      options:
+        - Chrome extension
+        - In my app (start() or <Pomitka />)
+        - CLI
+        - Headless core (createPomitka)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The pomitka version from your lockfile, or the extension version from chrome://extensions. Not "latest".
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser, OS and framework
+      placeholder: Chrome 143, macOS 26.1, Next.js 16
+    validations:
+      required: true
+  - type: textarea
+    id: prompt
+    attributes:
+      label: Fix prompt
+      description: Optional. If you know the fix, write the prompt you would give a coding agent instead of a pull request. CONTRIBUTING.md has an example.

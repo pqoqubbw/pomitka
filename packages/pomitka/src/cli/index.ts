@@ -59,7 +59,7 @@ import {
   writeFiles,
 } from "./init";
 import { liveDir, socketPathOf } from "./live/keys";
-import { ask, ensureService, reachable } from "./live/reader";
+import { ask, ensureService, invitesOf, reachable } from "./live/reader";
 import { startService } from "./live/service";
 import { diffLine, liveRun, otherTabs, tabLine } from "./live/view";
 import {
@@ -984,6 +984,24 @@ const runNow = async (
   if (answer === null || !("rev" in answer)) {
     const timedOut =
       answer !== null && "reason" in answer && answer.reason === "timeout";
+    const invites = timedOut
+      ? []
+      : invitesOf(await ask(socketPath, { cmd: "pair", origins }));
+
+    if (invites.length > 0) {
+      throw failWith({
+        details: [
+          ...invites.map(
+            (invite) =>
+              `open ${invite.origin}/#pomitka-pair=${invite.kid}.${invite.key} once, in the browser where the app runs`
+          ),
+          "the link carries a key only your tabs see; after that, pomitka finds the tab by itself",
+        ],
+        headline: "this app isn't connected to pomitka yet.",
+        next: `${runner} pomitka now`,
+        reason: "action_required",
+      });
+    }
 
     throw failWith(
       timedOut

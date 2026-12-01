@@ -4,11 +4,11 @@ import { fileURLToPath } from "node:url";
 
 import { LIVE_WAIT_MS } from "../../live/wire";
 import { isRecord, parseJson, sleep } from "../util";
-import type { Answer } from "./hub";
+import type { Answer, Invite } from "./hub";
 import { liveDir, socketPathOf } from "./keys";
 
 type Command = {
-  cmd: "now" | "wait" | "stop";
+  cmd: "now" | "wait" | "stop" | "pair";
   origins?: readonly string[];
   tab?: string;
   after?: number;
@@ -29,6 +29,17 @@ const answerOf = (text: string): Answer | { ok: true } | null => {
 
   return isAnswer(value) ? value : null;
 };
+
+const invitesOf = (answer: unknown): Invite[] =>
+  isRecord(answer) && Array.isArray(answer.invites)
+    ? answer.invites.filter(
+        (item): item is Invite =>
+          isRecord(item) &&
+          typeof item.origin === "string" &&
+          typeof item.kid === "string" &&
+          typeof item.key === "string"
+      )
+    : [];
 
 const ask = async (
   socketPath: string,
@@ -134,4 +145,4 @@ const ensureService = async (
   return "";
 };
 
-export { ask, ensureService, reachable };
+export { ask, ensureService, invitesOf, reachable };

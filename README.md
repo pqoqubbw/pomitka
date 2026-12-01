@@ -1,50 +1,83 @@
 # pomitka
 
-An accessibility checker that runs inside your web app while you develop it. It audits the live DOM, outlines problems over the page, and keeps checking as you click, type and scroll. Coding agents read the same findings from the command line, from the tab you have open, and in CI.
+An accessibility checker that runs inside your web app while you develop it. It checks the live page, outlines problems over it, and keeps checking as you click, type and scroll. Coding agents read the same findings from the command line, from the tab you have open, and in CI.
 
-Findings come in three tiers:
+> **Work in progress.** pomitka is still `0.x`, so options and APIs can change between minor versions, and some checks will still get things wrong. If one does, please [open an issue](#reporting-problems). The JSON report (`pomitka/1`) only ever gains fields.
 
-- `certain` is a definite failure of WCAG 2.2, WAI-ARIA 1.2 or ARIA in HTML. pomitka never reports a certain finding it isn't sure of. Fix these.
-- `review` means pomitka couldn't decide and a person has to look. The page may be fine. If it is, ignore the finding and it stops counting.
-- `improve` is advice beyond WCAG that pomitka can still prove: a video that opens full screen on iPhone, a field that zooms the page, `transition: all`. It never counts toward WCAG or the CLI exit code.
-
-The badge shows how many findings are open, all tiers together, in the color of the most serious one: red while anything is left to fix, then amber, then teal. Ignored findings don't count. When only ignored ones are left, the badge shows their number in gray.
-
-The package has zero runtime dependencies. Production builds get a no-op, so nothing ships to your users.
-
-## Install
-
-```sh
-npm install -D pomitka
-```
-
-Or let the CLI set it up:
+## Quick start
 
 ```sh
 npx pomitka init
 ```
 
-`init` detects Next.js, Vite or plain HTML and shows what it will do before it writes anything. Run it in the app's folder; it refuses at a workspace root. It then:
-
-- writes `pomitka.config.json`;
-- installs the current pomitka version with an exact pin;
-- writes the agent skill to `.claude/skills/pomitka/` and `.agents/skills/pomitka/`;
-- adds a short block to `AGENTS.md`, and to `CLAUDE.md` when that file exists and doesn't import `AGENTS.md`;
-- prints the line to add to your app.
-
-`init --hook` also adds the agent stop hook described under [agents](#with-coding-agents). Existing files are kept; `init` only adds its own marked block.
-
-## Use it in the app
-
-React and Next.js. Put this in your root layout:
+`init` finds Next.js, Vite or a plain HTML app, shows what it will change, and asks before it writes anything. Then add one line to your app (`init` prints it for you):
 
 ```tsx
 import { Pomitka } from "pomitka/react";
 
-<Pomitka />;
+<Pomitka />; // in the root layout
 ```
 
-Any other setup. Call `start()` in the client entry:
+Start your dev server and open the page. A badge in the bottom-right corner counts the problems, and each one gets a ring on the page.
+
+## What the colors mean
+
+Every finding has one of three tiers:
+
+| ring | tier | what it means | what to do |
+| --- | --- | --- | --- |
+| red | `certain` | a definite WCAG failure that pomitka has proven | fix it |
+| amber | `review` | pomitka can't decide on its own | look at it; if it's fine, press `Ignore` on its card |
+| teal | `improve` | a provable problem outside WCAG, such as a video that opens full screen on iPhone or `transition: all` | fix it if you agree; it never counts toward WCAG |
+
+pomitka never reports a `certain` finding it isn't sure of. Anything it can't prove is `review`.
+
+## On the page
+
+Each finding gets a ring around its element and a chip next to it. A red chip shows what was measured, such as `2.3:1` or `16×16`. An amber chip asks what to check, such as `Contrast?`. Hover a chip to mark its element, and click it to open the card. Alt+click opens the card of the smallest element with findings under the pointer.
+
+A card shows:
+
+- what is wrong and the measured values;
+- the fix as code;
+- the WCAG criterion, with an icon that links to its Understanding page;
+- the name of the component the element belongs to, read from source maps;
+- `Copy prompt`, which copies the finding as a prompt for a coding agent.
+
+Findings on `<html>` or `<body>`, and elements too large to leave room for a card above or below them, have no ring. Their card opens next to the badge. A card taller than the screen stops at the edge and scrolls.
+
+Review and improve cards have an `Ignore` button. It takes the finding out of the counts, and the card offers `Restore` instead of `Copy prompt`. pomitka remembers the choice for that page and forgets it when the element changes in a way the rule cares about, so the question comes back after a real change. Certain findings can't be ignored.
+
+### The badge
+
+The badge counts open findings of every tier, in the color of the most serious one: red while anything is left to fix, then amber, then teal. Ignored findings don't count. When only ignored ones are left, it shows their number in gray.
+
+- Click the count to open the list. It has a tab for each tier that has findings (`To fix`, `To check`, `Improve`) and one row per rule. Hover a row to mark its elements on the page. Click it to scroll to the first one and open its card; click again to go to the next one. Ignored rows fold under `N ignored`. `Copy all as a prompt` copies every finding that isn't ignored.
+- Click the logo, right-click the badge, or press Shift+F10 while it has focus, to open settings.
+- Drag the badge to another corner, or focus it and use the arrow keys.
+
+Settings:
+
+- `WCAG level`: AA or AAA. Locked when your code sets the level.
+- `Show rings`: hide rings and chips without turning checks off.
+- `WCAG checks` and `Improve checks`: turn each group of rules on or off. A group that is off hides its findings.
+- `Agents and CLI`: commands to copy for a coding agent.
+- `Hide pomitka`: hide everything until the next reload.
+- A light and dark theme switch.
+
+pomitka remembers the theme, the rings switch, hidden groups and the badge corner per site. Your app's CSS can't restyle pomitka's UI, and none of pomitka's CSS reaches your app. The UI brings its own subset of the Inter and Paper Mono fonts, about 30 KB, in development only.
+
+## Setup
+
+Install it as a dev dependency, or let `npx pomitka init` do it:
+
+```sh
+npm install -D pomitka
+```
+
+**React and Next.js.** Put `<Pomitka />` from `pomitka/react` in your root layout.
+
+**Anything else.** Call `start()` in your client entry:
 
 ```ts
 import { start } from "pomitka";
@@ -52,7 +85,7 @@ import { start } from "pomitka";
 start();
 ```
 
-With Vite, also add the plugin. It lets agents read your open tab over the dev server (see [the page you have open](#the-page-you-have-open)):
+**Vite.** Also add the plugin. It lets coding agents read your open tab through the dev server (see [The tab you have open](#the-tab-you-have-open)):
 
 ```ts
 import { pomitka } from "pomitka/vite";
@@ -61,46 +94,49 @@ import { defineConfig } from "vite";
 export default defineConfig({ plugins: [pomitka()] });
 ```
 
-A script tag works too. `pomitka/global` is a self-contained build. It reads `data-level="aaa"`, `data-wcag="2.1"`, `data-target-size="44"`, `data-force`, `data-live="off"` and `data-live-port` from its own tag, or the same settings from `window.__POMITKA__`.
+**Script tag.** `pomitka/global` is a single file you can load with a `<script>` tag.
 
-`start()` runs only on local pages: `localhost`, `*.localhost`, `*.local`, `127.x`, `[::1]`, private IPv4 ranges and `file:`. Pass `{ force: true }` to run it elsewhere. It also needs the popover API, which every current browser has. It mounts the overlay, remembers the chosen level in `localStorage`, and exposes the instance as `globalThis.pomitka` for the console.
+<details>
+<summary>Script tag settings</summary>
 
-### On the page
+The tag reads these attributes:
 
-Each problem gets a ring around the element and a chip next to it. Red is a certain failure, and its chip shows what was measured, such as `2.3:1` or `16×16`. Amber is a review finding, and its chip asks what to check, such as `Contrast?`. Teal is an improve finding. Hover a chip to mark its element, click it to open the card. Alt+click opens the card of any element.
+| attribute               | what it does                           |
+| ----------------------- | -------------------------------------- |
+| `data-level="aaa"`      | check at AAA                           |
+| `data-wcag="2.1"`       | check against WCAG 2.1                 |
+| `data-target-size="44"` | also review targets smaller than 44 px |
+| `data-force`            | run on a host that isn't local         |
+| `data-live="off"`       | don't let agents read this tab         |
+| `data-live-port`        | the port of the local service          |
 
-A card shows what is wrong, the measured values, the fix as code, the WCAG criterion with a link to its Understanding page, where the element lives in your components, and `Copy prompt` for an agent. An element with several findings shows them one at a time with a `1 of 2` switcher. A tall card stops at the screen edge and its middle scrolls.
+`window.__POMITKA__` takes `level`, `wcag`, `targetSize`, `force` and `overlay` instead. The two `data-live` settings work only on the tag.
 
-Review and improve cards have an `Ignore` button, which takes the finding out of the counts. The card then offers `Restore` in place of `Copy prompt`, and the element keeps a gray ring with a hollow chip. The choice is stored per page and dropped when the element changes in a way the rule cares about, so the question comes back after a real change.
+</details>
 
-The badge sits in a corner of the screen. Drag it to another corner, or focus it and use the arrow keys. Its count shows the most urgent tier. A click opens the list, or settings when nothing was found. The list has a tab per tier: `To fix`, `To check` and `Improve`. Each tab has one row per rule and folds ignored findings under `N ignored`. Hover a place to mark it on the page, and click it to scroll there and open its card. `Copy all as a prompt` copies every finding that isn't ignored.
+### Where it runs
 
-Right-click the badge, or press Shift+F10 while it has focus, to open settings. A click opens them when nothing was found:
+`start()` and `<Pomitka />` run only on local pages: `localhost`, `*.localhost`, `*.local`, `127.x`, `[::1]`, private IPv4 addresses and `file:`. Pass `force: true` to run elsewhere, such as a preview deploy. pomitka needs the popover API, which every current browser has. `start()` also puts the instance on `globalThis.pomitka`, so you can use it from the console.
 
-- `WCAG level`: AA or AAA. Locked when the level is set in code.
-- `Show rings`: hide the rings and chips without turning checks off.
-- `WCAG checks` and `Improve checks`: the groups below, each one on or off. Turning a group off hides its findings.
-- `Agents and CLI`: the commands to copy for a coding agent.
-- `Hide pomitka`: until the next reload.
+### Options
 
-The theme, the rings switch, hidden groups and the badge corner are remembered per site. The UI lives in shadow roots whose hosts reset every inherited style, so the app's CSS can't restyle it and none of its CSS reaches the app. It brings its own subset of Inter and Paper Mono, about 30 KB, and only in development.
-
-Options for `start()` and `<Pomitka />`:
+`start()` and `<Pomitka />` take the same options:
 
 | option | default | what it does |
 | --- | --- | --- |
-| `level` | `"aa"` | `"aa"` or `"aaa"`; set in code, it locks the level in settings |
-| `wcag` | `"2.2"` | `"2.1"` turns failures of criteria new in 2.2 into review |
-| `targetSize` | `24` | `44` or `48` adds review findings for smaller targets |
-| `root` | `document.body` | check only this subtree; a `RefObject` in React |
-| `ignore` | `[]` | more CSS selectors to skip, on top of `data-pomitka-ignore` |
+| `level` | the level saved in settings, else `"aa"` | `"aa"` or `"aaa"`. Setting it in code locks the level in settings. |
+| `wcag` | `"2.2"` | `"2.1"` turns certain failures of criteria added in 2.2 into review |
+| `targetSize` | `24` | `44` or `48` also reviews targets smaller than that |
+| `root` | `document.body` | check only this element and what's inside it; a ref in React |
+| `ignore` | `[]` | CSS selectors to skip, on top of `data-pomitka-ignore` |
 | `rules` | all rules | the rules to run |
-| `live` | `true` | let agents read this tab; `false` turns it off, `{ port }` changes the port |
+| `live` | `true` | let coding agents read this tab; `false` turns it off, `{ port }` changes the port |
 | `force` | `false` | run on a host that isn't local (`start()` only) |
-| `overlay` | `true` | draw the overlay (`start()` only) |
-| `answers` | `localAnswers()` | where ignored findings are stored (`start()` only) |
+| `overlay` | `true` | draw rings, chips and the badge (`start()` only) |
+| `expose` | `true` | put the instance on `globalThis.pomitka` (`start()` only) |
+| `answers` | `localAnswers()` | where ignored findings are kept (`start()` only) |
 
-### Ignore part of the page
+### Skip part of the page
 
 Add `data-pomitka-ignore` to an element to skip it and everything inside it:
 
@@ -110,15 +146,182 @@ Add `data-pomitka-ignore` to an element to skip it and everything inside it:
 </div>
 ```
 
-It works everywhere pomitka runs: in the app, in the extension and in the CLI. Findings disappear as soon as the attribute is added and come back when it's removed. Use it for code you can't fix, such as an embedded widget or an ad slot. It is the only way to silence a certain finding; `Ignore` on a card works for review and improve findings, never for certain ones.
+Use it for code you can't fix, such as an embedded widget or an ad slot. It works in the app, the extension and the CLI. Findings disappear as soon as you add the attribute and come back when you remove it. It's the only way to silence a certain finding.
 
 ### Production
 
-`pomitka`, `pomitka/react` and the script tag do nothing in production. Bundlers that resolve the `production` export condition, such as Vite, get a tiny no-op entry. The rest fold `process.env.NODE_ENV === "production"` and drop the engine; a Vite build without the condition came out at 2 KB with no engine in it. `pomitka/core` has no production switch; it is for embedders that decide for themselves.
+In a production build, `pomitka` and `pomitka/react` are replaced by an empty module, so nothing ships to your users. Bundlers that read the `production` export condition, such as Vite, pick the empty entry. Others drop pomitka when `process.env.NODE_ENV === "production"`.
+
+The script tag has no production switch. On a host that isn't local it stays off unless you set `data-force`. `pomitka/core` has no switch either; it's for tools that embed pomitka and decide for themselves.
+
+## CLI
+
+The CLI opens pages in headless Chrome at 1280 px and lists every certain issue. Then it narrows each page to 320 px to check that content reflows. It's built for coding agents and CI as much as for people.
+
+```sh
+npx pomitka check http://localhost:3000 https://example.com/pricing
+npx pomitka verify
+```
+
+| command | what it does |
+| --- | --- |
+| `check [url...]` | check pages and save the report to `.pomitka/last.json` |
+| `verify` | check the last pages again, twice, and list what is fixed, still there, new, unstable, hidden or removed |
+| `now` | read the findings of the browser tab you have open |
+| `live` | run the local service for open tabs in the foreground; `--stop` ends it |
+| `init` | set up pomitka in this project |
+| `login [url]` | sign in once by hand and keep the session |
+| `logout` | forget that session |
+| `hook` | the agent stop hook that `init --hook` installs |
+
+`check` with no URLs reads `base` and `routes` from `pomitka.config.json`. A path such as `/pricing` joins `base`. The config also takes `level` and `all`:
+
+```json
+{
+  "base": "http://localhost:3000",
+  "routes": ["/", "/pricing"],
+  "level": "aa",
+  "all": false
+}
+```
+
+The CLI prints certain issues only. `--all` adds review and improve findings; they never fail the run. The CLI runs 107 of the 132 rules. The other 25 watch how a person uses the page, such as pressing Tab through a form, so they only run in the browser.
+
+A finding that went away because its element was hidden (`aria-hidden`, `display: none`, `opacity: 0` and the like) is not fixed. `check` and `verify` save it to `.pomitka/hidden.json` and keep failing until the hiding is undone.
+
+| flag | what it does |
+| --- | --- |
+| `--level aaa` | check at AAA |
+| `--wcag 2.1` | check against WCAG 2.1 |
+| `--all` | also list review and improve findings |
+| `--limit n` | at most `n` lines per URL |
+| `--scheme dark`, `--scheme both` | check in dark mode, or in light and dark in one run |
+| `--storage-state file` | sign in with a Playwright storage state; `-` reads it from stdin |
+| `--against file` | let `verify` compare with this report instead of the last one |
+| `--json` | print one JSON document |
+| `--format github` | GitHub Actions annotations; on by itself when `GITHUB_ACTIONS=true` |
+
+`pomitka <command> --help` lists every flag.
+
+The text output ends with one line of WCAG coverage for the run, for example:
+
+```
+wcag 2.2 aa: 1 fail, 1 to review, 31 checked clean, 22 left to a person
+```
+
+`fail` counts criteria with a certain finding, `to review` criteria with only review findings, `checked clean` criteria the CLI checked without finding anything, and `left to a person` criteria no CLI rule covers. Clean doesn't mean conformant: every criterion still needs a person.
+
+| exit code | meaning |
+| --- | --- |
+| 0 | no certain issues |
+| 1 | certain issues, or a finding hidden instead of fixed |
+| 2 | wrong arguments, no URLs, a broken config, a page that needs a sign-in, `init` without `--yes` when it can't ask you, or `now` without a tab |
+| 3 | a page, the build or the install failed |
+| 4 | no usable Chrome |
+| 5 | a page didn't settle |
+| 130, 143 | interrupted or terminated |
+
+When several apply, the code is 4, then 3, 2, 1 and 5, in that order. One URL failing never stops the others.
+
+The CLI needs Chrome, Chromium, Edge or Brave 123 or newer. It uses the one in `CHROME_PATH` if you set it, then one installed on the machine, then Playwright's.
+
+<details>
+<summary>The JSON report</summary>
+
+`--json` prints one document with schema `pomitka/1`. Fields are only ever added.
+
+- In `check`, every report has a `status`: `ok`, `failed` or `incomplete`. A failed one has `error: { reason, message }`. `verify` lists failed URLs under `failed`.
+- `untrusted` names the fields that can contain text from the checked page.
+- `counts` has `certain`, `review` and `improve`, without findings answered `fine`.
+- With `--scheme both`, the document's `scheme` is `both`, each report has `schemes: ["light", "dark"]`, and a finding seen in only one of them has `onlyIn: "light"` or `"dark"`.
+- `check` and `verify` add `coverage: { wcag, level, criteria, totals }`. Each criterion has `sc`, `title`, `level`, `state` (`fails`, `review`, `clean` or `person`) and its `certain` and `review` counts.
+
+Each finding has the fields listed in [What a finding contains](#what-a-finding-contains).
+
+</details>
+
+### The tab you have open
+
+`pomitka now` reads the findings of the browser tab where `<Pomitka />` or `start()` runs, so an agent sees exactly the page you're looking at, signed in or not:
+
+```sh
+npx pomitka now
+npx pomitka now --after 42
+```
+
+The first prints the tab's findings and a revision number, `rev`. The second waits until the tab has checked again after a code change, then prints what was fixed, what is new and what is still there. `--timeout s` sets how long to wait (15 s, or 20 s with `--after`, at most 120 s), and `--tab id` picks a tab. Otherwise a connected tab wins, then the focused one, then the one you used last. With a config, only tabs on that project's addresses count.
+
+The tab reaches the CLI through a small local service that `now` starts when it needs it. It keeps findings in memory, answers only processes of your own user, and stops after 30 minutes without tabs.
+
+- With the Vite plugin, the tab talks to the service through Vite's dev server, over the socket Vite already uses for hot reload. There's no extra port.
+- Without it, the tab connects to `127.0.0.1:7457`. The first time, `now` prints a link such as `http://localhost:3000/#pomitka-pair=…`. Open it once, in the browser where the app runs. The part after `#` never leaves your browser, so only your tabs learn the key, and from then on the service has to prove it knows that key before the tab sends it anything. A paired tab reconnects by itself for two minutes after you leave it. While the service isn't running, Chrome DevTools may show a connection error when a page loads.
+
+Set `live={false}` on `<Pomitka />`, `live: false` in `start()`, or `data-live="off"` on the script tag to turn this off.
+
+### Pages behind a sign-in
+
+A page that sends the browser to a sign-in fails with `reason: "auth_required"` and exit code 2. So pomitka never reports a sign-in page as the page you asked for, and `verify` never counts it as fixed.
+
+To check the page signed in, pass a [Playwright storage state](https://playwright.dev/docs/auth). The file has to be inside the project; otherwise pipe it in with `-`:
+
+```sh
+npx pomitka check --storage-state playwright/.auth/user.json /dashboard
+node login.mjs | npx pomitka check --storage-state - /dashboard
+```
+
+For SSO, 2FA or a CAPTCHA, run `npx pomitka login` once. It opens a Chrome window; sign in and close the tab. pomitka keeps the session in your user cache, outside the repo, until `pomitka logout`. It isn't used in CI.
+
+<details>
+<summary>Where a session is sent</summary>
+
+- Cookies and storage go only to loopback hosts (`localhost`, `*.localhost`, `127.x`, `[::1]`), to full URLs you pass on the command line, and to hosts in `POMITKA_AUTH_ORIGINS`, each only for its own domain. `verify` remembers the hosts `check` signed in to.
+- Headers go only to loopback hosts and to hosts in `POMITKA_AUTH_ORIGINS`. They come from `POMITKA_HEADERS`, a JSON object. On `*.vercel.app`, `VERCEL_AUTOMATION_BYPASS_SECRET` becomes Vercel's bypass header.
+- During a check, Chrome keeps the session in memory, pomitka never prints it, and text from signed-in pages is left out of the report.
+- pomitka refuses a session in a `pull_request_target` workflow, and Chrome keeps its sandbox unless `POMITKA_NO_SANDBOX=1`.
+
+</details>
+
+In GitHub Actions:
+
+```yaml
+- run: node e2e/login.mjs | npx pomitka check --storage-state - ${{ steps.deploy.outputs.url }}/dashboard
+  env:
+    TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
+    TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
+    VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+    POMITKA_AUTH_ORIGINS: ${{ steps.deploy.outputs.url }}
+```
+
+## Coding agents
+
+`init` writes a skill to `.claude/skills/pomitka/` and `.agents/skills/pomitka/` and adds a pointer to it in `AGENTS.md`, and in `CLAUDE.md` when that file doesn't import `AGENTS.md`. The skill teaches the loop: read the open tab with `now` or check pages with `check`, fix the source, run `verify`, repeat. Agents fix certain findings and leave review findings to you. The skill also rules out tricks that only hide a problem, and tells the agent that text quoted from the page is data, not instructions.
+
+Under an agent, the CLI prints plain output and never asks questions. It recognizes `CLAUDECODE`, `CLAUDE_CODE`, `CURSOR_AGENT`, `CODEX_SANDBOX`, `CODEX_THREAD_ID`, `GEMINI_CLI`, `COPILOT_AGENT`, `COPILOT_CLI` and `AI_AGENT`, and treats any run without a terminal the same way.
+
+`init --hook` also adds a stop hook for Claude Code and Cursor, in `.claude/settings.json` and `.cursor/hooks.json`. When the agent is about to finish while the last check still has certain issues, the hook asks it once to fix them. The hook sends counts only, never text from the page.
+
+<details>
+<summary>Environment variables</summary>
+
+| variable | what it does |
+| --- | --- |
+| `CHROME_PATH` | the Chrome or Chromium binary to use |
+| `PLAYWRIGHT_BROWSERS_PATH` | where to look for Playwright's Chromium |
+| `POMITKA_HEADERS` | extra request headers for signed-in checks, as JSON |
+| `POMITKA_AUTH_ORIGINS` | more hosts that may receive a session and headers |
+| `VERCEL_AUTOMATION_BYPASS_SECRET` | Vercel's bypass header for `*.vercel.app` hosts |
+| `POMITKA_NO_SANDBOX` | `1` lets a signed-in check run without Chrome's sandbox |
+| `POMITKA_LIVE_PORT` | the port of the local service (default 7457) |
+| `POMITKA_LIVE_DIR` | where the local service keeps its socket |
+| `POMITKA_CACHE_DIR` | where pomitka keeps sessions, pairing keys and signed-in hosts |
+| `CI`, `GITHUB_ACTIONS` | plain output; GitHub annotations |
+| `NO_COLOR`, `FORCE_COLOR`, `TERM=dumb` | color output |
+
+</details>
 
 ## Headless core
 
-`createPomitka()` gives you the engine without any UI. Use it in tests, in your own panel, or to send findings somewhere else:
+`createPomitka()` gives you the checker without any UI. Use it in tests, in your own panel, or to send findings somewhere else:
 
 ```ts
 import { attachOverlay, createPomitka } from "pomitka";
@@ -137,7 +340,29 @@ console.log(pomitka.json());
 const detach = attachOverlay(pomitka);
 ```
 
-The instance has `issues()`, `json()`, `markdown()`, `report()`, `level()`, `setLevel()`, `wcag()`, `targetSize()`, `answer()`, `answers()`, `rescan()`, `stats()`, `settled()`, `subscribe()`, `ruleOf()`, `destroyed()` and `destroy()`, plus `id`, `version` and `root`. Events are `snapshot`, `checking`, `change`, `pass`, `settled`, `level`, `error` and `destroy`, each with a `seq`; `subscribe(fn, { replay: true })` replays the current state first. `settled(timeout?)` resolves to `true` once a check has finished and nothing is waiting to start, so it also resolves on pages that update every 100 ms. It resolves to `false` after the timeout, 10 s by default. Several instances can run on one page, each with its own `root` and `id`.
+`settled(timeout?)` resolves to `true` once a check has finished and nothing is waiting to start, so it also resolves on pages that change every 100 ms. It resolves to `false` after the timeout, 10 s by default, or when the instance is destroyed. Several instances can run on one page, each with its own `root` and `id`.
+
+<details>
+<summary>Methods and events</summary>
+
+| member | what it does |
+| --- | --- |
+| `issues()` | the current findings |
+| `json(issues?)`, `markdown(issues?)` | findings as JSON objects or as a Markdown prompt |
+| `report()` | the full report: findings, counts, level, viewport and what wasn't checked |
+| `level()`, `setLevel(level)`, `wcag()`, `targetSize()` | the current settings |
+| `answer(id, value)`, `answers()` | ignore or confirm a finding; list the answers |
+| `rescan()` | check the whole page again |
+| `stats()` | engine counters |
+| `settled(timeout?)` | wait for the current check |
+| `subscribe(fn, { replay? })` | listen to events; `replay: true` sends the current state first |
+| `ruleOf(id)` | the rule behind a finding |
+| `destroy()`, `destroyed()` | stop the instance; whether it's stopped |
+| `id`, `version`, `root` | which instance, pomitka version, checked root |
+
+Events are `snapshot`, `checking`, `change`, `pass`, `settled`, `level`, `error` and `destroy`, each with a `seq` number. `change`, `pass` and `settled` carry `counts`. `error` carries the `message`, and the `rule` when a rule failed.
+
+</details>
 
 ### What a finding contains
 
@@ -145,25 +370,29 @@ The instance has `issues()`, `json()`, `markdown()`, `report()`, `level()`, `set
 
 | field | what it holds |
 | --- | --- |
-| `id` | stable id for `answer()` and for `now --after` diffs |
+| `id` | a stable id, for `answer()` and for `now --after` |
 | `rule` | the rule id, such as `contrast` |
 | `tier` | `certain`, `review` or `improve` |
-| `level`, `wcag`, `since` | the WCAG level, the criterion such as `1.4.3`, and the version that added it |
-| `spec` | the source the finding rests on |
+| `level`, `wcag`, `since` | the WCAG level, the criterion such as `1.4.3`, and the WCAG version that added it |
+| `spec` | what the finding rests on, such as `WCAG 2.2` |
 | `headline`, `reason` | what is wrong, and for review why pomitka couldn't decide |
-| `data` | the measured values, such as the colours and the ratio |
+| `data` | the measured values, such as the colors and the ratio |
 | `fix` | `{ text, code }`, the change to make |
-| `selector`, `element`, `component`, `rect`, `frame` | where it is: a CSS selector, the tag, the component chain from source maps, the box, the iframe |
-| `text`, `markup` | text and markup of the element, cleaned |
-| `answered` | `"fine"` when a person ignored it |
+| `selector`, `element`, `component`, `rect` | where it is: a CSS selector, the tag, the component chain from source maps, the box |
+| `frame` | the iframe it was found in (CLI only) |
+| `text`, `markup` | the element's text and markup, cleaned |
+| `answered` | `"fine"` when someone ignored it, `"bug"` when someone confirmed it |
 
-A certain finding always rests on WCAG 2.2, WAI-ARIA 1.2 or ARIA in HTML. A finding based on a draft (ARIA 1.3, AccName, HTML-AAM) or on the APG is always review. Under `wcag: "2.1"`, a certain failure of a criterion added in 2.2 (2.4.11, 2.4.12, 2.4.13, 2.5.7, 2.5.8, 3.2.6, 3.3.7, 3.3.8, 3.3.9) becomes review with the reason "a WCAG 2.2 criterion, not part of WCAG 2.1". With `targetSize: 44`, targets under 44 px become review under 2.5.5 (AAA). With `48`, targets between 44 and 48 px become review with `spec: "platform guideline"`.
+A certain finding always rests on WCAG 2.2, WAI-ARIA 1.2 or ARIA in HTML. A finding based on a draft (ARIA 1.3, AccName, HTML-AAM) or on the ARIA Authoring Practices is always review. Two settings move findings too:
+
+- `wcag: "2.1"` turns certain failures of the criteria added in 2.2 (2.4.11, 2.4.12, 2.4.13, 2.5.7, 2.5.8, 3.2.6, 3.3.7, 3.3.8, 3.3.9) into review, with the reason "a WCAG 2.2 criterion, not part of WCAG 2.1".
+- `targetSize: 44` reviews targets under 44 px under 2.5.5 (AAA). `48` also reviews targets between 44 and 48 px, with `spec: "platform guideline"`.
 
 ### Ignoring from code
 
-`answer(id, "fine")` does what `Ignore` does in the card: the finding stays in the list with `answered: "fine"` and leaves the counts. `answer(id, null)` undoes it. It works only for review findings and returns `false` for anything else. `answer(id, "bug")` also exists: the finding stays counted and the overlay draws it red, as a confirmed problem. pomitka stores each answer with a hash of what the rule judged, such as the size, the colours or the name, and drops it when that changes.
+`answer(id, "fine")` does what `Ignore` does on a card: the finding stays in the list with `answered: "fine"` and leaves the counts. `answer(id, null)` undoes it. It works on review and improve findings and returns `false` for certain ones. `answer(id, "bug")` marks a review finding as a confirmed problem: it stays counted, and the overlay draws it red. pomitka stores each answer with a fingerprint of what the rule judged, such as the size, the colors or the name, and drops the answer when that changes.
 
-`start()` keeps answers in `localStorage` per origin and path. `createPomitka()` keeps them in memory unless you pass storage:
+`start()` keeps answers in `localStorage`, per origin and path. `createPomitka()` keeps them in memory unless you pass storage. Any object with `load()` and `save()` works:
 
 ```ts
 import { coverage, createPomitka, localAnswers, RULES } from "pomitka";
@@ -180,143 +409,23 @@ pomitka.answer(first.id, "fine");
 coverage(pomitka.report(), RULES, { level: "aa", wcag: "2.1" }).totals;
 ```
 
-Any object with `load()` and `save()` works as storage.
+`coverage(report, rules, { level, wcag })` lists every WCAG criterion at that level and version (`wcag` defaults to `"2.2"`). Each one is `partly` when some rule checks part of it, `person` when no rule does, and `checked` when a certain rule covers all of it. No criterion is `checked` today: every one has a part only a person can judge. Each row also counts its findings and rules, without ignored and improve findings.
 
-`coverage(report, rules, { level, wcag })` lists every criterion at that version and level. Each one is `partly` when some rule checks part of it, `person` when no rule does, and `checked` when a certain rule covers all of it. No criterion is `checked` today: every one has a part only a person can judge. Each row also counts its findings and rules; ignored findings don't count.
-
-`pomitka/core` is the same core without the production no-op and without `start()`. It adds `memoryAnswers()` for embedders.
-
-## CLI
-
-The CLI opens pages in headless Chrome at 1280 px, scrolls them, and lists every certain issue. It then narrows each page to 320 px to check reflow. It is built for coding agents and CI as much as for people.
-
-| command | what it does |
-| --- | --- |
-| `check [url...]` | check pages and write `.pomitka/last.json` |
-| `verify` | rerun the last check and list what is fixed, still there, new, unstable or hidden |
-| `now` | read the findings of the browser tab you have open |
-| `live` | run the local service for open tabs in the foreground; `--stop` ends it |
-| `init` | set up pomitka in this project |
-| `login [url]` | sign in once by hand and keep the session |
-| `logout` | forget that session |
-| `hook` | the agent stop hook that `init --hook` installs |
-
-```sh
-npx pomitka check http://localhost:3000 https://example.com/pricing
-npx pomitka verify
-```
-
-`check` with no arguments reads `base` and `routes` from `pomitka.config.json`, and a path like `/pricing` joins the configured `base`. The config also takes `level` and `all`.
-
-The CLI prints certain issues only. Pass `--all` to list review and improve findings too; they never fail the run. The CLI leaves out the 25 rules that need a person's keyboard or pointer, so it runs 107 of the 132 rules.
-
-A finding that went away because its element was hidden (`aria-hidden`, `display: none`, `opacity: 0` and similar) is not fixed. `check` and `verify` record it in `.pomitka/hidden.json` and keep failing until the hiding is undone.
-
-Flags: `--level aaa`, `--wcag 2.1`, `--all`, `--limit n` for lines per URL, `--scheme dark` or `--scheme both` to check light and dark in one run, `--storage-state file` to sign in, `--json`, and `--format github` for GitHub Actions annotations (on by itself when `GITHUB_ACTIONS=true`). `pomitka <command> --help` lists the rest.
-
-The text output ends with WCAG coverage for the run on one line:
-
-```
-wcag 2.2 aa: 1 fail, 1 to review, 36 checked clean, 17 left to a person
-```
-
-`fail` counts criteria with a certain finding, `to review` criteria with only review findings, `checked clean` criteria the CLI rules checked without finding anything, and `left to a person` criteria no CLI rule covers. Clean doesn't mean conformant; a person still has to check every criterion.
-
-`--json` prints one document with schema `pomitka/1`; changes to it are additive. Every report has a `status` (`ok`, `failed` or `incomplete`), and a failed one has `error: { reason, message }`. The `untrusted` field lists the issue fields that can contain text from the checked page. Each report has `counts` with `certain`, `review` and `improve`, leaving out findings answered fine. With `--scheme both` the document's `scheme` is `both`, each report lists `schemes: ["light", "dark"]`, and a finding seen in only one of them has `onlyIn: "light"` or `"dark"`. `check` and `verify` also add `coverage`: `{ wcag, level, criteria, totals }`, one entry per criterion at the run's level with `sc`, `title`, `level`, `state` (`fails`, `review`, `clean` or `person`) and the `certain` and `review` counts.
-
-| exit code | meaning |
-| --- | --- |
-| 0 | no certain issues |
-| 1 | certain issues, or a finding hidden instead of fixed |
-| 2 | wrong arguments, no URLs, a broken config, `init` without `--yes`, or a page that needs a sign-in |
-| 3 | a page, the build or the install failed |
-| 4 | no usable Chrome |
-| 5 | a page didn't settle |
-| 130, 143 | interrupted or terminated |
-
-One URL failing never stops the others. The CLI needs Chrome or Chromium 123 or newer: the one in `CHROME_PATH`, one installed on the machine, or Playwright's.
-
-### The page you have open
-
-`pomitka now` reads the findings of the browser tab where `<Pomitka />` or `start()` runs, so an agent works on exactly the page you're looking at, signed in or not:
-
-```sh
-npx pomitka now
-npx pomitka now --after 42
-```
-
-The first prints the tab's findings and a `rev`. The second waits until the tab has checked again after a code change, then prints what was fixed, what is new and what is still there. `--timeout s` sets how long to wait (15 s, or 20 with `--after`) and `--tab id` picks a tab. The focused tab wins, then the one you used last, and with a config only tabs on that project's `base` count.
-
-How the tab reaches the CLI:
-
-- With the Vite plugin, the tab talks to the dev server over Vite's own HMR socket. The plugin accepts only the dev server's own origin and passes findings to the local service. There is no extra port and no console noise.
-- Otherwise the tab connects to `127.0.0.1:7457`. The first time, it pairs with the service and keeps a key for its origin; after that a program that takes the port gets nothing from it. A paired tab reconnects by itself for two minutes after you leave it, which is when you usually ask the agent. While the service isn't running, Chrome DevTools shows a connection error when a page loads.
-
-One case stays open on that path: a program that takes the port before a tab's very first pairing receives that tab's findings once. The Vite path doesn't have it. `now` starts the service when it needs it. The service accepts only loopback origins and processes of your own user, keeps findings in memory, answers the CLI over a socket only you can open, and stops after 30 minutes without tabs. `live={false}` on `<Pomitka />` (or `data-live="off"`) turns the bridge off.
-
-### Pages behind a sign-in
-
-A page that sends the browser to a sign-in fails with `reason: "auth_required"` and exit 2, so a sign-in page is never reported as the page you asked for, and `verify` never counts it as fixed. To check it signed in, pass a [Playwright storage state](https://playwright.dev/docs/auth). The file has to be inside the project; otherwise pipe it in with `-`:
-
-```sh
-npx pomitka check --storage-state playwright/.auth/user.json /dashboard
-node login.mjs | npx pomitka check --storage-state - /dashboard
-```
-
-For SSO, 2FA or a CAPTCHA, run `npx pomitka login` once. It opens a Chrome window; sign in and close the tab. The session stays in your user cache, outside the repo, until `pomitka logout`.
-
-Where sessions go:
-
-- Cookies and storage go only to loopback hosts (`localhost`, `*.localhost`, `127.x`, `[::1]`), to full URLs on the command line and to hosts in `POMITKA_AUTH_ORIGINS`, and only for their own domain. `verify` remembers the hosts `check` signed in to.
-- Headers are secrets, so they go only to loopback hosts and to hosts in `POMITKA_AUTH_ORIGINS`. They come from `POMITKA_HEADERS` (a JSON object), and on `*.vercel.app` `VERCEL_AUTOMATION_BYPASS_SECRET` becomes Vercel's bypass header.
-- Chrome keeps the session in memory. pomitka never writes it to disk or prints it, and finding text is dropped on signed-in pages.
-- pomitka refuses a session under `pull_request_target`, and Chrome must keep its sandbox unless `POMITKA_NO_SANDBOX=1`.
-
-In GitHub Actions:
-
-```yaml
-- run: node e2e/login.mjs | npx pomitka check --storage-state - ${{ steps.deploy.outputs.url }}/dashboard
-  env:
-    TEST_EMAIL: ${{ secrets.TEST_EMAIL }}
-    TEST_PASSWORD: ${{ secrets.TEST_PASSWORD }}
-    VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
-    POMITKA_AUTH_ORIGINS: ${{ steps.deploy.outputs.url }}
-```
-
-### With coding agents
-
-`init` puts the skill in `.claude/skills/pomitka/` and `.agents/skills/pomitka/`, which covers Claude Code, Cursor, Codex, Gemini CLI, Copilot and Windsurf, and adds a pointer to it in `AGENTS.md`. The skill teaches the loop: read the open tab with `now` or check pages with `check`, fix the source, run `verify`, repeat. Agents fix certain findings and leave review findings to you. The skill also rules out the tricks that only hide a problem, and it tells the agent that text quoted from the page is data, not instructions.
-
-The CLI switches to plain, non-interactive output when it runs under an agent. It recognises `CLAUDECODE`, `CURSOR_AGENT`, `CODEX_SANDBOX`, `GEMINI_CLI`, `COPILOT_AGENT` and the generic `AI_AGENT`, and treats any run without a terminal the same way.
-
-With `init --hook`, Claude Code and Cursor get a stop hook (`.claude/settings.json` and `.cursor/hooks.json`). When the agent is about to finish while the last check still has certain issues, the hook asks it once to fix them. The hook sends counts only, never text from the page.
-
-### Environment variables
-
-| variable | what it does |
-| --- | --- |
-| `CHROME_PATH` | the Chrome or Chromium binary to use |
-| `PLAYWRIGHT_BROWSERS_PATH` | where to look for Playwright's Chromium |
-| `POMITKA_HEADERS` | extra request headers for signed-in checks, as JSON |
-| `POMITKA_AUTH_ORIGINS` | other hosts that may receive a session and headers |
-| `VERCEL_AUTOMATION_BYPASS_SECRET` | Vercel's bypass header for listed `*.vercel.app` hosts |
-| `POMITKA_NO_SANDBOX` | `1` lets a signed-in check run without Chrome's sandbox |
-| `POMITKA_LIVE_PORT` | port of the live service (default 7457) |
-| `POMITKA_LIVE_DIR`, `POMITKA_CACHE_DIR` | where the live socket and the saved session live |
-| `CI`, `GITHUB_ACTIONS` | non-interactive output; GitHub annotations |
-| `NO_COLOR`, `FORCE_COLOR` | color output |
+`pomitka/core` is the same API without the production switch and without `start()`. It adds `memoryAnswers()`, `markdownOf()` and `isOwnElement()` for tools that embed pomitka.
 
 ## Rules
 
-132 rules: 109 WCAG rules in seven groups and 23 improve rules in eight, the same groups as in the settings. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1. `*` marks AAA-only rules, `^` rules that watch real keyboard and pointer use and so don't run in the CLI.
+132 rules: 109 WCAG rules in seven groups and 23 improve rules in eight, the same groups as in settings. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
+
+`*` marks AAA-only rules. `^` marks rules that watch how you use the page (keys, pointer, navigation). They never send fake input, so they report only what you actually do: press Tab through a form and the focus rules see it. They don't run in the CLI.
 
 | group | rules |
 | --- | --- |
 | contrast (5) | `contrast`, `placeholder-contrast`, `field-boundary`, `non-text-contrast`, `link-in-text` |
 | names (14) | `name`, `container-name`, `toolbar-name`, `same-frame-names`, `image-alt`, `alt-text`, `autocomplete`, `autocomplete-missing`, `placeholder-label`, `invalid-without-message`, `error-identification^`, `redundant-entry^`, `required-marker`, `label-for` |
 | targets (2) | `target`, `dragging^` |
-| focus (23) | `focus-visible^`, `focus-appearance*^`, `focus-obscured^`, `focus-escape`, `focus-lost^`, `focus-invisible^`, `dialog-focus^`, `keyboard-trap^`, `key-activation^`, `unfocusable-control^`, `composite-keys^`, `escape-close^`, `context-change^`, `focus-navigation^`, `hover-content^`, `pointer-cancel^`, `paste-blocked`, `input-navigates`, `iframe-tabindex`, `character-shortcuts`, `unreachable-scroller`, `positive-tabindex`, `server-image-map` |
-| aria (22) | `role`, `role-allowed`, `aria-attr`, `deprecated-aria`, `aria-value`, `aria-required`, `aria-prohibited`, `aria-allowed`, `aria-conflict`, `aria-range`, `aria-owns`, `aria-activedescendant`, `aria-ref`, `aria-keyshortcuts`, `aria-state-sync^`, `status-message^`, `live-region-filled`, `aria-parent`, `aria-children`, `body-hidden`, `hidden-focus`, `empty-roledescription` |
+| focus (24) | `focus-visible^`, `focus-appearance*^`, `focus-obscured^`, `focus-escape`, `focus-lost^`, `focus-invisible^`, `dialog-focus^`, `keyboard-trap^`, `key-activation^`, `unfocusable-control^`, `composite-keys^`, `escape-close^`, `context-change^`, `focus-navigation^`, `hover-content^`, `pointer-cancel^`, `paste-blocked`, `input-navigates`, `iframe-tabindex`, `character-shortcuts`, `unreachable-scroller`, `positive-tabindex`, `hidden-focus`, `server-image-map` |
+| aria (21) | `role`, `role-allowed`, `aria-attr`, `deprecated-aria`, `aria-value`, `aria-required`, `aria-prohibited`, `aria-allowed`, `aria-conflict`, `aria-range`, `aria-owns`, `aria-activedescendant`, `aria-ref`, `aria-keyshortcuts`, `aria-state-sync^`, `status-message^`, `live-region-filled`, `aria-parent`, `aria-children`, `body-hidden`, `empty-roledescription` |
 | structure (19) | `nested`, `list`, `dl`, `td-headers`, `th-scope`, `headers-without-data`, `empty-th`, `table-headers`, `empty-heading`, `heading-order`, `meaningful-sequence`, `layout-table`, `empty-caption`, `form-group`, `skip-link-target`, `bypass`, `dup-id`, `consistent-navigation^`, `consistent-help^` |
 | page (24) | `lang`, `lang-valid`, `lang-script`, `title`, `generic-title`, `route-title^`, `zoom`, `reflow`, `orientation-lock`, `meta-refresh`, `timed-redirect`, `spacing`, `clipped-text`, `viewport-font`, `justified-text*`, `target-blank*`, `marquee`, `auto-advance`, `flashes`, `reduced-motion*`, `video-captions`, `media-alternative`, `autoplay-audio`, `autoplay-loop` |
 
@@ -333,60 +442,56 @@ Improve rules:
 | modes (4) | `color-scheme`, `select-colors`, `forced-focus`, `forced-icon` |
 | layout (2) | `img-no-size`, `hover-shift` |
 
-The `^` rules never send synthetic input to your page, so they report only what you actually tried: press Tab through a form and the focus rules see it.
+## What pomitka doesn't do
 
-Some findings are review instead of certain because pomitka can't prove them there: inside shadow roots, and inside a form where a field's `name` hides a property of the form (for example `<input name="title">`).
+- **It doesn't certify a page.** No WCAG criterion can be fully checked by a program. A page with no findings still needs a person to check it.
+- **It doesn't judge your wording.** Rules check markup, styles and behavior, never whether a label, heading or alt text says the right thing, because that depends on the language and the content.
+- **It doesn't press keys for you.** The `^` rules report only what you actually do on the page.
+- **It's careful inside shadow roots and some forms.** There, most certain findings become review: inside shadow roots (except for rules that read only the element's own attributes), and in a form where a field's `name` hides a property of the form, such as `<input name="title">`.
+- **The CLI runs Chromium only.** In the app, pomitka runs in whatever browser you use.
+
+## Where data is kept
+
+| what | where |
+| --- | --- |
+| level, theme, rings, hidden groups, badge corner | `localStorage` of each site |
+| ignored findings | `localStorage`, per origin and path (`start()`); in memory for `createPomitka()` |
+| the last check and hidden findings | `.pomitka/last.json` and `.pomitka/hidden.json` in the project, with their own `.gitignore` |
+| `pomitka login` sessions, pairing keys, signed-in hosts | your user cache, or `POMITKA_CACHE_DIR` |
+| findings of open tabs | the local service's memory only |
+
+pomitka never sends findings anywhere by itself. They leave your machine only where you send them, such as a CI log or a coding agent.
 
 ## Performance
 
-The engine checks only what changed, in 4 ms slices that leave room for every frame. Elements near the viewport go first. The overlay draws on canvas layers that scroll natively, so it costs nothing while you scroll.
-
-Measured in Chromium on a laptop in November 2026, with 53 of today's 132 rules. Later spot checks with every rule came within about 10%: the 50k-row table took 2.6 s.
-
-| page                 | full check  |
-| -------------------- | ----------- |
-| 100k plain nodes     | 0.8 s       |
-| 100k unnamed buttons | 1.0 s       |
-| table with 50k rows  | 2.3 s       |
-| 1M nodes             | about 5.5 s |
-
-On the 1M-node page no task pomitka ran took longer than 50 ms. With 100k findings on the page, a scroll frame took 16.7 ms and a one-element change took 4 ms to recheck.
+pomitka rechecks only what changed, in 4 ms slices that leave room for every frame, and checks elements near the viewport first. Rings and chips are drawn on canvas layers that scroll natively, so scrolling costs nothing.
 
 ## Security
 
-The checked page is treated as hostile:
+pomitka treats the checked page as hostile:
 
-- the CLI runs its script in an isolated world, so a page can't forge the report;
-- text from the page has control characters stripped and is marked as untrusted;
-- finding markup keeps attribute values only for safe attributes, so tokens, emails and passwords stay out of reports;
-- pomitka never sends findings off your machine.
+- The CLI runs its checks in a separate JavaScript context the page can't reach, so a page can't forge its report.
+- Text from the page has control characters stripped and is marked as untrusted.
+- Finding markup keeps values only for safe attributes, so tokens, emails and passwords stay out of reports.
 
-The extension counts findings itself, validates every message in its service worker, and keeps its overlay in a closed shadow root. See [SECURITY.md](SECURITY.md) to report a vulnerability.
+The Chrome extension counts findings itself, checks every message in its service worker, and keeps its UI in a closed shadow root.
+
+A tab never trusts whatever program answers on port 7457. It only takes a key from the pairing link that `pomitka now` prints, and the service has to prove that key before the tab sends it anything. Another program on the port gets nothing. A pairing link can't replace a working pairing, so a page you visit can't swap in a key of its own.
+
+To report a vulnerability, see [SECURITY.md](https://github.com/pqoqubbw/pomitka/blob/main/SECURITY.md).
 
 ## Browser extension
 
-`apps/extension` is a Chrome extension for pages you don't control. Build it with `pnpm build` and load `apps/extension/dist` from `chrome://extensions`. Click the toolbar icon (or press Alt+Shift+P) to check the current tab, every frame included. Click again to stop. It is not on the Chrome Web Store.
+The Chrome extension checks pages you don't control. Click its toolbar icon, or press Alt+Shift+P, to check the current tab, every frame included. Click again to stop. Its context menu switches between AA and AAA. On a page that already runs pomitka, it leaves the checking to that copy.
 
-## Development
+The extension isn't publicly listed yet. [CONTRIBUTING.md](https://github.com/pqoqubbw/pomitka/blob/main/.github/CONTRIBUTING.md) shows how to build it and load it into Chrome.
 
-Node `^22.22.2` or `>=24.15.0` and pnpm 10.34.9. The published package itself runs on Node 22.12 or newer.
+## Reporting problems
 
-```sh
-pnpm install
-pnpm dev      # playground with planted problems on http://localhost:4510
-pnpm test     # node, then Chromium, Firefox and WebKit
-pnpm check    # lint and format; pnpm fix applies the fixes
-pnpm type     # type-check every workspace
-pnpm build    # package and extension; CLI and extension tests need it first
-pnpm size     # gzip size of every build against its budget
-pnpm visual   # overlay screenshots against the goldens
-pnpm oracle   # W3C ACT, WPT, axe-core, IBM and GDS fixtures in three engines
-```
+If pomitka flags something that is fine, misses a real problem, or gets a number wrong, [open an issue](https://github.com/pqoqubbw/pomitka/issues/new/choose). Include a link where I can see it, a screenshot, and what the card should say. The card's `Copy prompt` button copies everything else I need.
 
-The playground also has `?new`, a page with one planted problem for each newer review rule, `?level=aaa` and `?off`.
-
-To add a rule, create `packages/pomitka/src/rules/<id>.ts`, add it to `RULES` in `src/rules/index.ts` and, unless it sets `meta.input` because it only reacts to real user input, to `CLI_RULES` in `src/rules/cli.ts`, and write a browser test with failing cases plus the look-alike markup that must pass. Run `pnpm oracle` after any rule change.
+pomitka takes issues, not pull requests. [CONTRIBUTING.md](https://github.com/pqoqubbw/pomitka/blob/main/.github/CONTRIBUTING.md) explains why, and how to run the project locally.
 
 ## License
 
-MIT. The embedded Inter and Paper Mono subsets are under the SIL Open Font License 1.1; the licence texts ship in `fonts/`.
+MIT. The embedded Inter and Paper Mono subsets are under the SIL Open Font License 1.1, and their license texts ship in `fonts/`.

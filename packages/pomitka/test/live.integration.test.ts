@@ -126,6 +126,19 @@ describe("pomitka now", () => {
 
       await page.goto(state.url);
 
+      const unpaired = await runCli(["now", "--timeout", "3"]);
+      const link = /open (?<link>\S+#pomitka-pair=\S+) once/u.exec(
+        unpaired.stderr
+      )?.groups?.link;
+
+      await page.goto(link ?? state.url);
+
+      const stripped = await page
+        .waitForFunction(() => !location.hash.includes("pomitka-pair"), null, {
+          timeout: 5000,
+        })
+        .then(() => true)
+        .catch(() => false);
       const first = await runCli(["now", "--json"]);
       const before = JSON.parse(first.stdout) as Doc;
 
@@ -159,7 +172,7 @@ describe("pomitka now", () => {
 
       const squatter = createServer();
       const held = new Set<{ destroy: () => void }>();
-      const mode = { ready: true };
+      const mode: { reply: "ready" | "proof" | "pair" } = { reply: "ready" };
 
       squatter.on("upgrade", (request, socket) => {
         held.add(socket);
@@ -182,13 +195,20 @@ describe("pomitka now", () => {
               socket.write(
                 textFrame(
                   JSON.stringify(
-                    mode.ready
-                      ? { t: "ready" }
-                      : {
-                          mac: "0".repeat(64),
-                          nonce: "b".repeat(32),
-                          t: "proof",
-                        }
+                    {
+                      pair: {
+                        key: "c".repeat(64),
+                        kid: "d".repeat(16),
+                        nonce: "b".repeat(32),
+                        t: "pair",
+                      },
+                      proof: {
+                        mac: "0".repeat(64),
+                        nonce: "b".repeat(32),
+                        t: "proof",
+                      },
+                      ready: { t: "ready" },
+                    }[mode.reply]
                   )
                 )
               );
@@ -211,7 +231,30 @@ describe("pomitka now", () => {
         (text) => text.includes('"state"') || text.includes('"focus"')
       );
 
-      mode.ready = false;
+      mode.reply = "pair";
+
+      const stranger = await browser.newContext();
+      const fresh = await stranger.newPage();
+
+      await fresh.goto(state.url);
+
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 3000);
+      });
+
+      const tookKey = await fresh.evaluate(
+        () => localStorage.getItem("pomitka:live") !== null
+      );
+      const leakedOnPair = received.some(
+        (text) =>
+          text.includes('"auth"') ||
+          text.includes('"state"') ||
+          text.includes('"focus"')
+      );
+
+      await stranger.close();
+
+      mode.reply = "proof";
       await page.reload();
 
       await expect
@@ -254,6 +297,8 @@ describe("pomitka now", () => {
           empty.code,
           empty.stderr.includes("can't find a browser tab running pomitka."),
         ],
+        fresh: [tookKey, leakedOnPair],
+        pairing: [unpaired.code, link !== undefined, stripped],
         readyBypass: leakedOnReady,
         squatter: [
           warnings.some((text) => text.includes("another program answers")),
@@ -267,6 +312,8 @@ describe("pomitka now", () => {
         away: [1, true],
         before: [1, state.url, ["name #save"]],
         empty: [2, true],
+        fresh: [false, false],
+        pairing: [2, true, true],
         readyBypass: false,
         squatter: [true, false],
         twice: [0, true],
