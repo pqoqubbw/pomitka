@@ -71,3 +71,24 @@ ul {
   color: var(--muted);
   font-size: 14px;
 }
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.875em;
+}
+
+.release h2 a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.release h2 {
+  margin-bottom: 0;
+}
+
+.date {
+  display: block;
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
