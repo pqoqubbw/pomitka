@@ -1,4 +1,4 @@
-import { describe, isInert, isRendered } from "../core/dom";
+import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import type {
@@ -107,7 +107,7 @@ const messageOf = (el: Element, ctx: RuleContext): string =>
     .replaceAll(SPACES, " ")
     .trim();
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
+const scan = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     attrOf(el, "aria-invalid")?.trim().toLowerCase() !== "true" ||
     matchesOf(el, ":disabled") ||
@@ -135,6 +135,12 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     rule: RULE_ID,
     tier: "review",
   };
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const found = scan(el, ctx);
+
+  return found === null || isAriaHidden(el) ? null : found;
 };
 
 const PATTERN = "a set format";

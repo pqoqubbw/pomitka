@@ -2,6 +2,7 @@ import { accessibleName } from "../core/accname";
 import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
+import { GENERIC, hasContext, normalize } from "../core/link-context";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -12,7 +13,6 @@ import type {
   Rule,
   RuleContext,
 } from "../types";
-import { GENERIC, hasContext, normalize } from "./link-purpose";
 
 type Entry = { link: HTMLAnchorElement; target: string };
 

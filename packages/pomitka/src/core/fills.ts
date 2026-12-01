@@ -3,12 +3,26 @@ import type { Rgba } from "./color";
 import { cycled, linearLayers, listOf, regionOf } from "./layers";
 import { leadingNumber } from "./number";
 
+type Mode = "darken" | "lighten" | "multiply" | "normal" | "screen";
+
 type Fill = {
   after: boolean;
   color: Rgba | null;
+  mode: Mode;
   rect: DOMRect;
   z: number | null;
 };
+
+const MODES: readonly Mode[] = [
+  "darken",
+  "lighten",
+  "multiply",
+  "normal",
+  "screen",
+];
+
+const modeOf = (style: CSSStyleDeclaration): Mode | null =>
+  MODES.find((mode) => mode === style.mixBlendMode) ?? null;
 
 type Look = { fills: readonly Fill[] | null; context: boolean };
 
@@ -197,7 +211,6 @@ const SHADOW_SPLIT = /,(?![^(]*\))/u;
 
 const plainEffects = (style: CSSStyleDeclaration): boolean =>
   style.filter === "none" &&
-  style.mixBlendMode === "normal" &&
   (style.maskImage === "" || style.maskImage === "none") &&
   style.clipPath === "none";
 
@@ -387,7 +400,8 @@ const fillsOf = (
     return null;
   }
 
-  const plain = plainEffects(style) && silent(style.content);
+  const mode = modeOf(style);
+  const plain = plainEffects(style) && silent(style.content) && mode !== null;
   const shift = shiftOf(style.transform) ?? { x: 0, y: 0 };
   const placed = rectOfPseudo(host.getBoundingClientRect(), hostStyle, style);
   const rect = new DOMRect(
@@ -409,7 +423,13 @@ const fillsOf = (
       color: null,
       rect: band,
     })),
-  ].map((patch): Fill => ({ after, color: patch.color, rect: patch.rect, z }));
+  ].map((patch): Fill => ({
+    after,
+    color: patch.color,
+    mode: mode ?? "normal",
+    rect: patch.rect,
+    z,
+  }));
 };
 
 const formsContext = (style: CSSStyleDeclaration): boolean =>
@@ -548,10 +568,13 @@ const slotOf = (
 
 type Maybe = { slot: number; color: Rgba; above: boolean };
 
+type Tint = { color: Rgba; mode: Mode };
+
 type Painted = {
   under: Rgba[][];
   over: Rgba[];
   maybe: Maybe[];
+  tints: Tint[];
 };
 
 const MAX_MAYBE = 4;
@@ -567,6 +590,12 @@ const place = (
 
   if (color === null) {
     return false;
+  }
+
+  if (fill.mode !== "normal") {
+    painted.tints.push({ color, mode: fill.mode });
+
+    return slot === null && whole;
   }
 
   if (slot !== null && whole) {
@@ -633,17 +662,37 @@ const opaqueFloor = (placed: readonly Placed[], text: DOMRect): number => {
   return floor;
 };
 
-const fillsUnder = (steps: readonly Step[], text: DOMRect): Painted | null => {
+const tintsHold = (
+  painted: Painted,
+  steps: readonly Step[],
+  floor: number
+): boolean =>
+  painted.over.length === 0 &&
+  painted.maybe.length === 0 &&
+  steps.every(
+    ({ style }, index) =>
+      style.opacity === "1" && (index >= floor || !formsContext(style))
+  );
+
+const fillsUnder = (
+  steps: readonly Step[],
+  text: DOMRect,
+  solid: number
+): Painted | null => {
   const placed = placedOf(steps, text);
 
   if (placed === null) {
     return null;
   }
 
-  const floor = opaqueFloor(placed, text);
+  const floor = Math.min(
+    opaqueFloor(placed, text),
+    solid === -1 ? Number.POSITIVE_INFINITY : solid
+  );
   const painted: Painted = {
     maybe: [],
     over: [],
+    tints: [],
     under: steps.map(() => []),
   };
 
@@ -656,8 +705,10 @@ const fillsUnder = (steps: readonly Step[], text: DOMRect): Painted | null => {
     }
   }
 
-  return painted;
+  return painted.tints.length === 0 || tintsHold(painted, steps, floor)
+    ? painted
+    : null;
 };
 
-export type { Fill, Look, Maybe, Painted, Step };
+export type { Fill, Look, Maybe, Mode, Painted, Step, Tint };
 export { fillsUnder, pseudoLook, shadowBands, visibleShadow };

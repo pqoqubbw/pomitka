@@ -1,4 +1,4 @@
-import { describe } from "../core/dom";
+import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
 import { code, note, replaced } from "../core/sheet";
 import type {
@@ -213,7 +213,7 @@ const REASONS: Record<string, string> = {
     "on most keyboards this character already needs shift, so name the unshifted key; some layouts type it directly",
 };
 
-const check = (el: Element): Finding | null => {
+const scan = (el: Element): Finding | null => {
   const shortcuts = (attrOf(el, "aria-keyshortcuts") ?? "")
     .split(WHITESPACE)
     .filter((shortcut) => shortcut !== "");
@@ -243,6 +243,12 @@ const check = (el: Element): Finding | null => {
         tier: "review",
       }
     : null;
+};
+
+const check = (el: Element): Finding | null => {
+  const found = scan(el);
+
+  return found === null || isAriaHidden(el) ? null : found;
 };
 
 const COUNTS = ["no", "one", "two", "three", "four", "five"];

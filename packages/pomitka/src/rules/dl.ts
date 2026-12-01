@@ -1,4 +1,10 @@
-import { describe, isRendered, tagOf, isContents } from "../core/dom";
+import {
+  describe,
+  isAriaHidden,
+  isContents,
+  isRendered,
+  tagOf,
+} from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { isOwned } from "../core/scope";
 import { code, note } from "../core/sheet";
@@ -81,12 +87,18 @@ const checkList = (el: Element): Finding | null => {
       );
 };
 
-const check = (el: Element): Finding | null => {
+const scan = (el: Element): Finding | null => {
   if (TERMS.has(el.localName)) {
     return checkTerm(el);
   }
 
   return el.localName === "dl" ? checkList(el) : null;
+};
+
+const check = (el: Element): Finding | null => {
+  const found = scan(el);
+
+  return found === null || isAriaHidden(el) ? null : found;
 };
 
 const headline = (issue: Issue): string =>

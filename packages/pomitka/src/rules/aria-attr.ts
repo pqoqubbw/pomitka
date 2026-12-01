@@ -1,7 +1,7 @@
 import { accessibleName } from "../core/accname";
 import { ATTRS } from "../core/aria";
 import { closest } from "../core/closest";
-import { describe } from "../core/dom";
+import { describe, isAriaHidden } from "../core/dom";
 import { attrOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -14,7 +14,7 @@ const NAMING = new Set(["aria-label", "aria-labelledby"]);
 
 const UNLISTED_REASON = "it isn't in WAI-ARIA 1.2 yet, only in newer drafts";
 
-const check = (el: Element): Finding[] | null => {
+const scan = (el: Element): Finding[] | null => {
   let out: Finding[] | null = null;
 
   for (const attribute of el.getAttributeNames()) {
@@ -36,6 +36,12 @@ const check = (el: Element): Finding[] | null => {
   }
 
   return out;
+};
+
+const check = (el: Element): Finding[] | null => {
+  const found = scan(el);
+
+  return found === null || isAriaHidden(el) ? null : found;
 };
 
 const headline = (issue: Issue): string =>

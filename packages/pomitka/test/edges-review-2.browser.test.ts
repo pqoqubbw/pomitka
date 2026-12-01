@@ -157,111 +157,6 @@ const BYPASS: readonly EdgeCase[] = [
   },
 ];
 
-const LINK_PURPOSE: readonly EdgeCase[] = [
-  {
-    expect: { "#a": "none" },
-    html: '<nav><ul><li><a id="a" href="#link">Link</a></li></ul></nav><h3 id="link">Link</h3>',
-    name: "table of contents entry named like its section",
-    why: "the text is the title of the section it jumps to, WCAG technique G91",
-  },
-  {
-    expect: { "#a": "review" },
-    html: '<nav><ul><li><a id="a" href="#pricing">More</a></li></ul></nav><h3 id="pricing">Pricing plans</h3>',
-    name: "vague text pointing at a differently named section",
-    why: "the target is named, but not by the link text",
-  },
-  {
-    expect: { "#a": "review" },
-    html: '<article><h3>Pricing</h3><p>Plans for every team</p><a id="a" href="/pricing">Read more</a></article>',
-    name: "card read more",
-    why: "the heading is not programmatic context for the link",
-  },
-  {
-    expect: { "#a": "review" },
-    html: '<div><a id="a" href="/x">Learn more →</a></div>',
-    name: "arrow after the phrase",
-    why: "symbols do not change the purpose",
-  },
-  {
-    expect: { "#a": "none" },
-    html: '<p>To see the plans, <a id="a" href="/pricing">click here</a>.</p>',
-    name: "same sentence",
-    why: "the sentence gives context",
-  },
-  {
-    expect: { "#a": "none" },
-    html: '<ul><li>Team pricing and limits <a id="a" href="/p">more</a></li></ul>',
-    name: "same list item",
-    why: "the list item gives context",
-  },
-  {
-    expect: { "#a": "none" },
-    html: '<table><tr><td>Quarterly report <a id="a" href="/r">details</a></td></tr></table>',
-    name: "same cell",
-    why: "the cell gives context",
-  },
-  {
-    expect: { "#a": "none" },
-    html: '<h3 id="t">Pricing</h3><div><a id="a" href="/p" aria-describedby="t">Read more</a></div>',
-    name: "aria-describedby",
-    why: "the description gives context",
-  },
-  {
-    expect: { "#a": "none" },
-    html: '<div><a id="a" href="/p">Read more about pricing</a></div>',
-    name: "longer name",
-    why: "the name says where it goes",
-  },
-  {
-    expect: { "#a": "none" },
-    html: '<style>.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}</style><div><a id="a" href="/p">Read more<span class="sr-only"> about pricing</span></a></div>',
-    name: "visually hidden extension",
-    why: "the name includes the hidden text",
-  },
-  {
-    expect: { "#a": "none" },
-    html: '<div><a id="a" href="/p" aria-label="Read more about pricing">Read more</a></div>',
-    name: "aria-label",
-    why: "the name says where it goes",
-  },
-  {
-    expect: { "#a": "review" },
-    html: '<div class="card"><h3>Тарифы</h3><a id="a" href="/p">Подробнее</a></div>',
-    name: "russian",
-    why: "generic phrase in Russian",
-  },
-  {
-    expect: { "#a": "review" },
-    html: '<div class="card"><a id="a" href="/p">Mehr erfahren</a></div>',
-    name: "german",
-    why: "generic phrase in German",
-  },
-  {
-    expect: { "#a": "none" },
-    html: '<div><a id="a" href="/p" hidden>Read more</a></div>',
-    name: "hidden link",
-    why: "not rendered",
-  },
-  {
-    expect: { "#a": "none" },
-    html: '<nav><a id="a" href="/docs" class="text-sm font-medium transition-colors hover:text-primary">Documentation</a></nav>',
-    name: "shadcn nav link",
-    why: "descriptive name",
-  },
-  {
-    expect: { "#a": "none" },
-    html: '<div><a id="a" href="/p" title="Pricing plans">More</a></div>',
-    name: "title adds context",
-    why: "the title is exposed as the description",
-  },
-  {
-    expect: { "#a": "none" },
-    html: '<div><a id="a" href="?p=2" rel="next">More</a></div>',
-    name: "rel next pager",
-    why: "rel=next marks it as the next page of the list",
-  },
-];
-
 const SAME_NAME: readonly EdgeCase[] = [
   {
     expect: { "#a": "none", "#b": "review" },
@@ -309,7 +204,7 @@ const SAME_NAME: readonly EdgeCase[] = [
     expect: { "#b": "none" },
     html: '<main><a href="/a">Read more</a> <a id="b" href="/b">Read more</a></main>',
     name: "generic phrase",
-    why: "link-purpose reports these",
+    why: "generic phrases repeat by design; telling them apart needs a person",
   },
   {
     expect: { "#b": "none" },
@@ -534,6 +429,12 @@ const AUTOPLAY_LOOP: readonly EdgeCase[] = [
     why: "not rendered, so autoplay-audio watches it while it plays",
   },
   {
+    expect: { "#a": "review" },
+    html: '<div aria-hidden="true"><video id="a" autoplay loop playsinline width="20" height="20"></video></div>',
+    name: "aria-hidden",
+    why: "aria-hidden does not silence the sound over the screen reader",
+  },
+  {
     expect: { "#a": "none" },
     html: '<video id="a" autoplay loop width="20" height="20"></video>',
     name: "muted by property",
@@ -554,7 +455,6 @@ describe("phase 2 review rules", () => {
     bypass: BYPASS,
     "heading-order": HEADING_ORDER,
     "lang-script": LANG_SCRIPT,
-    "link-purpose": LINK_PURPOSE,
     "required-marker": REQUIRED_MARKER,
     "same-name-links": SAME_NAME,
     "th-scope": TH_SCOPE,

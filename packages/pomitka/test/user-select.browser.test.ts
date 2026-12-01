@@ -16,6 +16,10 @@ const FIXTURE = `
       <div><p>${LONG}</p></div>
       <span>short</span>
     </div>
+    <div data-expect="user-select:improve" style="${NONE}">
+      <p aria-hidden="true">${LONG}</p>
+      <p>${LONG} too</p>
+    </div>
     <article data-expect="user-select:improve" style="${NONE}">
       <button>a button inside</button>
       <p style="${NONE}">${LONG}</p>
@@ -38,6 +42,10 @@ const FIXTURE = `
     <div style="${NONE}"><span style="display: none">${LONG}</span></div>
     <div style="${NONE}"><p style="user-select: text; -webkit-user-select: text">${LONG}</p></div>
     <div style="${NONE}; display: none">${LONG}</div>
+    <div aria-hidden="true" class="stage hide-mobile"><div style="${NONE}">${LONG}</div></div>
+    <div style="${NONE}" aria-hidden="true">${LONG}</div>
+    <div style="${NONE}"><p aria-hidden="true">${LONG}</p></div>
+    <div inert><div style="${NONE}">${LONG}</div></div>
     <kbd class="pointer-events-none select-none" style="${NONE}">⌘K</kbd>
   </section>
 `;

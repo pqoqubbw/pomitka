@@ -1,6 +1,6 @@
 import { labelsOf } from "../core/accname";
 import { explicitRole } from "../core/aria";
-import { describe, isInert, isRendered } from "../core/dom";
+import { describe, isAriaHidden, isInert, isRendered } from "../core/dom";
 import { attrOf, hasAttrOf, matchesOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { code, note } from "../core/sheet";
@@ -84,7 +84,7 @@ const labelMentionsError = (el: Element, ctx: RuleContext): boolean => {
   );
 };
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
+const scan = (el: Element, ctx: RuleContext): Finding | null => {
   if (
     attrOf(el, "aria-invalid")?.trim().toLowerCase() !== "true" ||
     !isControl(el) ||
@@ -120,6 +120,12 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     rule: RULE_ID,
     tier: "review",
   };
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const found = scan(el, ctx);
+
+  return found === null || isAriaHidden(el) ? null : found;
 };
 
 const headline = (): string => "marked invalid with no error message";

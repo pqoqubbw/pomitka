@@ -1,4 +1,4 @@
-import { describe, isAriaHidden } from "../core/dom";
+import { describe } from "../core/dom";
 import { hasAttrOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -17,8 +17,7 @@ const check = (el: Element): Finding | null => {
     hasAttrOf(el, "controls") ||
     el.muted ||
     el.defaultMuted ||
-    el.volume === 0 ||
-    isAriaHidden(el)
+    el.volume === 0
   ) {
     return null;
   }

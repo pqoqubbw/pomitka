@@ -1,6 +1,6 @@
 import { parseColor, toOklch } from "../core/color";
 import { DOC } from "../core/doc";
-import { describe, textOf, STYLE_VISIBLE } from "../core/dom";
+import { describe, isAriaHidden, STYLE_VISIBLE, textOf } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { SNIPPET_LENGTH } from "../core/text";
@@ -360,6 +360,7 @@ const watch = (ctx: LiveContext): (() => void) => {
       !field.isConnected ||
       (field === active && field !== action.focusBefore) ||
       !field.checkVisibility(STYLE_VISIBLE) ||
+      isAriaHidden(field) ||
       attrOf(field, "aria-invalid")?.trim().toLowerCase() === "true" ||
       tried.invalid.some((event) => event.target === field) ||
       isUserInvalid(field) ||

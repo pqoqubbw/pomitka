@@ -5,6 +5,7 @@ import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
 
 const CSS = `
+  *, ::before, ::after { --tw-translate-x: 0; --tw-translate-y: 0; --tw-scale-x: 1; --tw-scale-y: 1 }
   @keyframes bounce { 0%, 100% { transform: translateY(-25%) } 50% { transform: none } }
   @keyframes ping { 75%, 100% { transform: scale(2); opacity: 0 } }
   @keyframes spin { to { transform: rotate(360deg) } }
@@ -38,6 +39,18 @@ const CSS = `
   .bg-swap:hover { background: #eee }
   .colour-move { transition: color .2s }
   .colour-move:hover { transform: translateY(-2px) }
+  .press { transition: transform .16s }
+  .press:active { transform: scale(0.97) }
+  .nudge { transition: translate .2s }
+  .nudge:hover { translate: 4px 0 }
+  .hero { width: 1000px; height: 300px; transition: transform .3s }
+  .hero:hover { transform: scale(1.1) }
+  .drawer { width: 400px; transition: transform .3s }
+  .drawer:focus-within { transform: translateX(100%) }
+  .flip { width: 120px; transition: transform .4s }
+  .flip:hover { transform: rotateY(180deg) }
+  .tw4 { width: 600px; transition: scale .2s }
+  .tw4:hover { --tw-scale-x: 110%; --tw-scale-y: 110%; scale: var(--tw-scale-x) var(--tw-scale-y) }
 `;
 
 const FIXTURE = `
@@ -45,8 +58,10 @@ const FIXTURE = `
     <div class="bounce" data-expect="motion-reduced:improve">bounce</div>
     <span class="animate-ping" data-expect="motion-reduced:improve">ping</span>
     <div class="thrice" data-expect="motion-reduced:improve">three times</div>
-    <a href="#a" class="lift" data-expect="motion-reduced:improve">card</a>
-    <button class="transition hover:scale-105" type="button" data-expect="motion-reduced:improve">grow</button>
+    <div class="hero" data-expect="motion-reduced:improve">hero</div>
+    <div class="drawer" data-expect="motion-reduced:improve"><input aria-label="field"></div>
+    <div class="flip" data-expect="motion-reduced:improve">card flip</div>
+    <div class="tw4" data-expect="motion-reduced:improve">wide card</div>
   </section>
   <section id="pass">
     <svg class="animate-spin" width="16" height="16" aria-hidden="true"></svg>
@@ -62,6 +77,10 @@ const FIXTURE = `
     <a href="#c" class="colour-move">colour transition</a>
     <button class="bg-swap" type="button">background shorthand</button>
     <p>still</p>
+    <a href="#a" class="lift">card lift</a>
+    <button class="transition hover:scale-105" type="button">grow</button>
+    <button class="press" type="button">press</button>
+    <a href="#d" class="nudge">arrow nudge</a>
   </section>
 `;
 

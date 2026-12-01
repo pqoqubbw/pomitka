@@ -62,6 +62,9 @@ const snapshot = (engine: Engine): string[] =>
     )
     .toSorted();
 
+const tint = (id: string, mode: string, color: string): string =>
+  `#${id}::before { content: ""; position: absolute; inset: 0; border-radius: 9px; mix-blend-mode: ${mode}; background: ${color}; }`;
+
 describe("contrast with pseudo-element fills", () => {
   afterEach(() => {
     for (const engine of engines.splice(0)) {
@@ -263,6 +266,104 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "key-glow:review:a pseudo-element paints behind the text",
+    ]);
+  });
+
+  it("stops at an opaque gradient and at an opaque card, whatever sits behind them", async () => {
+    const card =
+      "display: flex; flex-direction: column; position: relative; overflow: hidden; border-radius: 8px; padding: 24px 32px; isolation: isolate; width: 320px; height: 200px;";
+    const quote =
+      "margin: 0; color: rgb(8, 9, 10); font: 400 32px/36px sans-serif;";
+
+    document.body.innerHTML = `
+      <style>
+        .frame { display: flex; position: relative; gap: 8px; padding: 12px; }
+        .frame::before { content: ""; position: absolute; inset: -1px; border-radius: 20px; border: 1px solid rgb(35, 37, 42); mask: linear-gradient(#000, transparent) intersect, linear-gradient(to right, #000, transparent 50%) intersect; }
+      </style>
+      <section style="background: rgb(8, 9, 10); padding: 40px 0">
+        <div class="frame">
+          <a href="#a" style="${card} background: linear-gradient(0deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.4)), linear-gradient(rgb(178, 213, 255), rgb(223, 209, 255))"><p id="veiled" style="${quote}">Build a better product</p></a>
+          <a href="#b" style="${card} background: rgb(228, 242, 34)"><p id="carded" style="${quote} opacity: 0.9">Our speed is intense</p></a>
+        </div>
+        <div class="frame">
+          <a href="#c" style="${card} background: linear-gradient(rgba(178, 213, 255, 0.5), rgb(223, 209, 255))"><p id="seethrough" style="${quote}">Half the stops are translucent</p></a>
+          <a href="#d" style="${card}"><p id="bare" style="${quote} color: #888">Nothing under this card</p></a>
+          <a href="#e" style="${card} background: linear-gradient(#777, #888)"><p id="low" style="${quote} color: #666">Low on a gradient</p></a>
+        </div>
+      </section>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "bare:review:a pseudo-element paints behind the text",
+      "low:certain:",
+      "seethrough:review:the background is an image or gradient",
+    ]);
+  });
+
+  it("decides text on a frosted popup from the darkest and lightest backdrop it could blur", async () => {
+    const popup =
+      "position: fixed; left: 20px; width: 240px; padding: 4px; backdrop-filter: blur(20px);";
+    const label =
+      "margin: 0; padding: 6px 8px; font: 450 13px/20px sans-serif;";
+
+    document.body.innerHTML = `
+      <section style="background: linear-gradient(90deg, #fff, #f0f, #0ff); height: 400px">
+        <div role="listbox" style="${popup} top: 20px; background: rgba(8, 9, 10, 0.9)"><div role="option"><p id="frosted" style="${label} color: rgb(230, 232, 236)">1-19</p></div></div>
+        <div role="listbox" style="${popup} top: 120px; background: rgba(8, 9, 10, 0.3)"><div role="option"><p id="thin" style="${label} color: rgb(230, 232, 236)">20-199</p></div></div>
+        <div role="listbox" style="${popup} top: 220px; background: rgba(255, 255, 255, 0.85); backdrop-filter: saturate(180%) blur(12px)"><div role="option"><p id="light" style="${label} color: rgb(20, 20, 20)">200-1,999</p></div></div>
+      </section>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "thin:review:a backdrop filter is applied",
+    ]);
+  });
+
+  it("blends a badge tint painted over the text with multiply, screen, darken or lighten", async () => {
+    const badge =
+      "position: relative; display: inline-block; padding: 0 8px; border-radius: 9px; font: 500 11px/20px sans-serif;";
+
+    document.body.innerHTML = `
+      <style>
+        ${tint("dark", "screen", "oklch(0.27 0 0)")}
+        ${tint("light", "multiply", "oklch(0.94 0 0)")}
+        ${tint("washed", "screen", "rgb(200, 200, 200)")}
+        ${tint("dim", "darken", "rgb(90, 90, 90)")}
+        ${tint("grouped", "screen", "oklch(0.27 0 0)")}
+        ${tint("odd", "overlay", "oklch(0.27 0 0)")}
+      </style>
+      <div style="background: #000; padding: 8px">
+        <span id="dark" style="${badge} color: rgb(237, 237, 237)">New</span>
+        <span id="grouped" style="${badge} z-index: 1; color: rgb(237, 237, 237)">New</span>
+        <span id="odd" style="${badge} color: rgb(237, 237, 237)">New</span>
+      </div>
+      <div style="background: #fff; padding: 8px">
+        <span id="light" style="${badge} color: rgb(23, 23, 23)">New</span>
+        <span id="washed" style="${badge} color: rgb(110, 110, 110)">Beta</span>
+        <span id="dim" style="${badge} color: rgb(60, 60, 60)">Soon</span>
+      </div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "dim:certain:",
+      "grouped:review:a pseudo-element paints behind the text",
+      "odd:review:a pseudo-element paints behind the text",
+      "washed:certain:",
     ]);
   });
 });

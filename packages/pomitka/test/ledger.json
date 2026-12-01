@@ -1383,21 +1383,6 @@
         }
       }
     },
-    "link-purpose": {
-      "certain": false,
-      "fixtures": {
-        "edges": 15,
-        "expectations": 0,
-        "invariance": 0
-      },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
-    },
     "list": {
       "certain": true,
       "fixtures": {

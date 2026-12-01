@@ -10,6 +10,7 @@ import {
   isValidRole,
   roleOf,
 } from "../core/aria";
+import { isAriaHidden } from "../core/dom";
 import { attrOf, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Finding, Fix, Issue, Rule } from "../types";
@@ -196,11 +197,17 @@ const brailleFinding = (el: Element): Finding | null => {
       };
 };
 
-const check = (el: Element): Finding | null => {
+const scan = (el: Element): Finding | null => {
   const finding =
     labelFinding(el) ?? roledescriptionFinding(el) ?? brailleFinding(el);
 
   return finding === null || skipped(el) ? null : finding;
+};
+
+const check = (el: Element): Finding | null => {
+  const found = scan(el);
+
+  return found === null || isAriaHidden(el) ? null : found;
 };
 
 const NOUNS: ReadonlyMap<string, string> = new Map([

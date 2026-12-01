@@ -12,7 +12,7 @@ const RING_OUT: number = RING_OFF + RING_W / 2;
 const HALO_W = 3.5;
 const HALO_OFF: number = RING_OUT + HALO_W / 2;
 const HALO_OUT: number = RING_OUT + HALO_W;
-const HALO_ALPHA: Readonly<Record<Theme, number>> = { dark: 0.32, light: 0.16 };
+const HALO_ALPHA = 0.32;
 const TONES: readonly Tone[] = ["ignored", "improve", "review", "certain"];
 
 const roleOf = (tone: Tone): Role =>
@@ -33,7 +33,7 @@ const ringColor = (
 };
 
 const haloColor = (tone: Tone, theme: Theme, wide: boolean): string =>
-  colorOf(roleOf(tone), theme, wide, HALO_ALPHA[theme]);
+  colorOf(roleOf(tone), theme, wide, HALO_ALPHA);
 
 export type { Tone };
 export {

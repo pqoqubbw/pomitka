@@ -257,11 +257,12 @@ describe("live form error checks", () => {
           ${FORM("i", "live", '<label for="i-email">email</label><input id="i-email" class="field">')}
           <div><form id="j" novalidate onsubmit="event.preventDefault(); document.getElementById('j-email').focus()"><label for="j-email">email</label><input id="j-email" class="field brand"><button id="j-send">send</button></form></div>
           <div><form id="k" novalidate onsubmit="event.preventDefault(); window.formHelpers.colour(this)"><label for="k-email">email</label><input id="k-email" class="field bad"><button id="k-send">send</button></form></div>
+          ${FORM("l", "colour", '<div aria-hidden="true"><input id="l-email" class="field" tabindex="-1" aria-label="mock email"></div>')}
         </section>`,
         [errorIdentification]
       );
 
-      await send(["d", "e", "f", "g", "h", "i", "j", "k"]);
+      await send(["d", "e", "f", "g", "h", "i", "j", "k", "l"]);
       await current.flushNow();
 
       await expect

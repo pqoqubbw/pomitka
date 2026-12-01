@@ -244,6 +244,15 @@ const layerSamples = (
   return stops === null ? null : samplesOf(stops, gaps);
 };
 
+const opaqueGradient = (image: string, size: string): boolean =>
+  argsOfList(size).every((value) => FULL.has(value)) &&
+  argsOfList(image).some((layer) => {
+    const inner = GRADIENT_CALL.exec(layer)?.groups?.inner;
+    const stops = inner === undefined ? null : stopsOf(inner);
+
+    return stops !== null && stops.every((color) => color.a >= 1);
+  });
+
 const gradientHull = (
   image: string,
   size: string,
@@ -274,4 +283,4 @@ const gradientHull = (
     : top;
 };
 
-export { gradientHull };
+export { gradientHull, opaqueGradient };

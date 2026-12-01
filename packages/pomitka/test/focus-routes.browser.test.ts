@@ -158,8 +158,8 @@ describe("live consistency across routes", () => {
         const current = await run(
           "/app",
           {
-            "/app": `<header>${NAV(MAIN)}<a href="/app/search">search</a><a href="/app/cart">cart (2)</a><a href="/app"><img src="data:," alt="acme home"></a></header><main><h1>home</h1><a href="/app/docs" id="go">read the docs</a></main><footer><a href="/app/legal">terms</a></footer>`,
-            "/app/docs": `<header>${NAV(MAIN)}<a href="/app/search" data-expect="consistent-identification:review">find</a><a href="/app/cart">cart (3)</a><a href="/app">home</a></header><main><h1>docs</h1><a href="/app/pricing">see plans</a></main><footer><a href="/app/legal">terms of use</a></footer>`,
+            "/app": `<header>${NAV(MAIN)}<a href="/app/search">search</a><a href="/app/cart">cart (2)</a><a href="/app/news" aria-hidden="true" tabindex="-1">read</a><a href="/app"><img src="data:," alt="acme home"></a></header><main><h1>home</h1><a href="/app/docs" id="go">read the docs</a></main><footer><a href="/app/legal">terms</a></footer>`,
+            "/app/docs": `<header>${NAV(MAIN)}<a href="/app/search" data-expect="consistent-identification:review">find</a><a href="/app/cart">cart (3)</a><a href="/app/news" aria-hidden="true" tabindex="-1">latest</a><a href="/app">home</a></header><main><h1>docs</h1><a href="/app/pricing">see plans</a></main><footer><a href="/app/legal">terms of use</a></footer>`,
           },
           [consistentIdentification]
         );

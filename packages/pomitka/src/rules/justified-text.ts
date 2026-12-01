@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import { describe, isInvisible } from "../core/dom";
+import { describe, isAriaHidden, isInvisible } from "../core/dom";
 import { isElementNode, isTextNode } from "../core/el";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -70,7 +70,7 @@ const lineCount = (el: Element, texts: readonly Text[]): number => {
   return lines;
 };
 
-const check = (el: Element): Finding | null => {
+const scan = (el: Element): Finding | null => {
   const style = getComputedStyle(el);
 
   if (
@@ -99,6 +99,12 @@ const check = (el: Element): Finding | null => {
     rule: RULE_ID,
     tier: "review",
   };
+};
+
+const check = (el: Element): Finding | null => {
+  const found = scan(el);
+
+  return found === null || isAriaHidden(el) ? null : found;
 };
 
 const headline = (): string => "justified text";

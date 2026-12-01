@@ -32,6 +32,8 @@ describe("live action checks", () => {
           <div id="p-close">details</div>
           <button id="two" aria-expanded="false" aria-controls="p-two p-other" onclick="document.getElementById('p-two').hidden = false" data-expect="aria-state-sync:review">two</button>
           <div id="p-two" hidden>first</div><div id="p-other">second</div>
+          <div aria-hidden="true"><button id="mock" tabindex="-1" aria-expanded="false" aria-controls="p-mock" onclick="${TOGGLE}">mock</button></div>
+          <div id="p-mock" hidden>mock details</div>
           <div role="tablist" aria-label="views">
             <button role="tab" id="tab-a" aria-selected="true" aria-controls="panel-a" onclick="${SELECT_TAB}">a</button>
             <button role="tab" id="tab-b" aria-selected="false" aria-controls="panel-b" onclick="${SELECT_TAB}" data-expect="aria-state-sync:certain">b</button>
@@ -47,7 +49,14 @@ describe("live action checks", () => {
           [ariaStateSync]
         );
 
-        await clickAll(["#open", "#close", "#two", "#tab-b", "#tab-c"]);
+        await clickAll([
+          "#open",
+          "#close",
+          "#two",
+          "#mock",
+          "#tab-b",
+          "#tab-c",
+        ]);
 
         await expect
           .poll(() => mismatches(current, "aa"), POLL)

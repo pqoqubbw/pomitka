@@ -88,7 +88,6 @@ import { langValid } from "../src/rules/lang-valid";
 import { layoutAnimation } from "../src/rules/layout-animation";
 import { layoutTable } from "../src/rules/layout-table";
 import { linkInText } from "../src/rules/link-in-text";
-import { linkPurpose } from "../src/rules/link-purpose";
 import { list } from "../src/rules/list";
 import { liveRegionFilled } from "../src/rules/live-region-filled";
 import { marquee } from "../src/rules/marquee";
@@ -1886,19 +1885,6 @@ const CASES: readonly Case[] = [
       "// on the div, with the label's id",
     ],
     title: "Label points at a <div>, not a field",
-  },
-  {
-    at: "a",
-    html: '<a href="/pricing">Read more</a>',
-    line: "Nothing around it names the topic",
-    rule: linkPurpose,
-    sheet: [
-      '+ <span class="sr-only">',
-      "+   about …",
-      "+ </span>",
-      "// fine if a heading names it",
-    ],
-    title: 'Vague link text "Read more"',
   },
   {
     at: "img",

@@ -1,5 +1,5 @@
 import { explicitRole } from "../core/aria";
-import { describe, textOf } from "../core/dom";
+import { describe, isAriaHidden, textOf } from "../core/dom";
 import { closestOf, closestUp, hasAttrOf } from "../core/el";
 import { tokensOf } from "../core/ids";
 import { code, note } from "../core/sheet";
@@ -310,7 +310,7 @@ const cachedGrid = (table: Element, ctx: RuleContext): Grid => {
   return grid;
 };
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
+const scan = (el: Element, ctx: RuleContext): Finding | null => {
   if (kindOf(el) !== "header" || textOf(el) === "") {
     return null;
   }
@@ -378,6 +378,12 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     rule: RULE_ID,
     tier: "review",
   };
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const found = scan(el, ctx);
+
+  return found === null || isAriaHidden(el) ? null : found;
 };
 
 const HEADER_MAX = 24;

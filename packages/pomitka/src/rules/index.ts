@@ -85,7 +85,6 @@ import { langValid } from "./lang-valid";
 import { layoutAnimation } from "./layout-animation";
 import { layoutTable } from "./layout-table";
 import { linkInText } from "./link-in-text";
-import { linkPurpose } from "./link-purpose";
 import { list } from "./list";
 import { liveRegionFilled } from "./live-region-filled";
 import { marquee } from "./marquee";
@@ -157,7 +156,6 @@ const RULES: readonly Rule[] = [
   altText,
   altQuality,
   labelInName,
-  linkPurpose,
   autocomplete,
   autocompleteMissing,
   pasteBlocked,

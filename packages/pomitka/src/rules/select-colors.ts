@@ -5,7 +5,7 @@ import {
   viewOf,
 } from "../core/css-index";
 import type { CssEntry } from "../core/css-index";
-import { styleOf } from "../core/dom";
+import { isAriaHidden, styleOf } from "../core/dom";
 import { hasAttrOf } from "../core/el";
 import { code } from "../core/sheet";
 import type { CardCopy, Finding, Fix, Rule, RuleContext } from "../types";
@@ -48,7 +48,7 @@ const inlineBackground = (el: HTMLElement): boolean =>
   el.style.getPropertyValue("background-color") !== "" ||
   el.style.getPropertyValue("background-image") !== "";
 
-const check = (el: Element, ctx: RuleContext): Finding | null => {
+const scan = (el: Element, ctx: RuleContext): Finding | null => {
   if (!(el instanceof HTMLSelectElement)) {
     return null;
   }
@@ -100,6 +100,12 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   return authored
     ? { data: { color: style.color }, rule: RULE_ID, tier: "improve" }
     : null;
+};
+
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const found = scan(el, ctx);
+
+  return found === null || isAriaHidden(el) ? null : found;
 };
 
 const value = (): string => "no background";

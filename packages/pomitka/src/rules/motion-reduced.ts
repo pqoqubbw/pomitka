@@ -4,10 +4,10 @@ import {
   documentIndexOf,
   matchingIn,
   viewOf,
-  ROTATE_ONLY,
 } from "../core/css-index";
 import type { CssEntry, CssIndex, Keyframes } from "../core/css-index";
 import { styleOf } from "../core/dom";
+import { leadingNumber } from "../core/number";
 import { code } from "../core/sheet";
 import {
   animationNameOf,
@@ -16,6 +16,8 @@ import {
   transitionAt,
   transitionDurationOf,
 } from "../core/transitions";
+import { resolve, SMALL_TRAVEL, travelOf } from "../core/travel";
+import type { Box } from "../core/travel";
 import type {
   CardCopy,
   Finding,
@@ -96,16 +98,62 @@ const loopingAnimation = (
   return null;
 };
 
-const movesOnState = (
-  entry: CssEntry,
-  rest: CSSStyleDeclaration | null = null
-): string | null => {
+const FLAT_TURN = /^(?:none|rotatez?\([^)]*\)|\s)*$/iu;
+
+const movesTo = (name: string, value: string, turns: RegExp): boolean =>
+  moving(name) &&
+  !STILL.has(value.toLowerCase()) &&
+  !((name === "transform" || name === "rotate") && turns.test(value));
+
+const movesOnState = (entry: CssEntry): string | null => {
   for (const [name, value] of entry.props) {
+    if (movesTo(name, value, FLAT_TURN)) {
+      return name;
+    }
+  }
+
+  return null;
+};
+
+const boxOf = (el: Element, style: CSSStyleDeclaration): Box => {
+  const rect = el.getBoundingClientRect();
+
+  return {
+    font: leadingNumber(style.fontSize) || 16,
+    height: rect.height,
+    root:
+      leadingNumber(
+        getComputedStyle(el.ownerDocument.documentElement).fontSize
+      ) || 16,
+    width: rect.width,
+  };
+};
+
+const travelsFar = (
+  el: Element,
+  entry: CssEntry,
+  rest: CSSStyleDeclaration
+): string | null => {
+  let box: Box | null = null;
+
+  for (const [name, value] of entry.props) {
+    const resting = rest.getPropertyValue(name).trim();
+
+    if (!movesTo(name, value, FLAT_TURN) || resting === value) {
+      continue;
+    }
+
+    const lookup = (custom: string): string => {
+      const own = entry.style?.getPropertyValue(custom) ?? "";
+
+      return own === "" ? rest.getPropertyValue(custom) : own;
+    };
+
+    box ??= boxOf(el, rest);
+
     if (
-      moving(name) &&
-      (rest === null || rest.getPropertyValue(name).trim() !== value) &&
-      !STILL.has(value.toLowerCase()) &&
-      !((name === "transform" || name === "rotate") && ROTATE_ONLY.test(value))
+      travelOf(name, resolve(value, lookup), resolve(resting, lookup), box) >
+      SMALL_TRAVEL
     ) {
       return name;
     }
@@ -146,7 +194,7 @@ const movingTransition = (
   }
 
   for (const entry of matchingIn(el, view).hits) {
-    const name = movesOnState(entry, style);
+    const name = travelsFar(el, entry, style);
 
     if (
       name !== null &&

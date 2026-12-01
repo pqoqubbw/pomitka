@@ -1,4 +1,5 @@
 import { autofillField } from "../core/autofill";
+import { isAriaHidden } from "../core/dom";
 import { attrOf, hasAttrOf, parentOf } from "../core/el";
 import { code } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -49,7 +50,7 @@ const digitsOnly = (el: Element, field: string): boolean =>
   ((attrOf(el, "inputmode") ?? "").trim().toLowerCase() === "numeric" ||
     DIGIT_PATTERN.test((attrOf(el, "pattern") ?? "").trim()));
 
-const check = (el: Element): Finding | null => {
+const scan = (el: Element): Finding | null => {
   const tag = el.localName;
 
   if (
@@ -74,6 +75,12 @@ const check = (el: Element): Finding | null => {
   }
 
   return { data: { field }, rule: RULE_ID, tier: "improve" };
+};
+
+const check = (el: Element): Finding | null => {
+  const found = scan(el);
+
+  return found === null || isAriaHidden(el) ? null : found;
 };
 
 const value = (): string => "spellchecked";

@@ -7,7 +7,7 @@ import {
 } from "../core/color";
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
-import { describe, styleOf } from "../core/dom";
+import { describe, isAriaHidden, styleOf } from "../core/dom";
 import { closestOf, matchesOf, parentOf, isTextNode } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
@@ -298,7 +298,7 @@ const besideText = (
   return false;
 };
 
-const check = (el: Element): Finding | null => {
+const scan = (el: Element): Finding | null => {
   if (!matchesOf(el, LINK) || !LETTER.test(el.textContent ?? "")) {
     return null;
   }
@@ -359,6 +359,12 @@ const check = (el: Element): Finding | null => {
     rule: RULE_ID,
     tier: "certain",
   };
+};
+
+const check = (el: Element): Finding | null => {
+  const found = scan(el);
+
+  return found === null || isAriaHidden(el) ? null : found;
 };
 
 const headline = (issue: Issue): string =>

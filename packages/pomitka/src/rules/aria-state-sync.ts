@@ -1,8 +1,9 @@
 import {
   describe,
+  isAriaHidden,
+  OPAQUE_OPTIONS,
   styleOf,
   VISIBILITY_OPTIONS,
-  OPAQUE_OPTIONS,
 } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
@@ -159,7 +160,7 @@ const subjectOf = (start: ActionStart): Element | null => {
 
   const el = closestOf(target, STATEFUL);
 
-  if (!el || matchesOf(el, NATIVE_STATE)) {
+  if (!el || matchesOf(el, NATIVE_STATE) || isAriaHidden(el)) {
     return null;
   }
 

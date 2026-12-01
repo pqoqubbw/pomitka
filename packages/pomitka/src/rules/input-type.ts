@@ -1,4 +1,5 @@
 import { autofillField } from "../core/autofill";
+import { isAriaHidden } from "../core/dom";
 import { attrOf, hasAttrOf } from "../core/el";
 import { code } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -37,7 +38,7 @@ const ASKS: ReadonlyMap<string, string> = new Map([
 const isInput = (el: Element): el is HTMLInputElement =>
   el.localName === "input" && "type" in el;
 
-const check = (el: Element): Finding | null => {
+const scan = (el: Element): Finding | null => {
   if (
     !isInput(el) ||
     el.type !== "text" ||
@@ -61,6 +62,12 @@ const check = (el: Element): Finding | null => {
   }
 
   return { data: { field, type }, rule: RULE_ID, tier: "improve" };
+};
+
+const check = (el: Element): Finding | null => {
+  const found = scan(el);
+
+  return found === null || isAriaHidden(el) ? null : found;
 };
 
 const headline = (): string => "phones open the letter keyboard";

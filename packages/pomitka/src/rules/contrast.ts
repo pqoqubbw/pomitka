@@ -31,8 +31,8 @@ import {
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { fillsUnder, pseudoLook } from "../core/fills";
-import type { Look, Maybe, Painted } from "../core/fills";
-import { gradientHull } from "../core/hull";
+import type { Look, Maybe, Painted, Tint } from "../core/fills";
+import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
 import { maskIsInert } from "../core/mask";
 import { leadingNumber } from "../core/number";
@@ -102,6 +102,7 @@ type Layers = {
   fills: Fills;
   over: readonly Rgba[];
   bare: ReadonlySet<number>;
+  tints: readonly Tint[];
 };
 
 type Walked = Layers & {
@@ -897,13 +898,41 @@ const NO_FILLS: Fills = [];
 
 const NO_MAYBE: readonly Maybe[] = [];
 
-const NO_PAINT: Painted = { maybe: [], over: [], under: [] };
+const NO_PAINT: Painted = { maybe: [], over: [], tints: [], under: [] };
 
 const NO_COLORS: readonly Rgba[] = [];
 
 const NO_BARE: ReadonlySet<number> = new Set();
 
-const NO_LAYERS: Layers = { bare: NO_BARE, fills: NO_FILLS, over: NO_COLORS };
+const NO_TINTS: readonly Tint[] = [];
+
+const NO_LAYERS: Layers = {
+  bare: NO_BARE,
+  fills: NO_FILLS,
+  over: NO_COLORS,
+  tints: NO_TINTS,
+};
+
+const MODE_MIX: Readonly<
+  Record<Exclude<Tint["mode"], "normal">, (back: number, top: number) => number>
+> = {
+  darken: Math.min,
+  lighten: Math.max,
+  multiply: (back, top) => back * top,
+  screen: (back, top) => back + top - back * top,
+};
+
+const tinted = (mix: Mix, tints: readonly Tint[]): void => {
+  for (const { color, mode } of tints.toReversed()) {
+    if (mode !== "normal") {
+      const apply = MODE_MIX[mode];
+
+      mix.r += (apply(mix.r, color.r) - mix.r) * color.a;
+      mix.g += (apply(mix.g, color.g) - mix.g) * color.a;
+      mix.b += (apply(mix.b, color.b) - mix.b) * color.a;
+    }
+  }
+};
 
 const blend = (mix: Mix, bg: Rgba, flat: boolean, opacity: number): void => {
   const br = flat ? 0 : bg.r * bg.a;
@@ -923,7 +952,7 @@ const compose = (
   fg: Rgba,
   canvas: Canvas,
   ctx: RuleContext,
-  { fills, over: overlays, bare }: Layers = NO_LAYERS
+  { fills, over: overlays, bare, tints }: Layers = NO_LAYERS
 ): { fg: Rgba; bg: Rgba } => {
   const html = DOC.documentElement(document);
   const propagated =
@@ -958,11 +987,13 @@ const compose = (
   }
 
   const base = premultiply(canvas.color);
+  const back = { ...unpremultiply(over(withoutText, base)) };
+  const front = { ...unpremultiply(over(withText, base)) };
 
-  return {
-    bg: unpremultiply(over(withoutText, base)),
-    fg: unpremultiply(over(withText, base)),
-  };
+  tinted(back, tints);
+  tinted(front, tints);
+
+  return { bg: back, fg: front };
 };
 
 const CHAIN: Element[] = [];
@@ -998,7 +1029,7 @@ const composeMixes = (
   fg: Rgba,
   canvas: Canvas,
   ctx: RuleContext,
-  { fills, over: overlays, bare }: Layers = NO_LAYERS
+  { fills, over: overlays, bare, tints }: Layers = NO_LAYERS
 ): void => {
   const html = DOC.documentElement(document);
   const propagated =
@@ -1039,6 +1070,8 @@ const composeMixes = (
 
   finishMix(TEXT_MIX, canvas.color);
   finishMix(BACK_MIX, canvas.color);
+  tinted(TEXT_MIX, tints);
+  tinted(BACK_MIX, tints);
 };
 
 type TextBox = { node: Text | null; rect: DOMRect | null; sized: boolean };
@@ -1118,7 +1151,8 @@ const throughClip = (
 const pseudoFills = (
   chain: readonly Element[],
   current: () => DOMRect | null,
-  ctx: RuleContext
+  ctx: RuleContext,
+  floor: number
 ): Painted | null | undefined => {
   const steps = chain.map((node) => {
     const layer = readLayer(node, ctx);
@@ -1146,7 +1180,7 @@ const pseudoFills = (
 
   const text = current();
 
-  return text === null ? undefined : fillsUnder(steps, text);
+  return text === null ? undefined : fillsUnder(steps, text, floor);
 };
 
 const DROP_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
@@ -1230,6 +1264,25 @@ const blursOther = (
 };
 
 type Back = { at: number; reason: string };
+
+const solidUnder = (layer: Layer, box: DOMRect, text: DOMRect): boolean =>
+  contains(box, text) &&
+  layer.style.backgroundClip !== "text" &&
+  (layer.bg.a >= 1 ||
+    opaqueGradient(layer.style.backgroundImage, layer.style.backgroundSize));
+
+const solidOf = (
+  next: { bare: boolean; box: DOMRect; text: DOMRect },
+  layer: Layer
+): { floor: boolean; opaque: boolean } => {
+  if (next.bare) {
+    return { floor: false, opaque: false };
+  }
+
+  const floor = solidUnder(layer, next.box, next.text);
+
+  return { floor, opaque: floor || layer.bg.a >= 1 };
+};
 
 const paintReasons = (
   node: Element,
@@ -1333,6 +1386,7 @@ const EMPTY_WALK: Walked = {
   opaque: false,
   over: NO_COLORS,
   reasons: [],
+  tints: NO_TINTS,
   wide: false,
 };
 
@@ -1353,6 +1407,7 @@ const withFills = (
     fills: painted.under,
     maybe: painted.maybe,
     over: painted.over,
+    tints: painted.tints,
   };
 };
 
@@ -1429,6 +1484,7 @@ const walkWith = (
     readLayer(html, ctx).bg.a === 0 ? DOC.body(document) : html;
   let reasons: string[] | null = null;
   let opaque = false;
+  let floor = -1;
   let wide = false;
   let below: Flow = "none";
   let rect: DOMRect | null | undefined;
@@ -1493,11 +1549,15 @@ const walkWith = (
       }
 
       record(next, layer, at, { back, bare, insets });
-      opaque ||= !next.bare && layer.bg.a >= 1;
+
+      const solid = solidOf(next, layer);
+
+      opaque ||= solid.opaque;
+      floor = floor === -1 && solid.floor ? at : floor;
     }
   }
 
-  return finish(reasons, back, pseudoFills(chain, current, ctx), {
+  return finish(reasons, back, pseudoFills(chain, current, ctx, floor), {
     bare,
     insets,
     opaque,
@@ -2080,6 +2140,60 @@ const shadowClears = (
   );
 };
 
+const SHADES: readonly Rgba[] = [{ a: 1, b: 0, g: 0, r: 0 }, WHITE];
+
+const backdropAt = (chain: readonly Element[], ctx: RuleContext): number =>
+  chain.findIndex((node) => {
+    const { backdropFilter } = readLayer(node, ctx).style;
+
+    return backdropFilter !== "" && backdropFilter !== "none";
+  });
+
+const passesOverAny = (
+  sample: Sample,
+  need: number,
+  ctx: RuleContext
+): boolean => {
+  const at = backdropAt(CHAIN, ctx);
+
+  if (at === -1 || sample.fg.rgba.a < 1) {
+    return false;
+  }
+
+  const top = CHAIN.slice(0, at + 1);
+  const walked = walkWith(top, TEXT_BOX, ctx);
+
+  if (
+    walked === null ||
+    walked.hidden ||
+    !walked.reasons.every((item) => item === BACKDROP_REASON)
+  ) {
+    return false;
+  }
+
+  const sides = new Set<boolean>();
+
+  for (const variant of variantsOf(walked)) {
+    for (const shade of SHADES) {
+      composeMixes(
+        top,
+        sample.fg.rgba,
+        { color: shade, unknown: false },
+        ctx,
+        variant
+      );
+
+      if (contrastRatio(TEXT_MIX, BACK_MIX) < need) {
+        return false;
+      }
+
+      sides.add(luminance(BACK_MIX) > luminance(TEXT_MIX));
+    }
+  }
+
+  return sides.size === 1;
+};
+
 const clearedBy = (
   reason: string,
   el: Element,
@@ -2097,6 +2211,13 @@ const clearedBy = (
       walked.reasons.every((item) => item === IMAGE_REASON) &&
       walked.fills.every((list) => list.length === 0) &&
       gradientClears(el, sample, chain, need, ctx)
+    );
+  }
+
+  if (reason === BACKDROP_REASON) {
+    return (
+      textReason(el, sample.style, sample.fg.rgba.a, ctx) === null &&
+      passesOverAny(sample, need, ctx)
     );
   }
 

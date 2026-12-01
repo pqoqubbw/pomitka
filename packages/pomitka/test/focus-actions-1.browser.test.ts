@@ -99,12 +99,13 @@ describe("live action checks", () => {
         const current = await run(
           `<section>
           <button id="save" onclick="${TOAST("<div style=&quot;position: fixed; bottom: 16px; right: 16px; padding: 8px&quot; data-expect=&quot;status-message:review&quot;>saved to drafts</div>")}">save</button>
+          <button id="silent" onclick="${TOAST("<div aria-hidden=&quot;true&quot; style=&quot;position: fixed; top: 16px; right: 16px; padding: 8px&quot; data-expect=&quot;status-message:review&quot;>link copied</div>")}">silent</button>
           <div><form id="contact" onsubmit="event.preventDefault(); const p = document.createElement('p'); p.textContent = 'thanks, we got your message'; p.dataset.expect = 'status-message:review'; this.after(p)"><input aria-label="email" type="email"><button id="send">send</button></form></div>
         </section>`,
           [statusMessage]
         );
 
-        await clickAll(["#save", "#send"]);
+        await clickAll(["#save", "#silent", "#send"]);
 
         await expect
           .poll(() => mismatches(current, "aa"), POLL)
@@ -129,6 +130,8 @@ describe("live action checks", () => {
           <button id="dialog" onclick="const d = document.createElement('dialog'); d.innerHTML = '<p>delete this file?</p><button>ok</button>'; document.body.append(d); d.showModal()">dialog</button>
           <button id="focus" onclick="const d = document.createElement('div'); d.tabIndex = -1; d.style.cssText = 'position: fixed; top: 0; left: 0'; d.textContent = 'you have 3 new messages'; document.body.append(d); d.focus()">focus</button>
           <button id="route" onclick="history.pushState(null, '', '?page=2'); ${TOAST("<div style=&quot;position: fixed; top: 0; right: 0&quot;>page two</div>")}">route</button>
+          <div id="spoken" aria-live="polite" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)"></div>
+          <button id="hidden-toast" onclick="document.getElementById('spoken').textContent = 'moved to trash'; ${TOAST("<div aria-hidden=&quot;true&quot; style=&quot;position: fixed; bottom: 8px; left: 8px&quot;>moved to trash</div>")}">trash</button>
           <button id="copy" onclick="this.textContent = 'copied'">copy</button>
           <button id="inline" onclick="const p = document.createElement('p'); p.textContent = 'more text loaded here'; this.after(p)">load more</button>
           <div><form onsubmit="event.preventDefault(); const e = document.createElement('p'); e.id = 'email-error'; e.textContent = 'enter an email address'; this.append(e); this.elements[0].setAttribute('aria-describedby', 'email-error')"><input aria-label="email" type="email"><button id="wired">send</button></form></div>
@@ -147,7 +150,16 @@ describe("live action checks", () => {
 
         await clickAll(["#dialog"]);
         document.querySelector("dialog")?.remove();
-        await clickAll(["#focus", "#route", "#copy", "#inline", "#wired"]);
+
+        await clickAll([
+          "#focus",
+          "#route",
+          "#hidden-toast",
+          "#copy",
+          "#inline",
+          "#wired",
+        ]);
+
         await current.flushNow();
 
         await expect
