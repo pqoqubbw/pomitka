@@ -1,3 +1,4 @@
+import { accessibleName } from "../src/core/accname";
 import { RULES } from "../src/rules";
 import type { Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
@@ -194,7 +195,7 @@ const findings = async (
     .filter(([el]) => !engine.issues().some((issue) => issue.el === el))
     .map(
       ([el, key]) =>
-        `${key}:${el.localName}#${el.id}:${el.isConnected}:${Math.round(el.getBoundingClientRect().top)}:${el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true })}`
+        `${key}:${el.localName}#${el.id}:${el.isConnected}:${Math.round(el.getBoundingClientRect().top)}:${el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true })}:${JSON.stringify(accessibleName(el))}:${JSON.stringify(RULES.find((rule) => rule.meta.id === "name")?.check?.(el, undefined as never) ?? null)}:${(el as HTMLInputElement).value ?? ""}:${el.matches(":autofill")}`
     );
 
   await engine.flush();
