@@ -181,8 +181,22 @@ const findings = async (
     return key === undefined ? [] : [`${key} ${issue.rule} ${issue.tier}`];
   });
 
+  const unkeyed = engine
+    .issues()
+    .filter((issue) => !keys.has(issue.el))
+    .map(
+      (issue) =>
+        `${issue.el.localName}#${issue.el.id}:${issue.el.isConnected}:${issue.rule}:${issue.tier}`
+    );
+  const bare = [...keys]
+    .filter(([el]) => !engine.issues().some((issue) => issue.el === el))
+    .map(
+      ([el, key]) =>
+        `${key}:${el.localName}#${el.id}:${el.isConnected}:${Math.round(el.getBoundingClientRect().top)}`
+    );
+
   found.push(
-    `-1 idle ${idleNow} later ${later.filter((item) => !found.includes(item)).join("|")}`
+    `-1 idle ${idleNow} later ${later.filter((item) => !found.includes(item)).join("|")} unkeyed ${unkeyed.join("|")} bare ${bare.join("|")} vh ${innerHeight} ${innerWidth}`
   );
 
   engine.stop();
