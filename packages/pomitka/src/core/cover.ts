@@ -500,13 +500,78 @@ const hitsIsland = (
   return false;
 };
 
+type Level = { el: Element; z: number };
+
+const contextual = (s: CSSStyleDeclaration): boolean =>
+  (s.position !== "static" && s.zIndex !== "auto") ||
+  s.position === "fixed" ||
+  s.position === "sticky" ||
+  s.opacity !== "1" ||
+  s.transform !== "none" ||
+  s.filter !== "none" ||
+  s.isolation === "isolate" ||
+  s.mixBlendMode !== "normal" ||
+  (s.maskImage !== "" && s.maskImage !== "none") ||
+  s.clipPath !== "none" ||
+  s.willChange !== "auto" ||
+  s.contain.includes("paint");
+
+const levelOf = (node: Element): Level | null => {
+  const html = DOC.documentElement(document);
+  let context: Element | null = null;
+  let positioned: Element | null = null;
+
+  for (
+    let at: Element | null = node;
+    at && at !== html;
+    at = at.parentElement
+  ) {
+    const s = getComputedStyle(at);
+
+    if (contextual(s)) {
+      context = at;
+    } else if (s.position !== "static") {
+      positioned = at;
+    }
+  }
+
+  const top = context ?? positioned;
+
+  if (top === null) {
+    return null;
+  }
+
+  const z = getComputedStyle(top).zIndex;
+
+  return { el: top, z: z === "auto" ? 0 : Number(z) };
+};
+
+const underneath = (index: Index, pin: Element, el: Element): boolean => {
+  const own = levelOf(el);
+  const theirs = levelOf(pin);
+
+  if (own === null || theirs === null || theirs.el !== pin) {
+    return false;
+  }
+
+  return (
+    own.z > theirs.z ||
+    (own.z === theirs.z &&
+      (index.orders.get(pin) ?? Number.POSITIVE_INFINITY) <
+        (index.orders.get(own.el) ?? Number.NEGATIVE_INFINITY))
+  );
+};
+
 const pinnedCover = (
   index: Index,
   el: Element,
   root: Element | null
 ): boolean =>
   index.pinned.some(
-    (pin) => pin.el !== root && !related(pin.el, el) && (pin.below || pin.full)
+    (pin) =>
+      pin.el !== root &&
+      !related(pin.el, el) &&
+      (pin.below || (pin.full && !underneath(index, pin.el, el)))
   );
 
 const CLIPS: ReadonlySet<string> = new Set(["hidden", "clip"]);

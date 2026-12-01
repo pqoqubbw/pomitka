@@ -21,7 +21,6 @@ const CERTAIN_RULES: readonly string[] = [
   "hidden-focus",
   "iframe-tabindex",
   "image-alt",
-  "label-in-name",
   "lang-valid",
   "link-in-text",
   "list",
@@ -108,10 +107,6 @@ const FIXTURES: readonly Fixture[] = [
   {
     html: '<div id="a" role="img" style="width:20px;height:20px"></div>',
     name: "image-alt: image alt",
-  },
-  {
-    html: '<button id="a" aria-label="Shut">Close</button>',
-    name: "label-in-name: label in name",
   },
   {
     html: '<p id="a" lang="123">numbers</p>',

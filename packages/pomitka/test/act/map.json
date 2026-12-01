@@ -31,7 +31,6 @@
   "bc659a": { "rules": ["meta-refresh"], "level": "aa" },
   "bisz58": { "rules": ["meta-refresh"], "level": "aaa" },
   "2779a5": { "rules": ["title"], "level": "aa" },
-  "2ee8b8": { "rules": ["label-in-name"], "level": "aa" },
   "b5c3f8": { "rules": ["lang"], "level": "aa" },
   "bf051a": { "rules": ["lang"], "level": "aa" },
   "de46e4": { "rules": ["lang-valid"], "level": "aa" },
@@ -60,6 +59,6 @@
   "ucwvc8": { "rules": ["lang-script"], "level": "aa" },
   "off6ek": { "rules": ["lang-script"], "level": "aa" },
   "46ca7f": { "rules": ["alt-text", "aria-allowed", "aria-prohibited", "role-allowed"], "level": "aa" },
-  "9eb3f6": { "rules": ["alt-text", "alt-quality"], "level": "aa" },
+  "9eb3f6": { "rules": ["alt-text"], "level": "aa" },
   "5b7ae0": { "rules": ["lang"], "level": "aa" }
 }

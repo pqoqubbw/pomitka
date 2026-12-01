@@ -38,7 +38,6 @@
   "input_label_exists": ["name", "placeholder-label"],
   "input_label_visible": ["placeholder-label"],
   "label_content_exists": ["name"],
-  "label_name_visible": ["label-in-name"],
   "label_ref_valid": ["label-for"],
   "meta_refresh_delay": ["meta-refresh"],
   "meta_viewport_zoomable": ["zoom"],

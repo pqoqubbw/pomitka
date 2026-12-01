@@ -107,6 +107,37 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it("ignores a full-screen fixed backdrop that paints below the content", async () => {
+    const backdrop =
+      '<div style="position:fixed;inset:0;pointer-events:none;background:#141414"></div>';
+    const content = `<div style="position:relative;z-index:10;background:#0a0a0a;padding:8px"><p id="raised" style="margin:0;font:16px/24px sans-serif;color:#444">Faint text above a fixed backdrop</p></div>`;
+
+    document.body.innerHTML = `${backdrop}${content}`;
+
+    const below = await audit("aa", [contrast]);
+
+    engines.push(below);
+    await settle(below);
+
+    const under = snapshot(below);
+
+    below.stop();
+    engines.pop();
+    document.body.innerHTML = `${content}${backdrop.replace("pointer-events:none;", "pointer-events:none;z-index:20;")}`;
+
+    const above = await audit("aa", [contrast]);
+
+    engines.push(above);
+    await settle(above);
+
+    expect([under, snapshot(above)]).toStrictEqual([
+      ["raised:contrast:certain:"],
+      [
+        "raised:contrast:review:measured on its own background, but another element might cover it",
+      ],
+    ]);
+  });
+
   it("keeps the same issues while the page scrolls down and back", async () => {
     document.body.innerHTML = PAGE;
     scrollTo(0, 0);

@@ -433,11 +433,29 @@ describe("card over the page", () => {
     document.body.innerHTML = "";
   });
 
-  it("opens inside an element taller than the screen, at the top of what shows", async () => {
+  it("opens by the badge when an element leaves no room above or below", async () => {
     await browser.viewport(1280, 800);
 
     const ready = await mount(
-      '<button id="t" style="display:block;margin:200px 0 0 120px;width:600px;height:3000px"></button>',
+      '<button id="t" style="display:block;margin:40px 0 0 120px;width:600px;height:3000px"></button>',
+      [name]
+    );
+
+    ui.push(ready);
+    await userEvent.click(find(ready.shadow, SEL.badge));
+    await frames();
+
+    const card = await openRow(ready.shadow, /name/iu);
+    const box = card.getBoundingClientRect();
+
+    expect([box.top, box.bottom <= innerHeight]).toStrictEqual([16, true]);
+  });
+
+  it("still opens next to a tall element that leaves room above it", async () => {
+    await browser.viewport(1280, 800);
+
+    const ready = await mount(
+      '<button id="t" style="display:block;margin:400px 0 0 120px;width:600px;height:390px"></button>',
       [name]
     );
 
@@ -449,10 +467,7 @@ describe("card over the page", () => {
     const box = card.getBoundingClientRect();
     const top = document.querySelector("#t")?.getBoundingClientRect().top ?? 0;
 
-    expect([
-      box.top >= Math.max(top, 0) && box.top < Math.max(top, 0) + 40,
-      box.bottom <= innerHeight,
-    ]).toStrictEqual([true, true]);
+    expect(box.bottom <= top).toBeTruthy();
   });
 
   it("paints above a sticky bar with a high z-index while open", async () => {

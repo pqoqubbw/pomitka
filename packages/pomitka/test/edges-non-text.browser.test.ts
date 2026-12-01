@@ -54,6 +54,33 @@ const iconButton = (style: string, icon = STROKE, extra = "") =>
     `<button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}${style}">${icon}${extra}</button>`
   );
 
+const COPY =
+  '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 8h11v11H8z"/><path d="M5 16V5h11"/></svg>';
+
+const STACKED =
+  '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 5h14v14H5z"/><path d="M5 5h14v14H5z"/></svg>';
+
+const SEE_THROUGH: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "certain" },
+    html: iconButton("background:#0a0a09;color:rgba(245,245,240,0.3)", COPY),
+    name: "copy icon drawn in 30% white on near black",
+    why: "the two outlines only cross at points, so nearly all of the icon is 2.4:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton("background:#0a0a09;color:rgba(245,245,240,0.3)", STACKED),
+    name: "two translucent outlines drawn on top of each other",
+    why: "the doubled stroke is brighter than one layer, so the colour is not known",
+  },
+  {
+    expect: { "#t": "none" },
+    html: iconButton("background:#0a0a09;color:rgba(245,245,240,0.8)", COPY),
+    name: "copy icon drawn in 80% white",
+    why: "one layer already passes",
+  },
+];
+
 const BOXES: readonly EdgeCase[] = [
   {
     expect: { "#t": "certain" },
@@ -480,13 +507,13 @@ const ICONS: readonly EdgeCase[] = [
     why: "several colours, review",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: iconButton(
       "color:#bbb",
       `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fill-opacity=".5">${PATH}</svg>`
     ),
     name: "half-transparent icon",
-    why: "overlapping translucent shapes darken, review",
+    why: "one shape cannot overlap itself, so 50% #bbb on white is exactly #ddd, 1.36:1",
   },
   {
     expect: { "#t": "none" },
@@ -754,6 +781,12 @@ const BOUNDARY: readonly EdgeCase[] = [
 describe("non-text contrast edges", () => {
   edgeSuite("non-text", {
     "field-boundary": BOUNDARY,
-    "non-text-contrast": [...BOXES, ...SWITCHES, ...ICONS, ...OTHERS],
+    "non-text-contrast": [
+      ...BOXES,
+      ...SWITCHES,
+      ...ICONS,
+      ...OTHERS,
+      ...SEE_THROUGH,
+    ],
   });
 });

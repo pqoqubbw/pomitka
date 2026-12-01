@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { capitalize } from "../src/core/text";
 import { headlineOf } from "../src/report/describe";
 import { autocomplete } from "../src/rules/autocomplete";
-import { errorSuggestion } from "../src/rules/error-suggestion";
 import { pasteBlocked } from "../src/rules/paste-blocked";
 import { redundantEntry } from "../src/rules/redundant-entry";
 import { skipLink } from "../src/rules/skip-link";
@@ -34,10 +33,6 @@ const MISSING = "Points to an id that isn't on the page";
 const AGAIN = "Asks again for data already entered";
 
 const BLOCKED = "Paste is blocked";
-
-const SUGGEST = "Error doesn't say what to enter";
-
-const HINT = "// fine if a hint nearby shows it";
 
 const CASES: readonly Case[] = [
   {
@@ -206,43 +201,6 @@ const CASES: readonly Case[] = [
     rule: autocomplete,
     sheet: ['− autocomplete="work name"', '+ autocomplete="name"'],
     title: 'Autocomplete="work name" is not valid',
-  },
-  {
-    html: "<input>",
-    line: "Field expects at most 20 characters",
-    made: {
-      data: {
-        constraint: 'maxlength="20"',
-        message: "Too long",
-        where: "input",
-      },
-      tier: "review",
-    },
-    rule: errorSuggestion,
-    sheet: ["− Too long", "+ Enter at most 20 characters", HINT],
-    title: SUGGEST,
-  },
-  {
-    html: "<input>",
-    line: "Field expects a multiple of 5",
-    made: {
-      data: { constraint: 'step="5"', message: "Invalid", where: "input" },
-      tier: "review",
-    },
-    rule: errorSuggestion,
-    sheet: ["− Invalid", "+ Enter a multiple of 5", HINT],
-    title: SUGGEST,
-  },
-  {
-    html: "<input>",
-    line: "Field expects a date",
-    made: {
-      data: { constraint: 'type="date"', message: "Invalid", where: "input" },
-      tier: "review",
-    },
-    rule: errorSuggestion,
-    sheet: ["− Invalid", "+ Enter a date, for example …", HINT],
-    title: SUGGEST,
   },
 ];
 

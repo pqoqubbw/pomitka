@@ -316,6 +316,7 @@ describe("contrast with pseudo-element fills", () => {
         <div role="listbox" style="${popup} top: 20px; background: rgba(8, 9, 10, 0.9)"><div role="option"><p id="frosted" style="${label} color: rgb(230, 232, 236)">1-19</p></div></div>
         <div role="listbox" style="${popup} top: 120px; background: rgba(8, 9, 10, 0.3)"><div role="option"><p id="thin" style="${label} color: rgb(230, 232, 236)">20-199</p></div></div>
         <div role="listbox" style="${popup} top: 220px; background: rgba(255, 255, 255, 0.85); backdrop-filter: saturate(180%) blur(12px)"><div role="option"><p id="light" style="${label} color: rgb(20, 20, 20)">200-1,999</p></div></div>
+        <div role="listbox" style="${popup} top: 300px; background: rgb(42, 42, 42); backdrop-filter: blur(12px)"><div role="option"><p id="solid" style="${label} color: rgb(255, 255, 255)">Recents</p><p id="dim" style="${label} color: rgb(90, 90, 90)">Edited 18d ago</p></div></div>
       </section>
     `;
 
@@ -325,6 +326,7 @@ describe("contrast with pseudo-element fills", () => {
     await engine.flushNow();
 
     expect(snapshot(engine)).toStrictEqual([
+      "dim:certain:",
       "thin:review:a backdrop filter is applied",
     ]);
   });
@@ -356,6 +358,33 @@ describe("contrast with pseudo-element fills", () => {
       "dim:certain:",
       "wedged:review:a pseudo-element paints behind the text",
     ]);
+  });
+
+  it("skips a hidden or squashed pseudo-element and reads a scaled one where it lands, under a frosted bar", async () => {
+    const bar =
+      "position: relative; margin: 8px; padding: 10px; background: rgba(255, 255, 255, 0.925); backdrop-filter: blur(16px); font: 500 14px/20px sans-serif;";
+    const strip =
+      'content: ""; position: absolute; left: 0; right: 0; background: rgb(255, 56, 92);';
+
+    document.body.innerHTML = `
+      <style>
+        .hidden::after { ${strip} top: 0; bottom: 0; opacity: 0; }
+        .squashed::after { ${strip} top: 0; bottom: 0; transform: scaleX(0); transform-origin: 0 0; }
+        .shrunk::after { ${strip} top: 0; height: 40px; transform: scaleY(0.05); transform-origin: 0 100%; }
+      </style>
+      <div style="height: 300px; background: linear-gradient(#000, #f0f)">
+        <div class="hidden" style="${bar}"><a id="hidden" href="#a" style="color: #222">Blog</a></div>
+        <div class="squashed" style="${bar}"><a id="squashed" href="#b" style="color: #222">Events</a></div>
+        <div class="shrunk" style="${bar}"><a id="shrunk" href="#c" style="color: #222">Careers</a></div>
+      </div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([]);
   });
 
   it("blends a badge tint painted over the text with multiply, screen, darken or lighten", async () => {

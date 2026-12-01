@@ -43,7 +43,6 @@
   "input-button-name": { "rules": ["name"], "level": "aa" },
   "input-image-alt": { "rules": ["image-alt", "name"], "level": "aa" },
   "label": { "rules": ["name", "placeholder-label"], "level": "aa" },
-  "label-content-name-mismatch": { "rules": ["label-in-name"], "level": "aa" },
   "label-title-only": { "rules": ["placeholder-label"], "level": "aa" },
   "link-in-text-block": { "rules": ["link-in-text"], "level": "aa" },
   "link-name": { "rules": ["name"], "level": "aa" },
@@ -78,7 +77,6 @@
   "empty-heading": { "rules": ["empty-heading"], "level": "aa" },
   "empty-table-header": { "rules": ["empty-th"], "level": "aa" },
   "heading-order": { "rules": ["heading-order"], "level": "aa" },
-  "image-redundant-alt": { "rules": ["alt-quality"], "level": "aa" },
   "presentation-role-conflict": {
     "rules": ["aria-allowed", "aria-prohibited", "role-allowed"],
     "level": "aa"

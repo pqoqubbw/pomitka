@@ -6,7 +6,6 @@ import { ariaProhibited } from "../src/rules/aria-prohibited";
 import { ariaRange } from "../src/rules/aria-range";
 import { deprecatedAria } from "../src/rules/deprecated-aria";
 import { dl } from "../src/rules/dl";
-import { errorSuggestion } from "../src/rules/error-suggestion";
 import { headerData } from "../src/rules/header-data";
 import { inputType } from "../src/rules/input-type";
 import { invalidMessage } from "../src/rules/invalid-message";
@@ -48,10 +47,6 @@ const CASES: readonly (readonly [Rule, string])[] = [
     "<table><tr><th>Name</th><th>Projects</th></tr><tr><td>Ann</td></tr></table>",
   ],
   [invalidMessage, '<input tabindex="-1" aria-invalid="true">'],
-  [
-    errorSuggestion,
-    '<input tabindex="-1" type="email" aria-invalid="true" aria-errormessage="e1"><p id="e1">Invalid</p>',
-  ],
   [inputType, '<input tabindex="-1" autocomplete="email">'],
   [spellcheckCodes, '<input tabindex="-1" autocomplete="one-time-code">'],
   [

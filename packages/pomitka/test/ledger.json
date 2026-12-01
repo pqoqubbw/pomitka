@@ -2,21 +2,6 @@
   "engine": "chromium",
   "note": "oracle: cases (act) or nodes (axe, ibm) per expected outcome from the last pnpm oracle run in this engine; 'certain where the oracle passes' is a raw disagreement, the strict act and axe gates fail on unaccepted ones and ibm runs as a report. fixtures: data-expect and expectation strings, edge-table cases, invariance fixtures. mutation: pnpm mutate results (killed includes timeouts).",
   "rules": {
-    "alt-quality": {
-      "certain": false,
-      "fixtures": {
-        "edges": 15,
-        "expectations": 0,
-        "invariance": 0
-      },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
-    },
     "alt-text": {
       "certain": true,
       "fixtures": {
@@ -1231,37 +1216,6 @@
         "total": 0
       },
       "oracle": {}
-    },
-    "label-in-name": {
-      "certain": true,
-      "fixtures": {
-        "edges": 30,
-        "expectations": 21,
-        "invariance": 1
-      },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {
-        "act": {
-          "passed": 16,
-          "failed": 16,
-          "inapplicable": 4
-        },
-        "axe": {
-          "passes": 19,
-          "violations": 9,
-          "incomplete": 21
-        },
-        "ibm": {
-          "fail": 3,
-          "pass": 4,
-          "certain where the oracle passes": 1
-        }
-      }
     },
     "lang": {
       "certain": true,

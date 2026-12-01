@@ -11,20 +11,16 @@ const STATIC = RULES.filter(
 );
 
 const QUIET = new Set([
-  "alt-quality",
   "autocomplete-missing",
   "autoplay-loop",
   "bypass",
   "clipped-text",
-  "descriptive-labels",
   "empty-th",
-  "error-suggestion",
   "generic-title",
   "heading-order",
   "lang-script",
   "meaningful-sequence",
   "required-marker",
-  "sensory-instructions",
   "table-headers",
   "th-scope",
 ]);

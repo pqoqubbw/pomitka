@@ -1,5 +1,4 @@
 import type { Rule } from "../types";
-import { altQuality } from "./alt-quality";
 import { altText } from "./alt-text";
 import { anchorUnderHeader } from "./anchor-under-header";
 import { ariaActivedescendant } from "./aria-activedescendant";
@@ -34,7 +33,6 @@ import { contrast } from "./contrast";
 import { cursorDisabled } from "./cursor-disabled";
 import { cursorLink } from "./cursor-link";
 import { deprecatedAria } from "./deprecated-aria";
-import { descriptiveLabels } from "./descriptive-labels";
 import { dialogFocus } from "./dialog-focus";
 import { dl } from "./dl";
 import { dragging } from "./dragging";
@@ -44,7 +42,6 @@ import { emptyHeading } from "./empty-heading";
 import { emptyRoledescription } from "./empty-roledescription";
 import { emptyTh } from "./empty-th";
 import { errorIdentification } from "./error-identification";
-import { errorSuggestion } from "./error-suggestion";
 import { escapeClose } from "./escape-close";
 import { fakeLink } from "./fake-link";
 import { fieldBoundary } from "./field-boundary";
@@ -77,7 +74,6 @@ import { justifiedText } from "./justified-text";
 import { keyActivation } from "./key-activation";
 import { keyboardTrap } from "./keyboard-trap";
 import { labelFor } from "./label-for";
-import { labelInName } from "./label-in-name";
 import { lang } from "./lang";
 import { langScript } from "./lang-script";
 import { langValid } from "./lang-valid";
@@ -110,7 +106,6 @@ import { roleAllowed } from "./role-allowed";
 import { routeTitle } from "./route-title";
 import { safeArea } from "./safe-area";
 import { selectColors } from "./select-colors";
-import { sensoryInstructions } from "./sensory-instructions";
 import { serverImageMap } from "./server-image-map";
 import { skipLink } from "./skip-link";
 import { spellcheckCodes } from "./spellcheck-codes";
@@ -151,15 +146,12 @@ const RULES: readonly Rule[] = [
   frameNames,
   imageAlt,
   altText,
-  altQuality,
-  labelInName,
   autocomplete,
   autocompleteMissing,
   pasteBlocked,
   inputNavigates,
   placeholderLabel,
   invalidMessage,
-  errorSuggestion,
   errorIdentification,
   redundantEntry,
   requiredMarker,
@@ -216,9 +208,7 @@ const RULES: readonly Rule[] = [
   tableHeaders,
   emptyHeading,
   headingOrder,
-  descriptiveLabels,
   meaningfulSequence,
-  sensoryInstructions,
   layoutTable,
   serverImageMap,
   emptyCaption,

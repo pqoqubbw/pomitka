@@ -450,69 +450,6 @@ const NAME: EdgeCase[] = [
   ),
 ];
 
-const LABEL_IN_NAME: EdgeCase[] = [
-  edge(
-    "sweep ynet: hebrew label, hebrew name without it",
-    '<a id="a" href="/" aria-label="דף הבית של ynet">ראשי</a>',
-    { "#a": "certain" },
-    "WCAG 2.5.3, ACT 2ee8b8: both in Hebrew and the name lacks the visible word"
-  ),
-  edge(
-    "sweep ynet: accessibility button",
-    '<button id="a" aria-label="אתר נגיש">נגישות</button>',
-    { "#a": "certain" },
-    "WCAG 2.5.3: the visible word is not in the name"
-  ),
-  edge(
-    "hebrew label with a prefix in the name",
-    '<button id="a" aria-label="לחיפוש באתר">חיפוש</button>',
-    { "#a": "review" },
-    "Hebrew attaches prepositions to words; the label sits inside a name word"
-  ),
-  edge(
-    "hebrew label with a prefix the name lacks",
-    '<a id="a" href="/" aria-label="אופנה">באופנה</a>',
-    { "#a": "review" },
-    "the visible word is the name word with an attached preposition"
-  ),
-  edge(
-    "sweep ynet: more in fashion named fashion",
-    '<a id="a" href="/" aria-label="אופנה">עוד באופנה</a>',
-    { "#a": "certain" },
-    "WCAG 2.5.3: the visible word for 'more' is not in the name"
-  ),
-  edge(
-    "hebrew label in the name",
-    '<button id="a" aria-label="חיפוש באתר">חיפוש</button>',
-    { "#a": "none" },
-    "the name contains the label"
-  ),
-  edge(
-    "hebrew label, english name",
-    '<button id="a" aria-label="Search the site">חיפוש</button>',
-    { "#a": "review" },
-    "mixed scripts: the name may be a translation"
-  ),
-  edge(
-    "arabic label, arabic name without it",
-    '<a id="a" href="/" aria-label="الصفحة الأولى">الرئيسية</a>',
-    { "#a": "certain" },
-    "WCAG 2.5.3: same script, the visible word is missing"
-  ),
-  edge(
-    "chinese label, chinese name",
-    '<a id="a" href="/" aria-label="娱乐新闻">娱乐</a>',
-    { "#a": "safe" },
-    "no spaces between words, whole-word matching does not apply"
-  ),
-  edge(
-    "hebrew label mixed with digits",
-    '<a id="a" href="/" aria-label="תגובות">3 תגובות חדשות</a>',
-    { "#a": "review" },
-    "digits in the visible text"
-  ),
-];
-
 const ALT_TEXT: EdgeCase[] = [
   edge(
     "sweep spiegel: lazy placeholder with empty alt and a title",
@@ -549,7 +486,6 @@ describe("sweep edges", () => {
     "aria-prohibited": ARIA_PROHIBITED,
     "aria-ref": ARIA_REF,
     "hidden-focus": HIDDEN_FOCUS,
-    "label-in-name": LABEL_IN_NAME,
     list: LIST,
     name: NAME,
     nested: NESTED,

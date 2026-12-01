@@ -173,18 +173,45 @@ const patchesOf = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
 
 const px = (value: string): number => leadingNumber(value);
 
-const TRANSLATE = /^matrix\(1, 0, 0, 1, (?<x>-?[\d.e-]+), (?<y>-?[\d.e-]+)\)$/u;
+const MATRIX =
+  /^matrix\((?<a>-?[\d.e-]+), 0, 0, (?<d>-?[\d.e-]+), (?<x>-?[\d.e-]+), (?<y>-?[\d.e-]+)\)$/u;
 
-const shiftOf = (transform: string): { x: number; y: number } | null => {
+type Shift = { x: number; y: number; sx: number; sy: number };
+
+const shiftOf = (transform: string): Shift | null => {
   if (transform === "none") {
-    return { x: 0, y: 0 };
+    return { sx: 1, sy: 1, x: 0, y: 0 };
   }
 
-  const groups = TRANSLATE.exec(transform)?.groups;
+  const groups = MATRIX.exec(transform)?.groups;
 
   return groups === undefined
     ? null
-    : { x: Number(groups.x), y: Number(groups.y) };
+    : {
+        sx: Number(groups.a),
+        sy: Number(groups.d),
+        x: Number(groups.x),
+        y: Number(groups.y),
+      };
+};
+
+const stretched = (shift: Shift): boolean => shift.sx !== 1 || shift.sy !== 1;
+
+const moved = (placed: DOMRect, shift: Shift, origin: string): DOMRect => {
+  const [ox = 0, oy = 0] = origin.split(" ").map((part) => px(part));
+  const left = placed.left + ox;
+  const top = placed.top + oy;
+  const x1 = left + shift.sx * (placed.left - left) + shift.x;
+  const x2 = left + shift.sx * (placed.right - left) + shift.x;
+  const y1 = top + shift.sy * (placed.top - top) + shift.y;
+  const y2 = top + shift.sy * (placed.bottom - top) + shift.y;
+
+  return new DOMRect(
+    Math.min(x1, x2),
+    Math.min(y1, y2),
+    Math.abs(x2 - x1),
+    Math.abs(y2 - y1)
+  );
 };
 
 const QUOTED = /"(?<text>(?:[^"\\]|\\.)*)"/gu;
@@ -396,6 +423,22 @@ const cut = (
         })
       );
 
+const readable = (
+  host: Element,
+  hostStyle: CSSStyleDeclaration,
+  style: CSSStyleDeclaration,
+  shift: Shift
+): boolean =>
+  style.position === "absolute" &&
+  hostStyle.position !== "static" &&
+  !scrollsNow(host, hostStyle) &&
+  !(
+    stretched(shift) &&
+    (style.clipPath !== "none" ||
+      style.boxShadow !== "none" ||
+      strips(style, new DOMRect(0, 0, 1, 1)).length > 0)
+  );
+
 const fillsOf = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
@@ -411,28 +454,24 @@ const fillsOf = (
     return [];
   }
 
-  if (!paintsBox(style) || inFlow(style, pseudo)) {
+  if (
+    !paintsBox(style) ||
+    inFlow(style, pseudo) ||
+    style.opacity === "0" ||
+    style.visibility === "hidden"
+  ) {
     return [];
   }
 
-  if (
-    style.position !== "absolute" ||
-    hostStyle.position === "static" ||
-    scrollsNow(host, hostStyle) ||
-    shiftOf(style.transform) === null
-  ) {
+  const shift = shiftOf(style.transform);
+
+  if (shift === null || !readable(host, hostStyle, style, shift)) {
     return null;
   }
 
   const mode = modeOf(style);
-  const shift = shiftOf(style.transform) ?? { x: 0, y: 0 };
   const placed = rectOfPseudo(host.getBoundingClientRect(), hostStyle, style);
-  const rect = new DOMRect(
-    placed.left + shift.x,
-    placed.top + shift.y,
-    placed.width,
-    placed.height
-  );
+  const rect = moved(placed, shift, style.transformOrigin);
   const clips = clipRects(style.clipPath, rect);
   const plain =
     plainEffects(style) &&

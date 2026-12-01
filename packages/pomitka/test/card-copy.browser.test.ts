@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 
-import { altQuality } from "../src/rules/alt-quality";
 import { altText } from "../src/rules/alt-text";
 import { anchorUnderHeader } from "../src/rules/anchor-under-header";
 import { ariaActivedescendant } from "../src/rules/aria-activedescendant";
@@ -37,7 +36,6 @@ import { coveredControl } from "../src/rules/covered-control";
 import { cursorDisabled } from "../src/rules/cursor-disabled";
 import { cursorLink } from "../src/rules/cursor-link";
 import { deprecatedAria } from "../src/rules/deprecated-aria";
-import { descriptiveLabels } from "../src/rules/descriptive-labels";
 import { dialogFocus } from "../src/rules/dialog-focus";
 import { dl } from "../src/rules/dl";
 import { dragging } from "../src/rules/dragging";
@@ -47,7 +45,6 @@ import { emptyHeading } from "../src/rules/empty-heading";
 import { emptyRoledescription } from "../src/rules/empty-roledescription";
 import { emptyTh } from "../src/rules/empty-th";
 import { errorIdentification } from "../src/rules/error-identification";
-import { errorSuggestion } from "../src/rules/error-suggestion";
 import { escapeClose } from "../src/rules/escape-close";
 import { fakeLink } from "../src/rules/fake-link";
 import { fieldBoundary } from "../src/rules/field-boundary";
@@ -80,7 +77,6 @@ import { justifiedText } from "../src/rules/justified-text";
 import { keyActivation } from "../src/rules/key-activation";
 import { keyboardTrap } from "../src/rules/keyboard-trap";
 import { labelFor } from "../src/rules/label-for";
-import { labelInName } from "../src/rules/label-in-name";
 import { lang } from "../src/rules/lang";
 import { langScript } from "../src/rules/lang-script";
 import { langValid } from "../src/rules/lang-valid";
@@ -113,7 +109,6 @@ import { roleAllowed } from "../src/rules/role-allowed";
 import { routeTitle } from "../src/rules/route-title";
 import { safeArea } from "../src/rules/safe-area";
 import { selectColors } from "../src/rules/select-colors";
-import { sensoryInstructions } from "../src/rules/sensory-instructions";
 import { serverImageMap } from "../src/rules/server-image-map";
 import { skipLink } from "../src/rules/skip-link";
 import { spellcheckCodes } from "../src/rules/spellcheck-codes";
@@ -257,9 +252,6 @@ const LINKS = Array.from(
   (_, index) => `<a href="/p${index}">page ${index}</a>`
 ).join("");
 
-const ALT_QUALITY_HTML =
-  '<a href="/"><img id="placeholder" alt="logo" style="width:8px;height:8px"></a><a href="/c"><img alt="Cat" style="width:8px;height:8px"><img id="twin" alt="Cat" style="width:8px;height:8px"></a>';
-
 const ARIA_KEYSHORTCUTS_HTML = [
   ["alias", "Ctrl+S"],
   ["case", "control+k"],
@@ -288,22 +280,6 @@ const NON_TEXT_CONTRAST_HTML = framed(
 );
 
 const CASES: readonly Case[] = [
-  {
-    at: "#placeholder",
-    html: ALT_QUALITY_HTML,
-    line: "Names the kind, not the content",
-    rule: altQuality,
-    sheet: ['− alt="logo"', '+ alt="…"', '// or alt="" if it\'s decoration'],
-    title: 'Placeholder alt text "logo"',
-  },
-  {
-    at: "#twin",
-    html: ALT_QUALITY_HTML,
-    line: "Read twice in one link or figure",
-    rule: altQuality,
-    sheet: ['+ alt=""', "// fine if the two images differ"],
-    title: "Same alt text as the image next to it",
-  },
   {
     at: "#alias",
     html: ARIA_KEYSHORTCUTS_HTML,
@@ -1033,27 +1009,7 @@ const CASES: readonly Case[] = [
     sheet: ["+ <input required>", '// or aria-required="true"'],
     title: "Required in the label only",
   },
-  {
-    html: '<p lang="en">Find the menu on the right to start over.</p>',
-    line: "Named the menu in words too",
-    rule: sensoryInstructions,
-    sheet: ["− Find the menu on the right", '+ Find the "…" menu on the right'],
-    title: "Instruction relies on position",
-  },
-  {
-    html: '<p lang="en">Click the round button to save your work.</p>',
-    line: "Named the button in words too",
-    rule: sensoryInstructions,
-    sheet: ["− Click the round button", '+ Click "…", the round button'],
-    title: "Instruction relies on color or shape",
-  },
-  {
-    html: '<p lang="en">Start speaking when you hear the beep.</p>',
-    line: "Added a cue people can see",
-    rule: sensoryInstructions,
-    sheet: ["− when you hear the beep", "+ when … shows and the beep plays"],
-    title: "Instruction relies on sound",
-  },
+
   {
     html: `${TALL}${TALL}`,
     line: "Only the height falls short",
@@ -1801,18 +1757,7 @@ const CASES: readonly Case[] = [
     ],
     title: "Aria-hidden hides the whole page",
   },
-  {
-    at: "h2",
-    html: "<h2>Page Title</h2>",
-    line: "Reads like template text",
-    rule: descriptiveLabels,
-    sheet: [
-      "− <h2>Page Title</h2>",
-      "+ <h2>…</h2>",
-      "// name what the section covers",
-    ],
-    title: 'Placeholder heading "Page Title"',
-  },
+
   {
     at: "th",
     html: "<table><tr><th></th><th>Total</th></tr><tr><td>1</td><td>2</td></tr></table>",
@@ -2073,18 +2018,7 @@ const CASES: readonly Case[] = [
     sheet: ['+ aria-labelledby="…"', "// fine if text nearby names it"],
     title: "No accessible name",
   },
-  {
-    at: "input",
-    html: '<input type="email" aria-invalid="true" aria-describedby="e"><p id="e">Invalid</p>',
-    line: "Field expects an email",
-    rule: errorSuggestion,
-    sheet: [
-      "− Invalid",
-      "+ Enter an email, for example …",
-      "// fine if a hint nearby shows it",
-    ],
-    title: "Error doesn't say what to enter",
-  },
+
   {
     at: "th:last-child",
     html: "<table><tr><th>Name</th><th>Projects</th></tr><tr><td>Ann</td></tr></table>",
@@ -2097,18 +2031,7 @@ const CASES: readonly Case[] = [
     ],
     title: "No data cells under this header",
   },
-  {
-    at: "div",
-    html: '<div role="radio" aria-checked="false" tabindex="0" aria-label="my radio">First Radio</div>',
-    line: "Renamed to the words people see",
-    rule: labelInName,
-    sheet: [
-      '− aria-label="my radio"',
-      '+ aria-label="First Radio"',
-      "// or drop aria-label",
-    ],
-    title: "Accessible name lacks the visible label",
-  },
+
   {
     at: "ol",
     html: "<ol><div>stray</div><li>fine</li></ol>",

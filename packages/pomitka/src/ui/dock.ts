@@ -42,6 +42,9 @@ const ROOM: Record<Side, (box: Edges) => number> = {
   inside: (box) => innerHeight - EDGE - insideTop(box),
 };
 
+const roomless = (box: Edges): boolean =>
+  Math.max(ROOM.above(box), ROOM.below(box)) < CARD_MIN;
+
 const cardFit = (box: Edges, height: number, last: Side | null = null): Fit => {
   const side = last ?? sideOf(box, height);
 
@@ -123,4 +126,4 @@ const cardMax = (
 };
 
 export type { Side };
-export { EDGE, cardLeft, cardMax, cardTop, clampCard, clearOf };
+export { EDGE, cardLeft, cardMax, cardTop, clampCard, clearOf, roomless };

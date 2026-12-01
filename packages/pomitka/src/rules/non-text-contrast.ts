@@ -800,9 +800,112 @@ const addPaint = (
   }
 };
 
+type Drawn = {
+  shape: SVGGeometryElement | null;
+  fill: boolean;
+  stroke: boolean;
+};
+
+const SAMPLES = 48;
+
+const MAX_OVERLAP = 0.2;
+
+const shows = (raw: string, alpha: number): boolean =>
+  raw !== "none" &&
+  raw !== "" &&
+  !raw.includes("url(") &&
+  (rgbaOf(raw)?.a ?? 0) * alpha > 0;
+
+const sameSpace = (shapes: readonly SVGGeometryElement[]): boolean => {
+  const [first] = shapes;
+  const base = first?.getCTM();
+
+  return shapes.every((shape) => {
+    const ctm = shape.getCTM();
+
+    return (
+      base !== null &&
+      base !== undefined &&
+      ctm !== null &&
+      ctm.a === base.a &&
+      ctm.b === base.b &&
+      ctm.c === base.c &&
+      ctm.d === base.d &&
+      ctm.e === base.e &&
+      ctm.f === base.f
+    );
+  });
+};
+
+const pointsOn = (shape: SVGGeometryElement, stroke: boolean): DOMPoint[] => {
+  const points: DOMPoint[] = [];
+
+  if (stroke) {
+    const length = shape.getTotalLength();
+
+    for (let step = 0; step < SAMPLES; step += 1) {
+      points.push(shape.getPointAtLength((length * (step + 0.5)) / SAMPLES));
+    }
+
+    return points;
+  }
+
+  const box = shape.getBBox();
+  const side = Math.ceil(Math.sqrt(SAMPLES));
+
+  for (let row = 0; row < side; row += 1) {
+    for (let col = 0; col < side; col += 1) {
+      const point = new DOMPoint(
+        box.x + (box.width * (col + 0.5)) / side,
+        box.y + (box.height * (row + 0.5)) / side
+      );
+
+      if (shape.isPointInFill(point)) {
+        points.push(point);
+      }
+    }
+  }
+
+  return points;
+};
+
+const hits = (other: Drawn, point: DOMPoint): boolean =>
+  (other.fill && other.shape?.isPointInFill(point) === true) ||
+  (other.stroke && other.shape?.isPointInStroke(point) === true);
+
+const apart = (drawn: readonly Drawn[]): boolean => {
+  const painted = drawn.filter((item) => item.fill || item.stroke);
+
+  const shapes = painted.flatMap((item) => (item.shape ? [item.shape] : []));
+
+  if (
+    shapes.length !== painted.length ||
+    painted.some((item) => item.fill && item.stroke) ||
+    !sameSpace(shapes)
+  ) {
+    return false;
+  }
+
+  let total = 0;
+  let shared = 0;
+
+  for (const item of painted) {
+    for (const point of item.shape ? pointsOn(item.shape, item.stroke) : []) {
+      total += 1;
+
+      if (painted.some((other) => other !== item && hits(other, point))) {
+        shared += 1;
+      }
+    }
+  }
+
+  return total > 0 && shared / total <= MAX_OVERLAP;
+};
+
 const svgPaint = (svg: Element): Paint => {
   const colours: Rgba[] = [];
   const reasons: string[] = [];
+  const drawn: Drawn[] = [];
   const shapes = svg.querySelectorAll(SHAPES);
 
   if (shapes.length > MAX_SHAPES) {
@@ -835,17 +938,33 @@ const svgPaint = (svg: Element): Paint => {
     }
 
     const opacity = opacityOf(shape, svg);
+    const fillAlpha = opacity * Number(style.fillOpacity);
+    const strokeAlpha = opacity * Number(style.strokeOpacity);
+    const stroked = leadingNumber(style.strokeWidth) > 0;
 
-    addPaint(style.fill, opacity * Number(style.fillOpacity), colours, reasons);
+    addPaint(style.fill, fillAlpha, colours, reasons);
 
-    if (leadingNumber(style.strokeWidth) > 0) {
-      addPaint(
-        style.stroke,
-        opacity * Number(style.strokeOpacity),
-        colours,
-        reasons
-      );
+    if (stroked) {
+      addPaint(style.stroke, strokeAlpha, colours, reasons);
     }
+
+    drawn.push({
+      fill: shows(style.fill, fillAlpha),
+      shape: shape instanceof SVGGeometryElement ? shape : null,
+      stroke: stroked && shows(style.stroke, strokeAlpha),
+    });
+  }
+
+  if (
+    colours.length === 1 &&
+    reasons.includes(REASONS.translucent) &&
+    apart(drawn)
+  ) {
+    reasons.splice(
+      0,
+      reasons.length,
+      ...reasons.filter((reason) => reason !== REASONS.translucent)
+    );
   }
 
   if (colours.length > 1) {

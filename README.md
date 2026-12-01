@@ -208,7 +208,7 @@ npx pomitka verify
 
 `check` with no arguments reads `base` and `routes` from `pomitka.config.json`, and a path like `/pricing` joins the configured `base`. The config also takes `level` and `all`.
 
-The CLI prints certain issues only. Pass `--all` to list review and improve findings too; they never fail the run. The CLI leaves out the 25 rules that need a person's keyboard or pointer, so it runs 112 of the 137 rules.
+The CLI prints certain issues only. Pass `--all` to list review and improve findings too; they never fail the run. The CLI leaves out the 25 rules that need a person's keyboard or pointer, so it runs 107 of the 132 rules.
 
 A finding that went away because its element was hidden (`aria-hidden`, `display: none`, `opacity: 0` and similar) is not fixed. `check` and `verify` record it in `.pomitka/hidden.json` and keep failing until the hiding is undone.
 
@@ -308,16 +308,16 @@ With `init --hook`, Claude Code and Cursor get a stop hook (`.claude/settings.js
 
 ## Rules
 
-137 rules: 114 WCAG rules in seven groups and 23 improve rules in eight, the same groups as in the settings. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1. `*` marks AAA-only rules, `^` rules that watch real keyboard and pointer use and so don't run in the CLI.
+132 rules: 109 WCAG rules in seven groups and 23 improve rules in eight, the same groups as in the settings. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1. `*` marks AAA-only rules, `^` rules that watch real keyboard and pointer use and so don't run in the CLI.
 
 | group | rules |
 | --- | --- |
 | contrast (5) | `contrast`, `placeholder-contrast`, `field-boundary`, `non-text-contrast`, `link-in-text` |
-| names (17) | `name`, `container-name`, `toolbar-name`, `same-frame-names`, `image-alt`, `alt-text`, `alt-quality`, `label-in-name`, `autocomplete`, `autocomplete-missing`, `placeholder-label`, `invalid-without-message`, `error-suggestion`, `error-identification^`, `redundant-entry^`, `required-marker`, `label-for` |
+| names (14) | `name`, `container-name`, `toolbar-name`, `same-frame-names`, `image-alt`, `alt-text`, `autocomplete`, `autocomplete-missing`, `placeholder-label`, `invalid-without-message`, `error-identification^`, `redundant-entry^`, `required-marker`, `label-for` |
 | targets (2) | `target`, `dragging^` |
 | focus (23) | `focus-visible^`, `focus-appearance*^`, `focus-obscured^`, `focus-escape`, `focus-lost^`, `focus-invisible^`, `dialog-focus^`, `keyboard-trap^`, `key-activation^`, `unfocusable-control^`, `composite-keys^`, `escape-close^`, `context-change^`, `focus-navigation^`, `hover-content^`, `pointer-cancel^`, `paste-blocked`, `input-navigates`, `iframe-tabindex`, `character-shortcuts`, `unreachable-scroller`, `positive-tabindex`, `server-image-map` |
 | aria (22) | `role`, `role-allowed`, `aria-attr`, `deprecated-aria`, `aria-value`, `aria-required`, `aria-prohibited`, `aria-allowed`, `aria-conflict`, `aria-range`, `aria-owns`, `aria-activedescendant`, `aria-ref`, `aria-keyshortcuts`, `aria-state-sync^`, `status-message^`, `live-region-filled`, `aria-parent`, `aria-children`, `body-hidden`, `hidden-focus`, `empty-roledescription` |
-| structure (21) | `nested`, `list`, `dl`, `td-headers`, `th-scope`, `headers-without-data`, `empty-th`, `table-headers`, `empty-heading`, `heading-order`, `descriptive-labels`, `meaningful-sequence`, `sensory-instructions`, `layout-table`, `empty-caption`, `form-group`, `skip-link-target`, `bypass`, `dup-id`, `consistent-navigation^`, `consistent-help^` |
+| structure (19) | `nested`, `list`, `dl`, `td-headers`, `th-scope`, `headers-without-data`, `empty-th`, `table-headers`, `empty-heading`, `heading-order`, `meaningful-sequence`, `layout-table`, `empty-caption`, `form-group`, `skip-link-target`, `bypass`, `dup-id`, `consistent-navigation^`, `consistent-help^` |
 | page (24) | `lang`, `lang-valid`, `lang-script`, `title`, `generic-title`, `route-title^`, `zoom`, `reflow`, `orientation-lock`, `meta-refresh`, `timed-redirect`, `spacing`, `clipped-text`, `viewport-font`, `justified-text*`, `target-blank*`, `marquee`, `auto-advance`, `flashes`, `reduced-motion*`, `video-captions`, `media-alternative`, `autoplay-audio`, `autoplay-loop` |
 
 Improve rules:
@@ -341,7 +341,7 @@ Some findings are review instead of certain because pomitka can't prove them the
 
 The engine checks only what changed, in 4 ms slices that leave room for every frame. Elements near the viewport go first. The overlay draws on canvas layers that scroll natively, so it costs nothing while you scroll.
 
-Measured in Chromium on a laptop in November 2026, with 53 of today's 137 rules. Later spot checks with every rule came within about 10%: the 50k-row table took 2.6 s.
+Measured in Chromium on a laptop in November 2026, with 53 of today's 132 rules. Later spot checks with every rule came within about 10%: the 50k-row table took 2.6 s.
 
 | page                 | full check  |
 | -------------------- | ----------- |

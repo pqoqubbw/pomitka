@@ -1,6 +1,14 @@
 import { DOC } from "../../core/doc";
 import type { Instance } from "../../instance";
-import { EDGE, cardLeft, cardMax, cardTop, clampCard, clearOf } from "../dock";
+import {
+  EDGE,
+  cardLeft,
+  cardMax,
+  cardTop,
+  clampCard,
+  clearOf,
+  roomless,
+} from "../dock";
 import { h, isPage } from "../dom";
 import { createFindings } from "../findings";
 import type { Findings } from "../findings";
@@ -137,6 +145,7 @@ const createShell = (options: ShellOptions): Shell => {
   let open: PanelId = "none";
   let returnTo: string | null = null;
   let cardAt: CardAt | null = null;
+  let badged: Element | null = null;
   let cardReturn: string | null = null;
   let data: Findings | null = null;
   let stale = true;
@@ -237,7 +246,7 @@ const createShell = (options: ShellOptions): Shell => {
       return;
     }
 
-    if (isPage(el)) {
+    if (badged === el) {
       const left = view.corner.endsWith("left")
         ? layer.clientWidth - BADGE_EDGE - card.offsetWidth
         : Math.min(BADGE_EDGE, (innerWidth - card.offsetWidth) / 2);
@@ -298,7 +307,7 @@ const createShell = (options: ShellOptions): Shell => {
     if (
       view.corner !== previous.corner &&
       view.card !== null &&
-      isPage(view.card)
+      badged === view.card
     ) {
       placeCard(view.card);
     }
@@ -356,7 +365,11 @@ const createShell = (options: ShellOptions): Shell => {
 
     cardHost.classList.add("sh-docked");
 
-    if (!isPage(el) && options.dock(el, cardHost)) {
+    const box = isPage(el) ? null : options.boxOf(el);
+
+    badged = box === null || roomless(box) ? el : null;
+
+    if (badged === null && options.dock(el, cardHost)) {
       return;
     }
 

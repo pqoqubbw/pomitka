@@ -1300,7 +1300,11 @@ const paintReasons = (
 
   const reasons = layer.image === null ? [] : [layer.image];
 
-  if (layer.blur > 0 && blursOther(node, layer.blur, seen, ctx)) {
+  if (
+    layer.blur > 0 &&
+    !(layer.bg.a >= 1 && contains(box, seen)) &&
+    blursOther(node, layer.blur, seen, ctx)
+  ) {
     reasons.push(BACKDROP_REASON);
   }
 

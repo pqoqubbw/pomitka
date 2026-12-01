@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { UNSURE_REASON } from "../src/core/reasons";
 import { altText } from "../src/rules/alt-text";
-import { descriptiveLabels } from "../src/rules/descriptive-labels";
 import { frameNames } from "../src/rules/frame-names";
 import { mediaAlternative } from "../src/rules/media-alternative";
 import { name } from "../src/rules/name";
@@ -147,25 +146,7 @@ const CASES: readonly Case[] = [
     sheet: ["+ <label>", "+   Message", "+   <textarea …>", "+ </label>"],
     title: "Placeholder is the only label",
   },
-  {
-    at: "label",
-    html: '<label for="pass1">Label</label><input id="pass1" type="password">',
-    line: "Reads like template text",
-    rule: descriptiveLabels,
-    sheet: [
-      '− <label for="pass1">Label</label>',
-      '+ <label for="pass1">…</label>',
-    ],
-    title: 'Placeholder label "Label"',
-  },
-  {
-    at: "label",
-    html: '<label>Input field <input type="text"></label>',
-    line: "Reads like template text",
-    rule: descriptiveLabels,
-    sheet: ["− <label>Input field</label>", "+ <label>…</label>"],
-    title: 'Placeholder label "Input field"',
-  },
+
   {
     at: "audio",
     html: '<audio controls src="/talk.mp3"></audio>',

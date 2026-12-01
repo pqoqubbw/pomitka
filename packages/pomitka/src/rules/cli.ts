@@ -1,5 +1,4 @@
 import type { Rule } from "../types";
-import { altQuality } from "./alt-quality";
 import { altText } from "./alt-text";
 import { ariaActivedescendant } from "./aria-activedescendant";
 import { ariaAllowed } from "./aria-allowed";
@@ -28,14 +27,12 @@ import { contrast } from "./contrast";
 import { cursorDisabled } from "./cursor-disabled";
 import { cursorLink } from "./cursor-link";
 import { deprecatedAria } from "./deprecated-aria";
-import { descriptiveLabels } from "./descriptive-labels";
 import { dl } from "./dl";
 import { dupId } from "./dup-id";
 import { emptyCaption } from "./empty-caption";
 import { emptyHeading } from "./empty-heading";
 import { emptyRoledescription } from "./empty-roledescription";
 import { emptyTh } from "./empty-th";
-import { errorSuggestion } from "./error-suggestion";
 import { fieldBoundary } from "./field-boundary";
 import { flashes } from "./flashes";
 import { focusEscape } from "./focus-escape";
@@ -57,7 +54,6 @@ import { inputZoomIos } from "./input-zoom-ios";
 import { invalidMessage } from "./invalid-message";
 import { justifiedText } from "./justified-text";
 import { labelFor } from "./label-for";
-import { labelInName } from "./label-in-name";
 import { lang } from "./lang";
 import { langScript } from "./lang-script";
 import { langValid } from "./lang-valid";
@@ -87,7 +83,6 @@ import { role } from "./role";
 import { roleAllowed } from "./role-allowed";
 import { safeArea } from "./safe-area";
 import { selectColors } from "./select-colors";
-import { sensoryInstructions } from "./sensory-instructions";
 import { serverImageMap } from "./server-image-map";
 import { skipLink } from "./skip-link";
 import { spellcheckCodes } from "./spellcheck-codes";
@@ -126,15 +121,12 @@ const CLI_RULES: readonly Rule[] = [
   frameNames,
   imageAlt,
   altText,
-  altQuality,
-  labelInName,
   autocomplete,
   autocompleteMissing,
   pasteBlocked,
   inputNavigates,
   placeholderLabel,
   invalidMessage,
-  errorSuggestion,
   requiredMarker,
   target,
   focusEscape,
@@ -171,9 +163,7 @@ const CLI_RULES: readonly Rule[] = [
   tableHeaders,
   emptyHeading,
   headingOrder,
-  descriptiveLabels,
   meaningfulSequence,
-  sensoryInstructions,
   layoutTable,
   serverImageMap,
   emptyCaption,
