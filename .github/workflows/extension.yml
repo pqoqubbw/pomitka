@@ -76,7 +76,7 @@ jobs:
         run: |
           tag="extension-v$VERSION"
           if gh release view "$tag" > /dev/null 2>&1; then
-            echo "::error::$tag already exists. Bump the version in apps/extension/static/manifest.json"
+            echo "::error::$tag already exists. Release a new version with /release first"
             exit 1
           fi
           printf 'Chrome extension %s.\n\nsha256 `%s`\n' "$VERSION" "$SHA256" > "$RUNNER_TEMP/notes.md"

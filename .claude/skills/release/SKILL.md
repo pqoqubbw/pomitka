@@ -1,13 +1,15 @@
 ---
 name: release
-description: Prepare a pomitka release. For the npm package, writes the CHANGELOG.md entry, bumps the version and opens a release pull request; merging it builds the package and stages it on npm, where it goes live only after the maintainer approves it with 2FA. For the Chrome extension, bumps the manifest in a pull request, and after the merge builds the zip on CI and hands it over for a manual upload. Call as /release, /release status, /release rehearse, /release extension or /release extension build.
+description: Prepare a pomitka release. The npm package and the Chrome extension always share one version. Writes the CHANGELOG.md entry, bumps the version and opens a release pull request; merging it builds the package and stages it on npm, where it goes live only after the maintainer approves it with 2FA. Then builds the extension zip of the same version on CI and hands it over for a manual upload. Call as /release, /release status, /release rehearse or /release extension.
 disable-model-invocation: true
-argument-hint: "[status | rehearse | extension | extension build]"
+argument-hint: "[status | rehearse | extension]"
 ---
 
 # Release
 
 The maintainer calls this skill. It prepares a release and stops. The maintainer merges, approves the package on npmjs.com and uploads the extension.
+
+The npm package and the extension carry the same version. It lives only in `packages/pomitka/package.json`; the extension build writes it into `dist/manifest.json` (`scripts/manifest.ts`). A change that only touches the extension still goes out as a release of both, so the numbers never drift, and the Chrome Web Store always gets a higher version than the last upload.
 
 Calling this skill is the request to push a `release/...` branch and open a pull request. Never merge a pull request, create or delete tags, or change `.github/`. Never run `npm login`, `npm publish`, `npm stage`, `npm token`, `npm trust`, `gh auth` or `gh auth token`, and never read `~/.npmrc` or any credential. Approving on npm and uploading to the Chrome Web Store are steps only the maintainer takes.
 
@@ -17,25 +19,25 @@ Commits and pull requests carry the maintainer's identity only: no `Co-authored-
 
 ### 1. Check
 
-Run `bash .claude/skills/release/scripts/preflight.sh npm`. Stop on any `blocked:` line and show it. If the block is an open release pull request, see `## Refresh`.
+Run `bash .claude/skills/release/scripts/preflight.sh`. Stop on any `blocked:` line and show it. If the block is an open release pull request, see `## Refresh`.
 
 If `gh api repos/pqoqubbw/pomitka --jq .private` says `true`, stop: npm builds no provenance from a private repo, and the gate refuses the release. The repo must go public first.
 
 ### 2. Collect
 
-Run `bash .claude/skills/release/scripts/collect.sh npm`. It prints the last `v*` tag and the commits that touched shipped code.
+Run `bash .claude/skills/release/scripts/collect.sh`. It prints the last `v*` tag, the commits that touched the npm package and the ones that touched only the extension.
 
-Read the diff of any commit whose subject doesn't say what a user would notice: `git show <sha> -- packages/pomitka/src`.
+Read the diff of any commit whose subject doesn't say what a user would notice: `git show <sha> -- packages/pomitka/src apps/extension`.
 
-Keep what a user of `pomitka` can notice: new or changed options and exports, CLI commands, flags and exit codes, rules added, removed or changed in tier, fixed false positives, changed defaults, the JSON report. Drop refactors, tests, tooling and dev dependency bumps. If nothing is left, say so and stop.
+Keep what a user of `pomitka` can notice: new or changed options and exports, CLI commands, flags and exit codes, rules added, removed or changed in tier, fixed false positives, changed defaults, the JSON report. For the extension, keep what someone using it in Chrome notices. Drop refactors, tests, tooling and dev dependency bumps. If nothing is left, say so and stop.
 
 With no previous tag this is the first release. Write one note: `The first version.`
 
 ### 3. Decide the version
 
-While the version is `0.x`: a breaking change or new API is a minor, anything else a patch. The first release is `0.1.0`. From `1.0.0` on, use plain semver. Propose the version and carry on; ask only when it would be a major, `1.0.0` included.
+While the version is `0.x`: a breaking change or new API is a minor, anything else a patch. The first release is `0.0.1`. From `1.0.0` on, use plain semver. Propose the version and carry on; ask only when it would be a major, `1.0.0` included.
 
-Run `bash .claude/skills/release/scripts/preflight.sh npm <version>`. Stop on any `blocked:` line.
+Run `bash .claude/skills/release/scripts/preflight.sh <version>`. Stop on any `blocked:` line.
 
 ### 4. Write
 
@@ -49,7 +51,7 @@ Run `bash .claude/skills/release/scripts/preflight.sh npm <version>`. Stop on an
    - One sentence per change, in sentence case, ending in a full stop.
    ```
 
-   Write for someone upgrading: what changed and what to do. Name the option, export, flag or rule id. For a breaking change, show the old and the new call. Plain words, pomitka in lowercase, no em dashes, no arrows.
+   Start a line about the extension alone with `Extension:`. Write for someone upgrading: what changed and what to do. Name the option, export, flag or rule id. For a breaking change, show the old and the new call. Plain words, pomitka in lowercase, no em dashes, no arrows.
 
 4. If a rule was added or removed, the README's rule tables and counts must already match `src/rules/index.ts`. Check, and stop if they don't: that fix belongs on main, not in the release branch.
 
@@ -87,7 +89,7 @@ Run `git switch main`. Report the pull request URL and stop. Remind the maintain
 
 - wait for green CI, because the gate refuses a red pull request after the merge;
 - merge today, or call `/release` again to refresh the date;
-- after the merge, approve the version on npmjs.com (see `## Before approving`).
+- after the merge, approve the version on npmjs.com (see `## Before approving`), then call `/release extension` for the zip of the same version.
 
 ## /release status
 
@@ -108,22 +110,13 @@ Builds the tarball on GitHub from the current `main` and publishes nothing.
 
 ## /release extension
 
-1. Run `bash .claude/skills/release/scripts/preflight.sh extension`. Stop on any `blocked:` line.
-2. Run `bash .claude/skills/release/scripts/collect.sh extension`. Keep what a user of the extension notices. If nothing is left, say so and stop.
-3. The next version is the manifest version plus one patch step, or a minor step for a new feature. The Chrome Web Store needs every upload to be higher than the last. Check the highest `pomitka-*.zip` in `~/Desktop/pomitka-chrome-store` too, and go above it. Run the preflight again with the version.
-4. `git switch -c release/extension-<version>`, set `version` in `apps/extension/static/manifest.json`, then run `pnpm build` and `pnpm exec vitest run apps/extension/test`. Stop on a failure.
-5. `git status --short` must list only the manifest. Commit `extension <version>`, push, and open a pull request titled `extension <version>`. The body lists the changes in one sentence each.
-6. `git switch main`. Report the URL and stop. Tell the maintainer to merge after green CI and then call `/release extension build`.
+Run this only after the release pull request is merged. It builds the zip of the version that is on main.
 
-## /release extension build
-
-Run this only after the maintainer merged the extension pull request.
-
-1. `git switch main && git pull --ff-only`. Read the manifest version.
+1. `git switch main && git pull --ff-only`. Read the version from `packages/pomitka/package.json`.
 2. `gh workflow run extension.yml --ref main`, then find the run with `gh run list --workflow extension.yml --limit 1` and `gh run watch <id> --exit-status`.
 3. `gh release download extension-v<version> --pattern '*.zip' --dir ~/Desktop/pomitka-chrome-store`.
 4. Check the sha256 of the downloaded zip against the one in the release notes (`gh release view extension-v<version>`). Stop and report if they differ.
-5. Write the "What's new" text for the store listing in plain English, one short line per change, and show it.
+5. Write the "What's new" text for the store listing in plain English from the changelog entry: the `Extension:` lines and the other changes someone in Chrome notices, one short line each. Show it.
 6. Tell the maintainer: upload `~/Desktop/pomitka-chrome-store/pomitka-<version>.zip` on the Chrome Web Store dashboard, check the permissions and privacy tabs still match, and submit. After review there are 30 days to publish.
 
 ## Before approving
@@ -135,7 +128,7 @@ The maintainer does this part, never the agent. Approve only on npmjs.com, in th
 If the preflight reports an open `release/<version>` pull request, the maintainer called again before merging. Ask only if the working tree is dirty. Otherwise:
 
 1. `git switch release/<version>`, then `git rebase origin/main`.
-2. Run `collect.sh npm`, add new notes to the entry, and set the date to today. A change that raises the level means closing this pull request and starting over with a new version.
+2. Run `collect.sh`, add new notes to the entry, and set the date to today. A change that raises the level means closing this pull request and starting over with a new version.
 3. Run the gates, commit `release <version>: refresh`, and `git push --force-with-lease`.
 
 ## Recovery

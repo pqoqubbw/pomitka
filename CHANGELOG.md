@@ -1,3 +1,3 @@
 # Changelog
 
-Every release of the `pomitka` npm package, newest first. The `/release` skill adds each entry, and the GitHub release copies it. Chrome extension releases are listed under GitHub releases as `extension-v*`.
+Every release of pomitka, newest first. The npm package and the Chrome extension share one version. The `/release` skill adds each entry, and the GitHub release copies it. The extension zip of each version is under GitHub releases as `extension-v*`.
