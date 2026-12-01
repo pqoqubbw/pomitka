@@ -1,6 +1,6 @@
 {
   "name": "pomitka",
-  "version": "0.0.0",
+  "version": "0.0.1",
   "description": "Accessibility checker that runs inside your app in development and outlines WCAG problems on the live page.",
   "keywords": [
     "a11y",
