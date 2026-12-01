@@ -78,7 +78,7 @@
     "publint": "0.3.25",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "terser": "5.51.2",
+    "terser": "5.51.3",
     "tsdown": "catalog:",
     "typescript": "catalog:"
   },
