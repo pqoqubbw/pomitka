@@ -41,15 +41,17 @@ if [ "${GITHUB_EVENT_NAME:-push}" = "push" ]; then
   [ "$(version_at HEAD^)" != "$version" ] || no_release "$version did not change in this commit"
   sha="$(git rev-parse HEAD)"
 
-  pull="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" --jq '.[0] | "\(.head.ref) \(.head.sha)"')"
-  ref="${pull%% *}"
-  head="${pull##* }"
+  pull="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" --jq '.[0] | "\(.head.repo.full_name) \(.head.ref) \(.head.sha)"')"
+  read -r repo ref head <<< "$pull"
+  [ "$repo" = "$GITHUB_REPOSITORY" ] || fail "$version must land from a branch of $GITHUB_REPOSITORY, found '$repo'"
   [ "$ref" = "release/$version" ] || fail "$version must land from a release/$version pull request, found '$ref'"
 
   ci="$(gh api "repos/$GITHUB_REPOSITORY/commits/$head/check-runs?check_name=ci" --jq '.check_runs[0].conclusion')"
-  [ "$ci" = "success" ] || fail "ci on $head is '$ci'. Fix it, then run the release workflow by hand"
+  [ "$ci" = "success" ] || fail "ci on $head is '$ci'. Rerun it if it was flaky and run the release workflow by hand; otherwise ship a new patch release"
 else
   sha="$(git log -1 --format=%H -G'"version":' -- "$manifest")"
+  ci="$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?check_name=ci" --jq '.check_runs[0].conclusion')"
+  [ "$ci" = "success" ] || fail "ci on $sha is '$ci'. Rerun it if it was flaky; otherwise ship a new patch release"
 fi
 
 access="$(node -p "JSON.parse(require('node:fs').readFileSync('$manifest', 'utf8')).publishConfig.access")"

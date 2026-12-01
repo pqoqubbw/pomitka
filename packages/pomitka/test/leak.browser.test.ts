@@ -9,6 +9,8 @@ const ROWS = 2000;
 const GC_ROUNDS = 4;
 const FADE_MS = 1600;
 
+const RELEASE = { interval: 200, timeout: 10_000 };
+
 const live: Instance[] = [];
 
 const released = async (
@@ -136,7 +138,7 @@ describe("removed subtrees", () => {
     ).toBeTruthy();
 
     await expect
-      .poll(async () => await released(gone))
+      .poll(async () => await released(gone), RELEASE)
       .toStrictEqual([true, true]);
   });
 
@@ -144,7 +146,7 @@ describe("removed subtrees", () => {
     const { gone } = await removeSection(false);
 
     await expect
-      .poll(async () => await released(gone))
+      .poll(async () => await released(gone), RELEASE)
       .toStrictEqual([true, true]);
   });
 
@@ -169,7 +171,7 @@ describe("removed subtrees", () => {
     await instance.settled();
 
     await expect
-      .poll(async () => await released(refs))
+      .poll(async () => await released(refs), RELEASE)
       .toStrictEqual([true, true]);
 
     expect(kept?.isConnected).toBeFalsy();

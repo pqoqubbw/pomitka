@@ -31,9 +31,23 @@ gh api -X PUT "$repo/actions/permissions/fork-pr-contributor-approval" -f approv
 gh api -X PUT "$repo/environments/npm" --input - > /dev/null <<'JSON'
 {"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
 JSON
-gh api -X POST "$repo/environments/npm/deployment-branch-policies" -f name=main -f type=branch > /dev/null
+if [ -z "$(gh api "$repo/environments/npm/deployment-branch-policies" --jq '.branch_policies[] | select(.name == "main") | .id')" ]; then
+  gh api -X POST "$repo/environments/npm/deployment-branch-policies" -f name=main -f type=branch > /dev/null
+fi
 
-gh api -X POST "$repo/rulesets" --input - > /dev/null <<'JSON'
+ruleset() {
+  local name="$1" body
+  body="$(cat)"
+  local id
+  id="$(gh api "$repo/rulesets" --jq ".[] | select(.name == \"$name\") | .id")"
+  if [ -n "$id" ]; then
+    gh api -X PUT "$repo/rulesets/$id" --input - > /dev/null <<< "$body"
+  else
+    gh api -X POST "$repo/rulesets" --input - > /dev/null <<< "$body"
+  fi
+}
+
+ruleset main <<'JSON'
 {"name":"main","target":"branch","enforcement":"active","bypass_actors":[],
  "conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},
  "rules":[{"type":"deletion"},{"type":"non_fast_forward"},{"type":"required_linear_history"},
@@ -41,9 +55,9 @@ gh api -X POST "$repo/rulesets" --input - > /dev/null <<'JSON'
    "require_code_owner_review":false,"require_last_push_approval":false,"required_review_thread_resolution":false,
    "allowed_merge_methods":["squash"]}},
   {"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,
-   "required_status_checks":[{"context":"ci"},{"context":"zizmor"}]}}]}
+   "required_status_checks":[{"context":"ci","integration_id":15368},{"context":"zizmor","integration_id":15368}]}}]}
 JSON
-gh api -X POST "$repo/rulesets" --input - > /dev/null <<'JSON'
+ruleset "release tags" <<'JSON'
 {"name":"release tags","target":"tag","enforcement":"active","bypass_actors":[],
  "conditions":{"ref_name":{"include":["refs/tags/v*","refs/tags/extension-v*"],"exclude":[]}},
  "rules":[{"type":"deletion"},{"type":"update"},{"type":"non_fast_forward"}]}

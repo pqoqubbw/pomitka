@@ -18,7 +18,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      sha256: ${{ steps.zip.outputs.sha256 }}
+      version: ${{ steps.zip.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,20 +33,52 @@ jobs:
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm zip
-      - id: version
-        run: echo "version=$(node -p 'require("./apps/extension/dist/manifest.json").version')" >> "$GITHUB_OUTPUT"
+      - id: zip
+        run: |
+          version="$(node -p 'require("./apps/extension/dist/manifest.json").version')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "apps/extension/release/pomitka-$version.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: extension
+          path: apps/extension/release/pomitka-${{ steps.zip.outputs.version }}.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    name: publish
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: extension
+          path: extension
+      - name: the zip is the one the build made
+        env:
+          SHA256: ${{ needs.build.outputs.sha256 }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          echo "$SHA256  extension/pomitka-$VERSION.zip" | sha256sum -c -
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: extension/pomitka-${{ needs.build.outputs.version }}.zip
       - env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
           tag="extension-v$VERSION"
           if gh release view "$tag" > /dev/null 2>&1; then
             echo "::error::$tag already exists. Bump the version in apps/extension/static/manifest.json"
             exit 1
           fi
-          zip="apps/extension/release/pomitka-$VERSION.zip"
-          sum="$(sha256sum "$zip" | cut -d' ' -f1)"
-          printf 'Chrome extension %s.\n\nsha256 `%s`\n' "$VERSION" "$sum" > "$RUNNER_TEMP/notes.md"
-          gh release create "$tag" "$zip" --target "$GITHUB_SHA" --title "extension $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest=false
-          echo "Download pomitka-$VERSION.zip from the $tag release and upload it to the Chrome Web Store. sha256 $sum" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Chrome extension %s.\n\nsha256 `%s`\n' "$VERSION" "$SHA256" > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" "extension/pomitka-$VERSION.zip" --target "$GITHUB_SHA" --title "extension $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest=false
+          echo "Download pomitka-$VERSION.zip from the $tag release and upload it to the Chrome Web Store. sha256 $SHA256" >> "$GITHUB_STEP_SUMMARY"

@@ -346,8 +346,16 @@ const reasonToDrop = (text: string): string | null => {
   return null;
 };
 
-const offline = (text: string): string =>
-  text.replaceAll(REFRESH, (tag) => tag.replaceAll(REFRESH_URL, "#refresh"));
+const CHANGED =
+  "<!-- Modified for pomitka: the refresh URL was replaced with #refresh. -->\n";
+
+const offline = (text: string): string => {
+  const changed = text.replaceAll(REFRESH, (tag) =>
+    tag.replaceAll(REFRESH_URL, "#refresh")
+  );
+
+  return changed === text ? text : `${CHANGED}${changed}`;
+};
 
 const localFiles = (file: string, text: string): string[] =>
   [...text.matchAll(LOCAL_REF)]

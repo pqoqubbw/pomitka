@@ -58,6 +58,7 @@ import {
   planInit,
   writeFiles,
 } from "./init";
+import type { Invite } from "./live/hub";
 import { liveDir, socketPathOf } from "./live/keys";
 import { ask, ensureService, invitesOf, reachable } from "./live/reader";
 import { startService } from "./live/service";
@@ -814,13 +815,17 @@ const runInit = async (parsed: Init, context: Context): Promise<number> => {
 
   const manager = plan.manager ?? "npm";
   const command = plan.install?.join(" ") ?? "";
+  const snippet = [
+    `then add this to ${plan.snippet.file}, ${plan.snippet.where}:`,
+    ...plan.snippet.code.split("\n").map((line) => `  ${line}`),
+  ];
   let status = 0;
 
   try {
     status = install(plan, cwd, mode.interactive);
   } catch (error) {
     throw failWith({
-      details: [messageOf(error)],
+      details: [messageOf(error), ...snippet],
       headline: `failed to install pomitka with ${manager}.`,
       next: command,
       reason: "install_error",
@@ -832,6 +837,7 @@ const runInit = async (parsed: Init, context: Context): Promise<number> => {
       details: [
         `${command} exited with ${status}`,
         "the config and skill are written",
+        ...snippet,
       ],
       headline: `failed to install pomitka with ${manager}.`,
       next: command,
@@ -969,6 +975,28 @@ const runNow = async (
   const waitS =
     parsed.timeout ?? (parsed.after === undefined ? LIVE_WAIT_S : AFTER_WAIT_S);
 
+  const pairing = (invites: readonly Invite[]): Error =>
+    failWith({
+      details: [
+        ...invites.map(
+          (invite) =>
+            `open ${invite.origin}/#pomitka-pair=${invite.kid}.${invite.key} once, in the browser where the app runs`
+        ),
+        "the link carries a key only your tabs see; after that, pomitka finds the tab by itself",
+      ],
+      headline: "this app isn't connected to pomitka yet.",
+      next: `${runner} pomitka now`,
+      reason: "action_required",
+    });
+
+  if (parsed.after === undefined) {
+    const early = invitesOf(await ask(socketPath, { cmd: "pair", origins }));
+
+    if (early.length > 0) {
+      throw pairing(early);
+    }
+  }
+
   output.progress(`waiting for a tab${output.glyphs.more}`);
 
   const answer = await ask(socketPath, {
@@ -989,18 +1017,7 @@ const runNow = async (
       : invitesOf(await ask(socketPath, { cmd: "pair", origins }));
 
     if (invites.length > 0) {
-      throw failWith({
-        details: [
-          ...invites.map(
-            (invite) =>
-              `open ${invite.origin}/#pomitka-pair=${invite.kid}.${invite.key} once, in the browser where the app runs`
-          ),
-          "the link carries a key only your tabs see; after that, pomitka finds the tab by itself",
-        ],
-        headline: "this app isn't connected to pomitka yet.",
-        next: `${runner} pomitka now`,
-        reason: "action_required",
-      });
+      throw pairing(invites);
     }
 
     throw failWith(

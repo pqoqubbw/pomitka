@@ -128,7 +128,7 @@ Run this only after the maintainer merged the extension pull request.
 
 ## Before approving
 
-Approve only on npmjs.com, in the browser, with 2FA. Before that, compare what was staged with what CI built: `npm stage list pomitka`, then `npm stage download <stage-id>` and look through the files. This is the last check before anything is public, and only a person does it.
+The maintainer does this part, never the agent. Approve only on npmjs.com, in the browser, with 2FA. Before that, compare what was staged with what CI built: `npm stage list pomitka`, then `npm stage download <stage-id>` and look through the files. This is the last check before anything is public, and only a person does it.
 
 ## Refresh
 
@@ -142,7 +142,7 @@ If the preflight reports an open `release/<version>` pull request, the maintaine
 
 | What failed | State | Next |
 | --- | --- | --- |
-| gate | nothing staged | Read the error. For red CI, fix on main, then `gh workflow run release.yml --ref main`. A code fix needs a new patch release. |
+| gate | nothing staged | Read the error. If ci on the merged commit was flaky, rerun it, then `gh workflow run release.yml --ref main`. If the code was wrong, fix it on main and call `/release` for a new patch. |
 | pack | nothing staged | Same as gate. |
 | stage, auth or E404 | nothing staged | Check the npm trusted publisher: owner `pqoqubbw`, repo `pomitka`, workflow `release.yml`, environment `npm`, all case-sensitive. Then `gh run rerun <id> --failed`. |
 | github release, timed out | staged, not approved | Approve on npmjs.com, then `gh run rerun <id> --failed`. |

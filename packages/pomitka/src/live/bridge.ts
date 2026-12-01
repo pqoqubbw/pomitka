@@ -12,6 +12,7 @@ type Link = { pairing: Pairing | null; nonce: string; authed: boolean };
 
 const STORE_KEY = "pomitka:live";
 const STALE_KEY = "pomitka:live-stale";
+const HINT_KEY = "pomitka:live-hint";
 const PAIR_PARAM = "pomitka-pair";
 const PAIR_LINK = /^(?<kid>[\da-f]{16})\.(?<key>[\da-f]{64})$/u;
 const TAB_KEY = "pomitka:tab";
@@ -331,10 +332,16 @@ const connectBridge = (
     if (message.t === "proof") {
       await onProof(socket, message, link);
     } else if (message.t === "unpaired") {
-      refuse(
-        socket,
-        "pomitka: this app isn't connected to pomitka yet. run pomitka now and open the link it prints."
-      );
+      state.refused = true;
+      socket.close();
+
+      if (read(sessionStorage, HINT_KEY) === null) {
+        write(sessionStorage, HINT_KEY, "1");
+
+        console.info(
+          "pomitka: to let coding agents read this tab, run pomitka now and open the link it prints."
+        );
+      }
     } else if (message.t === "unknown") {
       write(localStorage, STALE_KEY, "1");
 

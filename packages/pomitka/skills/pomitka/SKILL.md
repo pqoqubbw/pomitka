@@ -5,7 +5,7 @@ description: Find and fix accessibility problems in a web app with the pomitka C
 
 # pomitka
 
-pomitka checks the running app in headless Chrome and reports problems in two tiers. `certain` is a real failure. `review` means pomitka could not decide and a person has to look. Fix every certain issue. Leave review issues to the user unless they ask.
+pomitka checks the running app in headless Chrome and reports problems in three tiers. `certain` is a real failure. `review` means pomitka could not decide and a person has to look. `improve` is advice beyond WCAG that never fails a run. Fix every certain issue. Leave review and improve issues to the user unless they ask.
 
 ## The page the user has open
 

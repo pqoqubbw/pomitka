@@ -1,10 +1,10 @@
 # IBM Equal Access rule test pages
 
-`rules/` holds rule test pages from [IBM Equal Access](https://github.com/IBMa/equal-access) (`accessibility-checker-engine/test/v2/checker/accessibility/rules`), commit 9c48551b80eba9fe35d917057ad5684a91c2b990. They are Copyright IBM Corp. and covered by the Apache License 2.0; `LICENSE` holds the full text, and each page keeps its own copyright header.
+`rules/` holds rule test pages from [IBM Equal Access](https://github.com/IBMa/equal-access) (`accessibility-checker-engine/test/v2/checker/accessibility/rules`), commit 9c48551b80eba9fe35d917057ad5684a91c2b990. They are Copyright IBM Corp. and covered by the Apache License 2.0; `LICENSE` holds the full text. Pages that carry a copyright header upstream keep it.
 
 What was copied: every `*.html` and `*.htm` page that declares a `UnitTest = { ruleIds, results }` block with at least one result, 631 pages. Pages without that block, the `*.disabled`, `*.txt` and other non-page files are left out. None of the copied pages references a local asset that exists in the source folder, so only pages are copied.
 
-Changed files: in 4 pages the remote URL in `<meta http-equiv="refresh">` is replaced with `#refresh`, so the redirect stays inside the page and the delay the test is about is unchanged:
+Changed files, each marked with a comment on its first line: in 4 pages the remote URL in `<meta http-equiv="refresh">` is replaced with `#refresh`, so the redirect stays inside the page and the delay the test is about is unchanged:
 
 - `meta_refresh_delay_ruleunit/act-fail-2.html`
 - `meta_refresh_delay_ruleunit/act-fail-3.html`

@@ -57,7 +57,7 @@ const FLAGS: readonly Flag[] = [
   { help: "lines per url, 0 for all (default 0)", name: "--limit", value: "n" },
   {
     choices: SCHEMES,
-    help: "colour scheme: light, dark or both (default light)",
+    help: "color scheme: light, dark or both (default light)",
     name: "--scheme",
     value: "light|dark|both",
   },
@@ -91,7 +91,7 @@ const FLAGS: readonly Flag[] = [
   },
   { help: "print help", name: "--help", short: "-h" },
   { help: "print the version", name: "--version", short: "-v" },
-  { help: "turn colour off", name: "--no-color" },
+  { help: "turn color off", name: "--no-color" },
   { help: "print browser internals to stderr", name: "--debug" },
 ];
 

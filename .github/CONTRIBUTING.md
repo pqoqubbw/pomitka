@@ -49,9 +49,11 @@ pnpm build
 pnpm type
 pnpm check
 pnpm test:fast
+pnpm lint:package
+pnpm size
 ```
 
-On Linux, add `--with-deps` to the Playwright command. `pnpm dev` serves the playground on http://localhost:4510: a page full of planted problems, wired to the package source. Add `?level=aaa` to check at AAA. To try your change in the extension, run `pnpm build` and load `apps/extension/dist` from `chrome://extensions`.
+`pnpm install` warns that it can't create the `pomitka` bin before the first `pnpm build`; that's expected. On Linux, add `--with-deps` to the Playwright command. `pnpm dev` serves the playground on http://localhost:4510: a page full of planted problems, wired to the package source. Add `?level=aaa` to check at AAA. To try your change in the extension, run `pnpm build` and load `apps/extension/dist` from `chrome://extensions`.
 
 | Command | What it does |
 | --- | --- |
@@ -63,10 +65,11 @@ On Linux, add `--with-deps` to the Playwright command. `pnpm dev` serves the pla
 | `pnpm test` | The same in Chromium, Firefox and WebKit, plus the focus tests |
 | `pnpm build` | Build the package and the extension; the CLI and extension tests need it |
 | `pnpm size` | Gzip size of every build against its budget |
+| `pnpm lint:package` | publint and are-the-types-wrong on the built package |
 | `pnpm visual` | Overlay screenshots against the goldens |
 | `pnpm oracle` | The W3C ACT, WPT, axe-core, IBM and GDS fixtures in three engines |
 
-`pnpm test` and `pnpm oracle` start many browsers at once and take a while.
+`pnpm test` and `pnpm oracle` start many browsers at once and take a while. A few tests that measure memory or many pages at once (`leak`, `invariance-*`) can fail under load; run that file on its own before you report it.
 
 ## Rules for the code
 

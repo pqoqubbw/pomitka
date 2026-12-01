@@ -263,7 +263,7 @@ describe("names, labels, links, frames and orientation", () => {
     ).toStrictEqual(["/a", "/b"]);
   });
 
-  it("gives every unnamed area of the paulgraham menu map its own finding", async () => {
+  it("gives every unnamed area of an image map menu its own finding", async () => {
     const areas = Array.from(
       { length: 17 },
       (_, index) =>

@@ -10,12 +10,20 @@ An accessibility checker that runs inside your web app while you develop it. It 
 npx pomitka init
 ```
 
-`init` finds Next.js, Vite or a plain HTML app, shows what it will change, and asks before it writes anything. Then add one line to your app (`init` prints it for you):
+`init` finds Next.js, Vite or a plain HTML app, shows what it will change, and asks before it writes anything. Then add the line it prints to your app. In Next.js that's `<Pomitka />` in the root layout:
 
 ```tsx
 import { Pomitka } from "pomitka/react";
 
-<Pomitka />; // in the root layout
+<Pomitka />; // inside <body> in app/layout.tsx
+```
+
+In Vite and other apps it's `start()` in the client entry:
+
+```ts
+import { start } from "pomitka";
+
+start(); // in src/main.tsx
 ```
 
 Start your dev server and open the page. A badge in the bottom-right corner counts the problems, and each one gets a ring on the page.
@@ -75,7 +83,7 @@ Install it as a dev dependency, or let `npx pomitka init` do it:
 npm install -D pomitka
 ```
 
-**React and Next.js.** Put `<Pomitka />` from `pomitka/react` in your root layout.
+**React and Next.js.** Put `<Pomitka />` from `pomitka/react` in your root layout: inside `<body>` in Next.js `app/layout.tsx`, or next to `<App />` in a Vite app. It works in a server component, no `"use client"` needed.
 
 **Anything else.** Call `start()` in your client entry:
 
@@ -88,10 +96,11 @@ start();
 **Vite.** Also add the plugin. It lets coding agents read your open tab through the dev server (see [The tab you have open](#the-tab-you-have-open)):
 
 ```ts
+import react from "@vitejs/plugin-react";
 import { pomitka } from "pomitka/vite";
 import { defineConfig } from "vite";
 
-export default defineConfig({ plugins: [pomitka()] });
+export default defineConfig({ plugins: [react(), pomitka()] }); // keep your other plugins
 ```
 
 **Script tag.** `pomitka/global` is a single file you can load with a `<script>` tag.
@@ -253,8 +262,8 @@ The first prints the tab's findings and a revision number, `rev`. The second wai
 
 The tab reaches the CLI through a small local service that `now` starts when it needs it. It keeps findings in memory, answers only processes of your own user, and stops after 30 minutes without tabs.
 
-- With the Vite plugin, the tab talks to the service through Vite's dev server, over the socket Vite already uses for hot reload. There's no extra port.
-- Without it, the tab connects to `127.0.0.1:7457`. The first time, `now` prints a link such as `http://localhost:3000/#pomitka-pair=…`. Open it once, in the browser where the app runs. The part after `#` never leaves your browser, so only your tabs learn the key, and from then on the service has to prove it knows that key before the tab sends it anything. A paired tab reconnects by itself for two minutes after you leave it. While the service isn't running, Chrome DevTools may show a connection error when a page loads.
+- With the Vite plugin, the tab talks to the service through Vite's dev server, over the socket Vite already uses for hot reload, so the tab needs no extra port.
+- Without it, the tab connects to `127.0.0.1:7457`. The first time, `now` prints a link such as `http://localhost:3000/#pomitka-pair=…`. Open it once, in the browser where the app runs. The part after `#` never leaves your browser, so only your tabs learn the key, and from then on the service has to prove it knows that key before the tab sends it anything. If a tab already asked to pair, `now` prints the link right away; otherwise it waits for `--timeout` first. A paired tab reconnects by itself for two minutes after you leave it. Until a tab is paired, the page logs one hint to the console per tab. While the service isn't running, Chrome DevTools may show a connection error when a page loads.
 
 Set `live={false}` on `<Pomitka />`, `live: false` in `start()`, or `data-live="off"` on the script tag to turn this off.
 

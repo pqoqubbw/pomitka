@@ -14,7 +14,7 @@ concurrency:
 jobs:
   static:
     name: static
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     timeout-minutes: 20
@@ -52,7 +52,7 @@ jobs:
   unit:
     name: unit
     needs: static
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     timeout-minutes: 20
@@ -77,7 +77,7 @@ jobs:
   browser:
     name: browser (${{ matrix.engine }}, ${{ matrix.project }}, ${{ matrix.shard }})
     needs: static
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     timeout-minutes: 20
@@ -117,7 +117,7 @@ jobs:
     name: ci
     if: ${{ always() }}
     needs: [static, unit, browser]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 5
     steps:
