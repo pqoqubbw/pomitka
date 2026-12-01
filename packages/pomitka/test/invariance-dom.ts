@@ -102,6 +102,7 @@ const mount = (box: HTMLElement, layout: Layout): void => {
 const settle = async (
   target: Target
 ): Promise<{
+  flush: () => Promise<void>;
   idle: () => boolean;
   issues: () => { el: Element; rule: string; tier: string }[];
   stop: () => void;
@@ -126,6 +127,7 @@ const settle = async (
   });
 
   return {
+    flush: engine.flushNow,
     idle: engine.idle,
     issues: () => [...engine.issues.values()],
     stop: engine.stop,
@@ -192,11 +194,21 @@ const findings = async (
     .filter(([el]) => !engine.issues().some((issue) => issue.el === el))
     .map(
       ([el, key]) =>
-        `${key}:${el.localName}#${el.id}:${el.isConnected}:${Math.round(el.getBoundingClientRect().top)}`
+        `${key}:${el.localName}#${el.id}:${el.isConnected}:${Math.round(el.getBoundingClientRect().top)}:${el.checkVisibility({ checkVisibilityCSS: true, visibilityProperty: true })}`
     );
 
+  await engine.flush();
+  const flushed = engine
+    .issues()
+    .flatMap((issue) => {
+      const key = keys.get(issue.el);
+
+      return key === undefined ? [] : [`${key} ${issue.rule} ${issue.tier}`];
+    })
+    .filter((item) => !found.includes(item));
+
   found.push(
-    `-1 idle ${idleNow} later ${later.filter((item) => !found.includes(item)).join("|")} unkeyed ${unkeyed.join("|")} bare ${bare.join("|")} vh ${innerHeight} ${innerWidth}`
+    `-1 idle ${idleNow} later ${later.filter((item) => !found.includes(item)).join("|")} unkeyed ${unkeyed.join("|")} bare ${bare.join("|")} flushed ${flushed.join("|")} vh ${innerHeight} ${innerWidth}`
   );
 
   engine.stop();
