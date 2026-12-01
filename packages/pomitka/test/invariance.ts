@@ -78,7 +78,7 @@ const framed = async (
 ): Promise<Record<string, string[]>> => {
   const frame = document.createElement("iframe");
 
-  frame.style.cssText = `position:fixed;top:0;left:0;border:0;width:${window.innerWidth}px;height:${window.innerHeight}px`;
+  frame.style.cssText = `position:fixed;top:0;left:0;border:0;pointer-events:none;width:${window.innerWidth}px;height:${window.innerHeight}px`;
 
   await new Promise<void>((resolve) => {
     frame.addEventListener(
