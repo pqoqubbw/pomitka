@@ -218,9 +218,10 @@ const compare = (
         {
           extra,
           fixture: fixture.name,
-          found: found.filter((item) =>
-            item.startsWith("-1 ") ||
-            missing.some((miss) => item.startsWith(`${miss.split(" ")[0]} `))
+          found: found.filter(
+            (item) =>
+              item.startsWith("-1 ") ||
+              missing.some((miss) => item.startsWith(`${miss.split(" ")[0]} `))
           ),
           missing,
           transform,
