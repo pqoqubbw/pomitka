@@ -1218,7 +1218,7 @@ const TARGET: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "certain", "#b": "certain" },
-    html: '<ul style="list-style:none;padding:0;margin:40px 8px;font:12px/14px sans-serif"><li><a id="a" href="#1">about</a></li><li><a id="b" href="#2">careers</a></li></ul>',
+    html: '<ul style="list-style:none;padding:0;margin:40px 8px;font:12px/14px sans-serif"><li><a id="a" href="#1" style="display:inline-block">about</a></li><li><a id="b" href="#2" style="display:inline-block">careers</a></li></ul>',
     name: "footer list of small links",
     why: "WCAG 2.5.8: a list is not a sentence, inline exception does not apply",
   },

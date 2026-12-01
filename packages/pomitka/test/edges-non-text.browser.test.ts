@@ -525,7 +525,7 @@ const ICONS: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "certain" },
-    html: `<style>.fa-x::before{content:"\\f00d";font-family:"Font Awesome 6 Free"}</style>${iconButton("color:#bbb", '<i class="fa-x" aria-hidden="true"></i>')}`,
+    html: `<style>.fa-x::before{content:"\\f00d";font-family:"Font Awesome 6 Free";display:inline-block;width:1.25em;height:1em}</style>${iconButton("color:#bbb", '<i class="fa-x" aria-hidden="true"></i>')}`,
     name: "font awesome glyph in a pseudo-element",
     why: "a private-use glyph in #bbb, 1.92:1",
   },

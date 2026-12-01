@@ -19,7 +19,7 @@ const CSS = `
   .trick { display: inline-block }
   .trick:hover { font-weight: 700 }
   .trick::after { content: attr(data-text); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 700 }
-  .mono { font-family: monospace }
+  .mono { font-family: "Courier New", "Liberation Mono", monospace }
   .grade:hover { font-weight: 700; font-variation-settings: "GRAD" 150 }
   .comp:hover { font-weight: 600; letter-spacing: -0.02em }
   .varw:hover { font-weight: var(--w) }

@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions: {}
 
@@ -41,23 +42,15 @@ jobs:
         run: |
           npm pack --dry-run --json > pack.json
           node -e 'const [p] = require("./pack.json"); const bad = p.files.map((f) => f.path).filter((f) => !/^(dist|skills)\/|^fonts\/OFL-[\w-]+\.txt$|^(package\.json|README\.md|LICENSE)$/.test(f) || f.endsWith(".map")); if (bad.length) { console.error(bad); process.exit(1); }'
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: dist
-          path: |
-            packages/pomitka/dist
-            apps/extension/dist
-          retention-days: 1
 
   unit:
     name: unit
-    needs: static
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-    timeout-minutes: 20
+    timeout-minutes: 10
     env:
-      POMITKA_WORKERS: 2
+      POMITKA_WORKERS: 4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -68,17 +61,46 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: dist
+      - run: pnpm build
       - name: let chrome keep its sandbox on ubuntu 24.04
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install chromium
       - run: xvfb-run -a pnpm exec vitest run --project unit --retry 2
 
   browser:
     name: browser (${{ matrix.engine }}, ${{ matrix.project }}, ${{ matrix.shard }})
-    needs: static
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f
+      options: --ipc=host
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
+        project: [browser, "focus*"]
+        shard: ["1/2", "2/2"]
+    env:
+      HOME: /root
+      POMITKA_BROWSERS: ${{ matrix.engine }}
+      POMITKA_WORKERS: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run --project "${{ matrix.project }}" --shard "${{ matrix.shard }}" --retry 2
+
+  webkit:
+    name: webkit (${{ matrix.project }})
+    if: ${{ github.event_name != 'pull_request' }}
     runs-on: macos-15
     permissions:
       contents: read
@@ -86,21 +108,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [chromium, firefox, webkit]
         project: [browser, "focus*"]
-        shard: ["1/1"]
-        exclude:
-          - engine: firefox
-            project: "focus*"
-        include:
-          - engine: firefox
-            project: "focus*"
-            shard: "1/2"
-          - engine: firefox
-            project: "focus*"
-            shard: "2/2"
     env:
-      POMITKA_BROWSERS: ${{ matrix.engine }}
+      POMITKA_BROWSERS: webkit
       POMITKA_WORKERS: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -112,21 +122,24 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps ${{ matrix.engine }}
-      - run: pnpm exec vitest run --project "${{ matrix.project }}" --shard "${{ matrix.shard }}" --retry 2
+      - run: pnpm exec playwright install webkit
+      - run: pnpm exec vitest run --project "${{ matrix.project }}" --retry 2
 
   ci:
     name: ci
     if: ${{ always() }}
-    needs: [static, unit, browser]
+    needs: [static, unit, browser, webkit]
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 5
     steps:
       - name: every job passed
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          RESULTS: ${{ needs.static.result }} ${{ needs.unit.result }} ${{ needs.browser.result }}
+          WEBKIT: ${{ needs.webkit.result }}
+          PULL: ${{ github.event_name == 'pull_request' }}
         run: |
           for result in $RESULTS; do
             [ "$result" = "success" ] || { echo "::error::a job ended with $result"; exit 1; }
           done
+          [ "$WEBKIT" = "success" ] || { [ "$PULL" = "true" ] && [ "$WEBKIT" = "skipped" ]; } || { echo "::error::webkit ended with $WEBKIT"; exit 1; }
