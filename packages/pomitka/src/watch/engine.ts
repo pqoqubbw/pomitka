@@ -16,6 +16,7 @@ import {
   previousSiblingOf,
 } from "../core/el";
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
+import { FOREIGN } from "../core/foreign";
 import { hoverTainted } from "../core/hover";
 import { tokensOf } from "../core/ids";
 import { NATIVE_PROMISE } from "../core/native";
@@ -663,7 +664,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const passMemo = new Map<string, unknown>();
   const cssMoved = cssWatcher();
   const sliceMemo = new Map<string, unknown>();
-  const ignoreSelector = [`[${IGNORE_ATTR}]`, ...ignore].join(", ");
+  const ignoreSelector = [`[${IGNORE_ATTR}]`, FOREIGN, ...ignore].join(", ");
   let { target } = options;
   const { annotate, targetSize = DEFAULT_TARGET_SIZE, wcag = "2.2" } = options;
   let nextId = 1;

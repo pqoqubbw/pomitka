@@ -31,6 +31,16 @@ const section = (id: string): HTMLElement => {
   return el;
 };
 
+const portal = (tag: string, id: string): HTMLElement => {
+  const host = document.createElement(tag);
+
+  host.attachShadow({
+    mode: "open",
+  }).innerHTML = `<button id="${id}"></button>`;
+
+  return host;
+};
+
 const buttons = (count: number): string =>
   Array.from({ length: count }, () => "<button></button>").join("");
 
@@ -99,5 +109,58 @@ describe("data-pomitka-ignore", () => {
     await expect.poll(() => flagged(instance)).toStrictEqual([]);
 
     expect(instance.issues()).toHaveLength(2500);
+  });
+});
+
+describe("dev tool overlays", () => {
+  afterEach(() => {
+    for (const instance of live.splice(0)) {
+      instance.destroy();
+    }
+
+    document.body.replaceChildren();
+  });
+
+  it("skips the overlays dev tools add to the page", async () => {
+    document.body.innerHTML = `
+      <button id="kept"></button>
+      <div class="tsqd-parent-container"><button id="query"></button></div>
+      <div data-react-grab=""><button id="grab"></button></div>
+      <div data-feedback-toolbar=""><button id="agentation"></button></div>
+    `;
+
+    const scan = portal("div", "scan");
+
+    scan.id = "react-scan-root";
+    document.body.append(portal("nextjs-portal", "next"), scan);
+
+    const instance = make();
+
+    await instance.settled();
+
+    expect(flagged(instance)).toStrictEqual(["kept"]);
+  });
+
+  it("skips an overlay added after the check started", async () => {
+    document.body.innerHTML = `<button id="kept"></button>`;
+
+    const instance = make();
+
+    await instance.settled();
+
+    document.body.append(
+      portal("nextjs-portal", "next"),
+      portal("astro-dev-toolbar", "astro")
+    );
+
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<button id="late"></button>`
+    );
+
+    await expect.poll(() => flagged(instance)).toStrictEqual(["kept", "late"]);
+    await instance.settled();
+
+    expect(flagged(instance)).toStrictEqual(["kept", "late"]);
   });
 });

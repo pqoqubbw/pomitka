@@ -159,6 +159,8 @@ Add `data-pomitka-ignore` to an element to skip it and everything inside it:
 
 Use it for code you can't fix, such as an embedded widget or an ad slot. It works in the app, the extension and the CLI. Findings disappear as soon as you add the attribute and come back when you remove it. It's the only way to silence a certain finding.
 
+You don't need it for the overlays that dev tools and browser extensions add to the page. pomitka already skips the Next.js, Vite, webpack and Astro dev overlays, the Vercel toolbar, TanStack Query and Router devtools, React Scan, React Grab, agentation, the Svelte inspector and Sentry Spotlight, as well as Grammarly, 1Password, LastPass, Bitwarden, Dashlane, LanguageTool and DeepL.
+
 ### Production
 
 In a production build, `pomitka` and `pomitka/react` are replaced by an empty module, so nothing ships to your users. Bundlers that read the `production` export condition, such as Vite, pick the empty entry. Others drop pomitka when `process.env.NODE_ENV === "production"`.
