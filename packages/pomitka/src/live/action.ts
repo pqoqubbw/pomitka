@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import { attrOf, closestOf, parentOf } from "../core/el";
+import { FOREIGN } from "../core/foreign";
 import { NATIVE_PROMISE } from "../core/native";
 
 type ActionCause = {
@@ -87,32 +88,6 @@ const OBSERVE: MutationObserverInit = {
   childList: true,
   subtree: true,
 };
-
-const FOREIGN = [
-  "grammarly-desktop-integration",
-  "grammarly-extension",
-  "grammarly-popups",
-  "[data-grammarly-shadow-root]",
-  "[data-lastpass-root]",
-  "[data-lastpass-icon-root]",
-  "com-1password-button",
-  "com-1password-menu",
-  "com-1password-notification",
-  "[data-dashlanecreated]",
-  "[data-bitwarden-watching]",
-  "lt-mirror",
-  "lt-toolbar",
-  "lt-highlighter",
-  "deepl-input-controller",
-  "nextjs-portal",
-  "vite-error-overlay",
-  "vite-plugin-checker-error-overlay",
-  "astro-dev-toolbar",
-  "[data-nextjs-toast]",
-  "[data-nextjs-dialog-overlay]",
-  "#webpack-dev-server-client-overlay",
-  "#react-refresh-overlay",
-].join(", ");
 
 const FOREIGN_ATTRIBUTE =
   /^(?:data-(?:gramm|gr-|new-gr-|lt-|lastpass|dashlane|com-onepassword|darkreader|ms-editor|bwautofill|bitwarden)|cz-shortcut-listen)/u;
