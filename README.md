@@ -495,7 +495,7 @@ To report a vulnerability, see [SECURITY.md](https://github.com/pqoqubbw/pomitka
 
 The Chrome extension checks pages you don't control. Click its toolbar icon, or press Alt+Shift+P, to check the current tab, every frame included. Click again to stop. Its context menu switches between AA and AAA. On a page that already runs pomitka, it leaves the checking to that copy.
 
-The extension isn't publicly listed yet. [CONTRIBUTING.md](https://github.com/pqoqubbw/pomitka/blob/main/.github/CONTRIBUTING.md) shows how to build it and load it into Chrome.
+Install it from the [Chrome Web Store](https://chromewebstore.google.com/detail/pomitka/diijjajdmmfpjlhfnfifgaieinaefpcp). To build it from source and load it unpacked, see [CONTRIBUTING.md](https://github.com/pqoqubbw/pomitka/blob/main/.github/CONTRIBUTING.md).
 
 ## Reporting problems
 
