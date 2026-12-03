@@ -1,5 +1,5 @@
 import { accessibleName, labelsOf } from "../core/accname";
-import { mightBeHidden, prepareCover } from "../core/cover";
+import { mightBeHidden, prepareCover, withCover } from "../core/cover";
 import { DOC } from "../core/doc";
 import { describe, isInvisible, tagOf, probeControl } from "../core/dom";
 import {
@@ -340,8 +340,10 @@ const liveIn = (): Live => (t) => {
 
 const clearOf = (t: Entry, ctx: RuleContext): boolean => {
   if (t.clear === undefined) {
+    const clear = !mightBeHidden(t.el, t.el.getBoundingClientRect(), ctx);
+
     t.reading.hits += 1;
-    t.clear = !mightBeHidden(t.el, t.el.getBoundingClientRect(), ctx);
+    t.clear = clear;
   }
 
   return t.clear;
@@ -994,7 +996,9 @@ const judge = function* judge(
   let decided = false;
 
   if (under(t, AA_SIZE)) {
-    const conflict = conflictOf(t, grid, live, ctx);
+    const conflict = yield* withCover(ctx, () =>
+      conflictOf(t, grid, live, ctx)
+    );
 
     if (conflict && !live(t)) {
       yield DECIDE_WEIGHT * (reading.hits - hits);
@@ -1005,14 +1009,10 @@ const judge = function* judge(
     if (conflict) {
       decided = true;
 
-      finding = decide(
-        t,
-        yield* indexFor(AA_SIZE),
-        conflict,
-        AA_SPEC,
-        reading.blocks,
-        live,
-        ctx
+      const equivalents = yield* indexFor(AA_SIZE);
+
+      finding = yield* withCover(ctx, () =>
+        decide(t, equivalents, conflict, AA_SPEC, reading.blocks, live, ctx)
       );
 
       if (finding === null) {
@@ -1032,14 +1032,10 @@ const judge = function* judge(
 
     decided = true;
 
-    finding = decide(
-      t,
-      yield* indexFor(AAA_SIZE),
-      null,
-      AAA_SPEC,
-      reading.blocks,
-      live,
-      ctx
+    const equivalents = yield* indexFor(AAA_SIZE);
+
+    finding = yield* withCover(ctx, () =>
+      decide(t, equivalents, null, AAA_SPEC, reading.blocks, live, ctx)
     );
   }
 
@@ -1052,14 +1048,18 @@ const judge = function* judge(
 
     decided = true;
 
-    finding = decide(
-      t,
-      yield* indexFor(preset),
-      null,
-      presetOf(t, preset),
-      reading.blocks,
-      live,
-      ctx
+    const equivalents = yield* indexFor(preset);
+
+    finding = yield* withCover(ctx, () =>
+      decide(
+        t,
+        equivalents,
+        null,
+        presetOf(t, preset),
+        reading.blocks,
+        live,
+        ctx
+      )
     );
   }
 

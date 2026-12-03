@@ -1,6 +1,7 @@
 import type { RuleContext } from "../types";
 import { DOC } from "./doc";
 import { flatParentOf } from "./el";
+import { epochMemo, inEpoch } from "./epoch";
 import { shadowBands, visibleShadow } from "./fills";
 import { mayHavePseudos } from "./pseudo";
 
@@ -373,13 +374,21 @@ const indexSteps = function* indexSteps(
   return index;
 };
 
-const boxOfPass = (ctx: RuleContext): { index: Index | null } =>
-  ctx.pass("cover:index", () => ({ index: null }));
+type Built = { index: Index | null; defer: boolean };
+
+const UNBUILT = new Error("pomitka: cover index not built");
+
+const boxOfPass = (ctx: RuleContext): Built =>
+  ctx.pass("cover:index", (): Built => ({ defer: false, index: null }));
 
 const indexOf = (ctx: RuleContext): Index => {
   const box = boxOfPass(ctx);
 
   if (box.index === null) {
+    if (box.defer) {
+      throw UNBUILT;
+    }
+
     const steps = indexSteps(ctx);
     let step = steps.next();
 
@@ -391,6 +400,64 @@ const indexOf = (ctx: RuleContext): Index => {
   }
 
   return box.index;
+};
+
+const originsHold = (index: Index): boolean => {
+  for (const [island, origin] of index.origins) {
+    const now = islandOrigin(island);
+
+    if (now.x !== origin.x || now.y !== origin.y) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const buildSliced = function* buildSliced(
+  ctx: RuleContext,
+  box: Built
+): Generator<undefined, void, undefined> {
+  const mark = {};
+
+  epochMemo("cover:build", () => mark);
+
+  const index = yield* indexSteps(ctx);
+
+  if (
+    box.index === null &&
+    epochMemo("cover:build", () => null) === mark &&
+    originsHold(index)
+  ) {
+    box.index = index;
+  }
+};
+
+const withCover = function* withCover<T>(
+  ctx: RuleContext,
+  run: () => T
+): Generator<undefined, T, undefined> {
+  const box = boxOfPass(ctx);
+
+  if (box.index !== null || !inEpoch()) {
+    return run();
+  }
+
+  box.defer = true;
+
+  try {
+    return run();
+  } catch (error) {
+    if (error !== UNBUILT) {
+      throw error;
+    }
+  } finally {
+    box.defer = false;
+  }
+
+  yield* buildSliced(ctx, box);
+
+  return run();
 };
 
 const prepareCover = function* prepareCover(
@@ -783,4 +850,5 @@ export {
   pinnedRoots,
   prepareCover,
   projectInto,
+  withCover,
 };
