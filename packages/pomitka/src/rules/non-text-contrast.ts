@@ -23,6 +23,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf, isTextNode, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
   COVERED_LINE,
@@ -289,7 +290,7 @@ const inspect = (
   el: Element,
   control: Element,
   graphics: Graphic[],
-  pseudos: boolean
+  ctx: RuleContext
 ): "text" | "other" | "skip" | "descend" => {
   if (el !== control && (isInvisible(el) || visuallyHidden(el))) {
     return "skip";
@@ -323,7 +324,7 @@ const inspect = (
     }
   }
 
-  const pseudo = pseudos ? pseudoGraphic(el) : null;
+  const pseudo = mayHavePseudos(el, ctx) ? pseudoGraphic(el) : null;
 
   if (pseudo === "text") {
     return "text";
@@ -338,7 +339,6 @@ const inspect = (
 
 const contentOf = (control: Element, ctx: RuleContext): Content => {
   const graphics: Graphic[] = [];
-  const pseudos = mayHavePseudos(control, ctx);
   const queue: [Element, number][] = [[control, 0]];
   let seen = 0;
 
@@ -351,7 +351,7 @@ const contentOf = (control: Element, ctx: RuleContext): Content => {
       return { kind: "other" };
     }
 
-    const found = inspect(el, control, graphics, pseudos);
+    const found = inspect(el, control, graphics, ctx);
 
     if (found === "text" || found === "other") {
       return { kind: found };
@@ -623,6 +623,10 @@ const pseudoLook = (
 ): { best: number; present: boolean } => {
   let best = 0;
   let present = false;
+
+  if (!mayHavePseudos(el, ctx)) {
+    return { best, present };
+  }
 
   for (const pseudo of PSEUDOS) {
     const style = getComputedStyle(el, pseudo);
@@ -1811,6 +1815,7 @@ const nonTextContrast: Rule = {
     title: "control or icon contrast is too low",
     wcag: "1.4.11",
   },
+  prepare: prepareCssAndCover,
   scope: "element",
   value,
 };

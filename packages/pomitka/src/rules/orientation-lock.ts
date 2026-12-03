@@ -1,9 +1,6 @@
-import {
-  hasStyle,
-  isGrouping,
-  nestedSelector,
-  sheetRules,
-} from "../core/css-rules";
+import { prepareCss } from "../core/css-index";
+import { derived, flatSheet } from "../core/css-rules";
+import type { FlatItem, FlatSheet, Scope } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { matchesOf } from "../core/el";
@@ -27,7 +24,6 @@ type Hit = Declared & { active: boolean; media: string };
 type Found = { hits: Hit[]; outside: Declared[] };
 
 type Context = {
-  parent: string | null;
   orientation: string | null;
   active: boolean;
   known: boolean;
@@ -236,55 +232,49 @@ const collectStyle = (
   }
 };
 
-const walk = (
-  rules: CSSRuleList,
-  context: Context,
-  found: Found,
+const TURNING = new WeakMap<FlatSheet, readonly FlatItem[]>();
+
+const turning = (flat: FlatSheet): readonly FlatItem[] =>
+  derived(TURNING, flat, () =>
+    flat.items.filter(
+      ({ names }) => names.includes("transform") || names.includes("rotate")
+    )
+  );
+
+const contextIn = (
+  scope: Scope | null,
+  base: Context,
+  known: Map<Scope, Context>,
   win: Window
-): void => {
-  for (const rule of rules) {
-    if (rule instanceof CSSImportRule) {
-      const inner = rule.styleSheet ? sheetRules(rule.styleSheet) : null;
-
-      if (inner !== null) {
-        walk(inner, withMedia(context, rule.media.mediaText, win), found, win);
-      }
-    } else if (rule instanceof CSSStyleRule) {
-      const selector = nestedSelector(rule.selectorText, context.parent);
-
-      collectStyle(selector, rule.style, context, found);
-
-      walk(rule.cssRules, { ...context, parent: selector }, found, win);
-    } else if (rule instanceof CSSMediaRule) {
-      walk(
-        rule.cssRules,
-        withMedia(context, rule.media.mediaText, win),
-        found,
-        win
-      );
-    } else if (rule instanceof CSSSupportsRule) {
-      walk(
-        rule.cssRules,
-        {
-          ...context,
-          active: context.active && CSS.supports(rule.conditionText),
-        },
-        found,
-        win
-      );
-    } else if (isGrouping(rule)) {
-      const layer = rule.constructor.name === "CSSLayerBlockRule";
-
-      walk(
-        rule.cssRules,
-        layer ? context : { ...context, known: false },
-        found,
-        win
-      );
-    } else if (context.parent !== null && hasStyle(rule)) {
-      collectStyle(context.parent, rule.style, context, found);
-    }
+): Context => {
+  if (scope === null) {
+    return base;
   }
+
+  const seen = known.get(scope);
+
+  if (seen !== undefined) {
+    return seen;
+  }
+
+  const outer = contextIn(scope.outer, base, known, win);
+  const { rule } = scope;
+  let context = outer;
+
+  if (rule instanceof CSSImportRule || rule instanceof CSSMediaRule) {
+    context = withMedia(outer, rule.media.mediaText, win);
+  } else if (rule instanceof CSSSupportsRule) {
+    context = {
+      ...outer,
+      active: outer.active && CSS.supports(rule.conditionText),
+    };
+  } else if (rule.constructor.name !== "CSSLayerBlockRule") {
+    context = { ...outer, known: false };
+  }
+
+  known.set(scope, context);
+
+  return context;
 };
 
 const collectSheets = (doc: Document, win: Window): Found => {
@@ -293,17 +283,30 @@ const collectSheets = (doc: Document, win: Window): Found => {
     active: true,
     known: true,
     orientation: null,
-    parent: null,
   };
 
   for (const sheet of [
     ...DOC.styleSheets(doc),
     ...DOC.adoptedStyleSheets(doc),
   ]) {
-    const rules = sheet.disabled ? null : sheetRules(sheet);
+    const flat = sheet.disabled ? null : flatSheet(sheet);
 
-    if (rules !== null) {
-      walk(rules, withMedia(base, sheet.media.mediaText, win), found, win);
+    if (flat !== null) {
+      const items = turning(flat);
+
+      if (items.length > 0) {
+        const top = withMedia(base, sheet.media.mediaText, win);
+        const known = new Map<Scope, Context>();
+
+        for (const { scope, selector, style } of items) {
+          collectStyle(
+            selector,
+            style,
+            contextIn(scope, top, known, win),
+            found
+          );
+        }
+      }
     }
   }
 
@@ -622,6 +625,7 @@ const orientationLock: Rule = {
     title: "content is locked to one orientation",
     wcag: "1.3.4",
   },
+  prepare: prepareCss,
   scope: "page",
   value,
 };

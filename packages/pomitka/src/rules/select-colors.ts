@@ -2,6 +2,7 @@ import {
   conditionsHold,
   cssIndexOf,
   matchingIn,
+  prepareCss,
   viewOf,
 } from "../core/css-index";
 import type { CssEntry } from "../core/css-index";
@@ -139,6 +140,7 @@ const selectColors: Rule = {
     title: "select can turn unreadable",
     wcag: "",
   },
+  prepare: prepareCss,
   scope: "element",
   value,
 };

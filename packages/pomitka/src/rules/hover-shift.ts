@@ -2,6 +2,7 @@ import {
   conditionsHold,
   cssIndexOf,
   matchingIn,
+  prepareCss,
   viewOf,
 } from "../core/css-index";
 import type { CssEntry } from "../core/css-index";
@@ -321,6 +322,7 @@ const hoverShift: Rule = {
     title: "hover shifts the text",
     wcag: "",
   },
+  prepare: prepareCss,
   scope: "element",
   value,
 };

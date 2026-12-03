@@ -1,6 +1,5 @@
 import {
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   readdirSync,
   symlinkSync,
@@ -51,6 +50,7 @@ import type { Run } from "../src/cli/run";
 import { mergeRuns, onlyInOf } from "../src/cli/scheme";
 import { signInOf } from "../src/cli/signin";
 import type { IssueJson, Report } from "../src/report/json";
+import { scratch } from "./scratch";
 
 const ESCAPES = new RegExp(`${String.fromCodePoint(27)}\\[\\d+m`, "gu");
 
@@ -422,7 +422,7 @@ describe(createOutput, () => {
 
 describe("config", () => {
   it("finds the config from a nested directory and lists unknown keys", () => {
-    const root = mkdtempSync(path.join(tmpdir(), "pomitka-config-"));
+    const root = scratch("pomitka-config-");
     const nested = path.join(root, "a", "b");
 
     mkdirSync(nested, { recursive: true });
@@ -439,7 +439,7 @@ describe("config", () => {
   });
 
   it("names the file in a config error", () => {
-    const root = mkdtempSync(path.join(tmpdir(), "pomitka-config-"));
+    const root = scratch("pomitka-config-");
 
     writeFileSync(path.join(root, "pomitka.config.json"), "{,}");
 
@@ -483,7 +483,7 @@ describe("config", () => {
   });
 
   it("stops climbing at a git root and keeps state next to the config", () => {
-    const root = mkdtempSync(path.join(tmpdir(), "pomitka-git-"));
+    const root = scratch("pomitka-git-");
     const nested = path.join(root, "repo", "src");
 
     mkdirSync(path.join(root, "repo", ".git"), { recursive: true });
@@ -1157,7 +1157,7 @@ describe(nextCarried, () => {
 });
 
 const projectOf = (files: Record<string, string>): string => {
-  const dir = mkdtempSync(path.join(tmpdir(), "pomitka-init-"));
+  const dir = scratch("pomitka-init-");
 
   mkdirSync(path.join(dir, ".git"));
 
@@ -1315,10 +1315,7 @@ describe("init agent instructions", () => {
       "docs/agents.md": "# shared\n",
     });
     const outside = projectOf({});
-    const target = path.join(
-      mkdtempSync(path.join(tmpdir(), "pomitka-away-")),
-      "x.md"
-    );
+    const target = path.join(scratch("pomitka-away-"), "x.md");
 
     writeFileSync(target, "# elsewhere\n");
 
@@ -1379,7 +1376,7 @@ describe("init --hook", () => {
 
   it("never writes through a folder that links outside the project", () => {
     const dir = projectOf({ "index.html": "" });
-    const away = mkdtempSync(path.join(tmpdir(), "pomitka-away-"));
+    const away = scratch("pomitka-away-");
 
     symlinkSync(away, path.join(dir, ".claude"));
 
@@ -1527,7 +1524,7 @@ describe(findBinary, () => {
 
 describe(profileBase, () => {
   it("keeps snap profiles in their own folder of the cache root", () => {
-    const cache = mkdtempSync(path.join(tmpdir(), "pomitka-cache-"));
+    const cache = scratch("pomitka-cache-");
 
     vi.stubEnv("POMITKA_CACHE_DIR", cache);
 
@@ -1697,10 +1694,7 @@ describe(authOf, () => {
 
   it("refuses pull_request_target and files outside the project", async () => {
     const root = stateDirOf();
-    const away = path.join(
-      mkdtempSync(path.join(tmpdir(), "pomitka-away-")),
-      "s.json"
-    );
+    const away = path.join(scratch("pomitka-away-"), "s.json");
 
     writeFileSync(away, STATE);
 
@@ -1771,7 +1765,7 @@ describe(authOf, () => {
 describe(readTrusted, () => {
   it("remembers the hosts check signed in to, per project, outside it", () => {
     const env = {
-      POMITKA_CACHE_DIR: mkdtempSync(path.join(tmpdir(), "pomitka-trust-")),
+      POMITKA_CACHE_DIR: scratch("pomitka-trust-"),
     };
     const one = projectOf({});
     const two = projectOf({});

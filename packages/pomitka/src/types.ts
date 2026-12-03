@@ -74,6 +74,15 @@ type RuleMeta = {
   topOnly?: boolean;
 };
 
+type Mark = { readonly stamp: number; readonly text: number };
+
+type World = {
+  mark: () => Mark;
+  touched: (since: Mark) => readonly (Element | null)[] | null;
+  watches: (root: ShadowRoot) => boolean;
+  era: () => object;
+};
+
 type RuleContext = {
   target: Target;
   targetSize?: TargetSize;
@@ -86,6 +95,7 @@ type RuleContext = {
   hosts: boolean;
   pass: <T>(key: string, create: () => T) => T;
   slice: <T>(key: string, create: () => T) => T;
+  world?: World;
 };
 
 type RuleResult = Finding | Finding[] | null;
@@ -128,6 +138,7 @@ type Rule = {
     { findings: Finding[]; owners: readonly Element[] } | null,
     undefined
   >;
+  prepare?: (ctx: RuleContext) => Generator<undefined, () => void, undefined>;
   watch?: (ctx: LiveContext) => () => void;
   confirm?: (el: Element, ctx: RuleContext) => boolean | string;
   headline?: (issue: Issue) => string;
@@ -167,6 +178,7 @@ export type {
   Issue,
   Level,
   LiveContext,
+  Mark,
   Rule,
   RuleContext,
   RuleGate,
@@ -179,4 +191,5 @@ export type {
   Target,
   TargetSize,
   Tier,
+  World,
 };

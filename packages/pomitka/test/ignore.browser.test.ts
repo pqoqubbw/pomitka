@@ -92,6 +92,24 @@ describe("data-pomitka-ignore", () => {
       .toStrictEqual(["inside", "kept"]);
   });
 
+  it("drops a finding moved under an ignored element", async () => {
+    document.body.innerHTML = `
+      <button id="kept"></button>
+      <button id="moved"></button>
+      <div id="box" data-pomitka-ignore></div>
+    `;
+
+    const instance = make();
+
+    await instance.settled();
+
+    expect(flagged(instance)).toStrictEqual(["kept", "moved"]);
+
+    section("box").append(section("moved"));
+
+    await expect.poll(() => flagged(instance)).toStrictEqual(["kept"]);
+  });
+
   it("drops findings under a new ignore on a page with many findings", async () => {
     document.body.innerHTML = `
       <div id="many">${buttons(2500)}</div>

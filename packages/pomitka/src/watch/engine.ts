@@ -42,6 +42,7 @@ import { createDispatch } from "./dispatch";
 import type { Dispatch } from "./dispatch";
 import { createStore, INSERT_LIMIT } from "./store";
 import type { Placement } from "./store";
+import { createWorld } from "./world";
 
 type EngineOptions = {
   root: Element;
@@ -121,11 +122,19 @@ type PassWork = {
   removed: boolean;
   started: number;
   styleRules: Rule[];
+  pending: Set<Prepare>;
 };
+
+type Prepare = NonNullable<Rule["prepare"]>;
 
 type Publish = "batch" | "core" | "done";
 
-type Frame = { next: Element | null; misses: number; near: boolean };
+type Frame = {
+  next: Element | null;
+  misses: number;
+  near: boolean;
+  clear: boolean;
+};
 
 type Trigger = { verb: string; el: Element | null; priority: number };
 
@@ -388,9 +397,20 @@ const OBSERVED = {
   attributeOldValue: true,
   attributes: true,
   characterData: true,
+  characterDataOldValue: true,
   childList: true,
   subtree: true,
 } as const;
+
+const hasElement = (nodes: NodeList): boolean => {
+  for (const node of nodes) {
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const inShadow = (el: Element): boolean =>
   el.getRootNode() instanceof ShadowRoot;
@@ -413,17 +433,19 @@ const slottedUnder = (el: Element): Element[] => {
 };
 
 const composedContains = (scope: Element, el: Element): boolean => {
-  for (let node: Node | null = el; node;) {
-    if (node === scope) {
+  for (let node: Element = el; ;) {
+    if (scope.contains(node)) {
       return true;
     }
 
-    const parent: Node | null = node.parentNode;
+    const top = node.getRootNode();
 
-    node = parent instanceof ShadowRoot ? parent.host : parent;
+    if (!(top instanceof ShadowRoot)) {
+      return false;
+    }
+
+    node = top.host;
   }
-
-  return false;
 };
 
 const elementOfNode = (node: Node): Element | null => {
@@ -633,6 +655,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const catalog = new Map(options.rules.map((rule) => [rule.meta.id, rule]));
   const ids = new WeakMap<Element, number>();
   const watchedShadows = new WeakSet<ShadowRoot>();
+  const world = createWorld((shadow) => watchedShadows.has(shadow));
   const bareHosts = new Set<Element>();
   let hostsSeen = false;
   const waitingHosts = new Map<string, Set<Element>>();
@@ -662,9 +685,20 @@ const createEngine = (options: EngineOptions): Engine => {
   const slicer = createSlicer();
   const cvEvents = `on${CV_EVENT}` in HTMLElement.prototype;
   const passMemo = new Map<string, unknown>();
+  const prepared = new Set<Prepare>();
+  let eager = false;
   const cssMoved = cssWatcher();
   const sliceMemo = new Map<string, unknown>();
   const ignoreSelector = [`[${IGNORE_ATTR}]`, FOREIGN, ...ignore].join(", ");
+  const memoIgnore = !ignore.some((selector) => /[:|\\]/u.test(selector));
+  const ignoreAttrs = new Set([
+    "class",
+    "id",
+    ...[...ignoreSelector.matchAll(/\[(?<name>[^\]=~|^$*\s]+)/gu)].map(
+      (found) => (found.groups?.name ?? "").toLowerCase()
+    ),
+  ]);
+  const ignoreMemo = new Map<Element, boolean>();
   let { target } = options;
   const { annotate, targetSize = DEFAULT_TARGET_SIZE, wcag = "2.2" } = options;
   let nextId = 1;
@@ -723,6 +757,7 @@ const createEngine = (options: EngineOptions): Engine => {
     },
     targetSize,
     win,
+    world,
   };
 
   const liveUpdates = new Map<
@@ -850,8 +885,34 @@ const createEngine = (options: EngineOptions): Engine => {
     return id;
   };
 
-  const ignored = (el: Element): boolean =>
+  const regroups = (record: MutationRecord): boolean =>
+    record.type === "attributes"
+      ? ignoreAttrs.has((record.attributeName ?? "").toLowerCase())
+      : record.type === "childList" &&
+        (hasElement(record.addedNodes) || hasElement(record.removedNodes));
+
+  const ignoredLive = (el: Element): boolean =>
     isOwn(el) || closestOf(el, ignoreSelector) !== null;
+
+  const ignored = (el: Element): boolean => {
+    const known = ignoreMemo.get(el);
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    const value = ignoredLive(el);
+    const top = el.getRootNode();
+
+    if (
+      memoIgnore &&
+      (top === doc || (top instanceof ShadowRoot && watchedShadows.has(top)))
+    ) {
+      ignoreMemo.set(el, value);
+    }
+
+    return value;
+  };
 
   const issueOf = (key: string, el: Element, finding: Finding): Issue => ({
     ...finding,
@@ -1536,6 +1597,10 @@ const createEngine = (options: EngineOptions): Engine => {
     work: PassWork
   ): Promise<boolean> => {
     for (const el of elements) {
+      if (work.pending.size > 0 && !(await readyFor(el, work))) {
+        return false;
+      }
+
       if (!work.done.has(el)) {
         checkOne(el, work, walkRestyle);
       }
@@ -1651,12 +1716,20 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const passedOver = (frame: Frame, el: Element): boolean =>
+    frame.clear ? isOwn(el) || matchesOf(el, ignoreSelector) : ignored(el);
+
   const nearViewport = function* nearViewport(
     from: Element
   ): Generator<Element | null> {
     const margin = innerHeight;
     const frames: Frame[] = [
-      { misses: 0, near: false, next: firstChildOf(from) },
+      {
+        clear: closestOf(from, ignoreSelector) === null,
+        misses: 0,
+        near: false,
+        next: firstChildOf(from),
+      },
     ];
     let budget = VIEWPORT_BUDGET;
 
@@ -1674,7 +1747,7 @@ const createEngine = (options: EngineOptions): Engine => {
       budget -= 1;
       noteHost(el);
 
-      if (ignored(el)) {
+      if (passedOver(frame, el)) {
         yield null;
 
         continue;
@@ -1695,10 +1768,17 @@ const createEngine = (options: EngineOptions): Engine => {
 
         frame.misses = 0;
         frame.near ||= near;
-        frames.push({ misses: 0, near: false, next: firstChildOf(el) });
+
+        frames.push({
+          clear: true,
+          misses: 0,
+          near: false,
+          next: firstChildOf(el),
+        });
 
         if (shadow) {
           frames.push({
+            clear: true,
             misses: 0,
             near: false,
             next: firstChildOf(shadow),
@@ -1714,8 +1794,76 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const prepareWith = async (prepare: Prepare): Promise<boolean> => {
+    prepared.add(prepare);
+
+    const epoch = mutations;
+    const since = performance.now();
+
+    try {
+      const steps = prepare(ctx);
+
+      for (let step = steps.next(); ; step = steps.next()) {
+        if (step.done === true) {
+          if (!changedSince(epoch, since)) {
+            step.value();
+          }
+
+          return true;
+        }
+
+        if (due()) {
+          await pauseWork();
+
+          if (stopped) {
+            return false;
+          }
+        }
+      }
+    } catch {
+      return true;
+    }
+  };
+
+  const ready = async (
+    rules: readonly Rule[],
+    pending: Set<Prepare> | null
+  ): Promise<boolean> => {
+    for (const { prepare } of rules) {
+      if (prepare && !prepared.has(prepare)) {
+        pending?.delete(prepare);
+
+        if (!(await prepareWith(prepare))) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  };
+
+  const readyFor = async (el: Element, work: PassWork): Promise<boolean> => {
+    if (work.done.has(el) || !el.isConnected || !isRendered(el)) {
+      return true;
+    }
+
+    const rules = work.elementPlan(el);
+
+    for (const { prepare } of rules) {
+      if (prepare && prepared.has(prepare)) {
+        work.pending.delete(prepare);
+      }
+    }
+
+    return await ready(rules, work.pending);
+  };
+
   const checkViewport = async (work: PassWork): Promise<boolean> => {
     for (const el of nearViewport(root)) {
+      if (el && work.pending.size > 0 && !(await readyFor(el, work))) {
+        return false;
+      }
+
       if (el && !work.done.has(el)) {
         work.done.add(el);
         checkOne(el, work, walkRestyle);
@@ -1742,6 +1890,10 @@ const createEngine = (options: EngineOptions): Engine => {
   ): Promise<Finding[] | null> => {
     if (broken.has(rule.meta.id)) {
       return [];
+    }
+
+    if (eager && !(await ready([rule], null))) {
+      return null;
     }
 
     if (!rule.steps) {
@@ -1852,6 +2004,10 @@ const createEngine = (options: EngineOptions): Engine => {
   ): Promise<{ findings: Finding[]; owners: readonly Element[] } | null> => {
     if (broken.has(rule.meta.id) || !rule.region) {
       return { findings: [], owners: [] };
+    }
+
+    if (eager && !(await ready([rule], null))) {
+      return null;
     }
 
     try {
@@ -2394,6 +2550,7 @@ const createEngine = (options: EngineOptions): Engine => {
     } finally {
       releaseEpoch();
       passMemo.clear();
+      prepared.clear();
       sliceMemo.clear();
       running = false;
       stats.checking = false;
@@ -2486,6 +2643,13 @@ const createEngine = (options: EngineOptions): Engine => {
       ),
       shifted: [],
       started: now,
+      pending: new Set(
+        wide
+          ? rules.flatMap(({ meta, prepare }) =>
+              prepare && !broken.has(meta.id) ? [prepare] : []
+            )
+          : []
+      ),
       stylePlan: createDispatch(styles),
       styleRules: styles,
       visited: [],
@@ -2678,14 +2842,22 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const cssBefore = (): number => {
-    if (cssMoved(doc) && !full) {
-      restyle = true;
+    if (cssMoved(doc)) {
+      world.bump();
+
+      if (!full) {
+        restyle = true;
+      }
     }
 
     return cssVersion(doc);
   };
 
   const cssAfter = (wide: boolean, at: number): void => {
+    if (cssVersion(doc) !== at) {
+      world.bump();
+    }
+
     if (!wide && cssVersion(doc) !== at) {
       restyle = true;
     }
@@ -2700,12 +2872,15 @@ const createEngine = (options: EngineOptions): Engine => {
     stats.checking = true;
     options.onCheck?.();
     passMemo.clear();
+    prepared.clear();
     sliceMemo.clear();
 
     const cssAt = cssBefore();
     const wasFull = full;
     const wasRestyle = restyle && !full;
     const wide = wasFull || wasRestyle;
+
+    eager = wide;
     const runDocument = documentDirty || wasFull;
     const runPage = geometry || wide || catchUpDue();
     const work = newWork(wide, false);
@@ -3123,7 +3298,15 @@ const createEngine = (options: EngineOptions): Engine => {
     minorSignal = false;
   };
 
+  const forgetIgnored = (records: readonly MutationRecord[]): void => {
+    if (ignoreMemo.size > 0 && records.some(regroups)) {
+      ignoreMemo.clear();
+    }
+  };
+
   const onRecords = (records: readonly MutationRecord[]): void => {
+    forgetIgnored(records);
+
     const moves = movesIn(records);
 
     for (const record of records) {
@@ -3152,7 +3335,28 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const intake = (records: readonly MutationRecord[]): void => {
+    for (const record of records) {
+      const el = elementOfNode(record.target);
+
+      if (!el || !(isOwn(el) || onlyOwn(record))) {
+        world.note(record);
+      }
+    }
+  };
+
+  const takeRecords = (): MutationRecord[] => {
+    const records = observer.takeRecords();
+
+    intake(records);
+
+    return records;
+  };
+
   const onObserved = (records: MutationRecord[]): void => {
+    intake(records);
+    forgetIgnored(records);
+
     if (running || stopped) {
       drainRecords();
       onRecords(records);
@@ -3181,6 +3385,10 @@ const createEngine = (options: EngineOptions): Engine => {
 
         cvSeen.set(el, isIntersecting);
 
+        if (before === false && isIntersecting) {
+          world.shift();
+        }
+
         if (before === false && isIntersecting && !ignored(el)) {
           setTrigger("", "scrolled into view");
           markDirty(el);
@@ -3193,6 +3401,8 @@ const createEngine = (options: EngineOptions): Engine => {
   const onContentShown = (event: Event): void => {
     const { target: el } = event;
     const { skipped } = event as Event & { skipped?: boolean };
+
+    world.shift();
 
     if (
       el instanceof Element &&
@@ -3214,6 +3424,8 @@ const createEngine = (options: EngineOptions): Engine => {
   const onClick = (event: Event): void => {
     const el = eventTarget(event);
 
+    world.bump();
+
     if (el) {
       setTrigger("click", "click", el);
       schedule();
@@ -3223,6 +3435,8 @@ const createEngine = (options: EngineOptions): Engine => {
   const onKey = (event: Event): void => {
     const el = eventTarget(event);
 
+    world.bump();
+
     if (el && isEditable(el)) {
       setTrigger("key", "typing in", el);
     }
@@ -3230,6 +3444,8 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const onFocus = (event: Event): void => {
     const el = eventTarget(event);
+
+    world.bump();
 
     if (el) {
       setTrigger("focus", "focus", el);
@@ -3248,17 +3464,29 @@ const createEngine = (options: EngineOptions): Engine => {
     lastScroll = performance.now();
   };
 
-  const onHover = (): void => {
+  const onHover = (event: Event): void => {
+    const { relatedTarget } = event as PointerEvent;
+
+    if (event.type === "pointerover") {
+      const [first] = event.composedPath();
+
+      world.hover(first instanceof Element ? first : null);
+    } else if (relatedTarget === null) {
+      world.hover(null);
+    }
+
     if (held.size > 0) {
       window.setTimeout(releaseHeld, 0);
     }
   };
 
   const onAnimationEnd = (event: Event): void => {
+    world.bump();
     markDirty(eventTarget(event));
   };
 
   const rescanFor = (verb: string): void => {
+    world.bump();
     setTrigger("", verb);
     full = true;
     schedule();
@@ -3266,6 +3494,8 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const onLoad = (event: Event): void => {
     const { target: el } = event;
+
+    world.shift();
 
     if (el instanceof HTMLLinkElement && el.rel.includes("stylesheet")) {
       rescanFor("stylesheet loaded");
@@ -3277,11 +3507,16 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const onResize = (): void => {
+    world.bump();
     window.clearTimeout(resizeTimer);
 
     resizeTimer = window.setTimeout(() => {
       rescanFor("resize");
     }, RESIZE_MS);
+  };
+
+  const onState = (): void => {
+    world.bump();
   };
 
   const onFonts = (): void => {
@@ -3308,6 +3543,11 @@ const createEngine = (options: EngineOptions): Engine => {
       ["load", onLoad, { capture: true }],
       ["error", onLoad, { capture: true }],
       [CV_EVENT, onContentShown, { capture: true }],
+      ["input", onState, { capture: true }],
+      ["change", onState, { capture: true }],
+      ["pointerdown", onState, { capture: true }],
+      ["pointerup", onState, { capture: true }],
+      ["toggle", onState, { capture: true }],
     ];
 
   const startLive = (): void => {
@@ -3474,6 +3714,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     window.addEventListener("resize", onResize);
+    window.addEventListener("hashchange", onState);
     DOC.fonts(document).addEventListener("loadingdone", onFonts);
     scheme.addEventListener("change", onScheme);
     full = true;
@@ -3503,6 +3744,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     window.removeEventListener("resize", onResize);
+    window.removeEventListener("hashchange", onState);
     window.removeEventListener("load", onWindowLoad);
     DOC.fonts(document).removeEventListener("loadingdone", onFonts);
     scheme.removeEventListener("change", onScheme);
@@ -3519,7 +3761,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     drainRecords();
-    onRecords(observer.takeRecords());
+    onRecords(takeRecords());
 
     if (pageStale || damage.size > 0) {
       geometry = true;
@@ -3544,7 +3786,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const drain = (): void => {
     if (!stopped && !running) {
       drainRecords();
-      onRecords(observer.takeRecords());
+      onRecords(takeRecords());
     }
   };
 

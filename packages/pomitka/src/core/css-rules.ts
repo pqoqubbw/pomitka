@@ -4,6 +4,33 @@ type GroupStep = "enter" | "skip" | "stop";
 
 type SheetMemo<T> = WeakMap<CSSStyleSheet, { rules: CSSRule[]; value: T }>;
 
+type Scope = { rule: CSSRule; outer: Scope | null };
+
+type FlatItem = {
+  selector: string;
+  style: CSSStyleDeclaration;
+  names: readonly string[];
+  scope: Scope | null;
+  nested: boolean;
+  top: number;
+  imported: boolean;
+};
+
+type FlatSheet = {
+  items: readonly FlatItem[];
+  keyframes: readonly CSSKeyframesRule[];
+  unreadable: boolean;
+};
+
+type Frame = {
+  list: CSSRuleList | readonly CSSRule[];
+  count: number;
+  index: number;
+  parent: string | null;
+  scope: Scope | null;
+  imported: boolean;
+};
+
 type StyleVisitor = {
   style: (selector: string, style: CSSStyleDeclaration) => boolean;
   group?: (rule: Grouping) => GroupStep;
@@ -12,6 +39,10 @@ type StyleVisitor = {
 };
 
 const LOCKED = new WeakSet<CSSStyleSheet>();
+
+const FLATS: SheetMemo<FlatSheet> = new WeakMap();
+
+const FLAT_STEP = 8;
 
 const sheetRules = (sheet: CSSStyleSheet): CSSRuleList | null => {
   if (LOCKED.has(sheet)) {
@@ -95,35 +126,205 @@ const walkStyleRules = (
   return true;
 };
 
+const selectorsMention = (rule: CSSRule, pattern: RegExp): boolean => {
+  if (rule instanceof CSSStyleRule && pattern.test(rule.selectorText)) {
+    return true;
+  }
+
+  if (!isGrouping(rule) || rule instanceof CSSKeyframesRule) {
+    return false;
+  }
+
+  const { cssRules } = rule;
+  const count = cssRules.length;
+
+  for (let index = 0; index < count; index += 1) {
+    const inner = cssRules.item(index);
+
+    if (inner && selectorsMention(inner, pattern)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const sameRules = (list: CSSRuleList, known: readonly CSSRule[]): boolean =>
   list.length === known.length &&
   known.every((rule, index) => list[index] === rule);
 
-const memoSheet = <T>(
-  memo: SheetMemo<T>,
-  sheet: CSSStyleSheet,
-  rules: CSSRuleList,
-  build: () => T
-): T => {
-  const known = memo.get(sheet);
+const namesOf = (
+  style: CSSStyleDeclaration,
+  shared: Map<string, readonly string[]>
+): readonly string[] => {
+  const count = style.length;
+  const names: string[] = [];
+
+  for (let index = 0; index < count; index += 1) {
+    names.push(style.item(index));
+  }
+
+  const key = names.join(" ");
+  const known = shared.get(key);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  shared.set(key, names);
+
+  return names;
+};
+
+const frameOf = (
+  list: CSSRuleList | readonly CSSRule[],
+  parent: string | null,
+  scope: Scope | null,
+  imported: boolean
+): Frame => ({ count: list.length, imported, index: 0, list, parent, scope });
+
+const flatSteps = function* flatSteps(
+  rules: readonly CSSRule[]
+): Generator<undefined, FlatSheet, undefined> {
+  const items: FlatItem[] = [];
+  const keyframes: CSSKeyframesRule[] = [];
+  const shared = new Map<string, readonly string[]>();
+  const root = frameOf(rules, null, null, false);
+  const stack: Frame[] = [root];
+  let unreadable = false;
+  let seen = 0;
+
+  for (let frame = stack.at(-1); frame; frame = stack.at(-1)) {
+    if (frame.index >= frame.count) {
+      stack.pop();
+      continue;
+    }
+
+    const { imported, parent, scope } = frame;
+    const rule = frame.list[frame.index];
+
+    frame.index += 1;
+    seen += 1;
+
+    const top = root.index - 1;
+
+    if (seen % FLAT_STEP === 0) {
+      yield;
+    }
+
+    if (!rule) {
+      continue;
+    }
+
+    if (rule instanceof CSSImportRule) {
+      const inner = rule.styleSheet ? sheetRules(rule.styleSheet) : null;
+
+      if (inner === null) {
+        unreadable = true;
+      } else {
+        stack.push(frameOf(inner, parent, { outer: scope, rule }, true));
+      }
+    } else if (rule instanceof CSSStyleRule) {
+      const selector = nestedSelector(rule.selectorText, parent);
+      const { style } = rule;
+
+      items.push({
+        imported,
+        names: namesOf(style, shared),
+        nested: false,
+        scope,
+        selector,
+        style,
+        top,
+      });
+
+      stack.push(frameOf(rule.cssRules, selector, scope, imported));
+    } else if (rule instanceof CSSKeyframesRule) {
+      keyframes.push(rule);
+    } else if (isGrouping(rule)) {
+      stack.push(
+        frameOf(rule.cssRules, parent, { outer: scope, rule }, imported)
+      );
+    } else if (parent !== null && hasStyle(rule)) {
+      const { style } = rule;
+
+      items.push({
+        imported,
+        names: namesOf(style, shared),
+        nested: true,
+        scope,
+        selector: parent,
+        style,
+        top,
+      });
+    }
+  }
+
+  return { items, keyframes, unreadable };
+};
+
+const drain = <T>(steps: Generator<undefined, T, undefined>): T => {
+  for (;;) {
+    const step = steps.next();
+
+    if (step.done === true) {
+      return step.value;
+    }
+  }
+};
+
+const flatSheetSteps = function* flatSheetSteps(
+  sheet: CSSStyleSheet
+): Generator<undefined, FlatSheet | null, undefined> {
+  const rules = sheetRules(sheet);
+
+  if (rules === null) {
+    return null;
+  }
+
+  const known = FLATS.get(sheet);
 
   if (known !== undefined && sameRules(rules, known.rules)) {
     return known.value;
   }
 
-  const value = build();
+  const snapshot = [...rules];
+  const value = yield* flatSteps(snapshot);
 
-  memo.set(sheet, { rules: [...rules], value });
+  FLATS.set(sheet, { rules: snapshot, value });
 
   return value;
 };
 
-export type { SheetMemo, StyleVisitor };
+const flatSheet = (sheet: CSSStyleSheet): FlatSheet | null =>
+  drain(flatSheetSteps(sheet));
+
+const derived = <T>(
+  memo: WeakMap<FlatSheet, T>,
+  flat: FlatSheet,
+  build: () => T
+): T => {
+  const known = memo.get(flat);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const value = build();
+
+  memo.set(flat, value);
+
+  return value;
+};
+
+export type { FlatItem, FlatSheet, Scope, StyleVisitor };
 export {
-  hasStyle,
-  isGrouping,
-  memoSheet,
-  nestedSelector,
+  derived,
+  drain,
+  flatSheet,
+  flatSheetSteps,
+  FLAT_STEP,
+  selectorsMention,
   sheetRules,
   walkStyleRules,
 };

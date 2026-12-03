@@ -5,6 +5,7 @@ import {
   declaresMatching,
   documentIndexOf,
   matchingIn,
+  prepareCss,
   viewOf,
 } from "../core/css-index";
 import type { CssEntry, CssIndex } from "../core/css-index";
@@ -301,6 +302,7 @@ const safeArea: Rule = {
     topOnly: true,
     wcag: "",
   },
+  prepare: prepareCss,
   scope: "page",
   steps,
   value,

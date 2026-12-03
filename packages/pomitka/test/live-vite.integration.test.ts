@@ -1,11 +1,12 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { chromium } from "playwright";
 import { afterAll, describe, expect, it } from "vitest";
+
+import { scratch } from "./scratch";
 
 type Result = { code: number | null; stdout: string; stderr: string };
 
@@ -19,9 +20,9 @@ const CLI = path.resolve(import.meta.dirname, "../dist/cli.js");
 const DIST = path.resolve(import.meta.dirname, "../dist");
 const TIMEOUT_MS = 180_000;
 const PORT = 7900 + Math.floor(Math.random() * 90);
-const DIR = mkdtempSync(path.join(tmpdir(), "pv-"));
-const CWD = mkdtempSync(path.join(tmpdir(), "pomitka-vite-"));
-const ROOT = mkdtempSync(path.join(tmpdir(), "pomitka-vite-app-"));
+const DIR = scratch("pv-");
+const CWD = scratch("pomitka-vite-");
+const ROOT = scratch("pomitka-vite-app-");
 
 process.env.POMITKA_LIVE_DIR = DIR;
 process.env.POMITKA_LIVE_PORT = String(PORT);

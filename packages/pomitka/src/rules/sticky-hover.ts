@@ -1,6 +1,7 @@
 import {
   conditionsHold,
   cssIndexOf,
+  prepareCss,
   subjectMatches,
   triggeredIn,
   viewOf,
@@ -269,6 +270,7 @@ const stickyHover: Rule = {
     title: "hover sticks after a tap",
     wcag: "",
   },
+  prepare: prepareCss,
   scope: "element",
   value,
 };

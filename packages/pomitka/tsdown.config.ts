@@ -138,6 +138,7 @@ const config = defineConfig([
       "react-noop": "src/adapters/react/noop.tsx",
     },
     format: "esm",
+    minify: { compress: false },
     platform: "neutral",
     sourcemap: false,
     unbundle: true,
@@ -195,4 +196,5 @@ const config = defineConfig([
   },
 ]);
 
+export { KEEP_CONSTANTS, PRECOMPRESS, RULE_ORDER };
 export default config;

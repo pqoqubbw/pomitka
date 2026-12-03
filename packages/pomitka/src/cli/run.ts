@@ -39,6 +39,7 @@ type AuditOptions = {
   probes?: ReadonlyMap<string, GuardProbe[]>;
   phase?: (phase: Phase, url: string) => void;
   auth?: Auth | null;
+  tabs?: number;
 };
 
 const IIFE_URL = new URL("pomitka.cli.iife.js", import.meta.url);
@@ -436,31 +437,24 @@ const frameTracker = (
   const contexts = new Map<string, FrameContext>();
 
   const prepare = async (child: string): Promise<void> => {
-    await cdp.send("Page.enable", {}, child).catch(ignore);
-
-    await cdp
-      .send("Emulation.setEmulatedMedia", mediaOf(scheme), child)
-      .catch(ignore);
-
-    await cdp
-      .send(
-        "Page.addScriptToEvaluateOnNewDocument",
-        { source: script, worldName: WORLD },
-        child
-      )
-      .catch(ignore);
-
-    await cdp.send("Runtime.enable", {}, child).catch(ignore);
-
-    await cdp
-      .send(
-        "Target.setAutoAttach",
-        { autoAttach: true, flatten: true, waitForDebuggerOnStart: true },
-        child
-      )
-      .catch(ignore);
-
-    await cdp.send("Runtime.runIfWaitingForDebugger", {}, child).catch(ignore);
+    await Promise.all(
+      [
+        cdp.send("Page.enable", {}, child),
+        cdp.send("Emulation.setEmulatedMedia", mediaOf(scheme), child),
+        cdp.send(
+          "Page.addScriptToEvaluateOnNewDocument",
+          { source: script, worldName: WORLD },
+          child
+        ),
+        cdp.send("Runtime.enable", {}, child),
+        cdp.send(
+          "Target.setAutoAttach",
+          { autoAttach: true, flatten: true, waitForDebuggerOnStart: true },
+          child
+        ),
+        cdp.send("Runtime.runIfWaitingForDebugger", {}, child),
+      ].map(async (sent) => await sent.catch(ignore))
+    );
   };
 
   const offs = [
@@ -953,29 +947,27 @@ const prepareTab = async (
 ): Promise<void> => {
   const { cdp, sessionId } = session;
 
-  await cdp.send("Page.enable", {}, sessionId);
-  await cdp.send("Network.enable", {}, sessionId);
-  await cdp.send("Runtime.enable", {}, sessionId);
-
-  await cdp.send(
-    "Target.setAutoAttach",
-    { autoAttach: true, flatten: true, waitForDebuggerOnStart: true },
-    sessionId
-  );
-
-  await cdp.send(
-    "Emulation.setDeviceMetricsOverride",
-    { deviceScaleFactor: 1, mobile: false, ...VIEWPORT },
-    sessionId
-  );
-
-  await cdp.send("Emulation.setEmulatedMedia", mediaOf(scheme), sessionId);
-
-  await cdp.send(
-    "Page.addScriptToEvaluateOnNewDocument",
-    { source: script, worldName: WORLD },
-    sessionId
-  );
+  await Promise.all([
+    cdp.send("Page.enable", {}, sessionId),
+    cdp.send("Network.enable", {}, sessionId),
+    cdp.send("Runtime.enable", {}, sessionId),
+    cdp.send(
+      "Target.setAutoAttach",
+      { autoAttach: true, flatten: true, waitForDebuggerOnStart: true },
+      sessionId
+    ),
+    cdp.send(
+      "Emulation.setDeviceMetricsOverride",
+      { deviceScaleFactor: 1, mobile: false, ...VIEWPORT },
+      sessionId
+    ),
+    cdp.send("Emulation.setEmulatedMedia", mediaOf(scheme), sessionId),
+    cdp.send(
+      "Page.addScriptToEvaluateOnNewDocument",
+      { source: script, worldName: WORLD },
+      sessionId
+    ),
+  ]);
 };
 
 const isIssue = (value: unknown): value is IssueJson =>
@@ -1039,17 +1031,21 @@ const withNarrow = (report: Report, extra: readonly IssueJson[]): Report => {
       };
 };
 
-const auditUrl = async (
+type Tab = {
+  session: Session & { id: string };
+  frames: Frames;
+  ready: () => Promise<void>;
+  release: () => Promise<void>;
+};
+
+const openTab = async (
   cdp: CdpClient,
-  url: string,
+  label: string,
   scripts: Scripts,
   options: AuditOptions,
   browserContextId?: string
-): Promise<Run> => {
+): Promise<Tab> => {
   const script = scripts.page;
-  const label = options.label(url);
-  const phase = options.phase ?? NOTHING;
-  const probes = options.probes?.get(url) ?? [];
   const session = await openSession(cdp, label, browserContextId);
   const { sessionId } = session;
 
@@ -1068,19 +1064,81 @@ const auditUrl = async (
   });
 
   const frames = frameTracker(cdp, sessionId, script, options.scheme);
+  const headers = { stop: NOTHING };
+
+  const prepared = (async (): Promise<void> => {
+    headers.stop = await sendHeaders(session, options.auth);
+    await prepareTab(session, script, options.scheme);
+  })();
+
+  prepared.catch(ignore);
+
+  return {
+    frames,
+    ready: async () => {
+      await prepared;
+    },
+    release: async () => {
+      off();
+      headers.stop();
+      frames.stop();
+
+      await cdp
+        .send("Target.closeTarget", { targetId: session.id })
+        .catch(ignore);
+    },
+    session,
+  };
+};
+
+const warmTab = async (
+  cdp: CdpClient,
+  scripts: Scripts,
+  options: AuditOptions,
+  browserContextId?: string
+): Promise<Tab | null> => {
+  try {
+    const tab = await openTab(cdp, "", scripts, options, browserContextId);
+
+    try {
+      await tab.ready();
+
+      return tab;
+    } catch {
+      await tab.release();
+
+      return null;
+    }
+  } catch {
+    return null;
+  }
+};
+
+const auditUrl = async (
+  url: string,
+  scripts: Scripts,
+  options: AuditOptions,
+  tab: Tab,
+  onLoaded: () => void
+): Promise<Run> => {
+  const label = options.label(url);
+  const phase = options.phase ?? NOTHING;
+  const probes = options.probes?.get(url) ?? [];
+  const session = { ...tab.session, label };
+  const { sessionId } = session;
+  const { frames } = tab;
   let status: number | undefined;
 
-  let stopHeaders = NOTHING;
-
   try {
-    stopHeaders = await sendHeaders(session, options.auth);
-    await prepareTab(session, script, options.scheme);
+    await tab.ready();
 
     status = await navigate(session, url, () => {
       phase("waiting", url);
     });
 
     const loadedAt = performance.now();
+
+    onLoaded();
 
     await sleep(OVERLAY_DELAY_MS);
     await signInCheck(session, url, status);
@@ -1182,13 +1240,7 @@ const auditUrl = async (
 
     throw error;
   } finally {
-    off();
-    stopHeaders();
-    frames.stop();
-
-    await cdp
-      .send("Target.closeTarget", { targetId: session.id })
-      .catch(ignore);
+    await tab.release();
   }
 };
 
@@ -1221,11 +1273,24 @@ const auditEach = async (
   browserContextId: string | undefined
 ): Promise<Run[]> => {
   const runs: Run[] = [];
+  const spares: Promise<Tab | null>[] = [];
   let next = 0;
+
+  const warm = (): void => {
+    if (spares.length < urls.length - next) {
+      spares.push(warmTab(cdp, scripts, options, browserContextId));
+    }
+  };
+
+  const tabFor = async (label: string): Promise<Tab> =>
+    (await spares.shift()) ??
+    (await openTab(cdp, label, scripts, options, browserContextId));
 
   const auditOne = async (url: string): Promise<Run> => {
     try {
-      return await auditUrl(cdp, url, scripts, options, browserContextId);
+      const tab = await tabFor(options.label(url));
+
+      return await auditUrl(url, scripts, options, tab, warm);
     } catch (error) {
       return {
         complete: false,
@@ -1253,11 +1318,24 @@ const auditEach = async (
     await work();
   };
 
-  await Promise.all(
-    Array.from({ length: Math.min(TABS, urls.length) }, async () => {
-      await work();
-    })
-  );
+  try {
+    await Promise.all(
+      Array.from(
+        { length: Math.min(options.tabs ?? TABS, urls.length) },
+        async () => {
+          await work();
+        }
+      )
+    );
+  } finally {
+    await Promise.all(
+      spares.splice(0).map(async (spare) => {
+        const tab = await spare;
+
+        await tab?.release();
+      })
+    );
+  }
 
   return runs;
 };
@@ -1288,4 +1366,4 @@ const auditAll = async (
 };
 
 export type { AuditOptions, Phase, Run };
-export { auditAll, isReport, overlayText };
+export { TABS, auditAll, isReport, overlayText };

@@ -1,6 +1,12 @@
 import type { RuleContext } from "../types";
-import { memoSheet, sheetRules, walkStyleRules } from "./css-rules";
-import type { SheetMemo } from "./css-rules";
+import {
+  derived,
+  drain,
+  FLAT_STEP,
+  flatSheetSteps,
+  sheetRules,
+} from "./css-rules";
+import type { FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
 import { attrOf, matchesOf } from "./el";
 
@@ -185,9 +191,9 @@ const SAFE_AREA = /(?:env|constant)\(\s*safe-area-inset/iu;
 
 const IDENT = /^-?(?:[\w-]|\\.)+/u;
 
-const SHEETS: SheetMemo<SheetIndex> = new WeakMap();
-const SAFE_SHEETS: SheetMemo<boolean> = new WeakMap();
-const DECLARES = new Map<RegExp, SheetMemo<boolean>>();
+const SHEETS = new WeakMap<FlatSheet, SheetIndex>();
+const SAFE_SHEETS = new WeakMap<FlatSheet, boolean>();
+const DECLARES = new Map<RegExp, WeakMap<FlatSheet, boolean>>();
 const CONDITIONS = new WeakMap<object, readonly Condition[]>();
 const LAST = new WeakMap<StyleRoot, CssIndex>();
 const VIEWS = new WeakMap<CssIndex, Map<string, CssView>>();
@@ -641,16 +647,17 @@ const kindOf = (name: string): Kind => {
   return kind;
 };
 
-const declaredOf = (style: CSSStyleDeclaration, stated: boolean): Declared => {
+const declaredOf = (
+  style: CSSStyleDeclaration,
+  names: readonly string[],
+  stated: boolean
+): Declared => {
   let props: Map<string, string> | null = null;
   let animates = false;
   let background = false;
   let edges = false;
 
-  const count = style.length;
-
-  for (let index = 0; index < count; index += 1) {
-    const name = style.item(index);
+  for (const name of names) {
     const kind = kindOf(name);
 
     animates ||= kind.animates;
@@ -856,31 +863,38 @@ const keyframesOf = (rule: CSSKeyframesRule): Keyframes => {
   return { props, rotateOnly: rotateOnly && props.size > 0 };
 };
 
-const buildSheet = (rules: CSSRuleList): SheetIndex => {
+const sheetSteps = function* sheetSteps(
+  flat: FlatSheet
+): Generator<undefined, SheetIndex, undefined> {
+  const known = SHEETS.get(flat);
+
+  if (known !== undefined) {
+    return known;
+  }
+
   const entries: CssEntry[] = [];
   const keyframes = new Map<string, Keyframes>();
-  let complete = true;
+  let seen = 0;
 
-  walkStyleRules(rules, {
-    group: (rule) => {
-      if (rule instanceof CSSKeyframesRule) {
-        keyframes.set(rule.name, keyframesOf(rule));
+  for (const rule of flat.keyframes) {
+    keyframes.set(rule.name, keyframesOf(rule));
 
-        return "skip";
-      }
+    yield;
+  }
 
-      return "enter";
-    },
-    style: (selector, style) => {
-      const stated = selector.includes(":");
-      const declared = declaredOf(style, stated);
-      const conditions = conditionsOf(style.parentRule);
-      const mentions = mentionsOf(conditions);
+  for (const { names, selector, style } of flat.items) {
+    const stated = selector.includes(":");
+    const declared = declaredOf(style, names, stated);
+    const conditions = conditionsOf(style.parentRule);
+    const mentions = mentionsOf(conditions);
 
-      if (!stated && empty(declared, mentions)) {
-        return true;
-      }
+    seen += 1;
 
+    if (seen % FLAT_STEP === 0) {
+      yield;
+    }
+
+    if (stated || !empty(declared, mentions)) {
       for (const single of splitList(selector)) {
         const entry = entryOf(single, declared, conditions, mentions);
 
@@ -888,21 +902,23 @@ const buildSheet = (rules: CSSRuleList): SheetIndex => {
           entries.push(entry);
         }
       }
+    }
+  }
 
-      return true;
-    },
-    unreadable: () => {
-      complete = false;
+  const value = { complete: !flat.unreadable, entries, keyframes };
 
-      return true;
-    },
-  });
+  SHEETS.set(flat, value);
 
-  return { complete, entries, keyframes };
+  return value;
 };
 
-const skipKeyframes = (rule: CSSRule): "enter" | "skip" =>
-  rule instanceof CSSKeyframesRule ? "skip" : "enter";
+const partSteps = function* partSteps(
+  sheet: CSSStyleSheet
+): Generator<undefined, SheetIndex | null, undefined> {
+  const flat = yield* flatSheetSteps(sheet);
+
+  return flat === null ? null : yield* sheetSteps(flat);
+};
 
 const indexed = (selector: string): boolean =>
   splitList(selector).some(
@@ -910,10 +926,13 @@ const indexed = (selector: string): boolean =>
       entryOf(single, ANY_DECLARED, NO_CONDITIONS, NO_MENTIONS) !== null
   );
 
-const sheetDeclares = (sheet: CSSStyleSheet, pattern: RegExp): boolean => {
-  const rules = sheetRules(sheet);
+const flatOf = (sheet: CSSStyleSheet): FlatSheet | null =>
+  drain(flatSheetSteps(sheet));
 
-  if (rules === null) {
+const sheetDeclares = (sheet: CSSStyleSheet, pattern: RegExp): boolean => {
+  const flat = flatOf(sheet);
+
+  if (flat === null) {
     return false;
   }
 
@@ -924,49 +943,29 @@ const sheetDeclares = (sheet: CSSStyleSheet, pattern: RegExp): boolean => {
     DECLARES.set(pattern, memo);
   }
 
-  return memoSheet(memo, sheet, rules, () => {
-    let found = false;
-
-    walkStyleRules(rules, {
-      group: skipKeyframes,
-      style: (selector, style) => {
-        found =
-          pattern.test(style.cssText) &&
-          valueMatches(style, pattern) &&
-          indexed(selector);
-
-        return !found;
-      },
-    });
-
-    return found;
-  });
+  return derived(memo, flat, () =>
+    flat.items.some(
+      ({ selector, style }) =>
+        pattern.test(style.cssText) &&
+        valueMatches(style, pattern) &&
+        indexed(selector)
+    )
+  );
 };
 
 const declaresMatching = (index: CssIndex, pattern: RegExp): boolean =>
   index.sheets.some((sheet) => sheetDeclares(sheet, pattern));
 
 const sheetSafeArea = (sheet: CSSStyleSheet): boolean => {
-  const rules = sheetRules(sheet);
+  const flat = flatOf(sheet);
 
-  if (rules === null) {
+  if (flat === null) {
     return false;
   }
 
-  return memoSheet(SAFE_SHEETS, sheet, rules, () => {
-    let found = false;
-
-    walkStyleRules(rules, {
-      group: skipKeyframes,
-      style: (_selector, style) => {
-        found = SAFE_AREA.test(style.cssText);
-
-        return !found;
-      },
-    });
-
-    return found;
-  });
+  return derived(SAFE_SHEETS, flat, () =>
+    flat.items.some(({ style }) => SAFE_AREA.test(style.cssText))
+  );
 };
 
 const sheetsOf = (root: StyleRoot): CSSStyleSheet[] => {
@@ -1005,15 +1004,13 @@ const buildIndex = (root: StyleRoot): CssIndex => {
   const sheets = sheetsOf(root);
   let complete = !linksPending(root);
   const parts = sheets.map((sheet) => {
-    const rules = sheetRules(sheet);
+    const part = drain(partSteps(sheet));
 
-    if (rules === null) {
+    if (part === null) {
       complete = false;
 
       return EMPTY_SHEET;
     }
-
-    const part = memoSheet(SHEETS, sheet, rules, () => buildSheet(rules));
 
     complete &&= part.complete;
 
@@ -1108,6 +1105,18 @@ const cssIndexOf = (el: Element, ctx: RuleContext): CssIndex => {
 
 const documentIndexOf = (el: Element, ctx: RuleContext): CssIndex =>
   cssIndexOf(el.ownerDocument.documentElement, ctx);
+
+const prepareCss = function* prepareCss(
+  ctx: RuleContext
+): Generator<undefined, () => void, undefined> {
+  for (const sheet of sheetsOf(ctx.doc)) {
+    yield* partSteps(sheet);
+  }
+
+  return () => {
+    documentIndexOf(DOC.documentElement(ctx.doc), ctx);
+  };
+};
 
 const push = (
   map: Map<string, CssEntry[]>,
@@ -1350,6 +1359,7 @@ export {
   declaresMatching,
   documentIndexOf,
   matchingIn,
+  prepareCss,
   safeMatches,
   subjectMatches,
   triggeredIn,

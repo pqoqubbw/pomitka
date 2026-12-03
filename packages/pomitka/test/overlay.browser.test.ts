@@ -138,8 +138,26 @@ const readsOf = (
 const sum = (counts: readonly number[]): number =>
   counts.reduce((total, count) => total + count, 0);
 
+const ended = async (el: Element): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    el.addEventListener(
+      "transitionend",
+      () => {
+        resolve();
+      },
+      { once: true }
+    );
+  });
+};
+
+const sheet = new CSSStyleSheet();
+
+document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+
 describe("overlay at scale", () => {
   afterEach(() => {
+    sheet.replaceSync("");
+
     for (const { host, overlay } of live.splice(0)) {
       overlay.destroy();
       host.remove();
@@ -482,6 +500,93 @@ describe("overlay at scale", () => {
     last.scrollIntoView({ block: "center" });
     await frames(6);
 
+    expect(overlay.pick(...centre(last))).toBe(last);
+  });
+
+  it("follows a transform transition by reading only inside its target", async () => {
+    const list = boxes(
+      2000,
+      (i) => `left:8px;top:${i * 40}px;width:30px;height:30px;`
+    );
+    const moving = required(list[3]);
+    const overlay = mountOverlay();
+    const reads = vi.spyOn(Element.prototype, "getBoundingClientRect");
+
+    try {
+      moving.className = "moving";
+      overlay.setShown(list.map(groupOf));
+      await quiet(reads);
+      reads.mockClear();
+
+      const done = ended(moving);
+
+      sheet.replaceSync(
+        ".moving{transition:transform 120ms linear;transform:translateX(200px)}"
+      );
+
+      await done;
+      await quiet(reads);
+
+      const counts = readsOf(reads, list);
+
+      expect(counts[3]).toBeGreaterThan(0);
+      expect(sum(counts) - (counts[3] ?? 0)).toBe(0);
+      expect(overlay.pick(...centre(moving))).toBe(moving);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
+  it("reads no finding rects for a color transition outside them", async () => {
+    const list = boxes(
+      2000,
+      (i) => `left:8px;top:${i * 40}px;width:30px;height:30px;`
+    );
+    const [lamp] = boxes(1, () => "left:80px;top:0;width:30px;height:30px;");
+    const overlay = mountOverlay();
+    const reads = vi.spyOn(Element.prototype, "getBoundingClientRect");
+
+    try {
+      required(lamp).className = "lamp";
+      overlay.setShown(list.map(groupOf));
+      await quiet(reads);
+      reads.mockClear();
+
+      sheet.replaceSync(
+        ".lamp{transition:background-color 80ms linear;background-color:red}"
+      );
+
+      await frames(2);
+      await quiet(reads);
+
+      expect(sum(readsOf(reads, list))).toBe(0);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
+  it("follows a layout transition everywhere", async () => {
+    document.body.innerHTML = `<p id="grow" style="height:10px;margin:0;transition:height 120ms linear"></p>${'<div style="height:30px;width:30px;margin:4px"></div>'.repeat(20)}`;
+
+    const last = required([...document.body.querySelectorAll("div")].at(-1));
+    const grow = required(
+      document.querySelector<HTMLElement>("#grow") ?? undefined
+    );
+    const overlay = mountOverlay();
+
+    overlay.setShown([groupOf(last)]);
+    await frames(6);
+
+    const before = centre(last);
+
+    const done = ended(grow);
+
+    grow.style.height = "130px";
+
+    await done;
+    await frames(6);
+
+    expect(overlay.pick(...before)).toBeNull();
     expect(overlay.pick(...centre(last))).toBe(last);
   });
 });

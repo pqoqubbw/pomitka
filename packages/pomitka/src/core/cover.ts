@@ -1,6 +1,7 @@
-import type { RuleContext } from "../types";
+import type { Mark, RuleContext } from "../types";
 import { DOC } from "./doc";
 import { flatParentOf } from "./el";
+import { epochMemo, inEpoch } from "./epoch";
 import { shadowBands, visibleShadow } from "./fills";
 import { mayHavePseudos } from "./pseudo";
 
@@ -17,7 +18,22 @@ type Painter = {
   plain?: boolean;
 };
 
+type Kin = {
+  above: Map<Element, boolean>;
+  related: (el: Element) => boolean;
+};
+
 type Pinned = { el: Element; box: Box; below: boolean; full: boolean };
+
+type Paint = {
+  el: Element;
+  reach: Element;
+  inline: boolean;
+  whole: boolean;
+  style: CSSStyleDeclaration;
+  island: Island;
+  painters: Painter[];
+};
 
 type Index = {
   bands: Map<Island, Map<number, Painter[]>>;
@@ -25,7 +41,15 @@ type Index = {
   islands: Set<Element>;
   orders: Map<Element, number>;
   origins: Map<Island, { x: number; y: number }>;
+  paints: Paint[];
+  kinds: Map<Element, boolean>;
+  mark: Mark | null;
+  fragile: boolean;
+  vw: number;
+  vh: number;
 };
+
+type Saved = { index: Index; mark: Mark };
 
 const BAND = 256;
 
@@ -49,6 +73,19 @@ const MEDIA: ReadonlySet<string> = new Set([
 const CLEAR = new Set(["rgba(0, 0, 0, 0)", "transparent"]);
 
 const PSEUDOS = ["::before", "::after"] as const;
+
+const CHECK_BATCH = 64;
+
+const SAVED = new WeakMap<object, Saved>();
+
+const savedOf = (ctx: RuleContext): Saved | undefined =>
+  ctx.world ? SAVED.get(ctx.world.era()) : undefined;
+
+const forget = (ctx: RuleContext): void => {
+  if (ctx.world) {
+    SAVED.delete(ctx.world.era());
+  }
+};
 
 const plainOf = (s: CSSStyleDeclaration): boolean =>
   s.position === "static" &&
@@ -96,9 +133,14 @@ const bordered = (s: CSSStyleDeclaration): boolean =>
     s.borderLeftWidth,
   ].some((width) => width !== "0px");
 
+const NON_SPACE = /\S/u;
+
 const ownText = (el: Element): boolean => {
-  for (const node of el.childNodes) {
-    if (node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim()) {
+  for (let node = el.firstChild; node; node = node.nextSibling) {
+    if (
+      node.nodeType === Node.TEXT_NODE &&
+      NON_SPACE.test(node.nodeValue ?? "")
+    ) {
       return true;
     }
   }
@@ -215,10 +257,30 @@ const reachOf = (el: Element, s: CSSStyleDeclaration): Element => {
   return el;
 };
 
-const childrenOf = (el: Element, ctx: RuleContext): Element[] => {
+const pushChildren = (
+  stack: Visit[],
+  el: Element,
+  walk: Walk,
+  index: Index,
+  ctx: RuleContext
+): void => {
   const root = ctx.shadowRootOf(el);
 
-  return root ? [...root.children, ...el.children] : [...el.children];
+  if (root && ctx.world?.watches(root) !== true) {
+    index.fragile = true;
+  }
+
+  for (const parent of root ? [el, root] : [el]) {
+    const { children } = parent;
+
+    for (let at = children.length - 1; at >= 0; at -= 1) {
+      const child = children[at];
+
+      if (child) {
+        stack.push({ el: child, walk });
+      }
+    }
+  }
 };
 
 const addPainter = (index: Index, painter: Painter): void => {
@@ -242,6 +304,8 @@ const addPainter = (index: Index, painter: Painter): void => {
 
 type Walk = { island: Island; pinned: Element | null };
 
+type Visit = { el: Element; walk: Walk };
+
 const addPaint = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -256,24 +320,39 @@ const addPaint = (
     return;
   }
 
-  const rect = reachOf(el, s).getBoundingClientRect();
-  const pieces =
-    s.display === "inline" && s.position === "static"
-      ? [...el.getClientRects()]
-      : [rect];
+  const reach = reachOf(el, s);
+  const rect = reach.getBoundingClientRect();
+  const inline = s.display === "inline" && s.position === "static";
+  const pieces = inline ? [...el.getClientRects()] : [rect];
   const boxes = whole
     ? pieces
     : pieces.flatMap((piece) => shadowBands(s.boxShadow, piece));
+  const painters: Painter[] = [];
 
   for (const box of boxes) {
-    addPainter(index, {
+    const painter = {
       box: placed(box, walk.island, index),
       el,
       island: walk.island,
       order,
       style: s,
-    });
+    };
+
+    painters.push(painter);
+    addPainter(index, painter);
   }
+
+  index.kinds.set(el, whole);
+
+  index.paints.push({
+    el,
+    inline,
+    island: walk.island,
+    painters,
+    reach,
+    style: s,
+    whole,
+  });
 };
 
 const visit = (
@@ -281,15 +360,15 @@ const visit = (
   walk: Walk,
   index: Index,
   ctx: RuleContext
-): void => {
+): Walk | null => {
   if (ctx.isOwn(el) || el.localName.startsWith("pomitka")) {
-    return;
+    return null;
   }
 
   const s = getComputedStyle(el);
 
   if (s.display === "none") {
-    return;
+    return null;
   }
 
   const order = index.orders.size;
@@ -303,6 +382,13 @@ const visit = (
     const r = el.getBoundingClientRect();
 
     index.islands.add(el);
+
+    if (
+      r.width >= ctx.win.innerWidth - SLACK &&
+      r.height >= ctx.win.innerHeight - SLACK
+    ) {
+      index.fragile = true;
+    }
 
     index.pinned.push({
       below: s.zIndex.startsWith("-"),
@@ -321,67 +407,447 @@ const visit = (
     !pinnedHere && scrolls(s) && el !== DOC.documentElement(document);
 
   if (inner) {
-    index.islands.add(el);
-
-    addPainter(index, {
+    const painter = {
       box: placed(el.getBoundingClientRect(), walk.island, index),
       el,
       island: walk.island,
       order,
       style: s,
+    };
+
+    index.islands.add(el);
+    addPainter(index, painter);
+
+    index.paints.push({
+      el,
+      inline: false,
+      island: walk.island,
+      painters: [painter],
+      reach: el,
+      style: s,
+      whole: true,
     });
   }
 
-  const next = inner || pinnedHere ? { island: el, pinned } : walk;
-
-  for (const child of childrenOf(el, ctx)) {
-    visit(child, next, index, ctx);
-  }
+  return inner || pinnedHere ? { island: el, pinned } : walk;
 };
 
-const build = (ctx: RuleContext): Index => {
+const indexSteps = function* indexSteps(
+  ctx: RuleContext
+): Generator<undefined, Index, undefined> {
   const index: Index = {
     bands: new Map(),
+    fragile: ctx.world === undefined,
     islands: new Set(),
+    kinds: new Map(),
+    mark: ctx.world?.mark() ?? null,
     orders: new Map(),
     origins: new Map(),
+    paints: [],
     pinned: [],
+    vh: ctx.win.innerHeight,
+    vw: ctx.win.innerWidth,
   };
+  const stack: Visit[] = [
+    { el: DOC.documentElement(document), walk: { island: null, pinned: null } },
+  ];
 
-  visit(
-    DOC.documentElement(document),
-    { island: null, pinned: null },
-    index,
-    ctx
-  );
+  for (let top = stack.pop(); top; top = stack.pop()) {
+    const next = visit(top.el, top.walk, index, ctx);
+
+    if (next) {
+      pushChildren(stack, top.el, next, index, ctx);
+    }
+
+    yield;
+  }
 
   return index;
 };
 
-const holds = (outer: Element, inner: Element): boolean => {
-  for (let node: Element | null = inner; node; node = flatParentOf(node)) {
-    if (node === outer) {
-      return true;
+type Built = { index: Index | null; defer: boolean };
+
+const UNBUILT = new Error("pomitka: cover index not built");
+
+const boxOfPass = (ctx: RuleContext): Built =>
+  ctx.pass("cover:index", (): Built => ({ defer: false, index: null }));
+
+const originsHold = (index: Index): boolean => {
+  for (const [island, origin] of index.origins) {
+    const now = islandOrigin(island);
+
+    if (now.x !== origin.x || now.y !== origin.y) {
+      return false;
     }
   }
 
-  return false;
+  return true;
 };
 
-const chainOf = (el: Element, index: Index): Element[] => {
+const sameMark = (a: Mark | null, b: Mark | null): boolean =>
+  a !== null && b !== null && a.stamp === b.stamp && a.text === b.text;
+
+const save = (ctx: RuleContext, index: Index): void => {
+  const { world } = ctx;
+  const mark = world?.mark() ?? null;
+
+  if (
+    world &&
+    mark !== null &&
+    !index.fragile &&
+    sameMark(index.mark, mark) &&
+    originsHold(index)
+  ) {
+    SAVED.set(world.era(), { index, mark });
+  } else {
+    forget(ctx);
+  }
+};
+
+const paintKept = (el: Element, index: Index, ctx: RuleContext): boolean => {
+  if (!el.isConnected || !index.orders.has(el)) {
+    return true;
+  }
+
+  const s = getComputedStyle(el);
+
+  if (s.display === "contents" || index.pinned.some((pin) => pin.el === el)) {
+    return false;
+  }
+
+  const whole = paints(el, s, ctx);
+  const kind = whole || visibleShadow(s.boxShadow) ? whole : undefined;
+
+  return index.kinds.get(el) === kind;
+};
+
+const fits = (box: Box, r: DOMRectReadOnly, x: number, y: number): boolean =>
+  box.left === r.left + x &&
+  box.top === r.top + y &&
+  box.right === r.right + x &&
+  box.bottom === r.bottom + y;
+
+const paintHolds = (
+  paint: Paint,
+  origins: Map<Island, { x: number; y: number }>
+): boolean => {
+  let o = origins.get(paint.island);
+
+  if (o === undefined) {
+    o = islandOrigin(paint.island);
+    origins.set(paint.island, o);
+  }
+
+  const { painters } = paint;
+  const pieces = paint.inline
+    ? paint.el.getClientRects()
+    : [paint.reach.getBoundingClientRect()];
+  const boxes = paint.whole
+    ? pieces
+    : [...pieces].flatMap((piece) => shadowBands(paint.style.boxShadow, piece));
+
+  if (boxes.length !== painters.length) {
+    return false;
+  }
+
+  for (let at = 0; at < boxes.length; at += 1) {
+    const box = boxes[at];
+    const painter = painters[at];
+
+    if (!box || !painter || !fits(painter.box, box, o.x, o.y)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const animating = (): boolean =>
+  DOC.getAnimations(document).some(
+    (animation) => animation.playState === "running"
+  );
+
+const pinsHold = (index: Index): boolean =>
+  index.pinned.every((pin) => {
+    const r = pin.el.getBoundingClientRect();
+
+    return (
+      r.width === pin.box.right - pin.box.left &&
+      r.height === pin.box.bottom - pin.box.top
+    );
+  });
+
+const stylesHold = (
+  ctx: RuleContext,
+  index: Index,
+  touched: readonly (Element | null)[] | null
+): touched is readonly (Element | null)[] =>
+  touched !== null &&
+  index.vw === ctx.win.innerWidth &&
+  index.vh === ctx.win.innerHeight &&
+  !animating() &&
+  [...new Set(touched)].every((el) => !el || paintKept(el, index, ctx));
+
+const holdSteps = function* holdSteps(
+  ctx: RuleContext,
+  saved: Saved
+): Generator<undefined, boolean, undefined> {
+  const { index } = saved;
+  const touched = ctx.world?.touched(saved.mark) ?? null;
+  const mark = ctx.world?.mark() ?? null;
+
+  if (!stylesHold(ctx, index, touched)) {
+    return false;
+  }
+
+  let origins = new Map<Island, { x: number; y: number }>();
+  let checked = 0;
+
+  for (const paint of touched.length === 0 ? [] : index.paints) {
+    if (!paintHolds(paint, origins)) {
+      return false;
+    }
+
+    checked += 1;
+
+    if (checked === CHECK_BATCH) {
+      checked = 0;
+      yield;
+      origins = new Map();
+    }
+  }
+
+  if (!pinsHold(index) || !sameMark(mark, ctx.world?.mark() ?? null)) {
+    return false;
+  }
+
+  saved.mark = mark ?? saved.mark;
+
+  return true;
+};
+
+const finish = <T>(steps: Generator<undefined, T, undefined>): T => {
+  let step = steps.next();
+
+  while (step.done !== true) {
+    step = steps.next();
+  }
+
+  return step.value;
+};
+
+const kept = (ctx: RuleContext): Index | null => {
+  const saved = savedOf(ctx);
+
+  if (saved && finish(holdSteps(ctx, saved))) {
+    return saved.index;
+  }
+
+  forget(ctx);
+
+  return null;
+};
+
+const indexOf = (ctx: RuleContext): Index => {
+  const box = boxOfPass(ctx);
+
+  if (box.index === null) {
+    if (box.defer) {
+      throw UNBUILT;
+    }
+
+    box.index = kept(ctx);
+
+    if (box.index === null) {
+      const index = finish(indexSteps(ctx));
+
+      box.index = index;
+      save(ctx, index);
+    }
+  }
+
+  return box.index;
+};
+
+const keptSliced = function* keptSliced(
+  ctx: RuleContext
+): Generator<undefined, Index | null, undefined> {
+  const saved = savedOf(ctx);
+
+  if (!saved) {
+    return null;
+  }
+
+  if (yield* holdSteps(ctx, saved)) {
+    return saved.index;
+  }
+
+  forget(ctx);
+
+  return null;
+};
+
+const coverNow = (ctx: RuleContext): object | null => {
+  const { index } = boxOfPass(ctx);
+
+  return index !== null && savedOf(ctx)?.index === index ? index : null;
+};
+
+const coverHolds = function* coverHolds(
+  ctx: RuleContext
+): Generator<undefined, object | null, undefined> {
+  const box = boxOfPass(ctx);
+  const saved = savedOf(ctx);
+
+  if (!saved) {
+    return null;
+  }
+
+  if (box.index !== null) {
+    return box.index === saved.index &&
+      sameMark(saved.mark, ctx.world?.mark() ?? null)
+      ? box.index
+      : null;
+  }
+
+  const mark = {};
+
+  epochMemo("cover:hold", () => mark);
+
+  const known = yield* keptSliced(ctx);
+
+  if (known === null || epochMemo("cover:hold", () => null) !== mark) {
+    return null;
+  }
+
+  box.index ??= known;
+
+  return box.index === known ? known : null;
+};
+
+const buildSliced = function* buildSliced(
+  ctx: RuleContext,
+  box: Built
+): Generator<undefined, void, undefined> {
+  const mark = {};
+
+  epochMemo("cover:build", () => mark);
+
+  const known = yield* keptSliced(ctx);
+  const index = known ?? (yield* indexSteps(ctx));
+
+  if (
+    box.index === null &&
+    epochMemo("cover:build", () => null) === mark &&
+    originsHold(index)
+  ) {
+    box.index = index;
+
+    if (known === null) {
+      save(ctx, index);
+    }
+  }
+};
+
+const withCover = function* withCover<T>(
+  ctx: RuleContext,
+  run: () => T
+): Generator<undefined, T, undefined> {
+  const box = boxOfPass(ctx);
+
+  if (box.index !== null || !inEpoch()) {
+    return run();
+  }
+
+  box.defer = true;
+
+  try {
+    return run();
+  } catch (error) {
+    if (error !== UNBUILT) {
+      throw error;
+    }
+  } finally {
+    box.defer = false;
+  }
+
+  yield* buildSliced(ctx, box);
+
+  return run();
+};
+
+const prepareCover = function* prepareCover(
+  ctx: RuleContext
+): Generator<undefined, () => void, undefined> {
+  const box = boxOfPass(ctx);
+  const known = box.index ?? (yield* keptSliced(ctx));
+  const index = known ?? (yield* indexSteps(ctx));
+
+  return () => {
+    if (box.index === null) {
+      box.index = index;
+
+      if (known === null) {
+        save(ctx, index);
+      }
+    }
+  };
+};
+
+const kinOf = (owners: readonly Element[]): Kin => {
+  const above = new Map<Element, boolean>();
+  const own = new Set(owners);
+
+  for (const owner of owners) {
+    const line: Element[] = [];
+    let top = -1;
+
+    for (let node: Element | null = owner; node; node = flatParentOf(node)) {
+      if (own.has(node)) {
+        top = line.length;
+      }
+
+      line.push(node);
+    }
+
+    for (const [at, node] of line.entries()) {
+      if (at <= top) {
+        above.set(node, true);
+      } else if (!above.has(node)) {
+        above.set(node, false);
+      }
+    }
+  }
+
+  const related = (el: Element): boolean => {
+    for (let node: Element | null = el; node; node = flatParentOf(node)) {
+      const under = above.get(node);
+
+      if (under !== undefined) {
+        return node === el || under;
+      }
+    }
+
+    return false;
+  };
+
+  return { above, related };
+};
+
+const chainOf = (el: Element, kin: Kin, index: Index): Element[] => {
   const chain: Element[] = [];
 
-  for (let p = flatParentOf(el); p; p = flatParentOf(p)) {
-    if (index.islands.has(p)) {
-      chain.unshift(p);
+  for (const node of kin.above.keys()) {
+    if (node !== el && index.islands.has(node)) {
+      chain.unshift(node);
     }
   }
 
   return chain;
 };
 
-const pinnedRootOf = (el: Element, index: Index): Element | null =>
-  index.pinned.find((pin) => holds(pin.el, el))?.el ?? null;
+const pinnedRootOf = (kin: Kin, index: Index): Element | null =>
+  index.pinned.find((pin) => kin.above.has(pin.el))?.el ?? null;
 
 const contains = (outer: Box, inner: Box): boolean =>
   outer.left <= inner.left + SLACK &&
@@ -443,25 +909,42 @@ const opaqueWithin = (
   return false;
 };
 
-const related = (a: Element, b: Element): boolean => holds(a, b) || holds(b, a);
+const inOrder = (el: Element, memo: Map<Element, boolean>): boolean => {
+  const line: Element[] = [];
+  let result = true;
 
-const inOrder = (el: Element): boolean => {
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    const known = memo.get(node);
+
+    if (known !== undefined) {
+      result = known;
+
+      break;
+    }
+
+    line.push(node);
+
     const s = getComputedStyle(node);
 
     if (
       s.order !== "0" ||
       (s.position !== "static" && s.zIndex.startsWith("-"))
     ) {
-      return false;
+      result = false;
+
+      break;
     }
   }
 
-  return true;
+  for (const node of line) {
+    memo.set(node, result);
+  }
+
+  return result;
 };
 
 type Query = {
-  owners: readonly Element[];
+  kin: Kin;
   skip: Element | null;
   after: number;
 };
@@ -490,7 +973,7 @@ const hitsIsland = (
         painter.el !== query.skip &&
         meets(painter.box, region) &&
         !below(painter, query) &&
-        !query.owners.some((owner) => related(painter.el, owner))
+        !query.kin.related(painter.el)
       ) {
         return true;
       }
@@ -565,12 +1048,13 @@ const underneath = (index: Index, pin: Element, el: Element): boolean => {
 const pinnedCover = (
   index: Index,
   el: Element,
+  kin: Kin,
   root: Element | null
 ): boolean =>
   index.pinned.some(
     (pin) =>
       pin.el !== root &&
-      !related(pin.el, el) &&
+      !kin.related(pin.el) &&
       (pin.below || (pin.full && !underneath(index, pin.el, el)))
   );
 
@@ -601,13 +1085,10 @@ const outOfReach = (el: Element, text: DOMRect): boolean => {
 };
 
 const pinnedAt = (el: Element, ctx: RuleContext): boolean =>
-  pinnedRootOf(
-    el,
-    ctx.pass("cover:index", () => build(ctx))
-  ) !== null;
+  pinnedRootOf(kinOf([el]), indexOf(ctx)) !== null;
 
 const pinnedRoots = (ctx: RuleContext): Element[] =>
-  ctx.pass("cover:index", () => build(ctx)).pinned.map((pin) => pin.el);
+  indexOf(ctx).pinned.map((pin) => pin.el);
 
 const overlapped = (
   el: Element,
@@ -616,24 +1097,26 @@ const overlapped = (
   allowed: readonly Element[],
   onTop: boolean
 ): boolean => {
-  const owners = [el, ...allowed];
-  const index = ctx.pass("cover:index", () => build(ctx));
-  const root = pinnedRootOf(el, index);
+  const self = kinOf([el]);
+  const kin = allowed.length === 0 ? self : kinOf([el, ...allowed]);
+  const index = indexOf(ctx);
+  const root = pinnedRootOf(self, index);
 
-  if (pinnedCover(index, el, root)) {
+  if (pinnedCover(index, el, self, root)) {
     return true;
   }
 
-  const chain = chainOf(el, index);
+  const chain = chainOf(el, self, index);
   const deepest = chain.at(-1) ?? null;
+  const memo = ctx.pass("cover:order", () => new Map<Element, boolean>());
   const orderOf = (node: Element): number =>
-    onTop && inOrder(node) ? (index.orders.get(node) ?? -1) : -1;
+    onTop && inOrder(node, memo) ? (index.orders.get(node) ?? -1) : -1;
   const after = orderOf(el);
 
   if (
     hitsIsland(index, deepest, inIsland(rect, deepest), {
       after,
-      owners,
+      kin,
       skip: null,
     })
   ) {
@@ -656,7 +1139,7 @@ const overlapped = (
         inIsland(scroller.getBoundingClientRect(), outer),
         {
           after: orderOf(scroller),
-          owners,
+          kin,
           skip: scroller,
         }
       )
@@ -683,10 +1166,14 @@ const mightBeHidden = (
 ): boolean => overlapped(el, rect, ctx, allowed, true);
 
 export {
+  coverHolds,
+  coverNow,
   mightBeCovered,
   mightBeHidden,
   outOfReach,
   pinnedAt,
   pinnedRoots,
+  prepareCover,
   projectInto,
+  withCover,
 };

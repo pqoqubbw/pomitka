@@ -1,8 +1,7 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
-import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { chromium } from "playwright";
@@ -10,6 +9,7 @@ import type { Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { acceptOf, parseFrames, textFrame } from "../src/cli/live/frames";
+import { scratch } from "./scratch";
 
 type Result = { code: number | null; stdout: string; stderr: string };
 
@@ -20,8 +20,8 @@ const IIFE = readFileSync(
 );
 const TIMEOUT_MS = 120_000;
 const PORT = 7700 + Math.floor(Math.random() * 200);
-const DIR = mkdtempSync(path.join(tmpdir(), "pl-"));
-const CWD = mkdtempSync(path.join(tmpdir(), "pomitka-live-"));
+const DIR = scratch("pl-");
+const CWD = scratch("pomitka-live-");
 
 const ENV = {
   ...Object.fromEntries(

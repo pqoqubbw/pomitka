@@ -2,6 +2,12 @@ import { fileURLToPath } from "node:url";
 
 import { defineConfig } from "tsdown";
 
+import {
+  KEEP_CONSTANTS,
+  PRECOMPRESS,
+  RULE_ORDER,
+} from "../../packages/pomitka/tsdown.config.ts";
+
 const CORE = fileURLToPath(
   new URL("../../packages/pomitka/src/embed.ts", import.meta.url)
 );
@@ -13,9 +19,11 @@ const config = defineConfig([
     deps: { alwaysBundle: [/^pomitka/u] },
     entry: { content: "src/content.ts" },
     format: "iife",
+    inputOptions: KEEP_CONSTANTS,
     minify: true,
-    outputOptions: { entryFileNames: "[name].js" },
+    outputOptions: { comments: false, entryFileNames: "[name].js" },
     platform: "browser",
+    plugins: [RULE_ORDER, PRECOMPRESS],
   },
   {
     clean: false,

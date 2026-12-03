@@ -36,6 +36,9 @@ const readElement = (node: Node, name: string): Element | null => {
 const firstChildOf = (node: ParentNode): Element | null =>
   readElement(node, "firstElementChild");
 
+const slotOf = (node: Node): Element | null =>
+  readElement(node, "assignedSlot");
+
 const nextSiblingOf = (node: Node): Element | null =>
   readElement(node, "nextElementSibling");
 
@@ -298,5 +301,6 @@ export {
   nextSiblingOf,
   parentOf,
   previousSiblingOf,
+  slotOf,
   upOf,
 };

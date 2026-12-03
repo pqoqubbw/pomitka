@@ -8,14 +8,32 @@ import {
 import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, isAriaHidden, styleOf } from "../core/dom";
-import { closestOf, matchesOf, parentOf, isTextNode } from "../core/el";
+import { matchesOf, parentOf, isTextNode } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
-import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
+import type {
+  CardCopy,
+  Evidence,
+  Finding,
+  Fix,
+  Issue,
+  Rule,
+  RuleContext,
+} from "../types";
 
 const RULE_ID = "link-in-text";
 
 const LINK = "a[href]";
+
+const BACKDROPS = "link-in-text:backdrops";
+
+const SKIPPED = "link-in-text:skipped";
+
+const DECORATED = "link-in-text:decorated";
+
+const PLAIN = "link-in-text:plain";
+
+const RECTS = "link-in-text:rects";
 
 const SKIPPED_PLACES =
   'nav, menu, [role="navigation"], [role="menu"], [role="menubar"], [role="toolbar"], [role="tablist"], [aria-label*="breadcrumb" i], [class*="breadcrumb" i]';
@@ -82,26 +100,75 @@ const differs = (value: string, backdrop: Rgba | null): boolean => {
   );
 };
 
-const backdropOf = (el: Element): Rgba | null => {
-  for (let node: Element | null = el; node; node = parentOf(node)) {
-    const style = getComputedStyle(node);
-    const color = parseColor(style.backgroundColor)?.rgba;
+const upward = <T>(
+  memo: Map<Element, T>,
+  from: Element | null,
+  decide: (node: Element) => T | undefined,
+  end: T
+): T => {
+  const line: Element[] = [];
+  let result = end;
 
-    if (style.backgroundImage !== "none" || color === undefined) {
-      return null;
+  for (let node = from; node; node = parentOf(node)) {
+    const known = memo.get(node);
+
+    if (known !== undefined) {
+      result = known;
+
+      break;
     }
 
-    if (color.a === 1) {
-      return color;
-    }
+    line.push(node);
 
-    if (color.a > 0) {
-      return null;
+    const decided = decide(node);
+
+    if (decided !== undefined) {
+      result = decided;
+
+      break;
     }
   }
 
-  return null;
+  for (const node of line) {
+    memo.set(node, result);
+  }
+
+  return result;
 };
+
+const backdropHere = (node: Element): Rgba | null | undefined => {
+  const style = getComputedStyle(node);
+  const color = parseColor(style.backgroundColor)?.rgba;
+
+  if (style.backgroundImage !== "none" || color === undefined) {
+    return null;
+  }
+
+  if (color.a === 1) {
+    return color;
+  }
+
+  return color.a > 0 ? null : undefined;
+};
+
+const backdropOf = (el: Element, ctx: RuleContext): Rgba | null =>
+  upward(
+    ctx.pass(BACKDROPS, () => new Map<Element, Rgba | null>()),
+    el,
+    backdropHere,
+    null
+  );
+
+const skippedPlace = (node: Element): true | undefined =>
+  matchesOf(node, SKIPPED_PLACES) ? true : undefined;
+
+const inSkippedPlace = (el: Element, ctx: RuleContext): boolean =>
+  upward(
+    ctx.pass(SKIPPED, () => new Map<Element, boolean>()),
+    el,
+    skippedPlace,
+    false
+  );
 
 const hasPseudo = (el: Element, pseudo: string): boolean => {
   const style = getComputedStyle(el, pseudo);
@@ -179,15 +246,16 @@ const linkColor = (
   return opaque(color);
 };
 
-const decoratedAbove = (el: Element): boolean => {
-  for (let parent = parentOf(el); parent !== null; parent = parentOf(parent)) {
-    if (decorated(getComputedStyle(parent))) {
-      return true;
-    }
-  }
+const decoratedHere = (node: Element): true | undefined =>
+  decorated(getComputedStyle(node)) ? true : undefined;
 
-  return false;
-};
+const decoratedAbove = (el: Element, ctx: RuleContext): boolean =>
+  upward(
+    ctx.pass(DECORATED, () => new Map<Element, boolean>()),
+    parentOf(el),
+    decoratedHere,
+    false
+  );
 
 const overlaps = (rect: DOMRect, rects: readonly DOMRect[]): boolean =>
   rects.some(
@@ -195,15 +263,27 @@ const overlaps = (rect: DOMRect, rects: readonly DOMRect[]): boolean =>
       rect.top < line.bottom - LINE_SLACK && rect.bottom > line.top + LINE_SLACK
   );
 
-const sameLine = (node: Text, lines: readonly DOMRect[]): boolean => {
-  const range = DOC.createRange(node.ownerDocument);
+const rectsOf = (node: Text, ctx: RuleContext): DOMRect[] => {
+  const memo = ctx.slice(RECTS, () => new Map<Text, DOMRect[]>());
+  let rects = memo.get(node);
 
-  range.selectNodeContents(node);
+  if (rects === undefined) {
+    const range = DOC.createRange(node.ownerDocument);
 
-  return [...range.getClientRects()].some(
-    (rect) => rect.width > 0 && overlaps(rect, lines)
-  );
+    range.selectNodeContents(node);
+    rects = [...range.getClientRects()];
+    memo.set(node, rects);
+  }
+
+  return rects;
 };
+
+const sameLine = (
+  node: Text,
+  lines: readonly DOMRect[],
+  ctx: RuleContext
+): boolean =>
+  rectsOf(node, ctx).some((rect) => rect.width > 0 && overlaps(rect, lines));
 
 const isText = (node: Node | null): node is Text =>
   node !== null && isTextNode(node);
@@ -262,10 +342,35 @@ const plainTextIn = (
   return style.color === text.color && !fontDiffers(style, text);
 };
 
+const plainWordIn = (
+  node: Text,
+  block: Element,
+  text: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean => {
+  const blocks = ctx.pass(PLAIN, () => new Map<Element, Map<Text, boolean>>());
+  let memo = blocks.get(block);
+
+  if (memo === undefined) {
+    memo = new Map();
+    blocks.set(block, memo);
+  }
+
+  let plain = memo.get(node);
+
+  if (plain === undefined) {
+    plain = WORD.test(node.data) && plainTextIn(node, block, text);
+    memo.set(node, plain);
+  }
+
+  return plain;
+};
+
 const besideText = (
   el: Element,
   block: Element,
-  text: CSSStyleDeclaration
+  text: CSSStyleDeclaration,
+  ctx: RuleContext
 ): boolean => {
   if (labelOnly(el)) {
     return false;
@@ -287,9 +392,8 @@ const besideText = (
     if (
       isText(node) &&
       !el.contains(node) &&
-      WORD.test(node.data) &&
-      plainTextIn(node, block, text) &&
-      sameLine(node, lines)
+      plainWordIn(node, block, text, ctx) &&
+      sameLine(node, lines, ctx)
     ) {
       return true;
     }
@@ -298,7 +402,7 @@ const besideText = (
   return false;
 };
 
-const scan = (el: Element): Finding | null => {
+const scan = (el: Element, ctx: RuleContext): Finding | null => {
   if (!matchesOf(el, LINK) || !LETTER.test(el.textContent ?? "")) {
     return null;
   }
@@ -308,7 +412,7 @@ const scan = (el: Element): Finding | null => {
   if (
     !LINK_DISPLAYS.has(style.display) ||
     decorated(style) ||
-    closestOf(el, SKIPPED_PLACES) !== null
+    inSkippedPlace(el, ctx)
   ) {
     return null;
   }
@@ -321,13 +425,25 @@ const scan = (el: Element): Finding | null => {
 
   const { block, wrappers } = container;
   const text = getComputedStyle(block);
-  const backdrop = backdropOf(block);
+  const candidate = opaque(style.color);
+  const around = opaque(text.color);
+
+  if (
+    candidate === null ||
+    around === null ||
+    contrastRatio(candidate, around) >= MIN_CONTRAST ||
+    deltaE2000(candidate, around) < MIN_DELTA_E
+  ) {
+    return null;
+  }
+
+  const backdrop = backdropOf(block, ctx);
 
   if (
     text.display.includes("flex") ||
     text.display.includes("grid") ||
     !paintedPlainly(text) ||
-    decoratedAbove(el) ||
+    decoratedAbove(el, ctx) ||
     wrappers.some((wrapper) => {
       const wrapperStyle = getComputedStyle(wrapper);
 
@@ -336,23 +452,18 @@ const scan = (el: Element): Finding | null => {
         !paintedPlainly(wrapperStyle)
       );
     }) ||
-    !besideText(el, block, text)
+    !besideText(el, block, text, ctx)
   ) {
     return null;
   }
 
   const link = linkColor(el, text, backdrop);
-  const around = opaque(text.color);
 
-  if (link === null || around === null) {
+  if (link === null) {
     return null;
   }
 
   const ratio = contrastRatio(link, around);
-
-  if (ratio >= MIN_CONTRAST || deltaE2000(link, around) < MIN_DELTA_E) {
-    return null;
-  }
 
   return {
     data: { link: toHex(link), ratio: ratioText(ratio), text: toHex(around) },
@@ -361,8 +472,8 @@ const scan = (el: Element): Finding | null => {
   };
 };
 
-const check = (el: Element): Finding | null => {
-  const found = scan(el);
+const check = (el: Element, ctx: RuleContext): Finding | null => {
+  const found = scan(el, ctx);
 
   return found === null || isAriaHidden(el) ? null : found;
 };

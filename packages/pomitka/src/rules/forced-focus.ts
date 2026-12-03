@@ -2,6 +2,7 @@ import {
   conditionsHold,
   cssIndexOf,
   matchingIn,
+  prepareCss,
   viewOf,
 } from "../core/css-index";
 import type { CssEntry, CssView } from "../core/css-index";
@@ -175,6 +176,7 @@ const forcedFocus: Rule = {
     title: "focus vanishes in high contrast",
     wcag: "",
   },
+  prepare: prepareCss,
   scope: "element",
   value,
 };

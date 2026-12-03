@@ -1,6 +1,6 @@
 import { WHITE, parseColor, toHex } from "../core/color";
 import type { Rgba } from "../core/color";
-import { cssIndexOf, matchingIn, viewOf } from "../core/css-index";
+import { cssIndexOf, matchingIn, prepareCss, viewOf } from "../core/css-index";
 import { styleOf } from "../core/dom";
 import { attrOf, closestOf, parentOf } from "../core/el";
 import { replaced } from "../core/sheet";
@@ -249,6 +249,7 @@ const forcedIcon: Rule = {
     title: "icon disappears in high contrast",
     wcag: "",
   },
+  prepare: prepareCss,
   scope: "element",
   value,
 };

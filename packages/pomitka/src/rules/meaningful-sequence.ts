@@ -1,10 +1,7 @@
-import {
-  isGrouping,
-  memoSheet,
-  nestedSelector,
-  sheetRules,
-} from "../core/css-rules";
-import type { SheetMemo } from "../core/css-rules";
+import { inTreeOrder } from "../core/accname";
+import { prepareCss } from "../core/css-index";
+import { derived, flatSheet } from "../core/css-rules";
+import type { FlatSheet } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
@@ -29,7 +26,7 @@ type Item = { el: Element; rect: DOMRect; letters: number };
 
 const RULE_ID = "meaningful-sequence";
 
-const CACHE: SheetMemo<string[]> = new WeakMap();
+const CACHE = new WeakMap<FlatSheet, string[]>();
 
 const PLACEMENT = [
   "grid-row-start",
@@ -37,6 +34,14 @@ const PLACEMENT = [
   "grid-column-start",
   "grid-column-end",
 ];
+
+const REORDERING = new Set([
+  "order",
+  "flex-direction",
+  "grid-auto-flow",
+  "grid-template-areas",
+  ...PLACEMENT,
+]);
 
 const LINE = /^-?\d+$|^-?\d+\s+[a-z][\w-]*$|^[a-z][\w-]*(?:\s+-?\d+)?$/iu;
 
@@ -61,6 +66,8 @@ const MIN_LETTERS = 12;
 const TOLERANCE = 2;
 
 const MAX_ITEMS = 200;
+
+const WEIGHT = 4;
 
 const isLine = (value: string): boolean => {
   const text = value.trim();
@@ -87,72 +94,68 @@ const reorders = (style: CSSStyleDeclaration): boolean => {
   );
 };
 
-const walk = (
-  rules: CSSRuleList,
-  parent: string | null,
-  found: string[]
-): void => {
-  for (const rule of rules) {
-    if (rule instanceof CSSImportRule) {
-      const inner = rule.styleSheet ? sheetRules(rule.styleSheet) : null;
-
-      if (inner !== null) {
-        walk(inner, parent, found);
-      }
-    } else if (rule instanceof CSSStyleRule) {
-      const selector = nestedSelector(rule.selectorText, parent);
-
-      if (reorders(rule.style) && !selector.includes("::")) {
-        found.push(selector);
-      }
-
-      walk(rule.cssRules, selector, found);
-    } else if (isGrouping(rule)) {
-      walk(rule.cssRules, parent, found);
-    }
-  }
-};
+const mayReorder = (names: readonly string[]): boolean =>
+  names.some((name) => REORDERING.has(name));
 
 const selectorsIn = (sheet: CSSStyleSheet): string[] => {
-  const rules = sheet.disabled ? null : sheetRules(sheet);
+  const flat = sheet.disabled ? null : flatSheet(sheet);
 
-  if (rules === null) {
+  if (flat === null) {
     return [];
   }
 
-  return memoSheet(CACHE, sheet, rules, () => {
+  return derived(CACHE, flat, () => {
     const selectors: string[] = [];
 
-    walk(rules, null, selectors);
+    for (const { names, nested, selector, style } of flat.items) {
+      if (
+        !nested &&
+        mayReorder(names) &&
+        reorders(style) &&
+        !selector.includes("::")
+      ) {
+        selectors.push(selector);
+      }
+    }
 
     return selectors;
   });
 };
 
-const select = (root: Element, selectors: readonly string[]): Element[] => {
-  if (selectors.length === 0) {
-    return [];
+const merged = (lists: Element[][], valid: boolean): Element[] => {
+  if (!valid || lists.length < 2) {
+    return lists.flat();
   }
 
-  try {
-    return [...root.querySelectorAll(selectors.join(","))];
-  } catch {
-    return selectors.flatMap((selector) => {
-      try {
-        return [...root.querySelectorAll(selector)];
-      } catch {
-        return [];
-      }
-    });
-  }
+  return [...new Set(lists.flat())].toSorted(inTreeOrder);
 };
 
-const candidates = (root: Element, ctx: RuleContext): Set<Element> => {
+const candidates = function* candidates(
+  root: Element,
+  ctx: RuleContext
+): Generator<number | undefined, Set<Element>, undefined> {
   const selectors = [
     ...DOC.styleSheets(ctx.doc),
     ...DOC.adoptedStyleSheets(ctx.doc),
   ].flatMap((sheet) => selectorsIn(sheet));
-  const found = select(root, selectors);
+  const lists: Element[][] = [];
+  let valid = true;
+
+  for (const selector of selectors) {
+    try {
+      const list = [...root.querySelectorAll(selector)];
+
+      if (list.length > 0) {
+        lists.push(list);
+      }
+    } catch {
+      valid = false;
+    }
+
+    yield;
+  }
+
+  const found = merged(lists, valid);
 
   for (const el of root.querySelectorAll(INLINE)) {
     if (el instanceof HTMLElement && reorders(el.style)) {
@@ -261,10 +264,15 @@ const inversion = (container: Element): [Item, Item] | null => {
   return null;
 };
 
-const check = (root: Element, ctx: RuleContext): Finding[] => {
+const steps = function* steps(
+  root: Element,
+  ctx: RuleContext
+): Generator<number | undefined, Finding[], undefined> {
   const findings: Finding[] = [];
 
-  for (const container of candidates(root, ctx)) {
+  for (const container of yield* candidates(root, ctx)) {
+    yield WEIGHT;
+
     if (
       !ctx.isOwn(container) &&
       !isAriaHidden(container) &&
@@ -317,7 +325,6 @@ const evidence = (issue: Issue): Evidence => ({
 
 const meaningfulSequence: Rule = {
   card,
-  check,
   evidence,
   fix,
   headline,
@@ -333,7 +340,9 @@ const meaningfulSequence: Rule = {
     title: "CSS shows content in a different order than the source",
     wcag: "1.3.2",
   },
+  prepare: prepareCss,
   scope: "page",
+  steps,
   value,
 };
 

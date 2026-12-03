@@ -3,6 +3,7 @@ import {
   cssIndexOf,
   documentIndexOf,
   matchingIn,
+  prepareCss,
   viewOf,
 } from "../core/css-index";
 import type { CssEntry, CssIndex, Keyframes } from "../core/css-index";
@@ -361,6 +362,7 @@ const motionReduced: Rule = {
     title: "motion ignores reduced motion",
     wcag: "",
   },
+  prepare: prepareCss,
   scope: "element",
   value,
 };

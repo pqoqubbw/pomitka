@@ -1,0 +1,204 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { mightBeCovered } from "../src/core/cover";
+import type { RuleContext } from "../src/types";
+import { createWorld } from "../src/watch/world";
+
+const OBSERVED = {
+  attributeOldValue: true,
+  attributes: true,
+  characterData: true,
+  characterDataOldValue: true,
+  childList: true,
+  subtree: true,
+} as const;
+
+const FIXTURE = `
+  <div style="width: 200px; font: 16px/20px sans-serif">
+    <p id="grow" style="margin: 0">short</p>
+    <div style="height: 40px; background: black"></div>
+  </div>
+  <span id="victim" style="position: absolute; left: 0; top: 300px">victim</span>
+`;
+
+const setup = () => {
+  const world = createWorld(() => true);
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      world.note(record);
+    }
+  });
+  const memo = new Map<string, unknown>();
+
+  const store = <T>(key: string, create: () => T): T => {
+    if (!memo.has(key)) {
+      memo.set(key, create());
+    }
+
+    return memo.get(key) as T;
+  };
+
+  const ctx: RuleContext = {
+    byId: (_el, id) => document.querySelector(`#${id}`),
+    doc: document,
+    hosts: false,
+    isOwn: () => false,
+    pass: store,
+    passthrough: new Set(),
+    shadowRootOf: (el) => el.shadowRoot,
+    slice: store,
+    target: "aa",
+    win: window,
+    world,
+  };
+
+  const pass = (): void => {
+    for (const record of observer.takeRecords()) {
+      world.note(record);
+    }
+
+    memo.clear();
+  };
+
+  observer.observe(document, OBSERVED);
+
+  return { observer, pass, world, ctx };
+};
+
+const covered = (ctx: RuleContext, selector: string): boolean => {
+  const el = document.querySelector(selector);
+
+  if (!el) {
+    throw new Error(`missing ${selector}`);
+  }
+
+  return mightBeCovered(el, el.getBoundingClientRect(), ctx);
+};
+
+describe("cover index kept across passes", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("notices a text change that moves an element under a cover", () => {
+    document.body.innerHTML = FIXTURE;
+
+    const { ctx, observer, pass } = setup();
+
+    expect(covered(ctx, "#victim")).toBeFalsy();
+
+    pass();
+    expect(covered(ctx, "#victim")).toBeFalsy();
+
+    const grow = document.querySelector("#grow");
+
+    if (grow) {
+      grow.textContent = "many words ".repeat(400);
+    }
+
+    pass();
+    expect(covered(ctx, "#victim")).toBeTruthy();
+    observer.disconnect();
+  });
+
+  it("notices text that appears in an element that did not paint", () => {
+    document.body.innerHTML = `
+      <div style="position: relative; width: 200px; font: 16px/20px sans-serif">
+        <span id="victim">victim</span>
+        <span id="late" style="position: absolute; left: 0; top: 0; width: 200px; height: 20px"> </span>
+      </div>
+    `;
+
+    const { ctx, observer, pass } = setup();
+
+    expect(covered(ctx, "#victim")).toBeFalsy();
+
+    const late = document.querySelector("#late");
+
+    if (late?.firstChild) {
+      late.firstChild.nodeValue = " ";
+    }
+
+    pass();
+    expect(covered(ctx, "#victim")).toBeFalsy();
+
+    if (late) {
+      late.replaceChildren("now");
+    }
+
+    pass();
+    expect(covered(ctx, "#victim")).toBeTruthy();
+    observer.disconnect();
+  });
+
+  it("drops the index when an element is added", () => {
+    document.body.innerHTML = FIXTURE;
+
+    const { ctx, observer, pass, world } = setup();
+
+    expect(covered(ctx, "#grow")).toBeFalsy();
+
+    const mark = world.mark();
+    const lid = document.createElement("div");
+
+    lid.style.cssText =
+      "position: absolute; left: 0; top: 0; width: 200px; height: 20px; background: black";
+
+    document.body.append(lid);
+
+    pass();
+    expect(world.touched(mark)).toBeNull();
+    expect(covered(ctx, "#grow")).toBeTruthy();
+    observer.disconnect();
+  });
+});
+
+describe("world ledger", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it("logs text swaps and bumps on emptiness changes", () => {
+    document.body.innerHTML = '<p id="p">one</p><style id="s"></style>';
+
+    const { observer, pass, world } = setup();
+    const p = document.querySelector("#p");
+    const start = world.mark();
+
+    if (p?.firstChild) {
+      p.firstChild.nodeValue = "two";
+    }
+
+    pass();
+    expect(world.touched(start)).toStrictEqual([p]);
+
+    const swapped = world.mark();
+
+    if (p) {
+      p.textContent = "three";
+    }
+
+    pass();
+    expect(world.touched(swapped)).toStrictEqual([p]);
+
+    const before = world.mark();
+
+    if (p?.firstChild) {
+      p.firstChild.nodeValue = "";
+    }
+
+    pass();
+    expect(world.touched(before)).toBeNull();
+
+    const styled = world.mark();
+    const sheet = document.querySelector("#s");
+
+    if (sheet) {
+      sheet.textContent = "p { color: red }";
+    }
+
+    pass();
+    expect(world.touched(styled)).toBeNull();
+    observer.disconnect();
+  });
+});

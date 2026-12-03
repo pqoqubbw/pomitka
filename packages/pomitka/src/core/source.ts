@@ -23,7 +23,7 @@ const isFiber = (value: unknown): value is Fiber =>
   (typeof value === "object" || typeof value === "function") && value !== null;
 
 const fiberOf = (el: Element): Fiber | null => {
-  for (const key in el) {
+  for (const key of Object.keys(el)) {
     if (key.startsWith("__reactFiber$")) {
       const value: unknown = Reflect.get(el, key);
 
