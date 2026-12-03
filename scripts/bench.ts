@@ -493,6 +493,7 @@ const measure = async ({
 
   const walls: Record<string, number> = {};
   const counts: Record<string, number> = {};
+  const phased: Record<string, number> = {};
 
   const snapshot = (phase: string): void => {
     const live = scope.__counts ?? {};
@@ -531,6 +532,11 @@ const measure = async ({
     performance.mark(`bench:${name}:end`);
     snapshot(name);
 
+    for (const [id, ms] of Object.entries(spent)) {
+      phased[`${name} ${id}`] = ms;
+      spent[id] = 0;
+    }
+
     await new Promise((resolve) => {
       setTimeout(resolve, 50);
     });
@@ -566,7 +572,7 @@ const measure = async ({
         (globalThis as { __probe?: unknown }).__probe ?? null
       ),
       issues: issues.length,
-      rules: spent,
+      rules: phased,
       walls,
     };
   }
@@ -630,7 +636,7 @@ const measure = async ({
     probe: JSON.stringify(
       (globalThis as { __probe?: unknown }).__probe ?? null
     ),
-    rules: spent,
+    rules: phased,
     walls,
   };
 };
