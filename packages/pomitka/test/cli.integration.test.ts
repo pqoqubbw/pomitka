@@ -1,20 +1,14 @@
 import { spawn, spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
-import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { chromium } from "playwright";
 import { describe, expect, it } from "vitest";
 
 import { COVERED_REASON } from "../src/core/reasons";
+import { scratch } from "./scratch";
 
 type Result = { code: number | null; stdout: string; stderr: string };
 
@@ -188,7 +182,7 @@ describe.concurrent("pomitka cli", () => {
     "puts findings on stdout and progress on stderr",
     async ({ onTestFinished }) => {
       const served = await site(BROKEN, onTestFinished);
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-findings-"));
+      const cwd = scratch("pomitka-findings-");
       const checked = await runCli(["check", served.url], cwd);
 
       const saved: unknown = JSON.parse(readFileSync(lastIn(cwd), "utf-8"));
@@ -220,7 +214,7 @@ describe.concurrent("pomitka cli", () => {
     "keeps checking after a url fails and exits 3",
     async ({ onTestFinished }) => {
       const served = await site(BROKEN, onTestFinished);
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-mixed-"));
+      const cwd = scratch("pomitka-mixed-");
       const mixed = await runCli(
         ["check", `${served.url}404`, served.url],
         cwd
@@ -248,7 +242,7 @@ describe.concurrent("pomitka cli", () => {
     "prints one json document with the status of each url",
     async ({ onTestFinished }) => {
       const served = await site(BROKEN, onTestFinished);
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-json-"));
+      const cwd = scratch("pomitka-json-");
       const checked = await runCli(
         ["check", "--json", "--limit", "1", `${served.url}404`, served.url],
         cwd
@@ -283,7 +277,7 @@ describe.concurrent("pomitka cli", () => {
     "checks light and dark with --scheme both and marks what only dark has",
     async ({ onTestFinished }) => {
       const served = await site(DARK_ONLY, onTestFinished);
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-scheme-"));
+      const cwd = scratch("pomitka-scheme-");
 
       const text = await runCli(["check", "--scheme", "both", served.url], cwd);
       const json = await runCli(
@@ -325,7 +319,7 @@ describe.concurrent("pomitka cli", () => {
     "exits 0 quietly when stdout closes early",
     async ({ onTestFinished }) => {
       const served = await site(BROKEN, onTestFinished);
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-closed-"));
+      const cwd = scratch("pomitka-closed-");
       const closed = await runCli(["check", served.url], cwd, {
         closeStdout: true,
       });
@@ -340,7 +334,7 @@ describe.concurrent("pomitka cli", () => {
     "verifies the fix",
     async ({ onTestFinished }) => {
       const served = await site(BROKEN, onTestFinished);
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-verify-"));
+      const cwd = scratch("pomitka-verify-");
 
       await runCli(["check", served.url], cwd);
 
@@ -358,7 +352,7 @@ describe.concurrent("pomitka cli", () => {
     "does not count hiding the element as a fix",
     async ({ onTestFinished }) => {
       const served = await site(BROKEN, onTestFinished);
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-hidden-"));
+      const cwd = scratch("pomitka-hidden-");
 
       const checked = await runCli(["check", served.url], cwd);
 
@@ -397,7 +391,7 @@ describe.concurrent("pomitka cli", () => {
     "checks reflow at 320 px and keeps the other findings from 1280 px",
     async ({ onTestFinished }) => {
       const served = await site(BROKEN, onTestFinished);
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-reflow-"));
+      const cwd = scratch("pomitka-reflow-");
 
       const rulesOf = async (html: string): Promise<string[]> => {
         served.html = html;
@@ -451,7 +445,7 @@ describe.concurrent("pomitka cli overlaps", () => {
       const address = server.address();
       const port =
         typeof address === "object" && address !== null ? address.port : 0;
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-overlap-"));
+      const cwd = scratch("pomitka-overlap-");
 
       try {
         const checked = await runCli(
@@ -508,7 +502,7 @@ describe.concurrent("pomitka cli overlaps", () => {
 
 describe.concurrent("pomitka cli without a page", () => {
   it("refuses a missing CHROME_PATH with exit 4", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-chrome-"));
+    const cwd = scratch("pomitka-chrome-");
     const text = await runCli(["check", "http://127.0.0.1:9/"], cwd, {
       env: { CHROME_PATH: "/nope/chrome" },
     });
@@ -529,7 +523,7 @@ describe.concurrent("pomitka cli without a page", () => {
     "starts chrome again when the first launch fails",
     async ({ onTestFinished }) => {
       const served = await site(BROKEN, onTestFinished);
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-relaunch-"));
+      const cwd = scratch("pomitka-relaunch-");
       const mark = path.join(cwd, "launched");
       const flaky = path.join(cwd, "flaky-chrome");
       const dead = path.join(cwd, "dead-chrome");
@@ -564,7 +558,7 @@ describe.concurrent("pomitka cli without a page", () => {
   );
 
   it("does not apply init without --yes in a pipe", async () => {
-    const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-init-"));
+    const cwd = scratch("pomitka-init-");
     const result = await runCli(["init", "--no-install"], cwd);
 
     expect(result.code).toBe(2);
@@ -615,7 +609,7 @@ describe.concurrent("pomitka cli with frames", () => {
       try {
         const checked = await runCli(
           ["check", "--json", `http://127.0.0.1:${outer.port}/`],
-          mkdtempSync(path.join(tmpdir(), "pomitka-frames-"))
+          scratch("pomitka-frames-")
         );
         const { reports } = JSON.parse(checked.stdout) as {
           reports: { issues: { rule: string; frame?: string }[] }[];
@@ -693,7 +687,7 @@ describe.concurrent("pomitka cli on a hostile page", () => {
       const address = server.address();
       const port =
         typeof address === "object" && address !== null ? address.port : 0;
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-hostile-"));
+      const cwd = scratch("pomitka-hostile-");
 
       try {
         const checked = await runCli(
@@ -796,7 +790,7 @@ describe.concurrent("pomitka cli behind a sign-in", () => {
       const port =
         typeof address === "object" && address !== null ? address.port : 0;
       const base = `http://127.0.0.1:${port}`;
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-signin-"));
+      const cwd = scratch("pomitka-signin-");
 
       try {
         const checked = await runCli(
@@ -933,7 +927,7 @@ describe.concurrent("pomitka cli with a session", () => {
       const port =
         typeof address === "object" && address !== null ? address.port : 0;
       const base = `http://127.0.0.1:${port}`;
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-session-"));
+      const cwd = scratch("pomitka-session-");
       const session = JSON.stringify({
         cookies: [
           {
@@ -1072,8 +1066,8 @@ describe.concurrent("pomitka cli login", () => {
       const port =
         typeof address === "object" && address !== null ? address.port : 0;
       const base = `http://127.0.0.1:${port}`;
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-login-"));
-      const cache = mkdtempSync(path.join(tmpdir(), "pomitka-cache-"));
+      const cwd = scratch("pomitka-login-");
+      const cache = scratch("pomitka-cache-");
       const env = { POMITKA_CACHE_DIR: cache };
 
       try {
@@ -1122,7 +1116,7 @@ describe.concurrent("pomitka hook", () => {
   it(
     "asks the agent once to fix what the last check found",
     async () => {
-      const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-hook-"));
+      const cwd = scratch("pomitka-hook-");
       const report = {
         at: "",
         colorScheme: "light",
@@ -1200,7 +1194,7 @@ const reportWith = (url: string, certain: unknown): string =>
   ]);
 
 const stateIn = (content: string, tracked: boolean): string => {
-  const cwd = mkdtempSync(path.join(tmpdir(), "pomitka-state-"));
+  const cwd = scratch("pomitka-state-");
 
   spawnSyncOf("git", ["init", "-q"], cwd);
   mkdirSync(path.join(cwd, ".pomitka"), { mode: 0o700 });
