@@ -525,13 +525,13 @@ const pseudoLook = (host: Element, style: CSSStyleDeclaration): Look => {
     const found = fillsOf(host, style, pseudo);
 
     if (found === null) {
-      return { context: formsContext(style), fills: null };
+      return { context: false, fills: null };
     }
 
     fills.push(...found);
   }
 
-  return { context: formsContext(style), fills };
+  return { context: fills.length > 0 && formsContext(style), fills };
 };
 
 const meets = (a: DOMRect, b: DOMRect): boolean =>
