@@ -105,7 +105,7 @@ const bordered = (s: CSSStyleDeclaration): boolean =>
 const NON_SPACE = /\S/u;
 
 const ownText = (el: Element): boolean => {
-  for (const node of el.childNodes) {
+  for (let node = el.firstChild; node; node = node.nextSibling) {
     if (
       node.nodeType === Node.TEXT_NODE &&
       NON_SPACE.test(node.nodeValue ?? "")
