@@ -125,7 +125,12 @@ type PassWork = {
 
 type Publish = "batch" | "core" | "done";
 
-type Frame = { next: Element | null; misses: number; near: boolean };
+type Frame = {
+  next: Element | null;
+  misses: number;
+  near: boolean;
+  clear: boolean;
+};
 
 type Trigger = { verb: string; el: Element | null; priority: number };
 
@@ -1651,12 +1656,20 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const passedOver = (frame: Frame, el: Element): boolean =>
+    frame.clear ? isOwn(el) || matchesOf(el, ignoreSelector) : ignored(el);
+
   const nearViewport = function* nearViewport(
     from: Element
   ): Generator<Element | null> {
     const margin = innerHeight;
     const frames: Frame[] = [
-      { misses: 0, near: false, next: firstChildOf(from) },
+      {
+        clear: closestOf(from, ignoreSelector) === null,
+        misses: 0,
+        near: false,
+        next: firstChildOf(from),
+      },
     ];
     let budget = VIEWPORT_BUDGET;
 
@@ -1674,7 +1687,7 @@ const createEngine = (options: EngineOptions): Engine => {
       budget -= 1;
       noteHost(el);
 
-      if (ignored(el)) {
+      if (passedOver(frame, el)) {
         yield null;
 
         continue;
@@ -1695,10 +1708,17 @@ const createEngine = (options: EngineOptions): Engine => {
 
         frame.misses = 0;
         frame.near ||= near;
-        frames.push({ misses: 0, near: false, next: firstChildOf(el) });
+
+        frames.push({
+          clear: true,
+          misses: 0,
+          near: false,
+          next: firstChildOf(el),
+        });
 
         if (shadow) {
           frames.push({
+            clear: true,
             misses: 0,
             near: false,
             next: firstChildOf(shadow),
