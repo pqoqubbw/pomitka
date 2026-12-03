@@ -236,6 +236,14 @@
   --color-shade-12: rgb(0 0 0 / 12%);
   --color-shade-16: rgb(0 0 0 / 16%);
   --color-shade-24: rgb(0 0 0 / 24%);
+  --color-tile-top: #2A2A2A;
+  --color-tile-bottom: #121212;
+  --color-tile-rim-top: rgb(255 255 255 / 20%);
+  --color-tile-rim-middle: rgb(255 255 255 / 9%);
+  --color-tile-rim-bottom: rgb(255 255 255 / 7%);
+  --color-tile-mark-top: #FFFFFF;
+  --color-tile-mark-bottom: #EDEDED;
+  --color-tile-mark-hover: var(--color-gray-300);
   --font-sans: "Inter Variable";
   --font-mono: "Paper Mono";
   --text-11: 11px;

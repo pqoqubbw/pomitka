@@ -21,6 +21,14 @@ const SAME_IN_DARK: ReadonlySet<string> = new Set<string>([
   "--color-shade-12",
   "--color-shade-16",
   "--color-shade-24",
+  "--color-tile-top",
+  "--color-tile-bottom",
+  "--color-tile-rim-top",
+  "--color-tile-rim-middle",
+  "--color-tile-rim-bottom",
+  "--color-tile-mark-top",
+  "--color-tile-mark-bottom",
+  "--color-tile-mark-hover",
 ]);
 const COLOR_PREFIX = "--color-";
 const DARK_PREFIX = "--color-dark-";

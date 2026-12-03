@@ -22,26 +22,48 @@ const ARROWS: ReadonlySet<string> = new Set([
 
 const MARK = ICON_MARK.parts[0]?.[2] ?? "";
 
-const notchOf = (mark: string): string => {
-  const corner = mark.slice(mark.indexOf(" ") + 1, mark.indexOf("A"));
-  const inner = mark.slice(mark.indexOf("L") + 1, mark.indexOf("L0 "));
+const MARK_INSET = 4;
+const MARK_SIZE = BADGE - MARK_INSET * 2;
 
-  return `M${inner}L0 ${corner}A${corner} ${corner} 0 0 1 ${corner} 0Z`;
-};
+let faces = 0;
 
 const markOf = (): SVGSVGElement => {
+  faces += 1;
+
+  const id = `pomitka-mark-${faces}`;
   const svg = svgOf("svg", {
     "aria-hidden": "true",
     class: "b-mark",
     height: String(BADGE),
-    viewBox: ICON_MARK.box.join(" "),
+    viewBox: `0 0 ${BADGE} ${BADGE}`,
     width: String(BADGE),
   });
+  const face = svgOf("linearGradient", {
+    id,
+    x1: "0",
+    x2: "0",
+    y1: "0",
+    y2: "1",
+  });
+  const defs = svgOf("defs", {});
+  const scale = MARK_SIZE / (ICON_MARK.box[2] ?? MARK_SIZE);
+
+  face.append(
+    svgOf("stop", { class: "b-face-top", offset: "0" }),
+    svgOf("stop", { class: "b-face-bottom", offset: "1" })
+  );
 
   svg.append(
-    svgOf("path", { class: "b-notch", d: notchOf(MARK) }),
-    svgOf("path", { d: MARK })
+    defs,
+    svgOf("path", {
+      class: "b-face",
+      d: MARK,
+      fill: `url(#${id})`,
+      transform: `translate(${MARK_INSET} ${MARK_INSET}) scale(${scale})`,
+    })
   );
+
+  defs.append(face);
 
   return svg;
 };
