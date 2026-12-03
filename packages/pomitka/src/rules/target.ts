@@ -5,8 +5,9 @@ import { describe, isInvisible, tagOf, probeControl } from "../core/dom";
 import {
   attrOf,
   closestOf,
-  closestUp,
   hasAttrOf,
+  isElementNode,
+  isTextNode,
   matchesOf,
   parentOf,
 } from "../core/el";
@@ -512,19 +513,40 @@ const blockOf = (el: Element): Element | null => {
   return block;
 };
 
+const NOT_TEXT = `${TARGETS}, script, style`;
+
+const TEXT_OUTSIDE: NodeFilter = {
+  acceptNode: (node) => {
+    if (isTextNode(node)) {
+      return NodeFilter.FILTER_ACCEPT;
+    }
+
+    return isElementNode(node) && matchesOf(node, NOT_TEXT)
+      ? NodeFilter.FILTER_REJECT
+      : NodeFilter.FILTER_SKIP;
+  },
+};
+
 const blockText = (block: Element): number => {
-  const walker = DOC.createTreeWalker(document, block, NodeFilter.SHOW_TEXT);
+  if (closestOf(block, NOT_TEXT)) {
+    return 0;
+  }
+
+  const walker = DOC.createTreeWalker(
+    document,
+    block,
+    NodeFilter.SHOW_ELEMENT + NodeFilter.SHOW_TEXT,
+    TEXT_OUTSIDE
+  );
   let length = 0;
 
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!closestUp(node, TARGETS) && !closestUp(node, "script, style")) {
-      length += (node.textContent ?? "")
-        .replaceAll(WHITESPACE, " ")
-        .trim().length;
+    length += (node.textContent ?? "")
+      .replaceAll(WHITESPACE, " ")
+      .trim().length;
 
-      if (length >= TEXT_MIN) {
-        return TEXT_MIN;
-      }
+    if (length >= TEXT_MIN) {
+      return TEXT_MIN;
     }
   }
 
