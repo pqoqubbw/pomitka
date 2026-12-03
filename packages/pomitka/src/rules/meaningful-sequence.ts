@@ -67,6 +67,8 @@ const TOLERANCE = 2;
 
 const MAX_ITEMS = 200;
 
+const WEIGHT = 4;
+
 const isLine = (value: string): boolean => {
   const text = value.trim();
 
@@ -120,7 +122,22 @@ const selectorsIn = (sheet: CSSStyleSheet): string[] => {
   });
 };
 
-const select = (root: Element, selectors: readonly string[]): Element[] => {
+const merged = (lists: Element[][], valid: boolean): Element[] => {
+  if (!valid || lists.length < 2) {
+    return lists.flat();
+  }
+
+  return [...new Set(lists.flat())].toSorted(inTreeOrder);
+};
+
+const candidates = function* candidates(
+  root: Element,
+  ctx: RuleContext
+): Generator<number | undefined, Set<Element>, undefined> {
+  const selectors = [
+    ...DOC.styleSheets(ctx.doc),
+    ...DOC.adoptedStyleSheets(ctx.doc),
+  ].flatMap((sheet) => selectorsIn(sheet));
   const lists: Element[][] = [];
   let valid = true;
 
@@ -134,21 +151,11 @@ const select = (root: Element, selectors: readonly string[]): Element[] => {
     } catch {
       valid = false;
     }
+
+    yield;
   }
 
-  if (!valid || lists.length < 2) {
-    return lists.flat();
-  }
-
-  return [...new Set(lists.flat())].toSorted(inTreeOrder);
-};
-
-const candidates = (root: Element, ctx: RuleContext): Set<Element> => {
-  const selectors = [
-    ...DOC.styleSheets(ctx.doc),
-    ...DOC.adoptedStyleSheets(ctx.doc),
-  ].flatMap((sheet) => selectorsIn(sheet));
-  const found = select(root, selectors);
+  const found = merged(lists, valid);
 
   for (const el of root.querySelectorAll(INLINE)) {
     if (el instanceof HTMLElement && reorders(el.style)) {
@@ -257,10 +264,15 @@ const inversion = (container: Element): [Item, Item] | null => {
   return null;
 };
 
-const check = (root: Element, ctx: RuleContext): Finding[] => {
+const steps = function* steps(
+  root: Element,
+  ctx: RuleContext
+): Generator<number | undefined, Finding[], undefined> {
   const findings: Finding[] = [];
 
-  for (const container of candidates(root, ctx)) {
+  for (const container of yield* candidates(root, ctx)) {
+    yield WEIGHT;
+
     if (
       !ctx.isOwn(container) &&
       !isAriaHidden(container) &&
@@ -313,7 +325,6 @@ const evidence = (issue: Issue): Evidence => ({
 
 const meaningfulSequence: Rule = {
   card,
-  check,
   evidence,
   fix,
   headline,
@@ -331,6 +342,7 @@ const meaningfulSequence: Rule = {
   },
   prepare: prepareCss,
   scope: "page",
+  steps,
   value,
 };
 
