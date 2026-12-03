@@ -3,7 +3,7 @@ import { countsOf } from "../report/json";
 import type { IssueJson, Report } from "../report/json";
 import type { Scheme, Schemes } from "./args";
 import type { CdpClient } from "./cdp";
-import { auditAll } from "./run";
+import { TABS, auditAll } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
 
 type SchemeIssue = IssueJson & { onlyIn?: Scheme };
@@ -100,21 +100,24 @@ const auditSchemes = async (
     return await auditAll(cdp, urls, { ...options, scheme });
   }
 
-  const light = await auditAll(cdp, urls, { ...options, scheme: "light" });
   const { phase } = options;
-  const dark = await auditAll(cdp, urls, {
-    ...options,
-    scheme: "dark",
-    ...(phase === undefined
-      ? {}
-      : {
-          phase: (step: Phase, url: string) => {
-            if (step !== "loading") {
-              phase(step, url);
-            }
-          },
-        }),
-  });
+  const [light, dark] = await Promise.all([
+    auditAll(cdp, urls, { ...options, scheme: "light", tabs: TABS / 2 }),
+    auditAll(cdp, urls, {
+      ...options,
+      scheme: "dark",
+      tabs: TABS / 2,
+      ...(phase === undefined
+        ? {}
+        : {
+            phase: (step: Phase, url: string) => {
+              if (step !== "loading") {
+                phase(step, url);
+              }
+            },
+          }),
+    }),
+  ]);
 
   return mergeRuns(light, dark);
 };

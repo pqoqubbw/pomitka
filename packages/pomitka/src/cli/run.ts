@@ -39,6 +39,7 @@ type AuditOptions = {
   probes?: ReadonlyMap<string, GuardProbe[]>;
   phase?: (phase: Phase, url: string) => void;
   auth?: Auth | null;
+  tabs?: number;
 };
 
 const IIFE_URL = new URL("pomitka.cli.iife.js", import.meta.url);
@@ -1319,9 +1320,12 @@ const auditEach = async (
 
   try {
     await Promise.all(
-      Array.from({ length: Math.min(TABS, urls.length) }, async () => {
-        await work();
-      })
+      Array.from(
+        { length: Math.min(options.tabs ?? TABS, urls.length) },
+        async () => {
+          await work();
+        }
+      )
     );
   } finally {
     await Promise.all(
@@ -1362,4 +1366,4 @@ const auditAll = async (
 };
 
 export type { AuditOptions, Phase, Run };
-export { auditAll, isReport, overlayText };
+export { TABS, auditAll, isReport, overlayText };
