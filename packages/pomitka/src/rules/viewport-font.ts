@@ -1,5 +1,5 @@
-import { memoSheet, sheetRules, walkStyleRules } from "../core/css-rules";
-import type { SheetMemo } from "../core/css-rules";
+import { derived, flatSheet } from "../core/css-rules";
+import type { FlatSheet } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { matchesOf, parentOf } from "../core/el";
@@ -55,7 +55,7 @@ const TOLERANCE = 0.5;
 
 const PRECISION = 10;
 
-const CACHE: SheetMemo<Declared[]> = new WeakMap();
+const CACHE = new WeakMap<FlatSheet, Declared[]>();
 
 const SINGLE = /^(?<amount>\d*\.?\d+)(?<unit>[a-z]+)$/iu;
 
@@ -286,22 +286,20 @@ const collect = (
 };
 
 const declaredIn = (sheet: CSSStyleSheet): Declared[] => {
-  const rules = sheet.disabled ? null : sheetRules(sheet);
+  const flat = sheet.disabled ? null : flatSheet(sheet);
 
-  if (rules === null) {
+  if (flat === null) {
     return [];
   }
 
-  return memoSheet(CACHE, sheet, rules, () => {
+  return derived(CACHE, flat, () => {
     const found: Declared[] = [];
 
-    walkStyleRules(rules, {
-      style: (selector, style) => {
+    for (const { names, selector, style } of flat.items) {
+      if (names.includes("font-size")) {
         collect(style, selector, found);
-
-        return true;
-      },
-    });
+      }
+    }
 
     return found;
   });

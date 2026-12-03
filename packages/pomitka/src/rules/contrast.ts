@@ -19,7 +19,8 @@ import {
   prepareCover,
   projectInto,
 } from "../core/cover";
-import { selectorsMention } from "../core/css-rules";
+import { derived, flatSheet, selectorsMention } from "../core/css-rules";
+import type { FlatSheet } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import {
   isAriaHidden,
@@ -819,6 +820,23 @@ const rulesUse = (rules: CSSRuleList, from: number): boolean => {
   return false;
 };
 
+const USES = new WeakMap<FlatSheet, boolean>();
+
+const sheetMentions = (sheet: CSSStyleSheet, rules: CSSRuleList): boolean => {
+  const flat = flatSheet(sheet);
+
+  if (flat === null) {
+    return rulesUse(rules, 0);
+  }
+
+  return derived(USES, flat, () =>
+    flat.items.some(
+      ({ imported, nested, selector }) =>
+        !imported && !nested && LINE_PSEUDO.test(selector)
+    )
+  );
+};
+
 const scanSheet = (sheet: CSSStyleSheet, rules: CSSRuleList): boolean => {
   const { length } = rules;
   const [first] = rules;
@@ -841,7 +859,7 @@ const scanSheet = (sheet: CSSStyleSheet, rules: CSSRuleList): boolean => {
     rules[known.length - 1] === known.last;
   const uses = grown
     ? known.uses || rulesUse(rules, known.length)
-    : rulesUse(rules, 0);
+    : sheetMentions(sheet, rules);
 
   SHEET_SCANS.set(sheet, {
     at: grown ? known.at : now,

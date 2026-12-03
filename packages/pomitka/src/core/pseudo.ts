@@ -1,12 +1,6 @@
 import type { RuleContext } from "../types";
-import {
-  hasStyle,
-  isGrouping,
-  memoSheet,
-  nestedSelector,
-  sheetRules,
-} from "./css-rules";
-import type { SheetMemo } from "./css-rules";
+import { derived, flatSheet } from "./css-rules";
+import type { FlatSheet, Scope } from "./css-rules";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { attrOf, matchesOf, slotOf } from "./el";
@@ -49,61 +43,57 @@ const ANY = "*";
 
 const ALL = null;
 
-const CANDIDATES: SheetMemo<Candidate[] | null> = new WeakMap();
+const CANDIDATES = new WeakMap<FlatSheet, Candidate[] | null>();
+
+const MEDIA = new WeakMap<Scope, readonly string[]>();
+
+const NO_MEDIA: readonly string[] = [];
 
 const withMedia = (media: readonly string[], text: string): string[] =>
   text === "" ? [...media] : [...media, text];
 
-const collect = (
-  rules: CSSRuleList,
-  out: Candidate[],
-  parent: string | null,
-  media: readonly string[]
-): boolean => {
-  for (const rule of rules) {
-    let selector = parent;
-    let inner: CSSRuleList | null = isGrouping(rule) ? rule.cssRules : null;
-    let next = media;
-
-    if (rule instanceof CSSImportRule) {
-      inner = rule.styleSheet ? sheetRules(rule.styleSheet) : null;
-      next = withMedia(media, rule.media.mediaText);
-
-      if (inner === null) {
-        return false;
-      }
-    } else if (rule instanceof CSSStyleRule) {
-      selector = nestedSelector(rule.selectorText, parent);
-    } else if (rule instanceof CSSMediaRule) {
-      next = withMedia(media, rule.media.mediaText);
-    }
-
-    if (
-      selector !== null &&
-      hasStyle(rule) &&
-      (rule instanceof CSSStyleRule || !isGrouping(rule)) &&
-      BOX_PSEUDO.test(selector)
-    ) {
-      out.push({ media, selector, style: rule.style });
-    }
-
-    if (inner !== null && !collect(inner, out, selector, next)) {
-      return false;
-    }
+const mediaOf = (scope: Scope | null): readonly string[] => {
+  if (scope === null) {
+    return NO_MEDIA;
   }
 
-  return true;
+  const known = MEDIA.get(scope);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const outer = mediaOf(scope.outer);
+  const { rule } = scope;
+  const value =
+    rule instanceof CSSImportRule || rule instanceof CSSMediaRule
+      ? withMedia(outer, rule.media.mediaText)
+      : outer;
+
+  MEDIA.set(scope, value);
+
+  return value;
 };
 
 const candidatesOf = (sheet: CSSStyleSheet): Candidate[] | null => {
-  const rules = sheetRules(sheet);
+  const flat = flatSheet(sheet);
 
-  return rules === null
+  return flat === null
     ? ALL
-    : memoSheet(CANDIDATES, sheet, rules, () => {
+    : derived(CANDIDATES, flat, () => {
+        if (flat.unreadable) {
+          return ALL;
+        }
+
         const out: Candidate[] = [];
 
-        return collect(rules, out, null, []) ? out : ALL;
+        for (const { scope, selector, style } of flat.items) {
+          if (BOX_PSEUDO.test(selector)) {
+            out.push({ media: mediaOf(scope), selector, style });
+          }
+        }
+
+        return out;
       });
 };
 

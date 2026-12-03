@@ -1,11 +1,6 @@
 import { inTreeOrder } from "../core/accname";
-import {
-  isGrouping,
-  memoSheet,
-  nestedSelector,
-  sheetRules,
-} from "../core/css-rules";
-import type { SheetMemo } from "../core/css-rules";
+import { derived, flatSheet } from "../core/css-rules";
+import type { FlatSheet } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import {
   FOCUSABLE,
@@ -30,7 +25,7 @@ type Item = { el: Element; rect: DOMRect; letters: number };
 
 const RULE_ID = "meaningful-sequence";
 
-const CACHE: SheetMemo<string[]> = new WeakMap();
+const CACHE = new WeakMap<FlatSheet, string[]>();
 
 const PLACEMENT = [
   "grid-row-start",
@@ -96,57 +91,29 @@ const reorders = (style: CSSStyleDeclaration): boolean => {
   );
 };
 
-const mayReorder = (style: CSSStyleDeclaration): boolean => {
-  const count = style.length;
-
-  for (let index = 0; index < count; index += 1) {
-    if (REORDERING.has(style.item(index))) {
-      return true;
-    }
-  }
-
-  return false;
-};
-
-const walk = (
-  rules: CSSRuleList,
-  parent: string | null,
-  found: string[]
-): void => {
-  for (const rule of rules) {
-    if (rule instanceof CSSImportRule) {
-      const inner = rule.styleSheet ? sheetRules(rule.styleSheet) : null;
-
-      if (inner !== null) {
-        walk(inner, parent, found);
-      }
-    } else if (rule instanceof CSSStyleRule) {
-      const selector = nestedSelector(rule.selectorText, parent);
-
-      const { style } = rule;
-
-      if (mayReorder(style) && reorders(style) && !selector.includes("::")) {
-        found.push(selector);
-      }
-
-      walk(rule.cssRules, selector, found);
-    } else if (isGrouping(rule)) {
-      walk(rule.cssRules, parent, found);
-    }
-  }
-};
+const mayReorder = (names: readonly string[]): boolean =>
+  names.some((name) => REORDERING.has(name));
 
 const selectorsIn = (sheet: CSSStyleSheet): string[] => {
-  const rules = sheet.disabled ? null : sheetRules(sheet);
+  const flat = sheet.disabled ? null : flatSheet(sheet);
 
-  if (rules === null) {
+  if (flat === null) {
     return [];
   }
 
-  return memoSheet(CACHE, sheet, rules, () => {
+  return derived(CACHE, flat, () => {
     const selectors: string[] = [];
 
-    walk(rules, null, selectors);
+    for (const { names, nested, selector, style } of flat.items) {
+      if (
+        !nested &&
+        mayReorder(names) &&
+        reorders(style) &&
+        !selector.includes("::")
+      ) {
+        selectors.push(selector);
+      }
+    }
 
     return selectors;
   });
