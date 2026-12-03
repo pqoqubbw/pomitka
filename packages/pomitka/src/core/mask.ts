@@ -178,7 +178,10 @@ const merged = (spans: Span[]): Span[] => {
   return out;
 };
 
-type Scroll = { x: boolean; y: boolean };
+type Scroll = { x: Span | null; y: Span | null };
+
+const roomIn = ([from, to]: Span, within: Span): number =>
+  Math.min(to, within[1]) - Math.max(from, within[0]);
 
 const reaches = (
   rects: readonly Region[],
@@ -186,12 +189,16 @@ const reaches = (
   scroll: Scroll
 ): boolean => {
   if (scroll.x && scroll.y) {
+    const { x, y } = scroll;
+
     return rects.some(
-      (rect) => rect.w >= text.w - SLACK && rect.h >= text.h - SLACK
+      (rect) =>
+        roomIn([rect.x, rect.x + rect.w], x) >= text.w - SLACK &&
+        roomIn([rect.y, rect.y + rect.h], y) >= text.h - SLACK
     );
   }
 
-  const along = scroll.x || !scroll.y;
+  const along = scroll.x !== null || scroll.y === null;
   const spans = merged(
     rects
       .filter((rect) =>
@@ -209,10 +216,10 @@ const reaches = (
   const size = along ? text.w : text.h;
   const moves = along ? scroll.x : scroll.y;
 
-  return spans.some(([from, to]) =>
+  return spans.some((span) =>
     moves
-      ? to - from >= size - SLACK
-      : from <= start + SLACK && to >= start + size - SLACK
+      ? roomIn(span, moves) >= size - SLACK
+      : span[0] <= start + SLACK && span[1] >= start + size - SLACK
   );
 };
 
@@ -318,4 +325,5 @@ const maskIsInert = (
   );
 };
 
+export type { Scroll };
 export { maskIsInert };
