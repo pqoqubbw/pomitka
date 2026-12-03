@@ -453,7 +453,10 @@ const measure = async ({
       try {
         return run(...args);
       } finally {
-        spent[id] = (spent[id] ?? 0) + performance.now() - started;
+        const took = performance.now() - started;
+
+        spent[id] = (spent[id] ?? 0) + took;
+        spent[`max ${id}`] = Math.max(spent[`max ${id}`] ?? 0, took);
       }
     };
 
@@ -472,7 +475,10 @@ const measure = async ({
           try {
             return iterator.next();
           } finally {
-            spent[id] = (spent[id] ?? 0) + performance.now() - at;
+            const took = performance.now() - at;
+
+            spent[id] = (spent[id] ?? 0) + took;
+            spent[`max ${id}`] = Math.max(spent[`max ${id}`] ?? 0, took);
           }
         },
         [Symbol.iterator]() {
@@ -949,6 +955,32 @@ const median = (values: readonly number[]): number => {
 const fmt = (values: readonly number[]): string =>
   `${median(values).toFixed(0)} [${Math.min(...values).toFixed(0)}-${Math.max(...values).toFixed(0)}]`;
 
+const printRules = (mine: readonly Sample[]): void => {
+  const totals = new Map<string, number[]>();
+
+  for (const sample of mine) {
+    for (const [id, ms] of Object.entries(sample.rules)) {
+      totals.set(id, [...(totals.get(id) ?? []), ms]);
+    }
+  }
+
+  const ranked = [...totals]
+    .filter(([id]) => !id.startsWith("max "))
+    .map(([id, list]) => [id, median(list)] as const)
+    .toSorted((a, b) => b[1] - a[1]);
+  const sum = ranked.reduce((total, [, ms]) => total + ms, 0);
+
+  console.log(`  rules total ${sum.toFixed(0)} ms`);
+
+  for (const [id, ms] of ranked.slice(0, 25)) {
+    const longest = median(totals.get(`max ${id}`) ?? [0]);
+
+    console.log(
+      `  ${ms.toFixed(1).padStart(8)}  ${id} (longest call ${longest.toFixed(1)})`
+    );
+  }
+};
+
 const summarize = (samples: readonly Sample[]): void => {
   for (const name of new Set(samples.map((sample) => sample.page))) {
     const own = samples.filter((sample) => sample.page === name);
@@ -998,24 +1030,7 @@ const summarize = (samples: readonly Sample[]): void => {
       }
 
       if (MODE === "rules") {
-        const totals = new Map<string, number[]>();
-
-        for (const sample of mine) {
-          for (const [id, ms] of Object.entries(sample.rules)) {
-            totals.set(id, [...(totals.get(id) ?? []), ms]);
-          }
-        }
-
-        const ranked = [...totals]
-          .map(([id, list]) => [id, median(list)] as const)
-          .toSorted((a, b) => b[1] - a[1]);
-        const sum = ranked.reduce((total, [, ms]) => total + ms, 0);
-
-        console.log(`  rules total ${sum.toFixed(0)} ms`);
-
-        for (const [id, ms] of ranked.slice(0, 25)) {
-          console.log(`  ${ms.toFixed(1).padStart(8)}  ${id}`);
-        }
+        printRules(mine);
       }
     }
   }
@@ -1028,6 +1043,10 @@ const main = async (): Promise<void> => {
 
   for (const [label, dir] of SOURCES) {
     bundles.set(label, await bundleOf(dir, MODE !== "profile"));
+
+    if (MODE === "profile") {
+      writeFileSync(path.join(OUT, `${label}.js`), bundles.get(label) ?? "");
+    }
   }
 
   const server = serve(bundles);
