@@ -106,6 +106,7 @@ const OUT = path.resolve(argOf("out", path.join(ROOT, ".bench")));
 const PAGES_DIR = argOf("pages", "");
 const ONLY = argsOf("page");
 const FIRST_ONLY = process.argv.includes("--first");
+const DUMP = process.argv.includes("--dump");
 const PROFILE_PHASE = argOf("profile-phase", "");
 const PORT = Number(
   argOf("port", String(4600 + Math.floor(Math.random() * 400)))
@@ -923,6 +924,13 @@ const runOnce = async (
     for (const row of selfTimes(profile).slice(0, 40)) {
       console.log(`${row.ms.toFixed(1).padStart(8)}  ${row.name}`);
     }
+  }
+
+  if (DUMP) {
+    writeFileSync(
+      path.join(OUT, `report-${name.replaceAll("/", "-")}-${label}.txt`),
+      done.digest
+    );
   }
 
   return {
