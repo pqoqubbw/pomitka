@@ -1,5 +1,5 @@
 import { accessibleName, labelsOf } from "../core/accname";
-import { mightBeHidden } from "../core/cover";
+import { mightBeHidden, prepareCover } from "../core/cover";
 import { DOC } from "../core/doc";
 import { describe, isInvisible, tagOf, probeControl } from "../core/dom";
 import {
@@ -1535,6 +1535,7 @@ const target: Rule = {
     wcag: "2.5.8",
   },
   region,
+  prepare: prepareCover,
   scope: "page",
   steps,
   value,

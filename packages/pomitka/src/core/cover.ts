@@ -247,6 +247,8 @@ const addPainter = (index: Index, painter: Painter): void => {
 
 type Walk = { island: Island; pinned: Element | null };
 
+type Visit = { el: Element; walk: Walk };
+
 const addPaint = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -286,15 +288,15 @@ const visit = (
   walk: Walk,
   index: Index,
   ctx: RuleContext
-): void => {
+): Walk | null => {
   if (ctx.isOwn(el) || el.localName.startsWith("pomitka")) {
-    return;
+    return null;
   }
 
   const s = getComputedStyle(el);
 
   if (s.display === "none") {
-    return;
+    return null;
   }
 
   const order = index.orders.size;
@@ -337,14 +339,12 @@ const visit = (
     });
   }
 
-  const next = inner || pinnedHere ? { island: el, pinned } : walk;
-
-  for (const child of childrenOf(el, ctx)) {
-    visit(child, next, index, ctx);
-  }
+  return inner || pinnedHere ? { island: el, pinned } : walk;
 };
 
-const build = (ctx: RuleContext): Index => {
+const indexSteps = function* indexSteps(
+  ctx: RuleContext
+): Generator<undefined, Index, undefined> {
   const index: Index = {
     bands: new Map(),
     islands: new Set(),
@@ -352,15 +352,56 @@ const build = (ctx: RuleContext): Index => {
     origins: new Map(),
     pinned: [],
   };
+  const stack: Visit[] = [
+    { el: DOC.documentElement(document), walk: { island: null, pinned: null } },
+  ];
 
-  visit(
-    DOC.documentElement(document),
-    { island: null, pinned: null },
-    index,
-    ctx
-  );
+  for (let top = stack.pop(); top; top = stack.pop()) {
+    const next = visit(top.el, top.walk, index, ctx);
+
+    if (next) {
+      const children = childrenOf(top.el, ctx);
+
+      for (const child of children.toReversed()) {
+        stack.push({ el: child, walk: next });
+      }
+    }
+
+    yield;
+  }
 
   return index;
+};
+
+const boxOfPass = (ctx: RuleContext): { index: Index | null } =>
+  ctx.pass("cover:index", () => ({ index: null }));
+
+const indexOf = (ctx: RuleContext): Index => {
+  const box = boxOfPass(ctx);
+
+  if (box.index === null) {
+    const steps = indexSteps(ctx);
+    let step = steps.next();
+
+    while (step.done !== true) {
+      step = steps.next();
+    }
+
+    box.index = step.value;
+  }
+
+  return box.index;
+};
+
+const prepareCover = function* prepareCover(
+  ctx: RuleContext
+): Generator<undefined, () => void, undefined> {
+  const box = boxOfPass(ctx);
+  const index = box.index ?? (yield* indexSteps(ctx));
+
+  return () => {
+    box.index ??= index;
+  };
 };
 
 const kinOf = (owners: readonly Element[]): Kin => {
@@ -654,13 +695,10 @@ const outOfReach = (el: Element, text: DOMRect): boolean => {
 };
 
 const pinnedAt = (el: Element, ctx: RuleContext): boolean =>
-  pinnedRootOf(
-    kinOf([el]),
-    ctx.pass("cover:index", () => build(ctx))
-  ) !== null;
+  pinnedRootOf(kinOf([el]), indexOf(ctx)) !== null;
 
 const pinnedRoots = (ctx: RuleContext): Element[] =>
-  ctx.pass("cover:index", () => build(ctx)).pinned.map((pin) => pin.el);
+  indexOf(ctx).pinned.map((pin) => pin.el);
 
 const overlapped = (
   el: Element,
@@ -671,7 +709,7 @@ const overlapped = (
 ): boolean => {
   const self = kinOf([el]);
   const kin = allowed.length === 0 ? self : kinOf([el, ...allowed]);
-  const index = ctx.pass("cover:index", () => build(ctx));
+  const index = indexOf(ctx);
   const root = pinnedRootOf(self, index);
 
   if (pinnedCover(index, el, self, root)) {
@@ -743,5 +781,6 @@ export {
   outOfReach,
   pinnedAt,
   pinnedRoots,
+  prepareCover,
   projectInto,
 };

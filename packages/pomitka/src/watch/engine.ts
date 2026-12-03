@@ -121,7 +121,10 @@ type PassWork = {
   removed: boolean;
   started: number;
   styleRules: Rule[];
+  pending: Set<Prepare>;
 };
+
+type Prepare = NonNullable<Rule["prepare"]>;
 
 type Publish = "batch" | "core" | "done";
 
@@ -667,6 +670,8 @@ const createEngine = (options: EngineOptions): Engine => {
   const slicer = createSlicer();
   const cvEvents = `on${CV_EVENT}` in HTMLElement.prototype;
   const passMemo = new Map<string, unknown>();
+  const prepared = new Set<Prepare>();
+  let eager = false;
   const cssMoved = cssWatcher();
   const sliceMemo = new Map<string, unknown>();
   const ignoreSelector = [`[${IGNORE_ATTR}]`, FOREIGN, ...ignore].join(", ");
@@ -1541,6 +1546,10 @@ const createEngine = (options: EngineOptions): Engine => {
     work: PassWork
   ): Promise<boolean> => {
     for (const el of elements) {
+      if (work.pending.size > 0 && !(await readyFor(el, work))) {
+        return false;
+      }
+
       if (!work.done.has(el)) {
         checkOne(el, work, walkRestyle);
       }
@@ -1734,8 +1743,76 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const prepareWith = async (prepare: Prepare): Promise<boolean> => {
+    prepared.add(prepare);
+
+    const epoch = mutations;
+    const since = performance.now();
+
+    try {
+      const steps = prepare(ctx);
+
+      for (let step = steps.next(); ; step = steps.next()) {
+        if (step.done === true) {
+          if (!changedSince(epoch, since)) {
+            step.value();
+          }
+
+          return true;
+        }
+
+        if (due()) {
+          await pauseWork();
+
+          if (stopped) {
+            return false;
+          }
+        }
+      }
+    } catch {
+      return true;
+    }
+  };
+
+  const ready = async (
+    rules: readonly Rule[],
+    pending: Set<Prepare> | null
+  ): Promise<boolean> => {
+    for (const { prepare } of rules) {
+      if (prepare && !prepared.has(prepare)) {
+        pending?.delete(prepare);
+
+        if (!(await prepareWith(prepare))) {
+          return false;
+        }
+      }
+    }
+
+    return true;
+  };
+
+  const readyFor = async (el: Element, work: PassWork): Promise<boolean> => {
+    if (work.done.has(el) || !el.isConnected || !isRendered(el)) {
+      return true;
+    }
+
+    const rules = work.elementPlan(el);
+
+    for (const { prepare } of rules) {
+      if (prepare && prepared.has(prepare)) {
+        work.pending.delete(prepare);
+      }
+    }
+
+    return await ready(rules, work.pending);
+  };
+
   const checkViewport = async (work: PassWork): Promise<boolean> => {
     for (const el of nearViewport(root)) {
+      if (el && work.pending.size > 0 && !(await readyFor(el, work))) {
+        return false;
+      }
+
       if (el && !work.done.has(el)) {
         work.done.add(el);
         checkOne(el, work, walkRestyle);
@@ -1766,6 +1843,10 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (!rule.steps) {
       return run(rule, root);
+    }
+
+    if (eager && !(await ready([rule], null))) {
+      return null;
     }
 
     const epoch = mutations;
@@ -1872,6 +1953,10 @@ const createEngine = (options: EngineOptions): Engine => {
   ): Promise<{ findings: Finding[]; owners: readonly Element[] } | null> => {
     if (broken.has(rule.meta.id) || !rule.region) {
       return { findings: [], owners: [] };
+    }
+
+    if (eager && !(await ready([rule], null))) {
+      return null;
     }
 
     try {
@@ -2414,6 +2499,7 @@ const createEngine = (options: EngineOptions): Engine => {
     } finally {
       releaseEpoch();
       passMemo.clear();
+      prepared.clear();
       sliceMemo.clear();
       running = false;
       stats.checking = false;
@@ -2506,6 +2592,13 @@ const createEngine = (options: EngineOptions): Engine => {
       ),
       shifted: [],
       started: now,
+      pending: new Set(
+        wide
+          ? rules.flatMap(({ meta, prepare }) =>
+              prepare && !broken.has(meta.id) ? [prepare] : []
+            )
+          : []
+      ),
       stylePlan: createDispatch(styles),
       styleRules: styles,
       visited: [],
@@ -2720,12 +2813,15 @@ const createEngine = (options: EngineOptions): Engine => {
     stats.checking = true;
     options.onCheck?.();
     passMemo.clear();
+    prepared.clear();
     sliceMemo.clear();
 
     const cssAt = cssBefore();
     const wasFull = full;
     const wasRestyle = restyle && !full;
     const wide = wasFull || wasRestyle;
+
+    eager = wide;
     const runDocument = documentDirty || wasFull;
     const runPage = geometry || wide || catchUpDue();
     const work = newWork(wide, false);

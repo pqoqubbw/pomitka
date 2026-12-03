@@ -16,6 +16,7 @@ import {
   mightBeCovered,
   outOfReach,
   pinnedAt,
+  prepareCover,
   projectInto,
 } from "../core/cover";
 import { DOC } from "../core/doc";
@@ -2855,6 +2856,7 @@ const contrast: Rule = {
     title: "text contrast is too low",
     wcag: "1.4.3",
   },
+  prepare: prepareCover,
   scope: "element",
   value,
 };

@@ -12,7 +12,7 @@ import {
   rgbaOf,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { mightBeCovered, outOfReach } from "../core/cover";
+import { mightBeCovered, outOfReach, prepareCover } from "../core/cover";
 import {
   isAriaHidden,
   isDisabled,
@@ -1811,6 +1811,7 @@ const nonTextContrast: Rule = {
     title: "control or icon contrast is too low",
     wcag: "1.4.11",
   },
+  prepare: prepareCover,
   scope: "element",
   value,
 };
