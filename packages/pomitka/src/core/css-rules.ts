@@ -42,7 +42,7 @@ const LOCKED = new WeakSet<CSSStyleSheet>();
 
 const FLATS: SheetMemo<FlatSheet> = new WeakMap();
 
-const FLAT_STEP = 64;
+const FLAT_STEP = 8;
 
 const sheetRules = (sheet: CSSStyleSheet): CSSRuleList | null => {
   if (LOCKED.has(sheet)) {

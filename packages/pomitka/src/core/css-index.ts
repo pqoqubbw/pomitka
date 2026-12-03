@@ -878,6 +878,8 @@ const sheetSteps = function* sheetSteps(
 
   for (const rule of flat.keyframes) {
     keyframes.set(rule.name, keyframesOf(rule));
+
+    yield;
   }
 
   for (const { names, selector, style } of flat.items) {
