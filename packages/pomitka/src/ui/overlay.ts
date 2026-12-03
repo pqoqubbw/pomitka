@@ -1181,7 +1181,8 @@ const placeChip = (
   ring: Ring,
   w: number,
   taken: Set<number> | null,
-  crossing: Crossing
+  crossing: Crossing,
+  commit = true
 ): Box | null => {
   for (const spot of spotsFor(s, outerOf(s, ring), w)) {
     const box = { h: CHIP_H, w, x: spot.x, y: spot.y };
@@ -1200,8 +1201,10 @@ const placeChip = (
       continue;
     }
 
-    for (const key of keys) {
-      taken.add(key);
+    if (commit) {
+      for (const key of keys) {
+        taken.add(key);
+      }
     }
 
     return box;
@@ -1218,7 +1221,7 @@ const lastSpot = (
   open: Crossing,
   rings: readonly Ring[]
 ): Box => {
-  const near = placeChip(s, ring, w, new Set(taken), open);
+  const near = placeChip(s, ring, w, taken, open, false);
 
   if (near === null) {
     return forcedSpot(s, ring, w, taken);
