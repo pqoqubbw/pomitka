@@ -1,3 +1,4 @@
+import { inTreeOrder } from "../core/accname";
 import {
   isGrouping,
   memoSheet,
@@ -37,6 +38,14 @@ const PLACEMENT = [
   "grid-column-start",
   "grid-column-end",
 ];
+
+const REORDERING = new Set([
+  "order",
+  "flex-direction",
+  "grid-auto-flow",
+  "grid-template-areas",
+  ...PLACEMENT,
+]);
 
 const LINE = /^-?\d+$|^-?\d+\s+[a-z][\w-]*$|^[a-z][\w-]*(?:\s+-?\d+)?$/iu;
 
@@ -87,6 +96,18 @@ const reorders = (style: CSSStyleDeclaration): boolean => {
   );
 };
 
+const mayReorder = (style: CSSStyleDeclaration): boolean => {
+  const count = style.length;
+
+  for (let index = 0; index < count; index += 1) {
+    if (REORDERING.has(style.item(index))) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const walk = (
   rules: CSSRuleList,
   parent: string | null,
@@ -102,7 +123,9 @@ const walk = (
     } else if (rule instanceof CSSStyleRule) {
       const selector = nestedSelector(rule.selectorText, parent);
 
-      if (reorders(rule.style) && !selector.includes("::")) {
+      const { style } = rule;
+
+      if (mayReorder(style) && reorders(style) && !selector.includes("::")) {
         found.push(selector);
       }
 
@@ -130,21 +153,26 @@ const selectorsIn = (sheet: CSSStyleSheet): string[] => {
 };
 
 const select = (root: Element, selectors: readonly string[]): Element[] => {
-  if (selectors.length === 0) {
-    return [];
+  const lists: Element[][] = [];
+  let valid = true;
+
+  for (const selector of selectors) {
+    try {
+      const list = [...root.querySelectorAll(selector)];
+
+      if (list.length > 0) {
+        lists.push(list);
+      }
+    } catch {
+      valid = false;
+    }
   }
 
-  try {
-    return [...root.querySelectorAll(selectors.join(","))];
-  } catch {
-    return selectors.flatMap((selector) => {
-      try {
-        return [...root.querySelectorAll(selector)];
-      } catch {
-        return [];
-      }
-    });
+  if (!valid || lists.length < 2) {
+    return lists.flat();
   }
+
+  return [...new Set(lists.flat())].toSorted(inTreeOrder);
 };
 
 const candidates = (root: Element, ctx: RuleContext): Set<Element> => {

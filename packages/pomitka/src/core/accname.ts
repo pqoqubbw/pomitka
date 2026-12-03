@@ -758,4 +758,4 @@ const accessibleName = (el: Element): NameResult => {
   return result;
 };
 
-export { accessibleName, labelsOf };
+export { accessibleName, inTreeOrder, labelsOf };
