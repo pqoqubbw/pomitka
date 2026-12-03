@@ -14,6 +14,7 @@ const ctxOf = (): RuleContext => {
 
       return store.get(key) as T;
     },
+    shadowRootOf: (el: Element) => el.shadowRoot,
   } as unknown as RuleContext;
 };
 
@@ -121,5 +122,50 @@ describe("pseudo hosts", () => {
     expect(b && mayHavePseudos(b, ctx)).toBeFalsy();
 
     document.adoptedStyleSheets = [];
+  });
+
+  it("keeps slotted elements a shadow sheet can decorate", () => {
+    document.body.innerHTML = '<div id="host"><p class="slotted">s</p></div>';
+
+    const host = document.querySelector("#host");
+    const root = host?.attachShadow({ mode: "open" });
+
+    if (root) {
+      root.innerHTML =
+        "<style>::slotted(p)::before { content: 'x'; }</style><slot></slot>";
+    }
+
+    const ctx = ctxOf();
+    const slotted = document.querySelector(".slotted");
+
+    expect(
+      slotted && (!generated(slotted) || mayHavePseudos(slotted, ctx))
+    ).toBeTruthy();
+  });
+
+  it("keeps shadow hosts their own sheets can decorate", () => {
+    document.body.innerHTML =
+      '<div id="open-host"></div><x-closed id="closed-host"></x-closed>';
+
+    const style = "<style>:host::before { content: 'x'; }</style>";
+    const open = document.querySelector("#open-host");
+    const closed = document.querySelector("#closed-host");
+
+    open?.attachShadow({ mode: "open" }).append(document.createElement("i"));
+
+    open?.shadowRoot?.append(
+      document.createRange().createContextualFragment(style)
+    );
+
+    closed
+      ?.attachShadow({ mode: "closed" })
+      .append(document.createRange().createContextualFragment(style));
+
+    const ctx = ctxOf();
+    const missed = [open, closed].filter(
+      (el) => el !== null && generated(el) && !mayHavePseudos(el, ctx)
+    );
+
+    expect(missed.map((el) => el?.id)).toStrictEqual([]);
   });
 });

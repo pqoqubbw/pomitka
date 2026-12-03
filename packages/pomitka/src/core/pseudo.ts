@@ -9,7 +9,7 @@ import {
 import type { SheetMemo } from "./css-rules";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
-import { attrOf, matchesOf } from "./el";
+import { attrOf, matchesOf, slotOf } from "./el";
 import { inEpoch, indexIn } from "./epoch";
 
 type Candidate = {
@@ -312,7 +312,12 @@ const keysOf = (el: Element, hosts: Hosts): string[] => {
 };
 
 const mayHavePseudos = (el: Element, ctx: RuleContext): boolean => {
-  if (el.getRootNode() !== document) {
+  if (
+    el.getRootNode() !== document ||
+    slotOf(el) !== null ||
+    tagOf(el).includes("-") ||
+    ctx.shadowRootOf(el) !== null
+  ) {
     return true;
   }
 
