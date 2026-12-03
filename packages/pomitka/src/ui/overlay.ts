@@ -245,6 +245,8 @@ type Crossing = {
 
 type Mutated = { node: Node; stamp: number };
 
+type Follow = { list: Entry[]; until: number; version: number };
+
 type Extent = { x: number; y: number };
 
 type TimelineCtor = new (options: {
@@ -290,6 +292,41 @@ const WIDTH_CAP = 2048;
 const LOOSE_PROBE = 8;
 const PROBE_SAMPLES = 8;
 const PROBE_SCOPES = 32;
+const FOLLOW_CAP = 256;
+const PAINT_ONLY = new Set([
+  "backdrop-filter",
+  "background-position",
+  "background-position-x",
+  "background-position-y",
+  "background-size",
+  "box-shadow",
+  "clip-path",
+  "fill",
+  "fill-opacity",
+  "filter",
+  "mask-position",
+  "mask-size",
+  "offset-anchor",
+  "offset-distance",
+  "offset-path",
+  "offset-position",
+  "offset-rotate",
+  "opacity",
+  "outline-offset",
+  "outline-width",
+  "perspective",
+  "perspective-origin",
+  "rotate",
+  "scale",
+  "stroke",
+  "stroke-dashoffset",
+  "stroke-opacity",
+  "text-shadow",
+  "transform",
+  "transform-origin",
+  "translate",
+]);
+const FRAME_KEYS = new Set(["composite", "computedOffset", "easing", "offset"]);
 
 const required = <T>(value: T | null | undefined): T => {
   if (value === null || value === undefined) {
@@ -844,6 +881,51 @@ const TIMELINE: TimelineCtor | null = (() => {
 
   return isTimelineCtor(value) ? value : null;
 })();
+
+const paintOnly = (name: string) =>
+  PAINT_ONLY.has(name) || name.endsWith("-color") || name.endsWith("-radius");
+
+const kebabOf = (key: string) =>
+  key.replaceAll(/[A-Z]/gu, (c) => `-${c.toLowerCase()}`);
+
+const framesPaintOnly = (effect: KeyframeEffect): boolean =>
+  effect
+    .getKeyframes()
+    .every((frame) =>
+      Object.keys(frame).every(
+        (key) => FRAME_KEYS.has(key) || paintOnly(kebabOf(key))
+      )
+    );
+
+const movesOnlyInside = (event: Event, target: Element): boolean => {
+  if (event instanceof TransitionEvent) {
+    return paintOnly(event.propertyName);
+  }
+
+  if (!(event instanceof AnimationEvent)) {
+    return false;
+  }
+
+  const own = target
+    .getAnimations({ subtree: true })
+    .filter(
+      (animation) =>
+        animation instanceof CSSAnimation &&
+        animation.animationName === event.animationName &&
+        animation.effect instanceof KeyframeEffect &&
+        animation.effect.target === target &&
+        (animation.effect.pseudoElement ?? "") === event.pseudoElement
+    );
+
+  return (
+    own.length > 0 &&
+    own.every(
+      (animation) =>
+        animation.effect instanceof KeyframeEffect &&
+        framesPaintOnly(animation.effect)
+    )
+  );
+};
 
 const isOwnNode = (node: Node) =>
   node instanceof Element && tagOf(node).startsWith("pomitka");
@@ -1420,6 +1502,9 @@ const createOverlay = (
   let pageAt: Point = { x: 0, y: 0 };
   let nearY = Number.NaN;
   let reaching = false;
+  let version = 0;
+  const follows = new Map<Element, Follow>();
+  const stills = new WeakMap<Element, number>();
 
   const sources = new IntersectionObserver(
     (entriesSeen) => {
@@ -2866,6 +2951,7 @@ const createOverlay = (
   };
 
   const busy = () =>
+    follows.size > 0 ||
     unplaced.size > 0 ||
     sweepLeft > 0 ||
     reaching ||
@@ -2998,6 +3084,8 @@ const createOverlay = (
     sweep(performance.now() + SWEEP_MS);
     reachAhead(performance.now() + AHEAD_MS);
 
+    trackFollows(start);
+
     const shifted = shifts !== shiftsBefore || docHeight !== heightBefore;
 
     endProbe(shifted, start, light);
@@ -3080,6 +3168,60 @@ const createOverlay = (
     redrawAll();
   };
 
+  const followInside = (target: Element): boolean => {
+    const until = performance.now() + FOLLOW_MS;
+    const known = follows.get(target);
+
+    if (known && known.version === version) {
+      known.until = until;
+      request();
+
+      return true;
+    }
+
+    if (stills.get(target) === version) {
+      return true;
+    }
+
+    const list: Entry[] = [];
+
+    for (const e of all) {
+      if (composedContains(target, e.el)) {
+        if (list.length >= FOLLOW_CAP) {
+          return false;
+        }
+
+        list.push(e);
+      }
+    }
+
+    if (list.length === 0) {
+      stills.set(target, version);
+
+      return true;
+    }
+
+    follows.set(target, { list, until, version });
+    request();
+
+    return true;
+  };
+
+  const trackFollows = (now: number) => {
+    for (const [target, { list, until }] of follows) {
+      if (until <= now) {
+        follows.delete(target);
+        continue;
+      }
+
+      for (const e of list) {
+        if (entries.get(e.el) === e && !unplaced.has(e)) {
+          measure(e);
+        }
+      }
+    }
+  };
+
   const follow = () => {
     settleEarly = false;
     animationUntil = performance.now() + FOLLOW_MS;
@@ -3103,6 +3245,7 @@ const createOverlay = (
     gridRemove(e);
     unplaced.delete(e);
     entries.delete(e.el);
+    version += 1;
 
     const tail = all.pop();
 
@@ -3146,6 +3289,7 @@ const createOverlay = (
     };
 
     entries.set(group.el, entry);
+    version += 1;
     all.push(entry);
     unplaced.add(entry);
   };
@@ -3409,7 +3553,17 @@ const createOverlay = (
   };
 
   const onFollow = (event: Event) => {
-    if (event.target instanceof Node && isOwnNode(event.target)) {
+    const { target } = event;
+
+    if (target instanceof Node && isOwnNode(target)) {
+      return;
+    }
+
+    if (
+      target instanceof Element &&
+      movesOnlyInside(event, target) &&
+      followInside(target)
+    ) {
       return;
     }
 
@@ -3454,6 +3608,7 @@ const createOverlay = (
     }
 
     if (relevant) {
+      version += 1;
       probe(scopes);
     }
   });
@@ -3564,6 +3719,7 @@ const createOverlay = (
     }
 
     entries.clear();
+    follows.clear();
     all.length = 0;
     unplaced.clear();
     topRoot.remove();
