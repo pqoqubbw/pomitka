@@ -400,6 +400,16 @@ const OBSERVED = {
   subtree: true,
 } as const;
 
+const hasElement = (nodes: NodeList): boolean => {
+  for (const node of nodes) {
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const inShadow = (el: Element): boolean =>
   el.getRootNode() instanceof ShadowRoot;
 
@@ -421,17 +431,19 @@ const slottedUnder = (el: Element): Element[] => {
 };
 
 const composedContains = (scope: Element, el: Element): boolean => {
-  for (let node: Node | null = el; node;) {
-    if (node === scope) {
+  for (let node: Element = el; ;) {
+    if (scope.contains(node)) {
       return true;
     }
 
-    const parent: Node | null = node.parentNode;
+    const top = node.getRootNode();
 
-    node = parent instanceof ShadowRoot ? parent.host : parent;
+    if (!(top instanceof ShadowRoot)) {
+      return false;
+    }
+
+    node = top.host;
   }
-
-  return false;
 };
 
 const elementOfNode = (node: Node): Element | null => {
@@ -675,6 +687,15 @@ const createEngine = (options: EngineOptions): Engine => {
   const cssMoved = cssWatcher();
   const sliceMemo = new Map<string, unknown>();
   const ignoreSelector = [`[${IGNORE_ATTR}]`, FOREIGN, ...ignore].join(", ");
+  const memoIgnore = !ignore.some((selector) => /[:|\\]/u.test(selector));
+  const ignoreAttrs = new Set([
+    "class",
+    "id",
+    ...[...ignoreSelector.matchAll(/\[(?<name>[^\]=~|^$*\s]+)/gu)].map(
+      (found) => (found.groups?.name ?? "").toLowerCase()
+    ),
+  ]);
+  const ignoreMemo = new Map<Element, boolean>();
   let { target } = options;
   const { annotate, targetSize = DEFAULT_TARGET_SIZE, wcag = "2.2" } = options;
   let nextId = 1;
@@ -860,8 +881,34 @@ const createEngine = (options: EngineOptions): Engine => {
     return id;
   };
 
-  const ignored = (el: Element): boolean =>
+  const regroups = (record: MutationRecord): boolean =>
+    record.type === "attributes"
+      ? ignoreAttrs.has((record.attributeName ?? "").toLowerCase())
+      : record.type === "childList" &&
+        (hasElement(record.addedNodes) || hasElement(record.removedNodes));
+
+  const ignoredLive = (el: Element): boolean =>
     isOwn(el) || closestOf(el, ignoreSelector) !== null;
+
+  const ignored = (el: Element): boolean => {
+    const known = ignoreMemo.get(el);
+
+    if (known !== undefined) {
+      return known;
+    }
+
+    const value = ignoredLive(el);
+    const top = el.getRootNode();
+
+    if (
+      memoIgnore &&
+      (top === doc || (top instanceof ShadowRoot && watchedShadows.has(top)))
+    ) {
+      ignoreMemo.set(el, value);
+    }
+
+    return value;
+  };
 
   const issueOf = (key: string, el: Element, finding: Finding): Issue => ({
     ...finding,
@@ -3239,7 +3286,15 @@ const createEngine = (options: EngineOptions): Engine => {
     minorSignal = false;
   };
 
+  const forgetIgnored = (records: readonly MutationRecord[]): void => {
+    if (ignoreMemo.size > 0 && records.some(regroups)) {
+      ignoreMemo.clear();
+    }
+  };
+
   const onRecords = (records: readonly MutationRecord[]): void => {
+    forgetIgnored(records);
+
     const moves = movesIn(records);
 
     for (const record of records) {
@@ -3269,6 +3324,8 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const onObserved = (records: MutationRecord[]): void => {
+    forgetIgnored(records);
+
     if (running || stopped) {
       drainRecords();
       onRecords(records);

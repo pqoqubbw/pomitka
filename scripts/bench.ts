@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
@@ -58,7 +59,16 @@ type Bench = {
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SRC = path.join(ROOT, "packages/pomitka/src");
 
-const PHASES = ["first", "text", "insert", "restyle", "scroll"] as const;
+const PHASES = [
+  "first",
+  "text",
+  "attr",
+  "class",
+  "insert",
+  "restyle",
+  "scroll",
+  "clock",
+] as const;
 
 const WRAPPED = [
   ["window", "getComputedStyle"],
@@ -96,6 +106,7 @@ const OUT = path.resolve(argOf("out", path.join(ROOT, ".bench")));
 const PAGES_DIR = argOf("pages", "");
 const ONLY = argsOf("page");
 const FIRST_ONLY = process.argv.includes("--first");
+const PROFILE_PHASE = argOf("profile-phase", "");
 const PORT = Number(
   argOf("port", String(4600 + Math.floor(Math.random() * 400)))
 );
@@ -412,10 +423,12 @@ const measure = async ({
   level,
   mode,
   firstOnly,
+  profilePhase,
 }: {
   level: string;
   mode: string;
   firstOnly: boolean;
+  profilePhase: string;
 }): Promise<{
   elements: number;
   issues: number;
@@ -494,6 +507,7 @@ const measure = async ({
   const walls: Record<string, number> = {};
   const counts: Record<string, number> = {};
   const phased: Record<string, number> = {};
+  const reports: string[] = [];
 
   const snapshot = (phase: string): void => {
     const live = scope.__counts ?? {};
@@ -517,6 +531,10 @@ const measure = async ({
 
     performance.mark(`bench:${name}:start`);
 
+    if (profilePhase === name) {
+      console.profile(name);
+    }
+
     const started = performance.now();
 
     act();
@@ -529,12 +547,21 @@ const measure = async ({
 
     await instance.settled(300_000);
     walls[name] = performance.now() - started;
+
+    if (profilePhase === name) {
+      console.profileEnd(name);
+    }
+
     performance.mark(`bench:${name}:end`);
     snapshot(name);
 
     for (const [id, ms] of Object.entries(spent)) {
       phased[`${name} ${id}`] = ms;
       spent[id] = 0;
+    }
+
+    if (name !== "first") {
+      reports.push(`${name}:${JSON.stringify(instance.json())}`);
     }
 
     await new Promise((resolve) => {
@@ -559,14 +586,14 @@ const measure = async ({
 
   walls.json = performance.now() - jsonStarted;
 
-  const digest = JSON.stringify(issues);
+  const digest = () => [JSON.stringify(issues), ...reports].join("\n");
 
   if (firstOnly) {
     instance.destroy();
 
     return {
       counts,
-      digest,
+      digest: digest(),
       elements: document.querySelectorAll("*").length,
       probe: JSON.stringify(
         (globalThis as { __probe?: unknown }).__probe ?? null
@@ -602,6 +629,18 @@ const measure = async ({
     }
   });
 
+  const attrTarget = all[Math.floor(all.length / 3)];
+
+  await phase("attr", () => {
+    attrTarget?.setAttribute("title", "bench title");
+  });
+
+  const classTarget = all[Math.floor((all.length * 2) / 3)];
+
+  await phase("class", () => {
+    classTarget?.classList.toggle("bench-class");
+  });
+
   await phase("insert", () => {
     const box = document.createElement("div");
 
@@ -626,11 +665,37 @@ const measure = async ({
     300
   );
 
+  const clock = document.createElement("p");
+
+  clock.textContent = "00:00:00.0";
+  document.body.prepend(clock);
+
+  await phase("clockstart", () => {
+    performance.now();
+  });
+
+  let ticks = 0;
+
+  await phase(
+    "clock",
+    () => {
+      const timer = setInterval(() => {
+        ticks += 1;
+        clock.textContent = `00:00:${String(ticks).padStart(4, "0")}`;
+
+        if (ticks >= 50) {
+          clearInterval(timer);
+        }
+      }, 100);
+    },
+    5000
+  );
+
   instance.destroy();
 
   return {
     counts,
-    digest,
+    digest: digest(),
     elements: document.querySelectorAll("*").length,
     issues: issues.length,
     probe: JSON.stringify(
@@ -792,8 +857,17 @@ const runOnce = async (
     profile: Profile | null;
   } = { profile: null, result: null };
 
+  if (MODE === "profile" && PROFILE_PHASE !== "") {
+    await cdp.send("Profiler.enable");
+    await cdp.send("Profiler.setSamplingInterval", { interval: 50 });
+
+    cdp.on("Profiler.consoleProfileFinished", ({ profile }) => {
+      got.profile = profile as unknown as Profile;
+    });
+  }
+
   const events = await traceOf(cdp, async () => {
-    if (MODE === "profile") {
+    if (MODE === "profile" && PROFILE_PHASE === "") {
       await cdp.send("Profiler.enable");
       await cdp.send("Profiler.setSamplingInterval", { interval: 100 });
       await cdp.send("Profiler.start");
@@ -803,9 +877,10 @@ const runOnce = async (
       firstOnly: FIRST_ONLY,
       level: LEVEL,
       mode: MODE,
+      profilePhase: PROFILE_PHASE,
     });
 
-    if (MODE === "profile") {
+    if (MODE === "profile" && PROFILE_PHASE === "") {
       got.profile = (
         (await cdp.send("Profiler.stop")) as { profile: Profile }
       ).profile;
@@ -846,7 +921,13 @@ const runOnce = async (
 
   return {
     counts: done.counts,
-    digest: done.digest,
+    digest: done.digest
+      .split("\n")
+      .map(
+        (part) =>
+          `${part.split(":")[0]?.slice(0, 2) ?? ""}${createHash("sha1").update(part).digest("hex").slice(0, 4)}`
+      )
+      .join("."),
     elements: done.elements,
     heap: (after - before) / 1024 / 1024,
     issues: done.issues,
@@ -880,7 +961,9 @@ const summarize = (samples: readonly Sample[]): void => {
     const digests = new Set(own.map((sample) => sample.digest));
 
     if (digests.size > 1) {
-      console.log(`!! reports differ between runs/sources (${digests.size})`);
+      console.log(
+        `!! reports differ between runs/sources (${digests.size}): ${own.map((sample) => `${sample.label}:${sample.digest}`).join(" ")}`
+      );
     }
 
     for (const [label] of SOURCES) {
