@@ -425,6 +425,18 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
 
   const { block, wrappers } = container;
   const text = getComputedStyle(block);
+  const candidate = opaque(style.color);
+  const around = opaque(text.color);
+
+  if (
+    candidate === null ||
+    around === null ||
+    contrastRatio(candidate, around) >= MIN_CONTRAST ||
+    deltaE2000(candidate, around) < MIN_DELTA_E
+  ) {
+    return null;
+  }
+
   const backdrop = backdropOf(block, ctx);
 
   if (
@@ -446,17 +458,12 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const link = linkColor(el, text, backdrop);
-  const around = opaque(text.color);
 
-  if (link === null || around === null) {
+  if (link === null) {
     return null;
   }
 
   const ratio = contrastRatio(link, around);
-
-  if (ratio >= MIN_CONTRAST || deltaE2000(link, around) < MIN_DELTA_E) {
-    return null;
-  }
 
   return {
     data: { link: toHex(link), ratio: ratioText(ratio), text: toHex(around) },
