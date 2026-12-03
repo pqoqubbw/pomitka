@@ -291,10 +291,8 @@ const insetColors = (shadow: string): Inset[] | null => {
   return colors.length > MAX_INSETS ? null : colors;
 };
 
-const insetsOf = (style: CSSStyleDeclaration): readonly Inset[] =>
-  paintsInset(style.boxShadow)
-    ? (insetColors(style.boxShadow) ?? NO_INSETS)
-    : NO_INSETS;
+const insetsOf = (shadow: string): readonly Inset[] =>
+  paintsInset(shadow) ? (insetColors(shadow) ?? NO_INSETS) : NO_INSETS;
 
 const newColumns = (): Map<Element, boolean> => new Map();
 
@@ -354,16 +352,22 @@ const BACKDROP_REASON = "a backdrop filter is applied";
 
 const BLUR_ONLY = /^blur\((?<radius>[\d.]+)px\)$/u;
 
-const blurOf = (style: CSSStyleDeclaration): number => {
-  const radius = BLUR_ONLY.exec(style.backdropFilter ?? "")?.groups?.radius;
+const blurOf = (backdrop: string | undefined): number => {
+  const radius = BLUR_ONLY.exec(backdrop ?? "")?.groups?.radius;
 
   return radius === undefined ? 0 : Number(radius);
+};
+
+type Painting = {
+  backdrop: string | undefined;
+  parsed: boolean;
+  shadow: string;
 };
 
 const imageReason = (
   el: Element,
   style: CSSStyleDeclaration,
-  parsed: boolean,
+  { backdrop, parsed, shadow }: Painting,
   ctx: RuleContext
 ): string | null => {
   if (!parsed) {
@@ -374,13 +378,16 @@ const imageReason = (
     return IMAGE_REASON;
   }
 
-  const backdrop = style.backdropFilter;
-
-  if (backdrop && backdrop !== "none" && blurOf(style) === 0) {
+  if (
+    backdrop !== undefined &&
+    backdrop !== "" &&
+    backdrop !== "none" &&
+    blurOf(backdrop) === 0
+  ) {
     return BACKDROP_REASON;
   }
 
-  if (paintsInset(style.boxShadow) && insetColors(style.boxShadow) === null) {
+  if (paintsInset(shadow) && insetColors(shadow) === null) {
     return "an inset shadow paints over the background";
   }
 
@@ -487,19 +494,23 @@ const readLayer = (
   const { overflowX, overflowY } = style;
   const look =
     contents || !mayHavePseudos(el, ctx) ? null : pseudoLook(el, style);
+  const painting: Painting = {
+    backdrop: style.backdropFilter,
+    parsed: parsed !== null,
+    shadow: style.boxShadow,
+  };
 
   const layer: Layer = {
     bg: contents ? TRANSPARENT : (parsed?.rgba ?? TRANSPARENT),
-    blur: contents ? 0 : blurOf(style),
+    blur: contents ? 0 : blurOf(painting.backdrop),
     clips: !contents && (overflowX !== "visible" || overflowY !== "visible"),
     contents,
     flow: flowOf(style.display),
     group: contents ? null : groupReason(style),
     image: contents
       ? null
-      : (nativeReason(el, style) ??
-        imageReason(el, style, parsed !== null, ctx)),
-    insets: contents ? NO_INSETS : insetsOf(style),
+      : (nativeReason(el, style) ?? imageReason(el, style, painting, ctx)),
+    insets: contents ? NO_INSETS : insetsOf(painting.shadow),
     look,
     opacity: contents ? 1 : Number(style.opacity),
     scrolls: SCROLLING.has(overflowX) || SCROLLING.has(overflowY),

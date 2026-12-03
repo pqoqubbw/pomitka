@@ -102,9 +102,14 @@ const bordered = (s: CSSStyleDeclaration): boolean =>
     s.borderLeftWidth,
   ].some((width) => width !== "0px");
 
+const NON_SPACE = /\S/u;
+
 const ownText = (el: Element): boolean => {
   for (const node of el.childNodes) {
-    if (node.nodeType === Node.TEXT_NODE && (node.textContent ?? "").trim()) {
+    if (
+      node.nodeType === Node.TEXT_NODE &&
+      NON_SPACE.test(node.nodeValue ?? "")
+    ) {
       return true;
     }
   }
@@ -221,10 +226,25 @@ const reachOf = (el: Element, s: CSSStyleDeclaration): Element => {
   return el;
 };
 
-const childrenOf = (el: Element, ctx: RuleContext): Element[] => {
+const pushChildren = (
+  stack: Visit[],
+  el: Element,
+  walk: Walk,
+  ctx: RuleContext
+): void => {
   const root = ctx.shadowRootOf(el);
 
-  return root ? [...root.children, ...el.children] : [...el.children];
+  for (const parent of root ? [el, root] : [el]) {
+    const { children } = parent;
+
+    for (let at = children.length - 1; at >= 0; at -= 1) {
+      const child = children[at];
+
+      if (child) {
+        stack.push({ el: child, walk });
+      }
+    }
+  }
 };
 
 const addPainter = (index: Index, painter: Painter): void => {
@@ -361,11 +381,7 @@ const indexSteps = function* indexSteps(
     const next = visit(top.el, top.walk, index, ctx);
 
     if (next) {
-      const children = childrenOf(top.el, ctx);
-
-      for (const child of children.toReversed()) {
-        stack.push({ el: child, walk: next });
-      }
+      pushChildren(stack, top.el, next, ctx);
     }
 
     yield;
