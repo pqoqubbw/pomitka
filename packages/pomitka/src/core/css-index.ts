@@ -1104,6 +1104,18 @@ const cssIndexOf = (el: Element, ctx: RuleContext): CssIndex => {
 const documentIndexOf = (el: Element, ctx: RuleContext): CssIndex =>
   cssIndexOf(el.ownerDocument.documentElement, ctx);
 
+const prepareCss = function* prepareCss(
+  ctx: RuleContext
+): Generator<undefined, () => void, undefined> {
+  for (const sheet of sheetsOf(ctx.doc)) {
+    yield* partSteps(sheet);
+  }
+
+  return () => {
+    documentIndexOf(DOC.documentElement(ctx.doc), ctx);
+  };
+};
+
 const push = (
   map: Map<string, CssEntry[]>,
   key: string,
@@ -1345,6 +1357,7 @@ export {
   declaresMatching,
   documentIndexOf,
   matchingIn,
+  prepareCss,
   safeMatches,
   subjectMatches,
   triggeredIn,

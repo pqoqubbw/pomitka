@@ -1,3 +1,4 @@
+import { prepareCss } from "../core/css-index";
 import { derived, flatSheet } from "../core/css-rules";
 import type { FlatItem, FlatSheet, Scope } from "../core/css-rules";
 import { DOC } from "../core/doc";
@@ -624,6 +625,7 @@ const orientationLock: Rule = {
     title: "content is locked to one orientation",
     wcag: "1.3.4",
   },
+  prepare: prepareCss,
   scope: "page",
   value,
 };

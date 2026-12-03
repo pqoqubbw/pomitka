@@ -1,3 +1,4 @@
+import { prepareCss } from "../core/css-index";
 import { derived, flatSheet } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
 import { DOC } from "../core/doc";
@@ -439,6 +440,7 @@ const viewportFont: Rule = {
     title: "text size is set only in viewport units",
     wcag: "1.4.4",
   },
+  prepare: prepareCss,
   scope: "page",
   value,
 };

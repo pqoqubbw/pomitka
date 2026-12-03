@@ -1,4 +1,4 @@
-import { cssIndexOf, documentIndexOf } from "../core/css-index";
+import { cssIndexOf, documentIndexOf, prepareCss } from "../core/css-index";
 import { styleOf } from "../core/dom";
 import { attrOf } from "../core/el";
 import { code, note } from "../core/sheet";
@@ -167,6 +167,7 @@ const layoutAnimation: Rule = {
     title: "animation redoes the layout",
     wcag: "",
   },
+  prepare: prepareCss,
   scope: "element",
   value,
 };

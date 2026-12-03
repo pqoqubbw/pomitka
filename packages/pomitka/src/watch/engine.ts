@@ -1888,12 +1888,12 @@ const createEngine = (options: EngineOptions): Engine => {
       return [];
     }
 
-    if (!rule.steps) {
-      return run(rule, root);
-    }
-
     if (eager && !(await ready([rule], null))) {
       return null;
+    }
+
+    if (!rule.steps) {
+      return run(rule, root);
     }
 
     const epoch = mutations;

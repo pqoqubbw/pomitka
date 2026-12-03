@@ -12,7 +12,7 @@ import {
   rgbaOf,
 } from "../core/color";
 import type { Rgba } from "../core/color";
-import { mightBeCovered, outOfReach, prepareCover } from "../core/cover";
+import { mightBeCovered, outOfReach } from "../core/cover";
 import {
   isAriaHidden,
   isDisabled,
@@ -23,6 +23,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf, isTextNode, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
   COVERED_LINE,
@@ -1814,7 +1815,7 @@ const nonTextContrast: Rule = {
     title: "control or icon contrast is too low",
     wcag: "1.4.11",
   },
-  prepare: prepareCover,
+  prepare: prepareCssAndCover,
   scope: "element",
   value,
 };

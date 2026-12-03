@@ -16,7 +16,6 @@ import {
   mightBeCovered,
   outOfReach,
   pinnedAt,
-  prepareCover,
   projectInto,
 } from "../core/cover";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
@@ -39,6 +38,7 @@ import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
 import { maskIsInert } from "../core/mask";
 import { leadingNumber } from "../core/number";
+import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
   COVERED_LINE,
@@ -2888,7 +2888,7 @@ const contrast: Rule = {
     title: "text contrast is too low",
     wcag: "1.4.3",
   },
-  prepare: prepareCover,
+  prepare: prepareCssAndCover,
   scope: "element",
   value,
 };

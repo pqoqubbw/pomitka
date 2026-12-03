@@ -1,4 +1,5 @@
 import { inTreeOrder } from "../core/accname";
+import { prepareCss } from "../core/css-index";
 import { derived, flatSheet } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
 import { DOC } from "../core/doc";
@@ -328,6 +329,7 @@ const meaningfulSequence: Rule = {
     title: "CSS shows content in a different order than the source",
     wcag: "1.3.2",
   },
+  prepare: prepareCss,
   scope: "page",
   value,
 };
