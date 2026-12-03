@@ -61,7 +61,8 @@ const SRC = path.join(ROOT, "packages/pomitka/src");
 const PHASES = ["first", "text", "insert", "restyle", "scroll"] as const;
 
 const WRAPPED = [
-  ["Window", "getComputedStyle"],
+  ["window", "getComputedStyle"],
+  ["Element", "computedStyleMap"],
   ["Element", "getBoundingClientRect"],
   ["Element", "getClientRects"],
   ["Element", "checkVisibility"],
@@ -385,7 +386,10 @@ const instrument = (wrapped: readonly (readonly [string, string])[]): void => {
   >;
 
   for (const [owner, method] of wrapped) {
-    const proto = scope[owner]?.prototype;
+    const proto =
+      owner === "window"
+        ? (globalThis as unknown as Record<string, unknown>)
+        : scope[owner]?.prototype;
     const original = proto?.[method];
 
     if (proto && typeof original === "function") {
@@ -419,6 +423,7 @@ const measure = async ({
   walls: Record<string, number>;
   rules: Record<string, number>;
   counts: Record<string, number>;
+  probe: string;
 }> => {
   const scope = globalThis as unknown as {
     __bench: Bench;
@@ -557,6 +562,9 @@ const measure = async ({
       counts,
       digest,
       elements: document.querySelectorAll("*").length,
+      probe: JSON.stringify(
+        (globalThis as { __probe?: unknown }).__probe ?? null
+      ),
       issues: issues.length,
       rules: spent,
       walls,
@@ -619,6 +627,9 @@ const measure = async ({
     digest,
     elements: document.querySelectorAll("*").length,
     issues: issues.length,
+    probe: JSON.stringify(
+      (globalThis as { __probe?: unknown }).__probe ?? null
+    ),
     rules: spent,
     walls,
   };
@@ -803,6 +814,10 @@ const runOnce = async (
 
   if (done === null) {
     throw new Error(`no result for ${name}`);
+  }
+
+  if (done.probe !== "null" && done.probe !== undefined) {
+    process.stderr.write(`probe ${name} ${label} ${done.probe}\n`);
   }
 
   if (process.env.BENCH_TRACE === "1") {
