@@ -95,6 +95,29 @@ const walkStyleRules = (
   return true;
 };
 
+const selectorsMention = (rule: CSSRule, pattern: RegExp): boolean => {
+  if (rule instanceof CSSStyleRule && pattern.test(rule.selectorText)) {
+    return true;
+  }
+
+  if (!isGrouping(rule) || rule instanceof CSSKeyframesRule) {
+    return false;
+  }
+
+  const { cssRules } = rule;
+  const count = cssRules.length;
+
+  for (let index = 0; index < count; index += 1) {
+    const inner = cssRules.item(index);
+
+    if (inner && selectorsMention(inner, pattern)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const sameRules = (list: CSSRuleList, known: readonly CSSRule[]): boolean =>
   list.length === known.length &&
   known.every((rule, index) => list[index] === rule);
@@ -124,6 +147,7 @@ export {
   isGrouping,
   memoSheet,
   nestedSelector,
+  selectorsMention,
   sheetRules,
   walkStyleRules,
 };

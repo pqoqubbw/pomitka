@@ -19,6 +19,7 @@ import {
   prepareCover,
   projectInto,
 } from "../core/cover";
+import { selectorsMention } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import {
   isAriaHidden,
@@ -808,7 +809,9 @@ const SHEET_SCANS = new WeakMap<CSSStyleSheet, SheetScan>();
 
 const rulesUse = (rules: CSSRuleList, from: number): boolean => {
   for (let index = from; index < rules.length; index += 1) {
-    if (LINE_PSEUDO.test(rules[index]?.cssText ?? "")) {
+    const rule = rules[index];
+
+    if (rule && selectorsMention(rule, LINE_PSEUDO)) {
       return true;
     }
   }
