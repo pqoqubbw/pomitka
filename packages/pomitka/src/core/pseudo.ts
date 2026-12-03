@@ -18,7 +18,7 @@ type Candidate = {
   media: readonly string[];
 };
 
-type Hosts = Map<string, string>;
+type Hosts = { keys: Map<string, string>; ids: boolean; classes: boolean };
 
 const BOX_PSEUDO = /:(?:before|after)\b/iu;
 
@@ -273,11 +273,17 @@ const hostsIn = (doc: Document): Hosts | null => {
     }
   }
 
-  return new Map([...lists].map(([key, list]) => [key, [...list].join(", ")]));
+  const keys = [...lists.keys()];
+
+  return {
+    classes: keys.some((key) => key.startsWith(".")),
+    ids: keys.some((key) => key.startsWith("#")),
+    keys: new Map([...lists].map(([key, list]) => [key, [...list].join(", ")])),
+  };
 };
 
 const matchIn = (el: Element, key: string, hosts: Hosts): boolean => {
-  const selector = hosts.get(key);
+  const selector = hosts.keys.get(key);
 
   try {
     return selector !== undefined && matchesOf(el, selector);
@@ -286,15 +292,17 @@ const matchIn = (el: Element, key: string, hosts: Hosts): boolean => {
   }
 };
 
-const keysOf = (el: Element): string[] => {
-  const id = attrOf(el, "id");
+const keysOf = (el: Element, hosts: Hosts): string[] => {
+  const id = hosts.ids ? attrOf(el, "id") : null;
   const keys = [ANY, tagOf(el).toLowerCase()];
 
   if (id !== null && id !== "") {
     keys.push(`#${id}`);
   }
 
-  for (const name of (attrOf(el, "class") ?? "").split(SPACES)) {
+  const names = hosts.classes ? attrOf(el, "class") : null;
+
+  for (const name of names === null ? [] : names.split(SPACES)) {
     if (name !== "") {
       keys.push(`.${name}`);
     }
@@ -320,7 +328,7 @@ const mayHavePseudos = (el: Element, ctx: RuleContext): boolean => {
   let found = memo?.get(el);
 
   if (found === undefined) {
-    found = keysOf(el).some((key) => matchIn(el, key, hosts));
+    found = keysOf(el, hosts).some((key) => matchIn(el, key, hosts));
     memo?.set(el, found);
   }
 
