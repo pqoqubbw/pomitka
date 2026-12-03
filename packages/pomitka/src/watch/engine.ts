@@ -42,6 +42,7 @@ import { createDispatch } from "./dispatch";
 import type { Dispatch } from "./dispatch";
 import { createStore, INSERT_LIMIT } from "./store";
 import type { Placement } from "./store";
+import { createWorld } from "./world";
 
 type EngineOptions = {
   root: Element;
@@ -396,6 +397,7 @@ const OBSERVED = {
   attributeOldValue: true,
   attributes: true,
   characterData: true,
+  characterDataOldValue: true,
   childList: true,
   subtree: true,
 } as const;
@@ -653,6 +655,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const catalog = new Map(options.rules.map((rule) => [rule.meta.id, rule]));
   const ids = new WeakMap<Element, number>();
   const watchedShadows = new WeakSet<ShadowRoot>();
+  const world = createWorld((shadow) => watchedShadows.has(shadow));
   const bareHosts = new Set<Element>();
   let hostsSeen = false;
   const waitingHosts = new Map<string, Set<Element>>();
@@ -754,6 +757,7 @@ const createEngine = (options: EngineOptions): Engine => {
     },
     targetSize,
     win,
+    world,
   };
 
   const liveUpdates = new Map<
@@ -2838,14 +2842,22 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const cssBefore = (): number => {
-    if (cssMoved(doc) && !full) {
-      restyle = true;
+    if (cssMoved(doc)) {
+      world.bump();
+
+      if (!full) {
+        restyle = true;
+      }
     }
 
     return cssVersion(doc);
   };
 
   const cssAfter = (wide: boolean, at: number): void => {
+    if (cssVersion(doc) !== at) {
+      world.bump();
+    }
+
     if (!wide && cssVersion(doc) !== at) {
       restyle = true;
     }
@@ -3323,7 +3335,26 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const intake = (records: readonly MutationRecord[]): void => {
+    for (const record of records) {
+      const el = elementOfNode(record.target);
+
+      if (!el || !(isOwn(el) || onlyOwn(record))) {
+        world.note(record);
+      }
+    }
+  };
+
+  const takeRecords = (): MutationRecord[] => {
+    const records = observer.takeRecords();
+
+    intake(records);
+
+    return records;
+  };
+
   const onObserved = (records: MutationRecord[]): void => {
+    intake(records);
     forgetIgnored(records);
 
     if (running || stopped) {
@@ -3354,6 +3385,10 @@ const createEngine = (options: EngineOptions): Engine => {
 
         cvSeen.set(el, isIntersecting);
 
+        if (before === false && isIntersecting) {
+          world.shift();
+        }
+
         if (before === false && isIntersecting && !ignored(el)) {
           setTrigger("", "scrolled into view");
           markDirty(el);
@@ -3366,6 +3401,8 @@ const createEngine = (options: EngineOptions): Engine => {
   const onContentShown = (event: Event): void => {
     const { target: el } = event;
     const { skipped } = event as Event & { skipped?: boolean };
+
+    world.shift();
 
     if (
       el instanceof Element &&
@@ -3387,6 +3424,8 @@ const createEngine = (options: EngineOptions): Engine => {
   const onClick = (event: Event): void => {
     const el = eventTarget(event);
 
+    world.bump();
+
     if (el) {
       setTrigger("click", "click", el);
       schedule();
@@ -3396,6 +3435,8 @@ const createEngine = (options: EngineOptions): Engine => {
   const onKey = (event: Event): void => {
     const el = eventTarget(event);
 
+    world.bump();
+
     if (el && isEditable(el)) {
       setTrigger("key", "typing in", el);
     }
@@ -3403,6 +3444,8 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const onFocus = (event: Event): void => {
     const el = eventTarget(event);
+
+    world.bump();
 
     if (el) {
       setTrigger("focus", "focus", el);
@@ -3421,17 +3464,29 @@ const createEngine = (options: EngineOptions): Engine => {
     lastScroll = performance.now();
   };
 
-  const onHover = (): void => {
+  const onHover = (event: Event): void => {
+    const { relatedTarget } = event as PointerEvent;
+
+    if (event.type === "pointerover") {
+      const [first] = event.composedPath();
+
+      world.hover(first instanceof Element ? first : null);
+    } else if (relatedTarget === null) {
+      world.hover(null);
+    }
+
     if (held.size > 0) {
       window.setTimeout(releaseHeld, 0);
     }
   };
 
   const onAnimationEnd = (event: Event): void => {
+    world.bump();
     markDirty(eventTarget(event));
   };
 
   const rescanFor = (verb: string): void => {
+    world.bump();
     setTrigger("", verb);
     full = true;
     schedule();
@@ -3439,6 +3494,8 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const onLoad = (event: Event): void => {
     const { target: el } = event;
+
+    world.shift();
 
     if (el instanceof HTMLLinkElement && el.rel.includes("stylesheet")) {
       rescanFor("stylesheet loaded");
@@ -3450,11 +3507,16 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const onResize = (): void => {
+    world.bump();
     window.clearTimeout(resizeTimer);
 
     resizeTimer = window.setTimeout(() => {
       rescanFor("resize");
     }, RESIZE_MS);
+  };
+
+  const onState = (): void => {
+    world.bump();
   };
 
   const onFonts = (): void => {
@@ -3481,6 +3543,11 @@ const createEngine = (options: EngineOptions): Engine => {
       ["load", onLoad, { capture: true }],
       ["error", onLoad, { capture: true }],
       [CV_EVENT, onContentShown, { capture: true }],
+      ["input", onState, { capture: true }],
+      ["change", onState, { capture: true }],
+      ["pointerdown", onState, { capture: true }],
+      ["pointerup", onState, { capture: true }],
+      ["toggle", onState, { capture: true }],
     ];
 
   const startLive = (): void => {
@@ -3647,6 +3714,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     window.addEventListener("resize", onResize);
+    window.addEventListener("hashchange", onState);
     DOC.fonts(document).addEventListener("loadingdone", onFonts);
     scheme.addEventListener("change", onScheme);
     full = true;
@@ -3676,6 +3744,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     window.removeEventListener("resize", onResize);
+    window.removeEventListener("hashchange", onState);
     window.removeEventListener("load", onWindowLoad);
     DOC.fonts(document).removeEventListener("loadingdone", onFonts);
     scheme.removeEventListener("change", onScheme);
@@ -3692,7 +3761,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     drainRecords();
-    onRecords(observer.takeRecords());
+    onRecords(takeRecords());
 
     if (pageStale || damage.size > 0) {
       geometry = true;
@@ -3717,7 +3786,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const drain = (): void => {
     if (!stopped && !running) {
       drainRecords();
-      onRecords(observer.takeRecords());
+      onRecords(takeRecords());
     }
   };
 

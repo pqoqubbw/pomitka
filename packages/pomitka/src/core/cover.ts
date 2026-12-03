@@ -1,4 +1,4 @@
-import type { RuleContext } from "../types";
+import type { Mark, RuleContext } from "../types";
 import { DOC } from "./doc";
 import { flatParentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
@@ -25,13 +25,31 @@ type Kin = {
 
 type Pinned = { el: Element; box: Box; below: boolean; full: boolean };
 
+type Paint = {
+  el: Element;
+  reach: Element;
+  inline: boolean;
+  whole: boolean;
+  style: CSSStyleDeclaration;
+  island: Island;
+  painters: Painter[];
+};
+
 type Index = {
   bands: Map<Island, Map<number, Painter[]>>;
   pinned: Pinned[];
   islands: Set<Element>;
   orders: Map<Element, number>;
   origins: Map<Island, { x: number; y: number }>;
+  paints: Paint[];
+  kinds: Map<Element, boolean>;
+  mark: Mark | null;
+  fragile: boolean;
+  vw: number;
+  vh: number;
 };
+
+type Saved = { index: Index; mark: Mark };
 
 const BAND = 256;
 
@@ -55,6 +73,19 @@ const MEDIA: ReadonlySet<string> = new Set([
 const CLEAR = new Set(["rgba(0, 0, 0, 0)", "transparent"]);
 
 const PSEUDOS = ["::before", "::after"] as const;
+
+const CHECK_BATCH = 64;
+
+const SAVED = new WeakMap<object, Saved>();
+
+const savedOf = (ctx: RuleContext): Saved | undefined =>
+  ctx.world ? SAVED.get(ctx.world.era()) : undefined;
+
+const forget = (ctx: RuleContext): void => {
+  if (ctx.world) {
+    SAVED.delete(ctx.world.era());
+  }
+};
 
 const plainOf = (s: CSSStyleDeclaration): boolean =>
   s.position === "static" &&
@@ -230,9 +261,14 @@ const pushChildren = (
   stack: Visit[],
   el: Element,
   walk: Walk,
+  index: Index,
   ctx: RuleContext
 ): void => {
   const root = ctx.shadowRootOf(el);
+
+  if (root && ctx.world?.watches(root) !== true) {
+    index.fragile = true;
+  }
 
   for (const parent of root ? [el, root] : [el]) {
     const { children } = parent;
@@ -284,24 +320,39 @@ const addPaint = (
     return;
   }
 
-  const rect = reachOf(el, s).getBoundingClientRect();
-  const pieces =
-    s.display === "inline" && s.position === "static"
-      ? [...el.getClientRects()]
-      : [rect];
+  const reach = reachOf(el, s);
+  const rect = reach.getBoundingClientRect();
+  const inline = s.display === "inline" && s.position === "static";
+  const pieces = inline ? [...el.getClientRects()] : [rect];
   const boxes = whole
     ? pieces
     : pieces.flatMap((piece) => shadowBands(s.boxShadow, piece));
+  const painters: Painter[] = [];
 
   for (const box of boxes) {
-    addPainter(index, {
+    const painter = {
       box: placed(box, walk.island, index),
       el,
       island: walk.island,
       order,
       style: s,
-    });
+    };
+
+    painters.push(painter);
+    addPainter(index, painter);
   }
+
+  index.kinds.set(el, whole);
+
+  index.paints.push({
+    el,
+    inline,
+    island: walk.island,
+    painters,
+    reach,
+    style: s,
+    whole,
+  });
 };
 
 const visit = (
@@ -332,6 +383,13 @@ const visit = (
 
     index.islands.add(el);
 
+    if (
+      r.width >= ctx.win.innerWidth - SLACK &&
+      r.height >= ctx.win.innerHeight - SLACK
+    ) {
+      index.fragile = true;
+    }
+
     index.pinned.push({
       below: s.zIndex.startsWith("-"),
       box: boxOf(r),
@@ -349,14 +407,25 @@ const visit = (
     !pinnedHere && scrolls(s) && el !== DOC.documentElement(document);
 
   if (inner) {
-    index.islands.add(el);
-
-    addPainter(index, {
+    const painter = {
       box: placed(el.getBoundingClientRect(), walk.island, index),
       el,
       island: walk.island,
       order,
       style: s,
+    };
+
+    index.islands.add(el);
+    addPainter(index, painter);
+
+    index.paints.push({
+      el,
+      inline: false,
+      island: walk.island,
+      painters: [painter],
+      reach: el,
+      style: s,
+      whole: true,
     });
   }
 
@@ -368,10 +437,16 @@ const indexSteps = function* indexSteps(
 ): Generator<undefined, Index, undefined> {
   const index: Index = {
     bands: new Map(),
+    fragile: ctx.world === undefined,
     islands: new Set(),
+    kinds: new Map(),
+    mark: ctx.world?.mark() ?? null,
     orders: new Map(),
     origins: new Map(),
+    paints: [],
     pinned: [],
+    vh: ctx.win.innerHeight,
+    vw: ctx.win.innerWidth,
   };
   const stack: Visit[] = [
     { el: DOC.documentElement(document), walk: { island: null, pinned: null } },
@@ -381,7 +456,7 @@ const indexSteps = function* indexSteps(
     const next = visit(top.el, top.walk, index, ctx);
 
     if (next) {
-      pushChildren(stack, top.el, next, ctx);
+      pushChildren(stack, top.el, next, index, ctx);
     }
 
     yield;
@@ -397,27 +472,6 @@ const UNBUILT = new Error("pomitka: cover index not built");
 const boxOfPass = (ctx: RuleContext): Built =>
   ctx.pass("cover:index", (): Built => ({ defer: false, index: null }));
 
-const indexOf = (ctx: RuleContext): Index => {
-  const box = boxOfPass(ctx);
-
-  if (box.index === null) {
-    if (box.defer) {
-      throw UNBUILT;
-    }
-
-    const steps = indexSteps(ctx);
-    let step = steps.next();
-
-    while (step.done !== true) {
-      step = steps.next();
-    }
-
-    box.index = step.value;
-  }
-
-  return box.index;
-};
-
 const originsHold = (index: Index): boolean => {
   for (const [island, origin] of index.origins) {
     const now = islandOrigin(island);
@@ -430,6 +484,209 @@ const originsHold = (index: Index): boolean => {
   return true;
 };
 
+const sameMark = (a: Mark | null, b: Mark | null): boolean =>
+  a !== null && b !== null && a.stamp === b.stamp && a.text === b.text;
+
+const save = (ctx: RuleContext, index: Index): void => {
+  const { world } = ctx;
+  const mark = world?.mark() ?? null;
+
+  if (
+    world &&
+    mark !== null &&
+    !index.fragile &&
+    sameMark(index.mark, mark) &&
+    originsHold(index)
+  ) {
+    SAVED.set(world.era(), { index, mark });
+  } else {
+    forget(ctx);
+  }
+};
+
+const paintKept = (el: Element, index: Index, ctx: RuleContext): boolean => {
+  if (!el.isConnected || !index.orders.has(el)) {
+    return true;
+  }
+
+  const s = getComputedStyle(el);
+
+  if (s.display === "contents" || index.pinned.some((pin) => pin.el === el)) {
+    return false;
+  }
+
+  const whole = paints(el, s, ctx);
+  const kind = whole || visibleShadow(s.boxShadow) ? whole : undefined;
+
+  return index.kinds.get(el) === kind;
+};
+
+const fits = (box: Box, r: DOMRectReadOnly, x: number, y: number): boolean =>
+  box.left === r.left + x &&
+  box.top === r.top + y &&
+  box.right === r.right + x &&
+  box.bottom === r.bottom + y;
+
+const paintHolds = (
+  paint: Paint,
+  origins: Map<Island, { x: number; y: number }>
+): boolean => {
+  let o = origins.get(paint.island);
+
+  if (o === undefined) {
+    o = islandOrigin(paint.island);
+    origins.set(paint.island, o);
+  }
+
+  const { painters } = paint;
+  const pieces = paint.inline
+    ? paint.el.getClientRects()
+    : [paint.reach.getBoundingClientRect()];
+  const boxes = paint.whole
+    ? pieces
+    : [...pieces].flatMap((piece) => shadowBands(paint.style.boxShadow, piece));
+
+  if (boxes.length !== painters.length) {
+    return false;
+  }
+
+  for (let at = 0; at < boxes.length; at += 1) {
+    const box = boxes[at];
+    const painter = painters[at];
+
+    if (!box || !painter || !fits(painter.box, box, o.x, o.y)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const animating = (): boolean =>
+  DOC.getAnimations(document).some(
+    (animation) => animation.playState === "running"
+  );
+
+const pinsHold = (index: Index): boolean =>
+  index.pinned.every((pin) => {
+    const r = pin.el.getBoundingClientRect();
+
+    return (
+      r.width === pin.box.right - pin.box.left &&
+      r.height === pin.box.bottom - pin.box.top
+    );
+  });
+
+const stylesHold = (
+  ctx: RuleContext,
+  index: Index,
+  touched: readonly (Element | null)[] | null
+): touched is readonly (Element | null)[] =>
+  touched !== null &&
+  index.vw === ctx.win.innerWidth &&
+  index.vh === ctx.win.innerHeight &&
+  !animating() &&
+  [...new Set(touched)].every((el) => !el || paintKept(el, index, ctx));
+
+const holdSteps = function* holdSteps(
+  ctx: RuleContext,
+  saved: Saved
+): Generator<undefined, boolean, undefined> {
+  const { index } = saved;
+  const touched = ctx.world?.touched(saved.mark) ?? null;
+  const mark = ctx.world?.mark() ?? null;
+
+  if (!stylesHold(ctx, index, touched)) {
+    return false;
+  }
+
+  let origins = new Map<Island, { x: number; y: number }>();
+  let checked = 0;
+
+  for (const paint of touched.length === 0 ? [] : index.paints) {
+    if (!paintHolds(paint, origins)) {
+      return false;
+    }
+
+    checked += 1;
+
+    if (checked === CHECK_BATCH) {
+      checked = 0;
+      yield;
+      origins = new Map();
+    }
+  }
+
+  if (!pinsHold(index) || !sameMark(mark, ctx.world?.mark() ?? null)) {
+    return false;
+  }
+
+  saved.mark = mark ?? saved.mark;
+
+  return true;
+};
+
+const finish = <T>(steps: Generator<undefined, T, undefined>): T => {
+  let step = steps.next();
+
+  while (step.done !== true) {
+    step = steps.next();
+  }
+
+  return step.value;
+};
+
+const kept = (ctx: RuleContext): Index | null => {
+  const saved = savedOf(ctx);
+
+  if (saved && finish(holdSteps(ctx, saved))) {
+    return saved.index;
+  }
+
+  forget(ctx);
+
+  return null;
+};
+
+const indexOf = (ctx: RuleContext): Index => {
+  const box = boxOfPass(ctx);
+
+  if (box.index === null) {
+    if (box.defer) {
+      throw UNBUILT;
+    }
+
+    box.index = kept(ctx);
+
+    if (box.index === null) {
+      const index = finish(indexSteps(ctx));
+
+      box.index = index;
+      save(ctx, index);
+    }
+  }
+
+  return box.index;
+};
+
+const keptSliced = function* keptSliced(
+  ctx: RuleContext
+): Generator<undefined, Index | null, undefined> {
+  const saved = savedOf(ctx);
+
+  if (!saved) {
+    return null;
+  }
+
+  if (yield* holdSteps(ctx, saved)) {
+    return saved.index;
+  }
+
+  forget(ctx);
+
+  return null;
+};
+
 const buildSliced = function* buildSliced(
   ctx: RuleContext,
   box: Built
@@ -438,7 +695,8 @@ const buildSliced = function* buildSliced(
 
   epochMemo("cover:build", () => mark);
 
-  const index = yield* indexSteps(ctx);
+  const known = yield* keptSliced(ctx);
+  const index = known ?? (yield* indexSteps(ctx));
 
   if (
     box.index === null &&
@@ -446,6 +704,10 @@ const buildSliced = function* buildSliced(
     originsHold(index)
   ) {
     box.index = index;
+
+    if (known === null) {
+      save(ctx, index);
+    }
   }
 };
 
@@ -480,10 +742,17 @@ const prepareCover = function* prepareCover(
   ctx: RuleContext
 ): Generator<undefined, () => void, undefined> {
   const box = boxOfPass(ctx);
-  const index = box.index ?? (yield* indexSteps(ctx));
+  const known = box.index ?? (yield* keptSliced(ctx));
+  const index = known ?? (yield* indexSteps(ctx));
 
   return () => {
-    box.index ??= index;
+    if (box.index === null) {
+      box.index = index;
+
+      if (known === null) {
+        save(ctx, index);
+      }
+    }
   };
 };
 
