@@ -195,4 +195,5 @@ const config = defineConfig([
   },
 ]);
 
+export { KEEP_CONSTANTS, PRECOMPRESS, RULE_ORDER };
 export default config;

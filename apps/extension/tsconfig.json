@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "types": ["chrome", "node"],
+    "allowImportingTsExtensions": true,
     "paths": {
       "pomitka/core": ["../../packages/pomitka/src/embed.ts"]
     }
