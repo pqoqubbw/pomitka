@@ -1,5 +1,11 @@
 import { accessibleName, labelsOf } from "../core/accname";
-import { mightBeHidden, prepareCover, withCover } from "../core/cover";
+import {
+  coverHolds,
+  coverNow,
+  mightBeHidden,
+  prepareCover,
+  withCover,
+} from "../core/cover";
 import { DOC } from "../core/doc";
 import { describe, isInvisible, tagOf, probeControl } from "../core/dom";
 import {
@@ -20,9 +26,12 @@ import type {
   Finding,
   Fix,
   Issue,
+  Mark,
   Rule,
   RuleContext,
   SheetRow,
+  Target,
+  TargetSize,
 } from "../types";
 
 const RULE_ID = "target";
@@ -59,7 +68,19 @@ type Equivalents = {
 
 type Step = Generator<number | undefined, undefined, undefined>;
 
+type Spot = { x: number; y: number };
+
+type Memo = {
+  cover: object;
+  frames: Map<Element, Spot>;
+  mark: Mark;
+  findings: Finding[];
+  target: Target;
+  size: TargetSize | undefined;
+};
+
 type State = {
+  memo: Memo | null;
   root: Element;
   byEl: Map<Element, Entry>;
   grid: Grid;
@@ -1103,13 +1124,174 @@ const newReading = (): Reading => ({
   width: DOC.documentElement(document).scrollWidth,
 });
 
+const memoFor = (root: Element, ctx: RuleContext): State | null => {
+  const state = STATES.get(ctx);
+  const memo = state?.memo;
+  const touched = memo ? (ctx.world?.touched(memo.mark) ?? null) : null;
+
+  return state &&
+    memo &&
+    touched?.every((el) => el === null) === true &&
+    state.root === root &&
+    memo.target === ctx.target &&
+    memo.size === ctx.targetSize &&
+    state.vw === innerWidth &&
+    state.vh === innerHeight
+    ? state
+    : null;
+};
+
+const stays = (t: Entry, memo: Memo, scrolled: boolean): boolean | null => {
+  if (!t.el.isConnected) {
+    return null;
+  }
+
+  const rect = t.el.getBoundingClientRect();
+  const frame = scrolled ? frameIn(t) : null;
+
+  if (frame === null) {
+    return sameBox(t, rect) ? false : null;
+  }
+
+  const was = memo.frames.get(frame);
+  const now = frame.getBoundingClientRect();
+
+  return was !== undefined &&
+    near(rect.left - now.left, t.rect.left - was.x) &&
+    near(rect.top - now.top, t.rect.top - was.y) &&
+    near(rect.width, t.rect.width) &&
+    near(rect.height, t.rect.height)
+    ? true
+    : null;
+};
+
+const unmoved = function* unmoved(
+  state: State,
+  memo: Memo,
+  scrolled: boolean
+): Generator<number | undefined, Entry[] | null, undefined> {
+  const framed: Entry[] = [];
+  let walked = 0;
+
+  for (const t of state.byEl.values()) {
+    const kind = stays(t, memo, scrolled);
+
+    if (kind === null) {
+      return null;
+    }
+
+    if (kind) {
+      framed.push(t);
+    }
+
+    walked += 1;
+
+    if (walked === WALK_BATCH) {
+      walked = 0;
+      yield WALK_BATCH;
+    }
+  }
+
+  return framed;
+};
+
+const framesOf = function* framesOf(
+  entries: Iterable<Entry>
+): Generator<number | undefined, Map<Element, Spot>, undefined> {
+  const frames = new Map<Element, Spot>();
+  let walked = 0;
+
+  for (const t of entries) {
+    const frame = frameIn(t);
+
+    if (frame !== null && !frames.has(frame)) {
+      const rect = frame.getBoundingClientRect();
+
+      frames.set(frame, { x: rect.left, y: rect.top });
+    }
+
+    walked += 1;
+
+    if (walked === WALK_BATCH) {
+      walked = 0;
+      yield WALK_BATCH;
+    }
+  }
+
+  return frames;
+};
+
+const replay = function* replay(
+  root: Element,
+  ctx: RuleContext
+): Generator<number | undefined, Finding[] | null, undefined> {
+  const state = memoFor(root, ctx);
+  const mark = ctx.world?.mark() ?? null;
+
+  if (!state?.memo || (yield* coverHolds(ctx)) !== state.memo.cover) {
+    return null;
+  }
+
+  const sx = scrollX;
+  const sy = scrollY;
+  const scrolled = state.scrollX !== sx || state.scrollY !== sy;
+  const framed = yield* unmoved(state, state.memo, scrolled);
+  const now = ctx.world?.mark() ?? null;
+
+  if (
+    framed === null ||
+    mark === null ||
+    now === null ||
+    now.stamp !== mark.stamp ||
+    now.text !== mark.text ||
+    scrollX !== sx ||
+    scrollY !== sy
+  ) {
+    return null;
+  }
+
+  if (scrolled) {
+    const reading = newReading();
+
+    for (const t of state.byEl.values()) {
+      t.reading.clips.clear();
+    }
+
+    for (const t of framed) {
+      const entry = readEntry(t.el, reading, ctx);
+
+      forget(state, t);
+
+      if (entry) {
+        remember(state, entry);
+      }
+    }
+
+    state.memo.frames = yield* framesOf(state.byEl.values());
+    state.scrollX = sx;
+    state.scrollY = sy;
+  }
+
+  state.memo.mark = mark;
+
+  return state.memo.findings.map((finding) => ({ ...finding }));
+};
+
 const steps = function* steps(
   root: Element,
   ctx: RuleContext
 ): Generator<number | undefined, Finding[], undefined> {
+  const known = yield* replay(root, ctx);
+
+  if (known) {
+    return known;
+  }
+
   STATES.delete(ctx);
 
+  const mark = ctx.world?.mark() ?? null;
   const reading = newReading();
+  const { sx, sy } = reading;
   const entries: Entry[] = [];
   const walker = DOC.createTreeWalker(document, root, NodeFilter.SHOW_ELEMENT);
 
@@ -1151,10 +1333,25 @@ const steps = function* steps(
     }
   }
 
+  const cover = coverNow(ctx);
+  const still =
+    mark !== null && cover !== null && sx === scrollX && sy === scrollY;
+  const frames = still ? yield* framesOf(entries) : null;
+
   STATES.set(ctx, {
     byEl: new Map(entries.map((t) => [t.el, t])),
     grid,
     indexes,
+    memo: mark &&
+      cover &&
+      frames && {
+        cover,
+        findings: out,
+        frames,
+        mark,
+        size: ctx.targetSize,
+        target: ctx.target,
+      },
     root,
     scrollX,
     scrollY,
@@ -1445,6 +1642,8 @@ const region = function* region(
   }
 
   const reading = newReading();
+
+  state.memo = null;
 
   yield* refresh(state, damage, judged, reading, ctx);
 

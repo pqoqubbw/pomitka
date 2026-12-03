@@ -687,6 +687,44 @@ const keptSliced = function* keptSliced(
   return null;
 };
 
+const coverNow = (ctx: RuleContext): object | null => {
+  const { index } = boxOfPass(ctx);
+
+  return index !== null && savedOf(ctx)?.index === index ? index : null;
+};
+
+const coverHolds = function* coverHolds(
+  ctx: RuleContext
+): Generator<undefined, object | null, undefined> {
+  const box = boxOfPass(ctx);
+  const saved = savedOf(ctx);
+
+  if (!saved) {
+    return null;
+  }
+
+  if (box.index !== null) {
+    return box.index === saved.index &&
+      sameMark(saved.mark, ctx.world?.mark() ?? null)
+      ? box.index
+      : null;
+  }
+
+  const mark = {};
+
+  epochMemo("cover:hold", () => mark);
+
+  const known = yield* keptSliced(ctx);
+
+  if (known === null || epochMemo("cover:hold", () => null) !== mark) {
+    return null;
+  }
+
+  box.index ??= known;
+
+  return box.index === known ? known : null;
+};
+
 const buildSliced = function* buildSliced(
   ctx: RuleContext,
   box: Built
@@ -1128,6 +1166,8 @@ const mightBeHidden = (
 ): boolean => overlapped(el, rect, ctx, allowed, true);
 
 export {
+  coverHolds,
+  coverNow,
   mightBeCovered,
   mightBeHidden,
   outOfReach,
