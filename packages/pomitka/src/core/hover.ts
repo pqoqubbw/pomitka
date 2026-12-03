@@ -47,6 +47,14 @@ const fallback = (el: Element): boolean => {
   return control !== null && matchesOf(control, ":hover");
 };
 
+const hoverAny = (doc: Document): boolean => {
+  const html = DOC.documentElement(doc);
+
+  return DOC.compatMode(doc) === "CSS1Compat" && html !== null
+    ? matchesOf(html, ":hover")
+    : DOC.querySelector(doc, ":hover") !== null;
+};
+
 const taintOf = (node: Element, ctx: RuleContext): boolean => {
   const memo = ctx.slice("hover:taint", () => new Map<Element, boolean>());
   const known = memo.get(node);
@@ -63,10 +71,7 @@ const taintOf = (node: Element, ctx: RuleContext): boolean => {
 };
 
 const taintedNow = (el: Element, ctx: RuleContext): boolean => {
-  const anything = ctx.slice(
-    "hover:any",
-    () => DOC.querySelector(ctx.doc, ":hover") !== null
-  );
+  const anything = ctx.slice("hover:any", () => hoverAny(ctx.doc));
 
   if (!anything) {
     return false;
