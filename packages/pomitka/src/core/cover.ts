@@ -17,6 +17,11 @@ type Painter = {
   plain?: boolean;
 };
 
+type Kin = {
+  above: Map<Element, boolean>;
+  related: (el: Element) => boolean;
+};
+
 type Pinned = { el: Element; box: Box; below: boolean; full: boolean };
 
 type Index = {
@@ -358,30 +363,60 @@ const build = (ctx: RuleContext): Index => {
   return index;
 };
 
-const holds = (outer: Element, inner: Element): boolean => {
-  for (let node: Element | null = inner; node; node = flatParentOf(node)) {
-    if (node === outer) {
-      return true;
+const kinOf = (owners: readonly Element[]): Kin => {
+  const above = new Map<Element, boolean>();
+  const own = new Set(owners);
+
+  for (const owner of owners) {
+    const line: Element[] = [];
+    let top = -1;
+
+    for (let node: Element | null = owner; node; node = flatParentOf(node)) {
+      if (own.has(node)) {
+        top = line.length;
+      }
+
+      line.push(node);
+    }
+
+    for (const [at, node] of line.entries()) {
+      if (at <= top) {
+        above.set(node, true);
+      } else if (!above.has(node)) {
+        above.set(node, false);
+      }
     }
   }
 
-  return false;
+  const related = (el: Element): boolean => {
+    for (let node: Element | null = el; node; node = flatParentOf(node)) {
+      const under = above.get(node);
+
+      if (under !== undefined) {
+        return node === el || under;
+      }
+    }
+
+    return false;
+  };
+
+  return { above, related };
 };
 
-const chainOf = (el: Element, index: Index): Element[] => {
+const chainOf = (el: Element, kin: Kin, index: Index): Element[] => {
   const chain: Element[] = [];
 
-  for (let p = flatParentOf(el); p; p = flatParentOf(p)) {
-    if (index.islands.has(p)) {
-      chain.unshift(p);
+  for (const node of kin.above.keys()) {
+    if (node !== el && index.islands.has(node)) {
+      chain.unshift(node);
     }
   }
 
   return chain;
 };
 
-const pinnedRootOf = (el: Element, index: Index): Element | null =>
-  index.pinned.find((pin) => holds(pin.el, el))?.el ?? null;
+const pinnedRootOf = (kin: Kin, index: Index): Element | null =>
+  index.pinned.find((pin) => kin.above.has(pin.el))?.el ?? null;
 
 const contains = (outer: Box, inner: Box): boolean =>
   outer.left <= inner.left + SLACK &&
@@ -443,25 +478,42 @@ const opaqueWithin = (
   return false;
 };
 
-const related = (a: Element, b: Element): boolean => holds(a, b) || holds(b, a);
+const inOrder = (el: Element, memo: Map<Element, boolean>): boolean => {
+  const line: Element[] = [];
+  let result = true;
 
-const inOrder = (el: Element): boolean => {
   for (let node: Element | null = el; node; node = flatParentOf(node)) {
+    const known = memo.get(node);
+
+    if (known !== undefined) {
+      result = known;
+
+      break;
+    }
+
+    line.push(node);
+
     const s = getComputedStyle(node);
 
     if (
       s.order !== "0" ||
       (s.position !== "static" && s.zIndex.startsWith("-"))
     ) {
-      return false;
+      result = false;
+
+      break;
     }
   }
 
-  return true;
+  for (const node of line) {
+    memo.set(node, result);
+  }
+
+  return result;
 };
 
 type Query = {
-  owners: readonly Element[];
+  kin: Kin;
   skip: Element | null;
   after: number;
 };
@@ -490,7 +542,7 @@ const hitsIsland = (
         painter.el !== query.skip &&
         meets(painter.box, region) &&
         !below(painter, query) &&
-        !query.owners.some((owner) => related(painter.el, owner))
+        !query.kin.related(painter.el)
       ) {
         return true;
       }
@@ -565,12 +617,13 @@ const underneath = (index: Index, pin: Element, el: Element): boolean => {
 const pinnedCover = (
   index: Index,
   el: Element,
+  kin: Kin,
   root: Element | null
 ): boolean =>
   index.pinned.some(
     (pin) =>
       pin.el !== root &&
-      !related(pin.el, el) &&
+      !kin.related(pin.el) &&
       (pin.below || (pin.full && !underneath(index, pin.el, el)))
   );
 
@@ -602,7 +655,7 @@ const outOfReach = (el: Element, text: DOMRect): boolean => {
 
 const pinnedAt = (el: Element, ctx: RuleContext): boolean =>
   pinnedRootOf(
-    el,
+    kinOf([el]),
     ctx.pass("cover:index", () => build(ctx))
   ) !== null;
 
@@ -616,24 +669,26 @@ const overlapped = (
   allowed: readonly Element[],
   onTop: boolean
 ): boolean => {
-  const owners = [el, ...allowed];
+  const self = kinOf([el]);
+  const kin = allowed.length === 0 ? self : kinOf([el, ...allowed]);
   const index = ctx.pass("cover:index", () => build(ctx));
-  const root = pinnedRootOf(el, index);
+  const root = pinnedRootOf(self, index);
 
-  if (pinnedCover(index, el, root)) {
+  if (pinnedCover(index, el, self, root)) {
     return true;
   }
 
-  const chain = chainOf(el, index);
+  const chain = chainOf(el, self, index);
   const deepest = chain.at(-1) ?? null;
+  const memo = ctx.pass("cover:order", () => new Map<Element, boolean>());
   const orderOf = (node: Element): number =>
-    onTop && inOrder(node) ? (index.orders.get(node) ?? -1) : -1;
+    onTop && inOrder(node, memo) ? (index.orders.get(node) ?? -1) : -1;
   const after = orderOf(el);
 
   if (
     hitsIsland(index, deepest, inIsland(rect, deepest), {
       after,
-      owners,
+      kin,
       skip: null,
     })
   ) {
@@ -656,7 +711,7 @@ const overlapped = (
         inIsland(scroller.getBoundingClientRect(), outer),
         {
           after: orderOf(scroller),
-          owners,
+          kin,
           skip: scroller,
         }
       )
