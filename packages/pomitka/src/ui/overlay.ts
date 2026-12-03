@@ -105,7 +105,17 @@ type Surface = {
   left: number;
   right: number;
   hits: ChipHit[];
+  ox: number;
+  oy: number;
 };
+
+type Placed = {
+  image: HTMLCanvasElement | OffscreenCanvas;
+  x: number;
+  y: number;
+};
+
+type Span = { x0: number; y0: number; x1: number; y1: number };
 
 type Grid = {
   owner: Layer | null;
@@ -249,6 +259,7 @@ const CROSS_CAP = 400;
 const BAND = 2;
 const BAND_MIN = 1.5;
 const MAX_PIXELS = 12_000_000;
+const CROP = 32;
 const PINCH_SETTLE_MS = 120;
 const PINCH_BUDGET = 1.5;
 const SCROLL_IDLE = 140;
@@ -305,6 +316,8 @@ const makeSurface = (canvas: HTMLCanvasElement, wide: boolean): Surface => {
     hits: [],
     left: 0,
     live: false,
+    ox: 0,
+    oy: 0,
     right: Number.POSITIVE_INFINITY,
     width: 0,
   };
@@ -347,23 +360,91 @@ const ratioFor = (w: number, h: number) => {
 };
 
 const sizeSurface = (s: Surface, w: number, h: number) => {
-  const ratio = ratioFor(w, h);
+  s.width = w;
+  s.height = h;
+  s.dpr = ratioFor(w, h);
+  s.live = true;
+  s.hits = [];
+};
 
-  if (w !== s.width || h !== s.height || ratio !== s.dpr || !s.live) {
-    s.width = w;
-    s.height = h;
-    s.dpr = ratio;
-    s.live = true;
-    s.canvas.width = Math.max(1, Math.round(w * ratio));
-    s.canvas.height = Math.max(1, Math.round(h * ratio));
-    s.canvas.style.width = `${w}px`;
-    s.canvas.style.height = `${h}px`;
+const setCanvas = (
+  s: Surface,
+  w: number,
+  h: number,
+  cw: number,
+  ch: number
+) => {
+  if (s.canvas.width !== w || s.canvas.height !== h) {
+    s.canvas.width = w;
+    s.canvas.height = h;
+  } else {
+    s.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    s.ctx.clearRect(0, 0, w, h);
   }
 
-  s.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-  s.ctx.clearRect(0, 0, w, h);
+  const width = `${cw}px`;
+  const height = `${ch}px`;
+
+  if (s.canvas.style.width !== width) {
+    s.canvas.style.width = width;
+  }
+
+  if (s.canvas.style.height !== height) {
+    s.canvas.style.height = height;
+  }
+};
+
+const exact = (v: number) => Math.abs(v - Math.round(v)) < 1e-6;
+
+const unitOf = (dpr: number): number => {
+  for (let k = 1; k <= CROP; k += 1) {
+    if (exact(k * dpr)) {
+      return k * Math.ceil(CROP / k);
+    }
+  }
+
+  return 0;
+};
+
+const fitSurface = (s: Surface, span: Span | null) => {
+  const fullW = Math.max(1, Math.round(s.width * s.dpr));
+  const fullH = Math.max(1, Math.round(s.height * s.dpr));
+  const unit =
+    exact(s.width * s.dpr) && exact(s.height * s.dpr) ? unitOf(s.dpr) : 0;
+  const x0 =
+    span && unit > 0 ? Math.max(0, Math.floor(span.x0 / unit) * unit) : 0;
+  const y0 =
+    span && unit > 0 ? Math.max(0, Math.floor(span.y0 / unit) * unit) : 0;
+  const x1 = span && unit > 0 ? Math.ceil(span.x1 / unit) * unit : s.width;
+  const y1 = span && unit > 0 ? Math.ceil(span.y1 / unit) * unit : s.height;
+  const left = Math.round(x0 * s.dpr);
+  const top = Math.round(y0 * s.dpr);
+  const right = x1 >= s.width ? fullW : Math.round(x1 * s.dpr);
+  const bottom = y1 >= s.height ? fullH : Math.round(y1 * s.dpr);
+
+  if (span === null || right <= left || bottom <= top) {
+    s.ox = 0;
+    s.oy = 0;
+    setCanvas(s, 1, 1, 0, 0);
+
+    return false;
+  }
+
+  s.ox = x0;
+  s.oy = y0;
+
+  setCanvas(
+    s,
+    right - left,
+    bottom - top,
+    Math.min(x1, s.width) - x0,
+    Math.min(y1, s.height) - y0
+  );
+
+  s.ctx.setTransform(s.dpr, 0, 0, s.dpr, -left, -top);
   s.ctx.textBaseline = "alphabetic";
-  s.hits = [];
+
+  return true;
 };
 
 const releaseSurface = (s: Surface) => {
@@ -379,6 +460,8 @@ const releaseSurface = (s: Surface) => {
   s.canvas.style.height = "0px";
   s.width = 0;
   s.height = 0;
+  s.ox = 0;
+  s.oy = 0;
   s.live = false;
 };
 
@@ -1163,7 +1246,8 @@ const paintChip = (
   ring: Ring,
   layout: ChipLayout,
   box: Box,
-  paint: Paint
+  paint: Paint,
+  placed: Placed[]
 ) => {
   const stamp = paint.stamps.get(
     {
@@ -1181,11 +1265,11 @@ const paintChip = (
     return;
   }
 
-  s.ctx.drawImage(
-    stamp.image,
-    Math.round(box.x * s.dpr) - stamp.inset,
-    Math.round(box.y * s.dpr) - stamp.inset
-  );
+  placed.push({
+    image: stamp.image,
+    x: Math.round(box.x * s.dpr) - stamp.inset,
+    y: Math.round(box.y * s.dpr) - stamp.inset,
+  });
 
   if (ring.el) {
     s.hits.push({
@@ -1194,6 +1278,38 @@ const paintChip = (
       keys: layout.tiles.map((tile) => tile.key),
     });
   }
+};
+
+const inkSpan = (
+  s: Surface,
+  rings: readonly Ring[],
+  placed: readonly Placed[]
+): Span => {
+  const out = HALO_OUT + 2;
+  const span: Span = {
+    x0: Number.POSITIVE_INFINITY,
+    x1: Number.NEGATIVE_INFINITY,
+    y0: Number.POSITIVE_INFINITY,
+    y1: Number.NEGATIVE_INFINITY,
+  };
+
+  for (const { box } of rings) {
+    span.x0 = Math.min(span.x0, box.x - out);
+    span.y0 = Math.min(span.y0, box.y - out);
+    span.x1 = Math.max(span.x1, box.x + box.w + out);
+    span.y1 = Math.max(span.y1, box.y + box.h + out);
+  }
+
+  for (const chip of placed) {
+    const { height, width } = chip.image;
+
+    span.x0 = Math.min(span.x0, chip.x / s.dpr);
+    span.y0 = Math.min(span.y0, chip.y / s.dpr);
+    span.x1 = Math.max(span.x1, (chip.x + width) / s.dpr);
+    span.y1 = Math.max(span.y1, (chip.y + height) / s.dpr);
+  }
+
+  return span;
 };
 
 const worstOf = (list: Entry[]): Shown["tier"] => {
@@ -2355,12 +2471,12 @@ const createOverlay = (
     const state = paintState(s);
 
     if (!state.look.rings) {
+      fitSurface(s, null);
+
       return;
     }
 
-    paintRings(s, rings, state);
-    s.ctx.setTransform(1, 0, 0, 1, 0, 0);
-
+    const placed: Placed[] = [];
     const taken = new Set<number>();
     const loose: [Ring, ChipLayout][] = [];
     const crossing = crossingOf(s, rings.length <= CROSS_CAP ? rings : []);
@@ -2375,7 +2491,7 @@ const createOverlay = (
         const box = layout && placeChip(s, ring, layout.w, taken, crossing);
 
         if (box) {
-          paintChip(s, ring, required(layout), box, state);
+          paintChip(s, ring, required(layout), box, state, placed);
         } else if (layout) {
           loose.push([ring, layout]);
         }
@@ -2389,7 +2505,7 @@ const createOverlay = (
       const box = solo && placeChip(s, ring, solo.w, taken, crossing);
 
       if (box) {
-        paintChip(s, ring, required(solo), box, state);
+        paintChip(s, ring, required(solo), box, state, placed);
       } else {
         stuck.push([ring, solo ?? layout]);
       }
@@ -2403,11 +2519,26 @@ const createOverlay = (
         ring,
         solo,
         lastSpot(s, ring, solo.w, taken, open, rings),
-        state
+        state,
+        placed
       );
     }
 
-    s.ctx.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
+    if (!fitSurface(s, inkSpan(s, rings, placed))) {
+      return;
+    }
+
+    paintRings(s, rings, state);
+    const left = Math.round(s.ox * s.dpr);
+    const top = Math.round(s.oy * s.dpr);
+
+    s.ctx.setTransform(1, 0, 0, 1, -left, -top);
+
+    for (const chip of placed) {
+      s.ctx.drawImage(chip.image, chip.x, chip.y);
+    }
+
+    s.ctx.setTransform(s.dpr, 0, 0, s.dpr, -left, -top);
   };
 
   const reattachHosts = () => {
@@ -2692,17 +2823,19 @@ const createOverlay = (
     if (rings.length === 0) {
       releaseSurface(layer.surface);
     } else {
-      const shift = `translate(${layer.bandLeft}px, ${layer.bandTop}px)`;
+      const s = layer.surface;
+
+      sizeSurface(s, plan.width, layer.bandHeight);
+      s.floor = floorOf(plan);
+      viewOf(layer);
+      paint(s, rings);
+
+      const shift = `translate(${layer.bandLeft + s.ox}px, ${layer.bandTop + s.oy}px)`;
 
       if (shift !== layer.shift) {
         layer.shift = shift;
         layer.canvas.style.transform = shift;
       }
-
-      sizeSurface(layer.surface, plan.width, layer.bandHeight);
-      layer.surface.floor = floorOf(plan);
-      viewOf(layer);
-      paint(layer.surface, rings);
     }
 
     if (docked && entries.get(docked.el)?.layer === layer) {
@@ -3481,11 +3614,12 @@ const createOverlay = (
       }
 
       const r = layer.canvas.getBoundingClientRect();
+      const { ox, oy } = layer.surface;
 
       for (const hit of hits) {
         const { box } = hit;
-        const left = r.left + box.x;
-        const top = r.top + box.y;
+        const left = r.left - ox + box.x;
+        const top = r.top - oy + box.y;
         const dx = Math.max(left - x, 0, x - left - box.w);
         const dy = Math.max(top - y, 0, y - top - box.h);
         const gap = Math.hypot(dx, dy);
