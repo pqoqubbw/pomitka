@@ -153,13 +153,25 @@ const sameRules = (list: CSSRuleList, known: readonly CSSRule[]): boolean =>
   list.length === known.length &&
   known.every((rule, index) => list[index] === rule);
 
-const namesOf = (style: CSSStyleDeclaration): string[] => {
+const namesOf = (
+  style: CSSStyleDeclaration,
+  shared: Map<string, readonly string[]>
+): readonly string[] => {
   const count = style.length;
   const names: string[] = [];
 
   for (let index = 0; index < count; index += 1) {
     names.push(style.item(index));
   }
+
+  const key = names.join(" ");
+  const known = shared.get(key);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  shared.set(key, names);
 
   return names;
 };
@@ -176,6 +188,7 @@ const flatSteps = function* flatSteps(
 ): Generator<undefined, FlatSheet, undefined> {
   const items: FlatItem[] = [];
   const keyframes: CSSKeyframesRule[] = [];
+  const shared = new Map<string, readonly string[]>();
   const root = frameOf(rules, null, null, false);
   const stack: Frame[] = [root];
   let unreadable = false;
@@ -217,7 +230,7 @@ const flatSteps = function* flatSteps(
 
       items.push({
         imported,
-        names: namesOf(style),
+        names: namesOf(style, shared),
         nested: false,
         scope,
         selector,
@@ -237,7 +250,7 @@ const flatSteps = function* flatSteps(
 
       items.push({
         imported,
-        names: namesOf(style),
+        names: namesOf(style, shared),
         nested: true,
         scope,
         selector: parent,
