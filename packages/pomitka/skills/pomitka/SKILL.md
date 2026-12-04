@@ -32,9 +32,9 @@ A URL that fails to load prints `✗ couldn't load /404: http 404` in its own bl
 `--json` prints one JSON document on stdout, schema `pomitka/1`. Read these fields instead of parsing text:
 
 - `exit`: the exit code of the run.
-- `complete`: false when a page did not settle or failed. Never report a run as clean when it is false.
+- `complete`: false when a page did not settle, failed, or pomitka itself failed on it. Never report a run as clean when it is false.
 - `summary`: `{ certain, review, hidden, urls, failed }`.
-- `reports[]`: one report per URL with `status` (`ok`, `failed` or `incomplete`), `issues` with the fix text and code, and `error: { reason, message }` when it failed. `truncated: true` means `--limit` cut the issues.
+- `reports[]`: one report per URL with `status` (`ok`, `failed` or `incomplete`), `issues` with the fix text and code, and `error: { reason, message }` when it failed. An `incomplete` report has `faults` when pomitka itself failed on the page, so its issues are partial. `truncated: true` means `--limit` cut the issues.
 - `hidden[]`: findings hidden instead of fixed, with `how`.
 - `coverage`: WCAG criteria at the run's level, each `{ sc, title, level, state, certain, review }`, plus `totals`. `state` is `fails`, `review`, `clean` or `person`. `clean` only means the automated rules found nothing; `person` criteria need a manual check, so never call a page conformant from this.
 
@@ -93,6 +93,6 @@ Rules:
 - 2: wrong arguments, no URLs, a broken `pomitka.config.json`, `init` without `--yes`, or a page that needs a sign-in (`auth_required`).
 - 3: a page, the build or the install failed. Fix the error it prints first. The other URLs were still checked.
 - 4: no usable Chrome. It prints how to install one. A `CHROME_PATH` that points nowhere also exits 4.
-- 5: a page did not settle, and the summary starts with `incomplete:`. Run the check again.
+- 5: a page did not settle or pomitka failed on it, and the summary starts with `incomplete:`. Run the check again. If the summary says `pomitka failed on`, run it with `--debug` and report the output.
 
 `init` asks before it writes. In an agent or a pipe it refuses with exit 2 unless you pass `--yes`.

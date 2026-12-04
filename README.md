@@ -243,7 +243,7 @@ The CLI needs Chrome, Chromium, Edge or Brave 123 or newer. It uses the one in `
 
 `--json` prints one document with schema `pomitka/1`. Fields are only ever added.
 
-- In `check`, every report has a `status`: `ok`, `failed` or `incomplete`. A failed one has `error: { reason, message }`. `verify` lists failed URLs under `failed`.
+- In `check`, every report has a `status`: `ok`, `failed` or `incomplete`. A failed one has `error: { reason, message }`. An incomplete one has `faults` when pomitka itself failed on the page. `verify` lists failed URLs under `failed`.
 - `untrusted` names the fields that can contain text from the checked page.
 - `counts` has `certain`, `review` and `improve`, without findings answered `fine`.
 - With `--scheme both`, the document's `scheme` is `both`, each report has `schemes: ["light", "dark"]`, and a finding seen in only one of them has `onlyIn: "light"` or `"dark"`.
