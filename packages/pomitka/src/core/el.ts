@@ -6,6 +6,8 @@ const NODE_GETTERS = new Map<string, Getter | null>();
 
 const ELEMENT_GETTERS = new Map<string, Getter | null>();
 
+const FORM_STATE = ":enabled, :disabled";
+
 const getterOf = (proto: object, name: string): Getter | null => {
   const getters = proto === Node.prototype ? NODE_GETTERS : ELEMENT_GETTERS;
   const known = getters.get(name);
@@ -62,6 +64,14 @@ const closestUp = (el: Node, selector: string): Element | null => {
 
 const matchesOf = (el: Element, selector: string): boolean =>
   Element.prototype.matches.call(el, selector);
+
+const formAssociated = (el: Element): boolean | null => {
+  if (!el.localName.includes("-")) {
+    return false;
+  }
+
+  return matchesOf(el, ":defined") ? matchesOf(el, FORM_STATE) : null;
+};
 
 const attrOf = (el: Element, name: string): string | null =>
   Element.prototype.getAttribute.call(el, name);
@@ -293,6 +303,7 @@ export {
   insideClobbered,
   firstChildOf,
   flatClosestOf,
+  formAssociated,
   flatParentOf,
   isClobbered,
   isElementNode,

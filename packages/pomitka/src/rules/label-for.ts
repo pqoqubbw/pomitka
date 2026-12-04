@@ -1,5 +1,5 @@
 import { describe } from "../core/dom";
-import { attrOf } from "../core/el";
+import { attrOf, formAssociated } from "../core/el";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -28,22 +28,6 @@ const TEXT = /\S/u;
 const filled = (el: Element, name: string): boolean =>
   TEXT.test(attrOf(el, name) ?? "");
 
-const customState = (el: Element): "labelable" | "unknown" | "plain" => {
-  if (!el.localName.includes("-")) {
-    return "plain";
-  }
-
-  const definition = customElements.get(el.localName);
-
-  if (definition === undefined) {
-    return "unknown";
-  }
-
-  return Reflect.get(definition, "formAssociated") === true
-    ? "labelable"
-    : "plain";
-};
-
 const isLabelable = (el: Element): boolean | null => {
   const tag = el.localName;
 
@@ -54,9 +38,7 @@ const isLabelable = (el: Element): boolean | null => {
     );
   }
 
-  const state = customState(el);
-
-  return state === "unknown" ? null : state === "labelable";
+  return formAssociated(el);
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {

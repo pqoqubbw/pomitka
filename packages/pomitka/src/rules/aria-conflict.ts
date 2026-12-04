@@ -1,5 +1,5 @@
 import { describe } from "../core/dom";
-import { attrOf, hasAttrOf } from "../core/el";
+import { attrOf, formAssociated, hasAttrOf } from "../core/el";
 import { code } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -50,22 +50,9 @@ const DISABLEABLE = new Set([
 
 const HTML_NS = "http://www.w3.org/1999/xhtml";
 
-const isFormAssociated = (el: Element): boolean => {
-  if (!el.localName.includes("-")) {
-    return false;
-  }
-
-  const definition = globalThis.customElements?.get(el.localName);
-
-  return (
-    definition !== undefined &&
-    Reflect.get(definition, "formAssociated") === true
-  );
-};
-
 const supportsDisabled = (el: Element): boolean =>
   el.namespaceURI === HTML_NS &&
-  (DISABLEABLE.has(el.localName) || isFormAssociated(el));
+  (DISABLEABLE.has(el.localName) || formAssociated(el) === true);
 
 const untilFound = (el: Element): boolean =>
   el.namespaceURI === HTML_NS &&
