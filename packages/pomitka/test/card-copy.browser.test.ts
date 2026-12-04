@@ -80,7 +80,6 @@ import { labelFor } from "../src/rules/label-for";
 import { lang } from "../src/rules/lang";
 import { langScript } from "../src/rules/lang-script";
 import { langValid } from "../src/rules/lang-valid";
-import { layoutAnimation } from "../src/rules/layout-animation";
 import { layoutTable } from "../src/rules/layout-table";
 import { linkInText } from "../src/rules/link-in-text";
 import { list } from "../src/rules/list";
@@ -1140,18 +1139,6 @@ const CASES: readonly Case[] = [
       "// fine if readers can turn it off",
     ],
     title: "Justified text",
-  },
-  {
-    at: "#a",
-    html: '<div id="a" style="transition: height 200ms">Panel</div>',
-    line: "Swapped for one that skips layout",
-    rule: layoutAnimation,
-    sheet: [
-      "− transition: height 200ms;",
-      "+ transition: transform 200ms;",
-      "// or grid-template-rows to open",
-    ],
-    title: "Animation redoes layout on every frame",
   },
   {
     at: "#a",

@@ -198,7 +198,7 @@ npx pomitka verify
 }
 ```
 
-The CLI prints certain issues only. `--all` adds review and improve findings; they never fail the run. The CLI runs 107 of the 132 rules. The other 25 watch how a person uses the page, such as pressing Tab through a form, so they only run in the browser.
+The CLI prints certain issues only. `--all` adds review and improve findings; they never fail the run. The CLI runs 106 of the 131 rules. The other 25 watch how a person uses the page, such as pressing Tab through a form, so they only run in the browser.
 
 A finding that went away because its element was hidden (`aria-hidden`, `display: none`, `opacity: 0` and the like) is not fixed. `check` and `verify` save it to `.pomitka/hidden.json` and keep failing until the hiding is undone.
 
@@ -428,7 +428,7 @@ coverage(pomitka.report(), RULES, { level: "aa", wcag: "2.1" }).totals;
 
 ## Rules
 
-132 rules: 109 WCAG rules in seven groups and 23 improve rules in eight, the same groups as in settings. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
+131 rules: 109 WCAG rules in seven groups and 22 improve rules in eight, the same groups as in settings. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
 
 `*` marks AAA-only rules. `^` marks rules that watch how you use the page (keys, pointer, navigation). They never send fake input, so they report only what you actually do: press Tab through a form and the focus rules see it. They don't run in the CLI.
 
@@ -449,7 +449,7 @@ Improve rules:
 | media (2) | `video-inline`, `video-autoplay-muted` |
 | touch (5) | `input-zoom-ios`, `touch-action`, `viewport`, `safe-area`, `sticky-hover` |
 | input (2) | `input-type`, `spellcheck-codes` |
-| motion (3) | `transition-all`, `layout-animation`, `motion-reduced` |
+| motion (2) | `transition-all`, `motion-reduced` |
 | links (2) | `fake-link^`, `anchor-under-header^` |
 | pointer (3) | `cursor-link`, `cursor-disabled`, `user-select` |
 | modes (4) | `color-scheme`, `select-colors`, `forced-focus`, `forced-icon` |
