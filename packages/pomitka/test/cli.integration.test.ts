@@ -52,6 +52,14 @@ const BARE_HOSTS = page(
   '<x-card><p style="color:#ccc;background:#fff;font-size:16px">faint words in a paragraph</p></x-card><label for="b">Amount</label><x-box id="b"></x-box><script>customElements.define("x-box", class extends HTMLElement {});</script>'
 );
 
+const RELOADS_ONCE = page(
+  `<p style="color:#ccc;background:#fff;font-size:16px">faint words in a paragraph</p><script>if (sessionStorage.getItem("seen")) { document.querySelector("main").insertAdjacentHTML("beforeend", '<div role="banana">odd</div>'); } else { sessionStorage.setItem("seen", "1"); setTimeout(() => location.reload(), 600); }</script>`
+);
+
+const RELOADS_FOREVER = page(
+  "<p>words</p><script>setTimeout(() => location.reload(), 300);</script>"
+);
+
 const HIDDEN = page(
   '<p aria-hidden="true" style="color:#ccc;background:#fff;font-size:16px">faint words in a paragraph</p><div>odd</div>'
 );
@@ -251,6 +259,51 @@ describe.concurrent("pomitka cli", () => {
         passed: true,
         status: "ok",
       });
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "checks the document a page reloads into",
+    async ({ onTestFinished }) => {
+      const served = await site(RELOADS_ONCE, onTestFinished);
+      const cwd = scratch("pomitka-reload-");
+      const checked = await runCli(["check", served.url, "--json"], cwd);
+      const doc = JSON.parse(checked.stdout) as {
+        complete: boolean;
+        reports: { issues: { rule: string; tier: string }[]; status: string }[];
+      };
+
+      expect({
+        code: checked.code,
+        complete: doc.complete,
+        found: doc.reports[0]?.issues
+          .filter((issue) => issue.tier === "certain")
+          .map((issue) => issue.rule)
+          .toSorted(),
+        status: doc.reports[0]?.status,
+      }).toStrictEqual({
+        code: 1,
+        complete: true,
+        found: ["contrast", "role"],
+        status: "ok",
+      });
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "gives up on a page that never stops reloading",
+    async ({ onTestFinished }) => {
+      const served = await site(RELOADS_FOREVER, onTestFinished);
+      const cwd = scratch("pomitka-reload-forever-");
+      const checked = await runCli(["check", served.url], cwd);
+
+      expect(checked.code).toBe(3);
+
+      expect(checked.stdout).toContain(
+        `✗ couldn't check ${served.url}: the page kept reloading\n  it loaded a new document 4 times while pomitka was checking\n`
+      );
     },
     TIMEOUT_MS
   );
