@@ -77,7 +77,7 @@ import { modeOf } from "./mode";
 import { createOutput } from "./output";
 import type { Output } from "./output";
 import { isReport } from "./run";
-import type { AuditOptions, Phase, Run } from "./run";
+import type { AuditOptions, Fault, Phase, Run } from "./run";
 import { auditSchemes, schemeText, schemesOf } from "./scheme";
 import { STATE_DIR, readState, trackedState, writeState } from "./state";
 import { LAST_FILE } from "./util";
@@ -487,6 +487,17 @@ const metaOf = (
   version: versionOf(),
 });
 
+const faultsField = (faults: Fault[]): { faults?: Fault[] } =>
+  faults.length === 0 ? {} : { faults };
+
+const debugFaults = (output: Output, runs: readonly Run[]): void => {
+  for (const run of runs) {
+    for (const fault of run.faults ?? []) {
+      output.debug(`${run.url}: ${fault.message}: ${fault.detail}`);
+    }
+  }
+};
+
 const runCheck = async (
   parsed: Check,
   found: Found | null,
@@ -561,6 +572,9 @@ const runCheck = async (
   const checked = new Set(ok.map((run) => run.url));
   const reports = ok.map((run) => run.report);
   const incomplete = runs.some((run) => statusOf(run) === "incomplete");
+
+  debugFaults(output, runs);
+
   const diff = guardDiff(
     diffRuns(
       prior.filter((report) => checked.has(report.url)),
@@ -632,6 +646,7 @@ const mergePasses = (first: readonly Run[], second: readonly Run[]): Run[] =>
       : {
           ...run,
           complete: run.complete && early.complete,
+          ...faultsField([...(early.faults ?? []), ...(run.faults ?? [])]),
           seconds: Math.max(run.seconds, early.seconds),
         };
   });
@@ -724,6 +739,8 @@ const runVerify = async (
     auth
   );
   const runs = mergePasses(pair.first, pair.second);
+
+  debugFaults(output, runs);
   const ok = runs.filter((run) => run.error === undefined);
   const checked = new Set(ok.map((run) => run.url));
   const okOf = (list: readonly Run[]): Report[] =>

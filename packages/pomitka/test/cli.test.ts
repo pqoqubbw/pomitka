@@ -591,6 +591,42 @@ describe(formatRun, () => {
     ]);
   });
 
+  it("names the reason when pomitka itself failed on a page", () => {
+    const faults = [
+      { detail: "TypeError: x", message: "a pass failed" },
+      { detail: "TypeError: x", message: "a pass failed" },
+    ];
+    const runs = [
+      runOf([], { complete: false, faults }, "http://x.test/a"),
+      runOf([], { complete: false, seconds: 45 }, "http://x.test/b"),
+    ];
+    const text = formatRun(runs, [], viewOf());
+    const doc = checkJson(runs, [], {
+      exit: 5,
+      level: "aa",
+      limit: 0,
+      scheme: "light",
+      version: "0.0.0",
+    });
+
+    expect(text.split("\n").slice(0, 3)).toStrictEqual([
+      "http://x.test/a  0 certain  ! incomplete",
+      "! pomitka failed here: a pass failed",
+      "  this is a bug in pomitka, the result is partial. run again with --debug and report the output",
+    ]);
+
+    expect(text.trim().split("\n").at(-1)).toBe(
+      "incomplete: /b did not settle in 45 s, pomitka failed on /a. 0 certain issues so far."
+    );
+
+    expect(doc.reports.map((report) => report.faults)).toStrictEqual([
+      ["a pass failed", "a pass failed"],
+      undefined,
+    ]);
+
+    expect(text).not.toContain("TypeError");
+  });
+
   it("never says clean when a run is incomplete or a finding was hidden", () => {
     const incomplete = formatRun(
       [runOf([], { complete: false, seconds: 12 })],

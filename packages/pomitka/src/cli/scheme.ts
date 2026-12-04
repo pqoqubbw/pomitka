@@ -81,8 +81,11 @@ const mergeRuns = (light: readonly Run[], dark: readonly Run[]): Run[] =>
       return other;
     }
 
+    const faults = [...(run.faults ?? []), ...(other.faults ?? [])];
+
     return {
       complete: run.complete && other.complete,
+      ...(faults.length === 0 ? {} : { faults }),
       hidden: mergeHidden(run.hidden, other.hidden),
       report: mergeReports(run.report, other.report),
       seconds: Math.max(run.seconds, other.seconds),

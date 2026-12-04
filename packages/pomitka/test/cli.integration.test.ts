@@ -48,6 +48,10 @@ const FIXED = page(
   '<p style="color:#111;background:#fff;font-size:16px">clear words in a paragraph</p><div>odd</div>'
 );
 
+const BARE_HOSTS = page(
+  '<x-card><p style="color:#ccc;background:#fff;font-size:16px">faint words in a paragraph</p></x-card><label for="b">Amount</label><x-box id="b"></x-box><script>customElements.define("x-box", class extends HTMLElement {});</script>'
+);
+
 const HIDDEN = page(
   '<p aria-hidden="true" style="color:#ccc;background:#fff;font-size:16px">faint words in a paragraph</p><div>odd</div>'
 );
@@ -206,6 +210,47 @@ describe.concurrent("pomitka cli", () => {
       expect(checked.stderr).toBe(
         `checking ${served.url}\nnext: npx pomitka verify\n`
       );
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "finishes a page with custom elements that have no shadow root",
+    async ({ onTestFinished }) => {
+      const served = await site(BARE_HOSTS, onTestFinished);
+      const cwd = scratch("pomitka-bare-hosts-");
+      const checked = await runCli(
+        ["check", served.url, "--json", "--all"],
+        cwd
+      );
+      const doc = JSON.parse(checked.stdout) as {
+        complete: boolean;
+        reports: {
+          faults?: string[];
+          issues: { rule: string; tier: string }[];
+          stats: { passes: number };
+          status: string;
+        }[];
+      };
+      const [report] = doc.reports;
+
+      expect({
+        code: checked.code,
+        complete: doc.complete,
+        faults: report?.faults,
+        found: report?.issues
+          .map((issue) => `${issue.rule}:${issue.tier}`)
+          .toSorted(),
+        passed: (report?.stats.passes ?? 0) > 0,
+        status: report?.status,
+      }).toStrictEqual({
+        code: 1,
+        complete: true,
+        faults: undefined,
+        found: ["contrast:certain", "label-for:review"],
+        passed: true,
+        status: "ok",
+      });
     },
     TIMEOUT_MS
   );

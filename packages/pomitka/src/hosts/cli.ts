@@ -7,11 +7,17 @@ import { whenReady } from "./boot";
 
 type Injected = { level?: string; wcag?: string };
 
+type Fault = { message: string; detail: string };
+
 type Cli = {
   instance: Instance;
   guard: typeof guard;
   flush: () => Promise<void>;
+  faults: () => Fault[];
 };
+
+const FAULT_MAX = 5;
+const OWN_PREFIX = /^pomitka: /u;
 
 const CLI_KEY = Symbol.for("pomitka.cli");
 
@@ -38,7 +44,19 @@ const boot = (): void => {
     CLI_RULES
   );
 
+  const faults: Fault[] = [];
+
+  instance.subscribe((event) => {
+    if (event.type === "error" && faults.length < FAULT_MAX) {
+      faults.push({
+        detail: String(event.error),
+        message: event.message.replace(OWN_PREFIX, ""),
+      });
+    }
+  });
+
   SCOPE[CLI_KEY] = {
+    faults: () => [...faults],
     flush: async () => {
       await flushOf(instance)?.();
     },

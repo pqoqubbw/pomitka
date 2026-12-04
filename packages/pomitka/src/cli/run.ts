@@ -22,11 +22,14 @@ type Probe = { kind: string; text: string };
 
 type Phase = "loading" | "waiting" | "checking" | "done";
 
+type Fault = { message: string; detail: string };
+
 type Run = {
   url: string;
   report: Report;
   complete: boolean;
   seconds: number;
+  faults?: Fault[];
   hidden?: Hiding[];
   error?: Failure;
 };
@@ -105,7 +108,8 @@ const PROBE = `(() => {
 })()`;
 
 const scanScript = (frame: boolean): string => `(async () => {
-  const lens = globalThis[Symbol.for("pomitka.cli")]?.instance;
+  const cli = globalThis[Symbol.for("pomitka.cli")];
+  const lens = cli?.instance;
 
   if (!lens) {
     return null;
@@ -116,13 +120,12 @@ const scanScript = (frame: boolean): string => `(async () => {
   }
 
   const settled = await lens.settled(${SETTLE_MS});
-  const flush = globalThis[Symbol.for("pomitka.cli")]?.flush;
 
-  if (!settled && flush) {
-    await flush();
+  if (!settled) {
+    await cli.flush();
   }
 
-  return { settled, report: lens.report() };
+  return { faults: cli.faults(), settled, report: lens.report() };
 })()`;
 
 const SCAN = scanScript(false);
@@ -173,6 +176,14 @@ const isReport = (value: unknown): value is Report =>
   isRecord(value.counts) &&
   isCount(value.counts.certain) &&
   isCount(value.counts.review);
+
+const isFault = (value: unknown): value is Fault =>
+  isRecord(value) &&
+  typeof value.message === "string" &&
+  typeof value.detail === "string";
+
+const faultsOf = (value: unknown): Fault[] =>
+  Array.isArray(value) ? value.filter((item) => isFault(item)) : [];
 
 const isProbe = (value: unknown): value is Probe =>
   isRecord(value) &&
@@ -546,7 +557,12 @@ const mainFrameOf = async (session: Session): Promise<string> => {
     : "";
 };
 
-type FrameScan = { key: string; report: Report; settled: boolean };
+type FrameScan = {
+  key: string;
+  report: Report;
+  settled: boolean;
+  faults: Fault[];
+};
 
 const treeOrder = async (session: Session): Promise<string[]> => {
   const tree = await session.cdp
@@ -661,6 +677,7 @@ const scanFrames = async (
         }
 
         return {
+          faults: faultsOf(value.faults),
           report: await withChains(
             session,
             value.report,
@@ -687,6 +704,25 @@ const scanFrames = async (
 
       return { ...scan, key: count === 1 ? base : `${base}#${count}` };
     });
+};
+
+const verdictOf = (
+  settled: boolean,
+  own: unknown,
+  children: readonly FrameScan[]
+): Pick<Run, "complete" | "faults"> => {
+  const faults = [
+    ...faultsOf(own),
+    ...children.flatMap((child) => child.faults),
+  ];
+
+  return {
+    complete:
+      settled &&
+      children.every((child) => child.settled) &&
+      faults.length === 0,
+    ...(faults.length === 0 ? {} : { faults }),
+  };
 };
 
 const mergeFrames = (main: Report, frames: readonly FrameScan[]): Report => {
@@ -1222,8 +1258,7 @@ const auditUrl = async (
       : children;
 
     return {
-      complete:
-        scanned.settled === true && kept.every((child) => child.settled),
+      ...verdictOf(scanned.settled === true, scanned.faults, kept),
       hidden: Array.isArray(hidden)
         ? hidden.filter((item) => isHiding(item))
         : [],
@@ -1365,5 +1400,5 @@ const auditAll = async (
   }
 };
 
-export type { AuditOptions, Phase, Run };
+export type { AuditOptions, Fault, Phase, Run };
 export { TABS, auditAll, isReport, overlayText };
