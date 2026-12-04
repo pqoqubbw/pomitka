@@ -118,6 +118,8 @@ describe("contrast with pseudo-element fills", () => {
       <div style="${box} overflow-x: auto; mask-image: linear-gradient(to right, transparent, black 0px, black 100%, transparent), linear-gradient(black, black); mask-size: 100% calc(100% - 1px), 100% 1px; mask-position: 0 0, 0 100%; mask-repeat: no-repeat"><span id="sized" style="color: #999">Sized layers</span></div>
       <div style="${box} mask-image: linear-gradient(black, black); mask-size: 50% 100%; mask-repeat: no-repeat"><span id="left-half" style="color: #333">A label wider than the left half of the box</span></div>
       <div style="${box} height: 200px; overflow-y: auto; mask-image: linear-gradient(rgba(0, 0, 0, 0) 0px, black calc(0% + min(12%, 40px)), black calc(100% - min(12%, 40px)), transparent 100%); mask-composite: intersect"><div style="height: 600px"><span id="faded-side" style="color: #999">Sidebar link</span></div></div>
+      <div style="${box} height: 200px; mask-image: linear-gradient(to bottom, transparent, black 0px, black calc(100% - 32px), transparent)"><div style="display: flex; height: 100%"><div style="flex: 1; overflow: auto"><div style="height: 180px"></div><span id="inner-scroller" style="color: #999">Sidebar link</span><div style="height: 600px"></div></div></div></div>
+      <div style="${box} height: 200px; display: flex; align-items: flex-end; mask-image: linear-gradient(to bottom, black 20px, transparent 20px)"><div style="height: 100px; flex: 1; overflow: auto"><span id="inner-out-of-reach" style="color: #333">Never under the opaque part</span><div style="height: 600px"></div></div></div>
       <div style="${box} height: 200px; mask-image: linear-gradient(black 60%, transparent), linear-gradient(to right, black 60%, transparent); mask-composite: intersect"><span id="cornered" style="color: #999">Top left</span></div>
       <div style="${box} height: 40px; mask-image: linear-gradient(black 10%, transparent), linear-gradient(to right, black 60%, transparent); mask-composite: intersect"><span id="faded-corner" style="color: #333">Inside the fade</span></div>
       <div style="${box} mask-image: radial-gradient(black, transparent)"><span id="radial" style="color: #333">Radial</span></div>
@@ -135,6 +137,8 @@ describe("contrast with pseudo-element fills", () => {
       "fade:review:a mask is applied",
       "faded-corner:review:a mask is applied",
       "faded-side:certain:",
+      "inner-out-of-reach:review:a mask is applied",
+      "inner-scroller:certain:",
       "left-half:review:a mask is applied",
       "radial:review:a mask is applied",
       "sized:certain:",

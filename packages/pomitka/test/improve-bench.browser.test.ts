@@ -15,7 +15,6 @@ import { hoverShift } from "../src/rules/hover-shift";
 import { imgNoSize } from "../src/rules/img-no-size";
 import { inputType } from "../src/rules/input-type";
 import { inputZoomIos } from "../src/rules/input-zoom-ios";
-import { layoutAnimation } from "../src/rules/layout-animation";
 import { motionReduced } from "../src/rules/motion-reduced";
 import { safeArea } from "../src/rules/safe-area";
 import { selectColors } from "../src/rules/select-colors";
@@ -45,7 +44,6 @@ const RULES: readonly Rule[] = [
   imgNoSize,
   inputType,
   inputZoomIos,
-  layoutAnimation,
   motionReduced,
   safeArea,
   selectColors,

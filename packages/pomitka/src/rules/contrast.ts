@@ -1225,11 +1225,57 @@ const shadowedOnly = (
   layer.image === null &&
   contains(rectOf(node, ctx), text);
 
+type Scrollers = { x: Element | null; y: Element | null };
+
+const scrollerOn = (
+  node: Element,
+  layer: Layer,
+  axis: "x" | "y"
+): Element | null => {
+  const scrolls =
+    axis === "x"
+      ? SCROLLING.has(layer.style.overflowX) &&
+        node.scrollWidth > node.clientWidth
+      : SCROLLING.has(layer.style.overflowY) &&
+        node.scrollHeight > node.clientHeight;
+
+  return scrolls ? node : null;
+};
+
+const noteScroller = (
+  scrollers: Scrollers,
+  node: Element,
+  layer: Layer
+): void => {
+  if (layer.scrolls) {
+    scrollers.x ??= scrollerOn(node, layer, "x");
+    scrollers.y ??= scrollerOn(node, layer, "y");
+  }
+};
+
+const travelIn = (
+  scroller: Element | null,
+  box: DOMRect,
+  axis: "x" | "y",
+  ctx: RuleContext
+): [number, number] | null => {
+  if (scroller === null) {
+    return null;
+  }
+
+  const port = rectOf(scroller, ctx);
+
+  return axis === "x"
+    ? [port.left - box.left, port.right - box.left]
+    : [port.top - box.top, port.bottom - box.top];
+};
+
 const groupReasons = (
   node: Element,
   layer: Layer,
   reasons: string[] | null,
   current: () => DOMRect | null,
+  scrollers: Scrollers,
   ctx: RuleContext
 ): string[] | null | false => {
   if (layer.group === null) {
@@ -1252,13 +1298,11 @@ const groupReasons = (
       : withReason(reasons, FILTER_REASON);
   }
 
-  return maskIsInert(layer.style, rectOf(node, ctx), seen, {
-    x:
-      SCROLLING.has(layer.style.overflowX) &&
-      node.scrollWidth > node.clientWidth,
-    y:
-      SCROLLING.has(layer.style.overflowY) &&
-      node.scrollHeight > node.clientHeight,
+  const box = rectOf(node, ctx);
+
+  return maskIsInert(layer.style, box, seen, {
+    x: travelIn(scrollers.x ?? scrollerOn(node, layer, "x"), box, "x", ctx),
+    y: travelIn(scrollers.y ?? scrollerOn(node, layer, "y"), box, "y", ctx),
   })
     ? reasons
     : withReason(reasons, MASK_REASON);
@@ -1529,6 +1573,7 @@ const walkWith = (
   const back: Back[] = [];
   const bare = new Set<number>();
   const insets: Maybe[] = [];
+  const scrollers: Scrollers = { x: null, y: null };
 
   for (const [at, node] of chain.entries()) {
     const layer = readLayer(node, ctx);
@@ -1536,7 +1581,9 @@ const walkWith = (
 
     below = flowBelow(layer, below);
 
-    const grouped = groupReasons(node, layer, reasons, current, ctx);
+    const grouped = groupReasons(node, layer, reasons, current, scrollers, ctx);
+
+    noteScroller(scrollers, node, layer);
 
     if (grouped === false) {
       return null;

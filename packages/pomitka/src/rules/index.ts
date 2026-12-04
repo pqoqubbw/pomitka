@@ -77,7 +77,6 @@ import { labelFor } from "./label-for";
 import { lang } from "./lang";
 import { langScript } from "./lang-script";
 import { langValid } from "./lang-valid";
-import { layoutAnimation } from "./layout-animation";
 import { layoutTable } from "./layout-table";
 import { linkInText } from "./link-in-text";
 import { list } from "./list";
@@ -252,7 +251,6 @@ const RULES: readonly Rule[] = [
   inputType,
   spellcheckCodes,
   transitionAll,
-  layoutAnimation,
   motionReduced,
   fakeLink,
   anchorUnderHeader,
