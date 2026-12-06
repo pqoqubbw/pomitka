@@ -641,11 +641,130 @@ const readable = (
       strips(style, new DOMRect(0, 0, 1, 1)).length > 0)
   );
 
+const SPACES = /\s+/u;
+
+const AT_START: ReadonlySet<string> = new Set([
+  "auto",
+  "normal",
+  "stretch",
+  "start",
+  "legacy",
+]);
+
+const tracksOf = (list: string): number[] | null => {
+  const sizes = list
+    .replaceAll(/\[[^\]]*\]/gu, " ")
+    .trim()
+    .split(SPACES);
+
+  return sizes.every((size) => size.endsWith("px"))
+    ? sizes.map((size) => px(size))
+    : null;
+};
+
+const lineAfter = (from: number, end: string): number => {
+  if (end.startsWith("span ")) {
+    return from + Number(end.slice(5));
+  }
+
+  return end === "auto" ? from + 1 : Number(end);
+};
+
+const offsetOf = (
+  start: string,
+  end: string,
+  sizes: readonly number[],
+  gap: number
+): number | null => {
+  const from = Number(start);
+  const to = lineAfter(from, end);
+
+  return Number.isInteger(from) &&
+    from >= 1 &&
+    to > from &&
+    to <= sizes.length + 1
+    ? sizes.slice(0, from - 1).reduce((sum, size) => sum + size + gap, 0)
+    : null;
+};
+
+const gridRect = (
+  host: Element,
+  style: CSSStyleDeclaration
+): DOMRect | null => {
+  const grid = getComputedStyle(host);
+  const columns = tracksOf(grid.gridTemplateColumns);
+  const rows = tracksOf(grid.gridTemplateRows);
+
+  if (
+    columns === null ||
+    rows === null ||
+    grid.direction !== "ltr" ||
+    grid.writingMode !== "horizontal-tb" ||
+    scrollsNow(host, grid) ||
+    ![
+      style.justifySelf,
+      style.alignSelf,
+      grid.justifyItems,
+      grid.alignItems,
+    ].every((value) => AT_START.has(value))
+  ) {
+    return null;
+  }
+
+  const x = offsetOf(
+    style.gridColumnStart,
+    style.gridColumnEnd,
+    columns,
+    px(grid.columnGap)
+  );
+  const y = offsetOf(
+    style.gridRowStart,
+    style.gridRowEnd,
+    rows,
+    px(grid.rowGap)
+  );
+
+  if (x === null || y === null) {
+    return null;
+  }
+
+  const box = host.getBoundingClientRect();
+  const edges = (side: "Left" | "Top"): number =>
+    px(grid[`border${side}Width`]) +
+    px(grid[`padding${side}`]) +
+    px(style[`margin${side}`]);
+  const outer = (
+    axis: "Width" | "Height",
+    sides: readonly ["Left" | "Top", "Right" | "Bottom"]
+  ): number =>
+    px(style[axis === "Width" ? "width" : "height"]) +
+    (style.boxSizing === "border-box"
+      ? 0
+      : sides.reduce(
+          (sum, side) =>
+            sum + px(style[`padding${side}`]) + px(style[`border${side}Width`]),
+          0
+        ));
+
+  return new DOMRect(
+    box.left + edges("Left") + x,
+    box.top + edges("Top") + y,
+    outer("Width", ["Left", "Right"]),
+    outer("Height", ["Top", "Bottom"])
+  );
+};
+
 const placeOf = (
   host: Element,
   style: CSSStyleDeclaration,
   shift: Shift
 ): DOMRect | null => {
+  if (style.position === "static") {
+    const area = gridRect(host, style);
+
+    return area && moved(area, shift, style.transformOrigin);
+  }
+
   if (style.position !== "absolute" && style.position !== "fixed") {
     return null;
   }

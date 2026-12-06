@@ -322,6 +322,24 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "supabase.com/blog banner over a faint decorative svg passes, a strong one stays a review",
   },
+  {
+    html: `
+      <style>
+        .layout { display: grid; grid-template-columns: 288px minmax(0, 1fr) 0; grid-template-rows: auto auto 1fr; background: rgb(248, 249, 248); }
+        .layout::before { content: ""; grid-column: 1; grid-row: 1 / span 3; border-right: 1px solid rgb(230, 233, 231); }
+        .layout::after { content: ""; grid-column: 3; grid-row: 1 / span 3; border-left: 1px solid rgb(230, 233, 231); }
+        .dark::before { background: rgb(40, 40, 40); }
+      </style>
+      <div class="layout">
+        <nav style="grid-column: 1; grid-row: 1 / span 3; padding: 8px"><a style="color: rgb(74, 74, 74); font: 14px sans-serif">Quickstart</a></nav>
+        <main style="grid-column: 2; grid-row: 1; height: 300px"></main>
+      </div>
+      <div class="layout dark">
+        <nav style="grid-column: 1; grid-row: 1 / span 3; padding: 8px"><a data-expect="contrast:review" style="color: rgb(74, 74, 74); font: 14px sans-serif">Quickstart</a></nav>
+        <main style="grid-column: 2; grid-row: 1; height: 300px"></main>
+      </div>`,
+    name: "mintlify.com/docs sidebar over grid-placed pseudo-elements that draw only column borders",
+  },
 ];
 
 describe("contrast on census rows", () => {
