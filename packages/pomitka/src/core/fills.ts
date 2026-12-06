@@ -383,7 +383,7 @@ const staysInBox = (
 
 type Free = "" | "absolute" | "fixed";
 
-const HOLDS = /layout|paint|strict|content/u;
+const HOLDS: Readonly<RegExp> = /layout|paint|strict|content/u;
 
 const WILL_HOLD = /transform|perspective|filter/u;
 
@@ -441,10 +441,19 @@ const fillsScreen = (rect: DOMRect): boolean =>
   rect.right >= innerWidth &&
   rect.bottom >= innerHeight;
 
-const rectOfPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
-  const left = block.left + px(style.left);
-  const top = block.top + px(style.top);
+const pseudoBox = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
   const [width, height] = sizeOfPseudo(style);
+
+  return new DOMRect(
+    block.left + px(style.left),
+    block.top + px(style.top),
+    width,
+    height
+  );
+};
+
+const rectOfPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
+  const { height, left, top, width } = pseudoBox(block, style);
   const radius = Math.max(
     ...[
       style.borderTopLeftRadius,
@@ -1066,12 +1075,15 @@ const fillsUnder = (
 export type { Fill, Free, Look, Maybe, Mode, Painted, Step, Tint };
 export {
   blockOf,
+  FAR,
   fillsUnder,
   holds,
+  HOLDS,
   imageMisses,
   inertFilter,
+  PSEUDOS,
+  pseudoBox,
   pseudoLook,
   shadowBands,
-  sizeOfPseudo,
   visibleShadow,
 };

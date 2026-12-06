@@ -19,6 +19,7 @@ import {
   isVeil,
   mightBeCovered,
   outOfReach,
+  PINNED,
   pinnedAt,
   projectInto,
   underOthers,
@@ -44,6 +45,7 @@ import {
 } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import {
+  FAR,
   fillsUnder,
   imageMisses,
   inertFilter,
@@ -263,7 +265,6 @@ const BYTE = 255;
 const EPSILON = 1e-6;
 const INSET_PAINT = 3;
 const EDGE = 1;
-const FAR = 1e7;
 const CENTS = 100;
 
 const paintsInset = (shadow: string): boolean => {
@@ -1412,8 +1413,6 @@ const solidOf = (
 
   return { floor, opaque: floor || layer.bg.a >= 1 };
 };
-
-const PINNED = new Set(["fixed", "sticky"]);
 
 const travels = (
   chain: readonly Element[],

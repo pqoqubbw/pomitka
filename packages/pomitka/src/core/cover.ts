@@ -7,13 +7,13 @@ import {
   blockOf,
   holds,
   inertFilter,
+  PSEUDOS,
+  pseudoBox,
   shadowBands,
-  sizeOfPseudo,
   visibleShadow,
 } from "./fills";
 import type { Free } from "./fills";
-import { leadingNumber } from "./number";
-import { paintsAbove } from "./order";
+import { CLEAR, MEDIA, paintsAbove } from "./order";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
 
 type Box = { left: number; top: number; right: number; bottom: number };
@@ -79,17 +79,6 @@ const SCROLLING: ReadonlySet<string> = new Set(["auto", "scroll"]);
 
 const PINNED: ReadonlySet<string> = new Set(["fixed", "sticky"]);
 
-const MEDIA: ReadonlySet<string> = new Set([
-  "canvas",
-  "embed",
-  "iframe",
-  "img",
-  "object",
-  "picture",
-  "svg",
-  "video",
-]);
-
 const REPLACED: ReadonlySet<string> = new Set([
   "canvas",
   "embed",
@@ -100,10 +89,6 @@ const REPLACED: ReadonlySet<string> = new Set([
 ]);
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-
-const CLEAR = new Set(["rgba(0, 0, 0, 0)", "transparent"]);
-
-const PSEUDOS = ["::before", "::after"] as const;
 
 const CHECK_BATCH = 64;
 
@@ -268,16 +253,7 @@ const pseudoReach = (el: Element): DOMRect[] =>
       return [block];
     }
 
-    const [width, height] = sizeOfPseudo(p);
-
-    return [
-      new DOMRect(
-        block.left + leadingNumber(p.left),
-        block.top + leadingNumber(p.top),
-        width,
-        height
-      ),
-    ];
+    return [pseudoBox(block, p)];
   });
 
 const piecesOf = (
@@ -324,6 +300,10 @@ const showsPaint = (
 
   return false;
 };
+
+const fillsView = (r: DOMRect, ctx: RuleContext): boolean =>
+  r.width >= ctx.win.innerWidth - SLACK &&
+  r.height >= ctx.win.innerHeight - SLACK;
 
 const dims = (el: Element, s: CSSStyleDeclaration): boolean => {
   const alpha =
@@ -569,9 +549,7 @@ const visit = (
 
   if (pinnedHere) {
     const r = el.getBoundingClientRect();
-    const big =
-      r.width >= ctx.win.innerWidth - SLACK &&
-      r.height >= ctx.win.innerHeight - SLACK;
+    const big = fillsView(r, ctx);
     const full = big && showsPaint(el, s, ctx);
     const fixed = s.position === "fixed";
 
@@ -992,16 +970,10 @@ const VEILS = new WeakMap<RuleContext, readonly Element[]>();
 const veilsOf = (index: Index): Element[] =>
   index.pinned.flatMap((pin) => (pin.full ? [pin.el] : []));
 
-const stillVeils = (el: Element, ctx: RuleContext): boolean => {
-  const r = el.getBoundingClientRect();
-
-  return (
-    el.isConnected &&
-    el.checkVisibility(SHOWN) &&
-    r.width >= ctx.win.innerWidth - SLACK &&
-    r.height >= ctx.win.innerHeight - SLACK
-  );
-};
+const stillVeils = (el: Element, ctx: RuleContext): boolean =>
+  el.isConnected &&
+  el.checkVisibility(SHOWN) &&
+  fillsView(el.getBoundingClientRect(), ctx);
 
 const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
   const { index } = boxOfPass(ctx);
@@ -1625,6 +1597,7 @@ const mightBeHidden = (
 export type { Harmless };
 export {
   coverHolds,
+  PINNED,
   coverNow,
   freed,
   freeOf,

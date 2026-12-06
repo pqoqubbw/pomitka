@@ -1,5 +1,6 @@
 import { flatParentOf } from "./el";
 import { indexIn } from "./epoch";
+import { HOLDS } from "./fills";
 
 type Rank = { layer: number; z: number; node: Element };
 
@@ -20,11 +21,9 @@ const RAISED = 5;
 
 const ITEM = /^(?:inline-)?(?:flex|grid)$/u;
 
-const HOLDS = /paint|layout|strict|content/u;
-
 const WILL = /transform|opacity|filter|mask|clip-path|isolation|z-index/u;
 
-const REPLACED: ReadonlySet<string> = new Set([
+const MEDIA: ReadonlySet<string> = new Set([
   "canvas",
   "embed",
   "iframe",
@@ -65,7 +64,7 @@ const layerOf = (z: number): number => {
 };
 
 const own = (node: Element, s: CSSStyleDeclaration, text: boolean): number =>
-  text || REPLACED.has(node.localName) || s.display.startsWith("inline")
+  text || MEDIA.has(node.localName) || s.display.startsWith("inline")
     ? INLINE
     : BLOCK;
 
@@ -153,7 +152,7 @@ const lower = (a: Rank, b: Rank): boolean => {
   return a.z === b.z ? precedes(a.node, b.node) : a.z < b.z;
 };
 
-const CLEAR = new Set(["rgba(0, 0, 0, 0)", "transparent"]);
+const CLEAR: ReadonlySet<string> = new Set(["rgba(0, 0, 0, 0)", "transparent"]);
 
 const canvasOf = (floor: Element): boolean => {
   const root = floor.ownerDocument.documentElement;
@@ -198,4 +197,4 @@ const paintsAbove = (painter: Element, text: Element): boolean => {
   );
 };
 
-export { paintsAbove, paintsBetween };
+export { CLEAR, MEDIA, paintsAbove, paintsBetween };
