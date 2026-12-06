@@ -442,7 +442,7 @@ const paintsBox = (style: CSSStyleDeclaration): boolean =>
   parseColor(style.backgroundColor)?.rgba.a !== 0 ||
   style.backgroundImage !== "none" ||
   visibleShadow(style.boxShadow) ||
-  style.filter !== "none" ||
+  style.filter.includes("url(") ||
   style.backdropFilter !== "none" ||
   SIDES.some(
     (side) =>

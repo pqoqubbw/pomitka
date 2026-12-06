@@ -157,6 +157,17 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "resources.github.com link underline scaled to zero until hover",
   },
+  {
+    html: `
+      <style>.bd-content::after { content: ""; position: absolute; top: 0; right: 0; z-index: -1; width: 300px; height: 300px; border-radius: 150px; background-size: 300px 300px; filter: blur(100px); }</style>
+      <div style="position: relative; background: rgb(255, 255, 255)">
+        <div class="bd-content">
+          <p style="margin: 0; color: rgb(34, 39, 43); font: 16px sans-serif">Ray is an open source framework.</p>
+          <p style="margin: 0; font: 16px sans-serif"><a data-expect="contrast:certain" href="#more" style="color: rgb(2, 160, 207)">Learn more</a></p>
+        </div>
+      </div>`,
+    name: "docs.ray.io blurred glow pseudo with nothing to blur",
+  },
 ];
 
 describe("contrast on census rows", () => {
