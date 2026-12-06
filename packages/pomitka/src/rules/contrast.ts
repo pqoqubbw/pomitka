@@ -32,7 +32,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
-import { fillsUnder, pseudoLook } from "../core/fills";
+import { fillsUnder, imageMisses, pseudoLook } from "../core/fills";
 import type { Look, Maybe, Painted, Tint } from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
@@ -237,8 +237,9 @@ const SEMIBOLD_WEIGHT = 600;
 const SPACES = /\s+/u;
 const NORMAL_WEIGHT = 400;
 const MARGIN = 0.05;
+const BYTE = 255;
+const EPSILON = 1e-6;
 const INSET_PAINT = 3;
-const MIN_TEXT = 2;
 const EDGE = 1;
 const CENTS = 100;
 
@@ -908,7 +909,10 @@ const textReason = (
     return CLIPPED_REASON;
   }
 
-  if (style.textShadow !== "none") {
+  if (
+    style.textShadow !== "none" &&
+    (shadowsOf(style.textShadow)?.some((shadow) => shadow.color.a > 0) ?? true)
+  ) {
     return SHADOW_REASON;
   }
 
@@ -1025,12 +1029,18 @@ const finishMix = (mix: Mix, base: Rgba): void => {
   mix.r = r / a;
 };
 
+const layerBack = (layer: Layer, mapped: boolean): Rgba =>
+  (mapped && layer.wide
+    ? parseColor(layer.style.backgroundColor)?.mapped
+    : undefined) ?? layer.bg;
+
 const composeMixes = (
   chain: Element[],
   fg: Rgba,
   canvas: Canvas,
   ctx: RuleContext,
-  { fills, over: overlays, bare, tints }: Layers = NO_LAYERS
+  { fills, over: overlays, bare, tints }: Layers = NO_LAYERS,
+  mapped = false
 ): void => {
   const split = tints[0]?.slot ?? null;
   let front: { back: Mix; text: Mix } | null = null;
@@ -1059,7 +1069,9 @@ const composeMixes = (
     const layer = readLayer(node, ctx);
     const flat = node === propagated || node === html;
     const bg =
-      paintOf(layer, below) === "no" || bare.has(at) ? TRANSPARENT : layer.bg;
+      paintOf(layer, below) === "no" || bare.has(at)
+        ? TRANSPARENT
+        : layerBack(layer, mapped);
 
     below = flowBelow(layer, below);
 
@@ -1355,10 +1367,24 @@ const solidOf = (
   return { floor, opaque: floor || layer.bg.a >= 1 };
 };
 
+const PINNED = new Set(["fixed", "sticky"]);
+
+const travels = (
+  chain: readonly Element[],
+  node: Element,
+  ctx: RuleContext
+): boolean =>
+  chain.slice(0, chain.indexOf(node)).some((item) => {
+    const layer = readLayer(item, ctx);
+
+    return layer.scrolls || PINNED.has(layer.style.position);
+  });
+
 const paintReasons = (
   node: Element,
   layer: Layer,
   current: () => DOMRect | null,
+  chain: readonly Element[],
   ctx: RuleContext
 ):
   | { reasons: string[]; bare: boolean; box: DOMRect; text: DOMRect }
@@ -1375,7 +1401,13 @@ const paintReasons = (
     return { bare: true, box, reasons: [], text: seen };
   }
 
-  const reasons = layer.image === null ? [] : [layer.image];
+  const reasons =
+    layer.image === null ||
+    (layer.image === IMAGE_REASON &&
+      !travels(chain, node, ctx) &&
+      imageMisses(layer.style, box, seen))
+      ? []
+      : [layer.image];
 
   if (
     layer.blur > 0 &&
@@ -1620,7 +1652,7 @@ const walkWith = (
     } else if (!(opaque || node === html || node === propagated)) {
       wide ||= layer.wide;
 
-      const next = paintReasons(node, layer, current, ctx);
+      const next = paintReasons(node, layer, current, chain, ctx);
 
       if (next === false) {
         return null;
@@ -1729,6 +1761,8 @@ type Measured = {
   weight: number;
   fg: ParsedColor;
   textRect: DOMRect;
+  exact?: boolean;
+  mapped?: number | undefined;
 };
 
 const verdict = (
@@ -1764,11 +1798,14 @@ const verdict = (
     );
   }
 
-  if (ratio > need - MARGIN) {
+  if (sample.exact !== true && ratio > need - MARGIN) {
     return review(ROUNDING_REASON);
   }
 
-  if (sample.fg.outOfGamut || walked.wide) {
+  if (
+    (sample.fg.outOfGamut || walked.wide) &&
+    !(sample.mapped !== undefined && sample.mapped <= need - MARGIN)
+  ) {
     return review(WIDE_REASON);
   }
 
@@ -1812,12 +1849,7 @@ const sampleOf = (el: Element): Sample | null => {
   const { first, text } =
     value === "" ? directText(el) : { first: null, text: value };
 
-  if (
-    (value === "" && !first) ||
-    text.length < MIN_TEXT ||
-    privateUse(text) ||
-    !HUMAN_TEXT.test(text)
-  ) {
+  if ((value === "" && !first) || privateUse(text) || !HUMAN_TEXT.test(text)) {
     return null;
   }
 
@@ -2174,13 +2206,11 @@ const glowClears = (
   );
 };
 
-const shadowClears = (
+const oneShadow = (
   el: Element,
   sample: Sample,
-  back: Rgba,
-  need: number,
   ctx: RuleContext
-): boolean => {
+): { shadows: Shadow[]; first: Shadow } | null => {
   const { style } = sample;
 
   if (
@@ -2189,20 +2219,33 @@ const shadowClears = (
     leadingNumber(style.webkitTextStrokeWidth || "0") > 0 ||
     (usesLinePseudos(ctx) && linePseudoColors(el, style))
   ) {
-    return false;
+    return null;
   }
 
   const shadows = shadowsOf(style.textShadow);
   const [first] = shadows ?? [];
 
-  if (
-    shadows === null ||
+  return shadows === null ||
     first === undefined ||
     !shadows.every((shadow) => toCss(shadow.color) === toCss(first.color))
-  ) {
+    ? null
+    : { first, shadows };
+};
+
+const shadowClears = (
+  el: Element,
+  sample: Sample,
+  back: Rgba,
+  need: number,
+  ctx: RuleContext
+): boolean => {
+  const one = oneShadow(el, sample, ctx);
+
+  if (one === null) {
     return false;
   }
 
+  const { first, shadows } = one;
   const fg = sample.fg.rgba;
 
   if (blendRatios(fg, back, first.color, 0).every((ratio) => ratio >= need)) {
@@ -2272,6 +2315,11 @@ const passesOverAny = (
   return sides.size === 1;
 };
 
+const shadowKnown = (walked: Walked, canvas: Canvas, sample: Sample): boolean =>
+  walked.reasons.length === 0 &&
+  (walked.opaque || !canvas.unknown) &&
+  sample.fg.rgba.a >= 1;
+
 const clearedBy = (
   reason: string,
   el: Element,
@@ -2299,22 +2347,35 @@ const clearedBy = (
     );
   }
 
-  if (
-    walked.reasons.length > 0 ||
-    (!walked.opaque && canvas.unknown) ||
-    sample.fg.rgba.a < 1
-  ) {
-    return false;
-  }
-
   return (
     reason === SHADOW_REASON &&
+    shadowKnown(walked, canvas, sample) &&
     variantsOf(walked).every((variant) => {
       composeMixes(chain, sample.fg.rgba, canvas, ctx, variant);
 
       return shadowClears(el, sample, { ...BACK_MIX }, need, ctx);
     })
   );
+};
+
+const shadowFails = (
+  el: Element,
+  { canvas, ctx, need, sample, walked }: Judged
+): number | null => {
+  const one = oneShadow(el, sample, ctx);
+
+  if (one === null || !shadowKnown(walked, canvas, sample)) {
+    return null;
+  }
+
+  const ratios = variantsOf(walked).flatMap((variant) => {
+    composeMixes(CHAIN, sample.fg.rgba, canvas, ctx, variant);
+
+    return blendRatios(sample.fg.rgba, { ...BACK_MIX }, one.first.color, 0);
+  });
+  const best = Math.max(...ratios);
+
+  return best < need ? best : null;
 };
 
 const DISABLED_CLASS = /(?:^|[-_])(?:disabled|inactive)$/iu;
@@ -2401,9 +2462,8 @@ const hullBound = (
     node === undefined || textRect === null
       ? null
       : gradientHull(
-          readLayer(node, ctx).style.backgroundImage,
-          readLayer(node, ctx).style.backgroundSize,
-          rectOf(node, ctx),
+          readLayer(node, ctx).style,
+          travels(chain, node, ctx) ? null : rectOf(node, ctx),
           textRect
         );
 
@@ -2503,6 +2563,27 @@ const plainLayer = (layer: Layer): boolean =>
   (layer.bg.a === 0 || layer.bg.a === 1) &&
   !layer.wide;
 
+const isByte = (color: Rgba): boolean =>
+  color.a === 1 &&
+  [color.r, color.g, color.b].every(
+    (channel) => Math.abs(channel * BYTE - Math.round(channel * BYTE)) < EPSILON
+  );
+
+const isExact = (
+  chain: readonly Element[],
+  { ctx, sample, walked: { fills, over: overlays, tints } }: Judged,
+  bound: Fills | null,
+  mapped: number | undefined
+): boolean =>
+  bound === null &&
+  mapped === undefined &&
+  isByte(sample.fg.rgba) &&
+  isByte(BACK_MIX) &&
+  overlays.length === 0 &&
+  tints.length === 0 &&
+  fills.every((list) => list.length === 0) &&
+  chain.every((node) => plainLayer(readLayer(node, ctx)));
+
 const passesEverywhere = (
   el: Element,
   chain: readonly Element[],
@@ -2540,6 +2621,46 @@ const passesEverywhere = (
   }
 
   return backs.every((back) => contrastRatio(fg.rgba, back) >= need);
+};
+
+const earlyWith = (
+  reason: string | null,
+  bound: "passes" | Fills | null,
+  el: Element,
+  text: TextBox,
+  judged: Judged
+): { early: Finding | null | undefined; shade: number | null } => {
+  const shade = reason === SHADOW_REASON ? shadowFails(el, judged) : null;
+
+  return {
+    early:
+      shade === null
+        ? earlyOutcome(reason, bound, el, text, judged)
+        : undefined,
+    shade,
+  };
+};
+
+const ratiosOf = (
+  { canvas, ctx, sample, walked }: Judged,
+  fills: Fills,
+  shade: number | null
+): { mapped: number | undefined; ratio: number } => {
+  const ratioWith = (fg: Rgba, gamut: boolean): number => {
+    composeMixes(CHAIN, fg, canvas, ctx, { ...walked, fills }, gamut);
+
+    return contrastRatio(TEXT_MIX, BACK_MIX);
+  };
+
+  const mapped =
+    sample.fg.outOfGamut || walked.wide
+      ? ratioWith(sample.fg.mapped ?? sample.fg.rgba, true)
+      : undefined;
+
+  return {
+    mapped,
+    ratio: Math.max(ratioWith(sample.fg.rgba, false), shade ?? 0),
+  };
 };
 
 const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
@@ -2588,13 +2709,8 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
       ? hullBound(el, chain, sample, walked, canvas, need, ctx)
       : null;
 
-  const early = earlyOutcome(reason, bound, el, text, {
-    canvas,
-    ctx,
-    need,
-    sample,
-    walked,
-  });
+  const judged: Judged = { canvas, ctx, need, sample, walked };
+  const { early, shade } = earlyWith(reason, bound, el, text, judged);
 
   if (early !== undefined || bound === "passes") {
     return early ?? null;
@@ -2610,9 +2726,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     ctx
   );
 
-  composeMixes(chain, sample.fg.rgba, canvas, ctx, { ...walked, fills });
-
-  const ratio = contrastRatio(TEXT_MIX, BACK_MIX);
+  const { mapped, ratio } = ratiosOf(judged, fills, shade);
 
   const outcome = outcomeOf(spread, ratio, need, sample);
 
@@ -2644,7 +2758,15 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   return verdict(
-    { el, fg: sample.fg, size: sample.size, textRect, weight: shape.weight },
+    {
+      el,
+      exact: isExact(chain, judged, bound, mapped),
+      fg: sample.fg,
+      mapped,
+      size: sample.size,
+      textRect,
+      weight: shape.weight,
+    },
     ratio,
     data,
     walked,

@@ -1,7 +1,14 @@
 import { clipRects } from "./clip";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
-import { cycled, linearLayers, listOf, regionOf } from "./layers";
+import {
+  cycled,
+  linearLayers,
+  listOf,
+  positionOf,
+  regionOf,
+  wordsOf,
+} from "./layers";
 import { leadingNumber } from "./number";
 
 type Mode = "darken" | "lighten" | "multiply" | "normal" | "screen";
@@ -145,6 +152,80 @@ const imagePatches = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
   return patches;
 };
 
+const URL_LAYER = /^(?:-webkit-)?(?:url|image-set)\(/u;
+
+const AXIS_REPEAT: Readonly<Record<string, readonly [string, string]>> = {
+  "repeat-x": ["repeat", "no-repeat"],
+  "repeat-y": ["no-repeat", "repeat"],
+};
+
+const spanMisses = (
+  size: string | undefined,
+  position: string | undefined,
+  repeat: string | undefined,
+  span: { start: number; total: number; from: number; to: number }
+): boolean => {
+  const length =
+    size === undefined || size === "auto" ? null : positionOf(size, span.total);
+
+  if (repeat !== "no-repeat" || length === null || Number.isNaN(length)) {
+    return false;
+  }
+
+  const at = positionOf(position ?? "0%", span.total - length);
+
+  return (
+    at !== null &&
+    !Number.isNaN(at) &&
+    (span.start + at + length <= span.from || span.start + at >= span.to)
+  );
+};
+
+const imageMisses = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  text: DOMRect
+): boolean => {
+  const sizes = listOf(style.backgroundSize);
+  const positions = listOf(style.backgroundPosition);
+  const repeats = listOf(style.backgroundRepeat);
+  const origins = listOf(style.backgroundOrigin);
+  const layers = [...listOf(style.backgroundImage).entries()].filter(
+    ([, layer]) => layer !== "none"
+  );
+
+  return (
+    layers.length > 0 &&
+    listOf(style.backgroundAttachment).every((value) => value === "scroll") &&
+    layers.every(([index, layer]) => {
+      const box = boxIn(rect, style, cycled(origins, index, "padding-box"));
+      const [width, height] = wordsOf(cycled(sizes, index, "auto"));
+      const [x, y] = wordsOf(cycled(positions, index, "0% 0%"));
+      const words = wordsOf(cycled(repeats, index, "repeat"));
+      const [rx, ry] = AXIS_REPEAT[words[0] ?? ""] ?? [
+        words[0],
+        words[1] ?? words[0],
+      ];
+
+      return (
+        URL_LAYER.test(layer) &&
+        (spanMisses(width, x, rx, {
+          from: text.left,
+          start: box.left,
+          to: text.right,
+          total: box.width,
+        }) ||
+          spanMisses(height, y, ry, {
+            from: text.top,
+            start: box.top,
+            to: text.bottom,
+            total: box.height,
+          }))
+      );
+    })
+  );
+};
+
 const patchesOf = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
   const bg = parseColor(style.backgroundColor);
   const clip = boxIn(
@@ -173,45 +254,48 @@ const patchesOf = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
 
 const px = (value: string): number => leadingNumber(value);
 
-const MATRIX =
-  /^matrix\((?<a>-?[\d.e-]+), 0, 0, (?<d>-?[\d.e-]+), (?<x>-?[\d.e-]+), (?<y>-?[\d.e-]+)\)$/u;
+const MATRIX = /^matrix\((?<values>[^()]+)\)$/u;
 
-type Shift = { x: number; y: number; sx: number; sy: number };
+type Shift = readonly [number, number, number, number, number, number];
+
+const IDENTITY: Shift = [1, 0, 0, 1, 0, 0];
 
 const shiftOf = (transform: string): Shift | null => {
   if (transform === "none") {
-    return { sx: 1, sy: 1, x: 0, y: 0 };
+    return IDENTITY;
   }
 
-  const groups = MATRIX.exec(transform)?.groups;
+  const [a = Number.NaN, b = 0, c = 0, d = 0, e = 0, f = 0, ...rest] =
+    MATRIX.exec(transform)?.groups?.values?.split(",").map(Number) ?? [];
+  const shift: Shift = [a, b, c, d, e, f];
 
-  return groups === undefined
-    ? null
-    : {
-        sx: Number(groups.a),
-        sy: Number(groups.d),
-        x: Number(groups.x),
-        y: Number(groups.y),
-      };
+  return rest.length === 0 && shift.every(Number.isFinite) ? shift : null;
 };
 
-const stretched = (shift: Shift): boolean => shift.sx !== 1 || shift.sy !== 1;
+const stretched = (shift: Shift): boolean =>
+  shift.slice(0, 4).some((value, index) => value !== IDENTITY[index]);
+
+const turned = (shift: Shift): boolean => shift[1] !== 0 || shift[2] !== 0;
 
 const moved = (placed: DOMRect, shift: Shift, origin: string): DOMRect => {
   const [ox = 0, oy = 0] = origin.split(" ").map((part) => px(part));
+  const [a, b, c, d, e, f] = shift;
   const left = placed.left + ox;
   const top = placed.top + oy;
-  const x1 = left + shift.sx * (placed.left - left) + shift.x;
-  const x2 = left + shift.sx * (placed.right - left) + shift.x;
-  const y1 = top + shift.sy * (placed.top - top) + shift.y;
-  const y2 = top + shift.sy * (placed.bottom - top) + shift.y;
+  const xs: number[] = [];
+  const ys: number[] = [];
 
-  return new DOMRect(
-    Math.min(x1, x2),
-    Math.min(y1, y2),
-    Math.abs(x2 - x1),
-    Math.abs(y2 - y1)
-  );
+  for (const x of [placed.left - left, placed.right - left]) {
+    for (const y of [placed.top - top, placed.bottom - top]) {
+      xs.push(left + a * x + c * y + e);
+      ys.push(top + b * x + d * y + f);
+    }
+  }
+
+  const x1 = Math.min(...xs);
+  const y1 = Math.min(...ys);
+
+  return new DOMRect(x1, y1, Math.max(...xs) - x1, Math.max(...ys) - y1);
 };
 
 const QUOTED = /"(?<text>(?:[^"\\]|\\.)*)"/gu;
@@ -241,6 +325,49 @@ const plainEffects = (style: CSSStyleDeclaration): boolean =>
   style.filter === "none" &&
   (style.maskImage === "" || style.maskImage === "none");
 
+const sizeOfPseudo = (style: CSSStyleDeclaration): [number, number] => {
+  const padded = style.boxSizing === "border-box";
+
+  return [
+    px(style.width) +
+      (padded
+        ? 0
+        : px(style.paddingLeft) +
+          px(style.paddingRight) +
+          px(style.borderLeftWidth) +
+          px(style.borderRightWidth)),
+    px(style.height) +
+      (padded
+        ? 0
+        : px(style.paddingTop) +
+          px(style.paddingBottom) +
+          px(style.borderTopWidth) +
+          px(style.borderBottomWidth)),
+  ];
+};
+
+const staysInBox = (style: CSSStyleDeclaration): boolean => {
+  const shift = shiftOf(style.transform);
+
+  if (shift === IDENTITY) {
+    return true;
+  }
+
+  const [width, height] = sizeOfPseudo(style);
+  const out =
+    shift === null || !style.width.endsWith("px")
+      ? null
+      : moved(new DOMRect(0, 0, width, height), shift, style.transformOrigin);
+
+  return (
+    out !== null &&
+    out.left >= -SLACK &&
+    out.top >= -SLACK &&
+    out.right <= width + SLACK &&
+    out.bottom <= height + SLACK
+  );
+};
+
 const rectOfPseudo = (
   host: DOMRect,
   hostStyle: CSSStyleDeclaration,
@@ -248,23 +375,7 @@ const rectOfPseudo = (
 ): DOMRect => {
   const left = host.left + px(hostStyle.borderLeftWidth) + px(style.left);
   const top = host.top + px(hostStyle.borderTopWidth) + px(style.top);
-  const padded = style.boxSizing === "border-box";
-  const width =
-    px(style.width) +
-    (padded
-      ? 0
-      : px(style.paddingLeft) +
-        px(style.paddingRight) +
-        px(style.borderLeftWidth) +
-        px(style.borderRightWidth));
-  const height =
-    px(style.height) +
-    (padded
-      ? 0
-      : px(style.paddingTop) +
-        px(style.paddingBottom) +
-        px(style.borderTopWidth) +
-        px(style.borderBottomWidth));
+  const [width, height] = sizeOfPseudo(style);
   const radius = Math.max(
     ...[
       style.borderTopLeftRadius,
@@ -354,7 +465,7 @@ const inFlow = (
 ): boolean =>
   IN_FLOW.has(style.position) &&
   style.float === "none" &&
-  style.transform === "none" &&
+  staysInBox(style) &&
   style.rotate === "none" &&
   style.scale === "none" &&
   style.translate === "none" &&
@@ -477,7 +588,8 @@ const fillsOf = (
     plainEffects(style) &&
     silent(style.content) &&
     mode !== null &&
-    clips !== null;
+    clips !== null &&
+    !turned(shift);
   const after = pseudo === "::after";
   const z = zOf(style.zIndex);
   const patches: Patch[] = plain
@@ -792,4 +904,4 @@ const fillsUnder = (
 };
 
 export type { Fill, Look, Maybe, Mode, Painted, Step, Tint };
-export { fillsUnder, pseudoLook, shadowBands, visibleShadow };
+export { fillsUnder, imageMisses, pseudoLook, shadowBands, visibleShadow };

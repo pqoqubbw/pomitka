@@ -1,0 +1,105 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+
+const ICON =
+  "url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M7 10l5 5 5-5z%27/%3E%3C/svg%3E')";
+
+const GRADIENT =
+  "linear-gradient(to right bottom in oklab, rgb(0, 0, 0) 15%, rgb(49, 28, 51) 65%, rgb(28, 24, 38) 100%)";
+
+const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `
+      <pre style="margin: 0; padding: 16px; background: rgb(253, 250, 235); color: rgb(77, 77, 76); font: 14.4px/21px monospace">
+        <div><span data-expect="contrast:certain" style="color: rgb(245, 135, 31)">1</span><span style="color: rgb(77, 77, 76)"> n </span></div>
+      </pre>
+      <kbd style="color: rgb(170, 170, 170); background: rgb(255, 255, 255)">⌘</kbd>`,
+    name: "babeljs.io prism tokens judge one character, symbols stay out",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); padding: 20px 0 0">
+        <span data-expect="contrast:certain" style="display: block; margin: 40px 0 0; color: rgb(119, 119, 119); font-size: 20px">Compute verified, expert-level answers</span>
+      </div>`,
+    name: "wolframalpha.com exact ratio just under the threshold",
+  },
+  {
+    html: `
+      <a style="display: flex; align-items: center; color: oklch(0.3757 0.022 281.8); font-size: 14px">Buttons<span data-expect="contrast:certain" style="display: flex; margin: 0 0 0 8px; padding: 0 8px; border-radius: 9999px; color: oklch(0.5759 0.247 287.24); background-color: oklab(0.95759 0.00732046 -0.0235903); font-size: 12px">v2.4.1</span></a>
+      <span data-expect="contrast:certain" style="display: inline-flex; padding: 0 9px; border: 1px solid oklab(0.971 0.0188697 0.00450513); color: oklch(0.71 0.194 13.428); background-color: oklab(0.9768 0.0150957 0.0036041); font-size: 12px">Style</span>`,
+    name: "flyonui.com and daisyui.com wide-gamut badges fail clipped and mapped",
+  },
+  {
+    html: `
+      <style>.idle { opacity: 0.4; }</style>
+      <div style="position: relative; overflow: hidden; width: 1374px; height: 905px; border: 1px solid rgb(30, 41, 59); background-image: ${GRADIENT}">
+        <div style="position: absolute; left: 488px; top: 742px; display: flex; gap: 32px">
+          <div style="padding: 0 16px; color: lab(96.286 -0.852436 -2.46847)"><p style="margin: 8px 0; line-height: 26px">Supabase</p></div>
+          <div class="idle" style="padding: 0 16px; color: lab(96.286 -0.852436 -2.46847)"><p data-expect="contrast:certain" style="margin: 8px 0; line-height: 26px">Use Cases</p></div>
+        </div>
+      </div>`,
+    name: "reactflow.dev tabs on an in-oklab gradient",
+  },
+  {
+    html: `
+      <ul style="display: flex; margin: 0; padding: 0; list-style: none; background: rgb(255, 255, 255)">
+        <li style="padding: 0 0 0 32px; color: rgb(83, 82, 80); background: ${ICON} 0 0 / 24px 24px no-repeat">Products, payments, and marketing fully connected</li>
+      </ul>
+      <section style="padding: 12px 15px; background: rgb(255, 255, 255)">
+        <a style="padding: 0 0 0 24px; color: rgb(149, 149, 149); background: ${ICON} 0 1px / 20px 16px no-repeat; font-size: 14px"><time data-expect="contrast:certain">6 hours ago</time></a>
+        <a style="padding: 0 0 0 24px; color: rgb(149, 149, 149); background: ${ICON} 0 1px / 20px 16px repeat-x; font-size: 14px"><time data-expect="contrast:review">6 hours ago</time></a>
+      </section>`,
+    name: "kajabi.com and elixirforum.com no-repeat icons beside the text",
+  },
+  {
+    html: `
+      <div style="position: relative; background: rgb(255, 255, 255)">
+        <h1 style="position: absolute; left: 600px; top: 0; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0)">Ruby on Rails</h1>
+        <div style="position: absolute; inset: -1px; z-index: -1; opacity: 0; background: rgb(0, 0, 0)"></div>
+        <table><thead><tr><th style="padding: 12px 4px 12px 12px; text-align: left"><span data-expect="contrast:certain" style="color: rgb(128, 128, 128)">Topic</span></th></tr></thead></table>
+      </div>
+      <div style="position: fixed; inset: 0; z-index: -1; visibility: hidden; background: rgba(0, 0, 0, 0.7)"></div>
+      <div style="background: rgb(255, 255, 255)"><div data-expect="contrast:certain" style="display: inline-block; color: rgb(136, 136, 136); font-size: 11px">2026.12.01</div></div>`,
+    name: "discuss.rubyonrails.org, wolframalpha.com and toyota.co.jp boxes that paint nothing over the text",
+  },
+  {
+    html: `
+      <style>
+        .chevron::after { content: ""; display: block; width: 20px; height: 20px; margin-left: auto; background: ${ICON} center / 2rem 2rem no-repeat; transform: rotate(180deg); }
+        .grow::after { content: ""; display: block; width: 100%; height: 2px; background: currentColor; transform: scaleX(0); }
+      </style>
+      <div style="width: 292px; background: rgb(255, 255, 255)">
+        <a class="chevron" style="display: flex; align-items: center; padding: 6px 12px; color: rgb(158, 132, 0)"><span data-expect="contrast:certain" style="display: flow-root; overflow: hidden">Guides</span></a>
+        <a class="grow" style="color: rgb(32, 32, 32)">Learning resources</a>
+      </div>`,
+    name: "babeljs.io and elixirforum.com in-flow pseudos that stay in their own box",
+  },
+  {
+    html: `
+      <p style="color: rgb(0, 6, 36); background: rgb(255, 255, 255); font-size: 15px; text-shadow: rgba(0, 0, 0, 0) 0px 0px 0px, rgba(0, 0, 0, 0) 0px 0px 0px">Create your site from a prompt</p>
+      <div style="background: rgb(255, 255, 255)">
+        <span data-expect="contrast:certain" style="display: block; color: rgb(71, 127, 247); font-size: 14px; text-shadow: rgb(71, 127, 247) -0.2px 0px 0px, rgb(71, 127, 247) 0.2px 0px 0px">Introduction</span>
+      </div>`,
+    name: "wix.com transparent shadows and docs.beam.cloud same-color shadows",
+  },
+];
+
+describe("contrast on census rows", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it.each(CASES)("$name", async ({ html }) => {
+    document.body.innerHTML = `<section>${html}</section>`;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});

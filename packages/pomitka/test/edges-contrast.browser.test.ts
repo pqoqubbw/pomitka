@@ -28,10 +28,10 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "4.54:1 >= 4.5:1",
   },
   {
-    expect: { "#t": "safe" },
+    expect: { "#t": "certain" },
     html: p("color:#777;background:#fff"),
-    name: "#777 within rounding of 4.5",
-    why: "4.48:1 sits within rounding of the threshold; review at most",
+    name: "#777 on white is an exact 4.48",
+    why: "opaque 8-bit colors give an exact ratio, and 4.48:1 < 4.5:1",
   },
   {
     expect: { "#t": "none" },

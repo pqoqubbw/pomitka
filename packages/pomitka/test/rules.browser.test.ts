@@ -30,7 +30,7 @@ const FIXTURE = `
     <div style="background: rgb(115 115 115)">
       <p style="color: rgb(0 0 0); text-shadow: white 0 0 3px">haloed</p>
     </div>
-    <p data-expect="contrast:review" style="color: rgb(102 102 102); text-shadow: rgb(170 170 170) 2px 2px 4px">offset shadow</p>
+    <p data-expect="contrast:review" style="color: rgb(68 68 68); text-shadow: rgb(170 170 170) 2px 2px 4px">offset shadow</p>
     <p style="color: rgb(51 51 51); background: linear-gradient(to right, #fff, #00f); width: 500px">short</p>
     <p data-expect="contrast:certain" style="color: rgb(51 51 51); background: linear-gradient(to left, #fff, #00f); width: 500px">short</p>
     <button disabled style="color: rgb(204 204 204)">disabled</button>
