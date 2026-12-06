@@ -47,6 +47,7 @@ import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
 import { maskIsInert } from "../core/mask";
 import { leadingNumber } from "../core/number";
+import { paintsBetween } from "../core/order";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
@@ -2785,6 +2786,7 @@ const topsOf = (
 };
 
 type Judge = {
+  el: Element;
   whole: boolean;
   base: () => Rgba;
   fails: boolean;
@@ -2799,17 +2801,33 @@ const fadeBy = (color: Rgba, alpha: number): Rgba => ({
   a: color.a * alpha,
 });
 
+const touches = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  if (mayHavePseudos(node, ctx)) {
+    return true;
+  }
+
+  const rect = rectOf(node, ctx);
+
+  return intersects(rect, text) && !imageMisses(style, rect, text);
+};
+
 const othersHold =
   (judge: Judge, ctx: RuleContext): Harmless =>
   (node, style) => {
-    const { fails, fg, floor, need, text, whole } = judge;
+    const { el, fails, fg, floor, need, text, whole } = judge;
 
     if (
       !fails &&
       ((floor !== null && !floor.contains(node)) ||
         (whole &&
           MEDIA_TAGS.has(node.localName) &&
-          !contains(rectOf(node, ctx), text)))
+          !contains(rectOf(node, ctx), text)) ||
+        !paintsBetween(node, el, floor))
     ) {
       return true;
     }
@@ -2820,7 +2838,7 @@ const othersHold =
       : null;
 
     if (bg === null || bg.outOfGamut || tops === null) {
-      return !fails;
+      return !fails && !touches(node, style, text, ctx);
     }
 
     const base = judge.base();
@@ -2856,13 +2874,17 @@ const othersAt = (
   ctx: RuleContext
 ): boolean => {
   const floor =
-    chain.find(
-      (node) =>
-        readLayer(node, ctx).bg.a >= 1 && contains(rectOf(node, ctx), text)
-    ) ?? null;
+    chain.find((node) => {
+      const layer = readLayer(node, ctx);
+
+      return (
+        layer.bg.a >= 1 && (layer.clips || contains(rectOf(node, ctx), text))
+      );
+    }) ?? null;
   const harmless = othersHold(
     {
       base,
+      el,
       fails: false,
       fg: sample.fg.rgba,
       floor,
@@ -3027,6 +3049,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     othersHold(
       {
         base: () => back,
+        el,
         fails: true,
         fg: sample.fg.rgba,
         floor: null,

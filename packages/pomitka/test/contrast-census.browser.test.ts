@@ -10,6 +10,9 @@ const ICON =
 const GRADIENT =
   "linear-gradient(to right bottom in oklab, rgb(0, 0, 0) 15%, rgb(49, 28, 51) 65%, rgb(28, 24, 38) 100%)";
 
+const PHOTO =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -202,12 +205,12 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
-      <div style="position: relative; background: rgb(255, 255, 255)">
+      <div style="position: relative">
         <div class="bg__dune-05" style="position: absolute; inset: 0; z-index: -1; background: rgb(243, 240, 236)"></div>
         <div style="padding: 24px"><div data-expect="contrast:review" style="color: rgb(48, 107, 234); font: 14px sans-serif">Company news</div></div>
         <div style="padding: 24px; background: rgb(255, 255, 255)"><div style="color: rgb(48, 107, 234); font: 14px sans-serif">Read the report</div></div>
       </div>`,
-    name: "fivetran.com blog tag over a z-index -1 band, and a card that hides the band",
+    name: "fivetran.com blog tag over a z-index -1 band on the canvas, and a card that hides the band",
   },
   {
     html: `
@@ -251,6 +254,27 @@ const CASES: readonly { name: string; html: string }[] = [
         <h1 style="margin: 0; color: rgb(170, 170, 170); font: 48px sans-serif"><span data-expect="contrast:certain" style="display: inline-block; filter: blur(0px)">S</span><span data-expect="contrast:certain" style="display: inline-block; filter: blur(0px)">u</span></h1>
       </div>`,
     name: "razorpay.com letters left at blur(0px) after a reveal",
+  },
+  {
+    html: `
+      <div style="position: relative; overflow: hidden; background: rgb(1, 1, 1)">
+        <div style="position: relative; overflow: hidden; height: 300px">
+          <img alt="" src="${PHOTO}" style="position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover">
+          <div style="position: relative; z-index: 2; padding: 40px">
+            <h3 data-expect="contrast:review" style="margin: 0; color: rgb(255, 255, 255); font: 28px sans-serif">Courses</h3>
+          </div>
+        </div>
+        <p style="margin: 0; padding: 20px 40px; color: rgb(255, 255, 255); font: 16px sans-serif">Sell what you know</p>
+      </div>`,
+    name: "kajabi.com slide title over a cover image placed above the section background",
+  },
+  {
+    html: `
+      <div style="position: relative; background: rgb(255, 255, 255)">
+        <img alt="" src="${PHOTO}" style="position: absolute; top: 0; left: 0; z-index: -1; width: 100%; height: 200px">
+        <p style="margin: 0; padding: 40px; color: rgb(66, 71, 76); font: 16px sans-serif">Read the story</p>
+      </div>`,
+    name: "about.gitlab.com hero image sunk under the opaque section background",
   },
 ];
 
