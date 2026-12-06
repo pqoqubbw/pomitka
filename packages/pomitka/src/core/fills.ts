@@ -348,7 +348,10 @@ const sizeOfPseudo = (style: CSSStyleDeclaration): [number, number] => {
   ];
 };
 
-const staysInBox = (style: CSSStyleDeclaration): boolean => {
+const staysInBox = (
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => {
   const shift = shiftOf(style.transform);
 
   if (shift === IDENTITY) {
@@ -360,13 +363,14 @@ const staysInBox = (style: CSSStyleDeclaration): boolean => {
     shift === null || !style.width.endsWith("px")
       ? null
       : moved(new DOMRect(0, 0, width, height), shift, style.transformOrigin);
+  const textOnLeft = (pseudo === "::after") === (style.direction !== "rtl");
 
   return (
     out !== null &&
-    out.left >= -SLACK &&
-    out.top >= -SLACK &&
-    out.right <= width + SLACK &&
-    out.bottom <= height + SLACK
+    (pseudo === "::before" || out.top >= -SLACK) &&
+    (pseudo === "::after" || out.bottom <= height + SLACK) &&
+    (!textOnLeft || out.left >= -SLACK) &&
+    (textOnLeft || out.right <= width + SLACK)
   );
 };
 
@@ -467,7 +471,7 @@ const inFlow = (
 ): boolean =>
   IN_FLOW.has(style.position) &&
   style.float === "none" &&
-  staysInBox(style) &&
+  staysInBox(style, pseudo) &&
   style.rotate === "none" &&
   style.scale === "none" &&
   style.translate === "none" &&

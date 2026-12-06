@@ -168,6 +168,15 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "docs.ray.io blurred glow pseudo with nothing to blur",
   },
+  {
+    html: `
+      <style>.gh-card-date::before { content: ""; display: inline-flex; width: 2px; height: 2px; margin: 0 6px 0 4px; border-radius: 50%; background-color: rgb(153, 153, 153); transform: translateY(-3px); }</style>
+      <footer style="background: rgb(255, 255, 255); font: 11px/17.6px sans-serif">
+        <span>Kelly Brown</span>
+        <time data-expect="contrast:certain" class="gh-card-date" datetime="2022-03-03" style="display: inline-block; color: rgb(153, 153, 153)">03 Mar 2022</time>
+      </footer>`,
+    name: "headline.ghost.io date dot lifted beside the text",
+  },
 ];
 
 describe("contrast on census rows", () => {
