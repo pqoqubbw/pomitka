@@ -2,7 +2,8 @@ import type { Mark, RuleContext } from "../types";
 import { DOC } from "./doc";
 import { flatParentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
-import { shadowBands, visibleShadow } from "./fills";
+import { shadowBands, sizeOfPseudo, visibleShadow } from "./fills";
+import { leadingNumber } from "./number";
 import { mayHavePseudos } from "./pseudo";
 
 type Box = { left: number; top: number; right: number; bottom: number };
@@ -35,6 +36,7 @@ type Pinned = {
 type Paint = {
   el: Element;
   inline: boolean;
+  pseudo: boolean;
   whole: boolean;
   style: CSSStyleDeclaration;
   island: Island;
@@ -222,10 +224,68 @@ const textRects = (el: Element): DOMRect[] => {
   return rects;
 };
 
-const piecesOf = (paint: Pick<Paint, "el" | "inline">): DOMRect[] =>
-  paint.inline
+const MOVED = ["transform", "translate", "scale", "rotate"] as const;
+
+const blockOf = (el: Element, free: Free): DOMRect => {
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    if (holds(free, getComputedStyle(node))) {
+      const r = node.getBoundingClientRect();
+
+      return new DOMRect(
+        r.left + node.clientLeft,
+        r.top + node.clientTop,
+        node.clientWidth,
+        node.clientHeight
+      );
+    }
+  }
+
+  return free === "fixed"
+    ? new DOMRect(0, 0, innerWidth, innerHeight)
+    : new DOMRect(-scrollX, -scrollY, innerWidth, innerHeight);
+};
+
+const pseudoReach = (el: Element): DOMRect[] =>
+  PSEUDOS.flatMap((pseudo) => {
+    const p = getComputedStyle(el, pseudo);
+    const free = p.position;
+
+    if (
+      p.content === "none" ||
+      p.content === "normal" ||
+      p.display === "none" ||
+      (free !== "absolute" && free !== "fixed")
+    ) {
+      return [];
+    }
+
+    const block = blockOf(el, free);
+
+    if (MOVED.some((name) => p[name] !== "none")) {
+      return [block];
+    }
+
+    const [width, height] = sizeOfPseudo(p);
+
+    return [
+      new DOMRect(
+        block.left + leadingNumber(p.left),
+        block.top + leadingNumber(p.top),
+        width,
+        height
+      ),
+    ];
+  });
+
+const piecesOf = (
+  paint: Pick<Paint, "el" | "inline" | "pseudo">
+): DOMRect[] => {
+  const own = paint.inline
     ? [...paint.el.getClientRects()]
     : [paint.el.getBoundingClientRect()];
+
+  return paint.pseudo ? [...own, ...pseudoReach(paint.el)] : own;
+};
 
 const SHOWN = { opacityProperty: true, visibilityProperty: true } as const;
 
@@ -365,7 +425,8 @@ const addPaint = (
   }
 
   const inline = s.display === "inline" && s.position === "static";
-  const pieces = piecesOf({ el, inline });
+  const pseudo = whole && placedPseudo(el, ctx);
+  const pieces = piecesOf({ el, inline, pseudo });
   const boxes = whole
     ? pieces
     : pieces.flatMap((piece) => shadowBands(s.boxShadow, piece));
@@ -392,6 +453,7 @@ const addPaint = (
     inline,
     island: walk.island,
     painters,
+    pseudo,
     style: s,
     whole,
   });
@@ -517,6 +579,7 @@ const visit = (
       inline: false,
       island: walk.island,
       painters: [painter],
+      pseudo: false,
       style: s,
       whole: true,
     });

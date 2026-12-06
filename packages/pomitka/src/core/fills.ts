@@ -914,4 +914,11 @@ const fillsUnder = (
 };
 
 export type { Fill, Look, Maybe, Mode, Painted, Step, Tint };
-export { fillsUnder, imageMisses, pseudoLook, shadowBands, visibleShadow };
+export {
+  fillsUnder,
+  imageMisses,
+  pseudoLook,
+  shadowBands,
+  sizeOfPseudo,
+  visibleShadow,
+};

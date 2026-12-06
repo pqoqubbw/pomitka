@@ -177,6 +177,19 @@ const CASES: readonly { name: string; html: string }[] = [
       </footer>`,
     name: "headline.ghost.io date dot lifted beside the text",
   },
+  {
+    html: `
+      <style>.jumbotron-resources::before { content: ""; position: absolute; top: -270px; right: 0; bottom: 0; left: 0; background-image: conic-gradient(from 90deg at -6.56% 100%, rgb(18, 19, 68) 0deg, rgb(151, 153, 228) 180deg, rgb(91, 92, 182) 270deg, rgb(18, 19, 68) 342deg); }</style>
+      <div style="position: relative; background: rgb(255, 255, 255)">
+        <header style="z-index: 5">
+          <nav style="position: relative; z-index: 999; display: flex; padding: 13px 56px">
+            <a data-expect="contrast:review" href="#pricing" style="position: relative; z-index: 2; padding: 19px 16px; color: rgb(255, 255, 255); font: 14px sans-serif">Pricing</a>
+          </nav>
+        </header>
+        <section class="jumbotron-resources" style="position: relative; height: 400px; margin-top: 72px"></section>
+      </div>`,
+    name: "onesignal.com header links over a hero pseudo that reaches up behind them",
+  },
 ];
 
 describe("contrast on census rows", () => {
