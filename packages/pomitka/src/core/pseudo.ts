@@ -18,7 +18,15 @@ const BOX_PSEUDO = /:(?:before|after)\b/iu;
 
 const PSEUDO_NAME = /^::?(?:before|after)(?![\w-])/iu;
 
-const IDENT = /^-?(?:[\w-]|\P{ASCII})+/u;
+const IDENT = /^-?(?:[\w-]|\P{ASCII}|\\(?:[\da-f]{1,6}\s?|[^\n\da-f]))+/iu;
+
+const HEX_GAP = /\\[\da-f]{1,6}\s/giu;
+
+const ESCAPE = /\\(?:(?<hex>[\da-f]{1,6})\s?|(?<char>[^\n]))/giu;
+
+const LAST_CODE = 0x10_ff_ff;
+
+const SURROGATES = [0xd8_00, 0xdf_ff] as const;
 
 const COMBINATOR = /[\s>+~]/u;
 
@@ -26,7 +34,7 @@ const SCOPED = /:scope(?![\w-])|&/giu;
 
 const GROUPED = /["'([]/u;
 
-const UNKEYED = /[\\|]/u;
+const UNKEYED = /\|/u;
 
 const SPACES = /\s+/u;
 
@@ -184,17 +192,38 @@ const hostsOf = (selector: string): string[] => {
   return hosts;
 };
 
+const codeOf = (hex: string): string => {
+  const code = Number.parseInt(hex, 16);
+
+  return code === 0 ||
+    code > LAST_CODE ||
+    (code >= SURROGATES[0] && code <= SURROGATES[1])
+    ? "\uFFFD"
+    : String.fromCodePoint(code);
+};
+
+const unescaped = (name: string): string =>
+  name.replaceAll(
+    ESCAPE,
+    (_escape: string, hex: string | undefined, char: string | undefined) =>
+      hex === undefined ? (char ?? "") : codeOf(hex)
+  );
+
 const keyOf = (host: string, quirks: boolean): string => {
   let start = 0;
 
-  eachTop(host, (char, index) => {
-    start = COMBINATOR.test(char) ? index + 1 : start;
+  eachTop(
+    host.replaceAll(HEX_GAP, (gap) => "_".repeat(gap.length)),
+    (char, index) => {
+      start = COMBINATOR.test(char) ? index + 1 : start;
 
-    return false;
-  });
+      return false;
+    }
+  );
 
   const compound = host.slice(start);
-  let key = IDENT.exec(compound)?.[0]?.toLowerCase() ?? ANY;
+  const tag = IDENT.exec(compound)?.[0];
+  let key = tag === undefined ? ANY : unescaped(tag).toLowerCase();
 
   if (UNKEYED.test(compound)) {
     return ANY;
@@ -208,7 +237,7 @@ const keyOf = (host: string, quirks: boolean): string => {
     }
 
     if (char === "#" || !key.startsWith(".")) {
-      key = `${char}${name}`;
+      key = `${char}${unescaped(name)}`;
     }
 
     return char === "#";
