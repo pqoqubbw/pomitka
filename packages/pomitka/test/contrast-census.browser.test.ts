@@ -286,6 +286,19 @@ const CASES: readonly { name: string; html: string }[] = [
       </figure>`,
     name: "netlify.com/platform terminal tab over a grid-placed ::before band",
   },
+  {
+    html: `
+      <div style="background: rgb(0, 0, 0)">
+        <div style="display: contents; overflow: clip; position: relative; background: rgb(255, 255, 255)">
+          <div style="position: relative; overflow: hidden; padding: 40px">
+            <div style="position: relative; overflow: clip; width: 75px; height: 17px">
+              <p data-expect="contrast:certain" style="margin: 0; color: rgba(255, 255, 255, 0.4); font: 12px sans-serif">Framer Team</p>
+            </div>
+          </div>
+        </div>
+      </div>`,
+    name: "framer.com/blog translucent byline inside a display: contents wrapper that sets overflow",
+  },
 ];
 
 describe("contrast on census rows", () => {

@@ -1442,6 +1442,10 @@ const outOfReach = (el: Element, text: DOMRect): boolean => {
   for (let node = flatParentOf(el); node; node = flatParentOf(node)) {
     const s = getComputedStyle(node);
 
+    if (s.display === "contents") {
+      continue;
+    }
+
     free = freed(free, s);
 
     if (free !== "") {
