@@ -85,6 +85,13 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "wix.com transparent shadows and docs.beam.cloud same-color shadows",
   },
+  {
+    html: `
+      <div style="padding: 20px; background: rgb(6, 3, 27); color: rgb(255, 255, 255)">
+        <h1 style="margin: 0; font: 300 60px/66px sans-serif; opacity: 1"><span style="display: inline-block; opacity: 0.1"><span data-expect="contrast:review" style="display: inline-block">W</span><span data-expect="contrast:review" style="display: inline-block">e</span></span> <span style="display: inline-block; opacity: 1"><span style="display: inline-block">are</span></span></h1>
+      </div>`,
+    name: "bigspaceship.com words a scroll script fades in from inline opacity",
+  },
 ];
 
 describe("contrast on census rows", () => {

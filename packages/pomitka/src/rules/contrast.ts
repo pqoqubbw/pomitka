@@ -172,6 +172,8 @@ const MASK_REASON = "a mask is applied";
 
 const SHADOW_REASON = "the text has a shadow";
 
+const REVEAL_REASON = "a script sets its opacity, so it may still be fading in";
+
 const HALO_OFFSET = 0.5;
 
 const HALO_BLUR = 4;
@@ -337,7 +339,18 @@ const columnPaints = (el: Element, ctx: RuleContext): boolean => {
   return painted;
 };
 
-const groupReason = (style: CSSStyleDeclaration): string | null => {
+const groupReason = (
+  el: Element,
+  style: CSSStyleDeclaration
+): string | null => {
+  if (
+    Number(style.opacity) < 1 &&
+    ((el as Element & Partial<ElementCSSInlineStyle>).style?.opacity ?? "") !==
+      ""
+  ) {
+    return REVEAL_REASON;
+  }
+
   if (style.filter !== "none") {
     return FILTER_REASON;
   }
@@ -509,7 +522,7 @@ const readLayer = (
     clips: !contents && (overflowX !== "visible" || overflowY !== "visible"),
     contents,
     flow: flowOf(style.display),
-    group: contents ? null : groupReason(style),
+    group: contents ? null : groupReason(el, style),
     image: contents
       ? null
       : (nativeReason(el, style) ?? imageReason(el, style, painting, ctx)),
@@ -2874,6 +2887,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [MEDIA_REASON]: "Text sits on an image",
   [NATIVE_REASON]: "Safari draws this control natively",
   [PSEUDO_REASON]: "A pseudo-element paints behind it",
+  [REVEAL_REASON]: "A script fades it in",
   [SCHEME_REASON]: "The background follows the color scheme",
   [SEALED_REASON]: "Its background is in a closed root",
   [SHADOW_REASON]: "The text has a shadow",

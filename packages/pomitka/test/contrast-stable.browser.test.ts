@@ -195,7 +195,8 @@ describe("contrast decided without the viewport", () => {
   it("judges a faded block as it is and drops the finding once the page reveals it", async () => {
     document.body.innerHTML = `
       <div style="height:3000px;background:#fff"></div>
-      <div id="reveal" style="opacity:0.2;background:#fff"><p id="later" style="${TEXT}color:#222">Revealed when scrolled into view</p></div>
+      <style>.faded{opacity:0.2}</style>
+      <div id="reveal" class="faded" style="background:#fff"><p id="later" style="${TEXT}color:#222">Revealed when scrolled into view</p></div>
       <div style="height:2000px"></div>
     `;
 

@@ -153,7 +153,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "certain" },
-    html: `<div style="background:#fff;opacity:0.4"><p id="t" style="${BASE}color:#000">faded by opacity</p></div>`,
+    html: `<style>.faded{opacity:0.4}</style><div class="faded" style="background:#fff"><p id="t" style="${BASE}color:#000">faded by opacity</p></div>`,
     name: "dark text faded by ancestor opacity",
     why: "rendered text is #999-ish on white, below 4.5:1",
   },
