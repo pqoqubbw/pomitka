@@ -972,6 +972,32 @@ const projectInto = (text: DOMRect, box: DOMRect): DOMRect => {
   return new DOMRect(left, top, right - left, bottom - top);
 };
 
+const travel = (at: number, room: number, back: boolean): [number, number] =>
+  back ? [at, at + room] : [at - room, at];
+
+const sweep = (text: DOMRect, scroller: Element): DOMRect => {
+  const box = scroller.getBoundingClientRect();
+  const [x0, x1] = travel(
+    scroller.scrollLeft,
+    Math.max(0, scroller.scrollWidth - scroller.clientWidth),
+    getComputedStyle(scroller).direction === "rtl"
+  );
+  const [y0, y1] = travel(
+    scroller.scrollTop,
+    Math.max(0, scroller.scrollHeight - scroller.clientHeight),
+    false
+  );
+  const left = Math.max(box.left, text.left + x0);
+  const top = Math.max(box.top, text.top + y0);
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(0, Math.min(box.right, text.right + x1) - left),
+    Math.max(0, Math.min(box.bottom, text.bottom + y1) - top)
+  );
+};
+
 const opaqueWithin = (
   el: Element,
   root: Element,
@@ -1371,6 +1397,8 @@ const overlapped = (
     return true;
   }
 
+  let reach = rect;
+
   for (let level = chain.length - 1; level >= 0; level -= 1) {
     const scroller = chain[level] ?? null;
     const outer = level === 0 ? null : (chain[level - 1] ?? null);
@@ -1379,21 +1407,18 @@ const overlapped = (
       return !opaqueWithin(el, scroller, rect, index);
     }
 
+    reach = scroller === null ? reach : sweep(reach, scroller);
+
     if (
       scroller !== null &&
-      hitsIsland(
-        index,
-        outer,
-        inIsland(scroller.getBoundingClientRect(), outer),
-        {
-          after: orderOf(scroller),
-          glyphs,
-          kin,
-          seen,
-          skip: scroller,
-          visual: !onTop,
-        }
-      )
+      hitsIsland(index, outer, inIsland(reach, outer), {
+        after: orderOf(scroller),
+        glyphs,
+        kin,
+        seen,
+        skip: scroller,
+        visual: !onTop,
+      })
     ) {
       return true;
     }

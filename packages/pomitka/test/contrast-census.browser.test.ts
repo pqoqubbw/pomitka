@@ -132,6 +132,23 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "monobank.ua white body under a root gradient",
   },
+  {
+    html: `
+      <div style="position: relative; overflow: hidden; width: 360px">
+        <button type="button" aria-label="Copy code" style="position: absolute; top: 10px; right: 10px; z-index: 2; width: 28px; height: 28px; border: 0; background: rgb(20, 21, 23)"></button>
+        <div style="position: relative; overflow: hidden">
+          <div style="overflow: scroll; scrollbar-width: none">
+            <div style="display: table; min-width: 100%">
+              <pre style="position: relative; margin: 0; padding: 12px 0; background: rgb(20, 21, 23); color: rgb(206, 212, 218); font: 13px/22.1px monospace">
+                <div style="display: flex; padding: 0 16px"><div data-expect="contrast:certain" style="width: 23px; color: rgb(55, 58, 64)">1</div><div>const table = useTable();</div></div>
+                <div style="display: flex; padding: 0 16px"><div data-expect="contrast:certain" style="width: 23px; color: rgb(55, 58, 64)">2</div><div>return &lt;Table /&gt;;</div></div>
+              </pre>
+            </div>
+          </div>
+        </div>
+      </div>`,
+    name: "mantine-react-table.com line numbers in a code block with a copy button",
+  },
 ];
 
 describe("contrast on census rows", () => {
