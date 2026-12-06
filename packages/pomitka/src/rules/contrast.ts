@@ -2657,15 +2657,17 @@ const earlyOutcome = (
     : unknownReview(reason, need, sample);
 };
 
-const plainLayer = (layer: Layer): boolean =>
+const flatLayer = (layer: Layer): boolean =>
   layer.opacity === 1 &&
   layer.group === null &&
   layer.image === null &&
   layer.blur === 0 &&
   layer.insets.length === 0 &&
-  (layer.look === null || layer.look.fills?.length === 0) &&
   (layer.bg.a === 0 || layer.bg.a === 1) &&
   !layer.wide;
+
+const plainLayer = (layer: Layer): boolean =>
+  flatLayer(layer) && (layer.look === null || layer.look.fills?.length === 0);
 
 const isByte = (color: Rgba): boolean =>
   color.a === 1 &&
@@ -2675,7 +2677,7 @@ const isByte = (color: Rgba): boolean =>
 
 const isExact = (
   chain: readonly Element[],
-  { ctx, sample, walked: { fills, over: overlays, tints } }: Judged,
+  { ctx, sample, walked: { fills, maybe, over: overlays, tints } }: Judged,
   bound: Fills | null,
   mapped: number | undefined
 ): boolean =>
@@ -2685,8 +2687,9 @@ const isExact = (
   isByte(BACK_MIX) &&
   overlays.length === 0 &&
   tints.length === 0 &&
+  maybe.length === 0 &&
   fills.every((list) => list.length === 0) &&
-  chain.every((node) => plainLayer(readLayer(node, ctx)));
+  chain.every((node) => flatLayer(readLayer(node, ctx)));
 
 const passesEverywhere = (
   el: Element,

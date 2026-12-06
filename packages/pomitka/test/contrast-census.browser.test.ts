@@ -348,6 +348,14 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "linear.app sidebar a script fades in passes at its opacity and at full opacity",
   },
+  {
+    html: `
+      <style>.perks::before { content: ""; position: absolute; top: 0; left: 0; width: 40px; height: 40px; background: rgb(88, 204, 2); }</style>
+      <div class="perks" style="position: relative; padding: 60px 0 0; background: rgb(255, 255, 255)">
+        <p data-expect="contrast:certain" style="margin: 0; color: rgb(119, 119, 119); font: 17px sans-serif">Share with up to 5 people</p>
+      </div>`,
+    name: "duolingo.com/family exact gray on white beside a pseudo-element that paints elsewhere",
+  },
 ];
 
 describe("contrast on census rows", () => {
