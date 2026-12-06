@@ -75,6 +75,7 @@ type Engine = {
   subscribe: (listener: Listener) => () => void;
   drain: () => void;
   idle: () => boolean;
+  pending: () => boolean;
   rest: (ms: number) => Promise<void>;
   root: () => Element;
 };
@@ -3851,6 +3852,7 @@ const createEngine = (options: EngineOptions): Engine => {
     idle,
     issues,
     last: () => last,
+    pending: hasWork,
     refresh,
     rescan,
     rest,

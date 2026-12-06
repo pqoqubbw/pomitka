@@ -203,8 +203,18 @@ const createInstance = (
     return engine.idle();
   };
 
-  const calmBy = async (deadline: number, after: number): Promise<boolean> => {
-    if (calm() || engine.stats.passes >= after) {
+  const calmBy = async (
+    deadline: number,
+    after: number,
+    spare: boolean
+  ): Promise<boolean> => {
+    if (calm()) {
+      return true;
+    }
+
+    const done = engine.stats.passes >= after;
+
+    if (done && !(spare && engine.pending())) {
       return true;
     }
 
@@ -216,7 +226,11 @@ const createInstance = (
 
     await engine.rest(Math.min(SETTLE_POLL_MS, left));
 
-    return await calmBy(deadline, after);
+    return await calmBy(
+      deadline,
+      done ? engine.stats.passes + 1 : after,
+      spare && !done
+    );
   };
 
   const settled = async (timeout = SETTLE_TIMEOUT_MS): Promise<boolean> => {
@@ -228,7 +242,7 @@ const createInstance = (
 
     await engine.rest(Math.min(SETTLE_POLL_MS, timeout));
 
-    return await calmBy(deadline, after);
+    return await calmBy(deadline, after, true);
   };
 
   const watchSettled = async (): Promise<void> => {
