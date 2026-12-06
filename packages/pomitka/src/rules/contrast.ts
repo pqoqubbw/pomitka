@@ -2776,7 +2776,7 @@ const topsOf = (
     style.backgroundImage === "none"
       ? [TRANSPARENT]
       : gradientHull(style, rectOf(node, ctx), text);
-  const look = mayHavePseudos(node, ctx) ? pseudoLook(node, style) : null;
+  const { look } = readLayer(node, ctx);
 
   if (look?.fills === null) {
     return null;
@@ -2928,14 +2928,14 @@ const passUnder = (
   base: () => Rgba
 ): Finding | null => {
   if (
-    iconFont(sample) ||
     !othersAt(
       el,
       sample,
       chain,
       { base, need, text: rectOf(el, ctx), whole: false },
       ctx
-    )
+    ) ||
+    iconFont(sample)
   ) {
     return null;
   }

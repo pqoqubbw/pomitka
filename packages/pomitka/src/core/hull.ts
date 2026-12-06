@@ -12,7 +12,7 @@ const STEPS = 8;
 
 const MAX_COLORS = 1200;
 
-const KEY_DIGITS = 4;
+const KEY_SCALE = 10_000;
 
 const LEGACY = /^(?:rgba?\(|transparent)/u;
 
@@ -325,10 +325,8 @@ const layerSamples = (
   return stops === null || !blend ? null : samplesOf(stops, gaps, blend);
 };
 
-const keyOf = (color: Rgba): string =>
-  [color.r, color.g, color.b, color.a]
-    .map((channel) => channel.toFixed(KEY_DIGITS))
-    .join(",");
+const keyOf = ({ a, b, g, r }: Rgba): string =>
+  `${Math.round(r * KEY_SCALE)},${Math.round(g * KEY_SCALE)},${Math.round(b * KEY_SCALE)},${Math.round(a * KEY_SCALE)}`;
 
 const stack = (top: readonly Rgba[], bottom: readonly Rgba[]): Rgba[] => [
   ...new Map(

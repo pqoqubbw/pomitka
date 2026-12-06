@@ -1,6 +1,15 @@
 import { flatParentOf } from "./el";
+import { indexIn } from "./epoch";
 
 type Rank = { layer: number; z: number; node: Element };
+
+type Step = {
+  stacks: boolean;
+  placed: boolean;
+  flow: boolean;
+  floats: boolean;
+  z: number;
+};
 
 const SUNK = 0;
 const BLOCK = 1;
@@ -60,34 +69,47 @@ const own = (node: Element, s: CSSStyleDeclaration, text: boolean): number =>
     ? INLINE
     : BLOCK;
 
+const stepOf = (at: Element, parent: Element | null): Step =>
+  indexIn("order:steps", at, () => {
+    const s = getComputedStyle(at);
+    const item = parent !== null && ITEM.test(getComputedStyle(parent).display);
+
+    return {
+      floats: s.float !== "none",
+      flow: item || s.display.startsWith("inline-") || s.float !== "none",
+      placed: s.position !== "static",
+      stacks: stacks(s, item),
+      z: zOf(s),
+    };
+  });
+
 const rankOf = (node: Element, top: Element | null, text: boolean): Rank => {
   let context: Element | null = null;
+  let z = 0;
   let placed: Element | null = null;
   let flow: Element | null = null;
   let floats = false;
 
   for (let at: Element | null = node; at && at !== top;) {
     const parent = flatParentOf(at);
-    const s = getComputedStyle(at);
-    const item = parent !== null && ITEM.test(getComputedStyle(parent).display);
+    const step = stepOf(at, parent);
 
-    if (stacks(s, item)) {
+    if (step.stacks) {
       context = at;
-    } else if (s.position !== "static") {
+      ({ z } = step);
+    } else if (step.placed) {
       placed = at;
     }
 
-    if (item || s.display.startsWith("inline-") || s.float !== "none") {
+    if (step.flow) {
       flow = at;
-      floats = s.float !== "none";
+      ({ floats } = step);
     }
 
     at = parent;
   }
 
   if (context !== null) {
-    const z = zOf(getComputedStyle(context));
-
     return { layer: layerOf(z), node: context, z };
   }
 

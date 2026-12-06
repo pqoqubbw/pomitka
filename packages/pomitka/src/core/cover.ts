@@ -356,8 +356,25 @@ const placed = (r: DOMRect, island: Island, index: Index): Box => {
   return shift(boxOf(r), o.x, o.y);
 };
 
-const inIsland = (r: DOMRect, island: Island): Box => {
-  const o = islandOrigin(island);
+const sliced = <V>(
+  ctx: RuleContext,
+  key: string,
+  owner: Island,
+  make: () => V
+): V => {
+  const known = ctx.slice(key, () => new Map<Island, V>());
+  let value = known.get(owner);
+
+  if (value === undefined) {
+    value = make();
+    known.set(owner, value);
+  }
+
+  return value;
+};
+
+const inIsland = (r: DOMRect, island: Island, ctx: RuleContext): Box => {
+  const o = sliced(ctx, "cover:origins", island, () => islandOrigin(island));
 
   return shift(boxOf(r), o.x, o.y);
 };
@@ -1096,18 +1113,28 @@ const projectInto = (text: DOMRect, box: DOMRect): DOMRect => {
 const travel = (at: number, room: number, back: boolean): [number, number] =>
   back ? [at, at + room] : [at - room, at];
 
-const sweep = (text: DOMRect, scroller: Element): DOMRect => {
-  const box = scroller.getBoundingClientRect();
-  const [x0, x1] = travel(
+type Room = { box: DOMRect; x: [number, number]; y: [number, number] };
+
+const roomOf = (scroller: Element): Room => ({
+  box: scroller.getBoundingClientRect(),
+  x: travel(
     scroller.scrollLeft,
     Math.max(0, scroller.scrollWidth - scroller.clientWidth),
     getComputedStyle(scroller).direction === "rtl"
-  );
-  const [y0, y1] = travel(
+  ),
+  y: travel(
     scroller.scrollTop,
     Math.max(0, scroller.scrollHeight - scroller.clientHeight),
     false
-  );
+  ),
+});
+
+const sweep = (text: DOMRect, scroller: Element, ctx: RuleContext): DOMRect => {
+  const {
+    box,
+    x: [x0, x1],
+    y: [y0, y1],
+  } = sliced(ctx, "cover:rooms", scroller, () => roomOf(scroller));
   const left = Math.max(box.left, text.left + x0);
   const top = Math.max(box.top, text.top + y0);
 
@@ -1195,6 +1222,7 @@ type Query = {
   visual: boolean;
   seen: Seen;
   glyphs: Map<Painter, Box[]>;
+  ctx: RuleContext;
 };
 
 const below = (painter: Painter, query: Query): boolean =>
@@ -1209,7 +1237,7 @@ const glyphsMeet = (painter: Painter, region: Box, query: Query): boolean => {
 
   if (glyphs === undefined) {
     glyphs = textRects(painter.el).map((rect) =>
-      inIsland(rect, painter.island)
+      inIsland(rect, painter.island, query.ctx)
     );
 
     query.glyphs.set(painter, glyphs);
@@ -1352,9 +1380,14 @@ const sweeps = (
   pin: Pinned,
   ctx: RuleContext
 ): boolean => {
-  const root = DOC.documentElement(document);
-  const x = Math.max(0, root.scrollWidth - ctx.win.innerWidth);
-  const y = Math.max(0, root.scrollHeight - ctx.win.innerHeight);
+  const [x, y] = ctx.slice("cover:extent", () => {
+    const root = DOC.documentElement(document);
+
+    return [
+      Math.max(0, root.scrollWidth - ctx.win.innerWidth),
+      Math.max(0, root.scrollHeight - ctx.win.innerHeight),
+    ];
+  });
 
   return (
     box.left < text.right &&
@@ -1409,9 +1442,9 @@ const pinnedCover = (
 ): boolean =>
   index.pinned.some(
     (pin) =>
+      (pin.below || pin.full) &&
       pin.el !== root &&
       !kin.related(pin.el) &&
-      (pin.below || pin.full) &&
       reaches(pin, rect, index, seen, ctx) &&
       (pin.below || !underneath(index, pin.el, el)) &&
       !bare(pin, index, harmless, rooted)
@@ -1521,8 +1554,9 @@ const overlapped = (
   const after = orderOf(el);
 
   if (
-    hitsIsland(index, deepest, inIsland(rect, deepest), {
+    hitsIsland(index, deepest, inIsland(rect, deepest, ctx), {
       after,
+      ctx,
       harmless,
       kin,
       glyphs,
@@ -1544,12 +1578,13 @@ const overlapped = (
       return rooted && !opaqueWithin(el, scroller, rect, index);
     }
 
-    reach = scroller === null ? reach : sweep(reach, scroller);
+    reach = scroller === null ? reach : sweep(reach, scroller, ctx);
 
     if (
       scroller !== null &&
-      hitsIsland(index, outer, inIsland(reach, outer), {
+      hitsIsland(index, outer, inIsland(reach, outer, ctx), {
         after: orderOf(scroller),
+        ctx,
         glyphs,
         harmless,
         kin,
