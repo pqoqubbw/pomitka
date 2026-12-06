@@ -374,13 +374,61 @@ const staysInBox = (
   );
 };
 
-const rectOfPseudo = (
-  host: DOMRect,
-  hostStyle: CSSStyleDeclaration,
-  style: CSSStyleDeclaration
-): DOMRect => {
-  const left = host.left + px(hostStyle.borderLeftWidth) + px(style.left);
-  const top = host.top + px(hostStyle.borderTopWidth) + px(style.top);
+type Free = "" | "absolute" | "fixed";
+
+const HOLDS = /layout|paint|strict|content/u;
+
+const WILL_HOLD = /transform|perspective|filter/u;
+
+const holds = (free: Free, s: CSSStyleDeclaration): boolean =>
+  (free === "absolute" && s.position !== "static") ||
+  s.transform !== "none" ||
+  s.translate !== "none" ||
+  s.rotate !== "none" ||
+  s.scale !== "none" ||
+  s.perspective !== "none" ||
+  s.filter !== "none" ||
+  (s.backdropFilter ?? "none") !== "none" ||
+  HOLDS.test(s.contain) ||
+  WILL_HOLD.test(s.willChange);
+
+const holderOf = (el: Element, free: Free): Element | null => {
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    if (holds(free, getComputedStyle(node))) {
+      return node;
+    }
+  }
+
+  return null;
+};
+
+const paddingBox = (node: Element): DOMRect => {
+  const r = node.getBoundingClientRect();
+
+  return new DOMRect(
+    r.left + node.clientLeft,
+    r.top + node.clientTop,
+    node.clientWidth,
+    node.clientHeight
+  );
+};
+
+const boxOfBlock = (holder: Element | null, free: Free): DOMRect => {
+  if (holder !== null) {
+    return paddingBox(holder);
+  }
+
+  return free === "fixed"
+    ? new DOMRect(0, 0, innerWidth, innerHeight)
+    : new DOMRect(-scrollX, -scrollY, innerWidth, innerHeight);
+};
+
+const blockOf = (el: Element, free: Free): DOMRect =>
+  boxOfBlock(holderOf(el, free), free);
+
+const rectOfPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
+  const left = block.left + px(style.left);
+  const top = block.top + px(style.top);
   const [width, height] = sizeOfPseudo(style);
   const radius = Math.max(
     ...[
@@ -541,14 +589,12 @@ const cut = (
       );
 
 const readable = (
-  host: Element,
-  hostStyle: CSSStyleDeclaration,
+  holder: Element | null,
   style: CSSStyleDeclaration,
   shift: Shift
 ): boolean =>
   style.position === "absolute" &&
-  hostStyle.position !== "static" &&
-  !scrollsNow(host, hostStyle) &&
+  (holder === null || !scrollsNow(holder, getComputedStyle(holder))) &&
   !(
     stretched(shift) &&
     (style.clipPath !== "none" ||
@@ -586,12 +632,14 @@ const fillsOf = (
     return [];
   }
 
-  if (shift === null || !readable(host, hostStyle, style, shift)) {
+  const holder = holderOf(host, "absolute");
+
+  if (shift === null || !readable(holder, style, shift)) {
     return null;
   }
 
   const mode = modeOf(style);
-  const placed = rectOfPseudo(host.getBoundingClientRect(), hostStyle, style);
+  const placed = rectOfPseudo(boxOfBlock(holder, "absolute"), style);
   const rect = moved(placed, shift, style.transformOrigin);
   const clips = clipRects(style.clipPath, rect);
   const plain =
@@ -913,9 +961,11 @@ const fillsUnder = (
     : null;
 };
 
-export type { Fill, Look, Maybe, Mode, Painted, Step, Tint };
+export type { Fill, Free, Look, Maybe, Mode, Painted, Step, Tint };
 export {
+  blockOf,
   fillsUnder,
+  holds,
   imageMisses,
   pseudoLook,
   shadowBands,

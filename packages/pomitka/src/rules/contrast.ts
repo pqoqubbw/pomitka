@@ -12,7 +12,7 @@ import {
   unpremultiply,
 } from "../core/color";
 import type { ParsedColor, Rgba } from "../core/color";
-import type { Free, Harmless } from "../core/cover";
+import type { Harmless } from "../core/cover";
 import {
   freed,
   freeOf,
@@ -37,7 +37,7 @@ import {
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { fillsUnder, imageMisses, pseudoLook } from "../core/fills";
-import type { Fill, Look, Maybe, Painted, Tint } from "../core/fills";
+import type { Fill, Free, Look, Maybe, Painted, Tint } from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
 import { maskIsInert } from "../core/mask";
@@ -247,6 +247,7 @@ const BYTE = 255;
 const EPSILON = 1e-6;
 const INSET_PAINT = 3;
 const EDGE = 1;
+const FAR = 1e7;
 const CENTS = 100;
 
 const paintsInset = (shadow: string): boolean => {
@@ -523,7 +524,10 @@ const readLayer = (
   const layer: Layer = {
     bg: contents ? TRANSPARENT : (parsed?.rgba ?? TRANSPARENT),
     blur: contents ? 0 : blurOf(painting.backdrop),
-    clips: !contents && (overflowX !== "visible" || overflowY !== "visible"),
+    clips:
+      !contents &&
+      el !== DOC.documentElement(document) &&
+      (overflowX !== "visible" || overflowY !== "visible"),
     contents,
     flow: flowOf(style.display),
     group: contents ? null : groupReason(el, style),
@@ -1198,11 +1202,18 @@ const throughClip = (
     return { hidden: false, rect: projectInto(rect, box) };
   }
 
-  if (!showsThrough(box, rect)) {
+  const clip = new DOMRect(
+    layer.style.overflowX === "visible" ? -FAR : box.left,
+    layer.style.overflowY === "visible" ? -FAR : box.top,
+    layer.style.overflowX === "visible" ? FAR * 2 : box.width,
+    layer.style.overflowY === "visible" ? FAR * 2 : box.height
+  );
+
+  if (!showsThrough(clip, rect)) {
     return { hidden: true, rect };
   }
 
-  return { hidden: false, rect: clipTo(rect, box) };
+  return { hidden: false, rect: clipTo(rect, clip) };
 };
 
 const pseudoFills = (

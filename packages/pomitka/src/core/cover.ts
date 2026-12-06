@@ -2,7 +2,14 @@ import type { Mark, RuleContext } from "../types";
 import { DOC } from "./doc";
 import { flatParentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
-import { shadowBands, sizeOfPseudo, visibleShadow } from "./fills";
+import {
+  blockOf,
+  holds,
+  shadowBands,
+  sizeOfPseudo,
+  visibleShadow,
+} from "./fills";
+import type { Free } from "./fills";
 import { leadingNumber } from "./number";
 import { mayHavePseudos } from "./pseudo";
 
@@ -225,25 +232,6 @@ const textRects = (el: Element): DOMRect[] => {
 };
 
 const MOVED = ["transform", "translate", "scale", "rotate"] as const;
-
-const blockOf = (el: Element, free: Free): DOMRect => {
-  for (let node: Element | null = el; node; node = node.parentElement) {
-    if (holds(free, getComputedStyle(node))) {
-      const r = node.getBoundingClientRect();
-
-      return new DOMRect(
-        r.left + node.clientLeft,
-        r.top + node.clientTop,
-        node.clientWidth,
-        node.clientHeight
-      );
-    }
-  }
-
-  return free === "fixed"
-    ? new DOMRect(0, 0, innerWidth, innerHeight)
-    : new DOMRect(-scrollX, -scrollY, innerWidth, innerHeight);
-};
 
 const pseudoReach = (el: Element): DOMRect[] =>
   PSEUDOS.flatMap((pseudo) => {
@@ -1354,24 +1342,6 @@ const pinnedCover = (
 
 const CLIPS: ReadonlySet<string> = new Set(["hidden", "clip"]);
 
-type Free = "" | "absolute" | "fixed";
-
-const HOLDS = /layout|paint|strict|content/u;
-
-const WILL_HOLD = /transform|perspective|filter/u;
-
-const holds = (free: Free, s: CSSStyleDeclaration): boolean =>
-  (free === "absolute" && s.position !== "static") ||
-  s.transform !== "none" ||
-  s.translate !== "none" ||
-  s.rotate !== "none" ||
-  s.scale !== "none" ||
-  s.perspective !== "none" ||
-  s.filter !== "none" ||
-  (s.backdropFilter ?? "none") !== "none" ||
-  HOLDS.test(s.contain) ||
-  WILL_HOLD.test(s.willChange);
-
 const freed = (free: Free, s: CSSStyleDeclaration): Free =>
   free !== "" && holds(free, s) ? "" : free;
 
@@ -1528,7 +1498,7 @@ const mightBeHidden = (
   allowed: readonly Element[] = []
 ): boolean => overlapped(el, rect, ctx, allowed, true);
 
-export type { Free, Harmless };
+export type { Harmless };
 export {
   coverHolds,
   coverNow,

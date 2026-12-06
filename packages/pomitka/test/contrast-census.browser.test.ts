@@ -219,6 +219,24 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "prisma.io blog title over a blurred light glow",
   },
+  {
+    html: `
+      <style>.post-block__link::before { content: ""; position: absolute; top: 5px; left: -7px; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid rgb(66, 71, 76); border-radius: 50%; background: rgb(255, 255, 255); }</style>
+      <div style="background: rgb(255, 255, 255)">
+        <div class="post-block__content" style="position: relative; padding: 0 0 0 40px">
+          <h3 style="margin: 0"><a class="post-block__link" href="#apple-pay" style="color: rgb(66, 71, 76); font: 20px sans-serif">Apple Pay now available in more countries</a></h3>
+        </div>
+      </div>`,
+    name: "changelog.shopify.com timeline dot placed by a positioned ancestor of its static host",
+  },
+  {
+    html: `
+      <div style="height: 300px; overflow-x: clip">
+        <div style="height: 600px"></div>
+        <nav><a data-expect="contrast:certain" href="#page-2" style="color: rgb(208, 208, 208); font: 14px sans-serif">2</a></nav>
+      </div>`,
+    name: "airbyte.com/blog pagination below a box that clips only across",
+  },
 ];
 
 describe("contrast on census rows", () => {
