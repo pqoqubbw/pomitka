@@ -282,12 +282,13 @@ describe("contrast with pseudo-element fills", () => {
     document.body.innerHTML = `
       <style>
         .frame { display: flex; position: relative; gap: 8px; padding: 12px; }
+        .dim { opacity: 0.9; }
         .frame::before { content: ""; position: absolute; inset: -1px; border-radius: 20px; border: 1px solid rgb(35, 37, 42); mask: linear-gradient(#000, transparent) intersect, linear-gradient(to right, #000, transparent 50%) intersect; }
       </style>
       <section style="background: rgb(8, 9, 10); padding: 40px 0">
         <div class="frame">
           <a href="#a" style="${card} background: linear-gradient(0deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.4)), linear-gradient(rgb(178, 213, 255), rgb(223, 209, 255))"><p id="veiled" style="${quote}">Build a better product</p></a>
-          <a href="#b" style="${card} background: rgb(228, 242, 34)"><p id="carded" style="${quote} opacity: 0.9">Our speed is intense</p></a>
+          <a href="#b" style="${card} background: rgb(228, 242, 34)"><p id="carded" class="dim" style="${quote}">Our speed is intense</p></a>
         </div>
         <div class="frame">
           <a href="#c" style="${card} background: linear-gradient(rgba(178, 213, 255, 0.5), rgb(223, 209, 255))"><p id="seethrough" style="${quote}">Half the stops are translucent</p></a>
