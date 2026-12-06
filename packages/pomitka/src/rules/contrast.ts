@@ -1081,7 +1081,8 @@ const composeMixes = (
   canvas: Canvas,
   ctx: RuleContext,
   { fills, over: overlays, bare, tints }: Layers = NO_LAYERS,
-  mapped = false
+  mapped = false,
+  shown = false
 ): void => {
   const split = tints[0]?.slot ?? null;
   let front: { back: Mix; text: Mix } | null = null;
@@ -1126,8 +1127,10 @@ const composeMixes = (
       blend(BACK_MIX, fill, false, 1);
     }
 
-    blend(TEXT_MIX, bg, flat, layer.opacity);
-    blend(BACK_MIX, bg, flat, layer.opacity);
+    const opacity = shown && layer.group === REVEAL_REASON ? 1 : layer.opacity;
+
+    blend(TEXT_MIX, bg, flat, opacity);
+    blend(BACK_MIX, bg, flat, opacity);
   }
 
   finishMix(TEXT_MIX, canvas.color);
@@ -2419,6 +2422,32 @@ const clearedBy = (
     return (
       textReason(el, sample.style, sample.fg.rgba.a, ctx) === null &&
       passesOverAny(sample, need, ctx)
+    );
+  }
+
+  if (reason === REVEAL_REASON) {
+    const sides = new Set<boolean>();
+
+    return (
+      walked.reasons.every((item) => item === REVEAL_REASON) &&
+      [false, true].every((shown) =>
+        variantsOf(walked).every((variant) => {
+          composeMixes(
+            chain,
+            sample.fg.rgba,
+            canvas,
+            ctx,
+            variant,
+            false,
+            shown
+          );
+
+          sides.add(luminance(BACK_MIX) > luminance(TEXT_MIX));
+
+          return contrastRatio(TEXT_MIX, BACK_MIX) >= need;
+        })
+      ) &&
+      sides.size === 1
     );
   }
 

@@ -340,6 +340,14 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "mintlify.com/docs sidebar over grid-placed pseudo-elements that draw only column borders",
   },
+  {
+    html: `
+      <div style="padding: 16px; background: rgb(9, 10, 11)">
+        <div style="opacity: 0.8"><button style="border: 0; background: none; color: rgb(208, 214, 224); font: 13px sans-serif"><span>Inbox</span></button></div>
+        <div style="opacity: 0.3"><button style="border: 0; background: none; color: rgb(208, 214, 224); font: 13px sans-serif"><span data-expect="contrast:review">My issues</span></button></div>
+      </div>`,
+    name: "linear.app sidebar a script fades in passes at its opacity and at full opacity",
+  },
 ];
 
 describe("contrast on census rows", () => {
