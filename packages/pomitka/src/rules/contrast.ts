@@ -40,6 +40,7 @@ import {
   attrOf,
   closestOf,
   flatClosestOf,
+  flatParentOf,
   matchesOf,
   parentOf,
 } from "../core/el";
@@ -2836,6 +2837,26 @@ const veils = (
   return alpha > 0 && alpha < 1 && paintsAbove(node, el);
 };
 
+const faint = (node: Element, { base, el, fg, need }: Judge): boolean => {
+  let alpha = 1;
+  let at: Element | null = node;
+
+  for (; at !== null && !at.contains(el); at = flatParentOf(at)) {
+    alpha *= Number(getComputedStyle(at).opacity);
+  }
+
+  if (at === null || alpha >= 1 || fg.a < 1) {
+    return false;
+  }
+
+  const backs = SHADES.map((shade) => onto(fadeBy(shade, alpha), base()));
+
+  return (
+    backs.every((back) => clears(fg, back, need)) &&
+    new Set(backs.map((back) => luminance(back) > luminance(fg))).size === 1
+  );
+};
+
 const othersHold =
   (judge: Judge, ctx: RuleContext): Harmless =>
   (node, style) => {
@@ -2858,7 +2879,7 @@ const othersHold =
       : null;
 
     if (bg === null || bg.outOfGamut || tops === null) {
-      return !fails && !touches(node, style, text, ctx);
+      return !fails && (!touches(node, style, text, ctx) || faint(node, judge));
     }
 
     const base = judge.base();
