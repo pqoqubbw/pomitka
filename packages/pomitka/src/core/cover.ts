@@ -1394,12 +1394,20 @@ const reaches = (
 const bare = (
   pin: Pinned,
   index: Index,
+  seen: Seen,
   harmless: Harmless | null,
-  rooted: boolean
+  { deep, rooted }: { deep: boolean; rooted: boolean }
 ): boolean =>
   harmless !== null &&
   !(rooted && index.bands.has(pin.el)) &&
-  harmless(pin.el, getComputedStyle(pin.el));
+  harmless(pin.el, getComputedStyle(pin.el)) &&
+  (!deep ||
+    [...(index.bands.get(pin.el)?.values() ?? [])]
+      .flat()
+      .every(
+        (painter) =>
+          ghostOf(painter, index, seen) || harmless(painter.el, painter.style)
+      ));
 
 const pinnedCover = (
   index: Index,
@@ -1412,15 +1420,23 @@ const pinnedCover = (
   harmless: Harmless | null,
   rooted: boolean
 ): boolean =>
-  index.pinned.some(
-    (pin) =>
-      (pin.below || pin.full) &&
-      pin.el !== root &&
-      !kin.related(pin.el) &&
-      reaches(pin, rect, index, seen, ctx) &&
-      (pin.below || !underneath(index, pin.el, el)) &&
-      !bare(pin, index, harmless, rooted)
-  );
+  index.pinned.some((pin) => {
+    if (
+      !(pin.below || pin.full) ||
+      pin.el === root ||
+      kin.related(pin.el) ||
+      !reaches(pin, rect, index, seen, ctx)
+    ) {
+      return false;
+    }
+
+    const deep = !pin.below && underneath(index, pin.el, el);
+
+    return (
+      (!deep || (harmless !== null && !rooted)) &&
+      !bare(pin, index, seen, harmless, { deep, rooted })
+    );
+  });
 
 const CLIPS: ReadonlySet<string> = new Set(["hidden", "clip"]);
 

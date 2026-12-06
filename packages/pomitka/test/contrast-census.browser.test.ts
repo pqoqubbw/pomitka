@@ -299,6 +299,17 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "framer.com/blog translucent byline inside a display: contents wrapper that sets overflow",
   },
+  {
+    html: `
+      <div style="position: fixed; inset: 0; z-index: 0" aria-hidden="true">
+        <div style="position: absolute; inset: 0; background: radial-gradient(38% 65%, rgb(145, 70, 255) 0%, rgb(145, 70, 255) 55%, rgb(133, 50, 255) 100%)"></div>
+        <div style="position: absolute; inset: 0; opacity: 0; background: rgb(145, 71, 255)"></div>
+      </div>
+      <div style="position: relative; z-index: 0; padding: 200px 0 0 300px">
+        <p style="margin: 0; font: 10px sans-serif"><a data-expect="contrast:review" style="color: rgb(92, 22, 197); font-weight: 600">Learn more</a></p>
+      </div>`,
+    name: "twitch.tv/turbo link over a fixed full-screen gradient layer stacked under the page",
+  },
 ];
 
 describe("contrast on census rows", () => {
