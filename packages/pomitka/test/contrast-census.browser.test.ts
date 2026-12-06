@@ -149,6 +149,14 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "mantine-react-table.com line numbers in a code block with a copy button",
   },
+  {
+    html: `
+      <style>.arrow-end::after { content: ""; position: absolute; top: 24px; right: 20px; left: 0; height: 2px; border-top: 1px solid rgb(0, 85, 213); transform: scaleX(0); transform-origin: 0 0; }</style>
+      <div style="background: rgb(255, 255, 255)">
+        <a class="arrow-end" href="#start" style="display: flex; position: relative; color: rgb(0, 85, 213); font: 14px/21px sans-serif; text-decoration: none"><span>Get started with GitHub Copilot</span></a>
+      </div>`,
+    name: "resources.github.com link underline scaled to zero until hover",
+  },
 ];
 
 describe("contrast on census rows", () => {

@@ -277,6 +277,8 @@ const stretched = (shift: Shift): boolean =>
 
 const turned = (shift: Shift): boolean => shift[1] !== 0 || shift[2] !== 0;
 
+const flat = ([a, b, c, d]: Shift): boolean => a * d - b * c === 0;
+
 const moved = (placed: DOMRect, shift: Shift, origin: string): DOMRect => {
   const [ox = 0, oy = 0] = origin.split(" ").map((part) => px(part));
   const [a, b, c, d, e, f] = shift;
@@ -575,6 +577,10 @@ const fillsOf = (
   }
 
   const shift = shiftOf(style.transform);
+
+  if (shift !== null && flat(shift)) {
+    return [];
+  }
 
   if (shift === null || !readable(host, hostStyle, style, shift)) {
     return null;
