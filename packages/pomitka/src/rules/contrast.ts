@@ -562,18 +562,20 @@ const schemeMeta = (): string =>
     ?.querySelector('meta[name="color-scheme"]')
     ?.getAttribute("content") ?? "";
 
+const canvasOwner = (ctx: RuleContext): Element | null => {
+  const html = DOC.documentElement(document);
+  const layer = readLayer(html, ctx);
+
+  return layer.bg.a === 0 && layer.style.backgroundImage === "none"
+    ? DOC.body(document)
+    : html;
+};
+
 const canvasColor = (ctx: RuleContext): Canvas =>
   ctx.pass("contrast:canvas", () => {
     const html = DOC.documentElement(document);
-    const { body } = document;
-    const htmlBg = readLayer(html, ctx).bg;
-    let source = TRANSPARENT;
-
-    if (htmlBg.a > 0) {
-      source = htmlBg;
-    } else if (body !== null) {
-      source = readLayer(body, ctx).bg;
-    }
+    const owner = canvasOwner(ctx);
+    const source = owner === null ? TRANSPARENT : readLayer(owner, ctx).bg;
 
     const scheme = `${getComputedStyle(html).colorScheme} ${schemeMeta()}`;
     const dark =
@@ -1062,8 +1064,7 @@ const composeMixes = (
   let front: { back: Mix; text: Mix } | null = null;
 
   const html = DOC.documentElement(document);
-  const propagated =
-    readLayer(html, ctx).bg.a === 0 ? DOC.body(document) : html;
+  const propagated = canvasOwner(ctx);
 
   for (const mix of [TEXT_MIX, BACK_MIX]) {
     mix.a = 0;
@@ -1615,8 +1616,7 @@ const walkWith = (
   ctx: RuleContext
 ): Walked | null => {
   const html = DOC.documentElement(document);
-  const propagated =
-    readLayer(html, ctx).bg.a === 0 ? DOC.body(document) : html;
+  const propagated = canvasOwner(ctx);
   let reasons: string[] | null = null;
   let opaque = false;
   let floor = -1;
@@ -2122,14 +2122,8 @@ const textExtent = (el: Element): DOMRect => {
   return range.getBoundingClientRect();
 };
 
-const onCanvas = (node: Element, ctx: RuleContext): boolean => {
-  const html = DOC.documentElement(document);
-
-  return (
-    node === html ||
-    (node === DOC.body(document) && readLayer(html, ctx).bg.a === 0)
-  );
-};
+const onCanvas = (node: Element, ctx: RuleContext): boolean =>
+  node === DOC.documentElement(document) || node === canvasOwner(ctx);
 
 const gradientClears = (
   el: Element,

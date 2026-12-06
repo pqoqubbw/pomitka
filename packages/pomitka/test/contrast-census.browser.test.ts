@@ -124,6 +124,14 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "echarts.apache.org absolute panels under a body that scrolls",
   },
+  {
+    html: `
+      <style>html { background-image: linear-gradient(rgb(0, 0, 0), rgb(98, 86, 202)); } body { background: rgb(255, 255, 255); }</style>
+      <div style="overflow: hidden">
+        <h2 style="margin: 0; padding: 40px; color: rgb(0, 0, 0); font: 700 48px/44px sans-serif">Накопичення</h2>
+      </div>`,
+    name: "monobank.ua white body under a root gradient",
+  },
 ];
 
 describe("contrast on census rows", () => {
