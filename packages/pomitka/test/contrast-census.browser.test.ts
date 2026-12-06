@@ -102,6 +102,15 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "react.daisyui.com sidebar in a fixed box under an overflow-hidden body",
   },
+  {
+    html: `
+      <style>body { background: rgb(207, 207, 224) linear-gradient(145deg, rgb(207, 207, 224), rgb(186, 186, 202)); }</style>
+      <div style="display: flex; gap: 16px; padding: 600px 0 0">
+        <button type="button" style="position: relative; border: 0; padding: 0; background: none"><span><span data-expect="contrast:certain" style="color: rgb(87, 87, 87); font: 16px sans-serif">Rate options</span></span></button>
+        <button type="button" style="position: relative; border: 0; padding: 0; background: none"><span><span style="color: rgb(34, 34, 34); font: 16px sans-serif">Result</span></span></button>
+      </div>`,
+    name: "d-cide.me step labels on a body gradient",
+  },
 ];
 
 describe("contrast on census rows", () => {

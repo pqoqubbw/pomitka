@@ -1680,6 +1680,8 @@ const walkWith = (
 
       opaque ||= solid.opaque;
       floor = floor === -1 && solid.floor ? at : floor;
+    } else if (!opaque && layer.image !== null) {
+      back.push({ at, reason: layer.image });
     }
   }
 
@@ -2105,6 +2107,15 @@ const textExtent = (el: Element): DOMRect => {
   return range.getBoundingClientRect();
 };
 
+const onCanvas = (node: Element, ctx: RuleContext): boolean => {
+  const html = DOC.documentElement(document);
+
+  return (
+    node === html ||
+    (node === DOC.body(document) && readLayer(html, ctx).bg.a === 0)
+  );
+};
+
 const gradientClears = (
   el: Element,
   sample: Sample,
@@ -2131,7 +2142,14 @@ const gradientClears = (
         return false;
       }
 
-      const [from, to] = gradientRange(node, gradient.angle, textExtent(el));
+      const area = onCanvas(node, ctx) ? DOC.documentElement(document) : node;
+      const text = textExtent(el);
+
+      if (area !== node && !contains(rectOf(area, ctx), text)) {
+        return false;
+      }
+
+      const [from, to] = gradientRange(area, gradient.angle, text);
       const points = [
         ...Array.from(
           { length: GRADIENT_STEPS + 1 },
