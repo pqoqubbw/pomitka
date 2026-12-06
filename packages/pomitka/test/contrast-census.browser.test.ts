@@ -237,6 +237,14 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "airbyte.com/blog pagination below a box that clips only across",
   },
+  {
+    html: `
+      <style>.ab-body-dot-grid::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-image: radial-gradient(0.75px, rgb(251, 251, 251) 99%, rgba(0, 0, 0, 0) 100%); background-size: 7px 7px; }</style>
+      <div class="ab-body-dot-grid">
+        <p data-expect="contrast:certain" style="margin: 0; color: rgb(138, 138, 138); font: 14px sans-serif">1,198 resources</p>
+      </div>`,
+    name: "airbyte.com/learn count over a fixed dot grid that fills the screen",
+  },
 ];
 
 describe("contrast on census rows", () => {

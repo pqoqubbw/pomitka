@@ -1,6 +1,7 @@
 import { clipRects } from "./clip";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
+import { gradientHull } from "./hull";
 import {
   cycled,
   linearLayers,
@@ -18,6 +19,7 @@ type Fill = {
   color: Rgba | null;
   mode: Mode;
   rect: DOMRect;
+  style: CSSStyleDeclaration | null;
   z: number | null;
 };
 
@@ -426,6 +428,14 @@ const boxOfBlock = (holder: Element | null, free: Free): DOMRect => {
 const blockOf = (el: Element, free: Free): DOMRect =>
   boxOfBlock(holderOf(el, free), free);
 
+const FAR = 1e7;
+
+const fillsScreen = (rect: DOMRect): boolean =>
+  rect.left <= 0 &&
+  rect.top <= 0 &&
+  rect.right >= innerWidth &&
+  rect.bottom >= innerHeight;
+
 const rectOfPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
   const left = block.left + px(style.left);
   const top = block.top + px(style.top);
@@ -602,6 +612,24 @@ const readable = (
       strips(style, new DOMRect(0, 0, 1, 1)).length > 0)
   );
 
+const placeOf = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  shift: Shift
+): DOMRect | null => {
+  const free = style.position === "fixed" ? "fixed" : "absolute";
+  const holder = holderOf(host, free);
+  const placed = rectOfPseudo(boxOfBlock(holder, free), style);
+
+  if (free === "fixed" && holder === null && fillsScreen(placed)) {
+    return new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2);
+  }
+
+  return readable(holder, style, shift)
+    ? moved(placed, shift, style.transformOrigin)
+    : null;
+};
+
 const fillsOf = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
@@ -632,15 +660,13 @@ const fillsOf = (
     return [];
   }
 
-  const holder = holderOf(host, "absolute");
+  const rect = shift === null ? null : placeOf(host, style, shift);
 
-  if (shift === null || !readable(holder, style, shift)) {
+  if (shift === null || rect === null) {
     return null;
   }
 
   const mode = modeOf(style);
-  const placed = rectOfPseudo(boxOfBlock(holder, "absolute"), style);
-  const rect = moved(placed, shift, style.transformOrigin);
   const clips = clipRects(style.clipPath, rect);
   const plain =
     plainEffects(style) &&
@@ -669,6 +695,7 @@ const fillsOf = (
     color: patch.color,
     mode: mode ?? "normal",
     rect: patch.rect,
+    style: plain ? style : null,
     z,
   }));
 };
@@ -818,19 +845,70 @@ type Painted = {
   tints: Tint[];
 };
 
-const MAX_MAYBE = 4;
+const MAX_MAYBE = 8;
+
+const alphaEnds = (colors: readonly Rgba[]): Rgba[] => {
+  const ends = new Map<string, { low: Rgba; high: Rgba }>();
+
+  for (const color of colors) {
+    const key = `${color.r},${color.g},${color.b}`;
+    const known = ends.get(key);
+
+    if (color.a > 0) {
+      ends.set(key, {
+        high: known && known.high.a > color.a ? known.high : color,
+        low: known && known.low.a < color.a ? known.low : color,
+      });
+    }
+  }
+
+  return [...ends.values()].flatMap(({ high, low }) =>
+    low === high ? [low] : [low, { ...high, a: (low.a + high.a) / 2 }, high]
+  );
+};
+
+const hullPlaced = (
+  painted: Painted,
+  fill: Fill,
+  slot: number,
+  above: boolean,
+  text: DOMRect
+): boolean => {
+  const hull =
+    fill.mode === "normal" &&
+    fill.style !== null &&
+    fill.style.backgroundImage !== "none"
+      ? gradientHull(fill.style, fill.rect, text)
+      : null;
+
+  if (hull === null) {
+    return false;
+  }
+
+  for (const color of alphaEnds(hull)) {
+    if (
+      !painted.maybe.some(
+        (item) =>
+          item.slot === slot && item.above === above && same(item.color, color)
+      )
+    ) {
+      painted.maybe.push({ above, color, slot });
+    }
+  }
+
+  return painted.maybe.length <= MAX_MAYBE;
+};
 
 const place = (
   painted: Painted,
   fill: Fill,
   slot: number | null,
-  at: number,
-  whole: boolean
+  { at, text, whole }: { at: number; text: DOMRect; whole: boolean }
 ): boolean => {
   const { color } = fill;
 
   if (color === null) {
-    return false;
+    return hullPlaced(painted, fill, slot ?? at, slot === null, text);
   }
 
   if (fill.mode !== "normal") {
@@ -950,7 +1028,7 @@ const fillsUnder = (
   for (const { at, fill, slot } of placed) {
     if (
       !(slot !== null && slot > floor) &&
-      !place(painted, fill, slot, at, covers(fill.rect, text))
+      !place(painted, fill, slot, { at, text, whole: covers(fill.rect, text) })
     ) {
       return null;
     }
