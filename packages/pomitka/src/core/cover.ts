@@ -1127,7 +1127,10 @@ const inOrder = (el: Element, memo: Map<Element, boolean>): boolean => {
   return result;
 };
 
+type Harmless = (el: Element, style: CSSStyleDeclaration) => boolean;
+
 type Query = {
+  harmless: Harmless | null;
   kin: Kin;
   skip: Element | null;
   after: number;
@@ -1180,7 +1183,8 @@ const hitsIsland = (
         meets(painter.box, region) &&
         glyphsMeet(painter, region, query) &&
         !below(painter, query) &&
-        !query.kin.related(painter.el)
+        !query.kin.related(painter.el) &&
+        !(query.harmless?.(painter.el, painter.style) ?? false)
       ) {
         return true;
       }
@@ -1324,6 +1328,11 @@ const reaches = (
   return boxes === null || boxes.some((box) => sweeps(box, text, pin, ctx));
 };
 
+const bare = (pin: Pinned, index: Index, harmless: Harmless | null): boolean =>
+  harmless !== null &&
+  !index.bands.has(pin.el) &&
+  harmless(pin.el, getComputedStyle(pin.el));
+
 const pinnedCover = (
   index: Index,
   el: Element,
@@ -1331,14 +1340,16 @@ const pinnedCover = (
   root: Element | null,
   rect: DOMRect | null,
   seen: Seen,
-  ctx: RuleContext
+  ctx: RuleContext,
+  harmless: Harmless | null
 ): boolean =>
   index.pinned.some(
     (pin) =>
       pin.el !== root &&
       !kin.related(pin.el) &&
       (pin.below || (pin.full && !underneath(index, pin.el, el))) &&
-      reaches(pin, rect, index, seen, ctx)
+      reaches(pin, rect, index, seen, ctx) &&
+      !bare(pin, index, harmless)
   );
 
 const CLIPS: ReadonlySet<string> = new Set(["hidden", "clip"]);
@@ -1417,7 +1428,9 @@ const overlapped = (
   rect: DOMRect,
   ctx: RuleContext,
   allowed: readonly Element[],
-  onTop: boolean
+  onTop: boolean,
+  harmless: Harmless | null = null,
+  rooted = true
 ): boolean => {
   const self = kinOf([el]);
   const kin = allowed.length === 0 ? self : kinOf([el, ...allowed]);
@@ -1435,7 +1448,8 @@ const overlapped = (
       root,
       chain.length === 0 ? rect : null,
       seen,
-      ctx
+      ctx,
+      harmless
     )
   ) {
     return true;
@@ -1450,6 +1464,7 @@ const overlapped = (
   if (
     hitsIsland(index, deepest, inIsland(rect, deepest), {
       after,
+      harmless,
       kin,
       glyphs,
       seen,
@@ -1467,7 +1482,7 @@ const overlapped = (
     const outer = level === 0 ? null : (chain[level - 1] ?? null);
 
     if (scroller !== null && scroller === root) {
-      return !opaqueWithin(el, scroller, rect, index);
+      return rooted && !opaqueWithin(el, scroller, rect, index);
     }
 
     reach = scroller === null ? reach : sweep(reach, scroller);
@@ -1477,6 +1492,7 @@ const overlapped = (
       hitsIsland(index, outer, inIsland(reach, outer), {
         after: orderOf(scroller),
         glyphs,
+        harmless,
         kin,
         seen,
         skip: scroller,
@@ -1497,6 +1513,14 @@ const mightBeCovered = (
   allowed: readonly Element[] = []
 ): boolean => overlapped(el, rect, ctx, allowed, false);
 
+const underOthers = (
+  el: Element,
+  rect: DOMRect,
+  ctx: RuleContext,
+  harmless: Harmless,
+  rooted: boolean
+): boolean => overlapped(el, rect, ctx, [], false, harmless, rooted);
+
 const mightBeHidden = (
   el: Element,
   rect: DOMRect,
@@ -1504,7 +1528,7 @@ const mightBeHidden = (
   allowed: readonly Element[] = []
 ): boolean => overlapped(el, rect, ctx, allowed, true);
 
-export type { Free };
+export type { Free, Harmless };
 export {
   coverHolds,
   coverNow,
@@ -1517,5 +1541,6 @@ export {
   pinnedRoots,
   prepareCover,
   projectInto,
+  underOthers,
   withCover,
 };

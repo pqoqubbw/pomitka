@@ -190,6 +190,35 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "onesignal.com header links over a hero pseudo that reaches up behind them",
   },
+  {
+    html: `
+      <div style="position: relative; background: rgb(255, 255, 255)">
+        <div class="Section__background" style="position: absolute; inset: 0; background: rgb(246, 249, 252)"></div>
+        <section style="position: relative; z-index: 2; padding: 16px 180px">
+          <ol style="display: flex; margin: 0; padding: 0; list-style: none"><li style="position: relative"><a data-expect="contrast:review" href="#blog" style="color: rgb(99, 91, 255); font: 15px/23px sans-serif">Blog</a></li></ol>
+        </section>
+      </div>`,
+    name: "stripe.com/blog breadcrumb over a sibling section background",
+  },
+  {
+    html: `
+      <div style="position: relative; background: rgb(255, 255, 255)">
+        <div class="bg__dune-05" style="position: absolute; inset: 0; z-index: -1; background: rgb(243, 240, 236)"></div>
+        <div style="padding: 24px"><div data-expect="contrast:review" style="color: rgb(48, 107, 234); font: 14px sans-serif">Company news</div></div>
+        <div style="padding: 24px; background: rgb(255, 255, 255)"><div style="color: rgb(48, 107, 234); font: 14px sans-serif">Read the report</div></div>
+      </div>`,
+    name: "fivetran.com blog tag over a z-index -1 band, and a card that hides the band",
+  },
+  {
+    html: `
+      <div style="position: relative; background: rgb(255, 255, 255)">
+        <div class="bg-blog" style="position: absolute; inset: 0; z-index: -1; overflow: hidden; background: rgb(255, 255, 255)">
+          <div style="position: absolute; top: 0; left: 16%; width: 580px; height: 400px; filter: blur(96px); background: oklab(0.86689 -0.0926714 -0.0385773 / 0.5)"></div>
+        </div>
+        <p style="margin: 0; padding: 40px; color: rgb(26, 32, 44); font: 16px sans-serif">Prisma Is Building the Stack</p>
+      </div>`,
+    name: "prisma.io blog title over a blurred light glow",
+  },
 ];
 
 describe("contrast on census rows", () => {

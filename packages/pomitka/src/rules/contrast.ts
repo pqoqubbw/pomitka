@@ -12,7 +12,7 @@ import {
   unpremultiply,
 } from "../core/color";
 import type { ParsedColor, Rgba } from "../core/color";
-import type { Free } from "../core/cover";
+import type { Free, Harmless } from "../core/cover";
 import {
   freed,
   freeOf,
@@ -20,6 +20,7 @@ import {
   outOfReach,
   pinnedAt,
   projectInto,
+  underOthers,
 } from "../core/cover";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
@@ -36,7 +37,7 @@ import {
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { fillsUnder, imageMisses, pseudoLook } from "../core/fills";
-import type { Look, Maybe, Painted, Tint } from "../core/fills";
+import type { Fill, Look, Maybe, Painted, Tint } from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
 import { maskIsInert } from "../core/mask";
@@ -1803,7 +1804,8 @@ const verdict = (
   ratio: number,
   data: Data,
   walked: Walked,
-  ctx: RuleContext
+  ctx: RuleContext,
+  harmless: Harmless | null = null
 ): Finding | null => {
   const threshold = THRESHOLDS[ctx.target];
   const large = isLarge(sample.size, sample.weight);
@@ -1842,9 +1844,12 @@ const verdict = (
     return review(WIDE_REASON);
   }
 
-  return mightBeCovered(sample.el, sample.textRect, ctx)
-    ? review(COVERED_REASON)
-    : { ...base, tier: "certain" };
+  const covered =
+    harmless === null
+      ? mightBeCovered(sample.el, sample.textRect, ctx)
+      : underOthers(sample.el, sample.textRect, ctx, harmless, true);
+
+  return covered ? review(COVERED_REASON) : { ...base, tier: "certain" };
 };
 
 type Sample = {
@@ -2706,6 +2711,153 @@ const ratiosOf = (
   };
 };
 
+const onto = (top: Rgba, bottom: Rgba): Rgba =>
+  unpremultiply(over(premultiply(top), premultiply(bottom)));
+
+const clears = (fg: Rgba, back: Rgba, need: number): boolean =>
+  contrastRatio(fg.a < 1 ? onto(fg, back) : fg, back) >= need;
+
+const BLUR_STEPS = [0, 0.25, 0.5, 0.75, 1];
+
+const plainPaint = (node: Element, style: CSSStyleDeclaration): boolean =>
+  !MEDIA_TAGS.has(node.localName) &&
+  (style.filter === "none" || BLUR_ONLY.test(style.filter)) &&
+  style.mixBlendMode === "normal" &&
+  (style.maskImage === "" || style.maskImage === "none");
+
+const fillTops = (node: Element, fill: Fill, text: DOMRect): Rgba[] | null => {
+  if (fill.mode !== "normal") {
+    return null;
+  }
+
+  return fill.color === null
+    ? gradientHull(
+        getComputedStyle(node, fill.after ? "::after" : "::before"),
+        fill.rect,
+        text
+      )
+    : [fill.color];
+};
+
+const topsOf = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect,
+  ctx: RuleContext
+): Rgba[] | null => {
+  const tops =
+    style.backgroundImage === "none"
+      ? [TRANSPARENT]
+      : gradientHull(style, rectOf(node, ctx), text);
+  const look = mayHavePseudos(node, ctx) ? pseudoLook(node, style) : null;
+
+  if (look?.fills === null) {
+    return null;
+  }
+
+  for (const fill of look?.fills ?? []) {
+    const more = intersects(fill.rect, text) ? fillTops(node, fill, text) : [];
+
+    if (tops === null || more === null) {
+      return null;
+    }
+
+    tops.push(...more);
+  }
+
+  return tops;
+};
+
+type Judge = {
+  base: Rgba;
+  fails: boolean;
+  fg: Rgba;
+  floor: Element | null;
+  need: number;
+  text: DOMRect;
+};
+
+const fadeBy = (color: Rgba, alpha: number): Rgba => ({
+  ...color,
+  a: color.a * alpha,
+});
+
+const othersHold =
+  (judge: Judge, ctx: RuleContext): Harmless =>
+  (node, style) => {
+    const { base, fails, fg, floor, need, text } = judge;
+
+    if (
+      !fails &&
+      ((floor !== null && !floor.contains(node)) ||
+        (MEDIA_TAGS.has(node.localName) && !contains(rectOf(node, ctx), text)))
+    ) {
+      return true;
+    }
+
+    const bg = parseColor(style.backgroundColor);
+    const tops = plainPaint(node, style)
+      ? topsOf(node, style, text, ctx)
+      : null;
+
+    if (bg === null || bg.outOfGamut || tops === null) {
+      return false;
+    }
+
+    const alpha = Number(style.opacity);
+    const beneath = onto(fadeBy(bg.rgba, alpha), base);
+    const steps = style.filter === "none" ? [1] : BLUR_STEPS;
+    const backs = tops.flatMap((top) =>
+      steps.map((step) =>
+        mixRgba(base, onto(fadeBy(top, alpha), beneath), step)
+      )
+    );
+
+    if (!fails) {
+      return backs.every((back) => clears(fg, back, need));
+    }
+
+    return (
+      [bg.rgba, ...tops].every((color) => color.a * alpha < 1) &&
+      backs.every((back) => !clears(fg, back, need))
+    );
+  };
+
+const passUnder = (
+  el: Element,
+  sample: Sample,
+  chain: readonly Element[],
+  need: number,
+  ctx: RuleContext
+): Finding | null => {
+  const text = shown(el, TEXT_BOX);
+
+  if (text === null || iconFont(sample)) {
+    return null;
+  }
+
+  const floor =
+    chain.find(
+      (node) =>
+        readLayer(node, ctx).bg.a >= 1 && contains(rectOf(node, ctx), text)
+    ) ?? null;
+  const harmless = othersHold(
+    {
+      base: { ...BACK_MIX },
+      fails: false,
+      fg: sample.fg.rgba,
+      floor,
+      need,
+      text,
+    },
+    ctx
+  );
+
+  return underOthers(el, text, ctx, harmless, false)
+    ? unknownReview(COVERED_REASON, need, sample)
+    : null;
+};
+
 const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   const sample = sampleOf(el);
 
@@ -2728,8 +2880,15 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
+  const threshold = THRESHOLDS[ctx.target];
+  const need = largeAt(sample.size, sample.style)
+    ? threshold.large
+    : threshold.normal;
+
   if (!sealed && passesEverywhere(el, chain, sample, ctx)) {
-    return null;
+    composeMixes(chain, sample.fg.rgba, canvasColor(ctx), ctx);
+
+    return passUnder(el, sample, chain, need, ctx);
   }
 
   const walked = walkWith(chain, text, ctx);
@@ -2739,10 +2898,6 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const canvas = canvasColor(ctx);
-  const threshold = THRESHOLDS[ctx.target];
-  const need = largeAt(sample.size, sample.style)
-    ? threshold.large
-    : threshold.normal;
   const reason = sealed
     ? SEALED_REASON
     : reasonOf(el, sample, walked, canvas, ctx);
@@ -2775,7 +2930,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
 
   if (outcome !== "fail") {
     return outcome === "pass"
-      ? null
+      ? passUnder(el, sample, chain, need, ctx)
       : unknownReview(PSEUDO_REASON, need, sample);
   }
 
@@ -2813,7 +2968,18 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     ratio,
     data,
     walked,
-    ctx
+    ctx,
+    othersHold(
+      {
+        base: { ...BACK_MIX },
+        fails: true,
+        fg: sample.fg.rgba,
+        floor: null,
+        need,
+        text: textRect,
+      },
+      ctx
+    )
   );
 };
 
@@ -2910,6 +3076,7 @@ const WIDE_VALUE = /^color\((?<space>[\w-]+) (?<channels>[^)]+)\)$/u;
 
 const UNKNOWN_LINES: Record<string, string> = {
   [CLIPPED_REASON]: "The text is clipped to a background",
+  [COVERED_REASON]: COVERED_LINE,
   [FIRST_LINE_REASON]: "A ::first-line rule changes the color",
   [IMAGE_REASON]: "Text sits on an image or gradient",
   [INLINE_REASON]: "An inline background may not reach",
