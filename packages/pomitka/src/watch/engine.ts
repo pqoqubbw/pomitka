@@ -3671,9 +3671,12 @@ const createEngine = (options: EngineOptions): Engine => {
     hostsSeen = true;
 
     const name = tagOf(host);
-    const registry = win.customElements as CustomElementRegistry | undefined;
+    const registry = win.customElements as
+      | CustomElementRegistry
+      | null
+      | undefined;
 
-    if (registry === undefined || registry.get(name) !== undefined) {
+    if (!registry || registry.get(name) !== undefined) {
       if (!bareHosts.has(host)) {
         bareHosts.add(host);
         hostDelay = HOST_CHECK_MS;

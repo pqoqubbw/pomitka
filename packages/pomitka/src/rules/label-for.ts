@@ -33,7 +33,7 @@ const customState = (el: Element): "labelable" | "unknown" | "plain" => {
     return "plain";
   }
 
-  const definition = customElements.get(el.localName);
+  const definition = globalThis.customElements?.get(el.localName);
 
   if (definition === undefined) {
     return "unknown";

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { start } from "../src";
 import { contrast } from "../src/rules/contrast";
+import { labelFor } from "../src/rules/label-for";
 import type { Engine } from "../src/watch/engine";
 import { audit } from "./helpers";
 
@@ -28,7 +29,45 @@ const REVEAL_MS = 2000;
 const sidebarItem = (index: number): string =>
   `<p id="item-${index}" style="margin: 0; padding: 4px 8px; font: 14px/20px sans-serif; color: #999">Sidebar item ${index}</p>`;
 
+const LINK = `class="mantine-focus-auto mantine-Anchor-root" href="/core/loader/" style="color: rgb(34, 139, 230); text-decoration: none"`;
+
+const NEXT_PAGE = `
+  <p style="${TEXT}font-size: 15px">When the <code>loading</code> prop is set, a <a id="near" ${LINK}>Loader</a> with overlay will be rendered.</p>
+  <div style="height: 3000px"></div>
+  <p style="${TEXT}font-size: 15px"><a id="far" ${LINK}>Loader</a> color depends on the <code>Button</code> variant.</p>
+  <div style="height: 2000px"></div>
+  <next-route-announcer><p aria-live="assertive" id="__next-route-announcer__" role="alert" style="border: 0; clip: rect(0 0 0 0); height: 1px; margin: -1px; overflow: hidden; padding: 0; position: absolute; top: 0; width: 1px; white-space: nowrap"></p></next-route-announcer>
+`;
+
+const withoutRegistry = async <T>(run: () => Promise<T>): Promise<T> => {
+  const own = Object.getOwnPropertyDescriptor(window, "customElements");
+
+  Object.defineProperty(window, "customElements", {
+    configurable: true,
+    value: null,
+  });
+
+  try {
+    return await run();
+  } finally {
+    if (own) {
+      Object.defineProperty(window, "customElements", own);
+    } else {
+      Reflect.deleteProperty(window, "customElements");
+    }
+  }
+};
+
 const engines: Engine[] = [];
+
+const cleanUp = (): void => {
+  for (const engine of engines.splice(0)) {
+    engine.stop();
+  }
+
+  document.body.innerHTML = "";
+  scrollTo(0, 0);
+};
 
 const snapshot = (engine: Engine): string[] =>
   [...engine.issues.values()]
@@ -47,14 +86,7 @@ const settle = async (engine: Engine): Promise<void> => {
 };
 
 describe("contrast decided without the viewport", () => {
-  afterEach(() => {
-    for (const engine of engines.splice(0)) {
-      engine.stop();
-    }
-
-    document.body.innerHTML = "";
-    scrollTo(0, 0);
-  });
+  afterEach(cleanUp);
 
   it("decides text below the fold on the first pass", async () => {
     document.body.innerHTML = PAGE;
@@ -265,5 +297,54 @@ describe("contrast decided without the viewport", () => {
     await settle(engine);
 
     expect(snapshot(engine)).toStrictEqual(["tight:contrast:certain:"]);
+  });
+});
+
+describe("pages seen without an element registry", () => {
+  afterEach(cleanUp);
+
+  it("gives the same contrast issues from any start scroll on a page with a custom tag", async () => {
+    document.body.innerHTML = NEXT_PAGE;
+
+    const bottom = document.documentElement.scrollHeight - innerHeight;
+    const runs: string[][] = [];
+
+    await withoutRegistry(async () => {
+      for (const y of [0, Math.round(bottom / 2), bottom]) {
+        scrollTo(0, y);
+
+        const engine = await audit("aa", [contrast]);
+
+        engines.push(engine);
+        await settle(engine);
+        runs.push(snapshot(engine));
+        engine.stop();
+        engines.pop();
+      }
+    });
+
+    const expected = ["far:contrast:certain:", "near:contrast:certain:"];
+
+    expect(runs).toStrictEqual([expected, expected, expected]);
+  });
+
+  it("keeps the label rule on when a label points at a custom tag", async () => {
+    document.body.innerHTML = `
+      <label id="rating" for="stars">Rating</label><x-rating id="stars"></x-rating>
+      <label id="email" for="wrap">Email</label><div id="wrap"><input type="email"></div>
+    `;
+
+    const ids = await withoutRegistry(async () => {
+      const engine = await audit("aa", [labelFor]);
+
+      engines.push(engine);
+      await settle(engine);
+
+      return [...engine.issues.values()].map(
+        (issue) => `${issue.el.id}:${issue.rule}:${issue.tier}`
+      );
+    });
+
+    expect(ids).toStrictEqual(["email:label-for:review"]);
   });
 });
