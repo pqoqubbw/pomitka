@@ -15,6 +15,7 @@ type Painter = {
   island: Island;
   order: number;
   style: CSSStyleDeclaration;
+  text: boolean;
   plain?: boolean;
 };
 
@@ -23,11 +24,16 @@ type Kin = {
   related: (el: Element) => boolean;
 };
 
-type Pinned = { el: Element; box: Box; below: boolean; full: boolean };
+type Pinned = {
+  el: Element;
+  box: Box;
+  below: boolean;
+  full: boolean;
+  fixed: boolean;
+};
 
 type Paint = {
   el: Element;
-  reach: Element;
   inline: boolean;
   whole: boolean;
   style: CSSStyleDeclaration;
@@ -43,6 +49,7 @@ type Index = {
   origins: Map<Island, { x: number; y: number }>;
   paints: Paint[];
   kinds: Map<Element, boolean>;
+  moving: Set<Element> | null;
   mark: Mark | null;
   fragile: boolean;
   vw: number;
@@ -165,18 +172,60 @@ const placedPseudo = (el: Element, ctx: RuleContext): boolean => {
   });
 };
 
-const paints = (
+const paintsBox = (
   el: Element,
   s: CSSStyleDeclaration,
   ctx: RuleContext
 ): boolean =>
   MEDIA.has(el.localName) ||
-  ownText(el) ||
   !CLEAR.has(s.backgroundColor) ||
   s.backgroundImage !== "none" ||
   s.filter !== "none" ||
   bordered(s) ||
   placedPseudo(el, ctx);
+
+const paints = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean => ownText(el) || paintsBox(el, s, ctx);
+
+const isGhost = (s: CSSStyleDeclaration): boolean =>
+  s.opacity === "0" || s.visibility !== "visible";
+
+const RANGES = new WeakMap<Document, Range>();
+
+const textRects = (el: Element): DOMRect[] => {
+  const doc = el.ownerDocument;
+  let range = RANGES.get(doc);
+
+  if (range === undefined) {
+    range = DOC.createRange(doc);
+    RANGES.set(doc, range);
+  }
+
+  const rects: DOMRect[] = [];
+
+  for (let node = el.firstChild; node; node = node.nextSibling) {
+    if (
+      node.nodeType === Node.TEXT_NODE &&
+      NON_SPACE.test(node.nodeValue ?? "")
+    ) {
+      range.selectNodeContents(node);
+      rects.push(...range.getClientRects());
+    }
+  }
+
+  range.setStart(doc, 0);
+  range.collapse(true);
+
+  return rects;
+};
+
+const piecesOf = (paint: Pick<Paint, "el" | "inline">): DOMRect[] =>
+  paint.inline
+    ? [...paint.el.getClientRects()]
+    : [paint.el.getBoundingClientRect()];
 
 const SHOWN = { opacityProperty: true, visibilityProperty: true } as const;
 
@@ -243,20 +292,6 @@ const inIsland = (r: DOMRect, island: Island): Box => {
   return shift(boxOf(r), o.x, o.y);
 };
 
-const reachOf = (el: Element, s: CSSStyleDeclaration): Element => {
-  if (s.position !== "absolute") {
-    return el;
-  }
-
-  for (let p = el.parentElement; p; p = p.parentElement) {
-    if (getComputedStyle(p).position !== "static") {
-      return p;
-    }
-  }
-
-  return el;
-};
-
 const pushChildren = (
   stack: Visit[],
   el: Element,
@@ -302,7 +337,10 @@ const addPainter = (index: Index, painter: Painter): void => {
   }
 };
 
-type Walk = { island: Island; pinned: Element | null };
+type Walk = {
+  island: Island;
+  pinned: Element | null;
+};
 
 type Visit = { el: Element; walk: Walk };
 
@@ -314,16 +352,20 @@ const addPaint = (
   order: number,
   ctx: RuleContext
 ): void => {
-  const whole = paints(el, s, ctx);
+  const own = ownText(el);
+  const text =
+    own &&
+    s.textShadow === "none" &&
+    !mayHavePseudos(el, ctx) &&
+    !paintsBox(el, s, ctx);
+  const whole = own || paintsBox(el, s, ctx);
 
   if (!whole && !visibleShadow(s.boxShadow)) {
     return;
   }
 
-  const reach = reachOf(el, s);
-  const rect = reach.getBoundingClientRect();
   const inline = s.display === "inline" && s.position === "static";
-  const pieces = inline ? [...el.getClientRects()] : [rect];
+  const pieces = piecesOf({ el, inline });
   const boxes = whole
     ? pieces
     : pieces.flatMap((piece) => shadowBands(s.boxShadow, piece));
@@ -336,6 +378,7 @@ const addPaint = (
       island: walk.island,
       order,
       style: s,
+      text,
     };
 
     painters.push(painter);
@@ -349,11 +392,60 @@ const addPaint = (
     inline,
     island: walk.island,
     painters,
-    reach,
     style: s,
     whole,
   });
 };
+
+const movingOf = (index: Index): Set<Element> => {
+  index.moving ??= new Set(
+    DOC.getAnimations(document).flatMap((animation) => {
+      const { effect } = animation;
+      const target =
+        effect !== null && "target" in effect ? effect.target : null;
+
+      return target instanceof Element ? [target] : [];
+    })
+  );
+
+  return index.moving;
+};
+
+const still = (el: Element, index: Index): boolean => {
+  const moving = movingOf(index);
+
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    if (moving.has(node)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+type Seen = Map<Element, boolean>;
+
+const fadedOf = (el: Element | null, index: Index, seen: Seen): boolean => {
+  if (el === null) {
+    return false;
+  }
+
+  let faded = seen.get(el);
+
+  if (faded === undefined) {
+    faded =
+      (getComputedStyle(el).opacity === "0" && still(el, index)) ||
+      fadedOf(el.parentElement, index, seen);
+
+    seen.set(el, faded);
+  }
+
+  return faded;
+};
+
+const ghostOf = (painter: Painter, index: Index, seen: Seen): boolean =>
+  fadedOf(painter.el, index, seen) ||
+  (painter.style.visibility !== "visible" && still(painter.el, index));
 
 const visit = (
   el: Element,
@@ -394,6 +486,7 @@ const visit = (
       below: s.zIndex.startsWith("-"),
       box: boxOf(r),
       el,
+      fixed: s.position === "fixed",
       full:
         r.width >= ctx.win.innerWidth - SLACK &&
         r.height >= ctx.win.innerHeight - SLACK &&
@@ -413,6 +506,7 @@ const visit = (
       island: walk.island,
       order,
       style: s,
+      text: false,
     };
 
     index.islands.add(el);
@@ -423,7 +517,6 @@ const visit = (
       inline: false,
       island: walk.island,
       painters: [painter],
-      reach: el,
       style: s,
       whole: true,
     });
@@ -441,6 +534,7 @@ const indexSteps = function* indexSteps(
     islands: new Set(),
     kinds: new Map(),
     mark: ctx.world?.mark() ?? null,
+    moving: null,
     orders: new Map(),
     origins: new Map(),
     paints: [],
@@ -449,7 +543,10 @@ const indexSteps = function* indexSteps(
     vw: ctx.win.innerWidth,
   };
   const stack: Visit[] = [
-    { el: DOC.documentElement(document), walk: { island: null, pinned: null } },
+    {
+      el: DOC.documentElement(document),
+      walk: { island: null, pinned: null },
+    },
   ];
 
   for (let top = stack.pop(); top; top = stack.pop()) {
@@ -539,9 +636,7 @@ const paintHolds = (
   }
 
   const { painters } = paint;
-  const pieces = paint.inline
-    ? paint.el.getClientRects()
-    : [paint.reach.getBoundingClientRect()];
+  const pieces = piecesOf(paint);
   const boxes = paint.whole
     ? pieces
     : [...pieces].flatMap((piece) => shadowBands(paint.style.boxShadow, piece));
@@ -947,10 +1042,31 @@ type Query = {
   kin: Kin;
   skip: Element | null;
   after: number;
+  visual: boolean;
+  seen: Seen;
+  glyphs: Map<Painter, Box[]>;
 };
 
 const below = (painter: Painter, query: Query): boolean =>
   painter.order < query.after && (painter.plain ??= plainOf(painter.style));
+
+const glyphsMeet = (painter: Painter, region: Box, query: Query): boolean => {
+  if (!painter.text) {
+    return true;
+  }
+
+  let glyphs = query.glyphs.get(painter);
+
+  if (glyphs === undefined) {
+    glyphs = textRects(painter.el).map((rect) =>
+      inIsland(rect, painter.island)
+    );
+
+    query.glyphs.set(painter, glyphs);
+  }
+
+  return glyphs.some((glyph) => meets(glyph, region));
+};
 
 const hitsIsland = (
   index: Index,
@@ -971,7 +1087,9 @@ const hitsIsland = (
     for (const painter of bands.get(band) ?? []) {
       if (
         painter.el !== query.skip &&
+        !(query.visual && ghostOf(painter, index, query.seen)) &&
         meets(painter.box, region) &&
+        glyphsMeet(painter, region, query) &&
         !below(painter, query) &&
         !query.kin.related(painter.el)
       ) {
@@ -1045,17 +1163,93 @@ const underneath = (index: Index, pin: Element, el: Element): boolean => {
   );
 };
 
+const paintBoxes = (
+  pin: Pinned,
+  index: Index,
+  seen: Seen,
+  ctx: RuleContext
+): Box[] | null => {
+  if (
+    !still(pin.el, index) ||
+    [...movingOf(index)].some((target) => pin.el.contains(target))
+  ) {
+    return null;
+  }
+
+  const s = getComputedStyle(pin.el);
+  const rect = pin.el.getBoundingClientRect();
+  const own = isGhost(s)
+    ? []
+    : [
+        ...(paints(pin.el, s, ctx) ? [rect] : []),
+        ...shadowBands(s.boxShadow, rect),
+      ].map(boxOf);
+  const o = index.origins.get(pin.el) ?? { x: 0, y: 0 };
+  const inner = new Set([...(index.bands.get(pin.el)?.values() ?? [])].flat());
+
+  return [
+    ...own,
+    ...[...inner]
+      .filter((painter) => !ghostOf(painter, index, seen))
+      .map((painter) => shift(painter.box, -o.x, -o.y)),
+  ];
+};
+
+const sweeps = (
+  box: Box,
+  text: Box,
+  pin: Pinned,
+  ctx: RuleContext
+): boolean => {
+  const root = DOC.documentElement(document);
+  const x = Math.max(0, root.scrollWidth - ctx.win.innerWidth);
+  const y = Math.max(0, root.scrollHeight - ctx.win.innerHeight);
+
+  return (
+    box.left < text.right &&
+    box.right + x > text.left &&
+    (!pin.fixed || (box.top < text.bottom && box.bottom + y > text.top))
+  );
+};
+
+const reaches = (
+  pin: Pinned,
+  rect: DOMRect | null,
+  index: Index,
+  seen: Seen,
+  ctx: RuleContext
+): boolean => {
+  if (rect === null) {
+    return true;
+  }
+
+  const text = shift(boxOf(rect), scrollX, scrollY);
+  const cache = ctx.pass("cover:reach", () => new Map<Element, Box[] | null>());
+  let boxes = cache.get(pin.el);
+
+  if (boxes === undefined) {
+    boxes = paintBoxes(pin, index, seen, ctx);
+    cache.set(pin.el, boxes);
+  }
+
+  return boxes === null || boxes.some((box) => sweeps(box, text, pin, ctx));
+};
+
 const pinnedCover = (
   index: Index,
   el: Element,
   kin: Kin,
-  root: Element | null
+  root: Element | null,
+  rect: DOMRect | null,
+  seen: Seen,
+  ctx: RuleContext
 ): boolean =>
   index.pinned.some(
     (pin) =>
       pin.el !== root &&
       !kin.related(pin.el) &&
-      (pin.below || (pin.full && !underneath(index, pin.el, el)))
+      (pin.below || (pin.full && !underneath(index, pin.el, el))) &&
+      reaches(pin, rect, index, seen, ctx)
   );
 
 const CLIPS: ReadonlySet<string> = new Set(["hidden", "clip"]);
@@ -1101,12 +1295,24 @@ const overlapped = (
   const kin = allowed.length === 0 ? self : kinOf([el, ...allowed]);
   const index = indexOf(ctx);
   const root = pinnedRootOf(self, index);
+  const chain = chainOf(el, self, index);
+  const seen = ctx.pass("cover:seen", () => new Map<Element, boolean>());
+  const glyphs = ctx.pass("cover:glyphs", () => new Map<Painter, Box[]>());
 
-  if (pinnedCover(index, el, self, root)) {
+  if (
+    pinnedCover(
+      index,
+      el,
+      self,
+      root,
+      chain.length === 0 ? rect : null,
+      seen,
+      ctx
+    )
+  ) {
     return true;
   }
 
-  const chain = chainOf(el, self, index);
   const deepest = chain.at(-1) ?? null;
   const memo = ctx.pass("cover:order", () => new Map<Element, boolean>());
   const orderOf = (node: Element): number =>
@@ -1117,7 +1323,10 @@ const overlapped = (
     hitsIsland(index, deepest, inIsland(rect, deepest), {
       after,
       kin,
+      glyphs,
+      seen,
       skip: null,
+      visual: !onTop,
     })
   ) {
     return true;
@@ -1139,8 +1348,11 @@ const overlapped = (
         inIsland(scroller.getBoundingClientRect(), outer),
         {
           after: orderOf(scroller),
+          glyphs,
           kin,
+          seen,
           skip: scroller,
+          visual: !onTop,
         }
       )
     ) {

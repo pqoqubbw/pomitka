@@ -2,7 +2,7 @@ import { leadingNumber } from "./number";
 
 type Rgba = { r: number; g: number; b: number; a: number };
 
-type ParsedColor = { rgba: Rgba; outOfGamut: boolean };
+type ParsedColor = { rgba: Rgba; outOfGamut: boolean; mapped?: Rgba };
 
 type Oklch = { l: number; c: number; h: number };
 
@@ -89,6 +89,8 @@ const SRGB_SLOPE = 12.92;
 const SRGB_OFFSET = 0.055;
 const SRGB_GAMMA = 2.4;
 const GAMUT_SLACK = 0.001;
+const JND = 0.02;
+const MAP_EPSILON = 0.0001;
 const A98_GAMMA = 563 / 256;
 const PROPHOTO_GAMMA = 1.8;
 const PROPHOTO_EDGE = 16 / 512;
@@ -222,27 +224,113 @@ const parseHue = (token: string | undefined): number => {
 const parseAlpha = (token: string | undefined): number =>
   token === undefined ? 1 : clamp01(parseNumber(token, 1));
 
+const outside = (gamma: Vec3): boolean =>
+  gamma.some((channel) => channel < -GAMUT_SLACK || channel > 1 + GAMUT_SLACK);
+
+const toOklab = (linear: Vec3): Vec3 =>
+  multiply(LMS_TO_OKLAB, map3(multiply(LINEAR_SRGB_TO_LMS, linear), Math.cbrt));
+
+const oklabToLinear = (lab: Vec3): Vec3 =>
+  multiply(
+    LMS_TO_LINEAR_SRGB,
+    map3(multiply(OKLAB_TO_LMS, lab), (value) => value ** 3)
+  );
+
+const distance = (first: Vec3, second: Vec3): number =>
+  Math.hypot(first[0] - second[0], first[1] - second[1], first[2] - second[2]);
+
+const mapGamut = (linear: Vec3): Vec3 => {
+  const [l, a, b] = toOklab(linear);
+  const chroma = Math.hypot(a, b);
+
+  if (l >= 1 || l <= 0) {
+    return l >= 1 ? [1, 1, 1] : [0, 0, 0];
+  }
+
+  const at = (c: number): { lab: Vec3; gamma: Vec3 } => {
+    const lab: Vec3 = [l, (a * c) / chroma, (b * c) / chroma];
+
+    return { gamma: map3(oklabToLinear(lab), fromLinear), lab };
+  };
+
+  const errorOf = (point: { lab: Vec3; gamma: Vec3 }): number =>
+    distance(toOklab(map3(map3(point.gamma, clamp01), toLinear)), point.lab);
+
+  let point = at(chroma);
+  let low = 0;
+  let high = chroma;
+  let inside = true;
+
+  if (errorOf(point) < JND) {
+    return map3(point.gamma, clamp01);
+  }
+
+  while (high - low > MAP_EPSILON) {
+    const mid = (low + high) / 2;
+    const next = at(mid);
+
+    if (inside && !outside(next.gamma)) {
+      low = mid;
+    } else {
+      point = next;
+
+      const error = errorOf(next);
+
+      if (error >= JND) {
+        high = mid;
+      } else if (JND - error < MAP_EPSILON) {
+        break;
+      } else {
+        inside = false;
+        low = mid;
+      }
+    }
+  }
+
+  return map3(point.gamma, clamp01);
+};
+
+const mixOklab = (from: Rgba, to: Rgba, t: number): Rgba => {
+  const a = from.a + (to.a - from.a) * t;
+
+  if (a === 0) {
+    return TRANSPARENT;
+  }
+
+  const [p0, p1, p2] = toOklab(map3([from.r, from.g, from.b], toLinear));
+  const [q0, q1, q2] = toOklab(map3([to.r, to.g, to.b], toLinear));
+  const channel = (x: number, y: number): number =>
+    (x * from.a + (y * to.a - x * from.a) * t) / a;
+  const [r, g, b] = map3(
+    map3(
+      oklabToLinear([channel(p0, q0), channel(p1, q1), channel(p2, q2)]),
+      fromLinear
+    ),
+    clamp01
+  );
+
+  return { a, b, g, r };
+};
+
 const fromLinearSrgb = (linear: Vec3, alpha: number): ParsedColor => {
   const gamma = map3(linear, fromLinear);
-  const outOfGamut = gamma.some(
-    (channel) => channel < -GAMUT_SLACK || channel > 1 + GAMUT_SLACK
-  );
   const [r, g, b] = map3(gamma, clamp01);
+  const rgba = { a: alpha, b, g, r };
 
-  return { outOfGamut, rgba: { a: alpha, b, g, r } };
+  if (!outside(gamma)) {
+    return { outOfGamut: false, rgba };
+  }
+
+  const [mr, mg, mb] = mapGamut(linear);
+
+  return { mapped: { a: alpha, b: mb, g: mg, r: mr }, outOfGamut: true, rgba };
 };
 
 const fromXyzD65 = (xyz: Vec3, alpha: number): ParsedColor =>
   fromLinearSrgb(multiply(XYZ_TO_LINEAR_SRGB, xyz), alpha);
 
 const fromOklab = (lab: Vec3, alpha: number): ParsedColor =>
-  fromLinearSrgb(
-    multiply(
-      LMS_TO_LINEAR_SRGB,
-      map3(multiply(OKLAB_TO_LMS, lab), (value) => value ** 3)
-    ),
-    alpha
-  );
+  fromLinearSrgb(oklabToLinear(lab), alpha);
 
 const labAxis = (value: number): number =>
   value ** 3 > LAB_EPSILON
@@ -462,15 +550,11 @@ const contrastRatio = (a: Rgba, b: Rgba): number => {
 };
 
 const toOklch = (color: Rgba): Oklch => {
-  const linear: Vec3 = [
+  const [l, a, b] = toOklab([
     toLinear(color.r),
     toLinear(color.g),
     toLinear(color.b),
-  ];
-  const [l, a, b] = multiply(
-    LMS_TO_OKLAB,
-    map3(multiply(LINEAR_SRGB_TO_LMS, linear), Math.cbrt)
-  );
+  ]);
   const hue = (Math.atan2(b, a) * DEGREES) / Math.PI;
 
   return { c: Math.hypot(a, b), h: hue < 0 ? hue + FULL_TURN : hue, l };
@@ -646,6 +730,7 @@ export {
   fromOklch,
   hexOf,
   luminance,
+  mixOklab,
   over,
   parseColor,
   premultiply,
