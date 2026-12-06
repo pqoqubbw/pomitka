@@ -12,7 +12,7 @@ import {
 } from "./fills";
 import type { Free } from "./fills";
 import { leadingNumber } from "./number";
-import { mayHavePseudos } from "./pseudo";
+import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
@@ -86,6 +86,17 @@ const MEDIA: ReadonlySet<string> = new Set([
   "svg",
   "video",
 ]);
+
+const REPLACED: ReadonlySet<string> = new Set([
+  "canvas",
+  "embed",
+  "iframe",
+  "img",
+  "object",
+  "video",
+]);
+
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 const CLEAR = new Set(["rgba(0, 0, 0, 0)", "transparent"]);
 
@@ -414,7 +425,14 @@ const addPaint = (
   }
 
   const inline = s.display === "inline" && s.position === "static";
-  const reach = whole && mayHavePseudos(el, ctx) ? pseudoReach(el) : [];
+  const reach =
+    whole &&
+    !own &&
+    el.namespaceURI !== SVG_NS &&
+    !REPLACED.has(el.localName) &&
+    mayPlacePseudos(el, ctx)
+      ? pseudoReach(el)
+      : [];
   const pseudo = reach.length > 0;
   const pieces = [...piecesOf({ el, inline, pseudo: false }), ...reach];
   const boxes = whole

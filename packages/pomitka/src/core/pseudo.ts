@@ -226,7 +226,16 @@ const generates = (style: CSSStyleDeclaration): boolean => {
   );
 };
 
-const hostsIn = (doc: Document): Hosts | null => {
+const FREE = /absolute|fixed|inherit|var\(|env\(/u;
+
+const places = (style: CSSStyleDeclaration): boolean =>
+  FREE.test(style.getPropertyValue("position")) ||
+  style.getPropertyValue("all") !== "";
+
+const hostsIn = (
+  doc: Document,
+  test: (style: CSSStyleDeclaration) => boolean
+): Hosts | null => {
   const lists = new Map([["q", new Set(["q"])]]);
   const quirks = DOC.compatMode(doc) === "BackCompat";
   const matched = new Map<string, boolean>();
@@ -251,7 +260,7 @@ const hostsIn = (doc: Document): Hosts | null => {
       }
 
       for (const { media, selector, style } of candidates) {
-        if (generates(style) && applies(media)) {
+        if (test(style) && applies(media)) {
           for (const host of hostsOf(selector)) {
             const key = keyOf(host, quirks);
             const list = lists.get(key) ?? new Set();
@@ -301,7 +310,12 @@ const keysOf = (el: Element, hosts: Hosts): string[] => {
   return keys;
 };
 
-const mayHavePseudos = (el: Element, ctx: RuleContext): boolean => {
+const hostedBy = (
+  el: Element,
+  ctx: RuleContext,
+  name: string,
+  test: (style: CSSStyleDeclaration) => boolean
+): boolean => {
   if (
     el.getRootNode() !== document ||
     slotOf(el) !== null ||
@@ -311,14 +325,14 @@ const mayHavePseudos = (el: Element, ctx: RuleContext): boolean => {
     return true;
   }
 
-  const hosts = ctx.pass("pseudo:hosts", () => hostsIn(document));
+  const hosts = ctx.pass(name, () => hostsIn(document, test));
 
   if (hosts === ALL) {
     return true;
   }
 
   const memo = inEpoch()
-    ? indexIn("pseudo:known", hosts, () => new Map<Element, boolean>())
+    ? indexIn(name, hosts, () => new Map<Element, boolean>())
     : null;
   let found = memo?.get(el);
 
@@ -330,4 +344,10 @@ const mayHavePseudos = (el: Element, ctx: RuleContext): boolean => {
   return found;
 };
 
-export { mayHavePseudos };
+const mayHavePseudos = (el: Element, ctx: RuleContext): boolean =>
+  hostedBy(el, ctx, "pseudo:hosts", generates);
+
+const mayPlacePseudos = (el: Element, ctx: RuleContext): boolean =>
+  hostedBy(el, ctx, "pseudo:placed", places) && mayHavePseudos(el, ctx);
+
+export { mayHavePseudos, mayPlacePseudos };
