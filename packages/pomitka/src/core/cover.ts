@@ -1495,10 +1495,26 @@ const pinnedAt = (el: Element, ctx: RuleContext): boolean =>
 const pinnedRoots = (ctx: RuleContext): Element[] =>
   indexOf(ctx).pinned.map((pin) => pin.el);
 
+const dimsInside = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
+  pin.full &&
+  pin.fixed &&
+  [...(index.bands.get(pin.el)?.values() ?? [])]
+    .flat()
+    .some(
+      ({ box, el, style }) =>
+        box.right - box.left >= ctx.win.innerWidth - SLACK &&
+        box.bottom - box.top >= ctx.win.innerHeight - SLACK &&
+        dims(el, style)
+    );
+
 const veilsOver = (ctx: RuleContext): readonly Element[] =>
-  ctx.pass("cover:veils", () =>
-    indexOf(ctx).pinned.flatMap((pin) => (pin.veil ? [pin.el] : []))
-  );
+  ctx.pass("cover:veils", () => {
+    const index = indexOf(ctx);
+
+    return index.pinned.flatMap((pin) =>
+      pin.veil || dimsInside(pin, index, ctx) ? [pin.el] : []
+    );
+  });
 
 const isVeil = (el: Element, ctx: RuleContext): boolean =>
   veilsOver(ctx).includes(el);

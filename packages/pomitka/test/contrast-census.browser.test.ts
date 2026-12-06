@@ -356,6 +356,15 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "duolingo.com/family exact gray on white beside a pseudo-element that paints elsewhere",
   },
+  {
+    html: `
+      <p style="margin: 0; padding: 20px; color: rgb(153, 153, 153); background: rgb(255, 255, 255); font: 16px sans-serif">Privacy Policy</p>
+      <div class="fc-consent-root" data-expect="contrast:review" style="position: fixed; inset: 0; z-index: 2147483644">
+        <div class="fc-dialog-overlay" style="position: fixed; inset: 0; z-index: -1; opacity: 0.6; background: rgb(0, 0, 0)"></div>
+        <div role="dialog" style="position: fixed; top: 90px; left: 20px; padding: 20px; background: rgb(255, 255, 255)"><p style="margin: 0; color: rgb(51, 51, 51); font: 16px sans-serif">We value your privacy</p></div>
+      </div>`,
+    name: "techcrunch.com consent root whose child dims the page skips the text under it",
+  },
 ];
 
 describe("contrast on census rows", () => {
