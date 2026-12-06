@@ -92,6 +92,16 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "bigspaceship.com words a scroll script fades in from inline opacity",
   },
+  {
+    html: `
+      <style>body { min-height: 0; overflow: hidden; background: rgb(34, 38, 48); }</style>
+      <div style="position: fixed; inset: 0; overflow: hidden">
+        <nav style="position: absolute; top: 0; left: 0; z-index: 1; width: 230px; height: 900px">
+          <div style="padding: 170px 0 0"><button data-expect="contrast:review" type="button" aria-expanded="true" style="display: flex; position: relative; overflow: hidden; border: 0; color: rgb(121, 129, 134); background: none; font: 700 11px sans-serif"><span style="display: block; width: 6px; height: 3px"></span>Utils</button></div>
+        </nav>
+      </div>`,
+    name: "react.daisyui.com sidebar in a fixed box under an overflow-hidden body",
+  },
 ];
 
 describe("contrast on census rows", () => {

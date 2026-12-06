@@ -1254,10 +1254,26 @@ const pinnedCover = (
 
 const CLIPS: ReadonlySet<string> = new Set(["hidden", "clip"]);
 
+const toViewport = (node: Element): boolean => {
+  const html = DOC.documentElement(document);
+
+  if (node !== DOC.body(document) || flatParentOf(node) !== html) {
+    return false;
+  }
+
+  const root = getComputedStyle(html);
+
+  return root.overflowX === "visible" && root.overflowY === "visible";
+};
+
 const outOfReach = (el: Element, text: DOMRect): boolean => {
   let rect = text;
 
   for (let node = flatParentOf(el); node; node = flatParentOf(node)) {
+    if (toViewport(node)) {
+      continue;
+    }
+
     const s = getComputedStyle(node);
     const box = node.getBoundingClientRect();
 
@@ -1387,5 +1403,6 @@ export {
   pinnedRoots,
   prepareCover,
   projectInto,
+  toViewport,
   withCover,
 };

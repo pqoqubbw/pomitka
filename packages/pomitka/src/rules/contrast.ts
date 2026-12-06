@@ -17,6 +17,7 @@ import {
   outOfReach,
   pinnedAt,
   projectInto,
+  toViewport,
 } from "../core/cover";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
@@ -492,6 +493,8 @@ const paintOf = (layer: Layer, below: Flow): Paint => {
 const flowBelow = (layer: Layer, below: Flow): Flow =>
   layer.flow === "block" || layer.flow === "atomic" ? layer.flow : below;
 
+const UNCLIPPED = { overflowX: "visible", overflowY: "visible" };
+
 const readLayer = (
   el: Element,
   ctx: RuleContext,
@@ -507,7 +510,7 @@ const readLayer = (
   const style = given ?? getComputedStyle(el);
   const contents = style.display === "contents";
   const parsed = parseColor(style.backgroundColor);
-  const { overflowX, overflowY } = style;
+  const { overflowX, overflowY } = toViewport(el) ? UNCLIPPED : style;
   const look =
     contents || !mayHavePseudos(el, ctx) ? null : pseudoLook(el, style);
   const painting: Painting = {
