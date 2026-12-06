@@ -2820,7 +2820,7 @@ const othersHold =
       : null;
 
     if (bg === null || bg.outOfGamut || tops === null) {
-      return false;
+      return !fails;
     }
 
     const base = judge.base();

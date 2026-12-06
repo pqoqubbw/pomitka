@@ -1318,9 +1318,14 @@ const reaches = (
   return boxes === null || boxes.some((box) => sweeps(box, text, pin, ctx));
 };
 
-const bare = (pin: Pinned, index: Index, harmless: Harmless | null): boolean =>
+const bare = (
+  pin: Pinned,
+  index: Index,
+  harmless: Harmless | null,
+  rooted: boolean
+): boolean =>
   harmless !== null &&
-  !index.bands.has(pin.el) &&
+  !(rooted && index.bands.has(pin.el)) &&
   harmless(pin.el, getComputedStyle(pin.el));
 
 const pinnedCover = (
@@ -1331,7 +1336,8 @@ const pinnedCover = (
   rect: DOMRect | null,
   seen: Seen,
   ctx: RuleContext,
-  harmless: Harmless | null
+  harmless: Harmless | null,
+  rooted: boolean
 ): boolean =>
   index.pinned.some(
     (pin) =>
@@ -1340,7 +1346,7 @@ const pinnedCover = (
       (pin.below || pin.full) &&
       reaches(pin, rect, index, seen, ctx) &&
       (pin.below || !underneath(index, pin.el, el)) &&
-      !bare(pin, index, harmless)
+      !bare(pin, index, harmless, rooted)
   );
 
 const CLIPS: ReadonlySet<string> = new Set(["hidden", "clip"]);
@@ -1422,7 +1428,8 @@ const overlapped = (
       chain.length === 0 ? rect : null,
       seen,
       ctx,
-      harmless
+      harmless,
+      rooted
     )
   ) {
     return true;
