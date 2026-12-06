@@ -1168,11 +1168,11 @@ const hitsIsland = (
     for (const painter of bands.get(band) ?? []) {
       if (
         painter.el !== query.skip &&
-        !(query.visual && ghostOf(painter, index, query.seen)) &&
         meets(painter.box, region) &&
-        glyphsMeet(painter, region, query) &&
         !below(painter, query) &&
         !query.kin.related(painter.el) &&
+        glyphsMeet(painter, region, query) &&
+        !(query.visual && ghostOf(painter, index, query.seen)) &&
         !(query.harmless?.(painter.el, painter.style) ?? false)
       ) {
         return true;
@@ -1336,8 +1336,9 @@ const pinnedCover = (
     (pin) =>
       pin.el !== root &&
       !kin.related(pin.el) &&
-      (pin.below || (pin.full && !underneath(index, pin.el, el))) &&
+      (pin.below || pin.full) &&
       reaches(pin, rect, index, seen, ctx) &&
+      (pin.below || !underneath(index, pin.el, el)) &&
       !bare(pin, index, harmless)
   );
 

@@ -2785,6 +2785,7 @@ const topsOf = (
 };
 
 type Judge = {
+  whole: boolean;
   base: Rgba;
   fails: boolean;
   fg: Rgba;
@@ -2801,12 +2802,14 @@ const fadeBy = (color: Rgba, alpha: number): Rgba => ({
 const othersHold =
   (judge: Judge, ctx: RuleContext): Harmless =>
   (node, style) => {
-    const { base, fails, fg, floor, need, text } = judge;
+    const { base, fails, fg, floor, need, text, whole } = judge;
 
     if (
       !fails &&
       ((floor !== null && !floor.contains(node)) ||
-        (MEDIA_TAGS.has(node.localName) && !contains(rectOf(node, ctx), text)))
+        (whole &&
+          MEDIA_TAGS.has(node.localName) &&
+          !contains(rectOf(node, ctx), text)))
     ) {
       return true;
     }
@@ -2839,19 +2842,13 @@ const othersHold =
     );
   };
 
-const passUnder = (
+const othersAt = (
   el: Element,
   sample: Sample,
   chain: readonly Element[],
-  need: number,
+  { need, text, whole }: { need: number; text: DOMRect; whole: boolean },
   ctx: RuleContext
-): Finding | null => {
-  const text = shown(el, TEXT_BOX);
-
-  if (text === null || iconFont(sample)) {
-    return null;
-  }
-
+): boolean => {
   const floor =
     chain.find(
       (node) =>
@@ -2865,11 +2862,38 @@ const passUnder = (
       floor,
       need,
       text,
+      whole,
     },
     ctx
   );
 
-  return underOthers(el, text, ctx, harmless, false)
+  return underOthers(el, text, ctx, harmless, false);
+};
+
+const passUnder = (
+  el: Element,
+  sample: Sample,
+  chain: readonly Element[],
+  need: number,
+  ctx: RuleContext
+): Finding | null => {
+  if (
+    iconFont(sample) ||
+    !othersAt(
+      el,
+      sample,
+      chain,
+      { need, text: rectOf(el, ctx), whole: false },
+      ctx
+    )
+  ) {
+    return null;
+  }
+
+  const text = shown(el, TEXT_BOX);
+
+  return text !== null &&
+    othersAt(el, sample, chain, { need, text, whole: true }, ctx)
     ? unknownReview(COVERED_REASON, need, sample)
     : null;
 };
@@ -2993,6 +3017,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
         floor: null,
         need,
         text: textRect,
+        whole: true,
       },
       ctx
     )
