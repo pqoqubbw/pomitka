@@ -1254,27 +1254,50 @@ const pinnedCover = (
 
 const CLIPS: ReadonlySet<string> = new Set(["hidden", "clip"]);
 
-const toViewport = (node: Element): boolean => {
-  const html = DOC.documentElement(document);
+type Free = "" | "absolute" | "fixed";
 
-  if (node !== DOC.body(document) || flatParentOf(node) !== html) {
-    return false;
+const HOLDS = /layout|paint|strict|content/u;
+
+const WILL_HOLD = /transform|perspective|filter/u;
+
+const holds = (free: Free, s: CSSStyleDeclaration): boolean =>
+  (free === "absolute" && s.position !== "static") ||
+  s.transform !== "none" ||
+  s.translate !== "none" ||
+  s.rotate !== "none" ||
+  s.scale !== "none" ||
+  s.perspective !== "none" ||
+  s.filter !== "none" ||
+  (s.backdropFilter ?? "none") !== "none" ||
+  HOLDS.test(s.contain) ||
+  WILL_HOLD.test(s.willChange);
+
+const freed = (free: Free, s: CSSStyleDeclaration): Free =>
+  free !== "" && holds(free, s) ? "" : free;
+
+const freeOf = (free: Free, s: CSSStyleDeclaration): Free => {
+  if (s.position === "fixed") {
+    return "fixed";
   }
 
-  const root = getComputedStyle(html);
-
-  return root.overflowX === "visible" && root.overflowY === "visible";
+  return s.position === "absolute" && free === "" ? "absolute" : free;
 };
 
 const outOfReach = (el: Element, text: DOMRect): boolean => {
   let rect = text;
+  let free = freeOf("", getComputedStyle(el));
 
   for (let node = flatParentOf(el); node; node = flatParentOf(node)) {
-    if (toViewport(node)) {
+    const s = getComputedStyle(node);
+
+    free = freed(free, s);
+
+    if (free !== "") {
+      free = freeOf(free, s);
       continue;
     }
 
-    const s = getComputedStyle(node);
+    free = freeOf(free, s);
     const box = node.getBoundingClientRect();
 
     if (SCROLLING.has(s.overflowX) || SCROLLING.has(s.overflowY)) {
@@ -1393,9 +1416,12 @@ const mightBeHidden = (
   allowed: readonly Element[] = []
 ): boolean => overlapped(el, rect, ctx, allowed, true);
 
+export type { Free };
 export {
   coverHolds,
   coverNow,
+  freed,
+  freeOf,
   mightBeCovered,
   mightBeHidden,
   outOfReach,
@@ -1403,6 +1429,5 @@ export {
   pinnedRoots,
   prepareCover,
   projectInto,
-  toViewport,
   withCover,
 };

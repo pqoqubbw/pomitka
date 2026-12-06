@@ -12,12 +12,14 @@ import {
   unpremultiply,
 } from "../core/color";
 import type { ParsedColor, Rgba } from "../core/color";
+import type { Free } from "../core/cover";
 import {
+  freed,
+  freeOf,
   mightBeCovered,
   outOfReach,
   pinnedAt,
   projectInto,
-  toViewport,
 } from "../core/cover";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
@@ -493,8 +495,6 @@ const paintOf = (layer: Layer, below: Flow): Paint => {
 const flowBelow = (layer: Layer, below: Flow): Flow =>
   layer.flow === "block" || layer.flow === "atomic" ? layer.flow : below;
 
-const UNCLIPPED = { overflowX: "visible", overflowY: "visible" };
-
 const readLayer = (
   el: Element,
   ctx: RuleContext,
@@ -510,7 +510,7 @@ const readLayer = (
   const style = given ?? getComputedStyle(el);
   const contents = style.display === "contents";
   const parsed = parseColor(style.backgroundColor);
-  const { overflowX, overflowY } = toViewport(el) ? UNCLIPPED : style;
+  const { overflowX, overflowY } = style;
   const look =
     contents || !mayHavePseudos(el, ctx) ? null : pseudoLook(el, style);
   const painting: Painting = {
@@ -1273,9 +1273,10 @@ const scrollerOn = (
 const noteScroller = (
   scrollers: Scrollers,
   node: Element,
-  layer: Layer
+  layer: Layer,
+  free: Free
 ): void => {
-  if (layer.scrolls) {
+  if (layer.scrolls && free === "") {
     scrollers.x ??= scrollerOn(node, layer, "x");
     scrollers.y ??= scrollerOn(node, layer, "y");
   }
@@ -1597,6 +1598,17 @@ const record = (
   }
 };
 
+const noteRoot = (
+  back: Back[],
+  at: number,
+  layer: Layer,
+  opaque: boolean
+): void => {
+  if (!opaque && layer.image !== null) {
+    back.push({ at, reason: layer.image });
+  }
+};
+
 const walkWith = (
   chain: Element[],
   text: TextBox,
@@ -1622,16 +1634,18 @@ const walkWith = (
   const bare = new Set<number>();
   const insets: Maybe[] = [];
   const scrollers: Scrollers = { x: null, y: null };
+  let free: Free = "";
 
   for (const [at, node] of chain.entries()) {
     const layer = readLayer(node, ctx);
     const paint = paintOf(layer, below);
 
     below = flowBelow(layer, below);
+    free = freed(free, layer.style);
 
     const grouped = groupReasons(node, layer, reasons, current, scrollers, ctx);
 
-    noteScroller(scrollers, node, layer);
+    noteScroller(scrollers, node, layer, free);
 
     if (grouped === false) {
       return null;
@@ -1639,14 +1653,13 @@ const walkWith = (
 
     reasons = grouped;
 
-    if (layer.clips) {
+    if (layer.clips && free === "") {
       const seen = current();
+      const step = seen && throughClip(node, layer, seen, ctx);
 
-      if (seen === null) {
+      if (step === null) {
         return null;
       }
-
-      const step = throughClip(node, layer, seen, ctx);
 
       if (step.hidden) {
         return {
@@ -1665,7 +1678,9 @@ const walkWith = (
       for (const reason of inlineReason(null, layer, paint, opaque) ?? []) {
         back.push({ at, reason });
       }
-    } else if (!(opaque || node === html || node === propagated)) {
+    } else if (opaque || node === html || node === propagated) {
+      noteRoot(back, at, layer, opaque);
+    } else {
       wide ||= layer.wide;
 
       const next = paintReasons(node, layer, current, chain, ctx);
@@ -1680,9 +1695,9 @@ const walkWith = (
 
       opaque ||= solid.opaque;
       floor = floor === -1 && solid.floor ? at : floor;
-    } else if (!opaque && layer.image !== null) {
-      back.push({ at, reason: layer.image });
     }
+
+    free = freeOf(free, layer.style);
   }
 
   return finish(reasons, back, pseudoFills(chain, current, ctx, floor), {

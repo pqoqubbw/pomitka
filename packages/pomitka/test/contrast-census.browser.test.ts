@@ -111,6 +111,19 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "d-cide.me step labels on a body gradient",
   },
+  {
+    html: `
+      <style>html, body { overflow: hidden auto; } body { min-height: 0; background: rgb(255, 255, 255); }</style>
+      <div style="position: absolute; top: 50px; right: 0; bottom: 0; left: 0; overflow: auto">
+        <div>
+          <div style="position: absolute; inset: 0; overflow: auto; background: rgb(243, 244, 250)">
+            <h3 style="margin: 0; padding: 40px 20px 0; font: 16px sans-serif"><span data-expect="contrast:certain" style="color: rgb(148, 156, 177)">line</span></h3>
+            <h3 style="margin: 0; padding: 20px; font: 16px sans-serif"><span style="color: rgb(46, 50, 56)">bar</span></h3>
+          </div>
+        </div>
+      </div>`,
+    name: "echarts.apache.org absolute panels under a body that scrolls",
+  },
 ];
 
 describe("contrast on census rows", () => {
