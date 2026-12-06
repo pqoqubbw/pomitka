@@ -544,6 +544,21 @@ const inFlow = (
       (offset) => offset === "auto" || leadingNumber(offset) === 0
     ));
 
+const GRID = /^(?:inline-)?grid$/u;
+
+const gridPlaced = (
+  hostStyle: CSSStyleDeclaration,
+  style: CSSStyleDeclaration
+): boolean =>
+  GRID.test(hostStyle.display) &&
+  (style.gridRowStart !== "auto" || style.gridColumnStart !== "auto");
+
+const staysAside = (
+  hostStyle: CSSStyleDeclaration,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean => inFlow(style, pseudo) && !gridPlaced(hostStyle, style);
+
 const SHADOW_LENGTHS = /-?[\d.]+px/gu;
 
 const ring = (rect: DOMRect, width: number, inside: boolean): DOMRect[] => {
@@ -656,7 +671,7 @@ const fillsOf = (
 
   if (
     !paintsBox(style) ||
-    inFlow(style, pseudo) ||
+    staysAside(hostStyle, style, pseudo) ||
     style.opacity === "0" ||
     style.visibility === "hidden"
   ) {

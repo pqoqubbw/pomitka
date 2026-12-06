@@ -276,6 +276,16 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "about.gitlab.com hero image sunk under the opaque section background",
   },
+  {
+    html: `
+      <style>.terminal-window-tabs::before { content: ""; display: block; grid-area: 1 / 1 / auto / span 3; background: rgb(45, 65, 72); }</style>
+      <figure style="margin: 0; background: rgb(7, 27, 34)">
+        <fieldset class="terminal-window-tabs" style="display: grid; grid-template-columns: repeat(3, 130px); margin: 0; padding: 0; border: 0">
+          <label style="grid-area: 1 / 2; padding: 5px 8px"><span data-expect="contrast:review" style="color: rgb(122, 137, 143); font: 11px monospace">netlify dev</span></label>
+        </fieldset>
+      </figure>`,
+    name: "netlify.com/platform terminal tab over a grid-placed ::before band",
+  },
 ];
 
 describe("contrast on census rows", () => {
