@@ -36,7 +36,12 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
-import { fillsUnder, imageMisses, pseudoLook } from "../core/fills";
+import {
+  fillsUnder,
+  imageMisses,
+  inertFilter,
+  pseudoLook,
+} from "../core/fills";
 import type { Fill, Free, Look, Maybe, Painted, Tint } from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
@@ -356,7 +361,7 @@ const groupReason = (
     return REVEAL_REASON;
   }
 
-  if (style.filter !== "none") {
+  if (!inertFilter(style.filter)) {
     return FILTER_REASON;
   }
 

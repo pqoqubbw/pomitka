@@ -5,6 +5,7 @@ import { epochMemo, inEpoch } from "./epoch";
 import {
   blockOf,
   holds,
+  inertFilter,
   shadowBands,
   sizeOfPseudo,
   visibleShadow,
@@ -189,7 +190,7 @@ const paintsBox = (
   MEDIA.has(el.localName) ||
   !CLEAR.has(s.backgroundColor) ||
   s.backgroundImage !== "none" ||
-  s.filter !== "none" ||
+  !inertFilter(s.filter) ||
   bordered(s) ||
   placedPseudo(el, ctx);
 

@@ -325,6 +325,11 @@ const visibleShadow = (shadow: string): boolean =>
 
 const SHADOW_SPLIT = /,(?![^(]*\))/u;
 
+const NO_BLUR = /^blur\(0px\)$/u;
+
+const inertFilter = (filter: string): boolean =>
+  filter === "none" || NO_BLUR.test(filter);
+
 const plainEffects = (style: CSSStyleDeclaration): boolean =>
   style.filter === "none" &&
   (style.maskImage === "" || style.maskImage === "none");
@@ -1045,6 +1050,7 @@ export {
   fillsUnder,
   holds,
   imageMisses,
+  inertFilter,
   pseudoLook,
   shadowBands,
   sizeOfPseudo,

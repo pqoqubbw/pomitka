@@ -245,6 +245,13 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "airbyte.com/learn count over a fixed dot grid that fills the screen",
   },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255)">
+        <h1 style="margin: 0; color: rgb(170, 170, 170); font: 48px sans-serif"><span data-expect="contrast:certain" style="display: inline-block; filter: blur(0px)">S</span><span data-expect="contrast:certain" style="display: inline-block; filter: blur(0px)">u</span></h1>
+      </div>`,
+    name: "razorpay.com letters left at blur(0px) after a reveal",
+  },
 ];
 
 describe("contrast on census rows", () => {
