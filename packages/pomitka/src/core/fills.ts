@@ -622,7 +622,11 @@ const placeOf = (
   style: CSSStyleDeclaration,
   shift: Shift
 ): DOMRect | null => {
-  const free = style.position === "fixed" ? "fixed" : "absolute";
+  if (style.position !== "absolute" && style.position !== "fixed") {
+    return null;
+  }
+
+  const free = style.position;
   const holder = holderOf(host, free);
   const placed = rectOfPseudo(boxOfBlock(holder, free), style);
 

@@ -414,8 +414,9 @@ const addPaint = (
   }
 
   const inline = s.display === "inline" && s.position === "static";
-  const pseudo = whole && placedPseudo(el, ctx);
-  const pieces = piecesOf({ el, inline, pseudo });
+  const reach = whole && mayHavePseudos(el, ctx) ? pseudoReach(el) : [];
+  const pseudo = reach.length > 0;
+  const pieces = [...piecesOf({ el, inline, pseudo: false }), ...reach];
   const boxes = whole
     ? pieces
     : pieces.flatMap((piece) => shadowBands(s.boxShadow, piece));

@@ -2786,7 +2786,7 @@ const topsOf = (
 
 type Judge = {
   whole: boolean;
-  base: Rgba;
+  base: () => Rgba;
   fails: boolean;
   fg: Rgba;
   floor: Element | null;
@@ -2802,7 +2802,7 @@ const fadeBy = (color: Rgba, alpha: number): Rgba => ({
 const othersHold =
   (judge: Judge, ctx: RuleContext): Harmless =>
   (node, style) => {
-    const { base, fails, fg, floor, need, text, whole } = judge;
+    const { fails, fg, floor, need, text, whole } = judge;
 
     if (
       !fails &&
@@ -2823,6 +2823,7 @@ const othersHold =
       return false;
     }
 
+    const base = judge.base();
     const alpha = Number(style.opacity);
     const beneath = onto(fadeBy(bg.rgba, alpha), base);
     const steps = style.filter === "none" ? [1] : BLUR_STEPS;
@@ -2846,7 +2847,12 @@ const othersAt = (
   el: Element,
   sample: Sample,
   chain: readonly Element[],
-  { need, text, whole }: { need: number; text: DOMRect; whole: boolean },
+  {
+    base,
+    need,
+    text,
+    whole,
+  }: { base: () => Rgba; need: number; text: DOMRect; whole: boolean },
   ctx: RuleContext
 ): boolean => {
   const floor =
@@ -2856,7 +2862,7 @@ const othersAt = (
     ) ?? null;
   const harmless = othersHold(
     {
-      base: { ...BACK_MIX },
+      base,
       fails: false,
       fg: sample.fg.rgba,
       floor,
@@ -2875,7 +2881,8 @@ const passUnder = (
   sample: Sample,
   chain: readonly Element[],
   need: number,
-  ctx: RuleContext
+  ctx: RuleContext,
+  base: () => Rgba
 ): Finding | null => {
   if (
     iconFont(sample) ||
@@ -2883,7 +2890,7 @@ const passUnder = (
       el,
       sample,
       chain,
-      { need, text: rectOf(el, ctx), whole: false },
+      { base, need, text: rectOf(el, ctx), whole: false },
       ctx
     )
   ) {
@@ -2893,7 +2900,7 @@ const passUnder = (
   const text = shown(el, TEXT_BOX);
 
   return text !== null &&
-    othersAt(el, sample, chain, { need, text, whole: true }, ctx)
+    othersAt(el, sample, chain, { base, need, text, whole: true }, ctx)
     ? unknownReview(COVERED_REASON, need, sample)
     : null;
 };
@@ -2926,9 +2933,16 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     : threshold.normal;
 
   if (!sealed && passesEverywhere(el, chain, sample, ctx)) {
-    composeMixes(chain, sample.fg.rgba, canvasColor(ctx), ctx);
+    let base: Rgba | null = null;
 
-    return passUnder(el, sample, chain, need, ctx);
+    return passUnder(el, sample, chain, need, ctx, () => {
+      if (base === null) {
+        composeMixes(chain, sample.fg.rgba, canvasColor(ctx), ctx);
+        base = { ...BACK_MIX };
+      }
+
+      return base;
+    });
   }
 
   const walked = walkWith(chain, text, ctx);
@@ -2965,12 +2979,13 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   );
 
   const { mapped, ratio } = ratiosOf(judged, fills, shade);
+  const back = { ...BACK_MIX };
 
   const outcome = outcomeOf(spread, ratio, need, sample);
 
   if (outcome !== "fail") {
     return outcome === "pass"
-      ? passUnder(el, sample, chain, need, ctx)
+      ? passUnder(el, sample, chain, need, ctx, () => back)
       : unknownReview(PSEUDO_REASON, need, sample);
   }
 
@@ -3011,7 +3026,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     ctx,
     othersHold(
       {
-        base: { ...BACK_MIX },
+        base: () => back,
         fails: true,
         fg: sample.fg.rgba,
         floor: null,
