@@ -960,6 +960,46 @@ const prepareCover = function* prepareCover(
   };
 };
 
+const VEILS = new WeakMap<RuleContext, readonly Element[]>();
+
+const veilsOf = (index: Index): Element[] =>
+  index.pinned.flatMap((pin) => (pin.full ? [pin.el] : []));
+
+const stillVeils = (el: Element, ctx: RuleContext): boolean => {
+  const r = el.getBoundingClientRect();
+
+  return (
+    el.isConnected &&
+    el.checkVisibility(SHOWN) &&
+    r.width >= ctx.win.innerWidth - SLACK &&
+    r.height >= ctx.win.innerHeight - SLACK
+  );
+};
+
+const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
+  const { index } = boxOfPass(ctx);
+  const before = VEILS.get(ctx) ?? [];
+
+  if (index === null) {
+    const gone = before.some((el) => !stillVeils(el, ctx));
+
+    if (gone) {
+      VEILS.set(ctx, []);
+    }
+
+    return gone;
+  }
+
+  const now = veilsOf(index);
+
+  VEILS.set(ctx, now);
+
+  return (
+    !settled &&
+    (now.length !== before.length || now.some((el, at) => el !== before[at]))
+  );
+};
+
 const kinOf = (owners: readonly Element[]): Kin => {
   const above = new Map<Element, boolean>();
   const own = new Set(owners);
@@ -1540,5 +1580,6 @@ export {
   prepareCover,
   projectInto,
   underOthers,
+  veilsMoved,
   withCover,
 };

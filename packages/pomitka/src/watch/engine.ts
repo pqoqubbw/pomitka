@@ -1,4 +1,5 @@
 import { accessibleName } from "../core/accname";
+import { veilsMoved } from "../core/cover";
 import { cssVersion, cssWatcher } from "../core/css-index";
 import { DOC } from "../core/doc";
 import { isRendered, styleOf, tagOf, textOf } from "../core/dom";
@@ -2930,6 +2931,11 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (await finish(work, wide)) {
       await improve(work);
+    }
+
+    if (veilsMoved(ctx, wasFull)) {
+      world.bump();
+      full = true;
     }
 
     cssAfter(wide, cssAt);

@@ -170,6 +170,37 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it("reviews text under a see-through dialog layer and judges it again once the layer goes", async () => {
+    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#555">Query and edit your data</p><div id="transcend"></div>`;
+
+    const root = document.querySelector("#transcend")?.attachShadow({
+      mode: "open",
+    });
+
+    if (!root) {
+      throw new Error("no shadow root");
+    }
+
+    root.innerHTML = `<style>.overlay{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;display:flex;align-items:flex-end;background:rgba(28,28,30,.5);pointer-events:none;overflow:hidden}.overlay:not([open]){display:none}.banner{pointer-events:auto;width:100%;padding:20px;background:#fff;color:#111}</style><dialog class="overlay" aria-modal="true" open style="z-index:2147483647"><div class="banner">Cookie Preferences</div></dialog>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const open = snapshot(engine);
+
+    root.querySelector("dialog")?.close();
+    await settle(engine);
+
+    expect([open, snapshot(engine)]).toStrictEqual([
+      [
+        "dimmed:contrast:review:measured on its own background, but another element might cover it",
+      ],
+      [],
+    ]);
+  });
+
   it("keeps the same issues while the page scrolls down and back", async () => {
     document.body.innerHTML = PAGE;
     scrollTo(0, 0);

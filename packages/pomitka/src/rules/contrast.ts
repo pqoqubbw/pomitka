@@ -47,7 +47,7 @@ import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
 import { maskIsInert } from "../core/mask";
 import { leadingNumber } from "../core/number";
-import { paintsBetween } from "../core/order";
+import { paintsAbove, paintsBetween } from "../core/order";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
@@ -2816,6 +2816,17 @@ const touches = (
   return intersects(rect, text) && !imageMisses(style, rect, text);
 };
 
+const veils = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  el: Element
+): boolean => {
+  const alpha =
+    (parseColor(style.backgroundColor)?.rgba.a ?? 1) * Number(style.opacity);
+
+  return alpha > 0 && alpha < 1 && paintsAbove(node, el);
+};
+
 const othersHold =
   (judge: Judge, ctx: RuleContext): Harmless =>
   (node, style) => {
@@ -2829,7 +2840,7 @@ const othersHold =
           !contains(rectOf(node, ctx), text)) ||
         !paintsBetween(node, el, floor))
     ) {
-      return true;
+      return !veils(node, style, el);
     }
 
     const bg = parseColor(style.backgroundColor);
