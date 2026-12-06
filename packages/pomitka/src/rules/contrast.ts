@@ -16,17 +16,18 @@ import type { Harmless } from "../core/cover";
 import {
   freed,
   freeOf,
+  isVeil,
   mightBeCovered,
   outOfReach,
   pinnedAt,
   projectInto,
   underOthers,
+  veiled,
 } from "../core/cover";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import {
-  isAriaHidden,
   isDisabled,
   isInvisible,
   styleOf,
@@ -34,7 +35,13 @@ import {
   probeControl,
   clipsAll,
 } from "../core/dom";
-import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import {
+  attrOf,
+  closestOf,
+  flatClosestOf,
+  matchesOf,
+  parentOf,
+} from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import {
   fillsUnder,
@@ -56,6 +63,7 @@ import {
   OVERLAP_REASON,
   ROUNDING_REASON,
   SCHEME_REASON,
+  VEIL_REASON,
   WIDE_REASON,
 } from "../core/reasons";
 import { note } from "../core/sheet";
@@ -147,6 +155,8 @@ const SKIP_TEXT = new Set([
   "select",
   "svg",
 ]);
+
+const SILENT = '[aria-hidden="true" i], [inert]';
 
 const SCROLLING = new Set(["auto", "scroll"]);
 
@@ -2938,8 +2948,14 @@ const passUnder = (
     : null;
 };
 
-const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
+const unveiled = (el: Element, ctx: RuleContext): Sample | null => {
   const sample = sampleOf(el);
+
+  return sample === null || veiled(el, ctx) ? null : sample;
+};
+
+const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
+  const sample = unveiled(el, ctx);
 
   if (!sample) {
     return null;
@@ -3074,8 +3090,17 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
-  if (isAriaHidden(el)) {
+  if (flatClosestOf(el, SILENT) !== null) {
     return null;
+  }
+
+  if (isVeil(el, ctx)) {
+    return {
+      data: { need: THRESHOLDS[ctx.target].normal, ratio: "?" },
+      reason: VEIL_REASON,
+      rule: RULE_ID,
+      tier: "review",
+    };
   }
 
   try {
@@ -3179,6 +3204,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [SEALED_REASON]: "Its background is in a closed root",
   [SHADOW_REASON]: "The text has a shadow",
   [STROKE_REASON]: "The text has a stroke",
+  [VEIL_REASON]: "Dims the page while it is open",
 };
 
 const REVIEW_LINES: Record<string, string> = {
@@ -3266,6 +3292,10 @@ const BACKDROP_REASONS: ReadonlySet<string> = new Set([
 const unknownNote = (reason: string): string => {
   if (reason === SCHEME_REASON) {
     return "check it in light and dark mode";
+  }
+
+  if (reason === VEIL_REASON) {
+    return "close it to check the text behind";
   }
 
   return BACKDROP_REASONS.has(reason)

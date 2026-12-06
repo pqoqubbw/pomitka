@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { start } from "../src";
+import { VEIL_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import { labelFor } from "../src/rules/label-for";
 import type { Engine } from "../src/watch/engine";
@@ -170,18 +171,8 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
-  it("reviews text under a see-through dialog layer and judges it again once the layer goes", async () => {
-    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#555">Query and edit your data</p><div id="transcend"></div>`;
-
-    const root = document.querySelector("#transcend")?.attachShadow({
-      mode: "open",
-    });
-
-    if (!root) {
-      throw new Error("no shadow root");
-    }
-
-    root.innerHTML = `<style>.overlay{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;display:flex;align-items:flex-end;background:rgba(28,28,30,.5);pointer-events:none;overflow:hidden}.overlay:not([open]){display:none}.banner{pointer-events:auto;width:100%;padding:20px;background:#fff;color:#111}</style><dialog class="overlay" aria-modal="true" open style="z-index:2147483647"><div class="banner">Cookie Preferences</div></dialog>`;
+  it("skips text under a OneTrust dimmer and judges it once the dimmer goes", async () => {
+    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Pricing for every team</p><div id="onetrust-consent-sdk"><div id="filter" class="onetrust-pc-dark-filter ot-fade-in" style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:2147483645"></div><div id="onetrust-banner-sdk" style="position:fixed;top:90px;left:14px;width:650px;padding:20px;background:rgb(36,34,62);z-index:2147483645"><h2 id="title" style="margin:0;font:16px/24px sans-serif;color:#fff">Your privacy is important to us</h2></div></div>`;
 
     const engine = await audit("aa", [contrast]);
 
@@ -190,15 +181,79 @@ describe("contrast decided without the viewport", () => {
 
     const open = snapshot(engine);
 
-    root.querySelector("dialog")?.close();
+    document.querySelector("#filter")?.remove();
     await settle(engine);
 
     expect([open, snapshot(engine)]).toStrictEqual([
-      [
-        "dimmed:contrast:review:measured on its own background, but another element might cover it",
-      ],
-      [],
+      [`filter:contrast:review:${VEIL_REASON}`],
+      ["dimmed:contrast:certain:"],
     ]);
+  });
+
+  it("skips text under a TrustArc overlay that dims with opacity", async () => {
+    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Terms of service</p><div id="overlay" class="truste_overlay" style="position:fixed;inset:0;background:#000;opacity:.4;z-index:1002000"></div><div class="truste_cm_outerdiv" style="position:fixed;inset:0;z-index:2002000"><div class="truste_box_overlay" style="position:absolute;top:0;left:390px;width:660px;height:400px;background:#fff"><p id="choice" style="${TEXT}color:#222">Your choices regarding cookies</p></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      `overlay:contrast:review:${VEIL_REASON}`,
+    ]);
+  });
+
+  it("skips text under the airtable cookie dialog and keeps judging the dialog text", async () => {
+    document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Query and edit your data</p><style>.overlay{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;display:flex;align-items:flex-end;background:rgba(28,28,30,.5);pointer-events:none;overflow:hidden}.overlay:not([open]){display:none}.banner{pointer-events:auto;width:100%;padding:20px;background:#fff}</style><dialog id="veil" class="overlay" aria-modal="true" open style="z-index:2147483647"><div class="banner"><p id="faint" style="${TEXT}color:#aaa">Cookie Preferences</p></div></dialog>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const open = snapshot(engine);
+
+    document.querySelector("dialog")?.close();
+    await settle(engine);
+
+    expect([open, snapshot(engine)]).toStrictEqual([
+      ["faint:contrast:certain:", `veil:contrast:review:${VEIL_REASON}`],
+      ["dimmed:contrast:certain:"],
+    ]);
+  });
+
+  it("keeps a row for text over an opaque fixed backdrop below it", async () => {
+    document.body.innerHTML = `<div style="position:fixed;inset:0;z-index:-1;background:#fff"></div><p id="faint" style="${TEXT}color:#999">Latest topics</p>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine).map((row) => row.split(":")[0])).toStrictEqual([
+      "faint",
+    ]);
+  });
+
+  it("skips inert text, also inside a shadow root", async () => {
+    document.body.innerHTML = `<div inert><p id="faint" style="${TEXT}color:#999">Inert text</p><div id="host"></div></div><p id="live" style="${TEXT}color:#999">Live text</p>`;
+
+    const root = document.querySelector("#host")?.attachShadow({
+      mode: "open",
+    });
+
+    if (!root) {
+      throw new Error("no shadow root");
+    }
+
+    root.innerHTML = `<p id="deep" style="${TEXT}color:#999">Inert in a shadow root</p>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual(["live:contrast:certain:"]);
   });
 
   it("keeps the same issues while the page scrolls down and back", async () => {

@@ -1,4 +1,5 @@
 import type { Mark, RuleContext } from "../types";
+import { parseColor } from "./color";
 import { DOC } from "./doc";
 import { flatParentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
@@ -12,6 +13,7 @@ import {
 } from "./fills";
 import type { Free } from "./fills";
 import { leadingNumber } from "./number";
+import { paintsAbove } from "./order";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
 
 type Box = { left: number; top: number; right: number; bottom: number };
@@ -39,6 +41,7 @@ type Pinned = {
   below: boolean;
   full: boolean;
   fixed: boolean;
+  veil: boolean;
 };
 
 type Paint = {
@@ -322,6 +325,13 @@ const showsPaint = (
   return false;
 };
 
+const dims = (el: Element, s: CSSStyleDeclaration): boolean => {
+  const alpha =
+    (parseColor(s.backgroundColor)?.rgba.a ?? 0) * Number(s.opacity);
+
+  return alpha > 0 && alpha < 1 && el.checkVisibility(SHOWN);
+};
+
 const islandOrigin = (island: Island): { x: number; y: number } => {
   if (island === null) {
     return { x: scrollX, y: scrollY };
@@ -542,13 +552,15 @@ const visit = (
 
   if (pinnedHere) {
     const r = el.getBoundingClientRect();
+    const big =
+      r.width >= ctx.win.innerWidth - SLACK &&
+      r.height >= ctx.win.innerHeight - SLACK;
+    const full = big && showsPaint(el, s, ctx);
+    const fixed = s.position === "fixed";
 
     index.islands.add(el);
 
-    if (
-      r.width >= ctx.win.innerWidth - SLACK &&
-      r.height >= ctx.win.innerHeight - SLACK
-    ) {
+    if (big) {
       index.fragile = true;
     }
 
@@ -556,11 +568,9 @@ const visit = (
       below: s.zIndex.startsWith("-"),
       box: boxOf(r),
       el,
-      fixed: s.position === "fixed",
-      full:
-        r.width >= ctx.win.innerWidth - SLACK &&
-        r.height >= ctx.win.innerHeight - SLACK &&
-        showsPaint(el, s, ctx),
+      fixed,
+      full,
+      veil: full && fixed && dims(el, s),
     });
   } else if (s.display !== "contents") {
     addPaint(el, s, walk, index, order, ctx);
@@ -1460,6 +1470,17 @@ const pinnedAt = (el: Element, ctx: RuleContext): boolean =>
 const pinnedRoots = (ctx: RuleContext): Element[] =>
   indexOf(ctx).pinned.map((pin) => pin.el);
 
+const veilsOver = (ctx: RuleContext): readonly Element[] =>
+  ctx.pass("cover:veils", () =>
+    indexOf(ctx).pinned.flatMap((pin) => (pin.veil ? [pin.el] : []))
+  );
+
+const isVeil = (el: Element, ctx: RuleContext): boolean =>
+  veilsOver(ctx).includes(el);
+
+const veiled = (el: Element, ctx: RuleContext): boolean =>
+  veilsOver(ctx).some((veil) => paintsAbove(veil, el));
+
 const overlapped = (
   el: Element,
   rect: DOMRect,
@@ -1572,6 +1593,7 @@ export {
   coverNow,
   freed,
   freeOf,
+  isVeil,
   mightBeCovered,
   mightBeHidden,
   outOfReach,
@@ -1580,6 +1602,7 @@ export {
   prepareCover,
   projectInto,
   underOthers,
+  veiled,
   veilsMoved,
   withCover,
 };

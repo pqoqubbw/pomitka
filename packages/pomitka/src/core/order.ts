@@ -170,7 +170,10 @@ const paintsBetween = (
 const paintsAbove = (painter: Element, text: Element): boolean => {
   const top = commonOf(painter, text);
 
-  return !lower(rankOf(painter, top, false), rankOf(text, top, true));
+  return (
+    top !== painter &&
+    !lower(rankOf(painter, top, false), rankOf(text, top, true))
+  );
 };
 
 export { paintsAbove, paintsBetween };
