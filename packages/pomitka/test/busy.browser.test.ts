@@ -106,4 +106,29 @@ describe("a page that never settles", () => {
       window.clearInterval(ticker);
     }
   });
+
+  it("mariadb.org settles while a script scrolls its sponsor strip every 40 ms", async () => {
+    document.body.innerHTML = `<main><div id="track" style="display: flex; overflow-x: auto; width: 300px; background: #fff">${Array.from({ length: 40 }, (_, index) => `<span style="flex: none; width: 80px; color: #ccc">Sponsor ${index}</span>`).join("")}</div></main>`;
+
+    const track = document.querySelector("#track");
+    const strip = window.setInterval(() => {
+      if (track) {
+        track.scrollLeft = (track.scrollLeft + 1) % 2000;
+      }
+    }, 40);
+
+    try {
+      const instance = createPomitka({ rules: [contrast] });
+
+      live.push(instance);
+
+      await expect(instance.settled(SETTLE_WITHIN_MS)).resolves.toBeTruthy();
+
+      expect(
+        instance.issues().some((issue) => issue.rule === "contrast")
+      ).toBeTruthy();
+    } finally {
+      window.clearInterval(strip);
+    }
+  });
 });

@@ -152,6 +152,7 @@ type Kept = { ref: WeakRef<Change>; items: number };
 const QUIET_MS = 150;
 const MAX_WAIT_MS = 1000;
 const MINOR_WAIT_MS = 300;
+const INPUT_MS = 2000;
 const ANIMATION_POLL_MS = 50;
 const RESIZE_MS = 200;
 const PAGE_RETRIES = 2;
@@ -715,6 +716,7 @@ const createEngine = (options: EngineOptions): Engine => {
   let lastHeavy = 0;
   let minorSignal = false;
   let lastScroll = 0;
+  let lastInput = Number.NEGATIVE_INFINITY;
   let firstSignal = 0;
   let timer = 0;
   let resizeTimer = 0;
@@ -3473,15 +3475,21 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const onInput = (): void => {
+    lastInput = performance.now();
+  };
+
   const onScroll = (event: Event): void => {
+    const now = performance.now();
+
     if (
       event.target instanceof Element &&
-      event.target.localName === "marquee"
+      (event.target.localName === "marquee" || now - lastInput > INPUT_MS)
     ) {
       return;
     }
 
-    lastScroll = performance.now();
+    lastScroll = now;
   };
 
   const onHover = (event: Event): void => {
@@ -3558,6 +3566,10 @@ const createEngine = (options: EngineOptions): Engine => {
       ["pointerover", onHover, { capture: true }],
       ["pointerout", onHover, { capture: true }],
       ["scroll", onScroll, { capture: true, passive: true }],
+      ["wheel", onInput, { capture: true, passive: true }],
+      ["touchmove", onInput, { capture: true, passive: true }],
+      ["keydown", onInput, { capture: true }],
+      ["pointerdown", onInput, { capture: true }],
       ["transitionend", onAnimationEnd, { capture: true }],
       ["animationend", onAnimationEnd, { capture: true }],
       ["load", onLoad, { capture: true }],
