@@ -668,7 +668,7 @@ const CASES: readonly Case[] = [
     title: "Text contrast 2.15:1, needs 4.5:1",
   },
   {
-    html: '<div style="background:url(/missing.png) #fff"><p id="a" style="color:#fff;font-size:14px">Hero title</p></div>',
+    html: '<div style="background:url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7) #fff"><p id="a" style="color:#fff;font-size:14px">Hero title</p></div>',
     line: "Text sits on an image or gradient",
     rule: contrast,
     sheet: ["− [#ffffff] #ffffff", "// check the weakest spot by eye"],
