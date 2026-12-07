@@ -39,6 +39,19 @@ const tinted = (fill: string): string => {
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
+      <div style="padding: 18px; background: rgb(170, 170, 170); font-size: 32px">
+        <i data-expect="contrast:review" style="font-style: normal; color: rgb(102, 102, 102); text-shadow: 0 0 0.03em rgb(68, 68, 68), 0 0 0.03em rgb(68, 68, 68), 0 0 0.03em rgb(68, 68, 68)">Outlined</i>
+      </div>
+      <div style="padding: 18px; background: rgb(102, 102, 102); font-size: 32px">
+        <i data-expect="contrast:review" style="font-style: normal; color: rgb(170, 170, 170); text-shadow: 0 0 0.03em rgb(255, 255, 255), 0 0 0.03em rgb(255, 255, 255), 0 0 0.03em rgb(255, 255, 255)">Outlined</i>
+      </div>
+      <div style="padding: 18px; background: rgb(170, 170, 170); font-size: 12px">
+        <i data-expect="contrast:certain" style="font-style: normal; color: rgb(102, 102, 102); text-shadow: 0 0 0.25em rgb(0, 0, 0), 0 0 0.25em rgb(0, 0, 0), 0 0 0.25em rgb(0, 0, 0)">Blurred</i>
+      </div>`,
+    name: "a thin text shadow that outlines low contrast text against the background",
+  },
+  {
+    html: `
       <div style="background: rgb(255, 255, 255); padding: 20px">
         <button>Save</button>
         <button type="submit">x</button>

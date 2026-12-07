@@ -2385,6 +2385,8 @@ const isHalo = (shadow: Shadow): boolean =>
 
 const GLOW_BLUR = 2;
 
+const OUTLINE_BLUR = 0.15;
+
 const glowClears = (
   fg: Rgba,
   back: Rgba,
@@ -2640,14 +2642,24 @@ const shadowFails = (
     return null;
   }
 
+  const shadow = one.first.color;
+  const thin = one.shadows.every(
+    (item) => item.blur <= sample.size * OUTLINE_BLUR
+  );
+  let outlined = false;
   const ratios = variantsOf(walked).flatMap((variant) => {
     composeMixes(CHAIN, sample.fg.rgba, canvas, ctx, variant);
 
-    return blendRatios(sample.fg.rgba, { ...BACK_MIX }, one.first.color, 0);
+    const back = { ...BACK_MIX };
+
+    outlined ||=
+      thin && contrastRatio(mixRgba(back, shadow, shadow.a), back) >= need;
+
+    return blendRatios(sample.fg.rgba, back, shadow, 0);
   });
   const best = Math.max(...ratios);
 
-  return best < need ? best : null;
+  return best < need && !outlined ? best : null;
 };
 
 const DISABLED_CLASS = /(?:^|[-_])(?:disabled|inactive)$/iu;
