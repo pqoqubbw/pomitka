@@ -1944,7 +1944,9 @@ const verdict = (
   const threshold = THRESHOLDS[ctx.target];
   const large = isLarge(sample.size, sample.weight);
   const need = large ? threshold.large : threshold.normal;
-  const failsAa = ratio < (large ? THRESHOLDS.aa.large : THRESHOLDS.aa.normal);
+  const failsAa =
+    ctx.target === "aa" ||
+    ratio < (large ? THRESHOLDS.aa.large : THRESHOLDS.aa.normal);
   const base = {
     data,
     level: failsAa ? "aa" : "aaa",
@@ -2063,7 +2065,8 @@ const outcomeOf = (
   spread: Spread,
   ratio: number,
   need: number,
-  sample: Sample
+  sample: Sample,
+  exact: boolean
 ): "pass" | "review" | "fail" => {
   if (spread === "passes" || Number.isNaN(ratio) || iconFont(sample)) {
     return "pass";
@@ -2073,7 +2076,7 @@ const outcomeOf = (
     return "review";
   }
 
-  return ratio >= need ? "pass" : "fail";
+  return ratio >= (exact ? need : need + MARGIN) ? "pass" : "fail";
 };
 
 const reasonOf = (
@@ -3196,7 +3199,8 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   const { mapped, ratio } = ratiosOf(judged, fills, shade);
   const back = { ...BACK_MIX };
 
-  const outcome = outcomeOf(spread, ratio, need, sample);
+  const exact = isExact(chain, judged, bound, mapped);
+  const outcome = outcomeOf(spread, ratio, need, sample, exact);
 
   if (outcome !== "fail") {
     return outcome === "pass"
@@ -3228,7 +3232,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   return verdict(
     {
       el,
-      exact: isExact(chain, judged, bound, mapped),
+      exact,
       fg: sample.fg,
       mapped,
       size: sample.size,

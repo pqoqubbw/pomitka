@@ -468,6 +468,14 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="background: rgb(255, 255, 255); padding: 16px">
+        <button style="display: flex; gap: 8px; border: 0; padding: 8px 12px; background: oklab(0.156 -0.004 -0.003 / 0.03); font: 14px sans-serif"><span data-expect="contrast:review" style="color: rgb(111, 115, 116)">Search docs...</span><kbd data-expect="contrast:review" style="color: rgb(111, 115, 116); font: 12px sans-serif">K</kbd></button>
+        <button style="border: 0; padding: 8px 12px; background: oklab(0.156 -0.004 -0.003 / 0.03); color: rgb(104, 108, 109); font: 14px sans-serif">Ask AI</button>
+      </div>`,
+    name: "docs.hightouch.com search text a hair over the threshold on a 3% fill the screen rounds",
+  },
+  {
+    html: `
       <div style="background: rgb(252, 252, 252)">
         <header style="position: sticky; top: 0; z-index: 50; height: 64px">
           <div style="position: absolute; inset: 0 0 auto">
