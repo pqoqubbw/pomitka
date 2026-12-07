@@ -476,6 +476,16 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="position: relative; overflow: hidden; width: 916px; height: 150px; border-radius: 32px; background-image: linear-gradient(rgb(253, 253, 253) 0%, rgb(253, 253, 253) 50%, oklab(0.610463 0.0499122 0.115787 / 0.04) 100%)">
+        <div style="position: absolute; inset: 1px 32px 76px; background-color: oklab(0.610463 0.0499122 0.115787 / 0.1); filter: blur(64px)"></div>
+        <div style="position: relative; z-index: 10; display: flex; gap: 12px; padding: 13px 17px">
+          <div style="width: 212px; text-align: center"><li data-expect="contrast:review" style="position: relative; display: block; color: oklch(0.5553 0 0); font: 600 12px/22px sans-serif">API</li></div>
+        </div>
+      </div>`,
+    name: "vike.dev feature grid heading over a blurred orange glow",
+  },
+  {
+    html: `
       <div style="background: rgb(252, 252, 252)">
         <header style="position: sticky; top: 0; z-index: 50; height: 64px">
           <div style="position: absolute; inset: 0 0 auto">
