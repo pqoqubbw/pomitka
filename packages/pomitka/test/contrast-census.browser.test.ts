@@ -20,6 +20,9 @@ const TEXTURE =
 const NOISE =
   "url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAGElEQVR42mNgYGD4//9/Q0ODg4MDA3EcAByIFPWz814pAAAAAElFTkSuQmCC')";
 
+const ARROW =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
 const tinted = (fill: string): string => {
   const canvas = document.createElement("canvas");
 
@@ -501,6 +504,22 @@ const CASES: readonly { name: string; html: string }[] = [
         <main style="height: 400px"><span style="position: fixed; inset: 0; pointer-events: none; background-image: ${NOISE}"></span></main>
       </div>`,
     name: "docs.coval.ai header nav over a translucent header fill and a fixed full-screen image layer",
+  },
+  {
+    html: `
+      <ul style="margin: 0; padding: 0; list-style: none; background: rgb(255, 255, 255); width: 660px">
+        <li><a style="position: relative; display: block; padding: 9px 70px 6px 18px; background: url('${ARROW}') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif">Headline <span data-expect="contrast:certain" style="color: rgb(120, 120, 113); font-size: 12px">01:11</span></a></li>
+        <li><a style="position: relative; display: block; padding: 9px 70px 6px 18px; background: url('${ARROW}') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif">Headline <span style="color: rgb(90, 90, 90); font-size: 12px">01:12</span></a></li>
+      </ul>`,
+    name: "asahi.com/news time in a link whose small arrow tile sits left of the text",
+  },
+  {
+    html: `
+      <ul style="margin: 0; padding: 0; list-style: none; background: rgb(255, 255, 255); width: 660px">
+        <li><a style="position: relative; display: block; padding: 9px 70px 6px 0; background: url('${ARROW}') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif"><span data-expect="contrast:review" style="color: rgb(120, 120, 113); font-size: 12px">01:11</span></a></li>
+        <li><a style="position: relative; display: block; padding: 9px 70px 6px 18px; background: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27%3E%3Crect width=%2710%27 height=%2710%27/%3E%3C/svg%3E') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif"><span data-expect="contrast:review" style="color: rgb(120, 120, 113); font-size: 12px">01:12</span></a></li>
+      </ul>`,
+    name: "asahi.com/news time under the arrow tile, or beside an svg tile with no size of its own",
   },
   {
     html: `

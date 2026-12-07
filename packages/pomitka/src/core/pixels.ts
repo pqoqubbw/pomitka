@@ -52,6 +52,10 @@ const NATIVE_BYTES: ReadBytes | null = isReader(READER) ? READER : null;
 
 const TONES = new Map<string, Rgba[] | null>();
 
+const SIZES = new Map<string, readonly [number, number]>();
+
+const DEFAULT_SIZE = [300, 150] as const;
+
 const LOADS = new Map<string, Load>();
 
 const MISSED = new Set<string>();
@@ -287,25 +291,39 @@ const rescanReaders = (): void => {
   }
 };
 
-const settle = (url: string, tone: Rgba[] | null): void => {
+const settle = (url: string, tone: Rgba[] | null, sized: boolean): void => {
   LOADS.delete(url);
   TONES.set(url, tone);
 
-  if (MISSED.delete(url) && tone !== null) {
+  if (MISSED.delete(url) && (tone !== null || sized)) {
     rescanReaders();
   }
 };
 
-const loadTone = async (url: string): Promise<void> => {
-  let tone: Rgba[] | null = null;
+const loadSize = async (url: string): Promise<boolean> => {
+  const img = DOC.createTag(document, "img");
 
-  try {
-    tone = await measure(url);
-  } catch {
-    tone = null;
+  img.src = url;
+  await img.decode();
+
+  const { naturalHeight: h, naturalWidth: w } = img;
+
+  if (w <= 0 || h <= 0 || w === DEFAULT_SIZE[0] || h === DEFAULT_SIZE[1]) {
+    return false;
   }
 
-  settle(url, tone);
+  SIZES.set(url, [w, h]);
+
+  return true;
+};
+
+const loadTone = async (url: string): Promise<void> => {
+  const [tone, sized] = await NATIVE_PROMISE.all([
+    measure(url).catch(() => null),
+    loadSize(url).catch(() => false),
+  ]);
+
+  settle(url, tone, sized);
 };
 
 const waitFor = async (loads: readonly Load[], ms: number): Promise<void> => {
@@ -382,4 +400,19 @@ const toneSamples = (layer: string): Rgba[] | null => {
   return tone === undefined || tone === null ? null : [...tone];
 };
 
-export { noteImages, readImages, toneSamples };
+const sizeOf = (layer: string): readonly [number, number] | null => {
+  const url = URL_ONLY.exec(layer)?.groups?.url;
+
+  if (url === undefined) {
+    return null;
+  }
+
+  if (!TONES.has(url)) {
+    start(url);
+    MISSED.add(url);
+  }
+
+  return SIZES.get(url) ?? null;
+};
+
+export { noteImages, readImages, sizeOf, toneSamples };
