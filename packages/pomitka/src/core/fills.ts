@@ -3,6 +3,7 @@ import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { gradientHull } from "./hull";
 import {
+  argsOfList,
   cycled,
   linearLayers,
   listOf,
@@ -109,6 +110,30 @@ const boxIn = (
   }
 
   return box === "padding-box" ? shrink(rect, borders) : rect;
+};
+
+const paintedBox = (
+  rect: DOMRect,
+  style: CSSStyleDeclaration
+): DOMRect | null => {
+  const clip = argsOfList(style.backgroundClip).at(-1) ?? "border-box";
+
+  if (clip === "text") {
+    return null;
+  }
+
+  const box = boxIn(rect, style, clip);
+  const radius = Math.max(
+    ...[
+      style.borderTopLeftRadius,
+      style.borderTopRightRadius,
+      style.borderBottomRightRadius,
+      style.borderBottomLeftRadius,
+    ].map((value) => px(value))
+  );
+  const inset = Math.min(radius, box.width / 2, box.height / 2) * CORNER;
+
+  return shrink(box, [inset, inset, inset, inset]);
 };
 
 const imagePatches = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
@@ -1373,6 +1398,7 @@ export {
   HOLDS,
   imageMisses,
   inertFilter,
+  paintedBox,
   PSEUDOS,
   pseudoBox,
   pseudoLook,

@@ -51,6 +51,7 @@ import {
   fillsUnder,
   imageMisses,
   inertFilter,
+  paintedBox,
   pseudoLook,
 } from "../core/fills";
 import type { Fill, Free, Look, Maybe, Painted, Tint } from "../core/fills";
@@ -3082,10 +3083,14 @@ const floorOf = (
   const at = chain.findIndex((node) => {
     const layer = readLayer(node, ctx);
 
+    const painted = paintedBox(rectOf(node, ctx), layer.style);
+
     return (
       layer.bg.a >= 1 &&
       layer.style.clipPath === "none" &&
-      contains(rectOf(node, ctx), text)
+      layer.style.visibility === "visible" &&
+      painted !== null &&
+      contains(painted, text)
     );
   });
 

@@ -541,6 +541,34 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <section style="display: grid; grid-template-columns: 333px 1fr; padding: 24px; background: rgb(255, 255, 255)">
+        <div style="position: relative; grid-area: 1 / 1 / 2 / -1">
+          <div style="position: absolute; inset: 0; background: rgb(0, 0, 0)"></div>
+        </div>
+        <nav style="z-index: 1; grid-area: 1 / 1; padding: 12px; background: rgb(255, 255, 255); visibility: hidden">
+          <span data-expect="contrast:review" style="visibility: visible; color: rgb(170, 170, 170); font: 14px sans-serif">Hidden floor</span>
+        </nav>
+      </section>
+      <section style="display: grid; grid-template-columns: 333px 1fr; padding: 24px; background: rgb(255, 255, 255)">
+        <div style="position: relative; grid-area: 1 / 1 / 2 / -1">
+          <div style="position: absolute; inset: 0; background: rgb(0, 0, 0)"></div>
+        </div>
+        <nav style="z-index: 1; grid-area: 1 / 1; padding: 30px; background: rgb(255, 255, 255) content-box">
+          <span data-expect="contrast:review" style="display: block; margin: -28px 0 0 -28px; color: rgb(170, 170, 170); font: 14px sans-serif">Padding</span>
+        </nav>
+      </section>
+      <section style="display: grid; grid-template-columns: 333px 1fr; padding: 24px; background: rgb(255, 255, 255)">
+        <div style="position: relative; grid-area: 1 / 1 / 2 / -1">
+          <div style="position: absolute; inset: 0; background: rgb(0, 0, 0)"></div>
+        </div>
+        <nav style="z-index: 1; grid-area: 1 / 1; border: 20px solid transparent; background: rgb(255, 255, 255) padding-box">
+          <span data-expect="contrast:review" style="display: block; margin: -19px 0 0 -19px; color: rgb(170, 170, 170); font: 14px sans-serif">Border</span>
+        </nav>
+      </section>`,
+    name: "a floor that is hidden or clips its background away from the text keeps the painter under it review",
+  },
+  {
+    html: `
       <div style="padding: 0 120px; background: rgb(255, 255, 255)">
         <div style="display: flex; gap: 32px">
           <div style="position: sticky; top: 74px; align-self: flex-start; width: 264px">
