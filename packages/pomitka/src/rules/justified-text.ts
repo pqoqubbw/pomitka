@@ -32,7 +32,9 @@ const inlineTexts = (el: Element): Text[] => {
       isElementNode(child) &&
       INLINE.has(getComputedStyle(child).display)
     ) {
-      texts.push(...inlineTexts(child));
+      for (const text of inlineTexts(child)) {
+        texts.push(text);
+      }
     }
   }
 

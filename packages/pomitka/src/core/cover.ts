@@ -225,7 +225,10 @@ const textRects = (el: Element): DOMRect[] => {
       NON_SPACE.test(node.nodeValue ?? "")
     ) {
       range.selectNodeContents(node);
-      rects.push(...range.getClientRects());
+
+      for (const rect of range.getClientRects()) {
+        rects.push(rect);
+      }
     }
   }
 
@@ -1712,15 +1715,18 @@ const sweptBy = (
     };
   }
 
-  const bands = [...(index.bands.get(outer)?.keys() ?? [])];
+  let low = 0;
+  let high = 0;
+
+  for (const band of index.bands.get(outer)?.keys() ?? []) {
+    low = Math.min(low, band);
+    high = Math.max(high, band);
+  }
 
   return {
     ...box,
-    bottom: (Math.max(0, ...bands) + 1) * BAND,
-    top:
-      outer === null && pin?.fixed === true
-        ? rect.top
-        : Math.min(0, ...bands) * BAND,
+    bottom: (high + 1) * BAND,
+    top: outer === null && pin?.fixed === true ? rect.top : low * BAND,
   };
 };
 

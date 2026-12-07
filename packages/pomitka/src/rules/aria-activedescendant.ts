@@ -59,7 +59,9 @@ const ownsTarget = (root: IdRoot, owner: Element, target: Element): boolean => {
       const id = attrOf(next, "id") ?? "";
 
       if (id !== "" && (idCounts(root).get(id) ?? 0) === 1) {
-        queue.push(...(owners.get(id) ?? []));
+        for (const owned of owners.get(id) ?? []) {
+          queue.push(owned);
+        }
       }
     }
   }

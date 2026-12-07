@@ -2451,7 +2451,10 @@ const createEngine = (options: EngineOptions): Engine => {
     moved.clear();
 
     if (shifted.length > 0 && orderCss(doc)) {
-      scopes.push(...shifted);
+      for (const el of shifted) {
+        scopes.push(el);
+      }
+
       reinserted = true;
     } else {
       work.shifted = shifted;

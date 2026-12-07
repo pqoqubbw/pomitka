@@ -20,6 +20,7 @@ import type {
 import {
   cachedGrid,
   growUntil,
+  highest,
   kindOf,
   positionOf,
   tableOf,
@@ -61,8 +62,8 @@ const firstData = (el: Element, ctx: RuleContext): Element | null => {
   }
 
   const { columns, rows } = positionOf(grid, el, start);
-  const last = Math.max(start, ...rows);
-  const right = Math.max(...columns);
+  const last = highest(rows, start);
+  const right = highest(columns, -Infinity);
 
   for (const column of columns) {
     for (let row = last + 1; row < grid.slots.length; row += 1) {

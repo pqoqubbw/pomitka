@@ -4,6 +4,7 @@ import {
   WHITE,
   contrastRatio,
   deltaE2000,
+  holdsAll,
   parseColor,
   toHex,
 } from "../src/core/color";
@@ -125,5 +126,19 @@ describe("suggested color", () => {
         ];
       })
     ).toStrictEqual(cases.map(([, space]) => [space, space, true, true]));
+  });
+
+  it("bounds a decoded image's million colors without overflowing the stack", () => {
+    const backs = Array.from({ length: 1_000_000 }, (_, index) => ({
+      a: 1,
+      b: 1 - (index % 64) / 1000,
+      g: 1,
+      r: 1,
+    }));
+
+    expect([
+      holdsAll([{ a: 1, b: 0, g: 0, r: 0 }], backs, 4.5),
+      holdsAll(backs, [{ a: 1, b: 1, g: 1, r: 1 }], 4.5),
+    ]).toStrictEqual([true, false]);
   });
 });

@@ -610,12 +610,15 @@ const leastBy = (
 
 const darkest = (colors: readonly Rgba[]): number => {
   const points = colors.map((color): Vec3 => [color.r, color.g, color.b]);
-  const floor: Vec3 = [
-    Math.min(...points.map((point) => point[0])),
-    Math.min(...points.map((point) => point[1])),
-    Math.min(...points.map((point) => point[2])),
-  ];
-  let bound = luminanceOf(floor);
+  let [r, g, b] = [Infinity, Infinity, Infinity];
+
+  for (const point of points) {
+    r = Math.min(r, point[0]);
+    g = Math.min(g, point[1]);
+    b = Math.min(b, point[2]);
+  }
+
+  let bound = luminanceOf([r, g, b]);
   let x = leastBy(points, luminanceOf);
 
   for (let step = 0; step < DESCENT_STEPS; step += 1) {
@@ -639,8 +642,15 @@ const darkest = (colors: readonly Rgba[]): number => {
   return bound;
 };
 
-const lightest = (colors: readonly Rgba[]): number =>
-  Math.max(...colors.map(luminance));
+const lightest = (colors: readonly Rgba[]): number => {
+  let high = -Infinity;
+
+  for (const color of colors) {
+    high = Math.max(high, luminance(color));
+  }
+
+  return high;
+};
 
 const holdsAll = (
   texts: readonly Rgba[],

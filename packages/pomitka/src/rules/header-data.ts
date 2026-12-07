@@ -231,6 +231,16 @@ const positionOf = (
   return { columns, rows };
 };
 
+const highest = (values: Iterable<number>, floor: number): number => {
+  let high = floor;
+
+  for (const value of values) {
+    high = Math.max(high, value);
+  }
+
+  return high;
+};
+
 const assigned = (
   grid: Grid,
   slot: Element | undefined,
@@ -328,11 +338,11 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
 
   const start = grid.starts.get(el) ?? 0;
   const { columns, rows } = positionOf(grid, el, start);
-  const last = Math.max(start, ...rows);
+  const last = highest(rows, start);
 
   growUntil(grid, () => grid.built > last);
 
-  const right = Math.max(...columns);
+  const right = highest(columns, -Infinity);
 
   if (
     (el.id !== "" && referencedIds(table, ctx).has(el.id)) ||
@@ -350,7 +360,10 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const width = Math.max(...slots.map((line) => line.length));
+  const width = highest(
+    slots.map((line) => line.length),
+    -Infinity
+  );
   const rowLines = [...rows].map((row) => slots[row] ?? []);
   const columnLines = [...columns].map((column) =>
     slots.map((line) => line[column])
@@ -449,4 +462,12 @@ const headerData: Rule = {
   value,
 };
 
-export { cachedGrid, growUntil, headerData, kindOf, positionOf, tableOf };
+export {
+  cachedGrid,
+  growUntil,
+  headerData,
+  highest,
+  kindOf,
+  positionOf,
+  tableOf,
+};

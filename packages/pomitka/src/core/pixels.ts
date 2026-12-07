@@ -61,7 +61,9 @@ const READERS = new Set<WeakRef<RuleContext>>();
 const KNOWN = new WeakSet<RuleContext>();
 
 const textOf = (bytes: Uint8Array, from: number, to: number): string =>
-  String.fromCodePoint(...bytes.subarray(from, to));
+  Array.from(bytes.subarray(from, to), (byte) =>
+    String.fromCodePoint(byte)
+  ).join("");
 
 const wordAt = (bytes: Uint8Array, at: number): number =>
   at + 4 <= bytes.length
@@ -354,10 +356,13 @@ const readImages = function* readImages(
     return;
   }
 
-  yield waitFor(
-    fresh,
-    Math.max(...fresh.map((load) => load.since)) + WAIT - now
-  );
+  let last = 0;
+
+  for (const load of fresh) {
+    last = Math.max(last, load.since);
+  }
+
+  yield waitFor(fresh, last + WAIT - now);
 };
 
 const toneSamples = (layer: string): Rgba[] | null => {
