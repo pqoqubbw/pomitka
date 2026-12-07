@@ -507,9 +507,9 @@ const uaLook = new Map<string, UaLook>();
 const lookOf = (style: CSSStyleDeclaration): string =>
   `${style.backgroundColor}|${style.backgroundImage}|${style.borderTopStyle}|${style.borderTopWidth}`;
 
-const defaultLook = (el: Element): UaLook => {
+const defaultLook = (el: Element, scheme: string): UaLook => {
   const type = attrOf(el, "type") ?? "";
-  const key = `${tagOf(el)}:${type}`;
+  const key = `${tagOf(el)}:${type}:${scheme}`;
   const cached = uaLook.get(key);
 
   if (cached !== undefined) {
@@ -520,6 +520,8 @@ const defaultLook = (el: Element): UaLook => {
     document,
     tagOf(el),
     (control) => {
+      control.style.colorScheme = scheme;
+
       if (type !== "") {
         control.setAttribute("type", type);
       }
@@ -549,7 +551,7 @@ const nativeReason = (el: Element, style: CSSStyleDeclaration): string | null =>
   paintsNatively() &&
   style.appearance !== "none" &&
   matchesOf(el, NATIVE_CONTROLS) &&
-  lookOf(style) === defaultLook(el).look
+  lookOf(style) === defaultLook(el, style.colorScheme).look
     ? NATIVE_REASON
     : null;
 
@@ -2542,7 +2544,9 @@ const nativeClears = (
   }
 
   const layer = readLayer(control, ctx);
-  const own = parseColor(defaultLook(control).color)?.rgba;
+  const own = parseColor(
+    defaultLook(control, layer.style.colorScheme).color
+  )?.rgba;
 
   return (
     layer.opacity === 1 &&
