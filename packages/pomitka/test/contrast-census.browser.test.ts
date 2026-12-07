@@ -39,6 +39,16 @@ const tinted = (fill: string): string => {
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
+      <div style="padding: 20px; background: rgb(255, 255, 255)">
+        <button aria-label="Close" style="color: rgb(102, 102, 102); background: rgb(0, 0, 0)">X</button>
+        <a href="#next" aria-label="Next page" style="color: rgb(170, 170, 170)">›</a>
+        <button data-expect="contrast:certain" style="color: rgb(102, 102, 102); background: rgb(0, 0, 0)">X</button>
+        <button aria-label="Close X" data-expect="contrast:certain" style="color: rgb(102, 102, 102); background: rgb(0, 0, 0)">X</button>
+      </div>`,
+    name: "a one-character glyph in a control labelled by other words is not text",
+  },
+  {
+    html: `
       <div style="padding: 18px; background: rgb(170, 170, 170); font-size: 32px">
         <i data-expect="contrast:review" style="font-style: normal; color: rgb(102, 102, 102); text-shadow: 0 0 0.03em rgb(68, 68, 68), 0 0 0.03em rgb(68, 68, 68), 0 0 0.03em rgb(68, 68, 68)">Outlined</i>
       </div>

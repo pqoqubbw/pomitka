@@ -2025,6 +2025,26 @@ const fieldValue = (el: Element): string =>
     ? el.value
     : "";
 
+const ONE_CHARACTER = /^.$/su;
+
+const LABELLED_CONTROL =
+  'button[aria-label], a[aria-label], [role="button"][aria-label], [role="link"][aria-label]';
+
+const labelGlyph = (el: Element, text: string): boolean => {
+  const glyph = text.trim();
+
+  if (!ONE_CHARACTER.test(glyph)) {
+    return false;
+  }
+
+  const control = closestOf(el, LABELLED_CONTROL);
+  const label = control === null ? "" : (attrOf(control, "aria-label") ?? "");
+
+  return (
+    label.trim() !== "" && !label.toLowerCase().includes(glyph.toLowerCase())
+  );
+};
+
 const sampleOf = (el: Element): Sample | null => {
   if (SKIP_TEXT.has(tagOf(el))) {
     return null;
@@ -2039,7 +2059,12 @@ const sampleOf = (el: Element): Sample | null => {
   const { first, text } =
     value === "" ? directText(el) : { first: null, text: value };
 
-  if ((value === "" && !first) || privateUse(text) || !HUMAN_TEXT.test(text)) {
+  if (
+    (value === "" && !first) ||
+    privateUse(text) ||
+    !HUMAN_TEXT.test(text) ||
+    labelGlyph(el, text)
+  ) {
     return null;
   }
 
