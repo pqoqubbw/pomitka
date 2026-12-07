@@ -401,6 +401,22 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "honeycomb.io pagination on a band an ancestor paints with a negative z-index ::after",
   },
+  {
+    html: `
+      <style>
+        @keyframes slide-in { from { opacity: 0.02; transform: translateX(-1080px); } to { opacity: 1; transform: none; } }
+        @keyframes logo-loop-scroll { to { transform: translateX(-50%); } }
+      </style>
+      <div style="background: rgb(255, 255, 255); padding: 20px; overflow: hidden">
+        <div style="animation: slide-in 600s linear">
+          <p data-expect="contrast:review" style="margin: 0; color: rgb(19, 0, 50); font: 16px sans-serif">5 minutes to create agreement packages</p>
+        </div>
+        <div style="display: flex; width: max-content; animation: logo-loop-scroll 30s linear infinite">
+          <span style="color: rgb(19, 0, 50); font: 16px sans-serif">Trusted by teams</span>
+        </div>
+      </div>`,
+    name: "docusign.com slide caught mid-fade is review, a marquee still passes",
+  },
 ];
 
 describe("contrast on census rows", () => {

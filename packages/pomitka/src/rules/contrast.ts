@@ -198,6 +198,59 @@ const SHADOW_REASON = "the text has a shadow";
 
 const REVEAL_REASON = "a script sets its opacity, so it may still be fading in";
 
+const MOVING_REASON = "the text is animating, so its colors may still change";
+
+const REPAINTS: ReadonlySet<string> = new Set([
+  "backgroundColor",
+  "backgroundImage",
+  "color",
+  "filter",
+  "opacity",
+]);
+
+const MOVES: ReadonlySet<string> = new Set([
+  "rotate",
+  "scale",
+  "transform",
+  "translate",
+]);
+
+const movingOf = (): Set<Element> => {
+  const moving = new Set<Element>();
+
+  for (const { effect, playState, timeline } of DOC.getAnimations(document)) {
+    if (
+      effect instanceof KeyframeEffect &&
+      effect.target !== null &&
+      playState === "running" &&
+      timeline === DOC.timeline(document)
+    ) {
+      const once =
+        effect.getComputedTiming().iterations !== Number.POSITIVE_INFINITY;
+
+      if (
+        effect
+          .getKeyframes()
+          .some((frame) =>
+            Object.keys(frame).some(
+              (key) => REPAINTS.has(key) || (once && MOVES.has(key))
+            )
+          )
+      ) {
+        moving.add(effect.target);
+      }
+    }
+  }
+
+  return moving;
+};
+
+const isMoving = (chain: readonly Element[], ctx: RuleContext): boolean => {
+  const moving = ctx.pass("contrast:moving", movingOf);
+
+  return moving.size > 0 && chain.some((node) => moving.has(node));
+};
+
 const HALO_OFFSET = 0.5;
 
 const HALO_BLUR = 4;
@@ -2704,6 +2757,14 @@ const isExact = (
   fills.every((list) => list.length === 0) &&
   chain.every((node) => flatLayer(readLayer(node, ctx)));
 
+const needOf = (sample: Sample, ctx: RuleContext): number => {
+  const threshold = THRESHOLDS[ctx.target];
+
+  return largeAt(sample.size, sample.style)
+    ? threshold.large
+    : threshold.normal;
+};
+
 const passesEverywhere = (
   el: Element,
   chain: readonly Element[],
@@ -2722,10 +2783,7 @@ const passesEverywhere = (
     return false;
   }
 
-  const threshold = THRESHOLDS[ctx.target];
-  const need = largeAt(sample.size, sample.style)
-    ? threshold.large
-    : threshold.normal;
+  const need = needOf(sample, ctx);
   const backs: Rgba[] = [canvas.color];
 
   for (const node of chain) {
@@ -3041,10 +3099,11 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const threshold = THRESHOLDS[ctx.target];
-  const need = largeAt(sample.size, sample.style)
-    ? threshold.large
-    : threshold.normal;
+  const need = needOf(sample, ctx);
+
+  if (isMoving(chain, ctx)) {
+    return unknownReview(MOVING_REASON, need, sample);
+  }
 
   if (!sealed && passesEverywhere(el, chain, sample, ctx)) {
     let base: Rgba | null = null;
@@ -3117,7 +3176,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     fg: toCss(TEXT_MIX),
     ratio: Math.floor(ratio * CENTS) / CENTS,
     space: spaceOf(authored),
-    ...authoredData(sample, authored, need === threshold.large),
+    ...authoredData(sample, authored, need === THRESHOLDS[ctx.target].large),
   };
 
   if (looksDisabled(el)) {
@@ -3262,6 +3321,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [INLINE_REASON]: "An inline background may not reach",
   [MASK_REASON]: "A mask fades the text",
   [MEDIA_REASON]: "Text sits on an image",
+  [MOVING_REASON]: "It is still animating",
   [NATIVE_REASON]: "Safari draws this control natively",
   [PSEUDO_REASON]: "A pseudo-element paints behind it",
   [REVEAL_REASON]: "A script fades it in",
