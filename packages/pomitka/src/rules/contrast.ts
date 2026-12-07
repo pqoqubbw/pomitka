@@ -2661,6 +2661,8 @@ const hullBound = (
   );
   const node = chain[at];
   const textRect = shown(el, TEXT_BOX);
+  const reason = textReason(el, sample.style, sample.fg.rgba.a, ctx);
+  const shaded = reason === SHADOW_REASON;
   const colors =
     node === undefined || textRect === null
       ? null
@@ -2677,7 +2679,7 @@ const hullBound = (
     chain.some(
       (item, index) => index > at && readLayer(item, ctx).image !== null
     ) ||
-    textReason(el, sample.style, sample.fg.rgba.a, ctx) !== null ||
+    (reason !== null && !shaded) ||
     (!walked.opaque && canvas.unknown)
   ) {
     return null;
@@ -2697,7 +2699,11 @@ const hullBound = (
 
     const ratio = contrastRatio(TEXT_MIX, BACK_MIX);
 
-    passes += Number(ratio >= need);
+    passes += Number(
+      shaded
+        ? shadowClears(el, sample, { ...BACK_MIX }, need, ctx)
+        : ratio >= need
+    );
 
     if (best === null || ratio > best.ratio) {
       best = { fills, ratio };
@@ -2708,7 +2714,7 @@ const hullBound = (
     return "passes";
   }
 
-  return passes === 0 && best !== null ? best.fills : null;
+  return passes === 0 && best !== null && !shaded ? best.fills : null;
 };
 
 const unknownReview = (
@@ -3167,7 +3173,8 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     : reasonOf(el, sample, walked, canvas, ctx);
 
   const bound =
-    reason === IMAGE_REASON
+    reason === IMAGE_REASON ||
+    (reason === SHADOW_REASON && walked.reasons[0] === IMAGE_REASON)
       ? hullBound(el, chain, sample, walked, canvas, need, ctx)
       : null;
 
