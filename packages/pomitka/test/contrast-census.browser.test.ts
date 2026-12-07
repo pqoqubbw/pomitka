@@ -417,6 +417,19 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "docusign.com slide caught mid-fade is review, a marquee still passes",
   },
+  {
+    html: `
+      <style>body { background: rgb(14, 15, 17); }</style>
+      <section style="position: relative; padding: 160px 80px">
+        <p style="margin: 0; color: rgb(236, 238, 241); font: 22px sans-serif">Run agents and everything they need</p>
+        <p data-expect="contrast:certain" style="margin: 0; color: rgb(85, 85, 85); font: 16px sans-serif">Trusted by engineering teams</p>
+      </section>
+      <div style="height: 2000px"></div>
+      <footer style="height: 900px">
+        <div style="position: sticky; bottom: 0; z-index: -1; display: flex; height: 111px; background: rgba(14, 15, 17, 0.7)"><img alt="" src="${PHOTO}" width="1226" height="202"></div>
+      </footer>`,
+    name: "northflank.com hero text far above a sticky footer bar with a negative z-index",
+  },
 ];
 
 describe("contrast on census rows", () => {

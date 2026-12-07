@@ -1347,6 +1347,44 @@ const paintBoxes = (
   ];
 };
 
+type Travel = { up: number; down: number };
+
+const travelOf = (pin: Pinned): Travel | null => {
+  let block = flatParentOf(pin.el);
+
+  while (block && getComputedStyle(block).display === "contents") {
+    block = flatParentOf(block);
+  }
+
+  if (pin.fixed || block === null) {
+    return null;
+  }
+
+  const root = DOC.documentElement(document);
+
+  for (let node: Element | null = block; node; node = flatParentOf(node)) {
+    const s = getComputedStyle(node);
+
+    if (
+      node !== root &&
+      node !== DOC.body(document) &&
+      (PINNED.has(s.position) ||
+        s.overflowX !== "visible" ||
+        s.overflowY !== "visible")
+    ) {
+      return null;
+    }
+  }
+
+  const range = block.getBoundingClientRect();
+  const own = pin.el.getBoundingClientRect();
+
+  return {
+    down: Math.max(0, range.bottom - own.bottom),
+    up: Math.min(0, range.top - own.top),
+  };
+};
+
 const sweeps = (
   box: Box,
   text: Box,
@@ -1362,10 +1400,30 @@ const sweeps = (
     ];
   });
 
+  if (box.left >= text.right || box.right + x <= text.left) {
+    return false;
+  }
+
+  if (pin.fixed) {
+    return box.top < text.bottom && box.bottom + y > text.top;
+  }
+
+  const ranges = ctx.pass(
+    "cover:travel",
+    () => new Map<Element, Travel | null>()
+  );
+  let range = ranges.get(pin.el);
+
+  if (range === undefined) {
+    range = travelOf(pin);
+    ranges.set(pin.el, range);
+  }
+
+  const view = shift(text, -scrollX, -scrollY);
+
   return (
-    box.left < text.right &&
-    box.right + x > text.left &&
-    (!pin.fixed || (box.top < text.bottom && box.bottom + y > text.top))
+    range === null ||
+    (box.top + range.up < view.bottom && box.bottom + range.down > view.top)
   );
 };
 
