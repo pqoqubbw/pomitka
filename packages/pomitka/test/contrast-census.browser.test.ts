@@ -430,6 +430,21 @@ const CASES: readonly { name: string; html: string }[] = [
       </footer>`,
     name: "northflank.com hero text far above a sticky footer bar with a negative z-index",
   },
+  {
+    html: `
+      <main style="padding: 1200px 32px 32px">
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(161, 161, 170); font: 14px sans-serif">Prices in USD</p>
+        <div style="position: relative; width: 100%">
+          <div style="background: rgb(255, 255, 255); padding: 24px">
+            <p data-expect="contrast:certain" style="margin: 0; color: rgb(161, 161, 170); font: 14px sans-serif">Billed yearly</p>
+            <p style="margin: 0; color: rgb(21, 23, 26); font: 14px sans-serif">Publish with Ghost</p>
+          </div>
+        </div>
+      </main>
+      <div style="height: 2000px"></div>
+      <div style="position: fixed; right: 0; bottom: 0; left: 0; z-index: -10; height: 320px; background: rgb(21, 23, 26)"></div>`,
+    name: "ghost.org pricing card over a fixed footer reveal with a negative z-index",
+  },
 ];
 
 describe("contrast on census rows", () => {

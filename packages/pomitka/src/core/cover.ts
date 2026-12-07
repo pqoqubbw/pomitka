@@ -1299,6 +1299,55 @@ const levelOf = (node: Element): Level | null => {
   return { el: top, z: z === "auto" ? 0 : Number(z) };
 };
 
+const clearPaint = (s: CSSStyleDeclaration): boolean =>
+  s.opacity === "1" &&
+  s.filter === "none" &&
+  s.mixBlendMode === "normal" &&
+  (s.maskImage === "" || s.maskImage === "none");
+
+const screened = (
+  index: Index,
+  pin: Element,
+  el: Element,
+  text: DOMRect
+): boolean => {
+  const theirs = levelOf(pin);
+  const body = DOC.body(document);
+  let screen: Element | null = null;
+
+  if (theirs === null || theirs.el !== pin) {
+    return false;
+  }
+
+  for (let p: Element | null = el; p; p = flatParentOf(p)) {
+    const s = getComputedStyle(p);
+
+    screen ??=
+      p !== body &&
+      p !== DOC.documentElement(document) &&
+      s.backgroundImage === "none" &&
+      s.backgroundColor.startsWith("rgb(") &&
+      contains(boxOf(p.getBoundingClientRect()), boxOf(text))
+        ? p
+        : null;
+
+    if (screen !== null && !clearPaint(s)) {
+      return false;
+    }
+  }
+
+  const own = screen === null ? undefined : levelOf(screen);
+
+  return (
+    own === null ||
+    (own !== undefined &&
+      (own.z > theirs.z ||
+        (own.z === theirs.z &&
+          (index.orders.get(pin) ?? Number.POSITIVE_INFINITY) <
+            (index.orders.get(own.el) ?? Number.NEGATIVE_INFINITY))))
+  );
+};
+
 const underneath = (index: Index, pin: Element, el: Element): boolean => {
   const own = levelOf(el);
   const theirs = levelOf(pin);
@@ -1484,7 +1533,8 @@ const pinnedCover = (
       !(pin.below || pin.full) ||
       pin.el === root ||
       kin.related(pin.el) ||
-      !reaches(pin, rect, index, seen, ctx)
+      !reaches(pin, rect, index, seen, ctx) ||
+      (pin.below && rect !== null && screened(index, pin.el, el, rect))
     ) {
       return false;
     }
