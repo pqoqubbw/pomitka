@@ -533,6 +533,29 @@ const CASES: readonly { name: string; html: string }[] = [
       </section>`,
     name: "baseten.co tabs on a z-indexed grid item above a positioned canvas",
   },
+  {
+    html: `
+      <div style="padding: 0 120px; background: rgb(255, 255, 255)">
+        <div style="display: flex; gap: 32px">
+          <div style="position: sticky; top: 74px; align-self: flex-start; width: 264px">
+            <ul style="margin: 0; padding: 0; list-style: none; font: 14px/24px sans-serif">
+              <li><a href="#why" data-expect="contrast:certain" style="color: rgb(121, 123, 130)">Why Quill</a></li>
+            </ul>
+          </div>
+          <div style="flex: 1; height: 1600px">
+            <pre style="margin: 0; padding: 16px; background: rgb(245, 245, 245); color: rgb(20, 20, 20)">npm install quill</pre>
+          </div>
+        </div>
+        <div style="position: relative; display: flex; gap: 32px">
+          <div style="position: sticky; top: 74px; align-self: flex-start; width: 264px">
+            <a href="#api" data-expect="contrast:review" style="color: rgb(121, 123, 130); font: 14px/24px sans-serif">API</a>
+          </div>
+          <div style="flex: 1; height: 1600px"></div>
+          <div style="position: absolute; left: 0; top: 900px; width: 100%; height: 200px; background: rgb(51, 51, 51)"></div>
+        </div>
+      </div>`,
+    name: "quilljs.com docs sidebar that sticks over nothing but its page, and one that slides over a dark band",
+  },
 ];
 
 describe("contrast on census rows", () => {

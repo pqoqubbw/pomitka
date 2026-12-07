@@ -1664,6 +1664,30 @@ const isVeil = (el: Element, ctx: RuleContext): boolean =>
 const veiled = (el: Element, ctx: RuleContext): boolean =>
   veilsOver(ctx).some((veil) => paintsAbove(veil, el));
 
+const clearPath = (
+  index: Index,
+  root: Element,
+  outer: Element | null,
+  query: Query
+): boolean => {
+  const pin = index.pinned.find((item) => item.el === root);
+  const range = pin === undefined || pin.fixed ? null : travelOf(pin);
+
+  if (range === null) {
+    return false;
+  }
+
+  const box = root.getBoundingClientRect();
+  const path = new DOMRect(
+    box.left,
+    box.top + range.up,
+    box.width,
+    box.height - range.up + range.down
+  );
+
+  return !hitsIsland(index, outer, inIsland(path, outer, query.ctx), query);
+};
+
 const overlapped = (
   el: Element,
   rect: DOMRect,
@@ -1725,7 +1749,20 @@ const overlapped = (
     const outer = level === 0 ? null : (chain[level - 1] ?? null);
 
     if (scroller !== null && scroller === root) {
-      return rooted && !opaqueWithin(el, scroller, rect, index);
+      return (
+        rooted &&
+        !opaqueWithin(el, scroller, rect, index) &&
+        !clearPath(index, scroller, outer, {
+          after: -1,
+          ctx,
+          glyphs,
+          harmless,
+          kin,
+          seen,
+          skip: scroller,
+          visual: true,
+        })
+      );
     }
 
     reach = scroller === null ? reach : sweep(reach, scroller, ctx);
