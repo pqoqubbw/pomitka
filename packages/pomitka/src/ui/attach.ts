@@ -1,6 +1,6 @@
 import { luminance, parseColor } from "../core/color";
 import { DOC } from "../core/doc";
-import { tagOf } from "../core/dom";
+import { tagOf, removeNode } from "../core/dom";
 import { microtask } from "../core/native";
 import type { Instance } from "../instance";
 import type { Change, Issue } from "../types";
@@ -647,7 +647,7 @@ const attachOverlay = (
     DOC.removeEventListener(document, "click", onPick, true);
     hairline.destroy();
     unwatchGamut();
-    host.remove();
+    removeNode(host);
   };
 
   deferred.detach = detach;

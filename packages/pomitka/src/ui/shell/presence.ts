@@ -1,3 +1,4 @@
+import { removeNode } from "../../core/dom";
 import {
   BASE,
   EASE,
@@ -21,7 +22,7 @@ const drop = (node: HTMLElement): void => {
 
   cancelAll(node);
 
-  node.remove();
+  removeNode(node);
   node.inert = false;
 };
 
@@ -98,7 +99,7 @@ const leave = (
   gone: () => void
 ): void => {
   if (instant || !fades(node)) {
-    node.remove();
+    removeNode(node);
     gone();
 
     return;

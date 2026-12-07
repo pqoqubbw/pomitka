@@ -1,4 +1,5 @@
 import { DOC } from "../core/doc";
+import { removeNode } from "../core/dom";
 import { NATIVE_PROMISE } from "../core/native";
 import { h } from "./dom";
 
@@ -313,8 +314,8 @@ const createHairline = (shadow: ShadowRoot, onChange: () => void): Hairline => {
     restore();
     query?.removeEventListener("change", onResolution);
     query = null;
-    probe.remove();
-    style?.remove();
+    removeNode(probe);
+    removeNode(style);
 
     if (sheet) {
       const own = sheet;

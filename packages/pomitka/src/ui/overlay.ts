@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import { tagOf } from "../core/dom";
+import { tagOf, removeNode } from "../core/dom";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
 import { TIER_RANK } from "./category";
@@ -1589,7 +1589,7 @@ const createOverlay = (
 
     if (host.users <= 0) {
       host.untrack();
-      host.el.remove();
+      removeNode(host.el);
       hosts.delete(host.key);
     }
   };
@@ -2653,11 +2653,11 @@ const createOverlay = (
       animation.cancel();
     }
 
-    layer.freeRoot?.remove();
+    removeNode(layer.freeRoot);
     layer.free = null;
     layer.freeRoot = null;
     releaseSurface(layer.surface);
-    layer.clip.remove();
+    removeNode(layer.clip);
     layer.dropped = true;
     layer.mounted = false;
     layers.delete(layer.key);
@@ -2863,7 +2863,7 @@ const createOverlay = (
 
   const dock = (el: Element | null, node: HTMLElement | null) => {
     if (docked && (docked.node !== node || docked.el !== el)) {
-      docked.node.remove();
+      removeNode(docked.node);
     }
 
     if (!el || !node || !entries.has(el)) {
@@ -3680,7 +3680,7 @@ const createOverlay = (
   const unwatchGamut = watchGamut(onGamut);
 
   const destroy = () => {
-    docked?.node.remove();
+    removeNode(docked?.node);
     docked = null;
     sources.disconnect();
     mutation.disconnect();
@@ -3722,7 +3722,7 @@ const createOverlay = (
     follows.clear();
     all.length = 0;
     unplaced.clear();
-    topRoot.remove();
+    removeNode(topRoot);
   };
 
   const pick = (x: number, y: number): Element | null => {

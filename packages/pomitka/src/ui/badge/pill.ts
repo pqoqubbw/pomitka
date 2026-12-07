@@ -1,3 +1,4 @@
+import { removeNode } from "../../core/dom";
 import { createChart } from "../chart";
 import { h } from "../dom";
 import {
@@ -77,7 +78,7 @@ const createPill = (): Pill => {
     cancelAll(pill, true);
 
     for (const child of pill.querySelectorAll("[data-leaving]")) {
-      child.remove();
+      removeNode(child);
     }
   };
 
@@ -104,7 +105,7 @@ const createPill = (): Pill => {
             });
 
         out.addEventListener("finish", () => {
-          child.remove();
+          removeNode(child);
         });
       }
     }

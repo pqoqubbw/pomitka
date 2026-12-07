@@ -35,6 +35,12 @@ const STYLE_OPAQUE = {
 const FOCUSABLE =
   'a[href], a[*|href], area[href], button, input:not([type="hidden"]), select, textarea, summary, iframe, [tabindex], [contenteditable=""], [contenteditable="true" i], [contenteditable="plaintext-only" i], audio[controls], video[controls]';
 
+const removeNode = (node: Element | null | undefined): void => {
+  if (node) {
+    Element.prototype.remove.call(node);
+  }
+};
+
 const tagOf = (el: Element): string => {
   const name: unknown = el.localName;
 
@@ -250,6 +256,7 @@ export {
   isRendered,
   pointerOrigin,
   probeControl,
+  removeNode,
   styleOf,
   tagOf,
   textOf,
