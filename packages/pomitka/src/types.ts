@@ -138,7 +138,9 @@ type Rule = {
     { findings: Finding[]; owners: readonly Element[] } | null,
     undefined
   >;
-  prepare?: (ctx: RuleContext) => Generator<undefined, () => void, undefined>;
+  prepare?: (
+    ctx: RuleContext
+  ) => Generator<Promise<void> | undefined, () => void, undefined>;
   watch?: (ctx: LiveContext) => () => void;
   confirm?: (el: Element, ctx: RuleContext) => boolean | string;
   headline?: (issue: Issue) => string;

@@ -17,6 +17,7 @@ import {
 import type { Free } from "./fills";
 import { indexed } from "./native";
 import { CLEAR, MEDIA, paintsAbove } from "./order";
+import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
 
 type Box = { left: number; top: number; right: number; bottom: number };
@@ -544,6 +545,10 @@ const visit = (
 
   if (s.display === "none") {
     return null;
+  }
+
+  if (s.backgroundImage.includes("url(")) {
+    noteImages(s.backgroundImage);
   }
 
   const order = index.orders.size;

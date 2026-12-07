@@ -1,12 +1,15 @@
 import type { RuleContext } from "../types";
 import { prepareCover } from "./cover";
 import { prepareCss } from "./css-index";
+import { readImages } from "./pixels";
 
 const prepareCssAndCover = function* prepareCssAndCover(
   ctx: RuleContext
-): Generator<undefined, () => void, undefined> {
+): Generator<Promise<void> | undefined, () => void, undefined> {
   const css = yield* prepareCss(ctx);
   const cover = yield* prepareCover(ctx);
+
+  yield* readImages();
 
   return () => {
     css();

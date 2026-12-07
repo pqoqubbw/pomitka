@@ -14,6 +14,12 @@ const GRADIENT =
 const PHOTO =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
 
+const TEXTURE =
+  "url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAKklEQVR42j3JtwEAMAwCMP6/FTfwAclkrQJJ2zNTVYiI3ZXU3cjMS/y9fJHvLQetYHeXAAAAAElFTkSuQmCC')";
+
+const NOISE =
+  "url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAGElEQVR42mNgYGD4//9/Q0ODg4MDA3EcAByIFPWz814pAAAAAElFTkSuQmCC')";
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -562,6 +568,13 @@ const CASES: readonly { name: string; html: string }[] = [
         <p data-expect="contrast:review" style="margin: 0; color: rgb(85, 85, 85); font: 14px/22px sans-serif">Get started</p>
       </div>`,
     name: "jetify.com background layers blended with the background color stay review",
+  },
+  {
+    html: `
+      <style>body { background: rgb(244, 244, 244) ${TEXTURE}; }</style>
+      <p style="margin: 20px; color: rgb(0, 0, 0); font: 14px/22px sans-serif">Backbone.js gives structure to web applications</p>
+      <div style="padding: 20px; background: ${NOISE}"><p data-expect="contrast:review" style="margin: 0; color: rgb(119, 119, 119); font: 14px/22px sans-serif">Models and views</p></div>`,
+    name: "backbonejs.org black text on a light texture image, gray text on a noisy one",
   },
 ];
 

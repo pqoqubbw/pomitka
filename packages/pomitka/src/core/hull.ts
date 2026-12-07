@@ -2,6 +2,7 @@ import { mixOklab, parseColor } from "./color";
 import type { Rgba } from "./color";
 import { argsOfList, positionOf, wordsOf } from "./layers";
 import { indexed } from "./native";
+import { toneSamples } from "./pixels";
 
 const GRADIENT_CALL =
   /^(?:repeating-)?(?:linear|radial|conic)-gradient\((?<inner>.*)\)$/su;
@@ -306,6 +307,10 @@ const layerSamples = (
   box: DOMRect | null,
   text: DOMRect
 ): Rgba[] | null => {
+  if (layer.startsWith("url(")) {
+    return toneSamples(layer);
+  }
+
   const linear = gaps ? undefined : LINEAR_CALL.exec(layer)?.groups?.inner;
   const head = linear === undefined ? null : headOf(linear);
   const direction =

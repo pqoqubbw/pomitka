@@ -1814,8 +1814,8 @@ const createEngine = (options: EngineOptions): Engine => {
           return true;
         }
 
-        if (due()) {
-          await pauseWork();
+        if (step.value !== undefined || due()) {
+          await (step.value ?? pauseWork());
 
           if (stopped) {
             return false;
