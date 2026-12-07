@@ -39,6 +39,17 @@ const tinted = (fill: string): string => {
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
+      <style>
+        .grow { color: rgb(103, 7, 182); font: 500 16px sans-serif; background-image: linear-gradient(rgba(0, 0, 0, 0) calc(100% - 2px), rgb(103, 7, 182) 2px); background-size: 0 100%; background-position: 100% 100%; background-repeat: no-repeat; }
+      </style>
+      <div style="padding: 20px; background: rgb(255, 255, 255)">
+        <a class="grow" href="#free">1 free cluster</a>
+        <a class="grow" href="#gray" data-expect="contrast:certain" style="color: rgb(153, 153, 153)">Contact sales</a>
+      </div>`,
+    name: "singlestore.com link underline that grows from zero width on hover",
+  },
+  {
+    html: `
       <div style="padding: 20px; background: rgb(255, 255, 255)">
         <button aria-label="Close" style="color: rgb(102, 102, 102); background: rgb(0, 0, 0)">X</button>
         <a href="#next" aria-label="Next page" style="color: rgb(170, 170, 170)">›</a>

@@ -182,7 +182,8 @@ const imagePatches = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
   return patches;
 };
 
-const URL_LAYER = /^(?:-webkit-)?(?:url|image-set)\(/u;
+const PLACED_LAYER =
+  /^(?:-webkit-)?(?:url|image-set|(?:repeating-)?(?:linear|radial|conic)-gradient)\(/u;
 
 const AXIS_REPEAT: Readonly<Record<string, readonly [string, string]>> = {
   "repeat-x": ["repeat", "no-repeat"],
@@ -197,6 +198,10 @@ const spanMisses = (
 ): boolean => {
   const length =
     size === undefined || size === "auto" ? null : positionOf(size, span.total);
+
+  if (length === 0) {
+    return true;
+  }
 
   if (repeat !== "no-repeat" || length === null || Number.isNaN(length)) {
     return false;
@@ -238,7 +243,7 @@ const imageMisses = (
       ];
 
       return (
-        URL_LAYER.test(layer) &&
+        PLACED_LAYER.test(layer) &&
         (spanMisses(width, x, rx, {
           from: text.left,
           start: box.left,
