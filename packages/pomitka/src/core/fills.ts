@@ -393,7 +393,8 @@ const placedShift = (style: CSSStyleDeclaration): Shift | null => {
 
 const staysInBox = (
   style: CSSStyleDeclaration,
-  pseudo: (typeof PSEUDOS)[number]
+  pseudo: (typeof PSEUDOS)[number],
+  row: boolean
 ): boolean => {
   const shift = shiftOf(style.transform);
 
@@ -407,13 +408,16 @@ const staysInBox = (
       ? null
       : moved(new DOMRect(0, 0, width, height), shift, style.transformOrigin);
   const textOnLeft = (pseudo === "::after") === (style.direction !== "rtl");
+  const room = row
+    ? Math.max(0, px(textOnLeft ? style.marginLeft : style.marginRight))
+    : 0;
 
   return (
     out !== null &&
-    (pseudo === "::before" || out.top >= -SLACK) &&
-    (pseudo === "::after" || out.bottom <= height + SLACK) &&
-    (!textOnLeft || out.left >= -SLACK) &&
-    (textOnLeft || out.right <= width + SLACK)
+    (row || pseudo === "::before" || out.top >= -SLACK) &&
+    (row || pseudo === "::after" || out.bottom <= height + SLACK) &&
+    (!textOnLeft || out.left >= -room - SLACK) &&
+    (textOnLeft || out.right <= width + room + SLACK)
   );
 };
 
@@ -575,11 +579,12 @@ const TOWARD_TEXT = {
 
 const inFlow = (
   style: CSSStyleDeclaration,
-  pseudo: (typeof PSEUDOS)[number]
+  pseudo: (typeof PSEUDOS)[number],
+  row: boolean
 ): boolean =>
   IN_FLOW.has(style.position) &&
   style.float === "none" &&
-  staysInBox(style, pseudo) &&
+  staysInBox(style, pseudo, row) &&
   style.rotate === "none" &&
   style.scale === "none" &&
   style.translate === "none" &&
@@ -590,6 +595,8 @@ const inFlow = (
     ));
 
 const GRID = /^(?:inline-)?grid$/u;
+
+const FLEX = /^(?:inline-)?flex$/u;
 
 const gridPlaced = (
   hostStyle: CSSStyleDeclaration,
@@ -602,7 +609,15 @@ const staysAside = (
   hostStyle: CSSStyleDeclaration,
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number]
-): boolean => inFlow(style, pseudo) && !gridPlaced(hostStyle, style);
+): boolean =>
+  inFlow(
+    style,
+    pseudo,
+    FLEX.test(hostStyle.display) &&
+      hostStyle.flexDirection === "row" &&
+      hostStyle.flexWrap === "nowrap" &&
+      style.order === "0"
+  ) && !gridPlaced(hostStyle, style);
 
 const SHADOW_LENGTHS = /-?[\d.]+px/gu;
 

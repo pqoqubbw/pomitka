@@ -505,6 +505,19 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "jqueryui.com sidebar links with a white text shadow on a light radial gradient",
   },
+  {
+    html: `
+      <style>
+        .details { display: flex; align-items: center; color: rgb(2, 47, 88); font: 600 15px sans-serif; text-shadow: rgba(255, 255, 255, 0.04) 1px 1px 1px; }
+        .details::after { content: ""; display: block; width: 8.4375px; height: 8.4375px; margin-left: 15px; border-top: 2px solid rgb(24, 61, 109); border-right: 2px solid rgb(24, 61, 109); transform: rotate(45deg); }
+        .tight::after { margin-left: 0; }
+      </style>
+      <div style="padding: 24px; border-radius: 8px; background: rgb(255, 255, 255)">
+        <a class="details" href="#details">Show details</a>
+        <a class="details tight" href="#more" data-expect="contrast:review">More</a>
+      </div>`,
+    name: "bunny.net and testmuai.com Cookiebot link with a rotated chevron beside the text in a flex row",
+  },
 ];
 
 describe("contrast on census rows", () => {
