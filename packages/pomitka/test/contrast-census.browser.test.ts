@@ -465,6 +465,20 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "coolify.io docs text under an onboarding spotlight drawn with a wide box-shadow",
   },
+  {
+    html: `
+      <style>
+        html { background: rgb(39, 43, 51); }
+        body::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 1000; height: 2px; background: linear-gradient(270deg, rgb(209, 244, 250), rgb(121, 237, 131) 34.37%, rgb(32, 241, 245) 71.35%, rgb(209, 244, 250)); }
+      </style>
+      <nav style="position: sticky; top: 0; z-index: 200; height: 104px; background: rgb(39, 43, 51)">
+        <a href="#home" style="display: inline-block; margin: 34px 60px; color: rgb(255, 255, 255); font: 600 16px sans-serif">Home</a>
+      </nav>
+      <p style="margin: 400px 60px 0; color: rgb(255, 255, 255); font: 16px sans-serif">Fine-grained authorization</p>
+      <p data-expect="contrast:review" style="position: absolute; right: 0; top: 0; margin: 0; color: rgb(255, 255, 255); font: 12px sans-serif">Beta</p>
+      <div style="height: 2000px"></div>`,
+    name: "openfga.dev text never met by a fixed two pixel bar at the top of the screen, text under it stays review",
+  },
 ];
 
 describe("contrast on census rows", () => {

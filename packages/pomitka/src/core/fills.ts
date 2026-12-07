@@ -19,6 +19,7 @@ type Fill = {
   after: boolean;
   color: Rgba | null;
   mode: Mode;
+  pinned: boolean;
   rect: DOMRect;
   style: CSSStyleDeclaration | null;
   z: number | null;
@@ -812,6 +813,10 @@ const placeOf = (
     return new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2);
   }
 
+  if (free === "fixed" && holder === null && style.filter === "none") {
+    return moved(placed, shift, style.transformOrigin);
+  }
+
   return readable(holder, style, shift)
     ? moved(placed, shift, style.transformOrigin)
     : null;
@@ -853,6 +858,11 @@ const fillsOf = (
     return null;
   }
 
+  const pinned =
+    style.position === "fixed" &&
+    style.filter === "none" &&
+    rect.width < FAR &&
+    holderOf(host, "fixed") === null;
   const mode = modeOf(style);
   const clips = clipRects(style.clipPath, rect);
   const plain =
@@ -881,6 +891,7 @@ const fillsOf = (
     after,
     color: patch.color,
     mode: mode ?? "normal",
+    pinned,
     rect: patch.rect,
     style: plain ? style : null,
     z,
@@ -931,6 +942,7 @@ const covers = (outer: DOMRect, inner: DOMRect): boolean =>
   outer.bottom >= inner.bottom - SLACK;
 
 type Step = {
+  node: Element;
   style: CSSStyleDeclaration;
   look: Look | null;
   scroller: { rect: DOMRect; x: boolean; y: boolean } | null;
@@ -1127,6 +1139,66 @@ const place = (
 
 type Placed = { fill: Fill; at: number; slot: number | null };
 
+const sweptOf = (text: DOMRect): DOMRect => {
+  const root = document.documentElement;
+  const x = Math.max(0, root.scrollWidth - innerWidth);
+  const y = Math.max(0, root.scrollHeight - innerHeight);
+
+  return new DOMRect(
+    text.left + scrollX - x,
+    text.top + scrollY - y,
+    text.width + x,
+    text.height + y
+  );
+};
+
+const stuck = (style: CSSStyleDeclaration): boolean =>
+  style.top.endsWith("px") &&
+  style.bottom === "auto" &&
+  style.left === "auto" &&
+  style.right === "auto";
+
+const restOf = (steps: readonly Step[], text: DOMRect): DOMRect | null => {
+  for (const { node, scroller, style } of steps) {
+    if (scroller !== null) {
+      return null;
+    }
+
+    if (style.position === "fixed") {
+      return holderOf(node, "fixed") === null ? text : null;
+    }
+
+    if (style.position === "sticky") {
+      return stuck(style)
+        ? new DOMRect(
+            text.left,
+            text.top - node.getBoundingClientRect().top + px(style.top),
+            text.width,
+            FAR
+          )
+        : null;
+    }
+  }
+
+  return new DOMRect(
+    text.left + scrollX,
+    text.top + scrollY,
+    text.width,
+    text.height
+  );
+};
+
+const pinnedMeets = (
+  fill: Fill,
+  slot: number | null,
+  steps: readonly Step[],
+  text: DOMRect
+): boolean => {
+  const rest = slot === null ? restOf(steps, text) : null;
+
+  return meets(fill.rect, rest ?? sweptOf(text));
+};
+
 const placedOf = (steps: readonly Step[], text: DOMRect): Placed[] | null => {
   const out: Placed[] = [];
 
@@ -1138,12 +1210,14 @@ const placedOf = (steps: readonly Step[], text: DOMRect): Placed[] | null => {
     }
 
     for (const fill of look?.fills.toReversed() ?? []) {
-      if (meets(fill.rect, text) && !scrollsAway(fill, steps, at)) {
-        out.push({
-          at,
-          fill,
-          slot: slotOf(fill, steps, at, look?.context ?? false),
-        });
+      const slot = slotOf(fill, steps, at, look?.context ?? false);
+
+      if (fill.pinned) {
+        if (pinnedMeets(fill, slot, steps, text)) {
+          return null;
+        }
+      } else if (meets(fill.rect, text) && !scrollsAway(fill, steps, at)) {
+        out.push({ at, fill, slot });
       }
     }
   }

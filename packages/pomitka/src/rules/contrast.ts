@@ -1311,6 +1311,7 @@ const pseudoFills = (
 
     return {
       look: layer.look,
+      node,
       scroller: x || y ? { rect: rectOf(node, ctx), x, y } : null,
       style: layer.style,
     };
