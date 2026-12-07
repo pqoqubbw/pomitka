@@ -413,6 +413,44 @@ describe("contrast decided without the viewport", () => {
   });
 });
 
+const STICKY_PAGE = `
+  <div style="background: rgb(252, 252, 252)">
+    <header style="position: sticky; top: 0; z-index: 50; height: 64px">
+      <nav style="display: flex; gap: 24px; padding: 21px 120px"><button id="nav" style="border: 0; padding: 0; background: none; color: rgb(105, 99, 90); font: 14px sans-serif">Products</button></nav>
+    </header>
+    <div style="height: 600px"></div>
+    <div style="height: 900px; background: rgb(191, 190, 190)"></div>
+    <div style="height: 3000px"></div>
+  </div>
+`;
+
+describe("text in a transparent sticky layer", () => {
+  afterEach(cleanUp);
+
+  it("gives the same verdict from any start scroll once content has passed under it", async () => {
+    document.body.innerHTML = STICKY_PAGE;
+
+    const bottom = document.documentElement.scrollHeight - innerHeight;
+    const runs: string[][] = [];
+
+    for (const y of [0, 800, bottom, 0]) {
+      scrollTo(0, y);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      runs.push(snapshot(engine).map((line) => line.split(":", 3).join(":")));
+      engine.stop();
+      engines.pop();
+    }
+
+    const expected = ["nav:contrast:review"];
+
+    expect(runs).toStrictEqual([expected, expected, expected, expected]);
+  });
+});
+
 describe("pages seen without an element registry", () => {
   afterEach(cleanUp);
 

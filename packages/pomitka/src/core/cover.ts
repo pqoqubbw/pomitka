@@ -1705,7 +1705,11 @@ const sweptBy = (
   const range = pin === undefined || pin.fixed ? null : travelOf(pin);
 
   if (range !== null) {
-    return { ...box, bottom: box.bottom + range.down };
+    return {
+      ...box,
+      bottom: box.bottom + range.down,
+      top: box.top + range.up,
+    };
   }
 
   const bands = [...(index.bands.get(outer)?.keys() ?? [])];
@@ -1713,7 +1717,10 @@ const sweptBy = (
   return {
     ...box,
     bottom: (Math.max(0, ...bands) + 1) * BAND,
-    top: outer === null ? rect.top : Math.min(0, ...bands) * BAND,
+    top:
+      outer === null && pin?.fixed === true
+        ? rect.top
+        : Math.min(0, ...bands) * BAND,
   };
 };
 
