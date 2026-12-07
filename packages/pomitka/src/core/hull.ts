@@ -1,6 +1,7 @@
 import { mixOklab, parseColor } from "./color";
 import type { Rgba } from "./color";
 import { argsOfList, positionOf, wordsOf } from "./layers";
+import { indexed } from "./native";
 
 const GRADIENT_CALL =
   /^(?:repeating-)?(?:linear|radial|conic)-gradient\((?<inner>.*)\)$/su;
@@ -270,7 +271,7 @@ const alongSpan = (head: Head, span: Span): Rgba[] | null => {
     }
   }
 
-  for (const [index, value] of at.entries()) {
+  for (const [index, value] of indexed(at)) {
     const color = colors[index];
 
     if (color && value >= span.start && value <= span.end) {

@@ -13,6 +13,7 @@ import {
   visibleShadow,
 } from "./fills";
 import type { Free } from "./fills";
+import { indexed } from "./native";
 import { CLEAR, MEDIA, paintsAbove } from "./order";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
 
@@ -1015,7 +1016,7 @@ const kinOf = (owners: readonly Element[]): Kin => {
       line.push(node);
     }
 
-    for (const [at, node] of line.entries()) {
+    for (const [at, node] of indexed(line)) {
       if (at <= top) {
         above.set(node, true);
       } else if (!above.has(node)) {

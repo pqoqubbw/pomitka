@@ -14,4 +14,25 @@ const microtask = (task: () => void): void => {
   void NATIVE_PROMISE.resolve().then(task);
 };
 
-export { NATIVE_PROMISE, microtask };
+const indexed = function* indexed<T>(
+  list: Iterable<T>
+): Generator<[number, T]> {
+  let index = 0;
+
+  for (const item of list) {
+    yield [index, item];
+    index += 1;
+  }
+};
+
+const times = <T>(count: number, make: (index: number) => T): T[] => {
+  const list: T[] = [];
+
+  for (let index = 0; index < count; index += 1) {
+    list.push(make(index));
+  }
+
+  return list;
+};
+
+export { NATIVE_PROMISE, indexed, microtask, times };

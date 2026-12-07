@@ -10,6 +10,7 @@ import {
   regionOf,
   wordsOf,
 } from "./layers";
+import { indexed } from "./native";
 import { leadingNumber } from "./number";
 
 type Mode = "darken" | "lighten" | "multiply" | "normal" | "screen";
@@ -127,7 +128,7 @@ const imagePatches = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
   const origins = listOf(style.backgroundOrigin);
   const patches: Patch[] = [];
 
-  for (const [index, layer] of layers.entries()) {
+  for (const [index, layer] of indexed(layers)) {
     const origin = boxIn(rect, style, cycled(origins, index, "padding-box"));
     const region = regionOf(
       cycled(sizes, index, "auto"),
@@ -192,7 +193,7 @@ const imageMisses = (
   const positions = listOf(style.backgroundPosition);
   const repeats = listOf(style.backgroundRepeat);
   const origins = listOf(style.backgroundOrigin);
-  const layers = [...listOf(style.backgroundImage).entries()].filter(
+  const layers = [...indexed(listOf(style.backgroundImage))].filter(
     ([, layer]) => layer !== "none"
   );
 
@@ -1095,7 +1096,7 @@ type Placed = { fill: Fill; at: number; slot: number | null };
 const placedOf = (steps: readonly Step[], text: DOMRect): Placed[] | null => {
   const out: Placed[] = [];
 
-  for (const [at, step] of steps.entries()) {
+  for (const [at, step] of indexed(steps)) {
     const { look } = step;
 
     if (look?.fills === null) {

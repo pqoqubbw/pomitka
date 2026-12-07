@@ -9,6 +9,7 @@ import {
   wordsOf,
 } from "./layers";
 import type { Region } from "./layers";
+import { indexed } from "./native";
 
 type Stop = { alpha: number; at: number | null };
 
@@ -289,7 +290,7 @@ const maskIsInert = (
   const repeats = listOf(style.maskRepeat);
   const perLayer: Region[][] = [];
 
-  for (const [index, inner] of layers.entries()) {
+  for (const [index, inner] of indexed(layers)) {
     const region = regionOf(
       cycled(sizes, index, "auto"),
       cycled(positions, index, "0px 0px"),

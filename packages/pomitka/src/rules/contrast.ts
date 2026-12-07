@@ -56,6 +56,7 @@ import type { Fill, Free, Look, Maybe, Painted, Tint } from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
 import { maskIsInert } from "../core/mask";
+import { indexed, times } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { paintsAbove, paintsBetween } from "../core/order";
 import { prepareCssAndCover } from "../core/prepare";
@@ -1106,7 +1107,7 @@ const composeMixes = (
 
   let below: Flow = "none";
 
-  for (const [at, node] of chain.entries()) {
+  for (const [at, node] of indexed(chain)) {
     const layer = readLayer(node, ctx);
     const flat = node === propagated || node === html;
     const bg =
@@ -1486,7 +1487,7 @@ const variantsOf = (walked: Walked): Walked[] => {
       walked.fills.length,
       ...picked.map((item) => item.slot + 1)
     );
-    const fills = Array.from({ length: size }, (_, index) => [
+    const fills = times(size, (index) => [
       ...(walked.fills[index] ?? NO_COLORS),
     ]);
     const overlays = [...walked.over];
@@ -1667,7 +1668,7 @@ const walkWith = (
   const scrollers: Scrollers = { x: null, y: null };
   let free: Free = "";
 
-  for (const [at, node] of chain.entries()) {
+  for (const [at, node] of indexed(chain)) {
     const layer = readLayer(node, ctx);
     const paint = paintOf(layer, below);
 
@@ -2082,7 +2083,7 @@ const parseGradient = (raw: string): Gradient | null => {
   const stops: Stop[] = [];
   let last = 0;
 
-  for (const [index, stop] of parsed.entries()) {
+  for (const [index, stop] of indexed(parsed)) {
     if (stop === null) {
       return null;
     }
@@ -2207,9 +2208,9 @@ const gradientClears = (
 
       const [from, to] = gradientRange(area, gradient.angle, text);
       const points = [
-        ...Array.from(
-          { length: GRADIENT_STEPS + 1 },
-          (_, step) => from + ((to - from) * step) / GRADIENT_STEPS
+        ...times(
+          GRADIENT_STEPS + 1,
+          (step) => from + ((to - from) * step) / GRADIENT_STEPS
         ),
         ...gradient.stops
           .map((stop) => stop.at)
@@ -2257,7 +2258,7 @@ const shadowsOf = (raw: string): Shadow[] | null => {
 };
 
 const blendRatios = (fg: Rgba, back: Rgba, shadow: Rgba, from: number) =>
-  Array.from({ length: BLEND_STEPS + 1 - from }, (_, step) =>
+  times(BLEND_STEPS + 1 - from, (step) =>
     contrastRatio(
       fg,
       mixRgba(back, shadow, (shadow.a * (from + step)) / BLEND_STEPS)

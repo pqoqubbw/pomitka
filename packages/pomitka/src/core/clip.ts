@@ -1,3 +1,5 @@
+import { indexed } from "./native";
+
 type Point = { x: number; y: number };
 
 const POLYGON = /^polygon\((?<inner>.*)\)$/u;
@@ -70,7 +72,7 @@ const bandRects = (
   const middle = (top + bottom) / 2;
   const crossings: { x: number; turn: number }[] = [];
 
-  for (const [index, from] of points.entries()) {
+  for (const [index, from] of indexed(points)) {
     const to = points[(index + 1) % points.length] ?? from;
 
     if (
@@ -153,7 +155,7 @@ const clipRects = (value: string, box: DOMRect): DOMRect[] | null => {
   );
   const rects: DOMRect[] = [];
 
-  for (const [index, top] of ys.entries()) {
+  for (const [index, top] of indexed(ys)) {
     const bottom = ys[index + 1];
 
     if (bottom !== undefined && bottom > top) {

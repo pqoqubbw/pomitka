@@ -13,6 +13,10 @@ const GRADIENT =
 const PHOTO =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
 
+const toArray = function toArray(this: unknown[]): unknown[] {
+  return [...this];
+};
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -387,6 +391,41 @@ describe("contrast on census rows", () => {
   it.each(CASES)("$name", async ({ html }) => {
     document.body.innerHTML = `<section>${html}</section>`;
     engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("goodreads.com checks text on a page whose Prototype 1.7 replaced Array.from and entries", async () => {
+    const from = Object.getOwnPropertyDescriptor(Array, "from");
+    const entries = Object.getOwnPropertyDescriptor(Array.prototype, "entries");
+
+    Object.defineProperty(Array, "from", {
+      configurable: true,
+      value: (items: ArrayLike<unknown> | null): unknown[] => {
+        const list: unknown[] = [];
+
+        for (let index = 0; index < (items?.length ?? 0); index += 1) {
+          list.push(items?.[index]);
+        }
+
+        return list;
+      },
+      writable: true,
+    });
+
+    Reflect.defineProperty(Array.prototype, "entries", {
+      configurable: true,
+      value: toArray,
+      writable: true,
+    });
+
+    try {
+      document.body.innerHTML = `<section><div style="background: rgb(255, 255, 255); padding: 20px"><p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153); font: 12px sans-serif">By creating an account, you agree to the Terms of Service</p></div></section>`;
+      engine = await audit("aa", [contrast]);
+    } finally {
+      Object.defineProperty(Array, "from", from ?? {});
+      Reflect.defineProperty(Array.prototype, "entries", entries ?? {});
+    }
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
