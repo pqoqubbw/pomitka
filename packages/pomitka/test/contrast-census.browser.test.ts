@@ -39,6 +39,16 @@ const tinted = (fill: string): string => {
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
+      <div style="background: rgb(255, 255, 255); padding: 20px">
+        <button>Save</button>
+        <button type="submit">x</button>
+        <button><span>Cancel</span></button>
+        <input type="button" value="Open">
+      </div>`,
+    name: "default buttons on a white page keep the browser's own colors",
+  },
+  {
+    html: `
       <pre style="margin: 0; padding: 16px; background: rgb(253, 250, 235); color: rgb(77, 77, 76); font: 14.4px/21px monospace">
         <div><span data-expect="contrast:certain" style="color: rgb(245, 135, 31)">1</span><span style="color: rgb(77, 77, 76)"> n </span></div>
       </pre>

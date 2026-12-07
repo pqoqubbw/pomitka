@@ -500,12 +500,14 @@ const NATIVE_CONTROLS =
 const NATIVE_REASON =
   "safari draws this control natively, so its background is unknown";
 
-const uaLook = new Map<string, string>();
+type UaLook = { color: string; look: string };
+
+const uaLook = new Map<string, UaLook>();
 
 const lookOf = (style: CSSStyleDeclaration): string =>
   `${style.backgroundColor}|${style.backgroundImage}|${style.borderTopStyle}|${style.borderTopWidth}`;
 
-const defaultLook = (el: Element): string => {
+const defaultLook = (el: Element): UaLook => {
   const type = attrOf(el, "type") ?? "";
   const key = `${tagOf(el)}:${type}`;
   const cached = uaLook.get(key);
@@ -522,7 +524,11 @@ const defaultLook = (el: Element): string => {
         control.setAttribute("type", type);
       }
     },
-    (control) => lookOf(getComputedStyle(control))
+    (control) => {
+      const style = getComputedStyle(control);
+
+      return { color: style.color, look: lookOf(style) };
+    }
   );
 
   uaLook.set(key, look);
@@ -543,7 +549,7 @@ const nativeReason = (el: Element, style: CSSStyleDeclaration): string | null =>
   paintsNatively() &&
   style.appearance !== "none" &&
   matchesOf(el, NATIVE_CONTROLS) &&
-  lookOf(style) === defaultLook(el)
+  lookOf(style) === defaultLook(el).look
     ? NATIVE_REASON
     : null;
 
@@ -2514,6 +2520,44 @@ const shadowKnown = (walked: Walked, canvas: Canvas, sample: Sample): boolean =>
   (walked.opaque || !canvas.unknown) &&
   sample.fg.rgba.a >= 1;
 
+const nativeClears = (
+  sample: Sample,
+  walked: Walked,
+  ctx: RuleContext
+): boolean => {
+  const at = CHAIN.findIndex(
+    (node) => readLayer(node, ctx).image === NATIVE_REASON
+  );
+  const control = CHAIN[at];
+
+  if (
+    control === undefined ||
+    walked.reasons.length !== 1 ||
+    walked.maybe.length > 0 ||
+    walked.over.length > 0 ||
+    walked.tints.length > 0 ||
+    walked.fills.some((list) => list.length > 0)
+  ) {
+    return false;
+  }
+
+  const layer = readLayer(control, ctx);
+  const own = parseColor(defaultLook(control).color)?.rgba;
+
+  return (
+    layer.opacity === 1 &&
+    layer.group === null &&
+    layer.blur === 0 &&
+    own !== undefined &&
+    toCss(own) === toCss(sample.fg.rgba) &&
+    CHAIN.slice(0, at).every((node) => {
+      const item = readLayer(node, ctx);
+
+      return item.bg.a === 0 && plainLayer(item);
+    })
+  );
+};
+
 const clearedBy = (
   reason: string,
   el: Element,
@@ -2565,6 +2609,10 @@ const clearedBy = (
       ) &&
       sides.size === 1
     );
+  }
+
+  if (reason === NATIVE_REASON) {
+    return nativeClears(sample, walked, ctx);
   }
 
   return (
