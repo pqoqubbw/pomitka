@@ -300,27 +300,42 @@ const settle = (url: string, tone: Rgba[] | null, sized: boolean): void => {
   }
 };
 
-const loadSize = async (url: string): Promise<boolean> => {
+const decoded = async (url: string): Promise<HTMLImageElement | null> => {
   const img = DOC.createTag(document, "img");
 
   img.src = url;
 
-  const loaded = await img
+  return await img
     .decode()
-    .then(() => true)
-    .catch(() => img.complete);
+    .then(() => img)
+    .catch(() => (img.complete && img.naturalWidth === 0 ? null : img));
+};
 
-  if (!loaded) {
-    return false;
-  }
+const servedOk = (url: string): boolean =>
+  performance.getEntriesByName(url, "resource").some((entry) => {
+    const status = (entry as PerformanceResourceTiming).responseStatus;
 
-  const { naturalHeight: h, naturalWidth: w } = img;
+    return status >= 200 && status < 300;
+  });
 
-  if (w === 0 && h === 0) {
+const loadSize = async (url: string): Promise<boolean> => {
+  const img = await decoded(url);
+
+  if (img === null) {
+    if (servedOk(url) || (await decoded(url)) !== null) {
+      return false;
+    }
+
     SIZES.set(url, [0, 0]);
 
     return true;
   }
+
+  if (!img.complete) {
+    return false;
+  }
+
+  const { naturalHeight: h, naturalWidth: w } = img;
 
   if (w <= 0 || h <= 0 || w === DEFAULT_SIZE[0] || h === DEFAULT_SIZE[1]) {
     return false;

@@ -75,26 +75,47 @@ const untouchedFixtures = (): Plugin => ({
   name: "untouched-fixtures",
 });
 
-const HELD_IMAGE = /^\/__pomitka\/(?<verb>hold|release)\/(?<key>[\w-]+)$/u;
+const HELD_IMAGE =
+  /^\/__pomitka\/(?<verb>hold|release|flaky)\/(?<key>[\w-]+)$/u;
 
 const HELD_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="16"></svg>';
 
-const serveHeld = (response: ServerResponse): void => {
+const FLAKY_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="16"><rect width="40" height="16"/></svg>';
+
+const serveHeld = (response: ServerResponse, svg = HELD_SVG): void => {
   response.setHeader("content-type", "image/svg+xml");
   response.setHeader("cache-control", "no-store");
-  response.end(HELD_SVG);
+  response.end(svg);
 };
 
 const heldImages = (): Plugin => {
   const held = new Map<string, ServerResponse[]>();
   const released = new Set<string>();
+  const tries = new Map<string, number>();
 
   return {
     configureServer: (server) => {
       server.middlewares.use((request, response, next) => {
         const { key = "", verb } =
           HELD_IMAGE.exec(request.url ?? "")?.groups ?? {};
+
+        if (verb === "flaky") {
+          const image = request.headers["sec-fetch-dest"] === "image";
+          const count = (tries.get(key) ?? 0) + Number(image);
+
+          tries.set(key, count);
+
+          if (!image || count === 2) {
+            response.statusCode = 503;
+            response.end();
+          } else {
+            serveHeld(response, FLAKY_SVG);
+          }
+
+          return;
+        }
 
         if (verb === "hold") {
           if (released.has(key)) {
