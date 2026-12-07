@@ -1,6 +1,7 @@
 import type { Mark, RuleContext } from "../types";
 import { parseColor } from "./color";
 import { DOC } from "./doc";
+import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
@@ -188,7 +189,7 @@ const paintsBox = (
   s: CSSStyleDeclaration,
   ctx: RuleContext
 ): boolean =>
-  MEDIA.has(el.localName) ||
+  MEDIA.has(tagOf(el)) ||
   !CLEAR.has(s.backgroundColor) ||
   s.backgroundImage !== "none" ||
   !inertFilter(s.filter) ||
@@ -438,7 +439,7 @@ const addPaint = (
     whole &&
     !own &&
     el.namespaceURI !== SVG_NS &&
-    !REPLACED.has(el.localName) &&
+    !REPLACED.has(tagOf(el)) &&
     mayPlacePseudos(el, ctx)
       ? pseudoReach(el)
       : [];
@@ -532,7 +533,7 @@ const visit = (
   index: Index,
   ctx: RuleContext
 ): Walk | null => {
-  if (ctx.isOwn(el) || el.localName.startsWith("pomitka")) {
+  if (ctx.isOwn(el) || tagOf(el).startsWith("pomitka")) {
     return null;
   }
 

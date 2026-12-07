@@ -387,7 +387,7 @@ const newParents = (): Map<Element, Element | null> => new Map();
 const newSealed = (): Set<Element> => new Set();
 
 const columnPaints = (el: Element, ctx: RuleContext): boolean => {
-  if (el.localName !== "td" && el.localName !== "th") {
+  if (tagOf(el) !== "td" && tagOf(el) !== "th") {
     return false;
   }
 
@@ -504,7 +504,7 @@ const lookOf = (style: CSSStyleDeclaration): string =>
 
 const defaultLook = (el: Element): string => {
   const type = attrOf(el, "type") ?? "";
-  const key = `${el.localName}:${type}`;
+  const key = `${tagOf(el)}:${type}`;
   const cached = uaLook.get(key);
 
   if (cached !== undefined) {
@@ -513,7 +513,7 @@ const defaultLook = (el: Element): string => {
 
   const look = probeControl(
     document,
-    el.localName,
+    tagOf(el),
     (control) => {
       if (type !== "") {
         control.setAttribute("type", type);
@@ -878,7 +878,7 @@ const MEDIA_TAGS = new Set([
 const MEDIA_REASON = "the text sits over an image or video";
 
 const isMedia = (hit: Element): boolean => {
-  if (MEDIA_TAGS.has(hit.localName)) {
+  if (MEDIA_TAGS.has(tagOf(hit))) {
     return true;
   }
 
@@ -1905,7 +1905,7 @@ const unseen = (el: Element): boolean => {
 };
 
 const isSkipped = (el: Element): boolean => {
-  if (SKIP_TEXT.has(el.localName) || closestOf(el, "svg")) {
+  if (SKIP_TEXT.has(tagOf(el)) || closestOf(el, "svg")) {
     return true;
   }
 
@@ -2001,7 +2001,7 @@ const fieldValue = (el: Element): string =>
     : "";
 
 const sampleOf = (el: Element): Sample | null => {
-  if (SKIP_TEXT.has(el.localName)) {
+  if (SKIP_TEXT.has(tagOf(el))) {
     return null;
   }
 
@@ -2881,7 +2881,7 @@ const clears = (fg: Rgba, back: Rgba, need: number): boolean =>
 const BLUR_STEPS = [0, 0.25, 0.5, 0.75, 1];
 
 const plainPaint = (node: Element, style: CSSStyleDeclaration): boolean =>
-  !MEDIA_TAGS.has(node.localName) &&
+  !MEDIA_TAGS.has(tagOf(node)) &&
   (style.filter === "none" || BLUR_ONLY.test(style.filter)) &&
   style.mixBlendMode === "normal" &&
   (style.maskImage === "" || style.maskImage === "none");
@@ -3000,7 +3000,7 @@ const othersHold =
       !fails &&
       ((floor !== null && !floor.contains(node)) ||
         (whole &&
-          MEDIA_TAGS.has(node.localName) &&
+          MEDIA_TAGS.has(tagOf(node)) &&
           !contains(rectOf(node, ctx), text)) ||
         !paintsBetween(node, el, floor))
     ) {

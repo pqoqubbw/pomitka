@@ -1,3 +1,4 @@
+import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
 import { indexIn } from "./epoch";
 import { HOLDS } from "./fills";
@@ -64,7 +65,7 @@ const layerOf = (z: number): number => {
 };
 
 const own = (node: Element, s: CSSStyleDeclaration, text: boolean): number =>
-  text || MEDIA.has(node.localName) || s.display.startsWith("inline")
+  text || MEDIA.has(tagOf(node)) || s.display.startsWith("inline")
     ? INLINE
     : BLOCK;
 
