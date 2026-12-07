@@ -584,6 +584,16 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "tina.io cookie button with an opaque flat gradient on a gradient banner",
   },
+  {
+    html: `
+      <style>
+        body { background: rgb(21, 21, 21); }
+        body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background-image: radial-gradient(95% 65% at 32% -14%, rgba(240, 239, 236, 0.05), rgba(0, 0, 0, 0) 60%); mask-image: linear-gradient(rgb(0, 0, 0) 0%, rgb(0, 0, 0) 48%, rgba(0, 0, 0, 0) 90%); }
+      </style>
+      <h1 style="margin: 40px; color: rgb(240, 239, 236); font: 500 48px sans-serif">Managed Agent Platform</h1>
+      <p data-expect="contrast:certain" style="margin: 40px; color: rgb(80, 80, 80); font: 16px sans-serif">Trusted by teams</p>`,
+    name: "ellipsis.dev hero text under a masked full-screen glow",
+  },
 ];
 
 describe("contrast on census rows", () => {

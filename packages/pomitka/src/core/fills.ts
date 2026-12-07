@@ -19,6 +19,7 @@ type Fill = {
   after: boolean;
   color: Rgba | null;
   mode: Mode;
+  masked: boolean;
   pinned: boolean;
   rect: DOMRect;
   style: CSSStyleDeclaration | null;
@@ -878,13 +879,18 @@ const fillsOf = (
     holderOf(host, "fixed") === null;
   const mode = modeOf(style);
   const clips = clipRects(style.clipPath, rect);
-  const plain =
-    plainEffects(style) &&
+  const shaped =
     silent(style.content) &&
     mode !== null &&
     clips !== null &&
     !turned(shift) &&
     !(stretched(shift) && strips(style, rect).length > 0);
+  const plain = plainEffects(style) && shaped;
+  const masked =
+    shaped &&
+    !plain &&
+    style.filter === "none" &&
+    style.backgroundColor === "rgba(0, 0, 0, 0)";
   const after = pseudo === "::after";
   const z = zOf(style.zIndex);
   const patches: Patch[] = plain
@@ -900,14 +906,15 @@ const fillsOf = (
         rect: band,
       })),
     ],
-    plain && style.clipPath !== "none" ? clips : null
+    (plain || masked) && style.clipPath !== "none" ? clips : null
   ).map((patch): Fill => ({
     after,
     color: patch.color,
+    masked,
     mode: mode ?? "normal",
     pinned,
     rect: patch.rect,
-    style: plain ? style : null,
+    style: plain || masked ? style : null,
     z,
   }));
 };
@@ -1060,11 +1067,15 @@ type Painted = {
 
 const MAX_MAYBE = 8;
 
+const KEY_SCALE = 10_000;
+
 const alphaEnds = (colors: readonly Rgba[]): Rgba[] => {
   const ends = new Map<string, { low: Rgba; high: Rgba }>();
 
   for (const color of colors) {
-    const key = `${color.r},${color.g},${color.b}`;
+    const key = [color.r, color.g, color.b]
+      .map((channel) => Math.round(channel * KEY_SCALE))
+      .join();
     const known = ends.get(key);
 
     if (color.a > 0) {
@@ -1098,7 +1109,11 @@ const hullPlaced = (
     return false;
   }
 
-  for (const color of alphaEnds(hull)) {
+  for (const color of alphaEnds(
+    fill.masked
+      ? [...hull, ...hull.map((item) => ({ ...item, a: item.a / 2 }))]
+      : hull
+  )) {
     if (
       !painted.maybe.some(
         (item) =>
