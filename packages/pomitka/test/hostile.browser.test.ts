@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { createPomitka, start } from "../src";
 import type { Instance } from "../src";
+import { DOC } from "../src/core/doc";
 import { RULES } from "../src/rules";
 import { autocomplete } from "../src/rules/autocomplete";
 import { name } from "../src/rules/name";
@@ -128,7 +129,7 @@ describe("hostile pages", () => {
     }
 
     Reflect.deleteProperty(window, "navigation");
-    document.body.replaceChildren();
+    DOC.body(document).replaceChildren();
   });
 
   it("keeps running when the page replaces window.navigation", async () => {
@@ -328,6 +329,25 @@ describe("hostile pages", () => {
       events: [],
       patched: plain,
     });
+  });
+
+  it("settles with rings drawn on a form whose field shadows parentElement", async () => {
+    document.body.innerHTML = `<main><p>Books</p></main><form aria-label="search"><input name="parentElement" aria-label="query"><button></button></form>`;
+
+    const instance = start({ force: true, id: "clobbered" });
+
+    live.push(instance);
+
+    await instance.settled();
+    document.body.insertAdjacentHTML("beforeend", "<button></button>");
+    await instance.settled();
+    await frames();
+
+    for (const host of document.querySelectorAll("pomitka-root")) {
+      host.remove();
+    }
+
+    expect(rulesOf(instance).filter((rule) => rule === "name")).toHaveLength(2);
   });
 
   it("keeps working when page elements shadow document and form members", async () => {

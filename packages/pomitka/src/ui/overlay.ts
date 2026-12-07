@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import { tagOf, removeNode } from "../core/dom";
+import { parentOf } from "../core/el";
 import { indexed } from "../core/native";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
@@ -672,7 +673,7 @@ const visitFixed = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
     walk.loose = true;
   }
 
-  let up = node.parentElement;
+  let up = parentOf(node);
 
   while (up && up !== DOC.documentElement(document)) {
     const upStyle = getComputedStyle(up);
@@ -683,7 +684,7 @@ const visitFixed = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
       walk.loose = true;
     }
 
-    up = up.parentElement;
+    up = parentOf(up);
   }
 };
 
@@ -694,7 +695,7 @@ const visitSticky = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
 
   walk.sticky ??= node;
 
-  const parent = node.parentElement;
+  const parent = parentOf(node);
   const parentDisplay = parent ? getComputedStyle(parent).display : "block";
 
   if (parentDisplay.includes("grid") || parentDisplay === "contents") {
@@ -718,7 +719,7 @@ const walkChain = (el: Element) => {
   for (
     let node: Element | null = el;
     node && node !== DOC.documentElement(document);
-    node = node.parentElement
+    node = parentOf(node)
   ) {
     const style = getComputedStyle(node);
 
@@ -2365,7 +2366,7 @@ const createOverlay = (
       return known;
     }
 
-    const parent = required(el.parentElement);
+    const parent = required(parentOf(el));
     const p = getComputedStyle(parent);
     const margin = leadingNumber(getComputedStyle(el).marginTop) || 0;
     const contentTop =
@@ -2391,12 +2392,12 @@ const createOverlay = (
 
   const readSticky = (layer: Layer, list: Entry[]): StickyPlan | null => {
     const el = layer.sticky;
+    const parent = el?.isConnected === true ? parentOf(el) : null;
 
-    if (el?.isConnected !== true || !el.parentElement) {
+    if (!el || !parent) {
       return null;
     }
 
-    const parent = el.parentElement;
     const r = el.getBoundingClientRect();
     const o = originOf(layer);
     let extent: Region | null = null;
