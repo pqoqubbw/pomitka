@@ -768,6 +768,20 @@ const CASES: readonly { name: string; html: string }[] = [
       ${Array.from({ length: 24 }, (_, index) => `<div class="tile"><div class="wash"></div><p data-expect="contrast:certain">Lane ${index}</p></div>`).join("")}`,
     name: "nuvocargo.com image colors stay the same however many texts share the image",
   },
+  {
+    html: `
+      <div style="background: rgb(0, 0, 0); padding: 20px">
+        <button data-expect="contrast:review" style="position: relative; isolation: isolate; display: inline-flex; height: 40px; align-items: center; padding: 0 18px; border: 0; border-radius: 9999px; background: rgb(10, 10, 11); color: rgb(10, 10, 11); font: 600 14px/20px sans-serif">
+          <span style="pointer-events: none; position: absolute; inset: 0; z-index: -10; border-radius: inherit; background-image: radial-gradient(100% 100% at 50% 0%, rgb(84, 255, 209) 56%, rgb(73, 181, 250) 100%)"></span>
+          Start trial
+        </button>
+        <button data-expect="contrast:certain" style="position: relative; display: inline-flex; height: 40px; align-items: center; padding: 0 18px; border: 0; border-radius: 9999px; background: rgb(10, 10, 11); color: rgb(40, 40, 40); font: 600 14px/20px sans-serif">
+          <span style="pointer-events: none; position: absolute; inset: 0; z-index: -10; border-radius: inherit; background-image: radial-gradient(100% 100% at 50% 0%, rgb(84, 255, 209) 56%, rgb(73, 181, 250) 100%)"></span>
+          Start trial
+        </button>
+      </div>`,
+    name: "instatus.com text over a negative z-index gradient inside an isolated button is never judged on the button's fill",
+  },
 ];
 
 describe("contrast on census rows", () => {

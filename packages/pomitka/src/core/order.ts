@@ -201,9 +201,12 @@ const paintsAbove = (painter: Element, text: Element): boolean => {
 const paintsBelow = (painter: Element, floor: Element): boolean => {
   const top = commonOf(painter, floor);
 
+  if (top === floor) {
+    return painter !== floor && !overFloor(painter, floor);
+  }
+
   return (
     top !== painter &&
-    top !== floor &&
     lower(rankOf(painter, top, false), rankOf(floor, top, false))
   );
 };

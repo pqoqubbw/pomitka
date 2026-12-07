@@ -77,6 +77,9 @@ type Saved = { index: Index; mark: Mark };
 
 const BAND = 256;
 
+const sunk = (s: CSSStyleDeclaration): boolean =>
+  s.position !== "static" && s.zIndex.startsWith("-");
+
 const SLACK = 1;
 
 const SCROLLING: ReadonlySet<string> = new Set(["auto", "scroll"]);
@@ -1039,12 +1042,16 @@ const kinOf = (owners: readonly Element[]): Kin => {
   }
 
   const related = (el: Element): boolean => {
+    let loose = false;
+
     for (let node: Element | null = el; node; node = flatParentOf(node)) {
       const under = above.get(node);
 
       if (under !== undefined) {
-        return node === el || under;
+        return node === el || (under && !loose);
       }
+
+      loose ||= sunk(getComputedStyle(node));
     }
 
     return false;
