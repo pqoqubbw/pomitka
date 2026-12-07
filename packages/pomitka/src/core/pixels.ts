@@ -304,9 +304,23 @@ const loadSize = async (url: string): Promise<boolean> => {
   const img = DOC.createTag(document, "img");
 
   img.src = url;
-  await img.decode();
+
+  const loaded = await img
+    .decode()
+    .then(() => true)
+    .catch(() => img.complete);
+
+  if (!loaded) {
+    return false;
+  }
 
   const { naturalHeight: h, naturalWidth: w } = img;
+
+  if (w === 0 && h === 0) {
+    SIZES.set(url, [0, 0]);
+
+    return true;
+  }
 
   if (w <= 0 || h <= 0 || w === DEFAULT_SIZE[0] || h === DEFAULT_SIZE[1]) {
     return false;

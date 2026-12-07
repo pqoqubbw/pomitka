@@ -53,6 +53,7 @@ import {
   imageMisses,
   inertFilter,
   paintedBox,
+  PSEUDOS,
   pseudoLook,
 } from "../core/fills";
 import type { Fill, Free, Look, Maybe, Painted, Tint } from "../core/fills";
@@ -3475,7 +3476,14 @@ const touches = (
   text: DOMRect,
   ctx: RuleContext
 ): boolean => {
-  if (mayHavePseudos(node, ctx)) {
+  if (
+    mayHavePseudos(node, ctx) &&
+    PSEUDOS.some((pseudo) => {
+      const { content } = getComputedStyle(node, pseudo);
+
+      return content !== "none" && content !== "normal";
+    })
+  ) {
     return true;
   }
 

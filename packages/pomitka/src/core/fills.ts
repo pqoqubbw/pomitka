@@ -230,15 +230,22 @@ const imageMisses = (
     ([, layer]) => layer !== "none"
   );
 
+  const scroll = listOf(style.backgroundAttachment).every(
+    (value) => value === "scroll"
+  );
+
   return (
     layers.length > 0 &&
-    listOf(style.backgroundAttachment).every((value) => value === "scroll") &&
     layers.every(([index, layer]) => {
+      const known = sizeOf(layer);
+
+      if (known?.[0] === 0 && known[1] === 0) {
+        return true;
+      }
+
       const box = boxIn(rect, style, cycled(origins, index, "padding-box"));
       const words = wordsOf(cycled(sizes, index, "auto"));
-      const natural = words.every((word) => word === "auto")
-        ? sizeOf(layer)
-        : null;
+      const natural = words.every((word) => word === "auto") ? known : null;
       const [width, height] = natural?.map((value) => `${value}px`) ?? words;
       const [x, y] = wordsOf(cycled(positions, index, "0% 0%"));
       const repeat = wordsOf(cycled(repeats, index, "repeat"));
@@ -248,6 +255,7 @@ const imageMisses = (
       ];
 
       return (
+        scroll &&
         PLACED_LAYER.test(layer) &&
         (spanMisses(width, x, rx, {
           from: text.left,

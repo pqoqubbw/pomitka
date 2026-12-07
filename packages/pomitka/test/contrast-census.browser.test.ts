@@ -507,6 +507,23 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <style>.tw ::before, .tw ::after { content: var(--tw-content); }</style>
+      <div class="tw" style="background: rgb(242, 241, 238)">
+        <nav style="position: relative; z-index: 10; width: 256px; padding: 20px 32px"><a style="color: rgb(79, 79, 79); font: 14px sans-serif">List runs</a> <a data-expect="contrast:certain" style="color: rgb(160, 160, 160); font: 14px sans-serif">Get run</a></nav>
+        <main style="height: 400px"><span style="position: fixed; inset: 0; pointer-events: none; background: url('/__pomitka/missing/frame.svg') 100% 0% / auto no-repeat fixed"></span></main>
+      </div>`,
+    name: "docs.coval.ai sidebar over a fixed full-screen layer whose image fails to load",
+  },
+  {
+    html: `
+      <div style="background: rgb(242, 241, 238)">
+        <nav style="position: relative; z-index: 10; width: 256px; padding: 0"><a data-expect="contrast:review" style="color: rgb(79, 79, 79); font: 14px sans-serif">List runs</a></nav>
+        <main style="height: 400px"><span style="position: fixed; inset: 0; pointer-events: none; background: url('${ARROW}') 0 0 / 2000px 2000px no-repeat"></span></main>
+      </div>`,
+    name: "docs.coval.ai sidebar over a fixed full-screen layer whose image covers it",
+  },
+  {
+    html: `
       <ul style="margin: 0; padding: 0; list-style: none; background: rgb(255, 255, 255); width: 660px">
         <li><a style="position: relative; display: block; padding: 9px 70px 6px 18px; background: url('${ARROW}') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif">Headline <span data-expect="contrast:certain" style="color: rgb(120, 120, 113); font-size: 12px">01:11</span></a></li>
         <li><a style="position: relative; display: block; padding: 9px 70px 6px 18px; background: url('${ARROW}') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif">Headline <span style="color: rgb(90, 90, 90); font-size: 12px">01:12</span></a></li>
