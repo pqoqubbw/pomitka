@@ -661,30 +661,21 @@ const outside = (
   y: number,
   grow: number
 ): DOMRect[] => {
-  const left = rect.left + x - grow;
-  const top = rect.top + y - grow;
-  const right = rect.right + x + grow;
-  const bottom = rect.bottom + y + grow;
-  const upper = Math.max(top, rect.top);
-  const lower = Math.min(bottom, rect.bottom);
-  const bands = [
-    new DOMRect(left, top, right - left, Math.min(rect.top, bottom) - top),
-    new DOMRect(
-      left,
-      Math.max(rect.bottom, top),
-      right - left,
-      bottom - Math.max(rect.bottom, top)
-    ),
-    new DOMRect(left, upper, Math.min(rect.left, right) - left, lower - upper),
-    new DOMRect(
-      Math.max(rect.right, left),
-      upper,
-      right - Math.max(rect.right, left),
-      lower - upper
-    ),
-  ];
+  const o = new DOMRect(
+    rect.left + x - grow,
+    rect.top + y - grow,
+    rect.width + grow * 2,
+    rect.height + grow * 2
+  );
+  const top = Math.max(o.top, rect.top);
+  const high = Math.min(o.bottom, rect.bottom) - top;
 
-  return bands.filter((band) => band.width > 0 && band.height > 0);
+  return [
+    new DOMRect(o.left, o.top, o.width, rect.top - o.top),
+    new DOMRect(o.left, rect.bottom, o.width, o.bottom - rect.bottom),
+    new DOMRect(o.left, top, rect.left - o.left, high),
+    new DOMRect(rect.right, top, o.right - rect.right, high),
+  ].filter((band) => band.width > 0 && band.height > 0);
 };
 
 const shadowBands = (shadow: string, rect: DOMRect): DOMRect[] =>
