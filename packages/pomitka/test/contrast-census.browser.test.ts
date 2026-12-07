@@ -40,6 +40,26 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .stage { position: relative; isolation: isolate; overflow: hidden; height: 240px; background: rgb(25, 25, 28); }
+        .glow { position: absolute; inset: -40% 30% 0 -40%; background: radial-gradient(rgba(253, 54, 110, 0.12) 0%, rgba(253, 54, 110, 0.04) 38%, rgba(0, 0, 0, 0) 72%); }
+        .glow + .glow { inset: -30% -40% 0 20%; background: radial-gradient(rgba(124, 103, 254, 0.11) 0%, rgba(124, 103, 254, 0.04) 40%, rgba(0, 0, 0, 0) 74%); }
+        .ask { position: relative; z-index: 1; display: flex; justify-content: center; padding-top: 80px; }
+        .pill { display: inline-flex; gap: 10px; padding: 6px 12px; border: 1px solid rgb(46, 46, 50); border-radius: 999px; background: rgba(26, 25, 29, 0.8); backdrop-filter: blur(8px); font: 13px sans-serif; }
+      </style>
+      <section class="stage">
+        <div class="glow"></div>
+        <div class="glow"></div>
+        <div class="ask"><div class="pill"><span style="color: rgb(159, 159, 169)">Are you an agent?</span></div></div>
+      </section>
+      <section class="stage">
+        <div class="glow" style="background: rgb(255, 255, 255)"></div>
+        <div class="ask"><div class="pill"><span data-expect="contrast:review" style="color: rgb(159, 159, 169)">Start with zero setup</span></div></div>
+      </section>`,
+    name: "appwrite.io pill blurs only a flat section and two faint glows",
+  },
+  {
+    html: `
+      <style>
         .hero { position: relative; background: rgb(255, 255, 255) url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#fff"/><image href="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=" width="10" height="10"/></svg>')}") center / cover; }
         .shade { position: relative; z-index: 2; padding: 50px; }
         .shade::before { content: ""; position: absolute; inset: 0; background: rgb(10, 14, 20); opacity: 0.7; }
