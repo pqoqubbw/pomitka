@@ -652,17 +652,39 @@ const staysAside = (
 
 const SHADOW_LENGTHS = /-?[\d.]+px/gu;
 
-const ring = (rect: DOMRect, width: number, inside: boolean): DOMRect[] => {
-  const outer = inside
-    ? rect
-    : new DOMRect(
-        rect.left - width,
-        rect.top - width,
-        rect.width + width * 2,
-        rect.height + width * 2
-      );
+const ring = (rect: DOMRect, width: number): DOMRect[] =>
+  SIDES.map((side) => stripOf(rect, side, width));
 
-  return SIDES.map((side) => stripOf(outer, side, width));
+const outside = (
+  rect: DOMRect,
+  x: number,
+  y: number,
+  grow: number
+): DOMRect[] => {
+  const left = rect.left + x - grow;
+  const top = rect.top + y - grow;
+  const right = rect.right + x + grow;
+  const bottom = rect.bottom + y + grow;
+  const upper = Math.max(top, rect.top);
+  const lower = Math.min(bottom, rect.bottom);
+  const bands = [
+    new DOMRect(left, top, right - left, Math.min(rect.top, bottom) - top),
+    new DOMRect(
+      left,
+      Math.max(rect.bottom, top),
+      right - left,
+      bottom - Math.max(rect.bottom, top)
+    ),
+    new DOMRect(left, upper, Math.min(rect.left, right) - left, lower - upper),
+    new DOMRect(
+      Math.max(rect.right, left),
+      upper,
+      right - Math.max(rect.right, left),
+      lower - upper
+    ),
+  ];
+
+  return bands.filter((band) => band.width > 0 && band.height > 0);
 };
 
 const shadowBands = (shadow: string, rect: DOMRect): DOMRect[] =>
@@ -675,11 +697,36 @@ const shadowBands = (shadow: string, rect: DOMRect): DOMRect[] =>
 
         const [x = 0, y = 0, blur = 0, spread = 0] = (
           part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []
-        ).map((value) => Math.abs(leadingNumber(value)));
-        const width = spread + blur + Math.max(x, y);
+        ).map(leadingNumber);
 
-        return width > 0 ? ring(rect, width, part.includes("inset")) : [];
+        if (part.includes("inset")) {
+          const width =
+            Math.abs(spread) + blur + Math.max(Math.abs(x), Math.abs(y));
+
+          return width > 0 ? ring(rect, width) : [];
+        }
+
+        return outside(rect, x, y, spread + blur);
       });
+
+const shadowTones = (shadow: string): Rgba[] | null => {
+  const tones: Rgba[] = [];
+
+  for (const part of shadow.split(SHADOW_SPLIT)) {
+    const colors = part.match(COLOR_TOKEN) ?? [];
+    const parsed = colors.length === 1 ? parseColor(colors[0] ?? "") : null;
+
+    if (parsed === null || parsed.outOfGamut) {
+      return null;
+    }
+
+    if (!part.includes("inset")) {
+      tones.push(parsed.rgba);
+    }
+  }
+
+  return tones;
+};
 
 const scrollsNow = (host: Element, style: CSSStyleDeclaration): boolean =>
   (SCROLLS.has(style.overflowX) && host.scrollWidth > host.clientWidth) ||
@@ -1409,5 +1456,6 @@ export {
   pseudoLook,
   SHADOW_SPLIT,
   shadowBands,
+  shadowTones,
   visibleShadow,
 };

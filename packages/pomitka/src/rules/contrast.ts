@@ -54,6 +54,7 @@ import {
   inertFilter,
   paintedBox,
   pseudoLook,
+  shadowTones,
 } from "../core/fills";
 import type { Fill, Free, Look, Maybe, Painted, Tint } from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
@@ -3486,14 +3487,64 @@ const failsBeside = (
   return floor !== null && paintsBelow(node, floor) ? true : null;
 };
 
+const shadowHolds = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge
+): boolean => {
+  const { el, fails, fg, floor, need } = judge;
+  const above = paintsAbove(node, el);
+
+  if (
+    !fails &&
+    !above &&
+    ((floor !== null && !floor.contains(node)) ||
+      !paintsBetween(node, el, floor))
+  ) {
+    return true;
+  }
+
+  const tones = shadowTones(style.boxShadow);
+
+  if (tones === null) {
+    return false;
+  }
+
+  const alpha = Number(style.opacity);
+
+  const shade = (back: Rgba, step: number): Rgba => {
+    let shaded = back;
+
+    for (const tone of tones) {
+      shaded = onto(fadeBy(tone, alpha * step), shaded);
+    }
+
+    return shaded;
+  };
+
+  const base = judge.base();
+  const ink = fg.a < 1 ? onto(fg, base) : fg;
+  const backs = BLUR_STEPS.map((step) => shade(base, step));
+  const texts = above
+    ? BLUR_STEPS.map((step) => shade(ink, step))
+    : backs.map((back) => (fg.a < 1 ? onto(fg, back) : fg));
+  const holds = holdsAll(texts, backs, need);
+
+  return fails ? holds === false : holds === true;
+};
+
 const othersHold =
   (judge: Judge, ctx: RuleContext): Harmless =>
-  (node, style) => {
+  (node, style, shadow) => {
     const { el, fails, fg, floor, need, text, whole } = judge;
     const beside = failsBeside(node, judge);
 
     if (beside !== null) {
       return beside;
+    }
+
+    if (shadow) {
+      return shadowHolds(node, style, judge);
     }
 
     if (

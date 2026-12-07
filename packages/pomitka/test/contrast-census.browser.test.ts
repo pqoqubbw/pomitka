@@ -895,6 +895,40 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "instatus.com text over a negative z-index gradient inside an isolated button is never judged on the button's fill",
   },
+  {
+    html: `
+      <style>
+        .terminal { height: 200px; border-radius: 8px; overflow: hidden; background: rgb(10, 10, 10); box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); }
+        .soft { height: 200px; border-radius: 8px; background: rgb(10, 10, 10); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        .caption { margin: 12px 0 0; text-align: center; font: 12px/16px sans-serif; }
+      </style>
+      <div style="background: rgb(255, 255, 255); padding: 20px 20px 80px">
+        <div class="terminal"></div>
+        <p class="caption" data-expect="contrast:review" style="color: rgb(106, 114, 130)">The <a href="#t" data-expect="contrast:review" style="color: inherit">tutorial spider</a>, crawling quotes.toscrape.com</p>
+        <div class="terminal" style="margin-top: 40px"></div>
+        <p class="caption" style="color: rgb(51, 51, 51)">Ink dark enough for the shadow</p>
+        <div class="terminal" style="margin-top: 40px"></div>
+        <p class="caption" data-expect="contrast:certain" style="color: rgb(153, 153, 153)">Ink too light even on white</p>
+        <div class="terminal" style="margin-top: 40px"></div>
+        <p class="caption" style="margin-top: 70px; color: rgb(106, 114, 130)">Below where the shadow reaches</p>
+        <div class="soft" style="margin-top: 40px"></div>
+        <p class="caption" style="color: rgb(106, 114, 130)">A small shadow that stops short</p>
+      </div>`,
+    name: "scrapy.org caption in the drop shadow of the terminal card above it",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255)">
+        <header style="position: relative; height: 40px; background: rgb(255, 255, 255); box-shadow: rgba(0, 0, 0, 0.15) 0px 2px 8px 0px"></header>
+        <nav style="height: 60px; overflow: auto; font: 14px/20px sans-serif">
+          <a href="#m" style="display: block; color: rgb(2, 48, 58)">Gradle User Manual</a>
+          <a href="#g" data-expect="contrast:review" style="display: block; margin-top: -20px; padding-left: 200px; color: rgb(118, 118, 118)">Getting Started</a>
+          <a href="#t" style="display: block; color: rgb(118, 118, 118)">Troubleshooting</a>
+          <div style="height: 200px"></div>
+        </nav>
+      </div>`,
+    name: "docs.gradle.org sidebar links under the header's small shadow",
+  },
 ];
 
 describe("contrast on census rows", () => {

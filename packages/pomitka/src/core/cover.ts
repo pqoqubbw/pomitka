@@ -32,6 +32,7 @@ type Painter = {
   order: number;
   style: CSSStyleDeclaration;
   text: boolean;
+  shadow: boolean;
   plain?: boolean;
 };
 
@@ -418,6 +419,19 @@ const addPainter = (index: Index, painter: Painter): void => {
   }
 };
 
+const boxesOf = (
+  pieces: readonly DOMRect[],
+  whole: boolean,
+  s: CSSStyleDeclaration,
+  reach: number
+): DOMRect[] => {
+  const bands = pieces
+    .slice(0, pieces.length - reach)
+    .flatMap((piece) => shadowBands(s.boxShadow, piece));
+
+  return whole ? [...pieces, ...bands] : bands;
+};
+
 type Walk = {
   island: Island;
   pinned: Element | null;
@@ -456,19 +470,19 @@ const addPaint = (
       : [];
   const pseudo = reach.length > 0;
   const pieces = [...piecesOf({ el, inline, pseudo: false }), ...reach];
-  const boxes = whole
-    ? pieces
-    : pieces.flatMap((piece) => shadowBands(s.boxShadow, piece));
+  const boxes = boxesOf(pieces, whole, s, reach.length);
   const painters: Painter[] = [];
 
-  for (const box of boxes) {
+  for (const [at, box] of indexed(boxes)) {
+    const shadow = !whole || at >= pieces.length;
     const painter = {
       box: placed(box, walk.island, index),
       el,
       island: walk.island,
       order,
+      shadow,
       style: s,
-      text,
+      text: text && !shadow,
     };
 
     painters.push(painter);
@@ -598,6 +612,7 @@ const visit = (
       el,
       island: walk.island,
       order,
+      shadow: false,
       style: s,
       text: false,
     };
@@ -731,9 +746,12 @@ const paintHolds = (
 
   const { painters } = paint;
   const pieces = piecesOf(paint);
-  const boxes = paint.whole
-    ? pieces
-    : [...pieces].flatMap((piece) => shadowBands(paint.style.boxShadow, piece));
+  const boxes = boxesOf(
+    pieces,
+    paint.whole,
+    paint.style,
+    pieces.length - piecesOf({ ...paint, pseudo: false }).length
+  );
 
   if (boxes.length !== painters.length) {
     return false;
@@ -1206,10 +1224,15 @@ const inOrder = (el: Element, memo: Map<Element, boolean>): boolean => {
   return result;
 };
 
-type Harmless = (el: Element, style: CSSStyleDeclaration) => boolean;
+type Harmless = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  shadow: boolean
+) => boolean;
 
 type Query = {
   harmless: Harmless | null;
+  place?: Box;
   kin: Kin;
   skip: Element | null;
   after: number;
@@ -1260,11 +1283,12 @@ const hitsIsland = (
       if (
         painter.el !== query.skip &&
         meets(painter.box, region) &&
+        !(painter.shadow && query.place && !meets(painter.box, query.place)) &&
         !below(painter, query) &&
         !query.kin.related(painter.el) &&
         glyphsMeet(painter, region, query) &&
         !(query.visual && ghostOf(painter, index, query.seen)) &&
-        !(query.harmless?.(painter.el, painter.style) ?? false)
+        !(query.harmless?.(painter.el, painter.style, painter.shadow) ?? false)
       ) {
         return true;
       }
@@ -1537,13 +1561,14 @@ const bare = (
 ): boolean =>
   harmless !== null &&
   !(rooted && index.bands.has(pin.el)) &&
-  harmless(pin.el, getComputedStyle(pin.el)) &&
+  harmless(pin.el, getComputedStyle(pin.el), false) &&
   (!deep ||
     [...(index.bands.get(pin.el)?.values() ?? [])]
       .flat()
       .every(
         (painter) =>
-          ghostOf(painter, index, seen) || harmless(painter.el, painter.style)
+          ghostOf(painter, index, seen) ||
+          harmless(painter.el, painter.style, painter.shadow)
       ));
 
 const pinnedCover = (
@@ -1835,8 +1860,9 @@ const overlapped = (
               after: -1,
               ctx,
               glyphs,
-              harmless: (node, style) =>
-                hairline(node) || harmless?.(node, style) === true,
+              place: inIsland(rect, outer, ctx),
+              harmless: (node, style, shadow) =>
+                hairline(node) || harmless?.(node, style, shadow) === true,
               kin,
               seen,
               skip: scroller,
@@ -1853,6 +1879,7 @@ const overlapped = (
         after: orderOf(scroller),
         ctx,
         glyphs,
+        place: inIsland(rect, outer, ctx),
         harmless,
         kin,
         seen,
