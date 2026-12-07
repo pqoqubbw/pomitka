@@ -576,6 +576,14 @@ const CASES: readonly { name: string; html: string }[] = [
       <div style="padding: 20px; background: ${NOISE}"><p data-expect="contrast:review" style="margin: 0; color: rgb(119, 119, 119); font: 14px/22px sans-serif">Models and views</p></div>`,
     name: "backbonejs.org black text on a light texture image, gray text on a noisy one",
   },
+  {
+    html: `
+      <div style="position: fixed; right: 0; bottom: 0; left: 0; z-index: 50; padding: 32px; background-image: linear-gradient(to right bottom in oklab, rgb(255, 114, 75) 0px, rgb(209, 63, 19) 100%)">
+        <button type="button" style="padding: 10px 24px; border: 0; color: rgb(165, 49, 15); background-image: linear-gradient(to right bottom, rgb(255, 255, 255), rgb(255, 255, 255)); font: 600 16px sans-serif">Accept All</button>
+        <button type="button" data-expect="contrast:review" style="padding: 10px 24px; border: 0; color: rgb(165, 49, 15); background-image: linear-gradient(to right bottom, rgba(255, 255, 255, 0.5), rgb(255, 255, 255)); font: 600 16px sans-serif">Decline</button>
+      </div>`,
+    name: "tina.io cookie button with an opaque flat gradient on a gradient banner",
+  },
 ];
 
 describe("contrast on census rows", () => {

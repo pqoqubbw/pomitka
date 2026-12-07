@@ -2677,9 +2677,10 @@ const hullBound = (
     colors === null ||
     walked.maybe.length > 0 ||
     walked.reasons.some((item) => item !== IMAGE_REASON) ||
-    chain.some(
-      (item, index) => index > at && readLayer(item, ctx).image !== null
-    ) ||
+    (colors.some((color) => color.a < 1) &&
+      chain.some(
+        (item, index) => index > at && readLayer(item, ctx).image !== null
+      )) ||
     (reason !== null && !shaded) ||
     (!walked.opaque && canvas.unknown)
   ) {
