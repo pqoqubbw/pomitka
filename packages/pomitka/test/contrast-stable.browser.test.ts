@@ -354,6 +354,34 @@ describe("contrast decided without the viewport", () => {
     expect(ids).toStrictEqual(["label:certain"]);
   });
 
+  it("judges again after the fade hydration starts right after the first pass", async () => {
+    document.body.innerHTML = `
+      <style>button{transition:opacity 300ms linear}button:disabled{opacity:0}</style>
+      ${Array.from({ length: 400 }, (_, index) => `<p style="${TEXT}color:#222">Line ${index}</p>`).join("")}
+      <button id="copy" disabled inert style="background:#fff;border:0"><div id="label" style="font:13px sans-serif;color:#797979">Copy as Markdown</div></button>
+    `;
+
+    const button = document.querySelector("#copy");
+    const pomitka = start({ overlay: false, rules: [contrast] });
+    const stop = pomitka.subscribe((event) => {
+      if (event.type === "pass") {
+        stop();
+        button?.removeAttribute("disabled");
+        button?.removeAttribute("inert");
+      }
+    });
+
+    await pomitka.settled(REVEAL_MS);
+
+    const found = pomitka
+      .issues()
+      .map((issue) => `${issue.el.id}:${issue.tier}`);
+
+    pomitka.destroy();
+
+    expect(found).toStrictEqual(["label:certain"]);
+  });
+
   it("treats bold text as large from exactly 14pt", async () => {
     document.body.innerHTML = `
       <p id="pt" style="${TEXT}font-size: 14pt; font-weight: 700; color: #949494">Bold at 14pt</p>

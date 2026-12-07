@@ -218,6 +218,10 @@ const createInstance = (
       return true;
     }
 
+    if (done && !(await engine.lookNow())) {
+      return true;
+    }
+
     const left = deadline - performance.now();
 
     if (destroyed || left <= 0) {

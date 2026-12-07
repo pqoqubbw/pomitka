@@ -62,6 +62,7 @@ type EngineOptions = {
 
 type Engine = {
   flushNow: () => Promise<void>;
+  lookNow: () => Promise<boolean>;
   issues: ReadonlyMap<string, Issue>;
   counts: () => Counts;
   last: () => Change | null;
@@ -708,6 +709,7 @@ const createEngine = (options: EngineOptions): Engine => {
   let documentDirty = true;
   let geometry = true;
   let running = false;
+  let flushing = false;
   let stopped = false;
   let lastSignal = 0;
   let lastHeavy = 0;
@@ -1282,6 +1284,8 @@ const createEngine = (options: EngineOptions): Engine => {
   const scrollBlocks = (): boolean => !syncing && scrolling();
 
   const busy = (): boolean => running && !stopped;
+
+  const inFlush = (): boolean => flushing || busy();
 
   const waitForScroll = async (): Promise<void> => {
     while (scrollBlocks()) {
@@ -2547,12 +2551,14 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     holdEpoch();
+    flushing = true;
 
     try {
       await pass();
     } catch (error) {
       fail("pomitka: a pass failed", error);
     } finally {
+      flushing = false;
       releaseEpoch();
       passMemo.clear();
       prepared.clear();
@@ -3796,6 +3802,59 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const lookNow = async (): Promise<boolean> => {
+    while (inFlush()) {
+      await wait(busy() ? ANIMATION_POLL_MS : 0);
+    }
+
+    drainRecords();
+    onRecords(takeRecords());
+
+    const marked = new Set(dirty);
+    const seen = new Set<Element>();
+    const from = changeId;
+
+    const collect: Listener = () => {
+      if (last === null || last.id < from) {
+        return;
+      }
+
+      for (const list of [last.added, last.changed, last.resolved]) {
+        for (const issue of list) {
+          seen.add(issue.el);
+        }
+      }
+    };
+
+    listeners.add(collect);
+
+    try {
+      await flushNow();
+    } finally {
+      listeners.delete(collect);
+    }
+
+    for (const issue of issues.values()) {
+      if (marked.has(issue.el)) {
+        seen.add(issue.el);
+      }
+    }
+
+    const again = [...seen].filter((el) => el.isConnected && inside(el));
+
+    if (stopped || again.length === 0) {
+      return false;
+    }
+
+    for (const el of again) {
+      markDirty(el);
+    }
+
+    geometry = true;
+
+    return true;
+  };
+
   const drain = (): void => {
     if (!stopped && !running) {
       drainRecords();
@@ -3855,6 +3914,7 @@ const createEngine = (options: EngineOptions): Engine => {
     idle,
     issues,
     last: () => last,
+    lookNow,
     pending: hasWork,
     refresh,
     rescan,
