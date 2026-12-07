@@ -1344,14 +1344,16 @@ const shadowedOnly = (
   node: Element,
   layer: Layer,
   text: DOMRect,
+  sealed: boolean,
   ctx: RuleContext
 ): boolean =>
   DROP_ONLY.test(layer.style.filter) &&
   layer.style.mixBlendMode === "normal" &&
   (layer.style.maskImage === "" || layer.style.maskImage === "none") &&
-  layer.bg.a >= 1 &&
-  layer.image === null &&
-  contains(rectOf(node, ctx), text);
+  (sealed ||
+    (layer.bg.a >= 1 &&
+      layer.image === null &&
+      contains(rectOf(node, ctx), text)));
 
 type Scrollers = { x: Element | null; y: Element | null };
 
@@ -1404,7 +1406,7 @@ const groupReasons = (
   layer: Layer,
   reasons: string[] | null,
   current: () => DOMRect | null,
-  scrollers: Scrollers,
+  { scrollers, sealed }: { scrollers: Scrollers; sealed: boolean },
   ctx: RuleContext
 ): string[] | null | false => {
   if (layer.group === null) {
@@ -1422,7 +1424,7 @@ const groupReasons = (
   }
 
   if (layer.group === FILTER_REASON) {
-    return shadowedOnly(node, layer, seen, ctx)
+    return shadowedOnly(node, layer, seen, sealed, ctx)
       ? reasons
       : withReason(reasons, FILTER_REASON);
   }
@@ -1774,6 +1776,7 @@ const walkWith = (
   const insets: Maybe[] = [];
   const scrollers: Scrollers = { x: null, y: null };
   let free: Free = "";
+  let sealed = false;
 
   for (const [at, node] of indexed(chain)) {
     const layer = readLayer(node, ctx);
@@ -1782,7 +1785,14 @@ const walkWith = (
     below = flowBelow(layer, below);
     free = freed(free, layer.style);
 
-    const grouped = groupReasons(node, layer, reasons, current, scrollers, ctx);
+    const grouped = groupReasons(
+      node,
+      layer,
+      reasons,
+      current,
+      { scrollers, sealed },
+      ctx
+    );
 
     noteScroller(scrollers, node, layer, free);
 
@@ -1834,8 +1844,10 @@ const walkWith = (
 
       opaque ||= solid.opaque;
       floor = floor === -1 && solid.floor ? at : floor;
+      sealed ||= solid.floor;
     }
 
+    sealed &&= layer.opacity === 1 && layer.group === null;
     free = freeOf(free, layer.style);
   }
 

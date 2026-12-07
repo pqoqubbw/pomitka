@@ -39,6 +39,27 @@ const tinted = (fill: string): string => {
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
+      <div style="padding: 40px; background: rgb(13, 20, 33)">
+        <div style="padding: 10px; border-radius: 18px; filter: drop-shadow(rgba(53, 82, 135, 0.16) -22px -42px 80px); background-image: radial-gradient(52.71% 52.71% at 50% 0%, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 100%), linear-gradient(160deg, rgba(36, 46, 66, 0.28) 6.06%, rgba(36, 46, 66, 0) 86.51%)">
+          <div style="position: relative; overflow: hidden; border-radius: 16px">
+            <div style="padding: 10px; background: rgb(7, 12, 22); font: 12px sans-serif">
+              <span data-expect="contrast:certain" style="color: rgb(91, 102, 119)">onboarding</span>
+              <span style="color: rgb(200, 210, 220)">semaphore run</span>
+            </div>
+          </div>
+        </div>
+        <div style="padding: 10px; filter: drop-shadow(rgba(53, 82, 135, 0.16) -22px -42px 80px)">
+          <div style="opacity: 0.6">
+            <div style="padding: 10px; background: rgb(7, 12, 22); font: 12px sans-serif">
+              <span data-expect="contrast:review" style="color: rgb(91, 102, 119)">deploy</span>
+            </div>
+          </div>
+        </div>
+      </div>`,
+    name: "semaphore.io terminal bar inside a frame with a drop shadow filter",
+  },
+  {
+    html: `
       <style>
         .grow { color: rgb(103, 7, 182); font: 500 16px sans-serif; background-image: linear-gradient(rgba(0, 0, 0, 0) calc(100% - 2px), rgb(103, 7, 182) 2px); background-size: 0 100%; background-position: 100% 100%; background-repeat: no-repeat; }
       </style>
