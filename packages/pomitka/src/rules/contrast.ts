@@ -3086,7 +3086,9 @@ const topsOf = (
       return null;
     }
 
-    tops.push(...more);
+    for (const top of more) {
+      tops.push(top);
+    }
   }
 
   return tops;

@@ -756,6 +756,18 @@ const CASES: readonly { name: string; html: string }[] = [
       <div class="dip"><p data-expect="contrast:review" style="margin: 0; color: rgb(0, 0, 0); font: 16px sans-serif">Text over a masked band that spans the whole width</p></div>`,
     name: "a masked gradient pseudo-element is bounded at every alpha below its own",
   },
+  {
+    html: `
+      <style>
+        .tile { position: relative; isolation: isolate; margin: 4px; padding: 4px 8px; background: rgb(255, 255, 255); }
+        .wash, .wash::before { position: absolute; inset: 0; background-image: ${tinted("rgb(197, 212, 191)")}; }
+        .wash { z-index: -1; opacity: 0.2; }
+        .wash::before { content: ""; }
+        .tile p { margin: 0; color: rgb(150, 150, 150); font: 14px sans-serif; }
+      </style>
+      ${Array.from({ length: 24 }, (_, index) => `<div class="tile"><div class="wash"></div><p data-expect="contrast:certain">Lane ${index}</p></div>`).join("")}`,
+    name: "nuvocargo.com image colors stay the same however many texts share the image",
+  },
 ];
 
 describe("contrast on census rows", () => {

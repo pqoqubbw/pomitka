@@ -379,7 +379,7 @@ const toneSamples = (layer: string): Rgba[] | null => {
     MISSED.add(url);
   }
 
-  return tone ?? null;
+  return tone === undefined || tone === null ? null : [...tone];
 };
 
 export { noteImages, readImages, toneSamples };
