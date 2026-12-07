@@ -234,6 +234,9 @@ const textRects = (el: Element): DOMRect[] => {
   return rects;
 };
 
+const inkOver = (el: Element, rect: DOMRect): boolean =>
+  textRects(el).some((glyph) => meets(boxOf(glyph), boxOf(rect)));
+
 const MOVED = ["transform", "translate", "scale", "rotate"] as const;
 
 const pseudoReach = (el: Element): DOMRect[] =>
@@ -1779,6 +1782,7 @@ export {
   isVeil,
   mightBeCovered,
   mightBeHidden,
+  inkOver,
   outOfReach,
   pinnedAt,
   pinnedRoots,

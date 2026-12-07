@@ -18,6 +18,7 @@ import {
   freeOf,
   isVeil,
   mightBeCovered,
+  inkOver,
   outOfReach,
   PINNED,
   pinnedAt,
@@ -2995,6 +2996,10 @@ const othersHold =
   (judge: Judge, ctx: RuleContext): Harmless =>
   (node, style) => {
     const { el, fails, fg, floor, need, text, whole } = judge;
+
+    if (fails && inkOver(node, text)) {
+      return false;
+    }
 
     if (
       !fails &&
