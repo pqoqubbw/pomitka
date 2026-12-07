@@ -86,26 +86,38 @@ const measure = (img: HTMLImageElement): Tone | null => {
   return { clear, high, low };
 };
 
-const load = (url: string, done: () => void): void => {
+const load = async (url: string): Promise<void> => {
   const img = DOC.createTag(document, "img");
-  const settle = (tone: Tone | null): void => {
-    if (!TONES.has(url)) {
-      TONES.set(url, tone);
-    }
-
-    done();
-  };
 
   img.crossOrigin = "anonymous";
-  img.addEventListener("load", () => {
-    try {
-      settle(measure(img));
-    } catch {
-      settle(null);
-    }
-  });
-  img.addEventListener("error", () => settle(null));
   img.src = url;
+
+  const tone = await new NATIVE_PROMISE<Tone | null>((resolve) => {
+    img.addEventListener("load", () => {
+      try {
+        resolve(measure(img));
+      } catch {
+        resolve(null);
+      }
+    });
+
+    img.addEventListener("error", () => {
+      resolve(null);
+    });
+  });
+
+  if (!TONES.has(url)) {
+    TONES.set(url, tone);
+  }
+};
+
+const loadAll = async (urls: readonly string[]): Promise<void> => {
+  await NATIVE_PROMISE.race([
+    NATIVE_PROMISE.all(urls.map(load)),
+    new NATIVE_PROMISE<void>((resolve) => {
+      setTimeout(resolve, WAIT);
+    }),
+  ]);
 };
 
 const readImages = function* readImages(): Generator<
@@ -121,19 +133,7 @@ const readImages = function* readImages(): Generator<
 
   WANTED.clear();
 
-  yield NATIVE_PROMISE.race([
-    NATIVE_PROMISE.all(
-      urls.map(
-        (url) =>
-          new NATIVE_PROMISE<void>((resolve) => {
-            load(url, resolve);
-          })
-      )
-    ).then(() => undefined),
-    new NATIVE_PROMISE<void>((resolve) => {
-      setTimeout(resolve, WAIT);
-    }),
-  ]);
+  yield loadAll(urls);
 
   for (const url of urls) {
     if (!TONES.has(url)) {

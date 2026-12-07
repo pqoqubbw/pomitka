@@ -2648,6 +2648,17 @@ const authoredData = (
   return data;
 };
 
+const showsBelow = (
+  colors: readonly Rgba[],
+  chain: readonly Element[],
+  at: number,
+  ctx: RuleContext
+): boolean =>
+  colors.some((color) => color.a < 1) &&
+  chain.some(
+    (item, index) => index > at && readLayer(item, ctx).image !== null
+  );
+
 const hullBound = (
   el: Element,
   chain: Element[],
@@ -2677,10 +2688,7 @@ const hullBound = (
     colors === null ||
     walked.maybe.length > 0 ||
     walked.reasons.some((item) => item !== IMAGE_REASON) ||
-    (colors.some((color) => color.a < 1) &&
-      chain.some(
-        (item, index) => index > at && readLayer(item, ctx).image !== null
-      )) ||
+    showsBelow(colors, chain, at, ctx) ||
     (reason !== null && !shaded) ||
     (!walked.opaque && canvas.unknown)
   ) {
@@ -3001,17 +3009,29 @@ const faint = (node: Element, { base, el, fg, need }: Judge): boolean => {
   );
 };
 
+const failsBeside = (
+  node: Element,
+  { fails, floor, text }: Judge
+): boolean | null => {
+  if (!fails) {
+    return null;
+  }
+
+  if (inkOver(node, text)) {
+    return false;
+  }
+
+  return floor !== null && paintsBelow(node, floor) ? true : null;
+};
+
 const othersHold =
   (judge: Judge, ctx: RuleContext): Harmless =>
   (node, style) => {
     const { el, fails, fg, floor, need, text, whole } = judge;
+    const beside = failsBeside(node, judge);
 
-    if (fails && inkOver(node, text)) {
-      return false;
-    }
-
-    if (fails && floor !== null && paintsBelow(node, floor)) {
-      return true;
+    if (beside !== null) {
+      return beside;
     }
 
     if (
@@ -3151,6 +3171,10 @@ const unveiled = (el: Element, ctx: RuleContext): Sample | null => {
   return sample === null || veiled(el, ctx) ? null : sample;
 };
 
+const hulled = (reason: string | null, walked: Walked): boolean =>
+  reason === IMAGE_REASON ||
+  (reason === SHADOW_REASON && walked.reasons[0] === IMAGE_REASON);
+
 const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   const sample = unveiled(el, ctx);
 
@@ -3203,11 +3227,9 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     ? SEALED_REASON
     : reasonOf(el, sample, walked, canvas, ctx);
 
-  const bound =
-    reason === IMAGE_REASON ||
-    (reason === SHADOW_REASON && walked.reasons[0] === IMAGE_REASON)
-      ? hullBound(el, chain, sample, walked, canvas, need, ctx)
-      : null;
+  const bound = hulled(reason, walked)
+    ? hullBound(el, chain, sample, walked, canvas, need, ctx)
+    : null;
 
   const judged: Judged = { canvas, ctx, need, sample, walked };
   const { early, shade } = earlyWith(reason, bound, el, text, judged);

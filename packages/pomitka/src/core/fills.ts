@@ -836,6 +836,39 @@ const placeOf = (
     : null;
 };
 
+const pinnedAt = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): boolean =>
+  style.position === "fixed" &&
+  style.filter === "none" &&
+  rect.width < FAR &&
+  holderOf(host, "fixed") === null;
+
+const looksOf = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  shift: Shift,
+  ready: boolean
+): { masked: boolean; plain: boolean } => {
+  const shaped =
+    ready &&
+    silent(style.content) &&
+    !turned(shift) &&
+    !(stretched(shift) && strips(style, rect).length > 0);
+  const plain = plainEffects(style) && shaped;
+
+  return {
+    masked:
+      shaped &&
+      !plain &&
+      style.filter === "none" &&
+      style.backgroundColor === "rgba(0, 0, 0, 0)",
+    plain,
+  };
+};
+
 const fillsOf = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
@@ -872,25 +905,15 @@ const fillsOf = (
     return null;
   }
 
-  const pinned =
-    style.position === "fixed" &&
-    style.filter === "none" &&
-    rect.width < FAR &&
-    holderOf(host, "fixed") === null;
   const mode = modeOf(style);
   const clips = clipRects(style.clipPath, rect);
-  const shaped =
-    silent(style.content) &&
-    mode !== null &&
-    clips !== null &&
-    !turned(shift) &&
-    !(stretched(shift) && strips(style, rect).length > 0);
-  const plain = plainEffects(style) && shaped;
-  const masked =
-    shaped &&
-    !plain &&
-    style.filter === "none" &&
-    style.backgroundColor === "rgba(0, 0, 0, 0)";
+  const { masked, plain } = looksOf(
+    style,
+    rect,
+    shift,
+    mode !== null && clips !== null
+  );
+  const pinned = pinnedAt(host, style, rect);
   const after = pseudo === "::after";
   const z = zOf(style.zIndex);
   const patches: Patch[] = plain
@@ -1075,7 +1098,7 @@ const alphaEnds = (colors: readonly Rgba[]): Rgba[] => {
   for (const color of colors) {
     const key = [color.r, color.g, color.b]
       .map((channel) => Math.round(channel * KEY_SCALE))
-      .join();
+      .join(",");
     const known = ends.get(key);
 
     if (color.a > 0) {
