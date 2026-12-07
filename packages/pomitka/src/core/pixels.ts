@@ -13,7 +13,8 @@ const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
 
 const DATA_URL = /^data:(?<head>[^,]*),(?<body>.*)$/su;
 
-const MOVING_SVG = /<(?:animate|set)\b|@keyframes|@media|animation/iu;
+const MOVING_SVG =
+  /<(?:animate|set|image|foreignObject|filter)\b|@keyframes|@media|@container|animation/iu;
 
 const MAX_PIXELS = 4_000_000;
 

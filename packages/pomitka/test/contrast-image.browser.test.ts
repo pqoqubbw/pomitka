@@ -205,6 +205,22 @@ describe("contrast on background images", () => {
         ),
       "0 0 / 100% 100%",
     ],
+    [
+      "an svg that embeds another image",
+      () =>
+        svgUrl(
+          `${WHITE_RECT}<image href="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=" width="10" height="10"/>`
+        ),
+      "",
+    ],
+    [
+      "an svg whose filter is drawn at screen resolution",
+      () =>
+        svgUrl(
+          `<filter id="n"><feTurbulence baseFrequency="0.9"/></filter>${WHITE_RECT}<rect width="10" height="10" filter="url(#n)" opacity="0.1"/>`
+        ),
+      "",
+    ],
     ["a gif", gifUrl, ""],
     ["an animated png", apngUrl, ""],
     ["an animated webp", animatedWebpUrl, ""],
