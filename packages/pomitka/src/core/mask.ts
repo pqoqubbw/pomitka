@@ -326,5 +326,35 @@ const maskIsInert = (
   );
 };
 
+const GRADIENT =
+  /^(?:repeating-)?(?:linear|radial|conic)-gradient\((?<inner>.*)\)$/su;
+
+const maskPeak = (style: CSSStyleDeclaration): number | null => {
+  const [layer, ...rest] = listOf(style.maskImage);
+  const inner = GRADIENT.exec(layer?.trim() ?? "")?.groups?.inner;
+
+  if (inner === undefined || rest.length > 0 || !plainMode(style)) {
+    return null;
+  }
+
+  const [head = "", ...stops] = argsOfList(inner);
+  const lead = COLOR.exec(head.trim())?.groups?.color;
+  const first = lead === undefined ? null : parseColor(lead);
+  let peak = first?.rgba.a ?? 0;
+
+  for (const stop of stops) {
+    const color = COLOR.exec(stop.trim())?.groups?.color;
+    const parsed = color === undefined ? null : parseColor(color);
+
+    if (parsed === null) {
+      return null;
+    }
+
+    peak = Math.max(peak, parsed.rgba.a);
+  }
+
+  return peak;
+};
+
 export type { Scroll };
-export { maskIsInert };
+export { maskIsInert, maskPeak };

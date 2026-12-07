@@ -87,7 +87,7 @@ const serveHeld = (response: ServerResponse): void => {
 };
 
 const heldImages = (): Plugin => {
-  const held = new Map<string, ServerResponse>();
+  const held = new Map<string, ServerResponse[]>();
   const released = new Set<string>();
 
   return {
@@ -97,10 +97,10 @@ const heldImages = (): Plugin => {
           HELD_IMAGE.exec(request.url ?? "")?.groups ?? {};
 
         if (verb === "hold") {
-          if (released.delete(key)) {
+          if (released.has(key)) {
             serveHeld(response);
           } else {
-            held.set(key, response);
+            held.set(key, [...(held.get(key) ?? []), response]);
           }
 
           return;
@@ -112,16 +112,12 @@ const heldImages = (): Plugin => {
           return;
         }
 
-        const image = held.get(key);
-
-        held.delete(key);
-
-        if (image) {
+        for (const image of held.get(key) ?? []) {
           serveHeld(image);
-        } else {
-          released.add(key);
         }
 
+        held.delete(key);
+        released.add(key);
         response.end();
       });
     },

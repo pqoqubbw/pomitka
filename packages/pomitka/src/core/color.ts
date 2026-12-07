@@ -383,6 +383,16 @@ const PREDEFINED: Record<string, (values: Vec3, alpha: number) => ParsedColor> =
     "xyz-d65": (values, alpha) => fromXyzD65(values, alpha),
   };
 
+const TIE = 0.01;
+
+const snapped = (values: Vec3): Vec3 =>
+  values.every(
+    (value) =>
+      value >= 0 && value <= 1 && Math.abs(((value * BYTE) % 1) - 0.5) > TIE
+  )
+    ? map3(values, (value) => Math.round(value * BYTE) / BYTE)
+    : values;
+
 const parsePredefined = (
   channels: string[],
   alpha: number
@@ -401,7 +411,10 @@ const parsePredefined = (
     return null;
   }
 
-  return convert(values, alpha);
+  return convert(
+    space === "srgb" && alpha === 1 ? snapped(values) : values,
+    alpha
+  );
 };
 
 const parseRgb = (channels: string[], alpha: number): ParsedColor | null => {

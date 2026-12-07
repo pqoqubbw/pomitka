@@ -13,6 +13,7 @@ import {
 } from "./layers";
 import { indexed } from "./native";
 import { leadingNumber } from "./number";
+import { sizeOf } from "./pixels";
 
 type Mode = "darken" | "lighten" | "multiply" | "normal" | "screen";
 
@@ -229,20 +230,32 @@ const imageMisses = (
     ([, layer]) => layer !== "none"
   );
 
+  const scroll = listOf(style.backgroundAttachment).every(
+    (value) => value === "scroll"
+  );
+
   return (
     layers.length > 0 &&
-    listOf(style.backgroundAttachment).every((value) => value === "scroll") &&
     layers.every(([index, layer]) => {
+      const known = sizeOf(layer);
+
+      if (known?.[0] === 0 && known[1] === 0) {
+        return true;
+      }
+
       const box = boxIn(rect, style, cycled(origins, index, "padding-box"));
-      const [width, height] = wordsOf(cycled(sizes, index, "auto"));
+      const words = wordsOf(cycled(sizes, index, "auto"));
+      const natural = words.every((word) => word === "auto") ? known : null;
+      const [width, height] = natural?.map((value) => `${value}px`) ?? words;
       const [x, y] = wordsOf(cycled(positions, index, "0% 0%"));
-      const words = wordsOf(cycled(repeats, index, "repeat"));
-      const [rx, ry] = AXIS_REPEAT[words[0] ?? ""] ?? [
-        words[0],
-        words[1] ?? words[0],
+      const repeat = wordsOf(cycled(repeats, index, "repeat"));
+      const [rx, ry] = AXIS_REPEAT[repeat[0] ?? ""] ?? [
+        repeat[0],
+        repeat[1] ?? repeat[0],
       ];
 
       return (
+        scroll &&
         PLACED_LAYER.test(layer) &&
         (spanMisses(width, x, rx, {
           from: text.left,

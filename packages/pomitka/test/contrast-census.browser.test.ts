@@ -20,6 +20,9 @@ const TEXTURE =
 const NOISE =
   "url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAGElEQVR42mNgYGD4//9/Q0ODg4MDA3EcAByIFPWz814pAAAAAElFTkSuQmCC')";
 
+const ARROW =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+
 const tinted = (fill: string): string => {
   const canvas = document.createElement("canvas");
 
@@ -469,6 +472,188 @@ const CASES: readonly { name: string; html: string }[] = [
         <p style="margin: 0; font: 10px sans-serif"><a data-expect="contrast:review" style="color: rgb(92, 22, 197); font-weight: 600">Learn more</a></p>
       </div>`,
     name: "twitch.tv/turbo link over a fixed full-screen gradient layer stacked under the page",
+  },
+  {
+    html: `
+      <div style="background: rgb(242, 241, 238)">
+        <header style="position: sticky; top: 0; z-index: 30; height: 64px">
+          <div style="position: absolute; inset: 0; background: rgb(242, 241, 238)"></div>
+          <div style="position: relative; padding: 20px"><a style="color: rgb(79, 79, 79); font: 500 14px sans-serif">Changelog</a></div>
+        </header>
+        <main style="height: 400px"><span style="position: fixed; inset: 0; pointer-events: none; background-image: ${NOISE}"></span></main>
+      </div>`,
+    name: "docs.coval.ai header nav sealed by its own fill above a fixed full-screen image layer",
+  },
+  {
+    html: `
+      <div style="background: rgb(242, 241, 238)">
+        <header style="position: sticky; top: 0; z-index: 30; height: 64px">
+          <div style="position: relative; padding: 20px"><a data-expect="contrast:review" style="color: rgb(79, 79, 79); font: 500 14px sans-serif">Changelog</a></div>
+        </header>
+        <main style="height: 400px"><span style="position: fixed; inset: 0; pointer-events: none; background-image: ${NOISE}"></span></main>
+      </div>`,
+    name: "docs.coval.ai header nav with no fill of its own over a fixed full-screen image layer",
+  },
+  {
+    html: `
+      <div style="background: rgb(242, 241, 238)">
+        <header style="position: sticky; top: 0; z-index: 30; height: 64px">
+          <div style="position: absolute; inset: 0; opacity: 0.5; background: rgb(242, 241, 238)"></div>
+          <div style="position: relative; padding: 20px"><a data-expect="contrast:review" style="color: rgb(79, 79, 79); font: 500 14px sans-serif">Changelog</a></div>
+        </header>
+        <main style="height: 400px"><span style="position: fixed; inset: 0; pointer-events: none; background-image: ${NOISE}"></span></main>
+      </div>`,
+    name: "docs.coval.ai header nav over a translucent header fill and a fixed full-screen image layer",
+  },
+  {
+    html: `
+      <style>.tw ::before, .tw ::after { content: var(--tw-content); }</style>
+      <div class="tw" style="background: rgb(242, 241, 238)">
+        <nav style="position: relative; z-index: 10; width: 256px; padding: 20px 32px"><a style="color: rgb(79, 79, 79); font: 14px sans-serif">List runs</a> <a data-expect="contrast:certain" style="color: rgb(160, 160, 160); font: 14px sans-serif">Get run</a></nav>
+        <main style="height: 400px"><span style="position: fixed; inset: 0; pointer-events: none; background: url('/__pomitka/missing/frame.svg') 100% 0% / auto no-repeat fixed"></span></main>
+      </div>`,
+    name: "docs.coval.ai sidebar over a fixed full-screen layer whose image fails to load",
+  },
+  {
+    html: `
+      <div style="background: rgb(242, 241, 238)">
+        <nav style="position: relative; z-index: 10; width: 256px; padding: 0"><a data-expect="contrast:review" style="color: rgb(79, 79, 79); font: 14px sans-serif">List runs</a></nav>
+        <main style="height: 400px"><span style="position: fixed; inset: 0; pointer-events: none; background: url('${ARROW}') 0 0 / 2000px 2000px no-repeat"></span></main>
+      </div>`,
+    name: "docs.coval.ai sidebar over a fixed full-screen layer whose image covers it",
+  },
+  {
+    html: `
+      <ul style="margin: 0; padding: 0; list-style: none; background: rgb(255, 255, 255); width: 660px">
+        <li><a style="position: relative; display: block; padding: 9px 70px 6px 18px; background: url('${ARROW}') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif">Headline <span data-expect="contrast:certain" style="color: rgb(120, 120, 113); font-size: 12px">01:11</span></a></li>
+        <li><a style="position: relative; display: block; padding: 9px 70px 6px 18px; background: url('${ARROW}') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif">Headline <span style="color: rgb(90, 90, 90); font-size: 12px">01:12</span></a></li>
+      </ul>`,
+    name: "asahi.com/news time in a link whose small arrow tile sits left of the text",
+  },
+  {
+    html: `
+      <ul style="margin: 0; padding: 0; list-style: none; background: rgb(255, 255, 255); width: 660px">
+        <li><a style="position: relative; display: block; padding: 9px 70px 6px 0; background: url('${ARROW}') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif"><span data-expect="contrast:review" style="color: rgb(120, 120, 113); font-size: 12px">01:11</span></a></li>
+        <li><a style="position: relative; display: block; padding: 9px 70px 6px 18px; background: url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27%3E%3Crect width=%2710%27 height=%2710%27/%3E%3C/svg%3E') 7px 13px no-repeat; color: rgb(17, 17, 17); font: 14px sans-serif"><span data-expect="contrast:review" style="color: rgb(120, 120, 113); font-size: 12px">01:12</span></a></li>
+      </ul>`,
+    name: "asahi.com/news time under the arrow tile, or beside an svg tile with no size of its own",
+  },
+  {
+    html: `
+      <div style="background: color(srgb 0.890118 0.942353 0.954118); padding: 10px">
+        <p data-expect="contrast:certain" style="margin: 0; color: color(srgb 0.28902 0.441569 0.555294); font: 14px sans-serif">MariaDB Foundation</p>
+        <p data-expect="contrast:review" style="margin: 0; color: color(srgb 0.28902 0.441569 0.554902); font: 14px sans-serif">MariaDB Server</p>
+        <p style="margin: 0; color: color(srgb 0.2 0.3 0.4); font: 14px sans-serif">Read more</p>
+      </div>`,
+    name: "mariadb.org text in color(srgb) mixes, a clear 4.46 fail and a channel on a rounding tie",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255)">
+        <div style="height: 40px; background: rgb(23, 23, 23)"><p style="margin: 0; color: rgb(255, 255, 255); font: 14px sans-serif">GoReleaser v2.20 is out!</p></div>
+        <div style="position: sticky; top: 0; z-index: 20; height: 56px"><nav style="padding: 18px"><a style="color: rgb(74, 85, 101); font: 14px sans-serif">Getting Started</a> <a data-expect="contrast:certain" style="color: rgb(160, 160, 160); font: 14px sans-serif">Blog</a></nav></div>
+        <div style="height: 1500px"><p style="margin: 0; color: rgb(17, 17, 17); font: 14px sans-serif">Release engineering, simplified.</p></div>
+      </div>`,
+    name: "goreleaser.com sticky nav below a banner it never travels up over",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255)">
+        <div style="position: relative; height: 40px; background: rgb(23, 23, 23)"><p style="margin: 0; color: rgb(255, 255, 255); font: 14px sans-serif">GoReleaser v2.20 is out!</p></div>
+        <div style="position: sticky; top: 0; z-index: 20; height: 56px"><nav style="padding: 18px"><a data-expect="contrast:review" style="color: rgb(74, 85, 101); font: 14px sans-serif">Docs</a></nav></div>
+        <div style="height: 1500px"></div>
+      </div>`,
+    name: "goreleaser.com sticky nav below a relatively positioned banner whose box may shift",
+  },
+  {
+    html: `
+      <table style="background: rgb(255, 255, 255); width: 640px; font: 500 14px sans-serif"><tbody><tr>
+        <td style="width: 120px">Kernel</td>
+        <td><a data-expect="contrast:certain" style="color: rgb(16, 185, 129)">CVE-2026-23172</a>, <a data-expect="contrast:certain" style="color: rgb(16, 185, 129)">CVE-2026-23216</a>, <a data-expect="contrast:certain" style="color: rgb(16, 185, 129)">CVE-2026-23270</a>, <a data-expect="contrast:certain" style="color: rgb(16, 185, 129)">CVE-2026-23392</a>, <a data-expect="contrast:certain" style="color: rgb(16, 185, 129)">CVE-2026-31692</a>, <a data-expect="contrast:certain" style="color: rgb(16, 185, 129)">CVE-2026-43362</a>, <a data-expect="contrast:certain" style="color: rgb(16, 185, 129)">CVE-2026-45861</a></td>
+      </tr></tbody></table>`,
+    name: "rockylinux.org CVE link that wraps across two lines among other links",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); width: 300px; font: 14px sans-serif">
+        <a data-expect="contrast:review" style="color: rgb(16, 185, 129)">CVE-2026-31692</a>
+        <span style="position: relative; margin-left: -110px; color: rgb(255, 255, 255); background-color: rgb(0, 0, 0)">overlap</span>
+      </div>`,
+    name: "rockylinux.org CVE link under a label that paints over its glyphs",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255)">
+        <div style="position: sticky; top: 0; z-index: 50">
+          <div style="pointer-events: none; position: absolute; left: 0; right: 0; top: 0; bottom: -24px; background-image: linear-gradient(rgb(255, 255, 255) 60%, rgba(255, 255, 255, 0) 90%); backdrop-filter: blur(8px); mask-image: linear-gradient(rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 90%)"></div>
+          <header style="position: relative; display: grid; grid-template-columns: 1fr auto; padding: 24px"><div style="display: flex"><span style="color: rgb(85, 86, 87); font: 16px sans-serif">On-demand movers</span></div></header>
+        </div>
+        <main style="height: 1500px"></main>
+      </div>`,
+    name: "lugg.com header text over its own white fade layer, opaque where the mask is solid",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255)">
+        <div style="position: sticky; top: 0; z-index: 50">
+          <div style="pointer-events: none; position: absolute; left: 0; right: 0; top: 0; bottom: -24px; background-image: linear-gradient(rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 90%); mask-image: linear-gradient(rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 90%)"></div>
+          <header style="position: relative; padding: 24px"><span data-expect="contrast:review" style="color: rgb(85, 86, 87); font: 16px sans-serif">Dark fade</span></header>
+        </div>
+        <main style="height: 1500px"></main>
+      </div>
+      <div style="background: rgb(255, 255, 255)">
+        <div style="position: sticky; top: 0; z-index: 50">
+          <div style="pointer-events: none; position: absolute; left: 0; right: 0; top: 0; height: 30px; background-image: linear-gradient(rgb(40, 40, 40) 60%, rgba(40, 40, 40, 0) 90%); mask-image: linear-gradient(rgb(0, 0, 0) 20%, rgba(0, 0, 0, 0) 90%)"></div>
+          <header style="position: relative; padding: 4px 24px"><span data-expect="contrast:review" style="color: rgb(85, 86, 87); font: 16px sans-serif">Partly masked</span></header>
+        </div>
+        <main style="height: 1500px"></main>
+      </div>`,
+    name: "lugg.com header text over a dark fade layer, or where the mask fades out",
+  },
+  {
+    html: `
+      <div style="overflow-x: clip; background: rgb(255, 255, 255)">
+        <div style="position: sticky; top: 0; z-index: 50">
+          <div style="pointer-events: none; position: absolute; left: 0; right: 0; top: 0; bottom: -24px; background-image: linear-gradient(rgb(255, 255, 255) 60%, rgba(255, 255, 255, 0) 90%); mask-image: linear-gradient(rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 90%)"></div>
+          <header style="position: relative; padding: 24px"><span style="color: rgb(85, 86, 87); font: 16px sans-serif">On-demand movers</span></header>
+        </div>
+        <main style="height: 1500px"><div style="height: 400px; background: rgb(20, 40, 90)"></div></main>
+      </div>`,
+    name: "lugg.com sticky header under an overflow clip wrapper, sealed by its fade from the dark cards it slides over",
+  },
+  {
+    html: `
+      <div style="overflow-x: clip; background: rgb(255, 255, 255)">
+        <div style="position: sticky; top: 0; z-index: 50">
+          
+          <header style="position: relative; padding: 24px"><span data-expect="contrast:review" style="color: rgb(85, 86, 87); font: 16px sans-serif">On-demand movers</span></header>
+        </div>
+        <main style="height: 1500px"><div style="height: 400px; background: rgb(20, 40, 90)"></div></main>
+      </div>
+      <div style="overflow-x: clip; background: rgb(255, 255, 255)">
+        <div style="position: sticky; top: 0; z-index: 50">
+          <div style="pointer-events: none; position: absolute; left: 0; right: 0; top: 0; bottom: -24px; background-image: linear-gradient(rgb(255, 255, 255) 60%, rgba(255, 255, 255, 0) 90%); mask-image: linear-gradient(rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 90%)"></div>
+          <header style="position: relative; padding: 24px"><span data-expect="contrast:review" style="color: rgb(85, 86, 87); font: 16px sans-serif">Moving help</span></header>
+        </div>
+        <main style="height: 1500px"><div style="position: relative; z-index: 60; height: 400px; background: rgba(20, 40, 90, 0.5)"></div></main>
+      </div>`,
+    name: "lugg.com sticky header with no fade over dark cards, or cards raised above the header",
+  },
+  {
+    html: `
+      <div style="position: relative; background: rgb(10, 12, 16)">
+        <div style="pointer-events: none; position: absolute; top: 0; left: 0; right: 0; height: 600px; background-image: radial-gradient(circle, rgb(236, 238, 242) 10%, rgba(0, 0, 0, 0) 5%); background-size: 12px 12px; mask-image: radial-gradient(circle at 50% 0px, rgba(11, 12, 14, 0.1) 0%, rgba(11, 12, 14, 0) 56.77%)"></div>
+        <div style="position: relative; padding: 120px 40px"><span style="color: rgb(192, 193, 195); font: 700 16px sans-serif">No user-based pricing</span></div>
+      </div>`,
+    name: "signoz.io/pricing text over a dot pattern whose mask never passes 10%",
+  },
+  {
+    html: `
+      <div style="position: relative; background: rgb(10, 12, 16)">
+        <div style="pointer-events: none; position: absolute; top: 0; left: 0; right: 0; height: 600px; background-image: radial-gradient(circle, rgb(236, 238, 242) 10%, rgba(0, 0, 0, 0) 5%); background-size: 12px 12px; mask-image: radial-gradient(circle at 50% 0px, rgb(11, 12, 14) 0%, rgba(11, 12, 14, 0) 56.77%)"></div>
+        <div style="position: relative; padding: 120px 40px"><span data-expect="contrast:review" style="color: rgb(192, 193, 195); font: 700 16px sans-serif">No user-based pricing</span></div>
+      </div>`,
+    name: "signoz.io/pricing text over a dot pattern whose mask is solid at the top",
   },
   {
     html: `

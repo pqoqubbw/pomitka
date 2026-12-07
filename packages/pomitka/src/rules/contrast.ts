@@ -53,13 +53,14 @@ import {
   imageMisses,
   inertFilter,
   paintedBox,
+  PSEUDOS,
   pseudoLook,
   shadowTones,
 } from "../core/fills";
 import type { Fill, Free, Look, Maybe, Painted, Tint } from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
-import { maskIsInert } from "../core/mask";
+import { maskIsInert, maskPeak } from "../core/mask";
 import { indexed, times } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { paintsAbove, paintsBelow, paintsBetween } from "../core/order";
@@ -3358,11 +3359,55 @@ const clears = (fg: Rgba, back: Rgba, need: number): boolean =>
 
 const BLUR_STEPS = [0, 0.25, 0.5, 0.75, 1];
 
-const plainPaint = (node: Element, style: CSSStyleDeclaration): boolean =>
+const unmasked = (style: CSSStyleDeclaration): boolean =>
+  style.maskImage === "" || style.maskImage === "none";
+
+const flatPaint = (node: Element, style: CSSStyleDeclaration): boolean =>
   !MEDIA_TAGS.has(tagOf(node)) &&
   (style.filter === "none" || BLUR_ONLY.test(style.filter)) &&
-  style.mixBlendMode === "normal" &&
-  (style.maskImage === "" || style.maskImage === "none");
+  style.mixBlendMode === "normal";
+
+const plainPaint = (node: Element, style: CSSStyleDeclaration): boolean =>
+  flatPaint(node, style) && unmasked(style);
+
+const anchorOf = (node: Element): Element | null => {
+  for (let at: Element | null = node; at; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+
+    if (
+      PINNED.has(style.position) ||
+      style.overflowX !== "visible" ||
+      style.overflowY !== "visible"
+    ) {
+      return at;
+    }
+  }
+
+  return null;
+};
+
+const maskedPaint = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  { el, text }: { el: Element; text: DOMRect },
+  ctx: RuleContext
+): boolean =>
+  flatPaint(node, style) &&
+  anchorOf(node) === anchorOf(el) &&
+  maskIsInert(style, rectOf(node, ctx), text, { x: null, y: null });
+
+const peakOf = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: { el: Element; text: DOMRect },
+  ctx: RuleContext
+): number | null => {
+  if (plainPaint(node, style) || maskedPaint(node, style, judge, ctx)) {
+    return 1;
+  }
+
+  return flatPaint(node, style) ? maskPeak(style) : null;
+};
 
 const fillTops = (node: Element, fill: Fill, text: DOMRect): Rgba[] | null => {
   if (fill.mode !== "normal") {
@@ -3432,7 +3477,14 @@ const touches = (
   text: DOMRect,
   ctx: RuleContext
 ): boolean => {
-  if (mayHavePseudos(node, ctx)) {
+  if (
+    mayHavePseudos(node, ctx) &&
+    PSEUDOS.some((pseudo) => {
+      const { content } = getComputedStyle(node, pseudo);
+
+      return content !== "none" && content !== "normal";
+    })
+  ) {
     return true;
   }
 
@@ -3533,70 +3585,80 @@ const shadowHolds = (
   return fails ? holds === false : holds === true;
 };
 
+const holdsUnder = (
+  { base: baseOf, fg, need }: Judge,
+  bg: Rgba,
+  tops: readonly Rgba[],
+  { alpha, blur }: { alpha: number; blur: boolean }
+): boolean | null => {
+  const base = baseOf();
+  const beneath = onto(fadeBy(bg, alpha), base);
+  const steps = blur ? BLUR_STEPS : [1];
+  const backs = tops.flatMap((top) =>
+    steps.map((step) => mixRgba(base, onto(fadeBy(top, alpha), beneath), step))
+  );
+
+  return holdsAll(
+    backs.map((back) => (fg.a < 1 ? onto(fg, back) : fg)),
+    backs,
+    need
+  );
+};
+
+const fillHolds = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  ctx: RuleContext
+): boolean => {
+  const { el, fails, floor, text, whole } = judge;
+
+  if (
+    !fails &&
+    ((floor !== null && !floor.contains(node)) ||
+      (whole &&
+        MEDIA_TAGS.has(tagOf(node)) &&
+        !contains(rectOf(node, ctx), text)) ||
+      !paintsBetween(node, el, floor))
+  ) {
+    return !veils(node, style, el);
+  }
+
+  const bg = parseColor(style.backgroundColor);
+  const peak = peakOf(node, style, judge, ctx);
+  const tops = peak === null ? null : topsOf(node, style, text, ctx);
+
+  if (bg === null || bg.outOfGamut || tops === null) {
+    return (
+      !fails &&
+      (judge.known === true ||
+        !touches(node, style, text, ctx) ||
+        faint(node, judge))
+    );
+  }
+
+  const alpha = Number(style.opacity) * (peak ?? 1);
+  const holds = holdsUnder(judge, bg.rgba, tops, {
+    alpha,
+    blur: style.filter !== "none" || peak !== 1,
+  });
+
+  if (!fails) {
+    return holds === true;
+  }
+
+  return (
+    [bg.rgba, ...tops].every((color) => color.a * alpha < 1) && holds === false
+  );
+};
+
 const othersHold =
   (judge: Judge, ctx: RuleContext): Harmless =>
-  (node, style, shadow) => {
-    const { el, fails, fg, floor, need, text, whole } = judge;
-    const beside = failsBeside(node, judge);
-
-    if (beside !== null) {
-      return beside;
-    }
-
-    if (shadow) {
-      return shadowHolds(node, style, judge);
-    }
-
-    if (
-      !fails &&
-      ((floor !== null && !floor.contains(node)) ||
-        (whole &&
-          MEDIA_TAGS.has(tagOf(node)) &&
-          !contains(rectOf(node, ctx), text)) ||
-        !paintsBetween(node, el, floor))
-    ) {
-      return !veils(node, style, el);
-    }
-
-    const bg = parseColor(style.backgroundColor);
-    const tops = plainPaint(node, style)
-      ? topsOf(node, style, text, ctx)
-      : null;
-
-    if (bg === null || bg.outOfGamut || tops === null) {
-      return (
-        !fails &&
-        (judge.known === true ||
-          !touches(node, style, text, ctx) ||
-          faint(node, judge))
-      );
-    }
-
-    const base = judge.base();
-    const alpha = Number(style.opacity);
-    const beneath = onto(fadeBy(bg.rgba, alpha), base);
-    const steps = style.filter === "none" ? [1] : BLUR_STEPS;
-    const backs = tops.flatMap((top) =>
-      steps.map((step) =>
-        mixRgba(base, onto(fadeBy(top, alpha), beneath), step)
-      )
-    );
-
-    const holds = holdsAll(
-      backs.map((back) => (fg.a < 1 ? onto(fg, back) : fg)),
-      backs,
-      need
-    );
-
-    if (!fails) {
-      return holds === true;
-    }
-
-    return (
-      [bg.rgba, ...tops].every((color) => color.a * alpha < 1) &&
-      holds === false
-    );
-  };
+  (node, style, shadow) =>
+    failsBeside(node, judge) ??
+    (shadow
+      ? shadowHolds(node, style, judge)
+      : fillHolds(node, style, judge, ctx));
 
 const floorOf = (
   chain: readonly Element[],
