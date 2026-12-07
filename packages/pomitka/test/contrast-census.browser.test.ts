@@ -532,6 +532,40 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="background: rgb(255, 255, 255)">
+        <div style="height: 40px; background: rgb(23, 23, 23)"><p style="margin: 0; color: rgb(255, 255, 255); font: 14px sans-serif">GoReleaser v2.20 is out!</p></div>
+        <div style="position: sticky; top: 0; z-index: 20; height: 56px"><nav style="padding: 18px"><a style="color: rgb(74, 85, 101); font: 14px sans-serif">Getting Started</a> <a data-expect="contrast:certain" style="color: rgb(160, 160, 160); font: 14px sans-serif">Blog</a></nav></div>
+        <div style="height: 1500px"><p style="margin: 0; color: rgb(17, 17, 17); font: 14px sans-serif">Release engineering, simplified.</p></div>
+      </div>`,
+    name: "goreleaser.com sticky nav below a banner it never travels up over",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255)">
+        <div style="position: relative; height: 40px; background: rgb(23, 23, 23)"><p style="margin: 0; color: rgb(255, 255, 255); font: 14px sans-serif">GoReleaser v2.20 is out!</p></div>
+        <div style="position: sticky; top: 0; z-index: 20; height: 56px"><nav style="padding: 18px"><a data-expect="contrast:review" style="color: rgb(74, 85, 101); font: 14px sans-serif">Docs</a></nav></div>
+        <div style="height: 1500px"></div>
+      </div>`,
+    name: "goreleaser.com sticky nav below a relatively positioned banner whose box may shift",
+  },
+  {
+    html: `
+      <table style="background: rgb(255, 255, 255); width: 640px; font: 500 14px sans-serif"><tbody><tr>
+        <td style="width: 120px">Kernel</td>
+        <td><a data-expect="contrast:certain" style="color: rgb(16, 185, 129)">CVE-2026-23172</a>, <a data-expect="contrast:certain" style="color: rgb(16, 185, 129)">CVE-2026-23216</a>, <a data-expect="contrast:certain" style="color: rgb(16, 185, 129)">CVE-2026-23270</a>, <a data-expect="contrast:certain" style="color: rgb(16, 185, 129)">CVE-2026-23392</a>, <a data-expect="contrast:certain" style="color: rgb(16, 185, 129)">CVE-2026-31692</a>, <a data-expect="contrast:certain" style="color: rgb(16, 185, 129)">CVE-2026-43362</a>, <a data-expect="contrast:certain" style="color: rgb(16, 185, 129)">CVE-2026-45861</a></td>
+      </tr></tbody></table>`,
+    name: "rockylinux.org CVE link that wraps across two lines among other links",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); width: 300px; font: 14px sans-serif">
+        <a data-expect="contrast:review" style="color: rgb(16, 185, 129)">CVE-2026-31692</a>
+        <span style="position: relative; margin-left: -110px; color: rgb(255, 255, 255); background-color: rgb(0, 0, 0)">overlap</span>
+      </div>`,
+    name: "rockylinux.org CVE link under a label that paints over its glyphs",
+  },
+  {
+    html: `
       <div style="position: relative; isolation: isolate; background: rgb(253, 253, 253)">
         <svg aria-hidden="true" style="position: absolute; inset: 0; z-index: -10; width: 100%; height: 100%; opacity: 0.4; pointer-events: none"><rect width="100%" height="100%" fill="rgb(0, 0, 0)"></rect></svg>
         <p style="margin: 0; padding: 16px; color: rgb(23, 23, 23); font: 14px sans-serif">Launch Week 16</p>

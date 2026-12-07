@@ -1217,6 +1217,7 @@ type Query = {
   seen: Seen;
   glyphs: Map<Painter, Box[]>;
   ctx: RuleContext;
+  self?: { el: Element; island: Island; boxes?: Box[] };
 };
 
 const below = (painter: Painter, query: Query): boolean =>
@@ -1237,7 +1238,18 @@ const glyphsMeet = (painter: Painter, region: Box, query: Query): boolean => {
     query.glyphs.set(painter, glyphs);
   }
 
-  return glyphs.some((glyph) => meets(glyph, region));
+  const { self } = query;
+
+  if (self) {
+    self.boxes ??= textRects(self.el).map((glyph) =>
+      inIsland(glyph, self.island, query.ctx)
+    );
+  }
+
+  const own = self?.boxes?.filter((box) => meets(box, region)) ?? [];
+  const targets = own.length > 0 ? own : [region];
+
+  return glyphs.some((glyph) => targets.some((box) => meets(glyph, box)));
 };
 
 const hitsIsland = (
@@ -1419,6 +1431,43 @@ const paintBoxes = (
 
 type Travel = { up: number; down: number };
 
+const FLOWS: ReadonlySet<string> = new Set(["block", "flow-root", "list-item"]);
+
+const flowFloor = (el: Element, block: Element): number | null => {
+  if (
+    el.parentElement !== block ||
+    !FLOWS.has(getComputedStyle(block).display)
+  ) {
+    return null;
+  }
+
+  for (
+    let prev = el.previousElementSibling;
+    prev;
+    prev = prev.previousElementSibling
+  ) {
+    const s = getComputedStyle(prev);
+
+    if (
+      s.display === "none" ||
+      s.position === "absolute" ||
+      s.position === "fixed"
+    ) {
+      continue;
+    }
+
+    return s.position === "static" &&
+      s.float === "none" &&
+      s.display !== "contents" &&
+      MOVED.every((name) => s[name] === "none") &&
+      leadingNumber(s.marginBottom) >= 0
+      ? prev.getBoundingClientRect().bottom
+      : null;
+  }
+
+  return null;
+};
+
 const travelOf = (pin: Pinned): Travel | null => {
   let block = flatParentOf(pin.el);
 
@@ -1448,9 +1497,14 @@ const travelOf = (pin: Pinned): Travel | null => {
 
   const range = block.getBoundingClientRect();
   const own = pin.el.getBoundingClientRect();
-  const { top } = getComputedStyle(pin.el);
+  const style = getComputedStyle(pin.el);
+  const { top } = style;
   const scroll = root.scrollHeight - innerHeight - scrollY;
   const room = range.bottom - own.bottom;
+  const floor =
+    style.bottom === "auto" && leadingNumber(style.marginTop) >= 0
+      ? flowFloor(pin.el, block)
+      : null;
 
   return {
     down: Math.max(
@@ -1459,7 +1513,7 @@ const travelOf = (pin: Pinned): Travel | null => {
         ? room
         : Math.min(room, scroll + leadingNumber(top) - own.top)
     ),
-    up: Math.min(0, range.top - own.top),
+    up: Math.min(0, Math.max(range.top, floor ?? range.top) - own.top),
   };
 };
 
@@ -1848,6 +1902,7 @@ const overlapped = (
     hitsIsland(index, deepest, inIsland(rect, deepest, ctx), {
       after,
       ctx,
+      self: { el, island: deepest },
       harmless,
       kin,
       glyphs,
