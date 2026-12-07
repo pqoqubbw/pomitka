@@ -1654,14 +1654,16 @@ const sealed = (
   text: DOMRect,
   ctx: RuleContext
 ): boolean => {
-  const own = levelOf(el);
   const box = inIsland(text, island, ctx);
+  const near = (
+    index.bands.get(island)?.get(Math.floor(box.top / BAND)) ?? []
+  ).filter((painter) => painter.el !== el && contains(painter.box, box));
+  const own = near.length === 0 ? null : levelOf(el);
 
   return (
     own !== null &&
-    [...(index.bands.get(island)?.get(Math.floor(box.top / BAND)) ?? [])].some(
+    near.some(
       (painter) =>
-        painter.el !== el &&
         still(painter.el, index) &&
         levelOf(painter.el)?.el === own.el &&
         sealedBy(painter.el, own.el, text)
@@ -1888,11 +1890,15 @@ const underSeal = (
   { deepest, root }: { deepest: Island; root: Element },
   rect: DOMRect,
   { ctx, harmless }: { ctx: RuleContext; harmless: Harmless | null }
-): Harmless | null =>
-  levelOf(el)?.el === root && sealed(index, el, deepest, rect, ctx)
-    ? (node, style) =>
-        !paintsAbove(node, el) || harmless?.(node, style) === true
-    : harmless;
+): Harmless => {
+  let seal: boolean | undefined;
+
+  return (node, style) => {
+    seal ??= levelOf(el)?.el === root && sealed(index, el, deepest, rect, ctx);
+
+    return (seal && !paintsAbove(node, el)) || harmless?.(node, style) === true;
+  };
+};
 
 const overlapped = (
   el: Element,
@@ -1979,8 +1985,7 @@ const overlapped = (
               after: -1,
               ctx,
               glyphs,
-              harmless: (node, style) =>
-                hairline(node) || held?.(node, style) === true,
+              harmless: (node, style) => hairline(node) || held(node, style),
               kin,
               seen,
               skip: scroller,
