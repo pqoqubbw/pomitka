@@ -472,6 +472,38 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="background: rgb(242, 241, 238)">
+        <header style="position: sticky; top: 0; z-index: 30; height: 64px">
+          <div style="position: absolute; inset: 0; background: rgb(242, 241, 238)"></div>
+          <div style="position: relative; padding: 20px"><a style="color: rgb(79, 79, 79); font: 500 14px sans-serif">Changelog</a></div>
+        </header>
+        <main style="height: 400px"><span style="position: fixed; inset: 0; pointer-events: none; background-image: ${NOISE}"></span></main>
+      </div>`,
+    name: "docs.coval.ai header nav sealed by its own fill above a fixed full-screen image layer",
+  },
+  {
+    html: `
+      <div style="background: rgb(242, 241, 238)">
+        <header style="position: sticky; top: 0; z-index: 30; height: 64px">
+          <div style="position: relative; padding: 20px"><a data-expect="contrast:review" style="color: rgb(79, 79, 79); font: 500 14px sans-serif">Changelog</a></div>
+        </header>
+        <main style="height: 400px"><span style="position: fixed; inset: 0; pointer-events: none; background-image: ${NOISE}"></span></main>
+      </div>`,
+    name: "docs.coval.ai header nav with no fill of its own over a fixed full-screen image layer",
+  },
+  {
+    html: `
+      <div style="background: rgb(242, 241, 238)">
+        <header style="position: sticky; top: 0; z-index: 30; height: 64px">
+          <div style="position: absolute; inset: 0; opacity: 0.5; background: rgb(242, 241, 238)"></div>
+          <div style="position: relative; padding: 20px"><a data-expect="contrast:review" style="color: rgb(79, 79, 79); font: 500 14px sans-serif">Changelog</a></div>
+        </header>
+        <main style="height: 400px"><span style="position: fixed; inset: 0; pointer-events: none; background-image: ${NOISE}"></span></main>
+      </div>`,
+    name: "docs.coval.ai header nav over a translucent header fill and a fixed full-screen image layer",
+  },
+  {
+    html: `
       <div style="position: relative; isolation: isolate; background: rgb(253, 253, 253)">
         <svg aria-hidden="true" style="position: absolute; inset: 0; z-index: -10; width: 100%; height: 100%; opacity: 0.4; pointer-events: none"><rect width="100%" height="100%" fill="rgb(0, 0, 0)"></rect></svg>
         <p style="margin: 0; padding: 16px; color: rgb(23, 23, 23); font: 14px sans-serif">Launch Week 16</p>

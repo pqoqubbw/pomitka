@@ -1546,6 +1546,51 @@ const bare = (
           ghostOf(painter, index, seen) || harmless(painter.el, painter.style)
       ));
 
+const sealedBy = (painter: Element, top: Element, text: DOMRect): boolean => {
+  if (
+    !getComputedStyle(painter).backgroundColor.startsWith("rgb(") ||
+    !contains(boxOf(painter.getBoundingClientRect()), boxOf(text))
+  ) {
+    return false;
+  }
+
+  for (let p: Element | null = painter; p; p = p.parentElement) {
+    const s = getComputedStyle(p);
+
+    if (!clearPaint(s) || s.clipPath !== "none" || s.visibility !== "visible") {
+      return false;
+    }
+
+    if (p === top) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const sealed = (
+  index: Index,
+  el: Element,
+  island: Island,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const own = levelOf(el);
+  const box = inIsland(text, island, ctx);
+
+  return (
+    own !== null &&
+    [...(index.bands.get(island)?.get(Math.floor(box.top / BAND)) ?? [])].some(
+      (painter) =>
+        painter.el !== el &&
+        still(painter.el, index) &&
+        levelOf(painter.el)?.el === own.el &&
+        sealedBy(painter.el, own.el, text)
+    )
+  );
+};
+
 const pinnedCover = (
   index: Index,
   el: Element,
@@ -1555,7 +1600,8 @@ const pinnedCover = (
   seen: Seen,
   ctx: RuleContext,
   harmless: Harmless | null,
-  rooted: boolean
+  rooted: boolean,
+  { island, text }: { island: Island; text: DOMRect }
 ): boolean =>
   index.pinned.some((pin) => {
     if (
@@ -1572,7 +1618,8 @@ const pinnedCover = (
 
     return (
       (!deep || (harmless !== null && !rooted)) &&
-      !bare(pin, index, seen, harmless, { deep, rooted })
+      !bare(pin, index, seen, harmless, { deep, rooted }) &&
+      !(deep && sealed(index, el, island, text, ctx))
     );
   });
 
@@ -1784,7 +1831,8 @@ const overlapped = (
       seen,
       ctx,
       harmless,
-      rooted
+      rooted,
+      { island: chain.at(-1) ?? null, text: rect }
     )
   ) {
     return true;
