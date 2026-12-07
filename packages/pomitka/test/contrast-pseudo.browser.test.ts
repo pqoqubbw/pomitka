@@ -155,7 +155,7 @@ describe("contrast with pseudo-element fills", () => {
       </section>
       <section style="background: #fff; padding: 8px; position: relative">
         <div style="position: absolute; left: 0; top: 0; width: 40px; height: 40px; background: #f00"></div>
-        <div style="${glass}"><span id="glass-busy" style="color: #333">On frosted glass near a red box</span></div>
+        <div style="${glass}"><span id="glass-busy" style="color: #666">On frosted glass near a red box</span></div>
       </section>
       <header style="position: sticky; top: 0; ${glass}"><span id="glass-pinned" style="color: #333">On a frosted header</span></header>
       <div style="height: 2000px"></div>

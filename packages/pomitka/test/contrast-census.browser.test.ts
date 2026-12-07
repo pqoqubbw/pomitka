@@ -39,6 +39,93 @@ const tinted = (fill: string): string => {
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
+      <style>
+        .stage { position: relative; isolation: isolate; overflow: hidden; height: 240px; background: rgb(25, 25, 28); }
+        .glow { position: absolute; inset: -40% 30% 0 -40%; background: radial-gradient(rgba(253, 54, 110, 0.12) 0%, rgba(253, 54, 110, 0.04) 38%, rgba(0, 0, 0, 0) 72%); }
+        .glow + .glow { inset: -30% -40% 0 20%; background: radial-gradient(rgba(124, 103, 254, 0.11) 0%, rgba(124, 103, 254, 0.04) 40%, rgba(0, 0, 0, 0) 74%); }
+        .ask { position: relative; z-index: 1; display: flex; justify-content: center; padding-top: 80px; }
+        .pill { display: inline-flex; gap: 10px; padding: 6px 12px; border: 1px solid rgb(46, 46, 50); border-radius: 999px; background: rgba(26, 25, 29, 0.8); backdrop-filter: blur(8px); font: 13px sans-serif; }
+      </style>
+      <section class="stage">
+        <div class="glow"></div>
+        <div class="glow"></div>
+        <div class="ask"><div class="pill"><span style="color: rgb(159, 159, 169)">Are you an agent?</span></div></div>
+      </section>
+      <section class="stage">
+        <div class="glow" style="background: rgb(255, 255, 255)"></div>
+        <div class="ask"><div class="pill"><span data-expect="contrast:review" style="color: rgb(159, 159, 169)">Start with zero setup</span></div></div>
+      </section>`,
+    name: "appwrite.io pill blurs only a flat section and two faint glows",
+  },
+  {
+    html: `
+      <style>
+        .hero { position: relative; background: rgb(255, 255, 255) url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#fff"/><image href="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=" width="10" height="10"/></svg>')}") center / cover; }
+        .shade { position: relative; z-index: 2; padding: 50px; }
+        .shade::before { content: ""; position: absolute; inset: 0; background: rgb(10, 14, 20); opacity: 0.7; }
+      </style>
+      <div class="hero">
+        <div class="shade">
+          <section style="position: relative; font: 16px sans-serif">
+            <h3 style="margin: 0"><span style="color: rgb(255, 255, 255)">MUNKATERHELÉS ÉS INFORMATIKAI INFRASTRUKTÚRA</span></h3>
+            <p data-expect="contrast:review" style="color: rgb(150, 150, 150)">Megoldások</p>
+          </section>
+        </div>
+      </div>
+      <div class="hero">
+        <div class="shade">
+          <div style="position: absolute; inset: 0; background: rgb(255, 255, 255)"></div>
+          <p data-expect="contrast:review" style="position: relative; margin: 0; color: rgb(255, 255, 255); font: 16px sans-serif">Card</p>
+        </div>
+      </div>`,
+    name: "dell.com hero text over a dark overlay on a photo it can't read",
+  },
+  {
+    html: `
+      <style>html { background-color: rgb(238, 243, 248); background-image: radial-gradient(1100px 620px at 92% -160px, rgba(111, 214, 234, 0.3), rgba(0, 0, 0, 0) 70%); background-repeat: no-repeat; }</style>
+      <nav style="position: sticky; top: 0; z-index: 2; padding: 6px 15px; background-color: rgba(250, 250, 253, 0.62); background-image: radial-gradient(760px at 16% -120%, rgba(255, 255, 255, 0.34), rgba(0, 0, 0, 0) 62%); backdrop-filter: blur(34px) saturate(1.8)">
+        <div style="display: flex; gap: 8px; padding: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.6); font: 500 13px sans-serif">
+          <a href="#releases" style="color: rgb(76, 82, 102)">Releases</a>
+          <a href="#blog" data-expect="contrast:review" style="color: rgb(150, 150, 150)">Blog</a>
+        </div>
+      </nav>
+      <div style="height: 1200px"></div>`,
+    name: "electronjs.org navbar pill on a blurred translucent bar with a radial glow",
+  },
+  {
+    html: `
+      <div style="padding: 40px; background: rgb(13, 20, 33)">
+        <div style="padding: 10px; border-radius: 18px; filter: drop-shadow(rgba(53, 82, 135, 0.16) -22px -42px 80px); background-image: radial-gradient(52.71% 52.71% at 50% 0%, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 100%), linear-gradient(160deg, rgba(36, 46, 66, 0.28) 6.06%, rgba(36, 46, 66, 0) 86.51%)">
+          <div style="position: relative; overflow: hidden; border-radius: 16px">
+            <div style="padding: 10px; background: rgb(7, 12, 22); font: 12px sans-serif">
+              <span data-expect="contrast:certain" style="color: rgb(91, 102, 119)">onboarding</span>
+              <span style="color: rgb(200, 210, 220)">semaphore run</span>
+            </div>
+          </div>
+        </div>
+        <div style="padding: 10px; filter: drop-shadow(rgba(53, 82, 135, 0.16) -22px -42px 80px)">
+          <div style="opacity: 0.6">
+            <div style="padding: 10px; background: rgb(7, 12, 22); font: 12px sans-serif">
+              <span data-expect="contrast:review" style="color: rgb(91, 102, 119)">deploy</span>
+            </div>
+          </div>
+        </div>
+      </div>`,
+    name: "semaphore.io terminal bar inside a frame with a drop shadow filter",
+  },
+  {
+    html: `
+      <style>
+        .grow { color: rgb(103, 7, 182); font: 500 16px sans-serif; background-image: linear-gradient(rgba(0, 0, 0, 0) calc(100% - 2px), rgb(103, 7, 182) 2px); background-size: 0 100%; background-position: 100% 100%; background-repeat: no-repeat; }
+      </style>
+      <div style="padding: 20px; background: rgb(255, 255, 255)">
+        <a class="grow" href="#free">1 free cluster</a>
+        <a class="grow" href="#gray" data-expect="contrast:certain" style="color: rgb(153, 153, 153)">Contact sales</a>
+      </div>`,
+    name: "singlestore.com link underline that grows from zero width on hover",
+  },
+  {
+    html: `
       <div style="padding: 20px; background: rgb(255, 255, 255)">
         <button aria-label="Close" style="color: rgb(102, 102, 102); background: rgb(0, 0, 0)">X</button>
         <a href="#next" aria-label="Next page" style="color: rgb(170, 170, 170)">›</a>
