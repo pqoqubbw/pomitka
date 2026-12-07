@@ -17,6 +17,8 @@ const svgUrl = (body: string): string =>
 
 const WHITE_RECT = '<rect width="10" height="10" fill="#fff"/>';
 
+const WHITE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">${WHITE_RECT}</svg>`;
+
 const pngBytes = async (
   fill: string,
   size = 4
@@ -278,6 +280,65 @@ describe("contrast on background images", () => {
     first.stop();
 
     expect(verdict(await check(onBody(svgUrl(WHITE_RECT))))).toBe("pass");
+  });
+
+  it.each([
+    [
+      "fetch",
+      () => {
+        const own = Object.getOwnPropertyDescriptor(window, "fetch");
+
+        Object.defineProperty(window, "fetch", {
+          configurable: true,
+          value: async () =>
+            await Promise.resolve(
+              new Response(WHITE_SVG, {
+                headers: { "content-type": "image/svg+xml" },
+              })
+            ),
+          writable: true,
+        });
+
+        return () => {
+          if (own) {
+            Object.defineProperty(window, "fetch", own);
+          }
+        };
+      },
+    ],
+    [
+      "Response.prototype.arrayBuffer",
+      () => {
+        const own = Object.getOwnPropertyDescriptor(
+          Response.prototype,
+          "arrayBuffer"
+        );
+
+        Object.defineProperty(Response.prototype, "arrayBuffer", {
+          configurable: true,
+          value: async () =>
+            await Promise.resolve(new TextEncoder().encode(WHITE_SVG).buffer),
+          writable: true,
+        });
+
+        return () => {
+          if (own) {
+            Object.defineProperty(Response.prototype, "arrayBuffer", own);
+          }
+        };
+      },
+    ],
+  ])("reads the real image when the page replaces %s", async (_, replace) => {
+    const dark = svgUrl('<rect width="10" height="10" fill="#000"/>');
+    const restore = replace();
+
+    try {
+      const engine = await check(onBody(dark));
+
+      await expect(until(engine, "certain")).resolves.toBe("certain");
+    } finally {
+      restore();
+    }
   });
 
   it("reads an image in each of two engines on one page", async () => {

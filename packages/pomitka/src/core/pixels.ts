@@ -7,6 +7,8 @@ type Box = { low: number[]; high: number[]; alphas: number[] };
 
 type Load = { since: number; done: Promise<void> };
 
+type ReadBytes = (this: Response) => Promise<ArrayBuffer>;
+
 const URL_IN = /url\("(?<url>[^"]+)"\)/gu;
 
 const URL_ONLY = /^url\("(?<url>[^"]+)"\)$/u;
@@ -29,6 +31,24 @@ const WAIT = 500;
 const BYTE = 255;
 
 const CLEAR: Rgba = { a: 0, b: 0, g: 0, r: 0 };
+
+const NATIVE_CODE = /\{\s*\[native code\]\s*\}\s*$/u;
+
+const isNative = (value: unknown): boolean =>
+  typeof value === "function" &&
+  NATIVE_CODE.test(Function.prototype.toString.call(value));
+
+const isReader = (value: unknown): value is ReadBytes => isNative(value);
+
+const READER: unknown =
+  typeof Response === "function"
+    ? Object.getOwnPropertyDescriptor(Response.prototype, "arrayBuffer")?.value
+    : null;
+
+const NATIVE_FETCH: typeof fetch | null =
+  typeof fetch === "function" && isNative(fetch) ? fetch : null;
+
+const NATIVE_BYTES: ReadBytes | null = isReader(READER) ? READER : null;
 
 const TONES = new Map<string, Rgba[] | null>();
 
@@ -107,9 +127,15 @@ const bytesOf = async (
       : new TextEncoder().encode(decodeURIComponent(data.body));
   }
 
-  const response = await fetch(url, { credentials: "same-origin" });
+  if (NATIVE_FETCH === null || NATIVE_BYTES === null) {
+    return null;
+  }
 
-  return response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
+  const response = await NATIVE_FETCH.call(globalThis, url, {
+    credentials: "same-origin",
+  });
+
+  return response.ok ? new Uint8Array(await NATIVE_BYTES.call(response)) : null;
 };
 
 const pictureOf = async (
