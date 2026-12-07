@@ -2504,58 +2504,80 @@ const shadowClears = (
 
 const SHADES: readonly Rgba[] = [{ a: 1, b: 0, g: 0, r: 0 }, WHITE];
 
-const backdropAt = (chain: readonly Element[], ctx: RuleContext): number =>
-  chain.findIndex((node) => {
-    const { backdropFilter } = readLayer(node, ctx).style;
+const hasBackdrop = (node: Element, ctx: RuleContext): boolean => {
+  const { backdropFilter } = readLayer(node, ctx).style;
 
-    return backdropFilter !== "" && backdropFilter !== "none";
-  });
+  return backdropFilter !== "" && backdropFilter !== "none";
+};
+
+const hullOf = (
+  chain: readonly Element[],
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): Rgba[] | null =>
+  gradientHull(
+    readLayer(node, ctx).style,
+    travels(chain, node, ctx) ? null : rectOf(node, ctx),
+    text
+  );
+
+type Over = { backs: readonly Rgba[]; floor: Element; text: DOMRect };
 
 const passesOverAny = (
   el: Element,
   sample: Sample,
+  walked: Walked,
   need: number,
   ctx: RuleContext
-): boolean => {
-  const at = backdropAt(CHAIN, ctx);
+): Over | null => {
+  const text = shown(el, TEXT_BOX);
 
-  if (at === -1 || sample.fg.rgba.a < 1) {
-    return false;
+  if (text === null || sample.fg.rgba.a < 1) {
+    return null;
   }
 
-  const top = CHAIN.slice(0, at + 1);
-  const walked = walkWith(top, TEXT_BOX, ctx);
+  const at = CHAIN.findIndex(
+    (node) =>
+      hasBackdrop(node, ctx) ||
+      (readLayer(node, ctx).image === IMAGE_REASON &&
+        hullOf(CHAIN, node, text, ctx) === null)
+  );
+  const floor = CHAIN[at];
+
+  if (
+    floor === undefined ||
+    (!hasBackdrop(floor, ctx) &&
+      (walked.over.length > 0 || walked.maybe.some((item) => item.above)))
+  ) {
+    return null;
+  }
+
+  const top = CHAIN.slice(0, hasBackdrop(floor, ctx) ? at + 1 : at);
+  const inner = walkWith(top, TEXT_BOX, ctx);
   const images = top.flatMap((node, index) =>
     readLayer(node, ctx).image === IMAGE_REASON ? [index] : []
   );
   const [image = -1] = images;
   const node = top[image];
-  const text = shown(el, TEXT_BOX);
-  const colors =
-    node === undefined || text === null
-      ? [null]
-      : gradientHull(
-          readLayer(node, ctx).style,
-          travels(top, node, ctx) ? null : rectOf(node, ctx),
-          text
-        );
+  const colors = node === undefined ? [null] : hullOf(top, node, text, ctx);
 
   if (
-    walked === null ||
-    walked.hidden ||
+    inner === null ||
+    inner.hidden ||
     colors === null ||
     images.length > 1 ||
-    !walked.reasons.every(
+    !inner.reasons.every(
       (item) => item === BACKDROP_REASON || item === IMAGE_REASON
     )
   ) {
-    return false;
+    return null;
   }
 
   const texts: Rgba[] = [];
   const backs: Rgba[] = [];
 
-  for (const variant of variantsOf(walked)) {
+  for (const variant of variantsOf(inner)) {
     for (const color of colors) {
       const fills = top.map((_, index) => {
         const list = variant.fills[index] ?? NO_COLORS;
@@ -2577,7 +2599,11 @@ const passesOverAny = (
     }
   }
 
-  return holdsAll(texts, backs, need) === true;
+  const sorted = backs.toSorted((a, b) => luminance(a) - luminance(b));
+
+  return holdsAll(texts, backs, need) === true
+    ? { backs: [sorted[0] ?? WHITE, sorted.at(-1) ?? WHITE], floor, text }
+    : null;
 };
 
 const shadowKnown = (walked: Walked, canvas: Canvas, sample: Sample): boolean =>
@@ -2639,17 +2665,9 @@ const clearedBy = (
   if (reason === IMAGE_REASON) {
     return (
       textReason(el, sample.style, sample.fg.rgba.a, ctx) === null &&
-      ((walked.reasons.every((item) => item === IMAGE_REASON) &&
-        walked.fills.every((list) => list.length === 0) &&
-        gradientClears(el, sample, chain, need, ctx)) ||
-        passesOverAny(el, sample, need, ctx))
-    );
-  }
-
-  if (reason === BACKDROP_REASON) {
-    return (
-      textReason(el, sample.style, sample.fg.rgba.a, ctx) === null &&
-      passesOverAny(el, sample, need, ctx)
+      walked.reasons.every((item) => item === IMAGE_REASON) &&
+      walked.fills.every((list) => list.length === 0) &&
+      gradientClears(el, sample, chain, need, ctx)
     );
   }
 
@@ -2876,11 +2894,7 @@ const hullBound = (
   const colors =
     node === undefined || textRect === null
       ? null
-      : gradientHull(
-          readLayer(node, ctx).style,
-          travels(chain, node, ctx) ? null : rectOf(node, ctx),
-          textRect
-        );
+      : hullOf(chain, node, textRect, ctx);
 
   if (
     colors === null ||
@@ -2932,6 +2946,37 @@ type Judged = {
   walked: Walked;
 };
 
+const overUnder = (
+  el: Element,
+  sample: Sample,
+  need: number,
+  { backs, floor, text }: Over,
+  ctx: RuleContext
+): Finding | null =>
+  backs.some((back) =>
+    underOthers(
+      el,
+      text,
+      ctx,
+      othersHold(
+        {
+          base: () => back,
+          el,
+          fails: false,
+          fg: sample.fg.rgba,
+          floor,
+          need,
+          text,
+          whole: true,
+        },
+        ctx
+      ),
+      false
+    )
+  )
+    ? unknownReview(COVERED_REASON, need, sample)
+    : null;
+
 const earlyOutcome = (
   reason: string | null,
   bound: "passes" | Fills | null,
@@ -2947,11 +2992,23 @@ const earlyOutcome = (
     return undefined;
   }
 
-  return iconFont(sample) ||
+  if (
+    iconFont(sample) ||
     shown(el, text) === null ||
     clearedBy(reason, el, sample, walked, canvas, need, ctx)
-    ? null
-    : unknownReview(reason, need, sample);
+  ) {
+    return null;
+  }
+
+  const over =
+    (reason === IMAGE_REASON || reason === BACKDROP_REASON) &&
+    textReason(el, sample.style, sample.fg.rgba.a, ctx) === null
+      ? passesOverAny(el, sample, walked, need, ctx)
+      : null;
+
+  return over === null
+    ? unknownReview(reason, need, sample)
+    : overUnder(el, sample, need, over, ctx);
 };
 
 const flatLayer = (layer: Layer): boolean =>

@@ -39,6 +39,29 @@ const tinted = (fill: string): string => {
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
+      <style>
+        .hero { position: relative; background: rgb(255, 255, 255) url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#fff"/><image href="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=" width="10" height="10"/></svg>')}") center / cover; }
+        .shade { position: relative; z-index: 2; padding: 50px; }
+        .shade::before { content: ""; position: absolute; inset: 0; background: rgb(10, 14, 20); opacity: 0.7; }
+      </style>
+      <div class="hero">
+        <div class="shade">
+          <section style="position: relative; font: 16px sans-serif">
+            <h3 style="margin: 0"><span style="color: rgb(255, 255, 255)">MUNKATERHELÉS ÉS INFORMATIKAI INFRASTRUKTÚRA</span></h3>
+            <p data-expect="contrast:review" style="color: rgb(150, 150, 150)">Megoldások</p>
+          </section>
+        </div>
+      </div>
+      <div class="hero">
+        <div class="shade">
+          <div style="position: absolute; inset: 0; background: rgb(255, 255, 255)"></div>
+          <p data-expect="contrast:review" style="position: relative; margin: 0; color: rgb(255, 255, 255); font: 16px sans-serif">Card</p>
+        </div>
+      </div>`,
+    name: "dell.com hero text over a dark overlay on a photo it can't read",
+  },
+  {
+    html: `
       <style>html { background-color: rgb(238, 243, 248); background-image: radial-gradient(1100px 620px at 92% -160px, rgba(111, 214, 234, 0.3), rgba(0, 0, 0, 0) 70%); background-repeat: no-repeat; }</style>
       <nav style="position: sticky; top: 0; z-index: 2; padding: 6px 15px; background-color: rgba(250, 250, 253, 0.62); background-image: radial-gradient(760px at 16% -120%, rgba(255, 255, 255, 0.34), rgba(0, 0, 0, 0) 62%); backdrop-filter: blur(34px) saturate(1.8)">
         <div style="display: flex; gap: 8px; padding: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.6); font: 500 13px sans-serif">
