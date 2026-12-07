@@ -365,6 +365,14 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "techcrunch.com consent root whose child dims the page skips the text under it",
   },
+  {
+    html: `
+      <div style="padding: 20px; background: rgb(255, 255, 255)">
+        <a style="display: inline-flex; padding: 8px 16px; border-radius: 8px; background: rgb(240, 95, 43); font: 700 14px sans-serif"><span data-expect="contrast:certain" style="display: contents; color: rgb(255, 255, 255)">Download Browser</span></a>
+        <p style="margin: 0; font: 16px sans-serif"><span data-expect="contrast:certain" style="display: contents; color: rgb(153, 153, 153)">Privacy</span></p>
+      </div>`,
+    name: "duckduckgo.com text whose own span is display: contents",
+  },
 ];
 
 describe("contrast on census rows", () => {

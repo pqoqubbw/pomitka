@@ -1807,12 +1807,24 @@ const clippedAway = (style: CSSStyleDeclaration): boolean =>
   style.position !== "relative" &&
   clipsAll(style);
 
+const unseen = (el: Element): boolean => {
+  const style = styleOf(el);
+
+  if (style.display !== "contents") {
+    return isInvisible(el) || clippedAway(style);
+  }
+
+  const parent = parentOf(el);
+
+  return style.visibility !== "visible" || (parent !== null && unseen(parent));
+};
+
 const isSkipped = (el: Element): boolean => {
   if (SKIP_TEXT.has(el.localName) || closestOf(el, "svg")) {
     return true;
   }
 
-  if (isDisabled(el) || isInvisible(el) || clippedAway(styleOf(el))) {
+  if (isDisabled(el) || unseen(el)) {
     return true;
   }
 
