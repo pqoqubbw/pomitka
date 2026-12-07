@@ -479,6 +479,20 @@ const CASES: readonly { name: string; html: string }[] = [
       <div style="height: 2000px"></div>`,
     name: "openfga.dev text never met by a fixed two pixel bar at the top of the screen, text under it stays review",
   },
+  {
+    html: `
+      <style>
+        .tag { position: relative; display: inline-block; padding: 0 8px 0 16px; border: 1px solid rgb(218, 221, 225); border-left: 0; color: rgb(81, 47, 201); font: 16px/26px sans-serif; text-decoration: none; }
+        .tag::before { content: ""; position: absolute; top: 13.1875px; left: -9.4375px; width: 18.875px; height: 18.875px; border-top: 1px solid rgb(218, 221, 225); border-left: 1px solid rgb(218, 221, 225); transform: translateY(-50%) rotate(-45deg); }
+        .tag::after { content: ""; position: absolute; top: 13.1875px; left: 0; width: 8px; height: 8px; border: 1px solid rgb(218, 221, 225); border-radius: 50%; transform: translateY(-50%); }
+        .over::before { left: 40px; }
+      </style>
+      <ul style="margin: 0; padding: 40px; list-style: none; background: rgb(255, 255, 255)">
+        <li><a class="tag" href="#access">Access Requests<span style="margin-left: 8px; padding: 1.6px 6.4px; border-radius: 6.4px; color: rgb(0, 0, 0); background: rgb(235, 237, 240)">30</span></a></li>
+        <li><a class="tag over" href="#audit" data-expect="contrast:review">Audit</a></li>
+      </ul>`,
+    name: "goteleport.com docs tag pill whose rotated pseudo-elements draw only borders beside the text, or over it",
+  },
 ];
 
 describe("contrast on census rows", () => {

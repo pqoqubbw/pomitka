@@ -672,9 +672,7 @@ const readable = (
   (holder === null || !scrollsNow(holder, getComputedStyle(holder))) &&
   !(
     stretched(shift) &&
-    (style.clipPath !== "none" ||
-      style.boxShadow !== "none" ||
-      strips(style, new DOMRect(0, 0, 1, 1)).length > 0)
+    (style.clipPath !== "none" || style.boxShadow !== "none")
   );
 
 const SPACES = /\s+/u;
@@ -870,7 +868,8 @@ const fillsOf = (
     silent(style.content) &&
     mode !== null &&
     clips !== null &&
-    !turned(shift);
+    !turned(shift) &&
+    !(stretched(shift) && strips(style, rect).length > 0);
   const after = pseudo === "::after";
   const z = zOf(style.zIndex);
   const patches: Patch[] = plain
