@@ -49,6 +49,16 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="padding: 20px; background: rgb(255, 255, 255)">
+        <button aria-label="Search the docs" style="position: relative; display: flex; align-items: center; width: 199px; height: 32px; border: 1px solid rgb(228, 228, 226); background: transparent; color: rgb(99, 99, 94); font: 14px sans-serif">
+          <span>Search</span>
+          <kbd style="margin-left: auto; display: flex; gap: 2px; color: rgb(141, 141, 134)"><span style="font: 16px/1 sans-serif">⌘</span><span data-expect="contrast:certain" style="font: 13px monospace">K</span></kbd>
+        </button>
+      </div>`,
+    name: "laravel.com the K of a key hint in a labelled search button is text",
+  },
+  {
+    html: `
       <div style="padding: 18px; background: rgb(170, 170, 170); font-size: 32px">
         <i data-expect="contrast:review" style="font-style: normal; color: rgb(102, 102, 102); text-shadow: 0 0 0.03em rgb(68, 68, 68), 0 0 0.03em rgb(68, 68, 68), 0 0 0.03em rgb(68, 68, 68)">Outlined</i>
       </div>

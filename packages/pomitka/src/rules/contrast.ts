@@ -2041,7 +2041,9 @@ const labelGlyph = (el: Element, text: string): boolean => {
   const label = control === null ? "" : (attrOf(control, "aria-label") ?? "");
 
   return (
-    label.trim() !== "" && !label.toLowerCase().includes(glyph.toLowerCase())
+    label.trim() !== "" &&
+    !label.toLowerCase().includes(glyph.toLowerCase()) &&
+    control?.textContent.trim() === glyph
   );
 };
 
