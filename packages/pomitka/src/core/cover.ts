@@ -1664,6 +1664,36 @@ const isVeil = (el: Element, ctx: RuleContext): boolean =>
 const veiled = (el: Element, ctx: RuleContext): boolean =>
   veilsOver(ctx).some((veil) => paintsAbove(veil, el));
 
+const sweptBy = (
+  root: Element,
+  rect: DOMRect,
+  outer: Island,
+  ctx: RuleContext
+): Box => {
+  const index = indexOf(ctx);
+  const pin = index.pinned.find((item) => item.el === root);
+  const box = inIsland(rect, outer, ctx);
+  const range = pin === undefined || pin.fixed ? null : travelOf(pin);
+
+  if (range !== null) {
+    return { ...box, bottom: box.bottom + range.down };
+  }
+
+  const bands = [...(index.bands.get(outer)?.keys() ?? [])];
+
+  return {
+    ...box,
+    bottom: (Math.max(0, ...bands) + 1) * BAND,
+    top: outer === null ? rect.top : Math.min(0, ...bands) * BAND,
+  };
+};
+
+const hairline = (el: Element): boolean => {
+  const box = el.getBoundingClientRect();
+
+  return box.width <= SLACK * 2 || box.height <= SLACK * 2;
+};
+
 const overlapped = (
   el: Element,
   rect: DOMRect,
@@ -1725,7 +1755,21 @@ const overlapped = (
     const outer = level === 0 ? null : (chain[level - 1] ?? null);
 
     if (scroller !== null && scroller === root) {
-      return rooted && !opaqueWithin(el, scroller, rect, index);
+      return (
+        !opaqueWithin(el, scroller, rect, index) &&
+        (rooted ||
+          hitsIsland(index, outer, sweptBy(scroller, rect, outer, ctx), {
+            after: -1,
+            ctx,
+            glyphs,
+            harmless: (node, style) =>
+              hairline(node) || harmless?.(node, style) === true,
+            kin,
+            seen,
+            skip: scroller,
+            visual: true,
+          }))
+      );
     }
 
     reach = scroller === null ? reach : sweep(reach, scroller, ctx);

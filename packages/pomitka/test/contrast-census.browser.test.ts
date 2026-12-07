@@ -468,6 +468,31 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="background: rgb(252, 252, 252)">
+        <header style="position: sticky; top: 0; z-index: 50; height: 64px">
+          <div style="position: absolute; inset: 0 0 auto">
+            <nav style="display: flex; gap: 24px; padding: 21px 120px"><button data-expect="contrast:review" style="border: 0; padding: 0; background: none; color: rgb(105, 99, 90); font: 14px sans-serif">Products</button></nav>
+          </div>
+        </header>
+        <div style="height: 600px"></div>
+        <div style="height: 900px; background: rgb(191, 190, 190)"></div>
+        <p style="margin: 0; color: rgb(105, 99, 90); font: 14px sans-serif">Trusted by finance teams</p>
+      </div>`,
+    name: "hyperline.co nav in a transparent sticky header that gray content scrolls under",
+  },
+  {
+    html: `
+      <div style="background: rgb(252, 252, 252)">
+        <header style="position: sticky; top: 0; z-index: 50; height: 64px">
+          <nav style="display: flex; gap: 24px; padding: 21px 120px"><a href="#pricing" style="color: rgb(105, 99, 90); font: 14px sans-serif">Pricing</a></nav>
+        </header>
+        <div style="height: 600px"></div>
+        <div style="height: 900px; background: rgb(244, 243, 240)"><p style="margin: 0; color: rgb(24, 24, 27); font: 32px sans-serif">Billing for modern finance teams</p></div>
+      </div>`,
+    name: "transparent sticky header over light content passes",
+  },
+  {
+    html: `
       <article style="padding: 24px 32px; background: rgb(250, 250, 250)">
         <p style="margin: 0; color: rgb(119, 119, 119); font: 16px sans-serif">Most API errors return a JSON body</p>
       </article>
