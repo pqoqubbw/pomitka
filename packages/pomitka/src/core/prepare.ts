@@ -9,7 +9,7 @@ const prepareCssAndCover = function* prepareCssAndCover(
   const css = yield* prepareCss(ctx);
   const cover = yield* prepareCover(ctx);
 
-  yield* readImages();
+  yield* readImages(ctx);
 
   return () => {
     css();

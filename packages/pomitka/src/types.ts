@@ -95,6 +95,7 @@ type RuleContext = {
   hosts: boolean;
   pass: <T>(key: string, create: () => T) => T;
   slice: <T>(key: string, create: () => T) => T;
+  rescan?: () => void;
   world?: World;
 };
 

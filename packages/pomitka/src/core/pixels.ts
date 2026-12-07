@@ -1,8 +1,11 @@
+import type { RuleContext } from "../types";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { NATIVE_PROMISE } from "./native";
 
 type Box = { low: number[]; high: number[]; alphas: number[] };
+
+type Load = { since: number; done: Promise<void> };
 
 const URL_IN = /url\("(?<url>[^"]+)"\)/gu;
 
@@ -14,13 +17,13 @@ const MOVING_SVG = /<(?:animate|set)\b|@keyframes|@media|animation/iu;
 
 const MAX_PIXELS = 4_000_000;
 
-const MAX_IMAGES = 64;
+const MAX_TONES = 1024;
 
 const SLICE_PIXELS = 32_768;
 
 const SLICE_MS = 3;
 
-const WAIT = 1000;
+const WAIT = 500;
 
 const BYTE = 255;
 
@@ -28,7 +31,13 @@ const CLEAR: Rgba = { a: 0, b: 0, g: 0, r: 0 };
 
 const TONES = new Map<string, Rgba[] | null>();
 
-const WANTED = new Set<string>();
+const LOADS = new Map<string, Load>();
+
+const MISSED = new Set<string>();
+
+const READERS = new Set<WeakRef<RuleContext>>();
+
+const KNOWN = new WeakSet<RuleContext>();
 
 const textOf = (bytes: Uint8Array, from: number, to: number): string =>
   String.fromCodePoint(...bytes.subarray(from, to));
@@ -237,7 +246,28 @@ const measure = async (url: string): Promise<Rgba[] | null> => {
   }
 };
 
-const load = async (url: string): Promise<void> => {
+const rescanReaders = (): void => {
+  for (const reader of READERS) {
+    const ctx = reader.deref();
+
+    if (ctx === undefined) {
+      READERS.delete(reader);
+    } else {
+      ctx.rescan?.();
+    }
+  }
+};
+
+const settle = (url: string, tone: Rgba[] | null): void => {
+  LOADS.delete(url);
+  TONES.set(url, tone);
+
+  if (MISSED.delete(url) && tone !== null) {
+    rescanReaders();
+  }
+};
+
+const loadTone = async (url: string): Promise<void> => {
   let tone: Rgba[] | null = null;
 
   try {
@@ -246,60 +276,78 @@ const load = async (url: string): Promise<void> => {
     tone = null;
   }
 
-  if (!TONES.has(url)) {
-    TONES.set(url, tone);
-  }
+  settle(url, tone);
 };
 
-const loadAll = async (urls: readonly string[]): Promise<void> => {
+const waitFor = async (loads: readonly Load[], ms: number): Promise<void> => {
   await NATIVE_PROMISE.race([
-    NATIVE_PROMISE.all(urls.map(load)),
+    NATIVE_PROMISE.all(
+      loads.map(async (load) => {
+        await load.done;
+      })
+    ),
     new NATIVE_PROMISE<void>((resolve) => {
-      setTimeout(resolve, WAIT);
+      setTimeout(resolve, ms);
     }),
   ]);
+};
+
+const start = (url: string): void => {
+  if (TONES.has(url) || LOADS.has(url) || TONES.size >= MAX_TONES) {
+    return;
+  }
+
+  const done = loadTone(url);
+
+  LOADS.set(url, { done, since: performance.now() });
 };
 
 const noteImages = (value: string): void => {
   for (const match of value.matchAll(URL_IN)) {
     const url = match.groups?.url;
 
-    if (
-      url !== undefined &&
-      !TONES.has(url) &&
-      TONES.size + WANTED.size < MAX_IMAGES
-    ) {
-      WANTED.add(url);
+    if (url !== undefined) {
+      start(url);
     }
   }
 };
 
-const readImages = function* readImages(): Generator<
-  Promise<void>,
-  void,
-  undefined
-> {
-  if (WANTED.size === 0) {
+const readImages = function* readImages(
+  ctx: RuleContext
+): Generator<Promise<void> | undefined, void, undefined> {
+  if (!KNOWN.has(ctx)) {
+    KNOWN.add(ctx);
+    READERS.add(new WeakRef(ctx));
+  }
+
+  const now = performance.now();
+  const fresh = [...LOADS.values()].filter((load) => load.since + WAIT > now);
+
+  if (fresh.length === 0) {
     return;
   }
 
-  const urls = [...WANTED];
-
-  WANTED.clear();
-
-  yield loadAll(urls);
-
-  for (const url of urls) {
-    if (!TONES.has(url)) {
-      TONES.set(url, null);
-    }
-  }
+  yield waitFor(
+    fresh,
+    Math.max(...fresh.map((load) => load.since)) + WAIT - now
+  );
 };
 
 const toneSamples = (layer: string): Rgba[] | null => {
   const url = URL_ONLY.exec(layer)?.groups?.url;
 
-  return url === undefined ? null : (TONES.get(url) ?? null);
+  if (url === undefined) {
+    return null;
+  }
+
+  const tone = TONES.get(url);
+
+  if (tone === undefined) {
+    start(url);
+    MISSED.add(url);
+  }
+
+  return tone ?? null;
 };
 
 export { noteImages, readImages, toneSamples };

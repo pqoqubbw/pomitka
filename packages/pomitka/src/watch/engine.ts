@@ -752,6 +752,9 @@ const createEngine = (options: EngineOptions): Engine => {
     isOwn: (el) => isOwn(el),
     pass: memoIn(passMemo),
     passthrough,
+    rescan: () => {
+      rescanFor("image read");
+    },
     shadowRootOf: (el) => shadowOf(el),
     slice: memoIn(sliceMemo),
     get target() {

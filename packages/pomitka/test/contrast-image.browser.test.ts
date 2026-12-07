@@ -135,6 +135,21 @@ const onBody = (url: string, size = ""): string =>
   `<style>body { background: rgb(255, 255, 255) url("${url}") ${size}; }</style>
    <p data-probe style="margin: 20px; color: rgb(0, 0, 0); font: 16px sans-serif">Text on an image</p>`;
 
+const sleep = async (ms: number): Promise<void> => {
+  await new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
+
+const until = async (engine: Engine, want: string): Promise<string> => {
+  for (let tries = 0; tries < 40 && verdict(engine) !== want; tries += 1) {
+    await sleep(100);
+    await engine.flushNow();
+  }
+
+  return verdict(engine);
+};
+
 describe("contrast on background images", () => {
   let engines: Engine[] = [];
 
@@ -195,5 +210,70 @@ describe("contrast on background images", () => {
     ["an animated webp", animatedWebpUrl, ""],
   ])("does not read %s", async (_, url, size) => {
     expect(verdict(await check(onBody(await url(), size)))).toBe("review");
+  });
+
+  it("rechecks text once a slow image arrives", async () => {
+    const key = `slow${Date.now()}`;
+
+    document.body.innerHTML = onBody(`/__pomitka/hold/${key}`);
+    await sleep(200);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    expect(verdict(engine)).toBe("review");
+
+    await fetch(`/__pomitka/release/${key}`);
+    await sleep(100);
+    await fetch(`/__pomitka/release/${key}`);
+
+    await expect(until(engine, "pass")).resolves.toBe("pass");
+  });
+
+  it("reads an image first seen in content added after the first pass", async () => {
+    const engine = await check(
+      `<p style="color: rgb(0, 0, 0); background: rgb(255, 255, 255)">Hello</p>`
+    );
+    const late = svgUrl(WHITE_RECT);
+
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div style="background: rgb(255, 255, 255) url('${late}')"><p data-probe style="margin: 0; padding: 20px; color: rgb(0, 0, 0)">Inserted later</p></div>`
+    );
+
+    await sleep(400);
+    await engine.flushNow();
+    await sleep(1500);
+    await engine.flushNow();
+
+    expect(verdict(engine)).toBe("pass");
+  });
+
+  it("reads an image after a page that used many others", async () => {
+    const many = Array.from(
+      { length: 70 },
+      (_, index) =>
+        `<div style="height: 2px; background: url('${svgUrl(`<rect width="10" height="10" fill="rgb(${index}, ${index}, ${index})"/>`)}')"></div>`
+    ).join("");
+
+    const first = await check(many);
+
+    first.stop();
+
+    expect(verdict(await check(onBody(svgUrl(WHITE_RECT))))).toBe("pass");
+  });
+
+  it("reads an image in each of two engines on one page", async () => {
+    document.body.innerHTML = onBody(svgUrl(WHITE_RECT));
+
+    const [first, second] = await Promise.all([
+      audit("aa", [contrast]),
+      audit("aa", [contrast]),
+    ]);
+
+    engines.push(first, second);
+
+    expect([verdict(first), verdict(second)]).toStrictEqual(["pass", "pass"]);
   });
 });

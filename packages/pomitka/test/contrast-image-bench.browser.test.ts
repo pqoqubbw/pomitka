@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { noteImages, readImages } from "../src/core/pixels";
+import type { RuleContext } from "../src/types";
 
 const SIDE = 2000;
 
@@ -45,7 +46,7 @@ describe("background image decoding", () => {
     setTimeout(tick, 0);
     await sleep(20);
     noteImages(`url("${url}")`);
-    await readImages().next().value;
+    await readImages({} as RuleContext).next().value;
     await sleep(50);
     running = false;
 
