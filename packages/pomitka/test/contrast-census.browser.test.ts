@@ -523,6 +523,15 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="background: color(srgb 0.890118 0.942353 0.954118); padding: 10px">
+        <p data-expect="contrast:certain" style="margin: 0; color: color(srgb 0.28902 0.441569 0.555294); font: 14px sans-serif">MariaDB Foundation</p>
+        <p data-expect="contrast:review" style="margin: 0; color: color(srgb 0.28902 0.441569 0.554902); font: 14px sans-serif">MariaDB Server</p>
+        <p style="margin: 0; color: color(srgb 0.2 0.3 0.4); font: 14px sans-serif">Read more</p>
+      </div>`,
+    name: "mariadb.org text in color(srgb) mixes, a clear 4.46 fail and a channel on a rounding tie",
+  },
+  {
+    html: `
       <div style="position: relative; isolation: isolate; background: rgb(253, 253, 253)">
         <svg aria-hidden="true" style="position: absolute; inset: 0; z-index: -10; width: 100%; height: 100%; opacity: 0.4; pointer-events: none"><rect width="100%" height="100%" fill="rgb(0, 0, 0)"></rect></svg>
         <p style="margin: 0; padding: 16px; color: rgb(23, 23, 23); font: 14px sans-serif">Launch Week 16</p>
