@@ -59,7 +59,7 @@ import { inkOf } from "../core/ink";
 import { maskIsInert } from "../core/mask";
 import { indexed, times } from "../core/native";
 import { leadingNumber } from "../core/number";
-import { paintsAbove, paintsBetween } from "../core/order";
+import { paintsAbove, paintsBelow, paintsBetween } from "../core/order";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
@@ -3008,6 +3008,10 @@ const othersHold =
       return false;
     }
 
+    if (fails && floor !== null && paintsBelow(node, floor)) {
+      return true;
+    }
+
     if (
       !fails &&
       ((floor !== null && !floor.contains(node)) ||
@@ -3047,6 +3051,31 @@ const othersHold =
       backs.every((back) => !clears(fg, back, need))
     );
   };
+
+const floorOf = (
+  chain: readonly Element[],
+  text: DOMRect,
+  ctx: RuleContext
+): Element | null => {
+  const at = chain.findIndex((node) => {
+    const layer = readLayer(node, ctx);
+
+    return (
+      layer.bg.a >= 1 &&
+      layer.style.clipPath === "none" &&
+      contains(rectOf(node, ctx), text)
+    );
+  });
+
+  return at !== -1 &&
+    chain.slice(at).every((node) => {
+      const layer = readLayer(node, ctx);
+
+      return layer.opacity === 1 && layer.group === null;
+    })
+    ? (chain[at] ?? null)
+    : null;
+};
 
 const othersAt = (
   el: Element,
@@ -3247,7 +3276,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
         el,
         fails: true,
         fg: sample.fg.rgba,
-        floor: null,
+        floor: floorOf(chain, textRect, ctx),
         need,
         text: textRect,
         whole: true,

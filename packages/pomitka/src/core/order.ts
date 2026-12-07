@@ -198,4 +198,14 @@ const paintsAbove = (painter: Element, text: Element): boolean => {
   );
 };
 
-export { CLEAR, MEDIA, paintsAbove, paintsBetween };
+const paintsBelow = (painter: Element, floor: Element): boolean => {
+  const top = commonOf(painter, floor);
+
+  return (
+    top !== painter &&
+    top !== floor &&
+    lower(rankOf(painter, top, false), rankOf(floor, top, false))
+  );
+};
+
+export { CLEAR, MEDIA, paintsAbove, paintsBelow, paintsBetween };

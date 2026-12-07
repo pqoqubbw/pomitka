@@ -518,6 +518,21 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "bunny.net and testmuai.com Cookiebot link with a rotated chevron beside the text in a flex row",
   },
+  {
+    html: `
+      <section style="display: grid; grid-template-columns: 333px 1fr; padding: 24px; background: rgb(255, 255, 255)">
+        <div style="position: relative; grid-area: 1 / 1 / 2 / -1">
+          <div style="position: absolute; inset: 0; background: rgb(215, 250, 206)"></div>
+        </div>
+        <nav style="z-index: 1; grid-area: 1 / 1; padding: 12px; background: rgb(255, 255, 255)">
+          <button type="button" style="border: 0; background: none; font: 14px sans-serif"><span data-expect="contrast:certain" style="color: rgb(162, 174, 157)">Model APIs</span></button>
+        </nav>
+        <nav style="grid-area: 1 / 2; padding: 12px; background: rgb(255, 255, 255)">
+          <span data-expect="contrast:review" style="color: rgb(162, 174, 157); font: 14px sans-serif">Training</span>
+        </nav>
+      </section>`,
+    name: "baseten.co tabs on a z-indexed grid item above a positioned canvas",
+  },
 ];
 
 describe("contrast on census rows", () => {
