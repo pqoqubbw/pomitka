@@ -28,6 +28,8 @@ const SLICE_MS = 3;
 
 const WAIT = 500;
 
+const LATE = 3000;
+
 const BYTE = 255;
 
 const CLEAR: Rgba = { a: 0, b: 0, g: 0, r: 0 };
@@ -292,12 +294,20 @@ const rescanReaders = (): void => {
 };
 
 const settle = (url: string, tone: Rgba[] | null, sized: boolean): void => {
+  const late = (LOADS.get(url)?.since ?? 0) + LATE < performance.now();
+
   LOADS.delete(url);
   TONES.set(url, tone);
 
-  if (MISSED.delete(url) && (tone !== null || sized)) {
+  if (MISSED.delete(url) && !late && (tone !== null || sized)) {
     rescanReaders();
   }
+};
+
+const imagesLoading = (): boolean => {
+  const now = performance.now();
+
+  return [...MISSED].some((url) => (LOADS.get(url)?.since ?? 0) + LATE > now);
 };
 
 const decoded = async (url: string): Promise<HTMLImageElement | null> => {
@@ -444,4 +454,4 @@ const sizeOf = (layer: string): readonly [number, number] | null => {
   return SIZES.get(url) ?? null;
 };
 
-export { noteImages, readImages, sizeOf, toneSamples };
+export { imagesLoading, noteImages, readImages, sizeOf, toneSamples };

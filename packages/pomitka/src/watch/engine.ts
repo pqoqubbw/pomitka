@@ -21,6 +21,7 @@ import { FOREIGN } from "../core/foreign";
 import { hoverTainted } from "../core/hover";
 import { tokensOf } from "../core/ids";
 import { NATIVE_PROMISE, indexed } from "../core/native";
+import { imagesLoading } from "../core/pixels";
 import { OVERLAP_REASON } from "../core/reasons";
 import { createSlicer, nextFrame } from "../core/schedule";
 import { truncate } from "../core/text";
@@ -77,6 +78,7 @@ type Engine = {
   drain: () => void;
   idle: () => boolean;
   pending: () => boolean;
+  loading: () => boolean;
   rest: (ms: number) => Promise<void>;
   root: () => Element;
 };
@@ -3932,6 +3934,7 @@ const createEngine = (options: EngineOptions): Engine => {
     last: () => last,
     lookNow,
     pending: hasWork,
+    loading: imagesLoading,
     refresh,
     rescan,
     rest,

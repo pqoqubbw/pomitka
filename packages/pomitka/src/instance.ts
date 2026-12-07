@@ -208,6 +208,18 @@ const createInstance = (
     after: number,
     spare: boolean
   ): Promise<boolean> => {
+    if (engine.loading()) {
+      const left = deadline - performance.now();
+
+      if (destroyed || left <= 0) {
+        return false;
+      }
+
+      await engine.rest(Math.min(SETTLE_POLL_MS, left));
+
+      return await calmBy(deadline, engine.stats.passes + 1, true);
+    }
+
     if (calm()) {
       return true;
     }

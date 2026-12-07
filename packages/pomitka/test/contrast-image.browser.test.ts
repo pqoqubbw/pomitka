@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
+import { createPomitka } from "../src";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit } from "./helpers";
@@ -247,6 +248,31 @@ describe("contrast on background images", () => {
     await fetch(`/__pomitka/release/${key}`);
 
     await expect(until(engine, "pass")).resolves.toBe("pass");
+  });
+
+  it("settles once a slow image the check waits for has arrived", async () => {
+    const key = `settle${Date.now()}`;
+
+    document.body.innerHTML = onBody(`/__pomitka/hold/${key}`);
+
+    const instance = createPomitka({ rules: [contrast] });
+    const release = setTimeout(() => {
+      void fetch(`/__pomitka/release/${key}`);
+    }, 1200);
+
+    try {
+      await instance.settled();
+
+      const el = document.querySelector("[data-probe]");
+      const issue = instance
+        .issues()
+        .find((item) => item.el === el && item.rule === "contrast");
+
+      expect(issue?.tier ?? "pass").toBe("pass");
+    } finally {
+      clearTimeout(release);
+      instance.destroy();
+    }
   });
 
   it("reads an image first seen in content added after the first pass", async () => {
