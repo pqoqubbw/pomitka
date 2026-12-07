@@ -457,6 +457,17 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="background: rgb(1, 16, 27)">
+        <header style="position: sticky; top: 0; z-index: 50; height: 64px; background: oklab(0.164603 -0.0178004 -0.0286517 / 0.5); backdrop-filter: blur(8px)">
+          <nav style="display: flex; gap: 32px; padding: 22px 80px"><a data-expect="contrast:review" href="#pricing" style="color: rgba(255, 255, 255, 0.7); font: 600 14px monospace">PRICING</a></nav>
+        </header>
+        <div style="height: 600px"></div>
+        <div style="height: 900px; background: rgb(128, 135, 141)"></div>
+      </div>`,
+    name: "tower.dev nav in a blurred sticky header that page content scrolls under",
+  },
+  {
+    html: `
       <article style="padding: 24px 32px; background: rgb(250, 250, 250)">
         <p style="margin: 0; color: rgb(119, 119, 119); font: 16px sans-serif">Most API errors return a JSON body</p>
       </article>

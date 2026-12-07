@@ -1433,6 +1433,12 @@ const screensBlur = (
   box: DOMRect,
   ctx: RuleContext
 ): boolean => {
+  const own = readLayer(node, ctx);
+
+  if (own.scrolls || PINNED.has(own.style.position)) {
+    return false;
+  }
+
   for (let at = parentOf(node); at; at = parentOf(at)) {
     const layer = readLayer(at, ctx);
 
