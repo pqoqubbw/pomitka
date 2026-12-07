@@ -356,6 +356,40 @@ const sizeOfPseudo = (style: CSSStyleDeclaration): [number, number] => {
   ];
 };
 
+const offsetIn = (token: string, size: number): number => {
+  if (token.endsWith("%")) {
+    return (leadingNumber(token) * size) / 100;
+  }
+
+  return token.endsWith("px") ? leadingNumber(token) : Number.NaN;
+};
+
+const placedShift = (style: CSSStyleDeclaration): Shift | null => {
+  const shift = shiftOf(style.transform);
+
+  if (style.rotate !== "none" || style.scale !== "none") {
+    return null;
+  }
+
+  if (shift === null || style.translate === "none") {
+    return shift;
+  }
+
+  const [width, height] = sizeOfPseudo(style);
+  const [x = "0px", y = "0px", z = "0px"] = style.translate.split(" ");
+  const [a, b, c, d, e, f] = shift;
+  const moves: Shift = [
+    a,
+    b,
+    c,
+    d,
+    e + offsetIn(x, width),
+    f + offsetIn(y, height),
+  ];
+
+  return px(z) === 0 && moves.every(Number.isFinite) ? moves : null;
+};
+
 const staysInBox = (
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number]
@@ -807,7 +841,7 @@ const fillsOf = (
     return [];
   }
 
-  const shift = shiftOf(style.transform);
+  const shift = placedShift(style);
 
   if (shift !== null && flat(shift)) {
     return [];

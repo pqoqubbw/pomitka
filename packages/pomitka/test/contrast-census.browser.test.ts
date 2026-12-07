@@ -377,6 +377,30 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "duckduckgo.com text whose own span is display: contents",
   },
+  {
+    html: `
+      <style>
+        body { background: rgb(255, 255, 255); }
+        .band::after { --tw-translate-x: 0; --tw-translate-y: 0; }
+        .after\\:absolute::after { content: var(--tw-content); position: absolute; }
+        .after\\:top-0::after { content: var(--tw-content); top: 0; }
+        .after\\:bottom-0::after { content: var(--tw-content); bottom: 0; }
+        .after\\:left-1\\/2::after { content: var(--tw-content); left: 50%; }
+        .after\\:-z-10::after { content: var(--tw-content); z-index: calc(-10); }
+        .after\\:w-screen::after { content: var(--tw-content); width: 2000px; }
+        .after\\:-translate-x-1\\/2::after { content: var(--tw-content); --tw-translate-x: calc(calc(1/2*100%)*-1); translate: var(--tw-translate-x)var(--tw-translate-y); }
+        .after\\:bg-gray::after { content: var(--tw-content); background-color: rgb(245, 247, 250); }
+        .band { --tw-content: ""; }
+      </style>
+      <div class="band after:bg-gray after:absolute after:top-0 after:bottom-0 after:left-1/2 after:-z-10 after:w-screen after:-translate-x-1/2" style="position: relative; width: 600px; margin: 0 48px; padding: 40px 0 0">
+        <nav style="display: flex; padding: 64px 0">
+          <ul style="display: flex; gap: 4px; margin: 0; padding: 0; list-style: none">
+            <li><a href="#1" style="display: inline-block; padding: 8px; color: rgb(0, 120, 205); font: 16px sans-serif"><span data-expect="contrast:certain" style="display: flex">1</span></a></li>
+          </ul>
+        </nav>
+      </div>`,
+    name: "honeycomb.io pagination on a band an ancestor paints with a negative z-index ::after",
+  },
 ];
 
 describe("contrast on census rows", () => {
