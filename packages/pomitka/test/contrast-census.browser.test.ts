@@ -566,6 +566,64 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="background: rgb(255, 255, 255)">
+        <div style="position: sticky; top: 0; z-index: 50">
+          <div style="pointer-events: none; position: absolute; left: 0; right: 0; top: 0; bottom: -24px; background-image: linear-gradient(rgb(255, 255, 255) 60%, rgba(255, 255, 255, 0) 90%); backdrop-filter: blur(8px); mask-image: linear-gradient(rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 90%)"></div>
+          <header style="position: relative; display: grid; grid-template-columns: 1fr auto; padding: 24px"><div style="display: flex"><span style="color: rgb(85, 86, 87); font: 16px sans-serif">On-demand movers</span></div></header>
+        </div>
+        <main style="height: 1500px"></main>
+      </div>`,
+    name: "lugg.com header text over its own white fade layer, opaque where the mask is solid",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255)">
+        <div style="position: sticky; top: 0; z-index: 50">
+          <div style="pointer-events: none; position: absolute; left: 0; right: 0; top: 0; bottom: -24px; background-image: linear-gradient(rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 90%); mask-image: linear-gradient(rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 90%)"></div>
+          <header style="position: relative; padding: 24px"><span data-expect="contrast:review" style="color: rgb(85, 86, 87); font: 16px sans-serif">Dark fade</span></header>
+        </div>
+        <main style="height: 1500px"></main>
+      </div>
+      <div style="background: rgb(255, 255, 255)">
+        <div style="position: sticky; top: 0; z-index: 50">
+          <div style="pointer-events: none; position: absolute; left: 0; right: 0; top: 0; height: 30px; background-image: linear-gradient(rgb(255, 255, 255) 60%, rgba(255, 255, 255, 0) 90%); mask-image: linear-gradient(rgb(0, 0, 0) 20%, rgba(0, 0, 0, 0) 90%)"></div>
+          <header style="position: relative; padding: 4px 24px"><span data-expect="contrast:review" style="color: rgb(85, 86, 87); font: 16px sans-serif">Partly masked</span></header>
+        </div>
+        <main style="height: 1500px"></main>
+      </div>`,
+    name: "lugg.com header text over a dark fade layer, or where the mask fades out",
+  },
+  {
+    html: `
+      <div style="overflow-x: clip; background: rgb(255, 255, 255)">
+        <div style="position: sticky; top: 0; z-index: 50">
+          <div style="pointer-events: none; position: absolute; left: 0; right: 0; top: 0; bottom: -24px; background-image: linear-gradient(rgb(255, 255, 255) 60%, rgba(255, 255, 255, 0) 90%); mask-image: linear-gradient(rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 90%)"></div>
+          <header style="position: relative; padding: 24px"><span style="color: rgb(85, 86, 87); font: 16px sans-serif">On-demand movers</span></header>
+        </div>
+        <main style="height: 1500px"><div style="height: 400px; background: rgb(20, 40, 90)"></div></main>
+      </div>`,
+    name: "lugg.com sticky header under an overflow clip wrapper, sealed by its fade from the dark cards it slides over",
+  },
+  {
+    html: `
+      <div style="overflow-x: clip; background: rgb(255, 255, 255)">
+        <div style="position: sticky; top: 0; z-index: 50">
+          
+          <header style="position: relative; padding: 24px"><span data-expect="contrast:review" style="color: rgb(85, 86, 87); font: 16px sans-serif">On-demand movers</span></header>
+        </div>
+        <main style="height: 1500px"><div style="height: 400px; background: rgb(20, 40, 90)"></div></main>
+      </div>
+      <div style="overflow-x: clip; background: rgb(255, 255, 255)">
+        <div style="position: sticky; top: 0; z-index: 50">
+          <div style="pointer-events: none; position: absolute; left: 0; right: 0; top: 0; bottom: -24px; background-image: linear-gradient(rgb(255, 255, 255) 60%, rgba(255, 255, 255, 0) 90%); mask-image: linear-gradient(rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 90%)"></div>
+          <header style="position: relative; padding: 24px"><span data-expect="contrast:review" style="color: rgb(85, 86, 87); font: 16px sans-serif">Moving help</span></header>
+        </div>
+        <main style="height: 1500px"><div style="position: relative; z-index: 60; height: 400px; background: rgba(20, 40, 90, 0.5)"></div></main>
+      </div>`,
+    name: "lugg.com sticky header with no fade over dark cards, or cards raised above the header",
+  },
+  {
+    html: `
       <div style="position: relative; isolation: isolate; background: rgb(253, 253, 253)">
         <svg aria-hidden="true" style="position: absolute; inset: 0; z-index: -10; width: 100%; height: 100%; opacity: 0.4; pointer-events: none"><rect width="100%" height="100%" fill="rgb(0, 0, 0)"></rect></svg>
         <p style="margin: 0; padding: 16px; color: rgb(23, 23, 23); font: 14px sans-serif">Launch Week 16</p>

@@ -3357,11 +3357,42 @@ const clears = (fg: Rgba, back: Rgba, need: number): boolean =>
 
 const BLUR_STEPS = [0, 0.25, 0.5, 0.75, 1];
 
-const plainPaint = (node: Element, style: CSSStyleDeclaration): boolean =>
+const unmasked = (style: CSSStyleDeclaration): boolean =>
+  style.maskImage === "" || style.maskImage === "none";
+
+const flatPaint = (node: Element, style: CSSStyleDeclaration): boolean =>
   !MEDIA_TAGS.has(tagOf(node)) &&
   (style.filter === "none" || BLUR_ONLY.test(style.filter)) &&
-  style.mixBlendMode === "normal" &&
-  (style.maskImage === "" || style.maskImage === "none");
+  style.mixBlendMode === "normal";
+
+const plainPaint = (node: Element, style: CSSStyleDeclaration): boolean =>
+  flatPaint(node, style) && unmasked(style);
+
+const anchorOf = (node: Element): Element | null => {
+  for (let at: Element | null = node; at; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+
+    if (
+      PINNED.has(style.position) ||
+      style.overflowX !== "visible" ||
+      style.overflowY !== "visible"
+    ) {
+      return at;
+    }
+  }
+
+  return null;
+};
+
+const maskedPaint = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  { el, text }: { el: Element; text: DOMRect },
+  ctx: RuleContext
+): boolean =>
+  flatPaint(node, style) &&
+  anchorOf(node) === anchorOf(el) &&
+  maskIsInert(style, rectOf(node, ctx), text, { x: null, y: null });
 
 const fillTops = (node: Element, fill: Fill, text: DOMRect): Rgba[] | null => {
   if (fill.mode !== "normal") {
@@ -3508,9 +3539,10 @@ const othersHold =
     }
 
     const bg = parseColor(style.backgroundColor);
-    const tops = plainPaint(node, style)
-      ? topsOf(node, style, text, ctx)
-      : null;
+    const tops =
+      plainPaint(node, style) || maskedPaint(node, style, judge, ctx)
+        ? topsOf(node, style, text, ctx)
+        : null;
 
     if (bg === null || bg.outOfGamut || tops === null) {
       return (

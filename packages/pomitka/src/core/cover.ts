@@ -15,6 +15,8 @@ import {
   visibleShadow,
 } from "./fills";
 import type { Free } from "./fills";
+import { gradientHull } from "./hull";
+import { maskIsInert } from "./mask";
 import { indexed } from "./native";
 import { leadingNumber } from "./number";
 import { CLEAR, MEDIA, paintsAbove } from "./order";
@@ -1431,6 +1433,8 @@ const paintBoxes = (
 
 type Travel = { up: number; down: number };
 
+const FREE_FLOW: ReadonlySet<string> = new Set(["visible", "clip"]);
+
 const FLOWS: ReadonlySet<string> = new Set(["block", "flow-root", "list-item"]);
 
 const flowFloor = (el: Element, block: Element): number | null => {
@@ -1488,8 +1492,8 @@ const travelOf = (pin: Pinned): Travel | null => {
       node !== root &&
       node !== DOC.body(document) &&
       (PINNED.has(s.position) ||
-        s.overflowX !== "visible" ||
-        s.overflowY !== "visible")
+        !FREE_FLOW.has(s.overflowX) ||
+        !FREE_FLOW.has(s.overflowY))
     ) {
       return null;
     }
@@ -1600,18 +1604,38 @@ const bare = (
           ghostOf(painter, index, seen) || harmless(painter.el, painter.style)
       ));
 
+const opaqueOver = (painter: Element, text: DOMRect): boolean => {
+  const s = getComputedStyle(painter);
+  const rect = painter.getBoundingClientRect();
+
+  return (
+    s.borderRadius === "0px" &&
+    s.backgroundClip === "border-box" &&
+    contains(boxOf(rect), boxOf(text)) &&
+    (s.backgroundColor.startsWith("rgb(") ||
+      (gradientHull(s, rect, text)?.every((color) => color.a >= 1) ?? false))
+  );
+};
+
 const sealedBy = (painter: Element, top: Element, text: DOMRect): boolean => {
-  if (
-    !getComputedStyle(painter).backgroundColor.startsWith("rgb(") ||
-    !contains(boxOf(painter.getBoundingClientRect()), boxOf(text))
-  ) {
+  if (!opaqueOver(painter, text)) {
     return false;
   }
 
   for (let p: Element | null = painter; p; p = p.parentElement) {
     const s = getComputedStyle(p);
 
-    if (!clearPaint(s) || s.clipPath !== "none" || s.visibility !== "visible") {
+    if (
+      s.opacity !== "1" ||
+      s.filter !== "none" ||
+      s.mixBlendMode !== "normal" ||
+      s.clipPath !== "none" ||
+      s.visibility !== "visible" ||
+      !(
+        clearPaint(s) ||
+        maskIsInert(s, p.getBoundingClientRect(), text, { x: null, y: null })
+      )
+    ) {
       return false;
     }
 
@@ -1858,6 +1882,18 @@ const hairline = (el: Element): boolean => {
   return box.width <= SLACK * 2 || box.height <= SLACK * 2;
 };
 
+const underSeal = (
+  index: Index,
+  el: Element,
+  { deepest, root }: { deepest: Island; root: Element },
+  rect: DOMRect,
+  { ctx, harmless }: { ctx: RuleContext; harmless: Harmless | null }
+): Harmless | null =>
+  levelOf(el)?.el === root && sealed(index, el, deepest, rect, ctx)
+    ? (node, style) =>
+        !paintsAbove(node, el) || harmless?.(node, style) === true
+    : harmless;
+
 const overlapped = (
   el: Element,
   rect: DOMRect,
@@ -1921,6 +1957,11 @@ const overlapped = (
     const outer = level === 0 ? null : (chain[level - 1] ?? null);
 
     if (scroller !== null && scroller === root) {
+      const held = underSeal(index, el, { deepest, root: scroller }, rect, {
+        ctx,
+        harmless,
+      });
+
       return (
         !opaqueWithin(el, scroller, rect, index) &&
         (rooted
@@ -1928,7 +1969,7 @@ const overlapped = (
               after: -1,
               ctx,
               glyphs,
-              harmless,
+              harmless: held,
               kin,
               seen,
               skip: scroller,
@@ -1939,7 +1980,7 @@ const overlapped = (
               ctx,
               glyphs,
               harmless: (node, style) =>
-                hairline(node) || harmless?.(node, style) === true,
+                hairline(node) || held?.(node, style) === true,
               kin,
               seen,
               skip: scroller,
