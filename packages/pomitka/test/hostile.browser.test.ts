@@ -6,7 +6,11 @@ import type { Instance } from "../src";
 import { DOC } from "../src/core/doc";
 import { RULES } from "../src/rules";
 import { autocomplete } from "../src/rules/autocomplete";
+import { forcedFocus } from "../src/rules/forced-focus";
+import { hoverShift } from "../src/rules/hover-shift";
+import { motionReduced } from "../src/rules/motion-reduced";
 import { name } from "../src/rules/name";
+import { stickyHover } from "../src/rules/sticky-hover";
 import type { Rule } from "../src/types";
 import { withPrototype } from "./prototype";
 import { frames } from "./ui-kit";
@@ -146,6 +150,46 @@ describe("hostile pages", () => {
     await instance.settled();
 
     expect(rulesOf(instance)).toContain("name");
+  });
+
+  it("keeps the style rules on when Lightning Locker throws from a shadow root's styleSheets", async () => {
+    document.body.innerHTML = `<main><style>button:hover { color: red; }</style><div id="host"></div></main>`;
+
+    const root = document
+      .querySelector("#host")
+      ?.attachShadow({ mode: "open" });
+
+    root?.append(document.createElement("button"));
+    root?.firstElementChild?.append("Search");
+
+    if (root) {
+      Object.defineProperty(root, "styleSheets", {
+        get: () => {
+          throw new Error("Locker: access denied");
+        },
+      });
+    }
+
+    const events: string[] = [];
+    const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+
+    try {
+      const instance = make({
+        rules: [stickyHover, motionReduced, forcedFocus, hoverShift],
+      });
+
+      instance.subscribe((event) => {
+        if (event.type === "error") {
+          events.push(event.message);
+        }
+      });
+
+      await instance.settled();
+
+      expect(events).toStrictEqual([]);
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it("turns off only the live rule that throws when it starts", async () => {

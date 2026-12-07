@@ -968,11 +968,19 @@ const sheetSafeArea = (sheet: CSSStyleSheet): boolean => {
   );
 };
 
+const shadowSheets = (root: ShadowRoot): StyleSheet[] => {
+  try {
+    return [...root.styleSheets, ...root.adoptedStyleSheets];
+  } catch {
+    return [];
+  }
+};
+
 const sheetsOf = (root: StyleRoot): CSSStyleSheet[] => {
   const listed =
     root instanceof Document
       ? [...DOC.styleSheets(root), ...DOC.adoptedStyleSheets(root)]
-      : [...root.styleSheets, ...root.adoptedStyleSheets];
+      : shadowSheets(root);
 
   return listed.filter(
     (sheet): sheet is CSSStyleSheet =>

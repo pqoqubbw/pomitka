@@ -1436,6 +1436,12 @@ const screensBlur = (
   box: DOMRect,
   ctx: RuleContext
 ): boolean => {
+  const own = readLayer(node, ctx);
+
+  if (own.scrolls || PINNED.has(own.style.position)) {
+    return false;
+  }
+
   for (let at = parentOf(node); at; at = parentOf(at)) {
     const layer = readLayer(at, ctx);
 
@@ -1946,7 +1952,9 @@ const verdict = (
   const threshold = THRESHOLDS[ctx.target];
   const large = isLarge(sample.size, sample.weight);
   const need = large ? threshold.large : threshold.normal;
-  const failsAa = ratio < (large ? THRESHOLDS.aa.large : THRESHOLDS.aa.normal);
+  const failsAa =
+    ctx.target === "aa" ||
+    ratio < (large ? THRESHOLDS.aa.large : THRESHOLDS.aa.normal);
   const base = {
     data,
     level: failsAa ? "aa" : "aaa",
@@ -2065,7 +2073,8 @@ const outcomeOf = (
   spread: Spread,
   ratio: number,
   need: number,
-  sample: Sample
+  sample: Sample,
+  exact: boolean
 ): "pass" | "review" | "fail" => {
   if (spread === "passes" || Number.isNaN(ratio) || iconFont(sample)) {
     return "pass";
@@ -2075,7 +2084,7 @@ const outcomeOf = (
     return "review";
   }
 
-  return ratio >= need ? "pass" : "fail";
+  return ratio >= (exact ? need : need + MARGIN) ? "pass" : "fail";
 };
 
 const reasonOf = (
@@ -2675,6 +2684,8 @@ const hullJudged = (
   const texts: Rgba[] = [];
   const backs: Rgba[] = [];
   let best: { ratio: number; fills: Fills } | null = null;
+  let worst = walked.fills;
+  let low = Number.POSITIVE_INFINITY;
 
   for (const color of colors) {
     const fills = chain.map((_, index) => {
@@ -2697,11 +2708,21 @@ const hullJudged = (
     if (best === null || ratio > best.ratio) {
       best = { fills, ratio };
     }
+
+    if (ratio < low) {
+      low = ratio;
+      worst = fills;
+    }
   }
 
   const holds = holdsAll(texts, backs, need);
 
   if (holds === true) {
+    composeMixes(chain, sample.fg.rgba, canvas, ctx, {
+      ...walked,
+      fills: worst,
+    });
+
     return "passes";
   }
 
@@ -2991,6 +3012,7 @@ type Judge = {
   floor: Element | null;
   need: number;
   text: DOMRect;
+  known?: boolean;
 };
 
 const fadeBy = (color: Rgba, alpha: number): Rgba => ({
@@ -3086,7 +3108,12 @@ const othersHold =
       : null;
 
     if (bg === null || bg.outOfGamut || tops === null) {
-      return !fails && (!touches(node, style, text, ctx) || faint(node, judge));
+      return (
+        !fails &&
+        (judge.known === true ||
+          !touches(node, style, text, ctx) ||
+          faint(node, judge))
+      );
     }
 
     const base = judge.base();
@@ -3150,10 +3177,17 @@ const othersAt = (
   chain: readonly Element[],
   {
     base,
+    known,
     need,
     text,
     whole,
-  }: { base: () => Rgba; need: number; text: DOMRect; whole: boolean },
+  }: {
+    base: () => Rgba;
+    known: boolean;
+    need: number;
+    text: DOMRect;
+    whole: boolean;
+  },
   ctx: RuleContext
 ): boolean => {
   const floor =
@@ -3171,6 +3205,7 @@ const othersAt = (
       fails: false,
       fg: sample.fg.rgba,
       floor,
+      known,
       need,
       text,
       whole,
@@ -3187,14 +3222,15 @@ const passUnder = (
   chain: readonly Element[],
   need: number,
   ctx: RuleContext,
-  base: () => Rgba
+  base: () => Rgba,
+  known = false
 ): Finding | null => {
   if (
     !othersAt(
       el,
       sample,
       chain,
-      { base, need, text: rectOf(el, ctx), whole: false },
+      { base, known, need, text: rectOf(el, ctx), whole: false },
       ctx
     ) ||
     iconFont(sample)
@@ -3205,7 +3241,7 @@ const passUnder = (
   const text = shown(el, TEXT_BOX);
 
   return text !== null &&
-    othersAt(el, sample, chain, { base, need, text, whole: true }, ctx)
+    othersAt(el, sample, chain, { base, known, need, text, whole: true }, ctx)
     ? unknownReview(COVERED_REASON, need, sample)
     : null;
 };
@@ -3276,11 +3312,17 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     ? hullBound(el, chain, sample, walked, canvas, need, ctx)
     : null;
 
+  if (bound === "passes") {
+    const back = { ...BACK_MIX };
+
+    return passUnder(el, sample, chain, need, ctx, () => back, true);
+  }
+
   const judged: Judged = { canvas, ctx, need, sample, walked };
   const { early, shade } = earlyWith(reason, bound, el, text, judged);
 
-  if (early !== undefined || bound === "passes") {
-    return early ?? null;
+  if (early !== undefined) {
+    return early;
   }
 
   const fills = bound ?? walked.fills;
@@ -3296,7 +3338,8 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   const { mapped, ratio } = ratiosOf(judged, fills, shade);
   const back = { ...BACK_MIX };
 
-  const outcome = outcomeOf(spread, ratio, need, sample);
+  const exact = isExact(chain, judged, bound, mapped);
+  const outcome = outcomeOf(spread, ratio, need, sample, exact);
 
   if (outcome !== "fail") {
     return outcome === "pass"
@@ -3328,7 +3371,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   return verdict(
     {
       el,
-      exact: isExact(chain, judged, bound, mapped),
+      exact,
       fg: sample.fg,
       mapped,
       size: sample.size,

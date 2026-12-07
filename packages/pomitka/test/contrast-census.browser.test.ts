@@ -479,6 +479,60 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="background: rgb(1, 16, 27)">
+        <header style="position: sticky; top: 0; z-index: 50; height: 64px; background: oklab(0.164603 -0.0178004 -0.0286517 / 0.5); backdrop-filter: blur(8px)">
+          <nav style="display: flex; gap: 32px; padding: 22px 80px"><a data-expect="contrast:review" href="#pricing" style="color: rgba(255, 255, 255, 0.7); font: 600 14px monospace">PRICING</a></nav>
+        </header>
+        <div style="height: 600px"></div>
+        <div style="height: 900px; background: rgb(128, 135, 141)"></div>
+      </div>`,
+    name: "tower.dev nav in a blurred sticky header that page content scrolls under",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); padding: 16px">
+        <button style="display: flex; gap: 8px; border: 0; padding: 8px 12px; background: oklab(0.156 -0.004 -0.003 / 0.03); font: 14px sans-serif"><span data-expect="contrast:review" style="color: rgb(111, 115, 116)">Search docs...</span><kbd data-expect="contrast:review" style="color: rgb(111, 115, 116); font: 12px sans-serif">K</kbd></button>
+        <button style="border: 0; padding: 8px 12px; background: oklab(0.156 -0.004 -0.003 / 0.03); color: rgb(104, 108, 109); font: 14px sans-serif">Ask AI</button>
+      </div>`,
+    name: "docs.hightouch.com search text a hair over the threshold on a 3% fill the screen rounds",
+  },
+  {
+    html: `
+      <div style="position: relative; overflow: hidden; width: 916px; height: 150px; border-radius: 32px; background-image: linear-gradient(rgb(253, 253, 253) 0%, rgb(253, 253, 253) 50%, oklab(0.610463 0.0499122 0.115787 / 0.04) 100%)">
+        <div style="position: absolute; inset: 1px 32px 76px; background-color: oklab(0.610463 0.0499122 0.115787 / 0.1); filter: blur(64px)"></div>
+        <div style="position: relative; z-index: 10; display: flex; gap: 12px; padding: 13px 17px">
+          <div style="width: 212px; text-align: center"><li data-expect="contrast:review" style="position: relative; display: block; color: oklch(0.5553 0 0); font: 600 12px/22px sans-serif">API</li></div>
+        </div>
+      </div>`,
+    name: "vike.dev feature grid heading over a blurred orange glow",
+  },
+  {
+    html: `
+      <div style="background: rgb(252, 252, 252)">
+        <header style="position: sticky; top: 0; z-index: 50; height: 64px">
+          <div style="position: absolute; inset: 0 0 auto">
+            <nav style="display: flex; gap: 24px; padding: 21px 120px"><button data-expect="contrast:review" style="border: 0; padding: 0; background: none; color: rgb(105, 99, 90); font: 14px sans-serif">Products</button></nav>
+          </div>
+        </header>
+        <div style="height: 600px"></div>
+        <div style="height: 900px; background: rgb(191, 190, 190)"></div>
+        <p style="margin: 0; color: rgb(105, 99, 90); font: 14px sans-serif">Trusted by finance teams</p>
+      </div>`,
+    name: "hyperline.co nav in a transparent sticky header that gray content scrolls under",
+  },
+  {
+    html: `
+      <div style="background: rgb(252, 252, 252)">
+        <header style="position: sticky; top: 0; z-index: 50; height: 64px">
+          <nav style="display: flex; gap: 24px; padding: 21px 120px"><a href="#pricing" style="color: rgb(105, 99, 90); font: 14px sans-serif">Pricing</a></nav>
+        </header>
+        <div style="height: 600px"></div>
+        <div style="height: 900px; background: rgb(244, 243, 240)"><p style="margin: 0; color: rgb(24, 24, 27); font: 32px sans-serif">Billing for modern finance teams</p></div>
+      </div>`,
+    name: "transparent sticky header over light content passes",
+  },
+  {
+    html: `
       <article style="padding: 24px 32px; background: rgb(250, 250, 250)">
         <p style="margin: 0; color: rgb(119, 119, 119); font: 16px sans-serif">Most API errors return a JSON body</p>
       </article>

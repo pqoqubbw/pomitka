@@ -1,4 +1,5 @@
 import "../ui/fonts";
+import { DOC } from "../core/doc";
 import "../core/lang";
 import "../ui/icon-data";
 import { isLocalPage } from "../core/local";
@@ -16,10 +17,7 @@ type Injected = {
 const SCOPE: typeof globalThis & { __POMITKA__?: Injected } = globalThis;
 
 const scriptOf = (): HTMLScriptElement | null => {
-  const found: unknown = Object.getOwnPropertyDescriptor(
-    Document.prototype,
-    "currentScript"
-  )?.get?.call(document);
+  const found: unknown = DOC.currentScript(document);
 
   return found instanceof HTMLScriptElement ? found : null;
 };

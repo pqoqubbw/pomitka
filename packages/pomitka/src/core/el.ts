@@ -1,3 +1,4 @@
+import { DOC } from "./doc";
 import { epochMemo, inEpoch } from "./epoch";
 
 type Getter = (this: Node) => unknown;
@@ -273,10 +274,7 @@ const insideClobbered = (el: Element): boolean => {
 };
 
 const hasClobberedForm = (doc: Document): boolean => {
-  const forms: unknown = Object.getOwnPropertyDescriptor(
-    Document.prototype,
-    "forms"
-  )?.get?.call(doc);
+  const forms: unknown = DOC.forms(doc);
 
   return (
     forms instanceof HTMLCollection &&
