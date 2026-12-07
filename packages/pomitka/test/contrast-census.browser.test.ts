@@ -20,6 +20,22 @@ const TEXTURE =
 const NOISE =
   "url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAGElEQVR42mNgYGD4//9/Q0ODg4MDA3EcAByIFPWz814pAAAAAElFTkSuQmCC')";
 
+const tinted = (fill: string): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 4;
+  canvas.height = 4;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = fill;
+    paint.fillRect(0, 0, 4, 4);
+  }
+
+  return `url("${canvas.toDataURL("image/png")}")`;
+};
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -630,6 +646,21 @@ const CASES: readonly { name: string; html: string }[] = [
         <div style="height: 600px"></div>
       </div>`,
     name: "openfga.dev text in an inner scroller can scroll over a fixed bar under it",
+  },
+  {
+    html: `
+      <style>body { background: rgb(64, 255, 255) ${tinted("rgba(191, 0, 255, 0.8667)")}; }</style>
+      <p data-expect="contrast:review" style="margin: 20px; color: rgb(0, 0, 0); font: 16px sans-serif">Translucent image</p>`,
+    name: "an image at one alpha is judged at that alpha, not at sampled ones",
+  },
+  {
+    html: `
+      <style>
+        .dip { position: relative; z-index: 0; padding: 20px; background: rgb(64, 255, 255); }
+        .dip::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgb(191, 0, 255), rgb(191, 0, 255)); mask-image: linear-gradient(to right, #000 0%, rgba(0, 0, 0, 0.875) 30%, rgba(0, 0, 0, 0.875) 70%, transparent 100%); }
+      </style>
+      <div class="dip"><p data-expect="contrast:review" style="margin: 0; color: rgb(0, 0, 0); font: 16px sans-serif">Text over a masked band that spans the whole width</p></div>`,
+    name: "a masked gradient pseudo-element is bounded at every alpha below its own",
   },
 ];
 

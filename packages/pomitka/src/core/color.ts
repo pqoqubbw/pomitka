@@ -549,6 +549,120 @@ const contrastRatio = (a: Rgba, b: Rgba): number => {
   );
 };
 
+const DESCENT_STEPS = 24;
+
+const DESCENT_GAP = 1e-6;
+
+const LINE_STEPS = 32;
+
+const luminanceOf = (point: Vec3): number =>
+  LUMINANCE[0] * toLinear(point[0]) +
+  LUMINANCE[1] * toLinear(point[1]) +
+  LUMINANCE[2] * toLinear(point[2]);
+
+const slopeOf = (channel: number): number =>
+  channel <= SRGB_LINEAR_EDGE
+    ? 1 / SRGB_SLOPE
+    : (SRGB_GAMMA / (1 + SRGB_OFFSET)) *
+      ((channel + SRGB_OFFSET) / (1 + SRGB_OFFSET)) ** (SRGB_GAMMA - 1);
+
+const lineMin = (from: Vec3, to: Vec3): Vec3 => {
+  const at = (t: number): Vec3 => [
+    from[0] + (to[0] - from[0]) * t,
+    from[1] + (to[1] - from[1]) * t,
+    from[2] + (to[2] - from[2]) * t,
+  ];
+  let low = 0;
+  let high = 1;
+
+  for (let step = 0; step < LINE_STEPS; step += 1) {
+    const left = low + (high - low) / 3;
+    const right = high - (high - low) / 3;
+
+    if (luminanceOf(at(left)) <= luminanceOf(at(right))) {
+      high = right;
+    } else {
+      low = left;
+    }
+  }
+
+  return at((low + high) / 2);
+};
+
+const leastBy = (
+  points: readonly Vec3[],
+  score: (point: Vec3) => number
+): Vec3 => {
+  let least: Vec3 = [0, 0, 0];
+  let low = Infinity;
+
+  for (const point of points) {
+    const value = score(point);
+
+    if (value < low) {
+      least = point;
+      low = value;
+    }
+  }
+
+  return least;
+};
+
+const darkest = (colors: readonly Rgba[]): number => {
+  const points = colors.map((color): Vec3 => [color.r, color.g, color.b]);
+  const floor: Vec3 = [
+    Math.min(...points.map((point) => point[0])),
+    Math.min(...points.map((point) => point[1])),
+    Math.min(...points.map((point) => point[2])),
+  ];
+  let bound = luminanceOf(floor);
+  let x = leastBy(points, luminanceOf);
+
+  for (let step = 0; step < DESCENT_STEPS; step += 1) {
+    const slope: Vec3 = [
+      LUMINANCE[0] * slopeOf(x[0]),
+      LUMINANCE[1] * slopeOf(x[1]),
+      LUMINANCE[2] * slopeOf(x[2]),
+    ];
+    const far = leastBy(points, (point) => dot(slope, point));
+    const gap = dot(slope, x) - dot(slope, far);
+
+    bound = Math.max(bound, luminanceOf(x) - gap);
+
+    if (gap <= DESCENT_GAP) {
+      return bound;
+    }
+
+    x = lineMin(x, far);
+  }
+
+  return bound;
+};
+
+const lightest = (colors: readonly Rgba[]): number =>
+  Math.max(...colors.map(luminance));
+
+const holdsAll = (
+  texts: readonly Rgba[],
+  backs: readonly Rgba[],
+  need: number
+): boolean | null => {
+  if (texts.length === 0 || backs.length === 0) {
+    return null;
+  }
+
+  const inkLow = darkest(texts) + CONTRAST_FLARE;
+  const inkHigh = lightest(texts) + CONTRAST_FLARE;
+  const paperLow = darkest(backs) + CONTRAST_FLARE;
+  const paperHigh = lightest(backs) + CONTRAST_FLARE;
+
+  if (paperLow / inkHigh >= need || inkLow / paperHigh >= need) {
+    return true;
+  }
+
+  return Math.max(paperHigh / inkLow, inkHigh / paperLow) < need ? false : null;
+};
+
 const toOklch = (color: Rgba): Oklch => {
   const [l, a, b] = toOklab([
     toLinear(color.r),
@@ -729,6 +843,7 @@ export {
   deltaE2000,
   fromOklch,
   hexOf,
+  holdsAll,
   luminance,
   mixOklab,
   over,

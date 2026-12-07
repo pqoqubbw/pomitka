@@ -8,6 +8,7 @@ import {
   ratioText,
   toCss,
   hexOf,
+  holdsAll,
   luminance,
   unpremultiply,
 } from "../core/color";
@@ -1609,17 +1610,22 @@ const spreadOf = (
     return "base";
   }
 
-  const fails = variantsOf(walked).map((variant) => {
+  const texts: Rgba[] = [];
+  const backs: Rgba[] = [];
+
+  for (const variant of variantsOf(walked)) {
     composeMixes(chain, fg, canvas, ctx, variant);
-
-    return contrastRatio(TEXT_MIX, BACK_MIX) < need;
-  });
-
-  if (fails.every(Boolean)) {
-    return "fails";
+    texts.push({ ...TEXT_MIX });
+    backs.push({ ...BACK_MIX });
   }
 
-  return fails.some(Boolean) ? "mixed" : "passes";
+  const holds = holdsAll(texts, backs, need);
+
+  if (holds === null) {
+    return "mixed";
+  }
+
+  return holds ? "passes" : "fails";
 };
 
 const EMPTY_WALK: Walked = {
@@ -2660,6 +2666,50 @@ const showsBelow = (
     (item, index) => index > at && readLayer(item, ctx).image !== null
   );
 
+const hullJudged = (
+  colors: readonly Rgba[],
+  at: number,
+  shadow: Rgba | null,
+  { canvas, chain, ctx, need, sample, walked }: Judged & { chain: Element[] }
+): "passes" | Fills | null => {
+  const texts: Rgba[] = [];
+  const backs: Rgba[] = [];
+  let best: { ratio: number; fills: Fills } | null = null;
+
+  for (const color of colors) {
+    const fills = chain.map((_, index) => {
+      const list = walked.fills[index] ?? NO_COLORS;
+
+      return index === at ? [...list, color] : list;
+    });
+
+    composeMixes(chain, sample.fg.rgba, canvas, ctx, { ...walked, fills });
+
+    const ratio = contrastRatio(TEXT_MIX, BACK_MIX);
+
+    texts.push({ ...TEXT_MIX });
+    backs.push({ ...BACK_MIX });
+
+    if (shadow !== null) {
+      backs.push(mixRgba(BACK_MIX, shadow, shadow.a));
+    }
+
+    if (best === null || ratio > best.ratio) {
+      best = { fills, ratio };
+    }
+  }
+
+  const holds = holdsAll(texts, backs, need);
+
+  if (holds === true) {
+    return "passes";
+  }
+
+  return holds === false && best !== null && shadow === null
+    ? best.fills
+    : null;
+};
+
 const hullBound = (
   el: Element,
   chain: Element[],
@@ -2696,36 +2746,20 @@ const hullBound = (
     return null;
   }
 
-  let best: { ratio: number; fills: Fills } | null = null;
-  let passes = 0;
+  const shadow = shaded
+    ? (oneShadow(el, sample, ctx)?.first.color ?? null)
+    : null;
 
-  for (const color of colors) {
-    const fills = chain.map((_, index) => {
-      const list = walked.fills[index] ?? NO_COLORS;
-
-      return index === at ? [...list, color] : list;
-    });
-
-    composeMixes(chain, sample.fg.rgba, canvas, ctx, { ...walked, fills });
-
-    const ratio = contrastRatio(TEXT_MIX, BACK_MIX);
-
-    passes += Number(
-      shaded
-        ? shadowClears(el, sample, { ...BACK_MIX }, need, ctx)
-        : ratio >= need
-    );
-
-    if (best === null || ratio > best.ratio) {
-      best = { fills, ratio };
-    }
-  }
-
-  if (passes === colors.length) {
-    return "passes";
-  }
-
-  return passes === 0 && best !== null && !shaded ? best.fills : null;
+  return shaded && shadow === null
+    ? null
+    : hullJudged(colors, at, shadow, {
+        canvas,
+        chain,
+        ctx,
+        need,
+        sample,
+        walked,
+      });
 };
 
 const unknownReview = (
@@ -3065,13 +3099,19 @@ const othersHold =
       )
     );
 
+    const holds = holdsAll(
+      backs.map((back) => (fg.a < 1 ? onto(fg, back) : fg)),
+      backs,
+      need
+    );
+
     if (!fails) {
-      return backs.every((back) => clears(fg, back, need));
+      return holds === true;
     }
 
     return (
       [bg.rgba, ...tops].every((color) => color.a * alpha < 1) &&
-      backs.every((back) => !clears(fg, back, need))
+      holds === false
     );
   };
 
