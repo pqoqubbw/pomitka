@@ -237,15 +237,24 @@ const nameOfControl = (control: Element): string[] => [
   Element.prototype.getAttribute.call(control, "id") ?? "",
 ];
 
-const isClobbered = (el: Element): boolean => {
-  if (!(el instanceof HTMLFormElement)) {
-    return false;
-  }
+const shadowsMember = (el: Element): boolean =>
+  Reflect.ownKeys(el).some(
+    (key) => typeof key === "string" && READ_MEMBERS.has(key)
+  );
 
+const isClobbered = (el: Element): boolean => {
   const known = CLOBBERED.get(el);
 
   if (known !== undefined) {
     return known;
+  }
+
+  if (!(el instanceof HTMLFormElement)) {
+    const shadowed = shadowsMember(el);
+
+    CLOBBERED.set(el, shadowed);
+
+    return shadowed;
   }
 
   const controls: unknown = Object.getOwnPropertyDescriptor(

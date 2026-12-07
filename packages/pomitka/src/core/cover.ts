@@ -2,7 +2,7 @@ import type { Mark, RuleContext } from "../types";
 import { parseColor } from "./color";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
-import { flatParentOf } from "./el";
+import { flatParentOf, isClobbered } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
   blockOf,
@@ -540,7 +540,7 @@ const visit = (
   index: Index,
   ctx: RuleContext
 ): Walk | null => {
-  if (ctx.isOwn(el) || tagOf(el).startsWith("pomitka")) {
+  if (ctx.isOwn(el) || isClobbered(el) || tagOf(el).startsWith("pomitka")) {
     return null;
   }
 

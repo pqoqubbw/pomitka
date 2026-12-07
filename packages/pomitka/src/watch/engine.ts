@@ -1726,7 +1726,8 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const passedOver = (frame: Frame, el: Element): boolean =>
-    frame.clear ? isOwn(el) || matchesOf(el, ignoreSelector) : ignored(el);
+    isClobbered(el) ||
+    (frame.clear ? isOwn(el) || matchesOf(el, ignoreSelector) : ignored(el));
 
   const nearViewport = function* nearViewport(
     from: Element

@@ -266,6 +266,46 @@ describe("hostile pages", () => {
     expect([rulesOf(instance), errors]).toStrictEqual([["name"], []]);
   });
 
+  it("keeps contrast and meaningful-sequence on when walmart.com stubs an element's own members", async () => {
+    document.body.innerHTML = `<div style="display: grid; order: 2"><span>Deals</span></div><p style="color: rgb(170, 170, 170)">Pickup today</p>`;
+
+    const decoy = document.querySelector("div");
+    const members = {
+      attributes: undefined,
+      children: undefined,
+      classList: undefined,
+      getAttribute() {},
+      getBoundingClientRect() {},
+      getClientRects() {},
+      id: undefined,
+      parentElement: undefined,
+      style: undefined,
+      tagName: undefined,
+    };
+
+    for (const [key, value] of Object.entries(members)) {
+      Object.defineProperty(decoy, key, { value });
+    }
+
+    const errors: string[] = [];
+    const instance = start({ force: true, id: "stubbed" });
+
+    live.push(instance);
+
+    instance.subscribe((event) => {
+      if (event.type === "error") {
+        errors.push(event.message);
+      }
+    });
+
+    await instance.settled();
+
+    expect([rulesOf(instance).includes("contrast"), errors]).toStrictEqual([
+      true,
+      [],
+    ]);
+  });
+
   it("keeps drawing when the page swaps out setKeyframes", async () => {
     const original = Object.getOwnPropertyDescriptor(
       KeyframeEffect.prototype,

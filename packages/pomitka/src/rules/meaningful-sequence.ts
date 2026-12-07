@@ -10,7 +10,7 @@ import {
   isRendered,
   textOf,
 } from "../core/dom";
-import { matchesOf, parentOf } from "../core/el";
+import { isClobbered, matchesOf, parentOf } from "../core/el";
 import { note } from "../core/sheet";
 import type {
   CardCopy,
@@ -158,7 +158,7 @@ const candidates = function* candidates(
   const found = merged(lists, valid);
 
   for (const el of root.querySelectorAll(INLINE)) {
-    if (el instanceof HTMLElement && reorders(el.style)) {
+    if (el instanceof HTMLElement && !isClobbered(el) && reorders(el.style)) {
       found.push(el);
     }
   }
