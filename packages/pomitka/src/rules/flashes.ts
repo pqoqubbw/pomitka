@@ -10,6 +10,7 @@ import type { Rgba } from "../core/color";
 import { DOC } from "../core/doc";
 import { describe, isRendered } from "../core/dom";
 import { closestOf, parentOf } from "../core/el";
+import { indexed } from "../core/native";
 import { note } from "../core/sheet";
 import type {
   CardCopy,
@@ -380,7 +381,7 @@ const swingsOf = (samples: readonly Sample[]): Swing[] => {
 const pairsIn = (swings: readonly Swing[]): number => {
   let best = 0;
 
-  for (const [index, first] of swings.entries()) {
+  for (const [index, first] of indexed(swings)) {
     const limit = first.start + WINDOW_MS;
     let pairs = 0;
     let open: Swing | null = null;
@@ -407,7 +408,7 @@ const pairsIn = (swings: readonly Swing[]): number => {
 const redSwings = (samples: readonly Sample[]): Swing[] => {
   const swings: Swing[] = [];
 
-  for (const [index, sample] of samples.entries()) {
+  for (const [index, sample] of indexed(samples)) {
     const next = samples[index + 1];
 
     if (

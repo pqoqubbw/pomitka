@@ -1,5 +1,6 @@
 import { DOC } from "../core/doc";
 import { tagOf, removeNode } from "../core/dom";
+import { indexed } from "../core/native";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
 import { TIER_RANK } from "./category";
@@ -1144,7 +1145,7 @@ const crossingOf = (s: Surface, rings: readonly Ring[]): Crossing => {
   const cells = new Map<number, number[]>();
   const wide: number[] = [];
 
-  for (const [i, o] of outers.entries()) {
+  for (const [i, o] of indexed(outers)) {
     const [x0, x1] = spanOf(o.x, o.x + o.w);
     const [y0, y1] = spanOf(o.y, o.y + o.h);
 
@@ -2063,7 +2064,7 @@ const createOverlay = (
       ahead
     );
 
-    for (const [i, e] of ahead.entries()) {
+    for (const [i, e] of indexed(ahead)) {
       if (i % CLOCK_EVERY === 0 && performance.now() > deadline) {
         reaching = true;
 
@@ -2489,7 +2490,7 @@ const createOverlay = (
       (items.length * innerHeight) / Math.max(innerHeight, layer.bandHeight) >
       DENSE_AT;
 
-    for (const [i, e] of items.entries()) {
+    for (const [i, e] of indexed(items)) {
       const box = required(boxes[i]);
       const hover = hovered.has(e.el) || e.el === pointed;
 
@@ -2520,7 +2521,7 @@ const createOverlay = (
 
     for (const cell of cells.values()) {
       if (cell.entries.length < MERGE_AT) {
-        for (const [i, e] of cell.entries.entries()) {
+        for (const [i, e] of indexed(cell.entries)) {
           rings.push(single(e, required(cell.boxes[i]), false));
         }
 
@@ -2995,7 +2996,7 @@ const createOverlay = (
 
         const step = Math.max(1, Math.floor(list.length / PROBE_SAMPLES));
 
-        for (const [index, e] of list.entries()) {
+        for (const [index, e] of indexed(list)) {
           if (!layerValid(e)) {
             resolve(e);
           } else if (index % step === 0 || nearScope(e.el)) {

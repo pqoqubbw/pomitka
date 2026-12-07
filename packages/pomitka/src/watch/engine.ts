@@ -20,7 +20,7 @@ import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
 import { FOREIGN } from "../core/foreign";
 import { hoverTainted } from "../core/hover";
 import { tokensOf } from "../core/ids";
-import { NATIVE_PROMISE } from "../core/native";
+import { NATIVE_PROMISE, indexed } from "../core/native";
 import { OVERLAP_REASON } from "../core/reasons";
 import { createSlicer, nextFrame } from "../core/schedule";
 import { truncate } from "../core/text";
@@ -524,7 +524,7 @@ const mergeLater = (before: Later | null, next: Later): Later => {
 
   const flags = new Map<Element, boolean>();
 
-  for (const [index, el] of before.els.entries()) {
+  for (const [index, el] of indexed(before.els)) {
     flags.set(el, before.styleOnly[index] === true);
   }
 
@@ -542,7 +542,7 @@ const mergeLater = (before: Later | null, next: Later): Later => {
     visited: next.visited,
   };
 
-  for (const [index, el] of next.els.entries()) {
+  for (const [index, el] of indexed(next.els)) {
     const known = flags.get(el);
     const styleOnly = next.styleOnly[index] === true;
 
@@ -2182,7 +2182,7 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       for (const list of [change.added, change.changed, change.resolved]) {
-        for (const [index, issue] of list.entries()) {
+        for (const [index, issue] of indexed(list)) {
           if (!issue.el.isConnected) {
             list[index] = snapshot(issue);
           }

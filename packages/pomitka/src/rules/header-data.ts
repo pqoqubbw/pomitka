@@ -2,6 +2,7 @@ import { explicitRole } from "../core/aria";
 import { describe, isAriaHidden, textOf } from "../core/dom";
 import { closestOf, closestUp, hasAttrOf } from "../core/el";
 import { tokensOf } from "../core/ids";
+import { indexed } from "../core/native";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -214,7 +215,7 @@ const positionOf = (
     const line = grid.slots[row] ?? [];
     let found = false;
 
-    for (const [column, slot] of line.entries()) {
+    for (const [column, slot] of indexed(line)) {
       if (slot === cell) {
         rows.add(row);
         columns.add(column);

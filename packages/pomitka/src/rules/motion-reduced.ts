@@ -8,6 +8,7 @@ import {
 } from "../core/css-index";
 import type { CssEntry, CssIndex, Keyframes } from "../core/css-index";
 import { styleOf } from "../core/dom";
+import { indexed } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { code } from "../core/sheet";
 import {
@@ -82,7 +83,7 @@ const loopingAnimation = (
   const counts = listOf(style.animationIterationCount);
   const states = listOf(style.animationPlayState);
 
-  for (const [position, name] of names.entries()) {
+  for (const [position, name] of indexed(names)) {
     const count = transitionAt(counts, position);
 
     if (

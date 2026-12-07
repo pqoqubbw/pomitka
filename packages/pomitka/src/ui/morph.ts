@@ -1,3 +1,5 @@
+import { indexed } from "../core/native";
+
 const keyOfNode = (node: Node, index: number): string =>
   node instanceof HTMLElement && node.dataset.key !== undefined
     ? `k:${node.dataset.key}`
@@ -27,13 +29,13 @@ const morphInto = (parent: Element, next: readonly Node[]): boolean => {
   const old = new Map<string, Node>();
   let changed = false;
 
-  for (const [index, child] of [...parent.childNodes].entries()) {
+  for (const [index, child] of indexed(parent.childNodes)) {
     old.set(keyOfNode(child, index), child);
   }
 
   let cursor = parent.firstChild;
 
-  for (const [index, node] of next.entries()) {
+  for (const [index, node] of indexed(next)) {
     const known = old.get(keyOfNode(node, index));
     let kept: Node = node;
 

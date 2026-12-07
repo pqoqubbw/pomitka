@@ -1,4 +1,5 @@
 import { attrOf } from "./el";
+import { indexed } from "./native";
 
 type Token =
   | { kind: "string"; value: string }
@@ -166,7 +167,7 @@ const counterIn = (
 ): number | null => {
   const parts = list.trim().split(SPACES);
 
-  for (const [index, part] of parts.entries()) {
+  for (const [index, part] of indexed(parts)) {
     if (part === name) {
       const next = parts[index + 1] ?? "";
 

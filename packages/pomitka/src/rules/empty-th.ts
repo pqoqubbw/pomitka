@@ -6,6 +6,7 @@ import {
   isRendered,
   textOf,
 } from "../core/dom";
+import { indexed } from "../core/native";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -74,7 +75,7 @@ const firstData = (el: Element, ctx: RuleContext): Element | null => {
   }
 
   for (const row of rows) {
-    for (const [column, slot] of (grid.slots[row] ?? []).entries()) {
+    for (const [column, slot] of indexed(grid.slots[row] ?? [])) {
       if (column > right && hasData(slot, grid.kinds)) {
         return slot;
       }

@@ -25,9 +25,9 @@ const HEX = 16;
 const PAD = 2;
 
 const randomHex = (bytes: number): string =>
-  Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (byte) =>
-    byte.toString(HEX).padStart(PAD, "0")
-  ).join("");
+  [...crypto.getRandomValues(new Uint8Array(bytes))]
+    .map((byte) => byte.toString(HEX).padStart(PAD, "0"))
+    .join("");
 
 const bytesOf = (hex: string): Uint8Array<ArrayBuffer> => {
   const bytes = new Uint8Array(hex.length / PAD);
@@ -56,9 +56,9 @@ const hmac = async (key: string, message: string): Promise<string> => {
     new TextEncoder().encode(message)
   );
 
-  return Array.from(new Uint8Array(signed), (byte) =>
-    byte.toString(HEX).padStart(PAD, "0")
-  ).join("");
+  return [...new Uint8Array(signed)]
+    .map((byte) => byte.toString(HEX).padStart(PAD, "0"))
+    .join("");
 };
 
 const read = (storage: Storage, key: string): string | null => {

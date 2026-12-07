@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
+import { withPrototype } from "./prototype";
 
 const ICON =
   "url('data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M7 10l5 5 5-5z%27/%3E%3C/svg%3E')";
@@ -12,10 +13,6 @@ const GRADIENT =
 
 const PHOTO =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
-
-const toArray = function toArray(this: unknown[]): unknown[] {
-  return [...this];
-};
 
 const CASES: readonly { name: string; html: string }[] = [
   {
@@ -487,36 +484,8 @@ describe("contrast on census rows", () => {
   });
 
   it("goodreads.com checks text on a page whose Prototype 1.7 replaced Array.from and entries", async () => {
-    const from = Object.getOwnPropertyDescriptor(Array, "from");
-    const entries = Object.getOwnPropertyDescriptor(Array.prototype, "entries");
-
-    Object.defineProperty(Array, "from", {
-      configurable: true,
-      value: (items: ArrayLike<unknown> | null): unknown[] => {
-        const list: unknown[] = [];
-
-        for (let index = 0; index < (items?.length ?? 0); index += 1) {
-          list.push(items?.[index]);
-        }
-
-        return list;
-      },
-      writable: true,
-    });
-
-    Reflect.defineProperty(Array.prototype, "entries", {
-      configurable: true,
-      value: toArray,
-      writable: true,
-    });
-
-    try {
-      document.body.innerHTML = `<section><div style="background: rgb(255, 255, 255); padding: 20px"><p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153); font: 12px sans-serif">By creating an account, you agree to the Terms of Service</p></div></section>`;
-      engine = await audit("aa", [contrast]);
-    } finally {
-      Object.defineProperty(Array, "from", from ?? {});
-      Reflect.defineProperty(Array.prototype, "entries", entries ?? {});
-    }
+    document.body.innerHTML = `<section><div style="background: rgb(255, 255, 255); padding: 20px"><p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153); font: 12px sans-serif">By creating an account, you agree to the Terms of Service</p></div></section>`;
+    engine = await withPrototype(async () => await audit("aa", [contrast]));
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });

@@ -1,7 +1,9 @@
+import { times } from "./native";
+
 const MAX_DISTANCE = 3;
 
 const distance = (a: string, b: string): number => {
-  const row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  const row = times(b.length + 1, (index) => index);
 
   for (let i = 1; i <= a.length; i += 1) {
     let previous = row[0] ?? 0;

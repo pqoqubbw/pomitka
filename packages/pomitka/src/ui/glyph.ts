@@ -1,4 +1,5 @@
 import { DOC } from "../core/doc";
+import { indexed } from "../core/native";
 import type { Glyph } from "./icon-data";
 
 const PATHS = new WeakMap<Glyph, readonly Path2D[]>();
@@ -84,7 +85,7 @@ const drawGlyph = (
   ctx.lineJoin = "round";
   ctx.setLineDash([]);
 
-  for (const [index, [fill, stroke]] of glyph.parts.entries()) {
+  for (const [index, [fill, stroke]] of indexed(glyph.parts)) {
     const path = paths[index];
 
     if (path === undefined) {

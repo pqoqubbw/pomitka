@@ -7,6 +7,8 @@ import { RULES } from "../src/rules";
 import { autocomplete } from "../src/rules/autocomplete";
 import { name } from "../src/rules/name";
 import type { Rule } from "../src/types";
+import { withPrototype } from "./prototype";
+import { frames } from "./ui-kit";
 
 const live: Instance[] = [];
 
@@ -63,6 +65,55 @@ const liveRule = (id: string, cleanup: () => void): Rule => ({
   scope: "live",
   watch: () => cleanup,
 });
+
+const PROTOTYPE_PAGE = `<main>
+  <h1>Books</h1><h3>Shelf</h3>
+  <p style="color: #999; background: #fff">By creating an account, you agree</p>
+  <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+  <a href="#x"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a>
+  <input type="email"><select><option>one</option></select>
+  <button></button><div role="button">go</div><span role="checkbox"></span>
+  <table><tr><th></th><td>cell</td></tr></table>
+  <ul><div>item</div></ul>
+  <iframe srcdoc="<p>x</p>"></iframe>
+  <div id="a" aria-labelledby="missing"></div><div id="a"></div>
+</main>`;
+
+const runOn = async (html: string, id: string): Promise<string[][]> => {
+  document.body.innerHTML = html;
+
+  const events: string[] = [];
+  const instance = start({ force: true, id });
+
+  live.push(instance);
+
+  instance.subscribe((event) => {
+    if (event.type === "error") {
+      events.push(event.message);
+    }
+  });
+
+  await instance.settled();
+  document.body.insertAdjacentHTML("beforeend", "<button></button>");
+  await instance.settled();
+
+  document
+    .querySelector("pomitka-root")
+    ?.shadowRoot?.querySelector<HTMLElement>('[data-act="badge:open"]')
+    ?.click();
+
+  await frames();
+
+  const found = instance.issues().map((issue) => `${issue.rule} ${issue.tier}`);
+
+  for (const host of document.querySelectorAll("pomitka-root")) {
+    host.remove();
+  }
+
+  instance.destroy();
+
+  return [found.toSorted(), events];
+};
 
 const rulesOf = (instance: Instance): string[] =>
   instance
@@ -259,6 +310,24 @@ describe("hostile pages", () => {
     } finally {
       Reflect.deleteProperty(Object.prototype, "rules");
     }
+  });
+
+  it("checks, draws and stops on a page that loads Prototype 1.7", async () => {
+    const plain = await runOn(PROTOTYPE_PAGE, "plain");
+    let patched: string[][] = [];
+    const errors = await errorsDuring(async () => {
+      patched = await withPrototype(
+        async () => await runOn(PROTOTYPE_PAGE, "prototype")
+      );
+    });
+
+    expect(plain[0]?.length).toBeGreaterThan(10);
+
+    expect({ errors, events: plain[1], patched }).toStrictEqual({
+      errors: [],
+      events: [],
+      patched: plain,
+    });
   });
 
   it("keeps working when page elements shadow document and form members", async () => {
