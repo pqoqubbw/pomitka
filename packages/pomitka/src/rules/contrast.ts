@@ -58,7 +58,7 @@ import {
 import type { Fill, Free, Look, Maybe, Painted, Tint } from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
-import { maskIsInert } from "../core/mask";
+import { maskIsInert, maskPeak } from "../core/mask";
 import { indexed, times } from "../core/native";
 import { leadingNumber } from "../core/number";
 import { paintsAbove, paintsBelow, paintsBetween } from "../core/order";
@@ -3394,6 +3394,19 @@ const maskedPaint = (
   anchorOf(node) === anchorOf(el) &&
   maskIsInert(style, rectOf(node, ctx), text, { x: null, y: null });
 
+const peakOf = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: { el: Element; text: DOMRect },
+  ctx: RuleContext
+): number | null => {
+  if (plainPaint(node, style) || maskedPaint(node, style, judge, ctx)) {
+    return 1;
+  }
+
+  return flatPaint(node, style) ? maskPeak(style) : null;
+};
+
 const fillTops = (node: Element, fill: Fill, text: DOMRect): Rgba[] | null => {
   if (fill.mode !== "normal") {
     return null;
@@ -3517,10 +3530,30 @@ const failsBeside = (
   return floor !== null && paintsBelow(node, floor) ? true : null;
 };
 
+const holdsUnder = (
+  { base: baseOf, fg, need }: Judge,
+  bg: Rgba,
+  tops: readonly Rgba[],
+  { alpha, blur }: { alpha: number; blur: boolean }
+): boolean | null => {
+  const base = baseOf();
+  const beneath = onto(fadeBy(bg, alpha), base);
+  const steps = blur ? BLUR_STEPS : [1];
+  const backs = tops.flatMap((top) =>
+    steps.map((step) => mixRgba(base, onto(fadeBy(top, alpha), beneath), step))
+  );
+
+  return holdsAll(
+    backs.map((back) => (fg.a < 1 ? onto(fg, back) : fg)),
+    backs,
+    need
+  );
+};
+
 const othersHold =
   (judge: Judge, ctx: RuleContext): Harmless =>
   (node, style) => {
-    const { el, fails, fg, floor, need, text, whole } = judge;
+    const { el, fails, floor, text, whole } = judge;
     const beside = failsBeside(node, judge);
 
     if (beside !== null) {
@@ -3539,10 +3572,8 @@ const othersHold =
     }
 
     const bg = parseColor(style.backgroundColor);
-    const tops =
-      plainPaint(node, style) || maskedPaint(node, style, judge, ctx)
-        ? topsOf(node, style, text, ctx)
-        : null;
+    const peak = peakOf(node, style, judge, ctx);
+    const tops = peak === null ? null : topsOf(node, style, text, ctx);
 
     if (bg === null || bg.outOfGamut || tops === null) {
       return (
@@ -3553,21 +3584,11 @@ const othersHold =
       );
     }
 
-    const base = judge.base();
-    const alpha = Number(style.opacity);
-    const beneath = onto(fadeBy(bg.rgba, alpha), base);
-    const steps = style.filter === "none" ? [1] : BLUR_STEPS;
-    const backs = tops.flatMap((top) =>
-      steps.map((step) =>
-        mixRgba(base, onto(fadeBy(top, alpha), beneath), step)
-      )
-    );
-
-    const holds = holdsAll(
-      backs.map((back) => (fg.a < 1 ? onto(fg, back) : fg)),
-      backs,
-      need
-    );
+    const alpha = Number(style.opacity) * (peak ?? 1);
+    const holds = holdsUnder(judge, bg.rgba, tops, {
+      alpha,
+      blur: style.filter !== "none" || peak !== 1,
+    });
 
     if (!fails) {
       return holds === true;

@@ -586,7 +586,7 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>
       <div style="background: rgb(255, 255, 255)">
         <div style="position: sticky; top: 0; z-index: 50">
-          <div style="pointer-events: none; position: absolute; left: 0; right: 0; top: 0; height: 30px; background-image: linear-gradient(rgb(255, 255, 255) 60%, rgba(255, 255, 255, 0) 90%); mask-image: linear-gradient(rgb(0, 0, 0) 20%, rgba(0, 0, 0, 0) 90%)"></div>
+          <div style="pointer-events: none; position: absolute; left: 0; right: 0; top: 0; height: 30px; background-image: linear-gradient(rgb(40, 40, 40) 60%, rgba(40, 40, 40, 0) 90%); mask-image: linear-gradient(rgb(0, 0, 0) 20%, rgba(0, 0, 0, 0) 90%)"></div>
           <header style="position: relative; padding: 4px 24px"><span data-expect="contrast:review" style="color: rgb(85, 86, 87); font: 16px sans-serif">Partly masked</span></header>
         </div>
         <main style="height: 1500px"></main>
@@ -621,6 +621,22 @@ const CASES: readonly { name: string; html: string }[] = [
         <main style="height: 1500px"><div style="position: relative; z-index: 60; height: 400px; background: rgba(20, 40, 90, 0.5)"></div></main>
       </div>`,
     name: "lugg.com sticky header with no fade over dark cards, or cards raised above the header",
+  },
+  {
+    html: `
+      <div style="position: relative; background: rgb(10, 12, 16)">
+        <div style="pointer-events: none; position: absolute; top: 0; left: 0; right: 0; height: 600px; background-image: radial-gradient(circle, rgb(236, 238, 242) 10%, rgba(0, 0, 0, 0) 5%); background-size: 12px 12px; mask-image: radial-gradient(circle at 50% 0px, rgba(11, 12, 14, 0.1) 0%, rgba(11, 12, 14, 0) 56.77%)"></div>
+        <div style="position: relative; padding: 120px 40px"><span style="color: rgb(192, 193, 195); font: 700 16px sans-serif">No user-based pricing</span></div>
+      </div>`,
+    name: "signoz.io/pricing text over a dot pattern whose mask never passes 10%",
+  },
+  {
+    html: `
+      <div style="position: relative; background: rgb(10, 12, 16)">
+        <div style="pointer-events: none; position: absolute; top: 0; left: 0; right: 0; height: 600px; background-image: radial-gradient(circle, rgb(236, 238, 242) 10%, rgba(0, 0, 0, 0) 5%); background-size: 12px 12px; mask-image: radial-gradient(circle at 50% 0px, rgb(11, 12, 14) 0%, rgba(11, 12, 14, 0) 56.77%)"></div>
+        <div style="position: relative; padding: 120px 40px"><span data-expect="contrast:review" style="color: rgb(192, 193, 195); font: 700 16px sans-serif">No user-based pricing</span></div>
+      </div>`,
+    name: "signoz.io/pricing text over a dot pattern whose mask is solid at the top",
   },
   {
     html: `
