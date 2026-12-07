@@ -2238,6 +2238,7 @@ const plainGradientNode = (node: Element): Gradient | null => {
   const style = getComputedStyle(node);
 
   if (
+    style.backgroundBlendMode !== "normal" ||
     style.backgroundOrigin !== "padding-box" ||
     !["auto", "auto auto"].includes(style.backgroundSize) ||
     style.backgroundPosition !== "0% 0%"

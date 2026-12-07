@@ -556,6 +556,13 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "quilljs.com docs sidebar that sticks over nothing but its page, and one that slides over a dark band",
   },
+  {
+    html: `
+      <div style="padding: 20px; background: rgb(128, 128, 128) linear-gradient(to right, rgb(255, 255, 255), rgb(250, 250, 250)); background-blend-mode: multiply">
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(85, 85, 85); font: 14px/22px sans-serif">Get started</p>
+      </div>`,
+    name: "jetify.com background layers blended with the background color stay review",
+  },
 ];
 
 describe("contrast on census rows", () => {

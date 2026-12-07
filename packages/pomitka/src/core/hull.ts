@@ -355,6 +355,12 @@ const gradientHull = (
   box: DOMRect | null,
   text: DOMRect
 ): Rgba[] | null => {
+  if (
+    !argsOfList(style.backgroundBlendMode).every((mode) => mode === "normal")
+  ) {
+    return null;
+  }
+
   const gaps = !argsOfList(style.backgroundSize).every((value) =>
     FULL.has(value)
   );
