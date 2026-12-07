@@ -45,6 +45,7 @@ export default defineConfig({
         "packages/pomitka/src/core/schedule.ts",
         "packages/pomitka/src/core/accname.ts",
         "packages/pomitka/src/core/epoch.ts",
+        "packages/pomitka/src/core/pixels.ts",
         "packages/pomitka/src/rules/skip-link.ts",
       ],
       rules: {
