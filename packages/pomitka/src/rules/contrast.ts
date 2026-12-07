@@ -1340,6 +1340,9 @@ const pseudoFills = (
 
 const DROP_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
 
+const seals = (layer: Layer, sealed: boolean): boolean =>
+  sealed && layer.opacity === 1 && layer.group === null;
+
 const shadowedOnly = (
   node: Element,
   layer: Layer,
@@ -1857,7 +1860,7 @@ const walkWith = (
       sealed ||= solid.floor;
     }
 
-    sealed &&= layer.opacity === 1 && layer.group === null;
+    sealed = seals(layer, sealed);
     free = freeOf(free, layer.style);
   }
 
@@ -2610,8 +2613,13 @@ const spanned = (
   bases: readonly Rgba[],
   painters: readonly (readonly Rgba[])[]
 ): Rgba[] => {
-  let lo = bases.reduce(lower);
-  let hi = bases.reduce(upper);
+  let lo = WHITE;
+  let hi: Rgba = { a: 1, b: 0, g: 0, r: 0 };
+
+  for (const base of bases) {
+    lo = lower(lo, base);
+    hi = upper(hi, base);
+  }
 
   const colors = painters.flat();
 
@@ -2677,6 +2685,7 @@ const sampledBy = (
 
     return { ...BACK_MIX };
   });
+
   return painters.length > MAX_SAMPLED ? SHADES : spanned(bases, painters);
 };
 
@@ -2700,6 +2709,22 @@ const hullOf = (
 
 type Over = { backs: readonly Rgba[]; floor: Element; text: DOMRect };
 
+const overAt = (walked: Walked, text: DOMRect, ctx: RuleContext): number => {
+  const at = CHAIN.findIndex(
+    (node) =>
+      hasBackdrop(node, ctx) ||
+      (readLayer(node, ctx).image === IMAGE_REASON &&
+        hullOf(CHAIN, node, text, ctx) === null)
+  );
+  const floor = CHAIN[at];
+
+  return floor !== undefined &&
+    !hasBackdrop(floor, ctx) &&
+    (walked.over.length > 0 || walked.maybe.some((item) => item.above))
+    ? -1
+    : at;
+};
+
 const passesOverAny = (
   el: Element,
   sample: Sample,
@@ -2713,19 +2738,10 @@ const passesOverAny = (
     return null;
   }
 
-  const at = CHAIN.findIndex(
-    (node) =>
-      hasBackdrop(node, ctx) ||
-      (readLayer(node, ctx).image === IMAGE_REASON &&
-        hullOf(CHAIN, node, text, ctx) === null)
-  );
+  const at = overAt(walked, text, ctx);
   const floor = CHAIN[at];
 
-  if (
-    floor === undefined ||
-    (!hasBackdrop(floor, ctx) &&
-      (walked.over.length > 0 || walked.maybe.some((item) => item.above)))
-  ) {
+  if (floor === undefined) {
     return null;
   }
 
@@ -2753,6 +2769,35 @@ const passesOverAny = (
   const shades = hasBackdrop(floor, ctx)
     ? sampledBy(at, sample.fg.rgba, text, ctx)
     : SHADES;
+  const { backs, texts } = mixesOver(
+    top,
+    sample.fg.rgba,
+    inner,
+    { colors, image, shades },
+    ctx
+  );
+  const sorted = backs.toSorted((a, b) => luminance(a) - luminance(b));
+
+  return holdsAll(texts, backs, need) === true
+    ? { backs: [sorted[0] ?? WHITE, sorted.at(-1) ?? WHITE], floor, text }
+    : null;
+};
+
+const mixesOver = (
+  top: Element[],
+  fg: Rgba,
+  inner: Walked,
+  {
+    colors,
+    image,
+    shades,
+  }: {
+    colors: readonly (Rgba | null)[];
+    image: number;
+    shades: readonly Rgba[];
+  },
+  ctx: RuleContext
+): { backs: Rgba[]; texts: Rgba[] } => {
   const texts: Rgba[] = [];
   const backs: Rgba[] = [];
 
@@ -2765,24 +2810,18 @@ const passesOverAny = (
       });
 
       for (const shade of shades) {
-        composeMixes(
-          top,
-          sample.fg.rgba,
-          { color: shade, unknown: false },
-          ctx,
-          { ...variant, fills }
-        );
+        composeMixes(top, fg, { color: shade, unknown: false }, ctx, {
+          ...variant,
+          fills,
+        });
+
         texts.push({ ...TEXT_MIX });
         backs.push({ ...BACK_MIX });
       }
     }
   }
 
-  const sorted = backs.toSorted((a, b) => luminance(a) - luminance(b));
-
-  return holdsAll(texts, backs, need) === true
-    ? { backs: [sorted[0] ?? WHITE, sorted.at(-1) ?? WHITE], floor, text }
-    : null;
+  return { backs, texts };
 };
 
 const shadowKnown = (walked: Walked, canvas: Canvas, sample: Sample): boolean =>
@@ -3179,15 +3218,15 @@ const earlyOutcome = (
     return null;
   }
 
-  const over =
+  const bounded =
     (reason === IMAGE_REASON || reason === BACKDROP_REASON) &&
     textReason(el, sample.style, sample.fg.rgba.a, ctx) === null
       ? passesOverAny(el, sample, walked, need, ctx)
       : null;
 
-  return over === null
+  return bounded === null
     ? unknownReview(reason, need, sample)
-    : overUnder(el, sample, need, over, ctx);
+    : overUnder(el, sample, need, bounded, ctx);
 };
 
 const flatLayer = (layer: Layer): boolean =>
