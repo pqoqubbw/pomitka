@@ -458,6 +458,16 @@ const CASES: readonly { name: string; html: string }[] = [
       <div style="height: 1500px; background: rgb(250, 250, 250)"></div>`,
     name: "growthbook.io nav whose blurred header sits inside an opaque sticky bar",
   },
+  {
+    html: `
+      <article style="padding: 24px 32px; background: rgb(250, 250, 250)">
+        <p style="margin: 0; color: rgb(119, 119, 119); font: 16px sans-serif">Most API errors return a JSON body</p>
+      </article>
+      <div class="pointer-events-none fixed inset-0 z-[80]" data-expect="contrast:review" style="position: fixed; inset: 0; z-index: 80; pointer-events: none">
+        <div aria-hidden="true" style="position: absolute; top: 70px; left: 13px; width: 196px; height: 42px; border-radius: 0.55rem; box-shadow: rgba(0, 0, 0, 0.55) 0px 0px 0px 9999px; transition: top 0.15s, left 0.15s"></div>
+      </div>`,
+    name: "coolify.io docs text under an onboarding spotlight drawn with a wide box-shadow",
+  },
 ];
 
 describe("contrast on census rows", () => {

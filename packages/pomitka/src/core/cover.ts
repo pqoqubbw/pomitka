@@ -9,6 +9,7 @@ import {
   inertFilter,
   PSEUDOS,
   pseudoBox,
+  SHADOW_SPLIT,
   shadowBands,
   visibleShadow,
 } from "./fills";
@@ -1604,16 +1605,44 @@ const pinnedAt = (el: Element, ctx: RuleContext): boolean =>
 const pinnedRoots = (ctx: RuleContext): Element[] =>
   indexOf(ctx).pinned.map((pin) => pin.el);
 
+const SPOTLIGHT =
+  /^(?<color>\S+\([^)]*\)) (?:-?[\d.]+px ){3}(?<spread>[\d.]+)px$/u;
+
+const spotlights = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  ctx: RuleContext
+): boolean => {
+  const r = el.getBoundingClientRect();
+
+  return s.boxShadow.split(SHADOW_SPLIT).some((part) => {
+    const groups = SPOTLIGHT.exec(part.trim())?.groups;
+    const alpha = parseColor(groups?.color ?? "")?.rgba.a ?? 0;
+    const spread = Number(groups?.spread ?? 0);
+
+    return (
+      alpha > 0 &&
+      alpha < 1 &&
+      r.left - spread <= 0 &&
+      r.top - spread <= 0 &&
+      r.right + spread >= ctx.win.innerWidth &&
+      r.bottom + spread >= ctx.win.innerHeight &&
+      el.checkVisibility(SHOWN)
+    );
+  });
+};
+
 const dimsInside = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
-  pin.full &&
   pin.fixed &&
   [...(index.bands.get(pin.el)?.values() ?? [])]
     .flat()
     .some(
       ({ box, el, style }) =>
-        box.right - box.left >= ctx.win.innerWidth - SLACK &&
-        box.bottom - box.top >= ctx.win.innerHeight - SLACK &&
-        dims(el, style)
+        (pin.full &&
+          box.right - box.left >= ctx.win.innerWidth - SLACK &&
+          box.bottom - box.top >= ctx.win.innerHeight - SLACK &&
+          dims(el, style)) ||
+        spotlights(el, style, ctx)
     );
 
 const veilsOver = (ctx: RuleContext): readonly Element[] =>

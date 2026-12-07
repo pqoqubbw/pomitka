@@ -324,7 +324,7 @@ const visibleShadow = (shadow: string): boolean =>
     (token) => parseColor(token)?.rgba.a !== 0
   );
 
-const SHADOW_SPLIT = /,(?![^(]*\))/u;
+const SHADOW_SPLIT: Readonly<RegExp> = /,(?![^(]*\))/u;
 
 const NO_BLUR = /^blur\(0px\)$/u;
 
@@ -1238,6 +1238,7 @@ export {
   PSEUDOS,
   pseudoBox,
   pseudoLook,
+  SHADOW_SPLIT,
   shadowBands,
   visibleShadow,
 };
