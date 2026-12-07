@@ -1427,6 +1427,34 @@ const groupReasons = (
 
 const SPILL = 3;
 
+const screensBlur = (
+  node: Element,
+  box: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  for (let at = parentOf(node); at; at = parentOf(at)) {
+    const layer = readLayer(at, ctx);
+
+    if (layer.opacity < 1) {
+      return false;
+    }
+
+    if (
+      layer.bg.a >= 1 &&
+      layer.image === null &&
+      contains(rectOf(at, ctx), box)
+    ) {
+      return true;
+    }
+
+    if (layer.scrolls || PINNED.has(layer.style.position)) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
 const blursOther = (
   node: Element,
   blur: number,
@@ -1448,7 +1476,10 @@ const blursOther = (
     Math.min(text.bottom + reach, host.bottom) - top
   );
 
-  return pinnedAt(node, ctx) || mightBeCovered(node, box, ctx);
+  return (
+    (pinnedAt(node, ctx) && !screensBlur(node, box, ctx)) ||
+    mightBeCovered(node, box, ctx)
+  );
 };
 
 type Back = { at: number; reason: string };

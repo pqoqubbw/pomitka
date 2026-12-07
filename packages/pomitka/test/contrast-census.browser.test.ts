@@ -445,6 +445,19 @@ const CASES: readonly { name: string; html: string }[] = [
       <div style="position: fixed; right: 0; bottom: 0; left: 0; z-index: -10; height: 320px; background: rgb(21, 23, 26)"></div>`,
     name: "ghost.org pricing card over a fixed footer reveal with a negative z-index",
   },
+  {
+    html: `
+      <div class="nav_wrapper" style="position: sticky; top: 0; z-index: 999999; height: 120px; background: rgb(250, 250, 250)">
+        <header class="nav" style="position: relative; top: 39px; z-index: 1000; height: 81px; backdrop-filter: blur(60px)">
+          <div style="position: relative; display: flex; gap: 24px; padding: 20px 80px">
+            <div style="position: relative; z-index: 900"><div style="color: rgb(34, 34, 34); font: 14px sans-serif">Products</div></div>
+            <a href="#pricing" style="color: rgb(34, 34, 34); font: 14px sans-serif">Pricing</a>
+          </div>
+        </header>
+      </div>
+      <div style="height: 1500px; background: rgb(250, 250, 250)"></div>`,
+    name: "growthbook.io nav whose blurred header sits inside an opaque sticky bar",
+  },
 ];
 
 describe("contrast on census rows", () => {
