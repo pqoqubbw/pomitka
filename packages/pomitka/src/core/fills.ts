@@ -1210,22 +1210,32 @@ const stuck = (style: CSSStyleDeclaration): boolean =>
   style.left === "auto" &&
   style.right === "auto";
 
-const restOf = (steps: readonly Step[], text: DOMRect): DOMRect | null => {
-  for (const { node, scroller, style } of steps) {
-    if (scroller !== null) {
-      return null;
-    }
+const outerOf = (steps: readonly Step[]): number => {
+  let outer = -1;
 
+  for (const [at, { scroller }] of indexed(steps)) {
+    outer = scroller === null ? outer : at;
+  }
+
+  return outer;
+};
+
+const restOf = (
+  steps: readonly Step[],
+  box: DOMRect,
+  from: number
+): DOMRect | null => {
+  for (const { node, style } of steps.slice(from)) {
     if (style.position === "fixed") {
-      return holderOf(node, "fixed") === null ? text : null;
+      return holderOf(node, "fixed") === null ? box : null;
     }
 
     if (style.position === "sticky") {
       return stuck(style)
         ? new DOMRect(
-            text.left,
-            text.top - node.getBoundingClientRect().top + px(style.top),
-            text.width,
+            box.left,
+            box.top - node.getBoundingClientRect().top + px(style.top),
+            box.width,
             FAR
           )
         : null;
@@ -1233,10 +1243,10 @@ const restOf = (steps: readonly Step[], text: DOMRect): DOMRect | null => {
   }
 
   return new DOMRect(
-    text.left + scrollX,
-    text.top + scrollY,
-    text.width,
-    text.height
+    box.left + scrollX,
+    box.top + scrollY,
+    box.width,
+    box.height
   );
 };
 
@@ -1246,9 +1256,11 @@ const pinnedMeets = (
   steps: readonly Step[],
   text: DOMRect
 ): boolean => {
-  const rest = slot === null ? restOf(steps, text) : null;
+  const outer = outerOf(steps);
+  const box = steps[outer]?.scroller?.rect ?? text;
+  const rest = slot === null ? restOf(steps, box, Math.max(outer, 0)) : null;
 
-  return meets(fill.rect, rest ?? sweptOf(text));
+  return meets(fill.rect, rest ?? sweptOf(box));
 };
 
 const placedOf = (steps: readonly Step[], text: DOMRect): Placed[] | null => {

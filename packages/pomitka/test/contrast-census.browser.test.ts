@@ -594,6 +594,15 @@ const CASES: readonly { name: string; html: string }[] = [
       <p data-expect="contrast:certain" style="margin: 40px; color: rgb(80, 80, 80); font: 16px sans-serif">Trusted by teams</p>`,
     name: "ellipsis.dev hero text under a masked full-screen glow",
   },
+  {
+    html: `
+      <style>body::before { content: ""; position: fixed; right: 0; left: 0; top: 250px; z-index: -1; height: 50px; background: rgb(0, 0, 0); }</style>
+      <div style="height: 200px; margin-top: 100px; overflow-y: auto">
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(60, 60, 60); font: 14px sans-serif">Inbox</p>
+        <div style="height: 600px"></div>
+      </div>`,
+    name: "openfga.dev text in an inner scroller can scroll over a fixed bar under it",
+  },
 ];
 
 describe("contrast on census rows", () => {
