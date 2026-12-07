@@ -39,6 +39,18 @@ const tinted = (fill: string): string => {
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
+      <style>html { background-color: rgb(238, 243, 248); background-image: radial-gradient(1100px 620px at 92% -160px, rgba(111, 214, 234, 0.3), rgba(0, 0, 0, 0) 70%); background-repeat: no-repeat; }</style>
+      <nav style="position: sticky; top: 0; z-index: 2; padding: 6px 15px; background-color: rgba(250, 250, 253, 0.62); background-image: radial-gradient(760px at 16% -120%, rgba(255, 255, 255, 0.34), rgba(0, 0, 0, 0) 62%); backdrop-filter: blur(34px) saturate(1.8)">
+        <div style="display: flex; gap: 8px; padding: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.6); font: 500 13px sans-serif">
+          <a href="#releases" style="color: rgb(76, 82, 102)">Releases</a>
+          <a href="#blog" data-expect="contrast:review" style="color: rgb(150, 150, 150)">Blog</a>
+        </div>
+      </nav>
+      <div style="height: 1200px"></div>`,
+    name: "electronjs.org navbar pill on a blurred translucent bar with a radial glow",
+  },
+  {
+    html: `
       <div style="padding: 40px; background: rgb(13, 20, 33)">
         <div style="padding: 10px; border-radius: 18px; filter: drop-shadow(rgba(53, 82, 135, 0.16) -22px -42px 80px); background-image: radial-gradient(52.71% 52.71% at 50% 0%, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 100%), linear-gradient(160deg, rgba(36, 46, 66, 0.28) 6.06%, rgba(36, 46, 66, 0) 86.51%)">
           <div style="position: relative; overflow: hidden; border-radius: 16px">

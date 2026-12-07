@@ -2512,6 +2512,7 @@ const backdropAt = (chain: readonly Element[], ctx: RuleContext): number =>
   });
 
 const passesOverAny = (
+  el: Element,
   sample: Sample,
   need: number,
   ctx: RuleContext
@@ -2524,36 +2525,59 @@ const passesOverAny = (
 
   const top = CHAIN.slice(0, at + 1);
   const walked = walkWith(top, TEXT_BOX, ctx);
+  const images = top.flatMap((node, index) =>
+    readLayer(node, ctx).image === IMAGE_REASON ? [index] : []
+  );
+  const [image = -1] = images;
+  const node = top[image];
+  const text = shown(el, TEXT_BOX);
+  const colors =
+    node === undefined || text === null
+      ? [null]
+      : gradientHull(
+          readLayer(node, ctx).style,
+          travels(top, node, ctx) ? null : rectOf(node, ctx),
+          text
+        );
 
   if (
     walked === null ||
     walked.hidden ||
-    !walked.reasons.every((item) => item === BACKDROP_REASON)
+    colors === null ||
+    images.length > 1 ||
+    !walked.reasons.every(
+      (item) => item === BACKDROP_REASON || item === IMAGE_REASON
+    )
   ) {
     return false;
   }
 
-  const sides = new Set<boolean>();
+  const texts: Rgba[] = [];
+  const backs: Rgba[] = [];
 
   for (const variant of variantsOf(walked)) {
-    for (const shade of SHADES) {
-      composeMixes(
-        top,
-        sample.fg.rgba,
-        { color: shade, unknown: false },
-        ctx,
-        variant
-      );
+    for (const color of colors) {
+      const fills = top.map((_, index) => {
+        const list = variant.fills[index] ?? NO_COLORS;
 
-      if (contrastRatio(TEXT_MIX, BACK_MIX) < need) {
-        return false;
+        return index === image && color !== null ? [...list, color] : list;
+      });
+
+      for (const shade of SHADES) {
+        composeMixes(
+          top,
+          sample.fg.rgba,
+          { color: shade, unknown: false },
+          ctx,
+          { ...variant, fills }
+        );
+        texts.push({ ...TEXT_MIX });
+        backs.push({ ...BACK_MIX });
       }
-
-      sides.add(luminance(BACK_MIX) > luminance(TEXT_MIX));
     }
   }
 
-  return sides.size === 1;
+  return holdsAll(texts, backs, need) === true;
 };
 
 const shadowKnown = (walked: Walked, canvas: Canvas, sample: Sample): boolean =>
@@ -2615,16 +2639,17 @@ const clearedBy = (
   if (reason === IMAGE_REASON) {
     return (
       textReason(el, sample.style, sample.fg.rgba.a, ctx) === null &&
-      walked.reasons.every((item) => item === IMAGE_REASON) &&
-      walked.fills.every((list) => list.length === 0) &&
-      gradientClears(el, sample, chain, need, ctx)
+      ((walked.reasons.every((item) => item === IMAGE_REASON) &&
+        walked.fills.every((list) => list.length === 0) &&
+        gradientClears(el, sample, chain, need, ctx)) ||
+        passesOverAny(el, sample, need, ctx))
     );
   }
 
   if (reason === BACKDROP_REASON) {
     return (
       textReason(el, sample.style, sample.fg.rgba.a, ctx) === null &&
-      passesOverAny(sample, need, ctx)
+      passesOverAny(el, sample, need, ctx)
     );
   }
 
