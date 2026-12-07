@@ -16,6 +16,7 @@ import {
 } from "./fills";
 import type { Free } from "./fills";
 import { indexed } from "./native";
+import { leadingNumber } from "./number";
 import { CLEAR, MEDIA, paintsAbove } from "./order";
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
@@ -1447,9 +1448,17 @@ const travelOf = (pin: Pinned): Travel | null => {
 
   const range = block.getBoundingClientRect();
   const own = pin.el.getBoundingClientRect();
+  const { top } = getComputedStyle(pin.el);
+  const scroll = root.scrollHeight - innerHeight - scrollY;
+  const room = range.bottom - own.bottom;
 
   return {
-    down: Math.max(0, range.bottom - own.bottom),
+    down: Math.max(
+      0,
+      top === "auto"
+        ? room
+        : Math.min(room, scroll + leadingNumber(top) - own.top)
+    ),
     up: Math.min(0, range.top - own.top),
   };
 };
@@ -1730,10 +1739,15 @@ const sweptBy = (
     high = Math.max(high, band);
   }
 
+  const fixed = outer === null && pin?.fixed === true;
+  const scroll = DOC.documentElement(document).scrollHeight - innerHeight;
+
   return {
     ...box,
-    bottom: (high + 1) * BAND,
-    top: outer === null && pin?.fixed === true ? rect.top : low * BAND,
+    bottom: fixed
+      ? Math.min((high + 1) * BAND, rect.bottom + scroll)
+      : (high + 1) * BAND,
+    top: fixed ? rect.top : low * BAND,
   };
 };
 

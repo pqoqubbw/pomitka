@@ -707,8 +707,24 @@ const CASES: readonly { name: string; html: string }[] = [
           <div style="flex: 1; height: 1600px"></div>
           <div style="position: absolute; left: 0; top: 900px; width: 100%; height: 200px; background: rgb(51, 51, 51)"></div>
         </div>
+        <div style="height: 1200px"></div>
       </div>`,
     name: "quilljs.com docs sidebar that sticks over nothing but its page, and one that slides over a dark band",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255)">
+        <div style="display: flex">
+          <div style="position: sticky; top: 48px; align-self: flex-start; width: 240px; height: 48px">
+            <div style="height: 774px; overflow: auto">
+              <ul style="margin: 0; padding: 120px 0 0; list-style: none; height: 981px; font: 14px/26px sans-serif"><li><a href="#intro" style="color: rgb(33, 33, 33)">Introduction</a></li></ul>
+            </div>
+          </div>
+          <div style="flex: 1; height: 2816px"></div>
+        </div>
+        <footer style="height: 34px; background: rgba(0, 0, 0, 0.87); color: rgb(255, 255, 255); font: 12px sans-serif">Copyright</footer>
+      </div>`,
+    name: "developer.copper.com sidebar that the page can never scroll down to its footer passes",
   },
   {
     html: `
