@@ -234,9 +234,18 @@ const boxIn = (
 
 const LINEAR_CALL = /^linear-gradient\((?<inner>.*)\)$/su;
 
+const NO_URL = 'url("")';
+
+const CLEAR_STOPS = "transparent, transparent";
+
+const noImage = (image: string): boolean =>
+  image === "none" || argsOfList(image).every((layer) => layer === NO_URL);
+
 const linearLayers = (image: string): string[] | null => {
-  const inners = argsOfList(image).map(
-    (layer) => LINEAR_CALL.exec(layer)?.groups?.inner ?? null
+  const inners = argsOfList(image).map((layer) =>
+    layer === NO_URL
+      ? CLEAR_STOPS
+      : (LINEAR_CALL.exec(layer)?.groups?.inner ?? null)
   );
 
   return inners.length > 0 && inners.every((inner) => inner !== null)
@@ -252,6 +261,7 @@ export {
   cycled,
   linearLayers,
   listOf,
+  noImage,
   positionOf,
   regionOf,
   wordsOf,

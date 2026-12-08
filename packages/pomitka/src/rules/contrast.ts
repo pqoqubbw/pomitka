@@ -72,7 +72,7 @@ import type {
 } from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
-import { argsOfList } from "../core/layers";
+import { argsOfList, noImage } from "../core/layers";
 import { maskIsInert, maskPeak } from "../core/mask";
 import { indexed, times } from "../core/native";
 import { leadingNumber } from "../core/number";
@@ -487,7 +487,7 @@ const imageReason = (
     return "a background color could not be parsed";
   }
 
-  if (style.backgroundImage !== "none") {
+  if (!noImage(style.backgroundImage)) {
     return IMAGE_REASON;
   }
 

@@ -53,6 +53,25 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "a blurred glow behind an opaque card leaves the card text measured",
   },
+  {
+    html: `
+      <style>
+        .uscb-bg { position: relative; padding: 20px 48px; background: rgb(255, 255, 255); font: 16px sans-serif }
+        .uscb-bg::before { content: ""; position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; background-color: rgb(231, 234, 237); background-image: url(""); }
+        .uscb-fg { position: relative; z-index: 2 }
+      </style>
+      <div class="uscb-bg">
+        <div class="uscb-fg">
+          <h2 style="margin: 0; color: rgb(19, 19, 19); font-size: 30px">Need help with a survey?</h2>
+          <p style="margin: 0; color: rgb(51, 51, 51)">Find answers to your questions about surveys.</p>
+          <a href="#help" data-expect="contrast:certain" style="color: rgb(43, 116, 183)">Get Survey Help</a>
+        </div>
+      </div>
+      <div style="padding: 20px; background: rgb(231, 234, 237) url(''); font: 16px sans-serif">
+        <a href="#data" data-expect="contrast:certain" style="color: rgb(43, 116, 183)">Explore data</a>
+      </div>`,
+    name: "census.gov text over a pseudo-element whose background image is an empty url",
+  },
 ];
 
 describe("contrast on corpus 11 holdout rows", () => {
