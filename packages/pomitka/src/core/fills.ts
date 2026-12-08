@@ -15,13 +15,16 @@ import {
 } from "./layers";
 import { indexed } from "./native";
 import { leadingNumber } from "./number";
-import { sizeOf } from "./pixels";
+import { markAlpha, sizeOf } from "./pixels";
 
 type Mode = "darken" | "lighten" | "multiply" | "normal" | "screen";
+
+type Mark = { box: DOMRect; layer: string };
 
 type Fill = {
   after: boolean;
   color: Rgba | null;
+  mark: Mark | null;
   mode: Mode;
   masked: boolean;
   pinned: boolean;
@@ -1233,9 +1236,8 @@ const fillsOf = (
   const pinned = pinnedAt(host, style, rect);
   const after = pseudo === "::after";
   const z = zOf(style.zIndex);
-  const patches: Patch[] = plain
-    ? patchesOf(style, rect)
-    : [{ color: null, rect }];
+  const mark = plain ? null : markIn(style, shift, rect);
+  const patches = patchesFor(style, rect, plain || mark !== null);
 
   return cut(
     [
@@ -1250,6 +1252,7 @@ const fillsOf = (
   ).map((patch): Fill => ({
     after,
     color: patch.color,
+    mark,
     masked,
     mode: mode ?? "normal",
     pinned,
@@ -1257,6 +1260,44 @@ const fillsOf = (
     style: plain || masked ? style : null,
     z,
   }));
+};
+
+const MARK_URL = /^url\("[^"]+"\)$/u;
+
+const markOf = (style: CSSStyleDeclaration, shift: Shift): string | null => {
+  const layers = listOf(style.maskImage);
+  const [layer] = layers;
+
+  return layers.length === 1 &&
+    layer !== undefined &&
+    MARK_URL.test(layer.trim()) &&
+    style.filter === "none" &&
+    style.clipPath === "none" &&
+    shift.slice(0, 4).every((value, index) => value === IDENTITY[index]) &&
+    style.maskSize.trim() === "100% 100%" &&
+    ["0% 0%", "0px 0px"].includes(style.maskPosition.trim()) &&
+    ["match-source", "alpha"].includes(style.maskMode.trim()) &&
+    [style.maskOrigin, style.maskClip].every(
+      (box) => box === undefined || box === "" || box === "border-box"
+    )
+    ? layer.trim()
+    : null;
+};
+
+const patchesFor = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  known: boolean
+): Patch[] => (known ? patchesOf(style, rect) : [{ color: null, rect }]);
+
+const markIn = (
+  style: CSSStyleDeclaration,
+  shift: Shift,
+  box: DOMRect
+): Mark | null => {
+  const layer = style.mixBlendMode === "normal" ? markOf(style, shift) : null;
+
+  return layer === null ? null : { box, layer };
 };
 
 const formsContext = (style: CSSStyleDeclaration): boolean =>
@@ -1467,13 +1508,58 @@ const hullPlaced = (
   return painted.maybe.length <= MAX_MAYBE;
 };
 
+const MARK_SHARE = 0.1;
+
+const MARK_INK = 0;
+
+const markShare = (mark: Mark, text: DOMRect): number | null => {
+  const width = Math.round(mark.box.width);
+  const height = Math.round(mark.box.height);
+  const alphas = markAlpha(mark.layer, width, height);
+
+  if (alphas === null || alphas === undefined) {
+    return null;
+  }
+
+  const x0 = Math.floor(text.left - mark.box.left);
+  const x1 = Math.ceil(text.right - mark.box.left);
+  const y0 = Math.floor(text.top - mark.box.top);
+  const y1 = Math.ceil(text.bottom - mark.box.top);
+  let covered = 0;
+  let total = 0;
+
+  for (let y = y0; y < y1; y += 1) {
+    for (let x = x0; x < x1; x += 1) {
+      total += 1;
+
+      if (
+        x >= 0 &&
+        y >= 0 &&
+        x < width &&
+        y < height &&
+        (alphas[y * width + x] ?? 0) > MARK_INK
+      ) {
+        covered += 1;
+      }
+    }
+  }
+
+  return total === 0 ? null : covered / total;
+};
+
 const place = (
   painted: Painted,
   fill: Fill,
   slot: number | null,
   { at, text, whole }: { at: number; text: DOMRect; whole: boolean }
 ): boolean => {
-  const { color } = fill;
+  const { color, mark } = fill;
+
+  if (mark !== null) {
+    const share = slot === null ? markShare(mark, text) : null;
+
+    return share !== null && share <= MARK_SHARE;
+  }
 
   if (color === null) {
     return hullPlaced(painted, fill, slot ?? at, slot === null, text);
@@ -1506,7 +1592,12 @@ const place = (
   return painted.maybe.length <= MAX_MAYBE;
 };
 
-type Placed = { fill: Fill; at: number; slot: number | null };
+type Placed = {
+  fill: Fill;
+  at: number;
+  seen?: DOMRect;
+  slot: number | null;
+};
 
 const sweptOf = (text: DOMRect): DOMRect => {
   const root = document.documentElement;
@@ -1580,6 +1671,26 @@ const pinnedMeets = (
   return meets(fill.rect, rest ?? sweptOf(box));
 };
 
+const restingAt = (
+  fill: Fill,
+  slot: number | null,
+  steps: readonly Step[],
+  text: DOMRect
+): DOMRect | null => {
+  if (slot !== null || outerOf(steps) !== -1 || fill.mark !== null) {
+    return null;
+  }
+
+  const rest = restOf(steps, text, 0);
+
+  return rest !== null &&
+    rest.height < FAR &&
+    meets(fill.rect, rest) &&
+    covers(fill.rect, rest)
+    ? rest
+    : null;
+};
+
 const placedOf = (steps: readonly Step[], text: DOMRect): Placed[] | null => {
   const out: Placed[] = [];
 
@@ -1594,7 +1705,11 @@ const placedOf = (steps: readonly Step[], text: DOMRect): Placed[] | null => {
       const slot = slotOf(fill, steps, at, look?.context ?? false);
 
       if (fill.pinned) {
-        if (pinnedMeets(fill, slot, steps, text)) {
+        const rest = restingAt(fill, slot, steps, text);
+
+        if (rest !== null) {
+          out.push({ at, fill, seen: rest, slot });
+        } else if (pinnedMeets(fill, slot, steps, text)) {
           return null;
         }
       } else if (meets(fill.rect, text) && !scrollsAway(fill, steps, at)) {
@@ -1667,10 +1782,14 @@ const fillsUnder = (
     under: steps.map(() => []),
   };
 
-  for (const { at, fill, slot } of placed) {
+  for (const { at, fill, seen = text, slot } of placed) {
     if (
       !(slot !== null && slot > floor) &&
-      !place(painted, fill, slot, { at, text, whole: covers(fill.rect, text) })
+      !place(painted, fill, slot, {
+        at,
+        text: seen,
+        whole: covers(fill.rect, seen),
+      })
     ) {
       return null;
     }

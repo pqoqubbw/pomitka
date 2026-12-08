@@ -26,6 +26,7 @@ import {
   sweepsClear,
   textCovered,
   underOthers,
+  upright,
   veiled,
   viewportFlow,
 } from "../core/cover";
@@ -73,11 +74,18 @@ import type {
 } from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
-import { argsOfList, noImage } from "../core/layers";
-import { maskIsInert, maskPeak } from "../core/mask";
+import { argsOfList, linearLayers, listOf, noImage } from "../core/layers";
+import { maskIsInert, maskPeak, maskRange } from "../core/mask";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
-import { paintsAbove, paintsBelow, paintsBetween } from "../core/order";
+import {
+  isolates,
+  paintsAbove,
+  paintsBelow,
+  paintsBetween,
+  paintsOver,
+} from "../core/order";
+import { toneSamples } from "../core/pixels";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
@@ -195,7 +203,7 @@ const SHEET_RECHECK_MS = 10_000;
 const INLINE_REASON =
   "an inline background may not reach behind the text in a nested box";
 
-const PSEUDO_REASON = "a pseudo-element paints behind the text";
+const PSEUDO_REASON = "a pseudo-element paints over or under the text";
 
 const CLIPPED_REASON = "the text is transparent or clipped to a background";
 
@@ -438,15 +446,20 @@ const columnPaints = (el: Element, ctx: RuleContext): boolean => {
   return painted;
 };
 
+const scripted = (el: Element): boolean => {
+  const inline = (el as Element & Partial<ElementCSSInlineStyle>).style;
+
+  return (
+    (inline?.opacity ?? "") !== "" &&
+    attrOf(el, "style")?.trim() === inline?.cssText.trim()
+  );
+};
+
 const groupReason = (
   el: Element,
   style: CSSStyleDeclaration
 ): string | null => {
-  if (
-    Number(style.opacity) < 1 &&
-    ((el as Element & Partial<ElementCSSInlineStyle>).style?.opacity ?? "") !==
-      ""
-  ) {
+  if (Number(style.opacity) < 1 && scripted(el)) {
     return REVEAL_REASON;
   }
 
@@ -475,21 +488,95 @@ const blurOf = (backdrop: string | undefined): number => {
 
 type Painting = {
   backdrop: string | undefined;
+  flat: boolean;
   parsed: boolean;
   shadow: string;
+};
+
+const FLAT_STOP =
+  /^(?<color>[a-z-]+\((?:[^()]|\([^()]*\))*\)|#[\da-f]+|[a-z]+)(?<rest>.*)$/iu;
+
+const flatStop = (raw: string): Rgba | null => {
+  const color = FLAT_STOP.exec(raw.trim())?.groups?.color;
+  const parsed = color === undefined ? null : parseColor(color);
+
+  return parsed === null || parsed.outOfGamut ? null : parsed.rgba;
+};
+
+const sameRgba = (a: Rgba, b: Rgba): boolean =>
+  a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
+
+const flatGradient = (layer: string): Rgba | null => {
+  const [inner] = linearLayers(layer.trim()) ?? [];
+
+  if (inner === undefined) {
+    return null;
+  }
+
+  const args = argsOfList(inner);
+  const stops = flatStop(args[0] ?? "") === null ? args.slice(1) : args;
+  const colors = stops.map(flatStop);
+  const [first] = colors;
+
+  return colors.length >= 2 &&
+    first !== undefined &&
+    first !== null &&
+    colors.every((color) => color !== null && sameRgba(color, first))
+    ? first
+    : null;
+};
+
+const flatImage = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  skip: boolean
+): Rgba | null => {
+  const image = style.backgroundImage;
+
+  if (
+    skip ||
+    noImage(image) ||
+    el === DOC.documentElement(document) ||
+    el === DOC.body(document) ||
+    !listOf(style.backgroundSize).every((size) =>
+      ["auto", "auto auto"].includes(size.trim())
+    ) ||
+    !listOf(style.backgroundRepeat).every((repeat) =>
+      ["repeat", "repeat repeat"].includes(repeat.trim())
+    ) ||
+    new Set(listOf(style.backgroundClip).map((clip) => clip.trim())).size > 1
+  ) {
+    return null;
+  }
+
+  let color: Rgba = TRANSPARENT;
+
+  for (const layer of argsOfList(image).toReversed()) {
+    if (layer.trim() !== "none") {
+      const flat = flatGradient(layer);
+
+      if (flat === null) {
+        return null;
+      }
+
+      color = onto(flat, color);
+    }
+  }
+
+  return color;
 };
 
 const imageReason = (
   el: Element,
   style: CSSStyleDeclaration,
-  { backdrop, parsed, shadow }: Painting,
+  { backdrop, flat, parsed, shadow }: Painting,
   ctx: RuleContext
 ): string | null => {
   if (!parsed) {
     return "a background color could not be parsed";
   }
 
-  if (!noImage(style.backgroundImage)) {
+  if (!flat && !noImage(style.backgroundImage)) {
     return IMAGE_REASON;
   }
 
@@ -599,6 +686,20 @@ const paintOf = (layer: Layer, below: Flow): Paint => {
 const flowBelow = (layer: Layer, below: Flow): Flow =>
   layer.flow === "block" || layer.flow === "atomic" ? layer.flow : below;
 
+const backOf = (
+  contents: boolean,
+  flat: Rgba | null,
+  parsed: ParsedColor | null
+): Rgba => {
+  const own = parsed?.rgba ?? TRANSPARENT;
+
+  if (contents) {
+    return TRANSPARENT;
+  }
+
+  return flat === null ? own : onto(flat, own);
+};
+
 const readLayer = (
   el: Element,
   ctx: RuleContext,
@@ -617,14 +718,16 @@ const readLayer = (
   const { overflowX, overflowY } = style;
   const look =
     contents || !mayHavePseudos(el, ctx) ? null : pseudoLook(el, style);
+  const flat = flatImage(el, style, contents || parsed === null);
   const painting: Painting = {
     backdrop: style.backdropFilter,
+    flat: flat !== null,
     parsed: parsed !== null,
     shadow: style.boxShadow,
   };
 
   const layer: Layer = {
-    bg: contents ? TRANSPARENT : (parsed?.rgba ?? TRANSPARENT),
+    bg: backOf(contents, flat, parsed),
     blur: contents ? 0 : blurOf(painting.backdrop),
     clips:
       !contents &&
@@ -1170,6 +1273,10 @@ const layerBack = (layer: Layer, mapped: boolean): Rgba =>
     ? parseColor(layer.style.backgroundColor)?.mapped
     : undefined) ?? layer.bg;
 
+const opacityAt = (layer: Layer, at: number, shown: boolean): number =>
+  (shown && layer.group === REVEAL_REASON ? 1 : layer.opacity) *
+  (FADE.get(at) ?? 1);
+
 const composeMixes = (
   chain: Element[],
   fg: Rgba,
@@ -1226,7 +1333,7 @@ const composeMixes = (
       blend(BACK_MIX, fill, false, 1);
     }
 
-    const opacity = shown && layer.group === REVEAL_REASON ? 1 : layer.opacity;
+    const opacity = opacityAt(layer, at, shown);
 
     blend(TEXT_MIX, bg, flat, opacity);
     blend(BACK_MIX, bg, flat, opacity);
@@ -1441,12 +1548,67 @@ const travelIn = (
     : [port.top - box.top, port.bottom - box.top];
 };
 
+type Fade = { at: number; hi: number; lo: number };
+
+const FADES: Fade[] = [];
+
+const FADE = new Map<number, number>();
+
+const maskReasons = (
+  node: Element,
+  layer: Layer,
+  reasons: string[] | null,
+  seen: DOMRect,
+  {
+    at,
+    fades,
+    scrollers,
+  }: { at: number; fades: Fade[] | undefined; scrollers: Scrollers },
+  ctx: RuleContext
+): string[] | null => {
+  const box = rectOf(node, ctx);
+  const scroll = {
+    x: travelIn(scrollers.x ?? scrollerOn(node, layer, "x"), box, "x", ctx),
+    y: travelIn(scrollers.y ?? scrollerOn(node, layer, "y"), box, "y", ctx),
+  };
+
+  if (maskIsInert(layer.style, box, seen, scroll)) {
+    return reasons;
+  }
+
+  const range =
+    fades === undefined ||
+    scroll.x !== null ||
+    scroll.y !== null ||
+    !upright(node)
+      ? null
+      : maskRange(layer.style, box, seen);
+
+  if (range === null) {
+    return withReason(reasons, MASK_REASON);
+  }
+
+  fades?.push({ at, ...range });
+
+  return reasons;
+};
+
 const groupReasons = (
   node: Element,
   layer: Layer,
   reasons: string[] | null,
   current: () => DOMRect | null,
-  { scrollers, sealed }: { scrollers: Scrollers; sealed: boolean },
+  {
+    at,
+    fades,
+    scrollers,
+    sealed,
+  }: {
+    at: number;
+    fades: Fade[] | undefined;
+    scrollers: Scrollers;
+    sealed: boolean;
+  },
   ctx: RuleContext
 ): string[] | null | false => {
   if (layer.group === null) {
@@ -1469,14 +1631,7 @@ const groupReasons = (
       : withReason(reasons, FILTER_REASON);
   }
 
-  const box = rectOf(node, ctx);
-
-  return maskIsInert(layer.style, box, seen, {
-    x: travelIn(scrollers.x ?? scrollerOn(node, layer, "x"), box, "x", ctx),
-    y: travelIn(scrollers.y ?? scrollerOn(node, layer, "y"), box, "y", ctx),
-  })
-    ? reasons
-    : withReason(reasons, MASK_REASON);
+  return maskReasons(node, layer, reasons, seen, { at, fades, scrollers }, ctx);
 };
 
 const SPILL = 3;
@@ -1922,7 +2077,8 @@ const noteRoot = (
 const walkWith = (
   chain: Element[],
   text: TextBox,
-  ctx: RuleContext
+  ctx: RuleContext,
+  fades?: Fade[]
 ): Walked | null => {
   const html = DOC.documentElement(document);
   const propagated = canvasOwner(ctx);
@@ -1958,7 +2114,7 @@ const walkWith = (
       layer,
       reasons,
       current,
-      { scrollers, sealed },
+      { at, fades, scrollers, sealed },
       ctx
     );
 
@@ -3145,7 +3301,9 @@ const failsOverAny = (
   const authored = sample.style.webkitTextFillColor || sample.style.color;
   const [ink, back] = pair;
 
-  return verdict(
+  HIDDEN.by = false;
+
+  const found = verdict(
     {
       el: sample.from,
       fg: sample.fg,
@@ -3178,6 +3336,8 @@ const failsOverAny = (
       ctx
     )
   );
+
+  return HIDDEN.by ? null : found;
 };
 
 const mixesOver = (
@@ -4592,9 +4752,264 @@ const spillHolds = (node: Element, judge: Judge, tones: Tones): boolean => {
   return fails ? holds === false : holds === true;
 };
 
+const HIDDEN = { by: false };
+
+const GLYPH_SPILL = 0.25;
+
+const hides = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
+  const layer = readLayer(node, ctx);
+  const { text } = judge;
+  const spill = text.height * GLYPH_SPILL;
+  const box = paintedBox(rectOf(node, ctx), layer.style);
+
+  if (
+    layer.bg.a < 1 ||
+    layer.style.visibility !== "visible" ||
+    box === null ||
+    box.left > text.left - spill ||
+    box.top > text.top - spill ||
+    box.right < text.right + spill ||
+    box.bottom < text.bottom + spill ||
+    !upright(node) ||
+    !paintsOver(node, judge.el)
+  ) {
+    return false;
+  }
+
+  for (let at: Element | null = node; at; at = parentOf(at)) {
+    if (at.contains(judge.el)) {
+      return true;
+    }
+
+    const step = readLayer(at, ctx);
+
+    if (
+      step.opacity !== 1 ||
+      step.group !== null ||
+      step.style.clipPath !== "none" ||
+      PINNED.has(step.style.position) ||
+      (step.clips && !contains(rectOf(at, ctx), box))
+    ) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
+type Blend = (b: number, s: number) => number;
+
+const SEPARABLE: Readonly<Record<string, Blend>> = {
+  darken: Math.min,
+  "hard-light": (b, s) => (s <= 0.5 ? 2 * b * s : 1 - 2 * (1 - b) * (1 - s)),
+  lighten: Math.max,
+  multiply: (b, s) => b * s,
+  normal: (_b, s) => s,
+  overlay: (b, s) => (b <= 0.5 ? 2 * b * s : 1 - 2 * (1 - b) * (1 - s)),
+  screen: (b, s) => b + s - b * s,
+};
+
+const ANY_GRADIENT =
+  /^(?:repeating-)?(?:linear|radial|conic)-gradient\((?<inner>.*)\)$/su;
+
+const tonesOf = (layer: string): Rgba[] | null => {
+  const trimmed = layer.trim();
+
+  if (trimmed === "none") {
+    return [];
+  }
+
+  const inner = ANY_GRADIENT.exec(trimmed)?.groups?.inner;
+
+  if (inner === undefined) {
+    return toneSamples(trimmed);
+  }
+
+  const tones = argsOfList(inner).flatMap((arg) => {
+    const color = flatStop(arg);
+
+    return color === null ? [] : [color];
+  });
+
+  return tones.length > 0 ? tones : null;
+};
+
+const BARE_BOX = /^(?:0px|none)$/u;
+
+const NO_CONTENT: ReadonlySet<string> = new Set(["none", "normal"]);
+
+const PLAIN_LINES: ReadonlySet<string> = new Set([
+  "dashed",
+  "dotted",
+  "double",
+  "solid",
+]);
+
+type Reach = { alpha: number; isolated: boolean; pinned: boolean };
+
+const barePainter = (node: Element, style: CSSStyleDeclaration): boolean =>
+  !MEDIA_TAGS.has(tagOf(node)) &&
+  !ownText(node) &&
+  BARE_BOX.test(style.boxShadow) &&
+  style.filter === "none" &&
+  (style.backdropFilter ?? "none") === "none" &&
+  (style.outlineStyle === "none" || style.outlineWidth === "0px") &&
+  ["::before", "::after"].every((pseudo) =>
+    NO_CONTENT.has(getComputedStyle(node, pseudo).content)
+  );
+
+const borderTones = (style: CSSStyleDeclaration): Rgba[] | null => {
+  const tones: Rgba[] = [];
+
+  for (const side of SIDES) {
+    const width = style.getPropertyValue(`border-${side}-width`);
+    const line = style.getPropertyValue(`border-${side}-style`);
+    const color = parseColor(style.getPropertyValue(`border-${side}-color`));
+
+    if (width !== "0px" && line !== "none" && line !== "hidden") {
+      if (!PLAIN_LINES.has(line) || color === null || color.outOfGamut) {
+        return null;
+      }
+
+      tones.push(color.rgba);
+    }
+  }
+
+  return tones;
+};
+
+const paintTones = (style: CSSStyleDeclaration): Rgba[] | null => {
+  const bg = parseColor(style.backgroundColor);
+  const borders = borderTones(style);
+
+  if (bg === null || bg.outOfGamut || borders === null) {
+    return null;
+  }
+
+  const tones: Rgba[] = bg.rgba.a > 0 ? [bg.rgba, ...borders] : borders;
+
+  for (const layer of argsOfList(style.backgroundImage)) {
+    const found = tonesOf(layer);
+
+    if (found === null) {
+      return null;
+    }
+
+    tones.push(...found);
+  }
+
+  return tones.length === 0 ? null : tones;
+};
+
+const reachOf = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  el: Element
+): Reach | null => {
+  const reach: Reach = { alpha: 1, isolated: false, pinned: false };
+  let at: Element | null = node;
+
+  for (; at !== null && !at.contains(el); at = flatParentOf(at)) {
+    const step = at === node ? style : getComputedStyle(at);
+
+    if (
+      at !== node &&
+      (step.mixBlendMode !== "normal" || step.filter !== "none")
+    ) {
+      return null;
+    }
+
+    reach.isolated ||= at !== node && isolates(at);
+    reach.pinned ||= PINNED.has(step.position);
+    reach.alpha *= Number(step.opacity);
+  }
+
+  return at === null ? null : reach;
+};
+
+const toneRange = (
+  beneath: Rgba,
+  tones: readonly Rgba[],
+  modes: readonly Blend[],
+  alpha: number
+): [Rgba, Rgba] => {
+  const low = { ...beneath };
+  const high = { ...beneath };
+
+  for (const tone of tones) {
+    const strength = alpha * tone.a;
+
+    for (const channel of CHANNELS) {
+      const b = beneath[channel];
+
+      for (const mode of strength > 0 ? modes : []) {
+        const value = b + strength * (mode(b, tone[channel]) - b);
+
+        low[channel] = Math.min(low[channel], value);
+        high[channel] = Math.max(high[channel], value);
+      }
+    }
+  }
+
+  return [low, high];
+};
+
+const toneHolds = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge
+): boolean | null => {
+  const mode = SEPARABLE[style.mixBlendMode];
+  const base = judge.base();
+  const tones =
+    mode === undefined || !barePainter(node, style) ? null : paintTones(style);
+  const reach = tones === null ? null : reachOf(node, style, judge.el);
+  const above = paintsAbove(node, judge.el);
+
+  if (
+    mode === undefined ||
+    tones === null ||
+    reach === null ||
+    base.a < 1 ||
+    judge.fg.a < 1 ||
+    (above && reach.pinned)
+  ) {
+    return null;
+  }
+
+  const modes =
+    reach.isolated && SEPARABLE.normal ? [mode, SEPARABLE.normal] : [mode];
+  const backs = toneRange(base, tones, modes, reach.alpha);
+  const texts = above
+    ? toneRange(onto(judge.fg, base), tones, modes, reach.alpha)
+    : backs.map((back) => onto(judge.fg, back));
+  const holds = holdsAll(texts, backs, judge.need);
+
+  return judge.fails ? holds === false : holds === true;
+};
+
 const othersHold =
   (judge: Judge, ctx: RuleContext): Harmless =>
   (node, style, shadow, away, spill) => {
+    if (
+      judge.fails &&
+      !shadow &&
+      spill === undefined &&
+      hides(node, judge, ctx)
+    ) {
+      HIDDEN.by = true;
+
+      return true;
+    }
+
+    if (!shadow && spill === undefined && !away) {
+      const toned = toneHolds(node, style, judge);
+
+      if (toned === true) {
+        return true;
+      }
+    }
+
     const beside = failsBeside(node, judge);
 
     if (beside !== null) {
@@ -4745,6 +5160,182 @@ const hulled = (reason: string | null, walked: Walked): boolean =>
   reason === IMAGE_REASON ||
   (reason === SHADOW_REASON && walked.reasons[0] === IMAGE_REASON);
 
+type Failed = {
+  back: Rgba;
+  ink?: Rgba | undefined;
+  exact: boolean;
+  mapped: number | undefined;
+  need: number;
+  ratio: number;
+  walked: Walked;
+};
+
+const failed = (
+  el: Element,
+  sample: Sample,
+  { back, exact, ink, mapped, need, ratio, walked }: Failed,
+  ctx: RuleContext
+): Finding | null => {
+  const chain = CHAIN;
+  const textRect = shown(el, TEXT_BOX);
+
+  if (textRect === null) {
+    return null;
+  }
+
+  const shape = shapeOf(need, sample);
+  const authored = sample.style.webkitTextFillColor || sample.style.color;
+  const data: Data = {
+    ...shape,
+    bg: toCss(BACK_MIX),
+    fg: toCss(TEXT_MIX),
+    ratio: Math.floor(ratio * CENTS) / CENTS,
+    space: spaceOf(authored),
+    ...authoredData(sample, authored, need === THRESHOLDS[ctx.target].large),
+  };
+
+  if (looksDisabled(el)) {
+    return { data, reason: DISABLED_REASON, rule: RULE_ID, tier: "review" };
+  }
+
+  HIDDEN.by = false;
+
+  const found = verdict(
+    {
+      el: sample.from,
+      exact,
+      fg: sample.fg,
+      mapped,
+      size: sample.size,
+      textRect,
+      weight: shape.weight,
+    },
+    ratio,
+    data,
+    walked,
+    ctx,
+    othersHold(
+      {
+        base: () => back,
+        el,
+        fails: true,
+        fg: ink ?? sample.fg.rgba,
+        floor: floorOf(chain, textRect, ctx),
+        need,
+        text: textRect,
+        whole: true,
+      },
+      ctx
+    )
+  );
+
+  return HIDDEN.by ? null : found;
+};
+
+const FADE_STEPS = 16;
+
+const fadedOutcome = (
+  el: Element,
+  { canvas, ctx, need, sample, walked }: Judged,
+  sealed: boolean
+): Finding | null | undefined => {
+  const [fade] = FADES;
+
+  if (
+    fade === undefined ||
+    FADES.length > 1 ||
+    sealed ||
+    reasonOf(sample, walked, canvas, ctx) !== null ||
+    walked.maybe.length > 0 ||
+    walked.tints.length > 0 ||
+    walked.wide ||
+    sample.fg.outOfGamut
+  ) {
+    return undefined;
+  }
+
+  if (fade.hi <= 0) {
+    return null;
+  }
+
+  const texts: Rgba[] = [];
+  const backs: Rgba[] = [];
+
+  for (let step = 0; step <= FADE_STEPS; step += 1) {
+    FADE.set(fade.at, fade.lo + ((fade.hi - fade.lo) * step) / FADE_STEPS);
+    composeMixes(CHAIN, sample.fg.rgba, canvas, ctx, walked);
+
+    if (TEXT_MIX.a < 1 - EPSILON || BACK_MIX.a < 1 - EPSILON) {
+      return undefined;
+    }
+
+    texts.push({ ...TEXT_MIX });
+    backs.push({ ...BACK_MIX });
+  }
+
+  const pieces = times(FADE_STEPS, (step) => [
+    texts.slice(step, step + 2),
+    backs.slice(step, step + 2),
+  ]);
+
+  const seenAs = (index: number): Sample => ({
+    ...sample,
+    fg: { ...sample.fg, rgba: texts[index] ?? sample.fg.rgba },
+  });
+
+  if (
+    pieces.every(
+      ([ink, paper]) => holdsAll(ink ?? [], paper ?? [], need + MARGIN) === true
+    )
+  ) {
+    for (const index of [0, FADE_STEPS]) {
+      const back = backs[index] ?? BACK_MIX;
+
+      FADE.set(fade.at, fade.lo + ((fade.hi - fade.lo) * index) / FADE_STEPS);
+
+      const found = passUnder(el, seenAs(index), CHAIN, need, ctx, () => back);
+
+      if (found !== null) {
+        return found;
+      }
+    }
+
+    return null;
+  }
+
+  if (
+    !pieces.every(
+      ([ink, paper]) =>
+        holdsAll(ink ?? [], paper ?? [], need - MARGIN) === false
+    )
+  ) {
+    return unknownReview(MASK_REASON, need, sample);
+  }
+
+  const ratios = texts.map((ink, index) =>
+    contrastRatio(ink, backs[index] ?? BACK_MIX)
+  );
+  const best = ratios.indexOf(Math.max(...ratios));
+
+  FADE.set(fade.at, fade.lo + ((fade.hi - fade.lo) * best) / FADE_STEPS);
+  composeMixes(CHAIN, sample.fg.rgba, canvas, ctx, walked);
+
+  return failed(
+    el,
+    sample,
+    {
+      back: { ...BACK_MIX },
+      ink: texts[best],
+      exact: false,
+      mapped: undefined,
+      need,
+      ratio: ratios[best] ?? 0,
+      walked,
+    },
+    ctx
+  );
+};
+
 const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   const sample = unveiled(el, ctx);
 
@@ -4786,13 +5377,30 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     });
   }
 
-  const walked = walkWith(chain, text, ctx);
+  FADES.length = 0;
 
-  if (walked === null || walked.hidden) {
+  const faded = walkWith(chain, text, ctx, FADES);
+
+  if (faded === null || faded.hidden) {
     return null;
   }
 
   const canvas = canvasColor(ctx);
+  const masked =
+    FADES.length === 0
+      ? undefined
+      : fadedOutcome(el, { canvas, ctx, need, sample, walked: faded }, sealed);
+
+  if (masked !== undefined) {
+    return masked;
+  }
+
+  FADE.clear();
+
+  const walked =
+    FADES.length === 0
+      ? faded
+      : { ...faded, reasons: [MASK_REASON, ...faded.reasons] };
   const reason = reasonOf(sample, walked, canvas, ctx, sealed);
 
   const bound = hulled(reason, walked)
@@ -4832,55 +5440,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
       : unknownReview(PSEUDO_REASON, need, sample);
   }
 
-  const textRect = shown(el, text);
-
-  if (textRect === null) {
-    return null;
-  }
-
-  const shape = shapeOf(need, sample);
-  const authored = sample.style.webkitTextFillColor || sample.style.color;
-  const data: Data = {
-    ...shape,
-    bg: toCss(BACK_MIX),
-    fg: toCss(TEXT_MIX),
-    ratio: Math.floor(ratio * CENTS) / CENTS,
-    space: spaceOf(authored),
-    ...authoredData(sample, authored, need === THRESHOLDS[ctx.target].large),
-  };
-
-  if (looksDisabled(el)) {
-    return { data, reason: DISABLED_REASON, rule: RULE_ID, tier: "review" };
-  }
-
-  return verdict(
-    {
-      el: sample.from,
-      exact,
-      fg: sample.fg,
-      mapped,
-      size: sample.size,
-      textRect,
-      weight: shape.weight,
-    },
-    ratio,
-    data,
-    walked,
-    ctx,
-    othersHold(
-      {
-        base: () => back,
-        el,
-        fails: true,
-        fg: sample.fg.rgba,
-        floor: floorOf(chain, textRect, ctx),
-        need,
-        text: textRect,
-        whole: true,
-      },
-      ctx
-    )
-  );
+  return failed(el, sample, { back, exact, mapped, need, ratio, walked }, ctx);
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
@@ -4901,6 +5461,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     return checkWith(el, ctx);
   } finally {
     CHAIN.length = 0;
+    FADES.length = 0;
+    FADE.clear();
     TEXT_BOX.node = null;
     TEXT_BOX.rect = null;
   }
@@ -4994,7 +5556,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [MEDIA_REASON]: "Text sits on an image",
   [MOVING_REASON]: "It is still animating",
   [NATIVE_REASON]: "Safari draws this control natively",
-  [PSEUDO_REASON]: "A pseudo-element paints behind it",
+  [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",
   [SCHEME_REASON]: "The background follows the color scheme",
   [SEALED_REASON]: "Its background is in a closed root",

@@ -25,7 +25,7 @@ import { argsOfList } from "./layers";
 import { maskIsInert } from "./mask";
 import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
-import { CLEAR, MEDIA, paintsAbove, raisedIn } from "./order";
+import { CLEAR, MEDIA, paintsAbove, paintsOver, raisedIn } from "./order";
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
 
@@ -2717,22 +2717,26 @@ const sweepsClear = (el: Element, rect: DOMRect, ctx: RuleContext): boolean => {
   }
 
   const outer = chain.at(-1) ?? null;
+  const query = {
+    after: -1,
+    ctx,
+    glyphs: ctx.pass("cover:glyphs", () => new Map<Painter, Box[]>()),
+    harmless: null,
+    kin: self,
+    near: inIsland(rect, outer, ctx),
+    seen: ctx.pass("cover:seen", () => new Map<Element, boolean>()),
+    skip: root,
+    visual: true,
+  };
+  const rest = restRect(index, root, rect, outer);
 
-  return clearPath(
-    index,
-    { outer, reach: rect, rests: false, root },
-    {
-      after: -1,
-      ctx,
-      glyphs: ctx.pass("cover:glyphs", () => new Map<Painter, Box[]>()),
-      harmless: null,
-      kin: self,
-      near: inIsland(rect, outer, ctx),
-      seen: ctx.pass("cover:seen", () => new Map<Element, boolean>()),
-      skip: root,
-      visual: true,
-    }
-  );
+  if (rest !== null) {
+    const place = inIsland(rest, outer, ctx);
+
+    return !hitsIsland(index, outer, place, { ...query, near: place });
+  }
+
+  return clearPath(index, { outer, reach: rect, rests: false, root }, query);
 };
 
 const sweptBy = (
@@ -2772,6 +2776,39 @@ const sweptBy = (
       : (high + 1) * BAND,
     top: fixed ? rect.top : low * BAND,
   };
+};
+
+const restRect = (
+  index: Index,
+  root: Element,
+  rect: DOMRect,
+  outer: Element | null
+): DOMRect | null => {
+  const pin = index.pinned.find((item) => item.el === root);
+
+  if (
+    pin === undefined ||
+    (pin.fixed &&
+      outer !== null &&
+      (outer.scrollTop !== 0 || outer.scrollLeft !== 0))
+  ) {
+    return null;
+  }
+
+  if (pin.fixed) {
+    return new DOMRect(
+      rect.left - scrollX,
+      rect.top - scrollY,
+      rect.width,
+      rect.height
+    );
+  }
+
+  const range = travelOf(pin, outer);
+
+  return range === null
+    ? null
+    : new DOMRect(rect.left, rect.top + range.up, rect.width, rect.height);
 };
 
 const hairline = (el: Element): boolean => {
@@ -2880,18 +2917,18 @@ const overlapped = (
         ctx,
         harmless,
       });
-
-      return (
-        !opaqueWithin(el, scroller, rect, index) &&
-        (rooted
+      const rest = restRect(index, scroller, reach, outer);
+      const range = reach;
+      const swept = (spare: Harmless, path: boolean): boolean =>
+        path
           ? !clearPath(
               index,
-              { outer, reach, rests: harmless !== null, root: scroller },
+              { outer, reach: range, rests: harmless !== null, root: scroller },
               {
                 after: -1,
                 ctx,
                 glyphs,
-                harmless: held,
+                harmless: spare,
                 kin,
                 near: inIsland(rect, outer, ctx),
                 seen,
@@ -2899,19 +2936,51 @@ const overlapped = (
                 visual: true,
               }
             )
-          : hitsIsland(index, outer, sweptBy(scroller, reach, outer, ctx), {
+          : hitsIsland(index, outer, sweptBy(scroller, range, outer, ctx), {
               after: -1,
               ctx,
               glyphs,
               place: inIsland(rect, outer, ctx),
               near: inIsland(rect, outer, ctx),
               harmless: (node, style, shadow, away, spill) =>
-                hairline(node) || held(node, style, shadow, away, spill),
+                hairline(node) || spare(node, style, shadow, away, spill),
               kin,
               seen,
               skip: scroller,
               visual: true,
-            }))
+            });
+
+      if (opaqueWithin(el, scroller, rect, index)) {
+        return false;
+      }
+
+      if (rest === null) {
+        return swept(held, rooted);
+      }
+
+      const place = inIsland(rest, outer, ctx);
+
+      return (
+        hitsIsland(index, outer, place, {
+          after: -1,
+          ctx,
+          glyphs,
+          harmless: rooted
+            ? harmless
+            : (node, style, shadow, away, spill) =>
+                hairline(node) || held(node, style, shadow, away, spill),
+          kin,
+          near: place,
+          place,
+          seen,
+          skip: scroller,
+          visual: true,
+        }) ||
+        swept(
+          (node, style, shadow, away, spill) =>
+            !paintsOver(node, el) || held(node, style, shadow, away, spill),
+          false
+        )
       );
     }
 
@@ -2983,6 +3052,7 @@ export {
   textCovered,
   projectInto,
   underOthers,
+  upright,
   veiled,
   veilsMoved,
   viewportFlow,

@@ -596,6 +596,119 @@ const readImages = function* readImages(
   yield waitFor(fresh, last + WAIT - now);
 };
 
+const MARKS = new Map<string, Uint8Array | null>();
+
+const drawnOf = async (
+  bytes: Uint8Array<ArrayBuffer>,
+  kind: "raster" | "svg"
+): Promise<CanvasImageSource> => {
+  if (kind === "raster") {
+    return await createImageBitmap(new Blob([bytes]));
+  }
+
+  const img = DOC.createTag(document, "img");
+  const url = URL.createObjectURL(new Blob([bytes], { type: "image/svg+xml" }));
+
+  try {
+    img.src = url;
+    await img.decode();
+
+    return img;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+
+const loadMark = async (
+  url: string,
+  width: number,
+  height: number
+): Promise<Uint8Array | null> => {
+  const bytes = await bytesOf(url);
+  const kind = bytes === null ? null : kindOf(bytes);
+
+  if (
+    bytes === null ||
+    kind === null ||
+    typeof OffscreenCanvas !== "function" ||
+    width * height === 0 ||
+    width * height > MAX_PIXELS
+  ) {
+    return null;
+  }
+
+  const picture = await drawnOf(bytes, kind);
+  const paint = new OffscreenCanvas(width, height).getContext("2d", {
+    willReadFrequently: true,
+  });
+
+  try {
+    if (paint === null) {
+      return null;
+    }
+
+    paint.drawImage(picture, 0, 0, width, height);
+  } finally {
+    if (picture instanceof ImageBitmap) {
+      picture.close();
+    }
+  }
+
+  const { data } = paint.getImageData(0, 0, width, height);
+  const alphas = new Uint8Array(width * height);
+  let drawn = false;
+
+  for (let at = 0; at < alphas.length; at += 1) {
+    alphas[at] = data[at * 4 + 3] ?? 0;
+    drawn ||= alphas[at] !== 0;
+  }
+
+  return drawn ? alphas : null;
+};
+
+const settleMark = async (
+  key: string,
+  since: number,
+  load: Promise<Uint8Array | null>
+): Promise<void> => {
+  const alphas = await load.catch(() => null);
+
+  LOADS.delete(key);
+  MARKS.set(key, alphas);
+
+  if (MISSED.delete(key) && since + LATE > performance.now()) {
+    rescanReaders();
+  }
+};
+
+const markAlpha = (
+  layer: string,
+  width: number,
+  height: number
+): Uint8Array | null | undefined => {
+  const url = URL_ONLY.exec(layer.trim())?.groups?.url;
+
+  if (url === undefined) {
+    return null;
+  }
+
+  const key = `${width}x${height} ${url}`;
+
+  if (MARKS.has(key)) {
+    return MARKS.get(key) ?? null;
+  }
+
+  if (!LOADS.has(key) && MARKS.size < MAX_TONES) {
+    const since = performance.now();
+    const done = settleMark(key, since, loadMark(url, width, height));
+
+    MISSED.add(key);
+    LOADS.set(key, { done, since });
+  }
+
+  return undefined;
+};
+
 const toneSamples = (layer: string): Rgba[] | null => {
   const url = URL_ONLY.exec(layer)?.groups?.url;
 
@@ -696,6 +809,7 @@ export type { Grid, Window };
 export {
   gridOf,
   imagesLoading,
+  markAlpha,
   noteImages,
   readImages,
   sizeOf,

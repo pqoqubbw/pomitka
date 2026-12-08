@@ -83,6 +83,8 @@ const stepOf = (at: Element, parent: Element | null): Step =>
     };
   });
 
+const isolates = (el: Element): boolean => stepOf(el, flatParentOf(el)).stacks;
+
 const rankOf = (node: Element, top: Element | null, text: boolean): Rank => {
   let context: Element | null = null;
   let z = 0;
@@ -198,6 +200,16 @@ const paintsAbove = (painter: Element, text: Element): boolean => {
   );
 };
 
+const paintsOver = (painter: Element, text: Element): boolean => {
+  const top = commonOf(painter, text);
+
+  return (
+    top !== painter &&
+    top !== text &&
+    lower(rankOf(text, top, true), rankOf(painter, top, false))
+  );
+};
+
 const paintsBelow = (painter: Element, floor: Element): boolean => {
   const top = commonOf(painter, floor);
 
@@ -214,4 +226,13 @@ const paintsBelow = (painter: Element, floor: Element): boolean => {
 const raisedIn = (painter: Element, owner: Element): boolean =>
   rankOf(painter, owner, false).layer >= PLACED;
 
-export { CLEAR, MEDIA, paintsAbove, paintsBelow, paintsBetween, raisedIn };
+export {
+  CLEAR,
+  MEDIA,
+  isolates,
+  paintsAbove,
+  paintsBelow,
+  paintsBetween,
+  paintsOver,
+  raisedIn,
+};

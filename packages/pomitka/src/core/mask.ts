@@ -224,11 +224,20 @@ const reaches = (
   );
 };
 
+const LEGACY_COMPOSITE: Readonly<Record<string, string>> = {
+  "source-in": "intersect",
+  "source-over": "add",
+};
+
 const compositeOf = (
   style: CSSStyleDeclaration,
   layers: number
 ): "add" | "intersect" | null => {
-  const modes = new Set(listOf(style.maskComposite));
+  const modes = new Set(
+    listOf(style.maskComposite).map(
+      (mode) => LEGACY_COMPOSITE[mode.trim()] ?? mode.trim()
+    )
+  );
 
   if (layers === 1) {
     return "add";
@@ -326,6 +335,154 @@ const maskIsInert = (
   );
 };
 
+type Range = { hi: number; lo: number };
+
+const alphaAt = (
+  at: readonly number[],
+  alphas: readonly number[],
+  p: number
+): number => {
+  const last = at.length - 1;
+
+  if (p <= (at[0] ?? 0)) {
+    return alphas[0] ?? 0;
+  }
+
+  if (p >= (at[last] ?? 0)) {
+    return alphas[last] ?? 0;
+  }
+
+  const next = at.findIndex((value) => value > p);
+  const from = at[next - 1] ?? 0;
+  const to = at[next] ?? from;
+  const a = alphas[next - 1] ?? 0;
+  const b = alphas[next] ?? a;
+
+  return to > from ? a + ((b - a) * (p - from)) / (to - from) : b;
+};
+
+const spanRange = (layer: Layer, length: number, [from, to]: Span): Range => {
+  const at = placed(layer.stops, length);
+  const alphas = layer.stops.map((stop) => stop.alpha);
+  const start = layer.reversed ? length - to : from;
+  const end = layer.reversed ? length - from : to;
+  const a = Math.max(start, 0);
+  const b = Math.min(end, length);
+
+  if (b < a) {
+    return { hi: 0, lo: 0 };
+  }
+
+  const values = [alphaAt(at, alphas, a), alphaAt(at, alphas, b)];
+
+  for (const [index, value] of indexed(at)) {
+    if (value >= a && value <= b) {
+      values.push(alphas[index] ?? 0);
+    }
+  }
+
+  const outside = start < -SLACK || end > length + SLACK;
+
+  return {
+    hi: Math.max(...values),
+    lo: outside ? 0 : Math.min(...values),
+  };
+};
+
+const layerRange = (layer: Layer, region: Region, text: Region): Range => {
+  const along = layer.axis === "x";
+  const cross: Span = along
+    ? [text.y - region.y, text.y + text.h - region.y]
+    : [text.x - region.x, text.x + text.w - region.x];
+  const size = along ? region.h : region.w;
+
+  if (cross[1] <= SLACK || cross[0] >= size - SLACK) {
+    return { hi: 0, lo: 0 };
+  }
+
+  const range = spanRange(
+    layer,
+    along ? region.w : region.h,
+    along
+      ? [text.x - region.x, text.x + text.w - region.x]
+      : [text.y - region.y, text.y + text.h - region.y]
+  );
+
+  return cross[0] < -SLACK || cross[1] > size + SLACK
+    ? { ...range, lo: 0 }
+    : range;
+};
+
+const plainBoxes = (style: CSSStyleDeclaration): boolean =>
+  [style.maskOrigin, style.maskClip].every(
+    (value) =>
+      value === undefined ||
+      value === "" ||
+      listOf(value).every((item) => item.trim() === "border-box")
+  );
+
+const maskRange = (
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  text: DOMRect
+): Range | null => {
+  const layers = linearLayers(style.maskImage);
+  const composite = layers === null ? null : compositeOf(style, layers.length);
+
+  if (
+    layers === null ||
+    composite === null ||
+    !plainMode(style) ||
+    !plainBoxes(style)
+  ) {
+    return null;
+  }
+
+  const sizes = listOf(style.maskSize);
+  const positions = listOf(style.maskPosition);
+  const repeats = listOf(style.maskRepeat);
+  const local: Region = {
+    h: text.height,
+    w: text.width,
+    x: text.left - box.left,
+    y: text.top - box.top,
+  };
+  let lo = composite === "add" ? 0 : 1;
+  let hi = lo;
+
+  for (const [index, inner] of indexed(layers)) {
+    const region = regionOf(
+      cycled(sizes, index, "auto"),
+      cycled(positions, index, "0px 0px"),
+      cycled(repeats, index, "repeat"),
+      box
+    );
+    const layer = region === null ? null : layerOf(inner, region.w, region.h);
+
+    if (region === null || layer === null) {
+      return null;
+    }
+
+    const range = layerRange(layer, region, local);
+
+    if (composite === "add") {
+      lo = 1 - (1 - lo) * (1 - range.lo);
+      hi = 1 - (1 - hi) * (1 - range.hi);
+    } else {
+      lo *= range.lo;
+      hi *= range.hi;
+    }
+  }
+
+  const outside =
+    local.x < -SLACK ||
+    local.y < -SLACK ||
+    local.x + local.w > box.width + SLACK ||
+    local.y + local.h > box.height + SLACK;
+
+  return { hi, lo: outside ? 0 : lo };
+};
+
 const GRADIENT =
   /^(?:repeating-)?(?:linear|radial|conic)-gradient\((?<inner>.*)\)$/su;
 
@@ -356,5 +513,5 @@ const maskPeak = (style: CSSStyleDeclaration): number | null => {
   return peak;
 };
 
-export type { Scroll };
-export { maskIsInert, maskPeak };
+export type { Range, Scroll };
+export { maskIsInert, maskPeak, maskRange };
