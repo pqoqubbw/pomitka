@@ -76,8 +76,8 @@ import { renderHelp } from "./meta";
 import { modeOf } from "./mode";
 import { createOutput } from "./output";
 import type { Output } from "./output";
-import { isReport } from "./run";
-import type { AuditOptions, Fault, Phase, Run } from "./run";
+import { isReport, mergePasses } from "./run";
+import type { AuditOptions, Phase, Run } from "./run";
 import { auditSchemes, schemeText, schemesOf } from "./scheme";
 import { STATE_DIR, readState, trackedState, writeState } from "./state";
 import { LAST_FILE } from "./util";
@@ -487,9 +487,6 @@ const metaOf = (
   version: versionOf(),
 });
 
-const faultsField = (faults: Fault[]): { faults?: Fault[] } =>
-  faults.length === 0 ? {} : { faults };
-
 const debugFaults = (output: Output, runs: readonly Run[]): void => {
   for (const run of runs) {
     for (const fault of run.faults ?? []) {
@@ -632,24 +629,6 @@ const readBefore = (file: string, shown: string, runner: string): Report[] => {
     });
   }
 };
-
-const mergePasses = (first: readonly Run[], second: readonly Run[]): Run[] =>
-  second.map((run, index) => {
-    const early = first[index];
-
-    if (early?.error !== undefined) {
-      return early;
-    }
-
-    return early === undefined || run.error !== undefined
-      ? run
-      : {
-          ...run,
-          complete: run.complete && early.complete,
-          ...faultsField([...(early.faults ?? []), ...(run.faults ?? [])]),
-          seconds: Math.max(run.seconds, early.seconds),
-        };
-  });
 
 const runVerify = async (
   parsed: Verify,

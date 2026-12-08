@@ -60,6 +60,9 @@ const SIGN_IN_DWELL_MS = 2000;
 const MAX_FRAMES = 20;
 const SETTLE_MS = 45_000;
 const MAX_RELOADS = 3;
+const CONTEXT_WAIT_MS = 2000;
+const FAULT_TEXT_MAX = 200;
+const FAULT_DETAIL_MAX = 1000;
 const RELOAD_STEP_MS = 100;
 const READY = "document.readyState";
 const RESIZE_PAUSE_MS = 400;
@@ -135,16 +138,20 @@ const SCAN = scanScript(false);
 const FRAME_SCAN = scanScript(true);
 
 const resizedScript = (rule: string): string => `(async () => {
-  const lens = globalThis[Symbol.for("pomitka.cli")]?.instance;
+  const cli = globalThis[Symbol.for("pomitka.cli")];
+  const lens = cli?.instance;
 
   if (!lens) {
-    return [];
+    return null;
   }
 
   await new Promise((done) => setTimeout(done, ${RESIZE_PAUSE_MS}));
   await lens.settled(${RESIZE_SETTLE_MS});
 
-  return lens.report().issues.filter((issue) => issue.rule === ${JSON.stringify(rule)});
+  return {
+    faults: cli.faults(),
+    issues: lens.report().issues.filter((issue) => issue.rule === ${JSON.stringify(rule)}),
+  };
 })()`;
 
 const NARROW_SCAN = resizedScript(REFLOW_RULE);
@@ -185,8 +192,55 @@ const isFault = (value: unknown): value is Fault =>
   typeof value.message === "string" &&
   typeof value.detail === "string";
 
+const uniqueFaults = (faults: readonly Fault[]): Fault[] => {
+  const seen = new Set<string>();
+
+  return faults.filter((fault) => {
+    if (seen.has(fault.message)) {
+      return false;
+    }
+
+    seen.add(fault.message);
+
+    return true;
+  });
+};
+
+const joinFaults = (a: Run, b: Run): Pick<Run, "faults"> => {
+  const faults = uniqueFaults([...(a.faults ?? []), ...(b.faults ?? [])]);
+
+  return faults.length === 0 ? {} : { faults };
+};
+
+const mergePasses = (first: readonly Run[], second: readonly Run[]): Run[] =>
+  second.map((run, index) => {
+    const early = first[index];
+
+    if (early?.error !== undefined) {
+      return early;
+    }
+
+    return early === undefined || run.error !== undefined
+      ? run
+      : {
+          ...run,
+          complete: run.complete && early.complete,
+          ...joinFaults(early, run),
+          seconds: Math.max(run.seconds, early.seconds),
+        };
+  });
+
 const faultsOf = (value: unknown): Fault[] =>
-  Array.isArray(value) ? value.filter((item) => isFault(item)) : [];
+  Array.isArray(value)
+    ? uniqueFaults(
+        value
+          .filter((item) => isFault(item))
+          .map((fault) => ({
+            detail: cleanText(fault.detail, FAULT_DETAIL_MAX),
+            message: cleanText(fault.message, FAULT_TEXT_MAX),
+          }))
+      )
+    : [];
 
 const isProbe = (value: unknown): value is Probe =>
   isRecord(value) &&
@@ -711,19 +765,16 @@ const scanFrames = async (
 
 const verdictOf = (
   settled: boolean,
-  own: unknown,
+  own: readonly Fault[],
   children: readonly FrameScan[]
 ): Pick<Run, "complete" | "faults"> => {
-  const faults = [
-    ...faultsOf(own),
+  const faults = uniqueFaults([
+    ...own,
     ...children.flatMap((child) => child.faults),
-  ];
+  ]);
 
   return {
-    complete:
-      settled &&
-      children.every((child) => child.settled) &&
-      faults.length === 0,
+    complete: settled && children.every((child) => child.settled),
     ...(faults.length === 0 ? {} : { faults }),
   };
 };
@@ -1015,35 +1066,47 @@ const isIssue = (value: unknown): value is IssueJson =>
   typeof value.rule === "string" &&
   (value.tier === "certain" || value.tier === "review");
 
+type Narrow = { issues: IssueJson[]; faults: Fault[] };
+
+const narrowOf = (value: unknown): Narrow =>
+  isRecord(value) && Array.isArray(value.issues)
+    ? {
+        faults: faultsOf(value.faults),
+        issues: value.issues.filter((item) => isIssue(item)),
+      }
+    : { faults: [], issues: [] };
+
 const narrowPass = async (
   session: Session,
   contextId: number
-): Promise<IssueJson[]> => {
+): Promise<Narrow> => {
   const { cdp, sessionId } = session;
-
-  try {
-    await cdp.send(
+  const narrow = await cdp
+    .send(
       "Emulation.setDeviceMetricsOverride",
       { deviceScaleFactor: 1, mobile: false, ...NARROW },
       sessionId
-    );
+    )
+    .then(async () => await evaluate(session, NARROW_SCAN, contextId))
+    .catch(ignore)
+    .then(narrowOf);
 
-    const found = await evaluate(session, NARROW_SCAN, contextId);
+  await cdp
+    .send(
+      "Emulation.setDeviceMetricsOverride",
+      { deviceScaleFactor: 1, mobile: false, ...VIEWPORT },
+      sessionId
+    )
+    .catch(ignore);
 
-    return Array.isArray(found) ? found.filter((item) => isIssue(item)) : [];
-  } catch {
-    return [];
-  } finally {
-    await cdp
-      .send(
-        "Emulation.setDeviceMetricsOverride",
-        { deviceScaleFactor: 1, mobile: false, ...VIEWPORT },
-        sessionId
-      )
-      .catch(ignore);
+  const wide = narrowOf(
+    await evaluate(session, WIDE_SETTLE, contextId).catch(ignore)
+  );
 
-    await evaluate(session, WIDE_SETTLE, contextId).catch(ignore);
-  }
+  return {
+    faults: uniqueFaults([...narrow.faults, ...wide.faults]),
+    issues: narrow.issues,
+  };
 };
 
 const withNarrow = (report: Report, extra: readonly IssueJson[]): Report => {
@@ -1071,9 +1134,11 @@ const withNarrow = (report: Report, extra: readonly IssueJson[]): Report => {
 };
 
 type MainScan = {
-  own: FrameContext;
-  scanned: unknown;
-  narrow: IssueJson[];
+  report: Report | null;
+  settled: boolean;
+  faults: Fault[];
+  hidden: unknown;
+  children: FrameScan[];
 };
 
 type Target = {
@@ -1081,16 +1146,25 @@ type Target = {
   frames: Frames;
   main: string;
   status: number | undefined;
+  chain: string;
+  probes: readonly GuardProbe[];
 };
 
-const ownContext = ({ frames, main, session }: Target): FrameContext => {
-  const own = latestContext(frames.contexts(), main, WORLD, session.sessionId);
+const contextOf = ({
+  frames,
+  main,
+  session,
+}: Target): FrameContext | undefined =>
+  latestContext(frames.contexts(), main, WORLD, session.sessionId);
+
+const ownContext = (target: Target): FrameContext => {
+  const own = contextOf(target);
 
   if (own === undefined) {
     throw failWith({
       debug: "no isolated world context for the main frame",
       details: ["chrome may lack popover support"],
-      headline: `couldn't start pomitka on ${session.label}`,
+      headline: `couldn't start pomitka on ${target.session.label}`,
       reason: "page_error",
     });
   }
@@ -1098,24 +1172,29 @@ const ownContext = ({ frames, main, session }: Target): FrameContext => {
   return own;
 };
 
+const contextAgain = async (
+  target: Target,
+  deadline = performance.now() + CONTEXT_WAIT_MS
+): Promise<FrameContext | undefined> => {
+  const own = contextOf(target);
+
+  if (own !== undefined || performance.now() >= deadline) {
+    return own;
+  }
+
+  await sleep(RELOAD_STEP_MS);
+
+  return await contextAgain(target, deadline);
+};
+
 const replaced = (target: Target, own: FrameContext): boolean =>
-  latestContext(
-    target.frames.contexts(),
-    target.main,
-    WORLD,
-    target.session.sessionId
-  )?.contextId !== own.contextId;
+  contextOf(target)?.contextId !== own.contextId;
 
 const loadedAgain = async (target: Target): Promise<void> => {
   const deadline = performance.now() + LOAD_TIMEOUT_MS;
 
   for (;;) {
-    const own = latestContext(
-      target.frames.contexts(),
-      target.main,
-      WORLD,
-      target.session.sessionId
-    );
+    const own = contextOf(target);
     const state =
       own === undefined
         ? ""
@@ -1131,12 +1210,20 @@ const loadedAgain = async (target: Target): Promise<void> => {
   await sleep(OVERLAY_DELAY_MS);
 };
 
+const EMPTY_SCAN: MainScan = {
+  children: [],
+  faults: [],
+  hidden: [],
+  report: null,
+  settled: false,
+};
+
 const scanOnce = async (
   target: Target,
   own: FrameContext,
   onScan: () => void
 ): Promise<MainScan> => {
-  const { session, status } = target;
+  const { chain, frames, main, probes, session, status } = target;
   const loadedAt = performance.now() - OVERLAY_DELAY_MS;
   const probe = await evaluate(session, PROBE, own.contextId, true);
 
@@ -1163,50 +1250,82 @@ const scanOnce = async (
   onScan();
 
   const scanned = await evaluate(session, SCAN, own.contextId);
+  const found =
+    isRecord(scanned) && isReport(scanned.report) ? scanned.report : null;
   const narrow =
-    isRecord(scanned) && isReport(scanned.report)
-      ? await narrowPass(session, own.contextId)
-      : [];
+    found === null ? narrowOf(null) : await narrowPass(session, own.contextId);
 
   await sleep(Math.max(0, SIGN_IN_DWELL_MS - (performance.now() - loadedAt)));
 
-  return { narrow, own, scanned };
+  if (found === null || !isRecord(scanned)) {
+    return EMPTY_SCAN;
+  }
+
+  const hidden =
+    probes.length === 0
+      ? []
+      : await evaluate(session, guardScript(probes), own.contextId);
+  const all = frames.contexts();
+  const children = await scanFrames(
+    session,
+    all.filter((frame) => frame.frameId !== main),
+    chain
+  );
+  const report = await withChains(
+    session,
+    withNarrow(found, narrow.issues),
+    chain,
+    latestContext(all, main, "main", session.sessionId)
+  );
+
+  return {
+    children,
+    faults: uniqueFaults([...faultsOf(scanned.faults), ...narrow.faults]),
+    hidden,
+    report,
+    settled: scanned.settled === true,
+  };
 };
+
+const reloadedTooOften = (target: Target): Error =>
+  failWith({
+    details: [
+      `it loaded a new document ${MAX_RELOADS + 1} times while pomitka was checking`,
+      "check the address it settles on, or wait until it stops redirecting",
+    ],
+    headline: `couldn't check ${target.session.label}: the page kept reloading`,
+    reason: "page_error",
+  });
 
 const scanMain = async (
   target: Target,
   onScan: () => void,
   turn = 0
 ): Promise<MainScan> => {
-  const own = ownContext(target);
+  const own = turn === 0 ? ownContext(target) : await contextAgain(target);
   let scan: MainScan | null = null;
   let thrown: unknown = null;
 
-  try {
-    scan = await scanOnce(target, own, turn === 0 ? onScan : NOTHING);
-  } catch (error) {
-    thrown = error;
+  if (own !== undefined) {
+    try {
+      scan = await scanOnce(target, own, turn === 0 ? onScan : NOTHING);
+    } catch (error) {
+      thrown = error;
 
-    await sleep(RELOAD_STEP_MS);
-  }
-
-  if (!replaced(target, own)) {
-    if (scan === null) {
-      throw thrown;
+      await sleep(RELOAD_STEP_MS);
     }
 
-    return scan;
+    if (!replaced(target, own)) {
+      if (scan === null) {
+        throw thrown;
+      }
+
+      return scan;
+    }
   }
 
   if (turn >= MAX_RELOADS) {
-    throw failWith({
-      details: [
-        `it loaded a new document ${MAX_RELOADS + 1} times while pomitka was checking`,
-        "check the address it settles on, or wait until it stops redirecting",
-      ],
-      headline: `couldn't check ${target.session.label}: the page kept reloading`,
-      reason: "page_error",
-    });
+    throw reloadedTooOften(target);
   }
 
   await loadedAgain(target);
@@ -1308,7 +1427,6 @@ const auditUrl = async (
   const phase = options.phase ?? NOTHING;
   const probes = options.probes?.get(url) ?? [];
   const session = { ...tab.session, label };
-  const { sessionId } = session;
   const { frames } = tab;
   let status: number | undefined;
 
@@ -1326,8 +1444,15 @@ const auditUrl = async (
 
     const main = await mainFrameOf(session);
     const started = performance.now();
-    const { narrow, own, scanned } = await scanMain(
-      { frames, main, session, status },
+    const scan = await scanMain(
+      {
+        chain: scripts.chain,
+        frames,
+        main,
+        probes,
+        session,
+        status,
+      },
       () => {
         phase("checking", url);
       }
@@ -1336,7 +1461,7 @@ const auditUrl = async (
 
     await signInCheck(session, url, status);
 
-    if (!isRecord(scanned) || !isReport(scanned.report)) {
+    if (scan.report === null) {
       throw failWith({
         debug: "the cli registry was missing after load",
         details: [
@@ -1347,32 +1472,19 @@ const auditUrl = async (
       });
     }
 
-    const hidden =
-      probes.length === 0
-        ? []
-        : await evaluate(session, guardScript(probes), own.contextId);
-    const all = frames.contexts();
-    const children = await scanFrames(
-      session,
-      all.filter((frame) => frame.frameId !== main),
-      scripts.chain
-    );
-    const report = await withChains(
-      session,
-      withNarrow(scanned.report, narrow),
-      scripts.chain,
-      latestContext(all, main, "main", sessionId)
-    );
     const kept = options.auth
-      ? children.filter((child) => sameOrigin(child.report.url, url))
-      : children;
+      ? scan.children.filter((child) => sameOrigin(child.report.url, url))
+      : scan.children;
 
     return {
-      ...verdictOf(scanned.settled === true, scanned.faults, kept),
-      hidden: Array.isArray(hidden)
-        ? hidden.filter((item) => isHiding(item))
+      ...verdictOf(scan.settled, scan.faults, kept),
+      hidden: Array.isArray(scan.hidden)
+        ? scan.hidden.filter((item) => isHiding(item))
         : [],
-      report: pinUrl(withoutText(mergeFrames(report, kept), options.auth), url),
+      report: pinUrl(
+        withoutText(mergeFrames(scan.report, kept), options.auth),
+        url
+      ),
       seconds,
       url,
     };
@@ -1510,5 +1622,15 @@ const auditAll = async (
   }
 };
 
-export type { AuditOptions, Fault, Phase, Run };
-export { TABS, auditAll, isReport, overlayText };
+export type { AuditOptions, Fault, FrameContext, Phase, Run, Target };
+export {
+  TABS,
+  auditAll,
+  isReport,
+  joinFaults,
+  mergePasses,
+  narrowPass,
+  overlayText,
+  scanMain,
+  uniqueFaults,
+};

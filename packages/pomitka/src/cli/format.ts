@@ -178,12 +178,19 @@ const lineOf = (issue: IssueJson, glyph: string, paint: Paint): string =>
     .filter((part) => part !== "")
     .join(GAP)}`;
 
+const isFaulted = (run: Run): boolean =>
+  run.faults !== undefined && run.faults.length > 0;
+
+const faultMessages = (run: Run): string[] => [
+  ...new Set((run.faults ?? []).map((fault) => fault.message)),
+];
+
 const statusOf = (run: Run): Status => {
   if (run.error !== undefined) {
     return "failed";
   }
 
-  return run.complete ? "ok" : "incomplete";
+  return run.complete && !isFaulted(run) ? "ok" : "incomplete";
 };
 
 const TIER_RANK: Record<IssueJson["tier"], number> = {
@@ -264,20 +271,15 @@ const FAULT_HELP =
   "this is a bug in pomitka, the result is partial. run again with --debug and report the output";
 
 const faultLines = (run: Run, view: View): string[] =>
-  run.faults === undefined || run.faults.length === 0
-    ? []
-    : [
-        ...new Set(
-          run.faults.map(
-            (fault) =>
-              `${view.paint.yellow(view.glyphs.warn)} pomitka failed here: ${fault.message}`
-          )
+  isFaulted(run)
+    ? [
+        ...faultMessages(run).map(
+          (message) =>
+            `${view.paint.yellow(view.glyphs.warn)} pomitka failed here: ${message}`
         ),
         `${GAP}${FAULT_HELP}`,
-      ];
-
-const isFaulted = (run: Run): boolean =>
-  run.faults !== undefined && run.faults.length > 0;
+      ]
+    : [];
 
 const namesOf = (runs: readonly Run[], view: View): string =>
   runs.map((run) => view.label(run.url)).join(", ");
@@ -349,7 +351,7 @@ const summaryText = (
   }
 
   const faulted = incomplete.filter((run) => isFaulted(run));
-  const slow = incomplete.filter((run) => !isFaulted(run));
+  const slow = incomplete.filter((run) => !run.complete);
   const seconds = Math.max(1, ...slow.map((run) => run.seconds));
   const reasons = [
     slow.length > 0
@@ -602,9 +604,7 @@ const reportJson = (run: Run, limit: number): ReportJson => {
     issues: truncated ? issues.slice(0, limit) : issues,
     status: statusOf(run),
     ...(run.error === undefined ? {} : { error: errorJson(run.error) }),
-    ...(isFaulted(run)
-      ? { faults: (run.faults ?? []).map((fault) => fault.message) }
-      : {}),
+    ...(isFaulted(run) ? { faults: faultMessages(run) } : {}),
     ...(truncated ? { truncated: true } : {}),
   };
 };
@@ -735,12 +735,23 @@ const runAnnotations = (run: Run, view: View): string[] => {
     })
   );
 
-  return statusOf(run) === "incomplete"
-    ? [
-        `::warning title=pomitka::${escapeData(isFaulted(run) ? `pomitka failed on ${view.label(run.url)}: ${run.faults?.[0]?.message ?? ""}` : `${view.label(run.url)} did not settle in ${Math.max(1, run.seconds)} s`)}`,
-        ...lines,
-      ]
-    : lines;
+  const warnings = [
+    ...faultMessages(run).map(
+      (message) => `pomitka failed on ${view.label(run.url)}: ${message}`
+    ),
+    ...(run.complete
+      ? []
+      : [
+          `${view.label(run.url)} did not settle in ${Math.max(1, run.seconds)} s`,
+        ]),
+  ];
+
+  return [
+    ...warnings.map(
+      (warning) => `::warning title=pomitka::${escapeData(warning)}`
+    ),
+    ...lines,
+  ];
 };
 
 const githubRun = (
