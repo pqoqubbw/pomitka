@@ -3693,6 +3693,9 @@ const holdsUnder = (
   );
 };
 
+const underLid = (node: Element, { lid }: Judge): boolean =>
+  lid !== undefined && lid !== null && paintsBelow(node, lid);
+
 const unreadHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -3710,13 +3713,7 @@ const unreadHolds = (
     return clear && apart;
   }
 
-  return (
-    (judge.lid !== undefined &&
-      judge.lid !== null &&
-      paintsBelow(node, judge.lid)) ||
-    apart ||
-    faint(node, judge)
-  );
+  return apart || faint(node, judge);
 };
 
 const fillHolds = (
@@ -3731,6 +3728,7 @@ const fillHolds = (
   if (
     !fails &&
     ((floor !== null && !floor.contains(node)) ||
+      underLid(node, judge) ||
       (whole &&
         !away &&
         MEDIA_TAGS.has(tagOf(node)) &&

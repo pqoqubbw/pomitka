@@ -1562,6 +1562,58 @@ const CASES: readonly { name: string; html: string }[] = [
       <footer></footer>`,
     name: "mikro-orm.io sticky sidebar that slides over a dark band",
   },
+  {
+    html: `
+      <style>
+        .app { position: relative; z-index: 1; height: 600px; overflow: hidden; }
+        .settings { position: absolute; top: 0; left: 0; z-index: 3; height: 600px; }
+        .item input { position: absolute; top: 8px; right: 12px; width: 16px; height: 16px; margin: 0; }
+        .side { position: absolute; top: 48px; left: 0; z-index: 2; width: 320px; height: 400px; overflow: hidden scroll; background: rgb(249, 249, 249); }
+        .head { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-between; margin-right: 1px; padding: 8px 12px 4px; height: 56px; background: linear-gradient(rgb(249, 249, 249), rgb(249, 249, 249) 75%, rgba(249, 249, 249, 0)); color: rgb(102, 102, 102); font: 600 12px / 24px sans-serif; }
+        .head span, .head label { display: block; }
+        .head input { display: block; width: 100%; height: 28px; margin: 4px 0 0; padding: 0 8px; border: 1px solid rgb(225, 225, 225); background: rgb(255, 255, 255); }
+        .item { position: relative; display: block; padding: 4px 12px; height: 24px; overflow: hidden; white-space: nowrap; background: rgb(249, 249, 249); box-shadow: inset -1px 0 rgb(225, 225, 225); color: rgb(51, 51, 51); font: 14px / 24px sans-serif; }
+        .item::before { content: ""; float: left; width: 16px; height: 16px; margin: 4px 10px 0 0; background: ${halves(256, 256, "rgb(102, 102, 102)", "rgb(249, 249, 249)")} -48px -32px / 256px 256px; }
+        .item span { display: block; overflow: hidden; }
+      </style>
+      <div class="app">
+        <form class="settings">
+          <div class="side">
+            <div class="list">
+              <div class="head"><span>Documentation</span><label>Enable</label><input type="search" aria-label="Filter documentation"></div>
+              ${'<label class="item"><input type="checkbox" checked><span>CSS</span></label>'.repeat(40)}
+            </div>
+          </div>
+        </form>
+      </div>`,
+    name: "devdocs.io settings list head whose fill hides the sprite rows scrolling under it",
+  },
+  {
+    html: `
+      <style>
+        .app { position: relative; z-index: 1; height: 600px; overflow: hidden; }
+        .settings { position: absolute; top: 0; left: 0; z-index: 3; height: 600px; }
+        .item input { position: absolute; top: 8px; right: 12px; width: 16px; height: 16px; margin: 0; }
+        .side { position: absolute; top: 48px; left: 0; z-index: 2; width: 320px; height: 400px; overflow: hidden scroll; background: rgb(249, 249, 249); }
+        .head { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-between; margin-right: 1px; padding: 8px 12px 4px; height: 56px; background: transparent; color: rgb(102, 102, 102); font: 600 12px / 24px sans-serif; }
+        .head span, .head label { display: block; }
+        .head input { display: block; width: 100%; height: 28px; margin: 4px 0 0; padding: 0 8px; border: 1px solid rgb(225, 225, 225); background: rgb(255, 255, 255); }
+        .item { position: relative; display: block; padding: 4px 12px; height: 24px; overflow: hidden; white-space: nowrap; background: rgb(249, 249, 249); box-shadow: inset -1px 0 rgb(225, 225, 225); color: rgb(51, 51, 51); font: 14px / 24px sans-serif; }
+        .item::before { content: ""; float: left; width: 16px; height: 16px; margin: 4px 10px 0 0; background: ${halves(256, 256, "rgb(102, 102, 102)", "rgb(249, 249, 249)")} -48px -32px / 256px 256px; }
+        .item span { display: block; overflow: hidden; }
+      </style>
+      <div class="app">
+        <form class="settings">
+          <div class="side">
+            <div class="list">
+              <div class="head"><span data-expect="contrast:review">Documentation</span><label data-expect="contrast:review">Enable</label><input type="search" aria-label="Filter documentation"></div>
+              ${'<label class="item"><input type="checkbox" checked><span>CSS</span></label>'.repeat(40)}
+            </div>
+          </div>
+        </form>
+      </div>`,
+    name: "devdocs.io settings list head with no fill over sprite rows scrolling under it",
+  },
 ];
 
 describe("contrast on census rows", () => {
