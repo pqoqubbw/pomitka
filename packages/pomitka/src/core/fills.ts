@@ -901,6 +901,52 @@ const floatRect = (
   );
 };
 
+const LEADS: ReadonlySet<string> = new Set(["start", "left", "justify"]);
+
+const leadRect = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number],
+  shift: Shift
+): DOMRect | null => {
+  const block = getComputedStyle(host);
+
+  if (
+    pseudo !== "::before" ||
+    style.display !== "inline-block" ||
+    !style.width.endsWith("px") ||
+    !style.height.endsWith("px") ||
+    !FLOAT_HOSTS.has(block.display) ||
+    block.writingMode !== "horizontal-tb" ||
+    block.direction !== "ltr" ||
+    !LEADS.has(block.textAlign) ||
+    px(block.textIndent) !== 0 ||
+    scrollsNow(host, block)
+  ) {
+    return null;
+  }
+
+  const box = paddingBox(host);
+  const [width, height] = sizeOfPseudo(style);
+  const turned = moved(
+    new DOMRect(
+      box.left - host.scrollLeft + px(block.paddingLeft) + px(style.marginLeft),
+      box.top,
+      width,
+      height
+    ),
+    shift,
+    style.transformOrigin
+  );
+
+  return new DOMRect(
+    turned.left,
+    box.top - turned.height,
+    turned.width,
+    box.height + turned.height * 2
+  );
+};
+
 const placeOf = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -910,7 +956,9 @@ const placeOf = (
   if (style.position === "static") {
     const area = gridRect(host, style) ?? floatRect(host, style, pseudo);
 
-    return area && moved(area, shift, style.transformOrigin);
+    return area === null
+      ? leadRect(host, style, pseudo, shift)
+      : moved(area, shift, style.transformOrigin);
   }
 
   if (style.position !== "absolute" && style.position !== "fixed") {

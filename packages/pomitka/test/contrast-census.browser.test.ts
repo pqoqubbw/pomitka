@@ -1205,6 +1205,19 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .releases span { display: block; color: rgb(139, 34, 82); background: rgb(255, 252, 249); font: 600 15px sans-serif; }
+        .releases span::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 7px 2px 1.4px; border-right: 1px solid; border-bottom: 1px solid; transform: rotate(-45deg); }
+        .releases span.over::before { width: 30px; height: 12px; margin-right: -30px; background: rgb(139, 34, 82); transform: none; }
+      </style>
+      <div class="releases">
+        <span>2026.12.5</span>
+        <span class="over" data-expect="contrast:review">2026.12.4</span>
+      </div>`,
+    name: "mise.jdx.dev release version after a rotated inline chevron",
+  },
+  {
+    html: `
+      <style>
         html { overflow: auto; }
         .page { position: relative; }
         .page::after { content: ""; position: fixed; top: 80px; right: 24px; width: 85px; height: 225px; z-index: 10; background: rgb(200, 0, 0); }
