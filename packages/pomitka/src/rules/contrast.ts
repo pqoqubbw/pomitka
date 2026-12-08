@@ -48,6 +48,7 @@ import {
 } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import {
+  COLOR_TOKEN,
   FAR,
   fillsUnder,
   imageMisses,
@@ -310,8 +311,6 @@ const PRIVATE_LAST = 0xf8_ff;
 const PRIVATE_USE = /^[-\s]*$/u;
 const ICON_FONT =
   /material (?:icons|symbols)|font ?awesome|icomoon|glyphicons|ionicons|remixicon|codicon/iu;
-const SHADOW_COLOR =
-  /rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\)|lab\([^)]*\)|#[0-9a-f]+/giu;
 const SHADOW_LENGTH: Readonly<RegExp> = /-?[\d.]+px/gu;
 const SHADOW_SPLIT: Readonly<RegExp> = /,(?![^(]*\))/u;
 
@@ -339,7 +338,7 @@ const paintsInset = (shadow: string): boolean => {
     }
 
     const lengths = (
-      part.replaceAll(SHADOW_COLOR, "").match(SHADOW_LENGTH) ?? []
+      part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
     ).map((value) => Math.abs(leadingNumber(value)));
 
     return lengths.reduce((sum, value) => sum + value, 0) > INSET_PAINT;
@@ -357,10 +356,10 @@ const insetColors = (shadow: string): Inset[] | null => {
 
   for (const part of shadow.split(SHADOW_SPLIT)) {
     if (part.includes("inset")) {
-      const tokens = part.match(SHADOW_COLOR) ?? [];
+      const tokens = part.match(COLOR_TOKEN) ?? [];
       const parsed = tokens.length === 1 ? parseColor(tokens[0] ?? "") : null;
       const [x = 0, y = 0, blur = 0, spread = 0] = (
-        part.replaceAll(SHADOW_COLOR, "").match(SHADOW_LENGTH) ?? []
+        part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
       ).map((value) => Math.abs(leadingNumber(value)));
 
       if (parsed === null || parsed.outOfGamut) {
@@ -2040,7 +2039,12 @@ type Sample = {
   style: CSSStyleDeclaration;
   size: number;
   fg: ParsedColor;
+  unread: boolean;
 };
+
+const UNREAD_INK: ParsedColor = { outOfGamut: false, rgba: TRANSPARENT };
+
+const UNREAD_REASON = "the text color could not be parsed";
 
 const privateUse = (text: string): boolean => {
   const code = text.codePointAt(0) ?? 0;
@@ -2105,11 +2109,11 @@ const sampleOf = (el: Element): Sample | null => {
   const size = leadingNumber(style.fontSize) * zoomOf(el);
   const fg = parseColor(style.webkitTextFillColor || style.color);
 
-  if (!(size > 0) || !fg) {
+  if (!(size > 0)) {
     return null;
   }
 
-  return { fg, first, size, style };
+  return { fg: fg ?? UNREAD_INK, first, size, style, unread: fg === null };
 };
 
 const weightOf = (style: CSSStyleDeclaration): number =>
@@ -2158,13 +2162,22 @@ const reasonOf = (
   sample: Sample,
   walked: Walked,
   canvas: Canvas,
-  ctx: RuleContext
-): string | null =>
-  textReason(el, sample.style, sample.fg.rgba.a, ctx) ??
-  walked.reasons[0] ??
-  (!walked.opaque && canvas.unknown ? SCHEME_REASON : null);
+  ctx: RuleContext,
+  sealed = false
+): string | null => {
+  if (sample.unread || sealed) {
+    return sample.unread ? UNREAD_REASON : SEALED_REASON;
+  }
+
+  return (
+    textReason(el, sample.style, sample.fg.rgba.a, ctx) ??
+    walked.reasons[0] ??
+    (!walked.opaque && canvas.unknown ? SCHEME_REASON : null)
+  );
+};
 
 const inkless = (sample: Sample): boolean =>
+  !sample.unread &&
   sample.fg.rgba.a === 0 &&
   sample.style.backgroundClip !== "text" &&
   sample.style.textShadow === "none" &&
@@ -2405,10 +2418,10 @@ const shadowsOf = (raw: string): Shadow[] | null => {
   const shadows: Shadow[] = [];
 
   for (const part of raw.split(SHADOW_SPLIT)) {
-    const colors = part.match(SHADOW_COLOR) ?? [];
+    const colors = part.match(COLOR_TOKEN) ?? [];
     const parsed = colors.length === 1 ? parseColor(colors[0] ?? "") : null;
     const lengths = (
-      part.replaceAll(SHADOW_COLOR, "").match(SHADOW_LENGTH) ?? []
+      part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTH) ?? []
     ).map(leadingNumber);
 
     if (parsed === null || parsed.outOfGamut || lengths.length < 2) {
@@ -3240,7 +3253,9 @@ const unknownReview = (
 ): Finding => ({
   data: {
     ...shapeOf(need, sample),
-    color: toCss(sample.fg.rgba),
+    color: sample.unread
+      ? sample.style.webkitTextFillColor || sample.style.color
+      : toCss(sample.fg.rgba),
     ratio: "?",
   },
   reason,
@@ -3300,6 +3315,10 @@ const earlyOutcome = (
 
   if (reason === null || bound !== null) {
     return undefined;
+  }
+
+  if (reason === UNREAD_REASON) {
+    return unknownReview(reason, need, sample);
   }
 
   if (
@@ -3369,6 +3388,10 @@ const passesEverywhere = (
   sample: Sample,
   ctx: RuleContext
 ): boolean => {
+  if (sample.unread) {
+    return false;
+  }
+
   const { fg } = sample;
   const canvas = canvasColor(ctx);
 
@@ -3587,9 +3610,10 @@ const veils = (
   el: Element
 ): boolean => {
   const alpha =
-    (parseColor(style.backgroundColor)?.rgba.a ?? 1) * Number(style.opacity);
+    (parseColor(style.backgroundColor)?.rgba.a ?? Number.NaN) *
+    Number(style.opacity);
 
-  return alpha > 0 && alpha < 1 && paintsAbove(node, el);
+  return !(alpha === 0 || alpha >= 1) && paintsAbove(node, el);
 };
 
 const faint = (node: Element, { base, el, fg, need }: Judge): boolean => {
@@ -3952,9 +3976,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const canvas = canvasColor(ctx);
-  const reason = sealed
-    ? SEALED_REASON
-    : reasonOf(el, sample, walked, canvas, ctx);
+  const reason = reasonOf(el, sample, walked, canvas, ctx, sealed);
 
   const bound = hulled(reason, walked)
     ? hullBound(el, chain, sample, walked, canvas, need, ctx)

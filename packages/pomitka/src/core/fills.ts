@@ -45,7 +45,7 @@ type Look = { fills: readonly Fill[] | null; context: boolean };
 
 const PSEUDOS = ["::before", "::after"] as const;
 
-const COLOR_TOKEN =
+const COLOR_TOKEN: Readonly<RegExp> =
   /(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\((?:[^()]|\([^()]*\))*\)|transparent/gu;
 
 const CORNER = 1 - Math.SQRT1_2;
@@ -1512,6 +1512,7 @@ const fillsUnder = (
 
 export type { Fill, Free, Look, Maybe, Mode, Painted, Step, Tint };
 export {
+  COLOR_TOKEN,
   blockOf,
   FAR,
   fillsUnder,

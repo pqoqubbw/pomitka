@@ -110,6 +110,11 @@ const OK_CHROMA = 0.4;
 const LAB_LIGHTNESS = 100;
 const LAB_AXIS = 125;
 const LCH_CHROMA = 150;
+const HUE_SIXTH = 30;
+const HUE_STEPS = 12;
+const HUE_GREEN = 8;
+const HUE_BLUE = 4;
+const HALF = 0.5;
 
 const COLOR_FUNCTION = /^(?<fn>[a-z-]+)\((?<inner>.*)\)$/u;
 const COMMA = /,/gu;
@@ -432,6 +437,55 @@ const parseRgb = (channels: string[], alpha: number): ParsedColor | null => {
   return { outOfGamut: false, rgba: { a: alpha, b, g, r } };
 };
 
+const hslChannel = (hue: number, s: number, l: number, n: number): number => {
+  const k = (n + hue / HUE_SIXTH) % HUE_STEPS;
+
+  return (
+    l -
+    s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, HUE_STEPS - 3 - k, 1))
+  );
+};
+
+const fromHsl = (hue: number, s: number, l: number): Vec3 => {
+  const turned = ((hue % FULL_TURN) + FULL_TURN) % FULL_TURN;
+
+  return [
+    hslChannel(turned, s, l, 0),
+    hslChannel(turned, s, l, HUE_GREEN),
+    hslChannel(turned, s, l, HUE_BLUE),
+  ];
+};
+
+const fromSrgb = (values: Vec3, alpha: number): ParsedColor => ({
+  outOfGamut: false,
+  rgba: { a: alpha, b: values[2], g: values[1], r: values[0] },
+});
+
+const parsePercent = (token: string | undefined): number =>
+  clamp01(parseNumber(token, PERCENT) / PERCENT);
+
+const parseHsl = ([h, s, l]: string[], alpha: number): ParsedColor =>
+  fromSrgb(fromHsl(parseHue(h), parsePercent(s), parsePercent(l)), alpha);
+
+const parseHwb = ([h, w, b]: string[], alpha: number): ParsedColor => {
+  const white = parsePercent(w);
+  const black = parsePercent(b);
+
+  if (white + black >= 1) {
+    const gray = white / (white + black);
+
+    return fromSrgb([gray, gray, gray], alpha);
+  }
+
+  return fromSrgb(
+    map3(
+      fromHsl(parseHue(h), 1, HALF),
+      (value) => value * (1 - white - black) + white
+    ),
+    alpha
+  );
+};
+
 const FUNCTIONS: Record<
   string,
   (
@@ -442,6 +496,9 @@ const FUNCTIONS: Record<
 > = {
   color: (channels, alpha, explicitAlpha) =>
     parsePredefined(channels, explicitAlpha ? alpha : 1),
+  hsl: parseHsl,
+  hsla: parseHsl,
+  hwb: parseHwb,
   lab: ([l, a, b], alpha) =>
     fromLab(
       [
@@ -502,7 +559,10 @@ const parseFresh = (input: string): ParsedColor | null => {
   const channels = main.trim().split(WHITESPACE);
   const alpha = parseAlpha(alphaToken?.trim() ?? channels[3]);
 
-  return parse(channels, alpha, alphaToken !== undefined);
+  const parsed = parse(channels, alpha, alphaToken !== undefined);
+  const { a, b, g, r } = parsed?.rgba ?? TRANSPARENT;
+
+  return [a, b, g, r].every(Number.isFinite) ? parsed : null;
 };
 
 const parseColor = (input: string): ParsedColor | null => {

@@ -52,6 +52,35 @@ describe("contrast ratio", () => {
     );
   });
 
+  it("reads hsl() and hwb() the browser keeps when a channel is none", () => {
+    expect(toHex(parseColor("hsl(120 50% 50%)")?.rgba ?? WHITE)).toBe(
+      "#40bf40"
+    );
+
+    expect(toHex(parseColor("hwb(120 10% 20%)")?.rgba ?? WHITE)).toBe(
+      "#1acc1a"
+    );
+
+    expect(parseColor("hsl(none 0% 100% / 0.4)")?.rgba).toStrictEqual({
+      a: 0.4,
+      b: 1,
+      g: 1,
+      r: 1,
+    });
+
+    expect(toHex(parseColor("hwb(none 30% 70%)")?.rgba ?? WHITE)).toBe(
+      "#4d4d4d"
+    );
+
+    expect(toHex(parseColor("hsl(-0.5turn 100% 50%)")?.rgba ?? WHITE)).toBe(
+      "#00ffff"
+    );
+  });
+
+  it("rejects a color with a missing channel", () => {
+    expect(parseColor("lab(50 20)")).toBeNull();
+  });
+
   it("flags wide gamut, keeps alpha and rejects unknown input", () => {
     expect(parseColor("color(display-p3 1 0 0)")?.outOfGamut).toBeTruthy();
     expect(parseColor("rgba(10, 20, 30, 0.5)")?.rgba.a).toBe(0.5);
