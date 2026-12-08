@@ -3651,6 +3651,9 @@ const failsBeside = (
   return floor !== null && paintsBelow(node, floor) ? true : null;
 };
 
+const sunkUnder = (node: Element, floor: Element): boolean =>
+  !floor.contains(node) && paintsBelow(node, floor);
+
 const shadowHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -3662,7 +3665,7 @@ const shadowHolds = (
   if (
     !fails &&
     !above &&
-    ((floor !== null && !floor.contains(node)) ||
+    ((floor !== null && sunkUnder(node, floor)) ||
       !paintsBetween(node, el, floor))
   ) {
     return true;
@@ -3751,7 +3754,7 @@ const fillHolds = (
 
   if (
     !fails &&
-    ((floor !== null && !floor.contains(node)) ||
+    ((floor !== null && sunkUnder(node, floor)) ||
       underLid(node, judge) ||
       (whole &&
         !away &&
