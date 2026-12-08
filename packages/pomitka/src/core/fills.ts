@@ -947,6 +947,37 @@ const leadRect = (
   );
 };
 
+const flowRect = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  shift: Shift,
+  pseudo: (typeof PSEUDOS)[number]
+): DOMRect | null => {
+  const area = gridRect(host, style) ?? floatRect(host, style, pseudo);
+
+  return area === null
+    ? leadRect(host, style, pseudo, shift)
+    : moved(area, shift, style.transformOrigin);
+};
+
+const nudge = (start: string, end: string): number | null => {
+  if (
+    start !== "auto" &&
+    end !== "auto" &&
+    leadingNumber(start) !== -leadingNumber(end)
+  ) {
+    return null;
+  }
+
+  const [value, sign] = start === "auto" ? [end, -1] : [start, 1];
+
+  if (value === "auto") {
+    return 0;
+  }
+
+  return value.endsWith("px") ? leadingNumber(value) * sign : null;
+};
+
 const placeOf = (
   host: Element,
   style: CSSStyleDeclaration,
@@ -954,11 +985,18 @@ const placeOf = (
   pseudo: (typeof PSEUDOS)[number]
 ): DOMRect | null => {
   if (style.position === "static") {
-    const area = gridRect(host, style) ?? floatRect(host, style, pseudo);
+    return flowRect(host, style, shift, pseudo);
+  }
 
-    return area === null
-      ? leadRect(host, style, pseudo, shift)
-      : moved(area, shift, style.transformOrigin);
+  if (style.position === "relative") {
+    const x = nudge(style.left, style.right);
+    const y = nudge(style.top, style.bottom);
+    const area =
+      x === null || y === null ? null : flowRect(host, style, shift, pseudo);
+
+    return area === null || x === null || y === null
+      ? null
+      : new DOMRect(area.x + x, area.y + y, area.width, area.height);
   }
 
   if (style.position !== "absolute" && style.position !== "fixed") {

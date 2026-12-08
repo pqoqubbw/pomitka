@@ -1730,6 +1730,22 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "getjusto.com slate text on a half slate-50 card, one clear of the blend rounding and one inside it",
   },
+  {
+    html: `
+      <style>
+        .elevate { position: relative; display: grid; margin: 20px; width: 245px; height: 56px; }
+        .elevate::before { content: ""; position: relative; z-index: 10; grid-area: 1 / 1; inset: 0; border-radius: 12px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); }
+        .elevate.photo::before { background: url("${PHOTO}") 0 0 / cover; }
+        .card { position: relative; grid-area: 1 / 1; padding: 16px 40px; border-radius: 12px; background: rgb(255, 255, 255); }
+        .card a { position: relative; z-index: 20; color: rgb(85, 180, 140); font: 16px / 24px sans-serif; }
+        .photo .card a { z-index: 5; }
+      </style>
+      <div style="background: rgb(255, 255, 255); padding: 8px">
+        <div class="elevate"><div class="card"><a href="#mac" data-expect="contrast:certain">MacOS</a></div></div>
+        <div class="elevate photo"><div class="card"><a href="#win" data-expect="contrast:review">Windows</a></div></div>
+      </div>`,
+    name: "docs.unsloth.ai link cards whose relative ring pseudo sits below the link, or paints an image above it",
+  },
 ];
 
 describe("contrast on census rows", () => {
