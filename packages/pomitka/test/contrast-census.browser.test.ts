@@ -496,6 +496,32 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="background: rgb(255, 255, 255)">
+        <header style="position: absolute; top: 0; right: 0; left: 0; z-index: 20">
+          <nav style="padding: 40px 200px"><a style="position: relative; color: rgb(255, 255, 255); font: 500 16px sans-serif" data-expect="contrast:review">Novera</a></nav>
+        </header>
+        <main style="position: relative">
+          <section style="height: 600px"></section>
+          <section style="position: fixed; inset: 0; z-index: 5; overflow: hidden; background: rgb(0, 181, 173)"><img alt="" src="${PHOTO}" style="position: absolute; top: 20px; left: 30px; width: 400px; height: 300px"></section>
+        </main>
+      </div>`,
+    name: "rigetti.com header nav with no fill over a fixed full-screen hero above the body",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255)">
+        <header style="position: absolute; top: 0; right: 0; left: 0; z-index: 20; background: rgb(255, 255, 255)">
+          <nav style="padding: 40px 200px"><a style="position: relative; color: rgb(255, 255, 255); font: 500 16px sans-serif" data-expect="contrast:certain">Novera</a></nav>
+        </header>
+        <main style="position: relative">
+          <section style="height: 600px"></section>
+          <section style="position: fixed; inset: 0; z-index: 5; overflow: hidden; background: rgb(0, 181, 173)"><img alt="" src="${PHOTO}" style="position: absolute; top: 20px; left: 30px; width: 400px; height: 300px"></section>
+        </main>
+      </div>`,
+    name: "rigetti.com header nav sealed by the header's own fill over a fixed full-screen hero",
+  },
+  {
+    html: `
       <div style="background: rgb(242, 241, 238)">
         <header style="position: sticky; top: 0; z-index: 30; height: 64px">
           <div style="position: absolute; inset: 0; opacity: 0.5; background: rgb(242, 241, 238)"></div>

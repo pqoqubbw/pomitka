@@ -1725,7 +1725,7 @@ const pinnedCover = (
     const deep = !pin.below && underneath(index, pin.el, el);
 
     return (
-      (!deep || (harmless !== null && !rooted)) &&
+      (!deep || harmless !== null) &&
       !bare(pin, index, seen, harmless, { deep, rooted }) &&
       !(deep && sealed(index, el, island, text, ctx))
     );

@@ -3629,12 +3629,11 @@ const fillHolds = (
   const tops = peak === null ? null : topsOf(node, style, text, ctx);
 
   if (bg === null || bg.outOfGamut || tops === null) {
-    return (
-      !fails &&
-      (judge.known === true ||
-        !touches(node, style, text, ctx) ||
-        faint(node, judge))
-    );
+    return fails
+      ? bg?.rgba.a === 0 && !touches(node, style, text, ctx)
+      : judge.known === true ||
+          !touches(node, style, text, ctx) ||
+          faint(node, judge);
   }
 
   const alpha = Number(style.opacity) * (peak ?? 1);
