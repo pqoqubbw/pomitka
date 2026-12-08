@@ -363,6 +363,7 @@ const reachClips = (
 
   return (x || y) &&
     CLIPPING.has(s.display) &&
+    !viewportFlow(el) &&
     (s.overflowClipMargin === undefined ||
       s.overflowClipMargin === "" ||
       s.overflowClipMargin.startsWith("0px"))
@@ -744,15 +745,32 @@ const escaped = (walk: Walk, s: CSSStyleDeclaration): Walk => {
     : walk;
 };
 
+const viewportFlow = (el: Element): boolean => {
+  const html = DOC.documentElement(document);
+
+  if (el === html) {
+    return true;
+  }
+
+  if (el !== DOC.body(document) || el.parentElement !== html) {
+    return false;
+  }
+
+  const root = getComputedStyle(html);
+
+  return root.overflowX === "visible" && root.overflowY === "visible";
+};
+
 const within = (
   el: Element,
   s: CSSStyleDeclaration,
   walk: Walk,
   index: Index
 ): Walk => {
-  const clips = CLIPPING.has(s.display)
-    ? clipsOf(el, s, walk, index)
-    : walk.clips;
+  const clips =
+    CLIPPING.has(s.display) && !viewportFlow(el)
+      ? clipsOf(el, s, walk, index)
+      : walk.clips;
 
   return clips === walk.clips ? walk : { ...walk, clips };
 };
@@ -2590,5 +2608,6 @@ export {
   underOthers,
   veiled,
   veilsMoved,
+  viewportFlow,
   withCover,
 };

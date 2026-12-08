@@ -1908,6 +1908,20 @@ describe("contrast on census rows", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("docs.near.org text below the fold under a dark box while html scrolls with overflow auto", async () => {
+    document.body.innerHTML = `<section><style>html { overflow: auto; height: 100%; }</style>
+      <div style="position: relative; height: 3000px; background: rgb(255, 255, 255)">
+        <p style="position: absolute; top: 2400px; left: 20px; margin: 0; color: rgb(118, 118, 118); font: 16px sans-serif">Wallets</p>
+        <div style="position: absolute; top: 2595px; left: 0; width: 60px; height: 40px; background: rgb(20, 20, 20)"></div>
+        <p style="position: absolute; top: 2600px; left: 20px; margin: 0; color: rgb(118, 118, 118); font: 16px sans-serif" data-expect="contrast:review">Smart contracts</p>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("goodreads.com checks text on a page whose Prototype 1.7 replaced Array.from and entries", async () => {
     document.body.innerHTML = `<section><div style="background: rgb(255, 255, 255); padding: 20px"><p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153); font: 12px sans-serif">By creating an account, you agree to the Terms of Service</p></div></section>`;
     engine = await withPrototype(async () => await audit("aa", [contrast]));

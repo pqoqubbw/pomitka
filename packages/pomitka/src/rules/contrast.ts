@@ -26,6 +26,7 @@ import {
   sweepsClear,
   underOthers,
   veiled,
+  viewportFlow,
 } from "../core/cover";
 import { derived, flatSheet, selectorsMention } from "../core/css-rules";
 import type { FlatSheet } from "../core/css-rules";
@@ -619,7 +620,7 @@ const readLayer = (
     blur: contents ? 0 : blurOf(painting.backdrop),
     clips:
       !contents &&
-      el !== DOC.documentElement(document) &&
+      !viewportFlow(el) &&
       (overflowX !== "visible" || overflowY !== "visible"),
     contents,
     flow: flowOf(style.display),
