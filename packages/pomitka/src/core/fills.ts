@@ -928,7 +928,7 @@ const leadRect = (
 
   const box = paddingBox(host);
   const [width, height] = sizeOfPseudo(style);
-  const turned = moved(
+  const spun = moved(
     new DOMRect(
       box.left - host.scrollLeft + px(block.paddingLeft) + px(style.marginLeft),
       box.top,
@@ -940,10 +940,10 @@ const leadRect = (
   );
 
   return new DOMRect(
-    turned.left,
-    box.top - turned.height,
-    turned.width,
-    box.height + turned.height * 2
+    spun.left,
+    box.top - spun.height,
+    spun.width,
+    box.height + spun.height * 2
   );
 };
 

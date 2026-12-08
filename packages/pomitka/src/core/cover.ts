@@ -688,9 +688,32 @@ const ghostOf = (painter: Painter, index: Index, seen: Seen): boolean =>
   fadedOf(painter.el, index, seen) ||
   (painter.style.visibility !== "visible" && still(painter.el, index));
 
+const escaped = (walk: Walk, s: CSSStyleDeclaration): Walk => {
+  if (s.position === "fixed") {
+    return walk.clips.length > 0 ? { ...walk, clips: [] } : walk;
+  }
+
+  return s.position === "absolute" && walk.clips.some((clip) => !clip.held)
+    ? { ...walk, clips: walk.clips.filter((clip) => clip.held) }
+    : walk;
+};
+
+const within = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  walk: Walk,
+  index: Index
+): Walk => {
+  const clips = CLIPPING.has(s.display)
+    ? clipsOf(el, s, walk, index)
+    : walk.clips;
+
+  return clips === walk.clips ? walk : { ...walk, clips };
+};
+
 const visit = (
   el: Element,
-  walk: Walk,
+  from: Walk,
   index: Index,
   ctx: RuleContext
 ): Walk | null => {
@@ -712,11 +735,7 @@ const visit = (
 
   index.orders.set(el, order);
 
-  if (s.position === "fixed" && walk.clips.length > 0) {
-    walk = { ...walk, clips: [] };
-  } else if (s.position === "absolute" && walk.clips.some((c) => !c.held)) {
-    walk = { ...walk, clips: walk.clips.filter((clip) => clip.held) };
-  }
+  const walk = escaped(from, s);
 
   const pinnedHere = walk.pinned === null && PINNED.has(s.position);
   const pinned = pinnedHere ? el : walk.pinned;
@@ -777,15 +796,9 @@ const visit = (
     });
   }
 
-  if (inner || pinnedHere) {
-    return { clips: [], island: el, pinned };
-  }
-
-  const clips = CLIPPING.has(s.display)
-    ? clipsOf(el, s, walk, index)
-    : walk.clips;
-
-  return clips === walk.clips ? walk : { ...walk, clips };
+  return inner || pinnedHere
+    ? { clips: [], island: el, pinned }
+    : within(el, s, walk, index);
 };
 
 const indexSteps = function* indexSteps(
@@ -1685,6 +1698,17 @@ const unstuckAcross = (el: Element): boolean => {
   return s.left === "auto" && s.right === "auto";
 };
 
+const stillBox = (
+  node: Element,
+  s: CSSStyleDeclaration,
+  pinned: Element
+): boolean =>
+  !PINNED.has(s.position) &&
+  s.overflowX !== "clip" &&
+  s.overflowY !== "clip" &&
+  node.scrollHeight <= node.clientHeight &&
+  (node.scrollWidth <= node.clientWidth || unstuckAcross(pinned));
+
 const travelOf = (pin: Pinned): Travel | null => {
   let block = flatParentOf(pin.el);
 
@@ -1708,13 +1732,7 @@ const travelOf = (pin: Pinned): Travel | null => {
         !FREE_FLOW.has(s.overflowX) ||
         !FREE_FLOW.has(s.overflowY))
     ) {
-      return !PINNED.has(s.position) &&
-        s.overflowX !== "clip" &&
-        s.overflowY !== "clip" &&
-        node.scrollHeight <= node.clientHeight &&
-        (node.scrollWidth <= node.clientWidth || unstuckAcross(pin.el))
-        ? { down: 0, up: 0 }
-        : null;
+      return stillBox(node, s, pin.el) ? { down: 0, up: 0 } : null;
     }
   }
 
@@ -2126,6 +2144,13 @@ const underSeal = (
   };
 };
 
+const ownSweep = (
+  reach: DOMRect,
+  scroller: Element,
+  ctx: RuleContext
+): DOMRect =>
+  scrolls(getComputedStyle(scroller)) ? sweep(reach, scroller, ctx) : reach;
+
 const overlapped = (
   el: Element,
   rect: DOMRect,
@@ -2189,9 +2214,7 @@ const overlapped = (
     const outer = level === 0 ? null : (chain[level - 1] ?? null);
 
     if (scroller !== null && scroller === root) {
-      reach = scrolls(getComputedStyle(scroller))
-        ? sweep(reach, scroller, ctx)
-        : reach;
+      reach = ownSweep(reach, scroller, ctx);
 
       const held = underSeal(index, el, { deepest, root: scroller }, rect, {
         ctx,

@@ -489,25 +489,26 @@ const imageWindow = (
 
 type Place = { box: DOMRect; index: number; style: CSSStyleDeclaration };
 
-const layerSamples = (
+const urlSamples = (
   layer: string,
-  gaps: boolean,
   place: Place | null,
   text: DOMRect
 ): Rgba[] | null => {
-  const box = place?.box ?? null;
+  const whole = toneSamples(layer);
+  const grid = whole === null ? null : gridOf(layer);
 
-  if (layer.startsWith("url(")) {
-    const whole = toneSamples(layer);
-    const grid = whole === null ? null : gridOf(layer);
+  return (
+    (grid === null || place === null ? null : imageWindow(grid, place, text)) ??
+    whole
+  );
+};
 
-    return (
-      (grid === null || place === null
-        ? null
-        : imageWindow(grid, place, text)) ?? whole
-    );
-  }
-
+const layerSamples = (
+  layer: string,
+  gaps: boolean,
+  box: DOMRect | null,
+  text: DOMRect
+): Rgba[] | null => {
   const linear = gaps ? undefined : LINEAR_CALL.exec(layer)?.groups?.inner;
   const head = linear === undefined ? null : headOf(linear);
   const direction =
@@ -572,12 +573,13 @@ const gradientHull = (
   const layers = [...indexed(argsOfList(style.backgroundImage))]
     .filter(([, layer]) => layer !== "none")
     .map(([index, layer]) =>
-      layerSamples(
-        layer,
-        gaps,
-        placed && box !== null ? { box, index, style } : null,
-        text
-      )
+      layer.startsWith("url(")
+        ? urlSamples(
+            layer,
+            placed && box !== null ? { box, index, style } : null,
+            text
+          )
+        : layerSamples(layer, gaps, placed ? box : null, text)
     );
 
   const [first = null, ...rest] = layers;

@@ -62,13 +62,13 @@ const GRIDS = new Map<string, Grid>();
 
 const CELL = 16;
 
-const STRIDE = 16;
+const STRIDE = 17;
 
-const SOLID = 1;
+const SOLID = 14;
 
-const SOFT = 2;
+const SOFT = 15;
 
-const SEE_THROUGH = 4;
+const SEE_THROUGH = 16;
 
 const SIZES = new Map<string, readonly [number, number]>();
 
@@ -301,6 +301,22 @@ const pause = async (): Promise<void> => {
   });
 };
 
+const bound = (
+  cells: Uint8Array,
+  low: number,
+  high: number,
+  value: number,
+  fresh: boolean
+): void => {
+  if (fresh || value < (cells[low] ?? 0)) {
+    cells[low] = value;
+  }
+
+  if (fresh || value > (cells[high] ?? 0)) {
+    cells[high] = value;
+  }
+};
+
 const note = (
   cells: Uint8Array,
   cell: number,
@@ -309,41 +325,33 @@ const note = (
 ): void => {
   const alpha = data[at + 3] ?? 0;
   const base = cell * STRIDE;
-  const flags = cells[base + 15] ?? 0;
 
   if (alpha === 0) {
-    cells[base + 15] = flags | SEE_THROUGH;
+    cells[base + SEE_THROUGH] = 1;
 
     return;
   }
 
-  const bit = alpha === BYTE ? SOLID : SOFT;
-  const from = base + (bit === SOLID ? 0 : 6);
-  const fresh = (flags & bit) === 0;
+  const solid = alpha === BYTE;
+  const flag = base + (solid ? SOLID : SOFT);
+  const from = base + (solid ? 0 : 6);
+  const fresh = cells[flag] === 0;
+
+  cells[flag] = 1;
 
   for (let channel = 0; channel < 3; channel += 1) {
-    const value = data[at + channel] ?? 0;
-
-    if (fresh || value < (cells[from + channel] ?? 0)) {
-      cells[from + channel] = value;
-    }
-
-    if (fresh || value > (cells[from + 3 + channel] ?? 0)) {
-      cells[from + 3 + channel] = value;
-    }
+    bound(
+      cells,
+      from + channel,
+      from + 3 + channel,
+      data[at + channel] ?? 0,
+      fresh
+    );
   }
 
-  if (bit === SOFT) {
-    if (fresh || alpha < (cells[base + 12] ?? 0)) {
-      cells[base + 12] = alpha;
-    }
-
-    if (fresh || alpha > (cells[base + 13] ?? 0)) {
-      cells[base + 13] = alpha;
-    }
+  if (!solid) {
+    bound(cells, base + 12, base + 13, alpha, fresh);
   }
-
-  cells[base + 15] = flags | bit;
 };
 
 const scan = async (
@@ -617,6 +625,20 @@ const gridOf = (layer: string): Grid | null => {
     : null;
 };
 
+const merge = (box: Box, cells: Uint8Array, from: number): void => {
+  for (let channel = 0; channel < 3; channel += 1) {
+    box.low[channel] = Math.min(
+      box.low[channel] ?? BYTE,
+      cells[from + channel] ?? 0
+    );
+
+    box.high[channel] = Math.max(
+      box.high[channel] ?? 0,
+      cells[from + 3 + channel] ?? 0
+    );
+  }
+};
+
 const windowTone = (grid: Grid, { x0, x1, y0, y1 }: Window): Rgba[] => {
   const solid = newBox();
   const soft = newBox();
@@ -633,38 +655,21 @@ const windowTone = (grid: Grid, { x0, x1, y0, y1 }: Window): Rgba[] => {
   for (let row = top; row <= bottom; row += 1) {
     for (let col = left; col <= right; col += 1) {
       const base = (row * grid.cols + col) * STRIDE;
-      const flags = cells[base + 15] ?? 0;
 
-      clear ||= (flags & SEE_THROUGH) !== 0;
+      clear ||= cells[base + SEE_THROUGH] === 1;
 
-      for (const [bit, box, from] of [
-        [SOLID, solid, base],
-        [SOFT, soft, base + 6],
-      ] as const) {
-        if ((flags & bit) !== 0) {
-          for (let channel = 0; channel < 3; channel += 1) {
-            box.low[channel] = Math.min(
-              box.low[channel] ?? BYTE,
-              cells[from + channel] ?? 0
-            );
-            box.high[channel] = Math.max(
-              box.high[channel] ?? 0,
-              cells[from + 3 + channel] ?? 0
-            );
-          }
-        }
-      }
-
-      if ((flags & SOLID) !== 0) {
+      if (cells[base + SOLID] === 1) {
+        merge(solid, cells, base);
         solid.alphas = [BYTE, BYTE];
       }
 
-      if ((flags & SOFT) !== 0) {
-        soft.alphas[0] = Math.min(
-          soft.alphas[0] ?? BYTE,
-          cells[base + 12] ?? 0
-        );
-        soft.alphas[1] = Math.max(soft.alphas[1] ?? 0, cells[base + 13] ?? 0);
+      if (cells[base + SOFT] === 1) {
+        merge(soft, cells, base + 6);
+
+        soft.alphas = [
+          Math.min(soft.alphas[0] ?? BYTE, cells[base + 12] ?? 0),
+          Math.max(soft.alphas[1] ?? 0, cells[base + 13] ?? 0),
+        ];
       }
     }
   }

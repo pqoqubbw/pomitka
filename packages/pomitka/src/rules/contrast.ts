@@ -3125,8 +3125,6 @@ const combosOf = (
   return combos;
 };
 
-const URL_LAYER = /^url\(/u;
-
 const stackable = (
   chain: readonly Element[],
   at: number,
@@ -3140,7 +3138,7 @@ const stackable = (
       (index < at ||
         image === null ||
         argsOfList(style.backgroundImage).every((layer) =>
-          URL_LAYER.test(layer)
+          layer.startsWith("url(")
         ))
     );
   });
