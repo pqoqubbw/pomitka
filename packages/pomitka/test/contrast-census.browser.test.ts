@@ -1825,6 +1825,40 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "coderhouse.com label below a clipped Framer card whose border pseudo the clip cuts, or escapes",
   },
+  {
+    html: `
+      <div style="position: relative; overflow: hidden; background: rgb(255, 255, 255)">
+        <svg viewBox="0 0 1113 440" aria-hidden="true" style="position: absolute; left: 50%; top: 0; width: 600px; fill: transparent; filter: blur(26px)"><path d="M0 439s-9-300 434-300S882 20 882 20V0h230v439H0Z"></path></svg>
+        <nav style="position: relative; z-index: 50; padding: 24px 0 24px 60%"><a href="#pricing" style="color: rgb(0, 0, 0); font: 500 16px sans-serif">Pricing</a></nav>
+      </div>
+      <div style="position: relative; overflow: hidden; background: rgb(255, 255, 255)">
+        <svg viewBox="0 0 1113 440" aria-hidden="true" style="position: absolute; left: 50%; top: 0; width: 600px; fill: rgb(20, 20, 20); filter: blur(26px)"><path d="M0 439s-9-300 434-300S882 20 882 20V0h230v439H0Z"></path></svg>
+        <nav style="position: relative; z-index: 50; padding: 24px 0 24px 60%"><a href="#pricing" data-expect="contrast:review" style="color: rgb(0, 0, 0); font: 500 16px sans-serif">Pricing</a></nav>
+      </div>`,
+    name: "terrakotta.ai nav link over a blurred decorative svg whose path fill is transparent, or dark",
+  },
+  {
+    html: `
+      <style>
+        .toc-page { display: flex; gap: 20px; background: rgb(255, 255, 255); }
+        .toc-page article { width: 300px; }
+        .toc-page .next { position: relative; overflow: hidden; margin-top: 600px; height: 120px; border: 1px solid rgb(143, 203, 255); }
+        .toc-page .next::before { content: ""; position: absolute; top: 0; right: -200px; width: 300px; height: 300px; background: ${PAGE} 0 0 / cover; }
+        .toc-page .next.open { overflow: visible; }
+        .toc-page aside { width: 200px; }
+        .toc-page aside div { position: sticky; top: 0; padding: 8px 0; }
+      </style>
+      <div class="toc-page">
+        <article><div class="next"></div></article>
+        <aside><div><a href="#keys" style="color: rgb(82, 88, 96); font: 13px sans-serif">Verified key servers</a></div></aside>
+      </div>
+      <div class="toc-page">
+        <article><div class="next open"></div></article>
+        <aside><div><a href="#keys" data-expect="contrast:review" style="color: rgb(82, 88, 96); font: 13px sans-serif">Verified key servers</a></div></aside>
+      </div>
+      <div style="height: 2000px"></div>`,
+    name: "docs.sui.io sticky toc link that sweeps beside a card whose own overflow clips its decorative pseudo, or not",
+  },
 ];
 
 describe("contrast on census rows", () => {

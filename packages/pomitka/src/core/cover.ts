@@ -57,6 +57,7 @@ type Pinned = {
 type Paint = {
   el: Element;
   clips: readonly Clip[];
+  reach: readonly Clip[];
   inline: boolean;
   pseudo: boolean;
   whole: boolean;
@@ -261,13 +262,19 @@ const paintsBox = (
   el: Element,
   s: CSSStyleDeclaration,
   ctx: RuleContext
-): boolean =>
-  (MEDIA.has(tagOf(el)) && !blankSvg(el)) ||
-  !CLEAR.has(s.backgroundColor) ||
-  s.backgroundImage !== "none" ||
-  !inertFilter(s.filter) ||
-  bordered(s) ||
-  placedPseudo(el, ctx);
+): boolean => {
+  const media = MEDIA.has(tagOf(el));
+  const blank = media && blankSvg(el);
+
+  return (
+    (media && !blank) ||
+    !CLEAR.has(s.backgroundColor) ||
+    s.backgroundImage !== "none" ||
+    (!inertFilter(s.filter) && !(blank && !s.filter.includes("url("))) ||
+    bordered(s) ||
+    placedPseudo(el, ctx)
+  );
+};
 
 const paints = (
   el: Element,
@@ -341,13 +348,36 @@ const pseudoReach = (el: Element): DOMRect[] =>
 const reachClips = (
   el: Element,
   s: CSSStyleDeclaration,
-  clips: readonly Clip[]
-): readonly Clip[] =>
-  clips.length > 0 &&
-  s.position !== "static" &&
-  PSEUDOS.every((pseudo) => getComputedStyle(el, pseudo).position !== "fixed")
-    ? clips
-    : [];
+  walk: Walk,
+  index: Index
+): readonly Clip[] => {
+  if (
+    s.position === "static" ||
+    PSEUDOS.some((pseudo) => getComputedStyle(el, pseudo).position === "fixed")
+  ) {
+    return [];
+  }
+
+  const x = s.overflowX !== "visible";
+  const y = s.overflowY !== "visible";
+
+  return (x || y) &&
+    CLIPPING.has(s.display) &&
+    (s.overflowClipMargin === undefined ||
+      s.overflowClipMargin === "" ||
+      s.overflowClipMargin.startsWith("0px"))
+    ? [
+        ...walk.clips,
+        {
+          box: placed(el.getBoundingClientRect(), walk.island, index),
+          el,
+          held: true,
+          x,
+          y,
+        },
+      ]
+    : walk.clips;
+};
 
 const piecesOf = (
   paint: Pick<Paint, "el" | "inline" | "pseudo">
@@ -614,7 +644,7 @@ const addPaint = (
   const pieces = [...base, ...reach];
   const boxes = boxesOf(pieces, whole, s, reach.length);
   const painters: Painter[] = [];
-  const loose = pseudo ? reachClips(el, s, walk.clips) : [];
+  const loose = pseudo ? reachClips(el, s, walk, index) : [];
 
   for (const [at, box] of indexed(boxes)) {
     const shadow = !whole || at >= pieces.length;
@@ -644,6 +674,7 @@ const addPaint = (
     island: walk.island,
     painters,
     pseudo,
+    reach: loose,
     style: s,
     whole,
   });
@@ -806,6 +837,7 @@ const visit = (
       island: walk.island,
       painters: [painter],
       pseudo: false,
+      reach: [],
       style: s,
       whole: true,
     });
@@ -936,9 +968,6 @@ const paintHolds = (
     return false;
   }
 
-  const loose =
-    pieces.length > own ? reachClips(paint.el, paint.style, paint.clips) : [];
-
   for (let at = 0; at < boxes.length; at += 1) {
     const box = boxes[at];
     const painter = painters[at];
@@ -950,7 +979,7 @@ const paintHolds = (
         painter.box,
         clipped(
           shift(boxOf(box), o.x, o.y),
-          at >= own && at < pieces.length ? loose : paint.clips
+          at >= own && at < pieces.length ? paint.reach : paint.clips
         )
       )
     ) {
