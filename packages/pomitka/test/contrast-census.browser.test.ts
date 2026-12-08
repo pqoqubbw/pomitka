@@ -522,6 +522,22 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="background: rgb(255, 255, 255)">
+        <div data-expect="contrast:review" style="position: fixed; inset: 0; background: rgb(0, 0, 205)">
+          <div style="position: fixed; inset: 0; background-image: ${TEXTURE}; background-size: cover"></div>
+          <div style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.55)"></div>
+        </div>
+        <div style="position: absolute; inset: 0">
+          <div style="position: absolute; right: 0; bottom: 0; left: 0; z-index: 99; text-align: right; font: 12px sans-serif">
+            <a href="#t" data-expect="contrast:review" style="color: rgb(255, 255, 255)">Terms of use</a>
+            <a href="#p" data-expect="contrast:review" style="color: rgb(255, 255, 255)">Privacy &amp; cookies</a>
+          </div>
+        </div>
+      </div>`,
+    name: "imperial.ac.uk sign-in footer links over a fixed full-screen campus photo above the body",
+  },
+  {
+    html: `
       <div style="background: rgb(242, 241, 238)">
         <header style="position: sticky; top: 0; z-index: 30; height: 64px">
           <div style="position: absolute; inset: 0; opacity: 0.5; background: rgb(242, 241, 238)"></div>
