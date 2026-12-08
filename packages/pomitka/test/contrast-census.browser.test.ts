@@ -1988,6 +1988,38 @@ describe("contrast on census rows", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("counts a positioned child that paints over its parent's own text as cover", async () => {
+    document.body.innerHTML = `<section style="font: 16px sans-serif">
+      <div data-expect="contrast:review" style="position: relative; background: rgb(255, 255, 255); color: rgb(51, 51, 51)">Start free<div style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.7)"></div></div>
+      <div data-expect="contrast:review" style="position: relative; background: rgb(255, 255, 255); color: rgb(51, 51, 51)"><div style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.7)"></div>Read the docs</div>
+      <div data-expect="contrast:review" style="position: relative; background: rgb(255, 255, 255); color: rgb(89, 89, 89)">Pricing<div style="position: absolute; inset: 0"><div style="height: 100%; background: rgba(255, 255, 255, 0.5)"></div></div></div>
+      <div data-expect="contrast:review" style="background: rgb(255, 255, 255); color: rgb(51, 51, 51)">Changelog<span style="position: relative; display: inline-block; width: 0"><span style="position: absolute; left: -90px; top: -4px; width: 90px; height: 24px; background: rgba(0, 0, 0, 0.7)"></span></span></div>
+      <p style="margin: 0; font: 14px/24px sans-serif; background: rgb(255, 255, 255)"><a data-expect="contrast:review" href="#plus" style="position: relative; padding: 0 6px; color: rgb(0, 89, 138)"><span style="position: absolute; inset: 0; border: 1px dashed rgba(116, 212, 255, 0.6); background: rgba(0, 188, 255, 0.1)"></span>Plus</a></p>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("keeps a parent's own text clear of positioned children that leave it readable or paint below it", async () => {
+    document.body.innerHTML = `<section style="font: 16px sans-serif; background: rgb(255, 255, 255)">
+      <div style="position: relative; background: rgb(255, 255, 255); color: rgb(89, 89, 89)">Light tint<div style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.05)"></div></div>
+      <a href="#pro" style="position: relative; padding: 0 6px; color: rgb(0, 89, 138)"><span style="position: absolute; inset: 0; background: rgba(0, 188, 255, 0.1)"></span>Pro</a>
+      <button style="position: relative; padding: 8px 16px; border: 0; background: rgb(255, 255, 255); color: rgb(51, 51, 51)">Inbox<span style="position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; border-radius: 50%; background: rgb(220, 38, 38)"></span></button>
+      <button style="position: relative; padding: 8px 40px 8px 16px; border: 0; background: rgb(255, 255, 255); color: rgb(51, 51, 51)">Next<svg style="position: absolute; right: 8px; top: 8px" width="16" height="16"><rect width="16" height="16" fill="rgb(0, 0, 0)"></rect></svg></button>
+      <button style="position: relative; padding: 8px 16px; border: 0; background: rgb(255, 255, 255); color: rgb(51, 51, 51)">Save<span style="position: absolute; inset: 0; border: 1px solid rgb(204, 204, 204); border-radius: 6px"></span></button>
+      <button style="position: relative; padding: 8px 16px; border: 0; background: rgb(255, 255, 255); color: rgb(51, 51, 51)">Cancel<span style="position: absolute; inset: 0; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1)"></span></button>
+      <button style="position: relative; padding: 8px 16px; border: 0; background: rgb(255, 255, 255); color: rgb(51, 51, 51)">Hover<span style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); opacity: 0"></span></button>
+      <p style="margin: 0; color: rgb(51, 51, 51)">Run <code style="position: relative; padding: 0 4px; background: rgb(238, 238, 238)">npm i</code> first</p>
+      <div style="position: relative; z-index: 0; background: rgb(255, 255, 255); color: rgb(51, 51, 51)">Glass glide<span style="position: absolute; inset: 0; z-index: -10; background: rgba(0, 0, 0, 0.3)"></span></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("goodreads.com checks text on a page whose Prototype 1.7 replaced Array.from and entries", async () => {
     document.body.innerHTML = `<section><div style="background: rgb(255, 255, 255); padding: 20px"><p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153); font: 12px sans-serif">By creating an account, you agree to the Terms of Service</p></div></section>`;
     engine = await withPrototype(async () => await audit("aa", [contrast]));

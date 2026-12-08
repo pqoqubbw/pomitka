@@ -24,6 +24,7 @@ import {
   PINNED,
   projectInto,
   sweepsClear,
+  textCovered,
   underOthers,
   veiled,
   viewportFlow,
@@ -2138,8 +2139,8 @@ const verdict = (
 
   const covered =
     harmless === null
-      ? mightBeCovered(sample.el, sample.textRect, ctx)
-      : underOthers(sample.el, sample.textRect, ctx, harmless, true);
+      ? textCovered(sample.el, sample.textRect, ctx)
+      : underOthers(sample.el, sample.textRect, ctx, harmless, true, true);
 
   return covered ? review(COVERED_REASON) : { ...base, tier: "certain" };
 };
@@ -3505,7 +3506,8 @@ const overUnder = (
         },
         ctx
       ),
-      false
+      false,
+      true
     )
   )
     ? unknownReview(COVERED_REASON, need, sample)
@@ -4118,6 +4120,109 @@ const solidFails = (
     ctx
   );
 
+const EDGES = ["Top", "Bottom", "Left", "Right"] as const;
+
+const stripOf = (box: DOMRect, side: (typeof EDGES)[number], width: number) => {
+  if (side === "Top" || side === "Bottom") {
+    const top = side === "Top" ? box.top : box.bottom - width;
+
+    return { bottom: top + width, left: box.left, right: box.right, top };
+  }
+
+  const left = side === "Left" ? box.left : box.right - width;
+
+  return { bottom: box.bottom, left, right: left + width, top: box.top };
+};
+
+const edgesOver = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect
+): Rgba[] | null => {
+  const box = node.getBoundingClientRect();
+  const colors: Rgba[] = [];
+
+  for (const side of EDGES) {
+    const width = leadingNumber(style[`border${side}Width`]);
+    const strip = stripOf(box, side, width);
+
+    if (
+      width > 0 &&
+      style[`border${side}Style`] !== "none" &&
+      strip.left < text.right &&
+      strip.right > text.left &&
+      strip.top < text.bottom &&
+      strip.bottom > text.top
+    ) {
+      const color = parseColor(style[`border${side}Color`]);
+
+      if (color === null || color.outOfGamut) {
+        return null;
+      }
+
+      colors.push(color.rgba);
+    }
+  }
+
+  return colors;
+};
+
+const veilHolds = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  { base, el, fg, need, text }: Judge
+): boolean => {
+  const bg = parseColor(style.backgroundColor);
+  const edges = edgesOver(node, style, text);
+
+  if (
+    bg === null ||
+    bg.outOfGamut ||
+    edges === null ||
+    style.backgroundImage !== "none" ||
+    (style.backdropFilter ?? "none") !== "none"
+  ) {
+    return false;
+  }
+
+  let alpha = 1;
+
+  for (
+    let at: Element | null = node;
+    at !== null && at !== el;
+    at = flatParentOf(at)
+  ) {
+    const own = at === node ? style : getComputedStyle(at);
+
+    if (!plainPaint(at, own) || own.filter !== "none") {
+      return false;
+    }
+
+    alpha *= Number(own.opacity);
+  }
+
+  const back = base();
+  const ink = fg.a < 1 ? onto(fg, back) : fg;
+  const fill = (color: Rgba): Rgba => onto(fadeBy(bg.rgba, alpha), color);
+
+  return [null, ...edges].every((edge) => {
+    const veil = (color: Rgba): Rgba =>
+      edge === null ? fill(color) : onto(fadeBy(edge, alpha), fill(color));
+
+    return clears(veil(ink), veil(back), need);
+  });
+};
+
+const aboveHolds = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge
+): boolean =>
+  !veils(node, style, judge.el) ||
+  (node !== judge.el &&
+    judge.el.contains(node) &&
+    veilHolds(node, style, judge));
+
 const fillHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -4137,7 +4242,7 @@ const fillHolds = (
         !inkOver(el, rectOf(node, ctx))) ||
       !paintsBetween(node, el, floor))
   ) {
-    return !veils(node, style, el);
+    return aboveHolds(node, style, judge);
   }
 
   const bg = parseColor(style.backgroundColor);
@@ -4247,7 +4352,7 @@ const othersAt = (
     ctx
   );
 
-  return underOthers(sample.from, text, ctx, harmless, false);
+  return underOthers(sample.from, text, ctx, harmless, false, true);
 };
 
 const passUnder = (

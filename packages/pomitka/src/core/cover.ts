@@ -21,7 +21,7 @@ import { gradientHull } from "./hull";
 import { maskIsInert } from "./mask";
 import { indexed } from "./native";
 import { leadingNumber } from "./number";
-import { CLEAR, MEDIA, paintsAbove } from "./order";
+import { CLEAR, MEDIA, paintsAbove, raisedIn } from "./order";
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
 
@@ -1304,7 +1304,24 @@ const veilsMoved = (ctx: RuleContext, settled: boolean): boolean => {
   );
 };
 
-const kinOf = (owners: readonly Element[]): Kin => {
+const overText = (
+  el: Element,
+  owner: Element,
+  glyphs: Map<Element, readonly Box[]>
+): boolean => {
+  let own = glyphs.get(owner);
+
+  if (own === undefined) {
+    own = textRects(owner).map(boxOf);
+    glyphs.set(owner, own);
+  }
+
+  const box = boxOf(el.getBoundingClientRect());
+
+  return own.some((glyph) => meets(glyph, box)) && raisedIn(el, owner);
+};
+
+const kinOf = (owners: readonly Element[], inner = false): Kin => {
   const above = new Map<Element, boolean>();
   const own = new Set(owners);
 
@@ -1329,6 +1346,8 @@ const kinOf = (owners: readonly Element[]): Kin => {
     }
   }
 
+  const glyphs = new Map<Element, readonly Box[]>();
+
   const related = (el: Element): boolean => {
     let loose = false;
 
@@ -1336,7 +1355,12 @@ const kinOf = (owners: readonly Element[]): Kin => {
       const under = above.get(node);
 
       if (under !== undefined) {
-        return node === el || (under && !loose);
+        return (
+          node === el ||
+          (under &&
+            !loose &&
+            !(inner && own.has(node) && overText(el, node, glyphs)))
+        );
       }
 
       loose ||= sunk(getComputedStyle(node));
@@ -2438,6 +2462,19 @@ const underSeal = (
   };
 };
 
+const kinFor = (
+  el: Element,
+  allowed: readonly Element[],
+  self: Kin,
+  inner: boolean
+): Kin => {
+  if (inner) {
+    return kinOf([el], true);
+  }
+
+  return allowed.length === 0 ? self : kinOf([el, ...allowed]);
+};
+
 const ownSweep = (
   reach: DOMRect,
   scroller: Element,
@@ -2452,10 +2489,11 @@ const overlapped = (
   allowed: readonly Element[],
   onTop: boolean,
   harmless: Harmless | null = null,
-  rooted = true
+  rooted = true,
+  inner = false
 ): boolean => {
   const self = kinOf([el]);
-  const kin = allowed.length === 0 ? self : kinOf([el, ...allowed]);
+  const kin = kinFor(el, allowed, self, inner);
   const index = indexOf(ctx);
   const root = pinnedRootOf(self, index);
   const chain = chainOf(el, self, index);
@@ -2585,8 +2623,12 @@ const underOthers = (
   rect: DOMRect,
   ctx: RuleContext,
   harmless: Harmless,
-  rooted: boolean
-): boolean => overlapped(el, rect, ctx, [], false, harmless, rooted);
+  rooted: boolean,
+  inner = false
+): boolean => overlapped(el, rect, ctx, [], false, harmless, rooted, inner);
+
+const textCovered = (el: Element, rect: DOMRect, ctx: RuleContext): boolean =>
+  overlapped(el, rect, ctx, [], false, null, true, true);
 
 const mightBeHidden = (
   el: Element,
@@ -2610,6 +2652,7 @@ export {
   pinnedRoots,
   sweepsClear,
   prepareCover,
+  textCovered,
   projectInto,
   underOthers,
   veiled,

@@ -211,4 +211,7 @@ const paintsBelow = (painter: Element, floor: Element): boolean => {
   );
 };
 
-export { CLEAR, MEDIA, paintsAbove, paintsBelow, paintsBetween };
+const raisedIn = (painter: Element, owner: Element): boolean =>
+  rankOf(painter, owner, false).layer >= PLACED;
+
+export { CLEAR, MEDIA, paintsAbove, paintsBelow, paintsBetween, raisedIn };
