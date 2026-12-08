@@ -2040,6 +2040,8 @@ const verdict = (
 
 type Sample = {
   first: Text | null;
+  from: Element;
+  sealed: boolean;
   style: CSSStyleDeclaration;
   size: number;
   fg: ParsedColor;
@@ -2086,7 +2088,33 @@ const labelGlyph = (el: Element, text: string): boolean => {
   );
 };
 
-const sampleOf = (el: Element): Sample | null => {
+const DEFAULT_SLOT = 'slot:not([name]), slot[name=""]';
+
+const flatOf = (
+  el: Element,
+  first: Text | null,
+  ctx: RuleContext
+): { from: Element; sealed: boolean } | null => {
+  if (first === null || first.parentNode !== el) {
+    return { from: el, sealed: false };
+  }
+
+  const root = el.shadowRoot ?? ctx.shadowRootOf(el);
+
+  if (root === null) {
+    return { from: el, sealed: isTrackedHost(el) };
+  }
+
+  const slot =
+    first.assignedSlot ??
+    (root.mode === "open" || root.slotAssignment === "manual"
+      ? null
+      : root.querySelector(DEFAULT_SLOT));
+
+  return slot === null ? null : { from: slot, sealed: false };
+};
+
+const sampleOf = (el: Element, ctx: RuleContext): Sample | null => {
   if (SKIP_TEXT.has(tagOf(el))) {
     return null;
   }
@@ -2109,7 +2137,13 @@ const sampleOf = (el: Element): Sample | null => {
     return null;
   }
 
-  const style = styleOf(el);
+  const flat = flatOf(el, first, ctx);
+
+  if (flat === null) {
+    return null;
+  }
+
+  const style = styleOf(flat.from);
   const size = leadingNumber(style.fontSize) * zoomOf(el);
   const fg = parseColor(style.webkitTextFillColor || style.color);
 
@@ -2117,7 +2151,15 @@ const sampleOf = (el: Element): Sample | null => {
     return null;
   }
 
-  return { fg: fg ?? UNREAD_INK, first, size, style, unread: fg === null };
+  return {
+    fg: fg ?? UNREAD_INK,
+    first,
+    from: flat.from,
+    sealed: flat.sealed,
+    size,
+    style,
+    unread: fg === null,
+  };
 };
 
 const weightOf = (style: CSSStyleDeclaration): number =>
@@ -2162,7 +2204,6 @@ const outcomeOf = (
 };
 
 const reasonOf = (
-  el: Element,
   sample: Sample,
   walked: Walked,
   canvas: Canvas,
@@ -2174,7 +2215,7 @@ const reasonOf = (
   }
 
   return (
-    textReason(el, sample.style, sample.fg.rgba.a, ctx) ??
+    textReason(sample.from, sample.style, sample.fg.rgba.a, ctx) ??
     walked.reasons[0] ??
     (!walked.opaque && canvas.unknown ? SCHEME_REASON : null)
   );
@@ -2486,7 +2527,6 @@ const glowClears = (
 };
 
 const oneShadow = (
-  el: Element,
   sample: Sample,
   ctx: RuleContext
 ): { shadows: Shadow[]; first: Shadow } | null => {
@@ -2496,7 +2536,7 @@ const oneShadow = (
     sample.fg.rgba.a < 1 ||
     style.backgroundClip === "text" ||
     leadingNumber(style.webkitTextStrokeWidth || "0") > 0 ||
-    (usesLinePseudos(ctx) && linePseudoColors(el, style))
+    (usesLinePseudos(ctx) && linePseudoColors(sample.from, style))
   ) {
     return null;
   }
@@ -2518,7 +2558,7 @@ const shadowClears = (
   need: number,
   ctx: RuleContext
 ): boolean => {
-  const one = oneShadow(el, sample, ctx);
+  const one = oneShadow(sample, ctx);
 
   if (one === null) {
     return false;
@@ -2968,7 +3008,7 @@ const clearedBy = (
 
   if (reason === IMAGE_REASON) {
     return (
-      textReason(el, sample.style, sample.fg.rgba.a, ctx) === null &&
+      textReason(sample.from, sample.style, sample.fg.rgba.a, ctx) === null &&
       walked.reasons.every((item) => item === IMAGE_REASON) &&
       walked.fills.every((list) => list.length === 0) &&
       gradientClears(el, sample, chain, need, ctx)
@@ -3020,7 +3060,7 @@ const shadowFails = (
   el: Element,
   { canvas, ctx, need, sample, walked }: Judged
 ): number | null => {
-  const one = oneShadow(el, sample, ctx);
+  const one = oneShadow(sample, ctx);
 
   if (one === null || !shadowKnown(walked, canvas, sample)) {
     return null;
@@ -3273,7 +3313,7 @@ const hullBound = (
   ctx: RuleContext
 ): "passes" | "sealed" | Fills | null => {
   const textRect = shown(el, TEXT_BOX);
-  const reason = textReason(el, sample.style, sample.fg.rgba.a, ctx);
+  const reason = textReason(sample.from, sample.style, sample.fg.rgba.a, ctx);
   const shaded = reason === SHADOW_REASON;
   const hulls = textRect === null ? null : imageHulls(chain, textRect, ctx);
   const combos = hulls === null ? null : combosOf(hulls);
@@ -3288,9 +3328,7 @@ const hullBound = (
     return null;
   }
 
-  const shadow = shaded
-    ? (oneShadow(el, sample, ctx)?.first.color ?? null)
-    : null;
+  const shadow = shaded ? (oneShadow(sample, ctx)?.first.color ?? null) : null;
 
   if (hulls === null || (shaded && shadow === null)) {
     return null;
@@ -3396,7 +3434,7 @@ const earlyOutcome = (
 
   const bounded =
     (reason === IMAGE_REASON || reason === BACKDROP_REASON) &&
-    textReason(el, sample.style, sample.fg.rgba.a, ctx) === null
+    textReason(sample.from, sample.style, sample.fg.rgba.a, ctx) === null
       ? passesOverAny(el, sample, walked, need, ctx)
       : null;
 
@@ -3546,7 +3584,7 @@ const passesEverywhere = (
     fg.rgba.a < 1 ||
     fg.outOfGamut ||
     canvas.unknown ||
-    textReason(el, sample.style, fg.rgba.a, ctx) !== null
+    textReason(sample.from, sample.style, fg.rgba.a, ctx) !== null
   ) {
     return false;
   }
@@ -4153,7 +4191,7 @@ const boundPass = (
 };
 
 const unveiled = (el: Element, ctx: RuleContext): Sample | null => {
-  const sample = sampleOf(el);
+  const sample = sampleOf(el, ctx);
 
   return sample === null || veiled(el, ctx) ? null : sample;
 };
@@ -4176,9 +4214,9 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   text.rect = sample.first === null ? el.getBoundingClientRect() : null;
   chain.length = 0;
 
-  const sealed = chainInto(chain, el, ctx);
+  const sealed = chainInto(chain, sample.from, ctx) || sample.sealed;
 
-  readLayer(el, ctx, sample.style);
+  readLayer(sample.from, ctx, sample.style);
 
   if (inkless(sample)) {
     return null;
@@ -4210,7 +4248,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const canvas = canvasColor(ctx);
-  const reason = reasonOf(el, sample, walked, canvas, ctx, sealed);
+  const reason = reasonOf(sample, walked, canvas, ctx, sealed);
 
   const bound = hulled(reason, walked)
     ? hullBound(el, chain, sample, walked, canvas, need, ctx)
