@@ -1144,6 +1144,42 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <main style="overflow: hidden auto; background: rgb(0, 0, 0); font: 16px sans-serif">
+        <div style="width: calc(100% + 16px); height: 1px"></div>
+        <div style="display: flex">
+          <div style="width: 300px"><div style="height: 1200px"></div><div style="height: 200px; margin-right: -200px; background: rgb(240, 240, 240)"></div></div>
+          <div style="width: 300px"><div style="position: sticky; top: 0; color: rgb(255, 255, 255)"><h1>shut up warren tee</h1><p>lol lmao</p></div></div>
+        </div>
+        <div style="height: 3000px"></div>
+      </main>`,
+    name: "swag.htmx.org sticky column in a scroll box that cannot scroll",
+  },
+  {
+    html: `
+      <main style="background: rgb(0, 0, 0); font: 16px sans-serif">
+        <div style="width: calc(100% + 16px); height: 1px"></div>
+        <div style="display: flex">
+          <div style="width: 300px"><div style="height: 1200px"></div><div style="height: 200px; margin-right: -200px; background: rgb(240, 240, 240)"></div></div>
+          <div style="width: 300px"><div style="position: sticky; top: 0; color: rgb(255, 255, 255)"><h1 data-expect="contrast:review">shut up warren tee</h1><p data-expect="contrast:review">lol lmao</p></div></div>
+        </div>
+        <div style="height: 3000px"></div>
+      </main>`,
+    name: "swag.htmx.org sticky column that slides over a light block on the page",
+  },
+  {
+    html: `
+      <main style="height: 600px; overflow: hidden auto; background: rgb(0, 0, 0); font: 16px sans-serif">
+        <div style="width: calc(100% + 16px); height: 1px"></div>
+        <div style="display: flex">
+          <div style="width: 300px"><div style="height: 1200px"></div><div style="height: 200px; margin-right: -200px; background: rgb(240, 240, 240)"></div></div>
+          <div style="width: 300px"><div style="position: sticky; top: 0; color: rgb(255, 255, 255)"><h1 data-expect="contrast:review">shut up warren tee</h1><p data-expect="contrast:review">lol lmao</p></div></div>
+        </div>
+        <div style="height: 3000px"></div>
+      </main>`,
+    name: "swag.htmx.org sticky column in a scroll box that scrolls",
+  },
+  {
+    html: `
       <style>
         .doc { display: flex; background: rgb(255, 255, 255); font: 14px/20px sans-serif; }
         .doc main { width: 400px; padding-top: 600px; }

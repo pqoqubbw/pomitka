@@ -1629,6 +1629,12 @@ const flowFloor = (el: Element, block: Element): number | null => {
   return null;
 };
 
+const unstuckAcross = (el: Element): boolean => {
+  const s = getComputedStyle(el);
+
+  return s.left === "auto" && s.right === "auto";
+};
+
 const travelOf = (pin: Pinned): Travel | null => {
   let block = flatParentOf(pin.el);
 
@@ -1652,7 +1658,13 @@ const travelOf = (pin: Pinned): Travel | null => {
         !FREE_FLOW.has(s.overflowX) ||
         !FREE_FLOW.has(s.overflowY))
     ) {
-      return null;
+      return !PINNED.has(s.position) &&
+        s.overflowX !== "clip" &&
+        s.overflowY !== "clip" &&
+        node.scrollHeight <= node.clientHeight &&
+        (node.scrollWidth <= node.clientWidth || unstuckAcross(pin.el))
+        ? { down: 0, up: 0 }
+        : null;
     }
   }
 
