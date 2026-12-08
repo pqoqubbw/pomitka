@@ -3621,14 +3621,16 @@ const fillHolds = (
   node: Element,
   style: CSSStyleDeclaration,
   judge: Judge,
-  ctx: RuleContext
+  { ctx, away }: { ctx: RuleContext; away: boolean }
 ): boolean => {
-  const { el, fails, floor, text, whole } = judge;
+  const { el, fails, floor, whole } = judge;
+  const text = away ? rectOf(node, ctx) : judge.text;
 
   if (
     !fails &&
     ((floor !== null && !floor.contains(node)) ||
       (whole &&
+        !away &&
         MEDIA_TAGS.has(tagOf(node)) &&
         !inkOver(el, rectOf(node, ctx))) ||
       !paintsBetween(node, el, floor))
@@ -3637,16 +3639,16 @@ const fillHolds = (
   }
 
   const bg = parseColor(style.backgroundColor);
-  const peak = peakOf(node, style, judge, ctx);
+  const peak = peakOf(node, style, { el, text }, ctx);
   const tops = peak === null ? null : topsOf(node, style, text, ctx);
 
   if (bg === null || bg.outOfGamut || tops === null) {
     return fails
-      ? bg?.rgba.a === 0 && !touches(node, style, text, ctx)
+      ? bg?.rgba.a === 0 && !away && !touches(node, style, text, ctx)
       : (judge.under !== undefined &&
           judge.under !== null &&
           paintsBelow(node, judge.under)) ||
-          !touches(node, style, text, ctx) ||
+          (!away && !touches(node, style, text, ctx)) ||
           faint(node, judge);
   }
 
@@ -3667,11 +3669,11 @@ const fillHolds = (
 
 const othersHold =
   (judge: Judge, ctx: RuleContext): Harmless =>
-  (node, style, shadow) =>
+  (node, style, shadow, away) =>
     failsBeside(node, judge) ??
     (shadow
       ? shadowHolds(node, style, judge)
-      : fillHolds(node, style, judge, ctx));
+      : fillHolds(node, style, judge, { away, ctx }));
 
 const floorOf = (
   chain: readonly Element[],

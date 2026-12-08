@@ -593,6 +593,38 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="background: rgb(15, 25, 31)">
+        <div style="position: sticky; top: 0; z-index: 10">
+          <div style="position: relative; z-index: 2; display: flex; justify-content: flex-end; align-items: center; height: 118px; padding-right: 100px">
+            <a href="#c" data-expect="contrast:review" style="color: rgb(169, 213, 196); font: 16px/14px sans-serif">EUR</a>
+          </div>
+        </div>
+        <main style="position: relative; overflow: hidden auto">
+          <div style="display: flex; justify-content: flex-end; padding: 300px 60px 900px">
+            <div style="position: relative; width: 330px; height: 440px; background: rgba(169, 213, 196, 0.1)"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 100%"></div>
+          </div>
+        </main>
+      </div>`,
+    name: "store.neovim.io sticky currency link over product photos inside a main that scrolls on its own",
+  },
+  {
+    html: `
+      <div style="background: rgb(15, 25, 31)">
+        <div style="position: sticky; top: 0; z-index: 10">
+          <div style="position: relative; z-index: 2; display: flex; justify-content: flex-end; align-items: center; height: 118px; padding-right: 100px">
+            <a href="#c" style="color: rgb(169, 213, 196); font: 16px/14px sans-serif">EUR</a>
+          </div>
+        </div>
+        <main style="position: relative; overflow: hidden auto">
+          <div style="display: flex; justify-content: flex-start; padding: 300px 60px 900px">
+            <div style="position: relative; width: 100px; height: 440px; background: rgba(169, 213, 196, 0.1)"><img alt="" src="${PHOTO}" style="display: block; width: 100%; height: 100%"></div>
+          </div>
+        </main>
+      </div>`,
+    name: "store.neovim.io sticky currency link over a main whose product photos never pass under it",
+  },
+  {
+    html: `
       <div style="background: rgb(242, 241, 238)">
         <header style="position: sticky; top: 0; z-index: 30; height: 64px">
           <div style="position: absolute; inset: 0; opacity: 0.5; background: rgb(242, 241, 238)"></div>

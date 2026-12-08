@@ -1229,12 +1229,14 @@ const inOrder = (el: Element, memo: Map<Element, boolean>): boolean => {
 type Harmless = (
   el: Element,
   style: CSSStyleDeclaration,
-  shadow: boolean
+  shadow: boolean,
+  away: boolean
 ) => boolean;
 
 type Query = {
   harmless: Harmless | null;
   place?: Box;
+  near?: Box;
   kin: Kin;
   skip: Element | null;
   after: number;
@@ -1277,6 +1279,39 @@ const glyphsMeet = (painter: Painter, region: Box, query: Query): boolean => {
   return glyphs.some((glyph) => targets.some((box) => meets(glyph, box)));
 };
 
+const into = (
+  painter: Painter,
+  region: Box,
+  ctx: RuleContext,
+  room: boolean
+): Box | null => {
+  const { el, island } = painter;
+  const outer = sliced(ctx, "cover:origins", island, () =>
+    islandOrigin(island)
+  );
+  const inner = sliced(ctx, "cover:origins", el, () => islandOrigin(el));
+  const {
+    box,
+    x: [x0, x1],
+    y: [y0, y1],
+  } = room
+    ? sliced(ctx, "cover:rooms", el, () => roomOf(el))
+    : { box: el.getBoundingClientRect(), x: [0, 0], y: [0, 0] };
+  const left = Math.max(box.left, region.left - outer.x);
+  const right = Math.min(box.right, region.right - outer.x);
+  const top = Math.max(box.top, region.top - outer.y);
+  const bottom = Math.min(box.bottom, region.bottom - outer.y);
+
+  return left < right && top < bottom
+    ? {
+        bottom: bottom + inner.y - y0,
+        left: left + inner.x - x1,
+        right: right + inner.x - x0,
+        top: top + inner.y - y1,
+      }
+    : null;
+};
+
 const hitsIsland = (
   index: Index,
   island: Island,
@@ -1301,10 +1336,46 @@ const hitsIsland = (
         !below(painter, query) &&
         !query.kin.related(painter.el) &&
         glyphsMeet(painter, region, query) &&
-        !(query.visual && ghostOf(painter, index, query.seen)) &&
-        !(query.harmless?.(painter.el, painter.style, painter.shadow) ?? false)
+        !(query.visual && ghostOf(painter, index, query.seen))
       ) {
-        return true;
+        const away =
+          query.near !== undefined && !meets(painter.box, query.near);
+
+        if (
+          !(
+            query.harmless?.(painter.el, painter.style, painter.shadow, away) ??
+            false
+          )
+        ) {
+          return true;
+        }
+
+        const inner =
+          !painter.shadow && index.bands.has(painter.el)
+            ? into(painter, region, query.ctx, true)
+            : null;
+
+        if (
+          inner !== null &&
+          hitsIsland(index, painter.el, inner, {
+            after: query.after,
+            ctx: query.ctx,
+            glyphs: query.glyphs,
+            harmless: query.harmless,
+            kin: query.kin,
+            near: into(painter, query.near ?? region, query.ctx, false) ?? {
+              bottom: 0,
+              left: 0,
+              right: 0,
+              top: 0,
+            },
+            seen: query.seen,
+            skip: query.skip,
+            visual: query.visual,
+          })
+        ) {
+          return true;
+        }
       }
     }
   }
@@ -1619,14 +1690,14 @@ const bare = (
 ): boolean =>
   harmless !== null &&
   !(rooted && index.bands.has(pin.el)) &&
-  harmless(pin.el, getComputedStyle(pin.el), false) &&
+  harmless(pin.el, getComputedStyle(pin.el), false, false) &&
   (!deep ||
     [...(index.bands.get(pin.el)?.values() ?? [])]
       .flat()
       .every(
         (painter) =>
           ghostOf(painter, index, seen) ||
-          harmless(painter.el, painter.style, painter.shadow)
+          harmless(painter.el, painter.style, painter.shadow, false)
       ));
 
 const opaqueOver = (painter: Element, text: DOMRect): boolean => {
@@ -1921,12 +1992,12 @@ const underSeal = (
 ): Harmless => {
   let seal: boolean | undefined;
 
-  return (node, style, shadow) => {
+  return (node, style, shadow, away) => {
     seal ??= levelOf(el)?.el === root && sealed(index, el, deepest, rect, ctx);
 
     return (
       (seal && !paintsAbove(node, el)) ||
-      harmless?.(node, style, shadow) === true
+      harmless?.(node, style, shadow, away) === true
     );
   };
 };
@@ -2008,6 +2079,7 @@ const overlapped = (
               glyphs,
               harmless: held,
               kin,
+              near: inIsland(rect, outer, ctx),
               seen,
               skip: scroller,
               visual: true,
@@ -2017,8 +2089,9 @@ const overlapped = (
               ctx,
               glyphs,
               place: inIsland(rect, outer, ctx),
-              harmless: (node, style, shadow) =>
-                hairline(node) || held(node, style, shadow),
+              near: inIsland(rect, outer, ctx),
+              harmless: (node, style, shadow, away) =>
+                hairline(node) || held(node, style, shadow, away),
               kin,
               seen,
               skip: scroller,
@@ -2036,6 +2109,7 @@ const overlapped = (
         ctx,
         glyphs,
         place: inIsland(rect, outer, ctx),
+        near: inIsland(rect, outer, ctx),
         harmless,
         kin,
         seen,
