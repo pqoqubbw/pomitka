@@ -1746,6 +1746,22 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "docs.unsloth.ai link cards whose relative ring pseudo sits below the link, or paints an image above it",
   },
+  {
+    html: `
+      <div style="position: relative; background: rgb(255, 255, 255)">
+        <div style="position: absolute; top: 0; left: 0; z-index: 1; width: 100%; height: 400px; background: rgb(255, 255, 255)"></div>
+        <div style="position: relative; z-index: 2; padding: 60px 120px">
+          <p data-expect="contrast:certain" style="margin: 0; color: rgb(255, 128, 0); font: 14px / 18px sans-serif">Y COMBINATOR</p>
+        </div>
+      </div>
+      <div style="position: relative; background: rgb(255, 255, 255)">
+        <div style="position: absolute; top: 0; left: 0; z-index: 1; width: 100%; height: 400px; background: rgb(0, 0, 0)"></div>
+        <div style="position: relative; z-index: 2; padding: 60px 120px">
+          <p data-expect="contrast:review" style="margin: 0; color: rgb(255, 128, 0); font: 14px / 18px sans-serif">Y COMBINATOR</p>
+        </div>
+      </div>`,
+    name: "fuseai.com orange label over a full-page layer that is white like the page, or black",
+  },
 ];
 
 describe("contrast on census rows", () => {

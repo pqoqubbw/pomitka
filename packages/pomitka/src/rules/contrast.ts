@@ -3840,6 +3840,56 @@ const unreadHolds = (
   return apart || faint(node, judge);
 };
 
+const failsOver = (
+  { fg, floor, need }: Judge,
+  backs: readonly Rgba[],
+  ctx: RuleContext
+): boolean => {
+  const above: Rgba[] = [];
+
+  for (const node of CHAIN) {
+    if (node === floor) {
+      break;
+    }
+
+    const layer = readLayer(node, ctx);
+
+    if (!flatLayer(layer) || (layer.look?.fills?.length ?? 0) > 0) {
+      return false;
+    }
+
+    above.push(layer.bg);
+  }
+
+  return backs.every(
+    (back) =>
+      !clears(fg, back, need) &&
+      above.every((_, at) => {
+        let seen = back;
+
+        for (let step = at; step >= 0; step -= 1) {
+          seen = onto(above[step] ?? TRANSPARENT, seen);
+        }
+
+        return !clears(fg, seen, need);
+      })
+  );
+};
+
+const solidFails = (
+  node: Element,
+  judge: Judge,
+  { alpha, bg, tops }: { alpha: number; bg: Rgba; tops: readonly Rgba[] },
+  ctx: RuleContext
+): boolean =>
+  bg.a * alpha >= 1 &&
+  !paintsAbove(node, judge.el) &&
+  failsOver(
+    judge,
+    tops.map((top) => onto(fadeBy(top, alpha), bg)),
+    ctx
+  );
+
 const fillHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -3885,9 +3935,9 @@ const fillHolds = (
     return holds === true;
   }
 
-  return (
-    [bg.rgba, ...tops].every((color) => color.a * alpha < 1) && holds === false
-  );
+  return [bg.rgba, ...tops].every((color) => color.a * alpha < 1)
+    ? holds === false
+    : solidFails(node, judge, { alpha, bg: bg.rgba, tops }, ctx);
 };
 
 const othersHold =
