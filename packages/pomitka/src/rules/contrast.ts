@@ -3242,6 +3242,32 @@ const shadowFails = (
 
 const DISABLED_CLASS = /(?:^|[-_])(?:disabled|inactive)$/iu;
 
+const INACTIVE_CLASS = /inactive$/iu;
+
+const STATED =
+  '[aria-expanded="false"], [aria-selected="false"], [aria-pressed="false"]';
+
+const NOT_DISABLED = ':not(:disabled, [aria-disabled="true" i])';
+
+const statedOff = (node: Element): boolean => {
+  let at: Element | null = node;
+
+  for (let depth = 0; at && depth < DISABLED_DEPTH; depth += 1) {
+    if (
+      at instanceof HTMLElement &&
+      at.tabIndex >= 0 &&
+      matchesOf(at, STATED) &&
+      matchesOf(at, NOT_DISABLED)
+    ) {
+      return true;
+    }
+
+    at = parentOf(at);
+  }
+
+  return false;
+};
+
 const DISABLED_MARK =
   '[disabled], [data-disabled]:not([data-disabled="false" i])';
 
@@ -3255,7 +3281,10 @@ const looksDisabled = (el: Element): boolean => {
 
   for (let depth = 0; node && depth < DISABLED_DEPTH; depth += 1) {
     for (const token of node.classList) {
-      if (DISABLED_CLASS.test(token)) {
+      if (
+        DISABLED_CLASS.test(token) &&
+        !(INACTIVE_CLASS.test(token) && statedOff(node))
+      ) {
         return true;
       }
     }

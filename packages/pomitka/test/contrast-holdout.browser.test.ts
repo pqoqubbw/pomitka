@@ -72,6 +72,22 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "census.gov text over a pseudo-element whose background image is an empty url",
   },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); font: 20px sans-serif">
+        <div class="hr-acc_item" role="button" tabindex="0" aria-expanded="false">
+          <p class="hr-acc_h-inactive" data-expect="contrast:certain" style="margin: 0; color: rgb(138, 136, 133); cursor: pointer">Meetings protection</p>
+          <div class="hr-acc_panel" style="height: 0; overflow: hidden"><p class="hr-acc_blurb-text">Detect synthetic voices and faces in real time.</p></div>
+        </div>
+        <div class="hr-acc_item" role="button" tabindex="0" aria-expanded="false" aria-disabled="true">
+          <p class="hr-acc_h-inactive" style="margin: 0; color: rgb(138, 136, 133)">KYC + account onboarding</p>
+        </div>
+        <ul style="margin: 0; padding: 0; list-style: none">
+          <li class="page-inactive" data-expect="contrast:review" style="color: rgb(138, 136, 133)">Next</li>
+        </ul>
+      </div>`,
+    name: "resemble.ai collapsed accordion header with an inactive class inside an operable button",
+  },
 ];
 
 describe("contrast on corpus 11 holdout rows", () => {
