@@ -58,7 +58,15 @@ import {
   pseudoLook,
   shadowTones,
 } from "../core/fills";
-import type { Fill, Free, Look, Maybe, Painted, Tint } from "../core/fills";
+import type {
+  Fill,
+  Free,
+  Look,
+  Maybe,
+  Painted,
+  Tint,
+  View,
+} from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
 import { argsOfList } from "../core/layers";
@@ -1556,6 +1564,49 @@ const travels = (
     return layer.scrolls || PINNED.has(layer.style.position);
   });
 
+const viewOf = (
+  chain: readonly Element[],
+  text: DOMRect,
+  ctx: RuleContext
+): View | null => {
+  const root = DOC.documentElement(document);
+  const body = DOC.body(document);
+
+  if (DOC.compatMode(document) !== "CSS1Compat") {
+    return null;
+  }
+
+  const loose = readLayer(root, ctx).style.overflowY === "visible";
+  let across = 0;
+  let along = 0;
+
+  for (const item of chain) {
+    if (
+      item !== root &&
+      readLayer(item, ctx).scrolls &&
+      !(item === body && loose)
+    ) {
+      across += Math.max(0, item.scrollWidth - item.clientWidth);
+      along += Math.max(0, item.scrollHeight - item.clientHeight);
+    }
+  }
+
+  const right = Math.max(0, root.scrollWidth - root.clientWidth);
+  const down = Math.max(
+    0,
+    Math.max(root.scrollHeight, body.scrollHeight) - root.clientHeight
+  );
+  const x = Math.max(0, ctx.win.scrollX);
+  const y = Math.max(0, ctx.win.scrollY);
+
+  return {
+    height: root.clientHeight,
+    width: root.clientWidth,
+    x: [text.left - across - Math.max(0, right - x), text.right + across + x],
+    y: [text.top - along - Math.max(0, down - y), text.bottom + along + y],
+  };
+};
+
 const paintReasons = (
   node: Element,
   layer: Layer,
@@ -1581,7 +1632,14 @@ const paintReasons = (
     layer.image === null ||
     (layer.image === IMAGE_REASON &&
       !travels(chain, node, ctx) &&
-      imageMisses(layer.style, box, seen))
+      imageMisses(
+        layer.style,
+        box,
+        seen,
+        layer.style.backgroundAttachment.includes("fixed")
+          ? viewOf(chain, seen, ctx)
+          : null
+      ))
       ? []
       : [layer.image];
 
@@ -1762,6 +1820,26 @@ const record = (
   }
 };
 
+const pinnedAway = (
+  layer: Layer,
+  chain: readonly Element[],
+  current: () => DOMRect | null,
+  ctx: RuleContext
+): boolean => {
+  const seen = layer.image === IMAGE_REASON ? current() : null;
+  const view =
+    seen !== null &&
+    layer.style.backgroundAttachment
+      .split(",")
+      .every((value) => value.trim() === "fixed")
+      ? viewOf(chain, seen, ctx)
+      : null;
+
+  return (
+    seen !== null && view !== null && imageMisses(layer.style, seen, seen, view)
+  );
+};
+
 const noteRoot = (
   back: Back[],
   at: number,
@@ -1850,7 +1928,12 @@ const walkWith = (
         back.push({ at, reason });
       }
     } else if (opaque || node === html || node === propagated) {
-      noteRoot(back, at, layer, opaque);
+      noteRoot(
+        back,
+        at,
+        layer,
+        opaque || pinnedAway(layer, chain, current, ctx)
+      );
     } else {
       wide ||= layer.wide;
 

@@ -338,6 +338,17 @@ const pseudoReach = (el: Element): DOMRect[] =>
     return [pseudoBox(block, p)];
   });
 
+const reachClips = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  clips: readonly Clip[]
+): readonly Clip[] =>
+  clips.length > 0 &&
+  s.position !== "static" &&
+  PSEUDOS.every((pseudo) => getComputedStyle(el, pseudo).position !== "fixed")
+    ? clips
+    : [];
+
 const piecesOf = (
   paint: Pick<Paint, "el" | "inline" | "pseudo">
 ): DOMRect[] => {
@@ -603,13 +614,14 @@ const addPaint = (
   const pieces = [...base, ...reach];
   const boxes = boxesOf(pieces, whole, s, reach.length);
   const painters: Painter[] = [];
+  const loose = pseudo ? reachClips(el, s, walk.clips) : [];
 
   for (const [at, box] of indexed(boxes)) {
     const shadow = !whole || at >= pieces.length;
     const painter = {
       box: clipped(
         placed(box, walk.island, index),
-        at >= base.length && at < pieces.length ? [] : walk.clips
+        at >= base.length && at < pieces.length ? loose : walk.clips
       ),
       el,
       island: walk.island,
@@ -924,6 +936,9 @@ const paintHolds = (
     return false;
   }
 
+  const loose =
+    pieces.length > own ? reachClips(paint.el, paint.style, paint.clips) : [];
+
   for (let at = 0; at < boxes.length; at += 1) {
     const box = boxes[at];
     const painter = painters[at];
@@ -935,7 +950,7 @@ const paintHolds = (
         painter.box,
         clipped(
           shift(boxOf(box), o.x, o.y),
-          at >= own && at < pieces.length ? [] : paint.clips
+          at >= own && at < pieces.length ? loose : paint.clips
         )
       )
     ) {
@@ -1807,7 +1822,23 @@ const stillBox = (
   node.scrollHeight <= node.clientHeight &&
   (node.scrollWidth <= node.clientWidth || unstuckAcross(pinned));
 
-const travelOf = (pin: Pinned): Travel | null => {
+const portOf = (
+  node: Element,
+  s: CSSStyleDeclaration,
+  pinned: Element,
+  outer: Element | null
+): { scroll: number; top: number } | null =>
+  node === outer &&
+  scrolls(s) &&
+  !getComputedStyle(pinned).top.endsWith("%") &&
+  (node.scrollWidth <= node.clientWidth || unstuckAcross(pinned))
+    ? {
+        scroll: node.scrollHeight - node.clientHeight - node.scrollTop,
+        top: node.getBoundingClientRect().top + node.clientTop,
+      }
+    : null;
+
+const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   let block = flatParentOf(pin.el);
 
   while (block && getComputedStyle(block).display === "contents") {
@@ -1819,6 +1850,7 @@ const travelOf = (pin: Pinned): Travel | null => {
   }
 
   const root = DOC.documentElement(document);
+  let port = { scroll: root.scrollHeight - innerHeight - scrollY, top: 0 };
 
   for (let node: Element | null = block; node; node = flatParentOf(node)) {
     const s = getComputedStyle(node);
@@ -1830,7 +1862,19 @@ const travelOf = (pin: Pinned): Travel | null => {
         !FREE_FLOW.has(s.overflowX) ||
         !FREE_FLOW.has(s.overflowY))
     ) {
-      return stillBox(node, s, pin.el) ? { down: 0, up: 0 } : null;
+      if (stillBox(node, s, pin.el)) {
+        return { down: 0, up: 0 };
+      }
+
+      const inner = portOf(node, s, pin.el, outer);
+
+      if (inner === null) {
+        return null;
+      }
+
+      port = inner;
+
+      break;
     }
   }
 
@@ -1838,7 +1882,7 @@ const travelOf = (pin: Pinned): Travel | null => {
   const own = pin.el.getBoundingClientRect();
   const style = getComputedStyle(pin.el);
   const { top } = style;
-  const scroll = root.scrollHeight - innerHeight - scrollY;
+  const { scroll } = port;
   const room = range.bottom - own.bottom;
   const floor =
     style.bottom === "auto" && leadingNumber(style.marginTop) >= 0
@@ -1850,7 +1894,7 @@ const travelOf = (pin: Pinned): Travel | null => {
       0,
       top === "auto"
         ? room
-        : Math.min(room, scroll + leadingNumber(top) - own.top)
+        : Math.min(room, scroll + leadingNumber(top) - own.top + port.top)
     ),
     up: Math.min(0, Math.max(range.top, floor ?? range.top) - own.top),
   };
@@ -2202,7 +2246,7 @@ const clearPath = (
   query: Query
 ): boolean => {
   const pin = index.pinned.find((item) => item.el === root);
-  const range = pin === undefined || pin.fixed ? null : travelOf(pin);
+  const range = pin === undefined || pin.fixed ? null : travelOf(pin, outer);
 
   if (range === null) {
     return false;
@@ -2286,7 +2330,7 @@ const sweptBy = (
   const index = indexOf(ctx);
   const pin = index.pinned.find((item) => item.el === root);
   const box = inIsland(rect, outer, ctx);
-  const range = pin === undefined || pin.fixed ? null : travelOf(pin);
+  const range = pin === undefined || pin.fixed ? null : travelOf(pin, outer);
 
   if (range !== null) {
     return {

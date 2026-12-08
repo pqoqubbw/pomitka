@@ -1783,6 +1783,48 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "getjusto.com slate text on a half slate-100 card written in oklch",
   },
+  {
+    html: `
+      <div style="height: 300px; overflow: auto; background: rgb(255, 255, 255)">
+        <header style="position: relative; z-index: 100; height: 60px; background: rgb(70, 60, 180)"><nav style="display: flex; padding-top: 10px; overflow: auto"><a href="#guides" style="padding: 8px 12px; margin-left: 40px; background: rgba(255, 255, 255, 0.1); color: rgb(255, 255, 255); font: 14px sans-serif">Guides</a></nav></header>
+        <main style="display: flex">
+          <nav style="position: sticky; top: 0; z-index: 1; width: 280px; height: 300px; overflow: auto"><div style="padding: 24px 16px; height: 400px"><h2 style="margin: 0; color: rgb(102, 107, 121); font: 600 14px sans-serif">Quick start</h2></div></nav>
+          <div style="height: 900px"></div>
+        </main>
+      </div>`,
+    name: "docs.leonardo.ai sidebar sticky inside a scroller under the header row it never reaches",
+  },
+  {
+    html: `
+      <div style="height: 300px; overflow: auto; background: rgb(255, 255, 255)">
+        <header style="position: relative; z-index: 100; height: 60px; background: rgb(70, 60, 180)"><nav style="display: flex; padding-top: 10px; overflow: auto"><a href="#guides" style="padding: 8px 12px; margin-left: 40px; background: rgba(255, 255, 255, 0.1); color: rgb(255, 255, 255); font: 14px sans-serif">Guides</a></nav></header>
+        <main style="position: relative; display: flex">
+          <nav style="position: sticky; top: 0; z-index: 1; width: 280px; height: 300px; overflow: auto"><div style="padding: 24px 16px; height: 400px"><h2 data-expect="contrast:review" style="margin: 0; color: rgb(102, 107, 121); font: 600 14px sans-serif">Quick start</h2></div></nav>
+          <div style="height: 900px"></div>
+          <div style="position: absolute; top: 500px; left: 0; z-index: 0; width: 300px; height: 80px; background: rgb(120, 120, 120)"></div>
+        </main>
+      </div>`,
+    name: "docs.leonardo.ai sidebar sticky inside a scroller that slides over a gray banner lower down",
+  },
+  {
+    html: `
+      <style>
+        .deck { height: 120px; overflow: hidden; mask-image: linear-gradient(rgba(0, 0, 0, 0) 0%, rgb(0, 0, 0) 20%, rgb(0, 0, 0) 80%, rgba(0, 0, 0, 0) 100%); }
+        .deck ul { margin: 0; padding: 0; list-style: none; transform: translateY(-3px); }
+        .deck .card { width: 300px; height: 400px; margin-left: 60px; border-radius: 20px; background: ${PAGE} 0 0 / cover; }
+        .deck .card::after { content: ""; position: absolute; inset: 0; border: 1px solid rgb(23, 23, 23); border-radius: 20px; }
+        .deck .card.loose { position: static; }
+      </style>
+      <div style="position: relative; background: rgb(249, 243, 233)">
+        <div class="deck"><ul><li><div class="card" style="position: relative"></div></li></ul></div>
+        <div style="position: relative; z-index: 1; padding: 40px 80px"><p style="margin: 0; color: rgb(23, 23, 23); font: 14px sans-serif">EDUCACIÓN</p></div>
+      </div>
+      <div style="position: relative; background: rgb(249, 243, 233)">
+        <div class="deck"><ul style="transform: none"><li><div class="card loose"></div></li></ul></div>
+        <div style="position: relative; z-index: 1; padding: 40px 80px"><p data-expect="contrast:review" style="margin: 0; color: rgb(23, 23, 23); font: 14px sans-serif">EDUCACIÓN</p></div>
+      </div>`,
+    name: "coderhouse.com label below a clipped Framer card whose border pseudo the clip cuts, or escapes",
+  },
 ];
 
 describe("contrast on census rows", () => {
@@ -1816,6 +1858,16 @@ describe("contrast on census rows", () => {
       fill: "forwards",
     }).finished;
 
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("lynx.invisible-island.net links above a fixed body image that no scroll brings under them", async () => {
+    document.body.innerHTML = `<section><style>html { background: none; } body { background: ${PAGE} no-repeat fixed center 200px; }</style>
+      <p style="margin: 0; padding: 8px 20px; height: 40px"><a href="#home" style="color: rgb(0, 0, 238); font: 16px sans-serif">https://lynx.invisible-island.net/</a></p>
+      <p style="margin: 160px 0 0; text-align: center"><a href="#guide" data-expect="contrast:review" style="color: rgb(0, 0, 238); font: 16px sans-serif">User Guide</a></p>
+    </section>`;
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
