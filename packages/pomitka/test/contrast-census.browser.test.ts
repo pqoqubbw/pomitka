@@ -1177,6 +1177,57 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .docs a { position: relative; display: block; height: 24px; padding: 4px 12px; overflow: hidden; background: rgb(249, 249, 249); color: rgb(51, 51, 51); font: 14px/24px sans-serif; }
+        .docs a::before { content: ""; float: left; width: 16px; height: 16px; margin: 4px 10px 0 0; background: rgb(0, 0, 0); }
+        .docs a.tight::before { margin-right: -60px; }
+        .docs span { display: block; overflow: hidden; }
+      </style>
+      <nav class="docs">
+        <a href="#css"><span>CSS</span></a>
+        <a href="#html">HTML</a>
+        <a href="#js" class="tight"><span data-expect="contrast:review">JavaScript</span></a>
+      </nav>`,
+    name: "devdocs.io sidebar sprite floated beside the link text",
+  },
+  {
+    html: `
+      <style>
+        .bar a { display: flex; align-items: center; padding: 0 12px; height: 64px; background: rgb(255, 252, 249); color: rgb(44, 36, 40); font: 500 14px sans-serif; }
+        .bar a::after { content: ""; display: block; width: 11px; height: 11px; margin: -1px 0 0 4px; background: rgb(117, 105, 113); }
+        .bar a.over::after { margin-left: -40px; }
+      </style>
+      <nav class="bar">
+        <a href="#v"><span>mise-versions</span></a>
+        <a href="#o" class="over"><span data-expect="contrast:review">mise-versions</span></a>
+      </nav>`,
+    name: "mise.jdx.dev external link icon after the text in a flex row",
+  },
+  {
+    html: `
+      <style>
+        html { overflow: auto; }
+        .page { position: relative; }
+        .page::after { content: ""; position: fixed; top: 80px; right: 24px; width: 85px; height: 225px; z-index: 10; background: rgb(200, 0, 0); }
+        .page.wide::after { left: 0; right: 0; width: auto; }
+        .page h1 { margin: 0; width: 300px; color: rgb(17, 17, 17); font: 30px sans-serif; }
+      </style>
+      <div class="page"><h1>Introduction to Compute</h1><div style="height: 2000px"></div></div>`,
+    name: "fal.ai docs column with a fixed decoration to the side of the text",
+  },
+  {
+    html: `
+      <style>
+        html { overflow: auto; }
+        .page { position: relative; }
+        .page::after { content: ""; position: fixed; top: 0; left: 0; width: 400px; height: 225px; z-index: 10; background: rgba(200, 0, 0, 0.5); }
+        .page h1 { margin: 0; width: 300px; color: rgb(17, 17, 17); font: 30px sans-serif; }
+      </style>
+      <div class="page"><h1 data-expect="contrast:review">Introduction to Compute</h1><div style="height: 2000px"></div></div>`,
+    name: "fal.ai docs column with a fixed decoration over the text",
+  },
+  {
+    html: `
+      <style>
         .page { position: relative; width: 400px; height: 120px; margin-bottom: 10px; background: rgb(255, 255, 255) ${PAGE} no-repeat 0 0; font: 14px sans-serif; }
         .page span { position: absolute; top: 50px; color: rgb(0, 0, 0); white-space: nowrap; }
         .page .light { color: rgb(255, 255, 255); }

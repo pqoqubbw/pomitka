@@ -584,6 +584,8 @@ const TOWARD_TEXT = {
   "::before": ["marginRight", "marginBottom"],
 } as const;
 
+const ROW_SIDES = ["marginLeft", "marginRight"] as const;
+
 const inFlow = (
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number],
@@ -595,7 +597,9 @@ const inFlow = (
   style.rotate === "none" &&
   style.scale === "none" &&
   style.translate === "none" &&
-  TOWARD_TEXT[pseudo].every((margin) => leadingNumber(style[margin]) >= 0) &&
+  (row ? ROW_SIDES : TOWARD_TEXT[pseudo]).every(
+    (margin) => leadingNumber(style[margin]) >= 0
+  ) &&
   (style.position !== "relative" ||
     [style.top, style.right, style.bottom, style.left].every(
       (offset) => offset === "auto" || leadingNumber(offset) === 0
@@ -848,13 +852,63 @@ const gridRect = (
   );
 };
 
+const FLOAT_HOSTS: ReadonlySet<string> = new Set([
+  "block",
+  "flow-root",
+  "inline-block",
+]);
+
+const CLIPS_FLOW: ReadonlySet<string> = new Set(["hidden", "auto", "scroll"]);
+
+const floatRect = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): DOMRect | null => {
+  const block = getComputedStyle(host);
+
+  if (
+    pseudo !== "::before" ||
+    (style.float !== "left" && style.float !== "right") ||
+    !style.width.endsWith("px") ||
+    !style.height.endsWith("px") ||
+    !FLOAT_HOSTS.has(block.display) ||
+    block.writingMode !== "horizontal-tb" ||
+    scrollsNow(host, block) ||
+    !(
+      block.display !== "block" ||
+      CLIPS_FLOW.has(block.overflowX) ||
+      CLIPS_FLOW.has(block.overflowY) ||
+      block.float !== "none" ||
+      block.position === "absolute" ||
+      block.position === "fixed"
+    )
+  ) {
+    return null;
+  }
+
+  const box = paddingBox(host);
+  const [width, height] = sizeOfPseudo(style);
+  const x = box.left - host.scrollLeft;
+  const left = x + px(block.paddingLeft) + px(style.marginLeft);
+  const right = x + box.width - px(block.paddingRight) - px(style.marginRight);
+
+  return new DOMRect(
+    style.float === "left" ? left : right - width,
+    box.top - host.scrollTop + px(block.paddingTop) + px(style.marginTop),
+    width,
+    height
+  );
+};
+
 const placeOf = (
   host: Element,
   style: CSSStyleDeclaration,
-  shift: Shift
+  shift: Shift,
+  pseudo: (typeof PSEUDOS)[number]
 ): DOMRect | null => {
   if (style.position === "static") {
-    const area = gridRect(host, style);
+    const area = gridRect(host, style) ?? floatRect(host, style, pseudo);
 
     return area && moved(area, shift, style.transformOrigin);
   }
@@ -943,7 +997,7 @@ const fillsOf = (
     return [];
   }
 
-  const rect = shift === null ? null : placeOf(host, style, shift);
+  const rect = shift === null ? null : placeOf(host, style, shift, pseudo);
 
   if (shift === null || rect === null) {
     return null;

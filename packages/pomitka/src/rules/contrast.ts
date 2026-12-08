@@ -1311,13 +1311,16 @@ const pseudoFills = (
   ctx: RuleContext,
   floor: number
 ): Painted | null | undefined => {
+  const root = DOC.documentElement(document);
   const steps = chain.map((node) => {
     const layer = readLayer(node, ctx);
     const x =
+      node !== root &&
       layer.scrolls &&
       SCROLLING.has(layer.style.overflowX) &&
       node.scrollWidth > node.clientWidth;
     const y =
+      node !== root &&
       layer.scrolls &&
       SCROLLING.has(layer.style.overflowY) &&
       node.scrollHeight > node.clientHeight;
