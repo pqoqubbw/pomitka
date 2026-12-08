@@ -1565,15 +1565,37 @@ const travels = (
     return layer.scrolls || PINNED.has(layer.style.position);
   });
 
+const FIXED_BLOCK = [
+  "transform",
+  "translate",
+  "scale",
+  "rotate",
+  "perspective",
+  "filter",
+] as const;
+
+const holdsFixed = (s: CSSStyleDeclaration): boolean =>
+  FIXED_BLOCK.some((name) => s[name] !== "none") ||
+  (s.backdropFilter !== "" && s.backdropFilter !== "none") ||
+  s.willChange !== "auto" ||
+  s.contain !== "none" ||
+  s.containerType !== "normal";
+
 const viewOf = (
   chain: readonly Element[],
+  owner: Element,
   text: DOMRect,
   ctx: RuleContext
 ): View | null => {
   const root = DOC.documentElement(document);
   const body = DOC.body(document);
 
-  if (DOC.compatMode(document) !== "CSS1Compat") {
+  if (
+    DOC.compatMode(document) !== "CSS1Compat" ||
+    chain
+      .slice(Math.max(0, chain.indexOf(owner)))
+      .some((item) => holdsFixed(readLayer(item, ctx).style))
+  ) {
     return null;
   }
 
@@ -1638,7 +1660,7 @@ const paintReasons = (
         box,
         seen,
         layer.style.backgroundAttachment.includes("fixed")
-          ? viewOf(chain, seen, ctx)
+          ? viewOf(chain, node, seen, ctx)
           : null
       ))
       ? []
@@ -1822,10 +1844,9 @@ const record = (
 };
 
 const pinnedAway = (
+  node: Element,
   layer: Layer,
-  chain: readonly Element[],
-  current: () => DOMRect | null,
-  ctx: RuleContext
+  { chain, ctx, current }: Roots
 ): boolean => {
   const seen = layer.image === IMAGE_REASON ? current() : null;
   const view =
@@ -1833,7 +1854,7 @@ const pinnedAway = (
     layer.style.backgroundAttachment
       .split(",")
       .every((value) => value.trim() === "fixed")
-      ? viewOf(chain, seen, ctx)
+      ? viewOf(chain, node, seen, ctx)
       : null;
 
   return (
@@ -1841,27 +1862,19 @@ const pinnedAway = (
   );
 };
 
+type Roots = {
+  chain: readonly Element[];
+  ctx: RuleContext;
+  current: () => DOMRect | null;
+};
+
 const noteRoot = (
   back: Back[],
-  at: number,
+  { at, node, opaque }: { at: number; node: Element; opaque: boolean },
   layer: Layer,
-  {
-    chain,
-    ctx,
-    current,
-    opaque,
-  }: {
-    chain: readonly Element[];
-    ctx: RuleContext;
-    current: () => DOMRect | null;
-    opaque: boolean;
-  }
+  roots: Roots
 ): void => {
-  if (
-    !opaque &&
-    layer.image !== null &&
-    !pinnedAway(layer, chain, current, ctx)
-  ) {
+  if (!opaque && layer.image !== null && !pinnedAway(node, layer, roots)) {
     back.push({ at, reason: layer.image });
   }
 };
@@ -1943,7 +1956,7 @@ const walkWith = (
         back.push({ at, reason });
       }
     } else if (opaque || node === html || node === propagated) {
-      noteRoot(back, at, layer, { chain, ctx, current, opaque });
+      noteRoot(back, { at, node, opaque }, layer, { chain, ctx, current });
     } else {
       wide ||= layer.wide;
 
