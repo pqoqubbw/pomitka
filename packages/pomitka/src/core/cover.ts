@@ -1312,6 +1312,45 @@ const into = (
     : null;
 };
 
+const NOWHERE: Box = { bottom: 0, left: 0, right: 0, top: 0 };
+
+const hitsPainter = (
+  index: Index,
+  painter: Painter,
+  region: Box,
+  query: Query
+): boolean => {
+  const away = query.near !== undefined && !meets(painter.box, query.near);
+
+  if (
+    !(
+      query.harmless?.(painter.el, painter.style, painter.shadow, away) ?? false
+    )
+  ) {
+    return true;
+  }
+
+  const inner =
+    !painter.shadow && index.bands.has(painter.el)
+      ? into(painter, region, query.ctx, true)
+      : null;
+
+  return (
+    inner !== null &&
+    hitsIsland(index, painter.el, inner, {
+      after: query.after,
+      ctx: query.ctx,
+      glyphs: query.glyphs,
+      harmless: query.harmless,
+      kin: query.kin,
+      near: into(painter, query.near ?? region, query.ctx, false) ?? NOWHERE,
+      seen: query.seen,
+      skip: query.skip,
+      visual: query.visual,
+    })
+  );
+};
+
 const hitsIsland = (
   index: Index,
   island: Island,
@@ -1336,46 +1375,10 @@ const hitsIsland = (
         !below(painter, query) &&
         !query.kin.related(painter.el) &&
         glyphsMeet(painter, region, query) &&
-        !(query.visual && ghostOf(painter, index, query.seen))
+        !(query.visual && ghostOf(painter, index, query.seen)) &&
+        hitsPainter(index, painter, region, query)
       ) {
-        const away =
-          query.near !== undefined && !meets(painter.box, query.near);
-
-        if (
-          !(
-            query.harmless?.(painter.el, painter.style, painter.shadow, away) ??
-            false
-          )
-        ) {
-          return true;
-        }
-
-        const inner =
-          !painter.shadow && index.bands.has(painter.el)
-            ? into(painter, region, query.ctx, true)
-            : null;
-
-        if (
-          inner !== null &&
-          hitsIsland(index, painter.el, inner, {
-            after: query.after,
-            ctx: query.ctx,
-            glyphs: query.glyphs,
-            harmless: query.harmless,
-            kin: query.kin,
-            near: into(painter, query.near ?? region, query.ctx, false) ?? {
-              bottom: 0,
-              left: 0,
-              right: 0,
-              top: 0,
-            },
-            seen: query.seen,
-            skip: query.skip,
-            visual: query.visual,
-          })
-        ) {
-          return true;
-        }
+        return true;
       }
     }
   }
