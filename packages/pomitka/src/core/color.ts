@@ -19,6 +19,12 @@ const D50_TO_D65: Matrix = [
   [0.012314001688319899, -0.020507696433477912, 1.3303659366080753],
 ];
 
+const LINEAR_SRGB_TO_XYZ_D50: Matrix = [
+  [0.436065742824811, 0.3851514988474296, 0.1430787457295332],
+  [0.2224933515253806, 0.7168871985818657, 0.06061944989275375],
+  [0.0139239759958536, 0.09708125751647895, 0.7141797408690411],
+];
+
 const XYZ_TO_LINEAR_SRGB: Matrix = [
   [3.2409699419045226, -1.537383177570094, -0.4986107602930034],
   [-0.9692436362808796, 1.8759675015077202, 0.04155505740717559],
@@ -355,6 +361,30 @@ const fromLab = ([l, a, b]: Vec3, alpha: number): ParsedColor => {
 
   return fromXyzD65(multiply(D50_TO_D65, d50), alpha);
 };
+
+const labSide = (value: number): number =>
+  value > LAB_EPSILON
+    ? Math.cbrt(value)
+    : (LAB_KAPPA * value + LAB_OFFSET) / LAB_SCALE;
+
+const toCssLab = (color: Rgba): Vec3 => {
+  const [x, y, z] = multiply(
+    LINEAR_SRGB_TO_XYZ_D50,
+    map3([color.r, color.g, color.b], toLinear)
+  );
+  const fx = labSide(x / D50_WHITE[0]);
+  const fy = labSide(y);
+  const fz = labSide(z / D50_WHITE[2]);
+
+  return [
+    LAB_SCALE * fy - LAB_OFFSET,
+    LAB_A_SCALE * (fx - fy),
+    LAB_B_SCALE * (fy - fz),
+  ];
+};
+
+const toOklabOf = (color: Rgba): Vec3 =>
+  toOklab(map3([color.r, color.g, color.b], toLinear));
 
 const polar = (chroma: number, hue: number): [number, number] => [
   chroma * Math.cos((hue * Math.PI) / DEGREES),
@@ -937,7 +967,9 @@ export {
   rgbaOf,
   toCss,
   toHex,
+  toCssLab,
   toLinear,
+  toOklabOf,
   toOklch,
   toP3,
   unpremultiply,

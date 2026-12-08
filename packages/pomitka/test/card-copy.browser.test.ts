@@ -635,30 +635,57 @@ const CASES: readonly Case[] = [
     line: "Darkened just enough, hue kept",
     rule: contrast,
     sheet: [
-      "− [#798898] #798898 3.63:1",
+      "− [#798898] oklch(62.0% 0.030 250) 3.63:1",
       "+ [#697887] oklch(56.5% 0.030 250) 4.54:1",
     ],
     title: "Text contrast 3.63:1, needs 4.5:1",
   },
   {
     html: '<p id="a" style="color:lab(58 -2 -8);background:#fff;font-size:14px">Pro plan</p>',
-    line: "Darkened just enough, as oklch",
+    line: "Darkened just enough, hue kept",
     rule: contrast,
     sheet: [
-      "− [#828d99] #828d99 3.38:1",
-      "+ [#6c7783] oklch(56.5% 0.022 250) 4.54:1",
+      "− [#828d99] lab(58 -2 -8) 3.38:1",
+      "+ [#6c7783] lab(49.4 -2 -8) 4.56:1",
     ],
     title: "Text contrast 3.38:1, needs 4.5:1",
+  },
+  {
+    html: '<p id="a" style="color:lch(58 8 250);background:#fff;font-size:14px">Pro plan</p>',
+    line: "Darkened just enough, hue kept",
+    rule: contrast,
+    sheet: [
+      "− [#818d98] lch(58 8 250) 3.38:1",
+      "+ [#6b7782] lch(49.4 8 250) 4.56:1",
+    ],
+    title: "Text contrast 3.38:1, needs 4.5:1",
+  },
+  {
+    html: '<p id="a" style="color:oklab(0.64 -0.005 -0.02);background:#fff;font-size:14px">Pro plan</p>',
+    line: "Darkened just enough, hue kept",
+    rule: contrast,
+    sheet: [
+      "− [#848d99] oklab(64.0% -0.005 -0.02) 3.35:1",
+      "+ [#6e7782] oklab(56.5% -0.005 -0.02) 4.55:1",
+    ],
+    title: "Text contrast 3.35:1, needs 4.5:1",
   },
   {
     html: '<p id="a" style="color:color(display-p3 0.55 0.55 0.6);background:#fff;font-size:14px">Caption</p>',
     line: "Darkened just enough, P3 kept",
     rule: contrast,
     sheet: [
-      "− [#8c8c9a] #8c8c9a 3.30:1",
+      "− [#8c8c9a] display-p3 .550 .550 .600 3.30:1",
       "+ [#757582] display-p3 .458 .458 .507 4.54:1",
     ],
     title: "Text contrast 3.30:1, needs 4.5:1",
+  },
+  {
+    html: '<p id="a" style="color:#62666d;background:#08090a;font-size:12px">Features</p>',
+    line: "Lightened just enough to pass",
+    rule: contrast,
+    sheet: ["− [#62666d] #62666d 3.45:1", "+ [#757980] #757980 4.55:1"],
+    title: "Text contrast 3.45:1, needs 4.5:1",
   },
   {
     html: '<p id="a" style="color:#000;background:#444;font-size:14px">Badge</p>',

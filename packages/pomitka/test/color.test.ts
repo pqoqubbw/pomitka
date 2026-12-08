@@ -130,7 +130,9 @@ describe("suggested color", () => {
       ["rgb(167 171 177)", "hex"],
       ["oklch(0.72 0.01 258)", "oklch"],
       ["color(display-p3 0.66 0.67 0.69)", "p3"],
-      ["lab(70 0 -4)", "oklch"],
+      ["lab(70 0 -4)", "lab"],
+      ["lch(70 4 270)", "lch"],
+      ["oklab(0.72 -0.002 -0.01)", "oklab"],
     ] as const;
 
     expect(
@@ -150,7 +152,7 @@ describe("suggested color", () => {
           space,
           spaceOf(authored),
           /^#[\da-f]{6}$/u.test(css) ||
-            css.startsWith(space === "p3" ? "color(display-p3 " : "oklch("),
+            css.startsWith(space === "p3" ? "color(display-p3 " : `${space}(`),
           ratioOf(comparable, "rgb(255 255 255)") >= 4.5,
         ];
       })
