@@ -175,4 +175,31 @@ const clipRects = (value: string, box: DOMRect): DOMRect[] | null => {
   return rects;
 };
 
-export { clipRects };
+const INSET = /^inset\((?<inner>[^)]*)\)$/u;
+
+const SHUT = /^(?:circle\(0(?:px|%)?[\s)]|ellipse\((?:\S+\s)?0(?:px|%)?[\s)])/u;
+
+const SHARE = /^(?<amount>-?[\d.]+)%$|^0(?:px)?$/u;
+
+const clipsAway = (value: string): boolean => {
+  if (SHUT.test(value)) {
+    return true;
+  }
+
+  const inner = INSET.exec(value)?.groups?.inner?.split(" round ")[0];
+  const shares = (inner?.trim().split(/\s+/u) ?? []).map((token) => {
+    const match = SHARE.exec(token);
+
+    return match ? Number(match.groups?.amount ?? 0) : Number.NaN;
+  });
+
+  if (shares.length === 0 || shares.length > 4 || shares.some(Number.isNaN)) {
+    return false;
+  }
+
+  const [top = 0, right = top, bottom = top, left = right] = shares;
+
+  return top + bottom >= 100 || left + right >= 100;
+};
+
+export { clipRects, clipsAway };

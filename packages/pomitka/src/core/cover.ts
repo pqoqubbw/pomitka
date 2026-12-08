@@ -1,4 +1,5 @@
 import type { Mark, RuleContext } from "../types";
+import { clipsAway } from "./clip";
 import { parseColor } from "./color";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
@@ -211,7 +212,7 @@ const paints = (
 ): boolean => ownText(el) || paintsBox(el, s, ctx);
 
 const isGhost = (s: CSSStyleDeclaration): boolean =>
-  s.opacity === "0" || s.visibility !== "visible";
+  s.opacity === "0" || s.visibility !== "visible" || clipsAway(s.clipPath);
 
 const RANGES = new WeakMap<Document, Range>();
 
@@ -540,8 +541,10 @@ const fadedOf = (el: Element | null, index: Index, seen: Seen): boolean => {
   let faded = seen.get(el);
 
   if (faded === undefined) {
+    const s = getComputedStyle(el);
+
     faded =
-      (getComputedStyle(el).opacity === "0" && still(el, index)) ||
+      ((s.opacity === "0" || clipsAway(s.clipPath)) && still(el, index)) ||
       fadedOf(el.parentElement, index, seen);
 
     seen.set(el, faded);

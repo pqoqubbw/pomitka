@@ -1122,6 +1122,26 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "docs.gradle.org sidebar links under the header's small shadow",
   },
+  {
+    html: `
+      <style>
+        .bar { display: flex; gap: 24px; padding: 20px; background: rgb(25, 39, 56); font: 14px sans-serif; }
+        .link { position: relative; display: inline-block; padding: 2px 4px; }
+        .pw { position: relative; z-index: 1; overflow: clip; }
+        .pw p { margin: 0; color: rgb(238, 242, 245); }
+        .wipe { position: absolute; inset: 0; background: rgb(238, 242, 245); }
+      </style>
+      <nav class="bar">
+        <a class="link" href="#a"><div class="pw"><p>About</p></div><div class="wipe" style="clip-path: inset(100% 0% 0%)"></div></a>
+        <a class="link" href="#t"><div class="pw"><p>Technology</p></div><div class="wipe" style="clip-path: inset(0% 100% 0% 0%)"></div></a>
+        <a class="link" href="#o"><div class="pw"><p>Orion</p></div><div class="wipe" style="clip-path: circle(0px)"></div></a>
+        <a class="link" href="#n"><div class="pw"><p>News</p></div><div style="clip-path: inset(50% 50%)"><div class="wipe"></div></div></a>
+        <a class="link" href="#b"><div class="pw"><p data-expect="contrast:review">Blog</p></div><div class="wipe" style="clip-path: inset(40% 0% 0%)"></div></a>
+        <a class="link" href="#f"><div class="pw"><p data-expect="contrast:review">Faq</p></div><div class="wipe" style="clip-path: inset(0px 0px 1px)"></div></a>
+        <a class="link" href="#c"><div class="pw"><p data-expect="contrast:review">Careers</p></div><div class="wipe" style="clip-path: inset(10% 20%)"></div></a>
+      </nav>`,
+    name: "helionenergy.com nav hover wipe clipped away to nothing",
+  },
 ];
 
 describe("contrast on census rows", () => {
