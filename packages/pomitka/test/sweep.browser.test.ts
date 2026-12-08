@@ -32,6 +32,30 @@ customElements.define("sweep-closed-bar", hostOf("closed", BAR));
 customElements.define("sweep-wa-button", hostOf("open", WA_BUTTON));
 customElements.define("sweep-closed-button", hostOf("closed", WA_BUTTON));
 
+customElements.define(
+  "sweep-veiled-button",
+  hostOf(
+    "open",
+    '<a href="#v" style="position: relative; display: inline-block; padding: 4px; background: rgb(255, 255, 255); color: rgb(51, 51, 51); font: 16px sans-serif"><slot></slot><span style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.7)"></span></a>'
+  )
+);
+
+customElements.define(
+  "sweep-scroll-veil",
+  hostOf(
+    "open",
+    '<div style="height: 60px; overflow: auto; background: rgb(255, 255, 255); color: rgb(51, 51, 51); font: 16px sans-serif"><div style="position: relative; height: 200px; padding: 4px"><slot></slot><div style="position: absolute; top: 0; left: 0; width: 300px; height: 30px; background: rgba(0, 0, 0, 0.7)"></div></div></div>'
+  )
+);
+
+customElements.define(
+  "sweep-sticky-slot",
+  hostOf(
+    "open",
+    '<div style="height: 80px; overflow: auto; background: rgb(255, 255, 255); font: 16px sans-serif"><div style="position: sticky; top: 0; color: rgb(51, 51, 51)"><slot></slot></div><div style="height: 30px"></div><div style="position: relative; z-index: 2; height: 30px; background: rgba(0, 0, 0, 0.8)"></div><div style="height: 300px"></div></div>'
+  )
+);
+
 const WA = `
   <style>.lede::first-line { font-weight: 600 }</style>
   <section style="font: 16px / 24px sans-serif">
@@ -106,6 +130,18 @@ describe("sweep regressions", () => {
 
   it("reads slotted button text with the color and fill of the shadow part that paints it", async () => {
     document.body.innerHTML = WA;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("counts painters inside the shadow tree over slotted host text as cover", async () => {
+    document.body.innerHTML = `<section>
+      <sweep-veiled-button data-expect="contrast:review">Start free</sweep-veiled-button>
+      <sweep-scroll-veil data-expect="contrast:review">Label in a shadow scroller</sweep-scroll-veil>
+      <sweep-sticky-slot data-expect="contrast:review">Sticky label over a dark band</sweep-sticky-slot>
+    </section>`;
+
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);

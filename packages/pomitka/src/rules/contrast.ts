@@ -3489,7 +3489,7 @@ const overUnder = (
 ): Finding | null =>
   backs.some((back) =>
     underOthers(
-      el,
+      sample.from,
       text,
       ctx,
       othersHold(
@@ -4247,7 +4247,7 @@ const othersAt = (
     ctx
   );
 
-  return underOthers(el, text, ctx, harmless, false);
+  return underOthers(sample.from, text, ctx, harmless, false);
 };
 
 const passUnder = (
@@ -4416,7 +4416,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
 
   return verdict(
     {
-      el,
+      el: sample.from,
       exact,
       fg: sample.fg,
       mapped,
