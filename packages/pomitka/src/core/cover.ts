@@ -707,9 +707,10 @@ const within = (
   walk: Walk,
   index: Index
 ): Walk => {
-  const clips = CLIPPING.has(s.display)
-    ? clipsOf(el, s, walk, index)
-    : walk.clips;
+  const clips =
+    CLIPPING.has(s.display) && el !== DOC.documentElement(document)
+      ? clipsOf(el, s, walk, index)
+      : walk.clips;
 
   return clips === walk.clips ? walk : { ...walk, clips };
 };

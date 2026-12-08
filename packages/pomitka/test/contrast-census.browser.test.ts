@@ -39,6 +39,8 @@ const tinted = (fill: string): string => {
   return `url("${canvas.toDataURL("image/png")}")`;
 };
 
+const PHOTO_GRAY = tinted("rgb(150, 150, 160)").slice(5, -2);
+
 const halves = (
   width: number,
   height: number,
@@ -70,6 +72,42 @@ const VEIL = halves(
   "rgba(200, 0, 0, 0.9)",
   "rgba(160, 175, 169, 0.55)"
 );
+
+const KREA: readonly { name: string; html: string }[] = [
+  {
+    html: `
+      <style>
+        .kd-feature { display: block; position: relative; isolation: isolate; overflow: hidden; height: 400px; background: rgb(17, 17, 17); }
+        .kd-feature::after { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(rgba(0, 0, 0, 0) 35%, rgba(0, 0, 0, 0.72) 100%); }
+        .kd-feature img { position: absolute; display: block; width: 100%; height: 100%; object-fit: cover; }
+        .kd-feature-body { position: absolute; inset: 160px 0 0; z-index: 2; display: flex; padding: 32px; color: rgb(255, 255, 255); }
+        .kd-feature-tag { display: inline-block; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); backdrop-filter: blur(12px); font: 500 12px / 20px sans-serif; }
+      </style>
+      <a href="#k" class="kd-feature"><span style="display: contents"><span style="display: contents"><img alt="" src="${PHOTO_GRAY}"></span></span><div class="kd-feature-body"><div><span class="kd-feature-tag" data-expect="contrast:review">New model</span></div></div></a>`,
+    name: "docs.krea.ai blurred chip over the card photo inside a dark card",
+  },
+  {
+    html: `
+      <style>
+        .kd-plain { display: block; position: relative; isolation: isolate; overflow: hidden; height: 400px; background: rgb(17, 17, 17); }
+        .kd-plain-body { position: absolute; inset: 160px 0 0; z-index: 2; padding: 32px; }
+        .kd-plain-tag { display: inline-block; padding: 4px 10px; border-radius: 999px; color: rgb(255, 255, 255); background: rgba(255, 255, 255, 0.16); backdrop-filter: blur(12px); font: 500 12px / 20px sans-serif; }
+      </style>
+      <a href="#k" class="kd-plain"><div class="kd-plain-body"><span class="kd-plain-tag">New model</span></div></a>`,
+    name: "docs.krea.ai blurred chip on a dark card with no photo",
+  },
+  {
+    html: `
+      <style>
+        .kd-side { display: block; position: relative; isolation: isolate; overflow: hidden; height: 400px; background: rgb(17, 17, 17); }
+        .kd-side img { position: absolute; top: 0; left: 0; width: 100%; height: 120px; display: block; }
+        .kd-side-body { position: absolute; inset: 200px 0 0; z-index: 2; padding: 32px; }
+        .kd-side-tag { display: inline-block; padding: 4px 10px; border-radius: 999px; color: rgb(255, 255, 255); background: rgba(255, 255, 255, 0.16); backdrop-filter: blur(12px); font: 500 12px / 20px sans-serif; }
+      </style>
+      <a href="#k" class="kd-side"><img alt="" src="${PHOTO_GRAY}"><div class="kd-side-body"><span class="kd-side-tag">New model</span></div></a>`,
+    name: "docs.krea.ai blurred chip on a dark card whose photo stays far above it",
+  },
+];
 
 const CASES: readonly { name: string; html: string }[] = [
   {
@@ -1783,6 +1821,7 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "getjusto.com slate text on a half slate-100 card written in oklch",
   },
+  ...KREA,
 ];
 
 describe("contrast on census rows", () => {
@@ -1819,6 +1858,25 @@ describe("contrast on census rows", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("docs.krea.ai chips below the fold of a page whose html overflow scrolls the viewport", async () => {
+    const root = document.documentElement;
+
+    root.style.cssText = "height: 100%; overflow: auto";
+
+    document.body.innerHTML = `<section>
+      <div style="height: 150vh"></div>
+      ${KREA.map((item) => item.html).join("")}
+    </section>`;
+
+    try {
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      root.style.cssText = "";
+    }
   });
 
   it("goodreads.com checks text on a page whose Prototype 1.7 replaced Array.from and entries", async () => {
