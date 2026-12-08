@@ -1614,6 +1614,29 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "devdocs.io settings list head with no fill over sprite rows scrolling under it",
   },
+  {
+    html: `
+      <div style="display: flex; flex-direction: column; align-items: center; background: rgb(245, 245, 245)">
+        <header style="position: sticky; top: 0; z-index: 50; display: flex; justify-content: flex-end; width: 100%; height: 64px; padding: 22px 120px 0; box-sizing: border-box">
+          <a href="#stars" data-expect="contrast:certain" style="color: rgb(113, 113, 122); font: 500 14px / 20px sans-serif">31.4k</a>
+        </header>
+        <div style="position: relative; width: 100%; height: 1600px">
+          <img alt="" src="${PHOTO}" style="position: absolute; top: 300px; right: 0; width: 400px; height: 300px">
+        </div>
+      </div>`,
+    name: "heroui.com sticky header star count that fails where it rests, above a hero image far down its path",
+  },
+  {
+    html: `
+      <div style="position: relative; display: flex; flex-direction: column; align-items: center; background: rgb(245, 245, 245)">
+        <img alt="" src="${PHOTO}" style="position: absolute; top: 0; right: 0; width: 400px; height: 64px">
+        <header style="position: sticky; top: 0; z-index: 50; display: flex; justify-content: flex-end; width: 100%; height: 64px; padding: 22px 120px 0; box-sizing: border-box">
+          <a href="#stars" data-expect="contrast:review" style="color: rgb(113, 113, 122); font: 500 14px / 20px sans-serif">31.4k</a>
+        </header>
+        <div style="height: 1600px"></div>
+      </div>`,
+    name: "heroui.com sticky header star count over a hero image where it rests",
+  },
 ];
 
 describe("contrast on census rows", () => {

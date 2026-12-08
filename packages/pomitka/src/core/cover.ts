@@ -2136,10 +2136,55 @@ const isVeil = (el: Element, ctx: RuleContext): boolean =>
 const veiled = (el: Element, ctx: RuleContext): boolean =>
   veilsOver(ctx).some((veil) => paintsAbove(veil, el));
 
+const startsFlex = (s: CSSStyleDeclaration): boolean =>
+  (s.display === "flex" || s.display === "inline-flex") &&
+  s.flexDirection === "column" &&
+  (s.justifyContent === "normal" || s.justifyContent === "flex-start");
+
+const restOf = (el: Element): number | null => {
+  const block = el.parentElement;
+  const s = getComputedStyle(el);
+
+  if (block === null || s.bottom !== "auto" || leadingNumber(s.marginTop) < 0) {
+    return null;
+  }
+
+  const lift = Math.max(0, leadingNumber(s.top)) + leadingNumber(s.marginTop);
+  const b = getComputedStyle(block);
+
+  for (
+    let prev = el.previousElementSibling;
+    prev;
+    prev = prev.previousElementSibling
+  ) {
+    const p = getComputedStyle(prev);
+
+    if (
+      p.display === "none" ||
+      p.position === "absolute" ||
+      p.position === "fixed"
+    ) {
+      continue;
+    }
+
+    return flowFloor(el, block) === null
+      ? null
+      : lift + leadingNumber(p.marginBottom);
+  }
+
+  return FLOWS.has(b.display) || startsFlex(b)
+    ? lift + leadingNumber(b.borderTopWidth) + leadingNumber(b.paddingTop)
+    : null;
+};
+
 const clearPath = (
   index: Index,
-  root: Element,
-  outer: Element | null,
+  {
+    outer,
+    reach,
+    rests,
+    root,
+  }: { outer: Element | null; reach: DOMRect; rests: boolean; root: Element },
   query: Query
 ): boolean => {
   const pin = index.pinned.find((item) => item.el === root);
@@ -2149,15 +2194,39 @@ const clearPath = (
     return false;
   }
 
-  const box = root.getBoundingClientRect();
-  const path = new DOMRect(
-    box.left,
-    box.top + range.up,
-    box.width,
-    box.height - range.up + range.down
-  );
+  const across = unstuckAcross(root)
+    ? 0
+    : Math.max(
+        0,
+        DOC.documentElement(document).scrollWidth - query.ctx.win.innerWidth
+      );
 
-  return !hitsIsland(index, outer, inIsland(path, outer, query.ctx), query);
+  const clear = (top: number, height: number, own: boolean): boolean => {
+    const box = inIsland(
+      new DOMRect(reach.left - across, top, reach.width + across * 2, height),
+      outer,
+      query.ctx
+    );
+
+    return !hitsIsland(
+      index,
+      outer,
+      box,
+      own ? { ...query, near: box } : query
+    );
+  };
+
+  if (
+    clear(reach.top + range.up, reach.height - range.up + range.down, false)
+  ) {
+    return true;
+  }
+
+  const rest = rests ? restOf(root) : null;
+
+  return (
+    rest !== null && clear(reach.top + range.up, reach.height + rest, true)
+  );
 };
 
 const sweptBy = (
@@ -2304,17 +2373,21 @@ const overlapped = (
       return (
         !opaqueWithin(el, scroller, rect, index) &&
         (rooted
-          ? !clearPath(index, scroller, outer, {
-              after: -1,
-              ctx,
-              glyphs,
-              harmless: held,
-              kin,
-              near: inIsland(rect, outer, ctx),
-              seen,
-              skip: scroller,
-              visual: true,
-            })
+          ? !clearPath(
+              index,
+              { outer, reach, rests: harmless !== null, root: scroller },
+              {
+                after: -1,
+                ctx,
+                glyphs,
+                harmless: held,
+                kin,
+                near: inIsland(rect, outer, ctx),
+                seen,
+                skip: scroller,
+                visual: true,
+              }
+            )
           : hitsIsland(index, outer, sweptBy(scroller, reach, outer, ctx), {
               after: -1,
               ctx,
