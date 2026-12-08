@@ -92,6 +92,7 @@ import {
 import { note } from "../core/sheet";
 import { spaceOf, suggestColor } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
+import { svgInk } from "../core/svg-ink";
 import { capitalize } from "../core/text";
 import { isTrackedHost } from "../live/hosts";
 import type {
@@ -4104,7 +4105,13 @@ const faint = (node: Element, { base, el, fg, need }: Judge): boolean => {
   let at: Element | null = node;
 
   for (; at !== null && !at.contains(el); at = flatParentOf(at)) {
-    alpha *= Number(getComputedStyle(at).opacity);
+    const style = getComputedStyle(at);
+
+    if (style.mixBlendMode.startsWith("plus-")) {
+      return false;
+    }
+
+    alpha *= Number(style.opacity);
   }
 
   if (at === null || alpha >= 1 || fg.a < 1) {
@@ -4401,26 +4408,89 @@ const aboveHolds = (
     judge.el.contains(node) &&
     veilHolds(node, style, judge));
 
+const CHANNELS = ["r", "g", "b"] as const;
+
+const svgHolds = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  { base: baseOf, fg, need }: Judge,
+  region: DOMRect | null
+): boolean | null => {
+  const ink = svgInk(node, style, region);
+
+  if (ink === null) {
+    return null;
+  }
+
+  const base = baseOf();
+  const reach = 1 - ink.keep;
+  const low = { ...base };
+  const high = { ...base };
+
+  for (const tone of ink.tones) {
+    for (const channel of CHANNELS) {
+      const shift = reach * (tone[channel] - base[channel]);
+
+      low[channel] = Math.min(low[channel], base[channel] + shift);
+      high[channel] = Math.max(high[channel], base[channel] + shift);
+    }
+  }
+
+  const corners = [low, high];
+
+  return holdsAll(
+    corners.map((back) => (fg.a < 1 ? onto(fg, back) : fg)),
+    corners,
+    need
+  );
+};
+
+const offFill = (
+  node: Element,
+  judge: Judge,
+  { away, ctx }: { away: boolean; ctx: RuleContext }
+): boolean => {
+  const { el, floor, whole } = judge;
+
+  return (
+    (floor !== null && sunkUnder(node, floor)) ||
+    underLid(node, judge) ||
+    (whole &&
+      !away &&
+      MEDIA_TAGS.has(tagOf(node)) &&
+      !inkOver(el, rectOf(node, ctx))) ||
+    !paintsBetween(node, el, floor)
+  );
+};
+
+const drawnHolds = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  away: boolean
+): boolean => {
+  const drawn = paintsAbove(node, judge.el)
+    ? null
+    : svgHolds(node, style, judge, away ? null : judge.text);
+
+  return drawn !== null && drawn !== judge.fails;
+};
+
 const fillHolds = (
   node: Element,
   style: CSSStyleDeclaration,
   judge: Judge,
   { ctx, away }: { ctx: RuleContext; away: boolean }
 ): boolean => {
-  const { el, fails, floor, whole } = judge;
+  const { el, fails } = judge;
   const text = away ? rectOf(node, ctx) : judge.text;
 
-  if (
-    !fails &&
-    ((floor !== null && sunkUnder(node, floor)) ||
-      underLid(node, judge) ||
-      (whole &&
-        !away &&
-        MEDIA_TAGS.has(tagOf(node)) &&
-        !inkOver(el, rectOf(node, ctx))) ||
-      !paintsBetween(node, el, floor))
-  ) {
+  if (!fails && offFill(node, judge, { away, ctx })) {
     return aboveHolds(node, style, judge);
+  }
+
+  if (drawnHolds(node, style, judge, away)) {
+    return true;
   }
 
   const bg = parseColor(style.backgroundColor);
@@ -4443,7 +4513,7 @@ const fillHolds = (
   });
 
   if (!fails) {
-    return holds === true;
+    return holds === true || faint(node, judge);
   }
 
   return [bg.rgba, ...tops].every((color) => color.a * alpha < 1)
@@ -4491,7 +4561,7 @@ const spillHolds = (node: Element, judge: Judge, tones: Tones): boolean => {
   }
 
   if (tones === null) {
-    return false;
+    return !fails && !paintsAbove(node, el) && faint(node, judge);
   }
 
   if (paintsAbove(node, el)) {

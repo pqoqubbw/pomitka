@@ -77,4 +77,4 @@ const uniqueTarget = (root: IdRoot, id: string): Element | null => {
 };
 
 export type { IdRoot };
-export { idCounts, ownersById, rootOf, tokensOf, uniqueTarget };
+export { byIdIn, idCounts, ownersById, rootOf, tokensOf, uniqueTarget };
