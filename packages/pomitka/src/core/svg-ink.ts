@@ -143,6 +143,31 @@ const paintInk = (paint: string, walk: Walk): boolean => {
 
 const OUTLINE = new Set(["text", "textPath", "tspan"]);
 
+const scaleOf = (el: Element, s: CSSStyleDeclaration): number => {
+  if (s.vectorEffect === "non-scaling-stroke") {
+    return 1;
+  }
+
+  if (!(el instanceof SVGGraphicsElement)) {
+    return Number.NaN;
+  }
+
+  const m = el.getScreenCTM();
+  const user = el.getBBox();
+  const shown = el.getBoundingClientRect();
+
+  if (m === null) {
+    return Number.NaN;
+  }
+
+  return Math.max(
+    Math.hypot(m.a, m.b),
+    Math.hypot(m.c, m.d),
+    user.width > 0 ? shown.width / user.width : 0,
+    user.height > 0 ? shown.height / user.height : 0
+  );
+};
+
 const misses = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -153,7 +178,7 @@ const misses = (
     return false;
   }
 
-  const width = stroked ? leadingNumber(s.strokeWidth) : 0;
+  const width = stroked ? leadingNumber(s.strokeWidth) * scaleOf(el, s) : 0;
 
   if (Number.isNaN(width)) {
     return false;

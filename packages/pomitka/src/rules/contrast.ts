@@ -1045,13 +1045,24 @@ const textReason = (
     return FIRST_LINE_REASON;
   }
 
-  const stroke = style.webkitTextStrokeWidth;
+  return stroked(style) ? STROKE_REASON : null;
+};
 
-  if (stroke && leadingNumber(stroke) > 0) {
-    return STROKE_REASON;
+const HAIRLINE = 1 / 64;
+
+const stroked = (style: CSSStyleDeclaration): boolean => {
+  const width = leadingNumber(style.webkitTextStrokeWidth || "0");
+
+  if (!(width > 0) || width < HAIRLINE) {
+    return false;
   }
 
-  return null;
+  const color = parseColor(style.webkitTextStrokeColor || "");
+
+  return (
+    color === null ||
+    (color.rgba.a > 0 && style.webkitTextStrokeColor !== style.color)
+  );
 };
 
 type Mix = { r: number; g: number; b: number; a: number };
@@ -2361,7 +2372,7 @@ const inkless = (sample: Sample): boolean =>
   sample.fg.rgba.a === 0 &&
   sample.style.backgroundClip !== "text" &&
   sample.style.textShadow === "none" &&
-  !(leadingNumber(sample.style.webkitTextStrokeWidth || "0") > 0);
+  !stroked(sample.style);
 
 type Stop = { color: Rgba; at: number };
 
@@ -2698,7 +2709,7 @@ const oneShadow = (
   if (
     sample.fg.rgba.a < 1 ||
     style.backgroundClip === "text" ||
-    leadingNumber(style.webkitTextStrokeWidth || "0") > 0 ||
+    stroked(style) ||
     (usesLinePseudos(ctx) && linePseudoColors(sample.from, style))
   ) {
     return null;
@@ -4473,9 +4484,13 @@ const drawnHolds = (
   judge: Judge,
   away: boolean
 ): boolean => {
-  const drawn = paintsAbove(node, judge.el)
-    ? null
-    : svgHolds(node, style, judge, away ? null : judge.text);
+  const region = away ? null : judge.text;
+
+  if (paintsAbove(node, judge.el)) {
+    return region !== null && svgInk(node, style, region)?.tones.length === 0;
+  }
+
+  const drawn = svgHolds(node, style, judge, region);
 
   return drawn !== null && drawn !== judge.fails;
 };

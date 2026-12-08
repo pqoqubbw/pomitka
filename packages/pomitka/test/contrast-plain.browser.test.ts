@@ -139,6 +139,22 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "nuxt.com tabs over a faint header glow whose bright line runs only along the top",
   },
+  {
+    html: `
+      <div style="position: relative; background: rgb(253, 253, 252); padding: 40px 20px; font: 14px sans-serif">
+        <h2 style="margin: 0; color: rgb(0, 0, 0); -webkit-text-stroke: 0.001px rgba(0, 0, 0, 0)">Benji Taylor</h2>
+        <h2 style="margin: 0; color: rgb(0, 0, 0); -webkit-text-stroke: 2px rgb(0, 0, 0)">Same color stroke</h2>
+        <h2 data-expect="contrast:review" style="margin: 0; color: rgb(0, 0, 0); -webkit-text-stroke: 2px rgb(200, 200, 200)">Light stroke</h2>
+        <p data-expect="contrast:certain" style="margin: 8px 0 0; color: rgba(0, 0, 0, 0.42)">Head of Design for X</p>
+        <p data-expect="contrast:review" style="margin: 8px 0 0; color: rgba(0, 0, 0, 0.42)">Under the figure</p>
+        <svg viewBox="0 0 464 324" style="position: absolute; z-index: 2; left: 0; top: 0; width: 464px; height: 324px" fill="none">
+          <defs><clipPath id="man-above"><rect width="464" height="40"></rect></clipPath></defs>
+          <path d="M420 10 L425 30 L430 10" stroke="rgb(0, 0, 0)" stroke-width="2" clip-path="url(#man-above)"></path>
+          <path d="M10 160 L300 160" stroke="rgb(0, 0, 0)" stroke-width="4"></path>
+        </svg>
+      </div>`,
+    name: "benji.org rows beside a line figure svg painted above them, and an inert text stroke",
+  },
 ];
 
 describe("contrast on plain framework and docs sites", () => {
