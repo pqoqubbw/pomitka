@@ -60,6 +60,7 @@ import {
 import type { Fill, Free, Look, Maybe, Painted, Tint } from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
+import { argsOfList } from "../core/layers";
 import { maskIsInert, maskPeak } from "../core/mask";
 import { indexed, times } from "../core/native";
 import { leadingNumber } from "../core/number";
@@ -3041,9 +3042,10 @@ const showsBelow = (
     (item, index) => index > at && readLayer(item, ctx).image !== null
   );
 
+type Layered = { at: number; color: Rgba };
+
 const hullJudged = (
-  colors: readonly Rgba[],
-  at: number,
+  combos: readonly (readonly Layered[])[],
   shadow: Rgba | null,
   { canvas, chain, ctx, need, sample, walked }: Judged & { chain: Element[] }
 ): "passes" | Fills | null => {
@@ -3053,11 +3055,14 @@ const hullJudged = (
   let worst = walked.fills;
   let low = Number.POSITIVE_INFINITY;
 
-  for (const color of colors) {
+  for (const combo of combos) {
     const fills = chain.map((_, index) => {
       const list = walked.fills[index] ?? NO_COLORS;
+      const extra = combo.filter((pick) => pick.at === index);
 
-      return index === at ? [...list, color] : list;
+      return extra.length === 0
+        ? list
+        : [...list, ...extra.map((pick) => pick.color)];
     });
 
     composeMixes(chain, sample.fg.rgba, canvas, ctx, { ...walked, fills });
@@ -3097,6 +3102,76 @@ const hullJudged = (
     : null;
 };
 
+const MAX_COMBOS = 1200;
+
+const combosOf = (
+  hulls: readonly { at: number; colors: readonly Rgba[] }[]
+): Layered[][] | null => {
+  let combos: Layered[][] = [[]];
+
+  for (const { at, colors } of hulls) {
+    combos = combos.flatMap((combo) =>
+      colors.map((color) => [...combo, { at, color }])
+    );
+
+    if (combos.length > MAX_COMBOS) {
+      return null;
+    }
+  }
+
+  return combos;
+};
+
+const URL_LAYER = /^url\(/u;
+
+const stackable = (
+  chain: readonly Element[],
+  at: number,
+  ctx: RuleContext
+): boolean =>
+  chain.every((node, index) => {
+    const { image, style } = readLayer(node, ctx);
+
+    return (
+      !hasBackdrop(node, ctx) &&
+      (index < at ||
+        image === null ||
+        argsOfList(style.backgroundImage).every((layer) =>
+          URL_LAYER.test(layer)
+        ))
+    );
+  });
+
+const imageHulls = (
+  chain: readonly Element[],
+  text: DOMRect,
+  ctx: RuleContext
+): { at: number; colors: Rgba[] }[] | null => {
+  const hulls: { at: number; colors: Rgba[] }[] = [];
+
+  for (const [at, node] of indexed(chain)) {
+    if (readLayer(node, ctx).image === IMAGE_REASON) {
+      const colors = hullOf(chain, node, text, ctx);
+
+      if (colors === null) {
+        return null;
+      }
+
+      hulls.push({ at, colors });
+
+      if (!showsBelow(colors, chain, at, ctx)) {
+        return hulls;
+      }
+
+      if (!stackable(chain, at, ctx)) {
+        return null;
+      }
+    }
+  }
+
+  return null;
+};
+
 const hullBound = (
   el: Element,
   chain: Element[],
@@ -3106,23 +3181,16 @@ const hullBound = (
   need: number,
   ctx: RuleContext
 ): "passes" | Fills | null => {
-  const at = chain.findIndex(
-    (node) => readLayer(node, ctx).image === IMAGE_REASON
-  );
-  const node = chain[at];
   const textRect = shown(el, TEXT_BOX);
   const reason = textReason(el, sample.style, sample.fg.rgba.a, ctx);
   const shaded = reason === SHADOW_REASON;
-  const colors =
-    node === undefined || textRect === null
-      ? null
-      : hullOf(chain, node, textRect, ctx);
+  const hulls = textRect === null ? null : imageHulls(chain, textRect, ctx);
+  const combos = hulls === null ? null : combosOf(hulls);
 
   if (
-    colors === null ||
+    combos === null ||
     walked.maybe.length > 0 ||
     walked.reasons.some((item) => item !== IMAGE_REASON) ||
-    showsBelow(colors, chain, at, ctx) ||
     (reason !== null && !shaded) ||
     (!walked.opaque && canvas.unknown)
   ) {
@@ -3135,7 +3203,7 @@ const hullBound = (
 
   return shaded && shadow === null
     ? null
-    : hullJudged(colors, at, shadow, {
+    : hullJudged(combos, shadow, {
         canvas,
         chain,
         ctx,

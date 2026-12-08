@@ -5,6 +5,10 @@ import { NATIVE_PROMISE } from "./native";
 
 type Box = { low: number[]; high: number[]; alphas: number[] };
 
+type Grid = { width: number; height: number; cols: number; cells: Uint8Array };
+
+type Window = { x0: number; x1: number; y0: number; y1: number };
+
 type Load = { since: number; done: Promise<void> };
 
 type ReadBytes = (this: Response) => Promise<ArrayBuffer>;
@@ -54,6 +58,18 @@ const NATIVE_BYTES: ReadBytes | null = isReader(READER) ? READER : null;
 
 const TONES = new Map<string, Rgba[] | null>();
 
+const GRIDS = new Map<string, Grid>();
+
+const CELL = 16;
+
+const STRIDE = 16;
+
+const SOLID = 1;
+
+const SOFT = 2;
+
+const SEE_THROUGH = 4;
+
 const SIZES = new Map<string, readonly [number, number]>();
 
 const DEFAULT_SIZE = [300, 150] as const;
@@ -100,6 +116,84 @@ const stillAvif = (bytes: Uint8Array): boolean => {
   const brands = textOf(bytes, 8, Math.min(wordAt(bytes, 0), bytes.length));
 
   return brands.includes("avif") && !brands.includes("avis");
+};
+
+const ORIENTATION = 0x01_12;
+
+const turned = (bytes: Uint8Array, from: number, to: number): boolean => {
+  const head = textOf(bytes, from, from + 6) === "Exif\0\0" ? from + 6 : from;
+  const view = new DataView(bytes.buffer, bytes.byteOffset);
+  const little = textOf(bytes, head, head + 2) === "II";
+
+  if (!little && textOf(bytes, head, head + 2) !== "MM") {
+    return true;
+  }
+
+  const ifd = head + view.getUint32(head + 4, little);
+  const count = ifd + 2 <= to ? view.getUint16(ifd, little) : 0;
+
+  for (let entry = ifd + 2; entry < ifd + 2 + count * 12; entry += 12) {
+    if (entry + 10 > to) {
+      return true;
+    }
+
+    if (view.getUint16(entry, little) === ORIENTATION) {
+      return view.getUint16(entry + 8, little) !== 1;
+    }
+  }
+
+  return false;
+};
+
+const uprightPng = (bytes: Uint8Array): boolean => {
+  for (let at = 8; at + 8 <= bytes.length; at += wordAt(bytes, at) + 12) {
+    const type = textOf(bytes, at + 4, at + 8);
+
+    if (type === "IDAT") {
+      return true;
+    }
+
+    if (
+      type === "eXIf" &&
+      turned(bytes, at + 8, Math.min(bytes.length, at + 8 + wordAt(bytes, at)))
+    ) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
+const littleWord = (bytes: Uint8Array, at: number): number =>
+  new DataView(bytes.buffer, bytes.byteOffset).getUint32(at, true);
+
+const uprightWebp = (bytes: Uint8Array): boolean => {
+  for (let at = 12; at + 8 <= bytes.length;) {
+    const size = littleWord(bytes, at + 4);
+
+    if (
+      textOf(bytes, at, at + 4) === "EXIF" &&
+      turned(bytes, at + 8, Math.min(bytes.length, at + 8 + size))
+    ) {
+      return false;
+    }
+
+    at += 8 + size + (size % 2);
+  }
+
+  return true;
+};
+
+const upright = (bytes: Uint8Array): boolean => {
+  try {
+    return textOf(bytes, 1, 4) === "PNG"
+      ? uprightPng(bytes)
+      : textOf(bytes, 0, 4) === "RIFF" &&
+          textOf(bytes, 8, 12) === "WEBP" &&
+          uprightWebp(bytes);
+  } catch {
+    return false;
+  }
 };
 
 const kindOf = (bytes: Uint8Array): "raster" | "svg" | null => {
@@ -207,9 +301,55 @@ const pause = async (): Promise<void> => {
   });
 };
 
+const note = (
+  cells: Uint8Array,
+  cell: number,
+  data: Uint8ClampedArray,
+  at: number
+): void => {
+  const alpha = data[at + 3] ?? 0;
+  const base = cell * STRIDE;
+  const flags = cells[base + 15] ?? 0;
+
+  if (alpha === 0) {
+    cells[base + 15] = flags | SEE_THROUGH;
+
+    return;
+  }
+
+  const bit = alpha === BYTE ? SOLID : SOFT;
+  const from = base + (bit === SOLID ? 0 : 6);
+  const fresh = (flags & bit) === 0;
+
+  for (let channel = 0; channel < 3; channel += 1) {
+    const value = data[at + channel] ?? 0;
+
+    if (fresh || value < (cells[from + channel] ?? 0)) {
+      cells[from + channel] = value;
+    }
+
+    if (fresh || value > (cells[from + 3 + channel] ?? 0)) {
+      cells[from + 3 + channel] = value;
+    }
+  }
+
+  if (bit === SOFT) {
+    if (fresh || alpha < (cells[base + 12] ?? 0)) {
+      cells[base + 12] = alpha;
+    }
+
+    if (fresh || alpha > (cells[base + 13] ?? 0)) {
+      cells[base + 13] = alpha;
+    }
+  }
+
+  cells[base + 15] = flags | bit;
+};
+
 const scan = async (
   picture: ImageBitmap,
-  svg: boolean
+  svg: boolean,
+  url: string | null
 ): Promise<Rgba[] | null> => {
   const { height, width } = picture;
   const rows = Math.max(1, Math.floor(SLICE_PIXELS / Math.max(width, 1)));
@@ -226,6 +366,11 @@ const scan = async (
 
   const solid = newBox();
   const soft = newBox();
+  const cols = Math.ceil(width / CELL);
+  const cells =
+    url === null
+      ? null
+      : new Uint8Array(cols * Math.ceil(height / CELL) * STRIDE);
   let clear = false;
   let since = performance.now();
 
@@ -245,6 +390,19 @@ const scan = async (
       } else {
         widen(alpha === BYTE ? solid : soft, data, at);
       }
+
+      if (cells !== null) {
+        const pixel = at / 4;
+        const x = pixel % width;
+        const y = top + Math.floor(pixel / width);
+
+        note(
+          cells,
+          Math.floor(y / CELL) * cols + Math.floor(x / CELL),
+          data,
+          at
+        );
+      }
     }
 
     if (performance.now() - since > SLICE_MS) {
@@ -255,6 +413,10 @@ const scan = async (
 
   if (svg && (soft.alphas[1] ?? 0) > 0) {
     soft.alphas = [0, BYTE];
+  }
+
+  if (url !== null && cells !== null) {
+    GRIDS.set(url, { cells, cols, height, width });
   }
 
   return [...(clear ? [CLEAR] : []), ...cornersOf(solid), ...cornersOf(soft)];
@@ -275,7 +437,11 @@ const measure = async (url: string): Promise<Rgba[] | null> => {
   const picture = await pictureOf(bytes, kind);
 
   try {
-    return await scan(picture, kind === "svg");
+    return await scan(
+      picture,
+      kind === "svg",
+      kind === "raster" && upright(bytes) ? url : null
+    );
   } finally {
     picture.close();
   }
@@ -439,6 +605,73 @@ const toneSamples = (layer: string): Rgba[] | null => {
   return tone === undefined || tone === null ? null : [...tone];
 };
 
+const gridOf = (layer: string): Grid | null => {
+  const url = URL_ONLY.exec(layer)?.groups?.url;
+  const grid = url === undefined ? undefined : GRIDS.get(url);
+  const size = url === undefined ? undefined : SIZES.get(url);
+
+  return grid !== undefined &&
+    size?.[0] === grid.width &&
+    size[1] === grid.height
+    ? grid
+    : null;
+};
+
+const windowTone = (grid: Grid, { x0, x1, y0, y1 }: Window): Rgba[] => {
+  const solid = newBox();
+  const soft = newBox();
+  let clear = false;
+  const left = Math.max(0, Math.floor(x0 / CELL));
+  const right = Math.min(grid.cols - 1, Math.floor(x1 / CELL));
+  const top = Math.max(0, Math.floor(y0 / CELL));
+  const bottom = Math.min(
+    Math.ceil(grid.height / CELL) - 1,
+    Math.floor(y1 / CELL)
+  );
+  const { cells } = grid;
+
+  for (let row = top; row <= bottom; row += 1) {
+    for (let col = left; col <= right; col += 1) {
+      const base = (row * grid.cols + col) * STRIDE;
+      const flags = cells[base + 15] ?? 0;
+
+      clear ||= (flags & SEE_THROUGH) !== 0;
+
+      for (const [bit, box, from] of [
+        [SOLID, solid, base],
+        [SOFT, soft, base + 6],
+      ] as const) {
+        if ((flags & bit) !== 0) {
+          for (let channel = 0; channel < 3; channel += 1) {
+            box.low[channel] = Math.min(
+              box.low[channel] ?? BYTE,
+              cells[from + channel] ?? 0
+            );
+            box.high[channel] = Math.max(
+              box.high[channel] ?? 0,
+              cells[from + 3 + channel] ?? 0
+            );
+          }
+        }
+      }
+
+      if ((flags & SOLID) !== 0) {
+        solid.alphas = [BYTE, BYTE];
+      }
+
+      if ((flags & SOFT) !== 0) {
+        soft.alphas[0] = Math.min(
+          soft.alphas[0] ?? BYTE,
+          cells[base + 12] ?? 0
+        );
+        soft.alphas[1] = Math.max(soft.alphas[1] ?? 0, cells[base + 13] ?? 0);
+      }
+    }
+  }
+
+  return [...(clear ? [CLEAR] : []), ...cornersOf(solid), ...cornersOf(soft)];
+};
+
 const sizeOf = (layer: string): readonly [number, number] | null => {
   const url = URL_ONLY.exec(layer)?.groups?.url;
 
@@ -454,4 +687,13 @@ const sizeOf = (layer: string): readonly [number, number] | null => {
   return SIZES.get(url) ?? null;
 };
 
-export { imagesLoading, noteImages, readImages, sizeOf, toneSamples };
+export type { Grid, Window };
+export {
+  gridOf,
+  imagesLoading,
+  noteImages,
+  readImages,
+  sizeOf,
+  toneSamples,
+  windowTone,
+};

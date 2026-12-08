@@ -39,6 +39,38 @@ const tinted = (fill: string): string => {
   return `url("${canvas.toDataURL("image/png")}")`;
 };
 
+const halves = (
+  width: number,
+  height: number,
+  left: string,
+  right: string
+): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = width;
+  canvas.height = height;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = left;
+    paint.fillRect(0, 0, width / 2, height);
+    paint.fillStyle = right;
+    paint.fillRect(width / 2, 0, width / 2, height);
+  }
+
+  return `url("${canvas.toDataURL("image/png")}")`;
+};
+
+const PAGE = halves(400, 120, "rgb(0, 0, 0)", "rgb(255, 255, 255)");
+
+const VEIL = halves(
+  400,
+  40,
+  "rgba(200, 0, 0, 0.9)",
+  "rgba(160, 175, 169, 0.55)"
+);
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -1141,6 +1173,24 @@ const CASES: readonly { name: string; html: string }[] = [
         <a class="link" href="#c"><div class="pw"><p data-expect="contrast:review">Careers</p></div><div class="wipe" style="clip-path: inset(10% 20%)"></div></a>
       </nav>`,
     name: "helionenergy.com nav hover wipe clipped away to nothing",
+  },
+  {
+    html: `
+      <style>
+        .page { position: relative; width: 400px; height: 120px; margin-bottom: 10px; background: rgb(255, 255, 255) ${PAGE} no-repeat 0 0; font: 14px sans-serif; }
+        .page span { position: absolute; top: 50px; color: rgb(0, 0, 0); white-space: nowrap; }
+        .page .light { color: rgb(255, 255, 255); }
+        .veil { position: relative; height: 40px; background: ${VEIL} no-repeat 0 0; }
+        .veil span { position: absolute; top: 12px; }
+      </style>
+      <div class="page"><span style="left: 240px">search samba.org</span><span class="light" style="left: 20px">think Samba</span></div>
+      <div class="page" style="background-size: 200px 60px"><span style="left: 120px; top: 70px">Releases</span><span style="left: 60px; top: 10px" data-expect="contrast:review">Where is Steve?</span></div>
+      <div class="page" style="background-repeat: repeat-x; background-size: 100px 120px; width: 400px"><span style="left: 256px">Go</span><span style="left: 256px; top: 80px" data-expect="contrast:review">get Samba</span></div>
+      <div class="page"><span style="left: 20px" data-expect="contrast:certain">On the dark half</span><span style="left: 160px" data-expect="contrast:review">Across both halves</span></div>
+      <div class="page" style="background-position: 200px 0"><span style="left: 20px">Before the image</span><span style="left: 220px" data-expect="contrast:certain">Where it starts</span></div>
+      <div class="page"><div class="veil"><span style="left: 240px">search samba.org:</span><span class="light" style="left: 20px">hack Samba</span></div></div>
+      <div class="page"><div class="veil"><span style="left: 20px" data-expect="contrast:certain">contact Samba</span></div></div>`,
+    name: "samba.org text bounded by the part of a page image under it",
   },
   {
     html: `
