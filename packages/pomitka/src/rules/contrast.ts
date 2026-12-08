@@ -1149,7 +1149,8 @@ const composeMixes = (
   ctx: RuleContext,
   { fills, over: overlays, bare, tints }: Layers = NO_LAYERS,
   mapped = false,
-  shown = false
+  shown = false,
+  bytes = false
 ): void => {
   const split = tints[0]?.slot ?? null;
   let front: { back: Mix; text: Mix } | null = null;
@@ -1176,10 +1177,13 @@ const composeMixes = (
   for (const [at, node] of indexed(chain)) {
     const layer = readLayer(node, ctx);
     const flat = node === propagated || node === html;
-    const bg =
+    const painted =
       paintOf(layer, below) === "no" || bare.has(at)
         ? TRANSPARENT
         : layerBack(layer, mapped);
+    const bg = bytes
+      ? { ...painted, a: Math.round(painted.a * BYTE) / BYTE }
+      : painted;
 
     below = flowBelow(layer, below);
 
@@ -2673,7 +2677,15 @@ const lidded = (
   });
   const lid = rest[at];
   const inner = rest.slice(0, at + 1);
-  const walked = lid === undefined ? null : walkWith(inner, SAMPLED, ctx);
+  const walked =
+    lid === undefined ||
+    rest.slice(at).some((item) => {
+      const layer = readLayer(item, ctx);
+
+      return layer.opacity < 1 || layer.group !== null;
+    })
+      ? null
+      : walkWith(inner, SAMPLED, ctx);
 
   if (
     lid === undefined ||
@@ -3427,7 +3439,8 @@ const isExact = (
   fills.every((list) => list.length === 0) &&
   chain.every((node) => flatLayer(readLayer(node, ctx)));
 
-const BLEND_ERROR = 1.5;
+const BLEND_ERROR = 1.9;
+const RGB = /^rgba?\(/u;
 
 const seeThrough = (layer: Layer): boolean =>
   layer.opacity === 1 &&
@@ -3436,7 +3449,8 @@ const seeThrough = (layer: Layer): boolean =>
   layer.blur === 0 &&
   layer.insets.length === 0 &&
   !layer.wide &&
-  (layer.bg.a === 0 || isByte({ ...layer.bg, a: 1 }));
+  (layer.bg.a === 0 ||
+    (RGB.test(layer.style.backgroundColor) && isByte({ ...layer.bg, a: 1 })));
 
 const edgeOf = (back: Rgba, slack: number, pick: 1 | -1): Rgba => {
   const at = (channel: number): number =>
@@ -3454,14 +3468,15 @@ const edgeOf = (back: Rgba, slack: number, pick: 1 | -1): Rgba => {
 };
 
 const banded = (
-  chain: readonly Element[],
-  { ctx, sample, walked: { fills, maybe, over: overlays, tints } }: Judged,
+  chain: Element[],
+  { canvas, ctx, sample, walked }: Judged,
   {
     bound,
     mapped,
     need,
   }: { bound: Fills | null; mapped: number | undefined; need: number }
 ): boolean => {
+  const { fills, maybe, over: overlays, tints } = walked;
   const layers = chain.map((node) => readLayer(node, ctx));
   const slack =
     BLEND_ERROR * layers.filter(({ bg }) => bg.a > 0 && bg.a < 1).length;
@@ -3471,6 +3486,7 @@ const banded = (
     bound !== null ||
     mapped !== undefined ||
     !isByte(sample.fg.rgba) ||
+    !RGB.test(sample.style.webkitTextFillColor || sample.style.color) ||
     overlays.length > 0 ||
     tints.length > 0 ||
     maybe.length > 0 ||
@@ -3480,9 +3496,16 @@ const banded = (
     return false;
   }
 
+  const kept = [{ ...TEXT_MIX }, { ...BACK_MIX }] as const;
+
+  composeMixes(chain, sample.fg.rgba, canvas, ctx, walked, false, false, true);
+
   const ratios = ([1, -1] as const).map((pick) =>
     contrastRatio(sample.fg.rgba, edgeOf(BACK_MIX, slack, pick))
   );
+
+  Object.assign(TEXT_MIX, kept[0]);
+  Object.assign(BACK_MIX, kept[1]);
 
   return (
     ratios.every((ratio) => ratio >= need) ||
@@ -3491,7 +3514,7 @@ const banded = (
 };
 
 const exactOf = (
-  chain: readonly Element[],
+  chain: Element[],
   judged: Judged,
   given: { bound: Fills | null; mapped: number | undefined; need: number }
 ): boolean =>
@@ -3918,6 +3941,24 @@ const failsOver = (
   );
 };
 
+const solidUp = (node: Element, el: Element): boolean => {
+  for (let at: Element | null = node; at && !at.contains(el);) {
+    const style = getComputedStyle(at);
+
+    if (
+      style.opacity !== "1" ||
+      style.filter !== "none" ||
+      !plainPaint(at, style)
+    ) {
+      return false;
+    }
+
+    at = parentOf(at);
+  }
+
+  return true;
+};
+
 const solidFails = (
   node: Element,
   judge: Judge,
@@ -3926,6 +3967,7 @@ const solidFails = (
 ): boolean =>
   bg.a * alpha >= 1 &&
   !paintsAbove(node, judge.el) &&
+  solidUp(node, judge.el) &&
   failsOver(
     judge,
     tops.map((top) => onto(fadeBy(top, alpha), bg)),

@@ -1762,6 +1762,27 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "fuseai.com orange label over a full-page layer that is white like the page, or black",
   },
+  {
+    html: `
+      <div style="position: relative; background: rgb(255, 255, 255)">
+        <div style="position: absolute; top: 0; left: 0; z-index: 1; width: 100%; height: 400px; opacity: 0.63">
+          <div style="height: 400px; background: rgb(255, 255, 255)"></div>
+        </div>
+        <div style="position: relative; z-index: 2; padding: 60px 120px">
+          <p data-expect="contrast:review" style="margin: 0; color: rgb(255, 128, 0); font: 14px / 18px sans-serif">Y COMBINATOR</p>
+        </div>
+      </div>`,
+    name: "fuseai.com orange label over a white layer inside a faded wrapper",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); padding: 20px">
+        <div style="padding: 32px; border-radius: 12px; background: oklch(0.968 0.007 247.896 / 0.5)">
+          <p data-expect="contrast:review" style="margin: 0; color: rgb(100, 116, 139); font: 14px / 20px sans-serif">Recibe pedidos de manera rápida</p>
+        </div>
+      </div>`,
+    name: "getjusto.com slate text on a half slate-100 card written in oklch",
+  },
 ];
 
 describe("contrast on census rows", () => {
