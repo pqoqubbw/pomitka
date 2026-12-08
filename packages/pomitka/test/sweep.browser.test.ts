@@ -9,17 +9,50 @@ import { audit, mismatches } from "./helpers";
 const BAR =
   '<div style="background: #5c2d91; padding: 12px"><slot></slot></div>';
 
-const barOf = (mode: ShadowRootMode): CustomElementConstructor =>
+const hostOf = (
+  mode: ShadowRootMode,
+  shadow: string
+): CustomElementConstructor =>
   class extends HTMLElement {
     constructor() {
       super();
-      this.attachShadow({ mode }).innerHTML = BAR;
+      this.attachShadow({ mode }).innerHTML = shadow;
     }
   };
 
+const WA_BUTTON = `<style>
+  :host { display: inline-block; }
+  .button { display: inline-flex; padding: 0 16px; border: 1px solid transparent; border-radius: 2px; font-weight: 500; line-height: 41px; background-color: var(--fill); color: var(--on); }
+  :host([appearance="outlined"]) .button { border-color: rgb(126, 144, 255); background-color: transparent; color: rgb(71, 56, 252); }
+</style><a part="base" class="button" href="#w"><slot name="start"></slot><slot></slot><slot name="end"></slot></a>`;
+
 trackHosts();
-customElements.define("sweep-open-bar", barOf("open"));
-customElements.define("sweep-closed-bar", barOf("closed"));
+customElements.define("sweep-open-bar", hostOf("open", BAR));
+customElements.define("sweep-closed-bar", hostOf("closed", BAR));
+customElements.define("sweep-wa-button", hostOf("open", WA_BUTTON));
+customElements.define("sweep-closed-button", hostOf("closed", WA_BUTTON));
+
+const WA = `
+  <style>.lede::first-line { font-weight: 600 }</style>
+  <section style="font: 16px / 24px sans-serif">
+    <p class="lede">Pick a plan</p>
+    <article style="padding: 40px; background: rgb(255, 255, 255); color: rgb(19, 22, 67)">
+      <sweep-wa-button appearance="outlined"> Start free →
+</sweep-wa-button>
+    </article>
+    <article style="padding: 40px; background: rgb(53, 36, 199); color: rgb(245, 245, 244)">
+      <sweep-wa-button data-expect="contrast:certain" style="--fill: rgb(0, 184, 255); --on: rgb(250, 250, 249)"> Start free →
+</sweep-wa-button>
+    </article>
+    <aside style="padding: 24px; background: rgb(255, 255, 255); color: rgb(19, 22, 67)">
+      <sweep-wa-button data-expect="contrast:certain" style="--fill: rgb(91, 101, 255); --on: rgb(250, 250, 249)">
+Get started →
+</sweep-wa-button>
+      <sweep-wa-button style="--fill: rgb(53, 36, 199); --on: rgb(250, 250, 249)">Talk to sales</sweep-wa-button>
+      <sweep-closed-button data-expect="contrast:review" style="--fill: rgb(0, 184, 255); --on: rgb(250, 250, 249)">Book a demo</sweep-closed-button>
+    </aside>
+  </section>
+`;
 
 const SLOTS = `
   <section style="background: #fff">
@@ -66,6 +99,13 @@ describe("sweep regressions", () => {
 
   it("reads the background a shadow root paints behind slotted text", async () => {
     document.body.innerHTML = SLOTS;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reads slotted button text with the color and fill of the shadow part that paints it", async () => {
+    document.body.innerHTML = WA;
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
