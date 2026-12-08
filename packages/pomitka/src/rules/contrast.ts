@@ -4120,48 +4120,39 @@ const solidFails = (
     ctx
   );
 
-const EDGES = ["Top", "Bottom", "Left", "Right"] as const;
-
-const stripOf = (box: DOMRect, side: (typeof EDGES)[number], width: number) => {
-  if (side === "Top" || side === "Bottom") {
-    const top = side === "Top" ? box.top : box.bottom - width;
-
-    return { bottom: top + width, left: box.left, right: box.right, top };
-  }
-
-  const left = side === "Left" ? box.left : box.right - width;
-
-  return { bottom: box.bottom, left, right: left + width, top: box.top };
-};
-
 const edgesOver = (
   node: Element,
   style: CSSStyleDeclaration,
   text: DOMRect
 ): Rgba[] | null => {
   const box = node.getBoundingClientRect();
+  const [top = 0, right = 0, bottom = 0, left = 0] = SIDES.map((side) =>
+    leadingNumber(style.getPropertyValue(`border-${side}-width`))
+  );
+
+  if (
+    text.top >= box.top + top &&
+    text.bottom <= box.bottom - bottom &&
+    text.left >= box.left + left &&
+    text.right <= box.right - right
+  ) {
+    return [];
+  }
+
   const colors: Rgba[] = [];
 
-  for (const side of EDGES) {
-    const width = leadingNumber(style[`border${side}Width`]);
-    const strip = stripOf(box, side, width);
+  for (const side of SIDES) {
+    const color = parseColor(style.getPropertyValue(`border-${side}-color`));
 
-    if (
-      width > 0 &&
-      style[`border${side}Style`] !== "none" &&
-      strip.left < text.right &&
-      strip.right > text.left &&
-      strip.top < text.bottom &&
-      strip.bottom > text.top
-    ) {
-      const color = parseColor(style[`border${side}Color`]);
-
-      if (color === null || color.outOfGamut) {
-        return null;
-      }
-
-      colors.push(color.rgba);
+    if (style.getPropertyValue(`border-${side}-style`) === "none") {
+      continue;
     }
+
+    if (color === null || color.outOfGamut) {
+      return null;
+    }
+
+    colors.push(color.rgba);
   }
 
   return colors;
