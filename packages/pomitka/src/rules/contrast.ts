@@ -3408,6 +3408,77 @@ const isExact = (
   fills.every((list) => list.length === 0) &&
   chain.every((node) => flatLayer(readLayer(node, ctx)));
 
+const BLEND_ERROR = 1.5;
+
+const seeThrough = (layer: Layer): boolean =>
+  layer.opacity === 1 &&
+  layer.group === null &&
+  layer.image === null &&
+  layer.blur === 0 &&
+  layer.insets.length === 0 &&
+  !layer.wide &&
+  (layer.bg.a === 0 || isByte({ ...layer.bg, a: 1 }));
+
+const edgeOf = (back: Rgba, slack: number, pick: 1 | -1): Rgba => {
+  const at = (channel: number): number =>
+    Math.min(
+      BYTE,
+      Math.max(
+        0,
+        pick > 0
+          ? Math.floor(channel * BYTE + slack)
+          : Math.ceil(channel * BYTE - slack)
+      )
+    ) / BYTE;
+
+  return { a: 1, b: at(back.b), g: at(back.g), r: at(back.r) };
+};
+
+const banded = (
+  chain: readonly Element[],
+  { ctx, sample, walked: { fills, maybe, over: overlays, tints } }: Judged,
+  {
+    bound,
+    mapped,
+    need,
+  }: { bound: Fills | null; mapped: number | undefined; need: number }
+): boolean => {
+  const layers = chain.map((node) => readLayer(node, ctx));
+  const slack =
+    BLEND_ERROR * layers.filter(({ bg }) => bg.a > 0 && bg.a < 1).length;
+
+  if (
+    slack === 0 ||
+    bound !== null ||
+    mapped !== undefined ||
+    !isByte(sample.fg.rgba) ||
+    overlays.length > 0 ||
+    tints.length > 0 ||
+    maybe.length > 0 ||
+    fills.some((list) => list.length > 0) ||
+    !layers.every(seeThrough)
+  ) {
+    return false;
+  }
+
+  const ratios = ([1, -1] as const).map((pick) =>
+    contrastRatio(sample.fg.rgba, edgeOf(BACK_MIX, slack, pick))
+  );
+
+  return (
+    ratios.every((ratio) => ratio >= need) ||
+    ratios.every((ratio) => ratio < need)
+  );
+};
+
+const exactOf = (
+  chain: readonly Element[],
+  judged: Judged,
+  given: { bound: Fills | null; mapped: number | undefined; need: number }
+): boolean =>
+  isExact(chain, judged, given.bound, given.mapped) ||
+  banded(chain, judged, given);
+
 const needOf = (sample: Sample, ctx: RuleContext): number => {
   const threshold = THRESHOLDS[ctx.target];
 
@@ -4037,7 +4108,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   const { mapped, ratio } = ratiosOf(judged, fills, shade);
   const back = { ...BACK_MIX };
 
-  const exact = isExact(chain, judged, bound, mapped);
+  const exact = exactOf(chain, judged, { bound, mapped, need });
   const outcome = outcomeOf(spread, ratio, need, sample, exact);
 
   if (outcome !== "fail") {

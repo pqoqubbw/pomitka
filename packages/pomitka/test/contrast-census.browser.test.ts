@@ -1720,6 +1720,16 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "gitguardian.com fixed menu toggle whose backdrop blur sits on a faint bar over a white band",
   },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); padding: 20px">
+        <div style="padding: 32px; border-radius: 12px; background: rgba(241, 245, 249, 0.5)">
+          <p style="margin: 0; color: rgb(100, 116, 139); font: 14px / 20px sans-serif">Recibe pedidos de manera rápida</p>
+          <p data-expect="contrast:review" style="margin: 0; color: rgb(101, 117, 140); font: 14px / 20px sans-serif">Recibe pedidos desde todos los canales</p>
+        </div>
+      </div>`,
+    name: "getjusto.com slate text on a half slate-50 card, one clear of the blend rounding and one inside it",
+  },
 ];
 
 describe("contrast on census rows", () => {
