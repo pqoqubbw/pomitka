@@ -1,12 +1,14 @@
 import type { Mark, RuleContext } from "../types";
 import { clipsAway } from "./clip";
 import { parseColor } from "./color";
+import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { flatParentOf, isClobbered } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
   blockOf,
+  COLOR_TOKEN,
   filterSpill,
   holds,
   inertFilter,
@@ -19,9 +21,10 @@ import {
 } from "./fills";
 import type { Free, Tones } from "./fills";
 import { gradientHull } from "./hull";
+import { argsOfList } from "./layers";
 import { maskIsInert } from "./mask";
 import { indexed } from "./native";
-import { leadingNumber } from "./number";
+import { erf, leadingNumber } from "./number";
 import { CLEAR, MEDIA, paintsAbove, raisedIn } from "./order";
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
@@ -606,7 +609,12 @@ const boxesOf = (
 
 type Clip = { el: Element; x: boolean; y: boolean; box: Box; held: boolean };
 
-type Spill = { by: number; clips: readonly Clip[]; tones: Tones };
+type Spill = {
+  by: number;
+  clips: readonly Clip[];
+  tones: Tones;
+  own: Element | null;
+};
 
 type Walk = {
   island: Island;
@@ -650,7 +658,11 @@ const laidOut = (
   return out;
 };
 
-const spillOf = (s: CSSStyleDeclaration, walk: Walk): Spill | undefined => {
+const spillOf = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  walk: Walk
+): Spill | undefined => {
   if (s.filter === "none") {
     return walk.spill;
   }
@@ -666,12 +678,96 @@ const spillOf = (s: CSSStyleDeclaration, walk: Walk): Spill | undefined => {
     ? {
         by: was.by + own.by,
         clips: was.clips,
+        own: null,
         tones:
           was.tones === null || own.tones === null
             ? null
             : [...was.tones, ...own.tones],
       }
-    : { by: own.by, clips: walk.clips, tones: own.tones };
+    : { by: own.by, clips: walk.clips, own: el, tones: own.tones };
+};
+
+const BLUR_ONLY = /^blur\((?<px>[\d.]+)px\)$/u;
+
+const SIDE_WIDTHS = [
+  "border-top-width",
+  "border-right-width",
+  "border-bottom-width",
+  "border-left-width",
+] as const;
+
+const GRADIENT_LAYER = /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/u;
+
+const toneList = (s: CSSStyleDeclaration): Rgba[] | null => {
+  const tokens = [s.backgroundColor];
+
+  if (s.backgroundImage !== "none") {
+    for (const layer of argsOfList(s.backgroundImage)) {
+      if (!GRADIENT_LAYER.test(layer)) {
+        return null;
+      }
+
+      tokens.push(...(layer.match(COLOR_TOKEN) ?? []));
+    }
+  }
+
+  const tones: Rgba[] = [];
+
+  for (const token of tokens) {
+    const parsed = parseColor(token);
+
+    if (parsed === null || parsed.outOfGamut) {
+      return null;
+    }
+
+    tones.push({ ...parsed.rgba, a: parsed.rgba.a * Number(s.opacity) });
+  }
+
+  return tones;
+};
+
+const blurPeak = (el: Element, blur: number): number => {
+  const { height, width } = el.getBoundingClientRect();
+  const scale = 2 * Math.SQRT2 * blur;
+
+  return erf(width / scale) * erf(height / scale);
+};
+
+const blurTones = (el: Element, s: CSSStyleDeclaration): Tones => {
+  const blur = BLUR_ONLY.exec(s.filter)?.groups?.px;
+
+  if (
+    blur === undefined ||
+    el.namespaceURI === SVG_NS ||
+    REPLACED.has(tagOf(el)) ||
+    el.childElementCount > 0 ||
+    ownText(el) ||
+    s.boxShadow !== "none" ||
+    PSEUDOS.some((pseudo) => {
+      const { content } = getComputedStyle(el, pseudo);
+
+      return content !== "none" && content !== "normal";
+    }) ||
+    !SIDE_WIDTHS.every((side) => s.getPropertyValue(side) === "0px")
+  ) {
+    return null;
+  }
+
+  const peak = blurPeak(el, Number(blur));
+
+  return toneList(s)?.map((tone) => ({ ...tone, a: tone.a * peak })) ?? null;
+};
+
+const bandTones = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  spill: Spill | undefined
+): Tones => {
+  if (spill === undefined) {
+    return null;
+  }
+
+  return spill.tones ?? (spill.own === el ? blurTones(el, s) : null);
 };
 
 type Visit = { el: Element; walk: Walk };
@@ -728,7 +824,7 @@ const addPaint = (
       island: walk.island,
       order,
       shadow,
-      spill: band ? spill?.tones : undefined,
+      spill: band ? bandTones(el, s, spill) : undefined,
       style: s,
       text: text && !shadow && !band,
     };
@@ -817,9 +913,9 @@ const escaped = (walk: Walk, s: CSSStyleDeclaration): Walk => {
     : walk;
 };
 
-const walkOf = (from: Walk, s: CSSStyleDeclaration): Walk => {
+const walkOf = (el: Element, from: Walk, s: CSSStyleDeclaration): Walk => {
   const walk = escaped(from, s);
-  const spill = spillOf(s, walk);
+  const spill = spillOf(el, s, walk);
 
   return spill === walk.spill ? walk : { ...walk, spill };
 };
@@ -893,7 +989,7 @@ const visit = (
 
   index.orders.set(el, order);
 
-  const walk = walkOf(from, s);
+  const walk = walkOf(el, from, s);
   const { spill } = walk;
 
   const pinnedHere = walk.pinned === null && PINNED.has(s.position);

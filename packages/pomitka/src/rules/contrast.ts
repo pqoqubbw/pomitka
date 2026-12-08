@@ -76,7 +76,7 @@ import { inkOf } from "../core/ink";
 import { argsOfList, noImage } from "../core/layers";
 import { maskIsInert, maskPeak } from "../core/mask";
 import { indexed, times } from "../core/native";
-import { leadingNumber } from "../core/number";
+import { erf, leadingNumber } from "../core/number";
 import { paintsAbove, paintsBelow, paintsBetween } from "../core/order";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
@@ -2633,20 +2633,6 @@ const isHalo = (shadow: Shadow): boolean =>
   shadow.blur <= HALO_BLUR &&
   shadow.color.a === 1;
 
-const erf = (x: number): number => {
-  const t = 1 / (1 + 0.3275911 * x);
-
-  return (
-    1 -
-    t *
-      (0.254829592 +
-        t *
-          (-0.284496736 +
-            t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) *
-      Math.exp(-x * x)
-  );
-};
-
 const haloReach = (
   sample: Sample,
   shadows: readonly Shadow[]
@@ -4465,18 +4451,56 @@ const fillHolds = (
     : solidFails(node, judge, { alpha, bg: bg.rgba, tops }, ctx);
 };
 
-const spillHolds = (node: Element, judge: Judge, tones: Tones): boolean => {
-  const { fails, floor } = judge;
+const spillRange = (judge: Judge, tones: readonly Rgba[]): boolean | null => {
+  const base = judge.base();
+  const backs = [base, ...tones.map((tone) => onto(tone, base))];
+  const low = { ...base };
+  const high = { ...base };
 
-  if (tones !== null) {
-    return shadowHolds(node, judge, tones, 1);
+  for (const back of backs) {
+    low.r = Math.min(low.r, back.r);
+    low.g = Math.min(low.g, back.g);
+    low.b = Math.min(low.b, back.b);
+    high.r = Math.max(high.r, back.r);
+    high.g = Math.max(high.g, back.g);
+    high.b = Math.max(high.b, back.b);
   }
 
-  return (
-    !fails &&
-    ((floor !== null && (sunkUnder(node, floor) || paintsBelow(node, floor))) ||
-      underLid(node, judge))
+  const { fg, need } = judge;
+  const corners = [low, high];
+
+  return holdsAll(
+    corners.map((back) => (fg.a < 1 ? onto(fg, back) : fg)),
+    corners,
+    need
   );
+};
+
+const spillHolds = (node: Element, judge: Judge, tones: Tones): boolean => {
+  const { el, fails, floor } = judge;
+  const below =
+    floor !== null && (sunkUnder(node, floor) || paintsBelow(node, floor));
+
+  if (
+    !fails &&
+    (below ||
+      underLid(node, judge) ||
+      (!paintsAbove(node, el) && !paintsBetween(node, el, floor)))
+  ) {
+    return true;
+  }
+
+  if (tones === null) {
+    return false;
+  }
+
+  if (paintsAbove(node, el)) {
+    return tones.length === 1 && shadowHolds(node, judge, tones, 1);
+  }
+
+  const holds = spillRange(judge, tones);
+
+  return fails ? holds === false : holds === true;
 };
 
 const othersHold =

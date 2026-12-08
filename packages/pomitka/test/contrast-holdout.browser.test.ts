@@ -181,6 +181,22 @@ const CASES: readonly { name: string; html: string }[] = [
       <div style="height: 3000px; background: rgb(249, 247, 247)"></div>`,
     name: "a fixed top cookie card over a fixed announcement bar stays cover",
   },
+  {
+    html: `
+      <div style="padding: 40px 16px; background: rgb(0, 5, 20); color: rgb(255, 255, 255); font: 700 32px sans-serif">
+        <div style="position: relative">
+          <h2 style="margin: 0; width: 360px">Real breaches. Real companies.</h2>
+          <div class="home-breaches__ellipse" style="position: absolute; z-index: -1; left: 240px; top: 30px; width: 300px; height: 300px; border-radius: 50%; background-image: linear-gradient(rgba(173, 0, 0, 0.25) 20.28%, rgba(0, 26, 109, 0.25)); filter: blur(50px)"></div>
+        </div>
+        <div style="position: relative; margin-top: 200px">
+          <div style="position: absolute; left: 100px; top: 0">
+            <div class="home-product-tag__bg-ellipse" style="display: inline-block; width: 65px; height: 36px; background: rgb(41, 90, 190); filter: blur(39px)"></div><div class="home-product-tag__bg-ellipse is--teal" style="display: inline-block; width: 65px; height: 36px; background: rgb(0, 190, 170); filter: blur(39px)"></div>
+          </div>
+          <h2 style="position: relative; margin: 0; padding-top: 60px">The Credential Security Platform</h2>
+        </div>
+      </div>`,
+    name: "gitguardian.com headings beside blurred glows whose colors stay known",
+  },
 ];
 
 describe("contrast on corpus 11 holdout rows", () => {
