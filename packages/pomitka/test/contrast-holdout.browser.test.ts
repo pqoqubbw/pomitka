@@ -1,0 +1,73 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+
+const GLOW =
+  "radial-gradient(circle, rgba(45, 115, 255, 0.18), rgba(0, 0, 0, 0) 62%)";
+
+const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `
+      <div style="background: rgb(26, 188, 156); padding: 8px; font: 35px Arial, sans-serif">
+        <a href="#donate" data-expect="contrast:review" style="color: rgb(255, 255, 255); text-decoration: none; text-shadow: rgb(19, 140, 116) 0 0 4px">Donate</a>
+      </div>
+      <div style="background: rgb(26, 188, 156); padding: 8px; font: 35px Arial, sans-serif">
+        <a href="#shop" style="color: rgb(255, 255, 255); text-decoration: none; text-shadow: rgb(0, 0, 0) 0 0 1px, rgb(0, 0, 0) 0 0 1px">Shop</a>
+      </div>
+      <div style="background: rgb(115, 115, 115); font: 16px sans-serif">
+        <p style="margin: 0; color: rgb(0, 0, 0); text-shadow: white 0 0 3px">haloed</p>
+      </div>`,
+    name: "fsf.org Donate with a 4 px halo that reaches well under half its color beside the glyphs",
+  },
+  {
+    html: `
+      <div style="background: rgb(250, 249, 248); font: 12px sans-serif; text-align: center">
+        <article style="position: relative; padding-top: 120px">
+          <div style="pointer-events: none; position: absolute; left: 50%; top: 0; height: 320px; width: 672px; transform: translateX(-50%); border-radius: 9999px; background: ${GLOW}; filter: blur(64px)"></div>
+          <div style="position: relative; height: 330px"></div>
+          <div data-expect="contrast:review" style="position: relative; margin-top: 24px; color: rgb(113, 113, 122)">Apr 16, 2026</div>
+          <div style="position: relative; margin-top: 260px; color: rgb(113, 113, 122)">Back to blog</div>
+        </article>
+      </div>`,
+    name: "cosine.sh date below a blurred glow whose box ends above it",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); font: 12px sans-serif">
+        <div style="position: relative; overflow: hidden; height: 200px">
+          <div style="position: absolute; inset: 0; background: rgb(147, 197, 253); filter: blur(64px)"></div>
+        </div>
+        <p data-expect="contrast:certain" style="position: relative; margin: 10px 0 0; color: rgb(119, 119, 119)">Clipped glow above</p>
+      </div>`,
+    name: "a blurred glow clipped by its parent never reaches text below the parent",
+  },
+  {
+    html: `
+      <div style="position: relative; isolation: isolate; background: rgb(255, 255, 255); padding: 40px; font: 12px sans-serif">
+        <div style="position: absolute; z-index: -1; left: 0; top: 0; width: 400px; height: 120px; background: ${GLOW}; filter: blur(64px)"></div>
+        <div style="margin-top: 140px; padding: 16px; background: rgb(255, 255, 255)">
+          <p data-expect="contrast:certain" style="margin: 0; color: rgb(119, 119, 119)">Card under the glow layer</p>
+        </div>
+      </div>`,
+    name: "a blurred glow behind an opaque card leaves the card text measured",
+  },
+];
+
+describe("contrast on corpus 11 holdout rows", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+  });
+
+  it.each(CASES)("$name", async ({ html }) => {
+    document.body.innerHTML = `<section>${html}</section>`;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});

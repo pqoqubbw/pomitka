@@ -28,7 +28,7 @@ const FIXTURE = `
     <p aria-hidden="true" style="color: rgb(221 221 221)">decoration</p>
     <p aria-hidden="true" style="color: rgb(255 255 255)">invisible</p>
     <div style="background: rgb(115 115 115)">
-      <p style="color: rgb(0 0 0); text-shadow: white 0 0 3px">haloed</p>
+      <p data-expect-aaa="contrast:review" style="color: rgb(0 0 0); text-shadow: white 0 0 3px">haloed</p>
     </div>
     <p data-expect="contrast:review" style="color: rgb(68 68 68); text-shadow: rgb(170 170 170) 2px 2px 4px">offset shadow</p>
     <p style="color: rgb(51 51 51); background: linear-gradient(to right, #fff, #00f); width: 500px">short</p>

@@ -7,6 +7,7 @@ import { flatParentOf, isClobbered } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
   blockOf,
+  filterSpill,
   holds,
   inertFilter,
   paintedBox,
@@ -16,7 +17,7 @@ import {
   shadowBands,
   visibleShadow,
 } from "./fills";
-import type { Free } from "./fills";
+import type { Free, Tones } from "./fills";
 import { gradientHull } from "./hull";
 import { maskIsInert } from "./mask";
 import { indexed } from "./native";
@@ -37,6 +38,7 @@ type Painter = {
   style: CSSStyleDeclaration;
   text: boolean;
   shadow: boolean;
+  spill: Tones | undefined;
   plain?: boolean;
 };
 
@@ -57,6 +59,7 @@ type Pinned = {
 type Paint = {
   el: Element;
   clips: readonly Clip[];
+  spill: Spill | undefined;
   reach: readonly Clip[];
   inline: boolean;
   pseudo: boolean;
@@ -603,10 +606,72 @@ const boxesOf = (
 
 type Clip = { el: Element; x: boolean; y: boolean; box: Box; held: boolean };
 
+type Spill = { by: number; clips: readonly Clip[]; tones: Tones };
+
 type Walk = {
   island: Island;
   pinned: Element | null;
   clips: readonly Clip[];
+  spill?: Spill | undefined;
+};
+
+const bandsOf = (box: Box, { by, clips }: Spill): Box[] => {
+  if (box.right <= box.left || box.bottom <= box.top) {
+    return [];
+  }
+
+  const left = box.left - by;
+  const right = box.right + by;
+
+  return [
+    { bottom: box.top, left, right, top: box.top - by },
+    { bottom: box.bottom + by, left, right, top: box.bottom },
+    { bottom: box.bottom, left, right: box.left, top: box.top },
+    { bottom: box.bottom, left: box.right, right, top: box.top },
+  ]
+    .map((band) => clipped(band, clips))
+    .filter((band) => band.right > band.left && band.bottom > band.top);
+};
+
+const laidOut = (
+  kept: readonly Box[],
+  spill: Spill | undefined
+): [Box, number, boolean][] => {
+  const out = kept.map((box, at): [Box, number, boolean] => [box, at, false]);
+
+  if (spill) {
+    for (const [at, box] of indexed(kept)) {
+      for (const band of bandsOf(box, spill)) {
+        out.push([band, at, true]);
+      }
+    }
+  }
+
+  return out;
+};
+
+const spillOf = (s: CSSStyleDeclaration, walk: Walk): Spill | undefined => {
+  if (s.filter === "none") {
+    return walk.spill;
+  }
+
+  const own = filterSpill(s.filter);
+  const was = walk.spill;
+
+  if (own.by <= 0) {
+    return was;
+  }
+
+  return was
+    ? {
+        by: was.by + own.by,
+        clips: was.clips,
+        tones:
+          was.tones === null || own.tones === null
+            ? null
+            : [...was.tones, ...own.tones],
+      }
+    : { by: own.by, clips: walk.clips, tones: own.tones };
 };
 
 type Visit = { el: Element; walk: Walk };
@@ -647,19 +712,25 @@ const addPaint = (
   const painters: Painter[] = [];
   const loose = pseudo ? reachClips(el, s, walk, index) : [];
 
-  for (const [at, box] of indexed(boxes)) {
+  const { spill } = walk;
+  const kept = boxes.map((box, at) =>
+    clipped(
+      placed(box, walk.island, index),
+      at >= base.length && at < pieces.length ? loose : walk.clips
+    )
+  );
+
+  for (const [box, at, band] of laidOut(kept, spill)) {
     const shadow = !whole || at >= pieces.length;
     const painter = {
-      box: clipped(
-        placed(box, walk.island, index),
-        at >= base.length && at < pieces.length ? loose : walk.clips
-      ),
+      box,
       el,
       island: walk.island,
       order,
       shadow,
+      spill: band ? spill?.tones : undefined,
       style: s,
-      text: text && !shadow,
+      text: text && !shadow && !band,
     };
 
     painters.push(painter);
@@ -676,6 +747,7 @@ const addPaint = (
     painters,
     pseudo,
     reach: loose,
+    spill,
     style: s,
     whole,
   });
@@ -745,6 +817,22 @@ const escaped = (walk: Walk, s: CSSStyleDeclaration): Walk => {
     : walk;
 };
 
+const walkOf = (from: Walk, s: CSSStyleDeclaration): Walk => {
+  const walk = escaped(from, s);
+  const spill = spillOf(s, walk);
+
+  return spill === walk.spill ? walk : { ...walk, spill };
+};
+
+const islandWalk = (
+  el: Element,
+  pinned: Element | null,
+  spill: Spill | undefined
+): Walk =>
+  spill
+    ? { clips: [], island: el, pinned, spill: { ...spill, clips: [] } }
+    : { clips: [], island: el, pinned };
+
 const viewportFlow = (el: Element): boolean => {
   const tag = tagOf(el);
 
@@ -805,7 +893,8 @@ const visit = (
 
   index.orders.set(el, order);
 
-  const walk = escaped(from, s);
+  const walk = walkOf(from, s);
+  const { spill } = walk;
 
   const pinnedHere = walk.pinned === null && PINNED.has(s.position);
   const pinned = pinnedHere ? el : walk.pinned;
@@ -847,6 +936,7 @@ const visit = (
       island: walk.island,
       order,
       shadow: false,
+      spill: undefined,
       style: s,
       text: false,
     };
@@ -862,13 +952,14 @@ const visit = (
       painters: [painter],
       pseudo: false,
       reach: [],
+      spill: undefined,
       style: s,
       whole: true,
     });
   }
 
   return inner || pinnedHere
-    ? { clips: [], island: el, pinned }
+    ? islandWalk(el, pinned, spill)
     : within(el, s, walk, index);
 };
 
@@ -987,26 +1078,25 @@ const paintHolds = (
   const pieces = piecesOf(paint);
   const own = piecesOf({ ...paint, pseudo: false }).length;
   const boxes = boxesOf(pieces, paint.whole, paint.style, pieces.length - own);
+  const laid = laidOut(
+    boxes.map((box, at) =>
+      clipped(
+        shift(boxOf(box), o.x, o.y),
+        at >= own && at < pieces.length ? paint.reach : paint.clips
+      )
+    ),
+    paint.spill
+  );
 
-  if (boxes.length !== painters.length) {
+  if (laid.length !== painters.length) {
     return false;
   }
 
-  for (let at = 0; at < boxes.length; at += 1) {
-    const box = boxes[at];
+  for (let at = 0; at < laid.length; at += 1) {
+    const box = laid[at]?.[0];
     const painter = painters[at];
 
-    if (
-      !box ||
-      !painter ||
-      !same(
-        painter.box,
-        clipped(
-          shift(boxOf(box), o.x, o.y),
-          at >= own && at < pieces.length ? paint.reach : paint.clips
-        )
-      )
-    ) {
+    if (!box || !painter || !same(painter.box, box)) {
       return false;
     }
   }
@@ -1538,7 +1628,8 @@ type Harmless = (
   el: Element,
   style: CSSStyleDeclaration,
   shadow: boolean,
-  away: boolean
+  away: boolean,
+  spill?: Tones
 ) => boolean;
 
 type Query = {
@@ -1634,14 +1725,23 @@ const hitsPainter = (
 
   if (
     !(
-      query.harmless?.(painter.el, painter.style, painter.shadow, away) ?? false
+      query.harmless?.(
+        painter.el,
+        painter.style,
+        painter.shadow,
+        away,
+        painter.spill
+      ) ?? false
     )
   ) {
     return true;
   }
 
   const inner =
-    !painter.shadow && index.bands.has(painter.el) && fresh(done, painter.el)
+    !painter.shadow &&
+    painter.spill === undefined &&
+    index.bands.has(painter.el) &&
+    fresh(done, painter.el)
       ? into(painter, region, query.ctx, true)
       : null;
 
@@ -1683,7 +1783,11 @@ const hitsIsland = (
         fresh(done, painter) &&
         painter.el !== query.skip &&
         meets(painter.box, region) &&
-        !(painter.shadow && query.place && !meets(painter.box, query.place)) &&
+        !(
+          (painter.shadow || painter.spill !== undefined) &&
+          query.place &&
+          !meets(painter.box, query.place)
+        ) &&
         !below(painter, query) &&
         !query.kin.related(painter.el) &&
         glyphsMeet(painter, region, query) &&
@@ -2057,7 +2161,13 @@ const bare = (
       .every(
         (painter) =>
           ghostOf(painter, index, seen) ||
-          harmless(painter.el, painter.style, painter.shadow, !deep)
+          harmless(
+            painter.el,
+            painter.style,
+            painter.shadow,
+            !deep,
+            painter.spill
+          )
       ));
 
 const opaqueOver = (painter: Element, text: DOMRect): boolean => {
@@ -2115,7 +2225,10 @@ const sealed = (
     index.bands.get(island)?.get(Math.floor(box.top / BAND)) ?? []
   ).filter(
     (painter) =>
-      painter.el !== el && !painter.shadow && contains(painter.box, box)
+      painter.el !== el &&
+      !painter.shadow &&
+      painter.spill === undefined &&
+      contains(painter.box, box)
   );
   const own = near.length === 0 ? null : levelOf(el);
 
@@ -2452,12 +2565,12 @@ const underSeal = (
 ): Harmless => {
   let seal: boolean | undefined;
 
-  return (node, style, shadow, away) => {
+  return (node, style, shadow, away, spill) => {
     seal ??= levelOf(el)?.el === root && sealed(index, el, deepest, rect, ctx);
 
     return (
       (seal && !paintsAbove(node, el)) ||
-      harmless?.(node, style, shadow, away) === true
+      harmless?.(node, style, shadow, away, spill) === true
     );
   };
 };

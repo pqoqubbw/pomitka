@@ -67,6 +67,7 @@ import type {
   Maybe,
   Painted,
   Tint,
+  Tones,
   View,
 } from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
@@ -271,6 +272,10 @@ const isMoving = (chain: readonly Element[], ctx: RuleContext): boolean => {
 const HALO_OFFSET = 0.5;
 
 const HALO_BLUR = 4;
+
+const HALO_STEM = 0.05;
+
+const REGULAR = 400;
 
 const BLEND_STEPS = 8;
 
@@ -2606,6 +2611,48 @@ const isHalo = (shadow: Shadow): boolean =>
   shadow.blur <= HALO_BLUR &&
   shadow.color.a === 1;
 
+const erf = (x: number): number => {
+  const t = 1 / (1 + 0.3275911 * x);
+
+  return (
+    1 -
+    t *
+      (0.254829592 +
+        t *
+          (-0.284496736 +
+            t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) *
+      Math.exp(-x * x)
+  );
+};
+
+const haloReach = (
+  sample: Sample,
+  shadows: readonly Shadow[]
+): number | null => {
+  if (Number(sample.style.fontWeight) < REGULAR) {
+    return null;
+  }
+
+  const stem = sample.size * HALO_STEM;
+  const gap = shadows.reduce(
+    (left, shadow) => left * (1 - erf((stem * Math.SQRT2) / shadow.blur) / 2),
+    1
+  );
+
+  return 1 - gap;
+};
+
+const haloClears = (
+  fg: Rgba,
+  back: Rgba,
+  shadow: Rgba,
+  reach: number,
+  need: number
+): boolean =>
+  [reach, ...times(BLEND_STEPS + 1, (step) => step / BLEND_STEPS)]
+    .filter((share) => share >= reach)
+    .every((share) => contrastRatio(fg, mixRgba(back, shadow, share)) >= need);
+
 const GLOW_BLUR = 2;
 
 const OUTLINE_BLUR = 0.15;
@@ -2678,13 +2725,13 @@ const shadowClears = (
     return true;
   }
 
-  return (
-    glowClears(fg, back, first.color, shadows, need) ||
-    (shadows.every(isHalo) &&
-      blendRatios(fg, back, first.color, BLEND_STEPS / 2).every(
-        (ratio) => ratio >= need
-      ))
-  );
+  if (glowClears(fg, back, first.color, shadows, need)) {
+    return true;
+  }
+
+  const reach = shadows.every(isHalo) ? haloReach(sample, shadows) : null;
+
+  return reach !== null && haloClears(fg, back, first.color, reach, need);
 };
 
 const SHADES: readonly Rgba[] = [{ a: 1, b: 0, g: 0, r: 0 }, WHITE];
@@ -3964,8 +4011,9 @@ const sunkUnder = (node: Element, floor: Element): boolean => {
 
 const shadowHolds = (
   node: Element,
-  style: CSSStyleDeclaration,
-  judge: Judge
+  judge: Judge,
+  tones: Tones,
+  alpha: number
 ): boolean => {
   const { el, fails, fg, floor, need } = judge;
   const above = paintsAbove(node, el);
@@ -3979,13 +4027,9 @@ const shadowHolds = (
     return true;
   }
 
-  const tones = shadowTones(style.boxShadow);
-
   if (tones === null) {
     return false;
   }
-
-  const alpha = Number(style.opacity);
 
   const shade = (back: Rgba, step: number): Rgba => {
     let shaded = back;
@@ -4264,13 +4308,42 @@ const fillHolds = (
     : solidFails(node, judge, { alpha, bg: bg.rgba, tops }, ctx);
 };
 
+const spillHolds = (node: Element, judge: Judge, tones: Tones): boolean => {
+  const { fails, floor } = judge;
+
+  if (tones !== null) {
+    return shadowHolds(node, judge, tones, 1);
+  }
+
+  return (
+    !fails &&
+    ((floor !== null && (sunkUnder(node, floor) || paintsBelow(node, floor))) ||
+      underLid(node, judge))
+  );
+};
+
 const othersHold =
   (judge: Judge, ctx: RuleContext): Harmless =>
-  (node, style, shadow, away) =>
-    failsBeside(node, judge) ??
-    (shadow
-      ? shadowHolds(node, style, judge)
-      : fillHolds(node, style, judge, { away, ctx }));
+  (node, style, shadow, away, spill) => {
+    const beside = failsBeside(node, judge);
+
+    if (beside !== null) {
+      return beside;
+    }
+
+    if (spill !== undefined) {
+      return spillHolds(node, judge, spill);
+    }
+
+    return shadow
+      ? shadowHolds(
+          node,
+          judge,
+          shadowTones(style.boxShadow),
+          Number(style.opacity)
+        )
+      : fillHolds(node, style, judge, { away, ctx });
+  };
 
 const floorOf = (
   chain: readonly Element[],

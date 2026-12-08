@@ -696,6 +696,39 @@ const shadowBands = (shadow: string, rect: DOMRect): DOMRect[] =>
         return outside(rect, x, y, spread + blur);
       });
 
+const FILTER_FN =
+  /(?<name>blur|drop-shadow)\((?<args>(?:[^()]|\([^()]*\))*)\)/gu;
+
+type Tones = readonly Rgba[] | null;
+
+const filterSpill = (filter: string): { by: number; tones: Tones } => {
+  let by = 0;
+  let tones: Rgba[] | null = [];
+
+  for (const { groups } of filter.matchAll(FILTER_FN)) {
+    const args = groups?.args ?? "";
+    const [x = 0, y = 0, blur = 0] = (
+      args.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []
+    ).map(leadingNumber);
+
+    if (groups?.name === "blur") {
+      by += x * 3;
+      tones = x > 0 ? null : tones;
+    } else {
+      const color = parseColor(args.match(COLOR_TOKEN)?.[0] ?? "");
+
+      by += Math.max(Math.abs(x), Math.abs(y)) + blur * 1.5;
+
+      tones =
+        tones === null || color === null || color.outOfGamut
+          ? null
+          : [...tones, color.rgba];
+    }
+  }
+
+  return { by, tones };
+};
+
 const shadowTones = (shadow: string): Rgba[] | null => {
   const tones: Rgba[] = [];
 
@@ -1564,12 +1597,13 @@ const fillsUnder = (
     : null;
 };
 
-export type { Fill, Free, Look, Maybe, Mode, Painted, Step, Tint, View };
+export type { Fill, Free, Look, Maybe, Mode, Painted, Step, Tint, Tones, View };
 export {
   COLOR_TOKEN,
   blockOf,
   FAR,
   fillsUnder,
+  filterSpill,
   holds,
   HOLDS,
   imageMisses,
