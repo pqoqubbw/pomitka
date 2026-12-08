@@ -1667,6 +1667,27 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "yna.co.kr header language link with no header fill over a fixed black button it scrolls past",
   },
+  {
+    html: `
+      <div style="display: flex; background: rgb(255, 255, 255)">
+        <aside style="position: sticky; top: 0; align-self: flex-start; width: 280px; height: 400px; backdrop-filter: blur(24px)">
+          <a href="#cache" style="display: block; padding: 16px; color: rgb(14, 13, 12); font: 14px / 20px sans-serif">Cache-aware routing</a>
+        </aside>
+        <div style="flex: 1; height: 1600px"></div>
+      </div>`,
+    name: "docs.merge.dev sidebar whose backdrop blur only ever sees the white page",
+  },
+  {
+    html: `
+      <div style="position: relative; display: flex; background: rgb(255, 255, 255)">
+        <aside style="position: sticky; top: 0; align-self: flex-start; width: 280px; height: 400px; backdrop-filter: blur(24px)">
+          <a href="#cache" data-expect="contrast:review" style="display: block; padding: 16px; color: rgb(14, 13, 12); font: 14px / 20px sans-serif">Cache-aware routing</a>
+        </aside>
+        <div style="flex: 1; height: 1600px"></div>
+        <div style="position: absolute; top: 500px; left: 0; width: 100%; height: 200px; background: rgb(20, 20, 20)"></div>
+      </div>`,
+    name: "docs.merge.dev sidebar whose backdrop blur slides over a dark band",
+  },
 ];
 
 describe("contrast on census rows", () => {

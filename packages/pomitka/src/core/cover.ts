@@ -2074,9 +2074,6 @@ const outOfReach = (el: Element, text: DOMRect): boolean => {
   return rect.right + scrollX <= 0 || rect.bottom + scrollY <= 0;
 };
 
-const pinnedAt = (el: Element, ctx: RuleContext): boolean =>
-  pinnedRootOf(kinOf([el]), indexOf(ctx)) !== null;
-
 const pinnedRoots = (ctx: RuleContext): Element[] =>
   indexOf(ctx).pinned.map((pin) => pin.el);
 
@@ -2225,6 +2222,40 @@ const clearPath = (
 
   return (
     rest !== null && clear(reach.top + range.up, reach.height + rest, true)
+  );
+};
+
+const sweepsClear = (el: Element, rect: DOMRect, ctx: RuleContext): boolean => {
+  const self = kinOf([el]);
+  const index = indexOf(ctx);
+  const root = pinnedRootOf(self, index);
+
+  if (root === null) {
+    return true;
+  }
+
+  const chain = chainOf(el, self, index);
+
+  if (root !== el) {
+    return chain.includes(root);
+  }
+
+  const outer = chain.at(-1) ?? null;
+
+  return clearPath(
+    index,
+    { outer, reach: rect, rests: false, root },
+    {
+      after: -1,
+      ctx,
+      glyphs: ctx.pass("cover:glyphs", () => new Map<Painter, Box[]>()),
+      harmless: null,
+      kin: self,
+      near: inIsland(rect, outer, ctx),
+      seen: ctx.pass("cover:seen", () => new Map<Element, boolean>()),
+      skip: root,
+      visual: true,
+    }
   );
 };
 
@@ -2461,8 +2492,8 @@ export {
   mightBeHidden,
   inkOver,
   outOfReach,
-  pinnedAt,
   pinnedRoots,
+  sweepsClear,
   prepareCover,
   projectInto,
   underOthers,

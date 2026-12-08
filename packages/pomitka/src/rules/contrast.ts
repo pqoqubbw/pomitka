@@ -22,8 +22,8 @@ import {
   inkOver,
   outOfReach,
   PINNED,
-  pinnedAt,
   projectInto,
+  sweepsClear,
   underOthers,
   veiled,
 } from "../core/cover";
@@ -1504,7 +1504,7 @@ const blurBox = (
 };
 
 const sweptUnder = (node: Element, box: DOMRect, ctx: RuleContext): boolean =>
-  pinnedAt(node, ctx) && !screensBlur(node, box, ctx);
+  !sweepsClear(node, box, ctx) && !screensBlur(node, box, ctx);
 
 const blursOther = (
   node: Element,
