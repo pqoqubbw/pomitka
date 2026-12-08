@@ -1237,7 +1237,7 @@ const fillsOf = (
   const after = pseudo === "::after";
   const z = zOf(style.zIndex);
   const mark = plain ? null : markIn(style, shift, rect);
-  const patches = patchesFor(style, rect, plain || mark !== null);
+  const patches = patchesFor(style, rect, plain || mark !== null || masked);
 
   return cut(
     [
@@ -1288,7 +1288,10 @@ const patchesFor = (
   style: CSSStyleDeclaration,
   rect: DOMRect,
   known: boolean
-): Patch[] => (known ? patchesOf(style, rect) : [{ color: null, rect }]);
+): Patch[] =>
+  known && (plainEffects(style) || style.backgroundImage === "none")
+    ? patchesOf(style, rect)
+    : [{ color: null, rect }];
 
 const markIn = (
   style: CSSStyleDeclaration,

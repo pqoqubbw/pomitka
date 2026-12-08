@@ -89,6 +89,19 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <style>
+        .ring { position: relative; margin: 10px; padding: 16px; background: rgb(15, 16, 17); font: 13px/20px sans-serif }
+        .ring::after { content: ""; position: absolute; inset: 0; z-index: 1; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; pointer-events: none; mask-image: radial-gradient(100px 100px at 0 0, black, transparent); -webkit-mask-image: radial-gradient(100px 100px at 0 0, black, transparent) }
+        .ring.filled::after { background: rgb(240, 240, 240) }
+      </style>
+      <div style="background: rgb(8, 9, 10); padding: 10px">
+        <div class="ring"><p style="margin: 0; color: rgb(208, 214, 224)">Right now we show a spinner forever</p></div>
+        <div class="ring filled"><p data-expect="contrast:review" style="margin: 0; color: rgb(208, 214, 224)">Under a masked fill</p></div>
+      </div>`,
+    name: "linear.app comment card with a masked edge highlight ring",
+  },
+  {
+    html: `
       <div style="background: rgb(8, 9, 10); padding: 20px; font: 12px/16px monospace">
         <span data-expect="contrast:certain" style="opacity:0.4;color:rgb(138, 143, 152)">FIG 0.1</span>
         <p style="opacity:0.8;margin:0;color:rgb(255, 255, 255)">Pulse</p>

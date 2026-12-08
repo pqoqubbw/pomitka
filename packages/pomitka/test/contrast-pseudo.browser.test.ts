@@ -303,11 +303,7 @@ describe("contrast with pseudo-element fills", () => {
     engines.push(engine);
     await engine.flushNow();
 
-    expect(snapshot(engine)).toStrictEqual([
-      "bare:review:a pseudo-element paints over or under the text",
-      "low:certain:",
-      "seethrough:review:the background is an image or gradient",
-    ]);
+    expect(snapshot(engine)).toStrictEqual(["low:certain:"]);
   });
 
   it("decides text on a frosted popup from the darkest and lightest backdrop it could blur", async () => {
