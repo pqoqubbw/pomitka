@@ -3618,7 +3618,7 @@ const fillHolds = (
     ((floor !== null && !floor.contains(node)) ||
       (whole &&
         MEDIA_TAGS.has(tagOf(node)) &&
-        !contains(rectOf(node, ctx), text)) ||
+        !inkOver(el, rectOf(node, ctx))) ||
       !paintsBetween(node, el, floor))
   ) {
     return !veils(node, style, el);

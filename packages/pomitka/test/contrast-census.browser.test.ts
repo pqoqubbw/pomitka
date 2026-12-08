@@ -538,6 +538,35 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="position: relative; overflow: hidden; height: 300px">
+        <div style="position: absolute; inset: 0; overflow: hidden; filter: blur(15px)">
+          <svg aria-hidden="true" width="300" height="300" viewBox="0 0 300 300" style="margin-left: 120px">
+            <defs><linearGradient id="louvre-fill" x1="1" y1="0" x2="0" y2="1"><stop stop-color="#CDD5FC"></stop><stop offset="0.5" stop-color="#F5D1FB" stop-opacity="0.6"></stop><stop offset="1" stop-color="#FDD4C3" stop-opacity="0.4"></stop></linearGradient></defs>
+            <path d="M0 0H300V300H0Z" fill="url(#louvre-fill)"></path>
+          </svg>
+        </div>
+        <div style="position: relative; z-index: 1; padding: 100px 0 0 30px">
+          <p data-expect="contrast:review" style="max-width: 520px; margin: 0; color: rgb(117, 117, 117); font: 22px/28px sans-serif">Mono helps businesses link their customers accounts for financial data, bank payments and identity verification across Africa.</p>
+        </div>
+      </div>`,
+    name: "mono.co hero paragraph over a blurred pastel svg that covers part of it",
+  },
+  {
+    html: `
+      <div style="position: relative; overflow: hidden; height: 300px">
+        <div style="position: absolute; inset: 0; overflow: hidden; filter: blur(15px)">
+          <svg aria-hidden="true" width="100" height="22" viewBox="0 0 100 22" style="position: absolute; top: 131px; left: 430px">
+            <path d="M0 0H100V22H0Z" fill="#CDD5FC"></path>
+          </svg>
+        </div>
+        <div style="position: relative; z-index: 1; padding: 100px 0 0 30px">
+          <p style="width: max-content; margin: 0; white-space: nowrap; color: rgb(117, 117, 117); font: 22px/28px sans-serif">Mono helps businesses link their customers accounts<br>across Africa.</p>
+        </div>
+      </div>`,
+    name: "mono.co hero paragraph beside a blurred pastel svg in the room after its short last line",
+  },
+  {
+    html: `
       <div style="background: rgb(242, 241, 238)">
         <header style="position: sticky; top: 0; z-index: 30; height: 64px">
           <div style="position: absolute; inset: 0; opacity: 0.5; background: rgb(242, 241, 238)"></div>
