@@ -1844,9 +1844,23 @@ const noteRoot = (
   back: Back[],
   at: number,
   layer: Layer,
-  opaque: boolean
+  {
+    chain,
+    ctx,
+    current,
+    opaque,
+  }: {
+    chain: readonly Element[];
+    ctx: RuleContext;
+    current: () => DOMRect | null;
+    opaque: boolean;
+  }
 ): void => {
-  if (!opaque && layer.image !== null) {
+  if (
+    !opaque &&
+    layer.image !== null &&
+    !pinnedAway(layer, chain, current, ctx)
+  ) {
     back.push({ at, reason: layer.image });
   }
 };
@@ -1928,12 +1942,7 @@ const walkWith = (
         back.push({ at, reason });
       }
     } else if (opaque || node === html || node === propagated) {
-      noteRoot(
-        back,
-        at,
-        layer,
-        opaque || pinnedAway(layer, chain, current, ctx)
-      );
+      noteRoot(back, at, layer, { chain, ctx, current, opaque });
     } else {
       wide ||= layer.wide;
 
