@@ -206,12 +206,62 @@ const placedPseudo = (el: Element, ctx: RuleContext): boolean => {
   });
 };
 
+const SHAPES: ReadonlySet<string> = new Set([
+  "circle",
+  "ellipse",
+  "line",
+  "path",
+  "polygon",
+  "polyline",
+  "rect",
+]);
+
+const UNSEEN: ReadonlySet<string> = new Set(["desc", "metadata", "title"]);
+
+const unpainted = (paint: string): boolean =>
+  paint === "none" || CLEAR.has(paint);
+
+const blankSvg = (el: Element): boolean => {
+  if (el.namespaceURI !== SVG_NS || tagOf(el) !== "svg") {
+    return false;
+  }
+
+  for (const node of el.querySelectorAll("*")) {
+    const tag = tagOf(node);
+
+    if (UNSEEN.has(tag)) {
+      continue;
+    }
+
+    const s = getComputedStyle(node);
+
+    if (tag === "g" && s.filter === "none") {
+      continue;
+    }
+
+    if (
+      !SHAPES.has(tag) ||
+      (s.display !== "none" &&
+        (!unpainted(s.fill) ||
+          !(unpainted(s.stroke) || s.strokeWidth === "0px") ||
+          s.markerStart !== "none" ||
+          s.markerMid !== "none" ||
+          s.markerEnd !== "none" ||
+          s.filter !== "none"))
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 const paintsBox = (
   el: Element,
   s: CSSStyleDeclaration,
   ctx: RuleContext
 ): boolean =>
-  MEDIA.has(tagOf(el)) ||
+  (MEDIA.has(tagOf(el)) && !blankSvg(el)) ||
   !CLEAR.has(s.backgroundColor) ||
   s.backgroundImage !== "none" ||
   !inertFilter(s.filter) ||

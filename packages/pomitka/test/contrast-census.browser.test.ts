@@ -1144,6 +1144,43 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <style>
+        .stage { padding: 20px; background: rgb(8, 8, 8); font: 16px sans-serif; }
+        .shell { position: relative; width: 400px; margin-bottom: 20px; }
+        .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .content { position: relative; padding: 16px; color: rgb(240, 240, 240); }
+        .content p { color: rgb(160, 160, 160); }
+      </style>
+      <section class="stage">
+        <div class="shell">
+          <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: transparent; stroke: transparent; stroke-width: 0"></path></svg>
+          <div class="content"><h3>Free</h3><p>Build and test your first agents.</p></div>
+        </div>
+        <div class="shell">
+          <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><title>frame</title><g><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: transparent; stroke: transparent; stroke-width: 0"></path></g></svg>
+          <div class="content"><h3>Free</h3><p>Build and test your first agents.</p></div>
+        </div>
+        <div class="shell">
+          <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: none; stroke: none; stroke-width: 0"></path></svg>
+          <div class="content"><h3>Free</h3><p>Build and test your first agents.</p></div>
+        </div>
+        <div class="shell">
+          <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: rgb(240, 240, 240); stroke: transparent; stroke-width: 0"></path></svg>
+          <div class="content"><h3 data-expect="contrast:review">Free</h3><p data-expect="contrast:review">Build and test your first agents.</p></div>
+        </div>
+        <div class="shell">
+          <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: transparent; stroke: rgb(240, 240, 240); stroke-width: 40"></path></svg>
+          <div class="content"><h3 data-expect="contrast:review">Free</h3><p data-expect="contrast:review">Build and test your first agents.</p></div>
+        </div>
+        <div class="shell">
+          <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: transparent; stroke: transparent; stroke-width: 0"></path><text x="20" y="60" fill="rgb(240, 240, 240)">Free</text></svg>
+          <div class="content"><h3 data-expect="contrast:review">Free</h3><p data-expect="contrast:review">Build and test your first agents.</p></div>
+        </div>
+      </section>`,
+    name: "mastra.ai pricing cards over an svg frame whose path paints nothing",
+  },
+  {
+    html: `
       <main style="overflow: hidden auto; background: rgb(0, 0, 0); font: 16px sans-serif">
         <div style="width: calc(100% + 16px); height: 1px"></div>
         <div style="display: flex">
