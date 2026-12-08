@@ -219,52 +219,54 @@ const imageMisses = (
 
   return (
     layers.length > 0 &&
-    layers.every(([index, layer]) => {
-      const known = sizeOf(layer);
+    layers
+      .filter(([, layer]) => !clearLayer(layer))
+      .every(([index, layer]) => {
+        const known = sizeOf(layer);
 
-      if ((known?.[0] === 0 && known[1] === 0) || clearLayer(layer)) {
-        return true;
-      }
+        if (known?.[0] === 0 && known[1] === 0) {
+          return true;
+        }
 
-      const attachment = cycled(attachments, index, "scroll");
-      const fixed = attachment === "fixed" ? view : null;
+        const attachment = cycled(attachments, index, "scroll");
+        const fixed = attachment === "fixed" ? view : null;
 
-      if (attachment !== "scroll" && fixed === null) {
-        return false;
-      }
+        if (attachment !== "scroll" && fixed === null) {
+          return false;
+        }
 
-      const box =
-        fixed === null
-          ? boxIn(rect, style, cycled(origins, index, "padding-box"))
-          : new DOMRect(0, 0, fixed.width, fixed.height);
-      const [left, right] = fixed?.x ?? [text.left, text.right];
-      const [top, bottom] = fixed?.y ?? [text.top, text.bottom];
-      const words = wordsOf(cycled(sizes, index, "auto"));
-      const natural = words.every((word) => word === "auto") ? known : null;
-      const [width, height] = natural?.map((value) => `${value}px`) ?? words;
-      const [x, y] = wordsOf(cycled(positions, index, "0% 0%"));
-      const repeat = wordsOf(cycled(repeats, index, "repeat"));
-      const [rx, ry] = AXIS_REPEAT[repeat[0] ?? ""] ?? [
-        repeat[0],
-        repeat[1] ?? repeat[0],
-      ];
+        const box =
+          fixed === null
+            ? boxIn(rect, style, cycled(origins, index, "padding-box"))
+            : new DOMRect(0, 0, fixed.width, fixed.height);
+        const [left, right] = fixed?.x ?? [text.left, text.right];
+        const [top, bottom] = fixed?.y ?? [text.top, text.bottom];
+        const words = wordsOf(cycled(sizes, index, "auto"));
+        const natural = words.every((word) => word === "auto") ? known : null;
+        const [width, height] = natural?.map((value) => `${value}px`) ?? words;
+        const [x, y] = wordsOf(cycled(positions, index, "0% 0%"));
+        const repeat = wordsOf(cycled(repeats, index, "repeat"));
+        const [rx, ry] = AXIS_REPEAT[repeat[0] ?? ""] ?? [
+          repeat[0],
+          repeat[1] ?? repeat[0],
+        ];
 
-      return (
-        PLACED_LAYER.test(layer) &&
-        (spanMisses(width, x, rx, {
-          from: left,
-          start: box.left,
-          to: right,
-          total: box.width,
-        }) ||
-          spanMisses(height, y, ry, {
-            from: top,
-            start: box.top,
-            to: bottom,
-            total: box.height,
-          }))
-      );
-    })
+        return (
+          PLACED_LAYER.test(layer) &&
+          (spanMisses(width, x, rx, {
+            from: left,
+            start: box.left,
+            to: right,
+            total: box.width,
+          }) ||
+            spanMisses(height, y, ry, {
+              from: top,
+              start: box.top,
+              to: bottom,
+              total: box.height,
+            }))
+        );
+      })
   );
 };
 
