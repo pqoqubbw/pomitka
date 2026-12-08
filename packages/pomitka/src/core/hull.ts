@@ -1,8 +1,10 @@
 import { mixOklab, parseColor } from "./color";
 import type { Rgba } from "./color";
-import { argsOfList, positionOf, wordsOf } from "./layers";
+import { argsOfList, boxIn, cycled, positionOf, wordsOf } from "./layers";
 import { indexed } from "./native";
-import { toneSamples } from "./pixels";
+import { leadingNumber } from "./number";
+import { gridOf, toneSamples, windowTone } from "./pixels";
+import type { Grid } from "./pixels";
 
 const GRADIENT_CALL =
   /^(?:repeating-)?(?:linear|radial|conic)-gradient\((?<inner>.*)\)$/su;
@@ -301,16 +303,212 @@ const LINEAR_CALL = /^linear-gradient\((?<inner>.*)\)$/su;
 
 const FULL: ReadonlySet<string> = new Set(["auto", "auto auto", "cover"]);
 
+const REPEATS: Readonly<Record<string, readonly [string, string]>> = {
+  "no-repeat": ["no-repeat", "no-repeat"],
+  repeat: ["repeat", "repeat"],
+  "repeat-x": ["repeat", "no-repeat"],
+  "repeat-y": ["no-repeat", "repeat"],
+};
+
+type Reach = { low: number; high: number; clear: boolean };
+
+const axisWindow = (
+  [from, to]: readonly [number, number],
+  start: number,
+  size: number,
+  natural: number,
+  repeat: string | undefined
+): Reach | null => {
+  if (!(size > 0) || (repeat !== "repeat" && repeat !== "no-repeat")) {
+    return null;
+  }
+
+  let low = from - start;
+  let high = to - start;
+  let clear = false;
+
+  if (repeat === "repeat") {
+    const shift = Math.floor(low / size) * size;
+
+    low -= shift;
+    high -= shift;
+
+    if (high > size) {
+      return { clear: false, high: natural, low: 0 };
+    }
+  } else {
+    clear = low < 0 || high > size;
+    low = Math.max(low, 0);
+    high = Math.min(high, size);
+
+    if (high <= low) {
+      return { clear: true, high: -1, low: 0 };
+    }
+  }
+
+  const scale = natural / size;
+  const pad = Math.max(1, scale) + 1;
+
+  return { clear, high: high * scale + pad, low: low * scale - pad };
+};
+
+const unscaled = (style: CSSStyleDeclaration, box: DOMRect): boolean => {
+  const border = style.boxSizing === "border-box";
+  const extra = (sides: readonly string[]): number =>
+    border ? 0 : sides.reduce((sum, side) => sum + leadingNumber(side), 0);
+  const width =
+    leadingNumber(style.width) +
+    extra([
+      style.paddingLeft,
+      style.paddingRight,
+      style.borderLeftWidth,
+      style.borderRightWidth,
+    ]);
+  const height =
+    leadingNumber(style.height) +
+    extra([
+      style.paddingTop,
+      style.paddingBottom,
+      style.borderTopWidth,
+      style.borderBottomWidth,
+    ]);
+
+  return (
+    Math.abs(width - box.width) <= 0.5 && Math.abs(height - box.height) <= 0.5
+  );
+};
+
+const tileOf = (
+  words: readonly string[],
+  grid: Grid,
+  origin: DOMRect
+): readonly [number, number] | null => {
+  const [first = "auto", second = "auto"] = words;
+
+  if (first === "cover" || first === "contain") {
+    const fit = (first === "cover" ? Math.max : Math.min)(
+      origin.width / grid.width,
+      origin.height / grid.height
+    );
+
+    return [grid.width * fit, grid.height * fit];
+  }
+
+  const w = first === "auto" ? null : positionOf(first, origin.width);
+  const h = second === "auto" ? null : positionOf(second, origin.height);
+
+  if (Number.isNaN(w) || Number.isNaN(h)) {
+    return null;
+  }
+
+  if (w === null && h === null) {
+    return [grid.width, grid.height];
+  }
+
+  return [
+    w ?? ((h ?? 0) * grid.width) / grid.height,
+    h ?? ((w ?? 0) * grid.height) / grid.width,
+  ];
+};
+
+const imageWindow = (
+  grid: Grid,
+  place: Place,
+  text: DOMRect
+): Rgba[] | null => {
+  const { box, index, style } = place;
+
+  if (!unscaled(style, box)) {
+    return null;
+  }
+
+  const origin = boxIn(
+    box,
+    style,
+    cycled(argsOfList(style.backgroundOrigin), index, "padding-box")
+  );
+  const tile = tileOf(
+    wordsOf(cycled(argsOfList(style.backgroundSize), index, "auto")),
+    grid,
+    origin
+  );
+  const [px = "0%", py = "0%"] = wordsOf(
+    cycled(argsOfList(style.backgroundPosition), index, "0% 0%")
+  );
+  const repeat = wordsOf(
+    cycled(argsOfList(style.backgroundRepeat), index, "repeat")
+  );
+  const [rx, ry] =
+    repeat.length === 1 ? (REPEATS[repeat[0] ?? ""] ?? []) : repeat;
+
+  if (tile === null) {
+    return null;
+  }
+
+  const x = positionOf(px, origin.width - tile[0]);
+  const y = positionOf(py, origin.height - tile[1]);
+
+  if (x === null || y === null || Number.isNaN(x) || Number.isNaN(y)) {
+    return null;
+  }
+
+  const across = axisWindow(
+    [text.left, text.right],
+    origin.left + x,
+    tile[0],
+    grid.width,
+    rx
+  );
+  const down = axisWindow(
+    [text.top, text.bottom],
+    origin.top + y,
+    tile[1],
+    grid.height,
+    ry
+  );
+
+  if (across === null || down === null) {
+    return null;
+  }
+
+  const clear = across.clear || down.clear;
+
+  if (across.high < across.low || down.high < down.low) {
+    return [CLEAR];
+  }
+
+  const tone = windowTone(grid, {
+    x0: across.low,
+    x1: across.high,
+    y0: down.low,
+    y1: down.high,
+  });
+
+  return clear && !tone.includes(CLEAR) ? [CLEAR, ...tone] : tone;
+};
+
+type Place = { box: DOMRect; index: number; style: CSSStyleDeclaration };
+
+const urlSamples = (
+  layer: string,
+  place: Place | null,
+  text: DOMRect
+): Rgba[] | null => {
+  const whole = toneSamples(layer);
+  const grid = whole === null ? null : gridOf(layer);
+
+  return (
+    (grid === null || place === null ? null : imageWindow(grid, place, text)) ??
+    whole
+  );
+};
+
 const layerSamples = (
   layer: string,
   gaps: boolean,
   box: DOMRect | null,
   text: DOMRect
 ): Rgba[] | null => {
-  if (layer.startsWith("url(")) {
-    return toneSamples(layer);
-  }
-
   const linear = gaps ? undefined : LINEAR_CALL.exec(layer)?.groups?.inner;
   const head = linear === undefined ? null : headOf(linear);
   const direction =
@@ -372,9 +570,17 @@ const gradientHull = (
   const placed = argsOfList(style.backgroundAttachment).every(
     (value) => value === "scroll"
   );
-  const layers = argsOfList(style.backgroundImage)
-    .filter((layer) => layer !== "none")
-    .map((layer) => layerSamples(layer, gaps, placed ? box : null, text));
+  const layers = [...indexed(argsOfList(style.backgroundImage))]
+    .filter(([, layer]) => layer !== "none")
+    .map(([index, layer]) =>
+      layer.startsWith("url(")
+        ? urlSamples(
+            layer,
+            placed && box !== null ? { box, index, style } : null,
+            text
+          )
+        : layerSamples(layer, gaps, placed ? box : null, text)
+    );
 
   const [first = null, ...rest] = layers;
   let hull = first;

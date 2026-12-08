@@ -4,11 +4,13 @@ import type { Rgba } from "./color";
 import { gradientHull } from "./hull";
 import {
   argsOfList,
+  boxIn,
   cycled,
   linearLayers,
   listOf,
   positionOf,
   regionOf,
+  shrink,
   wordsOf,
 } from "./layers";
 import { indexed } from "./native";
@@ -73,45 +75,6 @@ const scaled = (color: Rgba, opacity: number): Rgba => ({
   ...color,
   a: color.a * opacity,
 });
-
-const shrink = (rect: DOMRect, by: readonly number[]): DOMRect => {
-  const [top = 0, right = 0, bottom = 0, left = 0] = by;
-
-  return new DOMRect(
-    rect.left + left,
-    rect.top + top,
-    Math.max(rect.width - left - right, 0),
-    Math.max(rect.height - top - bottom, 0)
-  );
-};
-
-const boxIn = (
-  rect: DOMRect,
-  style: CSSStyleDeclaration,
-  box: string
-): DOMRect => {
-  const borders = [
-    style.borderTopWidth,
-    style.borderRightWidth,
-    style.borderBottomWidth,
-    style.borderLeftWidth,
-  ].map((value) => leadingNumber(value));
-  const paddings = [
-    style.paddingTop,
-    style.paddingRight,
-    style.paddingBottom,
-    style.paddingLeft,
-  ].map((value) => leadingNumber(value));
-
-  if (box === "content-box") {
-    return shrink(
-      rect,
-      borders.map((value, index) => value + (paddings[index] ?? 0))
-    );
-  }
-
-  return box === "padding-box" ? shrink(rect, borders) : rect;
-};
 
 const paintedBox = (
   rect: DOMRect,
@@ -621,6 +584,8 @@ const TOWARD_TEXT = {
   "::before": ["marginRight", "marginBottom"],
 } as const;
 
+const ROW_SIDES = ["marginLeft", "marginRight"] as const;
+
 const inFlow = (
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number],
@@ -632,7 +597,9 @@ const inFlow = (
   style.rotate === "none" &&
   style.scale === "none" &&
   style.translate === "none" &&
-  TOWARD_TEXT[pseudo].every((margin) => leadingNumber(style[margin]) >= 0) &&
+  (row ? ROW_SIDES : TOWARD_TEXT[pseudo]).every(
+    (margin) => leadingNumber(style[margin]) >= 0
+  ) &&
   (style.position !== "relative" ||
     [style.top, style.right, style.bottom, style.left].every(
       (offset) => offset === "auto" || leadingNumber(offset) === 0
@@ -885,15 +852,113 @@ const gridRect = (
   );
 };
 
+const FLOAT_HOSTS: ReadonlySet<string> = new Set([
+  "block",
+  "flow-root",
+  "inline-block",
+]);
+
+const CLIPS_FLOW: ReadonlySet<string> = new Set(["hidden", "auto", "scroll"]);
+
+const floatRect = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): DOMRect | null => {
+  const block = getComputedStyle(host);
+
+  if (
+    pseudo !== "::before" ||
+    (style.float !== "left" && style.float !== "right") ||
+    !style.width.endsWith("px") ||
+    !style.height.endsWith("px") ||
+    !FLOAT_HOSTS.has(block.display) ||
+    block.writingMode !== "horizontal-tb" ||
+    scrollsNow(host, block) ||
+    !(
+      block.display !== "block" ||
+      CLIPS_FLOW.has(block.overflowX) ||
+      CLIPS_FLOW.has(block.overflowY) ||
+      block.float !== "none" ||
+      block.position === "absolute" ||
+      block.position === "fixed"
+    )
+  ) {
+    return null;
+  }
+
+  const box = paddingBox(host);
+  const [width, height] = sizeOfPseudo(style);
+  const x = box.left - host.scrollLeft;
+  const left = x + px(block.paddingLeft) + px(style.marginLeft);
+  const right = x + box.width - px(block.paddingRight) - px(style.marginRight);
+
+  return new DOMRect(
+    style.float === "left" ? left : right - width,
+    box.top - host.scrollTop + px(block.paddingTop) + px(style.marginTop),
+    width,
+    height
+  );
+};
+
+const LEADS: ReadonlySet<string> = new Set(["start", "left", "justify"]);
+
+const leadRect = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number],
+  shift: Shift
+): DOMRect | null => {
+  const block = getComputedStyle(host);
+
+  if (
+    pseudo !== "::before" ||
+    style.display !== "inline-block" ||
+    !style.width.endsWith("px") ||
+    !style.height.endsWith("px") ||
+    !FLOAT_HOSTS.has(block.display) ||
+    block.writingMode !== "horizontal-tb" ||
+    block.direction !== "ltr" ||
+    !LEADS.has(block.textAlign) ||
+    px(block.textIndent) !== 0 ||
+    scrollsNow(host, block)
+  ) {
+    return null;
+  }
+
+  const box = paddingBox(host);
+  const [width, height] = sizeOfPseudo(style);
+  const spun = moved(
+    new DOMRect(
+      box.left - host.scrollLeft + px(block.paddingLeft) + px(style.marginLeft),
+      box.top,
+      width,
+      height
+    ),
+    shift,
+    style.transformOrigin
+  );
+
+  return new DOMRect(
+    spun.left,
+    box.top - spun.height,
+    spun.width,
+    box.height + spun.height * 2
+  );
+};
+
 const placeOf = (
   host: Element,
   style: CSSStyleDeclaration,
-  shift: Shift
+  shift: Shift,
+  pseudo: (typeof PSEUDOS)[number]
 ): DOMRect | null => {
   if (style.position === "static") {
-    const area = gridRect(host, style);
+    const area = gridRect(host, style) ?? floatRect(host, style, pseudo);
 
-    return area && moved(area, shift, style.transformOrigin);
+    return area === null
+      ? leadRect(host, style, pseudo, shift)
+      : moved(area, shift, style.transformOrigin);
   }
 
   if (style.position !== "absolute" && style.position !== "fixed") {
@@ -980,7 +1045,7 @@ const fillsOf = (
     return [];
   }
 
-  const rect = shift === null ? null : placeOf(host, style, shift);
+  const rect = shift === null ? null : placeOf(host, style, shift, pseudo);
 
   if (shift === null || rect === null) {
     return null;

@@ -1,3 +1,5 @@
+import { leadingNumber } from "./number";
+
 type Region = { x: number; y: number; w: number; h: number };
 
 const splitTop = (value: string, comma: boolean): string[] => {
@@ -191,6 +193,45 @@ const regionOf = (
     : null;
 };
 
+const shrink = (rect: DOMRect, by: readonly number[]): DOMRect => {
+  const [top = 0, right = 0, bottom = 0, left = 0] = by;
+
+  return new DOMRect(
+    rect.left + left,
+    rect.top + top,
+    Math.max(rect.width - left - right, 0),
+    Math.max(rect.height - top - bottom, 0)
+  );
+};
+
+const boxIn = (
+  rect: DOMRect,
+  style: CSSStyleDeclaration,
+  box: string
+): DOMRect => {
+  const borders = [
+    style.borderTopWidth,
+    style.borderRightWidth,
+    style.borderBottomWidth,
+    style.borderLeftWidth,
+  ].map((value) => leadingNumber(value));
+  const paddings = [
+    style.paddingTop,
+    style.paddingRight,
+    style.paddingBottom,
+    style.paddingLeft,
+  ].map((value) => leadingNumber(value));
+
+  if (box === "content-box") {
+    return shrink(
+      rect,
+      borders.map((value, index) => value + (paddings[index] ?? 0))
+    );
+  }
+
+  return box === "padding-box" ? shrink(rect, borders) : rect;
+};
+
 const LINEAR_CALL = /^linear-gradient\((?<inner>.*)\)$/su;
 
 const linearLayers = (image: string): string[] | null => {
@@ -206,6 +247,8 @@ const linearLayers = (image: string): string[] | null => {
 export type { Region };
 export {
   argsOfList,
+  boxIn,
+  shrink,
   cycled,
   linearLayers,
   listOf,

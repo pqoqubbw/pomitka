@@ -39,6 +39,38 @@ const tinted = (fill: string): string => {
   return `url("${canvas.toDataURL("image/png")}")`;
 };
 
+const halves = (
+  width: number,
+  height: number,
+  left: string,
+  right: string
+): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = width;
+  canvas.height = height;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = left;
+    paint.fillRect(0, 0, width / 2, height);
+    paint.fillStyle = right;
+    paint.fillRect(width / 2, 0, width / 2, height);
+  }
+
+  return `url("${canvas.toDataURL("image/png")}")`;
+};
+
+const PAGE = halves(400, 120, "rgb(0, 0, 0)", "rgb(255, 255, 255)");
+
+const VEIL = halves(
+  400,
+  40,
+  "rgba(200, 0, 0, 0.9)",
+  "rgba(160, 175, 169, 0.55)"
+);
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -1250,6 +1282,285 @@ const CASES: readonly { name: string; html: string }[] = [
         </nav>
       </div>`,
     name: "docs.gradle.org sidebar links under the header's small shadow",
+  },
+  {
+    html: `
+      <style>
+        .bar { display: flex; gap: 24px; padding: 20px; background: rgb(25, 39, 56); font: 14px sans-serif; }
+        .link { position: relative; display: inline-block; padding: 2px 4px; }
+        .pw { position: relative; z-index: 1; overflow: clip; }
+        .pw p { margin: 0; color: rgb(238, 242, 245); }
+        .wipe { position: absolute; inset: 0; background: rgb(238, 242, 245); }
+      </style>
+      <nav class="bar">
+        <a class="link" href="#a"><div class="pw"><p>About</p></div><div class="wipe" style="clip-path: inset(100% 0% 0%)"></div></a>
+        <a class="link" href="#t"><div class="pw"><p>Technology</p></div><div class="wipe" style="clip-path: inset(0% 100% 0% 0%)"></div></a>
+        <a class="link" href="#o"><div class="pw"><p>Orion</p></div><div class="wipe" style="clip-path: circle(0px)"></div></a>
+        <a class="link" href="#n"><div class="pw"><p>News</p></div><div style="clip-path: inset(50% 50%)"><div class="wipe"></div></div></a>
+        <a class="link" href="#b"><div class="pw"><p data-expect="contrast:review">Blog</p></div><div class="wipe" style="clip-path: inset(40% 0% 0%)"></div></a>
+        <a class="link" href="#f"><div class="pw"><p data-expect="contrast:review">Faq</p></div><div class="wipe" style="clip-path: inset(0px 0px 1px)"></div></a>
+        <a class="link" href="#c"><div class="pw"><p data-expect="contrast:review">Careers</p></div><div class="wipe" style="clip-path: inset(10% 20%)"></div></a>
+      </nav>`,
+    name: "helionenergy.com nav hover wipe clipped away to nothing",
+  },
+  {
+    html: `
+      <style>
+        .docs a { position: relative; display: block; height: 24px; padding: 4px 12px; overflow: hidden; background: rgb(249, 249, 249); color: rgb(51, 51, 51); font: 14px/24px sans-serif; }
+        .docs a::before { content: ""; float: left; width: 16px; height: 16px; margin: 4px 10px 0 0; background: rgb(0, 0, 0); }
+        .docs a.tight::before { margin-right: -60px; }
+        .docs span { display: block; overflow: hidden; }
+      </style>
+      <nav class="docs">
+        <a href="#css"><span>CSS</span></a>
+        <a href="#html">HTML</a>
+        <a href="#js" class="tight"><span data-expect="contrast:review">JavaScript</span></a>
+      </nav>`,
+    name: "devdocs.io sidebar sprite floated beside the link text",
+  },
+  {
+    html: `
+      <style>
+        .bar a { display: flex; align-items: center; padding: 0 12px; height: 64px; background: rgb(255, 252, 249); color: rgb(44, 36, 40); font: 500 14px sans-serif; }
+        .bar a::after { content: ""; display: block; width: 11px; height: 11px; margin: -1px 0 0 4px; background: rgb(117, 105, 113); }
+        .bar a.over::after { margin-left: -40px; }
+      </style>
+      <nav class="bar">
+        <a href="#v"><span>mise-versions</span></a>
+        <a href="#o" class="over"><span data-expect="contrast:review">mise-versions</span></a>
+      </nav>`,
+    name: "mise.jdx.dev external link icon after the text in a flex row",
+  },
+  {
+    html: `
+      <style>
+        .releases span { display: block; color: rgb(139, 34, 82); background: rgb(255, 252, 249); font: 600 15px sans-serif; }
+        .releases span::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 7px 2px 1.4px; border-right: 1px solid; border-bottom: 1px solid; transform: rotate(-45deg); }
+        .releases span.over::before { width: 30px; height: 12px; margin-right: -30px; background: rgb(139, 34, 82); transform: none; }
+      </style>
+      <div class="releases">
+        <span>2026.12.5</span>
+        <span class="over" data-expect="contrast:review">2026.12.4</span>
+      </div>`,
+    name: "mise.jdx.dev release version after a rotated inline chevron",
+  },
+  {
+    html: `
+      <style>
+        html { overflow: auto; }
+        .page { position: relative; }
+        .page::after { content: ""; position: fixed; top: 80px; right: 24px; width: 85px; height: 225px; z-index: 10; background: rgb(200, 0, 0); }
+        .page.wide::after { left: 0; right: 0; width: auto; }
+        .page h1 { margin: 0; width: 300px; color: rgb(17, 17, 17); font: 30px sans-serif; }
+      </style>
+      <div class="page"><h1>Introduction to Compute</h1><div style="height: 2000px"></div></div>`,
+    name: "fal.ai docs column with a fixed decoration to the side of the text",
+  },
+  {
+    html: `
+      <style>
+        html { overflow: auto; }
+        .page { position: relative; }
+        .page::after { content: ""; position: fixed; top: 0; left: 0; width: 400px; height: 225px; z-index: 10; background: rgba(200, 0, 0, 0.5); }
+        .page h1 { margin: 0; width: 300px; color: rgb(17, 17, 17); font: 30px sans-serif; }
+      </style>
+      <div class="page"><h1 data-expect="contrast:review">Introduction to Compute</h1><div style="height: 2000px"></div></div>`,
+    name: "fal.ai docs column with a fixed decoration over the text",
+  },
+  {
+    html: `
+      <style>
+        .page { position: relative; width: 400px; height: 120px; margin-bottom: 10px; background: rgb(255, 255, 255) ${PAGE} no-repeat 0 0; font: 14px sans-serif; }
+        .page span { position: absolute; top: 50px; color: rgb(0, 0, 0); white-space: nowrap; }
+        .page .light { color: rgb(255, 255, 255); }
+        .veil { position: relative; height: 40px; background: ${VEIL} no-repeat 0 0; }
+        .veil span { position: absolute; top: 12px; }
+      </style>
+      <div class="page"><span style="left: 240px">search samba.org</span><span class="light" style="left: 20px">think Samba</span></div>
+      <div class="page" style="background-size: 200px 60px"><span style="left: 120px; top: 70px">Releases</span><span style="left: 60px; top: 10px" data-expect="contrast:review">Where is Steve?</span></div>
+      <div class="page" style="background-repeat: repeat-x; background-size: 100px 120px; width: 400px"><span style="left: 256px">Go</span><span style="left: 256px; top: 80px" data-expect="contrast:review">get Samba</span></div>
+      <div class="page"><span style="left: 20px" data-expect="contrast:certain">On the dark half</span><span style="left: 160px" data-expect="contrast:review">Across both halves</span></div>
+      <div class="page" style="background-position: 200px 0"><span style="left: 20px">Before the image</span><span style="left: 220px" data-expect="contrast:certain">Where it starts</span></div>
+      <div class="page"><div class="veil"><span style="left: 240px">search samba.org:</span><span class="light" style="left: 20px">hack Samba</span></div></div>
+      <div class="page"><div class="veil"><span style="left: 20px" data-expect="contrast:certain">contact Samba</span></div></div>`,
+    name: "samba.org text bounded by the part of a page image under it",
+  },
+  {
+    html: `
+      <style>
+        .stage { padding: 20px; background: rgb(8, 8, 8); font: 16px sans-serif; }
+        .shell { position: relative; width: 400px; margin-bottom: 20px; }
+        .frame { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .content { position: relative; padding: 16px; color: rgb(240, 240, 240); }
+        .content p { color: rgb(160, 160, 160); }
+      </style>
+      <section class="stage">
+        <div class="shell">
+          <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: transparent; stroke: transparent; stroke-width: 0"></path></svg>
+          <div class="content"><h3>Free</h3><p>Build and test your first agents.</p></div>
+        </div>
+        <div class="shell">
+          <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><title>frame</title><g><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: transparent; stroke: transparent; stroke-width: 0"></path></g></svg>
+          <div class="content"><h3>Free</h3><p>Build and test your first agents.</p></div>
+        </div>
+        <div class="shell">
+          <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: none; stroke: none; stroke-width: 0"></path></svg>
+          <div class="content"><h3>Free</h3><p>Build and test your first agents.</p></div>
+        </div>
+        <div class="shell">
+          <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: rgb(240, 240, 240); stroke: transparent; stroke-width: 0"></path></svg>
+          <div class="content"><h3 data-expect="contrast:review">Free</h3><p data-expect="contrast:review">Build and test your first agents.</p></div>
+        </div>
+        <div class="shell">
+          <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: transparent; stroke: rgb(240, 240, 240); stroke-width: 40"></path></svg>
+          <div class="content"><h3 data-expect="contrast:review">Free</h3><p data-expect="contrast:review">Build and test your first agents.</p></div>
+        </div>
+        <div class="shell">
+          <svg class="frame" aria-hidden="true" viewBox="0 0 400 120" preserveAspectRatio="none"><path d="M 16 0 H 384 A 16 16 0 0 1 400 16 V 104 A 16 16 0 0 1 384 120 H 16 A 16 16 0 0 1 0 104 V 16 A 16 16 0 0 1 16 0 Z" vector-effect="non-scaling-stroke" style="fill: transparent; stroke: transparent; stroke-width: 0"></path><text x="20" y="60" fill="rgb(240, 240, 240)">Free</text></svg>
+          <div class="content"><h3 data-expect="contrast:review">Free</h3><p data-expect="contrast:review">Build and test your first agents.</p></div>
+        </div>
+      </section>`,
+    name: "mastra.ai pricing cards over an svg frame whose path paints nothing",
+  },
+  {
+    html: `
+      <main style="overflow: hidden auto; background: rgb(0, 0, 0); font: 16px sans-serif">
+        <div style="width: calc(100% + 16px); height: 1px"></div>
+        <div style="display: flex">
+          <div style="width: 300px"><div style="height: 1200px"></div><div style="height: 200px; margin-right: -200px; background: rgb(240, 240, 240)"></div></div>
+          <div style="width: 300px"><div style="position: sticky; top: 0; color: rgb(255, 255, 255)"><h1>shut up warren tee</h1><p>lol lmao</p></div></div>
+        </div>
+        <div style="height: 3000px"></div>
+      </main>`,
+    name: "swag.htmx.org sticky column in a scroll box that cannot scroll",
+  },
+  {
+    html: `
+      <main style="background: rgb(0, 0, 0); font: 16px sans-serif">
+        <div style="width: calc(100% + 16px); height: 1px"></div>
+        <div style="display: flex">
+          <div style="width: 300px"><div style="height: 1200px"></div><div style="height: 200px; margin-right: -200px; background: rgb(240, 240, 240)"></div></div>
+          <div style="width: 300px"><div style="position: sticky; top: 0; color: rgb(255, 255, 255)"><h1 data-expect="contrast:review">shut up warren tee</h1><p data-expect="contrast:review">lol lmao</p></div></div>
+        </div>
+        <div style="height: 3000px"></div>
+      </main>`,
+    name: "swag.htmx.org sticky column that slides over a light block on the page",
+  },
+  {
+    html: `
+      <main style="height: 600px; overflow: hidden auto; background: rgb(0, 0, 0); font: 16px sans-serif">
+        <div style="width: calc(100% + 16px); height: 1px"></div>
+        <div style="display: flex">
+          <div style="width: 300px"><div style="height: 1200px"></div><div style="height: 200px; margin-right: -200px; background: rgb(240, 240, 240)"></div></div>
+          <div style="width: 300px"><div style="position: sticky; top: 0; color: rgb(255, 255, 255)"><h1 data-expect="contrast:review">shut up warren tee</h1><p data-expect="contrast:review">lol lmao</p></div></div>
+        </div>
+        <div style="height: 3000px"></div>
+      </main>`,
+    name: "swag.htmx.org sticky column in a scroll box that scrolls",
+  },
+  {
+    html: `
+      <style>
+        .doc { display: flex; background: rgb(255, 255, 255); font: 14px/20px sans-serif; }
+        .doc main { width: 400px; padding-top: 600px; }
+        .doc aside { width: 200px; }
+        .toc { position: sticky; top: 0; height: 200px; overflow: auto; }
+        .toc a { display: block; color: rgb(82, 88, 96); }
+        .doc + footer { height: 300px; background: rgb(48, 48, 48); }
+      </style>
+      <div class="doc">
+        <main><div style="position: relative; height: 200px; overflow: hidden; background: rgb(30, 30, 30)"><div style="position: absolute; inset: 0 auto auto 0; width: 16777216px; height: 200px; background: rgb(30, 30, 30)"></div></div><div style="height: 1400px"></div></main>
+        <aside><div class="toc"><a href="#a">Authentication</a><div style="height: 700px"></div><a href="#d">Deep link</a></div></aside>
+      </div>
+      <footer></footer>`,
+    name: "mikro-orm.io sticky table of contents beside an editor layer its overflow clips",
+  },
+  {
+    html: `
+      <style>
+        .doc { display: flex; background: rgb(255, 255, 255); font: 14px/20px sans-serif; }
+        .doc main { width: 400px; padding-top: 600px; }
+        .doc aside { width: 200px; }
+        .toc { position: sticky; top: 0; height: 200px; overflow: auto; }
+        .toc a { display: block; color: rgb(82, 88, 96); }
+        .doc + footer { height: 300px; background: rgb(48, 48, 48); }
+      </style>
+      <div class="doc">
+        <main><div style="position: relative; height: 200px; overflow: visible; background: rgb(30, 30, 30)"><div style="position: absolute; inset: 0 auto auto 0; width: 16777216px; height: 200px; background: rgb(30, 30, 30)"></div></div><div style="height: 1400px"></div></main>
+        <aside><div class="toc"><a href="#a" data-expect="contrast:review">Authentication</a><div style="height: 700px"></div><a href="#d" data-expect="contrast:review">Deep link</a></div></aside>
+      </div>
+      <footer></footer>`,
+    name: "mikro-orm.io sticky table of contents beside an editor layer that overflows across it",
+  },
+  {
+    html: `
+      <style>
+        .doc { display: flex; background: rgb(255, 255, 255); font: 14px/20px sans-serif; }
+        .doc main { width: 400px; padding-top: 600px; }
+        .doc aside { width: 200px; }
+        .toc { position: sticky; top: 0; height: 200px; overflow: auto; }
+        .toc a { display: block; color: rgb(82, 88, 96); }
+        .doc + footer { height: 300px; background: rgb(48, 48, 48); }
+      </style>
+      <div class="doc">
+        <main><div style="height: 200px; overflow: hidden; background: rgb(30, 30, 30)"><div style="position: absolute; inset: 0 auto auto 0; width: 16777216px; height: 200px; background: rgb(30, 30, 30)"></div></div><div style="height: 1400px"></div></main>
+        <aside><div class="toc"><a href="#a" data-expect="contrast:review">Authentication</a><div style="height: 700px"></div><a href="#d" data-expect="contrast:review">Deep link</a></div></aside>
+      </div>
+      <footer></footer>`,
+    name: "mikro-orm.io sticky table of contents beside a layer whose containing block is outside the clip",
+  },
+  {
+    html: `
+      <style>
+        .doc { display: flex; background: rgb(255, 255, 255); font: 14px/20px sans-serif; }
+        .doc main { width: 400px; padding-top: 600px; }
+        .doc aside { width: 200px; }
+        .toc { position: sticky; top: 0; height: 200px; overflow: auto; }
+        .toc a { display: block; color: rgb(82, 88, 96); }
+        .doc + footer { height: 300px; background: rgb(48, 48, 48); }
+      </style>
+      <div class="doc">
+        <main><div style="position: relative; width: 600px; height: 40px; background: rgb(30, 30, 30)"></div><div style="height: 1400px"></div></main>
+        <aside><div class="toc"><a href="#a" data-expect="contrast:review">Authentication</a><div style="height: 700px"></div><a href="#d" data-expect="contrast:review">Deep link</a></div></aside>
+      </div>
+      <footer></footer>`,
+    name: "mikro-orm.io sticky table of contents that slides over a dark band",
+  },
+  {
+    html: `
+      <style>
+        .docs { display: flex; font: 14px/20px sans-serif; }
+        .docs aside { width: 200px; }
+        .docs .view { position: sticky; top: 0; height: 240px; }
+        .docs nav { height: 200px; overflow: hidden auto; }
+        .docs nav a { display: block; color: rgb(28, 30, 33); }
+        .docs main { width: 400px; padding-top: 600px; }
+        .docs + footer { height: 300px; background: rgb(48, 48, 48); }
+      </style>
+      <div class="docs">
+        <aside><div class="view"><nav><a href="#c">Collection</a><div style="height: 700px"></div><a href="#e">EntityManager</a></nav></div></aside>
+        <main><div style="height: 1400px"></div></main>
+      </div>
+      <footer></footer>`,
+    name: "mikro-orm.io sticky sidebar whose inner menu scroller ends above the footer",
+  },
+  {
+    html: `
+      <style>
+        .docs { display: flex; font: 14px/20px sans-serif; }
+        .docs aside { width: 200px; }
+        .docs .view { position: sticky; top: 0; height: 240px; }
+        .docs nav { height: 200px; overflow: hidden auto; }
+        .docs nav a { display: block; color: rgb(28, 30, 33); }
+        .docs main { width: 400px; padding-top: 600px; }
+        .docs + footer { height: 300px; background: rgb(48, 48, 48); }
+      </style>
+      <div class="docs">
+        <aside><div class="view"><nav><a href="#c" data-expect="contrast:review">Collection</a><div style="height: 700px"></div><a href="#e" data-expect="contrast:review">EntityManager</a></nav></div></aside>
+        <main><div style="margin-left: -200px; width: 600px; height: 40px; background: rgb(30, 30, 30)"></div><div style="height: 1400px"></div></main>
+      </div>
+      <footer></footer>`,
+    name: "mikro-orm.io sticky sidebar that slides over a dark band",
   },
 ];
 
