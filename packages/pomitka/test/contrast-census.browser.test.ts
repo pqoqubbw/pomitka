@@ -1614,6 +1614,154 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "devdocs.io settings list head with no fill over sprite rows scrolling under it",
   },
+  {
+    html: `
+      <div style="display: flex; flex-direction: column; align-items: center; background: rgb(245, 245, 245)">
+        <header style="position: sticky; top: 0; z-index: 50; display: flex; justify-content: flex-end; width: 100%; height: 64px; padding: 22px 120px 0; box-sizing: border-box">
+          <a href="#stars" data-expect="contrast:certain" style="color: rgb(113, 113, 122); font: 500 14px / 20px sans-serif">31.4k</a>
+        </header>
+        <div style="position: relative; width: 100%; height: 1600px">
+          <img alt="" src="${PHOTO}" style="position: absolute; top: 300px; right: 0; width: 400px; height: 300px">
+        </div>
+      </div>`,
+    name: "heroui.com sticky header star count that fails where it rests, above a hero image far down its path",
+  },
+  {
+    html: `
+      <div style="position: relative; display: flex; flex-direction: column; align-items: center; background: rgb(245, 245, 245)">
+        <img alt="" src="${PHOTO}" style="position: absolute; top: 0; right: 0; width: 400px; height: 64px">
+        <header style="position: sticky; top: 0; z-index: 50; display: flex; justify-content: flex-end; width: 100%; height: 64px; padding: 22px 120px 0; box-sizing: border-box">
+          <a href="#stars" data-expect="contrast:review" style="color: rgb(113, 113, 122); font: 500 14px / 20px sans-serif">31.4k</a>
+        </header>
+        <div style="height: 1600px"></div>
+      </div>`,
+    name: "heroui.com sticky header star count over a hero image where it rests",
+  },
+  {
+    html: `
+      <div style="height: 400px; overflow: hidden auto">
+        <div style="position: relative; background: rgb(255, 255, 255)">
+          <header style="position: relative; z-index: 150; height: 160px; background: rgb(255, 255, 255)">
+            <div style="position: relative; z-index: 20; padding: 14px 120px">
+              <ul style="display: flex; margin: 0; padding: 0; list-style: none"><li style="position: relative"><a href="#en" data-expect="contrast:certain" style="color: rgb(136, 136, 136); font: 14px / 20px sans-serif">English</a></li></ul>
+            </div>
+          </header>
+          <div style="height: 1200px"></div>
+          <button type="button" style="position: fixed; z-index: -1; left: 100px; bottom: 0; width: 200px; height: 60px; border: 0; background: rgb(0, 0, 0); color: rgb(255, 255, 255)"><i>top</i></button>
+        </div>
+      </div>`,
+    name: "yna.co.kr header language link above a fixed scroll-top button below its opaque header",
+  },
+  {
+    html: `
+      <div style="height: 400px; overflow: hidden auto">
+        <div style="position: relative">
+          <header style="position: relative; z-index: 150; height: 160px">
+            <div style="position: relative; z-index: 20; padding: 14px 120px">
+              <ul style="display: flex; margin: 0; padding: 0; list-style: none"><li style="position: relative"><a href="#en" data-expect="contrast:review" style="color: rgb(136, 136, 136); font: 14px / 20px sans-serif">English</a></li></ul>
+            </div>
+          </header>
+          <div style="height: 1200px"></div>
+          <button type="button" style="position: fixed; z-index: -1; left: 100px; bottom: 0; width: 200px; height: 60px; border: 0; background: rgb(0, 0, 0); color: rgb(255, 255, 255)"><i>top</i></button>
+        </div>
+      </div>`,
+    name: "yna.co.kr header language link with no header fill over a fixed black button it scrolls past",
+  },
+  {
+    html: `
+      <div style="display: flex; background: rgb(255, 255, 255)">
+        <aside style="position: sticky; top: 0; align-self: flex-start; width: 280px; height: 400px; backdrop-filter: blur(24px)">
+          <a href="#cache" style="display: block; padding: 16px; color: rgb(14, 13, 12); font: 14px / 20px sans-serif">Cache-aware routing</a>
+        </aside>
+        <div style="flex: 1; height: 1600px"></div>
+      </div>`,
+    name: "docs.merge.dev sidebar whose backdrop blur only ever sees the white page",
+  },
+  {
+    html: `
+      <div style="position: relative; display: flex; background: rgb(255, 255, 255)">
+        <aside style="position: sticky; top: 0; align-self: flex-start; width: 280px; height: 400px; backdrop-filter: blur(24px)">
+          <a href="#cache" data-expect="contrast:review" style="display: block; padding: 16px; color: rgb(14, 13, 12); font: 14px / 20px sans-serif">Cache-aware routing</a>
+        </aside>
+        <div style="flex: 1; height: 1600px"></div>
+        <div style="position: absolute; top: 500px; left: 0; width: 100%; height: 200px; background: rgb(20, 20, 20)"></div>
+      </div>`,
+    name: "docs.merge.dev sidebar whose backdrop blur slides over a dark band",
+  },
+  {
+    html: `
+      <div style="height: 400px; overflow: hidden auto">
+        <div style="background: rgb(0, 5, 20)">
+          <div style="position: fixed; top: 16px; left: 0; width: 100%; height: 50px">
+            <div style="margin-left: 120px; width: 600px; height: 50px; background: rgba(0, 5, 20, 0.8)">
+              <div style="display: inline-block; margin: 10px 16px; backdrop-filter: blur(20px)"><div style="padding: 4px 16px; color: rgb(249, 249, 252); font: 15px / 22px sans-serif">Platform</div></div>
+            </div>
+          </div>
+          <div style="height: 300px"></div>
+          <div style="height: 400px; background: rgb(255, 255, 255)"></div>
+          <div style="height: 600px"></div>
+        </div>
+      </div>`,
+    name: "gitguardian.com fixed menu toggle whose backdrop blur sits on a dark translucent bar over any page",
+  },
+  {
+    html: `
+      <div style="height: 400px; overflow: hidden auto">
+        <div style="background: rgb(0, 5, 20)">
+          <div style="position: fixed; top: 16px; left: 0; width: 100%; height: 50px">
+            <div style="margin-left: 120px; width: 600px; height: 50px; background: rgba(0, 5, 20, 0.3)">
+              <div style="display: inline-block; margin: 10px 16px; backdrop-filter: blur(20px)"><div data-expect="contrast:review" style="padding: 4px 16px; color: rgb(249, 249, 252); font: 15px / 22px sans-serif">Platform</div></div>
+            </div>
+          </div>
+          <div style="height: 300px"></div>
+          <div style="height: 400px; background: rgb(255, 255, 255)"></div>
+          <div style="height: 600px"></div>
+        </div>
+      </div>`,
+    name: "gitguardian.com fixed menu toggle whose backdrop blur sits on a faint bar over a white band",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); padding: 20px">
+        <div style="padding: 32px; border-radius: 12px; background: rgba(241, 245, 249, 0.5)">
+          <p style="margin: 0; color: rgb(100, 116, 139); font: 14px / 20px sans-serif">Recibe pedidos de manera rápida</p>
+          <p data-expect="contrast:review" style="margin: 0; color: rgb(101, 117, 140); font: 14px / 20px sans-serif">Recibe pedidos desde todos los canales</p>
+        </div>
+      </div>`,
+    name: "getjusto.com slate text on a half slate-50 card, one clear of the blend rounding and one inside it",
+  },
+  {
+    html: `
+      <style>
+        .elevate { position: relative; display: grid; margin: 20px; width: 245px; height: 56px; }
+        .elevate::before { content: ""; position: relative; z-index: 10; grid-area: 1 / 1; inset: 0; border-radius: 12px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); }
+        .elevate.photo::before { background: url("${PHOTO}") 0 0 / cover; }
+        .card { position: relative; grid-area: 1 / 1; padding: 16px 40px; border-radius: 12px; background: rgb(255, 255, 255); }
+        .card a { position: relative; z-index: 20; color: rgb(85, 180, 140); font: 16px / 24px sans-serif; }
+        .photo .card a { z-index: 5; }
+      </style>
+      <div style="background: rgb(255, 255, 255); padding: 8px">
+        <div class="elevate"><div class="card"><a href="#mac" data-expect="contrast:certain">MacOS</a></div></div>
+        <div class="elevate photo"><div class="card"><a href="#win" data-expect="contrast:review">Windows</a></div></div>
+      </div>`,
+    name: "docs.unsloth.ai link cards whose relative ring pseudo sits below the link, or paints an image above it",
+  },
+  {
+    html: `
+      <div style="position: relative; background: rgb(255, 255, 255)">
+        <div style="position: absolute; top: 0; left: 0; z-index: 1; width: 100%; height: 400px; background: rgb(255, 255, 255)"></div>
+        <div style="position: relative; z-index: 2; padding: 60px 120px">
+          <p data-expect="contrast:certain" style="margin: 0; color: rgb(255, 128, 0); font: 14px / 18px sans-serif">Y COMBINATOR</p>
+        </div>
+      </div>
+      <div style="position: relative; background: rgb(255, 255, 255)">
+        <div style="position: absolute; top: 0; left: 0; z-index: 1; width: 100%; height: 400px; background: rgb(0, 0, 0)"></div>
+        <div style="position: relative; z-index: 2; padding: 60px 120px">
+          <p data-expect="contrast:review" style="margin: 0; color: rgb(255, 128, 0); font: 14px / 18px sans-serif">Y COMBINATOR</p>
+        </div>
+      </div>`,
+    name: "fuseai.com orange label over a full-page layer that is white like the page, or black",
+  },
 ];
 
 describe("contrast on census rows", () => {

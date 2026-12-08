@@ -22,8 +22,8 @@ import {
   inkOver,
   outOfReach,
   PINNED,
-  pinnedAt,
   projectInto,
+  sweepsClear,
   underOthers,
   veiled,
 } from "../core/cover";
@@ -1503,7 +1503,7 @@ const blurBox = (
 };
 
 const sweptUnder = (node: Element, box: DOMRect, ctx: RuleContext): boolean =>
-  pinnedAt(node, ctx) && !screensBlur(node, box, ctx);
+  !sweepsClear(node, box, ctx) && !screensBlur(node, box, ctx);
 
 const blursOther = (
   node: Element,
@@ -2654,6 +2654,55 @@ const spanned = (
   return [lo, hi];
 };
 
+const lidded = (
+  node: Element,
+  rest: readonly Element[],
+  { box, fg }: { box: DOMRect; fg: Rgba },
+  ctx: RuleContext
+): readonly Rgba[] => {
+  const at = rest.findIndex((item) => {
+    const layer = readLayer(item, ctx);
+    const painted = paintedBox(rectOf(item, ctx), layer.style);
+
+    return (
+      layer.bg.a > 0 &&
+      layer.style.clipPath === "none" &&
+      painted !== null &&
+      contains(painted, box)
+    );
+  });
+  const lid = rest[at];
+  const inner = rest.slice(0, at + 1);
+  const walked = lid === undefined ? null : walkWith(inner, SAMPLED, ctx);
+
+  if (
+    lid === undefined ||
+    walked === null ||
+    walked.hidden ||
+    walked.reasons.length > 0 ||
+    sweptUnder(node, box, ctx) ||
+    underOthers(
+      node,
+      box,
+      ctx,
+      (painter) => paintsBelow(painter, lid) || paintsAbove(painter, node),
+      false
+    )
+  ) {
+    return SHADES;
+  }
+
+  const bases = variantsOf(walked).flatMap((variant) =>
+    SHADES.map((shade) => {
+      composeMixes(inner, fg, { color: shade, unknown: false }, ctx, variant);
+
+      return { ...BACK_MIX };
+    })
+  );
+
+  return spanned(bases, []);
+};
+
 const sampledBy = (
   at: number,
   fg: Rgba,
@@ -2698,7 +2747,7 @@ const sampledBy = (
       false
     )
   ) {
-    return SHADES;
+    return lidded(node, rest, { box, fg }, ctx);
   }
 
   const bases = variantsOf(walked).map((variant) => {
@@ -2707,7 +2756,11 @@ const sampledBy = (
     return { ...BACK_MIX };
   });
 
-  return painters.length > MAX_SAMPLED ? SHADES : spanned(bases, painters);
+  const [lo = WHITE, hi = WHITE] =
+    painters.length > MAX_SAMPLED ? SHADES : spanned(bases, painters);
+  const [floor = lo, roof = hi] = lidded(node, rest, { box, fg }, ctx);
+
+  return [upper(lo, floor), lower(hi, roof)];
 };
 
 const hasBackdrop = (node: Element, ctx: RuleContext): boolean => {
@@ -3374,6 +3427,77 @@ const isExact = (
   fills.every((list) => list.length === 0) &&
   chain.every((node) => flatLayer(readLayer(node, ctx)));
 
+const BLEND_ERROR = 1.5;
+
+const seeThrough = (layer: Layer): boolean =>
+  layer.opacity === 1 &&
+  layer.group === null &&
+  layer.image === null &&
+  layer.blur === 0 &&
+  layer.insets.length === 0 &&
+  !layer.wide &&
+  (layer.bg.a === 0 || isByte({ ...layer.bg, a: 1 }));
+
+const edgeOf = (back: Rgba, slack: number, pick: 1 | -1): Rgba => {
+  const at = (channel: number): number =>
+    Math.min(
+      BYTE,
+      Math.max(
+        0,
+        pick > 0
+          ? Math.floor(channel * BYTE + slack)
+          : Math.ceil(channel * BYTE - slack)
+      )
+    ) / BYTE;
+
+  return { a: 1, b: at(back.b), g: at(back.g), r: at(back.r) };
+};
+
+const banded = (
+  chain: readonly Element[],
+  { ctx, sample, walked: { fills, maybe, over: overlays, tints } }: Judged,
+  {
+    bound,
+    mapped,
+    need,
+  }: { bound: Fills | null; mapped: number | undefined; need: number }
+): boolean => {
+  const layers = chain.map((node) => readLayer(node, ctx));
+  const slack =
+    BLEND_ERROR * layers.filter(({ bg }) => bg.a > 0 && bg.a < 1).length;
+
+  if (
+    slack === 0 ||
+    bound !== null ||
+    mapped !== undefined ||
+    !isByte(sample.fg.rgba) ||
+    overlays.length > 0 ||
+    tints.length > 0 ||
+    maybe.length > 0 ||
+    fills.some((list) => list.length > 0) ||
+    !layers.every(seeThrough)
+  ) {
+    return false;
+  }
+
+  const ratios = ([1, -1] as const).map((pick) =>
+    contrastRatio(sample.fg.rgba, edgeOf(BACK_MIX, slack, pick))
+  );
+
+  return (
+    ratios.every((ratio) => ratio >= need) ||
+    ratios.every((ratio) => ratio < need)
+  );
+};
+
+const exactOf = (
+  chain: readonly Element[],
+  judged: Judged,
+  given: { bound: Fills | null; mapped: number | undefined; need: number }
+): boolean =>
+  isExact(chain, judged, given.bound, given.mapped) ||
+  banded(chain, judged, given);
+
 const needOf = (sample: Sample, ctx: RuleContext): number => {
   const threshold = THRESHOLDS[ctx.target];
 
@@ -3758,6 +3882,56 @@ const unreadHolds = (
   return apart || faint(node, judge);
 };
 
+const failsOver = (
+  { fg, floor, need }: Judge,
+  backs: readonly Rgba[],
+  ctx: RuleContext
+): boolean => {
+  const above: Rgba[] = [];
+
+  for (const node of CHAIN) {
+    if (node === floor) {
+      break;
+    }
+
+    const layer = readLayer(node, ctx);
+
+    if (!flatLayer(layer) || (layer.look?.fills?.length ?? 0) > 0) {
+      return false;
+    }
+
+    above.push(layer.bg);
+  }
+
+  return backs.every(
+    (back) =>
+      !clears(fg, back, need) &&
+      above.every((_, at) => {
+        let seen = back;
+
+        for (let step = at; step >= 0; step -= 1) {
+          seen = onto(above[step] ?? TRANSPARENT, seen);
+        }
+
+        return !clears(fg, seen, need);
+      })
+  );
+};
+
+const solidFails = (
+  node: Element,
+  judge: Judge,
+  { alpha, bg, tops }: { alpha: number; bg: Rgba; tops: readonly Rgba[] },
+  ctx: RuleContext
+): boolean =>
+  bg.a * alpha >= 1 &&
+  !paintsAbove(node, judge.el) &&
+  failsOver(
+    judge,
+    tops.map((top) => onto(fadeBy(top, alpha), bg)),
+    ctx
+  );
+
 const fillHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -3803,9 +3977,9 @@ const fillHolds = (
     return holds === true;
   }
 
-  return (
-    [bg.rgba, ...tops].every((color) => color.a * alpha < 1) && holds === false
-  );
+  return [bg.rgba, ...tops].every((color) => color.a * alpha < 1)
+    ? holds === false
+    : solidFails(node, judge, { alpha, bg: bg.rgba, tops }, ctx);
 };
 
 const othersHold =
@@ -4024,7 +4198,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   const { mapped, ratio } = ratiosOf(judged, fills, shade);
   const back = { ...BACK_MIX };
 
-  const exact = isExact(chain, judged, bound, mapped);
+  const exact = exactOf(chain, judged, { bound, mapped, need });
   const outcome = outcomeOf(spread, ratio, need, sample, exact);
 
   if (outcome !== "fail") {
