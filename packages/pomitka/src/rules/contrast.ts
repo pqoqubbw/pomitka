@@ -90,7 +90,7 @@ import {
   WIDE_REASON,
 } from "../core/reasons";
 import { note } from "../core/sheet";
-import { spaceOf, suggestColor } from "../core/suggest";
+import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
 import { capitalize } from "../core/text";
 import { isTrackedHost } from "../live/hosts";
@@ -108,7 +108,7 @@ import type {
 } from "../types";
 
 const RULE_ID = "contrast";
-const FORMATS = ["hex", "oklch", "p3"] as const;
+const FORMATS = ["hex", "lab", "lch", "oklab", "oklch", "p3"] as const;
 
 type Flow = "inline" | "atomic" | "block" | "none";
 
@@ -3435,6 +3435,10 @@ const authoredData = (
 
   if (name !== undefined && spaceOf(authored) !== "hex") {
     data.format = name.toLowerCase();
+
+    if (parseColor(authored) !== null) {
+      data.authored = authored.trim();
+    }
   }
 
   return data;
@@ -4842,7 +4846,8 @@ const suggestionOf = (issue: Issue): Suggestion | null =>
     String(issue.data?.fg),
     String(issue.data?.bg),
     Number(issue.data?.need),
-    FORMATS.find((format) => format === issue.data?.space) ?? "hex"
+    FORMATS.find((format) => format === issue.data?.space) ?? "hex",
+    String(issue.data?.authored ?? "")
   );
 
 const fixOf =
@@ -4981,8 +4986,8 @@ const fixLine = (data: Data, suggestion: Suggestion): string => {
     return `${verb} just enough, P3 kept`;
   }
 
-  if (data.space === "oklch") {
-    return data.format === "oklch"
+  if (data.space !== undefined && data.space !== "hex") {
+    return data.space === data.format || data.space !== "oklch"
       ? `${verb} just enough, hue kept`
       : `${verb} just enough, as oklch`;
   }
@@ -5041,12 +5046,23 @@ const cardOf =
     const data = issue.data ?? {};
     const fg = String(data.fg);
     const bg = String(data.bg);
+    const space = FORMATS.find((format) => format === data.space) ?? "hex";
+    const authored = String(data.authored ?? "");
+    const own = authored !== "" && spaceOf(authored) === space;
+    let written: string | null = null;
+
+    if (own && !space.startsWith("ok")) {
+      written = authored;
+    } else if (space !== "hex") {
+      written = writeIn(own ? authored : fg, space);
+    }
+
     const before = {
       kind: "code",
       ratio: ratioText(Number(data.ratio)),
       sign: "-",
       swatch: fg,
-      text: hexOf(fg),
+      text: written === null ? hexOf(fg) : shortValue(written),
     } as const;
     const suggestion = suggestionOf(issue);
     const review = reviewLine(issue);
