@@ -3651,8 +3651,23 @@ const failsBeside = (
   return floor !== null && paintsBelow(node, floor) ? true : null;
 };
 
-const sunkUnder = (node: Element, floor: Element): boolean =>
-  !floor.contains(node) && paintsBelow(node, floor);
+const newSunk = (): Map<Element, boolean> => new Map();
+
+const sunkUnder = (node: Element, floor: Element): boolean => {
+  if (floor.contains(node)) {
+    return false;
+  }
+
+  const known = indexIn("contrast:sunk", floor, newSunk);
+  let below = known.get(node);
+
+  if (below === undefined) {
+    below = paintsBelow(node, floor);
+    known.set(node, below);
+  }
+
+  return below;
+};
 
 const shadowHolds = (
   node: Element,
