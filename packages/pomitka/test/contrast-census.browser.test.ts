@@ -1688,6 +1688,38 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "docs.merge.dev sidebar whose backdrop blur slides over a dark band",
   },
+  {
+    html: `
+      <div style="height: 400px; overflow: hidden auto">
+        <div style="background: rgb(0, 5, 20)">
+          <div style="position: fixed; top: 16px; left: 0; width: 100%; height: 50px">
+            <div style="margin-left: 120px; width: 600px; height: 50px; background: rgba(0, 5, 20, 0.8)">
+              <div style="display: inline-block; margin: 10px 16px; backdrop-filter: blur(20px)"><div style="padding: 4px 16px; color: rgb(249, 249, 252); font: 15px / 22px sans-serif">Platform</div></div>
+            </div>
+          </div>
+          <div style="height: 300px"></div>
+          <div style="height: 400px; background: rgb(255, 255, 255)"></div>
+          <div style="height: 600px"></div>
+        </div>
+      </div>`,
+    name: "gitguardian.com fixed menu toggle whose backdrop blur sits on a dark translucent bar over any page",
+  },
+  {
+    html: `
+      <div style="height: 400px; overflow: hidden auto">
+        <div style="background: rgb(0, 5, 20)">
+          <div style="position: fixed; top: 16px; left: 0; width: 100%; height: 50px">
+            <div style="margin-left: 120px; width: 600px; height: 50px; background: rgba(0, 5, 20, 0.3)">
+              <div style="display: inline-block; margin: 10px 16px; backdrop-filter: blur(20px)"><div data-expect="contrast:review" style="padding: 4px 16px; color: rgb(249, 249, 252); font: 15px / 22px sans-serif">Platform</div></div>
+            </div>
+          </div>
+          <div style="height: 300px"></div>
+          <div style="height: 400px; background: rgb(255, 255, 255)"></div>
+          <div style="height: 600px"></div>
+        </div>
+      </div>`,
+    name: "gitguardian.com fixed menu toggle whose backdrop blur sits on a faint bar over a white band",
+  },
 ];
 
 describe("contrast on census rows", () => {

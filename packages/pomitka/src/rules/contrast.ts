@@ -2641,6 +2641,55 @@ const spanned = (
   return [lo, hi];
 };
 
+const lidded = (
+  node: Element,
+  rest: readonly Element[],
+  { box, fg }: { box: DOMRect; fg: Rgba },
+  ctx: RuleContext
+): readonly Rgba[] => {
+  const at = rest.findIndex((item) => {
+    const layer = readLayer(item, ctx);
+    const painted = paintedBox(rectOf(item, ctx), layer.style);
+
+    return (
+      layer.bg.a > 0 &&
+      layer.style.clipPath === "none" &&
+      painted !== null &&
+      contains(painted, box)
+    );
+  });
+  const lid = rest[at];
+  const inner = rest.slice(0, at + 1);
+  const walked = lid === undefined ? null : walkWith(inner, SAMPLED, ctx);
+
+  if (
+    lid === undefined ||
+    walked === null ||
+    walked.hidden ||
+    walked.reasons.length > 0 ||
+    sweptUnder(node, box, ctx) ||
+    underOthers(
+      node,
+      box,
+      ctx,
+      (painter) => paintsBelow(painter, lid) || paintsAbove(painter, node),
+      false
+    )
+  ) {
+    return SHADES;
+  }
+
+  const bases = variantsOf(walked).flatMap((variant) =>
+    SHADES.map((shade) => {
+      composeMixes(inner, fg, { color: shade, unknown: false }, ctx, variant);
+
+      return { ...BACK_MIX };
+    })
+  );
+
+  return spanned(bases, []);
+};
+
 const sampledBy = (
   at: number,
   fg: Rgba,
@@ -2685,7 +2734,7 @@ const sampledBy = (
       false
     )
   ) {
-    return SHADES;
+    return lidded(node, rest, { box, fg }, ctx);
   }
 
   const bases = variantsOf(walked).map((variant) => {
@@ -2694,7 +2743,11 @@ const sampledBy = (
     return { ...BACK_MIX };
   });
 
-  return painters.length > MAX_SAMPLED ? SHADES : spanned(bases, painters);
+  const [lo = WHITE, hi = WHITE] =
+    painters.length > MAX_SAMPLED ? SHADES : spanned(bases, painters);
+  const [floor = lo, roof = hi] = lidded(node, rest, { box, fg }, ctx);
+
+  return [upper(lo, floor), lower(hi, roof)];
 };
 
 const hasBackdrop = (node: Element, ctx: RuleContext): boolean => {
