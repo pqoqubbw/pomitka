@@ -1142,6 +1142,110 @@ const CASES: readonly { name: string; html: string }[] = [
       </nav>`,
     name: "helionenergy.com nav hover wipe clipped away to nothing",
   },
+  {
+    html: `
+      <style>
+        .doc { display: flex; background: rgb(255, 255, 255); font: 14px/20px sans-serif; }
+        .doc main { width: 400px; padding-top: 600px; }
+        .doc aside { width: 200px; }
+        .toc { position: sticky; top: 0; height: 200px; overflow: auto; }
+        .toc a { display: block; color: rgb(82, 88, 96); }
+        .doc + footer { height: 300px; background: rgb(48, 48, 48); }
+      </style>
+      <div class="doc">
+        <main><div style="position: relative; height: 200px; overflow: hidden; background: rgb(30, 30, 30)"><div style="position: absolute; inset: 0 auto auto 0; width: 16777216px; height: 200px; background: rgb(30, 30, 30)"></div></div><div style="height: 1400px"></div></main>
+        <aside><div class="toc"><a href="#a">Authentication</a><div style="height: 700px"></div><a href="#d">Deep link</a></div></aside>
+      </div>
+      <footer></footer>`,
+    name: "mikro-orm.io sticky table of contents beside an editor layer its overflow clips",
+  },
+  {
+    html: `
+      <style>
+        .doc { display: flex; background: rgb(255, 255, 255); font: 14px/20px sans-serif; }
+        .doc main { width: 400px; padding-top: 600px; }
+        .doc aside { width: 200px; }
+        .toc { position: sticky; top: 0; height: 200px; overflow: auto; }
+        .toc a { display: block; color: rgb(82, 88, 96); }
+        .doc + footer { height: 300px; background: rgb(48, 48, 48); }
+      </style>
+      <div class="doc">
+        <main><div style="position: relative; height: 200px; overflow: visible; background: rgb(30, 30, 30)"><div style="position: absolute; inset: 0 auto auto 0; width: 16777216px; height: 200px; background: rgb(30, 30, 30)"></div></div><div style="height: 1400px"></div></main>
+        <aside><div class="toc"><a href="#a" data-expect="contrast:review">Authentication</a><div style="height: 700px"></div><a href="#d" data-expect="contrast:review">Deep link</a></div></aside>
+      </div>
+      <footer></footer>`,
+    name: "mikro-orm.io sticky table of contents beside an editor layer that overflows across it",
+  },
+  {
+    html: `
+      <style>
+        .doc { display: flex; background: rgb(255, 255, 255); font: 14px/20px sans-serif; }
+        .doc main { width: 400px; padding-top: 600px; }
+        .doc aside { width: 200px; }
+        .toc { position: sticky; top: 0; height: 200px; overflow: auto; }
+        .toc a { display: block; color: rgb(82, 88, 96); }
+        .doc + footer { height: 300px; background: rgb(48, 48, 48); }
+      </style>
+      <div class="doc">
+        <main><div style="height: 200px; overflow: hidden; background: rgb(30, 30, 30)"><div style="position: absolute; inset: 0 auto auto 0; width: 16777216px; height: 200px; background: rgb(30, 30, 30)"></div></div><div style="height: 1400px"></div></main>
+        <aside><div class="toc"><a href="#a" data-expect="contrast:review">Authentication</a><div style="height: 700px"></div><a href="#d" data-expect="contrast:review">Deep link</a></div></aside>
+      </div>
+      <footer></footer>`,
+    name: "mikro-orm.io sticky table of contents beside a layer whose containing block is outside the clip",
+  },
+  {
+    html: `
+      <style>
+        .doc { display: flex; background: rgb(255, 255, 255); font: 14px/20px sans-serif; }
+        .doc main { width: 400px; padding-top: 600px; }
+        .doc aside { width: 200px; }
+        .toc { position: sticky; top: 0; height: 200px; overflow: auto; }
+        .toc a { display: block; color: rgb(82, 88, 96); }
+        .doc + footer { height: 300px; background: rgb(48, 48, 48); }
+      </style>
+      <div class="doc">
+        <main><div style="position: relative; width: 600px; height: 40px; background: rgb(30, 30, 30)"></div><div style="height: 1400px"></div></main>
+        <aside><div class="toc"><a href="#a" data-expect="contrast:review">Authentication</a><div style="height: 700px"></div><a href="#d" data-expect="contrast:review">Deep link</a></div></aside>
+      </div>
+      <footer></footer>`,
+    name: "mikro-orm.io sticky table of contents that slides over a dark band",
+  },
+  {
+    html: `
+      <style>
+        .docs { display: flex; font: 14px/20px sans-serif; }
+        .docs aside { width: 200px; }
+        .docs .view { position: sticky; top: 0; height: 240px; }
+        .docs nav { height: 200px; overflow: hidden auto; }
+        .docs nav a { display: block; color: rgb(28, 30, 33); }
+        .docs main { width: 400px; padding-top: 600px; }
+        .docs + footer { height: 300px; background: rgb(48, 48, 48); }
+      </style>
+      <div class="docs">
+        <aside><div class="view"><nav><a href="#c">Collection</a><div style="height: 700px"></div><a href="#e">EntityManager</a></nav></div></aside>
+        <main><div style="height: 1400px"></div></main>
+      </div>
+      <footer></footer>`,
+    name: "mikro-orm.io sticky sidebar whose inner menu scroller ends above the footer",
+  },
+  {
+    html: `
+      <style>
+        .docs { display: flex; font: 14px/20px sans-serif; }
+        .docs aside { width: 200px; }
+        .docs .view { position: sticky; top: 0; height: 240px; }
+        .docs nav { height: 200px; overflow: hidden auto; }
+        .docs nav a { display: block; color: rgb(28, 30, 33); }
+        .docs main { width: 400px; padding-top: 600px; }
+        .docs + footer { height: 300px; background: rgb(48, 48, 48); }
+      </style>
+      <div class="docs">
+        <aside><div class="view"><nav><a href="#c" data-expect="contrast:review">Collection</a><div style="height: 700px"></div><a href="#e" data-expect="contrast:review">EntityManager</a></nav></div></aside>
+        <main><div style="margin-left: -200px; width: 600px; height: 40px; background: rgb(30, 30, 30)"></div><div style="height: 1400px"></div></main>
+      </div>
+      <footer></footer>`,
+    name: "mikro-orm.io sticky sidebar that slides over a dark band",
+  },
 ];
 
 describe("contrast on census rows", () => {

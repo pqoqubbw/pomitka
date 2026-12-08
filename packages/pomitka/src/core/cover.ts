@@ -55,6 +55,7 @@ type Pinned = {
 
 type Paint = {
   el: Element;
+  clips: readonly Clip[];
   inline: boolean;
   pseudo: boolean;
   whole: boolean;
@@ -65,6 +66,7 @@ type Paint = {
 
 type Index = {
   bands: Map<Island, Map<number, Painter[]>>;
+  clips: Map<Element, { box: Box; island: Island }>;
   pinned: Pinned[];
   islands: Set<Element>;
   orders: Map<Element, number>;
@@ -90,6 +92,17 @@ const SLACK = 1;
 const SCROLLING: ReadonlySet<string> = new Set(["auto", "scroll"]);
 
 const PINNED: ReadonlySet<string> = new Set(["fixed", "sticky"]);
+
+const CLIPPING: ReadonlySet<string> = new Set([
+  "block",
+  "flow-root",
+  "inline-block",
+  "flex",
+  "inline-flex",
+  "grid",
+  "inline-grid",
+  "list-item",
+]);
 
 const REPLACED: ReadonlySet<string> = new Set([
   "canvas",
@@ -422,6 +435,66 @@ const addPainter = (index: Index, painter: Painter): void => {
   }
 };
 
+const clipped = (box: Box, clips: readonly Clip[]): Box => {
+  let { bottom, left, right, top } = box;
+
+  for (const clip of clips) {
+    if (clip.x) {
+      left = Math.max(left, clip.box.left);
+      right = Math.max(left, Math.min(right, clip.box.right));
+    }
+
+    if (clip.y) {
+      top = Math.max(top, clip.box.top);
+      bottom = Math.max(top, Math.min(bottom, clip.box.bottom));
+    }
+  }
+
+  return { bottom, left, right, top };
+};
+
+const anchors = (s: CSSStyleDeclaration): boolean =>
+  s.position !== "static" ||
+  s.transform !== "none" ||
+  s.translate !== "none" ||
+  s.scale !== "none" ||
+  s.rotate !== "none" ||
+  s.filter !== "none" ||
+  s.perspective !== "none" ||
+  s.willChange !== "auto" ||
+  s.contain !== "none" ||
+  s.containerType !== "normal" ||
+  (s.backdropFilter !== "" && s.backdropFilter !== "none");
+
+const clipsOf = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  walk: Walk,
+  index: Index
+): readonly Clip[] => {
+  const held = anchors(s);
+  const kept = held
+    ? walk.clips.map((clip) => (clip.held ? clip : { ...clip, held }))
+    : walk.clips;
+  const x = s.overflowX !== "visible";
+  const y = s.overflowY !== "visible";
+
+  if (
+    (!x && !y) ||
+    (s.overflowClipMargin !== undefined &&
+      s.overflowClipMargin !== "" &&
+      !s.overflowClipMargin.startsWith("0px"))
+  ) {
+    return kept;
+  }
+
+  const box = placed(el.getBoundingClientRect(), walk.island, index);
+
+  index.clips.set(el, { box, island: walk.island });
+
+  return [...kept, { box, el, held, x, y }];
+};
+
 const boxesOf = (
   pieces: readonly DOMRect[],
   whole: boolean,
@@ -435,9 +508,12 @@ const boxesOf = (
   return whole ? [...pieces, ...bands] : bands;
 };
 
+type Clip = { el: Element; x: boolean; y: boolean; box: Box; held: boolean };
+
 type Walk = {
   island: Island;
   pinned: Element | null;
+  clips: readonly Clip[];
 };
 
 type Visit = { el: Element; walk: Walk };
@@ -472,14 +548,18 @@ const addPaint = (
       ? pseudoReach(el)
       : [];
   const pseudo = reach.length > 0;
-  const pieces = [...piecesOf({ el, inline, pseudo: false }), ...reach];
+  const base = piecesOf({ el, inline, pseudo: false });
+  const pieces = [...base, ...reach];
   const boxes = boxesOf(pieces, whole, s, reach.length);
   const painters: Painter[] = [];
 
   for (const [at, box] of indexed(boxes)) {
     const shadow = !whole || at >= pieces.length;
     const painter = {
-      box: placed(box, walk.island, index),
+      box: clipped(
+        placed(box, walk.island, index),
+        at >= base.length && at < pieces.length ? [] : walk.clips
+      ),
       el,
       island: walk.island,
       order,
@@ -495,6 +575,7 @@ const addPaint = (
   index.kinds.set(el, whole);
 
   index.paints.push({
+    clips: walk.clips,
     el,
     inline,
     island: walk.island,
@@ -581,6 +662,12 @@ const visit = (
 
   index.orders.set(el, order);
 
+  if (s.position === "fixed" && walk.clips.length > 0) {
+    walk = { ...walk, clips: [] };
+  } else if (s.position === "absolute" && walk.clips.some((c) => !c.held)) {
+    walk = { ...walk, clips: walk.clips.filter((clip) => clip.held) };
+  }
+
   const pinnedHere = walk.pinned === null && PINNED.has(s.position);
   const pinned = pinnedHere ? el : walk.pinned;
 
@@ -613,7 +700,10 @@ const visit = (
 
   if (inner) {
     const painter = {
-      box: placed(el.getBoundingClientRect(), walk.island, index),
+      box: clipped(
+        placed(el.getBoundingClientRect(), walk.island, index),
+        walk.clips
+      ),
       el,
       island: walk.island,
       order,
@@ -626,6 +716,7 @@ const visit = (
     addPainter(index, painter);
 
     index.paints.push({
+      clips: walk.clips,
       el,
       inline: false,
       island: walk.island,
@@ -636,7 +727,15 @@ const visit = (
     });
   }
 
-  return inner || pinnedHere ? { island: el, pinned } : walk;
+  if (inner || pinnedHere) {
+    return { clips: [], island: el, pinned };
+  }
+
+  const clips = CLIPPING.has(s.display)
+    ? clipsOf(el, s, walk, index)
+    : walk.clips;
+
+  return clips === walk.clips ? walk : { ...walk, clips };
 };
 
 const indexSteps = function* indexSteps(
@@ -644,6 +743,7 @@ const indexSteps = function* indexSteps(
 ): Generator<undefined, Index, undefined> {
   const index: Index = {
     bands: new Map(),
+    clips: new Map(),
     fragile: ctx.world === undefined,
     islands: new Set(),
     kinds: new Map(),
@@ -659,7 +759,7 @@ const indexSteps = function* indexSteps(
   const stack: Visit[] = [
     {
       el: DOC.documentElement(document),
-      walk: { island: null, pinned: null },
+      walk: { clips: [], island: null, pinned: null },
     },
   ];
 
@@ -732,11 +832,11 @@ const paintKept = (el: Element, index: Index, ctx: RuleContext): boolean => {
   return index.kinds.get(el) === kind;
 };
 
-const fits = (box: Box, r: DOMRectReadOnly, x: number, y: number): boolean =>
-  box.left === r.left + x &&
-  box.top === r.top + y &&
-  box.right === r.right + x &&
-  box.bottom === r.bottom + y;
+const same = (a: Box, b: Box): boolean =>
+  a.left === b.left &&
+  a.top === b.top &&
+  a.right === b.right &&
+  a.bottom === b.bottom;
 
 const paintHolds = (
   paint: Paint,
@@ -751,12 +851,8 @@ const paintHolds = (
 
   const { painters } = paint;
   const pieces = piecesOf(paint);
-  const boxes = boxesOf(
-    pieces,
-    paint.whole,
-    paint.style,
-    pieces.length - piecesOf({ ...paint, pseudo: false }).length
-  );
+  const own = piecesOf({ ...paint, pseudo: false }).length;
+  const boxes = boxesOf(pieces, paint.whole, paint.style, pieces.length - own);
 
   if (boxes.length !== painters.length) {
     return false;
@@ -766,7 +862,17 @@ const paintHolds = (
     const box = boxes[at];
     const painter = painters[at];
 
-    if (!box || !painter || !fits(painter.box, box, o.x, o.y)) {
+    if (
+      !box ||
+      !painter ||
+      !same(
+        painter.box,
+        clipped(
+          shift(boxOf(box), o.x, o.y),
+          at >= own && at < pieces.length ? [] : paint.clips
+        )
+      )
+    ) {
       return false;
     }
   }
@@ -788,6 +894,26 @@ const pinsHold = (index: Index): boolean =>
       r.height === pin.box.bottom - pin.box.top
     );
   });
+
+const clipsHold = (
+  index: Index,
+  origins: Map<Island, { x: number; y: number }>
+): boolean => {
+  for (const [el, clip] of index.clips) {
+    let o = origins.get(clip.island);
+
+    if (o === undefined) {
+      o = islandOrigin(clip.island);
+      origins.set(clip.island, o);
+    }
+
+    if (!same(clip.box, shift(boxOf(el.getBoundingClientRect()), o.x, o.y))) {
+      return false;
+    }
+  }
+
+  return true;
+};
 
 const stylesHold = (
   ctx: RuleContext,
@@ -829,7 +955,11 @@ const holdSteps = function* holdSteps(
     }
   }
 
-  if (!pinsHold(index) || !sameMark(mark, ctx.world?.mark() ?? null)) {
+  if (
+    !pinsHold(index) ||
+    !clipsHold(index, origins) ||
+    !sameMark(mark, ctx.world?.mark() ?? null)
+  ) {
     return false;
   }
 
@@ -1997,6 +2127,10 @@ const overlapped = (
     const outer = level === 0 ? null : (chain[level - 1] ?? null);
 
     if (scroller !== null && scroller === root) {
+      reach = scrolls(getComputedStyle(scroller))
+        ? sweep(reach, scroller, ctx)
+        : reach;
+
       const held = underSeal(index, el, { deepest, root: scroller }, rect, {
         ctx,
         harmless,
@@ -2015,7 +2149,7 @@ const overlapped = (
               skip: scroller,
               visual: true,
             })
-          : hitsIsland(index, outer, sweptBy(scroller, rect, outer, ctx), {
+          : hitsIsland(index, outer, sweptBy(scroller, reach, outer, ctx), {
               after: -1,
               ctx,
               glyphs,
