@@ -202,4 +202,30 @@ const clipsAway = (value: string): boolean => {
   return top + bottom >= 100 || left + right >= 100;
 };
 
-export { clipRects, clipsAway };
+const insetRect = (value: string, box: DOMRect): DOMRect | null => {
+  const inner = INSET.exec(value.trim())?.groups?.inner?.split(" round ")[0];
+  const tokens = inner?.trim().split(/\s+/u) ?? [];
+
+  if (tokens.length === 0 || tokens.length > 4) {
+    return null;
+  }
+
+  const [t = "", r = t, b = t, l = r] = tokens;
+  const top = lengthOf(t, box.height);
+  const right = lengthOf(r, box.width);
+  const bottom = lengthOf(b, box.height);
+  const left = lengthOf(l, box.width);
+
+  if (Number.isNaN(top + right + bottom + left)) {
+    return null;
+  }
+
+  return new DOMRect(
+    box.left + left,
+    box.top + top,
+    Math.max(0, box.width - left - right),
+    Math.max(0, box.height - top - bottom)
+  );
+};
+
+export { clipRects, clipsAway, insetRect };

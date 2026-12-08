@@ -1,5 +1,5 @@
 import type { Mark, RuleContext } from "../types";
-import { clipsAway } from "./clip";
+import { clipsAway, insetRect } from "./clip";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
@@ -163,6 +163,9 @@ const shift = (b: Box, x: number, y: number): Box => ({
   right: b.right + x,
   top: b.top + y,
 });
+
+const empty = (box: Box): boolean =>
+  box.right <= box.left || box.bottom <= box.top;
 
 const meets = (a: Box, b: Box): boolean =>
   a.left < b.right - SLACK &&
@@ -489,6 +492,10 @@ const inIsland = (r: DOMRect, island: Island, ctx: RuleContext): Box => {
   return shift(boxOf(r), o.x, o.y);
 };
 
+const shutsContent = (el: Element): boolean =>
+  (tagOf(el) === "details" && !el.hasAttribute("open")) ||
+  getComputedStyle(el).contentVisibility === "hidden";
+
 const pushChildren = (
   stack: Visit[],
   el: Element,
@@ -502,13 +509,15 @@ const pushChildren = (
     index.fragile = true;
   }
 
+  const shut = el.children.length > 0 && shutsContent(el);
+
   for (const parent of root ? [el, root] : [el]) {
     const { children } = parent;
 
     for (let at = children.length - 1; at >= 0; at -= 1) {
       const child = children[at];
 
-      if (child) {
+      if (child && !(shut && !child.checkVisibility())) {
         stack.push({ el: child, walk });
       }
     }
@@ -594,17 +603,71 @@ const clipsOf = (
   return [...kept, { box, el, held, x, y }];
 };
 
-const boxesOf = (
-  pieces: readonly DOMRect[],
-  whole: boolean,
+const SHIFT_ONLY = /^matrix\(1, 0, 0, 1, [^,]+, [^,]+\)$/u;
+
+const upright = (el: Element): boolean => {
+  for (let p: Element | null = el; p; p = flatParentOf(p)) {
+    const s = getComputedStyle(p);
+
+    if (
+      s.rotate !== "none" ||
+      s.scale !== "none" ||
+      (s.zoom !== undefined && s.zoom !== "" && s.zoom !== "1") ||
+      !(s.transform === "none" || SHIFT_ONLY.test(s.transform))
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const ownClip = (
+  el: Element,
   s: CSSStyleDeclaration,
-  reach: number
+  inline: boolean
+): DOMRect | null =>
+  s.clipPath === "none" || inline || !upright(el)
+    ? null
+    : insetRect(s.clipPath, el.getBoundingClientRect());
+
+const cutTo = (rect: DOMRect, clip: DOMRect | null): DOMRect => {
+  if (clip === null) {
+    return rect;
+  }
+
+  const left = Math.max(rect.left, clip.left);
+  const top = Math.max(rect.top, clip.top);
+
+  return new DOMRect(
+    left,
+    top,
+    Math.max(0, Math.min(rect.right, clip.right) - left),
+    Math.max(0, Math.min(rect.bottom, clip.bottom) - top)
+  );
+};
+
+const boxesOf = (
+  el: Element,
+  pieces: readonly DOMRect[],
+  {
+    inline,
+    reach,
+    s,
+    whole,
+  }: {
+    inline: boolean;
+    reach: number;
+    s: CSSStyleDeclaration;
+    whole: boolean;
+  }
 ): DOMRect[] => {
   const bands = pieces
     .slice(0, pieces.length - reach)
     .flatMap((piece) => shadowBands(s.boxShadow, piece));
+  const clip = ownClip(el, s, inline);
 
-  return whole ? [...pieces, ...bands] : bands;
+  return (whole ? [...pieces, ...bands] : bands).map((box) => cutTo(box, clip));
 };
 
 type Clip = { el: Element; x: boolean; y: boolean; box: Box; held: boolean };
@@ -804,7 +867,12 @@ const addPaint = (
   const pseudo = reach.length > 0;
   const base = piecesOf({ el, inline, pseudo: false });
   const pieces = [...base, ...reach];
-  const boxes = boxesOf(pieces, whole, s, reach.length);
+  const boxes = boxesOf(el, pieces, {
+    inline,
+    reach: reach.length,
+    s,
+    whole,
+  });
   const painters: Painter[] = [];
   const loose = pseudo ? reachClips(el, s, walk, index) : [];
 
@@ -1173,7 +1241,12 @@ const paintHolds = (
   const { painters } = paint;
   const pieces = piecesOf(paint);
   const own = piecesOf({ ...paint, pseudo: false }).length;
-  const boxes = boxesOf(pieces, paint.whole, paint.style, pieces.length - own);
+  const boxes = boxesOf(paint.el, pieces, {
+    inline: paint.inline,
+    reach: pieces.length - own,
+    s: paint.style,
+    whole: paint.whole,
+  });
   const laid = laidOut(
     boxes.map((box, at) =>
       clipped(
@@ -1878,6 +1951,7 @@ const hitsIsland = (
       if (
         fresh(done, painter) &&
         painter.el !== query.skip &&
+        !empty(painter.box) &&
         meets(painter.box, region) &&
         !(
           (painter.shadow || painter.spill !== undefined) &&
@@ -2024,12 +2098,13 @@ const paintBoxes = (
 
   const s = getComputedStyle(pin.el);
   const rect = pin.el.getBoundingClientRect();
+  const clip = ownClip(pin.el, s, s.display === "inline");
   const own = isGhost(s)
     ? []
     : [
         ...(paints(pin.el, s, ctx) ? [rect] : []),
         ...shadowBands(s.boxShadow, rect),
-      ].map(boxOf);
+      ].map((box) => boxOf(cutTo(box, clip)));
   const o = index.origins.get(pin.el) ?? { x: 0, y: 0 };
   const inner = new Set([...(index.bands.get(pin.el)?.values() ?? [])].flat());
 
