@@ -156,6 +156,8 @@ const MAX_WAIT_MS = 1000;
 const MINOR_WAIT_MS = 300;
 const INPUT_MS = 2000;
 const ANIMATION_POLL_MS = 50;
+const ENDING_MS = 5000;
+const ENDING_BUDGET_MS = 10_000;
 const RESIZE_MS = 200;
 const PAGE_RETRIES = 2;
 const CONFIRM_WEIGHT = 32;
@@ -360,6 +362,20 @@ const isAnimating = (): boolean =>
       Number.POSITIVE_INFINITY
     );
   });
+
+const leftOf = (animation: Animation): number => {
+  const timing = animation.effect?.getComputedTiming();
+  const rate = Math.abs(animation.playbackRate);
+
+  if (!timing || rate === 0) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  return (Number(timing.endTime) - Number(timing.localTime ?? 0)) / rate;
+};
+
+const targetOf = (animation: Animation): Element | null =>
+  animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
 
 const isEditable = (el: Element): boolean =>
   (el instanceof HTMLElement && el.isContentEditable) ||
@@ -1010,6 +1026,75 @@ const createEngine = (options: EngineOptions): Engine => {
       damage.add(el);
       schedule();
     }
+  };
+
+  const ending = new Set<Animation>();
+  const hooked = new WeakSet<Animation>();
+  let endingFrom = 0;
+
+  const ended = (animation: Animation): void => {
+    if (ending.delete(animation)) {
+      world.bump();
+      markDirty(targetOf(animation));
+    }
+  };
+
+  const trackEnds = (): void => {
+    for (const animation of DOC.getAnimations(document)) {
+      if (
+        hooked.has(animation) ||
+        animation.playState !== "running" ||
+        animation.timeline !== DOC.timeline(document)
+      ) {
+        continue;
+      }
+
+      if (!Number.isFinite(leftOf(animation))) {
+        continue;
+      }
+
+      hooked.add(animation);
+      ending.add(animation);
+
+      const done = (): void => {
+        ended(animation);
+      };
+
+      animation.addEventListener("finish", done, { once: true });
+      animation.addEventListener("cancel", done, { once: true });
+    }
+  };
+
+  const endingSoon = (): boolean => {
+    if (stopped) {
+      return false;
+    }
+
+    trackEnds();
+
+    let soon = false;
+
+    for (const animation of ending) {
+      if (animation.playState === "running") {
+        soon ||= leftOf(animation) <= ENDING_MS;
+      } else {
+        ended(animation);
+      }
+    }
+
+    if (!soon) {
+      endingFrom = 0;
+
+      return false;
+    }
+
+    const now = performance.now();
+
+    if (endingFrom === 0) {
+      endingFrom = now;
+    }
+
+    return now - endingFrom < ENDING_BUDGET_MS;
   };
 
   const markShallow = (el: Element | null): void => {
@@ -2560,6 +2645,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     holdEpoch();
     flushing = true;
+    trackEnds();
 
     try {
       await pass();
@@ -3934,7 +4020,7 @@ const createEngine = (options: EngineOptions): Engine => {
     last: () => last,
     lookNow,
     pending: hasWork,
-    loading: imagesLoading,
+    loading: () => imagesLoading() || endingSoon(),
     refresh,
     rescan,
     rest,
