@@ -34,7 +34,7 @@ A URL that fails to load prints `✗ couldn't load /404: http 404` in its own bl
 - `exit`: the exit code of the run.
 - `complete`: false when a page did not settle, failed, or pomitka itself failed on it. Never report a run as clean when it is false.
 - `summary`: `{ certain, review, hidden, urls, failed }`.
-- `reports[]`: one report per URL with `status` (`ok`, `failed` or `incomplete`), `issues` with the fix text and code, and `error: { reason, message }` when it failed. An `incomplete` report has `faults` when pomitka itself failed on the page, so its issues are partial. `truncated: true` means `--limit` cut the issues.
+- `reports[]`: one report per URL with `status` (`ok`, `failed` or `incomplete`), `issues` with the fix text and code, and `error: { reason, message }` when it failed. An `incomplete` report has `faults`, a list of messages, when pomitka itself failed on the page, so its issues are partial. `truncated: true` means `--limit` cut the issues.
 - `hidden[]`: findings hidden instead of fixed, with `how`.
 - `coverage`: WCAG criteria at the run's level, each `{ sc, title, level, state, certain, review }`, plus `totals`. `state` is `fails`, `review`, `clean` or `person`. `clean` only means the automated rules found nothing; `person` criteria need a manual check, so never call a page conformant from this.
 

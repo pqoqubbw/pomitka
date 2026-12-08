@@ -231,10 +231,12 @@ wcag 2.2 aa: 1 fail, 1 to review, 31 checked clean, 22 left to a person
 | 2 | wrong arguments, no URLs, a broken config, a page that needs a sign-in, `init` without `--yes` when it can't ask you, or `now` without a tab |
 | 3 | a page, the build or the install failed |
 | 4 | no usable Chrome |
-| 5 | a page didn't settle |
+| 5 | a page didn't settle or pomitka failed on it |
 | 130, 143 | interrupted or terminated |
 
 When several apply, the code is 4, then 3, 2, 1 and 5, in that order. One URL failing never stops the others.
+
+If a page reloads or redirects while pomitka checks it, pomitka checks the new document instead. A page that keeps loading new documents fails with exit code 3.
 
 The CLI needs Chrome, Chromium, Edge or Brave 123 or newer. It uses the one in `CHROME_PATH` if you set it, then one installed on the machine, then Playwright's.
 
@@ -243,7 +245,7 @@ The CLI needs Chrome, Chromium, Edge or Brave 123 or newer. It uses the one in `
 
 `--json` prints one document with schema `pomitka/1`. Fields are only ever added.
 
-- In `check`, every report has a `status`: `ok`, `failed` or `incomplete`. A failed one has `error: { reason, message }`. An incomplete one has `faults` when pomitka itself failed on the page. `verify` lists failed URLs under `failed`.
+- In `check`, every report has a `status`: `ok`, `failed` or `incomplete`. A failed one has `error: { reason, message }`. An incomplete one has `faults`, a list of messages, when pomitka itself failed on the page. `verify` lists failed URLs under `failed`.
 - `untrusted` names the fields that can contain text from the checked page.
 - `counts` has `certain`, `review` and `improve`, without findings answered `fine`.
 - With `--scheme both`, the document's `scheme` is `both`, each report has `schemes: ["light", "dark"]`, and a finding seen in only one of them has `onlyIn: "light"` or `"dark"`.
