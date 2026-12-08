@@ -1911,15 +1911,14 @@ const bare = (
   { deep, rooted }: { deep: boolean; rooted: boolean }
 ): boolean =>
   harmless !== null &&
-  !(rooted && index.bands.has(pin.el)) &&
   harmless(pin.el, getComputedStyle(pin.el), false, false) &&
-  (!deep ||
+  (!(deep || (rooted && index.bands.has(pin.el))) ||
     [...(index.bands.get(pin.el)?.values() ?? [])]
       .flat()
       .every(
         (painter) =>
           ghostOf(painter, index, seen) ||
-          harmless(painter.el, painter.style, painter.shadow, false)
+          harmless(painter.el, painter.style, painter.shadow, !deep)
       ));
 
 const opaqueOver = (painter: Element, text: DOMRect): boolean => {

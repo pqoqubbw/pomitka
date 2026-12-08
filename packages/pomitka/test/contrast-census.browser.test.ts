@@ -1637,6 +1637,36 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "heroui.com sticky header star count over a hero image where it rests",
   },
+  {
+    html: `
+      <div style="height: 400px; overflow: hidden auto">
+        <div style="position: relative; background: rgb(255, 255, 255)">
+          <header style="position: relative; z-index: 150; height: 160px; background: rgb(255, 255, 255)">
+            <div style="position: relative; z-index: 20; padding: 14px 120px">
+              <ul style="display: flex; margin: 0; padding: 0; list-style: none"><li style="position: relative"><a href="#en" data-expect="contrast:certain" style="color: rgb(136, 136, 136); font: 14px / 20px sans-serif">English</a></li></ul>
+            </div>
+          </header>
+          <div style="height: 1200px"></div>
+          <button type="button" style="position: fixed; z-index: -1; left: 100px; bottom: 0; width: 200px; height: 60px; border: 0; background: rgb(0, 0, 0); color: rgb(255, 255, 255)"><i>top</i></button>
+        </div>
+      </div>`,
+    name: "yna.co.kr header language link above a fixed scroll-top button below its opaque header",
+  },
+  {
+    html: `
+      <div style="height: 400px; overflow: hidden auto">
+        <div style="position: relative">
+          <header style="position: relative; z-index: 150; height: 160px">
+            <div style="position: relative; z-index: 20; padding: 14px 120px">
+              <ul style="display: flex; margin: 0; padding: 0; list-style: none"><li style="position: relative"><a href="#en" data-expect="contrast:review" style="color: rgb(136, 136, 136); font: 14px / 20px sans-serif">English</a></li></ul>
+            </div>
+          </header>
+          <div style="height: 1200px"></div>
+          <button type="button" style="position: fixed; z-index: -1; left: 100px; bottom: 0; width: 200px; height: 60px; border: 0; background: rgb(0, 0, 0); color: rgb(255, 255, 255)"><i>top</i></button>
+        </div>
+      </div>`,
+    name: "yna.co.kr header language link with no header fill over a fixed black button it scrolls past",
+  },
 ];
 
 describe("contrast on census rows", () => {
