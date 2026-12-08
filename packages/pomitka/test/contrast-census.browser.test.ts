@@ -567,6 +567,32 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <style>body { background: rgb(248, 250, 252) }</style>
+      <div>
+        <div style="position: relative; overflow: hidden; height: 300px; margin-bottom: -300px; background-color: rgb(90, 69, 255); background-image: linear-gradient(rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 40%, rgb(248, 250, 252) 90%, rgb(248, 250, 252) 100%), radial-gradient(75% 55% at 50% 32%, rgba(90, 69, 255, 0.95), rgba(90, 69, 255, 0.4) 55%, rgba(0, 0, 0, 0) 80%), radial-gradient(80% 70% at 100% -5%, rgba(56, 189, 248, 0.95), rgba(56, 189, 248, 0.35) 50%, rgba(0, 0, 0, 0) 75%), radial-gradient(75% 65% at -5% 12%, rgba(236, 72, 153, 0.95), rgba(236, 72, 153, 0.35) 50%, rgba(0, 0, 0, 0) 75%), radial-gradient(65% 60% at 92% 38%, rgba(245, 158, 11, 0.85), rgba(245, 158, 11, 0.3) 50%, rgba(0, 0, 0, 0) 75%)"></div>
+        <main style="position: relative; z-index: 10">
+          <div style="position: relative; height: 600px; background-image: linear-gradient(oklab(0.968254 -0.00253484 -0.00633037 / 0.5) 0%, rgb(248, 250, 252) 20%, oklab(0.984146 -0.00124145 -0.00314122 / 0.8) 100%)">
+            <p data-expect="contrast:review" style="margin: 0; padding: 40px 0 0 200px; color: oklch(0.511 0.262 276.966); font: 12px/16px monospace; letter-spacing: 0.1em; text-transform: uppercase">Product update</p>
+          </div>
+        </main>
+      </div>`,
+    name: "draftbit.com eyebrow over a half transparent gradient that lets the purple hero through",
+  },
+  {
+    html: `
+      <style>body { background: rgb(248, 250, 252) }</style>
+      <div>
+        <div style="position: relative; overflow: hidden; height: 300px; margin-bottom: -300px; background-color: rgb(90, 69, 255); background-image: linear-gradient(rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 40%, rgb(248, 250, 252) 90%, rgb(248, 250, 252) 100%), radial-gradient(75% 55% at 50% 32%, rgba(90, 69, 255, 0.95), rgba(90, 69, 255, 0.4) 55%, rgba(0, 0, 0, 0) 80%), radial-gradient(80% 70% at 100% -5%, rgba(56, 189, 248, 0.95), rgba(56, 189, 248, 0.35) 50%, rgba(0, 0, 0, 0) 75%), radial-gradient(75% 65% at -5% 12%, rgba(236, 72, 153, 0.95), rgba(236, 72, 153, 0.35) 50%, rgba(0, 0, 0, 0) 75%), radial-gradient(65% 60% at 92% 38%, rgba(245, 158, 11, 0.85), rgba(245, 158, 11, 0.3) 50%, rgba(0, 0, 0, 0) 75%)"></div>
+        <main style="position: relative; z-index: 10">
+          <div style="position: relative; height: 600px; background-image: linear-gradient(rgb(248, 250, 252) 0%, rgb(248, 250, 252) 20%, oklab(0.984146 -0.00124145 -0.00314122 / 0.8) 100%)">
+            <p style="margin: 0; padding: 40px 0 0 200px; color: oklch(0.511 0.262 276.966); font: 12px/16px monospace; letter-spacing: 0.1em; text-transform: uppercase">Product update</p>
+          </div>
+        </main>
+      </div>`,
+    name: "draftbit.com eyebrow over an opaque gradient that hides the purple hero",
+  },
+  {
+    html: `
       <div style="background: rgb(242, 241, 238)">
         <header style="position: sticky; top: 0; z-index: 30; height: 64px">
           <div style="position: absolute; inset: 0; opacity: 0.5; background: rgb(242, 241, 238)"></div>

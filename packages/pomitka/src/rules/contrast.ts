@@ -3105,7 +3105,7 @@ const hullBound = (
   canvas: Canvas,
   need: number,
   ctx: RuleContext
-): "passes" | Fills | null => {
+): "passes" | "sealed" | Fills | null => {
   const at = chain.findIndex(
     (node) => readLayer(node, ctx).image === IMAGE_REASON
   );
@@ -3133,16 +3133,28 @@ const hullBound = (
     ? (oneShadow(el, sample, ctx)?.first.color ?? null)
     : null;
 
-  return shaded && shadow === null
-    ? null
-    : hullJudged(colors, at, shadow, {
-        canvas,
-        chain,
-        ctx,
-        need,
-        sample,
-        walked,
-      });
+  if (shaded && shadow === null) {
+    return null;
+  }
+
+  const judged = hullJudged(colors, at, shadow, {
+    canvas,
+    chain,
+    ctx,
+    need,
+    sample,
+    walked,
+  });
+
+  return judged === "passes" &&
+    colors.every((color) => color.a >= 1) &&
+    chain.slice(at).every((item) => {
+      const layer = readLayer(item, ctx);
+
+      return layer.opacity === 1 && layer.group === null;
+    })
+    ? "sealed"
+    : judged;
 };
 
 const unknownReview = (
@@ -3463,7 +3475,7 @@ type Judge = {
   floor: Element | null;
   need: number;
   text: DOMRect;
-  known?: boolean;
+  under?: Element | null;
 };
 
 const fadeBy = (color: Rgba, alpha: number): Rgba => ({
@@ -3631,7 +3643,9 @@ const fillHolds = (
   if (bg === null || bg.outOfGamut || tops === null) {
     return fails
       ? bg?.rgba.a === 0 && !touches(node, style, text, ctx)
-      : judge.known === true ||
+      : (judge.under !== undefined &&
+          judge.under !== null &&
+          paintsBelow(node, judge.under)) ||
           !touches(node, style, text, ctx) ||
           faint(node, judge);
   }
@@ -3694,13 +3708,13 @@ const othersAt = (
   chain: readonly Element[],
   {
     base,
-    known,
+    under,
     need,
     text,
     whole,
   }: {
     base: () => Rgba;
-    known: boolean;
+    under: Element | null;
     need: number;
     text: DOMRect;
     whole: boolean;
@@ -3722,9 +3736,9 @@ const othersAt = (
       fails: false,
       fg: sample.fg.rgba,
       floor,
-      known,
       need,
       text,
+      under,
       whole,
     },
     ctx
@@ -3740,14 +3754,14 @@ const passUnder = (
   need: number,
   ctx: RuleContext,
   base: () => Rgba,
-  known = false
+  under: Element | null = null
 ): Finding | null => {
   if (
     !othersAt(
       el,
       sample,
       chain,
-      { base, known, need, text: rectOf(el, ctx), whole: false },
+      { base, need, text: rectOf(el, ctx), under, whole: false },
       ctx
     ) ||
     iconFont(sample)
@@ -3758,7 +3772,7 @@ const passUnder = (
   const text = shown(el, TEXT_BOX);
 
   return text !== null &&
-    othersAt(el, sample, chain, { base, known, need, text, whole: true }, ctx)
+    othersAt(el, sample, chain, { base, need, text, under, whole: true }, ctx)
     ? unknownReview(COVERED_REASON, need, sample)
     : null;
 };
@@ -3829,10 +3843,15 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     ? hullBound(el, chain, sample, walked, canvas, need, ctx)
     : null;
 
-  if (bound === "passes") {
+  if (bound === "passes" || bound === "sealed") {
     const back = { ...BACK_MIX };
+    const under =
+      bound === "sealed"
+        ? (chain.find((node) => readLayer(node, ctx).image === IMAGE_REASON) ??
+          null)
+        : null;
 
-    return passUnder(el, sample, chain, need, ctx, () => back, true);
+    return passUnder(el, sample, chain, need, ctx, () => back, under);
   }
 
   const judged: Judged = { canvas, ctx, need, sample, walked };
