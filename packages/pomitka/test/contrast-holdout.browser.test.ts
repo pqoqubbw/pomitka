@@ -88,6 +88,38 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "resemble.ai collapsed accordion header with an inactive class inside an operable button",
   },
+  {
+    html: `
+      <div style="position: relative; overflow-x: clip; min-height: 600px; background: rgb(255, 255, 255)">
+        <div style="pointer-events: none; position: absolute; inset: 0"><canvas style="position: fixed; inset: 0; width: 100%; height: 100%"></canvas></div>
+        <div style="position: relative; background: rgb(255, 255, 255); padding: 40px 24px; font: 16px sans-serif">
+        <section style="display: flex; flex-direction: column; gap: 16px">
+          <p style="margin: 0; color: rgb(24, 24, 27); font: 700 11px monospace">Latest Blocks</p>
+          <div style="border-bottom: 1px solid rgb(228, 228, 231); background: oklab(0.999994 0.0000455677 0.0000200868 / 0.8); backdrop-filter: blur(8px)">
+            <div style="display: grid; grid-template-columns: 120px 48px 1fr; gap: 16px; padding: 8px 24px; color: rgb(159, 159, 169); font: 10px monospace; text-transform: uppercase">
+              <span data-expect="contrast:certain">Height</span><span data-expect="contrast:certain">Txs</span><span data-expect="contrast:certain">Gas</span>
+            </div>
+            <div style="padding: 10px 24px; color: rgb(24, 24, 27); font: 12.5px monospace">102,575,953</div>
+          </div>
+          <div style="background: oklab(0.999994 0.0000455677 0.0000200868 / 0.8); backdrop-filter: blur(8px)">
+            <div style="padding: 8px 24px; color: rgb(113, 113, 122); font: 16px sans-serif">Block time</div>
+          </div>
+        </section>
+        </div>
+      </div>`,
+    name: "docs.avax.network header row on an 80% white fill under a backdrop blur, failing on any backdrop",
+  },
+  {
+    html: `
+      <div style="position: relative; min-height: 400px; font: 16px sans-serif">
+        <canvas style="position: absolute; inset: 0; width: 100%; height: 100%"></canvas>
+        <div style="position: relative; margin: 40px; background: rgba(255, 255, 255, 0.3); backdrop-filter: blur(8px)">
+          <div data-expect="contrast:review" style="padding: 8px 24px; color: rgb(221, 221, 221)">Pending</div>
+          <div data-expect="contrast:certain" style="padding: 8px 24px; color: rgb(180, 180, 180)">Height</div>
+        </div>
+      </div>`,
+    name: "a translucent blurred bar over a canvas keeps text that clears a dark backdrop in review",
+  },
 ];
 
 describe("contrast on corpus 11 holdout rows", () => {

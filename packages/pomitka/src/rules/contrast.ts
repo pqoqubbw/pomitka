@@ -3005,13 +3005,20 @@ const overAt = (walked: Walked, text: DOMRect, ctx: RuleContext): number => {
     : at;
 };
 
-const passesOverAny = (
+type Mixes = {
+  backs: Rgba[];
+  texts: Rgba[];
+  floor: Element;
+  text: DOMRect;
+  plain: boolean;
+};
+
+const mixesUnder = (
   el: Element,
   sample: Sample,
   walked: Walked,
-  need: number,
   ctx: RuleContext
-): Over | null => {
+): Mixes | null => {
   const text = shown(el, TEXT_BOX);
 
   if (text === null || sample.fg.rgba.a < 1) {
@@ -3056,11 +3063,80 @@ const passesOverAny = (
     { colors, image, shades },
     ctx
   );
+
+  return {
+    backs,
+    floor,
+    plain: images.length === 0 && hasBackdrop(floor, ctx),
+    text,
+    texts,
+  };
+};
+
+const overOf = ({ backs, floor, text }: Mixes): Over => {
   const sorted = backs.toSorted((a, b) => luminance(a) - luminance(b));
 
-  return holdsAll(texts, backs, need) === true
-    ? { backs: [sorted[0] ?? WHITE, sorted.at(-1) ?? WHITE], floor, text }
-    : null;
+  return { backs: [sorted[0] ?? WHITE, sorted.at(-1) ?? WHITE], floor, text };
+};
+
+const failsOverAny = (
+  el: Element,
+  sample: Sample,
+  need: number,
+  { backs, floor, text, texts }: Mixes,
+  { ctx, walked }: { ctx: RuleContext; walked: Walked }
+): Finding | null => {
+  let best = 0;
+  let pair: [Rgba, Rgba] = [sample.fg.rgba, WHITE];
+
+  for (const ink of texts) {
+    for (const back of backs) {
+      const ratio = contrastRatio(ink, back);
+
+      if (ratio > best) {
+        best = ratio;
+        pair = [ink, back];
+      }
+    }
+  }
+
+  const shape = shapeOf(need, sample);
+  const authored = sample.style.webkitTextFillColor || sample.style.color;
+  const [ink, back] = pair;
+
+  return verdict(
+    {
+      el: sample.from,
+      fg: sample.fg,
+      size: sample.size,
+      textRect: text,
+      weight: shape.weight,
+    },
+    best,
+    {
+      ...shape,
+      bg: toCss(back),
+      fg: toCss(ink),
+      ratio: Math.floor(best * CENTS) / CENTS,
+      space: spaceOf(authored),
+      ...authoredData(sample, authored, need === THRESHOLDS[ctx.target].large),
+    },
+    walked,
+    ctx,
+    othersHold(
+      {
+        base: () => back,
+        el,
+        fails: true,
+        fg: sample.fg.rgba,
+        floor,
+        need,
+        text,
+        whole: true,
+      },
+      ctx
+    )
+  );
 };
 
 const mixesOver = (
@@ -3616,15 +3692,24 @@ const earlyOutcome = (
     return null;
   }
 
-  const bounded =
+  const mixes =
     (reason === IMAGE_REASON || reason === BACKDROP_REASON) &&
     textReason(sample.from, sample.style, sample.fg.rgba.a, ctx) === null
-      ? passesOverAny(el, sample, walked, need, ctx)
+      ? mixesUnder(el, sample, walked, ctx)
       : null;
+  const holds = mixes && holdsAll(mixes.texts, mixes.backs, need);
 
-  return bounded === null
-    ? unknownReview(reason, need, sample)
-    : overUnder(el, sample, need, bounded, ctx);
+  if (mixes && holds === true) {
+    return overUnder(el, sample, need, overOf(mixes), ctx);
+  }
+
+  return mixes &&
+    holds === false &&
+    mixes.plain &&
+    reason === BACKDROP_REASON &&
+    !looksDisabled(el)
+    ? failsOverAny(el, sample, need, mixes, { ctx, walked })
+    : unknownReview(reason, need, sample);
 };
 
 const flatLayer = (layer: Layer): boolean =>
