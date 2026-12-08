@@ -180,21 +180,26 @@ const spanMisses = (
   );
 };
 
+type View = {
+  width: number;
+  height: number;
+  x: readonly [number, number];
+  y: readonly [number, number];
+};
+
 const imageMisses = (
   style: CSSStyleDeclaration,
   rect: DOMRect,
-  text: DOMRect
+  text: DOMRect,
+  view: View | null = null
 ): boolean => {
   const sizes = listOf(style.backgroundSize);
   const positions = listOf(style.backgroundPosition);
   const repeats = listOf(style.backgroundRepeat);
   const origins = listOf(style.backgroundOrigin);
+  const attachments = listOf(style.backgroundAttachment);
   const layers = [...indexed(listOf(style.backgroundImage))].filter(
     ([, layer]) => layer !== "none"
-  );
-
-  const scroll = listOf(style.backgroundAttachment).every(
-    (value) => value === "scroll"
   );
 
   return (
@@ -206,7 +211,19 @@ const imageMisses = (
         return true;
       }
 
-      const box = boxIn(rect, style, cycled(origins, index, "padding-box"));
+      const attachment = cycled(attachments, index, "scroll");
+      const fixed = attachment === "fixed" ? view : null;
+
+      if (attachment !== "scroll" && fixed === null) {
+        return false;
+      }
+
+      const box =
+        fixed === null
+          ? boxIn(rect, style, cycled(origins, index, "padding-box"))
+          : new DOMRect(0, 0, fixed.width, fixed.height);
+      const [left, right] = fixed?.x ?? [text.left, text.right];
+      const [top, bottom] = fixed?.y ?? [text.top, text.bottom];
       const words = wordsOf(cycled(sizes, index, "auto"));
       const natural = words.every((word) => word === "auto") ? known : null;
       const [width, height] = natural?.map((value) => `${value}px`) ?? words;
@@ -218,18 +235,17 @@ const imageMisses = (
       ];
 
       return (
-        scroll &&
         PLACED_LAYER.test(layer) &&
         (spanMisses(width, x, rx, {
-          from: text.left,
+          from: left,
           start: box.left,
-          to: text.right,
+          to: right,
           total: box.width,
         }) ||
           spanMisses(height, y, ry, {
-            from: text.top,
+            from: top,
             start: box.top,
-            to: text.bottom,
+            to: bottom,
             total: box.height,
           }))
       );
@@ -1548,7 +1564,7 @@ const fillsUnder = (
     : null;
 };
 
-export type { Fill, Free, Look, Maybe, Mode, Painted, Step, Tint };
+export type { Fill, Free, Look, Maybe, Mode, Painted, Step, Tint, View };
 export {
   COLOR_TOKEN,
   blockOf,

@@ -1822,6 +1822,90 @@ const CASES: readonly { name: string; html: string }[] = [
     name: "getjusto.com slate text on a half slate-100 card written in oklch",
   },
   ...KREA,
+  {
+    html: `
+      <div style="height: 300px; overflow: auto; background: rgb(255, 255, 255)">
+        <header style="position: relative; z-index: 100; height: 60px; background: rgb(70, 60, 180)"><nav style="display: flex; padding-top: 10px; overflow: auto"><a href="#guides" style="padding: 8px 12px; margin-left: 40px; background: rgba(255, 255, 255, 0.1); color: rgb(255, 255, 255); font: 14px sans-serif">Guides</a></nav></header>
+        <main style="display: flex">
+          <nav style="position: sticky; top: 0; z-index: 1; width: 280px; height: 300px; overflow: auto"><div style="padding: 24px 16px; height: 400px"><h2 style="margin: 0; color: rgb(102, 107, 121); font: 600 14px sans-serif">Quick start</h2></div></nav>
+          <div style="height: 900px"></div>
+        </main>
+      </div>`,
+    name: "docs.leonardo.ai sidebar sticky inside a scroller under the header row it never reaches",
+  },
+  {
+    html: `
+      <div style="height: 300px; overflow: auto; background: rgb(255, 255, 255)">
+        <header style="position: relative; z-index: 100; height: 60px; background: rgb(70, 60, 180)"><nav style="display: flex; padding-top: 10px; overflow: auto"><a href="#guides" style="padding: 8px 12px; margin-left: 40px; background: rgba(255, 255, 255, 0.1); color: rgb(255, 255, 255); font: 14px sans-serif">Guides</a></nav></header>
+        <main style="position: relative; display: flex">
+          <nav style="position: sticky; top: 0; z-index: 1; width: 280px; height: 300px; overflow: auto"><div style="padding: 24px 16px; height: 400px"><h2 data-expect="contrast:review" style="margin: 0; color: rgb(102, 107, 121); font: 600 14px sans-serif">Quick start</h2></div></nav>
+          <div style="height: 900px"></div>
+          <div style="position: absolute; top: 500px; left: 0; z-index: 0; width: 300px; height: 80px; background: rgb(120, 120, 120)"></div>
+        </main>
+      </div>`,
+    name: "docs.leonardo.ai sidebar sticky inside a scroller that slides over a gray banner lower down",
+  },
+  {
+    html: `
+      <style>
+        .deck { height: 120px; overflow: hidden; mask-image: linear-gradient(rgba(0, 0, 0, 0) 0%, rgb(0, 0, 0) 20%, rgb(0, 0, 0) 80%, rgba(0, 0, 0, 0) 100%); }
+        .deck ul { margin: 0; padding: 0; list-style: none; transform: translateY(-3px); }
+        .deck .card { width: 300px; height: 400px; margin-left: 60px; border-radius: 20px; background: ${PAGE} 0 0 / cover; }
+        .deck .card::after { content: ""; position: absolute; inset: 0; border: 1px solid rgb(23, 23, 23); border-radius: 20px; }
+        .deck .card.loose { position: static; }
+      </style>
+      <div style="position: relative; background: rgb(249, 243, 233)">
+        <div class="deck"><ul><li><div class="card" style="position: relative"></div></li></ul></div>
+        <div style="position: relative; z-index: 1; padding: 40px 80px"><p style="margin: 0; color: rgb(23, 23, 23); font: 14px sans-serif">EDUCACIÓN</p></div>
+      </div>
+      <div style="position: relative; background: rgb(249, 243, 233)">
+        <div class="deck"><ul style="transform: none"><li><div class="card loose"></div></li></ul></div>
+        <div style="position: relative; z-index: 1; padding: 40px 80px"><p data-expect="contrast:review" style="margin: 0; color: rgb(23, 23, 23); font: 14px sans-serif">EDUCACIÓN</p></div>
+      </div>`,
+    name: "coderhouse.com label below a clipped Framer card whose border pseudo the clip cuts, or escapes",
+  },
+  {
+    html: `
+      <div style="position: relative; overflow: hidden; background: rgb(255, 255, 255)">
+        <svg viewBox="0 0 1113 440" aria-hidden="true" style="position: absolute; left: 50%; top: 0; width: 600px; fill: transparent; filter: blur(26px)"><path d="M0 439s-9-300 434-300S882 20 882 20V0h230v439H0Z"></path></svg>
+        <nav style="position: relative; z-index: 50; padding: 24px 0 24px 60%"><a href="#pricing" style="color: rgb(0, 0, 0); font: 500 16px sans-serif">Pricing</a></nav>
+      </div>
+      <div style="position: relative; overflow: hidden; background: rgb(255, 255, 255)">
+        <svg viewBox="0 0 1113 440" aria-hidden="true" style="position: absolute; left: 50%; top: 0; width: 600px; fill: rgb(20, 20, 20); filter: blur(26px)"><path d="M0 439s-9-300 434-300S882 20 882 20V0h230v439H0Z"></path></svg>
+        <nav style="position: relative; z-index: 50; padding: 24px 0 24px 60%"><a href="#pricing" data-expect="contrast:review" style="color: rgb(0, 0, 0); font: 500 16px sans-serif">Pricing</a></nav>
+      </div>`,
+    name: "terrakotta.ai nav link over a blurred decorative svg whose path fill is transparent, or dark",
+  },
+  {
+    html: `
+      <div style="height: 300px"></div>
+      <div style="height: 260px; background: ${PAGE} no-repeat fixed center 0; transform: translateZ(0)">
+        <p style="margin: 0; padding-top: 10px; text-align: center"><a href="#guide" data-expect="contrast:review" style="color: rgb(0, 0, 238); font: 16px sans-serif">User Guide</a></p>
+      </div>`,
+    name: "lynx.invisible-island.net link under a fixed image whose owner is transformed, so the image scrolls with it",
+  },
+  {
+    html: `
+      <style>
+        .toc-page { display: flex; gap: 20px; background: rgb(255, 255, 255); }
+        .toc-page article { width: 300px; }
+        .toc-page .next { position: relative; overflow: hidden; margin-top: 600px; height: 120px; border: 1px solid rgb(143, 203, 255); }
+        .toc-page .next::before { content: ""; position: absolute; top: 0; right: -200px; width: 300px; height: 300px; background: ${PAGE} 0 0 / cover; }
+        .toc-page .next.open { overflow: visible; }
+        .toc-page aside { width: 200px; }
+        .toc-page aside div { position: sticky; top: 0; padding: 8px 0; }
+      </style>
+      <div class="toc-page">
+        <article><div class="next"></div></article>
+        <aside><div><a href="#keys" style="color: rgb(82, 88, 96); font: 13px sans-serif">Verified key servers</a></div></aside>
+      </div>
+      <div class="toc-page">
+        <article><div class="next open"></div></article>
+        <aside><div><a href="#keys" data-expect="contrast:review" style="color: rgb(82, 88, 96); font: 13px sans-serif">Verified key servers</a></div></aside>
+      </div>
+      <div style="height: 2000px"></div>`,
+    name: "docs.sui.io sticky toc link that sweeps beside a card whose own overflow clips its decorative pseudo, or not",
+  },
 ];
 
 describe("contrast on census rows", () => {
@@ -1877,6 +1961,31 @@ describe("contrast on census rows", () => {
     } finally {
       root.style.cssText = "";
     }
+  });
+
+  it("lynx.invisible-island.net links above a fixed body image that no scroll brings under them", async () => {
+    document.body.innerHTML = `<section><style>html { background: none; } body { background: ${PAGE} no-repeat fixed center 200px; }</style>
+      <p style="margin: 0; padding: 8px 20px; height: 40px"><a href="#home" style="color: rgb(0, 0, 238); font: 16px sans-serif">https://lynx.invisible-island.net/</a></p>
+      <p style="margin: 160px 0 0; text-align: center"><a href="#guide" data-expect="contrast:review" style="color: rgb(0, 0, 238); font: 16px sans-serif">User Guide</a></p>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("docs.near.org text below the fold under a dark box while html scrolls with overflow auto", async () => {
+    document.body.innerHTML = `<section><style>html { overflow: auto; height: 100%; }</style>
+      <div style="position: relative; height: 3000px; background: rgb(255, 255, 255)">
+        <p style="position: absolute; top: 2400px; left: 20px; margin: 0; color: rgb(118, 118, 118); font: 16px sans-serif">Wallets</p>
+        <div style="position: absolute; top: 2595px; left: 0; width: 60px; height: 40px; background: rgb(20, 20, 20)"></div>
+        <p style="position: absolute; top: 2600px; left: 20px; margin: 0; color: rgb(118, 118, 118); font: 16px sans-serif" data-expect="contrast:review">Smart contracts</p>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it("goodreads.com checks text on a page whose Prototype 1.7 replaced Array.from and entries", async () => {
