@@ -202,6 +202,17 @@ const clearLayer = (layer: string): boolean => {
   );
 };
 
+const imagesSized = (style: CSSStyleDeclaration): boolean =>
+  listOf(style.backgroundImage).every((layer) => {
+    if (!layer.startsWith("url(")) {
+      return true;
+    }
+
+    const size = sizeOf(layer);
+
+    return size !== null && size[0] > 0 && size[1] > 0;
+  });
+
 const imageMisses = (
   style: CSSStyleDeclaration,
   rect: DOMRect,
@@ -1624,6 +1635,7 @@ export {
   holds,
   HOLDS,
   imageMisses,
+  imagesSized,
   inertFilter,
   paintedBox,
   PSEUDOS,

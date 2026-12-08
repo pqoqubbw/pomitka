@@ -1879,7 +1879,7 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <div style="height: 300px"></div>
-      <div style="height: 260px; background: ${PAGE} no-repeat fixed center 0; transform: translateZ(0)">
+      <div style="height: 260px; background: ${PAGE.replaceAll('"', "'")} no-repeat fixed center 0; transform: translateZ(0)">
         <p style="margin: 0; padding-top: 10px; text-align: center"><a href="#guide" data-expect="contrast:review" style="color: rgb(0, 0, 238); font: 16px sans-serif">User Guide</a></p>
       </div>`,
     name: "lynx.invisible-island.net link under a fixed image whose owner is transformed, so the image scrolls with it",

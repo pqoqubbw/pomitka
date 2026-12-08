@@ -2266,6 +2266,17 @@ const viewFixed = (el: Element): boolean => {
   return true;
 };
 
+const fixedRoot = (
+  root: Element | null,
+  chain: readonly Element[],
+  index: Index
+): boolean =>
+  root !== null &&
+  chain.length === 1 &&
+  chain[0] === root &&
+  index.pinned.some((pin) => pin.el === root && pin.fixed) &&
+  viewFixed(root);
+
 const stillOver = (
   pin: Pinned,
   text: DOMRect,
@@ -2654,12 +2665,7 @@ const overlapped = (
       harmless,
       rooted,
       {
-        fixed:
-          root !== null &&
-          chain.length === 1 &&
-          chain[0] === root &&
-          index.pinned.some((pin) => pin.el === root && pin.fixed) &&
-          viewFixed(root),
+        fixed: fixedRoot(root, chain, index),
         island: chain.at(-1) ?? null,
         text: rect,
       }

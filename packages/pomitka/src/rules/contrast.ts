@@ -54,6 +54,7 @@ import {
   FAR,
   fillsUnder,
   imageMisses,
+  imagesSized,
   inertFilter,
   paintedBox,
   PSEUDOS,
@@ -1882,7 +1883,12 @@ const rootMisses = (
   const seen = layer.image === IMAGE_REASON ? current() : null;
   const box = seen === null ? null : placeOf(node, ctx);
 
-  return seen !== null && box !== null && imageMisses(layer.style, box, seen);
+  return (
+    seen !== null &&
+    box !== null &&
+    imagesSized(layer.style) &&
+    imageMisses(layer.style, box, seen)
+  );
 };
 
 const noteRoot = (
