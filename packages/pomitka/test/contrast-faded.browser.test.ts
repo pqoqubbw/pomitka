@@ -1,0 +1,165 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+
+const RING = (fill: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 48" fill="none">${fill}</svg>`
+  )}`;
+
+const THIN = RING(
+  '<ellipse cx="50" cy="24" rx="47" ry="21" stroke="black" stroke-width="2"/>'
+);
+
+const SOLID = RING('<ellipse cx="50" cy="24" rx="40" ry="16" fill="black"/>');
+
+const marked = (url: string, text: string, want = ""): string => `
+  <p style="margin: 24px 0; font: 700 36px/36px sans-serif; color: rgb(0, 0, 0)">
+    <span ${want} style="position: relative">${text}</span>
+  </p>
+  <style>
+    [data-mark="${text}"]::after { content: ""; position: absolute; top: 50%; left: 50%; width: 100px; height: 48px; transform: translate(-50%, -50%); background: rgb(180, 39, 39); mask-image: url("${url}"); -webkit-mask-image: url("${url}"); mask-size: 100% 100%; -webkit-mask-size: 100% 100%; mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat; pointer-events: none }
+  </style>`;
+
+const FADE =
+  "linear-gradient(rgb(0, 0, 0) 0%, rgb(0, 0, 0) 40%, rgba(0, 0, 0, 0) 90%), linear-gradient(to right, rgb(0, 0, 0) 0%, rgb(0, 0, 0) 68%, rgba(0, 0, 0, 0) 96%)";
+
+const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `
+      <div style="background: rgb(8, 9, 10); padding: 10px; font: 13px/20px sans-serif">
+        <div style="position: relative; width: 380px; height: 500px; mask-image: ${FADE}; -webkit-mask-image: ${FADE}; mask-composite: intersect; -webkit-mask-composite: source-in">
+          <div style="position: absolute; inset: 0; background: rgb(15, 16, 17)"></div>
+          <p style="position: absolute; left: 10px; top: 20px; margin: 0; color: rgb(208, 214, 224)">In the opaque zone</p>
+          <p data-expect="contrast:certain" style="position: absolute; left: 10px; top: 60px; margin: 0; color: rgb(98, 102, 109)">Fails in the opaque zone</p>
+          <p data-expect="contrast:certain" style="position: absolute; left: 10px; top: 400px; margin: 0; color: rgb(138, 143, 152)">Faded near the bottom</p>
+          <p data-expect="contrast:review" style="position: absolute; left: 10px; top: 210px; margin: 0; line-height: 220px; color: rgb(208, 214, 224)">Bright text across the fade</p>
+          <p style="position: absolute; left: 10px; top: 470px; margin: 0; color: rgb(208, 214, 224)">Not painted below the fade</p>
+        </div>
+        <div style="position: relative; width: 380px; height: 200px; transform: scale(0.9); mask-image: ${FADE}; -webkit-mask-image: ${FADE}; mask-composite: intersect; -webkit-mask-composite: source-in">
+          <div style="position: absolute; inset: 0; background: rgb(15, 16, 17)"></div>
+          <p data-expect="contrast:review" style="position: absolute; left: 10px; top: 150px; margin: 0; color: rgb(138, 143, 152)">A scaled mask</p>
+        </div>
+      </div>`,
+    name: "linear.app product mock-up under intersected edge fades",
+  },
+  {
+    html: `
+      <div style="background: rgb(8, 9, 10); padding: 10px; font: 13px/20px sans-serif">
+        <div style="position: relative; width: 380px; height: 140px; mask-image: linear-gradient(to left, rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 100px); -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 100px)">
+          <div style="position: relative; background: rgb(15, 16, 17); height: 140px">
+            <p style="position: absolute; left: 10px; top: 20px; margin: 0; color: rgb(98, 102, 109)">Hidden under the panel</p>
+            <p data-expect="contrast:certain" style="position: absolute; left: 10px; top: 60px; margin: 0; color: rgb(98, 102, 109)">Under a translucent panel</p>
+            <p data-expect="contrast:certain" style="position: absolute; left: 10px; top: 100px; margin: 0; color: rgb(98, 102, 109)">Half under the panel</p>
+          </div>
+          <div style="position: absolute; left: 0; top: 10px; width: 260px; height: 40px; background: rgb(15, 16, 17)"></div>
+          <div style="position: absolute; left: 0; top: 50px; width: 260px; height: 40px; background: rgb(15, 16, 17); opacity: 0.9"></div>
+          <div style="position: absolute; left: 80px; top: 90px; width: 260px; height: 40px; background: rgb(15, 16, 17)"></div>
+        </div>
+      </div>`,
+    name: "linear.app list rows under the opaque diff panel",
+  },
+  {
+    html: `
+      <div style="background: rgb(8, 9, 10); padding: 10px; font: 13px/20px sans-serif">
+        <div style="padding: 12px; background: rgb(15, 16, 17) linear-gradient(rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.02))">
+          <p style="margin: 0; color: rgb(208, 214, 224)">Remove UI inconsistencies</p>
+          <p data-expect="contrast:certain" style="margin: 0; color: rgb(98, 102, 109)">ENG-926</p>
+        </div>
+        <div style="padding: 0 12px; background: rgb(15, 16, 17) linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255)) no-repeat 0 0 / 100% 10px">
+          <p data-expect="contrast:review" style="margin: 0; color: rgb(98, 102, 109)">Half on a white band</p>
+        </div>
+      </div>`,
+    name: "linear.app issue cards with a flat gradient over the card color",
+  },
+  {
+    html: `
+      <div style="position: relative; background: rgb(15, 16, 17); padding: 40px; font: 13px/20px sans-serif">
+        <div style="position: absolute; left: 0; top: 0; width: 400px; height: 400px; background: radial-gradient(circle, rgba(255, 255, 255, 0.04) 0%, rgba(0, 0, 0, 0) 50%); mix-blend-mode: lighten"></div>
+        <p style="position: relative; margin: 0; color: rgb(208, 214, 224)">Replace isFullySynced</p>
+        <p data-expect="contrast:certain" style="position: relative; margin: 0; color: rgb(98, 102, 109)">ENG-2498</p>
+      </div>
+      <div style="position: relative; background: rgb(15, 16, 17); padding: 40px; font: 13px/20px sans-serif">
+        <div style="position: absolute; left: 0; top: 0; width: 400px; height: 400px; background: radial-gradient(circle, rgba(255, 255, 255, 0.8) 0%, rgba(0, 0, 0, 0) 50%); mix-blend-mode: lighten"></div>
+        <p data-expect="contrast:review" style="position: relative; margin: 0; color: rgb(208, 214, 224)">Under a bright glow</p>
+      </div>`,
+    name: "linear.app rows beside a faint lighten glow",
+  },
+  {
+    html: `
+      <div style="background: rgb(8, 9, 10); padding: 20px; font: 12px/16px monospace">
+        <span data-expect="contrast:certain" style="opacity:0.4;color:rgb(138, 143, 152)">FIG 0.1</span>
+        <p style="opacity:0.8;margin:0;color:rgb(255, 255, 255)">Pulse</p>
+        <span data-expect="contrast:review" style="opacity: 0.4; color: rgb(138, 143, 152);">Written by a script</span>
+      </div>`,
+    name: "linear.app figure labels at a static inline opacity from the markup",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); padding: 20px">
+        ${marked(THIN, "why").replace('style="position: relative"', 'data-mark="why" style="position: relative"')}
+        ${marked(THIN, "faint", 'data-expect="contrast:certain"')
+          .replace(
+            'style="position: relative"',
+            'data-mark="faint" style="position: relative"'
+          )
+          .replace("color: rgb(0, 0, 0)", "color: rgb(170, 170, 170)")}
+        ${marked(SOLID, "solid", 'data-expect="contrast:review"').replace('style="position: relative"', 'data-mark="solid" style="position: relative"')}
+      </div>`,
+    name: "invisibledetails.com words circled by a masked pseudo-element",
+  },
+  {
+    html: `
+      <header style="position: fixed; top: 0; left: 0; right: 0; height: 60px; display: flex; gap: 24px; align-items: center; padding: 0 24px; font: 14px sans-serif; z-index: 5">
+        <a href="#a" style="color: rgb(40, 40, 46)">Platform</a>
+        <a href="#b" data-expect="contrast:certain" style="color: rgb(170, 170, 176)">Pricing</a>
+      </header>
+      <div style="height: 400px; background: rgb(252, 252, 253)"></div>
+      <div style="height: 400px; background: rgb(10, 10, 11)"></div>
+      <div style="position: absolute; left: 250px; top: 0; width: 150px; height: 60px; background: rgb(10, 10, 11)"></div>
+      <div style="position: fixed; top: 0; left: 260px; height: 60px; display: flex; align-items: center; font: 14px sans-serif; z-index: 6">
+        <a href="#c" data-expect="contrast:review" style="color: rgb(40, 40, 46)">At rest</a>
+      </div>`,
+    name: "laravel.com/cloud header links judged where the header rests",
+  },
+  {
+    html: `
+      <style>
+        .frame::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 128px; z-index: 9; pointer-events: none; background: linear-gradient(rgb(255, 255, 255) 0px, rgba(255, 255, 255, 0.54) 34%, rgba(255, 255, 255, 0.28) 56.5%, rgba(255, 255, 255, 0.125) 73%, rgba(255, 255, 255, 0)) }
+      </style>
+      <div class="frame" style="background: rgb(253, 253, 252); padding: 80px 20px 400px; font: 14px/20px sans-serif">
+        <h1 style="margin: 0; font: 500 14px/20px sans-serif; color: rgb(17, 17, 17)">Benji Taylor</h1>
+        <p data-expect="contrast:certain" style="margin: 0; color: rgb(170, 170, 170)">Designer</p>
+      </div>`,
+    name: "benji.org name under a fixed white top fade",
+  },
+];
+
+describe("contrast on faded, masked and pinned layers", () => {
+  let current: Engine | null = null;
+
+  afterEach(() => {
+    current?.stop();
+    current = null;
+    document.body.replaceChildren();
+    scrollTo(0, 0);
+  });
+
+  it.each(CASES)("$name", async ({ html }) => {
+    document.body.innerHTML = `<section>${html}</section>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    await vi.waitFor(
+      async () => {
+        await engine.flushNow();
+        expect(mismatches(engine, "aa")).toStrictEqual([]);
+      },
+      { interval: 100, timeout: 4000 }
+    );
+  });
+});

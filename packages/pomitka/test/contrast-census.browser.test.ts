@@ -324,7 +324,7 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <div style="padding: 20px; background: rgb(6, 3, 27); color: rgb(255, 255, 255)">
-        <h1 style="margin: 0; font: 300 60px/66px sans-serif; opacity: 1"><span style="display: inline-block; opacity: 0.1"><span data-expect="contrast:review" style="display: inline-block">W</span><span data-expect="contrast:review" style="display: inline-block">e</span></span> <span style="display: inline-block; opacity: 1"><span style="display: inline-block">are</span></span></h1>
+        <h1 style="margin: 0; font: 300 60px/66px sans-serif; opacity: 1"><span style="display: inline-block; opacity: 0.1;"><span data-expect="contrast:review" style="display: inline-block">W</span><span data-expect="contrast:review" style="display: inline-block">e</span></span> <span style="display: inline-block; opacity: 1"><span style="display: inline-block">are</span></span></h1>
       </div>`,
     name: "bigspaceship.com words a scroll script fades in from inline opacity",
   },
@@ -333,7 +333,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <style>body { min-height: 0; overflow: hidden; background: rgb(34, 38, 48); }</style>
       <div style="position: fixed; inset: 0; overflow: hidden">
         <nav style="position: absolute; top: 0; left: 0; z-index: 1; width: 230px; height: 900px">
-          <div style="padding: 170px 0 0"><button data-expect="contrast:review" type="button" aria-expanded="true" style="display: flex; position: relative; overflow: hidden; border: 0; color: rgb(121, 129, 134); background: none; font: 700 11px sans-serif"><span style="display: block; width: 6px; height: 3px"></span>Utils</button></div>
+          <div style="padding: 170px 0 0"><button data-expect="contrast:certain" type="button" aria-expanded="true" style="display: flex; position: relative; overflow: hidden; border: 0; color: rgb(121, 129, 134); background: none; font: 700 11px sans-serif"><span style="display: block; width: 6px; height: 3px"></span>Utils</button></div>
         </nav>
       </div>`,
     name: "react.daisyui.com sidebar in a fixed box under an overflow-hidden body",
@@ -666,7 +666,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <div style="background: rgb(15, 25, 31)">
         <div style="position: sticky; top: 0; z-index: 10">
           <div style="position: relative; z-index: 2; display: flex; justify-content: flex-end; align-items: center; height: 118px; padding-right: 100px">
-            <a href="#c" data-expect="contrast:review" style="color: rgb(169, 213, 196); font: 16px/14px sans-serif">EUR</a>
+            <a href="#c" style="color: rgb(169, 213, 196); font: 16px/14px sans-serif">EUR</a>
           </div>
         </div>
         <main style="position: relative; overflow: hidden auto">
@@ -833,7 +833,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <div style="overflow-x: clip; background: rgb(255, 255, 255)">
         <div style="position: sticky; top: 0; z-index: 50">
           
-          <header style="position: relative; padding: 24px"><span data-expect="contrast:review" style="color: rgb(85, 86, 87); font: 16px sans-serif">On-demand movers</span></header>
+          <header style="position: relative; padding: 24px"><span style="color: rgb(85, 86, 87); font: 16px sans-serif">On-demand movers</span></header>
         </div>
         <main style="height: 1500px"><div style="height: 400px; background: rgb(20, 40, 90)"></div></main>
       </div>
@@ -896,7 +896,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="padding: 16px; background: rgb(9, 10, 11)">
         <div style="opacity: 0.8"><button style="border: 0; background: none; color: rgb(208, 214, 224); font: 13px sans-serif"><span>Inbox</span></button></div>
-        <div style="opacity: 0.3"><button style="border: 0; background: none; color: rgb(208, 214, 224); font: 13px sans-serif"><span data-expect="contrast:review">My issues</span></button></div>
+        <div style="opacity: 0.3"><button style="border: 0; background: none; color: rgb(208, 214, 224); font: 13px sans-serif"><span data-expect="contrast:certain">My issues</span></button></div>
       </div>`,
     name: "linear.app sidebar a script fades in passes at its opacity and at full opacity",
   },
@@ -1010,7 +1010,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="background: rgb(1, 16, 27)">
         <header style="position: sticky; top: 0; z-index: 50; height: 64px; background: oklab(0.164603 -0.0178004 -0.0286517 / 0.5); backdrop-filter: blur(8px)">
-          <nav style="display: flex; gap: 32px; padding: 22px 80px"><a data-expect="contrast:review" href="#pricing" style="color: rgba(255, 255, 255, 0.7); font: 600 14px monospace">PRICING</a></nav>
+          <nav style="display: flex; gap: 32px; padding: 22px 80px"><a href="#pricing" style="color: rgba(255, 255, 255, 0.7); font: 600 14px monospace">PRICING</a></nav>
         </header>
         <div style="height: 600px"></div>
         <div style="height: 900px; background: rgb(128, 135, 141)"></div>
@@ -1040,7 +1040,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <div style="background: rgb(252, 252, 252)">
         <header style="position: sticky; top: 0; z-index: 50; height: 64px">
           <div style="position: absolute; inset: 0 0 auto">
-            <nav style="display: flex; gap: 24px; padding: 21px 120px"><button data-expect="contrast:review" style="border: 0; padding: 0; background: none; color: rgb(105, 99, 90); font: 14px sans-serif">Products</button></nav>
+            <nav style="display: flex; gap: 24px; padding: 21px 120px"><button style="border: 0; padding: 0; background: none; color: rgb(105, 99, 90); font: 14px sans-serif">Products</button></nav>
           </div>
         </header>
         <div style="height: 600px"></div>
@@ -1127,7 +1127,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <section style="display: grid; grid-template-columns: 333px 1fr; padding: 24px; background: rgb(255, 255, 255)">
         <div style="position: relative; grid-area: 1 / 1 / 2 / -1">
-          <div style="position: absolute; inset: 0; background: rgb(215, 250, 206)"></div>
+          <canvas style="position: absolute; inset: 0; width: 100%; height: 100%"></canvas>
         </div>
         <nav style="z-index: 1; grid-area: 1 / 1; padding: 12px; background: rgb(255, 255, 255)">
           <button type="button" style="border: 0; background: none; font: 14px sans-serif"><span data-expect="contrast:certain" style="color: rgb(162, 174, 157)">Model APIs</span></button>
@@ -1330,7 +1330,7 @@ const CASES: readonly { name: string; html: string }[] = [
         .pw p { margin: 0; color: rgb(238, 242, 245); }
         .wipe { position: absolute; inset: 0; background: rgb(238, 242, 245); }
       </style>
-      <nav class="bar">
+      <nav class="bar" style="width: max-content">
         <a class="link" href="#a"><div class="pw"><p>About</p></div><div class="wipe" style="clip-path: inset(100% 0% 0%)"></div></a>
         <a class="link" href="#t"><div class="pw"><p>Technology</p></div><div class="wipe" style="clip-path: inset(0% 100% 0% 0%)"></div></a>
         <a class="link" href="#o"><div class="pw"><p>Orion</p></div><div class="wipe" style="clip-path: circle(0px)"></div></a>
@@ -1402,7 +1402,7 @@ const CASES: readonly { name: string; html: string }[] = [
         .page::after { content: ""; position: fixed; top: 0; left: 0; width: 400px; height: 225px; z-index: 10; background: rgba(200, 0, 0, 0.5); }
         .page h1 { margin: 0; width: 300px; color: rgb(17, 17, 17); font: 30px sans-serif; }
       </style>
-      <div class="page"><h1 data-expect="contrast:review">Introduction to Compute</h1><div style="height: 2000px"></div></div>`,
+      <div class="page"><h1>Introduction to Compute</h1><div style="height: 2000px"></div></div>`,
     name: "fal.ai docs column with a fixed decoration over the text",
   },
   {
@@ -1478,7 +1478,7 @@ const CASES: readonly { name: string; html: string }[] = [
         <div style="width: calc(100% + 16px); height: 1px"></div>
         <div style="display: flex">
           <div style="width: 300px"><div style="height: 1200px"></div><div style="height: 200px; margin-right: -200px; background: rgb(240, 240, 240)"></div></div>
-          <div style="width: 300px"><div style="position: sticky; top: 0; color: rgb(255, 255, 255)"><h1 data-expect="contrast:review">shut up warren tee</h1><p data-expect="contrast:review">lol lmao</p></div></div>
+          <div style="width: 300px"><div style="position: sticky; top: 0; color: rgb(255, 255, 255)"><h1>shut up warren tee</h1><p>lol lmao</p></div></div>
         </div>
         <div style="height: 3000px"></div>
       </main>`,
@@ -1490,7 +1490,7 @@ const CASES: readonly { name: string; html: string }[] = [
         <div style="width: calc(100% + 16px); height: 1px"></div>
         <div style="display: flex">
           <div style="width: 300px"><div style="height: 1200px"></div><div style="height: 200px; margin-right: -200px; background: rgb(240, 240, 240)"></div></div>
-          <div style="width: 300px"><div style="position: sticky; top: 0; color: rgb(255, 255, 255)"><h1 data-expect="contrast:review">shut up warren tee</h1><p data-expect="contrast:review">lol lmao</p></div></div>
+          <div style="width: 300px"><div style="position: sticky; top: 0; color: rgb(255, 255, 255)"><h1>shut up warren tee</h1><p>lol lmao</p></div></div>
         </div>
         <div style="height: 3000px"></div>
       </main>`,
@@ -1525,7 +1525,7 @@ const CASES: readonly { name: string; html: string }[] = [
       </style>
       <div class="doc">
         <main><div style="position: relative; height: 200px; overflow: visible; background: rgb(30, 30, 30)"><div style="position: absolute; inset: 0 auto auto 0; width: 16777216px; height: 200px; background: rgb(30, 30, 30)"></div></div><div style="height: 1400px"></div></main>
-        <aside><div class="toc"><a href="#a" data-expect="contrast:review">Authentication</a><div style="height: 700px"></div><a href="#d" data-expect="contrast:review">Deep link</a></div></aside>
+        <aside><div class="toc"><a href="#a">Authentication</a><div style="height: 700px"></div><a href="#d">Deep link</a></div></aside>
       </div>
       <footer></footer>`,
     name: "mikro-orm.io sticky table of contents beside an editor layer that overflows across it",
@@ -1559,7 +1559,7 @@ const CASES: readonly { name: string; html: string }[] = [
       </style>
       <div class="doc">
         <main><div style="position: relative; width: 600px; height: 40px; background: rgb(30, 30, 30)"></div><div style="height: 1400px"></div></main>
-        <aside><div class="toc"><a href="#a" data-expect="contrast:review">Authentication</a><div style="height: 700px"></div><a href="#d" data-expect="contrast:review">Deep link</a></div></aside>
+        <aside><div class="toc"><a href="#a">Authentication</a><div style="height: 700px"></div><a href="#d">Deep link</a></div></aside>
       </div>
       <footer></footer>`,
     name: "mikro-orm.io sticky table of contents that slides over a dark band",
@@ -1594,7 +1594,7 @@ const CASES: readonly { name: string; html: string }[] = [
         .docs + footer { height: 300px; background: rgb(48, 48, 48); }
       </style>
       <div class="docs">
-        <aside><div class="view"><nav><a href="#c" data-expect="contrast:review">Collection</a><div style="height: 700px"></div><a href="#e" data-expect="contrast:review">EntityManager</a></nav></div></aside>
+        <aside><div class="view"><nav><a href="#c">Collection</a><div style="height: 700px"></div><a href="#e">EntityManager</a></nav></div></aside>
         <main><div style="margin-left: -200px; width: 600px; height: 40px; background: rgb(30, 30, 30)"></div><div style="height: 1400px"></div></main>
       </div>
       <footer></footer>`,
@@ -1644,7 +1644,7 @@ const CASES: readonly { name: string; html: string }[] = [
         <form class="settings">
           <div class="side">
             <div class="list">
-              <div class="head"><span data-expect="contrast:review">Documentation</span><label data-expect="contrast:review">Enable</label><input type="search" aria-label="Filter documentation"></div>
+              <div class="head"><span>Documentation</span><label>Enable</label><input type="search" aria-label="Filter documentation"></div>
               ${'<label class="item"><input type="checkbox" checked><span>CSS</span></label>'.repeat(40)}
             </div>
           </div>
@@ -1719,7 +1719,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="position: relative; display: flex; background: rgb(255, 255, 255)">
         <aside style="position: sticky; top: 0; align-self: flex-start; width: 280px; height: 400px; backdrop-filter: blur(24px)">
-          <a href="#cache" data-expect="contrast:review" style="display: block; padding: 16px; color: rgb(14, 13, 12); font: 14px / 20px sans-serif">Cache-aware routing</a>
+          <a href="#cache" style="display: block; padding: 16px; color: rgb(14, 13, 12); font: 14px / 20px sans-serif">Cache-aware routing</a>
         </aside>
         <div style="flex: 1; height: 1600px"></div>
         <div style="position: absolute; top: 500px; left: 0; width: 100%; height: 200px; background: rgb(20, 20, 20)"></div>
@@ -1748,7 +1748,7 @@ const CASES: readonly { name: string; html: string }[] = [
         <div style="background: rgb(0, 5, 20)">
           <div style="position: fixed; top: 16px; left: 0; width: 100%; height: 50px">
             <div style="margin-left: 120px; width: 600px; height: 50px; background: rgba(0, 5, 20, 0.3)">
-              <div style="display: inline-block; margin: 10px 16px; backdrop-filter: blur(20px)"><div data-expect="contrast:review" style="padding: 4px 16px; color: rgb(249, 249, 252); font: 15px / 22px sans-serif">Platform</div></div>
+              <div style="display: inline-block; margin: 10px 16px; backdrop-filter: blur(20px)"><div style="padding: 4px 16px; color: rgb(249, 249, 252); font: 15px / 22px sans-serif">Platform</div></div>
             </div>
           </div>
           <div style="height: 300px"></div>
@@ -1807,7 +1807,7 @@ const CASES: readonly { name: string; html: string }[] = [
           <div style="height: 400px; background: rgb(255, 255, 255)"></div>
         </div>
         <div style="position: relative; z-index: 2; padding: 60px 120px">
-          <p data-expect="contrast:review" style="margin: 0; color: rgb(255, 128, 0); font: 14px / 18px sans-serif">Y COMBINATOR</p>
+          <p data-expect="contrast:certain" style="margin: 0; color: rgb(255, 128, 0); font: 14px / 18px sans-serif">Y COMBINATOR</p>
         </div>
       </div>`,
     name: "fuseai.com orange label over a white layer inside a faded wrapper",
@@ -1838,7 +1838,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <div style="height: 300px; overflow: auto; background: rgb(255, 255, 255)">
         <header style="position: relative; z-index: 100; height: 60px; background: rgb(70, 60, 180)"><nav style="display: flex; padding-top: 10px; overflow: auto"><a href="#guides" style="padding: 8px 12px; margin-left: 40px; background: rgba(255, 255, 255, 0.1); color: rgb(255, 255, 255); font: 14px sans-serif">Guides</a></nav></header>
         <main style="position: relative; display: flex">
-          <nav style="position: sticky; top: 0; z-index: 1; width: 280px; height: 300px; overflow: auto"><div style="padding: 24px 16px; height: 400px"><h2 data-expect="contrast:review" style="margin: 0; color: rgb(102, 107, 121); font: 600 14px sans-serif">Quick start</h2></div></nav>
+          <nav style="position: sticky; top: 0; z-index: 1; width: 280px; height: 300px; overflow: auto"><div style="padding: 24px 16px; height: 400px"><h2 style="margin: 0; color: rgb(102, 107, 121); font: 600 14px sans-serif">Quick start</h2></div></nav>
           <div style="height: 900px"></div>
           <div style="position: absolute; top: 500px; left: 0; z-index: 0; width: 300px; height: 80px; background: rgb(120, 120, 120)"></div>
         </main>
@@ -1901,7 +1901,7 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>
       <div class="toc-page">
         <article><div class="next open"></div></article>
-        <aside><div><a href="#keys" data-expect="contrast:review" style="color: rgb(82, 88, 96); font: 13px sans-serif">Verified key servers</a></div></aside>
+        <aside><div><a href="#keys" style="color: rgb(82, 88, 96); font: 13px sans-serif">Verified key servers</a></div></aside>
       </div>
       <div style="height: 2000px"></div>`,
     name: "docs.sui.io sticky toc link that sweeps beside a card whose own overflow clips its decorative pseudo, or not",

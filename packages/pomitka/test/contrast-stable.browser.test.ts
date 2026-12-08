@@ -455,7 +455,7 @@ const STICKY_PAGE = `
 describe("text in a transparent sticky layer", () => {
   afterEach(cleanUp);
 
-  it("gives the same verdict from any start scroll once content has passed under it", async () => {
+  it("judges the header where it rests from any start scroll once content has passed under it", async () => {
     document.body.innerHTML = STICKY_PAGE;
 
     const bottom = document.documentElement.scrollHeight - innerHeight;
@@ -473,9 +473,7 @@ describe("text in a transparent sticky layer", () => {
       engines.pop();
     }
 
-    const expected = ["nav:contrast:review"];
-
-    expect(runs).toStrictEqual([expected, expected, expected, expected]);
+    expect(runs).toStrictEqual([[], [], [], []]);
   });
 });
 

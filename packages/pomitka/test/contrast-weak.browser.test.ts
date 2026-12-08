@@ -69,7 +69,7 @@ const CASES: readonly { name: string; html: string }[] = [
     name: "react.email toc links over a fixed background image sunk below the white main",
   },
   {
-    html: header("0.12", "contrast:review"),
+    html: header("0.12", "contrast:certain"),
     name: "ilpost.it compact header frozen early in its fade-in, so its button no longer hides what scrolls under it",
   },
   {

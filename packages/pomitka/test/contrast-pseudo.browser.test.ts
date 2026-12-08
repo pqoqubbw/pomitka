@@ -89,18 +89,18 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "clipped:certain:",
-      "cross-edge:review:a pseudo-element paints behind the text",
+      "cross-edge:review:a pseudo-element paints over or under the text",
       "cross-faint:certain:",
-      "direct:review:a pseudo-element paints behind the text",
+      "direct:review:a pseudo-element paints over or under the text",
       "edge:certain:",
       "gutter:certain:",
       "hair:certain:",
-      "half:review:a pseudo-element paints behind the text",
+      "half:review:a pseudo-element paints over or under the text",
       "line:certain:",
       "marker:certain:",
       "over:certain:",
       "ringed:certain:",
-      "round:review:a pseudo-element paints behind the text",
+      "round:review:a pseudo-element paints over or under the text",
       "shade:certain:",
       "sunk-loose:certain:",
       "tab-faint:certain:",
@@ -269,7 +269,7 @@ describe("contrast with pseudo-element fills", () => {
     await engine.flushNow();
 
     expect(snapshot(engine)).toStrictEqual([
-      "key-glow:review:a pseudo-element paints behind the text",
+      "key-glow:review:a pseudo-element paints over or under the text",
     ]);
   });
 
@@ -304,7 +304,7 @@ describe("contrast with pseudo-element fills", () => {
     await engine.flushNow();
 
     expect(snapshot(engine)).toStrictEqual([
-      "bare:review:a pseudo-element paints behind the text",
+      "bare:review:a pseudo-element paints over or under the text",
       "low:certain:",
       "seethrough:review:the background is an image or gradient",
     ]);
@@ -332,7 +332,7 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "dim:certain:",
-      "thin:review:a backdrop filter is applied",
+      "thin:review:the background is an image or gradient",
     ]);
   });
 
@@ -361,7 +361,7 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "dim:certain:",
-      "wedged:review:a pseudo-element paints behind the text",
+      "wedged:review:a pseudo-element paints over or under the text",
     ]);
   });
 
@@ -428,8 +428,8 @@ describe("contrast with pseudo-element fills", () => {
     expect(snapshot(engine)).toStrictEqual([
       "dim:certain:",
       "faint:certain:",
-      "grouped:review:a pseudo-element paints behind the text",
-      "odd:review:a pseudo-element paints behind the text",
+      "grouped:review:a pseudo-element paints over or under the text",
+      "odd:review:a pseudo-element paints over or under the text",
       "washed:certain:",
     ]);
   });
