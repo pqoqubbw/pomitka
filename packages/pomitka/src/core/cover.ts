@@ -9,6 +9,7 @@ import {
   blockOf,
   holds,
   inertFilter,
+  paintedBox,
   PSEUDOS,
   pseudoBox,
   SHADOW_SPLIT,
@@ -1358,6 +1359,22 @@ const sweep = (text: DOMRect, scroller: Element, ctx: RuleContext): DOMRect => {
   );
 };
 
+const TONE_FILTER =
+  /^(?:(?:brightness|contrast|grayscale|hue-rotate|invert|saturate|sepia)\([^()]*\)\s*)+$/u;
+
+const keepsSeal = (
+  s: CSSStyleDeclaration,
+  box: DOMRect,
+  rect: DOMRect
+): boolean =>
+  s.opacity === "1" &&
+  s.clipPath === "none" &&
+  s.mixBlendMode === "normal" &&
+  (inertFilter(s.filter) || TONE_FILTER.test(s.filter)) &&
+  (s.maskImage === "" ||
+    s.maskImage === "none" ||
+    maskIsInert(s, box, rect, { x: null, y: null }));
+
 const opaqueWithin = (
   el: Element,
   root: Element,
@@ -1365,21 +1382,22 @@ const opaqueWithin = (
   index: Index
 ): boolean => {
   let rect = text;
+  let sealed = false;
 
   for (let p: Element | null = el; p; p = flatParentOf(p)) {
     const s = getComputedStyle(p);
     const box = p.getBoundingClientRect();
+    const painted =
+      s.backgroundImage === "none" && s.backgroundColor.startsWith("rgb(")
+        ? paintedBox(box, s)
+        : null;
 
-    if (
-      s.backgroundImage === "none" &&
-      s.backgroundColor.startsWith("rgb(") &&
-      contains(boxOf(box), boxOf(rect))
-    ) {
-      return true;
-    }
+    sealed =
+      (sealed || (painted !== null && contains(boxOf(painted), boxOf(rect)))) &&
+      keepsSeal(s, box, rect);
 
     if (p === root) {
-      return false;
+      return sealed;
     }
 
     if (index.islands.has(p)) {

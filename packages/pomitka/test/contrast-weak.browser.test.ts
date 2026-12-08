@@ -35,6 +35,19 @@ const toc = (z: string): string => `
     </div>
   </div>`;
 
+const header = (opacity: string, verdict: string): string => `
+  <style>.header-compact_header-container { opacity: ${opacity} }</style>
+  <div style="background: rgb(255, 255, 255)">
+    <div class="header_sticky-header" style="position: fixed; top: 0; left: 0; right: 0; z-index: 10001; height: 72px">
+      <header style="position: sticky; top: 0; z-index: 10001; display: flex; height: 72px; padding: 0 58px; background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(32px)">
+        <div class="header-compact_header-container" style="position: relative; display: flex; justify-content: flex-end; width: 100%; padding: 6px 0 16px">
+          <div style="display: flex"><a href="/abbonati" data-expect="${verdict}" style="display: flex; align-items: center; padding: 0 16px; height: 45px; border-radius: 8px; background: rgb(255, 231, 38); color: rgb(0, 0, 0); font: 600 14px sans-serif">Abbonati</a></div>
+        </div>
+      </header>
+    </div>
+    <div style="height: 2000px; padding-top: 400px"><div style="width: 100%; height: 600px; background: rgb(17, 17, 17)"></div></div>
+  </div>`;
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -54,6 +67,14 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: toc("-10"),
     name: "react.email toc links over a fixed background image sunk below the white main",
+  },
+  {
+    html: header("0.12", "contrast:review"),
+    name: "ilpost.it compact header frozen early in its fade-in, so its button no longer hides what scrolls under it",
+  },
+  {
+    html: header("1", ""),
+    name: "ilpost.it compact header after its fade-in seals what scrolls under it",
   },
 ];
 
