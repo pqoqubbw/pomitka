@@ -1874,13 +1874,29 @@ type Roots = {
   current: () => DOMRect | null;
 };
 
+const rootMisses = (
+  node: Element,
+  layer: Layer,
+  { ctx, current }: Roots
+): boolean => {
+  const seen = layer.image === IMAGE_REASON ? current() : null;
+  const box = seen === null ? null : placeOf(node, ctx);
+
+  return seen !== null && box !== null && imageMisses(layer.style, box, seen);
+};
+
 const noteRoot = (
   back: Back[],
   { at, node, opaque }: { at: number; node: Element; opaque: boolean },
   layer: Layer,
   roots: Roots
 ): void => {
-  if (!opaque && layer.image !== null && !pinnedAway(node, layer, roots)) {
+  if (
+    !opaque &&
+    layer.image !== null &&
+    !pinnedAway(node, layer, roots) &&
+    !rootMisses(node, layer, roots)
+  ) {
     back.push({ at, reason: layer.image });
   }
 };
@@ -2975,6 +2991,27 @@ const hasBackdrop = (node: Element, ctx: RuleContext): boolean => {
   return backdropFilter !== "" && backdropFilter !== "none";
 };
 
+const flatEdges = (style: CSSStyleDeclaration, margin: boolean): boolean =>
+  SIDES.every(
+    (side) =>
+      leadingNumber(style.getPropertyValue(`padding-${side}`)) === 0 &&
+      leadingNumber(style.getPropertyValue(`border-${side}-width`)) === 0 &&
+      (!margin || leadingNumber(style.getPropertyValue(`margin-${side}`)) === 0)
+  );
+
+const placeOf = (node: Element, ctx: RuleContext): DOMRect | null => {
+  const html = DOC.documentElement(document);
+
+  if (node !== html && node !== canvasOwner(ctx)) {
+    return rectOf(node, ctx);
+  }
+
+  return flatEdges(readLayer(html, ctx).style, true) &&
+    (node === html || flatEdges(readLayer(node, ctx).style, false))
+    ? rectOf(html, ctx)
+    : null;
+};
+
 const hullOf = (
   chain: readonly Element[],
   node: Element,
@@ -2983,7 +3020,7 @@ const hullOf = (
 ): Rgba[] | null =>
   gradientHull(
     readLayer(node, ctx).style,
-    travels(chain, node, ctx) ? null : rectOf(node, ctx),
+    travels(chain, node, ctx) ? null : placeOf(node, ctx),
     text
   );
 

@@ -7,6 +7,22 @@ import { audit, mismatches } from "./helpers";
 const GLOW =
   "radial-gradient(circle, rgba(45, 115, 255, 0.18), rgba(0, 0, 0, 0) 62%)";
 
+const corner = (fill: string): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 120;
+  canvas.height = 120;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = fill;
+    paint.fillRect(0, 0, 120, 120);
+  }
+
+  return `url("${canvas.toDataURL("image/png")}")`;
+};
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -146,5 +162,20 @@ describe("contrast on corpus 11 holdout rows", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("lilypond.org text off two no-repeat corner images that an absolute body hands to the canvas", async () => {
+    document.body.innerHTML = `<section><style>html { background: none; } body { position: absolute; top: 0; left: 100px; width: 280px; margin: 0; background-color: rgb(245, 252, 242); background-image: ${corner("rgb(120, 140, 120)")}, ${corner("rgb(60, 80, 60)")}; background-position: 100% 0%, 0% 0%; background-repeat: no-repeat, no-repeat; }</style>
+      <p style="margin: 40px 0 0 30px; font: 16px sans-serif"><a href="#gnu" style="color: rgb(12, 81, 171)">GNU</a></p>
+      <p style="margin: 300px 0 0 30px; font: 16px sans-serif"><a href="#de" style="color: rgb(12, 81, 171)">Deutsch</a></p>
+    </section>`;
+
+    try {
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      document.body.replaceChildren();
+    }
   });
 });
