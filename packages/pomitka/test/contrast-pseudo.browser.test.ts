@@ -137,7 +137,6 @@ describe("contrast with pseudo-element fills", () => {
       "fade:review:a mask is applied",
       "faded-corner:review:a mask is applied",
       "faded-side:certain:",
-      "inner-out-of-reach:review:a mask is applied",
       "inner-scroller:certain:",
       "left-half:review:a mask is applied",
       "radial:review:a mask is applied",
