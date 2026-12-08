@@ -47,6 +47,16 @@ const tagOf = (el: Element): string => {
   return typeof native === "string" ? native : "";
 };
 
+const FORM_STATE = ":enabled, :disabled";
+
+const formAssociated = (el: Element): boolean | null => {
+  if (!tagOf(el).includes("-")) {
+    return false;
+  }
+
+  return matchesOf(el, ":defined") ? matchesOf(el, FORM_STATE) : null;
+};
+
 const lastStyle: { el: Element | null; style: CSSStyleDeclaration | null } = {
   el: null,
   style: null,
@@ -259,6 +269,7 @@ export {
   clipsAll,
   describe,
   firstOwnHit,
+  formAssociated,
   hasOwnText,
   hasTabIndex,
   isAriaHidden,

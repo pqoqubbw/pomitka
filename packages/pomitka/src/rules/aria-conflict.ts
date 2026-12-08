@@ -1,5 +1,5 @@
-import { describe } from "../core/dom";
-import { attrOf, formAssociated, hasAttrOf } from "../core/el";
+import { describe, formAssociated, tagOf } from "../core/dom";
+import { attrOf, hasAttrOf } from "../core/el";
 import { code } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
@@ -52,7 +52,7 @@ const HTML_NS = "http://www.w3.org/1999/xhtml";
 
 const supportsDisabled = (el: Element): boolean =>
   el.namespaceURI === HTML_NS &&
-  (DISABLEABLE.has(el.localName) || formAssociated(el) === true);
+  (DISABLEABLE.has(tagOf(el)) || formAssociated(el) === true);
 
 const untilFound = (el: Element): boolean =>
   el.namespaceURI === HTML_NS &&

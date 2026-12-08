@@ -274,6 +274,18 @@ const ARIA_CONFLICT: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "certain" },
+    html: '<form-field id="a" disabled aria-disabled="false"></form-field>',
+    name: "aria-disabled false on a disabled form-associated custom element",
+    why: "ARIA in HTML MUST NOT; HTML gives form-associated custom elements the disabled attribute",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<plain-box id="a" disabled aria-disabled="false"></plain-box>',
+    name: "aria-disabled false on a plain custom element with disabled",
+    why: "disabled does nothing on a custom element that is not form-associated, so nothing contradicts it",
+  },
+  {
+    expect: { "#a": "certain" },
     html: '<input id="a" required aria-required="false" aria-label="x">',
     name: "aria-required false on a required field",
     why: "ARIA in HTML MUST NOT",
@@ -1117,6 +1129,12 @@ const LABEL_FOR: readonly EdgeCase[] = [
     html: '<label id="a" for="c">Rating</label><x-not-yet-defined id="c"></x-not-yet-defined>',
     name: "label pointing at an undefined custom element",
     why: "it may become a form-associated custom element once defined",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<label id="a" for="f">Name</label><form id="f"><input name="localName" aria-label="Name"></form>',
+    name: "label pointing at a form whose field shadows localName",
+    why: "a form is not labelable; its field named localName must not break the check",
   },
   {
     expect: { "#a": "none" },

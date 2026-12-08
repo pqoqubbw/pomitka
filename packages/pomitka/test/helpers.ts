@@ -1,11 +1,12 @@
 import { server, userEvent } from "vitest/browser";
 
+import { tagOf } from "../src/core/dom";
 import { RULES } from "../src/rules";
 import type { Rule, Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
 
-const isOwn = (el: Element): boolean => el.localName.startsWith("pomitka");
+const isOwn = (el: Element): boolean => tagOf(el).startsWith("pomitka");
 
 const settled = async (engine: Engine): Promise<void> => {
   await new Promise<void>((resolve) => {
