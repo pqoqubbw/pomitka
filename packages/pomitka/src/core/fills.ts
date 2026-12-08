@@ -187,6 +187,21 @@ type View = {
   y: readonly [number, number];
 };
 
+const GRADIENT_LAYER = /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/u;
+
+const clearLayer = (layer: string): boolean => {
+  if (!GRADIENT_LAYER.test(layer)) {
+    return false;
+  }
+
+  const colors = layer.match(COLOR_TOKEN) ?? [];
+
+  return (
+    colors.length > 0 &&
+    colors.every((color) => parseColor(color)?.rgba.a === 0)
+  );
+};
+
 const imageMisses = (
   style: CSSStyleDeclaration,
   rect: DOMRect,
@@ -207,7 +222,7 @@ const imageMisses = (
     layers.every(([index, layer]) => {
       const known = sizeOf(layer);
 
-      if (known?.[0] === 0 && known[1] === 0) {
+      if ((known?.[0] === 0 && known[1] === 0) || clearLayer(layer)) {
         return true;
       }
 

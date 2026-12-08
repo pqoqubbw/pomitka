@@ -120,6 +120,16 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "a translucent blurred bar over a canvas keeps text that clears a dark backdrop in review",
   },
+  {
+    html: `
+      <style>
+        .mw-body a.external { color: rgb(51, 102, 187); background-image: linear-gradient(transparent, transparent), url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath fill='%23fff' stroke='%2336c' d='M1.5 4.518h5.982V10.5H1.5z'/%3E%3Cpath fill='%2336c' d='M5.765 1H11v5.39L9.427 7.937l-1.31-1.31L5.393 9.35l-2.69-2.688 2.81-2.808L4.2 2.544z'/%3E%3C/svg%3E"); background-position: center right; background-repeat: no-repeat; padding-right: 13px; }
+      </style>
+      <div class="mw-body" style="background: rgb(255, 255, 255); font: 14px sans-serif">
+        <ul><li><a class="external text" href="#pr808">TDE/tdebase#808</a></li></ul>
+      </div>`,
+    name: "wiki.trinitydesktop.org external link icon that sits in the link's right padding",
+  },
 ];
 
 describe("contrast on corpus 11 holdout rows", () => {
