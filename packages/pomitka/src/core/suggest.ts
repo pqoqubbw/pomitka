@@ -115,7 +115,9 @@ const passesAt = (
     current *= CHROMA_DECAY;
   }
 
-  return null;
+  return contrastRatio(fromOklch(lightness, 0, hue).rgba, bg) >= need + MARGIN
+    ? 0
+    : null;
 };
 
 const searchLightness = (

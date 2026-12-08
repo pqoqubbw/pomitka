@@ -681,6 +681,13 @@ const CASES: readonly Case[] = [
     title: "Text contrast 3.30:1, needs 4.5:1",
   },
   {
+    html: '<p id="a" style="color:#62666d;background:#08090a;font-size:12px">Features</p>',
+    line: "Lightened just enough to pass",
+    rule: contrast,
+    sheet: ["− [#62666d] #62666d 3.45:1", "+ [#757980] #757980 4.55:1"],
+    title: "Text contrast 3.45:1, needs 4.5:1",
+  },
+  {
     html: '<p id="a" style="color:#000;background:#444;font-size:14px">Badge</p>',
     line: "Lightened, no darker color passes",
     rule: contrast,

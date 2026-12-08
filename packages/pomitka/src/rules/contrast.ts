@@ -4944,8 +4944,15 @@ const shortValue = (css: string): string => {
     : `${wide.space} ${(wide.channels ?? "").trim().split(/\s+/u).map(channelText).join(" ")}`;
 };
 
+const HEX_BYTES = /^#(?<r>[\da-f]{2})(?<g>[\da-f]{2})(?<b>[\da-f]{2})$/iu;
+
 const lumaOf = (css: string): number => {
-  const parsed = parseColor(css);
+  const bytes = HEX_BYTES.exec(css)?.groups;
+  const parsed = parseColor(
+    bytes === undefined
+      ? css
+      : `rgb(${[bytes.r, bytes.g, bytes.b].map((byte) => Number.parseInt(byte ?? "0", 16)).join(" ")})`
+  );
 
   return parsed ? luminance(parsed.rgba) : 0;
 };
