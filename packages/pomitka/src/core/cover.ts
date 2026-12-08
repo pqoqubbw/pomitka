@@ -1316,11 +1316,13 @@ const into = (
 
 const NOWHERE: Box = { bottom: 0, left: 0, right: 0, top: 0 };
 
+const fresh = (done: Set<object>, item: object): boolean =>
+  !done.has(item) && done.add(item).has(item);
+
 const hitsPainter = (
   index: Index,
   painter: Painter,
-  region: Box,
-  query: Query
+  { done, query, region }: { done: Set<object>; query: Query; region: Box }
 ): boolean => {
   const away = query.near !== undefined && !meets(painter.box, query.near);
 
@@ -1333,7 +1335,7 @@ const hitsPainter = (
   }
 
   const inner =
-    !painter.shadow && index.bands.has(painter.el)
+    !painter.shadow && index.bands.has(painter.el) && fresh(done, painter.el)
       ? into(painter, region, query.ctx, true)
       : null;
 
@@ -1367,10 +1369,12 @@ const hitsIsland = (
 
   const first = Math.floor(region.top / BAND);
   const last = Math.floor(region.bottom / BAND);
+  const done = new Set<object>();
 
   for (let band = first; band <= last; band += 1) {
     for (const painter of bands.get(band) ?? []) {
       if (
+        fresh(done, painter) &&
         painter.el !== query.skip &&
         meets(painter.box, region) &&
         !(painter.shadow && query.place && !meets(painter.box, query.place)) &&
@@ -1378,7 +1382,7 @@ const hitsIsland = (
         !query.kin.related(painter.el) &&
         glyphsMeet(painter, region, query) &&
         !(query.visual && ghostOf(painter, index, query.seen)) &&
-        hitsPainter(index, painter, region, query)
+        hitsPainter(index, painter, { done, query, region })
       ) {
         return true;
       }
