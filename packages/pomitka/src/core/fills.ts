@@ -378,10 +378,66 @@ const visibleShadow = (shadow: string): boolean =>
 
 const SHADOW_SPLIT: Readonly<RegExp> = /,(?![^(]*\))/u;
 
-const NO_BLUR = /^blur\(0px\)$/u;
+const FILTER_STEP =
+  /\s*(?<name>[a-z-]+)\((?<args>(?:[^()]|\([^()]*\))*)\)\s*/uy;
 
-const inertFilter = (filter: string): boolean =>
-  filter === "none" || NO_BLUR.test(filter);
+const NEUTRAL: Readonly<Record<string, number>> = {
+  blur: 0,
+  brightness: 1,
+  contrast: 1,
+  grayscale: 0,
+  "hue-rotate": 0,
+  invert: 0,
+  opacity: 1,
+  saturate: 1,
+  sepia: 0,
+};
+
+const IDENTITY_ARG =
+  /^(?<amount>-?[\d.]+(?:e-?\d+)?)(?<unit>%|px|deg|rad|grad|turn)?$/u;
+
+const identityStep = (name: string, args: string): boolean => {
+  if (name === "drop-shadow") {
+    const colors = args.match(COLOR_TOKEN) ?? [];
+
+    return colors.length === 1 && parseColor(colors[0] ?? "")?.rgba.a === 0;
+  }
+
+  const want = Object.hasOwn(NEUTRAL, name) ? NEUTRAL[name] : undefined;
+  const match = IDENTITY_ARG.exec(args.trim())?.groups;
+
+  if (want === undefined || match === undefined) {
+    return false;
+  }
+
+  const amount = Number(match.amount) / (match.unit === "%" ? 100 : 1);
+
+  return amount === want && (name !== "blur" || match.unit !== "%");
+};
+
+const inertFilter = (filter: string): boolean => {
+  if (filter === "none") {
+    return true;
+  }
+
+  FILTER_STEP.lastIndex = 0;
+
+  for (
+    let step = FILTER_STEP.exec(filter);
+    step !== null;
+    step = FILTER_STEP.exec(filter)
+  ) {
+    if (!identityStep(step.groups?.name ?? "", step.groups?.args ?? "")) {
+      return false;
+    }
+
+    if (FILTER_STEP.lastIndex === filter.length) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const plainEffects = (style: CSSStyleDeclaration): boolean =>
   style.filter === "none" &&
