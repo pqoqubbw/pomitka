@@ -1269,6 +1269,26 @@ describe("contrast on census rows", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("docs.kinde.com footer link stays certain beside a full-width fixed sidebar under a finished fade-in", async () => {
+    document.body.innerHTML = `<section><div class="frame" style="background: rgb(255, 255, 255)">
+      <div style="display: flex">
+        <div style="position: fixed; top: 0; left: 300px; width: 100vw; height: 100vh; overflow: auto"><div style="width: 80px; height: 160px; margin: 16px; background: rgb(255, 255, 255)"></div></div>
+        <div style="isolation: isolate; padding: 40px 0 0 20px"><a href="#e" data-expect="contrast:certain" style="color: rgb(135, 135, 135); font: 14px sans-serif">Edit page</a></div>
+      </div>
+    </div></section>`;
+
+    const frame = document.querySelector(".frame");
+
+    await frame?.animate([{ opacity: 1e-9 }, { opacity: 1 }], {
+      duration: 1,
+      fill: "forwards",
+    }).finished;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("goodreads.com checks text on a page whose Prototype 1.7 replaced Array.from and entries", async () => {
     document.body.innerHTML = `<section><div style="background: rgb(255, 255, 255); padding: 20px"><p data-expect="contrast:certain" style="margin: 0; color: rgb(153, 153, 153); font: 12px sans-serif">By creating an account, you agree to the Terms of Service</p></div></section>`;
     engine = await withPrototype(async () => await audit("aa", [contrast]));

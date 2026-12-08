@@ -511,7 +511,9 @@ const movingOf = (index: Index): Set<Element> => {
       const target =
         effect !== null && "target" in effect ? effect.target : null;
 
-      return target instanceof Element ? [target] : [];
+      return target instanceof Element && animation.playState !== "finished"
+        ? [target]
+        : [];
     })
   );
 
