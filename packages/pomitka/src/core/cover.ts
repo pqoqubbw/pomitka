@@ -746,6 +746,12 @@ const escaped = (walk: Walk, s: CSSStyleDeclaration): Walk => {
 };
 
 const viewportFlow = (el: Element): boolean => {
+  const tag = tagOf(el);
+
+  if (tag !== "html" && tag !== "body") {
+    return false;
+  }
+
   const html = DOC.documentElement(document);
 
   if (el === html) {
