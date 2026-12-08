@@ -2243,6 +2243,46 @@ const sealed = (
   );
 };
 
+const viewFixed = (el: Element): boolean => {
+  for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
+    const s = getComputedStyle(at);
+
+    if (
+      s.transform !== "none" ||
+      s.translate !== "none" ||
+      s.scale !== "none" ||
+      s.rotate !== "none" ||
+      s.perspective !== "none" ||
+      s.filter !== "none" ||
+      (s.backdropFilter !== "" && s.backdropFilter !== "none") ||
+      s.contain !== "none" ||
+      s.containerType !== "normal" ||
+      s.willChange !== "auto"
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const stillOver = (
+  pin: Pinned,
+  text: DOMRect,
+  { index, seen }: { index: Index; seen: Seen },
+  ctx: RuleContext
+): boolean => {
+  const cache = ctx.pass("cover:reach", () => new Map<Element, Box[] | null>());
+  let boxes = cache.get(pin.el);
+
+  if (boxes === undefined) {
+    boxes = paintBoxes(pin, index, seen, ctx);
+    cache.set(pin.el, boxes);
+  }
+
+  return boxes === null || boxes.some((box) => meets(box, boxOf(text)));
+};
+
 const pinnedCover = (
   index: Index,
   el: Element,
@@ -2253,14 +2293,16 @@ const pinnedCover = (
   ctx: RuleContext,
   harmless: Harmless | null,
   rooted: boolean,
-  { island, text }: { island: Island; text: DOMRect }
+  { fixed, island, text }: { fixed: boolean; island: Island; text: DOMRect }
 ): boolean =>
   index.pinned.some((pin) => {
     if (
       !(pin.below || pin.full) ||
       pin.el === root ||
       kin.related(pin.el) ||
-      !reaches(pin, rect, index, seen, ctx) ||
+      !(fixed && pin.fixed && viewFixed(pin.el)
+        ? stillOver(pin, text, { index, seen }, ctx)
+        : reaches(pin, rect, index, seen, ctx)) ||
       (pin.below && rect !== null && screened(index, pin.el, el, rect))
     ) {
       return false;
@@ -2611,7 +2653,16 @@ const overlapped = (
       ctx,
       harmless,
       rooted,
-      { island: chain.at(-1) ?? null, text: rect }
+      {
+        fixed:
+          root !== null &&
+          chain.length === 1 &&
+          chain[0] === root &&
+          index.pinned.some((pin) => pin.el === root && pin.fixed) &&
+          viewFixed(root),
+        island: chain.at(-1) ?? null,
+        text: rect,
+      }
     )
   ) {
     return true;
@@ -2677,8 +2728,8 @@ const overlapped = (
               glyphs,
               place: inIsland(rect, outer, ctx),
               near: inIsland(rect, outer, ctx),
-              harmless: (node, style, shadow, away) =>
-                hairline(node) || held(node, style, shadow, away),
+              harmless: (node, style, shadow, away, spill) =>
+                hairline(node) || held(node, style, shadow, away, spill),
               kin,
               seen,
               skip: scroller,

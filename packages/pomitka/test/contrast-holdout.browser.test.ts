@@ -146,6 +146,41 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "wiki.trinitydesktop.org external link icon that sits in the link's right padding",
   },
+  {
+    html: `
+      <div class="navbar_component" style="position: fixed; top: 0; left: 0; right: 0; z-index: 1000; font: 14px sans-serif">
+        <div class="navbar_announcement-banner">
+          <section style="background: rgb(223, 31, 94)">
+            <a class="ann-banner_component" href="#boomi" style="display: block; padding: 8px 16px; background: rgb(255, 36, 182); text-decoration: none">
+              <div class="ann-banner_text" data-expect="contrast:certain" style="color: rgb(255, 255, 255)">Elementary is joining Boomi</div>
+            </a>
+          </section>
+        </div>
+        <div style="height: 64px; background: rgb(255, 255, 255)"></div>
+      </div>
+      <div class="iubenda-cs-banner" style="position: fixed; inset: 0; z-index: 99999998; pointer-events: none; display: flex; align-items: flex-end">
+        <div class="iubenda-cs-container" style="position: relative; width: 280px; margin: 16px; pointer-events: auto">
+          <div style="padding: 16px; border-radius: 8px; background: rgb(255, 255, 255); box-shadow: rgba(0, 0, 0, 0.1) 0 4px 16px; color: rgb(51, 51, 51); font: 14px sans-serif">We use cookies to improve your experience.</div>
+        </div>
+      </div>
+      <div style="height: 3000px; background: rgb(249, 247, 247)"></div>`,
+    name: "elementary-data.com fixed announcement bar beside a fixed bottom-left cookie card that can never reach it",
+  },
+  {
+    html: `
+      <div style="position: fixed; top: 0; left: 0; right: 0; z-index: 1000; font: 14px sans-serif">
+        <a href="#boomi" style="display: block; padding: 8px 16px; background: rgb(255, 36, 182); text-decoration: none">
+          <div data-expect="contrast:review" style="color: rgb(255, 255, 255)">Elementary is joining Boomi</div>
+        </a>
+      </div>
+      <div class="iubenda-cs-banner iubenda-cs-top" style="position: fixed; inset: 0; z-index: 99999998; pointer-events: none">
+        <div style="position: relative; width: 280px; margin: 4px 16px; pointer-events: auto">
+          <div style="padding: 16px; border-radius: 8px; background: rgba(255, 255, 255, 0.9); color: rgb(51, 51, 51); font: 14px sans-serif">We use cookies to improve your experience.</div>
+        </div>
+      </div>
+      <div style="height: 3000px; background: rgb(249, 247, 247)"></div>`,
+    name: "a fixed top cookie card over a fixed announcement bar stays cover",
+  },
 ];
 
 describe("contrast on corpus 11 holdout rows", () => {
