@@ -2462,19 +2462,6 @@ const underSeal = (
   };
 };
 
-const kinFor = (
-  el: Element,
-  allowed: readonly Element[],
-  self: Kin,
-  inner: boolean
-): Kin => {
-  if (inner) {
-    return kinOf([el], true);
-  }
-
-  return allowed.length === 0 ? self : kinOf([el, ...allowed]);
-};
-
 const ownSweep = (
   reach: DOMRect,
   scroller: Element,
@@ -2488,12 +2475,12 @@ const overlapped = (
   ctx: RuleContext,
   allowed: readonly Element[],
   onTop: boolean,
-  harmless: Harmless | null = null,
-  rooted = true,
-  inner = false
+  harmless: Harmless | null,
+  rooted: boolean,
+  inner: boolean
 ): boolean => {
-  const self = kinOf([el]);
-  const kin = kinFor(el, allowed, self, inner);
+  const self = kinOf([el], inner);
+  const kin = allowed.length === 0 ? self : kinOf([el, ...allowed]);
   const index = indexOf(ctx);
   const root = pinnedRootOf(self, index);
   const chain = chainOf(el, self, index);
@@ -2616,7 +2603,7 @@ const mightBeCovered = (
   rect: DOMRect,
   ctx: RuleContext,
   allowed: readonly Element[] = []
-): boolean => overlapped(el, rect, ctx, allowed, false);
+): boolean => overlapped(el, rect, ctx, allowed, false, null, true, false);
 
 const underOthers = (
   el: Element,
@@ -2635,7 +2622,7 @@ const mightBeHidden = (
   rect: DOMRect,
   ctx: RuleContext,
   allowed: readonly Element[] = []
-): boolean => overlapped(el, rect, ctx, allowed, true);
+): boolean => overlapped(el, rect, ctx, allowed, true, null, true, false);
 
 export type { Harmless };
 export {
