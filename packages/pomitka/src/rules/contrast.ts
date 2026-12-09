@@ -4989,7 +4989,15 @@ const PAINTED = new Set([
 
 const SMIL = "animate, animateColor, animateMotion, animateTransform, set";
 
-const paintMoves = (animations: readonly Animation[]): boolean =>
+const DASHES: ReadonlySet<string> = new Set([
+  "strokeDasharray",
+  "strokeDashoffset",
+]);
+
+const paintMoves = (
+  animations: readonly Animation[],
+  inked: boolean
+): boolean =>
   animations.some(
     ({ effect, playState }) =>
       playState !== "finished" &&
@@ -4997,7 +5005,11 @@ const paintMoves = (animations: readonly Animation[]): boolean =>
       (!(effect instanceof KeyframeEffect) ||
         effect
           .getKeyframes()
-          .some((frame) => Object.keys(frame).some((key) => PAINTED.has(key))))
+          .some((frame) =>
+            Object.keys(frame).some(
+              (key) => PAINTED.has(key) && (inked || !DASHES.has(key))
+            )
+          ))
   );
 
 const newMoves = (): Map<Element, boolean> => new Map();
@@ -5005,31 +5017,41 @@ const newMoves = (): Map<Element, boolean> => new Map();
 const budgetOf = (ctx: RuleContext): Budget =>
   ctx.pass("contrast:svg-budget", svgBudget);
 
-const svgMovesIn = (svg: Element, ctx: RuleContext): boolean => {
-  const known = ctx.pass("contrast:svg-moves", newMoves);
+const svgMovesIn = (
+  svg: Element,
+  inked: boolean,
+  ctx: RuleContext
+): boolean => {
+  const known = ctx.pass(
+    inked ? "contrast:svg-moves" : "contrast:svg-moves-clear",
+    newMoves
+  );
   let moves = known.get(svg);
 
   if (moves === undefined) {
-    moves = svgMoves(svg);
+    moves = svgMoves(svg, inked);
     known.set(svg, moves);
   }
 
   return moves;
 };
 
-const svgMoves = (svg: Element): boolean => {
+const svgMoves = (svg: Element, inked: boolean): boolean => {
   if (svg.querySelector(SMIL) !== null) {
     return true;
   }
 
   if (
-    paintMoves(Element.prototype.getAnimations.call(svg, { subtree: true }))
+    paintMoves(
+      Element.prototype.getAnimations.call(svg, { subtree: true }),
+      inked
+    )
   ) {
     return true;
   }
 
   for (let at = parentOf(svg); at !== null; at = parentOf(at)) {
-    if (paintMoves(Element.prototype.getAnimations.call(at))) {
+    if (paintMoves(Element.prototype.getAnimations.call(at), inked)) {
       return true;
     }
   }
@@ -5046,7 +5068,7 @@ const strokedHolds = (
 ): boolean => {
   const ink = svgInk(node, style, region, budgetOf(ctx));
 
-  if (ink === null || svgMovesIn(node, ctx)) {
+  if (ink === null || svgMovesIn(node, ink.tones.length > 0, ctx)) {
     return false;
   }
 

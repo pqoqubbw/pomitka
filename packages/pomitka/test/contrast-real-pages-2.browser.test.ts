@@ -29,6 +29,30 @@ const corner = (fill: string): string => `url("${still(fill)}")`;
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
+      <style>
+        @keyframes hp-ring { from { stroke-dashoffset: 1px; } to { stroke-dashoffset: 0px; } }
+        .hp-ring { animation: hp-ring 6838ms cubic-bezier(0.37, 0, 0.63, 1) both; }
+        .hp-ring.held { animation-play-state: paused; }
+      </style>
+      <ol style="margin: 0; padding: 40px; list-style: none; background: rgb(255, 255, 255); font: 22px/26px sans-serif">
+        <li style="position: relative; width: 614px">
+          <button type="button" style="all: unset; position: relative; display: block; width: 100%; overflow: hidden; padding: 20px 24px; box-sizing: border-box; border-radius: 22px; background: rgb(255, 255, 255)">
+            <span style="display: block; color: rgb(36, 36, 36)">Stop chasing a time over email</span>
+            <span data-expect="contrast:certain" style="display: block; color: rgb(170, 170, 170); font-size: 16px; line-height: 22px">Four people, three time zones</span>
+          </button>
+          <span aria-hidden="true" style="pointer-events: none; position: absolute; inset: 0; z-index: 1">
+            <svg aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible">
+              <defs><clipPath id="hp-0"><rect height="103" width="311" x="307" y="-4"></rect></clipPath><clipPath id="hp-1"><rect height="103" width="311" x="-4" y="-4"></rect></clipPath></defs>
+              <path class="hp-ring" clip-path="url(#hp-0)" d="M307 2H592A20 20 0 0 1 612 22V73A20 20 0 0 1 592 93H307" fill="none" pathLength="1" stroke="rgb(214, 214, 216)" stroke-dasharray="1 2" stroke-linecap="round" stroke-width="4"></path>
+              <path class="hp-ring held" clip-path="url(#hp-1)" d="M307 2H22A20 20 0 0 0 2 22V73A20 20 0 0 0 22 93H307" fill="none" pathLength="1" stroke="rgb(214, 214, 216)" stroke-dasharray="1 2" stroke-linecap="round" stroke-width="4"></path>
+            </svg>
+          </span>
+        </li>
+      </ol>`,
+    name: "cal.com story rows under a progress ring whose dashes run along the card edge",
+  },
+  {
+    html: `
       <div style="background: rgb(26, 188, 156); padding: 8px; font: 35px Arial, sans-serif">
         <a href="#donate" data-expect="contrast:review" style="color: rgb(255, 255, 255); text-decoration: none; text-shadow: rgb(19, 140, 116) 0 0 4px">Donate</a>
       </div>
