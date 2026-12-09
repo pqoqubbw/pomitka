@@ -14,6 +14,9 @@ const GRADIENT =
 const PHOTO =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
 
+const SPECKLE =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR4nGNgYGBo+P//fwMADAAD/jYVGcgAAAAASUVORK5CYII=";
+
 const TEXTURE =
   "url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAKklEQVR42j3JtwEAMAwCMP6/FTfwAclkrQJJ2zNTVYiI3ZXU3cjMS/y9fJHvLQetYHeXAAAAAElFTkSuQmCC')";
 
@@ -1767,15 +1770,17 @@ const CASES: readonly { name: string; html: string }[] = [
         .elevate { position: relative; display: grid; margin: 20px; width: 245px; height: 56px; }
         .elevate::before { content: ""; position: relative; z-index: 10; grid-area: 1 / 1; inset: 0; border-radius: 12px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); }
         .elevate.photo::before { background: url("${PHOTO}") 0 0 / cover; }
+        .elevate.speckle::before { background: url("${SPECKLE}") 0 0 / cover; }
         .card { position: relative; grid-area: 1 / 1; padding: 16px 40px; border-radius: 12px; background: rgb(255, 255, 255); }
         .card a { position: relative; z-index: 20; color: rgb(85, 180, 140); font: 16px / 24px sans-serif; }
-        .photo .card a { z-index: 5; }
+        .photo .card a, .speckle .card a { z-index: 5; }
       </style>
       <div style="background: rgb(255, 255, 255); padding: 8px">
         <div class="elevate"><div class="card"><a href="#mac" data-expect="contrast:certain">MacOS</a></div></div>
-        <div class="elevate photo"><div class="card"><a href="#win" data-expect="contrast:review">Windows</a></div></div>
+        <div class="elevate photo"><div class="card"><a href="#win" data-expect="contrast:certain">Windows</a></div></div>
+        <div class="elevate speckle"><div class="card"><a href="#linux" data-expect="contrast:review">Linux</a></div></div>
       </div>`,
-    name: "docs.unsloth.ai link cards whose relative ring pseudo sits below the link, or paints an image above it",
+    name: "docs.unsloth.ai link cards whose relative ring pseudo sits below the link, or paints a flat or a mottled image above it",
   },
   {
     html: `
@@ -1914,6 +1919,17 @@ describe("contrast on rows taken from real pages", () => {
   it.each(CASES)("$name", async ({ html }) => {
     document.body.innerHTML = `<section>${html}</section>`;
     engine = await audit("aa", [contrast]);
+
+    const running = engine;
+
+    await vi.waitFor(
+      async () => {
+        expect(running.loading()).toBeFalsy();
+        await running.flushNow();
+        expect(running.loading()).toBeFalsy();
+      },
+      { interval: 50, timeout: 6000 }
+    );
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
