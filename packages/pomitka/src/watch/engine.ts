@@ -1071,6 +1071,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const ending = new Map<Animation, () => void>();
   const stalls = new Map<Animation, number>();
+  let settling = 0;
   const hooked = new WeakSet<Animation>();
   let endingFrom = 0;
   let lastSoon = 0;
@@ -1112,10 +1113,18 @@ const createEngine = (options: EngineOptions): Engine => {
 
     unhook(animation);
 
-    if (!stopped) {
-      world.bump();
-      markDirty(targetOf(animation));
-    }
+    const animated = targetOf(animation);
+
+    settling += 1;
+
+    window.setTimeout(() => {
+      settling -= 1;
+
+      if (!stopped) {
+        world.bump();
+        markDirty(animated);
+      }
+    }, STALL_MS);
   };
 
   const dropEnding = (): void => {
@@ -4158,7 +4167,8 @@ const createEngine = (options: EngineOptions): Engine => {
     last: () => last,
     lookNow,
     pending: hasWork,
-    loading: () => imagesLoading() || canvasesSettling() || endingSoon(),
+    loading: () =>
+      imagesLoading() || canvasesSettling() || endingSoon() || settling > 0,
     refresh,
     rescan,
     rest,

@@ -5850,6 +5850,8 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
 
 const HELD = new Map<Element, number>();
 
+const TRANSIENT: ReadonlySet<string> = new Set([MOVING_REASON, REVEAL_REASON]);
+
 type Kept = { found: Finding; target: string };
 
 const LAST = {
@@ -5873,7 +5875,7 @@ const remember = (
   ctx: RuleContext,
   found: Finding | null
 ): Finding | null => {
-  if (LAST.held) {
+  if (LAST.held || TRANSIENT.has(found?.reason ?? "")) {
     return found;
   }
 
