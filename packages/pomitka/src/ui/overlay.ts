@@ -1,7 +1,7 @@
 import { rgbaOf } from "../core/color";
 import { DOC } from "../core/doc";
 import { tagOf, removeNode } from "../core/dom";
-import { parentOf } from "../core/el";
+import { parentOf, upOf } from "../core/el";
 import { indexed } from "../core/native";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
@@ -122,6 +122,7 @@ type Surface = {
   dpr: number;
   live: boolean;
   floor: number;
+  ceil: number;
   left: number;
   right: number;
   hits: ChipHit[];
@@ -172,7 +173,20 @@ type StickyPlan = {
   pin: number;
 };
 
-type ScrollerPlace = { clip: string | null; max: Extent; scroll: Extent };
+type ScrollerView = {
+  width: number;
+  height: number;
+  full: number;
+  scrolls: boolean;
+};
+
+type ScrollerPlace = {
+  clip: string | null;
+  max: Extent;
+  scroll: Extent;
+  view: ScrollerView;
+  rest: Point | null;
+};
 
 type Plan = {
   layer: Layer;
@@ -210,6 +224,8 @@ type Layer = {
   free: HTMLDivElement | null;
   freeRoot: HTMLDivElement | null;
   freeAnimations: Animation[];
+  seen: Extent | null;
+  clipsY: boolean;
 };
 
 type Host = {
@@ -276,6 +292,9 @@ type TimelineCtor = new (options: {
 }) => AnimationTimeline;
 
 const CARD_Z = 2_147_483_647;
+
+const TOP_LOOSE = "top:loose";
+const LOOSE_KEYS = ["loose", TOP_LOOSE] as const;
 
 const PICK_SLOP = 3;
 const CROSS_CAP = 400;
@@ -373,6 +392,7 @@ const makeSurface = (canvas: HTMLCanvasElement, wide: boolean): Surface => {
     ctx: required(
       canvas.getContext("2d", wide ? { colorSpace: "display-p3" } : undefined)
     ),
+    ceil: Number.POSITIVE_INFINITY,
     dpr: 0,
     floor: 0,
     height: 0,
@@ -691,7 +711,12 @@ const outOfFlow = (style: CSSStyleDeclaration) =>
 const isTransformed = (style: CSSStyleDeclaration) =>
   style.transform !== "none" || style.filter !== "none";
 
-const visitFixed = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
+const visitFixed = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  walk: Walk,
+  stop: Element | null
+) => {
   walk.fixed = true;
 
   if (walk.sticky) {
@@ -713,7 +738,7 @@ const visitFixed = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
       walk.loose = true;
     }
 
-    up = parentOf(up);
+    up = up === stop ? null : parentOf(up);
   }
 };
 
@@ -736,7 +761,15 @@ const visitSticky = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
   }
 };
 
-const walkChain = (el: Element) => {
+const addScroller = (node: Element, walk: Walk) => {
+  if (walk.sticky) {
+    walk.loose = true;
+  }
+
+  walk.chain.unshift(node);
+};
+
+const walkChain = (el: Element, stop: Element | null = null) => {
   const walk: Walk = {
     chain: [],
     fixed: false,
@@ -755,6 +788,14 @@ const walkChain = (el: Element) => {
 
     takeZ(walk, style);
 
+    if (node === stop) {
+      if (node !== el && scrollable(node, style)) {
+        addScroller(node, walk);
+      }
+
+      break;
+    }
+
     if (node === DOC.body(document)) {
       if (scrollable(node, style)) {
         walk.chain.unshift(node);
@@ -764,7 +805,11 @@ const walkChain = (el: Element) => {
     }
 
     if (style.position === "fixed") {
-      visitFixed(node, style, walk);
+      if (node !== el && scrollable(node, style)) {
+        addScroller(node, walk);
+      }
+
+      visitFixed(node, style, walk, stop);
 
       break;
     }
@@ -776,11 +821,7 @@ const walkChain = (el: Element) => {
     }
 
     if (node !== el && scrollable(node, style)) {
-      if (walk.sticky) {
-        walk.loose = true;
-      }
-
-      walk.chain.unshift(node);
+      addScroller(node, walk);
     }
   }
 
@@ -808,15 +849,34 @@ const canvasCss = (kind: Kind) =>
     ? "position:absolute;left:0;top:0;"
     : "position:absolute;left:0;top:0;will-change:transform;";
 
-const viewOf = (layer: Layer): void => {
-  const source = layer.kind === "scroller" ? layer.source : null;
+const viewOf = (layer: Layer, place: ScrollerPlace | null): void => {
+  const s = layer.surface;
 
-  layer.surface.left = source === null ? 0 : source.scrollLeft - layer.bandLeft;
+  s.ceil = Number.POSITIVE_INFINITY;
+  layer.seen = place && place.scroll;
+  layer.clipsY = false;
 
-  layer.surface.right =
-    source === null
-      ? Number.POSITIVE_INFINITY
-      : source.scrollLeft + source.clientWidth - layer.bandLeft;
+  if (place === null) {
+    s.left = 0;
+    s.right = Number.POSITIVE_INFINITY;
+
+    return;
+  }
+
+  const { scroll, view } = place;
+
+  s.left = scroll.x - layer.bandLeft;
+  s.right = scroll.x + view.width - layer.bandLeft;
+
+  if (view.scrolls) {
+    s.ceil = view.full - layer.bandTop;
+
+    return;
+  }
+
+  layer.clipsY = true;
+  s.floor = Math.max(s.floor, scroll.y - layer.bandTop);
+  s.ceil = scroll.y + view.height - layer.bandTop;
 };
 
 const floorOf = (plan: Plan) => {
@@ -890,16 +950,17 @@ const documentHeight = () => {
   );
 };
 
-const inTopLayer = (el: Element) => {
-  const dialog = el.closest("dialog");
-
-  if (dialog?.matches(":modal") === true) {
-    return true;
+const topOf = (el: Element): Element | null => {
+  for (let node: Element | null = el; node; node = upOf(node)) {
+    if (
+      (node.localName === "dialog" && node.matches(":modal")) ||
+      (node.hasAttribute("popover") && node.matches(":popover-open"))
+    ) {
+      return node;
+    }
   }
 
-  const popover = el.closest("[popover]");
-
-  return popover?.matches(":popover-open") ?? false;
+  return null;
 };
 
 const isPageKind = (kind: Kind) => kind === "page" || kind === "raised";
@@ -1220,7 +1281,7 @@ const fits = (s: Surface, b: Box) =>
   b.x >= Math.max(0, s.left) &&
   b.y >= s.floor &&
   b.x + b.w <= Math.min(s.width, s.right) &&
-  b.y + b.h <= s.height;
+  b.y + b.h <= Math.min(s.height, s.ceil);
 
 const cellsOf = (b: Box): number[] => {
   const keys: number[] = [];
@@ -1344,7 +1405,7 @@ const clampBox = (s: Surface, x: number, y: number, w: number): Box => ({
   h: CHIP_H,
   w,
   x: Math.max(Math.max(0, s.left), Math.min(x, Math.min(s.width, s.right) - w)),
-  y: Math.max(s.floor, Math.min(y, s.height - CHIP_H)),
+  y: Math.max(s.floor, Math.min(y, Math.min(s.height, s.ceil) - CHIP_H)),
 });
 
 const forcedSpot = (
@@ -1833,7 +1894,9 @@ const createOverlay = (
       drawn: 0,
       dropped: false,
       free: null,
+      clipsY: false,
       freeAnimations: [],
+      seen: null,
       freeRoot: null,
       grid: makeGrid(null),
       host,
@@ -1892,6 +1955,29 @@ const createOverlay = (
     layer.mounted = true;
   };
 
+  const familyOf = (layer: Layer | null): Element | string | null => {
+    let up = layer;
+
+    while (up?.parent) {
+      up = up.parent;
+    }
+
+    if (!up) {
+      return null;
+    }
+
+    if (isPageKind(up.kind) || up.kind === "fixed") {
+      return up.kind === "fixed" ? "fixed" : "page";
+    }
+
+    return up.key;
+  };
+
+  const homeless = (found: Layer, parent: Layer | null): boolean =>
+    found.parent !== parent &&
+    (found.parent?.dropped === true ||
+      familyOf(found.parent) !== familyOf(parent));
+
   const get = (
     kind: Kind,
     key: Element | string,
@@ -1902,9 +1988,15 @@ const createOverlay = (
   ) => {
     const found = layers.get(key);
 
-    return found && !found.dropped
-      ? found
-      : makeLayer(kind, key, parent, source, sticky, z);
+    if (found && !found.dropped && !homeless(found, parent)) {
+      return found;
+    }
+
+    if (found && !found.dropped) {
+      dropLayer(found);
+    }
+
+    return makeLayer(kind, key, parent, source, sticky, z);
   };
 
   const pickLayer = (walk: Walk): Layer => {
@@ -1940,10 +2032,26 @@ const createOverlay = (
     return layer;
   };
 
-  const layerFor = (el: Element): Layer =>
-    inTopLayer(el)
-      ? get("top", "top", null, null, null, 0)
-      : pickLayer(walkChain(el));
+  const layerFor = (el: Element): Layer => {
+    const top = topOf(el);
+
+    if (!top) {
+      return pickLayer(walkChain(el));
+    }
+
+    const walk = walkChain(el, top);
+    let layer = get("top", "top", null, null, null, 0);
+
+    if (walk.loose || walk.spun) {
+      return get("loose", TOP_LOOSE, layer, null, null, 0);
+    }
+
+    for (const source of walk.chain) {
+      layer = get("scroller", source, layer, source, null, 0);
+    }
+
+    return layer;
+  };
 
   const originNow = (layer: Layer): Point => {
     if (isPageKind(layer.kind)) {
@@ -2056,6 +2164,10 @@ const createOverlay = (
   const resolve = (e: Entry) => {
     const layer = e.el.isConnected ? layerFor(e.el) : null;
 
+    if (layer) {
+      watchRoots(e.el);
+    }
+
     e.layer = layer;
     e.layerAt = layerStamp;
     e.epoch = epoch;
@@ -2078,8 +2190,14 @@ const createOverlay = (
   const layerValid = (e: Entry) => {
     const { layer } = e;
 
-    if (!layer || layer.dropped || e.layerAt < layerFloor) {
+    if (!layer || e.layerAt < layerFloor) {
       return false;
+    }
+
+    for (let up: Layer | null = layer; up; up = up.parent) {
+      if (up.dropped) {
+        return false;
+      }
     }
 
     if (e.layerAt === layerStamp) {
@@ -2376,6 +2494,28 @@ const createOverlay = (
     );
   };
 
+  const restOfScroller = (layer: Layer, s: Element): Point | null => {
+    const root = rootLayer(layer);
+    const page = isPageKind(root.kind);
+
+    if (!page && root.kind !== "fixed") {
+      return null;
+    }
+
+    const r = s.getBoundingClientRect();
+    let x = r.left + s.clientLeft - s.scrollLeft + (page ? scrollX : 0);
+    let y = r.top + s.clientTop - s.scrollTop + (page ? scrollY : 0);
+
+    for (let up = layer.parent; up?.kind === "scroller"; up = up.parent) {
+      if (up.source) {
+        x += up.source.scrollLeft;
+        y += up.source.scrollTop;
+      }
+    }
+
+    return { x, y };
+  };
+
   const measureScroller = (layer: Layer): ScrollerPlace => {
     const s = required(layer.source);
     let clip: string | null = null;
@@ -2389,10 +2529,19 @@ const createOverlay = (
       clip = `position:absolute;left:${left}px;top:${top}px;width:${s.clientWidth}px;height:${s.clientHeight}px;overflow:hidden;`;
     }
 
+    const { overflowY } = getComputedStyle(s);
+
     return {
       clip,
       max: maxOf(layer),
+      rest: pins.length > 0 ? restOfScroller(layer, s) : null,
       scroll: { x: s.scrollLeft, y: s.scrollTop },
+      view: {
+        full: Math.max(s.scrollHeight, s.clientHeight),
+        height: s.clientHeight,
+        scrolls: overflowY === "auto" || overflowY === "scroll",
+        width: s.clientWidth,
+      },
     };
   };
 
@@ -2807,7 +2956,10 @@ const createOverlay = (
     }
   };
 
-  const restOrigin = (layer: Layer): Point | null => {
+  const restOrigin = (
+    layer: Layer,
+    place: ScrollerPlace | null
+  ): Point | null => {
     if (isPageKind(layer.kind) || layer.kind === "fixed") {
       return { x: layer.bandLeft, y: layer.bandTop };
     }
@@ -2823,14 +2975,26 @@ const createOverlay = (
       };
     }
 
+    if (layer.kind === "scroller" && place?.rest) {
+      return {
+        x: place.rest.x + layer.bandLeft,
+        y: place.rest.y + layer.bandTop,
+      };
+    }
+
     return null;
   };
 
-  const blocksOf = (layer: Layer): Block[] => {
-    const z = layer.host?.z;
-    const at = pins.length > 0 ? restOrigin(layer) : null;
+  const blocksOf = (layer: Layer, place: ScrollerPlace | null): Block[] => {
+    const z = rootLayer(layer).host?.z;
 
-    if (z === undefined || at === null) {
+    if (z === undefined || pins.length === 0) {
+      return [];
+    }
+
+    const at = restOrigin(layer, place);
+
+    if (at === null) {
       return [];
     }
 
@@ -3070,6 +3234,12 @@ const createOverlay = (
     }
 
     releaseHost(layer.host);
+
+    for (const child of layers.values()) {
+      if (child.parent === layer && !child.dropped) {
+        dropLayer(child);
+      }
+    }
   };
 
   const planWhole = (layer: Layer): Plan | null => {
@@ -3318,8 +3488,8 @@ const createOverlay = (
 
       sizeSurface(s, plan.width, layer.bandHeight);
       s.floor = floorOf(plan);
-      s.blocked = blocksOf(layer);
-      viewOf(layer);
+      s.blocked = blocksOf(layer, plan.place);
+      viewOf(layer, plan.place);
       paint(s, rings);
 
       const shift = `translate(${layer.bandLeft + s.ox}px, ${layer.bandTop + s.oy}px)`;
@@ -3789,10 +3959,22 @@ const createOverlay = (
     }
   };
 
-  const shiftedX = (layer: Layer): boolean =>
-    layer.surface.live &&
-    layer.source !== null &&
-    layer.source.scrollLeft - layer.bandLeft !== layer.surface.left;
+  const shifted = (layer: Layer): boolean => {
+    const { seen, source } = layer;
+
+    if (!layer.surface.live || source === null || seen === null) {
+      return false;
+    }
+
+    if (source.scrollLeft !== seen.x) {
+      return true;
+    }
+
+    return (
+      source.scrollTop !== seen.y &&
+      (layer.clipsY || layer.surface.blocked.length > 0)
+    );
+  };
 
   const settleScroll = () => {
     scrollTimer = 0;
@@ -3810,7 +3992,7 @@ const createOverlay = (
         restale(layer);
       }
 
-      if (layer.kind === "scroller" && (TIMELINE === null || shiftedX(layer))) {
+      if (layer.kind === "scroller" && (TIMELINE === null || shifted(layer))) {
         layer.dirty = true;
       }
     }
@@ -3838,10 +4020,13 @@ const createOverlay = (
 
     window.clearTimeout(scrollTimer);
     scrollTimer = window.setTimeout(settleScroll, SCROLL_IDLE);
-    const loose = layers.get("loose");
 
-    if (loose && loose.clip.style.visibility !== "hidden" && moved(loose)) {
-      loose.clip.style.visibility = "hidden";
+    for (const key of LOOSE_KEYS) {
+      const loose = layers.get(key);
+
+      if (loose && loose.clip.style.visibility !== "hidden" && moved(loose)) {
+        loose.clip.style.visibility = "hidden";
+      }
     }
 
     if (target === scroller) {
@@ -3967,6 +4152,10 @@ const createOverlay = (
       return;
     }
 
+    if (event.type === "toggle" && target instanceof Element) {
+      invalidateUnder(target);
+    }
+
     if (
       target instanceof Element &&
       movesOnlyInside(event, target) &&
@@ -3976,6 +4165,33 @@ const createOverlay = (
     }
 
     follow();
+  };
+
+  const toggleRoots = new Set<ShadowRoot>();
+
+  const unwatchRoot = (root: ShadowRoot) => {
+    root.removeEventListener("toggle", onFollow, true);
+    toggleRoots.delete(root);
+  };
+
+  const watchRoots = (el: Element) => {
+    let root = el.getRootNode();
+
+    if (!(root instanceof ShadowRoot) || toggleRoots.has(root)) {
+      return;
+    }
+
+    for (const old of toggleRoots) {
+      if (!old.host.isConnected) {
+        unwatchRoot(old);
+      }
+    }
+
+    while (root instanceof ShadowRoot && !toggleRoots.has(root)) {
+      toggleRoots.add(root);
+      root.addEventListener("toggle", onFollow, true);
+      root = root.host.getRootNode();
+    }
   };
 
   const onRendered = () => {
@@ -4106,6 +4322,11 @@ const createOverlay = (
     DOC.removeEventListener(document, "animationstart", onFollow, true);
     DOC.removeEventListener(document, "transitionend", onFollow, true);
     DOC.removeEventListener(document, "toggle", onFollow, true);
+
+    for (const root of toggleRoots) {
+      unwatchRoot(root);
+    }
+
     DOC.removeEventListener(document, "load", onLoad, true);
 
     DOC.removeEventListener(
