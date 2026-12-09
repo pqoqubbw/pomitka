@@ -96,6 +96,7 @@ type RuleContext = {
   pass: <T>(key: string, create: () => T) => T;
   slice: <T>(key: string, create: () => T) => T;
   rescan?: () => void;
+  recheck?: (el: Element) => void;
   world?: World;
 };
 

@@ -1,10 +1,12 @@
 import type { LiveContext, RuleContext } from "../types";
 
-const SLACK_MS = 500;
+type Batch = { due: number; els: Set<Element> | null };
+
+const SLACK_MS = 100;
 
 const DUE = new Map<number, number>();
 
-const PENDING = new WeakMap<RuleContext, number>();
+const PENDING = new WeakMap<RuleContext, Batch>();
 
 const settle = (due: number): void => {
   const left = (DUE.get(due) ?? 1) - 1;
@@ -32,27 +34,52 @@ const guarded = (ctx: RuleContext, run: () => void): (() => void) => {
   };
 };
 
-const recheckLater = (ctx: RuleContext, wait: number): void => {
-  const due = performance.now() + wait;
-  const pending = PENDING.get(ctx);
+const fire = (ctx: RuleContext, els: Set<Element> | null): void => {
+  const { recheck, rescan } = ctx;
 
-  if (pending !== undefined && pending >= due) {
+  if (els === null || recheck === undefined) {
+    rescan?.();
+
     return;
   }
 
+  for (const el of els) {
+    recheck(el);
+  }
+};
+
+const recheckLater = (
+  ctx: RuleContext,
+  wait: number,
+  el: Element | null = null
+): void => {
+  const due = performance.now() + wait;
+  const pending = PENDING.get(ctx);
+
+  if (pending !== undefined && pending.due >= due) {
+    if (el === null) {
+      pending.els = null;
+    } else {
+      pending.els?.add(el);
+    }
+
+    return;
+  }
+
+  const batch: Batch = { due, els: el === null ? null : new Set([el]) };
   const until = due + SLACK_MS;
 
-  PENDING.set(ctx, due);
+  PENDING.set(ctx, batch);
   DUE.set(until, (DUE.get(until) ?? 0) + 1);
 
   window.setTimeout(
     guarded(ctx, () => {
-      if (PENDING.get(ctx) === due) {
+      if (PENDING.get(ctx) === batch) {
         PENDING.delete(ctx);
       }
 
       try {
-        ctx.rescan?.();
+        fire(ctx, batch.els);
       } finally {
         window.setTimeout(() => {
           settle(until);

@@ -318,6 +318,33 @@ describe("contrast while an entrance animation runs", () => {
     20_000
   );
 
+  it("judges text under a still inline opacity after a short quiet wait", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="still"><p id="dimmed" style="margin: 0; color: rgb(0, 0, 0)">Dimmed</p></div>
+      </div>`;
+
+    const still = document.querySelector<HTMLElement>("#still");
+
+    if (still) {
+      still.style.opacity = "0.5";
+    }
+
+    const started = performance.now();
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    await vi.waitFor(
+      () => {
+        expect(engine.loading()).toBeFalsy();
+      },
+      { interval: 20, timeout: 3000 }
+    );
+
+    expect(performance.now() - started).toBeLessThan(800);
+  });
+
   it("reviews text a script leaves half faded once the style goes quiet", async () => {
     document.body.innerHTML = `
       <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">

@@ -818,6 +818,10 @@ const createEngine = (options: EngineOptions): Engine => {
     isOwn: (el) => isOwn(el),
     pass: memoIn(passMemo),
     passthrough,
+    recheck: (el) => {
+      world.bump();
+      markDirty(el);
+    },
     rescan: () => {
       rescanFor("image read");
     },

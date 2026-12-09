@@ -32,6 +32,8 @@ const MAX_PIXELS = 2_097_152;
 
 const CONFIRM_MS = 1000;
 
+const STILL_MS = 250;
+
 const STILL_READS = 2;
 
 const MOVING_READS = 3;
@@ -205,6 +207,7 @@ const steady = (
   ctx: RuleContext
 ): boolean => {
   const now = performance.now();
+  const wait = watch.moving ? CONFIRM_MS : STILL_MS;
   let areas = watch.areas.get(el);
 
   if (areas === undefined) {
@@ -216,7 +219,7 @@ const steady = (
 
   if (area === undefined) {
     areas.set(key, { failed: false, last: now, reads: 1, sign });
-    recheckLater(ctx, CONFIRM_MS);
+    recheckLater(ctx, wait, el);
 
     return false;
   }
@@ -227,7 +230,7 @@ const steady = (
     return false;
   }
 
-  if (now - area.last >= CONFIRM_MS) {
+  if (now - area.last >= wait) {
     area.reads += 1;
     area.last = now;
   }
@@ -238,7 +241,7 @@ const steady = (
     return true;
   }
 
-  recheckLater(ctx, Math.max(0, CONFIRM_MS - (now - area.last)));
+  recheckLater(ctx, Math.max(0, wait - (now - area.last)), el);
 
   return false;
 };

@@ -6247,13 +6247,20 @@ const rangeOutcome = (
     : (found.find((item) => item?.tier === "review") ?? null);
 };
 
-type Faded = { at: number; since: number | null; value: string };
+type Faded = {
+  at: number;
+  changed: boolean;
+  since: number | null;
+  value: string;
+};
 
 type ScriptFade = "quiet" | "fading" | "restless";
 
 const FADING = new WeakMap<RuleContext, WeakMap<Element, Faded>>();
 
 const SCRIPT_QUIET_MS = 1000;
+
+const FIRST_QUIET_MS = 250;
 
 const SCRIPT_BUDGET_MS = 5000;
 
@@ -6268,7 +6275,11 @@ const fadedOf = (ctx: RuleContext): WeakMap<Element, Faded> => {
   return faded;
 };
 
-const fading = (chain: readonly Element[], ctx: RuleContext): ScriptFade => {
+const fading = (
+  el: Element,
+  chain: readonly Element[],
+  ctx: RuleContext
+): ScriptFade => {
   const faded = fadedOf(ctx);
   const node = chain.find(
     (at) =>
@@ -6286,26 +6297,28 @@ const fading = (chain: readonly Element[], ctx: RuleContext): ScriptFade => {
 
   if (last === undefined || last.value !== value) {
     const since = last?.since ?? now;
+    const changed = last !== undefined;
 
-    faded.set(node, { at: now, since, value });
+    faded.set(node, { at: now, changed, since, value });
 
     if (now - since >= SCRIPT_BUDGET_MS) {
       return "restless";
     }
 
-    recheckLater(ctx, SCRIPT_QUIET_MS);
+    recheckLater(ctx, changed ? SCRIPT_QUIET_MS : FIRST_QUIET_MS, el);
 
     return "fading";
   }
 
   const quiet = now - last.at;
+  const needed = last.changed ? SCRIPT_QUIET_MS : FIRST_QUIET_MS;
 
-  if (quiet < SCRIPT_QUIET_MS) {
+  if (quiet < needed) {
     if (last.since !== null && now - last.since >= SCRIPT_BUDGET_MS) {
       return "restless";
     }
 
-    recheckLater(ctx, SCRIPT_QUIET_MS - quiet);
+    recheckLater(ctx, needed - quiet, el);
 
     return "fading";
   }
@@ -6327,7 +6340,7 @@ const motionOutcome = (
     return unknownReview(MOVING_REASON, judged.need, judged.sample);
   }
 
-  const fade = motion === null ? fading(chain, ctx) : "quiet";
+  const fade = motion === null ? fading(el, chain, ctx) : "quiet";
 
   if (fade === "restless") {
     return unknownReview(REVEAL_REASON, judged.need, judged.sample);
