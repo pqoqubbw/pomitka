@@ -762,6 +762,10 @@ const walkChain = (el: Element) => {
     }
 
     if (style.position === "fixed") {
+      if (node !== el && scrollable(node, style)) {
+        walk.chain.unshift(node);
+      }
+
       visitFixed(node, style, walk);
 
       break;
@@ -888,16 +892,37 @@ const documentHeight = () => {
   );
 };
 
-const inTopLayer = (el: Element) => {
-  const dialog = el.closest("dialog");
-
-  if (dialog?.matches(":modal") === true) {
-    return true;
+const topOf = (el: Element): Element | null => {
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    if (
+      (node.localName === "dialog" && node.matches(":modal")) ||
+      (node.hasAttribute("popover") && node.matches(":popover-open"))
+    ) {
+      return node;
+    }
   }
 
-  const popover = el.closest("[popover]");
+  return null;
+};
 
-  return popover?.matches(":popover-open") ?? false;
+const scrollersIn = (el: Element, top: Element): Element[] => {
+  const chain: Element[] = [];
+
+  if (el === top) {
+    return chain;
+  }
+
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    if (scrollable(node, getComputedStyle(node))) {
+      chain.unshift(node);
+    }
+
+    if (node === top) {
+      break;
+    }
+  }
+
+  return chain;
 };
 
 const isPageKind = (kind: Kind) => kind === "page" || kind === "raised";
@@ -1938,10 +1963,21 @@ const createOverlay = (
     return layer;
   };
 
-  const layerFor = (el: Element): Layer =>
-    inTopLayer(el)
-      ? get("top", "top", null, null, null, 0)
-      : pickLayer(walkChain(el));
+  const layerFor = (el: Element): Layer => {
+    const top = topOf(el);
+
+    if (!top) {
+      return pickLayer(walkChain(el));
+    }
+
+    let layer = get("top", "top", null, null, null, 0);
+
+    for (const source of scrollersIn(el, top)) {
+      layer = get("scroller", source, layer, source, null, 0);
+    }
+
+    return layer;
+  };
 
   const originNow = (layer: Layer): Point => {
     if (isPageKind(layer.kind)) {
