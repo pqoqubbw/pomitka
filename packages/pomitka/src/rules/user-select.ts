@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import { isAriaHidden, isInert, styleOf } from "../core/dom";
+import { isAriaHidden, isInert, styleOf, visuallyHidden } from "../core/dom";
 import { closestOf, flatParentOf, isTextNode, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { truncate } from "../core/text";
@@ -65,6 +65,20 @@ const selectableAgain = (from: Element, top: Element): boolean => {
   return false;
 };
 
+const unseen = (from: Element, top: Element): boolean => {
+  for (let up: Element | null = from; up; up = parentOf(up)) {
+    if (visuallyHidden(up)) {
+      return true;
+    }
+
+    if (up === top) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
 const longText = (el: Element): string | null => {
   const walker = DOC.createTreeWalker(
     el.ownerDocument,
@@ -87,6 +101,7 @@ const longText = (el: Element): string | null => {
       !isAriaHidden(holder) &&
       !isInert(holder) &&
       holder.checkVisibility({ checkVisibilityCSS: true }) &&
+      !unseen(holder, el) &&
       !selectableAgain(holder, el)
     ) {
       return node.data.replaceAll(SPACE, " ").trim();

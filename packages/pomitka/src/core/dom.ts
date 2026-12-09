@@ -147,6 +147,26 @@ const CLIPPED = /^rect\((?:0(?:px)?[ ,]+){3}0(?:px)?\)$|^inset\(50%\)$/u;
 const clipsAll = (style: CSSStyleDeclaration): boolean =>
   CLIPPED.test(style.getPropertyValue("clip")) || CLIPPED.test(style.clipPath);
 
+const clippedAway = (style: CSSStyleDeclaration): boolean =>
+  style.position !== "static" &&
+  style.position !== "relative" &&
+  clipsAll(style);
+
+const tiny = (el: Element, style: CSSStyleDeclaration): boolean => {
+  const rect = el.getBoundingClientRect();
+
+  return (
+    (rect.width <= 1 || rect.height <= 1) &&
+    (style.overflow !== "visible" || style.position === "absolute")
+  );
+};
+
+const visuallyHidden = (el: Element): boolean => {
+  const style = getComputedStyle(el);
+
+  return clippedAway(style) || tiny(el, style) || Number(style.opacity) === 0;
+};
+
 const hasOwnText = (el: Element): boolean => {
   for (let node = el.firstChild; node; node = node.nextSibling) {
     if (isTextNode(node) && NON_SPACE.test(node.nodeValue ?? "")) {
@@ -253,4 +273,5 @@ export {
   styleOf,
   tagOf,
   textOf,
+  visuallyHidden,
 };
