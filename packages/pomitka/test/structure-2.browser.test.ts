@@ -242,6 +242,7 @@ describe("structure rules, batch 2", () => {
     engine = null;
     document.body.replaceChildren();
     document.body.removeAttribute("aria-hidden");
+    delete document.body.dataset.expect;
 
     for (const meta of document.querySelectorAll("meta[http-equiv]")) {
       meta.remove();
@@ -304,7 +305,6 @@ describe("structure rules, batch 2", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
     engine.stop();
-    delete document.body.dataset.expect;
     document.body.setAttribute("aria-hidden", "false");
     engine = await audit("aa", [bodyHidden]);
     expect(keysOf(engine, document.body)).toStrictEqual([]);

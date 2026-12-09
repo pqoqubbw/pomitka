@@ -48,6 +48,8 @@ const audit = async (
   return engine;
 };
 
+const SHADOW_MARK = "@shadow";
+
 const anchorOf = (el: Element): Element => {
   let node = el;
   let root = node.getRootNode();
@@ -60,15 +62,16 @@ const anchorOf = (el: Element): Element => {
   return node;
 };
 
-const found = (engine: Engine): Map<Element, Set<string>> => {
-  const map = new Map<Element, Set<string>>();
+const found = (engine: Pick<Engine, "issues">): Map<Element, string[]> => {
+  const map = new Map<Element, string[]>();
 
   for (const issue of engine.issues.values()) {
     const anchor = anchorOf(issue.el);
-    const set = map.get(anchor) ?? new Set<string>();
+    const mark = anchor === issue.el ? "" : SHADOW_MARK;
+    const list = map.get(anchor) ?? [];
 
-    set.add(`${issue.rule}:${issue.tier}`);
-    map.set(anchor, set);
+    list.push(`${issue.rule}:${issue.tier}${mark}`);
+    map.set(anchor, list);
   }
 
   return map;
@@ -82,7 +85,7 @@ const expected = (el: Element, target: Target): string[] => {
   const base = data?.expect?.split(" ") ?? [];
   const aaa = target === "aaa" ? (data?.expectAaa?.split(" ") ?? []) : [];
 
-  return [...base, ...aaa].toSorted();
+  return [...base, ...aaa].filter((key) => key !== "").toSorted();
 };
 
 const labelOf = (el: Element): string =>
@@ -90,7 +93,10 @@ const labelOf = (el: Element): string =>
     ? `<${tagOf(el)}>`
     : el.outerHTML;
 
-const mismatches = (engine: Engine, target: Target): string[] => {
+const mismatches = (
+  engine: Pick<Engine, "issues">,
+  target: Target
+): string[] => {
   const actual = found(engine);
   const checked = new Set<Element>([
     ...document.body.querySelectorAll("section *"),
@@ -99,7 +105,7 @@ const mismatches = (engine: Engine, target: Target): string[] => {
   ]);
 
   return [...checked].flatMap((el) => {
-    const got = [...(actual.get(el) ?? [])].toSorted().join(" ");
+    const got = (actual.get(el) ?? []).toSorted().join(" ");
     const want = expected(el, target).join(" ");
 
     return got === want ? [] : [`${labelOf(el)}: got "${got}", want "${want}"`];
