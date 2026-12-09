@@ -1,5 +1,5 @@
 import { DOC } from "../core/doc";
-import { isAriaHidden, isInert, styleOf } from "../core/dom";
+import { clippedAway, isAriaHidden, isInert, styleOf } from "../core/dom";
 import { closestOf, flatParentOf, isTextNode, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { truncate } from "../core/text";
@@ -53,9 +53,33 @@ const startsHere = (el: Element): boolean => {
   return true;
 };
 
-const selectableAgain = (from: Element, top: Element): boolean => {
-  for (let up: Element | null = from; up && up !== top; up = parentOf(up)) {
-    const value = selectOf(getComputedStyle(up));
+const hiddenText = (el: Element, style: CSSStyleDeclaration): boolean => {
+  if (clippedAway(style)) {
+    return true;
+  }
+
+  if (style.overflow === "visible") {
+    return false;
+  }
+
+  const rect = el.getBoundingClientRect();
+
+  return rect.width <= 1 || rect.height <= 1;
+};
+
+const skipped = (from: Element, top: Element): boolean => {
+  for (let up: Element | null = from; up; up = parentOf(up)) {
+    const style = styleOf(up);
+
+    if (hiddenText(up, style)) {
+      return true;
+    }
+
+    if (up === top) {
+      return false;
+    }
+
+    const value = selectOf(style);
 
     if (value !== "auto" && value !== "none") {
       return true;
@@ -87,7 +111,7 @@ const longText = (el: Element): string | null => {
       !isAriaHidden(holder) &&
       !isInert(holder) &&
       holder.checkVisibility({ checkVisibilityCSS: true }) &&
-      !selectableAgain(holder, el)
+      !skipped(holder, el)
     ) {
       return node.data.replaceAll(SPACE, " ").trim();
     }

@@ -146,24 +146,18 @@ const isField = (el: Element): boolean => {
 };
 
 const REASONS = {
-  hidden: "the field is hidden from assistive tech",
   shadow: "the placeholder has a shadow",
   stroke: "the placeholder has a stroke",
   transparent: "the placeholder is transparent",
 };
 
 const LINES: Record<string, string> = {
-  [REASONS.hidden]: "Hidden from assistive tech",
   [REASONS.shadow]: "The placeholder has a shadow",
   [REASONS.stroke]: "The placeholder has a stroke",
   [REASONS.transparent]: "The placeholder is see-through",
 };
 
-const reasonsOf = (
-  el: Element,
-  style: CSSStyleDeclaration,
-  alpha: number
-): string[] => {
+const reasonsOf = (style: CSSStyleDeclaration, alpha: number): string[] => {
   const reasons: string[] = [];
 
   if (alpha === 0) {
@@ -181,10 +175,6 @@ const reasonsOf = (
     reasons.push(REASONS.stroke);
   }
 
-  if (isAriaHidden(el)) {
-    reasons.push(REASONS.hidden);
-  }
-
   return reasons;
 };
 
@@ -192,6 +182,7 @@ const applies = (el: Element): boolean =>
   isField(el) &&
   matchesOf(el, ":placeholder-shown") &&
   !isDisabled(el) &&
+  !isAriaHidden(el) &&
   isRendered(el) &&
   !isInvisible(el);
 
@@ -239,7 +230,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     : THRESHOLDS[ctx.target].normal;
   const shape = { need, size: Math.round(size), weight };
   const canvas = canvasColor(ctx);
-  const reasons = [...reasonsOf(el, style, alpha), ...walked.reasons];
+  const reasons = [...reasonsOf(style, alpha), ...walked.reasons];
 
   if (!walked.opaque && canvas.unknown) {
     reasons.push(SCHEME_REASON);

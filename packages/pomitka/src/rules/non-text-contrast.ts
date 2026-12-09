@@ -19,7 +19,7 @@ import {
   isInert,
   isInvisible,
   tagOf,
-  clipsAll,
+  visuallyHidden,
 } from "../core/dom";
 import { attrOf, closestOf, isTextNode, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
@@ -212,26 +212,6 @@ const faded = (color: Rgba, opacity: number): Rgba => ({
   ...color,
   a: color.a * opacity,
 });
-
-const clippedAway = (style: CSSStyleDeclaration): boolean =>
-  style.position !== "static" &&
-  style.position !== "relative" &&
-  clipsAll(style);
-
-const tiny = (el: Element, style: CSSStyleDeclaration): boolean => {
-  const rect = el.getBoundingClientRect();
-
-  return (
-    (rect.width <= 1 || rect.height <= 1) &&
-    (style.overflow !== "visible" || style.position === "absolute")
-  );
-};
-
-const visuallyHidden = (el: Element): boolean => {
-  const style = getComputedStyle(el);
-
-  return clippedAway(style) || tiny(el, style) || Number(style.opacity) === 0;
-};
 
 const privateUse = (text: string): boolean => {
   const trimmed = text.trim();
