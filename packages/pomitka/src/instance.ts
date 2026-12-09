@@ -64,6 +64,8 @@ type PomitkaEvent =
 
 type Listener = (event: PomitkaEvent) => void;
 
+type Hooks = { onError?: (message: string, error: unknown) => void };
+
 type Instance = {
   readonly id: string;
   readonly version: string;
@@ -111,7 +113,8 @@ const validSelectors = (list: readonly string[]): string[] =>
 
 const createInstance = (
   given: PomitkaOptions,
-  defaults: readonly Rule[]
+  defaults: readonly Rule[],
+  hooks: Hooks = {}
 ): Instance => {
   const options = ownOf(given);
   const root = options.root ?? DOC.body(document);
@@ -174,7 +177,9 @@ const createInstance = (
       emit({ seq: bump(), type: "checking" });
     },
     onError: (message, error, rule) => {
-      if (listeners.size === 0) {
+      if (hooks.onError) {
+        hooks.onError(message, error);
+      } else if (listeners.size === 0) {
         console.error(message, error);
       }
 

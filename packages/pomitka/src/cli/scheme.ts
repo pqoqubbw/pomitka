@@ -3,7 +3,7 @@ import { countsOf } from "../report/json";
 import type { IssueJson, Report } from "../report/json";
 import type { Scheme, Schemes } from "./args";
 import type { CdpClient } from "./cdp";
-import { TABS, auditAll } from "./run";
+import { TABS, auditAll, joinFaults } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
 
 type SchemeIssue = IssueJson & { onlyIn?: Scheme };
@@ -83,6 +83,7 @@ const mergeRuns = (light: readonly Run[], dark: readonly Run[]): Run[] =>
 
     return {
       complete: run.complete && other.complete,
+      ...joinFaults(run, other),
       hidden: mergeHidden(run.hidden, other.hidden),
       report: mergeReports(run.report, other.report),
       seconds: Math.max(run.seconds, other.seconds),
