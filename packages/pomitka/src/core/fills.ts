@@ -700,6 +700,47 @@ const TOWARD_TEXT = {
 
 const ROW_SIDES = ["marginLeft", "marginRight"] as const;
 
+const PX_ONLY = /^-?[\d.]+(?:e-?\d+)?px$/u;
+
+const translateStays = (
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number],
+  row: boolean
+): boolean => {
+  if (style.translate === "none") {
+    return true;
+  }
+
+  const parts = style.translate.trim().split(/\s+/u);
+
+  if (
+    shiftOf(style.transform) !== IDENTITY ||
+    parts.length > 3 ||
+    !parts.every((part) => PX_ONLY.test(part))
+  ) {
+    return false;
+  }
+
+  const [x = 0, y = 0, z = 0] = parts.map(leadingNumber);
+  const after = pseudo === "::after";
+
+  if (z !== 0) {
+    return false;
+  }
+
+  if (!row) {
+    return after ? y >= 0 : y <= 0;
+  }
+
+  const textOnLeft = after === (style.direction !== "rtl");
+  const room = Math.max(
+    0,
+    px(textOnLeft ? style.marginLeft : style.marginRight)
+  );
+
+  return textOnLeft ? x >= -room : x <= room;
+};
+
 const inFlow = (
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number],
@@ -710,7 +751,7 @@ const inFlow = (
   staysInBox(style, pseudo, row) &&
   style.rotate === "none" &&
   style.scale === "none" &&
-  style.translate === "none" &&
+  translateStays(style, pseudo, row) &&
   (row ? ROW_SIDES : TOWARD_TEXT[pseudo]).every(
     (margin) => leadingNumber(style[margin]) >= 0
   ) &&

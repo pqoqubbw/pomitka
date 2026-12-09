@@ -205,6 +205,19 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "docs.avax.network header over a fixed canvas",
   },
+  {
+    html: `
+      <style>
+        .rule-title { display: flex; align-items: last baseline; gap: 20px; width: 811px; margin: 0; color: rgb(32, 32, 32); font: 600 30px/40px sans-serif }
+        .rule-title::after { content: ""; display: block; flex: 1 0 32px; height: 7px; translate: 0px 6px; background-image: linear-gradient(rgb(22, 110, 63), rgb(22, 110, 63)), linear-gradient(rgb(230, 233, 231), rgb(230, 233, 231)); background-size: 7px 7px, 100% 1px; background-position: 100% 0px, 0px 3px; background-repeat: no-repeat }
+        .rule-back::after { translate: -400px -20px; height: 40px; background-size: 100% 100%, 100% 1px }
+      </style>
+      <div style="background: rgb(255, 255, 255); padding: 20px">
+        <h1 class="rule-title">Quickstart</h1>
+        <h1 class="rule-title rule-back" data-expect="contrast:review">Pulled back</h1>
+      </div>`,
+    name: "mintlify.com page title with a rule drawn after it",
+  },
 ];
 
 describe("contrast on faded, masked and pinned layers", () => {
