@@ -5,7 +5,9 @@ import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
 import { leadingNumber } from "./number";
 
-type Bitmap = { data: Uint8ClampedArray; height: number; width: number };
+type Slice = { height: number; width: number; x: number; y: number };
+
+const PROBE = 256;
 
 const MAX_PIXELS = 4_194_304;
 
@@ -44,44 +46,53 @@ const inked = (data: Uint8ClampedArray): boolean => {
   return false;
 };
 
-const readBitmap = (canvas: HTMLCanvasElement): Bitmap | null => {
-  const { height, width } = canvas;
-
-  if (width * height > MAX_PIXELS) {
-    return null;
-  }
+const readInk = (
+  canvas: HTMLCanvasElement,
+  { height, width, x, y }: Slice,
+  scale: number
+): boolean | null => {
+  const wide = Math.max(1, Math.ceil(width * scale));
+  const tall = Math.max(1, Math.ceil(height * scale));
 
   try {
-    const paint = scratchOf(width, height);
+    const paint = scratchOf(wide, tall);
 
     if (paint === null) {
       return null;
     }
 
-    paint.drawImage(canvas, 0, 0);
+    paint.imageSmoothingQuality = "high";
+    paint.drawImage(canvas, x, y, width, height, 0, 0, wide, tall);
 
-    const { data } = paint.getImageData(0, 0, width, height);
-
-    return inked(data) ? { data, height, width } : null;
+    return inked(paint.getImageData(0, 0, wide, tall).data);
   } catch {
     return null;
   }
 };
 
-const bitmapOf = (
+const drawnAnywhere = (
   canvas: HTMLCanvasElement,
   ctx: RuleContext
-): Bitmap | null => {
+): boolean => {
   const known = ctx.pass(
-    "canvas:bitmaps",
-    () => new Map<HTMLCanvasElement, Bitmap | null>()
+    "canvas:drawn",
+    () => new Map<HTMLCanvasElement, boolean>()
   );
+  let drawn = known.get(canvas);
 
-  if (!known.has(canvas)) {
-    known.set(canvas, readBitmap(canvas));
+  if (drawn === undefined) {
+    const { height, width } = canvas;
+    const whole = { height, width, x: 0, y: 0 };
+
+    drawn =
+      readInk(canvas, whole, Math.min(1, PROBE / Math.max(width, height))) ===
+        true ||
+      (width * height <= MAX_PIXELS && readInk(canvas, whole, 1) === true);
+
+    known.set(canvas, drawn);
   }
 
-  return known.get(canvas) ?? null;
+  return drawn;
 };
 
 const isCanvas = (el: Element): el is HTMLCanvasElement =>
@@ -111,12 +122,11 @@ const plainReach = (canvas: Element, text: Element): boolean => {
   return true;
 };
 
-const blankUnder = (
-  { data, height, width }: Bitmap,
-  canvas: Element,
+const sliceUnder = (
+  canvas: HTMLCanvasElement,
   s: CSSStyleDeclaration,
   text: DOMRect
-): boolean => {
+): Slice | null => {
   const box = canvas.getBoundingClientRect();
   const left = box.left + widthOf(s, "padding-left");
   const top = box.top + widthOf(s, "padding-top");
@@ -126,25 +136,22 @@ const blankUnder = (
     box.height - widthOf(s, "padding-top") - widthOf(s, "padding-bottom");
 
   if (inner <= 0 || tall <= 0) {
-    return true;
+    return null;
   }
 
-  const sx = width / inner;
-  const sy = height / tall;
-  const x0 = Math.max(0, Math.floor((text.left - left) * sx) - 1);
-  const x1 = Math.min(width, Math.ceil((text.right - left) * sx) + 1);
-  const y0 = Math.max(0, Math.floor((text.top - top) * sy) - 1);
-  const y1 = Math.min(height, Math.ceil((text.bottom - top) * sy) + 1);
+  const sx = canvas.width / inner;
+  const sy = canvas.height / tall;
+  const x = Math.max(0, Math.floor((text.left - left) * sx) - 1);
+  const y = Math.max(0, Math.floor((text.top - top) * sy) - 1);
+  const right = Math.min(canvas.width, Math.ceil((text.right - left) * sx) + 1);
+  const bottom = Math.min(
+    canvas.height,
+    Math.ceil((text.bottom - top) * sy) + 1
+  );
 
-  for (let y = y0; y < y1; y += 1) {
-    for (let x = x0; x < x1; x += 1) {
-      if ((data[(y * width + x) * 4 + ALPHA] ?? 0) > 0) {
-        return false;
-      }
-    }
-  }
-
-  return true;
+  return right > x && bottom > y
+    ? { height: bottom - y, width: right - x, x, y }
+    : null;
 };
 
 const canvasBlank = (
@@ -162,9 +169,14 @@ const canvasBlank = (
     return null;
   }
 
-  const bitmap = bitmapOf(node, ctx);
+  const slice =
+    node.width * node.height === 0 ? null : sliceUnder(node, style, text.rect);
 
-  return bitmap === null ? false : blankUnder(bitmap, node, style, text.rect);
+  if (slice === null) {
+    return true;
+  }
+
+  return readInk(node, slice, 1) === false && drawnAnywhere(node, ctx);
 };
 
 export { canvasBlank };

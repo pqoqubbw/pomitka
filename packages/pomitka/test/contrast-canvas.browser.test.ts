@@ -56,6 +56,14 @@ const CASES: readonly {
   {
     html: FOOTER(
       SUNK_CANVAS,
+      `<h3 data-expect="contrast:certain" style="margin: 0; font: 14px sans-serif; color: rgb(163, 163, 163)">Explore</h3>`
+    ),
+    ink: [{ h: 1, w: 1, x: 797, y: 297 }],
+    name: "a canvas with a single dot far from the text",
+  },
+  {
+    html: FOOTER(
+      SUNK_CANVAS,
       `<div style="position: relative; padding: 16px; background: rgb(255, 255, 255)">
          <p data-expect="contrast:certain" style="margin: 0; color: rgb(163, 163, 163)">Lovable builds its coding platform</p>
          <a style="display: block; color: rgb(10, 10, 10)">Read Lovable's story</a>
