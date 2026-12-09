@@ -90,7 +90,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="${BOX}; overflow-y: auto; ${masked(BOTTOM)}">
         <div style="height: 400px"></div>
-        <p data-expect="contrast:review" style="${TEXT}; color: rgb(170, 170, 170)">Starts below the port</p>
+        <p data-expect="contrast:certain" style="${TEXT}; color: rgb(170, 170, 170)">Starts below the port</p>
         <div style="height: 4px"></div>
       </div>
       <div style="${BOX}; overflow-y: auto; ${masked(BOTTOM)}">
@@ -99,6 +99,20 @@ const CASES: readonly { name: string; html: string }[] = [
         <div style="height: 200px"></div>
       </div>`,
     name: "a faded self scroller whose text starts below its port",
+  },
+  {
+    html: `
+      <div style="${BOX}; overflow-y: auto; ${masked(BOTTOM)}">
+        <div style="height: 400px"></div>
+        <p data-expect="contrast:certain" style="${TEXT}; color: rgb(170, 170, 170)">Fails even without the fade</p>
+        <div style="height: 4px"></div>
+      </div>
+      <div style="${BOX}; overflow-y: auto; ${masked(BOTTOM)}">
+        <div style="height: 400px"></div>
+        <p data-expect="contrast:review" style="${TEXT}">Fails only under the fade</p>
+        <div style="height: 4px"></div>
+      </div>`,
+    name: "text that stays in a fade at the end of its scroll",
   },
   {
     html: `
@@ -170,6 +184,34 @@ const settled = async (engine: Engine): Promise<string[]> => {
   return verdicts(engine);
 };
 
+const SCROLL_QUIET_MS = 400;
+
+const scrolledTo = async (
+  engine: Engine,
+  scroller: HTMLElement,
+  top: number
+): Promise<string[]> => {
+  const { passes } = engine.stats;
+
+  scroller.scrollTop = top;
+
+  await new Promise((resolve) => {
+    setTimeout(resolve, SCROLL_QUIET_MS);
+  });
+
+  engine.rescan();
+
+  await vi.waitFor(
+    async () => {
+      await engine.flushNow();
+      expect(engine.stats.passes).toBeGreaterThan(passes);
+    },
+    { interval: 100, timeout: 4000 }
+  );
+
+  return await settled(engine);
+};
+
 describe("contrast under scroll fades", () => {
   let current: Engine | null = null;
 
@@ -193,13 +235,11 @@ describe("contrast under scroll fades", () => {
 
     expect(rest).toHaveLength(1);
 
-    scroller.scrollTop = scroller.scrollHeight;
+    await expect(
+      scrolledTo(engine, scroller, scroller.scrollHeight)
+    ).resolves.toStrictEqual(rest);
 
-    await expect(settled(engine)).resolves.toStrictEqual(rest);
-
-    scroller.scrollTop = 0;
-
-    await expect(settled(engine)).resolves.toStrictEqual(rest);
+    await expect(scrolledTo(engine, scroller, 0)).resolves.toStrictEqual(rest);
   });
 
   it("follows a fade the page moves between the ends of the list", async () => {

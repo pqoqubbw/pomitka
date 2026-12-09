@@ -4,9 +4,6 @@ import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit } from "./helpers";
 
-const SCROLL_END =
-  "a mask still fades the text at the end of its scroll, where pages often remove the fade";
-
 const FONT = "font: 16px/24px sans-serif;";
 
 const HOST = `position: relative; display: flex; padding: 8px 12px; background: #fff; ${FONT}`;
@@ -136,10 +133,10 @@ describe("contrast with pseudo-element fills", () => {
     expect(snapshot(engine)).toStrictEqual([
       "cornered:certain:",
       "edges-still:review:a mask is applied",
-      `edges:review:${SCROLL_END}`,
+      "edges:certain:",
       "fade:review:a mask is applied",
       "faded-corner:review:a mask is applied",
-      `faded-side:review:${SCROLL_END}`,
+      "faded-side:certain:",
       "inner-scroller:certain:",
       "left-half:review:a mask is applied",
       "radial:review:a mask is applied",

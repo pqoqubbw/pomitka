@@ -1669,7 +1669,7 @@ const clearsInPort = (
     y: y === null ? null : y.port,
   });
 
-type Fade = { at: number; end: boolean; hi: number; lo: number };
+type Fade = { at: number; end: () => boolean; hi: number; lo: number };
 
 const FADES: Fade[] = [];
 
@@ -1732,7 +1732,11 @@ const maskReasons = (
     return withReason(reasons, MASK_REASON);
   }
 
-  fades?.push({ at, end: clearsInPort(layer, box, seen, { x, y }), ...range });
+  fades?.push({
+    at,
+    end: () => clearsInPort(layer, box, seen, { x, y }),
+    ...range,
+  });
 
   return reasons;
 };
@@ -5653,9 +5657,26 @@ const failed = (
 
 const FADE_STEPS = 16;
 
-const atScrollEnd = (found: Finding | null): Finding | null =>
-  found !== null &&
-  (found.tier === "certain" || found.reason === COVERED_REASON)
+const failsUnfaded = (
+  fade: Fade,
+  { canvas, ctx, need, sample, walked }: Judged
+): boolean => {
+  FADE.set(fade.at, 1);
+  composeMixes(CHAIN, sample.fg.rgba, canvas, ctx, walked);
+
+  return (
+    TEXT_MIX.a >= 1 - EPSILON &&
+    BACK_MIX.a >= 1 - EPSILON &&
+    holdsAll([{ ...TEXT_MIX }], [{ ...BACK_MIX }], need - MARGIN) === false
+  );
+};
+
+const atScrollEnd = (
+  found: Finding | null,
+  fade: Fade,
+  judged: Judged
+): Finding | null =>
+  found?.tier === "certain" && fade.end() && !failsUnfaded(fade, judged)
     ? { ...found, reason: SCROLL_END_REASON, tier: "review" }
     : found;
 
@@ -5760,7 +5781,7 @@ const fadedOutcome = (
     ctx
   );
 
-  return fade.end ? atScrollEnd(found) : found;
+  return atScrollEnd(found, fade, { canvas, ctx, need, sample, walked });
 };
 
 const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
