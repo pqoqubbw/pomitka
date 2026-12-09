@@ -22,6 +22,20 @@ const leadingNumber = (value: string): number => {
   return parsed;
 };
 
+const erf = (x: number): number => {
+  const t = 1 / (1 + 0.3275911 * x);
+
+  return (
+    1 -
+    t *
+      (0.254829592 +
+        t *
+          (-0.284496736 +
+            t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) *
+      Math.exp(-x * x)
+  );
+};
+
 const pixelsOf = (value: string): number => {
   const parsed = leadingNumber(value);
 
@@ -32,4 +46,4 @@ const MS_PER_SECOND = 1000;
 
 const wholeSeconds = (ms: number): number => Math.round(ms / MS_PER_SECOND);
 
-export { leadingNumber, pixelsOf, wholeSeconds };
+export { erf, leadingNumber, pixelsOf, wholeSeconds };

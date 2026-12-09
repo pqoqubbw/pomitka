@@ -1,16 +1,35 @@
 import { clipRects } from "./clip";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
-import { cycled, linearLayers, listOf, regionOf } from "./layers";
+import { DOC } from "./doc";
+import { gradientHull } from "./hull";
+import {
+  argsOfList,
+  boxIn,
+  cycled,
+  linearLayers,
+  positionOf,
+  regionOf,
+  shrink,
+  wordsOf,
+} from "./layers";
+import { indexed } from "./native";
 import { leadingNumber } from "./number";
+import { markAlpha, sizeOf } from "./pixels";
 
 type Mode = "darken" | "lighten" | "multiply" | "normal" | "screen";
+
+type Mark = { box: DOMRect; layer: string };
 
 type Fill = {
   after: boolean;
   color: Rgba | null;
+  mark: Mark | null;
   mode: Mode;
+  masked: boolean;
+  pinned: boolean;
   rect: DOMRect;
+  style: CSSStyleDeclaration | null;
   z: number | null;
 };
 
@@ -29,7 +48,7 @@ type Look = { fills: readonly Fill[] | null; context: boolean };
 
 const PSEUDOS = ["::before", "::after"] as const;
 
-const COLOR_TOKEN =
+const COLOR_TOKEN: Readonly<RegExp> =
   /(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\((?:[^()]|\([^()]*\))*\)|transparent/gu;
 
 const CORNER = 1 - Math.SQRT1_2;
@@ -60,43 +79,54 @@ const scaled = (color: Rgba, opacity: number): Rgba => ({
   a: color.a * opacity,
 });
 
-const shrink = (rect: DOMRect, by: readonly number[]): DOMRect => {
-  const [top = 0, right = 0, bottom = 0, left = 0] = by;
-
-  return new DOMRect(
-    rect.left + left,
-    rect.top + top,
-    Math.max(rect.width - left - right, 0),
-    Math.max(rect.height - top - bottom, 0)
-  );
-};
-
-const boxIn = (
+const paintedBox = (
   rect: DOMRect,
-  style: CSSStyleDeclaration,
-  box: string
-): DOMRect => {
-  const borders = [
-    style.borderTopWidth,
-    style.borderRightWidth,
-    style.borderBottomWidth,
-    style.borderLeftWidth,
-  ].map((value) => leadingNumber(value));
-  const paddings = [
-    style.paddingTop,
-    style.paddingRight,
-    style.paddingBottom,
-    style.paddingLeft,
-  ].map((value) => leadingNumber(value));
+  style: CSSStyleDeclaration
+): DOMRect | null => {
+  const clip = argsOfList(style.backgroundClip).at(-1) ?? "border-box";
 
-  if (box === "content-box") {
-    return shrink(
-      rect,
-      borders.map((value, index) => value + (paddings[index] ?? 0))
-    );
+  if (clip === "text") {
+    return null;
   }
 
-  return box === "padding-box" ? shrink(rect, borders) : rect;
+  const box = boxIn(rect, style, clip);
+  const [x, y] = cornerInset(style, rect.width, rect.height);
+
+  return shrink(box, [y, x, y, x]);
+};
+
+const radiusOf = (value: string, size: number): number =>
+  value.endsWith("%") ? (leadingNumber(value) / 100) * size : px(value);
+
+const cornerInset = (
+  style: CSSStyleDeclaration,
+  width: number,
+  height: number
+): [number, number] => {
+  const corners = [
+    style.borderTopLeftRadius,
+    style.borderTopRightRadius,
+    style.borderBottomRightRadius,
+    style.borderBottomLeftRadius,
+  ].map((value) => {
+    const [rx = "0px", ry = rx] = value.trim().split(/\s+/u);
+
+    return [radiusOf(rx, width), radiusOf(ry, height)] as const;
+  });
+  const [tl = [0, 0], tr = [0, 0], br = [0, 0], bl = [0, 0]] = corners;
+  const fit = Math.min(
+    1,
+    ...[
+      [width, tl[0] + tr[0]],
+      [width, bl[0] + br[0]],
+      [height, tl[1] + bl[1]],
+      [height, tr[1] + br[1]],
+    ].map(([room = 0, sum = 0]) => (sum > 0 ? room / sum : 1))
+  );
+  const rx = Math.max(...corners.map(([value]) => value)) * fit;
+  const ry = Math.max(...corners.map(([, value]) => value)) * fit;
+
+  return [Math.min(rx, width / 2) * CORNER, Math.min(ry, height / 2) * CORNER];
 };
 
 const imagePatches = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
@@ -112,13 +142,13 @@ const imagePatches = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
     return [{ color: null, rect }];
   }
 
-  const sizes = listOf(style.backgroundSize);
-  const positions = listOf(style.backgroundPosition);
-  const repeats = listOf(style.backgroundRepeat);
-  const origins = listOf(style.backgroundOrigin);
+  const sizes = argsOfList(style.backgroundSize);
+  const positions = argsOfList(style.backgroundPosition);
+  const repeats = argsOfList(style.backgroundRepeat);
+  const origins = argsOfList(style.backgroundOrigin);
   const patches: Patch[] = [];
 
-  for (const [index, layer] of layers.entries()) {
+  for (const [index, layer] of indexed(layers)) {
     const origin = boxIn(rect, style, cycled(origins, index, "padding-box"));
     const region = regionOf(
       cycled(sizes, index, "auto"),
@@ -145,12 +175,147 @@ const imagePatches = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
   return patches;
 };
 
+const PLACED_LAYER =
+  /^(?:-webkit-)?(?:url|image-set|(?:repeating-)?(?:linear|radial|conic)-gradient)\(/u;
+
+const AXIS_REPEAT: Readonly<Record<string, readonly [string, string]>> = {
+  "repeat-x": ["repeat", "no-repeat"],
+  "repeat-y": ["no-repeat", "repeat"],
+};
+
+const spanMisses = (
+  size: string | undefined,
+  position: string | undefined,
+  repeat: string | undefined,
+  span: { start: number; total: number; from: number; to: number }
+): boolean => {
+  const length =
+    size === undefined || size === "auto" ? null : positionOf(size, span.total);
+
+  if (length === 0) {
+    return true;
+  }
+
+  if (repeat !== "no-repeat" || length === null || Number.isNaN(length)) {
+    return false;
+  }
+
+  const at = positionOf(position ?? "0%", span.total - length);
+
+  return (
+    at !== null &&
+    !Number.isNaN(at) &&
+    (span.start + at + length <= span.from || span.start + at >= span.to)
+  );
+};
+
+type View = {
+  width: number;
+  height: number;
+  x: readonly [number, number];
+  y: readonly [number, number];
+};
+
+const GRADIENT_LAYER = /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/u;
+
+const clearLayer = (layer: string): boolean => {
+  if (!GRADIENT_LAYER.test(layer)) {
+    return false;
+  }
+
+  const colors = layer.match(COLOR_TOKEN) ?? [];
+
+  return (
+    colors.length > 0 &&
+    colors.every((color) => parseColor(color)?.rgba.a === 0)
+  );
+};
+
+const imagesSized = (style: CSSStyleDeclaration): boolean =>
+  argsOfList(style.backgroundImage).every((layer) => {
+    if (!layer.startsWith("url(")) {
+      return true;
+    }
+
+    const size = sizeOf(layer);
+
+    return size !== null && size[0] > 0 && size[1] > 0;
+  });
+
+const imageMisses = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  text: DOMRect,
+  view: View | null = null
+): boolean => {
+  const sizes = argsOfList(style.backgroundSize);
+  const positions = argsOfList(style.backgroundPosition);
+  const repeats = argsOfList(style.backgroundRepeat);
+  const origins = argsOfList(style.backgroundOrigin);
+  const attachments = argsOfList(style.backgroundAttachment);
+  const layers = [...indexed(argsOfList(style.backgroundImage))].filter(
+    ([, layer]) => layer !== "none"
+  );
+
+  return (
+    layers.length > 0 &&
+    layers
+      .filter(([, layer]) => !clearLayer(layer))
+      .every(([index, layer]) => {
+        const known = sizeOf(layer);
+
+        if (known?.[0] === 0 && known[1] === 0) {
+          return true;
+        }
+
+        const attachment = cycled(attachments, index, "scroll");
+        const fixed = attachment === "fixed" ? view : null;
+
+        if (attachment !== "scroll" && fixed === null) {
+          return false;
+        }
+
+        const box =
+          fixed === null
+            ? boxIn(rect, style, cycled(origins, index, "padding-box"))
+            : new DOMRect(0, 0, fixed.width, fixed.height);
+        const [left, right] = fixed?.x ?? [text.left, text.right];
+        const [top, bottom] = fixed?.y ?? [text.top, text.bottom];
+        const words = wordsOf(cycled(sizes, index, "auto"));
+        const natural = words.every((word) => word === "auto") ? known : null;
+        const [width, height] = natural?.map((value) => `${value}px`) ?? words;
+        const [x, y] = wordsOf(cycled(positions, index, "0% 0%"));
+        const repeat = wordsOf(cycled(repeats, index, "repeat"));
+        const [rx, ry] = AXIS_REPEAT[repeat[0] ?? ""] ?? [
+          repeat[0],
+          repeat[1] ?? repeat[0],
+        ];
+
+        return (
+          PLACED_LAYER.test(layer) &&
+          (spanMisses(width, x, rx, {
+            from: left,
+            start: box.left,
+            to: right,
+            total: box.width,
+          }) ||
+            spanMisses(height, y, ry, {
+              from: top,
+              start: box.top,
+              to: bottom,
+              total: box.height,
+            }))
+        );
+      })
+  );
+};
+
 const patchesOf = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
   const bg = parseColor(style.backgroundColor);
   const clip = boxIn(
     rect,
     style,
-    listOf(style.backgroundClip)[0] ?? "border-box"
+    argsOfList(style.backgroundClip)[0] ?? "border-box"
   );
   const base: Patch[] =
     bg !== null && bg.rgba.a === 0
@@ -173,45 +338,50 @@ const patchesOf = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
 
 const px = (value: string): number => leadingNumber(value);
 
-const MATRIX =
-  /^matrix\((?<a>-?[\d.e-]+), 0, 0, (?<d>-?[\d.e-]+), (?<x>-?[\d.e-]+), (?<y>-?[\d.e-]+)\)$/u;
+const MATRIX = /^matrix\((?<values>[^()]+)\)$/u;
 
-type Shift = { x: number; y: number; sx: number; sy: number };
+type Shift = readonly [number, number, number, number, number, number];
+
+const IDENTITY: Shift = [1, 0, 0, 1, 0, 0];
 
 const shiftOf = (transform: string): Shift | null => {
   if (transform === "none") {
-    return { sx: 1, sy: 1, x: 0, y: 0 };
+    return IDENTITY;
   }
 
-  const groups = MATRIX.exec(transform)?.groups;
+  const [a = Number.NaN, b = 0, c = 0, d = 0, e = 0, f = 0, ...rest] =
+    MATRIX.exec(transform)?.groups?.values?.split(",").map(Number) ?? [];
+  const shift: Shift = [a, b, c, d, e, f];
 
-  return groups === undefined
-    ? null
-    : {
-        sx: Number(groups.a),
-        sy: Number(groups.d),
-        x: Number(groups.x),
-        y: Number(groups.y),
-      };
+  return rest.length === 0 && shift.every(Number.isFinite) ? shift : null;
 };
 
-const stretched = (shift: Shift): boolean => shift.sx !== 1 || shift.sy !== 1;
+const stretched = (shift: Shift): boolean =>
+  shift.slice(0, 4).some((value, index) => value !== IDENTITY[index]);
+
+const turned = (shift: Shift): boolean => shift[1] !== 0 || shift[2] !== 0;
+
+const flat = ([a, b, c, d]: Shift): boolean => a * d - b * c === 0;
 
 const moved = (placed: DOMRect, shift: Shift, origin: string): DOMRect => {
   const [ox = 0, oy = 0] = origin.split(" ").map((part) => px(part));
+  const [a, b, c, d, e, f] = shift;
   const left = placed.left + ox;
   const top = placed.top + oy;
-  const x1 = left + shift.sx * (placed.left - left) + shift.x;
-  const x2 = left + shift.sx * (placed.right - left) + shift.x;
-  const y1 = top + shift.sy * (placed.top - top) + shift.y;
-  const y2 = top + shift.sy * (placed.bottom - top) + shift.y;
+  const xs: number[] = [];
+  const ys: number[] = [];
 
-  return new DOMRect(
-    Math.min(x1, x2),
-    Math.min(y1, y2),
-    Math.abs(x2 - x1),
-    Math.abs(y2 - y1)
-  );
+  for (const x of [placed.left - left, placed.right - left]) {
+    for (const y of [placed.top - top, placed.bottom - top]) {
+      xs.push(left + a * x + c * y + e);
+      ys.push(top + b * x + d * y + f);
+    }
+  }
+
+  const x1 = Math.min(...xs);
+  const y1 = Math.min(...ys);
+
+  return new DOMRect(x1, y1, Math.max(...xs) - x1, Math.max(...ys) - y1);
 };
 
 const QUOTED = /"(?<text>(?:[^"\\]|\\.)*)"/gu;
@@ -235,51 +405,249 @@ const visibleShadow = (shadow: string): boolean =>
     (token) => parseColor(token)?.rgba.a !== 0
   );
 
-const SHADOW_SPLIT = /,(?![^(]*\))/u;
+const SHADOW_SPLIT: Readonly<RegExp> = /,(?![^(]*\))/u;
+
+const FILTER_STEP =
+  /\s*(?<name>[a-z-]+)\((?<args>(?:[^()]|\([^()]*\))*)\)\s*/uy;
+
+const NEUTRAL: Readonly<Record<string, number>> = {
+  blur: 0,
+  brightness: 1,
+  contrast: 1,
+  grayscale: 0,
+  "hue-rotate": 0,
+  invert: 0,
+  opacity: 1,
+  saturate: 1,
+  sepia: 0,
+};
+
+const TURN: Readonly<Record<string, number>> = {
+  deg: 360,
+  grad: 400,
+  turn: 1,
+};
+
+const IDENTITY_ARG =
+  /^(?<amount>-?[\d.]+(?:e-?\d+)?)(?<unit>%|px|deg|rad|grad|turn)?$/u;
+
+const identityStep = (name: string, args: string): boolean => {
+  if (name === "drop-shadow") {
+    const colors = args.match(COLOR_TOKEN) ?? [];
+
+    return colors.length === 1 && parseColor(colors[0] ?? "")?.rgba.a === 0;
+  }
+
+  const want = Object.hasOwn(NEUTRAL, name) ? NEUTRAL[name] : undefined;
+  const match = IDENTITY_ARG.exec(args.trim())?.groups;
+
+  if (want === undefined || match === undefined) {
+    return false;
+  }
+
+  const amount = Number(match.amount) / (match.unit === "%" ? 100 : 1);
+  const turn = match.unit === undefined ? undefined : TURN[match.unit];
+
+  if (name === "hue-rotate" && turn !== undefined) {
+    return Number.isInteger(amount / turn);
+  }
+
+  return amount === want && (name !== "blur" || match.unit !== "%");
+};
+
+const inertFilter = (filter: string): boolean => {
+  if (filter === "none") {
+    return true;
+  }
+
+  FILTER_STEP.lastIndex = 0;
+
+  for (
+    let step = FILTER_STEP.exec(filter);
+    step !== null;
+    step = FILTER_STEP.exec(filter)
+  ) {
+    if (!identityStep(step.groups?.name ?? "", step.groups?.args ?? "")) {
+      return false;
+    }
+
+    if (FILTER_STEP.lastIndex === filter.length) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const plainEffects = (style: CSSStyleDeclaration): boolean =>
   style.filter === "none" &&
   (style.maskImage === "" || style.maskImage === "none");
 
-const rectOfPseudo = (
-  host: DOMRect,
-  hostStyle: CSSStyleDeclaration,
-  style: CSSStyleDeclaration
-): DOMRect => {
-  const left = host.left + px(hostStyle.borderLeftWidth) + px(style.left);
-  const top = host.top + px(hostStyle.borderTopWidth) + px(style.top);
+const sizeOfPseudo = (style: CSSStyleDeclaration): [number, number] => {
   const padded = style.boxSizing === "border-box";
-  const width =
+
+  return [
     px(style.width) +
-    (padded
-      ? 0
-      : px(style.paddingLeft) +
-        px(style.paddingRight) +
-        px(style.borderLeftWidth) +
-        px(style.borderRightWidth));
-  const height =
+      (padded
+        ? 0
+        : px(style.paddingLeft) +
+          px(style.paddingRight) +
+          px(style.borderLeftWidth) +
+          px(style.borderRightWidth)),
     px(style.height) +
-    (padded
-      ? 0
-      : px(style.paddingTop) +
-        px(style.paddingBottom) +
-        px(style.borderTopWidth) +
-        px(style.borderBottomWidth));
-  const radius = Math.max(
-    ...[
-      style.borderTopLeftRadius,
-      style.borderTopRightRadius,
-      style.borderBottomRightRadius,
-      style.borderBottomLeftRadius,
-    ].map((value) => px(value))
+      (padded
+        ? 0
+        : px(style.paddingTop) +
+          px(style.paddingBottom) +
+          px(style.borderTopWidth) +
+          px(style.borderBottomWidth)),
+  ];
+};
+
+const offsetIn = (token: string, size: number): number => {
+  if (token.endsWith("%")) {
+    return (leadingNumber(token) * size) / 100;
+  }
+
+  return token.endsWith("px") ? leadingNumber(token) : Number.NaN;
+};
+
+const placedShift = (style: CSSStyleDeclaration): Shift | null => {
+  const shift = shiftOf(style.transform);
+
+  if (style.rotate !== "none" || style.scale !== "none") {
+    return null;
+  }
+
+  if (shift === null || style.translate === "none") {
+    return shift;
+  }
+
+  const [width, height] = sizeOfPseudo(style);
+  const [x = "0px", y = "0px", z = "0px"] = style.translate.split(" ");
+  const [a, b, c, d, e, f] = shift;
+  const moves: Shift = [
+    a,
+    b,
+    c,
+    d,
+    e + offsetIn(x, width),
+    f + offsetIn(y, height),
+  ];
+
+  return px(z) === 0 && moves.every(Number.isFinite) ? moves : null;
+};
+
+const staysInBox = (
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number],
+  row: boolean
+): boolean => {
+  const shift = shiftOf(style.transform);
+
+  if (shift === IDENTITY) {
+    return true;
+  }
+
+  const [width, height] = sizeOfPseudo(style);
+  const out =
+    shift === null || !style.width.endsWith("px")
+      ? null
+      : moved(new DOMRect(0, 0, width, height), shift, style.transformOrigin);
+  const textOnLeft = (pseudo === "::after") === (style.direction !== "rtl");
+  const room = row
+    ? Math.max(0, px(textOnLeft ? style.marginLeft : style.marginRight))
+    : 0;
+
+  return (
+    out !== null &&
+    (row || pseudo === "::before" || out.top >= -SLACK) &&
+    (row || pseudo === "::after" || out.bottom <= height + SLACK) &&
+    (!textOnLeft || out.left >= -room - SLACK) &&
+    (textOnLeft || out.right <= width + room + SLACK)
   );
-  const inset = Math.min(radius, width / 2, height / 2) * CORNER;
+};
+
+type Free = "" | "absolute" | "fixed";
+
+const HOLDS: Readonly<RegExp> = /layout|paint|strict|content/u;
+
+const WILL_HOLD = /transform|perspective|filter/u;
+
+const holds = (free: Free, s: CSSStyleDeclaration): boolean =>
+  (free === "absolute" && s.position !== "static") ||
+  s.transform !== "none" ||
+  s.translate !== "none" ||
+  s.rotate !== "none" ||
+  s.scale !== "none" ||
+  s.perspective !== "none" ||
+  s.filter !== "none" ||
+  (s.backdropFilter ?? "none") !== "none" ||
+  HOLDS.test(s.contain) ||
+  WILL_HOLD.test(s.willChange);
+
+const holderOf = (el: Element, free: Free): Element | null => {
+  for (let node: Element | null = el; node; node = node.parentElement) {
+    if (holds(free, getComputedStyle(node))) {
+      return node;
+    }
+  }
+
+  return null;
+};
+
+const paddingBox = (node: Element): DOMRect => {
+  const r = node.getBoundingClientRect();
 
   return new DOMRect(
-    left + inset,
-    top + inset,
-    Math.max(width - inset * 2, 0),
-    Math.max(height - inset * 2, 0)
+    r.left + node.clientLeft,
+    r.top + node.clientTop,
+    node.clientWidth,
+    node.clientHeight
+  );
+};
+
+const boxOfBlock = (holder: Element | null, free: Free): DOMRect => {
+  if (holder !== null) {
+    return paddingBox(holder);
+  }
+
+  return free === "fixed"
+    ? new DOMRect(0, 0, innerWidth, innerHeight)
+    : new DOMRect(-scrollX, -scrollY, innerWidth, innerHeight);
+};
+
+const blockOf = (el: Element, free: Free): DOMRect =>
+  boxOfBlock(holderOf(el, free), free);
+
+const FAR = 1e7;
+
+const fillsScreen = (rect: DOMRect): boolean =>
+  rect.left <= 0 &&
+  rect.top <= 0 &&
+  rect.right >= innerWidth &&
+  rect.bottom >= innerHeight;
+
+const pseudoBox = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
+  const [width, height] = sizeOfPseudo(style);
+
+  return new DOMRect(
+    block.left + px(style.left),
+    block.top + px(style.top),
+    width,
+    height
+  );
+};
+
+const rectOfPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
+  const { height, left, top, width } = pseudoBox(block, style);
+  const [x, y] = cornerInset(style, width, height);
+
+  return new DOMRect(
+    left + x,
+    top + y,
+    Math.max(width - x * 2, 0),
+    Math.max(height - y * 2, 0)
   );
 };
 
@@ -329,7 +697,7 @@ const paintsBox = (style: CSSStyleDeclaration): boolean =>
   parseColor(style.backgroundColor)?.rgba.a !== 0 ||
   style.backgroundImage !== "none" ||
   visibleShadow(style.boxShadow) ||
-  style.filter !== "none" ||
+  style.filter.includes("url(") ||
   style.backdropFilter !== "none" ||
   SIDES.some(
     (side) =>
@@ -348,35 +716,119 @@ const TOWARD_TEXT = {
   "::before": ["marginRight", "marginBottom"],
 } as const;
 
+const ROW_SIDES = ["marginLeft", "marginRight"] as const;
+
+const PX_ONLY = /^-?[\d.]+(?:e-?\d+)?px$/u;
+
+const translateStays = (
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number],
+  row: boolean
+): boolean => {
+  if (style.translate === "none") {
+    return true;
+  }
+
+  const parts = style.translate.trim().split(/\s+/u);
+
+  if (
+    shiftOf(style.transform) !== IDENTITY ||
+    parts.length > 3 ||
+    !parts.every((part) => PX_ONLY.test(part))
+  ) {
+    return false;
+  }
+
+  const [x = 0, y = 0, z = 0] = parts.map(leadingNumber);
+  const after = pseudo === "::after";
+
+  if (z !== 0) {
+    return false;
+  }
+
+  if (!row) {
+    return after ? y >= 0 : y <= 0;
+  }
+
+  const textOnLeft = after === (style.direction !== "rtl");
+  const room = Math.max(
+    0,
+    px(textOnLeft ? style.marginLeft : style.marginRight)
+  );
+
+  return textOnLeft ? x >= -room : x <= room;
+};
+
 const inFlow = (
   style: CSSStyleDeclaration,
-  pseudo: (typeof PSEUDOS)[number]
+  pseudo: (typeof PSEUDOS)[number],
+  row: boolean
 ): boolean =>
   IN_FLOW.has(style.position) &&
   style.float === "none" &&
-  style.transform === "none" &&
+  staysInBox(style, pseudo, row) &&
   style.rotate === "none" &&
   style.scale === "none" &&
-  style.translate === "none" &&
-  TOWARD_TEXT[pseudo].every((margin) => leadingNumber(style[margin]) >= 0) &&
+  translateStays(style, pseudo, row) &&
+  (row ? ROW_SIDES : TOWARD_TEXT[pseudo]).every(
+    (margin) => leadingNumber(style[margin]) >= 0
+  ) &&
   (style.position !== "relative" ||
     [style.top, style.right, style.bottom, style.left].every(
       (offset) => offset === "auto" || leadingNumber(offset) === 0
     ));
 
+const GRID = /^(?:inline-)?grid$/u;
+
+const FLEX = /^(?:inline-)?flex$/u;
+
+const gridPlaced = (
+  hostStyle: CSSStyleDeclaration,
+  style: CSSStyleDeclaration
+): boolean =>
+  GRID.test(hostStyle.display) &&
+  (style.gridRowStart !== "auto" || style.gridColumnStart !== "auto");
+
+const staysAside = (
+  hostStyle: CSSStyleDeclaration,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): boolean =>
+  inFlow(
+    style,
+    pseudo,
+    FLEX.test(hostStyle.display) &&
+      hostStyle.flexDirection === "row" &&
+      hostStyle.flexWrap === "nowrap" &&
+      style.order === "0"
+  ) && !gridPlaced(hostStyle, style);
+
 const SHADOW_LENGTHS = /-?[\d.]+px/gu;
 
-const ring = (rect: DOMRect, width: number, inside: boolean): DOMRect[] => {
-  const outer = inside
-    ? rect
-    : new DOMRect(
-        rect.left - width,
-        rect.top - width,
-        rect.width + width * 2,
-        rect.height + width * 2
-      );
+const ring = (rect: DOMRect, width: number): DOMRect[] =>
+  SIDES.map((side) => stripOf(rect, side, width));
 
-  return SIDES.map((side) => stripOf(outer, side, width));
+const outside = (
+  rect: DOMRect,
+  x: number,
+  y: number,
+  grow: number
+): DOMRect[] => {
+  const o = new DOMRect(
+    rect.left + x - grow,
+    rect.top + y - grow,
+    rect.width + grow * 2,
+    rect.height + grow * 2
+  );
+  const top = Math.max(o.top, rect.top);
+  const high = Math.min(o.bottom, rect.bottom) - top;
+
+  return [
+    new DOMRect(o.left, o.top, o.width, rect.top - o.top),
+    new DOMRect(o.left, rect.bottom, o.width, o.bottom - rect.bottom),
+    new DOMRect(o.left, top, rect.left - o.left, high),
+    new DOMRect(rect.right, top, o.right - rect.right, high),
+  ].filter((band) => band.width > 0 && band.height > 0);
 };
 
 const shadowBands = (shadow: string, rect: DOMRect): DOMRect[] =>
@@ -389,11 +841,109 @@ const shadowBands = (shadow: string, rect: DOMRect): DOMRect[] =>
 
         const [x = 0, y = 0, blur = 0, spread = 0] = (
           part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []
-        ).map((value) => Math.abs(leadingNumber(value)));
-        const width = spread + blur + Math.max(x, y);
+        ).map(leadingNumber);
 
-        return width > 0 ? ring(rect, width, part.includes("inset")) : [];
+        if (part.includes("inset")) {
+          const width =
+            Math.abs(spread) + blur + Math.max(Math.abs(x), Math.abs(y));
+
+          return width > 0 ? ring(rect, width) : [];
+        }
+
+        return outside(rect, x, y, spread + blur);
       });
+
+const FILTER_FN =
+  /(?<name>blur|drop-shadow)\((?<args>(?:[^()]|\([^()]*\))*)\)/gu;
+
+type Tones = readonly Rgba[] | null;
+
+const filterSpill = (filter: string): { by: number; tones: Tones } => {
+  let by = 0;
+  let tones: Rgba[] | null = [];
+
+  for (const { groups } of filter.matchAll(FILTER_FN)) {
+    const args = groups?.args ?? "";
+    const [x = 0, y = 0, blur = 0] = (
+      args.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []
+    ).map(leadingNumber);
+
+    if (groups?.name === "blur") {
+      by += x * 3;
+      tones = x > 0 ? null : tones;
+    } else {
+      const color = parseColor(args.match(COLOR_TOKEN)?.[0] ?? "");
+
+      by += Math.max(Math.abs(x), Math.abs(y)) + blur * 1.5;
+
+      tones =
+        tones === null || color === null || color.outOfGamut
+          ? null
+          : [...tones, color.rgba];
+    }
+  }
+
+  return { by, tones };
+};
+
+const SHADOW_TAIL = 1.5;
+
+const shadowReach = (shadow: string, box: DOMRect, text: DOMRect): number[] => {
+  const caps: number[] = [];
+
+  for (const part of shadow.split(SHADOW_SPLIT)) {
+    if (part.includes("inset")) {
+      continue;
+    }
+
+    const [x = 0, y = 0, blur = 0, spread = 0] = (
+      part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []
+    ).map(leadingNumber);
+    const left = box.left + x - spread;
+    const top = box.top + y - spread;
+    const right = box.right + x + spread;
+    const bottom = box.bottom + y + spread;
+    const within =
+      left >= box.left &&
+      top >= box.top &&
+      right <= box.right &&
+      bottom <= box.bottom;
+    const dx = Math.max(left - text.right, text.left - right, 0);
+    const dy = Math.max(top - text.bottom, text.top - bottom, 0);
+    const away = Math.hypot(dx, dy);
+
+    if (
+      right <= left ||
+      bottom <= top ||
+      (away >= SHADOW_TAIL * blur && (blur > 0 || away > 0 || within))
+    ) {
+      caps.push(0);
+    } else {
+      caps.push(within || away > 0 ? 0.5 : 1);
+    }
+  }
+
+  return caps;
+};
+
+const shadowTones = (shadow: string): Rgba[] | null => {
+  const tones: Rgba[] = [];
+
+  for (const part of shadow.split(SHADOW_SPLIT)) {
+    const colors = part.match(COLOR_TOKEN) ?? [];
+    const parsed = colors.length === 1 ? parseColor(colors[0] ?? "") : null;
+
+    if (parsed === null || parsed.outOfGamut) {
+      return null;
+    }
+
+    if (!part.includes("inset")) {
+      tones.push(parsed.rgba);
+    }
+  }
+
+  return tones;
+};
 
 const scrollsNow = (host: Element, style: CSSStyleDeclaration): boolean =>
   (SCROLLS.has(style.overflowX) && host.scrollWidth > host.clientWidth) ||
@@ -424,20 +974,330 @@ const cut = (
       );
 
 const readable = (
-  host: Element,
-  hostStyle: CSSStyleDeclaration,
+  holder: Element | null,
   style: CSSStyleDeclaration,
   shift: Shift
 ): boolean =>
   style.position === "absolute" &&
-  hostStyle.position !== "static" &&
-  !scrollsNow(host, hostStyle) &&
+  (holder === null || !scrollsNow(holder, getComputedStyle(holder))) &&
   !(
     stretched(shift) &&
-    (style.clipPath !== "none" ||
-      style.boxShadow !== "none" ||
-      strips(style, new DOMRect(0, 0, 1, 1)).length > 0)
+    (style.clipPath !== "none" || style.boxShadow !== "none")
   );
+
+const SPACES = /\s+/u;
+
+const AT_START: ReadonlySet<string> = new Set([
+  "auto",
+  "normal",
+  "stretch",
+  "start",
+  "legacy",
+]);
+
+const tracksOf = (list: string): number[] | null => {
+  const sizes = list
+    .replaceAll(/\[[^\]]*\]/gu, " ")
+    .trim()
+    .split(SPACES);
+
+  return sizes.every((size) => size.endsWith("px"))
+    ? sizes.map((size) => px(size))
+    : null;
+};
+
+const lineAfter = (from: number, end: string): number => {
+  if (end.startsWith("span ")) {
+    return from + Number(end.slice(5));
+  }
+
+  return end === "auto" ? from + 1 : Number(end);
+};
+
+const offsetOf = (
+  start: string,
+  end: string,
+  sizes: readonly number[],
+  gap: number
+): number | null => {
+  const from = Number(start);
+  const to = lineAfter(from, end);
+
+  return Number.isInteger(from) &&
+    from >= 1 &&
+    to > from &&
+    to <= sizes.length + 1
+    ? sizes.slice(0, from - 1).reduce((sum, size) => sum + size + gap, 0)
+    : null;
+};
+
+const gridRect = (
+  host: Element,
+  style: CSSStyleDeclaration
+): DOMRect | null => {
+  const grid = getComputedStyle(host);
+  const columns = tracksOf(grid.gridTemplateColumns);
+  const rows = tracksOf(grid.gridTemplateRows);
+
+  if (
+    columns === null ||
+    rows === null ||
+    grid.direction !== "ltr" ||
+    grid.writingMode !== "horizontal-tb" ||
+    scrollsNow(host, grid) ||
+    ![
+      style.justifySelf,
+      style.alignSelf,
+      grid.justifyItems,
+      grid.alignItems,
+    ].every((value) => AT_START.has(value))
+  ) {
+    return null;
+  }
+
+  const x = offsetOf(
+    style.gridColumnStart,
+    style.gridColumnEnd,
+    columns,
+    px(grid.columnGap)
+  );
+  const y = offsetOf(
+    style.gridRowStart,
+    style.gridRowEnd,
+    rows,
+    px(grid.rowGap)
+  );
+
+  if (x === null || y === null) {
+    return null;
+  }
+
+  const box = host.getBoundingClientRect();
+  const edges = (side: "Left" | "Top"): number =>
+    px(grid[`border${side}Width`]) +
+    px(grid[`padding${side}`]) +
+    px(style[`margin${side}`]);
+  const outer = (
+    axis: "Width" | "Height",
+    sides: readonly ["Left" | "Top", "Right" | "Bottom"]
+  ): number =>
+    px(style[axis === "Width" ? "width" : "height"]) +
+    (style.boxSizing === "border-box"
+      ? 0
+      : sides.reduce(
+          (sum, side) =>
+            sum + px(style[`padding${side}`]) + px(style[`border${side}Width`]),
+          0
+        ));
+
+  return new DOMRect(
+    box.left + edges("Left") + x,
+    box.top + edges("Top") + y,
+    outer("Width", ["Left", "Right"]),
+    outer("Height", ["Top", "Bottom"])
+  );
+};
+
+const FLOAT_HOSTS: ReadonlySet<string> = new Set([
+  "block",
+  "flow-root",
+  "inline-block",
+]);
+
+const CLIPS_FLOW: ReadonlySet<string> = new Set(["hidden", "auto", "scroll"]);
+
+const floatRect = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): DOMRect | null => {
+  const block = getComputedStyle(host);
+
+  if (
+    pseudo !== "::before" ||
+    (style.float !== "left" && style.float !== "right") ||
+    !style.width.endsWith("px") ||
+    !style.height.endsWith("px") ||
+    !FLOAT_HOSTS.has(block.display) ||
+    block.writingMode !== "horizontal-tb" ||
+    scrollsNow(host, block) ||
+    !(
+      block.display !== "block" ||
+      CLIPS_FLOW.has(block.overflowX) ||
+      CLIPS_FLOW.has(block.overflowY) ||
+      block.float !== "none" ||
+      block.position === "absolute" ||
+      block.position === "fixed"
+    )
+  ) {
+    return null;
+  }
+
+  const box = paddingBox(host);
+  const [width, height] = sizeOfPseudo(style);
+  const x = box.left - host.scrollLeft;
+  const left = x + px(block.paddingLeft) + px(style.marginLeft);
+  const right = x + box.width - px(block.paddingRight) - px(style.marginRight);
+
+  return new DOMRect(
+    style.float === "left" ? left : right - width,
+    box.top - host.scrollTop + px(block.paddingTop) + px(style.marginTop),
+    width,
+    height
+  );
+};
+
+const LEADS: ReadonlySet<string> = new Set(["start", "left", "justify"]);
+
+const leadRect = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number],
+  shift: Shift
+): DOMRect | null => {
+  const block = getComputedStyle(host);
+
+  if (
+    pseudo !== "::before" ||
+    style.display !== "inline-block" ||
+    !style.width.endsWith("px") ||
+    !style.height.endsWith("px") ||
+    !FLOAT_HOSTS.has(block.display) ||
+    block.writingMode !== "horizontal-tb" ||
+    block.direction !== "ltr" ||
+    !LEADS.has(block.textAlign) ||
+    px(block.textIndent) !== 0 ||
+    scrollsNow(host, block)
+  ) {
+    return null;
+  }
+
+  const box = paddingBox(host);
+  const [width, height] = sizeOfPseudo(style);
+  const spun = moved(
+    new DOMRect(
+      box.left - host.scrollLeft + px(block.paddingLeft) + px(style.marginLeft),
+      box.top,
+      width,
+      height
+    ),
+    shift,
+    style.transformOrigin
+  );
+
+  return new DOMRect(
+    spun.left,
+    box.top - spun.height,
+    spun.width,
+    box.height + spun.height * 2
+  );
+};
+
+const flowRect = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  shift: Shift,
+  pseudo: (typeof PSEUDOS)[number]
+): DOMRect | null => {
+  const area = gridRect(host, style) ?? floatRect(host, style, pseudo);
+
+  return area === null
+    ? leadRect(host, style, pseudo, shift)
+    : moved(area, shift, style.transformOrigin);
+};
+
+const nudge = (start: string, end: string): number | null => {
+  if (
+    start !== "auto" &&
+    end !== "auto" &&
+    leadingNumber(start) !== -leadingNumber(end)
+  ) {
+    return null;
+  }
+
+  const [value, sign] = start === "auto" ? [end, -1] : [start, 1];
+
+  if (value === "auto") {
+    return 0;
+  }
+
+  return value.endsWith("px") ? leadingNumber(value) * sign : null;
+};
+
+const placeOf = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  shift: Shift,
+  pseudo: (typeof PSEUDOS)[number]
+): DOMRect | null => {
+  if (style.position === "static") {
+    return flowRect(host, style, shift, pseudo);
+  }
+
+  if (style.position === "relative") {
+    const x = nudge(style.left, style.right);
+    const y = nudge(style.top, style.bottom);
+    const area =
+      x === null || y === null ? null : flowRect(host, style, shift, pseudo);
+
+    return area === null || x === null || y === null
+      ? null
+      : new DOMRect(area.x + x, area.y + y, area.width, area.height);
+  }
+
+  if (style.position !== "absolute" && style.position !== "fixed") {
+    return null;
+  }
+
+  const free = style.position;
+  const holder = holderOf(host, free);
+  const placed = rectOfPseudo(boxOfBlock(holder, free), style);
+
+  if (free === "fixed" && holder === null && fillsScreen(placed)) {
+    return new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2);
+  }
+
+  if (free === "fixed" && holder === null && style.filter === "none") {
+    return moved(placed, shift, style.transformOrigin);
+  }
+
+  return readable(holder, style, shift)
+    ? moved(placed, shift, style.transformOrigin)
+    : null;
+};
+
+const pinnedAt = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): boolean =>
+  style.position === "fixed" &&
+  style.filter === "none" &&
+  rect.width < FAR &&
+  holderOf(host, "fixed") === null;
+
+const looksOf = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  shift: Shift,
+  ready: boolean
+): { masked: boolean; plain: boolean } => {
+  const shaped =
+    ready &&
+    silent(style.content) &&
+    !turned(shift) &&
+    !(stretched(shift) && strips(style, rect).length > 0);
+  const plain = plainEffects(style) && shaped;
+
+  return {
+    masked:
+      shaped &&
+      !plain &&
+      style.filter === "none" &&
+      style.backgroundColor === "rgba(0, 0, 0, 0)",
+    plain,
+  };
+};
 
 const fillsOf = (
   host: Element,
@@ -456,33 +1316,38 @@ const fillsOf = (
 
   if (
     !paintsBox(style) ||
-    inFlow(style, pseudo) ||
+    staysAside(hostStyle, style, pseudo) ||
     style.opacity === "0" ||
     style.visibility === "hidden"
   ) {
     return [];
   }
 
-  const shift = shiftOf(style.transform);
+  const shift = placedShift(style);
 
-  if (shift === null || !readable(host, hostStyle, style, shift)) {
+  if (shift !== null && flat(shift)) {
+    return [];
+  }
+
+  const rect = shift === null ? null : placeOf(host, style, shift, pseudo);
+
+  if (shift === null || rect === null) {
     return null;
   }
 
   const mode = modeOf(style);
-  const placed = rectOfPseudo(host.getBoundingClientRect(), hostStyle, style);
-  const rect = moved(placed, shift, style.transformOrigin);
   const clips = clipRects(style.clipPath, rect);
-  const plain =
-    plainEffects(style) &&
-    silent(style.content) &&
-    mode !== null &&
-    clips !== null;
+  const { masked, plain } = looksOf(
+    style,
+    rect,
+    shift,
+    mode !== null && clips !== null
+  );
+  const pinned = pinnedAt(host, style, rect);
   const after = pseudo === "::after";
   const z = zOf(style.zIndex);
-  const patches: Patch[] = plain
-    ? patchesOf(style, rect)
-    : [{ color: null, rect }];
+  const mark = plain ? null : markIn(style, shift, rect);
+  const patches = patchesFor(style, rect, plain || mark !== null || masked);
 
   return cut(
     [
@@ -493,14 +1358,59 @@ const fillsOf = (
         rect: band,
       })),
     ],
-    plain && style.clipPath !== "none" ? clips : null
+    (plain || masked) && style.clipPath !== "none" ? clips : null
   ).map((patch): Fill => ({
     after,
     color: patch.color,
+    mark,
+    masked,
     mode: mode ?? "normal",
+    pinned,
     rect: patch.rect,
+    style: plain || masked ? style : null,
     z,
   }));
+};
+
+const MARK_URL = /^url\("[^"]+"\)$/u;
+
+const markOf = (style: CSSStyleDeclaration, shift: Shift): string | null => {
+  const layers = argsOfList(style.maskImage);
+  const [layer] = layers;
+
+  return layers.length === 1 &&
+    layer !== undefined &&
+    MARK_URL.test(layer.trim()) &&
+    style.filter === "none" &&
+    style.clipPath === "none" &&
+    shift.slice(0, 4).every((value, index) => value === IDENTITY[index]) &&
+    style.maskSize.trim() === "100% 100%" &&
+    ["0% 0%", "0px 0px"].includes(style.maskPosition.trim()) &&
+    ["match-source", "alpha"].includes(style.maskMode.trim()) &&
+    [style.maskOrigin, style.maskClip].every(
+      (box) => box === undefined || box === "" || box === "border-box"
+    )
+    ? layer.trim()
+    : null;
+};
+
+const patchesFor = (
+  style: CSSStyleDeclaration,
+  rect: DOMRect,
+  known: boolean
+): Patch[] =>
+  known && (plainEffects(style) || style.backgroundImage === "none")
+    ? patchesOf(style, rect)
+    : [{ color: null, rect }];
+
+const markIn = (
+  style: CSSStyleDeclaration,
+  shift: Shift,
+  box: DOMRect
+): Mark | null => {
+  const layer = style.mixBlendMode === "normal" ? markOf(style, shift) : null;
+
+  return layer === null ? null : { box, layer };
 };
 
 const formsContext = (style: CSSStyleDeclaration): boolean =>
@@ -509,6 +1419,10 @@ const formsContext = (style: CSSStyleDeclaration): boolean =>
   style.transform !== "none" ||
   style.filter !== "none" ||
   style.isolation === "isolate" ||
+  style.perspective !== "none" ||
+  !["none", "root"].includes(
+    (style as { viewTransitionName?: string }).viewTransitionName ?? "none"
+  ) ||
   style.mixBlendMode !== "normal" ||
   style.willChange !== "auto" ||
   (style.maskImage !== "" && style.maskImage !== "none") ||
@@ -547,6 +1461,7 @@ const covers = (outer: DOMRect, inner: DOMRect): boolean =>
   outer.bottom >= inner.bottom - SLACK;
 
 type Step = {
+  node: Element;
   style: CSSStyleDeclaration;
   look: Look | null;
   scroller: { rect: DOMRect; x: boolean; y: boolean } | null;
@@ -648,19 +1563,115 @@ type Painted = {
   tints: Tint[];
 };
 
-const MAX_MAYBE = 4;
+const MAX_MAYBE = 8;
+
+const KEY_SCALE = 10_000;
+
+const alphaEnds = (colors: readonly Rgba[]): Rgba[] => {
+  const ends = new Map<string, { low: Rgba; high: Rgba }>();
+
+  for (const color of colors) {
+    const key = [color.r, color.g, color.b]
+      .map((channel) => Math.round(channel * KEY_SCALE))
+      .join(",");
+    const known = ends.get(key);
+
+    if (color.a > 0) {
+      ends.set(key, {
+        high: known && known.high.a > color.a ? known.high : color,
+        low: known && known.low.a < color.a ? known.low : color,
+      });
+    }
+  }
+
+  return [...ends.values()].flatMap(({ high, low }) =>
+    low === high ? [low] : [low, { ...high, a: (low.a + high.a) / 2 }, high]
+  );
+};
+
+const hullPlaced = (
+  painted: Painted,
+  fill: Fill,
+  slot: number,
+  above: boolean,
+  text: DOMRect
+): boolean => {
+  const hull =
+    fill.mode === "normal" &&
+    fill.style !== null &&
+    fill.style.backgroundImage !== "none"
+      ? gradientHull(fill.style, fill.rect, text)
+      : null;
+
+  if (hull === null) {
+    return false;
+  }
+
+  for (const color of alphaEnds(
+    fill.masked
+      ? [...hull, ...hull.map((item) => ({ ...item, a: item.a / 2 }))]
+      : hull
+  )) {
+    if (
+      !painted.maybe.some(
+        (item) =>
+          item.slot === slot && item.above === above && same(item.color, color)
+      )
+    ) {
+      painted.maybe.push({ above, color, slot });
+    }
+  }
+
+  return painted.maybe.length <= MAX_MAYBE;
+};
+
+const MARK_SHARE = 0.1;
+
+const MARK_INK = 0;
+
+const markShare = (mark: Mark, text: DOMRect): number | null => {
+  const width = Math.round(mark.box.width);
+  const height = Math.round(mark.box.height);
+  const alphas = markAlpha(mark.layer, width, height);
+
+  if (alphas === null || alphas === undefined) {
+    return null;
+  }
+
+  const x0 = Math.floor(text.left - mark.box.left);
+  const x1 = Math.ceil(text.right - mark.box.left);
+  const y0 = Math.floor(text.top - mark.box.top);
+  const y1 = Math.ceil(text.bottom - mark.box.top);
+  const total = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
+  let covered = 0;
+
+  for (let y = Math.max(y0, 0); y < Math.min(y1, height); y += 1) {
+    for (let x = Math.max(x0, 0); x < Math.min(x1, width); x += 1) {
+      if ((alphas[y * width + x] ?? 0) > MARK_INK) {
+        covered += 1;
+      }
+    }
+  }
+
+  return total === 0 ? null : covered / total;
+};
 
 const place = (
   painted: Painted,
   fill: Fill,
   slot: number | null,
-  at: number,
-  whole: boolean
+  { at, text, whole }: { at: number; text: DOMRect; whole: boolean }
 ): boolean => {
-  const { color } = fill;
+  const { color, mark } = fill;
+
+  if (mark !== null) {
+    const share = slot === null ? markShare(mark, text) : null;
+
+    return share !== null && share <= MARK_SHARE;
+  }
 
   if (color === null) {
-    return false;
+    return hullPlaced(painted, fill, slot ?? at, slot === null, text);
   }
 
   if (fill.mode !== "normal") {
@@ -690,12 +1701,119 @@ const place = (
   return painted.maybe.length <= MAX_MAYBE;
 };
 
-type Placed = { fill: Fill; at: number; slot: number | null };
+type Placed = {
+  fill: Fill;
+  at: number;
+  seen?: DOMRect;
+  slot: number | null;
+};
+
+const sweptOf = (text: DOMRect): DOMRect => {
+  const root = DOC.documentElement(document);
+  const x = Math.max(0, root.scrollWidth - innerWidth);
+  const y = Math.max(0, root.scrollHeight - innerHeight);
+
+  return new DOMRect(
+    text.left + scrollX - x,
+    text.top + scrollY - y,
+    text.width + x,
+    text.height + y
+  );
+};
+
+const stuck = (style: CSSStyleDeclaration): boolean =>
+  style.top.endsWith("px") &&
+  style.bottom === "auto" &&
+  style.left === "auto" &&
+  style.right === "auto";
+
+const outerOf = (steps: readonly Step[]): number => {
+  let outer = -1;
+
+  for (const [at, { scroller }] of indexed(steps)) {
+    outer = scroller === null ? outer : at;
+  }
+
+  return outer;
+};
+
+const restOf = (
+  steps: readonly Step[],
+  box: DOMRect,
+  from: number
+): DOMRect | null => {
+  for (const { node, style } of steps.slice(from)) {
+    if (style.position === "fixed") {
+      return holderOf(node, "fixed") === null ? box : null;
+    }
+
+    if (style.position === "sticky") {
+      return stuck(style)
+        ? new DOMRect(
+            box.left,
+            box.top - node.getBoundingClientRect().top + px(style.top),
+            box.width,
+            FAR
+          )
+        : null;
+    }
+  }
+
+  return new DOMRect(
+    box.left + scrollX,
+    box.top + scrollY,
+    box.width,
+    box.height
+  );
+};
+
+const pinnedMeets = (
+  fill: Fill,
+  slot: number | null,
+  steps: readonly Step[],
+  text: DOMRect
+): boolean => {
+  const outer = outerOf(steps);
+  const box = steps[outer]?.scroller?.rect ?? text;
+  const rest = slot === null ? restOf(steps, box, Math.max(outer, 0)) : null;
+
+  return meets(fill.rect, rest ?? sweptOf(box));
+};
+
+const restingAt = (
+  fill: Fill,
+  slot: number | null,
+  steps: readonly Step[],
+  text: DOMRect
+): DOMRect | null => {
+  if (slot !== null || outerOf(steps) !== -1 || fill.mark !== null) {
+    return null;
+  }
+
+  const rest = restOf(steps, text, 0);
+
+  if (rest === null || rest.height >= FAR || !meets(fill.rect, rest)) {
+    return null;
+  }
+
+  return covers(fill.rect, rest) ? rest : partOf(fill.rect, rest);
+};
+
+const partOf = (outer: DOMRect, inner: DOMRect): DOMRect | null => {
+  const left = Math.max(outer.left, inner.left);
+  const top = Math.max(outer.top, inner.top);
+  const right = Math.min(outer.right, inner.right);
+  const bottom = Math.min(outer.bottom, inner.bottom);
+
+  return right > left && bottom > top
+    ? new DOMRect(left, top, right - left, bottom - top)
+    : null;
+};
 
 const placedOf = (steps: readonly Step[], text: DOMRect): Placed[] | null => {
   const out: Placed[] = [];
 
-  for (const [at, step] of steps.entries()) {
+  for (const [at, step] of indexed(steps)) {
     const { look } = step;
 
     if (look?.fills === null) {
@@ -703,12 +1821,18 @@ const placedOf = (steps: readonly Step[], text: DOMRect): Placed[] | null => {
     }
 
     for (const fill of look?.fills.toReversed() ?? []) {
-      if (meets(fill.rect, text) && !scrollsAway(fill, steps, at)) {
-        out.push({
-          at,
-          fill,
-          slot: slotOf(fill, steps, at, look?.context ?? false),
-        });
+      const slot = slotOf(fill, steps, at, look?.context ?? false);
+
+      if (fill.pinned) {
+        const rest = restingAt(fill, slot, steps, text);
+
+        if (rest !== null) {
+          out.push({ at, fill, seen: rest, slot });
+        } else if (pinnedMeets(fill, slot, steps, text)) {
+          return null;
+        }
+      } else if (meets(fill.rect, text) && !scrollsAway(fill, steps, at)) {
+        out.push({ at, fill, slot });
       }
     }
   }
@@ -777,10 +1901,14 @@ const fillsUnder = (
     under: steps.map(() => []),
   };
 
-  for (const { at, fill, slot } of placed) {
+  for (const { at, fill, seen = text, slot } of placed) {
     if (
       !(slot !== null && slot > floor) &&
-      !place(painted, fill, slot, at, covers(fill.rect, text))
+      !place(painted, fill, slot, {
+        at,
+        text: seen,
+        whole: covers(fill.rect, seen),
+      })
     ) {
       return null;
     }
@@ -791,5 +1919,25 @@ const fillsUnder = (
     : null;
 };
 
-export type { Fill, Look, Maybe, Mode, Painted, Step, Tint };
-export { fillsUnder, pseudoLook, shadowBands, visibleShadow };
+export type { Fill, Free, Look, Maybe, Painted, Tint, Tones, View };
+export {
+  COLOR_TOKEN,
+  blockOf,
+  FAR,
+  fillsUnder,
+  filterSpill,
+  holds,
+  HOLDS,
+  imageMisses,
+  imagesSized,
+  inertFilter,
+  paintedBox,
+  PSEUDOS,
+  pseudoBox,
+  pseudoLook,
+  SHADOW_SPLIT,
+  shadowBands,
+  shadowReach,
+  shadowTones,
+  visibleShadow,
+};

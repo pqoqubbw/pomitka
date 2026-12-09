@@ -51,6 +51,12 @@ const SHEET = `
   .ae, .af::before { content: ""; }
   .ag::before { content: initial; }
   .ah::before { content: revert; }
+  .before\\:absolute::before { content: ""; }
+  .\\32 xl\\:flex::after { content: ""; }
+  .top-0\\.5::before { content: ""; }
+  .\\31 0::before { content: ""; }
+  .w-1\\/2::after { content: ""; }
+  .\\62 g::before { content: ""; }
 `;
 
 const BODY = `
@@ -71,6 +77,8 @@ const BODY = `
   <article><ul><li>one</li><li>two</li></ul></article>
   <p class="ae">ae</p><p class="af">af</p><p class="ag">ag</p><p class="ah">ah</p>
   <p class="plain">plain</p><span>plain span</span>
+  <p class="before:absolute">esc a</p><p class="2xl:flex">esc b</p><p class="top-0.5">esc c</p>
+  <p class="10">esc d</p><p class="w-1/2">esc e</p><p class="bg">esc f</p><p class="before:other">esc out</p>
 `;
 
 const generated = (el: Element): boolean =>
@@ -104,7 +112,7 @@ describe("pseudo hosts", () => {
     expect(missed.map((el) => el.outerHTML)).toStrictEqual([]);
 
     expect(skipped.map((el) => el.textContent)).toStrictEqual(
-      expect.arrayContaining(["f", "g", "m out", "x", "plain", "ag"])
+      expect.arrayContaining(["f", "g", "m out", "x", "plain", "ag", "esc out"])
     );
   });
 

@@ -1,4 +1,5 @@
-import { epochMemo, inEpoch } from "./epoch";
+import { DOC } from "./doc";
+import { epochMemo, inEpoch, indexIn } from "./epoch";
 
 type Getter = (this: Node) => unknown;
 
@@ -20,6 +21,11 @@ const getterOf = (proto: object, name: string): Getter | null => {
 
   return found;
 };
+
+const DOCUMENT_NODE = 9;
+
+const isDocumentNode = (node: Node): node is Document =>
+  getterOf(Node.prototype, "nodeType")?.call(node) === DOCUMENT_NODE;
 
 const readElement = (node: Node, name: string): Element | null => {
   if (!(node instanceof Element)) {
@@ -187,8 +193,6 @@ const flatClosestOf = (el: Element, selector: string): Element | null => {
   return found;
 };
 
-const CLOBBERED = new WeakMap<Element, boolean>();
-
 const READ_MEMBERS = new Set([
   "attributes",
   "children",
@@ -222,7 +226,6 @@ const READ_MEMBERS = new Set([
   "previousElementSibling",
   "querySelector",
   "querySelectorAll",
-  "role",
   "shadowRoot",
   "style",
   "tabIndex",
@@ -236,30 +239,31 @@ const nameOfControl = (control: Element): string[] => [
   Element.prototype.getAttribute.call(control, "id") ?? "",
 ];
 
+const shadowsMember = (el: Element): boolean =>
+  Reflect.ownKeys(el).some(
+    (key) => typeof key === "string" && READ_MEMBERS.has(key)
+  );
+
+const isStubbed = (el: Element): boolean =>
+  !(el instanceof HTMLFormElement) && shadowsMember(el);
+
 const isClobbered = (el: Element): boolean => {
   if (!(el instanceof HTMLFormElement)) {
     return false;
   }
 
-  const known = CLOBBERED.get(el);
+  return indexIn("el:clobbered", el, () => {
+    const controls: unknown = Object.getOwnPropertyDescriptor(
+      HTMLFormElement.prototype,
+      "elements"
+    )?.get?.call(el);
+    const list =
+      controls instanceof HTMLFormControlsCollection ? [...controls] : [];
 
-  if (known !== undefined) {
-    return known;
-  }
-
-  const controls: unknown = Object.getOwnPropertyDescriptor(
-    HTMLFormElement.prototype,
-    "elements"
-  )?.get?.call(el);
-  const list =
-    controls instanceof HTMLFormControlsCollection ? [...controls] : [];
-  const clobbered = list.some((control) =>
-    nameOfControl(control).some((key) => READ_MEMBERS.has(key))
-  );
-
-  CLOBBERED.set(el, clobbered);
-
-  return clobbered;
+    return list.some((control) =>
+      nameOfControl(control).some((key) => READ_MEMBERS.has(key))
+    );
+  });
 };
 
 const insideClobbered = (el: Element): boolean => {
@@ -272,11 +276,18 @@ const insideClobbered = (el: Element): boolean => {
   return false;
 };
 
+const stubbedAround = (el: Element): boolean => {
+  for (let node: Element | null = el; node !== null; node = parentOf(node)) {
+    if (isStubbed(node)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const hasClobberedForm = (doc: Document): boolean => {
-  const forms: unknown = Object.getOwnPropertyDescriptor(
-    Document.prototype,
-    "forms"
-  )?.get?.call(doc);
+  const forms: unknown = DOC.forms(doc);
 
   return (
     forms instanceof HTMLCollection &&
@@ -286,6 +297,7 @@ const hasClobberedForm = (doc: Document): boolean => {
 
 export {
   attrOf,
+  isDocumentNode,
   closestUp,
   hasClobberedForm,
   closestOf,
@@ -296,11 +308,13 @@ export {
   flatParentOf,
   isClobbered,
   isElementNode,
+  isStubbed,
   isTextNode,
   matchesOf,
   nextSiblingOf,
   parentOf,
   previousSiblingOf,
   slotOf,
+  stubbedAround,
   upOf,
 };

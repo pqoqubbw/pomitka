@@ -1,3 +1,6 @@
+import { shrink } from "./layers";
+import { indexed } from "./native";
+
 type Point = { x: number; y: number };
 
 const POLYGON = /^polygon\((?<inner>.*)\)$/u;
@@ -70,7 +73,7 @@ const bandRects = (
   const middle = (top + bottom) / 2;
   const crossings: { x: number; turn: number }[] = [];
 
-  for (const [index, from] of points.entries()) {
+  for (const [index, from] of indexed(points)) {
     const to = points[(index + 1) % points.length] ?? from;
 
     if (
@@ -153,7 +156,7 @@ const clipRects = (value: string, box: DOMRect): DOMRect[] | null => {
   );
   const rects: DOMRect[] = [];
 
-  for (const [index, top] of ys.entries()) {
+  for (const [index, top] of indexed(ys)) {
     const bottom = ys[index + 1];
 
     if (bottom !== undefined && bottom > top) {
@@ -173,4 +176,52 @@ const clipRects = (value: string, box: DOMRect): DOMRect[] | null => {
   return rects;
 };
 
-export { clipRects };
+const INSET = /^inset\((?<inner>[^)]*)\)$/u;
+
+const SHUT = /^(?:circle\(0(?:px|%)?[\s)]|ellipse\((?:\S+\s)?0(?:px|%)?[\s)])/u;
+
+const SHARE = /^(?<amount>-?[\d.]+)%$|^0(?:px)?$/u;
+
+const clipsAway = (value: string): boolean => {
+  if (SHUT.test(value)) {
+    return true;
+  }
+
+  const inner = INSET.exec(value)?.groups?.inner?.split(" round ")[0];
+  const shares = (inner?.trim().split(/\s+/u) ?? []).map((token) => {
+    const match = SHARE.exec(token);
+
+    return match ? Number(match.groups?.amount ?? 0) : Number.NaN;
+  });
+
+  if (shares.length === 0 || shares.length > 4 || shares.some(Number.isNaN)) {
+    return false;
+  }
+
+  const [top = 0, right = top, bottom = top, left = right] = shares;
+
+  return top + bottom >= 100 || left + right >= 100;
+};
+
+const insetRect = (value: string, box: DOMRect): DOMRect | null => {
+  const inner = INSET.exec(value.trim())?.groups?.inner?.split(" round ")[0];
+  const tokens = inner?.trim().split(/\s+/u) ?? [];
+
+  if (tokens.length === 0 || tokens.length > 4) {
+    return null;
+  }
+
+  const [t = "", r = t, b = t, l = r] = tokens;
+  const top = lengthOf(t, box.height);
+  const right = lengthOf(r, box.width);
+  const bottom = lengthOf(b, box.height);
+  const left = lengthOf(l, box.width);
+
+  if (Number.isNaN(top + right + bottom + left)) {
+    return null;
+  }
+
+  return shrink(box, [top, right, bottom, left]);
+};
+
+export { clipRects, clipsAway, insetRect };

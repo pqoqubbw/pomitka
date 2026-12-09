@@ -1,6 +1,7 @@
 import { DOC } from "../core/doc";
 import { describe } from "../core/dom";
 import { parentOf } from "../core/el";
+import { indexed } from "../core/native";
 import { truncate } from "../core/text";
 import { criterionOf } from "../core/wcag";
 import type { Criterion, WcagVersion } from "../core/wcag";
@@ -105,7 +106,7 @@ const indexChildren = (parent: Element, steps: Steps): void => {
   }
 
   for (const [tag, same] of groups) {
-    for (const [index, child] of same.entries()) {
+    for (const [index, child] of indexed(same)) {
       steps.set(
         child,
         same.length === 1 ? tag : `${tag}:nth-of-type(${index + 1})`

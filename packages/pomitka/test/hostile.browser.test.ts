@@ -3,10 +3,17 @@ import { userEvent } from "vitest/browser";
 
 import { createPomitka, start } from "../src";
 import type { Instance } from "../src";
+import { DOC } from "../src/core/doc";
 import { RULES } from "../src/rules";
 import { autocomplete } from "../src/rules/autocomplete";
+import { forcedFocus } from "../src/rules/forced-focus";
+import { hoverShift } from "../src/rules/hover-shift";
+import { motionReduced } from "../src/rules/motion-reduced";
 import { name } from "../src/rules/name";
+import { stickyHover } from "../src/rules/sticky-hover";
 import type { Rule } from "../src/types";
+import { withPrototype } from "./prototype";
+import { frames } from "./ui-kit";
 
 const live: Instance[] = [];
 
@@ -64,6 +71,55 @@ const liveRule = (id: string, cleanup: () => void): Rule => ({
   watch: () => cleanup,
 });
 
+const PROTOTYPE_PAGE = `<main>
+  <h1>Books</h1><h3>Shelf</h3>
+  <p style="color: #999; background: #fff">By creating an account, you agree</p>
+  <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+  <a href="#x"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a>
+  <input type="email"><select><option>one</option></select>
+  <button></button><div role="button">go</div><span role="checkbox"></span>
+  <table><tr><th></th><td>cell</td></tr></table>
+  <ul><div>item</div></ul>
+  <iframe srcdoc="<p>x</p>"></iframe>
+  <div id="a" aria-labelledby="missing"></div><div id="a"></div>
+</main>`;
+
+const runOn = async (html: string, id: string): Promise<string[][]> => {
+  document.body.innerHTML = html;
+
+  const events: string[] = [];
+  const instance = start({ force: true, id });
+
+  live.push(instance);
+
+  instance.subscribe((event) => {
+    if (event.type === "error") {
+      events.push(event.message);
+    }
+  });
+
+  await instance.settled();
+  document.body.insertAdjacentHTML("beforeend", "<button></button>");
+  await instance.settled();
+
+  document
+    .querySelector("pomitka-root")
+    ?.shadowRoot?.querySelector<HTMLElement>('[data-act="badge:open"]')
+    ?.click();
+
+  await frames();
+
+  const found = instance.issues().map((issue) => `${issue.rule} ${issue.tier}`);
+
+  for (const host of document.querySelectorAll("pomitka-root")) {
+    host.remove();
+  }
+
+  instance.destroy();
+
+  return [found.toSorted(), events];
+};
+
 const rulesOf = (instance: Instance): string[] =>
   instance
     .issues()
@@ -77,7 +133,7 @@ describe("hostile pages", () => {
     }
 
     Reflect.deleteProperty(window, "navigation");
-    document.body.replaceChildren();
+    DOC.body(document).replaceChildren();
   });
 
   it("keeps running when the page replaces window.navigation", async () => {
@@ -94,6 +150,46 @@ describe("hostile pages", () => {
     await instance.settled();
 
     expect(rulesOf(instance)).toContain("name");
+  });
+
+  it("keeps the style rules on when Lightning Locker throws from a shadow root's styleSheets", async () => {
+    document.body.innerHTML = `<main><style>button:hover { color: red; }</style><div id="host"></div></main>`;
+
+    const root = document
+      .querySelector("#host")
+      ?.attachShadow({ mode: "open" });
+
+    root?.append(document.createElement("button"));
+    root?.firstElementChild?.append("Search");
+
+    if (root) {
+      Object.defineProperty(root, "styleSheets", {
+        get: () => {
+          throw new Error("Locker: access denied");
+        },
+      });
+    }
+
+    const events: string[] = [];
+    const logged = vi.spyOn(console, "error").mockReturnValue(undefined);
+
+    try {
+      const instance = make({
+        rules: [stickyHover, motionReduced, forcedFocus, hoverShift],
+      });
+
+      instance.subscribe((event) => {
+        if (event.type === "error") {
+          events.push(event.message);
+        }
+      });
+
+      await instance.settled();
+
+      expect(events).toStrictEqual([]);
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it("turns off only the live rule that throws when it starts", async () => {
@@ -168,6 +264,70 @@ describe("hostile pages", () => {
     await instance.settled();
 
     expect([rulesOf(instance), errors]).toStrictEqual([["name"], []]);
+  });
+
+  it("keeps contrast and meaningful-sequence on when walmart.com stubs an element's own members", async () => {
+    document.body.innerHTML = `<div style="display: grid; order: 2"><span>Deals</span></div><p style="color: rgb(170, 170, 170)">Pickup today</p>`;
+
+    const decoy = document.querySelector("div");
+    const members = {
+      attributes: undefined,
+      children: undefined,
+      classList: undefined,
+      getAttribute() {},
+      getBoundingClientRect() {},
+      getClientRects() {},
+      id: undefined,
+      parentElement: undefined,
+      style: undefined,
+      tagName: undefined,
+    };
+
+    for (const [key, value] of Object.entries(members)) {
+      Object.defineProperty(decoy, key, { value });
+    }
+
+    const errors: string[] = [];
+    const instance = start({ force: true, id: "stubbed" });
+
+    live.push(instance);
+
+    instance.subscribe((event) => {
+      if (event.type === "error") {
+        errors.push(event.message);
+      }
+    });
+
+    await instance.settled();
+
+    expect([rulesOf(instance).includes("contrast"), errors]).toStrictEqual([
+      true,
+      [],
+    ]);
+  });
+
+  it("reviews text inside an element whose own members a script stubbed instead of skipping it", async () => {
+    document.body.innerHTML = `<div id="decoy" style="background: rgb(255, 255, 255)"><span style="color: rgb(170, 170, 170)">Deals</span></div><p style="color: rgb(170, 170, 170); background: rgb(255, 255, 255)">Pickup today</p>`;
+
+    const decoy = document.querySelector("#decoy");
+
+    if (decoy) {
+      Object.defineProperty(decoy, "children", { value: undefined });
+      Object.defineProperty(decoy, "classList", { value: undefined });
+    }
+
+    const instance = start({ force: true, id: "stubbed-text" });
+
+    live.push(instance);
+    await instance.settled();
+
+    expect(
+      instance
+        .issues()
+        .filter((issue) => issue.rule === "contrast")
+        .map((issue) => `${issue.el.textContent}:${issue.tier}`)
+        .toSorted()
+    ).toStrictEqual(["Deals:review", "Pickup today:certain"]);
   });
 
   it("keeps drawing when the page swaps out setKeyframes", async () => {
@@ -259,6 +419,43 @@ describe("hostile pages", () => {
     } finally {
       Reflect.deleteProperty(Object.prototype, "rules");
     }
+  });
+
+  it("checks, draws and stops on a page that loads Prototype 1.7", async () => {
+    const plain = await runOn(PROTOTYPE_PAGE, "plain");
+    let patched: string[][] = [];
+    const errors = await errorsDuring(async () => {
+      patched = await withPrototype(
+        async () => await runOn(PROTOTYPE_PAGE, "prototype")
+      );
+    });
+
+    expect(plain[0]?.length).toBeGreaterThan(10);
+
+    expect({ errors, events: plain[1], patched }).toStrictEqual({
+      errors: [],
+      events: [],
+      patched: plain,
+    });
+  });
+
+  it("settles with rings drawn on a form whose field shadows parentElement", async () => {
+    document.body.innerHTML = `<main><p>Books</p></main><form aria-label="search"><input name="parentElement" aria-label="query"><button></button></form>`;
+
+    const instance = start({ force: true, id: "clobbered" });
+
+    live.push(instance);
+
+    await instance.settled();
+    document.body.insertAdjacentHTML("beforeend", "<button></button>");
+    await instance.settled();
+    await frames();
+
+    for (const host of document.querySelectorAll("pomitka-root")) {
+      host.remove();
+    }
+
+    expect(rulesOf(instance).filter((rule) => rule === "name")).toHaveLength(2);
   });
 
   it("keeps working when page elements shadow document and form members", async () => {

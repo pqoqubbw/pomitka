@@ -11,6 +11,7 @@ import {
   isElementNode,
   isTextNode,
   matchesOf,
+  isDocumentNode,
 } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
 import { ownersById } from "./ids";
@@ -129,7 +130,7 @@ const labelsOf = (el: Element): HTMLLabelElement[] => {
   if (
     !inEpoch() ||
     !el.isConnected ||
-    !(root instanceof Document || root instanceof ShadowRoot)
+    !(isDocumentNode(root) || root instanceof ShadowRoot)
   ) {
     return [...(el.labels ?? [])];
   }
@@ -477,7 +478,7 @@ const ownersIn = (root: Document | ShadowRoot): Map<Element, Element> =>
 const ownersOf = (el: Element): Map<Element, Element> | null => {
   const root = el.getRootNode();
 
-  return root instanceof Document || root instanceof ShadowRoot
+  return isDocumentNode(root) || root instanceof ShadowRoot
     ? ownersIn(root)
     : null;
 };

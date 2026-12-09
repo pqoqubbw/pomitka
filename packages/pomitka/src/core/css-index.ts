@@ -8,7 +8,7 @@ import {
 } from "./css-rules";
 import type { FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
-import { attrOf, matchesOf } from "./el";
+import { attrOf, matchesOf, isDocumentNode } from "./el";
 
 type Condition = { kind: "media" | "supports" | "other"; text: string };
 
@@ -57,7 +57,14 @@ type Declared = {
   style: CSSStyleDeclaration | null;
 };
 
-type Keyframes = { props: ReadonlySet<string>; rotateOnly: boolean };
+type Keyframes = {
+  props: ReadonlySet<string>;
+  rotateOnly: boolean;
+  fades: readonly number[] | null;
+  ends: boolean;
+  conditions: readonly Condition[];
+  before: Keyframes | null;
+};
 
 type SheetIndex = {
   entries: readonly CssEntry[];
@@ -833,12 +840,33 @@ const entryOf = (
   };
 };
 
+const FRAME_EDGES = /^(?:0|100)%$/u;
+
 const keyframesOf = (rule: CSSKeyframesRule): Keyframes => {
   const props = new Set<string>();
+  const edges = new Set<string>();
+  let fades: number[] | null = [];
   let rotateOnly = true;
 
   for (const frame of rule.cssRules) {
     if (frame instanceof CSSKeyframeRule) {
+      const opacity = frame.style.getPropertyValue("opacity");
+
+      if (frame.style.getPropertyValue("animation-timing-function") !== "") {
+        fades = null;
+      } else if (opacity !== "") {
+        const value = Number(opacity);
+
+        fades =
+          Number.isFinite(value) && fades !== null ? [...fades, value] : null;
+
+        for (const key of frame.keyText.split(",")) {
+          if (FRAME_EDGES.test(key.trim())) {
+            edges.add(key.trim());
+          }
+        }
+      }
+
       for (let index = 0; index < frame.style.length; index += 1) {
         const name = frame.style.item(index);
 
@@ -860,8 +888,25 @@ const keyframesOf = (rule: CSSKeyframesRule): Keyframes => {
     }
   }
 
-  return { props, rotateOnly: rotateOnly && props.size > 0 };
+  return {
+    before: null,
+    conditions: rule.parentRule
+      ? conditionsOf(rule.parentRule)
+      : sheetConditions(rule.parentStyleSheet),
+    ends: edges.size === 2,
+    fades,
+    props,
+    rotateOnly: rotateOnly && props.size > 0,
+  };
 };
+
+const stacked = (frames: Keyframes, below: Keyframes | undefined): Keyframes =>
+  below === undefined
+    ? frames
+    : {
+        ...frames,
+        before: frames.before === null ? below : stacked(frames.before, below),
+      };
 
 const sheetSteps = function* sheetSteps(
   flat: FlatSheet
@@ -877,7 +922,10 @@ const sheetSteps = function* sheetSteps(
   let seen = 0;
 
   for (const rule of flat.keyframes) {
-    keyframes.set(rule.name, keyframesOf(rule));
+    keyframes.set(
+      rule.name,
+      stacked(keyframesOf(rule), keyframes.get(rule.name))
+    );
 
     yield;
   }
@@ -968,11 +1016,18 @@ const sheetSafeArea = (sheet: CSSStyleSheet): boolean => {
   );
 };
 
+const shadowSheets = (root: ShadowRoot): StyleSheet[] => {
+  try {
+    return [...root.styleSheets, ...root.adoptedStyleSheets];
+  } catch {
+    return [];
+  }
+};
+
 const sheetsOf = (root: StyleRoot): CSSStyleSheet[] => {
-  const listed =
-    root instanceof Document
-      ? [...DOC.styleSheets(root), ...DOC.adoptedStyleSheets(root)]
-      : [...root.styleSheets, ...root.adoptedStyleSheets];
+  const listed = isDocumentNode(root)
+    ? [...DOC.styleSheets(root), ...DOC.adoptedStyleSheets(root)]
+    : shadowSheets(root);
 
   return listed.filter(
     (sheet): sheet is CSSStyleSheet =>
@@ -983,10 +1038,9 @@ const sheetsOf = (root: StyleRoot): CSSStyleSheet[] => {
 const LINK_SELECTOR = 'link[rel~="stylesheet" i]:not([rel~="alternate" i])';
 
 const linksPending = (root: StyleRoot): boolean => {
-  const links =
-    root instanceof Document
-      ? DOC.querySelectorAll<HTMLLinkElement>(root, LINK_SELECTOR)
-      : root.querySelectorAll<HTMLLinkElement>(LINK_SELECTOR);
+  const links = isDocumentNode(root)
+    ? DOC.querySelectorAll<HTMLLinkElement>(root, LINK_SELECTOR)
+    : root.querySelectorAll<HTMLLinkElement>(LINK_SELECTOR);
 
   for (const link of links) {
     if (link.sheet === null && !link.disabled) {
@@ -1027,7 +1081,7 @@ const buildIndex = (root: StyleRoot): CssIndex => {
     return previous;
   }
 
-  const doc = root instanceof Document ? root : root.ownerDocument;
+  const doc = isDocumentNode(root) ? root : root.ownerDocument;
 
   if (previous) {
     VERSIONS.set(doc, (VERSIONS.get(doc) ?? 0) + 1);
@@ -1037,7 +1091,7 @@ const buildIndex = (root: StyleRoot): CssIndex => {
 
   for (const part of parts) {
     for (const [name, frames] of part.keyframes) {
-      keyframes.set(name, frames);
+      keyframes.set(name, stacked(frames, keyframes.get(name)));
     }
   }
 
@@ -1071,7 +1125,7 @@ const styleRootOf = (el: Element): StyleRoot => {
     return el.ownerDocument;
   }
 
-  return root instanceof ShadowRoot || root instanceof Document
+  return root instanceof ShadowRoot || isDocumentNode(root)
     ? root
     : el.ownerDocument;
 };
@@ -1104,7 +1158,7 @@ const cssIndexOf = (el: Element, ctx: RuleContext): CssIndex => {
 };
 
 const documentIndexOf = (el: Element, ctx: RuleContext): CssIndex =>
-  cssIndexOf(el.ownerDocument.documentElement, ctx);
+  cssIndexOf(DOC.documentElement(el.ownerDocument), ctx);
 
 const prepareCss = function* prepareCss(
   ctx: RuleContext
@@ -1321,6 +1375,24 @@ const holds = (condition: Condition, ctx: RuleContext): boolean => {
 const conditionsHold = (entry: CssEntry, ctx: RuleContext): boolean =>
   entry.conditions.every((condition) => holds(condition, ctx));
 
+const keyframesIn = (
+  index: CssIndex,
+  name: string,
+  ctx: RuleContext
+): Keyframes | undefined => {
+  for (
+    let frames = index.keyframes.get(name) ?? null;
+    frames !== null;
+    frames = frames.before
+  ) {
+    if (frames.conditions.every((condition) => holds(condition, ctx))) {
+      return frames;
+    }
+  }
+
+  return undefined;
+};
+
 const sizesOf = (sheets: readonly StyleSheet[]): number[] =>
   sheets.map((sheet) =>
     sheet instanceof CSSStyleSheet ? (sheetRules(sheet)?.length ?? -1) : -1
@@ -1350,7 +1422,6 @@ const cssVersion = (doc: Document): number => VERSIONS.get(doc) ?? 0;
 
 export type { CssEntry, CssIndex, CssView, Keyframes, State };
 export {
-  ROTATE_ONLY,
   conditionsHold,
   cssIndexOf,
   cssVersion,
@@ -1358,6 +1429,7 @@ export {
   declaredValue,
   declaresMatching,
   documentIndexOf,
+  keyframesIn,
   matchingIn,
   prepareCss,
   safeMatches,

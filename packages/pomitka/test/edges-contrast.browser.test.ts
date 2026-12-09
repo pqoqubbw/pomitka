@@ -28,10 +28,10 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "4.54:1 >= 4.5:1",
   },
   {
-    expect: { "#t": "safe" },
+    expect: { "#t": "certain" },
     html: p("color:#777;background:#fff"),
-    name: "#777 within rounding of 4.5",
-    why: "4.48:1 sits within rounding of the threshold; review at most",
+    name: "#777 on white is an exact 4.48",
+    why: "opaque 8-bit colors give an exact ratio, and 4.48:1 < 4.5:1",
   },
   {
     expect: { "#t": "none" },
@@ -126,7 +126,7 @@ const CONTRAST: readonly EdgeCase[] = [
   {
     expect: { "#t": "safe" },
     html: p(
-      "color:#fff;background:#3b82f6 url(data:image/gif;base64,R0lGODlhAQABAAAAACw=) repeat"
+      "color:#fff;background:#3b82f6 url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7) repeat"
     ),
     name: "text over a background image",
     why: "the real background is unknown without pixels; review",
@@ -153,7 +153,7 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "certain" },
-    html: `<div style="background:#fff;opacity:0.4"><p id="t" style="${BASE}color:#000">faded by opacity</p></div>`,
+    html: `<style>.faded{opacity:0.4}</style><div class="faded" style="background:#fff"><p id="t" style="${BASE}color:#000">faded by opacity</p></div>`,
     name: "dark text faded by ancestor opacity",
     why: "rendered text is #999-ish on white, below 4.5:1",
   },
@@ -200,10 +200,10 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "#334155 on #1e293b is about 1.4:1",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: `<div style="position:relative;background:#fff"><div style="position:absolute;inset:0;background:#e5e7eb"></div><p id="t" style="${BASE}position:relative;color:#9ca3af">over a sibling layer</p></div>`,
     name: "background from a positioned sibling",
-    why: "#9ca3af on #e5e7eb is about 2.1:1",
+    why: "#9ca3af fails on #e5e7eb (about 2.1:1) and on #fff, so the sibling cannot raise it",
   },
   {
     expect: { "#t": "certain" },
@@ -435,10 +435,10 @@ const MEDIA: readonly EdgeCase[] = [
     why: "image backdrop is unknown",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: '<div style="position:relative;width:400px;height:120px"><div style="position:absolute;inset:0;background:#fff"></div><p id="t" style="position:relative;color:#eee;margin:0;padding:40px;font:16px sans-serif">Over a plain white sibling</p></div>',
     name: "text over a plain opaque sibling",
-    why: "the sibling is a solid colour, 1.16:1; review until the scene reads sibling backgrounds",
+    why: "the sibling is a solid colour, 1.16:1, and the text fails on it and on the page",
   },
   {
     expect: { "#t": "certain" },

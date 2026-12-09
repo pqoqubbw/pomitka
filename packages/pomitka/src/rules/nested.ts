@@ -96,7 +96,11 @@ const shadowRootsIn = (root: ParentNode): ShadowRoot[] => {
 
   for (const node of root.querySelectorAll("*")) {
     if (node.shadowRoot !== null) {
-      roots.push(node.shadowRoot, ...shadowRootsIn(node.shadowRoot));
+      roots.push(node.shadowRoot);
+
+      for (const inner of shadowRootsIn(node.shadowRoot)) {
+        roots.push(inner);
+      }
     }
   }
 

@@ -1,3 +1,5 @@
+import { leadingNumber } from "./number";
+
 type Region = { x: number; y: number; w: number; h: number };
 
 const splitTop = (value: string, comma: boolean): string[] => {
@@ -47,12 +49,12 @@ const take = (cursor: Cursor): string => {
   return token;
 };
 
-const argsOf = (cursor: Cursor, read: (c: Cursor) => number): number[] => {
-  const values = [read(cursor)];
+const argsOf = (cursor: Cursor): number[] => {
+  const values = [cursor.read(cursor)];
 
   while (peek(cursor) === ",") {
     take(cursor);
-    values.push(read(cursor));
+    values.push(cursor.read(cursor));
   }
 
   if (take(cursor) !== ")") {
@@ -83,11 +85,11 @@ const factor = (cursor: Cursor): number => {
   const fn = FUNCTIONS[token.toLowerCase()];
 
   if (fn) {
-    return fn(argsOf(cursor, cursor.read));
+    return fn(argsOf(cursor));
   }
 
   if (token === "(") {
-    return argsOf(cursor, cursor.read)[0] ?? Number.NaN;
+    return argsOf(cursor)[0] ?? Number.NaN;
   }
 
   if (token === "-") {
@@ -142,7 +144,33 @@ const positionOf = (raw: string, length: number): number | null => {
   return cursor.at === tokens.length ? result : Number.NaN;
 };
 
-const listOf = (value: string): string[] => argsOfList(value);
+const stopsAt = (
+  stops: readonly { at: number | null }[],
+  length: number
+): number[] => {
+  const at = stops.map((stop) => stop.at);
+
+  at[0] ??= 0;
+  at[at.length - 1] ??= length;
+
+  let last = 0;
+
+  for (let index = 0; index < at.length; index += 1) {
+    let value = at[index];
+
+    if (value === null || value === undefined) {
+      const next = at.findIndex((item, j) => j > index && item !== null);
+      const end = at[next] ?? length;
+
+      value = last + (end - last) / (next - index + 1);
+    }
+
+    last = Math.max(last, value);
+    at[index] = last;
+  }
+
+  return at.map((value) => value ?? 0);
+};
 
 const cycled = (
   list: readonly string[],
@@ -191,11 +219,62 @@ const regionOf = (
     : null;
 };
 
-const LINEAR_CALL = /^linear-gradient\((?<inner>.*)\)$/su;
+const shrink = (rect: DOMRect, by: readonly number[]): DOMRect => {
+  const [top = 0, right = 0, bottom = 0, left = 0] = by;
+
+  return new DOMRect(
+    rect.left + left,
+    rect.top + top,
+    Math.max(rect.width - left - right, 0),
+    Math.max(rect.height - top - bottom, 0)
+  );
+};
+
+const boxIn = (
+  rect: DOMRect,
+  style: CSSStyleDeclaration,
+  box: string
+): DOMRect => {
+  const borders = [
+    style.borderTopWidth,
+    style.borderRightWidth,
+    style.borderBottomWidth,
+    style.borderLeftWidth,
+  ].map((value) => leadingNumber(value));
+  const paddings = [
+    style.paddingTop,
+    style.paddingRight,
+    style.paddingBottom,
+    style.paddingLeft,
+  ].map((value) => leadingNumber(value));
+
+  if (box === "content-box") {
+    return shrink(
+      rect,
+      borders.map((value, index) => value + (paddings[index] ?? 0))
+    );
+  }
+
+  return box === "padding-box" ? shrink(rect, borders) : rect;
+};
+
+const LINEAR_CALL: Readonly<RegExp> = /^linear-gradient\((?<inner>.*)\)$/su;
+
+const GRADIENT_CALL: Readonly<RegExp> =
+  /^(?:repeating-)?(?:linear|radial|conic)-gradient\((?<inner>.*)\)$/su;
+
+const NO_URL = 'url("")';
+
+const CLEAR_STOPS = "transparent, transparent";
+
+const noImage = (image: string): boolean =>
+  image === "none" || argsOfList(image).every((layer) => layer === NO_URL);
 
 const linearLayers = (image: string): string[] | null => {
-  const inners = argsOfList(image).map(
-    (layer) => LINEAR_CALL.exec(layer)?.groups?.inner ?? null
+  const inners = argsOfList(image).map((layer) =>
+    layer === NO_URL
+      ? CLEAR_STOPS
+      : (LINEAR_CALL.exec(layer)?.groups?.inner ?? null)
   );
 
   return inners.length > 0 && inners.every((inner) => inner !== null)
@@ -205,10 +284,15 @@ const linearLayers = (image: string): string[] | null => {
 
 export type { Region };
 export {
+  GRADIENT_CALL,
+  LINEAR_CALL,
   argsOfList,
+  boxIn,
+  shrink,
+  stopsAt,
   cycled,
   linearLayers,
-  listOf,
+  noImage,
   positionOf,
   regionOf,
   wordsOf,

@@ -62,7 +62,7 @@ describe("contrast overlaps", () => {
       closed: overlap,
       "covered-text": overlap,
       declared: overlap,
-      pulled: overlap,
+      pulled: "certain",
       underlay: overlap,
     });
 

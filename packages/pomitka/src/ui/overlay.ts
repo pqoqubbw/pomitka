@@ -1,6 +1,8 @@
 import { rgbaOf } from "../core/color";
 import { DOC } from "../core/doc";
-import { tagOf } from "../core/dom";
+import { tagOf, removeNode } from "../core/dom";
+import { parentOf, upOf } from "../core/el";
+import { indexed } from "../core/native";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
 import { TIER_RANK } from "./category";
@@ -725,7 +727,7 @@ const visitFixed = (
     walk.spun = true;
   }
 
-  let up = node.parentElement;
+  let up = parentOf(node);
 
   while (up && up !== DOC.documentElement(document)) {
     const upStyle = getComputedStyle(up);
@@ -736,7 +738,7 @@ const visitFixed = (
       walk.loose = true;
     }
 
-    up = up === stop ? null : up.parentElement;
+    up = up === stop ? null : parentOf(up);
   }
 };
 
@@ -747,7 +749,7 @@ const visitSticky = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
 
   walk.sticky ??= node;
 
-  const parent = node.parentElement;
+  const parent = parentOf(node);
   const parentDisplay = parent ? getComputedStyle(parent).display : "block";
 
   if (parentDisplay.includes("grid") || parentDisplay === "contents") {
@@ -780,7 +782,7 @@ const walkChain = (el: Element, stop: Element | null = null) => {
   for (
     let node: Element | null = el;
     node && node !== DOC.documentElement(document);
-    node = node.parentElement
+    node = parentOf(node)
   ) {
     const style = getComputedStyle(node);
 
@@ -948,18 +950,8 @@ const documentHeight = () => {
   );
 };
 
-const composedParent = (node: Element): Element | null => {
-  if (node.parentElement) {
-    return node.parentElement;
-  }
-
-  const root = node.getRootNode();
-
-  return root instanceof ShadowRoot ? root.host : null;
-};
-
 const topOf = (el: Element): Element | null => {
-  for (let node: Element | null = el; node; node = composedParent(node)) {
+  for (let node: Element | null = el; node; node = upOf(node)) {
     if (
       (node.localName === "dialog" && node.matches(":modal")) ||
       (node.hasAttribute("popover") && node.matches(":popover-open"))
@@ -1334,7 +1326,7 @@ const crossingOf = (s: Surface, rings: readonly Ring[]): Crossing => {
   const cells = new Map<number, number[]>();
   const wide: number[] = [];
 
-  for (const [i, o] of outers.entries()) {
+  for (const [i, o] of indexed(outers)) {
     const [x0, x1] = spanOf(o.x, o.x + o.w);
     const [y0, y1] = spanOf(o.y, o.y + o.h);
 
@@ -1785,7 +1777,7 @@ const createOverlay = (
 
     if (host.users <= 0) {
       host.untrack();
-      host.el.remove();
+      removeNode(host.el);
       hosts.delete(host.key);
     }
   };
@@ -2316,7 +2308,7 @@ const createOverlay = (
       ahead
     );
 
-    for (const [i, e] of ahead.entries()) {
+    for (const [i, e] of indexed(ahead)) {
       if (i % CLOCK_EVERY === 0 && performance.now() > deadline) {
         reaching = true;
 
@@ -2648,7 +2640,7 @@ const createOverlay = (
       return known;
     }
 
-    const parent = required(el.parentElement);
+    const parent = required(parentOf(el));
     const p = getComputedStyle(parent);
     const margin = leadingNumber(getComputedStyle(el).marginTop) || 0;
     const contentTop =
@@ -2678,12 +2670,12 @@ const createOverlay = (
 
   const readSticky = (layer: Layer, list: Entry[]): StickyPlan | null => {
     const el = layer.sticky;
+    const parent = el?.isConnected === true ? parentOf(el) : null;
 
-    if (el?.isConnected !== true || !el.parentElement) {
+    if (!el || !parent) {
       return null;
     }
 
-    const parent = el.parentElement;
     const r = el.getBoundingClientRect();
     const o = originOf(layer);
     let extent: Region | null = null;
@@ -3064,7 +3056,7 @@ const createOverlay = (
       (items.length * innerHeight) / Math.max(innerHeight, layer.bandHeight) >
       DENSE_AT;
 
-    for (const [i, e] of items.entries()) {
+    for (const [i, e] of indexed(items)) {
       const box = required(boxes[i]);
       const hover = hovered.has(e.el) || e.el === pointed;
 
@@ -3095,7 +3087,7 @@ const createOverlay = (
 
     for (const cell of cells.values()) {
       if (cell.entries.length < MERGE_AT) {
-        for (const [i, e] of cell.entries.entries()) {
+        for (const [i, e] of indexed(cell.entries)) {
           rings.push(single(e, required(cell.boxes[i]), false));
         }
 
@@ -3228,11 +3220,11 @@ const createOverlay = (
       animation.cancel();
     }
 
-    layer.freeRoot?.remove();
+    removeNode(layer.freeRoot);
     layer.free = null;
     layer.freeRoot = null;
     releaseSurface(layer.surface);
-    layer.clip.remove();
+    removeNode(layer.clip);
     layer.dropped = true;
     layer.mounted = false;
     layers.delete(layer.key);
@@ -3444,7 +3436,7 @@ const createOverlay = (
 
   const dock = (el: Element | null, node: HTMLElement | null) => {
     if (docked && (docked.node !== node || docked.el !== el)) {
-      docked.node.remove();
+      removeNode(docked.node);
     }
 
     if (!el || !node || !entries.has(el)) {
@@ -3578,7 +3570,7 @@ const createOverlay = (
 
         const step = Math.max(1, Math.floor(list.length / PROBE_SAMPLES));
 
-        for (const [index, e] of list.entries()) {
+        for (const [index, e] of indexed(list)) {
           if (!layerValid(e)) {
             resolve(e);
           } else if (index % step === 0 || nearScope(e.el)) {
@@ -4312,7 +4304,7 @@ const createOverlay = (
   const unwatchGamut = watchGamut(onGamut);
 
   const destroy = () => {
-    docked?.node.remove();
+    removeNode(docked?.node);
     docked = null;
     sources.disconnect();
     mutation.disconnect();
@@ -4360,7 +4352,7 @@ const createOverlay = (
     follows.clear();
     all.length = 0;
     unplaced.clear();
-    topRoot.remove();
+    removeNode(topRoot);
   };
 
   const pick = (x: number, y: number): Element | null => {

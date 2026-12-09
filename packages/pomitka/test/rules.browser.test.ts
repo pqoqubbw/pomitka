@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { start } from "../src";
+import { suggestColor } from "../src/core/suggest";
 import { ariaAllowed } from "../src/rules/aria-allowed";
 import { ariaAttr } from "../src/rules/aria-attr";
 import { ariaProhibited } from "../src/rules/aria-prohibited";
@@ -28,9 +29,9 @@ const FIXTURE = `
     <p aria-hidden="true" style="color: rgb(221 221 221)">decoration</p>
     <p aria-hidden="true" style="color: rgb(255 255 255)">invisible</p>
     <div style="background: rgb(115 115 115)">
-      <p style="color: rgb(0 0 0); text-shadow: white 0 0 3px">haloed</p>
+      <p data-expect-aaa="contrast:review" style="color: rgb(0 0 0); text-shadow: white 0 0 3px">haloed</p>
     </div>
-    <p data-expect="contrast:review" style="color: rgb(102 102 102); text-shadow: rgb(170 170 170) 2px 2px 4px">offset shadow</p>
+    <p data-expect="contrast:review" style="color: rgb(68 68 68); text-shadow: rgb(170 170 170) 2px 2px 4px">offset shadow</p>
     <p style="color: rgb(51 51 51); background: linear-gradient(to right, #fff, #00f); width: 500px">short</p>
     <p data-expect="contrast:certain" style="color: rgb(51 51 51); background: linear-gradient(to left, #fff, #00f); width: 500px">short</p>
     <button disabled style="color: rgb(204 204 204)">disabled</button>
@@ -263,6 +264,32 @@ describe("pomitka", () => {
         ok: (codes.ok ?? "").startsWith("color: oklch("),
         p3: (codes.p3 ?? "").startsWith("color: color(display-p3 "),
       }).toStrictEqual({ hex: true, ok: true, p3: true });
+    });
+  });
+
+  describe("contrast fix components", () => {
+    it("keeps the authored a, b, chroma and hue in their real units", () => {
+      const cases = [
+        ["lch(60 20 0.5turn)", "lch", 20, 180],
+        ["lch(60 20 3rad)", "lch", 20, 171.8873],
+        ["lch(60 20 200grad)", "lch", 20, 180],
+        ["lab(60% 40% -20%)", "lab", 50, -25],
+        ["oklab(0.6 10% -10%)", "oklab", 0.04, -0.04],
+      ] as const;
+
+      expect(
+        cases.map(([authored, space]) => {
+          const css =
+            suggestColor(authored, "rgb(255 255 255)", 4.5, space, authored)
+              ?.css ?? "";
+
+          return css
+            .slice(space.length + 1, -1)
+            .split(" ")
+            .slice(1)
+            .map(Number);
+        })
+      ).toStrictEqual(cases.map((item) => item.slice(2)));
     });
   });
 

@@ -1,16 +1,48 @@
-import { parseColor } from "./color";
+import { mixOklab, parseColor } from "./color";
 import type { Rgba } from "./color";
-import { argsOfList, positionOf, wordsOf } from "./layers";
-
-const GRADIENT_CALL =
-  /^(?:repeating-)?(?:linear|radial|conic)-gradient\((?<inner>.*)\)$/su;
+import {
+  GRADIENT_CALL,
+  LINEAR_CALL,
+  argsOfList,
+  boxIn,
+  cycled,
+  positionOf,
+  stopsAt,
+  wordsOf,
+} from "./layers";
+import { indexed } from "./native";
+import { leadingNumber } from "./number";
+import { gridOf, toneSamples, windowTone } from "./pixels";
+import type { Grid } from "./pixels";
 
 const COLOR_HEAD =
   /^(?<color>(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\((?:[^()]|\([^()]*\))*\)|transparent)/iu;
 
 const STEPS = 8;
 
-const MAX_LAYERS = 2;
+const MAX_COLORS = 1200;
+
+const KEY_SCALE = 10_000;
+
+const LEGACY = /^(?:rgba?\(|transparent)/u;
+
+const ANGLE = /^(?<value>-?[\d.]+)(?<unit>deg|grad|rad|turn)$/u;
+
+const TURNS: Readonly<Record<string, number>> = {
+  deg: 1 / 360,
+  grad: 1 / 400,
+  rad: 1 / (2 * Math.PI),
+  turn: 1,
+};
+
+const SIDES: Readonly<Record<string, readonly [number, number]>> = {
+  bottom: [0, 1],
+  left: [-1, 0],
+  right: [1, 0],
+  top: [0, -1],
+};
+
+type Mixer = (from: Rgba, to: Rgba, t: number) => Rgba;
 
 const CLEAR: Rgba = { a: 0, b: 0, g: 0, r: 0 };
 
@@ -52,7 +84,11 @@ const stopsOf = (inner: string): Rgba[] | null => {
   return colors.length >= 2 ? colors : null;
 };
 
-const samplesOf = (stops: readonly Rgba[], gaps: boolean): Rgba[] => {
+const samplesOf = (
+  stops: readonly Rgba[],
+  gaps: boolean,
+  blend: Mixer
+): Rgba[] => {
   const out: Rgba[] = gaps ? [CLEAR] : [];
 
   for (let index = 0; index + 1 < stops.length; index += 1) {
@@ -61,7 +97,7 @@ const samplesOf = (stops: readonly Rgba[], gaps: boolean): Rgba[] => {
 
     if (from && to) {
       for (let step = 0; step <= STEPS; step += 1) {
-        out.push(mix(from, to, step / STEPS));
+        out.push(blend(from, to, step / STEPS));
       }
     }
   }
@@ -90,17 +126,6 @@ const over = (top: Rgba, bottom: Rgba): Rgba => {
 type Span = { start: number; end: number; length: number };
 
 type Stop = { color: Rgba; at: number | null };
-
-const AXES: Readonly<Record<string, { x: boolean; flip: boolean }>> = {
-  "0deg": { flip: true, x: false },
-  "180deg": { flip: false, x: false },
-  "270deg": { flip: true, x: true },
-  "90deg": { flip: false, x: true },
-  "to bottom": { flip: false, x: false },
-  "to left": { flip: true, x: true },
-  "to right": { flip: false, x: true },
-  "to top": { flip: true, x: false },
-};
 
 const placedStops = (
   args: readonly string[],
@@ -136,42 +161,82 @@ const placedStops = (
   return stops.length >= 2 ? stops : null;
 };
 
-const resolved = (stops: Stop[], length: number): number[] => {
-  const at = stops.map((stop) => stop.at);
+type Head = { stops: string[]; words: string[]; blend: Mixer };
 
-  at[0] ??= 0;
-  at[at.length - 1] ??= length;
+type Direction = readonly [number, number];
 
-  let last = 0;
+const directionOf = (
+  words: readonly string[],
+  box: DOMRect
+): Direction | null => {
+  const [first, ...sides] = words;
 
-  for (let index = 0; index < at.length; index += 1) {
-    let value = at[index];
-
-    if (value === null || value === undefined) {
-      const next = at.findIndex((item, j) => j > index && item !== null);
-      const end = at[next] ?? length;
-
-      value = last + (end - last) / (next - index + 1);
-    }
-
-    last = Math.max(last, value);
-    at[index] = last;
+  if (first === undefined) {
+    return SIDES.bottom ?? null;
   }
 
-  return at.map((value) => value ?? 0);
+  if (first !== "to") {
+    const groups = ANGLE.exec(first)?.groups;
+    const turn =
+      2 * Math.PI * Number(groups?.value) * (TURNS[groups?.unit ?? ""] ?? 0);
+
+    return words.length === 1 && groups
+      ? [Math.sin(turn), -Math.cos(turn)]
+      : null;
+  }
+
+  let x = 0;
+  let y = 0;
+
+  for (const side of sides) {
+    const step = SIDES[side];
+
+    if (step === undefined) {
+      return null;
+    }
+
+    x += step[0];
+    y += step[1];
+  }
+
+  const length = Math.hypot(x * box.height, y * box.width);
+
+  return sides.length > 2 || !(length > 0)
+    ? null
+    : [(x * box.height) / length, (y * box.width) / length];
 };
 
-const alongSpan = (inner: string, span: Span): Rgba[] | null => {
+const headOf = (inner: string): Head | null => {
   const args = argsOfList(inner);
-  const head = (args[0] ?? "").trim();
-  const axis = AXES[head];
-  const stops = placedStops(axis ? args.slice(1) : args, span.length);
+  const first = (args[0] ?? "").trim();
+  const named = !COLOR_HEAD.test(first);
+  const stops = named ? args.slice(1) : args;
+  const words = named ? wordsOf(first) : [];
+  const at = words.indexOf("in");
+  const fallback = stops.every((stop) => LEGACY.test(stop.trim()))
+    ? "srgb"
+    : "oklab";
+  const space = at === -1 ? fallback : words[at + 1];
+
+  if (space !== "srgb" && space !== "oklab") {
+    return null;
+  }
+
+  return {
+    blend: space === "srgb" ? mix : mixOklab,
+    stops,
+    words: at === -1 ? words : [...words.slice(0, at), ...words.slice(at + 2)],
+  };
+};
+
+const alongSpan = (head: Head, span: Span): Rgba[] | null => {
+  const stops = placedStops(head.stops, span.length);
 
   if (stops === null) {
     return null;
   }
 
-  const at = resolved(stops, span.length);
+  const at = stopsAt(stops, span.length);
   const colors = stops.map((stop) => stop.color);
   const out: Rgba[] = [];
 
@@ -186,11 +251,11 @@ const alongSpan = (inner: string, span: Span): Rgba[] | null => {
       const to = at[i] ?? 0;
       const share = to > from ? (t - from) / (to - from) : 1;
 
-      out.push(mix(colors[i - 1] ?? CLEAR, colors[i] ?? CLEAR, share));
+      out.push(head.blend(colors[i - 1] ?? CLEAR, colors[i] ?? CLEAR, share));
     }
   }
 
-  for (const [index, value] of at.entries()) {
+  for (const [index, value] of indexed(at)) {
     const color = colors[index];
 
     if (color && value >= span.start && value <= span.end) {
@@ -201,38 +266,236 @@ const alongSpan = (inner: string, span: Span): Rgba[] | null => {
   return out;
 };
 
-const spanOf = (inner: string, box: DOMRect, text: DOMRect): Span | null => {
-  const head = (argsOfList(inner)[0] ?? "").trim();
-  const axis =
-    AXES[head] ?? (COLOR_HEAD.test(head) ? AXES["to bottom"] : undefined);
+const spanOf = ([dx, dy]: Direction, box: DOMRect, text: DOMRect): Span => {
+  const length = Math.abs(box.width * dx) + Math.abs(box.height * dy);
+  const cx = box.left + box.width / 2;
+  const cy = box.top + box.height / 2;
+  const ts = [
+    [text.left, text.top],
+    [text.right, text.top],
+    [text.left, text.bottom],
+    [text.right, text.bottom],
+  ].map(([x = 0, y = 0]) => (x - cx) * dx + (y - cy) * dy + length / 2);
 
-  if (!axis) {
+  return { end: Math.max(...ts), length, start: Math.min(...ts) };
+};
+
+const FULL: ReadonlySet<string> = new Set(["auto", "auto auto", "cover"]);
+
+const REPEATS: Readonly<Record<string, readonly [string, string]>> = {
+  "no-repeat": ["no-repeat", "no-repeat"],
+  repeat: ["repeat", "repeat"],
+  "repeat-x": ["repeat", "no-repeat"],
+  "repeat-y": ["no-repeat", "repeat"],
+};
+
+type Reach = { low: number; high: number; clear: boolean };
+
+const axisWindow = (
+  [from, to]: readonly [number, number],
+  start: number,
+  size: number,
+  natural: number,
+  repeat: string | undefined
+): Reach | null => {
+  if (!(size > 0) || (repeat !== "repeat" && repeat !== "no-repeat")) {
     return null;
   }
 
-  const length = axis.x ? box.width : box.height;
-  const start = axis.x ? text.left - box.left : text.top - box.top;
-  const end = axis.x ? text.right - box.left : text.bottom - box.top;
+  let low = from - start;
+  let high = to - start;
+  let clear = false;
 
-  return axis.flip
-    ? { end: length - start, length, start: length - end }
-    : { end, length, start };
+  if (repeat === "repeat") {
+    const shift = Math.floor(low / size) * size;
+
+    low -= shift;
+    high -= shift;
+
+    if (high > size) {
+      return { clear: false, high: natural, low: 0 };
+    }
+  } else {
+    clear = low < 0 || high > size;
+    low = Math.max(low, 0);
+    high = Math.min(high, size);
+
+    if (high <= low) {
+      return { clear: true, high: -1, low: 0 };
+    }
+  }
+
+  const scale = natural / size;
+  const pad = Math.max(1, scale) + 1;
+
+  return { clear, high: high * scale + pad, low: low * scale - pad };
 };
 
-const LINEAR_CALL = /^linear-gradient\((?<inner>.*)\)$/su;
+const unscaled = (style: CSSStyleDeclaration, box: DOMRect): boolean => {
+  const border = style.boxSizing === "border-box";
+  const extra = (sides: readonly string[]): number =>
+    border ? 0 : sides.reduce((sum, side) => sum + leadingNumber(side), 0);
+  const width =
+    leadingNumber(style.width) +
+    extra([
+      style.paddingLeft,
+      style.paddingRight,
+      style.borderLeftWidth,
+      style.borderRightWidth,
+    ]);
+  const height =
+    leadingNumber(style.height) +
+    extra([
+      style.paddingTop,
+      style.paddingBottom,
+      style.borderTopWidth,
+      style.borderBottomWidth,
+    ]);
 
-const FULL: ReadonlySet<string> = new Set(["auto", "auto auto", "cover"]);
+  return (
+    Math.abs(width - box.width) <= 0.5 && Math.abs(height - box.height) <= 0.5
+  );
+};
+
+const tileOf = (
+  words: readonly string[],
+  grid: Grid,
+  origin: DOMRect
+): readonly [number, number] | null => {
+  const [first = "auto", second = "auto"] = words;
+
+  if (first === "cover" || first === "contain") {
+    const fit = (first === "cover" ? Math.max : Math.min)(
+      origin.width / grid.width,
+      origin.height / grid.height
+    );
+
+    return [grid.width * fit, grid.height * fit];
+  }
+
+  const w = first === "auto" ? null : positionOf(first, origin.width);
+  const h = second === "auto" ? null : positionOf(second, origin.height);
+
+  if (Number.isNaN(w) || Number.isNaN(h)) {
+    return null;
+  }
+
+  if (w === null && h === null) {
+    return [grid.width, grid.height];
+  }
+
+  return [
+    w ?? ((h ?? 0) * grid.width) / grid.height,
+    h ?? ((w ?? 0) * grid.height) / grid.width,
+  ];
+};
+
+const imageWindow = (
+  grid: Grid,
+  place: Place,
+  text: DOMRect
+): Rgba[] | null => {
+  const { box, index, style } = place;
+
+  if (!unscaled(style, box)) {
+    return null;
+  }
+
+  const origin = boxIn(
+    box,
+    style,
+    cycled(argsOfList(style.backgroundOrigin), index, "padding-box")
+  );
+  const tile = tileOf(
+    wordsOf(cycled(argsOfList(style.backgroundSize), index, "auto")),
+    grid,
+    origin
+  );
+  const [px = "0%", py = "0%"] = wordsOf(
+    cycled(argsOfList(style.backgroundPosition), index, "0% 0%")
+  );
+  const repeat = wordsOf(
+    cycled(argsOfList(style.backgroundRepeat), index, "repeat")
+  );
+  const [rx, ry] =
+    repeat.length === 1 ? (REPEATS[repeat[0] ?? ""] ?? []) : repeat;
+
+  if (tile === null) {
+    return null;
+  }
+
+  const x = positionOf(px, origin.width - tile[0]);
+  const y = positionOf(py, origin.height - tile[1]);
+
+  if (x === null || y === null || Number.isNaN(x) || Number.isNaN(y)) {
+    return null;
+  }
+
+  const across = axisWindow(
+    [text.left, text.right],
+    origin.left + x,
+    tile[0],
+    grid.width,
+    rx
+  );
+  const down = axisWindow(
+    [text.top, text.bottom],
+    origin.top + y,
+    tile[1],
+    grid.height,
+    ry
+  );
+
+  if (across === null || down === null) {
+    return null;
+  }
+
+  const clear = across.clear || down.clear;
+
+  if (across.high < across.low || down.high < down.low) {
+    return [CLEAR];
+  }
+
+  const tone = windowTone(grid, {
+    x0: across.low,
+    x1: across.high,
+    y0: down.low,
+    y1: down.high,
+  });
+
+  return clear ? [CLEAR, ...tone] : tone;
+};
+
+type Place = { box: DOMRect; index: number; style: CSSStyleDeclaration };
+
+const urlSamples = (
+  layer: string,
+  place: Place | null,
+  text: DOMRect
+): Rgba[] | null => {
+  const whole = toneSamples(layer);
+  const grid = whole === null ? null : gridOf(layer);
+
+  return (
+    (grid === null || place === null ? null : imageWindow(grid, place, text)) ??
+    whole
+  );
+};
 
 const layerSamples = (
   layer: string,
   gaps: boolean,
-  box: DOMRect,
+  box: DOMRect | null,
   text: DOMRect
 ): Rgba[] | null => {
   const linear = gaps ? undefined : LINEAR_CALL.exec(layer)?.groups?.inner;
-  const span = linear === undefined ? null : spanOf(linear, box, text);
+  const head = linear === undefined ? null : headOf(linear);
+  const direction =
+    head === null || box === null ? null : directionOf(head.words, box);
   const along =
-    span === null || linear === undefined ? null : alongSpan(linear, span);
+    head === null || box === null || direction === null
+      ? null
+      : alongSpan(head, spanOf(direction, box, text));
 
   if (along !== null) {
     return along;
@@ -240,9 +503,25 @@ const layerSamples = (
 
   const inner = GRADIENT_CALL.exec(layer)?.groups?.inner;
   const stops = inner === undefined ? null : stopsOf(inner);
+  const blend = inner === undefined ? null : headOf(inner)?.blend;
 
-  return stops === null ? null : samplesOf(stops, gaps);
+  return stops === null || !blend ? null : samplesOf(stops, gaps, blend);
 };
+
+const keyOf = ({ a, b, g, r }: Rgba): string =>
+  `${Math.round(r * KEY_SCALE)},${Math.round(g * KEY_SCALE)},${Math.round(b * KEY_SCALE)},${Math.round(a * KEY_SCALE)}`;
+
+const stack = (top: readonly Rgba[], bottom: readonly Rgba[]): Rgba[] => [
+  ...new Map(
+    top.flatMap((upper) =>
+      bottom.map((lower) => {
+        const color = over(upper, lower);
+
+        return [keyOf(color), color] as const;
+      })
+    )
+  ).values(),
+];
 
 const opaqueGradient = (image: string, size: string): boolean =>
   argsOfList(size).every((value) => FULL.has(value)) &&
@@ -254,33 +533,46 @@ const opaqueGradient = (image: string, size: string): boolean =>
   });
 
 const gradientHull = (
-  image: string,
-  size: string,
-  box: DOMRect,
+  style: CSSStyleDeclaration,
+  box: DOMRect | null,
   text: DOMRect
 ): Rgba[] | null => {
-  const gaps = !argsOfList(size).every((value) => FULL.has(value));
-  const layers = argsOfList(image)
-    .filter((layer) => layer !== "none")
-    .map((layer) => layerSamples(layer, gaps, box, text));
-
   if (
-    layers.length === 0 ||
-    layers.length > MAX_LAYERS ||
-    layers.some((layer) => layer === null)
+    !argsOfList(style.backgroundBlendMode).every((mode) => mode === "normal")
   ) {
     return null;
   }
 
-  const [top, bottom] = layers;
+  const gaps = !argsOfList(style.backgroundSize).every((value) =>
+    FULL.has(value)
+  );
+  const placed = argsOfList(style.backgroundAttachment).every(
+    (value) => value === "scroll"
+  );
+  const layers = [...indexed(argsOfList(style.backgroundImage))]
+    .filter(([, layer]) => layer !== "none")
+    .map(([index, layer]) =>
+      layer.startsWith("url(")
+        ? urlSamples(
+            layer,
+            placed && box !== null ? { box, index, style } : null,
+            text
+          )
+        : layerSamples(layer, gaps, placed ? box : null, text)
+    );
 
-  if (!top) {
-    return null;
+  const [first = null, ...rest] = layers;
+  let hull = first;
+
+  for (const layer of rest) {
+    hull = hull === null || layer === null ? null : stack(hull, layer);
+
+    if (hull === null || hull.length > MAX_COLORS) {
+      return null;
+    }
   }
 
-  return bottom
-    ? top.flatMap((upper) => bottom.map((lower) => over(upper, lower)))
-    : top;
+  return hull;
 };
 
 export { gradientHull, opaqueGradient };

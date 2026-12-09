@@ -6,6 +6,7 @@ import {
   isRendered,
   textOf,
 } from "../core/dom";
+import { indexed } from "../core/native";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -19,6 +20,7 @@ import type {
 import {
   cachedGrid,
   growUntil,
+  highest,
   kindOf,
   positionOf,
   tableOf,
@@ -60,8 +62,8 @@ const firstData = (el: Element, ctx: RuleContext): Element | null => {
   }
 
   const { columns, rows } = positionOf(grid, el, start);
-  const last = Math.max(start, ...rows);
-  const right = Math.max(...columns);
+  const last = highest(rows, start);
+  const right = highest(columns, -Infinity);
 
   for (const column of columns) {
     for (let row = last + 1; row < grid.slots.length; row += 1) {
@@ -74,7 +76,7 @@ const firstData = (el: Element, ctx: RuleContext): Element | null => {
   }
 
   for (const row of rows) {
-    for (const [column, slot] of (grid.slots[row] ?? []).entries()) {
+    for (const [column, slot] of indexed(grid.slots[row] ?? [])) {
       if (column > right && hasData(slot, grid.kinds)) {
         return slot;
       }

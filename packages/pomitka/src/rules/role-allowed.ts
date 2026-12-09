@@ -14,6 +14,7 @@ import {
   tagOf,
 } from "../core/dom";
 import { attrOf, closestOf, closestUp, hasAttrOf, parentOf } from "../core/el";
+import { indexed } from "../core/native";
 import { FALLBACK_REASON } from "../core/reasons";
 import { code, note } from "../core/sheet";
 import { capitalize } from "../core/text";
@@ -472,7 +473,7 @@ const wrapNotes = (roles: readonly string[]): SheetRow[] => {
   const lines: string[] = [];
   let line = "or";
 
-  for (const [index, role] of roles.entries()) {
+  for (const [index, role] of indexed(roles)) {
     const word = `${role}${index < roles.length - 1 ? "," : ""}`;
 
     if (`${line} ${word}`.length > NOTE_WIDTH) {

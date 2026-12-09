@@ -355,7 +355,7 @@ console.log(pomitka.json());
 const detach = attachOverlay(pomitka);
 ```
 
-`settled(timeout?)` resolves to `true` once a check has finished and nothing is waiting to start, so it also resolves on pages that change every 100 ms. It resolves to `false` after the timeout, 10 s by default, or when the instance is destroyed. Several instances can run on one page, each with its own `root` and `id`.
+`settled(timeout?)` resolves to `true` once a check has finished and nothing is waiting to start, so it also resolves on pages that change every 100 ms. Before that it waits for images that are still loading and for finite animations that change how checked text looks: ones on the text, around it, or on a box big enough to cover it. Infinite animations and small decorative ones (an SVG sparkle with no text) don't hold it, and the wait for animations stops after 5 s. It resolves to `false` after the timeout, 10 s by default, or when the instance is destroyed. Several instances can run on one page, each with its own `root` and `id`.
 
 <details>
 <summary>Methods and events</summary>
@@ -432,6 +432,8 @@ coverage(pomitka.report(), RULES, { level: "aa", wcag: "2.1" }).totals;
 
 131 rules: 109 WCAG rules in seven groups and 22 improve rules in eight, the same groups as in settings. AAA rules run only at `level: "aaa"`, and at AAA the contrast rule asks for 7:1 instead of 4.5:1.
 
+Contrast decides from geometry, so the verdict is the same at load, after scrolling and after scrolling back. Text in a sticky or fixed layer is judged where that layer sits at scroll 0. Page content that only scrolls under it doesn't count. When the colors can't be computed, the finding is review and its reason says why, for example "a mask is applied", "the text is animating, so its colors may still change", "measured on its own background, but another element might cover it", or "a script replaced DOM properties on this element or around it, so this could not be confirmed".
+
 `*` marks AAA-only rules. `^` marks rules that watch how you use the page (keys, pointer, navigation). They never send fake input, so they report only what you actually do: press Tab through a form and the focus rules see it. They don't run in the CLI.
 
 | group | rules |
@@ -479,7 +481,7 @@ pomitka never sends findings anywhere by itself. They leave your machine only wh
 
 ## Performance
 
-pomitka rechecks only what changed, in 4 ms slices that leave room for every frame, and checks elements near the viewport first. Rings and chips are drawn on canvas layers that scroll natively, so scrolling costs nothing.
+pomitka rechecks only what changed, in 4 ms slices that leave room for every frame, and checks elements near the viewport first. One element's check runs in one piece, so a single slow element can still take longer than a slice. `settled()` waits for the same sliced checks and pauses while you scroll. Rings and chips are drawn on canvas layers that scroll natively, so scrolling costs nothing.
 
 ## Security
 

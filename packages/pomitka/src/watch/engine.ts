@@ -1,4 +1,5 @@
 import { accessibleName } from "../core/accname";
+import { veilsMoved } from "../core/cover";
 import { cssVersion, cssWatcher } from "../core/css-index";
 import { DOC } from "../core/doc";
 import { isRendered, styleOf, tagOf, textOf } from "../core/dom";
@@ -10,16 +11,22 @@ import {
   firstChildOf,
   insideClobbered,
   isClobbered,
+  isStubbed,
+  stubbedAround,
   matchesOf,
   nextSiblingOf,
   parentOf,
   previousSiblingOf,
+  isDocumentNode,
 } from "../core/el";
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
 import { FOREIGN } from "../core/foreign";
 import { hoverTainted } from "../core/hover";
 import { tokensOf } from "../core/ids";
-import { NATIVE_PROMISE } from "../core/native";
+import { rechecksPending } from "../core/later";
+import { ENDING_MS, leftOf, tints } from "../core/motion";
+import { NATIVE_PROMISE, indexed } from "../core/native";
+import { imagesLoading } from "../core/pixels";
 import { OVERLAP_REASON } from "../core/reasons";
 import { createSlicer, nextFrame } from "../core/schedule";
 import { truncate } from "../core/text";
@@ -61,6 +68,7 @@ type EngineOptions = {
 
 type Engine = {
   flushNow: () => Promise<void>;
+  lookNow: () => Promise<boolean>;
   issues: ReadonlyMap<string, Issue>;
   counts: () => Counts;
   last: () => Change | null;
@@ -74,6 +82,8 @@ type Engine = {
   subscribe: (listener: Listener) => () => void;
   drain: () => void;
   idle: () => boolean;
+  pending: () => boolean;
+  loading: () => boolean;
   rest: (ms: number) => Promise<void>;
   root: () => Element;
 };
@@ -149,7 +159,10 @@ type Kept = { ref: WeakRef<Change>; items: number };
 const QUIET_MS = 150;
 const MAX_WAIT_MS = 1000;
 const MINOR_WAIT_MS = 300;
+const INPUT_MS = 2000;
 const ANIMATION_POLL_MS = 50;
+const STALL_MS = 100;
+const ENDING_BUDGET_MS = 5000;
 const RESIZE_MS = 200;
 const PAGE_RETRIES = 2;
 const CONFIRM_WEIGHT = 32;
@@ -355,6 +368,48 @@ const isAnimating = (): boolean =>
     );
   });
 
+const PAINTED =
+  /^(?:color|background|opacity|filter|backdropFilter|transform|translate|scale|rotate|visibility|clipPath|mask|webkitMask|textShadow|fill|stroke|borderColor|outlineColor|textDecorationColor|webkitTextFillColor)/u;
+
+const repaints = (animation: Animation): boolean =>
+  animation.effect instanceof KeyframeEffect &&
+  animation.effect
+    .getKeyframes()
+    .some((frame) =>
+      Object.keys(frame).some((key) => PAINTED.test(key) || tints(key))
+    );
+
+const targetOf = (animation: Animation): Element | null =>
+  animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
+
+const COVER_MIN_WIDTH = 40;
+const COVER_MIN_HEIGHT = 16;
+
+const nearText = (animation: Animation): boolean => {
+  const el = targetOf(animation);
+
+  if (
+    el === null ||
+    !el.isConnected ||
+    (el.getClientRects().length === 0 &&
+      getComputedStyle(el).display !== "contents")
+  ) {
+    return false;
+  }
+
+  if ((el.textContent ?? "").trim() !== "") {
+    return true;
+  }
+
+  if (el instanceof SVGElement) {
+    return false;
+  }
+
+  const box = el.getBoundingClientRect();
+
+  return box.width >= COVER_MIN_WIDTH && box.height >= COVER_MIN_HEIGHT;
+};
+
 const isEditable = (el: Element): boolean =>
   (el instanceof HTMLElement && el.isContentEditable) ||
   EDITABLE.test(el.localName);
@@ -376,7 +431,7 @@ const memoIn =
 const byIdIn = (el: Node, id: string): Element | null => {
   const scope = el.getRootNode();
 
-  if (!(scope instanceof Document || scope instanceof ShadowRoot)) {
+  if (!(isDocumentNode(scope) || scope instanceof ShadowRoot)) {
     return null;
   }
 
@@ -389,6 +444,11 @@ const SHADOW_REASON =
   "inside a shadow root, where this check can't be sure; check it by hand";
 const CLOBBER_REASON =
   "a form field's name hides a property of its form, so this could not be confirmed";
+
+const STUB_REASON =
+  "a script replaced DOM properties on this element or around it, so this could not be confirmed";
+
+const PREPARE_RETRIES = 2;
 
 const HOST_CHECK_MS = 1000;
 const HOST_CHECK_MAX_MS = 30_000;
@@ -522,7 +582,7 @@ const mergeLater = (before: Later | null, next: Later): Later => {
 
   const flags = new Map<Element, boolean>();
 
-  for (const [index, el] of before.els.entries()) {
+  for (const [index, el] of indexed(before.els)) {
     flags.set(el, before.styleOnly[index] === true);
   }
 
@@ -540,7 +600,7 @@ const mergeLater = (before: Later | null, next: Later): Later => {
     visited: next.visited,
   };
 
-  for (const [index, el] of next.els.entries()) {
+  for (const [index, el] of indexed(next.els)) {
     const known = flags.get(el);
     const styleOnly = next.styleOnly[index] === true;
 
@@ -576,8 +636,12 @@ const shadowSafe = (rule: Rule, el: Element, finding: Finding): Finding => {
     return { ...finding, reason: SHADOW_REASON, tier: "review" };
   }
 
-  return insideClobbered(el)
-    ? { ...finding, reason: CLOBBER_REASON, tier: "review" }
+  if (insideClobbered(el)) {
+    return { ...finding, reason: CLOBBER_REASON, tier: "review" };
+  }
+
+  return stubbedAround(el)
+    ? { ...finding, reason: STUB_REASON, tier: "review" }
     : finding;
 };
 
@@ -686,6 +750,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const cvEvents = `on${CV_EVENT}` in HTMLElement.prototype;
   const passMemo = new Map<string, unknown>();
   const prepared = new Set<Prepare>();
+  const retried = new Map<Prepare, number>();
   let eager = false;
   const cssMoved = cssWatcher();
   const sliceMemo = new Map<string, unknown>();
@@ -706,11 +771,14 @@ const createEngine = (options: EngineOptions): Engine => {
   let documentDirty = true;
   let geometry = true;
   let running = false;
+  let flushing = false;
   let stopped = false;
   let lastSignal = 0;
   let lastHeavy = 0;
   let minorSignal = false;
   let lastScroll = 0;
+  let lastMoved = 0;
+  let lastInput = Number.NEGATIVE_INFINITY;
   let firstSignal = 0;
   let timer = 0;
   let resizeTimer = 0;
@@ -750,6 +818,13 @@ const createEngine = (options: EngineOptions): Engine => {
     isOwn: (el) => isOwn(el),
     pass: memoIn(passMemo),
     passthrough,
+    recheck: (el) => {
+      world.bump();
+      markDirty(el);
+    },
+    rescan: () => {
+      rescanFor("image read");
+    },
     shadowRootOf: (el) => shadowOf(el),
     slice: memoIn(sliceMemo),
     get target() {
@@ -935,7 +1010,7 @@ const createEngine = (options: EngineOptions): Engine => {
     try {
       return rule.check?.(el, ctx) ?? null;
     } catch (error) {
-      if (insideClobbered(el) || hasClobberedForm(doc)) {
+      if (insideClobbered(el) || stubbedAround(el) || hasClobberedForm(doc)) {
         return null;
       }
 
@@ -946,7 +1021,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const runOne = (rule: Rule, el: Element): RuleResult =>
-    isClobbered(el) ? null : runChecked(rule, el);
+    isClobbered(el) || isStubbed(el) ? null : runChecked(rule, el);
 
   const run = (rule: Rule, el: Element): Finding[] => toList(runOne(rule, el));
 
@@ -999,6 +1074,139 @@ const createEngine = (options: EngineOptions): Engine => {
       damage.add(el);
       schedule();
     }
+  };
+
+  const ending = new Map<Animation, () => void>();
+  const stalls = new Map<Animation, number>();
+  let settling = 0;
+  const hooked = new WeakSet<Animation>();
+  let endingFrom = 0;
+  let lastSoon = 0;
+
+  const unhook = (animation: Animation): void => {
+    const done = ending.get(animation);
+
+    if (done !== undefined) {
+      animation.removeEventListener("finish", done);
+      animation.removeEventListener("cancel", done);
+      ending.delete(animation);
+    }
+
+    window.clearTimeout(stalls.get(animation));
+    stalls.delete(animation);
+  };
+
+  const watchStall = (animation: Animation): void => {
+    const left = Math.min(Math.max(leftOf(animation), 0), ENDING_MS);
+
+    stalls.set(
+      animation,
+      window.setTimeout(() => {
+        stalls.delete(animation);
+
+        if (animation.playState === "running") {
+          watchStall(animation);
+        } else {
+          ended(animation);
+        }
+      }, left + STALL_MS)
+    );
+  };
+
+  const ended = (animation: Animation): void => {
+    if (!ending.has(animation)) {
+      return;
+    }
+
+    unhook(animation);
+
+    const animated = targetOf(animation);
+
+    settling += 1;
+
+    window.setTimeout(() => {
+      settling -= 1;
+
+      if (!stopped) {
+        world.bump();
+        markDirty(animated);
+      }
+    }, STALL_MS);
+  };
+
+  const dropEnding = (): void => {
+    for (const animation of ending.keys()) {
+      unhook(animation);
+    }
+  };
+
+  const trackEnds = (): void => {
+    for (const animation of DOC.getAnimations(document)) {
+      if (
+        hooked.has(animation) ||
+        animation.playState !== "running" ||
+        animation.timeline !== DOC.timeline(document)
+      ) {
+        continue;
+      }
+
+      if (!Number.isFinite(leftOf(animation)) || !repaints(animation)) {
+        hooked.add(animation);
+
+        continue;
+      }
+
+      if (!nearText(animation)) {
+        continue;
+      }
+
+      hooked.add(animation);
+
+      const done = (): void => {
+        ended(animation);
+      };
+
+      ending.set(animation, done);
+      animation.addEventListener("finish", done, { once: true });
+      animation.addEventListener("cancel", done, { once: true });
+      watchStall(animation);
+    }
+  };
+
+  const endingSoon = (): boolean => {
+    if (stopped) {
+      return false;
+    }
+
+    trackEnds();
+
+    let soon = false;
+
+    for (const animation of ending.keys()) {
+      if (animation.playState === "running") {
+        soon ||= leftOf(animation) <= ENDING_MS;
+      } else {
+        ended(animation);
+      }
+    }
+
+    const now = performance.now();
+
+    if (!soon) {
+      if (now - lastSoon > ENDING_BUDGET_MS) {
+        endingFrom = 0;
+      }
+
+      return false;
+    }
+
+    lastSoon = now;
+
+    if (endingFrom === 0) {
+      endingFrom = now;
+    }
+
+    return now - endingFrom < ENDING_BUDGET_MS;
   };
 
   const markShallow = (el: Element | null): void => {
@@ -1278,6 +1486,8 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const busy = (): boolean => running && !stopped;
 
+  const inFlush = (): boolean => flushing || busy();
+
   const waitForScroll = async (): Promise<void> => {
     while (scrollBlocks()) {
       await wait(QUIET_MS);
@@ -1298,7 +1508,7 @@ const createEngine = (options: EngineOptions): Engine => {
     try {
       return rule.confirm(el, ctx);
     } catch (error) {
-      if (isClobbered(el) || hasClobberedForm(doc)) {
+      if (isClobbered(el) || stubbedAround(el) || hasClobberedForm(doc)) {
         return false;
       }
 
@@ -1539,7 +1749,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     clearKeys(el, work.draft, restyleOnly ? work.styleRules : work.rules);
 
-    if (!isClobbered(el)) {
+    if (!isClobbered(el) && !isStubbed(el)) {
       runAll(el, (restyleOnly ? work.stylePlan : work.elementPlan)(el), work);
     }
   };
@@ -1549,6 +1759,10 @@ const createEngine = (options: EngineOptions): Engine => {
     work: PassWork,
     restyleOnly: boolean
   ): void => {
+    if (isStubbed(el)) {
+      return;
+    }
+
     const rendered = el.isConnected && !SKIP.has(tagOf(el)) && isRendered(el);
     const flipped = rendered !== renderedBefore.has(el);
     const restyled = restyleOnly && !flipped;
@@ -1566,7 +1780,7 @@ const createEngine = (options: EngineOptions): Engine => {
       markPassthrough(el);
 
       const plan = restyled ? work.stylePlan : work.elementPlan;
-      const rules = isClobbered(el) ? [] : plan(el);
+      const rules = isClobbered(el) || isStubbed(el) ? [] : plan(el);
 
       runAll(el, rules, work);
       work.later.els.push(el);
@@ -1597,7 +1811,7 @@ const createEngine = (options: EngineOptions): Engine => {
     work: PassWork
   ): Promise<boolean> => {
     for (const el of elements) {
-      if (work.pending.size > 0 && !(await readyFor(el, work))) {
+      if (unprepared(work) && !(await readyFor(el, work))) {
         return false;
       }
 
@@ -1716,8 +1930,23 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const passedOver = (frame: Frame, el: Element): boolean =>
-    frame.clear ? isOwn(el) || matchesOf(el, ignoreSelector) : ignored(el);
+  const passedOver = (frames: Frame[], frame: Frame, el: Element): boolean => {
+    if (isStubbed(el)) {
+      frames.push({
+        clear: frame.clear,
+        misses: 0,
+        near: false,
+        next: firstChildOf(el),
+      });
+
+      return true;
+    }
+
+    return (
+      isClobbered(el) ||
+      (frame.clear ? isOwn(el) || matchesOf(el, ignoreSelector) : ignored(el))
+    );
+  };
 
   const nearViewport = function* nearViewport(
     from: Element
@@ -1747,7 +1976,7 @@ const createEngine = (options: EngineOptions): Engine => {
       budget -= 1;
       noteHost(el);
 
-      if (passedOver(frame, el)) {
+      if (passedOver(frames, frame, el)) {
         yield null;
 
         continue;
@@ -1794,6 +2023,13 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const unprepared = (work: PassWork): boolean =>
+    work.pending.size > 0 ||
+    work.rules.some(
+      ({ meta, prepare }) =>
+        prepare !== undefined && !prepared.has(prepare) && !broken.has(meta.id)
+    );
+
   const prepareWith = async (prepare: Prepare): Promise<boolean> => {
     prepared.add(prepare);
 
@@ -1805,15 +2041,18 @@ const createEngine = (options: EngineOptions): Engine => {
 
       for (let step = steps.next(); ; step = steps.next()) {
         if (step.done === true) {
-          if (!changedSince(epoch, since)) {
+          if (!reshapedSince(epoch, since)) {
             step.value();
+          } else if ((retried.get(prepare) ?? 0) < PREPARE_RETRIES) {
+            retried.set(prepare, (retried.get(prepare) ?? 0) + 1);
+            prepared.delete(prepare);
           }
 
           return true;
         }
 
-        if (due()) {
-          await pauseWork();
+        if (step.value !== undefined || due()) {
+          await (step.value ?? pauseWork());
 
           if (stopped) {
             return false;
@@ -1860,7 +2099,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const checkViewport = async (work: PassWork): Promise<boolean> => {
     for (const el of nearViewport(root)) {
-      if (el && work.pending.size > 0 && !(await readyFor(el, work))) {
+      if (el && unprepared(work) && !(await readyFor(el, work))) {
         return false;
       }
 
@@ -1882,6 +2121,9 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const changedSince = (epoch: number, since: number): boolean =>
+    mutations !== epoch || lastMoved > since;
+
+  const reshapedSince = (epoch: number, since: number): boolean =>
     mutations !== epoch || lastScroll > since;
 
   const drive = async (
@@ -2180,7 +2422,7 @@ const createEngine = (options: EngineOptions): Engine => {
       }
 
       for (const list of [change.added, change.changed, change.resolved]) {
-        for (const [index, issue] of list.entries()) {
+        for (const [index, issue] of indexed(list)) {
           if (!issue.el.isConnected) {
             list[index] = snapshot(issue);
           }
@@ -2442,7 +2684,10 @@ const createEngine = (options: EngineOptions): Engine => {
     moved.clear();
 
     if (shifted.length > 0 && orderCss(doc)) {
-      scopes.push(...shifted);
+      for (const el of shifted) {
+        scopes.push(el);
+      }
+
       reinserted = true;
     } else {
       work.shifted = shifted;
@@ -2542,15 +2787,19 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     holdEpoch();
+    flushing = true;
+    trackEnds();
 
     try {
       await pass();
     } catch (error) {
       fail("pomitka: a pass failed", error);
     } finally {
+      flushing = false;
       releaseEpoch();
       passMemo.clear();
       prepared.clear();
+      retried.clear();
       sliceMemo.clear();
       running = false;
       stats.checking = false;
@@ -2873,6 +3122,7 @@ const createEngine = (options: EngineOptions): Engine => {
     options.onCheck?.();
     passMemo.clear();
     prepared.clear();
+    retried.clear();
     sliceMemo.clear();
 
     const cssAt = cssBefore();
@@ -2930,6 +3180,11 @@ const createEngine = (options: EngineOptions): Engine => {
 
     if (await finish(work, wide)) {
       await improve(work);
+    }
+
+    if (veilsMoved(ctx, wasFull)) {
+      world.bump();
+      full = true;
     }
 
     cssAfter(wide, cssAt);
@@ -3453,15 +3708,25 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const onInput = (): void => {
+    lastInput = performance.now();
+  };
+
   const onScroll = (event: Event): void => {
-    if (
-      event.target instanceof Element &&
-      event.target.localName === "marquee"
-    ) {
+    const now = performance.now();
+    const scrolled = event.target;
+
+    if (scrolled instanceof Element && scrolled.localName === "marquee") {
       return;
     }
 
-    lastScroll = performance.now();
+    lastMoved = now;
+
+    if (scrolled instanceof Element && now - lastInput > INPUT_MS) {
+      return;
+    }
+
+    lastScroll = now;
   };
 
   const onHover = (event: Event): void => {
@@ -3538,6 +3803,10 @@ const createEngine = (options: EngineOptions): Engine => {
       ["pointerover", onHover, { capture: true }],
       ["pointerout", onHover, { capture: true }],
       ["scroll", onScroll, { capture: true, passive: true }],
+      ["wheel", onInput, { capture: true, passive: true }],
+      ["touchmove", onInput, { capture: true, passive: true }],
+      ["keydown", onInput, { capture: true }],
+      ["pointerdown", onInput, { capture: true }],
       ["transitionend", onAnimationEnd, { capture: true }],
       ["animationend", onAnimationEnd, { capture: true }],
       ["load", onLoad, { capture: true }],
@@ -3727,6 +3996,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const stop = (): void => {
     stopped = true;
     removedAt = new WeakMap();
+    dropEnding();
 
     for (const id of liveStops.keys()) {
       endLive(id);
@@ -3755,6 +4025,10 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const flushNow = async (): Promise<void> => {
+    await flushWith(true);
+  };
+
+  const flushWith = async (sync: boolean): Promise<void> => {
     while (busy()) {
       await wait(ANIMATION_POLL_MS);
     }
@@ -3777,13 +4051,66 @@ const createEngine = (options: EngineOptions): Engine => {
     window.clearTimeout(timer);
     timer = 0;
     waitingStale = false;
-    syncing = true;
+    syncing = sync;
 
     try {
       await flush();
     } finally {
       syncing = false;
     }
+  };
+
+  const lookNow = async (): Promise<boolean> => {
+    while (inFlush()) {
+      await wait(busy() ? ANIMATION_POLL_MS : 0);
+    }
+
+    drainRecords();
+    onRecords(takeRecords());
+
+    const marked = new Set(dirty);
+    const seen = new Set<Element>();
+    const from = changeId;
+
+    const collect: Listener = () => {
+      if (last === null || last.id < from) {
+        return;
+      }
+
+      for (const list of [last.added, last.changed, last.resolved]) {
+        for (const issue of list) {
+          seen.add(issue.el);
+        }
+      }
+    };
+
+    listeners.add(collect);
+
+    try {
+      await flushWith(false);
+    } finally {
+      listeners.delete(collect);
+    }
+
+    for (const issue of issues.values()) {
+      if (marked.has(issue.el)) {
+        seen.add(issue.el);
+      }
+    }
+
+    const again = [...seen].filter((el) => el.isConnected && inside(el));
+
+    if (stopped || again.length === 0) {
+      return false;
+    }
+
+    for (const el of again) {
+      markDirty(el);
+    }
+
+    geometry = true;
+
+    return true;
   };
 
   const drain = (): void => {
@@ -3845,6 +4172,10 @@ const createEngine = (options: EngineOptions): Engine => {
     idle,
     issues,
     last: () => last,
+    lookNow,
+    pending: hasWork,
+    loading: () =>
+      imagesLoading() || rechecksPending() || endingSoon() || settling > 0,
     refresh,
     rescan,
     rest,

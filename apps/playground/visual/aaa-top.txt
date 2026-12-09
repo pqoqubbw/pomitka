@@ -76,14 +76,14 @@ target certain #root > div > div:nth-of-type(5) > button:nth-of-type(1)
 target certain #root > div > div:nth-of-type(5) > button:nth-of-type(2)
 target certain #root > div > div:nth-of-type(5) > button:nth-of-type(3)
 target certain #root > div > div:nth-of-type(5) > button:nth-of-type(4)
+target certain #root > div > header > a
 target certain #root > div > header > button:nth-of-type(1)
 target certain #root > div > header > button:nth-of-type(2)
+target certain #root > div > header > nav > a:nth-of-type(1)
+target certain #root > div > header > nav > a:nth-of-type(2)
+target certain #root > div > header > nav > a:nth-of-type(3)
 target certain #root > div > section > div:nth-of-type(1) > a
 target certain #root > div > section > div:nth-of-type(1) > button:nth-of-type(1)
 target review #root > div > div:nth-of-type(2) > div:nth-of-type(4) > input:nth-of-type(1)
 target review #root > div > div:nth-of-type(3) > a > button
-target review #root > div > header > a
-target review #root > div > header > nav > a:nth-of-type(1)
-target review #root > div > header > nav > a:nth-of-type(2)
-target review #root > div > header > nav > a:nth-of-type(3)
 target review #workspace

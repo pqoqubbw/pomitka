@@ -1,3 +1,4 @@
+import { times } from "../../core/native";
 import {
   BADGE,
   BADGE_EDGE,
@@ -30,9 +31,9 @@ const PLACES = CORNERS.map((corner) => {
   return `.ui[data-corner="${corner}"] .b-badge{${x}:${BADGE_EDGE}px;${y}:${BADGE_EDGE}px}`;
 }).join("");
 
-const SIZES = Array.from(
-  { length: LONGEST },
-  (_, index) => `.b-pill[data-size="${index + 1}"]{--b-size:${index + 1}}`
+const SIZES = times(
+  LONGEST,
+  (index) => `.b-pill[data-size="${index + 1}"]{--b-size:${index + 1}}`
 ).join("");
 
 const TINTS = `${TIERS.map(

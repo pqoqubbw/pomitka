@@ -480,7 +480,10 @@ const stillFor = async (
     observer.observe(win.document, OBSERVE);
 
     win.setTimeout(() => {
-      records.push(...observer.takeRecords());
+      for (const record of observer.takeRecords()) {
+        records.push(record);
+      }
+
       observer.disconnect();
 
       const found = collect(records);

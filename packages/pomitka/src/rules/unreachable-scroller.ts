@@ -7,7 +7,7 @@ import {
   isInert,
   isRendered,
 } from "../core/dom";
-import { attrOf, hasAttrOf, matchesOf } from "../core/el";
+import { attrOf, hasAttrOf, matchesOf, isDocumentNode } from "../core/el";
 import { inEpoch, indexIn } from "../core/epoch";
 import { code, note } from "../core/sheet";
 import type {
@@ -82,7 +82,7 @@ const referencedIn = (root: Node): Set<string> =>
   indexIn(`${RULE_ID}:referenced`, root, () => {
     const ids = new Set<string>();
     const scope =
-      root instanceof Document || root instanceof ShadowRoot ? root : null;
+      isDocumentNode(root) || root instanceof ShadowRoot ? root : null;
 
     for (const owner of scope?.querySelectorAll(
       "[aria-controls], [aria-owns]"

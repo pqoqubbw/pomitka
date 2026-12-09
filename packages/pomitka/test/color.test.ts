@@ -4,6 +4,7 @@ import {
   WHITE,
   contrastRatio,
   deltaE2000,
+  holdsAll,
   parseColor,
   toHex,
 } from "../src/core/color";
@@ -49,6 +50,58 @@ describe("contrast ratio", () => {
     expect(toHex(parseColor("color(srgb 0 0.5 1)")?.rgba ?? WHITE)).toBe(
       "#0080ff"
     );
+  });
+
+  it("reads hsl() and hwb() the browser keeps when a channel is none", () => {
+    expect(toHex(parseColor("hsl(120 50% 50%)")?.rgba ?? WHITE)).toBe(
+      "#40bf40"
+    );
+
+    expect(toHex(parseColor("hwb(120 10% 20%)")?.rgba ?? WHITE)).toBe(
+      "#1acc1a"
+    );
+
+    expect(parseColor("hsl(none 0% 100% / 0.4)")?.rgba).toStrictEqual({
+      a: 0.4,
+      b: 1,
+      g: 1,
+      r: 1,
+    });
+
+    expect(toHex(parseColor("hwb(none 30% 70%)")?.rgba ?? WHITE)).toBe(
+      "#4d4d4d"
+    );
+
+    expect(toHex(parseColor("hsl(-0.5turn 100% 50%)")?.rgba ?? WHITE)).toBe(
+      "#00ffff"
+    );
+  });
+
+  it("clamps lightness, chroma and legacy rgb channels as css does", () => {
+    const pairs = [
+      ["lab(120 10 10)", "lab(100 10 10)"],
+      ["lab(-5 10 10)", "lab(0 10 10)"],
+      ["lch(50 -20 30)", "lch(50 0 30)"],
+      ["oklab(1.5 0 0)", "oklab(1 0 0)"],
+      ["oklch(0.6 -0.1 30)", "oklch(0.6 0 30)"],
+      ["rgb(300 -20 128)", "rgb(255 0 128)"],
+    ] as const;
+
+    expect(
+      pairs.map(([raw, clamped]) => [
+        parseColor(raw)?.rgba,
+        parseColor(clamped)?.rgba,
+      ])
+    ).toStrictEqual(
+      pairs.map(([, clamped]) => [
+        parseColor(clamped)?.rgba,
+        parseColor(clamped)?.rgba,
+      ])
+    );
+  });
+
+  it("rejects a color with a missing channel", () => {
+    expect(parseColor("lab(50 20)")).toBeNull();
   });
 
   it("flags wide gamut, keeps alpha and rejects unknown input", () => {
@@ -100,7 +153,9 @@ describe("suggested color", () => {
       ["rgb(167 171 177)", "hex"],
       ["oklch(0.72 0.01 258)", "oklch"],
       ["color(display-p3 0.66 0.67 0.69)", "p3"],
-      ["lab(70 0 -4)", "oklch"],
+      ["lab(70 0 -4)", "lab"],
+      ["lch(70 4 270)", "lch"],
+      ["oklab(0.72 -0.002 -0.01)", "oklab"],
     ] as const;
 
     expect(
@@ -120,10 +175,24 @@ describe("suggested color", () => {
           space,
           spaceOf(authored),
           /^#[\da-f]{6}$/u.test(css) ||
-            css.startsWith(space === "p3" ? "color(display-p3 " : "oklch("),
+            css.startsWith(space === "p3" ? "color(display-p3 " : `${space}(`),
           ratioOf(comparable, "rgb(255 255 255)") >= 4.5,
         ];
       })
     ).toStrictEqual(cases.map(([, space]) => [space, space, true, true]));
+  });
+
+  it("bounds a decoded image's million colors without overflowing the stack", () => {
+    const backs = Array.from({ length: 1_000_000 }, (_, index) => ({
+      a: 1,
+      b: 1 - (index % 64) / 1000,
+      g: 1,
+      r: 1,
+    }));
+
+    expect([
+      holdsAll([{ a: 1, b: 0, g: 0, r: 0 }], backs, 4.5),
+      holdsAll(backs, [{ a: 1, b: 1, g: 1, r: 1 }], 4.5),
+    ]).toStrictEqual([true, false]);
   });
 });

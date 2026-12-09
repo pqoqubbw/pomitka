@@ -11,6 +11,11 @@ const COVERED_REASON =
 
 const COVERED_LINE = "Another element might cover it";
 
+const MEDIA_REASON = "the text sits over an image or video";
+
+const VEIL_REASON =
+  "this layer dims the page, so text behind it is checked after it closes";
+
 const FALLBACK_REASON =
   "the role attribute lists fallback roles, and browsers differ in which one they use";
 
@@ -20,9 +25,11 @@ export {
   COVERED_LINE,
   COVERED_REASON,
   FALLBACK_REASON,
+  MEDIA_REASON,
   OVERLAP_REASON,
   ROUNDING_REASON,
   SCHEME_REASON,
   UNSURE_REASON,
+  VEIL_REASON,
   WIDE_REASON,
 };

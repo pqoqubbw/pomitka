@@ -4,11 +4,13 @@ import { createPomitka, flushOf } from "../src/instance";
 import type { Instance } from "../src/instance";
 import { contrast } from "../src/rules/contrast";
 import { name } from "../src/rules/name";
+import type { Rule } from "../src/types";
 
 const CHURN_MS = 5;
 const TICK_MS = 100;
 const SETTLE_WITHIN_MS = 3000;
 const FIND_WITHIN_MS = 700;
+const FRAME_GAP_MS = 100;
 
 const live: Instance[] = [];
 
@@ -104,6 +106,83 @@ describe("a page that never settles", () => {
         .toBeTruthy();
     } finally {
       window.clearInterval(ticker);
+    }
+  });
+
+  it("reruns a page rule whose steps a script scroll split, so it gives the same counts as a still strip", async () => {
+    const counts: number[] = [];
+
+    for (const moving of [false, true]) {
+      document.body.innerHTML = `<main><div id="track" style="display: flex; overflow-x: auto; width: 300px">${Array.from({ length: 40 }, (_, index) => `<span style="flex: none; width: 80px">Item ${index}</span>`).join("")}</div></main>`;
+
+      const track = document.querySelector("#track");
+      let scrolls = moving ? 1 : 0;
+      const probe: Rule = {
+        meta: {
+          family: "structure",
+          help: "",
+          id: "probe-strip",
+          label: "",
+          level: "a",
+          title: "",
+          wcag: "",
+        },
+        scope: "page",
+        steps: function* steps() {
+          const before = track?.firstElementChild?.getBoundingClientRect().left;
+
+          if (track && scrolls > 0) {
+            scrolls -= 1;
+            track.scrollLeft += 120;
+          }
+
+          const from = performance.now();
+
+          while (performance.now() - from < FRAME_GAP_MS) {
+            yield Number.MAX_SAFE_INTEGER;
+          }
+
+          const after = track?.firstElementChild?.getBoundingClientRect().left;
+
+          return before === after
+            ? []
+            : [{ rule: "probe-strip", tier: "review" as const }];
+        },
+      };
+      const instance = createPomitka({ rules: [probe] });
+
+      live.push(instance);
+      await instance.settled(SETTLE_WITHIN_MS);
+      counts.push(instance.issues().length);
+      instance.destroy();
+      live.pop();
+    }
+
+    expect(counts).toStrictEqual([0, 0]);
+  });
+
+  it("mariadb.org settles while a script scrolls its sponsor strip every 40 ms", async () => {
+    document.body.innerHTML = `<main><div id="track" style="display: flex; overflow-x: auto; width: 300px; background: #fff">${Array.from({ length: 40 }, (_, index) => `<span style="flex: none; width: 80px; color: #ccc">Sponsor ${index}</span>`).join("")}</div></main>`;
+
+    const track = document.querySelector("#track");
+    const strip = window.setInterval(() => {
+      if (track) {
+        track.scrollLeft = (track.scrollLeft + 1) % 2000;
+      }
+    }, 40);
+
+    try {
+      const instance = createPomitka({ rules: [contrast] });
+
+      live.push(instance);
+
+      await expect(instance.settled(SETTLE_WITHIN_MS)).resolves.toBeTruthy();
+
+      expect(
+        instance.issues().some((issue) => issue.rule === "contrast")
+      ).toBeTruthy();
+    } finally {
+      window.clearInterval(strip);
     }
   });
 });

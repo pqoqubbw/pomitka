@@ -1,3 +1,4 @@
+import { removeNode } from "../../core/dom";
 import { h } from "../dom";
 import {
   DIP_AT,
@@ -84,7 +85,7 @@ const createLevel = (chipOf: () => HTMLElement | null): Level => {
     const ghosts = [...(chipOf()?.querySelectorAll(GHOST) ?? [])];
 
     for (const ghost of ghosts) {
-      ghost.remove();
+      removeNode(ghost);
     }
 
     return ghosts;
@@ -125,7 +126,7 @@ const createLevel = (chipOf: () => HTMLElement | null): Level => {
       ghost
         .animate([{ opacity: roll.live.opacity }, { opacity: 0 }], fade)
         .addEventListener("finish", () => {
-          ghost.remove();
+          removeNode(ghost);
         });
 
       return;
@@ -143,7 +144,7 @@ const createLevel = (chipOf: () => HTMLElement | null): Level => {
     ghost
       .animate([rise(roll.live.y), rise(sign * ROLL_PX)], travel)
       .addEventListener("finish", () => {
-        ghost.remove();
+        removeNode(ghost);
       });
 
     word.animate([{ opacity: 0 }, { opacity: 1 }], fade);

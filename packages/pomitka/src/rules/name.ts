@@ -19,6 +19,7 @@ import {
   isRendered,
 } from "../core/dom";
 import { attrOf, closestUp, hasAttrOf, matchesOf } from "../core/el";
+import { indexed } from "../core/native";
 import { inPresentationalChildren } from "../core/presentational";
 import { UNSURE_REASON } from "../core/reasons";
 import { code } from "../core/sheet";
@@ -255,7 +256,7 @@ const imageMapCheck = (img: Element): Finding[] | null => {
   const areas = [...map.querySelectorAll("area[href]")];
   const findings: Finding[] = [];
 
-  for (const [index, area] of areas.entries()) {
+  for (const [index, area] of indexed(areas)) {
     if (!isAriaHidden(area) && !areaNamed(area, areas)) {
       findings.push({
         data: {

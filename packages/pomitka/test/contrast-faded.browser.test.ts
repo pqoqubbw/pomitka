@@ -1,0 +1,358 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches } from "./helpers";
+
+const RING = (fill: string): string =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 48" fill="none">${fill}</svg>`
+  )}`;
+
+const THIN = RING(
+  '<ellipse cx="50" cy="24" rx="47" ry="21" stroke="black" stroke-width="2"/>'
+);
+
+const SOLID = RING('<ellipse cx="50" cy="24" rx="40" ry="16" fill="black"/>');
+
+const marked = (url: string, text: string, want = ""): string => `
+  <p style="margin: 24px 0; font: 700 36px/36px sans-serif; color: rgb(0, 0, 0)">
+    <span ${want} style="position: relative">${text}</span>
+  </p>
+  <style>
+    [data-mark="${text}"]::after { content: ""; position: absolute; top: 50%; left: 50%; width: 100px; height: 48px; transform: translate(-50%, -50%); background: rgb(180, 39, 39); mask-image: url("${url}"); -webkit-mask-image: url("${url}"); mask-size: 100% 100%; -webkit-mask-size: 100% 100%; mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat; pointer-events: none }
+  </style>`;
+
+const FADE =
+  "linear-gradient(rgb(0, 0, 0) 0%, rgb(0, 0, 0) 40%, rgba(0, 0, 0, 0) 90%), linear-gradient(to right, rgb(0, 0, 0) 0%, rgb(0, 0, 0) 68%, rgba(0, 0, 0, 0) 96%)";
+
+const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `
+      <div style="background: rgb(8, 9, 10); padding: 10px; font: 13px/20px sans-serif">
+        <div style="position: relative; width: 380px; height: 500px; mask-image: ${FADE}; -webkit-mask-image: ${FADE}; mask-composite: intersect; -webkit-mask-composite: source-in">
+          <div style="position: absolute; inset: 0; background: rgb(15, 16, 17)"></div>
+          <p style="position: absolute; left: 10px; top: 20px; margin: 0; color: rgb(208, 214, 224)">In the opaque zone</p>
+          <p data-expect="contrast:certain" style="position: absolute; left: 10px; top: 60px; margin: 0; color: rgb(98, 102, 109)">Fails in the opaque zone</p>
+          <p data-expect="contrast:certain" style="position: absolute; left: 10px; top: 400px; margin: 0; color: rgb(138, 143, 152)">Faded near the bottom</p>
+          <p data-expect="contrast:review" style="position: absolute; left: 10px; top: 210px; margin: 0; line-height: 220px; color: rgb(208, 214, 224)">Bright text across the fade</p>
+          <p style="position: absolute; left: 10px; top: 470px; margin: 0; color: rgb(208, 214, 224)">Not painted below the fade</p>
+        </div>
+        <div style="position: relative; width: 380px; height: 200px; transform: scale(0.9); mask-image: ${FADE}; -webkit-mask-image: ${FADE}; mask-composite: intersect; -webkit-mask-composite: source-in">
+          <div style="position: absolute; inset: 0; background: rgb(15, 16, 17)"></div>
+          <p data-expect="contrast:review" style="position: absolute; left: 10px; top: 150px; margin: 0; color: rgb(138, 143, 152)">A scaled mask</p>
+        </div>
+      </div>`,
+    name: "linear.app product mock-up under intersected edge fades",
+  },
+  {
+    html: `
+      <div style="background: rgb(8, 9, 10); padding: 10px; font: 13px/20px sans-serif">
+        <div style="position: relative; width: 380px; height: 140px; mask-image: linear-gradient(to left, rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 100px); -webkit-mask-image: linear-gradient(to left, rgba(0, 0, 0, 0) 0px, rgb(0, 0, 0) 100px)">
+          <div style="position: relative; background: rgb(15, 16, 17); height: 140px">
+            <p style="position: absolute; left: 10px; top: 20px; margin: 0; color: rgb(98, 102, 109)">Hidden under the panel</p>
+            <p data-expect="contrast:certain" style="position: absolute; left: 10px; top: 60px; margin: 0; color: rgb(98, 102, 109)">Under a translucent panel</p>
+            <p data-expect="contrast:certain" style="position: absolute; left: 10px; top: 100px; margin: 0; color: rgb(98, 102, 109)">Half under the panel</p>
+          </div>
+          <div style="position: absolute; left: 0; top: 10px; width: 260px; height: 40px; background: rgb(15, 16, 17)"></div>
+          <div style="position: absolute; left: 0; top: 50px; width: 260px; height: 40px; background: rgb(15, 16, 17); opacity: 0.9"></div>
+          <div style="position: absolute; left: 80px; top: 90px; width: 260px; height: 40px; background: rgb(15, 16, 17)"></div>
+        </div>
+      </div>`,
+    name: "linear.app list rows under the opaque diff panel",
+  },
+  {
+    html: `
+      <div style="background: rgb(8, 9, 10); padding: 10px; font: 13px/20px sans-serif">
+        <div style="padding: 12px; background: rgb(15, 16, 17) linear-gradient(rgba(255, 255, 255, 0.02), rgba(255, 255, 255, 0.02))">
+          <p style="margin: 0; color: rgb(208, 214, 224)">Remove UI inconsistencies</p>
+          <p data-expect="contrast:certain" style="margin: 0; color: rgb(98, 102, 109)">ENG-926</p>
+        </div>
+        <div style="padding: 0 12px; background: rgb(15, 16, 17) linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255)) no-repeat 0 0 / 100% 10px">
+          <p data-expect="contrast:review" style="margin: 0; color: rgb(98, 102, 109)">Half on a white band</p>
+        </div>
+      </div>`,
+    name: "linear.app issue cards with a flat gradient over the card color",
+  },
+  {
+    html: `
+      <div style="position: relative; background: rgb(15, 16, 17); padding: 40px; font: 13px/20px sans-serif">
+        <div style="position: absolute; left: 0; top: 0; width: 400px; height: 400px; background: radial-gradient(circle, rgba(255, 255, 255, 0.04) 0%, rgba(0, 0, 0, 0) 50%); mix-blend-mode: lighten"></div>
+        <p style="position: relative; margin: 0; color: rgb(208, 214, 224)">Replace isFullySynced</p>
+        <p data-expect="contrast:certain" style="position: relative; margin: 0; color: rgb(98, 102, 109)">ENG-2498</p>
+      </div>
+      <div style="position: relative; background: rgb(15, 16, 17); padding: 40px; font: 13px/20px sans-serif">
+        <div style="position: absolute; left: 0; top: 0; width: 400px; height: 400px; background: radial-gradient(circle, rgba(255, 255, 255, 0.8) 0%, rgba(0, 0, 0, 0) 50%); mix-blend-mode: lighten"></div>
+        <p data-expect="contrast:review" style="position: relative; margin: 0; color: rgb(208, 214, 224)">Under a bright glow</p>
+      </div>`,
+    name: "linear.app rows beside a faint lighten glow",
+  },
+  {
+    html: `
+      <style>
+        .ring { position: relative; margin: 10px; padding: 16px; background: rgb(15, 16, 17); font: 13px/20px sans-serif }
+        .ring::after { content: ""; position: absolute; inset: 0; z-index: 1; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px; pointer-events: none; mask-image: radial-gradient(100px 100px at 0 0, black, transparent); -webkit-mask-image: radial-gradient(100px 100px at 0 0, black, transparent) }
+        .ring.filled::after { background: rgb(240, 240, 240) }
+      </style>
+      <div style="background: rgb(8, 9, 10); padding: 10px">
+        <div class="ring"><p style="margin: 0; color: rgb(208, 214, 224)">Right now we show a spinner forever</p></div>
+        <div class="ring filled"><p data-expect="contrast:review" style="margin: 0; color: rgb(208, 214, 224)">Under a masked fill</p></div>
+      </div>`,
+    name: "linear.app comment card with a masked edge highlight ring",
+  },
+  {
+    html: `
+      <div style="background: rgb(8, 9, 10); padding: 20px; font: 12px/16px monospace">
+        <span data-expect="contrast:certain" style="opacity:0.4;color:rgb(138, 143, 152)">FIG 0.1</span>
+        <p style="opacity:0.8;margin:0;color:rgb(255, 255, 255)">Pulse</p>
+        <span data-expect="contrast:review" style="opacity: 0.4; color: rgb(138, 143, 152);">Written by a script</span>
+      </div>`,
+    name: "linear.app figure labels at a static inline opacity from the markup",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); padding: 20px">
+        ${marked(THIN, "why").replace('style="position: relative"', 'data-mark="why" style="position: relative"')}
+        ${marked(THIN, "faint", 'data-expect="contrast:certain"')
+          .replace(
+            'style="position: relative"',
+            'data-mark="faint" style="position: relative"'
+          )
+          .replace("color: rgb(0, 0, 0)", "color: rgb(170, 170, 170)")}
+        ${marked(SOLID, "solid", 'data-expect="contrast:review"').replace('style="position: relative"', 'data-mark="solid" style="position: relative"')}
+      </div>`,
+    name: "invisibledetails.com words circled by a masked pseudo-element",
+  },
+  {
+    html: `
+      <header style="position: fixed; top: 0; left: 0; right: 0; height: 60px; display: flex; gap: 24px; align-items: center; padding: 0 24px; font: 14px sans-serif; z-index: 5">
+        <a href="#a" style="color: rgb(40, 40, 46)">Platform</a>
+        <a href="#b" data-expect="contrast:certain" style="color: rgb(170, 170, 176)">Pricing</a>
+      </header>
+      <div style="height: 400px; background: rgb(252, 252, 253)"></div>
+      <div style="height: 400px; background: rgb(10, 10, 11)"></div>
+      <div style="position: absolute; left: 250px; top: 0; width: 150px; height: 60px; background: rgb(10, 10, 11)"></div>
+      <div style="position: fixed; top: 0; left: 260px; height: 60px; display: flex; align-items: center; font: 14px sans-serif; z-index: 6">
+        <a href="#c" data-expect="contrast:review" style="color: rgb(40, 40, 46)">At rest</a>
+      </div>`,
+    name: "laravel.com/cloud header links judged where the header rests",
+  },
+  {
+    html: `
+      <style>
+        .frame::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 128px; z-index: 9; pointer-events: none; background: linear-gradient(rgb(255, 255, 255) 0px, rgba(255, 255, 255, 0.54) 34%, rgba(255, 255, 255, 0.28) 56.5%, rgba(255, 255, 255, 0.125) 73%, rgba(255, 255, 255, 0)) }
+      </style>
+      <div class="frame" style="background: rgb(253, 253, 252); padding: 80px 20px 400px; font: 14px/20px sans-serif">
+        <h1 style="margin: 0; font: 500 14px/20px sans-serif; color: rgb(17, 17, 17)">Benji Taylor</h1>
+        <p data-expect="contrast:certain" style="margin: 0; color: rgb(170, 170, 170)">Designer</p>
+      </div>`,
+    name: "benji.org name under a fixed white top fade",
+  },
+  {
+    html: `
+      <div style="background: rgb(8, 9, 10); padding: 10px; font: 13px/20px sans-serif">
+        <div style="position: relative; width: 600px; height: 200px; overflow: hidden; mask-image: linear-gradient(to top, rgba(0, 0, 0, 0), rgb(0, 0, 0) 30px); -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0), rgb(0, 0, 0) 30px)">
+          <div style="position: relative; height: 200px; background: rgb(15, 16, 17)">
+            <p style="position: absolute; left: 10px; top: 20px; margin: 0; white-space: nowrap; color: rgb(208, 214, 224)">Replace isFullySynced with a sync status</p>
+            <p style="position: absolute; left: 300px; top: 60px; margin: 0; color: rgb(98, 102, 109)">Hidden list row</p>
+            <p data-expect="contrast:review" style="position: absolute; left: 120px; top: 100px; margin: 0; white-space: nowrap; color: rgb(208, 214, 224)">Under a thin panel on the right</p>
+          </div>
+          <div style="position: absolute; left: 230px; top: 0; width: 370px; height: 90px; overflow: hidden; background: rgb(15, 16, 17)">
+            <pre style="position: relative; margin: 0; padding: 10px 0 0 30px; font: 13px/20px monospace; color: rgb(247, 156, 224)">import React from 'react'</pre>
+            <p data-expect="contrast:certain" style="position: absolute; left: 70px; top: 50px; margin: 0; color: rgb(80, 84, 90)">import</p>
+          </div>
+          <div style="position: absolute; left: 230px; top: 92px; width: 370px; height: 40px; background: rgba(15, 16, 17, 0.9)"></div>
+        </div>
+      </div>`,
+    name: "linear.app diff panel over the list inside a masked stage",
+  },
+  {
+    html: `
+      <div style="background: rgb(15, 16, 17); padding: 10px; font: 13px/20px sans-serif">
+        <div style="position: relative; width: 600px; height: 120px">
+          <p style="position: absolute; left: 10px; top: 20px; margin: 0; white-space: nowrap; color: rgb(208, 214, 224)">Row text under a soft panel shadow</p>
+          <p data-expect="contrast:review" style="position: absolute; left: 10px; top: 70px; margin: 0; white-space: nowrap; color: rgb(176, 181, 190)">Row text under a spread shadow</p>
+          <div style="position: absolute; left: 230px; top: 0; width: 300px; height: 50px; background: rgb(15, 16, 17); box-shadow: rgba(8, 9, 10, 0.8) 0px 0px 32px 0px"></div>
+          <div style="position: absolute; left: 230px; top: 60px; width: 300px; height: 40px; background: rgb(15, 16, 17); box-shadow: rgba(8, 9, 10, 0.8) -12px 0px 32px 12px"></div>
+        </div>
+      </div>`,
+    name: "linear.app list rows near a panel shadow",
+  },
+  {
+    html: `
+      <div style="position: relative; width: 600px; height: 200px; background: rgb(9, 10, 11); overflow: hidden; font: 13px/20px sans-serif">
+        <div style="position: absolute; inset: 0; background: rgb(16, 17, 18)"></div>
+        <div style="position: relative; background: rgba(255, 255, 255, 0.01); height: 200px">
+          <div style="opacity: 0.8; padding: 20px">
+            <span data-expect="contrast:certain" style="color: rgb(138, 143, 152)">Properties</span>
+          </div>
+        </div>
+      </div>`,
+    name: "linear.app properties column at 80% over the frame background",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <canvas width="300" height="200" style="position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none"></canvas>
+        <header style="position: sticky; top: 0; z-index: 40; background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); padding: 18px">
+          <a style="color: rgb(82, 82, 91)">Developers</a>
+          <a data-expect="contrast:certain" style="color: rgb(187, 187, 187)">Ecosystem</a>
+        </header>
+        <header style="position: sticky; top: 56px; z-index: 40; background: rgba(255, 255, 255, 0.3); padding: 18px">
+          <a data-expect="contrast:review" style="color: rgb(82, 82, 91)">Console</a>
+        </header>
+        <div style="height: 1500px"></div>
+      </div>`,
+    name: "docs.avax.network header over a fixed canvas",
+  },
+  {
+    html: `
+      <style>
+        .rule-title { display: flex; align-items: last baseline; gap: 20px; width: 811px; margin: 0; color: rgb(32, 32, 32); font: 600 30px/40px sans-serif }
+        .rule-title::after { content: ""; display: block; flex: 1 0 32px; height: 7px; translate: 0px 6px; background-image: linear-gradient(rgb(22, 110, 63), rgb(22, 110, 63)), linear-gradient(rgb(230, 233, 231), rgb(230, 233, 231)); background-size: 7px 7px, 100% 1px; background-position: 100% 0px, 0px 3px; background-repeat: no-repeat }
+        .rule-back::after { translate: -400px -20px; height: 40px; background-size: 100% 100%, 100% 1px }
+      </style>
+      <div style="background: rgb(255, 255, 255); padding: 20px">
+        <h1 class="rule-title">Quickstart</h1>
+        <h1 class="rule-title rule-back" data-expect="contrast:review">Pulled back</h1>
+      </div>`,
+    name: "mintlify.com page title with a rule drawn after it",
+  },
+  {
+    html: `
+      <style>
+        .frame-narrow::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 9; pointer-events: none; background: linear-gradient(rgb(255, 255, 255) 0px, rgba(255, 255, 255, 0.737) 19%, rgba(255, 255, 255, 0.54) 34%, rgba(255, 255, 255, 0.38) 47%, rgba(255, 255, 255, 0.28) 56.5%, rgba(255, 255, 255, 0.192) 65%, rgba(255, 255, 255, 0.125) 73%, rgba(255, 255, 255, 0.075) 80.2%, rgba(255, 255, 255, 0.043) 86.1%, rgba(255, 255, 255, 0.02) 91%, rgba(255, 255, 255, 0.008) 95.2%, rgba(255, 255, 255, 0.004) 98.2%, rgba(255, 255, 255, 0)) }
+      </style>
+      <div class="frame-narrow" style="background: rgb(253, 253, 252); padding: 32px 20px 400px; font: 14px/20px sans-serif">
+        <h1 style="margin: 0; font: 500 14px/20px sans-serif; color: rgb(17, 17, 17)">Benji Taylor</h1>
+      </div>`,
+    name: "benji.org name half under a short top fade",
+  },
+  {
+    html: `
+      <style>
+        .frame-deep::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 9; pointer-events: none; background: linear-gradient(rgb(255, 255, 255) 0px, rgba(255, 255, 255, 0.737) 19%, rgba(255, 255, 255, 0.54) 34%, rgba(255, 255, 255, 0.38) 47%, rgba(255, 255, 255, 0.28) 56.5%, rgba(255, 255, 255, 0.192) 65%, rgba(255, 255, 255, 0.125) 73%, rgba(255, 255, 255, 0.075) 80.2%, rgba(255, 255, 255, 0.043) 86.1%, rgba(255, 255, 255, 0.02) 91%, rgba(255, 255, 255, 0.008) 95.2%, rgba(255, 255, 255, 0.004) 98.2%, rgba(255, 255, 255, 0)) }
+      </style>
+      <div class="frame-deep" style="background: rgb(253, 253, 252); padding: 22px 20px 400px; font: 14px/20px sans-serif">
+        <h1 data-expect="contrast:review" style="margin: 0; font: 500 14px/20px sans-serif; color: rgb(100, 100, 100)">Benji Taylor</h1>
+      </div>`,
+    name: "a gray name half under a short top fade",
+  },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); padding: 20px; font: 600 12px/16px sans-serif">
+        <div style="position: relative; width: 300px; height: 40px">
+          <span style="color: rgb(28, 30, 28)">FOR DEVELOPERS</span>
+          <button style="position: absolute; left: 30px; top: 0; z-index: 10; width: 32px; height: 32px; scale: 0; padding: 0; border: 0; background: rgb(255, 255, 255); box-shadow: rgba(20, 20, 20, 0.9) 0px 1px 2px 0px"></button>
+        </div>
+        <div style="position: relative; width: 300px; height: 40px">
+          <span data-expect="contrast:review" style="color: rgb(28, 30, 28)">FOR DEVELOPERS</span>
+          <button style="position: absolute; left: 30px; top: 0; z-index: 10; width: 0; height: 0; padding: 0; border: 0; box-shadow: rgba(20, 20, 20, 0.9) 0px 1px 2px 8px"></button>
+        </div>
+      </div>`,
+    name: "docs.mantle.xyz sidebar title under the shadow of a button scaled to nothing",
+  },
+  {
+    html: `
+      <div style="width: 400px; padding-left: 200px; background: rgb(0, 0, 0); color: rgb(255, 255, 255); font: 16px/24px sans-serif; mask-image: linear-gradient(to right, transparent 0, black 300px); -webkit-mask-image: linear-gradient(to right, transparent 0, black 300px); mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat; mask-size: 100% 100%; -webkit-mask-size: 100% 100%; mask-origin: content-box; -webkit-mask-origin: content-box"><span data-expect="contrast:review" style="margin-left: 110px">Fades from the content box</span></div>
+      <div style="width: 400px; padding-left: 200px; background: rgb(0, 0, 0); color: rgb(255, 255, 255); font: 16px/24px sans-serif; mask-image: linear-gradient(to right, transparent 0, black 300px); -webkit-mask-image: linear-gradient(to right, transparent 0, black 300px); mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat; mask-size: 100% 100%; -webkit-mask-size: 100% 100%"><span style="margin-left: 110px">Past the border box fade</span></div>`,
+    name: "a mask laid out from the content box",
+  },
+];
+
+const band = (top: number): string =>
+  `<div style="position: absolute; left: 0; right: 0; top: ${top}px; height: 240px; background: rgb(20, 20, 20)"></div>`;
+
+describe("contrast on faded, masked and pinned layers", () => {
+  let current: Engine | null = null;
+
+  afterEach(() => {
+    current?.stop();
+    current = null;
+    document.body.replaceChildren();
+    scrollTo(0, 0);
+  });
+
+  it("keeps a fixed header's verdict when scrolling restyles it", async () => {
+    document.body.innerHTML = `<section>
+      <div style="background: rgb(19, 18, 17); font: 14px/20px sans-serif">
+        <header id="bar" style="position: fixed; inset: 0 0 auto; z-index: 50; height: 56px; background: rgba(19, 18, 17, 0.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid transparent">
+          <nav style="padding: 18px"><a style="color: rgba(255, 255, 255, 0.6)">Business</a> <a style="color: rgba(255, 255, 255, 0.6)">Pricing</a></nav>
+        </header>
+        <div style="height: 462px"></div>
+        <div style="height: 660px; margin: 0 72px; border-radius: 28px; overflow: hidden; background: rgb(32, 31, 29)"><p style="margin: 40px; color: rgb(252, 252, 252)">Launch Bot</p></div>
+        <div style="height: 2000px"></div>
+      </div></section>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+    await engine.flushNow();
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    scrollTo(0, 600);
+
+    const bar = document.querySelector<HTMLElement>("#bar");
+
+    if (bar) {
+      bar.dataset.scrolled = "";
+      bar.style.borderBottomColor = "rgb(40, 40, 40)";
+    }
+
+    await vi.waitFor(
+      async () => {
+        await engine.flushNow();
+        expect(mismatches(engine, "aa")).toStrictEqual([]);
+      },
+      { interval: 100, timeout: 4000 }
+    );
+  });
+
+  it("judges text stuck to the bottom of the viewport where it rests", async () => {
+    document.body.innerHTML = `<section>
+      <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        ${band(innerHeight - 120)}
+        <div style="height: 2000px"></div>
+        <p data-expect="contrast:review" style="position: sticky; bottom: 0; margin: 0; color: rgb(255, 255, 255)">Resting on the dark band</p>
+        <div style="height: 400px"></div>
+      </div>
+      <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        ${band(innerHeight - 400)}
+        <div style="height: 2000px"></div>
+        <p data-expect="contrast:certain" style="position: sticky; bottom: 0; margin: 0; color: rgb(255, 255, 255)">Resting on white below the band</p>
+        <div style="height: 400px"></div>
+      </div></section>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    for (const y of [0, 900, 0]) {
+      scrollTo(0, y);
+
+      await vi.waitFor(
+        async () => {
+          await engine.flushNow();
+          expect(mismatches(engine, "aa")).toStrictEqual([]);
+        },
+        { interval: 100, timeout: 4000 }
+      );
+    }
+  });
+
+  it.each(CASES)("$name", async ({ html }) => {
+    document.body.innerHTML = `<section>${html}</section>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    await vi.waitFor(
+      async () => {
+        await engine.flushNow();
+        expect(mismatches(engine, "aa")).toStrictEqual([]);
+      },
+      { interval: 100, timeout: 4000 }
+    );
+  });
+});

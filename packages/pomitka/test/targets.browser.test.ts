@@ -53,10 +53,11 @@ const FIXTURE = `
 describe("targets", () => {
   let engine: Engine | null = null;
 
-  afterEach(() => {
+  afterEach(async () => {
     engine?.stop();
     engine = null;
     document.body.replaceChildren();
+    await fetch("/__pomitka/reset/targets-");
   });
 
   it("flags exactly the planted problems at aa", async () => {
@@ -82,7 +83,7 @@ describe("targets", () => {
     engine = await audit("aa", [target]);
 
     const section = document.body.querySelector("section");
-    const key = `${server.browser}-${Date.now()}`;
+    const key = `targets-${server.browser}-${Date.now()}`;
     const button =
       '<button style="width: 16px; height: 16px; border: 0; background: #ddd"></button>';
 

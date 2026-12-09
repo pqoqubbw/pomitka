@@ -1,5 +1,6 @@
 import { describe } from "../core/dom";
 import { attrOf, closestOf, matchesOf, parentOf } from "../core/el";
+import { indexed } from "../core/native";
 import { code, note } from "../core/sheet";
 import { settle, wait } from "../live/keyboard";
 import type {
@@ -72,7 +73,7 @@ const shift = (spot: Spot): number => {
 const movedItem = (spots: readonly Spot[]): Element | null => {
   let item: Element | null = null;
 
-  for (const [index, spot] of spots.entries()) {
+  for (const [index, spot] of indexed(spots)) {
     if (!spot.el.isConnected) {
       return null;
     }

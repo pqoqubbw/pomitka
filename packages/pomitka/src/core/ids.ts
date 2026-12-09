@@ -1,5 +1,5 @@
 import { DOC } from "./doc";
-import { attrOf } from "./el";
+import { attrOf, isDocumentNode } from "./el";
 import { indexIn } from "./epoch";
 import { SPACE_RUN } from "./text";
 
@@ -16,11 +16,11 @@ const tokensOf = (el: Element, attribute: string): string[] => [
 const rootOf = (el: Element): IdRoot | null => {
   const root = el.getRootNode();
 
-  return root instanceof Document || root instanceof ShadowRoot ? root : null;
+  return isDocumentNode(root) || root instanceof ShadowRoot ? root : null;
 };
 
 const queryAll = (root: IdRoot, selector: string): NodeListOf<Element> =>
-  root instanceof Document
+  isDocumentNode(root)
     ? DOC.querySelectorAll(root, selector)
     : root.querySelectorAll(selector);
 
@@ -59,7 +59,7 @@ const ownersById = (root: IdRoot): Map<string, Element[]> =>
 const isIdLookup = (node: Node): node is IdLookup => "getElementById" in node;
 
 const byIdIn = (root: IdRoot, id: string): Element | null => {
-  if (root instanceof Document) {
+  if (isDocumentNode(root)) {
     return DOC.getElementById(root, id);
   }
 
@@ -77,4 +77,4 @@ const uniqueTarget = (root: IdRoot, id: string): Element | null => {
 };
 
 export type { IdRoot };
-export { idCounts, ownersById, rootOf, tokensOf, uniqueTarget };
+export { byIdIn, idCounts, ownersById, rootOf, tokensOf, uniqueTarget };

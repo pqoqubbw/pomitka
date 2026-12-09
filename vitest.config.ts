@@ -75,33 +75,80 @@ const untouchedFixtures = (): Plugin => ({
   name: "untouched-fixtures",
 });
 
-const HELD_IMAGE = /^\/__pomitka\/(?<verb>hold|release)\/(?<key>[\w-]+)$/u;
+const HELD_IMAGE =
+  /^\/__pomitka\/(?<verb>hold|release|flaky|reset)\/(?<key>[\w-]+)$/u;
 
 const HELD_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="16"></svg>';
 
-const serveHeld = (response: ServerResponse): void => {
+const FLAKY_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="16"><rect width="40" height="16"/></svg>';
+
+const serveHeld = (response: ServerResponse, svg = HELD_SVG): void => {
   response.setHeader("content-type", "image/svg+xml");
   response.setHeader("cache-control", "no-store");
-  response.end(HELD_SVG);
+  response.end(svg);
 };
 
 const heldImages = (): Plugin => {
-  const held = new Map<string, ServerResponse>();
+  const held = new Map<string, ServerResponse[]>();
   const released = new Set<string>();
+  const tries = new Map<string, number>();
+  const reset = (prefix: string): void => {
+    for (const [waitingKey, waiting] of held) {
+      if (waitingKey.startsWith(prefix)) {
+        for (const image of waiting) {
+          serveHeld(image);
+        }
+
+        held.delete(waitingKey);
+      }
+    }
+
+    for (const done of [...released, ...tries.keys()]) {
+      if (done.startsWith(prefix)) {
+        released.delete(done);
+        tries.delete(done);
+      }
+    }
+  };
 
   return {
     configureServer: (server) => {
       server.middlewares.use((request, response, next) => {
-        const { key = "", verb } =
+        const { key: name = "", verb } =
           HELD_IMAGE.exec(request.url ?? "")?.groups ?? {};
+        const key = `${request.headers["user-agent"] ?? ""} ${name}`;
+
+        if (verb === "flaky") {
+          const image = request.headers["sec-fetch-dest"] === "image";
+          const count = (tries.get(key) ?? 0) + Number(image);
+
+          tries.set(key, count);
+
+          if (!image || count === 2) {
+            response.statusCode = 503;
+            response.end();
+          } else {
+            serveHeld(response, FLAKY_SVG);
+          }
+
+          return;
+        }
 
         if (verb === "hold") {
-          if (released.delete(key)) {
+          if (released.has(key)) {
             serveHeld(response);
           } else {
-            held.set(key, response);
+            held.set(key, [...(held.get(key) ?? []), response]);
           }
+
+          return;
+        }
+
+        if (verb === "reset") {
+          reset(key);
+          response.end();
 
           return;
         }
@@ -112,16 +159,12 @@ const heldImages = (): Plugin => {
           return;
         }
 
-        const image = held.get(key);
-
-        held.delete(key);
-
-        if (image) {
+        for (const image of held.get(key) ?? []) {
           serveHeld(image);
-        } else {
-          released.add(key);
         }
 
+        held.delete(key);
+        released.add(key);
         response.end();
       });
     },

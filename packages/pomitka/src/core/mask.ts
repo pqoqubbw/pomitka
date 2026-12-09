@@ -1,14 +1,17 @@
 import { parseColor } from "./color";
 import {
+  GRADIENT_CALL,
   argsOfList,
+  boxIn,
   cycled,
   linearLayers,
-  listOf,
   positionOf,
   regionOf,
+  stopsAt,
   wordsOf,
 } from "./layers";
 import type { Region } from "./layers";
+import { indexed } from "./native";
 
 type Stop = { alpha: number; at: number | null };
 
@@ -75,32 +78,6 @@ const stopsOf = (args: readonly string[], length: number): Stop[] | null => {
   return stops.length >= 2 ? stops : null;
 };
 
-const placed = (stops: Stop[], length: number): number[] => {
-  const out: (number | null)[] = stops.map((stop) => stop.at);
-
-  out[0] ??= 0;
-  out[out.length - 1] ??= length;
-
-  let last = 0;
-
-  for (let index = 0; index < out.length; index += 1) {
-    const at = out[index];
-
-    if (at === null || at === undefined) {
-      const next = out.findIndex((value, j) => j > index && value !== null);
-      const end = out[next] ?? length;
-      const gap = (end - last) / (next - index + 1);
-
-      out[index] = last + gap;
-    }
-
-    last = Math.max(last, out[index] ?? last);
-    out[index] = last;
-  }
-
-  return out.map((value) => value ?? 0);
-};
-
 const layerOf = (
   inner: string,
   width: number,
@@ -122,7 +99,7 @@ const layerOf = (
 };
 
 const opaqueSpans = (layer: Layer, length: number): Span[] => {
-  const at = placed(layer.stops, length);
+  const at = stopsAt(layer.stops, length);
   const alphas = layer.stops.map((stop) => stop.alpha);
   const spans: Span[] = [];
 
@@ -223,11 +200,20 @@ const reaches = (
   );
 };
 
+const LEGACY_COMPOSITE: Readonly<Record<string, string>> = {
+  "source-in": "intersect",
+  "source-over": "add",
+};
+
 const compositeOf = (
   style: CSSStyleDeclaration,
   layers: number
 ): "add" | "intersect" | null => {
-  const modes = new Set(listOf(style.maskComposite));
+  const modes = new Set(
+    argsOfList(style.maskComposite).map(
+      (mode) => LEGACY_COMPOSITE[mode.trim()] ?? mode.trim()
+    )
+  );
 
   if (layers === 1) {
     return "add";
@@ -268,6 +254,35 @@ const intersectAll = (
     })
   );
 
+const BOXES: ReadonlySet<string> = new Set([
+  "border-box",
+  "padding-box",
+  "content-box",
+]);
+
+const areaOf = (
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  name: string
+): (Region & { height: number; width: number }) | null => {
+  const word = name.trim();
+
+  if (!BOXES.has(word)) {
+    return null;
+  }
+
+  const area = boxIn(box, style, word);
+
+  return {
+    h: area.height,
+    height: area.height,
+    w: area.width,
+    width: area.width,
+    x: area.left - box.left,
+    y: area.top - box.top,
+  };
+};
+
 const maskIsInert = (
   style: CSSStyleDeclaration,
   box: DOMRect,
@@ -284,25 +299,36 @@ const maskIsInert = (
     return false;
   }
 
-  const sizes = listOf(style.maskSize);
-  const positions = listOf(style.maskPosition);
-  const repeats = listOf(style.maskRepeat);
+  const sizes = argsOfList(style.maskSize);
+  const positions = argsOfList(style.maskPosition);
+  const repeats = argsOfList(style.maskRepeat);
+  const origins = argsOfList(style.maskOrigin || "border-box");
+  const clips = argsOfList(style.maskClip || "border-box");
   const perLayer: Region[][] = [];
 
-  for (const [index, inner] of layers.entries()) {
-    const region = regionOf(
-      cycled(sizes, index, "auto"),
-      cycled(positions, index, "0px 0px"),
-      cycled(repeats, index, "repeat"),
-      box
-    );
+  for (const [index, inner] of indexed(layers)) {
+    const origin = areaOf(style, box, cycled(origins, index, "border-box"));
+    const clip = areaOf(style, box, cycled(clips, index, "border-box"));
+    const laid =
+      origin === null
+        ? null
+        : regionOf(
+            cycled(sizes, index, "auto"),
+            cycled(positions, index, "0px 0px"),
+            cycled(repeats, index, "repeat"),
+            origin
+          );
+    const region =
+      laid === null || origin === null
+        ? null
+        : { ...laid, x: laid.x + origin.x, y: laid.y + origin.y };
     const layer = region === null ? null : layerOf(inner, region.w, region.h);
 
-    if (region === null || layer === null) {
+    if (region === null || layer === null || clip === null) {
       return false;
     }
 
-    perLayer.push(opaqueRects(layer, region));
+    perLayer.push(intersectAll(opaqueRects(layer, region), [clip]));
   }
 
   let rects = composite === "add" ? perLayer.flat() : (perLayer[0] ?? []);
@@ -325,5 +351,179 @@ const maskIsInert = (
   );
 };
 
-export type { Scroll };
-export { maskIsInert };
+type Range = { hi: number; lo: number };
+
+const alphaAt = (
+  at: readonly number[],
+  alphas: readonly number[],
+  p: number
+): number => {
+  const last = at.length - 1;
+
+  if (p <= (at[0] ?? 0)) {
+    return alphas[0] ?? 0;
+  }
+
+  if (p >= (at[last] ?? 0)) {
+    return alphas[last] ?? 0;
+  }
+
+  const next = at.findIndex((value) => value > p);
+  const from = at[next - 1] ?? 0;
+  const to = at[next] ?? from;
+  const a = alphas[next - 1] ?? 0;
+  const b = alphas[next] ?? a;
+
+  return to > from ? a + ((b - a) * (p - from)) / (to - from) : b;
+};
+
+const spanRange = (layer: Layer, length: number, [from, to]: Span): Range => {
+  const at = stopsAt(layer.stops, length);
+  const alphas = layer.stops.map((stop) => stop.alpha);
+  const start = layer.reversed ? length - to : from;
+  const end = layer.reversed ? length - from : to;
+  const a = Math.max(start, 0);
+  const b = Math.min(end, length);
+
+  if (b < a) {
+    return { hi: 0, lo: 0 };
+  }
+
+  const values = [alphaAt(at, alphas, a), alphaAt(at, alphas, b)];
+
+  for (const [index, value] of indexed(at)) {
+    if (value >= a && value <= b) {
+      values.push(alphas[index] ?? 0);
+    }
+  }
+
+  const outside = start < -SLACK || end > length + SLACK;
+
+  return {
+    hi: Math.max(...values),
+    lo: outside ? 0 : Math.min(...values),
+  };
+};
+
+const layerRange = (layer: Layer, region: Region, text: Region): Range => {
+  const along = layer.axis === "x";
+  const cross: Span = along
+    ? [text.y - region.y, text.y + text.h - region.y]
+    : [text.x - region.x, text.x + text.w - region.x];
+  const size = along ? region.h : region.w;
+
+  if (cross[1] <= SLACK || cross[0] >= size - SLACK) {
+    return { hi: 0, lo: 0 };
+  }
+
+  const range = spanRange(
+    layer,
+    along ? region.w : region.h,
+    along
+      ? [text.x - region.x, text.x + text.w - region.x]
+      : [text.y - region.y, text.y + text.h - region.y]
+  );
+
+  return cross[0] < -SLACK || cross[1] > size + SLACK
+    ? { ...range, lo: 0 }
+    : range;
+};
+
+const plainBoxes = (style: CSSStyleDeclaration): boolean =>
+  [style.maskOrigin, style.maskClip].every(
+    (value) =>
+      value === undefined ||
+      value === "" ||
+      argsOfList(value).every((item) => item.trim() === "border-box")
+  );
+
+const maskRange = (
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  text: DOMRect
+): Range | null => {
+  const layers = linearLayers(style.maskImage);
+  const composite = layers === null ? null : compositeOf(style, layers.length);
+
+  if (
+    layers === null ||
+    composite === null ||
+    !plainMode(style) ||
+    !plainBoxes(style)
+  ) {
+    return null;
+  }
+
+  const sizes = argsOfList(style.maskSize);
+  const positions = argsOfList(style.maskPosition);
+  const repeats = argsOfList(style.maskRepeat);
+  const local: Region = {
+    h: text.height,
+    w: text.width,
+    x: text.left - box.left,
+    y: text.top - box.top,
+  };
+  let lo = composite === "add" ? 0 : 1;
+  let hi = lo;
+
+  for (const [index, inner] of indexed(layers)) {
+    const region = regionOf(
+      cycled(sizes, index, "auto"),
+      cycled(positions, index, "0px 0px"),
+      cycled(repeats, index, "repeat"),
+      box
+    );
+    const layer = region === null ? null : layerOf(inner, region.w, region.h);
+
+    if (region === null || layer === null) {
+      return null;
+    }
+
+    const range = layerRange(layer, region, local);
+
+    if (composite === "add") {
+      lo = 1 - (1 - lo) * (1 - range.lo);
+      hi = 1 - (1 - hi) * (1 - range.hi);
+    } else {
+      lo *= range.lo;
+      hi *= range.hi;
+    }
+  }
+
+  const outside =
+    local.x < -SLACK ||
+    local.y < -SLACK ||
+    local.x + local.w > box.width + SLACK ||
+    local.y + local.h > box.height + SLACK;
+
+  return { hi, lo: outside ? 0 : lo };
+};
+
+const maskPeak = (style: CSSStyleDeclaration): number | null => {
+  const [layer, ...rest] = argsOfList(style.maskImage);
+  const inner = GRADIENT_CALL.exec(layer?.trim() ?? "")?.groups?.inner;
+
+  if (inner === undefined || rest.length > 0 || !plainMode(style)) {
+    return null;
+  }
+
+  const [head = "", ...stops] = argsOfList(inner);
+  const lead = COLOR.exec(head.trim())?.groups?.color;
+  const first = lead === undefined ? null : parseColor(lead);
+  let peak = first?.rgba.a ?? 0;
+
+  for (const stop of stops) {
+    const color = COLOR.exec(stop.trim())?.groups?.color;
+    const parsed = color === undefined ? null : parseColor(color);
+
+    if (parsed === null) {
+      return null;
+    }
+
+    peak = Math.max(peak, parsed.rgba.a);
+  }
+
+  return peak;
+};
+
+export { maskIsInert, maskPeak, maskRange };

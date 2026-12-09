@@ -14,7 +14,7 @@ const descriptorOf = (name: string): PropertyDescriptor | null => {
   let found: PropertyDescriptor | null = null;
 
   for (
-    let proto: object | null = Document.prototype;
+    let proto = Object.getPrototypeOf(document) as object | null;
     proto !== null && found === null;
     proto = Object.getPrototypeOf(proto) as object | null
   ) {
@@ -62,6 +62,8 @@ const DOC = {
     ? HTMLElementTagNameMap[K]
     : HTMLElement => call(doc, "createElement", [tag]),
   createRange: (doc: Document): Range => call(doc, "createRange", []),
+  currentScript: (doc: Document): HTMLOrSVGScriptElement | null =>
+    read(doc, "currentScript"),
   createSvg: <K extends keyof SVGElementTagNameMap>(
     doc: Document,
     tag: K
@@ -81,14 +83,14 @@ const DOC = {
   ): TreeWalker => call(doc, "createTreeWalker", [root, what, filter]),
   defaultView: (doc: Document): (Window & typeof globalThis) | null =>
     read(doc, "defaultView"),
-  dispatchEvent: (doc: Document, event: Event): boolean =>
-    call(doc, "dispatchEvent", [event]),
   documentElement: (doc: Document): HTMLElement => read(doc, "documentElement"),
   elementFromPoint: (doc: Document, x: number, y: number): Element | null =>
     call(doc, "elementFromPoint", [x, y]),
   elementsFromPoint: (doc: Document, x: number, y: number): Element[] =>
     call(doc, "elementsFromPoint", [x, y]),
   fonts: (doc: Document): FontFaceSet => read(doc, "fonts"),
+  forms: (doc: Document): HTMLCollectionOf<HTMLFormElement> =>
+    read(doc, "forms"),
   getAnimations: (doc: Document): Animation[] => call(doc, "getAnimations", []),
   getElementById: (doc: Document, id: string): HTMLElement | null =>
     call(doc, "getElementById", [id]),

@@ -1,0 +1,382 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { createPomitka } from "../src";
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, sleep } from "./helpers";
+
+const blobUrl = (parts: BlobPart[], type: string): string =>
+  URL.createObjectURL(new Blob(parts, { type }));
+
+const svgUrl = (body: string): string =>
+  blobUrl(
+    [
+      `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">${body}</svg>`,
+    ],
+    "image/svg+xml"
+  );
+
+const WHITE_RECT = '<rect width="10" height="10" fill="#fff"/>';
+
+const WHITE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">${WHITE_RECT}</svg>`;
+
+const pngBytes = async (
+  fill: string,
+  size = 4
+): Promise<Uint8Array<ArrayBuffer>> => {
+  const canvas = new OffscreenCanvas(size, size);
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = fill;
+    paint.fillRect(0, 0, size, size);
+  }
+
+  const blob = await canvas.convertToBlob({ type: "image/png" });
+
+  return new Uint8Array(await blob.arrayBuffer());
+};
+
+const apngUrl = async (): Promise<string> => {
+  const png = await pngBytes("#fff");
+  const header = png.subarray(0, 33);
+  const actl = Uint8Array.of(
+    0,
+    0,
+    0,
+    8,
+    97,
+    99,
+    84,
+    76,
+    0,
+    0,
+    0,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  );
+
+  return blobUrl([header, actl, png.subarray(33)], "image/png");
+};
+
+const animatedWebpUrl = (): string => {
+  const bytes = new Uint8Array(30);
+
+  const ascii = (text: string, at: number): void => {
+    bytes.set(new TextEncoder().encode(text), at);
+  };
+
+  ascii("RIFF", 0);
+  ascii("WEBP", 8);
+  ascii("VP8X", 12);
+  bytes[20] = 2;
+
+  return blobUrl([bytes], "image/webp");
+};
+
+const gifUrl = (): string =>
+  blobUrl(
+    [
+      Uint8Array.of(
+        71,
+        73,
+        70,
+        56,
+        57,
+        97,
+        1,
+        0,
+        1,
+        0,
+        128,
+        0,
+        0,
+        255,
+        255,
+        255,
+        0,
+        0,
+        0,
+        44,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        0,
+        2,
+        2,
+        68,
+        1,
+        0,
+        59
+      ),
+    ],
+    "image/gif"
+  );
+
+const verdict = (engine: Engine): string => {
+  const el = document.querySelector("[data-probe]");
+  const issue = [...engine.issues.values()].find(
+    (item) => item.el === el && item.rule === "contrast"
+  );
+
+  return issue?.tier ?? "pass";
+};
+
+const onBody = (url: string, size = ""): string =>
+  `<style>body { background: rgb(255, 255, 255) url("${url}") ${size}; }</style>
+   <p data-probe style="margin: 20px; color: rgb(0, 0, 0); font: 16px sans-serif">Text on an image</p>`;
+
+const until = async (engine: Engine, want: string): Promise<string> => {
+  for (let tries = 0; tries < 40 && verdict(engine) !== want; tries += 1) {
+    await sleep(100);
+    await engine.flushNow();
+  }
+
+  return verdict(engine);
+};
+
+describe("contrast on background images", () => {
+  let engines: Engine[] = [];
+
+  afterEach(async () => {
+    for (const engine of engines) {
+      engine.stop();
+    }
+
+    engines = [];
+    document.body.replaceChildren();
+    await fetch("/__pomitka/reset/image-");
+  });
+
+  const check = async (html: string): Promise<Engine> => {
+    document.body.innerHTML = html;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    return engine;
+  };
+
+  it("reads a still svg and a still png", async () => {
+    expect(verdict(await check(onBody(svgUrl(WHITE_RECT))))).toBe("pass");
+
+    const png = blobUrl([await pngBytes("#fff")], "image/png");
+
+    expect(verdict(await check(onBody(png)))).toBe("pass");
+  });
+
+  it.each([
+    [
+      "an svg with a SMIL animation",
+      () =>
+        svgUrl(
+          '<rect width="10" height="10" fill="#fff"><animate attributeName="fill" values="#fff;#000" dur="2s" repeatCount="indefinite"/></rect>'
+        ),
+      "",
+    ],
+    [
+      "an svg with a CSS animation",
+      () =>
+        svgUrl(
+          `<style>@keyframes dark { to { fill: #000; } } rect { animation: dark 2s infinite; }</style>${WHITE_RECT}`
+        ),
+      "",
+    ],
+    [
+      "an svg whose media query depends on its drawn size",
+      () =>
+        svgUrl(
+          `<style>@media (min-width: 300px) { rect { fill: #000; } }</style>${WHITE_RECT}`
+        ),
+      "0 0 / 100% 100%",
+    ],
+    [
+      "an svg that embeds another image",
+      () =>
+        svgUrl(
+          `${WHITE_RECT}<image href="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACwAAAAAAQABAAACAkQBADs=" width="10" height="10"/>`
+        ),
+      "",
+    ],
+    [
+      "an svg whose filter is drawn at screen resolution",
+      () =>
+        svgUrl(
+          `<filter id="n"><feTurbulence baseFrequency="0.9"/></filter>${WHITE_RECT}<rect width="10" height="10" filter="url(#n)" opacity="0.1"/>`
+        ),
+      "",
+    ],
+    ["a gif", gifUrl, ""],
+    ["an animated png", apngUrl, ""],
+    ["an animated webp", animatedWebpUrl, ""],
+  ])("does not read %s", async (_, url, size) => {
+    expect(verdict(await check(onBody(await url(), size)))).toBe("review");
+  });
+
+  it("rechecks text once a slow image arrives", async () => {
+    const key = `image-slow${Date.now()}`;
+
+    document.body.innerHTML = onBody(`/__pomitka/hold/${key}`);
+    await sleep(200);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+
+    expect(verdict(engine)).toBe("review");
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    await expect(until(engine, "pass")).resolves.toBe("pass");
+  });
+
+  it("settles once a slow image the check waits for has arrived", async () => {
+    const key = `image-settle${Date.now()}`;
+
+    document.body.innerHTML = onBody(`/__pomitka/hold/${key}`);
+
+    const instance = createPomitka({ rules: [contrast] });
+    const release = setTimeout(() => {
+      void fetch(`/__pomitka/release/${key}`);
+    }, 1200);
+
+    try {
+      await instance.settled();
+
+      const el = document.querySelector("[data-probe]");
+      const issue = instance
+        .issues()
+        .find((item) => item.el === el && item.rule === "contrast");
+
+      expect(issue?.tier ?? "pass").toBe("pass");
+    } finally {
+      clearTimeout(release);
+      instance.destroy();
+    }
+  });
+
+  it("reads an image first seen in content added after the first pass", async () => {
+    const engine = await check(
+      `<p style="color: rgb(0, 0, 0); background: rgb(255, 255, 255)">Hello</p>`
+    );
+    const late = svgUrl(WHITE_RECT);
+
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div style="background: rgb(255, 255, 255) url('${late}')"><p data-probe style="margin: 0; padding: 20px; color: rgb(0, 0, 0)">Inserted later</p></div>`
+    );
+
+    const loaded = new Image();
+
+    loaded.src = late;
+    await loaded.decode();
+    await engine.flushNow();
+
+    await vi.waitFor(
+      async () => {
+        await engine.flushNow();
+        expect(verdict(engine)).toBe("pass");
+      },
+      { interval: 100, timeout: 4000 }
+    );
+  });
+
+  it("reads an image after a page that used many others", async () => {
+    const many = Array.from(
+      { length: 70 },
+      (_, index) =>
+        `<div style="height: 2px; background: url('${svgUrl(`<rect width="10" height="10" fill="rgb(${index}, ${index}, ${index})"/>`)}')"></div>`
+    ).join("");
+
+    const first = await check(many);
+
+    first.stop();
+
+    expect(verdict(await check(onBody(svgUrl(WHITE_RECT))))).toBe("pass");
+  });
+
+  it.each([
+    [
+      "fetch",
+      () => {
+        const own = Object.getOwnPropertyDescriptor(window, "fetch");
+
+        Object.defineProperty(window, "fetch", {
+          configurable: true,
+          value: async () =>
+            await Promise.resolve(
+              new Response(WHITE_SVG, {
+                headers: { "content-type": "image/svg+xml" },
+              })
+            ),
+          writable: true,
+        });
+
+        return () => {
+          if (own) {
+            Object.defineProperty(window, "fetch", own);
+          }
+        };
+      },
+    ],
+    [
+      "Response.prototype.arrayBuffer",
+      () => {
+        const own = Object.getOwnPropertyDescriptor(
+          Response.prototype,
+          "arrayBuffer"
+        );
+
+        Object.defineProperty(Response.prototype, "arrayBuffer", {
+          configurable: true,
+          value: async () =>
+            await Promise.resolve(new TextEncoder().encode(WHITE_SVG).buffer),
+          writable: true,
+        });
+
+        return () => {
+          if (own) {
+            Object.defineProperty(Response.prototype, "arrayBuffer", own);
+          }
+        };
+      },
+    ],
+  ])("reads the real image when the page replaces %s", async (_, replace) => {
+    const dark = svgUrl('<rect width="10" height="10" fill="#000"/>');
+    const restore = replace();
+
+    try {
+      const engine = await check(onBody(dark));
+
+      await expect(until(engine, "certain")).resolves.toBe("certain");
+    } finally {
+      restore();
+    }
+  });
+
+  it("reads an image in each of two engines on one page", async () => {
+    document.body.innerHTML = onBody(svgUrl(WHITE_RECT));
+
+    const [first, second] = await Promise.all([
+      audit("aa", [contrast]),
+      audit("aa", [contrast]),
+    ]);
+
+    engines.push(first, second);
+
+    expect([verdict(first), verdict(second)]).toStrictEqual(["pass", "pass"]);
+  });
+});

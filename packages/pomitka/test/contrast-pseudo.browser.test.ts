@@ -89,18 +89,18 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "clipped:certain:",
-      "cross-edge:review:a pseudo-element paints behind the text",
+      "cross-edge:review:a pseudo-element paints over or under the text",
       "cross-faint:certain:",
-      "direct:review:a pseudo-element paints behind the text",
+      "direct:review:a pseudo-element paints over or under the text",
       "edge:certain:",
       "gutter:certain:",
       "hair:certain:",
-      "half:review:a pseudo-element paints behind the text",
+      "half:review:a pseudo-element paints over or under the text",
       "line:certain:",
       "marker:certain:",
       "over:certain:",
       "ringed:certain:",
-      "round:review:a pseudo-element paints behind the text",
+      "round:review:a pseudo-element paints over or under the text",
       "shade:certain:",
       "sunk-loose:certain:",
       "tab-faint:certain:",
@@ -137,7 +137,6 @@ describe("contrast with pseudo-element fills", () => {
       "fade:review:a mask is applied",
       "faded-corner:review:a mask is applied",
       "faded-side:certain:",
-      "inner-out-of-reach:review:a mask is applied",
       "inner-scroller:certain:",
       "left-half:review:a mask is applied",
       "radial:review:a mask is applied",
@@ -155,7 +154,7 @@ describe("contrast with pseudo-element fills", () => {
       </section>
       <section style="background: #fff; padding: 8px; position: relative">
         <div style="position: absolute; left: 0; top: 0; width: 40px; height: 40px; background: #f00"></div>
-        <div style="${glass}"><span id="glass-busy" style="color: #333">On frosted glass near a red box</span></div>
+        <div style="${glass}"><span id="glass-busy" style="color: #666">On frosted glass near a red box</span></div>
       </section>
       <header style="position: sticky; top: 0; ${glass}"><span id="glass-pinned" style="color: #333">On a frosted header</span></header>
       <div style="height: 2000px"></div>
@@ -269,7 +268,7 @@ describe("contrast with pseudo-element fills", () => {
     await engine.flushNow();
 
     expect(snapshot(engine)).toStrictEqual([
-      "key-glow:review:a pseudo-element paints behind the text",
+      "key-glow:review:a pseudo-element paints over or under the text",
     ]);
   });
 
@@ -282,12 +281,13 @@ describe("contrast with pseudo-element fills", () => {
     document.body.innerHTML = `
       <style>
         .frame { display: flex; position: relative; gap: 8px; padding: 12px; }
+        .dim { opacity: 0.9; }
         .frame::before { content: ""; position: absolute; inset: -1px; border-radius: 20px; border: 1px solid rgb(35, 37, 42); mask: linear-gradient(#000, transparent) intersect, linear-gradient(to right, #000, transparent 50%) intersect; }
       </style>
       <section style="background: rgb(8, 9, 10); padding: 40px 0">
         <div class="frame">
           <a href="#a" style="${card} background: linear-gradient(0deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.4)), linear-gradient(rgb(178, 213, 255), rgb(223, 209, 255))"><p id="veiled" style="${quote}">Build a better product</p></a>
-          <a href="#b" style="${card} background: rgb(228, 242, 34)"><p id="carded" style="${quote} opacity: 0.9">Our speed is intense</p></a>
+          <a href="#b" style="${card} background: rgb(228, 242, 34)"><p id="carded" class="dim" style="${quote}">Our speed is intense</p></a>
         </div>
         <div class="frame">
           <a href="#c" style="${card} background: linear-gradient(rgba(178, 213, 255, 0.5), rgb(223, 209, 255))"><p id="seethrough" style="${quote}">Half the stops are translucent</p></a>
@@ -302,11 +302,7 @@ describe("contrast with pseudo-element fills", () => {
     engines.push(engine);
     await engine.flushNow();
 
-    expect(snapshot(engine)).toStrictEqual([
-      "bare:review:a pseudo-element paints behind the text",
-      "low:certain:",
-      "seethrough:review:the background is an image or gradient",
-    ]);
+    expect(snapshot(engine)).toStrictEqual(["low:certain:"]);
   });
 
   it("decides text on a frosted popup from the darkest and lightest backdrop it could blur", async () => {
@@ -331,7 +327,7 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "dim:certain:",
-      "thin:review:a backdrop filter is applied",
+      "thin:review:the background is an image or gradient",
     ]);
   });
 
@@ -360,7 +356,7 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "dim:certain:",
-      "wedged:review:a pseudo-element paints behind the text",
+      "wedged:review:a pseudo-element paints over or under the text",
     ]);
   });
 
@@ -427,8 +423,8 @@ describe("contrast with pseudo-element fills", () => {
     expect(snapshot(engine)).toStrictEqual([
       "dim:certain:",
       "faint:certain:",
-      "grouped:review:a pseudo-element paints behind the text",
-      "odd:review:a pseudo-element paints behind the text",
+      "grouped:review:a pseudo-element paints over or under the text",
+      "odd:review:a pseudo-element paints over or under the text",
       "washed:certain:",
     ]);
   });

@@ -1,6 +1,6 @@
 import { DOC } from "../core/doc";
 import { textOf, describe, isRendered } from "../core/dom";
-import { attrOf, closestOf, hasAttrOf } from "../core/el";
+import { attrOf, closestOf, hasAttrOf, isDocumentNode } from "../core/el";
 import { createSlicer } from "../core/schedule";
 import { code, note } from "../core/sheet";
 import type {
@@ -185,7 +185,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   ): boolean => {
     const root = link.getRootNode();
     const scope =
-      root instanceof Document || root instanceof ShadowRoot ? root : ctx.doc;
+      isDocumentNode(root) || root instanceof ShadowRoot ? root : ctx.doc;
 
     const found = (id: string): boolean =>
       ctx.byId(link, id) !== null || namesIn(names, scope).has(id);

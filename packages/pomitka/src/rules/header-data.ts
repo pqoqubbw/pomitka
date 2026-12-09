@@ -2,6 +2,7 @@ import { explicitRole } from "../core/aria";
 import { describe, isAriaHidden, textOf } from "../core/dom";
 import { closestOf, closestUp, hasAttrOf } from "../core/el";
 import { tokensOf } from "../core/ids";
+import { indexed } from "../core/native";
 import { code, note } from "../core/sheet";
 import type {
   CardCopy,
@@ -214,7 +215,7 @@ const positionOf = (
     const line = grid.slots[row] ?? [];
     let found = false;
 
-    for (const [column, slot] of line.entries()) {
+    for (const [column, slot] of indexed(line)) {
       if (slot === cell) {
         rows.add(row);
         columns.add(column);
@@ -228,6 +229,16 @@ const positionOf = (
   }
 
   return { columns, rows };
+};
+
+const highest = (values: Iterable<number>, floor: number): number => {
+  let high = floor;
+
+  for (const value of values) {
+    high = Math.max(high, value);
+  }
+
+  return high;
 };
 
 const assigned = (
@@ -327,11 +338,11 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
 
   const start = grid.starts.get(el) ?? 0;
   const { columns, rows } = positionOf(grid, el, start);
-  const last = Math.max(start, ...rows);
+  const last = highest(rows, start);
 
   growUntil(grid, () => grid.built > last);
 
-  const right = Math.max(...columns);
+  const right = highest(columns, -Infinity);
 
   if (
     (el.id !== "" && referencedIds(table, ctx).has(el.id)) ||
@@ -349,7 +360,10 @@ const scan = (el: Element, ctx: RuleContext): Finding | null => {
     return null;
   }
 
-  const width = Math.max(...slots.map((line) => line.length));
+  const width = highest(
+    slots.map((line) => line.length),
+    -Infinity
+  );
   const rowLines = [...rows].map((row) => slots[row] ?? []);
   const columnLines = [...columns].map((column) =>
     slots.map((line) => line[column])
@@ -448,4 +462,12 @@ const headerData: Rule = {
   value,
 };
 
-export { cachedGrid, growUntil, headerData, kindOf, positionOf, tableOf };
+export {
+  cachedGrid,
+  growUntil,
+  headerData,
+  highest,
+  kindOf,
+  positionOf,
+  tableOf,
+};

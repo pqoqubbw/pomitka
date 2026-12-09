@@ -11,6 +11,7 @@ import {
 } from "../core/autofill";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
 import { attrOf, closestOf, hasAttrOf, matchesOf } from "../core/el";
+import { times } from "../core/native";
 import { code, note, replaced } from "../core/sheet";
 import { capitalize } from "../core/text";
 import type {
@@ -84,11 +85,8 @@ const isOffLike = (token: string): boolean =>
 const damerau = (a: string, b: string): number => {
   const rows = a.length + 1;
   const cols = b.length + 1;
-  const table: number[][] = Array.from({ length: rows }, (_row, i) =>
-    Array.from(
-      { length: cols },
-      (_col, j) => Math.max(i, j) * Number(i * j === 0)
-    )
+  const table: number[][] = times(rows, (i) =>
+    times(cols, (j) => Math.max(i, j) * Number(i * j === 0))
   );
   const cell = (i: number, j: number): number => table[i]?.[j] ?? 0;
 

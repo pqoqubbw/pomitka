@@ -1,4 +1,5 @@
 import { DOC } from "../../core/doc";
+import { removeNode } from "../../core/dom";
 import type { Instance } from "../../instance";
 import {
   EDGE,
@@ -327,7 +328,7 @@ const createShell = (options: ShellOptions): Shell => {
 
   const unmountCard = (): void => {
     options.dock(null, null);
-    cardHost.remove();
+    removeNode(cardHost);
   };
 
   const dropCard = (): void => {
@@ -888,7 +889,7 @@ const createShell = (options: ShellOptions): Shell => {
     DOC.removeEventListener(document, "keydown", onDocKey, true);
     DOC.removeEventListener(document, "pointerdown", onDocDown, true);
     data = null;
-    layer.remove();
+    removeNode(layer);
   };
 
   paint();
