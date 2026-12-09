@@ -240,6 +240,6 @@ describe("web platform tests accname and role cases", () => {
     await writeReport("wpt", rows);
     await writeReport("wpt-summary", summarise(rows));
 
-    expect(rows.filter((row) => row.verdict !== "error").length).toBe(1385);
+    expect(rows.filter((row) => row.verdict !== "error")).toHaveLength(1385);
   }, 900_000);
 });

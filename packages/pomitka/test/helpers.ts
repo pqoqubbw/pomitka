@@ -102,9 +102,7 @@ const mismatches = (engine: Engine, target: Target): string[] => {
     const got = [...(actual.get(el) ?? [])].toSorted().join(" ");
     const want = expected(el, target).join(" ");
 
-    return got === want
-      ? []
-      : [`${labelOf(el)}: got "${got}", want "${want}"`];
+    return got === want ? [] : [`${labelOf(el)}: got "${got}", want "${want}"`];
   });
 };
 

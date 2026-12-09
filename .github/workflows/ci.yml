@@ -123,12 +123,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: strict oracles
         run: >-
-          pnpm exec vitest run --project oracle
-          packages/pomitka/test/act.browser.test.ts
-          packages/pomitka/test/axe.browser.test.ts
-          packages/pomitka/test/non-text-contrast-oracle.browser.test.ts
-          packages/pomitka/test/contrast-oracle.browser.test.ts
-          packages/pomitka/test/colour-oracle.browser.test.ts
+          pnpm exec vitest run --project oracle packages/pomitka/test/act.browser.test.ts packages/pomitka/test/axe.browser.test.ts packages/pomitka/test/non-text-contrast-oracle.browser.test.ts packages/pomitka/test/contrast-oracle.browser.test.ts packages/pomitka/test/colour-oracle.browser.test.ts
 
   ci:
     name: ci
