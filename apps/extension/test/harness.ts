@@ -39,6 +39,7 @@ type Harness = {
   logs: () => string[];
   screenshot: (tab: Tab) => Promise<string>;
   close: () => Promise<void>;
+  healthy: () => Promise<boolean>;
 };
 
 const DIST = fileURLToPath(new URL("../dist", import.meta.url));
@@ -46,11 +47,31 @@ const IIFE = fileURLToPath(
   new URL("../../../packages/pomitka/dist/pomitka.iife.js", import.meta.url)
 );
 const STEP_MS = 100;
+const CALL_MS = 5000;
+const WORKER_MS = 15_000;
+const LOADED = `location.protocol !== "about:" && document.readyState === "complete"`;
 
 const sleep = async (ms: number): Promise<void> => {
   await new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
   });
+};
+
+const limited = async <T>(call: Promise<T>, what: string): Promise<T> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    return await Promise.race([
+      call,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`${what} got no answer in ${CALL_MS} ms`));
+        }, CALL_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 };
 
 const serve = async (pages: Pages): Promise<Server> => {
@@ -97,9 +118,10 @@ const targetsOf = async (
   browser: Browser,
   type: string
 ): Promise<Record<string, unknown>[]> => {
-  const response = await browser.cdp.send("Target.getTargets", {
-    filter: [{ type }],
-  });
+  const response = await limited(
+    browser.cdp.send("Target.getTargets", { filter: [{ type }] }),
+    "Target.getTargets"
+  );
 
   return isRecord(response) && Array.isArray(response.targetInfos)
     ? response.targetInfos.filter(isRecord)
@@ -117,7 +139,15 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
     binary: chromium.executablePath(),
     flags: ["--enable-unsafe-extension-debugging"],
   });
-  const { cdp } = browser;
+  const cdp = {
+    on: browser.cdp.on,
+    send: async (
+      method: string,
+      params?: Record<string, unknown>,
+      session?: string
+    ): Promise<unknown> =>
+      await limited(browser.cdp.send(method, params, session), method),
+  };
   const logged: string[] = [];
 
   cdp.on("Runtime.exceptionThrown", (params) => {
@@ -130,8 +160,6 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
 
   const loaded = await cdp.send("Extensions.loadUnpacked", { path: DIST });
   const id = isRecord(loaded) && typeof loaded.id === "string" ? loaded.id : "";
-
-  await sleep(STEP_MS * 5);
 
   const initialTabs = await targetsOf(browser, "tab");
   const known = new Set<unknown>(initialTabs.map((target) => target.targetId));
@@ -148,7 +176,9 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
       return cachedWorker.session;
     }
 
-    for (let tries = 0; tries < 50; tries += 1) {
+    const deadline = performance.now() + WORKER_MS;
+
+    while (performance.now() < deadline) {
       const workers = await targetsOf(browser, "service_worker");
       const worker = workers.find((target) => String(target.url).includes(id));
 
@@ -174,14 +204,30 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
     throw new Error("the extension service worker did not start");
   };
 
-  const inWorker = async (expression: string): Promise<unknown> =>
-    valueOf(
-      await cdp.send(
-        "Runtime.evaluate",
-        { awaitPromise: true, expression, returnByValue: true },
-        await workerSession()
-      )
-    );
+  const inWorker = async (expression: string): Promise<unknown> => {
+    try {
+      return valueOf(
+        await cdp.send(
+          "Runtime.evaluate",
+          { awaitPromise: true, expression, returnByValue: true },
+          await workerSession()
+        )
+      );
+    } catch (error) {
+      cachedWorker = null;
+      throw error;
+    }
+  };
+
+  const healthy = async (): Promise<boolean> => {
+    try {
+      return (await inWorker("true")) === true;
+    } catch {
+      return false;
+    }
+  };
+
+  await workerSession();
 
   let opened = 0;
 
@@ -316,22 +362,21 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
     return isRecord(shot) && typeof shot.data === "string" ? shot.data : "";
   };
 
-  const click = async (tab: Tab): Promise<void> => {
-    await cdp.send("Target.activateTarget", { targetId: tab.tabId });
-
-    const url = JSON.stringify(await urlOf(tab));
-
+  const ready = async (tab: Tab): Promise<void> => {
     for (let tries = 0; tries < 50; tries += 1) {
-      const active = await inWorker(
-        `chrome.tabs.query({ active: true, url: ${url} }).then((tabs) => tabs.length > 0)`
-      );
-
-      if (active === true) {
-        break;
+      if ((await evaluate(tab, LOADED)) === true) {
+        return;
       }
 
       await sleep(STEP_MS);
     }
+
+    throw new Error("the page did not finish loading");
+  };
+
+  const click = async (tab: Tab): Promise<void> => {
+    await ready(tab);
+    await cdp.send("Target.activateTarget", { targetId: tab.tabId });
 
     await cdp.send("Extensions.triggerAction", { id, targetId: tab.tabId });
   };
@@ -373,6 +418,7 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
     click,
     close,
     evaluate,
+    healthy,
     logs: () => [...logged],
     navigate,
     open,

@@ -422,4 +422,4 @@ const compositeKeys: Rule = {
   watch,
 };
 
-export { compositeKeys };
+export { FOLLOW_MS, compositeKeys };

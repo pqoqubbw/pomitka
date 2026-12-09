@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { compositeKeys } from "../src/rules/composite-keys";
 import {
-  COMPOSITE_MS,
+  FOLLOW_MS as COMPOSITE_MS,
+  compositeKeys,
+} from "../src/rules/composite-keys";
+import {
   LONG,
   POLL,
   ROVE,

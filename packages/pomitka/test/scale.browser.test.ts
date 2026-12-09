@@ -4,6 +4,7 @@ import { createPomitka } from "../src";
 import type { PomitkaEvent } from "../src";
 import { accessibleName, labelsOf } from "../src/core/accname";
 import { holdEpoch, releaseEpoch } from "../src/core/epoch";
+import { nextFrame } from "../src/live/keyboard";
 import { name } from "../src/rules/name";
 import { role } from "../src/rules/role";
 import type { Engine } from "../src/watch/engine";
@@ -15,7 +16,6 @@ const SECTION_PX = 900;
 const DEEP = 260;
 const ROWS = 4000;
 const FLIP_EVERY = 3;
-const STOP_MS = 400;
 const MANY = 3000;
 const ROW_PX = 40;
 
@@ -105,10 +105,8 @@ describe("engine at scale", () => {
     const { passes } = engine.stats;
 
     document.body.append(document.createElement("pomitka-page"));
-
-    await new Promise((resolve) => {
-      setTimeout(resolve, 400);
-    });
+    engine.drain();
+    await engine.flushNow();
 
     expect(engine.stats.passes).toBe(passes);
   });
@@ -125,12 +123,14 @@ describe("engine at scale", () => {
     const current = engine;
     const atLoad = unnamed(current);
 
-    for (let index = 0; index < SECTIONS; index += 1) {
-      scrollTo(0, index * SECTION_PX);
-
+    for (let index = 1; index < SECTIONS; index += 1) {
       await new Promise((resolve) => {
-        setTimeout(resolve, STOP_MS);
+        addEventListener("scroll", resolve, { once: true });
+        scrollTo(0, index * SECTION_PX);
       });
+
+      await nextFrame();
+      await current.flushNow();
 
       await expect
         .poll(() => {
@@ -141,7 +141,12 @@ describe("engine at scale", () => {
         .toBeTruthy();
     }
 
-    expect([atLoad, unnamed(current)]).toStrictEqual([SECTIONS, SECTIONS]);
+    await nextFrame();
+    current.drain();
+    await current.flushNow();
+
+    expect(atLoad).toBe(SECTIONS);
+    await expect.poll(() => unnamed(current), POLL).toBe(SECTIONS);
   });
 
   it("keeps walking when rows are recycled in the middle of a pass", async () => {

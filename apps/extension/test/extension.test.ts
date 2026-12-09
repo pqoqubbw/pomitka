@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { startHarness } from "./harness";
 import type { Harness } from "./harness";
@@ -116,6 +116,19 @@ const HOSTS = `[...document.querySelectorAll("pomitka-root")].map((el) => el.dat
 describe("extension", () => {
   beforeAll(async () => {
     harness = await startHarness(PAGES);
+  }, 60_000);
+
+  beforeEach(async ({ onTestFailed }) => {
+    if (!(await harness.healthy())) {
+      await harness.close();
+      harness = await startHarness(PAGES);
+    }
+
+    const current = harness;
+
+    onTestFailed(() => {
+      process.stderr.write(`${current.logs().join("\n")}\n`);
+    });
   }, 60_000);
 
   afterAll(async () => {

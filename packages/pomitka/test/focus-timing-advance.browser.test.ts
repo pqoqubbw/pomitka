@@ -2,15 +2,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { wait } from "../src/live/keyboard";
-import { autoAdvance } from "../src/rules/auto-advance";
+import { autoAdvance, LASTS_MS, EVAL_MS } from "../src/rules/auto-advance";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, parkPointer } from "./helpers";
 
 const LONG = 60_000;
 const TICK_MS = 800;
-const LASTS_MS = 5000;
-const EVAL_MS = 250;
 const MARGIN_MS = 50;
 const ADVANCE_MS = LASTS_MS + TICK_MS + EVAL_MS + MARGIN_MS;
 const POLL = { interval: 50, timeout: ADVANCE_MS + 2000 };

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { CALM_MS } from "../src/live/action";
 import { wait } from "../src/live/keyboard";
-import { routeTitle } from "../src/rules/route-title";
-import { timedRedirect } from "../src/rules/timed-redirect";
+import { routeTitle, LATE_MS } from "../src/rules/route-title";
+import { timedRedirect, NETWORK_CHECK_MS } from "../src/rules/timed-redirect";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, parkPointer } from "./helpers";
@@ -11,10 +12,7 @@ import { audit, parkPointer } from "./helpers";
 const POLL = { interval: 50, timeout: 5000 };
 const LONG = 60_000;
 const MARGIN_MS = 50;
-const CALM_MS = 400;
-const LATE_MS = 1000;
 const ROUTE_MS = CALM_MS + LATE_MS + MARGIN_MS;
-const NETWORK_CHECK_MS = 100;
 const LAST_TIMER_MS = 1800;
 
 const element = (selector: string): HTMLElement => {

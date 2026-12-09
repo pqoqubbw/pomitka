@@ -284,4 +284,4 @@ const contextChange: Rule = {
   watch,
 };
 
-export { contextChange };
+export { WINDOW_MS, contextChange };

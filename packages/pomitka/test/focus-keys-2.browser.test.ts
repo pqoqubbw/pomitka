@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { keyActivation } from "../src/rules/key-activation";
 import {
-  ACTIVATION_MS,
+  FOLLOW_MS as ACTIVATION_MS,
+  keyActivation,
+} from "../src/rules/key-activation";
+import {
   ADD,
   LONG,
   ON_KEYS,

@@ -2,12 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { wait } from "../src/live/keyboard";
-import { dragging } from "../src/rules/dragging";
+import { dragging, LATE_MS } from "../src/rules/dragging";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer } from "./helpers";
 
 const POLL = { interval: 50, timeout: 5000 };
-const LATE_MS = 450;
 const MARGIN_MS = 50;
 const LONG = 60_000;
 

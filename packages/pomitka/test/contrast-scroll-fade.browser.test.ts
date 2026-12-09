@@ -184,8 +184,6 @@ const settled = async (engine: Engine): Promise<string[]> => {
   return verdicts(engine);
 };
 
-const SCROLL_QUIET_MS = 400;
-
 const scrolledTo = async (
   engine: Engine,
   scroller: HTMLElement,
@@ -193,10 +191,9 @@ const scrolledTo = async (
 ): Promise<string[]> => {
   const { passes } = engine.stats;
 
-  scroller.scrollTop = top;
-
   await new Promise((resolve) => {
-    setTimeout(resolve, SCROLL_QUIET_MS);
+    scroller.addEventListener("scroll", resolve, { once: true });
+    scroller.scrollTop = top;
   });
 
   engine.rescan();

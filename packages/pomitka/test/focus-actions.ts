@@ -1,13 +1,13 @@
 import { afterEach, beforeEach } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { CALM_MS } from "../src/live/action";
 import { nextFrame, wait } from "../src/live/keyboard";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, parkPointer } from "./helpers";
 
 const POLL = { interval: 50, timeout: 5000 };
-const CALM_MS = 400;
 const MARGIN_MS = 50;
 const LONG = 60_000;
 

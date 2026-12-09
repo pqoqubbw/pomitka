@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createPomitka } from "../src";
-import { contrast } from "../src/rules/contrast";
+import { FIRST_QUIET_MS, contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit } from "./helpers";
 
@@ -11,8 +11,6 @@ const REVEAL = "a script sets its opacity, so it may still be fading in";
 
 const RANGE =
   "its opacity is animated, and it passes at only some of the values";
-
-const SCROLL_QUIET_MS = 400;
 
 const reasons = (engine: Engine): string[] =>
   [...engine.issues.values()]
@@ -330,10 +328,22 @@ describe("contrast while an entrance animation runs", () => {
       still.style.opacity = "0.5";
     }
 
-    const started = performance.now();
     const engine = await audit("aa", [contrast]);
 
     current = engine;
+
+    const fading = reasons(engine);
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, FIRST_QUIET_MS);
+    });
+
+    await engine.flushNow();
+
+    expect([fading, reasons(engine)]).toStrictEqual([
+      [],
+      [`dimmed:review:${REVEAL}`],
+    ]);
 
     await vi.waitFor(
       () => {
@@ -341,8 +351,6 @@ describe("contrast while an entrance animation runs", () => {
       },
       { interval: 20, timeout: 3000 }
     );
-
-    expect(performance.now() - started).toBeLessThan(800);
   });
 
   it("judges a resting scroll fade over its keyframe opacities", async () => {
@@ -389,9 +397,9 @@ describe("contrast while an entrance animation runs", () => {
         .map((issue) => `${issue.tier}:${issue.reason ?? ""}`);
 
     try {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 5600);
-      });
+      const quiet = await instance.settled();
+
+      expect([quiet, contrastOf()]).toStrictEqual([true, [`review:${REVEAL}`]]);
 
       window.clearInterval(timer);
 
@@ -594,10 +602,9 @@ describe("contrast while an entrance animation runs", () => {
       for (const top of [1200, 0]) {
         const { passes } = engine.stats;
 
-        track?.scrollTo({ top });
-
         await new Promise((resolve) => {
-          setTimeout(resolve, SCROLL_QUIET_MS);
+          track?.addEventListener("scroll", resolve, { once: true });
+          track?.scrollTo({ top });
         });
 
         engine.rescan();

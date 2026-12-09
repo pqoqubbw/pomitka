@@ -4192,4 +4192,4 @@ const createEngine = (options: EngineOptions): Engine => {
 };
 
 export type { Engine };
-export { createEngine };
+export { createEngine, MINOR_WAIT_MS, QUIET_MS };

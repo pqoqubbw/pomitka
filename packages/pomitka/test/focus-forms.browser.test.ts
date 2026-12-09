@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { CALM_MS } from "../src/live/action";
 import { wait } from "../src/live/keyboard";
 import { errorIdentification } from "../src/rules/error-identification";
 import { redundantEntry } from "../src/rules/redundant-entry";
@@ -9,7 +10,6 @@ import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer } from "./helpers";
 
 const POLL = { interval: 50, timeout: 5000 };
-const CALM_MS = 400;
 const MARGIN_MS = 50;
 const LONG = 60_000;
 
