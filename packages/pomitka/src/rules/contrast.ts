@@ -2468,6 +2468,10 @@ type Measured = {
 
 const PHOTOS: ReadonlySet<string> = new Set(["img", "picture", "video"]);
 
+const scrimOnly = (style: CSSStyleDeclaration): boolean =>
+  Number(style.opacity) < 1 ||
+  (paintTones(style)?.every((tone) => tone.a < 1) ?? false);
+
 const coverReason = (
   el: Element,
   text: DOMRect,
@@ -2480,11 +2484,24 @@ const coverReason = (
     text,
     ctx,
     (node, style, shadow, away, spill, at) => {
-      if (!shadow && spill === undefined && !paintsAbove(node, el)) {
-        media ||=
-          PHOTOS.has(tagOf(node)) ||
-          canvasBlank(node, style, { el, rect: at ?? text }, ctx) === false;
+      if (
+        !shadow &&
+        spill === undefined &&
+        !paintsAbove(node, el) &&
+        (PHOTOS.has(tagOf(node)) ||
+          canvasBlank(node, style, { el, rect: at ?? text }, ctx) === false)
+      ) {
+        media = true;
 
+        return true;
+      }
+
+      if (
+        !shadow &&
+        spill === undefined &&
+        !paintsAbove(node, el) &&
+        scrimOnly(style)
+      ) {
         return true;
       }
 

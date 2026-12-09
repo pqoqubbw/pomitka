@@ -325,7 +325,7 @@ describe("contrast on more rows taken from real pages", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("mintlify.com testimonial text over a photo card names the photo, not cover", async () => {
+  it("mintlify.com testimonial text over a photo card names the photo, not cover, unless a plain panel also blocks it", async () => {
     document.body.innerHTML = `<section>
       <div style="position: relative; width: 480px; height: 360px; background: rgb(250, 248, 245); font: 14px/20px sans-serif">
         <button type="button" style="all: unset; display: inline-block; width: 100%; height: 100%">
@@ -341,6 +341,11 @@ describe("contrast on more rows taken from real pages", () => {
         <p id="boxed" style="margin: 0; padding: 20px 0 0; color: rgb(255, 255, 255)">Photo over the text</p>
         <img alt="" src="${still("rgb(20, 20, 20)")}" style="position: absolute; left: 0; top: 16px; width: 60px; height: 30px">
       </div>
+      <div style="position: relative; width: 480px; height: 60px; background: rgb(30, 30, 30); font: 14px/20px sans-serif">
+        <img alt="" src="${still("rgb(90, 90, 90)")}" style="position: absolute; left: 0; top: 0; width: 80px; height: 60px">
+        <div style="position: absolute; left: 80px; top: 0; width: 80px; height: 60px; background: rgb(200, 200, 200)"></div>
+        <p id="split" style="position: relative; margin: 0; padding: 20px 0 0; color: rgb(255, 255, 255)">A photo and a pale panel under the text</p>
+      </div>
     </section>`;
 
     engine = await audit("aa", [contrast]);
@@ -352,6 +357,7 @@ describe("contrast on more rows taken from real pages", () => {
     ).toStrictEqual([
       `boxed:review:${COVERED_REASON}`,
       `quote:review:${MEDIA_REASON}`,
+      `split:review:${COVERED_REASON}`,
     ]);
   });
 
