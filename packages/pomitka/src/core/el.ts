@@ -221,7 +221,6 @@ const READ_MEMBERS = new Set([
   "previousElementSibling",
   "querySelector",
   "querySelectorAll",
-  "role",
   "shadowRoot",
   "style",
   "tabIndex",

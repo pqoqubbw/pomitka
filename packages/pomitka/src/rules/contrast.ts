@@ -101,7 +101,8 @@ import {
 import { note } from "../core/sheet";
 import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
-import { svgInk } from "../core/svg-ink";
+import { svgBudget, svgInk } from "../core/svg-ink";
+import type { Budget, SvgInk } from "../core/svg-ink";
 import { capitalize } from "../core/text";
 import { isTrackedHost } from "../live/hosts";
 import type {
@@ -843,6 +844,53 @@ const directText = (el: Element): { text: string; first: Text | null } => {
 
 const ranges = new WeakMap<Document, Range>();
 
+const BOXLESS = new Set(["contents", "inline", "none"]);
+
+const clipped = (style: CSSStyleDeclaration, axis: string): boolean =>
+  axis === "clip" && leadingNumber(style.overflowClipMargin) === 0;
+
+const clamped = (style: CSSStyleDeclaration): boolean =>
+  style.overflowY === "hidden" &&
+  style.webkitLineClamp !== "" &&
+  style.webkitLineClamp !== "none";
+
+const visibleOf = (rect: DOMRect, from: Element): DOMRect => {
+  const doc = from.ownerDocument;
+  let { left, top, right, bottom } = rect;
+
+  for (
+    let at: Element | null = from;
+    at && at !== DOC.body(doc) && at !== DOC.documentElement(doc);
+    at = parentOf(at)
+  ) {
+    const style = getComputedStyle(at);
+    const x = clipped(style, style.overflowX);
+    const y = clipped(style, style.overflowY) || clamped(style);
+
+    if ((x || y) && !BOXLESS.has(style.display)) {
+      const box = at.getBoundingClientRect();
+
+      if (x) {
+        left = Math.max(left, box.left);
+        right = Math.min(right, box.right);
+      }
+
+      if (y) {
+        top = Math.max(top, box.top);
+        bottom = Math.min(bottom, box.bottom);
+      }
+    }
+
+    if (style.position === "absolute" || style.position === "fixed") {
+      break;
+    }
+  }
+
+  return right > left && bottom > top
+    ? new DOMRect(left, top, right - left, bottom - top)
+    : rect;
+};
+
 const textRectOf = (node: Text): DOMRect => {
   const doc = node.ownerDocument;
   let range = ranges.get(doc);
@@ -864,7 +912,10 @@ const textRectOf = (node: Text): DOMRect => {
 
   return parent === null
     ? rect
-    : (inkOf(lines, node.data, getComputedStyle(parent), doc) ?? rect);
+    : visibleOf(
+        inkOf(lines, node.data, getComputedStyle(parent), doc) ?? rect,
+        parent
+      );
 };
 
 const sealedSlot = (
@@ -2444,6 +2495,34 @@ type Measured = {
   mapped?: number | undefined;
 };
 
+const PHOTOS: ReadonlySet<string> = new Set(["img", "picture", "video"]);
+
+const onPhoto = (
+  sample: Measured,
+  ctx: RuleContext,
+  harmless: Harmless | null
+): boolean => {
+  let photo = false;
+  const covered = underOthers(
+    sample.el,
+    sample.textRect,
+    ctx,
+    (node, style, shadow, away, spill, at) => {
+      if (!shadow && spill === undefined && !paintsAbove(node, sample.el)) {
+        photo ||= PHOTOS.has(tagOf(node));
+
+        return true;
+      }
+
+      return harmless?.(node, style, shadow, away, spill, at) ?? false;
+    },
+    true,
+    true
+  );
+
+  return photo && !covered;
+};
+
 const verdict = (
   sample: Measured,
   ratio: number,
@@ -2496,7 +2575,13 @@ const verdict = (
       ? textCovered(sample.el, sample.textRect, ctx)
       : underOthers(sample.el, sample.textRect, ctx, harmless, true, true);
 
-  return covered ? review(COVERED_REASON) : { ...base, tier: "certain" };
+  if (!covered) {
+    return { ...base, tier: "certain" };
+  }
+
+  return onPhoto(sample, ctx, harmless)
+    ? { ...review(MEDIA_REASON), data: { ...data, ratio: "?" } }
+    : review(COVERED_REASON);
 };
 
 type Sample = {
@@ -4851,48 +4936,147 @@ const veilHolds = (
 const aboveHolds = (
   node: Element,
   style: CSSStyleDeclaration,
-  judge: Judge
+  judge: Judge,
+  ctx: RuleContext
 ): boolean =>
-  !veils(node, style, judge.el) ||
-  (node !== judge.el &&
-    judge.el.contains(node) &&
-    veilHolds(node, style, judge));
+  tagOf(node) === "svg" && paintsAbove(node, judge.el)
+    ? strokedHolds(node, style, judge, judge.text, ctx)
+    : !veils(node, style, judge.el) ||
+      (node !== judge.el &&
+        judge.el.contains(node) &&
+        veilHolds(node, style, judge));
 
 const CHANNELS = ["r", "g", "b"] as const;
+
+const inkRange = (color: Rgba, ink: SvgInk): Rgba[] => {
+  const reach = 1 - ink.keep;
+  const low = { ...color };
+  const high = { ...color };
+
+  for (const tone of ink.tones) {
+    for (const channel of CHANNELS) {
+      const shift = reach * (tone[channel] - color[channel]);
+
+      low[channel] = Math.min(low[channel], color[channel] + shift);
+      high[channel] = Math.max(high[channel], color[channel] + shift);
+    }
+  }
+
+  return [low, high];
+};
 
 const svgHolds = (
   node: Element,
   style: CSSStyleDeclaration,
   { base: baseOf, fg, need }: Judge,
-  region: DOMRect | null
+  region: DOMRect | null,
+  budget: Budget
 ): boolean | null => {
-  const ink = svgInk(node, style, region);
+  const ink = svgInk(node, style, region, budget);
 
   if (ink === null) {
     return null;
   }
 
-  const base = baseOf();
-  const reach = 1 - ink.keep;
-  const low = { ...base };
-  const high = { ...base };
-
-  for (const tone of ink.tones) {
-    for (const channel of CHANNELS) {
-      const shift = reach * (tone[channel] - base[channel]);
-
-      low[channel] = Math.min(low[channel], base[channel] + shift);
-      high[channel] = Math.max(high[channel], base[channel] + shift);
-    }
-  }
-
-  const corners = [low, high];
+  const corners = inkRange(baseOf(), ink);
 
   return holdsAll(
     corners.map((back) => (fg.a < 1 ? onto(fg, back) : fg)),
     corners,
     need
   );
+};
+
+const PAINTED = new Set([
+  "color",
+  "d",
+  "fill",
+  "fillOpacity",
+  "filter",
+  "opacity",
+  "rotate",
+  "scale",
+  "stroke",
+  "strokeDasharray",
+  "strokeDashoffset",
+  "strokeOpacity",
+  "strokeWidth",
+  "transform",
+  "translate",
+  "visibility",
+]);
+
+const SMIL = "animate, animateColor, animateMotion, animateTransform, set";
+
+const paintMoves = (animations: readonly Animation[]): boolean =>
+  animations.some(
+    ({ effect, playState }) =>
+      playState !== "finished" &&
+      playState !== "idle" &&
+      (!(effect instanceof KeyframeEffect) ||
+        effect
+          .getKeyframes()
+          .some((frame) => Object.keys(frame).some((key) => PAINTED.has(key))))
+  );
+
+const newMoves = (): Map<Element, boolean> => new Map();
+
+const budgetOf = (ctx: RuleContext): Budget =>
+  ctx.pass("contrast:svg-budget", svgBudget);
+
+const svgMovesIn = (svg: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("contrast:svg-moves", newMoves);
+  let moves = known.get(svg);
+
+  if (moves === undefined) {
+    moves = svgMoves(svg);
+    known.set(svg, moves);
+  }
+
+  return moves;
+};
+
+const svgMoves = (svg: Element): boolean => {
+  if (svg.querySelector(SMIL) !== null) {
+    return true;
+  }
+
+  if (
+    paintMoves(Element.prototype.getAnimations.call(svg, { subtree: true }))
+  ) {
+    return true;
+  }
+
+  for (let at = parentOf(svg); at !== null; at = parentOf(at)) {
+    if (paintMoves(Element.prototype.getAnimations.call(at))) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const strokedHolds = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  { base: baseOf, fails, fg, need }: Judge,
+  region: DOMRect | null,
+  ctx: RuleContext
+): boolean => {
+  const ink = svgInk(node, style, region, budgetOf(ctx));
+
+  if (ink === null || svgMovesIn(node, ctx)) {
+    return false;
+  }
+
+  const back = baseOf();
+  const held = holdsAll(
+    inkRange(fg.a < 1 ? onto(fg, back) : fg, ink),
+    inkRange(back, ink),
+    need
+  );
+
+  return held !== null && held !== fails;
 };
 
 const offFill = (
@@ -4917,15 +5101,15 @@ const drawnHolds = (
   node: Element,
   style: CSSStyleDeclaration,
   judge: Judge,
-  away: boolean
+  { away, ctx }: { away: boolean; ctx: RuleContext }
 ): boolean => {
   const region = away ? null : judge.text;
 
   if (paintsAbove(node, judge.el)) {
-    return region !== null && svgInk(node, style, region)?.tones.length === 0;
+    return strokedHolds(node, style, judge, region, ctx);
   }
 
-  const drawn = svgHolds(node, style, judge, region);
+  const drawn = svgHolds(node, style, judge, region, budgetOf(ctx));
 
   return drawn !== null && drawn !== judge.fails;
 };
@@ -4940,10 +5124,10 @@ const fillHolds = (
   const text = away ? rectOf(node, ctx) : judge.text;
 
   if (!fails && offFill(node, judge, { away, ctx })) {
-    return aboveHolds(node, style, judge);
+    return aboveHolds(node, style, judge, ctx);
   }
 
-  if (drawnHolds(node, style, judge, away)) {
+  if (drawnHolds(node, style, judge, { away, ctx })) {
     return true;
   }
 

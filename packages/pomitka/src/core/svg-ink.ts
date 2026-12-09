@@ -4,7 +4,9 @@ import { tagOf } from "./dom";
 import { inertFilter } from "./fills";
 import { byIdIn, rootOf } from "./ids";
 import type { IdRoot } from "./ids";
+import { microtask } from "./native";
 import { leadingNumber } from "./number";
+import { ellipseLines, flattenPath } from "./svg-path";
 
 type SvgInk = { tones: Rgba[]; keep: number };
 
@@ -56,6 +58,7 @@ const REFERENCE = /^url\("?#(?<id>[^")]+)"?\)/u;
 const MARKERS = ["markerStart", "markerMid", "markerEnd"] as const;
 
 type Walk = {
+  budget: Budget;
   alpha: number;
   region: DOMRect | null;
   depth: number;
@@ -216,6 +219,34 @@ const scaleOf = (
   );
 };
 
+type Placed = { box: DOMRect; scale: number };
+
+const TICK: { placed: Map<Element, Placed> | null } = { placed: null };
+
+const placedOf = (el: Element, s: CSSStyleDeclaration): Placed => {
+  if (TICK.placed === null) {
+    TICK.placed = new Map();
+
+    microtask(() => {
+      TICK.placed = null;
+    });
+  }
+
+  let placed = TICK.placed.get(el);
+
+  if (placed === undefined) {
+    const box =
+      el instanceof SVGGraphicsElement
+        ? shapeBox(el)
+        : el.getBoundingClientRect();
+
+    placed = { box, scale: scaleOf(el, s, box) };
+    TICK.placed.set(el, placed);
+  }
+
+  return placed;
+};
+
 const misses = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -226,13 +257,8 @@ const misses = (
     return false;
   }
 
-  const box =
-    el instanceof SVGGraphicsElement
-      ? shapeBox(el)
-      : el.getBoundingClientRect();
-  const width = stroked
-    ? leadingNumber(s.strokeWidth) * scaleOf(el, s, box)
-    : 0;
+  const { box, scale } = placedOf(el, s);
+  const width = stroked ? leadingNumber(s.strokeWidth) * scale : 0;
 
   if (Number.isNaN(width)) {
     return false;
@@ -245,6 +271,456 @@ const misses = (
     box.left - grow >= region.right ||
     box.bottom + grow <= region.top ||
     box.top - grow >= region.bottom
+  );
+};
+
+const STEP = 8;
+
+const PASS_POINTS = 20_000;
+
+const GAP = 1;
+
+const CHUNK = 32;
+
+type Budget = { left: number; seen: Map<Element, Trace | null> };
+
+type Chunk = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  points: readonly number[];
+};
+
+type Trace = { key: string; chunks: readonly Chunk[] | null };
+
+const TRACES = new WeakMap<Element, Trace>();
+
+const singular = (m: DOMMatrix): [number, number] => {
+  const sum = m.a * m.a + m.b * m.b + m.c * m.c + m.d * m.d;
+  const det = m.a * m.d - m.b * m.c;
+  const spread = Math.sqrt(Math.max(0, sum * sum - 4 * det * det));
+
+  return [
+    Math.sqrt(Math.max(0, (sum + spread) / 2)),
+    Math.sqrt(Math.max(0, (sum - spread) / 2)),
+  ];
+};
+
+const GEOMETRY = ["x", "y", "width", "height", "rx", "ry", "cx", "cy", "r"];
+
+const pathData = (el: Element): string => {
+  const own = getComputedStyle(el).getPropertyValue("d").trim();
+  const shown = own === "" || own === "none" ? "" : own;
+
+  if (shown !== "") {
+    return shown.startsWith("path(")
+      ? shown.slice(shown.indexOf('"') + 1, shown.lastIndexOf('"'))
+      : shown;
+  }
+
+  return el.getAttribute("d") ?? "";
+};
+
+const shapeOf = (el: SVGGeometryElement): string => {
+  const tag = tagOf(el);
+
+  if (tag === "path") {
+    return pathData(el);
+  }
+
+  if (tag === "line") {
+    return ["x1", "y1", "x2", "y2"]
+      .map((name) => el.getAttribute(name))
+      .join(",");
+  }
+
+  if (tag === "polyline" || tag === "polygon") {
+    return el.getAttribute("points") ?? "";
+  }
+
+  const s = getComputedStyle(el);
+
+  return GEOMETRY.map(
+    (name) => `${s.getPropertyValue(name)}/${el.getAttribute(name) ?? ""}`
+  ).join(",");
+};
+
+const pointList = (el: SVGGeometryElement, close: boolean): string => {
+  const raw = (el.getAttribute("points") ?? "").trim();
+
+  return raw === "" ? "" : `M${raw}${close ? "Z" : ""}`;
+};
+
+const lineData = (el: SVGGeometryElement): string => {
+  const [x1, y1, x2, y2] = ["x1", "y1", "x2", "y2"].map((name) =>
+    Number(el.getAttribute(name) ?? "0")
+  );
+
+  return `M${x1} ${y1}L${x2} ${y2}`;
+};
+
+const linesOf = (
+  el: SVGGeometryElement,
+  step: number,
+  limit: number
+): number[][] | null | undefined => {
+  const tag = tagOf(el);
+
+  if (tag === "circle" || tag === "ellipse") {
+    const box = el.getBBox();
+
+    return ellipseLines(
+      box.x + box.width / 2,
+      box.y + box.height / 2,
+      box.width / 2,
+      box.height / 2,
+      step,
+      limit
+    );
+  }
+
+  let data = "";
+
+  if (tag === "path") {
+    data = pathData(el);
+  } else if (tag === "line") {
+    data = lineData(el);
+  } else if (tag === "polyline" || tag === "polygon") {
+    data = pointList(el, tag === "polygon");
+  }
+
+  return data === "" ? null : flattenPath(data, step, limit);
+};
+
+const chunked = (lines: readonly number[][]): Chunk[] => {
+  const chunks: Chunk[] = [];
+
+  for (const line of lines) {
+    for (let from = 0; from < line.length - 2; from += CHUNK * 2) {
+      const points = line.slice(from, from + CHUNK * 2 + 2);
+      const xs = points.filter((_, index) => index % 2 === 0);
+      const ys = points.filter((_, index) => index % 2 === 1);
+
+      chunks.push({
+        bottom: Math.max(...ys),
+        left: Math.min(...xs),
+        points,
+        right: Math.max(...xs),
+        top: Math.min(...ys),
+      });
+    }
+  }
+
+  return chunks;
+};
+
+const agrees = (
+  chunks: readonly Chunk[],
+  box: DOMRect,
+  slack: number
+): boolean => {
+  const left = Math.min(...chunks.map((chunk) => chunk.left));
+  const top = Math.min(...chunks.map((chunk) => chunk.top));
+  const right = Math.max(...chunks.map((chunk) => chunk.right));
+  const bottom = Math.max(...chunks.map((chunk) => chunk.bottom));
+
+  return (
+    Math.abs(left - box.x) <= slack &&
+    Math.abs(top - box.y) <= slack &&
+    Math.abs(right - (box.x + box.width)) <= slack &&
+    Math.abs(bottom - (box.y + box.height)) <= slack
+  );
+};
+
+const traceOf = (
+  el: SVGGeometryElement,
+  step: number,
+  budget: Budget
+): Trace | null => {
+  const seen = budget.seen.get(el);
+
+  if (seen !== undefined) {
+    return seen;
+  }
+
+  const trace = freshTrace(el, step, budget);
+
+  budget.seen.set(el, trace);
+
+  return trace;
+};
+
+const freshTrace = (
+  el: SVGGeometryElement,
+  step: number,
+  budget: Budget
+): Trace | null => {
+  const local = el.getCTM();
+
+  if (local === null) {
+    return null;
+  }
+
+  const key = `${tagOf(el)}|${local.a},${local.b},${local.c},${local.d},${local.e},${local.f}|${step}|${shapeOf(el)}`;
+  const kept = TRACES.get(el);
+
+  if (kept?.key === key) {
+    return kept;
+  }
+
+  const lines = budget.left > 0 ? linesOf(el, step, budget.left) : undefined;
+
+  if (lines === undefined) {
+    budget.left = 0;
+
+    return null;
+  }
+
+  budget.left -= lines?.reduce((sum, line) => sum + line.length / 2, 0) ?? 0;
+
+  const chunks = lines === null || lines.length === 0 ? null : chunked(lines);
+  const trace: Trace = {
+    chunks:
+      chunks !== null && agrees(chunks, el.getBBox(), step / 2 + GAP)
+        ? chunks
+        : null,
+    key,
+  };
+
+  TRACES.set(el, trace);
+
+  return trace;
+};
+
+const crosses = (
+  points: readonly number[],
+  box: { left: number; top: number; right: number; bottom: number }
+): boolean => {
+  for (let index = 0; index + 3 < points.length; index += 2) {
+    const x1 = points[index] ?? 0;
+    const y1 = points[index + 1] ?? 0;
+    const dx = (points[index + 2] ?? 0) - x1;
+    const dy = (points[index + 3] ?? 0) - y1;
+    let low = 0;
+    let high = 1;
+    const edges = [
+      [-dx, x1 - box.left],
+      [dx, box.right - x1],
+      [-dy, y1 - box.top],
+      [dy, box.bottom - y1],
+    ] as const;
+    let inside = true;
+
+    for (const [p, q] of edges) {
+      if (p === 0) {
+        inside &&= q >= 0;
+      } else {
+        const r = q / p;
+
+        if (p < 0) {
+          low = Math.max(low, r);
+        } else {
+          high = Math.min(high, r);
+        }
+      }
+    }
+
+    if (inside && low <= high) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const unpaintedFill = (fill: string): boolean =>
+  fill === "none" || parseColor(fill)?.rgba.a === 0;
+
+const traced = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  region: DOMRect,
+  budget: Budget
+): boolean => {
+  if (
+    !(el instanceof SVGGeometryElement) ||
+    OUTLINE.has(tagOf(el)) ||
+    !unpaintedFill(s.fill) ||
+    Number(s.strokeMiterlimit) > 4
+  ) {
+    return false;
+  }
+
+  const screen = el.getScreenCTM();
+
+  if (screen === null) {
+    return false;
+  }
+
+  const [high, low] = singular(screen);
+  const width =
+    leadingNumber(s.strokeWidth) *
+    (s.vectorEffect === "non-scaling-stroke" ? 1 : high);
+
+  if (!(high > 0) || !(low > 0) || Number.isNaN(width)) {
+    return false;
+  }
+
+  const trace = traceOf(el, STEP / high, budget);
+
+  if (trace === null || trace.chunks === null) {
+    return false;
+  }
+
+  const user = userBox(el, region);
+
+  if (user === null) {
+    return false;
+  }
+
+  const reach = (width * 2 + GAP + STEP / 2) / low;
+  const box = {
+    bottom: user.bottom + reach,
+    left: user.left - reach,
+    right: user.right + reach,
+    top: user.top - reach,
+  };
+
+  return trace.chunks.every(
+    (chunk) =>
+      chunk.right < box.left ||
+      chunk.left > box.right ||
+      chunk.bottom < box.top ||
+      chunk.top > box.bottom ||
+      !crosses(chunk.points, box)
+  );
+};
+
+const ONE_MASK = /^url\("?#(?<id>[^")]+)"?\)$/u;
+
+const lit = (child: Element, alphaOnly: boolean): boolean | null => {
+  const s = getComputedStyle(child);
+
+  if (s.display === "none") {
+    return false;
+  }
+
+  const fill = parseColor(s.fill);
+
+  if (
+    tagOf(child) !== "rect" ||
+    fill === null ||
+    s.transform !== "none" ||
+    !unpaintedFill(s.stroke) ||
+    !plain(s)
+  ) {
+    return null;
+  }
+
+  const { a, b, g, r } = fill.rgba;
+  const alpha = a * Number(s.fillOpacity) * Number(s.opacity);
+
+  return alpha > 0 && (alphaOnly || r > 0 || g > 0 || b > 0);
+};
+
+const PIXELS = /^-?[\d.]+(?:e[+-]?\d+)?px$/u;
+
+const rectBox = (rect: Element): DOMRect | null => {
+  const s = getComputedStyle(rect);
+  const sides = [s.x, s.y, s.width, s.height];
+
+  if (!sides.every((side) => PIXELS.test(side))) {
+    return null;
+  }
+
+  const [x = 0, y = 0, width = 0, height = 0] = sides.map(leadingNumber);
+
+  return new DOMRect(x, y, width, height);
+};
+
+const openings = (mask: Element, mode: string): DOMRect[] | null => {
+  if (
+    (mask.getAttribute("maskContentUnits") ?? "userSpaceOnUse") !==
+    "userSpaceOnUse"
+  ) {
+    return null;
+  }
+
+  const alphaOnly =
+    mode === "alpha" ||
+    ((mode === "" || mode === "match-source") &&
+      getComputedStyle(mask).maskType === "alpha");
+  const open: DOMRect[] = [];
+
+  for (const child of mask.children) {
+    const shown = lit(child, alphaOnly);
+    const box = shown === true ? rectBox(child) : null;
+
+    if (shown === null || (shown && box === null)) {
+      return null;
+    }
+
+    if (box !== null) {
+      open.push(box);
+    }
+  }
+
+  return open;
+};
+
+const userBox = (el: SVGGraphicsElement, region: DOMRect): DOMRect | null => {
+  const m = el.getScreenCTM()?.inverse();
+
+  if (m === undefined) {
+    return null;
+  }
+
+  const xs: number[] = [];
+  const ys: number[] = [];
+
+  for (const [x, y] of [
+    [region.left, region.top],
+    [region.right, region.top],
+    [region.left, region.bottom],
+    [region.right, region.bottom],
+  ] as const) {
+    xs.push(m.a * x + m.c * y + m.e);
+    ys.push(m.b * x + m.d * y + m.f);
+  }
+
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+
+  return new DOMRect(left, top, Math.max(...xs) - left, Math.max(...ys) - top);
+};
+
+const maskedAway = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  walk: Walk
+): boolean => {
+  const id = ONE_MASK.exec(s.maskImage)?.groups?.id;
+  const mask = id === undefined ? null : byIdIn(walk.root, id);
+  const open =
+    mask === null || tagOf(mask) !== "mask" || tagOf(el) === "svg"
+      ? null
+      : openings(mask, s.maskMode ?? "");
+  const box =
+    open === null || walk.region === null || !(el instanceof SVGGraphicsElement)
+      ? null
+      : userBox(el, walk.region);
+
+  return (
+    open !== null &&
+    box !== null &&
+    open.every(
+      (rect) =>
+        rect.right + GAP <= box.left ||
+        rect.left - GAP >= box.right ||
+        rect.bottom + GAP <= box.top ||
+        rect.top - GAP >= box.bottom
+    )
   );
 };
 
@@ -274,7 +750,7 @@ const nodeInk = (el: Element, walk: Walk): boolean => {
   const alpha = walk.alpha * Number(s.opacity);
 
   if (GROUPS.has(tag)) {
-    return childrenInk(el, { ...walk, alpha });
+    return maskedAway(el, s, walk) || childrenInk(el, { ...walk, alpha });
   }
 
   if (!SHAPES.has(tag)) {
@@ -283,7 +759,11 @@ const nodeInk = (el: Element, walk: Walk): boolean => {
 
   const stroked = s.strokeWidth !== "0px" && s.strokeWidth !== "0";
 
-  if (walk.region !== null && misses(el, s, stroked, walk.region)) {
+  if (
+    walk.region !== null &&
+    (misses(el, s, stroked, walk.region) ||
+      traced(el, s, walk.region, walk.budget))
+  ) {
     return true;
   }
 
@@ -308,10 +788,13 @@ const childrenInk = (el: Element, walk: Walk): boolean => {
   return true;
 };
 
+const svgBudget = (): Budget => ({ left: PASS_POINTS, seen: new Map() });
+
 const svgInk = (
   svg: Element,
   s: CSSStyleDeclaration,
-  region: DOMRect | null
+  region: DOMRect | null,
+  budget: Budget = svgBudget()
 ): SvgInk | null => {
   if (
     svg.namespaceURI !== SVG_NS ||
@@ -337,6 +820,7 @@ const svgInk = (
 
   return childrenInk(svg, {
     alpha: Number(s.opacity),
+    budget,
     depth: 0,
     ink,
     region,
@@ -347,5 +831,5 @@ const svgInk = (
     : null;
 };
 
-export type { SvgInk };
-export { svgInk };
+export type { Budget, SvgInk };
+export { svgBudget, svgInk };

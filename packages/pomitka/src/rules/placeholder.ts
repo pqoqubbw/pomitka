@@ -14,7 +14,7 @@ import {
   isRendered,
   probeControl,
 } from "../core/dom";
-import { matchesOf } from "../core/el";
+import { attrOf, matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { SCHEME_REASON } from "../core/reasons";
 import type {
@@ -186,6 +186,44 @@ const applies = (el: Element): boolean =>
   isRendered(el) &&
   !isInvisible(el);
 
+const SCALE_SLACK = 0.5;
+
+const RIGHT_TO_LEFT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/u;
+
+const px = (length: string): number => leadingNumber(length) || 0;
+
+const textBoxOf = (
+  el: Element,
+  shown: CSSStyleDeclaration,
+  rect: DOMRect
+): DOMRect => {
+  const style = getComputedStyle(el);
+
+  if (
+    px(shown.textIndent) < 0 ||
+    !(el instanceof HTMLElement) ||
+    Math.abs(el.offsetWidth - rect.width) > SCALE_SLACK ||
+    Math.abs(el.offsetHeight - rect.height) > SCALE_SLACK ||
+    style.direction !== "ltr" ||
+    (attrOf(el, "dir") ?? "").toLowerCase() === "auto" ||
+    RIGHT_TO_LEFT.test(attrOf(el, "placeholder") ?? "") ||
+    px(style.textIndent) < 0
+  ) {
+    return rect;
+  }
+
+  const left = px(style.borderLeftWidth) + px(style.paddingLeft);
+  const right = px(style.borderRightWidth);
+  const top = px(style.borderTopWidth);
+  const bottom = px(style.borderBottomWidth);
+  const width = rect.width - left - right;
+  const height = rect.height - top - bottom;
+
+  return width > 0 && height > 0
+    ? new DOMRect(rect.left + left, rect.top + top, width, height)
+    : rect;
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (!applies(el)) {
     return null;
@@ -276,7 +314,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const finding = verdict(
-    { el, fg, size, textRect: rect, weight },
+    { el, fg, size, textRect: textBoxOf(el, style, rect), weight },
     ratio,
     data,
     walked,

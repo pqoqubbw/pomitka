@@ -678,7 +678,51 @@ const ICONS: readonly EdgeCase[] = [
   },
 ];
 
+const ICON = (color: string): string =>
+  `<svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true" style="color:${color}"><path fill="currentColor" d="M2 2h16v16H2z"/></svg>`;
+
+const FOOTER = (layer: string): string =>
+  `<footer style="position:relative;padding:40px 24px"><div style="pointer-events:none;position:absolute;inset:0;z-index:-10;border-top:1px solid #eee;${layer}"></div><div role="radiogroup" aria-label="Theme switcher" style="display:flex;gap:8px"><button type="button" id="t" role="radio" aria-checked="false" aria-label="Light" style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:4px;background:transparent">${ICON("rgb(207, 205, 202)")}</button></div></footer>`;
+
 const OTHERS: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "certain" },
+    html: FOOTER("background:#fff"),
+    name: "mintlify.com footer theme switch over a sunk layer that paints the page color",
+    why: "the layer under it paints the measured background, 1.58:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: FOOTER("background:#fff;transform:rotate(2deg)"),
+    name: "theme switch over a rotated sunk layer",
+    why: "a transformed layer is not read as a flat box",
+  },
+  {
+    expect: { "#t": "review" },
+    html: FOOTER("background:#fff;clip-path:circle(40%)"),
+    name: "theme switch over a clipped sunk layer",
+    why: "the clip may cut the layer away under it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: FOOTER("background:#fff;border-radius:60px"),
+    name: "theme switch inside a rounded corner of the sunk layer",
+    why: "the corner may leave it uncovered",
+  },
+  {
+    expect: { "#t": "review" },
+    html: FOOTER("background:#1e1e1e"),
+    name: "theme switch over a sunk layer in another color",
+    why: "the layer under it changes the background",
+  },
+  {
+    expect: { "#t": "review" },
+    html: FOOTER(
+      "background:#fff linear-gradient(#000, #000) no-repeat 0 0 / 100% 50%"
+    ),
+    name: "theme switch over a sunk layer with an image",
+    why: "the layer paints more than its color",
+  },
   {
     expect: { "#t": "review" },
     html: page(
