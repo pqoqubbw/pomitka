@@ -5356,12 +5356,23 @@ const shadowCaps = (
   style: CSSStyleDeclaration,
   text: DOMRect,
   ctx: RuleContext
-): number[] | null =>
-  style.content === "normal" &&
-  node.getClientRects().length === 1 &&
-  upright(node)
-    ? shadowReach(style.boxShadow, rectOf(node, ctx), text)
+): number[] | null => {
+  if (style.content !== "normal") {
+    return null;
+  }
+
+  const box = rectOf(node, ctx);
+
+  if (box.width === 0 && box.height === 0) {
+    const caps = shadowReach(style.boxShadow, box, text);
+
+    return caps.every((cap) => cap === 0) ? caps : null;
+  }
+
+  return node.getClientRects().length === 1 && upright(node)
+    ? shadowReach(style.boxShadow, box, text)
     : null;
+};
 
 type Inner = { floor: Element; scope: Element };
 

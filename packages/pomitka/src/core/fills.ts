@@ -894,7 +894,11 @@ const shadowReach = (shadow: string, box: DOMRect, text: DOMRect): number[] => {
     const dy = Math.max(top - text.bottom, text.top - bottom, 0);
     const away = Math.hypot(dx, dy);
 
-    if (away >= SHADOW_TAIL * blur && (blur > 0 || away > 0 || within)) {
+    if (
+      right <= left ||
+      bottom <= top ||
+      (away >= SHADOW_TAIL * blur && (blur > 0 || away > 0 || within))
+    ) {
       caps.push(0);
     } else {
       caps.push(within || away > 0 ? 0.5 : 1);

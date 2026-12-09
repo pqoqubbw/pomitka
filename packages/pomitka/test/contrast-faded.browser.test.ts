@@ -238,6 +238,20 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "a gray name half under a short top fade",
   },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); padding: 20px; font: 600 12px/16px sans-serif">
+        <div style="position: relative; width: 300px; height: 40px">
+          <span style="color: rgb(28, 30, 28)">FOR DEVELOPERS</span>
+          <button style="position: absolute; left: 30px; top: 0; z-index: 10; width: 32px; height: 32px; scale: 0; padding: 0; border: 0; background: rgb(255, 255, 255); box-shadow: rgba(20, 20, 20, 0.9) 0px 1px 2px 0px"></button>
+        </div>
+        <div style="position: relative; width: 300px; height: 40px">
+          <span data-expect="contrast:review" style="color: rgb(28, 30, 28)">FOR DEVELOPERS</span>
+          <button style="position: absolute; left: 30px; top: 0; z-index: 10; width: 0; height: 0; padding: 0; border: 0; box-shadow: rgba(20, 20, 20, 0.9) 0px 1px 2px 8px"></button>
+        </div>
+      </div>`,
+    name: "docs.mantle.xyz sidebar title under the shadow of a button scaled to nothing",
+  },
 ];
 
 describe("contrast on faded, masked and pinned layers", () => {
