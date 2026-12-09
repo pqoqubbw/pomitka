@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import everyCase from "./act/all/cases.json";
 import cases from "./act/cases.json";
 import map from "./act/map.json";
-import { FRAME_CSS, pooled, selected } from "./oracle";
+import { FRAME_CSS, NARROWED, pooled, selected } from "./oracle";
 import { writeReport } from "./report";
 
 type Case = (typeof cases)[number];
@@ -23,6 +23,7 @@ type Verdict =
 
 const BASE = "/packages/pomitka/test/act/";
 const PROBE = "/__pomitka/probe/act-probe.js";
+const XHTML = "http://www.w3.org/1999/xhtml";
 const WAIT_MS = 12_000;
 const MAPPING = new Map<string, Mapping>(
   Object.entries(map).map(([id, entry]) => [
@@ -104,9 +105,9 @@ const load = async (testcase: Case, level: string): Promise<Found[]> => {
 
     Reflect.set(win, "__act", { level });
 
-    const script = doc.createElement("script");
+    const script = doc.createElementNS(XHTML, "script");
 
-    script.src = PROBE;
+    script.setAttribute("src", PROBE);
     (doc.head ?? doc.documentElement).append(script);
 
     const started = performance.now();
@@ -205,5 +206,22 @@ describe("act rules test cases", () => {
       .map((row) => `${row.act} ${row.title}`);
 
     expect(wrong).toStrictEqual([]);
+
+    const skipped: Record<string, number> = {};
+
+    for (const row of rows.filter((item) => item.verdict === "skipped")) {
+      const reason = row.error ?? "needs interaction";
+
+      skipped[reason] = (skipped[reason] ?? 0) + 1;
+    }
+
+    expect(
+      NARROWED || {
+        ran: rows.filter((row) => row.verdict !== "skipped").length,
+        skipped,
+      }
+    ).toStrictEqual(
+      NARROWED || { ran: 871, skipped: { "needs interaction": 19 } }
+    );
   }, 900_000);
 });

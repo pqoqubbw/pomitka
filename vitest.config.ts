@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { playwright } from "@vitest/browser-playwright";
 import { rolldown } from "rolldown";
 import type { PluginContext } from "rolldown";
-import type { Plugin } from "vite";
+import type { Plugin, ServerOptions } from "vite";
 import { defineConfig } from "vitest/config";
 import type { BrowserCommand } from "vitest/node";
 
@@ -37,33 +37,58 @@ const ORACLES = readdirSync(path.join(import.meta.dirname, TESTS))
 
 const BENCH = ["packages/*/test/*-bench.browser.test.ts"];
 
-const FIXTURE_PAGES =
-  /^\/packages\/pomitka\/test\/(?:act|axe|gds|ibm|wpt)\/[^?#]*\.html$/u;
+const FIXTURE_FILES =
+  /^\/packages\/pomitka\/test\/(?:act|axe|gds|ibm|wpt)\/[^?#]+$/u;
+
+const FIXTURE_TYPES: Readonly<Record<string, string>> = {
+  ".css": "text/css; charset=utf-8",
+  ".gif": "image/gif",
+  ".htm": "text/html; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".jfif": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json",
+  ".mp3": "audio/mpeg",
+  ".mp4": "video/mp4",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".vtt": "text/vtt; charset=utf-8",
+  ".webm": "video/webm",
+  ".xhtml": "application/xhtml+xml",
+  ".xml": "application/xml",
+};
 
 const serveRaw = async (
   file: string,
   response: ServerResponse,
   next: () => void
 ): Promise<void> => {
-  const html = await readFile(file).catch(() => null);
+  const body = await readFile(file).catch(() => null);
 
-  if (html === null) {
+  if (body === null) {
     next();
     return;
   }
 
-  response.setHeader("content-type", "text/html; charset=utf-8");
-  response.end(html);
+  const type = FIXTURE_TYPES[path.extname(file).toLowerCase()];
+
+  if (type !== undefined) {
+    response.setHeader("content-type", type);
+  }
+
+  response.end(body);
 };
 
 const untouchedFixtures = (): Plugin => ({
   configureServer: (server) => {
     server.middlewares.use((request, response, next) => {
-      const url = decodeURIComponent(
-        (request.url ?? "").split(/[?#]/u)[0] ?? ""
-      );
+      const [pathname = "", query = ""] = (request.url ?? "").split(/[?#]/u);
+      const url = decodeURIComponent(pathname);
+      const imported = new URLSearchParams(query).has("import");
 
-      if (!FIXTURE_PAGES.test(url) || url.includes("..")) {
+      if (imported || !FIXTURE_FILES.test(url) || url.includes("..")) {
         next();
 
         return;
@@ -235,6 +260,29 @@ const media: BrowserCommand<[{ forcedColors: "active" | "none" }]> = async (
   await context.page.emulateMedia(options);
 };
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+const external = (url: URL): boolean =>
+  (url.protocol === "http:" || url.protocol === "https:") &&
+  !LOCAL_HOSTS.has(url.hostname);
+
+const OFFLINE = new WeakSet<object>();
+
+const offline: BrowserCommand<[]> = async (context) => {
+  if (context.provider.name !== "playwright") {
+    throw new Error("offline needs playwright");
+  }
+
+  if (OFFLINE.has(context.page)) {
+    return;
+  }
+
+  OFFLINE.add(context.page);
+  await context.page.route(external, async (route) => {
+    await route.fulfill({ status: 204 });
+  });
+};
+
 const PARALLEL_FOCUS = BROWSERS.filter((browser) => browser !== "firefox");
 const SOLO_FOCUS = BROWSERS.filter((browser) => browser === "firefox");
 
@@ -247,7 +295,7 @@ const LAUNCH = {
 const browserOptions = (
   engines: readonly (typeof ALL)[number][] = BROWSERS
 ) => ({
-  commands: { media, pointer },
+  commands: { media, offline, pointer },
   enabled: true,
   headless: true,
   instances: engines.map((browser) => ({
@@ -353,16 +401,16 @@ const bundledProbes = (): Plugin => ({
   name: "bundled-probes",
 });
 
-const source = () =>
+const source = (server: ServerOptions = {}) =>
   SOURCE === undefined
-    ? { define: ONLY_RULES, optimizeDeps: SCAN }
+    ? { define: ONLY_RULES, optimizeDeps: SCAN, server }
     : {
         define: ONLY_RULES,
         optimizeDeps: SCAN,
         resolve: {
           alias: [{ find: /^\.\.\/src(?=\/|$)/u, replacement: SOURCE }],
         },
-        server: { fs: { allow: [SOURCE, import.meta.dirname] } },
+        server: { ...server, fs: { allow: [SOURCE, import.meta.dirname] } },
       };
 
 const POINTER_SETUP = "packages/pomitka/test/pointer-setup.ts";
@@ -414,7 +462,7 @@ const config = defineConfig({
           }))
         : []),
       {
-        ...source(),
+        ...source({ hmr: { overlay: false } }),
         plugins: [untouchedFixtures(), bundledProbes()],
         test: {
           browser: browserOptions(),

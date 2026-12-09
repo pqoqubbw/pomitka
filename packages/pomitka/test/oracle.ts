@@ -1,3 +1,5 @@
+import { commands } from "vitest/browser";
+
 import { wait } from "../src/live/keyboard";
 
 type Found = {
@@ -21,10 +23,13 @@ type Row = Omit<Found, "el">;
 declare const POMITKA_ONLY_RULES: string;
 
 const PROBE = "/__pomitka/probe/oracle-probe.js";
+const XHTML = "http://www.w3.org/1999/xhtml";
 const FRAMES = 4;
 const ONLY = new Set(
   POMITKA_ONLY_RULES.split(",").filter((rule) => rule !== "")
 );
+
+const NARROWED = ONLY.size > 0;
 
 const selected = (rules: readonly string[]): boolean =>
   ONLY.size === 0 || rules.some((rule) => ONLY.has(rule));
@@ -57,9 +62,9 @@ const opened = async (frame: HTMLIFrameElement, page: Page): Promise<void> => {
 };
 
 const audited = async (win: Window, doc: Document): Promise<Found[]> => {
-  const script = doc.createElement("script");
+  const script = doc.createElementNS(XHTML, "script");
 
-  script.src = PROBE;
+  script.setAttribute("src", PROBE);
   (doc.head ?? doc.documentElement).append(script);
 
   const started = performance.now();
@@ -157,6 +162,8 @@ const pooled = async <T, R>(
   run: (item: T) => Promise<R>,
   limit = FRAMES
 ): Promise<R[]> => {
+  await (commands as unknown as { offline: () => Promise<void> }).offline();
+
   const results: R[] = Array.from({ length: items.length });
   let next = 0;
 
@@ -183,4 +190,4 @@ const rowOf = ({ rule, tier, reason, tag, html }: Found): Row => ({
 });
 
 export type { Found, Page, Row };
-export { FRAME_CSS, FRAMES, pooled, rowOf, selected, withPage };
+export { FRAME_CSS, NARROWED, FRAMES, pooled, rowOf, selected, withPage };
