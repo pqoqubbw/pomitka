@@ -20,6 +20,31 @@ describe("contrast while an entrance animation runs", () => {
     document.body.replaceChildren();
   });
 
+  it("does not wait on a decorative svg burst away from the text", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(253, 253, 252); font: 16px/24px sans-serif">
+        <p id="plain" style="margin: 0; color: rgb(119, 119, 119)">Gray line</p>
+        <svg width="12" height="12"><circle id="spark" cx="6" cy="6" r="4"></circle></svg>
+        <section id="faded"><p id="near" style="margin: 0; color: rgb(0, 0, 0)">Fades in</p></section>
+      </div>`;
+
+    document
+      .querySelector("#spark")
+      ?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 3000 });
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(engine.loading()).toBeFalsy();
+
+    document
+      .querySelector("#faded")
+      ?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 3000 });
+
+    expect(engine.loading()).toBeTruthy();
+  });
+
   it("checks the text again once a one-shot animation ends", async () => {
     document.body.innerHTML = `
       <style>

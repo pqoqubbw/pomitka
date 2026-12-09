@@ -388,6 +388,29 @@ const repaints = (animation: Animation): boolean =>
 const targetOf = (animation: Animation): Element | null =>
   animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
 
+const COVER_MIN_WIDTH = 40;
+const COVER_MIN_HEIGHT = 16;
+
+const nearText = (animation: Animation): boolean => {
+  const el = targetOf(animation);
+
+  if (el === null || !el.isConnected) {
+    return false;
+  }
+
+  if ((el.textContent ?? "").trim() !== "") {
+    return true;
+  }
+
+  if (el instanceof SVGElement) {
+    return false;
+  }
+
+  const box = el.getBoundingClientRect();
+
+  return box.width >= COVER_MIN_WIDTH && box.height >= COVER_MIN_HEIGHT;
+};
+
 const isEditable = (el: Element): boolean =>
   (el instanceof HTMLElement && el.isContentEditable) ||
   EDITABLE.test(el.localName);
@@ -425,6 +448,8 @@ const CLOBBER_REASON =
 
 const STUB_REASON =
   "a script replaced DOM properties on this element or around it, so this could not be confirmed";
+
+const PREPARE_RETRIES = 2;
 
 const HOST_CHECK_MS = 1000;
 const HOST_CHECK_MAX_MS = 30_000;
@@ -726,6 +751,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const cvEvents = `on${CV_EVENT}` in HTMLElement.prototype;
   const passMemo = new Map<string, unknown>();
   const prepared = new Set<Prepare>();
+  const retried = new Map<Prepare, number>();
   let eager = false;
   const cssMoved = cssWatcher();
   const sliceMemo = new Map<string, unknown>();
@@ -752,6 +778,7 @@ const createEngine = (options: EngineOptions): Engine => {
   let lastHeavy = 0;
   let minorSignal = false;
   let lastScroll = 0;
+  let lastMoved = 0;
   let lastInput = Number.NEGATIVE_INFINITY;
   let firstSignal = 0;
   let timer = 0;
@@ -1046,15 +1073,37 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const ending = new Set<Animation>();
+  const ending = new Map<Animation, () => void>();
   const hooked = new WeakSet<Animation>();
   let endingFrom = 0;
   let lastSoon = 0;
 
+  const unhook = (animation: Animation): void => {
+    const done = ending.get(animation);
+
+    if (done !== undefined) {
+      animation.removeEventListener("finish", done);
+      animation.removeEventListener("cancel", done);
+      ending.delete(animation);
+    }
+  };
+
   const ended = (animation: Animation): void => {
-    if (ending.delete(animation)) {
+    if (!ending.has(animation)) {
+      return;
+    }
+
+    unhook(animation);
+
+    if (!stopped) {
       world.bump();
       markDirty(targetOf(animation));
+    }
+  };
+
+  const dropEnding = (): void => {
+    for (const animation of [...ending.keys()]) {
+      unhook(animation);
     }
   };
 
@@ -1070,16 +1119,19 @@ const createEngine = (options: EngineOptions): Engine => {
 
       hooked.add(animation);
 
-      if (!Number.isFinite(leftOf(animation)) || !repaints(animation)) {
+      if (
+        !Number.isFinite(leftOf(animation)) ||
+        !repaints(animation) ||
+        !nearText(animation)
+      ) {
         continue;
       }
-
-      ending.add(animation);
 
       const done = (): void => {
         ended(animation);
       };
 
+      ending.set(animation, done);
       animation.addEventListener("finish", done, { once: true });
       animation.addEventListener("cancel", done, { once: true });
     }
@@ -1094,7 +1146,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     let soon = false;
 
-    for (const animation of ending) {
+    for (const animation of [...ending.keys()]) {
       if (animation.playState === "running") {
         soon ||= leftOf(animation) <= ENDING_MS;
       } else {
@@ -1723,7 +1775,7 @@ const createEngine = (options: EngineOptions): Engine => {
     work: PassWork
   ): Promise<boolean> => {
     for (const el of elements) {
-      if (work.pending.size > 0 && !(await readyFor(el, work))) {
+      if (unprepared(work) && !(await readyFor(el, work))) {
         return false;
       }
 
@@ -1933,6 +1985,13 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
+  const unprepared = (work: PassWork): boolean =>
+    work.pending.size > 0 ||
+    work.rules.some(
+      ({ meta, prepare }) =>
+        prepare !== undefined && !prepared.has(prepare) && !broken.has(meta.id)
+    );
+
   const prepareWith = async (prepare: Prepare): Promise<boolean> => {
     prepared.add(prepare);
 
@@ -1944,8 +2003,11 @@ const createEngine = (options: EngineOptions): Engine => {
 
       for (let step = steps.next(); ; step = steps.next()) {
         if (step.done === true) {
-          if (!changedSince(epoch, since)) {
+          if (!reshapedSince(epoch, since)) {
             step.value();
+          } else if ((retried.get(prepare) ?? 0) < PREPARE_RETRIES) {
+            retried.set(prepare, (retried.get(prepare) ?? 0) + 1);
+            prepared.delete(prepare);
           }
 
           return true;
@@ -1999,7 +2061,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const checkViewport = async (work: PassWork): Promise<boolean> => {
     for (const el of nearViewport(root)) {
-      if (el && work.pending.size > 0 && !(await readyFor(el, work))) {
+      if (el && unprepared(work) && !(await readyFor(el, work))) {
         return false;
       }
 
@@ -2021,6 +2083,9 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const changedSince = (epoch: number, since: number): boolean =>
+    mutations !== epoch || lastMoved > since;
+
+  const reshapedSince = (epoch: number, since: number): boolean =>
     mutations !== epoch || lastScroll > since;
 
   const drive = async (
@@ -2696,6 +2761,7 @@ const createEngine = (options: EngineOptions): Engine => {
       releaseEpoch();
       passMemo.clear();
       prepared.clear();
+      retried.clear();
       sliceMemo.clear();
       running = false;
       stats.checking = false;
@@ -3018,6 +3084,7 @@ const createEngine = (options: EngineOptions): Engine => {
     options.onCheck?.();
     passMemo.clear();
     prepared.clear();
+    retried.clear();
     sliceMemo.clear();
 
     const cssAt = cssBefore();
@@ -3609,11 +3676,15 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const onScroll = (event: Event): void => {
     const now = performance.now();
+    const { target } = event;
 
-    if (
-      event.target instanceof Element &&
-      (event.target.localName === "marquee" || now - lastInput > INPUT_MS)
-    ) {
+    if (target instanceof Element && target.localName === "marquee") {
+      return;
+    }
+
+    lastMoved = now;
+
+    if (target instanceof Element && now - lastInput > INPUT_MS) {
       return;
     }
 
@@ -3887,6 +3958,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const stop = (): void => {
     stopped = true;
     removedAt = new WeakMap();
+    dropEnding();
 
     for (const id of liveStops.keys()) {
       endLive(id);
@@ -3915,6 +3987,10 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const flushNow = async (): Promise<void> => {
+    await flushWith(true);
+  };
+
+  const flushWith = async (sync: boolean): Promise<void> => {
     while (busy()) {
       await wait(ANIMATION_POLL_MS);
     }
@@ -3937,7 +4013,7 @@ const createEngine = (options: EngineOptions): Engine => {
     window.clearTimeout(timer);
     timer = 0;
     waitingStale = false;
-    syncing = true;
+    syncing = sync;
 
     try {
       await flush();
@@ -3973,7 +4049,7 @@ const createEngine = (options: EngineOptions): Engine => {
     listeners.add(collect);
 
     try {
-      await flushNow();
+      await flushWith(false);
     } finally {
       listeners.delete(collect);
     }
