@@ -844,13 +844,15 @@ const directText = (el: Element): { text: string; first: Text | null } => {
 
 const ranges = new WeakMap<Document, Range>();
 
-const CUTS = new Set(["clip", "hidden"]);
-
 const BOXLESS = new Set(["contents", "inline", "none"]);
 
-const cutsOn = (style: CSSStyleDeclaration, axis: string): boolean =>
-  CUTS.has(axis) &&
-  (axis === "hidden" || leadingNumber(style.overflowClipMargin) === 0);
+const clipped = (style: CSSStyleDeclaration, axis: string): boolean =>
+  axis === "clip" && leadingNumber(style.overflowClipMargin) === 0;
+
+const clamped = (style: CSSStyleDeclaration): boolean =>
+  style.overflowY === "hidden" &&
+  style.webkitLineClamp !== "" &&
+  style.webkitLineClamp !== "none";
 
 const visibleOf = (rect: DOMRect, from: Element): DOMRect => {
   const doc = from.ownerDocument;
@@ -862,8 +864,8 @@ const visibleOf = (rect: DOMRect, from: Element): DOMRect => {
     at = parentOf(at)
   ) {
     const style = getComputedStyle(at);
-    const x = cutsOn(style, style.overflowX);
-    const y = cutsOn(style, style.overflowY);
+    const x = clipped(style, style.overflowX);
+    const y = clipped(style, style.overflowY) || clamped(style);
 
     if ((x || y) && !BOXLESS.has(style.display)) {
       const box = at.getBoundingClientRect();
