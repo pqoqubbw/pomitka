@@ -68,8 +68,12 @@ pnpm size
 | `pnpm lint:package` | publint and are-the-types-wrong on the built package |
 | `pnpm visual` | Overlay screenshots against the goldens |
 | `pnpm oracle` | The W3C ACT, WPT, axe-core, IBM and GDS fixtures in three engines |
+| `pnpm mutate [--rules a,b] [--changed [base]] [--dry]` | Breaks the `certain` rules on purpose and lists which test or fixture case caught each change, and which change nothing caught. `--changed` only mutates files in `src/rules` that differ from `base` (default `origin/main`). It has nothing to do with `vitest --changed`, which this repo never uses because it skips the oracles |
+| `pnpm ledger` | Writes `packages/pomitka/test/ledger.json`, the per-rule table of fixtures, oracle results and mutation scores. Run `pnpm build` and a fresh `pnpm oracle` first, and `pnpm mutate` for the mutation column |
 
-`pnpm test` and `pnpm oracle` start many browsers at once and take a while. A few tests measure memory or real time (`leak`, `focus-*`) and can fail under load. CI retries a failed test twice; locally, run that file on its own before you report it.
+`pnpm test` and `pnpm oracle` start many browsers at once and take a while. A few tests measure memory or real time (`leak`, `focus-*`) and can fail under load; run that file on its own before you report it.
+
+CI retries a failed test twice, but a test that passes only on a retry still fails the job, and so does a test file over its time budget: CI sets `TESTS_STRICT=1`, and the reporter in `scripts/test-hygiene.ts` lists both. Set `TESTS_STRICT=1` locally to get the same result. CI also runs every test file a pull request adds or changes five times in Chromium without retries.
 
 ## Rules for the code
 
