@@ -291,4 +291,4 @@ const dragging: Rule = {
   watch,
 };
 
-export { dragging };
+export { dragging, LATE_MS };

@@ -114,12 +114,16 @@ describe("settings", () => {
     const before = chip?.offsetWidth;
 
     await userEvent.click(need(shadow, "settings:level"));
-    await frames(2);
+    await expect.poll(() => words(shadow)).toHaveLength(2);
 
     const rolling = words(shadow);
 
     await userEvent.click(need(shadow, "settings:level"));
-    await frames(2);
+
+    await expect
+      .poll(() => [shadow.getAnimations().length, words(shadow).length])
+      .toStrictEqual([0, 1]);
+
     await settled(shadow);
 
     expect([

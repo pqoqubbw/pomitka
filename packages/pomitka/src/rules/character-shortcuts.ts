@@ -227,4 +227,4 @@ const characterShortcuts: Rule = {
   watch,
 };
 
-export { characterShortcuts };
+export { characterShortcuts, EFFECT_MS };

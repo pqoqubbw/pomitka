@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { nextFrame, wait } from "../src/live/keyboard";
-import { characterShortcuts } from "../src/rules/character-shortcuts";
+import {
+  characterShortcuts,
+  EFFECT_MS,
+} from "../src/rules/character-shortcuts";
 import { focusAppearance } from "../src/rules/focus-appearance";
 import { focusNavigation } from "../src/rules/focus-navigation";
 import { inputNavigates } from "../src/rules/input-navigates";
@@ -13,7 +16,6 @@ import { audit, mismatches, parkPointer, pressTab } from "./helpers";
 
 const POLL = { interval: 50, timeout: 4000 };
 const MARGIN_MS = 50;
-const EFFECT_MS = 200;
 const AFTER_MS = 100;
 const CHANGE_MS = 300;
 const SLOW_MS = 700;

@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { wait } from "../src/live/keyboard";
 import { focusEscape } from "../src/rules/focus-escape";
 import { focusLost } from "../src/rules/focus-lost";
+import { MINOR_WAIT_MS as QUIET_MS } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
 import { audit, pressTab } from "./helpers";
 
-const QUIET_MS = 300;
 const POLL = { interval: 50, timeout: 4000 };
 
 const findings = (engine: Engine): string[] =>
