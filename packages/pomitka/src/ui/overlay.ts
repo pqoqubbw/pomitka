@@ -120,6 +120,7 @@ type Surface = {
   dpr: number;
   live: boolean;
   floor: number;
+  ceil: number;
   left: number;
   right: number;
   hits: ChipHit[];
@@ -374,6 +375,7 @@ const makeSurface = (canvas: HTMLCanvasElement, wide: boolean): Surface => {
     ctx: required(
       canvas.getContext("2d", wide ? { colorSpace: "display-p3" } : undefined)
     ),
+    ceil: Number.POSITIVE_INFINITY,
     dpr: 0,
     floor: 0,
     height: 0,
@@ -832,13 +834,31 @@ const canvasCss = (kind: Kind) =>
 
 const viewOf = (layer: Layer): void => {
   const source = layer.kind === "scroller" ? layer.source : null;
+  const s = layer.surface;
 
-  layer.surface.left = source === null ? 0 : source.scrollLeft - layer.bandLeft;
+  s.left = source === null ? 0 : source.scrollLeft - layer.bandLeft;
 
-  layer.surface.right =
+  s.right =
     source === null
       ? Number.POSITIVE_INFINITY
       : source.scrollLeft + source.clientWidth - layer.bandLeft;
+
+  s.ceil = Number.POSITIVE_INFINITY;
+
+  if (source === null) {
+    return;
+  }
+
+  const { overflowY } = getComputedStyle(source);
+
+  if (overflowY === "auto" || overflowY === "scroll") {
+    s.ceil = Math.max(source.scrollHeight, source.clientHeight) - layer.bandTop;
+
+    return;
+  }
+
+  s.floor = Math.max(s.floor, source.scrollTop - layer.bandTop);
+  s.ceil = source.scrollTop + source.clientHeight - layer.bandTop;
 };
 
 const floorOf = (plan: Plan) => {
@@ -1253,7 +1273,7 @@ const fits = (s: Surface, b: Box) =>
   b.x >= Math.max(0, s.left) &&
   b.y >= s.floor &&
   b.x + b.w <= Math.min(s.width, s.right) &&
-  b.y + b.h <= s.height;
+  b.y + b.h <= Math.min(s.height, s.ceil);
 
 const cellsOf = (b: Box): number[] => {
   const keys: number[] = [];
@@ -1377,7 +1397,7 @@ const clampBox = (s: Surface, x: number, y: number, w: number): Box => ({
   h: CHIP_H,
   w,
   x: Math.max(Math.max(0, s.left), Math.min(x, Math.min(s.width, s.right) - w)),
-  y: Math.max(s.floor, Math.min(y, s.height - CHIP_H)),
+  y: Math.max(s.floor, Math.min(y, Math.min(s.height, s.ceil) - CHIP_H)),
 });
 
 const forcedSpot = (

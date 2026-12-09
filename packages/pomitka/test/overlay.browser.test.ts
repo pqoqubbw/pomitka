@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createOverlay } from "../src/ui/overlay";
-import type { Overlay, Shown } from "../src/ui/overlay";
+import type { ChipBox, Overlay, Shown } from "../src/ui/overlay";
 import { until } from "./ui-kit";
 
 const required = <T>(value: T | undefined): T => {
@@ -281,6 +281,50 @@ describe("overlay at scale", () => {
       far: slides.slice(2).some((slide) => owners.has(slide)),
       near: owners.size > 0,
     }).toStrictEqual({ far: false, near: true });
+  });
+
+  it("keeps a chip inside a scroller that clips its other axis", async () => {
+    document.body.innerHTML = `
+      <div id="track" style="position:absolute;left:20px;top:100px;width:400px;height:80px;overflow-x:auto;overflow-y:clip">
+        <div style="position:relative;width:1200px;height:80px">
+          <p style="position:absolute;left:8px;top:4px;width:300px;height:32px;margin:0"></p>
+          <a style="position:absolute;left:8px;top:44px;width:200px;height:20px"></a>
+        </div>
+      </div>
+    `;
+
+    const track = required(document.querySelector("#track") ?? undefined);
+    const text = required(document.querySelector("p") ?? undefined);
+    const link = required(document.querySelector("a") ?? undefined);
+    const overlay = mountOverlay();
+
+    overlay.setShown([groupOf(text), groupOf(link)]);
+    await frames(6);
+
+    const box = track.getBoundingClientRect();
+    const r = link.getBoundingClientRect();
+    const chips: ChipBox[] = [];
+
+    for (let x = r.left - 40; x < r.right + 160; x += 4) {
+      for (let y = r.top - 60; y < r.bottom + 60; y += 4) {
+        const hit = overlay.chipBox(x, y);
+
+        if (hit?.el === link) {
+          chips.push(hit);
+        }
+      }
+    }
+
+    expect({
+      chip: chips.length > 0,
+      clipped: chips.some(
+        (chip) =>
+          chip.left < box.left ||
+          chip.top < box.top ||
+          chip.left + chip.w > box.right ||
+          chip.top + chip.h > box.bottom
+      ),
+    }).toStrictEqual({ chip: true, clipped: false });
   });
 
   it("follows an inner scroller wider than one canvas to its far end", async () => {
