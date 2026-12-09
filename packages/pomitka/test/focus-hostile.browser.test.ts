@@ -28,7 +28,7 @@ const THROWS_ON_KEY: Rule = {
       throw new Error("broken handler");
     });
     const onFocus = ctx.guard(async () => {
-      await wait(1);
+      await wait(0);
 
       throw new Error("broken async handler");
     });

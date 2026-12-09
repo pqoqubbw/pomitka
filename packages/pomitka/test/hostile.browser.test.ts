@@ -209,7 +209,7 @@ describe("hostile pages", () => {
       instance.setLevel("aaa");
       await instance.settled();
 
-      expect(instance.destroyed()).toBeFalsy();
+      expect(instance.destroyed()).toBe(false);
       expect(logged).toHaveBeenCalledOnce();
     } finally {
       logged.mockRestore();
@@ -236,7 +236,7 @@ describe("hostile pages", () => {
       instance.destroy();
 
       expect(stopped).toStrictEqual(["second"]);
-      expect(instance.destroyed()).toBeTruthy();
+      expect(instance.destroyed()).toBe(true);
       expect(String(logged.mock.calls[0]?.[0])).toContain("first");
     } finally {
       logged.mockRestore();
@@ -400,10 +400,8 @@ describe("hostile pages", () => {
     await instance.settled();
 
     expect(
-      `${instance.markdown()}${JSON.stringify(instance.json())}`.includes(
-        "hunter2"
-      )
-    ).toBeFalsy();
+      `${instance.markdown()}${JSON.stringify(instance.json())}`
+    ).not.toContain("hunter2");
   });
 
   it("ignores options planted on Object.prototype", async () => {

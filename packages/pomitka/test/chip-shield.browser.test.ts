@@ -178,12 +178,12 @@ describe("pointer over a chip", () => {
 
     await frames(30);
 
-    expect(cardOpen()).toBeTruthy();
+    expect(cardOpen()).toBe(true);
 
     await userEvent.click(under, { force: true, position: { x: 5, y: 5 } });
     await until(() => !cardOpen());
 
-    expect(cardOpen()).toBeFalsy();
+    expect(cardOpen()).toBe(false);
   });
 
   it("drops the shield when the page scrolls", async () => {

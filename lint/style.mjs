@@ -263,6 +263,70 @@ const noClassVariable = {
   }),
 };
 
+const WAITS = new Map([
+  ["delay", 0],
+  ["sleep", 0],
+  ["wait", 0],
+  ["waitForTimeout", 0],
+  ["setTimeout", 1],
+]);
+
+const calleeName = (callee) => {
+  if (callee.type === "Identifier") {
+    return callee.name;
+  }
+
+  return callee.type === "MemberExpression" &&
+    callee.property.type === "Identifier"
+    ? callee.property.name
+    : null;
+};
+
+const literalNumber = (node) => {
+  const value = unwrap(node);
+
+  if (!value) {
+    return null;
+  }
+
+  if (value.type === "Literal" && typeof value.value === "number") {
+    return value.value;
+  }
+
+  if (value.type === "UnaryExpression" && value.operator === "-") {
+    const inner = literalNumber(value.argument);
+
+    return inner === null ? null : -inner;
+  }
+
+  if (value.type === "BinaryExpression") {
+    const left = literalNumber(value.left);
+    const right = literalNumber(value.right);
+
+    return left === null || right === null ? null : Number.NaN;
+  }
+
+  return null;
+};
+
+const noLiteralWait = {
+  create: (context) => ({
+    CallExpression: (node) => {
+      const name = calleeName(node.callee);
+      const index = name === null ? undefined : WAITS.get(name);
+      const delay =
+        index === undefined ? null : literalNumber(node.arguments[index]);
+
+      if (delay !== null && delay !== 0) {
+        context.report({
+          message: `Wait for a signal (settled(), flushNow() after a rule window imported from src, expect.poll), not a literal ${name}. A delay the fixture itself needs goes in a named constant.`,
+          node: node.arguments[index],
+        });
+      }
+    },
+  }),
+};
+
 const outsideSnippets = (rule) => ({
   create: (context) =>
     context.filename.includes("/snippets/") ? {} : rule.create(context),
@@ -274,6 +338,7 @@ const plugin = {
     "constant-case": outsideSnippets(constantCase),
     "export-list": outsideSnippets(exportList),
     "no-class-variable": outsideSnippets(noClassVariable),
+    "no-literal-wait": noLiteralWait,
     "props-type": outsideSnippets(propsType),
   },
 };

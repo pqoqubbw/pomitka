@@ -127,8 +127,8 @@ describe("improve tier", () => {
 
     const [finding] = improveOf(instance);
 
-    expect(instance.answer(finding?.id ?? "", "bug")).toBeFalsy();
-    expect(instance.answer(finding?.id ?? "", "fine")).toBeTruthy();
+    expect(instance.answer(finding?.id ?? "", "bug")).toBe(false);
+    expect(instance.answer(finding?.id ?? "", "fine")).toBe(true);
     expect(improveOf(instance)).toMatchObject([{ answered: "fine" }]);
 
     expect(instance.report().counts).toStrictEqual({

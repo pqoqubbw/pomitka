@@ -72,6 +72,8 @@ const state: { server: Server | null; browser: Browser | null; url: string } = {
   url: "",
 };
 
+const LEAK_WINDOW_MS = 3000;
+
 describe("pomitka now", () => {
   beforeAll(async () => {
     const server = createServer((request, response) => {
@@ -224,7 +226,7 @@ describe("pomitka now", () => {
       await page.reload();
 
       await new Promise<void>((resolve) => {
-        setTimeout(resolve, 3000);
+        setTimeout(resolve, LEAK_WINDOW_MS);
       });
 
       const leakedOnReady = received.some(
@@ -239,7 +241,7 @@ describe("pomitka now", () => {
       await fresh.goto(state.url);
 
       await new Promise<void>((resolve) => {
-        setTimeout(resolve, 3000);
+        setTimeout(resolve, LEAK_WINDOW_MS);
       });
 
       const tookKey = await fresh.evaluate(

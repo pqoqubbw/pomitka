@@ -12,6 +12,8 @@ const REVEAL = "a script sets its opacity, so it may still be fading in";
 const RANGE =
   "its opacity is animated, and it passes at only some of the values";
 
+const FADE_STEP_MS = 100;
+
 const reasons = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map((issue) => `${issue.el.id}:${issue.tier}:${issue.reason ?? ""}`)
@@ -42,13 +44,13 @@ describe("contrast while an entrance animation runs", () => {
 
     current = engine;
 
-    expect(engine.loading()).toBeFalsy();
+    expect(engine.loading()).toBe(false);
 
     document
       .querySelector("#faded")
       ?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 3000 });
 
-    expect(engine.loading()).toBeTruthy();
+    expect(engine.loading()).toBe(true);
   });
 
   it("checks the text again once a one-shot animation ends", async () => {
@@ -79,12 +81,12 @@ describe("contrast while an entrance animation runs", () => {
       `slow:review:${MOVING}`,
     ];
 
-    expect(engine.loading()).toBeTruthy();
+    expect(engine.loading()).toBe(true);
     expect(reasons(engine)).toStrictEqual(settled);
 
     await vi.waitFor(
       () => {
-        expect(engine.loading()).toBeFalsy();
+        expect(engine.loading()).toBe(false);
       },
       { interval: 50, timeout: 4000 }
     );
@@ -129,7 +131,7 @@ describe("contrast while an entrance animation runs", () => {
 
     await vi.waitFor(
       () => {
-        expect(engine.loading()).toBeFalsy();
+        expect(engine.loading()).toBe(false);
       },
       { interval: 50, timeout: 4000 }
     );
@@ -271,7 +273,7 @@ describe("contrast while an entrance animation runs", () => {
     try {
       await vi.waitFor(
         () => {
-          expect(engine.loading()).toBeFalsy();
+          expect(engine.loading()).toBe(false);
           expect(reasons(engine)).toStrictEqual(["revealed:certain:"]);
         },
         { interval: 50, timeout: 5000 }
@@ -347,7 +349,7 @@ describe("contrast while an entrance animation runs", () => {
 
     await vi.waitFor(
       () => {
-        expect(engine.loading()).toBeFalsy();
+        expect(engine.loading()).toBe(false);
       },
       { interval: 20, timeout: 3000 }
     );
@@ -442,7 +444,7 @@ describe("contrast while an entrance animation runs", () => {
 
     await vi.waitFor(
       () => {
-        expect(engine.loading()).toBeFalsy();
+        expect(engine.loading()).toBe(false);
       },
       { interval: 20, timeout: 4000 }
     );
@@ -461,13 +463,13 @@ describe("contrast while an entrance animation runs", () => {
         }
 
         await new Promise((resolve) => {
-          setTimeout(resolve, 100);
+          setTimeout(resolve, FADE_STEP_MS);
         });
       }
 
       await vi.waitFor(
         () => {
-          expect(engine.loading()).toBeFalsy();
+          expect(engine.loading()).toBe(false);
         },
         { interval: 50, timeout: 5000 }
       );

@@ -467,7 +467,7 @@ describe("card over the page", () => {
     const box = card.getBoundingClientRect();
     const top = document.querySelector("#t")?.getBoundingClientRect().top ?? 0;
 
-    expect(box.bottom <= top).toBeTruthy();
+    expect(box.bottom).toBeLessThanOrEqual(top);
   });
 
   it("paints above a sticky bar with a high z-index while open", async () => {

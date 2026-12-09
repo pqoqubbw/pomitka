@@ -24,6 +24,10 @@ const draw = (
   }
 };
 
+const REDRAW_WITHIN_A_SECOND_MS = 650;
+
+const REDRAW_BEFORE_LAST_READ_MS = 300;
+
 const SIDES: readonly Drawn[] = [
   { h: 300, w: 60, x: 0, y: 0 },
   { h: 300, w: 60, x: 740, y: 0 },
@@ -166,9 +170,9 @@ const confirmed = async (running: Engine | null = null): Promise<Engine> => {
 
   await vi.waitFor(
     async () => {
-      expect(engine.loading()).toBeFalsy();
+      expect(engine.loading()).toBe(false);
       await engine.flushNow();
-      expect(engine.loading()).toBeFalsy();
+      expect(engine.loading()).toBe(false);
     },
     { interval: 50, timeout: 6000 }
   );
@@ -216,7 +220,7 @@ describe("contrast over a canvas", () => {
 
     window.setTimeout(() => {
       draw(canvas, [{ h: 300, w: 800, x: 0, y: 0 }]);
-    }, 650);
+    }, REDRAW_WITHIN_A_SECOND_MS);
 
     engine = await confirmed();
 
@@ -235,7 +239,7 @@ describe("contrast over a canvas", () => {
 
     window.setTimeout(() => {
       draw(canvas, [{ h: 300, w: 800, x: 0, y: 0 }]);
-    }, 300);
+    }, REDRAW_BEFORE_LAST_READ_MS);
 
     engine = await confirmed();
 

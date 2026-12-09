@@ -205,8 +205,8 @@ describe("overlay glue", () => {
     const idOf = (id: string): string =>
       instance.json().find((issue) => issue.selector.includes(id))?.id ?? "";
 
-    expect(instance.answer(idOf("#t"), "fine")).toBeTruthy();
-    expect(instance.answer(idOf("#u"), "bug")).toBeTruthy();
+    expect(instance.answer(idOf("#t"), "fine")).toBe(true);
+    expect(instance.answer(idOf("#u"), "bug")).toBe(true);
     await settle(instance);
 
     expect([shown().toSorted(), chipsOf("t")]).toStrictEqual([

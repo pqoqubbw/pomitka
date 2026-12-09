@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 
-import { wait } from "../src/live/keyboard";
 import { iframeTabindex } from "../src/rules/iframe-tabindex";
 import { imageAlt } from "../src/rules/image-alt";
 import { linkInText } from "../src/rules/link-in-text";
@@ -226,6 +225,8 @@ const ORIENTATION = `
   </section>
 `;
 
+const landscape = (): boolean => matchMedia("(orientation: landscape)").matches;
+
 const framesReady = (): boolean =>
   [...document.querySelectorAll<HTMLIFrameElement>("iframe.wait")].every(
     (frame) =>
@@ -319,7 +320,7 @@ describe("names, labels, links, frames and orientation", () => {
 
   it("checks frames taken out of the tab order", async () => {
     document.body.innerHTML = FRAMES;
-    await expect.poll(framesReady, POLL).toBeTruthy();
+    await expect.poll(framesReady, POLL).toBe(true);
     engine = await audit("aa", [iframeTabindex]);
     expect(mismatches(engine, "aa")).toStrictEqual([]);
 
@@ -332,7 +333,7 @@ describe("names, labels, links, frames and orientation", () => {
 
   it("tags frames with 2.1.1 and adds 2.1.3 at aaa", async () => {
     document.body.innerHTML = FRAMES;
-    await expect.poll(framesReady, POLL).toBeTruthy();
+    await expect.poll(framesReady, POLL).toBe(true);
     engine = await audit("aaa", [iframeTabindex]);
     expect(mismatches(engine, "aaa")).toStrictEqual([]);
 
@@ -359,7 +360,7 @@ describe("names, labels, links, frames and orientation", () => {
 
   it("skips frames behind an open modal", async () => {
     document.body.innerHTML = MODAL_FRAME;
-    await expect.poll(framesReady, POLL).toBeTruthy();
+    await expect.poll(framesReady, POLL).toBe(true);
     document.querySelector<HTMLDialogElement>("#modal")?.showModal();
     engine = await audit("aa", [iframeTabindex]);
     expect(mismatches(engine, "aa")).toStrictEqual([]);
@@ -367,7 +368,7 @@ describe("names, labels, links, frames and orientation", () => {
 
   it("checks rotation inside orientation media queries", async () => {
     await page.viewport(LANDSCAPE.width, LANDSCAPE.height);
-    await wait(100);
+    await expect.poll(landscape, POLL).toBe(true);
     document.body.innerHTML = ORIENTATION;
     engine = await audit("aa", [orientationLock]);
     expect(mismatches(engine, "aa")).toStrictEqual([]);
@@ -375,7 +376,7 @@ describe("names, labels, links, frames and orientation", () => {
 
   it("checks the root element and orientation lock calls", async () => {
     await page.viewport(LANDSCAPE.width, LANDSCAPE.height);
-    await wait(100);
+    await expect.poll(landscape, POLL).toBe(true);
 
     document.body.innerHTML = `
       <style>@media (orientation: landscape) { html { transform: rotate(-90deg); } }</style>

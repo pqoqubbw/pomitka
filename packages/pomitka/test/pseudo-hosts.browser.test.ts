@@ -126,8 +126,8 @@ describe("pseudo hosts", () => {
     const ctx = ctxOf();
     const [a, b] = document.body.querySelectorAll("p");
 
-    expect(a && mayHavePseudos(a, ctx)).toBeTruthy();
-    expect(b && mayHavePseudos(b, ctx)).toBeFalsy();
+    expect(a && mayHavePseudos(a, ctx)).toBe(true);
+    expect(b && mayHavePseudos(b, ctx)).toBe(false);
 
     document.adoptedStyleSheets = [];
   });
@@ -148,7 +148,7 @@ describe("pseudo hosts", () => {
 
     expect(
       slotted && (!generated(slotted) || mayHavePseudos(slotted, ctx))
-    ).toBeTruthy();
+    ).toBe(true);
   });
 
   it("keeps shadow hosts their own sheets can decorate", () => {

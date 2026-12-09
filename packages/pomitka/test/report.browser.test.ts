@@ -27,7 +27,7 @@ const run = async (): Promise<Pomitka> => {
 
   const pomitka = start({ rules: RULES });
 
-  await expect(pomitka.settled()).resolves.toBeTruthy();
+  await expect(pomitka.settled()).resolves.toBe(true);
 
   return pomitka;
 };

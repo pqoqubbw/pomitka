@@ -13,6 +13,8 @@ type Transform =
 
 type Layout = Transform | "base";
 
+const FRAME_POLL_MS = 20;
+
 const FRAME_MS = 5000;
 
 const STATIC_RULES = RULES.filter((rule) => rule.scope !== "live");
@@ -144,7 +146,7 @@ const framesLoaded = async (frame: HTMLIFrameElement): Promise<void> => {
   const started = performance.now();
 
   while (!frameReady(frame) && performance.now() - started < FRAME_MS) {
-    await wait(20);
+    await wait(FRAME_POLL_MS);
   }
 };
 

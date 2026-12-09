@@ -13,12 +13,13 @@ import { placeholderLabel } from "../src/rules/placeholder-label";
 import { positiveTabindex } from "../src/rules/positive-tabindex";
 import { reducedMotion } from "../src/rules/reduced-motion";
 import { reflow } from "../src/rules/reflow";
-import { skipLink } from "../src/rules/skip-link";
+import { FIRST_TICK_MS, LATE_MS, skipLink } from "../src/rules/skip-link";
 import { unreachableScroller } from "../src/rules/unreachable-scroller";
 import { videoCaptions } from "../src/rules/video-captions";
 import type { Issue, Rule, Target } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
+import { settle } from "./settle";
 
 const REVIEW_RULES: readonly Rule[] = [
   autoplayAudio,
@@ -38,6 +39,8 @@ const REVIEW_RULES: readonly Rule[] = [
 ];
 
 const POLL = { interval: 100, timeout: 6000 };
+
+const LATE_TARGET_MS = 500;
 
 const NARROW = 320;
 
@@ -453,7 +456,7 @@ describe("review rules, batch D", () => {
       document
         .querySelector("section")
         ?.insertAdjacentHTML("beforeend", '<div id="late">late</div>');
-    }, 500);
+    }, LATE_TARGET_MS);
 
     await expect.poll(() => mismatches(live, "aa"), POLL).toStrictEqual([]);
     expect(keys(live)).toHaveLength(3);
@@ -547,7 +550,7 @@ describe("review rules, batch D", () => {
 
     const current = await run(MOTION_FIXTURE, "aaa", [reducedMotion]);
 
-    await wait(300);
+    await settle(current);
     expect(keys(current)).toStrictEqual([]);
   });
 
@@ -597,7 +600,7 @@ describe("review rules, batch D", () => {
       [reflow]
     );
 
-    await wait(300);
+    await settle(current);
     expect(keys(current)).toStrictEqual([]);
   });
 
@@ -619,7 +622,8 @@ describe("review rules, batch D", () => {
 
     const current = engine;
 
-    await wait(2500);
+    await wait(LATE_MS + FIRST_TICK_MS);
+    await settle(current);
     expect(mismatches(current, "aaa")).toStrictEqual([]);
   });
 });

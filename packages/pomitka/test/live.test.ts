@@ -335,7 +335,7 @@ describe("live hub", () => {
       url: `${ORIGIN}/`,
     });
 
-    expect(forged).toBeFalsy();
+    expect(forged).toBe(false);
   });
 });
 

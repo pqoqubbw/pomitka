@@ -460,7 +460,7 @@ describe("shell", () => {
     await userEvent.click(need(shadow, "list:copy"));
 
     await vi.waitFor(() => {
-      expect(ctx.copied("list:copy")).toBeTruthy();
+      expect(ctx.copied("list:copy")).toBe(true);
     });
 
     await frames(4);

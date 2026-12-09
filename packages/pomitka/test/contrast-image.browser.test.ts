@@ -138,9 +138,13 @@ const onBody = (url: string, size = ""): string =>
   `<style>body { background: rgb(255, 255, 255) url("${url}") ${size}; }</style>
    <p data-probe style="margin: 20px; color: rgb(0, 0, 0); font: 16px sans-serif">Text on an image</p>`;
 
+const RECHECK_MS = 100;
+
+const RELEASE_AFTER_MS = 1200;
+
 const until = async (engine: Engine, want: string): Promise<string> => {
   for (let tries = 0; tries < 40 && verdict(engine) !== want; tries += 1) {
-    await sleep(100);
+    await sleep(RECHECK_MS);
     await engine.flushNow();
   }
 
@@ -230,7 +234,6 @@ describe("contrast on background images", () => {
     const key = `image-slow${Date.now()}`;
 
     document.body.innerHTML = onBody(`/__pomitka/hold/${key}`);
-    await sleep(200);
 
     const engine = await audit("aa", [contrast]);
 
@@ -251,7 +254,7 @@ describe("contrast on background images", () => {
     const instance = createPomitka({ rules: [contrast] });
     const release = setTimeout(() => {
       void fetch(`/__pomitka/release/${key}`);
-    }, 1200);
+    }, RELEASE_AFTER_MS);
 
     try {
       await instance.settled();

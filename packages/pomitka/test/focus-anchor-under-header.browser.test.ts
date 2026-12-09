@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { wait } from "../src/live/keyboard";
+import { nextFrame, wait } from "../src/live/keyboard";
 import { anchorUnderHeader } from "../src/rules/anchor-under-header";
 import type { Finding, LiveContext } from "../src/types";
 import type { Engine } from "../src/watch/engine";
@@ -241,7 +241,7 @@ describe("anchor-under-header", () => {
     history.replaceState(null, "", START);
     scrollTo(0, 0);
     await userEvent.click(link);
-    await wait(16);
+    await nextFrame();
     again?.();
     await wait(SETTLE_MS);
 

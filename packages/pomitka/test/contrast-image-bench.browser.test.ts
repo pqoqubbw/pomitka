@@ -6,6 +6,12 @@ import { sleep } from "./helpers";
 
 const SIDE = 2000;
 
+const BEFORE_READ_MS = 20;
+
+const AFTER_READ_MS = 50;
+
+const LONG_TASK_MS = 30;
+
 describe("background image decoding", () => {
   it("reads a 4 MP image in short slices", async () => {
     const canvas = new OffscreenCanvas(SIDE, SIDE);
@@ -39,12 +45,12 @@ describe("background image decoding", () => {
     };
 
     setTimeout(tick, 0);
-    await sleep(20);
+    await sleep(BEFORE_READ_MS);
     noteImages(`url("${url}")`);
     await readImages({} as RuleContext).next().value;
-    await sleep(50);
+    await sleep(AFTER_READ_MS);
     running = false;
 
-    expect(longest).toBeLessThan(30);
+    expect(longest).toBeLessThan(LONG_TASK_MS);
   });
 });

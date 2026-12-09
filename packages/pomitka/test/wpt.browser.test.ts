@@ -42,6 +42,8 @@ type FolderSummary = {
 
 const BASE = "/packages/pomitka/test/wpt/";
 const PROBE = "/__pomitka/probe/wpt-probe.js";
+const PROBE_POLL_MS = 25;
+
 const WAIT_MS = 10_000;
 const ASCII_WHITESPACE = /[\t\n\f\r ]+/gu;
 const ROLE_NAME = /^[a-z-]*$/u;
@@ -126,7 +128,7 @@ const load = async (page: Page): Promise<Measured[]> => {
       }
 
       await new Promise((resolve) => {
-        setTimeout(resolve, 25);
+        setTimeout(resolve, PROBE_POLL_MS);
       });
     }
   } finally {

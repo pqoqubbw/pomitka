@@ -76,7 +76,7 @@ describe("react adapter", () => {
 
     await wait(GRACE_MS);
 
-    expect(first?.destroyed()).toBeTruthy();
+    expect(first?.destroyed()).toBe(true);
   });
 
   it("restarts when the rules or live props change", async () => {

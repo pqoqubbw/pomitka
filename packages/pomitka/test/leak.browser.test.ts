@@ -101,11 +101,11 @@ const removeSection = async (
 
   bad.dataset.probe = "";
 
-  await expect.poll(() => flagged(instance)).toBeTruthy();
+  await expect.poll(() => flagged(instance)).toBe(true);
 
   if (fixFirst) {
     recolor("#000");
-    await expect.poll(() => flagged(instance)).toBeFalsy();
+    await expect.poll(() => flagged(instance)).toBe(false);
   }
 
   document.querySelector("section")?.remove();
@@ -114,7 +114,7 @@ const removeSection = async (
 
   expect(
     issuesIn(changes).some((issue) => issue.el.matches(`section ${PROBE}`))
-  ).toBeFalsy();
+  ).toBe(false);
 
   await wait(FADE_MS);
 
@@ -133,9 +133,9 @@ describe("removed subtrees", () => {
   it("are let go once a fixed finding inside them is removed", async () => {
     const { changes, gone } = await removeSection(true);
 
-    expect(
-      issuesIn(changes).every((issue) => !issue.el.isConnected)
-    ).toBeTruthy();
+    expect(issuesIn(changes).every((issue) => !issue.el.isConnected)).toBe(
+      true
+    );
 
     await expect
       .poll(async () => await released(gone), RELEASE)
@@ -174,6 +174,6 @@ describe("removed subtrees", () => {
       .poll(async () => await released(refs), RELEASE)
       .toStrictEqual([true, true]);
 
-    expect(kept?.isConnected).toBeFalsy();
+    expect(kept?.isConnected).toBe(false);
   });
 });

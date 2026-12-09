@@ -101,6 +101,33 @@ export default defineConfig({
       rules: { "typescript/consistent-type-definitions": ["error", "type"] },
     },
     {
+      files: ["packages/*/test/**", "apps/*/test/**"],
+      jsPlugins: ["./lint/style.mjs"],
+      rules: { "style/no-literal-wait": "error" },
+    },
+    {
+      files: ["**/*.test.ts"],
+      plugins: ["vitest"],
+      rules: {
+        "vitest/no-restricted-matchers": [
+          "error",
+          {
+            toBeFalsy:
+              "Assert the exact value: toBe(false), toBeNull(), toBeUndefined() or toStrictEqual(...).",
+            toBeTruthy:
+              "Assert the exact value: toBe(true), toStrictEqual(...) or an exact count.",
+            toMatchInlineSnapshot:
+              "Assert the exact findings (rule:tier through data-expect, toStrictEqual), not a snapshot nobody reviews.",
+            toMatchSnapshot:
+              "Assert the exact findings (rule:tier through data-expect, toStrictEqual), not a snapshot nobody reviews.",
+          },
+        ],
+        "vitest/prefer-to-be-falsy": "off",
+        "vitest/prefer-to-be-truthy": "off",
+        "vitest/valid-title": ["error", { ignoreTypeOfDescribeName: true }],
+      },
+    },
+    {
       files: ["packages/pomitka/src/cli/live/frames.ts"],
       rules: { "eslint/no-bitwise": "off" },
     },

@@ -42,6 +42,8 @@ const INLINE_ONLY: Partial<Record<Transform, ReadonlySet<string>>> = {
 
 const PROBE = "/packages/pomitka/test/invariance-probe.ts";
 const BASE = "/packages/pomitka/test/";
+const PROBE_POLL_MS = 20;
+
 const WAIT_MS = 60_000;
 const FRAMES = 4;
 const TESTER_CSS =
@@ -142,7 +144,7 @@ const framed = async (
         throw new Error(`probe timed out on ${fixture.name}`);
       }
 
-      await wait(20);
+      await wait(PROBE_POLL_MS);
     }
   } finally {
     frame.remove();

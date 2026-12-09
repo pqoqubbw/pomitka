@@ -33,6 +33,8 @@ const NARROWED = ONLY.size > 0;
 
 const selected = (rules: readonly string[]): boolean =>
   ONLY.size === 0 || rules.some((rule) => ONLY.has(rule));
+const PROBE_POLL_MS = 25;
+
 const WAIT_MS = 12_000;
 
 const isFound = (value: unknown): value is Found =>
@@ -91,7 +93,7 @@ const audited = async (win: Window, doc: Document): Promise<Found[]> => {
       throw new Error("probe timed out");
     }
 
-    await wait(25);
+    await wait(PROBE_POLL_MS);
   }
 };
 

@@ -71,7 +71,7 @@ describe("pending findings", () => {
 
     pomitka.destroy();
 
-    expect(done).toBeTruthy();
+    expect(done).toBe(true);
     expect(passes).toBeLessThan(PASS_CAP);
   });
 
@@ -179,9 +179,9 @@ describe("dom helpers", () => {
       <details><summary>first</summary><summary id="second">second</summary></details>
     `;
 
-    expect(isFocusable(elementById("inner"))).toBeTruthy();
-    expect(isFocusable(elementById("outer"))).toBeTruthy();
-    expect(isFocusable(elementById("second"))).toBeFalsy();
+    expect(isFocusable(elementById("inner"))).toBe(true);
+    expect(isFocusable(elementById("outer"))).toBe(true);
+    expect(isFocusable(elementById("second"))).toBe(false);
   });
 
   it("finds a modal dialog in the element's own document", () => {
@@ -200,6 +200,6 @@ describe("dom helpers", () => {
 
     const button = doc.querySelector("button");
 
-    expect(button && behindModal(button)).toBeTruthy();
+    expect(button && behindModal(button)).toBe(true);
   });
 });

@@ -57,6 +57,8 @@ const CASES: Case[] = [
     })),
 ];
 
+const PROBE_POLL_MS = 25;
+
 const ACCEPTED = new Set(["307n5z Inapplicable Example 2"]);
 
 const INSTANT_REFRESH = new Set([
@@ -148,7 +150,7 @@ const load = async (testcase: Case, level: string): Promise<Found[]> => {
       }
 
       await new Promise((resolve) => {
-        setTimeout(resolve, 25);
+        setTimeout(resolve, PROBE_POLL_MS);
       });
     }
   } finally {

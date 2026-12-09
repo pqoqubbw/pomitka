@@ -68,6 +68,8 @@ const requireVite = createRequire(
 
 const state: { close: (() => Promise<void>) | null } = { close: null };
 
+const FORGED_DELIVERY_MS = 500;
+
 describe("pomitka now through vite", () => {
   afterAll(async () => {
     await runCli(["live", "--stop"]);
@@ -169,7 +171,7 @@ describe("pomitka now through vite", () => {
             })
           );
 
-          setTimeout(resolve, 500);
+          setTimeout(resolve, FORGED_DELIVERY_MS);
         });
 
         forged.addEventListener("error", () => {

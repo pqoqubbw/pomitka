@@ -345,9 +345,9 @@ describe("contrast on more rows taken from real pages", () => {
 
     await vi.waitFor(
       async () => {
-        expect(running.loading()).toBeFalsy();
+        expect(running.loading()).toBe(false);
         await running.flushNow();
-        expect(running.loading()).toBeFalsy();
+        expect(running.loading()).toBe(false);
       },
       { interval: 50, timeout: 6000 }
     );

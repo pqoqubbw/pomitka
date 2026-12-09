@@ -136,8 +136,8 @@ describe("profiles", () => {
     const [crowded] = byId(instance, "a");
     const before = instance.report().counts.review;
 
-    expect(instance.answer(finding?.id ?? "", "fine")).toBeTruthy();
-    expect(instance.answer(crowded?.id ?? "", "fine")).toBeFalsy();
+    expect(instance.answer(finding?.id ?? "", "fine")).toBe(true);
+    expect(instance.answer(crowded?.id ?? "", "fine")).toBe(false);
     expect(instance.report().counts.review).toBe(before - 1);
     expect(byId(instance, "medium")).toMatchObject([{ answered: "fine" }]);
 
@@ -156,7 +156,7 @@ describe("profiles", () => {
     const order = instance.issues().map((issue) => issue.key);
     const [finding] = byId(instance, "medium");
 
-    expect(instance.answer(finding?.id ?? "", "fine")).toBeTruthy();
+    expect(instance.answer(finding?.id ?? "", "fine")).toBe(true);
     expect(instance.issues().map((issue) => issue.key)).toStrictEqual(order);
   });
 
@@ -202,7 +202,7 @@ describe("profiles", () => {
 
     expect(byId(second, "medium")).toMatchObject([{ answered: "bug" }]);
     expect(second.report().counts.review).toBeGreaterThan(0);
-    expect(second.answer(finding?.id ?? "", null)).toBeTruthy();
+    expect(second.answer(finding?.id ?? "", null)).toBe(true);
     expect(localStorage.getItem(key)).toBeNull();
   });
 });

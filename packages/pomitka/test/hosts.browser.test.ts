@@ -35,6 +35,8 @@ const elementOf = (
 const summary = (issues: readonly Issue[]): string[] =>
   issues.map((issue) => `${issue.rule}:${issue.tier}`).toSorted();
 
+const ATTACH_LATER_MS = 200;
+
 describe("custom element hosts", () => {
   afterEach(() => {
     for (const instance of live.splice(0)) {
@@ -53,7 +55,7 @@ describe("custom element hosts", () => {
       elementOf(false, (host) => {
         window.setTimeout(() => {
           host.attachShadow({ mode: "open" }).innerHTML = "<button></button>";
-        }, 200);
+        }, ATTACH_LATER_MS);
       })
     );
 
