@@ -7,8 +7,6 @@ type TableCase = {
   setup?: (root: HTMLElement) => void;
 };
 
-const SETUPS_SEEN = { count: 0 };
-
 const OUTCOMES = new Set(["any", "certain", "none", "review", "safe"]);
 
 const shapeOf = (ruleId: string, edge: TableCase): string[] => {
@@ -44,6 +42,8 @@ const shapeOf = (ruleId: string, edge: TableCase): string[] => {
 
 const SETUPS = new WeakMap<(root: HTMLElement) => void, number>();
 
+let setupCount = 0;
+
 const setupId = (setup: TableCase["setup"]): number => {
   if (setup === undefined) {
     return 0;
@@ -55,12 +55,10 @@ const setupId = (setup: TableCase["setup"]): number => {
     return known;
   }
 
-  const id = SETUPS_SEEN.count + 1;
+  setupCount += 1;
+  SETUPS.set(setup, setupCount);
 
-  SETUPS_SEEN.count = id;
-  SETUPS.set(setup, id);
-
-  return id;
+  return setupCount;
 };
 
 const inputOf = (ruleId: string, edge: TableCase): string =>

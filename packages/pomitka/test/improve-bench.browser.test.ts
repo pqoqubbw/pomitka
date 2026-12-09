@@ -196,108 +196,107 @@ const timePass = (
 const cost = (elements: readonly Element[], rules: readonly Rule[]): number =>
   timePass(elements, rules) - timePass(elements, []);
 
-describe.skipIf(POMITKA_BENCH !== "1")(
-  "improve rules on the synthetic bench page",
-  () => {
-    const styles: HTMLStyleElement[] = [];
+const BENCH_OFF = POMITKA_BENCH !== "1";
 
-    const freshSheets = (): void => {
-      for (const style of styles.splice(0)) {
-        style.remove();
-      }
+describe.skipIf(BENCH_OFF)("improve rules on the synthetic bench page", () => {
+  const styles: HTMLStyleElement[] = [];
 
-      for (let sheet = 0; sheet < SHEETS; sheet += 1) {
-        const style = document.createElement("style");
+  const freshSheets = (): void => {
+    for (const style of styles.splice(0)) {
+      style.remove();
+    }
 
-        style.textContent = sheetCss(sheet);
-        document.head.append(style);
-        styles.push(style);
-      }
-    };
+    for (let sheet = 0; sheet < SHEETS; sheet += 1) {
+      const style = document.createElement("style");
 
-    afterEach(() => {
-      for (const style of styles.splice(0)) {
-        style.remove();
-      }
+      style.textContent = sheetCss(sheet);
+      document.head.append(style);
+      styles.push(style);
+    }
+  };
 
-      document.body.replaceChildren();
-    });
+  afterEach(() => {
+    for (const style of styles.splice(0)) {
+      style.remove();
+    }
 
-    it("times every improve rule, first and repeat pass", () => {
+    document.body.replaceChildren();
+  });
+
+  it("times every improve rule, first and repeat pass", () => {
+    freshSheets();
+    document.body.innerHTML = bodyHtml();
+
+    const elements = [...document.body.querySelectorAll("*")];
+    const restyled = RULES.filter((rule) => rule.meta.inputs !== "dom");
+    const coldIndex: number[] = [];
+
+    for (let run = 0; run < RUNS; run += 1) {
       freshSheets();
-      document.body.innerHTML = bodyHtml();
+      timePass(elements, []);
 
-      const elements = [...document.body.querySelectorAll("*")];
-      const restyled = RULES.filter((rule) => rule.meta.inputs !== "dom");
-      const coldIndex: number[] = [];
+      const started = performance.now();
+
+      cssIndexOf(document.documentElement, contextOf());
+      coldIndex.push(performance.now() - started);
+    }
+
+    const indexCold = median(coldIndex);
+    const coldAll = cost(elements, RULES);
+    const warmAll: number[] = [];
+    const restyleAll: number[] = [];
+    const indexWarm: number[] = [];
+
+    for (let run = 0; run < RUNS; run += 1) {
+      warmAll.push(cost(elements, RULES));
+      restyleAll.push(cost(elements, restyled));
+
+      const started = performance.now();
+
+      cssIndexOf(document.documentElement, contextOf());
+      indexWarm.push(performance.now() - started);
+    }
+
+    const rows = RULES.filter((rule) => rule.scope !== "live").map((rule) => {
+      const first: number[] = [];
+      const repeat: number[] = [];
+      const cold: number[] = [];
 
       for (let run = 0; run < RUNS; run += 1) {
         freshSheets();
         timePass(elements, []);
-
-        const started = performance.now();
-
-        cssIndexOf(document.documentElement, contextOf());
-        coldIndex.push(performance.now() - started);
+        cold.push(cost(elements, [rule]));
       }
-
-      const indexCold = median(coldIndex);
-      const coldAll = cost(elements, RULES);
-      const warmAll: number[] = [];
-      const restyleAll: number[] = [];
-      const indexWarm: number[] = [];
 
       for (let run = 0; run < RUNS; run += 1) {
-        warmAll.push(cost(elements, RULES));
-        restyleAll.push(cost(elements, restyled));
-
-        const started = performance.now();
-
-        cssIndexOf(document.documentElement, contextOf());
-        indexWarm.push(performance.now() - started);
+        first.push(cost(elements, [rule]));
+        repeat.push(rule.meta.inputs === "dom" ? 0 : cost(elements, [rule]));
       }
 
-      const rows = RULES.filter((rule) => rule.scope !== "live").map((rule) => {
-        const first: number[] = [];
-        const repeat: number[] = [];
-        const cold: number[] = [];
+      return {
+        cold: median(cold),
+        first: median(first),
+        id: rule.meta.id,
+        repeat: median(repeat),
+      };
+    });
 
-        for (let run = 0; run < RUNS; run += 1) {
-          freshSheets();
-          timePass(elements, []);
-          cold.push(cost(elements, [rule]));
-        }
-
-        for (let run = 0; run < RUNS; run += 1) {
-          first.push(cost(elements, [rule]));
-          repeat.push(rule.meta.inputs === "dom" ? 0 : cost(elements, [rule]));
-        }
-
-        return {
-          cold: median(cold),
-          first: median(first),
-          id: rule.meta.id,
-          repeat: median(repeat),
-        };
-      });
-
-      const lines = rows
-        .toSorted((a, b) => b.cold + b.first - a.cold - a.first)
-        .map(
-          (row) =>
-            `${row.id.padEnd(22)} cold ${row.cold.toFixed(1).padStart(6)} first ${row.first.toFixed(1).padStart(6)} repeat ${row.repeat.toFixed(1).padStart(6)}`
-        );
-
-      console.info(
-        [
-          `improve bench ${server.browser} elements ${String(elements.length)}`,
-          `index cold ${indexCold.toFixed(1)} warm ${median(indexWarm).toFixed(1)}`,
-          `all cold ${coldAll.toFixed(1)} warm ${median(warmAll).toFixed(1)} restyle ${median(restyleAll).toFixed(1)}`,
-          ...lines,
-        ].join("\n")
+    const lines = rows
+      .toSorted((a, b) => b.cold + b.first - a.cold - a.first)
+      .map(
+        (row) =>
+          `${row.id.padEnd(22)} cold ${row.cold.toFixed(1).padStart(6)} first ${row.first.toFixed(1).padStart(6)} repeat ${row.repeat.toFixed(1).padStart(6)}`
       );
 
-      expect(elements.length).toBeGreaterThan(ELEMENTS);
-    });
-  }
-);
+    console.info(
+      [
+        `improve bench ${server.browser} elements ${String(elements.length)}`,
+        `index cold ${indexCold.toFixed(1)} warm ${median(indexWarm).toFixed(1)}`,
+        `all cold ${coldAll.toFixed(1)} warm ${median(warmAll).toFixed(1)} restyle ${median(restyleAll).toFixed(1)}`,
+        ...lines,
+      ].join("\n")
+    );
+
+    expect(elements.length).toBeGreaterThan(ELEMENTS);
+  });
+});

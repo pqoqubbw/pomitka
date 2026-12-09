@@ -133,33 +133,26 @@ const SCROLL_READ_SHARE = 20;
 
 const MUTATION_READ_BUDGET = 80;
 
-const QUIET_FRAMES = 12;
-const QUIET_MS = 400;
-const QUIET_LIMIT_MS = 10_000;
+const QUIET_FRAMES = 24;
+const QUIET_LIMIT_FRAMES = 600;
 
-const quiet = async (spy: { mock: { calls: unknown[] } }): Promise<void> => {
-  const end = performance.now() + QUIET_LIMIT_MS;
-  let still = 0;
-  let since = performance.now();
-
-  while (performance.now() < end) {
-    const before = spy.mock.calls.length;
-
-    await frames(1);
-
-    if (spy.mock.calls.length === before) {
-      still += 1;
-    } else {
-      still = 0;
-      since = performance.now();
-    }
-
-    if (still >= QUIET_FRAMES && performance.now() - since >= QUIET_MS) {
-      return;
-    }
+const quiet = async (
+  spy: { mock: { calls: unknown[] } },
+  still = 0,
+  left = QUIET_LIMIT_FRAMES
+): Promise<void> => {
+  if (still >= QUIET_FRAMES) {
+    return;
   }
 
-  throw new Error("the overlay kept reading rects");
+  if (left === 0) {
+    throw new Error("the overlay kept reading rects");
+  }
+
+  const before = spy.mock.calls.length;
+
+  await frames(1);
+  await quiet(spy, spy.mock.calls.length === before ? still + 1 : 0, left - 1);
 };
 
 const readsOf = (

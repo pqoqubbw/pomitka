@@ -19,6 +19,8 @@ const reasons = (engine: Engine): string[] =>
     .map((issue) => `${issue.el.id}:${issue.tier}:${issue.reason ?? ""}`)
     .toSorted();
 
+const NO_VIEW_TIMELINE = !CSS.supports("animation-timeline: view()");
+
 describe("contrast while an entrance animation runs", () => {
   let current: Engine | null = null;
 
@@ -510,7 +512,7 @@ describe("contrast while an entrance animation runs", () => {
     );
   });
 
-  it.skipIf(!CSS.supports("animation-timeline: view()"))(
+  it.skipIf(NO_VIEW_TIMELINE)(
     "judges a carousel card dimmed by its scroll position over every opacity it can take",
     async () => {
       document.body.innerHTML = `
@@ -549,7 +551,7 @@ describe("contrast while an entrance animation runs", () => {
     }
   );
 
-  it.skipIf(!CSS.supports("animation-timeline: view()"))(
+  it.skipIf(NO_VIEW_TIMELINE)(
     "keeps the verdict for text a scroll timeline tints after the scroll leaves its range",
     async () => {
       document.body.innerHTML = `

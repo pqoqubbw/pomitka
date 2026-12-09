@@ -102,8 +102,11 @@ export default defineConfig({
     },
     {
       files: ["packages/*/test/**", "apps/*/test/**"],
-      jsPlugins: ["./lint/style.mjs"],
-      rules: { "style/no-literal-wait": "error" },
+      rules: {
+        "style/named-skip": "error",
+        "style/no-literal-wait": "error",
+        "style/no-loose-count": "warn",
+      },
     },
     {
       files: ["**/*.test.ts"],
@@ -126,6 +129,41 @@ export default defineConfig({
         "vitest/prefer-to-be-truthy": "off",
         "vitest/valid-title": ["error", { ignoreTypeOfDescribeName: true }],
       },
+    },
+    {
+      files: ["**/*.browser.test.ts"],
+      rules: {
+        "eslint/no-restricted-properties": [
+          "error",
+          {
+            message:
+              "Browser tests never read the clock. Wait for a signal, and name unique keys with a counter.",
+            object: "performance",
+            property: "now",
+          },
+          {
+            message:
+              "Browser tests never read the clock. Wait for a signal, and name unique keys with a counter.",
+            object: "Date",
+            property: "now",
+          },
+        ],
+        "vitest/no-restricted-vi-methods": [
+          "error",
+          {
+            useFakeTimers:
+              "Fake timers don't fake rendering, observers or WAAPI. Wait for the rule's own window instead.",
+          },
+        ],
+      },
+    },
+    {
+      files: [
+        "**/*-bench.browser.test.ts",
+        "packages/pomitka/test/busy.browser.test.ts",
+        "packages/pomitka/test/focus-shell.browser.test.ts",
+      ],
+      rules: { "eslint/no-restricted-properties": "off" },
     },
     {
       files: ["packages/pomitka/src/cli/live/frames.ts"],

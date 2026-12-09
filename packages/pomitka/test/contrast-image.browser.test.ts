@@ -236,7 +236,7 @@ describe("contrast on background images", () => {
   });
 
   it("rechecks text once a slow image arrives", async () => {
-    const key = `image-slow${Date.now()}`;
+    const key = `image-slow-${crypto.randomUUID()}`;
 
     document.body.innerHTML = onBody(`/__pomitka/hold/${key}`);
 
@@ -252,7 +252,7 @@ describe("contrast on background images", () => {
   });
 
   it("settles once a slow image the check waits for has arrived", async () => {
-    const key = `image-settle${Date.now()}`;
+    const key = `image-settle-${crypto.randomUUID()}`;
 
     document.body.innerHTML = onBody(`/__pomitka/hold/${key}`);
 

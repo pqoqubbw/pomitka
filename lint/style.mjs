@@ -504,6 +504,60 @@ const noLiteralWait = {
   }),
 };
 
+const SKIP_CALLS = new Set(["runIf", "skipIf"]);
+
+const namedCondition = (node) =>
+  node?.type === "Identifier" ||
+  (node?.type === "UnaryExpression" &&
+    node.operator === "!" &&
+    node.argument.type === "Identifier");
+
+const namedSkip = {
+  create: (context) => ({
+    CallExpression: (node) => {
+      if (
+        node.callee.type === "MemberExpression" &&
+        node.callee.property.type === "Identifier" &&
+        SKIP_CALLS.has(node.callee.property.name) &&
+        !namedCondition(node.arguments[0])
+      ) {
+        context.report({
+          message: `Give the ${node.callee.property.name} condition a name that says why, like \`const NO_VIEW_TIMELINE = !CSS.supports(...)\`.`,
+          node: node.arguments[0] ?? node,
+        });
+      }
+    },
+  }),
+};
+
+const BOUNDS = new Set([
+  "toBeGreaterThan",
+  "toBeGreaterThanOrEqual",
+  "toBeLessThan",
+  "toBeLessThanOrEqual",
+]);
+
+const noLooseCount = {
+  create: (context) => ({
+    CallExpression: (node) => {
+      const [bound] = node.arguments;
+
+      if (
+        node.callee.type === "MemberExpression" &&
+        node.callee.property.type === "Identifier" &&
+        BOUNDS.has(node.callee.property.name) &&
+        unwrap(bound)?.type === "Literal"
+      ) {
+        context.report({
+          message:
+            "A bare number in a bound usually stands in for a count the test could know. Assert the exact value, or name the bound and why it is a bound.",
+          node: bound,
+        });
+      }
+    },
+  }),
+};
+
 const outsideSnippets = (rule) => ({
   create: (context) =>
     context.filename.includes("/snippets/") ? {} : rule.create(context),
@@ -515,7 +569,9 @@ const plugin = {
     "constant-case": outsideSnippets(constantCase),
     "export-list": outsideSnippets(exportList),
     "no-class-variable": outsideSnippets(noClassVariable),
+    "named-skip": namedSkip,
     "no-literal-wait": noLiteralWait,
+    "no-loose-count": noLooseCount,
     "props-type": outsideSnippets(propsType),
   },
 };

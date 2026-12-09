@@ -365,6 +365,8 @@ const escapes = (): string[] =>
 
 const clean = Object.fromEntries(STEPS.map(([step]) => [step, []]));
 
+const EMULATES_FORCED_COLORS = server.browser === "chromium";
+
 describe("pomitka's own UI", () => {
   afterEach(() => {
     for (const cleanup of cleanups.splice(0)) {
@@ -431,7 +433,7 @@ describe("pomitka's own UI", () => {
     ]);
   });
 
-  it.runIf(server.browser === "chromium")(
+  it.runIf(EMULATES_FORCED_COLORS)(
     "keeps text and surface edges under forced colors",
     async () => {
       await media("active");
