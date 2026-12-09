@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { attachOverlay, createPomitka, start } from "../src";
 import type { Instance, PomitkaEvent } from "../src";
+import { nextFrame } from "../src/live/keyboard";
 import { OPEN_EVENT, holdOpen, watchLeaving } from "../src/live/navigation";
 import type { Leave } from "../src/live/navigation";
 import { name } from "../src/rules/name";
@@ -161,8 +162,8 @@ describe("instances", () => {
       dialog.showPopover();
     });
 
-    await new Promise(requestAnimationFrame);
-    await new Promise(requestAnimationFrame);
+    await nextFrame();
+    await nextFrame();
 
     document.removeEventListener("toggle", count, true);
     detachOne();

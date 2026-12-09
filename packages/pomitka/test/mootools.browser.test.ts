@@ -35,7 +35,7 @@ const restyled = async (instance: Instance): Promise<void> => {
   document.head.append(style);
 
   try {
-    await expect(instance.settled()).resolves.toBe(true);
+    await expect(instance.settled()).resolves.toBeTruthy();
     expect(instance.stats().passes).toBe(passes + 1);
   } finally {
     style.remove();

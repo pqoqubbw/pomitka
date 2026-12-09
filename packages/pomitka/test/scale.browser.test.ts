@@ -4,6 +4,7 @@ import { createPomitka } from "../src";
 import type { PomitkaEvent } from "../src";
 import { accessibleName, labelsOf } from "../src/core/accname";
 import { holdEpoch, releaseEpoch } from "../src/core/epoch";
+import { nextFrame } from "../src/live/keyboard";
 import { name } from "../src/rules/name";
 import { role } from "../src/rules/role";
 import type { Engine } from "../src/watch/engine";
@@ -127,7 +128,8 @@ describe("engine at scale", () => {
         addEventListener("scroll", resolve, { once: true });
         scrollTo(0, index * SECTION_PX);
       });
-      await new Promise(requestAnimationFrame);
+
+      await nextFrame();
       await current.flushNow();
 
       await expect

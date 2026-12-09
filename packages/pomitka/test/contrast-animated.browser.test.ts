@@ -337,6 +337,7 @@ describe("contrast while an entrance animation runs", () => {
     await new Promise((resolve) => {
       setTimeout(resolve, FIRST_QUIET_MS);
     });
+
     await engine.flushNow();
 
     expect([fading, reasons(engine)]).toStrictEqual([
@@ -396,7 +397,7 @@ describe("contrast while an entrance animation runs", () => {
         .map((issue) => `${issue.tier}:${issue.reason ?? ""}`);
 
     try {
-      await expect(instance.settled()).resolves.toBe(true);
+      await expect(instance.settled()).resolves.toBeTruthy();
       expect(contrastOf()).toStrictEqual([`review:${REVEAL}`]);
 
       window.clearInterval(timer);

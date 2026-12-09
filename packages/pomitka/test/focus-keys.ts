@@ -3,9 +3,6 @@ import { userEvent } from "vitest/browser";
 
 import { CALM_MS } from "../src/live/action";
 import { nextFrame, wait } from "../src/live/keyboard";
-import { FOLLOW_MS as COMPOSITE_MS } from "../src/rules/composite-keys";
-import { FOLLOW_MS as ESCAPE_MS } from "../src/rules/escape-close";
-import { FOLLOW_MS as ACTIVATION_MS } from "../src/rules/key-activation";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, parkPointer } from "./helpers";
@@ -133,11 +130,8 @@ const CLOSE =
   "if (event.key === 'Escape') { this.hidden = true; document.getElementById(this.dataset.trigger).setAttribute('aria-expanded', 'false'); }";
 
 export {
-  ACTIVATION_MS,
   ADD,
   CLOSE,
-  COMPOSITE_MS,
-  ESCAPE_MS,
   LONG,
   ON_KEYS,
   POLL,

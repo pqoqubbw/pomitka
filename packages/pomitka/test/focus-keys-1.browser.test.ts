@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { escapeClose } from "../src/rules/escape-close";
-import { keyActivation } from "../src/rules/key-activation";
+import { FOLLOW_MS as ESCAPE_MS, escapeClose } from "../src/rules/escape-close";
+import {
+  FOLLOW_MS as ACTIVATION_MS,
+  keyActivation,
+} from "../src/rules/key-activation";
 import { unfocusableControl } from "../src/rules/unfocusable-control";
 import {
-  ACTIVATION_MS,
   ADD,
   CLOSE,
-  ESCAPE_MS,
   LONG,
   POLL,
   click,
