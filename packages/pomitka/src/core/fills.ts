@@ -90,17 +90,43 @@ const paintedBox = (
   }
 
   const box = boxIn(rect, style, clip);
-  const radius = Math.max(
-    ...[
-      style.borderTopLeftRadius,
-      style.borderTopRightRadius,
-      style.borderBottomRightRadius,
-      style.borderBottomLeftRadius,
-    ].map((value) => px(value))
-  );
-  const inset = Math.min(radius, box.width / 2, box.height / 2) * CORNER;
+  const [x, y] = cornerInset(style, rect.width, rect.height);
 
-  return shrink(box, [inset, inset, inset, inset]);
+  return shrink(box, [y, x, y, x]);
+};
+
+const radiusOf = (value: string, size: number): number =>
+  value.endsWith("%") ? (leadingNumber(value) / 100) * size : px(value);
+
+const cornerInset = (
+  style: CSSStyleDeclaration,
+  width: number,
+  height: number
+): [number, number] => {
+  const corners = [
+    style.borderTopLeftRadius,
+    style.borderTopRightRadius,
+    style.borderBottomRightRadius,
+    style.borderBottomLeftRadius,
+  ].map((value) => {
+    const [rx = "0px", ry = rx] = value.trim().split(/\s+/u);
+
+    return [radiusOf(rx, width), radiusOf(ry, height)] as const;
+  });
+  const [tl = [0, 0], tr = [0, 0], br = [0, 0], bl = [0, 0]] = corners;
+  const fit = Math.min(
+    1,
+    ...[
+      [width, tl[0] + tr[0]],
+      [width, bl[0] + br[0]],
+      [height, tl[1] + bl[1]],
+      [height, tr[1] + br[1]],
+    ].map(([room = 0, sum = 0]) => (sum > 0 ? room / sum : 1))
+  );
+  const rx = Math.max(...corners.map(([value]) => value)) * fit;
+  const ry = Math.max(...corners.map(([, value]) => value)) * fit;
+
+  return [Math.min(rx, width / 2) * CORNER, Math.min(ry, height / 2) * CORNER];
 };
 
 const imagePatches = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
@@ -615,21 +641,13 @@ const pseudoBox = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
 
 const rectOfPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
   const { height, left, top, width } = pseudoBox(block, style);
-  const radius = Math.max(
-    ...[
-      style.borderTopLeftRadius,
-      style.borderTopRightRadius,
-      style.borderBottomRightRadius,
-      style.borderBottomLeftRadius,
-    ].map((value) => px(value))
-  );
-  const inset = Math.min(radius, width / 2, height / 2) * CORNER;
+  const [x, y] = cornerInset(style, width, height);
 
   return new DOMRect(
-    left + inset,
-    top + inset,
-    Math.max(width - inset * 2, 0),
-    Math.max(height - inset * 2, 0)
+    left + x,
+    top + y,
+    Math.max(width - x * 2, 0),
+    Math.max(height - y * 2, 0)
   );
 };
 

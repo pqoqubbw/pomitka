@@ -28,7 +28,17 @@ const veiledRow = (layer: string, want: string): string => `
     <div style="${layer}; height: 24px; margin-top: -24px; background: rgba(255, 255, 255, 0.7)"></div>
   </div>`;
 
+const disc = (radius: string, want: string): string => `
+  <div style="position: relative; isolation: isolate; background: rgb(255, 255, 255); font: 12px/16px sans-serif; margin-bottom: 20px">
+    <div style="position: absolute; left: 0; top: 0; width: 100px; height: 100px; z-index: -1; background: rgb(0, 0, 0)"></div>
+    <div style="width: 400px; height: 400px; box-sizing: border-box; padding: 30px; border-radius: ${radius}; background: rgb(255, 255, 255)"><span ${want} style="color: rgb(153, 153, 153)">Ab</span></div>
+  </div>`;
+
 const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `${disc("50%", 'data-expect="contrast:review"')}${disc("8px", 'data-expect="contrast:certain"')}`,
+    name: "text in the corner of a disc rounded by a percentage",
+  },
   {
     html: `
       ${veiledRow("opacity: 0.999", 'data-expect="contrast:review"')}
