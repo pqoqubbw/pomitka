@@ -15,7 +15,7 @@ type Print = { drawn: boolean; sign: number };
 
 type Area = {
   failed: boolean;
-  last: number;
+  first: number;
   reads: number;
   sign: number;
 };
@@ -30,13 +30,9 @@ const PROBE = 256;
 
 const MAX_PIXELS = 2_097_152;
 
-const CONFIRM_MS = 1000;
+const STILL_AT: readonly number[] = [250, 1000];
 
-const STILL_MS = 250;
-
-const STILL_READS = 2;
-
-const MOVING_READS = 3;
+const MOVING_AT: readonly number[] = [1000, 2000];
 
 const MARGIN = 24;
 
@@ -202,12 +198,12 @@ const watchOf = (
 
 const steady = (
   watch: Watch,
-  el: Element,
+  { el, owner }: { el: Element; owner: Element },
   { key, sign }: { key: string; sign: number },
   ctx: RuleContext
 ): boolean => {
   const now = performance.now();
-  const wait = watch.moving ? CONFIRM_MS : STILL_MS;
+  const plan = watch.moving ? MOVING_AT : STILL_AT;
   let areas = watch.areas.get(el);
 
   if (areas === undefined) {
@@ -218,8 +214,8 @@ const steady = (
   const area = areas.get(key);
 
   if (area === undefined) {
-    areas.set(key, { failed: false, last: now, reads: 1, sign });
-    recheckLater(ctx, wait, el);
+    areas.set(key, { failed: false, first: now, reads: 1, sign });
+    recheckLater(ctx, plan[0] ?? 0, owner);
 
     return false;
   }
@@ -230,18 +226,19 @@ const steady = (
     return false;
   }
 
-  if (now - area.last >= wait) {
+  const next = plan[area.reads - 1];
+
+  if (next !== undefined && now - area.first >= next) {
     area.reads += 1;
-    area.last = now;
   }
 
-  const need = watch.moving ? MOVING_READS : STILL_READS;
+  const due = plan[area.reads - 1];
 
-  if (area.reads >= need) {
+  if (due === undefined) {
     return true;
   }
 
-  recheckLater(ctx, Math.max(0, wait - (now - area.last)), el);
+  recheckLater(ctx, Math.max(0, due - (now - area.first)), owner);
 
   return false;
 };
@@ -308,7 +305,7 @@ const sliceUnder = (
 const canvasBlank = (
   node: Element,
   style: CSSStyleDeclaration,
-  text: { el: Element; rect: DOMRect },
+  text: { el: Element; owner?: Element; rect: DOMRect },
   ctx: RuleContext
 ): boolean | null => {
   if (
@@ -355,7 +352,7 @@ const canvasBlank = (
     pixels !== null &&
     steady(
       watchOf(node, print.sign, ctx),
-      text.el,
+      { el: text.el, owner: text.owner ?? text.el },
       {
         key: `${near.x} ${near.y} ${near.width} ${near.height}`,
         sign: printFrom(pixels).sign,

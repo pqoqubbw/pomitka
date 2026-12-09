@@ -2501,6 +2501,7 @@ const isSkipped = (el: Element): boolean => {
 
 type Measured = {
   el: Element;
+  owner?: Element;
   size: number;
   weight: number;
   fg: ParsedColor;
@@ -2519,7 +2520,11 @@ const coverReason = (
   el: Element,
   text: DOMRect,
   ctx: RuleContext,
-  { harmless, rooted }: { harmless: Harmless | null; rooted: boolean }
+  {
+    harmless,
+    owner,
+    rooted,
+  }: { harmless: Harmless | null; owner: Element; rooted: boolean }
 ): string => {
   let media = false;
   const covered = underOthers(
@@ -2532,7 +2537,8 @@ const coverReason = (
         spill === undefined &&
         !paintsAbove(node, el) &&
         (PHOTOS.has(tagOf(node)) ||
-          canvasBlank(node, style, { el, rect: at ?? text }, ctx) === false)
+          canvasBlank(node, style, { el, owner, rect: at ?? text }, ctx) ===
+            false)
       ) {
         media = true;
 
@@ -2615,6 +2621,7 @@ const verdict = (
 
   const reason = coverReason(sample.el, sample.textRect, ctx, {
     harmless,
+    owner: sample.owner ?? sample.el,
     rooted: true,
   });
 
@@ -3589,6 +3596,7 @@ const failsOverAny = (
   const found = verdict(
     {
       el: sample.from,
+      owner: el,
       fg: sample.fg,
       size: sample.size,
       textRect: text,
@@ -4147,7 +4155,11 @@ const overUnder = (
 
     if (underOthers(sample.from, text, ctx, harmless, false, true)) {
       return unknownReview(
-        coverReason(sample.from, text, ctx, { harmless, rooted: false }),
+        coverReason(sample.from, text, ctx, {
+          harmless,
+          owner: el,
+          rooted: false,
+        }),
         need,
         sample
       );
@@ -5827,7 +5839,11 @@ const passUnder = (
   return text === null || harmless === null
     ? null
     : unknownReview(
-        coverReason(sample.from, text, ctx, { harmless, rooted: false }),
+        coverReason(sample.from, text, ctx, {
+          harmless,
+          owner: el,
+          rooted: false,
+        }),
         need,
         sample
       );
@@ -5902,6 +5918,7 @@ const failed = (
   const found = verdict(
     {
       el: sample.from,
+      owner: el,
       exact,
       fg: sample.fg,
       mapped,

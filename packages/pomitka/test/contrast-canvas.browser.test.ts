@@ -204,6 +204,25 @@ describe("contrast over a canvas", () => {
     expect(reviews(engine)).toStrictEqual(reason === undefined ? [] : [reason]);
   });
 
+  it("keeps text in review when a still canvas redraws under it within a second", async () => {
+    document.body.innerHTML = `<section>${FOOTER(
+      SUNK_CANVAS,
+      `<h3 style="margin: 0; font: 14px sans-serif; color: rgb(10, 10, 10)">Explore</h3>`
+    )}</section>`;
+
+    const canvas = document.querySelector("canvas");
+
+    draw(canvas, SIDES);
+
+    window.setTimeout(() => {
+      draw(canvas, [{ h: 300, w: 800, x: 0, y: 0 }]);
+    }, 650);
+
+    engine = await confirmed();
+
+    expect(reviews(engine)).toStrictEqual([MEDIA_REASON]);
+  });
+
   it("keeps text in review when the canvas redraws under it before the second read", async () => {
     document.body.innerHTML = `<section>${FOOTER(
       SUNK_CANVAS,
