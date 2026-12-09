@@ -1,3 +1,4 @@
+import { canvasBlank } from "../core/canvas";
 import {
   TRANSPARENT,
   WHITE,
@@ -2460,12 +2461,14 @@ const verdict = (
     return review(WIDE_REASON);
   }
 
+  UNDER.canvas = false;
+
   const covered =
     harmless === null
       ? textCovered(sample.el, sample.textRect, ctx)
       : underOthers(sample.el, sample.textRect, ctx, harmless, true, true);
 
-  return covered ? review(COVERED_REASON) : { ...base, tier: "certain" };
+  return covered ? review(coveredReason()) : { ...base, tier: "certain" };
 };
 
 type Sample = {
@@ -3973,8 +3976,10 @@ const overUnder = (
   need: number,
   { backs, floor, text }: Over,
   ctx: RuleContext
-): Finding | null =>
-  backs.some((back) =>
+): Finding | null => {
+  UNDER.canvas = false;
+
+  return backs.some((back) =>
     underOthers(
       sample.from,
       text,
@@ -3997,8 +4002,9 @@ const overUnder = (
       true
     )
   )
-    ? unknownReview(COVERED_REASON, need, sample)
+    ? unknownReview(coveredReason(), need, sample)
     : null;
+};
 
 const earlyOutcome = (
   reason: string | null,
@@ -5326,7 +5332,7 @@ const screenedBy = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
   return false;
 };
 
-const othersHold =
+const holdsBeside =
   (whole: Judge, ctx: RuleContext): Harmless =>
   (node, style, shadow, away, spill, at) => {
     const placed = at === undefined ? whole : { ...whole, text: at };
@@ -5381,6 +5387,29 @@ const othersHold =
         )
       : fillHolds(node, style, judge, { away, ctx });
   };
+
+const UNDER = { canvas: false };
+
+const coveredReason = (): string =>
+  UNDER.canvas ? MEDIA_REASON : COVERED_REASON;
+
+const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
+  const beside = holdsBeside(whole, ctx);
+
+  return (node, style, shadow, away, spill, at) => {
+    const rect = at ?? whole.text;
+    const drawn =
+      shadow || spill !== undefined
+        ? null
+        : canvasBlank(node, style, { el: whole.el, rect }, ctx);
+    const holds =
+      drawn === true || beside(node, style, shadow, away, spill, at);
+
+    UNDER.canvas = drawn === false && !holds && !paintsAbove(node, whole.el);
+
+    return holds;
+  };
+};
 
 const shadowCaps = (
   node: Element,
@@ -5493,6 +5522,8 @@ const othersAt = (
     ctx
   );
 
+  UNDER.canvas = false;
+
   return underOthers(sample.from, text, ctx, harmless, false, true);
 };
 
@@ -5522,7 +5553,7 @@ const passUnder = (
 
   return text !== null &&
     othersAt(el, sample, chain, { base, lid, need, text, whole: true }, ctx)
-    ? unknownReview(COVERED_REASON, need, sample)
+    ? unknownReview(coveredReason(), need, sample)
     : null;
 };
 
