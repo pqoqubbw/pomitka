@@ -1,6 +1,6 @@
 import type { LiveContext, RuleContext } from "../types";
 
-type Batch = { due: number; els: Set<Element> | null };
+type Batch = { due: number; els: Set<WeakRef<Element>> | null };
 
 const SLACK_MS = 100;
 
@@ -34,7 +34,7 @@ const guarded = (ctx: RuleContext, run: () => void): (() => void) => {
   };
 };
 
-const fire = (ctx: RuleContext, els: Set<Element> | null): void => {
+const fire = (ctx: RuleContext, els: Set<WeakRef<Element>> | null): void => {
   const { recheck, rescan } = ctx;
 
   if (els === null || recheck === undefined) {
@@ -43,8 +43,12 @@ const fire = (ctx: RuleContext, els: Set<Element> | null): void => {
     return;
   }
 
-  for (const el of els) {
-    recheck(el);
+  for (const ref of els) {
+    const el = ref.deref();
+
+    if (el?.isConnected === true) {
+      recheck(el);
+    }
   }
 };
 
@@ -60,13 +64,16 @@ const recheckLater = (
     if (el === null) {
       pending.els = null;
     } else {
-      pending.els?.add(el);
+      pending.els?.add(new WeakRef(el));
     }
 
     return;
   }
 
-  const batch: Batch = { due, els: el === null ? null : new Set([el]) };
+  const batch: Batch = {
+    due,
+    els: el === null ? null : new Set([new WeakRef(el)]),
+  };
   const until = due + SLACK_MS;
 
   PENDING.set(ctx, batch);
