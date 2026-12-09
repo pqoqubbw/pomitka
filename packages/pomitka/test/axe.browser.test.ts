@@ -230,18 +230,28 @@ describe("axe-core rule integration fixtures", () => {
       NARROWED || { ran: 2319, skipped: { "inside an iframe": 10 } }
     );
 
-    const unexpected = checks
+    const found = checks
       .filter(
-        (check) =>
-          check.verdict === "false-positive" &&
-          check.related === true &&
-          !Object.hasOwn(
-            AXE_ACCEPTED,
-            `${check.fixture} ${String(check.selector)}`
-          )
+        (check) => check.verdict === "false-positive" && check.related === true
       )
-      .map((check) => `${check.fixture} ${String(check.selector)}`);
+      .flatMap((check) =>
+        check.certain
+          .filter((row) =>
+            (MAPPING.get(check.axe)?.rules ?? []).includes(row.rule)
+          )
+          .map(
+            (row) =>
+              `${check.fixture} ${String(check.selector)} ${row.rule}:${row.tier}`
+          )
+      );
 
-    expect(unexpected).toStrictEqual([]);
+    expect({
+      unexpected: [...new Set(found)].filter(
+        (key) => !Object.hasOwn(AXE_ACCEPTED, key)
+      ),
+      unused: NARROWED
+        ? []
+        : Object.keys(AXE_ACCEPTED).filter((key) => !found.includes(key)),
+    }).toStrictEqual({ unexpected: [], unused: [] });
   }, 900_000);
 });

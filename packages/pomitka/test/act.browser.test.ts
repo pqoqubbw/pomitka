@@ -225,15 +225,22 @@ describe("act rules test cases", () => {
 
     await writeReport("act", rows);
 
-    const wrong = rows
-      .filter(
-        (row) =>
-          row.verdict === "false-positive" &&
-          !Object.hasOwn(ACT_ACCEPTED, `${row.act} ${row.title}`)
-      )
-      .map((row) => `${row.act} ${row.title}`);
+    const found = rows
+      .filter((row) => row.verdict === "false-positive")
+      .flatMap((row) =>
+        row.found
+          .filter((item) => item.tier === "certain")
+          .map((item) => `${row.act} ${row.title} ${item.rule}:${item.tier}`)
+      );
 
-    expect(wrong).toStrictEqual([]);
+    expect({
+      unexpected: [...new Set(found)].filter(
+        (key) => !Object.hasOwn(ACT_ACCEPTED, key)
+      ),
+      unused: NARROWED
+        ? []
+        : Object.keys(ACT_ACCEPTED).filter((key) => !found.includes(key)),
+    }).toStrictEqual({ unexpected: [], unused: [] });
 
     const skipped: Record<string, number> = {};
 
