@@ -11,13 +11,8 @@ type Motion = Swing | "moving" | "settling" | null;
 
 type Seen = { kind: "moving" | "settling" } | { kind: "range"; range: Swing };
 
-const REPAINTS: ReadonlySet<string> = new Set([
-  "backgroundColor",
-  "backgroundImage",
-  "color",
-  "filter",
-  "opacity",
-]);
+const TINT =
+  /^(?:color|background|filter|backdropFilter|textShadow|webkitTextFillColor|webkitTextStroke|mixBlendMode|textDecorationColor|mask|webkitMask|clipPath|visibility)/u;
 
 const MOVES: ReadonlySet<string> = new Set([
   "rotate",
@@ -26,17 +21,21 @@ const MOVES: ReadonlySet<string> = new Set([
   "translate",
 ]);
 
-const TINTS: ReadonlySet<string> = new Set([
-  "-webkit-text-fill-color",
-  "-webkit-text-stroke-color",
-  "backdrop-filter",
-  "background-color",
-  "background-image",
-  "color",
-  "filter",
-  "mix-blend-mode",
-  "text-shadow",
-]);
+const camelOf = (prop: string): string =>
+  prop
+    .replace(/^-/u, "")
+    .replaceAll(/-(?<letter>[a-z])/gu, (_, letter: string) =>
+      letter.toUpperCase()
+    );
+
+const tints = (key: string): boolean => TINT.test(camelOf(key));
+
+const fadesOnly = (keys: Iterable<string>): boolean =>
+  [...keys].every((key) => {
+    const name = camelOf(key);
+
+    return META.has(name) || name === "opacity" || MOVES.has(name);
+  });
 
 const PSEUDO_SIDES = ["::before", "::after"] as const;
 
@@ -154,7 +153,11 @@ const seenOf = (animation: Animation): Seen | null => {
   const once =
     clock && effect.getComputedTiming().iterations !== Number.POSITIVE_INFINITY;
 
-  if (![...keys].some((key) => REPAINTS.has(key) || (once && MOVES.has(key)))) {
+  if (
+    ![...keys].some(
+      (key) => tints(key) || key === "opacity" || (once && MOVES.has(key))
+    )
+  ) {
     return null;
   }
 
@@ -167,11 +170,7 @@ const seenOf = (animation: Animation): Seen | null => {
     };
   }
 
-  const values = [...keys].every(
-    (key) => META.has(key) || key === "opacity" || MOVES.has(key)
-  )
-    ? valuesOf(effect)
-    : null;
+  const values = fadesOnly(keys) ? valuesOf(effect) : null;
 
   return values === null
     ? { kind: "moving" }
@@ -227,15 +226,16 @@ const restingOf = (
   { el, easing, pseudo }: { el: Element; easing: string; pseudo: boolean },
   style: CSSStyleDeclaration
 ): Seen | null => {
-  if (
-    frames === undefined ||
-    [...frames.props].some((prop) => TINTS.has(prop))
-  ) {
+  if (frames === undefined || [...frames.props].some(tints)) {
     return { kind: "moving" };
   }
 
   if (!frames.props.has("opacity")) {
     return null;
+  }
+
+  if (!fadesOnly(frames.props)) {
+    return { kind: "moving" };
   }
 
   const values =
@@ -341,4 +341,4 @@ const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
 };
 
 export type { Swing };
-export { ENDING_MS, leftOf, motionIn };
+export { ENDING_MS, leftOf, motionIn, tints };

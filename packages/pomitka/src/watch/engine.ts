@@ -24,7 +24,7 @@ import { FOREIGN } from "../core/foreign";
 import { hoverTainted } from "../core/hover";
 import { tokensOf } from "../core/ids";
 import { rechecksPending } from "../core/later";
-import { ENDING_MS, leftOf } from "../core/motion";
+import { ENDING_MS, leftOf, tints } from "../core/motion";
 import { NATIVE_PROMISE, indexed } from "../core/native";
 import { imagesLoading } from "../core/pixels";
 import { OVERLAP_REASON } from "../core/reasons";
@@ -375,7 +375,9 @@ const repaints = (animation: Animation): boolean =>
   animation.effect instanceof KeyframeEffect &&
   animation.effect
     .getKeyframes()
-    .some((frame) => Object.keys(frame).some((key) => PAINTED.test(key)));
+    .some((frame) =>
+      Object.keys(frame).some((key) => PAINTED.test(key) || tints(key))
+    );
 
 const targetOf = (animation: Animation): Element | null =>
   animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
