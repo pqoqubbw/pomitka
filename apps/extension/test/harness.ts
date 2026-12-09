@@ -46,6 +46,7 @@ const IIFE = fileURLToPath(
   new URL("../../../packages/pomitka/dist/pomitka.iife.js", import.meta.url)
 );
 const STEP_MS = 100;
+const LOADED = `location.protocol !== "about:" && document.readyState === "complete"`;
 
 const sleep = async (ms: number): Promise<void> => {
   await new Promise<void>((resolve) => {
@@ -131,8 +132,6 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
   const loaded = await cdp.send("Extensions.loadUnpacked", { path: DIST });
   const id = isRecord(loaded) && typeof loaded.id === "string" ? loaded.id : "";
 
-  await sleep(STEP_MS * 5);
-
   const initialTabs = await targetsOf(browser, "tab");
   const known = new Set<unknown>(initialTabs.map((target) => target.targetId));
 
@@ -182,6 +181,8 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
         await workerSession()
       )
     );
+
+  await workerSession();
 
   let opened = 0;
 
@@ -316,22 +317,21 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
     return isRecord(shot) && typeof shot.data === "string" ? shot.data : "";
   };
 
-  const click = async (tab: Tab): Promise<void> => {
-    await cdp.send("Target.activateTarget", { targetId: tab.tabId });
-
-    const url = JSON.stringify(await urlOf(tab));
-
+  const ready = async (tab: Tab): Promise<void> => {
     for (let tries = 0; tries < 50; tries += 1) {
-      const active = await inWorker(
-        `chrome.tabs.query({ active: true, url: ${url} }).then((tabs) => tabs.length > 0)`
-      );
-
-      if (active === true) {
-        break;
+      if ((await evaluate(tab, LOADED)) === true) {
+        return;
       }
 
       await sleep(STEP_MS);
     }
+
+    throw new Error("the page did not finish loading");
+  };
+
+  const click = async (tab: Tab): Promise<void> => {
+    await ready(tab);
+    await cdp.send("Target.activateTarget", { targetId: tab.tabId });
 
     await cdp.send("Extensions.triggerAction", { id, targetId: tab.tabId });
   };
