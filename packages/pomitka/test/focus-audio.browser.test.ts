@@ -183,7 +183,7 @@ describe("review rules, batch D", () => {
       const played = await Promise.all([loud, quiet].map(tryPlay));
 
       expect(played).toStrictEqual([true, true]);
-      await wait(1000);
+      await wait(GESTURE_MS + MARGIN_MS);
       expect(keys(live)).toStrictEqual([]);
 
       await expect

@@ -58,6 +58,16 @@ const withoutRegistry = async <T>(run: () => Promise<T>): Promise<T> => {
   }
 };
 
+const scrolled = async (
+  move: () => void,
+  target: EventTarget = window
+): Promise<void> => {
+  await new Promise((resolve) => {
+    target.addEventListener("scroll", resolve, { capture: true, once: true });
+    move();
+  });
+};
+
 const engines: Engine[] = [];
 
 const cleanUp = (): void => {
@@ -258,12 +268,20 @@ describe("contrast decided without the viewport", () => {
 
     const before = snapshot(engine);
 
-    document.querySelector("#far")?.scrollIntoView();
+    await scrolled(() => {
+      document.querySelector("#far")?.scrollIntoView();
+    });
+
+    engine.rescan();
     await settle(engine);
 
     const during = snapshot(engine);
 
-    scrollTo(0, 0);
+    await scrolled(() => {
+      scrollTo(0, 0);
+    });
+
+    engine.rescan();
     await settle(engine);
 
     expect([during, snapshot(engine)]).toStrictEqual([before, before]);

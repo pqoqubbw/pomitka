@@ -141,7 +141,12 @@ describe("engine at scale", () => {
         .toBeTruthy();
     }
 
-    expect([atLoad, unnamed(current)]).toStrictEqual([SECTIONS, SECTIONS]);
+    await nextFrame();
+    current.drain();
+    await current.flushNow();
+
+    expect(atLoad).toBe(SECTIONS);
+    await expect.poll(() => unnamed(current), POLL).toBe(SECTIONS);
   });
 
   it("keeps walking when rows are recycled in the middle of a pass", async () => {

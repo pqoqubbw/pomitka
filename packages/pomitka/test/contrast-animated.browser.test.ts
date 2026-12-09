@@ -397,8 +397,9 @@ describe("contrast while an entrance animation runs", () => {
         .map((issue) => `${issue.tier}:${issue.reason ?? ""}`);
 
     try {
-      await expect(instance.settled()).resolves.toBeTruthy();
-      expect(contrastOf()).toStrictEqual([`review:${REVEAL}`]);
+      const quiet = await instance.settled();
+
+      expect([quiet, contrastOf()]).toStrictEqual([true, [`review:${REVEAL}`]]);
 
       window.clearInterval(timer);
 

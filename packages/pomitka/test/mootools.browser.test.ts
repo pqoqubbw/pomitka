@@ -27,19 +27,35 @@ const withDocument = async (run: () => Promise<void>): Promise<void> => {
 };
 
 const restyled = async (instance: Instance): Promise<void> => {
+  const late = document.createElement("p");
   const style = document.createElement("style");
+  const tiersOf = (el: Element): string[] =>
+    instance
+      .issues()
+      .filter((issue) => issue.el === el && issue.rule === "contrast")
+      .map((issue) => issue.tier);
 
-  const { passes } = instance.stats();
+  late.className = "late";
+  late.textContent = "Dark until a stylesheet fades it";
+  late.style.cssText = "margin: 0; background: #fff; font: 16px sans-serif";
+  document.body.append(late);
+  await instance.settled();
 
-  style.textContent = ".unused { color: red; }";
+  const before = tiersOf(late);
+
+  style.textContent = ".late { color: #bbb; }";
   document.head.append(style);
 
   try {
-    await expect(instance.settled()).resolves.toBeTruthy();
-    expect(instance.stats().passes).toBe(passes + 1);
+    await instance.settled();
+
+    expect([before, tiersOf(late)]).toStrictEqual([[], ["certain"]]);
   } finally {
     style.remove();
+    late.remove();
   }
+
+  await instance.settled();
 };
 
 const contrastTiers = (instance: Instance): string[] =>
