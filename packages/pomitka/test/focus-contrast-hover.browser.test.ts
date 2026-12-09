@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, parkPointer } from "./helpers";
+import { settle } from "./settle";
 
 const PAGE = `
   <style>
@@ -49,8 +50,6 @@ const STATES = `
   </div>
 `;
 
-const SETTLE_MS = 400;
-
 const engines: Engine[] = [];
 
 const byId = (id: string): HTMLElement => {
@@ -68,14 +67,6 @@ const snapshot = (engine: Engine): string[] =>
     .filter((issue) => issue.rule === "contrast")
     .map((issue) => `${issue.el.id}:${issue.tier}`)
     .toSorted();
-
-const settle = async (engine: Engine): Promise<void> => {
-  await new Promise((resolve) => {
-    setTimeout(resolve, SETTLE_MS);
-  });
-
-  await engine.flushNow();
-};
 
 const hoverAndPoke = async (engine: Engine, id: string): Promise<void> => {
   await userEvent.hover(byId(id));

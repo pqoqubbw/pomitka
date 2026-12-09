@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit } from "./helpers";
+import { settle } from "./settle";
 
 const FONT = "font: 16px/24px sans-serif;";
 
@@ -50,8 +51,6 @@ const PAGE = `
   <div class="edge" style="${HOST}; width: 400px"><span id="edge" style="color: #999">Away from the fade</span></div>
 `;
 
-const SETTLE_MS = 400;
-
 const engines: Engine[] = [];
 
 const snapshot = (engine: Engine): string[] =>
@@ -81,11 +80,7 @@ describe("contrast with pseudo-element fills", () => {
 
     engines.push(engine);
 
-    await new Promise((resolve) => {
-      setTimeout(resolve, SETTLE_MS);
-    });
-
-    await engine.flushNow();
+    await settle(engine);
 
     expect(snapshot(engine)).toStrictEqual([
       "clipped:certain:",
