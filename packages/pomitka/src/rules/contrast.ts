@@ -5327,11 +5327,12 @@ const screenedBy = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
 
 const othersHold =
   (whole: Judge, ctx: RuleContext): Harmless =>
-  (node, style, shadow, away, spill) => {
+  (node, style, shadow, away, spill, at) => {
+    const placed = at === undefined ? whole : { ...whole, text: at };
     const judge =
-      whole.inner && whole.inner.scope.contains(node)
-        ? { ...whole, buried: true, floor: whole.inner.floor }
-        : whole;
+      placed.inner && placed.inner.scope.contains(node)
+        ? { ...placed, buried: true, floor: placed.inner.floor }
+        : placed;
 
     if (
       judge.fails &&
@@ -5418,7 +5419,12 @@ const floorOf = (
     const painted = paintedBox(rectOf(node, ctx), layer.style);
 
     return (
-      layer.bg.a >= 1 &&
+      (layer.bg.a >= 1 ||
+        (new Set(argsOfList(layer.style.backgroundClip)).size === 1 &&
+          opaqueGradient(
+            layer.style.backgroundImage,
+            layer.style.backgroundSize
+          ))) &&
       layer.style.clipPath === "none" &&
       layer.style.visibility === "visible" &&
       painted !== null &&

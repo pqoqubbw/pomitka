@@ -477,6 +477,42 @@ describe("text in a transparent sticky layer", () => {
   });
 });
 
+const bannerPage = (gap: number): string => `
+  <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+    <div style="position: fixed; left: 0; right: 0; top: ${innerHeight - 40}px; z-index: 200; height: 24px; background: linear-gradient(45deg, rgb(34, 139, 230), rgb(34, 184, 207))"><div><span id="banner" style="color: rgb(255, 255, 255)">Version 10 alpha is now available!</span></div></div>
+    <div style="height: ${innerHeight - gap}px"></div>
+    <p style="margin: 0; color: rgb(30, 30, 30)">Description text near the banner</p>
+    <p style="margin: 0; color: rgb(30, 30, 30)">Second description line</p>
+    <div style="height: 3000px"></div>
+  </div>`;
+
+describe("text in a fixed banner over page text", () => {
+  afterEach(cleanUp);
+
+  it.each([
+    { gap: 52, want: "banner:contrast:review" },
+    { gap: 400, want: "banner:contrast:certain" },
+  ])("gives $want from any start scroll", async ({ gap, want }) => {
+    document.body.innerHTML = bannerPage(gap);
+
+    const runs: string[][] = [];
+
+    for (const y of [0, 600, 0]) {
+      scrollTo(0, y);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      runs.push(snapshot(engine).map((line) => line.split(":", 3).join(":")));
+      engine.stop();
+      engines.pop();
+    }
+
+    expect(runs).toStrictEqual([[want], [want], [want]]);
+  });
+});
+
 describe("pages seen without an element registry", () => {
   afterEach(cleanUp);
 

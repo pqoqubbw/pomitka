@@ -1805,10 +1805,12 @@ type Harmless = (
   style: CSSStyleDeclaration,
   shadow: boolean,
   away: boolean,
-  spill?: Tones
+  spill?: Tones,
+  at?: DOMRect
 ) => boolean;
 
 type Query = {
+  at?: DOMRect | undefined;
   harmless: Harmless | null;
   place?: Box;
   near?: Box;
@@ -1906,7 +1908,8 @@ const hitsPainter = (
         painter.style,
         painter.shadow,
         away,
-        painter.spill
+        painter.spill,
+        query.at
       ) ?? false
     )
   ) {
@@ -1925,6 +1928,7 @@ const hitsPainter = (
     inner !== null &&
     hitsIsland(index, painter.el, inner, {
       after: query.after,
+      at: query.at,
       ctx: query.ctx,
       glyphs: query.glyphs,
       harmless: query.harmless,
@@ -2902,12 +2906,12 @@ const underSeal = (
 ): Harmless => {
   let seal: boolean | undefined;
 
-  return (node, style, shadow, away, spill) => {
+  return (node, style, shadow, away, spill, at) => {
     seal ??= levelOf(el)?.el === root && sealed(index, el, deepest, rect, ctx);
 
     return (
       (seal && !paintsAbove(node, el)) ||
-      harmless?.(node, style, shadow, away, spill) === true
+      harmless?.(node, style, shadow, away, spill, at) === true
     );
   };
 };
@@ -2927,8 +2931,12 @@ const restOfRoot = (
   el: Element,
   root: Element | null,
   rect: DOMRect,
-  deepest: Island
-): DOMRect | null => (root === el ? restRect(index, el, rect, deepest) : null);
+  chain: readonly Element[]
+): DOMRect | null =>
+  root !== null &&
+  (root === el || chain.every((scroller) => !root.contains(scroller)))
+    ? restRect(index, root, rect, chain.at(-1) ?? null)
+    : null;
 
 type Resting = {
   after: number;
@@ -2943,19 +2951,26 @@ type Resting = {
 
 const restingHit = (
   index: Index,
-  el: Element,
+  { el, root }: { el: Element; root: Element },
   rect: DOMRect,
   resting: DOMRect,
   { after, ctx, deepest, glyphs, harmless, kin, onTop, seen }: Resting
 ): boolean => {
   const place = inIsland(resting, deepest, ctx);
+  const inner = (node: Element): boolean => root !== el && root.contains(node);
+  const here = inIsland(rect, deepest, ctx);
+
+  const at = root === el ? undefined : resting;
 
   return (
     hitsIsland(index, deepest, place, {
       after,
+      at,
       ctx,
       glyphs,
-      harmless,
+      harmless: (node, style, shadow, away, spill, moved) =>
+        inner(node) ||
+        harmless?.(node, style, shadow, away, spill, moved) === true,
       kin,
       near: place,
       place,
@@ -2964,18 +2979,34 @@ const restingHit = (
       skip: null,
       visual: !onTop,
     }) ||
-    hitsIsland(index, deepest, sweptBy(el, rect, deepest, ctx), {
+    (root !== el &&
+      hitsIsland(index, deepest, here, {
+        after,
+        ctx,
+        glyphs,
+        harmless: (node, style, shadow, away, spill) =>
+          !inner(node) || harmless?.(node, style, shadow, away, spill) === true,
+        kin,
+        near: here,
+        place: here,
+        seen,
+        self: { el, island: deepest },
+        skip: null,
+        visual: !onTop,
+      })) ||
+    hitsIsland(index, deepest, sweptBy(root, rect, deepest, ctx), {
       after: -1,
       ctx,
       glyphs,
       harmless: (node, style, shadow, away, spill) =>
+        inner(node) ||
         !paintsOver(node, el) ||
         harmless?.(node, style, shadow, away, spill) === true,
       kin,
       near: place,
       place,
       seen,
-      skip: el,
+      skip: root,
       visual: true,
     })
   );
@@ -3025,10 +3056,10 @@ const overlapped = (
   const orderOf = (node: Element): number =>
     onTop && inOrder(node, memo) ? (index.orders.get(node) ?? -1) : -1;
   const after = orderOf(el);
-  const resting = restOfRoot(index, el, root, rect, deepest);
+  const resting = restOfRoot(index, el, root, rect, chain);
 
-  if (resting !== null) {
-    return restingHit(index, el, rect, resting, {
+  if (resting !== null && root !== null) {
+    return restingHit(index, { el, root }, rect, resting, {
       after,
       ctx,
       deepest,
@@ -3115,12 +3146,13 @@ const overlapped = (
       return (
         hitsIsland(index, outer, place, {
           after: -1,
+          at: rest,
           ctx,
           glyphs,
           harmless: rooted
             ? harmless
-            : (node, style, shadow, away, spill) =>
-                hairline(node) || held(node, style, shadow, away, spill),
+            : (node, style, shadow, away, spill, at) =>
+                hairline(node) || held(node, style, shadow, away, spill, at),
           kin,
           near: place,
           place,
