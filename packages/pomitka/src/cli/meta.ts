@@ -243,7 +243,7 @@ const EXIT_CODES: readonly (readonly [number, string])[] = [
   [2, "usage, config, or input needed"],
   [3, "page, build or install error"],
   [4, "no browser (set CHROME_PATH to use your own)"],
-  [5, "incomplete run, a page did not settle"],
+  [5, "incomplete run, a page did not settle or pomitka failed on it"],
   [130, "interrupted"],
   [143, "terminated"],
 ];

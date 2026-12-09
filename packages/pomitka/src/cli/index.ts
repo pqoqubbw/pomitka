@@ -76,7 +76,7 @@ import { renderHelp } from "./meta";
 import { modeOf } from "./mode";
 import { createOutput } from "./output";
 import type { Output } from "./output";
-import { isReport } from "./run";
+import { isReport, mergePasses } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
 import { auditSchemes, schemeText, schemesOf } from "./scheme";
 import { STATE_DIR, readState, trackedState, writeState } from "./state";
@@ -487,6 +487,14 @@ const metaOf = (
   version: versionOf(),
 });
 
+const debugFaults = (output: Output, runs: readonly Run[]): void => {
+  for (const run of runs) {
+    for (const fault of run.faults ?? []) {
+      output.debug(`${run.url}: ${fault.message}: ${fault.detail}`);
+    }
+  }
+};
+
 const runCheck = async (
   parsed: Check,
   found: Found | null,
@@ -561,6 +569,9 @@ const runCheck = async (
   const checked = new Set(ok.map((run) => run.url));
   const reports = ok.map((run) => run.report);
   const incomplete = runs.some((run) => statusOf(run) === "incomplete");
+
+  debugFaults(output, runs);
+
   const diff = guardDiff(
     diffRuns(
       prior.filter((report) => checked.has(report.url)),
@@ -618,23 +629,6 @@ const readBefore = (file: string, shown: string, runner: string): Report[] => {
     });
   }
 };
-
-const mergePasses = (first: readonly Run[], second: readonly Run[]): Run[] =>
-  second.map((run, index) => {
-    const early = first[index];
-
-    if (early?.error !== undefined) {
-      return early;
-    }
-
-    return early === undefined || run.error !== undefined
-      ? run
-      : {
-          ...run,
-          complete: run.complete && early.complete,
-          seconds: Math.max(run.seconds, early.seconds),
-        };
-  });
 
 const runVerify = async (
   parsed: Verify,
@@ -724,6 +718,8 @@ const runVerify = async (
     auth
   );
   const runs = mergePasses(pair.first, pair.second);
+
+  debugFaults(output, runs);
   const ok = runs.filter((run) => run.error === undefined);
   const checked = new Set(ok.map((run) => run.url));
   const okOf = (list: readonly Run[]): Report[] =>

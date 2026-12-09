@@ -14,7 +14,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseArgs } from "../src/cli/args";
 import { authOf } from "../src/cli/auth";
 import { createClient } from "../src/cli/cdp";
-import type { Socket } from "../src/cli/cdp";
+import type { CdpClient, Socket } from "../src/cli/cdp";
 import { findBinary, flagsFor, majorOf, profileBase } from "../src/cli/chrome";
 import type { Locate, Platform } from "../src/cli/chrome";
 import {
@@ -45,8 +45,8 @@ import { COMMANDS, renderHelp } from "../src/cli/meta";
 import { modeOf } from "../src/cli/mode";
 import type { Mode, ModeInput } from "../src/cli/mode";
 import { createOutput, paintOf } from "../src/cli/output";
-import { overlayText } from "../src/cli/run";
-import type { Run } from "../src/cli/run";
+import { mergePasses, narrowPass, overlayText, scanMain } from "../src/cli/run";
+import type { FrameContext, Run, Target } from "../src/cli/run";
 import { mergeRuns, onlyInOf } from "../src/cli/scheme";
 import { signInOf } from "../src/cli/signin";
 import type { IssueJson, Report } from "../src/report/json";
@@ -591,6 +591,65 @@ describe(formatRun, () => {
     ]);
   });
 
+  it("names the reason when pomitka itself failed on a page", () => {
+    const faults = [
+      { detail: "TypeError: x", message: "a pass crashed" },
+      { detail: "TypeError: x", message: "a pass crashed" },
+    ];
+    const runs = [
+      runOf([], { faults }, "http://x.test/a"),
+      runOf([], { complete: false, seconds: 45 }, "http://x.test/b"),
+    ];
+    const text = formatRun(runs, [], viewOf());
+    const doc = checkJson(runs, [], {
+      exit: 5,
+      level: "aa",
+      limit: 0,
+      scheme: "light",
+      version: "0.0.0",
+    });
+
+    expect(text.split("\n").slice(0, 3)).toStrictEqual([
+      "http://x.test/a  0 certain  ! incomplete",
+      "! pomitka failed here: a pass crashed",
+      "  this is a bug in pomitka, the result is partial. run again with --debug and report the output",
+    ]);
+
+    expect(text.trim().split("\n").at(-1)).toBe(
+      "incomplete: /b did not settle in 45 s, pomitka failed on /a. 0 certain issues so far."
+    );
+
+    expect({
+      complete: doc.complete,
+      faults: doc.reports.map((report) => report.faults),
+      status: doc.reports.map((report) => report.status),
+    }).toStrictEqual({
+      complete: false,
+      faults: [["a pass crashed"], undefined],
+      status: ["incomplete", "incomplete"],
+    });
+
+    expect(text).not.toContain("TypeError");
+  });
+
+  it("says a page both failed and did not settle", () => {
+    const runs = [
+      runOf(
+        [],
+        {
+          complete: false,
+          faults: [{ detail: "", message: "rule contrast crashed" }],
+          seconds: 45,
+        },
+        "http://x.test/a"
+      ),
+    ];
+
+    expect(formatRun(runs, [], viewOf()).trim().split("\n").at(-1)).toBe(
+      "incomplete: /a did not settle in 45 s, pomitka failed on /a. 0 certain issues so far."
+    );
+  });
+
   it("never says clean when a run is incomplete or a finding was hidden", () => {
     const incomplete = formatRun(
       [runOf([], { complete: false, seconds: 12 })],
@@ -798,6 +857,205 @@ describe(githubRun, () => {
       "::error title=name::http://x.test/ contrast 2.1:1, needs 4.5:1 (main > button)",
       "2 certain issues, 1 url",
     ]);
+  });
+});
+
+describe("fault annotations", () => {
+  it("warns once per fault and once for a page that did not settle", () => {
+    const text = githubRun(
+      [
+        runOf([issueOf({ id: "a" })], {
+          complete: false,
+          faults: [
+            { detail: "", message: "rule contrast crashed" },
+            { detail: "", message: "a pass crashed" },
+          ],
+          seconds: 45,
+        }),
+      ],
+      [],
+      viewOf()
+    );
+
+    expect(text.split("\n").slice(0, 4)).toStrictEqual([
+      "::warning title=pomitka::pomitka failed on http://x.test/: rule contrast crashed",
+      "::warning title=pomitka::pomitka failed on http://x.test/: a pass crashed",
+      "::warning title=pomitka::http://x.test/ did not settle in 45 s",
+      "::error title=contrast::http://x.test/ contrast 2.1:1, needs 4.5:1 (main > button)",
+    ]);
+  });
+});
+
+const narrowResultOf = (expression: string): unknown => {
+  if (expression.includes('"reflow"')) {
+    return {
+      faults: [{ detail: "TypeError: x", message: "rule reflow crashed" }],
+      issues: [issueOf({ id: "r", rule: "reflow" })],
+    };
+  }
+
+  return {
+    faults: [
+      { detail: "TypeError: x", message: "rule reflow crashed" },
+      {
+        detail: `\u001B[31m${"y".repeat(5000)}`,
+        message: "a pass\u001B[2J crashed",
+      },
+    ],
+    issues: [],
+  };
+};
+
+describe(narrowPass, () => {
+  it("returns the faults raised while the page was narrow or widened again", async () => {
+    const cdp: CdpClient = {
+      close: () => {},
+      on: () => () => {},
+      send: async (method, params) =>
+        await Promise.resolve(
+          method === "Runtime.evaluate"
+            ? { result: { value: narrowResultOf(String(params?.expression)) } }
+            : {}
+        ),
+    };
+    const narrow = await narrowPass({ cdp, label: "/", sessionId: "s" }, 1);
+
+    expect({
+      details: narrow.faults.map((fault) => fault.detail.length),
+      issues: narrow.issues.map((issue) => issue.rule),
+      messages: narrow.faults.map((fault) => fault.message),
+    }).toStrictEqual({
+      details: [12, 1000],
+      issues: ["reflow"],
+      messages: ["rule reflow crashed", "a pass [2J crashed"],
+    });
+  });
+});
+
+const contextOf = (contextId: number): FrameContext => ({
+  contextId,
+  frameId: "main",
+  sessionId: "s",
+  world: "pomitka",
+});
+
+const reloadingPage = (twice: boolean): Target => {
+  let contexts = [contextOf(1)];
+  let reloaded = false;
+
+  const valueOf = (expression: string, contextId: number): unknown => {
+    if (!contexts.some((context) => context.contextId === contextId)) {
+      throw new Error("Cannot find context with specified id");
+    }
+
+    if (expression.includes("cli.guard(") && !reloaded) {
+      reloaded = true;
+      contexts = [contextOf(2)];
+
+      throw new Error("Cannot find context with specified id");
+    }
+
+    if (expression === "document.readyState") {
+      if (twice && contextId === 2) {
+        contexts = [];
+
+        setTimeout(() => {
+          contexts = [contextOf(3)];
+        }, 700);
+      }
+
+      return "complete";
+    }
+
+    if (expression.includes("cli.flush()")) {
+      return {
+        faults: [],
+        report: reportOf([issueOf({ id: `seen-in-${contextId}` })]),
+        settled: true,
+      };
+    }
+
+    return expression.includes("issues.filter")
+      ? { faults: [], issues: [] }
+      : null;
+  };
+
+  const cdp: CdpClient = {
+    close: () => {},
+    on: () => () => {},
+    send: async (method, params) => {
+      await Promise.resolve();
+
+      return method === "Runtime.evaluate"
+        ? {
+            result: {
+              value: valueOf(
+                String(params?.expression),
+                Number(params?.contextId)
+              ),
+            },
+          }
+        : {};
+    },
+  };
+
+  return {
+    chain: "",
+    frames: { contexts: () => contexts, stop: () => {} },
+    main: "main",
+    probes: [
+      {
+        id: "x",
+        markup: "",
+        rect: { height: 1, width: 1, x: 0, y: 0 },
+        rule: "contrast",
+        selector: "p",
+        text: "",
+      },
+    ],
+    session: { cdp, label: "/", sessionId: "s" },
+    status: 200,
+  };
+};
+
+describe(scanMain, () => {
+  it("checks the new document when the page reloads late in the check", async () => {
+    const scan = await scanMain(reloadingPage(false), () => {});
+
+    expect(scan.report?.issues.map((issue) => issue.id)).toStrictEqual([
+      "seen-in-2",
+    ]);
+  });
+
+  it("waits for the world of a document that replaced the reloaded one", async () => {
+    const scan = await scanMain(reloadingPage(true), () => {});
+
+    expect(scan.report?.issues.map((issue) => issue.id)).toStrictEqual([
+      "seen-in-3",
+    ]);
+  });
+});
+
+describe(mergePasses, () => {
+  const crashed = { detail: "TypeError: x", message: "rule contrast crashed" };
+  const pass = { detail: "TypeError: y", message: "a pass crashed" };
+
+  it("keeps each fault from both passes once", () => {
+    const [run] = mergePasses(
+      [runOf([], { faults: [crashed] })],
+      [runOf([], { faults: [{ ...crashed, detail: "other" }, pass] })]
+    );
+
+    expect(run?.faults?.map((fault) => fault.message)).toStrictEqual([
+      "rule contrast crashed",
+      "a pass crashed",
+    ]);
+  });
+
+  it("leaves faults out when neither pass had one", () => {
+    const [run] = mergePasses([runOf([])], [runOf([])]);
+
+    expect(run !== undefined && "faults" in run).toBeFalsy();
   });
 });
 
@@ -1015,6 +1273,22 @@ describe(mergeRuns, () => {
       certain: 1,
       improve: 0,
       review: 0,
+    });
+  });
+
+  it("keeps each fault from both schemes once", () => {
+    const crashed = { detail: "", message: "rule contrast crashed" };
+    const [run] = mergeRuns(
+      [runOf([], { faults: [crashed] })],
+      [runOf([], { complete: false, faults: [crashed] })]
+    );
+
+    expect({
+      complete: run?.complete,
+      faults: run?.faults?.map((fault) => fault.message),
+    }).toStrictEqual({
+      complete: false,
+      faults: ["rule contrast crashed"],
     });
   });
 

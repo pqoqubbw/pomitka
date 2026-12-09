@@ -1,4 +1,4 @@
-import { describe } from "../core/dom";
+import { describe, formAssociated, tagOf } from "../core/dom";
 import { attrOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import type {
@@ -28,24 +28,8 @@ const TEXT = /\S/u;
 const filled = (el: Element, name: string): boolean =>
   TEXT.test(attrOf(el, name) ?? "");
 
-const customState = (el: Element): "labelable" | "unknown" | "plain" => {
-  if (!el.localName.includes("-")) {
-    return "plain";
-  }
-
-  const definition = globalThis.customElements?.get(el.localName);
-
-  if (definition === undefined) {
-    return "unknown";
-  }
-
-  return Reflect.get(definition, "formAssociated") === true
-    ? "labelable"
-    : "plain";
-};
-
 const isLabelable = (el: Element): boolean | null => {
-  const tag = el.localName;
+  const tag = tagOf(el);
 
   if (LABELABLE.has(tag)) {
     return (
@@ -54,9 +38,7 @@ const isLabelable = (el: Element): boolean | null => {
     );
   }
 
-  const state = customState(el);
-
-  return state === "unknown" ? null : state === "labelable";
+  return formAssociated(el);
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
@@ -78,26 +60,26 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   return {
-    data: { id, tag: target.localName, target: describe(target) },
+    data: { id, tag: tagOf(target), target: describe(target) },
     reason: "the element may get its name another way",
     rule: RULE_ID,
     tier: "review",
   };
 };
 
-const tagOf = (issue: Issue): string =>
+const issueTag = (issue: Issue): string =>
   String(issue.data?.tag ?? issue.data?.target);
 
 const article = (word: string): string => (/^[aeiou]/u.test(word) ? "an" : "a");
 
 const headline = (issue: Issue): string => {
-  const tag = tagOf(issue);
+  const tag = issueTag(issue);
 
   return `label points at ${article(tag)} <${tag}>, not a field`;
 };
 
 const card = (issue: Issue): CardCopy => {
-  const tag = tagOf(issue);
+  const tag = issueTag(issue);
   const { id } = issue.el;
 
   return {
