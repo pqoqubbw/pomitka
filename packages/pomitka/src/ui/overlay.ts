@@ -275,6 +275,9 @@ type TimelineCtor = new (options: {
 
 const CARD_Z = 2_147_483_647;
 
+const TOP_LOOSE = "top:loose";
+const LOOSE_KEYS = ["loose", TOP_LOOSE] as const;
+
 const PICK_SLOP = 3;
 const CROSS_CAP = 400;
 const BAND = 2;
@@ -689,7 +692,12 @@ const outOfFlow = (style: CSSStyleDeclaration) =>
 const isTransformed = (style: CSSStyleDeclaration) =>
   style.transform !== "none" || style.filter !== "none";
 
-const visitFixed = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
+const visitFixed = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  walk: Walk,
+  stop: Element | null
+) => {
   walk.fixed = true;
 
   if (walk.sticky) {
@@ -711,7 +719,7 @@ const visitFixed = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
       walk.loose = true;
     }
 
-    up = up.parentElement;
+    up = up === stop ? null : up.parentElement;
   }
 };
 
@@ -734,7 +742,15 @@ const visitSticky = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
   }
 };
 
-const walkChain = (el: Element) => {
+const addScroller = (node: Element, walk: Walk) => {
+  if (walk.sticky) {
+    walk.loose = true;
+  }
+
+  walk.chain.unshift(node);
+};
+
+const walkChain = (el: Element, stop: Element | null = null) => {
   const walk: Walk = {
     chain: [],
     fixed: false,
@@ -753,6 +769,14 @@ const walkChain = (el: Element) => {
 
     takeZ(walk, style);
 
+    if (node === stop) {
+      if (node !== el && scrollable(node, style)) {
+        addScroller(node, walk);
+      }
+
+      break;
+    }
+
     if (node === DOC.body(document)) {
       if (scrollable(node, style)) {
         walk.chain.unshift(node);
@@ -762,7 +786,11 @@ const walkChain = (el: Element) => {
     }
 
     if (style.position === "fixed") {
-      visitFixed(node, style, walk);
+      if (node !== el && scrollable(node, style)) {
+        addScroller(node, walk);
+      }
+
+      visitFixed(node, style, walk, stop);
 
       break;
     }
@@ -774,11 +802,7 @@ const walkChain = (el: Element) => {
     }
 
     if (node !== el && scrollable(node, style)) {
-      if (walk.sticky) {
-        walk.loose = true;
-      }
-
-      walk.chain.unshift(node);
+      addScroller(node, walk);
     }
   }
 
@@ -888,16 +912,27 @@ const documentHeight = () => {
   );
 };
 
-const inTopLayer = (el: Element) => {
-  const dialog = el.closest("dialog");
-
-  if (dialog?.matches(":modal") === true) {
-    return true;
+const composedParent = (node: Element): Element | null => {
+  if (node.parentElement) {
+    return node.parentElement;
   }
 
-  const popover = el.closest("[popover]");
+  const root = node.getRootNode();
 
-  return popover?.matches(":popover-open") ?? false;
+  return root instanceof ShadowRoot ? root.host : null;
+};
+
+const topOf = (el: Element): Element | null => {
+  for (let node: Element | null = el; node; node = composedParent(node)) {
+    if (
+      (node.localName === "dialog" && node.matches(":modal")) ||
+      (node.hasAttribute("popover") && node.matches(":popover-open"))
+    ) {
+      return node;
+    }
+  }
+
+  return null;
 };
 
 const isPageKind = (kind: Kind) => kind === "page" || kind === "raised";
@@ -1890,6 +1925,29 @@ const createOverlay = (
     layer.mounted = true;
   };
 
+  const familyOf = (layer: Layer | null): Element | string | null => {
+    let up = layer;
+
+    while (up?.parent) {
+      up = up.parent;
+    }
+
+    if (!up) {
+      return null;
+    }
+
+    if (isPageKind(up.kind) || up.kind === "fixed") {
+      return up.kind === "fixed" ? "fixed" : "page";
+    }
+
+    return up.key;
+  };
+
+  const homeless = (found: Layer, parent: Layer | null): boolean =>
+    found.parent !== parent &&
+    (found.parent?.dropped === true ||
+      familyOf(found.parent) !== familyOf(parent));
+
   const get = (
     kind: Kind,
     key: Element | string,
@@ -1900,9 +1958,15 @@ const createOverlay = (
   ) => {
     const found = layers.get(key);
 
-    return found && !found.dropped
-      ? found
-      : makeLayer(kind, key, parent, source, sticky, z);
+    if (found && !found.dropped && !homeless(found, parent)) {
+      return found;
+    }
+
+    if (found && !found.dropped) {
+      dropLayer(found);
+    }
+
+    return makeLayer(kind, key, parent, source, sticky, z);
   };
 
   const pickLayer = (walk: Walk): Layer => {
@@ -1938,10 +2002,26 @@ const createOverlay = (
     return layer;
   };
 
-  const layerFor = (el: Element): Layer =>
-    inTopLayer(el)
-      ? get("top", "top", null, null, null, 0)
-      : pickLayer(walkChain(el));
+  const layerFor = (el: Element): Layer => {
+    const top = topOf(el);
+
+    if (!top) {
+      return pickLayer(walkChain(el));
+    }
+
+    const walk = walkChain(el, top);
+    let layer = get("top", "top", null, null, null, 0);
+
+    if (walk.loose || walk.spun) {
+      return get("loose", TOP_LOOSE, layer, null, null, 0);
+    }
+
+    for (const source of walk.chain) {
+      layer = get("scroller", source, layer, source, null, 0);
+    }
+
+    return layer;
+  };
 
   const originNow = (layer: Layer): Point => {
     if (isPageKind(layer.kind)) {
@@ -2054,6 +2134,10 @@ const createOverlay = (
   const resolve = (e: Entry) => {
     const layer = e.el.isConnected ? layerFor(e.el) : null;
 
+    if (layer) {
+      watchRoots(e.el);
+    }
+
     e.layer = layer;
     e.layerAt = layerStamp;
     e.epoch = epoch;
@@ -2076,8 +2160,14 @@ const createOverlay = (
   const layerValid = (e: Entry) => {
     const { layer } = e;
 
-    if (!layer || layer.dropped || e.layerAt < layerFloor) {
+    if (!layer || e.layerAt < layerFloor) {
       return false;
+    }
+
+    for (let up: Layer | null = layer; up; up = up.parent) {
+      if (up.dropped) {
+        return false;
+      }
     }
 
     if (e.layerAt === layerStamp) {
@@ -3068,6 +3158,12 @@ const createOverlay = (
     }
 
     releaseHost(layer.host);
+
+    for (const child of layers.values()) {
+      if (child.parent === layer && !child.dropped) {
+        dropLayer(child);
+      }
+    }
   };
 
   const planWhole = (layer: Layer): Plan | null => {
@@ -3836,10 +3932,13 @@ const createOverlay = (
 
     window.clearTimeout(scrollTimer);
     scrollTimer = window.setTimeout(settleScroll, SCROLL_IDLE);
-    const loose = layers.get("loose");
 
-    if (loose && loose.clip.style.visibility !== "hidden" && moved(loose)) {
-      loose.clip.style.visibility = "hidden";
+    for (const key of LOOSE_KEYS) {
+      const loose = layers.get(key);
+
+      if (loose && loose.clip.style.visibility !== "hidden" && moved(loose)) {
+        loose.clip.style.visibility = "hidden";
+      }
     }
 
     if (target === scroller) {
@@ -3965,6 +4064,10 @@ const createOverlay = (
       return;
     }
 
+    if (event.type === "toggle" && target instanceof Element) {
+      invalidateUnder(target);
+    }
+
     if (
       target instanceof Element &&
       movesOnlyInside(event, target) &&
@@ -3974,6 +4077,33 @@ const createOverlay = (
     }
 
     follow();
+  };
+
+  const toggleRoots = new Set<ShadowRoot>();
+
+  const unwatchRoot = (root: ShadowRoot) => {
+    root.removeEventListener("toggle", onFollow, true);
+    toggleRoots.delete(root);
+  };
+
+  const watchRoots = (el: Element) => {
+    let root = el.getRootNode();
+
+    if (!(root instanceof ShadowRoot) || toggleRoots.has(root)) {
+      return;
+    }
+
+    for (const old of toggleRoots) {
+      if (!old.host.isConnected) {
+        unwatchRoot(old);
+      }
+    }
+
+    while (root instanceof ShadowRoot && !toggleRoots.has(root)) {
+      toggleRoots.add(root);
+      root.addEventListener("toggle", onFollow, true);
+      root = root.host.getRootNode();
+    }
   };
 
   const onRendered = () => {
@@ -4104,6 +4234,11 @@ const createOverlay = (
     DOC.removeEventListener(document, "animationstart", onFollow, true);
     DOC.removeEventListener(document, "transitionend", onFollow, true);
     DOC.removeEventListener(document, "toggle", onFollow, true);
+
+    for (const root of toggleRoots) {
+      unwatchRoot(root);
+    }
+
     DOC.removeEventListener(document, "load", onLoad, true);
 
     DOC.removeEventListener(
