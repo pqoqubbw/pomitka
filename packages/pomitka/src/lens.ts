@@ -67,6 +67,14 @@ const start = (given: StartOptions = {}): Instance => {
     level: instanceOptions.level ?? storedLevel() ?? "aa",
   });
 
+  if (instance.destroyed()) {
+    console.warn(
+      "pomitka found no body on this page yet, so it stays off; call start() after DOMContentLoaded"
+    );
+
+    return instance;
+  }
+
   if (overlay) {
     attachOverlay(instance, {
       levelLocked: instanceOptions.level !== undefined,

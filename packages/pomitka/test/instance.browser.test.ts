@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { attachOverlay, createPomitka, start } from "../src";
 import type { Instance, PomitkaEvent } from "../src";
@@ -43,6 +43,7 @@ describe("instances", () => {
   it("stay off with one error event in a document without a body", async () => {
     const { body } = document;
     const events: PomitkaEvent[] = [];
+    const earlier = make({ id: "bodyless" });
 
     body.remove();
 
@@ -60,6 +61,7 @@ describe("instances", () => {
 
       expect({
         destroyed: instance.destroyed(),
+        earlier: earlier.destroyed(),
         events: events.map((event) => event.type),
         hosts: document.querySelectorAll("pomitka-root").length,
         id: instance.id,
@@ -67,7 +69,8 @@ describe("instances", () => {
         settled: await instance.settled(),
       }).toStrictEqual({
         destroyed: true,
-        events: ["error"],
+        earlier: true,
+        events: ["snapshot", "error"],
         hosts: 0,
         id: "bodyless",
         issues: [],
@@ -198,6 +201,36 @@ describe("instances", () => {
 
     expect(toggles).toBeLessThan(50);
     expect(document.querySelectorAll("pomitka-root")).toHaveLength(0);
+  });
+
+  it("start warns once and stays unexposed in a document without a body", () => {
+    const { body } = document;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    body.remove();
+
+    try {
+      const instance = start({ live: false, rules: RULES });
+
+      expect({
+        destroyed: instance.destroyed(),
+        exposed: "pomitka" in globalThis,
+        hosts: document.querySelectorAll("pomitka-root").length,
+        warnings: warn.mock.calls,
+      }).toStrictEqual({
+        destroyed: true,
+        exposed: false,
+        hosts: 0,
+        warnings: [
+          [
+            "pomitka found no body on this page yet, so it stays off; call start() after DOMContentLoaded",
+          ],
+        ],
+      });
+    } finally {
+      warn.mockRestore();
+      document.documentElement.append(body);
+    }
   });
 
   it("leave nothing behind after a strict-mode style remount", async () => {

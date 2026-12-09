@@ -113,18 +113,31 @@ const validSelectors = (list: readonly string[]): string[] =>
 
 const NO_BODY = "pomitka: no body to check here; pass a root";
 
-const bodyless = (id: string): Instance => {
+const bodyless = (id: string, level: Target): Instance => {
   const error = new TypeError(NO_BODY);
+  const entry: Entry = { destroy: detachNothing, id, version: VERSION };
+
+  claim(entry);
+  release(entry);
 
   return {
     ...OFF,
     id,
+    level: () => level,
     get root(): Element {
       throw error;
     },
     subscribe: (listener, subscription = {}) => {
       if (subscription.replay === true) {
         try {
+          listener({
+            issues: [],
+            level,
+            seq: 1,
+            stats: OFF.stats(),
+            type: "snapshot",
+          });
+
           listener({ error, message: NO_BODY, seq: 1, type: "error" });
         } catch (error_) {
           console.error("pomitka: a listener failed", error_);
@@ -145,7 +158,7 @@ const createInstance = (
   const root: Element | null = options.root ?? DOC.body(document);
 
   if (root === null) {
-    return bodyless(options.id ?? anonymousId());
+    return bodyless(options.id ?? anonymousId(), options.level ?? "aa");
   }
 
   if (root.ownerDocument !== document) {
