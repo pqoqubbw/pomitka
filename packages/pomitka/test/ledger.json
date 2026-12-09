@@ -1,26 +1,46 @@
 {
   "engine": "chromium",
-  "note": "oracle: cases (act) or nodes (axe, ibm) per expected outcome from the last pnpm oracle run in this engine; 'certain where the oracle passes' is a raw disagreement, the strict act and axe gates fail on unaccepted ones and ibm runs as a report. fixtures: data-expect and expectation strings, edge-table cases, invariance fixtures. mutation: pnpm mutate results (killed includes timeouts).",
+  "note": "oracle: cases (act) or nodes (axe, ibm) per expected outcome from the last pnpm oracle run in this engine; 'certain where the oracle passes' is a raw disagreement, the strict act and axe gates fail on unaccepted ones and ibm runs as a report. fixtures: data-expect and expectation strings, edge-table cases, invariance fixtures. mutation: pnpm mutate results (killed includes timeouts, survivors lists each mutant no test caught), or 'not run' when no mutant of the rule ran.",
   "rules": {
     "alt-text": {
       "certain": true,
       "fixtures": {
-        "edges": 20,
+        "edges": 23,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 3,
+        "score": 0.6,
+        "survived": 2,
+        "survivors": [
+          "alt-text:29:guard if (text === \"\") { return null; }",
+          "alt-text:47:exclusion LAZY_SOURCES = [ drop \"data-lazy-srcset\""
+        ],
+        "total": 5
       },
       "oracle": {
+        "act": {
+          "passed": 12,
+          "failed": 8,
+          "inapplicable": 5
+        },
         "ibm": {
           "fail": 13,
-          "pass": 16
+          "pass": 16,
+          "skipped": 1
         }
       }
+    },
+    "anchor-under-header": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
     },
     "aria-activedescendant": {
       "certain": true,
@@ -30,40 +50,49 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 5,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 5
       },
-      "oracle": {}
+      "oracle": {
+        "ibm": {
+          "pass": 2
+        }
+      }
     },
     "aria-allowed": {
       "certain": true,
       "fixtures": {
-        "edges": 10,
+        "edges": 11,
         "expectations": 6,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": [
+          "aria-allowed:23:exclusion MEDIA_TAGS = new Set([ drop \"video\""
+        ],
+        "total": 5
       },
       "oracle": {
         "act": {
-          "passed": 13,
-          "failed": 2,
-          "inapplicable": 2
+          "passed": 19,
+          "failed": 5,
+          "inapplicable": 3
         },
         "axe": {
-          "violations": 18,
+          "violations": 23,
           "incomplete": 7,
-          "passes": 109
+          "passes": 112
         },
         "ibm": {
-          "fail": 114,
+          "fail": 116,
           "pass": 257,
+          "skipped": 9,
           "certain where the oracle passes": 13
         }
       }
@@ -76,10 +105,13 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 3,
+        "score": 0.75,
+        "survived": 1,
+        "survivors": [
+          "aria-attr:13:exclusion NAMING = new Set([ drop \"aria-label\""
+        ],
+        "total": 4
       },
       "oracle": {
         "act": {
@@ -105,10 +137,11 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 5,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 5
       },
       "oracle": {
         "act": {
@@ -131,18 +164,25 @@
     "aria-conflict": {
       "certain": true,
       "fixtures": {
-        "edges": 13,
+        "edges": 19,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 2,
+        "score": 0.4,
+        "survived": 3,
+        "survivors": [
+          "aria-conflict:46:exclusion DISABLEABLE = new Set([ drop \"option\"",
+          "aria-conflict:29:exclusion READONLY_TYPES = new Set([ drop \"email\"",
+          "aria-conflict:12:exclusion FIELDS = new Set([ drop \"select\""
+        ],
+        "total": 5
       },
       "oracle": {
         "ibm": {
+          "skipped": 12,
+          "fail": 2,
           "certain where the oracle passes": 26
         }
       }
@@ -155,10 +195,14 @@
         "invariance": 2
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 3,
+        "score": 0.6,
+        "survived": 2,
+        "survivors": [
+          "aria-keyshortcuts:38:exclusion ALIASES = new Set([ drop \"ctl\"",
+          "aria-keyshortcuts:48:exclusion SOFT_MODIFIERS = new Set([ drop \"fn\""
+        ],
+        "total": 5
       },
       "oracle": {}
     },
@@ -170,10 +214,11 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": ["aria-owns:80:guard if (target === null) { return []; }"],
+        "total": 5
       },
       "oracle": {}
     },
@@ -185,10 +230,11 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 5,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 5
       },
       "oracle": {
         "act": {
@@ -201,7 +247,7 @@
           "violations": 8
         },
         "ibm": {
-          "fail": 7,
+          "fail": 11,
           "pass": 16,
           "skipped": 2,
           "certain where the oracle passes": 34
@@ -211,26 +257,29 @@
     "aria-prohibited": {
       "certain": true,
       "fixtures": {
-        "edges": 26,
+        "edges": 28,
         "expectations": 5,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": [
+          "aria-prohibited:72:exclusion WIDGET_ROLES = new Set([ drop \"switch\""
+        ],
+        "total": 5
       },
       "oracle": {
         "act": {
-          "passed": 16,
-          "failed": 7,
-          "inapplicable": 3
+          "passed": 22,
+          "failed": 10,
+          "inapplicable": 4
         },
         "axe": {
-          "violations": 132,
-          "incomplete": 12,
-          "passes": 126,
+          "violations": 141,
+          "incomplete": 14,
+          "passes": 138,
           "certain where the oracle passes": 6
         },
         "ibm": {
@@ -247,10 +296,11 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 2,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 2
       },
       "oracle": {}
     },
@@ -261,26 +311,24 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "aria-required": {
       "certain": true,
       "fixtures": {
-        "edges": 15,
+        "edges": 16,
         "expectations": 4,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 3,
+        "score": 0.75,
+        "survived": 1,
+        "survivors": [
+          "aria-required:18:exclusion NATIVE_STATE = new Set([ drop \"h3\""
+        ],
+        "total": 4
       },
       "oracle": {
         "act": {
@@ -307,10 +355,13 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": [
+          "aria-state-sync:69:exclusion ACTIVATE_KEYS = new Set([ drop \"Enter\""
+        ],
+        "total": 5
       },
       "oracle": {}
     },
@@ -322,10 +373,11 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 4,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 4
       },
       "oracle": {
         "act": {
@@ -353,12 +405,7 @@
         "expectations": 3,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "autocomplete": {
@@ -369,10 +416,11 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 5,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 5
       },
       "oracle": {
         "act": {
@@ -398,12 +446,7 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "autoplay-audio": {
@@ -413,47 +456,40 @@
         "expectations": 1,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {
         "act": {
-          "passed": 3,
-          "failed": 2,
-          "inapplicable": 3
+          "passed": 8,
+          "failed": 9,
+          "inapplicable": 9
         }
       }
     },
     "autoplay-loop": {
       "certain": false,
       "fixtures": {
-        "edges": 6,
+        "edges": 7,
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "body-hidden": {
       "certain": true,
       "fixtures": {
         "edges": 1,
-        "expectations": 0,
+        "expectations": 2,
         "invariance": 0
       },
       "mutation": {
         "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "score": 0,
+        "survived": 1,
+        "survivors": [
+          "body-hidden:12:guard if (el !== DOC.body(el.ownerDocument)) { return null; }"
+        ],
+        "total": 1
       },
       "oracle": {}
     },
@@ -464,13 +500,13 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "act": {
+          "passed": 37,
+          "failed": 14
+        }
+      }
     },
     "character-shortcuts": {
       "certain": false,
@@ -479,12 +515,7 @@
         "expectations": 3,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {
         "act": {
           "skipped": 10
@@ -498,12 +529,17 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+      "mutation": "not run",
+      "oracle": {}
+    },
+    "color-scheme": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
       },
+      "mutation": "not run",
       "oracle": {}
     },
     "composite-keys": {
@@ -513,13 +549,13 @@
         "expectations": 3,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "ibm": {
+          "pass": 46,
+          "skipped": 3
+        }
+      }
     },
     "consistent-help": {
       "certain": false,
@@ -528,12 +564,7 @@
         "expectations": 1,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "consistent-navigation": {
@@ -543,12 +574,7 @@
         "expectations": 1,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "container-name": {
@@ -559,10 +585,13 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": [
+          "container-name:31:exclusion POPUP_ROLES: ReadonlySet<string> = drop \"treegrid\""
+        ],
+        "total": 5
       },
       "oracle": {
         "ibm": {
@@ -577,26 +606,24 @@
         "expectations": 6,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "contrast": {
       "certain": true,
       "fixtures": {
-        "edges": 70,
-        "expectations": 13,
+        "edges": 73,
+        "expectations": 309,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": [
+          "contrast:3199:exclusion CONTROLS: ReadonlySet<string> = ne drop \"input\""
+        ],
+        "total": 5
       },
       "oracle": {
         "act": {
@@ -613,9 +640,29 @@
           "fail": 26,
           "skipped": 10,
           "pass": 52,
-          "certain where the oracle passes": 1
+          "certain where the oracle passes": 10
         }
       }
+    },
+    "cursor-disabled": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
+    },
+    "cursor-link": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
     },
     "deprecated-aria": {
       "certain": false,
@@ -624,16 +671,14 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {
         "axe": {
           "passes": 7,
           "violations": 3
+        },
+        "ibm": {
+          "skipped": 30
         }
       }
     },
@@ -644,12 +689,7 @@
         "expectations": 3,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "dl": {
@@ -659,12 +699,7 @@
         "expectations": 5,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {
         "axe": {
           "passes": 9,
@@ -679,12 +714,7 @@
         "expectations": 2,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "dup-id": {
@@ -694,15 +724,11 @@
         "expectations": 2,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {
         "axe": {
-          "passes": 2,
+          "passes": 10,
+          "violations": 6,
           "incomplete": 1
         },
         "ibm": {
@@ -717,28 +743,35 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "empty-heading": {
       "certain": true,
       "fixtures": {
-        "edges": 12,
+        "edges": 13,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 3,
+        "score": 0.75,
+        "survived": 1,
+        "survivors": [
+          "empty-heading:33:guard if (ownText(el)) { return null; }"
+        ],
+        "total": 4
       },
       "oracle": {
+        "act": {
+          "passed": 5,
+          "failed": 8,
+          "inapplicable": 2
+        },
+        "axe": {
+          "passes": 7,
+          "violations": 3
+        },
         "ibm": {
           "pass": 10,
           "skipped": 4
@@ -752,13 +785,14 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "axe": {
+          "passes": 9,
+          "violations": 4,
+          "incomplete": 2
+        }
+      }
     },
     "empty-th": {
       "certain": false,
@@ -767,13 +801,13 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "axe": {
+          "passes": 5,
+          "violations": 3
+        }
+      }
     },
     "error-identification": {
       "certain": false,
@@ -782,12 +816,7 @@
         "expectations": 5,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "escape-close": {
@@ -797,12 +826,17 @@
         "expectations": 2,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+      "mutation": "not run",
+      "oracle": {}
+    },
+    "fake-link": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
       },
+      "mutation": "not run",
       "oracle": {}
     },
     "field-boundary": {
@@ -812,12 +846,7 @@
         "expectations": 4,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "flashes": {
@@ -828,10 +857,11 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 5,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 5
       },
       "oracle": {}
     },
@@ -839,14 +869,18 @@
       "certain": true,
       "fixtures": {
         "edges": 0,
-        "expectations": 6,
+        "expectations": 8,
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 3,
+        "score": 0.6,
+        "survived": 2,
+        "survivors": [
+          "focus-appearance:118:guard if (descendants.length > MAX_DESCENDANTS) { return null; }",
+          "focus-appearance:45:exclusion SKIPPED = new Set([ drop \"iframe\""
+        ],
+        "total": 5
       },
       "oracle": {}
     },
@@ -854,14 +888,19 @@
       "certain": true,
       "fixtures": {
         "edges": 0,
-        "expectations": 2,
+        "expectations": 5,
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 2,
+        "score": 0.4,
+        "survived": 3,
+        "survivors": [
+          "focus-escape:105:guard if (!DOC.hasFocus(document) ||\n        !active ||\n        active) { return; }",
+          "focus-escape:93:guard if (turn !== presses || dialog.getRootNode() !== document) { return; }",
+          "focus-escape:141:guard if (event.key !== \"Tab\" || !event.isTrusted) { return; }"
+        ],
+        "total": 5
       },
       "oracle": {}
     },
@@ -872,13 +911,13 @@
         "expectations": 4,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "ibm": {
+          "pass": 9,
+          "skipped": 8
+        }
+      }
     },
     "focus-lost": {
       "certain": true,
@@ -888,10 +927,13 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 1,
+        "score": 0.5,
+        "survived": 1,
+        "survivors": [
+          "focus-lost:57:guard if (input.count() !== seen || !DOC.hasFocus(document)) { return; }"
+        ],
+        "total": 2
       },
       "oracle": {}
     },
@@ -903,10 +945,11 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 1,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 1
       },
       "oracle": {}
     },
@@ -914,16 +957,24 @@
       "certain": true,
       "fixtures": {
         "edges": 0,
-        "expectations": 2,
+        "expectations": 3,
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": [
+          "focus-obscured:150:guard if (DOC.activeElement(document) !== el || !el.isConnected) { return; }"
+        ],
+        "total": 5
       },
-      "oracle": {}
+      "oracle": {
+        "ibm": {
+          "skipped": 2,
+          "pass": 12
+        }
+      }
     },
     "focus-visible": {
       "certain": true,
@@ -933,10 +984,13 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 2,
+        "score": 0.67,
+        "survived": 1,
+        "survivors": [
+          "focus-visible:7:exclusion SKIPPED = new Set([ drop \"select\""
+        ],
+        "total": 3
       },
       "oracle": {
         "act": {
@@ -948,6 +1002,26 @@
         }
       }
     },
+    "forced-focus": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
+    },
+    "forced-icon": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
+    },
     "form-group": {
       "certain": false,
       "fixtures": {
@@ -955,13 +1029,14 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "ibm": {
+          "pass": 31,
+          "fail": 20,
+          "skipped": 7
+        }
+      }
     },
     "generic-title": {
       "certain": false,
@@ -970,12 +1045,7 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "headers-without-data": {
@@ -985,12 +1055,7 @@
         "expectations": 4,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {
         "act": {
           "passed": 6,
@@ -1010,26 +1075,29 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "axe": {
+          "passes": 7,
+          "violations": 2
+        }
+      }
     },
     "hidden-focus": {
       "certain": true,
       "fixtures": {
-        "edges": 22,
-        "expectations": 3,
+        "edges": 29,
+        "expectations": 8,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": [
+          "hidden-focus:158:exclusion ENGINE_CARD: readonly [string, str drop \"check it with Tab\""
+        ],
+        "total": 5
       },
       "oracle": {
         "act": {
@@ -1052,29 +1120,52 @@
       "certain": true,
       "fixtures": {
         "edges": 0,
-        "expectations": 7,
+        "expectations": 8,
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 2,
+        "score": 0.4,
+        "survived": 3,
+        "survivors": [
+          "hover-content:713:guard if (!event.isTrusted || event.pointerType === \"touch\") { return; }",
+          "hover-content:370:guard if (item.input ||\n      isShowing(item.content) ||\n      !held(i) { return; }",
+          "hover-content:692:guard if (!event.isTrusted || event.pointerType === \"touch\") { return; }"
+        ],
+        "total": 5
       },
+      "oracle": {
+        "ibm": {
+          "skipped": 7,
+          "pass": 5
+        }
+      }
+    },
+    "hover-shift": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
       "oracle": {}
     },
     "iframe-tabindex": {
       "certain": true,
       "fixtures": {
         "edges": 14,
-        "expectations": 7,
+        "expectations": 12,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": [
+          "iframe-tabindex:93:exclusion FIELDS = new Set([ drop \"select\""
+        ],
+        "total": 5
       },
       "oracle": {
         "act": {
@@ -1098,10 +1189,11 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 5,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 5
       },
       "oracle": {
         "act": {
@@ -1114,12 +1206,22 @@
           "violations": 53
         },
         "ibm": {
-          "skipped": 8,
+          "skipped": 9,
           "pass": 38,
           "fail": 30,
           "certain where the oracle passes": 5
         }
       }
+    },
+    "img-no-size": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
     },
     "input-navigates": {
       "certain": false,
@@ -1128,12 +1230,27 @@
         "expectations": 2,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+      "mutation": "not run",
+      "oracle": {}
+    },
+    "input-type": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
       },
+      "mutation": "not run",
+      "oracle": {}
+    },
+    "input-zoom-ios": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
       "oracle": {}
     },
     "invalid-without-message": {
@@ -1143,12 +1260,7 @@
         "expectations": 5,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {
         "act": {
           "passed": 3,
@@ -1164,12 +1276,7 @@
         "expectations": 2,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "key-activation": {
@@ -1179,13 +1286,13 @@
         "expectations": 4,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "ibm": {
+          "fail": 1,
+          "skipped": 1
+        }
+      }
     },
     "keyboard-trap": {
       "certain": false,
@@ -1194,28 +1301,29 @@
         "expectations": 5,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "act": {
+          "passed": 14,
+          "failed": 11,
+          "inapplicable": 9
+        }
+      }
     },
     "label-for": {
       "certain": false,
       "fixtures": {
-        "edges": 13,
-        "expectations": 0,
+        "edges": 14,
+        "expectations": 3,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "ibm": {
+          "pass": 4,
+          "fail": 1
+        }
+      }
     },
     "lang": {
       "certain": true,
@@ -1225,16 +1333,18 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 5,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 5
       },
       "oracle": {
         "act": {
-          "passed": 3,
-          "failed": 8,
-          "skipped": 3
+          "passed": 6,
+          "failed": 10,
+          "skipped": 3,
+          "inapplicable": 3
         },
         "ibm": {
           "fail": 5,
@@ -1249,13 +1359,14 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "act": {
+          "passed": 9,
+          "failed": 9,
+          "inapplicable": 9
+        }
+      }
     },
     "lang-valid": {
       "certain": true,
@@ -1265,10 +1376,14 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 3,
+        "score": 0.6,
+        "survived": 2,
+        "survivors": [
+          "lang-valid:17:exclusion TEXT_ATTRIBUTES = [ drop \"title\"",
+          "lang-valid:59:guard if (el.localName === \"html\") { return null; }"
+        ],
+        "total": 5
       },
       "oracle": {
         "act": {
@@ -1293,12 +1408,7 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "link-in-text": {
@@ -1309,10 +1419,16 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 1,
+        "score": 0.2,
+        "survived": 4,
+        "survivors": [
+          "link-in-text:381:guard if (lines.length === 0) { return false; }",
+          "link-in-text:302:exclusion PASS_THROUGH = new Set([ drop \"contents\"",
+          "link-in-text:332:guard if (matchesOf(up, `${LINK}, ${EMBEDDED}, [role]`) ||\n      !PASS) { return false; }",
+          "link-in-text:56:exclusion SIDES = [ drop \"Left\""
+        ],
+        "total": 5
       },
       "oracle": {
         "axe": {
@@ -1325,15 +1441,16 @@
     "list": {
       "certain": true,
       "fixtures": {
-        "edges": 18,
+        "edges": 20,
         "expectations": 5,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": ["list:72:guard if (parent === null) { return null; }"],
+        "total": 5
       },
       "oracle": {
         "axe": {
@@ -1341,6 +1458,16 @@
           "violations": 14
         }
       }
+    },
+    "live-region-filled": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 4,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
     },
     "marquee": {
       "certain": true,
@@ -1350,10 +1477,11 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 1,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 1
       },
       "oracle": {
         "act": {
@@ -1374,12 +1502,17 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+      "mutation": "not run",
+      "oracle": {}
+    },
+    "media-alternative": {
+      "certain": false,
+      "fixtures": {
+        "edges": 5,
+        "expectations": 4,
+        "invariance": 0
       },
+      "mutation": "not run",
       "oracle": {}
     },
     "meta-refresh": {
@@ -1390,15 +1523,15 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 2,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 2
       },
       "oracle": {
         "act": {
-          "passed": 2,
-          "skipped": 3,
+          "passed": 5,
           "failed": 7,
           "inapplicable": 16
         },
@@ -1411,18 +1544,31 @@
         }
       }
     },
+    "motion-reduced": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
+    },
     "name": {
       "certain": true,
       "fixtures": {
         "edges": 41,
-        "expectations": 28,
+        "expectations": 41,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": [
+          "name:202:guard if (wanted === \"\" || !isParent(root)) { return null; }"
+        ],
+        "total": 5
       },
       "oracle": {
         "act": {
@@ -1447,15 +1593,16 @@
     "nested": {
       "certain": true,
       "fixtures": {
-        "edges": 27,
+        "edges": 30,
         "expectations": 11,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 5,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 5
       },
       "oracle": {
         "act": {
@@ -1479,15 +1626,19 @@
     "non-text-contrast": {
       "certain": true,
       "fixtures": {
-        "edges": 85,
+        "edges": 94,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 3,
+        "score": 0.6,
+        "survived": 2,
+        "survivors": [
+          "non-text-contrast:1134:guard if (!(control instanceof HTMLAnchorElement) || control.href === ) { return false; }",
+          "non-text-contrast:1210:guard if (colors === undefined) { return null; }"
+        ],
+        "total": 5
       },
       "oracle": {}
     },
@@ -1499,10 +1650,14 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 3,
+        "score": 0.6,
+        "survived": 2,
+        "survivors": [
+          "orientation-lock:435:flip \"review\"",
+          "orientation-lock:149:guard if (value.replaceAll(FUNCTION, \"\").trim() !== \"\") { return null; }"
+        ],
+        "total": 5
       },
       "oracle": {
         "act": {
@@ -1520,30 +1675,28 @@
       "certain": true,
       "fixtures": {
         "edges": 0,
-        "expectations": 7,
+        "expectations": 10,
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": [
+          "paste-blocked:30:exclusion USERNAME_TOKENS = new Set([ drop \"email\""
+        ],
+        "total": 5
       },
       "oracle": {}
     },
     "placeholder-contrast": {
       "certain": false,
       "fixtures": {
-        "edges": 16,
-        "expectations": 1,
+        "edges": 21,
+        "expectations": 2,
         "invariance": 1
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "placeholder-label": {
@@ -1553,20 +1706,16 @@
         "expectations": 5,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {
         "axe": {
           "passes": 28,
           "violations": 18
         },
         "ibm": {
-          "pass": 52,
-          "fail": 38
+          "pass": 58,
+          "fail": 38,
+          "skipped": 9
         }
       }
     },
@@ -1578,10 +1727,14 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 3,
+        "score": 0.6,
+        "survived": 2,
+        "survivors": [
+          "pointer-cancel:35:exclusion UP_EVENTS = [ drop \"pointercancel\"",
+          "pointer-cancel:27:exclusion REACT_HANDLERS = [ drop \"onMouseDown\""
+        ],
+        "total": 5
       },
       "oracle": {}
     },
@@ -1592,12 +1745,7 @@
         "expectations": 3,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {
         "axe": {
           "passes": 2,
@@ -1612,12 +1760,7 @@
         "expectations": 3,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "redundant-entry": {
@@ -1627,12 +1770,7 @@
         "expectations": 2,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "reflow": {
@@ -1642,12 +1780,7 @@
         "expectations": 2,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "required-marker": {
@@ -1657,26 +1790,24 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "role": {
       "certain": true,
       "fixtures": {
-        "edges": 14,
+        "edges": 15,
         "expectations": 2,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": [
+          "role:20:exclusion KNOWN_EXTRA = new Set([ drop \"image\""
+        ],
+        "total": 5
       },
       "oracle": {
         "act": {
@@ -1704,18 +1835,27 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": [
+          "role-allowed:55:exclusion TEXT_INPUTS: ReadonlySet<string> = drop \"url\""
+        ],
+        "total": 5
       },
       "oracle": {
+        "act": {
+          "passed": 6,
+          "failed": 3,
+          "inapplicable": 1
+        },
         "axe": {
-          "passes": 98,
-          "violations": 31,
+          "passes": 101,
+          "violations": 36,
           "incomplete": 2
         },
         "ibm": {
+          "fail": 4,
           "certain where the oracle passes": 13
         }
       }
@@ -1727,12 +1867,17 @@
         "expectations": 1,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+      "mutation": "not run",
+      "oracle": {}
+    },
+    "safe-area": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
       },
+      "mutation": "not run",
       "oracle": {}
     },
     "same-frame-names": {
@@ -1742,12 +1887,7 @@
         "expectations": 1,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {
         "act": {
           "passed": 10,
@@ -1761,6 +1901,16 @@
         }
       }
     },
+    "select-colors": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
+    },
     "server-image-map": {
       "certain": false,
       "fixtures": {
@@ -1768,28 +1918,27 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "axe": {
+          "incomplete": 1
+        }
+      }
     },
     "skip-link-target": {
       "certain": false,
       "fixtures": {
         "edges": 0,
-        "expectations": 3,
+        "expectations": 4,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "act": {
+          "passed": 20,
+          "failed": 4
+        }
+      }
     },
     "spacing": {
       "certain": true,
@@ -1799,10 +1948,14 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 3,
+        "score": 0.6,
+        "survived": 2,
+        "survivors": [
+          "text-spacing:113:guard if (!(size > 0)) { return null; }",
+          "text-spacing:93:guard if (el.firstElementChild !== null ||\n    !(size > 0) ||\n    firs) { return null; }"
+        ],
+        "total": 5
       },
       "oracle": {
         "act": {
@@ -1821,33 +1974,61 @@
         }
       }
     },
+    "spellcheck-codes": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
+    },
     "status-message": {
       "certain": false,
       "fixtures": {
         "edges": 0,
-        "expectations": 2,
+        "expectations": 3,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+      "mutation": "not run",
+      "oracle": {}
+    },
+    "sticky-hover": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
       },
+      "mutation": "not run",
+      "oracle": {}
+    },
+    "table-headers": {
+      "certain": false,
+      "fixtures": {
+        "edges": 3,
+        "expectations": 3,
+        "invariance": 0
+      },
+      "mutation": "not run",
       "oracle": {}
     },
     "target": {
       "certain": true,
       "fixtures": {
-        "edges": 33,
-        "expectations": 8,
+        "edges": 41,
+        "expectations": 10,
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 4,
+        "score": 0.8,
+        "survived": 1,
+        "survivors": [
+          "target:1145:guard if (!t.el.isConnected) { return null; }"
+        ],
+        "total": 5
       },
       "oracle": {
         "axe": {
@@ -1859,9 +2040,25 @@
           "pass": 84,
           "skipped": 15,
           "fail": 2,
-          "certain where the oracle passes": 83
+          "certain where the oracle passes": 108
         }
       }
+    },
+    "target-blank": {
+      "certain": true,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 6,
+        "invariance": 0
+      },
+      "mutation": {
+        "killed": 3,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
+        "total": 3
+      },
+      "oracle": {}
     },
     "td-headers": {
       "certain": true,
@@ -1871,10 +2068,14 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
+        "killed": 3,
+        "score": 0.6,
+        "survived": 2,
+        "survivors": [
+          "td-headers:49:guard if (!CELLS.has(el.localName)) { return null; }",
+          "td-headers:19:exclusion TABLE_ROLES = new Set([ drop \"treegrid\""
+        ],
+        "total": 5
       },
       "oracle": {
         "act": {
@@ -1888,7 +2089,7 @@
         },
         "ibm": {
           "fail": 11,
-          "pass": 23
+          "pass": 35
         }
       }
     },
@@ -1899,13 +2100,17 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "axe": {
+          "passes": 2,
+          "violations": 3
+        },
+        "ibm": {
+          "pass": 26,
+          "fail": 12
+        }
+      }
     },
     "timed-redirect": {
       "certain": false,
@@ -1914,12 +2119,7 @@
         "expectations": 2,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "title": {
@@ -1929,12 +2129,7 @@
         "expectations": 1,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {
         "act": {
           "passed": 6,
@@ -1954,11 +2149,32 @@
         "invariance": 1
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 5,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 5
       },
+      "oracle": {}
+    },
+    "touch-action": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
+    },
+    "transition-all": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
       "oracle": {}
     },
     "unfocusable-control": {
@@ -1968,13 +2184,13 @@
         "expectations": 4,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
-      "oracle": {}
+      "mutation": "not run",
+      "oracle": {
+        "ibm": {
+          "pass": 4,
+          "skipped": 1
+        }
+      }
     },
     "unreachable-scroller": {
       "certain": false,
@@ -1983,12 +2199,7 @@
         "expectations": 2,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {
         "act": {
           "passed": 4,
@@ -2006,6 +2217,26 @@
         }
       }
     },
+    "user-select": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
+    },
+    "video-autoplay-muted": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
+    },
     "video-captions": {
       "certain": false,
       "fixtures": {
@@ -2013,12 +2244,7 @@
         "expectations": 4,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {
         "act": {
           "passed": 4,
@@ -2031,6 +2257,26 @@
         }
       }
     },
+    "video-inline": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
+    },
+    "viewport": {
+      "certain": false,
+      "fixtures": {
+        "edges": 0,
+        "expectations": 0,
+        "invariance": 0
+      },
+      "mutation": "not run",
+      "oracle": {}
+    },
     "viewport-font": {
       "certain": false,
       "fixtures": {
@@ -2038,26 +2284,22 @@
         "expectations": 0,
         "invariance": 0
       },
-      "mutation": {
-        "killed": 0,
-        "score": null,
-        "survived": 0,
-        "total": 0
-      },
+      "mutation": "not run",
       "oracle": {}
     },
     "zoom": {
       "certain": true,
       "fixtures": {
         "edges": 15,
-        "expectations": 2,
+        "expectations": 4,
         "invariance": 0
       },
       "mutation": {
-        "killed": 0,
-        "score": null,
+        "killed": 1,
+        "score": 1,
         "survived": 0,
-        "total": 0
+        "survivors": [],
+        "total": 1
       },
       "oracle": {
         "act": {

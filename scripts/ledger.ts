@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -304,6 +305,8 @@ const main = async (): Promise<void> => {
       2
     )}\n`
   );
+
+  spawnSync("pnpm", ["exec", "oxfmt", OUT], { cwd: ROOT, stdio: "ignore" });
 
   process.stdout.write(
     `wrote ${path.relative(ROOT, OUT)} for ${ids.length} rules\n`
