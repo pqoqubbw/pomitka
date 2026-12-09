@@ -1,5 +1,9 @@
 import type { RuleContext } from "../types";
+import { cssIndexOf } from "./css-index";
+import type { Keyframes } from "./css-index";
 import { DOC } from "./doc";
+import { cycled, listOf } from "./layers";
+import { mayHavePseudos } from "./pseudo";
 
 type Swing = { el: Element; values: readonly number[] };
 
@@ -21,6 +25,20 @@ const MOVES: ReadonlySet<string> = new Set([
   "transform",
   "translate",
 ]);
+
+const TINTS: ReadonlySet<string> = new Set([
+  "-webkit-text-fill-color",
+  "-webkit-text-stroke-color",
+  "backdrop-filter",
+  "background-color",
+  "background-image",
+  "color",
+  "filter",
+  "mix-blend-mode",
+  "text-shadow",
+]);
+
+const PSEUDO_SIDES = ["::before", "::after"] as const;
 
 const META: ReadonlySet<string> = new Set([
   "composite",
@@ -159,15 +177,40 @@ const seenOf = (animation: Animation): Seen | null => {
     : { kind: "range", range: { el: effect.target, values } };
 };
 
-const motionsOf = (): Map<Element, Seen[]> => {
+type Motions = {
+  found: Map<Element, Seen[]>;
+  live: Map<Element, Set<string>>;
+};
+
+const nameOf = (animation: Animation): string | null =>
+  "animationName" in animation && typeof animation.animationName === "string"
+    ? animation.animationName
+    : null;
+
+const keyOf = (pseudo: string | null, name: string): string =>
+  `${pseudo ?? ""} ${name}`;
+
+const motionsOf = (): Motions => {
   const found = new Map<Element, Seen[]>();
+  const live = new Map<Element, Set<string>>();
 
   for (const animation of DOC.getAnimations(document)) {
+    const { effect } = animation;
+    const target = effect instanceof KeyframeEffect ? effect.target : null;
+    const name = nameOf(animation);
     const seen = seenOf(animation);
-    const target =
-      animation.effect instanceof KeyframeEffect
-        ? animation.effect.target
-        : null;
+
+    if (
+      seen !== null &&
+      target !== null &&
+      name !== null &&
+      effect instanceof KeyframeEffect
+    ) {
+      const names = live.get(target) ?? new Set<string>();
+
+      names.add(keyOf(effect.pseudoElement, name));
+      live.set(target, names);
+    }
 
     if (seen !== null && target !== null) {
       const list = found.get(target);
@@ -180,17 +223,109 @@ const motionsOf = (): Map<Element, Seen[]> => {
     }
   }
 
-  return found;
+  return { found, live };
 };
 
-const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
-  const motions = ctx.pass("motion:chain", motionsOf);
+const restingOf = (
+  frames: Keyframes | undefined,
+  { el, easing, pseudo }: { el: Element; easing: string; pseudo: boolean },
+  style: CSSStyleDeclaration
+): Seen | null => {
+  if (
+    frames === undefined ||
+    [...frames.props].some((prop) => TINTS.has(prop))
+  ) {
+    return { kind: "moving" };
+  }
 
-  if (motions.size === 0) {
+  if (!frames.props.has("opacity")) {
     return null;
   }
 
-  const seen = chain.flatMap((node) => motions.get(node) ?? []);
+  const values =
+    frames.fades === null || frames.ends
+      ? frames.fades
+      : [...frames.fades, Number(style.opacity)];
+
+  return pseudo || values === null || !calm(easing) || !values.every(inUnit)
+    ? { kind: "moving" }
+    : { kind: "range", range: { el, values } };
+};
+
+const SCROLLED = /^(?:scroll|view)\(|^--/u;
+
+const resting = (
+  el: Element,
+  pseudo: string | null,
+  live: ReadonlySet<string> | undefined,
+  ctx: RuleContext
+): Seen[] => {
+  const index = cssIndexOf(el, ctx);
+
+  if (index.complete && index.keyframes.size === 0) {
+    return [];
+  }
+
+  const style = getComputedStyle(el, pseudo);
+  const timelines = listOf(style.animationTimeline || "auto");
+
+  if (!timelines.some((timeline) => SCROLLED.test(timeline.trim()))) {
+    return [];
+  }
+
+  const easings = listOf(style.animationTimingFunction);
+
+  return listOf(style.animationName).flatMap((name, at) => {
+    const timeline = cycled(timelines, at, "auto").trim();
+
+    if (
+      name === "none" ||
+      !SCROLLED.test(timeline) ||
+      live?.has(keyOf(pseudo, name)) === true
+    ) {
+      return [];
+    }
+
+    const seen = restingOf(
+      index.keyframes.get(name),
+      { easing: cycled(easings, at, "ease"), el, pseudo: pseudo !== null },
+      style
+    );
+
+    return seen === null ? [] : [seen];
+  });
+};
+
+const restingIn = (
+  node: Element,
+  live: ReadonlySet<string> | undefined,
+  ctx: RuleContext
+): Seen[] => {
+  const memo = ctx.pass("motion:resting", () => new WeakMap<Element, Seen[]>());
+  const known = memo.get(node);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const seen = [
+    ...resting(node, null, live, ctx),
+    ...(mayHavePseudos(node, ctx)
+      ? PSEUDO_SIDES.flatMap((side) => resting(node, side, live, ctx))
+      : []),
+  ];
+
+  memo.set(node, seen);
+
+  return seen;
+};
+
+const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
+  const { found, live } = ctx.pass("motion:chain", motionsOf);
+  const seen = chain.flatMap((node) => [
+    ...(found.get(node) ?? []),
+    ...restingIn(node, live.get(node), ctx),
+  ]);
   const ranges = seen.flatMap((item) =>
     item.kind === "range" ? [item.range] : []
   );

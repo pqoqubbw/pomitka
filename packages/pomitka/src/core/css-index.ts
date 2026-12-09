@@ -57,7 +57,12 @@ type Declared = {
   style: CSSStyleDeclaration | null;
 };
 
-type Keyframes = { props: ReadonlySet<string>; rotateOnly: boolean };
+type Keyframes = {
+  props: ReadonlySet<string>;
+  rotateOnly: boolean;
+  fades: readonly number[] | null;
+  ends: boolean;
+};
 
 type SheetIndex = {
   entries: readonly CssEntry[];
@@ -833,12 +838,33 @@ const entryOf = (
   };
 };
 
+const FRAME_EDGES = /^(?:0|100)%$/u;
+
 const keyframesOf = (rule: CSSKeyframesRule): Keyframes => {
   const props = new Set<string>();
+  const edges = new Set<string>();
+  let fades: number[] | null = [];
   let rotateOnly = true;
 
   for (const frame of rule.cssRules) {
     if (frame instanceof CSSKeyframeRule) {
+      const opacity = frame.style.getPropertyValue("opacity");
+
+      if (frame.style.getPropertyValue("animation-timing-function") !== "") {
+        fades = null;
+      } else if (opacity !== "") {
+        const value = Number(opacity);
+
+        fades =
+          Number.isFinite(value) && fades !== null ? [...fades, value] : null;
+
+        for (const key of frame.keyText.split(",")) {
+          if (FRAME_EDGES.test(key.trim())) {
+            edges.add(key.trim());
+          }
+        }
+      }
+
       for (let index = 0; index < frame.style.length; index += 1) {
         const name = frame.style.item(index);
 
@@ -860,7 +886,12 @@ const keyframesOf = (rule: CSSKeyframesRule): Keyframes => {
     }
   }
 
-  return { props, rotateOnly: rotateOnly && props.size > 0 };
+  return {
+    ends: edges.size === 2,
+    fades,
+    props,
+    rotateOnly: rotateOnly && props.size > 0,
+  };
 };
 
 const sheetSteps = function* sheetSteps(

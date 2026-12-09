@@ -11,6 +11,8 @@ const REVEAL = "a script sets its opacity, so it may still be fading in";
 const RANGE =
   "its opacity is animated, and it passes at only some of the values";
 
+const SCROLL_QUIET_MS = 400;
+
 const reasons = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map((issue) => `${issue.el.id}:${issue.tier}:${issue.reason ?? ""}`)
@@ -348,6 +350,71 @@ describe("contrast while an entrance animation runs", () => {
       await engine.flushNow();
 
       expect(reasons(engine)).toStrictEqual(expected);
+    }
+  );
+
+  it.skipIf(!CSS.supports("animation-timeline: view()"))(
+    "keeps the verdict for text a scroll timeline tints after the scroll leaves its range",
+    async () => {
+      document.body.innerHTML = `
+        <style>
+          @keyframes ink { from { color: rgb(10, 10, 10); } to { color: rgb(200, 200, 200); } }
+          @keyframes paper { from { background-color: rgb(255, 255, 255); } to { background-color: rgb(150, 150, 150); } }
+          @keyframes haze { from { filter: none; } to { filter: brightness(3); } }
+          @keyframes dim { from { opacity: 0.3; } to { opacity: 1; } }
+          .ink { animation: ink linear; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+          .paper { animation: paper linear; animation-timeline: view(); animation-range: exit 0% exit 100%; }
+          .haze { animation: haze linear; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+          .dim { animation: dim linear; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+        </style>
+        <div id="track" style="height: 200px; overflow-y: auto; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+          <div style="height: 1400px">
+            <p id="ink" class="ink" style="margin: 0; color: rgb(10, 10, 10)">Ink</p>
+            <div class="paper"><p id="paper" style="margin: 0; color: rgb(110, 110, 110)">Paper</p></div>
+            <div class="haze"><p id="haze" style="margin: 0; color: rgb(60, 60, 60)">Haze</p></div>
+            <div style="height: 600px"></div>
+            <div class="dim"><p id="dim" style="margin: 0; color: rgb(10, 10, 10)">Dim</p></div>
+            <p id="steady" style="margin: 0; color: rgb(150, 150, 150)">Steady</p>
+          </div>
+        </div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      const track = document.querySelector<HTMLElement>("#track");
+      const expected = [
+        `dim:review:${RANGE}`,
+        `haze:review:${MOVING}`,
+        `ink:review:${MOVING}`,
+        `paper:review:${MOVING}`,
+        "steady:certain:",
+      ];
+      const seen = [reasons(engine)];
+
+      for (const top of [1200, 0]) {
+        const { passes } = engine.stats;
+
+        track?.scrollTo({ top });
+
+        await new Promise((resolve) => {
+          setTimeout(resolve, SCROLL_QUIET_MS);
+        });
+
+        engine.rescan();
+
+        await vi.waitFor(
+          async () => {
+            await engine.flushNow();
+            expect(engine.stats.passes).toBeGreaterThan(passes);
+          },
+          { interval: 100, timeout: 4000 }
+        );
+
+        seen.push(reasons(engine));
+      }
+
+      expect(seen).toStrictEqual([expected, expected, expected]);
     }
   );
 });
