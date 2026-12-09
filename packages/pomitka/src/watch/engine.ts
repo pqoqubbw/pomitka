@@ -17,6 +17,7 @@ import {
   nextSiblingOf,
   parentOf,
   previousSiblingOf,
+  isDocumentNode,
 } from "../core/el";
 import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
 import { FOREIGN } from "../core/foreign";
@@ -428,7 +429,7 @@ const memoIn =
 const byIdIn = (el: Node, id: string): Element | null => {
   const scope = el.getRootNode();
 
-  if (!(scope instanceof Document || scope instanceof ShadowRoot)) {
+  if (!(isDocumentNode(scope) || scope instanceof ShadowRoot)) {
     return null;
   }
 

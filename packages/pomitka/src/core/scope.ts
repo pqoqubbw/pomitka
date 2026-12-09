@@ -1,3 +1,4 @@
+import { isDocumentNode } from "./el";
 import { inEpoch } from "./epoch";
 import { ownersById } from "./ids";
 import type { IdRoot } from "./ids";
@@ -5,9 +6,7 @@ import type { IdRoot } from "./ids";
 const scopeOf = (el: Element): IdRoot => {
   const root = el.getRootNode();
 
-  return root instanceof ShadowRoot || root instanceof Document
-    ? root
-    : document;
+  return root instanceof ShadowRoot || isDocumentNode(root) ? root : document;
 };
 
 const isOwned = (el: Element): boolean =>

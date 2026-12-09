@@ -22,6 +22,11 @@ const getterOf = (proto: object, name: string): Getter | null => {
   return found;
 };
 
+const DOCUMENT_NODE = 9;
+
+const isDocumentNode = (node: Node): node is Document =>
+  getterOf(Node.prototype, "nodeType")?.call(node) === DOCUMENT_NODE;
+
 const readElement = (node: Node, name: string): Element | null => {
   if (!(node instanceof Element)) {
     const value: unknown = Reflect.get(node, name);
@@ -292,6 +297,7 @@ const hasClobberedForm = (doc: Document): boolean => {
 
 export {
   attrOf,
+  isDocumentNode,
   closestUp,
   hasClobberedForm,
   closestOf,

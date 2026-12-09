@@ -8,7 +8,7 @@ import {
 } from "./css-rules";
 import type { FlatSheet } from "./css-rules";
 import { DOC } from "./doc";
-import { attrOf, matchesOf } from "./el";
+import { attrOf, matchesOf, isDocumentNode } from "./el";
 
 type Condition = { kind: "media" | "supports" | "other"; text: string };
 
@@ -1006,9 +1006,6 @@ const shadowSheets = (root: ShadowRoot): StyleSheet[] => {
     return [];
   }
 };
-
-const isDocumentNode = (node: Node): node is Document =>
-  node.nodeType === Node.DOCUMENT_NODE;
 
 const sheetsOf = (root: StyleRoot): CSSStyleSheet[] => {
   const listed = isDocumentNode(root)
