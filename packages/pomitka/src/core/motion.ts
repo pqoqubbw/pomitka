@@ -137,11 +137,12 @@ const spread = (values: readonly number[]): number[] => {
 
 const seenOf = (animation: Animation): Seen | null => {
   const { effect, playState, timeline } = animation;
+  const scrolled = timeline !== null && timeline !== DOC.timeline(document);
 
   if (
     !(effect instanceof KeyframeEffect) ||
     effect.target === null ||
-    playState !== "running"
+    (playState !== "running" && !(scrolled && playState === "finished"))
   ) {
     return null;
   }
@@ -200,12 +201,7 @@ const motionsOf = (): Motions => {
     const name = nameOf(animation);
     const seen = seenOf(animation);
 
-    if (
-      seen !== null &&
-      target !== null &&
-      name !== null &&
-      effect instanceof KeyframeEffect
-    ) {
+    if (target !== null && name !== null && effect instanceof KeyframeEffect) {
       const names = live.get(target) ?? new Set<string>();
 
       names.add(keyOf(effect.pseudoElement, name));
