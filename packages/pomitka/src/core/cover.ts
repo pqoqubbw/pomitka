@@ -2974,6 +2974,37 @@ type Resting = {
   seen: Map<Element, boolean>;
 };
 
+const overPinned = (
+  node: Element,
+  root: Element,
+  el: Element,
+  ctx: RuleContext
+): boolean => {
+  if (root.contains(node)) {
+    return paintsOver(node, el);
+  }
+
+  const known = ctx.pass(
+    "cover:over-pinned",
+    () => new Map<Element, Map<Element, boolean>>()
+  );
+  let over = known.get(root);
+
+  if (over === undefined) {
+    over = new Map();
+    known.set(root, over);
+  }
+
+  let result = over.get(node);
+
+  if (result === undefined) {
+    result = paintsOver(node, root);
+    over.set(node, result);
+  }
+
+  return result;
+};
+
 const restingHit = (
   index: Index,
   { el, root }: { el: Element; root: Element },
@@ -3025,7 +3056,7 @@ const restingHit = (
       glyphs,
       harmless: (node, style, shadow, away, spill) =>
         inner(node) ||
-        !paintsOver(node, el) ||
+        !overPinned(node, root, el, ctx) ||
         harmless?.(node, style, shadow, away, spill) === true,
       kin,
       near: place,
@@ -3187,7 +3218,8 @@ const overlapped = (
         }) ||
         swept(
           (node, style, shadow, away, spill) =>
-            !paintsOver(node, el) || held(node, style, shadow, away, spill),
+            !overPinned(node, scroller, el, ctx) ||
+            held(node, style, shadow, away, spill),
           false
         )
       );

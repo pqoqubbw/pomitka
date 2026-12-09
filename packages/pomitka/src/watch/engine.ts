@@ -394,7 +394,12 @@ const COVER_MIN_HEIGHT = 16;
 const nearText = (animation: Animation): boolean => {
   const el = targetOf(animation);
 
-  if (el === null || !el.isConnected) {
+  if (
+    el === null ||
+    !el.isConnected ||
+    (el.getClientRects().length === 0 &&
+      getComputedStyle(el).display !== "contents")
+  ) {
     return false;
   }
 
