@@ -70,7 +70,10 @@ const resultOf = async (testcase: Case): Promise<Result> => {
       })
     );
   } catch (error) {
-    return { ...base, skipped: String(error) };
+    return {
+      ...base,
+      skipped: error instanceof Error ? error.message : String(error),
+    };
   }
 };
 

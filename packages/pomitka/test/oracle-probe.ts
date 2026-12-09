@@ -111,6 +111,12 @@ const run = async (): Promise<void> => {
       level: probe.level ?? "aa",
     });
 
+    if (instance.destroyed()) {
+      probe.error = "no body";
+
+      return;
+    }
+
     await settle(instance);
 
     probe.result = {

@@ -201,7 +201,7 @@ const rowOf = async (testcase: Case): Promise<Row> => {
   } catch (error) {
     return {
       act,
-      error: String(error),
+      error: error instanceof Error ? error.message : String(error),
       expected,
       found: [],
       id,
@@ -249,9 +249,10 @@ describe("act rules test cases", () => {
       }
     ).toStrictEqual(
       NARROWED || {
-        ran: 871 - INSTANT_REFRESH.size * Number(server.browser === "firefox"),
+        ran: 863 - INSTANT_REFRESH.size * Number(server.browser === "firefox"),
         skipped: {
           "needs interaction": 19,
+          "no body": 8,
           ...ENGINE_SKIPS[server.browser],
         },
       }

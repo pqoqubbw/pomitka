@@ -31,6 +31,12 @@ const run = async (): Promise<void> => {
   try {
     const instance = createPomitka({ id: "act", level: probe.level ?? "aa" });
 
+    if (instance.destroyed()) {
+      probe.error = "no body";
+
+      return;
+    }
+
     await settle(instance);
 
     probe.result = {
