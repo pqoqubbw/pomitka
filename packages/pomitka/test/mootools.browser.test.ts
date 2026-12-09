@@ -29,15 +29,14 @@ const withDocument = async (run: () => Promise<void>): Promise<void> => {
 const restyled = async (instance: Instance): Promise<void> => {
   const style = document.createElement("style");
 
+  const { passes } = instance.stats();
+
   style.textContent = ".unused { color: red; }";
   document.head.append(style);
 
   try {
-    await new Promise((resolve) => {
-      setTimeout(resolve, 300);
-    });
-
-    await instance.settled();
+    await expect(instance.settled()).resolves.toBe(true);
+    expect(instance.stats().passes).toBe(passes + 1);
   } finally {
     style.remove();
   }

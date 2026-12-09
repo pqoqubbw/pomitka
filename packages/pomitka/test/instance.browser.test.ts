@@ -134,31 +134,41 @@ describe("instances", () => {
 
     const one = make({ id: "one" });
     const two = make({ id: "two" });
-    let toggles = 0;
+    const dialog = document.createElement("div");
+    const raised: string[] = [];
+    let shown = false;
 
-    const count = (): void => {
-      toggles += 1;
+    const count = (event: Event): void => {
+      if (shown) {
+        raised.push(
+          event.target instanceof Element ? event.target.localName : ""
+        );
+      }
+
+      shown ||= event.target === dialog;
     };
 
     document.addEventListener("toggle", count, true);
 
     const detachOne = attachOverlay(one);
     const detachTwo = attachOverlay(two);
-    const dialog = document.createElement("div");
 
     dialog.setAttribute("popover", "manual");
     document.body.append(dialog);
-    dialog.showPopover();
 
     await new Promise((resolve) => {
-      setTimeout(resolve, 300);
+      dialog.addEventListener("toggle", resolve, { once: true });
+      dialog.showPopover();
     });
+
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
 
     document.removeEventListener("toggle", count, true);
     detachOne();
     detachTwo();
 
-    expect(toggles).toBeLessThan(50);
+    expect(raised).toStrictEqual(["pomitka-root", "pomitka-root"]);
     expect(document.querySelectorAll("pomitka-root")).toHaveLength(0);
   });
 

@@ -169,9 +169,7 @@ describe(liveRegionFilled.meta.id, () => {
     empty.setAttribute("role", "status");
     document.querySelector("#empty-host")?.append(empty);
 
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 100);
-    });
+    await engine.flushNow();
 
     empty.textContent = "Saved";
 

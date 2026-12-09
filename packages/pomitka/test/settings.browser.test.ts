@@ -33,12 +33,6 @@ const selfFindings = async (host: HTMLElement): Promise<string[]> => {
 
   await audit.settled();
 
-  await new Promise((resolve) => {
-    setTimeout(resolve, 300);
-  });
-
-  await audit.settled();
-
   const found = audit
     .issues()
     .filter((issue) => issue.tier !== "improve")
