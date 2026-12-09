@@ -6181,11 +6181,15 @@ const rangeOutcome = (
     : (found.find((item) => item?.tier === "review") ?? null);
 };
 
-type Faded = { at: number; value: string };
+type Faded = { at: number; since: number | null; value: string };
+
+type ScriptFade = "quiet" | "fading" | "restless";
 
 const FADING = new WeakMap<RuleContext, WeakMap<Element, Faded>>();
 
 const SCRIPT_QUIET_MS = 1000;
+
+const SCRIPT_BUDGET_MS = 5000;
 
 const fadedOf = (ctx: RuleContext): WeakMap<Element, Faded> => {
   let faded = FADING.get(ctx);
@@ -6198,36 +6202,51 @@ const fadedOf = (ctx: RuleContext): WeakMap<Element, Faded> => {
   return faded;
 };
 
-const fading = (chain: readonly Element[], ctx: RuleContext): boolean => {
+const fading = (chain: readonly Element[], ctx: RuleContext): ScriptFade => {
+  const faded = fadedOf(ctx);
   const node = chain.find(
-    (at) => scripted(at) && Number(getComputedStyle(at).opacity) < 1
+    (at) =>
+      scripted(at) &&
+      (faded.has(at) || Number(getComputedStyle(at).opacity) < 1)
   );
 
   if (node === undefined) {
-    return false;
+    return "quiet";
   }
 
-  const faded = fadedOf(ctx);
   const value = getComputedStyle(node).opacity;
   const now = performance.now();
   const last = faded.get(node);
 
   if (last === undefined || last.value !== value) {
-    faded.set(node, { at: now, value });
+    const since = last?.since ?? now;
+
+    faded.set(node, { at: now, since, value });
+
+    if (now - since >= SCRIPT_BUDGET_MS) {
+      return "restless";
+    }
+
     recheckLater(ctx, SCRIPT_QUIET_MS);
 
-    return true;
+    return "fading";
   }
 
   const quiet = now - last.at;
 
   if (quiet < SCRIPT_QUIET_MS) {
+    if (last.since !== null && now - last.since >= SCRIPT_BUDGET_MS) {
+      return "restless";
+    }
+
     recheckLater(ctx, SCRIPT_QUIET_MS - quiet);
 
-    return true;
+    return "fading";
   }
 
-  return false;
+  last.since = null;
+
+  return "quiet";
 };
 
 const motionOutcome = (
@@ -6242,7 +6261,13 @@ const motionOutcome = (
     return unknownReview(MOVING_REASON, judged.need, judged.sample);
   }
 
-  if (motion === "settling" || (motion === null && fading(chain, ctx))) {
+  const fade = motion === null ? fading(chain, ctx) : "quiet";
+
+  if (fade === "restless") {
+    return unknownReview(REVEAL_REASON, judged.need, judged.sample);
+  }
+
+  if (motion === "settling" || fade === "fading") {
     LAST.held = true;
 
     const kept = keptOf(ctx).get(el);

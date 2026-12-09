@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createPomitka } from "../src";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit } from "./helpers";
@@ -285,6 +286,37 @@ describe("contrast while an entrance animation runs", () => {
       [...seen].filter((reason) => reason.includes("review"))
     ).toStrictEqual([]);
   });
+
+  it.each(["1", "0.8"])(
+    "settles with a review when a script keeps flipping the opacity between 0.6 and %s",
+    async (other) => {
+      document.body.innerHTML = `<p id="blink" style="color:#777">Blinking</p>`;
+
+      const blink = document.querySelector<HTMLElement>("#blink");
+      const timer = window.setInterval(() => {
+        if (blink) {
+          blink.style.opacity = blink.style.opacity === "0.6" ? other : "0.6";
+        }
+      }, 100);
+      const instance = createPomitka();
+
+      try {
+        const quiet = await instance.settled(15_000);
+
+        expect([
+          quiet,
+          instance
+            .issues()
+            .filter((issue) => issue.rule === "contrast")
+            .map((issue) => `${issue.tier}:${issue.reason ?? ""}`),
+        ]).toStrictEqual([true, [`review:${REVEAL}`]]);
+      } finally {
+        window.clearInterval(timer);
+        instance.destroy();
+      }
+    },
+    20_000
+  );
 
   it("reviews text a script leaves half faded once the style goes quiet", async () => {
     document.body.innerHTML = `
