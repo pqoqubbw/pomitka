@@ -295,6 +295,7 @@ describe("structure rules, batch 2", () => {
   it("flags aria-hidden on body as certain", async () => {
     document.body.innerHTML = "<section><p>page</p></section>";
     document.body.setAttribute("aria-hidden", "TRUE");
+    document.body.dataset.expect = "body-hidden:certain";
     engine = await audit("aa", [bodyHidden]);
 
     expect(keysOf(engine, document.body)).toStrictEqual([
@@ -303,6 +304,7 @@ describe("structure rules, batch 2", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
     engine.stop();
+    delete document.body.dataset.expect;
     document.body.setAttribute("aria-hidden", "false");
     engine = await audit("aa", [bodyHidden]);
     expect(keysOf(engine, document.body)).toStrictEqual([]);
