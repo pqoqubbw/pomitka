@@ -22,7 +22,21 @@ const dark = (layer: string, text: string, want = ""): string => `
     <p ${want} style="margin: 0; color: rgb(255, 255, 255)">${text}</p>
   </div>`;
 
+const veiledRow = (layer: string, want: string): string => `
+  <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif; padding: 8px 0">
+    <div style="position: relative"><p ${want} style="margin: 0; color: rgb(0, 0, 0)">Text under a later sibling</p></div>
+    <div style="${layer}; height: 24px; margin-top: -24px; background: rgba(255, 255, 255, 0.7)"></div>
+  </div>`;
+
 const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `
+      ${veiledRow("opacity: 0.999", 'data-expect="contrast:review"')}
+      ${veiledRow("perspective: 100px", 'data-expect="contrast:review"')}
+      ${veiledRow("view-transition-name: veil", 'data-expect="contrast:review"')}
+      ${veiledRow("color: rgb(0, 0, 0)", "")}`,
+    name: "a later sibling that stacks through perspective or a view transition name",
+  },
   {
     html: `
       <div style="background: rgb(252, 252, 253); font: 14px sans-serif">

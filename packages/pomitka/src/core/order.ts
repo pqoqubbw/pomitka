@@ -22,7 +22,8 @@ const RAISED = 5;
 
 const ITEM = /^(?:inline-)?(?:flex|grid)$/u;
 
-const WILL = /transform|opacity|filter|mask|clip-path|isolation|z-index/u;
+const WILL =
+  /transform|perspective|opacity|filter|mask|clip-path|isolation|z-index|view-transition-name/u;
 
 const MEDIA: ReadonlySet<string> = new Set([
   "canvas",
@@ -34,6 +35,10 @@ const MEDIA: ReadonlySet<string> = new Set([
   "svg",
   "video",
 ]);
+
+const namedForTransition = (s: CSSStyleDeclaration): boolean =>
+  ((s as { viewTransitionName?: string }).viewTransitionName ?? "none") !==
+  "none";
 
 const stacks = (s: CSSStyleDeclaration, item: boolean): boolean =>
   s.position === "fixed" ||
@@ -50,6 +55,8 @@ const stacks = (s: CSSStyleDeclaration, item: boolean): boolean =>
   s.mixBlendMode !== "normal" ||
   (s.maskImage !== "" && s.maskImage !== "none") ||
   s.clipPath !== "none" ||
+  s.perspective !== "none" ||
+  namedForTransition(s) ||
   HOLDS.test(s.contain) ||
   WILL.test(s.willChange);
 
@@ -227,6 +234,7 @@ const raisedIn = (painter: Element, owner: Element): boolean =>
   rankOf(painter, owner, false).layer >= PLACED;
 
 export {
+  namedForTransition,
   CLEAR,
   MEDIA,
   isolates,

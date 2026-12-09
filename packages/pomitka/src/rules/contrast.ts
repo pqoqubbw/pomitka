@@ -1600,10 +1600,34 @@ const travelIn = (
   const first = Math.max(from, start + now - low - room);
   const last = Math.min(to, start + now - low + size);
 
-  return {
-    rest: start + now,
-    span: last > first ? [first, last] : [start, start + size],
-  };
+  return last > first
+    ? {
+        rest: Math.min(
+          Math.max(start + now, first),
+          Math.max(first, last - size)
+        ),
+        span: [first, last],
+      }
+    : { rest: start + now, span: [start, start + size] };
+};
+
+const sweptRect = (
+  seen: DOMRect,
+  box: DOMRect,
+  { x, y }: { x: Travel | null; y: Travel | null }
+): DOMRect => {
+  const [left, right] = x?.span ?? [
+    seen.left - box.left,
+    seen.right - box.left,
+  ];
+  const [top, bottom] = y?.span ?? [seen.top - box.top, seen.bottom - box.top];
+
+  return new DOMRect(
+    box.left + left,
+    box.top + top,
+    right - left,
+    bottom - top
+  );
 };
 
 const restRect = (
@@ -1672,7 +1696,12 @@ const maskReasons = (
       ? null
       : maskRange(layer.style, box, restRect(seen, box, { x, y }));
 
-  if (range === null) {
+  if (
+    range === null ||
+    (range.hi <= 0 &&
+      (maskRange(layer.style, box, sweptRect(seen, box, { x, y }))?.hi ?? 1) >
+        0)
+  ) {
     return withReason(reasons, MASK_REASON);
   }
 

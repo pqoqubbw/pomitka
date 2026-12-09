@@ -25,7 +25,14 @@ import { argsOfList } from "./layers";
 import { maskIsInert } from "./mask";
 import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
-import { CLEAR, MEDIA, paintsAbove, paintsOver, raisedIn } from "./order";
+import {
+  CLEAR,
+  MEDIA,
+  namedForTransition,
+  paintsAbove,
+  paintsOver,
+  raisedIn,
+} from "./order";
 import { noteImages } from "./pixels";
 import { mayHavePseudos, mayPlacePseudos } from "./pseudo";
 
@@ -1982,6 +1989,8 @@ const contextual = (s: CSSStyleDeclaration): boolean =>
   s.transform !== "none" ||
   s.filter !== "none" ||
   s.isolation === "isolate" ||
+  s.perspective !== "none" ||
+  namedForTransition(s) ||
   s.mixBlendMode !== "normal" ||
   (s.maskImage !== "" && s.maskImage !== "none") ||
   s.clipPath !== "none" ||
@@ -2179,18 +2188,32 @@ const portOf = (
   s: CSSStyleDeclaration,
   pinned: Element,
   outer: Element | null
-): { scroll: number; top: number } | null =>
-  node === outer &&
-  scrolls(s) &&
-  !getComputedStyle(pinned).top.endsWith("%") &&
-  (node.scrollWidth <= node.clientWidth || unstuckAcross(pinned))
-    ? {
-        scroll: node.scrollHeight - node.clientHeight - node.scrollTop,
-        top: node.getBoundingClientRect().top + node.clientTop,
-      }
-    : null;
+): Port | null => {
+  if (
+    node !== outer ||
+    !scrolls(s) ||
+    getComputedStyle(pinned).top.endsWith("%") ||
+    (node.scrollWidth > node.clientWidth && !unstuckAcross(pinned))
+  ) {
+    return null;
+  }
 
-const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
+  const top = node.getBoundingClientRect().top + node.clientTop;
+
+  return {
+    bottom: top + node.clientHeight,
+    moved: node.scrollTop,
+    scroll: node.scrollHeight - node.clientHeight - node.scrollTop,
+    top,
+  };
+};
+
+type Port = { bottom: number; moved: number; scroll: number; top: number };
+
+const portAround = (
+  pin: Pinned,
+  outer: Element | null
+): { block: Element; port: Port } | "still" | null => {
   let block = flatParentOf(pin.el);
 
   while (block && getComputedStyle(block).display === "contents") {
@@ -2202,7 +2225,12 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   }
 
   const root = DOC.documentElement(document);
-  let port = { scroll: root.scrollHeight - innerHeight - scrollY, top: 0 };
+  let port: Port = {
+    bottom: root.clientHeight,
+    moved: scrollY,
+    scroll: root.scrollHeight - innerHeight - scrollY,
+    top: 0,
+  };
 
   for (let node: Element | null = block; node; node = flatParentOf(node)) {
     const s = getComputedStyle(node);
@@ -2215,7 +2243,7 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
         !FREE_FLOW.has(s.overflowY))
     ) {
       if (stillBox(node, s, pin.el)) {
-        return { down: 0, up: 0 };
+        return "still";
       }
 
       const inner = portOf(node, s, pin.el, outer);
@@ -2230,6 +2258,17 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
     }
   }
 
+  return { block, port };
+};
+
+const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
+  const around = portAround(pin, outer);
+
+  if (around === null || around === "still") {
+    return around === null ? null : { down: 0, up: 0 };
+  }
+
+  const { block, port } = around;
   const range = block.getBoundingClientRect();
   const own = pin.el.getBoundingClientRect();
   const style = getComputedStyle(pin.el);
@@ -2804,11 +2843,48 @@ const restRect = (
     );
   }
 
-  const range = travelOf(pin, outer);
+  const up = stickyRest(pin, outer);
 
-  return range === null
+  return up === null
     ? null
-    : new DOMRect(rect.left, rect.top + range.up, rect.width, rect.height);
+    : new DOMRect(rect.left, rect.top + up, rect.width, rect.height);
+};
+
+const stickyRest = (pin: Pinned, outer: Element | null): number | null => {
+  const style = getComputedStyle(pin.el);
+
+  if (
+    !unstuckAcross(pin.el) &&
+    (scrollX !== 0 || (outer !== null && outer.scrollLeft !== 0))
+  ) {
+    return null;
+  }
+
+  if (style.bottom === "auto") {
+    return travelOf(pin, outer)?.up ?? null;
+  }
+
+  if (style.top !== "auto" || !style.bottom.endsWith("px")) {
+    return null;
+  }
+
+  const around = portAround(pin, outer);
+
+  if (around === null || around === "still") {
+    return around === null ? null : 0;
+  }
+
+  const { block, port } = around;
+  const own = pin.el.getBoundingClientRect();
+  const lowest = port.bottom - leadingNumber(style.bottom) - own.height;
+
+  return Math.min(
+    0,
+    Math.max(
+      lowest - own.top - port.moved,
+      block.getBoundingClientRect().top - own.top
+    )
+  );
 };
 
 const hairline = (el: Element): boolean => {

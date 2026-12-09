@@ -1401,6 +1401,9 @@ const formsContext = (style: CSSStyleDeclaration): boolean =>
   style.transform !== "none" ||
   style.filter !== "none" ||
   style.isolation === "isolate" ||
+  style.perspective !== "none" ||
+  ((style as { viewTransitionName?: string }).viewTransitionName ?? "none") !==
+    "none" ||
   style.mixBlendMode !== "normal" ||
   style.willChange !== "auto" ||
   (style.maskImage !== "" && style.maskImage !== "none") ||

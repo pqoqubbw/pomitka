@@ -1,6 +1,7 @@
 import { parseColor } from "./color";
 import {
   argsOfList,
+  boxIn,
   cycled,
   linearLayers,
   listOf,
@@ -278,6 +279,35 @@ const intersectAll = (
     })
   );
 
+const BOXES: ReadonlySet<string> = new Set([
+  "border-box",
+  "padding-box",
+  "content-box",
+]);
+
+const areaOf = (
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  name: string
+): (Region & { height: number; width: number }) | null => {
+  const word = name.trim();
+
+  if (!BOXES.has(word)) {
+    return null;
+  }
+
+  const area = boxIn(box, style, word);
+
+  return {
+    h: area.height,
+    height: area.height,
+    w: area.width,
+    width: area.width,
+    x: area.left - box.left,
+    y: area.top - box.top,
+  };
+};
+
 const maskIsInert = (
   style: CSSStyleDeclaration,
   box: DOMRect,
@@ -297,22 +327,33 @@ const maskIsInert = (
   const sizes = listOf(style.maskSize);
   const positions = listOf(style.maskPosition);
   const repeats = listOf(style.maskRepeat);
+  const origins = listOf(style.maskOrigin || "border-box");
+  const clips = listOf(style.maskClip || "border-box");
   const perLayer: Region[][] = [];
 
   for (const [index, inner] of indexed(layers)) {
-    const region = regionOf(
-      cycled(sizes, index, "auto"),
-      cycled(positions, index, "0px 0px"),
-      cycled(repeats, index, "repeat"),
-      box
-    );
+    const origin = areaOf(style, box, cycled(origins, index, "border-box"));
+    const clip = areaOf(style, box, cycled(clips, index, "border-box"));
+    const placed =
+      origin === null
+        ? null
+        : regionOf(
+            cycled(sizes, index, "auto"),
+            cycled(positions, index, "0px 0px"),
+            cycled(repeats, index, "repeat"),
+            origin
+          );
+    const region =
+      placed === null || origin === null
+        ? null
+        : { ...placed, x: placed.x + origin.x, y: placed.y + origin.y };
     const layer = region === null ? null : layerOf(inner, region.w, region.h);
 
-    if (region === null || layer === null) {
+    if (region === null || layer === null || clip === null) {
       return false;
     }
 
-    perLayer.push(opaqueRects(layer, region));
+    perLayer.push(intersectAll(opaqueRects(layer, region), [clip]));
   }
 
   let rects = composite === "add" ? perLayer.flat() : (perLayer[0] ?? []);

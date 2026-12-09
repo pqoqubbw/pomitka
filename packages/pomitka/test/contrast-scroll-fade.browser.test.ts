@@ -88,6 +88,20 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="${BOX}; overflow-y: auto; ${masked(BOTTOM)}">
+        <div style="height: 400px"></div>
+        <p data-expect="contrast:certain" style="${TEXT}; color: rgb(170, 170, 170)">Starts below the port</p>
+        <div style="height: 4px"></div>
+      </div>
+      <div style="${BOX}; overflow-y: auto; ${masked(BOTTOM)}">
+        <div style="height: 400px"></div>
+        <p style="${TEXT}; color: rgb(51, 51, 51)">Scrolls up past the fade</p>
+        <div style="height: 200px"></div>
+      </div>`,
+    name: "a faded self scroller whose text starts below its port",
+  },
+  {
+    html: `
       <div style="${BOX}; height: 24px; overflow-x: auto; ${masked(RIGHT)}">
         <span style="display: inline-block; width: 204px"></span><span data-expect="contrast:review" style="color: rgb(100, 100, 100)">Tag</span><span style="display: inline-block; width: 4px"></span>
       </div>

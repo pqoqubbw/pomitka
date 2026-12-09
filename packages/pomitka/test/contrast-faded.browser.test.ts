@@ -252,6 +252,12 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "docs.mantle.xyz sidebar title under the shadow of a button scaled to nothing",
   },
+  {
+    html: `
+      <div style="width: 400px; padding-left: 200px; background: rgb(0, 0, 0); color: rgb(255, 255, 255); font: 16px/24px sans-serif; mask-image: linear-gradient(to right, transparent 0, black 300px); -webkit-mask-image: linear-gradient(to right, transparent 0, black 300px); mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat; mask-size: 100% 100%; -webkit-mask-size: 100% 100%; mask-origin: content-box; -webkit-mask-origin: content-box"><span data-expect="contrast:review" style="margin-left: 110px">Fades from the content box</span></div>
+      <div style="width: 400px; padding-left: 200px; background: rgb(0, 0, 0); color: rgb(255, 255, 255); font: 16px/24px sans-serif; mask-image: linear-gradient(to right, transparent 0, black 300px); -webkit-mask-image: linear-gradient(to right, transparent 0, black 300px); mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat; mask-size: 100% 100%; -webkit-mask-size: 100% 100%"><span style="margin-left: 110px">Past the border box fade</span></div>`,
+    name: "a mask laid out from the content box",
+  },
 ];
 
 describe("contrast on faded, masked and pinned layers", () => {
@@ -297,6 +303,40 @@ describe("contrast on faded, masked and pinned layers", () => {
       },
       { interval: 100, timeout: 4000 }
     );
+  });
+
+  it("judges text stuck to the bottom of the viewport where it rests", async () => {
+    const band = (top: number): string =>
+      `<div style="position: absolute; left: 0; right: 0; top: ${top}px; height: 240px; background: rgb(20, 20, 20)"></div>`;
+
+    document.body.innerHTML = `<section>
+      <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        ${band(innerHeight - 120)}
+        <div style="height: 2000px"></div>
+        <p data-expect="contrast:review" style="position: sticky; bottom: 0; margin: 0; color: rgb(255, 255, 255)">Resting on the dark band</p>
+        <div style="height: 400px"></div>
+      </div>
+      <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        ${band(innerHeight - 400)}
+        <div style="height: 2000px"></div>
+        <p data-expect="contrast:certain" style="position: sticky; bottom: 0; margin: 0; color: rgb(255, 255, 255)">Resting on white below the band</p>
+        <div style="height: 400px"></div>
+      </div></section>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    for (const y of [0, 900, 0]) {
+      scrollTo(0, y);
+      await vi.waitFor(
+        async () => {
+          await engine.flushNow();
+          expect(mismatches(engine, "aa")).toStrictEqual([]);
+        },
+        { interval: 100, timeout: 4000 }
+      );
+    }
   });
 
   it.each(CASES)("$name", async ({ html }) => {
