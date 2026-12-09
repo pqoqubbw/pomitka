@@ -179,6 +179,34 @@ describe("contrast reflects the resting state", () => {
     expect([hovered, snapshot(engine)]).toStrictEqual([[], ["note:certain"]]);
   });
 
+  it("keeps checking an option highlighted by a class that shares a rule with :hover", async () => {
+    await parkPointer();
+
+    document.body.innerHTML = `
+      <style>
+        .option:is(.highlighted, :hover) { background: #fff; }
+        .option.highlighted, .option:hover { text-decoration: none; }
+      </style>
+      <div role="listbox" style="${TEXT}">
+        <a id="highlighted" class="option highlighted" role="option" href="#a" style="display: block; color: #bbb">Highlighted option</a>
+        <a id="resting" class="option" role="option" href="#b" style="display: block; color: #bbb">Resting option</a>
+      </div>
+      <div id="elsewhere" style="${TEXT}">Somewhere else</div>
+    `;
+
+    await userEvent.hover(byId("elsewhere"));
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    expect(snapshot(engine)).toStrictEqual([
+      "highlighted:certain",
+      "resting:certain",
+    ]);
+  });
+
   it("keeps checking under a hovered wrapper that has no hover styles", async () => {
     await parkPointer();
     document.body.innerHTML = STATES;

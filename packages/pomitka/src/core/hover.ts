@@ -8,6 +8,10 @@ const HOVER = /:hover\b/iu;
 
 const NEGATED = /:not\((?:[^()]|\([^()]*\))*\)/giu;
 
+const EVERY_HOVER = /:hover\b/giu;
+
+const NEVER = ":not(*)";
+
 const PSEUDO_ELEMENT = /::?(?:before|after)\s*$/iu;
 
 const HOVERABLE =
@@ -20,6 +24,22 @@ const hoverEntry = (entry: CssEntry): boolean =>
 
 const liveSelector = (entry: CssEntry): string =>
   entry.selector.replace(PSEUDO_ELEMENT, "");
+
+const negatesHover = (entry: CssEntry): boolean =>
+  (entry.selector.match(NEGATED) ?? []).some((part) => HOVER.test(part));
+
+const hoverDriven = (el: Element, entry: CssEntry): boolean => {
+  const live = liveSelector(entry);
+
+  if (safeMatches(el, live) !== true) {
+    return false;
+  }
+
+  return (
+    negatesHover(entry) ||
+    safeMatches(el, live.replaceAll(EVERY_HOVER, NEVER)) !== true
+  );
+};
 
 const scripted = (el: Element): boolean =>
   SCRIPTED.some((name) => hasAttrOf(el, name));
@@ -36,9 +56,7 @@ const styledNow = (el: Element, ctx: RuleContext): boolean => {
 
   const { hits, unsure } = matchingIn(el, view);
 
-  return [...hits, ...unsure].some(
-    (entry) => safeMatches(el, liveSelector(entry)) === true
-  );
+  return [...hits, ...unsure].some((entry) => hoverDriven(el, entry));
 };
 
 const fallback = (el: Element): boolean => {

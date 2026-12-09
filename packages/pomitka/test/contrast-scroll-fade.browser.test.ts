@@ -115,6 +115,8 @@ const CASES: readonly { name: string; html: string }[] = [
 const EDGE =
   "linear-gradient(rgb(0, 0, 0) calc(100% - 32px), rgba(0, 0, 0, 0) 100%)";
 
+const RISE = "linear-gradient(rgba(0, 0, 0, 0), rgb(0, 0, 0) 32px)";
+
 const CLEAR = "linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0))";
 
 const ITEM = "margin: 0; height: 24px; color: rgb(0, 0, 0)";
@@ -200,7 +202,7 @@ describe("contrast under scroll fades", () => {
     await expect(settled(engine)).resolves.toStrictEqual(rest);
   });
 
-  it("is never certain about a fade the page clears where the list stops", async () => {
+  it("follows a fade the page moves between the ends of the list", async () => {
     const { last, scroller } = openPicker();
 
     last.dataset.expect = "contrast:review";
@@ -221,6 +223,21 @@ describe("contrast under scroll fades", () => {
     delete last.dataset.expect;
 
     await expect(settled(engine)).resolves.toStrictEqual([]);
+
+    const first = scroller.querySelector<HTMLElement>("p");
+
+    if (first === null) {
+      throw new Error("the picker has no items");
+    }
+
+    first.dataset.expect = "contrast:review";
+
+    scroller.setAttribute(
+      "style",
+      `height: 200px; overflow-y: auto; ${masked(RISE)}`
+    );
+
+    await expect(settled(engine)).resolves.toHaveLength(1);
   });
 
   it.each(CASES)("$name", async ({ html }) => {
