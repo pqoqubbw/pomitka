@@ -75,6 +75,8 @@ jobs:
       - if: steps.browsers.outputs.cache-hit != 'true'
         run: pnpm exec playwright install chromium
       - run: xvfb-run -a pnpm exec vitest run --project unit --retry 2
+        env:
+          TESTS_STRICT: 1
 
   browser:
     name: browser (${{ matrix.engine }}, ${{ matrix.project }}, ${{ matrix.shard }})
@@ -105,7 +107,11 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec vitest run --project "${{ matrix.project }}" --shard "${{ matrix.shard }}" --retry 2
+      - run: pnpm exec vitest run --project "$PROJECT" --shard "$SHARD" --retry 2
+        env:
+          PROJECT: ${{ matrix.project }}
+          SHARD: ${{ matrix.shard }}
+          TESTS_STRICT: 1
 
   oracle:
     name: oracle (chromium)
@@ -131,20 +137,67 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: strict oracles
+        env:
+          TESTS_STRICT: 1
         run: >-
           pnpm exec vitest run --project oracle packages/pomitka/test/act.browser.test.ts packages/pomitka/test/axe.browser.test.ts packages/pomitka/test/non-text-contrast-oracle.browser.test.ts packages/pomitka/test/contrast-oracle.browser.test.ts packages/pomitka/test/colour-oracle.browser.test.ts
+
+  flake:
+    name: flake (new and changed tests)
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --ipc=host
+    permissions:
+      contents: read
+    timeout-minutes: 20
+    env:
+      HOME: /root
+      POMITKA_BROWSERS: chromium
+      POMITKA_WORKERS: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: list new and changed test files
+        id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE=$(git rev-parse HEAD^)
+          fi
+          git diff --name-only --diff-filter=AMR "$(git merge-base "$BASE" HEAD)" HEAD -- 'packages/*/test/*.test.ts' 'apps/*/test/*.test.ts' > changed.txt
+          cat changed.txt
+          echo "count=$(wc -l < changed.txt | tr -d ' ')" >> "$GITHUB_OUTPUT"
+      - if: steps.changed.outputs.count != '0'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - if: steps.changed.outputs.count != '0'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: steps.changed.outputs.count != '0'
+        run: pnpm install --frozen-lockfile
+      - if: steps.changed.outputs.count != '0'
+        run: pnpm build
+      - name: run each new or changed test file 5 times without retries
+        if: steps.changed.outputs.count != '0'
+        run: xargs xvfb-run -a pnpm exec vitest run --repeats 4 --retry 0 < changed.txt
 
   ci:
     name: ci
     if: ${{ always() }}
-    needs: [static, unit, browser, oracle]
+    needs: [static, unit, browser, oracle, flake]
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 5
     steps:
       - name: every job passed
         env:
-          RESULTS: ${{ needs.static.result }} ${{ needs.unit.result }} ${{ needs.browser.result }} ${{ needs.oracle.result }}
+          RESULTS: ${{ needs.static.result }} ${{ needs.unit.result }} ${{ needs.browser.result }} ${{ needs.oracle.result }} ${{ needs.flake.result }}
         run: |
           for result in $RESULTS; do
             [ "$result" = "success" ] || { echo "::error::a job ended with $result"; exit 1; }
