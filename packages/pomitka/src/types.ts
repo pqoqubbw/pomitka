@@ -85,6 +85,7 @@ type World = {
 
 type RuleContext = {
   target: Target;
+  audits?: (el: Element) => boolean;
   targetSize?: TargetSize;
   doc: Document;
   win: Window;

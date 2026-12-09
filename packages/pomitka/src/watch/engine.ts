@@ -810,6 +810,8 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const ctx: RuleContext = {
+    audits: (el) =>
+      el !== DOC.documentElement(doc) && composedContains(root, el),
     byId: (el, id) => byIdIn(el, id),
     doc,
     get hosts() {

@@ -1047,7 +1047,10 @@ const CASES: readonly Case[] = [
     html: '<div style="transition: all 0.2s ease-in-out">iOS</div>',
     line: "Named only what should animate",
     rule: transitionAll,
-    sheet: ["− all 0.2s ease-in-out", "+ opacity 150ms, transform 150ms"],
+    sheet: [
+      "− transition: all 0.2s ease-in-out;",
+      "// list only the properties that change",
+    ],
     title: "Transition: all animates every property",
   },
   {
