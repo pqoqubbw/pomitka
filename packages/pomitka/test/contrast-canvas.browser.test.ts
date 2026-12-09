@@ -161,17 +161,17 @@ const CASES: readonly {
   },
 ];
 
-const confirmed = async (): Promise<Engine> => {
-  const engine = await audit("aa", [contrast]);
+const confirmed = async (running: Engine | null = null): Promise<Engine> => {
+  const engine = running ?? (await audit("aa", [contrast]));
 
   await vi.waitFor(
-    () => {
+    async () => {
+      expect(engine.loading()).toBeFalsy();
+      await engine.flushNow();
       expect(engine.loading()).toBeFalsy();
     },
-    { interval: 50, timeout: 4000 }
+    { interval: 50, timeout: 6000 }
   );
-
-  await engine.flushNow();
 
   return engine;
 };
@@ -223,27 +223,44 @@ describe("contrast over a canvas", () => {
     expect(reviews(engine)).toStrictEqual([MEDIA_REASON]);
   });
 
-  it("keeps text in review over a canvas that keeps animating away from it", async () => {
-    document.body.innerHTML = `<section>${FOOTER(
-      SUNK_CANVAS,
-      `<h3 style="margin: 0; font: 14px sans-serif; color: rgb(10, 10, 10)">Explore</h3>`
-    )}</section>`;
+  it.each([
+    { at: { x: 100, y: 270 }, expected: [], name: "far from the text" },
+    {
+      at: { x: 205, y: 28 },
+      expected: [MEDIA_REASON],
+      name: "inside the margin around the text",
+    },
+  ])(
+    "judges text over a canvas that keeps animating $name",
+    async ({ at, expected }) => {
+      document.body.innerHTML = `<section>${FOOTER(
+        SUNK_CANVAS,
+        `<h3 style="margin: 0; font: 14px sans-serif; color: rgb(10, 10, 10)">Explore</h3>`
+      )}</section>`;
 
-    const canvas = document.querySelector("canvas");
-    let step = 0;
-    const timer = window.setInterval(() => {
-      step += 1;
-      draw(canvas, [{ h: 2, w: 2, x: 100 + (step % 50), y: 280 }]);
-    }, 50);
+      const canvas = document.querySelector("canvas");
+      const paint = canvas?.getContext("2d") ?? null;
+      let step = 0;
+      const timer = window.setInterval(() => {
+        step += 1;
+        paint?.clearRect(at.x, at.y, 12, 4);
+        draw(canvas, [{ h: 2, w: 2, x: at.x + (step % 2) * 8, y: at.y }]);
+      }, 50);
 
-    draw(canvas, SIDES);
+      draw(canvas, SIDES);
 
-    try {
-      engine = await confirmed();
+      try {
+        engine = await confirmed();
 
-      expect(reviews(engine)).toStrictEqual([MEDIA_REASON]);
-    } finally {
-      window.clearInterval(timer);
+        expect(reviews(engine)).toStrictEqual(expected);
+
+        engine.rescan();
+        await confirmed(engine);
+
+        expect(reviews(engine)).toStrictEqual(expected);
+      } finally {
+        window.clearInterval(timer);
+      }
     }
-  });
+  );
 });

@@ -6,6 +6,8 @@ import { audit } from "./helpers";
 
 const MOVING = "the text is animating, so its colors may still change";
 
+const REVEAL = "a script sets its opacity, so it may still be fading in";
+
 const RANGE =
   "its opacity is animated, and it passes at only some of the values";
 
@@ -236,6 +238,77 @@ describe("contrast while an entrance animation runs", () => {
         expect(reasons(engine)).toStrictEqual(["late:certain:"]);
       },
       { interval: 50, timeout: 5000 }
+    );
+  });
+
+  it("waits for a script that steps opacity to finish before judging", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="stepped" style="opacity: 0"><p id="revealed" style="margin: 0; color: rgb(160, 160, 160)">Revealed</p></div>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    const box = document.querySelector<HTMLElement>("#stepped");
+    const seen = new Set<string>();
+    const poll = window.setInterval(() => {
+      for (const reason of reasons(engine)) {
+        seen.add(reason);
+      }
+    }, 20);
+
+    for (let step = 1; step <= 6; step += 1) {
+      window.setTimeout(() => {
+        if (box) {
+          box.style.opacity = String(step / 6);
+        }
+      }, step * 100);
+    }
+
+    try {
+      await vi.waitFor(
+        () => {
+          expect(engine.loading()).toBeFalsy();
+          expect(reasons(engine)).toStrictEqual(["revealed:certain:"]);
+        },
+        { interval: 50, timeout: 5000 }
+      );
+    } finally {
+      window.clearInterval(poll);
+    }
+
+    expect(
+      [...seen].filter((reason) => reason.includes("review"))
+    ).toStrictEqual([]);
+  });
+
+  it("reviews text a script leaves half faded once the style goes quiet", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="half"><p id="halfway" style="margin: 0; color: rgb(0, 0, 0)">Halfway</p></div>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    const box = document.querySelector<HTMLElement>("#half");
+
+    if (box) {
+      box.style.opacity = "0.5";
+    }
+
+    await engine.flushNow();
+
+    expect(reasons(engine)).toStrictEqual([]);
+
+    await vi.waitFor(
+      () => {
+        expect(reasons(engine)).toStrictEqual([`halfway:review:${REVEAL}`]);
+      },
+      { interval: 50, timeout: 4000 }
     );
   });
 

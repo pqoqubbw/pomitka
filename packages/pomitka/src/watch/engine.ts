@@ -1,5 +1,4 @@
 import { accessibleName } from "../core/accname";
-import { canvasesSettling } from "../core/canvas";
 import { veilsMoved } from "../core/cover";
 import { cssVersion, cssWatcher } from "../core/css-index";
 import { DOC } from "../core/doc";
@@ -23,6 +22,7 @@ import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
 import { FOREIGN } from "../core/foreign";
 import { hoverTainted } from "../core/hover";
 import { tokensOf } from "../core/ids";
+import { rechecksPending } from "../core/later";
 import { ENDING_MS, leftOf } from "../core/motion";
 import { NATIVE_PROMISE, indexed } from "../core/native";
 import { imagesLoading } from "../core/pixels";
@@ -4168,7 +4168,7 @@ const createEngine = (options: EngineOptions): Engine => {
     lookNow,
     pending: hasWork,
     loading: () =>
-      imagesLoading() || canvasesSettling() || endingSoon() || settling > 0,
+      imagesLoading() || rechecksPending() || endingSoon() || settling > 0,
     refresh,
     rescan,
     rest,

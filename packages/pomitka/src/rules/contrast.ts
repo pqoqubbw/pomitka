@@ -76,6 +76,7 @@ import type {
 } from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
+import { recheckLater } from "../core/later";
 import { argsOfList, linearLayers, listOf, noImage } from "../core/layers";
 import { maskIsInert, maskPeak, maskRange } from "../core/mask";
 import { motionIn } from "../core/motion";
@@ -5920,6 +5921,55 @@ const rangeOutcome = (
     : (found.find((item) => item?.tier === "review") ?? null);
 };
 
+type Faded = { at: number; value: string };
+
+const FADING = new WeakMap<RuleContext, WeakMap<Element, Faded>>();
+
+const SCRIPT_QUIET_MS = 1000;
+
+const fadedOf = (ctx: RuleContext): WeakMap<Element, Faded> => {
+  let faded = FADING.get(ctx);
+
+  if (faded === undefined) {
+    faded = new WeakMap();
+    FADING.set(ctx, faded);
+  }
+
+  return faded;
+};
+
+const fading = (chain: readonly Element[], ctx: RuleContext): boolean => {
+  const node = chain.find(
+    (at) => scripted(at) && Number(getComputedStyle(at).opacity) < 1
+  );
+
+  if (node === undefined) {
+    return false;
+  }
+
+  const faded = fadedOf(ctx);
+  const value = getComputedStyle(node).opacity;
+  const now = performance.now();
+  const last = faded.get(node);
+
+  if (last === undefined || last.value !== value) {
+    faded.set(node, { at: now, value });
+    recheckLater(ctx, SCRIPT_QUIET_MS);
+
+    return true;
+  }
+
+  const quiet = now - last.at;
+
+  if (quiet < SCRIPT_QUIET_MS) {
+    recheckLater(ctx, SCRIPT_QUIET_MS - quiet);
+
+    return true;
+  }
+
+  return false;
+};
+
 const motionOutcome = (
   el: Element,
   chain: readonly Element[],
@@ -5932,7 +5982,7 @@ const motionOutcome = (
     return unknownReview(MOVING_REASON, judged.need, judged.sample);
   }
 
-  if (motion === "settling") {
+  if (motion === "settling" || (motion === null && fading(chain, ctx))) {
     LAST.held = true;
 
     const kept = keptOf(ctx).get(el);

@@ -4,6 +4,7 @@ import { upright } from "./cover";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
+import { recheckLater } from "./later";
 import { leadingNumber } from "./number";
 
 type Slice = { height: number; width: number; x: number; y: number };
@@ -12,7 +13,18 @@ type Paint = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 type Print = { drawn: boolean; sign: number };
 
-type Watch = { at: number; sign: number; still: boolean | null };
+type Area = {
+  failed: boolean;
+  last: number;
+  reads: number;
+  sign: number;
+};
+
+type Watch = {
+  areas: WeakMap<Element, Map<string, Area>>;
+  moving: boolean;
+  sign: number;
+};
 
 const PROBE = 256;
 
@@ -20,7 +32,11 @@ const MAX_PIXELS = 2_097_152;
 
 const CONFIRM_MS = 1000;
 
-const SLACK_MS = 100;
+const STILL_READS = 2;
+
+const MOVING_READS = 3;
+
+const MARGIN = 24;
 
 const ALPHA = 3;
 
@@ -33,8 +49,6 @@ const SIGN_PRIME = 4_294_967_291;
 const SIDES = ["top", "right", "bottom", "left"] as const;
 
 const WATCHES = new WeakMap<RuleContext, WeakMap<HTMLCanvasElement, Watch>>();
-
-const DUE = new Set<number>();
 
 const widthOf = (s: CSSStyleDeclaration, part: string): number =>
   leadingNumber(s.getPropertyValue(part)) || 0;
@@ -150,7 +164,11 @@ const printOf = (canvas: HTMLCanvasElement, ctx: RuleContext): Print | null => {
   return print;
 };
 
-const watchesOf = (ctx: RuleContext): WeakMap<HTMLCanvasElement, Watch> => {
+const watchOf = (
+  canvas: HTMLCanvasElement,
+  sign: number,
+  ctx: RuleContext
+): Watch => {
   let watches = WATCHES.get(ctx);
 
   if (watches === undefined) {
@@ -158,62 +176,71 @@ const watchesOf = (ctx: RuleContext): WeakMap<HTMLCanvasElement, Watch> => {
     WATCHES.set(ctx, watches);
   }
 
-  return watches;
-};
-
-const recheckLater = (ctx: RuleContext): void => {
-  const due = performance.now() + CONFIRM_MS + SLACK_MS;
-
-  DUE.add(due);
-
-  window.setTimeout(() => {
-    try {
-      ctx.rescan?.();
-    } finally {
-      window.setTimeout(() => {
-        DUE.delete(due);
-      }, SLACK_MS);
-    }
-  }, CONFIRM_MS);
-};
-
-const stillOf = (
-  canvas: HTMLCanvasElement,
-  sign: number,
-  ctx: RuleContext
-): boolean => {
-  const watches = watchesOf(ctx);
   const watch = watches.get(canvas);
-  const now = performance.now();
 
   if (watch === undefined) {
-    watches.set(canvas, { at: now, sign, still: null });
-    recheckLater(ctx);
+    const fresh = {
+      areas: new WeakMap<Element, Map<string, Area>>(),
+      moving: false,
+      sign,
+    };
 
-    return false;
-  }
+    watches.set(canvas, fresh);
 
-  if (watch.still === false) {
-    return false;
+    return fresh;
   }
 
   if (watch.sign !== sign) {
-    watch.still = false;
+    watch.moving = true;
+    watch.sign = sign;
+  }
+
+  return watch;
+};
+
+const steady = (
+  watch: Watch,
+  el: Element,
+  { key, sign }: { key: string; sign: number },
+  ctx: RuleContext
+): boolean => {
+  const now = performance.now();
+  let areas = watch.areas.get(el);
+
+  if (areas === undefined) {
+    areas = new Map();
+    watch.areas.set(el, areas);
+  }
+
+  const area = areas.get(key);
+
+  if (area === undefined) {
+    areas.set(key, { failed: false, last: now, reads: 1, sign });
+    recheckLater(ctx, CONFIRM_MS);
 
     return false;
   }
 
-  if (watch.still === null && now - watch.at >= CONFIRM_MS) {
-    watch.still = true;
+  if (area.failed || area.sign !== sign) {
+    area.failed = true;
+
+    return false;
   }
 
-  return watch.still === true;
-};
+  if (now - area.last >= CONFIRM_MS) {
+    area.reads += 1;
+    area.last = now;
+  }
 
-const canvasesSettling = (): boolean => {
-  const now = performance.now();
+  const need = watch.moving ? MOVING_READS : STILL_READS;
 
-  return [...DUE].some((due) => due > now);
+  if (area.reads >= need) {
+    return true;
+  }
+
+  recheckLater(ctx, Math.max(0, CONFIRM_MS - (now - area.last)));
+
+  return false;
 };
 
 const isCanvas = (el: Element): el is HTMLCanvasElement =>
@@ -300,7 +327,39 @@ const canvasBlank = (
   const under = pixelsOf(node, slice, 1, ctx);
   const print = under === null || inked(under) ? null : printOf(node, ctx);
 
-  return print !== null && print.drawn && stillOf(node, print.sign, ctx);
+  if (print === null || !print.drawn) {
+    return false;
+  }
+
+  const margin = Math.max(
+    MARGIN,
+    leadingNumber(getComputedStyle(text.el).fontSize) || 0
+  );
+  const near = sliceUnder(
+    node,
+    style,
+    new DOMRect(
+      text.rect.left - margin,
+      text.rect.top - margin,
+      text.rect.width + margin * 2,
+      text.rect.height + margin * 2
+    )
+  );
+  const pixels = near === null ? null : pixelsOf(node, near, 1, ctx);
+
+  return (
+    near !== null &&
+    pixels !== null &&
+    steady(
+      watchOf(node, print.sign, ctx),
+      text.el,
+      {
+        key: `${near.x} ${near.y} ${near.width} ${near.height}`,
+        sign: printFrom(pixels).sign,
+      },
+      ctx
+    )
+  );
 };
 
-export { canvasBlank, canvasesSettling };
+export { canvasBlank };

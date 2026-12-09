@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
@@ -320,13 +320,6 @@ const CASES: readonly { name: string; html: string }[] = [
         <span data-expect="contrast:certain" style="display: block; color: rgb(71, 127, 247); font-size: 14px; text-shadow: rgb(71, 127, 247) -0.2px 0px 0px, rgb(71, 127, 247) 0.2px 0px 0px">Introduction</span>
       </div>`,
     name: "wix.com transparent shadows and docs.beam.cloud same-color shadows",
-  },
-  {
-    html: `
-      <div style="padding: 20px; background: rgb(6, 3, 27); color: rgb(255, 255, 255)">
-        <h1 style="margin: 0; font: 300 60px/66px sans-serif; opacity: 1"><span style="display: inline-block; opacity: 0.1;"><span data-expect="contrast:review" style="display: inline-block">W</span><span data-expect="contrast:review" style="display: inline-block">e</span></span> <span style="display: inline-block; opacity: 1"><span style="display: inline-block">are</span></span></h1>
-      </div>`,
-    name: "bigspaceship.com words a scroll script fades in from inline opacity",
   },
   {
     html: `
@@ -1923,6 +1916,26 @@ describe("contrast on rows taken from real pages", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("bigspaceship.com words a scroll script fades in from inline opacity", async () => {
+    document.body.innerHTML = `<section>
+      <div style="padding: 20px; background: rgb(6, 3, 27); color: rgb(255, 255, 255)">
+        <h1 style="margin: 0; font: 300 60px/66px sans-serif; opacity: 1"><span style="display: inline-block; opacity: 0.1;"><span data-expect="contrast:review" style="display: inline-block">W</span><span data-expect="contrast:review" style="display: inline-block">e</span></span> <span style="display: inline-block; opacity: 1"><span style="display: inline-block">are</span></span></h1>
+      </div></section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const running = engine;
+
+    await vi.waitFor(
+      async () => {
+        expect(running.loading()).toBeFalsy();
+        await running.flushNow();
+        expect(mismatches(running, "aa")).toStrictEqual([]);
+      },
+      { interval: 50, timeout: 4000 }
+    );
   });
 
   it("docs.kinde.com footer link stays certain beside a full-width fixed sidebar under a finished fade-in", async () => {
