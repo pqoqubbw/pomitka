@@ -157,7 +157,7 @@ const MINOR_WAIT_MS = 300;
 const INPUT_MS = 2000;
 const ANIMATION_POLL_MS = 50;
 const ENDING_MS = 5000;
-const ENDING_BUDGET_MS = 10_000;
+const ENDING_BUDGET_MS = 5000;
 const RESIZE_MS = 200;
 const PAGE_RETRIES = 2;
 const CONFIRM_WEIGHT = 32;
@@ -373,6 +373,15 @@ const leftOf = (animation: Animation): number => {
 
   return (Number(timing.endTime) - Number(timing.localTime ?? 0)) / rate;
 };
+
+const PAINTED =
+  /^(?:color|background|opacity|filter|backdropFilter|transform|translate|scale|rotate|visibility|clipPath|mask|webkitMask|textShadow|fill|stroke|borderColor|outlineColor|textDecorationColor|webkitTextFillColor)/u;
+
+const repaints = (animation: Animation): boolean =>
+  animation.effect instanceof KeyframeEffect &&
+  animation.effect
+    .getKeyframes()
+    .some((frame) => Object.keys(frame).some((key) => PAINTED.test(key)));
 
 const targetOf = (animation: Animation): Element | null =>
   animation.effect instanceof KeyframeEffect ? animation.effect.target : null;
@@ -1031,6 +1040,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const ending = new Set<Animation>();
   const hooked = new WeakSet<Animation>();
   let endingFrom = 0;
+  let lastSoon = 0;
 
   const ended = (animation: Animation): void => {
     if (ending.delete(animation)) {
@@ -1049,11 +1059,12 @@ const createEngine = (options: EngineOptions): Engine => {
         continue;
       }
 
-      if (!Number.isFinite(leftOf(animation))) {
+      hooked.add(animation);
+
+      if (!Number.isFinite(leftOf(animation)) || !repaints(animation)) {
         continue;
       }
 
-      hooked.add(animation);
       ending.add(animation);
 
       const done = (): void => {
@@ -1082,13 +1093,17 @@ const createEngine = (options: EngineOptions): Engine => {
       }
     }
 
+    const now = performance.now();
+
     if (!soon) {
-      endingFrom = 0;
+      if (now - lastSoon > ENDING_BUDGET_MS) {
+        endingFrom = 0;
+      }
 
       return false;
     }
 
-    const now = performance.now();
+    lastSoon = now;
 
     if (endingFrom === 0) {
       endingFrom = now;
