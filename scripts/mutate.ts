@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
@@ -32,6 +33,17 @@ type Result = Omit<Mutation, "start" | "end" | "replacement"> & {
   status: "killed" | "survived" | "timeout" | "invalid";
   ms: number;
   files: string[];
+  killers: string[];
+  cases: string[];
+};
+
+type Outcome = { failed: Set<string>; cases: Set<string> };
+
+type Report = {
+  testResults: {
+    name: string;
+    assertionResults: { fullName: string; status: string }[];
+  }[];
 };
 
 const RULES_DIR = path.join(PACKAGE, "src/rules");
@@ -82,6 +94,39 @@ const flag = (name: string): string | undefined => {
 
 const ONLY_RULES = new Set((flag("--rules") ?? "").split(",").filter(Boolean));
 const DRY = args.includes("--dry");
+
+const git = (...rest: string[]): string[] =>
+  spawnSync("git", rest, { cwd: ROOT, encoding: "utf-8" })
+    .stdout.split("\n")
+    .filter(Boolean);
+
+const changedRules = (base: string): Set<string> => {
+  const [from = base] = git("merge-base", base, "HEAD");
+
+  return new Set(
+    [
+      ...git("diff", "--name-only", from, "--", "packages/pomitka/src/rules"),
+      ...git(
+        "ls-files",
+        "--others",
+        "--exclude-standard",
+        "packages/pomitka/src/rules"
+      ),
+    ]
+      .filter((file) => file.endsWith(".ts"))
+      .map((file) => path.basename(file))
+  );
+};
+
+const CHANGED_BASE = flag("--changed");
+
+const ONLY_FILES = args.includes("--changed")
+  ? changedRules(
+      CHANGED_BASE === undefined || CHANGED_BASE.startsWith("--")
+        ? "origin/main"
+        : CHANGED_BASE
+    )
+  : null;
 
 const closing = (text: string, open: number): number => {
   const pairs: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
@@ -344,7 +389,7 @@ const valid = (text: string): boolean => {
 const runTests = (
   files: readonly string[],
   ids: readonly string[],
-  extra: readonly string[] = ["--bail=1"]
+  report: string
 ): { status: number | null; ms: number; timedOut: boolean } => {
   const projects = [...new Set(files.map(projectOf))];
   const started = performance.now();
@@ -354,7 +399,8 @@ const runTests = (
       "exec",
       "vitest",
       "run",
-      ...extra,
+      "--reporter=json",
+      `--outputFile=${report}`,
       ...projects.flatMap((project) => ["--project", project]),
       ...files.map((name) => path.join("packages/pomitka/test", name)),
     ],
@@ -369,7 +415,7 @@ const runTests = (
       },
       stdio:
         process.env.POMITKA_MUTATE_VERBOSE === undefined ? "ignore" : "inherit",
-      timeout: extra.includes("--bail=1") ? TIMEOUT_MS : TIMEOUT_MS * 10,
+      timeout: TIMEOUT_MS,
     }
   );
 
@@ -402,6 +448,10 @@ const plan = (): { mutation: Mutation; ids: string[]; files: string[] }[] =>
         return [];
       }
 
+      if (ONLY_FILES !== null && !ONLY_FILES.has(name)) {
+        return [];
+      }
+
       const files = testsFor(file, ids);
       const mutations = sample(file, [
         ...flips(file, text),
@@ -412,31 +462,156 @@ const plan = (): { mutation: Mutation; ids: string[]; files: string[] }[] =>
       return mutations.map((mutation) => ({ files, ids, mutation }));
     });
 
-const BASELINE = path.join(ROOT, `.vitest/mutate-baseline-${SHARD_INDEX}.json`);
+const CASE_REPORT = /^(?:edges-.+|act|axe)-chromium\.json$/u;
 
-const broken = (files: readonly string[]): Set<string> => {
-  if (
-    !existsSync(BASELINE) ||
-    !(args.includes("--resume") || args.includes("--retry"))
-  ) {
-    runTests(files, [], ["--reporter=json", `--outputFile=${BASELINE}`]);
+const REPORTS = path.join(ROOT, ".vitest");
+
+const clearCases = (): void => {
+  mkdirSync(REPORTS, { recursive: true });
+
+  for (const name of readdirSync(REPORTS)) {
+    if (CASE_REPORT.test(name)) {
+      rmSync(path.join(REPORTS, name), { force: true });
+    }
+  }
+};
+
+const readJson = <T>(file: string, fallback: T): T => {
+  try {
+    return JSON.parse(readFileSync(file, "utf-8")) as T;
+  } catch {
+    return fallback;
+  }
+};
+
+const failedTests = (file: string): Set<string> =>
+  new Set(
+    readJson<Report>(file, { testResults: [] }).testResults.flatMap((result) =>
+      result.assertionResults
+        .filter((item) => item.status === "failed")
+        .map((item) => `${path.basename(result.name)} > ${item.fullName}`)
+    )
+  );
+
+type EdgeReport = {
+  misses: { name: string; rule: string; selector: string }[];
+};
+
+type ActRow = { act: string; title: string; verdict: string };
+
+type AxeReport = {
+  checks: { fixture: string; selector: string[]; verdict: string }[];
+};
+
+const failedCases = (): Set<string> => {
+  const found = new Set<string>();
+
+  for (const name of readdirSync(REPORTS).filter((item) =>
+    CASE_REPORT.test(item)
+  )) {
+    const file = path.join(REPORTS, name);
+    const edge = /^edges-(?<suite>.+)-chromium\.json$/u.exec(name)?.groups
+      ?.suite;
+
+    if (edge !== undefined) {
+      for (const miss of readJson<EdgeReport>(file, { misses: [] }).misses) {
+        found.add(
+          `edges-${edge}: ${miss.rule} "${miss.name}" ${miss.selector}`
+        );
+      }
+    } else if (name.startsWith("act-")) {
+      for (const row of readJson<ActRow[]>(file, [])) {
+        if (row.verdict === "false-positive" || row.verdict === "missed") {
+          found.add(`act ${row.act} ${row.title}: ${row.verdict}`);
+        }
+      }
+    } else {
+      for (const check of readJson<AxeReport>(file, { checks: [] }).checks) {
+        if (check.verdict === "false-positive" || check.verdict === "missed") {
+          found.add(
+            `axe ${check.fixture} ${check.selector.join(" ")}: ${check.verdict}`
+          );
+        }
+      }
+    }
   }
 
-  const report = JSON.parse(readFileSync(BASELINE, "utf-8")) as {
-    testResults: { name: string; status: string }[];
-  };
+  return found;
+};
 
-  return new Set(
-    report.testResults
-      .filter((result) => result.status !== "passed")
-      .map((result) => path.basename(result.name))
+const observe = (
+  files: readonly string[],
+  ids: readonly string[],
+  report: string
+): Outcome & { status: number | null; ms: number; timedOut: boolean } => {
+  rmSync(report, { force: true });
+  clearCases();
+
+  const run = runTests(files, ids, report);
+
+  return { ...run, cases: failedCases(), failed: failedTests(report) };
+};
+
+const BASELINES = new Map<string, Outcome>();
+
+const baselineOf = (
+  files: readonly string[],
+  ids: readonly string[]
+): Outcome => {
+  const key = JSON.stringify([files, ids]);
+  const known = BASELINES.get(key);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const outcome = observe(
+    files,
+    ids,
+    path.join(REPORTS, `mutate-baseline-${SHARD_INDEX}.json`)
+  );
+
+  if (outcome.failed.size > 0) {
+    process.stdout.write(
+      `failing before any mutation, left out of attribution: ${[...outcome.failed].join(", ")}\n`
+    );
+  }
+
+  BASELINES.set(key, outcome);
+
+  return outcome;
+};
+
+const previousResults = (): Result[] => {
+  const retry = args.includes("--retry");
+
+  if (!(args.includes("--resume") || retry) || !existsSync(OUT)) {
+    return [];
+  }
+
+  return readJson<{ results: Result[] }>(OUT, { results: [] }).results.filter(
+    (result) => !retry || result.status !== "survived"
   );
 };
 
-const applied = (mutation: Mutation): string => {
-  const text = readFileSync(path.join(PACKAGE, mutation.file), "utf-8");
+const summary = (results: readonly Result[]): string => {
+  const count = (status: Result["status"]): number =>
+    results.filter((result) => result.status === status).length;
+  const lines = [
+    `\nkilled ${count("killed")}, survived ${count("survived")}, timeout ${count("timeout")}, invalid ${count("invalid")}`,
+  ];
 
-  return `${text.slice(0, mutation.start)}${mutation.replacement}${text.slice(mutation.end)}`;
+  for (const result of results) {
+    if (result.status === "survived") {
+      lines.push(`survived ${result.id} ${result.before}`);
+    } else if (result.status === "killed") {
+      lines.push(
+        `killed   ${result.id} by ${result.killers.length} tests, ${result.cases.length} cases: ${[...result.cases, ...result.killers][0] ?? ""}`
+      );
+    }
+  }
+
+  return `${lines.join("\n")}\n`;
 };
 
 const main = (): void => {
@@ -458,63 +633,56 @@ const main = (): void => {
 
   fresh();
 
-  const failing = broken([...new Set(jobs.flatMap((job) => job.files))]);
+  const results: Result[] = previousResults();
+  const done = new Set(results.map((result) => result.id));
+  const report = path.join(REPORTS, `mutate-run-${SHARD_INDEX}.json`);
 
-  if (failing.size > 0) {
-    process.stdout.write(
-      `left out, failing before any mutation: ${[...failing].join(", ")}\n`
-    );
-  }
-
-  const retry = args.includes("--retry");
-  const previous: Result[] =
-    (args.includes("--resume") || retry) && existsSync(OUT)
-      ? (
-          JSON.parse(readFileSync(OUT, "utf-8")) as { results: Result[] }
-        ).results.filter((result) => !retry || result.status !== "survived")
-      : [];
-  const done = new Set(previous.map((result) => result.id));
-  const results: Result[] = [...previous];
-
-  for (const { mutation, ids, files: all } of jobs) {
-    const files = all.filter((name) => !failing.has(name));
-
+  for (const { mutation, ids, files } of jobs) {
     if (done.has(mutation.id)) {
       continue;
     }
 
-    const target = path.join(WORK, mutation.file);
-    const original = readFileSync(path.join(PACKAGE, mutation.file), "utf-8");
-    const text = applied(mutation);
     const base = {
       before: mutation.before,
+      cases: [],
       file: mutation.file,
       files,
       id: mutation.id,
+      killers: [],
       kind: mutation.kind,
       line: mutation.line,
       rules: ids,
     };
+    const target = path.join(WORK, mutation.file);
+    const original = readFileSync(path.join(PACKAGE, mutation.file), "utf-8");
+    const text = `${original.slice(0, mutation.start)}${mutation.replacement}${original.slice(mutation.end)}`;
 
     if (files.length === 0 || !valid(text)) {
       results.push({ ...base, ms: 0, status: "invalid" });
       continue;
     }
 
+    const baseline = baselineOf(files, ids);
+
     writeFileSync(target, text);
 
     try {
-      const run = runTests(files, ids);
-      let status: Result["status"] = run.status === 0 ? "survived" : "killed";
+      const run = observe(files, ids, report);
+      const killers = [...run.failed].filter(
+        (name) => !baseline.failed.has(name)
+      );
+      const cases = [...run.cases].filter((name) => !baseline.cases.has(name));
+      let status: Result["status"] =
+        killers.length > 0 || cases.length > 0 ? "killed" : "survived";
 
       if (run.timedOut) {
         status = "timeout";
       }
 
-      results.push({ ...base, ms: run.ms, status });
+      results.push({ ...base, cases, killers, ms: run.ms, status });
 
       process.stdout.write(
-        `${status.padEnd(8)} ${mutation.id} ${mutation.before} (${run.ms} ms)\n`
+        `${status.padEnd(8)} ${mutation.id} ${mutation.before} (${run.ms} ms, ${killers.length} tests, ${cases.length} cases)\n`
       );
     } finally {
       writeFileSync(target, original);
@@ -524,16 +692,7 @@ const main = (): void => {
     writeFileSync(OUT, JSON.stringify({ results }, null, 1));
   }
 
-  const count = (status: Result["status"]): number =>
-    results.filter((result) => result.status === status).length;
-
-  process.stdout.write(
-    `\nkilled ${count("killed")}, survived ${count("survived")}, timeout ${count("timeout")}, invalid ${count("invalid")}\n`
-  );
-
-  for (const result of results.filter((item) => item.status === "survived")) {
-    process.stdout.write(`survived ${result.id} ${result.before}\n`);
-  }
+  process.stdout.write(summary(results));
 };
 
 main();

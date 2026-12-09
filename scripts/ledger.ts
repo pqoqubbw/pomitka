@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { PACKAGE, ROOT, TESTS, escapeRegExp } from "./shared.ts";
 
@@ -9,15 +10,25 @@ type Entry = {
   certain: boolean;
   fixtures: { expectations: number; edges: number; invariance: number };
   oracle: Record<string, Counts>;
-  mutation: {
-    total: number;
-    killed: number;
-    survived: number;
-    score: number | null;
-  };
+  mutation:
+    | "not run"
+    | {
+        total: number;
+        killed: number;
+        survived: number;
+        score: number;
+        survivors: string[];
+      };
 };
 
-type MutationResult = { rules: string[]; status: string };
+type MutationResult = {
+  id: string;
+  before: string;
+  rules: string[];
+  status: string;
+};
+
+type RuleMeta = { meta: { id: string; tier?: string } };
 
 const REPORTS = path.join(ROOT, ".vitest");
 const OUT = path.join(TESTS, "ledger.json");
@@ -26,26 +37,20 @@ const ENGINE = process.env.POMITKA_LEDGER_ENGINE ?? "chromium";
 const read = (file: string): unknown =>
   existsSync(file) ? JSON.parse(readFileSync(file, "utf-8")) : null;
 
-const rules = (): Map<string, boolean> => {
-  const found = new Map<string, boolean>();
-  const dir = path.join(PACKAGE, "src/rules");
+const CORE = path.join(PACKAGE, "dist/core.js");
 
-  for (const name of readdirSync(dir).toSorted()) {
-    if (name === "index.ts" || name === "cli.ts") {
-      continue;
-    }
-
-    const text = readFileSync(path.join(dir, name), "utf-8");
-    const id =
-      /RULE_ID\s*=\s*"(?<id>[^"]+)"/u.exec(text)?.groups?.id ??
-      /\bid:\s*"(?<id>[^"]+)"/u.exec(text)?.groups?.id;
-
-    if (id !== undefined) {
-      found.set(id, text.includes('"certain"'));
-    }
+const rules = async (): Promise<Map<string, boolean>> => {
+  if (!existsSync(CORE)) {
+    throw new Error("run pnpm build first: the ledger reads RULES from dist");
   }
 
-  return found;
+  const { RULES } = (await import(pathToFileURL(CORE).href)) as {
+    RULES: readonly RuleMeta[];
+  };
+
+  return new Map(
+    RULES.map((rule) => [rule.meta.id, rule.meta.tier === "certain"])
+  );
 };
 
 const tables = (text: string): Map<string, number> => {
@@ -235,23 +240,30 @@ const mutation = (
   id: string,
   results: readonly MutationResult[]
 ): Entry["mutation"] => {
-  const own = results.filter((result) => result.rules.includes(id));
+  const own = results.filter(
+    (result) => result.rules.includes(id) && result.status !== "invalid"
+  );
   const killed = own.filter(
     (result) => result.status === "killed" || result.status === "timeout"
   ).length;
-  const survived = own.filter((result) => result.status === "survived").length;
-  const total = killed + survived;
+  const survivors = own.filter((result) => result.status === "survived");
+  const total = killed + survivors.length;
+
+  if (total === 0) {
+    return "not run";
+  }
 
   return {
     killed,
-    score: total === 0 ? null : Math.round((killed / total) * 100) / 100,
-    survived,
+    score: Math.round((killed / total) * 100) / 100,
+    survived: survivors.length,
+    survivors: survivors.map((result) => `${result.id} ${result.before}`),
     total,
   };
 };
 
-const main = (): void => {
-  const all = rules();
+const main = async (): Promise<void> => {
+  const all = await rules();
   const ids = [...all.keys()];
   const fixtureCounts = fixtures(ids);
   const oracleCounts = oracle(ids);
@@ -285,7 +297,7 @@ const main = (): void => {
     `${JSON.stringify(
       {
         engine: ENGINE,
-        note: "oracle: cases (act) or nodes (axe, ibm) per expected outcome from the last pnpm oracle run in this engine; 'certain where the oracle passes' is a raw disagreement, the strict act and axe gates fail on unaccepted ones and ibm runs as a report. fixtures: data-expect and expectation strings, edge-table cases, invariance fixtures. mutation: pnpm mutate results (killed includes timeouts).",
+        note: "oracle: cases (act) or nodes (axe, ibm) per expected outcome from the last pnpm oracle run in this engine; 'certain where the oracle passes' is a raw disagreement, the strict act and axe gates fail on unaccepted ones and ibm runs as a report. fixtures: data-expect and expectation strings, edge-table cases, invariance fixtures. mutation: pnpm mutate results (killed includes timeouts, survivors lists each mutant no test caught), or 'not run' when no mutant of the rule ran.",
         rules: ledger,
       },
       null,
@@ -298,4 +310,4 @@ const main = (): void => {
   );
 };
 
-main();
+await main();
