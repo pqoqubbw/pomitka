@@ -284,36 +284,6 @@ const isMoving = (chain: readonly Element[], ctx: RuleContext): boolean => {
   return moving.size > 0 && chain.some((node) => moving.has(node));
 };
 
-const SCROLLED_REASON = "scrolling animates its colors";
-
-const scrolledOf = (): Set<Element> => {
-  const scrolled = new Set<Element>();
-  const clock = DOC.timeline(document);
-
-  for (const { effect, playState, timeline } of DOC.getAnimations(document)) {
-    if (
-      effect instanceof KeyframeEffect &&
-      effect.target !== null &&
-      playState !== "idle" &&
-      timeline !== null &&
-      timeline !== clock &&
-      effect
-        .getKeyframes()
-        .some((frame) => Object.keys(frame).some((key) => REPAINTS.has(key)))
-    ) {
-      scrolled.add(effect.target);
-    }
-  }
-
-  return scrolled;
-};
-
-const isScrolled = (chain: readonly Element[], ctx: RuleContext): boolean => {
-  const scrolled = ctx.pass("contrast:scrolled", scrolledOf);
-
-  return scrolled.size > 0 && chain.some((node) => scrolled.has(node));
-};
-
 const HALO_OFFSET = 0.5;
 
 const HALO_BLUR = 4;
@@ -2604,9 +2574,7 @@ const verdict = (
       : underOthers(sample.el, sample.textRect, ctx, harmless, true, true);
 
   if (!covered) {
-    return isScrolled(CHAIN, ctx)
-      ? review(SCROLLED_REASON)
-      : { ...base, tier: "certain" };
+    return { ...base, tier: "certain" };
   }
 
   return onPhoto(sample, ctx, harmless)
@@ -6143,7 +6111,6 @@ const UNKNOWN_LINES: Record<string, string> = {
   [MASK_REASON]: "A mask fades the text",
   [MEDIA_REASON]: "Text sits on an image",
   [MOVING_REASON]: "It is still animating",
-  [SCROLLED_REASON]: "Scrolling changes its colors",
   [NATIVE_REASON]: "Safari draws this control natively",
   [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",

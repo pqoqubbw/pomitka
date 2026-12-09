@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { COVERED_REASON } from "../src/core/reasons";
 import { MEDIA_REASON, contrast } from "../src/rules/contrast";
@@ -316,37 +316,6 @@ describe("contrast on more rows taken from real pages", () => {
       `quote:review:${MEDIA_REASON}`,
     ]);
   });
-
-  it.runIf(CSS.supports("animation-timeline", "view(inline)"))(
-    "mintlify.com carousel card that a scroll timeline dims stays review",
-    async () => {
-      document.body.innerHTML = `<section>
-        <style>@keyframes card-dim { 0%, 100% { opacity: 0.4; } 40%, 60% { opacity: 1; } }</style>
-        <div style="display: flex; gap: 16px; width: 400px; overflow-x: auto; scroll-snap-type: x mandatory; font: 700 32px/40px sans-serif">
-          <div style="flex: 0 0 360px; height: 88px; background: rgb(240, 240, 240)"></div>
-          <div id="card" style="flex: 0 0 360px; animation: card-dim linear both; animation-timeline: view(inline)">
-            <div style="padding: 24px; background: rgb(194, 69, 42)"><p id="dimmed" style="margin: 0; color: rgb(255, 255, 255)">3x</p></div>
-          </div>
-        </div>
-      </section>`;
-
-      const card = document.querySelector<HTMLElement>("#card");
-
-      await vi.waitFor(() => {
-        expect(card === null ? "" : getComputedStyle(card).opacity).not.toBe(
-          "1"
-        );
-      });
-
-      engine = await audit("aa", [contrast]);
-
-      expect(
-        [...engine.issues.values()].map(
-          (issue) => `${issue.el.id}:${issue.tier}:${issue.reason ?? ""}`
-        )
-      ).toStrictEqual(["dimmed:review:scrolling animates its colors"]);
-    }
-  );
 
   it("lilypond.org text off two no-repeat corner images that an absolute body hands to the canvas", async () => {
     document.body.innerHTML = `<section><style>html { background: none; } body { position: absolute; top: 0; left: 100px; width: 280px; margin: 0; background-color: rgb(245, 252, 242); background-image: ${corner("rgb(120, 140, 120)")}, ${corner("rgb(60, 80, 60)")}; background-position: 100% 0%, 0% 0%; background-repeat: no-repeat, no-repeat; }</style>
