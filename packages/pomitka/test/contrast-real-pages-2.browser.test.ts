@@ -221,6 +221,20 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "a clamped excerpt whose shown second line sits under another box stays cover",
   },
+  {
+    html: `
+      <div style="position: relative; width: 400px; height: 400px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <span data-expect="contrast:certain" style="position: absolute; left: 250px; top: 340px; color: rgb(153, 153, 153)">November 21, 2026</span>
+        <span data-expect="contrast:review" style="position: absolute; left: 60px; top: 92px; color: rgb(153, 153, 153)">On the line</span>
+        <svg aria-hidden="true" viewBox="0 0 400 400" fill="none" style="position: absolute; inset: 0; width: 400px; height: 400px; pointer-events: none">
+          <g style="color: rgba(0, 0, 0, 0.05)">
+            <path d="M 0 400 Q 0 0 400 0" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"></path>
+            <path d="M 0 380 Q 20 20 380 0" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"></path>
+          </g>
+        </svg>
+      </div>`,
+    name: "mintlify.com card text inside the box of a decorative curve whose stroke runs far away",
+  },
 ];
 
 describe("contrast on more rows taken from real pages", () => {

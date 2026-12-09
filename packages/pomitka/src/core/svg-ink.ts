@@ -248,6 +248,163 @@ const misses = (
   );
 };
 
+const STEP = 8;
+
+const BUDGET = 4000;
+
+const GAP = 1;
+
+type Trace = { key: string; xs: Float64Array; ys: Float64Array };
+
+const TRACES = new WeakMap<Element, Trace>();
+
+const NO_POINTS = new Float64Array();
+
+const shapeOf = (el: SVGGeometryElement): string => {
+  const tag = tagOf(el);
+
+  if (tag === "path") {
+    return getComputedStyle(el).getPropertyValue("d");
+  }
+
+  if (tag === "line") {
+    return ["x1", "y1", "x2", "y2"]
+      .map((name) => el.getAttribute(name))
+      .join(",");
+  }
+
+  return tag === "polyline" || tag === "polygon"
+    ? (el.getAttribute("points") ?? "")
+    : "";
+};
+
+const shapeKey = (el: SVGGeometryElement, m: DOMMatrix): string => {
+  const box = el.getBBox();
+
+  return `${tagOf(el)}|${m.a},${m.b},${m.c},${m.d},${m.e},${m.f}|${box.x},${box.y},${box.width},${box.height}|${shapeOf(el)}`;
+};
+
+const sampled = (
+  el: SVGGeometryElement,
+  m: DOMMatrix,
+  key: string
+): Trace | null => {
+  const scale = Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));
+  const length = el.getTotalLength();
+
+  if (!(scale > 0) || !Number.isFinite(length)) {
+    return null;
+  }
+
+  const step = STEP / scale;
+  const count = Math.ceil(length / step) + 1;
+
+  if (count > BUDGET) {
+    return null;
+  }
+
+  const xs = new Float64Array(count);
+  const ys = new Float64Array(count);
+
+  for (let index = 0; index < count; index += 1) {
+    const point = el.getPointAtLength(Math.min(length, index * step));
+
+    xs[index] = m.a * point.x + m.c * point.y + m.e;
+    ys[index] = m.b * point.x + m.d * point.y + m.f;
+  }
+
+  return { key, xs, ys };
+};
+
+const agrees = (trace: Trace, shown: DOMRect): boolean => {
+  let left = Number.POSITIVE_INFINITY;
+  let top = Number.POSITIVE_INFINITY;
+  let right = Number.NEGATIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+
+  for (const [index, x] of trace.xs.entries()) {
+    const y = trace.ys[index] ?? Number.NaN;
+
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y);
+  }
+
+  const slack = STEP / 2 + GAP;
+
+  return (
+    Math.abs(left - shown.left) <= slack &&
+    Math.abs(top - shown.top) <= slack &&
+    Math.abs(right - shown.right) <= slack &&
+    Math.abs(bottom - shown.bottom) <= slack
+  );
+};
+
+const traceOf = (el: SVGGeometryElement): Trace | null => {
+  const m = el.getScreenCTM();
+
+  if (m === null) {
+    return null;
+  }
+
+  const key = shapeKey(el, m);
+  const kept = TRACES.get(el);
+
+  if (kept?.key === key) {
+    return kept.xs.length === 0 ? null : kept;
+  }
+
+  const fresh = sampled(el, m, key);
+  const trace =
+    fresh !== null && agrees(fresh, el.getBoundingClientRect()) ? fresh : null;
+
+  TRACES.set(el, trace ?? { key, xs: NO_POINTS, ys: NO_POINTS });
+
+  return trace;
+};
+
+const unpaintedFill = (fill: string): boolean =>
+  fill === "none" || parseColor(fill)?.rgba.a === 0;
+
+const traced = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  region: DOMRect
+): boolean => {
+  if (
+    !(el instanceof SVGGeometryElement) ||
+    OUTLINE.has(tagOf(el)) ||
+    !unpaintedFill(s.fill) ||
+    Number(s.strokeMiterlimit) > 4
+  ) {
+    return false;
+  }
+
+  const width = leadingNumber(s.strokeWidth) * scaleOf(el, s, shapeBox(el));
+  const trace = traceOf(el);
+
+  if (Number.isNaN(width) || trace === null) {
+    return false;
+  }
+
+  const reach = width * 2 + GAP + STEP / 2;
+  const left = region.left - reach;
+  const right = region.right + reach;
+  const top = region.top - reach;
+  const bottom = region.bottom + reach;
+
+  for (const [index, x] of trace.xs.entries()) {
+    const y = trace.ys[index] ?? Number.NaN;
+
+    if (!(x <= left || x >= right || y <= top || y >= bottom)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 const nodeInk = (el: Element, walk: Walk): boolean => {
   walk.seen.count += 1;
 
@@ -283,7 +440,10 @@ const nodeInk = (el: Element, walk: Walk): boolean => {
 
   const stroked = s.strokeWidth !== "0px" && s.strokeWidth !== "0";
 
-  if (walk.region !== null && misses(el, s, stroked, walk.region)) {
+  if (
+    walk.region !== null &&
+    (misses(el, s, stroked, walk.region) || traced(el, s, walk.region))
+  ) {
     return true;
   }
 
