@@ -1,3 +1,4 @@
+import { rgbaOf } from "../core/color";
 import { DOC } from "../core/doc";
 import { tagOf } from "../core/dom";
 import { leadingNumber } from "../core/number";
@@ -94,7 +95,12 @@ type Kind =
   | "loose"
   | "top";
 
+type Block = { el: Element; box: Box };
+
+type Pin = { el: Element; z: number; boxes: Box[] };
+
 type Surface = {
+  blocked: Block[];
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   width: number;
@@ -293,6 +299,8 @@ const LOOSE_PROBE = 8;
 const PROBE_SAMPLES = 8;
 const PROBE_SCOPES = 32;
 const FOLLOW_CAP = 256;
+const PIN_MS = 500;
+const PIN_PROBE = 64;
 const PAINT_ONLY = new Set([
   "backdrop-filter",
   "background-position",
@@ -343,6 +351,7 @@ const makeSurface = (canvas: HTMLCanvasElement, wide: boolean): Surface => {
   canvas.style.height = "0px";
 
   return {
+    blocked: [],
     canvas,
     ctx: required(
       canvas.getContext("2d", wide ? { colorSpace: "display-p3" } : undefined)
@@ -930,6 +939,58 @@ const movesOnlyInside = (event: Event, target: Element): boolean => {
 const isOwnNode = (node: Node) =>
   node instanceof Element && tagOf(node).startsWith("pomitka");
 
+const paintsBox = (style: CSSStyleDeclaration) =>
+  style.backgroundImage !== "none" ||
+  (rgbaOf(style.backgroundColor)?.a ?? 0) > 0;
+
+const paintersOf = (el: Element, style: CSSStyleDeclaration): Element[] => {
+  if (paintsBox(style)) {
+    return [el];
+  }
+
+  const out: Element[] = [];
+  const queue = [...el.children];
+
+  for (let i = 0; i < queue.length && i < PIN_PROBE; i += 1) {
+    const next = required(queue[i]);
+    const s = getComputedStyle(next);
+
+    if (s.display === "none") {
+      continue;
+    }
+
+    if (paintsBox(s)) {
+      out.push(next);
+    } else {
+      queue.push(...next.children);
+    }
+  }
+
+  return out;
+};
+
+const nextOf = (walker: TreeWalker): Node | null => {
+  for (;;) {
+    const sibling = walker.nextSibling();
+
+    if (sibling) {
+      return sibling;
+    }
+
+    if (!walker.parentNode()) {
+      return null;
+    }
+  }
+};
+
+const pinsKeyOf = (pins: readonly Pin[]) =>
+  pins
+    .map(
+      (pin) =>
+        `${pin.z}:${pin.boxes.map((b) => `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.w)},${Math.round(b.h)}`).join(";")}`
+    )
+    .join("|");
+
 const composedContains = (node: Node, el: Element) => {
   let current: Node = el;
 
@@ -1079,20 +1140,45 @@ const paintRings = (s: Surface, rings: readonly Ring[], paint: Paint) => {
   }
 };
 
-const spotsFor = (s: Surface, o: Box, w: number): Point[] => {
+const spotsFor = (s: Surface, o: Box, w: number, ring: Ring): Point[] => {
   const clamped = Math.max(0, Math.min(o.x, s.width - w));
   const left = clamped + w > o.x && clamped < o.x + o.w ? clamped : o.x;
   const right = o.x + o.w - w;
   const above = o.y - CHIP_GAP - CHIP_H;
   const below = o.y + o.h + CHIP_GAP;
 
-  return [
+  const middle = o.y + o.h / 2 - CHIP_H / 2;
+  const spots = [
     { x: left, y: above },
     { x: right, y: above },
     { x: left, y: below },
     { x: right, y: below },
-    { x: o.x + o.w + CHIP_GAP, y: o.y + o.h / 2 - CHIP_H / 2 },
+    { x: o.x + o.w + CHIP_GAP, y: middle },
   ];
+
+  return spots.some((spot) =>
+    pinned(s, { h: CHIP_H, w, x: spot.x, y: spot.y }, ring)
+  )
+    ? [...spots, { x: o.x - CHIP_GAP - w, y: middle }]
+    : spots;
+};
+
+const meets = (a: Box, b: Box): boolean =>
+  a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+const holds = (b: Box, x: number, y: number): boolean =>
+  x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+
+const pinned = (s: Surface, b: Box, ring: Ring): boolean => {
+  const cx = ring.box.x + ring.box.w / 2;
+  const cy = ring.box.y + ring.box.h / 2;
+
+  return s.blocked.some(
+    (block) =>
+      meets(b, block.box) &&
+      !holds(block.box, cx, cy) &&
+      !(ring.el !== null && block.el.contains(ring.el))
+  );
 };
 
 const fits = (s: Surface, b: Box) =>
@@ -1234,15 +1320,20 @@ const forcedSpot = (
 ): Box => {
   const o = outerOf(s, ring);
   const spots = [
-    ...spotsFor(s, o, w),
+    ...spotsFor(s, o, w, ring),
     { x: o.x + CHIP_GAP, y: o.y + CHIP_GAP },
     { x: o.x + o.w - w - CHIP_GAP, y: o.y + CHIP_GAP },
     { x: o.x + CHIP_GAP, y: o.y + o.h - CHIP_H - CHIP_GAP },
   ].map((spot) => clampBox(s, spot.x, spot.y, w));
-  const free = spots.find((box) =>
+  const open = spots.filter((box) =>
     cellsOf(box).every((key) => !taken.has(key))
   );
-  const box = free ?? spots[0] ?? clampBox(s, o.x, o.y, w);
+  const free = open.find((box) => !pinned(s, box, ring)) ?? open[0];
+  const box =
+    free ??
+    spots.find((spot) => !pinned(s, spot, ring)) ??
+    spots[0] ??
+    clampBox(s, o.x, o.y, w);
 
   for (const key of cellsOf(box)) {
     taken.add(key);
@@ -1250,9 +1341,6 @@ const forcedSpot = (
 
   return box;
 };
-
-const meets = (a: Box, b: Box): boolean =>
-  a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 
 const inView = (s: Surface, ring: Ring): boolean =>
   ring.box.x + ring.box.w > Math.max(0, s.left) &&
@@ -1266,10 +1354,14 @@ const placeChip = (
   crossing: Crossing,
   commit = true
 ): Box | null => {
-  for (const spot of spotsFor(s, outerOf(s, ring), w)) {
+  for (const spot of spotsFor(s, outerOf(s, ring), w, ring)) {
     const box = { h: CHIP_H, w, x: spot.x, y: spot.y };
 
-    if (!fits(s, box) || crosses(s, box, ring, crossing)) {
+    if (
+      !fits(s, box) ||
+      pinned(s, box, ring) ||
+      crosses(s, box, ring, crossing)
+    ) {
       continue;
     }
 
@@ -2452,6 +2544,196 @@ const createOverlay = (
     };
   };
 
+  let pins: Pin[] = [];
+  let pinsKey = "";
+  let pinsVersion = -1;
+  let pinsWidth = -1;
+  let pinsHeight = -1;
+  let pinsAt = Number.NEGATIVE_INFINITY;
+  let pinsTimer = 0;
+
+  const restShift = (
+    el: Element,
+    style: CSSStyleDeclaration,
+    walk: Walk,
+    r: DOMRect
+  ): Point => {
+    if (walk.loose) {
+      return { x: scrollX, y: scrollY };
+    }
+
+    if (style.position === "fixed") {
+      return { x: 0, y: 0 };
+    }
+
+    return {
+      x: scrollX,
+      y: naturalTop(el, r, leadingNumber(style.top) || 0) - r.top,
+    };
+  };
+
+  const readPin = (el: Element, style: CSSStyleDeclaration): Pin | null => {
+    if (style.visibility === "hidden" || style.opacity === "0") {
+      return null;
+    }
+
+    const walk = walkChain(el);
+
+    if (walk.z <= 0 || walk.chain.length > 0) {
+      return null;
+    }
+
+    const shift = restShift(el, style, walk, el.getBoundingClientRect());
+    const boxes: Box[] = [];
+
+    for (const painter of paintersOf(el, style)) {
+      const b = painter.getBoundingClientRect();
+
+      if (b.width > 0 && b.height > 0) {
+        boxes.push({
+          h: b.height,
+          w: b.width,
+          x: b.left + shift.x,
+          y: b.top + shift.y,
+        });
+      }
+    }
+
+    return boxes.length > 0 ? { boxes, el, z: walk.z } : null;
+  };
+
+  const scanPins = (): Pin[] => {
+    const out: Pin[] = [];
+    const roots: Node[] = [DOC.body(document)];
+
+    for (const root of roots) {
+      const walker = DOC.createTreeWalker(
+        document,
+        root,
+        NodeFilter.SHOW_ELEMENT
+      );
+      let node = walker.firstChild();
+
+      while (node) {
+        let enter =
+          node instanceof Element && node !== panelHost && !isOwnNode(node);
+
+        if (enter && node instanceof Element) {
+          const style = getComputedStyle(node);
+
+          if (style.display === "none") {
+            enter = false;
+          } else if (
+            style.position === "fixed" ||
+            style.position === "sticky"
+          ) {
+            const pin = readPin(node, style);
+
+            if (pin) {
+              out.push(pin);
+            }
+
+            enter = false;
+          } else if (node.shadowRoot) {
+            roots.push(node.shadowRoot);
+          }
+        }
+
+        node = (enter ? walker.firstChild() : null) ?? nextOf(walker);
+      }
+    }
+
+    return out;
+  };
+
+  const refreshPins = (now: number) => {
+    if (
+      pinsVersion === version &&
+      pinsWidth === innerWidth &&
+      pinsHeight === innerHeight
+    ) {
+      return;
+    }
+
+    if (now - pinsAt < PIN_MS) {
+      if (!pinsTimer) {
+        pinsTimer = window.setTimeout(
+          () => {
+            pinsTimer = 0;
+            wake.request?.();
+          },
+          PIN_MS - (now - pinsAt)
+        );
+      }
+
+      return;
+    }
+
+    pinsAt = now;
+    pinsVersion = version;
+    pinsWidth = innerWidth;
+    pinsHeight = innerHeight;
+    pins = scanPins();
+
+    const key = pinsKeyOf(pins);
+
+    if (key !== pinsKey) {
+      pinsKey = key;
+
+      for (const layer of layers.values()) {
+        layer.dirty = true;
+      }
+    }
+  };
+
+  const restOrigin = (layer: Layer): Point | null => {
+    if (isPageKind(layer.kind) || layer.kind === "fixed") {
+      return { x: layer.bandLeft, y: layer.bandTop };
+    }
+
+    if (layer.kind === "sticky" && layer.sticky) {
+      const el = layer.sticky;
+      const r = el.getBoundingClientRect();
+      const inset = leadingNumber(getComputedStyle(el).top) || 0;
+
+      return {
+        x: r.left + scrollX + layer.bandLeft,
+        y: naturalTop(el, r, inset) + layer.bandTop,
+      };
+    }
+
+    return null;
+  };
+
+  const blocksOf = (layer: Layer): Block[] => {
+    const z = layer.host?.z;
+    const at = pins.length > 0 ? restOrigin(layer) : null;
+
+    if (z === undefined || at === null) {
+      return [];
+    }
+
+    const out: Block[] = [];
+
+    for (const pin of pins) {
+      if (
+        pin.z <= z ||
+        (layer.sticky !== null && pin.el.contains(layer.sticky))
+      ) {
+        continue;
+      }
+
+      for (const b of pin.boxes) {
+        out.push({
+          box: { h: b.h, w: b.w, x: b.x - at.x, y: b.y - at.y },
+          el: pin.el,
+        });
+      }
+    }
+
+    return out;
+  };
+
   const ringsOf = (layer: Layer, list: Entry[]) => {
     const dx = -layer.bandLeft;
     const dy = -layer.bandTop;
@@ -2915,6 +3197,7 @@ const createOverlay = (
 
       sizeSurface(s, plan.width, layer.bandHeight);
       s.floor = floorOf(plan);
+      s.blocked = blocksOf(layer);
       viewOf(layer);
       paint(s, rings);
 
@@ -3090,6 +3373,8 @@ const createOverlay = (
 
     endProbe(shifted, start, light);
     settleFollow(shifted, start);
+
+    refreshPins(start);
 
     const plans: Plan[] = [];
     const drop: Layer[] = [];
@@ -3481,6 +3766,7 @@ const createOverlay = (
   };
 
   const onLayout = () => {
+    pinsVersion = -1;
     invalidateAll();
     bump();
     redrawAll();
@@ -3690,6 +3976,7 @@ const createOverlay = (
     extentWaits.clear();
     cancelAnimationFrame(frame);
     window.clearTimeout(scrollTimer);
+    window.clearTimeout(pinsTimer);
     DOC.removeEventListener(document, "scroll", onScroll, true);
     window.removeEventListener("resize", onLayout);
     DOC.removeEventListener(document, "visibilitychange", onVisible);
