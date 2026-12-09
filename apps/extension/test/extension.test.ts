@@ -26,6 +26,11 @@ const BARE = `<!doctype html><html><head><meta name="viewport" content="width=de
 const FRAMED_BARE = `<!doctype html><html lang="en"><head><title>framed bare</title></head>
 <body><main><button></button><iframe src="/bare" title="bare document"></iframe></main></body></html>`;
 
+const ICON = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><text x="4" y="24" fill="#ccc">hi</text></svg>`;
+
+const FRAMED_SVG = `<!doctype html><html lang="en"><head><title>framed svg</title></head>
+<body><main><button></button><iframe src="/icon.svg" title="icon"></iframe></main></body></html>`;
+
 const CLOSED = `<!doctype html><html lang="en"><head><title>closed</title></head>
 <body><main><x-card></x-card></main>
 <script>
@@ -94,6 +99,8 @@ const PAGES = {
   "/copy-opener": COPY_OPENER,
   "/framed": FRAMED,
   "/framed-bare": FRAMED_BARE,
+  "/framed-svg": FRAMED_SVG,
+  "/icon.svg": ICON,
   "/opener": OPENER,
   "/overlap": OVERLAP,
   "/page": PAGE,
@@ -273,6 +280,29 @@ describe("extension", () => {
           timeout: TIMEOUT_MS,
         })
         .toBe("1");
+    },
+    TIMEOUT_MS * 2
+  );
+
+  it(
+    "finishes a frame whose document has no body",
+    async () => {
+      const tab = await harness.open("/framed-svg");
+
+      await harness.click(tab);
+
+      await expect
+        .poll(
+          async () => {
+            const title = await harness.title(tab);
+
+            return title.split("\n")[0];
+          },
+          {
+            timeout: TIMEOUT_MS,
+          }
+        )
+        .toBe("pomitka, WCAG 2.2 AA: 1 problem, 0 to review");
     },
     TIMEOUT_MS * 2
   );
