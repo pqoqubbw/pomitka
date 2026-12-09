@@ -6,7 +6,7 @@ import type { Entry } from "./core/registry";
 import { createChains } from "./core/source";
 import type { SourceResolver } from "./core/source";
 import type { WcagVersion } from "./core/wcag";
-import { detachNothing, noop } from "./noop";
+import { OFF, detachNothing } from "./noop";
 import { createAnswers, memoryAnswers } from "./report/answers";
 import type { AnswerEntry, AnswerStorage } from "./report/answers";
 import { markdownOf } from "./report/describe";
@@ -111,31 +111,17 @@ const validSelectors = (list: readonly string[]): string[] =>
     }
   });
 
-const NO_BODY =
-  "pomitka: this document has no body to check, so pomitka is off here; pass a root to check another element";
+const NO_BODY = "pomitka: no body to check here; pass a root";
 
 const bodyless = (id: string): Instance => {
   const error = new TypeError(NO_BODY);
 
   return {
-    answer: noop.answer,
-    answers: noop.answers,
-    destroy: noop.destroy,
-    destroyed: noop.destroyed,
+    ...OFF,
     id,
-    issues: noop.issues,
-    json: noop.json,
-    level: noop.level,
-    markdown: noop.markdown,
-    report: noop.report,
-    rescan: noop.rescan,
     get root(): Element {
       throw error;
     },
-    ruleOf: noop.ruleOf,
-    setLevel: noop.setLevel,
-    settled: noop.settled,
-    stats: noop.stats,
     subscribe: (listener, subscription = {}) => {
       if (subscription.replay === true) {
         try {
@@ -147,9 +133,6 @@ const bodyless = (id: string): Instance => {
 
       return detachNothing;
     },
-    targetSize: noop.targetSize,
-    version: VERSION,
-    wcag: noop.wcag,
   };
 };
 

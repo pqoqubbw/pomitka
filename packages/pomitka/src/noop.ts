@@ -5,12 +5,11 @@ const STATS = { checked: 0, checking: false, ms: 0, passes: 0 };
 
 const detachNothing = (): void => {};
 
-const noop: Instance = {
+const OFF: Omit<Instance, "id" | "root" | "subscribe"> = {
   answer: () => false,
   answers: () => [],
   destroy: () => {},
   destroyed: () => true,
-  id: "noop",
   issues: () => [],
   json: () => [],
   level: () => "aa",
@@ -29,17 +28,22 @@ const noop: Instance = {
     viewport: { height: 0, width: 0 },
   }),
   rescan: () => {},
-  get root(): Element {
-    throw new TypeError("pomitka is off, so it has no root");
-  },
   ruleOf: () => {},
   setLevel: () => {},
   settled: async () => await Promise.resolve(true),
   stats: () => ({ ...STATS }),
-  subscribe: () => () => {},
   targetSize: () => 24,
   version: VERSION,
   wcag: () => "2.2",
 };
 
-export { detachNothing, noop };
+const noop: Instance = {
+  ...OFF,
+  id: "noop",
+  get root(): Element {
+    throw new TypeError("pomitka is off, so it has no root");
+  },
+  subscribe: () => () => {},
+};
+
+export { OFF, detachNothing, noop };
