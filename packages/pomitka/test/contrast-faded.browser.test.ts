@@ -190,6 +190,21 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "linear.app properties column at 80% over the frame background",
   },
+  {
+    html: `
+      <div style="background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <canvas width="300" height="200" style="position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none"></canvas>
+        <header style="position: sticky; top: 0; z-index: 40; background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); padding: 18px">
+          <a style="color: rgb(82, 82, 91)">Developers</a>
+          <a data-expect="contrast:certain" style="color: rgb(187, 187, 187)">Ecosystem</a>
+        </header>
+        <header style="position: sticky; top: 56px; z-index: 40; background: rgba(255, 255, 255, 0.3); padding: 18px">
+          <a data-expect="contrast:review" style="color: rgb(82, 82, 91)">Console</a>
+        </header>
+        <div style="height: 1500px"></div>
+      </div>`,
+    name: "docs.avax.network header over a fixed canvas",
+  },
 ];
 
 describe("contrast on faded, masked and pinned layers", () => {

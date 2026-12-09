@@ -4511,12 +4511,94 @@ const unreadHolds = (
   }: { away: boolean; clear: boolean; ctx: RuleContext; text: DOMRect }
 ): boolean => {
   const apart = !away && !touches(node, style, text, ctx);
+  const behind = away ? null : veiledHolds(node, judge, ctx);
 
   if (judge.fails) {
-    return clear && apart;
+    return (clear && apart) || behind === false;
   }
 
-  return apart || faint(node, judge);
+  return apart || behind === true || faint(node, judge);
+};
+
+const veilsOver = (
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): Rgba[] | null => {
+  const tops: Rgba[] = [];
+  let sunk = false;
+
+  for (const at of CHAIN) {
+    if (at.contains(node)) {
+      break;
+    }
+
+    const layer = readLayer(at, ctx);
+    const above = paintsBelow(node, at);
+
+    if (above && sunk) {
+      return null;
+    }
+
+    sunk ||= !above;
+
+    if (above) {
+      if (
+        layer.opacity !== 1 ||
+        layer.group !== null ||
+        layer.image !== null ||
+        layer.insets.length > 0 ||
+        layer.wide ||
+        (layer.bg.a > 0 && !contains(rectOf(at, ctx), text)) ||
+        !BACKDROP_PLAIN.has(
+          layer.style.backdropFilter.replace(BLUR_ONLY, "blur")
+        )
+      ) {
+        return null;
+      }
+
+      tops.push(layer.bg);
+    }
+  }
+
+  return tops.some((top) => top.a > 0) ? tops.toReversed() : null;
+};
+
+const BACKDROP_PLAIN = new Set(["none", "blur"]);
+
+const veiledHolds = (
+  node: Element,
+  { fg, need, text }: Judge,
+  ctx: RuleContext
+): boolean | null => {
+  const tops = veilsOver(node, text, ctx);
+
+  if (tops === null || fg.a < 1) {
+    return null;
+  }
+
+  const backs = SHADES.map((shade) => {
+    let seen = shade;
+
+    for (const top of tops) {
+      seen = onto(top, seen);
+    }
+
+    return seen;
+  });
+  const sides = new Set(backs.map((back) => luminance(back) > luminance(fg)));
+
+  if (sides.size !== 1) {
+    return null;
+  }
+
+  const holds = backs.map((back) => clears(fg, back, need));
+
+  if (holds.every(Boolean)) {
+    return true;
+  }
+
+  return holds.some(Boolean) ? null : false;
 };
 
 type Pane = { bg: Rgba; opacity: number };
