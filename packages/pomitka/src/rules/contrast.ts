@@ -2070,6 +2070,33 @@ const variantsOf = (walked: Walked): Walked[] => {
   ];
 };
 
+const throughVeil = (
+  chain: Element[],
+  fg: Rgba,
+  canvas: Canvas,
+  ctx: RuleContext,
+  walked: Walked
+): { back: Mix; ratio: number; text: Mix } | null => {
+  let best: { back: Mix; ratio: number; text: Mix } | null = null;
+
+  for (const variant of variantsOf(walked).slice(1, -1)) {
+    composeMixes(chain, fg, canvas, ctx, variant);
+
+    const ratio = contrastRatio(TEXT_MIX, BACK_MIX);
+
+    if (best === null || ratio > best.ratio) {
+      best = { back: { ...BACK_MIX }, ratio, text: { ...TEXT_MIX } };
+    }
+  }
+
+  if (best !== null) {
+    Object.assign(TEXT_MIX, best.text);
+    Object.assign(BACK_MIX, best.back);
+  }
+
+  return best;
+};
+
 const spreadOf = (
   chain: Element[],
   fg: Rgba,
@@ -6123,7 +6150,24 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
       : unknownReview(PSEUDO_REASON, need, sample);
   }
 
-  return failed(el, sample, { back, exact, mapped, need, ratio, walked }, ctx);
+  const seen =
+    spread === "fails"
+      ? throughVeil(chain, sample.fg.rgba, canvas, ctx, { ...walked, fills })
+      : null;
+
+  return failed(
+    el,
+    sample,
+    {
+      back: seen?.back ?? back,
+      exact,
+      mapped,
+      need,
+      ratio: seen?.ratio ?? ratio,
+      walked,
+    },
+    ctx
+  );
 };
 
 const HELD = new Map<Element, number>();

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { COVERED_REASON } from "../src/core/reasons";
 import { MEDIA_REASON, contrast } from "../src/rules/contrast";
@@ -323,6 +323,42 @@ describe("contrast on more rows taken from real pages", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("docs.unsloth.ai link under a flat translucent image reports the colors seen through it", async () => {
+    const veil =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==";
+
+    document.body.innerHTML = `<section>
+      <style>
+        .lid { position: relative; display: grid; width: 245px; height: 56px; }
+        .lid::before { content: ""; position: relative; z-index: 10; grid-area: 1 / 1; background: url("${veil}") 0 0 / cover; }
+        .lid > div { position: relative; grid-area: 1 / 1; padding: 16px 40px; background: rgb(255, 255, 255); }
+        .lid a { position: relative; z-index: 5; color: rgb(85, 180, 140); font: 16px / 24px sans-serif; }
+      </style>
+      <div style="background: rgb(255, 255, 255); padding: 8px"><div class="lid"><div><a id="win" href="#win">Windows</a></div></div></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const running = engine;
+
+    await vi.waitFor(
+      async () => {
+        expect(running.loading()).toBeFalsy();
+        await running.flushNow();
+        expect(running.loading()).toBeFalsy();
+      },
+      { interval: 50, timeout: 6000 }
+    );
+
+    const [issue] = [...engine.issues.values()];
+
+    expect([issue?.tier, issue?.data?.ratio, issue?.data?.bg]).toStrictEqual([
+      "certain",
+      1.55,
+      "rgb(255 255 128)",
+    ]);
   });
 
   it("mintlify.com testimonial text over a photo card names the photo, not cover, unless a plain panel also blocks it", async () => {
