@@ -405,6 +405,127 @@ const traced = (
   return true;
 };
 
+const ONE_MASK = /^url\("?#(?<id>[^")]+)"?\)$/u;
+
+const lit = (child: Element, alphaOnly: boolean): boolean | null => {
+  const s = getComputedStyle(child);
+
+  if (s.display === "none") {
+    return false;
+  }
+
+  const fill = parseColor(s.fill);
+
+  if (
+    tagOf(child) !== "rect" ||
+    fill === null ||
+    s.transform !== "none" ||
+    !unpaintedFill(s.stroke) ||
+    !plain(s)
+  ) {
+    return null;
+  }
+
+  const { a, b, g, r } = fill.rgba;
+  const alpha = a * Number(s.fillOpacity) * Number(s.opacity);
+
+  return alpha > 0 && (alphaOnly || r > 0 || g > 0 || b > 0);
+};
+
+const PIXELS = /^-?[\d.]+(?:e[+-]?\d+)?px$/u;
+
+const rectBox = (rect: Element): DOMRect | null => {
+  const s = getComputedStyle(rect);
+  const sides = [s.x, s.y, s.width, s.height];
+
+  if (!sides.every((side) => PIXELS.test(side))) {
+    return null;
+  }
+
+  const [x = 0, y = 0, width = 0, height = 0] = sides.map(leadingNumber);
+
+  return new DOMRect(x, y, width, height);
+};
+
+const openings = (mask: Element): DOMRect[] | null => {
+  if (
+    (mask.getAttribute("maskContentUnits") ?? "userSpaceOnUse") !==
+    "userSpaceOnUse"
+  ) {
+    return null;
+  }
+
+  const alphaOnly = getComputedStyle(mask).maskType === "alpha";
+  const open: DOMRect[] = [];
+
+  for (const child of mask.children) {
+    const shown = lit(child, alphaOnly);
+    const box = shown === true ? rectBox(child) : null;
+
+    if (shown === null || (shown && box === null)) {
+      return null;
+    }
+
+    if (box !== null) {
+      open.push(box);
+    }
+  }
+
+  return open;
+};
+
+const userBox = (el: SVGGraphicsElement, region: DOMRect): DOMRect | null => {
+  const m = el.getScreenCTM()?.inverse();
+
+  if (m === undefined) {
+    return null;
+  }
+
+  const xs: number[] = [];
+  const ys: number[] = [];
+
+  for (const [x, y] of [
+    [region.left, region.top],
+    [region.right, region.top],
+    [region.left, region.bottom],
+    [region.right, region.bottom],
+  ] as const) {
+    xs.push(m.a * x + m.c * y + m.e);
+    ys.push(m.b * x + m.d * y + m.f);
+  }
+
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+
+  return new DOMRect(left, top, Math.max(...xs) - left, Math.max(...ys) - top);
+};
+
+const maskedAway = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  walk: Walk
+): boolean => {
+  const id = ONE_MASK.exec(s.maskImage)?.groups?.id;
+  const mask = id === undefined ? null : byIdIn(walk.root, id);
+  const open = mask === null || tagOf(mask) !== "mask" ? null : openings(mask);
+  const box =
+    open === null || walk.region === null || !(el instanceof SVGGraphicsElement)
+      ? null
+      : userBox(el, walk.region);
+
+  return (
+    open !== null &&
+    box !== null &&
+    open.every(
+      (rect) =>
+        rect.right + GAP <= box.left ||
+        rect.left - GAP >= box.right ||
+        rect.bottom + GAP <= box.top ||
+        rect.top - GAP >= box.bottom
+    )
+  );
+};
+
 const nodeInk = (el: Element, walk: Walk): boolean => {
   walk.seen.count += 1;
 
@@ -431,7 +552,7 @@ const nodeInk = (el: Element, walk: Walk): boolean => {
   const alpha = walk.alpha * Number(s.opacity);
 
   if (GROUPS.has(tag)) {
-    return childrenInk(el, { ...walk, alpha });
+    return maskedAway(el, s, walk) || childrenInk(el, { ...walk, alpha });
   }
 
   if (!SHAPES.has(tag)) {

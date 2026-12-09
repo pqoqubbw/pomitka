@@ -249,6 +249,26 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "mintlify.com text crossed by a faint decorative stroke is judged with the stroke on and off",
   },
+  {
+    html: `
+      <div style="position: relative; width: 400px; height: 200px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <span data-expect="contrast:certain" style="position: absolute; left: 20px; top: 40px; color: rgb(130, 130, 130)">Outside the band</span>
+        <span data-expect="contrast:review" style="position: absolute; left: 20px; top: 140px; color: rgb(130, 130, 130)">Inside the band</span>
+        <svg aria-hidden="true" viewBox="0 0 400 200" fill="none" style="position: absolute; inset: 0; width: 400px; height: 200px; pointer-events: none">
+          <defs>
+            <mask id="sweep-band">
+              <rect x="0" y="0" width="400" height="200" fill="#000"></rect>
+              <rect x="0" y="120" width="400" height="80" fill="#fff"></rect>
+            </mask>
+          </defs>
+          <g mask="url(#sweep-band)">
+            <path d="M 0 50 L 400 50" stroke="rgb(0, 0, 0)" stroke-width="1.15"></path>
+            <path d="M 0 150 L 400 150" stroke="rgb(0, 0, 0)" stroke-width="1.15"></path>
+          </g>
+        </svg>
+      </div>`,
+    name: "mintlify.com text under a dark stroke that a mask hides outside its band",
+  },
 ];
 
 describe("contrast on more rows taken from real pages", () => {
