@@ -369,6 +369,109 @@ describe("contrast while an entrance animation runs", () => {
     );
   });
 
+  it("judges the text again once a script that ran past the budget goes quiet", async () => {
+    document.body.innerHTML = `<p id="blink" style="color:#777">Blinking</p>`;
+
+    const blink = document.querySelector<HTMLElement>("#blink");
+    let step = 0;
+    const timer = window.setInterval(() => {
+      step += 1;
+
+      if (blink) {
+        blink.style.opacity = String(0.4 + step / 100);
+      }
+    }, 100);
+    const instance = createPomitka();
+    const contrastOf = (): string[] =>
+      instance
+        .issues()
+        .filter((issue) => issue.rule === "contrast")
+        .map((issue) => `${issue.tier}:${issue.reason ?? ""}`);
+
+    try {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 5600);
+      });
+
+      window.clearInterval(timer);
+
+      if (blink) {
+        blink.style.opacity = "1";
+      }
+
+      await vi.waitFor(
+        () => {
+          expect(contrastOf()).toStrictEqual(["certain:"]);
+        },
+        { interval: 100, timeout: 4000 }
+      );
+    } finally {
+      window.clearInterval(timer);
+      instance.destroy();
+    }
+  }, 25_000);
+
+  it("follows the ancestor that is fading now, not one that faded before", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="outer"><div id="inner"><p id="deep" style="margin: 0; color: rgb(110, 110, 110)">Deep</p></div></div>
+      </div>`;
+
+    const outer = document.querySelector<HTMLElement>("#outer");
+    const inner = document.querySelector<HTMLElement>("#inner");
+
+    if (inner) {
+      inner.style.opacity = "0.5";
+    }
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    if (inner) {
+      inner.style.opacity = "1";
+    }
+
+    await vi.waitFor(
+      () => {
+        expect(engine.loading()).toBeFalsy();
+      },
+      { interval: 20, timeout: 4000 }
+    );
+
+    const seen = new Set<string>();
+    const poll = window.setInterval(() => {
+      for (const reason of reasons(engine)) {
+        seen.add(reason);
+      }
+    }, 20);
+
+    try {
+      for (let step = 1; step <= 4; step += 1) {
+        if (outer) {
+          outer.style.opacity = String(1 - step / 10);
+        }
+
+        await new Promise((resolve) => {
+          setTimeout(resolve, 100);
+        });
+      }
+
+      await vi.waitFor(
+        () => {
+          expect(engine.loading()).toBeFalsy();
+        },
+        { interval: 50, timeout: 5000 }
+      );
+    } finally {
+      window.clearInterval(poll);
+    }
+
+    expect(
+      [...seen].filter((seenAs) => seenAs.includes("certain"))
+    ).toStrictEqual([]);
+  });
+
   it("reviews text a script leaves half faded once the style goes quiet", async () => {
     document.body.innerHTML = `
       <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">

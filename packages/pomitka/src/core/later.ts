@@ -97,6 +97,29 @@ const recheckLater = (
   );
 };
 
+const QUIET = new WeakMap<Element, number>();
+
+const recheckQuietly = (ctx: RuleContext, wait: number, el: Element): void => {
+  window.clearTimeout(QUIET.get(el));
+
+  const ref = new WeakRef(el);
+
+  QUIET.set(
+    el,
+    window.setTimeout(
+      guarded(ctx, () => {
+        const target = ref.deref();
+
+        if (target !== undefined) {
+          QUIET.delete(target);
+          fire(ctx, new Set([ref]));
+        }
+      }),
+      wait
+    )
+  );
+};
+
 const rechecksPending = (): boolean => {
   const now = performance.now();
 
@@ -109,4 +132,4 @@ const rechecksPending = (): boolean => {
   return false;
 };
 
-export { recheckLater, rechecksPending };
+export { recheckLater, recheckQuietly, rechecksPending };
