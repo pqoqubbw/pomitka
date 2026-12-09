@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createPomitka } from "../src";
 import { contrast } from "../src/rules/contrast";
@@ -156,13 +156,14 @@ const until = async (engine: Engine, want: string): Promise<string> => {
 describe("contrast on background images", () => {
   let engines: Engine[] = [];
 
-  afterEach(() => {
+  afterEach(async () => {
     for (const engine of engines) {
       engine.stop();
     }
 
     engines = [];
     document.body.replaceChildren();
+    await fetch("/__pomitka/reset/all");
   });
 
   const check = async (html: string): Promise<Engine> => {
@@ -286,12 +287,18 @@ describe("contrast on background images", () => {
       `<div style="background: rgb(255, 255, 255) url('${late}')"><p data-probe style="margin: 0; padding: 20px; color: rgb(0, 0, 0)">Inserted later</p></div>`
     );
 
-    await sleep(400);
-    await engine.flushNow();
-    await sleep(1500);
-    await engine.flushNow();
+    const loaded = new Image();
 
-    expect(verdict(engine)).toBe("pass");
+    loaded.src = late;
+    await loaded.decode();
+    await engine.flushNow();
+    await vi.waitFor(
+      async () => {
+        await engine.flushNow();
+        expect(verdict(engine)).toBe("pass");
+      },
+      { interval: 100, timeout: 4000 }
+    );
   });
 
   it("reads an image after a page that used many others", async () => {

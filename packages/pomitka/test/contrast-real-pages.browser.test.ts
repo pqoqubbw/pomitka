@@ -1908,13 +1908,14 @@ const CASES: readonly { name: string; html: string }[] = [
   },
 ];
 
-describe("contrast on census rows", () => {
+describe("contrast on rows taken from real pages", () => {
   let engine: Engine | null = null;
 
-  afterEach(() => {
+  afterEach(async () => {
     engine?.stop();
     engine = null;
     document.body.replaceChildren();
+    await fetch("/__pomitka/reset/all");
   });
 
   it.each(CASES)("$name", async ({ html }) => {

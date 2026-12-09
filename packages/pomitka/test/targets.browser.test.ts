@@ -53,10 +53,11 @@ const FIXTURE = `
 describe("targets", () => {
   let engine: Engine | null = null;
 
-  afterEach(() => {
+  afterEach(async () => {
     engine?.stop();
     engine = null;
     document.body.replaceChildren();
+    await fetch("/__pomitka/reset/all");
   });
 
   it("flags exactly the planted problems at aa", async () => {

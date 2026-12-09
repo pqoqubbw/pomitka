@@ -1641,20 +1641,12 @@ const markShare = (mark: Mark, text: DOMRect): number | null => {
   const x1 = Math.ceil(text.right - mark.box.left);
   const y0 = Math.floor(text.top - mark.box.top);
   const y1 = Math.ceil(text.bottom - mark.box.top);
+  const total = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
   let covered = 0;
-  let total = 0;
 
-  for (let y = y0; y < y1; y += 1) {
-    for (let x = x0; x < x1; x += 1) {
-      total += 1;
-
-      if (
-        x >= 0 &&
-        y >= 0 &&
-        x < width &&
-        y < height &&
-        (alphas[y * width + x] ?? 0) > MARK_INK
-      ) {
+  for (let y = Math.max(y0, 0); y < Math.min(y1, height); y += 1) {
+    for (let x = Math.max(x0, 0); x < Math.min(x1, width); x += 1) {
+      if ((alphas[y * width + x] ?? 0) > MARK_INK) {
         covered += 1;
       }
     }

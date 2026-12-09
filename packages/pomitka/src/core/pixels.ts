@@ -521,7 +521,7 @@ const loadSize = async (url: string): Promise<boolean> => {
 
   const { naturalHeight: h, naturalWidth: w } = img;
 
-  if (w <= 0 || h <= 0 || w === DEFAULT_SIZE[0] || h === DEFAULT_SIZE[1]) {
+  if (w <= 0 || h <= 0 || (w === DEFAULT_SIZE[0] && h === DEFAULT_SIZE[1])) {
     return false;
   }
 

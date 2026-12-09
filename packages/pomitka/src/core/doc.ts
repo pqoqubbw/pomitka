@@ -14,7 +14,7 @@ const descriptorOf = (name: string): PropertyDescriptor | null => {
   let found: PropertyDescriptor | null = null;
 
   for (
-    let proto = Object.getPrototypeOf(document) as object | null;
+    let proto: object | null = Document.prototype;
     proto !== null && found === null;
     proto = Object.getPrototypeOf(proto) as object | null
   ) {

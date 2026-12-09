@@ -76,7 +76,7 @@ const untouchedFixtures = (): Plugin => ({
 });
 
 const HELD_IMAGE =
-  /^\/__pomitka\/(?<verb>hold|release|flaky)\/(?<key>[\w-]+)$/u;
+  /^\/__pomitka\/(?<verb>hold|release|flaky|reset)\/(?<key>[\w-]+)$/u;
 
 const HELD_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="16"></svg>';
@@ -123,6 +123,21 @@ const heldImages = (): Plugin => {
           } else {
             held.set(key, [...(held.get(key) ?? []), response]);
           }
+
+          return;
+        }
+
+        if (verb === "reset") {
+          for (const waiting of held.values()) {
+            for (const image of waiting) {
+              serveHeld(image);
+            }
+          }
+
+          held.clear();
+          released.clear();
+          tries.clear();
+          response.end();
 
           return;
         }

@@ -199,7 +199,7 @@ const CASES: readonly { name: string; html: string }[] = [
   },
 ];
 
-describe("contrast on corpus 11 holdout rows", () => {
+describe("contrast on more rows taken from real pages", () => {
   let engine: Engine | null = null;
 
   afterEach(() => {

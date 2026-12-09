@@ -609,7 +609,7 @@ const NATIVE_REASON =
 
 type UaLook = { color: string; look: string };
 
-const uaLook = new Map<string, UaLook>();
+const UA_LOOK = new Map<string, UaLook>();
 
 const lookOf = (style: CSSStyleDeclaration): string =>
   `${style.backgroundColor}|${style.backgroundImage}|${style.borderTopStyle}|${style.borderTopWidth}`;
@@ -617,7 +617,7 @@ const lookOf = (style: CSSStyleDeclaration): string =>
 const defaultLook = (el: Element, scheme: string): UaLook => {
   const type = attrOf(el, "type") ?? "";
   const key = `${tagOf(el)}:${type}:${scheme}`;
-  const cached = uaLook.get(key);
+  const cached = UA_LOOK.get(key);
 
   if (cached !== undefined) {
     return cached;
@@ -640,7 +640,7 @@ const defaultLook = (el: Element, scheme: string): UaLook => {
     }
   );
 
-  uaLook.set(key, look);
+  UA_LOOK.set(key, look);
 
   return look;
 };
@@ -5067,15 +5067,16 @@ const solidPaint = (style: CSSStyleDeclaration): boolean =>
       allOrNothing(style[`border${side}Color`])
   );
 
-const pinnedChain = (el: Element): boolean => {
-  for (let at: Element | null = el; at; at = parentOf(at)) {
-    if (PINNED.has(getComputedStyle(at).position)) {
-      return true;
+const pinnedChain = (el: Element): boolean =>
+  indexIn("contrast:pinned-chain", el, () => {
+    for (let at: Element | null = el; at; at = parentOf(at)) {
+      if (PINNED.has(getComputedStyle(at).position)) {
+        return true;
+      }
     }
-  }
 
-  return false;
-};
+    return false;
+  });
 
 const plainScreen = (node: Element, el: Element): boolean =>
   node.getRootNode() === document && !ownText(node) && !pinnedChain(el);
