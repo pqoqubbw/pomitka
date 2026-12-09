@@ -263,13 +263,9 @@ const noClassVariable = {
   }),
 };
 
-const WAITS = new Map([
-  ["delay", 0],
-  ["sleep", 0],
-  ["wait", 0],
-  ["waitForTimeout", 0],
-  ["setTimeout", 1],
-]);
+const WAITS = new Set(["delay", "sleep", "wait", "waitForTimeout"]);
+
+const FROM_SRC = /(?:^|\/)src(?:\/|$)/u;
 
 const calleeName = (callee) => {
   if (callee.type === "Identifier") {
@@ -282,7 +278,63 @@ const calleeName = (callee) => {
     : null;
 };
 
-const literalNumber = (node) => {
+const windowsOf = (program) => {
+  const imported = new Set();
+  const local = new Map();
+
+  for (const statement of program.body) {
+    if (
+      statement.type === "ImportDeclaration" &&
+      FROM_SRC.test(statement.source.value)
+    ) {
+      for (const specifier of statement.specifiers) {
+        imported.add(specifier.local.name);
+      }
+    }
+
+    const declaration =
+      statement.type === "ExportNamedDeclaration"
+        ? statement.declaration
+        : statement;
+
+    if (declaration?.type === "VariableDeclaration") {
+      for (const declarator of declaration.declarations) {
+        if (declarator.id.type === "Identifier" && declarator.init) {
+          local.set(declarator.id.name, declarator.init);
+        }
+      }
+    }
+  }
+
+  return { imported, local };
+};
+
+const paramNames = (fn) =>
+  fn.params.map((param) => {
+    const target = param.type === "AssignmentPattern" ? param.left : param;
+
+    return target.type === "Identifier" ? target.name : "";
+  });
+
+const isFunction = (node) =>
+  node?.type === "ArrowFunctionExpression" ||
+  node?.type === "FunctionExpression" ||
+  node?.type === "FunctionDeclaration";
+
+const children = (node) =>
+  Object.entries(node).flatMap(([key, value]) => {
+    if (key === "parent") {
+      return [];
+    }
+
+    if (Array.isArray(value)) {
+      return value.filter((item) => typeof item?.type === "string");
+    }
+
+    return typeof value?.type === "string" ? [value] : [];
+  });
+
+const leavesOf = (node, scope, seen) => {
   const value = unwrap(node);
 
   if (!value) {
@@ -290,39 +342,164 @@ const literalNumber = (node) => {
   }
 
   if (value.type === "Literal" && typeof value.value === "number") {
-    return value.value;
+    return { fromSrc: false, literal: value.value, params: [] };
   }
 
-  if (value.type === "UnaryExpression" && value.operator === "-") {
-    const inner = literalNumber(value.argument);
+  if (value.type === "Identifier") {
+    if (scope.imported.has(value.name)) {
+      return { fromSrc: true, literal: null, params: [] };
+    }
 
-    return inner === null ? null : -inner;
+    if (scope.params.has(value.name)) {
+      return { fromSrc: false, literal: null, params: [value.name] };
+    }
+
+    const init = scope.local.get(value.name);
+
+    if (init === undefined || seen.has(value.name)) {
+      return null;
+    }
+
+    return leavesOf(init, scope, new Set([...seen, value.name]));
+  }
+
+  if (
+    value.type === "MemberExpression" &&
+    value.object.type === "Identifier" &&
+    scope.imported.has(value.object.name)
+  ) {
+    return { fromSrc: true, literal: null, params: [] };
+  }
+
+  if (value.type === "UnaryExpression") {
+    return leavesOf(value.argument, scope, seen);
   }
 
   if (value.type === "BinaryExpression") {
-    const left = literalNumber(value.left);
-    const right = literalNumber(value.right);
+    const left = leavesOf(value.left, scope, seen);
+    const right = leavesOf(value.right, scope, seen);
 
-    return left === null || right === null ? null : Number.NaN;
+    return left === null || right === null
+      ? null
+      : {
+          fromSrc: left.fromSrc === true || right.fromSrc === true,
+          literal: null,
+          params: [...left.params, ...right.params],
+        };
   }
 
   return null;
 };
 
+const allowed = (leaves) =>
+  leaves !== null &&
+  (leaves.fromSrc === true || leaves.literal === 0 || leaves.params.length > 0);
+
+const waitIndex = (call, forwarders) => {
+  const name = calleeName(call.callee);
+
+  if (name === null) {
+    return null;
+  }
+
+  return WAITS.has(name) ? 0 : (forwarders.get(name) ?? null);
+};
+
+const walk = (node, params, visit) => {
+  const inner = isFunction(node)
+    ? new Set([...params, ...paramNames(node).filter(Boolean)])
+    : params;
+
+  visit(node, inner);
+
+  for (const child of children(node)) {
+    walk(child, inner, visit);
+  }
+};
+
+const forwardersOf = (program, windows) => {
+  const forwarders = new Map();
+  const functions = [];
+
+  for (const statement of program.body) {
+    const declaration =
+      statement.type === "ExportNamedDeclaration"
+        ? statement.declaration
+        : statement;
+
+    if (declaration?.type === "VariableDeclaration") {
+      for (const declarator of declaration.declarations) {
+        if (
+          declarator.id.type === "Identifier" &&
+          isFunction(declarator.init)
+        ) {
+          functions.push([declarator.id.name, declarator.init]);
+        }
+      }
+    } else if (declaration?.type === "FunctionDeclaration" && declaration.id) {
+      functions.push([declaration.id.name, declaration]);
+    }
+  }
+
+  for (let changed = true; changed;) {
+    changed = false;
+
+    for (const [name, fn] of functions) {
+      const own = paramNames(fn);
+
+      walk(fn.body, new Set(own.filter(Boolean)), (node, params) => {
+        if (node.type !== "CallExpression" || forwarders.has(name)) {
+          return;
+        }
+
+        const index = waitIndex(node, forwarders);
+        const leaves =
+          index === null
+            ? null
+            : leavesOf(
+                node.arguments[index],
+                { ...windows, params },
+                new Set()
+              );
+        const param = leaves?.params.find(
+          (item) => item !== "" && own.includes(item)
+        );
+
+        if (param !== undefined) {
+          forwarders.set(name, own.indexOf(param));
+          changed = true;
+        }
+      });
+    }
+  }
+
+  return forwarders;
+};
+
 const noLiteralWait = {
   create: (context) => ({
-    CallExpression: (node) => {
-      const name = calleeName(node.callee);
-      const index = name === null ? undefined : WAITS.get(name);
-      const delay =
-        index === undefined ? null : literalNumber(node.arguments[index]);
+    Program: (program) => {
+      const windows = windowsOf(program);
+      const forwarders = forwardersOf(program, windows);
 
-      if (delay !== null && delay !== 0) {
-        context.report({
-          message: `Wait for a signal (settled(), flushNow() after a rule window imported from src, expect.poll), not a literal ${name}. A delay the fixture itself needs goes in a named constant.`,
-          node: node.arguments[index],
-        });
-      }
+      walk(program, new Set(), (node, params) => {
+        if (node.type !== "CallExpression") {
+          return;
+        }
+
+        const index = waitIndex(node, forwarders);
+        const delay = index === null ? undefined : node.arguments[index];
+
+        if (
+          delay !== undefined &&
+          !allowed(leavesOf(delay, { ...windows, params }, new Set()))
+        ) {
+          context.report({
+            message: `Wait for a signal (settled(), flushNow() after a rule window imported from src, expect.poll, vi.waitFor), not a fixed ${calleeName(node.callee)}. Only a window imported from src, or arithmetic on one, may be waited out.`,
+            node: delay,
+          });
+        }
+      });
     },
   }),
 };

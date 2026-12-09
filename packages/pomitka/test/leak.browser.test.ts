@@ -7,7 +7,6 @@ import type { Change, Issue } from "../src/types";
 
 const ROWS = 2000;
 const GC_ROUNDS = 4;
-const FADE_MS = 1600;
 
 const RELEASE = { interval: 200, timeout: 10_000 };
 
@@ -115,8 +114,6 @@ const removeSection = async (
   expect(
     issuesIn(changes).some((issue) => issue.el.matches(`section ${PROBE}`))
   ).toBe(false);
-
-  await wait(FADE_MS);
 
   return { changes, gone };
 };

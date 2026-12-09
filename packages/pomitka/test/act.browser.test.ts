@@ -6,6 +6,7 @@ import everyCase from "./act/all/cases.json";
 import cases from "./act/cases.json";
 import map from "./act/map.json";
 import { FRAME_CSS, NARROWED, pooled, selected } from "./oracle";
+import { probeResult } from "./probe-state";
 import { writeReport } from "./report";
 
 type Case = (typeof cases)[number];
@@ -57,8 +58,6 @@ const CASES: Case[] = [
       title: testcase.title,
     })),
 ];
-
-const PROBE_POLL_MS = 25;
 
 const INSTANT_REFRESH = new Set([
   "24a98a3ff6a69e073f768bb198671ea6a1c4568a",
@@ -126,32 +125,11 @@ const load = async (testcase: Case, level: string): Promise<Found[]> => {
     script.setAttribute("src", PROBE);
     (doc.head ?? doc.documentElement).append(script);
 
-    const started = performance.now();
+    const result = structuredClone(
+      await probeResult(win, "__act", WAIT_MS)
+    ) as { issues: Found[] };
 
-    for (;;) {
-      const probe: unknown = Reflect.get(win, "__act");
-      const state = typeof probe === "object" && probe !== null ? probe : {};
-
-      if ("error" in state) {
-        throw new Error(String(state.error));
-      }
-
-      if ("result" in state) {
-        const result = structuredClone(state.result) as {
-          issues: Found[];
-        };
-
-        return result.issues;
-      }
-
-      if (performance.now() - started > WAIT_MS) {
-        throw new Error("probe timed out");
-      }
-
-      await new Promise((resolve) => {
-        setTimeout(resolve, PROBE_POLL_MS);
-      });
-    }
+    return result.issues;
   } finally {
     frame.remove();
   }

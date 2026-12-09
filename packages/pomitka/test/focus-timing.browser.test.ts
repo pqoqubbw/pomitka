@@ -198,7 +198,7 @@ describe("live timing and route checks", () => {
           [timedRedirect]
         );
 
-        const began = performance.now();
+        const scripted = { done: false };
 
         later(1200, () => {
           void fetch(location.href).then(() => {
@@ -218,15 +218,13 @@ describe("live timing and route checks", () => {
 
         later(LAST_TIMER_MS, () => {
           history.replaceState(null, "", location.pathname);
+          scripted.done = true;
         });
 
         await expect.poll(() => attempts, POLL).toStrictEqual(["/after-fetch"]);
 
-        await wait(
-          Math.max(began + LAST_TIMER_MS - performance.now(), 0) +
-            NETWORK_CHECK_MS +
-            MARGIN_MS
-        );
+        await expect.poll(() => scripted.done, POLL).toBe(true);
+        await wait(NETWORK_CHECK_MS + MARGIN_MS);
 
         await userEvent.click(element("#save"));
 

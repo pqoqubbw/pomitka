@@ -1,6 +1,6 @@
 import { commands } from "vitest/browser";
 
-import { wait } from "../src/live/keyboard";
+import { probeResult } from "./probe-state";
 
 type Found = {
   rule: string;
@@ -33,8 +33,6 @@ const NARROWED = ONLY.size > 0;
 
 const selected = (rules: readonly string[]): boolean =>
   ONLY.size === 0 || rules.some((rule) => ONLY.has(rule));
-const PROBE_POLL_MS = 25;
-
 const WAIT_MS = 12_000;
 
 const isFound = (value: unknown): value is Found =>
@@ -69,32 +67,14 @@ const audited = async (win: Window, doc: Document): Promise<Found[]> => {
   script.setAttribute("src", PROBE);
   (doc.head ?? doc.documentElement).append(script);
 
-  const started = performance.now();
+  const result = await probeResult(win, "__oracle", WAIT_MS);
 
-  for (;;) {
-    const probe: unknown = Reflect.get(win, "__oracle");
-    const state = typeof probe === "object" && probe !== null ? probe : {};
-
-    if ("error" in state) {
-      throw new Error(String(state.error));
-    }
-
-    if (
-      "result" in state &&
-      typeof state.result === "object" &&
-      state.result !== null &&
-      "issues" in state.result &&
-      Array.isArray(state.result.issues)
-    ) {
-      return [...(state.result.issues as unknown[])].filter(isFound);
-    }
-
-    if (performance.now() - started > WAIT_MS) {
-      throw new Error("probe timed out");
-    }
-
-    await wait(PROBE_POLL_MS);
-  }
+  return typeof result === "object" &&
+    result !== null &&
+    "issues" in result &&
+    Array.isArray(result.issues)
+    ? [...(result.issues as unknown[])].filter(isFound)
+    : [];
 };
 
 const silence = (frame: HTMLIFrameElement): void => {

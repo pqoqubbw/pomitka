@@ -340,4 +340,4 @@ const anchorUnderHeader: Rule = {
   watch,
 };
 
-export { anchorUnderHeader };
+export { anchorUnderHeader, STILL_FRAMES };

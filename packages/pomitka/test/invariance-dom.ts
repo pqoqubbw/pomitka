@@ -1,4 +1,5 @@
-import { wait } from "../src/live/keyboard";
+import { vi } from "vitest";
+
 import { RULES } from "../src/rules";
 import type { Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
@@ -143,11 +144,16 @@ const frameReady = (frame: HTMLIFrameElement): boolean => {
 };
 
 const framesLoaded = async (frame: HTMLIFrameElement): Promise<void> => {
-  const started = performance.now();
-
-  while (!frameReady(frame) && performance.now() - started < FRAME_MS) {
-    await wait(FRAME_POLL_MS);
-  }
+  await vi
+    .waitFor(
+      () => {
+        if (!frameReady(frame)) {
+          throw new Error("the frame is still loading");
+        }
+      },
+      { interval: FRAME_POLL_MS, timeout: FRAME_MS }
+    )
+    .catch(() => null);
 };
 
 const findings = async (

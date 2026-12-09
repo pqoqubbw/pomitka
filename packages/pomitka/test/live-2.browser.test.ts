@@ -8,18 +8,17 @@ import {
 } from "../src/rules/character-shortcuts";
 import { focusAppearance } from "../src/rules/focus-appearance";
 import { focusNavigation } from "../src/rules/focus-navigation";
-import { inputNavigates } from "../src/rules/input-navigates";
-import { pasteBlocked } from "../src/rules/paste-blocked";
+import {
+  inputNavigates,
+  WINDOW_MS as CHANGE_MS,
+} from "../src/rules/input-navigates";
+import { AFTER_MS, pasteBlocked } from "../src/rules/paste-blocked";
 import type { Rule, Target } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer, pressTab } from "./helpers";
 
 const POLL = { interval: 50, timeout: 4000 };
 const MARGIN_MS = 50;
-const AFTER_MS = 100;
-const CHANGE_MS = 300;
-const SLOW_MS = 700;
-const TICK_MS = 50;
 const LONG = 40_000;
 
 const element = (selector: string): HTMLElement => {
@@ -53,7 +52,7 @@ const findings = (engine: Engine): string[] =>
 const settleFrames = async (): Promise<void> => {
   await nextFrame();
   await nextFrame();
-  await wait(MARGIN_MS);
+  await nextFrame();
 };
 
 const tabThrough = async (presses: number): Promise<void> => {
@@ -399,19 +398,19 @@ describe("live interaction checks", () => {
         });
 
         await userEvent.click(element("#clicker"));
-        await wait(MARGIN_MS);
+        await nextFrame();
 
         element("#field").blur();
         element("#field").focus();
         location.href = "/scripted";
 
-        await wait(MARGIN_MS);
+        await nextFrame();
         await tabThrough(1);
         await userEvent.keyboard("{Enter}");
-        await wait(MARGIN_MS);
+        await nextFrame();
         await tabThrough(1);
         await userEvent.keyboard("{Enter}");
-        await wait(MARGIN_MS);
+        await nextFrame();
 
         element("#query").addEventListener("keydown", (event) => {
           if (event.key === "Enter") {
@@ -422,7 +421,7 @@ describe("live interaction checks", () => {
 
         element("#query").focus();
         await userEvent.keyboard("{Enter}");
-        await wait(MARGIN_MS);
+        await nextFrame();
         await current.flushNow();
 
         expect(attempts).toContain("/searched");
@@ -459,7 +458,7 @@ describe("live interaction checks", () => {
         await userEvent.click(element("#quiet"));
         await wait(CHANGE_MS + MARGIN_MS);
         await userEvent.click(element("#slow"));
-        await wait(SLOW_MS + MARGIN_MS);
+        await expect.poll(() => attempts, POLL).toContain("/late");
 
         const pick = element("#pick");
 
@@ -608,7 +607,11 @@ describe("live interaction checks", () => {
         });
 
         element("#idle").focus();
-        await wait(TICK_MS * 2 + MARGIN_MS);
+
+        await expect
+          .poll(() => Number(clock.textContent), POLL)
+          .toBeGreaterThanOrEqual(2);
+
         await userEvent.keyboard("q");
         await userEvent.keyboard("x");
         await wait(EFFECT_MS + MARGIN_MS);

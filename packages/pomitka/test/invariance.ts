@@ -1,8 +1,8 @@
-import { wait } from "../src/live/keyboard";
 import { RULES } from "../src/rules";
 import type { Target } from "../src/types";
 import { findings } from "./invariance-dom";
 import type { Layout, Transform } from "./invariance-dom";
+import { probeResult } from "./probe-state";
 
 type Fixture = {
   name: string;
@@ -43,8 +43,6 @@ const INLINE_ONLY: Partial<Record<Transform, ReadonlySet<string>>> = {
 
 const PROBE = "/packages/pomitka/test/invariance-probe.ts";
 const BASE = "/packages/pomitka/test/";
-const PROBE_POLL_MS = 20;
-
 const WAIT_MS = 60_000;
 const FRAMES = 4;
 const TESTER_CSS =
@@ -117,36 +115,20 @@ const framed = async (
     script.src = PROBE;
     doc.head.append(script);
 
-    const started = performance.now();
-
-    for (;;) {
-      const state: unknown = Reflect.get(win, "__invariance");
-
-      if (typeof state === "object" && state !== null) {
-        if ("error" in state) {
-          throw new Error(String(state.error));
-        }
-
-        if (
-          "result" in state &&
-          typeof state.result === "object" &&
-          state.result !== null
-        ) {
-          return Object.fromEntries(
-            Object.entries(state.result).map(([layout, list]) => [
-              layout,
-              Array.isArray(list) ? list.map(String) : [],
-            ])
-          );
-        }
+    const result = await probeResult(win, "__invariance", WAIT_MS).catch(
+      (error: unknown) => {
+        throw new Error(`${String(error)} on ${fixture.name}`);
       }
+    );
 
-      if (performance.now() - started > WAIT_MS) {
-        throw new Error(`probe timed out on ${fixture.name}`);
-      }
-
-      await wait(PROBE_POLL_MS);
-    }
+    return Object.fromEntries(
+      Object.entries(
+        typeof result === "object" && result !== null ? result : {}
+      ).map(([layout, list]) => [
+        layout,
+        Array.isArray(list) ? list.map(String) : [],
+      ])
+    );
   } finally {
     frame.remove();
   }

@@ -378,4 +378,4 @@ const fakeLink: Rule = {
   watch,
 };
 
-export { fakeLink };
+export { fakeLink, SETTLE_MS };
