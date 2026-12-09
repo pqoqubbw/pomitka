@@ -35,20 +35,23 @@ const NAMED_EASING =
 const BEZIER =
   /^cubic-bezier\(\s*[\d.]+\s*,\s*(?<y1>-?[\d.]+)\s*,\s*[\d.]+\s*,\s*(?<y2>-?[\d.]+)\s*\)$/u;
 
-const STEPS = 4;
+const STEPS = 2;
 
-const SOON_MS = 5000;
+const ENDING_MS = 5000;
 
-const endsSoon = (animation: Animation): boolean => {
+const leftOf = (animation: Animation): number => {
   const timing = animation.effect?.getComputedTiming();
   const rate = Math.abs(animation.playbackRate);
 
-  return (
-    timing !== undefined &&
-    rate > 0 &&
-    (Number(timing.endTime) - Number(timing.localTime ?? 0)) / rate <= SOON_MS
-  );
+  if (!timing || rate === 0) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  return (Number(timing.endTime) - Number(timing.localTime ?? 0)) / rate;
 };
+
+const tracked = (el: Element): boolean =>
+  el.getClientRects().length > 0 || getComputedStyle(el).display === "contents";
 
 const inUnit = (value: number): boolean => value >= 0 && value <= 1;
 
@@ -73,7 +76,16 @@ const valuesOf = (effect: KeyframeEffect): number[] | null => {
     return null;
   }
 
-  for (const frame of effect.getKeyframes()) {
+  const frames = effect.getKeyframes();
+
+  if (
+    !frames.some((frame) => frame.computedOffset === 0) ||
+    !frames.some((frame) => frame.computedOffset === 1)
+  ) {
+    return null;
+  }
+
+  for (const frame of frames) {
     const value = Number(frame.opacity);
 
     if (
@@ -100,7 +112,9 @@ const spread = (values: readonly number[]): number[] => {
     (_, step) => low + ((high - low) * step) / STEPS
   );
 
-  return [...new Set([...values, ...steps])].toSorted((a, b) => a - b);
+  return [...new Set([...values, ...steps])]
+    .filter((value) => value > 0)
+    .toSorted((a, b) => a - b);
 };
 
 const seenOf = (animation: Animation): Seen | null => {
@@ -126,7 +140,12 @@ const seenOf = (animation: Animation): Seen | null => {
   }
 
   if (once) {
-    return { kind: endsSoon(animation) ? "settling" : "moving" };
+    return {
+      kind:
+        leftOf(animation) <= ENDING_MS && tracked(effect.target)
+          ? "settling"
+          : "moving",
+    };
   }
 
   const values = [...keys].every(
@@ -151,7 +170,13 @@ const motionsOf = (): Map<Element, Seen[]> => {
         : null;
 
     if (seen !== null && target !== null) {
-      found.set(target, [...(found.get(target) ?? []), seen]);
+      const list = found.get(target);
+
+      if (list === undefined) {
+        found.set(target, [seen]);
+      } else {
+        list.push(seen);
+      }
     }
   }
 
@@ -185,4 +210,4 @@ const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
 };
 
 export type { Swing };
-export { motionIn };
+export { ENDING_MS, leftOf, motionIn };

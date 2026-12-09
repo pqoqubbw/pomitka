@@ -1,39 +1,103 @@
 import type { RuleContext } from "../types";
 import { parseColor } from "./color";
 import { upright } from "./cover";
+import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
 import { leadingNumber } from "./number";
 
 type Slice = { height: number; width: number; x: number; y: number };
 
+type Paint = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+type Print = { drawn: boolean; sign: number };
+
+type Watch = { at: number; sign: number; still: boolean | null };
+
 const PROBE = 256;
 
-const MAX_PIXELS = 4_194_304;
+const MAX_PIXELS = 2_097_152;
+
+const CONFIRM_MS = 1000;
+
+const SLACK_MS = 100;
 
 const ALPHA = 3;
 
+const SIGN_BASE = 257;
+
+const ALPHA_WORD = 16_777_216;
+
+const SIGN_PRIME = 4_294_967_291;
+
 const SIDES = ["top", "right", "bottom", "left"] as const;
+
+const WATCHES = new WeakMap<RuleContext, WeakMap<HTMLCanvasElement, Watch>>();
+
+const DUE = new Set<number>();
 
 const widthOf = (s: CSSStyleDeclaration, part: string): number =>
   leadingNumber(s.getPropertyValue(part)) || 0;
 
-const scratchOf = (
-  width: number,
-  height: number
-): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null => {
+const freshPaint = (): Paint | null => {
   if (typeof OffscreenCanvas === "function") {
-    return new OffscreenCanvas(width, height).getContext("2d", {
+    return new OffscreenCanvas(1, 1).getContext("2d", {
       willReadFrequently: true,
     });
   }
 
-  const canvas = document.createElement("canvas");
+  return DOC.createTag(document, "canvas").getContext("2d", {
+    willReadFrequently: true,
+  });
+};
 
-  canvas.width = width;
-  canvas.height = height;
+const paintOf = (
+  width: number,
+  height: number,
+  ctx: RuleContext
+): Paint | null => {
+  const paint = ctx.pass("canvas:scratch", freshPaint);
 
-  return canvas.getContext("2d", { willReadFrequently: true });
+  if (paint === null) {
+    return null;
+  }
+
+  const { canvas } = paint;
+
+  if (canvas.width < width || canvas.height < height) {
+    canvas.width = Math.max(canvas.width, width);
+    canvas.height = Math.max(canvas.height, height);
+  } else {
+    paint.clearRect(0, 0, width, height);
+  }
+
+  paint.imageSmoothingQuality = "high";
+
+  return paint;
+};
+
+const pixelsOf = (
+  canvas: HTMLCanvasElement,
+  { height, width, x, y }: Slice,
+  scale: number,
+  ctx: RuleContext
+): Uint8ClampedArray | null => {
+  const wide = Math.max(1, Math.ceil(width * scale));
+  const tall = Math.max(1, Math.ceil(height * scale));
+
+  try {
+    const paint = paintOf(wide, tall, ctx);
+
+    if (paint === null) {
+      return null;
+    }
+
+    paint.drawImage(canvas, x, y, width, height, 0, 0, wide, tall);
+
+    return paint.getImageData(0, 0, wide, tall).data;
+  } catch {
+    return null;
+  }
 };
 
 const inked = (data: Uint8ClampedArray): boolean => {
@@ -46,53 +110,110 @@ const inked = (data: Uint8ClampedArray): boolean => {
   return false;
 };
 
-const readInk = (
-  canvas: HTMLCanvasElement,
-  { height, width, x, y }: Slice,
-  scale: number
-): boolean | null => {
-  const wide = Math.max(1, Math.ceil(width * scale));
-  const tall = Math.max(1, Math.ceil(height * scale));
+const printFrom = (data: Uint8ClampedArray): Print => {
+  const words = new Uint32Array(
+    data.buffer,
+    data.byteOffset,
+    data.byteLength / 4
+  );
+  let sign = 0;
+  let drawn = false;
 
-  try {
-    const paint = scratchOf(wide, tall);
-
-    if (paint === null) {
-      return null;
-    }
-
-    paint.imageSmoothingQuality = "high";
-    paint.drawImage(canvas, x, y, width, height, 0, 0, wide, tall);
-
-    return inked(paint.getImageData(0, 0, wide, tall).data);
-  } catch {
-    return null;
+  for (const word of words) {
+    sign = (sign * SIGN_BASE + word + 1) % SIGN_PRIME;
+    drawn ||= word >= ALPHA_WORD;
   }
+
+  return { drawn, sign };
 };
 
-const drawnAnywhere = (
-  canvas: HTMLCanvasElement,
-  ctx: RuleContext
-): boolean => {
+const printOf = (canvas: HTMLCanvasElement, ctx: RuleContext): Print | null => {
   const known = ctx.pass(
-    "canvas:drawn",
-    () => new Map<HTMLCanvasElement, boolean>()
+    "canvas:prints",
+    () => new Map<HTMLCanvasElement, Print | null>()
   );
-  let drawn = known.get(canvas);
 
-  if (drawn === undefined) {
-    const { height, width } = canvas;
-    const whole = { height, width, x: 0, y: 0 };
-
-    drawn =
-      readInk(canvas, whole, Math.min(1, PROBE / Math.max(width, height))) ===
-        true ||
-      (width * height <= MAX_PIXELS && readInk(canvas, whole, 1) === true);
-
-    known.set(canvas, drawn);
+  if (known.has(canvas)) {
+    return known.get(canvas) ?? null;
   }
 
-  return drawn;
+  const { height, width } = canvas;
+  const whole = { height, width, x: 0, y: 0 };
+  const data =
+    width * height <= MAX_PIXELS
+      ? pixelsOf(canvas, whole, 1, ctx)
+      : pixelsOf(canvas, whole, PROBE / Math.max(width, height), ctx);
+  const print = data === null ? null : printFrom(data);
+
+  known.set(canvas, print);
+
+  return print;
+};
+
+const watchesOf = (ctx: RuleContext): WeakMap<HTMLCanvasElement, Watch> => {
+  let watches = WATCHES.get(ctx);
+
+  if (watches === undefined) {
+    watches = new WeakMap();
+    WATCHES.set(ctx, watches);
+  }
+
+  return watches;
+};
+
+const recheckLater = (ctx: RuleContext): void => {
+  const due = performance.now() + CONFIRM_MS + SLACK_MS;
+
+  DUE.add(due);
+
+  window.setTimeout(() => {
+    try {
+      ctx.rescan?.();
+    } finally {
+      window.setTimeout(() => {
+        DUE.delete(due);
+      }, SLACK_MS);
+    }
+  }, CONFIRM_MS);
+};
+
+const stillOf = (
+  canvas: HTMLCanvasElement,
+  sign: number,
+  ctx: RuleContext
+): boolean => {
+  const watches = watchesOf(ctx);
+  const watch = watches.get(canvas);
+  const now = performance.now();
+
+  if (watch === undefined) {
+    watches.set(canvas, { at: now, sign, still: null });
+    recheckLater(ctx);
+
+    return false;
+  }
+
+  if (watch.still === false) {
+    return false;
+  }
+
+  if (watch.sign !== sign) {
+    watch.still = false;
+
+    return false;
+  }
+
+  if (watch.still === null && now - watch.at >= CONFIRM_MS) {
+    watch.still = true;
+  }
+
+  return watch.still === true;
+};
+
+const canvasesSettling = (): boolean => {
+  const now = performance.now();
+
+  return [...DUE].some((due) => due > now);
 };
 
 const isCanvas = (el: Element): el is HTMLCanvasElement =>
@@ -176,7 +297,10 @@ const canvasBlank = (
     return true;
   }
 
-  return readInk(node, slice, 1) === false && drawnAnywhere(node, ctx);
+  const under = pixelsOf(node, slice, 1, ctx);
+  const print = under === null || inked(under) ? null : printOf(node, ctx);
+
+  return print !== null && print.drawn && stillOf(node, print.sign, ctx);
 };
 
-export { canvasBlank };
+export { canvasBlank, canvasesSettling };

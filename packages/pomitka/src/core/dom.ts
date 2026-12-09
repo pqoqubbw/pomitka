@@ -100,6 +100,27 @@ const isRendered = (el: Element): boolean => {
 const isInvisible = (el: Element): boolean =>
   !el.checkVisibility(OPAQUE_OPTIONS);
 
+const isInvisibleWith = (
+  el: Element,
+  held: ReadonlyMap<Element, number>
+): boolean => {
+  if (held.size === 0) {
+    return isInvisible(el);
+  }
+
+  if (!el.checkVisibility(VISIBILITY_OPTIONS)) {
+    return true;
+  }
+
+  for (let at: Element | null = el; at; at = parentOf(at)) {
+    if ((held.get(at) ?? Number(getComputedStyle(at).opacity)) === 0) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const isAriaHidden = (el: Element): boolean =>
   flatClosestOf(el, '[aria-hidden="true" i]') !== null;
 
@@ -285,6 +306,7 @@ export {
   isFocusable,
   isInert,
   isInvisible,
+  isInvisibleWith,
   isRendered,
   pointerOrigin,
   probeControl,

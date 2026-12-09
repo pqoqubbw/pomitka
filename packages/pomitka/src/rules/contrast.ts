@@ -36,7 +36,7 @@ import type { FlatSheet } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import {
   isDisabled,
-  isInvisible,
+  isInvisibleWith,
   styleOf,
   tagOf,
   probeControl,
@@ -2353,7 +2353,7 @@ const unseen = (el: Element): boolean => {
   const style = styleOf(el);
 
   if (style.display !== "contents") {
-    return isInvisible(el) || clippedAway(style);
+    return isInvisibleWith(el, HELD) || clippedAway(style);
   }
 
   const parent = parentOf(el);
@@ -2430,7 +2430,7 @@ const verdict = (
     return review(WIDE_REASON);
   }
 
-  UNDER.canvas = false;
+  resetUnder();
 
   const covered =
     harmless === null
@@ -3946,7 +3946,7 @@ const overUnder = (
   { backs, floor, text }: Over,
   ctx: RuleContext
 ): Finding | null => {
-  UNDER.canvas = false;
+  resetUnder();
 
   return backs.some((back) =>
     underOthers(
@@ -5357,10 +5357,15 @@ const holdsBeside =
       : fillHolds(node, style, judge, { away, ctx });
   };
 
-const UNDER = { canvas: false };
+const UNDER = { canvases: 0, others: 0 };
+
+const resetUnder = (): void => {
+  UNDER.canvases = 0;
+  UNDER.others = 0;
+};
 
 const coveredReason = (): string =>
-  UNDER.canvas ? MEDIA_REASON : COVERED_REASON;
+  UNDER.canvases > 0 && UNDER.others === 0 ? MEDIA_REASON : COVERED_REASON;
 
 const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
   const beside = holdsBeside(whole, ctx);
@@ -5374,7 +5379,13 @@ const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
     const holds =
       drawn === true || beside(node, style, shadow, away, spill, at);
 
-    UNDER.canvas = drawn === false && !holds && !paintsAbove(node, whole.el);
+    if (!holds) {
+      if (drawn === false && !paintsAbove(node, whole.el)) {
+        UNDER.canvases += 1;
+      } else {
+        UNDER.others += 1;
+      }
+    }
 
     return holds;
   };
@@ -5491,7 +5502,7 @@ const othersAt = (
     ctx
   );
 
-  UNDER.canvas = false;
+  resetUnder();
 
   return underOthers(sample.from, text, ctx, harmless, false, true);
 };
@@ -5839,9 +5850,22 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
 
 const HELD = new Map<Element, number>();
 
+type Kept = { found: Finding; target: string };
+
 const LAST = {
   held: false,
-  seen: new WeakMap<Element, Map<string, Finding>>(),
+  seen: new WeakMap<RuleContext, WeakMap<Element, Kept>>(),
+};
+
+const keptOf = (ctx: RuleContext): WeakMap<Element, Kept> => {
+  let kept = LAST.seen.get(ctx);
+
+  if (kept === undefined) {
+    kept = new WeakMap();
+    LAST.seen.set(ctx, kept);
+  }
+
+  return kept;
 };
 
 const remember = (
@@ -5854,15 +5878,10 @@ const remember = (
   }
 
   if (found === null) {
-    LAST.seen.get(el)?.delete(ctx.target);
-
-    return found;
+    keptOf(ctx).delete(el);
+  } else {
+    keptOf(ctx).set(el, { found, target: ctx.target });
   }
-
-  const seen = LAST.seen.get(el) ?? new Map<string, Finding>();
-
-  seen.set(ctx.target, found);
-  LAST.seen.set(el, seen);
 
   return found;
 };
@@ -5914,7 +5933,9 @@ const motionOutcome = (
   if (motion === "settling") {
     LAST.held = true;
 
-    return LAST.seen.get(el)?.get(ctx.target) ?? null;
+    const kept = keptOf(ctx).get(el);
+
+    return kept?.target === ctx.target ? kept.found : null;
   }
 
   return motion === null || HELD.has(motion.el)

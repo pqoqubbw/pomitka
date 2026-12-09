@@ -136,6 +136,109 @@ describe("contrast while an entrance animation runs", () => {
     expect(reasons(engine)).toStrictEqual(before);
   });
 
+  it.each(["-0.2s", "-1.5s"])(
+    "keeps text that fails whenever it shows certain at delay %s",
+    async (delay) => {
+      document.body.innerHTML = `
+        <style>@keyframes blink { 0%, 49% { opacity: 0; } 50%, 100% { opacity: 1; } }</style>
+        <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+          <div style="animation: blink 2s ${delay} infinite"><p id="blink" style="margin: 0; color: rgb(160, 160, 160)">Blinking</p></div>
+        </div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(reasons(engine)).toStrictEqual(["blink:certain:"]);
+    }
+  );
+
+  it("does not trust a looping fade whose start is the underlying opacity", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="pulse" style="opacity: 0.3"><p id="implicit" style="margin: 0; color: rgb(0, 0, 0)">Pulsing</p></div>
+      </div>`;
+
+    document.querySelector("#pulse")?.animate([{ opacity: 1 }], {
+      direction: "alternate",
+      duration: 1000,
+      iterations: Number.POSITIVE_INFINITY,
+    });
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(reasons(engine)).toStrictEqual([`implicit:review:${MOVING}`]);
+  });
+
+  it("judges text once a short fade is paused", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="host"></div>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    const host = document.querySelector("#host");
+
+    host?.insertAdjacentHTML(
+      "beforeend",
+      `<div id="paused-box"><p id="paused" style="margin: 0; color: rgb(160, 160, 160)">Paused</p></div>`
+    );
+
+    const fade = document
+      .querySelector("#paused-box")
+      ?.animate([{ opacity: 1 }, { opacity: 0.9 }], { duration: 3000 });
+
+    await engine.flushNow();
+
+    expect(reasons(engine)).toStrictEqual([]);
+
+    fade?.pause();
+
+    await vi.waitFor(
+      () => {
+        expect(reasons(engine)).toStrictEqual(["paused:certain:"]);
+      },
+      { interval: 100, timeout: 5000 }
+    );
+  });
+
+  it("judges text inserted into a container that was already fading", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="fading"></div>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    const fading = document.querySelector("#fading");
+
+    fading?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 2500 });
+    await engine.flushNow();
+
+    fading?.insertAdjacentHTML(
+      "beforeend",
+      `<p id="late" style="margin: 0; color: rgb(160, 160, 160)">Arrived late</p>`
+    );
+
+    await engine.flushNow();
+
+    expect(reasons(engine)).toStrictEqual([]);
+
+    await vi.waitFor(
+      () => {
+        expect(reasons(engine)).toStrictEqual(["late:certain:"]);
+      },
+      { interval: 50, timeout: 5000 }
+    );
+  });
+
   it.skipIf(!CSS.supports("animation-timeline: view()"))(
     "judges a carousel card dimmed by its scroll position over every opacity it can take",
     async () => {

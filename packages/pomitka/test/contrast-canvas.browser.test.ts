@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { COVERED_REASON } from "../src/core/reasons";
 import { contrast, MEDIA_REASON } from "../src/rules/contrast";
@@ -7,8 +7,11 @@ import { audit, mismatches } from "./helpers";
 
 type Drawn = { x: number; y: number; w: number; h: number };
 
-const draw = (canvas: HTMLCanvasElement, rects: readonly Drawn[]): void => {
-  const paint = canvas.getContext("2d");
+const draw = (
+  canvas: HTMLCanvasElement | null,
+  rects: readonly Drawn[]
+): void => {
+  const paint = canvas?.getContext("2d") ?? null;
 
   if (paint === null) {
     return;
@@ -100,6 +103,55 @@ const CASES: readonly {
   },
   {
     html: FOOTER(
+      `<canvas width="1600" height="600" style="pointer-events: none; position: absolute; left: 0; top: 0; z-index: -10; width: 800px; height: 300px"></canvas>`,
+      `<h3 data-expect="contrast:certain" style="margin: 0; font: 14px sans-serif; color: rgb(163, 163, 163)">Explore</h3>`
+    ),
+    ink: [
+      { h: 600, w: 120, x: 0, y: 0 },
+      { h: 600, w: 120, x: 1480, y: 0 },
+    ],
+    name: "a canvas backed at twice its css size that draws only at the sides",
+  },
+  {
+    html: FOOTER(
+      `<canvas width="1600" height="600" style="pointer-events: none; position: absolute; left: 0; top: 0; z-index: -10; width: 800px; height: 300px"></canvas>`,
+      `<h3 data-expect="contrast:review" style="margin: 0; font: 14px sans-serif; color: rgb(10, 10, 10)">Explore</h3>`
+    ),
+    ink: [
+      { h: 600, w: 120, x: 0, y: 0 },
+      { h: 4, w: 4, x: 420, y: 12 },
+    ],
+    name: "a canvas backed at twice its css size with a dot under the text",
+    reason: MEDIA_REASON,
+  },
+  {
+    html: FOOTER(
+      `<canvas width="800" height="300" style="pointer-events: none; position: absolute; left: -20px; top: -20px; z-index: -10; width: 800px; height: 300px; padding: 20px"></canvas>`,
+      `<h3 data-expect="contrast:review" style="margin: 0; font: 14px sans-serif; color: rgb(10, 10, 10)">Explore</h3>`
+    ),
+    ink: [...SIDES, { h: 2, w: 2, x: 210, y: 6 }],
+    name: "a padded canvas maps its content box under the text",
+    reason: MEDIA_REASON,
+  },
+  {
+    html: FOOTER(
+      `<canvas width="800" height="300" style="pointer-events: none; position: absolute; left: -20px; top: -20px; z-index: -10; width: 800px; height: 300px; padding: 20px"></canvas>`,
+      `<h3 data-expect="contrast:certain" style="margin: 0; font: 14px sans-serif; color: rgb(163, 163, 163)">Explore</h3>`
+    ),
+    ink: SIDES,
+    name: "a padded canvas that draws only at the sides",
+  },
+  {
+    html: FOOTER(
+      `<div style="position: absolute; inset: 0; z-index: -10; filter: blur(4px)"><canvas width="800" height="300" style="pointer-events: none; display: block; width: 800px; height: 300px"></canvas></div>`,
+      `<h3 data-expect="contrast:review" style="margin: 0; font: 14px sans-serif; color: rgb(10, 10, 10)">Explore</h3>`
+    ),
+    ink: SIDES,
+    name: "a canvas under a blurring ancestor stays unknown",
+    reason: COVERED_REASON,
+  },
+  {
+    html: FOOTER(
       SUNK_CANVAS,
       `<h3 data-expect="contrast:review" style="margin: 0; font: 14px sans-serif; color: rgb(10, 10, 10)">Explore</h3>`
     ),
@@ -108,6 +160,26 @@ const CASES: readonly {
     reason: MEDIA_REASON,
   },
 ];
+
+const confirmed = async (): Promise<Engine> => {
+  const engine = await audit("aa", [contrast]);
+
+  await vi.waitFor(
+    () => {
+      expect(engine.loading()).toBeFalsy();
+    },
+    { interval: 50, timeout: 4000 }
+  );
+
+  await engine.flushNow();
+
+  return engine;
+};
+
+const reviews = (engine: Engine): (string | undefined)[] =>
+  [...engine.issues.values()].flatMap((issue) =>
+    issue.tier === "review" ? [issue.reason] : []
+  );
 
 describe("contrast over a canvas", () => {
   let engine: Engine | null = null;
@@ -125,14 +197,53 @@ describe("contrast over a canvas", () => {
       draw(canvas, ink);
     }
 
-    engine = await audit("aa", [contrast]);
+    engine = await confirmed();
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
 
-    expect(
-      [...engine.issues.values()].flatMap((issue) =>
-        issue.tier === "review" ? [issue.reason] : []
-      )
-    ).toStrictEqual(reason === undefined ? [] : [reason]);
+    expect(reviews(engine)).toStrictEqual(reason === undefined ? [] : [reason]);
+  });
+
+  it("keeps text in review when the canvas redraws under it before the second read", async () => {
+    document.body.innerHTML = `<section>${FOOTER(
+      SUNK_CANVAS,
+      `<h3 style="margin: 0; font: 14px sans-serif; color: rgb(10, 10, 10)">Explore</h3>`
+    )}</section>`;
+
+    const canvas = document.querySelector("canvas");
+
+    draw(canvas, SIDES);
+
+    window.setTimeout(() => {
+      draw(canvas, [{ h: 300, w: 800, x: 0, y: 0 }]);
+    }, 300);
+
+    engine = await confirmed();
+
+    expect(reviews(engine)).toStrictEqual([MEDIA_REASON]);
+  });
+
+  it("keeps text in review over a canvas that keeps animating away from it", async () => {
+    document.body.innerHTML = `<section>${FOOTER(
+      SUNK_CANVAS,
+      `<h3 style="margin: 0; font: 14px sans-serif; color: rgb(10, 10, 10)">Explore</h3>`
+    )}</section>`;
+
+    const canvas = document.querySelector("canvas");
+    let step = 0;
+    const timer = window.setInterval(() => {
+      step += 1;
+      draw(canvas, [{ h: 2, w: 2, x: 100 + (step % 50), y: 280 }]);
+    }, 50);
+
+    draw(canvas, SIDES);
+
+    try {
+      engine = await confirmed();
+
+      expect(reviews(engine)).toStrictEqual([MEDIA_REASON]);
+    } finally {
+      window.clearInterval(timer);
+    }
   });
 });
