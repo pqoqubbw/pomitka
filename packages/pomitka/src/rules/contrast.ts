@@ -77,7 +77,6 @@ import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
 import { argsOfList, linearLayers, listOf, noImage } from "../core/layers";
 import { maskIsInert, maskPeak, maskRange } from "../core/mask";
-import type { Scroll } from "../core/mask";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
 import {
@@ -1559,12 +1558,14 @@ const stuckIn = (still: boolean, layer: Layer, scrollers: Scrollers): boolean =>
     scrollers.x === null &&
     scrollers.y === null);
 
+type Travel = { rest: number; span: [number, number] };
+
 const travelIn = (
   scroller: Element | null,
   { box, seen, still }: { box: DOMRect; seen: DOMRect; still: boolean },
   axis: "x" | "y",
   ctx: RuleContext
-): [number, number] | null | undefined => {
+): Travel | null | undefined => {
   if (scroller === null) {
     return null;
   }
@@ -1574,7 +1575,7 @@ const travelIn = (
   const size = across ? seen.width : seen.height;
 
   if (still) {
-    return [start, start + size];
+    return { rest: start, span: [start, start + size] };
   }
 
   const reversed = flipped(readLayer(scroller, ctx).style, axis);
@@ -1599,15 +1600,23 @@ const travelIn = (
   const first = Math.max(from, start + now - low - room);
   const last = Math.min(to, start + now - low + size);
 
-  return last > first ? [first, last] : [start, start + size];
+  return {
+    rest: start + now,
+    span: last > first ? [first, last] : [start, start + size],
+  };
 };
 
-const travelRect = (seen: DOMRect, box: DOMRect, scroll: Scroll): DOMRect => {
-  const x = scroll.x ?? [seen.left - box.left, seen.right - box.left];
-  const y = scroll.y ?? [seen.top - box.top, seen.bottom - box.top];
-
-  return new DOMRect(box.left + x[0], box.top + y[0], x[1] - x[0], y[1] - y[0]);
-};
+const restRect = (
+  seen: DOMRect,
+  box: DOMRect,
+  { x, y }: { x: Travel | null; y: Travel | null }
+): DOMRect =>
+  new DOMRect(
+    box.left + (x?.rest ?? seen.left - box.left),
+    box.top + (y?.rest ?? seen.top - box.top),
+    seen.width,
+    seen.height
+  );
 
 type Fade = { at: number; hi: number; lo: number };
 
@@ -1652,7 +1661,7 @@ const maskReasons = (
     return withReason(reasons, MASK_REASON);
   }
 
-  const scroll = { x, y };
+  const scroll = { x: x?.span ?? null, y: y?.span ?? null };
 
   if (maskIsInert(layer.style, box, seen, scroll)) {
     return reasons;
@@ -1661,7 +1670,7 @@ const maskReasons = (
   const range =
     fades === undefined || !upright(node)
       ? null
-      : maskRange(layer.style, box, travelRect(seen, box, scroll));
+      : maskRange(layer.style, box, restRect(seen, box, { x, y }));
 
   if (range === null) {
     return withReason(reasons, MASK_REASON);
