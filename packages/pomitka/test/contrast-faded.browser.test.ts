@@ -218,6 +218,26 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "mintlify.com page title with a rule drawn after it",
   },
+  {
+    html: `
+      <style>
+        .frame-narrow::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 9; pointer-events: none; background: linear-gradient(rgb(255, 255, 255) 0px, rgba(255, 255, 255, 0.737) 19%, rgba(255, 255, 255, 0.54) 34%, rgba(255, 255, 255, 0.38) 47%, rgba(255, 255, 255, 0.28) 56.5%, rgba(255, 255, 255, 0.192) 65%, rgba(255, 255, 255, 0.125) 73%, rgba(255, 255, 255, 0.075) 80.2%, rgba(255, 255, 255, 0.043) 86.1%, rgba(255, 255, 255, 0.02) 91%, rgba(255, 255, 255, 0.008) 95.2%, rgba(255, 255, 255, 0.004) 98.2%, rgba(255, 255, 255, 0)) }
+      </style>
+      <div class="frame-narrow" style="background: rgb(253, 253, 252); padding: 32px 20px 400px; font: 14px/20px sans-serif">
+        <h1 style="margin: 0; font: 500 14px/20px sans-serif; color: rgb(17, 17, 17)">Benji Taylor</h1>
+      </div>`,
+    name: "benji.org name half under a short top fade",
+  },
+  {
+    html: `
+      <style>
+        .frame-deep::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 40px; z-index: 9; pointer-events: none; background: linear-gradient(rgb(255, 255, 255) 0px, rgba(255, 255, 255, 0.737) 19%, rgba(255, 255, 255, 0.54) 34%, rgba(255, 255, 255, 0.38) 47%, rgba(255, 255, 255, 0.28) 56.5%, rgba(255, 255, 255, 0.192) 65%, rgba(255, 255, 255, 0.125) 73%, rgba(255, 255, 255, 0.075) 80.2%, rgba(255, 255, 255, 0.043) 86.1%, rgba(255, 255, 255, 0.02) 91%, rgba(255, 255, 255, 0.008) 95.2%, rgba(255, 255, 255, 0.004) 98.2%, rgba(255, 255, 255, 0)) }
+      </style>
+      <div class="frame-deep" style="background: rgb(253, 253, 252); padding: 22px 20px 400px; font: 14px/20px sans-serif">
+        <h1 data-expect="contrast:review" style="margin: 0; font: 500 14px/20px sans-serif; color: rgb(100, 100, 100)">Benji Taylor</h1>
+      </div>`,
+    name: "a gray name half under a short top fade",
+  },
 ];
 
 describe("contrast on faded, masked and pinned layers", () => {

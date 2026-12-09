@@ -1774,11 +1774,21 @@ const restingAt = (
 
   const rest = restOf(steps, text, 0);
 
-  return rest !== null &&
-    rest.height < FAR &&
-    meets(fill.rect, rest) &&
-    covers(fill.rect, rest)
-    ? rest
+  if (rest === null || rest.height >= FAR || !meets(fill.rect, rest)) {
+    return null;
+  }
+
+  return covers(fill.rect, rest) ? rest : partOf(fill.rect, rest);
+};
+
+const partOf = (outer: DOMRect, inner: DOMRect): DOMRect | null => {
+  const left = Math.max(outer.left, inner.left);
+  const top = Math.max(outer.top, inner.top);
+  const right = Math.min(outer.right, inner.right);
+  const bottom = Math.min(outer.bottom, inner.bottom);
+
+  return right > left && bottom > top
+    ? new DOMRect(left, top, right - left, bottom - top)
     : null;
 };
 
