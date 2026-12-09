@@ -60,6 +60,7 @@ import {
   paintedBox,
   PSEUDOS,
   pseudoLook,
+  shadowReach,
   shadowTones,
 } from "../core/fills";
 import type {
@@ -3418,6 +3419,7 @@ const failsOverAny = (
         fails: true,
         fg: sample.fg.rgba,
         floor,
+        inner: floorOf(CHAIN, text, ctx).inner,
         need,
         text,
         whole: true,
@@ -3946,6 +3948,7 @@ const overUnder = (
           fails: false,
           fg: sample.fg.rgba,
           floor,
+          inner: floorOf(CHAIN, text, ctx).inner,
           need,
           text,
           whole: true,
@@ -4323,6 +4326,8 @@ type Judge = {
   need: number;
   text: DOMRect;
   lid?: Element | null;
+  inner?: Inner | null;
+  buried?: boolean;
 };
 
 const fadeBy = (color: Rgba, alpha: number): Rgba => ({
@@ -4392,10 +4397,14 @@ const faint = (node: Element, { base, el, fg, need }: Judge): boolean => {
 
 const failsBeside = (
   node: Element,
-  { fails, floor, text }: Judge
+  { buried, fails, floor, text }: Judge
 ): boolean | null => {
   if (!fails) {
     return null;
+  }
+
+  if (buried === true && floor !== null && sunkUnder(node, floor)) {
+    return true;
   }
 
   if (inkOver(node, text)) {
@@ -4427,7 +4436,8 @@ const shadowHolds = (
   node: Element,
   judge: Judge,
   tones: Tones,
-  alpha: number
+  alpha: number,
+  caps: readonly number[] | null = null
 ): boolean => {
   const { el, fails, fg, floor, need } = judge;
   const above = paintsAbove(node, el);
@@ -4448,8 +4458,8 @@ const shadowHolds = (
   const shade = (back: Rgba, step: number): Rgba => {
     let shaded = back;
 
-    for (const tone of tones) {
-      shaded = onto(fadeBy(tone, alpha * step), shaded);
+    for (const [at, tone] of indexed(tones)) {
+      shaded = onto(fadeBy(tone, alpha * step * (caps?.[at] ?? 1)), shaded);
     }
 
     return shaded;
@@ -4509,12 +4519,35 @@ const unreadHolds = (
   return apart || faint(node, judge);
 };
 
+type Pane = { bg: Rgba; opacity: number };
+
+const seenThrough = (
+  steps: readonly Pane[],
+  from: number,
+  back: Rgba,
+  ink: Rgba | null
+): Rgba => {
+  const render = (at: number, beneath: Rgba): Rgba => {
+    const step = steps[at];
+
+    if (step === undefined) {
+      return ink === null ? beneath : onto(ink, beneath);
+    }
+
+    const inner = render(at - 1, at <= from ? onto(step.bg, beneath) : beneath);
+
+    return step.opacity === 1 ? inner : mixRgba(beneath, inner, step.opacity);
+  };
+
+  return render(steps.length - 1, back);
+};
+
 const failsOver = (
   { fg, floor, need }: Judge,
   backs: readonly Rgba[],
   ctx: RuleContext
 ): boolean => {
-  const above: Rgba[] = [];
+  const steps: Pane[] = [];
 
   for (const node of CHAIN) {
     if (node === floor) {
@@ -4523,25 +4556,27 @@ const failsOver = (
 
     const layer = readLayer(node, ctx);
 
-    if (!flatLayer(layer) || (layer.look?.fills?.length ?? 0) > 0) {
+    if (
+      !flatLayer({ ...layer, bg: TRANSPARENT, opacity: 1 }) ||
+      (layer.look?.fills?.length ?? 0) > 0
+    ) {
       return false;
     }
 
-    above.push(layer.bg);
+    steps.push({ bg: layer.bg, opacity: layer.opacity });
   }
 
-  return backs.every(
-    (back) =>
-      !clears(fg, back, need) &&
-      above.every((_, at) => {
-        let seen = back;
+  return backs.every((back) =>
+    times(steps.length + 1, (index) => index).every((index) => {
+      const from = index - 1;
 
-        for (let step = at; step >= 0; step -= 1) {
-          seen = onto(above[step] ?? TRANSPARENT, seen);
-        }
-
-        return !clears(fg, seen, need);
-      })
+      return (
+        contrastRatio(
+          seenThrough(steps, from, back, fg),
+          seenThrough(steps, from, back, null)
+        ) < need
+      );
+    })
   );
 };
 
@@ -4845,26 +4880,12 @@ const HIDDEN = { by: false };
 
 const GLYPH_SPILL = 0.25;
 
-const hides = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
-  const layer = readLayer(node, ctx);
-  const { text } = judge;
-  const spill = text.height * GLYPH_SPILL;
-  const box = paintedBox(rectOf(node, ctx), layer.style);
-
-  if (
-    layer.bg.a < 1 ||
-    layer.style.visibility !== "visible" ||
-    box === null ||
-    box.left > text.left - spill ||
-    box.top > text.top - spill ||
-    box.right < text.right + spill ||
-    box.bottom < text.bottom + spill ||
-    !upright(node) ||
-    !paintsOver(node, judge.el)
-  ) {
-    return false;
-  }
-
+const keepsPaint = (
+  node: Element,
+  judge: Judge,
+  box: DOMRect,
+  ctx: RuleContext
+): boolean => {
   for (let at: Element | null = node; at; at = parentOf(at)) {
     if (at.contains(judge.el)) {
       return true;
@@ -4884,6 +4905,79 @@ const hides = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
   }
 
   return false;
+};
+
+const hides = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
+  const layer = readLayer(node, ctx);
+  const { text } = judge;
+  const spill = text.height * GLYPH_SPILL;
+  const box = paintedBox(rectOf(node, ctx), layer.style);
+
+  return (
+    layer.bg.a >= 1 &&
+    layer.style.visibility === "visible" &&
+    box !== null &&
+    box.left <= text.left - spill &&
+    box.top <= text.top - spill &&
+    box.right >= text.right + spill &&
+    box.bottom >= text.bottom + spill &&
+    upright(node) &&
+    paintsOver(node, judge.el) &&
+    keepsPaint(node, judge, box, ctx)
+  );
+};
+
+const BORDER_SIDES = ["Top", "Right", "Bottom", "Left"] as const;
+
+const allOrNothing = (color: string): boolean => {
+  const alpha = parseColor(color)?.rgba.a;
+
+  return alpha === 0 || alpha === 1;
+};
+
+const solidPaint = (style: CSSStyleDeclaration): boolean =>
+  noImage(style.backgroundImage) &&
+  style.mixBlendMode === "normal" &&
+  style.filter === "none" &&
+  style.backdropFilter === "none" &&
+  (style.outlineStyle === "none" || allOrNothing(style.outlineColor)) &&
+  BORDER_SIDES.every(
+    (side) =>
+      style.getPropertyValue(`border-${side.toLowerCase()}-style`) === "none" ||
+      allOrNothing(style[`border${side}Color`])
+  );
+
+const pinnedChain = (el: Element): boolean => {
+  for (let at: Element | null = el; at; at = parentOf(at)) {
+    if (PINNED.has(getComputedStyle(at).position)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const plainScreen = (node: Element, el: Element): boolean =>
+  node.getRootNode() === document && !ownText(node) && !pinnedChain(el);
+
+const screensOver = (
+  node: Element,
+  judge: Judge,
+  ctx: RuleContext
+): boolean => {
+  const layer = readLayer(node, ctx);
+  const box = paintedBox(rectOf(node, ctx), layer.style);
+
+  return (
+    layer.bg.a >= 1 &&
+    layer.style.visibility === "visible" &&
+    box !== null &&
+    plainScreen(node, judge.el) &&
+    solidPaint(layer.style) &&
+    upright(node) &&
+    paintsOver(node, judge.el) &&
+    keepsPaint(node, judge, box, ctx)
+  );
 };
 
 type Blend = (b: number, s: number) => number;
@@ -5077,9 +5171,48 @@ const toneHolds = (
   return judge.fails ? holds === false : holds === true;
 };
 
+const CLIPPING = new Set(["clip", "hidden"]);
+
+const screenedBy = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
+  for (let at: Element | null = node; at; at = parentOf(at)) {
+    if (at.contains(judge.el)) {
+      return false;
+    }
+
+    const { style } = readLayer(at, ctx);
+
+    if (style.position === "absolute" || style.position === "fixed") {
+      return false;
+    }
+
+    const above = parentOf(at);
+
+    if (above === null || above.contains(judge.el)) {
+      return false;
+    }
+
+    const host = readLayer(above, ctx).style;
+
+    if (
+      CLIPPING.has(host.overflowX) &&
+      CLIPPING.has(host.overflowY) &&
+      screensOver(above, judge, ctx)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const othersHold =
-  (judge: Judge, ctx: RuleContext): Harmless =>
+  (whole: Judge, ctx: RuleContext): Harmless =>
   (node, style, shadow, away, spill) => {
+    const judge =
+      whole.inner && whole.inner.scope.contains(node)
+        ? { ...whole, buried: true, floor: whole.inner.floor }
+        : whole;
+
     if (
       judge.fails &&
       !shadow &&
@@ -5088,6 +5221,13 @@ const othersHold =
     ) {
       HIDDEN.by = true;
 
+      return true;
+    }
+
+    if (
+      (!shadow && spill === undefined && screensOver(node, judge, ctx)) ||
+      screenedBy(node, judge, ctx)
+    ) {
       return true;
     }
 
@@ -5114,16 +5254,33 @@ const othersHold =
           node,
           judge,
           shadowTones(style.boxShadow),
-          Number(style.opacity)
+          Number(style.opacity),
+          shadowCaps(node, style, judge.text, ctx)
         )
       : fillHolds(node, style, judge, { away, ctx });
   };
+
+const shadowCaps = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  text: DOMRect,
+  ctx: RuleContext
+): number[] | null =>
+  style.content === "normal" &&
+  node.getClientRects().length === 1 &&
+  upright(node)
+    ? shadowReach(style.boxShadow, rectOf(node, ctx), text)
+    : null;
+
+type Inner = { floor: Element; scope: Element };
+
+const NO_FLOOR = { floor: null, inner: null };
 
 const floorOf = (
   chain: readonly Element[],
   text: DOMRect,
   ctx: RuleContext
-): Element | null => {
+): { floor: Element | null; inner: Inner | null } => {
   const at = chain.findIndex((node) => {
     const layer = readLayer(node, ctx);
 
@@ -5137,15 +5294,23 @@ const floorOf = (
       contains(painted, text)
     );
   });
+  const floor = chain[at];
 
-  return at !== -1 &&
-    chain.slice(at).every((node) => {
-      const layer = readLayer(node, ctx);
+  if (floor === undefined) {
+    return NO_FLOOR;
+  }
 
-      return layer.opacity === 1 && layer.group === null;
-    })
-    ? (chain[at] ?? null)
-    : null;
+  const scope = chain.slice(at).find((node) => {
+    const layer = readLayer(node, ctx);
+
+    return layer.opacity !== 1 || layer.group !== null;
+  });
+
+  if (scope === undefined) {
+    return { floor, inner: null };
+  }
+
+  return scope === floor ? NO_FLOOR : { floor: null, inner: { floor, scope } };
 };
 
 const othersAt = (
@@ -5309,7 +5474,7 @@ const failed = (
         el,
         fails: true,
         fg: ink ?? sample.fg.rgba,
-        floor: floorOf(chain, textRect, ctx),
+        ...floorOf(chain, textRect, ctx),
         need,
         text: textRect,
         whole: true,

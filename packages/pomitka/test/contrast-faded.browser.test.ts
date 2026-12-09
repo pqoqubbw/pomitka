@@ -148,6 +148,48 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "benji.org name under a fixed white top fade",
   },
+  {
+    html: `
+      <div style="background: rgb(8, 9, 10); padding: 10px; font: 13px/20px sans-serif">
+        <div style="position: relative; width: 600px; height: 200px; overflow: hidden; mask-image: linear-gradient(to top, rgba(0, 0, 0, 0), rgb(0, 0, 0) 30px); -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0), rgb(0, 0, 0) 30px)">
+          <div style="position: relative; height: 200px; background: rgb(15, 16, 17)">
+            <p style="position: absolute; left: 10px; top: 20px; margin: 0; white-space: nowrap; color: rgb(208, 214, 224)">Replace isFullySynced with a sync status</p>
+            <p style="position: absolute; left: 300px; top: 60px; margin: 0; color: rgb(98, 102, 109)">Hidden list row</p>
+            <p data-expect="contrast:review" style="position: absolute; left: 120px; top: 100px; margin: 0; white-space: nowrap; color: rgb(208, 214, 224)">Under a thin panel on the right</p>
+          </div>
+          <div style="position: absolute; left: 230px; top: 0; width: 370px; height: 90px; overflow: hidden; background: rgb(15, 16, 17)">
+            <pre style="position: relative; margin: 0; padding: 10px 0 0 30px; font: 13px/20px monospace; color: rgb(247, 156, 224)">import React from 'react'</pre>
+            <p data-expect="contrast:certain" style="position: absolute; left: 70px; top: 50px; margin: 0; color: rgb(80, 84, 90)">import</p>
+          </div>
+          <div style="position: absolute; left: 230px; top: 92px; width: 370px; height: 40px; background: rgba(15, 16, 17, 0.9)"></div>
+        </div>
+      </div>`,
+    name: "linear.app diff panel over the list inside a masked stage",
+  },
+  {
+    html: `
+      <div style="background: rgb(15, 16, 17); padding: 10px; font: 13px/20px sans-serif">
+        <div style="position: relative; width: 600px; height: 120px">
+          <p style="position: absolute; left: 10px; top: 20px; margin: 0; white-space: nowrap; color: rgb(208, 214, 224)">Row text under a soft panel shadow</p>
+          <p data-expect="contrast:review" style="position: absolute; left: 10px; top: 70px; margin: 0; white-space: nowrap; color: rgb(176, 181, 190)">Row text under a spread shadow</p>
+          <div style="position: absolute; left: 230px; top: 0; width: 300px; height: 50px; background: rgb(15, 16, 17); box-shadow: rgba(8, 9, 10, 0.8) 0px 0px 32px 0px"></div>
+          <div style="position: absolute; left: 230px; top: 60px; width: 300px; height: 40px; background: rgb(15, 16, 17); box-shadow: rgba(8, 9, 10, 0.8) -12px 0px 32px 12px"></div>
+        </div>
+      </div>`,
+    name: "linear.app list rows near a panel shadow",
+  },
+  {
+    html: `
+      <div style="position: relative; width: 600px; height: 200px; background: rgb(9, 10, 11); overflow: hidden; font: 13px/20px sans-serif">
+        <div style="position: absolute; inset: 0; background: rgb(16, 17, 18)"></div>
+        <div style="position: relative; background: rgba(255, 255, 255, 0.01); height: 200px">
+          <div style="opacity: 0.8; padding: 20px">
+            <span data-expect="contrast:certain" style="color: rgb(138, 143, 152)">Properties</span>
+          </div>
+        </div>
+      </div>`,
+    name: "linear.app properties column at 80% over the frame background",
+  },
 ];
 
 describe("contrast on faded, masked and pinned layers", () => {

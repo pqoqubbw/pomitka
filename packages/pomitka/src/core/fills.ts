@@ -816,6 +816,42 @@ const filterSpill = (filter: string): { by: number; tones: Tones } => {
   return { by, tones };
 };
 
+const SHADOW_TAIL = 1.5;
+
+const shadowReach = (shadow: string, box: DOMRect, text: DOMRect): number[] => {
+  const caps: number[] = [];
+
+  for (const part of shadow.split(SHADOW_SPLIT)) {
+    if (part.includes("inset")) {
+      continue;
+    }
+
+    const [x = 0, y = 0, blur = 0, spread = 0] = (
+      part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []
+    ).map(leadingNumber);
+    const left = box.left + x - spread;
+    const top = box.top + y - spread;
+    const right = box.right + x + spread;
+    const bottom = box.bottom + y + spread;
+    const within =
+      left >= box.left &&
+      top >= box.top &&
+      right <= box.right &&
+      bottom <= box.bottom;
+    const dx = Math.max(left - text.right, text.left - right, 0);
+    const dy = Math.max(top - text.bottom, text.top - bottom, 0);
+    const away = Math.hypot(dx, dy);
+
+    if (away >= SHADOW_TAIL * blur && (blur > 0 || away > 0 || within)) {
+      caps.push(0);
+    } else {
+      caps.push(within || away > 0 ? 0.5 : 1);
+    }
+  }
+
+  return caps;
+};
+
 const shadowTones = (shadow: string): Rgba[] | null => {
   const tones: Rgba[] = [];
 
@@ -1821,6 +1857,7 @@ export {
   pseudoLook,
   SHADOW_SPLIT,
   shadowBands,
+  shadowReach,
   shadowTones,
   visibleShadow,
 };
