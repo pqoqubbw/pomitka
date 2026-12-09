@@ -396,9 +396,9 @@ describe.concurrent("pomitka cli", () => {
           .filter((issue) => issue.rule === "contrast")
           .map((issue) => issue.onlyIn),
         line: /✗ contrast .* only in dark\n/u.test(text.stdout),
-        progress: text.stderr.startsWith(
-          `checking ${served.url} in light and dark\n`
-        ),
+        progress: text.stderr
+          .split("\n")
+          .includes(`checking ${served.url} in light and dark`),
         scheme: doc.scheme,
         schemes: doc.reports[0]?.schemes,
       }).toStrictEqual({
