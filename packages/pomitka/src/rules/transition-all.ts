@@ -1,8 +1,10 @@
+import { cssIndexOf, matchingIn, viewOf } from "../core/css-index";
+import type { CssEntry } from "../core/css-index";
 import { styleOf } from "../core/dom";
-import { parentOf } from "../core/el";
-import { code } from "../core/sheet";
+import { attrOf, parentOf } from "../core/el";
+import { code, note } from "../core/sheet";
 import {
-  parseTransitions,
+  listOf,
   transitionPropertyOf,
   transitionsOf,
 } from "../core/transitions";
@@ -18,7 +20,9 @@ import type {
 
 const RULE_ID = "transition-all";
 
-const PARENTS_KEY = `${RULE_ID}:parents`;
+const VIEW = "transition-all";
+
+const INLINE = /transition/iu;
 
 const LIST_SPLIT = /,(?![^(]*\))/u;
 
@@ -32,21 +36,6 @@ const animatesAll = (list: readonly Transition[]): number => {
   }
 
   return 0;
-};
-
-const parentAnimatesAll = (parent: Element, ctx: RuleContext): boolean => {
-  const memo = ctx.slice(PARENTS_KEY, () => new WeakMap<Element, boolean>());
-  const known = memo.get(parent);
-
-  if (known !== undefined) {
-    return known;
-  }
-
-  const value = animatesAll(parseTransitions(getComputedStyle(parent))) > 0;
-
-  memo.set(parent, value);
-
-  return value;
 };
 
 const at = (text: string, index: number): string => {
@@ -76,6 +65,44 @@ const declaredAll = (el: Element): string => {
     .join(" ");
 };
 
+const declaresAll = (entry: CssEntry): boolean =>
+  entry.animates &&
+  entry.style !== null &&
+  listOf(entry.style.getPropertyValue("transition-property")).includes("all");
+
+const sharedRule = (
+  el: Element,
+  parent: Element,
+  ctx: RuleContext
+): boolean => {
+  if (
+    INLINE.test(attrOf(el, "style") ?? "") ||
+    declaredAll(el) !== declaredAll(parent)
+  ) {
+    return false;
+  }
+
+  const view = viewOf(cssIndexOf(el, ctx), VIEW, declaresAll);
+
+  if (view.size === 0) {
+    return false;
+  }
+
+  const universal = matchingIn(el, view).hits.filter(
+    (entry) => entry.key === "*"
+  );
+
+  if (universal.length === 0) {
+    return false;
+  }
+
+  const above = matchingIn(parent, view).hits;
+
+  return universal.some((entry) =>
+    above.some((other) => other.style === entry.style)
+  );
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (!transitionPropertyOf(el, ctx).includes("all")) {
     return null;
@@ -89,7 +116,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   const parent = parentOf(el);
 
-  if (parent && parentAnimatesAll(parent, ctx)) {
+  if (parent && sharedRule(el, parent, ctx)) {
     return null;
   }
 
@@ -105,17 +132,16 @@ const headline = (): string => "transition: all animates every property";
 const value = (): string => "all properties";
 
 const fix = (): Fix => ({
-  code: "transition: opacity 150ms, transform 150ms;",
-  text: "name the properties that should animate instead of all",
+  text: "transition: all also animates changes nobody meant to animate, like size and spacing when the window resizes or colors when the theme changes, and the browser has to watch every property for changes. List only the properties this element changes on hover, focus or open",
 });
 
 const card = (issue: Issue): CardCopy => ({
   line: "Named only what should animate",
   sheet: [
     ...(typeof issue.data?.value === "string"
-      ? [code("-", issue.data.value)]
+      ? [code("-", `transition: ${issue.data.value};`)]
       : []),
-    code("+", "opacity 150ms, transform 150ms"),
+    note("list only the properties that change"),
   ],
 });
 
@@ -126,7 +152,7 @@ const transitionAll: Rule = {
   headline,
   meta: {
     family: "improve-motion",
-    help: "it also animates size and color changes nobody meant to animate",
+    help: "it also animates size, spacing and color changes nobody meant to animate, and makes the browser watch every property",
     id: RULE_ID,
     label: "transition all",
     level: "aa",
