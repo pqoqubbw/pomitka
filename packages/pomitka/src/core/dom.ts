@@ -255,6 +255,7 @@ export {
   STYLE_VISIBLE,
   VISIBILITY_OPTIONS,
   behindModal,
+  clippedAway,
   clipsAll,
   describe,
   firstOwnHit,
