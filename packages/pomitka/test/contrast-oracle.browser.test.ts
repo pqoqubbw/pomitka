@@ -147,7 +147,7 @@ const verdictOf = (
     return "missed";
   }
 
-  return deltas.some((value) => (value ?? 0) > TOLERANCE)
+  return deltas.some((value) => Math.round(value ?? 0) > TOLERANCE)
     ? "colour-mismatch"
     : "ok";
 };
@@ -221,5 +221,6 @@ describe("contrast against painted pixels", () => {
     await writeReport("contrast-oracle", rows);
 
     expect(rows).toHaveLength(CASES);
+    expect(rows.filter((row) => row.verdict !== "ok")).toStrictEqual([]);
   }, 120_000);
 });

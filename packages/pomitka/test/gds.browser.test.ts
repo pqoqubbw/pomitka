@@ -102,6 +102,9 @@ describe("gds accessibility tool audit", () => {
       table: tableOf(results),
     });
 
-    expect(ran.length).toBeGreaterThan(cases.length / 2);
+    expect({ pages: results.length, ran: ran.length }).toStrictEqual({
+      pages: 142,
+      ran: 142,
+    });
   }, 900_000);
 });

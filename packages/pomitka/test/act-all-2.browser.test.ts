@@ -6,6 +6,6 @@ describe("all act rules test cases, part 2", () => {
   it("runs every case and reports certain findings on passing cases", async () => {
     const { ran, total } = await runShard(1);
 
-    expect(ran).toBeGreaterThan(total / 2);
+    expect({ ran, total }).toStrictEqual({ ran: 303, total: 314 });
   }, 1_800_000);
 });

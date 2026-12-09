@@ -321,10 +321,10 @@ describe("ibm equal access rule test pages", () => {
       skipped: checks.filter((check) => check.verdict === "skipped"),
     });
 
-    expect(cases.length).toBeGreaterThan(0);
-
-    expect(
-      checks.filter((check) => check.verdict !== "skipped").length
-    ).toBeGreaterThan(checks.length / 2);
+    expect({
+      checks: checks.length,
+      judged: checks.filter((check) => check.verdict !== "skipped").length,
+      pages: cases.length,
+    }).toStrictEqual({ checks: 2221, judged: 2219, pages: 631 });
   }, 1_800_000);
 });
