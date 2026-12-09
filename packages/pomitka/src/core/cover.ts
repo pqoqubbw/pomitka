@@ -2821,6 +2821,32 @@ const sweptBy = (
   };
 };
 
+const scrolledBy = (outer: Element | null): { x: number; y: number } | null => {
+  const root = DOC.documentElement(document);
+  const body = DOC.body(document);
+  let x = 0;
+  let y = 0;
+
+  for (let node = outer; node && node !== root && node !== body;) {
+    const { position } = getComputedStyle(node);
+
+    if (position === "sticky") {
+      return null;
+    }
+
+    x += node.scrollLeft;
+    y += node.scrollTop;
+
+    if (position === "fixed") {
+      return { x, y };
+    }
+
+    node = flatParentOf(node);
+  }
+
+  return { x: x + scrollX, y: y + scrollY };
+};
+
 const restRect = (
   index: Index,
   root: Element,
@@ -2829,22 +2855,21 @@ const restRect = (
 ): DOMRect | null => {
   const pin = index.pinned.find((item) => item.el === root);
 
-  if (
-    pin === undefined ||
-    (pin.fixed &&
-      outer !== null &&
-      (outer.scrollTop !== 0 || outer.scrollLeft !== 0))
-  ) {
+  if (pin === undefined) {
     return null;
   }
 
   if (pin.fixed) {
-    return new DOMRect(
-      rect.left - scrollX,
-      rect.top - scrollY,
-      rect.width,
-      rect.height
-    );
+    const moved = scrolledBy(outer);
+
+    return moved === null
+      ? null
+      : new DOMRect(
+          rect.left - moved.x,
+          rect.top - moved.y,
+          rect.width,
+          rect.height
+        );
   }
 
   const up = stickyRest(pin, outer);

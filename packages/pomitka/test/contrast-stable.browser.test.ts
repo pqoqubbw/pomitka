@@ -513,6 +513,43 @@ describe("text in a fixed banner over page text", () => {
   });
 });
 
+const SCROLLED_SHELL = `
+  <div id="shell" style="height: 100vh; overflow-y: auto; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+    <header style="position: fixed; left: 0; right: 0; top: 0; z-index: 10; height: 40px; background: rgba(255, 255, 255, 0.9)"><span id="title" style="color: rgb(136, 136, 136)">Pinned title</span></header>
+    <div style="height: 600px"></div>
+    <div style="height: 400px; background: rgb(20, 20, 20)"></div>
+    <div style="height: 3000px"></div>
+  </div>`;
+
+describe("text in a fixed layer inside a scrolled shell", () => {
+  afterEach(cleanUp);
+
+  it("gives the same verdict whatever the shell's scroll", async () => {
+    document.body.innerHTML = SCROLLED_SHELL;
+
+    const shell = document.querySelector("#shell");
+    const runs: string[][] = [];
+
+    for (const y of [0, 600, 0]) {
+      shell?.scrollTo(0, y);
+
+      const engine = await audit("aa", [contrast]);
+
+      engines.push(engine);
+      await settle(engine);
+      runs.push(snapshot(engine).map((line) => line.split(":", 3).join(":")));
+      engine.stop();
+      engines.pop();
+    }
+
+    expect(runs).toStrictEqual([
+      ["title:contrast:certain"],
+      ["title:contrast:certain"],
+      ["title:contrast:certain"],
+    ]);
+  });
+});
+
 describe("pages seen without an element registry", () => {
   afterEach(cleanUp);
 
