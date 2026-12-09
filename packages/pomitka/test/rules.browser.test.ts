@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { start } from "../src";
+import { suggestColor } from "../src/core/suggest";
 import { ariaAllowed } from "../src/rules/aria-allowed";
 import { ariaAttr } from "../src/rules/aria-attr";
 import { ariaProhibited } from "../src/rules/aria-prohibited";
@@ -263,6 +264,32 @@ describe("pomitka", () => {
         ok: (codes.ok ?? "").startsWith("color: oklch("),
         p3: (codes.p3 ?? "").startsWith("color: color(display-p3 "),
       }).toStrictEqual({ hex: true, ok: true, p3: true });
+    });
+  });
+
+  describe("contrast fix components", () => {
+    it("keeps the authored a, b, chroma and hue in their real units", () => {
+      const cases = [
+        ["lch(60 20 0.5turn)", "lch", 20, 180],
+        ["lch(60 20 3rad)", "lch", 20, 171.8873],
+        ["lch(60 20 200grad)", "lch", 20, 180],
+        ["lab(60% 40% -20%)", "lab", 50, -25],
+        ["oklab(0.6 10% -10%)", "oklab", 0.04, -0.04],
+      ] as const;
+
+      expect(
+        cases.map(([authored, space]) => {
+          const css =
+            suggestColor(authored, "rgb(255 255 255)", 4.5, space, authored)
+              ?.css ?? "";
+
+          return css
+            .slice(space.length + 1, -1)
+            .split(" ")
+            .slice(1)
+            .map(Number);
+        })
+      ).toStrictEqual(cases.map(([, , second, third]) => [second, third]));
     });
   });
 

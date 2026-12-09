@@ -148,7 +148,74 @@ const searchLightness = (
   return { c: passesAt(passing, chroma, hue, bg, need) ?? 0, l: passing };
 };
 
-const NUMBERS = /-?[\d.]+/gu;
+const ARGS = /^[a-z]+\((?<inner>[^()]*)\)$/iu;
+const TOKEN =
+  /^(?<value>[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)(?<unit>%|deg|rad|grad|turn)?$/iu;
+const FULL_SCALE: Readonly<Record<string, number>> = {
+  lab: 125,
+  lch: 150,
+  oklab: 0.4,
+  oklch: 0.4,
+};
+const TURN: Readonly<Record<string, number>> = {
+  deg: 1,
+  grad: 0.9,
+  rad: 180 / Math.PI,
+  turn: 360,
+};
+
+const componentOf = (
+  token: string | undefined,
+  space: Space,
+  hue: boolean
+): number | null => {
+  if (token === undefined) {
+    return null;
+  }
+
+  if (token.toLowerCase() === "none") {
+    return 0;
+  }
+
+  const groups = TOKEN.exec(token)?.groups;
+  const value = Number(groups?.value);
+  const unit = groups?.unit?.toLowerCase();
+
+  if (groups === undefined || !Number.isFinite(value)) {
+    return null;
+  }
+
+  if (hue) {
+    const scale = unit === undefined ? 1 : TURN[unit];
+
+    return scale === undefined ? null : value * scale;
+  }
+
+  if (unit === "%") {
+    return (value / PERCENT) * (FULL_SCALE[space] ?? 1);
+  }
+
+  return unit === undefined ? value : null;
+};
+
+const authoredPair = (
+  authored: string,
+  space: Space
+): [number, number] | null => {
+  const inner = ARGS.exec(authored.trim())?.groups?.inner;
+  const tokens = inner?.split("/")[0]?.trim().split(/\s+/u) ?? [];
+
+  if (tokens.length !== 3) {
+    return null;
+  }
+
+  const second = componentOf(tokens[1], space, false);
+  const third = componentOf(tokens[2], space, space === "lch");
+
+  return second === null || third === null
+    ? null
+    : [Number(second.toFixed(4)), Number(third.toFixed(4))];
+};
 const LAB_GRID = 1000;
 const LAB_STEP = 0.1;
 const RELIGHT_STEPS = 40;
@@ -164,11 +231,13 @@ const relight = (
     return null;
   }
 
-  const [, second, third] = (authored.match(NUMBERS) ?? []).map(Number);
+  const pair = authoredPair(authored, space);
 
-  if (second === undefined || third === undefined) {
+  if (pair === null) {
     return null;
   }
+
+  const [second, third] = pair;
 
   const oklab = space === "oklab";
   const unit = oklab ? 1 / LAB_GRID : LAB_STEP;
