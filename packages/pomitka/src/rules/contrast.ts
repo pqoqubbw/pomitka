@@ -2492,6 +2492,34 @@ type Measured = {
   mapped?: number | undefined;
 };
 
+const PHOTOS: ReadonlySet<string> = new Set(["img", "picture", "video"]);
+
+const onPhoto = (
+  sample: Measured,
+  ctx: RuleContext,
+  harmless: Harmless | null
+): boolean => {
+  let photo = false;
+  const covered = underOthers(
+    sample.el,
+    sample.textRect,
+    ctx,
+    (node, style, shadow, away, spill, at) => {
+      if (!shadow && spill === undefined && !paintsAbove(node, sample.el)) {
+        photo ||= PHOTOS.has(tagOf(node));
+
+        return true;
+      }
+
+      return harmless?.(node, style, shadow, away, spill, at) ?? false;
+    },
+    true,
+    true
+  );
+
+  return photo && !covered;
+};
+
 const verdict = (
   sample: Measured,
   ratio: number,
@@ -2544,7 +2572,13 @@ const verdict = (
       ? textCovered(sample.el, sample.textRect, ctx)
       : underOthers(sample.el, sample.textRect, ctx, harmless, true, true);
 
-  return covered ? review(COVERED_REASON) : { ...base, tier: "certain" };
+  if (!covered) {
+    return { ...base, tier: "certain" };
+  }
+
+  return onPhoto(sample, ctx, harmless)
+    ? { ...review(MEDIA_REASON), data: { ...data, ratio: "?" } }
+    : review(COVERED_REASON);
 };
 
 type Sample = {

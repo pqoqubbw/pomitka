@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { contrast } from "../src/rules/contrast";
+import { COVERED_REASON } from "../src/core/reasons";
+import { MEDIA_REASON, contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
 
@@ -251,6 +252,36 @@ describe("contrast on more rows taken from real pages", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("mintlify.com testimonial text over a photo card names the photo, not cover", async () => {
+    document.body.innerHTML = `<section>
+      <div style="position: relative; width: 480px; height: 360px; background: rgb(250, 248, 245); font: 14px/20px sans-serif">
+        <button type="button" style="all: unset; display: inline-block; width: 100%; height: 100%">
+          <img alt="" src="${still("rgb(90, 90, 90)")}" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover">
+          <div style="position: absolute; inset: 0; background-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0))"></div>
+          <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px">
+            <p id="quote" style="margin: 0; color: rgb(255, 255, 255)">Matt Palmer</p>
+          </div>
+        </button>
+        <span style="pointer-events: none; position: absolute; inset: 0; z-index: 10; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1)"></span>
+      </div>
+      <div style="position: relative; width: 480px; height: 60px; background: rgb(250, 248, 245); font: 14px/20px sans-serif">
+        <p id="boxed" style="margin: 0; padding: 20px 0 0; color: rgb(255, 255, 255)">Photo over the text</p>
+        <img alt="" src="${still("rgb(20, 20, 20)")}" style="position: absolute; left: 0; top: 16px; width: 60px; height: 30px">
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()]
+        .map((issue) => `${issue.el.id}:${issue.tier}:${issue.reason ?? ""}`)
+        .toSorted()
+    ).toStrictEqual([
+      `boxed:review:${COVERED_REASON}`,
+      `quote:review:${MEDIA_REASON}`,
+    ]);
   });
 
   it("lilypond.org text off two no-repeat corner images that an absolute body hands to the canvas", async () => {
