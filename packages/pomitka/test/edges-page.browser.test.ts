@@ -1005,6 +1005,18 @@ const PLACEHOLDER: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "certain" },
+    html: '<style>#a::placeholder { color: #aaa; }</style><div style="position:relative;width:200px"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style="position:absolute;left:10px;top:9px;pointer-events:none"><circle cx="7" cy="7" r="5" fill="none" stroke="#333" stroke-width="1.5"/></svg><input id="a" aria-label="Search" placeholder="Search roadmap" style="box-sizing:border-box;width:200px;height:32px;padding:0 10px 0 32px;border:1px solid #ddd;background:#fff"></div>',
+    name: "mintlify.com search field with its icon in the left padding",
+    why: "the icon sits before the placeholder text, 2.32:1",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>#a::placeholder { color: #aaa; }</style><div style="position:relative;width:200px"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style="position:absolute;left:40px;top:9px;pointer-events:none"><circle cx="7" cy="7" r="5" fill="none" stroke="#333" stroke-width="1.5"/></svg><input id="a" aria-label="Search" placeholder="Search roadmap" style="box-sizing:border-box;width:200px;height:32px;padding:0 10px 0 32px;border:1px solid #ddd;background:#fff"></div>',
+    name: "search field with an icon over the placeholder text",
+    why: "the icon sits on the text",
+  },
+  {
+    expect: { "#a": "certain" },
     html: '<style>#a::placeholder { color: #aaa; }</style><input id="a" placeholder="search" style="background:#fff;width:200px;height:32px">',
     name: "light grey placeholder",
     why: "WCAG 1.4.3: 2.32:1",
