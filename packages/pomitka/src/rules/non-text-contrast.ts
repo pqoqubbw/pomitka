@@ -97,6 +97,8 @@ const RULE_ID = "non-text-contrast";
 
 const COLOR_SLACK = 0.5;
 
+const CORNERS = ["top-left", "top-right", "bottom-right", "bottom-left"];
+
 const NEED = 3;
 
 const MARGIN = 0.05;
@@ -1030,6 +1032,11 @@ const flatBox = (node: Element, style: CSSStyleDeclaration): boolean =>
   (style.backdropFilter ?? "none") === "none" &&
   style.boxShadow === "none" &&
   style.outlineStyle === "none" &&
+  style.clipPath === "none" &&
+  style.transform === "none" &&
+  style.translate === "none" &&
+  style.rotate === "none" &&
+  style.scale === "none" &&
   [...node.childNodes].every(
     (child) => !isTextNode(child) || (child.nodeValue ?? "").trim() === ""
   ) &&
@@ -1051,12 +1058,21 @@ const insideBorders = (
   const [top = 0, right = 0, bottom = 0, left = 0] = SIDES.map((side) =>
     leadingNumber(style.getPropertyValue(`border-${side}-width`))
   );
+  const round = Math.max(
+    ...CORNERS.map((corner) => {
+      const radius = style.getPropertyValue(`border-${corner}-radius`);
+
+      return radius.split(" ").every((part) => part.endsWith("px"))
+        ? Math.max(...radius.split(" ").map(leadingNumber))
+        : Number.POSITIVE_INFINITY;
+    })
+  );
 
   return (
-    rect.left >= box.left + left &&
-    rect.right <= box.right - right &&
-    rect.top >= box.top + top &&
-    rect.bottom <= box.bottom - bottom
+    rect.left >= box.left + Math.max(left, round) &&
+    rect.right <= box.right - Math.max(right, round) &&
+    rect.top >= box.top + Math.max(top, round) &&
+    rect.bottom <= box.bottom - Math.max(bottom, round)
   );
 };
 

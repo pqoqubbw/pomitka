@@ -693,6 +693,24 @@ const OTHERS: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: FOOTER("background:#fff;transform:rotate(2deg)"),
+    name: "theme switch over a rotated sunk layer",
+    why: "a transformed layer is not read as a flat box",
+  },
+  {
+    expect: { "#t": "review" },
+    html: FOOTER("background:#fff;clip-path:circle(40%)"),
+    name: "theme switch over a clipped sunk layer",
+    why: "the clip may cut the layer away under it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: FOOTER("background:#fff;border-radius:60px"),
+    name: "theme switch inside a rounded corner of the sunk layer",
+    why: "the corner may leave it uncovered",
+  },
+  {
+    expect: { "#t": "review" },
     html: FOOTER("background:#1e1e1e"),
     name: "theme switch over a sunk layer in another color",
     why: "the layer under it changes the background",
