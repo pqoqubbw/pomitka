@@ -163,4 +163,4 @@ const routeTitle: Rule = {
   watch,
 };
 
-export { routeTitle };
+export { LATE_MS, routeTitle };

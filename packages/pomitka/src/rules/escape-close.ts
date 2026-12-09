@@ -216,4 +216,4 @@ const escapeClose: Rule = {
   watch,
 };
 
-export { escapeClose };
+export { FOLLOW_MS, escapeClose };

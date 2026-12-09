@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { nextFrame, wait } from "../src/live/keyboard";
-import { focusObscured } from "../src/rules/focus-obscured";
+import { focusObscured, RECHECK_MS } from "../src/rules/focus-obscured";
 import { focusVisible } from "../src/rules/focus-visible";
 import type { Target } from "../src/types";
 import type { Engine } from "../src/watch/engine";
@@ -15,8 +15,6 @@ const findings = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map((issue) => `${issue.el.id}:${issue.rule}:${issue.tier}`)
     .toSorted();
-
-const RECHECK_MS = 300;
 const MARGIN_MS = 200;
 const POLL = { interval: 50, timeout: 4000 };
 

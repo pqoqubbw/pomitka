@@ -323,4 +323,4 @@ const keyActivation: Rule = {
   watch,
 };
 
-export { keyActivation };
+export { FOLLOW_MS, keyActivation };

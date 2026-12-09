@@ -233,4 +233,4 @@ const focusObscured: Rule = {
   watch,
 };
 
-export { focusObscured };
+export { RECHECK_MS, focusObscured };

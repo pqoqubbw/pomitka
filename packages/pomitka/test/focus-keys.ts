@@ -1,17 +1,17 @@
 import { afterEach, beforeEach } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { CALM_MS } from "../src/live/action";
 import { nextFrame, wait } from "../src/live/keyboard";
+import { FOLLOW_MS as COMPOSITE_MS } from "../src/rules/composite-keys";
+import { FOLLOW_MS as ESCAPE_MS } from "../src/rules/escape-close";
+import { FOLLOW_MS as ACTIVATION_MS } from "../src/rules/key-activation";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, parkPointer } from "./helpers";
 
 const POLL = { interval: 50, timeout: 5000 };
-const CALM_MS = 400;
 const MARGIN_MS = 50;
-const ACTIVATION_MS = 1000;
-const COMPOSITE_MS = 300;
-const ESCAPE_MS = 300;
 const LONG = 90_000;
 
 const OBSERVE: MutationObserverInit = {

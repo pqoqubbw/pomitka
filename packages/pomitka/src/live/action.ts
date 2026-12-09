@@ -525,4 +525,4 @@ const onAction = (win: Window, watcher: ActionWatcher): (() => void) => {
 };
 
 export type { Action, ActionStart };
-export { deepActive, navigationOf, onAction, stillFor };
+export { CALM_MS, deepActive, navigationOf, onAction, stillFor };

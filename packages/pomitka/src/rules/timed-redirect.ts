@@ -162,4 +162,4 @@ const timedRedirect: Rule = {
   watch,
 };
 
-export { timedRedirect };
+export { NETWORK_CHECK_MS, timedRedirect };
