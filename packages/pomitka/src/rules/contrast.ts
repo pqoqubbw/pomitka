@@ -2071,12 +2071,26 @@ const variantsOf = (walked: Walked): Walked[] => {
 };
 
 const throughVeil = (
-  chain: Element[],
-  fg: Rgba,
-  canvas: Canvas,
-  ctx: RuleContext,
-  walked: Walked
-): { back: Mix; ratio: number; text: Mix } | null => {
+  spread: Spread,
+  {
+    canvas,
+    chain,
+    ctx,
+    fg,
+    walked,
+  }: {
+    canvas: Canvas;
+    chain: Element[];
+    ctx: RuleContext;
+    fg: Rgba;
+    walked: Walked;
+  },
+  base: { back: Mix; ratio: number }
+): { back: Mix; ratio: number } => {
+  if (spread !== "fails") {
+    return base;
+  }
+
   let best: { back: Mix; ratio: number; text: Mix } | null = null;
 
   for (const variant of variantsOf(walked).slice(1, -1)) {
@@ -2089,12 +2103,14 @@ const throughVeil = (
     }
   }
 
-  if (best !== null) {
-    Object.assign(TEXT_MIX, best.text);
-    Object.assign(BACK_MIX, best.back);
+  if (best === null) {
+    return base;
   }
 
-  return best;
+  Object.assign(TEXT_MIX, best.text);
+  Object.assign(BACK_MIX, best.back);
+
+  return { back: best.back, ratio: best.ratio };
 };
 
 const spreadOf = (
@@ -6150,24 +6166,13 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
       : unknownReview(PSEUDO_REASON, need, sample);
   }
 
-  const seen =
-    spread === "fails"
-      ? throughVeil(chain, sample.fg.rgba, canvas, ctx, { ...walked, fills })
-      : null;
-
-  return failed(
-    el,
-    sample,
-    {
-      back: seen?.back ?? back,
-      exact,
-      mapped,
-      need,
-      ratio: seen?.ratio ?? ratio,
-      walked,
-    },
-    ctx
+  const seen = throughVeil(
+    spread,
+    { canvas, chain, ctx, fg: sample.fg.rgba, walked: { ...walked, fills } },
+    { back, ratio }
   );
+
+  return failed(el, sample, { ...seen, exact, mapped, need, walked }, ctx);
 };
 
 const HELD = new Map<Element, number>();
