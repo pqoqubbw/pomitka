@@ -88,6 +88,41 @@ const centre = (el: Element): [number, number] => {
   return [r.left + r.width / 2, r.top + r.height / 2];
 };
 
+const chipsNear = (overlay: Overlay, el: Element): ChipBox[] => {
+  const r = el.getBoundingClientRect();
+  const chips: ChipBox[] = [];
+
+  for (let x = r.left - 40; x < r.right + 160; x += 4) {
+    for (let y = r.top - 60; y < r.bottom + 60; y += 4) {
+      const hit = overlay.chipBox(x, y);
+
+      if (hit?.el === el) {
+        chips.push(hit);
+      }
+    }
+  }
+
+  return chips;
+};
+
+const fitsIn = (
+  chips: readonly ChipBox[],
+  scroller: Element
+): { chip: boolean; clipped: boolean } => {
+  const box = scroller.getBoundingClientRect();
+
+  return {
+    chip: chips.length > 0,
+    clipped: chips.some(
+      (chip) =>
+        chip.left < box.left ||
+        chip.top < box.top ||
+        chip.left + chip.w > box.right ||
+        chip.top + chip.h > box.bottom
+    ),
+  };
+};
+
 const QUIET_FRAMES = 12;
 const QUIET_MS = 400;
 const QUIET_LIMIT_MS = 10_000;
@@ -299,32 +334,59 @@ describe("overlay at scale", () => {
     const overlay = mountOverlay();
 
     overlay.setShown([groupOf(text), groupOf(link)]);
-    await frames(6);
 
-    const box = track.getBoundingClientRect();
-    const r = link.getBoundingClientRect();
-    const chips: ChipBox[] = [];
+    await until(() => chipsNear(overlay, link).length > 0);
 
-    for (let x = r.left - 40; x < r.right + 160; x += 4) {
-      for (let y = r.top - 60; y < r.bottom + 60; y += 4) {
-        const hit = overlay.chipBox(x, y);
+    expect(fitsIn(chipsNear(overlay, link), track)).toStrictEqual({
+      chip: true,
+      clipped: false,
+    });
+  });
 
-        if (hit?.el === link) {
-          chips.push(hit);
-        }
-      }
-    }
+  it("keeps the chip of a single line scroller fully in view", async () => {
+    document.body.innerHTML = `
+      <pre id="track" style="position:absolute;left:20px;top:100px;width:400px;height:27px;margin:0;overflow-x:auto;overflow-y:hidden"><span style="display:inline-block;width:1200px;height:17px;margin-top:5px"></span></pre>
+    `;
 
-    expect({
-      chip: chips.length > 0,
-      clipped: chips.some(
-        (chip) =>
-          chip.left < box.left ||
-          chip.top < box.top ||
-          chip.left + chip.w > box.right ||
-          chip.top + chip.h > box.bottom
-      ),
-    }).toStrictEqual({ chip: true, clipped: false });
+    const track = required(document.querySelector("#track") ?? undefined);
+    const line = required(document.querySelector("span") ?? undefined);
+    const overlay = mountOverlay();
+
+    overlay.setShown([groupOf(line)]);
+
+    await until(() => chipsNear(overlay, line).length > 0);
+
+    expect(fitsIn(chipsNear(overlay, line), track)).toStrictEqual({
+      chip: true,
+      clipped: false,
+    });
+  });
+
+  it("moves a chip back into view after a script scrolls the clipped axis", async () => {
+    document.body.innerHTML = `
+      <div id="track" style="position:absolute;left:20px;top:100px;width:400px;height:80px;overflow-x:auto;overflow-y:hidden">
+        <div style="position:relative;width:1200px;height:240px">
+          <a style="position:absolute;left:8px;top:110px;width:200px;height:20px"></a>
+        </div>
+      </div>
+    `;
+
+    const track = required(document.querySelector("#track") ?? undefined);
+    const link = required(document.querySelector("a") ?? undefined);
+    const overlay = mountOverlay();
+
+    overlay.setShown([groupOf(link)]);
+
+    await until(() => chipsNear(overlay, link).length > 0);
+
+    track.scrollTop = 80;
+
+    await until(() => !fitsIn(chipsNear(overlay, link), track).clipped);
+
+    expect(fitsIn(chipsNear(overlay, link), track)).toStrictEqual({
+      chip: true,
+      clipped: false,
+    });
   });
 
   it("follows an inner scroller wider than one canvas to its far end", async () => {

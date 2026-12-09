@@ -171,7 +171,20 @@ type StickyPlan = {
   pin: number;
 };
 
-type ScrollerPlace = { clip: string | null; max: Extent; scroll: Extent };
+type ScrollerView = {
+  width: number;
+  height: number;
+  full: number;
+  scrolls: boolean;
+};
+
+type ScrollerPlace = {
+  clip: string | null;
+  max: Extent;
+  scroll: Extent;
+  view: ScrollerView;
+  rest: Point | null;
+};
 
 type Plan = {
   layer: Layer;
@@ -209,6 +222,8 @@ type Layer = {
   free: HTMLDivElement | null;
   freeRoot: HTMLDivElement | null;
   freeAnimations: Animation[];
+  seen: Extent | null;
+  clipsY: boolean;
 };
 
 type Host = {
@@ -832,33 +847,34 @@ const canvasCss = (kind: Kind) =>
     ? "position:absolute;left:0;top:0;"
     : "position:absolute;left:0;top:0;will-change:transform;";
 
-const viewOf = (layer: Layer): void => {
-  const source = layer.kind === "scroller" ? layer.source : null;
+const viewOf = (layer: Layer, place: ScrollerPlace | null): void => {
   const s = layer.surface;
 
-  s.left = source === null ? 0 : source.scrollLeft - layer.bandLeft;
-
-  s.right =
-    source === null
-      ? Number.POSITIVE_INFINITY
-      : source.scrollLeft + source.clientWidth - layer.bandLeft;
-
   s.ceil = Number.POSITIVE_INFINITY;
+  layer.seen = place && place.scroll;
+  layer.clipsY = false;
 
-  if (source === null) {
-    return;
-  }
-
-  const { overflowY } = getComputedStyle(source);
-
-  if (overflowY === "auto" || overflowY === "scroll") {
-    s.ceil = Math.max(source.scrollHeight, source.clientHeight) - layer.bandTop;
+  if (place === null) {
+    s.left = 0;
+    s.right = Number.POSITIVE_INFINITY;
 
     return;
   }
 
-  s.floor = Math.max(s.floor, source.scrollTop - layer.bandTop);
-  s.ceil = source.scrollTop + source.clientHeight - layer.bandTop;
+  const { scroll, view } = place;
+
+  s.left = scroll.x - layer.bandLeft;
+  s.right = scroll.x + view.width - layer.bandLeft;
+
+  if (view.scrolls) {
+    s.ceil = view.full - layer.bandTop;
+
+    return;
+  }
+
+  layer.clipsY = true;
+  s.floor = Math.max(s.floor, scroll.y - layer.bandTop);
+  s.ceil = scroll.y + view.height - layer.bandTop;
 };
 
 const floorOf = (plan: Plan) => {
@@ -1886,7 +1902,9 @@ const createOverlay = (
       drawn: 0,
       dropped: false,
       free: null,
+      clipsY: false,
       freeAnimations: [],
+      seen: null,
       freeRoot: null,
       grid: makeGrid(null),
       host,
@@ -2484,6 +2502,28 @@ const createOverlay = (
     );
   };
 
+  const restOfScroller = (layer: Layer, s: Element): Point | null => {
+    const root = rootLayer(layer);
+    const page = isPageKind(root.kind);
+
+    if (!page && root.kind !== "fixed") {
+      return null;
+    }
+
+    const r = s.getBoundingClientRect();
+    let x = r.left + s.clientLeft - s.scrollLeft + (page ? scrollX : 0);
+    let y = r.top + s.clientTop - s.scrollTop + (page ? scrollY : 0);
+
+    for (let up = layer.parent; up?.kind === "scroller"; up = up.parent) {
+      if (up.source) {
+        x += up.source.scrollLeft;
+        y += up.source.scrollTop;
+      }
+    }
+
+    return { x, y };
+  };
+
   const measureScroller = (layer: Layer): ScrollerPlace => {
     const s = required(layer.source);
     let clip: string | null = null;
@@ -2497,10 +2537,19 @@ const createOverlay = (
       clip = `position:absolute;left:${left}px;top:${top}px;width:${s.clientWidth}px;height:${s.clientHeight}px;overflow:hidden;`;
     }
 
+    const { overflowY } = getComputedStyle(s);
+
     return {
       clip,
       max: maxOf(layer),
+      rest: pins.length > 0 ? restOfScroller(layer, s) : null,
       scroll: { x: s.scrollLeft, y: s.scrollTop },
+      view: {
+        full: Math.max(s.scrollHeight, s.clientHeight),
+        height: s.clientHeight,
+        scrolls: overflowY === "auto" || overflowY === "scroll",
+        width: s.clientWidth,
+      },
     };
   };
 
@@ -2915,7 +2964,10 @@ const createOverlay = (
     }
   };
 
-  const restOrigin = (layer: Layer): Point | null => {
+  const restOrigin = (
+    layer: Layer,
+    place: ScrollerPlace | null
+  ): Point | null => {
     if (isPageKind(layer.kind) || layer.kind === "fixed") {
       return { x: layer.bandLeft, y: layer.bandTop };
     }
@@ -2931,31 +2983,26 @@ const createOverlay = (
       };
     }
 
-    if (layer.kind === "scroller" && layer.source) {
-      const root = rootLayer(layer);
-      const page = isPageKind(root.kind);
-
-      if (!page && root.kind !== "fixed") {
-        return null;
-      }
-
-      const s = layer.source;
-      const r = s.getBoundingClientRect();
-
+    if (layer.kind === "scroller" && place?.rest) {
       return {
-        x: r.left + s.clientLeft + (page ? scrollX : 0) + layer.bandLeft,
-        y: r.top + s.clientTop + (page ? scrollY : 0) + layer.bandTop,
+        x: place.rest.x + layer.bandLeft,
+        y: place.rest.y + layer.bandTop,
       };
     }
 
     return null;
   };
 
-  const blocksOf = (layer: Layer): Block[] => {
+  const blocksOf = (layer: Layer, place: ScrollerPlace | null): Block[] => {
     const z = rootLayer(layer).host?.z;
-    const at = pins.length > 0 ? restOrigin(layer) : null;
 
-    if (z === undefined || at === null) {
+    if (z === undefined || pins.length === 0) {
+      return [];
+    }
+
+    const at = restOrigin(layer, place);
+
+    if (at === null) {
       return [];
     }
 
@@ -3449,8 +3496,8 @@ const createOverlay = (
 
       sizeSurface(s, plan.width, layer.bandHeight);
       s.floor = floorOf(plan);
-      s.blocked = blocksOf(layer);
-      viewOf(layer);
+      s.blocked = blocksOf(layer, plan.place);
+      viewOf(layer, plan.place);
       paint(s, rings);
 
       const shift = `translate(${layer.bandLeft + s.ox}px, ${layer.bandTop + s.oy}px)`;
@@ -3920,10 +3967,22 @@ const createOverlay = (
     }
   };
 
-  const shiftedX = (layer: Layer): boolean =>
-    layer.surface.live &&
-    layer.source !== null &&
-    layer.source.scrollLeft - layer.bandLeft !== layer.surface.left;
+  const shifted = (layer: Layer): boolean => {
+    const { seen, source } = layer;
+
+    if (!layer.surface.live || source === null || seen === null) {
+      return false;
+    }
+
+    if (source.scrollLeft !== seen.x) {
+      return true;
+    }
+
+    return (
+      source.scrollTop !== seen.y &&
+      (layer.clipsY || layer.surface.blocked.length > 0)
+    );
+  };
 
   const settleScroll = () => {
     scrollTimer = 0;
@@ -3941,7 +4000,7 @@ const createOverlay = (
         restale(layer);
       }
 
-      if (layer.kind === "scroller" && (TIMELINE === null || shiftedX(layer))) {
+      if (layer.kind === "scroller" && (TIMELINE === null || shifted(layer))) {
         layer.dirty = true;
       }
     }
