@@ -28,6 +28,8 @@ const STATES = `
     }
     .has-card:has(a:hover) .has-text { color: #bbb; }
     .aria-item[data-hovered] { color: #bbb; }
+    .card-item { color: #222; }
+    .card-item:is(:hover, .is-hovered) { color: #bbb; }
   </style>
   <div id="group" class="group" style="${TEXT}">
     <p id="group-text" class="group-hover:text-faint" style="margin: 0; color: #222">Card text</p>
@@ -41,6 +43,7 @@ const STATES = `
     <p id="has-text" class="has-text" style="margin: 0; color: #222">Card body</p>
   </div>
   <div id="aria" class="aria-item" role="menuitem" tabindex="-1" style="${TEXT}color: #222">Menu item</div>
+  <div id="card-item" class="card-item" role="button" tabindex="0" style="${TEXT}">Card item</div>
   <div id="wrapper" style="${TEXT}">
     <p id="plain" style="margin: 0; color: #bbb">Faint at rest, no hover styles</p>
   </div>
@@ -121,7 +124,7 @@ describe("contrast reflects the resting state", () => {
     ]);
   });
 
-  it("holds group-hover, peer-hover, :has and scripted hover states", async () => {
+  it("holds group-hover, peer-hover, :has, scripted hover states and hover classes", async () => {
     await parkPointer();
     document.body.innerHTML = STATES;
 
@@ -135,6 +138,16 @@ describe("contrast reflects the resting state", () => {
       delete aria.dataset.hovered;
     });
 
+    const card = byId("card-item");
+
+    card.addEventListener("pointerenter", () => {
+      card.classList.add("is-hovered");
+    });
+
+    card.addEventListener("pointerleave", () => {
+      card.classList.remove("is-hovered");
+    });
+
     const engine = await audit("aa", [contrast]);
 
     engines.push(engine);
@@ -143,7 +156,7 @@ describe("contrast reflects the resting state", () => {
     const before = snapshot(engine);
     const during: string[][] = [];
 
-    for (const id of ["group", "peer", "has-link", "aria"]) {
+    for (const id of ["group", "peer", "has-link", "aria", "card-item"]) {
       await hoverAndPoke(engine, id);
       during.push(snapshot(engine));
     }
@@ -152,7 +165,7 @@ describe("contrast reflects the resting state", () => {
     await settle(engine);
 
     expect([before, ...during, snapshot(engine)]).toStrictEqual(
-      Array.from({ length: 6 }, () => ["plain:certain"])
+      Array.from({ length: 7 }, () => ["plain:certain"])
     );
   });
 
@@ -177,6 +190,39 @@ describe("contrast reflects the resting state", () => {
     await settle(engine);
 
     expect([hovered, snapshot(engine)]).toStrictEqual([[], ["note:certain"]]);
+  });
+
+  it("holds text a script marks hovered at load until the pointer leaves", async () => {
+    await parkPointer();
+
+    document.body.innerHTML = `
+      <style>.note { color: #222; } .card-item:is(:hover, .is-hovered) .note { color: #bbb; }</style>
+      <div id="card" class="card-item" style="${TEXT}"><p id="note" class="note" style="margin: 0">Dark at rest</p></div>
+    `;
+
+    const card = byId("card");
+
+    card.addEventListener("pointerenter", () => {
+      card.classList.add("is-hovered");
+    });
+
+    card.addEventListener("pointerleave", () => {
+      card.classList.remove("is-hovered");
+    });
+
+    await userEvent.hover(card);
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const hovered = snapshot(engine);
+
+    await parkPointer();
+    await settle(engine);
+
+    expect([hovered, snapshot(engine)]).toStrictEqual([[], []]);
   });
 
   it("keeps checking an option highlighted by a class that shares a rule with :hover", async () => {

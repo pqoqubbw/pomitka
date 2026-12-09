@@ -10,7 +10,12 @@ const NEGATED = /:not\((?:[^()]|\([^()]*\))*\)/giu;
 
 const EVERY_HOVER = /:hover\b/giu;
 
+const HOVER_NAMED =
+  /\.(?:[\w-]|\\.)*hover(?:[\w-]|\\.)*|\[[^\]]*hover[^\]]*\]/giu;
+
 const NEVER = ":not(*)";
+
+const RESTING = new WeakMap<CssEntry, string>();
 
 const PSEUDO_ELEMENT = /::?(?:before|after)\s*$/iu;
 
@@ -28,18 +33,25 @@ const liveSelector = (entry: CssEntry): string =>
 const negatesHover = (entry: CssEntry): boolean =>
   (entry.selector.match(NEGATED) ?? []).some((part) => HOVER.test(part));
 
-const hoverDriven = (el: Element, entry: CssEntry): boolean => {
-  const live = liveSelector(entry);
+const restingOf = (entry: CssEntry): string => {
+  const known = RESTING.get(entry);
 
-  if (safeMatches(el, live) !== true) {
-    return false;
+  if (known !== undefined) {
+    return known;
   }
 
-  return (
-    negatesHover(entry) ||
-    safeMatches(el, live.replaceAll(EVERY_HOVER, NEVER)) !== true
-  );
+  const resting = liveSelector(entry)
+    .replaceAll(EVERY_HOVER, NEVER)
+    .replaceAll(HOVER_NAMED, NEVER);
+
+  RESTING.set(entry, resting);
+
+  return resting;
 };
+
+const hoverDriven = (el: Element, entry: CssEntry): boolean =>
+  safeMatches(el, liveSelector(entry)) === true &&
+  (negatesHover(entry) || safeMatches(el, restingOf(entry)) !== true);
 
 const scripted = (el: Element): boolean =>
   SCRIPTED.some((name) => hasAttrOf(el, name));
