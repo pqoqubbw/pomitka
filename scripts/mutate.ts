@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   cpSync,
@@ -37,11 +37,16 @@ type Result = Omit<Mutation, "start" | "end" | "replacement"> & {
   cases: string[];
 };
 
-type Outcome = { failed: Set<string>; cases: Set<string> };
+type Outcome = {
+  failed: Set<string>;
+  cases: Set<string>;
+  status: number | null;
+};
 
 type Report = {
   testResults: {
     name: string;
+    status: string;
     assertionResults: { fullName: string; status: string }[];
   }[];
 };
@@ -95,12 +100,29 @@ const flag = (name: string): string | undefined => {
 const ONLY_RULES = new Set((flag("--rules") ?? "").split(",").filter(Boolean));
 const DRY = args.includes("--dry");
 
-const git = (...rest: string[]): string[] =>
-  spawnSync("git", rest, { cwd: ROOT, encoding: "utf-8" })
-    .stdout.split("\n")
-    .filter(Boolean);
+const git = (...rest: string[]): string[] => {
+  const run = spawnSync("git", rest, { cwd: ROOT, encoding: "utf-8" });
+
+  if (run.status !== 0) {
+    throw new Error(
+      `git ${rest.join(" ")} failed: ${run.stderr.trim() || run.error?.message}`
+    );
+  }
+
+  return run.stdout.split("\n").filter(Boolean);
+};
 
 const changedRules = (base: string): Set<string> => {
+  if (
+    spawnSync("git", ["rev-parse", "--verify", "--quiet", `${base}^{commit}`], {
+      cwd: ROOT,
+    }).status !== 0
+  ) {
+    throw new Error(
+      `can't find the base ${base} for --changed; fetch it or pass another ref`
+    );
+  }
+
   const [from = base] = git("merge-base", base, "HEAD");
 
   return new Set(
@@ -386,14 +408,30 @@ const valid = (text: string): boolean => {
   }
 };
 
-const runTests = (
+const KILL_GRACE_MS = 5000;
+
+const stopTree = (pid: number | undefined, signal: NodeJS.Signals): void => {
+  if (pid === undefined) {
+    return;
+  }
+
+  try {
+    process.kill(-pid, signal);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
+      throw error;
+    }
+  }
+};
+
+const runTests = async (
   files: readonly string[],
   ids: readonly string[],
   report: string
-): { status: number | null; ms: number; timedOut: boolean } => {
+): Promise<{ status: number | null; ms: number; timedOut: boolean }> => {
   const projects = [...new Set(files.map(projectOf))];
   const started = performance.now();
-  const run = spawnSync(
+  const child = spawn(
     "pnpm",
     [
       "exec",
@@ -406,6 +444,7 @@ const runTests = (
     ],
     {
       cwd: ROOT,
+      detached: true,
       env: {
         ...process.env,
         POMITKA_BROWSERS: "chromium",
@@ -415,15 +454,32 @@ const runTests = (
       },
       stdio:
         process.env.POMITKA_MUTATE_VERBOSE === undefined ? "ignore" : "inherit",
-      timeout: TIMEOUT_MS,
     }
   );
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    stopTree(child.pid, "SIGTERM");
 
-  return {
-    ms: Math.round(performance.now() - started),
-    status: run.status,
-    timedOut: run.error !== undefined,
-  };
+    setTimeout(() => {
+      stopTree(child.pid, "SIGKILL");
+    }, KILL_GRACE_MS).unref();
+  }, TIMEOUT_MS);
+
+  const status = await new Promise<number | null>((resolve) => {
+    child.on("close", (code) => {
+      resolve(code);
+    });
+
+    child.on("error", () => {
+      resolve(null);
+    });
+  });
+
+  clearTimeout(timer);
+  stopTree(child.pid, "SIGKILL");
+
+  return { ms: Math.round(performance.now() - started), status, timedOut };
 };
 
 const fresh = (): void => {
@@ -505,14 +561,28 @@ const readJson = <T>(file: string, fallback: T): T => {
   }
 };
 
-const failedTests = (file: string): Set<string> =>
-  new Set(
-    readJson<Report>(file, { testResults: [] }).testResults.flatMap((result) =>
-      result.assertionResults
-        .filter((item) => item.status === "failed")
-        .map((item) => `${path.basename(result.name)} > ${item.fullName}`)
+const NO_REPORT = "no test report";
+
+const failedTests = (file: string): Set<string> => {
+  if (!existsSync(file)) {
+    return new Set([NO_REPORT]);
+  }
+
+  return new Set(
+    readJson<Report>(file, { testResults: [] }).testResults.flatMap(
+      (result) => {
+        const name = path.basename(result.name);
+        const tests = result.assertionResults
+          .filter((item) => item.status === "failed")
+          .map((item) => `${name} > ${item.fullName}`);
+
+        return result.status === "failed" && tests.length === 0
+          ? [`${name} (the file failed)`]
+          : tests;
+      }
     )
   );
+};
 
 type EdgeReport = {
   misses: { name: string; rule: string; selector: string }[];
@@ -560,25 +630,25 @@ const failedCases = (): Set<string> => {
   return found;
 };
 
-const observe = (
+const observe = async (
   files: readonly string[],
   ids: readonly string[],
   report: string
-): Outcome & { status: number | null; ms: number; timedOut: boolean } => {
+): Promise<Outcome & { ms: number; timedOut: boolean }> => {
   rmSync(report, { force: true });
   clearCases();
 
-  const run = runTests(files, ids, report);
+  const run = await runTests(files, ids, report);
 
   return { ...run, cases: failedCases(), failed: failedTests(report) };
 };
 
 const BASELINES = new Map<string, Outcome>();
 
-const baselineOf = (
+const baselineOf = async (
   files: readonly string[],
   ids: readonly string[]
-): Outcome => {
+): Promise<Outcome> => {
   const key = JSON.stringify([files, ids]);
   const known = BASELINES.get(key);
 
@@ -586,7 +656,7 @@ const baselineOf = (
     return known;
   }
 
-  const outcome = observe(
+  const outcome = await observe(
     files,
     ids,
     path.join(REPORTS, `mutate-baseline-${SHARD_INDEX}.json`)
@@ -635,7 +705,7 @@ const summary = (results: readonly Result[]): string => {
   return `${lines.join("\n")}\n`;
 };
 
-const runAll = (jobs: ReturnType<typeof plan>): Result[] => {
+const runAll = async (jobs: ReturnType<typeof plan>): Promise<Result[]> => {
   const results: Result[] = previousResults();
   const done = new Set(results.map((result) => result.id));
   const report = path.join(REPORTS, `mutate-run-${SHARD_INDEX}.json`);
@@ -665,18 +735,25 @@ const runAll = (jobs: ReturnType<typeof plan>): Result[] => {
       continue;
     }
 
-    const baseline = baselineOf(files, ids);
+    const baseline = await baselineOf(files, ids);
 
     writeFileSync(target, text);
 
     try {
-      const run = observe(files, ids, report);
+      const run = await observe(files, ids, report);
       const killers = [...run.failed].filter(
         (name) => !baseline.failed.has(name)
       );
       const cases = [...run.cases].filter((name) => !baseline.cases.has(name));
+      const crashed = run.status !== 0 && baseline.status === 0;
       let status: Result["status"] =
-        killers.length > 0 || cases.length > 0 ? "killed" : "survived";
+        killers.length > 0 || cases.length > 0 || crashed
+          ? "killed"
+          : "survived";
+
+      if (crashed && killers.length === 0 && cases.length === 0) {
+        killers.push(`the run exited with ${run.status ?? "a signal"}`);
+      }
 
       if (run.timedOut) {
         status = "timeout";
@@ -698,7 +775,7 @@ const runAll = (jobs: ReturnType<typeof plan>): Result[] => {
   return results;
 };
 
-const main = (): void => {
+const main = async (): Promise<void> => {
   const jobs = plan().filter(
     (_job, index) => index % SHARD_COUNT === SHARD_INDEX
   );
@@ -720,10 +797,10 @@ const main = (): void => {
   keepReports();
 
   try {
-    process.stdout.write(summary(runAll(jobs)));
+    process.stdout.write(summary(await runAll(jobs)));
   } finally {
     restoreReports();
   }
 };
 
-main();
+await main();
