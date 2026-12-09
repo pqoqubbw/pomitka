@@ -476,6 +476,27 @@ const clearCases = (): void => {
   }
 };
 
+const KEPT = path.join(WORK, "reports");
+
+const keepReports = (): void => {
+  rmSync(KEPT, { force: true, recursive: true });
+  mkdirSync(KEPT, { recursive: true });
+
+  for (const name of readdirSync(REPORTS).filter((item) =>
+    CASE_REPORT.test(item)
+  )) {
+    cpSync(path.join(REPORTS, name), path.join(KEPT, name));
+  }
+};
+
+const restoreReports = (): void => {
+  clearCases();
+
+  for (const name of readdirSync(KEPT)) {
+    cpSync(path.join(KEPT, name), path.join(REPORTS, name));
+  }
+};
+
 const readJson = <T>(file: string, fallback: T): T => {
   try {
     return JSON.parse(readFileSync(file, "utf-8")) as T;
@@ -614,25 +635,7 @@ const summary = (results: readonly Result[]): string => {
   return `${lines.join("\n")}\n`;
 };
 
-const main = (): void => {
-  const jobs = plan().filter(
-    (_job, index) => index % SHARD_COUNT === SHARD_INDEX
-  );
-
-  process.stdout.write(`${jobs.length} mutations in ${WORK}\n`);
-
-  if (DRY) {
-    for (const { mutation, files } of jobs) {
-      process.stdout.write(
-        `${mutation.id} ${mutation.before} -> [${files.join(" ")}]\n`
-      );
-    }
-
-    return;
-  }
-
-  fresh();
-
+const runAll = (jobs: ReturnType<typeof plan>): Result[] => {
   const results: Result[] = previousResults();
   const done = new Set(results.map((result) => result.id));
   const report = path.join(REPORTS, `mutate-run-${SHARD_INDEX}.json`);
@@ -692,7 +695,35 @@ const main = (): void => {
     writeFileSync(OUT, JSON.stringify({ results }, null, 1));
   }
 
-  process.stdout.write(summary(results));
+  return results;
+};
+
+const main = (): void => {
+  const jobs = plan().filter(
+    (_job, index) => index % SHARD_COUNT === SHARD_INDEX
+  );
+
+  process.stdout.write(`${jobs.length} mutations in ${WORK}\n`);
+
+  if (DRY) {
+    for (const { mutation, files } of jobs) {
+      process.stdout.write(
+        `${mutation.id} ${mutation.before} -> [${files.join(" ")}]\n`
+      );
+    }
+
+    return;
+  }
+
+  fresh();
+  mkdirSync(REPORTS, { recursive: true });
+  keepReports();
+
+  try {
+    process.stdout.write(summary(runAll(jobs)));
+  } finally {
+    restoreReports();
+  }
 };
 
 main();
