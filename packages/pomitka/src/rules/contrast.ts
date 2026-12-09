@@ -101,8 +101,8 @@ import {
 import { note } from "../core/sheet";
 import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
-import { svgInk } from "../core/svg-ink";
-import type { SvgInk } from "../core/svg-ink";
+import { svgBudget, svgInk } from "../core/svg-ink";
+import type { Budget, SvgInk } from "../core/svg-ink";
 import { capitalize } from "../core/text";
 import { isTrackedHost } from "../live/hosts";
 import type {
@@ -4936,12 +4936,15 @@ const veilHolds = (
 const aboveHolds = (
   node: Element,
   style: CSSStyleDeclaration,
-  judge: Judge
+  judge: Judge,
+  ctx: RuleContext
 ): boolean =>
-  !veils(node, style, judge.el) ||
-  (node !== judge.el &&
-    judge.el.contains(node) &&
-    veilHolds(node, style, judge));
+  tagOf(node) === "svg" && paintsAbove(node, judge.el)
+    ? strokedHolds(node, style, judge, judge.text, ctx)
+    : !veils(node, style, judge.el) ||
+      (node !== judge.el &&
+        judge.el.contains(node) &&
+        veilHolds(node, style, judge));
 
 const CHANNELS = ["r", "g", "b"] as const;
 
@@ -4966,9 +4969,10 @@ const svgHolds = (
   node: Element,
   style: CSSStyleDeclaration,
   { base: baseOf, fg, need }: Judge,
-  region: DOMRect | null
+  region: DOMRect | null,
+  budget: Budget
 ): boolean | null => {
-  const ink = svgInk(node, style, region);
+  const ink = svgInk(node, style, region, budget);
 
   if (ink === null) {
     return null;
@@ -4983,15 +4987,85 @@ const svgHolds = (
   );
 };
 
+const PAINTED = new Set([
+  "color",
+  "d",
+  "fill",
+  "fillOpacity",
+  "filter",
+  "opacity",
+  "rotate",
+  "scale",
+  "stroke",
+  "strokeDasharray",
+  "strokeDashoffset",
+  "strokeOpacity",
+  "strokeWidth",
+  "transform",
+  "translate",
+  "visibility",
+]);
+
+const SMIL = "animate, animateColor, animateMotion, animateTransform, set";
+
+const paintMoves = (animations: readonly Animation[]): boolean =>
+  animations.some(
+    ({ effect, playState }) =>
+      playState !== "finished" &&
+      playState !== "idle" &&
+      (!(effect instanceof KeyframeEffect) ||
+        effect
+          .getKeyframes()
+          .some((frame) => Object.keys(frame).some((key) => PAINTED.has(key))))
+  );
+
+const newMoves = (): Map<Element, boolean> => new Map();
+
+const budgetOf = (ctx: RuleContext): Budget =>
+  ctx.pass("contrast:svg-budget", svgBudget);
+
+const svgMovesIn = (svg: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("contrast:svg-moves", newMoves);
+  let moves = known.get(svg);
+
+  if (moves === undefined) {
+    moves = svgMoves(svg);
+    known.set(svg, moves);
+  }
+
+  return moves;
+};
+
+const svgMoves = (svg: Element): boolean => {
+  if (svg.querySelector(SMIL) !== null) {
+    return true;
+  }
+
+  if (
+    paintMoves(Element.prototype.getAnimations.call(svg, { subtree: true }))
+  ) {
+    return true;
+  }
+
+  for (let at = parentOf(svg); at !== null; at = parentOf(at)) {
+    if (paintMoves(Element.prototype.getAnimations.call(at))) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const strokedHolds = (
   node: Element,
   style: CSSStyleDeclaration,
   { base: baseOf, fails, fg, need }: Judge,
-  region: DOMRect | null
+  region: DOMRect | null,
+  ctx: RuleContext
 ): boolean => {
-  const ink = svgInk(node, style, region);
+  const ink = svgInk(node, style, region, budgetOf(ctx));
 
-  if (ink === null) {
+  if (ink === null || svgMovesIn(node, ctx)) {
     return false;
   }
 
@@ -5027,15 +5101,15 @@ const drawnHolds = (
   node: Element,
   style: CSSStyleDeclaration,
   judge: Judge,
-  away: boolean
+  { away, ctx }: { away: boolean; ctx: RuleContext }
 ): boolean => {
   const region = away ? null : judge.text;
 
   if (paintsAbove(node, judge.el)) {
-    return strokedHolds(node, style, judge, region);
+    return strokedHolds(node, style, judge, region, ctx);
   }
 
-  const drawn = svgHolds(node, style, judge, region);
+  const drawn = svgHolds(node, style, judge, region, budgetOf(ctx));
 
   return drawn !== null && drawn !== judge.fails;
 };
@@ -5050,10 +5124,10 @@ const fillHolds = (
   const text = away ? rectOf(node, ctx) : judge.text;
 
   if (!fails && offFill(node, judge, { away, ctx })) {
-    return aboveHolds(node, style, judge);
+    return aboveHolds(node, style, judge, ctx);
   }
 
-  if (drawnHolds(node, style, judge, away)) {
+  if (drawnHolds(node, style, judge, { away, ctx })) {
     return true;
   }
 

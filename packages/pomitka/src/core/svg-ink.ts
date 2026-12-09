@@ -4,7 +4,9 @@ import { tagOf } from "./dom";
 import { inertFilter } from "./fills";
 import { byIdIn, rootOf } from "./ids";
 import type { IdRoot } from "./ids";
+import { microtask } from "./native";
 import { leadingNumber } from "./number";
+import { ellipseLines, flattenPath } from "./svg-path";
 
 type SvgInk = { tones: Rgba[]; keep: number };
 
@@ -56,6 +58,7 @@ const REFERENCE = /^url\("?#(?<id>[^")]+)"?\)/u;
 const MARKERS = ["markerStart", "markerMid", "markerEnd"] as const;
 
 type Walk = {
+  budget: Budget;
   alpha: number;
   region: DOMRect | null;
   depth: number;
@@ -216,6 +219,34 @@ const scaleOf = (
   );
 };
 
+type Placed = { box: DOMRect; scale: number };
+
+const TICK: { placed: Map<Element, Placed> | null } = { placed: null };
+
+const placedOf = (el: Element, s: CSSStyleDeclaration): Placed => {
+  if (TICK.placed === null) {
+    TICK.placed = new Map();
+
+    microtask(() => {
+      TICK.placed = null;
+    });
+  }
+
+  let placed = TICK.placed.get(el);
+
+  if (placed === undefined) {
+    const box =
+      el instanceof SVGGraphicsElement
+        ? shapeBox(el)
+        : el.getBoundingClientRect();
+
+    placed = { box, scale: scaleOf(el, s, box) };
+    TICK.placed.set(el, placed);
+  }
+
+  return placed;
+};
+
 const misses = (
   el: Element,
   s: CSSStyleDeclaration,
@@ -226,13 +257,8 @@ const misses = (
     return false;
   }
 
-  const box =
-    el instanceof SVGGraphicsElement
-      ? shapeBox(el)
-      : el.getBoundingClientRect();
-  const width = stroked
-    ? leadingNumber(s.strokeWidth) * scaleOf(el, s, box)
-    : 0;
+  const { box, scale } = placedOf(el, s);
+  const width = stroked ? leadingNumber(s.strokeWidth) * scale : 0;
 
   if (Number.isNaN(width)) {
     return false;
@@ -250,21 +276,57 @@ const misses = (
 
 const STEP = 8;
 
-const BUDGET = 4000;
+const PASS_POINTS = 20_000;
 
 const GAP = 1;
 
-type Trace = { key: string; xs: Float64Array; ys: Float64Array };
+const CHUNK = 32;
+
+type Budget = { left: number; seen: Map<Element, Trace | null> };
+
+type Chunk = {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  points: readonly number[];
+};
+
+type Trace = { key: string; chunks: readonly Chunk[] | null };
 
 const TRACES = new WeakMap<Element, Trace>();
 
-const NO_POINTS = new Float64Array();
+const singular = (m: DOMMatrix): [number, number] => {
+  const sum = m.a * m.a + m.b * m.b + m.c * m.c + m.d * m.d;
+  const det = m.a * m.d - m.b * m.c;
+  const spread = Math.sqrt(Math.max(0, sum * sum - 4 * det * det));
+
+  return [
+    Math.sqrt(Math.max(0, (sum + spread) / 2)),
+    Math.sqrt(Math.max(0, (sum - spread) / 2)),
+  ];
+};
+
+const GEOMETRY = ["x", "y", "width", "height", "rx", "ry", "cx", "cy", "r"];
+
+const pathData = (el: Element): string => {
+  const own = getComputedStyle(el).getPropertyValue("d").trim();
+  const shown = own === "" || own === "none" ? "" : own;
+
+  if (shown !== "") {
+    return shown.startsWith("path(")
+      ? shown.slice(shown.indexOf('"') + 1, shown.lastIndexOf('"'))
+      : shown;
+  }
+
+  return el.getAttribute("d") ?? "";
+};
 
 const shapeOf = (el: SVGGeometryElement): string => {
   const tag = tagOf(el);
 
   if (tag === "path") {
-    return getComputedStyle(el).getPropertyValue("d");
+    return pathData(el);
   }
 
   if (tag === "line") {
@@ -273,95 +335,203 @@ const shapeOf = (el: SVGGeometryElement): string => {
       .join(",");
   }
 
-  return tag === "polyline" || tag === "polygon"
-    ? (el.getAttribute("points") ?? "")
-    : "";
+  if (tag === "polyline" || tag === "polygon") {
+    return el.getAttribute("points") ?? "";
+  }
+
+  const s = getComputedStyle(el);
+
+  return GEOMETRY.map(
+    (name) => `${s.getPropertyValue(name)}/${el.getAttribute(name) ?? ""}`
+  ).join(",");
 };
 
-const shapeKey = (el: SVGGeometryElement, m: DOMMatrix): string => {
-  const box = el.getBBox();
+const pointList = (el: SVGGeometryElement, close: boolean): string => {
+  const raw = (el.getAttribute("points") ?? "").trim();
 
-  return `${tagOf(el)}|${m.a},${m.b},${m.c},${m.d},${m.e},${m.f}|${box.x},${box.y},${box.width},${box.height}|${shapeOf(el)}`;
+  return raw === "" ? "" : `M${raw}${close ? "Z" : ""}`;
 };
 
-const sampled = (
+const lineData = (el: SVGGeometryElement): string => {
+  const [x1, y1, x2, y2] = ["x1", "y1", "x2", "y2"].map((name) =>
+    Number(el.getAttribute(name) ?? "0")
+  );
+
+  return `M${x1} ${y1}L${x2} ${y2}`;
+};
+
+const linesOf = (
   el: SVGGeometryElement,
-  m: DOMMatrix,
-  key: string
-): Trace | null => {
-  const scale = Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));
-  const length = el.getTotalLength();
+  step: number,
+  limit: number
+): number[][] | null | undefined => {
+  const tag = tagOf(el);
 
-  if (!(scale > 0) || !Number.isFinite(length)) {
-    return null;
+  if (tag === "circle" || tag === "ellipse") {
+    const box = el.getBBox();
+
+    return ellipseLines(
+      box.x + box.width / 2,
+      box.y + box.height / 2,
+      box.width / 2,
+      box.height / 2,
+      step,
+      limit
+    );
   }
 
-  const step = STEP / scale;
-  const count = Math.ceil(length / step) + 1;
+  let data = "";
 
-  if (count > BUDGET) {
-    return null;
+  if (tag === "path") {
+    data = pathData(el);
+  } else if (tag === "line") {
+    data = lineData(el);
+  } else if (tag === "polyline" || tag === "polygon") {
+    data = pointList(el, tag === "polygon");
   }
 
-  const xs = new Float64Array(count);
-  const ys = new Float64Array(count);
-
-  for (let index = 0; index < count; index += 1) {
-    const point = el.getPointAtLength(Math.min(length, index * step));
-
-    xs[index] = m.a * point.x + m.c * point.y + m.e;
-    ys[index] = m.b * point.x + m.d * point.y + m.f;
-  }
-
-  return { key, xs, ys };
+  return data === "" ? null : flattenPath(data, step, limit);
 };
 
-const agrees = (trace: Trace, shown: DOMRect): boolean => {
-  let left = Number.POSITIVE_INFINITY;
-  let top = Number.POSITIVE_INFINITY;
-  let right = Number.NEGATIVE_INFINITY;
-  let bottom = Number.NEGATIVE_INFINITY;
+const chunked = (lines: readonly number[][]): Chunk[] => {
+  const chunks: Chunk[] = [];
 
-  for (const [index, x] of trace.xs.entries()) {
-    const y = trace.ys[index] ?? Number.NaN;
+  for (const line of lines) {
+    for (let from = 0; from < line.length - 2; from += CHUNK * 2) {
+      const points = line.slice(from, from + CHUNK * 2 + 2);
+      const xs = points.filter((_, index) => index % 2 === 0);
+      const ys = points.filter((_, index) => index % 2 === 1);
 
-    left = Math.min(left, x);
-    right = Math.max(right, x);
-    top = Math.min(top, y);
-    bottom = Math.max(bottom, y);
+      chunks.push({
+        bottom: Math.max(...ys),
+        left: Math.min(...xs),
+        points,
+        right: Math.max(...xs),
+        top: Math.min(...ys),
+      });
+    }
   }
 
-  const slack = STEP / 2 + GAP;
+  return chunks;
+};
+
+const agrees = (
+  chunks: readonly Chunk[],
+  box: DOMRect,
+  slack: number
+): boolean => {
+  const left = Math.min(...chunks.map((chunk) => chunk.left));
+  const top = Math.min(...chunks.map((chunk) => chunk.top));
+  const right = Math.max(...chunks.map((chunk) => chunk.right));
+  const bottom = Math.max(...chunks.map((chunk) => chunk.bottom));
 
   return (
-    Math.abs(left - shown.left) <= slack &&
-    Math.abs(top - shown.top) <= slack &&
-    Math.abs(right - shown.right) <= slack &&
-    Math.abs(bottom - shown.bottom) <= slack
+    Math.abs(left - box.x) <= slack &&
+    Math.abs(top - box.y) <= slack &&
+    Math.abs(right - (box.x + box.width)) <= slack &&
+    Math.abs(bottom - (box.y + box.height)) <= slack
   );
 };
 
-const traceOf = (el: SVGGeometryElement): Trace | null => {
-  const m = el.getScreenCTM();
+const traceOf = (
+  el: SVGGeometryElement,
+  step: number,
+  budget: Budget
+): Trace | null => {
+  const seen = budget.seen.get(el);
 
-  if (m === null) {
+  if (seen !== undefined) {
+    return seen;
+  }
+
+  const trace = freshTrace(el, step, budget);
+
+  budget.seen.set(el, trace);
+
+  return trace;
+};
+
+const freshTrace = (
+  el: SVGGeometryElement,
+  step: number,
+  budget: Budget
+): Trace | null => {
+  const local = el.getCTM();
+
+  if (local === null) {
     return null;
   }
 
-  const key = shapeKey(el, m);
+  const key = `${tagOf(el)}|${local.a},${local.b},${local.c},${local.d},${local.e},${local.f}|${step}|${shapeOf(el)}`;
   const kept = TRACES.get(el);
 
   if (kept?.key === key) {
-    return kept.xs.length === 0 ? null : kept;
+    return kept;
   }
 
-  const fresh = sampled(el, m, key);
-  const trace =
-    fresh !== null && agrees(fresh, el.getBoundingClientRect()) ? fresh : null;
+  const lines = budget.left > 0 ? linesOf(el, step, budget.left) : undefined;
 
-  TRACES.set(el, trace ?? { key, xs: NO_POINTS, ys: NO_POINTS });
+  if (lines === undefined) {
+    budget.left = 0;
+
+    return null;
+  }
+
+  budget.left -= lines?.reduce((sum, line) => sum + line.length / 2, 0) ?? 0;
+
+  const chunks = lines === null || lines.length === 0 ? null : chunked(lines);
+  const trace: Trace = {
+    chunks:
+      chunks !== null && agrees(chunks, el.getBBox(), step / 2 + GAP)
+        ? chunks
+        : null,
+    key,
+  };
+
+  TRACES.set(el, trace);
 
   return trace;
+};
+
+const crosses = (
+  points: readonly number[],
+  box: { left: number; top: number; right: number; bottom: number }
+): boolean => {
+  for (let index = 0; index + 3 < points.length; index += 2) {
+    const x1 = points[index] ?? 0;
+    const y1 = points[index + 1] ?? 0;
+    const dx = (points[index + 2] ?? 0) - x1;
+    const dy = (points[index + 3] ?? 0) - y1;
+    let low = 0;
+    let high = 1;
+    const edges = [
+      [-dx, x1 - box.left],
+      [dx, box.right - x1],
+      [-dy, y1 - box.top],
+      [dy, box.bottom - y1],
+    ] as const;
+    let inside = true;
+
+    for (const [p, q] of edges) {
+      if (p === 0) {
+        inside &&= q >= 0;
+      } else {
+        const r = q / p;
+
+        if (p < 0) {
+          low = Math.max(low, r);
+        } else {
+          high = Math.min(high, r);
+        }
+      }
+    }
+
+    if (inside && low <= high) {
+      return true;
+    }
+  }
+
+  return false;
 };
 
 const unpaintedFill = (fill: string): boolean =>
@@ -370,7 +540,8 @@ const unpaintedFill = (fill: string): boolean =>
 const traced = (
   el: Element,
   s: CSSStyleDeclaration,
-  region: DOMRect
+  region: DOMRect,
+  budget: Budget
 ): boolean => {
   if (
     !(el instanceof SVGGeometryElement) ||
@@ -381,28 +552,49 @@ const traced = (
     return false;
   }
 
-  const width = leadingNumber(s.strokeWidth) * scaleOf(el, s, shapeBox(el));
-  const trace = traceOf(el);
+  const screen = el.getScreenCTM();
 
-  if (Number.isNaN(width) || trace === null) {
+  if (screen === null) {
     return false;
   }
 
-  const reach = width * 2 + GAP + STEP / 2;
-  const left = region.left - reach;
-  const right = region.right + reach;
-  const top = region.top - reach;
-  const bottom = region.bottom + reach;
+  const [high, low] = singular(screen);
+  const width =
+    leadingNumber(s.strokeWidth) *
+    (s.vectorEffect === "non-scaling-stroke" ? 1 : high);
 
-  for (const [index, x] of trace.xs.entries()) {
-    const y = trace.ys[index] ?? Number.NaN;
-
-    if (!(x <= left || x >= right || y <= top || y >= bottom)) {
-      return false;
-    }
+  if (!(high > 0) || !(low > 0) || Number.isNaN(width)) {
+    return false;
   }
 
-  return true;
+  const trace = traceOf(el, STEP / high, budget);
+
+  if (trace === null || trace.chunks === null) {
+    return false;
+  }
+
+  const user = userBox(el, region);
+
+  if (user === null) {
+    return false;
+  }
+
+  const reach = (width * 2 + GAP + STEP / 2) / low;
+  const box = {
+    bottom: user.bottom + reach,
+    left: user.left - reach,
+    right: user.right + reach,
+    top: user.top - reach,
+  };
+
+  return trace.chunks.every(
+    (chunk) =>
+      chunk.right < box.left ||
+      chunk.left > box.right ||
+      chunk.bottom < box.top ||
+      chunk.top > box.bottom ||
+      !crosses(chunk.points, box)
+  );
 };
 
 const ONE_MASK = /^url\("?#(?<id>[^")]+)"?\)$/u;
@@ -447,7 +639,7 @@ const rectBox = (rect: Element): DOMRect | null => {
   return new DOMRect(x, y, width, height);
 };
 
-const openings = (mask: Element): DOMRect[] | null => {
+const openings = (mask: Element, mode: string): DOMRect[] | null => {
   if (
     (mask.getAttribute("maskContentUnits") ?? "userSpaceOnUse") !==
     "userSpaceOnUse"
@@ -455,7 +647,10 @@ const openings = (mask: Element): DOMRect[] | null => {
     return null;
   }
 
-  const alphaOnly = getComputedStyle(mask).maskType === "alpha";
+  const alphaOnly =
+    mode === "alpha" ||
+    ((mode === "" || mode === "match-source") &&
+      getComputedStyle(mask).maskType === "alpha");
   const open: DOMRect[] = [];
 
   for (const child of mask.children) {
@@ -507,7 +702,10 @@ const maskedAway = (
 ): boolean => {
   const id = ONE_MASK.exec(s.maskImage)?.groups?.id;
   const mask = id === undefined ? null : byIdIn(walk.root, id);
-  const open = mask === null || tagOf(mask) !== "mask" ? null : openings(mask);
+  const open =
+    mask === null || tagOf(mask) !== "mask" || tagOf(el) === "svg"
+      ? null
+      : openings(mask, s.maskMode ?? "");
   const box =
     open === null || walk.region === null || !(el instanceof SVGGraphicsElement)
       ? null
@@ -563,7 +761,8 @@ const nodeInk = (el: Element, walk: Walk): boolean => {
 
   if (
     walk.region !== null &&
-    (misses(el, s, stroked, walk.region) || traced(el, s, walk.region))
+    (misses(el, s, stroked, walk.region) ||
+      traced(el, s, walk.region, walk.budget))
   ) {
     return true;
   }
@@ -589,10 +788,13 @@ const childrenInk = (el: Element, walk: Walk): boolean => {
   return true;
 };
 
+const svgBudget = (): Budget => ({ left: PASS_POINTS, seen: new Map() });
+
 const svgInk = (
   svg: Element,
   s: CSSStyleDeclaration,
-  region: DOMRect | null
+  region: DOMRect | null,
+  budget: Budget = svgBudget()
 ): SvgInk | null => {
   if (
     svg.namespaceURI !== SVG_NS ||
@@ -618,6 +820,7 @@ const svgInk = (
 
   return childrenInk(svg, {
     alpha: Number(s.opacity),
+    budget,
     depth: 0,
     ink,
     region,
@@ -628,5 +831,5 @@ const svgInk = (
     : null;
 };
 
-export type { SvgInk };
-export { svgInk };
+export type { Budget, SvgInk };
+export { svgBudget, svgInk };

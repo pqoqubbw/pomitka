@@ -216,6 +216,20 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="display: grid; row-gap: 40px; width: 320px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <div style="position: relative; display: flex; flex-direction: column">
+          <p data-expect="contrast:certain" style="margin: 0; overflow: clip; height: 40px; color: rgb(153, 153, 153)">Together with a research lab we tested how coding agents read documentation, which pages they open first, where they give up, and what they need to finish a task without help from a person. We then rewrote the pages that failed most often and measured again, page by page, until every agent finished.</p>
+        </div>
+        <div style="position: relative; display: flex; flex-direction: column">
+          <div style="position: relative; height: 180px; overflow: hidden">
+            <img alt="" src="${still("rgb(20, 20, 20)")}" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover">
+          </div>
+        </div>
+      </div>`,
+    name: "an excerpt cut by overflow clip whose hidden lines run under the next card's image",
+  },
+  {
+    html: `
       <div style="position: relative; width: 320px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
         <p data-expect="contrast:review" style="margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: rgb(153, 153, 153)">Together with a research lab we tested how coding agents read documentation, which pages they open first, where they give up, and what they need to finish a task without help from a person. We then rewrote the pages that failed most often and measured again, page by page, until every agent finished.</p>
         <img alt="" src="${still("rgb(20, 20, 20)")}" style="position: absolute; left: 0; top: 24px; width: 120px; height: 30px">
@@ -240,7 +254,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="position: relative; width: 400px; height: 200px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
         <span data-expect="contrast:certain" style="position: absolute; left: 20px; top: 40px; color: rgb(153, 153, 153)">Faint line across</span>
-        <span style="position: absolute; left: 220px; top: 40px; color: rgb(118, 118, 118)">Dark line across</span>
+        <span data-expect="contrast:review" style="position: absolute; left: 220px; top: 40px; color: rgb(118, 118, 118)">Dark line across</span>
         <span data-expect="contrast:review" style="position: absolute; left: 220px; top: 140px; color: rgb(130, 130, 130)">Black line across</span>
         <svg aria-hidden="true" viewBox="0 0 400 200" fill="none" style="position: absolute; inset: 0; width: 400px; height: 200px; pointer-events: none">
           <path d="M 0 50 L 400 50" stroke="rgba(0, 0, 0, 0.05)" stroke-width="1"></path>
@@ -316,6 +330,123 @@ describe("contrast on more rows taken from real pages", () => {
       `quote:review:${MEDIA_REASON}`,
     ]);
   });
+
+  it("a translucent svg fill over passing text is judged like a div veil", async () => {
+    document.body.innerHTML = `<section>
+      <div style="position: relative; width: 300px; height: 60px; background: rgb(255, 255, 255); font: 16px sans-serif">
+        <p id="svg-veil" style="margin: 0; color: rgb(0, 0, 0)">Under an svg veil</p>
+        <svg aria-hidden="true" width="300" height="60" style="position: absolute; inset: 0; pointer-events: none"><rect width="300" height="60" fill="rgba(255, 255, 255, 0.5)"></rect></svg>
+      </div>
+      <div style="position: relative; width: 300px; height: 60px; background: rgb(255, 255, 255); font: 16px sans-serif">
+        <p id="div-veil" style="margin: 0; color: rgb(0, 0, 0)">Under a div veil</p>
+        <div style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.5)"></div>
+      </div>
+      <div style="position: relative; width: 300px; height: 60px; background: rgb(255, 255, 255); font: 16px sans-serif">
+        <p id="faint-veil" style="margin: 0; color: rgb(0, 0, 0)">Under a faint svg veil</p>
+        <svg aria-hidden="true" width="300" height="60" style="position: absolute; inset: 0; pointer-events: none"><rect width="300" height="60" fill="rgba(255, 255, 255, 0.05)"></rect></svg>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()]
+        .map((issue) => `${issue.el.id}:${issue.tier}`)
+        .toSorted()
+    ).toStrictEqual(["div-veil:review", "svg-veil:review"]);
+  });
+
+  it("text crossed by an animated faint stroke stays review", async () => {
+    document.body.innerHTML = `<section>
+      <div style="position: relative; width: 400px; height: 100px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <span id="still" style="position: absolute; left: 20px; top: 40px; color: rgb(153, 153, 153)">Faint line across</span>
+        <svg aria-hidden="true" viewBox="0 0 400 100" fill="none" style="position: absolute; inset: 0; width: 400px; height: 100px; pointer-events: none">
+          <path id="drawn" d="M 0 50 L 400 50" stroke="rgba(0, 0, 0, 0.05)" stroke-width="1"></path>
+        </svg>
+      </div>
+    </section>`;
+
+    document
+      .querySelector("#drawn")
+      ?.animate(
+        [{ stroke: "rgba(0, 0, 0, 0.05)" }, { stroke: "rgb(0, 0, 0)" }],
+        {
+          duration: 60_000,
+        }
+      );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()].map((issue) => `${issue.el.id}:${issue.tier}`)
+    ).toStrictEqual(["still:review"]);
+  });
+
+  it("a dot subpath between long strokes still counts as ink", async () => {
+    document.body.innerHTML = `<section>
+      <div style="position: relative; width: 400px; height: 320px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <span id="dotted" style="position: absolute; left: 90px; top: 140px; color: rgb(130, 130, 130)">Dot on it</span>
+        <svg aria-hidden="true" viewBox="0 0 400 320" fill="none" style="position: absolute; inset: 0; width: 400px; height: 320px; pointer-events: none">
+          <path d="M 0 2 L 400 2 M 100 150 h .01 M 0 318 L 400 318" stroke="rgb(0, 0, 0)" stroke-width="12" stroke-linecap="round"></path>
+        </svg>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()].map((issue) => `${issue.el.id}:${issue.tier}`)
+    ).toStrictEqual(["dotted:review"]);
+  });
+
+  it("a mask in alpha mode shows what its black rect would hide", async () => {
+    document.body.innerHTML = `<section>
+      <div style="position: relative; width: 400px; height: 200px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <span id="alpha" style="position: absolute; left: 20px; top: 40px; color: rgb(130, 130, 130)">Alpha mask</span>
+        <span id="luma" style="position: absolute; left: 20px; top: 140px; color: rgb(130, 130, 130)">Luminance mask</span>
+        <svg aria-hidden="true" viewBox="0 0 400 200" fill="none" style="position: absolute; inset: 0; width: 400px; height: 200px; pointer-events: none">
+          <defs><mask id="all-black"><rect x="0" y="0" width="400" height="200" fill="#000"></rect></mask></defs>
+          <g mask="url(#all-black)" style="mask-mode: alpha"><path d="M 0 50 L 400 50" stroke="rgb(0, 0, 0)" stroke-width="2"></path></g>
+          <g mask="url(#all-black)"><path d="M 0 150 L 400 150" stroke="rgb(0, 0, 0)" stroke-width="2"></path></g>
+        </svg>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()]
+        .map((issue) => `${issue.el.id}:${issue.tier}`)
+        .toSorted()
+    ).toStrictEqual(["alpha:review", "luma:certain"]);
+  });
+
+  it.each([0, 380])(
+    "text in a hidden scroll box keeps one verdict at scrollLeft %i",
+    async (scroll) => {
+      document.body.innerHTML = `<section>
+        <div id="box" style="position: relative; width: 200px; overflow: hidden; white-space: nowrap; font: 16px/24px sans-serif">
+          <div style="position: relative; width: 600px; height: 24px; background: linear-gradient(to right, rgb(255, 255, 255) 300px, rgb(17, 17, 17) 300px)">
+            <p id="wide" style="position: relative; margin: 0; width: 600px; color: rgb(136, 136, 136)">${"Wide line of text that runs on. ".repeat(3)}</p>
+          </div>
+        </div>
+      </section>`;
+
+      const box = document.querySelector("#box");
+
+      if (box !== null) {
+        box.scrollLeft = scroll;
+      }
+
+      engine = await audit("aa", [contrast]);
+
+      expect(
+        [...engine.issues.values()]
+          .filter((issue) => issue.el.id === "wide")
+          .map((issue) => issue.tier)
+      ).toStrictEqual(["review"]);
+    }
+  );
 
   it("lilypond.org text off two no-repeat corner images that an absolute body hands to the canvas", async () => {
     document.body.innerHTML = `<section><style>html { background: none; } body { position: absolute; top: 0; left: 100px; width: 280px; margin: 0; background-color: rgb(245, 252, 242); background-image: ${corner("rgb(120, 140, 120)")}, ${corner("rgb(60, 80, 60)")}; background-position: 100% 0%, 0% 0%; background-repeat: no-repeat, no-repeat; }</style>
