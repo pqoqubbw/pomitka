@@ -27,6 +27,7 @@ vi.mock(import("../src/ui/overlay"), () => ({
     chipBox: () => null,
     destroy: () => {},
     dock: () => false,
+    idle: () => true,
     pick: () => null,
     refresh: () => {},
     request: () => {},

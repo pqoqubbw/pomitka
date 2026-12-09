@@ -7,6 +7,7 @@ import { frames, until } from "./ui-kit";
 const cleanups: (() => void)[] = [];
 
 const LAYOUT_UNIT = 64;
+const IDLE_FRAMES = 240;
 
 const onGrid = (value: number): number =>
   Math.round(value * LAYOUT_UNIT) / LAYOUT_UNIT || 0;
@@ -99,11 +100,11 @@ const settled = async (overlay: Overlay, els: readonly Element[]) => {
 };
 
 const settledAt = async (overlay: Overlay, el: Element) => {
-  await new Promise((resolve) => {
-    setTimeout(resolve, 800);
-  });
+  await frames(1);
 
-  await frames(6);
+  if (!(await until(overlay.idle, IDLE_FRAMES))) {
+    throw new Error("the overlay never went idle");
+  }
 
   const chip = chipOf(overlay, el);
 
