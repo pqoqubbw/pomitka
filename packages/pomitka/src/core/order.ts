@@ -36,9 +36,12 @@ const MEDIA: ReadonlySet<string> = new Set([
   "video",
 ]);
 
+const UNNAMED: ReadonlySet<string> = new Set(["none", "root"]);
+
 const namedForTransition = (s: CSSStyleDeclaration): boolean =>
-  ((s as { viewTransitionName?: string }).viewTransitionName ?? "none") !==
-  "none";
+  !UNNAMED.has(
+    (s as { viewTransitionName?: string }).viewTransitionName ?? "none"
+  );
 
 const groups = (s: CSSStyleDeclaration): boolean =>
   s.perspective !== "none" ||
