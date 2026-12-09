@@ -102,6 +102,7 @@ import { note } from "../core/sheet";
 import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
 import { svgInk } from "../core/svg-ink";
+import type { SvgInk } from "../core/svg-ink";
 import { capitalize } from "../core/text";
 import { isTrackedHost } from "../live/hosts";
 import type {
@@ -4942,6 +4943,23 @@ const aboveHolds = (
 
 const CHANNELS = ["r", "g", "b"] as const;
 
+const inkRange = (color: Rgba, ink: SvgInk): Rgba[] => {
+  const reach = 1 - ink.keep;
+  const low = { ...color };
+  const high = { ...color };
+
+  for (const tone of ink.tones) {
+    for (const channel of CHANNELS) {
+      const shift = reach * (tone[channel] - color[channel]);
+
+      low[channel] = Math.min(low[channel], color[channel] + shift);
+      high[channel] = Math.max(high[channel], color[channel] + shift);
+    }
+  }
+
+  return [low, high];
+};
+
 const svgHolds = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -4954,27 +4972,35 @@ const svgHolds = (
     return null;
   }
 
-  const base = baseOf();
-  const reach = 1 - ink.keep;
-  const low = { ...base };
-  const high = { ...base };
-
-  for (const tone of ink.tones) {
-    for (const channel of CHANNELS) {
-      const shift = reach * (tone[channel] - base[channel]);
-
-      low[channel] = Math.min(low[channel], base[channel] + shift);
-      high[channel] = Math.max(high[channel], base[channel] + shift);
-    }
-  }
-
-  const corners = [low, high];
+  const corners = inkRange(baseOf(), ink);
 
   return holdsAll(
     corners.map((back) => (fg.a < 1 ? onto(fg, back) : fg)),
     corners,
     need
   );
+};
+
+const strokedHolds = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  { base: baseOf, fails, fg, need }: Judge,
+  region: DOMRect | null
+): boolean => {
+  const ink = svgInk(node, style, region);
+
+  if (ink === null) {
+    return false;
+  }
+
+  const back = baseOf();
+  const held = holdsAll(
+    inkRange(fg.a < 1 ? onto(fg, back) : fg, ink),
+    inkRange(back, ink),
+    need
+  );
+
+  return held !== null && held !== fails;
 };
 
 const offFill = (
@@ -5004,7 +5030,7 @@ const drawnHolds = (
   const region = away ? null : judge.text;
 
   if (paintsAbove(node, judge.el)) {
-    return region !== null && svgInk(node, style, region)?.tones.length === 0;
+    return strokedHolds(node, style, judge, region);
   }
 
   const drawn = svgHolds(node, style, judge, region);

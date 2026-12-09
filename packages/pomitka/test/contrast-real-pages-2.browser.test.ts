@@ -226,7 +226,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="position: relative; width: 400px; height: 400px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
         <span data-expect="contrast:certain" style="position: absolute; left: 250px; top: 340px; color: rgb(153, 153, 153)">November 21, 2026</span>
-        <span data-expect="contrast:review" style="position: absolute; left: 60px; top: 92px; color: rgb(153, 153, 153)">On the line</span>
+        <span data-expect="contrast:certain" style="position: absolute; left: 60px; top: 92px; color: rgb(153, 153, 153)">On the line</span>
         <svg aria-hidden="true" viewBox="0 0 400 400" fill="none" style="position: absolute; inset: 0; width: 400px; height: 400px; pointer-events: none">
           <g style="color: rgba(0, 0, 0, 0.05)">
             <path d="M 0 400 Q 0 0 400 0" stroke="currentColor" stroke-width="1" vector-effect="non-scaling-stroke"></path>
@@ -235,6 +235,19 @@ const CASES: readonly { name: string; html: string }[] = [
         </svg>
       </div>`,
     name: "mintlify.com card text inside the box of a decorative curve whose stroke runs far away",
+  },
+  {
+    html: `
+      <div style="position: relative; width: 400px; height: 200px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <span data-expect="contrast:certain" style="position: absolute; left: 20px; top: 40px; color: rgb(153, 153, 153)">Faint line across</span>
+        <span style="position: absolute; left: 220px; top: 40px; color: rgb(118, 118, 118)">Dark line across</span>
+        <span data-expect="contrast:review" style="position: absolute; left: 220px; top: 140px; color: rgb(130, 130, 130)">Black line across</span>
+        <svg aria-hidden="true" viewBox="0 0 400 200" fill="none" style="position: absolute; inset: 0; width: 400px; height: 200px; pointer-events: none">
+          <path d="M 0 50 L 400 50" stroke="rgba(0, 0, 0, 0.05)" stroke-width="1"></path>
+          <path d="M 200 150 L 400 150" stroke="rgb(0, 0, 0)" stroke-width="1"></path>
+        </svg>
+      </div>`,
+    name: "mintlify.com text crossed by a faint decorative stroke is judged with the stroke on and off",
   },
 ];
 
