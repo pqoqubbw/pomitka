@@ -2,14 +2,20 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createOverlay } from "../src/ui/overlay";
 import type { Overlay, Shown } from "../src/ui/overlay";
+import { frames, until } from "./ui-kit";
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 
 type Fixture = {
   scroller: HTMLElement;
   rows: HTMLElement[];
-  open?: () => void;
+  pinned?: HTMLElement;
+  open?: (drawn: () => Promise<void>) => Promise<void> | void;
 };
+
+type Ink = { inside: number; outside: number };
+
+type Snap = { outside: number; ringed: boolean };
 
 const ROWS = 12;
 const STEP = 2;
@@ -28,16 +34,6 @@ const mountOverlay = (): { overlay: Overlay; shadow: ShadowRoot } => {
   live.push({ host, overlay });
 
   return { overlay, shadow };
-};
-
-const frames = async (count = 4): Promise<void> => {
-  for (let i = 0; i < count; i += 1) {
-    await new Promise<void>((resolve) => {
-      requestAnimationFrame(() => {
-        resolve();
-      });
-    });
-  }
 };
 
 const groupOf = (el: Element): Shown => ({
@@ -64,42 +60,71 @@ const rowsIn = (list: HTMLElement): HTMLElement[] => {
   return rows;
 };
 
-const PANEL =
-  "position:fixed;inset:auto;left:200px;top:320px;margin:0;padding:0;border:0;width:240px;background:white;";
+const PLACE =
+  "inset:auto;left:200px;top:320px;margin:0;padding:0;border:0;width:240px;background:white;";
 
-const SCROLL = "overflow:auto;height:120px;";
+const PANEL = `position:fixed;${PLACE}`;
+
+const SCROLL = "overflow:auto;height:120px;max-height:none;";
+
+const dialogOf = (css: string): HTMLDialogElement => {
+  const dialog = document.createElement("dialog");
+
+  dialog.style.cssText = css;
+  document.body.append(dialog);
+
+  return dialog;
+};
+
+const popoverOf = (css: string): HTMLElement => {
+  const popover = document.createElement("div");
+
+  popover.setAttribute("popover", "auto");
+  popover.style.cssText = css;
+  document.body.append(popover);
+
+  return popover;
+};
 
 const FIXTURES: Record<string, () => Fixture> = {
-  "a modal dialog that scrolls": () => {
-    const dialog = document.createElement("dialog");
-
-    dialog.style.cssText = `${PANEL}${SCROLL}max-height:none;`;
-    document.body.append(dialog);
+  "a dialog opened with show()": () => {
+    const dialog = dialogOf(`${PLACE}${SCROLL}`);
 
     return {
       open: () => {
+        dialog.show();
+      },
+      rows: rowsIn(dialog),
+      scroller: dialog,
+    };
+  },
+  "a dialog shown, then made modal": () => {
+    const dialog = dialogOf(`${PLACE}${SCROLL}`);
+
+    return {
+      open: async (drawn) => {
+        dialog.show();
+        await drawn();
+        dialog.close();
         dialog.showModal();
       },
       rows: rowsIn(dialog),
       scroller: dialog,
     };
   },
-  "an open popover": () => {
-    const popover = document.createElement("div");
-    const clip = document.createElement("div");
+  "a dialog with a list, shown, then made modal": () => {
+    const dialog = dialogOf(PLACE);
     const scroller = document.createElement("div");
 
-    popover.setAttribute("popover", "auto");
-    popover.style.cssText = PANEL;
-    clip.style.cssText = "overflow:clip;";
     scroller.style.cssText = SCROLL;
-    clip.append(scroller);
-    popover.append(clip);
-    document.body.append(popover);
+    dialog.append(scroller);
 
     return {
-      open: () => {
-        popover.showPopover();
+      open: async (drawn) => {
+        dialog.show();
+        await drawn();
+        dialog.close();
+        dialog.showModal();
       },
       rows: rowsIn(scroller),
       scroller,
@@ -123,6 +148,64 @@ const FIXTURES: Record<string, () => Fixture> = {
     document.body.append(panel);
 
     return { rows: rowsIn(panel), scroller: panel };
+  },
+  "a modal dialog that scrolls": () => {
+    const dialog = dialogOf(`${PANEL}${SCROLL}`);
+
+    return {
+      open: () => {
+        dialog.showModal();
+      },
+      rows: rowsIn(dialog),
+      scroller: dialog,
+    };
+  },
+  "a modal dialog with a sticky header": () => {
+    const dialog = dialogOf(`${PANEL}${SCROLL}`);
+    const header = document.createElement("div");
+
+    header.style.cssText =
+      "position:sticky;top:40px;width:160px;height:20px;margin:48px 24px 8px;background:white;";
+
+    dialog.append(header);
+
+    return {
+      open: () => {
+        dialog.showModal();
+      },
+      pinned: header,
+      rows: rowsIn(dialog),
+      scroller: dialog,
+    };
+  },
+  "a popover that scrolls": () => {
+    const popover = popoverOf(`${PANEL}${SCROLL}`);
+
+    return {
+      open: () => {
+        popover.showPopover();
+      },
+      rows: rowsIn(popover),
+      scroller: popover,
+    };
+  },
+  "an open popover": () => {
+    const popover = popoverOf(PANEL);
+    const clip = document.createElement("div");
+    const scroller = document.createElement("div");
+
+    clip.style.cssText = "overflow:clip;";
+    scroller.style.cssText = SCROLL;
+    clip.append(scroller);
+    popover.append(clip);
+
+    return {
+      open: () => {
+        popover.showPopover();
+      },
+      rows: rowsIn(scroller),
+      scroller,
+    };
   },
 };
 
@@ -163,13 +246,17 @@ const canvasesOf = (shadow: ShadowRoot): HTMLCanvasElement[] => [
   ),
 ];
 
-const inkOf = (
-  shadow: ShadowRoot,
-  box: Rect
-): { inside: number; outside: number } => {
+const inkOf = (shadow: ShadowRoot, box: Rect): Ink => {
   const out = { inside: 0, outside: 0 };
+  const topOpen = document.querySelector(":modal, :popover-open") !== null;
 
   for (const canvas of canvasesOf(shadow)) {
+    if (!canvas.checkVisibility({ visibilityProperty: true })) {
+      continue;
+    }
+
+    const buried = topOpen && canvas.getRootNode() !== shadow;
+
     const r = canvas.getBoundingClientRect();
 
     if (canvas.width === 0 || canvas.height === 0 || r.width === 0) {
@@ -199,7 +286,11 @@ const inkOf = (
         }
 
         const inside =
-          x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+          !buried &&
+          x >= box.left &&
+          x < box.right &&
+          y >= box.top &&
+          y < box.bottom;
 
         out[inside ? "inside" : "outside"] += 1;
       }
@@ -220,9 +311,44 @@ const around = (el: Element | undefined): Rect => {
   };
 };
 
-const settle = async (): Promise<void> => {
-  await frames(8);
+const boxOf = (scroller: Element): Rect => {
+  const r = scroller.getBoundingClientRect();
+
+  return {
+    bottom: r.top + scroller.clientTop + scroller.clientHeight,
+    left: r.left + scroller.clientLeft,
+    right: r.left + scroller.clientLeft + scroller.clientWidth,
+    top: r.top + scroller.clientTop,
+  };
 };
+
+const reach = async (
+  shadow: ShadowRoot,
+  scroller: Element,
+  targets: readonly (Element | undefined)[]
+): Promise<Snap> => {
+  const look = (): Snap => ({
+    outside: inkOf(shadow, boxOf(scroller)).outside,
+    ringed: targets.every(
+      (el) => el === undefined || inkOf(shadow, around(el)).inside > 0
+    ),
+  });
+  let snap = look();
+
+  await until(() => {
+    snap = look();
+
+    return snap.outside === 0 && snap.ringed;
+  });
+
+  return snap;
+};
+
+const MODES = ["opened before", "opened after"] as const;
+
+const CASES = Object.keys(FIXTURES).flatMap((name) =>
+  MODES.map((mode) => [name, mode] as const)
+);
 
 describe("rings in an inner scroller", () => {
   afterEach(() => {
@@ -234,62 +360,68 @@ describe("rings in an inner scroller", () => {
     document.body.replaceChildren();
   });
 
-  it.each(Object.keys(FIXTURES))(
-    "stay inside %s at both scroll ends",
-    async (name) => {
+  it.each(CASES)(
+    "stay inside %s at both scroll ends, %s",
+    async (name, mode) => {
       const make = FIXTURES[name];
 
       if (!make) {
         throw new TypeError(name);
       }
 
-      const { open, rows, scroller } = make();
-
-      open?.();
-
+      const { open, pinned, rows, scroller } = make();
       const { overlay, shadow } = mountOverlay();
 
-      const box = (): Rect => {
-        const r = scroller.getBoundingClientRect();
-
-        return {
-          bottom: r.top + scroller.clientTop + scroller.clientHeight,
-          left: r.left + scroller.clientLeft,
-          right: r.left + scroller.clientLeft + scroller.clientWidth,
-          top: r.top + scroller.clientTop,
-        };
+      const drawn = async (): Promise<void> => {
+        await until(() => inkOf(shadow, around(rows[0])).inside > 0);
       };
 
-      overlay.setShown(rows.map(groupOf));
-      await settle();
+      if (mode === "opened before") {
+        await open?.(drawn);
+      }
 
-      const atLoad = inkOf(shadow, box());
+      overlay.setShown([...rows, ...(pinned ? [pinned] : [])].map(groupOf));
+
+      if (mode === "opened after") {
+        await frames(6);
+        await open?.(drawn);
+      }
+
+      const atLoad = await reach(shadow, scroller, [rows[0], pinned]);
 
       scroller.scrollTop = scroller.scrollHeight;
-      await settle();
 
-      const atEnd = inkOf(shadow, box());
-      const last = inkOf(shadow, around(rows.at(-1))).inside;
+      const atEnd = await reach(shadow, scroller, [rows.at(-1), pinned]);
 
       scroller.scrollTop = 0;
-      await settle();
 
-      const back = inkOf(shadow, box());
-      const first = inkOf(shadow, around(rows[0])).inside;
+      const back = await reach(shadow, scroller, [rows[0], pinned]);
 
-      expect({
-        atEnd: atEnd.outside,
-        atLoad: atLoad.outside,
-        back: back.outside,
-        first: first > 0,
-        last: last > 0,
-      }).toStrictEqual({
-        atEnd: 0,
-        atLoad: 0,
-        back: 0,
-        first: true,
-        last: true,
+      expect({ atEnd, atLoad, back }).toStrictEqual({
+        atEnd: { outside: 0, ringed: true },
+        atLoad: { outside: 0, ringed: true },
+        back: { outside: 0, ringed: true },
       });
     }
   );
+
+  it("keeps the ring of a fixed child of a popover that scrolls", async () => {
+    const popover = popoverOf(`${PANEL}${SCROLL}`);
+    const badge = document.createElement("div");
+
+    badge.style.cssText =
+      "position:fixed;left:40px;top:40px;width:60px;height:20px;";
+
+    rowsIn(popover);
+    popover.append(badge);
+    popover.showPopover();
+
+    const { overlay, shadow } = mountOverlay();
+
+    overlay.setShown([groupOf(badge)]);
+
+    await until(() => inkOf(shadow, around(badge)).inside > 0);
+
+    expect(inkOf(shadow, around(badge)).inside).toBeGreaterThan(0);
+  });
 });

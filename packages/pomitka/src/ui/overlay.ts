@@ -275,6 +275,9 @@ type TimelineCtor = new (options: {
 
 const CARD_Z = 2_147_483_647;
 
+const TOP_LOOSE = "top:loose";
+const LOOSE_KEYS = ["loose", TOP_LOOSE] as const;
+
 const PICK_SLOP = 3;
 const CROSS_CAP = 400;
 const BAND = 2;
@@ -734,7 +737,15 @@ const visitSticky = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
   }
 };
 
-const walkChain = (el: Element) => {
+const addScroller = (node: Element, walk: Walk) => {
+  if (walk.sticky) {
+    walk.loose = true;
+  }
+
+  walk.chain.unshift(node);
+};
+
+const walkChain = (el: Element, stop: Element | null = null) => {
   const walk: Walk = {
     chain: [],
     fixed: false,
@@ -753,6 +764,14 @@ const walkChain = (el: Element) => {
 
     takeZ(walk, style);
 
+    if (node === stop) {
+      if (node !== el && scrollable(node, style)) {
+        addScroller(node, walk);
+      }
+
+      break;
+    }
+
     if (node === DOC.body(document)) {
       if (scrollable(node, style)) {
         walk.chain.unshift(node);
@@ -763,7 +782,7 @@ const walkChain = (el: Element) => {
 
     if (style.position === "fixed") {
       if (node !== el && scrollable(node, style)) {
-        walk.chain.unshift(node);
+        addScroller(node, walk);
       }
 
       visitFixed(node, style, walk);
@@ -778,11 +797,7 @@ const walkChain = (el: Element) => {
     }
 
     if (node !== el && scrollable(node, style)) {
-      if (walk.sticky) {
-        walk.loose = true;
-      }
-
-      walk.chain.unshift(node);
+      addScroller(node, walk);
     }
   }
 
@@ -903,26 +918,6 @@ const topOf = (el: Element): Element | null => {
   }
 
   return null;
-};
-
-const scrollersIn = (el: Element, top: Element): Element[] => {
-  const chain: Element[] = [];
-
-  if (el === top) {
-    return chain;
-  }
-
-  for (let node = el.parentElement; node; node = node.parentElement) {
-    if (scrollable(node, getComputedStyle(node))) {
-      chain.unshift(node);
-    }
-
-    if (node === top) {
-      break;
-    }
-  }
-
-  return chain;
 };
 
 const isPageKind = (kind: Kind) => kind === "page" || kind === "raised";
@@ -1915,6 +1910,21 @@ const createOverlay = (
     layer.mounted = true;
   };
 
+  const pageRooted = (layer: Layer | null): boolean => {
+    let up = layer;
+
+    while (up?.parent) {
+      up = up.parent;
+    }
+
+    return up !== null && isPageKind(up.kind);
+  };
+
+  const homeless = (found: Layer, parent: Layer | null): boolean =>
+    found.parent !== parent &&
+    (found.parent?.dropped === true ||
+      !(pageRooted(found.parent) && pageRooted(parent)));
+
   const get = (
     kind: Kind,
     key: Element | string,
@@ -1925,9 +1935,15 @@ const createOverlay = (
   ) => {
     const found = layers.get(key);
 
-    return found && !found.dropped
-      ? found
-      : makeLayer(kind, key, parent, source, sticky, z);
+    if (found && !found.dropped && !homeless(found, parent)) {
+      return found;
+    }
+
+    if (found && !found.dropped) {
+      dropLayer(found);
+    }
+
+    return makeLayer(kind, key, parent, source, sticky, z);
   };
 
   const pickLayer = (walk: Walk): Layer => {
@@ -1970,9 +1986,14 @@ const createOverlay = (
       return pickLayer(walkChain(el));
     }
 
+    const walk = walkChain(el, top);
     let layer = get("top", "top", null, null, null, 0);
 
-    for (const source of scrollersIn(el, top)) {
+    if (walk.loose || walk.spun) {
+      return get("loose", TOP_LOOSE, layer, null, null, 0);
+    }
+
+    for (const source of walk.chain) {
       layer = get("scroller", source, layer, source, null, 0);
     }
 
@@ -2112,8 +2133,14 @@ const createOverlay = (
   const layerValid = (e: Entry) => {
     const { layer } = e;
 
-    if (!layer || layer.dropped || e.layerAt < layerFloor) {
+    if (!layer || e.layerAt < layerFloor) {
       return false;
+    }
+
+    for (let up: Layer | null = layer; up; up = up.parent) {
+      if (up.dropped) {
+        return false;
+      }
     }
 
     if (e.layerAt === layerStamp) {
@@ -3872,10 +3899,13 @@ const createOverlay = (
 
     window.clearTimeout(scrollTimer);
     scrollTimer = window.setTimeout(settleScroll, SCROLL_IDLE);
-    const loose = layers.get("loose");
 
-    if (loose && loose.clip.style.visibility !== "hidden" && moved(loose)) {
-      loose.clip.style.visibility = "hidden";
+    for (const key of LOOSE_KEYS) {
+      const loose = layers.get(key);
+
+      if (loose && loose.clip.style.visibility !== "hidden" && moved(loose)) {
+        loose.clip.style.visibility = "hidden";
+      }
     }
 
     if (target === scroller) {
@@ -3999,6 +4029,10 @@ const createOverlay = (
 
     if (target instanceof Node && isOwnNode(target)) {
       return;
+    }
+
+    if (event.type === "toggle" && target instanceof Element) {
+      invalidateUnder(target);
     }
 
     if (
