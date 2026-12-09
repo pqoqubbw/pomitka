@@ -843,6 +843,51 @@ const directText = (el: Element): { text: string; first: Text | null } => {
 
 const ranges = new WeakMap<Document, Range>();
 
+const CUTS = new Set(["clip", "hidden"]);
+
+const BOXLESS = new Set(["contents", "inline", "none"]);
+
+const cutsOn = (style: CSSStyleDeclaration, axis: string): boolean =>
+  CUTS.has(axis) &&
+  (axis === "hidden" || leadingNumber(style.overflowClipMargin) === 0);
+
+const visibleOf = (rect: DOMRect, from: Element): DOMRect => {
+  const doc = from.ownerDocument;
+  let { left, top, right, bottom } = rect;
+
+  for (
+    let at: Element | null = from;
+    at && at !== DOC.body(doc) && at !== DOC.documentElement(doc);
+    at = parentOf(at)
+  ) {
+    const style = getComputedStyle(at);
+    const x = cutsOn(style, style.overflowX);
+    const y = cutsOn(style, style.overflowY);
+
+    if ((x || y) && !BOXLESS.has(style.display)) {
+      const box = at.getBoundingClientRect();
+
+      if (x) {
+        left = Math.max(left, box.left);
+        right = Math.min(right, box.right);
+      }
+
+      if (y) {
+        top = Math.max(top, box.top);
+        bottom = Math.min(bottom, box.bottom);
+      }
+    }
+
+    if (style.position === "absolute" || style.position === "fixed") {
+      break;
+    }
+  }
+
+  return right > left && bottom > top
+    ? new DOMRect(left, top, right - left, bottom - top)
+    : rect;
+};
+
 const textRectOf = (node: Text): DOMRect => {
   const doc = node.ownerDocument;
   let range = ranges.get(doc);
@@ -864,7 +909,10 @@ const textRectOf = (node: Text): DOMRect => {
 
   return parent === null
     ? rect
-    : (inkOf(lines, node.data, getComputedStyle(parent), doc) ?? rect);
+    : visibleOf(
+        inkOf(lines, node.data, getComputedStyle(parent), doc) ?? rect,
+        parent
+      );
 };
 
 const sealedSlot = (

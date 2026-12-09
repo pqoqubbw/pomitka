@@ -7,7 +7,7 @@ import { audit, mismatches } from "./helpers";
 const GLOW =
   "radial-gradient(circle, rgba(45, 115, 255, 0.18), rgba(0, 0, 0, 0) 62%)";
 
-const corner = (fill: string): string => {
+const still = (fill: string): string => {
   const canvas = document.createElement("canvas");
 
   canvas.width = 120;
@@ -20,8 +20,10 @@ const corner = (fill: string): string => {
     paint.fillRect(0, 0, 120, 120);
   }
 
-  return `url("${canvas.toDataURL("image/png")}")`;
+  return canvas.toDataURL("image/png");
 };
+
+const corner = (fill: string): string => `url("${still(fill)}")`;
 
 const CASES: readonly { name: string; html: string }[] = [
   {
@@ -196,6 +198,28 @@ const CASES: readonly { name: string; html: string }[] = [
         </div>
       </div>`,
     name: "gitguardian.com headings beside blurred glows whose colors stay known",
+  },
+  {
+    html: `
+      <div style="display: grid; row-gap: 40px; width: 320px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <div style="position: relative; display: flex; flex-direction: column">
+          <p data-expect="contrast:certain" style="margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: rgb(153, 153, 153)">Together with a research lab we tested how coding agents read documentation, which pages they open first, where they give up, and what they need to finish a task without help from a person. We then rewrote the pages that failed most often and measured again, page by page, until every agent finished.</p>
+        </div>
+        <div style="position: relative; display: flex; flex-direction: column">
+          <div style="position: relative; height: 180px; overflow: hidden">
+            <img alt="" src="${still("rgb(20, 20, 20)")}" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover">
+          </div>
+        </div>
+      </div>`,
+    name: "mintlify.com blog excerpt whose clamped lines run under the next card's image",
+  },
+  {
+    html: `
+      <div style="position: relative; width: 320px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <p data-expect="contrast:review" style="margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: rgb(153, 153, 153)">Together with a research lab we tested how coding agents read documentation, which pages they open first, where they give up, and what they need to finish a task without help from a person. We then rewrote the pages that failed most often and measured again, page by page, until every agent finished.</p>
+        <img alt="" src="${still("rgb(20, 20, 20)")}" style="position: absolute; left: 0; top: 24px; width: 120px; height: 30px">
+      </div>`,
+    name: "a clamped excerpt whose shown second line sits under another box stays cover",
   },
 ];
 
