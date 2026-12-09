@@ -223,6 +223,9 @@ const BLEND_REASON = "a blend mode is applied";
 
 const MASK_REASON = "a mask is applied";
 
+const SCROLL_END_REASON =
+  "a mask still fades the text at the end of its scroll, where pages often remove the fade";
+
 const SHADOW_REASON = "the text has a shadow";
 
 const REVEAL_REASON = "a script sets its opacity, so it may still be fading in";
@@ -1558,7 +1561,11 @@ const stuckIn = (still: boolean, layer: Layer, scrollers: Scrollers): boolean =>
     scrollers.x === null &&
     scrollers.y === null);
 
-type Travel = { rest: number; span: [number, number] };
+type Travel = {
+  port: [number, number];
+  rest: number;
+  span: [number, number];
+};
 
 const travelIn = (
   scroller: Element | null,
@@ -1575,7 +1582,11 @@ const travelIn = (
   const size = across ? seen.width : seen.height;
 
   if (still) {
-    return { rest: start, span: [start, start + size] };
+    return {
+      port: [start, start + size],
+      rest: start,
+      span: [start, start + size],
+    };
   }
 
   const reversed = flipped(readLayer(scroller, ctx).style, axis);
@@ -1602,13 +1613,18 @@ const travelIn = (
 
   return last > first
     ? {
+        port: room > 0 ? [from, to] : [first, last],
         rest: Math.min(
           Math.max(start + now, first),
           Math.max(first, last - size)
         ),
         span: [first, last],
       }
-    : { rest: start + now, span: [start, start + size] };
+    : {
+        port: [start, start + size],
+        rest: start + now,
+        span: [start, start + size],
+      };
 };
 
 const sweptRect = (
@@ -1642,7 +1658,18 @@ const restRect = (
     seen.height
   );
 
-type Fade = { at: number; hi: number; lo: number };
+const clearsInPort = (
+  layer: Layer,
+  box: DOMRect,
+  seen: DOMRect,
+  { x, y }: { x: Travel | null; y: Travel | null }
+): boolean =>
+  maskIsInert(layer.style, box, seen, {
+    x: x === null ? null : x.port,
+    y: y === null ? null : y.port,
+  });
+
+type Fade = { at: number; end: boolean; hi: number; lo: number };
 
 const FADES: Fade[] = [];
 
@@ -1705,7 +1732,7 @@ const maskReasons = (
     return withReason(reasons, MASK_REASON);
   }
 
-  fades?.push({ at, ...range });
+  fades?.push({ at, end: clearsInPort(layer, box, seen, { x, y }), ...range });
 
   return reasons;
 };
@@ -5626,6 +5653,12 @@ const failed = (
 
 const FADE_STEPS = 16;
 
+const atScrollEnd = (found: Finding | null): Finding | null =>
+  found !== null &&
+  (found.tier === "certain" || found.reason === COVERED_REASON)
+    ? { ...found, reason: SCROLL_END_REASON, tier: "review" }
+    : found;
+
 const fadedOutcome = (
   el: Element,
   { canvas, ctx, need, sample, walked }: Judged,
@@ -5712,7 +5745,7 @@ const fadedOutcome = (
   FADE.set(fade.at, fade.lo + ((fade.hi - fade.lo) * best) / FADE_STEPS);
   composeMixes(CHAIN, sample.fg.rgba, canvas, ctx, walked);
 
-  return failed(
+  const found = failed(
     el,
     sample,
     {
@@ -5726,6 +5759,8 @@ const fadedOutcome = (
     },
     ctx
   );
+
+  return fade.end ? atScrollEnd(found) : found;
 };
 
 const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
@@ -5962,6 +5997,7 @@ const REVIEW_LINES: Record<string, string> = {
   [DISABLED_REASON]: "Looks disabled, which is exempt",
   [OVERLAP_REASON]: "Another element overlaps it",
   [ROUNDING_REASON]: "Within rounding of the threshold",
+  [SCROLL_END_REASON]: "Faded at the end of its scroll",
   [WIDE_REASON]: "Measured after clipping to sRGB",
 };
 

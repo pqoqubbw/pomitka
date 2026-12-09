@@ -26,7 +26,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <div style="${BOX}; ${masked(BOTTOM)}">
         <div style="height: 100%; overflow: auto">
           <div style="height: 176px"></div>
-          <p data-expect="contrast:certain" style="${TEXT}">Four pixels of travel</p>
+          <p data-expect="contrast:review" style="${TEXT}">Four pixels of travel</p>
           <div style="height: 4px"></div>
         </div>
       </div>
@@ -43,7 +43,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="${BOX}; ${masked(TOP)}">
         <div style="height: 100%; overflow: auto">
-          <p data-expect="contrast:certain" style="${TEXT}">First sidebar link</p>
+          <p data-expect="contrast:review" style="${TEXT}">First sidebar link</p>
           <p style="${TEXT}; margin-top: 36px">Below the fade</p>
           <div style="height: 600px"></div>
         </div>
@@ -76,7 +76,7 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <div style="${BOX}; overflow-y: auto; ${masked(TOP)}">
-        <p data-expect="contrast:certain" style="${TEXT}">First link of a self scroller</p>
+        <p data-expect="contrast:review" style="${TEXT}">First link of a self scroller</p>
         <div style="height: 600px"></div>
       </div>
       <div style="${BOX}; overflow-y: auto; ${masked(BOTTOM)}">
@@ -90,7 +90,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="${BOX}; overflow-y: auto; ${masked(BOTTOM)}">
         <div style="height: 400px"></div>
-        <p data-expect="contrast:certain" style="${TEXT}; color: rgb(170, 170, 170)">Starts below the port</p>
+        <p data-expect="contrast:review" style="${TEXT}; color: rgb(170, 170, 170)">Starts below the port</p>
         <div style="height: 4px"></div>
       </div>
       <div style="${BOX}; overflow-y: auto; ${masked(BOTTOM)}">
@@ -112,6 +112,62 @@ const CASES: readonly { name: string; html: string }[] = [
   },
 ];
 
+const EDGE =
+  "linear-gradient(rgb(0, 0, 0) calc(100% - 32px), rgba(0, 0, 0, 0) 100%)";
+
+const CLEAR = "linear-gradient(rgb(0, 0, 0), rgb(0, 0, 0))";
+
+const ITEM = "margin: 0; height: 24px; color: rgb(0, 0, 0)";
+
+const LANGUAGES = Array.from(
+  { length: 15 },
+  (_, index) => `<p style="${ITEM}">Language ${index}</p>`
+).join("");
+
+const PICKER = `
+  <div popover="auto" style="position: fixed; inset: auto auto 8px 8px; margin: 0; padding: 0; border: 0; width: 240px; background: transparent; font: 16px/24px sans-serif; white-space: nowrap">
+    <div style="position: relative; z-index: 1; overflow: clip; background: rgb(255, 255, 255); border-radius: 12px">
+      <div style="height: 40px"></div>
+      <div data-scroller style="height: 200px; overflow-y: auto; ${masked(EDGE)}">
+        <div style="padding: 4px 12px 12px">
+          ${LANGUAGES}
+          <p data-last style="${ITEM}">Last language</p>
+        </div>
+      </div>
+    </div>
+  </div>`;
+
+const verdicts = (engine: Engine): string[] =>
+  [...engine.issues.values()].map(
+    (issue) => `${issue.el.textContent}: ${issue.tier} ${issue.reason ?? ""}`
+  );
+
+const openPicker = (): { last: HTMLElement; scroller: HTMLElement } => {
+  document.body.innerHTML = `<section>${PICKER}</section>`;
+  document.querySelector<HTMLElement>("[popover]")?.showPopover();
+
+  const scroller = document.querySelector<HTMLElement>("[data-scroller]");
+  const last = document.querySelector<HTMLElement>("[data-last]");
+
+  if (scroller === null || last === null) {
+    throw new Error("the picker did not render");
+  }
+
+  return { last, scroller };
+};
+
+const settled = async (engine: Engine): Promise<string[]> => {
+  await vi.waitFor(
+    async () => {
+      await engine.flushNow();
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    },
+    { interval: 100, timeout: 4000 }
+  );
+
+  return verdicts(engine);
+};
+
 describe("contrast under scroll fades", () => {
   let current: Engine | null = null;
 
@@ -120,6 +176,51 @@ describe("contrast under scroll fades", () => {
     current = null;
     document.body.replaceChildren();
     scrollTo(0, 0);
+  });
+
+  it("keeps the verdict on the last item of a faded popover list while it scrolls", async () => {
+    const { last, scroller } = openPicker();
+
+    last.dataset.expect = "contrast:review";
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    const rest = await settled(engine);
+
+    expect(rest).toHaveLength(1);
+
+    scroller.scrollTop = scroller.scrollHeight;
+
+    await expect(settled(engine)).resolves.toStrictEqual(rest);
+
+    scroller.scrollTop = 0;
+
+    await expect(settled(engine)).resolves.toStrictEqual(rest);
+  });
+
+  it("is never certain about a fade the page clears where the list stops", async () => {
+    const { last, scroller } = openPicker();
+
+    last.dataset.expect = "contrast:review";
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    await settled(engine);
+
+    scroller.scrollTop = scroller.scrollHeight;
+
+    scroller.setAttribute(
+      "style",
+      `height: 200px; overflow-y: auto; ${masked(CLEAR)}`
+    );
+
+    delete last.dataset.expect;
+
+    await expect(settled(engine)).resolves.toStrictEqual([]);
   });
 
   it.each(CASES)("$name", async ({ html }) => {
