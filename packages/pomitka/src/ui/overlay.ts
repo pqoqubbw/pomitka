@@ -692,7 +692,12 @@ const outOfFlow = (style: CSSStyleDeclaration) =>
 const isTransformed = (style: CSSStyleDeclaration) =>
   style.transform !== "none" || style.filter !== "none";
 
-const visitFixed = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
+const visitFixed = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  walk: Walk,
+  stop: Element | null
+) => {
   walk.fixed = true;
 
   if (walk.sticky) {
@@ -714,7 +719,7 @@ const visitFixed = (node: Element, style: CSSStyleDeclaration, walk: Walk) => {
       walk.loose = true;
     }
 
-    up = up.parentElement;
+    up = up === stop ? null : up.parentElement;
   }
 };
 
@@ -785,7 +790,7 @@ const walkChain = (el: Element, stop: Element | null = null) => {
         addScroller(node, walk);
       }
 
-      visitFixed(node, style, walk);
+      visitFixed(node, style, walk, stop);
 
       break;
     }
@@ -907,8 +912,18 @@ const documentHeight = () => {
   );
 };
 
+const composedParent = (node: Element): Element | null => {
+  if (node.parentElement) {
+    return node.parentElement;
+  }
+
+  const root = node.getRootNode();
+
+  return root instanceof ShadowRoot ? root.host : null;
+};
+
 const topOf = (el: Element): Element | null => {
-  for (let node: Element | null = el; node; node = node.parentElement) {
+  for (let node: Element | null = el; node; node = composedParent(node)) {
     if (
       (node.localName === "dialog" && node.matches(":modal")) ||
       (node.hasAttribute("popover") && node.matches(":popover-open"))
@@ -1910,20 +1925,28 @@ const createOverlay = (
     layer.mounted = true;
   };
 
-  const pageRooted = (layer: Layer | null): boolean => {
+  const familyOf = (layer: Layer | null): Element | string | null => {
     let up = layer;
 
     while (up?.parent) {
       up = up.parent;
     }
 
-    return up !== null && isPageKind(up.kind);
+    if (!up) {
+      return null;
+    }
+
+    if (isPageKind(up.kind) || up.kind === "fixed") {
+      return up.kind === "fixed" ? "fixed" : "page";
+    }
+
+    return up.key;
   };
 
   const homeless = (found: Layer, parent: Layer | null): boolean =>
     found.parent !== parent &&
     (found.parent?.dropped === true ||
-      !(pageRooted(found.parent) && pageRooted(parent)));
+      familyOf(found.parent) !== familyOf(parent));
 
   const get = (
     kind: Kind,
@@ -2110,6 +2133,10 @@ const createOverlay = (
 
   const resolve = (e: Entry) => {
     const layer = e.el.isConnected ? layerFor(e.el) : null;
+
+    if (layer) {
+      watchRoots(e.el);
+    }
 
     e.layer = layer;
     e.layerAt = layerStamp;
@@ -3131,6 +3158,12 @@ const createOverlay = (
     }
 
     releaseHost(layer.host);
+
+    for (const child of layers.values()) {
+      if (child.parent === layer && !child.dropped) {
+        dropLayer(child);
+      }
+    }
   };
 
   const planWhole = (layer: Layer): Plan | null => {
@@ -4046,6 +4079,33 @@ const createOverlay = (
     follow();
   };
 
+  const toggleRoots = new Set<ShadowRoot>();
+
+  const unwatchRoot = (root: ShadowRoot) => {
+    root.removeEventListener("toggle", onFollow, true);
+    toggleRoots.delete(root);
+  };
+
+  const watchRoots = (el: Element) => {
+    let root = el.getRootNode();
+
+    if (!(root instanceof ShadowRoot) || toggleRoots.has(root)) {
+      return;
+    }
+
+    for (const old of toggleRoots) {
+      if (!old.host.isConnected) {
+        unwatchRoot(old);
+      }
+    }
+
+    while (root instanceof ShadowRoot && !toggleRoots.has(root)) {
+      toggleRoots.add(root);
+      root.addEventListener("toggle", onFollow, true);
+      root = root.host.getRootNode();
+    }
+  };
+
   const onRendered = () => {
     bump();
     request();
@@ -4174,6 +4234,11 @@ const createOverlay = (
     DOC.removeEventListener(document, "animationstart", onFollow, true);
     DOC.removeEventListener(document, "transitionend", onFollow, true);
     DOC.removeEventListener(document, "toggle", onFollow, true);
+
+    for (const root of toggleRoots) {
+      unwatchRoot(root);
+    }
+
     DOC.removeEventListener(document, "load", onLoad, true);
 
     DOC.removeEventListener(

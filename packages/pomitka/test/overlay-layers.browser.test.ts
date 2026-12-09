@@ -20,6 +20,8 @@ type Snap = { outside: number; ringed: boolean };
 const ROWS = 12;
 const STEP = 2;
 const RING = 4;
+const WATCH_FRAMES = 60;
+const CALM_CANVASES = 6;
 
 const live: { overlay: Overlay; host: Element }[] = [];
 
@@ -130,6 +132,29 @@ const FIXTURES: Record<string, () => Fixture> = {
       scroller,
     };
   },
+  "a dialog with nested lists, shown, then made modal": () => {
+    const dialog = dialogOf(PLACE);
+    const outer = document.createElement("div");
+    const scroller = document.createElement("div");
+    const tail = document.createElement("div");
+
+    outer.style.cssText = "overflow:auto;height:160px;";
+    scroller.style.cssText = SCROLL;
+    tail.style.cssText = "height:200px;";
+    outer.append(scroller, tail);
+    dialog.append(outer);
+
+    return {
+      open: async (drawn) => {
+        dialog.show();
+        await drawn();
+        dialog.close();
+        dialog.showModal();
+      },
+      rows: rowsIn(scroller),
+      scroller,
+    };
+  },
   "a fixed panel": () => {
     const panel = document.createElement("div");
     const scroller = document.createElement("div");
@@ -187,6 +212,27 @@ const FIXTURES: Record<string, () => Fixture> = {
       },
       rows: rowsIn(popover),
       scroller: popover,
+    };
+  },
+  "a popover in a shadow root": () => {
+    const host = document.createElement("div");
+    const root = host.attachShadow({ mode: "open" });
+    const popover = document.createElement("div");
+    const scroller = document.createElement("div");
+
+    popover.setAttribute("popover", "auto");
+    popover.style.cssText = PANEL;
+    scroller.style.cssText = SCROLL;
+    popover.append(scroller);
+    root.append(popover);
+    document.body.append(host);
+
+    return {
+      open: () => {
+        popover.showPopover();
+      },
+      rows: rowsIn(scroller),
+      scroller,
     };
   },
   "an open popover": () => {
@@ -380,7 +426,9 @@ describe("rings in an inner scroller", () => {
         await open?.(drawn);
       }
 
-      overlay.setShown([...rows, ...(pinned ? [pinned] : [])].map(groupOf));
+      const shown = [...rows, ...(pinned ? [pinned] : [])];
+
+      overlay.setShown(shown.map(groupOf));
 
       if (mode === "opened after") {
         await frames(6);
@@ -397,10 +445,16 @@ describe("rings in an inner scroller", () => {
 
       const back = await reach(shadow, scroller, [rows[0], pinned]);
 
-      expect({ atEnd, atLoad, back }).toStrictEqual({
+      expect({
+        atEnd,
+        atLoad,
+        back,
+        doubled: overlay.stats().items > shown.length,
+      }).toStrictEqual({
         atEnd: { outside: 0, ringed: true },
         atLoad: { outside: 0, ringed: true },
         back: { outside: 0, ringed: true },
+        doubled: false,
       });
     }
   );
@@ -423,5 +477,43 @@ describe("rings in an inner scroller", () => {
     await until(() => inkOf(shadow, around(badge)).inside > 0);
 
     expect(inkOf(shadow, around(badge)).inside).toBeGreaterThan(0);
+  });
+
+  it("keeps one layer for a scroller whose rows sit at different z", async () => {
+    const panel = document.createElement("div");
+
+    panel.style.cssText = `${PANEL}${SCROLL}`;
+    document.body.append(panel);
+
+    const rows = rowsIn(panel);
+
+    rows[1]?.style.setProperty("position", "relative");
+    rows[1]?.style.setProperty("z-index", "1");
+
+    const { overlay, shadow } = mountOverlay();
+
+    overlay.setShown(rows.map(groupOf));
+
+    await until(() => inkOf(shadow, around(rows[0])).inside > 0);
+
+    const seen = new Set<HTMLCanvasElement>();
+    let blinks = 0;
+
+    for (let i = 0; i < WATCH_FRAMES; i += 1) {
+      await frames(1);
+
+      for (const canvas of canvasesOf(shadow)) {
+        seen.add(canvas);
+      }
+
+      if (inkOf(shadow, around(rows[0])).inside === 0) {
+        blinks += 1;
+      }
+    }
+
+    expect({ blinks, calm: seen.size <= CALM_CANVASES }).toStrictEqual({
+      blinks: 0,
+      calm: true,
+    });
   });
 });
