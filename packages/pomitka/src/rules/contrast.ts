@@ -1,3 +1,4 @@
+import { canvasBlank } from "../core/canvas";
 import {
   TRANSPARENT,
   WHITE,
@@ -35,7 +36,7 @@ import type { FlatSheet } from "../core/css-rules";
 import { DOC } from "../core/doc";
 import {
   isDisabled,
-  isInvisible,
+  isInvisibleWith,
   styleOf,
   tagOf,
   probeControl,
@@ -75,8 +76,11 @@ import type {
 } from "../core/fills";
 import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
+import { recheckLater } from "../core/later";
 import { argsOfList, linearLayers, listOf, noImage } from "../core/layers";
 import { maskIsInert, maskPeak, maskRange } from "../core/mask";
+import { motionIn } from "../core/motion";
+import type { Swing } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
 import {
@@ -233,56 +237,8 @@ const REVEAL_REASON = "a script sets its opacity, so it may still be fading in";
 
 const MOVING_REASON = "the text is animating, so its colors may still change";
 
-const REPAINTS: ReadonlySet<string> = new Set([
-  "backgroundColor",
-  "backgroundImage",
-  "color",
-  "filter",
-  "opacity",
-]);
-
-const MOVES: ReadonlySet<string> = new Set([
-  "rotate",
-  "scale",
-  "transform",
-  "translate",
-]);
-
-const movingOf = (): Set<Element> => {
-  const moving = new Set<Element>();
-
-  for (const { effect, playState, timeline } of DOC.getAnimations(document)) {
-    if (
-      effect instanceof KeyframeEffect &&
-      effect.target !== null &&
-      playState === "running" &&
-      timeline === DOC.timeline(document)
-    ) {
-      const once =
-        effect.getComputedTiming().iterations !== Number.POSITIVE_INFINITY;
-
-      if (
-        effect
-          .getKeyframes()
-          .some((frame) =>
-            Object.keys(frame).some(
-              (key) => REPAINTS.has(key) || (once && MOVES.has(key))
-            )
-          )
-      ) {
-        moving.add(effect.target);
-      }
-    }
-  }
-
-  return moving;
-};
-
-const isMoving = (chain: readonly Element[], ctx: RuleContext): boolean => {
-  const moving = ctx.pass("contrast:moving", movingOf);
-
-  return moving.size > 0 && chain.some((node) => moving.has(node));
-};
+const RANGE_REASON =
+  "its opacity is animated, and it passes at only some of the values";
 
 const HALO_OFFSET = 0.5;
 
@@ -705,13 +661,26 @@ const backOf = (
   return flat === null ? own : onto(flat, own);
 };
 
+const opacityOf = (
+  contents: boolean,
+  held: number | undefined,
+  style: CSSStyleDeclaration
+): number => {
+  if (contents) {
+    return 1;
+  }
+
+  return held ?? Number(style.opacity);
+};
+
 const readLayer = (
   el: Element,
   ctx: RuleContext,
   given?: CSSStyleDeclaration
 ): Layer => {
   const layers = ctx.slice("contrast:layers", newLayers);
-  const cached = layers.get(el);
+  const held = HELD.get(el);
+  const cached = held === undefined ? layers.get(el) : undefined;
 
   if (cached) {
     return cached;
@@ -746,13 +715,15 @@ const readLayer = (
       : (nativeReason(el, style) ?? imageReason(el, style, painting, ctx)),
     insets: contents ? NO_INSETS : insetsOf(painting.shadow),
     look,
-    opacity: contents ? 1 : Number(style.opacity),
+    opacity: opacityOf(contents, held, style),
     scrolls: SCROLLING.has(overflowX) || SCROLLING.has(overflowY),
     style,
     wide: parsed?.outOfGamut ?? false,
   };
 
-  layers.set(el, layer);
+  if (held === undefined) {
+    layers.set(el, layer);
+  }
 
   return layer;
 };
@@ -2465,7 +2436,7 @@ const unseen = (el: Element): boolean => {
   const style = styleOf(el);
 
   if (style.display !== "contents") {
-    return isInvisible(el) || clippedAway(style);
+    return isInvisibleWith(el, HELD) || clippedAway(style);
   }
 
   const parent = parentOf(el);
@@ -2497,30 +2468,33 @@ type Measured = {
 
 const PHOTOS: ReadonlySet<string> = new Set(["img", "picture", "video"]);
 
-const onPhoto = (
-  sample: Measured,
+const coverReason = (
+  el: Element,
+  text: DOMRect,
   ctx: RuleContext,
-  harmless: Harmless | null
-): boolean => {
-  let photo = false;
+  { harmless, rooted }: { harmless: Harmless | null; rooted: boolean }
+): string => {
+  let media = false;
   const covered = underOthers(
-    sample.el,
-    sample.textRect,
+    el,
+    text,
     ctx,
     (node, style, shadow, away, spill, at) => {
-      if (!shadow && spill === undefined && !paintsAbove(node, sample.el)) {
-        photo ||= PHOTOS.has(tagOf(node));
+      if (!shadow && spill === undefined && !paintsAbove(node, el)) {
+        media ||=
+          PHOTOS.has(tagOf(node)) ||
+          canvasBlank(node, style, { el, rect: at ?? text }, ctx) === false;
 
         return true;
       }
 
       return harmless?.(node, style, shadow, away, spill, at) ?? false;
     },
-    true,
+    rooted,
     true
   );
 
-  return photo && !covered;
+  return media && !covered ? MEDIA_REASON : COVERED_REASON;
 };
 
 const verdict = (
@@ -2579,9 +2553,14 @@ const verdict = (
     return { ...base, tier: "certain" };
   }
 
-  return onPhoto(sample, ctx, harmless)
-    ? { ...review(MEDIA_REASON), data: { ...data, ratio: "?" } }
-    : review(COVERED_REASON);
+  const reason = coverReason(sample.el, sample.textRect, ctx, {
+    harmless,
+    rooted: true,
+  });
+
+  return reason === MEDIA_REASON
+    ? { ...review(reason), data: { ...data, ratio: "?" } }
+    : review(reason);
 };
 
 type Sample = {
@@ -4089,32 +4068,34 @@ const overUnder = (
   need: number,
   { backs, floor, text }: Over,
   ctx: RuleContext
-): Finding | null =>
-  backs.some((back) =>
-    underOthers(
-      sample.from,
-      text,
-      ctx,
-      othersHold(
-        {
-          base: () => back,
-          el,
-          fails: false,
-          fg: sample.fg.rgba,
-          floor,
-          inner: floorOf(CHAIN, text, ctx).inner,
-          need,
-          text,
-          whole: true,
-        },
-        ctx
-      ),
-      false,
-      true
-    )
-  )
-    ? unknownReview(COVERED_REASON, need, sample)
-    : null;
+): Finding | null => {
+  for (const back of backs) {
+    const harmless = othersHold(
+      {
+        base: () => back,
+        el,
+        fails: false,
+        fg: sample.fg.rgba,
+        floor,
+        inner: floorOf(CHAIN, text, ctx).inner,
+        need,
+        text,
+        whole: true,
+      },
+      ctx
+    );
+
+    if (underOthers(sample.from, text, ctx, harmless, false, true)) {
+      return unknownReview(
+        coverReason(sample.from, text, ctx, { harmless, rooted: false }),
+        need,
+        sample
+      );
+    }
+  }
+
+  return null;
+};
 
 const earlyOutcome = (
   reason: string | null,
@@ -5541,7 +5522,7 @@ const screenedBy = (node: Element, judge: Judge, ctx: RuleContext): boolean => {
   return false;
 };
 
-const othersHold =
+const holdsBeside =
   (whole: Judge, ctx: RuleContext): Harmless =>
   (node, style, shadow, away, spill, at) => {
     const placed = at === undefined ? whole : { ...whole, text: at };
@@ -5596,6 +5577,20 @@ const othersHold =
         )
       : fillHolds(node, style, judge, { away, ctx });
   };
+
+const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
+  const beside = holdsBeside(whole, ctx);
+
+  return (node, style, shadow, away, spill, at) => {
+    const rect = at ?? whole.text;
+    const drawn =
+      shadow || spill !== undefined
+        ? null
+        : canvasBlank(node, style, { el: whole.el, rect }, ctx);
+
+    return drawn === true || beside(node, style, shadow, away, spill, at);
+  };
+};
 
 const shadowCaps = (
   node: Element,
@@ -5684,7 +5679,7 @@ const othersAt = (
     whole: boolean;
   },
   ctx: RuleContext
-): boolean => {
+): Harmless | null => {
   const floor =
     chain.find((node) => {
       const layer = readLayer(node, ctx);
@@ -5708,7 +5703,9 @@ const othersAt = (
     ctx
   );
 
-  return underOthers(sample.from, text, ctx, harmless, false, true);
+  return underOthers(sample.from, text, ctx, harmless, false, true)
+    ? harmless
+    : null;
 };
 
 const passUnder = (
@@ -5721,24 +5718,37 @@ const passUnder = (
   lid: Element | null = null
 ): Finding | null => {
   if (
-    !othersAt(
+    othersAt(
       el,
       sample,
       chain,
       { base, lid, need, text: rectOf(el, ctx), whole: false },
       ctx
-    ) ||
+    ) === null ||
     iconFont(sample)
   ) {
     return null;
   }
 
   const text = shown(el, TEXT_BOX);
+  const harmless =
+    text === null
+      ? null
+      : othersAt(
+          el,
+          sample,
+          chain,
+          { base, lid, need, text, whole: true },
+          ctx
+        );
 
-  return text !== null &&
-    othersAt(el, sample, chain, { base, lid, need, text, whole: true }, ctx)
-    ? unknownReview(COVERED_REASON, need, sample)
-    : null;
+  return text === null || harmless === null
+    ? null
+    : unknownReview(
+        coverReason(sample.from, text, ctx, { harmless, rooted: false }),
+        need,
+        sample
+      );
 };
 
 const boundPass = (
@@ -5992,8 +6002,10 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
 
   const need = needOf(sample, ctx);
 
-  if (isMoving(chain, ctx)) {
-    return unknownReview(MOVING_REASON, need, sample);
+  const moved = motionOutcome(el, chain, { need, sample }, ctx);
+
+  if (moved !== undefined) {
+    return moved;
   }
 
   if (!sealed && passesEverywhere(el, chain, sample, ctx)) {
@@ -6075,6 +6087,152 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   return failed(el, sample, { back, exact, mapped, need, ratio, walked }, ctx);
 };
 
+const HELD = new Map<Element, number>();
+
+const TRANSIENT: ReadonlySet<string> = new Set([MOVING_REASON, REVEAL_REASON]);
+
+type Kept = { found: Finding; target: string };
+
+const LAST = {
+  held: false,
+  seen: new WeakMap<RuleContext, WeakMap<Element, Kept>>(),
+};
+
+const keptOf = (ctx: RuleContext): WeakMap<Element, Kept> => {
+  let kept = LAST.seen.get(ctx);
+
+  if (kept === undefined) {
+    kept = new WeakMap();
+    LAST.seen.set(ctx, kept);
+  }
+
+  return kept;
+};
+
+const remember = (
+  el: Element,
+  ctx: RuleContext,
+  found: Finding | null
+): Finding | null => {
+  if (LAST.held || TRANSIENT.has(found?.reason ?? "")) {
+    return found;
+  }
+
+  if (found === null) {
+    keptOf(ctx).delete(el);
+  } else {
+    keptOf(ctx).set(el, { found, target: ctx.target });
+  }
+
+  return found;
+};
+
+const rangeOutcome = (
+  el: Element,
+  { el: target, values }: Swing,
+  { need, sample }: { need: number; sample: Sample },
+  ctx: RuleContext
+): Finding | null => {
+  const found = values.map((value) => {
+    HELD.set(target, value);
+
+    try {
+      return checkWith(el, ctx);
+    } finally {
+      HELD.delete(target);
+    }
+  });
+  const top = found.at(-1) ?? null;
+  const passes = found.some((item) => item === null);
+  const fails = found.some((item) => item?.tier === "certain");
+
+  if (passes && fails) {
+    return unknownReview(RANGE_REASON, need, sample);
+  }
+
+  if (found.every((item) => item?.tier === "certain")) {
+    return top;
+  }
+
+  return top?.tier === "review"
+    ? top
+    : (found.find((item) => item?.tier === "review") ?? null);
+};
+
+type Faded = { at: number; value: string };
+
+const FADING = new WeakMap<RuleContext, WeakMap<Element, Faded>>();
+
+const SCRIPT_QUIET_MS = 1000;
+
+const fadedOf = (ctx: RuleContext): WeakMap<Element, Faded> => {
+  let faded = FADING.get(ctx);
+
+  if (faded === undefined) {
+    faded = new WeakMap();
+    FADING.set(ctx, faded);
+  }
+
+  return faded;
+};
+
+const fading = (chain: readonly Element[], ctx: RuleContext): boolean => {
+  const node = chain.find(
+    (at) => scripted(at) && Number(getComputedStyle(at).opacity) < 1
+  );
+
+  if (node === undefined) {
+    return false;
+  }
+
+  const faded = fadedOf(ctx);
+  const value = getComputedStyle(node).opacity;
+  const now = performance.now();
+  const last = faded.get(node);
+
+  if (last === undefined || last.value !== value) {
+    faded.set(node, { at: now, value });
+    recheckLater(ctx, SCRIPT_QUIET_MS);
+
+    return true;
+  }
+
+  const quiet = now - last.at;
+
+  if (quiet < SCRIPT_QUIET_MS) {
+    recheckLater(ctx, SCRIPT_QUIET_MS - quiet);
+
+    return true;
+  }
+
+  return false;
+};
+
+const motionOutcome = (
+  el: Element,
+  chain: readonly Element[],
+  judged: { need: number; sample: Sample },
+  ctx: RuleContext
+): Finding | null | undefined => {
+  const motion = motionIn(chain, ctx);
+
+  if (motion === "moving") {
+    return unknownReview(MOVING_REASON, judged.need, judged.sample);
+  }
+
+  if (motion === "settling" || (motion === null && fading(chain, ctx))) {
+    LAST.held = true;
+
+    const kept = keptOf(ctx).get(el);
+
+    return kept?.target === ctx.target ? kept.found : null;
+  }
+
+  return motion === null || HELD.has(motion.el)
+    ? undefined
+    : rangeOutcome(el, motion, judged, ctx);
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (flatClosestOf(el, SILENT) !== null) {
     return null;
@@ -6089,8 +6247,10 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     };
   }
 
+  LAST.held = false;
+
   try {
-    return checkWith(el, ctx);
+    return remember(el, ctx, checkWith(el, ctx));
   } finally {
     CHAIN.length = 0;
     FADES.length = 0;
@@ -6187,6 +6347,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [MASK_REASON]: "A mask fades the text",
   [MEDIA_REASON]: "Text sits on an image",
   [MOVING_REASON]: "It is still animating",
+  [RANGE_REASON]: "Its opacity is animated",
   [NATIVE_REASON]: "Safari draws this control natively",
   [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",

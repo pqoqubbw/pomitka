@@ -6,6 +6,11 @@ import { audit } from "./helpers";
 
 const MOVING = "the text is animating, so its colors may still change";
 
+const REVEAL = "a script sets its opacity, so it may still be fading in";
+
+const RANGE =
+  "its opacity is animated, and it passes at only some of the values";
+
 const reasons = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map((issue) => `${issue.el.id}:${issue.tier}:${issue.reason ?? ""}`)
@@ -67,20 +72,282 @@ describe("contrast while an entrance animation runs", () => {
 
     current = engine;
 
+    const settled = [
+      `loop:review:${RANGE}`,
+      "plain:certain:",
+      `slow:review:${MOVING}`,
+    ];
+
     expect(engine.loading()).toBeTruthy();
-    expect(reasons(engine)).toContain(`waapi:review:${MOVING}`);
+    expect(reasons(engine)).toStrictEqual(settled);
 
     await vi.waitFor(
       () => {
         expect(engine.loading()).toBeFalsy();
+      },
+      { interval: 50, timeout: 4000 }
+    );
 
-        expect(reasons(engine)).toStrictEqual([
-          `loop:review:${MOVING}`,
-          "plain:certain:",
-          `slow:review:${MOVING}`,
-        ]);
+    await engine.flushNow();
+
+    expect(reasons(engine)).toStrictEqual(settled);
+  });
+
+  it("keeps each verdict while a finite fade replays over the text", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="card-a"><p id="dim" style="margin: 0; color: rgb(150, 150, 150)">Lovable builds its platform</p></div>
+        <div id="card-b"><p id="ok" style="margin: 0; color: rgb(10, 10, 10)">Read Lovable's story</p></div>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    const before = reasons(engine);
+
+    expect(before).toStrictEqual(["dim:certain:"]);
+
+    for (const id of ["#card-a", "#card-b"]) {
+      document
+        .querySelector(id)
+        ?.animate([{ opacity: 1 }, { opacity: 0.4 }, { opacity: 1 }], {
+          duration: 600,
+        });
+
+      const box = document.querySelector<HTMLElement>(id);
+
+      if (box) {
+        box.dataset.step = "1";
+      }
+    }
+
+    await engine.flushNow();
+
+    expect(reasons(engine)).toStrictEqual(before);
+
+    await vi.waitFor(
+      () => {
+        expect(engine.loading()).toBeFalsy();
+      },
+      { interval: 50, timeout: 4000 }
+    );
+
+    await engine.flushNow();
+
+    expect(reasons(engine)).toStrictEqual(before);
+  });
+
+  it.each(["-0.2s", "-1.5s"])(
+    "keeps text that fails whenever it shows certain at delay %s",
+    async (delay) => {
+      document.body.innerHTML = `
+        <style>@keyframes blink { 0%, 49% { opacity: 0; } 50%, 100% { opacity: 1; } }</style>
+        <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+          <div style="animation: blink 2s ${delay} infinite"><p id="blink" style="margin: 0; color: rgb(160, 160, 160)">Blinking</p></div>
+        </div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      expect(reasons(engine)).toStrictEqual(["blink:certain:"]);
+    }
+  );
+
+  it("does not trust a looping fade whose start is the underlying opacity", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="pulse" style="opacity: 0.3"><p id="implicit" style="margin: 0; color: rgb(0, 0, 0)">Pulsing</p></div>
+      </div>`;
+
+    document.querySelector("#pulse")?.animate([{ opacity: 1 }], {
+      direction: "alternate",
+      duration: 1000,
+      iterations: Number.POSITIVE_INFINITY,
+    });
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(reasons(engine)).toStrictEqual([`implicit:review:${MOVING}`]);
+  });
+
+  it("judges text once a short fade is paused", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="host"></div>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    const host = document.querySelector("#host");
+
+    host?.insertAdjacentHTML(
+      "beforeend",
+      `<div id="paused-box"><p id="paused" style="margin: 0; color: rgb(160, 160, 160)">Paused</p></div>`
+    );
+
+    const fade = document
+      .querySelector("#paused-box")
+      ?.animate([{ opacity: 1 }, { opacity: 0.9 }], { duration: 3000 });
+
+    await engine.flushNow();
+
+    expect(reasons(engine)).toStrictEqual([]);
+
+    fade?.pause();
+
+    await vi.waitFor(
+      () => {
+        expect(reasons(engine)).toStrictEqual(["paused:certain:"]);
+      },
+      { interval: 100, timeout: 5000 }
+    );
+  });
+
+  it("judges text inserted into a container that was already fading", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="fading"></div>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    const fading = document.querySelector("#fading");
+
+    fading?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 2500 });
+    await engine.flushNow();
+
+    fading?.insertAdjacentHTML(
+      "beforeend",
+      `<p id="late" style="margin: 0; color: rgb(160, 160, 160)">Arrived late</p>`
+    );
+
+    await engine.flushNow();
+
+    expect(reasons(engine)).toStrictEqual([]);
+
+    await vi.waitFor(
+      () => {
+        expect(reasons(engine)).toStrictEqual(["late:certain:"]);
+      },
+      { interval: 50, timeout: 5000 }
+    );
+  });
+
+  it("waits for a script that steps opacity to finish before judging", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="stepped" style="opacity: 0"><p id="revealed" style="margin: 0; color: rgb(160, 160, 160)">Revealed</p></div>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    const box = document.querySelector<HTMLElement>("#stepped");
+    const seen = new Set<string>();
+    const poll = window.setInterval(() => {
+      for (const reason of reasons(engine)) {
+        seen.add(reason);
+      }
+    }, 20);
+
+    for (let step = 1; step <= 6; step += 1) {
+      window.setTimeout(() => {
+        if (box) {
+          box.style.opacity = String(step / 6);
+        }
+      }, step * 100);
+    }
+
+    try {
+      await vi.waitFor(
+        () => {
+          expect(engine.loading()).toBeFalsy();
+          expect(reasons(engine)).toStrictEqual(["revealed:certain:"]);
+        },
+        { interval: 50, timeout: 5000 }
+      );
+    } finally {
+      window.clearInterval(poll);
+    }
+
+    expect(
+      [...seen].filter((reason) => reason.includes("review"))
+    ).toStrictEqual([]);
+  });
+
+  it("reviews text a script leaves half faded once the style goes quiet", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div id="half"><p id="halfway" style="margin: 0; color: rgb(0, 0, 0)">Halfway</p></div>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    const box = document.querySelector<HTMLElement>("#half");
+
+    if (box) {
+      box.style.opacity = "0.5";
+    }
+
+    await engine.flushNow();
+
+    expect(reasons(engine)).toStrictEqual([]);
+
+    await vi.waitFor(
+      () => {
+        expect(reasons(engine)).toStrictEqual([`halfway:review:${REVEAL}`]);
       },
       { interval: 50, timeout: 4000 }
     );
   });
+
+  it.skipIf(!CSS.supports("animation-timeline: view()"))(
+    "judges a carousel card dimmed by its scroll position over every opacity it can take",
+    async () => {
+      document.body.innerHTML = `
+        <style>
+          @keyframes card-dim { 0% { opacity: 0.4; } 40% { opacity: 1; } 60% { opacity: 1; } 100% { opacity: 0.4; } }
+          .card-dim { animation: card-dim linear both; animation-timeline: view(inline); }
+        </style>
+        <div id="track" style="display: flex; gap: 16px; width: 600px; overflow-x: auto; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+          <div class="card-dim" style="flex: 0 0 400px"><p id="one" style="margin: 0; color: rgb(10, 10, 10)">Lovable</p></div>
+          <div class="card-dim" style="flex: 0 0 400px"><p id="two" style="margin: 0; color: rgb(150, 150, 150)">Kalshi powers its docs</p></div>
+          <div class="card-dim" style="flex: 0 0 400px"><p id="three" style="margin: 0; color: rgb(10, 10, 10)">Decagon</p></div>
+        </div>`;
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+
+      const expected = [
+        `one:review:${RANGE}`,
+        `three:review:${RANGE}`,
+        "two:certain:",
+      ];
+
+      expect(reasons(engine)).toStrictEqual(expected);
+
+      document.querySelector("#track")?.scrollTo({ left: 300 });
+      const track = document.querySelector<HTMLElement>("#track");
+
+      if (track) {
+        track.dataset.step = "1";
+      }
+
+      await engine.flushNow();
+
+      expect(reasons(engine)).toStrictEqual(expected);
+    }
+  );
 });

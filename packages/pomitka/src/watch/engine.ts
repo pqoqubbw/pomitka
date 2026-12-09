@@ -22,6 +22,8 @@ import { dropEpoch, holdEpoch, releaseEpoch } from "../core/epoch";
 import { FOREIGN } from "../core/foreign";
 import { hoverTainted } from "../core/hover";
 import { tokensOf } from "../core/ids";
+import { rechecksPending } from "../core/later";
+import { ENDING_MS, leftOf } from "../core/motion";
 import { NATIVE_PROMISE, indexed } from "../core/native";
 import { imagesLoading } from "../core/pixels";
 import { OVERLAP_REASON } from "../core/reasons";
@@ -158,7 +160,7 @@ const MAX_WAIT_MS = 1000;
 const MINOR_WAIT_MS = 300;
 const INPUT_MS = 2000;
 const ANIMATION_POLL_MS = 50;
-const ENDING_MS = 5000;
+const STALL_MS = 100;
 const ENDING_BUDGET_MS = 5000;
 const RESIZE_MS = 200;
 const PAGE_RETRIES = 2;
@@ -364,17 +366,6 @@ const isAnimating = (): boolean =>
       Number.POSITIVE_INFINITY
     );
   });
-
-const leftOf = (animation: Animation): number => {
-  const timing = animation.effect?.getComputedTiming();
-  const rate = Math.abs(animation.playbackRate);
-
-  if (!timing || rate === 0) {
-    return Number.POSITIVE_INFINITY;
-  }
-
-  return (Number(timing.endTime) - Number(timing.localTime ?? 0)) / rate;
-};
 
 const PAINTED =
   /^(?:color|background|opacity|filter|backdropFilter|transform|translate|scale|rotate|visibility|clipPath|mask|webkitMask|textShadow|fill|stroke|borderColor|outlineColor|textDecorationColor|webkitTextFillColor)/u;
@@ -1079,6 +1070,8 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const ending = new Map<Animation, () => void>();
+  const stalls = new Map<Animation, number>();
+  let settling = 0;
   const hooked = new WeakSet<Animation>();
   let endingFrom = 0;
   let lastSoon = 0;
@@ -1091,6 +1084,26 @@ const createEngine = (options: EngineOptions): Engine => {
       animation.removeEventListener("cancel", done);
       ending.delete(animation);
     }
+
+    window.clearTimeout(stalls.get(animation));
+    stalls.delete(animation);
+  };
+
+  const watchStall = (animation: Animation): void => {
+    const left = Math.min(Math.max(leftOf(animation), 0), ENDING_MS);
+
+    stalls.set(
+      animation,
+      window.setTimeout(() => {
+        stalls.delete(animation);
+
+        if (animation.playState === "running") {
+          watchStall(animation);
+        } else {
+          ended(animation);
+        }
+      }, left + STALL_MS)
+    );
   };
 
   const ended = (animation: Animation): void => {
@@ -1100,10 +1113,18 @@ const createEngine = (options: EngineOptions): Engine => {
 
     unhook(animation);
 
-    if (!stopped) {
-      world.bump();
-      markDirty(targetOf(animation));
-    }
+    const animated = targetOf(animation);
+
+    settling += 1;
+
+    window.setTimeout(() => {
+      settling -= 1;
+
+      if (!stopped) {
+        world.bump();
+        markDirty(animated);
+      }
+    }, STALL_MS);
   };
 
   const dropEnding = (): void => {
@@ -1122,15 +1143,17 @@ const createEngine = (options: EngineOptions): Engine => {
         continue;
       }
 
-      hooked.add(animation);
+      if (!Number.isFinite(leftOf(animation)) || !repaints(animation)) {
+        hooked.add(animation);
 
-      if (
-        !Number.isFinite(leftOf(animation)) ||
-        !repaints(animation) ||
-        !nearText(animation)
-      ) {
         continue;
       }
+
+      if (!nearText(animation)) {
+        continue;
+      }
+
+      hooked.add(animation);
 
       const done = (): void => {
         ended(animation);
@@ -1139,6 +1162,7 @@ const createEngine = (options: EngineOptions): Engine => {
       ending.set(animation, done);
       animation.addEventListener("finish", done, { once: true });
       animation.addEventListener("cancel", done, { once: true });
+      watchStall(animation);
     }
   };
 
@@ -4143,7 +4167,8 @@ const createEngine = (options: EngineOptions): Engine => {
     last: () => last,
     lookNow,
     pending: hasWork,
-    loading: () => imagesLoading() || endingSoon(),
+    loading: () =>
+      imagesLoading() || rechecksPending() || endingSoon() || settling > 0,
     refresh,
     rescan,
     rest,
