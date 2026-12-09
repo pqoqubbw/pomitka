@@ -11,6 +11,8 @@ import {
   firstChildOf,
   insideClobbered,
   isClobbered,
+  isStubbed,
+  stubbedAround,
   matchesOf,
   nextSiblingOf,
   parentOf,
@@ -421,6 +423,9 @@ const SHADOW_REASON =
 const CLOBBER_REASON =
   "a form field's name hides a property of its form, so this could not be confirmed";
 
+const STUB_REASON =
+  "a script replaced DOM properties on this element or around it, so this could not be confirmed";
+
 const HOST_CHECK_MS = 1000;
 const HOST_CHECK_MAX_MS = 30_000;
 
@@ -607,8 +612,12 @@ const shadowSafe = (rule: Rule, el: Element, finding: Finding): Finding => {
     return { ...finding, reason: SHADOW_REASON, tier: "review" };
   }
 
-  return insideClobbered(el)
-    ? { ...finding, reason: CLOBBER_REASON, tier: "review" }
+  if (insideClobbered(el)) {
+    return { ...finding, reason: CLOBBER_REASON, tier: "review" };
+  }
+
+  return stubbedAround(el)
+    ? { ...finding, reason: STUB_REASON, tier: "review" }
     : finding;
 };
 
@@ -971,7 +980,7 @@ const createEngine = (options: EngineOptions): Engine => {
     try {
       return rule.check?.(el, ctx) ?? null;
     } catch (error) {
-      if (insideClobbered(el) || hasClobberedForm(doc)) {
+      if (insideClobbered(el) || stubbedAround(el) || hasClobberedForm(doc)) {
         return null;
       }
 
@@ -982,7 +991,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const runOne = (rule: Rule, el: Element): RuleResult =>
-    isClobbered(el) ? null : runChecked(rule, el);
+    isClobbered(el) || isStubbed(el) ? null : runChecked(rule, el);
 
   const run = (rule: Rule, el: Element): Finding[] => toList(runOne(rule, el));
 
@@ -1411,7 +1420,7 @@ const createEngine = (options: EngineOptions): Engine => {
     try {
       return rule.confirm(el, ctx);
     } catch (error) {
-      if (isClobbered(el) || hasClobberedForm(doc)) {
+      if (isClobbered(el) || stubbedAround(el) || hasClobberedForm(doc)) {
         return false;
       }
 
@@ -1652,7 +1661,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     clearKeys(el, work.draft, restyleOnly ? work.styleRules : work.rules);
 
-    if (!isClobbered(el)) {
+    if (!isClobbered(el) && !isStubbed(el)) {
       runAll(el, (restyleOnly ? work.stylePlan : work.elementPlan)(el), work);
     }
   };
@@ -1662,6 +1671,10 @@ const createEngine = (options: EngineOptions): Engine => {
     work: PassWork,
     restyleOnly: boolean
   ): void => {
+    if (isStubbed(el)) {
+      return;
+    }
+
     const rendered = el.isConnected && !SKIP.has(tagOf(el)) && isRendered(el);
     const flipped = rendered !== renderedBefore.has(el);
     const restyled = restyleOnly && !flipped;
@@ -1679,7 +1692,7 @@ const createEngine = (options: EngineOptions): Engine => {
       markPassthrough(el);
 
       const plan = restyled ? work.stylePlan : work.elementPlan;
-      const rules = isClobbered(el) ? [] : plan(el);
+      const rules = isClobbered(el) || isStubbed(el) ? [] : plan(el);
 
       runAll(el, rules, work);
       work.later.els.push(el);
@@ -1863,6 +1876,18 @@ const createEngine = (options: EngineOptions): Engine => {
 
       if (passedOver(frame, el)) {
         yield null;
+
+        continue;
+      }
+
+      if (isStubbed(el)) {
+        yield null;
+        frames.push({
+          clear: frame.clear,
+          misses: 0,
+          near: false,
+          next: firstChildOf(el),
+        });
 
         continue;
       }

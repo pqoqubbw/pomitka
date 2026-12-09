@@ -4,7 +4,7 @@ import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
-import { flatParentOf, isClobbered } from "./el";
+import { flatParentOf, isStubbed } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
   blockOf,
@@ -1046,7 +1046,7 @@ const visit = (
   index: Index,
   ctx: RuleContext
 ): Walk | null => {
-  if (ctx.isOwn(el) || isClobbered(el) || tagOf(el).startsWith("pomitka")) {
+  if (ctx.isOwn(el) || isStubbed(el) || tagOf(el).startsWith("pomitka")) {
     return null;
   }
 

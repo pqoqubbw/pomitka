@@ -3686,7 +3686,7 @@ const looksDisabled = (el: Element): boolean => {
   let node: Element | null = el;
 
   for (let depth = 0; node && depth < DISABLED_DEPTH; depth += 1) {
-    for (const token of node.classList) {
+    for (const token of (attrOf(node, "class") ?? "").split(SPACES)) {
       if (
         DISABLED_CLASS.test(token) &&
         !(INACTIVE_CLASS.test(token) && statedOff(node))

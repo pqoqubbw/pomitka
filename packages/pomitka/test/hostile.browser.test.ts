@@ -306,6 +306,30 @@ describe("hostile pages", () => {
     ]);
   });
 
+  it("reviews text inside an element whose own members a script stubbed instead of skipping it", async () => {
+    document.body.innerHTML = `<div id="decoy" style="background: rgb(255, 255, 255)"><span style="color: rgb(170, 170, 170)">Deals</span></div><p style="color: rgb(170, 170, 170); background: rgb(255, 255, 255)">Pickup today</p>`;
+
+    const decoy = document.querySelector("#decoy");
+
+    if (decoy) {
+      Object.defineProperty(decoy, "children", { value: undefined });
+      Object.defineProperty(decoy, "classList", { value: undefined });
+    }
+
+    const instance = start({ force: true, id: "stubbed-text" });
+
+    live.push(instance);
+    await instance.settled();
+
+    expect(
+      instance
+        .issues()
+        .filter((issue) => issue.rule === "contrast")
+        .map((issue) => `${issue.el.textContent}:${issue.tier}`)
+        .toSorted()
+    ).toStrictEqual(["Deals:review", "Pickup today:certain"]);
+  });
+
   it("keeps drawing when the page swaps out setKeyframes", async () => {
     const original = Object.getOwnPropertyDescriptor(
       KeyframeEffect.prototype,
