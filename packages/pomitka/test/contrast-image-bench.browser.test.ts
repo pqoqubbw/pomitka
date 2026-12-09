@@ -2,14 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { noteImages, readImages } from "../src/core/pixels";
 import type { RuleContext } from "../src/types";
+import { sleep } from "./helpers";
 
 const SIDE = 2000;
-
-const sleep = async (ms: number): Promise<void> => {
-  await new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
 
 describe("background image decoding", () => {
   it("reads a 4 MP image in short slices", async () => {

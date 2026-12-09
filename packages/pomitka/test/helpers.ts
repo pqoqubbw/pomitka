@@ -100,4 +100,10 @@ const parkPointer = async (): Promise<void> => {
   corner.remove();
 };
 
-export { audit, isOwn, mismatches, parkPointer, pressTab, settled };
+const sleep = async (ms: number): Promise<void> => {
+  await new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
+
+export { audit, isOwn, mismatches, parkPointer, pressTab, settled, sleep };

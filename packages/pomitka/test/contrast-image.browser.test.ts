@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPomitka } from "../src";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, sleep } from "./helpers";
 
 const blobUrl = (parts: BlobPart[], type: string): string =>
   URL.createObjectURL(new Blob(parts, { type }));
@@ -138,12 +138,6 @@ const onBody = (url: string, size = ""): string =>
   `<style>body { background: rgb(255, 255, 255) url("${url}") ${size}; }</style>
    <p data-probe style="margin: 20px; color: rgb(0, 0, 0); font: 16px sans-serif">Text on an image</p>`;
 
-const sleep = async (ms: number): Promise<void> => {
-  await new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
-
 const until = async (engine: Engine, want: string): Promise<string> => {
   for (let tries = 0; tries < 40 && verdict(engine) !== want; tries += 1) {
     await sleep(100);
@@ -244,8 +238,6 @@ describe("contrast on background images", () => {
 
     expect(verdict(engine)).toBe("review");
 
-    await fetch(`/__pomitka/release/${key}`);
-    await sleep(100);
     await fetch(`/__pomitka/release/${key}`);
 
     await expect(until(engine, "pass")).resolves.toBe("pass");
