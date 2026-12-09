@@ -6,6 +6,11 @@ import { frames, until } from "./ui-kit";
 
 const cleanups: (() => void)[] = [];
 
+const LAYOUT_UNIT = 64;
+
+const onGrid = (value: number): number =>
+  Math.round(value * LAYOUT_UNIT) / LAYOUT_UNIT || 0;
+
 const mount = (): Overlay => {
   const host = document.createElement("pomitka-root");
 
@@ -109,7 +114,9 @@ const offsetOf = (overlay: Overlay, el: Element) => {
   const chip = chipOf(overlay, el);
   const r = el.getBoundingClientRect();
 
-  return chip && { dx: chip.left - r.left, dy: chip.top - r.top };
+  return (
+    chip && { dx: onGrid(chip.left - r.left), dy: onGrid(chip.top - r.top) }
+  );
 };
 
 const clearOf = async (overlay: Overlay, el: Element, cover: Element) => {
