@@ -71,7 +71,34 @@ const liveRule = (id: string, cleanup: () => void): Rule => ({
   watch: () => cleanup,
 });
 
-const PROTOTYPE_PAGE_FINDINGS = 19;
+const PLANTED = new Set([
+  "aria-prohibited",
+  "aria-required",
+  "contrast",
+  "empty-th",
+  "heading-order",
+  "image-alt",
+  "list",
+  "name",
+]);
+
+const PLANTED_FINDINGS = [
+  "aria-prohibited certain",
+  "aria-required certain",
+  "contrast certain",
+  "empty-th review",
+  "heading-order review",
+  "image-alt certain",
+  "image-alt certain",
+  "list certain",
+  "name certain",
+  "name certain",
+  "name certain",
+  "name certain",
+  "name certain",
+  "name certain",
+  "name certain",
+];
 
 const PROTOTYPE_PAGE = `<main>
   <h1>Books</h1><h3>Shelf</h3>
@@ -435,7 +462,11 @@ describe("hostile pages", () => {
       );
     });
 
-    expect(plain[0]).toHaveLength(PROTOTYPE_PAGE_FINDINGS);
+    expect(
+      plain[0]
+        ?.filter((line) => PLANTED.has(line.split(" ")[0] ?? ""))
+        .toSorted()
+    ).toStrictEqual(PLANTED_FINDINGS);
 
     expect({ errors, events: plain[1], patched }).toStrictEqual({
       errors: [],
