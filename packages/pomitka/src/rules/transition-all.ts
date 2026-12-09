@@ -5,6 +5,7 @@ import { attrOf, parentOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import {
   listOf,
+  parseTransitions,
   transitionPropertyOf,
   transitionsOf,
 } from "../core/transitions";
@@ -22,11 +23,15 @@ const RULE_ID = "transition-all";
 
 const VIEW = "transition-all";
 
-const INLINE = /transition/iu;
+const MOVING = "transition-all:moving";
 
 const LIST_SPLIT = /,(?![^(]*\))/u;
 
-const NO_DELAY = "0s";
+const FALLBACK = "transition-property: all;";
+
+const ALL = /(?:^|[\s,:])all(?:$|[\s,;])/u;
+
+const DECLARATIONS = /;(?![^(]*\))/u;
 
 const animatesAll = (list: readonly Transition[]): number => {
   for (const { property, ms } of list) {
@@ -44,63 +49,149 @@ const at = (text: string, index: number): string => {
   return list[index % list.length] ?? "";
 };
 
-const declaredAll = (el: Element): string => {
+const signatureOf = (el: Element): string => {
   const style = styleOf(el);
-  const index = style.transitionProperty
-    .split(LIST_SPLIT)
-    .findIndex(
-      (property, place) =>
-        property.trim() === "all" &&
-        at(style.transitionDuration, place) !== NO_DELAY
-    );
-  const delay = at(style.transitionDelay, index);
+  const index = parseTransitions(style).findIndex(
+    ({ property, ms }) => property === "all" && ms > 0
+  );
+
+  if (index === -1) {
+    return "";
+  }
 
   return [
-    "all",
-    at(style.transitionDuration, index),
-    at(style.transitionTimingFunction, index),
-    delay === NO_DELAY ? "" : delay,
+    style.transitionDuration,
+    style.transitionTimingFunction,
+    style.transitionDelay,
   ]
-    .filter((part) => part !== "")
+    .map((text) => at(text, index))
     .join(" ");
 };
 
-const declaresAll = (entry: CssEntry): boolean =>
-  entry.animates &&
-  entry.style !== null &&
-  listOf(entry.style.getPropertyValue("transition-property")).includes("all");
+const inlineOf = (el: Element): CSSStyleDeclaration | null => {
+  const style: unknown = Reflect.get(el, "style");
 
-const sharedRule = (
+  return style instanceof CSSStyleDeclaration ? style : null;
+};
+
+const declaresTransition = (style: CSSStyleDeclaration): boolean => {
+  for (let index = 0; index < style.length; index += 1) {
+    if (style.item(index).startsWith("transition")) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const allIn = (style: CSSStyleDeclaration): boolean =>
+  listOf(style.getPropertyValue("transition-property")).includes("all");
+
+const declaresAll = (entry: CssEntry): boolean =>
+  entry.animates && entry.style !== null && allIn(entry.style);
+
+const moves = (entry: CssEntry): boolean =>
+  entry.animates && entry.style !== null && declaresTransition(entry.style);
+
+const shown = (lines: readonly string[]): string =>
+  lines.some((line) => ALL.test(line)) ? lines.join("\n") : FALLBACK;
+
+const writtenIn = (text: string): string => {
+  const lines: string[] = [];
+
+  for (const part of text.split(DECLARATIONS)) {
+    const colon = part.indexOf(":");
+    const name = part.slice(0, Math.max(colon, 0)).trim().toLowerCase();
+
+    if (name.startsWith("transition")) {
+      lines.push(`${name}: ${part.slice(colon + 1).trim()};`);
+    }
+  }
+
+  return shown(lines);
+};
+
+const written = (style: CSSStyleDeclaration): string => {
+  const whole = style.getPropertyValue("transition");
+
+  if (whole !== "") {
+    return shown([`transition: ${whole};`]);
+  }
+
+  const lines: string[] = [];
+
+  for (let index = 0; index < style.length; index += 1) {
+    const name = style.item(index);
+
+    if (name.startsWith("transition")) {
+      lines.push(`${name}: ${style.getPropertyValue(name)};`);
+    }
+  }
+
+  return shown(lines);
+};
+
+const authoredOf = (el: Element, ctx: RuleContext): string => {
+  const inline = inlineOf(el);
+
+  if (inline !== null && declaresTransition(inline)) {
+    return allIn(inline) ? writtenIn(attrOf(el, "style") ?? "") : FALLBACK;
+  }
+
+  const index = cssIndexOf(el, ctx);
+
+  if (!index.complete) {
+    return FALLBACK;
+  }
+
+  const { hits, unsure } = matchingIn(el, viewOf(index, MOVING, moves));
+  const styles = new Set(hits.map((entry) => entry.style));
+  const [only] = styles;
+
+  return unsure.length === 0 && styles.size === 1 && only && allIn(only)
+    ? written(only)
+    : FALLBACK;
+};
+
+const sameRule = (
   el: Element,
   parent: Element,
   ctx: RuleContext
-): boolean => {
+): boolean | null => {
+  const index = cssIndexOf(el, ctx);
+  const view = viewOf(index, VIEW, declaresAll);
+  const universal = matchingIn(el, view).hits.filter(
+    (entry) => entry.key === "*"
+  );
+  const above = universal.length === 0 ? [] : matchingIn(parent, view).hits;
+
   if (
-    INLINE.test(attrOf(el, "style") ?? "") ||
-    declaredAll(el) !== declaredAll(parent)
+    universal.some((entry) =>
+      above.some((other) => other.style === entry.style)
+    )
+  ) {
+    return true;
+  }
+
+  return index.complete && view.size > 0 ? false : null;
+};
+
+const carried = (el: Element, parent: Element, ctx: RuleContext): boolean => {
+  if (
+    (ctx.audits && !ctx.audits(parent)) ||
+    animatesAll(parseTransitions(styleOf(parent))) === 0 ||
+    signatureOf(el) !== signatureOf(parent)
   ) {
     return false;
   }
 
-  const view = viewOf(cssIndexOf(el, ctx), VIEW, declaresAll);
+  const inline = inlineOf(el);
 
-  if (view.size === 0) {
+  if (inline !== null && declaresTransition(inline)) {
     return false;
   }
 
-  const universal = matchingIn(el, view).hits.filter(
-    (entry) => entry.key === "*"
-  );
-
-  if (universal.length === 0) {
-    return false;
-  }
-
-  const above = matchingIn(parent, view).hits;
-
-  return universal.some((entry) =>
-    above.some((other) => other.style === entry.style)
-  );
+  return sameRule(el, parent, ctx) ?? true;
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
@@ -116,12 +207,12 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
 
   const parent = parentOf(el);
 
-  if (parent && sharedRule(el, parent, ctx)) {
+  if (parent && carried(el, parent, ctx)) {
     return null;
   }
 
   return {
-    data: { ms: Math.round(ms), value: declaredAll(el) },
+    data: { ms: Math.round(ms), value: authoredOf(el, ctx) },
     rule: RULE_ID,
     tier: "improve",
   };
@@ -132,14 +223,14 @@ const headline = (): string => "transition: all animates every property";
 const value = (): string => "all properties";
 
 const fix = (): Fix => ({
-  text: "transition: all also animates changes nobody meant to animate, like size and spacing when the window resizes or colors when the theme changes, and the browser has to watch every property for changes. List only the properties this element changes on hover, focus or open",
+  text: "list only the properties this element changes on hover, focus or open",
 });
 
 const card = (issue: Issue): CardCopy => ({
   line: "Named only what should animate",
   sheet: [
     ...(typeof issue.data?.value === "string"
-      ? [code("-", `transition: ${issue.data.value};`)]
+      ? issue.data.value.split("\n").map((line) => code("-", line))
       : []),
     note("list only the properties that change"),
   ],
@@ -152,7 +243,7 @@ const transitionAll: Rule = {
   headline,
   meta: {
     family: "improve-motion",
-    help: "it also animates size, spacing and color changes nobody meant to animate, and makes the browser watch every property",
+    help: "it also animates size, spacing and color changes nobody meant to animate, like a window resize or a theme switch",
     id: RULE_ID,
     label: "transition all",
     level: "aa",
