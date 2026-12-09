@@ -396,6 +396,12 @@ const NEUTRAL: Readonly<Record<string, number>> = {
   sepia: 0,
 };
 
+const TURN: Readonly<Record<string, number>> = {
+  deg: 360,
+  grad: 400,
+  turn: 1,
+};
+
 const IDENTITY_ARG =
   /^(?<amount>-?[\d.]+(?:e-?\d+)?)(?<unit>%|px|deg|rad|grad|turn)?$/u;
 
@@ -414,6 +420,11 @@ const identityStep = (name: string, args: string): boolean => {
   }
 
   const amount = Number(match.amount) / (match.unit === "%" ? 100 : 1);
+  const turn = match.unit === undefined ? undefined : TURN[match.unit];
+
+  if (name === "hue-rotate" && turn !== undefined) {
+    return Number.isInteger(amount / turn);
+  }
 
   return amount === want && (name !== "blur" || match.unit !== "%");
 };

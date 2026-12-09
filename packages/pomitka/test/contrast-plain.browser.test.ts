@@ -39,6 +39,12 @@ const CASES: readonly { name: string; html: string }[] = [
         <div style="filter: brightness(1.2); padding: 16px">
           <p data-expect="contrast:review" style="margin: 0; color: rgb(28, 32, 36)">A real brightness change</p>
         </div>
+        <div style="filter: hue-rotate(360deg); padding: 16px">
+          <p data-expect="contrast:certain" style="margin: 0; color: rgb(139, 141, 152)">A full turn of hue</p>
+        </div>
+        <div style="filter: hue-rotate(180deg); padding: 16px">
+          <p data-expect="contrast:review" style="margin: 0; color: rgb(139, 141, 152)">Half a turn of hue</p>
+        </div>
       </div>`,
     name: "laravel.com/cloud hero under the end state of a blur entrance animation",
   },
