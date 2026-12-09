@@ -7,9 +7,13 @@ type Budget = { ms: number; why: string };
 
 type Finding = { file: string; title: string; text: string };
 
+type Timed = { file: string; project: string; ms: number };
+
 const ROOT = path.resolve(import.meta.dirname, "..");
 
 const DEFAULT_BUDGET_MS = 60_000;
+
+const SLOWEST = 5;
 
 const BUDGETS: Readonly<Record<string, Budget>> = {};
 
@@ -19,15 +23,20 @@ const budgetOf = (file: string): Budget =>
     why: "default budget",
   };
 
-const wallTime = (module: TestModule): number => {
+const runsOf = (module: TestModule): number =>
+  1 +
+  Math.max(
+    0,
+    ...[...module.children.allTests()].map(
+      (test) => test.diagnostic()?.repeatCount ?? 0
+    )
+  );
+
+const ownTime = (module: TestModule): number => {
   const time = module.diagnostic();
 
   return (
-    time.environmentSetupDuration +
-    time.prepareDuration +
-    time.collectDuration +
-    time.setupDuration +
-    time.duration
+    (time.collectDuration + time.setupDuration + time.duration) / runsOf(module)
   );
 };
 
@@ -51,27 +60,17 @@ const retried = (module: TestModule, file: string): Finding[] =>
     ];
   });
 
-const runsOf = (module: TestModule): number =>
-  1 +
-  Math.max(
-    0,
-    ...[...module.children.allTests()].map(
-      (test) => test.diagnostic()?.repeatCount ?? 0
-    )
-  );
+const slow = (timed: Timed): Finding[] => {
+  const budget = budgetOf(timed.file);
 
-const slow = (module: TestModule, file: string): Finding[] => {
-  const budget = budgetOf(file);
-  const ms = wallTime(module) / runsOf(module);
-
-  if (ms <= budget.ms) {
+  if (timed.ms <= budget.ms) {
     return [];
   }
 
   return [
     {
-      file,
-      text: `${file} (${module.project.name}) took ${seconds(ms)} per run, over its ${seconds(budget.ms)} budget (${budget.why})`,
+      file: timed.file,
+      text: `${timed.file} (${timed.project}) took ${seconds(timed.ms)} per run, over its ${seconds(budget.ms)} budget (${budget.why})`,
       title: "over its time budget",
     },
   ];
@@ -83,7 +82,19 @@ const escapeData = (text: string): string =>
 const escapeProperty = (text: string): string =>
   escapeData(text).replaceAll(":", "%3A").replaceAll(",", "%2C");
 
-const annotate = (findings: readonly Finding[]): void => {
+const slowestOf = (times: readonly Timed[]): string[] =>
+  times
+    .toSorted((a, b) => b.ms - a.ms)
+    .slice(0, SLOWEST)
+    .map(
+      (timed) =>
+        `${timed.file} (${timed.project}) ${seconds(timed.ms)} of ${seconds(budgetOf(timed.file).ms)}`
+    );
+
+const annotate = (
+  findings: readonly Finding[],
+  times: readonly Timed[]
+): void => {
   for (const finding of findings) {
     process.stdout.write(
       `::warning file=${escapeProperty(finding.file)},title=${escapeProperty(finding.title)}::${escapeData(finding.text)}\n`
@@ -91,29 +102,54 @@ const annotate = (findings: readonly Finding[]): void => {
   }
 
   const summary = process.env.GITHUB_STEP_SUMMARY;
+  const over = findings.filter(
+    (finding) => finding.title !== "passed on retry"
+  );
 
-  if (summary !== undefined && summary !== "") {
-    appendFileSync(
-      summary,
-      [
-        "### Test hygiene",
-        "",
-        "A test that passed only on retry is a flake to fix. A file over its budget slows every run.",
-        "",
-        ...findings.map((finding) => `- **${finding.title}**: ${finding.text}`),
-        "",
-      ].join("\n")
-    );
+  if (summary === undefined || summary === "") {
+    return;
   }
+
+  appendFileSync(
+    summary,
+    [
+      "### Test time",
+      "",
+      ...over.map((finding) => `- **${finding.title}**: ${finding.text}`),
+      "",
+      "Slowest files against their budget:",
+      "",
+      ...slowestOf(times).map((line) => `- ${line}`),
+      "",
+    ].join("\n")
+  );
 };
 
 const hygiene = (): Reporter => ({
   onTestRunEnd: (modules) => {
-    const findings = modules.flatMap((module) => {
-      const file = path.relative(ROOT, module.moduleId);
+    const times = modules.map((module) => ({
+      file: path.relative(ROOT, module.moduleId),
+      ms: ownTime(module),
+      project: module.project.name,
+    }));
+    const findings = [
+      ...modules.flatMap((module) =>
+        retried(module, path.relative(ROOT, module.moduleId))
+      ),
+      ...times.flatMap(slow),
+    ];
 
-      return [...retried(module, file), ...slow(module, file)];
-    });
+    if (process.env.TESTS_TIMES === "1") {
+      process.stdout.write(
+        `\nslowest test files:\n${slowestOf(times)
+          .map((line) => `  ${line}`)
+          .join("\n")}\n`
+      );
+    }
+
+    if (process.env.GITHUB_ACTIONS === "true") {
+      annotate(findings, times);
+    }
 
     if (findings.length === 0) {
       return;
@@ -123,14 +159,10 @@ const hygiene = (): Reporter => ({
       `\ntest hygiene: ${findings.length} ${findings.length === 1 ? "problem" : "problems"}\n${findings.map((finding) => `  ${finding.title}: ${finding.text}`).join("\n")}\n`
     );
 
-    if (process.env.GITHUB_ACTIONS === "true") {
-      annotate(findings);
-    }
-
     if (process.env.TESTS_STRICT === "1") {
       process.exitCode = 1;
     }
   },
 });
 
-export { budgetOf, hygiene };
+export { hygiene };
