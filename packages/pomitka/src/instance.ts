@@ -6,7 +6,7 @@ import type { Entry } from "./core/registry";
 import { createChains } from "./core/source";
 import type { SourceResolver } from "./core/source";
 import type { WcagVersion } from "./core/wcag";
-import { detachNothing } from "./noop";
+import { detachNothing, noop } from "./noop";
 import { createAnswers, memoryAnswers } from "./report/answers";
 import type { AnswerEntry, AnswerStorage } from "./report/answers";
 import { markdownOf } from "./report/describe";
@@ -111,13 +111,59 @@ const validSelectors = (list: readonly string[]): string[] =>
     }
   });
 
+const NO_BODY =
+  "pomitka: this document has no body to check, so pomitka is off here; pass a root to check another element";
+
+const bodyless = (id: string): Instance => {
+  const error = new TypeError(NO_BODY);
+
+  return {
+    answer: noop.answer,
+    answers: noop.answers,
+    destroy: noop.destroy,
+    destroyed: noop.destroyed,
+    id,
+    issues: noop.issues,
+    json: noop.json,
+    level: noop.level,
+    markdown: noop.markdown,
+    report: noop.report,
+    rescan: noop.rescan,
+    get root(): Element {
+      throw error;
+    },
+    ruleOf: noop.ruleOf,
+    setLevel: noop.setLevel,
+    settled: noop.settled,
+    stats: noop.stats,
+    subscribe: (listener, subscription = {}) => {
+      if (subscription.replay === true) {
+        try {
+          listener({ error, message: NO_BODY, seq: 1, type: "error" });
+        } catch (error_) {
+          console.error("pomitka: a listener failed", error_);
+        }
+      }
+
+      return detachNothing;
+    },
+    targetSize: noop.targetSize,
+    version: VERSION,
+    wcag: noop.wcag,
+  };
+};
+
 const createInstance = (
   given: PomitkaOptions,
   defaults: readonly Rule[],
   hooks: Hooks = {}
 ): Instance => {
   const options = ownOf(given);
-  const root = options.root ?? DOC.body(document);
+  const root: Element | null = options.root ?? DOC.body(document);
+
+  if (root === null) {
+    return bodyless(options.id ?? anonymousId());
+  }
 
   if (root.ownerDocument !== document) {
     throw new TypeError(

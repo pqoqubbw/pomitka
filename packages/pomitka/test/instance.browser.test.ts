@@ -40,6 +40,44 @@ describe("instances", () => {
     document.body.replaceChildren();
   });
 
+  it("stay off with one error event in a document without a body", async () => {
+    const { body } = document;
+    const events: PomitkaEvent[] = [];
+
+    body.remove();
+
+    try {
+      const instance = createPomitka({ id: "bodyless", rules: RULES });
+
+      instance.subscribe(
+        (event) => {
+          events.push(event);
+        },
+        { replay: true }
+      );
+
+      attachOverlay(instance);
+
+      expect({
+        destroyed: instance.destroyed(),
+        events: events.map((event) => event.type),
+        hosts: document.querySelectorAll("pomitka-root").length,
+        id: instance.id,
+        issues: instance.issues(),
+        settled: await instance.settled(),
+      }).toStrictEqual({
+        destroyed: true,
+        events: ["error"],
+        hosts: 0,
+        id: "bodyless",
+        issues: [],
+        settled: true,
+      });
+    } finally {
+      document.documentElement.append(body);
+    }
+  });
+
   it("run side by side on their own roots", async () => {
     document.body.innerHTML = FIXTURE;
 

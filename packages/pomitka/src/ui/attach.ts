@@ -3,6 +3,7 @@ import { DOC } from "../core/doc";
 import { tagOf, removeNode } from "../core/dom";
 import { microtask } from "../core/native";
 import type { Instance } from "../instance";
+import { detachNothing } from "../noop";
 import type { Change, Issue } from "../types";
 import { precedes } from "../watch/store";
 import { shownOf } from "./answered";
@@ -176,6 +177,10 @@ const attachOverlay = (
   instance: Instance,
   options: AttachOptions = {}
 ): (() => void) => {
+  if (instance.destroyed()) {
+    return detachNothing;
+  }
+
   const { host, shadow } = mountHost(
     `${instance.id}@${instance.version}`,
     options.closed === true ? "closed" : "open"
