@@ -805,7 +805,7 @@ const sizeOf = (layer: string): readonly [number, number] | null => {
   return SIZES.get(url) ?? null;
 };
 
-export type { Grid, Window };
+export type { Grid };
 export {
   gridOf,
   imagesLoading,

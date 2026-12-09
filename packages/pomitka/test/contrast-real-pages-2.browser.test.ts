@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { COVERED_REASON } from "../src/core/reasons";
-import { MEDIA_REASON, contrast } from "../src/rules/contrast";
+import { COVERED_REASON, MEDIA_REASON } from "../src/core/reasons";
+import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
 

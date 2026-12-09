@@ -40,7 +40,8 @@ import {
   styleOf,
   tagOf,
   probeControl,
-  clipsAll,
+  clippedAway,
+  hasOwnText,
 } from "../core/dom";
 import {
   attrOf,
@@ -77,7 +78,12 @@ import type {
 import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
 import { recheckLater, recheckQuietly } from "../core/later";
-import { argsOfList, linearLayers, listOf, noImage } from "../core/layers";
+import {
+  GRADIENT_CALL,
+  argsOfList,
+  linearLayers,
+  noImage,
+} from "../core/layers";
 import { maskIsInert, maskPeak, maskRange } from "../core/mask";
 import { motionIn } from "../core/motion";
 import type { Swing } from "../core/motion";
@@ -96,6 +102,7 @@ import { mayHavePseudos } from "../core/pseudo";
 import {
   COVERED_LINE,
   COVERED_REASON,
+  MEDIA_REASON,
   OVERLAP_REASON,
   ROUNDING_REASON,
   SCHEME_REASON,
@@ -499,13 +506,14 @@ const flatImage = (
     noImage(image) ||
     el === DOC.documentElement(document) ||
     el === DOC.body(document) ||
-    !listOf(style.backgroundSize).every((size) =>
+    !argsOfList(style.backgroundSize).every((size) =>
       ["auto", "auto auto"].includes(size.trim())
     ) ||
-    !listOf(style.backgroundRepeat).every((repeat) =>
+    !argsOfList(style.backgroundRepeat).every((repeat) =>
       ["repeat", "repeat repeat"].includes(repeat.trim())
     ) ||
-    new Set(listOf(style.backgroundClip).map((clip) => clip.trim())).size > 1
+    new Set(argsOfList(style.backgroundClip).map((clip) => clip.trim())).size >
+      1
   ) {
     return null;
   }
@@ -813,7 +821,7 @@ const directText = (el: Element): { text: string; first: Text | null } => {
   return DIRECT;
 };
 
-const ranges = new WeakMap<Document, Range>();
+const RANGES = new WeakMap<Document, Range>();
 
 const BOXLESS = new Set(["contents", "inline", "none"]);
 
@@ -864,11 +872,11 @@ const visibleOf = (rect: DOMRect, from: Element): DOMRect => {
 
 const textRectOf = (node: Text): DOMRect => {
   const doc = node.ownerDocument;
-  let range = ranges.get(doc);
+  let range = RANGES.get(doc);
 
   if (!range) {
     range = DOC.createRange(doc);
-    ranges.set(doc, range);
+    RANGES.set(doc, range);
   }
 
   range.selectNodeContents(node);
@@ -1033,18 +1041,6 @@ const MEDIA_TAGS = new Set([
   "foreignObject",
   "foreignobject",
 ]);
-
-const MEDIA_REASON = "the text sits over an image or video";
-
-const isMedia = (hit: Element): boolean => {
-  if (MEDIA_TAGS.has(tagOf(hit))) {
-    return true;
-  }
-
-  const style = getComputedStyle(hit);
-
-  return style.maskImage !== "" && style.maskImage !== "none";
-};
 
 const zoomOf = (el: Element): number => {
   const zoom = (el as Element & { currentCSSZoom?: number }).currentCSSZoom;
@@ -2470,11 +2466,6 @@ const labelsDisabled = (el: Element): boolean => {
   return false;
 };
 
-const clippedAway = (style: CSSStyleDeclaration): boolean =>
-  style.position !== "static" &&
-  style.position !== "relative" &&
-  clipsAll(style);
-
 const unseen = (el: Element): boolean => {
   const style = styleOf(el);
 
@@ -3172,7 +3163,6 @@ const oneShadow = (
 };
 
 const shadowClears = (
-  el: Element,
   sample: Sample,
   back: Rgba,
   need: number,
@@ -3215,19 +3205,6 @@ const CONTROLS: ReadonlySet<string> = new Set([
 
 const SIDES = ["top", "right", "bottom", "left"] as const;
 
-const ownText = (node: Element): boolean => {
-  for (const child of node.childNodes) {
-    if (
-      child.nodeType === Node.TEXT_NODE &&
-      NON_SPACE.test(child.textContent ?? "")
-    ) {
-      return true;
-    }
-  }
-
-  return false;
-};
-
 const fillColors = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -3242,7 +3219,7 @@ const fillColors = (
     (style.outlineStyle === "none" ||
       leadingNumber(style.outlineWidth) === 0) &&
     !CONTROLS.has(tagOf(node)) &&
-    !ownText(node)
+    !hasOwnText(node)
       ? topsOf(node, style, box, ctx)
       : null;
   const borders = SIDES.filter(
@@ -3774,15 +3751,18 @@ const clearedBy = (
     variantsOf(walked).every((variant) => {
       composeMixes(chain, sample.fg.rgba, canvas, ctx, variant);
 
-      return shadowClears(el, sample, { ...BACK_MIX }, need, ctx);
+      return shadowClears(sample, { ...BACK_MIX }, need, ctx);
     })
   );
 };
 
-const shadowFails = (
-  el: Element,
-  { canvas, ctx, need, sample, walked }: Judged
-): number | null => {
+const shadowFails = ({
+  canvas,
+  ctx,
+  need,
+  sample,
+  walked,
+}: Judged): number | null => {
   const one = oneShadow(sample, ctx);
 
   if (one === null || !shadowKnown(walked, canvas, sample)) {
@@ -4341,7 +4321,6 @@ const needOf = (sample: Sample, ctx: RuleContext): number => {
 };
 
 const passesEverywhere = (
-  el: Element,
   chain: readonly Element[],
   sample: Sample,
   ctx: RuleContext
@@ -4387,7 +4366,7 @@ const earlyWith = (
   text: TextBox,
   judged: Judged
 ): { early: Finding | null | undefined; shade: number | null } => {
-  const shade = reason === SHADOW_REASON ? shadowFails(el, judged) : null;
+  const shade = reason === SHADOW_REASON ? shadowFails(judged) : null;
 
   return {
     early:
@@ -5369,7 +5348,7 @@ const pinnedChain = (el: Element): boolean =>
   });
 
 const plainScreen = (node: Element, el: Element): boolean =>
-  node.getRootNode() === document && !ownText(node) && !pinnedChain(el);
+  node.getRootNode() === document && !hasOwnText(node) && !pinnedChain(el);
 
 const screensOver = (
   node: Element,
@@ -5403,9 +5382,6 @@ const SEPARABLE: Readonly<Record<string, Blend>> = {
   screen: (b, s) => b + s - b * s,
 };
 
-const ANY_GRADIENT =
-  /^(?:repeating-)?(?:linear|radial|conic)-gradient\((?<inner>.*)\)$/su;
-
 const tonesOf = (layer: string): Rgba[] | null => {
   const trimmed = layer.trim();
 
@@ -5413,7 +5389,7 @@ const tonesOf = (layer: string): Rgba[] | null => {
     return [];
   }
 
-  const inner = ANY_GRADIENT.exec(trimmed)?.groups?.inner;
+  const inner = GRADIENT_CALL.exec(trimmed)?.groups?.inner;
 
   if (inner === undefined) {
     return toneSamples(trimmed);
@@ -5443,7 +5419,7 @@ type Reach = { alpha: number; isolated: boolean; pinned: boolean };
 
 const barePainter = (node: Element, style: CSSStyleDeclaration): boolean =>
   !MEDIA_TAGS.has(tagOf(node)) &&
-  !ownText(node) &&
+  !hasOwnText(node) &&
   BARE_BOX.test(style.boxShadow) &&
   style.filter === "none" &&
   (style.backdropFilter ?? "none") === "none" &&
@@ -6107,7 +6083,7 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
     return moved;
   }
 
-  if (!sealed && passesEverywhere(el, chain, sample, ctx)) {
+  if (!sealed && passesEverywhere(chain, sample, ctx)) {
     let base: Rgba | null = null;
 
     return passUnder(el, sample, chain, need, ctx, () => {
@@ -6726,7 +6702,6 @@ const contrast: Rule = {
 
 export type { Layers, Walked };
 export {
-  MEDIA_REASON,
   SHADOW_LENGTH,
   SHADOW_SPLIT,
   THRESHOLDS,
@@ -6739,9 +6714,7 @@ export {
   evidence,
   fixOf,
   headlineOf,
-  intersects,
   isLarge,
-  isMedia,
   reviewLine,
   suggestionOf,
   unknownCard,

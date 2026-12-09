@@ -1,13 +1,13 @@
 import { clipRects } from "./clip";
 import { parseColor } from "./color";
 import type { Rgba } from "./color";
+import { DOC } from "./doc";
 import { gradientHull } from "./hull";
 import {
   argsOfList,
   boxIn,
   cycled,
   linearLayers,
-  listOf,
   positionOf,
   regionOf,
   shrink,
@@ -142,10 +142,10 @@ const imagePatches = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
     return [{ color: null, rect }];
   }
 
-  const sizes = listOf(style.backgroundSize);
-  const positions = listOf(style.backgroundPosition);
-  const repeats = listOf(style.backgroundRepeat);
-  const origins = listOf(style.backgroundOrigin);
+  const sizes = argsOfList(style.backgroundSize);
+  const positions = argsOfList(style.backgroundPosition);
+  const repeats = argsOfList(style.backgroundRepeat);
+  const origins = argsOfList(style.backgroundOrigin);
   const patches: Patch[] = [];
 
   for (const [index, layer] of indexed(layers)) {
@@ -232,7 +232,7 @@ const clearLayer = (layer: string): boolean => {
 };
 
 const imagesSized = (style: CSSStyleDeclaration): boolean =>
-  listOf(style.backgroundImage).every((layer) => {
+  argsOfList(style.backgroundImage).every((layer) => {
     if (!layer.startsWith("url(")) {
       return true;
     }
@@ -248,12 +248,12 @@ const imageMisses = (
   text: DOMRect,
   view: View | null = null
 ): boolean => {
-  const sizes = listOf(style.backgroundSize);
-  const positions = listOf(style.backgroundPosition);
-  const repeats = listOf(style.backgroundRepeat);
-  const origins = listOf(style.backgroundOrigin);
-  const attachments = listOf(style.backgroundAttachment);
-  const layers = [...indexed(listOf(style.backgroundImage))].filter(
+  const sizes = argsOfList(style.backgroundSize);
+  const positions = argsOfList(style.backgroundPosition);
+  const repeats = argsOfList(style.backgroundRepeat);
+  const origins = argsOfList(style.backgroundOrigin);
+  const attachments = argsOfList(style.backgroundAttachment);
+  const layers = [...indexed(argsOfList(style.backgroundImage))].filter(
     ([, layer]) => layer !== "none"
   );
 
@@ -315,7 +315,7 @@ const patchesOf = (style: CSSStyleDeclaration, rect: DOMRect): Patch[] => {
   const clip = boxIn(
     rect,
     style,
-    listOf(style.backgroundClip)[0] ?? "border-box"
+    argsOfList(style.backgroundClip)[0] ?? "border-box"
   );
   const base: Patch[] =
     bg !== null && bg.rgba.a === 0
@@ -1375,7 +1375,7 @@ const fillsOf = (
 const MARK_URL = /^url\("[^"]+"\)$/u;
 
 const markOf = (style: CSSStyleDeclaration, shift: Shift): string | null => {
-  const layers = listOf(style.maskImage);
+  const layers = argsOfList(style.maskImage);
   const [layer] = layers;
 
   return layers.length === 1 &&
@@ -1709,7 +1709,7 @@ type Placed = {
 };
 
 const sweptOf = (text: DOMRect): DOMRect => {
-  const root = document.documentElement;
+  const root = DOC.documentElement(document);
   const x = Math.max(0, root.scrollWidth - innerWidth);
   const y = Math.max(0, root.scrollHeight - innerHeight);
 
@@ -1919,7 +1919,7 @@ const fillsUnder = (
     : null;
 };
 
-export type { Fill, Free, Look, Maybe, Mode, Painted, Step, Tint, Tones, View };
+export type { Fill, Free, Look, Maybe, Painted, Tint, Tones, View };
 export {
   COLOR_TOKEN,
   blockOf,

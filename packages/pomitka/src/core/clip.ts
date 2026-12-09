@@ -1,3 +1,4 @@
+import { shrink } from "./layers";
 import { indexed } from "./native";
 
 type Point = { x: number; y: number };
@@ -220,12 +221,7 @@ const insetRect = (value: string, box: DOMRect): DOMRect | null => {
     return null;
   }
 
-  return new DOMRect(
-    box.left + left,
-    box.top + top,
-    Math.max(0, box.width - left - right),
-    Math.max(0, box.height - top - bottom)
-  );
+  return shrink(box, [top, right, bottom, left]);
 };
 
 export { clipRects, clipsAway, insetRect };

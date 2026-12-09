@@ -154,6 +154,32 @@ const encloses = (outer: DOMRect, inner: DOMRect): boolean =>
   inner.right <= outer.right + TOLERANCE &&
   inner.bottom <= outer.bottom + TOLERANCE;
 
+const mappedBox = (
+  m: DOMMatrix,
+  left: number,
+  top: number,
+  right: number,
+  bottom: number
+): DOMRect => {
+  const xs: number[] = [];
+  const ys: number[] = [];
+
+  for (const [x, y] of [
+    [left, top],
+    [right, top],
+    [left, bottom],
+    [right, bottom],
+  ] as const) {
+    xs.push(m.a * x + m.c * y + m.e);
+    ys.push(m.b * x + m.d * y + m.f);
+  }
+
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+
+  return new DOMRect(x0, y0, Math.max(...xs) - x0, Math.max(...ys) - y0);
+};
+
 const shapeBox = (el: SVGGraphicsElement): DOMRect => {
   const shown = el.getBoundingClientRect();
   const m = el.getScreenCTM();
@@ -163,29 +189,12 @@ const shapeBox = (el: SVGGraphicsElement): DOMRect => {
   }
 
   const user = el.getBBox();
-  const xs: number[] = [];
-  const ys: number[] = [];
-
-  const right = user.x + user.width;
-  const bottom = user.y + user.height;
-
-  for (const [x, y] of [
-    [user.x, user.y],
-    [right, user.y],
-    [user.x, bottom],
-    [right, bottom],
-  ] as const) {
-    xs.push(m.a * x + m.c * y + m.e);
-    ys.push(m.b * x + m.d * y + m.f);
-  }
-
-  const left = Math.min(...xs);
-  const top = Math.min(...ys);
-  const box = new DOMRect(
-    left,
-    top,
-    Math.max(...xs) - left,
-    Math.max(...ys) - top
+  const box = mappedBox(
+    m,
+    user.x,
+    user.y,
+    user.x + user.width,
+    user.y + user.height
   );
 
   return encloses(shown, box) ? box : shown;
@@ -676,23 +685,7 @@ const userBox = (el: SVGGraphicsElement, region: DOMRect): DOMRect | null => {
     return null;
   }
 
-  const xs: number[] = [];
-  const ys: number[] = [];
-
-  for (const [x, y] of [
-    [region.left, region.top],
-    [region.right, region.top],
-    [region.left, region.bottom],
-    [region.right, region.bottom],
-  ] as const) {
-    xs.push(m.a * x + m.c * y + m.e);
-    ys.push(m.b * x + m.d * y + m.f);
-  }
-
-  const left = Math.min(...xs);
-  const top = Math.min(...ys);
-
-  return new DOMRect(left, top, Math.max(...xs) - left, Math.max(...ys) - top);
+  return mappedBox(m, region.left, region.top, region.right, region.bottom);
 };
 
 const maskedAway = (
@@ -794,7 +787,7 @@ const svgInk = (
   svg: Element,
   s: CSSStyleDeclaration,
   region: DOMRect | null,
-  budget: Budget = svgBudget()
+  budget: Budget
 ): SvgInk | null => {
   if (
     svg.namespaceURI !== SVG_NS ||

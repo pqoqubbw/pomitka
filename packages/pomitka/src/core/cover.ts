@@ -4,7 +4,7 @@ import { parseColor } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
-import { flatParentOf, isStubbed } from "./el";
+import { flatParentOf, isStubbed, parentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
   blockOf,
@@ -943,7 +943,7 @@ const movingOf = (index: Index): Set<Element> => {
 const still = (el: Element, index: Index): boolean => {
   const moving = movingOf(index);
 
-  for (let node: Element | null = el; node; node = node.parentElement) {
+  for (let node: Element | null = el; node; node = parentOf(node)) {
     if (moving.has(node)) {
       return false;
     }
@@ -966,7 +966,7 @@ const fadedOf = (el: Element | null, index: Index, seen: Seen): boolean => {
 
     faded =
       ((s.opacity === "0" || clipsAway(s.clipPath)) && still(el, index)) ||
-      fadedOf(el.parentElement, index, seen);
+      fadedOf(parentOf(el), index, seen);
 
     seen.set(el, faded);
   }
@@ -1017,7 +1017,7 @@ const viewportFlow = (el: Element): boolean => {
     return true;
   }
 
-  if (el !== DOC.body(document) || el.parentElement !== html) {
+  if (el !== DOC.body(document) || parentOf(el) !== html) {
     return false;
   }
 
@@ -2006,11 +2006,7 @@ const levelOf = (node: Element): Level | null => {
   let context: Element | null = null;
   let positioned: Element | null = null;
 
-  for (
-    let at: Element | null = node;
-    at && at !== html;
-    at = at.parentElement
-  ) {
+  for (let at: Element | null = node; at && at !== html; at = parentOf(at)) {
     const s = getComputedStyle(at);
 
     if (contextual(s)) {
@@ -2136,10 +2132,7 @@ const FREE_FLOW: ReadonlySet<string> = new Set(["visible", "clip"]);
 const FLOWS: ReadonlySet<string> = new Set(["block", "flow-root", "list-item"]);
 
 const flowFloor = (el: Element, block: Element): number | null => {
-  if (
-    el.parentElement !== block ||
-    !FLOWS.has(getComputedStyle(block).display)
-  ) {
+  if (parentOf(el) !== block || !FLOWS.has(getComputedStyle(block).display)) {
     return null;
   }
 
@@ -2402,7 +2395,7 @@ const sealedBy = (painter: Element, top: Element, text: DOMRect): boolean => {
     return false;
   }
 
-  for (let p: Element | null = painter; p; p = p.parentElement) {
+  for (let p: Element | null = painter; p; p = parentOf(p)) {
     const s = getComputedStyle(p);
 
     if (
@@ -2657,7 +2650,7 @@ const startsFlex = (s: CSSStyleDeclaration): boolean =>
   (s.justifyContent === "normal" || s.justifyContent === "flex-start");
 
 const restOf = (el: Element): number | null => {
-  const block = el.parentElement;
+  const block = parentOf(el);
   const s = getComputedStyle(el);
 
   if (block === null || s.bottom !== "auto" || leadingNumber(s.marginTop) < 0) {

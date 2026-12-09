@@ -1,12 +1,13 @@
 import { parseColor } from "./color";
 import {
+  GRADIENT_CALL,
   argsOfList,
   boxIn,
   cycled,
   linearLayers,
-  listOf,
   positionOf,
   regionOf,
+  stopsAt,
   wordsOf,
 } from "./layers";
 import type { Region } from "./layers";
@@ -77,32 +78,6 @@ const stopsOf = (args: readonly string[], length: number): Stop[] | null => {
   return stops.length >= 2 ? stops : null;
 };
 
-const placed = (stops: Stop[], length: number): number[] => {
-  const out: (number | null)[] = stops.map((stop) => stop.at);
-
-  out[0] ??= 0;
-  out[out.length - 1] ??= length;
-
-  let last = 0;
-
-  for (let index = 0; index < out.length; index += 1) {
-    const at = out[index];
-
-    if (at === null || at === undefined) {
-      const next = out.findIndex((value, j) => j > index && value !== null);
-      const end = out[next] ?? length;
-      const gap = (end - last) / (next - index + 1);
-
-      out[index] = last + gap;
-    }
-
-    last = Math.max(last, out[index] ?? last);
-    out[index] = last;
-  }
-
-  return out.map((value) => value ?? 0);
-};
-
 const layerOf = (
   inner: string,
   width: number,
@@ -124,7 +99,7 @@ const layerOf = (
 };
 
 const opaqueSpans = (layer: Layer, length: number): Span[] => {
-  const at = placed(layer.stops, length);
+  const at = stopsAt(layer.stops, length);
   const alphas = layer.stops.map((stop) => stop.alpha);
   const spans: Span[] = [];
 
@@ -235,7 +210,7 @@ const compositeOf = (
   layers: number
 ): "add" | "intersect" | null => {
   const modes = new Set(
-    listOf(style.maskComposite).map(
+    argsOfList(style.maskComposite).map(
       (mode) => LEGACY_COMPOSITE[mode.trim()] ?? mode.trim()
     )
   );
@@ -324,11 +299,11 @@ const maskIsInert = (
     return false;
   }
 
-  const sizes = listOf(style.maskSize);
-  const positions = listOf(style.maskPosition);
-  const repeats = listOf(style.maskRepeat);
-  const origins = listOf(style.maskOrigin || "border-box");
-  const clips = listOf(style.maskClip || "border-box");
+  const sizes = argsOfList(style.maskSize);
+  const positions = argsOfList(style.maskPosition);
+  const repeats = argsOfList(style.maskRepeat);
+  const origins = argsOfList(style.maskOrigin || "border-box");
+  const clips = argsOfList(style.maskClip || "border-box");
   const perLayer: Region[][] = [];
 
   for (const [index, inner] of indexed(layers)) {
@@ -403,7 +378,7 @@ const alphaAt = (
 };
 
 const spanRange = (layer: Layer, length: number, [from, to]: Span): Range => {
-  const at = placed(layer.stops, length);
+  const at = stopsAt(layer.stops, length);
   const alphas = layer.stops.map((stop) => stop.alpha);
   const start = layer.reversed ? length - to : from;
   const end = layer.reversed ? length - from : to;
@@ -459,7 +434,7 @@ const plainBoxes = (style: CSSStyleDeclaration): boolean =>
     (value) =>
       value === undefined ||
       value === "" ||
-      listOf(value).every((item) => item.trim() === "border-box")
+      argsOfList(value).every((item) => item.trim() === "border-box")
   );
 
 const maskRange = (
@@ -479,9 +454,9 @@ const maskRange = (
     return null;
   }
 
-  const sizes = listOf(style.maskSize);
-  const positions = listOf(style.maskPosition);
-  const repeats = listOf(style.maskRepeat);
+  const sizes = argsOfList(style.maskSize);
+  const positions = argsOfList(style.maskPosition);
+  const repeats = argsOfList(style.maskRepeat);
   const local: Region = {
     h: text.height,
     w: text.width,
@@ -524,12 +499,9 @@ const maskRange = (
   return { hi, lo: outside ? 0 : lo };
 };
 
-const GRADIENT =
-  /^(?:repeating-)?(?:linear|radial|conic)-gradient\((?<inner>.*)\)$/su;
-
 const maskPeak = (style: CSSStyleDeclaration): number | null => {
-  const [layer, ...rest] = listOf(style.maskImage);
-  const inner = GRADIENT.exec(layer?.trim() ?? "")?.groups?.inner;
+  const [layer, ...rest] = argsOfList(style.maskImage);
+  const inner = GRADIENT_CALL.exec(layer?.trim() ?? "")?.groups?.inner;
 
   if (inner === undefined || rest.length > 0 || !plainMode(style)) {
     return null;
@@ -554,5 +526,4 @@ const maskPeak = (style: CSSStyleDeclaration): number | null => {
   return peak;
 };
 
-export type { Range, Scroll };
 export { maskIsInert, maskPeak, maskRange };

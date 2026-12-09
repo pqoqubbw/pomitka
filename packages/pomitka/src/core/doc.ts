@@ -83,8 +83,6 @@ const DOC = {
   ): TreeWalker => call(doc, "createTreeWalker", [root, what, filter]),
   defaultView: (doc: Document): (Window & typeof globalThis) | null =>
     read(doc, "defaultView"),
-  dispatchEvent: (doc: Document, event: Event): boolean =>
-    call(doc, "dispatchEvent", [event]),
   documentElement: (doc: Document): HTMLElement => read(doc, "documentElement"),
   elementFromPoint: (doc: Document, x: number, y: number): Element | null =>
     call(doc, "elementFromPoint", [x, y]),

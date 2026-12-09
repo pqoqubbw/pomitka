@@ -30,6 +30,7 @@ import { mayHavePseudos } from "../core/pseudo";
 import {
   COVERED_LINE,
   COVERED_REASON,
+  MEDIA_REASON,
   ROUNDING_REASON,
   SCHEME_REASON,
   WIDE_REASON,
@@ -49,7 +50,6 @@ import type {
   SheetRow,
 } from "../types";
 import {
-  MEDIA_REASON,
   aloneLine,
   backgroundNote,
   canvasColor,
@@ -1094,7 +1094,6 @@ const sameBackUnder =
   };
 
 const decide = (
-  el: Element,
   target: Target,
   rect: DOMRect,
   measure: {
@@ -1229,7 +1228,6 @@ const iconFinding = (
   }
 
   return decide(
-    owner,
     { allowed: [control, owner], el: graphic.el },
     rect,
     { back: colors.bg, data, ratio, reasons },
@@ -1385,7 +1383,6 @@ const choiceFinding = (
   const allowed = owner === visual ? [visual] : [visual, owner];
 
   return decide(
-    owner,
     { allowed, el: visual },
     rect,
     { back: scene.outside, data, ratio, reasons },

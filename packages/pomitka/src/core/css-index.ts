@@ -1158,7 +1158,7 @@ const cssIndexOf = (el: Element, ctx: RuleContext): CssIndex => {
 };
 
 const documentIndexOf = (el: Element, ctx: RuleContext): CssIndex =>
-  cssIndexOf(el.ownerDocument.documentElement, ctx);
+  cssIndexOf(DOC.documentElement(el.ownerDocument), ctx);
 
 const prepareCss = function* prepareCss(
   ctx: RuleContext
@@ -1422,7 +1422,6 @@ const cssVersion = (doc: Document): number => VERSIONS.get(doc) ?? 0;
 
 export type { CssEntry, CssIndex, CssView, Keyframes, State };
 export {
-  ROTATE_ONLY,
   conditionsHold,
   cssIndexOf,
   cssVersion,

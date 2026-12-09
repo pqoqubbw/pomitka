@@ -1,13 +1,19 @@
 import { mixOklab, parseColor } from "./color";
 import type { Rgba } from "./color";
-import { argsOfList, boxIn, cycled, positionOf, wordsOf } from "./layers";
+import {
+  GRADIENT_CALL,
+  LINEAR_CALL,
+  argsOfList,
+  boxIn,
+  cycled,
+  positionOf,
+  stopsAt,
+  wordsOf,
+} from "./layers";
 import { indexed } from "./native";
 import { leadingNumber } from "./number";
 import { gridOf, toneSamples, windowTone } from "./pixels";
 import type { Grid } from "./pixels";
-
-const GRADIENT_CALL =
-  /^(?:repeating-)?(?:linear|radial|conic)-gradient\((?<inner>.*)\)$/su;
 
 const COLOR_HEAD =
   /^(?<color>(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\((?:[^()]|\([^()]*\))*\)|transparent)/iu;
@@ -155,31 +161,6 @@ const placedStops = (
   return stops.length >= 2 ? stops : null;
 };
 
-const resolved = (stops: Stop[], length: number): number[] => {
-  const at = stops.map((stop) => stop.at);
-
-  at[0] ??= 0;
-  at[at.length - 1] ??= length;
-
-  let last = 0;
-
-  for (let index = 0; index < at.length; index += 1) {
-    let value = at[index];
-
-    if (value === null || value === undefined) {
-      const next = at.findIndex((item, j) => j > index && item !== null);
-      const end = at[next] ?? length;
-
-      value = last + (end - last) / (next - index + 1);
-    }
-
-    last = Math.max(last, value);
-    at[index] = last;
-  }
-
-  return at.map((value) => value ?? 0);
-};
-
 type Head = { stops: string[]; words: string[]; blend: Mixer };
 
 type Direction = readonly [number, number];
@@ -255,7 +236,7 @@ const alongSpan = (head: Head, span: Span): Rgba[] | null => {
     return null;
   }
 
-  const at = resolved(stops, span.length);
+  const at = stopsAt(stops, span.length);
   const colors = stops.map((stop) => stop.color);
   const out: Rgba[] = [];
 
@@ -298,8 +279,6 @@ const spanOf = ([dx, dy]: Direction, box: DOMRect, text: DOMRect): Span => {
 
   return { end: Math.max(...ts), length, start: Math.min(...ts) };
 };
-
-const LINEAR_CALL = /^linear-gradient\((?<inner>.*)\)$/su;
 
 const FULL: ReadonlySet<string> = new Set(["auto", "auto auto", "cover"]);
 
@@ -484,7 +463,7 @@ const imageWindow = (
     y1: down.high,
   });
 
-  return clear && !tone.includes(CLEAR) ? [CLEAR, ...tone] : tone;
+  return clear ? [CLEAR, ...tone] : tone;
 };
 
 type Place = { box: DOMRect; index: number; style: CSSStyleDeclaration };

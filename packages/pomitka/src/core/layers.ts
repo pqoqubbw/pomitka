@@ -49,12 +49,12 @@ const take = (cursor: Cursor): string => {
   return token;
 };
 
-const argsOf = (cursor: Cursor, read: (c: Cursor) => number): number[] => {
-  const values = [read(cursor)];
+const argsOf = (cursor: Cursor): number[] => {
+  const values = [cursor.read(cursor)];
 
   while (peek(cursor) === ",") {
     take(cursor);
-    values.push(read(cursor));
+    values.push(cursor.read(cursor));
   }
 
   if (take(cursor) !== ")") {
@@ -85,11 +85,11 @@ const factor = (cursor: Cursor): number => {
   const fn = FUNCTIONS[token.toLowerCase()];
 
   if (fn) {
-    return fn(argsOf(cursor, cursor.read));
+    return fn(argsOf(cursor));
   }
 
   if (token === "(") {
-    return argsOf(cursor, cursor.read)[0] ?? Number.NaN;
+    return argsOf(cursor)[0] ?? Number.NaN;
   }
 
   if (token === "-") {
@@ -144,7 +144,33 @@ const positionOf = (raw: string, length: number): number | null => {
   return cursor.at === tokens.length ? result : Number.NaN;
 };
 
-const listOf = (value: string): string[] => argsOfList(value);
+const stopsAt = (
+  stops: readonly { at: number | null }[],
+  length: number
+): number[] => {
+  const at = stops.map((stop) => stop.at);
+
+  at[0] ??= 0;
+  at[at.length - 1] ??= length;
+
+  let last = 0;
+
+  for (let index = 0; index < at.length; index += 1) {
+    let value = at[index];
+
+    if (value === null || value === undefined) {
+      const next = at.findIndex((item, j) => j > index && item !== null);
+      const end = at[next] ?? length;
+
+      value = last + (end - last) / (next - index + 1);
+    }
+
+    last = Math.max(last, value);
+    at[index] = last;
+  }
+
+  return at.map((value) => value ?? 0);
+};
 
 const cycled = (
   list: readonly string[],
@@ -232,7 +258,10 @@ const boxIn = (
   return box === "padding-box" ? shrink(rect, borders) : rect;
 };
 
-const LINEAR_CALL = /^linear-gradient\((?<inner>.*)\)$/su;
+const LINEAR_CALL: Readonly<RegExp> = /^linear-gradient\((?<inner>.*)\)$/su;
+
+const GRADIENT_CALL: Readonly<RegExp> =
+  /^(?:repeating-)?(?:linear|radial|conic)-gradient\((?<inner>.*)\)$/su;
 
 const NO_URL = 'url("")';
 
@@ -255,12 +284,14 @@ const linearLayers = (image: string): string[] | null => {
 
 export type { Region };
 export {
+  GRADIENT_CALL,
+  LINEAR_CALL,
   argsOfList,
   boxIn,
   shrink,
+  stopsAt,
   cycled,
   linearLayers,
-  listOf,
   noImage,
   positionOf,
   regionOf,

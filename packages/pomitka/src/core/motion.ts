@@ -2,7 +2,7 @@ import type { RuleContext } from "../types";
 import { cssIndexOf, keyframesIn } from "./css-index";
 import type { Keyframes } from "./css-index";
 import { DOC } from "./doc";
-import { cycled, listOf } from "./layers";
+import { argsOfList, cycled } from "./layers";
 import { mayHavePseudos } from "./pseudo";
 
 type Swing = { el: Element; values: readonly number[] };
@@ -263,15 +263,15 @@ const resting = (
   }
 
   const style = getComputedStyle(el, pseudo);
-  const timelines = listOf(style.animationTimeline || "auto");
+  const timelines = argsOfList(style.animationTimeline || "auto");
 
   if (!timelines.some((timeline) => SCROLLED.test(timeline.trim()))) {
     return [];
   }
 
-  const easings = listOf(style.animationTimingFunction);
+  const easings = argsOfList(style.animationTimingFunction);
 
-  return listOf(style.animationName).flatMap((name, at) => {
+  return argsOfList(style.animationName).flatMap((name, at) => {
     const timeline = cycled(timelines, at, "auto").trim();
 
     if (

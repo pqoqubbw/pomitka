@@ -1,3 +1,4 @@
+import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
 import { indexIn } from "./epoch";
@@ -171,11 +172,11 @@ const lower = (a: Rank, b: Rank): boolean => {
 const CLEAR: ReadonlySet<string> = new Set(["rgba(0, 0, 0, 0)", "transparent"]);
 
 const canvasOf = (floor: Element): boolean => {
-  const root = floor.ownerDocument.documentElement;
+  const root = DOC.documentElement(floor.ownerDocument);
 
   return (
     floor === root ||
-    (floor === floor.ownerDocument.body &&
+    (floor === DOC.body(floor.ownerDocument) &&
       CLEAR.has(getComputedStyle(root).backgroundColor) &&
       getComputedStyle(root).backgroundImage === "none")
   );
