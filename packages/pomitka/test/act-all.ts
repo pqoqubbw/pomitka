@@ -78,7 +78,7 @@ const SHARDS = 4;
 
 const runShard = async (
   shard: number
-): Promise<{ ran: number; total: number }> => {
+): Promise<{ ran: number; skipped: Record<string, number> }> => {
   const size = Math.ceil(cases.length / SHARDS);
   const slice = cases.slice(shard * size, (shard + 1) * size);
   const results = await pooled(slice, resultOf);
@@ -106,7 +106,15 @@ const runShard = async (
     suspects,
   });
 
-  return { ran: ran.length, total: slice.length };
+  const skipped: Record<string, number> = {};
+
+  for (const result of results) {
+    if (result.skipped !== undefined) {
+      skipped[result.skipped] = (skipped[result.skipped] ?? 0) + 1;
+    }
+  }
+
+  return { ran: ran.length, skipped };
 };
 
 export { runShard };

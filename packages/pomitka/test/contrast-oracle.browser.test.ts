@@ -23,6 +23,7 @@ const WIDTH = 140;
 const HEIGHT = 44;
 const NEED = 7;
 const TOLERANCE = 3;
+const EPSILON = 1e-6;
 const SEED = 20_261_120;
 
 const MODULUS = 2_147_483_647;
@@ -147,7 +148,7 @@ const verdictOf = (
     return "missed";
   }
 
-  return deltas.some((value) => Math.round(value ?? 0) > TOLERANCE)
+  return deltas.some((value) => (value ?? 0) > TOLERANCE + EPSILON)
     ? "colour-mismatch"
     : "ok";
 };
