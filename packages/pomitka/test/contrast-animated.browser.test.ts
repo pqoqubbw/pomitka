@@ -345,6 +345,30 @@ describe("contrast while an entrance animation runs", () => {
     expect(performance.now() - started).toBeLessThan(800);
   });
 
+  it("judges a resting scroll fade over its keyframe opacities", async () => {
+    document.body.innerHTML = `
+      <style>
+        @keyframes soft { from { opacity: 0.95; } to { opacity: 1; } }
+        @keyframes deep { from { opacity: 0.3; } to { opacity: 1; } }
+        .soft { animation: soft linear; animation-timeline: --nowhere; }
+        .deep { animation: deep linear; animation-timeline: --nowhere; }
+      </style>
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <p id="soft" class="soft" style="margin: 0; color: rgb(10, 10, 10)">Soft</p>
+        <p id="deep" class="deep" style="margin: 0; color: rgb(10, 10, 10)">Deep</p>
+      </div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    expect(reasons(engine)).toStrictEqual(
+      CSS.supports("animation-timeline: --nowhere")
+        ? [`deep:review:${RANGE}`]
+        : []
+    );
+  });
+
   it("reviews text a script leaves half faded once the style goes quiet", async () => {
     document.body.innerHTML = `
       <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">

@@ -890,7 +890,9 @@ const keyframesOf = (rule: CSSKeyframesRule): Keyframes => {
 
   return {
     before: null,
-    conditions: conditionsOf(rule),
+    conditions: rule.parentRule
+      ? conditionsOf(rule.parentRule)
+      : sheetConditions(rule.parentStyleSheet),
     ends: edges.size === 2,
     fades,
     props,
