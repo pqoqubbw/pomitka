@@ -1320,6 +1320,55 @@ const TARGET: readonly EdgeCase[] = [
     name: "default buttons in every engine",
     why: "IBM button_examples: an unstyled button looks like a browser control in WebKit too, where its border is none; rule design sends it to review",
   },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<div style="margin:40px 8px"><input type="button" id="a" value="+" style="margin:0"><input type="button" id="b" value="-" style="margin:0"></div>',
+    name: "default input buttons side by side",
+    why: "an unstyled input of type button looks like a browser control, like a button element; rule design sends it to review",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<div style="display:flex;gap:2px;margin:40px 8px"><button id="a"></button><button id="b"></button></div>',
+    name: "empty default buttons",
+    why: "a button keeps the browser look even when its size matches an empty probe; rule design sends it to review, the user agent exception covers only inputs",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<div style="margin:40px 8px"><input id="a" type="password" aria-label="a"><br><input id="b" type="password" aria-label="b"></div>',
+    name: "default password inputs stacked",
+    why: "WCAG 2.5.8 user agent exception: the browser sets the size of an unstyled password field",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<div style="transform:scale(0.75);transform-origin:0 0;display:flex;gap:2px;margin:40px 8px"><input id="a" type="checkbox" aria-label="a"><input id="b" type="checkbox" aria-label="b"></div>',
+    name: "default checkboxes scaled down",
+    why: "WCAG 2.5.8: a transform is an author change to the size, so the user agent exception no longer applies",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<div style="display:flex;gap:2px;margin:40px 8px"><input id="a" type="checkbox" aria-label="a" style="appearance:none;width:13px;height:13px;margin:0;border:1px solid #555"><input id="b" type="checkbox" aria-label="b" style="appearance:none;width:13px;height:13px;margin:0;border:1px solid #555"></div>',
+    name: "custom checkboxes at the default size",
+    why: "WCAG 2.5.8: appearance none means the author draws the control, so the user agent exception does not apply even at the browser's size",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: pair("width:16px;height:16px;padding:0;border:2px ridge #ccc"),
+    name: "ridge border buttons",
+    why: "rule design: a ridge border keeps the browser control look, so it goes to review like outset",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: `<div style="position:relative;width:100px;height:40px;overflow:hidden;margin:40px 8px"><div style="position:absolute;top:60px;display:flex;gap:2px"><button id="a" style="${SMALL}"></button><button id="b" style="${SMALL}"></button></div></div>`,
+    name: "buttons clipped away by overflow hidden",
+    why: "overflow hidden cuts them off, nothing on screen to hit",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<p style="width:300px">read the <a id="a" href="#x" style="display:inline-block">terms</a> before you sign up for an account today.</p>',
+    level: "aaa",
+    name: "inline-block link in a sentence at aaa",
+    why: "WCAG 2.5.5 inline exception: an inline-block link still sits in the sentence",
+  },
 ];
 
 const IFRAME: readonly EdgeCase[] = [
