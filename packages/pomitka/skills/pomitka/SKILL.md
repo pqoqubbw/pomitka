@@ -67,7 +67,7 @@ Rules:
 
 ## How to fix
 
-- Contrast: change the colour token or variable the text uses, not one element, and list the other places that use it. The fix line suggests an oklch colour that reaches the ratio. Keep the hue.
+- Contrast: change the colour token or variable the text uses, not one element, and list the other places that use it. The fix line suggests a colour that reaches the ratio, written in the format the page used (hex, `oklch()`, `lab()`, `lch()`, `oklab()` or `color(display-p3)`). Keep the hue.
 - Missing names: give the control visible text, or `aria-label` when it is icon-only. Fields need a `<label>`.
 - Images: write real alt text. Use `alt=""` only for decoration.
 - Target size: make the control at least 24 by 24 CSS px at AA (44 at AAA), or add space around it.
