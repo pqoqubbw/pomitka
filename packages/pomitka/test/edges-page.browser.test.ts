@@ -993,6 +993,18 @@ const BOUNDARY: readonly EdgeCase[] = [
 const PLACEHOLDER: readonly EdgeCase[] = [
   {
     expect: { "#a": "certain" },
+    html: '<style>#a::placeholder { color: #aaa; }</style><form aria-label="Switch"><input name="role" aria-label="Role"><input id="a" name="docs_url" aria-label="Docs URL" placeholder="https://docs.example.com" style="background:#fff;width:200px;height:32px"></form>',
+    name: "mintlify.com signup form with a field named role",
+    why: "nothing reads form.role, so the form is not clobbered; 2.32:1",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>#a::placeholder { color: #aaa; }</style><form aria-label="Switch"><input name="lang" aria-label="Language"><input id="a" aria-label="Docs URL" placeholder="https://docs.example.com" style="background:#fff;width:200px;height:32px"></form>',
+    name: "form with a field named lang",
+    why: "form.lang is read, so the form is clobbered",
+  },
+  {
+    expect: { "#a": "certain" },
     html: '<style>#a::placeholder { color: #aaa; }</style><input id="a" placeholder="search" style="background:#fff;width:200px;height:32px">',
     name: "light grey placeholder",
     why: "WCAG 1.4.3: 2.32:1",
