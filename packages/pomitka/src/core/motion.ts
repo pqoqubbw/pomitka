@@ -1,5 +1,5 @@
 import type { RuleContext } from "../types";
-import { cssIndexOf } from "./css-index";
+import { cssIndexOf, keyframesIn } from "./css-index";
 import type { Keyframes } from "./css-index";
 import { DOC } from "./doc";
 import { cycled, listOf } from "./layers";
@@ -283,7 +283,7 @@ const resting = (
     }
 
     const seen = restingOf(
-      index.keyframes.get(name),
+      keyframesIn(index, name, ctx),
       { easing: cycled(easings, at, "ease"), el, pseudo: pseudo !== null },
       style
     );

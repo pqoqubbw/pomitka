@@ -395,17 +395,21 @@ describe("contrast while an entrance animation runs", () => {
           @keyframes haze { from { filter: none; } to { filter: brightness(3); } }
           @keyframes dim { from { opacity: 0.3; } to { opacity: 1; } }
           @keyframes fill { from { -webkit-text-fill-color: rgb(10, 10, 10); } to { -webkit-text-fill-color: rgb(200, 200, 200); } }
+          @keyframes calm-ink { from { color: rgb(10, 10, 10); } to { color: rgb(200, 200, 200); } }
+          @media (prefers-reduced-motion: reduce) { @keyframes calm-ink { from { translate: 0; } to { translate: 0; } } }
           @keyframes rise { from { opacity: 0.3; width: 50%; } to { opacity: 1; width: 100%; } }
           .ink { animation: ink linear; animation-timeline: view(); animation-range: entry 0% entry 100%; }
           .paper { animation: paper linear; animation-timeline: view(); animation-range: exit 0% exit 100%; }
           .haze { animation: haze linear; animation-timeline: view(); animation-range: entry 0% entry 100%; }
           .dim { animation: dim linear; animation-timeline: view(); animation-range: entry 0% entry 100%; }
           .fill { animation: fill linear; animation-timeline: view(); animation-range: entry 0% entry 100%; }
+          .calm-ink { animation: calm-ink linear; animation-timeline: --nowhere; }
           .rise { animation: rise linear; animation-timeline: view(); animation-range: entry 0% entry 100%; }
         </style>
         <div id="track" style="height: 200px; overflow-y: auto; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
           <div style="height: 1400px">
             <p id="ink" class="ink" style="margin: 0; color: rgb(10, 10, 10)">Ink</p>
+            <p id="calm" class="calm-ink" style="margin: 0; color: rgb(10, 10, 10)">Calm</p>
             <p id="fill" class="fill" style="margin: 0; color: rgb(10, 10, 10)">Fill</p>
             <div class="rise"><p id="rise" style="margin: 0; color: rgb(10, 10, 10)">Rise</p></div>
             <div class="paper"><p id="paper" style="margin: 0; color: rgb(110, 110, 110)">Paper</p></div>
@@ -422,6 +426,7 @@ describe("contrast while an entrance animation runs", () => {
 
       const track = document.querySelector<HTMLElement>("#track");
       const expected = [
+        `calm:review:${MOVING}`,
         `dim:review:${RANGE}`,
         `fill:review:${MOVING}`,
         `haze:review:${MOVING}`,

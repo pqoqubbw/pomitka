@@ -62,6 +62,8 @@ type Keyframes = {
   rotateOnly: boolean;
   fades: readonly number[] | null;
   ends: boolean;
+  conditions: readonly Condition[];
+  before: Keyframes | null;
 };
 
 type SheetIndex = {
@@ -887,12 +889,22 @@ const keyframesOf = (rule: CSSKeyframesRule): Keyframes => {
   }
 
   return {
+    before: null,
+    conditions: conditionsOf(rule),
     ends: edges.size === 2,
     fades,
     props,
     rotateOnly: rotateOnly && props.size > 0,
   };
 };
+
+const stacked = (frames: Keyframes, below: Keyframes | undefined): Keyframes =>
+  below === undefined
+    ? frames
+    : {
+        ...frames,
+        before: frames.before === null ? below : stacked(frames.before, below),
+      };
 
 const sheetSteps = function* sheetSteps(
   flat: FlatSheet
@@ -908,7 +920,10 @@ const sheetSteps = function* sheetSteps(
   let seen = 0;
 
   for (const rule of flat.keyframes) {
-    keyframes.set(rule.name, keyframesOf(rule));
+    keyframes.set(
+      rule.name,
+      stacked(keyframesOf(rule), keyframes.get(rule.name))
+    );
 
     yield;
   }
@@ -1074,7 +1089,7 @@ const buildIndex = (root: StyleRoot): CssIndex => {
 
   for (const part of parts) {
     for (const [name, frames] of part.keyframes) {
-      keyframes.set(name, frames);
+      keyframes.set(name, stacked(frames, keyframes.get(name)));
     }
   }
 
@@ -1358,6 +1373,24 @@ const holds = (condition: Condition, ctx: RuleContext): boolean => {
 const conditionsHold = (entry: CssEntry, ctx: RuleContext): boolean =>
   entry.conditions.every((condition) => holds(condition, ctx));
 
+const keyframesIn = (
+  index: CssIndex,
+  name: string,
+  ctx: RuleContext
+): Keyframes | undefined => {
+  for (
+    let frames = index.keyframes.get(name) ?? null;
+    frames !== null;
+    frames = frames.before
+  ) {
+    if (frames.conditions.every((condition) => holds(condition, ctx))) {
+      return frames;
+    }
+  }
+
+  return undefined;
+};
+
 const sizesOf = (sheets: readonly StyleSheet[]): number[] =>
   sheets.map((sheet) =>
     sheet instanceof CSSStyleSheet ? (sheetRules(sheet)?.length ?? -1) : -1
@@ -1395,6 +1428,7 @@ export {
   declaredValue,
   declaresMatching,
   documentIndexOf,
+  keyframesIn,
   matchingIn,
   prepareCss,
   safeMatches,
