@@ -1080,7 +1080,7 @@ const CASES: readonly { name: string; html: string }[] = [
         <a href="#home" style="display: inline-block; margin: 34px 60px; color: rgb(255, 255, 255); font: 600 16px sans-serif">Home</a>
       </nav>
       <p style="margin: 400px 60px 0; color: rgb(255, 255, 255); font: 16px sans-serif">Fine-grained authorization</p>
-      <p data-expect="contrast:review" style="position: absolute; right: 0; top: 0; margin: 0; color: rgb(255, 255, 255); font: 12px sans-serif">Beta</p>
+      <p data-expect="contrast:review" style="position: absolute; right: 0; top: 0; margin: 0; color: rgb(255, 255, 255); font: 12px/1 sans-serif">Beta</p>
       <div style="height: 2000px"></div>`,
     name: "openfga.dev text never met by a fixed two pixel bar at the top of the screen, text under it stays review",
   },

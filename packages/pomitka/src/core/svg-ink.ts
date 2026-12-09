@@ -143,7 +143,56 @@ const paintInk = (paint: string, walk: Walk): boolean => {
 
 const OUTLINE = new Set(["text", "textPath", "tspan"]);
 
-const scaleOf = (el: Element, s: CSSStyleDeclaration): number => {
+const TOLERANCE = 0.5;
+
+const encloses = (outer: DOMRect, inner: DOMRect): boolean =>
+  inner.left >= outer.left - TOLERANCE &&
+  inner.top >= outer.top - TOLERANCE &&
+  inner.right <= outer.right + TOLERANCE &&
+  inner.bottom <= outer.bottom + TOLERANCE;
+
+const shapeBox = (el: SVGGraphicsElement): DOMRect => {
+  const shown = el.getBoundingClientRect();
+  const m = el.getScreenCTM();
+
+  if (m === null) {
+    return shown;
+  }
+
+  const user = el.getBBox();
+  const xs: number[] = [];
+  const ys: number[] = [];
+
+  const right = user.x + user.width;
+  const bottom = user.y + user.height;
+
+  for (const [x, y] of [
+    [user.x, user.y],
+    [right, user.y],
+    [user.x, bottom],
+    [right, bottom],
+  ] as const) {
+    xs.push(m.a * x + m.c * y + m.e);
+    ys.push(m.b * x + m.d * y + m.f);
+  }
+
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  const box = new DOMRect(
+    left,
+    top,
+    Math.max(...xs) - left,
+    Math.max(...ys) - top
+  );
+
+  return encloses(shown, box) ? box : shown;
+};
+
+const scaleOf = (
+  el: Element,
+  s: CSSStyleDeclaration,
+  shown: DOMRect
+): number => {
   if (s.vectorEffect === "non-scaling-stroke") {
     return 1;
   }
@@ -154,7 +203,6 @@ const scaleOf = (el: Element, s: CSSStyleDeclaration): number => {
 
   const m = el.getScreenCTM();
   const user = el.getBBox();
-  const shown = el.getBoundingClientRect();
 
   if (m === null) {
     return Number.NaN;
@@ -178,14 +226,19 @@ const misses = (
     return false;
   }
 
-  const width = stroked ? leadingNumber(s.strokeWidth) * scaleOf(el, s) : 0;
+  const box =
+    el instanceof SVGGraphicsElement
+      ? shapeBox(el)
+      : el.getBoundingClientRect();
+  const width = stroked
+    ? leadingNumber(s.strokeWidth) * scaleOf(el, s, box)
+    : 0;
 
   if (Number.isNaN(width)) {
     return false;
   }
 
   const grow = width * 2 + 1;
-  const box = el.getBoundingClientRect();
 
   return (
     box.right + grow <= region.left ||
