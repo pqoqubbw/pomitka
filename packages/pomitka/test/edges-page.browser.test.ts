@@ -1016,6 +1016,12 @@ const PLACEHOLDER: readonly EdgeCase[] = [
     why: "the icon sits on the text",
   },
   {
+    expect: { "#a": "review" },
+    html: '<style>#a::placeholder { color: #aaa; }</style><div style="position:relative;width:200px"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style="position:absolute;left:10px;top:9px;pointer-events:none"><circle cx="7" cy="7" r="5" fill="none" stroke="#333" stroke-width="1.5"/></svg><input id="a" dir="auto" aria-label="Search" placeholder="ابحث في خريطة الطريق" style="box-sizing:border-box;width:200px;height:32px;padding:0 10px 0 32px;border:1px solid #ddd;background:#fff"></div>',
+    name: "right-to-left placeholder that may run into the icon padding",
+    why: "right-to-left text can overflow into the left padding",
+  },
+  {
     expect: { "#a": "certain" },
     html: '<style>#a::placeholder { color: #aaa; }</style><input id="a" placeholder="search" style="background:#fff;width:200px;height:32px">',
     name: "light grey placeholder",

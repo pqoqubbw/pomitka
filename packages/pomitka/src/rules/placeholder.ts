@@ -14,7 +14,7 @@ import {
   isRendered,
   probeControl,
 } from "../core/dom";
-import { matchesOf } from "../core/el";
+import { attrOf, matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { SCHEME_REASON } from "../core/reasons";
 import type {
@@ -188,6 +188,8 @@ const applies = (el: Element): boolean =>
 
 const SCALE_SLACK = 0.5;
 
+const RIGHT_TO_LEFT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/u;
+
 const px = (length: string): number => leadingNumber(length) || 0;
 
 const textBoxOf = (
@@ -203,6 +205,8 @@ const textBoxOf = (
     Math.abs(el.offsetWidth - rect.width) > SCALE_SLACK ||
     Math.abs(el.offsetHeight - rect.height) > SCALE_SLACK ||
     style.direction !== "ltr" ||
+    (attrOf(el, "dir") ?? "").toLowerCase() === "auto" ||
+    RIGHT_TO_LEFT.test(attrOf(el, "placeholder") ?? "") ||
     px(style.textIndent) < 0
   ) {
     return rect;
