@@ -78,6 +78,8 @@ import { gradientHull, opaqueGradient } from "../core/hull";
 import { inkOf } from "../core/ink";
 import { argsOfList, linearLayers, listOf, noImage } from "../core/layers";
 import { maskIsInert, maskPeak, maskRange } from "../core/mask";
+import { motionIn } from "../core/motion";
+import type { Swing } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
 import {
@@ -230,56 +232,8 @@ const REVEAL_REASON = "a script sets its opacity, so it may still be fading in";
 
 const MOVING_REASON = "the text is animating, so its colors may still change";
 
-const REPAINTS: ReadonlySet<string> = new Set([
-  "backgroundColor",
-  "backgroundImage",
-  "color",
-  "filter",
-  "opacity",
-]);
-
-const MOVES: ReadonlySet<string> = new Set([
-  "rotate",
-  "scale",
-  "transform",
-  "translate",
-]);
-
-const movingOf = (): Set<Element> => {
-  const moving = new Set<Element>();
-
-  for (const { effect, playState, timeline } of DOC.getAnimations(document)) {
-    if (
-      effect instanceof KeyframeEffect &&
-      effect.target !== null &&
-      playState === "running" &&
-      timeline === DOC.timeline(document)
-    ) {
-      const once =
-        effect.getComputedTiming().iterations !== Number.POSITIVE_INFINITY;
-
-      if (
-        effect
-          .getKeyframes()
-          .some((frame) =>
-            Object.keys(frame).some(
-              (key) => REPAINTS.has(key) || (once && MOVES.has(key))
-            )
-          )
-      ) {
-        moving.add(effect.target);
-      }
-    }
-  }
-
-  return moving;
-};
-
-const isMoving = (chain: readonly Element[], ctx: RuleContext): boolean => {
-  const moving = ctx.pass("contrast:moving", movingOf);
-
-  return moving.size > 0 && chain.some((node) => moving.has(node));
-};
+const RANGE_REASON =
+  "its opacity is animated, and it passes at only some of the values";
 
 const HALO_OFFSET = 0.5;
 
@@ -702,13 +656,26 @@ const backOf = (
   return flat === null ? own : onto(flat, own);
 };
 
+const opacityOf = (
+  contents: boolean,
+  held: number | undefined,
+  style: CSSStyleDeclaration
+): number => {
+  if (contents) {
+    return 1;
+  }
+
+  return held ?? Number(style.opacity);
+};
+
 const readLayer = (
   el: Element,
   ctx: RuleContext,
   given?: CSSStyleDeclaration
 ): Layer => {
   const layers = ctx.slice("contrast:layers", newLayers);
-  const cached = layers.get(el);
+  const held = HELD.get(el);
+  const cached = held === undefined ? layers.get(el) : undefined;
 
   if (cached) {
     return cached;
@@ -743,13 +710,15 @@ const readLayer = (
       : (nativeReason(el, style) ?? imageReason(el, style, painting, ctx)),
     insets: contents ? NO_INSETS : insetsOf(painting.shadow),
     look,
-    opacity: contents ? 1 : Number(style.opacity),
+    opacity: opacityOf(contents, held, style),
     scrolls: SCROLLING.has(overflowX) || SCROLLING.has(overflowY),
     style,
     wide: parsed?.outOfGamut ?? false,
   };
 
-  layers.set(el, layer);
+  if (held === undefined) {
+    layers.set(el, layer);
+  }
 
   return layer;
 };
@@ -5783,8 +5752,10 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
 
   const need = needOf(sample, ctx);
 
-  if (isMoving(chain, ctx)) {
-    return unknownReview(MOVING_REASON, need, sample);
+  const moved = motionOutcome(el, chain, { need, sample }, ctx);
+
+  if (moved !== undefined) {
+    return moved;
   }
 
   if (!sealed && passesEverywhere(el, chain, sample, ctx)) {
@@ -5866,6 +5837,91 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   return failed(el, sample, { back, exact, mapped, need, ratio, walked }, ctx);
 };
 
+const HELD = new Map<Element, number>();
+
+const LAST = {
+  held: false,
+  seen: new WeakMap<Element, Map<string, Finding>>(),
+};
+
+const remember = (
+  el: Element,
+  ctx: RuleContext,
+  found: Finding | null
+): Finding | null => {
+  if (LAST.held) {
+    return found;
+  }
+
+  if (found === null) {
+    LAST.seen.get(el)?.delete(ctx.target);
+
+    return found;
+  }
+
+  const seen = LAST.seen.get(el) ?? new Map<string, Finding>();
+
+  seen.set(ctx.target, found);
+  LAST.seen.set(el, seen);
+
+  return found;
+};
+
+const rangeOutcome = (
+  el: Element,
+  { el: target, values }: Swing,
+  { need, sample }: { need: number; sample: Sample },
+  ctx: RuleContext
+): Finding | null => {
+  const found = values.map((value) => {
+    HELD.set(target, value);
+
+    try {
+      return checkWith(el, ctx);
+    } finally {
+      HELD.delete(target);
+    }
+  });
+  const top = found.at(-1) ?? null;
+  const passes = found.some((item) => item === null);
+  const fails = found.some((item) => item?.tier === "certain");
+
+  if (passes && fails) {
+    return unknownReview(RANGE_REASON, need, sample);
+  }
+
+  if (found.every((item) => item?.tier === "certain")) {
+    return top;
+  }
+
+  return top?.tier === "review"
+    ? top
+    : (found.find((item) => item?.tier === "review") ?? null);
+};
+
+const motionOutcome = (
+  el: Element,
+  chain: readonly Element[],
+  judged: { need: number; sample: Sample },
+  ctx: RuleContext
+): Finding | null | undefined => {
+  const motion = motionIn(chain, ctx);
+
+  if (motion === "moving") {
+    return unknownReview(MOVING_REASON, judged.need, judged.sample);
+  }
+
+  if (motion === "settling") {
+    LAST.held = true;
+
+    return LAST.seen.get(el)?.get(ctx.target) ?? null;
+  }
+
+  return motion === null || HELD.has(motion.el)
+    ? undefined
+    : rangeOutcome(el, motion, judged, ctx);
+};
+
 const check = (el: Element, ctx: RuleContext): Finding | null => {
   if (flatClosestOf(el, SILENT) !== null) {
     return null;
@@ -5880,8 +5936,10 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     };
   }
 
+  LAST.held = false;
+
   try {
-    return checkWith(el, ctx);
+    return remember(el, ctx, checkWith(el, ctx));
   } finally {
     CHAIN.length = 0;
     FADES.length = 0;
@@ -5978,6 +6036,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [MASK_REASON]: "A mask fades the text",
   [MEDIA_REASON]: "Text sits on an image",
   [MOVING_REASON]: "It is still animating",
+  [RANGE_REASON]: "Its opacity is animated",
   [NATIVE_REASON]: "Safari draws this control natively",
   [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",
