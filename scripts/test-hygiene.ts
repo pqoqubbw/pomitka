@@ -11,16 +11,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 
 const DEFAULT_BUDGET_MS = 60_000;
 
-const BUDGETS: Readonly<Record<string, Budget>> = {
-  "act-all-2.browser.test.ts": {
-    ms: 90_000,
-    why: "runs about 400 W3C ACT cases in iframes, 39 s in Chromium",
-  },
-  "act.browser.test.ts": {
-    ms: 90_000,
-    why: "runs every mapped W3C ACT case in iframes, 36 s in Chromium",
-  },
-};
+const BUDGETS: Readonly<Record<string, Budget>> = {};
 
 const budgetOf = (file: string): Budget =>
   BUDGETS[path.basename(file)] ?? {
