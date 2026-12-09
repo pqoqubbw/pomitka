@@ -93,6 +93,22 @@ const settled = async (overlay: Overlay, els: readonly Element[]) => {
   });
 };
 
+const settledAt = async (overlay: Overlay, el: Element) => {
+  await new Promise((resolve) => {
+    setTimeout(resolve, 800);
+  });
+
+  await frames(6);
+
+  const chip = chipOf(overlay, el);
+
+  return chip && { left: chip.left, top: chip.top + scrollY };
+};
+
+const nudge = () => {
+  document.body.classList.toggle("nudged");
+};
+
 const BAR = `
   <div id="bar" style="position:relative;z-index:90;height:44px;display:flex;justify-content:center;align-items:center;gap:16px;background:#f6f5f4">
     <span id="pill" style="display:inline-block;width:40px;height:20px;border-radius:10px;background:#000"></span>
@@ -149,9 +165,122 @@ describe("chips next to pinned layers", () => {
     const overlay = mount();
 
     overlay.setShown([shown(target)]);
-    await settled(overlay, [target]);
 
-    expect(clear(chipOf(overlay, target), head)).toBeTruthy();
+    const [before] = await settled(overlay, [target]);
+    const visible = clear(chipOf(overlay, target), head);
+
+    window.scrollTo(0, 600);
+    await frames(6);
+    window.scrollTo(0, 0);
+
+    const [back] = await settled(overlay, [target]);
+
+    expect({ back, found: Boolean(before), visible }).toStrictEqual({
+      back: before,
+      found: true,
+      visible: true,
+    });
+  });
+
+  it("keeps a fixed header with its own transform pinned to the viewport while the page scrolls", async () => {
+    build(`
+      <header id="head" style="position:fixed;left:0;right:0;top:0;height:64px;z-index:100;background:#fff;transform:translateY(0)"></header>
+      <div style="padding:70px 0 0 300px">
+        <span id="target" style="display:inline-block;width:120px;height:20px"></span>
+      </div>
+      <div style="height:3000px"></div>`);
+
+    const target = byId("target");
+    const head = byId("head");
+    const overlay = mount();
+
+    overlay.setShown([shown(target)]);
+
+    const before = await settledAt(overlay, target);
+    const visible = clear(chipOf(overlay, target), head);
+
+    window.scrollTo(0, 600);
+    nudge();
+
+    const down = await settledAt(overlay, target);
+
+    window.scrollTo(0, 0);
+    nudge();
+
+    expect({
+      back: await settledAt(overlay, target),
+      down,
+      found: before !== null,
+      visible,
+    }).toStrictEqual({
+      back: before,
+      down: before,
+      found: true,
+      visible: true,
+    });
+  });
+
+  it("keeps a chip in place when a header gains a background on scroll", async () => {
+    build(`
+      <style>#head.scrolled { background: #fff }</style>
+      <header id="head" style="position:fixed;left:0;right:0;top:0;height:64px;z-index:100"></header>
+      <div style="padding:70px 0 0 300px">
+        <span id="target" style="display:inline-block;width:120px;height:20px"></span>
+      </div>
+      <div style="height:3000px"></div>`);
+
+    const target = byId("target");
+    const head = byId("head");
+    const overlay = mount();
+
+    overlay.setShown([shown(target)]);
+
+    const before = await settledAt(overlay, target);
+
+    window.scrollTo(0, 40);
+    head.classList.add("scrolled");
+
+    const down = await settledAt(overlay, target);
+
+    window.scrollTo(0, 0);
+    head.classList.remove("scrolled");
+
+    expect({
+      back: await settledAt(overlay, target),
+      before,
+      down,
+    }).toStrictEqual({
+      back: { left: 294, top: 38 },
+      before: { left: 294, top: 38 },
+      down: { left: 294, top: 38 },
+    });
+  });
+
+  it("ignores a hidden mega menu inside a header", async () => {
+    build(`
+      <header style="position:fixed;left:0;right:0;top:0;height:64px;z-index:100">
+        <div style="height:64px;background:#fff"></div>
+        <div style="position:absolute;left:250px;top:64px;width:170px;height:32px;background:#fff;visibility:hidden"></div>
+        <div style="position:absolute;left:250px;top:64px;width:170px;height:32px;opacity:0">
+          <div style="height:32px;background:#fff"></div>
+        </div>
+      </header>
+      <div style="padding:100px 0 0 300px">
+        <span id="target" style="display:inline-block;width:120px;height:20px"></span>
+      </div>
+      <div style="height:3000px"></div>`);
+
+    const target = byId("target");
+    const overlay = mount();
+
+    overlay.setShown([shown(target)]);
+
+    const [chip] = await settled(overlay, [target]);
+
+    expect(chip && { left: chip.left, top: chip.top }).toStrictEqual({
+      left: 294,
+      top: 68,
+    });
   });
 
   it("keeps the usual spot under a transparent higher wrapper and for elements inside the header", async () => {
@@ -176,8 +305,8 @@ describe("chips next to pinned layers", () => {
     const i = inner.getBoundingClientRect();
 
     expect({
-      inner: (atInner?.top ?? 0) < i.top,
-      plain: (atPlain?.top ?? 0) < p.top,
-    }).toStrictEqual({ inner: true, plain: true });
+      inner: atInner && atInner.top - i.bottom,
+      plain: atPlain && p.top - atPlain.top,
+    }).toStrictEqual({ inner: 12, plain: 32 });
   });
 });
