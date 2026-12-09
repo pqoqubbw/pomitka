@@ -163,7 +163,7 @@ describe("contrast on background images", () => {
 
     engines = [];
     document.body.replaceChildren();
-    await fetch("/__pomitka/reset/all");
+    await fetch("/__pomitka/reset/image-");
   });
 
   const check = async (html: string): Promise<Engine> => {
@@ -233,7 +233,7 @@ describe("contrast on background images", () => {
   });
 
   it("rechecks text once a slow image arrives", async () => {
-    const key = `slow${Date.now()}`;
+    const key = `image-slow${Date.now()}`;
 
     document.body.innerHTML = onBody(`/__pomitka/hold/${key}`);
     await sleep(200);
@@ -252,7 +252,7 @@ describe("contrast on background images", () => {
   });
 
   it("settles once a slow image the check waits for has arrived", async () => {
-    const key = `settle${Date.now()}`;
+    const key = `image-settle${Date.now()}`;
 
     document.body.innerHTML = onBody(`/__pomitka/hold/${key}`);
 

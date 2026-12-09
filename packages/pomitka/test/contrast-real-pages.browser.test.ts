@@ -1915,7 +1915,7 @@ describe("contrast on rows taken from real pages", () => {
     engine?.stop();
     engine = null;
     document.body.replaceChildren();
-    await fetch("/__pomitka/reset/all");
+    await fetch("/__pomitka/reset/coval-");
   });
 
   it.each(CASES)("$name", async ({ html }) => {

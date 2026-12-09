@@ -94,12 +94,31 @@ const heldImages = (): Plugin => {
   const held = new Map<string, ServerResponse[]>();
   const released = new Set<string>();
   const tries = new Map<string, number>();
+  const reset = (prefix: string): void => {
+    for (const [waitingKey, waiting] of held) {
+      if (waitingKey.startsWith(prefix)) {
+        for (const image of waiting) {
+          serveHeld(image);
+        }
+
+        held.delete(waitingKey);
+      }
+    }
+
+    for (const done of [...released, ...tries.keys()]) {
+      if (done.startsWith(prefix)) {
+        released.delete(done);
+        tries.delete(done);
+      }
+    }
+  };
 
   return {
     configureServer: (server) => {
       server.middlewares.use((request, response, next) => {
-        const { key = "", verb } =
+        const { key: name = "", verb } =
           HELD_IMAGE.exec(request.url ?? "")?.groups ?? {};
+        const key = `${request.headers["user-agent"] ?? ""} ${name}`;
 
         if (verb === "flaky") {
           const image = request.headers["sec-fetch-dest"] === "image";
@@ -128,15 +147,7 @@ const heldImages = (): Plugin => {
         }
 
         if (verb === "reset") {
-          for (const waiting of held.values()) {
-            for (const image of waiting) {
-              serveHeld(image);
-            }
-          }
-
-          held.clear();
-          released.clear();
-          tries.clear();
+          reset(key);
           response.end();
 
           return;
