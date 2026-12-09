@@ -1007,11 +1007,13 @@ const shadowSheets = (root: ShadowRoot): StyleSheet[] => {
   }
 };
 
+const isDocumentNode = (node: Node): node is Document =>
+  node.nodeType === Node.DOCUMENT_NODE;
+
 const sheetsOf = (root: StyleRoot): CSSStyleSheet[] => {
-  const listed =
-    root instanceof Document
-      ? [...DOC.styleSheets(root), ...DOC.adoptedStyleSheets(root)]
-      : shadowSheets(root);
+  const listed = isDocumentNode(root)
+    ? [...DOC.styleSheets(root), ...DOC.adoptedStyleSheets(root)]
+    : shadowSheets(root);
 
   return listed.filter(
     (sheet): sheet is CSSStyleSheet =>
@@ -1022,10 +1024,9 @@ const sheetsOf = (root: StyleRoot): CSSStyleSheet[] => {
 const LINK_SELECTOR = 'link[rel~="stylesheet" i]:not([rel~="alternate" i])';
 
 const linksPending = (root: StyleRoot): boolean => {
-  const links =
-    root instanceof Document
-      ? DOC.querySelectorAll<HTMLLinkElement>(root, LINK_SELECTOR)
-      : root.querySelectorAll<HTMLLinkElement>(LINK_SELECTOR);
+  const links = isDocumentNode(root)
+    ? DOC.querySelectorAll<HTMLLinkElement>(root, LINK_SELECTOR)
+    : root.querySelectorAll<HTMLLinkElement>(LINK_SELECTOR);
 
   for (const link of links) {
     if (link.sheet === null && !link.disabled) {
@@ -1066,7 +1067,7 @@ const buildIndex = (root: StyleRoot): CssIndex => {
     return previous;
   }
 
-  const doc = root instanceof Document ? root : root.ownerDocument;
+  const doc = isDocumentNode(root) ? root : root.ownerDocument;
 
   if (previous) {
     VERSIONS.set(doc, (VERSIONS.get(doc) ?? 0) + 1);
@@ -1110,7 +1111,7 @@ const styleRootOf = (el: Element): StyleRoot => {
     return el.ownerDocument;
   }
 
-  return root instanceof ShadowRoot || root instanceof Document
+  return root instanceof ShadowRoot || isDocumentNode(root)
     ? root
     : el.ownerDocument;
 };
