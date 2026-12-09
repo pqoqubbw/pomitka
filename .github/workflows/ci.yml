@@ -151,51 +151,62 @@ jobs:
     env:
       POMITKA_BROWSERS: chromium
       POMITKA_WORKERS: 4
+      TESTS_STRICT: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: list new and changed test files
-        id: changed
+      - name: find the base to diff against
+        id: base
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            BASE=$(git rev-parse HEAD^)
+          if [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            BASE=""
           fi
-          git diff --name-only --diff-filter=AMR "$(git merge-base "$BASE" HEAD)" HEAD -- 'packages/*/test/*.test.ts' 'apps/*/test/*.test.ts' > "$RUNNER_TEMP/changed.txt"
-          cat "$RUNNER_TEMP/changed.txt"
-          echo "count=$(wc -l < "$RUNNER_TEMP/changed.txt" | tr -d ' ')" >> "$GITHUB_OUTPUT"
-      - if: steps.changed.outputs.count != '0'
+          if [ -n "$BASE" ] && ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE" || true
+          fi
+          if [ -n "$BASE" ] && ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            BASE=""
+          fi
+          if [ -z "$BASE" ]; then
+            BASE=$(git merge-base origin/main HEAD 2>/dev/null || git rev-parse --verify --quiet HEAD^ || git hash-object -t tree /dev/null)
+          fi
+          echo "sha=$BASE" >> "$GITHUB_OUTPUT"
+          git diff --name-only --diff-filter=AMR "$BASE" HEAD -- 'packages/*/test/*.test.ts' 'apps/*/test/*.test.ts' | wc -l | tr -d ' ' | sed 's/^/count=/' >> "$GITHUB_OUTPUT"
+      - if: steps.base.outputs.count != '0'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-      - if: steps.changed.outputs.count != '0'
+      - if: steps.base.outputs.count != '0'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - if: steps.changed.outputs.count != '0'
+      - if: steps.base.outputs.count != '0'
         run: pnpm install --frozen-lockfile
-      - if: steps.changed.outputs.count != '0'
+      - if: steps.base.outputs.count != '0'
         run: pnpm build
       - name: let chrome keep its sandbox on ubuntu 24.04
-        if: steps.changed.outputs.count != '0'
+        if: steps.base.outputs.count != '0'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: read the playwright version
-        if: steps.changed.outputs.count != '0'
+        if: steps.base.outputs.count != '0'
         id: playwright
         run: echo "version=$(node -p 'require("playwright/package.json").version')" >> "$GITHUB_OUTPUT"
-      - if: steps.changed.outputs.count != '0'
+      - if: steps.base.outputs.count != '0'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         id: browsers
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - if: steps.changed.outputs.count != '0' && steps.browsers.outputs.cache-hit != 'true'
+      - if: steps.base.outputs.count != '0' && steps.browsers.outputs.cache-hit != 'true'
         run: pnpm exec playwright install chromium
-      - name: run each new or changed test file 5 times without retries
-        if: steps.changed.outputs.count != '0'
-        run: xargs xvfb-run -a pnpm exec vitest run --repeats 4 --retry 0 < "$RUNNER_TEMP/changed.txt"
+      - name: run new and changed test files 5 times without retries, capped
+        if: steps.base.outputs.count != '0'
+        env:
+          BASE: ${{ steps.base.outputs.sha }}
+        run: xvfb-run -a node scripts/flake.ts "$BASE"
 
   ci:
     name: ci
