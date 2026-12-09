@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { server } from "vitest/browser";
 
+import { ACT_ACCEPTED } from "./accepted";
 import everyCase from "./act/all/cases.json";
 import cases from "./act/cases.json";
 import map from "./act/map.json";
@@ -58,8 +59,6 @@ const CASES: Case[] = [
 ];
 
 const PROBE_POLL_MS = 25;
-
-const ACCEPTED = new Set(["307n5z Inapplicable Example 2"]);
 
 const INSTANT_REFRESH = new Set([
   "24a98a3ff6a69e073f768bb198671ea6a1c4568a",
@@ -230,7 +229,7 @@ describe("act rules test cases", () => {
       .filter(
         (row) =>
           row.verdict === "false-positive" &&
-          !ACCEPTED.has(`${row.act} ${row.title}`)
+          !Object.hasOwn(ACT_ACCEPTED, `${row.act} ${row.title}`)
       )
       .map((row) => `${row.act} ${row.title}`);
 

@@ -4,6 +4,7 @@ import { RULES } from "../src/rules";
 import type { Rule, Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
+import { tableProblems } from "./edge-table";
 import { isOwn, settled } from "./helpers";
 import { selected } from "./oracle";
 import { writeReport } from "./report";
@@ -210,6 +211,12 @@ const edgeSuite = (
   name: string,
   table: Record<string, readonly EdgeCase[]>
 ): void => {
+  const problems = tableProblems(table);
+
+  it(`${name}: every case is well formed`, () => {
+    expect(problems).toStrictEqual([]);
+  });
+
   it(`${name}: every edge case`, async () => {
     const misses: Miss[] = [];
     const list = Object.entries(table)

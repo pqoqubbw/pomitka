@@ -28,20 +28,12 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
   ],
   contrast: [
     {
-      expect: { "#h >>> #a": "safe" },
+      expect: { "#h >>> #a": "review" },
       html: host(
         `<p id="a" style="color:#999;background:#fff;font:16px sans-serif">faint</p>`
       ),
       name: "faint text in a shadow root",
-      why: "engine turns certain into review inside shadow roots",
-    },
-    {
-      expect: { "#h >>> #a": "any" },
-      html: host(
-        `<p id="a" style="color:#999;background:#fff;font:16px sans-serif">faint</p>`
-      ),
-      name: "faint text in a shadow root is still reported",
-      why: "WCAG 1.4.3 still applies; review at least",
+      why: "WCAG 1.4.3 still applies, and the engine turns certain into review inside shadow roots",
     },
     {
       expect: { "#h >>> #a": "none" },

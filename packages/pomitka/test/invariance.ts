@@ -10,6 +10,7 @@ type Fixture = {
   src?: string;
   level?: Target;
   skip?: readonly Transform[];
+  why?: string;
 };
 
 type Outcome = {
