@@ -268,7 +268,7 @@ const external = (url: URL): boolean =>
 
 const OFFLINE = new WeakSet<object>();
 
-const offline: BrowserCommand<[]> = async (context) => {
+const offline: BrowserCommand = async (context) => {
   if (context.provider.name !== "playwright") {
     throw new Error("offline needs playwright");
   }
