@@ -2931,11 +2931,28 @@ const createOverlay = (
       };
     }
 
+    if (layer.kind === "scroller" && layer.source) {
+      const root = rootLayer(layer);
+      const page = isPageKind(root.kind);
+
+      if (!page && root.kind !== "fixed") {
+        return null;
+      }
+
+      const s = layer.source;
+      const r = s.getBoundingClientRect();
+
+      return {
+        x: r.left + s.clientLeft + (page ? scrollX : 0) + layer.bandLeft,
+        y: r.top + s.clientTop + (page ? scrollY : 0) + layer.bandTop,
+      };
+    }
+
     return null;
   };
 
   const blocksOf = (layer: Layer): Block[] => {
-    const z = layer.host?.z;
+    const z = rootLayer(layer).host?.z;
     const at = pins.length > 0 ? restOrigin(layer) : null;
 
     if (z === undefined || at === null) {

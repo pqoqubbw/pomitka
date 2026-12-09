@@ -152,6 +152,47 @@ describe("chips next to pinned layers", () => {
     }).toStrictEqual({ back: before, visible: [true, true] });
   });
 
+  it("keeps the chip of a ring in an inner scroller out from under a higher sticky header", async () => {
+    build(`
+      <header id="head" style="position:sticky;top:0;z-index:100;height:64px;background:#fff"></header>
+      <div style="overflow-x:auto;overflow-y:clip;height:100px;margin-top:-24px">
+        <div style="position:relative;width:3000px;height:100px">
+          <a id="link" href="#x" style="position:absolute;left:300px;top:40px;width:160px;height:18px"></a>
+        </div>
+      </div>
+      <div style="height:3000px"></div>`);
+
+    const link = byId("link");
+    const head = byId("head");
+    const overlay = mount();
+
+    overlay.setShown([shown(link)]);
+
+    const before = await settledAt(overlay, link);
+    const visible = clear(chipOf(overlay, link), head);
+
+    window.scrollTo(0, 30);
+
+    const down = await settledAt(overlay, link);
+    const under = clear(chipOf(overlay, link), head);
+
+    window.scrollTo(0, 0);
+
+    expect({
+      back: await settledAt(overlay, link),
+      down,
+      found: before !== null,
+      under,
+      visible,
+    }).toStrictEqual({
+      back: before,
+      down: before,
+      found: true,
+      under: true,
+      visible: true,
+    });
+  });
+
   it("keeps a chip out from under a higher fixed header", async () => {
     build(`
       <div id="head" style="position:fixed;left:0;right:0;top:64px;height:64px;z-index:50;background:#fff"></div>
