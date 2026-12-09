@@ -2957,11 +2957,18 @@ const restOfRoot = (
   root: Element | null,
   rect: DOMRect,
   chain: readonly Element[]
-): DOMRect | null =>
-  root !== null &&
-  (root === el || chain.every((scroller) => !root.contains(scroller)))
-    ? restRect(index, root, rect, chain.at(-1) ?? null)
-    : null;
+): { rest: DOMRect; root: Element } | null => {
+  if (
+    root === null ||
+    (root !== el && chain.some((scroller) => root.contains(scroller)))
+  ) {
+    return null;
+  }
+
+  const rest = restRect(index, root, rect, chain.at(-1) ?? null);
+
+  return rest === null ? null : { rest, root };
+};
 
 type Resting = {
   after: number;
@@ -3114,8 +3121,8 @@ const overlapped = (
   const after = orderOf(el);
   const resting = restOfRoot(index, el, root, rect, chain);
 
-  if (resting !== null && root !== null) {
-    return restingHit(index, { el, root }, rect, resting, {
+  if (resting !== null) {
+    return restingHit(index, { el, root: resting.root }, rect, resting.rest, {
       after,
       ctx,
       deepest,

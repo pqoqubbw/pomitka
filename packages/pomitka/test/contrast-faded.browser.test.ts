@@ -260,6 +260,9 @@ const CASES: readonly { name: string; html: string }[] = [
   },
 ];
 
+const band = (top: number): string =>
+  `<div style="position: absolute; left: 0; right: 0; top: ${top}px; height: 240px; background: rgb(20, 20, 20)"></div>`;
+
 describe("contrast on faded, masked and pinned layers", () => {
   let current: Engine | null = null;
 
@@ -306,9 +309,6 @@ describe("contrast on faded, masked and pinned layers", () => {
   });
 
   it("judges text stuck to the bottom of the viewport where it rests", async () => {
-    const band = (top: number): string =>
-      `<div style="position: absolute; left: 0; right: 0; top: ${top}px; height: 240px; background: rgb(20, 20, 20)"></div>`;
-
     document.body.innerHTML = `<section>
       <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
         ${band(innerHeight - 120)}
@@ -329,6 +329,7 @@ describe("contrast on faded, masked and pinned layers", () => {
 
     for (const y of [0, 900, 0]) {
       scrollTo(0, y);
+
       await vi.waitFor(
         async () => {
           await engine.flushNow();

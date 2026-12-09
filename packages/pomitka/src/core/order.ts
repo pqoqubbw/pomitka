@@ -40,6 +40,12 @@ const namedForTransition = (s: CSSStyleDeclaration): boolean =>
   ((s as { viewTransitionName?: string }).viewTransitionName ?? "none") !==
   "none";
 
+const groups = (s: CSSStyleDeclaration): boolean =>
+  s.perspective !== "none" ||
+  namedForTransition(s) ||
+  HOLDS.test(s.contain) ||
+  WILL.test(s.willChange);
+
 const stacks = (s: CSSStyleDeclaration, item: boolean): boolean =>
   s.position === "fixed" ||
   s.position === "sticky" ||
@@ -55,10 +61,7 @@ const stacks = (s: CSSStyleDeclaration, item: boolean): boolean =>
   s.mixBlendMode !== "normal" ||
   (s.maskImage !== "" && s.maskImage !== "none") ||
   s.clipPath !== "none" ||
-  s.perspective !== "none" ||
-  namedForTransition(s) ||
-  HOLDS.test(s.contain) ||
-  WILL.test(s.willChange);
+  groups(s);
 
 const zOf = (s: CSSStyleDeclaration): number =>
   s.zIndex === "auto" ? 0 : Math.trunc(Number(s.zIndex)) || 0;

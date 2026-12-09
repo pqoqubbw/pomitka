@@ -289,7 +289,7 @@ describe("pomitka", () => {
             .slice(1)
             .map(Number);
         })
-      ).toStrictEqual(cases.map(([, , second, third]) => [second, third]));
+      ).toStrictEqual(cases.map((item) => item.slice(2)));
     });
   });
 

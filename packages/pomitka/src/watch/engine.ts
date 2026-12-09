@@ -1107,7 +1107,7 @@ const createEngine = (options: EngineOptions): Engine => {
   };
 
   const dropEnding = (): void => {
-    for (const animation of [...ending.keys()]) {
+    for (const animation of ending.keys()) {
       unhook(animation);
     }
   };
@@ -1151,7 +1151,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     let soon = false;
 
-    for (const animation of [...ending.keys()]) {
+    for (const animation of ending.keys()) {
       if (animation.playState === "running") {
         soon ||= leftOf(animation) <= ENDING_MS;
       } else {
@@ -1899,9 +1899,23 @@ const createEngine = (options: EngineOptions): Engine => {
     }
   };
 
-  const passedOver = (frame: Frame, el: Element): boolean =>
-    isClobbered(el) ||
-    (frame.clear ? isOwn(el) || matchesOf(el, ignoreSelector) : ignored(el));
+  const passedOver = (frames: Frame[], frame: Frame, el: Element): boolean => {
+    if (isStubbed(el)) {
+      frames.push({
+        clear: frame.clear,
+        misses: 0,
+        near: false,
+        next: firstChildOf(el),
+      });
+
+      return true;
+    }
+
+    return (
+      isClobbered(el) ||
+      (frame.clear ? isOwn(el) || matchesOf(el, ignoreSelector) : ignored(el))
+    );
+  };
 
   const nearViewport = function* nearViewport(
     from: Element
@@ -1931,20 +1945,8 @@ const createEngine = (options: EngineOptions): Engine => {
       budget -= 1;
       noteHost(el);
 
-      if (passedOver(frame, el)) {
+      if (passedOver(frames, frame, el)) {
         yield null;
-
-        continue;
-      }
-
-      if (isStubbed(el)) {
-        yield null;
-        frames.push({
-          clear: frame.clear,
-          misses: 0,
-          near: false,
-          next: firstChildOf(el),
-        });
 
         continue;
       }
@@ -3681,15 +3683,15 @@ const createEngine = (options: EngineOptions): Engine => {
 
   const onScroll = (event: Event): void => {
     const now = performance.now();
-    const { target } = event;
+    const scrolled = event.target;
 
-    if (target instanceof Element && target.localName === "marquee") {
+    if (scrolled instanceof Element && scrolled.localName === "marquee") {
       return;
     }
 
     lastMoved = now;
 
-    if (target instanceof Element && now - lastInput > INPUT_MS) {
+    if (scrolled instanceof Element && now - lastInput > INPUT_MS) {
       return;
     }
 

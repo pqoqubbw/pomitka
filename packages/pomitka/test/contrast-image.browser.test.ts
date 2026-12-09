@@ -292,6 +292,7 @@ describe("contrast on background images", () => {
     loaded.src = late;
     await loaded.decode();
     await engine.flushNow();
+
     await vi.waitFor(
       async () => {
         await engine.flushNow();

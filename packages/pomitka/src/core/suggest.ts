@@ -216,6 +216,7 @@ const authoredPair = (
     ? null
     : [Number(second.toFixed(4)), Number(third.toFixed(4))];
 };
+
 const LAB_GRID = 1000;
 const LAB_STEP = 0.1;
 const RELIGHT_STEPS = 40;

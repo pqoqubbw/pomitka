@@ -334,7 +334,7 @@ const maskIsInert = (
   for (const [index, inner] of indexed(layers)) {
     const origin = areaOf(style, box, cycled(origins, index, "border-box"));
     const clip = areaOf(style, box, cycled(clips, index, "border-box"));
-    const placed =
+    const laid =
       origin === null
         ? null
         : regionOf(
@@ -344,9 +344,9 @@ const maskIsInert = (
             origin
           );
     const region =
-      placed === null || origin === null
+      laid === null || origin === null
         ? null
-        : { ...placed, x: placed.x + origin.x, y: placed.y + origin.y };
+        : { ...laid, x: laid.x + origin.x, y: laid.y + origin.y };
     const layer = region === null ? null : layerOf(inner, region.w, region.h);
 
     if (region === null || layer === null || clip === null) {
