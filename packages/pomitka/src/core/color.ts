@@ -453,7 +453,9 @@ const parsePredefined = (
 };
 
 const parseRgb = (channels: string[], alpha: number): ParsedColor | null => {
-  const [r, g, b] = channels.map((token) => parseNumber(token, BYTE) / BYTE);
+  const [r, g, b] = channels.map((token) =>
+    clamp01(parseNumber(token, BYTE) / BYTE)
+  );
 
   if (
     r === undefined ||
@@ -516,6 +518,12 @@ const parseHwb = ([h, w, b]: string[], alpha: number): ParsedColor => {
   );
 };
 
+const lightnessOf = (token: string | undefined, full: number): number =>
+  Math.min(Math.max(parseNumber(token, full), 0), full);
+
+const chromaOf = (token: string | undefined, full: number): number =>
+  Math.max(parseNumber(token, full), 0);
+
 const FUNCTIONS: Record<
   string,
   (
@@ -532,7 +540,7 @@ const FUNCTIONS: Record<
   lab: ([l, a, b], alpha) =>
     fromLab(
       [
-        parseNumber(l, LAB_LIGHTNESS),
+        lightnessOf(l, LAB_LIGHTNESS),
         parseNumber(a, LAB_AXIS),
         parseNumber(b, LAB_AXIS),
       ],
@@ -541,19 +549,19 @@ const FUNCTIONS: Record<
   lch: ([l, c, h], alpha) =>
     fromLab(
       [
-        parseNumber(l, LAB_LIGHTNESS),
-        ...polar(parseNumber(c, LCH_CHROMA), parseHue(h)),
+        lightnessOf(l, LAB_LIGHTNESS),
+        ...polar(chromaOf(c, LCH_CHROMA), parseHue(h)),
       ],
       alpha
     ),
   oklab: ([l, a, b], alpha) =>
     fromOklab(
-      [parseNumber(l, 1), parseNumber(a, OK_CHROMA), parseNumber(b, OK_CHROMA)],
+      [lightnessOf(l, 1), parseNumber(a, OK_CHROMA), parseNumber(b, OK_CHROMA)],
       alpha
     ),
   oklch: ([l, c, h], alpha) =>
     fromOklab(
-      [parseNumber(l, 1), ...polar(parseNumber(c, OK_CHROMA), parseHue(h))],
+      [lightnessOf(l, 1), ...polar(chromaOf(c, OK_CHROMA), parseHue(h))],
       alpha
     ),
   rgb: parseRgb,

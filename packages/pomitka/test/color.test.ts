@@ -77,6 +77,29 @@ describe("contrast ratio", () => {
     );
   });
 
+  it("clamps lightness, chroma and legacy rgb channels as css does", () => {
+    const pairs = [
+      ["lab(120 10 10)", "lab(100 10 10)"],
+      ["lab(-5 10 10)", "lab(0 10 10)"],
+      ["lch(50 -20 30)", "lch(50 0 30)"],
+      ["oklab(1.5 0 0)", "oklab(1 0 0)"],
+      ["oklch(0.6 -0.1 30)", "oklch(0.6 0 30)"],
+      ["rgb(300 -20 128)", "rgb(255 0 128)"],
+    ] as const;
+
+    expect(
+      pairs.map(([raw, clamped]) => [
+        parseColor(raw)?.rgba,
+        parseColor(clamped)?.rgba,
+      ])
+    ).toStrictEqual(
+      pairs.map(([, clamped]) => [
+        parseColor(clamped)?.rgba,
+        parseColor(clamped)?.rgba,
+      ])
+    );
+  });
+
   it("rejects a color with a missing channel", () => {
     expect(parseColor("lab(50 20)")).toBeNull();
   });
