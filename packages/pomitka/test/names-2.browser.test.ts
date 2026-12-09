@@ -14,6 +14,8 @@ const PNG =
 
 const POLL = { interval: 50, timeout: 5000 };
 
+const FALLBACK_LAID_OUT_PX = 20;
+
 const LANDSCAPE = { height: 500, width: 900 };
 
 const PORTRAIT = { height: 896, width: 414 };
@@ -300,7 +302,7 @@ describe("names, labels, links, frames and orientation", () => {
         () => document.querySelector("#broken")?.getBoundingClientRect().width,
         POLL
       )
-      .toBeGreaterThan(20);
+      .toBeGreaterThan(FALLBACK_LAID_OUT_PX);
 
     engine = await audit("aa", [name, imageAlt]);
     expect(mismatches(engine, "aa")).toStrictEqual([]);

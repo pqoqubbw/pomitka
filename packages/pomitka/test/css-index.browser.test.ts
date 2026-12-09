@@ -61,6 +61,10 @@ const indexFor = (el: Element): CssIndex => cssIndexOf(el, contextOf());
 const bySelector = (index: CssIndex, selector: string): CssEntry | undefined =>
   index.entries.find((entry) => entry.selector === selector);
 
+const statesOf = (index: CssIndex, selector: string): string[] => [
+  ...(bySelector(index, selector)?.states ?? []),
+];
+
 const poke = (value: string): void => {
   const el = document.querySelector<HTMLElement>("#poke");
 
@@ -336,7 +340,7 @@ describe("css index", () => {
       throw new Error("missing fixture");
     }
 
-    expect(bySelector(indexFor(inner), ".in:hover")).toBeDefined();
+    expect(statesOf(indexFor(inner), ".in:hover")).toStrictEqual(["hover"]);
     expect(bySelector(indexFor(document.body), ".in:hover")).toBeUndefined();
   });
 
@@ -346,7 +350,9 @@ describe("css index", () => {
     sheet.replaceSync(".adopted:hover { opacity: 1 }");
     document.adoptedStyleSheets = [sheet];
 
-    expect(bySelector(indexFor(document.body), ".adopted:hover")).toBeDefined();
+    expect(statesOf(indexFor(document.body), ".adopted:hover")).toStrictEqual([
+      "hover",
+    ]);
 
     const host = fixture("<div id='host'></div>");
     const shadowHost = host.querySelector("#host");
@@ -368,7 +374,9 @@ describe("css index", () => {
       throw new Error("missing fixture");
     }
 
-    expect(bySelector(indexFor(inner), ".shadowed:hover")).toBeDefined();
+    expect(statesOf(indexFor(inner), ".shadowed:hover")).toStrictEqual([
+      "hover",
+    ]);
   });
 
   it("picks up insertRule on the next pass and bumps the version", () => {
@@ -393,7 +401,7 @@ describe("css index", () => {
     const next = indexFor(document.body);
 
     expect(next).not.toBe(first);
-    expect(bySelector(next, ".b:hover")).toBeDefined();
+    expect(statesOf(next, ".b:hover")).toStrictEqual(["hover"]);
     expect(cssVersion(document)).toBe(before + 1);
   });
 

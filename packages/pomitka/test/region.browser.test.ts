@@ -87,7 +87,7 @@ describe("target in the changed area", () => {
 
     await instance.settled();
 
-    expect(lines(instance, "certain").length).toBeGreaterThan(20);
+    expect(lines(instance, "certain")).toHaveLength(COUNT);
 
     const steps: (() => void)[] = [
       () => {

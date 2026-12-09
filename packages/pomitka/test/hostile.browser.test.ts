@@ -71,6 +71,8 @@ const liveRule = (id: string, cleanup: () => void): Rule => ({
   watch: () => cleanup,
 });
 
+const PROTOTYPE_PAGE_FINDINGS = 19;
+
 const PROTOTYPE_PAGE = `<main>
   <h1>Books</h1><h3>Shelf</h3>
   <p style="color: #999; background: #fff">By creating an account, you agree</p>
@@ -413,7 +415,12 @@ describe("hostile pages", () => {
 
       await instance.settled();
 
-      expect(instance.issues().length).toBeGreaterThan(0);
+      expect(
+        instance
+          .issues()
+          .filter((issue) => issue.rule === "name")
+          .map((issue) => issue.tier)
+      ).toStrictEqual(["certain"]);
     } finally {
       Reflect.deleteProperty(Object.prototype, "rules");
     }
@@ -428,7 +435,7 @@ describe("hostile pages", () => {
       );
     });
 
-    expect(plain[0]?.length).toBeGreaterThan(10);
+    expect(plain[0]).toHaveLength(PROTOTYPE_PAGE_FINDINGS);
 
     expect({ errors, events: plain[1], patched }).toStrictEqual({
       errors: [],

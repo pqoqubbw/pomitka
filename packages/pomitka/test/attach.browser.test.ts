@@ -160,7 +160,7 @@ describe("overlay glue", () => {
       expect(shown().toSorted()).toStrictEqual(expected(instance).toSorted());
     }
 
-    expect(CALLS.apply).toBeGreaterThan(0);
+    expect(CALLS.apply).toBe(steps.length);
 
     detach();
   });
