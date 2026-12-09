@@ -230,6 +230,41 @@ describe("contrast on faded, masked and pinned layers", () => {
     scrollTo(0, 0);
   });
 
+  it("keeps a fixed header's verdict when scrolling restyles it", async () => {
+    document.body.innerHTML = `<section>
+      <div style="background: rgb(19, 18, 17); font: 14px/20px sans-serif">
+        <header id="bar" style="position: fixed; inset: 0 0 auto; z-index: 50; height: 56px; background: rgba(19, 18, 17, 0.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid transparent">
+          <nav style="padding: 18px"><a style="color: rgba(255, 255, 255, 0.6)">Business</a> <a style="color: rgba(255, 255, 255, 0.6)">Pricing</a></nav>
+        </header>
+        <div style="height: 462px"></div>
+        <div style="height: 660px; margin: 0 72px; border-radius: 28px; overflow: hidden; background: rgb(32, 31, 29)"><p style="margin: 40px; color: rgb(252, 252, 252)">Launch Bot</p></div>
+        <div style="height: 2000px"></div>
+      </div></section>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+    await engine.flushNow();
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+
+    scrollTo(0, 600);
+
+    const bar = document.querySelector<HTMLElement>("#bar");
+
+    if (bar) {
+      bar.dataset.scrolled = "";
+      bar.style.borderBottomColor = "rgb(40, 40, 40)";
+    }
+
+    await vi.waitFor(
+      async () => {
+        await engine.flushNow();
+        expect(mismatches(engine, "aa")).toStrictEqual([]);
+      },
+      { interval: 100, timeout: 4000 }
+    );
+  });
+
   it.each(CASES)("$name", async ({ html }) => {
     document.body.innerHTML = `<section>${html}</section>`;
 

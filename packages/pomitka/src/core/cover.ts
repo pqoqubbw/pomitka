@@ -2843,6 +2843,68 @@ const ownSweep = (
 ): DOMRect =>
   scrolls(getComputedStyle(scroller)) ? sweep(reach, scroller, ctx) : reach;
 
+const kinWith = (el: Element, allowed: readonly Element[], self: Kin): Kin =>
+  allowed.length === 0 ? self : kinOf([el, ...allowed]);
+
+const restOfRoot = (
+  index: Index,
+  el: Element,
+  root: Element | null,
+  rect: DOMRect,
+  deepest: Island
+): DOMRect | null => (root === el ? restRect(index, el, rect, deepest) : null);
+
+type Resting = {
+  after: number;
+  ctx: RuleContext;
+  deepest: Island;
+  glyphs: Map<Painter, Box[]>;
+  harmless: Harmless | null;
+  kin: Kin;
+  onTop: boolean;
+  seen: Map<Element, boolean>;
+};
+
+const restingHit = (
+  index: Index,
+  el: Element,
+  rect: DOMRect,
+  resting: DOMRect,
+  { after, ctx, deepest, glyphs, harmless, kin, onTop, seen }: Resting
+): boolean => {
+  const place = inIsland(resting, deepest, ctx);
+
+  return (
+    hitsIsland(index, deepest, place, {
+      after,
+      ctx,
+      glyphs,
+      harmless,
+      kin,
+      near: place,
+      place,
+      seen,
+      self: { el, island: deepest },
+      skip: null,
+      visual: !onTop,
+    }) ||
+    hitsIsland(index, deepest, sweptBy(el, rect, deepest, ctx), {
+      after: -1,
+      ctx,
+      glyphs,
+      harmless: (node, style, shadow, away, spill) =>
+        !paintsOver(node, el) ||
+        harmless?.(node, style, shadow, away, spill) === true,
+      kin,
+      near: place,
+      place,
+      seen,
+      skip: el,
+      visual: true,
+    })
+  );
+};
+
 const overlapped = (
   el: Element,
   rect: DOMRect,
@@ -2854,7 +2916,7 @@ const overlapped = (
   inner: boolean
 ): boolean => {
   const self = kinOf([el], inner);
-  const kin = allowed.length === 0 ? self : kinOf([el, ...allowed]);
+  const kin = kinWith(el, allowed, self);
   const index = indexOf(ctx);
   const root = pinnedRootOf(self, index);
   const chain = chainOf(el, self, index);
@@ -2887,6 +2949,20 @@ const overlapped = (
   const orderOf = (node: Element): number =>
     onTop && inOrder(node, memo) ? (index.orders.get(node) ?? -1) : -1;
   const after = orderOf(el);
+  const resting = restOfRoot(index, el, root, rect, deepest);
+
+  if (resting !== null) {
+    return restingHit(index, el, rect, resting, {
+      after,
+      ctx,
+      deepest,
+      glyphs,
+      harmless,
+      kin,
+      onTop,
+      seen,
+    });
+  }
 
   if (
     hitsIsland(index, deepest, inIsland(rect, deepest, ctx), {
