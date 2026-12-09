@@ -13,6 +13,7 @@ import {
 } from "../core/color";
 import type { Rgba } from "../core/color";
 import { mightBeCovered, outOfReach } from "../core/cover";
+import type { Harmless } from "../core/cover";
 import {
   isAriaHidden,
   isDisabled,
@@ -23,6 +24,7 @@ import {
 } from "../core/dom";
 import { attrOf, closestOf, isTextNode, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
+import { paintsAbove } from "../core/order";
 import { prepareCssAndCover } from "../core/prepare";
 import { mayHavePseudos } from "../core/pseudo";
 import {
@@ -92,6 +94,8 @@ type Content =
 type Target = { el: Element; allowed: readonly Element[] };
 
 const RULE_ID = "non-text-contrast";
+
+const COLOR_SLACK = 0.5;
 
 const NEED = 3;
 
@@ -1017,14 +1021,75 @@ const review = (reason: string, data: Data): Finding => ({
   tier: "review",
 });
 
+const flatBox = (node: Element, style: CSSStyleDeclaration): boolean =>
+  style.backgroundImage === "none" &&
+  style.opacity === "1" &&
+  style.filter === "none" &&
+  style.mixBlendMode === "normal" &&
+  (style.maskImage === "" || style.maskImage === "none") &&
+  (style.backdropFilter ?? "none") === "none" &&
+  style.boxShadow === "none" &&
+  style.outlineStyle === "none" &&
+  [...node.childNodes].every(
+    (child) => !isTextNode(child) || (child.nodeValue ?? "").trim() === ""
+  ) &&
+  PSEUDOS.every((pseudo) => getComputedStyle(node, pseudo).content === "none");
+
+const sameColor = (a: Rgba, b: Rgba): boolean =>
+  a.a === 1 &&
+  b.a === 1 &&
+  Math.abs(a.r - b.r) <= COLOR_SLACK &&
+  Math.abs(a.g - b.g) <= COLOR_SLACK &&
+  Math.abs(a.b - b.b) <= COLOR_SLACK;
+
+const insideBorders = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  rect: DOMRect
+): boolean => {
+  const box = node.getBoundingClientRect();
+  const [top = 0, right = 0, bottom = 0, left = 0] = SIDES.map((side) =>
+    leadingNumber(style.getPropertyValue(`border-${side}-width`))
+  );
+
+  return (
+    rect.left >= box.left + left &&
+    rect.right <= box.right - right &&
+    rect.top >= box.top + top &&
+    rect.bottom <= box.bottom - bottom
+  );
+};
+
+const sameBackUnder =
+  (el: Element, back: Rgba, rect: DOMRect): Harmless =>
+  (node, style, shadow, _away, spill) => {
+    const bg = parseColor(style.backgroundColor);
+
+    return (
+      !shadow &&
+      spill === undefined &&
+      bg !== null &&
+      !bg.outOfGamut &&
+      sameColor(bg.rgba, back) &&
+      flatBox(node, style) &&
+      insideBorders(node, style, rect) &&
+      !paintsAbove(node, el)
+    );
+  };
+
 const decide = (
   el: Element,
   target: Target,
   rect: DOMRect,
-  measure: { reasons: readonly string[]; ratio: number; data: Data },
+  measure: {
+    reasons: readonly string[];
+    ratio: number;
+    data: Data;
+    back: Rgba;
+  },
   ctx: RuleContext
 ): Finding | null => {
-  const { data, ratio, reasons } = measure;
+  const { back, data, ratio, reasons } = measure;
   const [reason] = reasons;
 
   if (outOfReach(target.el, rect)) {
@@ -1039,7 +1104,13 @@ const decide = (
     return review(REASONS.rounding, data);
   }
 
-  return mightBeCovered(target.el, rect, ctx, target.allowed)
+  return mightBeCovered(
+    target.el,
+    rect,
+    ctx,
+    target.allowed,
+    sameBackUnder(target.el, back, rect)
+  )
     ? review(COVERED_REASON, data)
     : { data, rule: RULE_ID, tier: "certain" };
 };
@@ -1145,7 +1216,7 @@ const iconFinding = (
     owner,
     { allowed: [control, owner], el: graphic.el },
     rect,
-    { data, ratio, reasons },
+    { back: colors.bg, data, ratio, reasons },
     ctx
   );
 };
@@ -1301,7 +1372,7 @@ const choiceFinding = (
     owner,
     { allowed, el: visual },
     rect,
-    { data, ratio, reasons },
+    { back: scene.outside, data, ratio, reasons },
     ctx
   );
 };

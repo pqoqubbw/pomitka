@@ -3260,8 +3260,9 @@ const mightBeCovered = (
   el: Element,
   rect: DOMRect,
   ctx: RuleContext,
-  allowed: readonly Element[] = []
-): boolean => overlapped(el, rect, ctx, allowed, false, null, true, false);
+  allowed: readonly Element[] = [],
+  harmless: Harmless | null = null
+): boolean => overlapped(el, rect, ctx, allowed, false, harmless, true, false);
 
 const underOthers = (
   el: Element,
