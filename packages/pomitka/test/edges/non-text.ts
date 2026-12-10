@@ -546,9 +546,15 @@ const ICONS: readonly EdgeCase[] = [
   {
     expect: { "#t": "certain" },
     html: page(
-      `<base href="https://example.com/x/"><a href="/" id="t" aria-label="Close" style="${ICON_BUTTON}color:#eee">${SOLID}</a>`
+      `<a href="/" id="t" aria-label="Close" style="${ICON_BUTTON}color:#eee">${SOLID}</a>`
     ),
     name: "root link that a base element sends to another site",
+    setup: (root) => {
+      const base = document.createElement("base");
+
+      base.href = "https://example.com/x/";
+      root.prepend(base);
+    },
     why: "the link leaves for another origin, so it is no home logo; #eee on white fails 1.4.11",
   },
   {
