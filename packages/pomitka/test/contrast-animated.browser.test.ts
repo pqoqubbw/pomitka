@@ -18,6 +18,16 @@ const RANGE =
 
 const FADE_STEP_MS = 100;
 
+const CLASS_STEP_MS = 400;
+
+const PAST_BUDGET_TOGGLES = Math.ceil(SCRIPT_BUDGET_MS / CLASS_STEP_MS) + 3;
+
+const FRAME_MS = 16;
+
+const PAST_BUDGET_FRAMES = Math.ceil(SCRIPT_BUDGET_MS / FRAME_MS) + 60;
+
+const ROWS = 200;
+
 const reasons = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map((issue) => `${issue.el.id}:${issue.tier}:${issue.reason ?? ""}`)
@@ -354,7 +364,12 @@ describe("contrast while an entrance animation runs", () => {
 
         if (blink) {
           blink.style.opacity = "0.6";
-          blink.style.opacity = "1";
+
+          queueMicrotask(() => {
+            queueMicrotask(() => {
+              blink.style.opacity = "1";
+            });
+          });
         }
       }, FADE_STEP_MS);
 
@@ -375,6 +390,129 @@ describe("contrast while an entrance animation runs", () => {
     },
     20_000
   );
+
+  it("keeps one verdict while a class toggles on text a script left at full opacity", async () => {
+    document.body.innerHTML = `
+      <style>.active { text-decoration: underline }</style>
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <p id="tab" style="margin: 0; color: rgb(119, 119, 119)">Active tab</p>
+      </div>`;
+
+    const tab = document.querySelector<HTMLElement>("#tab");
+
+    if (tab) {
+      tab.style.opacity = "1";
+      tab.style.transform = "none";
+    }
+
+    const instance = createPomitka();
+    const contrastOf = (): string[] =>
+      instance
+        .issues()
+        .filter((issue) => issue.rule === "contrast")
+        .map((issue) => `${issue.tier}:${issue.reason ?? ""}`);
+    const seen = new Set<string>();
+    let toggles = 0;
+    const timer = window.setInterval(() => {
+      toggles += 1;
+      tab?.classList.toggle("active");
+
+      for (const found of contrastOf()) {
+        seen.add(found);
+      }
+    }, CLASS_STEP_MS);
+
+    try {
+      const quiet = await instance.settled(15_000);
+      const first = contrastOf();
+
+      await expect
+        .poll(() => toggles >= PAST_BUDGET_TOGGLES, {
+          interval: 100,
+          timeout: 15_000,
+        })
+        .toBe(true);
+
+      expect([quiet, first, contrastOf(), [...seen]]).toStrictEqual([
+        true,
+        ["certain:"],
+        ["certain:"],
+        ["certain:"],
+      ]);
+    } finally {
+      window.clearInterval(timer);
+      instance.destroy();
+    }
+  }, 30_000);
+
+  it("keeps one verdict on rows a script moves every frame at full opacity", async () => {
+    document.body.innerHTML = `
+      <div style="background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        ${Array.from({ length: ROWS }, (_, index) => `<p class="row" style="margin: 0; color: rgb(119, 119, 119)">Row ${index}</p>`).join("")}
+      </div>`;
+
+    const rows = [...document.querySelectorAll<HTMLElement>(".row")];
+
+    for (const row of rows) {
+      row.style.opacity = "1";
+    }
+
+    const instance = createPomitka();
+    const contrastOf = (): string[] =>
+      instance
+        .issues()
+        .filter((issue) => issue.rule === "contrast")
+        .map((issue) => `${issue.tier}:${issue.reason ?? ""}`);
+    const seen = new Set<string>();
+    let frames = 0;
+    let frame = 0;
+
+    const move = (): void => {
+      frames += 1;
+
+      for (const row of rows) {
+        row.style.transform = `translateX(${frames % 2}px)`;
+      }
+
+      for (const found of contrastOf()) {
+        seen.add(found);
+      }
+
+      frame = requestAnimationFrame(move);
+    };
+
+    frame = requestAnimationFrame(move);
+
+    try {
+      const quiet = await instance.settled(15_000);
+      const first = contrastOf();
+      const at = frames;
+
+      await expect
+        .poll(() => frames - at >= PAST_BUDGET_FRAMES, {
+          interval: 100,
+          timeout: 20_000,
+        })
+        .toBe(true);
+
+      expect([
+        quiet,
+        first.length,
+        new Set(first),
+        new Set(contrastOf()),
+        seen,
+      ]).toStrictEqual([
+        true,
+        ROWS,
+        new Set(["certain:"]),
+        new Set(["certain:"]),
+        new Set(["certain:"]),
+      ]);
+    } finally {
+      cancelAnimationFrame(frame);
+      instance.destroy();
+    }
+  }, 40_000);
 
   it("judges text under a still inline opacity after a short quiet wait", async () => {
     document.body.innerHTML = `
