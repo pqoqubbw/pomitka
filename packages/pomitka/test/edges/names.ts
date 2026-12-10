@@ -12,6 +12,21 @@ const SR_ONLY =
   "position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0";
 
 const NAME: EdgeCase[] = [
+  {
+    expect: { "#a": "none" },
+    html: '<span id="l">Close</span><button id="a"></button>',
+    name: "button labelled through ariaLabelledByElements",
+    setup: (root) => {
+      const button = root.querySelector("#a");
+
+      if (button) {
+        Reflect.set(button, "ariaLabelledByElements", [
+          root.querySelector("#l"),
+        ]);
+      }
+    },
+    why: "element reflection leaves aria-labelledby empty, and Chromium and Firefox still name the button Close",
+  },
   edge(
     "empty button",
     '<button id="a"></button>',
@@ -872,7 +887,22 @@ const ROLE: EdgeCase[] = [
   ),
 ];
 
+const OWNS_REFLECTED = "ariaOwnsElements" in Element.prototype;
+
 const ARIA_PARENT: EdgeCase[] = [
+  {
+    expect: { "#l": OWNS_REFLECTED ? "none" : "certain" },
+    html: '<div id="a" role="list" aria-label="Steps"></div><div id="l" role="listitem">One</div>',
+    name: "listitem owned through ariaOwnsElements",
+    setup: (root) => {
+      const list = root.querySelector("#a");
+
+      if (list) {
+        Reflect.set(list, "ariaOwnsElements", [root.querySelector("#l")]);
+      }
+    },
+    why: "where the engine reflects aria-owns (Firefox) the list owns the item and aria-owns is left empty; where it doesn't (Chromium) the item really has no list parent",
+  },
   edge(
     "tab without tablist",
     '<div><div id="a" role="tab" tabindex="0">x</div></div>',

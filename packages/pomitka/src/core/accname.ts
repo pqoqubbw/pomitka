@@ -14,7 +14,7 @@ import {
   isDocumentNode,
 } from "./el";
 import { epochMemo, inEpoch, indexIn } from "./epoch";
-import { ownersById } from "./ids";
+import { ownersById, reflectedOf } from "./ids";
 import { NON_SPACE_CHAR, SPACE_RUN, SVG_NS } from "./text";
 
 type NameState = {
@@ -600,8 +600,22 @@ const walkReferenced = (node: Element, state: NameState): string => {
 const labelledbyName = (el: Element, state: NameState): string => {
   const labelledby = attrOf(el, "aria-labelledby");
 
-  if (labelledby === null || !hasText(labelledby)) {
+  if (labelledby === null) {
     return "";
+  }
+
+  if (!hasText(labelledby)) {
+    const linked = reflectedOf(el, "aria-labelledby");
+
+    if (linked === null) {
+      state.unsure = true;
+
+      return "";
+    }
+
+    return asciiTrim(
+      linked.map((node) => walkReferenced(node, state)).join(" ")
+    );
   }
 
   const root = el.getRootNode();

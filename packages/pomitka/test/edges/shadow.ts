@@ -174,6 +174,23 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       why: "Chromium and Firefox compute an empty name: a label one root up is not followed, so review",
     },
     {
+      expect: { "#h >>> #a": "none" },
+      html: `<span id="l">Close</span>${host(`<button id="a"></button>`)}`,
+      name: "shadow button labelled through ariaLabelledByElements",
+      setup: (root) => {
+        const button = root
+          .querySelector("#h")
+          ?.shadowRoot?.querySelector("#a");
+
+        if (button) {
+          Reflect.set(button, "ariaLabelledByElements", [
+            root.querySelector("#l"),
+          ]);
+        }
+      },
+      why: "element reflection may point out of a shadow root, and Chromium and Firefox name the button Close",
+    },
+    {
       expect: { "#a": "none" },
       html: `<button id="a"><x-icon id="h"><template shadowrootmode="open"><slot></slot></template>Delete</x-icon></button>`,
       name: "slotted text names the button",

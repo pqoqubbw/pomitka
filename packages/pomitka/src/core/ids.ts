@@ -1,5 +1,5 @@
 import { DOC } from "./doc";
-import { attrOf, isDocumentNode } from "./el";
+import { attrOf, hasAttrOf, isDocumentNode } from "./el";
 import { indexIn } from "./epoch";
 import { SPACE_RUN } from "./text";
 
@@ -66,6 +66,61 @@ const byIdIn = (root: IdRoot, id: string): Element | null => {
   return isIdLookup(root) ? (root.getElementById?.(id) ?? null) : null;
 };
 
+const REFLECTED: Readonly<Record<string, string>> = {
+  "aria-activedescendant": "ariaActiveDescendantElement",
+  "aria-controls": "ariaControlsElements",
+  "aria-describedby": "ariaDescribedByElements",
+  "aria-details": "ariaDetailsElements",
+  "aria-errormessage": "ariaErrorMessageElements",
+  "aria-labelledby": "ariaLabelledByElements",
+  "aria-owns": "ariaOwnsElements",
+};
+
+const setByScript = (el: Element, attribute: string): boolean =>
+  hasAttrOf(el, attribute) && tokensOf(el, attribute).length === 0;
+
+const reflectedOf = (el: Element, attribute: string): Element[] | null => {
+  const property = REFLECTED[attribute];
+
+  if (property === undefined || !(property in el)) {
+    return null;
+  }
+
+  const value: unknown = Reflect.get(el, property);
+
+  if (value instanceof Element) {
+    return [value];
+  }
+
+  return Array.isArray(value)
+    ? value.filter((item): item is Element => item instanceof Element)
+    : [];
+};
+
+type Reflected = { owned: ReadonlySet<Element>; unknown: boolean };
+
+const reflectedOwned = (root: IdRoot): Reflected =>
+  indexIn("ids:reflected-owns", root, () => {
+    const owned = new Set<Element>();
+    let unknown = false;
+
+    for (const owner of queryAll(root, "[aria-owns]")) {
+      if (setByScript(owner, "aria-owns")) {
+        const targets = reflectedOf(owner, "aria-owns");
+
+        if (targets === null) {
+          unknown = true;
+        } else {
+          for (const target of targets) {
+            owned.add(target);
+          }
+        }
+      }
+    }
+
+    return { owned, unknown };
+  });
+
 const uniqueTarget = (root: IdRoot, id: string): Element | null => {
   if ((idCounts(root).get(id) ?? 0) !== 1) {
     return null;
@@ -77,4 +132,14 @@ const uniqueTarget = (root: IdRoot, id: string): Element | null => {
 };
 
 export type { IdRoot };
-export { byIdIn, idCounts, ownersById, rootOf, tokensOf, uniqueTarget };
+export {
+  byIdIn,
+  idCounts,
+  ownersById,
+  reflectedOf,
+  reflectedOwned,
+  rootOf,
+  setByScript,
+  tokensOf,
+  uniqueTarget,
+};

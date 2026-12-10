@@ -1,6 +1,6 @@
 import { isDocumentNode } from "./el";
 import { inEpoch } from "./epoch";
-import { ownersById } from "./ids";
+import { ownersById, reflectedOwned } from "./ids";
 import type { IdRoot } from "./ids";
 
 const scopeOf = (el: Element): IdRoot => {
@@ -9,11 +9,21 @@ const scopeOf = (el: Element): IdRoot => {
   return root instanceof ShadowRoot || isDocumentNode(root) ? root : document;
 };
 
-const isOwned = (el: Element): boolean =>
+const ownedById = (el: Element): boolean =>
   el.id !== "" &&
   (inEpoch()
     ? ownersById(scopeOf(el)).has(el.id)
     : scopeOf(el).querySelector(`[aria-owns~="${CSS.escape(el.id)}"]`) !==
       null);
+
+const isOwned = (el: Element): boolean => {
+  if (ownedById(el)) {
+    return true;
+  }
+
+  const reflected = reflectedOwned(scopeOf(el));
+
+  return reflected.unknown || reflected.owned.has(el);
+};
 
 export { isOwned, scopeOf };
