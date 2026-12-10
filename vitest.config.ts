@@ -253,12 +253,9 @@ const pointer: BrowserCommand<[readonly Step[]]> = async (context, steps) => {
   await from(0);
 };
 
-type Media = {
-  colorScheme?: "light" | "dark" | null;
-  forcedColors?: "active" | "none";
-};
-
-const media: BrowserCommand<[Media]> = async (context, options) => {
+const media: BrowserCommand<
+  [{ colorScheme?: "light" | "dark" | null; forcedColors?: "active" | "none" }]
+> = async (context, options) => {
   if (context.provider.name !== "playwright") {
     throw new Error("media needs playwright");
   }

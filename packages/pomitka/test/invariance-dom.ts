@@ -69,7 +69,7 @@ const openModals = (nodes: readonly Element[]): void => {
   for (const el of nodes.flatMap(deep)) {
     if (
       el instanceof HTMLDialogElement &&
-      el.hasAttribute("data-modal") &&
+      Object.hasOwn(el.dataset, "modal") &&
       !el.open
     ) {
       el.showModal();
@@ -217,6 +217,7 @@ const loadOf = async (frame: HTMLIFrameElement): Promise<void> => {
     const timer = setTimeout(() => {
       reject(new Error(`an iframe did not load within ${FRAME_MS} ms`));
     }, FRAME_MS);
+
     const done = (): void => {
       clearTimeout(timer);
       resolve();

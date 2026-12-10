@@ -329,19 +329,17 @@ const emulate = async (colorScheme: Scheme): Promise<void> => {
   ).media({ colorScheme });
 };
 
-const pooled = async <T>(
-  count: number,
-  run: (index: number) => Promise<T>
-): Promise<T[]> => {
-  const results: T[] = Array.from({ length: count });
+const pooled = async <T, R>(
+  items: readonly T[],
+  run: (item: T) => Promise<R>
+): Promise<R[]> => {
+  const results: R[] = [];
   let next = 0;
 
   const worker = async (): Promise<void> => {
-    while (next < count) {
-      const index = next;
-
+    for (let index = next; index < items.length; index = next) {
       next += 1;
-      results[index] = await run(index);
+      results[index] = await run(items[index] as T);
     }
   };
 
@@ -380,11 +378,11 @@ const checkAll = async (
     bases.push(found.base ?? []);
   }
 
-  const light = await pooled(fixtures.length, async (index) => {
-    const fixture = fixtures[index] as Fixture;
-
-    return await framed(fixture, ownOf(fixture, transforms).map(layoutOf));
-  });
+  const light = await pooled(
+    fixtures,
+    async (fixture) =>
+      await framed(fixture, ownOf(fixture, transforms).map(layoutOf))
+  );
 
   const dark: Found[] = [];
 
@@ -393,13 +391,11 @@ const checkAll = async (
 
     try {
       dark.push(
-        ...(await pooled(fixtures.length, async (index) => {
-          const fixture = fixtures[index] as Fixture;
-
-          return ownOf(fixture, transforms).includes("scheme")
+        ...(await pooled(fixtures, async (fixture) =>
+          ownOf(fixture, transforms).includes("scheme")
             ? await framed(fixture, ["scheme"])
-            : {};
-        }))
+            : {}
+        ))
       );
     } finally {
       await emulate(null);

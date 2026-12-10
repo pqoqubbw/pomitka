@@ -6,28 +6,27 @@ const attachShadow = (host: HTMLElement): void => {
   }
 };
 
-if (customElements.get(SHADOW_TAG) === undefined) {
-  customElements.define(
-    SHADOW_TAG,
-    class extends HTMLElement {
-      connectedCallback(): void {
+const define = (
+  name: string,
+  { formAssociated, shadow }: { formAssociated: boolean; shadow: boolean }
+): void => {
+  const element = class extends HTMLElement {
+    connectedCallback(): void {
+      if (shadow) {
         attachShadow(this);
       }
     }
-  );
-}
+  };
 
-const defineField = (name: string, formAssociated: boolean): void => {
-  const field = class extends HTMLElement {};
+  Object.defineProperty(element, "formAssociated", { value: formAssociated });
 
-  Object.defineProperty(field, "formAssociated", { value: formAssociated });
-
-  if (!customElements.get(name)) {
-    customElements.define(name, field);
+  if (customElements.get(name) === undefined) {
+    customElements.define(name, element);
   }
 };
 
-defineField("form-field", true);
-defineField("plain-box", false);
+define(SHADOW_TAG, { formAssociated: false, shadow: true });
+define("form-field", { formAssociated: true, shadow: false });
+define("plain-box", { formAssociated: false, shadow: false });
 
 export { SHADOW_TAG };
