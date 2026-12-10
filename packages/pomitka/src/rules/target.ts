@@ -832,6 +832,14 @@ const touching = (t: Entry, other: Element, limit: number): boolean => {
   );
 };
 
+const controlsOf = (el: Element): string[] =>
+  (attrOf(el, "aria-controls") ?? "").split(WHITESPACE).filter(Boolean);
+
+const opensWith = (el: Element, combobox: Element, popup: boolean): boolean =>
+  popup ||
+  attrOf(el, "tabindex")?.trim() === "-1" ||
+  controlsOf(el).some((id) => controlsOf(combobox).includes(id));
+
 const besideLarger = (t: Entry, limit: number): string | null => {
   const parent = t.el.parentElement;
 
@@ -847,7 +855,11 @@ const besideLarger = (t: Entry, limit: number): string | null => {
       continue;
     }
 
-    if (other.matches(COMBOBOX) && touching(t, other, limit)) {
+    if (
+      other.matches(COMBOBOX) &&
+      opensWith(t.el, other, popup) &&
+      touching(t, other, limit)
+    ) {
       return COMBOBOX_REASON;
     }
 
