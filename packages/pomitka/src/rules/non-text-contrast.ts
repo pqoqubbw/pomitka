@@ -14,6 +14,7 @@ import {
 import type { Rgba } from "../core/color";
 import { mightBeCovered, outOfReach } from "../core/cover";
 import type { Harmless } from "../core/cover";
+import { DOC } from "../core/doc";
 import {
   isAriaHidden,
   isDisabled,
@@ -1139,7 +1140,8 @@ const isHome = (control: Element): boolean => {
     const url = new URL(control.href);
 
     return (
-      url.origin === new URL(control.baseURI).origin &&
+      url.origin ===
+        (DOC.defaultView(control.ownerDocument) ?? globalThis).origin &&
       (url.pathname === "/" || url.pathname === "") &&
       url.hash === ""
     );

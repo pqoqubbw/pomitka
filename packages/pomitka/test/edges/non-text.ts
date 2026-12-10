@@ -544,6 +544,14 @@ const ICONS: readonly EdgeCase[] = [
     why: "logos are exempt",
   },
   {
+    expect: { "#t": "certain" },
+    html: page(
+      `<base href="https://example.com/x/"><a href="/" id="t" aria-label="Close" style="${ICON_BUTTON}color:#eee">${SOLID}</a>`
+    ),
+    name: "root link that a base element sends to another site",
+    why: "the link leaves for another origin, so it is no home logo; #eee on white fails 1.4.11",
+  },
+  {
     expect: { "#t": "none" },
     html: page(
       `<a href="/about" id="t" class="site-logo" aria-label="Acme" style="${ICON_BUTTON}color:#eee">${SOLID}</a>`
