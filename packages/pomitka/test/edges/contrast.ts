@@ -1,0 +1,487 @@
+import type { EdgeCase } from "../edges";
+
+const BASE = "font:16px/24px sans-serif;margin:0;padding:4px;";
+
+const p = (style: string, text = "The quick brown fox"): string =>
+  `<p id="t" style="${BASE}${style}">${text}</p>`;
+
+const CONTRAST: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "none" },
+    html: p("color:#000;font-size:14pt;font-weight:700;background:#777"),
+    name: "bold 14pt black on #777",
+    why: "4.69:1 passes even the normal-text 4.5:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p("color:#999;background:#fff"),
+    name: "faint grey on white",
+    why: "#999 on #fff is 2.85:1 < 4.5:1, WCAG 1.4.3",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#767676;background:#fff"),
+    name: "#767676 on white just passes",
+    why: "4.54:1 >= 4.5:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p("color:#777;background:#fff"),
+    name: "#777 on white is an exact 4.48",
+    why: "opaque 8-bit colors give an exact ratio, and 4.48:1 < 4.5:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#000;background:#fff"),
+    name: "black on white",
+    why: "21:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#888;background:#fff;font-size:24px"),
+    name: "large text 24px at 3.54:1",
+    why: "large text (>=18pt = 24px) needs 3:1, WCAG 1.4.3",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#888;background:#fff;font-size:18.67px;font-weight:700"),
+    name: "bold 14pt at 3.54:1",
+    why: "bold >= 14pt (18.66px) is large text, needs 3:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p("color:#888;background:#fff;font-size:18px;font-weight:700"),
+    name: "bold 18px is not large",
+    why: "18px bold < 18.66px, needs 4.5:1, 3.54:1 fails",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p("color:#888;background:#fff;font-size:23px"),
+    name: "normal 23px is not large",
+    why: "23px normal < 24px, needs 4.5:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p("color:#888;background:#fff;font-size:1.4rem", "big text"),
+    name: "rem size below large",
+    why: "1.4rem = 22.4px < 24px",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#999;background:#fff;display:none"),
+    name: "display none",
+    why: "not visible, WCAG applies to visible text",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#999;background:#fff;visibility:hidden"),
+    name: "visibility hidden",
+    why: "not visible",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#999;background:#fff;opacity:0"),
+    name: "opacity 0",
+    why: "not visible",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<div style="color:#999;background:#fff"><p id="t" style="${BASE}position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">screen reader only</p></div>`,
+    name: "sr-only clipped text",
+    why: "visually hidden text is not visible text",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<div style="background:#fff"><button id="t" disabled style="color:#aaa;background:#fff;border:1px solid #ccc;font:16px sans-serif">Save</button></div>`,
+    name: "disabled button",
+    why: "inactive UI components are exempt, WCAG 1.4.3",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<label id="t" for="f" style="${BASE}color:#999;background:#fff">Email</label><input id="f" disabled>`,
+    name: "label of a disabled input",
+    why: "text that is part of an inactive component is exempt; ACT afw4f7 inapplicable 7",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<label id="t" style="${BASE}color:#888;background:#fff">Pet name</label><div role="textbox" aria-labelledby="t" aria-disabled="true">x</div>`,
+    name: "label of an aria-disabled widget",
+    why: "ACT afw4f7 inapplicable example 7",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#000;background:#666", "----=====++++++____****%%%%"),
+    name: "symbols only",
+    why: "not human-language text; ACT afw4f7 passed example 7",
+  },
+  {
+    expect: { "#t": "safe" },
+    html: p("color:#bbb;background:#fff", "🔥🔥🔥"),
+    name: "emoji only",
+    why: "emoji paint in their own colours, CSS colour says little",
+  },
+  {
+    expect: { "#t": "safe" },
+    html: p(
+      "color:#fff;background:#3b82f6 url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7) repeat"
+    ),
+    name: "text over a background image",
+    why: "the real background is unknown without pixels; review",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p("color:#fff;background:linear-gradient(90deg,#ffd166,#06d6a0)"),
+    name: "text over a gradient",
+    why: "white fails on every color of the gradient, about 1.9:1 at best",
+  },
+  {
+    expect: { "#t": "safe" },
+    html: p("color:#888;background:linear-gradient(90deg,#fff,#000 20px)"),
+    name: "text over a gradient it passes on in part",
+    why: "the text starts on white and runs onto black; review",
+  },
+  {
+    expect: { "#t": "safe" },
+    html: p(
+      "color:#fff;background:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 2px #000"
+    ),
+    name: "white text with a dark halo",
+    why: "a text halo can provide the contrast; not a definite failure",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<style>.faded{opacity:0.4}</style><div class="faded" style="background:#fff"><p id="t" style="${BASE}color:#000">faded by opacity</p></div>`,
+    name: "dark text faded by ancestor opacity",
+    why: "rendered text is #999-ish on white, below 4.5:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p("color:rgb(0 0 0 / 0.35);background:#fff"),
+    name: "semi transparent text colour",
+    why: "black at 35% over white is #a6a6a6, 2.4:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:rgb(0 0 0 / 0);background:#fff"),
+    name: "fully transparent text",
+    why: "invisible text has no contrast requirement",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p("color:#000;-webkit-text-fill-color:#bbb;background:#fff"),
+    name: "text fill colour overrides color",
+    why: "painted glyphs use -webkit-text-fill-color #bbb, 1.9:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#bbb;-webkit-text-fill-color:#000;background:#fff"),
+    name: "dark text fill over a faint color",
+    why: "painted glyphs are black",
+  },
+  {
+    expect: { "#t": "safe" },
+    html: p("color:#555;background:#fff;mix-blend-mode:difference"),
+    name: "blend mode",
+    why: "blend modes change painted colours; review at most",
+  },
+  {
+    expect: { "#t": "safe" },
+    html: `<div style="filter:invert(1);background:#fff"><p id="t" style="${BASE}color:#999">inverted</p></div>`,
+    name: "filter on an ancestor",
+    why: "filters change painted colours; review at most",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#1e293b"><p id="t" style="${BASE}color:#334155">slate on slate</p></div>`,
+    name: "dark on dark (tailwind slate)",
+    why: "#334155 on #1e293b is about 1.4:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="position:relative;background:#fff"><div style="position:absolute;inset:0;background:#e5e7eb"></div><p id="t" style="${BASE}position:relative;color:#9ca3af">over a sibling layer</p></div>`,
+    name: "background from a positioned sibling",
+    why: "#9ca3af fails on #e5e7eb (about 2.1:1) and on #fff, so the sibling cannot raise it",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<p id="t" style="${BASE}color:#94a3b8;background:#fff;position:relative">before<style>#t::before{content:"";position:absolute;inset:0;z-index:-1;background:#f1f5f9}</style></p>`,
+    name: "background painted by ::before",
+    why: "#94a3b8 on #f1f5f9 is about 2.3:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<input id="t" value="typed value" style="color:#bbb;background:#fff;border:1px solid #000;font:16px sans-serif">`,
+    name: "faint input value",
+    why: "the value text must meet 4.5:1, 1.9:1 here",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<input id="t" disabled value="disabled value" style="color:#bbb;background:#fff;font:16px sans-serif">`,
+    name: "disabled input value",
+    why: "inactive components are exempt",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<textarea id="t" style="color:#bbb;background:#fff;border:1px solid #000;font:16px sans-serif">typed text</textarea>`,
+    name: "faint textarea value",
+    why: "textarea text must meet 4.5:1 like an input value, 1.9:1 here",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<textarea id="t" disabled style="color:#bbb;background:#fff;font:16px sans-serif">disabled text</textarea>`,
+    name: "disabled textarea value",
+    why: "inactive components are exempt",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<textarea id="t" placeholder="Write here" style="color:#000;background:#fff;font:16px sans-serif"></textarea>`,
+    name: "empty textarea",
+    why: "no value text to measure; the placeholder has its own rule",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<textarea id="t" style="color:#222;background:#fff;font:16px sans-serif">dark text</textarea>`,
+    name: "dark textarea value",
+    why: "#222 on #fff is about 16:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<textarea id="t" style="color:#bbb;background:#fff;font:16px sans-serif">old text</textarea>`,
+    name: "textarea cleared by script",
+    setup: (root) => {
+      const field = root.querySelector("textarea");
+
+      if (field) {
+        field.value = "";
+      }
+    },
+    why: "the default text is no longer shown once the value is empty",
+  },
+  {
+    expect: { "#t": "any" },
+    html: p("color:color(display-p3 0.6 0.6 0.6);background:#fff"),
+    name: "p3 text colour",
+    why: "about 2.8:1, a clear failure; certain or review both acceptable",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p("color:oklch(70% 0 0);background:#fff"),
+    name: "oklch grey",
+    why: "oklch(70% 0 0) is about #a0a0a0, 2.6:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p("color:color-mix(in srgb,#000 30%,#fff);background:#fff"),
+    name: "color-mix grey",
+    why: "30% black is #b3b3b3, 2.1:1",
+  },
+  {
+    expect: { "#t": "safe" },
+    html: `<div style="background:#fff"><p id="t" style="${BASE}color:#999;transform:scale(2);transform-origin:0 0">scaled up</p></div>`,
+    name: "transform makes small text look large",
+    why: "rendered size is ambiguous; review at most",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<div style="zoom:2;background:#fff"><p id="t" style="${BASE}font-size:12px;color:#949494">zoomed</p></div>`,
+    name: "css zoom makes small text large",
+    why: "12px at zoom 2 renders at 24px, large text needs 3:1 and #949494 on white is 3.03:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="zoom:2;background:#fff"><p id="t" style="${BASE}font-size:12px;color:#b0b0b0">zoomed</p></div>`,
+    name: "css zoom large text still too faint",
+    why: "24px rendered, #b0b0b0 on white is 2.2:1, below 3:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff;padding:4px"><p id="t" style="${BASE}color:#aaa"><span>nested</span> words</p></div>`,
+    name: "text split across child elements",
+    why: "#aaa on white is 2.3:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<div aria-hidden="true" style="background:#fff"><p id="t" style="${BASE}color:#999">decorative</p></div>`,
+    name: "aria-hidden text that is still visible",
+    why: "ACT afw4f7 assumes text meant to be ignored is hidden from assistive technologies",
+  },
+  {
+    expect: { "#t": "safe" },
+    html: `<div style="background:#fff"><p id="t" style="${BASE}color:#999;position:absolute;left:-9999px">offscreen</p></div>`,
+    name: "text moved far offscreen",
+    why: "offscreen text is not visible; ACT 24afc2 inapplicable 4 pattern",
+  },
+  {
+    expect: { "#t": "safe" },
+    html: `<div style="position:relative;background:#fff"><p id="t" style="${BASE}color:#999">covered</p><div style="position:absolute;inset:0;background:#000"></div></div>`,
+    name: "text covered by an opaque element",
+    why: "covered text is not visible",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#000"><p id="t" style="${BASE}color:#222">near black on black</p></div>`,
+    name: "near black on black",
+    why: "1.3:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<a id="t" href="#" style="${BASE}display:inline-block;color:#9ca3af;background:#fff">faint link</a>`,
+    name: "faint link",
+    why: "links are text too, 2.5:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<button id="t" style="color:#fff;background:#60a5fa;border:0;font:16px sans-serif;padding:8px">Continue</button>`,
+    name: "white on light blue button",
+    why: "#fff on #60a5fa is 2.5:1",
+  },
+];
+
+const GRADIENTS: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "any" },
+    html: p(
+      "color:oklch(0.99 0 0);font-weight:550;background:linear-gradient(120deg,oklch(0.82 0.1 300),oklch(0.86 0.12 200))"
+    ),
+    name: "near white on a light oklch gradient",
+    why: "about 1.6:1 everywhere under the text, a clear failure",
+  },
+  {
+    expect: { "#t": "any" },
+    html: p("color:#fff;background:linear-gradient(90deg,#ddd,#eee)"),
+    name: "white on a light grey gradient",
+    why: "about 1.3:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#fff;background:linear-gradient(90deg,#111,#333)"),
+    name: "white on a dark gradient",
+    why: "above 12:1 everywhere",
+  },
+  {
+    expect: { "#t": "safe" },
+    html: p("color:#fff;background:linear-gradient(90deg,#000,#fff)"),
+    name: "white on black to white gradient",
+    why: "passes on the left, fails on the right",
+  },
+];
+
+const AAA: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "none" },
+    html: p("color:#000;font-size:14pt;font-weight:700;background:#777"),
+    level: "aaa",
+    name: "bold 14pt black on #777",
+    why: "4.69:1, large text needs 4.5:1 at AAA; ACT 09o5cg passed example 6",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p("color:#767676;background:#fff"),
+    level: "aaa",
+    name: "4.54:1 fails enhanced",
+    why: "AAA needs 7:1, WCAG 1.4.6",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#595959;background:#fff"),
+    level: "aaa",
+    name: "7:1 passes enhanced",
+    why: "#595959 on white is 7.0:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p("color:#767676;background:#fff;font-size:24px"),
+    level: "aaa",
+    name: "large text at 4.54 passes enhanced",
+    why: "AAA large text needs 4.5:1",
+  },
+];
+
+const MEDIA_PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAUCAIAAACyFKxoAAAAPklEQVR4nO3PsQkAIBDAwK9tXMP9J3QIi0MIZIDLrH2+brigAS1oQAsa0IIGtKABLWhACxrQgga0oAEteOwCOqJFEKLhhrUAAAAASUVORK5CYII=";
+
+const MEDIA: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "review" },
+    html: `<style>.carousel-item{position:relative;z-index:1}.carousel-item img{display:block;width:600px;height:300px}.mask{position:absolute;inset:0;z-index:999}.caption{position:absolute;top:40px;left:40px;z-index:1000;color:#fff}</style><div class="carousel-item"><picture><img src="${MEDIA_PNG}" alt=""></picture><div class="mask"></div><div class="caption"><h2 id="t" style="font:700 45px/45px sans-serif;margin:0">Vote for the best</h2></div></div>`,
+    name: "privatbank caption over a sibling slide image",
+    why: "the image under the text is unknown, axe says incomplete",
+  },
+  {
+    expect: { "#t": "review", "#u": "review" },
+    html: `<style>body{background:#fff}header{position:sticky;top:0;z-index:5}nav{padding:40px}nav a{color:#fff;text-decoration:none;font:14px sans-serif;margin-right:24px}.topper{position:relative;height:500px;margin-top:-120px}.topper figure{position:absolute;inset:0;margin:0;z-index:-1}.topper video{display:block;width:100%;height:100%;object-fit:cover}</style><header><nav><a id="t" href="#news">News</a><a href="#gallery">Gallery</a></nav></header><section class="topper"><figure><video muted playsinline poster="${MEDIA_PNG}"></video></figure><h1 id="u" style="color:#fff;padding:160px 40px 0;margin:0;font:32px sans-serif">Hero</h1></section>`,
+    name: "whitehouse nav over a z-index -1 hero video",
+    why: "the video paints behind the body's content but above the canvas",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>body{background:#fff}</style><video muted poster="${MEDIA_PNG}" style="position:fixed;inset:0;width:100%;height:100%;z-index:-1;object-fit:cover"></video><p id="t" style="color:#fff;font:16px sans-serif;margin:40px">Text straight on the body</p>`,
+    name: "body text over a fixed background video",
+    why: "a negative z-index video paints over the body background",
+  },
+  {
+    expect: { "#t": "review" },
+    html: '<div style="position:relative;width:400px;height:120px"><canvas width="400" height="120" style="position:absolute;inset:0"></canvas><p id="t" style="position:relative;color:#fff;margin:0;padding:40px;font:16px sans-serif">Over a canvas</p></div>',
+    name: "text over a sibling canvas",
+    why: "canvas pixels are unknown",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;width:400px;height:120px"><div style="position:absolute;inset:0;background-image:url(${MEDIA_PNG})"></div><p id="t" style="position:relative;color:#fff;margin:0;padding:40px;font:16px sans-serif">Over a sibling with a background image</p></div>`,
+    name: "text over a sibling background image",
+    why: "image backdrop is unknown",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: '<div style="position:relative;width:400px;height:120px"><div style="position:absolute;inset:0;background:#fff"></div><p id="t" style="position:relative;color:#eee;margin:0;padding:40px;font:16px sans-serif">Over a plain white sibling</p></div>',
+    name: "text over a plain opaque sibling",
+    why: "the sibling is a solid colour, 1.16:1, and the text fails on it and on the page",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: '<form><input id="t" type="submit" value="Search" style="color:#fff;background:#dadde3;border:0;font:16px sans-serif;padding:4px 8px"></form>',
+    name: "submit button value text",
+    why: "the value is rendered text, 1.36:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: '<form><input id="t" type="submit" value="Search" disabled style="color:#fff;background:#dadde3;border:0;font:16px sans-serif"></form>',
+    name: "disabled submit button",
+    why: "inactive components are exempt",
+  },
+  {
+    expect: { "#t": "review", "#u": "none" },
+    html: '<style>td{width:27px;height:27px;text-align:center;font:14px sans-serif}td.disabled{background:#ddd;color:#666}</style><table><tr><td id="t" class="disabled">16</td><td><a id="u" href="#e" style="color:#00e">23</a></td></tr></table>',
+    name: "craigslist past calendar day",
+    why: "looks disabled, inactive components are exempt",
+  },
+  {
+    expect: { "#t": "review" },
+    html: '<div class="day--disabled" style="background:#fff"><span id="t" style="color:#bbb;font:14px sans-serif">17</span></div>',
+    name: "bem disabled modifier",
+    why: "looks disabled",
+  },
+  {
+    expect: { "#t": "review" },
+    html: '<div data-disabled="" role="option" style="background:#fff"><span id="t" style="color:#bbb;font:14px sans-serif">Option</span></div>',
+    name: "radix data-disabled item",
+    why: "looks disabled",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: '<div data-disabled="false" style="background:#fff"><span id="t" style="color:#bbb;font:14px sans-serif">Option</span></div>',
+    name: "data-disabled false",
+    why: "explicitly enabled, 1.92:1",
+  },
+];
+
+const SUITES = {
+  contrast: { contrast: CONTRAST },
+  "contrast-aaa": { contrast: AAA },
+  "contrast-gradients": { contrast: GRADIENTS },
+  "contrast-media": { contrast: MEDIA },
+} satisfies Readonly<
+  Record<string, Readonly<Record<string, readonly EdgeCase[]>>>
+>;
+
+export { SUITES };
