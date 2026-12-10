@@ -15,7 +15,6 @@ type Case = {
   readonly html: string;
   readonly at?: string;
   readonly made?: Made;
-  readonly ready?: () => boolean;
   readonly title: string;
   readonly line: string;
   readonly sheet: readonly string[];
@@ -24,13 +23,6 @@ type Case = {
 const IMG = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
 
 const SIZE = 'width="40" height="40"';
-
-const framesReady = (): boolean =>
-  [...document.querySelectorAll("iframe")].every(
-    (frame) =>
-      frame.contentDocument?.readyState === "complete" &&
-      frame.contentDocument.URL !== "about:blank"
-  );
 
 const CASES: readonly Case[] = [
   {
@@ -172,7 +164,6 @@ const CASES: readonly Case[] = [
     at: "iframe",
     html: '<iframe aria-label="Customer support conversation" srcdoc="<p>one</p>"></iframe><iframe aria-label="Customer support conversation" srcdoc="<p>two</p>"></iframe>',
     line: "But they load different pages",
-    ready: framesReady,
     rule: frameNames,
     sheet: [
       '− aria-label="Customer support…"',

@@ -148,7 +148,6 @@ type Case = {
   readonly head?: string;
   readonly setup?: () => void;
   readonly after?: () => void;
-  readonly ready?: () => boolean;
   readonly skip?: boolean;
   readonly title: string;
   readonly line: string;
@@ -197,13 +196,6 @@ const P2 = "<p>Then bake the dough for twenty minutes at most</p>";
 
 const TALL =
   '<button style="display: block; width: 200px; height: 18px; padding: 0; border: 0; background: #ddd"></button>';
-
-const framesReady = (): boolean =>
-  [...document.querySelectorAll("iframe")].every(
-    (frame) =>
-      frame.contentDocument?.readyState === "complete" &&
-      frame.contentDocument.URL !== "about:blank"
-  );
 
 const refreshIssue = (): Issue => {
   const doc = new DOMParser().parseFromString(
@@ -1325,7 +1317,6 @@ const CASES: readonly Case[] = [
   {
     html: '<iframe title="map" tabindex="-1" srcdoc="<a href=#>Go</a>"></iframe>',
     line: "It holds a link that Tab skips",
-    ready: framesReady,
     rule: iframeTabindex,
     sheet: ["tabIndex={-1}"],
     title: "Tab can't reach the frame content",

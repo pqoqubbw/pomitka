@@ -203,6 +203,7 @@ export default defineConfig({
         "packages/*/test/act-all.ts",
         "packages/*/test/oracle-probe.ts",
         "packages/*/test/invariance*.ts",
+        "packages/*/test/copy-kit.ts",
         "packages/*/test/cli.integration.test.ts",
         "packages/*/test/live.integration.test.ts",
         "packages/*/test/live-vite.integration.test.ts",
