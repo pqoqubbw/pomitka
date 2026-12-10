@@ -32,8 +32,14 @@
   {
     "file": "focus-escape",
     "kind": "guard",
-    "source": "if (turn !== presses || dialog.getRootNode() !== document) { return; }",
-    "reason": "Each judge reads focus one task after the frame that follows its press, so the judge of an earlier press never reads before a trap the later judge waits for. Two Tabs back to back with a trap that restores focus in a timer, two timers deep, on the next frame, or behind a 60 ms long task gave the same verdict with and without the turn check in Chromium."
+    "source": "if (turn !== presses) { return; } #1",
+    "reason": "A later press starts its own judge, which carries the dialog through pending and reads focus later, so the earlier judge never decides anything the later one does not decide again. Two Tabs back to back with a trap that restores focus in a timer, two timers deep, on the next frame or behind a 60 ms long task gave the same verdict with and without the turn check in Chromium."
+  },
+  {
+    "file": "focus-escape",
+    "kind": "guard",
+    "source": "if (turn !== presses) { return; } #2",
+    "reason": "This is the check after the restore window. A press during the window starts a judge that carries the dialog through pending and reads focus after its own window, which ends later, so whatever the earlier judge reports or clears without the check, the later judge decides again from newer focus."
   },
   {
     "file": "focus-lost",

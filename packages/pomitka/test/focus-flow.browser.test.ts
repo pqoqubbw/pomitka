@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { commands, server, userEvent } from "vitest/browser";
 
 import { nextFrame, wait } from "../src/live/keyboard";
-import { focusEscape } from "../src/rules/focus-escape";
+import { RESTORE_MS, focusEscape } from "../src/rules/focus-escape";
 import { focusLost } from "../src/rules/focus-lost";
 import { MINOR_WAIT_MS as QUIET_MS } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
@@ -13,6 +13,8 @@ const POLL = { interval: 50, timeout: 4000 };
 const LONG_TASK_SPINS = 30_000_000;
 
 const TAB_GAP_MS = 10;
+
+const SLOW_TRAP_MS = 50;
 
 const TAB = server.browser === "webkit" ? "Alt+Tab" : "Tab";
 
@@ -194,6 +196,7 @@ describe("live focus flow checks", () => {
     await wait(0);
     await nextFrame();
     await wait(0);
+    await wait(RESTORE_MS);
     await current.flushNow();
 
     expect(document.activeElement?.id).toBe("page");
@@ -237,9 +240,112 @@ describe("live focus flow checks", () => {
     await wait(0);
     await nextFrame();
     await wait(0);
+    await wait(RESTORE_MS);
     await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
+  });
+
+  it("flags two tabs back to back that leave the dialog", async () => {
+    const current = await run(
+      `${DIALOG}<button id="after" style="display: block">after</button>`
+    );
+
+    element("#last").focus();
+
+    await keys([
+      ["press", TAB],
+      ["press", TAB],
+    ]);
+
+    await expect.poll(() => document.activeElement?.id, POLL).toBe("after");
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["dialog:focus-escape:certain"]);
+  });
+
+  it.each([
+    [
+      "three frames",
+      (back: () => void): void => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(back);
+          });
+        });
+      },
+    ],
+    [
+      "a 50 ms timer",
+      (back: () => void): void => {
+        setTimeout(back, SLOW_TRAP_MS);
+      },
+    ],
+  ])(
+    "accepts a trap that pulls focus back after %s",
+    async (_name, schedule) => {
+      const current = await run(DIALOG);
+
+      element("#page").addEventListener("focus", () => {
+        schedule(() => {
+          element("#first").focus();
+        });
+      });
+
+      element("#last").focus();
+      await pressTab();
+
+      await expect.poll(() => document.activeElement?.id, POLL).toBe("first");
+      await wait(RESTORE_MS);
+      await current.flushNow();
+
+      expect(findings(current)).toStrictEqual([]);
+    }
+  );
+
+  it("withdraws the finding when the page pulls focus back later", async () => {
+    const current = await run(DIALOG);
+
+    element("#page").addEventListener("focus", () => {
+      setTimeout(() => {
+        element("#first").focus();
+      }, RESTORE_MS * 4);
+    });
+
+    element("#last").focus();
+    await pressTab();
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["dialog:focus-escape:certain"]);
+
+    await expect.poll(() => document.activeElement?.id, POLL).toBe("first");
+    await current.flushNow();
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+
+  it("keeps the finding when the user clicks back into the dialog", async () => {
+    const current = await run(
+      DIALOG.replace(
+        '<button id="first" style="display: block">first</button>',
+        '<input id="name" aria-label="name" style="display: block">'
+      )
+    );
+
+    element("#last").focus();
+    await pressTab();
+
+    await expect
+      .poll(() => findings(current), POLL)
+      .toStrictEqual(["dialog:focus-escape:certain"]);
+
+    await userEvent.click(element("#name"));
+    await current.flushNow();
+
+    expect(document.activeElement?.id).toBe("name");
+    expect(findings(current)).toStrictEqual(["dialog:focus-escape:certain"]);
   });
 
   it("accepts a focus trap written by the page", async () => {
