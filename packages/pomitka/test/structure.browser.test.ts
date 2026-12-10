@@ -141,7 +141,9 @@ describe("structure rules", () => {
   });
 
   it("leaves the html lang to the document rule when the root is html", async () => {
-    document.body.innerHTML = '<p>hello</p><p lang="xx">unknown</p>';
+    document.body.innerHTML =
+      '<p>hello</p><p lang="xx" data-expect="lang-valid:certain">unknown</p>';
+
     document.documentElement.lang = "english";
 
     engine = createEngine({
@@ -158,9 +160,7 @@ describe("structure rules", () => {
     await engine.flushNow();
     await done;
 
-    expect(
-      [...engine.issues.values()].map((issue) => issue.el.localName)
-    ).toStrictEqual(["p"]);
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it("accepts a valid page", async () => {

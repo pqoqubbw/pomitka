@@ -61,6 +61,12 @@ const ARIA_CONFLICT: readonly EdgeCase[] = [
     name: "readonly email field with aria-readonly false",
     why: "ARIA in HTML: aria-readonly=false must not be used with readonly",
   },
+  {
+    expect: { "#a": "certain" },
+    html: '<select multiple aria-label="sizes"><option>S</option><option id="a" disabled aria-disabled="false">XL</option></select>',
+    name: "disabled option with aria-disabled false in a list box",
+    why: "ARIA in HTML: aria-disabled=false must not be used with disabled",
+  },
 ];
 
 const ARIA_KEYSHORTCUTS: readonly EdgeCase[] = [
@@ -252,6 +258,15 @@ const NESTED: readonly EdgeCase[] = [
   },
 ];
 
+const NON_TEXT_CONTRAST: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<div role="tablist" aria-label="files"><button id="a" role="tab" aria-selected="true" style="border: 0; border-top: 2px solid #ddd; background: #fff">Files</button><button role="tab" aria-selected="false" style="border: 0; background: #fff">Settings</button></div>',
+    name: "selected tab marked by a faint top border",
+    why: "the top border is the only mark of the selected tab, and it is under 3:1",
+  },
+];
+
 const ORIENTATION: readonly EdgeCase[] = [
   {
     expect: { "#a": "review" },
@@ -340,6 +355,7 @@ describe("mutation survivors", () => {
     list: LIST,
     name: NAME,
     nested: NESTED,
+    "non-text-contrast": NON_TEXT_CONTRAST,
     "orientation-lock": ORIENTATION,
     role: ROLE,
     "role-allowed": ROLE_ALLOWED,
