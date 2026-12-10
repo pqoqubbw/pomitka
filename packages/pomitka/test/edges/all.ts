@@ -30,17 +30,27 @@ const ALL: readonly Suites[] = [
   SWEEP,
 ];
 
+const RESTLESS: Readonly<Record<string, string>> = {};
+
 const EDGE_FIXTURES: readonly Fixture[] = ALL.flatMap((suites) =>
   Object.entries(suites).flatMap(([suite, table]) =>
     Object.entries(table).flatMap(([rule, cases]) =>
       cases
         .filter((edge) => edge.setup === undefined)
-        .map((edge) => ({
-          html: edge.html,
-          ...(edge.level === undefined ? {} : { level: edge.level }),
-          name: `${suite} ${rule}: ${edge.name}`,
-          rules: [rule],
-        }))
+        .map((edge) => {
+          const name = `${suite} ${rule}: ${edge.name}`;
+          const restless = RESTLESS[name];
+
+          return {
+            html: edge.html,
+            ...(edge.level === undefined ? {} : { level: edge.level }),
+            name,
+            rules: [rule],
+            ...(restless === undefined
+              ? {}
+              : { skip: ["scroll" as const], why: restless }),
+          };
+        })
     )
   )
 );

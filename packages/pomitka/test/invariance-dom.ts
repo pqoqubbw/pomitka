@@ -248,7 +248,9 @@ const quiet = async (engine: Engine, round = 0): Promise<void> => {
   }
 
   if (round >= QUIET_ROUNDS) {
-    throw new Error(`the engine still had work after ${QUIET_ROUNDS} flushes`);
+    throw new Error(
+      `the engine still had work after ${QUIET_ROUNDS} flushes; if a timer keeps the fixture changing, list it in RESTLESS in edges/all.ts with the reason`
+    );
   }
 
   await quiet(engine, round + 1);
