@@ -4551,54 +4551,16 @@ const touches = (
   return intersects(rect, text) && !imageMisses(style, rect, text);
 };
 
-const MOVABLE = new Set(["auto", "scroll", "hidden"]);
-
-const edgesFor = (
-  node: Element,
-  style: CSSStyleDeclaration,
-  { el, text }: Pick<Judge, "el" | "text">
-): Rgba[] | null => {
-  const reach = reachOf(node, style, el);
-
-  if (reach === null || reach.pinned) {
-    return [];
-  }
-
-  for (
-    let at: Element | null = el;
-    at !== null && !at.contains(node);
-    at = flatParentOf(at)
-  ) {
-    const own = getComputedStyle(at);
-
-    if (PINNED.has(own.position)) {
-      return [];
-    }
-
-    if (MOVABLE.has(own.overflowX) || MOVABLE.has(own.overflowY)) {
-      return borderTones(style);
-    }
-  }
-
-  return edgesOver(node, style, text);
-};
-
 const veils = (
   node: Element,
   style: CSSStyleDeclaration,
-  { el, text }: Pick<Judge, "el" | "text">
+  el: Element
 ): boolean => {
   const alpha =
     (parseColor(style.backgroundColor)?.rgba.a ?? Number.NaN) *
     Number(style.opacity);
-  const edges = edgesFor(node, style, { el, text });
 
-  return (
-    (!(alpha === 0 || alpha >= 1) ||
-      edges === null ||
-      edges.some((edge) => edge.a > 0)) &&
-    paintsAbove(node, el)
-  );
+  return !(alpha === 0 || alpha >= 1) && paintsAbove(node, el);
 };
 
 const faint = (node: Element, { base, el, fg, need }: Judge): boolean => {
@@ -5019,7 +4981,7 @@ const aboveHolds = (
 ): boolean =>
   tagOf(node) === "svg" && paintsAbove(node, judge.el)
     ? strokedHolds(node, style, judge, judge.text, ctx)
-    : !veils(node, style, judge) ||
+    : !veils(node, style, judge.el) ||
       (node !== judge.el &&
         judge.el.contains(node) &&
         veilHolds(node, style, judge));
