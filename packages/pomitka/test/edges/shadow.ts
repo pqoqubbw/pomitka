@@ -4,6 +4,14 @@ const host = (inner: string, outer = ""): string =>
   `<div id="h">${outer}<template shadowrootmode="open">${inner}</template></div>`;
 
 const TABLE: Record<string, readonly EdgeCase[]> = {
+  "aria-attr": [
+    {
+      expect: { "#h >>> #a": "certain" },
+      html: host(`<div id="a" aria-labeledby="x">x</div>`),
+      name: "misspelt attribute in a shadow root",
+      why: "the rule reads only the element's own attributes, meta.shadow",
+    },
+  ],
   "aria-prohibited": [
     {
       expect: { "#a": "safe" },
@@ -69,6 +77,14 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
   ],
   "image-alt": [
     {
+      expect: { "#h >>> #a": "certain" },
+      html: host(
+        `<img id="a" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="20" height="20">`
+      ),
+      name: "image without alt in a shadow root",
+      why: "own attributes decide it, meta.shadow",
+    },
+    {
       expect: { "#h >>> #a": "none" },
       html: host(
         `<img id="a" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="20" height="20">`
@@ -119,6 +135,12 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
     },
   ],
   name: [
+    {
+      expect: { "#h >>> #a": "certain" },
+      html: host(`<button id="a"></button>`),
+      name: "empty button in a shadow root",
+      why: "ACT 97a4e1, no content anywhere",
+    },
     {
       expect: { "#a": "any" },
       html: '<button id="a"><span id="h"><template shadowrootmode="open"><span aria-hidden="true"><slot></slot></span></template>Save</span></button>',
@@ -189,6 +211,14 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       ),
       name: "empty button in the shadow root of an inert host",
       why: "HTML inert covers the host's flat-tree descendants; ACT 97a4e1 is inapplicable",
+    },
+  ],
+  role: [
+    {
+      expect: { "#h >>> #a": "certain" },
+      html: host(`<div id="a" role="buton">x</div>`),
+      name: "invalid role in a shadow root",
+      why: "own attribute, meta.shadow",
     },
   ],
   target: [

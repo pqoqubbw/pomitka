@@ -773,6 +773,12 @@ const KEYSHORTCUTS: readonly EdgeCase[] = [
     name: "github-style single-key shortcuts",
     why: "printable characters",
   },
+  {
+    expect: { "#h >>> #a": "certain" },
+    html: '<div id="h"><template shadowrootmode="open"><button id="a" aria-keyshortcuts="Ctrl+S">Save</button></template></div>',
+    name: "inside a shadow root",
+    why: "reads only the element's own attribute",
+  },
 ];
 
 const LAYOUT_TABLE: readonly EdgeCase[] = [
