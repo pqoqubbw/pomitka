@@ -825,8 +825,15 @@ const RANGES = new WeakMap<Document, Range>();
 
 const BOXLESS = new Set(["contents", "inline", "none"]);
 
-const clipped = (style: CSSStyleDeclaration, axis: string): boolean =>
-  axis === "clip" && leadingNumber(style.overflowClipMargin) === 0;
+const clipped = (style: CSSStyleDeclaration, axis: string): boolean => {
+  if (axis !== "clip") {
+    return false;
+  }
+
+  const margin: string | undefined = style.overflowClipMargin;
+
+  return margin === undefined || margin === "" || leadingNumber(margin) === 0;
+};
 
 const clamped = (style: CSSStyleDeclaration): boolean =>
   style.overflowY === "hidden" &&
