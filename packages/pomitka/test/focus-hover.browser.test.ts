@@ -3,6 +3,7 @@ import { userEvent } from "vitest/browser";
 
 import { wait } from "../src/live/keyboard";
 import {
+  CONFIRM_MS,
   DISMISS_MS,
   DWELL_MS,
   hoverContent,
@@ -203,6 +204,27 @@ describe("live hover content check", () => {
     await expect
       .poll(() => findings(current), POLL)
       .toStrictEqual(["trigger:hover-content:certain:hoverable"]);
+  });
+
+  it("accepts a tooltip that is rendered again while hovered", async () => {
+    const current = await run(`${PAGE}${TRIGGER}`);
+    const trigger = element("#trigger");
+
+    tooltipFor(trigger, { hoverable: true });
+
+    trigger.addEventListener("pointerenter", () => {
+      setTimeout(() => {
+        const old = document.querySelector("#tip");
+
+        old?.replaceWith(old.cloneNode(true));
+      }, NOTICED_MS);
+    });
+
+    await userEvent.hover(trigger);
+    await wait(NOTICED_MS * 2 + CONFIRM_MS + TICK_MS);
+    await current.flushNow();
+
+    expect(findings(current)).toStrictEqual([]);
   });
 
   it("accepts a tooltip the pointer can move onto", async () => {

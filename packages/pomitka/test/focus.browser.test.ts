@@ -65,11 +65,12 @@ describe("live focus checks", () => {
        <button id="styled">styled</button>
        <button id="last">last</button>
        <div><input id="field" aria-label="field" style="outline: none"></div>
+       <div><select id="pick" aria-label="pick" style="outline: none"><option>one</option></select></div>
        <div><button id="tail">tail</button></div>`,
       "aa"
     );
 
-    await tabThrough(7);
+    await tabThrough(8);
 
     await expect
       .poll(() => findings(current), POLL)
@@ -178,6 +179,19 @@ describe("live focus checks", () => {
     await expect
       .poll(() => findings(current), POLL)
       .toStrictEqual(["under:focus-obscured:certain"]);
+  });
+
+  it("accepts an element that hands focus on before the recheck", async () => {
+    const current = await run(
+      `${HEADER}<div id="slides" tabindex="0" style="margin-top: 30px; height: 20px" onfocus="requestAnimationFrame(() => document.getElementById('slide').focus())">slides</div><button id="slide" style="display: block; margin-top: 200px">slide</button>`,
+      "aa"
+    );
+
+    await tabThrough(1);
+    await current.flushNow();
+
+    expect(document.activeElement?.id).toBe("slide");
+    expect(findings(current)).toStrictEqual([]);
   });
 
   it("flags partly hidden focus only at aaa", async () => {

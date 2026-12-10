@@ -45,6 +45,8 @@ describe("live action checks", () => {
           </div>
           <div role="tabpanel" id="panel-c" aria-labelledby="tab-c" hidden>panel c</div>
           <div role="tabpanel" id="panel-d" aria-labelledby="tab-c">panel d</div>
+          <div id="key" role="button" tabindex="0" aria-expanded="false" aria-controls="p-key" onkeydown="if (event.key === 'Enter') { ${TOGGLE} }" data-expect="aria-state-sync:certain">filters</div>
+          <div id="p-key" hidden>filter list</div>
         </section>`,
           [ariaStateSync]
         );
@@ -57,6 +59,10 @@ describe("live action checks", () => {
           "#tab-b",
           "#tab-c",
         ]);
+
+        element("#key").focus();
+        await userEvent.keyboard("{Enter}");
+        await acted();
 
         await expect
           .poll(() => mismatches(current, "aa"), POLL)

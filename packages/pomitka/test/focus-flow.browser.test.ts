@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { wait } from "../src/live/keyboard";
 import { focusEscape } from "../src/rules/focus-escape";
@@ -153,6 +154,30 @@ describe("live focus flow checks", () => {
     await tabThrough(3);
 
     expect(document.activeElement?.id).toBe("guard");
+    expect(findings(current)).toStrictEqual([]);
+  });
+
+  it("accepts tab from the last dialog button out of the page", async () => {
+    const current = await run(DIALOG.replace(/<button id="page"[^]*$/u, ""));
+
+    await tabThrough(3);
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+
+  it("accepts enter on a dialog button that moves focus to the page", async () => {
+    const current = await run(
+      DIALOG.replace(
+        '<button id="last"',
+        '<button id="find" style="display: block" onclick="document.getElementById(\'page\').focus()">find on page</button><button id="last"'
+      )
+    );
+
+    element("#find").focus();
+    await userEvent.keyboard("{Enter}");
+    await wait(QUIET_MS);
+
+    expect(document.activeElement?.id).toBe("page");
     expect(findings(current)).toStrictEqual([]);
   });
 

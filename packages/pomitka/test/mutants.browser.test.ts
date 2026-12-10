@@ -3,12 +3,27 @@ import { describe } from "vitest";
 import { edgeSuite } from "./edges";
 import type { EdgeCase } from "./edges";
 
+const ALT_TEXT: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none" },
+    html: '<img id="a" alt="" title="Team photo" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-lazy-srcset="team.jpg 1x, team-2x.jpg 2x">',
+    name: "lazy image placeholder with a title and empty alt",
+    why: "a lazy loader swaps the real image in later, so the placeholder is not judged yet",
+  },
+];
+
 const ARIA_ALLOWED: readonly EdgeCase[] = [
   {
     expect: { "#a": "none" },
     html: '<aside id="a" aria-pressed="true">x</aside>',
     name: "unsupported attribute on aside",
     why: "aside maps to complementary or generic depending on the spec, so no role to judge against",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<video id="a" controls aria-pressed="true"></video>',
+    name: "aria-pressed on a video with controls",
+    why: "ARIA in HTML: video has no role, so only global aria attributes are allowed",
   },
 ];
 
@@ -34,6 +49,18 @@ const ARIA_CONFLICT: readonly EdgeCase[] = [
     name: "readonly url field with aria-readonly false",
     why: "ARIA in HTML: aria-readonly=false must not be used with readonly",
   },
+  {
+    expect: { "#a": "certain" },
+    html: '<select id="a" aria-label="size" required aria-required="false"><option>S</option></select>',
+    name: "required select with aria-required false",
+    why: "ARIA in HTML: aria-required=false must not be used with required",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<input id="a" type="email" aria-label="email" readonly aria-readonly="false">',
+    name: "readonly email field with aria-readonly false",
+    why: "ARIA in HTML: aria-readonly=false must not be used with readonly",
+  },
 ];
 
 const ARIA_KEYSHORTCUTS: readonly EdgeCase[] = [
@@ -48,6 +75,18 @@ const ARIA_KEYSHORTCUTS: readonly EdgeCase[] = [
     html: '<button id="a" aria-keyshortcuts="SymbolLock">Symbols</button>',
     name: "lock key alone",
     why: "a lock key may act as a modifier on some keyboards",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<button id="a" aria-keyshortcuts="Ctl+S">Save</button>',
+    name: "keyboard label ctl instead of Control",
+    why: "ARIA 1.2 MUST: modifiers use the UI Events key names, and Ctl is not one",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<button id="a" aria-keyshortcuts="Fn+F11">Full screen</button>',
+    name: "fn modifier on a laptop shortcut",
+    why: "Fn is a UI Events modifier key name",
   },
 ];
 
@@ -64,6 +103,30 @@ const ARIA_PROHIBITED: readonly EdgeCase[] = [
     name: "role none with aria-label on a heading",
     why: "a global aria attribute keeps the heading role, which allows a name",
   },
+  {
+    expect: { "#a": "none" },
+    html: '<p>Results for <mark id="a" aria-label="search term">pomitka</mark></p>',
+    name: "aria-label on a search highlight mark",
+    why: "the ARIA 1.3 draft gives mark its own role, so prohibited names on it are not certain",
+  },
+];
+
+const ARIA_OWNS: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none", "#b": "certain" },
+    html: '<div id="a" role="listbox" aria-label="results" aria-owns="later"></div><div role="list" aria-owns="item"></div><div id="b" role="list" aria-owns="item"></div><div id="item" role="listitem">x</div>',
+    name: "owner pointing at an id that is not rendered yet",
+    why: "a missing target is no second owner, while two lists owning one item break ARIA 1.2",
+  },
+];
+
+const ARIA_REQUIRED: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none" },
+    html: '<h3 id="a" role="heading">Shipping</h3>',
+    name: "h3 with a redundant heading role",
+    why: "the native h3 supplies the level that role heading needs",
+  },
 ];
 
 const CONTAINER_NAME: readonly EdgeCase[] = [
@@ -78,6 +141,21 @@ const CONTAINER_NAME: readonly EdgeCase[] = [
     html: '<div id="l"><template shadowrootmode="open"><span></span></template></div><div id="a" role="region" aria-labelledby="l">x</div>',
     name: "region labelled by a shadow host with no text",
     why: "the label may come from shadow content pomitka can't read for sure",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<input role="combobox" aria-controls="a" aria-expanded="true" aria-label="Pick a folder"><div id="a" role="treegrid"><div role="row"><div role="gridcell">Docs</div></div></div>',
+    name: "treegrid popup of a combobox",
+    why: "a popup takes its name from the combobox that opens it",
+  },
+];
+
+const CONTRAST: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<div style="position:relative;width:300px;height:80px;background:#fff"><input aria-label="search" value="Search the docs" style="position:absolute;left:0;top:0;width:300px;height:80px;padding:0;border:0;background:#fff;color:#000;font:40px sans-serif;outline:none"><div style="position:absolute;left:0;top:0;width:300px;height:80px;background:rgba(255,255,255,0.6);backdrop-filter:blur(8px)"><p id="a" style="margin:0;color:#767676;font:16px sans-serif">Press / to search</p></div></div>',
+    name: "hint on a frosted layer over a search field",
+    why: "the field text blurs through the layer, so the backdrop under the hint is not one color",
   },
 ];
 
@@ -118,6 +196,12 @@ const LANG_VALID: readonly EdgeCase[] = [
     name: "invalid lang on an element named only by aria-label",
     why: "ACT de46e4: aria-label text is in the language of the element",
   },
+  {
+    expect: { "#a": "certain" },
+    html: '<a id="a" href="/" lang="english" title="Home"><svg width="16" height="16" aria-hidden="true"></svg></a>',
+    name: "invalid lang on an icon link named by its title",
+    why: "ACT de46e4: the title text is in the language of the element",
+  },
 ];
 
 const LINK_IN_TEXT: readonly EdgeCase[] = [
@@ -138,6 +222,21 @@ const LIST: readonly EdgeCase[] = [
   },
 ];
 
+const NAME: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "none" },
+    html: '<img id="a" usemap="#" alt="Floor plan" width="40" height="40" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACw="><map name="floors"><area shape="rect" coords="0,0,10,10" href="/level-1"></map>',
+    name: "image with an empty usemap fragment",
+    why: "usemap=# names no map, so the image is not an image map",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<iframe id="a" width="1" height="1" style="border: 0" src="about:blank"></iframe>',
+    name: "one pixel tracking frame without a title",
+    why: "a frame this small shows nothing, so a missing title is not certain",
+  },
+];
+
 const NESTED: readonly EdgeCase[] = [
   {
     expect: { "#a": "review" },
@@ -154,6 +253,24 @@ const ORIENTATION: readonly EdgeCase[] = [
     name: "portrait rotation on an animated element",
     why: "a running animation may be turning it, so the resting angle is not certain",
   },
+  {
+    expect: { "#a": "review" },
+    html: '<style>@media (orientation: portrait) { #a { transform: rotate(90deg) rotateX(20deg); } }</style><div id="a" style="width:100vw;height:100vh">app</div>',
+    name: "portrait rotation with a 3d tilt",
+    why: "a tilt out of the screen plane makes the turned angle uncertain",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>@media (orientation: portrait) { #a { transform: rotate(90deg); rotate: x 30deg; } }</style><div id="a" style="width:100vw;height:100vh">app</div>',
+    name: "portrait rotation with a rotate property around x",
+    why: "the rotate property adds a 3d turn, so the angle is not certain",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>@media (orientation: portrait) { #a { transform: rotate(90deg); } } @media (orientation: landscape) { #a { transform: inherit; } }</style><div id="a" style="width:100vw;height:100vh">app</div>',
+    name: "landscape transform set to inherit",
+    why: "an inherited transform can't be read from the rule alone",
+  },
 ];
 
 const ROLE: readonly EdgeCase[] = [
@@ -165,6 +282,24 @@ const ROLE: readonly EdgeCase[] = [
   },
 ];
 
+const ROLE_ALLOWED: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "review" },
+    html: '<input id="a" type="url" role="searchbox" aria-label="site">',
+    name: "searchbox role on a url field",
+    why: "ARIA in HTML allows no role on a url field, but axe and older drafts allow some",
+  },
+];
+
+const TD_HEADERS: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "certain" },
+    html: '<table role="treegrid" aria-label="files"><tr><th id="n">Name</th></tr><tr><td id="a" headers="name">a.txt</td></tr></table>',
+    name: "headers pointing at a missing id in a treegrid table",
+    why: "WCAG H43: headers must name header cells of the same table",
+  },
+];
+
 const SPACING: readonly EdgeCase[] = [
   {
     expect: { "#a": "none" },
@@ -172,24 +307,37 @@ const SPACING: readonly EdgeCase[] = [
     name: "important revert-layer spacing",
     why: "revert-layer hands the value back to earlier layers, so a user style can still win",
   },
+  {
+    expect: { "#a": "none" },
+    html: '<p id="a" style="line-height: normal !important">Price 9.99<sup>*</sup></p>',
+    name: "important normal line height on text with a superscript",
+    why: "a superscript moves the line box tops, so their gap is not the line height",
+  },
 ];
 
 describe("mutation survivors", () => {
   edgeSuite("mutants", {
+    "alt-text": ALT_TEXT,
     "aria-allowed": ARIA_ALLOWED,
     "aria-children": ARIA_CHILDREN,
     "aria-conflict": ARIA_CONFLICT,
     "aria-keyshortcuts": ARIA_KEYSHORTCUTS,
+    "aria-owns": ARIA_OWNS,
     "aria-prohibited": ARIA_PROHIBITED,
+    "aria-required": ARIA_REQUIRED,
     autocomplete: AUTOCOMPLETE,
     "container-name": CONTAINER_NAME,
+    contrast: CONTRAST,
     "empty-heading": EMPTY_HEADING,
     "lang-valid": LANG_VALID,
     "link-in-text": LINK_IN_TEXT,
     list: LIST,
+    name: NAME,
     nested: NESTED,
     "orientation-lock": ORIENTATION,
     role: ROLE,
+    "role-allowed": ROLE_ALLOWED,
     spacing: SPACING,
+    "td-headers": TD_HEADERS,
   });
 });

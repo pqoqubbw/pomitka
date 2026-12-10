@@ -9,8 +9,9 @@ import { requiredParent } from "../src/rules/required-parent";
 import { title } from "../src/rules/title";
 import { viewportFont } from "../src/rules/viewport-font";
 import { zoom } from "../src/rules/zoom";
+import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, isOwn, mismatches, settled } from "./helpers";
 
 const ELEMENT_RULES = [list, dupId, requiredParent, langValid];
 
@@ -137,6 +138,29 @@ describe("structure rules", () => {
     attachShadows();
     engine = await audit("aa", ELEMENT_RULES);
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("leaves the html lang to the document rule when the root is html", async () => {
+    document.body.innerHTML = '<p>hello</p><p lang="xx">unknown</p>';
+    document.documentElement.lang = "english";
+
+    engine = createEngine({
+      ignore: [],
+      isOwn,
+      root: document.documentElement,
+      rules: [langValid],
+      target: "aa",
+    });
+
+    const done = settled(engine);
+
+    engine.start();
+    await engine.flushNow();
+    await done;
+
+    expect(
+      [...engine.issues.values()].map((issue) => issue.el.localName)
+    ).toStrictEqual(["p"]);
   });
 
   it("accepts a valid page", async () => {
