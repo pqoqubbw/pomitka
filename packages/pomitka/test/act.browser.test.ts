@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import everyCase from "./act/all/cases.json";
 import cases from "./act/cases.json";
 import map from "./act/map.json";
-import { FRAME_CSS, pooled, selected } from "./oracle";
+import { FRAME_CSS, NARROWED, pooled, selected } from "./oracle";
 import { writeReport } from "./report";
 
 type Case = (typeof cases)[number];
@@ -23,6 +24,7 @@ type Verdict =
 
 const BASE = "/packages/pomitka/test/act/";
 const PROBE = "/__pomitka/probe/act-probe.js";
+const XHTML = "http://www.w3.org/1999/xhtml";
 const WAIT_MS = 12_000;
 const MAPPING = new Map<string, Mapping>(
   Object.entries(map).map(([id, entry]) => [
@@ -56,6 +58,20 @@ const CASES: Case[] = [
 ];
 
 const ACCEPTED = new Set(["307n5z Inapplicable Example 2"]);
+
+const INSTANT_REFRESH = new Set([
+  "24a98a3ff6a69e073f768bb198671ea6a1c4568a",
+  "49d79a4e4e4a994a8eb7cf2eaf59c99d2251cac5",
+  "6a414a1455a58e4505d7c550486d628f0fd80fdd",
+  "d48be8e9b638b9c27714cb3118a335376ed65f0f",
+]);
+
+const FIREFOX_REFRESH =
+  "firefox cancels the probe script when a zero-delay meta refresh starts";
+
+const ENGINE_SKIPS: Readonly<Record<string, Record<string, number>>> = {
+  firefox: { [FIREFOX_REFRESH]: INSTANT_REFRESH.size },
+};
 
 const verdictOf = (expected: string, found: readonly Found[]): Verdict => {
   const certain = found.some((item) => item.tier === "certain");
@@ -104,9 +120,9 @@ const load = async (testcase: Case, level: string): Promise<Found[]> => {
 
     Reflect.set(win, "__act", { level });
 
-    const script = doc.createElement("script");
+    const script = doc.createElementNS(XHTML, "script");
 
-    script.src = PROBE;
+    script.setAttribute("src", PROBE);
     (doc.head ?? doc.documentElement).append(script);
 
     const started = performance.now();
@@ -158,6 +174,18 @@ const rowOf = async (testcase: Case): Promise<Row> => {
     return { act, expected, found: [], id, title, verdict: "skipped" };
   }
 
+  if (server.browser === "firefox" && INSTANT_REFRESH.has(id)) {
+    return {
+      act,
+      error: FIREFOX_REFRESH,
+      expected,
+      found: [],
+      id,
+      title,
+      verdict: "skipped",
+    };
+  }
+
   try {
     const all = await load(testcase, mapping.level);
     const found = all.filter((item) => mapping.rules.includes(item.rule));
@@ -173,7 +201,7 @@ const rowOf = async (testcase: Case): Promise<Row> => {
   } catch (error) {
     return {
       act,
-      error: String(error),
+      error: error instanceof Error ? error.message : String(error),
       expected,
       found: [],
       id,
@@ -205,5 +233,29 @@ describe("act rules test cases", () => {
       .map((row) => `${row.act} ${row.title}`);
 
     expect(wrong).toStrictEqual([]);
+
+    const skipped: Record<string, number> = {};
+
+    for (const row of rows.filter((item) => item.verdict === "skipped")) {
+      const reason = row.error ?? "needs interaction";
+
+      skipped[reason] = (skipped[reason] ?? 0) + 1;
+    }
+
+    expect(
+      NARROWED || {
+        ran: rows.filter((row) => row.verdict !== "skipped").length,
+        skipped,
+      }
+    ).toStrictEqual(
+      NARROWED || {
+        ran: 863 - INSTANT_REFRESH.size * Number(server.browser === "firefox"),
+        skipped: {
+          "needs interaction": 19,
+          "no body": 8,
+          ...ENGINE_SKIPS[server.browser],
+        },
+      }
+    );
   }, 900_000);
 });

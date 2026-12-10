@@ -125,6 +125,10 @@ const scanScript = (frame: boolean): string => `(async () => {
     return null;
   }
 
+  if (lens.destroyed()) {
+    return ${frame ? "null" : "{ bodyless: true }"};
+  }
+
   const settled = await lens.settled(${SETTLE_MS});
 
   if (!settled) {
@@ -1250,6 +1254,17 @@ const scanOnce = async (
   onScan();
 
   const scanned = await evaluate(session, SCAN, own.contextId);
+
+  if (isRecord(scanned) && scanned.bodyless === true) {
+    throw failWith({
+      details: [
+        "pomitka checks html pages, and this document has no <body> element",
+      ],
+      headline: `couldn't check ${session.label}: the page has no body`,
+      reason: "page_error",
+    });
+  }
+
   const found =
     isRecord(scanned) && isReport(scanned.report) ? scanned.report : null;
   const narrow =

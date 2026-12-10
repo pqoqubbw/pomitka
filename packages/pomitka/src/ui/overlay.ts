@@ -81,6 +81,7 @@ type Overlay = {
   dock: (el: Element | null, node: HTMLElement | null) => boolean;
   request: () => void;
   stats: () => Stats;
+  idle: () => boolean;
   destroy: () => void;
 };
 
@@ -4437,6 +4438,9 @@ const createOverlay = (
     return best;
   };
 
+  const idle = (): boolean =>
+    frame === 0 && scrollTimer === 0 && pinsTimer === 0 && !busy();
+
   const stats = (): Stats => {
     const out: Stats = { items: 0, merged: 0, rings: 0 };
 
@@ -4455,6 +4459,7 @@ const createOverlay = (
     chipBox,
     destroy,
     dock,
+    idle,
     pick,
     refresh,
     request: redrawAll,

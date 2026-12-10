@@ -107,17 +107,44 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec vitest run --project "${{ matrix.project }}" --shard "${{ matrix.shard }}" --retry 2
 
+  oracle:
+    name: oracle (chromium)
+    runs-on: ubuntu-24.04
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --ipc=host
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    env:
+      HOME: /root
+      POMITKA_BROWSERS: chromium
+      POMITKA_WORKERS: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: strict oracles
+        run: >-
+          pnpm exec vitest run --project oracle packages/pomitka/test/act.browser.test.ts packages/pomitka/test/axe.browser.test.ts packages/pomitka/test/non-text-contrast-oracle.browser.test.ts packages/pomitka/test/contrast-oracle.browser.test.ts packages/pomitka/test/colour-oracle.browser.test.ts
+
   ci:
     name: ci
     if: ${{ always() }}
-    needs: [static, unit, browser]
+    needs: [static, unit, browser, oracle]
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 5
     steps:
       - name: every job passed
         env:
-          RESULTS: ${{ needs.static.result }} ${{ needs.unit.result }} ${{ needs.browser.result }}
+          RESULTS: ${{ needs.static.result }} ${{ needs.unit.result }} ${{ needs.browser.result }} ${{ needs.oracle.result }}
         run: |
           for result in $RESULTS; do
             [ "$result" = "success" ] || { echo "::error::a job ended with $result"; exit 1; }

@@ -213,6 +213,12 @@ const run = (): Running => {
       shadowRootOf: shadowRootOf(),
     });
 
+    if (instance.destroyed()) {
+      publish({ certain: 0, checking: false, ready: true, review: 0 });
+
+      return;
+    }
+
     if (pageCopy === null) {
       detach = attachOverlay(instance, { closed: true });
       hookOpen();
@@ -224,7 +230,7 @@ const run = (): Running => {
   const resumeOwn = (): void => {
     pageCopy = null;
 
-    if (instance !== null && detach === null) {
+    if (instance !== null && !instance.destroyed() && detach === null) {
       detach = attachOverlay(instance, { closed: true });
       hookOpen();
     }

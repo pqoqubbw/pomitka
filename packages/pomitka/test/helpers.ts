@@ -48,39 +48,68 @@ const audit = async (
   return engine;
 };
 
-const found = (engine: Engine): Map<Element, Set<string>> => {
-  const map = new Map<Element, Set<string>>();
+const SHADOW_MARK = "@shadow";
+
+const anchorOf = (el: Element): Element => {
+  let node = el;
+  let root = node.getRootNode();
+
+  while (root instanceof ShadowRoot) {
+    node = root.host;
+    root = node.getRootNode();
+  }
+
+  return node;
+};
+
+const found = (engine: Pick<Engine, "issues">): Map<Element, string[]> => {
+  const map = new Map<Element, string[]>();
 
   for (const issue of engine.issues.values()) {
-    const set = map.get(issue.el) ?? new Set<string>();
+    const anchor = anchorOf(issue.el);
+    const mark = anchor === issue.el ? "" : SHADOW_MARK;
+    const list = map.get(anchor) ?? [];
 
-    set.add(`${issue.rule}:${issue.tier}`);
-    map.set(issue.el, set);
+    list.push(`${issue.rule}:${issue.tier}${mark}`);
+    map.set(anchor, list);
   }
 
   return map;
 };
 
-const expected = (el: HTMLElement, target: Target): string[] => {
-  const base = el.dataset.expect?.split(" ") ?? [];
-  const aaa = target === "aaa" ? (el.dataset.expectAaa?.split(" ") ?? []) : [];
+const expected = (el: Element, target: Target): string[] => {
+  const data =
+    el instanceof HTMLElement || el instanceof SVGElement
+      ? el.dataset
+      : undefined;
+  const base = data?.expect?.split(" ") ?? [];
+  const aaa = target === "aaa" ? (data?.expectAaa?.split(" ") ?? []) : [];
 
-  return [...base, ...aaa].toSorted();
+  return [...base, ...aaa].filter((key) => key !== "").toSorted();
 };
 
-const mismatches = (engine: Engine, target: Target): string[] => {
+const labelOf = (el: Element): string =>
+  el === document.documentElement || el === document.body
+    ? `<${tagOf(el)}>`
+    : el.outerHTML;
+
+const mismatches = (
+  engine: Pick<Engine, "issues">,
+  target: Target
+): string[] => {
   const actual = found(engine);
+  const checked = new Set<Element>([
+    ...document.body.querySelectorAll("section *"),
+    ...document.querySelectorAll("[data-expect], [data-expect-aaa]"),
+    ...actual.keys(),
+  ]);
 
-  return [...document.body.querySelectorAll<HTMLElement>("section *")].flatMap(
-    (el) => {
-      const got = [...(actual.get(el) ?? [])].toSorted().join(" ");
-      const want = expected(el, target).join(" ");
+  return [...checked].flatMap((el) => {
+    const got = (actual.get(el) ?? []).toSorted().join(" ");
+    const want = expected(el, target).join(" ");
 
-      return got === want
-        ? []
-        : [`${el.outerHTML}: got "${got}", want "${want}"`];
-    }
-  );
+    return got === want ? [] : [`${labelOf(el)}: got "${got}", want "${want}"`];
+  });
 };
 
 const TAB_KEY = server.browser === "webkit" ? "{Alt>}{Tab}{/Alt}" : "{Tab}";

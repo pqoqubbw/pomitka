@@ -135,6 +135,7 @@ const PASTE = `<section>
   <form>${LOGIN}<input id="wipe" type="password" aria-label="password" onpaste="setTimeout(() => { this.value = '' }, 0)" data-expect="paste-blocked:certain"></form>
   <form>${LOGIN}<input id="open" type="password" autocomplete="current-password" aria-label="password"></form>
   <form><input id="signup" type="password" autocomplete="new-password" aria-label="new password" onpaste="return false" data-expect="paste-blocked:review"></form>
+  <form>${LOGIN}<input id="change" type="password" autocomplete="current-password" aria-label="current password" onpaste="return false" data-expect="paste-blocked:review"><input type="password" autocomplete="new-password" aria-label="new password"></form>
   <form>${LOGIN}<input id="full" type="password" autocomplete="current-password" aria-label="password" maxlength="4" value="abcd" onpaste="return false"></form>
   <form>${LOGIN}<input id="mask" type="password" autocomplete="current-password" aria-label="password"></form>
   <form>${LOGIN}<input id="locked" type="password" autocomplete="current-password" aria-label="password" readonly onpaste="return false"></form>
@@ -636,6 +637,7 @@ describe("live interaction checks", () => {
           "#wipe",
           "#open",
           "#signup",
+          "#change",
           "#full",
           "#mask",
           "#locked",

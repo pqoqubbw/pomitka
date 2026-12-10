@@ -167,5 +167,6 @@ describe("colour parsing against painted pixels", () => {
     await writeReport("colour-oracle", rows);
 
     expect(rows).toHaveLength(count);
+    expect(rows.filter((row) => row.verdict !== "ok")).toStrictEqual([]);
   }, 60_000);
 });

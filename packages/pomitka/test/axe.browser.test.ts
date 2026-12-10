@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import map from "./axe-map.json";
 import cases from "./axe/cases.json";
-import { pooled, rowOf, selected, withPage } from "./oracle";
+import { NARROWED, pooled, rowOf, selected, withPage } from "./oracle";
 import type { Found, Row } from "./oracle";
 import { writeReport } from "./report";
 
@@ -226,9 +226,22 @@ describe("axe-core rule integration fixtures", () => {
       ),
     });
 
+    const skipped: Record<string, number> = {};
+
+    for (const check of checks.filter((item) => item.verdict === "skipped")) {
+      const reason = check.note ?? "";
+
+      skipped[reason] = (skipped[reason] ?? 0) + 1;
+    }
+
     expect(
-      checks.filter((check) => check.verdict !== "skipped").length
-    ).toBeGreaterThan(checks.length / 2);
+      NARROWED || {
+        ran: checks.filter((check) => check.verdict !== "skipped").length,
+        skipped,
+      }
+    ).toStrictEqual(
+      NARROWED || { ran: 2319, skipped: { "inside an iframe": 10 } }
+    );
 
     const unexpected = checks
       .filter(

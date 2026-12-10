@@ -242,6 +242,7 @@ describe("structure rules, batch 2", () => {
     engine = null;
     document.body.replaceChildren();
     document.body.removeAttribute("aria-hidden");
+    delete document.body.dataset.expect;
 
     for (const meta of document.querySelectorAll("meta[http-equiv]")) {
       meta.remove();
@@ -295,6 +296,7 @@ describe("structure rules, batch 2", () => {
   it("flags aria-hidden on body as certain", async () => {
     document.body.innerHTML = "<section><p>page</p></section>";
     document.body.setAttribute("aria-hidden", "TRUE");
+    document.body.dataset.expect = "body-hidden:certain";
     engine = await audit("aa", [bodyHidden]);
 
     expect(keysOf(engine, document.body)).toStrictEqual([

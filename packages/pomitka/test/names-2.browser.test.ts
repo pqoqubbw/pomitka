@@ -50,7 +50,7 @@ const AREAS = `
     <img ${IMAGE} usemap="#m8" alt="Map" />
     <map name="m8"><area coords="0,0,10,10" /><area href="/a" aria-hidden="true" coords="0,0,10,10" /></map>
 
-    <img ${IMAGE} usemap="#m9" alt="Map" data-expect="name:certain" />
+    <img ${IMAGE} usemap="#m9" alt="Map" data-expect="name:certain name:certain" />
     <map name="m9"><area href="/a" coords="0,0,10,10" /><area href="/b" coords="10,0,20,10" /></map>
   </section>
 `;
@@ -147,15 +147,15 @@ const LINKS = `
 
 const FRAMES = `
   <section>
-    <iframe class="wait" title="a" tabindex="-1" srcdoc="<button>Go</button>" data-expect="iframe-tabindex:certain"></iframe>
-    <iframe class="wait" title="b" tabindex="-1" srcdoc="<body contenteditable>x</body>" data-expect="iframe-tabindex:certain"></iframe>
+    <iframe class="wait" title="a" tabindex="-1" srcdoc="<button>Go</button>" data-expect="iframe-tabindex:certain" data-expect-aaa="iframe-tabindex:certain"></iframe>
+    <iframe class="wait" title="b" tabindex="-1" srcdoc="<body contenteditable>x</body>" data-expect="iframe-tabindex:certain" data-expect-aaa="iframe-tabindex:certain"></iframe>
     <iframe class="wait" title="c" tabindex="-1" srcdoc="<button tabindex=-1>Go</button>"></iframe>
     <iframe class="wait" title="d" tabindex="-1" srcdoc="<button hidden>Go</button><button disabled>No</button><div inert><a href=#>x</a></div><a>no href</a>"></iframe>
     <iframe class="wait" title="e" tabindex="-1" srcdoc="<div style='display:none'><button>Go</button></div><p>text</p>"></iframe>
     <iframe class="wait" title="f" tabindex="-1" style="display: none" srcdoc="<button>Go</button>"></iframe>
     <div inert><iframe class="wait" title="g" tabindex="-1" srcdoc="<button>Go</button>"></iframe></div>
-    <iframe title="h" tabindex="-1" sandbox srcdoc="<button>Go</button>" data-expect="iframe-tabindex:review"></iframe>
-    <iframe class="wait" title="i" tabindex="-1" sandbox="allow-same-origin" srcdoc="<button>Go</button>" data-expect="iframe-tabindex:certain"></iframe>
+    <iframe title="h" tabindex="-1" sandbox srcdoc="<button>Go</button>" data-expect="iframe-tabindex:review" data-expect-aaa="iframe-tabindex:review"></iframe>
+    <iframe class="wait" title="i" tabindex="-1" sandbox="allow-same-origin" srcdoc="<button>Go</button>" data-expect="iframe-tabindex:certain" data-expect-aaa="iframe-tabindex:certain"></iframe>
     <iframe class="wait" title="j" srcdoc="<button>Go</button>"></iframe>
     <iframe class="wait" title="k" tabindex="0" srcdoc="<button>Go</button>"></iframe>
     <iframe class="wait" title="l" tabindex="-1" aria-hidden="true" srcdoc="<button>Go</button>"></iframe>

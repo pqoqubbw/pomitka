@@ -66,6 +66,9 @@ const HIDDEN = page(
 
 const DARK_ONLY = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>dark</title><style>p{color:#111;background:#fff;font-size:16px}@media (prefers-color-scheme: dark){p{color:#333;background:#000}}</style></head><body><main><p>words in a paragraph</p></main></body></html>`;
 
+const SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><text x="4" y="24" fill="#ccc">hi</text></svg>';
+
 const ESCAPE =
   '<slot></slot><div style="position:absolute;left:0;top:0;width:160px;height:22px;background:#eee"></div>';
 
@@ -157,6 +160,13 @@ const site = async (
 ): Promise<Site> => {
   const served: Site = { html, url: "" };
   const server = createServer((request, response) => {
+    if (request.url === "/icon.svg") {
+      response.setHeader("content-type", "image/svg+xml");
+      response.end(SVG);
+
+      return;
+    }
+
     response.setHeader("content-type", "text/html");
 
     if (request.url === "/404") {
@@ -303,6 +313,22 @@ describe.concurrent("pomitka cli", () => {
 
       expect(checked.stdout).toContain(
         `✗ couldn't check ${served.url}: the page kept reloading\n  it loaded a new document 4 times while pomitka was checking\n`
+      );
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "fails a document without a body instead of calling it clean",
+    async ({ onTestFinished }) => {
+      const served = await site(FIXED, onTestFinished);
+      const cwd = scratch("pomitka-bodyless-");
+      const checked = await runCli(["check", `${served.url}icon.svg`], cwd);
+
+      expect(checked.code).toBe(3);
+
+      expect(checked.stdout).toContain(
+        "✗ couldn't check /icon.svg: the page has no body\n  pomitka checks html pages, and this document has no <body> element\n"
       );
     },
     TIMEOUT_MS

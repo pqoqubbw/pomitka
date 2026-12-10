@@ -88,7 +88,7 @@ const serve = async (pages: Pages): Promise<Server> => {
     const page = pages[path];
 
     response.writeHead(page === undefined ? 404 : 200, {
-      "content-type": "text/html",
+      "content-type": path.endsWith(".svg") ? "image/svg+xml" : "text/html",
     });
 
     response.end(page ?? "<!doctype html><title>missing</title>");
