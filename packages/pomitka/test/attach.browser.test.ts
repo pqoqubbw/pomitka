@@ -101,6 +101,8 @@ describe("overlay glue", () => {
     }
 
     model.clear();
+    CALLS.apply = 0;
+    CALLS.set = 0;
     document.body.replaceChildren();
   });
 
