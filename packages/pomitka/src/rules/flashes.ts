@@ -900,4 +900,4 @@ const flashes: Rule = {
   watch,
 };
 
-export { flashes };
+export { FIRST_SCAN_MS, flashes, WINDOW_MS };

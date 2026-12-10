@@ -1,13 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { wait } from "../src/live/keyboard";
-import { fakeLink } from "../src/rules/fake-link";
+import { nextFrame, wait } from "../src/live/keyboard";
+import { fakeLink, SETTLE_MS } from "../src/rules/fake-link";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer } from "./helpers";
 
 const POLL = { interval: 50, timeout: 6000 };
-const QUIET_MS = 400;
 
 const START = location.href;
 
@@ -84,7 +83,14 @@ describe("fake-link", () => {
 
     for (const selector of CLICKS) {
       await userEvent.click(element(selector));
-      await wait(selector === "#slow" ? QUIET_MS + 200 : 50);
+
+      await vi.waitFor(() => {
+        if (selector === "#slow" && location.href === START) {
+          throw new Error("the slow control has not navigated yet");
+        }
+      }, POLL);
+
+      await nextFrame();
       history.replaceState(null, "", START);
     }
 
@@ -92,6 +98,10 @@ describe("fake-link", () => {
     history.replaceState(null, "", START);
 
     await expect.poll(() => mismatches(current, "aa"), POLL).toStrictEqual([]);
+    await wait(SETTLE_MS);
+    await current.flushNow();
+
+    expect(mismatches(current, "aa")).toStrictEqual([]);
 
     expect(
       [...current.issues.values()].map((issue) => issue.tier)
@@ -125,12 +135,15 @@ describe("fake-link", () => {
 
     for (const selector of ["#saves", "#fires", "#opens"]) {
       await userEvent.click(element(selector));
-      await wait(QUIET_MS);
+      await expect.poll(() => location.href, POLL).not.toBe(START);
+      await nextFrame();
       history.replaceState(null, "", START);
     }
 
     await expect.poll(() => mismatches(current, "aa"), POLL).toStrictEqual([]);
-    await wait(QUIET_MS * 2);
+    await wait(SETTLE_MS);
+    await current.flushNow();
+
     expect(mismatches(current, "aa")).toStrictEqual([]);
   });
 });

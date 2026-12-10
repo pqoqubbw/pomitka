@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { AXE_ACCEPTED } from "./accepted";
 import map from "./axe-map.json";
 import cases from "./axe/cases.json";
 import { NARROWED, pooled, rowOf, selected, withPage } from "./oracle";
@@ -188,20 +189,6 @@ const checksOf = async (fixture: Fixture): Promise<Check[]> => {
   }
 };
 
-const ACCEPTED = new Set([
-  "rules/aria-allowed-attr/passes.html #pass65",
-  "rules/aria-allowed-attr/passes.html #pass66",
-  "rules/aria-allowed-attr/passes.html #pass92",
-  "rules/aria-allowed-attr/passes.html #pass93",
-  "rules/aria-allowed-attr/passes.html #pass94",
-  "rules/aria-allowed-attr/passes.html #pass95",
-  "rules/aria-deprecated-role/aria-deprecated-role.html #pass5",
-  "rules/aria-deprecated-role/aria-deprecated-role.html #pass6",
-  "rules/aria-deprecated-role/aria-deprecated-role.html #pass7",
-  "rules/nested-interactive/nested-interactive.html #pass8",
-  "rules/nested-interactive/nested-interactive.html #pass10",
-]);
-
 describe("axe-core rule integration fixtures", () => {
   it("runs every fixture and reports findings on passing nodes", async () => {
     const perFixture = await pooled(
@@ -243,15 +230,28 @@ describe("axe-core rule integration fixtures", () => {
       NARROWED || { ran: 2319, skipped: { "inside an iframe": 10 } }
     );
 
-    const unexpected = checks
+    const found = checks
       .filter(
-        (check) =>
-          check.verdict === "false-positive" &&
-          check.related === true &&
-          !ACCEPTED.has(`${check.fixture} ${String(check.selector)}`)
+        (check) => check.verdict === "false-positive" && check.related === true
       )
-      .map((check) => `${check.fixture} ${String(check.selector)}`);
+      .flatMap((check) =>
+        check.certain
+          .filter((row) =>
+            (MAPPING.get(check.axe)?.rules ?? []).includes(row.rule)
+          )
+          .map(
+            (row) =>
+              `${check.fixture} ${String(check.selector)} ${row.rule}:${row.tier}`
+          )
+      );
 
-    expect(unexpected).toStrictEqual([]);
+    expect({
+      unexpected: [...new Set(found)].filter(
+        (key) => !Object.hasOwn(AXE_ACCEPTED, key)
+      ),
+      unused: NARROWED
+        ? []
+        : Object.keys(AXE_ACCEPTED).filter((key) => !found.includes(key)),
+    }).toStrictEqual({ unexpected: [], unused: [] });
   }, 900_000);
 });

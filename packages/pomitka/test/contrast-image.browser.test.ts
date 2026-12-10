@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPomitka } from "../src";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, sleep } from "./helpers";
+import { audit } from "./helpers";
+import { settle } from "./settle";
 
 const blobUrl = (parts: BlobPart[], type: string): string =>
   URL.createObjectURL(new Blob(parts, { type }));
@@ -138,11 +139,20 @@ const onBody = (url: string, size = ""): string =>
   `<style>body { background: rgb(255, 255, 255) url("${url}") ${size}; }</style>
    <p data-probe style="margin: 20px; color: rgb(0, 0, 0); font: 16px sans-serif">Text on an image</p>`;
 
+const RECHECK = { interval: 100, timeout: 4000 };
+
+const RELEASE_AFTER_MS = 1200;
+
 const until = async (engine: Engine, want: string): Promise<string> => {
-  for (let tries = 0; tries < 40 && verdict(engine) !== want; tries += 1) {
-    await sleep(100);
-    await engine.flushNow();
-  }
+  await vi
+    .waitFor(async () => {
+      await engine.flushNow();
+
+      if (verdict(engine) !== want) {
+        throw new Error(`still ${verdict(engine)}`);
+      }
+    }, RECHECK)
+    .catch(() => null);
 
   return verdict(engine);
 };
@@ -166,6 +176,7 @@ describe("contrast on background images", () => {
     const engine = await audit("aa", [contrast]);
 
     engines.push(engine);
+    await settle(engine);
 
     return engine;
   };
@@ -227,10 +238,9 @@ describe("contrast on background images", () => {
   });
 
   it("rechecks text once a slow image arrives", async () => {
-    const key = `image-slow${Date.now()}`;
+    const key = `image-slow-${crypto.randomUUID()}`;
 
     document.body.innerHTML = onBody(`/__pomitka/hold/${key}`);
-    await sleep(200);
 
     const engine = await audit("aa", [contrast]);
 
@@ -244,14 +254,14 @@ describe("contrast on background images", () => {
   });
 
   it("settles once a slow image the check waits for has arrived", async () => {
-    const key = `image-settle${Date.now()}`;
+    const key = `image-settle-${crypto.randomUUID()}`;
 
     document.body.innerHTML = onBody(`/__pomitka/hold/${key}`);
 
     const instance = createPomitka({ rules: [contrast] });
     const release = setTimeout(() => {
       void fetch(`/__pomitka/release/${key}`);
-    }, 1200);
+    }, RELEASE_AFTER_MS);
 
     try {
       await instance.settled();

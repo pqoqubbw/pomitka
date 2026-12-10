@@ -101,6 +101,8 @@ describe("overlay glue", () => {
     }
 
     model.clear();
+    CALLS.apply = 0;
+    CALLS.set = 0;
     document.body.replaceChildren();
   });
 
@@ -160,7 +162,7 @@ describe("overlay glue", () => {
       expect(shown().toSorted()).toStrictEqual(expected(instance).toSorted());
     }
 
-    expect(CALLS.apply).toBeGreaterThan(0);
+    expect(CALLS.apply).toBe(steps.length);
 
     detach();
   });
@@ -205,8 +207,8 @@ describe("overlay glue", () => {
     const idOf = (id: string): string =>
       instance.json().find((issue) => issue.selector.includes(id))?.id ?? "";
 
-    expect(instance.answer(idOf("#t"), "fine")).toBeTruthy();
-    expect(instance.answer(idOf("#u"), "bug")).toBeTruthy();
+    expect(instance.answer(idOf("#t"), "fine")).toBe(true);
+    expect(instance.answer(idOf("#u"), "bug")).toBe(true);
     await settle(instance);
 
     expect([shown().toSorted(), chipsOf("t")]).toStrictEqual([

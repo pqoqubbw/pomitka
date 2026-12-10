@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { server } from "vitest/browser";
 
+import { ACT_ACCEPTED } from "./accepted";
 import everyCase from "./act/all/cases.json";
 import cases from "./act/cases.json";
 import map from "./act/map.json";
 import { FRAME_CSS, NARROWED, pooled, selected } from "./oracle";
+import { probeResult } from "./probe-state";
 import { writeReport } from "./report";
 
 type Case = (typeof cases)[number];
@@ -56,8 +58,6 @@ const CASES: Case[] = [
       title: testcase.title,
     })),
 ];
-
-const ACCEPTED = new Set(["307n5z Inapplicable Example 2"]);
 
 const INSTANT_REFRESH = new Set([
   "24a98a3ff6a69e073f768bb198671ea6a1c4568a",
@@ -125,32 +125,11 @@ const load = async (testcase: Case, level: string): Promise<Found[]> => {
     script.setAttribute("src", PROBE);
     (doc.head ?? doc.documentElement).append(script);
 
-    const started = performance.now();
+    const result = structuredClone(
+      await probeResult(win, "__act", WAIT_MS)
+    ) as { issues: Found[] };
 
-    for (;;) {
-      const probe: unknown = Reflect.get(win, "__act");
-      const state = typeof probe === "object" && probe !== null ? probe : {};
-
-      if ("error" in state) {
-        throw new Error(String(state.error));
-      }
-
-      if ("result" in state) {
-        const result = structuredClone(state.result) as {
-          issues: Found[];
-        };
-
-        return result.issues;
-      }
-
-      if (performance.now() - started > WAIT_MS) {
-        throw new Error("probe timed out");
-      }
-
-      await new Promise((resolve) => {
-        setTimeout(resolve, 25);
-      });
-    }
+    return result.issues;
   } finally {
     frame.remove();
   }
@@ -224,15 +203,22 @@ describe("act rules test cases", () => {
 
     await writeReport("act", rows);
 
-    const wrong = rows
-      .filter(
-        (row) =>
-          row.verdict === "false-positive" &&
-          !ACCEPTED.has(`${row.act} ${row.title}`)
-      )
-      .map((row) => `${row.act} ${row.title}`);
+    const found = rows
+      .filter((row) => row.verdict === "false-positive")
+      .flatMap((row) =>
+        row.found
+          .filter((item) => item.tier === "certain")
+          .map((item) => `${row.act} ${row.title} ${item.rule}:${item.tier}`)
+      );
 
-    expect(wrong).toStrictEqual([]);
+    expect({
+      unexpected: [...new Set(found)].filter(
+        (key) => !Object.hasOwn(ACT_ACCEPTED, key)
+      ),
+      unused: NARROWED
+        ? []
+        : Object.keys(ACT_ACCEPTED).filter((key) => !found.includes(key)),
+    }).toStrictEqual({ unexpected: [], unused: [] });
 
     const skipped: Record<string, number> = {};
 

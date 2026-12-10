@@ -3,12 +3,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createPomitka } from "../src";
 import type { Instance } from "../src";
 import { wait } from "../src/live/keyboard";
-import { focusObscured } from "../src/rules/focus-obscured";
+import { focusObscured, RECHECK_MS } from "../src/rules/focus-obscured";
 import { focusVisible } from "../src/rules/focus-visible";
 import type { LiveContext, Rule } from "../src/types";
 import { pressTab } from "./helpers";
-
-const QUIET_MS = 400;
 
 const live: Instance[] = [];
 
@@ -28,7 +26,7 @@ const THROWS_ON_KEY: Rule = {
       throw new Error("broken handler");
     });
     const onFocus = ctx.guard(async () => {
-      await wait(1);
+      await wait(0);
 
       throw new Error("broken async handler");
     });
@@ -108,9 +106,9 @@ describe("focus rules on hostile pages", () => {
     try {
       Reflect.set(window, "Promise", partial);
       await pressTab();
-      await wait(QUIET_MS);
+      await wait(RECHECK_MS);
       await pressTab();
-      await wait(QUIET_MS);
+      await wait(RECHECK_MS);
     } finally {
       Reflect.set(window, "Promise", native);
       page.stop();
@@ -134,9 +132,8 @@ describe("focus rules on hostile pages", () => {
 
     try {
       await pressTab();
-      await wait(QUIET_MS);
       await pressTab();
-      await wait(QUIET_MS);
+      await expect.poll(() => reported).toStrictEqual(["throws-on-key"]);
     } finally {
       page.stop();
     }

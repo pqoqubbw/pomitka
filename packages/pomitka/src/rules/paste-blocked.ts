@@ -335,4 +335,4 @@ const pasteBlocked: Rule = {
   watch,
 };
 
-export { pasteBlocked };
+export { AFTER_MS, pasteBlocked };

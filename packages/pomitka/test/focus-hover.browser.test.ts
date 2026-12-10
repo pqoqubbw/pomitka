@@ -2,11 +2,22 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { wait } from "../src/live/keyboard";
-import { hoverContent } from "../src/rules/hover-content";
+import {
+  DISMISS_MS,
+  DWELL_MS,
+  hoverContent,
+  TICK_MS,
+} from "../src/rules/hover-content";
 import type { Engine } from "../src/watch/engine";
 import { audit, parkPointer, pressTab } from "./helpers";
 
 const POLL = { interval: 50, timeout: 4000 };
+
+const NOTICED_MS = TICK_MS * 3;
+
+const TOAST_MS = 300;
+
+const AFTER_DISMISS_MS = DISMISS_MS + TICK_MS;
 
 const findings = (engine: Engine): string[] =>
   [...engine.issues.values()]
@@ -159,7 +170,7 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), {});
     await userEvent.hover(element("#trigger"));
-    await wait(200);
+    await wait(NOTICED_MS);
 
     await userEvent.hover(element("#landing"));
 
@@ -173,7 +184,7 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { fade: 250 });
     await userEvent.hover(element("#trigger"));
-    await wait(200);
+    await wait(NOTICED_MS);
     await userEvent.hover(element("#landing"));
 
     await expect
@@ -186,7 +197,7 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { role: "hidden" });
     await userEvent.hover(element("#trigger"));
-    await wait(200);
+    await wait(NOTICED_MS);
     await userEvent.hover(element("#landing"));
 
     await expect
@@ -199,11 +210,13 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { hoverable: true });
     await userEvent.hover(element("#trigger"));
-    await wait(200);
+    await wait(NOTICED_MS);
     await userEvent.hover(element("#tip"));
-    await wait(200);
+    await wait(DWELL_MS);
     await parkPointer();
-    await wait(300);
+    await wait(DWELL_MS);
+
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -213,7 +226,7 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { role: "" });
     await userEvent.hover(element("#trigger"));
-    await wait(200);
+    await wait(NOTICED_MS);
 
     await userEvent.hover(element("#landing"));
 
@@ -227,7 +240,6 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { autoHide: 400, hoverable: true });
     await userEvent.hover(element("#trigger"));
-    await wait(1000);
 
     await expect
       .poll(() => findings(current), POLL)
@@ -239,9 +251,8 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { autoHide: 400, hoverable: true });
     await userEvent.hover(element("#trigger"));
-    await wait(100);
+    await wait(TICK_MS * 2);
     window.dispatchEvent(new Event("scroll"));
-    await wait(900);
 
     await expect
       .poll(() => findings(current), POLL)
@@ -253,9 +264,11 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { hoverable: true });
     await userEvent.hover(element("#trigger"));
-    await wait(200);
+    await wait(NOTICED_MS);
     await userEvent.click(element("#trigger"));
-    await wait(600);
+    await wait(AFTER_DISMISS_MS);
+
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -265,7 +278,7 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { escape: false, hoverable: true });
     await userEvent.hover(element("#trigger"));
-    await wait(200);
+    await wait(NOTICED_MS);
     await userEvent.keyboard("{Escape}");
 
     await expect
@@ -278,9 +291,11 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { hoverable: true });
     await userEvent.hover(element("#trigger"));
-    await wait(200);
+    await wait(NOTICED_MS);
     await userEvent.keyboard("{Escape}");
-    await wait(900);
+    await wait(AFTER_DISMISS_MS);
+
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -290,9 +305,11 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { escape: false, hoverable: true });
     await userEvent.hover(element("#trigger"));
-    await wait(200);
+    await wait(NOTICED_MS);
     await userEvent.keyboard("{Escape}");
-    await wait(900);
+    await wait(AFTER_DISMISS_MS);
+
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -304,9 +321,11 @@ describe("live hover content check", () => {
 
     tooltipFor(element("#trigger"), { escape: false, role: "" });
     await userEvent.hover(element("#trigger"));
-    await wait(200);
+    await wait(NOTICED_MS);
     await userEvent.keyboard("{Escape}");
-    await wait(900);
+    await wait(AFTER_DISMISS_MS);
+
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -319,7 +338,6 @@ describe("live hover content check", () => {
     tooltipFor(element("#trigger"), { autoHide: 400 });
     element("#start").focus();
     await pressTab();
-    await wait(1000);
 
     await expect
       .poll(() => findings(current), POLL)
@@ -340,14 +358,16 @@ describe("live hover content check", () => {
 
     for (let round = 0; round < 2; round += 1) {
       await userEvent.hover(element("#trigger"));
-      await wait(200);
+      await wait(NOTICED_MS);
       await userEvent.hover(element("#css-tip"));
-      await wait(200);
+      await wait(DWELL_MS);
       await parkPointer();
-      await wait(200);
+      await wait(NOTICED_MS);
     }
 
     style.remove();
+
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -365,11 +385,18 @@ describe("live hover content check", () => {
 
       setTimeout(() => {
         toast.remove();
-      }, 300);
+      }, TOAST_MS);
     });
 
     await userEvent.hover(element("#trigger"));
-    await wait(900);
+
+    await expect
+      .poll(() => document.querySelector('[role="status"]'), POLL)
+      .toBeNull();
+
+    await wait(AFTER_DISMISS_MS);
+
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });

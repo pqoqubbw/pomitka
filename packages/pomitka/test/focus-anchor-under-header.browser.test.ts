@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
-import { wait } from "../src/live/keyboard";
-import { anchorUnderHeader } from "../src/rules/anchor-under-header";
+import { nextFrame } from "../src/live/keyboard";
+import {
+  anchorUnderHeader,
+  STILL_FRAMES,
+} from "../src/rules/anchor-under-header";
 import type { Finding, LiveContext } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer } from "./helpers";
 
 const POLL = { interval: 50, timeout: 3000 };
-const SETTLE_MS = 400;
 
 const START = location.href;
 
@@ -39,10 +41,17 @@ const element = (selector: string): HTMLElement => {
   return el;
 };
 
+const jumpMeasured = async (frame = 0): Promise<void> => {
+  if (frame <= STILL_FRAMES + 1) {
+    await nextFrame();
+    await jumpMeasured(frame + 1);
+  }
+};
+
 const jump = async (selectors: readonly string[]): Promise<void> => {
   for (const selector of selectors) {
     await userEvent.click(element(selector));
-    await wait(SETTLE_MS);
+    await jumpMeasured();
   }
 };
 
@@ -141,6 +150,7 @@ describe("anchor-under-header", () => {
     `;
 
     await jump(["#to-plain", "#to-margined"]);
+    await current.flushNow();
 
     expect(mismatches(current, "aa")).toStrictEqual([]);
     expect([...current.issues.values()]).toStrictEqual([]);
@@ -232,7 +242,7 @@ describe("anchor-under-header", () => {
 
     link.addEventListener("click", () => live?.(), { once: true });
     await userEvent.click(link);
-    await wait(SETTLE_MS);
+    await jumpMeasured();
 
     expect(reports).toStrictEqual([]);
 
@@ -241,9 +251,9 @@ describe("anchor-under-header", () => {
     history.replaceState(null, "", START);
     scrollTo(0, 0);
     await userEvent.click(link);
-    await wait(16);
+    await nextFrame();
     again?.();
-    await wait(SETTLE_MS);
+    await jumpMeasured();
 
     expect(reports).toStrictEqual([]);
   });

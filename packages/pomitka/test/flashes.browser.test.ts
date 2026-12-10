@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { wait } from "../src/live/keyboard";
-import { flashes } from "../src/rules/flashes";
+import { nextFrame, wait } from "../src/live/keyboard";
+import { FIRST_SCAN_MS, flashes, WINDOW_MS } from "../src/rules/flashes";
 import type { Target } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit } from "./helpers";
 
 const POLL = { interval: 50, timeout: 4000 };
+
+const AFTER_FIRST_SCAN_MS = FIRST_SCAN_MS + WINDOW_MS / 5;
 
 const CSS = `
 @keyframes blink { 0%, 50% { opacity: 1 } 51%, 100% { opacity: 0 } }
@@ -46,7 +48,8 @@ describe("live flash check", () => {
     document.head.append(style);
     document.body.innerHTML = html;
     before?.();
-    await wait(50);
+    await nextFrame();
+    await nextFrame();
     engine = await audit(target, [flashes]);
 
     return engine;
@@ -109,11 +112,14 @@ describe("live flash check", () => {
     const aa = await audit("aa", [flashes]);
 
     try {
+      await wait(FIRST_SCAN_MS);
+
       await expect
         .poll(() => findings(aaa), POLL)
         .toStrictEqual(["a:certain:2.3.2:general"]);
 
-      await wait(200);
+      await aa.flushNow();
+
       expect(findings(aa)).toStrictEqual([]);
     } finally {
       aa.stop();
@@ -196,7 +202,8 @@ describe("live flash check", () => {
       getComputedStyle(b).getPropertyValue("background-color");
     }
 
-    await wait(200);
+    await nextFrame();
+    await nextFrame();
     document.querySelector("#a")?.classList.add("fast");
 
     await expect
@@ -219,7 +226,8 @@ describe("live flash check", () => {
       "aaa"
     );
 
-    await wait(1200);
+    await wait(AFTER_FIRST_SCAN_MS);
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });

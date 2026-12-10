@@ -131,7 +131,9 @@ const timePass = (
   return seen < 0 ? 0 : spent;
 };
 
-describe.skipIf(POMITKA_BENCH !== "1")(
+const BENCH_OFF = POMITKA_BENCH !== "1";
+
+describe.skipIf(BENCH_OFF)(
   "css index rules on the synthetic bench page",
   () => {
     const styles: HTMLStyleElement[] = [];

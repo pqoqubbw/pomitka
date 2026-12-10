@@ -41,7 +41,7 @@ describe("a page that never settles", () => {
 
       live.push(instance);
 
-      await expect(instance.settled(600)).resolves.toBeFalsy();
+      await expect(instance.settled(600)).resolves.toBe(false);
 
       await flushOf(instance)?.();
 
@@ -81,7 +81,7 @@ describe("a page that never settles", () => {
 
       live.push(instance);
 
-      await expect(instance.settled(SETTLE_WITHIN_MS)).resolves.toBeTruthy();
+      await expect(instance.settled(SETTLE_WITHIN_MS)).resolves.toBe(true);
 
       const slot = document.querySelector("#slot");
 
@@ -92,7 +92,7 @@ describe("a page that never settles", () => {
           interval: 10,
           timeout: FIND_WITHIN_MS,
         })
-        .toBeTruthy();
+        .toBe(true);
 
       const heading = document.querySelector("h1");
 
@@ -103,7 +103,7 @@ describe("a page that never settles", () => {
           () => instance.issues().some((issue) => issue.rule === "contrast"),
           { interval: 10, timeout: FIND_WITHIN_MS }
         )
-        .toBeTruthy();
+        .toBe(true);
     } finally {
       window.clearInterval(ticker);
     }
@@ -176,11 +176,11 @@ describe("a page that never settles", () => {
 
       live.push(instance);
 
-      await expect(instance.settled(SETTLE_WITHIN_MS)).resolves.toBeTruthy();
+      await expect(instance.settled(SETTLE_WITHIN_MS)).resolves.toBe(true);
 
-      expect(
-        instance.issues().some((issue) => issue.rule === "contrast")
-      ).toBeTruthy();
+      expect(instance.issues().some((issue) => issue.rule === "contrast")).toBe(
+        true
+      );
     } finally {
       window.clearInterval(strip);
     }

@@ -117,7 +117,7 @@ describe("corner badge", () => {
     const { shadow } = await mount("<p>fine</p>");
     const { logo } = parts(shadow);
 
-    expect(find(shadow, ".b-anchor").hidden).toBeTruthy();
+    expect(find(shadow, ".b-anchor").hidden).toBe(true);
 
     expect(logo.getAttribute("aria-label")).toBe(
       "pomitka, nothing to fix, settings"

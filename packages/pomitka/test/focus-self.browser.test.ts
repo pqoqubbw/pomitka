@@ -7,6 +7,7 @@ import { nextFrame, wait } from "../src/live/keyboard";
 import { name } from "../src/rules/name";
 import { role } from "../src/rules/role";
 import { videoInline } from "../src/rules/video-inline";
+import { MINOR_WAIT_MS } from "../src/watch/engine";
 import { SEL } from "./ui-kit";
 
 type Theme = "light" | "dark";
@@ -48,7 +49,8 @@ const motion = async (): Promise<void> => {
 };
 
 const settle = async (instance: Instance): Promise<void> => {
-  await wait(60);
+  await nextFrame();
+  await nextFrame();
   await instance.settled();
   await motion();
 };
@@ -209,7 +211,7 @@ const selfFindings = async (): Promise<string[]> => {
   );
 
   await Promise.all(audits.map(async (audit) => await audit.settled()));
-  await wait(300);
+  await wait(MINOR_WAIT_MS);
   await Promise.all(audits.map(async (audit) => await audit.settled()));
 
   const found = audits.flatMap((audit) =>
@@ -363,6 +365,8 @@ const escapes = (): string[] =>
 
 const clean = Object.fromEntries(STEPS.map(([step]) => [step, []]));
 
+const EMULATES_FORCED_COLORS = server.browser === "chromium";
+
 describe("pomitka's own UI", () => {
   afterEach(() => {
     for (const cleanup of cleanups.splice(0)) {
@@ -429,7 +433,7 @@ describe("pomitka's own UI", () => {
     ]);
   });
 
-  it.runIf(server.browser === "chromium")(
+  it.runIf(EMULATES_FORCED_COLORS)(
     "keeps text and surface edges under forced colors",
     async () => {
       await media("active");

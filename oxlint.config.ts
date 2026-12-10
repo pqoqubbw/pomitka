@@ -101,6 +101,71 @@ export default defineConfig({
       rules: { "typescript/consistent-type-definitions": ["error", "type"] },
     },
     {
+      files: ["packages/*/test/**", "apps/*/test/**"],
+      rules: {
+        "style/named-skip": "error",
+        "style/no-literal-wait": "error",
+        "style/no-loose-count": "warn",
+      },
+    },
+    {
+      files: ["**/*.test.ts"],
+      plugins: ["vitest"],
+      rules: {
+        "vitest/no-restricted-matchers": [
+          "error",
+          {
+            toBeFalsy:
+              "Assert the exact value: toBe(false), toBeNull(), toBeUndefined() or toStrictEqual(...).",
+            toBeTruthy:
+              "Assert the exact value: toBe(true), toStrictEqual(...) or an exact count.",
+            toMatchInlineSnapshot:
+              "Assert the exact findings (rule:tier through data-expect, toStrictEqual), not a snapshot nobody reviews.",
+            toMatchSnapshot:
+              "Assert the exact findings (rule:tier through data-expect, toStrictEqual), not a snapshot nobody reviews.",
+          },
+        ],
+        "vitest/prefer-to-be-falsy": "off",
+        "vitest/prefer-to-be-truthy": "off",
+        "vitest/valid-title": ["error", { ignoreTypeOfDescribeName: true }],
+      },
+    },
+    {
+      files: ["**/*.browser.test.ts"],
+      rules: {
+        "eslint/no-restricted-properties": [
+          "error",
+          {
+            message:
+              "Browser tests never read the clock. Wait for a signal, and name unique keys with a counter.",
+            object: "performance",
+            property: "now",
+          },
+          {
+            message:
+              "Browser tests never read the clock. Wait for a signal, and name unique keys with a counter.",
+            object: "Date",
+            property: "now",
+          },
+        ],
+        "vitest/no-restricted-vi-methods": [
+          "error",
+          {
+            useFakeTimers:
+              "Fake timers don't fake rendering, observers or WAAPI. Wait for the rule's own window instead.",
+          },
+        ],
+      },
+    },
+    {
+      files: [
+        "**/*-bench.browser.test.ts",
+        "packages/pomitka/test/busy.browser.test.ts",
+        "packages/pomitka/test/focus-shell.browser.test.ts",
+      ],
+      rules: { "eslint/no-restricted-properties": "off" },
+    },
+    {
       files: ["packages/pomitka/src/cli/live/frames.ts"],
       rules: { "eslint/no-bitwise": "off" },
     },
@@ -138,6 +203,7 @@ export default defineConfig({
         "packages/*/test/act-all.ts",
         "packages/*/test/oracle-probe.ts",
         "packages/*/test/invariance*.ts",
+        "packages/*/test/copy-kit.ts",
         "packages/*/test/cli.integration.test.ts",
         "packages/*/test/live.integration.test.ts",
         "packages/*/test/live-vite.integration.test.ts",

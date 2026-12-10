@@ -937,4 +937,4 @@ const hoverContent: Rule = {
   watch,
 };
 
-export { hoverContent };
+export { DISMISS_MS, DWELL_MS, hoverContent, TICK_MS };

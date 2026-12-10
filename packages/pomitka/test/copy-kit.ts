@@ -14,6 +14,7 @@ import type {
 import { copyOf } from "../src/ui/card/body";
 import type { Engine } from "../src/watch/engine";
 import { audit } from "./helpers";
+import { settle } from "./settle";
 
 type Made = Omit<Finding, "rule" | "tier"> & { readonly tier?: Tier };
 
@@ -24,7 +25,6 @@ type Planted = Spot & {
   readonly issue?: () => Issue;
   readonly level?: Target;
   readonly after?: () => void;
-  readonly ready?: () => boolean;
 };
 
 type Shown = {
@@ -101,10 +101,46 @@ const waitFor = async (check: () => boolean): Promise<boolean> => {
   }
 };
 
-const issueOf = async (item: Planted): Promise<Issue | undefined> => {
-  if (item.ready !== undefined) {
-    await waitFor(item.ready);
+const BLANK = "about:blank";
+
+const frameLoaded = (frame: HTMLIFrameElement): boolean => {
+  const doc = frame.contentDocument;
+  const src = frame.getAttribute("src")?.trim() ?? "";
+  const pending = frame.hasAttribute("srcdoc") || (src !== "" && src !== BLANK);
+
+  return (
+    doc !== null &&
+    doc.readyState === "complete" &&
+    !(pending && doc.URL === BLANK)
+  );
+};
+
+const nextLoad = async (frame: HTMLIFrameElement): Promise<void> => {
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`an iframe did not load within ${WAIT} ms`));
+    }, WAIT);
+
+    frame.addEventListener(
+      "load",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true }
+    );
+  });
+};
+
+const loaded = async (frame: HTMLIFrameElement): Promise<void> => {
+  if (!frameLoaded(frame)) {
+    await nextLoad(frame);
+    await loaded(frame);
   }
+};
+
+const issueOf = async (item: Planted): Promise<Issue | undefined> => {
+  await Promise.all([...document.querySelectorAll("iframe")].map(loaded));
 
   if (item.issue !== undefined) {
     return item.issue();
@@ -118,6 +154,7 @@ const issueOf = async (item: Planted): Promise<Issue | undefined> => {
 
   RUN.engine = audited;
   item.after?.();
+  await settle(audited);
   await waitFor(() => foundIn(audited, item) !== undefined);
 
   return foundIn(audited, item);

@@ -640,6 +640,18 @@ const ARIA_PROHIBITED: EdgeCase[] = [
     "HTML-AAM: a without href is generic"
   ),
   edge(
+    "draft-only name prohibited roles with aria-label",
+    '<div id="a" role="term" aria-label="value">y</div><div id="b" role="time" aria-label="value">y</div><div id="c" role="mark" aria-label="value">y</div><div id="d" role="suggestion" aria-labelledby="t">y</div><span id="t">T</span>',
+    { "#a": "review", "#b": "review", "#c": "review", "#d": "review" },
+    "WAI-ARIA 1.2 allows a name on term and time, mark and suggestion only exist in the ARIA 1.3 draft that prohibits it, so drafts only give review (axe aria-allowed-attr pass65)"
+  ),
+  edge(
+    "caption, deletion and superscript roles with aria-label",
+    '<div id="a" role="caption" aria-label="x">y</div><div id="b" role="deletion" aria-label="x">y</div><div id="c" role="superscript" aria-label="x">y</div>',
+    { "#a": "certain", "#b": "certain", "#c": "certain" },
+    "WAI-ARIA 1.2 caption, deletion, superscript: name prohibited"
+  ),
+  edge(
     "role=generic explicit",
     '<div id="a" role="generic" aria-label="x">y</div>',
     { "#a": "certain" },

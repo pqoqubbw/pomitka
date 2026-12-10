@@ -61,7 +61,7 @@ describe("findings model", () => {
   it("splits a rule into open and ignored rows per finding", async () => {
     const instance = await mount();
 
-    expect(instance.answer(idOfEl(instance, "b"), "fine")).toBeTruthy();
+    expect(instance.answer(idOfEl(instance, "b"), "fine")).toBe(true);
 
     const data = createFindings(instance).build(new Set());
     const { review } = data.tiers;

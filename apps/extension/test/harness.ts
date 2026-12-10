@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright";
+import { vi } from "vitest";
 
 import { launchBrowser } from "../../../packages/pomitka/src/cli/chrome";
 import type { Browser } from "../../../packages/pomitka/src/cli/chrome";
@@ -50,12 +51,6 @@ const STEP_MS = 100;
 const CALL_MS = 5000;
 const WORKER_MS = 15_000;
 const LOADED = `location.protocol !== "about:" && document.readyState === "complete"`;
-
-const sleep = async (ms: number): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
-};
 
 const limited = async <T>(call: Promise<T>, what: string): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -176,32 +171,33 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
       return cachedWorker.session;
     }
 
-    const deadline = performance.now() + WORKER_MS;
+    return await vi.waitFor(
+      async () => {
+        const workers = await targetsOf(browser, "service_worker");
+        const worker = workers.find((target) =>
+          String(target.url).includes(id)
+        );
+        const attached = worker
+          ? await cdp.send("Target.attachToTarget", {
+              flatten: true,
+              targetId: worker.targetId,
+            })
+          : null;
 
-    while (performance.now() < deadline) {
-      const workers = await targetsOf(browser, "service_worker");
-      const worker = workers.find((target) => String(target.url).includes(id));
-
-      if (worker) {
-        const attached = await cdp.send("Target.attachToTarget", {
-          flatten: true,
-          targetId: worker.targetId,
-        });
-
-        if (isRecord(attached) && typeof attached.sessionId === "string") {
-          cachedWorker = {
-            session: attached.sessionId,
-            target: worker.targetId,
-          };
-
-          return attached.sessionId;
+        if (
+          !worker ||
+          !isRecord(attached) ||
+          typeof attached.sessionId !== "string"
+        ) {
+          throw new Error("the extension service worker did not start");
         }
-      }
 
-      await sleep(STEP_MS);
-    }
+        cachedWorker = { session: attached.sessionId, target: worker.targetId };
 
-    throw new Error("the extension service worker did not start");
+        return attached.sessionId;
+      },
+      { interval: STEP_MS, timeout: WORKER_MS }
+    );
   };
 
   const inWorker = async (expression: string): Promise<unknown> => {
@@ -363,15 +359,14 @@ const startHarness = async (pages: Pages): Promise<Harness> => {
   };
 
   const ready = async (tab: Tab): Promise<void> => {
-    for (let tries = 0; tries < 50; tries += 1) {
-      if ((await evaluate(tab, LOADED)) === true) {
-        return;
-      }
-
-      await sleep(STEP_MS);
-    }
-
-    throw new Error("the page did not finish loading");
+    await vi.waitFor(
+      async () => {
+        if ((await evaluate(tab, LOADED)) !== true) {
+          throw new Error("the page did not finish loading");
+        }
+      },
+      { interval: STEP_MS, timeout: STEP_MS * 50 }
+    );
   };
 
   const click = async (tab: Tab): Promise<void> => {

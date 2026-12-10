@@ -98,8 +98,8 @@ describe("instances", () => {
 
     expect(rulesOf(one)).toStrictEqual(["name"]);
     expect(rulesOf(two)).toStrictEqual(["role"]);
-    expect(one.destroyed()).toBeFalsy();
-    expect(two.destroyed()).toBeFalsy();
+    expect(one.destroyed()).toBe(false);
+    expect(two.destroyed()).toBe(false);
   });
 
   it("replace an instance with the same id", async () => {
@@ -110,8 +110,8 @@ describe("instances", () => {
 
     await second.settled();
 
-    expect(first.destroyed()).toBeTruthy();
-    expect(second.destroyed()).toBeFalsy();
+    expect(first.destroyed()).toBe(true);
+    expect(second.destroyed()).toBe(false);
   });
 
   it("send a snapshot first, then events in order", async () => {
@@ -129,7 +129,7 @@ describe("instances", () => {
 
     await expect
       .poll(() => events.some((e) => e.type === "settled"))
-      .toBeTruthy();
+      .toBe(true);
 
     expect(events[0]?.type).toBe("snapshot");
 
@@ -137,7 +137,7 @@ describe("instances", () => {
 
     expect(seqs).toStrictEqual(seqs.toSorted((a, b) => a - b));
     expect(new Set(seqs).size).toBe(seqs.length);
-    expect(events.some((event) => event.type === "checking")).toBeTruthy();
+    expect(events.some((event) => event.type === "checking")).toBe(true);
 
     const change = events.find((event) => event.type === "change");
 
@@ -168,7 +168,7 @@ describe("instances", () => {
     instance.destroy();
 
     expect(kinds.at(-1)).toBe("destroy");
-    expect(instance.destroyed()).toBeTruthy();
+    expect(instance.destroyed()).toBe(true);
   });
 
   it("do not raise each other forever with two overlays", async () => {

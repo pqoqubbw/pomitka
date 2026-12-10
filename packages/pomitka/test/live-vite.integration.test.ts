@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { createServer } from "node:net";
 import path from "node:path";
 
 import { chromium } from "playwright";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 
 import { scratch } from "./scratch";
 
@@ -19,30 +20,54 @@ type Doc = {
 const CLI = path.resolve(import.meta.dirname, "../dist/cli.js");
 const DIST = path.resolve(import.meta.dirname, "../dist");
 const TIMEOUT_MS = 180_000;
-const PORT = 7900 + Math.floor(Math.random() * 90);
-const DIR = scratch("pv-");
-const CWD = scratch("pomitka-vite-");
-const ROOT = scratch("pomitka-vite-app-");
 
-process.env.POMITKA_LIVE_DIR = DIR;
-process.env.POMITKA_LIVE_PORT = String(PORT);
+const freePort = async (): Promise<number> =>
+  await new Promise<number>((resolve, reject) => {
+    const probe = createServer();
 
-const ENV = {
-  ...Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([name]) =>
-        !["CI", "CLAUDECODE", "AI_AGENT", "GITHUB_ACTIONS"].includes(name)
-    )
-  ),
-  POMITKA_LIVE_DIR: DIR,
-  POMITKA_LIVE_PORT: String(PORT),
+    probe.once("error", reject);
+
+    probe.listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      const port =
+        typeof address === "object" && address !== null ? address.port : 0;
+
+      probe.close(() => {
+        resolve(port);
+      });
+    });
+  });
+const BASE_ENV = Object.fromEntries(
+  Object.entries(process.env).filter(
+    ([name]) =>
+      !["CI", "CLAUDECODE", "AI_AGENT", "GITHUB_ACTIONS"].includes(name)
+  )
+);
+
+type Run = { cwd: string; env: Record<string, string | undefined> };
+
+const freshRun = async (): Promise<Run> => {
+  const port = await freePort();
+  const dir = scratch("pv-");
+
+  process.env.POMITKA_LIVE_DIR = dir;
+  process.env.POMITKA_LIVE_PORT = String(port);
+
+  return {
+    cwd: scratch("pomitka-vite-"),
+    env: {
+      ...BASE_ENV,
+      POMITKA_LIVE_DIR: dir,
+      POMITKA_LIVE_PORT: String(port),
+    },
+  };
 };
 
-const runCli = async (args: string[]): Promise<Result> =>
+const runCli = async (run: Run, args: string[]): Promise<Result> =>
   await new Promise<Result>((resolve) => {
     const child = spawn(process.execPath, [CLI, ...args], {
-      cwd: CWD,
-      env: ENV,
+      cwd: run.cwd,
+      env: run.env,
     });
     let stdout = "";
     let stderr = "";
@@ -66,24 +91,22 @@ const requireVite = createRequire(
   path.resolve(import.meta.dirname, "../../../apps/playground/package.json")
 );
 
-const state: { close: (() => Promise<void>) | null } = { close: null };
+const FORGED_DELIVERY_MS = 500;
 
 describe("pomitka now through vite", () => {
-  afterAll(async () => {
-    await runCli(["live", "--stop"]);
-    await state.close?.();
-  });
-
   it(
     "reads the tab over the dev server without touching the live port",
     async () => {
+      const run = await freshRun();
+      const root = scratch("pomitka-vite-app-");
+
       writeFileSync(
-        path.join(ROOT, "index.html"),
+        path.join(root, "index.html"),
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>vite</title></head><body><main><button id="save"></button></main><script type="module" src="/main.js"></script></body></html>'
       );
 
       writeFileSync(
-        path.join(ROOT, "main.js"),
+        path.join(root, "main.js"),
         'import { start } from "pomitka";\n\nstart();\n'
       );
 
@@ -102,7 +125,7 @@ describe("pomitka now through vite", () => {
         logLevel: "silent",
         plugins: [pomitka()],
         resolve: { alias: { pomitka: path.join(DIST, "index.js") } },
-        root: ROOT,
+        root,
         server: { host: "localhost", port: 0 },
       });
 
@@ -110,10 +133,11 @@ describe("pomitka now through vite", () => {
 
       const browser = await chromium.launch();
 
-      state.close = async () => {
+      onTestFinished(async () => {
+        await runCli(run, ["live", "--stop"]);
         await browser.close();
         await server.close();
-      };
+      });
 
       const url = server.resolvedUrls?.local[0] ?? "";
       const page = await browser.newPage();
@@ -127,7 +151,7 @@ describe("pomitka now through vite", () => {
 
       await page.goto(url);
 
-      const first = docOf(await runCli(["now", "--json"]));
+      const first = docOf(await runCli(run, ["now", "--json"]));
 
       const tabId = await page.evaluate(() =>
         sessionStorage.getItem("pomitka:tab")
@@ -169,7 +193,7 @@ describe("pomitka now through vite", () => {
             })
           );
 
-          setTimeout(resolve, 500);
+          setTimeout(resolve, FORGED_DELIVERY_MS);
         });
 
         forged.addEventListener("error", () => {
@@ -179,7 +203,7 @@ describe("pomitka now through vite", () => {
 
       forged.close();
 
-      const afterForgery = docOf(await runCli(["now", "--json"]));
+      const afterForgery = docOf(await runCli(run, ["now", "--json"]));
 
       await page.evaluate(() => {
         const button = document.querySelector("#save");
@@ -189,7 +213,7 @@ describe("pomitka now through vite", () => {
         }
       });
 
-      const fixedRaw = await runCli([
+      const fixedRaw = await runCli(run, [
         "now",
         "--json",
         "--after",
@@ -198,7 +222,7 @@ describe("pomitka now through vite", () => {
 
       const fixed = docOf(fixedRaw);
 
-      await runCli(["live", "--stop"]);
+      await runCli(run, ["live", "--stop"]);
 
       await page.evaluate(() => {
         const button = document.querySelector("#save");
@@ -208,7 +232,7 @@ describe("pomitka now through vite", () => {
         }
       });
 
-      const back = await runCli(["now", "--json"]);
+      const back = await runCli(run, ["now", "--json"]);
 
       expect({
         back: [

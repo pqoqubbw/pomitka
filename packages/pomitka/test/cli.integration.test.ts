@@ -197,7 +197,7 @@ describe.concurrent("pomitka cli", () => {
   it("ships a script tag build that works without a charset", () => {
     const bytes = readFileSync(IIFE);
 
-    expect(bytes.some((byte) => byte > ASCII_MAX)).toBeFalsy();
+    expect(bytes.some((byte) => byte > ASCII_MAX)).toBe(false);
   });
 
   it(
@@ -692,7 +692,7 @@ describe.concurrent("pomitka cli without a page", () => {
       "✗ can't apply without --yes in non-interactive mode.\nnext: npx pomitka init --no-install --yes\n"
     );
 
-    expect(existsSync(path.join(cwd, "pomitka.config.json"))).toBeFalsy();
+    expect(existsSync(path.join(cwd, "pomitka.config.json"))).toBe(false);
   });
 });
 

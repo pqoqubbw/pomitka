@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   cpSync,
@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
@@ -32,6 +33,22 @@ type Result = Omit<Mutation, "start" | "end" | "replacement"> & {
   status: "killed" | "survived" | "timeout" | "invalid";
   ms: number;
   files: string[];
+  killers: string[];
+  cases: string[];
+};
+
+type Outcome = {
+  failed: Set<string>;
+  cases: Set<string>;
+  status: number | null;
+};
+
+type Report = {
+  testResults: {
+    name: string;
+    status: string;
+    assertionResults: { fullName: string; status: string }[];
+  }[];
 };
 
 const RULES_DIR = path.join(PACKAGE, "src/rules");
@@ -82,6 +99,56 @@ const flag = (name: string): string | undefined => {
 
 const ONLY_RULES = new Set((flag("--rules") ?? "").split(",").filter(Boolean));
 const DRY = args.includes("--dry");
+
+const git = (...rest: string[]): string[] => {
+  const run = spawnSync("git", rest, { cwd: ROOT, encoding: "utf-8" });
+
+  if (run.status !== 0) {
+    throw new Error(
+      `git ${rest.join(" ")} failed: ${run.stderr.trim() || run.error?.message}`
+    );
+  }
+
+  return run.stdout.split("\n").filter(Boolean);
+};
+
+const changedRules = (base: string): Set<string> => {
+  if (
+    spawnSync("git", ["rev-parse", "--verify", "--quiet", `${base}^{commit}`], {
+      cwd: ROOT,
+    }).status !== 0
+  ) {
+    throw new Error(
+      `can't find the base ${base} for --changed; fetch it or pass another ref`
+    );
+  }
+
+  const [from = base] = git("merge-base", base, "HEAD");
+
+  return new Set(
+    [
+      ...git("diff", "--name-only", from, "--", "packages/pomitka/src/rules"),
+      ...git(
+        "ls-files",
+        "--others",
+        "--exclude-standard",
+        "packages/pomitka/src/rules"
+      ),
+    ]
+      .filter((file) => file.endsWith(".ts"))
+      .map((file) => path.basename(file))
+  );
+};
+
+const CHANGED_BASE = flag("--changed");
+
+const ONLY_FILES = args.includes("--changed")
+  ? changedRules(
+      CHANGED_BASE === undefined || CHANGED_BASE.startsWith("--")
+        ? "origin/main"
+        : CHANGED_BASE
+    )
+  : null;
 
 const closing = (text: string, open: number): number => {
   const pairs: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
@@ -341,25 +408,86 @@ const valid = (text: string): boolean => {
   }
 };
 
-const runTests = (
+const KILL_GRACE_MS = 5000;
+
+const signal = (target: number, kind: NodeJS.Signals): void => {
+  try {
+    process.kill(target, kind);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
+      throw error;
+    }
+  }
+};
+
+const descendantsOf = (root: number): number[] => {
+  const children = new Map<number, number[]>();
+
+  for (const line of spawnSync("ps", ["-A", "-o", "pid=", "-o", "ppid="], {
+    encoding: "utf-8",
+  }).stdout.split("\n")) {
+    const [pid, ppid] = line.trim().split(/\s+/u).map(Number);
+
+    if (pid !== undefined && ppid !== undefined && !Number.isNaN(pid)) {
+      children.set(ppid, [...(children.get(ppid) ?? []), pid]);
+    }
+  }
+
+  const found: number[] = [];
+  const queue = [root];
+
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    for (const pid of children.get(next) ?? []) {
+      found.push(pid);
+      queue.push(pid);
+    }
+  }
+
+  return found;
+};
+
+const stopTree = (
+  pid: number | undefined,
+  kind: NodeJS.Signals,
+  known: readonly number[] = []
+): number[] => {
+  if (pid === undefined) {
+    return [];
+  }
+
+  const tree = [...new Set([...known, ...descendantsOf(pid)])];
+
+  signal(-pid, kind);
+
+  for (const member of tree) {
+    signal(-member, kind);
+    signal(member, kind);
+  }
+
+  return tree;
+};
+
+const runTests = async (
   files: readonly string[],
   ids: readonly string[],
-  extra: readonly string[] = ["--bail=1"]
-): { status: number | null; ms: number; timedOut: boolean } => {
+  report: string
+): Promise<{ status: number | null; ms: number; timedOut: boolean }> => {
   const projects = [...new Set(files.map(projectOf))];
   const started = performance.now();
-  const run = spawnSync(
+  const child = spawn(
     "pnpm",
     [
       "exec",
       "vitest",
       "run",
-      ...extra,
+      "--reporter=json",
+      `--outputFile=${report}`,
       ...projects.flatMap((project) => ["--project", project]),
       ...files.map((name) => path.join("packages/pomitka/test", name)),
     ],
     {
       cwd: ROOT,
+      detached: true,
       env: {
         ...process.env,
         POMITKA_BROWSERS: "chromium",
@@ -369,15 +497,32 @@ const runTests = (
       },
       stdio:
         process.env.POMITKA_MUTATE_VERBOSE === undefined ? "ignore" : "inherit",
-      timeout: extra.includes("--bail=1") ? TIMEOUT_MS : TIMEOUT_MS * 10,
     }
   );
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
 
-  return {
-    ms: Math.round(performance.now() - started),
-    status: run.status,
-    timedOut: run.error !== undefined,
-  };
+    const tree = stopTree(child.pid, "SIGTERM");
+
+    setTimeout(() => {
+      stopTree(child.pid, "SIGKILL", tree);
+    }, KILL_GRACE_MS).unref();
+  }, TIMEOUT_MS);
+
+  const status = await new Promise<number | null>((resolve) => {
+    child.on("close", (code) => {
+      resolve(code);
+    });
+
+    child.on("error", () => {
+      resolve(null);
+    });
+  });
+
+  clearTimeout(timer);
+
+  return { ms: Math.round(performance.now() - started), status, timedOut };
 };
 
 const fresh = (): void => {
@@ -402,6 +547,10 @@ const plan = (): { mutation: Mutation; ids: string[]; files: string[] }[] =>
         return [];
       }
 
+      if (ONLY_FILES !== null && !ONLY_FILES.has(name)) {
+        return [];
+      }
+
       const files = testsFor(file, ids);
       const mutations = sample(file, [
         ...flips(file, text),
@@ -412,34 +561,264 @@ const plan = (): { mutation: Mutation; ids: string[]; files: string[] }[] =>
       return mutations.map((mutation) => ({ files, ids, mutation }));
     });
 
-const BASELINE = path.join(ROOT, `.vitest/mutate-baseline-${SHARD_INDEX}.json`);
+const CASE_REPORT = /^(?:edges-.+|act|axe)-chromium\.json$/u;
 
-const broken = (files: readonly string[]): Set<string> => {
-  if (
-    !existsSync(BASELINE) ||
-    !(args.includes("--resume") || args.includes("--retry"))
-  ) {
-    runTests(files, [], ["--reporter=json", `--outputFile=${BASELINE}`]);
+const REPORTS = path.join(ROOT, ".vitest");
+
+const clearCases = (): void => {
+  mkdirSync(REPORTS, { recursive: true });
+
+  for (const name of readdirSync(REPORTS)) {
+    if (CASE_REPORT.test(name)) {
+      rmSync(path.join(REPORTS, name), { force: true });
+    }
+  }
+};
+
+const KEPT = path.join(WORK, "reports");
+
+const keepReports = (): void => {
+  rmSync(KEPT, { force: true, recursive: true });
+  mkdirSync(KEPT, { recursive: true });
+
+  for (const name of readdirSync(REPORTS).filter((item) =>
+    CASE_REPORT.test(item)
+  )) {
+    cpSync(path.join(REPORTS, name), path.join(KEPT, name));
+  }
+};
+
+const restoreReports = (): void => {
+  clearCases();
+
+  for (const name of readdirSync(KEPT)) {
+    cpSync(path.join(KEPT, name), path.join(REPORTS, name));
+  }
+};
+
+const readJson = <T>(file: string, fallback: T): T => {
+  try {
+    return JSON.parse(readFileSync(file, "utf-8")) as T;
+  } catch {
+    return fallback;
+  }
+};
+
+const NO_REPORT = "no test report";
+
+const failedTests = (file: string): Set<string> => {
+  if (!existsSync(file)) {
+    return new Set([NO_REPORT]);
   }
 
-  const report = JSON.parse(readFileSync(BASELINE, "utf-8")) as {
-    testResults: { name: string; status: string }[];
-  };
-
   return new Set(
-    report.testResults
-      .filter((result) => result.status !== "passed")
-      .map((result) => path.basename(result.name))
+    readJson<Report>(file, { testResults: [] }).testResults.flatMap(
+      (result) => {
+        const name = path.basename(result.name);
+        const tests = result.assertionResults
+          .filter((item) => item.status === "failed")
+          .map((item) => `${name} > ${item.fullName}`);
+
+        return result.status === "failed" && tests.length === 0
+          ? [`${name} (the file failed)`]
+          : tests;
+      }
+    )
   );
 };
 
-const applied = (mutation: Mutation): string => {
-  const text = readFileSync(path.join(PACKAGE, mutation.file), "utf-8");
-
-  return `${text.slice(0, mutation.start)}${mutation.replacement}${text.slice(mutation.end)}`;
+type EdgeReport = {
+  misses: { name: string; rule: string; selector: string }[];
 };
 
-const main = (): void => {
+type ActRow = { act: string; title: string; verdict: string };
+
+type AxeReport = {
+  checks: { fixture: string; selector: string[]; verdict: string }[];
+};
+
+const failedCases = (): Set<string> => {
+  const found = new Set<string>();
+
+  for (const name of readdirSync(REPORTS).filter((item) =>
+    CASE_REPORT.test(item)
+  )) {
+    const file = path.join(REPORTS, name);
+    const edge = /^edges-(?<suite>.+)-chromium\.json$/u.exec(name)?.groups
+      ?.suite;
+
+    if (edge !== undefined) {
+      for (const miss of readJson<EdgeReport>(file, { misses: [] }).misses) {
+        found.add(
+          `edges-${edge}: ${miss.rule} "${miss.name}" ${miss.selector}`
+        );
+      }
+    } else if (name.startsWith("act-")) {
+      for (const row of readJson<ActRow[]>(file, [])) {
+        if (row.verdict === "false-positive" || row.verdict === "missed") {
+          found.add(`act ${row.act} ${row.title}: ${row.verdict}`);
+        }
+      }
+    } else {
+      for (const check of readJson<AxeReport>(file, { checks: [] }).checks) {
+        if (check.verdict === "false-positive" || check.verdict === "missed") {
+          found.add(
+            `axe ${check.fixture} ${check.selector.join(" ")}: ${check.verdict}`
+          );
+        }
+      }
+    }
+  }
+
+  return found;
+};
+
+const observe = async (
+  files: readonly string[],
+  ids: readonly string[],
+  report: string
+): Promise<Outcome & { ms: number; timedOut: boolean }> => {
+  rmSync(report, { force: true });
+  clearCases();
+
+  const run = await runTests(files, ids, report);
+
+  return { ...run, cases: failedCases(), failed: failedTests(report) };
+};
+
+const BASELINES = new Map<string, Outcome>();
+
+const baselineOf = async (
+  files: readonly string[],
+  ids: readonly string[]
+): Promise<Outcome> => {
+  const key = JSON.stringify([files, ids]);
+  const known = BASELINES.get(key);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const outcome = await observe(
+    files,
+    ids,
+    path.join(REPORTS, `mutate-baseline-${SHARD_INDEX}.json`)
+  );
+
+  if (outcome.failed.size > 0) {
+    process.stdout.write(
+      `failing before any mutation, left out of attribution: ${[...outcome.failed].join(", ")}\n`
+    );
+  }
+
+  BASELINES.set(key, outcome);
+
+  return outcome;
+};
+
+const previousResults = (): Result[] => {
+  const retry = args.includes("--retry");
+
+  if (!(args.includes("--resume") || retry) || !existsSync(OUT)) {
+    return [];
+  }
+
+  return readJson<{ results: Result[] }>(OUT, { results: [] }).results.filter(
+    (result) => !retry || result.status !== "survived"
+  );
+};
+
+const summary = (results: readonly Result[]): string => {
+  const count = (status: Result["status"]): number =>
+    results.filter((result) => result.status === status).length;
+  const lines = [
+    `\nkilled ${count("killed")}, survived ${count("survived")}, timeout ${count("timeout")}, invalid ${count("invalid")}`,
+  ];
+
+  for (const result of results) {
+    if (result.status === "survived") {
+      lines.push(`survived ${result.id} ${result.before}`);
+    } else if (result.status === "killed") {
+      lines.push(
+        `killed   ${result.id} by ${result.killers.length} tests, ${result.cases.length} cases: ${[...result.cases, ...result.killers][0] ?? ""}`
+      );
+    }
+  }
+
+  return `${lines.join("\n")}\n`;
+};
+
+const runAll = async (jobs: ReturnType<typeof plan>): Promise<Result[]> => {
+  const results: Result[] = previousResults();
+  const done = new Set(results.map((result) => result.id));
+  const report = path.join(REPORTS, `mutate-run-${SHARD_INDEX}.json`);
+
+  for (const { mutation, ids, files } of jobs) {
+    if (done.has(mutation.id)) {
+      continue;
+    }
+
+    const base = {
+      before: mutation.before,
+      cases: [],
+      file: mutation.file,
+      files,
+      id: mutation.id,
+      killers: [],
+      kind: mutation.kind,
+      line: mutation.line,
+      rules: ids,
+    };
+    const target = path.join(WORK, mutation.file);
+    const original = readFileSync(path.join(PACKAGE, mutation.file), "utf-8");
+    const text = `${original.slice(0, mutation.start)}${mutation.replacement}${original.slice(mutation.end)}`;
+
+    if (files.length === 0 || !valid(text)) {
+      results.push({ ...base, ms: 0, status: "invalid" });
+      continue;
+    }
+
+    const baseline = await baselineOf(files, ids);
+
+    writeFileSync(target, text);
+
+    try {
+      const run = await observe(files, ids, report);
+      const killers = [...run.failed].filter(
+        (name) => !baseline.failed.has(name)
+      );
+      const cases = [...run.cases].filter((name) => !baseline.cases.has(name));
+      const crashed = run.status !== 0 && baseline.status === 0;
+      let status: Result["status"] =
+        killers.length > 0 || cases.length > 0 || crashed
+          ? "killed"
+          : "survived";
+
+      if (crashed && killers.length === 0 && cases.length === 0) {
+        killers.push(`the run exited with ${run.status ?? "a signal"}`);
+      }
+
+      if (run.timedOut) {
+        status = "timeout";
+      }
+
+      results.push({ ...base, cases, killers, ms: run.ms, status });
+
+      process.stdout.write(
+        `${status.padEnd(8)} ${mutation.id} ${mutation.before} (${run.ms} ms, ${killers.length} tests, ${cases.length} cases)\n`
+      );
+    } finally {
+      writeFileSync(target, original);
+    }
+
+    mkdirSync(path.dirname(OUT), { recursive: true });
+    writeFileSync(OUT, JSON.stringify({ results }, null, 1));
+  }
+
+  return results;
+};
+
+const main = async (): Promise<void> => {
   const jobs = plan().filter(
     (_job, index) => index % SHARD_COUNT === SHARD_INDEX
   );
@@ -457,83 +836,14 @@ const main = (): void => {
   }
 
   fresh();
+  mkdirSync(REPORTS, { recursive: true });
+  keepReports();
 
-  const failing = broken([...new Set(jobs.flatMap((job) => job.files))]);
-
-  if (failing.size > 0) {
-    process.stdout.write(
-      `left out, failing before any mutation: ${[...failing].join(", ")}\n`
-    );
-  }
-
-  const retry = args.includes("--retry");
-  const previous: Result[] =
-    (args.includes("--resume") || retry) && existsSync(OUT)
-      ? (
-          JSON.parse(readFileSync(OUT, "utf-8")) as { results: Result[] }
-        ).results.filter((result) => !retry || result.status !== "survived")
-      : [];
-  const done = new Set(previous.map((result) => result.id));
-  const results: Result[] = [...previous];
-
-  for (const { mutation, ids, files: all } of jobs) {
-    const files = all.filter((name) => !failing.has(name));
-
-    if (done.has(mutation.id)) {
-      continue;
-    }
-
-    const target = path.join(WORK, mutation.file);
-    const original = readFileSync(path.join(PACKAGE, mutation.file), "utf-8");
-    const text = applied(mutation);
-    const base = {
-      before: mutation.before,
-      file: mutation.file,
-      files,
-      id: mutation.id,
-      kind: mutation.kind,
-      line: mutation.line,
-      rules: ids,
-    };
-
-    if (files.length === 0 || !valid(text)) {
-      results.push({ ...base, ms: 0, status: "invalid" });
-      continue;
-    }
-
-    writeFileSync(target, text);
-
-    try {
-      const run = runTests(files, ids);
-      let status: Result["status"] = run.status === 0 ? "survived" : "killed";
-
-      if (run.timedOut) {
-        status = "timeout";
-      }
-
-      results.push({ ...base, ms: run.ms, status });
-
-      process.stdout.write(
-        `${status.padEnd(8)} ${mutation.id} ${mutation.before} (${run.ms} ms)\n`
-      );
-    } finally {
-      writeFileSync(target, original);
-    }
-
-    mkdirSync(path.dirname(OUT), { recursive: true });
-    writeFileSync(OUT, JSON.stringify({ results }, null, 1));
-  }
-
-  const count = (status: Result["status"]): number =>
-    results.filter((result) => result.status === status).length;
-
-  process.stdout.write(
-    `\nkilled ${count("killed")}, survived ${count("survived")}, timeout ${count("timeout")}, invalid ${count("invalid")}\n`
-  );
-
-  for (const result of results.filter((item) => item.status === "survived")) {
-    process.stdout.write(`survived ${result.id} ${result.before}\n`);
+  try {
+    process.stdout.write(summary(await runAll(jobs)));
+  } finally {
+    restoreReports();
   }
 };
 
-main();
+await main();

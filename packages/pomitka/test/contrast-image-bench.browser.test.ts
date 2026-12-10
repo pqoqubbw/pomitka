@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { noteImages, readImages } from "../src/core/pixels";
+import { nextFrame } from "../src/live/keyboard";
 import type { RuleContext } from "../src/types";
-import { sleep } from "./helpers";
 
 const SIDE = 2000;
+
+const LONG_TASK_MS = 30;
 
 describe("background image decoding", () => {
   it("reads a 4 MP image in short slices", async () => {
@@ -39,12 +41,13 @@ describe("background image decoding", () => {
     };
 
     setTimeout(tick, 0);
-    await sleep(20);
+    await nextFrame();
     noteImages(`url("${url}")`);
     await readImages({} as RuleContext).next().value;
-    await sleep(50);
+    await nextFrame();
+    await nextFrame();
     running = false;
 
-    expect(longest).toBeLessThan(30);
+    expect(longest).toBeLessThan(LONG_TASK_MS);
   });
 });

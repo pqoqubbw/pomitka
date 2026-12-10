@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { Instance } from "../src";
 import { Pomitka } from "../src/adapters/react";
-import { wait } from "../src/live/keyboard";
+import { nextFrame, wait } from "../src/live/keyboard";
 import { name } from "../src/rules/name";
 import { role } from "../src/rules/role";
 
@@ -21,9 +21,6 @@ const render = (root: Root, key: string): void => {
     );
   });
 };
-
-const GRACE_MS = 300;
-const GATE_MS = 30;
 
 describe("react adapter", () => {
   afterEach(() => {
@@ -64,7 +61,7 @@ describe("react adapter", () => {
       root.render(null);
     });
 
-    await wait(GATE_MS);
+    await nextFrame();
     render(root, "three");
     await wait(0);
 
@@ -74,9 +71,7 @@ describe("react adapter", () => {
       root.render(null);
     });
 
-    await wait(GRACE_MS);
-
-    expect(first?.destroyed()).toBeTruthy();
+    await expect.poll(() => first?.destroyed()).toBe(true);
   });
 
   it("restarts when the rules or live props change", async () => {
@@ -105,7 +100,7 @@ describe("react adapter", () => {
     expect(first?.issues().map((issue) => issue.rule)).toStrictEqual(["name"]);
 
     show({ live: false, rules: [role] });
-    await wait(GRACE_MS);
+    await expect.poll(() => first?.destroyed()).toBe(true);
 
     const second = SCOPE.pomitka;
 

@@ -71,6 +71,35 @@ const liveRule = (id: string, cleanup: () => void): Rule => ({
   watch: () => cleanup,
 });
 
+const PLANTED = new Set([
+  "aria-prohibited",
+  "aria-required",
+  "contrast",
+  "empty-th",
+  "heading-order",
+  "image-alt",
+  "list",
+  "name",
+]);
+
+const PLANTED_FINDINGS = [
+  "aria-prohibited certain",
+  "aria-required certain",
+  "contrast certain",
+  "empty-th review",
+  "heading-order review",
+  "image-alt certain",
+  "image-alt certain",
+  "list certain",
+  "name certain",
+  "name certain",
+  "name certain",
+  "name certain",
+  "name certain",
+  "name certain",
+  "name certain",
+];
+
 const PROTOTYPE_PAGE = `<main>
   <h1>Books</h1><h3>Shelf</h3>
   <p style="color: #999; background: #fff">By creating an account, you agree</p>
@@ -209,7 +238,7 @@ describe("hostile pages", () => {
       instance.setLevel("aaa");
       await instance.settled();
 
-      expect(instance.destroyed()).toBeFalsy();
+      expect(instance.destroyed()).toBe(false);
       expect(logged).toHaveBeenCalledOnce();
     } finally {
       logged.mockRestore();
@@ -236,7 +265,7 @@ describe("hostile pages", () => {
       instance.destroy();
 
       expect(stopped).toStrictEqual(["second"]);
-      expect(instance.destroyed()).toBeTruthy();
+      expect(instance.destroyed()).toBe(true);
       expect(String(logged.mock.calls[0]?.[0])).toContain("first");
     } finally {
       logged.mockRestore();
@@ -400,10 +429,8 @@ describe("hostile pages", () => {
     await instance.settled();
 
     expect(
-      `${instance.markdown()}${JSON.stringify(instance.json())}`.includes(
-        "hunter2"
-      )
-    ).toBeFalsy();
+      `${instance.markdown()}${JSON.stringify(instance.json())}`
+    ).not.toContain("hunter2");
   });
 
   it("ignores options planted on Object.prototype", async () => {
@@ -415,7 +442,12 @@ describe("hostile pages", () => {
 
       await instance.settled();
 
-      expect(instance.issues().length).toBeGreaterThan(0);
+      expect(
+        instance
+          .issues()
+          .filter((issue) => issue.rule === "name")
+          .map((issue) => issue.tier)
+      ).toStrictEqual(["certain"]);
     } finally {
       Reflect.deleteProperty(Object.prototype, "rules");
     }
@@ -430,7 +462,11 @@ describe("hostile pages", () => {
       );
     });
 
-    expect(plain[0]?.length).toBeGreaterThan(10);
+    expect(
+      plain[0]
+        ?.filter((line) => PLANTED.has(line.split(" ")[0] ?? ""))
+        .toSorted()
+    ).toStrictEqual(PLANTED_FINDINGS);
 
     expect({ errors, events: plain[1], patched }).toStrictEqual({
       errors: [],

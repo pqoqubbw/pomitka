@@ -7,25 +7,24 @@ import type { Change, Issue } from "../src/types";
 
 const ROWS = 2000;
 const GC_ROUNDS = 4;
-const FADE_MS = 1600;
 
 const RELEASE = { interval: 200, timeout: 10_000 };
 
 const live: Instance[] = [];
 
+const CAN_COLLECT = typeof globalThis.gc === "function";
+
+const collect = async (round = 0): Promise<void> => {
+  if (round < GC_ROUNDS) {
+    await globalThis.gc?.({ execution: "async", type: "major" });
+    await collect(round + 1);
+  }
+};
+
 const released = async (
   refs: readonly WeakRef<Element>[]
 ): Promise<boolean[]> => {
-  const { gc } = globalThis;
-
-  if (!gc) {
-    return refs.map(() => true);
-  }
-
-  for (let round = 0; round < GC_ROUNDS; round += 1) {
-    gc();
-    await wait(0);
-  }
+  await collect();
 
   return refs.map((ref) => ref.deref() === undefined);
 };
@@ -101,11 +100,11 @@ const removeSection = async (
 
   bad.dataset.probe = "";
 
-  await expect.poll(() => flagged(instance)).toBeTruthy();
+  await expect.poll(() => flagged(instance)).toBe(true);
 
   if (fixFirst) {
     recolor("#000");
-    await expect.poll(() => flagged(instance)).toBeFalsy();
+    await expect.poll(() => flagged(instance)).toBe(false);
   }
 
   document.querySelector("section")?.remove();
@@ -114,14 +113,12 @@ const removeSection = async (
 
   expect(
     issuesIn(changes).some((issue) => issue.el.matches(`section ${PROBE}`))
-  ).toBeFalsy();
-
-  await wait(FADE_MS);
+  ).toBe(false);
 
   return { changes, gone };
 };
 
-describe("removed subtrees", () => {
+describe.runIf(CAN_COLLECT)("removed subtrees", () => {
   afterEach(() => {
     for (const instance of live.splice(0)) {
       instance.destroy();
@@ -133,9 +130,9 @@ describe("removed subtrees", () => {
   it("are let go once a fixed finding inside them is removed", async () => {
     const { changes, gone } = await removeSection(true);
 
-    expect(
-      issuesIn(changes).every((issue) => !issue.el.isConnected)
-    ).toBeTruthy();
+    expect(issuesIn(changes).every((issue) => !issue.el.isConnected)).toBe(
+      true
+    );
 
     await expect
       .poll(async () => await released(gone), RELEASE)
@@ -174,6 +171,6 @@ describe("removed subtrees", () => {
       .poll(async () => await released(refs), RELEASE)
       .toStrictEqual([true, true]);
 
-    expect(kept?.isConnected).toBeFalsy();
+    expect(kept?.isConnected).toBe(false);
   });
 });

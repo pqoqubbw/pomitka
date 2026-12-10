@@ -13,12 +13,13 @@ import { placeholderLabel } from "../src/rules/placeholder-label";
 import { positiveTabindex } from "../src/rules/positive-tabindex";
 import { reducedMotion } from "../src/rules/reduced-motion";
 import { reflow } from "../src/rules/reflow";
-import { skipLink } from "../src/rules/skip-link";
+import { FIRST_TICK_MS, LATE_MS, skipLink } from "../src/rules/skip-link";
 import { unreachableScroller } from "../src/rules/unreachable-scroller";
 import { videoCaptions } from "../src/rules/video-captions";
 import type { Issue, Rule, Target } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches } from "./helpers";
+import { settle } from "./settle";
 
 const REVIEW_RULES: readonly Rule[] = [
   autoplayAudio,
@@ -38,6 +39,8 @@ const REVIEW_RULES: readonly Rule[] = [
 ];
 
 const POLL = { interval: 100, timeout: 6000 };
+
+const LATE_TARGET_MS = 500;
 
 const NARROW = 320;
 
@@ -428,6 +431,35 @@ describe("review rules, batch D", () => {
     expect(issue?.data?.count).toBe(2);
   });
 
+  it("names same-named srcdoc frames the same before and after they load", async () => {
+    document.body.innerHTML =
+      '<iframe id="one" title="Contributors" srcdoc="<p>one</p>"></iframe><iframe id="two" title="Contributors" srcdoc="<p>two</p>"></iframe>';
+
+    const frames = [...document.querySelectorAll("iframe")];
+    const loads = frames.map(async (frame) => {
+      await new Promise<void>((resolve) => {
+        frame.addEventListener("load", () => {
+          if (frame.contentDocument?.URL === "about:srcdoc") {
+            resolve();
+          }
+        });
+      });
+    });
+    const ctx = { doc: document, isOwn: () => false, target: "aa" };
+    const counts = (): unknown[] =>
+      [frameNames.check?.(document.body, ctx as never) ?? []]
+        .flat()
+        .map((finding) => finding?.data?.count);
+    const before = counts();
+
+    await Promise.all(loads);
+
+    expect({ after: counts(), before }).toStrictEqual({
+      after: [2],
+      before: [2],
+    });
+  });
+
   it("groups low contrast field edges by style", async () => {
     const current = await run(FIELD_FIXTURE, "aa", [fieldBoundary]);
 
@@ -453,7 +485,7 @@ describe("review rules, batch D", () => {
       document
         .querySelector("section")
         ?.insertAdjacentHTML("beforeend", '<div id="late">late</div>');
-    }, 500);
+    }, LATE_TARGET_MS);
 
     await expect.poll(() => mismatches(live, "aa"), POLL).toStrictEqual([]);
     expect(keys(live)).toHaveLength(3);
@@ -547,7 +579,7 @@ describe("review rules, batch D", () => {
 
     const current = await run(MOTION_FIXTURE, "aaa", [reducedMotion]);
 
-    await wait(300);
+    await settle(current);
     expect(keys(current)).toStrictEqual([]);
   });
 
@@ -597,7 +629,7 @@ describe("review rules, batch D", () => {
       [reflow]
     );
 
-    await wait(300);
+    await settle(current);
     expect(keys(current)).toStrictEqual([]);
   });
 
@@ -619,7 +651,8 @@ describe("review rules, batch D", () => {
 
     const current = engine;
 
-    await wait(2500);
+    await wait(LATE_MS + FIRST_TICK_MS);
+    await settle(current);
     expect(mismatches(current, "aaa")).toStrictEqual([]);
   });
 });

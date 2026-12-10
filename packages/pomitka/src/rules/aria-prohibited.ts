@@ -3,6 +3,7 @@ import {
   NAMED_ROLES,
   NAME_FROM_CONTENT,
   NAME_PROHIBITED,
+  NAME_PROHIBITED_DRAFT,
   declaredRole,
   explicitRole,
   implicitRole,
@@ -90,6 +91,9 @@ const insideNamedContent = (el: Element): boolean => {
 const DRAFT_REASON =
   "this attribute comes from aria 1.3, which is still a draft";
 
+const DRAFT_ROLE_REASON =
+  "only the aria 1.3 draft prohibits a name on this role, aria 1.2 allows it";
+
 const BRAILLE_ROLEDESCRIPTION_PROHIBITED = new Set([
   "generic",
   "none",
@@ -131,7 +135,7 @@ const labelFinding = (el: Element): Finding | null => {
 
   const role = effectiveRole(el);
 
-  if (role === null || !NAME_PROHIBITED.has(role)) {
+  if (role === null) {
     return null;
   }
 
@@ -139,6 +143,20 @@ const labelFinding = (el: Element): Finding | null => {
     attribute: filled(el, "aria-label") ? "aria-label" : "aria-labelledby",
     role,
   };
+
+  if (NAME_PROHIBITED_DRAFT.has(role)) {
+    return {
+      data,
+      reason: DRAFT_ROLE_REASON,
+      rule: RULE_ID,
+      source: "ARIA 1.3 ED",
+      tier: "review",
+    };
+  }
+
+  if (!NAME_PROHIBITED.has(role)) {
+    return null;
+  }
 
   if (!unnamedLandmark(el)) {
     return { data, rule: RULE_ID, tier: "certain" };
@@ -167,7 +185,10 @@ const roledescriptionFinding = (el: Element): Finding | null => {
 };
 
 const brailleAttribute = (el: Element, role: string): string | null => {
-  if (filled(el, "aria-braillelabel") && NAME_PROHIBITED.has(role)) {
+  if (
+    filled(el, "aria-braillelabel") &&
+    (NAME_PROHIBITED.has(role) || NAME_PROHIBITED_DRAFT.has(role))
+  ) {
     return "aria-braillelabel";
   }
 

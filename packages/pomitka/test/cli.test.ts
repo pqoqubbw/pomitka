@@ -137,6 +137,8 @@ const modeWith = (patch: {
     tty: { ...INPUT.tty, ...patch.tty },
   });
 
+const RELOAD_CONTEXT_MS = 700;
+
 describe(parseArgs, () => {
   it("parses check flags and urls", () => {
     expect(
@@ -491,7 +493,7 @@ describe("config", () => {
     writeFileSync(path.join(root, "pomitka.config.json"), "{}");
 
     expect(findConfig(nested)).toBeNull();
-    expect(allOf(false, { all: true })).toBeTruthy();
+    expect(allOf(false, { all: true })).toBe(true);
 
     expect(
       stateRootOf("/a/b/c", {
@@ -961,7 +963,7 @@ const reloadingPage = (twice: boolean): Target => {
 
         setTimeout(() => {
           contexts = [contextOf(3)];
-        }, 700);
+        }, RELOAD_CONTEXT_MS);
       }
 
       return "complete";
@@ -1055,7 +1057,7 @@ describe(mergePasses, () => {
   it("leaves faults out when neither pass had one", () => {
     const [run] = mergePasses([runOf([])], [runOf([])]);
 
-    expect(run !== undefined && "faults" in run).toBeFalsy();
+    expect(run !== undefined && "faults" in run).toBe(false);
   });
 });
 

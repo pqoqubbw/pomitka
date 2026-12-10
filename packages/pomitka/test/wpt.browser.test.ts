@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { FRAME_CSS, pooled } from "./oracle";
+import { probeResult } from "./probe-state";
 import { writeReport } from "./report";
 import pages from "./wpt/cases.json";
 
@@ -107,28 +108,9 @@ const load = async (page: Page): Promise<Measured[]> => {
     script.src = PROBE;
     (doc.head ?? doc.documentElement).append(script);
 
-    const started = performance.now();
-
-    for (;;) {
-      const probe: unknown = Reflect.get(win, "__wpt");
-      const state = typeof probe === "object" && probe !== null ? probe : {};
-
-      if ("error" in state) {
-        throw new Error(String(state.error));
-      }
-
-      if ("result" in state) {
-        return structuredClone(state.result) as Measured[];
-      }
-
-      if (performance.now() - started > WAIT_MS) {
-        throw new Error("probe timed out");
-      }
-
-      await new Promise((resolve) => {
-        setTimeout(resolve, 25);
-      });
-    }
+    return structuredClone(
+      await probeResult(win, "__wpt", WAIT_MS)
+    ) as Measured[];
   } finally {
     frame.remove();
   }

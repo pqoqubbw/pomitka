@@ -123,33 +123,36 @@ const fitsIn = (
   };
 };
 
-const QUIET_FRAMES = 12;
-const QUIET_MS = 400;
-const QUIET_LIMIT_MS = 10_000;
+const ROW_PX = 40;
 
-const quiet = async (spy: { mock: { calls: unknown[] } }): Promise<void> => {
-  const end = performance.now() + QUIET_LIMIT_MS;
-  let still = 0;
-  let since = performance.now();
+const nearViewport = (): number => (innerHeight * 2) / ROW_PX + 4;
 
-  while (performance.now() < end) {
-    const before = spy.mock.calls.length;
+const REDRAW_READ_BUDGET = 5;
 
-    await frames(1);
+const SCROLL_READ_SHARE = 20;
 
-    if (spy.mock.calls.length === before) {
-      still += 1;
-    } else {
-      still = 0;
-      since = performance.now();
-    }
+const MUTATION_READ_BUDGET = 80;
 
-    if (still >= QUIET_FRAMES && performance.now() - since >= QUIET_MS) {
-      return;
-    }
+const QUIET_FRAMES = 24;
+const QUIET_LIMIT_FRAMES = 600;
+
+const quiet = async (
+  spy: { mock: { calls: unknown[] } },
+  still = 0,
+  left = QUIET_LIMIT_FRAMES
+): Promise<void> => {
+  if (still >= QUIET_FRAMES) {
+    return;
   }
 
-  throw new Error("the overlay kept reading rects");
+  if (left === 0) {
+    throw new Error("the overlay kept reading rects");
+  }
+
+  const before = spy.mock.calls.length;
+
+  await frames(1);
+  await quiet(spy, spy.mock.calls.length === before ? still + 1 : 0, left - 1);
 };
 
 const readsOf = (
@@ -215,7 +218,7 @@ describe("overlay at scale", () => {
     const { items } = overlay.stats();
 
     expect(items).toBeGreaterThan(0);
-    expect(items).toBeLessThan((innerHeight * 2) / 40 + 4);
+    expect(items).toBeLessThan(nearViewport());
 
     scrollTo(0, 100_000);
     await frames(6);
@@ -225,7 +228,7 @@ describe("overlay at scale", () => {
     );
 
     expect(overlay.pick(...centre(visible))).toBe(visible);
-    expect(overlay.stats().items).toBeLessThan((innerHeight * 2) / 40 + 4);
+    expect(overlay.stats().items).toBeLessThan(nearViewport());
   });
 
   it("reads no finding rects when it only redraws", async () => {
@@ -245,7 +248,7 @@ describe("overlay at scale", () => {
       await quiet(reads);
 
       expect(sum(readsOf(reads, list))).toBe(0);
-      expect(reads.mock.calls.length).toBeLessThan(5);
+      expect(reads.mock.calls.length).toBeLessThan(REDRAW_READ_BUDGET);
 
       reads.mockClear();
       scrollTo(0, innerHeight * 3);
@@ -253,7 +256,7 @@ describe("overlay at scale", () => {
 
       const scrolled = readsOf(reads, list);
 
-      expect(sum(scrolled)).toBeLessThan(list.length / 20);
+      expect(sum(scrolled)).toBeLessThan(list.length / SCROLL_READ_SHARE);
       expect(Math.max(...scrolled)).toBeLessThanOrEqual(1);
 
       reads.mockClear();
@@ -559,7 +562,7 @@ describe("overlay at scale", () => {
         await frames(2);
       }
 
-      expect(reads.mock.calls.length).toBeLessThan(80);
+      expect(reads.mock.calls.length).toBeLessThan(MUTATION_READ_BUDGET);
     } finally {
       reads.mockRestore();
     }

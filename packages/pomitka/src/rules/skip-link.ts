@@ -554,4 +554,4 @@ const skipLink: Rule = {
   watch,
 };
 
-export { skipLink };
+export { FIRST_TICK_MS, LATE_MS, skipLink };

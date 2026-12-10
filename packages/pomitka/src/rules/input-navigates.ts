@@ -148,4 +148,4 @@ const inputNavigates: Rule = {
   watch,
 };
 
-export { inputNavigates };
+export { inputNavigates, WINDOW_MS };

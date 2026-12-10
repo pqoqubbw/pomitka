@@ -269,9 +269,13 @@ const ROLE_ATTRS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
 );
 
 const NAME_PROHIBITED: ReadonlySet<string> = new Set(
-  "caption code deletion emphasis generic insertion mark paragraph presentation none strong subscript superscript suggestion term time".split(
+  "caption code deletion emphasis generic insertion paragraph presentation none strong subscript superscript".split(
     " "
   )
+);
+
+const NAME_PROHIBITED_DRAFT: ReadonlySet<string> = new Set(
+  "mark suggestion term time".split(" ")
 );
 
 const NAME_FROM_CONTENT: ReadonlySet<string> = new Set(
@@ -808,6 +812,7 @@ export {
   NAME_FROM_CONTENT,
   NAMED_ROLES,
   NAME_PROHIBITED,
+  NAME_PROHIBITED_DRAFT,
   NEEDS_NAME,
   PRESENTATIONAL_ROLES,
   REQUIRED_ATTRS,

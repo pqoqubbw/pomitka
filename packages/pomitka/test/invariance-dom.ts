@@ -1,4 +1,3 @@
-import { wait } from "../src/live/keyboard";
 import { RULES } from "../src/rules";
 import type { Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
@@ -140,11 +139,27 @@ const frameReady = (frame: HTMLIFrameElement): boolean => {
   );
 };
 
-const framesLoaded = async (frame: HTMLIFrameElement): Promise<void> => {
-  const started = performance.now();
+const nextLoad = async (frame: HTMLIFrameElement): Promise<void> => {
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`an iframe did not load within ${FRAME_MS} ms`));
+    }, FRAME_MS);
 
-  while (!frameReady(frame) && performance.now() - started < FRAME_MS) {
-    await wait(20);
+    frame.addEventListener(
+      "load",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true }
+    );
+  });
+};
+
+const framesLoaded = async (frame: HTMLIFrameElement): Promise<void> => {
+  if (!frameReady(frame)) {
+    await nextLoad(frame);
+    await framesLoaded(frame);
   }
 };
 

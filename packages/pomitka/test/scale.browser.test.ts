@@ -76,7 +76,7 @@ describe("engine at scale", () => {
     const button = document.querySelector("#deep");
     const result = button ? accessibleName(button) : null;
 
-    expect(result?.unsure).toBeTruthy();
+    expect(result?.unsure).toBe(true);
   });
 
   it("rechecks a name when the text of a referenced id changes", async () => {
@@ -138,7 +138,7 @@ describe("engine at scale", () => {
 
           return current.idle();
         }, POLL)
-        .toBeTruthy();
+        .toBe(true);
     }
 
     await nextFrame();

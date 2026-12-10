@@ -105,7 +105,7 @@ describe("contrast ratio", () => {
   });
 
   it("flags wide gamut, keeps alpha and rejects unknown input", () => {
-    expect(parseColor("color(display-p3 1 0 0)")?.outOfGamut).toBeTruthy();
+    expect(parseColor("color(display-p3 1 0 0)")?.outOfGamut).toBe(true);
     expect(parseColor("rgba(10, 20, 30, 0.5)")?.rgba.a).toBe(0.5);
     expect(parseColor("not-a-colour")).toBeNull();
   });

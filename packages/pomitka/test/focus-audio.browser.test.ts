@@ -238,7 +238,7 @@ describe("review rules, batch D", () => {
       const live = await audit("aa", [autoplayAudio]);
 
       engine = live;
-      await expect(tryPlay(behind)).resolves.toBeTruthy();
+      await expect(tryPlay(behind)).resolves.toBe(true);
       await wait(AUDIBLE_MS + TICK_MS + MARGIN_MS);
       await live.flushNow();
       expect(behind.currentTime).toBeGreaterThan(3);
@@ -259,7 +259,7 @@ describe("review rules, batch D", () => {
       const live = await audit("aa", [autoplayAudio]);
 
       engine = live;
-      await expect(tryPlay(shown)).resolves.toBeTruthy();
+      await expect(tryPlay(shown)).resolves.toBe(true);
       await wait(AUDIBLE_MS + TICK_MS + MARGIN_MS);
       await live.flushNow();
       expect(shown.currentTime).toBeGreaterThan(3);

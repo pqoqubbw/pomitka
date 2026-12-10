@@ -41,7 +41,7 @@ const settleFrames = async (): Promise<void> => {
 
   await nextFrame();
   await nextFrame();
-  await wait(MARGIN_MS);
+  await nextFrame();
 };
 
 const actionEnd = async (): Promise<void> => {

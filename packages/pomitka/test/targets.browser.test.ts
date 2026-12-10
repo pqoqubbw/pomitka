@@ -83,7 +83,7 @@ describe("targets", () => {
     engine = await audit("aa", [target]);
 
     const section = document.body.querySelector("section");
-    const key = `targets-${server.browser}-${Date.now()}`;
+    const key = `targets-${server.browser}-${crypto.randomUUID()}`;
     const button =
       '<button style="width: 16px; height: 16px; border: 0; background: #ddd"></button>';
 

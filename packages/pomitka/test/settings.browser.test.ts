@@ -212,7 +212,7 @@ describe("settings", () => {
           : false
       );
 
-    expect(sizing).toBeFalsy();
+    expect(sizing).toBe(false);
   });
 
   it("opens the header tips below when the badge sits in a top corner", async () => {

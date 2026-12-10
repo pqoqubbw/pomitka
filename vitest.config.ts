@@ -8,10 +8,11 @@ import { playwright } from "@vitest/browser-playwright";
 import { rolldown } from "rolldown";
 import type { PluginContext } from "rolldown";
 import type { Plugin, ServerOptions } from "vite";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import type { BrowserCommand } from "vitest/node";
 
 import { ORACLE_FILE } from "./scripts/shared.ts";
+import { hygiene } from "./scripts/test-hygiene.ts";
 
 const ALL = ["chromium", "firefox", "webkit"] as const;
 
@@ -418,6 +419,7 @@ const POINTER_SETUP = "packages/pomitka/test/pointer-setup.ts";
 const config = defineConfig({
   test: {
     maxWorkers: Number(process.env.POMITKA_WORKERS ?? WORKERS),
+    reporters: [...configDefaults.reporters, hygiene()],
     projects: [
       {
         test: {

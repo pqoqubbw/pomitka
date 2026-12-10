@@ -6,6 +6,7 @@ import { keyboardTrap } from "../src/rules/keyboard-trap";
 import { QUIET_MS } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
 import { audit, pressTab } from "./helpers";
+import { settle } from "./settle";
 
 const POLL = { interval: 50, timeout: 4000 };
 
@@ -301,10 +302,10 @@ describe("live keyboard trap check", () => {
         new KeyboardEvent("keydown", { bubbles: true, key: "Tab" })
       );
 
-      await wait(30);
+      await wait(QUIET_MS);
     }
 
-    await wait(300);
+    await settle(current);
 
     expect(findings(current)).toStrictEqual([]);
   });

@@ -1,6 +1,6 @@
 import { accessibleName } from "../core/accname";
 import { describe, isAriaHidden, isRendered } from "../core/dom";
-import { attrOf } from "../core/el";
+import { attrOf, hasAttrOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { clip } from "../core/text";
 import type {
@@ -17,11 +17,24 @@ const RULE_ID = "same-frame-names";
 
 const NESTING = 3;
 
+const BLANK = "about:blank";
+
+const pending = (frame: HTMLIFrameElement, doc: Document): boolean => {
+  const src = attrOf(frame, "src")?.trim() ?? "";
+
+  return (
+    doc.URL === BLANK &&
+    (hasAttrOf(frame, "srcdoc") || (src !== "" && src !== BLANK))
+  );
+};
+
 const loadedOf = (frame: HTMLIFrameElement): Document | null => {
   try {
     const doc = frame.contentDocument;
 
-    return doc !== null && doc.readyState === "complete" ? doc : null;
+    return doc !== null && doc.readyState === "complete" && !pending(frame, doc)
+      ? doc
+      : null;
   } catch {
     return null;
   }

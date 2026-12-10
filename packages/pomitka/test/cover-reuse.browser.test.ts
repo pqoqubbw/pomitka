@@ -85,10 +85,10 @@ describe("cover index kept across passes", () => {
 
     const { ctx, observer, pass } = setup();
 
-    expect(covered(ctx, "#victim")).toBeFalsy();
+    expect(covered(ctx, "#victim")).toBe(false);
 
     pass();
-    expect(covered(ctx, "#victim")).toBeFalsy();
+    expect(covered(ctx, "#victim")).toBe(false);
 
     const grow = document.querySelector("#grow");
 
@@ -97,7 +97,7 @@ describe("cover index kept across passes", () => {
     }
 
     pass();
-    expect(covered(ctx, "#victim")).toBeTruthy();
+    expect(covered(ctx, "#victim")).toBe(true);
     observer.disconnect();
   });
 
@@ -111,7 +111,7 @@ describe("cover index kept across passes", () => {
 
     const { ctx, observer, pass } = setup();
 
-    expect(covered(ctx, "#victim")).toBeFalsy();
+    expect(covered(ctx, "#victim")).toBe(false);
 
     const late = document.querySelector("#late");
 
@@ -120,14 +120,14 @@ describe("cover index kept across passes", () => {
     }
 
     pass();
-    expect(covered(ctx, "#victim")).toBeFalsy();
+    expect(covered(ctx, "#victim")).toBe(false);
 
     if (late) {
       late.replaceChildren("now");
     }
 
     pass();
-    expect(covered(ctx, "#victim")).toBeTruthy();
+    expect(covered(ctx, "#victim")).toBe(true);
     observer.disconnect();
   });
 
@@ -136,7 +136,7 @@ describe("cover index kept across passes", () => {
 
     const { ctx, observer, pass, world } = setup();
 
-    expect(covered(ctx, "#grow")).toBeFalsy();
+    expect(covered(ctx, "#grow")).toBe(false);
 
     const mark = world.mark();
     const lid = document.createElement("div");
@@ -148,7 +148,7 @@ describe("cover index kept across passes", () => {
 
     pass();
     expect(world.touched(mark)).toBeNull();
-    expect(covered(ctx, "#grow")).toBeTruthy();
+    expect(covered(ctx, "#grow")).toBe(true);
     observer.disconnect();
   });
 });
