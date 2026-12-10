@@ -450,7 +450,13 @@ const nativeName = (el: Element, state: NameState): string => {
 const lookupById = (root: Node, id: string): Element | null => {
   const found = isIdRoot(root) ? root.getElementById?.(id) : undefined;
 
-  return found ?? DOC.getElementById(document, id);
+  if (found) {
+    return found;
+  }
+
+  return root instanceof ShadowRoot
+    ? lookupById(root.host.getRootNode(), id)
+    : DOC.getElementById(document, id);
 };
 
 const ownersIn = (root: Document | ShadowRoot): Map<Element, Element> =>

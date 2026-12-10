@@ -38,6 +38,8 @@ const ORACLES = readdirSync(path.join(import.meta.dirname, TESTS))
 
 const BENCH = ["packages/*/test/*-bench.browser.test.ts"];
 
+const INVARIANCE_ALL = ["packages/*/test/invariance-all-*.browser.test.ts"];
+
 const FIXTURE_FILES =
   /^\/packages\/pomitka\/test\/(?:act|apg|axe|gds|ibm|wpt)\/[^?#]+$/u;
 
@@ -251,10 +253,12 @@ const pointer: BrowserCommand<[readonly Step[]]> = async (context, steps) => {
   await from(0);
 };
 
-const media: BrowserCommand<[{ forcedColors: "active" | "none" }]> = async (
-  context,
-  options
-) => {
+type Media = {
+  colorScheme?: "light" | "dark" | null;
+  forcedColors?: "active" | "none";
+};
+
+const media: BrowserCommand<[Media]> = async (context, options) => {
   if (context.provider.name !== "playwright") {
     throw new Error("media needs playwright");
   }
@@ -435,7 +439,13 @@ const config = defineConfig({
         plugins: [heldImages()],
         test: {
           browser: browserOptions(),
-          exclude: [...FOCUS, ...ORACLES, ...BENCH, "**/node_modules/**"],
+          exclude: [
+            ...FOCUS,
+            ...ORACLES,
+            ...BENCH,
+            ...INVARIANCE_ALL,
+            "**/node_modules/**",
+          ],
           include: ["packages/*/test/**/*.browser.test.ts"],
           name: "browser",
         },
@@ -481,6 +491,14 @@ const config = defineConfig({
           fileParallelism: false,
           include: BENCH,
           name: "bench",
+        },
+      },
+      {
+        ...source(),
+        test: {
+          browser: browserOptions(),
+          include: INVARIANCE_ALL,
+          name: "invariance-all",
         },
       },
     ],

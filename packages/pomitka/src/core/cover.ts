@@ -2353,15 +2353,38 @@ const reaches = (
   return boxes === null || boxes.some((box) => sweeps(box, text, pin, ctx));
 };
 
+const meetAt = (pin: Pinned, text: DOMRect): DOMRect | undefined => {
+  if (!pin.fixed) {
+    return undefined;
+  }
+
+  const box = pin.el.getBoundingClientRect();
+  const across = text.right > box.left && text.left < box.right;
+  const along = text.bottom > box.top && text.top < box.bottom;
+
+  return across && along
+    ? undefined
+    : new DOMRect(
+        across ? text.left : box.left,
+        along ? text.top : box.top,
+        text.width,
+        text.height
+      );
+};
+
 const bare = (
   pin: Pinned,
   index: Index,
   seen: Seen,
   harmless: Harmless | null,
-  { deep, rooted }: { deep: boolean; rooted: boolean }
+  {
+    at,
+    deep,
+    rooted,
+  }: { at: DOMRect | undefined; deep: boolean; rooted: boolean }
 ): boolean =>
   harmless !== null &&
-  harmless(pin.el, getComputedStyle(pin.el), false, false) &&
+  harmless(pin.el, getComputedStyle(pin.el), false, false, undefined, at) &&
   (!(deep || (rooted && index.bands.has(pin.el))) ||
     [...(index.bands.get(pin.el)?.values() ?? [])]
       .flat()
@@ -2373,7 +2396,8 @@ const bare = (
             painter.style,
             painter.shadow,
             !deep,
-            painter.spill
+            painter.spill,
+            at
           )
       ));
 
@@ -2530,7 +2554,11 @@ const pinnedCover = (
 
     return (
       (!deep || harmless !== null) &&
-      !bare(pin, index, seen, harmless, { deep, rooted }) &&
+      !bare(pin, index, seen, harmless, {
+        at: meetAt(pin, text),
+        deep,
+        rooted,
+      }) &&
       !(deep && sealed(index, el, island, text, ctx))
     );
   });

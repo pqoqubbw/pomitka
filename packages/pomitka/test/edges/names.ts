@@ -1,4 +1,4 @@
-import { SHADOW_TAG } from "../edge-shadow";
+import { SHADOW_TAG } from "../edge-elements";
 import type { EdgeCase, Outcome } from "../edges";
 
 const edge = (

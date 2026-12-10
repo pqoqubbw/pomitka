@@ -1139,7 +1139,7 @@ const isHome = (control: Element): boolean => {
     const url = new URL(control.href);
 
     return (
-      url.origin === globalThis.location.origin &&
+      url.origin === new URL(control.baseURI).origin &&
       (url.pathname === "/" || url.pathname === "") &&
       url.hash === ""
     );

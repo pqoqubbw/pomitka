@@ -1,7 +1,9 @@
+import { commands } from "vitest/browser";
+
 import { RULES } from "../src/rules";
 import type { Target } from "../src/types";
 import { findings } from "./invariance-dom";
-import type { Layout, Transform } from "./invariance-dom";
+import type { Found, Layout, Transform } from "./invariance-dom";
 import { probeResult } from "./probe-state";
 
 type Fixture = {
@@ -9,6 +11,7 @@ type Fixture = {
   html?: string;
   src?: string;
   level?: Target;
+  rules?: readonly string[];
   skip?: readonly Transform[];
   why?: string;
 };
@@ -16,13 +19,16 @@ type Fixture = {
 type Outcome = {
   fixture: string;
   transform: Transform;
+  phase?: string;
   missing: string[];
   extra: string[];
 };
 
 type Checked = { fixture: Fixture; base: string[]; outcomes: Outcome[] };
 
-const TRANSFORMS: readonly Transform[] = [
+type Scheme = "dark" | null;
+
+const STRUCTURE: readonly Transform[] = [
   "div",
   "contents",
   "shadow",
@@ -30,6 +36,10 @@ const TRANSFORMS: readonly Transform[] = [
   "classes",
   "iframe",
 ];
+
+const TRANSFORMS: readonly Transform[] = [...STRUCTURE, "scroll", "scheme"];
+
+const SCROLL_PHASES = ["scroll-end", "scroll-back", "scroll-fresh"] as const;
 
 const SHADOW_SAFE = new Set(
   RULES.filter((rule) => rule.meta.shadow === true).map((rule) => rule.meta.id)
@@ -47,6 +57,29 @@ const WAIT_MS = 60_000;
 const FRAMES = 4;
 const TESTER_CSS =
   "html { padding: 0; margin: 0; } body { padding: 0; margin: 0; min-height: 100vh; }";
+
+const BASE_MS = 30_000;
+
+const within = async <T>(
+  work: Promise<T>,
+  ms: number,
+  label: string
+): Promise<T> => {
+  let timer = 0;
+
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_resolve, reject) => {
+        timer = window.setTimeout(() => {
+          reject(new Error(`${label} did not finish within ${ms} ms`));
+        }, ms);
+      }),
+    ]);
+  } finally {
+    window.clearTimeout(timer);
+  }
+};
 
 const loaded = async (fixture: Fixture): Promise<Fixture> => {
   if (fixture.src === undefined) {
@@ -75,8 +108,8 @@ const layoutOf = (transform: Transform): Layout =>
 
 const framed = async (
   fixture: Fixture,
-  transforms: readonly Transform[]
-): Promise<Record<string, string[]>> => {
+  layouts: readonly Layout[]
+): Promise<Found> => {
   const frame = document.createElement("iframe");
 
   frame.style.cssText = `position:fixed;top:0;left:0;border:0;pointer-events:none;width:${window.innerWidth}px;height:${window.innerHeight}px`;
@@ -105,8 +138,9 @@ const framed = async (
 
     Reflect.set(win, "__invariance", {
       html: fixture.html ?? "",
-      layouts: transforms.map(layoutOf),
+      layouts,
       level: fixture.level ?? "aa",
+      rules: fixture.rules,
     });
 
     const script = doc.createElement("script");
@@ -134,6 +168,10 @@ const framed = async (
   }
 };
 
+const ruleOf = (item: string): string => item.split(" ")[1] ?? "";
+
+const keyOf = (item: string): string => item.split(" ")[0] ?? "";
+
 const certainOf = (
   found: readonly string[],
   transform: Transform
@@ -142,7 +180,7 @@ const certainOf = (
 
   return found
     .filter((item) => item.endsWith(" certain"))
-    .filter((item) => exempt?.has(item.split(" ")[1] ?? "") !== true)
+    .filter((item) => exempt?.has(ruleOf(item)) !== true)
     .toSorted();
 };
 
@@ -157,11 +195,11 @@ const expectedIn = (
   }
 
   return certain
-    .map((item) => {
-      const [key, rule] = item.split(" ");
-
-      return SHADOW_SAFE.has(rule ?? "") ? item : `${key} ${rule} review`;
-    })
+    .map((item) =>
+      SHADOW_SAFE.has(ruleOf(item))
+        ? item
+        : `${keyOf(item)} ${ruleOf(item)} review`
+    )
     .toSorted();
 };
 
@@ -180,10 +218,35 @@ const comparable = (
   const demoted = expected.filter(
     (item) =>
       item.endsWith(" review") &&
-      (reviews.has(item) || SHADOW_BLIND.has(item.split(" ")[1] ?? ""))
+      (reviews.has(item) || SHADOW_BLIND.has(ruleOf(item)))
   );
 
   return [...certain, ...demoted].toSorted();
+};
+
+const differ = (
+  fixture: Fixture,
+  transform: Transform,
+  want: readonly string[],
+  got: readonly string[],
+  phase?: string
+): Outcome[] => {
+  const missing = want.filter((item) => !got.includes(item));
+  const extra = got.filter((item) => !want.includes(item));
+
+  if (missing.length === 0 && extra.length === 0) {
+    return [];
+  }
+
+  return [
+    {
+      extra,
+      fixture: fixture.name,
+      missing,
+      ...(phase === undefined ? {} : { phase }),
+      transform,
+    },
+  ];
 };
 
 const compare = (
@@ -193,14 +256,105 @@ const compare = (
   found: readonly string[]
 ): Outcome[] => {
   const want = expectedIn(base, transform);
-  const got = comparable(found, want, transform);
-  const missing = want.filter((item) => !got.includes(item));
-  const extra = got.filter((item) => !want.includes(item));
 
-  return missing.length > 0 || extra.length > 0
-    ? [{ extra, fixture: fixture.name, missing, transform }]
-    : [];
+  return differ(fixture, transform, want, comparable(found, want, transform));
 };
+
+const compareScroll = (fixture: Fixture, found: Found): Outcome[] => {
+  const want = certainOf(found["scroll-start"] ?? [], "scroll");
+
+  return SCROLL_PHASES.flatMap((phase) =>
+    differ(
+      fixture,
+      "scroll",
+      want,
+      certainOf(found[phase] ?? [], "scroll"),
+      phase
+    )
+  );
+};
+
+const paintMap = (list: readonly string[]): Map<string, [string, string]> =>
+  new Map(
+    list.map((line) => {
+      const [key = "", parent = "", ...rest] = line.split(" ");
+
+      return [key, [parent, rest.join(" ")]];
+    })
+  );
+
+const repainted = (light: Found, dark: Found): Set<string> => {
+  const before = paintMap(light["scheme-paint"] ?? []);
+  const after = paintMap(dark["scheme-paint"] ?? []);
+  const changed = new Set(
+    [...before].flatMap(([key, [, paint]]) =>
+      after.get(key)?.[1] === paint ? [] : [key]
+    )
+  );
+
+  const affected = (key: string, seen: number): boolean => {
+    if (changed.has(key)) {
+      return true;
+    }
+
+    const parent = before.get(key)?.[0] ?? "-1";
+
+    return parent !== "-1" && seen < before.size && affected(parent, seen + 1);
+  };
+
+  return new Set([...before.keys()].filter((key) => affected(key, 0)));
+};
+
+const compareScheme = (
+  fixture: Fixture,
+  light: Found,
+  dark: Found
+): Outcome[] => {
+  const moved = repainted(light, dark);
+  const steady = (item: string): boolean => !moved.has(keyOf(item));
+
+  return differ(
+    fixture,
+    "scheme",
+    certainOf(light.scheme ?? [], "scheme").filter(steady),
+    certainOf(dark.scheme ?? [], "scheme").filter(steady)
+  );
+};
+
+const emulate = async (colorScheme: Scheme): Promise<void> => {
+  await (
+    commands as unknown as {
+      media: (options: { colorScheme: Scheme }) => Promise<void>;
+    }
+  ).media({ colorScheme });
+};
+
+const pooled = async <T>(
+  count: number,
+  run: (index: number) => Promise<T>
+): Promise<T[]> => {
+  const results: T[] = Array.from({ length: count });
+  let next = 0;
+
+  const worker = async (): Promise<void> => {
+    while (next < count) {
+      const index = next;
+
+      next += 1;
+      results[index] = await run(index);
+    }
+  };
+
+  await Promise.all(Array.from({ length: FRAMES }, worker));
+
+  return results;
+};
+
+const ownOf = (
+  fixture: Fixture,
+  transforms: readonly Transform[]
+): Transform[] =>
+  transforms.filter((transform) => fixture.skip?.includes(transform) !== true);
 
 const checkAll = async (
   listed: readonly Fixture[],
@@ -211,49 +365,73 @@ const checkAll = async (
 
   for (const item of listed) {
     const fixture = await loaded(item);
+    const found = await within(
+      findings(
+        fixture.html ?? "",
+        "base",
+        fixture.level ?? "aa",
+        fixture.rules
+      ),
+      BASE_MS,
+      `the base audit of ${fixture.name}`
+    );
 
     fixtures.push(fixture);
-
-    bases.push(
-      await findings(fixture.html ?? "", "base", fixture.level ?? "aa")
-    );
+    bases.push(found.base ?? []);
   }
 
-  const checked: Checked[] = [];
-  let next = 0;
+  const light = await pooled(fixtures.length, async (index) => {
+    const fixture = fixtures[index] as Fixture;
 
-  const worker = async (): Promise<void> => {
-    for (;;) {
-      const index = next;
+    return await framed(fixture, ownOf(fixture, transforms).map(layoutOf));
+  });
 
-      next += 1;
+  const dark: Found[] = [];
 
-      const fixture = fixtures[index];
-      const base = bases[index] ?? [];
+  if (transforms.includes("scheme")) {
+    await emulate("dark");
 
-      if (!fixture) {
-        return;
-      }
+    try {
+      dark.push(
+        ...(await pooled(fixtures.length, async (index) => {
+          const fixture = fixtures[index] as Fixture;
 
-      const own = transforms.filter(
-        (transform) => fixture.skip?.includes(transform) !== true
+          return ownOf(fixture, transforms).includes("scheme")
+            ? await framed(fixture, ["scheme"])
+            : {};
+        }))
       );
-      const results = await framed(fixture, own);
-
-      checked[index] = {
-        base,
-        fixture,
-        outcomes: own.flatMap((transform) =>
-          compare(fixture, base, transform, results[layoutOf(transform)] ?? [])
-        ),
-      };
+    } finally {
+      await emulate(null);
     }
-  };
+  }
 
-  await Promise.all(Array.from({ length: FRAMES }, worker));
+  return fixtures.map((fixture, index) => {
+    const base = bases[index] ?? [];
+    const found = light[index] ?? {};
 
-  return checked;
+    return {
+      base,
+      fixture,
+      outcomes: ownOf(fixture, transforms).flatMap((transform) => {
+        if (transform === "scroll") {
+          return compareScroll(fixture, found);
+        }
+
+        if (transform === "scheme") {
+          return compareScheme(fixture, found, dark[index] ?? {});
+        }
+
+        return compare(
+          fixture,
+          base,
+          transform,
+          found[layoutOf(transform)] ?? []
+        );
+      }),
+    };
+  });
 };
 
 export type { Checked, Fixture, Outcome };
-export { checkAll, TRANSFORMS };
+export { checkAll, STRUCTURE, TRANSFORMS };

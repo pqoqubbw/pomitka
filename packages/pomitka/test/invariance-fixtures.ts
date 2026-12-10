@@ -189,6 +189,14 @@ const FIXTURES: readonly Fixture[] = [
     name: "pass: aria prohibited 2",
   },
   {
+    html: '<section style="background:#fff;padding:24px"><a href="/" id="a" aria-label="Acme home" style="display:inline-flex;width:32px;height:32px;color:#eee"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 4h16v16H4z"/></svg></a></section>',
+    name: "pass: faint logo in a home link",
+  },
+  {
+    html: `<style>body{background:#fff}</style><video muted poster="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40'/%3E%3C/svg%3E" style="position:fixed;inset:0;width:100%;height:100%;z-index:-1;object-fit:cover"></video><p id="a" style="color:#fff;font:16px sans-serif;margin:40px">Text on a fixed video</p>`,
+    name: "pass: white text over a fixed background video",
+  },
+  {
     html: '<div style="display:flex;gap:2px;margin:40px 8px"><input id="a" type="checkbox" aria-label="a" style="width:16px;height:16px;margin:0"><input id="b" type="checkbox" aria-label="b" style="width:16px;height:16px;margin:0"></div>',
     name: "target: checkbox row",
   },

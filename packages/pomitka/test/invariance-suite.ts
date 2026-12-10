@@ -1,30 +1,53 @@
 import { expect, it } from "vitest";
 
+import { EDGE_FIXTURES } from "./edges/all";
 import { checkAll, TRANSFORMS } from "./invariance";
+import type { Fixture } from "./invariance";
 import { CERTAIN_RULES, FIXTURES } from "./invariance-fixtures";
 import { writeReport } from "./report";
 
 const SLICES = 3;
 
+const EDGE_SLICES = 4;
+
+const checkSlice = (
+  name: string,
+  listed: readonly Fixture[],
+  slice: number,
+  slices: number,
+  timeout: number
+): void => {
+  it(
+    `keeps the certain set under wrappers, shadow roots, attribute order, classes, frames, scrolling and color scheme (${slice} of ${slices})`,
+    async () => {
+      const fixtures = listed.filter(
+        (_fixture, index) => index % slices === slice - 1
+      );
+      const checked = await checkAll(fixtures);
+      const outcomes = checked.flatMap((item) => item.outcomes);
+      const runs = Object.fromEntries(
+        TRANSFORMS.map((transform) => [
+          transform,
+          fixtures.filter(
+            (fixture) => fixture.skip?.includes(transform) !== true
+          ).length,
+        ])
+      );
+
+      await writeReport(`${name}-${slice}`, { outcomes, runs });
+
+      expect(outcomes).toStrictEqual([]);
+    },
+    timeout
+  );
+};
+
 const invarianceSlice = (slice: number): void => {
-  it(`keeps the certain set under wrappers, shadow roots, attribute order, classes and frames (${slice} of ${SLICES})`, async () => {
-    const fixtures = FIXTURES.filter(
-      (_fixture, index) => index % SLICES === slice - 1
-    );
-    const checked = await checkAll(fixtures);
-    const outcomes = checked.flatMap((item) => item.outcomes);
-    const runs = Object.fromEntries(
-      TRANSFORMS.map((transform) => [
-        transform,
-        fixtures.filter((fixture) => fixture.skip?.includes(transform) !== true)
-          .length,
-      ])
-    );
+  checkSlice("invariance", FIXTURES, slice, SLICES, 300_000);
+};
 
-    await writeReport(`invariance-${slice}`, { outcomes, runs });
-
-    expect(outcomes).toStrictEqual([]);
-  }, 300_000);
+const edgeInvarianceSlice = (slice: number): void => {
+  checkSlice("invariance-all", EDGE_FIXTURES, slice, EDGE_SLICES, 1_800_000);
 };
 
 const invarianceCoverage = (): void => {
@@ -44,4 +67,4 @@ const invarianceCoverage = (): void => {
   }, 300_000);
 };
 
-export { invarianceCoverage, invarianceSlice };
+export { edgeInvarianceSlice, invarianceCoverage, invarianceSlice };

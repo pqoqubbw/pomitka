@@ -1,6 +1,9 @@
+import "./edge-elements";
+import { tagOf } from "../src/core/dom";
 import { RULES } from "../src/rules";
 import type { Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
+import type { Engine } from "../src/watch/engine";
 
 type Transform =
   | "div"
@@ -8,13 +11,45 @@ type Transform =
   | "shadow"
   | "attributes"
   | "classes"
-  | "iframe";
+  | "iframe"
+  | "scroll"
+  | "scheme";
 
-type Layout = Transform | "base";
+type Layout = Exclude<Transform, "iframe"> | "base";
+
+type Found = Record<string, string[]>;
 
 const FRAME_MS = 5000;
 
+const SPACER = "height:300vh;width:300vw";
+
+const PAINT = [
+  "color",
+  "background-color",
+  "background-image",
+  "border-top-color",
+  "border-right-color",
+  "border-bottom-color",
+  "border-left-color",
+  "outline-color",
+  "text-decoration-color",
+  "caret-color",
+  "fill",
+  "stroke",
+  "opacity",
+  "filter",
+  "box-shadow",
+  "text-shadow",
+  "accent-color",
+  "color-scheme",
+] as const;
+
 const STATIC_RULES = RULES.filter((rule) => rule.scope !== "live");
+
+const rulesOf = (only: readonly string[] | undefined) =>
+  only === undefined
+    ? STATIC_RULES
+    : STATIC_RULES.filter((rule) => only.includes(rule.meta.id));
 
 const parsed = (html: string): HTMLDivElement => {
   const box = document.createElement("div");
@@ -24,16 +59,58 @@ const parsed = (html: string): HTMLDivElement => {
   return box;
 };
 
+const deep = (el: Element): Element[] => [
+  el,
+  ...(el.shadowRoot ? [...el.shadowRoot.children].flatMap(deep) : []),
+  ...[...el.children].flatMap(deep),
+];
+
+const openModals = (nodes: readonly Element[]): void => {
+  for (const el of nodes.flatMap(deep)) {
+    if (
+      el instanceof HTMLDialogElement &&
+      el.hasAttribute("data-modal") &&
+      !el.open
+    ) {
+      el.showModal();
+    }
+  }
+};
+
+const attachShadows = (root: ParentNode): void => {
+  for (const template of root.querySelectorAll<HTMLTemplateElement>(
+    "template[shadowrootmode]"
+  )) {
+    const host = template.parentElement;
+
+    if (host && !host.shadowRoot) {
+      const shadow = host.attachShadow({ mode: "open" });
+
+      shadow.append(template.content.cloneNode(true));
+      template.remove();
+      attachShadows(shadow);
+    }
+  }
+};
+
 const reorder = (box: HTMLElement): void => {
   for (const el of box.querySelectorAll("*")) {
-    const pairs = [...el.attributes].map((attr) => [attr.name, attr.value]);
+    const attrs = [...el.attributes].map((attr) => ({
+      name: attr.name,
+      space: attr.namespaceURI,
+      value: attr.value,
+    }));
 
-    for (const [attrName] of pairs) {
-      el.removeAttribute(attrName ?? "");
+    for (const attr of attrs) {
+      el.removeAttribute(attr.name);
     }
 
-    for (const [attrName, attrValue] of pairs.toReversed()) {
-      el.setAttribute(attrName ?? "", attrValue ?? "");
+    for (const attr of attrs.toReversed()) {
+      if (attr.space === null) {
+        el.setAttribute(attr.name, attr.value);
+      } else {
+        el.setAttributeNS(attr.space, attr.name, attr.value);
+      }
     }
   }
 };
@@ -99,19 +176,25 @@ const mount = (box: HTMLElement, layout: Layout): void => {
   }
 
   document.body.append(...nodes);
+
+  if (layout === "scroll") {
+    const spacer = document.createElement("div");
+
+    spacer.dataset.pomitkaIgnore = "";
+    spacer.style.cssText = SPACER;
+    document.body.append(spacer);
+  }
 };
 
 const settle = async (
-  target: Target
-): Promise<{
-  issues: () => { el: Element; rule: string; tier: string }[];
-  stop: () => void;
-}> => {
+  target: Target,
+  only: readonly string[] | undefined
+): Promise<Engine> => {
   const engine = createEngine({
     ignore: [],
-    isOwn: (el) => el.localName.startsWith("pomitka"),
+    isOwn: (el) => tagOf(el).startsWith("pomitka"),
     root: document.body,
-    rules: STATIC_RULES,
+    rules: rulesOf(only),
     target,
   });
 
@@ -126,67 +209,102 @@ const settle = async (
     engine.start();
   });
 
-  return { issues: () => [...engine.issues.values()], stop: engine.stop };
+  return engine;
 };
 
-const frameReady = (frame: HTMLIFrameElement): boolean => {
-  const doc = frame.contentDocument;
-
-  return (
-    doc !== null &&
-    doc.readyState === "complete" &&
-    (doc.URL !== "about:blank" || !frame.hasAttribute("srcdoc"))
-  );
-};
-
-const nextLoad = async (frame: HTMLIFrameElement): Promise<void> => {
+const loadOf = async (frame: HTMLIFrameElement): Promise<void> => {
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => {
       reject(new Error(`an iframe did not load within ${FRAME_MS} ms`));
     }, FRAME_MS);
+    const done = (): void => {
+      clearTimeout(timer);
+      resolve();
+    };
 
-    frame.addEventListener(
-      "load",
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true }
-    );
+    frame.addEventListener("load", done, { once: true });
+    frame.addEventListener("error", done, { once: true });
   });
 };
 
-const framesLoaded = async (frame: HTMLIFrameElement): Promise<void> => {
-  if (!frameReady(frame)) {
-    await nextLoad(frame);
-    await framesLoaded(frame);
+const nextFrame = async (): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      resolve();
+    });
+  });
+};
+
+const QUIET_ROUNDS = 60;
+
+const quiet = async (engine: Engine, round = 0): Promise<void> => {
+  await nextFrame();
+  await nextFrame();
+  await engine.flushNow();
+
+  if (!engine.idle() && round < QUIET_ROUNDS) {
+    await quiet(engine, round + 1);
   }
 };
 
-const findings = async (
-  html: string,
-  layout: Layout,
-  target: Target
-): Promise<string[]> => {
+const SCROLLABLE = new Set(["auto", "scroll"]);
+
+const scrollable = (el: Element): boolean => {
+  const style = getComputedStyle(el);
+
+  return (
+    (SCROLLABLE.has(style.overflowY) && el.scrollHeight > el.clientHeight) ||
+    (SCROLLABLE.has(style.overflowX) && el.scrollWidth > el.clientWidth)
+  );
+};
+
+const scrollersIn = (root: ParentNode): Element[] =>
+  [...root.querySelectorAll("*")].flatMap((el) => [
+    ...(scrollable(el) ? [el] : []),
+    ...(el.shadowRoot ? scrollersIn(el.shadowRoot) : []),
+  ]);
+
+const scrollAll = (end: boolean): void => {
+  const page = document.scrollingElement ?? document.documentElement;
+
+  for (const el of [page, ...scrollersIn(document.body)]) {
+    el.scrollTop = end ? el.scrollHeight : 0;
+    el.scrollLeft = end ? el.scrollWidth : 0;
+  }
+};
+
+type Mounted = {
+  keys: Map<Element, number>;
+  done: () => void;
+};
+
+const mounted = async (html: string, layout: Layout): Promise<Mounted> => {
   const box = parsed(html);
+
+  attachShadows(box);
 
   if (layout === "attributes") {
     reorder(box);
   }
 
   const sheet = layout === "classes" ? toClasses(box) : null;
-  const keys = new Map(
-    [...box.querySelectorAll("*")].map((el, index) => [el, index])
-  );
+  const nodes = [...box.children];
 
-  const images = [...box.querySelectorAll("img")];
-  const frames = [...box.querySelectorAll("iframe")];
+  const inside = nodes.flatMap(deep);
+  const images = inside.filter((el) => el instanceof HTMLImageElement);
+  const frames = inside
+    .filter(
+      (el): el is HTMLIFrameElement =>
+        el instanceof HTMLIFrameElement && el.hasAttribute("srcdoc")
+    )
+    .map(loadOf);
 
   if (sheet) {
     document.head.append(sheet);
   }
 
   mount(box, layout);
+  openModals(nodes);
 
   await Promise.all(
     images.map(async (img) => {
@@ -194,21 +312,120 @@ const findings = async (
     })
   );
 
-  await Promise.all(frames.map(framesLoaded));
+  await Promise.all(frames);
 
-  const engine = await settle(target);
-  const found = engine.issues().flatMap((issue) => {
+  const keys = new Map(
+    nodes.flatMap((node) => deep(node)).map((el, index) => [el, index])
+  );
+
+  return {
+    done: () => {
+      for (const dialog of document.querySelectorAll("dialog")) {
+        dialog.close();
+      }
+
+      scrollAll(false);
+      sheet?.remove();
+      document.body.replaceChildren();
+    },
+    keys,
+  };
+};
+
+const listOf = (engine: Engine, keys: ReadonlyMap<Element, number>): string[] =>
+  [...engine.issues.values()].flatMap((issue) => {
     const key = keys.get(issue.el);
 
     return key === undefined ? [] : [`${key} ${issue.rule} ${issue.tier}`];
   });
 
-  engine.stop();
-  sheet?.remove();
-  document.body.replaceChildren();
+const paintOf = (keys: ReadonlyMap<Element, number>): string[] =>
+  [...keys].map(([el, key]) => {
+    const style = getComputedStyle(el);
+    const parent = el.parentElement ? keys.get(el.parentElement) : undefined;
+    const paint = PAINT.map((name) => style.getPropertyValue(name)).join("|");
 
-  return found;
+    return `${key} ${parent ?? -1} ${paint}`;
+  });
+
+const scrolled = async (
+  html: string,
+  target: Target,
+  only: readonly string[] | undefined
+): Promise<Found> => {
+  const page = await mounted(html, "scroll");
+  const live = await settle(target, only);
+  const start = listOf(live, page.keys);
+
+  scrollAll(true);
+  await quiet(live);
+
+  const end = listOf(live, page.keys);
+
+  scrollAll(false);
+  await quiet(live);
+
+  const back = listOf(live, page.keys);
+
+  live.stop();
+  scrollAll(true);
+
+  const fresh = await settle(target, only);
+
+  await quiet(fresh);
+
+  const atEnd = listOf(fresh, page.keys);
+
+  fresh.stop();
+  page.done();
+
+  return {
+    "scroll-back": back,
+    "scroll-end": end,
+    "scroll-fresh": atEnd,
+    "scroll-start": start,
+  };
 };
 
-export type { Layout, Transform };
+const painted = async (
+  html: string,
+  target: Target,
+  only: readonly string[] | undefined
+): Promise<Found> => {
+  const page = await mounted(html, "base");
+  const engine = await settle(target, only);
+  const found = listOf(engine, page.keys);
+  const paint = paintOf(page.keys);
+
+  engine.stop();
+  page.done();
+
+  return { scheme: found, "scheme-paint": paint };
+};
+
+const findings = async (
+  html: string,
+  layout: Layout,
+  target: Target,
+  only?: readonly string[]
+): Promise<Found> => {
+  if (layout === "scroll") {
+    return await scrolled(html, target, only);
+  }
+
+  if (layout === "scheme") {
+    return await painted(html, target, only);
+  }
+
+  const page = await mounted(html, layout);
+  const engine = await settle(target, only);
+  const found = listOf(engine, page.keys);
+
+  engine.stop();
+  page.done();
+
+  return { [layout]: found };
+};
+
+export type { Found, Layout, Transform };
 export { findings };

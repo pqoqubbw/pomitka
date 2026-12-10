@@ -17,4 +17,17 @@ if (customElements.get(SHADOW_TAG) === undefined) {
   );
 }
 
+const defineField = (name: string, formAssociated: boolean): void => {
+  const field = class extends HTMLElement {};
+
+  Object.defineProperty(field, "formAssociated", { value: formAssociated });
+
+  if (!customElements.get(name)) {
+    customElements.define(name, field);
+  }
+};
+
+defineField("form-field", true);
+defineField("plain-box", false);
+
 export { SHADOW_TAG };

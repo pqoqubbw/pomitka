@@ -15,7 +15,17 @@ const DEFAULT_BUDGET_MS = 60_000;
 
 const SLOWEST = 5;
 
-const BUDGETS: Readonly<Record<string, Budget>> = {};
+const INVARIANCE_ALL: Budget = {
+  ms: 300_000,
+  why: "a quarter of every edge case under eight transforms, run nightly",
+};
+
+const BUDGETS: Readonly<Record<string, Budget>> = {
+  "invariance-all-1.browser.test.ts": INVARIANCE_ALL,
+  "invariance-all-2.browser.test.ts": INVARIANCE_ALL,
+  "invariance-all-3.browser.test.ts": INVARIANCE_ALL,
+  "invariance-all-4.browser.test.ts": INVARIANCE_ALL,
+};
 
 const budgetOf = (file: string): Budget =>
   BUDGETS[path.basename(file)] ?? {
