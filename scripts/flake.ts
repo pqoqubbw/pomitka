@@ -10,7 +10,16 @@ const ORACLE_WEIGHT = 4;
 
 const REPEATS = 4;
 
-const BENCH_SUFFIX = "-bench.browser.test.ts";
+const NOT_PER_PR: readonly { test: RegExp; why: string }[] = [
+  {
+    test: /-bench\.browser\.test\.ts$/u,
+    why: "they are timing benchmarks that only run in the manual bench project",
+  },
+  {
+    test: /\/invariance-all-\d+\.browser\.test\.ts$/u,
+    why: "they run every edge case under every transform in the nightly invariance-all project",
+  },
+];
 
 const TESTS = ["packages/*/test/*.test.ts", "apps/*/test/*.test.ts"];
 
@@ -87,14 +96,14 @@ const main = (): void => {
   }
 
   const changed = changedTests(base);
-  const benches = changed.filter((file) => file.endsWith(BENCH_SUFFIX));
-  const all = changed.filter((file) => !file.endsWith(BENCH_SUFFIX));
-  const skipped =
-    benches.length > 0
-      ? [
-          `Left out because they are timing benchmarks that only run in the manual bench project: ${benches.join(", ")}`,
-        ]
-      : [];
+  const all = changed.filter(
+    (file) => !NOT_PER_PR.some(({ test }) => test.test(file))
+  );
+  const skipped = NOT_PER_PR.flatMap(({ test, why }) => {
+    const out = changed.filter((file) => test.test(file));
+
+    return out.length > 0 ? [`Left out because ${why}: ${out.join(", ")}`] : [];
+  });
 
   if (all.length === 0) {
     summarize(["No test file that CI runs was added or changed.", ...skipped]);
