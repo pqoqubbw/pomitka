@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
@@ -18,7 +19,19 @@ const PATTERNS = path.join(CONTENT, "patterns");
 const SHARED = ["shared/css", "shared/js", "shared/templates"];
 const LOCAL_IMAGE = /\.\.\/\.\.\/\.\.\/images\/(?<name>[\w.-]+)/gu;
 const BASE_CSS = "https://www.w3.org/StyleSheets/TR/2016/base.css";
+const BASE_CSS_SHA256 =
+  "a1dcdbf6ee9a7a6f6df9d3557e16fc4a73be2a3bec8b70376db8ccc5076365ef";
 const REMOTE_CSS = /url\(https?:\/\/[^)]*\)/giu;
+const ASSETS = new Set([
+  ".gif",
+  ".jpeg",
+  ".jpg",
+  ".paint",
+  ".png",
+  ".svg",
+  ".webp",
+]);
+const SOURCES = new Set([".css", ".html", ".js", ".mjs"]);
 const REMOTE =
   /(?<start><(?:script|link|iframe|img|video|audio|source|track|object|embed)\b[^>]*?\b(?:src|href|data|poster)=")https?:\/\/[^"]*\/(?<name>[^"/]*)"/giu;
 
@@ -63,6 +76,21 @@ const offline = (text: string): string =>
     return `${start}../../../offline/${local}"`;
   });
 
+const response = await fetch(BASE_CSS);
+
+if (!response.ok) {
+  throw new Error(`couldn't fetch ${BASE_CSS}: ${response.status}`);
+}
+
+const css = await response.text();
+const sha = createHash("sha256").update(css).digest("hex");
+
+if (sha !== BASE_CSS_SHA256) {
+  throw new Error(
+    `${BASE_CSS} changed: sha256 ${sha}, expected ${BASE_CSS_SHA256}; check it and update BASE_CSS_SHA256`
+  );
+}
+
 rmSync(TARGET, { force: true, recursive: true });
 
 const pages: string[] = [];
@@ -104,13 +132,25 @@ for (const folder of SHARED) {
   });
 }
 
-const response = await fetch(BASE_CSS);
+const filesIn = (folder: string): string[] =>
+  readdirSync(folder, { recursive: true })
+    .map((entry) => path.join(folder, String(entry)))
+    .filter((file) => path.extname(file) !== "");
 
-if (!response.ok) {
-  throw new Error(`couldn't fetch ${BASE_CSS}: ${response.status}`);
+const copied = filesIn(TARGET);
+const referenced = copied
+  .filter((file) => SOURCES.has(path.extname(file)))
+  .map((file) => readFileSync(file, "utf-8"))
+  .join("\n");
+
+for (const file of copied) {
+  if (
+    ASSETS.has(path.extname(file)) &&
+    !referenced.includes(path.basename(file))
+  ) {
+    rmSync(file);
+  }
 }
-
-const css = await response.text();
 
 mkdirSync(path.join(TARGET, "w3c"), { recursive: true });
 
