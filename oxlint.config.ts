@@ -12,6 +12,7 @@ export default defineConfig({
     ...(core.ignorePatterns ?? []),
     "**/fixtures/**",
     "**/test/act/**",
+    "**/test/apg/**",
     "**/test/axe/**",
     "**/test/gds/**",
     "**/test/ibm/**",
