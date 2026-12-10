@@ -2356,8 +2356,45 @@ const reaches = (
   return boxes === null || boxes.some((box) => sweeps(box, text, pin, ctx));
 };
 
+const innerScroller = (el: Element, pin: Element): Element | null => {
+  const root = DOC.documentElement(document);
+  const body = DOC.body(document);
+
+  for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
+    if (at === root || at === body || at.contains(pin)) {
+      return null;
+    }
+
+    if (
+      scrolls(getComputedStyle(at)) &&
+      (at.scrollHeight > at.clientHeight || at.scrollWidth > at.clientWidth)
+    ) {
+      return at;
+    }
+  }
+
+  return null;
+};
+
+type Span = { from: number; to: number };
+
+const spanOf = (
+  near: number,
+  far: number,
+  scrolled: number,
+  range: number,
+  clip: Span | null
+): Span => ({
+  from: Math.max(
+    clip?.from ?? Number.NEGATIVE_INFINITY,
+    near + scrolled - range
+  ),
+  to: Math.min(clip?.to ?? Number.POSITIVE_INFINITY, far + scrolled),
+});
+
 const meetAt = (
   pin: Pinned,
+  el: Element,
   text: DOMRect,
   ctx: RuleContext
 ): DOMRect | undefined => {
@@ -2367,10 +2404,27 @@ const meetAt = (
 
   const box = pin.el.getBoundingClientRect();
   const [x, y] = extentOf(ctx);
-  const left = Math.max(box.left, text.left + scrollX - x);
-  const right = Math.min(box.right, text.right + scrollX);
-  const top = Math.max(box.top, text.top + scrollY - y);
-  const bottom = Math.min(box.bottom, text.bottom + scrollY);
+  const scroller = innerScroller(el, pin.el);
+  const port = scroller?.getBoundingClientRect() ?? null;
+  const shut = x === 0 && y === 0 && port !== null;
+  const across = spanOf(
+    text.left,
+    text.right,
+    scrollX + (scroller?.scrollLeft ?? 0),
+    x + (scroller ? scroller.scrollWidth - scroller.clientWidth : 0),
+    shut ? { from: port.left, to: port.right } : null
+  );
+  const along = spanOf(
+    text.top,
+    text.bottom,
+    scrollY + (scroller?.scrollTop ?? 0),
+    y + (scroller ? scroller.scrollHeight - scroller.clientHeight : 0),
+    shut ? { from: port.top, to: port.bottom } : null
+  );
+  const left = Math.max(box.left, across.from);
+  const right = Math.min(box.right, across.to);
+  const top = Math.max(box.top, along.from);
+  const bottom = Math.min(box.bottom, along.to);
 
   return left < right && top < bottom
     ? new DOMRect(left, top, right - left, bottom - top)
@@ -2562,7 +2616,7 @@ const pinnedCover = (
     return (
       (!deep || harmless !== null) &&
       !bare(pin, index, seen, harmless, {
-        at: stays ? undefined : meetAt(pin, text, ctx),
+        at: stays ? undefined : meetAt(pin, el, text, ctx),
         deep,
         rooted,
       }) &&

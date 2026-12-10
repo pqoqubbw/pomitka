@@ -438,6 +438,31 @@ const MEDIA: readonly EdgeCase[] = [
     why: "both stay put on screen, so the text never meets the dark half; 18:1",
   },
   {
+    expect: { "#t": "review" },
+    html: `<style>body{background:#fff;margin:0}</style><div style="position:fixed;inset:0;z-index:-1;background:linear-gradient(#000 0 50%,#fff 50% 100%)"></div><main style="height:100vh;overflow:auto"><p style="margin:0;height:75vh"></p><p id="t" style="margin:0;color:#111;font:16px sans-serif">Text in a scrolling main</p><div style="height:200vh"></div></main>`,
+    name: "dark text that its own scroller carries over the dark half of a fixed layer",
+    why: "scrolling main moves the text from the white half into the dark half",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>body{background:#fff;margin:0}</style><div style="position:fixed;inset:0;z-index:-1;background:linear-gradient(#000 0 50%,#fff 50% 100%)"></div><main style="height:100vh;overflow:auto"><p style="margin:0;height:75vh"></p><p id="t" style="margin:0;color:#111;font:16px sans-serif">Text in a scrolled main</p><div style="height:200vh"></div></main>`,
+    name: "dark text in a scroller already scrolled past the fixed layer",
+    setup: (root) => {
+      const main = root.querySelector("main");
+
+      if (main) {
+        main.scrollTop = main.scrollHeight;
+      }
+    },
+    why: "the verdict comes from the scroller at rest, so where it is scrolled to does not change it",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<style>body{background:#fff;margin:0}</style><div style="position:fixed;inset:0;z-index:-1;background:linear-gradient(#000 0 50%,#fff 50% 100%)"></div><main style="position:fixed;left:0;right:0;bottom:0;height:40vh;overflow:auto"><p id="t" style="margin:0;color:#111;font:16px sans-serif">Text in a scroller over the white half</p><div style="height:200vh"></div></main>`,
+    name: "dark text in a scroller that sits over the white half of a fixed layer",
+    why: "the scroller clips the text to its own box, which never leaves the white half; 18:1",
+  },
+  {
     expect: { "#t": "none" },
     html: `<style>body{background:#fff}</style><div style="transform:translateZ(0)"><div style="position:fixed;left:0;top:0;width:100%;height:400px;z-index:-1;background:linear-gradient(#000 0 50%,#fff 50% 100%)"></div><p style="margin:0;height:300px"></p><p id="t" style="margin:0;color:#111;font:16px sans-serif">Text over the white half</p><div style="height:400vh"></div></div>`,
     name: "dark text over a fixed layer that a transformed ancestor makes scroll with the page",
