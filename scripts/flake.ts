@@ -78,7 +78,7 @@ const summarize = (lines: readonly string[]): void => {
 const main = (): void => {
   const [base, mode] = process.argv.slice(2);
 
-  if (base === undefined || base === "") {
+  if (base === undefined || base === "" || base.startsWith("-")) {
     throw new Error(
       "usage: node scripts/flake.ts <base commit or tree> [--dry]"
     );
@@ -103,12 +103,6 @@ const main = (): void => {
         ]
       : []),
   ]);
-
-  if (mode === "--dry") {
-    process.stdout.write(`${files.join("\n")}\n`);
-
-    return;
-  }
 
   if (mode === "--dry") {
     process.stdout.write(`${files.join("\n")}\n`);

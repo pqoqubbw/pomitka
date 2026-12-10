@@ -410,18 +410,61 @@ const valid = (text: string): boolean => {
 
 const KILL_GRACE_MS = 5000;
 
-const stopTree = (pid: number | undefined, signal: NodeJS.Signals): void => {
-  if (pid === undefined) {
-    return;
-  }
-
+const signal = (target: number, kind: NodeJS.Signals): void => {
   try {
-    process.kill(-pid, signal);
+    process.kill(target, kind);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
       throw error;
     }
   }
+};
+
+const descendantsOf = (root: number): number[] => {
+  const children = new Map<number, number[]>();
+
+  for (const line of spawnSync("ps", ["-A", "-o", "pid=", "-o", "ppid="], {
+    encoding: "utf-8",
+  }).stdout.split("\n")) {
+    const [pid, ppid] = line.trim().split(/\s+/u).map(Number);
+
+    if (pid !== undefined && ppid !== undefined && !Number.isNaN(pid)) {
+      children.set(ppid, [...(children.get(ppid) ?? []), pid]);
+    }
+  }
+
+  const found: number[] = [];
+  const queue = [root];
+
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    for (const pid of children.get(next) ?? []) {
+      found.push(pid);
+      queue.push(pid);
+    }
+  }
+
+  return found;
+};
+
+const stopTree = (
+  pid: number | undefined,
+  kind: NodeJS.Signals,
+  known: readonly number[] = []
+): number[] => {
+  if (pid === undefined) {
+    return [];
+  }
+
+  const tree = [...new Set([...known, ...descendantsOf(pid)])];
+
+  signal(-pid, kind);
+
+  for (const member of tree) {
+    signal(-member, kind);
+    signal(member, kind);
+  }
+
+  return tree;
 };
 
 const runTests = async (
@@ -459,10 +502,11 @@ const runTests = async (
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
-    stopTree(child.pid, "SIGTERM");
+
+    const tree = stopTree(child.pid, "SIGTERM");
 
     setTimeout(() => {
-      stopTree(child.pid, "SIGKILL");
+      stopTree(child.pid, "SIGKILL", tree);
     }, KILL_GRACE_MS).unref();
   }, TIMEOUT_MS);
 
@@ -477,7 +521,6 @@ const runTests = async (
   });
 
   clearTimeout(timer);
-  stopTree(child.pid, "SIGKILL");
 
   return { ms: Math.round(performance.now() - started), status, timedOut };
 };
