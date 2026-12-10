@@ -19,56 +19,79 @@ const check = (el) => {
     return null;
   }
 
+  if (el.hidden) {
+    return null;
+  }
+
+  if (el.inert) {
+    return null;
+  }
+
+  if (el.hidden) {
+    return null;
+  }
+
   return { tier: "review" };
 };
 `;
 
-const LIST: readonly Equivalent[] = [
-  {
-    file: "sample",
-    kind: "guard",
-    reason: "a later check returns null for it too",
-    source: "if (el === null) { return null; }",
-  },
-];
+const GUARD: Equivalent = {
+  file: "sample",
+  kind: "guard",
+  reason: "a later check returns null for it too",
+  source: "if (el === null) { return null; }",
+};
+
+const matched = (file: string, list: readonly Equivalent[]): string[] =>
+  mutationsOf(file, SOURCE)
+    .filter((mutation) => equivalentOf(mutation, list) !== undefined)
+    .map((mutation) => `${mutation.kind} ${mutation.line}`);
+
+const sourceOf = (entry: Equivalent): string =>
+  readFileSync(path.join(RULES, `${entry.file}.ts`), "utf-8");
 
 describe("equivalent mutants", () => {
-  it("matches a mutant by rule file, kind and source text", () => {
-    const found = mutationsOf("src/rules/sample.ts", SOURCE, true).map(
-      (mutation) => equivalentOf(mutation, LIST)?.reason ?? mutation.kind
-    );
-
-    expect(found.toSorted()).toStrictEqual([
-      "a later check returns null for it too",
-      "exclusion",
-      "exclusion",
-      "flip",
-    ]);
+  it("matches a mutant by rule file, kind and full source text", () => {
+    expect(matched("src/rules/sample.ts", [GUARD])).toStrictEqual(["guard 4"]);
   });
 
   it("ignores the same source text in another rule file", () => {
-    const found = mutationsOf("src/rules/other.ts", SOURCE, true).map(
-      (mutation) => equivalentOf(mutation, LIST)?.reason ?? mutation.kind
-    );
-
-    expect(found.toSorted()).toStrictEqual([
-      "exclusion",
-      "exclusion",
-      "flip",
-      "guard",
-    ]);
+    expect(matched("src/rules/other.ts", [GUARD])).toStrictEqual([]);
   });
 
-  it("lists only mutants that still exist in the rule sources", () => {
-    const stale = EQUIVALENT.filter((entry) => {
-      const text = readFileSync(path.join(RULES, `${entry.file}.ts`), "utf-8");
+  it("ignores the same source text under another kind", () => {
+    expect(
+      matched("src/rules/sample.ts", [{ ...GUARD, kind: "drop" }])
+    ).toStrictEqual([]);
+  });
 
-      return !mutationsOf(`src/rules/${entry.file}.ts`, text, true).some(
-        (mutation) => equivalentOf(mutation, [entry]) !== undefined
-      );
-    }).map((entry) => `${entry.file} ${entry.kind} ${entry.source}`);
+  it("does not match a source that only starts the same way", () => {
+    expect(
+      matched("src/rules/sample.ts", [
+        { ...GUARD, source: "if (el.inert) { return" },
+      ])
+    ).toStrictEqual([]);
+  });
 
-    expect(stale).toStrictEqual([]);
+  it("tells repeated guards apart by their order in the file", () => {
+    expect(
+      matched("src/rules/sample.ts", [
+        { ...GUARD, source: "if (el.hidden) { return null; } #2" },
+      ])
+    ).toStrictEqual(["guard 16"]);
+  });
+
+  it("lists only mutants a real run still plans, each exactly once", () => {
+    const counts = EQUIVALENT.map((entry) => {
+      const found = mutationsOf(
+        `src/rules/${entry.file}.ts`,
+        sourceOf(entry)
+      ).filter((mutation) => equivalentOf(mutation, [entry]) !== undefined);
+
+      return `${entry.file} ${entry.kind} ${entry.source}: ${found.length}`;
+    });
+
+    expect(counts.filter((line) => !line.endsWith(": 1"))).toStrictEqual([]);
   });
 
   it("gives every entry a reason", () => {

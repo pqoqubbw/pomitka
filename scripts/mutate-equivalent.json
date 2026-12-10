@@ -6,21 +6,15 @@
     "reason": "An empty string matches none of the camera, hash or file-name patterns, so the function returns null without the guard too."
   },
   {
-    "file": "aria-conflict",
-    "kind": "exclusion",
-    "source": "DISABLEABLE = new Set([ drop \"option\"",
-    "reason": "Chromium reports every option inside a select as not rendered, so the engine never runs element rules on an option in the Chromium-only mutation run."
-  },
-  {
     "file": "aria-prohibited",
-    "kind": "exclusion",
-    "source": "WIDGET_ROLES = new Set([ drop \"switch\"",
-    "reason": "switch is also in NAME_FROM_CONTENT, which insideNamedContent checks in the same condition."
+    "kind": "guard",
+    "source": "if (role === null) { return null; } #1",
+    "reason": "Every later check looks the role up in role sets that never hold null, so a null role returns null either way."
   },
   {
     "file": "aria-prohibited",
     "kind": "guard",
-    "source": "if (role === null) { return null; }",
+    "source": "if (role === null) { return null; } #2",
     "reason": "Every later check looks the role up in role sets that never hold null, so a null role returns null either way."
   },
   {
@@ -36,16 +30,10 @@
     "reason": "A direct text child with non-space characters always reaches the name from content, so accessibleName returns a non-empty name and the check returns null anyway."
   },
   {
-    "file": "focus-appearance",
-    "kind": "exclusion",
-    "source": "SKIPPED = new Set([ drop \"iframe\"",
-    "reason": "An iframe hands keyboard focus to its own document and never matches :focus-visible in the parent, so onKeyboardFocus never reports it."
-  },
-  {
     "file": "focus-escape",
     "kind": "guard",
     "source": "if (turn !== presses || dialog.getRootNode() !== document) { return; }",
-    "reason": "The dialog always comes from the document's active element, and the turn check only matters for two trusted Tab presses inside one frame, which no test can send on purpose."
+    "reason": "Each judge reads focus one task after the frame that follows its press, so the judge of an earlier press never reads before a trap the later judge waits for. Two Tabs back to back with a trap that restores focus in a timer, two timers deep, on the next frame, or behind a 60 ms long task gave the same verdict with and without the turn check in Chromium."
   },
   {
     "file": "focus-lost",
@@ -56,8 +44,8 @@
   {
     "file": "hover-content",
     "kind": "guard",
-    "source": "if (!event.isTrusted || event.pointerType === \"touch\") { return; }",
-    "reason": "Content is tracked only while its trigger matches :hover or holds focus, so a dispatched pointer event can't start or finish a check; what is left is touch input, which the browser tests can't send as trusted pointer events in all three engines."
+    "source": "if (!event.isTrusted || event.pointerType === \"touch\") { return; } #1",
+    "reason": "This is the guard in onMove. Every touch pointermove follows a touch pointerdown, which clears the chase list and marks every open tooltip as interrupted, so a touch move can't fail a tooltip the mouse opened. Without the guard it can only mark a tooltip as reached, which removes a finding and never adds one."
   },
   {
     "file": "link-in-text",
@@ -73,14 +61,8 @@
   },
   {
     "file": "non-text-contrast",
-    "kind": "exclusion",
-    "source": "SIDES = [ drop \"top\"",
-    "reason": "Not worth a case: checkboxes, radios and icon buttons draw the same border on every side, so dropping the top side changes a verdict only for a control drawn by its top border alone, which real sites do not ship."
-  },
-  {
-    "file": "non-text-contrast",
     "kind": "guard",
-    "source": "if (!(control instanceof HTMLAnchorElement) || control.href === ) { return false; }",
+    "source": "if (!(control instanceof HTMLAnchorElement) || control.href === \"\") { return false; }",
     "reason": "For any other element or an anchor without href, new URL throws on the missing href and the catch returns false."
   },
   {
