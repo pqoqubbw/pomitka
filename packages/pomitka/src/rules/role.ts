@@ -17,7 +17,7 @@ const SHORT_TAIL = 7;
 
 const VOWEL = /^[aeiou]/u;
 
-const KNOWN_EXTRA = new Set(["text", "image"]);
+const KNOWN_EXTRA = new Set(["text"]);
 
 const KNOWN_EXTRA_REASON =
   "not in wai-aria 1.2, but some screen readers and newer drafts know it";

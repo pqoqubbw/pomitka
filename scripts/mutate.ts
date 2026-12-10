@@ -26,15 +26,24 @@ type Mutation = {
   end: number;
   replacement: string;
   before: string;
+  key: string;
 };
 
-type Result = Omit<Mutation, "start" | "end" | "replacement"> & {
+type Result = Omit<Mutation, "start" | "end" | "replacement" | "key"> & {
   rules: string[];
-  status: "killed" | "survived" | "timeout" | "invalid";
+  status: "killed" | "survived" | "equivalent" | "timeout" | "invalid";
   ms: number;
   files: string[];
   killers: string[];
   cases: string[];
+  reason?: string;
+};
+
+type Equivalent = {
+  file: string;
+  kind: Kind;
+  source: string;
+  reason: string;
 };
 
 type Outcome = {
@@ -52,6 +61,7 @@ type Report = {
 };
 
 const RULES_DIR = path.join(PACKAGE, "src/rules");
+const EQUIVALENT_FILE = path.join(ROOT, "scripts/mutate-equivalent.json");
 const SHARD = (process.env.POMITKA_MUTATE_SHARD ?? "0/1")
   .split("/")
   .map(Number);
@@ -188,6 +198,11 @@ const lineOf = (text: string, offset: number): number =>
 const hash = (value: string): string =>
   createHash("sha1").update(value).digest("hex").slice(0, 8);
 
+const flat = (value: string): string => value.replaceAll(/\s+/gu, " ").trim();
+
+const lineAt = (text: string, offset: number): string =>
+  text.slice(text.lastIndexOf("\n", offset) + 1, text.indexOf("\n", offset));
+
 const flips = (file: string, text: string): Mutation[] =>
   [...text.matchAll(/"review"/gu)].flatMap((match): Mutation[] => {
     const before = text.slice(Math.max(0, match.index - 6), match.index);
@@ -201,6 +216,7 @@ const flips = (file: string, text: string): Mutation[] =>
       {
         before: '"review"',
         end: match.index + 8,
+        key: flat(lineAt(text, match.index)),
         file,
         id: "",
         kind: "flip" as const,
@@ -238,6 +254,7 @@ const ifs = (file: string, text: string): Mutation[] =>
           ...base,
           before: `if (${condition.trim().slice(0, 60)}) { ...review }`,
           end: end + 1,
+          key: flat(`if (${condition}) ${body}`),
           kind: "drop" as const,
           replacement: "",
           start: match.index,
@@ -246,6 +263,7 @@ const ifs = (file: string, text: string): Mutation[] =>
           ...base,
           before: condition.trim().slice(0, 80),
           end: close,
+          key: flat(condition),
           kind: "negate" as const,
           replacement: `!(${condition})`,
           start: open + 1,
@@ -259,6 +277,7 @@ const ifs = (file: string, text: string): Mutation[] =>
           ...base,
           before: `if (${condition.trim().slice(0, 60)}) ${body.replaceAll(/\s+/gu, " ")}`,
           end: end + 1,
+          key: flat(`if (${condition}) ${body}`),
           kind: "guard" as const,
           replacement: "",
           start: match.index,
@@ -281,21 +300,24 @@ const exclusions = (file: string, text: string): Mutation[] =>
       return [];
     }
 
+    const name = flat(match[0].slice("const ".length));
     const pick =
-      items[Number.parseInt(hash(`${file}${match.index}`), 16) % items.length];
+      items[Number.parseInt(hash(`${file}${name}`), 16) % items.length];
 
     if (!pick) {
       return [];
     }
 
     const start = open + 1 + pick.index;
+    const item = pick[0].replace(/\s*,?\s*$/u, "");
 
     return [
       {
-        before: `${match[0].slice(6, 40)} drop ${pick[0].replace(/,$/u, "")}`,
+        before: `${match[0].slice(6, 40)} drop ${item}`,
         end: start + pick[0].length,
         file,
         id: "",
+        key: `${name} drop ${item}`,
         kind: "exclusion" as const,
         line: lineOf(text, start),
         replacement: "",
@@ -303,6 +325,62 @@ const exclusions = (file: string, text: string): Mutation[] =>
       },
     ];
   });
+
+const numbered = (mutations: readonly Mutation[]): Mutation[] => {
+  const total = new Map<string, number>();
+  const seen = new Map<string, number>();
+
+  for (const mutation of mutations) {
+    const id = `${mutation.kind} ${mutation.key}`;
+
+    total.set(id, (total.get(id) ?? 0) + 1);
+  }
+
+  return mutations
+    .toSorted((a, b) => a.start - b.start)
+    .map((mutation) => {
+      const id = `${mutation.kind} ${mutation.key}`;
+      const index = (seen.get(id) ?? 0) + 1;
+
+      seen.set(id, index);
+
+      return (total.get(id) ?? 0) > 1
+        ? { ...mutation, key: `${mutation.key} #${index}` }
+        : mutation;
+    });
+};
+
+const mutationsOf = (file: string, text: string): Mutation[] =>
+  numbered([
+    ...flips(file, text),
+    ...ifs(file, text),
+    ...exclusions(file, text),
+  ]);
+
+const EQUIVALENT: readonly Equivalent[] = JSON.parse(
+  readFileSync(EQUIVALENT_FILE, "utf-8")
+) as Equivalent[];
+
+const save = (results: readonly Result[]): void => {
+  mkdirSync(path.dirname(OUT), { recursive: true });
+  writeFileSync(OUT, JSON.stringify({ results }, null, 1));
+};
+
+const equivalentOf = (
+  mutation: Pick<Mutation, "file" | "kind" | "key">,
+  list: readonly Equivalent[] = EQUIVALENT
+): Equivalent | undefined =>
+  list.find(
+    (entry) =>
+      entry.file === path.basename(mutation.file, ".ts") &&
+      entry.kind === mutation.kind &&
+      entry.source === mutation.key
+  );
+
+const withId = (file: string, mutation: Mutation): Mutation => ({
+  ...mutation,
+  id: `${path.basename(file, ".ts")}:${mutation.line}:${mutation.kind}`,
+});
 
 const sample = (file: string, all: readonly Mutation[]): Mutation[] => {
   const byKind = new Map<Kind, Mutation[]>();
@@ -331,10 +409,7 @@ const sample = (file: string, all: readonly Mutation[]): Mutation[] => {
     }
   }
 
-  return picked.map((mutation) => ({
-    ...mutation,
-    id: `${path.basename(file, ".ts")}:${mutation.line}:${mutation.kind}`,
-  }));
+  return picked.map((mutation) => withId(file, mutation));
 };
 
 const ruleIds = (text: string): string[] => {
@@ -347,6 +422,37 @@ const ruleIds = (text: string): string[] => {
   }
 
   return [...ids];
+};
+
+const LOCAL_IMPORT =
+  /^import (?!type\b)(?:[^;]*?from )?"(?<spec>\.{1,2}\/[^"]+)";/gmu;
+
+const withImports = (file: string, seen = new Set<string>()): string => {
+  if (seen.has(file) || !existsSync(file)) {
+    return "";
+  }
+
+  seen.add(file);
+
+  const text = readFileSync(file, "utf-8");
+  const local = [...text.matchAll(LOCAL_IMPORT)]
+    .map((match) => {
+      const spec = match.groups?.spec ?? "";
+
+      return path.resolve(
+        path.dirname(file),
+        spec.endsWith(".ts") ? spec : `${spec}.ts`
+      );
+    })
+    .filter((target) => target.startsWith(TESTS));
+
+  for (const target of local.filter((item) => !existsSync(item))) {
+    process.stderr.write(
+      `! ${path.relative(ROOT, file)} imports ${path.relative(ROOT, target)}, which does not exist\n`
+    );
+  }
+
+  return [text, ...local.map((target) => withImports(target, seen))].join("\n");
 };
 
 const testsFor = (file: string, ids: readonly string[]): string[] => {
@@ -365,7 +471,7 @@ const testsFor = (file: string, ids: readonly string[]): string[] => {
     .filter((name) => name.endsWith(".browser.test.ts"))
     .filter((name) => !ORACLE_FILE.test(name) && !name.startsWith("invariance"))
     .filter((name) => {
-      const text = readFileSync(path.join(TESTS, name), "utf-8");
+      const text = withImports(path.join(TESTS, name));
 
       return patterns.some((pattern) => pattern.test(text));
     });
@@ -552,11 +658,17 @@ const plan = (): { mutation: Mutation; ids: string[]; files: string[] }[] =>
       }
 
       const files = testsFor(file, ids);
-      const mutations = sample(file, [
-        ...flips(file, text),
-        ...ifs(file, text),
-        ...exclusions(file, text),
-      ]);
+      const all = mutationsOf(file, text);
+      const known = all.filter(
+        (mutation) => equivalentOf(mutation) !== undefined
+      );
+      const mutations = [
+        ...sample(
+          file,
+          all.filter((mutation) => !known.includes(mutation))
+        ),
+        ...known.map((mutation) => withId(file, mutation)),
+      ];
 
       return mutations.map((mutation) => ({ files, ids, mutation }));
     });
@@ -732,7 +844,7 @@ const summary = (results: readonly Result[]): string => {
   const count = (status: Result["status"]): number =>
     results.filter((result) => result.status === status).length;
   const lines = [
-    `\nkilled ${count("killed")}, survived ${count("survived")}, timeout ${count("timeout")}, invalid ${count("invalid")}`,
+    `\nkilled ${count("killed")}, equivalent ${count("equivalent")}, survived ${count("survived")}, timeout ${count("timeout")}, invalid ${count("invalid")}`,
   ];
 
   for (const result of results) {
@@ -778,6 +890,23 @@ const runAll = async (jobs: ReturnType<typeof plan>): Promise<Result[]> => {
       continue;
     }
 
+    const known = equivalentOf(mutation);
+
+    if (known !== undefined) {
+      results.push({
+        ...base,
+        ms: 0,
+        reason: known.reason,
+        status: "equivalent",
+      });
+
+      process.stdout.write(
+        `equivalent ${mutation.id} ${mutation.before}: ${known.reason}\n`
+      );
+
+      continue;
+    }
+
     const baseline = await baselineOf(files, ids);
 
     writeFileSync(target, text);
@@ -811,9 +940,10 @@ const runAll = async (jobs: ReturnType<typeof plan>): Promise<Result[]> => {
       writeFileSync(target, original);
     }
 
-    mkdirSync(path.dirname(OUT), { recursive: true });
-    writeFileSync(OUT, JSON.stringify({ results }, null, 1));
+    save(results);
   }
+
+  save(results);
 
   return results;
 };
@@ -846,4 +976,8 @@ const main = async (): Promise<void> => {
   }
 };
 
-await main();
+if (import.meta.main) {
+  await main();
+}
+
+export { EQUIVALENT, equivalentOf, mutationsOf, type Equivalent };

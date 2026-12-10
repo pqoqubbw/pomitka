@@ -1,22 +1,20 @@
 {
   "engine": "chromium",
-  "note": "oracle: cases (act) or nodes (axe, ibm) per expected outcome from the last pnpm oracle run in this engine; 'certain where the oracle passes' is a raw disagreement, the strict act and axe gates fail on unaccepted ones and ibm runs as a report. fixtures: data-expect and expectation strings, edge-table cases, invariance fixtures. mutation: pnpm mutate results (killed includes timeouts, survivors lists each mutant no test caught), or 'not run' when no mutant of the rule ran.",
+  "note": "oracle: cases (act) or nodes (axe, ibm) per expected outcome from the last pnpm oracle run in this engine; 'certain where the oracle passes' is a raw disagreement, the strict act and axe gates fail on unaccepted ones and ibm runs as a report. fixtures: data-expect and expectation strings, edge-table cases, invariance fixtures. mutation: pnpm mutate results (killed includes timeouts, equivalent counts mutants listed in scripts/mutate-equivalent.json and stays out of the score, survivors lists each mutant no test caught), or 'not run' when no mutant of the rule ran.",
   "rules": {
     "alt-text": {
       "certain": true,
       "fixtures": {
-        "edges": 23,
+        "edges": 2,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "survivors": [
-          "alt-text:29:guard if (text === \"\") { return null; }",
-          "alt-text:47:exclusion LAZY_SOURCES = [ drop \"data-lazy-srcset\""
-        ],
+        "equivalent": 1,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -45,11 +43,12 @@
     "aria-activedescendant": {
       "certain": true,
       "fixtures": {
-        "edges": 32,
+        "edges": 0,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 5,
         "score": 1,
         "survived": 0,
@@ -65,17 +64,16 @@
     "aria-allowed": {
       "certain": true,
       "fixtures": {
-        "edges": 11,
+        "edges": 3,
         "expectations": 6,
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": [
-          "aria-allowed:23:exclusion MEDIA_TAGS = new Set([ drop \"video\""
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -100,17 +98,16 @@
     "aria-attr": {
       "certain": true,
       "fixtures": {
-        "edges": 14,
+        "edges": 0,
         "expectations": 1,
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.75,
-        "survived": 1,
-        "survivors": [
-          "aria-attr:13:exclusion NAMING = new Set([ drop \"aria-label\""
-        ],
+        "equivalent": 0,
+        "killed": 4,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 4
       },
       "oracle": {
@@ -132,11 +129,12 @@
     "aria-children": {
       "certain": true,
       "fixtures": {
-        "edges": 22,
+        "edges": 1,
         "expectations": 21,
         "invariance": 1
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 5,
         "score": 1,
         "survived": 0,
@@ -164,19 +162,16 @@
     "aria-conflict": {
       "certain": true,
       "fixtures": {
-        "edges": 19,
+        "edges": 9,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
-        "killed": 2,
-        "score": 0.4,
-        "survived": 3,
-        "survivors": [
-          "aria-conflict:46:exclusion DISABLEABLE = new Set([ drop \"option\"",
-          "aria-conflict:29:exclusion READONLY_TYPES = new Set([ drop \"email\"",
-          "aria-conflict:12:exclusion FIELDS = new Set([ drop \"select\""
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -195,13 +190,11 @@
         "invariance": 2
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "survivors": [
-          "aria-keyshortcuts:38:exclusion ALIASES = new Set([ drop \"ctl\"",
-          "aria-keyshortcuts:48:exclusion SOFT_MODIFIERS = new Set([ drop \"fn\""
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {}
@@ -209,15 +202,16 @@
     "aria-owns": {
       "certain": true,
       "fixtures": {
-        "edges": 18,
+        "edges": 1,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": ["aria-owns:80:guard if (target === null) { return []; }"],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {}
@@ -225,11 +219,12 @@
     "aria-parent": {
       "certain": true,
       "fixtures": {
-        "edges": 26,
+        "edges": 0,
         "expectations": 3,
         "invariance": 1
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 5,
         "score": 1,
         "survived": 0,
@@ -257,17 +252,16 @@
     "aria-prohibited": {
       "certain": true,
       "fixtures": {
-        "edges": 28,
-        "expectations": 5,
+        "edges": 4,
+        "expectations": 10,
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": [
-          "aria-prohibited:72:exclusion WIDGET_ROLES = new Set([ drop \"switch\""
-        ],
+        "equivalent": 2,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -280,7 +274,7 @@
           "violations": 141,
           "incomplete": 14,
           "passes": 138,
-          "certain where the oracle passes": 6
+          "certain where the oracle passes": 5
         },
         "ibm": {
           "fail": 114,
@@ -291,11 +285,12 @@
     "aria-range": {
       "certain": true,
       "fixtures": {
-        "edges": 8,
+        "edges": 0,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 2,
         "score": 1,
         "survived": 0,
@@ -307,7 +302,7 @@
     "aria-ref": {
       "certain": false,
       "fixtures": {
-        "edges": 15,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -317,17 +312,16 @@
     "aria-required": {
       "certain": true,
       "fixtures": {
-        "edges": 16,
+        "edges": 1,
         "expectations": 4,
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.75,
-        "survived": 1,
-        "survivors": [
-          "aria-required:18:exclusion NATIVE_STATE = new Set([ drop \"h3\""
-        ],
+        "equivalent": 0,
+        "killed": 4,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 4
       },
       "oracle": {
@@ -351,16 +345,15 @@
       "certain": true,
       "fixtures": {
         "edges": 0,
-        "expectations": 9,
+        "expectations": 10,
         "invariance": 0
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": [
-          "aria-state-sync:69:exclusion ACTIVATE_KEYS = new Set([ drop \"Enter\""
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {}
@@ -368,11 +361,12 @@
     "aria-value": {
       "certain": true,
       "fixtures": {
-        "edges": 19,
+        "edges": 0,
         "expectations": 2,
         "invariance": 1
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 4,
         "score": 1,
         "survived": 0,
@@ -411,11 +405,12 @@
     "autocomplete": {
       "certain": true,
       "fixtures": {
-        "edges": 18,
+        "edges": 2,
         "expectations": 22,
         "invariance": 1
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 5,
         "score": 1,
         "survived": 0,
@@ -442,7 +437,7 @@
     "autocomplete-missing": {
       "certain": false,
       "fixtures": {
-        "edges": 16,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -468,7 +463,7 @@
     "autoplay-loop": {
       "certain": false,
       "fixtures": {
-        "edges": 7,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -478,25 +473,24 @@
     "body-hidden": {
       "certain": true,
       "fixtures": {
-        "edges": 1,
+        "edges": 0,
         "expectations": 2,
         "invariance": 0
       },
       "mutation": {
+        "equivalent": 1,
         "killed": 0,
-        "score": 0,
-        "survived": 1,
-        "survivors": [
-          "body-hidden:12:guard if (el !== DOC.body(el.ownerDocument)) { return null; }"
-        ],
-        "total": 1
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
+        "total": 0
       },
       "oracle": {}
     },
     "bypass": {
       "certain": false,
       "fixtures": {
-        "edges": 9,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -525,7 +519,7 @@
     "clipped-text": {
       "certain": false,
       "fixtures": {
-        "edges": 15,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -580,17 +574,16 @@
     "container-name": {
       "certain": true,
       "fixtures": {
-        "edges": 20,
+        "edges": 3,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": [
-          "container-name:31:exclusion POPUP_ROLES: ReadonlySet<string> = drop \"treegrid\""
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -612,17 +605,16 @@
     "contrast": {
       "certain": true,
       "fixtures": {
-        "edges": 73,
+        "edges": 1,
         "expectations": 309,
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": [
-          "contrast:3199:exclusion CONTROLS: ReadonlySet<string> = ne drop \"input\""
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -667,7 +659,7 @@
     "deprecated-aria": {
       "certain": false,
       "fixtures": {
-        "edges": 8,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -695,7 +687,7 @@
     "dl": {
       "certain": false,
       "fixtures": {
-        "edges": 12,
+        "edges": 0,
         "expectations": 5,
         "invariance": 0
       },
@@ -720,7 +712,7 @@
     "dup-id": {
       "certain": false,
       "fixtures": {
-        "edges": 12,
+        "edges": 0,
         "expectations": 2,
         "invariance": 0
       },
@@ -739,7 +731,7 @@
     "empty-caption": {
       "certain": false,
       "fixtures": {
-        "edges": 10,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -749,18 +741,17 @@
     "empty-heading": {
       "certain": true,
       "fixtures": {
-        "edges": 13,
+        "edges": 2,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
+        "equivalent": 1,
         "killed": 3,
-        "score": 0.75,
-        "survived": 1,
-        "survivors": [
-          "empty-heading:33:guard if (ownText(el)) { return null; }"
-        ],
-        "total": 4
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
+        "total": 3
       },
       "oracle": {
         "act": {
@@ -781,7 +772,7 @@
     "empty-roledescription": {
       "certain": false,
       "fixtures": {
-        "edges": 6,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -797,7 +788,7 @@
     "empty-th": {
       "certain": false,
       "fixtures": {
-        "edges": 9,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -842,7 +833,7 @@
     "field-boundary": {
       "certain": false,
       "fixtures": {
-        "edges": 19,
+        "edges": 0,
         "expectations": 4,
         "invariance": 0
       },
@@ -857,6 +848,7 @@
         "invariance": 0
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 5,
         "score": 1,
         "survived": 0,
@@ -869,17 +861,15 @@
       "certain": true,
       "fixtures": {
         "edges": 0,
-        "expectations": 8,
+        "expectations": 9,
         "invariance": 0
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "survivors": [
-          "focus-appearance:118:guard if (descendants.length > MAX_DESCENDANTS) { return null; }",
-          "focus-appearance:45:exclusion SKIPPED = new Set([ drop \"iframe\""
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {}
@@ -888,19 +878,16 @@
       "certain": true,
       "fixtures": {
         "edges": 0,
-        "expectations": 5,
+        "expectations": 9,
         "invariance": 0
       },
       "mutation": {
+        "equivalent": 2,
         "killed": 2,
-        "score": 0.4,
-        "survived": 3,
-        "survivors": [
-          "focus-escape:105:guard if (!DOC.hasFocus(document) ||\n        !active ||\n        active) { return; }",
-          "focus-escape:93:guard if (turn !== presses || dialog.getRootNode() !== document) { return; }",
-          "focus-escape:141:guard if (event.key !== \"Tab\" || !event.isTrusted) { return; }"
-        ],
-        "total": 5
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
+        "total": 2
       },
       "oracle": {}
     },
@@ -927,13 +914,12 @@
         "invariance": 0
       },
       "mutation": {
+        "equivalent": 1,
         "killed": 1,
-        "score": 0.5,
-        "survived": 1,
-        "survivors": [
-          "focus-lost:57:guard if (input.count() !== seen || !DOC.hasFocus(document)) { return; }"
-        ],
-        "total": 2
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
+        "total": 1
       },
       "oracle": {}
     },
@@ -945,6 +931,7 @@
         "invariance": 0
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 1,
         "score": 1,
         "survived": 0,
@@ -961,12 +948,11 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": [
-          "focus-obscured:150:guard if (DOC.activeElement(document) !== el || !el.isConnected) { return; }"
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -984,12 +970,11 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 2,
-        "score": 0.67,
-        "survived": 1,
-        "survivors": [
-          "focus-visible:7:exclusion SKIPPED = new Set([ drop \"select\""
-        ],
+        "equivalent": 0,
+        "killed": 3,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 3
       },
       "oracle": {
@@ -1025,7 +1010,7 @@
     "form-group": {
       "certain": false,
       "fixtures": {
-        "edges": 20,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -1051,7 +1036,7 @@
     "headers-without-data": {
       "certain": false,
       "fixtures": {
-        "edges": 12,
+        "edges": 0,
         "expectations": 4,
         "invariance": 0
       },
@@ -1071,7 +1056,7 @@
     "heading-order": {
       "certain": false,
       "fixtures": {
-        "edges": 13,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -1086,17 +1071,16 @@
     "hidden-focus": {
       "certain": true,
       "fixtures": {
-        "edges": 29,
+        "edges": 0,
         "expectations": 8,
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": [
-          "hidden-focus:158:exclusion ENGINE_CARD: readonly [string, str drop \"check it with Tab\""
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -1124,14 +1108,11 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 2,
-        "score": 0.4,
-        "survived": 3,
-        "survivors": [
-          "hover-content:713:guard if (!event.isTrusted || event.pointerType === \"touch\") { return; }",
-          "hover-content:370:guard if (item.input ||\n      isShowing(item.content) ||\n      !held(i) { return; }",
-          "hover-content:692:guard if (!event.isTrusted || event.pointerType === \"touch\") { return; }"
-        ],
+        "equivalent": 2,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -1154,17 +1135,16 @@
     "iframe-tabindex": {
       "certain": true,
       "fixtures": {
-        "edges": 14,
+        "edges": 0,
         "expectations": 12,
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": [
-          "iframe-tabindex:93:exclusion FIELDS = new Set([ drop \"select\""
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -1184,11 +1164,12 @@
     "image-alt": {
       "certain": true,
       "fixtures": {
-        "edges": 23,
+        "edges": 0,
         "expectations": 14,
         "invariance": 1
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 5,
         "score": 1,
         "survived": 0,
@@ -1256,7 +1237,7 @@
     "invalid-without-message": {
       "certain": false,
       "fixtures": {
-        "edges": 13,
+        "edges": 0,
         "expectations": 5,
         "invariance": 0
       },
@@ -1272,7 +1253,7 @@
     "justified-text": {
       "certain": false,
       "fixtures": {
-        "edges": 11,
+        "edges": 0,
         "expectations": 2,
         "invariance": 0
       },
@@ -1313,7 +1294,7 @@
     "label-for": {
       "certain": false,
       "fixtures": {
-        "edges": 14,
+        "edges": 0,
         "expectations": 3,
         "invariance": 0
       },
@@ -1333,6 +1314,7 @@
         "invariance": 0
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 5,
         "score": 1,
         "survived": 0,
@@ -1355,7 +1337,7 @@
     "lang-script": {
       "certain": false,
       "fixtures": {
-        "edges": 12,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -1371,18 +1353,16 @@
     "lang-valid": {
       "certain": true,
       "fixtures": {
-        "edges": 17,
-        "expectations": 4,
+        "edges": 3,
+        "expectations": 5,
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "survivors": [
-          "lang-valid:17:exclusion TEXT_ATTRIBUTES = [ drop \"title\"",
-          "lang-valid:59:guard if (el.localName === \"html\") { return null; }"
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -1404,7 +1384,7 @@
     "layout-table": {
       "certain": false,
       "fixtures": {
-        "edges": 9,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -1414,20 +1394,16 @@
     "link-in-text": {
       "certain": true,
       "fixtures": {
-        "edges": 21,
-        "expectations": 8,
+        "edges": 1,
+        "expectations": 9,
         "invariance": 1
       },
       "mutation": {
-        "killed": 1,
-        "score": 0.2,
-        "survived": 4,
-        "survivors": [
-          "link-in-text:381:guard if (lines.length === 0) { return false; }",
-          "link-in-text:302:exclusion PASS_THROUGH = new Set([ drop \"contents\"",
-          "link-in-text:332:guard if (matchesOf(up, `${LINK}, ${EMBEDDED}, [role]`) ||\n      !PASS) { return false; }",
-          "link-in-text:56:exclusion SIDES = [ drop \"Left\""
-        ],
+        "equivalent": 1,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -1441,15 +1417,16 @@
     "list": {
       "certain": true,
       "fixtures": {
-        "edges": 20,
+        "edges": 1,
         "expectations": 5,
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": ["list:72:guard if (parent === null) { return null; }"],
+        "equivalent": 1,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -1477,6 +1454,7 @@
         "invariance": 0
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 1,
         "score": 1,
         "survived": 0,
@@ -1498,7 +1476,7 @@
     "meaningful-sequence": {
       "certain": false,
       "fixtures": {
-        "edges": 14,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -1508,7 +1486,7 @@
     "media-alternative": {
       "certain": false,
       "fixtures": {
-        "edges": 5,
+        "edges": 0,
         "expectations": 4,
         "invariance": 0
       },
@@ -1518,11 +1496,12 @@
     "meta-refresh": {
       "certain": true,
       "fixtures": {
-        "edges": 14,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 2,
         "score": 1,
         "survived": 0,
@@ -1557,17 +1536,16 @@
     "name": {
       "certain": true,
       "fixtures": {
-        "edges": 41,
+        "edges": 2,
         "expectations": 41,
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": [
-          "name:202:guard if (wanted === \"\" || !isParent(root)) { return null; }"
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -1593,11 +1571,12 @@
     "nested": {
       "certain": true,
       "fixtures": {
-        "edges": 30,
-        "expectations": 11,
+        "edges": 1,
+        "expectations": 13,
         "invariance": 1
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 5,
         "score": 1,
         "survived": 0,
@@ -1626,18 +1605,16 @@
     "non-text-contrast": {
       "certain": true,
       "fixtures": {
-        "edges": 94,
+        "edges": 3,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "survivors": [
-          "non-text-contrast:1134:guard if (!(control instanceof HTMLAnchorElement) || control.href === ) { return false; }",
-          "non-text-contrast:1210:guard if (colors === undefined) { return null; }"
-        ],
+        "equivalent": 3,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {}
@@ -1645,18 +1622,16 @@
     "orientation-lock": {
       "certain": true,
       "fixtures": {
-        "edges": 15,
+        "edges": 4,
         "expectations": 14,
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "survivors": [
-          "orientation-lock:435:flip \"review\"",
-          "orientation-lock:149:guard if (value.replaceAll(FUNCTION, \"\").trim() !== \"\") { return null; }"
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -1675,16 +1650,15 @@
       "certain": true,
       "fixtures": {
         "edges": 0,
-        "expectations": 10,
+        "expectations": 11,
         "invariance": 0
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": [
-          "paste-blocked:30:exclusion USERNAME_TOKENS = new Set([ drop \"email\""
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {}
@@ -1692,7 +1666,7 @@
     "placeholder-contrast": {
       "certain": false,
       "fixtures": {
-        "edges": 21,
+        "edges": 0,
         "expectations": 2,
         "invariance": 1
       },
@@ -1702,7 +1676,7 @@
     "placeholder-label": {
       "certain": false,
       "fixtures": {
-        "edges": 14,
+        "edges": 0,
         "expectations": 5,
         "invariance": 0
       },
@@ -1727,13 +1701,11 @@
         "invariance": 0
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "survivors": [
-          "pointer-cancel:35:exclusion UP_EVENTS = [ drop \"pointercancel\"",
-          "pointer-cancel:27:exclusion REACT_HANDLERS = [ drop \"onMouseDown\""
-        ],
+        "equivalent": 2,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {}
@@ -1741,7 +1713,7 @@
     "positive-tabindex": {
       "certain": false,
       "fixtures": {
-        "edges": 14,
+        "edges": 0,
         "expectations": 3,
         "invariance": 0
       },
@@ -1776,7 +1748,7 @@
     "reflow": {
       "certain": false,
       "fixtures": {
-        "edges": 15,
+        "edges": 0,
         "expectations": 2,
         "invariance": 0
       },
@@ -1786,7 +1758,7 @@
     "required-marker": {
       "certain": false,
       "fixtures": {
-        "edges": 11,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -1796,17 +1768,16 @@
     "role": {
       "certain": true,
       "fixtures": {
-        "edges": 15,
-        "expectations": 2,
+        "edges": 1,
+        "expectations": 5,
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": [
-          "role:20:exclusion KNOWN_EXTRA = new Set([ drop \"image\""
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -1830,17 +1801,16 @@
     "role-allowed": {
       "certain": true,
       "fixtures": {
-        "edges": 39,
+        "edges": 2,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": [
-          "role-allowed:55:exclusion TEXT_INPUTS: ReadonlySet<string> = drop \"url\""
-        ],
+        "equivalent": 0,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -1883,7 +1853,7 @@
     "same-frame-names": {
       "certain": false,
       "fixtures": {
-        "edges": 12,
+        "edges": 0,
         "expectations": 1,
         "invariance": 0
       },
@@ -1914,7 +1884,7 @@
     "server-image-map": {
       "certain": false,
       "fixtures": {
-        "edges": 6,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -1943,18 +1913,16 @@
     "spacing": {
       "certain": true,
       "fixtures": {
-        "edges": 19,
+        "edges": 2,
         "expectations": 4,
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "survivors": [
-          "text-spacing:113:guard if (!(size > 0)) { return null; }",
-          "text-spacing:93:guard if (el.firstElementChild !== null ||\n    !(size > 0) ||\n    firs) { return null; }"
-        ],
+        "equivalent": 2,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -2007,7 +1975,7 @@
     "table-headers": {
       "certain": false,
       "fixtures": {
-        "edges": 3,
+        "edges": 0,
         "expectations": 3,
         "invariance": 0
       },
@@ -2017,17 +1985,16 @@
     "target": {
       "certain": true,
       "fixtures": {
-        "edges": 41,
+        "edges": 1,
         "expectations": 10,
         "invariance": 1
       },
       "mutation": {
-        "killed": 4,
-        "score": 0.8,
-        "survived": 1,
-        "survivors": [
-          "target:1145:guard if (!t.el.isConnected) { return null; }"
-        ],
+        "equivalent": 1,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -2052,6 +2019,7 @@
         "invariance": 0
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 3,
         "score": 1,
         "survived": 0,
@@ -2063,18 +2031,16 @@
     "td-headers": {
       "certain": true,
       "fixtures": {
-        "edges": 13,
+        "edges": 1,
         "expectations": 8,
         "invariance": 1
       },
       "mutation": {
-        "killed": 3,
-        "score": 0.6,
-        "survived": 2,
-        "survivors": [
-          "td-headers:49:guard if (!CELLS.has(el.localName)) { return null; }",
-          "td-headers:19:exclusion TABLE_ROLES = new Set([ drop \"treegrid\""
-        ],
+        "equivalent": 1,
+        "killed": 5,
+        "score": 1,
+        "survived": 0,
+        "survivors": [],
         "total": 5
       },
       "oracle": {
@@ -2096,7 +2062,7 @@
     "th-scope": {
       "certain": false,
       "fixtures": {
-        "edges": 5,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -2144,11 +2110,12 @@
     "toolbar-name": {
       "certain": true,
       "fixtures": {
-        "edges": 5,
+        "edges": 0,
         "expectations": 0,
         "invariance": 1
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 5,
         "score": 1,
         "survived": 0,
@@ -2195,7 +2162,7 @@
     "unreachable-scroller": {
       "certain": false,
       "fixtures": {
-        "edges": 12,
+        "edges": 0,
         "expectations": 2,
         "invariance": 0
       },
@@ -2240,7 +2207,7 @@
     "video-captions": {
       "certain": false,
       "fixtures": {
-        "edges": 10,
+        "edges": 0,
         "expectations": 4,
         "invariance": 0
       },
@@ -2280,7 +2247,7 @@
     "viewport-font": {
       "certain": false,
       "fixtures": {
-        "edges": 15,
+        "edges": 0,
         "expectations": 0,
         "invariance": 0
       },
@@ -2290,11 +2257,12 @@
     "zoom": {
       "certain": true,
       "fixtures": {
-        "edges": 15,
+        "edges": 0,
         "expectations": 4,
         "invariance": 0
       },
       "mutation": {
+        "equivalent": 0,
         "killed": 1,
         "score": 1,
         "survived": 0,

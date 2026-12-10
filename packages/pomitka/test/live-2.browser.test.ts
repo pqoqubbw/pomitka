@@ -109,7 +109,24 @@ const APPEARANCE_STYLE = `
   #dotted:focus-visible { outline: 2px dotted #000; }
   #wrap { outline: none; }
   #wrap:focus-visible { outline: 1px solid #000; }
+  #flag:focus-visible { outline: 1px solid #ccc; }
 `;
+
+const US_STRIPES = Array.from(
+  { length: 13 },
+  (_, row) =>
+    `<rect y="${row * 10}" width="247" height="10" fill="${row % 2 === 0 ? "#b22234" : "#fff"}"></rect>`
+).join("");
+
+const US_STARS = Array.from({ length: 9 }, (_, row) =>
+  Array.from(
+    { length: row % 2 === 0 ? 6 : 5 },
+    (__, column) =>
+      `<circle cx="${8 + column * 16 + (row % 2) * 8}" cy="${4 + row * 7.5}" r="2.5" fill="#fff"></circle>`
+  ).join("")
+).join("");
+
+const US_FLAG = `<svg viewBox="0 0 247 130" width="19" height="10" aria-hidden="true">${US_STRIPES}<rect width="99" height="70" fill="#3c3b6e"></rect>${US_STARS}</svg>`;
 
 const APPEARANCE = `<section>
   <button class="fa" id="thin" data-expect-aaa="focus-appearance:certain">thin</button>
@@ -118,13 +135,14 @@ const APPEARANCE = `<section>
   <button class="fa" id="auto">auto</button>
   <button class="fa" id="far"></button>
   <button class="fa" id="solid">solid</button>
+  <button class="fa" id="flag" aria-label="English (US)" data-expect-aaa="focus-appearance:review">${US_FLAG}</button>
   <button class="fa" id="mixed" data-expect-aaa="focus-appearance:review">mixed</button>
   <button class="fa" id="dotted" data-expect-aaa="focus-appearance:review">dotted</button>
   <p style="width: 80px; margin: 16px"><a id="wrap" href="#wrap" data-expect-aaa="focus-appearance:review">a link that wraps over lines</a></p>
   <button class="fa" id="end">end</button>
 </section>`;
 
-const APPEARANCE_STOPS = 10;
+const APPEARANCE_STOPS = 11;
 
 const LOGIN = '<input type="email" autocomplete="username" aria-label="email">';
 
@@ -142,6 +160,7 @@ const PASTE = `<section>
   <form>${LOGIN}<input id="passkey" type="password" aria-label="password" onpaste="return false" data-expect="paste-blocked:review"><button type="button">sign in with a passkey</button></form>
   <form><input aria-label="smtp host"><input id="smtp" type="password" autocomplete="off" aria-label="smtp password" onpaste="return false" data-expect="paste-blocked:review"></form>
   <form><input autocomplete="username" aria-label="user name"><input id="named" type="password" aria-label="password" onpaste="return false" data-expect="paste-blocked:certain"></form>
+  <form><input autocomplete="email" aria-label="email"><input id="mail" type="password" aria-label="password" onpaste="return false" data-expect="paste-blocked:certain"></form>
   <form>${LOGIN}<input id="search" aria-label="search" onpaste="return false"></form>
   <form>${LOGIN}<input id="second" type="password" autocomplete="current-password" aria-label="password" onpaste="return false" data-expect="paste-blocked:certain"><input maxlength="1" aria-label="digit 1"><input maxlength="1" aria-label="digit 2"><input maxlength="1" aria-label="digit 3"><input maxlength="1" aria-label="digit 4"></form>
   <form>${LOGIN}<input id="synthetic" type="password" autocomplete="current-password" aria-label="password" onpaste="return false"></form>
@@ -647,6 +666,7 @@ describe("live interaction checks", () => {
           "#passkey",
           "#smtp",
           "#named",
+          "#mail",
           "#search",
           "#second",
           "#d1",

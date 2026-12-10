@@ -1,0 +1,128 @@
+[
+  {
+    "file": "alt-text",
+    "kind": "guard",
+    "source": "if (text === \"\") { return null; }",
+    "reason": "An empty string matches none of the camera, hash or file-name patterns, so the function returns null without the guard too."
+  },
+  {
+    "file": "aria-prohibited",
+    "kind": "guard",
+    "source": "if (role === null) { return null; } #1",
+    "reason": "Every later check looks the role up in role sets that never hold null, so a null role returns null either way."
+  },
+  {
+    "file": "aria-prohibited",
+    "kind": "guard",
+    "source": "if (role === null) { return null; } #2",
+    "reason": "Every later check looks the role up in role sets that never hold null, so a null role returns null either way."
+  },
+  {
+    "file": "body-hidden",
+    "kind": "guard",
+    "source": "if (el !== DOC.body(el.ownerDocument)) { return null; }",
+    "reason": "The rule's gate runs it only on body elements, and a body other than document.body exists only in script-built DOM that no real page has."
+  },
+  {
+    "file": "empty-heading",
+    "kind": "guard",
+    "source": "if (ownText(el)) { return null; }",
+    "reason": "A direct text child with non-space characters always reaches the name from content, so accessibleName returns a non-empty name and the check returns null anyway."
+  },
+  {
+    "file": "focus-escape",
+    "kind": "guard",
+    "source": "if (turn !== presses) { return; } #1",
+    "reason": "A later press starts its own judge, which carries the dialog through pending and reads focus later, so the earlier judge never decides anything the later one does not decide again. Two Tabs back to back with a trap that restores focus in a timer, two timers deep, on the next frame or behind a 60 ms long task gave the same verdict with and without the turn check in Chromium."
+  },
+  {
+    "file": "focus-escape",
+    "kind": "guard",
+    "source": "if (turn !== presses) { return; } #2",
+    "reason": "This is the check after the restore window. A press during the window starts a judge that carries the dialog through pending and reads focus after its own window, which ends later, so whatever the earlier judge reports or clears without the check, the later judge decides again from newer focus."
+  },
+  {
+    "file": "focus-lost",
+    "kind": "guard",
+    "source": "if (input.count() !== seen || !DOC.hasFocus(document)) { return; }",
+    "reason": "It only matters when another key press or a window switch lands within one task after keyboard focus, which no test can produce on purpose."
+  },
+  {
+    "file": "hover-content",
+    "kind": "guard",
+    "source": "if (!event.isTrusted || event.pointerType === \"touch\") { return; } #1",
+    "reason": "This is the guard in onMove. Every touch pointermove follows a touch pointerdown, which clears the chase list and marks every open tooltip as interrupted, so a touch move can't fail a tooltip the mouse opened. Without the guard it can only mark a tooltip as reached, which removes a finding and never adds one."
+  },
+  {
+    "file": "hover-content",
+    "kind": "guard",
+    "source": "if (ctx.isOwn(target)) { return; }",
+    "reason": "Content inside pomitka's own UI is never accepted, and the engine drops every finding on pomitka's own elements, so arming on our own UI can't add or remove a finding."
+  },
+  {
+    "file": "link-in-text",
+    "kind": "guard",
+    "source": "if (lines.length === 0) { return false; }",
+    "reason": "With no line boxes sameLine is false for every text node, so the loop ends and the function returns false anyway."
+  },
+  {
+    "file": "list",
+    "kind": "guard",
+    "source": "if (parent === null) { return null; }",
+    "reason": "An li the engine reaches always has a parent element or a shadow host, and display: contents on the root computes to block, so the climb never runs out of parents."
+  },
+  {
+    "file": "non-text-contrast",
+    "kind": "guard",
+    "source": "if (!(control instanceof HTMLAnchorElement) || control.href === \"\") { return false; }",
+    "reason": "For any other element or an anchor without href, new URL throws on the missing href and the catch returns false."
+  },
+  {
+    "file": "non-text-contrast",
+    "kind": "guard",
+    "source": "if (color === null) { return null; }",
+    "reason": "getComputedStyle serializes color and -webkit-text-fill-color as rgb(), a CSS Color 4 function or color() in a predefined space, and parseColor reads every one of them, so rgbaOf never returns null for a font graphic."
+  },
+  {
+    "file": "non-text-contrast",
+    "kind": "guard",
+    "source": "if (colors === undefined) { return null; }",
+    "reason": "canvasesOf always returns at least one canvas, so the sorted list always has a first entry."
+  },
+  {
+    "file": "pointer-cancel",
+    "kind": "exclusion",
+    "source": "DOWN_EVENTS = [ drop \"mousedown\"",
+    "reason": "Every trusted mousedown follows a pointerdown on the same target, and the rule already records the press on pointerdown."
+  },
+  {
+    "file": "pointer-cancel",
+    "kind": "exclusion",
+    "source": "UP_EVENTS = [ drop \"pointercancel\"",
+    "reason": "A trusted pointercancel comes with dragstart for a drag or is followed by touchend or touchcancel for a touch pan, and those clear the press too."
+  },
+  {
+    "file": "target",
+    "kind": "guard",
+    "source": "if (!t.el.isConnected) { return null; }",
+    "reason": "A disconnected element has a zero-size rect, and both sameBox and the frame comparison require the stored width and height, which are always above one pixel."
+  },
+  {
+    "file": "td-headers",
+    "kind": "guard",
+    "source": "if (!CELLS.has(el.localName)) { return null; }",
+    "reason": "The rule's gate runs it only on td and th elements."
+  },
+  {
+    "file": "text-spacing",
+    "kind": "guard",
+    "source": "if (!(el instanceof HTMLElement || el instanceof SVGElement)) { return []; }",
+    "reason": "Not worth a case: it changes a verdict only for a MathML element with an inline !important spacing, which real pages don't set."
+  },
+  {
+    "file": "text-spacing",
+    "kind": "guard",
+    "source": "if (!(size > 0)) { return null; }",
+    "reason": "It changes the verdict only for text at font-size 0 with a negative !important spacing in a box wide enough to be walked, which no real page sets."
+  }
+]

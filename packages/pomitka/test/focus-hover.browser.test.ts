@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { commands, server, userEvent } from "vitest/browser";
 
 import { wait } from "../src/live/keyboard";
 import {
+  CONFIRM_MS,
   DISMISS_MS,
   DWELL_MS,
   hoverContent,
@@ -14,6 +15,18 @@ import { audit, parkPointer, pressTab } from "./helpers";
 const POLL = { interval: 50, timeout: 4000 };
 
 const NOTICED_MS = TICK_MS * 3;
+
+type TouchStep = readonly ["start", number, number] | readonly ["end"];
+
+const touch = async (steps: readonly TouchStep[]): Promise<void> => {
+  await (
+    commands as unknown as {
+      touch: (steps: readonly TouchStep[]) => Promise<void>;
+    }
+  ).touch(steps);
+};
+
+const TOUCH = server.browser === "chromium";
 
 const TOAST_MS = 300;
 
@@ -205,6 +218,72 @@ describe("live hover content check", () => {
       .toStrictEqual(["trigger:hover-content:certain:hoverable"]);
   });
 
+  it("accepts a tooltip that is rendered again while hovered", async () => {
+    const current = await run(`${PAGE}${TRIGGER}`);
+    const trigger = element("#trigger");
+
+    tooltipFor(trigger, { hoverable: true });
+
+    trigger.addEventListener("pointerenter", () => {
+      setTimeout(() => {
+        const old = document.querySelector("#tip");
+
+        old?.replaceWith(old.cloneNode(true));
+      }, NOTICED_MS);
+    });
+
+    await userEvent.hover(trigger);
+
+    const first = element("#tip");
+
+    await wait(NOTICED_MS * 2 + CONFIRM_MS + TICK_MS);
+    await current.flushNow();
+
+    expect(element("#tip")).not.toBe(first);
+    expect(findings(current)).toStrictEqual([]);
+  });
+
+  it.runIf(TOUCH)("ignores a tooltip that a tap leaves open", async () => {
+    const current = await run(`${PAGE}${TRIGGER}`);
+
+    const trigger = element("#trigger");
+
+    trigger.addEventListener("pointerenter", () => {
+      const tip = document.createElement("div");
+
+      tip.id = "tip";
+      tip.setAttribute("role", "tooltip");
+      tip.textContent = "more about this";
+      tip.style.cssText = TIP_STYLE;
+      document.body.append(tip);
+    });
+
+    await touch([["start", 80, 40], ["end"]]);
+    await wait(NOTICED_MS);
+    await userEvent.keyboard("{Escape}");
+    await wait(AFTER_DISMISS_MS);
+    await current.flushNow();
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+
+  it("does not take the page itself as the trigger", async () => {
+    const current = await run(`${PAGE}${TRIGGER}`);
+    const tip = document.createElement("div");
+
+    tip.id = "tip";
+    tip.setAttribute("role", "tooltip");
+    tip.textContent = "saved";
+    tip.style.cssText = TIP_STYLE;
+    document.body.append(tip);
+    await wait(NOTICED_MS);
+    tip.remove();
+    await wait(CONFIRM_MS + TICK_MS);
+    await current.flushNow();
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+
   it("accepts a tooltip the pointer can move onto", async () => {
     const current = await run(`${PAGE}${TRIGGER}`);
 
@@ -284,6 +363,24 @@ describe("live hover content check", () => {
     await expect
       .poll(() => findings(current), POLL)
       .toStrictEqual(["trigger:hover-content:review:dismissible"]);
+  });
+
+  it("ignores an escape key that a page script dispatches", async () => {
+    const current = await run(`${PAGE}${TRIGGER}`);
+
+    tooltipFor(element("#trigger"), { escape: false, hoverable: true });
+    await userEvent.hover(element("#trigger"));
+    await wait(NOTICED_MS);
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })
+    );
+
+    await wait(AFTER_DISMISS_MS);
+    await current.flushNow();
+
+    expect(element("#tip").isConnected).toBe(true);
+    expect(findings(current)).toStrictEqual([]);
   });
 
   it("accepts a tooltip escape closes", async () => {

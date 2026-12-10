@@ -5,6 +5,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { playwright } from "@vitest/browser-playwright";
+import type { CDPSession } from "playwright";
 import { rolldown } from "rolldown";
 import type { PluginContext } from "rolldown";
 import type { Plugin, ServerOptions } from "vite";
@@ -253,6 +254,54 @@ const pointer: BrowserCommand<[readonly Step[]]> = async (context, steps) => {
   await from(0);
 };
 
+const TOUCH_SESSIONS = new WeakMap<object, CDPSession>();
+
+type TouchStep = readonly ["start", number, number] | readonly ["end"];
+
+const touch: BrowserCommand<[readonly TouchStep[]]> = async (
+  context,
+  steps
+) => {
+  if (context.provider.name !== "playwright") {
+    throw new Error("touch needs playwright");
+  }
+
+  const frame = await context.frame();
+  const element = await frame.frameElement();
+  const box = await element.boundingBox();
+  const width = await frame.evaluate(() => innerWidth);
+  const scale = (box?.width ?? width) / width;
+  const session =
+    TOUCH_SESSIONS.get(context.page) ??
+    (await context.page.context().newCDPSession(context.page));
+
+  TOUCH_SESSIONS.set(context.page, session);
+
+  const run = async (index: number): Promise<void> => {
+    const step = steps[index];
+
+    if (step === undefined) {
+      return;
+    }
+
+    await session.send("Input.dispatchTouchEvent", {
+      touchPoints:
+        step[0] === "end"
+          ? []
+          : [
+              {
+                x: (box?.x ?? 0) + step[1] * scale,
+                y: (box?.y ?? 0) + step[2] * scale,
+              },
+            ],
+      type: step[0] === "start" ? "touchStart" : "touchEnd",
+    });
+    await run(index + 1);
+  };
+
+  await run(0);
+};
+
 const media: BrowserCommand<
   [{ colorScheme?: "light" | "dark" | null; forcedColors?: "active" | "none" }]
 > = async (context, options) => {
@@ -298,7 +347,7 @@ const LAUNCH = {
 const browserOptions = (
   engines: readonly (typeof ALL)[number][] = BROWSERS
 ) => ({
-  commands: { media, offline, pointer },
+  commands: { media, offline, pointer, touch },
   enabled: true,
   headless: true,
   instances: engines.map((browser) => ({

@@ -3,10 +3,11 @@ import { roleOf } from "../core/aria";
 import { describe, isAriaHidden, isInert, tagOf } from "../core/dom";
 import { attrOf, closestOf } from "../core/el";
 import { code, note } from "../core/sheet";
-import { NON_SPACE_CHAR } from "../core/text";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "empty-heading";
+
+const VISIBLE_TEXT = /\S/u;
 
 const ownText = (el: Element): boolean =>
   !el.hasAttribute("aria-label") &&
@@ -14,7 +15,7 @@ const ownText = (el: Element): boolean =>
   [...el.childNodes].some(
     (node) =>
       node.nodeType === Node.TEXT_NODE &&
-      NON_SPACE_CHAR.test(node.textContent ?? "")
+      VISIBLE_TEXT.test(node.textContent ?? "")
   );
 
 const hasCustomElement = (el: Element): boolean =>

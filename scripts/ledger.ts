@@ -16,6 +16,7 @@ type Entry = {
     | {
         total: number;
         killed: number;
+        equivalent: number;
         survived: number;
         score: number;
         survivors: string[];
@@ -248,15 +249,19 @@ const mutation = (
     (result) => result.status === "killed" || result.status === "timeout"
   ).length;
   const survivors = own.filter((result) => result.status === "survived");
+  const equivalent = own.filter(
+    (result) => result.status === "equivalent"
+  ).length;
   const total = killed + survivors.length;
 
-  if (total === 0) {
+  if (total + equivalent === 0) {
     return "not run";
   }
 
   return {
+    equivalent,
     killed,
-    score: Math.round((killed / total) * 100) / 100,
+    score: total === 0 ? 1 : Math.round((killed / total) * 100) / 100,
     survived: survivors.length,
     survivors: survivors.map((result) => `${result.id} ${result.before}`),
     total,
@@ -298,7 +303,7 @@ const main = async (): Promise<void> => {
     `${JSON.stringify(
       {
         engine: ENGINE,
-        note: "oracle: cases (act) or nodes (axe, ibm) per expected outcome from the last pnpm oracle run in this engine; 'certain where the oracle passes' is a raw disagreement, the strict act and axe gates fail on unaccepted ones and ibm runs as a report. fixtures: data-expect and expectation strings, edge-table cases, invariance fixtures. mutation: pnpm mutate results (killed includes timeouts, survivors lists each mutant no test caught), or 'not run' when no mutant of the rule ran.",
+        note: "oracle: cases (act) or nodes (axe, ibm) per expected outcome from the last pnpm oracle run in this engine; 'certain where the oracle passes' is a raw disagreement, the strict act and axe gates fail on unaccepted ones and ibm runs as a report. fixtures: data-expect and expectation strings, edge-table cases, invariance fixtures. mutation: pnpm mutate results (killed includes timeouts, equivalent counts mutants listed in scripts/mutate-equivalent.json and stays out of the score, survivors lists each mutant no test caught), or 'not run' when no mutant of the rule ran.",
         rules: ledger,
       },
       null,

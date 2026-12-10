@@ -143,6 +143,10 @@ const LINKS = `
     <p><span>Read the</span> <a href="#35" data-expect="link-in-text:certain">docs</a> <span>today.</span></p>
     <p style="background: #fff">Read <a href="#36" style="background: #fff; border-bottom: 1px solid #fff" data-expect="link-in-text:certain">the docs</a> today.</p>
     <p><a href="#37">One</a> <a href="#38">two</a></p>
+    <p>Read <span style="display: contents"><a href="#39" data-expect="link-in-text:certain">the docs</a></span> today.</p>
+    <p><span style="display: inline-flex; padding: 0 6px; background: #eee">Beta</span> <a href="#40">release notes</a></p>
+    <p>Read <a href="#41" style="border-left: 3px solid; padding-left: 4px">the docs</a> today.</p>
+    <p>Read <a href="#42" style="border-right: 3px solid; padding-right: 4px">the docs</a> today.</p>
   </section>
 `;
 

@@ -1322,6 +1322,35 @@ const CASES: readonly Case[] = [
     title: "Tab can't reach the frame content",
   },
   {
+    html: '<iframe title="filters" tabindex="-1" srcdoc="<select><option>All</option></select>"></iframe>',
+    line: "It holds a field that Tab skips",
+    rule: iframeTabindex,
+    sheet: ["tabIndex={-1}"],
+    title: "Tab can't reach the frame content",
+  },
+  {
+    html: '<iframe title="newsletter" tabindex="-1" srcdoc="<input aria-label=email>"></iframe>',
+    line: "It holds a field that Tab skips",
+    rule: iframeTabindex,
+    sheet: ["tabIndex={-1}"],
+    title: "Tab can't reach the frame content",
+  },
+  {
+    html: '<div aria-hidden="true"><video id="a" controls></video></div>',
+    line: "Browsers differ on this tab stop",
+    rule: hiddenFocus,
+    sheet: ["// check it with Tab"],
+    title: "Focusable but aria-hidden",
+  },
+  {
+    at: "[data-card]",
+    html: '<button data-card aria-lable="Close"><svg width="16" height="16" aria-hidden="true"></svg></button>',
+    line: "Browsers skip it, so no name",
+    rule: ariaAttr,
+    sheet: ['− aria-lable="Close"', '+ aria-label="Close"'],
+    title: "Unknown attribute aria-lable",
+  },
+  {
     html: '<div role="button" tabindex="0">Save</div>',
     line: "A real button handles both keys",
     made: {
@@ -1650,6 +1679,35 @@ const CASES: readonly Case[] = [
       });
     },
     sheet: ["− onPointerDown", "+ onClick"],
+    title: "Pressing down loads another page",
+  },
+  {
+    at: "[data-card]",
+    html: "<button data-card>down</button>",
+    line: "Moved to click, fires on release",
+    made: {
+      data: { element: "button", kind: "page" },
+      tier: "certain",
+    },
+    rule: pointerCancel,
+    setup: () => {
+      Object.assign(document.querySelector("[data-card]") ?? {}, {
+        __reactProps$test: { onMouseDown: () => null },
+      });
+    },
+    sheet: ["− onMouseDown", "+ onClick"],
+    title: "Pressing down loads another page",
+  },
+  {
+    at: "[data-card]",
+    html: '<button data-card onpointerdown="void 0">down</button>',
+    line: "Moved to click, fires on release",
+    made: {
+      data: { element: "button", kind: "page" },
+      tier: "certain",
+    },
+    rule: pointerCancel,
+    sheet: ["− onpointerdown", "+ onclick"],
     title: "Pressing down loads another page",
   },
   {

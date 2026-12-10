@@ -5,7 +5,7 @@ import { FOCUS_GUARDS } from "../core/focus-guards";
 import { tokensOf } from "../core/ids";
 import { isModal } from "../core/modal";
 import { code, note } from "../core/sheet";
-import { nextFrame, wait } from "../live/keyboard";
+import { countInput, focusTarget, nextFrame, wait } from "../live/keyboard";
 import type {
   CardCopy,
   Evidence,
@@ -15,8 +15,11 @@ import type {
   Rule,
 } from "../types";
 
+type Seen = "gone" | "inside" | "unknown" | Element;
+
 const RULE_ID = "focus-escape";
 const POPOVER = "[popover]:popover-open";
+const RESTORE_MS = 200;
 
 const FLOATING =
   '[data-radix-popper-content-wrapper], [data-floating-ui-portal], [data-headlessui-portal], [role="listbox"], [role="menu"]';
@@ -75,9 +78,37 @@ const isTolerated = (
   owns(dialog, active, ctx) ||
   isSentinel(active);
 
+const seenFrom = (dialog: Element, ctx: LiveContext): Seen => {
+  if (!isModal(dialog)) {
+    return "gone";
+  }
+
+  const active = DOC.activeElement(document);
+
+  if (
+    !DOC.hasFocus(document) ||
+    !active ||
+    active === DOC.body(document) ||
+    active === DOC.documentElement(document) ||
+    ctx.isOwn(active)
+  ) {
+    return "unknown";
+  }
+
+  if (dialog.contains(active)) {
+    return "inside";
+  }
+
+  return isTolerated(active, dialog, ctx) || closing(dialog)
+    ? "unknown"
+    : active;
+};
+
 const watch = (ctx: LiveContext): (() => void) => {
-  const reported = new Set<Element>();
+  const reported = new Map<Element, number>();
+  const input = countInput();
   let presses = 0;
+  let pending: Element | null = null;
 
   const clear = (dialog: Element): void => {
     if (reported.delete(dialog)) {
@@ -85,55 +116,50 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
   };
 
+  const escaped = (dialog: Element, active: Element): void => {
+    const floating = floatingOpen();
+
+    reported.set(dialog, input.count());
+
+    ctx.report(dialog, RULE_ID, {
+      data: { dialog: describe(dialog), target: describe(active) },
+      rule: RULE_ID,
+      ...(floating
+        ? { reason: "a floating popup is open and may belong to the dialog" }
+        : {}),
+      tier: floating ? "review" : "certain",
+    });
+  };
+
   const judge = ctx.guard(
     async (dialog: Element, turn: number): Promise<void> => {
       await wait(0);
       await nextFrame();
+      await wait(0);
 
-      if (turn !== presses || dialog.getRootNode() !== document) {
+      if (turn !== presses) {
         return;
       }
 
-      if (!dialog.isConnected || !isModal(dialog)) {
+      let seen = seenFrom(dialog, ctx);
+
+      if (seen instanceof Element) {
+        await wait(RESTORE_MS);
+
+        if (turn !== presses) {
+          return;
+        }
+
+        seen = seenFrom(dialog, ctx);
+      }
+
+      pending = null;
+
+      if (seen instanceof Element) {
+        escaped(dialog, seen);
+      } else if (seen !== "unknown") {
         clear(dialog);
-
-        return;
       }
-
-      const active = DOC.activeElement(document);
-
-      if (
-        !DOC.hasFocus(document) ||
-        !active ||
-        active === DOC.body(document) ||
-        active === DOC.documentElement(document) ||
-        ctx.isOwn(active)
-      ) {
-        return;
-      }
-
-      if (dialog.contains(active)) {
-        clear(dialog);
-
-        return;
-      }
-
-      if (isTolerated(active, dialog, ctx) || closing(dialog)) {
-        return;
-      }
-
-      const floating = floatingOpen();
-
-      reported.add(dialog);
-
-      ctx.report(dialog, RULE_ID, {
-        data: { dialog: describe(dialog), target: describe(active) },
-        rule: RULE_ID,
-        ...(floating
-          ? { reason: "a floating popup is open and may belong to the dialog" }
-          : {}),
-        tier: floating ? "review" : "certain",
-      });
     }
   );
 
@@ -145,16 +171,27 @@ const watch = (ctx: LiveContext): (() => void) => {
     presses += 1;
 
     const active = DOC.activeElement(document);
-    const dialog = active ? modalAround(active) : null;
+    const dialog = (active ? modalAround(active) : null) ?? pending;
 
     if (dialog && !ctx.isOwn(dialog)) {
+      pending = dialog;
       judge(dialog, presses);
+    }
+  });
+
+  const onFocus = ctx.guard((event: FocusEvent): void => {
+    const target = focusTarget(event);
+
+    for (const [dialog, count] of reported) {
+      if (count === input.count() && dialog.contains(target)) {
+        clear(dialog);
+      }
     }
   });
 
   const observer = new MutationObserver(
     ctx.guard(() => {
-      for (const dialog of reported) {
+      for (const dialog of reported.keys()) {
         if (!dialog.isConnected || !isModal(dialog)) {
           clear(dialog);
         }
@@ -163,6 +200,7 @@ const watch = (ctx: LiveContext): (() => void) => {
   );
 
   DOC.addEventListener(document, "keydown", onKey, true);
+  DOC.addEventListener(document, "focusin", onFocus, true);
 
   observer.observe(document, {
     attributes: true,
@@ -172,6 +210,8 @@ const watch = (ctx: LiveContext): (() => void) => {
 
   return () => {
     DOC.removeEventListener(document, "keydown", onKey, true);
+    DOC.removeEventListener(document, "focusin", onFocus, true);
+    input.stop();
     observer.disconnect();
     reported.clear();
   };
@@ -231,4 +271,4 @@ const focusEscape: Rule = {
   watch,
 };
 
-export { focusEscape, isTolerated };
+export { RESTORE_MS, focusEscape, isTolerated };
