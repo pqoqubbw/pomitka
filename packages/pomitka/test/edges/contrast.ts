@@ -432,6 +432,18 @@ const MEDIA: readonly EdgeCase[] = [
     why: "every part of the layer the text can reach is white, 18:1",
   },
   {
+    expect: { "#t": "none" },
+    html: `<style>body{background:#fff}</style><div style="position:fixed;inset:0;z-index:-1;background:linear-gradient(#000 0 50%,#fff 50% 100%)"></div><div style="position:fixed;left:0;right:0;bottom:0;padding:16px"><p id="t" style="margin:0;color:#111;font:16px sans-serif">Fixed bar text</p></div><div style="height:400vh"></div>`,
+    name: "fixed bar text over the white half of a fixed layer",
+    why: "both stay put on screen, so the text never meets the dark half; 18:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<style>body{background:#fff}</style><div style="transform:translateZ(0)"><div style="position:fixed;left:0;top:0;width:100%;height:400px;z-index:-1;background:linear-gradient(#000 0 50%,#fff 50% 100%)"></div><p style="margin:0;height:300px"></p><p id="t" style="margin:0;color:#111;font:16px sans-serif">Text over the white half</p><div style="height:400vh"></div></div>`,
+    name: "dark text over a fixed layer that a transformed ancestor makes scroll with the page",
+    why: "position fixed inside a transform is fixed to that ancestor, so the layer scrolls with the text; 18:1 on the white half",
+  },
+  {
     expect: { "#t": "review" },
     html: `<style>body{background:#fff}</style><canvas id="c" width="400" height="400" style="position:fixed;inset:0;width:100%;height:100%;z-index:-1"></canvas><p id="t" style="position:absolute;top:200vh;left:40px;margin:0;color:#111;font:16px sans-serif">Dark text far down the page</p><div style="height:400vh"></div>`,
     name: "dark text that scrolls through a fixed canvas drawn dark in its lower half",

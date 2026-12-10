@@ -2310,7 +2310,7 @@ const sweeps = (
     return false;
   }
 
-  if (pin.fixed) {
+  if (pin.fixed && viewFixed(pin.el)) {
     return box.top < text.bottom && box.bottom + y > text.top;
   }
 
@@ -2361,7 +2361,7 @@ const meetAt = (
   text: DOMRect,
   ctx: RuleContext
 ): DOMRect | undefined => {
-  if (!pin.fixed) {
+  if (!pin.fixed || !viewFixed(pin.el)) {
     return undefined;
   }
 
@@ -2543,11 +2543,13 @@ const pinnedCover = (
   { fixed, island, text }: { fixed: boolean; island: Island; text: DOMRect }
 ): boolean =>
   index.pinned.some((pin) => {
+    const stays = fixed && pin.fixed && viewFixed(pin.el);
+
     if (
       !(pin.below || pin.full) ||
       pin.el === root ||
       kin.related(pin.el) ||
-      !(fixed && pin.fixed && viewFixed(pin.el)
+      !(stays
         ? stillOver(pin, text, { index, seen }, ctx)
         : reaches(pin, rect, index, seen, ctx)) ||
       (pin.below && rect !== null && screened(index, pin.el, el, rect))
@@ -2560,7 +2562,7 @@ const pinnedCover = (
     return (
       (!deep || harmless !== null) &&
       !bare(pin, index, seen, harmless, {
-        at: meetAt(pin, text, ctx),
+        at: stays ? undefined : meetAt(pin, text, ctx),
         deep,
         rooted,
       }) &&
