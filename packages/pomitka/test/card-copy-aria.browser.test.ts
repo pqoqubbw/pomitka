@@ -55,6 +55,14 @@ const CASES: readonly Case[] = [
     title: "Aria-posinset must be 1 or more",
   },
   {
+    at: "[aria-posinset]",
+    html: '<div role="treegrid" aria-label="files"><div role="row" aria-level="1" aria-posinset="0" aria-setsize="2"><div role="gridcell">a</div></div></div>',
+    line: "Renumber every row in the set",
+    rule: ariaRange,
+    sheet: ['− aria-posinset="0"', '+ aria-posinset="1"'],
+    title: "Aria-posinset must be 1 or more",
+  },
+  {
     at: "li",
     html: '<ul role="listbox" aria-label="l"><li role="option" aria-selected="false" aria-posinset="5" aria-setsize="3">a</li></ul>',
     line: "This item sits past the set's end",

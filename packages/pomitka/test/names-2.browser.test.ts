@@ -146,6 +146,7 @@ const LINKS = `
     <p>Read <span style="display: contents"><a href="#39" data-expect="link-in-text:certain">the docs</a></span> today.</p>
     <p><span style="display: inline-flex; padding: 0 6px; background: #eee">Beta</span> <a href="#40">release notes</a></p>
     <p>Read <a href="#41" style="border-left: 3px solid; padding-left: 4px">the docs</a> today.</p>
+    <p>Read <a href="#42" style="border-right: 3px solid; padding-right: 4px">the docs</a> today.</p>
   </section>
 `;
 

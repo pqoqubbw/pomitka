@@ -1329,6 +1329,13 @@ const CASES: readonly Case[] = [
     title: "Tab can't reach the frame content",
   },
   {
+    html: '<iframe title="newsletter" tabindex="-1" srcdoc="<input aria-label=email>"></iframe>',
+    line: "It holds a field that Tab skips",
+    rule: iframeTabindex,
+    sheet: ["tabIndex={-1}"],
+    title: "Tab can't reach the frame content",
+  },
+  {
     html: '<div aria-hidden="true"><video id="a" controls></video></div>',
     line: "Browsers differ on this tab stop",
     rule: hiddenFocus,
@@ -1689,6 +1696,18 @@ const CASES: readonly Case[] = [
       });
     },
     sheet: ["− onMouseDown", "+ onClick"],
+    title: "Pressing down loads another page",
+  },
+  {
+    at: "[data-card]",
+    html: '<button data-card onpointerdown="void 0">down</button>',
+    line: "Moved to click, fires on release",
+    made: {
+      data: { element: "button", kind: "page" },
+      tier: "certain",
+    },
+    rule: pointerCancel,
+    sheet: ["− onpointerdown", "+ onclick"],
     title: "Pressing down loads another page",
   },
   {

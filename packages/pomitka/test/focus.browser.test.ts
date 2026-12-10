@@ -181,6 +181,19 @@ describe("live focus checks", () => {
       .toStrictEqual(["under:focus-obscured:certain"]);
   });
 
+  it("leaves a focusable canvas to draw its own focus", async () => {
+    const current = await run(
+      `<div><canvas id="board" tabindex="0" width="120" height="60" aria-label="whiteboard" style="outline: none"></canvas></div>
+       <div><button id="tail">tail</button></div>`,
+      "aa"
+    );
+
+    await tabThrough(2);
+    await current.flushNow();
+
+    expect(findings(current)).toStrictEqual([]);
+  });
+
   it("accepts an element that hands focus on before the recheck", async () => {
     const current = await run(
       `${HEADER}<div id="slides" tabindex="0" style="margin-top: 30px; height: 20px" onfocus="requestAnimationFrame(() => document.getElementById('slide').focus())">slides</div><button id="slide" style="display: block; margin-top: 200px">slide</button>`,

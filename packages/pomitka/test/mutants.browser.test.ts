@@ -10,6 +10,12 @@ const ALT_TEXT: readonly EdgeCase[] = [
     name: "lazy image placeholder with a title and empty alt",
     why: "a lazy loader swaps the real image in later, so the placeholder is not judged yet",
   },
+  {
+    expect: { "#a": "review" },
+    html: '<img src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACw=" width="10" height="10"><img id="a" alt="" aria-label="Acme logo" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACw=" width="10" height="10">',
+    name: "empty alt with a name after an image with no alt",
+    why: "an image with no alt is another rule's case and must not stop this one",
+  },
 ];
 
 const ARIA_ALLOWED: readonly EdgeCase[] = [
@@ -24,6 +30,12 @@ const ARIA_ALLOWED: readonly EdgeCase[] = [
     html: '<video id="a" controls aria-pressed="true"></video>',
     name: "aria-pressed on a video with controls",
     why: "ARIA in HTML: video has no role, so only global aria attributes are allowed",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<textarea id="a" aria-label="note" aria-pressed="true"></textarea>',
+    name: "aria-pressed on a textarea",
+    why: "ARIA in HTML allows some extra attributes on native form fields",
   },
 ];
 
@@ -67,6 +79,30 @@ const ARIA_CONFLICT: readonly EdgeCase[] = [
     name: "disabled option with aria-disabled false in a list box",
     why: "ARIA in HTML: aria-disabled=false must not be used with disabled",
   },
+  {
+    expect: { "#a": "certain" },
+    html: '<input id="a" type="radio" name="plan" aria-label="pro" aria-checked="true">',
+    name: "aria-checked on a radio button",
+    why: "ARIA in HTML: authors must not use aria-checked on input type=radio",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<input id="a" type="week" aria-label="week" min="2025-W01" aria-valuemin="1">',
+    name: "aria-valuemin next to min on a week field",
+    why: "ARIA in HTML: aria-valuemin must not be used with min",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<input id="a" type="date" aria-label="due" readonly aria-readonly="false">',
+    name: "readonly date field with aria-readonly false",
+    why: "ARIA in HTML: aria-readonly=false must not be used with readonly",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: '<input id="a" aria-label="name" disabled aria-disabled="false">',
+    name: "disabled text field with aria-disabled false",
+    why: "ARIA in HTML: aria-disabled=false must not be used with disabled",
+  },
 ];
 
 const ARIA_KEYSHORTCUTS: readonly EdgeCase[] = [
@@ -94,6 +130,12 @@ const ARIA_KEYSHORTCUTS: readonly EdgeCase[] = [
     name: "fn modifier on a laptop shortcut",
     why: "Fn is a UI Events modifier key name",
   },
+  {
+    expect: { "#a": "certain" },
+    html: '<button id="a" aria-keyshortcuts="Home+Control">Top</button>',
+    name: "Home before its modifier",
+    why: "ARIA 1.2 MUST: modifiers come first",
+  },
 ];
 
 const ARIA_PROHIBITED: readonly EdgeCase[] = [
@@ -114,6 +156,12 @@ const ARIA_PROHIBITED: readonly EdgeCase[] = [
     html: '<p>Results for <mark id="a" aria-label="search term">pomitka</mark></p>',
     name: "aria-label on a search highlight mark",
     why: "the ARIA 1.3 draft gives mark its own role, so prohibited names on it are not certain",
+  },
+  {
+    expect: { "#a": "none" },
+    html: '<p>Updated <time id="a" datetime="2025-01-01" aria-label="1 January 2025">Jan 1</time></p>',
+    name: "aria-label on a time element",
+    why: "the ARIA 1.3 draft gives time its own role, so a name on it is not certainly prohibited",
   },
 ];
 
@@ -265,6 +313,18 @@ const NON_TEXT_CONTRAST: readonly EdgeCase[] = [
     name: "selected tab marked by a faint top border",
     why: "the top border is the only mark of the selected tab, and it is under 3:1",
   },
+  {
+    expect: { "#a": "review" },
+    html: '<div role="tablist" aria-label="settings" aria-orientation="vertical" style="display: flex; flex-direction: column; width: 160px"><button id="a" role="tab" aria-selected="true" style="border: 0; border-right: 2px solid #ddd; background: #fff">Profile</button><button role="tab" aria-selected="false" style="border: 0; background: #fff">Billing</button></div>',
+    name: "selected vertical tab marked by a faint right border",
+    why: "the right border is the only mark of the selected tab, and it is under 3:1",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<button id="a" role="checkbox" aria-checked="true" aria-label="A" style="width: 16px; height: 16px; padding: 0; border: 1px solid #ccc; background: #fff"><svg width="14" height="14" viewBox="0 0 14 14" style="display: block; background: #2563eb"><path d="M3 7l3 3 5-6" stroke="#fff" fill="none"></path></svg></button>',
+    name: "checked checkbox filled by its svg",
+    why: "the svg may draw the edge the faint border lacks, so a person should look",
+  },
 ];
 
 const ORIENTATION: readonly EdgeCase[] = [
@@ -309,6 +369,21 @@ const ROLE_ALLOWED: readonly EdgeCase[] = [
     html: '<input id="a" type="url" role="searchbox" aria-label="site">',
     name: "searchbox role on a url field",
     why: "ARIA in HTML allows no role on a url field, but axe and older drafts allow some",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<table role="grid" aria-label="May 2025"><tr><td id="a" role="button" tabindex="0">1</td></tr></table>',
+    name: "button role on a date grid cell",
+    why: "ARIA in HTML allows only gridcell on td in a grid, and that row has changed between versions",
+  },
+];
+
+const TARGET: readonly EdgeCase[] = [
+  {
+    expect: { "#a": "certain" },
+    html: '<div style="display: flex"><textarea id="a" aria-label="note" style="width: 16px; height: 16px; padding: 0; margin: 0; border: 1px solid #000; resize: none"></textarea><button style="width: 16px; height: 16px; padding: 0; margin: 0">x</button></div>',
+    name: "tiny textarea right next to a button",
+    why: "WCAG 2.5.8: a 16 px target with a neighbour closer than 24 px",
   },
 ];
 
@@ -360,6 +435,7 @@ describe("mutation survivors", () => {
     role: ROLE,
     "role-allowed": ROLE_ALLOWED,
     spacing: SPACING,
+    target: TARGET,
     "td-headers": TD_HEADERS,
   });
 });

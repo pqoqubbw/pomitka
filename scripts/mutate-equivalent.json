@@ -48,6 +48,12 @@
     "reason": "This is the guard in onMove. Every touch pointermove follows a touch pointerdown, which clears the chase list and marks every open tooltip as interrupted, so a touch move can't fail a tooltip the mouse opened. Without the guard it can only mark a tooltip as reached, which removes a finding and never adds one."
   },
   {
+    "file": "hover-content",
+    "kind": "guard",
+    "source": "if (ctx.isOwn(target)) { return; }",
+    "reason": "Content inside pomitka's own UI is never accepted, and the engine drops every finding on pomitka's own elements, so arming on our own UI can't add or remove a finding."
+  },
+  {
     "file": "link-in-text",
     "kind": "guard",
     "source": "if (lines.length === 0) { return false; }",
@@ -80,6 +86,12 @@
   {
     "file": "pointer-cancel",
     "kind": "exclusion",
+    "source": "DOWN_EVENTS = [ drop \"mousedown\"",
+    "reason": "Every trusted mousedown follows a pointerdown on the same target, and the rule already records the press on pointerdown."
+  },
+  {
+    "file": "pointer-cancel",
+    "kind": "exclusion",
     "source": "UP_EVENTS = [ drop \"pointercancel\"",
     "reason": "A trusted pointercancel comes with dragstart for a drag or is followed by touchend or touchcancel for a touch pan, and those clear the press too."
   },
@@ -94,6 +106,12 @@
     "kind": "guard",
     "source": "if (!CELLS.has(el.localName)) { return null; }",
     "reason": "The rule's gate runs it only on td and th elements."
+  },
+  {
+    "file": "text-spacing",
+    "kind": "guard",
+    "source": "if (!(el instanceof HTMLElement || el instanceof SVGElement)) { return []; }",
+    "reason": "Not worth a case: it changes a verdict only for a MathML element with an inline !important spacing, which real pages don't set."
   },
   {
     "file": "text-spacing",
