@@ -140,16 +140,16 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       why: "IDREFs resolve in the element's own tree",
     },
     {
-      expect: { "#h >>> #a": "safe" },
+      expect: { "#h >>> #a": "review" },
       html: `<span id="l">Close</span>${host(`<button id="a" aria-labelledby="l"></button>`)}`,
       name: "labelledby pointing out of the shadow root",
-      why: "IDREFs don't cross roots, but a person should look; never a false certain on a name we might miss",
+      why: "Chromium and Firefox compute an empty name because IDREFs stay in their own root; the reference-target proposal may change that, so review",
     },
     {
-      expect: { "#o >>> #h >>> #a": "safe" },
+      expect: { "#o >>> #h >>> #a": "review" },
       html: `<div id="o"><template shadowrootmode="open"><span id="l">Close</span>${host(`<button id="a" aria-labelledby="l"></button>`)}</template></div>`,
       name: "labelledby pointing into the enclosing shadow root",
-      why: "the label lives one root up, as in nested web components; never a false certain on a name we might miss",
+      why: "Chromium and Firefox compute an empty name: a label one root up is not followed, so review",
     },
     {
       expect: { "#a": "none" },

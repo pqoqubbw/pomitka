@@ -18,6 +18,7 @@ import { ownersById } from "./ids";
 import { NON_SPACE_CHAR, SPACE_RUN, SVG_NS } from "./text";
 
 type NameState = {
+  crossRoot: boolean;
   unsure: boolean;
   visited: Set<Node>;
   depth: number;
@@ -26,7 +27,7 @@ type NameState = {
   root: Element;
 };
 
-type NameResult = { name: string; unsure: boolean };
+type NameResult = { name: string; unsure: boolean; crossRoot: boolean };
 
 type Walk = (
   el: Element,
@@ -450,13 +451,20 @@ const nativeName = (el: Element, state: NameState): string => {
 const lookupById = (root: Node, id: string): Element | null => {
   const found = isIdRoot(root) ? root.getElementById?.(id) : undefined;
 
-  if (found) {
-    return found;
+  return found ?? DOC.getElementById(document, id);
+};
+
+const ownRootById = (root: Node, id: string): Element | null =>
+  (isIdRoot(root) ? root.getElementById?.(id) : null) ?? null;
+
+const outsideRoot = (root: Node, id: string): boolean => {
+  if (!(root instanceof ShadowRoot)) {
+    return false;
   }
 
-  return root instanceof ShadowRoot
-    ? lookupById(root.host.getRootNode(), id)
-    : DOC.getElementById(document, id);
+  const outer = root.host.getRootNode();
+
+  return ownRootById(outer, id) !== null || outsideRoot(outer, id);
 };
 
 const ownersIn = (root: Document | ShadowRoot): Map<Element, Element> =>
@@ -597,9 +605,20 @@ const labelledbyName = (el: Element, state: NameState): string => {
   }
 
   const root = el.getRootNode();
-  const parts = labelledby
-    .split(SPACE_RUN)
-    .map((id) => (id === "" ? null : lookupById(root, id)))
+  const ids = labelledby.split(SPACE_RUN).filter((id) => id !== "");
+
+  if (
+    root instanceof ShadowRoot &&
+    ids.some((id) => ownRootById(root, id) === null && outsideRoot(root, id))
+  ) {
+    state.crossRoot = true;
+    state.unsure = true;
+  }
+
+  const parts = ids
+    .map((id) =>
+      root instanceof ShadowRoot ? ownRootById(root, id) : lookupById(root, id)
+    )
     .filter((node): node is Element => node !== null)
     .map((node) => walkReferenced(node, state));
 
@@ -745,6 +764,7 @@ const accessibleName = (el: Element): NameResult => {
   }
 
   const state: NameState = {
+    crossRoot: false,
     depth: 0,
     hiddenRef: false,
     relocated: null,
@@ -756,6 +776,7 @@ const accessibleName = (el: Element): NameResult => {
     compute(el, state, false, false).replaceAll(SPACE_RUN, " ")
   );
   const result = {
+    crossRoot: state.crossRoot,
     name: ANY_TEXT.test(name) ? name : "",
     unsure: state.unsure,
   };

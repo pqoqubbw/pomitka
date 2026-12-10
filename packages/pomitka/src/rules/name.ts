@@ -84,6 +84,9 @@ const LINE_MAX = 40;
 
 const STATUS_REASON = "status indicators are often described by nearby text";
 
+const CROSS_ROOT_REASON =
+  "aria-labelledby points at an id outside its shadow root, which browsers do not follow";
+
 const frameInFocusOrder = (el: Element): boolean =>
   !PRESENTATIONAL_ROLES.has(declaredRole(el) ?? "") &&
   !(hasAttrOf(el, "tabindex") && hasTabIndex(el) && el.tabIndex < 0);
@@ -301,7 +304,7 @@ const check = (el: Element): Finding | Finding[] | null => {
     return null;
   }
 
-  const { name, unsure } = accessibleName(el);
+  const { crossRoot, name, unsure } = accessibleName(el);
 
   if (name !== "") {
     return null;
@@ -315,6 +318,15 @@ const check = (el: Element): Finding | Finding[] | null => {
     return {
       data: { role },
       reason: INVISIBLE_REASON,
+      rule: RULE_ID,
+      tier: "review",
+    };
+  }
+
+  if (crossRoot) {
+    return {
+      data: { role },
+      reason: CROSS_ROOT_REASON,
       rule: RULE_ID,
       tier: "review",
     };
@@ -360,6 +372,7 @@ const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
   [UNSURE_REASON, "Its name may come from shadow DOM"],
   [TOOLTIP_REASON, "Tooltip text often arrives on open"],
   [STATUS_REASON, "Often described by nearby text"],
+  [CROSS_ROOT_REASON, "Its label is outside its shadow root"],
 ]);
 
 const spokenOf = (issue: Issue): string => {
