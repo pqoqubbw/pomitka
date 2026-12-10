@@ -1171,6 +1171,18 @@ const TARGET: readonly EdgeCase[] = [
     why: "WCAG 2.5.8: clearing the field is not something the combobox does, and the circle meets the field",
   },
   {
+    expect: { "#a": "certain", "#c": "none" },
+    html: `<div style="${ROW}"><input id="c" role="combobox" aria-expanded="true" aria-controls="l" aria-label="Country" style="width:160px;height:30px;box-sizing:border-box;border:1px solid #555;margin:0"><button id="a" tabindex="-1" aria-label="Clear" title="Clear" style="width:19px;height:30px;border:1px solid #555;margin:0;background:#fff"></button></div><ul id="l" role="listbox" aria-label="Countries"><li role="option" aria-selected="false">Norway</li></ul>`,
+    name: "19px clear indicator out of the tab order beside a combobox (MUI)",
+    why: "WCAG 2.5.8: tabindex -1 only keeps it out of the tab order, it still clears the field, which the combobox does not do",
+  },
+  {
+    expect: { "#a": "review", "#c": "none" },
+    html: `<div style="${ROW}"><input id="c" role="combobox" aria-haspopup="dialog" aria-expanded="false" aria-controls="d" aria-label="Date" style="width:160px;height:30px;box-sizing:border-box;border:1px solid #555;margin:0"><button id="a" tabindex="-1" aria-label="Choose Date" style="width:19px;height:30px;border:1px solid #555;margin:0;background:#fff"></button></div><div id="d" role="dialog" aria-modal="true" aria-label="Choose Date" hidden></div>`,
+    name: "19px button named like the dialog the combobox opens (APG date picker)",
+    why: "WCAG 2.5.8 equivalent exception: the button carries the name of the combobox's popup, so a click on the combobox may open the same dialog",
+  },
+  {
     expect: { "#a": "none", "#b": "none" },
     html: pair("width:24px;height:24px;border:0;padding:0;background:#ddd"),
     name: "24px buttons touching",

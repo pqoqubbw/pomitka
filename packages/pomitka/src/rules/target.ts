@@ -835,10 +835,38 @@ const touching = (t: Entry, other: Element, limit: number): boolean => {
 const controlsOf = (el: Element): string[] =>
   (attrOf(el, "aria-controls") ?? "").split(WHITESPACE).filter(Boolean);
 
+const nameOf = (el: Element): string => {
+  const own = accessibleName(el);
+
+  return own.unsure ? "" : own.name.trim().toLowerCase();
+};
+
+const popupName = (popup: Element): string =>
+  (attrOf(popup, "aria-label") ?? "").trim().toLowerCase() || nameOf(popup);
+
+const namedLikePopup = (el: Element, combobox: Element): boolean => {
+  const name = nameOf(el);
+  const root = combobox.getRootNode();
+
+  return (
+    name !== "" &&
+    (root instanceof ShadowRoot || root instanceof Document) &&
+    controlsOf(combobox).some((id) => {
+      const selector = `#${CSS.escape(id)}`;
+      const popup =
+        root instanceof Document
+          ? DOC.querySelector(root, selector)
+          : root.querySelector(selector);
+
+      return popup !== null && popupName(popup) === name;
+    })
+  );
+};
+
 const opensWith = (el: Element, combobox: Element, popup: boolean): boolean =>
   popup ||
-  attrOf(el, "tabindex")?.trim() === "-1" ||
-  controlsOf(el).some((id) => controlsOf(combobox).includes(id));
+  controlsOf(el).some((id) => controlsOf(combobox).includes(id)) ||
+  namedLikePopup(el, combobox);
 
 const besideLarger = (t: Entry, limit: number): string | null => {
   const parent = t.el.parentElement;
