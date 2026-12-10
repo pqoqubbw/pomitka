@@ -104,6 +104,15 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="${BOX}; overflow-y: auto; ${masked(BOTTOM)}">
         <div style="height: 400px"></div>
+        <p data-expect="contrast:review" style="${TEXT}; color: rgb(170, 170, 170); text-shadow: 0 0 2px rgb(0, 0, 0)">Shadowed below the port</p>
+        <div style="height: 4px"></div>
+      </div>`,
+    name: "a faded self scroller whose text has a shadow",
+  },
+  {
+    html: `
+      <div style="${BOX}; overflow-y: auto; ${masked(BOTTOM)}">
+        <div style="height: 400px"></div>
         <p data-expect="contrast:certain" style="${TEXT}; color: rgb(170, 170, 170)">Fails even without the fade</p>
         <div style="height: 4px"></div>
       </div>
