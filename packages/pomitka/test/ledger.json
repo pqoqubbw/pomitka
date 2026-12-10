@@ -878,16 +878,16 @@
       "certain": true,
       "fixtures": {
         "edges": 0,
-        "expectations": 5,
+        "expectations": 9,
         "invariance": 0
       },
       "mutation": {
-        "equivalent": 1,
-        "killed": 4,
+        "equivalent": 2,
+        "killed": 2,
         "score": 1,
         "survived": 0,
         "survivors": [],
-        "total": 4
+        "total": 2
       },
       "oracle": {}
     },
