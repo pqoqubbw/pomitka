@@ -30,11 +30,19 @@ type Mutation = {
 
 type Result = Omit<Mutation, "start" | "end" | "replacement"> & {
   rules: string[];
-  status: "killed" | "survived" | "timeout" | "invalid";
+  status: "killed" | "survived" | "equivalent" | "timeout" | "invalid";
   ms: number;
   files: string[];
   killers: string[];
   cases: string[];
+  reason?: string;
+};
+
+type Equivalent = {
+  file: string;
+  kind: Kind;
+  source: string;
+  reason: string;
 };
 
 type Outcome = {
@@ -52,6 +60,7 @@ type Report = {
 };
 
 const RULES_DIR = path.join(PACKAGE, "src/rules");
+const EQUIVALENT_FILE = path.join(ROOT, "scripts/mutate-equivalent.json");
 const SHARD = (process.env.POMITKA_MUTATE_SHARD ?? "0/1")
   .split("/")
   .map(Number);
@@ -269,7 +278,7 @@ const ifs = (file: string, text: string): Mutation[] =>
     return [];
   });
 
-const exclusions = (file: string, text: string): Mutation[] =>
+const exclusions = (file: string, text: string, every = false): Mutation[] =>
   [...text.matchAll(SNAKE_LIST)].flatMap((match): Mutation[] => {
     const open = match.index + match[0].length - 1;
     const close = closing(text, open);
@@ -281,28 +290,56 @@ const exclusions = (file: string, text: string): Mutation[] =>
       return [];
     }
 
-    const pick =
-      items[Number.parseInt(hash(`${file}${match.index}`), 16) % items.length];
+    const picks = every
+      ? items
+      : [
+          items[
+            Number.parseInt(hash(`${file}${match.index}`), 16) % items.length
+          ],
+        ];
 
-    if (!pick) {
-      return [];
-    }
+    return picks.flatMap((pick): Mutation[] => {
+      if (!pick) {
+        return [];
+      }
 
-    const start = open + 1 + pick.index;
+      const start = open + 1 + pick.index;
 
-    return [
-      {
-        before: `${match[0].slice(6, 40)} drop ${pick[0].replace(/,$/u, "")}`,
-        end: start + pick[0].length,
-        file,
-        id: "",
-        kind: "exclusion" as const,
-        line: lineOf(text, start),
-        replacement: "",
-        start,
-      },
-    ];
+      return [
+        {
+          before: `${match[0].slice(6, 40)} drop ${pick[0].replace(/,$/u, "")}`,
+          end: start + pick[0].length,
+          file,
+          id: "",
+          kind: "exclusion" as const,
+          line: lineOf(text, start),
+          replacement: "",
+          start,
+        },
+      ];
+    });
   });
+
+const mutationsOf = (file: string, text: string, every = false): Mutation[] => [
+  ...flips(file, text),
+  ...ifs(file, text),
+  ...exclusions(file, text, every),
+];
+
+const EQUIVALENT: readonly Equivalent[] = JSON.parse(
+  readFileSync(EQUIVALENT_FILE, "utf-8")
+) as Equivalent[];
+
+const equivalentOf = (
+  mutation: Pick<Mutation, "file" | "kind" | "before">,
+  list: readonly Equivalent[] = EQUIVALENT
+): Equivalent | undefined =>
+  list.find(
+    (entry) =>
+      entry.file === path.basename(mutation.file, ".ts") &&
+      entry.kind === mutation.kind &&
+      entry.source === mutation.before
+  );
 
 const sample = (file: string, all: readonly Mutation[]): Mutation[] => {
   const byKind = new Map<Kind, Mutation[]>();
@@ -349,6 +386,26 @@ const ruleIds = (text: string): string[] => {
   return [...ids];
 };
 
+const LOCAL_IMPORT =
+  /^import (?!type\b)(?:[^;]*?from )?"(?<spec>\.{1,2}\/[^"]+)";/gmu;
+
+const withImports = (file: string, seen = new Set<string>()): string => {
+  if (seen.has(file) || !existsSync(file)) {
+    return "";
+  }
+
+  seen.add(file);
+
+  const text = readFileSync(file, "utf-8");
+  const local = [...text.matchAll(LOCAL_IMPORT)]
+    .map((match) =>
+      path.resolve(path.dirname(file), `${match.groups?.spec ?? ""}.ts`)
+    )
+    .filter((target) => target.startsWith(TESTS));
+
+  return [text, ...local.map((target) => withImports(target, seen))].join("\n");
+};
+
 const testsFor = (file: string, ids: readonly string[]): string[] => {
   const base = path.basename(file, ".ts");
   const patterns = [
@@ -365,7 +422,7 @@ const testsFor = (file: string, ids: readonly string[]): string[] => {
     .filter((name) => name.endsWith(".browser.test.ts"))
     .filter((name) => !ORACLE_FILE.test(name) && !name.startsWith("invariance"))
     .filter((name) => {
-      const text = readFileSync(path.join(TESTS, name), "utf-8");
+      const text = withImports(path.join(TESTS, name));
 
       return patterns.some((pattern) => pattern.test(text));
     });
@@ -552,11 +609,7 @@ const plan = (): { mutation: Mutation; ids: string[]; files: string[] }[] =>
       }
 
       const files = testsFor(file, ids);
-      const mutations = sample(file, [
-        ...flips(file, text),
-        ...ifs(file, text),
-        ...exclusions(file, text),
-      ]);
+      const mutations = sample(file, mutationsOf(file, text));
 
       return mutations.map((mutation) => ({ files, ids, mutation }));
     });
@@ -732,7 +785,7 @@ const summary = (results: readonly Result[]): string => {
   const count = (status: Result["status"]): number =>
     results.filter((result) => result.status === status).length;
   const lines = [
-    `\nkilled ${count("killed")}, survived ${count("survived")}, timeout ${count("timeout")}, invalid ${count("invalid")}`,
+    `\nkilled ${count("killed")}, equivalent ${count("equivalent")}, survived ${count("survived")}, timeout ${count("timeout")}, invalid ${count("invalid")}`,
   ];
 
   for (const result of results) {
@@ -775,6 +828,23 @@ const runAll = async (jobs: ReturnType<typeof plan>): Promise<Result[]> => {
 
     if (files.length === 0 || !valid(text)) {
       results.push({ ...base, ms: 0, status: "invalid" });
+      continue;
+    }
+
+    const known = equivalentOf(mutation);
+
+    if (known !== undefined) {
+      results.push({
+        ...base,
+        ms: 0,
+        reason: known.reason,
+        status: "equivalent",
+      });
+
+      process.stdout.write(
+        `equivalent ${mutation.id} ${mutation.before}: ${known.reason}\n`
+      );
+
       continue;
     }
 
@@ -846,4 +916,8 @@ const main = async (): Promise<void> => {
   }
 };
 
-await main();
+if (import.meta.main) {
+  await main();
+}
+
+export { EQUIVALENT, equivalentOf, mutationsOf, type Equivalent };

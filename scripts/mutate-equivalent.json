@@ -1,0 +1,122 @@
+[
+  {
+    "file": "alt-text",
+    "kind": "guard",
+    "source": "if (text === \"\") { return null; }",
+    "reason": "An empty string matches none of the camera, hash or file-name patterns, so the function returns null without the guard too."
+  },
+  {
+    "file": "aria-conflict",
+    "kind": "exclusion",
+    "source": "DISABLEABLE = new Set([ drop \"option\"",
+    "reason": "Chromium reports every option inside a select as not rendered, so the engine never runs element rules on an option in the Chromium-only mutation run."
+  },
+  {
+    "file": "aria-prohibited",
+    "kind": "exclusion",
+    "source": "WIDGET_ROLES = new Set([ drop \"switch\"",
+    "reason": "switch is also in NAME_FROM_CONTENT, which insideNamedContent checks in the same condition."
+  },
+  {
+    "file": "aria-prohibited",
+    "kind": "guard",
+    "source": "if (role === null) { return null; }",
+    "reason": "Every later check looks the role up in role sets that never hold null, so a null role returns null either way."
+  },
+  {
+    "file": "body-hidden",
+    "kind": "guard",
+    "source": "if (el !== DOC.body(el.ownerDocument)) { return null; }",
+    "reason": "The rule's gate runs it only on body elements, and a body other than document.body exists only in script-built DOM that no real page has."
+  },
+  {
+    "file": "empty-heading",
+    "kind": "guard",
+    "source": "if (ownText(el)) { return null; }",
+    "reason": "A direct text child with non-space characters always reaches the name from content, so accessibleName returns a non-empty name and the check returns null anyway."
+  },
+  {
+    "file": "focus-appearance",
+    "kind": "exclusion",
+    "source": "SKIPPED = new Set([ drop \"iframe\"",
+    "reason": "An iframe hands keyboard focus to its own document and never matches :focus-visible in the parent, so onKeyboardFocus never reports it."
+  },
+  {
+    "file": "focus-escape",
+    "kind": "guard",
+    "source": "if (turn !== presses || dialog.getRootNode() !== document) { return; }",
+    "reason": "The dialog always comes from the document's active element, and the turn check only matters for two trusted Tab presses inside one frame, which no test can send on purpose."
+  },
+  {
+    "file": "focus-lost",
+    "kind": "guard",
+    "source": "if (input.count() !== seen || !DOC.hasFocus(document)) { return; }",
+    "reason": "It only matters when another key press or a window switch lands within one task after keyboard focus, which no test can produce on purpose."
+  },
+  {
+    "file": "hover-content",
+    "kind": "guard",
+    "source": "if (!event.isTrusted || event.pointerType === \"touch\") { return; }",
+    "reason": "Content is tracked only while its trigger matches :hover or holds focus, so a dispatched pointer event can't start or finish a check; what is left is touch input, which the browser tests can't send as trusted pointer events in all three engines."
+  },
+  {
+    "file": "link-in-text",
+    "kind": "guard",
+    "source": "if (lines.length === 0) { return false; }",
+    "reason": "With no line boxes sameLine is false for every text node, so the loop ends and the function returns false anyway."
+  },
+  {
+    "file": "list",
+    "kind": "guard",
+    "source": "if (parent === null) { return null; }",
+    "reason": "An li the engine reaches always has a parent element or a shadow host, and display: contents on the root computes to block, so the climb never runs out of parents."
+  },
+  {
+    "file": "non-text-contrast",
+    "kind": "exclusion",
+    "source": "SIDES = [ drop \"top\"",
+    "reason": "Not worth a case: checkboxes, radios and icon buttons draw the same border on every side, so dropping the top side changes a verdict only for a control drawn by its top border alone, which real sites do not ship."
+  },
+  {
+    "file": "non-text-contrast",
+    "kind": "guard",
+    "source": "if (!(control instanceof HTMLAnchorElement) || control.href === ) { return false; }",
+    "reason": "For any other element or an anchor without href, new URL throws on the missing href and the catch returns false."
+  },
+  {
+    "file": "non-text-contrast",
+    "kind": "guard",
+    "source": "if (color === null) { return null; }",
+    "reason": "getComputedStyle serializes color and -webkit-text-fill-color as rgb(), a CSS Color 4 function or color() in a predefined space, and parseColor reads every one of them, so rgbaOf never returns null for a font graphic."
+  },
+  {
+    "file": "non-text-contrast",
+    "kind": "guard",
+    "source": "if (colors === undefined) { return null; }",
+    "reason": "canvasesOf always returns at least one canvas, so the sorted list always has a first entry."
+  },
+  {
+    "file": "pointer-cancel",
+    "kind": "exclusion",
+    "source": "UP_EVENTS = [ drop \"pointercancel\"",
+    "reason": "A trusted pointercancel comes with dragstart for a drag or is followed by touchend or touchcancel for a touch pan, and those clear the press too."
+  },
+  {
+    "file": "target",
+    "kind": "guard",
+    "source": "if (!t.el.isConnected) { return null; }",
+    "reason": "A disconnected element has a zero-size rect, and both sameBox and the frame comparison require the stored width and height, which are always above one pixel."
+  },
+  {
+    "file": "td-headers",
+    "kind": "guard",
+    "source": "if (!CELLS.has(el.localName)) { return null; }",
+    "reason": "The rule's gate runs it only on td and th elements."
+  },
+  {
+    "file": "text-spacing",
+    "kind": "guard",
+    "source": "if (!(size > 0)) { return null; }",
+    "reason": "It changes the verdict only for text at font-size 0 with a negative !important spacing in a box wide enough to be walked, which no real page sets."
+  }
+]
