@@ -12,19 +12,19 @@ const RELEASE = { interval: 200, timeout: 10_000 };
 
 const live: Instance[] = [];
 
+const CAN_COLLECT = typeof globalThis.gc === "function";
+
+const collect = async (round = 0): Promise<void> => {
+  if (round < GC_ROUNDS) {
+    await globalThis.gc?.({ execution: "async", type: "major" });
+    await collect(round + 1);
+  }
+};
+
 const released = async (
   refs: readonly WeakRef<Element>[]
 ): Promise<boolean[]> => {
-  const { gc } = globalThis;
-
-  if (!gc) {
-    return refs.map(() => true);
-  }
-
-  for (let round = 0; round < GC_ROUNDS; round += 1) {
-    gc();
-    await wait(0);
-  }
+  await collect();
 
   return refs.map((ref) => ref.deref() === undefined);
 };
@@ -118,7 +118,7 @@ const removeSection = async (
   return { changes, gone };
 };
 
-describe("removed subtrees", () => {
+describe.runIf(CAN_COLLECT)("removed subtrees", () => {
   afterEach(() => {
     for (const instance of live.splice(0)) {
       instance.destroy();
