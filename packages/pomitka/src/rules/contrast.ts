@@ -4551,6 +4551,38 @@ const touches = (
   return intersects(rect, text) && !imageMisses(style, rect, text);
 };
 
+const MOVABLE = new Set(["auto", "scroll", "hidden"]);
+
+const movesWith = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  el: Element
+): boolean => {
+  const reach = reachOf(node, style, el);
+
+  if (reach === null || reach.pinned) {
+    return false;
+  }
+
+  for (
+    let at: Element | null = el;
+    at !== null && !at.contains(node);
+    at = flatParentOf(at)
+  ) {
+    const own = getComputedStyle(at);
+
+    if (
+      PINNED.has(own.position) ||
+      MOVABLE.has(own.overflowX) ||
+      MOVABLE.has(own.overflowY)
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 const veils = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -4559,7 +4591,7 @@ const veils = (
   const alpha =
     (parseColor(style.backgroundColor)?.rgba.a ?? Number.NaN) *
     Number(style.opacity);
-  const edges = edgesOver(node, style, text);
+  const edges = movesWith(node, style, el) ? edgesOver(node, style, text) : [];
 
   return (
     (!(alpha === 0 || alpha >= 1) ||
