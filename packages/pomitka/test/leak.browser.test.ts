@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { start } from "../src";
 import type { Instance } from "../src";
 import { wait } from "../src/live/keyboard";
+import { EVAL_MS } from "../src/rules/auto-advance";
 import type { Change, Issue } from "../src/types";
 
 const ROWS = 2000;
@@ -118,6 +119,26 @@ const removeSection = async (
   return { changes, gone };
 };
 
+const removeTracked = async (): Promise<WeakRef<Element>[]> => {
+  const { instance } = watch();
+
+  await instance.settled();
+
+  const { bad, host } = section("tracked");
+  const gone = [new WeakRef<Element>(host), new WeakRef<Element>(bad)];
+
+  await instance.settled();
+
+  bad.className = "shown";
+  await wait(0);
+  await wait(EVAL_MS);
+
+  host.remove();
+  await instance.settled();
+
+  return gone;
+};
+
 describe.runIf(CAN_COLLECT)("removed subtrees", () => {
   afterEach(() => {
     for (const instance of live.splice(0)) {
@@ -141,6 +162,14 @@ describe.runIf(CAN_COLLECT)("removed subtrees", () => {
 
   it("are let go when they are removed with a finding still open", async () => {
     const { gone } = await removeSection(false);
+
+    await expect
+      .poll(async () => await released(gone), RELEASE)
+      .toStrictEqual([true, true]);
+  });
+
+  it("are let go after a live rule started tracking them", async () => {
+    const gone = await removeTracked();
 
     await expect
       .poll(async () => await released(gone), RELEASE)

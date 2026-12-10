@@ -141,7 +141,7 @@ const pageScroll = (event: Event): boolean =>
   event.type === "scroll" && !(event.target instanceof Element);
 
 const watch = (ctx: LiveContext): (() => void) => {
-  const tracks = new Map<Element, Track>();
+  const tracks = new WeakMap<Element, Track>();
   const pending = new Set<Element>();
   const started = performance.now();
   let lastInput = Number.NEGATIVE_INFINITY;
@@ -219,12 +219,6 @@ const watch = (ctx: LiveContext): (() => void) => {
 
       track.shown = shown;
     }
-
-    for (const root of tracks.keys()) {
-      if (!root.isConnected) {
-        tracks.delete(root);
-      }
-    }
   });
 
   const consider = (el: Element | null): void => {
@@ -274,7 +268,6 @@ const watch = (ctx: LiveContext): (() => void) => {
       ctx.win.removeEventListener(type, onInput, { capture: true });
     }
 
-    tracks.clear();
     pending.clear();
   };
 };
