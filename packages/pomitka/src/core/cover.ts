@@ -2392,34 +2392,54 @@ const spanOf = (
   to: Math.min(clip?.to ?? Number.POSITIVE_INFINITY, far + scrolled),
 });
 
+type Reach = { dx: number; dy: number; rx: number; ry: number };
+
+const reachOf = (
+  scroller: Element | null,
+  page: readonly [number, number],
+  pinned: boolean
+): Reach => ({
+  dx: (pinned ? 0 : scrollX) + (scroller?.scrollLeft ?? 0),
+  dy: (pinned ? 0 : scrollY) + (scroller?.scrollTop ?? 0),
+  rx: page[0] + (scroller ? scroller.scrollWidth - scroller.clientWidth : 0),
+  ry: page[1] + (scroller ? scroller.scrollHeight - scroller.clientHeight : 0),
+});
+
 const meetAt = (
   pin: Pinned,
   el: Element,
   text: DOMRect,
-  ctx: RuleContext
+  ctx: RuleContext,
+  pinned: boolean
 ): DOMRect | undefined => {
   if (!pin.fixed || !viewFixed(pin.el)) {
     return undefined;
   }
 
-  const box = pin.el.getBoundingClientRect();
-  const [x, y] = extentOf(ctx);
   const scroller = innerScroller(el, pin.el);
+
+  if (pinned && scroller === null) {
+    return undefined;
+  }
+
+  const box = pin.el.getBoundingClientRect();
+  const page = pinned ? ([0, 0] as const) : extentOf(ctx);
   const port = scroller?.getBoundingClientRect() ?? null;
-  const shut = x === 0 && y === 0 && port !== null;
+  const clip = page[0] === 0 && page[1] === 0 ? port : null;
+  const { dx, dy, rx, ry } = reachOf(scroller, page, pinned);
   const across = spanOf(
     text.left,
     text.right,
-    scrollX + (scroller?.scrollLeft ?? 0),
-    x + (scroller ? scroller.scrollWidth - scroller.clientWidth : 0),
-    shut ? { from: port.left, to: port.right } : null
+    dx,
+    rx,
+    clip ? { from: clip.left, to: clip.right } : null
   );
   const along = spanOf(
     text.top,
     text.bottom,
-    scrollY + (scroller?.scrollTop ?? 0),
-    y + (scroller ? scroller.scrollHeight - scroller.clientHeight : 0),
-    shut ? { from: port.top, to: port.bottom } : null
+    dy,
+    ry,
+    clip ? { from: clip.top, to: clip.bottom } : null
   );
   const left = Math.max(box.left, across.from);
   const right = Math.min(box.right, across.to);
@@ -2616,7 +2636,7 @@ const pinnedCover = (
     return (
       (!deep || harmless !== null) &&
       !bare(pin, index, seen, harmless, {
-        at: stays ? undefined : meetAt(pin, el, text, ctx),
+        at: meetAt(pin, el, text, ctx, stays),
         deep,
         rooted,
       }) &&

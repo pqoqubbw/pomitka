@@ -464,6 +464,19 @@ const MEDIA: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "none" },
+    html: `<style>body{background:#fff;margin:0}</style><div style="position:fixed;inset:0;z-index:-1;background:linear-gradient(#000 0 50%,#fff 50% 100%)"></div><main style="position:fixed;left:0;right:0;bottom:0;height:40vh;overflow:auto"><p id="t" style="margin:0;color:#111;font:16px sans-serif">Text scrolled out of its scroller</p><div style="height:200vh"></div></main><div style="height:300vh"></div>`,
+    name: "dark text scrolled out of a fixed scroller over the white half of a fixed layer",
+    setup: (root) => {
+      const main = root.querySelector("main");
+
+      if (main) {
+        main.scrollTop = main.clientHeight;
+      }
+    },
+    why: "the verdict comes from the scroller at rest, and the scroller clips the text to the white half; 18:1",
+  },
+  {
+    expect: { "#t": "none" },
     html: `<style>body{background:#fff}</style><div style="transform:translateZ(0)"><div style="position:fixed;left:0;top:0;width:100%;height:400px;z-index:-1;background:linear-gradient(#000 0 50%,#fff 50% 100%)"></div><p style="margin:0;height:300px"></p><p id="t" style="margin:0;color:#111;font:16px sans-serif">Text over the white half</p><div style="height:400vh"></div></div>`,
     name: "dark text over a fixed layer that a transformed ancestor makes scroll with the page",
     why: "position fixed inside a transform is fixed to that ancestor, so the layer scrolls with the text; 18:1 on the white half",
