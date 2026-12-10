@@ -216,6 +216,8 @@ describe("live hover content check", () => {
     await parkPointer();
     await wait(DWELL_MS);
 
+    await current.flushNow();
+
     expect(findings(current)).toStrictEqual([]);
   });
 
@@ -264,7 +266,9 @@ describe("live hover content check", () => {
     await userEvent.hover(element("#trigger"));
     await wait(NOTICED_MS);
     await userEvent.click(element("#trigger"));
-    await wait(DISMISS_MS);
+    await wait(AFTER_DISMISS_MS);
+
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -291,6 +295,8 @@ describe("live hover content check", () => {
     await userEvent.keyboard("{Escape}");
     await wait(AFTER_DISMISS_MS);
 
+    await current.flushNow();
+
     expect(findings(current)).toStrictEqual([]);
   });
 
@@ -302,6 +308,8 @@ describe("live hover content check", () => {
     await wait(NOTICED_MS);
     await userEvent.keyboard("{Escape}");
     await wait(AFTER_DISMISS_MS);
+
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -316,6 +324,8 @@ describe("live hover content check", () => {
     await wait(NOTICED_MS);
     await userEvent.keyboard("{Escape}");
     await wait(AFTER_DISMISS_MS);
+
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });
@@ -357,6 +367,8 @@ describe("live hover content check", () => {
 
     style.remove();
 
+    await current.flushNow();
+
     expect(findings(current)).toStrictEqual([]);
   });
 
@@ -382,7 +394,9 @@ describe("live hover content check", () => {
       .poll(() => document.querySelector('[role="status"]'), POLL)
       .toBeNull();
 
-    await wait(DISMISS_MS);
+    await wait(AFTER_DISMISS_MS);
+
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });

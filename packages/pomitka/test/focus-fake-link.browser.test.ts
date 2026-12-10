@@ -98,6 +98,10 @@ describe("fake-link", () => {
     history.replaceState(null, "", START);
 
     await expect.poll(() => mismatches(current, "aa"), POLL).toStrictEqual([]);
+    await wait(SETTLE_MS);
+    await current.flushNow();
+
+    expect(mismatches(current, "aa")).toStrictEqual([]);
 
     expect(
       [...current.issues.values()].map((issue) => issue.tier)
@@ -138,6 +142,8 @@ describe("fake-link", () => {
 
     await expect.poll(() => mismatches(current, "aa"), POLL).toStrictEqual([]);
     await wait(SETTLE_MS);
+    await current.flushNow();
+
     expect(mismatches(current, "aa")).toStrictEqual([]);
   });
 });

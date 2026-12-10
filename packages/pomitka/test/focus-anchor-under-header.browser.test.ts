@@ -150,6 +150,7 @@ describe("anchor-under-header", () => {
     `;
 
     await jump(["#to-plain", "#to-margined"]);
+    await current.flushNow();
 
     expect(mismatches(current, "aa")).toStrictEqual([]);
     expect([...current.issues.values()]).toStrictEqual([]);

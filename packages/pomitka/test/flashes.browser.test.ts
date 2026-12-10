@@ -118,6 +118,8 @@ describe("live flash check", () => {
         .poll(() => findings(aaa), POLL)
         .toStrictEqual(["a:certain:2.3.2:general"]);
 
+      await aa.flushNow();
+
       expect(findings(aa)).toStrictEqual([]);
     } finally {
       aa.stop();
@@ -225,6 +227,7 @@ describe("live flash check", () => {
     );
 
     await wait(AFTER_FIRST_SCAN_MS);
+    await current.flushNow();
 
     expect(findings(current)).toStrictEqual([]);
   });
