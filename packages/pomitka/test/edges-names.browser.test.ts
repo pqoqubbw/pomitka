@@ -1000,6 +1000,18 @@ const ARIA_PARENT: EdgeCase[] = [
 
 const ARIA_CHILDREN: EdgeCase[] = [
   edge(
+    "tablist holds the action buttons its tabs name in aria-actions",
+    '<div id="a" role="tablist" aria-label="Sharks"><div><button role="tab" aria-selected="true" aria-actions="x1">Nurse</button><div><button id="x1" tabindex="-1" aria-label="Actions" aria-haspopup="true" aria-expanded="false" aria-controls="m1"></button><ul id="m1" role="menu" aria-label="Actions"><li role="menuitem">Close</li></ul></div></div></div>',
+    { "#a": "review" },
+    "APG tabs with action buttons: the ARIA 1.3 draft allows an item's aria-actions targets inside the tablist, ARIA 1.2 does not"
+  ),
+  edge(
+    "tablist holds a focusable button no tab names in aria-actions",
+    '<div id="a" role="tablist" aria-label="Sharks"><div><button role="tab" aria-selected="true">Nurse</button><div><button id="x1" aria-label="Actions"></button></div></div></div>',
+    { "#a": "certain" },
+    "ACT bc4a75: without aria-actions the button is a plain owned child that is not a tab"
+  ),
+  edge(
     "tablist holds a button",
     '<div id="a" role="tablist"><button>Tab</button></div>',
     { "#a": "certain" },

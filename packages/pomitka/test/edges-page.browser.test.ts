@@ -1151,6 +1151,18 @@ const TARGET: readonly EdgeCase[] = [
     why: "WCAG 2.5.8: the circle of the small one intersects the large target",
   },
   {
+    expect: { "#a": "review", "#c": "none" },
+    html: `<div style="${ROW}"><input id="c" role="combobox" aria-expanded="false" aria-controls="l" aria-label="State" style="width:160px;height:30px;box-sizing:border-box;border:1px solid #555;margin:0"><button id="a" tabindex="-1" aria-label="States" style="width:19px;height:30px;border:1px solid #555;margin:0;background:#fff"></button></div><ul id="l" role="listbox" aria-label="States" hidden></ul>`,
+    name: "19px toggle beside the combobox it opens",
+    why: "WCAG 2.5.8 equivalent exception: a click on the combobox may open the same listbox (APG combobox examples)",
+  },
+  {
+    expect: { "#a": "certain", "#c": "none" },
+    html: `<div style="${ROW}"><input id="c" aria-label="Search" style="width:160px;height:30px;box-sizing:border-box;border:1px solid #555;margin:0"><button id="a" aria-label="Clear" style="width:19px;height:30px;border:1px solid #555;margin:0;background:#fff"></button></div>`,
+    name: "19px button beside a plain text field",
+    why: "WCAG 2.5.8: a text field is no equivalent for a clear button, and its circle meets the field",
+  },
+  {
     expect: { "#a": "none", "#b": "none" },
     html: pair("width:24px;height:24px;border:0;padding:0;background:#ddd"),
     name: "24px buttons touching",
