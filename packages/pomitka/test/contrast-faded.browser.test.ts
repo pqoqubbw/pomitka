@@ -272,6 +272,18 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="position: relative; width: 240px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div style="height: 60px; overflow: scroll; padding: 0 16px">
+          <div style="height: 18px"></div>
+          <p data-expect="contrast:review" style="margin: 0; color: rgb(89, 89, 89)">Scrolls under the frame</p>
+          <div style="height: 100px"></div>
+        </div>
+        <div style="position: absolute; left: 0; right: 0; top: 0; height: 60px; box-sizing: border-box; border: 12px solid rgba(0, 0, 0, 0.5); pointer-events: none"></div>
+      </div>`,
+    name: "a border frame over a scroller its text scrolls under",
+  },
+  {
+    html: `
       <div style="position: relative; padding: 12px; background: rgb(255, 255, 255); font: 16px/24px sans-serif; border-radius: 8px">
         <p style="margin: 0; color: rgb(89, 89, 89)">Inside the card</p>
         <p data-expect="contrast:certain" style="margin: 0; color: rgb(170, 170, 170)">Faint inside the card</p>
