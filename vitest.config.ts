@@ -38,8 +38,10 @@ const ORACLES = readdirSync(path.join(import.meta.dirname, TESTS))
 
 const BENCH = ["packages/*/test/*-bench.browser.test.ts"];
 
+const INVARIANCE_ALL = ["packages/*/test/invariance-all-*.browser.test.ts"];
+
 const FIXTURE_FILES =
-  /^\/packages\/pomitka\/test\/(?:act|axe|gds|ibm|wpt)\/[^?#]+$/u;
+  /^\/packages\/pomitka\/test\/(?:act|apg|axe|gds|ibm|wpt)\/[^?#]+$/u;
 
 const FIXTURE_TYPES: Readonly<Record<string, string>> = {
   ".css": "text/css; charset=utf-8",
@@ -50,6 +52,7 @@ const FIXTURE_TYPES: Readonly<Record<string, string>> = {
   ".jpeg": "image/jpeg",
   ".jpg": "image/jpeg",
   ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
   ".json": "application/json",
   ".mp3": "audio/mpeg",
   ".mp4": "video/mp4",
@@ -250,10 +253,9 @@ const pointer: BrowserCommand<[readonly Step[]]> = async (context, steps) => {
   await from(0);
 };
 
-const media: BrowserCommand<[{ forcedColors: "active" | "none" }]> = async (
-  context,
-  options
-) => {
+const media: BrowserCommand<
+  [{ colorScheme?: "light" | "dark" | null; forcedColors?: "active" | "none" }]
+> = async (context, options) => {
   if (context.provider.name !== "playwright") {
     throw new Error("media needs playwright");
   }
@@ -314,7 +316,7 @@ const ONLY_RULES = {
 };
 
 const SCAN = {
-  entries: ["**/*.html", "!packages/*/test/{act,axe,gds,ibm,wpt}/**"],
+  entries: ["**/*.html", "!packages/*/test/{act,apg,axe,gds,ibm,wpt}/**"],
 };
 
 const PROBE_URL = /^\/__pomitka\/probe\/(?<name>[\w-]+-probe)\.js$/u;
@@ -434,7 +436,13 @@ const config = defineConfig({
         plugins: [heldImages()],
         test: {
           browser: browserOptions(),
-          exclude: [...FOCUS, ...ORACLES, ...BENCH, "**/node_modules/**"],
+          exclude: [
+            ...FOCUS,
+            ...ORACLES,
+            ...BENCH,
+            ...INVARIANCE_ALL,
+            "**/node_modules/**",
+          ],
           include: ["packages/*/test/**/*.browser.test.ts"],
           name: "browser",
         },
@@ -480,6 +488,14 @@ const config = defineConfig({
           fileParallelism: false,
           include: BENCH,
           name: "bench",
+        },
+      },
+      {
+        ...source(),
+        test: {
+          browser: browserOptions(),
+          include: INVARIANCE_ALL,
+          name: "invariance-all",
         },
       },
     ],

@@ -810,36 +810,93 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
   );
 };
 
+const TWIN_REASON =
+  "a large enough link or button right beside it may do the same thing";
+
+const COMBOBOX_REASON =
+  "the large enough combobox right beside it may open the same popup";
+
 const TWIN_TARGETS = 'a[href], button, [role="button"], [role="link"]';
+const COMBOBOX = '[role="combobox" i]';
 const TWIN_GAP = 4;
 
-const besideLarger = (t: Entry, limit: number): boolean => {
+const touching = (t: Entry, other: Element, limit: number): boolean => {
+  const rect = other.getBoundingClientRect();
+  const gapX = Math.max(rect.left - t.rect.right, t.rect.left - rect.right);
+  const gapY = Math.max(rect.top - t.rect.bottom, t.rect.top - rect.bottom);
+
+  return (
+    rect.width >= limit - ROUND &&
+    rect.height >= limit - ROUND &&
+    Math.max(gapX, gapY) <= TWIN_GAP
+  );
+};
+
+const controlsOf = (el: Element): string[] =>
+  (attrOf(el, "aria-controls") ?? "").split(WHITESPACE).filter(Boolean);
+
+const nameOf = (el: Element): string => {
+  const own = accessibleName(el);
+
+  return own.unsure ? "" : own.name.trim().toLowerCase();
+};
+
+const popupName = (popup: Element): string =>
+  (attrOf(popup, "aria-label") ?? "").trim().toLowerCase() || nameOf(popup);
+
+const namedLikePopup = (el: Element, combobox: Element): boolean => {
+  const name = nameOf(el);
+  const root = combobox.getRootNode();
+
+  return (
+    name !== "" &&
+    (root instanceof ShadowRoot || root instanceof Document) &&
+    controlsOf(combobox).some((id) => {
+      const selector = `#${CSS.escape(id)}`;
+      const popup =
+        root instanceof Document
+          ? DOC.querySelector(root, selector)
+          : root.querySelector(selector);
+
+      return popup !== null && popupName(popup) === name;
+    })
+  );
+};
+
+const opensWith = (el: Element, combobox: Element, popup: boolean): boolean =>
+  popup ||
+  controlsOf(el).some((id) => controlsOf(combobox).includes(id)) ||
+  namedLikePopup(el, combobox);
+
+const besideLarger = (t: Entry, limit: number): string | null => {
   const parent = t.el.parentElement;
 
-  if (
-    !parent ||
-    !(t.el.hasAttribute("aria-expanded") || t.el.hasAttribute("aria-haspopup"))
-  ) {
-    return false;
+  if (!parent) {
+    return null;
   }
 
-  for (const other of parent.children) {
-    if (other !== t.el && other.matches(TWIN_TARGETS)) {
-      const rect = other.getBoundingClientRect();
-      const gapX = Math.max(rect.left - t.rect.right, t.rect.left - rect.right);
-      const gapY = Math.max(rect.top - t.rect.bottom, t.rect.top - rect.bottom);
+  const popup =
+    t.el.hasAttribute("aria-expanded") || t.el.hasAttribute("aria-haspopup");
 
-      if (
-        rect.width >= limit - ROUND &&
-        rect.height >= limit - ROUND &&
-        Math.max(gapX, gapY) <= TWIN_GAP
-      ) {
-        return true;
-      }
+  for (const other of parent.children) {
+    if (other === t.el) {
+      continue;
+    }
+
+    if (
+      other.matches(COMBOBOX) &&
+      opensWith(t.el, other, popup) &&
+      touching(t, other, limit)
+    ) {
+      return COMBOBOX_REASON;
+    }
+
+    if (popup && other.matches(TWIN_TARGETS) && touching(t, other, limit)) {
+      return TWIN_REASON;
     }
   }
 
-  return false;
+  return null;
 };
 
 const COVER_REASON = "another element might cover it";
@@ -872,8 +929,10 @@ const reviewReason = (
     return "another target on the page does the same thing and is large enough";
   }
 
-  if (besideLarger(t, limit)) {
-    return "a large enough link or button right beside it may do the same thing";
+  const twin = besideLarger(t, limit);
+
+  if (twin !== null) {
+    return twin;
   }
 
   if (!clearOf(t, ctx) && (!aaa || under(t, AA_SIZE))) {

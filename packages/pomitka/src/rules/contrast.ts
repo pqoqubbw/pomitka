@@ -5648,6 +5648,8 @@ const holdsBeside =
       : fillHolds(node, style, judge, { away, ctx });
   };
 
+const SWEPT_MEDIA: ReadonlySet<string> = new Set([...PHOTOS, "canvas"]);
+
 const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
   const beside = holdsBeside(whole, ctx);
 
@@ -5658,7 +5660,19 @@ const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
         ? null
         : canvasBlank(node, style, { el: whole.el, rect }, ctx);
 
-    return drawn === true || beside(node, style, shadow, away, spill, at);
+    if (drawn === true) {
+      return true;
+    }
+
+    if (
+      at !== undefined &&
+      SWEPT_MEDIA.has(tagOf(node)) &&
+      !intersects(rectOf(node, ctx), whole.text)
+    ) {
+      return false;
+    }
+
+    return beside(node, style, shadow, away, spill, at);
   };
 };
 

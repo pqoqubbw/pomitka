@@ -1,12 +1,13 @@
 import type { Target } from "../src/types";
 import { findings } from "./invariance-dom";
-import type { Layout } from "./invariance-dom";
+import type { Found, Layout } from "./invariance-dom";
 
 type Probe = {
   html?: string;
   level?: Target;
   layouts?: Layout[];
-  result?: Record<string, string[]>;
+  rules?: string[];
+  result?: Found;
   error?: string;
 };
 
@@ -15,13 +16,17 @@ const probe = SCOPE.__invariance ?? {};
 
 const run = async (): Promise<void> => {
   try {
-    const result: Record<string, string[]> = {};
+    const result: Found = {};
 
     for (const layout of probe.layouts ?? []) {
-      result[layout] = await findings(
-        probe.html ?? "",
-        layout,
-        probe.level ?? "aa"
+      Object.assign(
+        result,
+        await findings(
+          probe.html ?? "",
+          layout,
+          probe.level ?? "aa",
+          probe.rules
+        )
       );
     }
 

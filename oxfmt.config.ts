@@ -8,6 +8,7 @@ export default defineConfig({
     "**/fixtures/**",
     "packages/pomitka/design/**",
     "**/test/act/**",
+    "**/test/apg/**",
     "**/test/axe/**",
     "**/test/gds/**",
     "**/test/ibm/**",

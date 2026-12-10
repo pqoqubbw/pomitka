@@ -88,6 +88,9 @@ const THROUGH_LI_REASON =
 const BARE_LI_REASON =
   "an li outside a list has no list item role, it may be a heading or a divider";
 
+const ACTION_REASON =
+  "it is an action of an item through aria-actions, which the ARIA 1.3 draft allows here and ARIA 1.2 does not";
+
 const MAX_TEXT = 24;
 
 const SPACES = /\s+/gu;
@@ -100,6 +103,7 @@ const LINES: ReadonlyMap<string, string> = new Map([
   [CUSTOM_REASON, "It may set its own role inside"],
   [THROUGH_LI_REASON, "An li in between may hide its role"],
   [BARE_LI_REASON, "It may be a heading or a divider"],
+  [ACTION_REASON, "Only the ARIA 1.3 draft allows item actions here"],
 ]);
 
 const looseText = (el: Element): string => {
@@ -183,7 +187,16 @@ const ownedOf = (container: Element, ctx: RuleContext): Element[] => {
   return [...[...container.children].filter((el) => !isOwned(el)), ...owned];
 };
 
-const judge = (child: Element, role: string, throughLi: boolean): Wrong => {
+const judge = (
+  child: Element,
+  role: string,
+  throughLi: boolean,
+  actions: ReadonlySet<Element>
+): Wrong => {
+  if (actions.has(child)) {
+    return { reason: ACTION_REASON, role, tier: "review" };
+  }
+
   const strong =
     STRUCTURAL.has(role) || (INTERACTIVE.has(role) && isFocusable(child));
 
@@ -228,12 +241,40 @@ const groupItems = (
 const textInside = (el: Element, container: string): boolean =>
   TEXT_CONTAINERS.has(container) && hasOwnText(el);
 
+const actionsIn = (
+  container: Element,
+  ctx: RuleContext
+): ReadonlySet<Element> => {
+  const actions = new Set<Element>();
+
+  for (const item of container.querySelectorAll("[aria-actions]")) {
+    for (const id of tokensOf(item, "aria-actions")) {
+      const action = ctx.byId(item, id);
+
+      if (action) {
+        actions.add(action);
+
+        for (const controlled of tokensOf(action, "aria-controls")) {
+          const popup = ctx.byId(action, controlled);
+
+          if (popup) {
+            actions.add(popup);
+          }
+        }
+      }
+    }
+  }
+
+  return actions;
+};
+
 const walk = (
   nodes: readonly Element[],
   allowed: readonly string[],
   container: string,
   throughLi: boolean,
-  found: Wrong[]
+  found: Wrong[],
+  actions: ReadonlySet<Element>
 ): boolean => {
   let matched = false;
 
@@ -257,7 +298,7 @@ const walk = (
       const items = groupItems(role, container);
 
       if (items !== undefined) {
-        walk([...child.children], items, container, throughLi, found);
+        walk([...child.children], items, container, throughLi, found, actions);
       }
 
       continue;
@@ -275,7 +316,8 @@ const walk = (
         allowed,
         container,
         throughLi || isBareLi,
-        found
+        found,
+        actions
       );
 
       matched ||= inner;
@@ -302,7 +344,7 @@ const walk = (
       continue;
     }
 
-    found.push(judge(child, role, throughLi));
+    found.push(judge(child, role, throughLi, actions));
   }
 
   return matched;
@@ -328,7 +370,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     found.push(textFinding(el));
   }
 
-  walk(ownedOf(el, ctx), allowed, role, false, found);
+  walk(ownedOf(el, ctx), allowed, role, false, found, actionsIn(el, ctx));
 
   const worst = found.find((item) => item.tier === "certain") ?? found[0];
 

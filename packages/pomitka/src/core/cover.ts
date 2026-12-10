@@ -2288,26 +2288,29 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   };
 };
 
+const extentOf = (ctx: RuleContext): readonly [number, number] =>
+  ctx.slice("cover:extent", () => {
+    const root = DOC.documentElement(document);
+
+    return [
+      Math.max(0, root.scrollWidth - ctx.win.innerWidth),
+      Math.max(0, root.scrollHeight - ctx.win.innerHeight),
+    ] as const;
+  });
+
 const sweeps = (
   box: Box,
   text: Box,
   pin: Pinned,
   ctx: RuleContext
 ): boolean => {
-  const [x, y] = ctx.slice("cover:extent", () => {
-    const root = DOC.documentElement(document);
-
-    return [
-      Math.max(0, root.scrollWidth - ctx.win.innerWidth),
-      Math.max(0, root.scrollHeight - ctx.win.innerHeight),
-    ];
-  });
+  const [x, y] = extentOf(ctx);
 
   if (box.left >= text.right || box.right + x <= text.left) {
     return false;
   }
 
-  if (pin.fixed) {
+  if (pin.fixed && viewFixed(pin.el)) {
     return box.top < text.bottom && box.bottom + y > text.top;
   }
 
@@ -2353,15 +2356,114 @@ const reaches = (
   return boxes === null || boxes.some((box) => sweeps(box, text, pin, ctx));
 };
 
+const innerScroller = (el: Element, pin: Element): Element | null => {
+  const root = DOC.documentElement(document);
+  const body = DOC.body(document);
+
+  for (let at = flatParentOf(el); at; at = flatParentOf(at)) {
+    if (at === root || at === body || at.contains(pin)) {
+      return null;
+    }
+
+    if (
+      scrolls(getComputedStyle(at)) &&
+      (at.scrollHeight > at.clientHeight || at.scrollWidth > at.clientWidth)
+    ) {
+      return at;
+    }
+  }
+
+  return null;
+};
+
+type Span = { from: number; to: number };
+
+const spanOf = (
+  near: number,
+  far: number,
+  scrolled: number,
+  range: number,
+  clip: Span | null
+): Span => ({
+  from: Math.max(
+    clip?.from ?? Number.NEGATIVE_INFINITY,
+    near + scrolled - range
+  ),
+  to: Math.min(clip?.to ?? Number.POSITIVE_INFINITY, far + scrolled),
+});
+
+type Reach = { dx: number; dy: number; rx: number; ry: number };
+
+const reachOf = (
+  scroller: Element | null,
+  page: readonly [number, number],
+  pinned: boolean
+): Reach => ({
+  dx: (pinned ? 0 : scrollX) + (scroller?.scrollLeft ?? 0),
+  dy: (pinned ? 0 : scrollY) + (scroller?.scrollTop ?? 0),
+  rx: page[0] + (scroller ? scroller.scrollWidth - scroller.clientWidth : 0),
+  ry: page[1] + (scroller ? scroller.scrollHeight - scroller.clientHeight : 0),
+});
+
+const meetAt = (
+  pin: Pinned,
+  el: Element,
+  text: DOMRect,
+  ctx: RuleContext,
+  pinned: boolean
+): DOMRect | undefined => {
+  if (!pin.fixed || !viewFixed(pin.el)) {
+    return undefined;
+  }
+
+  const scroller = innerScroller(el, pin.el);
+
+  if (pinned && scroller === null) {
+    return undefined;
+  }
+
+  const box = pin.el.getBoundingClientRect();
+  const page = pinned ? ([0, 0] as const) : extentOf(ctx);
+  const port = scroller?.getBoundingClientRect() ?? null;
+  const clip = page[0] === 0 && page[1] === 0 ? port : null;
+  const { dx, dy, rx, ry } = reachOf(scroller, page, pinned);
+  const across = spanOf(
+    text.left,
+    text.right,
+    dx,
+    rx,
+    clip ? { from: clip.left, to: clip.right } : null
+  );
+  const along = spanOf(
+    text.top,
+    text.bottom,
+    dy,
+    ry,
+    clip ? { from: clip.top, to: clip.bottom } : null
+  );
+  const left = Math.max(box.left, across.from);
+  const right = Math.min(box.right, across.to);
+  const top = Math.max(box.top, along.from);
+  const bottom = Math.min(box.bottom, along.to);
+
+  return left < right && top < bottom
+    ? new DOMRect(left, top, right - left, bottom - top)
+    : undefined;
+};
+
 const bare = (
   pin: Pinned,
   index: Index,
   seen: Seen,
   harmless: Harmless | null,
-  { deep, rooted }: { deep: boolean; rooted: boolean }
+  {
+    at,
+    deep,
+    rooted,
+  }: { at: DOMRect | undefined; deep: boolean; rooted: boolean }
 ): boolean =>
   harmless !== null &&
-  harmless(pin.el, getComputedStyle(pin.el), false, false) &&
+  harmless(pin.el, getComputedStyle(pin.el), false, false, undefined, at) &&
   (!(deep || (rooted && index.bands.has(pin.el))) ||
     [...(index.bands.get(pin.el)?.values() ?? [])]
       .flat()
@@ -2373,7 +2475,8 @@ const bare = (
             painter.style,
             painter.shadow,
             !deep,
-            painter.spill
+            painter.spill,
+            at
           )
       ));
 
@@ -2514,11 +2617,13 @@ const pinnedCover = (
   { fixed, island, text }: { fixed: boolean; island: Island; text: DOMRect }
 ): boolean =>
   index.pinned.some((pin) => {
+    const stays = fixed && pin.fixed && viewFixed(pin.el);
+
     if (
       !(pin.below || pin.full) ||
       pin.el === root ||
       kin.related(pin.el) ||
-      !(fixed && pin.fixed && viewFixed(pin.el)
+      !(stays
         ? stillOver(pin, text, { index, seen }, ctx)
         : reaches(pin, rect, index, seen, ctx)) ||
       (pin.below && rect !== null && screened(index, pin.el, el, rect))
@@ -2530,7 +2635,11 @@ const pinnedCover = (
 
     return (
       (!deep || harmless !== null) &&
-      !bare(pin, index, seen, harmless, { deep, rooted }) &&
+      !bare(pin, index, seen, harmless, {
+        at: meetAt(pin, el, text, ctx, stays),
+        deep,
+        rooted,
+      }) &&
       !(deep && sealed(index, el, island, text, ctx))
     );
   });

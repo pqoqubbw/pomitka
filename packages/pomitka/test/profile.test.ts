@@ -8,6 +8,7 @@ import { TITLES, coverage, criteriaOf } from "../src/report/coverage";
 import type { IssueJson } from "../src/report/json";
 import { RULES } from "../src/rules";
 import type { Source } from "../src/types";
+import { SHADOW_SAFE } from "./shadow-safe";
 
 const RECOMMENDATIONS: ReadonlySet<Source> = new Set([
   "WCAG 2.2",
@@ -78,6 +79,14 @@ describe("wcag criteria", () => {
 });
 
 describe("rule meta", () => {
+  it("keeps certain inside shadow roots for exactly the rules the invariance suite expects", () => {
+    expect(
+      RULES.filter((rule) => rule.meta.shadow === true)
+        .map((rule) => rule.meta.id)
+        .toSorted()
+    ).toStrictEqual(SHADOW_SAFE);
+  });
+
   it("labels every rule with its tier and a source, certain only from a recommendation", () => {
     const wrong = RULES.filter(
       (rule) =>
