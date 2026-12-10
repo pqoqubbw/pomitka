@@ -66,12 +66,18 @@ const INSTANT_REFRESH = new Set([
   "d48be8e9b638b9c27714cb3118a335376ed65f0f",
 ]);
 
-const FIREFOX_REFRESH =
-  "firefox cancels the probe script when a zero-delay meta refresh starts";
+const ABORT_A_DOCUMENT =
+  "https://html.spec.whatwg.org/multipage/document-lifecycle.html#abort-a-document";
 
-const ENGINE_SKIPS: Readonly<Record<string, Record<string, number>>> = {
-  firefox: { [FIREFOX_REFRESH]: INSTANT_REFRESH.size },
-};
+const REFRESH_ABORTS = `a zero-delay meta refresh aborts the document and cancels the probe script fetch, ${ABORT_A_DOCUMENT}`;
+
+const ABORTING_ENGINES = new Set(["firefox", "webkit"]);
+
+const ABORTS = ABORTING_ENGINES.has(server.browser);
+
+const ENGINE_SKIPS: Readonly<Record<string, number>> = ABORTS
+  ? { [REFRESH_ABORTS]: INSTANT_REFRESH.size }
+  : {};
 
 const verdictOf = (expected: string, found: readonly Found[]): Verdict => {
   const certain = found.some((item) => item.tier === "certain");
@@ -153,10 +159,10 @@ const rowOf = async (testcase: Case): Promise<Row> => {
     return { act, expected, found: [], id, title, verdict: "skipped" };
   }
 
-  if (server.browser === "firefox" && INSTANT_REFRESH.has(id)) {
+  if (ABORTS && INSTANT_REFRESH.has(id)) {
     return {
       act,
-      error: FIREFOX_REFRESH,
+      error: REFRESH_ABORTS,
       expected,
       found: [],
       id,
@@ -235,11 +241,11 @@ describe("act rules test cases", () => {
       }
     ).toStrictEqual(
       NARROWED || {
-        ran: 863 - INSTANT_REFRESH.size * Number(server.browser === "firefox"),
+        ran: 863 - INSTANT_REFRESH.size * Number(ABORTS),
         skipped: {
           "needs interaction": 19,
           "no body": 8,
-          ...ENGINE_SKIPS[server.browser],
+          ...ENGINE_SKIPS,
         },
       }
     );
