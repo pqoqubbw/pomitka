@@ -421,6 +421,33 @@ const MEDIA: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: `<style>body{background:#fff}</style><div style="position:fixed;inset:0;z-index:-1;background:linear-gradient(#fff 0 30%,#000 30% 100%)"></div><p id="t" style="position:absolute;top:200vh;left:40px;margin:0;color:#111;font:16px sans-serif">Dark text far down the page</p><div style="height:400vh"></div>`,
+    name: "dark text that scrolls through a fixed half-dark layer",
+    why: "scrolling carries the text through the whole height of the fixed layer, so it meets the dark part too",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<style>body{background:#fff}</style><div style="position:fixed;inset:0;z-index:-1;background:#fff"></div><p id="t" style="position:absolute;top:200vh;left:40px;margin:0;color:#111;font:16px sans-serif">Dark text far down the page</p><div style="height:400vh"></div>`,
+    name: "dark text that scrolls through a fixed white layer",
+    why: "every part of the layer the text can reach is white, 18:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>body{background:#fff}</style><canvas id="c" width="400" height="400" style="position:fixed;inset:0;width:100%;height:100%;z-index:-1"></canvas><p id="t" style="position:absolute;top:200vh;left:40px;margin:0;color:#111;font:16px sans-serif">Dark text far down the page</p><div style="height:400vh"></div>`,
+    name: "dark text that scrolls through a fixed canvas drawn dark in its lower half",
+    setup: (root) => {
+      const canvas = root.querySelector("canvas");
+      const paint = canvas?.getContext("2d");
+
+      if (paint) {
+        paint.fillStyle = "#000";
+        paint.fillRect(0, 200, 400, 200);
+      }
+    },
+    why: "the dark half of the canvas reaches the text as the page scrolls, and drawn canvas pixels are unknown",
+  },
+  {
+    expect: { "#t": "review" },
     html: '<div style="position:relative;width:400px;height:120px"><canvas width="400" height="120" style="position:absolute;inset:0"></canvas><p id="t" style="position:relative;color:#fff;margin:0;padding:40px;font:16px sans-serif">Over a canvas</p></div>',
     name: "text over a sibling canvas",
     why: "canvas pixels are unknown",

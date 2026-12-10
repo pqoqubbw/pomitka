@@ -2288,20 +2288,23 @@ const travelOf = (pin: Pinned, outer: Element | null = null): Travel | null => {
   };
 };
 
+const extentOf = (ctx: RuleContext): readonly [number, number] =>
+  ctx.slice("cover:extent", () => {
+    const root = DOC.documentElement(document);
+
+    return [
+      Math.max(0, root.scrollWidth - ctx.win.innerWidth),
+      Math.max(0, root.scrollHeight - ctx.win.innerHeight),
+    ] as const;
+  });
+
 const sweeps = (
   box: Box,
   text: Box,
   pin: Pinned,
   ctx: RuleContext
 ): boolean => {
-  const [x, y] = ctx.slice("cover:extent", () => {
-    const root = DOC.documentElement(document);
-
-    return [
-      Math.max(0, root.scrollWidth - ctx.win.innerWidth),
-      Math.max(0, root.scrollHeight - ctx.win.innerHeight),
-    ];
-  });
+  const [x, y] = extentOf(ctx);
 
   if (box.left >= text.right || box.right + x <= text.left) {
     return false;
@@ -2353,23 +2356,25 @@ const reaches = (
   return boxes === null || boxes.some((box) => sweeps(box, text, pin, ctx));
 };
 
-const meetAt = (pin: Pinned, text: DOMRect): DOMRect | undefined => {
+const meetAt = (
+  pin: Pinned,
+  text: DOMRect,
+  ctx: RuleContext
+): DOMRect | undefined => {
   if (!pin.fixed) {
     return undefined;
   }
 
   const box = pin.el.getBoundingClientRect();
-  const across = text.right > box.left && text.left < box.right;
-  const along = text.bottom > box.top && text.top < box.bottom;
+  const [x, y] = extentOf(ctx);
+  const left = Math.max(box.left, text.left + scrollX - x);
+  const right = Math.min(box.right, text.right + scrollX);
+  const top = Math.max(box.top, text.top + scrollY - y);
+  const bottom = Math.min(box.bottom, text.bottom + scrollY);
 
-  return across && along
-    ? undefined
-    : new DOMRect(
-        across ? text.left : box.left,
-        along ? text.top : box.top,
-        text.width,
-        text.height
-      );
+  return left < right && top < bottom
+    ? new DOMRect(left, top, right - left, bottom - top)
+    : undefined;
 };
 
 const bare = (
@@ -2555,7 +2560,7 @@ const pinnedCover = (
     return (
       (!deep || harmless !== null) &&
       !bare(pin, index, seen, harmless, {
-        at: meetAt(pin, text),
+        at: meetAt(pin, text, ctx),
         deep,
         rooted,
       }) &&
