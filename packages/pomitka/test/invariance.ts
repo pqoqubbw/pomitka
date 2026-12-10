@@ -334,6 +334,16 @@ const emulate = async (colorScheme: Scheme): Promise<void> => {
   ).media({ colorScheme });
 };
 
+const pointerAway = async (): Promise<void> => {
+  await (
+    commands as unknown as {
+      pointer: (
+        steps: readonly (readonly ["move", number, number])[]
+      ) => Promise<void>;
+    }
+  ).pointer([["move", -1, -1]]);
+};
+
 const pooled = async <T, R>(
   items: readonly T[],
   run: (item: T) => Promise<R>
@@ -364,6 +374,8 @@ const checkAll = async (
   transforms: readonly Transform[] = TRANSFORMS
 ): Promise<Checked[]> => {
   const fixtures: Fixture[] = [];
+
+  await pointerAway();
   const bases: string[][] = [];
 
   for (const item of listed) {
