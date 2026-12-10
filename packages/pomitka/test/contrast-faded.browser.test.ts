@@ -262,6 +262,25 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `<p style="margin: 0; color: rgb(0, 0, 0); background: rgb(255, 255, 255); font: 16px/24px sans-serif"><span data-expect="contrast:review" style="position: relative">Sale ends tonight<span style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.1); border-top: 12px solid rgba(255, 255, 255, 0.9)"></span></span></p>`,
     name: "a sheen whose top border washes over the upper half of the text",
   },
+  {
+    html: `
+      <div style="position: relative; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(89, 89, 89)">Sale ends tonight</p>
+        <div style="position: absolute; left: 0; top: 0; width: 0; height: 24px; border-left: 200px solid rgba(0, 0, 0, 0.5)"></div>
+      </div>`,
+    name: "a band drawn only with a thick border across the text",
+  },
+  {
+    html: `
+      <div style="position: relative; padding: 12px; background: rgb(255, 255, 255); font: 16px/24px sans-serif; border-radius: 8px">
+        <p style="margin: 0; color: rgb(89, 89, 89)">Inside the card</p>
+        <p data-expect="contrast:certain" style="margin: 0; color: rgb(170, 170, 170)">Faint inside the card</p>
+        <div style="position: absolute; inset: 0; border: 1px solid rgba(0, 0, 0, 0.1); border-radius: inherit; pointer-events: none"></div>
+        <div style="position: absolute; left: 0; top: 0; right: 0; bottom: 0; border: 0 solid rgb(0, 0, 0)"></div>
+        <span style="position: absolute; left: -12px; top: 16px; width: 0; height: 0; border-top: 6px solid transparent; border-bottom: 6px solid transparent; border-right: 6px solid rgb(0, 0, 0)"></span>
+      </div>`,
+    name: "a ring overlay, a zero-width border and a border arrow around the text",
+  },
 ];
 
 const band = (top: number): string =>
