@@ -42,6 +42,27 @@ const ownTime = (module: TestModule): number => {
 
 const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`;
 
+const FIRST_ERROR_CHARS = 2000;
+
+const ANSI = new RegExp(`${String.fromCodePoint(27)}\\[[0-9;]*m`, "gu");
+
+const firstError = (
+  errors: readonly { message?: string; diff?: string }[] | undefined
+): string => {
+  const [error] = errors ?? [];
+
+  if (error === undefined) {
+    return "";
+  }
+
+  const text = [error.message ?? "", error.diff ?? ""]
+    .filter(Boolean)
+    .join("\n")
+    .replaceAll(ANSI, "");
+
+  return `\n  first failure: ${text.length > FIRST_ERROR_CHARS ? `${text.slice(0, FIRST_ERROR_CHARS)}…` : text}`;
+};
+
 const retried = (module: TestModule, file: string): Finding[] =>
   [...module.children.allTests()].flatMap((test) => {
     const result = test.result();
@@ -54,7 +75,7 @@ const retried = (module: TestModule, file: string): Finding[] =>
     return [
       {
         file,
-        text: `${test.fullName} (${module.project.name}) passed only after ${retries} ${retries === 1 ? "retry" : "retries"}`,
+        text: `${test.fullName} (${module.project.name}) passed only after ${retries} ${retries === 1 ? "retry" : "retries"}${firstError(result.errors)}`,
         title: "passed on retry",
       },
     ];
