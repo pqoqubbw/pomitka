@@ -70,19 +70,11 @@ describe("subtrees without a box", () => {
         .querySelector<HTMLElement>("#wrap")
         ?.style.setProperty("display", "none");
 
-      await new Promise((resolve) => {
-        setTimeout(resolve, 50);
-      });
-
       await instance.settled();
 
       expect(found()).toStrictEqual(["b"]);
 
       instance.rescan();
-
-      await new Promise((resolve) => {
-        setTimeout(resolve, 50);
-      });
 
       await instance.settled();
 
@@ -91,10 +83,6 @@ describe("subtrees without a box", () => {
       document
         .querySelector<HTMLElement>("#wrap")
         ?.style.removeProperty("display");
-
-      await new Promise((resolve) => {
-        setTimeout(resolve, 50);
-      });
 
       await instance.settled();
 

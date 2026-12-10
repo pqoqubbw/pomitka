@@ -1,17 +1,14 @@
 import { afterEach, beforeEach } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { CALM_MS } from "../src/live/action";
 import { nextFrame, wait } from "../src/live/keyboard";
 import type { Rule } from "../src/types";
 import type { Engine } from "../src/watch/engine";
 import { audit, parkPointer } from "./helpers";
 
 const POLL = { interval: 50, timeout: 5000 };
-const CALM_MS = 400;
 const MARGIN_MS = 50;
-const ACTIVATION_MS = 1000;
-const COMPOSITE_MS = 300;
-const ESCAPE_MS = 300;
 const LONG = 90_000;
 
 const OBSERVE: MutationObserverInit = {
@@ -133,11 +130,8 @@ const CLOSE =
   "if (event.key === 'Escape') { this.hidden = true; document.getElementById(this.dataset.trigger).setAttribute('aria-expanded', 'false'); }";
 
 export {
-  ACTIVATION_MS,
   ADD,
   CLOSE,
-  COMPOSITE_MS,
-  ESCAPE_MS,
   LONG,
   ON_KEYS,
   POLL,

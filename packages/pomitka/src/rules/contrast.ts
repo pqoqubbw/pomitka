@@ -6702,6 +6702,7 @@ const contrast: Rule = {
 
 export type { Layers, Walked };
 export {
+  FIRST_QUIET_MS,
   SHADOW_LENGTH,
   SHADOW_SPLIT,
   THRESHOLDS,

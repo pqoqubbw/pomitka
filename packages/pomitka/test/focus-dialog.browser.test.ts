@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { CALM_MS } from "../src/live/action";
 import { nextFrame, wait } from "../src/live/keyboard";
-import { contextChange } from "../src/rules/context-change";
+import { contextChange, WINDOW_MS } from "../src/rules/context-change";
 import { dialogFocus } from "../src/rules/dialog-focus";
 import { focusInvisible } from "../src/rules/focus-invisible";
 import type { Rule } from "../src/types";
@@ -11,8 +12,6 @@ import { audit, parkPointer, pressTab } from "./helpers";
 
 const POLL = { interval: 50, timeout: 5000 };
 const MARGIN_MS = 50;
-const CALM_MS = 400;
-const WINDOW_MS = 300;
 const LONG = 60_000;
 
 const element = (selector: string): HTMLElement => {

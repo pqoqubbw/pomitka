@@ -3,10 +3,10 @@ import { userEvent } from "vitest/browser";
 
 import { wait } from "../src/live/keyboard";
 import { keyboardTrap } from "../src/rules/keyboard-trap";
+import { QUIET_MS } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
 import { audit, pressTab } from "./helpers";
 
-const QUIET_MS = 150;
 const POLL = { interval: 50, timeout: 4000 };
 
 const findings = (engine: Engine): string[] =>

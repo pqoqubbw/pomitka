@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { CALM_MS } from "../src/live/action";
 import { wait } from "../src/live/keyboard";
+import { LATE_MS } from "../src/live/routes";
 import { consistentHelp } from "../src/rules/consistent-help";
 import { consistentNavigation } from "../src/rules/consistent-navigation";
 import type { Rule } from "../src/types";
@@ -9,8 +11,6 @@ import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, parkPointer } from "./helpers";
 
 const POLL = { interval: 50, timeout: 5000 };
-const CALM_MS = 400;
-const LATE_MS = 1000;
 const MARGIN_MS = 50;
 const ROUTE_MS = CALM_MS + LATE_MS + MARGIN_MS;
 const LONG = 60_000;

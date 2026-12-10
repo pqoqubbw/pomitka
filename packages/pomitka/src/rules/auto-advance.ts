@@ -324,4 +324,4 @@ const autoAdvance: Rule = {
   watch,
 };
 
-export { autoAdvance };
+export { autoAdvance, EVAL_MS, LASTS_MS };

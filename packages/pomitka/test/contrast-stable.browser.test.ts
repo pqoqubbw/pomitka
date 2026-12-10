@@ -6,6 +6,7 @@ import { contrast } from "../src/rules/contrast";
 import { labelFor } from "../src/rules/label-for";
 import type { Engine } from "../src/watch/engine";
 import { audit } from "./helpers";
+import { settle } from "./settle";
 
 const TEXT = "margin:0;font:16px/24px sans-serif;background:#fff;";
 
@@ -22,8 +23,6 @@ const PAGE = `
   </div>
   <div style="height:2000px"></div>
 `;
-
-const SETTLE_MS = 900;
 
 const REVEAL_MS = 2000;
 
@@ -59,6 +58,16 @@ const withoutRegistry = async <T>(run: () => Promise<T>): Promise<T> => {
   }
 };
 
+const scrolled = async (
+  move: () => void,
+  target: EventTarget = window
+): Promise<void> => {
+  await new Promise((resolve) => {
+    target.addEventListener("scroll", resolve, { capture: true, once: true });
+    move();
+  });
+};
+
 const engines: Engine[] = [];
 
 const cleanUp = (): void => {
@@ -77,14 +86,6 @@ const snapshot = (engine: Engine): string[] =>
         `${issue.el.id}:${issue.rule}:${issue.tier}:${issue.reason ?? ""}`
     )
     .toSorted();
-
-const settle = async (engine: Engine): Promise<void> => {
-  await new Promise((resolve) => {
-    setTimeout(resolve, SETTLE_MS);
-  });
-
-  await engine.flushNow();
-};
 
 describe("contrast decided without the viewport", () => {
   afterEach(cleanUp);
@@ -267,12 +268,20 @@ describe("contrast decided without the viewport", () => {
 
     const before = snapshot(engine);
 
-    document.querySelector("#far")?.scrollIntoView();
+    await scrolled(() => {
+      document.querySelector("#far")?.scrollIntoView();
+    });
+
+    engine.rescan();
     await settle(engine);
 
     const during = snapshot(engine);
 
-    scrollTo(0, 0);
+    await scrolled(() => {
+      scrollTo(0, 0);
+    });
+
+    engine.rescan();
     await settle(engine);
 
     expect([during, snapshot(engine)]).toStrictEqual([before, before]);

@@ -260,4 +260,4 @@ const autoplayAudio: Rule = {
   watch,
 };
 
-export { autoplayAudio };
+export { AUDIBLE_MS, GESTURE_MS, TICK_MS, autoplayAudio };

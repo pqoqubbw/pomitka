@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { wait } from "../src/live/keyboard";
-import { autoplayAudio } from "../src/rules/autoplay-audio";
+import {
+  autoplayAudio,
+  AUDIBLE_MS,
+  GESTURE_MS,
+  TICK_MS,
+} from "../src/rules/autoplay-audio";
 import type { Rule, Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
@@ -11,12 +16,6 @@ import { isOwn, settled } from "./helpers";
 const POLL = { interval: 100, timeout: 6000 };
 
 const AUDIO_WAIT_MS = 15_000;
-
-const AUDIBLE_MS = 3000;
-
-const TICK_MS = 500;
-
-const GESTURE_MS = 1000;
 
 const MARGIN_MS = 50;
 
@@ -184,7 +183,7 @@ describe("review rules, batch D", () => {
       const played = await Promise.all([loud, quiet].map(tryPlay));
 
       expect(played).toStrictEqual([true, true]);
-      await wait(1000);
+      await wait(GESTURE_MS + MARGIN_MS);
       expect(keys(live)).toStrictEqual([]);
 
       await expect

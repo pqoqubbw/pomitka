@@ -90,11 +90,7 @@ const chipsOf = (id: string): string[] =>
     ) ?? [];
 
 const settle = async (instance: Instance): Promise<void> => {
-  await new Promise((resolve) => {
-    setTimeout(resolve, 60);
-  });
-
-  await instance.settled();
+  expect([await instance.settled()]).toStrictEqual([true]);
 };
 
 describe("overlay glue", () => {
