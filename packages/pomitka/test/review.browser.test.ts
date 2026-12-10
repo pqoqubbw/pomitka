@@ -431,6 +431,35 @@ describe("review rules, batch D", () => {
     expect(issue?.data?.count).toBe(2);
   });
 
+  it("names same-named srcdoc frames the same before and after they load", async () => {
+    document.body.innerHTML =
+      '<iframe id="one" title="Contributors" srcdoc="<p>one</p>"></iframe><iframe id="two" title="Contributors" srcdoc="<p>two</p>"></iframe>';
+
+    const frames = [...document.querySelectorAll("iframe")];
+    const loads = frames.map(async (frame) => {
+      await new Promise<void>((resolve) => {
+        frame.addEventListener("load", () => {
+          if (frame.contentDocument?.URL === "about:srcdoc") {
+            resolve();
+          }
+        });
+      });
+    });
+    const ctx = { doc: document, isOwn: () => false, target: "aa" };
+    const counts = (): unknown[] =>
+      [frameNames.check?.(document.body, ctx as never) ?? []]
+        .flat()
+        .map((finding) => finding?.data?.count);
+    const before = counts();
+
+    await Promise.all(loads);
+
+    expect({ after: counts(), before }).toStrictEqual({
+      after: [2],
+      before: [2],
+    });
+  });
+
   it("groups low contrast field edges by style", async () => {
     const current = await run(FIELD_FIXTURE, "aa", [fieldBoundary]);
 
