@@ -109,6 +109,7 @@ import {
   VEIL_REASON,
   WIDE_REASON,
 } from "../core/reasons";
+import { restyledAt, unwatchRestyle, watchRestyle } from "../core/restyle";
 import { note } from "../core/sheet";
 import { spaceOf, suggestColor, writeIn } from "../core/suggest";
 import type { Suggestion } from "../core/suggest";
@@ -6293,11 +6294,7 @@ const fadingNode = (
   chain: readonly Element[],
   faded: WeakMap<Element, Faded>
 ): Element | undefined => {
-  const tracked = chain.filter(
-    (at) =>
-      scripted(at) &&
-      (faded.has(at) || Number(getComputedStyle(at).opacity) < 1)
-  );
+  const tracked = chain.filter(scripted);
 
   return (
     tracked.find((at) => Number(getComputedStyle(at).opacity) < 1) ??
@@ -6320,14 +6317,19 @@ const fading = (
   }
 
   const value = getComputedStyle(node).opacity;
-  const now = performance.now();
   const last = faded.get(node);
+  const restyled =
+    last !== undefined &&
+    last.since !== null &&
+    restyledAt(ctx, node) > last.at;
+  const now = performance.now();
 
-  if (last === undefined || last.value !== value) {
+  if (last === undefined || last.value !== value || restyled) {
     const since = last?.since ?? now;
     const changed = last !== undefined;
 
     faded.set(node, { at: now, changed, since, value });
+    watchRestyle(ctx, node);
 
     if (now - since >= SCRIPT_BUDGET_MS) {
       recheckQuietly(ctx, SCRIPT_QUIET_MS, el);
@@ -6344,6 +6346,8 @@ const fading = (
   const needed = last.changed ? SCRIPT_QUIET_MS : FIRST_QUIET_MS;
 
   if (quiet < needed) {
+    watchRestyle(ctx, node);
+
     if (last.since !== null && now - last.since >= SCRIPT_BUDGET_MS) {
       recheckQuietly(ctx, needed - quiet, el);
 
@@ -6356,6 +6360,7 @@ const fading = (
   }
 
   last.since = null;
+  unwatchRestyle(ctx, node);
 
   return "quiet";
 };
@@ -6724,6 +6729,7 @@ const contrast: Rule = {
 export type { Layers, Walked };
 export {
   FIRST_QUIET_MS,
+  SCRIPT_BUDGET_MS,
   SHADOW_LENGTH,
   SHADOW_SPLIT,
   THRESHOLDS,
