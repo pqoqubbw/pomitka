@@ -166,6 +166,12 @@ const EMPTY_HEADING: readonly EdgeCase[] = [
     name: "heading with text and an empty labelledby target",
     why: "an empty aria-labelledby result falls back to the heading text",
   },
+  {
+    expect: { "#a": "certain" },
+    html: '<h2 id="a">&nbsp;</h2>',
+    name: "heading holding only a no-break space",
+    why: "ACT ffd0e9: whitespace, no-break space included, is no accessible name",
+  },
 ];
 
 const AUTOCOMPLETE: readonly EdgeCase[] = [
