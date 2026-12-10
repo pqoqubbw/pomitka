@@ -4,6 +4,7 @@ import { createPomitka } from "../src";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit } from "./helpers";
+import { settle } from "./settle";
 
 const blobUrl = (parts: BlobPart[], type: string): string =>
   URL.createObjectURL(new Blob(parts, { type }));
@@ -175,6 +176,7 @@ describe("contrast on background images", () => {
     const engine = await audit("aa", [contrast]);
 
     engines.push(engine);
+    await settle(engine);
 
     return engine;
   };
