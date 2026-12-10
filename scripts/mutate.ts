@@ -361,6 +361,11 @@ const EQUIVALENT: readonly Equivalent[] = JSON.parse(
   readFileSync(EQUIVALENT_FILE, "utf-8")
 ) as Equivalent[];
 
+const save = (results: readonly Result[]): void => {
+  mkdirSync(path.dirname(OUT), { recursive: true });
+  writeFileSync(OUT, JSON.stringify({ results }, null, 1));
+};
+
 const equivalentOf = (
   mutation: Pick<Mutation, "file" | "kind" | "key">,
   list: readonly Equivalent[] = EQUIVALENT
@@ -935,9 +940,10 @@ const runAll = async (jobs: ReturnType<typeof plan>): Promise<Result[]> => {
       writeFileSync(target, original);
     }
 
-    mkdirSync(path.dirname(OUT), { recursive: true });
-    writeFileSync(OUT, JSON.stringify({ results }, null, 1));
+    save(results);
   }
+
+  save(results);
 
   return results;
 };
