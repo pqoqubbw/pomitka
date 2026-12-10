@@ -365,6 +365,24 @@ describe("live hover content check", () => {
       .toStrictEqual(["trigger:hover-content:review:dismissible"]);
   });
 
+  it("ignores an escape key that a page script dispatches", async () => {
+    const current = await run(`${PAGE}${TRIGGER}`);
+
+    tooltipFor(element("#trigger"), { escape: false, hoverable: true });
+    await userEvent.hover(element("#trigger"));
+    await wait(NOTICED_MS);
+
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })
+    );
+
+    await wait(AFTER_DISMISS_MS);
+    await current.flushNow();
+
+    expect(element("#tip").isConnected).toBe(true);
+    expect(findings(current)).toStrictEqual([]);
+  });
+
   it("accepts a tooltip escape closes", async () => {
     const current = await run(`${PAGE}${TRIGGER}`);
 
