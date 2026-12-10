@@ -1,5 +1,3 @@
-import { vi } from "vitest";
-
 import { RULES } from "../src/rules";
 import type { Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
@@ -13,8 +11,6 @@ type Transform =
   | "iframe";
 
 type Layout = Transform | "base";
-
-const FRAME_POLL_MS = 20;
 
 const FRAME_MS = 5000;
 
@@ -143,17 +139,28 @@ const frameReady = (frame: HTMLIFrameElement): boolean => {
   );
 };
 
-const framesLoaded = async (frame: HTMLIFrameElement): Promise<void> => {
-  await vi
-    .waitFor(
+const nextLoad = async (frame: HTMLIFrameElement): Promise<void> => {
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`an iframe did not load within ${FRAME_MS} ms`));
+    }, FRAME_MS);
+
+    frame.addEventListener(
+      "load",
       () => {
-        if (!frameReady(frame)) {
-          throw new Error("the frame is still loading");
-        }
+        clearTimeout(timer);
+        resolve();
       },
-      { interval: FRAME_POLL_MS, timeout: FRAME_MS }
-    )
-    .catch(() => null);
+      { once: true }
+    );
+  });
+};
+
+const framesLoaded = async (frame: HTMLIFrameElement): Promise<void> => {
+  if (!frameReady(frame)) {
+    await nextLoad(frame);
+    await framesLoaded(frame);
+  }
 };
 
 const findings = async (
