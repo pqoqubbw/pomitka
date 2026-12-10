@@ -2,11 +2,19 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
+import { createServer as createNetServer } from "node:net";
 import path from "node:path";
 
 import { chromium } from "playwright";
 import type { Browser } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+} from "vitest";
 
 import { acceptOf, parseFrames, textFrame } from "../src/cli/live/frames";
 import { scratch } from "./scratch";
@@ -19,26 +27,56 @@ const IIFE = readFileSync(
   "utf-8"
 );
 const TIMEOUT_MS = 120_000;
-const PORT = 7700 + Math.floor(Math.random() * 200);
-const DIR = scratch("pl-");
-const CWD = scratch("pomitka-live-");
 
-const ENV = {
-  ...Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([name]) =>
-        !["CI", "CLAUDECODE", "AI_AGENT", "GITHUB_ACTIONS"].includes(name)
-    )
-  ),
-  POMITKA_LIVE_DIR: DIR,
-  POMITKA_LIVE_PORT: String(PORT),
+const BASE_ENV = Object.fromEntries(
+  Object.entries(process.env).filter(
+    ([name]) =>
+      !["CI", "CLAUDECODE", "AI_AGENT", "GITHUB_ACTIONS"].includes(name)
+  )
+);
+
+type Run = {
+  port: number;
+  cwd: string;
+  env: Record<string, string | undefined>;
 };
 
-const runCli = async (args: string[]): Promise<Result> =>
+const freePort = async (): Promise<number> =>
+  await new Promise<number>((resolve, reject) => {
+    const probe = createNetServer();
+
+    probe.once("error", reject);
+
+    probe.listen(0, "127.0.0.1", () => {
+      const address = probe.address();
+      const port =
+        typeof address === "object" && address !== null ? address.port : 0;
+
+      probe.close(() => {
+        resolve(port);
+      });
+    });
+  });
+
+const freshRun = async (): Promise<Run> => {
+  const port = await freePort();
+
+  return {
+    cwd: scratch("pomitka-live-"),
+    env: {
+      ...BASE_ENV,
+      POMITKA_LIVE_DIR: scratch("pl-"),
+      POMITKA_LIVE_PORT: String(port),
+    },
+    port,
+  };
+};
+
+const runCli = async (run: Run, args: string[]): Promise<Result> =>
   await new Promise<Result>((resolve) => {
     const child = spawn(process.execPath, [CLI, ...args], {
-      cwd: CWD,
-      env: ENV,
+      cwd: run.cwd,
+      env: run.env,
     });
     let stdout = "";
     let stderr = "";
@@ -56,9 +94,11 @@ const runCli = async (args: string[]): Promise<Result> =>
     });
   });
 
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>live</title></head>
+const pageOf = (
+  port: number
+): string => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>live</title></head>
 <body><main><button id="save"></button><p>words</p></main>
-<script src="/pomitka.js" data-live-port="${PORT}"></script></body></html>`;
+<script src="/pomitka.js" data-live-port="${port}"></script></body></html>`;
 
 type Doc = {
   exit: number;
@@ -66,8 +106,14 @@ type Doc = {
   reports: { issues: { rule: string; selector: string }[] }[];
 };
 
-const state: { server: Server | null; browser: Browser | null; url: string } = {
+const state: {
+  server: Server | null;
+  browser: Browser | null;
+  url: string;
+  run: Run | null;
+} = {
   browser: null,
+  run: null,
   server: null,
   url: "",
 };
@@ -85,7 +131,7 @@ describe("pomitka now", () => {
       }
 
       response.setHeader("content-type", "text/html");
-      response.end(PAGE);
+      response.end(pageOf(state.run?.port ?? 0));
     });
 
     await new Promise<void>((resolve) => {
@@ -100,7 +146,6 @@ describe("pomitka now", () => {
   });
 
   afterAll(async () => {
-    await runCli(["live", "--stop"]);
     await state.browser?.close();
 
     const { server } = state;
@@ -117,18 +162,29 @@ describe("pomitka now", () => {
   it(
     "reads the open tab, waits for the fix and shows what changed",
     async () => {
-      const empty = await runCli(["now", "--timeout", "1"]);
+      const run = await freshRun();
+
+      state.run = run;
+
+      const empty = await runCli(run, ["now", "--timeout", "1"]);
       const { browser } = state;
 
       if (browser === null) {
         throw new Error("the browser did not start");
       }
 
-      const page = await browser.newPage();
+      const context = await browser.newContext();
+
+      onTestFinished(async () => {
+        await runCli(run, ["live", "--stop"]);
+        await context.close();
+      });
+
+      const page = await context.newPage();
 
       await page.goto(state.url);
 
-      const unpaired = await runCli(["now", "--timeout", "3"]);
+      const unpaired = await runCli(run, ["now", "--timeout", "3"]);
       const link = /open (?<link>\S+#pomitka-pair=\S+) once/u.exec(
         unpaired.stderr
       )?.groups?.link;
@@ -141,7 +197,7 @@ describe("pomitka now", () => {
         })
         .then(() => true)
         .catch(() => false);
-      const first = await runCli(["now", "--json"]);
+      const first = await runCli(run, ["now", "--json"]);
       const before = JSON.parse(first.stdout) as Doc;
 
       await page.evaluate(() => {
@@ -152,8 +208,8 @@ describe("pomitka now", () => {
         }
       });
 
-      const twice = await runCli(["live"]);
-      const second = await runCli([
+      const twice = await runCli(run, ["live"]);
+      const second = await runCli(run, [
         "now",
         "--json",
         "--after",
@@ -170,7 +226,7 @@ describe("pomitka now", () => {
         }
       });
 
-      await runCli(["live", "--stop"]);
+      await runCli(run, ["live", "--stop"]);
 
       const squatter = createServer();
       const held = new Set<{ destroy: () => void }>();
@@ -220,7 +276,7 @@ describe("pomitka now", () => {
       });
 
       await new Promise<void>((resolve) => {
-        squatter.listen(PORT, "127.0.0.1", resolve);
+        squatter.listen(run.port, "127.0.0.1", resolve);
       });
 
       await page.reload();
@@ -279,7 +335,7 @@ describe("pomitka now", () => {
         globalThis.dispatchEvent(new Event("blur"));
       });
 
-      const away = await runCli(["now", "--json"]);
+      const away = await runCli(run, ["now", "--json"]);
 
       expect({
         after: [
