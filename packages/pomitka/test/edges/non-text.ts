@@ -848,4 +848,17 @@ const SUITES = {
   Record<string, Readonly<Record<string, readonly EdgeCase[]>>>
 >;
 
-export { SUITES };
+const OPAQUE_ORIGIN: Readonly<Record<string, readonly EdgeCase[]>> = {
+  "non-text-contrast": [
+    {
+      expect: { "#t": "none" },
+      html: page(
+        `<a href="/" id="t" aria-label="Acme home" style="${ICON_BUTTON}color:#eee">${SOLID}</a>`
+      ),
+      name: "home logo link in a document with an opaque origin",
+      why: "a sandboxed srcdoc frame reports origin null while / still resolves to its parent's site, so the link is still home",
+    },
+  ],
+};
+
+export { OPAQUE_ORIGIN, SUITES };

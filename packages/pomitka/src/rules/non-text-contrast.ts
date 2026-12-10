@@ -1138,10 +1138,11 @@ const isHome = (control: Element): boolean => {
 
   try {
     const url = new URL(control.href);
+    const own = (DOC.defaultView(control.ownerDocument) ?? globalThis).origin;
+    const origin = own === "null" ? new URL(control.baseURI).origin : own;
 
     return (
-      url.origin ===
-        (DOC.defaultView(control.ownerDocument) ?? globalThis).origin &&
+      url.origin === origin &&
       (url.pathname === "/" || url.pathname === "") &&
       url.hash === ""
     );
