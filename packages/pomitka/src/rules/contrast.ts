@@ -4554,13 +4554,19 @@ const touches = (
 const veils = (
   node: Element,
   style: CSSStyleDeclaration,
-  el: Element
+  { el, text }: Pick<Judge, "el" | "text">
 ): boolean => {
   const alpha =
     (parseColor(style.backgroundColor)?.rgba.a ?? Number.NaN) *
     Number(style.opacity);
+  const edges = edgesOver(node, style, text);
 
-  return !(alpha === 0 || alpha >= 1) && paintsAbove(node, el);
+  return (
+    (!(alpha === 0 || alpha >= 1) ||
+      edges === null ||
+      edges.some((edge) => edge.a > 0)) &&
+    paintsAbove(node, el)
+  );
 };
 
 const faint = (node: Element, { base, el, fg, need }: Judge): boolean => {
@@ -4981,7 +4987,7 @@ const aboveHolds = (
 ): boolean =>
   tagOf(node) === "svg" && paintsAbove(node, judge.el)
     ? strokedHolds(node, style, judge, judge.text, ctx)
-    : !veils(node, style, judge.el) ||
+    : !veils(node, style, judge) ||
       (node !== judge.el &&
         judge.el.contains(node) &&
         veilHolds(node, style, judge));
