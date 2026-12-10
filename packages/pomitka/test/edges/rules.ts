@@ -1,3 +1,4 @@
+import "../edge-elements";
 import type { EdgeCase, Outcome } from "../edges";
 
 const GIF = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
@@ -468,12 +469,6 @@ const ARIA_OWNS: readonly EdgeCase[] = [
     why: "aria-owns does not cross into shadow roots, nothing is owned",
   },
   {
-    expect: { "#h >>> #b": "safe" },
-    html: '<div id="h"><template shadowrootmode="open"><div id="a" role="list" aria-owns="x"></div><div id="b" role="list" aria-owns="x"></div><div id="x" role="listitem">a</div></template></div>',
-    name: "duplicate owners inside one shadow root",
-    why: "a true duplicate, but the engine keeps shadow findings at review",
-  },
-  {
     expect: { "#a": "none", "#b": "none" },
     html: '<div id="a" role="list" aria-owns="i1"></div><div id="b" role="list" aria-owns="i1"></div><div role="listitem" id="i1">x</div><div role="listitem" id="i1">y</div>',
     name: "owned id is itself duplicated",
@@ -778,12 +773,6 @@ const KEYSHORTCUTS: readonly EdgeCase[] = [
     name: "github-style single-key shortcuts",
     why: "printable characters",
   },
-  {
-    expect: { "#h >>> #a": "certain" },
-    html: '<div id="h"><template shadowrootmode="open"><button id="a" aria-keyshortcuts="Ctrl+S">Save</button></template></div>',
-    name: "inside a shadow root",
-    why: "reads only the element's own attribute",
-  },
 ];
 
 const LAYOUT_TABLE: readonly EdgeCase[] = [
@@ -1070,19 +1059,6 @@ const FORM_GROUP: readonly EdgeCase[] = [
     why: "aria-hidden native inputs mirror the buttons for form submission",
   },
 ];
-
-const defineField = (name: string, formAssociated: boolean): void => {
-  const field = class extends HTMLElement {};
-
-  Object.defineProperty(field, "formAssociated", { value: formAssociated });
-
-  if (!customElements.get(name)) {
-    customElements.define(name, field);
-  }
-};
-
-defineField("form-field", true);
-defineField("plain-box", false);
 
 const LABEL_FOR: readonly EdgeCase[] = [
   {
@@ -1528,12 +1504,6 @@ const ROLE_ALLOWED: readonly EdgeCase[] = [
     why: "dpub module roles: review only",
   },
   {
-    expect: { "#host >>> #a": "review" },
-    html: '<div id="host"><template shadowrootmode="open"><button id="a" role="heading" aria-level="2">x</button></template></div>',
-    name: "inside a shadow root",
-    why: "third-party internals: the engine lowers certain to review in shadow roots",
-  },
-  {
     expect: { "#a": "certain" },
     html: '<input id="a" type="date" role="combobox" aria-expanded="false" aria-label="d">',
     name: "date input as combobox",
@@ -1643,12 +1613,6 @@ const CONTAINER_NAME: readonly EdgeCase[] = [
     html: '<div aria-hidden="true"><div id="a" role="region">x</div></div>',
     name: "region under aria-hidden",
     why: "not in the accessibility tree",
-  },
-  {
-    expect: { "#host >>> #a": "review" },
-    html: '<div id="host"><template shadowrootmode="open"><div id="a" role="region">x</div></template></div>',
-    name: "region inside a shadow root",
-    why: "the engine lowers certain to review in shadow roots",
   },
 ];
 

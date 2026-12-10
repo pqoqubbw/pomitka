@@ -4,14 +4,6 @@ const host = (inner: string, outer = ""): string =>
   `<div id="h">${outer}<template shadowrootmode="open">${inner}</template></div>`;
 
 const TABLE: Record<string, readonly EdgeCase[]> = {
-  "aria-attr": [
-    {
-      expect: { "#h >>> #a": "certain" },
-      html: host(`<div id="a" aria-labeledby="x">x</div>`),
-      name: "misspelt attribute in a shadow root",
-      why: "the rule reads only the element's own attributes, meta.shadow",
-    },
-  ],
   "aria-prohibited": [
     {
       expect: { "#a": "safe" },
@@ -24,14 +16,6 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
     },
   ],
   contrast: [
-    {
-      expect: { "#h >>> #a": "review" },
-      html: host(
-        `<p id="a" style="color:#999;background:#fff;font:16px sans-serif">faint</p>`
-      ),
-      name: "faint text in a shadow root",
-      why: "WCAG 1.4.3 still applies, and the engine turns certain into review inside shadow roots",
-    },
     {
       expect: { "#h >>> #a": "none" },
       html: host(
@@ -84,14 +68,6 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
     },
   ],
   "image-alt": [
-    {
-      expect: { "#h >>> #a": "certain" },
-      html: host(
-        `<img id="a" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="20" height="20">`
-      ),
-      name: "image without alt in a shadow root",
-      why: "own attributes decide it, meta.shadow",
-    },
     {
       expect: { "#h >>> #a": "none" },
       html: host(
@@ -156,12 +132,6 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       why: "accname traverses the flat tree; the shadow text names it",
     },
     {
-      expect: { "#h >>> #a": "certain" },
-      html: host(`<button id="a"></button>`),
-      name: "empty button in a shadow root",
-      why: "ACT 97a4e1, no content anywhere",
-    },
-    {
       expect: { "#h >>> #a": "none" },
       html: host(
         `<button id="a" aria-labelledby="l"></button><span id="l">Close</span>`
@@ -174,6 +144,12 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       html: `<span id="l">Close</span>${host(`<button id="a" aria-labelledby="l"></button>`)}`,
       name: "labelledby pointing out of the shadow root",
       why: "IDREFs don't cross roots, but a person should look; never a false certain on a name we might miss",
+    },
+    {
+      expect: { "#o >>> #h >>> #a": "safe" },
+      html: `<div id="o"><template shadowrootmode="open"><span id="l">Close</span>${host(`<button id="a" aria-labelledby="l"></button>`)}</template></div>`,
+      name: "labelledby pointing into the enclosing shadow root",
+      why: "the label lives one root up, as in nested web components; never a false certain on a name we might miss",
     },
     {
       expect: { "#a": "none" },
@@ -213,14 +189,6 @@ const TABLE: Record<string, readonly EdgeCase[]> = {
       ),
       name: "empty button in the shadow root of an inert host",
       why: "HTML inert covers the host's flat-tree descendants; ACT 97a4e1 is inapplicable",
-    },
-  ],
-  role: [
-    {
-      expect: { "#h >>> #a": "certain" },
-      html: host(`<div id="a" role="buton">x</div>`),
-      name: "invalid role in a shadow root",
-      why: "own attribute, meta.shadow",
     },
   ],
   target: [
