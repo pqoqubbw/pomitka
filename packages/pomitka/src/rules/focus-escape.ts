@@ -89,6 +89,7 @@ const watch = (ctx: LiveContext): (() => void) => {
     async (dialog: Element, turn: number): Promise<void> => {
       await wait(0);
       await nextFrame();
+      await wait(0);
 
       if (turn !== presses || dialog.getRootNode() !== document) {
         return;
