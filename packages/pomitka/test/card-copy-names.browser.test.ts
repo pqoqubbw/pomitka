@@ -96,6 +96,20 @@ const CASES: readonly Case[] = [
     title: "No accessible name",
   },
   {
+    at: "button",
+    html: '<button aria-labelledby="l"></button>',
+    line: "Its label is outside its shadow root",
+    made: {
+      data: { role: "button" },
+      reason:
+        "aria-labelledby points at an id outside its shadow root, which browsers do not follow",
+      tier: "review",
+    },
+    rule: name,
+    sheet: ['+ aria-label="…"'],
+    title: "No accessible name",
+  },
+  {
     at: "img",
     html: `<img src="${IMG}" ${SIZE} alt="Chart" role="presentation">`,
     line: "The role keeps it from being read",
