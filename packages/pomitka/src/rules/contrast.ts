@@ -4553,15 +4553,15 @@ const touches = (
 
 const MOVABLE = new Set(["auto", "scroll", "hidden"]);
 
-const movesWith = (
+const edgesFor = (
   node: Element,
   style: CSSStyleDeclaration,
-  el: Element
-): boolean => {
+  { el, text }: Pick<Judge, "el" | "text">
+): Rgba[] | null => {
   const reach = reachOf(node, style, el);
 
   if (reach === null || reach.pinned) {
-    return false;
+    return [];
   }
 
   for (
@@ -4571,16 +4571,16 @@ const movesWith = (
   ) {
     const own = getComputedStyle(at);
 
-    if (
-      PINNED.has(own.position) ||
-      MOVABLE.has(own.overflowX) ||
-      MOVABLE.has(own.overflowY)
-    ) {
-      return false;
+    if (PINNED.has(own.position)) {
+      return [];
+    }
+
+    if (MOVABLE.has(own.overflowX) || MOVABLE.has(own.overflowY)) {
+      return borderTones(style);
     }
   }
 
-  return true;
+  return edgesOver(node, style, text);
 };
 
 const veils = (
@@ -4591,7 +4591,7 @@ const veils = (
   const alpha =
     (parseColor(style.backgroundColor)?.rgba.a ?? Number.NaN) *
     Number(style.opacity);
-  const edges = movesWith(node, style, el) ? edgesOver(node, style, text) : [];
+  const edges = edgesFor(node, style, { el, text });
 
   return (
     (!(alpha === 0 || alpha >= 1) ||
