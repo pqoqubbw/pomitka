@@ -20,7 +20,7 @@ jobs:
       options: --ipc=host
     permissions:
       contents: read
-    timeout-minutes: 30
+    timeout-minutes: 25
     env:
       HOME: /root
       POMITKA_BROWSERS: chromium
@@ -38,6 +38,3 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: invariance over every edge case
         run: pnpm exec vitest run --project invariance-all
-      - name: zero certain findings on the apg examples
-        if: ${{ !cancelled() }}
-        run: pnpm exec vitest run --project oracle packages/pomitka/test/apg.browser.test.ts

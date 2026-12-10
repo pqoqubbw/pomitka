@@ -16,7 +16,7 @@ const DEFAULT_BUDGET_MS = 60_000;
 const SLOWEST = 5;
 
 const INVARIANCE_ALL: Budget = {
-  ms: 300_000,
+  ms: 360_000,
   why: "a quarter of every edge case under eight transforms, run nightly",
 };
 

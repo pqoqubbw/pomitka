@@ -47,7 +47,7 @@ const invarianceSlice = (slice: number): void => {
 };
 
 const edgeInvarianceSlice = (slice: number): void => {
-  checkSlice("invariance-all", EDGE_FIXTURES, slice, EDGE_SLICES, 1_800_000);
+  checkSlice("invariance-all", EDGE_FIXTURES, slice, EDGE_SLICES, 480_000);
 };
 
 const invarianceCoverage = (): void => {

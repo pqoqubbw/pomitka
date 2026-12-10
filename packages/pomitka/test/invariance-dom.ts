@@ -243,9 +243,15 @@ const quiet = async (engine: Engine, round = 0): Promise<void> => {
   await nextFrame();
   await engine.flushNow();
 
-  if (!engine.idle() && round < QUIET_ROUNDS) {
-    await quiet(engine, round + 1);
+  if (engine.idle()) {
+    return;
   }
+
+  if (round >= QUIET_ROUNDS) {
+    throw new Error(`the engine still had work after ${QUIET_ROUNDS} flushes`);
+  }
+
+  await quiet(engine, round + 1);
 };
 
 const SCROLLABLE = new Set(["auto", "scroll"]);
@@ -265,14 +271,27 @@ const scrollersIn = (root: ParentNode): Element[] =>
     ...(el.shadowRoot ? scrollersIn(el.shadowRoot) : []),
   ]);
 
-const scrollAll = (end: boolean): void => {
+const scrollAll = (share: number): void => {
   const page = document.scrollingElement ?? document.documentElement;
 
   for (const el of [page, ...scrollersIn(document.body)]) {
-    el.scrollTop = end ? el.scrollHeight : 0;
-    el.scrollLeft = end ? el.scrollWidth : 0;
+    el.scrollTop = (el.scrollHeight - el.clientHeight) * share;
+    el.scrollLeft = (el.scrollWidth - el.clientWidth) * share;
   }
 };
+
+const STOPS = [
+  ["scroll-third", 1 / 3],
+  ["scroll-two-thirds", 2 / 3],
+  ["scroll-end", 1],
+  ["scroll-back", 0],
+] as const;
+
+const FRESH = [
+  ["scroll-fresh-third", 1 / 3],
+  ["scroll-fresh-two-thirds", 2 / 3],
+  ["scroll-fresh", 1],
+] as const;
 
 type Mounted = {
   keys: Map<Element, number>;
@@ -325,7 +344,7 @@ const mounted = async (html: string, layout: Layout): Promise<Mounted> => {
         dialog.close();
       }
 
-      scrollAll(false);
+      scrollAll(0);
       sheet?.remove();
       document.body.replaceChildren();
     },
@@ -356,36 +375,29 @@ const scrolled = async (
 ): Promise<Found> => {
   const page = await mounted(html, "scroll");
   const live = await settle(target, only);
-  const start = listOf(live, page.keys);
+  const found: Found = { "scroll-start": listOf(live, page.keys) };
 
-  scrollAll(true);
-  await quiet(live);
-
-  const end = listOf(live, page.keys);
-
-  scrollAll(false);
-  await quiet(live);
-
-  const back = listOf(live, page.keys);
+  for (const [phase, share] of STOPS) {
+    scrollAll(share);
+    await quiet(live);
+    found[phase] = listOf(live, page.keys);
+  }
 
   live.stop();
-  scrollAll(true);
 
-  const fresh = await settle(target, only);
+  for (const [phase, share] of FRESH) {
+    scrollAll(share);
 
-  await quiet(fresh);
+    const fresh = await settle(target, only);
 
-  const atEnd = listOf(fresh, page.keys);
+    await quiet(fresh);
+    found[phase] = listOf(fresh, page.keys);
+    fresh.stop();
+  }
 
-  fresh.stop();
   page.done();
 
-  return {
-    "scroll-back": back,
-    "scroll-end": end,
-    "scroll-fresh": atEnd,
-    "scroll-start": start,
-  };
+  return found;
 };
 
 const painted = async (

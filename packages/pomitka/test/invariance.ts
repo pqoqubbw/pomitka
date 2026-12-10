@@ -1,10 +1,10 @@
 import { commands } from "vitest/browser";
 
-import { RULES } from "../src/rules";
 import type { Target } from "../src/types";
 import { findings } from "./invariance-dom";
 import type { Found, Layout, Transform } from "./invariance-dom";
 import { probeResult } from "./probe-state";
+import { SHADOW_SAFE } from "./shadow-safe";
 
 type Fixture = {
   name: string;
@@ -39,11 +39,17 @@ const STRUCTURE: readonly Transform[] = [
 
 const TRANSFORMS: readonly Transform[] = [...STRUCTURE, "scroll", "scheme"];
 
-const SCROLL_PHASES = ["scroll-end", "scroll-back", "scroll-fresh"] as const;
+const SCROLL_PHASES = [
+  "scroll-third",
+  "scroll-two-thirds",
+  "scroll-end",
+  "scroll-back",
+  "scroll-fresh-third",
+  "scroll-fresh-two-thirds",
+  "scroll-fresh",
+] as const;
 
-const SHADOW_SAFE = new Set(
-  RULES.filter((rule) => rule.meta.shadow === true).map((rule) => rule.meta.id)
-);
+const SHADOW_KEEPS = new Set(SHADOW_SAFE);
 
 const SHADOW_BLIND = new Set(["orientation-lock", "target", "toolbar-name"]);
 
@@ -196,7 +202,7 @@ const expectedIn = (
 
   return certain
     .map((item) =>
-      SHADOW_SAFE.has(ruleOf(item))
+      SHADOW_KEEPS.has(ruleOf(item))
         ? item
         : `${keyOf(item)} ${ruleOf(item)} review`
     )
@@ -260,17 +266,16 @@ const compare = (
   return differ(fixture, transform, want, comparable(found, want, transform));
 };
 
+const judgedOf = (found: readonly string[]): string[] =>
+  found
+    .filter((item) => item.endsWith(" certain") || item.endsWith(" review"))
+    .toSorted();
+
 const compareScroll = (fixture: Fixture, found: Found): Outcome[] => {
-  const want = certainOf(found["scroll-start"] ?? [], "scroll");
+  const want = judgedOf(found["scroll-start"] ?? []);
 
   return SCROLL_PHASES.flatMap((phase) =>
-    differ(
-      fixture,
-      "scroll",
-      want,
-      certainOf(found[phase] ?? [], "scroll"),
-      phase
-    )
+    differ(fixture, "scroll", want, judgedOf(found[phase] ?? []), phase)
   );
 };
 
@@ -316,8 +321,8 @@ const compareScheme = (
   return differ(
     fixture,
     "scheme",
-    certainOf(light.scheme ?? [], "scheme").filter(steady),
-    certainOf(dark.scheme ?? [], "scheme").filter(steady)
+    judgedOf(light.scheme ?? []).filter(steady),
+    judgedOf(dark.scheme ?? []).filter(steady)
   );
 };
 
