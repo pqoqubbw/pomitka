@@ -448,6 +448,8 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     if (
       !content ||
+      current.trigger === DOC.body(ctx.doc) ||
+      current.trigger === DOC.documentElement(ctx.doc) ||
       shown.has(content) ||
       ctx.isOwn(content) ||
       content.contains(current.trigger) ||
