@@ -10,6 +10,8 @@ const ORACLE_WEIGHT = 4;
 
 const REPEATS = 4;
 
+const BENCH_SUFFIX = "-bench.browser.test.ts";
+
 const TESTS = ["packages/*/test/*.test.ts", "apps/*/test/*.test.ts"];
 
 const git = (...rest: string[]): string => {
@@ -84,10 +86,18 @@ const main = (): void => {
     );
   }
 
-  const all = changedTests(base);
+  const changed = changedTests(base);
+  const benches = changed.filter((file) => file.endsWith(BENCH_SUFFIX));
+  const all = changed.filter((file) => !file.endsWith(BENCH_SUFFIX));
+  const skipped =
+    benches.length > 0
+      ? [
+          `Left out because they are timing benchmarks that only run in the manual bench project: ${benches.join(", ")}`,
+        ]
+      : [];
 
   if (all.length === 0) {
-    summarize(["No test file was added or changed."]);
+    summarize(["No test file that CI runs was added or changed.", ...skipped]);
 
     return;
   }
@@ -97,6 +107,7 @@ const main = (): void => {
 
   summarize([
     `Running ${files.length} of ${all.length} new or changed test files ${REPEATS + 1} times without retries.`,
+    ...skipped,
     ...(left.length > 0
       ? [
           `Over the cap of ${MAX_WEIGHT} (an oracle file counts ${ORACLE_WEIGHT}), so these were left out: ${left.join(", ")}`,
