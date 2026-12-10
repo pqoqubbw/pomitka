@@ -1,159 +1,115 @@
 import type { RuleContext } from "../types";
-import { attrOf, isElementNode } from "./el";
 
-type Watcher = {
-  changed: Map<Element, number>;
+type Watch = {
+  at: number;
   lease: number;
   observer: MutationObserver;
+  value: string;
 };
 
 const LEASE_MS = 5000;
 
 const OPTIONS: MutationObserverInit = {
   attributeFilter: ["class", "style"],
-  attributeOldValue: true,
 };
 
-const OPACITY = /(?:^|;)\s*opacity\s*:(?<value>[^;]*)/giu;
+const WATCHES = new WeakMap<RuleContext, WeakMap<Element, Watch>>();
 
-const WATCHERS = new WeakMap<RuleContext, Watcher>();
+const watchesOf = (ctx: RuleContext): WeakMap<Element, Watch> => {
+  let watches = WATCHES.get(ctx);
 
-const opacityOf = (style: string | null): string =>
-  [...(style ?? "").matchAll(OPACITY)].at(-1)?.groups?.value?.trim() ?? "";
+  if (watches === undefined) {
+    watches = new WeakMap();
+    WATCHES.set(ctx, watches);
+  }
 
-const valueOf = (name: string, text: string | null): string =>
-  name === "style" ? opacityOf(text) : (text ?? "");
-
-const moved = (el: Element, name: string, olds: readonly string[]): boolean => {
-  const values = [...olds, valueOf(name, attrOf(el, name))];
-
-  return values.some(
-    (value, index) => index > 0 && value !== values[index - 1]
-  );
+  return watches;
 };
 
-const note = (watcher: Watcher, records: readonly MutationRecord[]): void => {
-  const olds = new Map<Element, Map<string, string[]>>();
+const compare = (watch: Watch, el: Element): void => {
+  const { opacity } = getComputedStyle(el);
 
-  for (const { attributeName, oldValue, target } of records) {
-    if (
-      attributeName !== null &&
-      isElementNode(target) &&
-      watcher.changed.has(target)
-    ) {
-      const byName = olds.get(target) ?? new Map<string, string[]>();
-      const list = byName.get(attributeName) ?? [];
+  if (opacity !== watch.value) {
+    watch.value = opacity;
+    watch.at = performance.now();
+  }
+};
 
-      list.push(valueOf(attributeName, oldValue));
-      byName.set(attributeName, list);
-      olds.set(target, byName);
+const stop = (ctx: RuleContext, el: Element, watch: Watch): void => {
+  watch.observer.disconnect();
+  window.clearTimeout(watch.lease);
+  WATCHES.get(ctx)?.delete(el);
+};
+
+const watchRestyle = (ctx: RuleContext, el: Element, value: string): void => {
+  const watches = watchesOf(ctx);
+  let watch = watches.get(el);
+
+  if (watch === undefined) {
+    const ref = new WeakRef(el);
+    const created: Watch = {
+      at: 0,
+      lease: 0,
+      observer: new MutationObserver(() => {
+        const target = ref.deref();
+
+        try {
+          if (target !== undefined) {
+            compare(created, target);
+          }
+        } catch {
+          created.observer.disconnect();
+
+          if (target !== undefined) {
+            WATCHES.get(ctx)?.delete(target);
+          }
+        }
+      }),
+      value,
+    };
+
+    created.observer.observe(el, OPTIONS);
+    watches.set(el, created);
+    watch = created;
+  }
+
+  watch.value = value;
+
+  const ref = new WeakRef(el);
+  const current = watch;
+
+  window.clearTimeout(current.lease);
+
+  current.lease = window.setTimeout(() => {
+    const target = ref.deref();
+
+    current.observer.disconnect();
+
+    if (target !== undefined) {
+      WATCHES.get(ctx)?.delete(target);
     }
-  }
-
-  const now = performance.now();
-
-  for (const [el, byName] of olds) {
-    if ([...byName].some(([name, list]) => moved(el, name, list))) {
-      watcher.changed.set(el, now);
-    }
-  }
-};
-
-const drop = (ctx: RuleContext): void => {
-  const watcher = WATCHERS.get(ctx);
-
-  if (watcher !== undefined) {
-    watcher.observer.disconnect();
-    window.clearTimeout(watcher.lease);
-    WATCHERS.delete(ctx);
-  }
-};
-
-const drain = (ctx: RuleContext, watcher: Watcher): void => {
-  try {
-    note(watcher, watcher.observer.takeRecords());
-  } catch {
-    drop(ctx);
-  }
-};
-
-const watcherOf = (ctx: RuleContext): Watcher => {
-  const known = WATCHERS.get(ctx);
-
-  if (known !== undefined) {
-    return known;
-  }
-
-  const watcher: Watcher = {
-    changed: new Map(),
-    lease: 0,
-    observer: new MutationObserver((records) => {
-      try {
-        note(watcher, records);
-      } catch {
-        drop(ctx);
-      }
-    }),
-  };
-
-  WATCHERS.set(ctx, watcher);
-
-  return watcher;
-};
-
-const watchRestyle = (ctx: RuleContext, el: Element): void => {
-  const watcher = watcherOf(ctx);
-
-  if (!watcher.changed.has(el)) {
-    watcher.changed.set(el, 0);
-    watcher.observer.observe(el, OPTIONS);
-  }
-
-  window.clearTimeout(watcher.lease);
-
-  watcher.lease = window.setTimeout(() => {
-    drop(ctx);
   }, LEASE_MS);
 };
 
-const restyledAt = (ctx: RuleContext, el: Element): number => {
-  const watcher = WATCHERS.get(ctx);
+const restyledAt = (ctx: RuleContext, el: Element): number | null => {
+  const watch = WATCHES.get(ctx)?.get(el);
 
-  if (watcher === undefined) {
-    return Number.POSITIVE_INFINITY;
+  if (watch === undefined) {
+    return null;
   }
 
-  drain(ctx, watcher);
+  if (watch.observer.takeRecords().length > 0) {
+    compare(watch, el);
+  }
 
-  return WATCHERS.has(ctx)
-    ? (watcher.changed.get(el) ?? Number.POSITIVE_INFINITY)
-    : Number.POSITIVE_INFINITY;
+  return watch.at;
 };
 
 const unwatchRestyle = (ctx: RuleContext, el: Element): void => {
-  const watcher = WATCHERS.get(ctx);
+  const watch = WATCHES.get(ctx)?.get(el);
 
-  if (watcher === undefined || !watcher.changed.has(el)) {
-    return;
-  }
-
-  drain(ctx, watcher);
-  watcher.changed.delete(el);
-
-  if (!WATCHERS.has(ctx)) {
-    return;
-  }
-
-  if (watcher.changed.size === 0) {
-    drop(ctx);
-
-    return;
-  }
-
-  watcher.observer.disconnect();
-
-  for (const node of watcher.changed.keys()) {
-    watcher.observer.observe(node, OPTIONS);
+  if (watch !== undefined) {
+    stop(ctx, el, watch);
   }
 };
 

@@ -6318,18 +6318,28 @@ const fading = (
 
   const value = getComputedStyle(node).opacity;
   const last = faded.get(node);
-  const restyled =
-    last !== undefined &&
-    last.since !== null &&
-    restyledAt(ctx, node) > last.at;
+  const active = last !== undefined && last.since !== null;
+  const restyled = active ? restyledAt(ctx, node) : null;
   const now = performance.now();
 
-  if (last === undefined || last.value !== value || restyled) {
+  if (active && restyled === null) {
+    faded.set(node, { at: now, changed: true, since: now, value });
+    watchRestyle(ctx, node, value);
+    recheckLater(ctx, SCRIPT_QUIET_MS, el);
+
+    return "fading";
+  }
+
+  if (
+    last === undefined ||
+    last.value !== value ||
+    (restyled !== null && restyled > last.at)
+  ) {
     const since = last?.since ?? now;
     const changed = last !== undefined;
 
     faded.set(node, { at: now, changed, since, value });
-    watchRestyle(ctx, node);
+    watchRestyle(ctx, node, value);
 
     if (now - since >= SCRIPT_BUDGET_MS) {
       recheckQuietly(ctx, SCRIPT_QUIET_MS, el);
@@ -6346,7 +6356,7 @@ const fading = (
   const needed = last.changed ? SCRIPT_QUIET_MS : FIRST_QUIET_MS;
 
   if (quiet < needed) {
-    watchRestyle(ctx, node);
+    watchRestyle(ctx, node, value);
 
     if (last.since !== null && now - last.since >= SCRIPT_BUDGET_MS) {
       recheckQuietly(ctx, needed - quiet, el);
