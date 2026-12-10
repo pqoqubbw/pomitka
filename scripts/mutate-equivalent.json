@@ -24,6 +24,12 @@
     "reason": "The rule's gate runs it only on body elements, and a body other than document.body exists only in script-built DOM that no real page has."
   },
   {
+    "file": "contrast",
+    "kind": "guard",
+    "source": "if (value === \"\" && el instanceof HTMLTextAreaElement) { return null; }",
+    "reason": "A textarea's child text is never rendered, so without the guard its default text has no box and the sample is dropped anyway; the edge case 'textarea cleared by script' gives none either way."
+  },
+  {
     "file": "empty-heading",
     "kind": "guard",
     "source": "if (ownText(el)) { return null; }",

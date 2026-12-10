@@ -11,6 +11,8 @@ const GC_ROUNDS = 4;
 
 const RELEASE = { interval: 200, timeout: 10_000 };
 
+const FADE_STEP_MS = 100;
+
 const live: Instance[] = [];
 
 const CAN_COLLECT = typeof globalThis.gc === "function";
@@ -174,6 +176,38 @@ describe.runIf(CAN_COLLECT)("removed subtrees", () => {
     await expect
       .poll(async () => await released(gone), RELEASE)
       .toStrictEqual([true, true]);
+  });
+
+  it("are let go when removed while a script still fades them", async () => {
+    const { instance } = watch();
+
+    document.body.innerHTML =
+      '<main><p id="kept" style="color:#777">kept</p><p id="gone" style="color:#777">gone</p></main>';
+
+    const rows = [...document.querySelectorAll<HTMLElement>("main p")];
+    const timer = window.setInterval(() => {
+      for (const row of rows) {
+        if (row.isConnected) {
+          row.style.opacity = row.style.opacity === "0.6" ? "1" : "0.6";
+        }
+      }
+    }, FADE_STEP_MS);
+
+    try {
+      await instance.settled();
+
+      const refs = [
+        new WeakRef<Element>(rows.splice(1, 1)[0] ?? document.body),
+      ];
+
+      document.querySelector("#gone")?.remove();
+
+      await expect
+        .poll(async () => await released(refs), RELEASE)
+        .toStrictEqual([true]);
+    } finally {
+      window.clearInterval(timer);
+    }
   });
 
   it("do not keep removed siblings alive through each other", async () => {

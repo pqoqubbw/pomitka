@@ -258,6 +258,10 @@ const CASES: readonly { name: string; html: string }[] = [
       <div style="width: 400px; padding-left: 200px; background: rgb(0, 0, 0); color: rgb(255, 255, 255); font: 16px/24px sans-serif; mask-image: linear-gradient(to right, transparent 0, black 300px); -webkit-mask-image: linear-gradient(to right, transparent 0, black 300px); mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat; mask-size: 100% 100%; -webkit-mask-size: 100% 100%"><span style="margin-left: 110px">Past the border box fade</span></div>`,
     name: "a mask laid out from the content box",
   },
+  {
+    html: `<p style="margin: 0; color: rgb(0, 0, 0); background: rgb(255, 255, 255); font: 16px/24px sans-serif"><span data-expect="contrast:review" style="position: relative">Sale ends tonight<span style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.1); border-top: 12px solid rgba(255, 255, 255, 0.9)"></span></span></p>`,
+    name: "a sheen whose top border washes over the upper half of the text",
+  },
 ];
 
 const band = (top: number): string =>
