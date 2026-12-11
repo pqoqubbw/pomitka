@@ -1401,6 +1401,113 @@ const TARGET: readonly EdgeCase[] = [
     name: "inline-block link in a sentence at aaa",
     why: "WCAG 2.5.5 inline exception: an inline-block link still sits in the sentence",
   },
+  {
+    expect: { "#b": "none", "#t": "none" },
+    html: `<div style="width:600px;margin:40px 8px;font:16px/24px monospace"><h3 style="display:inline;font-size:16px;margin:0"><a id="t" href="/issues/1">Docs: permanentRedirect says it defaults to push in actions replace</a></h3><span style="padding-right:4px"></span><span style="font-size:14px;line-height:21px"><button id="b" style="display:inline-block;width:90px;height:22px;padding:0;border:0;background:#ddd;font:12px/18px monospace">Redirects</button></span></div>`,
+    name: "github issues: label after a wrapped title",
+    why: "WCAG 2.5.8: the label's circle meets neither line of the wrapped title, only the empty corner of its bounding rect",
+  },
+  {
+    expect: { "#b": "certain", "#t": "review" },
+    html: `<div style="width:600px;margin:40px 8px;font:16px/24px monospace"><div><a id="t" href="/issues/1">Docs: permanentRedirect says it defaults to push in actions replace</a></div><div style="line-height:12px"><a id="b" href="/labels/redirects" style="font-size:12px">Redirects</a></div></div>`,
+    name: "github issues: a link right under the second line of a wrapped title",
+    why: "WCAG 2.5.8: the small link's circle meets the second line of the title; the title itself wraps, and WCAG measures a wrapped target as if it sat on one line, so it goes to review",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: `<div style="${ROW}"><a id="a" href="/docs" aria-label="Docs" style="${SMALL};display:block"></a><button style="${SMALL}"></button></div><div style="width:600px;margin:40px 8px;font:16px/24px monospace"><a href="/docs">Read the guide on how permanentRedirect behaves inside server actions replace</a></div>`,
+    name: "small icon link whose only twin is a wrapped text link",
+    why: "WCAG 2.5.8 equivalent exception needs a target that meets 24 px; each line of the wrapped link is under 24 px tall, so it is no equivalent",
+  },
+  {
+    expect: { "#a": "none", "#b": "review", "#c": "review" },
+    html: '<div style="margin:40px 8px;font:14px/21px sans-serif"><span><a id="a" href="/vercel/next.js/commit/abc">Format all READMEs (</a><a id="b" href="/vercel/next.js/pull/4540">#4540</a><a id="c" href="/vercel/next.js/commit/abc">)</a></span></div>',
+    name: "github repo home: commit message split into links",
+    why: "WCAG 2.5.8 inline exception: the three links run into each other as one piece of link text, whether that counts as a sentence is a judgement call",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<div style="margin:40px 8px"><a id="a" href="/x" style="display:inline-block;width:16px;height:16px;background:#ddd"></a><a id="b" href="/y" style="display:inline-block;width:16px;height:16px;background:#ddd"></a></div>',
+    name: "abutting inline-block icon links",
+    why: "WCAG 2.5.8: icon links are not a run of link text, and their circles overlap",
+  },
+  {
+    expect: {
+      "#a": "certain",
+      "#b": "certain",
+      "#c": "certain",
+      "#d": "certain",
+    },
+    html: '<div style="display:flex;flex-direction:column;gap:6px;margin:40px 8px;font:14px/16.1px sans-serif"><a id="a" href="https://github.com/orgs/community/discussions">Ask the GitHub community</a><a id="b" href="https://support.github.com">Contact support</a><a id="c" href="https://services.github.com">Expert services</a><a id="d" href="https://github.blog">Blog</a></div>',
+    name: "docs.github.com: stacked support links",
+    why: "WCAG 2.5.8: a stack of links on their own lines is not inline (w3c/wcag#4540), and 16px links at a 22px pitch overlap",
+  },
+  {
+    expect: { "#up": "certain" },
+    html: '<table style="border-collapse:collapse;margin:40px 8px;font:13.33px Verdana,sans-serif"><tr><td style="vertical-align:top;padding:0"><center><a id="up" href="vote?id=1&amp;how=up"><div style="width:10px;height:10px;margin:3px 2px 6px;background:#999"></div></a></center></td><td style="padding:0"><span><a href="https://example.com/story">Stop the STOP CSAM Act</a><span> (<a href="from?site=example.com"><span>example.com</span></a>)</span></span></td></tr></table>',
+    name: "hacker news: vote arrow beside the title",
+    why: "WCAG 2.5.8: the arrow's circle meets the title link in the next cell, and the arrow is in no sentence",
+  },
+  {
+    expect: { "#e": "certain", "#t": "certain", "#v": "certain" },
+    html: '<style>.vte li { display: inline } .vte li:not(:last-child)::after { content: " · " }</style><div style="margin:40px 8px;font:12px/16px sans-serif"><ul class="vte" style="display:inline;margin:0;padding:0"><li><a id="v" href="/wiki/Template:Accessibility"><abbr>v</abbr></a></li><li><a id="t" href="/wiki/Template_talk:Accessibility"><abbr>t</abbr></a></li><li><a id="e" href="/wiki/Special:EditPage/Template:Accessibility"><abbr>e</abbr></a></li></ul></div>',
+    name: "wikipedia: v t e links",
+    why: "WCAG 2.5.8: separators drawn by CSS are no sentence, and the one-letter links' circles overlap",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<div style="margin:40px 8px;font:14px/16px sans-serif"><div><a id="a" href="/c/1">Fix the cache</a><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">Show description for 3191584</span></div><div><a id="b" href="/c/2">Add the docs</a><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">Show description for 2b1e4c0</span></div></div>',
+    name: "github commits: titles with screen reader text only",
+    why: "WCAG 2.5.8: visually hidden text sets no line height and makes no sentence, so the stacked links overlap",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<div style="margin:40px 8px;font:14px/16px sans-serif"><div><a id="a" href="/docs/start">Getting started</a> <span aria-hidden="true" style="font-family:monospace">chevron_right</span> <span style="display:none">new</span><span style="visibility:hidden">beta</span></div><div><a id="b" href="/docs/install">Installation</a> <span aria-hidden="true" style="font-family:monospace">chevron_right</span></div></div>',
+    name: "docs nav links beside icon ligature text",
+    why: "WCAG 2.5.8: aria-hidden icon text, display none and visibility hidden text are no sentence, so the stacked links overlap",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<ul style="list-style:none;margin:40px 8px;padding:0;font:14px/16px sans-serif"><li><a id="a" href="/s/1">Section one</a><p style="margin:0;position:absolute;left:-9999px">Summary of section one</p></li><li><a id="b" href="/s/2">Section two</a><div style="float:right;width:0;height:0;overflow:hidden">two</div></li></ul>',
+    name: "toc links with off-screen and collapsed summaries",
+    why: "WCAG 2.5.8: text that is not on the link's line and not in its sentence does not constrain it",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<div style="margin:40px 8px;font:14px/18px sans-serif"><a id="a" href="/wiki/Paris">Paris</a><br><a id="b" href="/wiki/Lyon">Lyon</a><br>(two largest cities)</div>',
+    name: "wikipedia infobox: links on lines of their own above a note",
+    why: "WCAG 2.5.8 inline exception: the note shares the block but not the line, whether the links are in its sentence is a judgement call",
+  },
+  {
+    expect: { "#comments": "none", "#tag": "certain" },
+    html: '<div style="margin:40px 8px;font:16px/23.2px sans-serif"><div style="padding-left:30px;line-height:16px"><a id="tag" href="/t/freebsd" style="font-size:10.56px">freebsd</a></div><div><a id="comments" href="/s/rl3x84">no comments</a> <details style="display:inline-block"><summary>caches</summary><ul style="margin:0"><li><a href="https://web.archive.org/">Archive.org</a></li></ul></details> via <a href="/~eduard">eduard</a> <time>32 minutes ago</time></div></div>',
+    name: "lobsters: tag above a byline with a cache menu",
+    why: "WCAG 2.5.8: the byline link shares its line with text, so the inline exception applies; a block inside the inline-block menu does not break that line. The tag's line holds only links, and its circle meets the byline link's circle",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<div style="margin:40px 8px;width:400px;font:14px/21px sans-serif"><div style="display:flex;align-items:center;gap:4px"><a id="a" href="/mintlify/mint" style="display:flex;align-items:center;gap:4px;line-height:20px"><svg width="16" height="16" aria-hidden="true"></svg>mintlify/mint</a><span>· 15h ago</span></div><div style="display:flex;align-items:center;gap:4px"><a id="b" href="/mintlify/docs" style="display:flex;align-items:center;gap:4px;line-height:20px"><svg width="16" height="16" aria-hidden="true"></svg>mintlify/docs</a><span>· 2d ago</span></div></div>',
+    name: "github feed: flex repo link beside the time",
+    why: "WCAG 2.5.8 inline exception: the link is no taller than the text on its line, whether that text constrains it is a judgement call",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<div style="margin:40px 8px;width:400px;font:14px/21px sans-serif"><div style="display:flex;align-items:center;gap:4px"><a id="a" href="/mintlify/mint" style="display:flex;align-items:center;gap:4px;line-height:20px"><svg width="16" height="16" aria-hidden="true"></svg>mintlify/mint</a><a href="/mintlify/mint/stars">15 stars</a></div><div style="display:flex;align-items:center;gap:4px"><a id="b" href="/mintlify/docs" style="display:flex;align-items:center;gap:4px;line-height:20px"><svg width="16" height="16" aria-hidden="true"></svg>mintlify/docs</a><a href="/mintlify/docs/stars">2 stars</a></div></div>',
+    name: "github feed: flex repo link beside another link",
+    why: "WCAG 2.5.8: a row of links only has no non-target text, so the stacked links overlap",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<div style="margin:40px 8px;width:400px;font:14px/21px sans-serif"><div style="display:flex;align-items:center;gap:4px;height:21px"><a id="a" href="/mintlify/mint" style="display:flex;align-items:center;gap:4px;line-height:20px"><svg width="16" height="16" aria-hidden="true"></svg>mintlify/mint</a><span style="font-size:11px;line-height:13px">· 15h ago</span></div><div style="display:flex;align-items:center;gap:4px;height:21px"><a id="b" href="/mintlify/docs" style="display:flex;align-items:center;gap:4px;line-height:20px"><svg width="16" height="16" aria-hidden="true"></svg>mintlify/docs</a><span style="font-size:11px;line-height:13px">· 2d ago</span></div></div>',
+    name: "github feed: flex repo link taller than the text beside it",
+    why: "WCAG 2.5.8: the 13 px line of the text cannot be what limits a 20 px link, so the stacked links overlap",
+  },
+  {
+    expect: { "#a": "certain" },
+    html: `<div style="${ROW}"><a href="/item?id=2" style="${SMALL};display:block"></a><a id="a" href="/item?id=2" style="${SMALL};display:block"></a><button style="${SMALL}"></button></div>`,
+    name: "hacker news: same-place link does not hide another neighbour",
+    why: "WCAG 2.5.8: links to the same page count as one target, but the button on the other side is a separate target whose circle overlaps",
+  },
 ];
 
 const IFRAME: readonly EdgeCase[] = [
