@@ -1467,11 +1467,14 @@ const mayDeclareOn = (
 
   for (const sheet of cssIndexOf(el, ctx).sheets) {
     const flat = flatOf(sheet);
-    const subjects =
-      flat === null ? null : derived(memo, flat, () => subjectsOf(flat, names));
+
+    if (flat === null || flat.unreadable) {
+      return true;
+    }
+
+    const subjects = derived(memo, flat, () => subjectsOf(flat, names));
 
     if (
-      subjects !== null &&
       keys.some((key) =>
         (subjects.get(key) ?? []).some(
           (text) => safeMatches(el, text) !== false

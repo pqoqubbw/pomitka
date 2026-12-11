@@ -1053,4 +1053,4 @@ const OPAQUE_ORIGIN: Readonly<Record<string, readonly EdgeCase[]>> = {
   ],
 };
 
-export { OPAQUE_ORIGIN, SUITES };
+export { OPAQUE_ORIGIN, SUITES, mintlify };
