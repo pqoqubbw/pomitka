@@ -7,16 +7,25 @@ import {
   withCover,
 } from "../core/cover";
 import { DOC } from "../core/doc";
-import { describe, isInvisible, tagOf, probeControl } from "../core/dom";
+import {
+  describe,
+  isInvisible,
+  probeControl,
+  tagOf,
+  visuallyHidden,
+} from "../core/dom";
 import {
   attrOf,
   closestOf,
+  firstChildOf,
   hasAttrOf,
   isElementNode,
   isTextNode,
   matchesOf,
+  nextSiblingOf,
   parentOf,
 } from "../core/el";
+import { leadingNumber, pixelsOf } from "../core/number";
 import { mayHavePseudos } from "../core/pseudo";
 import { code, note } from "../core/sheet";
 import type {
@@ -42,6 +51,9 @@ type Entry = {
   y: number;
   w: number;
   h: number;
+  sw: number;
+  sh: number;
+  lines: readonly Box[] | undefined;
   frame: Element | null | undefined;
   clear: boolean | undefined;
   rect: DOMRect;
@@ -63,12 +75,19 @@ type Grid = Map<number, Map<number, Bucket>>;
 
 type Equivalents = {
   hrefs: Map<string, Entry[]>;
+  links: Map<string, Entry[]>;
   names: Map<string, Entry[]>;
 };
 
 type Step = Generator<number | undefined, undefined, undefined>;
 
 type Spot = { x: number; y: number };
+
+type Reason = { rank: number; text: string };
+
+type Soft = Reason | null;
+
+type Hit = { other: Entry; reason: Soft };
 
 type Memo = {
   cover: object;
@@ -124,6 +143,12 @@ const INLINE = new Set([
   "inline-grid",
 ]);
 
+const FLOWING = new Set([...INLINE, "contents"]);
+
+const ATOMS = new Set(["inline-block", "inline-flex", "inline-grid"]);
+
+const ROWS = new Set(["flex", "inline-flex", "grid", "inline-grid"]);
+
 const CLIPPING = new Set(["hidden", "clip"]);
 const FRAMES = new Set(["fixed", "sticky"]);
 const NATIVE_BOX = new Set(["checkbox", "radio"]);
@@ -156,6 +181,9 @@ const WALK_BATCH = 32;
 const ROUND = 0.05;
 const BAND = 0.5;
 const TEXT_MIN = 2;
+const PROSE_LIMIT = 1500;
+const ROW_LIMIT = 160;
+const NORMAL_LEADING = 1.2;
 const NATIVE_MIN = 12;
 const NATIVE_MAX = 16;
 
@@ -166,13 +194,31 @@ const WHITESPACE = /\s+/gu;
 
 const STATES = new WeakMap<RuleContext, State>();
 
+const FIRM = 1;
+const LOOSE = 2;
+
+const SAME_PLACE: Reason = {
+  rank: 1,
+  text: "the target next to it goes to the same place, so the two may count as one",
+};
+
+const WRAP: Reason = {
+  rank: 2,
+  text: "it or the target next to it wraps onto several lines, and WCAG measures a wrapped target as if it sat on one line",
+};
+
+const RUN: Reason = {
+  rank: 3,
+  text: "it runs straight into the link next to it as one piece of link text, so the inline exception may apply",
+};
+
 const format = (value: number): string =>
   Math.abs(value - Math.round(value)) < ROUND
     ? String(Math.round(value))
     : value.toFixed(1);
 
 const under = (entry: Entry, limit: number): boolean =>
-  entry.w < limit - ROUND || entry.h < limit - ROUND;
+  entry.sw < limit - ROUND || entry.sh < limit - ROUND;
 
 const meets = (entry: Entry, limit: number): boolean => !under(entry, limit);
 
@@ -210,9 +256,15 @@ const frameOf = (
   return found;
 };
 
+type Run = { length: number; seg: number; quiet: boolean };
+
+type Prose = { runs: Run[]; segs: Map<Element, number>; full: boolean };
+
+type Words = { same: number; quiet: number; other: number; long: boolean };
+
 type Reading = {
   hits: number;
-  blocks: Map<Element, number>;
+  blocks: Map<Element, Prose>;
   frames: Map<Element, Element | null>;
   clips: Map<Element, DOMRect | null>;
   width: number;
@@ -308,6 +360,55 @@ const unreachable = (
     reading
   );
 
+const holdsBlock = (el: Element): boolean => {
+  for (let child = firstChildOf(el); child; child = nextSiblingOf(child)) {
+    const { display } = getComputedStyle(child);
+
+    if (!INLINE.has(display) && display !== "contents" && display !== "none") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const linesOf = (el: Element, sx: number, sy: number): Box[] | undefined => {
+  const rects = el.getClientRects();
+
+  if (
+    rects.length < 2 ||
+    getComputedStyle(el).display !== "inline" ||
+    holdsBlock(el)
+  ) {
+    return undefined;
+  }
+
+  const lines: Box[] = [];
+
+  for (const rect of rects) {
+    if (rect.width <= 0 || rect.height <= 0) {
+      continue;
+    }
+
+    const y = rect.top + sy;
+    const line = lines.find(
+      (box) =>
+        Math.abs(box.y - y) < BAND && Math.abs(box.h - rect.height) < BAND
+    );
+
+    if (line) {
+      const right = Math.max(line.x + line.w, rect.right + sx);
+
+      line.x = Math.min(line.x, rect.left + sx);
+      line.w = right - line.x;
+    } else {
+      lines.push({ h: rect.height, w: rect.width, x: rect.left + sx, y });
+    }
+  }
+
+  return lines.length > 1 ? lines : undefined;
+};
+
 const readEntry = (
   el: Element,
   reading: Reading,
@@ -326,6 +427,7 @@ const readEntry = (
 
   const { left, top } = rect;
   const { sx, sy } = reading;
+  const lines = linesOf(el, sx, sy);
 
   return {
     alive: undefined,
@@ -333,8 +435,11 @@ const readEntry = (
     el,
     frame: undefined,
     h: height,
+    lines,
     reading,
     rect,
+    sh: lines ? Math.max(...lines.map((line) => line.h)) : height,
+    sw: lines ? lines.reduce((sum, line) => sum + line.w, 0) : width,
     sx,
     sy,
     w: width,
@@ -468,11 +573,109 @@ const buildGrid = function* buildGrid(entries: Entry[], grid: Grid): Step {
   }
 };
 
-const distanceToRect = (x: number, y: number, t: Entry): number => {
-  const dx = Math.max(t.x - x, 0, x - (t.x + t.w));
-  const dy = Math.max(t.y - y, 0, y - (t.y + t.h));
+const blockOf = (el: Element): Element | null => {
+  let block = parentOf(el);
+
+  while (block && FLOWING.has(getComputedStyle(block).display)) {
+    block = parentOf(block);
+  }
+
+  return block;
+};
+
+const distanceToBox = (x: number, y: number, box: Box): number => {
+  const dx = Math.max(box.x - x, 0, x - (box.x + box.w));
+  const dy = Math.max(box.y - y, 0, y - (box.y + box.h));
 
   return Math.hypot(dx, dy);
+};
+
+const boxesOf = (t: Entry): readonly Box[] => t.lines ?? [t];
+
+const centersOf = (t: Entry): Spot[] =>
+  boxesOf(t).map((box) => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 }));
+
+const reachOf = (t: Entry, other: Entry): number => {
+  const boxes = boxesOf(other);
+  const circles = under(other, AA_SIZE) ? centersOf(other) : [];
+  const centers = centersOf(t);
+  const near = centers.some((center) =>
+    boxes.some((box) => distanceToBox(center.x, center.y, box) < AA_SIZE / 2)
+  );
+
+  if (
+    !near &&
+    !centers.some((center) =>
+      circles.some(
+        (circle) =>
+          Math.hypot(circle.x - center.x, circle.y - center.y) < AA_SIZE
+      )
+    )
+  ) {
+    return 0;
+  }
+
+  return t.lines || (!near && other.lines) ? LOOSE : FIRM;
+};
+
+const LINKS = 'a[href], [role="link" i]';
+
+const sameLine = (a: Box, b: Box): boolean =>
+  Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) >= Math.min(a.h, b.h) / 2;
+
+const insetOf = (el: Element, side: string): number => {
+  const style = getComputedStyle(el);
+
+  return (
+    pixelsOf(style.getPropertyValue(`padding-${side}`)) +
+    pixelsOf(style.getPropertyValue(`border-${side}-width`))
+  );
+};
+
+const textLink = (el: Element): boolean =>
+  matchesOf(el, LINKS) &&
+  getComputedStyle(el).display === "inline" &&
+  countOf(el) > 0;
+
+const abuts = (t: Entry, other: Entry, a: Box, b: Box): boolean => {
+  const [left, right, first, second] =
+    a.x <= b.x ? [t.el, other.el, a, b] : [other.el, t.el, b, a];
+
+  return (
+    sameLine(a, b) &&
+    second.x -
+      (first.x + first.w) +
+      insetOf(left, "right") +
+      insetOf(right, "left") <=
+      1
+  );
+};
+
+const fragments = (t: Entry, other: Entry): boolean =>
+  textLink(t.el) &&
+  textLink(other.el) &&
+  blockOf(t.el) === blockOf(other.el) &&
+  boxesOf(t).some((a) => boxesOf(other).some((b) => abuts(t, other, a, b)));
+
+const hrefOf = (el: Element): string | null =>
+  el instanceof HTMLAnchorElement ? el.href : null;
+
+const sameDestination = (t: Entry, other: Entry): boolean => {
+  const href = hrefOf(t.el);
+
+  return href !== null && href !== "" && href === hrefOf(other.el);
+};
+
+const softOf = (t: Entry, other: Entry, reach: number): Soft => {
+  if (fragments(t, other)) {
+    return RUN;
+  }
+
+  if (reach === LOOSE) {
+    return WRAP;
+  }
+
+  return sameDestination(t, other) ? SAME_PLACE : null;
 };
 
 const conflictOf = (
@@ -480,122 +683,369 @@ const conflictOf = (
   grid: Grid,
   live: Live,
   ctx: RuleContext
-): Entry | null => {
-  const cx = t.x + t.w / 2;
-  const cy = t.y + t.h / 2;
-  let seen = null as Set<Entry> | null;
-  let unsure: Entry | null = null;
+): Hit | null => {
+  const seen = new Set<Entry>([t]);
+  let unsure: Hit | null = null;
+  let soft: Hit | null = null;
 
-  for (const other of cellAt(
-    grid,
-    Math.floor(cx / CELL),
-    Math.floor(cy / CELL)
-  )) {
-    const hitsRect = distanceToRect(cx, cy, other) < AA_SIZE / 2;
-    const hitsCircle =
-      under(other, AA_SIZE) &&
-      Math.hypot(other.x + other.w / 2 - cx, other.y + other.h / 2 - cy) <
-        AA_SIZE;
+  for (const center of centersOf(t)) {
+    for (const other of cellAt(
+      grid,
+      Math.floor(center.x / CELL),
+      Math.floor(center.y / CELL)
+    )) {
+      const reach = seen.has(other) ? 0 : reachOf(t, other);
 
-    if (
-      other === t ||
-      !(hitsRect || hitsCircle) ||
-      seen?.has(other) === true ||
-      !other.el.isConnected ||
-      frameIn(other) !== frameIn(t) ||
-      other.el.contains(t.el) ||
-      t.el.contains(other.el)
-    ) {
-      continue;
-    }
-
-    seen ??= new Set();
-    seen.add(other);
-
-    if (live(other)) {
-      if (clearPair(t, other, ctx)) {
-        return other;
+      if (
+        reach === 0 ||
+        !other.el.isConnected ||
+        frameIn(other) !== frameIn(t) ||
+        other.el.contains(t.el) ||
+        t.el.contains(other.el)
+      ) {
+        continue;
       }
 
-      unsure ??= other;
+      seen.add(other);
+
+      if (live(other)) {
+        const reason = softOf(t, other, reach);
+
+        if (reason !== null) {
+          soft =
+            soft === null || reason.rank > (soft.reason?.rank ?? 0)
+              ? { other, reason }
+              : soft;
+        } else if (clearPair(t, other, ctx)) {
+          return { other, reason };
+        } else {
+          unsure ??= { other, reason };
+        }
+      }
     }
   }
 
-  return unsure;
+  return unsure ?? soft;
 };
 
-const blockOf = (el: Element): Element | null => {
-  let block = parentOf(el);
+const MUTED = "script, style, template, title, desc";
 
-  while (block && INLINE.has(getComputedStyle(block).display)) {
-    block = parentOf(block);
-  }
+const ARIA_HIDDEN = '[aria-hidden="true" i]';
 
-  return block;
+const OUT_OF_FLOW = new Set(["absolute", "fixed"]);
+
+const NO_WORDS: Words = { long: false, other: 0, quiet: 0, same: 0 };
+
+const shows = (style: CSSStyleDeclaration): boolean =>
+  style.visibility === "visible" && pixelsOf(style.fontSize) > 0;
+
+const countOf = (node: Node): number =>
+  (node.textContent ?? "").replaceAll(WHITESPACE, "").length;
+
+const offPage = (el: Element): boolean => {
+  const rect = el.getBoundingClientRect();
+
+  return rect.right + scrollX <= 0 || rect.bottom + scrollY <= 0;
 };
 
-const NOT_TEXT = `${TARGETS}, script, style`;
-
-const TEXT_OUTSIDE: NodeFilter = {
-  acceptNode: (node) => {
-    if (isTextNode(node)) {
-      return NodeFilter.FILTER_ACCEPT;
+const insideAny = (
+  node: Element,
+  boxes: ReadonlySet<Element>,
+  block: Element
+): boolean => {
+  for (let at: Element | null = node; at && at !== block; at = parentOf(at)) {
+    if (boxes.has(at)) {
+      return true;
     }
-
-    return isElementNode(node) && matchesOf(node, NOT_TEXT)
-      ? NodeFilter.FILTER_REJECT
-      : NodeFilter.FILTER_SKIP;
-  },
-};
-
-const blockText = (block: Element): number => {
-  if (closestOf(block, NOT_TEXT)) {
-    return 0;
   }
 
+  return false;
+};
+
+const inAtom = (el: Element, block: Element): boolean => {
+  for (let node = parentOf(el); node && node !== block; node = parentOf(node)) {
+    const { display } = getComputedStyle(node);
+
+    if (display !== "inline" && display !== "contents") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const proseOf = (block: Element): Prose => {
+  const prose: Prose = { full: false, runs: [], segs: new Map() };
+  const asides = new Set<Element>();
+  let seg = 0;
+  let budget = PROSE_LIMIT;
+  const filter: NodeFilter = {
+    acceptNode: (node) => {
+      budget -= 1;
+
+      if (budget < 0) {
+        prose.full = true;
+
+        return NodeFilter.FILTER_REJECT;
+      }
+
+      if (isTextNode(node)) {
+        return NodeFilter.FILTER_ACCEPT;
+      }
+
+      if (!isElementNode(node)) {
+        return NodeFilter.FILTER_REJECT;
+      }
+
+      if (matchesOf(node, TARGETS)) {
+        prose.segs.set(node, seg);
+
+        return NodeFilter.FILTER_REJECT;
+      }
+
+      if (node.localName === "br") {
+        seg += 1;
+
+        return NodeFilter.FILTER_REJECT;
+      }
+
+      if (matchesOf(node, MUTED)) {
+        return NodeFilter.FILTER_REJECT;
+      }
+
+      const style = getComputedStyle(node);
+
+      if (style.display === "contents") {
+        return NodeFilter.FILTER_SKIP;
+      }
+
+      if (style.display === "none") {
+        return NodeFilter.FILTER_REJECT;
+      }
+
+      if (!INLINE.has(style.display) && !inAtom(node, block)) {
+        if (OUT_OF_FLOW.has(style.position) || style.float !== "none") {
+          asides.add(node);
+
+          return visuallyHidden(node) || offPage(node)
+            ? NodeFilter.FILTER_REJECT
+            : NodeFilter.FILTER_SKIP;
+        }
+
+        seg += 1;
+
+        return NodeFilter.FILTER_REJECT;
+      }
+
+      return visuallyHidden(node)
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_SKIP;
+    },
+  };
   const walker = DOC.createTreeWalker(
     document,
     block,
     NodeFilter.SHOW_ELEMENT + NodeFilter.SHOW_TEXT,
-    TEXT_OUTSIDE
+    filter
   );
-  let length = 0;
 
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    length += (node.textContent ?? "")
-      .replaceAll(WHITESPACE, " ")
-      .trim().length;
+    const length = countOf(node);
+    const parent = parentOf(node);
 
-    if (length >= TEXT_MIN) {
-      return TEXT_MIN;
+    if (length > 0 && parent && shows(getComputedStyle(parent))) {
+      prose.runs.push({
+        length,
+        quiet: closestOf(parent, ARIA_HIDDEN) !== null,
+        seg: asides.size > 0 && insideAny(parent, asides, block) ? -1 : seg,
+      });
     }
   }
 
-  return length;
+  return prose;
 };
 
-const inlineText = (el: Element, blocks: Map<Element, number>): number => {
-  if (!INLINE.has(getComputedStyle(el).display)) {
-    return 0;
+const lineBoxOf = (style: CSSStyleDeclaration): number => {
+  const height = leadingNumber(style.lineHeight);
+
+  return Number.isNaN(height)
+    ? pixelsOf(style.fontSize) * NORMAL_LEADING
+    : height;
+};
+
+const lineItemOf = (el: Element): Element | null => {
+  if (INLINE.has(getComputedStyle(el).display)) {
+    return el;
   }
 
-  const block = blockOf(el);
+  let item: Element | null = null;
 
-  if (!block) {
-    return 0;
+  for (
+    let node = parentOf(el);
+    node && ATOMS.has(getComputedStyle(node).display);
+    node = parentOf(node)
+  ) {
+    item = node;
   }
 
-  const known = blocks.get(block);
+  return item;
+};
 
-  if (known !== undefined) {
-    return known;
+const fitsLine = (item: Element): boolean => {
+  const parent = parentOf(item);
+
+  return (
+    parent !== null &&
+    item.getBoundingClientRect().height <=
+      lineBoxOf(getComputedStyle(parent)) + ROUND
+  );
+};
+
+const inlineText = (el: Element, blocks: Map<Element, Prose>): Words => {
+  const item = lineItemOf(el);
+
+  if (!item) {
+    return NO_WORDS;
   }
 
-  const found = blockText(block);
+  const block = blockOf(item);
 
-  blocks.set(block, found);
+  if (!block || closestOf(block, TARGETS)) {
+    return NO_WORDS;
+  }
 
-  return found;
+  const prose = blocks.get(block) ?? proseOf(block);
+  let seg: number | undefined;
+
+  blocks.set(block, prose);
+
+  for (
+    let node: Element | null = el;
+    node && node !== block && seg === undefined;
+    node = parentOf(node)
+  ) {
+    seg = prose.segs.get(node);
+  }
+
+  if (prose.full) {
+    return { ...NO_WORDS, long: true };
+  }
+
+  if (seg === undefined) {
+    return NO_WORDS;
+  }
+
+  const words: Words = { ...NO_WORDS };
+
+  for (const run of prose.runs) {
+    if (run.seg !== seg) {
+      words.other += run.length;
+    } else if (run.quiet) {
+      words.quiet += run.length;
+    } else {
+      words.same += run.length;
+    }
+  }
+
+  if (item !== el && !fitsLine(item)) {
+    return {
+      ...words,
+      other: words.other + words.same + words.quiet,
+      quiet: 0,
+      same: 0,
+    };
+  }
+
+  return words;
+};
+
+const rowOf = (el: Element): Element | null => {
+  const item = INLINE.has(getComputedStyle(el).display) ? blockOf(el) : el;
+  const row = item ? parentOf(item) : null;
+
+  return row && ROWS.has(getComputedStyle(row).display) ? item : null;
+};
+
+const besideText = (t: Entry, item: Element): boolean => {
+  const row = parentOf(item);
+  const box = rectOf(t);
+  const middle = (box.top + box.bottom) / 2;
+  let budget = ROW_LIMIT;
+  let length = 0;
+
+  if (!row) {
+    return false;
+  }
+
+  const walker = DOC.createTreeWalker(
+    document,
+    row,
+    NodeFilter.SHOW_ELEMENT + NodeFilter.SHOW_TEXT,
+    {
+      acceptNode: (node) => {
+        budget -= 1;
+
+        if (budget < 0 || node === item) {
+          return NodeFilter.FILTER_REJECT;
+        }
+
+        if (isTextNode(node)) {
+          return NodeFilter.FILTER_ACCEPT;
+        }
+
+        if (!isElementNode(node) || matchesOf(node, `${TARGETS}, ${MUTED}`)) {
+          return NodeFilter.FILTER_REJECT;
+        }
+
+        const { display } = getComputedStyle(node);
+
+        if (display === "contents") {
+          return NodeFilter.FILTER_SKIP;
+        }
+
+        return display === "none" || visuallyHidden(node)
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_SKIP;
+      },
+    }
+  );
+  const range = DOC.createRange(document);
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const count = countOf(node);
+    const parent = parentOf(node);
+    const style = count > 0 && parent ? getComputedStyle(parent) : null;
+
+    if (style && shows(style)) {
+      range.selectNodeContents(node);
+
+      for (const rect of range.getClientRects()) {
+        const mid = (rect.top + rect.bottom) / 2;
+
+        if (
+          rect.width > 0 &&
+          t.sh <= Math.max(lineBoxOf(style), rect.height) + ROUND &&
+          ((mid >= box.top && mid <= box.bottom) ||
+            (middle >= rect.top && middle <= rect.bottom))
+        ) {
+          length += count;
+          break;
+        }
+      }
+
+      if (length >= TEXT_MIN) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+};
+
+const rowText = (t: Entry): boolean => {
+  const item = rowOf(t.el);
+
+  return item !== null && besideText(t, item);
 };
 
 const UA_PROBES = new WeakMap<Document, Map<string, string>>();
@@ -667,10 +1117,10 @@ const nativeDefault = (t: Entry): boolean => {
   if (
     NATIVE_BOX.has(t.el.type) &&
     !(
-      t.w >= NATIVE_MIN &&
-      t.w <= NATIVE_MAX &&
-      t.h >= NATIVE_MIN &&
-      t.h <= NATIVE_MAX
+      t.sw >= NATIVE_MIN &&
+      t.sw <= NATIVE_MAX &&
+      t.sh >= NATIVE_MIN &&
+      t.sh <= NATIVE_MAX
     )
   ) {
     return false;
@@ -710,15 +1160,6 @@ const enlargedByPseudo = (el: Element): boolean =>
 const mayEnlarge = (el: Element, ctx: RuleContext): boolean =>
   tagOf(el).includes("-") || el.shadowRoot !== null || mayHavePseudos(el, ctx);
 
-const hrefOf = (el: Element): string | null =>
-  el instanceof HTMLAnchorElement ? el.href : null;
-
-const sameDestination = (t: Entry, other: Entry): boolean => {
-  const href = hrefOf(t.el);
-
-  return href !== null && href !== "" && href === hrefOf(other.el);
-};
-
 const push = (map: Map<string, Entry[]>, key: string, entry: Entry): void => {
   const list = map.get(key);
 
@@ -729,7 +1170,23 @@ const push = (map: Map<string, Entry[]>, key: string, entry: Entry): void => {
   }
 };
 
+const WEB = new Set(["http:", "https:"]);
+
+const webLink = (el: Element): el is HTMLAnchorElement => {
+  if (!(el instanceof HTMLAnchorElement) || !WEB.has(el.protocol)) {
+    return false;
+  }
+
+  const raw = (attrOf(el, "href") ?? "").trim();
+
+  return raw !== "" && !raw.startsWith("#");
+};
+
 const addTo = (out: Equivalents, limit: number, other: Entry): void => {
+  if (webLink(other.el)) {
+    push(out.links, other.el.href, other);
+  }
+
   if (meets(other, limit)) {
     other.href ??= hrefOf(other.el);
 
@@ -759,6 +1216,10 @@ const pull = (map: Map<string, Entry[]>, key: string, entry: Entry): void => {
 };
 
 const unindex = (out: Equivalents, other: Entry): void => {
+  if (webLink(other.el)) {
+    pull(out.links, other.el.href, other);
+  }
+
   if (other.href !== undefined && other.href !== null) {
     pull(out.hrefs, other.href, other);
   }
@@ -807,6 +1268,29 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
     (index.names.get(name) ?? []).some(
       (other) => apart(t, other) && live(other)
     )
+  );
+};
+
+const sameLink = (
+  t: Entry,
+  index: Equivalents,
+  fits: Live,
+  live: Live,
+  ctx: RuleContext
+): boolean => {
+  if (!webLink(t.el)) {
+    return false;
+  }
+
+  const download = hasAttrOf(t.el, "download");
+
+  return (index.links.get(t.el.href) ?? []).some(
+    (other) =>
+      hasAttrOf(other.el, "download") === download &&
+      apart(t, other) &&
+      live(other) &&
+      clearOf(other, ctx) &&
+      fits(other)
   );
 };
 
@@ -909,7 +1393,7 @@ const reviewReason = (
   live: Live,
   ctx: RuleContext
 ): string | null => {
-  if (Math.min(t.w, t.h) >= limit - BAND) {
+  if (Math.min(t.sw, t.sh) >= limit - BAND) {
     return `the target is within half a pixel of ${limit} px`;
   }
 
@@ -956,19 +1440,57 @@ const AAA_SPEC: Spec = {
   wcag: "2.5.5",
 };
 
-const SAME_PLACE_REASON =
-  "the target next to it goes to the same place, so the two may count as one";
-
 const NEIGHBOR_REASON =
   "another element might cover it or the target next to it";
 
 const INLINE_REASON =
   "it shares its line with a little non-target text, so the inline exception may apply";
 
+const FLOW_REASON =
+  "there is text in the same block, outside its run of text, so the inline exception may apply";
+
+const LONG_REASON =
+  "the block around it is too long to read in full, so the inline exception may apply";
+
+const ROW_REASON =
+  "text beside it on the same line is at least as tall, so the inline exception may apply";
+
 const PRESET_REASON =
   "smaller than the 44px of WCAG 2.5.5, the target size this check is set to";
 const PLATFORM_REASON =
   "meets 44px but is smaller than the 48px platform guideline this check is set to";
+
+const textReason = (t: Entry, text: Words): string | null => {
+  if (text.same > 0 || text.quiet > 0) {
+    return INLINE_REASON;
+  }
+
+  if (text.other >= TEXT_MIN) {
+    return FLOW_REASON;
+  }
+
+  if (text.long) {
+    return LONG_REASON;
+  }
+
+  return rowText(t) ? ROW_REASON : null;
+};
+
+const conflictReason = (
+  t: Entry,
+  conflict: Hit | null,
+  ctx: RuleContext
+): string | null => {
+  if (!conflict) {
+    return null;
+  }
+
+  if (!clearPair(t, conflict.other, ctx)) {
+    return NEIGHBOR_REASON;
+  }
+
+  return conflict.reason?.text ?? null;
+};
 
 const presetOf = (t: Entry, size: number): Spec => ({
   ...AAA_SPEC,
@@ -979,26 +1501,27 @@ const presetOf = (t: Entry, size: number): Spec => ({
 const decide = (
   t: Entry,
   index: Equivalents,
-  conflict: Entry | null,
+  conflict: Hit | null,
   spec: Spec,
-  blocks: Map<Element, number>,
+  blocks: Map<Element, Prose>,
   live: Live,
+  alone: Live,
   ctx: RuleContext
 ): Finding | null => {
   const { limit } = spec;
   const aaa = !spec.spacing;
   const data: Data = {
-    h: Math.round(t.h),
+    h: Math.round(t.sh),
     need: limit,
-    size: `${format(t.w)}×${format(t.h)}`,
-    w: Math.round(t.w),
+    size: `${format(t.sw)}×${format(t.sh)}`,
+    w: Math.round(t.sw),
   };
 
   if (conflict) {
-    data.near = describe(conflict.el);
+    data.near = describe(conflict.other.el);
   }
 
-  data.short = `${t.w < limit - ROUND ? "w" : ""}${t.h < limit - ROUND ? "h" : ""}`;
+  data.short = `${t.sw < limit - ROUND ? "w" : ""}${t.sh < limit - ROUND ? "h" : ""}`;
 
   const base: Finding = {
     data,
@@ -1019,7 +1542,17 @@ const decide = (
 
   const text = inlineText(t.el, blocks);
 
-  if (text >= TEXT_MIN || nativeDefault(t)) {
+  if (
+    text.same >= TEXT_MIN ||
+    nativeDefault(t) ||
+    sameLink(
+      t,
+      index,
+      (other) => meets(other, limit) || (spec.spacing && alone(other)),
+      live,
+      ctx
+    )
+  ) {
     return null;
   }
 
@@ -1029,16 +1562,10 @@ const decide = (
     return review(reason);
   }
 
-  if (text > 0) {
-    return review(INLINE_REASON);
-  }
+  const unsure = textReason(t, text) ?? conflictReason(t, conflict, ctx);
 
-  if (conflict && !clearPair(t, conflict, ctx)) {
-    return review(NEIGHBOR_REASON);
-  }
-
-  if (conflict && sameDestination(t, conflict)) {
-    return review(SAME_PLACE_REASON);
+  if (unsure !== null) {
+    return review(unsure);
   }
 
   if (spec.preset !== undefined) {
@@ -1069,7 +1596,11 @@ const indexer = (
       return known;
     }
 
-    const built: Equivalents = { hrefs: new Map(), names: new Map() };
+    const built: Equivalents = {
+      hrefs: new Map(),
+      links: new Map(),
+      names: new Map(),
+    };
 
     yield* buildEquivalents(entries(), limit, built);
     indexes.set(limit, built);
@@ -1089,6 +1620,8 @@ const judge = function* judge(
   const live = liveIn();
   const own = aaa ? AAA_SIZE : AA_SIZE;
   const preset = Math.max(ctx.targetSize ?? AA_SIZE, own);
+  const alone: Live = (other) =>
+    preset === AA_SIZE && conflictOf(other, grid, live, ctx) === null;
 
   if (!under(t, preset)) {
     return null;
@@ -1114,7 +1647,16 @@ const judge = function* judge(
       const equivalents = yield* indexFor(AA_SIZE);
 
       finding = yield* withCover(ctx, () =>
-        decide(t, equivalents, conflict, AA_SPEC, reading.blocks, live, ctx)
+        decide(
+          t,
+          equivalents,
+          conflict,
+          AA_SPEC,
+          reading.blocks,
+          live,
+          alone,
+          ctx
+        )
       );
 
       if (finding === null) {
@@ -1137,7 +1679,7 @@ const judge = function* judge(
     const equivalents = yield* indexFor(AAA_SIZE);
 
     finding = yield* withCover(ctx, () =>
-      decide(t, equivalents, null, AAA_SPEC, reading.blocks, live, ctx)
+      decide(t, equivalents, null, AAA_SPEC, reading.blocks, live, alone, ctx)
     );
   }
 
@@ -1160,6 +1702,7 @@ const judge = function* judge(
         presetOf(t, preset),
         reading.blocks,
         live,
+        alone,
         ctx
       )
     );
