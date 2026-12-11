@@ -92,6 +92,24 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "none" },
+    html: `<div style="position:relative;width:620px;height:160px;overflow:hidden;border-radius:18px;background:#191918;font:13px/22px monospace"><span id="t" style="position:absolute;left:300px;top:60px;color:#444">right</span><div id="panel" style="position:absolute;z-index:10;left:250px;top:8px;width:208px;height:140px;overflow:hidden;border-radius:12px;background:linear-gradient(#f4f4f2,#e4e4e2)"><button type="button" style="display:block;margin:8px;border:0;background:none;color:#333;font:12px sans-serif">Preview</button></div></div>`,
+    name: "code fully under an opaque floating preview panel",
+    why: "every glyph sits inside the panel's opaque gradient, which paints above the code, so there is no visible text to judge",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;width:620px;height:160px;overflow:hidden;border-radius:18px;background:#191918;font:13px/22px monospace"><span id="t" style="position:absolute;left:300px;top:60px;color:#444">right</span><div id="panel" style="position:absolute;z-index:10;left:250px;top:8px;width:208px;height:140px;overflow:hidden;border-radius:12px;background:rgba(244,244,242,.95)"><button type="button" style="display:block;margin:8px;border:0;background:none;color:#333;font:12px sans-serif">Preview</button></div></div>`,
+    name: "code under a 95% opaque floating panel",
+    why: "the panel lets 5% of the code through, so the text is still there and the cover decides its contrast",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;width:620px;height:160px;overflow:hidden;border-radius:18px;background:#191918;font:13px/22px monospace"><span id="t" style="position:absolute;left:220px;top:60px;color:#444">right</span><div id="panel" style="position:absolute;z-index:10;left:250px;top:8px;width:208px;height:140px;overflow:hidden;border-radius:12px;background:linear-gradient(#f4f4f2,#e4e4e2)"><button type="button" style="display:block;margin:8px;border:0;background:none;color:#333;font:12px sans-serif">Preview</button></div></div>`,
+    name: "code half under an opaque floating panel",
+    why: "the first letters stay visible beside the panel",
+  },
+  {
+    expect: { "#t": "none" },
     html: `<style>html{background:#111}</style><div style="color:#ccc;font:16px/24px sans-serif;padding:16px;width:600px"><figure style="margin:0;display:flex;flex-direction:column;gap:20px"><figcaption>95.88%</figcaption><div style="display:grid;grid-template-columns:auto 1fr;column-gap:12px;font-size:12px"><div style="position:relative;height:112px;width:28px"><span style="position:absolute;left:0;bottom:0">0%</span></div><div style="position:relative;height:112px"><svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible"><path d="M0 98 C30 90 40 10 100 8" fill="none" stroke="#eee" vector-effect="non-scaling-stroke"/></svg></div></div><div style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border-width:0"><table><caption>tests passing after each run</caption><thead><tr><th>Date</th><th>Passing</th><th>Share</th></tr></thead><tbody><tr><td>Nov 8</td><td>800</td><td>1.50%</td></tr><tr><td>Nov 8</td><td>1700</td><td>3.60%</td></tr><tr><td>Nov 8</td><td>2600</td><td>5.70%</td></tr><tr><td id="t">Nov 9</td><td>3500</td><td>7.80%</td></tr><tr><td>Nov 9</td><td>4400</td><td>9.90%</td></tr><tr><td>Nov 9</td><td>5300</td><td>12.00%</td></tr><tr><td>Nov 10</td><td>6200</td><td>14.10%</td></tr><tr><td>Nov 10</td><td>7100</td><td>16.20%</td></tr><tr><td>Nov 10</td><td>8000</td><td>18.30%</td></tr><tr><td>Nov 11</td><td>8900</td><td>20.40%</td></tr></tbody></table></div></figure></div>`,
     name: "table inside a clip-path sr-only wrapper",
     why: "clip-path: inset(50%) on the sr-only wrapper hides its whole table, so the cells that spill over the chart are not visible text",

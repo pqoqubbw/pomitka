@@ -1,3 +1,4 @@
+import { watchBuried } from "../core/buried";
 import { canvasBlank } from "../core/canvas";
 import { clipsAway } from "../core/clip";
 import {
@@ -2173,10 +2174,10 @@ const variantsOf = (walked: Walked): Walked[] => {
     for (const item of picked) {
       if (item.above) {
         overlays.push(item.color);
-      } else if (item.top !== undefined) {
-        fills[item.slot]?.unshift(item.color);
-      } else {
+      } else if (item.top === undefined) {
         fills[item.slot]?.push(item.color);
+      } else {
+        fills[item.slot]?.unshift(item.color);
       }
     }
 
@@ -2688,6 +2689,164 @@ const scrimOnly = (style: CSSStyleDeclaration): boolean =>
   Number(style.opacity) < 1 ||
   (paintTones(style)?.every((tone) => tone.a < 1) ?? false);
 
+const SHIFT_ONLY = /^(?:none|matrix\(1, 0, 0, 1, [^,]+, [^,]+\))$/u;
+
+const RADII = [
+  "borderTopLeftRadius",
+  "borderTopRightRadius",
+  "borderBottomRightRadius",
+  "borderBottomLeftRadius",
+] as const;
+
+const coverLayer = (style: CSSStyleDeclaration): boolean =>
+  style.opacity === "1" &&
+  style.visibility === "visible" &&
+  style.filter === "none" &&
+  style.backdropFilter === "none" &&
+  style.mixBlendMode === "normal" &&
+  style.clipPath === "none" &&
+  (style.maskImage === "" || style.maskImage === "none") &&
+  SHIFT_ONLY.test(style.transform) &&
+  style.position !== "fixed" &&
+  style.position !== "sticky";
+
+const settledLayer = (node: Element): boolean =>
+  node.getAnimations().every((animation) => animation.playState !== "running");
+
+const CLIP_BOXES: ReadonlySet<string> = new Set(["border-box", "padding-box"]);
+
+const solidBox = (
+  node: Element,
+  style: CSSStyleDeclaration
+): DOMRect | null => {
+  const fill = parseColor(style.backgroundColor);
+  const opaque =
+    (fill !== null && fill.rgba.a >= 1 && style.backgroundImage === "none") ||
+    opaqueGradient(style.backgroundImage, style.backgroundSize);
+
+  if (
+    !opaque ||
+    !coverLayer(style) ||
+    !argsOfList(style.backgroundClip).every((clip) => CLIP_BOXES.has(clip))
+  ) {
+    return null;
+  }
+
+  const outer = node.getBoundingClientRect();
+  const edge = style.backgroundClip.includes("padding-box")
+    ? Math.max(
+        leadingNumber(style.borderTopWidth),
+        leadingNumber(style.borderRightWidth),
+        leadingNumber(style.borderBottomWidth),
+        leadingNumber(style.borderLeftWidth)
+      )
+    : 0;
+
+  return new DOMRect(
+    outer.left + edge,
+    outer.top + edge,
+    outer.width - edge * 2,
+    outer.height - edge * 2
+  );
+};
+
+const meetsRect = (a: DOMRect, b: DOMRect): boolean =>
+  a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+const insideRound = (
+  box: DOMRect,
+  style: CSSStyleDeclaration,
+  text: DOMRect
+): boolean => {
+  if (!contains(box, text)) {
+    return false;
+  }
+
+  const round = Math.max(
+    ...RADII.map((side) => leadingNumber(style[side]) || 0)
+  );
+  const corners = [
+    new DOMRect(box.left, box.top, round, round),
+    new DOMRect(box.right - round, box.top, round, round),
+    new DOMRect(box.right - round, box.bottom - round, round, round),
+    new DOMRect(box.left, box.bottom - round, round, round),
+  ];
+
+  return round === 0 || corners.every((corner) => !meetsRect(corner, text));
+};
+
+const holdsCover = (node: Element, text: DOMRect): boolean => {
+  for (let at: Element | null = node; at; at = parentOf(at)) {
+    const style = getComputedStyle(at);
+
+    if (
+      (at !== node && !coverLayer(style)) ||
+      !settledLayer(at) ||
+      (at !== node &&
+        style.overflowX !== "visible" &&
+        !contains(at.getBoundingClientRect(), text))
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const buriedBy = (
+  el: Element,
+  text: DOMRect,
+  node: Element,
+  style: CSSStyleDeclaration
+): boolean => {
+  if (
+    node.getRootNode() !== el.ownerDocument ||
+    node.contains(el) ||
+    !paintsOver(node, el)
+  ) {
+    return false;
+  }
+
+  const box = solidBox(node, style);
+
+  return (
+    box !== null && insideRound(box, style, text) && holdsCover(node, text)
+  );
+};
+
+const buried = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
+  let found: Element | null = null;
+
+  underOthers(
+    el,
+    text,
+    ctx,
+    (node, style, shadow, away, spill) => {
+      if (
+        found === null &&
+        !shadow &&
+        !away &&
+        spill === undefined &&
+        buriedBy(el, text, node, style)
+      ) {
+        found = node;
+      }
+
+      return true;
+    },
+    true,
+    true
+  );
+
+  if (found === null) {
+    return false;
+  }
+
+  watchBuried(ctx, found, el);
+
+  return true;
+};
+
 const coverReason = (
   el: Element,
   text: DOMRect,
@@ -2697,7 +2856,11 @@ const coverReason = (
     owner,
     rooted,
   }: { harmless: Harmless | null; owner: Element; rooted: boolean }
-): string => {
+): string | null => {
+  if (buried(el, text, ctx)) {
+    return null;
+  }
+
   let media = false;
   const covered = underOthers(
     el,
@@ -2796,6 +2959,10 @@ const verdict = (
     owner: sample.owner ?? sample.el,
     rooted: true,
   });
+
+  if (reason === null) {
+    return null;
+  }
 
   return reason === MEDIA_REASON
     ? { ...review(reason), data: { ...data, ratio: "?" } }
@@ -4315,15 +4482,13 @@ const overUnder = (
     );
 
     if (underOthers(sample.from, text, ctx, harmless, false, true)) {
-      return unknownReview(
-        coverReason(sample.from, text, ctx, {
-          harmless,
-          owner: el,
-          rooted: false,
-        }),
-        need,
-        sample
-      );
+      const reason = coverReason(sample.from, text, ctx, {
+        harmless,
+        owner: el,
+        rooted: false,
+      });
+
+      return reason === null ? null : unknownReview(reason, need, sample);
     }
   }
 
@@ -6008,17 +6173,16 @@ const passUnder = (
           ctx
         );
 
-  return text === null || harmless === null
-    ? null
-    : unknownReview(
-        coverReason(sample.from, text, ctx, {
+  const reason =
+    text === null || harmless === null
+      ? null
+      : coverReason(sample.from, text, ctx, {
           harmless,
           owner: el,
           rooted: false,
-        }),
-        need,
-        sample
-      );
+        });
+
+  return reason === null ? null : unknownReview(reason, need, sample);
 };
 
 const boundPass = (
