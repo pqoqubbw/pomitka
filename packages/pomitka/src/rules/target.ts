@@ -63,6 +63,7 @@ type Entry = {
   alive: boolean | undefined;
   href?: string | null;
   named?: string;
+  clips?: Element[];
 };
 
 type Live = (t: Entry) => boolean;
@@ -91,7 +92,7 @@ type Reason = { rank: number; text: string };
 
 type Soft = Reason | null;
 
-type Hit = { other: Entry; reason: Soft };
+type Hit = { other: Entry; reason: Soft; scrolls?: boolean };
 
 type Memo = {
   cover: object;
@@ -157,6 +158,9 @@ const CLIPPING = new Set(["hidden", "clip"]);
 const SCROLLING = new Set(["auto", "scroll"]);
 const RIGHT_TO_LEFT = new Set(["vertical-rl", "sideways-rl"]);
 const PIXELS = /(?<px>-?[\d.]+)px/u;
+const MATRIX = /^matrix\((?<values>[^)]*)\)$/u;
+const DEGREES = /^(?<deg>-?[\d.e+-]+)deg$/u;
+const FLAT = 1e-6;
 const FRAMES = new Set(["fixed", "sticky"]);
 const NATIVE_BOX = new Set(["checkbox", "radio"]);
 const NATIVE_DEFAULT = new Set([
@@ -272,12 +276,15 @@ type Words = { same: number; quiet: number; other: number; long: boolean };
 type Axis = {
   lo: number;
   hi: number;
-  min?: number;
-  max?: number;
   scrolls: boolean;
+  moves: boolean;
+  back: number;
+  ahead: number;
 };
 
-type Clip = { x: Axis | null; y: Axis | null };
+type Linear = { a: number; b: number; c: number; d: number };
+
+type Clip = { x: Axis | null; y: Axis | null; ox: number; oy: number };
 
 type Edges = { left: number; top: number; right: number; bottom: number };
 
@@ -326,39 +333,184 @@ const flippedOf = (
   return start !== reverse;
 };
 
+const IDENTITY: Linear = { a: 1, b: 0, c: 0, d: 1 };
+
+const times = (m: Linear, n: Linear): Linear => ({
+  a: m.a * n.a + m.c * n.b,
+  b: m.b * n.a + m.d * n.b,
+  c: m.a * n.c + m.c * n.d,
+  d: m.b * n.c + m.d * n.d,
+});
+
+const matrixOf = (transform: string): Linear | null => {
+  if (transform === "none") {
+    return IDENTITY;
+  }
+
+  const values = MATRIX.exec(transform)?.groups?.values;
+
+  if (values === undefined) {
+    return null;
+  }
+
+  const [a = 1, b = 0, c = 0, d = 1] = values.split(",").map(Number);
+
+  return { a, b, c, d };
+};
+
+const scaleOf = (scale: string): Linear | null => {
+  if (scale === "none" || scale === "") {
+    return IDENTITY;
+  }
+
+  const [x = 1, y = x] = scale.split(" ").map(Number);
+
+  return Number.isFinite(x) && Number.isFinite(y)
+    ? { a: x, b: 0, c: 0, d: y }
+    : null;
+};
+
+const rotateOf = (rotate: string): Linear | null => {
+  if (rotate === "none" || rotate === "") {
+    return IDENTITY;
+  }
+
+  const degrees = DEGREES.exec(rotate)?.groups?.deg;
+
+  if (degrees === undefined) {
+    return null;
+  }
+
+  const turn = (Number(degrees) * Math.PI) / 180;
+
+  return {
+    a: Math.cos(turn),
+    b: Math.sin(turn),
+    c: -Math.sin(turn),
+    d: Math.cos(turn),
+  };
+};
+
+const linearOf = (node: Element): Linear | null => {
+  let total = IDENTITY;
+
+  for (let at: Element | null = node; at; at = parentOf(at)) {
+    const style = getComputedStyle(at);
+    const rotate = rotateOf(style.rotate);
+    const scale = scaleOf(style.scale);
+    const transform = matrixOf(style.transform);
+
+    if (rotate === null || scale === null || transform === null) {
+      return null;
+    }
+
+    total = times(times(times(rotate, scale), transform), total);
+  }
+
+  return Math.abs(total.b) < FLAT && Math.abs(total.c) < FLAT ? total : null;
+};
+
+const cutOf = (lo: number, hi: number, moves: boolean): Axis => ({
+  ahead: 0,
+  back: 0,
+  hi,
+  lo,
+  moves,
+  scrolls: false,
+});
+
+type Span = {
+  near: number;
+  far: number;
+  outer: number;
+  layout: number;
+  inset: number;
+  size: number;
+  full: number;
+  scroll: number;
+};
+
+const spanOf = (node: Element, rect: DOMRect, axis: "x" | "y"): Span => {
+  const layout = hasLayout(node);
+
+  if (axis === "x") {
+    return {
+      far: rect.right,
+      full: node.scrollWidth,
+      inset: node.clientLeft,
+      layout: layout ? node.offsetWidth : 0,
+      near: rect.left,
+      outer: rect.width,
+      scroll: node.scrollLeft,
+      size: node.clientWidth,
+    };
+  }
+
+  return {
+    far: rect.bottom,
+    full: node.scrollHeight,
+    inset: node.clientTop,
+    layout: layout ? node.offsetHeight : 0,
+    near: rect.top,
+    outer: rect.height,
+    scroll: node.scrollTop,
+    size: node.clientHeight,
+  };
+};
+
 const axisOf = (
   overflow: string,
   style: CSSStyleDeclaration,
   axis: "x" | "y",
-  node: Element
+  node: Element,
+  linear: Linear | null
 ): Axis | null => {
-  const rect = node.getBoundingClientRect();
-  const start =
-    axis === "x" ? rect.left + node.clientLeft : rect.top + node.clientTop;
-  const size = axis === "x" ? node.clientWidth : node.clientHeight;
+  const cuts = CLIPPING.has(overflow);
 
-  if (CLIPPING.has(overflow)) {
-    const margin = overflow === "clip" ? marginOf(style) : 0;
-
-    return { hi: start + size + margin, lo: start - margin, scrolls: false };
-  }
-
-  if (!SCROLLING.has(overflow) || node === DOC.documentElement(document)) {
+  if (
+    !(cuts || SCROLLING.has(overflow)) ||
+    node === DOC.documentElement(document)
+  ) {
     return null;
   }
 
-  const scroll = axis === "x" ? node.scrollLeft : node.scrollTop;
-  const full = axis === "x" ? node.scrollWidth : node.scrollHeight;
-  const end = start + size;
-  const max = flippedOf(style, axis, scroll)
-    ? end - scroll
-    : start - scroll + full;
+  const span = spanOf(node, node.getBoundingClientRect(), axis);
+  const moves = overflow !== "clip" && span.full > span.size + 1;
+
+  if (linear === null || span.layout <= 0) {
+    return cuts ? cutOf(span.near, span.far, moves) : null;
+  }
+
+  const sign = (axis === "x" ? linear.a : linear.d) < 0 ? -1 : 1;
+  const scale = (sign * span.outer) / span.layout;
+  const origin = sign > 0 ? span.near : span.far;
+  const margin = overflow === "clip" ? marginOf(style) : 0;
+  const ends = [
+    origin + scale * (span.inset - margin),
+    origin + scale * (span.inset + span.size + margin),
+  ];
+  const lo = Math.min(...ends);
+  const hi = Math.max(...ends);
+
+  if (cuts) {
+    return cutOf(lo, hi, moves);
+  }
+
+  const range = Math.max(0, span.full - span.size);
+  const [first, last] = flippedOf(style, axis, span.scroll)
+    ? [-range, 0]
+    : [0, range];
+  const shifts = [
+    -scale * (first - span.scroll),
+    -scale * (last - span.scroll),
+  ];
 
   return {
-    hi: end,
-    lo: start,
-    max,
-    min: max - full,
+    ahead: Math.max(...shifts),
+    back: Math.min(...shifts),
+    hi,
+    lo,
+    moves,
     scrolls: true,
   };
 };
@@ -371,16 +523,23 @@ const clipOf = (node: Element, reading: Reading): Clip | null => {
   }
 
   const style = getComputedStyle(node);
-  const x = axisOf(style.overflowX, style, "x", node);
-  const y = axisOf(style.overflowY, style, "y", node);
-  const clip = x || y ? { x, y } : null;
+  const open =
+    !(CLIPPING.has(style.overflowX) || SCROLLING.has(style.overflowX)) &&
+    !(CLIPPING.has(style.overflowY) || SCROLLING.has(style.overflowY));
+  const linear = open ? null : linearOf(node);
+  const x = open ? null : axisOf(style.overflowX, style, "x", node, linear);
+  const y = open ? null : axisOf(style.overflowY, style, "y", node, linear);
+  const clip = x || y ? { ox: scrollX, oy: scrollY, x, y } : null;
 
   reading.clips.set(node, clip);
 
   return clip;
 };
 
-const windowOf = (axes: (Axis | null)[], from: number): Axis | null => {
+const windowOf = (
+  axes: (Axis | null)[],
+  from: number
+): { lo: number; hi: number } | null => {
   const own = axes[from];
 
   if (!own) {
@@ -402,7 +561,7 @@ const windowOf = (axes: (Axis | null)[], from: number): Axis | null => {
     }
   }
 
-  return lo > hi ? null : { ...own, hi, lo };
+  return lo > hi ? null : { hi, lo };
 };
 
 const along = (axes: (Axis | null)[], start: number): number | null => {
@@ -413,16 +572,14 @@ const along = (axes: (Axis | null)[], start: number): number | null => {
 
     if (axis?.scrolls === true) {
       const view = windowOf(axes, index);
+      const lo = Math.max(at + axis.back, view?.lo ?? Infinity);
+      const hi = Math.min(at + axis.ahead, view?.hi ?? -Infinity);
 
-      if (
-        view === null ||
-        at < (axis.min ?? at) - ROUND ||
-        at > (axis.max ?? at) + ROUND
-      ) {
+      if (lo > hi + ROUND) {
         return null;
       }
 
-      at = Math.min(Math.max(at, view.lo), view.hi);
+      at = Math.min(Math.max(at, lo), Math.max(lo, hi));
     } else if (axis && (at < axis.lo || at > axis.hi)) {
       return null;
     }
@@ -824,6 +981,81 @@ const softOf = (t: Entry, other: Entry, reach: number): Soft => {
   return sameDestination(t, other) ? SAME_PLACE : null;
 };
 
+const clipsOf = (t: Entry): Element[] => {
+  if (t.clips === undefined) {
+    const clips: Element[] = [];
+
+    for (let node = parentOf(t.el); node; node = parentOf(node)) {
+      if (clipOf(node, t.reading)) {
+        clips.push(node);
+      }
+    }
+
+    t.clips = clips;
+  }
+
+  return t.clips;
+};
+
+const within = (axis: Axis | null, at: number, offset: number): boolean =>
+  axis === null ||
+  (at >= axis.lo + offset - ROUND && at <= axis.hi + offset + ROUND);
+
+const SEEN_TOGETHER = 0;
+const NEVER_TOGETHER = 1;
+const MAYBE_TOGETHER = 2;
+
+const togetherAt = (t: Entry, other: Entry, spot: Spot): number => {
+  const shared = new Set(clipsOf(other));
+  const own = new Set(clipsOf(t));
+  let moves = false;
+
+  for (const node of [
+    ...clipsOf(t).filter((el) => !shared.has(el)),
+    ...clipsOf(other).filter((el) => !own.has(el)),
+  ]) {
+    const clip = clipOf(node, t.reading);
+
+    if (clip) {
+      if (
+        !(within(clip.x, spot.x, clip.ox) && within(clip.y, spot.y, clip.oy))
+      ) {
+        return NEVER_TOGETHER;
+      }
+
+      moves ||= clip.x?.moves === true || clip.y?.moves === true;
+    }
+  }
+
+  return moves ? MAYBE_TOGETHER : SEEN_TOGETHER;
+};
+
+const hitOf = (t: Entry, other: Entry): Spot => {
+  const [center = { x: t.x + t.w / 2, y: t.y + t.h / 2 }] = centersOf(t);
+  let box: Box = other;
+  let gap = Infinity;
+
+  for (const next of boxesOf(other)) {
+    const distance = distanceToBox(center.x, center.y, next);
+
+    if (distance < gap) {
+      gap = distance;
+      box = next;
+    }
+  }
+
+  const x = Math.min(Math.max(center.x, box.x), box.x + box.w);
+  const y = Math.min(Math.max(center.y, box.y), box.y + box.h);
+
+  return { x: (center.x + x) / 2, y: (center.y + y) / 2 };
+};
+
+const unrelated = (t: Entry, other: Entry): boolean =>
+  !other.el.isConnected ||
+  frameIn(other) !== frameIn(t) ||
+  other.el.contains(t.el) ||
+  t.el.contains(other.el);
+
 const conflictOf = (
   t: Entry,
   grid: Grid,
@@ -842,19 +1074,17 @@ const conflictOf = (
     )) {
       const reach = seen.has(other) ? 0 : reachOf(t, other);
 
-      if (
-        reach === 0 ||
-        !other.el.isConnected ||
-        frameIn(other) !== frameIn(t) ||
-        other.el.contains(t.el) ||
-        t.el.contains(other.el)
-      ) {
+      if (reach === 0 || unrelated(t, other)) {
         continue;
       }
 
       seen.add(other);
 
-      if (live(other)) {
+      const together = live(other)
+        ? togetherAt(t, other, hitOf(t, other))
+        : NEVER_TOGETHER;
+
+      if (together !== NEVER_TOGETHER) {
         const reason = softOf(t, other, reach);
 
         if (reason !== null) {
@@ -862,6 +1092,8 @@ const conflictOf = (
             soft === null || reason.rank > (soft.reason?.rank ?? 0)
               ? { other, reason }
               : soft;
+        } else if (together === MAYBE_TOGETHER) {
+          unsure ??= { other, reason, scrolls: true };
         } else if (clearPair(t, other, ctx)) {
           return { other, reason };
         } else {
@@ -1685,6 +1917,9 @@ const AAA_SPEC: Spec = {
 const NEIGHBOR_REASON =
   "another element might cover it or the target next to it";
 
+const SCROLL_REASON =
+  "the target next to it scrolls inside a box this one is outside of, so how close they get depends on the scroll position";
+
 const INLINE_REASON =
   "it shares its line with a little non-target text, so the inline exception may apply";
 
@@ -1729,6 +1964,10 @@ const conflictReason = (
 ): string | null => {
   if (!conflict) {
     return null;
+  }
+
+  if (conflict.scrolls === true) {
+    return SCROLL_REASON;
   }
 
   if (!clearPair(t, conflict.other, ctx)) {
