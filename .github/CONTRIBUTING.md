@@ -75,6 +75,8 @@ pnpm size
 
 CI retries a failed test twice, but a test that passes only on a retry still fails the job, and so does a test file over its time budget: CI sets `TESTS_STRICT=1`, and the reporter in `scripts/test-hygiene.ts` lists both. Set `TESTS_STRICT=1` locally to get the same result. CI also runs every test file a pull request adds or changes five times in Chromium without retries.
 
+On a pull request, CI runs only the jobs your change can affect. `scripts/ci-changes.sh` reads the changed paths. `static` always runs. A change to `packages/` runs everything. A change to `apps/extension` adds `unit` and `flake`, and one to `apps/playground` adds the browser and oracle jobs. Changes to `apps/site`, the root Markdown files, `LICENSE`, `.github` templates and `.claude` stop at `static`. A `package.json` or HTML file anywhere, and any other path, runs everything, and so do pushes to `main` and manual runs. The required `ci` job passes when a job was skipped on purpose and fails when a job that should have run did not succeed.
+
 ## Rules for the code
 
 - No runtime dependencies in the package.
