@@ -1483,7 +1483,8 @@ const SUBJECTS = new WeakMap<
 const subjectsIn = (
   el: Element,
   names: ReadonlyMap<string, RegExp>,
-  ctx: RuleContext
+  ctx: RuleContext,
+  as: Element = el
 ): (readonly Subject[])[] | null => {
   let memo = SUBJECTS.get(names);
 
@@ -1492,7 +1493,7 @@ const subjectsIn = (
     SUBJECTS.set(names, memo);
   }
 
-  const keys = keysOf(el);
+  const keys = keysOf(as);
   const found: (readonly Subject[])[] = [];
 
   for (const sheet of cssIndexOf(el, ctx).sheets) {
@@ -1516,9 +1517,10 @@ const mayDeclareOn = (
   el: Element,
   names: ReadonlyMap<string, RegExp>,
   ctx: RuleContext,
-  ownless = false
+  ownless = false,
+  as: Element = el
 ): boolean => {
-  const found = subjectsIn(el, names, ctx);
+  const found = subjectsIn(el, names, ctx, as);
 
   return (
     found === null ||
@@ -1526,7 +1528,7 @@ const mayDeclareOn = (
       list.some(
         (subject) =>
           !(ownless && subject.own !== null) &&
-          safeMatches(el, subject.text) !== false
+          safeMatches(as, subject.text) !== false
       )
     )
   );

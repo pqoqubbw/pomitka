@@ -1434,6 +1434,22 @@ const SPRITES: readonly EdgeCase[] = [
   {
     expect: { "#t": "review" },
     html: page(
+      `<style>svg>path{fill:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite under a rule that matches the copy as a child of an svg",
+    why: "the copied symbol is an svg, so svg>path fills the copy black while the symbol keeps the gray",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>svg:not([width]){color:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite under an svg rule that only the copied symbol matches",
+    why: "the copied symbol becomes an svg without a width, so its color is black, not the button gray",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
       `<div style="color:#fff"><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24"><g color="#fff">${PATH}</g></symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#444"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button></div>`,
       "#101010"
     ),

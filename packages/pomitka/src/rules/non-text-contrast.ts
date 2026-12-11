@@ -39,7 +39,7 @@ import {
 } from "../core/reasons";
 import { note } from "../core/sheet";
 import { suggestColor } from "../core/suggest";
-import { capitalize } from "../core/text";
+import { capitalize, SVG_NS } from "../core/text";
 import type {
   CardCopy,
   Data,
@@ -1322,10 +1322,79 @@ const sameValue = (prop: string, a: string | null, b: string): boolean => {
   return prop !== "visibility" && Number(a) === leadingNumber(b);
 };
 
+const UNCOPIED = new Set(["image", "foreignObject", "script", "feImage"]);
+
+const LOCAL_ONLY = /^#/u;
+
+const copyable = (el: Element): boolean =>
+  el.namespaceURI === SVG_NS &&
+  !UNCOPIED.has(tagOf(el)) &&
+  (tagOf(el) !== "use" ||
+    (attrOf(el, "href") ?? attrOf(el, "xlink:href") ?? "#").startsWith("#"));
+
+const twinsOf = (top: Element): Map<Element, Element> | null => {
+  const inside = [...top.querySelectorAll("*")];
+
+  if (!copyable(top) || !inside.every(copyable)) {
+    return null;
+  }
+
+  const root =
+    tagOf(top) === "symbol"
+      ? DOC.createSvg(top.ownerDocument, "svg")
+      : top.cloneNode(false);
+
+  if (!(root instanceof Element)) {
+    return null;
+  }
+
+  if (tagOf(top) === "symbol") {
+    for (const attr of top.attributes) {
+      root.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
+    }
+  }
+
+  for (const child of top.childNodes) {
+    root.append(child.cloneNode(true));
+  }
+
+  const copies = [...root.querySelectorAll("*")];
+
+  return new Map([
+    [top, root],
+    ...inside.flatMap((el, index): [Element, Element][] => {
+      const twin = copies[index];
+
+      return twin === undefined ? [] : [[el, twin]];
+    }),
+  ]);
+};
+
+const copyRestyled = (el: Element, top: Element, ctx: RuleContext): boolean => {
+  const all = ctx.pass(
+    "non-text-contrast:twins",
+    () => new Map<Element, Map<Element, Element> | null>()
+  );
+  let twins = all.get(top);
+
+  if (twins === undefined) {
+    twins = twinsOf(top);
+    all.set(top, twins);
+  }
+
+  const twin = twins?.get(el);
+
+  return (
+    twin === undefined ||
+    mayDeclareOn(el, RESTYLES, ctx, true) ||
+    mayDeclareOn(el, RESTYLES, ctx, true, twin)
+  );
+};
+
 const restyled = (el: Element, top: Element, ctx: RuleContext): boolean => {
   const parent = parentOf(top);
 
-  if (parent === null || mayDeclareOn(el, RESTYLES, ctx, true)) {
+  if (parent === null || copyRestyled(el, top, ctx)) {
     return true;
   }
 
@@ -1459,7 +1528,7 @@ const maskOf = (shape: Element, ctx: RuleContext): Element | "none" | null => {
 
 const plainPart = (
   part: Element,
-  cloned: boolean,
+  top: Element | null,
   ctx: RuleContext
 ): boolean => {
   const style = getComputedStyle(part);
@@ -1470,7 +1539,7 @@ const plainPart = (
     Number(style.opacity) === 1 &&
     style.filter === "none" &&
     maskOf(part, ctx) === "none" &&
-    !(cloned && mayDeclareOn(part, RESTYLES, ctx, true))
+    !(top !== null && copyRestyled(part, top, ctx))
   );
 };
 
@@ -1493,7 +1562,7 @@ const agreedKind = (part: Element, stylers: readonly Styler[]): MaskKind => {
 const maskInk = (
   mask: Element,
   stylers: readonly Styler[],
-  cloned: boolean,
+  top: Element | null,
   ctx: RuleContext
 ): Drawn[] | null => {
   const parts = mask.querySelectorAll("*");
@@ -1502,15 +1571,13 @@ const maskInk = (
   if (
     !MASK_MODES.has(live(mask, "mask-type") ?? "") ||
     parts.length > MAX_SHAPES ||
-    (cloned && mayDeclareOn(mask, RESTYLES, ctx, true))
+    (top !== null && copyRestyled(mask, top, ctx))
   ) {
     return null;
   }
 
   for (const part of parts) {
-    const kind = plainPart(part, cloned, ctx)
-      ? agreedKind(part, stylers)
-      : null;
+    const kind = plainPart(part, top, ctx) ? agreedKind(part, stylers) : null;
 
     if (kind === null) {
       return null;
@@ -1706,7 +1773,12 @@ const copyInk = (
   const masked =
     mask === null || mask === "none"
       ? null
-      : maskInk(mask, cloned ? [live, styler] : [live], cloned, ctx);
+      : maskInk(
+          mask,
+          cloned ? [live, styler] : [live],
+          cloned ? top : null,
+          ctx
+        );
 
   if (
     tag === "image" ||
@@ -1729,7 +1801,7 @@ const liveMask = (
 ): Drawn[] | null => {
   const mask = maskOf(shape, ctx);
   const masked =
-    mask === null || mask === "none" ? null : maskInk(mask, [live], false, ctx);
+    mask === null || mask === "none" ? null : maskInk(mask, [live], null, ctx);
 
   if (
     mask === null ||

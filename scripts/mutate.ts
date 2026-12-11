@@ -69,7 +69,11 @@ const SHARD_INDEX = SHARD[0] ?? 0;
 const SHARD_COUNT = SHARD[1] ?? 1;
 const OUT = path.join(ROOT, `.vitest/mutate-${SHARD_INDEX}.json`);
 const WORK = path.join(
-  process.env.POMITKA_MUTATE_DIR ?? path.join(tmpdir(), "pomitka-mutate"),
+  process.env.POMITKA_MUTATE_DIR ??
+    path.join(
+      tmpdir(),
+      `pomitka-mutate-${createHash("sha1").update(ROOT).digest("hex").slice(0, 8)}`
+    ),
   `shard-${SHARD_INDEX}`
 );
 const SOURCE = path.join(WORK, "src");
