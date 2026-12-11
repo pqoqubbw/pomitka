@@ -1740,6 +1740,8 @@ const FADES: Fade[] = [];
 
 const FADE = new Map<number, number>();
 
+const FADE_LINES = 2.5;
+
 const linesOf = (text: TextBox): DOMRect[] => {
   const { node } = text;
 
@@ -1792,12 +1794,14 @@ const truncated = (
       maskTruncates(style, box, seen, {
         axis: "x",
         clip: [pad.left - box.left, pad.right - box.left],
+        fade: line.height * FADE_LINES,
         least: line.height / 2,
       })) ||
     (CLIPPING.has(style.overflowY) &&
       maskTruncates(style, box, seen, {
         axis: "y",
         clip: [pad.top - box.top, pad.bottom - box.top],
+        fade: line.height * FADE_LINES,
         least: line.height,
       }))
   );
@@ -6312,6 +6316,10 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
 
   const inks = INK.color === null ? inksOf(el, found, ctx) : null;
 
+  if (inks === "lost") {
+    return unknownReview(CLIPPED_REASON, needOf(found, ctx), found);
+  }
+
   return inks === null
     ? checkSample(el, inkedSample(found), ctx)
     : inkOutcome(el, found, inks, ctx);
@@ -6338,10 +6346,18 @@ const shadowless = (style: CSSStyleDeclaration): boolean =>
 const stillPaint = (node: Element, style: CSSStyleDeclaration): boolean =>
   style.animationName === "none" && (node.getAnimations?.().length ?? 0) === 0;
 
-const clipOwner = (
-  from: Element,
-  ctx: RuleContext
-): { at: Element; path: Element[] } | null => {
+const IN_FLOW: ReadonlySet<string> = new Set(["static", "relative"]);
+
+const lifted = (style: CSSStyleDeclaration): boolean =>
+  !IN_FLOW.has(style.position) ||
+  [style.transform, style.translate, style.rotate, style.scale].some(
+    (value) => value !== "" && value !== "none"
+  ) ||
+  (style.willChange !== "" && style.willChange !== "auto");
+
+type Owner = { at: Element; path: Element[] };
+
+const clipOwner = (from: Element, ctx: RuleContext): Owner | null | "lost" => {
   const path: Element[] = [];
   let node: Element | null = from;
 
@@ -6350,6 +6366,10 @@ const clipOwner = (
 
     if (textClipped(layer.style)) {
       return { at: node, path: [...path, node] };
+    }
+
+    if (lifted(layer.style)) {
+      return "lost";
     }
 
     if (
@@ -6373,19 +6393,56 @@ const clipOwner = (
 const inkKey = ({ a, b, g, r }: Rgba): string =>
   [r, g, b, a].map((channel) => Math.round(channel * INK_KEY)).join(",");
 
-const inksOf = (el: Element, sample: Sample, ctx: RuleContext): Inks | null => {
-  const { style } = sample;
+const inkable = (sample: Sample): boolean =>
+  !sample.unread &&
+  sample.fg.rgba.a === 0 &&
+  !stroked(sample.style) &&
+  shadowless(sample.style);
 
-  if (
-    sample.unread ||
-    sample.fg.rgba.a !== 0 ||
-    stroked(style) ||
-    !shadowless(style)
-  ) {
+const gradientsOnly = (node: Element, style: CSSStyleDeclaration): boolean =>
+  stillPaint(node, style) &&
+  argsOfList(style.backgroundImage).every(
+    (layer) => layer === "none" || GRADIENT_CALL.test(layer)
+  );
+
+const ZERO_AT: ReadonlySet<string> = new Set([
+  "0% 0%",
+  "0px 0px",
+  "0% 0px",
+  "0px 0%",
+]);
+
+const placedIn = (
+  rect: DOMRect,
+  style: CSSStyleDeclaration
+): DOMRect | null => {
+  const origins = new Set(argsOfList(style.backgroundOrigin));
+  const [origin = "padding-box"] = origins;
+
+  return origins.size <= 1 &&
+    argsOfList(style.backgroundPosition).every((at) => ZERO_AT.has(at)) &&
+    argsOfList(style.backgroundSize).every(
+      (size) => size === "auto" || size === "auto auto"
+    )
+    ? boxIn(rect, style, origin)
+    : null;
+};
+
+const inksOf = (
+  el: Element,
+  sample: Sample,
+  ctx: RuleContext
+): Inks | null | "lost" => {
+  if (!inkable(sample)) {
     return null;
   }
 
   const owner = clipOwner(sample.from, ctx);
+
+  if (owner === "lost") {
+    return owner;
+  }
+
   const own = owner === null ? null : readLayer(owner.at, ctx).style;
   const back = own === null ? null : parseColor(own.backgroundColor);
 
@@ -6394,10 +6451,7 @@ const inksOf = (el: Element, sample: Sample, ctx: RuleContext): Inks | null => {
     own === null ||
     back === null ||
     back.outOfGamut ||
-    !stillPaint(owner.at, own) ||
-    !argsOfList(own.backgroundImage).every(
-      (layer) => layer === "none" || GRADIENT_CALL.test(layer)
-    )
+    !gradientsOnly(owner.at, own)
   ) {
     return null;
   }
@@ -6406,11 +6460,12 @@ const inksOf = (el: Element, sample: Sample, ctx: RuleContext): Inks | null => {
     sample.first === null
       ? el.getBoundingClientRect()
       : textRectOf(sample.first);
-  const box =
+  const placed =
     owner.at.getClientRects().length === 1 &&
     !travels(owner.path, owner.at, ctx)
-      ? rectOf(owner.at, ctx)
+      ? placedIn(rectOf(owner.at, ctx), own)
       : null;
+  const box = placed !== null && contains(placed, text) ? placed : null;
   const hull = gradientHull(own, box, text);
   const colors = new Map(
     (hull ?? []).map((color) => {

@@ -356,55 +356,6 @@ const maskIsInert = (
   return rects !== null && reaches(rects, localOf(text, box), scroll);
 };
 
-type Cut = { axis: Axis; clip: Span; least: number };
-
-const keptSpan = (
-  rects: readonly Region[],
-  text: Region,
-  { axis, clip }: Cut
-): Span | null => {
-  const along = axis === "x";
-  const start = along ? text.x : text.y;
-  const end = start + (along ? text.w : text.h);
-  const from = Math.max(start, clip[0]);
-  const to = Math.min(end, clip[1]);
-  const spans = merged(
-    rects
-      .filter((rect) =>
-        along
-          ? rect.y <= text.y + SLACK &&
-            rect.y + rect.h >= text.y + text.h - SLACK
-          : rect.x <= text.x + SLACK &&
-            rect.x + rect.w >= text.x + text.w - SLACK
-      )
-      .map((rect): Span =>
-        along ? [rect.x, rect.x + rect.w] : [rect.y, rect.y + rect.h]
-      )
-  ).filter(([low, high]) => high > from + SLACK && low < to - SLACK);
-  const [span] = spans;
-
-  if (span === undefined || spans.length > 1) {
-    return null;
-  }
-
-  const head = span[0] <= from + SLACK || start < clip[0] - SLACK;
-  const tail = span[1] >= to - SLACK || end > clip[1] + SLACK;
-
-  return head && tail ? [Math.max(span[0], from), Math.min(span[1], to)] : null;
-};
-
-const maskTruncates = (
-  style: CSSStyleDeclaration,
-  box: DOMRect,
-  text: DOMRect,
-  cut: Cut
-): boolean => {
-  const rects = opaqueOf(style, box);
-  const kept = rects === null ? null : keptSpan(rects, localOf(text, box), cut);
-
-  return kept !== null && kept[1] - kept[0] >= cut.least;
-};
-
 type Range = { hi: number; lo: number };
 
 const alphaAt = (
@@ -490,6 +441,106 @@ const plainBoxes = (style: CSSStyleDeclaration): boolean =>
       value === "" ||
       argsOfList(value).every((item) => item.trim() === "border-box")
   );
+
+type Cut = { axis: Axis; clip: Span; fade: number; least: number };
+
+const WHOLE: ReadonlySet<string> = new Set(["auto", "auto auto", "100% 100%"]);
+
+const ORIGIN: ReadonlySet<string> = new Set(["0% 0%", "0px 0px"]);
+
+const keptSpan = (
+  rects: readonly Region[],
+  text: Region,
+  { axis, clip }: Cut
+): Span | null => {
+  const along = axis === "x";
+  const start = along ? text.x : text.y;
+  const end = start + (along ? text.w : text.h);
+  const from = Math.max(start, clip[0]);
+  const to = Math.min(end, clip[1]);
+  const spans = merged(
+    rects
+      .filter((rect) =>
+        along
+          ? rect.y <= text.y + SLACK &&
+            rect.y + rect.h >= text.y + text.h - SLACK
+          : rect.x <= text.x + SLACK &&
+            rect.x + rect.w >= text.x + text.w - SLACK
+      )
+      .map((rect): Span =>
+        along ? [rect.x, rect.x + rect.w] : [rect.y, rect.y + rect.h]
+      )
+  ).filter(([low, high]) => high > from + SLACK && low < to - SLACK);
+  const [span] = spans;
+
+  return span === undefined || spans.length > 1
+    ? null
+    : [Math.max(span[0], from), Math.min(span[1], to)];
+};
+
+const wholeMask = (style: CSSStyleDeclaration): boolean =>
+  plainMode(style) &&
+  plainBoxes(style) &&
+  argsOfList(style.maskSize).every((size) => WHOLE.has(size)) &&
+  argsOfList(style.maskPosition).every((at) => ORIGIN.has(at));
+
+const fadesOut = (
+  alpha: (p: number) => number,
+  edge: number,
+  inward: number,
+  opaque: number,
+  { clip, fade }: Cut
+): boolean =>
+  alpha(edge) === 0 &&
+  alpha(edge + inward) > 0 &&
+  Math.abs(edge - opaque) <= Math.min(fade, (clip[1] - clip[0]) / 2);
+
+const maskTruncates = (
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  text: DOMRect,
+  cut: Cut
+): boolean => {
+  const layers = linearLayers(style.maskImage);
+  const [inner] = layers ?? [];
+  const layer =
+    inner === undefined || layers?.length !== 1 || !wholeMask(style)
+      ? null
+      : layerOf(inner, box.width, box.height);
+
+  if (layer === null || layer.axis !== cut.axis) {
+    return false;
+  }
+
+  const along = cut.axis === "x";
+  const length = along ? box.width : box.height;
+  const at = stopsAt(layer.stops, length);
+  const alphas = layer.stops.map((stop) => stop.alpha);
+  const alpha = (p: number): number =>
+    alphaAt(at, alphas, layer.reversed ? length - p : p);
+  const local = localOf(text, box);
+  const kept = keptSpan(
+    opaqueRects(layer, { h: box.height, w: box.width, x: 0, y: 0 }),
+    local,
+    cut
+  );
+  const start = along ? local.x : local.y;
+  const end = start + (along ? local.w : local.h);
+  const [low, high] = cut.clip;
+
+  if (kept === null || kept[1] - kept[0] < cut.least) {
+    return false;
+  }
+
+  const head =
+    kept[0] <= Math.max(start, low) + SLACK ||
+    (start < low - SLACK && fadesOut(alpha, low, 1, kept[0], cut));
+  const tail =
+    kept[1] >= Math.min(end, high) - SLACK ||
+    (end > high + SLACK && fadesOut(alpha, high, -1, kept[1], cut));
+
+  return head && tail;
+};
 
 const maskRange = (
   style: CSSStyleDeclaration,

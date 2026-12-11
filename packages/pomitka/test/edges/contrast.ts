@@ -409,6 +409,48 @@ const GRADIENTS: readonly EdgeCase[] = [
     why: "the fill moves, so the colors under the glyphs keep changing",
   },
   {
+    expect: { "#t": "none" },
+    html: p(
+      "box-sizing:border-box;width:400px;padding:0 0 0 250px;background:linear-gradient(90deg,#000 0 50%,#fff 50%);background-origin:content-box;background-clip:text;-webkit-background-clip:text;color:transparent",
+      "Hi"
+    ),
+    name: "gradient text laid across its content box",
+    why: "the gradient starts at the content box, so the text sits on its black half at 21:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p(
+      "box-sizing:border-box;width:400px;padding:0 0 0 250px;background:linear-gradient(90deg,#fff 0 50%,#000 50%);background-origin:content-box;background-clip:text;-webkit-background-clip:text;color:transparent",
+      "Hi"
+    ),
+    name: "white half of gradient text laid across its content box",
+    why: "the text sits on the white half of the content-box gradient, 1:1 on white",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p(
+      "box-sizing:border-box;width:500px;padding:0 0 0 200px;border-left:200px solid transparent;background:linear-gradient(90deg,#fff 0 75%,#000 75%);background-clip:text;-webkit-background-clip:text;color:transparent",
+      "Hi"
+    ),
+    name: "gradient text behind a thick left border",
+    why: "the gradient runs across the 300 px padding box, so the text at 200 px sits on white; across the border box it would sit on black",
+  },
+  {
+    expect: { "#t": "review" },
+    html: p(
+      "box-sizing:border-box;width:400px;padding:0 0 0 250px;background:linear-gradient(90deg,#000 0 25%,#fff 25%);background-position:300px 0;background-clip:text;-webkit-background-clip:text;color:transparent",
+      "Hi"
+    ),
+    name: "gradient text with a shifted background position",
+    why: "the shifted tile is not modelled, so every color of the gradient counts and black passes while white fails",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<p style="${BASE}background:linear-gradient(90deg,#000,#222);background-clip:text;-webkit-background-clip:text;color:transparent">Plain <span id="t" style="display:inline-block;transform:translateX(1px)">moved</span></p>`,
+    name: "transformed span inside gradient text",
+    why: "Chrome paints the parent's gradient only partly through a transformed child",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<p style="${BASE}background:linear-gradient(90deg,#ccc,#ddd);background-clip:text;-webkit-background-clip:text;color:transparent">Gradient <span id="t">inner words</span></p>`,
     name: "light grey gradient text through a plain inner span",

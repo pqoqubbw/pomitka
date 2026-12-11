@@ -71,6 +71,29 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: command("oklch(0.96 0 0)", MCP, {
+      mask: "linear-gradient(90deg, rgb(0, 0, 0) 12px, rgba(0, 0, 0, 0))",
+      want: 'data-expect="contrast:review"',
+      width: 300,
+    }),
+    name: "overflowing command that fades over almost its whole box",
+  },
+  {
+    html: command("oklch(0.96 0 0)", MCP, {
+      mask: "linear-gradient(90deg, rgb(0, 0, 0) calc(100% - 32px), rgba(0, 0, 0, 0)); mask-size: 150px 100%; -webkit-mask-size: 150px 100%; mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat",
+      want: 'data-expect="contrast:review"',
+      width: 300,
+    }),
+    name: "overflowing command under a fade sized to half its box",
+  },
+  {
+    html: command("oklch(0.96 0 0)", MCP, {
+      mask: "linear-gradient(90deg, rgb(0, 0, 0) calc(100% - 64px), rgba(0, 0, 0, 0) calc(100% - 32px))",
+      want: 'data-expect="contrast:review"',
+    }),
+    name: "overflowing command that is fully hidden before the clip edge",
+  },
+  {
+    html: command("oklch(0.96 0 0)", MCP, {
       mask: `url('${RING('<rect width="80" height="48" fill="black"/>')}')`,
       want: 'data-expect="contrast:review"',
     }),
