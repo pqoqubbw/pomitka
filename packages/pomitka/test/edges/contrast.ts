@@ -429,11 +429,11 @@ const GRADIENTS: readonly EdgeCase[] = [
   {
     expect: { "#t": "certain" },
     html: p(
-      "box-sizing:border-box;width:500px;padding:0 0 0 200px;border-left:200px solid transparent;background:linear-gradient(90deg,#fff 0 75%,#000 75%);background-clip:text;-webkit-background-clip:text;color:transparent",
+      "box-sizing:border-box;width:600px;padding:0 0 0 200px;border-left:300px solid transparent;background:linear-gradient(90deg,#fff 0 80%,#000 80%);background-clip:text;-webkit-background-clip:text;color:transparent",
       "Hi"
     ),
     name: "gradient text behind a thick left border",
-    why: "the gradient runs across the 300 px padding box, so the text at 200 px sits on white; across the border box it would sit on black",
+    why: "the gradient runs across the 300 px padding box, so the text from 200 px sits on white up to 240 px; across the border box it would start at 83%, on black",
   },
   {
     expect: { "#t": "review" },

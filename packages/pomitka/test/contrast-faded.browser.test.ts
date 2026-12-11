@@ -32,10 +32,10 @@ const TAIL =
 const command = (
   color: string,
   text: string,
-  { mask = TAIL, want = "", width = 283 } = {}
+  { mask = TAIL, want = "", width = "283px" } = {}
 ): string => `
   <div style="display: flex; padding: 4px 4px 4px 16px; background: oklch(0.215 0 0); font: 13px/21.6px monospace">
-    <code ${want} tabindex="0" style="display: block; width: ${width}px; overflow: hidden; white-space: nowrap; color: ${color}; mask-image: ${mask}; -webkit-mask-image: ${mask}">${text}</code>
+    <code ${want} tabindex="0" style="display: block; width: ${width}; overflow: hidden; white-space: nowrap; color: ${color}; mask-image: ${mask}; -webkit-mask-image: ${mask}">${text}</code>
   </div>`;
 
 const MCP = "claude mcp add --transport http arc https://uiarc.dev/api/mcp";
@@ -52,13 +52,13 @@ const CASES: readonly { name: string; html: string }[] = [
     name: "dim install command cut by a fade where it overflows",
   },
   {
-    html: command("oklch(0.96 0 0)", "npx uiarc", { width: 200 }),
+    html: command("oklch(0.96 0 0)", "npx uiarc", { width: "200px" }),
     name: "short command ends before the fade",
   },
   {
     html: command("oklch(0.96 0 0)", "npx uiarc add", {
       want: 'data-expect="contrast:review"',
-      width: 110,
+      width: "14ch",
     }),
     name: "command that fits fades out at its end",
   },
@@ -73,7 +73,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: command("oklch(0.96 0 0)", MCP, {
       mask: "linear-gradient(90deg, rgb(0, 0, 0) 12px, rgba(0, 0, 0, 0))",
       want: 'data-expect="contrast:review"',
-      width: 300,
+      width: "300px",
     }),
     name: "overflowing command that fades over almost its whole box",
   },
@@ -81,7 +81,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: command("oklch(0.96 0 0)", MCP, {
       mask: "linear-gradient(90deg, rgb(0, 0, 0) calc(100% - 32px), rgba(0, 0, 0, 0)); mask-size: 150px 100%; -webkit-mask-size: 150px 100%; mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat",
       want: 'data-expect="contrast:review"',
-      width: 300,
+      width: "300px",
     }),
     name: "overflowing command under a fade sized to half its box",
   },
@@ -116,7 +116,9 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <div style="width: 320px; padding: 16px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
-        <p data-expect="contrast:review" style="width: 160px; height: 80px; margin: 0; overflow: hidden; color: rgb(85, 85, 85); mask-image: linear-gradient(rgb(0, 0, 0) 50%, rgba(0, 0, 0, 0)); -webkit-mask-image: linear-gradient(rgb(0, 0, 0) 50%, rgba(0, 0, 0, 0))">A short note that wraps over a few lines and ends inside the fade.</p>
+        <p data-expect="contrast:review" style="width: 160px; height: 80px; margin: 0; overflow: hidden; white-space: pre-line; color: rgb(85, 85, 85); mask-image: linear-gradient(rgb(0, 0, 0) 50%, rgba(0, 0, 0, 0)); -webkit-mask-image: linear-gradient(rgb(0, 0, 0) 50%, rgba(0, 0, 0, 0))">Short note
+ends three
+lines down</p>
       </div>`,
     name: "short note fades out without overflowing its box",
   },
