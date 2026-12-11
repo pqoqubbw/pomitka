@@ -69,6 +69,10 @@ type Live = (t: Entry) => boolean;
 
 type Box = { x: number; y: number; w: number; h: number };
 
+type Line = { band: Box | null; beside: number; stacked: boolean };
+
+type Seen = { top: number; bottom: number };
+
 type Bucket = Entry | Entry[];
 
 type Grid = Map<number, Map<number, Bucket>>;
@@ -966,6 +970,64 @@ const rowOf = (el: Element): Element | null => {
   return row && ROWS.has(getComputedStyle(row).display) ? item : null;
 };
 
+const itemIn = (node: Node, row: Element): Node => {
+  let item = node;
+
+  for (
+    let parent = parentOf(node);
+    parent && parent !== row;
+    parent = parentOf(parent)
+  ) {
+    if (getComputedStyle(parent).display !== "contents") {
+      item = parent;
+    }
+  }
+
+  return item;
+};
+
+const seenOf = (node: Node, item: Node): Seen | null => {
+  let top = Number.NEGATIVE_INFINITY;
+  let bottom = Number.POSITIVE_INFINITY;
+
+  if (node === item) {
+    return { bottom, top };
+  }
+
+  for (let el = parentOf(node); el; el = el === item ? null : parentOf(el)) {
+    const style = getComputedStyle(el);
+
+    if (
+      OUT_OF_FLOW.has(style.position) ||
+      style.getPropertyValue("-webkit-line-clamp") === "1"
+    ) {
+      return null;
+    }
+
+    if (CLIPPING.has(style.overflowY)) {
+      const rect = el.getBoundingClientRect();
+
+      top = Math.max(top, rect.top);
+      bottom = Math.min(bottom, rect.bottom);
+    }
+  }
+
+  return { bottom, top };
+};
+
+const stackOn = (line: Line, seen: Seen | null, rect: DOMRect): void => {
+  const mid = (rect.top + rect.bottom) / 2;
+
+  if (!seen || mid <= seen.top || mid >= seen.bottom) {
+    return;
+  }
+
+  const band = { h: rect.height, w: rect.width, x: rect.left, y: rect.top };
+
+  line.band ??= band;
+  line.stacked ||= !sameLine(line.band, band);
+};
+
 const besideText = (t: Entry, item: Element): boolean => {
   const row = parentOf(item);
   const box = rectOf(t);
@@ -1010,6 +1072,7 @@ const besideText = (t: Entry, item: Element): boolean => {
     }
   );
   const range = DOC.createRange(document);
+  const items = new Map<Node, Line>();
 
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const count = countOf(node);
@@ -1017,35 +1080,72 @@ const besideText = (t: Entry, item: Element): boolean => {
     const style = count > 0 && parent ? getComputedStyle(parent) : null;
 
     if (style && shows(style)) {
+      const key = itemIn(node, row);
+      const line = items.get(key) ?? { band: null, beside: 0, stacked: false };
+      const seen = seenOf(node, key);
+      let beside = false;
+
+      items.set(key, line);
       range.selectNodeContents(node);
 
       for (const rect of range.getClientRects()) {
+        if (rect.width <= 0) {
+          continue;
+        }
+
         const mid = (rect.top + rect.bottom) / 2;
 
-        if (
-          rect.width > 0 &&
+        stackOn(line, seen, rect);
+
+        beside ||=
           t.sh <= Math.max(lineBoxOf(style), rect.height) + ROUND &&
           ((mid >= box.top && mid <= box.bottom) ||
-            (middle >= rect.top && middle <= rect.bottom))
-        ) {
-          length += count;
-          break;
-        }
+            (middle >= rect.top && middle <= rect.bottom));
       }
 
-      if (length >= TEXT_MIN) {
-        return true;
+      if (beside) {
+        line.beside += count;
       }
     }
   }
 
-  return false;
+  for (const line of items.values()) {
+    if (!line.stacked) {
+      length += line.beside;
+    }
+  }
+
+  return length >= TEXT_MIN;
 };
 
 const rowText = (t: Entry): boolean => {
   const item = rowOf(t.el);
 
   return item !== null && besideText(t, item);
+};
+
+const wrapText = (t: Entry): boolean => {
+  const item = rowOf(t.el);
+  const row = item ? parentOf(item) : null;
+
+  if (!row) {
+    return false;
+  }
+
+  const style = getComputedStyle(row);
+  let length = 0;
+
+  if (style.flexWrap === "nowrap") {
+    return false;
+  }
+
+  for (const node of row.childNodes) {
+    if (isTextNode(node)) {
+      length += countOf(node);
+    }
+  }
+
+  return length >= TEXT_MIN && shows(style);
 };
 
 const UA_PROBES = new WeakMap<Document, Map<string, string>>();
@@ -1473,7 +1573,11 @@ const textReason = (t: Entry, text: Words): string | null => {
     return LONG_REASON;
   }
 
-  return rowText(t) ? ROW_REASON : null;
+  if (rowText(t)) {
+    return ROW_REASON;
+  }
+
+  return wrapText(t) ? FLOW_REASON : null;
 };
 
 const conflictReason = (
