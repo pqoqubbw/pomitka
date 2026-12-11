@@ -1553,6 +1553,20 @@ const TARGET: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "certain" },
+    html: '<div style="display:flex;align-items:center;gap:12px;width:360px;margin:40px 8px;padding:14px;font:15px/1.5 sans-serif"><div style="width:40px;height:40px;border-radius:99px;background:#ddd;flex-shrink:0"></div><div style="flex:1;min-width:0"><strong style="display:block">mira okafor</strong><span style="font-size:13px">design</span><span style="display:block;font-size:12px">member since 2021</span></div><button id="a" aria-label="edit mira okafor" style="width:18px;height:18px;padding:0;border:0;background:#ddd"></button></div>',
+    level: "aaa",
+    name: "team card: icon button beside a stacked name and role",
+    why: "WCAG 2.5.5: the name, role and date are lines of a block of their own, so they set no line the button sits in, and an 18 px button misses 44 px",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<div style="display:flex;align-items:center;gap:12px;width:360px;margin:40px 8px;font:15px/1.5 sans-serif"><div style="flex:1;min-width:0"><span>mira okafor</span> <span style="font-size:13px">design</span></div><button id="a" aria-label="edit mira okafor" style="width:18px;height:18px;padding:0;border:0;background:#ddd"></button></div>',
+    level: "aaa",
+    name: "team row: icon button beside a one-line name",
+    why: "WCAG 2.5.5 inline exception: the button is no taller than the one line of text beside it, whether that text constrains it is a judgement call",
+  },
+  {
+    expect: { "#a": "certain" },
     html: `<div style="${ROW}"><a href="/item?id=2" style="${SMALL};display:block"></a><a id="a" href="/item?id=2" style="${SMALL};display:block"></a><button style="${SMALL}"></button></div>`,
     name: "hacker news: same-place link does not hide another neighbour",
     why: "WCAG 2.5.8: links to the same page count as one target, but the button on the other side is a separate target whose circle overlaps",

@@ -69,6 +69,8 @@ type Live = (t: Entry) => boolean;
 
 type Box = { x: number; y: number; w: number; h: number };
 
+type Line = { band: Box | null; beside: number; stacked: boolean };
+
 type Bucket = Entry | Entry[];
 
 type Grid = Map<number, Map<number, Bucket>>;
@@ -966,6 +968,22 @@ const rowOf = (el: Element): Element | null => {
   return row && ROWS.has(getComputedStyle(row).display) ? item : null;
 };
 
+const itemIn = (node: Node, row: Element): Node => {
+  let item = node;
+
+  for (
+    let parent = parentOf(node);
+    parent && parent !== row;
+    parent = parentOf(parent)
+  ) {
+    if (getComputedStyle(parent).display !== "contents") {
+      item = parent;
+    }
+  }
+
+  return item;
+};
+
 const besideText = (t: Entry, item: Element): boolean => {
   const row = parentOf(item);
   const box = rectOf(t);
@@ -1010,6 +1028,7 @@ const besideText = (t: Entry, item: Element): boolean => {
     }
   );
   const range = DOC.createRange(document);
+  const items = new Map<Node, Line>();
 
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const count = countOf(node);
@@ -1017,29 +1036,48 @@ const besideText = (t: Entry, item: Element): boolean => {
     const style = count > 0 && parent ? getComputedStyle(parent) : null;
 
     if (style && shows(style)) {
+      const key = itemIn(node, row);
+      const line = items.get(key) ?? { band: null, beside: 0, stacked: false };
+      let beside = false;
+
+      items.set(key, line);
       range.selectNodeContents(node);
 
       for (const rect of range.getClientRects()) {
-        const mid = (rect.top + rect.bottom) / 2;
+        if (rect.width <= 0) {
+          continue;
+        }
 
-        if (
-          rect.width > 0 &&
+        const mid = (rect.top + rect.bottom) / 2;
+        const band = {
+          h: rect.height,
+          w: rect.width,
+          x: rect.left,
+          y: rect.top,
+        };
+
+        line.band ??= band;
+        line.stacked ||= !sameLine(line.band, band);
+
+        beside ||=
           t.sh <= Math.max(lineBoxOf(style), rect.height) + ROUND &&
           ((mid >= box.top && mid <= box.bottom) ||
-            (middle >= rect.top && middle <= rect.bottom))
-        ) {
-          length += count;
-          break;
-        }
+            (middle >= rect.top && middle <= rect.bottom));
       }
 
-      if (length >= TEXT_MIN) {
-        return true;
+      if (beside) {
+        line.beside += count;
       }
     }
   }
 
-  return false;
+  for (const line of items.values()) {
+    if (!line.stacked) {
+      length += line.beside;
+    }
+  }
+
+  return length >= TEXT_MIN;
 };
 
 const rowText = (t: Entry): boolean => {
