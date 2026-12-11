@@ -283,20 +283,16 @@ const areaOf = (
   };
 };
 
-const maskIsInert = (
+const opaqueOf = (
   style: CSSStyleDeclaration,
-  box: DOMRect,
-  text: DOMRect,
-  scroll: Scroll
-): boolean => {
-  const image = style.maskImage;
-
-  const layers = linearLayers(image);
+  box: DOMRect
+): Region[] | null => {
+  const layers = linearLayers(style.maskImage);
 
   const composite = layers === null ? null : compositeOf(style, layers.length);
 
   if (layers === null || composite === null || !plainMode(style)) {
-    return false;
+    return null;
   }
 
   const sizes = argsOfList(style.maskSize);
@@ -325,7 +321,7 @@ const maskIsInert = (
     const layer = region === null ? null : layerOf(inner, region.w, region.h);
 
     if (region === null || layer === null || clip === null) {
-      return false;
+      return null;
     }
 
     perLayer.push(intersectAll(opaqueRects(layer, region), [clip]));
@@ -339,16 +335,74 @@ const maskIsInert = (
     }
   }
 
-  return reaches(
-    rects,
-    {
-      h: text.height,
-      w: text.width,
-      x: text.left - box.left,
-      y: text.top - box.top,
-    },
-    scroll
-  );
+  return rects;
+};
+
+const localOf = (text: DOMRect, box: DOMRect): Region => ({
+  h: text.height,
+  w: text.width,
+  x: text.left - box.left,
+  y: text.top - box.top,
+});
+
+const maskIsInert = (
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  text: DOMRect,
+  scroll: Scroll
+): boolean => {
+  const rects = opaqueOf(style, box);
+
+  return rects !== null && reaches(rects, localOf(text, box), scroll);
+};
+
+type Cut = { axis: Axis; clip: Span; least: number };
+
+const keptSpan = (
+  rects: readonly Region[],
+  text: Region,
+  { axis, clip }: Cut
+): Span | null => {
+  const along = axis === "x";
+  const start = along ? text.x : text.y;
+  const end = start + (along ? text.w : text.h);
+  const from = Math.max(start, clip[0]);
+  const to = Math.min(end, clip[1]);
+  const spans = merged(
+    rects
+      .filter((rect) =>
+        along
+          ? rect.y <= text.y + SLACK &&
+            rect.y + rect.h >= text.y + text.h - SLACK
+          : rect.x <= text.x + SLACK &&
+            rect.x + rect.w >= text.x + text.w - SLACK
+      )
+      .map((rect): Span =>
+        along ? [rect.x, rect.x + rect.w] : [rect.y, rect.y + rect.h]
+      )
+  ).filter(([low, high]) => high > from + SLACK && low < to - SLACK);
+  const [span] = spans;
+
+  if (span === undefined || spans.length > 1) {
+    return null;
+  }
+
+  const head = span[0] <= from + SLACK || start < clip[0] - SLACK;
+  const tail = span[1] >= to - SLACK || end > clip[1] + SLACK;
+
+  return head && tail ? [Math.max(span[0], from), Math.min(span[1], to)] : null;
+};
+
+const maskTruncates = (
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  text: DOMRect,
+  cut: Cut
+): boolean => {
+  const rects = opaqueOf(style, box);
+  const kept = rects === null ? null : keptSpan(rects, localOf(text, box), cut);
+
+  return kept !== null && kept[1] - kept[0] >= cut.least;
 };
 
 type Range = { hi: number; lo: number };
@@ -526,4 +580,5 @@ const maskPeak = (style: CSSStyleDeclaration): number | null => {
   return peak;
 };
 
-export { maskIsInert, maskPeak, maskRange };
+export { maskIsInert, maskPeak, maskRange, maskTruncates };
+export type { Cut };
