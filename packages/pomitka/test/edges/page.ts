@@ -1416,19 +1416,19 @@ const TARGET: readonly EdgeCase[] = [
   {
     expect: { "#a": "certain" },
     html: `<div style="${ROW}"><a id="a" href="/docs" aria-label="Docs" style="${SMALL};display:block"></a><button style="${SMALL}"></button></div><div style="width:600px;margin:40px 8px;font:16px/24px monospace"><a href="/docs">Read the guide on how permanentRedirect behaves inside server actions replace</a></div>`,
-    name: "small icon link whose only twin is a wrapped text link",
+    name: "docs header: icon link whose only twin is a wrapped text link",
     why: "WCAG 2.5.8 equivalent exception needs a target that meets 24 px; each line of the wrapped link is under 24 px tall, so it is no equivalent",
   },
   {
     expect: { "#a": "none", "#b": "review", "#c": "review" },
-    html: '<div style="margin:40px 8px;font:14px/21px sans-serif"><span><a id="a" href="/vercel/next.js/commit/abc">Format all READMEs (</a><a id="b" href="/vercel/next.js/pull/4540">#4540</a><a id="c" href="/vercel/next.js/commit/abc">)</a></span></div>',
+    html: '<div style="margin:40px 8px;font:14px/21px monospace"><span><a id="a" href="/vercel/next.js/commit/abc">Format all READMEs (</a><a id="b" href="/vercel/next.js/pull/454">#454</a><a id="c" href="/vercel/next.js/commit/abc">)</a></span></div>',
     name: "github repo home: commit message split into links",
     why: "WCAG 2.5.8 inline exception: the three links run into each other as one piece of link text, whether that counts as a sentence is a judgement call",
   },
   {
     expect: { "#a": "certain", "#b": "certain" },
     html: '<div style="margin:40px 8px"><a id="a" href="/x" style="display:inline-block;width:16px;height:16px;background:#ddd"></a><a id="b" href="/y" style="display:inline-block;width:16px;height:16px;background:#ddd"></a></div>',
-    name: "abutting inline-block icon links",
+    name: "footer: social icon links side by side",
     why: "WCAG 2.5.8: icon links are not a run of link text, and their circles overlap",
   },
   {
@@ -1444,7 +1444,7 @@ const TARGET: readonly EdgeCase[] = [
   },
   {
     expect: { "#up": "certain" },
-    html: '<table style="border-collapse:collapse;margin:40px 8px;font:13.33px Verdana,sans-serif"><tr><td style="vertical-align:top;padding:0"><center><a id="up" href="vote?id=1&amp;how=up"><div style="width:10px;height:10px;margin:3px 2px 6px;background:#999"></div></a></center></td><td style="padding:0"><span><a href="https://example.com/story">Stop the STOP CSAM Act</a><span> (<a href="from?site=example.com"><span>example.com</span></a>)</span></span></td></tr></table>',
+    html: '<table style="border-collapse:collapse;margin:40px 8px;font:13.33px Verdana,sans-serif"><tr><td style="vertical-align:top;padding:0"><center><a id="up" href="vote?id=1&amp;how=up" style="padding:0 2px"><div style="width:10px;height:10px;margin:3px 2px 6px;background:#999"></div></a></center></td><td style="padding:0"><span><a href="https://example.com/story">Stop the STOP CSAM Act</a><span> (<a href="from?site=example.com"><span>example.com</span></a>)</span></span></td></tr></table>',
     name: "hacker news: vote arrow beside the title",
     why: "WCAG 2.5.8: the arrow's circle meets the title link in the next cell, and the arrow is in no sentence",
   },
@@ -1462,14 +1462,14 @@ const TARGET: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "certain", "#b": "certain" },
-    html: '<div style="margin:40px 8px;font:14px/16px sans-serif"><div><a id="a" href="/docs/start">Getting started</a> <span aria-hidden="true" style="font-family:monospace">chevron_right</span> <span style="display:none">new</span><span style="visibility:hidden">beta</span></div><div><a id="b" href="/docs/install">Installation</a> <span aria-hidden="true" style="font-family:monospace">chevron_right</span></div></div>',
-    name: "docs nav links beside icon ligature text",
-    why: "WCAG 2.5.8: aria-hidden icon text, display none and visibility hidden text are no sentence, so the stacked links overlap",
+    html: '<div style="margin:40px 8px;font:14px/16px sans-serif"><div><a id="a" href="/docs/start">Getting started</a> <span style="display:none">new</span><span style="visibility:hidden">beta</span></div><div><a id="b" href="/docs/install">Installation</a> <span style="font-size:0">beta</span></div></div>',
+    name: "docs nav: links beside hidden badges",
+    why: "WCAG 2.5.8: display none, visibility hidden and zero-size text is no sentence, so the stacked links overlap",
   },
   {
     expect: { "#a": "certain", "#b": "certain" },
     html: '<ul style="list-style:none;margin:40px 8px;padding:0;font:14px/16px sans-serif"><li><a id="a" href="/s/1">Section one</a><p style="margin:0;position:absolute;left:-9999px">Summary of section one</p></li><li><a id="b" href="/s/2">Section two</a><div style="float:right;width:0;height:0;overflow:hidden">two</div></li></ul>',
-    name: "toc links with off-screen and collapsed summaries",
+    name: "docs toc: links with off-screen and collapsed summaries",
     why: "WCAG 2.5.8: text that is not on the link's line and not in its sentence does not constrain it",
   },
   {
@@ -1507,6 +1507,66 @@ const TARGET: readonly EdgeCase[] = [
     html: `<div style="${ROW}"><a href="/item?id=2" style="${SMALL};display:block"></a><a id="a" href="/item?id=2" style="${SMALL};display:block"></a><button style="${SMALL}"></button></div>`,
     name: "hacker news: same-place link does not hide another neighbour",
     why: "WCAG 2.5.8: links to the same page count as one target, but the button on the other side is a separate target whose circle overlaps",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<div style="margin:40px 8px"><input id="a" aria-label="a"><br><input id="b" aria-label="b"></div>',
+    name: "default text inputs stacked",
+    why: "WCAG 2.5.8 user agent exception: the browser sets the size of an unstyled text field",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<p style="margin:40px 8px;font:14px/16px monospace">see <span style="display:contents"><a id="a" href="/wiki/X">x</a></span>,<span style="display:contents"><a id="b" href="/wiki/Y">y</a></span> and the rest of the list</p>',
+    name: "react docs: one-letter links in a sentence inside display contents wrappers",
+    why: "WCAG 2.5.8 inline exception: the links sit in a sentence, a display contents wrapper is no box of its own",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<div style="margin:40px 8px;width:400px;font:14px sans-serif"><div style="display:flex;align-items:center;gap:4px"><a id="a" href="/u/alice" style="display:block;line-height:16px">alice</a><span>commented 2h ago</span></div><div style="display:flex;align-items:center;gap:4px"><a id="b" href="/u/bob" style="display:block;line-height:16px">bob</a><span>commented 3h ago</span></div></div>',
+    name: "github timeline: author link beside text with normal line height",
+    why: "WCAG 2.5.8 inline exception: the link is no taller than the text on its line, whether that text constrains it is a judgement call",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: `<div style="width:600px;margin:40px 8px;font:14px/16px sans-serif"><a id="a" href="/t/0">t0</a> <a id="b" href="/t/1">t1</a> ${Array.from({ length: 800 }, (_, at) => `<a href="/t/${at + 2}">t${at + 2}</a>`).join(" ")}</div>`,
+    name: "wikipedia: long index block of links",
+    why: "rule design: a block too long to read in full may hold the text that puts the links in a sentence, so it goes to review",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<div style="width:400px;margin:40px 8px;font:14px/16px sans-serif"><div><span style="float:right">12 comments</span><a id="a" href="/p/1">Fix the cache</a></div><div><span style="float:right">3 comments</span><a id="b" href="/p/2">Add the docs</a></div></div>',
+    name: "forum list: comment count floated beside the title",
+    why: "WCAG 2.5.8 inline exception: floated text shares the line but not the run of text, whether it constrains the link is a judgement call",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<div style="width:400px;margin:40px 8px;font:14px/16px sans-serif"><div><a id="a" href="/docs/cache">cache</a><span style="position:absolute;margin-left:4px;font-size:10px">new</span> settings for your project</div><div><a id="b" href="/docs/env">env</a> variables for your project</div></div>',
+    name: "docs sidebar: positioned badge between a link and its sentence",
+    why: "WCAG 2.5.8 inline exception: a positioned badge does not break the line, so the link stays in its sentence",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<div style="margin:40px 8px;font:14px/16px sans-serif"><div><a id="a" href="/p/1">Fix the cache</a> <span aria-hidden="true">5 min read</span></div><div><a id="b" href="/p/2">Add the docs</a> <span aria-hidden="true">2 min read</span></div></div>',
+    name: "blog list: read time hidden from screen readers",
+    why: "WCAG 2.5.8 inline exception: aria-hidden text still shows on the line, but it may be an icon ligature, so it goes to review",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<nav style="margin:40px 8px;font:14px/16px sans-serif"><a id="a" href="?page=1" style="padding:2px 4px">1</a><a id="b" href="?page=2" style="padding:2px 4px">2</a><a href="?page=3" style="padding:2px 4px">3</a></nav>',
+    name: "github pagination: padded page links with no space between",
+    why: "WCAG 2.5.8: padding keeps the link texts apart, so they are no run of link text, and their circles overlap",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<ul style="list-style:none;margin:40px 8px;padding:0;width:400px;font:14px/21px sans-serif"><li style="display:grid;grid-template-columns:auto 1fr;gap:4px;align-items:center"><a id="a" href="/vercel/next.js/issues/1" style="display:block;line-height:20px">Routing differs</a><span>opened 2h ago</span></li><li style="display:grid;grid-template-columns:auto 1fr;gap:4px;align-items:center"><a id="b" href="/vercel/next.js/issues/2" style="display:block;line-height:20px">Docs typo</a><span>opened 3h ago</span></li></ul>',
+    name: "github issues: grid row link beside the time",
+    why: "WCAG 2.5.8 inline exception: the link is no taller than the text on its line, whether that text constrains it is a judgement call",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: `<div style="position:relative;width:100px;height:40px;overflow:clip;margin:40px 8px"><div style="position:absolute;top:60px;display:flex;gap:2px"><button id="a" style="${SMALL}"></button><button id="b" style="${SMALL}"></button></div></div>`,
+    name: "carousel: buttons clipped away by overflow clip",
+    why: "overflow clip cuts them off, nothing on screen to hit",
   },
 ];
 

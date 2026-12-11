@@ -17,10 +17,12 @@ import {
 import {
   attrOf,
   closestOf,
+  firstChildOf,
   hasAttrOf,
   isElementNode,
   isTextNode,
   matchesOf,
+  nextSiblingOf,
   parentOf,
 } from "../core/el";
 import { leadingNumber, pixelsOf } from "../core/number";
@@ -140,6 +142,8 @@ const INLINE = new Set([
   "inline-grid",
 ]);
 
+const FLOWING = new Set([...INLINE, "contents"]);
+
 const ROWS = new Set(["flex", "inline-flex", "grid", "inline-grid"]);
 
 const CLIPPING = new Set(["hidden", "clip"]);
@@ -249,11 +253,11 @@ const frameOf = (
   return found;
 };
 
-type Run = { length: number; seg: number };
+type Run = { length: number; seg: number; quiet: boolean };
 
 type Prose = { runs: Run[]; segs: Map<Element, number>; full: boolean };
 
-type Words = { same: number; other: number };
+type Words = { same: number; quiet: number; other: number; long: boolean };
 
 type Reading = {
   hits: number;
@@ -353,10 +357,26 @@ const unreachable = (
     reading
   );
 
+const holdsBlock = (el: Element): boolean => {
+  for (let child = firstChildOf(el); child; child = nextSiblingOf(child)) {
+    const { display } = getComputedStyle(child);
+
+    if (!INLINE.has(display) && display !== "contents" && display !== "none") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const linesOf = (el: Element, sx: number, sy: number): Box[] | undefined => {
   const rects = el.getClientRects();
 
-  if (rects.length < 2 || getComputedStyle(el).display !== "inline") {
+  if (
+    rects.length < 2 ||
+    getComputedStyle(el).display !== "inline" ||
+    holdsBlock(el)
+  ) {
     return undefined;
   }
 
@@ -553,7 +573,7 @@ const buildGrid = function* buildGrid(entries: Entry[], grid: Grid): Step {
 const blockOf = (el: Element): Element | null => {
   let block = parentOf(el);
 
-  while (block && INLINE.has(getComputedStyle(block).display)) {
+  while (block && FLOWING.has(getComputedStyle(block).display)) {
     block = parentOf(block);
   }
 
@@ -600,17 +620,39 @@ const LINKS = 'a[href], [role="link" i]';
 const sameLine = (a: Box, b: Box): boolean =>
   Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) >= Math.min(a.h, b.h) / 2;
 
-const abuts = (a: Box, b: Box): boolean =>
-  sameLine(a, b) && Math.max(b.x - (a.x + a.w), a.x - (b.x + b.w)) <= 1;
+const insetOf = (el: Element, side: string): number => {
+  const style = getComputedStyle(el);
+
+  return (
+    pixelsOf(style.getPropertyValue(`padding-${side}`)) +
+    pixelsOf(style.getPropertyValue(`border-${side}-width`))
+  );
+};
 
 const textLink = (el: Element): boolean =>
-  matchesOf(el, LINKS) && getComputedStyle(el).display === "inline";
+  matchesOf(el, LINKS) &&
+  getComputedStyle(el).display === "inline" &&
+  countOf(el) > 0;
+
+const abuts = (t: Entry, other: Entry, a: Box, b: Box): boolean => {
+  const [left, right, first, second] =
+    a.x <= b.x ? [t.el, other.el, a, b] : [other.el, t.el, b, a];
+
+  return (
+    sameLine(a, b) &&
+    second.x -
+      (first.x + first.w) +
+      insetOf(left, "right") +
+      insetOf(right, "left") <=
+      1
+  );
+};
 
 const fragments = (t: Entry, other: Entry): boolean =>
   textLink(t.el) &&
   textLink(other.el) &&
   blockOf(t.el) === blockOf(other.el) &&
-  boxesOf(t).some((a) => boxesOf(other).some((b) => abuts(a, b)));
+  boxesOf(t).some((a) => boxesOf(other).some((b) => abuts(t, other, a, b)));
 
 const hrefOf = (el: Element): string | null =>
   el instanceof HTMLAnchorElement ? el.href : null;
@@ -683,17 +725,39 @@ const conflictOf = (
   return unsure ?? soft;
 };
 
-const MUTED = 'script, style, template, title, desc, [aria-hidden="true" i]';
+const MUTED = "script, style, template, title, desc";
+
+const ARIA_HIDDEN = '[aria-hidden="true" i]';
 
 const OUT_OF_FLOW = new Set(["absolute", "fixed"]);
 
-const NO_WORDS: Words = { other: 0, same: 0 };
+const NO_WORDS: Words = { long: false, other: 0, quiet: 0, same: 0 };
 
 const shows = (style: CSSStyleDeclaration): boolean =>
   style.visibility === "visible" && pixelsOf(style.fontSize) > 0;
 
 const countOf = (node: Node): number =>
-  (node.nodeValue ?? "").replaceAll(WHITESPACE, "").length;
+  (node.textContent ?? "").replaceAll(WHITESPACE, "").length;
+
+const offPage = (el: Element): boolean => {
+  const rect = el.getBoundingClientRect();
+
+  return rect.right + scrollX <= 0 || rect.bottom + scrollY <= 0;
+};
+
+const insideAny = (
+  node: Element,
+  boxes: ReadonlySet<Element>,
+  block: Element
+): boolean => {
+  for (let at: Element | null = node; at && at !== block; at = parentOf(at)) {
+    if (boxes.has(at)) {
+      return true;
+    }
+  }
+
+  return false;
+};
 
 const inAtom = (el: Element, block: Element): boolean => {
   for (let node = parentOf(el); node && node !== block; node = parentOf(node)) {
@@ -709,6 +773,7 @@ const inAtom = (el: Element, block: Element): boolean => {
 
 const proseOf = (block: Element): Prose => {
   const prose: Prose = { full: false, runs: [], segs: new Map() };
+  const asides = new Set<Element>();
   let seg = 0;
   let budget = PROSE_LIMIT;
   const filter: NodeFilter = {
@@ -756,9 +821,15 @@ const proseOf = (block: Element): Prose => {
       }
 
       if (!INLINE.has(style.display) && !inAtom(node, block)) {
-        if (!OUT_OF_FLOW.has(style.position) && style.float === "none") {
-          seg += 1;
+        if (OUT_OF_FLOW.has(style.position) || style.float !== "none") {
+          asides.add(node);
+
+          return visuallyHidden(node) || offPage(node)
+            ? NodeFilter.FILTER_REJECT
+            : NodeFilter.FILTER_SKIP;
         }
+
+        seg += 1;
 
         return NodeFilter.FILTER_REJECT;
       }
@@ -780,7 +851,11 @@ const proseOf = (block: Element): Prose => {
     const parent = parentOf(node);
 
     if (length > 0 && parent && shows(getComputedStyle(parent))) {
-      prose.runs.push({ length, seg });
+      prose.runs.push({
+        length,
+        quiet: closestOf(parent, ARIA_HIDDEN) !== null,
+        seg: asides.size > 0 && insideAny(parent, asides, block) ? -1 : seg,
+      });
     }
   }
 
@@ -812,20 +887,22 @@ const inlineText = (el: Element, blocks: Map<Element, Prose>): Words => {
   }
 
   if (prose.full) {
-    return { other: 0, same: TEXT_MIN };
+    return { ...NO_WORDS, long: true };
   }
 
   if (seg === undefined) {
     return NO_WORDS;
   }
 
-  const words: Words = { other: 0, same: 0 };
+  const words: Words = { ...NO_WORDS };
 
   for (const run of prose.runs) {
-    if (run.seg === seg) {
-      words.same += run.length;
-    } else {
+    if (run.seg !== seg) {
       words.other += run.length;
+    } else if (run.quiet) {
+      words.quiet += run.length;
+    } else {
+      words.same += run.length;
     }
   }
 
@@ -897,7 +974,7 @@ const besideText = (t: Entry, item: Element): boolean => {
     const parent = parentOf(node);
     const style = count > 0 && parent ? getComputedStyle(parent) : null;
 
-    if (style && shows(style) && t.sh <= lineBoxOf(style) + ROUND) {
+    if (style && shows(style)) {
       range.selectNodeContents(node);
 
       for (const rect of range.getClientRects()) {
@@ -905,6 +982,7 @@ const besideText = (t: Entry, item: Element): boolean => {
 
         if (
           rect.width > 0 &&
+          t.sh <= Math.max(lineBoxOf(style), rect.height) + ROUND &&
           ((mid >= box.top && mid <= box.bottom) ||
             (middle >= rect.top && middle <= rect.bottom))
         ) {
@@ -1284,7 +1362,10 @@ const INLINE_REASON =
   "it shares its line with a little non-target text, so the inline exception may apply";
 
 const FLOW_REASON =
-  "text in the same block sits on another line, so the inline exception may apply";
+  "there is text in the same block, outside its run of text, so the inline exception may apply";
+
+const LONG_REASON =
+  "the block around it is too long to read in full, so the inline exception may apply";
 
 const ROW_REASON =
   "text beside it on the same line is at least as tall, so the inline exception may apply";
@@ -1295,12 +1376,16 @@ const PLATFORM_REASON =
   "meets 44px but is smaller than the 48px platform guideline this check is set to";
 
 const textReason = (t: Entry, text: Words): string | null => {
-  if (text.same > 0) {
+  if (text.same > 0 || text.quiet > 0) {
     return INLINE_REASON;
   }
 
   if (text.other >= TEXT_MIN) {
     return FLOW_REASON;
+  }
+
+  if (text.long) {
+    return LONG_REASON;
   }
 
   return rowText(t) ? ROW_REASON : null;
