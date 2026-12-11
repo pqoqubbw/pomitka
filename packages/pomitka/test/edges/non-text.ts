@@ -1219,6 +1219,14 @@ const OTHERS: readonly EdgeCase[] = [
   {
     expect: { "#t": "none" },
     html: page(
+      '<div role="tablist" style="display:flex"><button role="tab" aria-selected="true" style="border:0;border-bottom:2px solid #111;background:none;padding:8px;font:inherit;color:#111">Account</button><button role="tab" id="t" aria-selected="false" style="border:0;border-bottom:2px solid transparent;background:none;padding:8px;font:inherit;color:#555">Password</button><button role="tab" aria-selected="false" style="border:0;border-bottom:2px solid transparent;background:none;padding:8px;font:inherit;color:#999">Billing, soon</button></div>'
+    ),
+    name: "unselected tab next to a muted coming-soon tab",
+    why: "only the selected tab is judged for its state",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
       '<div role="tablist" style="display:flex"><button role="tab" id="t" aria-selected="true" style="border:0;background:none;padding:8px;font:inherit;color:#111">Account</button><button role="tab" aria-selected="false" style="border:0;background:none;padding:8px;font:inherit;color:#767676">Password</button></div>'
     ),
     name: "tabs whose selected label is much darker",
