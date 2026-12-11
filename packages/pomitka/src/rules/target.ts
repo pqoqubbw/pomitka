@@ -71,6 +71,8 @@ type Box = { x: number; y: number; w: number; h: number };
 
 type Line = { band: Box | null; beside: number; stacked: boolean };
 
+type Seen = { top: number; bottom: number };
+
 type Bucket = Entry | Entry[];
 
 type Grid = Map<number, Map<number, Bucket>>;
@@ -984,6 +986,48 @@ const itemIn = (node: Node, row: Element): Node => {
   return item;
 };
 
+const seenOf = (node: Node, item: Node): Seen | null => {
+  let top = Number.NEGATIVE_INFINITY;
+  let bottom = Number.POSITIVE_INFINITY;
+
+  if (node === item) {
+    return { bottom, top };
+  }
+
+  for (let el = parentOf(node); el; el = el === item ? null : parentOf(el)) {
+    const style = getComputedStyle(el);
+
+    if (
+      OUT_OF_FLOW.has(style.position) ||
+      style.getPropertyValue("-webkit-line-clamp") === "1"
+    ) {
+      return null;
+    }
+
+    if (CLIPPING.has(style.overflowY)) {
+      const rect = el.getBoundingClientRect();
+
+      top = Math.max(top, rect.top);
+      bottom = Math.min(bottom, rect.bottom);
+    }
+  }
+
+  return { bottom, top };
+};
+
+const stackOn = (line: Line, seen: Seen | null, rect: DOMRect): void => {
+  const mid = (rect.top + rect.bottom) / 2;
+
+  if (!seen || mid <= seen.top || mid >= seen.bottom) {
+    return;
+  }
+
+  const band = { h: rect.height, w: rect.width, x: rect.left, y: rect.top };
+
+  line.band ??= band;
+  line.stacked ||= !sameLine(line.band, band);
+};
+
 const besideText = (t: Entry, item: Element): boolean => {
   const row = parentOf(item);
   const box = rectOf(t);
@@ -1038,6 +1082,7 @@ const besideText = (t: Entry, item: Element): boolean => {
     if (style && shows(style)) {
       const key = itemIn(node, row);
       const line = items.get(key) ?? { band: null, beside: 0, stacked: false };
+      const seen = seenOf(node, key);
       let beside = false;
 
       items.set(key, line);
@@ -1049,15 +1094,8 @@ const besideText = (t: Entry, item: Element): boolean => {
         }
 
         const mid = (rect.top + rect.bottom) / 2;
-        const band = {
-          h: rect.height,
-          w: rect.width,
-          x: rect.left,
-          y: rect.top,
-        };
 
-        line.band ??= band;
-        line.stacked ||= !sameLine(line.band, band);
+        stackOn(line, seen, rect);
 
         beside ||=
           t.sh <= Math.max(lineBoxOf(style), rect.height) + ROUND &&
@@ -1084,6 +1122,30 @@ const rowText = (t: Entry): boolean => {
   const item = rowOf(t.el);
 
   return item !== null && besideText(t, item);
+};
+
+const wrapText = (t: Entry): boolean => {
+  const item = rowOf(t.el);
+  const row = item ? parentOf(item) : null;
+
+  if (!row) {
+    return false;
+  }
+
+  const style = getComputedStyle(row);
+  let length = 0;
+
+  if (style.flexWrap === "nowrap") {
+    return false;
+  }
+
+  for (const node of row.childNodes) {
+    if (isTextNode(node)) {
+      length += countOf(node);
+    }
+  }
+
+  return length >= TEXT_MIN && shows(style);
 };
 
 const UA_PROBES = new WeakMap<Document, Map<string, string>>();
@@ -1511,7 +1573,11 @@ const textReason = (t: Entry, text: Words): string | null => {
     return LONG_REASON;
   }
 
-  return rowText(t) ? ROW_REASON : null;
+  if (rowText(t)) {
+    return ROW_REASON;
+  }
+
+  return wrapText(t) ? FLOW_REASON : null;
 };
 
 const conflictReason = (
