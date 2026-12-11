@@ -357,16 +357,41 @@ const BOXES: readonly EdgeCase[] = [
     name: "radio card with text",
     why: "identified by its text; out of scope for the box check",
   },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<div role="radiogroup" aria-label="Color" style="display:flex;gap:8px"><button type="button" role="radio" id="t" aria-checked="false" aria-label="Lemon" style="width:48px;height:48px;padding:0;border:0;border-radius:8px;background:#fef9c3"></button><button type="button" role="radio" aria-checked="true" aria-label="Sky" style="width:48px;height:48px;padding:0;border:0;border-radius:8px;background:#0369a1"></button></div>'
+    ),
+    name: "large color swatch radio with a pale fill",
+    why: "a 48 px swatch is bigger than a choice box, so it is not judged as one",
+  },
 ];
+
+const AFFECT_THUMB =
+  "position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)";
+
+const affect = (thumb: string, extra = ""): string =>
+  page(
+    `<style>#t::before{content:"";position:absolute;inset:-8px}</style><article style="position:relative;width:240px;height:120px;background:#fafafa;box-shadow:inset 0 0 0 1px rgba(229,229,229,.6)"><button type="button" role="switch" id="t" aria-checked="false" aria-label="Dark mode" style="position:absolute;top:10px;right:10px;display:block;width:32px;height:18px;padding:0;border:0;border-radius:999px;background:rgba(0,0,0,.12)">${extra}<i style="${thumb}"></i></button></article>`,
+    "#121213"
+  );
+
+const FLOWBITE_THUMB =
+  'content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;box-sizing:border-box;border:1px solid #d1d5db;border-radius:9999px;background:#fff';
+
+const flowbite = (thumb: string): string =>
+  page(
+    `<style>#v::after{${thumb}}</style><label style="display:inline-flex;align-items:center;gap:12px"><input type="checkbox" id="t" style="${SR_ONLY}"><div id="v" style="position:relative;width:44px;height:24px;border-radius:9999px;background:#e5e7eb"></div><span>Toggle me</span></label>`
+  );
 
 const SWITCHES: readonly EdgeCase[] = [
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: page(
       `<button id="t" role="switch" type="button" aria-checked="false" style="display:inline-flex;align-items:center;width:44px;height:24px;padding:2px;border:0;border-radius:999px;background:#e5e7eb"><span style="${SR_ONLY}">Enable notifications</span><span aria-hidden="true" style="display:block;width:20px;height:20px;border-radius:50%;background:#fff"></span></button>`
     ),
     name: "headless ui switch, off",
-    why: "track and thumb are both under 3:1, but a switch is judged as a whole, review",
+    why: "the gray-200 track is 1.23:1 on white and the white thumb 1.23:1 on the track, so neither shows where the switch is or which way it points",
   },
   {
     expect: { "#t": "none" },
@@ -377,12 +402,12 @@ const SWITCHES: readonly EdgeCase[] = [
     why: "indigo track 6.29:1",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: page(
       '<button type="button" role="switch" id="t" aria-checked="false" data-state="unchecked" aria-label="Airplane" style="display:inline-flex;align-items:center;width:32px;height:18px;padding:0;border:1px solid transparent;border-radius:999px;background:#e5e5e5;box-shadow:0 1px 2px 0 rgba(0,0,0,.05)"><span data-state="unchecked" style="display:block;width:16px;height:16px;border-radius:50%;background:#fff"></span></button>'
     ),
     name: "shadcn switch, off",
-    why: "input token track, review",
+    why: "the input-token track is 1.26:1 on white and the white thumb 1.26:1 on it; the 5% shadow cannot reach 3:1",
   },
   {
     expect: { "#t": "review" },
@@ -431,19 +456,19 @@ const SWITCHES: readonly EdgeCase[] = [
     why: "the thumb inside the track is 18:1 against it",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: page(mentha(MENTHA_LIGHT), "rgb(249, 249, 249)"),
     name: "mintlify.design base ui switch, off, light",
-    why: "the thumb ring is 1.44:1 against the track and the track is faint, review",
+    why: "the thumb ring is 1.44:1 against the track and the track ring is faint on the page",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: page(
       mentha({ ...MENTHA_DARK, thumb: "rgb(40, 40, 40)" }),
       "rgb(25, 25, 25)"
     ),
     name: "base ui switch, off, dark, with a thumb near the track color",
-    why: "neither the track nor the nested thumb reaches 3:1, review",
+    why: "neither the track nor the nested thumb reaches 3:1, and the thumb is no brighter against the page",
   },
   {
     expect: { "#t": "review" },
@@ -478,9 +503,190 @@ const SWITCHES: readonly EdgeCase[] = [
     name: "switch with a gray thumb on a lighter gray track",
     why: "the thumb is 1.5:1 against its track; that it is 3.5:1 against the page does not show its position, review",
   },
+  {
+    expect: { "#t": "certain" },
+    html: affect(AFFECT_THUMB),
+    name: "affectui.com theme switch, off, on a light card",
+    why: "the 12% black track is 1.31:1 on the card, the white thumb 1.37:1 on the track and 1.04:1 on the card, and its 20% shadow cannot reach 3:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: affect(AFFECT_THUMB.replace("rgba(0,0,0,.2)", "rgba(0,0,0,.6)")),
+    name: "light switch whose thumb casts a dark soft shadow",
+    why: "a 60% shadow can outline the thumb; whether it does depends on its blur, review",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: affect(
+      AFFECT_THUMB.replace(
+        "box-shadow:0 1px 2px rgba(0,0,0,.2)",
+        "box-shadow:0 0 #0000,0 0 0 0 #000"
+      )
+    ),
+    name: "light switch whose thumb has a zero-size tailwind ring",
+    why: "a shadow with no offset, blur or spread hides behind the thumb and paints nothing",
+  },
+  ...[
+    ["a crisp offset", "1px 0 0 #000"],
+    ["a crisp drop", "0 1px 0 #000"],
+    ["a blurred", "0 0 2px #000"],
+    ["a hairline", "0 0 0 .5px #000"],
+  ].map(([label, shadow]): EdgeCase => ({
+    expect: { "#t": "review" },
+    html: affect(
+      AFFECT_THUMB.replace("0 1px 2px rgba(0,0,0,.2)", String(shadow))
+    ),
+    name: `light switch whose thumb casts ${label} black shadow`,
+    why: "the shadow paints next to the thumb and may outline it, review",
+  })),
+  {
+    expect: { "#t": "none" },
+    html: affect(
+      AFFECT_THUMB.replace(
+        "0 1px 2px rgba(0,0,0,.2)",
+        "0 0 0 1px rgba(0,0,0,.25),0 0 0 1px rgba(0,0,0,.25),0 0 0 1px rgba(0,0,0,.25)"
+      )
+    ),
+    name: "light switch whose thumb stacks three faint rings",
+    why: "the three 25% rings add up to one 58% ring, 4:1 against the track",
+  },
+  {
+    expect: { "#t": "review" },
+    html: affect(
+      AFFECT_THUMB.replace(
+        "0 1px 2px rgba(0,0,0,.2)",
+        "0 0 1px rgba(0,0,0,.3),0 0 1px rgba(0,0,0,.3),0 0 1px rgba(0,0,0,.3)"
+      )
+    ),
+    name: "light switch whose thumb stacks three faint blurs",
+    why: "together the blurs can draw a dark edge, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: affect(AFFECT_THUMB).replace(
+      "</style>",
+      '#t i::after{content:"";position:absolute;inset:4px;border-radius:50%;background:#111}</style>'
+    ),
+    name: "light switch whose thumb draws a dark dot with a pseudo-element",
+    why: "the dot is 18.9:1 on the white thumb",
+  },
+  {
+    expect: { "#t": "review" },
+    html: affect(AFFECT_THUMB).replace(
+      "</style>",
+      '#t i::before{content:"\\2713";position:absolute;inset:0;font:10px/14px sans-serif;text-align:center;color:#111}</style>'
+    ),
+    name: "light switch whose thumb draws a check glyph with a pseudo-element",
+    why: "the glyph may show the state and is not read, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: affect(AFFECT_THUMB).replace(
+      '#t::before{content:"";',
+      '#t::before{content:"\\25CF";color:#f4f4f4;font:6px/18px sans-serif;text-indent:22px;'
+    ),
+    name: "light switch whose track draws a dot glyph with a pseudo-element",
+    why: "the glyph is not read, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<button type="button" role="switch" id="t" aria-checked="false" aria-label="Wifi" style="position:relative;display:block;width:32px;height:18px;padding:0;border:0;border-radius:999px;background:rgb(100, 100, 100)"><i style="position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:rgb(110, 110, 110);box-shadow:0 1px 2px rgba(0,0,0,.1),0 0 0 1px #b8b8b8"></i></button>',
+      "rgb(150, 150, 150)"
+    ),
+    name: "gray switch whose thumb ring is just under 3:1 against the track",
+    why: "the ring is 2.98:1, within rounding of the threshold, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: affect(`${AFFECT_THUMB};filter:drop-shadow(0 0 1px #000)`),
+    name: "light switch whose thumb has a drop-shadow filter",
+    why: "the filter draws an edge the box colors do not show, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: affect(`${AFFECT_THUMB};mix-blend-mode:difference`),
+    name: "light switch whose thumb blends with the track",
+    why: "the blend mode changes the thumb color, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: affect(
+      AFFECT_THUMB,
+      '<span style="position:absolute;inset:0"><span style="position:absolute;top:6px;left:21px;width:2px;height:6px;background:#111"></span></span>'
+    ),
+    name: "light switch with a dark on-mark inside an unpainted wrapper",
+    why: "the mark is not read, and it may show the state, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: affect(AFFECT_THUMB).replace(
+      "</i>",
+      '<b style="position:absolute;inset:4px;border-radius:50%;background:#111"></b></i>'
+    ),
+    name: "light switch whose thumb holds a dark dot",
+    why: "the dot is 18.9:1 on the white thumb and shows where it sits",
+  },
+  {
+    expect: { "#t": "review" },
+    html: affect(AFFECT_THUMB).replace(
+      "</i>",
+      '<b style="position:absolute;inset:2px;border-radius:50%;background:#f4f4f4"><b style="position:absolute;inset:3px;border-radius:50%;background:#111"></b></b></i>'
+    ),
+    name: "light switch whose thumb holds a dark dot inside a faint ring",
+    why: "the dot sits deeper than the parts that are read, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: affect(AFFECT_THUMB).replace(
+      "</i>",
+      '<svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true" style="position:absolute;inset:2px"><path d="M4 12l5 5L20 6" stroke="#111" stroke-width="3" fill="none"/></svg></i>'
+    ),
+    name: "light switch with a check icon in the thumb",
+    why: "the icon may show the state, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: affect(AFFECT_THUMB).replace(
+      "></i>",
+      ' aria-hidden="true">&#xe5ca;</i>'
+    ),
+    name: "light switch with an icon-font glyph in the thumb",
+    why: "the glyph may show the state, review",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      '<style>#t::after{content:"";position:absolute;inset:-12px -6px}</style><span role="switch" id="t" tabindex="0" aria-checked="false" aria-label="Airplane mode" style="position:relative;display:inline-flex;align-items:center;width:32px;height:18.4px;box-sizing:border-box;border:1px solid transparent;border-radius:9999px;background:rgb(229, 229, 229)"><span style="display:block;width:16px;height:16px;border-radius:9999px;background:#fff;box-shadow:0 0 #0000,0 0 #0000,0 0 #0000,0 0 0 0 #000,0 0 #0000"></span></span>'
+    ),
+    name: "shadcn base ui switch, off",
+    why: "the input-token track is 1.26:1 on white, the white thumb 1.26:1 on it, and the zero-width ring paints nothing",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: flowbite(FLOWBITE_THUMB),
+    name: "flowbite toggle, off",
+    why: "gray-200 track 1.24:1 on white, the pseudo-element thumb's gray-300 border 1.19:1 on the track",
+  },
+  {
+    expect: { "#t": "review" },
+    html: flowbite(
+      `${FLOWBITE_THUMB};background-image:linear-gradient(#fff,#9ca3af)`
+    ),
+    name: "tailwind toggle whose pseudo-element thumb has a gradient",
+    why: "the gradient's darker end is not read, review",
+  },
 ];
 
 const ICONS: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<p>Shipping is free <span id="t" role="presentation" style="display:inline-flex;color:#d4d4d8">${STROKE}</span></p>`
+    ),
+    name: "faint presentational icon in plain text",
+    why: "an icon marked as presentation is decoration, not a control or a graphic needed to understand the text",
+  },
   {
     expect: { "#t": "certain" },
     html: iconButton("color:#a1a1aa"),
@@ -794,7 +1000,97 @@ const ICON = (color: string): string =>
 const FOOTER = (layer: string): string =>
   `<footer style="position:relative;padding:40px 24px"><div style="pointer-events:none;position:absolute;inset:0;z-index:-10;border-top:1px solid #eee;${layer}"></div><div role="radiogroup" aria-label="Theme switcher" style="display:flex;gap:8px"><button type="button" id="t" role="radio" aria-checked="false" aria-label="Light" style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:1px solid transparent;border-radius:4px;background:transparent">${ICON("rgb(207, 205, 202)")}</button></div></footer>`;
 
+const MOON =
+  '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10z" stroke="currentColor" stroke-width="2"/></svg>';
+
+const SEGMENT =
+  "display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:999px";
+
+type Segments = {
+  group: string;
+  on: string;
+  off: string;
+  peer?: string;
+};
+
+const segments = ({ group, on, off, peer = "" }: Segments): string =>
+  `<div role="radiogroup" aria-label="Theme" style="display:inline-flex;padding:2px;border-radius:999px;background:${group}"><button type="button" role="radio" aria-checked="false" aria-label="Light theme" style="${SEGMENT};background:transparent;color:${off}${peer}">${MOON}</button><button type="button" role="radio" id="t" aria-checked="true" aria-label="Dark theme" style="${SEGMENT};${on}">${MOON}</button></div>`;
+
+const AFFECT_DARK: Segments = {
+  group: "rgba(255,255,255,.05)",
+  off: "#8f8f8f",
+  on: "background:#19191b;box-shadow:0 0 0 1px #262628,0 1px 2px rgba(0,0,0,.06);color:#ededed",
+};
+
+const AFFECT_LIGHT: Segments = {
+  group: "rgba(0,0,0,.04)",
+  off: "#737373",
+  on: "background:#fff;box-shadow:0 0 0 1px #e5e5e5,0 1px 2px rgba(0,0,0,.06);color:#0a0a0a",
+};
+
+const baseTabs = (indicator: string): string =>
+  page(
+    `<div role="tablist" style="position:relative;display:flex"><button type="button" role="tab" id="t" aria-selected="true" style="border:0;background:#1a1d1b;padding:8px 12px;font:inherit;color:#eee">Connect your agent</button><button type="button" role="tab" aria-selected="false" style="border:0;background:none;padding:8px 12px;font:inherit;color:#eee">Create a site</button><span style="position:absolute;bottom:0;height:1px;${indicator}"></span></div>`,
+    "#0f1210"
+  );
+
 const OTHERS: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "none" },
+    html: page(segments(AFFECT_DARK), "#121213"),
+    name: "affectui.com theme segments, dark",
+    why: "the moon identifies the control at 15:1 on its pill, and its color differs from its neighbor's, which marks the state",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(segments(AFFECT_LIGHT)),
+    name: "affectui.com theme segments, light",
+    why: "the icon is 19.8:1 on the white pill, and its color differs from its neighbor's",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      segments({
+        ...AFFECT_DARK,
+        on: AFFECT_DARK.on.replace("#ededed", "#8f8f8f"),
+      }),
+      "#121213"
+    ),
+    name: "theme segments that mark the selected one only with a faint pill",
+    why: "both icons share a color, so the 1.1:1 ring is the only state cue, review",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      segments({
+        ...AFFECT_LIGHT,
+        on: AFFECT_LIGHT.on.replace("#0a0a0a", "#c4c4c4"),
+      })
+    ),
+    name: "theme segments whose selected icon is faint on its pill",
+    why: "the icon is what identifies the control, and it is 1.7:1 on the white pill",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<div role="radiogroup" aria-label="Theme" style="display:inline-flex;gap:2px;padding:2px;border-radius:999px;box-shadow:0 0 0 1px #ebebeb"><button type="button" role="radio" aria-checked="false" aria-label="System" style="${SEGMENT};background:transparent;color:#666">${MOON}</button><button type="button" role="radio" id="t" aria-checked="true" aria-label="Light" style="${SEGMENT};background:#fff;box-shadow:0 0 0 1px #ebebeb,0 1px 2px rgba(0,0,0,.08);color:#171717">${MOON}</button><button type="button" role="radio" aria-checked="false" aria-label="Dark" style="${SEGMENT};background:transparent;color:#666">${MOON}</button></div>`
+    ),
+    name: "geist theme switcher",
+    why: "the selected icon is darker than the others and 17.9:1 on its white pill",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      segments({
+        group: "#fff",
+        off: "#767676",
+        on: "background:#eff6ff;border:1px solid #767676;color:#aaa",
+        peer: ";border:1px solid #767676",
+      })
+    ),
+    name: "icon radio cards with their own borders and a faint selected icon",
+    why: "the border is the radio, so the faint icon is a check mark inside it, review",
+  },
   {
     expect: { "#t": "certain" },
     html: FOOTER("background:#fff"),
@@ -904,6 +1200,38 @@ const OTHERS: readonly EdgeCase[] = [
     ),
     name: "toggle group with a faint pressed fill",
     why: "1.10:1, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<style>[role=tab]::before{content:"";position:absolute;inset:0;pointer-events:none}</style><div role="tablist" style="display:flex"><button role="tab" id="t" aria-selected="true" style="position:relative;border:0 solid #2563eb;background:none;padding:8px;font:inherit;color:#111">Account</button><button role="tab" aria-selected="false" style="position:relative;border:0 solid transparent;background:none;padding:8px;font:inherit;color:#111">Password</button></div>'
+    ),
+    name: "tabs with a focus-ring layer whose active border color sits on a zero-width border",
+    why: "a border with no width paints nothing, so nothing marks the tab to measure",
+  },
+  {
+    expect: { "#t": "none" },
+    html: baseTabs("left:0;width:162px;background:#eee"),
+    name: "base ui tabs with a faint fill and a sliding indicator",
+    why: "the indicator line under the selected tab is 16.2:1, though its fill is faint",
+  },
+  {
+    expect: { "#t": "review" },
+    html: baseTabs("left:162px;width:120px;background:#eee"),
+    name: "base ui tabs whose indicator sits under another tab",
+    why: "the line marks a different tab, and the selected fill is faint, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: baseTabs("left:0;width:162px;background:#2a2d2b"),
+    name: "base ui tabs with a faint indicator",
+    why: "the line is 1.35:1 and the selected fill is faint, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: baseTabs("left:0;width:162px;background:#eee;visibility:hidden"),
+    name: "base ui tabs whose indicator is hidden",
+    why: "a hidden line marks nothing, and the selected fill is faint, review",
   },
   {
     expect: { "#t": "none" },

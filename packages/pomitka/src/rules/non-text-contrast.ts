@@ -492,14 +492,46 @@ const addBorder = (
   );
 };
 
-const addShadows = (painter: Painter, style: CSSStyleDeclaration): void => {
+type Layer = { color: Rgba; inset: boolean; ring: boolean; spread: number };
+
+const MAX_LAYERS = 6;
+
+const stack = (layers: readonly Layer[]): Rgba => {
+  let color = TRANSPARENT;
+
+  for (const layer of layers.toReversed()) {
+    color = blend(layer.color, color);
+  }
+
+  return color;
+};
+
+const subsetsOf = (layers: readonly Layer[]): Layer[][] => {
+  const subsets: Layer[][] = [[]];
+
+  for (const layer of layers) {
+    subsets.push(...subsets.map((subset) => [...subset, layer]));
+  }
+
+  return subsets;
+};
+
+const layersOf = (painter: Painter, style: CSSStyleDeclaration): Layer[] => {
+  const layers: Layer[] = [];
+
   for (const shadow of shadowParts(style.boxShadow)) {
     if (shadow.color === null) {
       painter.reasons.push(REASONS.unparsed);
       continue;
     }
 
-    if (shadow.color.a === 0) {
+    if (
+      shadow.color.a === 0 ||
+      (shadow.x === 0 &&
+        shadow.y === 0 &&
+        shadow.blur === 0 &&
+        shadow.spread <= 0)
+    ) {
       continue;
     }
 
@@ -507,27 +539,57 @@ const addShadows = (painter: Painter, style: CSSStyleDeclaration): void => {
       painter.reasons.push(REASONS.wide);
     }
 
-    const ring =
-      shadow.blur === 0 &&
-      shadow.spread >= HAIRLINE &&
-      Math.abs(shadow.x) < HAIRLINE &&
-      Math.abs(shadow.y) < HAIRLINE;
-    const local = shadow.inset
-      ? blend(shadow.color, painter.fill)
-      : shadow.color;
+    layers.push({
+      color: shadow.color,
+      inset: shadow.inset,
+      ring:
+        shadow.blur === 0 &&
+        shadow.spread >= HAIRLINE &&
+        Math.abs(shadow.x) < HAIRLINE &&
+        Math.abs(shadow.y) < HAIRLINE,
+      spread: shadow.spread,
+    });
+  }
 
-    if (ring) {
-      addCue(painter, shadow.inset ? "inset ring" : "ring", local);
-      continue;
+  return layers;
+};
+
+const softReaches = (painter: Painter, group: readonly Layer[]): boolean =>
+  group.length > MAX_LAYERS ||
+  subsetsOf(group).some((subset) => {
+    if (subset.every((layer) => layer.ring)) {
+      return false;
     }
 
+    const top = stack(subset);
+    const local = subset[0]?.inset === true ? blend(top, painter.fill) : top;
     const painted = paintOn(
       painter.scene,
       faded(local, painter.opacity),
       painter.ctx
     );
 
-    if (contrastRatio(painted, painter.scene.outside) >= NEED - MARGIN) {
+    return contrastRatio(painted, painter.scene.outside) >= NEED - MARGIN;
+  });
+
+const addShadows = (painter: Painter, style: CSSStyleDeclaration): void => {
+  const layers = layersOf(painter, style);
+
+  for (const inset of [false, true]) {
+    const group = layers.filter((layer) => layer.inset === inset);
+    const rings = group.filter((layer) => layer.ring);
+
+    for (const spread of new Set(rings.map((ring) => ring.spread))) {
+      const top = stack(rings.filter((ring) => ring.spread >= spread));
+
+      addCue(
+        painter,
+        inset ? "inset ring" : "ring",
+        inset ? blend(top, painter.fill) : top
+      );
+    }
+
+    if (rings.length < group.length && softReaches(painter, group)) {
       painter.reasons.push(REASONS.shadow);
     }
   }
@@ -605,18 +667,59 @@ const strongest = <T extends { ratio: number }>(
   return top;
 };
 
+type Parts = {
+  best: number;
+  depth: number;
+  outer: number;
+  present: boolean;
+  reasons: string[];
+  sure: boolean;
+  top: Cue | null;
+};
+
+const noParts = (): Parts => ({
+  best: 0,
+  depth: 0,
+  outer: 0,
+  present: false,
+  reasons: [],
+  sure: true,
+  top: null,
+});
+
+const unfiltered = (style: CSSStyleDeclaration): boolean =>
+  style.filter === "none" && style.mixBlendMode === "normal";
+
+const addPart = (
+  parts: Parts,
+  drawn: Look,
+  style: CSSStyleDeclaration,
+  surface: Rgba
+): void => {
+  parts.present = true;
+  parts.reasons.push(...drawn.reasons);
+  parts.sure &&= drawn.reasons.length === 0 && unfiltered(style);
+
+  for (const cue of drawn.cues) {
+    parts.best = Math.max(parts.best, cue.ratio);
+    parts.outer = Math.max(parts.outer, contrastRatio(cue.color, surface));
+  }
+
+  parts.top = strongest([...(parts.top ? [parts.top] : []), ...drawn.cues]);
+};
+
 const pseudoLook = (
   el: Element,
   scene: Scene,
   look: Look,
   opacity: number,
-  ctx: RuleContext
-): { best: number; present: boolean } => {
-  let best = 0;
-  let present = false;
+  ctx: RuleContext,
+  surface = scene.outside
+): Parts => {
+  const parts = noParts();
 
   if (!mayHavePseudos(el, ctx)) {
-    return { best, present };
+    return parts;
   }
 
   for (const pseudo of PSEUDOS) {
@@ -626,17 +729,15 @@ const pseudoLook = (
       continue;
     }
 
-    present = true;
-
     const inner: Scene = { ...scene, outside: look.inside };
     const drawn = lookOf(style, inner, opacity, ctx);
 
-    for (const cue of drawn.cues) {
-      best = Math.max(best, cue.ratio);
-    }
+    addPart(parts, drawn, style, surface);
+    parts.sure &&= style.content === '""';
+    parts.depth = Math.max(parts.depth, drawn.cues.length > 0 ? 1 : 0);
   }
 
-  return { best, present };
+  return parts;
 };
 
 const paintsSomething = (el: Element): boolean => {
@@ -661,11 +762,18 @@ const paintsSomething = (el: Element): boolean => {
 
 const HOLD_SLACK = 1;
 
-const NOT_NESTED = { nested: false, track: null };
-
 const holdsBox = (outer: DOMRect, inner: DOMRect): boolean =>
   inner.left >= outer.left - HOLD_SLACK &&
   inner.right <= outer.right + HOLD_SLACK;
+
+const hidesParts = (el: Element, ctx: RuleContext): boolean =>
+  el.childElementCount > 0 ||
+  (mayHavePseudos(el, ctx) &&
+    PSEUDOS.some((pseudo) => {
+      const { content } = getComputedStyle(el, pseudo);
+
+      return content !== "none" && content !== "normal";
+    }));
 
 const childrenLook = (
   el: Element,
@@ -673,53 +781,73 @@ const childrenLook = (
   scene: Scene,
   opacity: number,
   ctx: RuleContext,
-  { nested, track }: { nested: boolean; track: DOMRect | null } = NOT_NESTED
-): { best: number; present: boolean } => {
-  let best = 0;
-  let present = false;
+  {
+    nested,
+    surface,
+    track,
+  }: { nested: boolean; surface: Rgba; track: DOMRect | null }
+): Parts => {
+  const parts = noParts();
   let count = 0;
 
   for (const child of el.children) {
     count += 1;
 
     if (count > MAX_CHILDREN) {
-      return { best: 0, present: true };
+      return { ...noParts(), present: true, sure: false };
     }
 
-    if (
-      isInvisible(child) ||
-      visuallyHidden(child) ||
-      !paintsSomething(child) ||
-      (track !== null && !holdsBox(track, child.getBoundingClientRect()))
-    ) {
+    if (isInvisible(child) || visuallyHidden(child)) {
       continue;
     }
 
-    present = true;
+    if (!paintsSomething(child)) {
+      parts.sure &&= !hidesParts(child, ctx);
+      continue;
+    }
+
+    if (track !== null && !holdsBox(track, child.getBoundingClientRect())) {
+      parts.sure = false;
+      continue;
+    }
 
     if (tagOf(child) === "svg") {
+      parts.present = true;
+      parts.sure = false;
       continue;
     }
 
+    const style = getComputedStyle(child);
     const inner: Scene = { ...scene, outside: look.inside };
-    const drawn = lookOf(getComputedStyle(child), inner, opacity, ctx);
+    const drawn = lookOf(style, inner, opacity, ctx);
+    const own = drawn.cues.length > 0 ? 1 : 0;
 
-    for (const cue of drawn.cues) {
-      best = Math.max(best, cue.ratio);
+    addPart(parts, drawn, style, surface);
+
+    if (!nested) {
+      parts.sure &&= !hidesParts(child, ctx);
+      parts.depth = Math.max(parts.depth, own);
+      continue;
     }
 
-    if (nested) {
-      best = Math.max(
-        best,
-        childrenLook(child, drawn, inner, opacity, ctx, {
-          nested: false,
-          track: child.getBoundingClientRect(),
-        }).best
-      );
+    const deeper = childrenLook(child, drawn, inner, opacity, ctx, {
+      nested: false,
+      surface,
+      track: child.getBoundingClientRect(),
+    });
+
+    const marks = pseudoLook(child, inner, drawn, opacity, ctx, surface);
+
+    for (const part of [deeper, marks]) {
+      parts.best = Math.max(parts.best, part.best);
+      parts.outer = Math.max(parts.outer, part.outer);
+      parts.reasons.push(...part.reasons);
+      parts.sure &&= part.sure;
+      parts.depth = Math.max(parts.depth, own + part.depth);
     }
   }
 
-  return { best, present };
+  return parts;
 };
 
 const shapeOf = (rect: DOMRect, role: string): Kind | null => {
@@ -1995,28 +2123,50 @@ const worstLook = (
   return worst;
 };
 
+const judged = (
+  kind: Kind,
+  visual: Element,
+  look: Look,
+  [pseudos, children]: readonly [Parts, Parts],
+  ctx: RuleContext
+): boolean =>
+  kind === "switch" &&
+  pseudos.sure &&
+  children.sure &&
+  (look.cues.length > 0 ? 1 : 0) + Math.max(pseudos.depth, children.depth) >=
+    2 &&
+  Math.max(pseudos.outer, children.outer) < NEED &&
+  Math.max(pseudos.best, children.best) <= NEED - MARGIN &&
+  contentOf(visual, ctx).kind === "empty";
+
 const boxReasons = (
   kind: Kind,
   scene: Scene,
   look: Look,
-  best: Cue | null,
-  [pseudos, children]: readonly { present: boolean }[]
+  shown: Cue | null,
+  [pseudos, children]: readonly [Parts, Parts],
+  sure: boolean
 ): string[] => {
   const reasons = [...scene.reasons, ...look.reasons];
+  const faint = shown === null || shown.ratio < VISIBLE;
 
-  if (kind === "switch") {
-    reasons.unshift(REASONS.switch);
+  if (sure) {
+    return faint ? [...reasons, REASONS.drawn] : reasons;
   }
 
-  if (pseudos?.present === true) {
+  if (kind === "switch") {
+    reasons.unshift(...pseudos.reasons, ...children.reasons, REASONS.switch);
+  }
+
+  if (pseudos.present) {
     reasons.push(REASONS.pseudo);
   }
 
-  if (children?.present === true) {
+  if (children.present) {
     reasons.push(REASONS.children);
   }
 
-  if (best === null || best.ratio < VISIBLE) {
+  if (faint) {
     reasons.push(REASONS.drawn);
   }
 
@@ -2061,25 +2211,34 @@ const choiceFinding = (
     }
   }
 
-  const pseudos = pseudoLook(visual, scene, look, opacity, ctx);
-  const children = childrenLook(visual, look, scene, opacity, ctx, {
-    nested: kind === "switch",
-    track: null,
-  });
+  const parts: readonly [Parts, Parts] = [
+    pseudoLook(visual, scene, look, opacity, ctx),
+    childrenLook(visual, look, scene, opacity, ctx, {
+      nested: kind === "switch",
+      surface: scene.outside,
+      track: null,
+    }),
+  ];
 
-  if (pseudos.best >= NEED || children.best >= NEED) {
+  if (parts.some((part) => part.best >= NEED)) {
     return null;
   }
 
-  const ratio = best?.ratio ?? 1;
+  const sure = judged(kind, visual, look, parts, ctx);
+  const shown =
+    best ??
+    (sure
+      ? strongest(parts.map((part) => part.top).filter((top) => top !== null))
+      : null);
+  const ratio = shown?.ratio ?? 1;
   const data = measured(
     kind,
-    best?.color ?? scene.outside,
+    shown?.color ?? scene.outside,
     scene.outside,
     ratio,
-    best?.part ?? "none"
+    shown?.part ?? "none"
   );
-  const reasons = boxReasons(kind, scene, look, best, [pseudos, children]);
+  const reasons = boxReasons(kind, scene, look, shown, parts, sure);
   const allowed = owner === visual ? [visual] : [visual, owner];
 
   return decide(
@@ -2176,9 +2335,6 @@ const thumbFinding = (el: Element, ctx: RuleContext): Finding | null => {
   );
 };
 
-const textKey = (style: CSSStyleDeclaration): string =>
-  `${style.color}|${style.fontWeight}|${style.textDecorationLine}|${style.textDecorationColor}`;
-
 const paintKey = (el: Element): string => {
   const style = getComputedStyle(el);
   const parts = [
@@ -2186,10 +2342,14 @@ const paintKey = (el: Element): string => {
     style.backgroundImage,
     style.boxShadow,
     style.outlineStyle,
-    ...SIDES.map(
-      (side) =>
-        `${style.getPropertyValue(`border-${side}-width`)} ${style.getPropertyValue(`border-${side}-style`)} ${style.getPropertyValue(`border-${side}-color`)}`
-    ),
+    ...SIDES.map((side) => {
+      const width = style.getPropertyValue(`border-${side}-width`);
+      const kind = style.getPropertyValue(`border-${side}-style`);
+
+      return leadingNumber(width) > 0 && kind !== "none"
+        ? `${width} ${kind} ${style.getPropertyValue(`border-${side}-color`)}`
+        : "";
+    }),
   ];
 
   for (const pseudo of PSEUDOS) {
@@ -2198,7 +2358,9 @@ const paintKey = (el: Element): string => {
     parts.push(
       before.content,
       before.backgroundColor,
-      before.borderBottomColor,
+      leadingNumber(before.borderBottomWidth) > 0
+        ? before.borderBottomColor
+        : "",
       before.borderBottomWidth
     );
   }
@@ -2218,9 +2380,56 @@ const isSelected = (el: Element, role: string): boolean => {
   return attrOf(el, "aria-pressed") === "true";
 };
 
-const peerOf = (el: Element, role: string): Element | null => {
+const groupOf = (el: Element, role: string): Element | null => {
   const owner = GROUPS[role];
-  const group = owner === undefined ? parentOf(el) : closestOf(el, owner);
+
+  return owner === undefined ? parentOf(el) : closestOf(el, owner);
+};
+
+const markedByGroup = (
+  el: Element,
+  role: string,
+  scene: Scene,
+  ctx: RuleContext
+): boolean => {
+  const group = groupOf(el, role);
+  const rect = el.getBoundingClientRect();
+
+  if (group === null || group.childElementCount > MAX_TABS) {
+    return false;
+  }
+
+  for (const node of group.children) {
+    const box = node.getBoundingClientRect();
+
+    if (
+      node.contains(el) ||
+      roleOf(node) === role ||
+      isInvisible(node) ||
+      !paintsSomething(node) ||
+      Math.min(box.right, rect.right) - Math.max(box.left, rect.left) <
+        rect.width / 2
+    ) {
+      continue;
+    }
+
+    const look = lookOf(
+      getComputedStyle(node),
+      scene,
+      opacityOf(node, group),
+      ctx
+    );
+
+    if ((strongest(look.cues)?.ratio ?? 0) >= NEED) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const peerOf = (el: Element, role: string): Element | null => {
+  const group = groupOf(el, role);
 
   if (group === null) {
     return null;
@@ -2248,6 +2457,9 @@ const peerOf = (el: Element, role: string): Element | null => {
   return null;
 };
 
+const textKey = (style: CSSStyleDeclaration): string =>
+  `${style.color}|${style.fontWeight}|${style.textDecorationLine}|${style.textDecorationColor}`;
+
 const selectedFinding = (
   el: Element,
   role: string,
@@ -2270,7 +2482,7 @@ const selectedFinding = (
   const rect = el.getBoundingClientRect();
   const scene = sceneOf(el, rect, ctx);
 
-  if (scene === null) {
+  if (scene === null || markedByGroup(el, role, scene, ctx)) {
     return null;
   }
 
@@ -2296,6 +2508,24 @@ const selectedFinding = (
   );
 };
 
+const isSegment = (el: Element, role: string, ctx: RuleContext): boolean => {
+  if (
+    role !== "radio" ||
+    !isSelected(el, role) ||
+    contentOf(el, ctx).kind !== "graphic"
+  ) {
+    return false;
+  }
+
+  const peer = peerOf(el, role);
+
+  return (
+    peer !== null &&
+    !paintsSomething(peer) &&
+    contentOf(peer, ctx).kind === "graphic"
+  );
+};
+
 const skipped = (el: Element, ctx: RuleContext): boolean =>
   ctx.isOwn(el) || isDisabled(el) || isInert(el) || isAriaHidden(el);
 
@@ -2313,8 +2543,12 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   if (CHOICE_ROLES.has(role)) {
-    return role === "radio" && contentOf(el, ctx).kind === "text"
-      ? selectedFinding(el, role, ctx)
+    if (role === "radio" && contentOf(el, ctx).kind === "text") {
+      return selectedFinding(el, role, ctx);
+    }
+
+    return isSegment(el, role, ctx)
+      ? (iconOnly(el, ctx) ?? selectedFinding(el, role, ctx))
       : customChoice(el, role, ctx);
   }
 
