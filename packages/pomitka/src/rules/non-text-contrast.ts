@@ -14,7 +14,7 @@ import {
 import type { Rgba } from "../core/color";
 import { mightBeCovered, outOfReach } from "../core/cover";
 import type { Harmless } from "../core/cover";
-import { mayDeclareOn } from "../core/css-index";
+import { mayDeclareOn, ownDeclared } from "../core/css-index";
 import { DOC } from "../core/doc";
 import {
   isAriaHidden,
@@ -1233,9 +1233,34 @@ const sameColourText = (a: string | null, b: string | null): boolean => {
   return first !== null && second !== null && sameColour(first, second);
 };
 
+const copiedOn = (
+  el: Element,
+  prop: string,
+  ctx: RuleContext
+): string | null | undefined => {
+  const own = declaredOn(el, prop);
+  const ruled = ownDeclared(el, RESTYLES, prop, ctx);
+
+  if (ruled === null) {
+    return undefined;
+  }
+
+  const values = own === null ? ruled : [own, ...ruled];
+  const [first] = values;
+
+  if (first === undefined) {
+    return null;
+  }
+
+  return values.every((item) => item.toLowerCase() === first.toLowerCase())
+    ? first
+    : undefined;
+};
+
 const cloneStyler = (
   top: Element,
-  base: (prop: string) => string | null
+  base: (prop: string) => string | null,
+  ctx: RuleContext
 ): Styler => {
   const value: Styler = (el, prop) => {
     for (
@@ -1243,7 +1268,11 @@ const cloneStyler = (
       node !== null;
       node = node === top ? null : parentOf(node)
     ) {
-      const own = declaredOn(node, prop);
+      const own = copiedOn(node, prop, ctx);
+
+      if (own === undefined) {
+        return null;
+      }
 
       if (
         own !== null &&
@@ -1296,13 +1325,15 @@ const sameValue = (prop: string, a: string | null, b: string): boolean => {
 const restyled = (el: Element, top: Element, ctx: RuleContext): boolean => {
   const parent = parentOf(top);
 
-  if (parent === null || mayDeclareOn(el, RESTYLES, ctx)) {
+  if (parent === null || mayDeclareOn(el, RESTYLES, ctx, true)) {
     return true;
   }
 
   const outer = getComputedStyle(parent);
-  const predict = cloneStyler(top, (prop) =>
-    outer.getPropertyValue(prop).trim()
+  const predict = cloneStyler(
+    top,
+    (prop) => outer.getPropertyValue(prop).trim(),
+    ctx
   );
 
   return INHERITED.some(
@@ -1439,7 +1470,7 @@ const plainPart = (
     Number(style.opacity) === 1 &&
     style.filter === "none" &&
     maskOf(part, ctx) === "none" &&
-    !(cloned && mayDeclareOn(part, RESTYLES, ctx))
+    !(cloned && mayDeclareOn(part, RESTYLES, ctx, true))
   );
 };
 
@@ -1471,7 +1502,7 @@ const maskInk = (
   if (
     !MASK_MODES.has(live(mask, "mask-type") ?? "") ||
     parts.length > MAX_SHAPES ||
-    (cloned && mayDeclareOn(mask, RESTYLES, ctx))
+    (cloned && mayDeclareOn(mask, RESTYLES, ctx, true))
   ) {
     return null;
   }
@@ -1573,7 +1604,7 @@ const spriteInk = (
 
   budget.uses.add(top);
 
-  const styler = cloneStyler(top, (prop) => outer(use, prop));
+  const styler = cloneStyler(top, (prop) => outer(use, prop), ctx);
   const shapes = [
     ...(matchesOf(top, SHAPES) ? [top] : []),
     ...top.querySelectorAll(SHAPES),

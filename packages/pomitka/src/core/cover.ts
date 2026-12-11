@@ -2690,7 +2690,12 @@ const outOfReach = (el: Element, text: DOMRect): boolean => {
     }
   }
 
-  return rect.right + scrollX <= 0 || rect.bottom + scrollY <= 0;
+  const pinned = free === "fixed";
+
+  return (
+    rect.right + (pinned ? 0 : scrollX) <= 0 ||
+    rect.bottom + (pinned ? 0 : scrollY) <= 0
+  );
 };
 
 const pinnedRoots = (ctx: RuleContext): Element[] =>

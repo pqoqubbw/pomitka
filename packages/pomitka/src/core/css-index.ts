@@ -1414,11 +1414,35 @@ const subjectText = (single: string): { key: string; text: string } | null => {
   return { key: keyOf(last.text), text: STRUCTURAL.test(text) ? "*" : text };
 };
 
+const OWN_ONLY = /^\*?(?:\.(?:[\w-]|\\[^\s\da-f])+)+$/iu;
+
+const LEANS = /inherit|unset|revert|var\(|env\(|attr\(/iu;
+
+type Subject = { text: string; own: CSSStyleDeclaration | null };
+
+const ownStyle = (
+  item: FlatSheet["items"][number],
+  single: string,
+  names: ReadonlyMap<string, RegExp>
+): CSSStyleDeclaration | null =>
+  item.scope === null &&
+  !item.nested &&
+  OWN_ONLY.test(single.trim()) &&
+  conditionsOf(item.style.parentRule).every(
+    (condition) => condition.kind !== "other"
+  ) &&
+  item.names.every(
+    (name) =>
+      !names.has(name) || !LEANS.test(item.style.getPropertyValue(name).trim())
+  )
+    ? item.style
+    : null;
+
 const subjectsOf = (
   flat: FlatSheet,
   names: ReadonlyMap<string, RegExp>
-): ReadonlyMap<string, readonly string[]> => {
-  const byKey = new Map<string, string[]>();
+): ReadonlyMap<string, readonly Subject[]> => {
+  const byKey = new Map<string, Subject[]>();
 
   for (const item of flat.items) {
     if (
@@ -1430,12 +1454,19 @@ const subjectsOf = (
     ) {
       for (const single of splitList(item.selector)) {
         const subject = subjectText(single);
-        const list = byKey.get(subject?.key ?? "");
 
-        if (subject !== null && list) {
-          list.push(subject.text);
-        } else if (subject !== null) {
-          byKey.set(subject.key, [subject.text]);
+        if (subject !== null) {
+          const entry = {
+            own: ownStyle(item, single, names),
+            text: subject.text,
+          };
+          const list = byKey.get(subject.key);
+
+          if (list) {
+            list.push(entry);
+          } else {
+            byKey.set(subject.key, [entry]);
+          }
         }
       }
     }
@@ -1446,14 +1477,14 @@ const subjectsOf = (
 
 const SUBJECTS = new WeakMap<
   ReadonlyMap<string, RegExp>,
-  WeakMap<FlatSheet, ReadonlyMap<string, readonly string[]>>
+  WeakMap<FlatSheet, ReadonlyMap<string, readonly Subject[]>>
 >();
 
-const mayDeclareOn = (
+const subjectsIn = (
   el: Element,
   names: ReadonlyMap<string, RegExp>,
   ctx: RuleContext
-): boolean => {
+): (readonly Subject[])[] | null => {
   let memo = SUBJECTS.get(names);
 
   if (!memo) {
@@ -1462,28 +1493,67 @@ const mayDeclareOn = (
   }
 
   const keys = keysOf(el);
+  const found: (readonly Subject[])[] = [];
 
   for (const sheet of cssIndexOf(el, ctx).sheets) {
     const flat = flatOf(sheet);
 
     if (flat === null || flat.unreadable) {
-      return true;
+      return null;
     }
 
     const subjects = derived(memo, flat, () => subjectsOf(flat, names));
 
-    if (
-      keys.some((key) =>
-        (subjects.get(key) ?? []).some(
-          (text) => safeMatches(el, text) !== false
-        )
-      )
-    ) {
-      return true;
+    for (const key of keys) {
+      found.push(subjects.get(key) ?? []);
     }
   }
 
-  return false;
+  return found;
+};
+
+const mayDeclareOn = (
+  el: Element,
+  names: ReadonlyMap<string, RegExp>,
+  ctx: RuleContext,
+  ownless = false
+): boolean => {
+  const found = subjectsIn(el, names, ctx);
+
+  return (
+    found === null ||
+    found.some((list) =>
+      list.some(
+        (subject) =>
+          !(ownless && subject.own !== null) &&
+          safeMatches(el, subject.text) !== false
+      )
+    )
+  );
+};
+
+const ownDeclared = (
+  el: Element,
+  names: ReadonlyMap<string, RegExp>,
+  prop: string,
+  ctx: RuleContext
+): string[] | null => {
+  const found = subjectsIn(el, names, ctx);
+
+  if (found === null) {
+    return null;
+  }
+
+  return found.flatMap((list) =>
+    list.flatMap((subject) => {
+      const value =
+        subject.own === null || safeMatches(el, subject.text) !== true
+          ? ""
+          : subject.own.getPropertyValue(prop).trim();
+
+      return value === "" ? [] : [value];
+    })
+  );
 };
 
 const sizesOf = (sheets: readonly StyleSheet[]): number[] =>
@@ -1525,6 +1595,7 @@ export {
   keyframesIn,
   matchingIn,
   mayDeclareOn,
+  ownDeclared,
   prepareCss,
   safeMatches,
   subjectMatches,

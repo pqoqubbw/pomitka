@@ -1362,6 +1362,39 @@ const SPRITES: readonly EdgeCase[] = [
     why: "a named white mask shows the fill as it is: 1.95:1",
   },
   {
+    expect: { "#t": "certain" },
+    html: mintlify("#444", {
+      css: "<style>.mi-ink{color:#fff}</style>",
+    }).replace(
+      '<g fill="none" style="color:#fff">',
+      '<g fill="none" class="mi-ink">'
+    ),
+    name: "mintlify sprite whose mask takes its color from a class",
+    why: "a class matches the copy as it matches the symbol, so the mask is white and the fill shows as it is: 1.95:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: mintlify("#444", {
+      css: "<style>.mi-ink{color:inherit}</style>",
+    }).replace(
+      '<g fill="none" style="color:#fff">',
+      '<g fill="none" class="mi-ink">'
+    ),
+    name: "mintlify sprite whose mask class inherits its color",
+    why: "the copy inherits from the use, not from the symbol, so the mask's shade is unknown",
+  },
+  {
+    expect: { "#t": "review" },
+    html: mintlify("#444", {
+      css: "<style>.mi-ink{color:#fff !important}</style>",
+    }).replace(
+      '<g fill="none" style="color:#fff">',
+      '<g fill="none" style="color:#000" class="mi-ink">'
+    ),
+    name: "mintlify sprite whose mask class and inline style disagree",
+    why: "the cascade picks one of the two colors and is not read here, so the mask's shade is unknown",
+  },
+  {
     expect: { "#t": "review" },
     html: mintlify("#444", {
       css: "<style>symbol:only-child rect{fill:#fff}</style>",
