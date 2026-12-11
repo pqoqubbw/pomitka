@@ -875,12 +875,10 @@ const keyframesOf = (rule: CSSKeyframesRule): Keyframes => {
 
           const value = frame.style.getPropertyValue(name);
 
-          if (
-            !(
-              name === "rotate" ||
-              (name === "transform" && ROTATE_ONLY.test(value))
-            )
-          ) {
+          if (!(
+            name === "rotate" ||
+            (name === "transform" && ROTATE_ONLY.test(value))
+          )) {
             rotateOnly = false;
           }
         }
