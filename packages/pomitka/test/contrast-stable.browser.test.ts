@@ -172,6 +172,25 @@ describe("contrast decided without the viewport", () => {
     ]);
   });
 
+  it("skips code fully under an opaque floating panel and judges it once the panel goes", async () => {
+    document.body.innerHTML = `<div style="position:relative;width:620px;height:160px;overflow:hidden;border-radius:18px;background:#191918;font:13px/22px monospace"><span id="t" style="position:absolute;left:300px;top:60px;color:#444">right</span><div id="panel" style="position:absolute;z-index:10;left:250px;top:8px;width:208px;height:140px;overflow:hidden;border-radius:12px;background:linear-gradient(#f4f4f2,#e4e4e2)"><button type="button" style="display:block;margin:8px;border:0;background:none;color:#333;font:12px sans-serif">Preview</button></div></div>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await settle(engine);
+
+    const hidden = snapshot(engine);
+
+    document.querySelector("#panel")?.remove();
+    await settle(engine);
+
+    expect([hidden, snapshot(engine)]).toStrictEqual([
+      [],
+      ["t:contrast:certain:"],
+    ]);
+  });
+
   it("skips text under a OneTrust dimmer and judges it once the dimmer goes", async () => {
     document.body.innerHTML = `<p id="dimmed" style="${TEXT}color:#999">Pricing for every team</p><div id="onetrust-consent-sdk"><div id="filter" class="onetrust-pc-dark-filter ot-fade-in" style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:2147483645"></div><div id="onetrust-banner-sdk" style="position:fixed;top:90px;left:14px;width:650px;padding:20px;background:rgb(36,34,62);z-index:2147483645"><h2 id="title" style="margin:0;font:16px/24px sans-serif;color:#fff">Your privacy is important to us</h2></div></div>`;
 
