@@ -50,6 +50,59 @@ const FIXTURE = `
   </style>
 `;
 
+const SWATCH =
+  '<button data-expect="target:certain" style="flex: none; width: 16px; height: 16px; border: 0; background: #ddd"></button>';
+
+const SPARE =
+  '<button style="flex: none; width: 16px; height: 16px; border: 0; background: #ddd"></button>';
+
+const SCROLLED_ROWS: [string, string][] = [
+  [
+    "a row that scrolls sideways and clips only vertically",
+    `<section id="row" style="display: flex; gap: 4px; width: 200px; margin: 8px; overflow-x: auto; overflow-y: hidden">${SWATCH.repeat(12)}</section>`,
+  ],
+  [
+    "a full-width row longer than the page",
+    `<section id="row" style="display: flex; gap: 4px; overflow-x: auto">${SWATCH.repeat(200)}</section>`,
+  ],
+  [
+    "a row whose scrollbar an overflow-hidden wrapper cuts off",
+    `<div style="width: 300px; height: 16px; overflow: hidden"><section id="row" style="display: flex; gap: 4px; padding-bottom: 20px; overflow-x: auto">${SWATCH.repeat(40)}</section></div>`,
+  ],
+  [
+    "a row wider than its overflow-hidden wrapper, whose last swatches never scroll into it",
+    `<div style="width: 300px; overflow: hidden"><section id="row" style="display: flex; gap: 4px; width: 400px; overflow-x: auto">${SWATCH.repeat(35)}${SPARE.repeat(5)}</section></div>`,
+  ],
+  [
+    "a right-to-left row",
+    `<section id="row" dir="rtl" style="display: flex; gap: 4px; width: 200px; overflow-x: auto">${SWATCH.repeat(30)}</section>`,
+  ],
+  [
+    "a chat list flipped upside down with scaleY(-1)",
+    `<section id="row" style="display: flex; flex-direction: column; height: 60px; overflow-y: auto; transform: scaleY(-1)">${SWATCH.repeat(7)}</section>`,
+  ],
+  [
+    "a row mirrored with scaleX(-1)",
+    `<section id="row" style="display: flex; width: 60px; overflow-x: auto; transform: scaleX(-1)">${SWATCH.repeat(9)}</section>`,
+  ],
+  [
+    "two short rows side by side whose hidden buttons fall under each other",
+    `<div style="display: flex; gap: 4px; margin: 8px">${["row", "row-b"]
+      .map(
+        (id) =>
+          `<section id="${id}" style="display: flex; gap: 14px; width: 40px; overflow-x: auto">${SPARE.repeat(3)}</section>`
+      )
+      .join("")}</div>`,
+  ],
+  [
+    "a chat log that stacks from the bottom",
+    `<section id="row" style="display: flex; flex-direction: column-reverse; gap: 4px; height: 100px; overflow-y: auto">${SWATCH.repeat(30)}</section>`,
+  ],
+];
+
+const slideOf = (slide: string): string =>
+  `<div id="${slide}" style="flex: none; width: 200px; display: flex; gap: 2px">${'<button style="width: 16px; height: 16px; border: 0; background: #ddd"></button>'.repeat(2)}</div>`;
+
 describe("targets", () => {
   let engine: Engine | null = null;
 
@@ -186,6 +239,179 @@ describe("targets", () => {
     await engine.flushNow();
 
     expect([under, ids()]).toStrictEqual([[], []]);
+  });
+
+  it.each(SCROLLED_ROWS)(
+    "judges every swatch in %s the same at each end and back",
+    async (_name, html) => {
+      document.body.innerHTML = html;
+
+      engine = await audit("aa", [target]);
+
+      const at = async (to: number): Promise<string[]> => {
+        for (const row of document.querySelectorAll('[id^="row"]')) {
+          row.scrollTo(to, to);
+        }
+
+        engine?.rescan();
+        await engine?.flushNow();
+
+        return engine ? mismatches(engine, "aa") : ["no engine"];
+      };
+
+      expect([
+        await at(0),
+        await at(100_000),
+        await at(-100_000),
+        await at(0),
+      ]).toStrictEqual([[], [], [], []]);
+    }
+  );
+
+  it("judges swatches a page with hidden horizontal overflow lets a row scroll to", async () => {
+    document.body.innerHTML = `<section id="row" style="display: flex; gap: 4px; overflow-x: auto">${SWATCH.repeat(40)}</section>`;
+    document.body.style.overflowX = "hidden";
+
+    engine = await audit("aa", [target]);
+
+    const found = mismatches(engine, "aa");
+
+    document.body.style.overflowX = "";
+
+    expect(found).toStrictEqual([]);
+  });
+
+  it("judges swatches at the bottom of a page whose root always shows its scrollbar, scrolled down", async () => {
+    const root = document.documentElement;
+
+    root.style.overflowY = "scroll";
+
+    document.body.innerHTML = `
+      <div style="height: 3000px"></div>
+      <section style="display: flex; gap: 2px; margin: 8px">${SWATCH.repeat(2)}</section>
+    `;
+
+    scrollTo(0, 100_000);
+    engine = await audit("aa", [target]);
+
+    const found = mismatches(engine, "aa");
+
+    scrollTo(0, 0);
+    root.style.overflowY = "";
+
+    expect(found).toStrictEqual([]);
+  });
+
+  it("never makes a button over a scrolling row certain by the chips that scroll past it", async () => {
+    document.body.innerHTML = `
+      <div style="position: relative; width: 200px; margin: 8px">
+        <section id="row" style="display: flex; gap: 14px; height: 40px; overflow-x: auto">${SPARE.repeat(12)}</section>
+        <button id="next" aria-label="Next" style="position: absolute; right: 0; top: 18px; width: 16px; height: 16px; border: 0; background: #ddd"></button>
+      </div>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const at = async (to: number): Promise<string[]> => {
+      document.querySelector("#row")?.scrollTo(to, 0);
+      engine?.rescan();
+      await engine?.flushNow();
+
+      return [...(engine?.issues.values() ?? [])]
+        .filter((issue) => issue.el.id === "next" || issue.tier === "certain")
+        .map((issue) => `${issue.el.id || "chip"}:${issue.tier}`);
+    };
+
+    expect([await at(0), await at(100_000), await at(0)]).toStrictEqual([
+      ["next:review"],
+      ["next:review"],
+      ["next:review"],
+    ]);
+  });
+
+  it.each(["zoom: 0.5", "transform: scale(0.5)", "html zoom"])(
+    "skips a button clipped off a scaled box under %s",
+    async (scaled) => {
+      const button =
+        "position: absolute; top: 0; width: 16px; height: 16px; border: 0; background: #ddd";
+      const root = document.documentElement;
+
+      root.style.zoom = scaled === "html zoom" ? "0.5" : "";
+
+      document.body.innerHTML = `
+        <div style="${scaled === "html zoom" ? "" : scaled}">
+          <section style="width: 100px; height: 40px; overflow: hidden; position: relative">
+            <button style="${button}; left: 84px"></button><button style="${button}; left: 110px"></button>
+          </section>
+        </div>
+      `;
+
+      engine = await audit("aa", [target]);
+
+      const found = mismatches(engine, "aa");
+
+      root.style.zoom = "";
+
+      expect(found).toStrictEqual([]);
+    }
+  );
+
+  it("skips swatches in the overflow before a scroller's start, which no scroll reaches", async () => {
+    document.body.innerHTML = `
+      <section style="display: flex; width: 200px; margin: 8px 300px; overflow-x: auto; overflow-y: hidden">
+        <div style="flex: none; margin-left: -200px; display: flex; gap: 2px">${SPARE.repeat(2)}</div>
+      </section>
+      <section dir="rtl" style="display: flex; width: 200px; margin: 8px 300px; overflow-x: auto; overflow-y: hidden">
+        <div style="flex: none; margin-right: -200px; display: flex; gap: 2px">${SPARE.repeat(2)}</div>
+      </section>
+      <section style="display: flex; width: 200px; margin: 8px 300px; overflow-x: auto; overflow-y: hidden; transform: scaleX(-1)">
+        <div style="flex: none; margin-left: -200px; display: flex; gap: 2px">${SPARE.repeat(2)}</div>
+        <div style="flex: none; width: 1000px; height: 16px"></div>
+      </section>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges swatches painted inside a clip margin and skips the ones past it", async () => {
+    document.body.innerHTML = `
+      <section style="width: 200px; height: 40px; margin: 8px; overflow: clip; overflow-clip-margin: 100px">
+        <div style="display: flex; gap: 2px; margin-left: 240px">${SWATCH.repeat(2)}</div>
+        <div style="display: flex; gap: 2px; margin-left: 340px">${SPARE.repeat(2)}</div>
+      </section>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("rechecks a clipped slider that a script scrolled to its next slide on a rescan", async () => {
+    document.body.innerHTML = `
+      <div id="viewport" style="display: flex; width: 200px; margin: 8px; overflow: hidden">${slideOf("one")}${slideOf("two")}</div>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const slides = (): string[] =>
+      [...(engine?.issues.values() ?? [])]
+        .map((issue) => `${issue.el.parentElement?.id}:${issue.tier}`)
+        .toSorted();
+
+    await engine.flushNow();
+
+    const first = slides();
+
+    document.querySelector("#viewport")?.scrollTo(200, 0);
+    engine.rescan();
+    await engine.flushNow();
+
+    expect([first, slides()]).toStrictEqual([
+      ["one:certain", "one:certain"],
+      ["two:certain", "two:certain"],
+    ]);
   });
 
   it("cites 1.4.6 for a placeholder that passes aa but not aaa", async () => {
