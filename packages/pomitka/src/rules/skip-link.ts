@@ -133,12 +133,30 @@ const watch = (ctx: LiveContext): (() => void) => {
     stopped: false,
   };
   const timers = { late: 0, tick: 0 };
+  const startedAt = performance.now();
   const loadedAt = {
     at:
       DOC.readyState(ctx.doc) === "complete"
-        ? performance.now()
+        ? startedAt
         : Number.POSITIVE_INFINITY,
   };
+  const hold = {
+    release:
+      DOC.querySelector(ctx.doc, 'a[href^="#"]') === null
+        ? undefined
+        : ctx.hold?.(),
+  };
+
+  const release = (): void => {
+    hold.release?.();
+    hold.release = undefined;
+  };
+
+  const decided = (now: number): boolean =>
+    now >=
+      Math.max(startedAt, Number.isFinite(loadedAt.at) ? loadedAt.at : 0) +
+        FIRST_TICK_MS +
+        LATE_MS || [...states.values()].every((state) => state.reported);
 
   const collect = (node: Node): void => {
     if (!(node instanceof Element)) {
@@ -326,6 +344,10 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
 
     later(now);
+
+    if (decided(performance.now())) {
+      release();
+    }
   };
 
   const fire = ctx.guard(async (): Promise<void> => {
@@ -446,6 +468,7 @@ const watch = (ctx: LiveContext): (() => void) => {
 
   return () => {
     run.stopped = true;
+    release();
     observer.disconnect();
     ctx.win.clearTimeout(timers.tick);
     ctx.win.clearTimeout(timers.late);

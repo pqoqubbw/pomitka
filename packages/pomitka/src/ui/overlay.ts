@@ -1247,7 +1247,7 @@ const paintRings = (s: Surface, rings: readonly Ring[], paint: Paint) => {
   }
 };
 
-const spotsFor = (s: Surface, o: Box, w: number, ring: Ring): Point[] => {
+const spotsFor = (s: Surface, o: Box, w: number): Point[] => {
   const clamped = Math.max(0, Math.min(o.x, s.width - w));
   const left = clamped + w > o.x && clamped < o.x + o.w ? clamped : o.x;
   const right = o.x + o.w - w;
@@ -1255,19 +1255,15 @@ const spotsFor = (s: Surface, o: Box, w: number, ring: Ring): Point[] => {
   const below = o.y + o.h + CHIP_GAP;
 
   const middle = o.y + o.h / 2 - CHIP_H / 2;
-  const spots = [
+
+  return [
     { x: left, y: above },
     { x: right, y: above },
     { x: left, y: below },
     { x: right, y: below },
     { x: o.x + o.w + CHIP_GAP, y: middle },
+    { x: o.x - CHIP_GAP - w, y: middle },
   ];
-
-  return spots.some((spot) =>
-    pinned(s, { h: CHIP_H, w, x: spot.x, y: spot.y }, ring)
-  )
-    ? [...spots, { x: o.x - CHIP_GAP - w, y: middle }]
-    : spots;
 };
 
 const meets = (a: Box, b: Box): boolean =>
@@ -1419,15 +1415,19 @@ const clampBox = (s: Surface, x: number, y: number, w: number): Box => ({
   y: Math.max(s.floor, Math.min(y, Math.min(s.height, s.ceil) - CHIP_H)),
 });
 
+const onOther = (box: Box, ring: Ring, rings: readonly Ring[]): boolean =>
+  rings.some((other) => other !== ring && meets(box, other.box));
+
 const forcedSpot = (
   s: Surface,
   ring: Ring,
   w: number,
-  taken: Set<number>
+  taken: Set<number>,
+  rings: readonly Ring[]
 ): Box => {
   const o = outerOf(s, ring);
   const spots = [
-    ...spotsFor(s, o, w, ring),
+    ...spotsFor(s, o, w),
     { x: o.x + CHIP_GAP, y: o.y + CHIP_GAP },
     { x: o.x + o.w - w - CHIP_GAP, y: o.y + CHIP_GAP },
     { x: o.x + CHIP_GAP, y: o.y + o.h - CHIP_H - CHIP_GAP },
@@ -1435,7 +1435,10 @@ const forcedSpot = (
   const open = spots.filter((box) =>
     cellsOf(box).every((key) => !taken.has(key))
   );
-  const free = open.find((box) => !pinned(s, box, ring)) ?? open[0];
+  const free =
+    open.find((box) => !pinned(s, box, ring) && !onOther(box, ring, rings)) ??
+    open.find((box) => !pinned(s, box, ring)) ??
+    open[0];
   const box =
     free ??
     spots.find((spot) => !pinned(s, spot, ring)) ??
@@ -1463,7 +1466,7 @@ const placeChip = (
   crossing: Crossing,
   commit = true
 ): Box | null => {
-  for (const spot of spotsFor(s, outerOf(s, ring), w, ring)) {
+  for (const spot of spotsFor(s, outerOf(s, ring), w)) {
     const box = { h: CHIP_H, w, x: spot.x, y: spot.y };
 
     if (
@@ -1506,18 +1509,8 @@ const lastSpot = (
 ): Box => {
   const near = placeChip(s, ring, w, taken, open, false);
 
-  if (near === null) {
-    return forcedSpot(s, ring, w, taken);
-  }
-
-  const beside =
-    near.y < ring.box.y + ring.box.h && near.y + near.h > ring.box.y;
-
-  if (
-    beside &&
-    rings.some((other) => other !== ring && meets(near, other.box))
-  ) {
-    return forcedSpot(s, ring, w, taken);
+  if (near === null || onOther(near, ring, rings)) {
+    return forcedSpot(s, ring, w, taken, rings);
   }
 
   for (const key of cellsOf(near)) {

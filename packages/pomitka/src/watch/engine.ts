@@ -867,8 +867,30 @@ const createEngine = (options: EngineOptions): Engine => {
     schedule();
   };
 
+  const holds = new Map<string, Set<object>>();
+
+  const holdOf =
+    (id: string): NonNullable<LiveContext["hold"]> =>
+    () => {
+      const token = {};
+      const set = holds.get(id) ?? new Set<object>();
+
+      set.add(token);
+      holds.set(id, set);
+
+      return () => {
+        if (holds.get(id)?.delete(token) === true) {
+          wakeResting();
+        }
+      };
+    };
+
+  const holding = (): boolean =>
+    [...holds.values()].some((set) => set.size > 0);
+
   const turnOff = (id: string, error: unknown): void => {
     broken.add(id);
+    holds.delete(id);
 
     fail(
       `pomitka: rule ${id} failed and is turned off until reload`,
@@ -887,6 +909,8 @@ const createEngine = (options: EngineOptions): Engine => {
     } catch (error) {
       fail(`pomitka: rule ${id} could not stop`, error, id);
     }
+
+    holds.delete(id);
   };
 
   const breakLive = (id: string, error: unknown): void => {
@@ -929,6 +953,7 @@ const createEngine = (options: EngineOptions): Engine => {
   const liveCtxOf = (id: string): LiveContext =>
     Object.assign(Object.create(ctx) as RuleContext, {
       guard: guardOf(id),
+      hold: holdOf(id),
       report,
     });
 
@@ -4218,7 +4243,11 @@ const createEngine = (options: EngineOptions): Engine => {
     lookNow,
     pending: hasWork,
     loading: () =>
-      imagesLoading() || rechecksPending() || endingSoon() || settling > 0,
+      imagesLoading() ||
+      rechecksPending() ||
+      endingSoon() ||
+      settling > 0 ||
+      holding(),
     refresh,
     rescan,
     rest,
