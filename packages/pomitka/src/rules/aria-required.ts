@@ -1,29 +1,45 @@
-import { REQUIRED_ATTRS, explicitRole } from "../core/aria";
+import { REQUIRED_ATTRS, explicitRole, inputType } from "../core/aria";
 import { isAriaHidden, isFocusable, isInert } from "../core/dom";
-import { attrOf } from "../core/el";
+import { attrOf, hasAttrOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { capitalize } from "../core/text";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
 
 const RULE_ID = "aria-required";
 
-const NATIVE_STATE = new Set([
-  "input",
-  "select",
-  "textarea",
-  "meter",
-  "progress",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-]);
+const INPUT_STATE: Readonly<Record<string, string>> = {
+  checkbox: "aria-checked",
+  number: "aria-valuenow",
+  radio: "aria-checked",
+  range: "aria-valuenow",
+};
 
-const nativeState = (el: Element, role: string): boolean =>
-  NATIVE_STATE.has(el.localName) &&
-  !(role === "combobox" && el.localName === "input");
+const TAG_STATE: Readonly<Record<string, string>> = {
+  h1: "aria-level",
+  h2: "aria-level",
+  h3: "aria-level",
+  h4: "aria-level",
+  h5: "aria-level",
+  h6: "aria-level",
+  meter: "aria-valuenow",
+  progress: "aria-valuenow",
+  select: "aria-expanded",
+  summary: "aria-expanded",
+};
+
+const nativeState = (el: Element): string | undefined =>
+  el.localName === "input"
+    ? INPUT_STATE[inputType(el)]
+    : TAG_STATE[el.localName];
+
+const FIELD_TAGS = new Set(["input", "select", "textarea"]);
+
+const hasFieldValue = (el: Element): boolean =>
+  FIELD_TAGS.has(el.localName) &&
+  !(el.localName === "input" && INPUT_STATE[inputType(el)] === "aria-checked");
+
+const hasSuggestions = (el: Element): boolean =>
+  el.localName === "input" && hasAttrOf(el, "list");
 
 const SOFT_REQUIRED = new Set(["heading"]);
 
@@ -36,6 +52,12 @@ const CUSTOM_REASON =
   "a custom element can set this through ElementInternals, which pages cannot read";
 
 const DEFAULT_REASON = "assistive tech falls back to a default value";
+
+const FIELD_REASON =
+  "no spec says whether this field's own value counts as aria-valuenow";
+
+const SUGGEST_REASON =
+  "an input with a suggestion list may expose its open state itself";
 
 const VALUETEXT_REASON =
   "aria-valuetext gives the value in words, check that a number is not needed";
@@ -68,6 +90,20 @@ const softReason = (
     return VALUETEXT_REASON;
   }
 
+  if (
+    missing.every((attribute) => attribute === "aria-valuenow") &&
+    hasFieldValue(el)
+  ) {
+    return FIELD_REASON;
+  }
+
+  if (
+    missing.every((attribute) => attribute === "aria-expanded") &&
+    hasSuggestions(el)
+  ) {
+    return SUGGEST_REASON;
+  }
+
   if (missing.every((attribute) => DRAFT_DROPPED.get(role) === attribute)) {
     return DRAFT_REASON;
   }
@@ -94,12 +130,14 @@ const DEFAULTS: Record<string, string> = {
 const check = (el: Element): Finding | null => {
   const role = explicitRole(el);
 
-  if (role === null || nativeState(el, role)) {
+  if (role === null) {
     return null;
   }
 
+  const native = nativeState(el);
   const missing = requiredOf(el, role).filter(
-    (attribute) => (attrOf(el, attribute)?.trim() ?? "") === ""
+    (attribute) =>
+      attribute !== native && (attrOf(el, attribute)?.trim() ?? "") === ""
   );
 
   if (missing.length === 0) {
@@ -151,6 +189,8 @@ const REVIEW_LINES: ReadonlyMap<string, string> = new Map([
   [HIDDEN_REASON, "Hidden now, it matters once it shows"],
   [CUSTOM_REASON, "It may set it through ElementInternals"],
   [DEFAULT_REASON, "Screen readers fall back to a default"],
+  [FIELD_REASON, "Its field value may count as the value"],
+  [SUGGEST_REASON, "Its suggestion list may give the state"],
   [VALUETEXT_REASON, "Aria-valuetext gives the value in words"],
   [DRAFT_REASON, "Newer ARIA drafts no longer require it"],
 ]);

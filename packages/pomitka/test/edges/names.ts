@@ -805,6 +805,90 @@ const ARIA_REQUIRED: EdgeCase[] = [
     "first valid role is none"
   ),
   edge(
+    "heading tags with a widget role",
+    '<h2 id="a" role="checkbox" tabindex="0">Remember me</h2><h3 id="b" role="switch" tabindex="0">Dark mode</h3><h4 id="c" role="slider" tabindex="0" aria-label="v">5</h4>',
+    { "#a": "certain", "#b": "certain", "#c": "certain" },
+    "HTML-AAM: h1-h6 supply only aria-level, so the checked and value states stay required (axe aria-required-attr)"
+  ),
+  edge(
+    "native headings with role heading",
+    '<h1 id="a" role="heading">x</h1><h4 id="b" role="heading">x</h4><h6 id="c" role="heading">x</h6>',
+    { "#a": "none", "#b": "none", "#c": "none" },
+    "HTML-AAM: h1-h6 map aria-level from the tag name"
+  ),
+  edge(
+    "text fields with a checked role",
+    '<input id="a" type="text" role="checkbox" aria-label="x"><textarea id="b" role="switch" aria-label="x"></textarea><input id="c" type="button" role="switch" value="Wi-Fi"><select id="d" role="radio" aria-label="x"><option>a</option></select>',
+    { "#a": "certain", "#b": "certain", "#c": "certain", "#d": "certain" },
+    "HTML-AAM: only checkbox and radio inputs map a checked state (axe aria-required-attr fails these)"
+  ),
+  edge(
+    "checkbox and radio inputs with checked roles",
+    '<input id="a" type="checkbox" role="checkbox" aria-label="x"><input id="b" type="checkbox" role="menuitemcheckbox" aria-label="x"><input id="c" type="radio" role="menuitemradio" aria-label="x"><input id="d" type="radio" role="radio" aria-label="x"><input id="e" type="checkbox" switch role="switch" aria-label="x">',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none", "#e": "none" },
+    "HTML-AAM: checkbox and radio inputs map aria-checked from checkedness; ARIA in HTML: authors should not set aria-checked on them"
+  ),
+  edge(
+    "MUI switch input",
+    '<span class="MuiSwitch-root"><span class="MuiSwitch-switchBase"><input id="a" class="MuiSwitch-input PrivateSwitchBase-input" type="checkbox" role="switch" aria-label="Notifications"></span></span>',
+    { "#a": "none" },
+    "native checked state on a checkbox input with role switch"
+  ),
+  edge(
+    "Radix checkbox and Headless UI switch",
+    '<button id="a" type="button" role="checkbox" aria-checked="false" data-state="unchecked" value="on">x</button><button id="b" role="switch" type="button" aria-checked="false" tabindex="0">x</button>',
+    { "#a": "none", "#b": "none" },
+    "required state present"
+  ),
+  edge(
+    "Radix checkbox without aria-checked",
+    '<button id="a" type="button" role="checkbox" data-state="unchecked" value="on">x</button>',
+    { "#a": "certain" },
+    "ACT 4e8ab6: a button has no native checked state"
+  ),
+  edge(
+    "native value elements with value roles",
+    '<input id="a" type="number" role="slider" aria-label="x" value="3"><progress id="b" role="meter" value="3" max="10">3</progress><meter id="c" role="meter" value="3" max="10">3</meter><input id="d" type="range" role="slider" aria-label="x">',
+    { "#a": "none", "#b": "none", "#c": "none", "#d": "none" },
+    "HTML-AAM: range, number, meter and progress map their value"
+  ),
+  edge(
+    "range input with role scrollbar",
+    '<input id="a" type="range" role="scrollbar" aria-label="x">',
+    { "#a": "review" },
+    "the native value covers aria-valuenow; only aria-controls is left, which ARIA 1.3 drafts no longer require"
+  ),
+  edge(
+    "text fields with a value role",
+    '<input id="a" type="text" role="slider" aria-label="x" value="3"><select id="b" role="slider" aria-label="x"><option>3</option></select><textarea id="c" role="meter" aria-label="x">3</textarea>',
+    { "#a": "review", "#b": "review", "#c": "review" },
+    "no spec maps a field's value to aria-valuenow, axe treats it as implicit"
+  ),
+  edge(
+    "checkbox input with a value role",
+    '<input id="a" type="checkbox" role="slider" aria-label="x">',
+    { "#a": "certain" },
+    "HTML-AAM: a checkbox input has a checked state, no numeric value"
+  ),
+  edge(
+    "combobox with a suggestion list",
+    '<input id="a" type="text" role="combobox" list="l" aria-label="Fruit"><datalist id="l"><option value="Apple"></option></datalist>',
+    { "#a": "review" },
+    "HTML-AAM maps the input to combobox without naming aria-expanded, ACT 4e8ab6 leaves implicit roles out"
+  ),
+  edge(
+    "native select and summary with role combobox",
+    '<select id="a" role="combobox" aria-label="x"><option>a</option></select><details><summary id="b" role="combobox">More</summary>x</details>',
+    { "#a": "none", "#b": "none" },
+    "HTML-AAM: a drop-down select and a summary expose their expanded state natively"
+  ),
+  edge(
+    "headings and inputs with a combobox role",
+    '<h2 id="a" role="combobox" tabindex="0">x</h2><input id="b" type="checkbox" role="combobox" aria-label="x">',
+    { "#a": "certain", "#b": "certain" },
+    "nothing native supplies aria-expanded on these"
+  ),
+  edge(
     "MUI select combobox with aria-expanded",
     '<div id="a" role="combobox" aria-expanded="false" aria-haspopup="listbox" tabindex="0" aria-label="age">Ten</div>',
     { "#a": "none" },
