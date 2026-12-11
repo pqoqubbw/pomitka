@@ -24,6 +24,8 @@ const LATE_MS = 2000;
 
 const SETTLE_MS = 300;
 
+const HOLD_MS = FIRST_TICK_MS + LATE_MS;
+
 const TOP_SLOP = 8;
 
 const USER_CONTENT = "user-content-";
@@ -139,21 +141,22 @@ const watch = (ctx: LiveContext): (() => void) => {
         ? performance.now()
         : Number.POSITIVE_INFINITY,
   };
+  const hold: {
+    end: number;
+    release: (() => void) | undefined;
+    timer: number;
+  } = { end: 0, release: undefined, timer: 0 };
+  const heldFor = new Set<string>();
+  const waiting = new Set<Element>();
+  const seenAt = new WeakMap<Element, number>();
 
-  const collect = (node: Node): void => {
-    if (!(node instanceof Element)) {
-      return;
-    }
-
-    if (isHashLink(node)) {
-      links.add(node);
-    }
-
-    if (node.firstElementChild) {
-      for (const link of node.querySelectorAll('a[href^="#"]')) {
-        links.add(link);
-      }
-    }
+  const release = (): void => {
+    ctx.win.clearTimeout(hold.timer);
+    hold.timer = 0;
+    hold.end = 0;
+    waiting.clear();
+    hold.release?.();
+    hold.release = undefined;
   };
 
   const collectAll = async (): Promise<void> => {
@@ -206,6 +209,64 @@ const watch = (ctx: LiveContext): (() => void) => {
     proven: MAPPING_HOSTS.has(ctx.win.location.hostname),
   };
 
+  const awaits = (link: Element, names: Map<Node, Set<string>>): boolean => {
+    const fragment = fragmentOf(link);
+
+    return (
+      fragment !== null &&
+      !exists(link, fragment, names) &&
+      !(mapping.proven && prefixedOf(link, fragment) !== null) &&
+      !ctx.isOwn(link) &&
+      !handled.has(link) &&
+      !scripted(link)
+    );
+  };
+
+  const track = (link: Element, names: Map<Node, Set<string>>): void => {
+    links.add(link);
+
+    if (run.stopped || !awaits(link, names)) {
+      return;
+    }
+
+    const now = performance.now();
+    const href = attrOf(link, "href") ?? "";
+
+    if (!seenAt.has(link)) {
+      seenAt.set(link, now);
+    }
+
+    if (heldFor.has(href)) {
+      return;
+    }
+
+    heldFor.add(href);
+    waiting.add(link);
+    hold.release ??= ctx.hold?.();
+
+    if (hold.end < now + HOLD_MS) {
+      hold.end = now + HOLD_MS;
+      ctx.win.clearTimeout(hold.timer);
+      hold.timer = ctx.win.setTimeout(ctx.guard(release), HOLD_MS);
+    }
+  };
+
+  const collect = (node: Node, names: Map<Node, Set<string>>): void => {
+    if (!(node instanceof Element)) {
+      return;
+    }
+
+    if (isHashLink(node)) {
+      track(node, names);
+    }
+
+    if (node.firstElementChild) {
+      for (const link of node.querySelectorAll('a[href^="#"]')) {
+        track(link, names);
+      }
+    }
+  };
+
   const clear = (link: Element, state: State): void => {
     if (state.reported) {
       ctx.report(link, RULE_ID, null);
@@ -244,7 +305,10 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     seen.add(link);
 
-    const state = states.get(link) ?? { reported: false, since: now };
+    const state = states.get(link) ?? {
+      reported: false,
+      since: seenAt.get(link) ?? now,
+    };
 
     states.set(link, state);
 
@@ -302,11 +366,13 @@ const watch = (ctx: LiveContext): (() => void) => {
 
     const now = performance.now();
     const seen = new Set<Element>();
+    const visited = new Set<Element>();
     const names = new Map<Node, Set<string>>();
 
     slicer.restart();
 
     for (const link of links) {
+      visited.add(link);
       visit(link, now, seen, names);
 
       if (slicer.due()) {
@@ -326,6 +392,16 @@ const watch = (ctx: LiveContext): (() => void) => {
     }
 
     later(now);
+
+    for (const link of waiting) {
+      if (visited.has(link) && states.get(link)?.reported !== false) {
+        waiting.delete(link);
+      }
+    }
+
+    if (waiting.size === 0) {
+      release();
+    }
   };
 
   const fire = ctx.guard(async (): Promise<void> => {
@@ -361,17 +437,19 @@ const watch = (ctx: LiveContext): (() => void) => {
 
   const observer = new MutationObserver(
     ctx.guard((records) => {
+      const names = new Map<Node, Set<string>>();
+
       for (const record of records) {
         if (record.type === "childList") {
           for (const node of record.addedNodes) {
-            collect(node);
+            collect(node, names);
           }
         } else if (
           record.attributeName === "href" &&
           record.target instanceof Element &&
           isHashLink(record.target)
         ) {
-          links.add(record.target);
+          track(record.target, names);
         }
       }
 
@@ -442,10 +520,18 @@ const watch = (ctx: LiveContext): (() => void) => {
   ctx.win.addEventListener("load", onLoad, { once: true });
   ctx.win.addEventListener("hashchange", onChange);
   DOC.addEventListener(ctx.doc, "click", onClick, { capture: true });
+
+  const names = new Map<Node, Set<string>>();
+
+  for (const link of DOC.querySelectorAll(ctx.doc, 'a[href^="#"]')) {
+    track(link, names);
+  }
+
   request(FIRST_TICK_MS);
 
   return () => {
     run.stopped = true;
+    release();
     observer.disconnect();
     ctx.win.clearTimeout(timers.tick);
     ctx.win.clearTimeout(timers.late);

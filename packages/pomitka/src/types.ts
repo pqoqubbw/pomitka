@@ -108,6 +108,7 @@ type LiveContext = RuleContext & {
   guard: <A extends unknown[]>(
     handler: (...args: A) => unknown
   ) => (...args: A) => void;
+  hold?: () => () => void;
 };
 
 type Sign = "+" | "-" | "";

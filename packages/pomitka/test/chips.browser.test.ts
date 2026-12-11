@@ -394,19 +394,47 @@ describe("canvas chips", () => {
     ]).toStrictEqual([true, false, true]);
   });
 
-  it("lays the chip on another ring only when no free spot is left", async () => {
+  it("keeps the chip off other rings when no free spot is left", async () => {
     const boxed = place("left:120px;top:2px;width:120px;height:30px;");
-    const below = place("left:120px;top:44px;width:120px;height:30px;");
-    const right = place("left:260px;top:2px;width:60px;height:30px;");
+    const others = [
+      place("left:120px;top:44px;width:120px;height:30px;"),
+      place("left:260px;top:2px;width:60px;height:30px;"),
+      place("left:0;top:2px;width:104px;height:30px;"),
+    ];
 
     boxed.id = "boxed";
 
     const overlay = mount();
 
-    overlay.setShown([named(boxed), named(below), named(right)]);
+    overlay.setShown([boxed, ...others].map((el) => named(el)));
     await frames(4);
 
-    expect(overlay.chipBox(...belowLeft(boxed))?.el).toBe(boxed);
+    const r = boxed.getBoundingClientRect();
+    const hits: [number, number][] = [];
+
+    for (let y = 0; y < 90; y += 1) {
+      for (let x = 0; x < 340; x += 1) {
+        if (overlay.chipBox(x, y)?.el === boxed) {
+          hits.push([x, y]);
+        }
+      }
+    }
+
+    const onOthers = hits.filter(([x, y]) =>
+      others.some((other) => {
+        const o = other.getBoundingClientRect();
+
+        return x > o.left && x < o.right && y > o.top && y < o.bottom;
+      })
+    );
+
+    expect({
+      found: hits.length > 0,
+      onOthers,
+      onOwn: hits.some(
+        ([x, y]) => x > r.left && x < r.right && y > r.top && y < r.bottom
+      ),
+    }).toStrictEqual({ found: true, onOthers: [], onOwn: true });
   });
 
   it("gives every ring a chip even when no free spot is left anywhere", async () => {
