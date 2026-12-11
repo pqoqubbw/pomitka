@@ -664,7 +664,8 @@ const childrenLook = (
   look: Look,
   scene: Scene,
   opacity: number,
-  ctx: RuleContext
+  ctx: RuleContext,
+  nested = false
 ): { best: number; present: boolean } => {
   let best = 0;
   let present = false;
@@ -696,6 +697,13 @@ const childrenLook = (
 
     for (const cue of drawn.cues) {
       best = Math.max(best, cue.ratio);
+    }
+
+    if (nested) {
+      best = Math.max(
+        best,
+        childrenLook(child, drawn, inner, opacity, ctx).best
+      );
     }
   }
 
@@ -2042,7 +2050,14 @@ const choiceFinding = (
   }
 
   const pseudos = pseudoLook(visual, scene, look, opacity, ctx);
-  const children = childrenLook(visual, look, scene, opacity, ctx);
+  const children = childrenLook(
+    visual,
+    look,
+    scene,
+    opacity,
+    ctx,
+    kind === "switch"
+  );
 
   if (pseudos.best >= NEED || children.best >= NEED) {
     return null;

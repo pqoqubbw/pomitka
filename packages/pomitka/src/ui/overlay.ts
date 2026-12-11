@@ -126,6 +126,8 @@ type Surface = {
   ceil: number;
   left: number;
   right: number;
+  top: number;
+  bottom: number;
   hits: ChipHit[];
   ox: number;
   oy: number;
@@ -389,6 +391,7 @@ const makeSurface = (canvas: HTMLCanvasElement, wide: boolean): Surface => {
 
   return {
     blocked: [],
+    bottom: Number.POSITIVE_INFINITY,
     canvas,
     ctx: required(
       canvas.getContext("2d", wide ? { colorSpace: "display-p3" } : undefined)
@@ -403,6 +406,7 @@ const makeSurface = (canvas: HTMLCanvasElement, wide: boolean): Surface => {
     ox: 0,
     oy: 0,
     right: Number.POSITIVE_INFINITY,
+    top: Number.NEGATIVE_INFINITY,
     width: 0,
   };
 };
@@ -672,13 +676,13 @@ const div = (css: string) => {
   return el;
 };
 
+const SCROLLS_X = new Set(["auto", "scroll"]);
+
+const SCROLLS_Y = new Set(["auto", "scroll", "hidden"]);
+
 const scrollable = (el: Element, style: CSSStyleDeclaration) => {
-  const y =
-    (style.overflowY === "auto" || style.overflowY === "scroll") &&
-    el.scrollHeight > el.clientHeight;
-  const x =
-    (style.overflowX === "auto" || style.overflowX === "scroll") &&
-    el.scrollWidth > el.clientWidth;
+  const y = SCROLLS_Y.has(style.overflowY) && el.scrollHeight > el.clientHeight;
+  const x = SCROLLS_X.has(style.overflowX) && el.scrollWidth > el.clientWidth;
 
   return x || y;
 };
@@ -728,7 +732,7 @@ const visitFixed = (
     walk.spun = true;
   }
 
-  let up = parentOf(node);
+  let up = upOf(node);
 
   while (up && up !== DOC.documentElement(document)) {
     const upStyle = getComputedStyle(up);
@@ -739,7 +743,7 @@ const visitFixed = (
       walk.loose = true;
     }
 
-    up = up === stop ? null : parentOf(up);
+    up = up === stop ? null : upOf(up);
   }
 };
 
@@ -783,7 +787,7 @@ const walkChain = (el: Element, stop: Element | null = null) => {
   for (
     let node: Element | null = el;
     node && node !== DOC.documentElement(document);
-    node = parentOf(node)
+    node = upOf(node)
   ) {
     const style = getComputedStyle(node);
 
@@ -854,6 +858,8 @@ const viewOf = (layer: Layer, place: ScrollerPlace | null): void => {
   const s = layer.surface;
 
   s.ceil = Number.POSITIVE_INFINITY;
+  s.top = Number.NEGATIVE_INFINITY;
+  s.bottom = Number.POSITIVE_INFINITY;
   layer.seen = place && place.scroll;
   layer.clipsY = false;
 
@@ -876,8 +882,10 @@ const viewOf = (layer: Layer, place: ScrollerPlace | null): void => {
   }
 
   layer.clipsY = true;
-  s.floor = Math.max(s.floor, scroll.y - layer.bandTop);
-  s.ceil = scroll.y + view.height - layer.bandTop;
+  s.top = scroll.y - layer.bandTop;
+  s.bottom = s.top + view.height;
+  s.floor = Math.max(s.floor, s.top);
+  s.ceil = s.bottom;
 };
 
 const floorOf = (plan: Plan) => {
@@ -1441,7 +1449,9 @@ const forcedSpot = (
 
 const inView = (s: Surface, ring: Ring): boolean =>
   ring.box.x + ring.box.w > Math.max(0, s.left) &&
-  ring.box.x < Math.min(s.width, s.right);
+  ring.box.x < Math.min(s.width, s.right) &&
+  ring.box.y + ring.box.h > s.top &&
+  ring.box.y < s.bottom;
 
 const placeChip = (
   s: Surface,

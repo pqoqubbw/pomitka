@@ -26,6 +26,41 @@ const still = (fill: string): string => {
 
 const corner = (fill: string): string => `url("${still(fill)}")`;
 
+type Card = { back: string; band?: string; ring: string; sunk: string };
+
+const MENTHA_LIGHT: Card = {
+  back: "rgb(249, 249, 249)",
+  ring: "rgba(255, 255, 255, 0.8) 0 0 0 1px inset",
+  sunk: "rgb(240, 240, 240)",
+};
+
+const MENTHA_DARK: Card = {
+  back: "rgb(25, 25, 25)",
+  ring: "rgba(255, 255, 255, 0.16) 0 0 0 1px inset",
+  sunk: "rgb(17, 17, 17)",
+};
+
+const codeLines = (color: string, count: number): string =>
+  Array.from(
+    { length: count },
+    (_, line) =>
+      `<span style="color: ${color}">const row${line} = use(${line});</span>`
+  ).join("\n");
+
+const collapsed = ({ back, band, ring, sunk }: Card, lines: string): string => `
+  <style>
+    .cb-card { position: relative; display: flex; flex-direction: column; overflow: hidden; contain: layout paint; border-radius: 6px; background: ${back}; }
+    .cb-card::after { content: ""; pointer-events: none; position: absolute; inset: 0; border-radius: inherit; box-shadow: ${ring}; }
+    .cb-card::before { content: ""; pointer-events: none; position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: ${band ?? "transparent"}; }
+    .cb-view { min-height: 0; flex: 1; max-height: 288px; overflow-x: auto; overflow-y: hidden; }
+    .cb-pre { position: relative; margin: 0; padding: 4px 12px 4px 44px; overflow-x: auto; overflow-y: hidden; font: 500 13px/28px monospace; white-space: pre; color: ${band === undefined ? "inherit" : "rgb(180, 180, 180)"}; }
+  </style>
+  <div style="display: flex; flex-direction: column; gap: 4px; width: 720px; padding: 4px; background: ${sunk}; font: 14px/20px sans-serif">
+    <div class="cb-card"><div class="cb-view" id="cb-view" role="group"><pre class="cb-pre">${lines}</pre></div></div>
+    <button type="button" aria-controls="cb-view" aria-expanded="false" style="all: unset; color: ${back === MENTHA_DARK.back ? "rgb(255, 255, 255)" : "rgb(17, 17, 17)"}">Show all lines</button>
+  </div>
+  <div style="position: relative; height: 900px; background: ${sunk}"><div style="position: absolute; inset: 0; background-image: radial-gradient(rgb(128, 128, 128) 1px, transparent 1px); background-size: 8px 8px"></div></div>`;
+
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
@@ -306,6 +341,28 @@ const CASES: readonly { name: string; html: string }[] = [
         </svg>
       </div>`,
     name: "mintlify.com text under a dark stroke that a mask hides outside its band",
+  },
+  {
+    html: collapsed(MENTHA_LIGHT, codeLines("rgb(74, 74, 74)", 30)),
+    name: "mintlify.design collapsed code block, light, lines below the cut sit on the card, not on the inset ring at its edge",
+  },
+  {
+    html: collapsed(MENTHA_DARK, codeLines("rgb(180, 180, 180)", 30)),
+    name: "mintlify.design collapsed code block, dark, lines below the cut sit on the card, not on the inset ring at its edge",
+  },
+  {
+    html: collapsed(
+      MENTHA_LIGHT,
+      `${codeLines("rgb(74, 74, 74)", 12)}\n<span data-expect="contrast:certain" style="color: rgb(170, 170, 170)">hidden faint line</span>`
+    ),
+    name: "mintlify.design collapsed code block keeps judging a faint line below the cut against the card",
+  },
+  {
+    html: collapsed(
+      { ...MENTHA_DARK, band: "rgb(255, 255, 255)" },
+      `${codeLines("rgb(180, 180, 180)", 9)}\n<span data-expect="contrast:certain">last line on the band</span>\n${codeLines("rgb(180, 180, 180)", 20)}`
+    ),
+    name: "collapsed code block line in view stays judged on a band its card paints at the edge",
   },
 ];
 

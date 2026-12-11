@@ -23,6 +23,34 @@ const BOX = [
 const page = (inner: string, bg = "#fff"): string =>
   `<section style="background:${bg};padding:24px;font:16px/24px sans-serif">${inner}</section>`;
 
+type Mentha = {
+  track: string;
+  trackShadow: string;
+  thumb: string;
+  thumbShadow: string;
+};
+
+const MENTHA_DARK: Mentha = {
+  thumb: "rgb(252, 252, 252)",
+  thumbShadow:
+    "rgba(0, 0, 0, 0.4) 0 1px 2px 0.5px, rgba(0, 0, 0, 0.16) 0 0 0 1px, rgba(255, 255, 255, 0.16) 0 0 0 1px inset",
+  track: "rgb(17, 17, 17)",
+  trackShadow:
+    "rgba(255, 255, 255, 0.16) 0 0 0 1px, rgba(0, 0, 0, 0.4) 0 1px 2px 0.5px",
+};
+
+const MENTHA_LIGHT: Mentha = {
+  thumb: "rgb(252, 252, 252)",
+  thumbShadow:
+    "rgba(0, 0, 0, 0.12) 0 1px 2px -0.5px, rgba(0, 0, 0, 0.16) 0 0 0 1px, rgba(255, 255, 255, 0.8) 0 0 0 1px inset",
+  track: "rgb(240, 240, 240)",
+  trackShadow:
+    "rgba(0, 0, 0, 0.16) 0 0 0 1px, rgba(0, 0, 0, 0.12) 0 1px 2px -0.5px",
+};
+
+const mentha = ({ track, trackShadow, thumb, thumbShadow }: Mentha): string =>
+  `<label style="display:flex;align-items:center;gap:16px">Multiple<span role="switch" id="t" tabindex="0" aria-checked="false" style="display:inline-flex;align-items:flex-start;width:28px;height:20px;background:transparent"><span style="display:flex;align-items:flex-start;width:28px;height:15px;margin-top:2.5px;padding:1px;box-sizing:border-box;border-radius:3px;background:${track};box-shadow:${trackShadow}"><span style="display:block;width:12px;height:100%;border-radius:2px;background:${thumb};box-shadow:${thumbShadow}"></span></span></span></label>`;
+
 const box = (style: string, attrs = 'role="checkbox" aria-checked="false"') =>
   page(
     `<button type="button" id="t" ${attrs} aria-label="Accept" style="${BOX}${style}"></button>`
@@ -395,6 +423,36 @@ const SWITCHES: readonly EdgeCase[] = [
     ),
     name: "bootstrap form-switch",
     why: "switch with a faint border and an image thumb, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(mentha(MENTHA_DARK), "rgb(25, 25, 25)"),
+    name: "mintlify.design base ui switch, off, dark",
+    why: "the thumb inside the track is 18:1 against it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(mentha(MENTHA_LIGHT), "rgb(249, 249, 249)"),
+    name: "mintlify.design base ui switch, off, light",
+    why: "the thumb ring is 1.44:1 against the track and the track is faint, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      mentha({ ...MENTHA_DARK, thumb: "rgb(40, 40, 40)" }),
+      "rgb(25, 25, 25)"
+    ),
+    name: "base ui switch, off, dark, with a thumb near the track color",
+    why: "neither the track nor the nested thumb reaches 3:1, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<span role="checkbox" id="t" aria-checked="false" aria-label="A" style="display:inline-flex;width:20px;height:20px"><span style="display:flex;width:20px;height:20px;padding:4px;box-sizing:border-box;background:rgb(17, 17, 17)"><span style="display:block;width:12px;height:12px;background:rgb(252, 252, 252)"></span></span></span>`,
+      "rgb(25, 25, 25)"
+    ),
+    name: "checkbox with a faint box and a bright square nested inside",
+    why: "only a switch is judged by a thumb inside its track; a checkbox needs its own edge, review",
   },
 ];
 
