@@ -605,6 +605,14 @@ const ICONS: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "none" },
+    html: page(
+      `<button type="button" id="t" aria-label="Back to top" style="${ICON_BUTTON}overflow-y:clip;color:#ddd"><span style="display:inline-flex;transform:translateY(150%)">${STROKE}</span></button>`
+    ),
+    name: "back-to-top button whose arrow waits below its clip until hover",
+    why: "the button clips the parked arrow away entirely, so no icon is on the page to measure",
+  },
+  {
+    expect: { "#t": "none" },
     html: iconButton(
       "color:#ddd;background-image:linear-gradient(#fff,#fafafa)"
     ),

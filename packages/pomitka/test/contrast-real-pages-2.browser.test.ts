@@ -68,6 +68,17 @@ const collapsed = (
 const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
+      <table style="border-collapse: collapse; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <colgroup><col><col style="background: rgb(238, 242, 255)"></colgroup>
+        <tr>
+          <th data-expect="contrast:review" style="padding: 12px">Starter</th>
+          <th style="padding: 12px"><div style="display: inline-block; padding: 2px 8px; border-radius: 9999px; background: rgb(17, 24, 39); color: rgb(255, 255, 255)">Most popular</div></th>
+        </tr>
+      </table>`,
+    name: "pricing table badge on its own fill in a highlighted column",
+  },
+  {
+    html: `
       <style>
         @keyframes hp-ring { from { stroke-dashoffset: 1px; } to { stroke-dashoffset: 0px; } }
         .hp-ring { animation: hp-ring 6838ms cubic-bezier(0.37, 0, 0.63, 1) both; }
