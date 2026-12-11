@@ -1249,6 +1249,12 @@ const OTHERS: readonly EdgeCase[] = [
     why: "the line is 1.35:1 and the labels 2.42:1 apart, review",
   },
   {
+    expect: { "#t": "review" },
+    html: baseTabs("left:0;width:162px;background:#eee;visibility:hidden"),
+    name: "base ui tabs whose indicator is hidden",
+    why: "a hidden line marks nothing, and the labels are 2.42:1 apart, review",
+  },
+  {
     expect: { "#t": "none" },
     html: page(
       '<div role="tablist" style="display:flex"><button role="tab" aria-selected="true" style="border:0;border-bottom:2px solid #111;background:none;padding:8px;font:inherit;color:#111">Account</button><button role="tab" id="t" aria-selected="false" style="border:0;border-bottom:2px solid transparent;background:none;padding:8px;font:inherit;color:#555">Password</button><button role="tab" aria-selected="false" style="border:0;border-bottom:2px solid transparent;background:none;padding:8px;font:inherit;color:#999">Billing, soon</button></div>'

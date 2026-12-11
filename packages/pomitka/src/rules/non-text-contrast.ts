@@ -2389,6 +2389,7 @@ const groupOf = (el: Element, role: string): Element | null => {
 const markedByGroup = (
   el: Element,
   role: string,
+  scene: Scene,
   ctx: RuleContext
 ): boolean => {
   const group = groupOf(el, role);
@@ -2404,6 +2405,7 @@ const markedByGroup = (
     if (
       node.contains(el) ||
       roleOf(node) === role ||
+      isInvisible(node) ||
       !paintsSomething(node) ||
       Math.min(box.right, rect.right) - Math.max(box.left, rect.left) <
         rect.width / 2
@@ -2411,13 +2413,14 @@ const markedByGroup = (
       continue;
     }
 
-    const scene = sceneOf(node, box, ctx);
-    const look =
-      scene === null
-        ? null
-        : lookOf(getComputedStyle(node), scene, opacityOf(node, group), ctx);
+    const look = lookOf(
+      getComputedStyle(node),
+      scene,
+      opacityOf(node, group),
+      ctx
+    );
 
-    if ((strongest(look?.cues ?? [])?.ratio ?? 0) >= NEED) {
+    if ((strongest(look.cues)?.ratio ?? 0) >= NEED) {
       return true;
     }
   }
@@ -2534,7 +2537,7 @@ const selectedFinding = (
   const next = inkOn(other, scene.outside);
   const tint = contrastRatio(ink, next);
 
-  if ((tinted && tint >= NEED) || markedByGroup(el, role, ctx)) {
+  if ((tinted && tint >= NEED) || markedByGroup(el, role, scene, ctx)) {
     return null;
   }
 
