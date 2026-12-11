@@ -154,6 +154,40 @@ describe("targets", () => {
     ]);
   });
 
+  it("never measures a sticky bar's icon link against content scrolled under it when the check starts scrolled", async () => {
+    const icon = "width: 16px; height: 16px; display: block; background: #ddd";
+
+    document.body.innerHTML = `
+      <header style="position: sticky; top: 0; height: 32px; display: flex; justify-content: flex-end; align-items: flex-end; padding: 0 8px; background: #fff; z-index: 5">
+        <a id="theme" href="/settings/theme" aria-label="Theme" style="${icon}"></a>
+      </header>
+      <div style="height: 1200px"></div>
+      <div style="display: flex; justify-content: flex-end; padding: 0 8px">
+        <a id="edit" href="/edit" aria-label="Edit this page" style="${icon}"></a>
+      </div>
+      <div style="height: 3000px"></div>
+    `;
+
+    const edit = document.querySelector("#edit");
+
+    scrollTo(0, (edit?.getBoundingClientRect().top ?? 0) - 34);
+    engine = await audit("aa", [target]);
+
+    const ids = (): string[] =>
+      [...(engine?.issues.values() ?? [])]
+        .map((issue) => `${issue.el.id}:${issue.tier}`)
+        .toSorted();
+
+    await engine.flushNow();
+
+    const under = ids();
+
+    scrollTo(0, 0);
+    await engine.flushNow();
+
+    expect([under, ids()]).toStrictEqual([[], []]);
+  });
+
   it("cites 1.4.6 for a placeholder that passes aa but not aaa", async () => {
     document.body.innerHTML = `
       <style>#mid::placeholder { color: #666; }</style>

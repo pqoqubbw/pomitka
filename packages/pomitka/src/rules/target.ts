@@ -145,6 +145,8 @@ const INLINE = new Set([
 
 const FLOWING = new Set([...INLINE, "contents"]);
 
+const ATOMS = new Set(["inline-block", "inline-flex", "inline-grid"]);
+
 const ROWS = new Set(["flex", "inline-flex", "grid", "inline-grid"]);
 
 const CLIPPING = new Set(["hidden", "clip"]);
@@ -863,12 +865,50 @@ const proseOf = (block: Element): Prose => {
   return prose;
 };
 
+const lineBoxOf = (style: CSSStyleDeclaration): number => {
+  const height = leadingNumber(style.lineHeight);
+
+  return Number.isNaN(height)
+    ? pixelsOf(style.fontSize) * NORMAL_LEADING
+    : height;
+};
+
+const lineItemOf = (el: Element): Element | null => {
+  if (INLINE.has(getComputedStyle(el).display)) {
+    return el;
+  }
+
+  let item: Element | null = null;
+
+  for (
+    let node = parentOf(el);
+    node && ATOMS.has(getComputedStyle(node).display);
+    node = parentOf(node)
+  ) {
+    item = node;
+  }
+
+  return item;
+};
+
+const fitsLine = (item: Element): boolean => {
+  const parent = parentOf(item);
+
+  return (
+    parent !== null &&
+    item.getBoundingClientRect().height <=
+      lineBoxOf(getComputedStyle(parent)) + ROUND
+  );
+};
+
 const inlineText = (el: Element, blocks: Map<Element, Prose>): Words => {
-  if (!INLINE.has(getComputedStyle(el).display)) {
+  const item = lineItemOf(el);
+
+  if (!item) {
     return NO_WORDS;
   }
 
-  const block = blockOf(el);
+  const block = blockOf(item);
 
   if (!block || closestOf(block, TARGETS)) {
     return NO_WORDS;
@@ -907,15 +947,16 @@ const inlineText = (el: Element, blocks: Map<Element, Prose>): Words => {
     }
   }
 
+  if (item !== el && !fitsLine(item)) {
+    return {
+      ...words,
+      other: words.other + words.same + words.quiet,
+      quiet: 0,
+      same: 0,
+    };
+  }
+
   return words;
-};
-
-const lineBoxOf = (style: CSSStyleDeclaration): number => {
-  const height = leadingNumber(style.lineHeight);
-
-  return Number.isNaN(height)
-    ? pixelsOf(style.fontSize) * NORMAL_LEADING
-    : height;
 };
 
 const rowOf = (el: Element): Element | null => {

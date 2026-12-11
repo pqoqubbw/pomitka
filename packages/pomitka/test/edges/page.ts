@@ -1408,6 +1408,24 @@ const TARGET: readonly EdgeCase[] = [
     why: "WCAG 2.5.8 inline exception: inline-flex links stay in the line of text, so the footnote links sit in the sentence",
   },
   {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<p style="width:400px;font:14px/20px sans-serif">Pass the token to the <span style="display:inline-flex;align-items:center;gap:4px"><a id="a" href="/docs/api">API</a><button id="b" aria-label="About the API" style="width:14px;height:14px;padding:0;border:0;background:#ddd"></button></span> on every request you make.</p>',
+    name: "tailwind docs: link and info button in an inline-flex wrapper",
+    why: "WCAG 2.5.8 inline exception: the flex items are blockified, but their inline-flex wrapper sits in the sentence's line, so they are in the sentence",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: '<p style="width:400px;font:14px/20px sans-serif">Pass the token to the <span style="display:inline-flex;align-items:center;gap:4px;padding:4px 0"><a id="a" href="/docs/api">API</a><button id="b" aria-label="About the API" style="width:14px;height:14px;padding:0;border:0;background:#ddd"></button></span> on every request you make.</p>',
+    name: "tailwind docs: padded inline-flex wrapper taller than the line",
+    why: "WCAG 2.5.8 inline exception: a wrapper taller than the line box may not be constrained by the line height, so whether the exception applies is a judgement call",
+  },
+  {
+    expect: { "#a": "certain", "#b": "certain" },
+    html: '<div style="margin:40px 8px;font:14px/20px sans-serif"><span style="display:inline-flex;align-items:center;gap:4px"><a id="a" href="/docs/api">API</a><button id="b" aria-label="About the API" style="width:14px;height:14px;padding:0;border:0;background:#ddd"></button></span></div>',
+    name: "tailwind docs: inline-flex wrapper with no text around it",
+    why: "WCAG 2.5.8: without text around the wrapper there is no sentence, and the link and button circles overlap",
+  },
+  {
     expect: { "#b": "none", "#t": "none" },
     html: `<div style="width:600px;margin:40px 8px;font:16px/24px monospace"><h3 style="display:inline;font-size:16px;margin:0"><a id="t" href="/issues/1">Docs: permanentRedirect says it defaults to push in actions replace</a></h3><span style="padding-right:4px"></span><span style="font-size:14px;line-height:21px"><button id="b" style="display:inline-block;width:90px;height:22px;padding:0;border:0;background:#ddd;font:12px/18px monospace">Redirects</button></span></div>`,
     name: "github issues: label after a wrapped title",
@@ -1574,6 +1592,12 @@ const TARGET: readonly EdgeCase[] = [
     html: '<div style="width:400px;margin:40px 8px;font:14px/16px sans-serif"><div><a id="a" href="/docs/cache">cache</a><span style="position:absolute;margin-left:4px;font-size:10px">new</span> settings for your project</div><div><a id="b" href="/docs/env">env</a> variables for your project</div></div>',
     name: "docs sidebar: positioned badge between a link and its sentence",
     why: "WCAG 2.5.8 inline exception: a positioned badge does not break the line, so the link stays in its sentence",
+  },
+  {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<div style="width:400px;margin:40px 8px;font:14px/16px sans-serif"><div><a id="a" href="/docs/cache">cache</a><span style="position:fixed;margin-left:4px;font-size:10px">new</span> settings for your project</div><div><a id="b" href="/docs/env">env</a> variables for your project</div></div>',
+    name: "docs sidebar: fixed popover badge between a link and its sentence",
+    why: "WCAG 2.5.8 inline exception: a fixed badge left at its place in the text does not break the line either",
   },
   {
     expect: { "#a": "review", "#b": "review" },
