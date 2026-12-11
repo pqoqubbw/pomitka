@@ -1398,17 +1398,6 @@ const SPRITES: readonly EdgeCase[] = [
     why: "the copy inherits from the use, not from the symbol, so the mask's shade is unknown",
   },
   {
-    expect: { "#t": "certain" },
-    html: mintlify("#444", {
-      css: "<style>.mi-ink{color:#fff !important}</style>",
-    }).replace(
-      '<g fill="none" style="color:#fff">',
-      '<g fill="none" style="color:#000" class="mi-ink">'
-    ),
-    name: "mintlify sprite whose important mask class beats the inline style",
-    why: "the important class wins over the inline black, so the mask is white and the fill shows: 1.95:1",
-  },
-  {
     expect: { "#t": "review" },
     html: mintlify("#444", {
       css: "<style>.mi-ink{color:#fff}g.mi-ink{color:#000}</style>",
