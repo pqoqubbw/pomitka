@@ -14,6 +14,7 @@ import {
 import type { Rgba } from "../core/color";
 import { mightBeCovered, outOfReach } from "../core/cover";
 import type { Harmless } from "../core/cover";
+import { mayDeclareOn } from "../core/css-index";
 import { DOC } from "../core/doc";
 import {
   isAriaHidden,
@@ -23,7 +24,7 @@ import {
   tagOf,
   visuallyHidden,
 } from "../core/dom";
-import { attrOf, closestOf, isTextNode, parentOf } from "../core/el";
+import { attrOf, closestOf, isTextNode, matchesOf, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { paintsAbove } from "../core/order";
 import { prepareCssAndCover } from "../core/prepare";
@@ -187,6 +188,7 @@ const BRANDS =
 const DARK_CANVAS: Rgba = { a: 1, b: 18 / 255, g: 18 / 255, r: 18 / 255 };
 
 const REASONS = {
+  blend: "the icon blends with what is behind it",
   border: "the border style shades its own color",
   brand: "the icon may be a logo, which 1.4.11 exempts",
   children: "something inside the control also paints",
@@ -197,6 +199,8 @@ const REASONS = {
   hairline: "the edge is thinner than a pixel",
   image: "the control has a background image",
   inside: "the edge stands out only against the control's own fill",
+  mask: "a mask shapes the icon, it may change its colors",
+  marker: "markers draw part of the icon",
   mark: "the check mark is faint against the box",
   paint: "the icon is painted with a gradient or pattern",
   pseudo: "a pseudo-element draws part of the control",
@@ -893,11 +897,688 @@ const apart = (drawn: readonly Drawn[]): boolean => {
   return total > 0 && shared / total <= MAX_OVERLAP;
 };
 
-const svgPaint = (svg: Element): Paint => {
-  const colours: Rgba[] = [];
-  const reasons: string[] = [];
-  const drawn: Drawn[] = [];
+type Styler = (el: Element, prop: string) => string | null;
+
+type Ink = { colours: Rgba[]; reasons: string[]; drawn: Drawn[] };
+
+type Budget = { shapes: number; uses: Set<Element> };
+
+type Copy = { top: Element; styler: Styler; opacity: number };
+
+type MaskKind = { fill: boolean; stroke: boolean } | null;
+
+const MAX_USES = 3;
+
+const INHERITED = [
+  "color",
+  "fill",
+  "stroke",
+  "fill-opacity",
+  "stroke-opacity",
+  "stroke-width",
+  "visibility",
+] as const;
+
+const COLOR_PROPS = new Set(["color", "fill", "stroke"]);
+
+const ANY_VALUE = /[^]/u;
+
+const HIDING = /none|contents|var\(|inherit|initial|unset|revert/iu;
+
+const RESTYLES: ReadonlyMap<string, RegExp> = new Map([
+  ...[
+    "color",
+    "fill",
+    "stroke",
+    "fill-opacity",
+    "stroke-opacity",
+    "stroke-width",
+    "visibility",
+    "-webkit-mask-image",
+    "filter",
+    "mask",
+    "mask-image",
+    "mask-mode",
+    "mask-type",
+    "marker-end",
+    "marker-mid",
+    "marker-start",
+    "mix-blend-mode",
+    "opacity",
+  ].map((name): [string, RegExp] => [name, ANY_VALUE]),
+  ["display", HIDING],
+]);
+
+const SPRITE_TOPS = new Set([
+  "symbol",
+  "svg",
+  "g",
+  ...SHAPES.split(", ").filter((tag) => tag !== "image"),
+]);
+
+const MASK_PARTS = new Set([
+  "g",
+  "path",
+  "circle",
+  "rect",
+  "ellipse",
+  "line",
+  "polyline",
+  "polygon",
+]);
+
+const MASK_MODES = new Set(["", "match-source", "luminance"]);
+
+const MARKERS = ["marker-start", "marker-mid", "marker-end"];
+
+const DEFERS = /^(?:inherit|unset)$/iu;
+
+const CURRENT = /^currentcolor$/iu;
+
+const KEYWORD = /^(?:initial|revert|revert-layer)$/iu;
+
+const LOCAL_REF = /^#(?<id>.+)$/su;
+
+const LOCAL_URL = /^url\(\s*(?<quote>["']?)#(?<id>[^"')]+)\k<quote>\s*\)$/u;
+
+const HEX = /^#(?<hex>[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/iu;
+
+const WORD = /^[a-z]+$/iu;
+
+const SENTINELS = ["#010203", "#040506"];
+
+const PALETTE: { ctx: OffscreenCanvasRenderingContext2D | null | undefined } = {
+  ctx: undefined,
+};
+
+const live: Styler = (el, prop) =>
+  getComputedStyle(el).getPropertyValue(prop).trim();
+
+const declaredOn = (el: Element, prop: string): string | null => {
+  const inline =
+    el instanceof SVGElement ? el.style.getPropertyValue(prop).trim() : "";
+  const value = inline === "" ? (attrOf(el, prop)?.trim() ?? "") : inline;
+
+  return value === "" ? null : value;
+};
+
+const paletteOf = (): OffscreenCanvasRenderingContext2D | null => {
+  if (PALETTE.ctx === undefined) {
+    PALETTE.ctx =
+      typeof OffscreenCanvas === "function"
+        ? new OffscreenCanvas(1, 1).getContext("2d")
+        : null;
+  }
+
+  return PALETTE.ctx;
+};
+
+const hexColour = (hex: string): Rgba => {
+  const digits = hex.length <= 4 ? hex.replaceAll(/./gu, "$&$&") : hex;
+  const byte = (at: number): number =>
+    Number.parseInt(digits.slice(at, at + 2), 16) / 255;
+
+  return {
+    a: digits.length === 8 ? byte(6) : 1,
+    b: byte(4),
+    g: byte(2),
+    r: byte(0),
+  };
+};
+
+const namedColour = (word: string): string | null => {
+  const palette = paletteOf();
+
+  if (palette === null) {
+    return null;
+  }
+
+  const seen = SENTINELS.map((sentinel) => {
+    palette.fillStyle = sentinel;
+    palette.fillStyle = word;
+
+    return palette.fillStyle;
+  });
+  const [first] = seen;
+
+  return first !== undefined && seen.every((item) => item === first)
+    ? first
+    : null;
+};
+
+const colourOf = (raw: string): Rgba | null => {
+  const hex = HEX.exec(raw)?.groups?.hex;
+
+  if (hex !== undefined) {
+    return hexColour(hex);
+  }
+
+  const named = WORD.test(raw) ? namedColour(raw) : null;
+
+  return rgbaOf(raw) ?? (named === null ? null : colourOf(named));
+};
+
+const canonical = (prop: string, raw: string): string | null => {
+  const lower = raw.toLowerCase();
+
+  if (
+    !COLOR_PROPS.has(prop) ||
+    lower === "none" ||
+    lower.startsWith("url(") ||
+    lower.startsWith("context") ||
+    rgbaOf(raw) !== null
+  ) {
+    return raw;
+  }
+
+  const colour = colourOf(raw);
+
+  return colour === null
+    ? null
+    : `rgba(${String(colour.r * 255)}, ${String(colour.g * 255)}, ${String(colour.b * 255)}, ${String(colour.a)})`;
+};
+
+const sameColourText = (a: string | null, b: string | null): boolean => {
+  const first = a === null ? null : rgbaOf(a);
+  const second = b === null ? null : rgbaOf(b);
+
+  return first !== null && second !== null && sameColour(first, second);
+};
+
+const cloneStyler = (
+  top: Element,
+  base: (prop: string) => string | null
+): Styler => {
+  const value: Styler = (el, prop) => {
+    for (
+      let node: Element | null = el;
+      node !== null;
+      node = node === top ? null : parentOf(node)
+    ) {
+      const own = declaredOn(node, prop);
+
+      if (
+        own !== null &&
+        !DEFERS.test(own) &&
+        !(prop === "color" && CURRENT.test(own))
+      ) {
+        if (KEYWORD.test(own)) {
+          return null;
+        }
+
+        return CURRENT.test(own) ? value(el, "color") : canonical(prop, own);
+      }
+    }
+
+    const outer = base(prop);
+
+    if (
+      outer === null ||
+      outer === "none" ||
+      (prop !== "fill" && prop !== "stroke")
+    ) {
+      return outer;
+    }
+
+    return sameColourText(value(el, "color"), base("color")) ? outer : null;
+  };
+
+  return value;
+};
+
+const sameValue = (prop: string, a: string | null, b: string): boolean => {
+  if (a === null) {
+    return false;
+  }
+
+  if (a.toLowerCase() === b.toLowerCase()) {
+    return true;
+  }
+
+  if (COLOR_PROPS.has(prop)) {
+    const first = rgbaOf(a);
+    const second = rgbaOf(b);
+
+    return first !== null && second !== null && sameColour(first, second);
+  }
+
+  return prop !== "visibility" && Number(a) === leadingNumber(b);
+};
+
+const restyled = (el: Element, top: Element, ctx: RuleContext): boolean => {
+  const parent = parentOf(top);
+
+  if (parent === null || mayDeclareOn(el, RESTYLES, ctx)) {
+    return true;
+  }
+
+  const outer = getComputedStyle(parent);
+  const predict = cloneStyler(top, (prop) =>
+    outer.getPropertyValue(prop).trim()
+  );
+
+  return INHERITED.some(
+    (prop) => !sameValue(prop, predict(el, prop), live(el, prop) ?? "")
+  );
+};
+
+const numberOf = (raw: string | null): number | null => {
+  const value = raw === null ? Number.NaN : Number(raw);
+
+  return Number.isFinite(value) ? value : null;
+};
+
+const paintShape = (
+  shape: Element,
+  styler: Styler,
+  opacity: number,
+  ink: Ink,
+  masked: readonly Drawn[] | null
+): boolean => {
+  const fill = styler(shape, "fill");
+  const stroke = styler(shape, "stroke");
+  const fillOpacity = numberOf(styler(shape, "fill-opacity"));
+  const strokeOpacity = numberOf(styler(shape, "stroke-opacity"));
+  const width = styler(shape, "stroke-width");
+
+  if (
+    fill === null ||
+    stroke === null ||
+    fillOpacity === null ||
+    strokeOpacity === null ||
+    width === null
+  ) {
+    return false;
+  }
+
+  const fillAlpha = opacity * fillOpacity;
+  const strokeAlpha = opacity * strokeOpacity;
+  const stroked = leadingNumber(width) > 0;
+
+  addPaint(fill, fillAlpha, ink.colours, ink.reasons);
+
+  if (stroked) {
+    addPaint(stroke, strokeAlpha, ink.colours, ink.reasons);
+  }
+
+  ink.drawn.push(
+    ...(masked ?? [
+      {
+        fill: shows(fill, fillAlpha),
+        shape: shape instanceof SVGGeometryElement ? shape : null,
+        stroke: stroked && shows(stroke, strokeAlpha),
+      },
+    ])
+  );
+
+  return true;
+};
+
+const maskPaint = (
+  raw: string | null,
+  opacityRaw: string | null
+): "white" | "none" | null => {
+  const opacity = numberOf(opacityRaw);
+
+  if (raw === "none") {
+    return "none";
+  }
+
+  const color = raw === null ? null : rgbaOf(raw);
+
+  if (color === null || opacity === null) {
+    return null;
+  }
+
+  const alpha = color.a * opacity;
+  const channels = [color.r, color.g, color.b];
+
+  if (alpha === 0 || (alpha === 1 && channels.every((c) => c === 0))) {
+    return "none";
+  }
+
+  return alpha === 1 && channels.every((c) => c === 1) ? "white" : null;
+};
+
+const maskKind = (part: Element, styler: Styler): MaskKind => {
+  const fill = maskPaint(styler(part, "fill"), styler(part, "fill-opacity"));
+  const width = styler(part, "stroke-width");
+  const stroke =
+    width !== null && leadingNumber(width) > 0
+      ? maskPaint(styler(part, "stroke"), styler(part, "stroke-opacity"))
+      : "none";
+
+  if (
+    fill === null ||
+    stroke === null ||
+    width === null ||
+    styler(part, "visibility") !== "visible"
+  ) {
+    return null;
+  }
+
+  return { fill: fill === "white", stroke: stroke === "white" };
+};
+
+const maskOf = (shape: Element, ctx: RuleContext): Element | "none" | null => {
+  const style = getComputedStyle(shape);
+  const image = style.maskImage || "none";
+
+  if (image === "none") {
+    return "none";
+  }
+
+  const id = LOCAL_URL.exec(image)?.groups?.id;
+  const mask = id === undefined ? null : ctx.byId(shape, id);
+
+  return mask !== null &&
+    tagOf(mask) === "mask" &&
+    MASK_MODES.has(style.maskMode)
+    ? mask
+    : null;
+};
+
+const plainPart = (
+  part: Element,
+  cloned: boolean,
+  ctx: RuleContext
+): boolean => {
+  const style = getComputedStyle(part);
+
+  return (
+    MASK_PARTS.has(tagOf(part)) &&
+    style.display !== "none" &&
+    Number(style.opacity) === 1 &&
+    style.filter === "none" &&
+    maskOf(part, ctx) === "none" &&
+    !(cloned && mayDeclareOn(part, RESTYLES, ctx))
+  );
+};
+
+const agreedKind = (part: Element, stylers: readonly Styler[]): MaskKind => {
+  const kinds = stylers.map((styler) => maskKind(part, styler));
+  const [first] = kinds;
+
+  return first !== null &&
+    first !== undefined &&
+    kinds.every(
+      (kind) =>
+        kind !== null &&
+        kind.fill === first.fill &&
+        kind.stroke === first.stroke
+    )
+    ? first
+    : null;
+};
+
+const maskInk = (
+  mask: Element,
+  stylers: readonly Styler[],
+  cloned: boolean,
+  ctx: RuleContext
+): Drawn[] | null => {
+  const parts = mask.querySelectorAll("*");
+  const white: Drawn[] = [];
+
+  if (
+    !MASK_MODES.has(live(mask, "mask-type") ?? "") ||
+    parts.length > MAX_SHAPES ||
+    (cloned && mayDeclareOn(mask, RESTYLES, ctx))
+  ) {
+    return null;
+  }
+
+  for (const part of parts) {
+    const kind = plainPart(part, cloned, ctx)
+      ? agreedKind(part, stylers)
+      : null;
+
+    if (kind === null) {
+      return null;
+    }
+
+    if (tagOf(part) !== "g" && (kind.fill || kind.stroke)) {
+      white.push({
+        fill: kind.fill,
+        shape: part instanceof SVGGeometryElement ? part : null,
+        stroke: kind.stroke,
+      });
+    }
+  }
+
+  return white.length > 0 ? white : null;
+};
+
+const maskImageOf = (el: Element): string => {
+  const style = getComputedStyle(el);
+
+  return style.maskImage || "none";
+};
+
+const maskedBetween = (el: Element, stop: Element | null): boolean => {
+  for (
+    let node = parentOf(el);
+    node !== null && node !== stop;
+    node = parentOf(node)
+  ) {
+    if (maskImageOf(node) !== "none") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const targetOf = (use: Element, ctx: RuleContext): Element | null => {
+  const href = attrOf(use, "href") ?? attrOf(use, "xlink:href") ?? "";
+  const id = LOCAL_REF.exec(href)?.groups?.id;
+  const target = id === undefined ? null : ctx.byId(use, id);
+
+  return target instanceof SVGElement &&
+    SPRITE_TOPS.has(tagOf(target)) &&
+    !target.contains(use)
+    ? target
+    : null;
+};
+
+const insideUnpainted = (shape: Element, top: Element): boolean => {
+  for (
+    let node: Element | null = shape;
+    node !== null && node !== top;
+    node = parentOf(node)
+  ) {
+    if (matchesOf(node, UNPAINTED)) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const chainUp = (shape: Element, top: Element): Element[] => {
+  const chain: Element[] = [];
+
+  for (
+    let node: Element | null = shape;
+    node !== null;
+    node = node === top ? null : parentOf(node)
+  ) {
+    chain.push(node);
+  }
+
+  return chain;
+};
+
+const spriteInk = (
+  use: Element,
+  outer: Styler,
+  opacity: number,
+  ink: Ink,
+  budget: Budget,
+  ctx: RuleContext
+): boolean => {
+  const top = targetOf(use, ctx);
+
+  if (top === null || budget.uses.has(top) || budget.uses.size >= MAX_USES) {
+    return false;
+  }
+
+  budget.uses.add(top);
+
+  const styler = cloneStyler(top, (prop) => outer(use, prop));
+  const shapes = [
+    ...(matchesOf(top, SHAPES) ? [top] : []),
+    ...top.querySelectorAll(SHAPES),
+  ];
+
+  for (const shape of shapes) {
+    if (
+      !insideUnpainted(shape, top) &&
+      !copyInk(shape, { opacity, styler, top }, ink, budget, ctx)
+    ) {
+      return false;
+    }
+  }
+
+  budget.uses.delete(top);
+
+  return true;
+};
+
+const ancestry = (el: Element, stop: Element): Element[] => {
+  const chain: Element[] = [];
+
+  for (
+    let node: Element | null = el;
+    node !== null && node !== stop && chain.length < MAX_DEPTH;
+    node = parentOf(node)
+  ) {
+    chain.push(node);
+  }
+
+  return chain;
+};
+
+const effectsOf = (chain: readonly Element[]): string[] => {
+  const found = new Set<string>();
+
+  for (const node of chain) {
+    const style = getComputedStyle(node);
+
+    if (style.filter !== "none") {
+      found.add(REASONS.filter);
+    }
+
+    if (style.mixBlendMode !== "normal" && style.mixBlendMode !== "") {
+      found.add(REASONS.blend);
+    }
+
+    if (
+      MARKERS.some(
+        (name) => (style.getPropertyValue(name).trim() || "none") !== "none"
+      )
+    ) {
+      found.add(REASONS.marker);
+    }
+  }
+
+  return [...found];
+};
+
+const copyInk = (
+  shape: Element,
+  copy: Copy,
+  ink: Ink,
+  budget: Budget,
+  ctx: RuleContext
+): boolean => {
+  const { styler, top } = copy;
+  const chain = chainUp(shape, top);
+  const styles = chain.map((node) => getComputedStyle(node));
+  const visibility = styler(shape, "visibility");
+
+  budget.shapes += 1;
+
+  if (
+    visibility === null ||
+    budget.shapes > MAX_SHAPES ||
+    chain.some((node) => restyled(node, top, ctx)) ||
+    chain.slice(1).some((node) => maskImageOf(node) !== "none")
+  ) {
+    return false;
+  }
+
+  ink.reasons.push(...effectsOf(chain));
+
+  if (
+    visibility !== "visible" ||
+    styles.some((style) => style.display === "none")
+  ) {
+    return true;
+  }
+
+  const alpha = styles.reduce(
+    (product, style) => product * Number(style.opacity),
+    copy.opacity
+  );
+  const tag = tagOf(shape);
+  const mask = maskOf(shape, ctx);
+  const cloned = mask !== null && mask !== "none" && top.contains(mask);
+  const masked =
+    mask === null || mask === "none"
+      ? null
+      : maskInk(mask, cloned ? [live, styler] : [live], cloned, ctx);
+
+  if (
+    tag === "image" ||
+    mask === null ||
+    (mask !== "none" && masked === null)
+  ) {
+    return false;
+  }
+
+  return tag === "use"
+    ? spriteInk(shape, styler, alpha, ink, budget, ctx)
+    : paintShape(shape, styler, alpha, ink, masked);
+};
+
+const liveMask = (
+  shape: Element,
+  svg: Element,
+  ink: Ink,
+  ctx: RuleContext
+): Drawn[] | null => {
+  const mask = maskOf(shape, ctx);
+  const masked =
+    mask === null || mask === "none" ? null : maskInk(mask, [live], false, ctx);
+
+  if (
+    mask === null ||
+    (mask !== "none" && masked === null) ||
+    maskedBetween(shape, svg)
+  ) {
+    ink.reasons.push(REASONS.mask);
+  }
+
+  return masked;
+};
+
+const mergeInk = (into: Ink, from: Ink): void => {
+  for (const colour of from.colours) {
+    if (!into.colours.some((known) => sameColour(known, colour))) {
+      into.colours.push(colour);
+    }
+  }
+
+  into.reasons.push(...from.reasons);
+  into.drawn.push(...from.drawn);
+};
+
+const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
+  const ink: Ink = { colours: [], drawn: [], reasons: [] };
+  const { colours, reasons, drawn } = ink;
   const shapes = svg.querySelectorAll(SHAPES);
+  const budget: Budget = { shapes: shapes.length, uses: new Set() };
 
   if (shapes.length > MAX_SHAPES) {
     return null;
@@ -920,30 +1601,23 @@ const svgPaint = (svg: Element): Paint => {
       return null;
     }
 
-    if (tag === "use") {
-      reasons.push(REASONS.sprite);
-    }
-
-    if (style.filter !== "none") {
-      reasons.push(REASONS.filter);
-    }
+    reasons.push(...effectsOf(ancestry(shape, svg)));
 
     const opacity = opacityOf(shape, svg);
-    const fillAlpha = opacity * Number(style.fillOpacity);
-    const strokeAlpha = opacity * Number(style.strokeOpacity);
-    const stroked = leadingNumber(style.strokeWidth) > 0;
+    const masked = liveMask(shape, svg, ink, ctx);
 
-    addPaint(style.fill, fillAlpha, colours, reasons);
+    if (tag === "use") {
+      const sprite: Ink = { colours: [], drawn: [], reasons: [] };
 
-    if (stroked) {
-      addPaint(style.stroke, strokeAlpha, colours, reasons);
+      if (spriteInk(shape, live, opacity, sprite, budget, ctx)) {
+        mergeInk(ink, sprite);
+      } else {
+        reasons.push(REASONS.sprite);
+        paintShape(shape, live, opacity, ink, null);
+      }
+    } else {
+      paintShape(shape, live, opacity, ink, masked);
     }
-
-    drawn.push({
-      fill: shows(style.fill, fillAlpha),
-      shape: shape instanceof SVGGeometryElement ? shape : null,
-      stroke: stroked && shows(style.stroke, strokeAlpha),
-    });
   }
 
   if (
@@ -997,9 +1671,9 @@ const fontPaint = (graphic: Graphic): Paint => {
   return color.a === 0 ? null : { color, reasons };
 };
 
-const paintOf = (graphic: Graphic): Paint =>
+const paintOf = (graphic: Graphic, ctx: RuleContext): Paint =>
   graphic.pseudo === null && tagOf(graphic.el) === "svg"
-    ? svgPaint(graphic.el)
+    ? svgPaint(graphic.el, ctx)
     : fontPaint(graphic);
 
 const measured = (
@@ -1172,7 +1846,7 @@ const iconFinding = (
     return null;
   }
 
-  const paint = paintOf(graphic);
+  const paint = paintOf(graphic, ctx);
 
   if (paint === null) {
     return null;
@@ -1672,6 +2346,7 @@ const SURE: ReadonlySet<string> = new Set([
 
 const LINES: Record<string, string> = {
   [COVERED_REASON]: COVERED_LINE,
+  [REASONS.blend]: "It blends with what is behind it",
   [REASONS.border]: "Its border style shades the color",
   [REASONS.brand]: "It may be a logo, which is exempt",
   [REASONS.children]: "Something inside it also paints",
@@ -1681,7 +2356,9 @@ const LINES: Record<string, string> = {
   [REASONS.filter]: "A filter changes its color",
   [REASONS.hairline]: "Its edge is thinner than a pixel",
   [REASONS.inside]: "It stands out only on its own fill",
+  [REASONS.marker]: "Markers draw part of it",
   [REASONS.mark]: "The mark is faint inside the box",
+  [REASONS.mask]: "A mask may change its colors",
   [REASONS.paint]: "It is painted with a gradient or pattern",
   [REASONS.pseudo]: "A pseudo-element draws part of it",
   [REASONS.rounding]: "Within rounding of the threshold",
