@@ -1414,29 +1414,22 @@ const subjectText = (single: string): { key: string; text: string } | null => {
   return { key: keyOf(last.text), text: STRUCTURAL.test(text) ? "*" : text };
 };
 
-const OWN_ONLY = /^\*?(?:\.(?:[\w-]|\\[^\s\da-f])+)+$/iu;
+const PLAIN_PSEUDO = /:(?:not|is|where)\(/giu;
 
-const LEANS = /inherit|unset|revert|var\(|env\(|attr\(/iu;
+const BY_ID = /(?<!\\)#|\[\s*id\b/iu;
 
-type Subject = { text: string; own: CSSStyleDeclaration | null };
+type Subject = { text: string; style: CSSStyleDeclaration; exact: boolean };
 
-const ownStyle = (
-  item: FlatSheet["items"][number],
-  single: string,
-  names: ReadonlyMap<string, RegExp>
-): CSSStyleDeclaration | null =>
+type Matched = { style: CSSStyleDeclaration; exact: boolean };
+
+const exactOf = (item: FlatSheet["items"][number], single: string): boolean =>
   item.scope === null &&
   !item.nested &&
-  OWN_ONLY.test(single.trim()) &&
+  !single.replaceAll(PLAIN_PSEUDO, "(").includes(":") &&
+  !BY_ID.test(single) &&
   conditionsOf(item.style.parentRule).every(
     (condition) => condition.kind !== "other"
-  ) &&
-  item.names.every(
-    (name) =>
-      !names.has(name) || !LEANS.test(item.style.getPropertyValue(name).trim())
-  )
-    ? item.style
-    : null;
+  );
 
 const subjectsOf = (
   flat: FlatSheet,
@@ -1457,7 +1450,8 @@ const subjectsOf = (
 
         if (subject !== null) {
           const entry = {
-            own: ownStyle(item, single, names),
+            exact: exactOf(item, single),
+            style: item.style,
             text: subject.text,
           };
           const list = byKey.get(subject.key);
@@ -1480,12 +1474,12 @@ const SUBJECTS = new WeakMap<
   WeakMap<FlatSheet, ReadonlyMap<string, readonly Subject[]>>
 >();
 
-const subjectsIn = (
+const rulesMatching = (
   el: Element,
   names: ReadonlyMap<string, RegExp>,
   ctx: RuleContext,
   as: Element = el
-): (readonly Subject[])[] | null => {
+): Matched[] | null => {
   let memo = SUBJECTS.get(names);
 
   if (!memo) {
@@ -1494,7 +1488,7 @@ const subjectsIn = (
   }
 
   const keys = keysOf(as);
-  const found: (readonly Subject[])[] = [];
+  const found: Matched[] = [];
 
   for (const sheet of cssIndexOf(el, ctx).sheets) {
     const flat = flatOf(sheet);
@@ -1506,56 +1500,20 @@ const subjectsIn = (
     const subjects = derived(memo, flat, () => subjectsOf(flat, names));
 
     for (const key of keys) {
-      found.push(subjects.get(key) ?? []);
+      for (const subject of subjects.get(key) ?? []) {
+        const hit = safeMatches(as, subject.text);
+
+        if (hit !== false) {
+          found.push({
+            exact: subject.exact && hit === true,
+            style: subject.style,
+          });
+        }
+      }
     }
   }
 
   return found;
-};
-
-const mayDeclareOn = (
-  el: Element,
-  names: ReadonlyMap<string, RegExp>,
-  ctx: RuleContext,
-  ownless = false,
-  as: Element = el
-): boolean => {
-  const found = subjectsIn(el, names, ctx, as);
-
-  return (
-    found === null ||
-    found.some((list) =>
-      list.some(
-        (subject) =>
-          !(ownless && subject.own !== null) &&
-          safeMatches(as, subject.text) !== false
-      )
-    )
-  );
-};
-
-const ownDeclared = (
-  el: Element,
-  names: ReadonlyMap<string, RegExp>,
-  prop: string,
-  ctx: RuleContext
-): string[] | null => {
-  const found = subjectsIn(el, names, ctx);
-
-  if (found === null) {
-    return null;
-  }
-
-  return found.flatMap((list) =>
-    list.flatMap((subject) => {
-      const value =
-        subject.own === null || safeMatches(el, subject.text) !== true
-          ? ""
-          : subject.own.getPropertyValue(prop).trim();
-
-      return value === "" ? [] : [value];
-    })
-  );
 };
 
 const sizesOf = (sheets: readonly StyleSheet[]): number[] =>
@@ -1585,7 +1543,7 @@ const cssWatcher = (): ((doc: Document) => boolean) => {
 
 const cssVersion = (doc: Document): number => VERSIONS.get(doc) ?? 0;
 
-export type { CssEntry, CssIndex, CssView, Keyframes, State };
+export type { CssEntry, CssIndex, CssView, Keyframes, Matched, State };
 export {
   conditionsHold,
   cssIndexOf,
@@ -1596,8 +1554,7 @@ export {
   documentIndexOf,
   keyframesIn,
   matchingIn,
-  mayDeclareOn,
-  ownDeclared,
+  rulesMatching,
   prepareCss,
   safeMatches,
   subjectMatches,

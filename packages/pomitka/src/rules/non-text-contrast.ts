@@ -14,7 +14,8 @@ import {
 import type { Rgba } from "../core/color";
 import { mightBeCovered, outOfReach } from "../core/cover";
 import type { Harmless } from "../core/cover";
-import { mayDeclareOn, ownDeclared } from "../core/css-index";
+import { rulesMatching } from "../core/css-index";
+import type { Matched } from "../core/css-index";
 import { DOC } from "../core/doc";
 import {
   isAriaHidden,
@@ -1233,19 +1234,72 @@ const sameColourText = (a: string | null, b: string | null): boolean => {
   return first !== null && second !== null && sameColour(first, second);
 };
 
-const copiedOn = (
-  el: Element,
-  prop: string,
-  ctx: RuleContext
-): string | null | undefined => {
-  const own = declaredOn(el, prop);
-  const ruled = ownDeclared(el, RESTYLES, prop, ctx);
+const UNCOPIED = new Set(["image", "foreignObject", "script", "feImage"]);
 
-  if (ruled === null) {
-    return undefined;
+const copyable = (el: Element): boolean =>
+  el.namespaceURI === SVG_NS &&
+  !UNCOPIED.has(tagOf(el)) &&
+  (tagOf(el) !== "use" ||
+    (attrOf(el, "href") ?? attrOf(el, "xlink:href") ?? "#").startsWith("#"));
+
+const twinsOf = (top: Element): Map<Element, Element> | null => {
+  const inside = [...top.querySelectorAll("*")];
+
+  if (!copyable(top) || !inside.every(copyable)) {
+    return null;
   }
 
-  const values = own === null ? ruled : [own, ...ruled];
+  const root =
+    tagOf(top) === "symbol"
+      ? DOC.createSvg(top.ownerDocument, "svg")
+      : top.cloneNode(false);
+
+  if (!(root instanceof Element)) {
+    return null;
+  }
+
+  if (tagOf(top) === "symbol") {
+    for (const attr of top.attributes) {
+      root.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
+    }
+  }
+
+  for (const child of top.childNodes) {
+    root.append(child.cloneNode(true));
+  }
+
+  const copies = [...root.querySelectorAll("*")];
+
+  return new Map([
+    [top, root],
+    ...inside.flatMap((el, index): [Element, Element][] => {
+      const twin = copies[index];
+
+      return twin === undefined ? [] : [[el, twin]];
+    }),
+  ]);
+};
+
+const twinOf = (
+  el: Element,
+  top: Element,
+  ctx: RuleContext
+): Element | undefined => {
+  const all = ctx.pass(
+    "non-text-contrast:twins",
+    () => new Map<Element, Map<Element, Element> | null>()
+  );
+  let twins = all.get(top);
+
+  if (twins === undefined) {
+    twins = twinsOf(top);
+    all.set(top, twins);
+  }
+
+  return twins?.get(el);
+};
+
+const agreed = (values: readonly string[]): string | null | undefined => {
   const [first] = values;
 
   if (first === undefined) {
@@ -1257,10 +1311,106 @@ const copiedOn = (
     : undefined;
 };
 
+const declaredBy = (
+  el: Element,
+  prop: string,
+  matched: readonly Matched[] | null
+): string | null | undefined => {
+  if (matched === null) {
+    return undefined;
+  }
+
+  const inline =
+    el instanceof SVGElement ? el.style.getPropertyValue(prop).trim() : "";
+  const strong =
+    el instanceof SVGElement && el.style.getPropertyPriority(prop) !== "";
+  const important: string[] = [];
+  const normal: string[] = [];
+
+  for (const rule of matched) {
+    const value = rule.style.getPropertyValue(prop).trim();
+
+    if (value !== "" && !rule.exact) {
+      return undefined;
+    }
+
+    if (value !== "" && rule.style.getPropertyPriority(prop) !== "") {
+      important.push(value);
+    } else if (value !== "") {
+      normal.push(value);
+    }
+  }
+
+  if (strong) {
+    return inline;
+  }
+
+  if (important.length > 0) {
+    return agreed(important);
+  }
+
+  if (inline !== "") {
+    return inline;
+  }
+
+  return normal.length > 0 ? agreed(normal) : declaredOn(el, prop);
+};
+
+type Lookup = (el: Element, prop: string) => string | null | undefined;
+
+const originalLookup =
+  (ctx: RuleContext): Lookup =>
+  (el, prop) =>
+    declaredBy(el, prop, rulesMatching(el, RESTYLES, ctx));
+
+const copyLookup =
+  (top: Element, ctx: RuleContext): Lookup =>
+  (el, prop) => {
+    const twin = twinOf(el, top, ctx);
+
+    return twin === undefined
+      ? undefined
+      : declaredBy(el, prop, rulesMatching(el, RESTYLES, ctx, twin));
+  };
+
+const paintsOther = (style: CSSStyleDeclaration): boolean =>
+  [...RESTYLES].some(
+    ([name, pattern]) =>
+      !(INHERITED as readonly string[]).includes(name) &&
+      pattern.test(style.getPropertyValue(name).trim()) &&
+      style.getPropertyValue(name).trim() !== ""
+  );
+
+const copyUnsure = (el: Element, top: Element, ctx: RuleContext): boolean => {
+  const twin = twinOf(el, top, ctx);
+
+  if (twin === undefined) {
+    return true;
+  }
+
+  const mine = rulesMatching(el, RESTYLES, ctx);
+  const theirs = rulesMatching(el, RESTYLES, ctx, twin);
+
+  if (mine === null || theirs === null) {
+    return true;
+  }
+
+  const shared = new Set(
+    mine
+      .map((rule) => rule.style)
+      .filter((style) => theirs.some((rule) => rule.style === style))
+  );
+
+  return [...mine, ...theirs].some(
+    (rule) =>
+      !rule.exact || (paintsOther(rule.style) && !shared.has(rule.style))
+  );
+};
+
 const cloneStyler = (
   top: Element,
   base: (prop: string) => string | null,
-  ctx: RuleContext
+  lookup: Lookup
 ): Styler => {
   const value: Styler = (el, prop) => {
     for (
@@ -1268,7 +1418,7 @@ const cloneStyler = (
       node !== null;
       node = node === top ? null : parentOf(node)
     ) {
-      const own = copiedOn(node, prop, ctx);
+      const own = lookup(node, prop);
 
       if (own === undefined) {
         return null;
@@ -1322,77 +1472,10 @@ const sameValue = (prop: string, a: string | null, b: string): boolean => {
   return prop !== "visibility" && Number(a) === leadingNumber(b);
 };
 
-const UNCOPIED = new Set(["image", "foreignObject", "script", "feImage"]);
-
-const copyable = (el: Element): boolean =>
-  el.namespaceURI === SVG_NS &&
-  !UNCOPIED.has(tagOf(el)) &&
-  (tagOf(el) !== "use" ||
-    (attrOf(el, "href") ?? attrOf(el, "xlink:href") ?? "#").startsWith("#"));
-
-const twinsOf = (top: Element): Map<Element, Element> | null => {
-  const inside = [...top.querySelectorAll("*")];
-
-  if (!copyable(top) || !inside.every(copyable)) {
-    return null;
-  }
-
-  const root =
-    tagOf(top) === "symbol"
-      ? DOC.createSvg(top.ownerDocument, "svg")
-      : top.cloneNode(false);
-
-  if (!(root instanceof Element)) {
-    return null;
-  }
-
-  if (tagOf(top) === "symbol") {
-    for (const attr of top.attributes) {
-      root.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
-    }
-  }
-
-  for (const child of top.childNodes) {
-    root.append(child.cloneNode(true));
-  }
-
-  const copies = [...root.querySelectorAll("*")];
-
-  return new Map([
-    [top, root],
-    ...inside.flatMap((el, index): [Element, Element][] => {
-      const twin = copies[index];
-
-      return twin === undefined ? [] : [[el, twin]];
-    }),
-  ]);
-};
-
-const copyRestyled = (el: Element, top: Element, ctx: RuleContext): boolean => {
-  const all = ctx.pass(
-    "non-text-contrast:twins",
-    () => new Map<Element, Map<Element, Element> | null>()
-  );
-  let twins = all.get(top);
-
-  if (twins === undefined) {
-    twins = twinsOf(top);
-    all.set(top, twins);
-  }
-
-  const twin = twins?.get(el);
-
-  return (
-    twin === undefined ||
-    mayDeclareOn(el, RESTYLES, ctx, true) ||
-    mayDeclareOn(el, RESTYLES, ctx, true, twin)
-  );
-};
-
 const restyled = (el: Element, top: Element, ctx: RuleContext): boolean => {
   const parent = parentOf(top);
 
-  if (parent === null || copyRestyled(el, top, ctx)) {
+  if (parent === null || copyUnsure(el, top, ctx)) {
     return true;
   }
 
@@ -1400,7 +1483,7 @@ const restyled = (el: Element, top: Element, ctx: RuleContext): boolean => {
   const predict = cloneStyler(
     top,
     (prop) => outer.getPropertyValue(prop).trim(),
-    ctx
+    originalLookup(ctx)
   );
 
   return INHERITED.some(
@@ -1537,7 +1620,7 @@ const plainPart = (
     Number(style.opacity) === 1 &&
     style.filter === "none" &&
     maskOf(part, ctx) === "none" &&
-    !(top !== null && copyRestyled(part, top, ctx))
+    !(top !== null && copyUnsure(part, top, ctx))
   );
 };
 
@@ -1569,7 +1652,7 @@ const maskInk = (
   if (
     !MASK_MODES.has(live(mask, "mask-type") ?? "") ||
     parts.length > MAX_SHAPES ||
-    (top !== null && copyRestyled(mask, top, ctx))
+    (top !== null && copyUnsure(mask, top, ctx))
   ) {
     return null;
   }
@@ -1669,7 +1752,17 @@ const spriteInk = (
 
   budget.uses.add(top);
 
-  const styler = cloneStyler(top, (prop) => outer(use, prop), ctx);
+  const base = (prop: string): string | null => outer(use, prop);
+  const asSymbol = cloneStyler(top, base, originalLookup(ctx));
+  const asCopy = cloneStyler(top, base, copyLookup(top, ctx));
+
+  const styler: Styler = (el, prop) => {
+    const first = asSymbol(el, prop);
+    const second = asCopy(el, prop);
+
+    return second !== null && sameValue(prop, first, second) ? first : null;
+  };
+
   const shapes = [
     ...(matchesOf(top, SHAPES) ? [top] : []),
     ...top.querySelectorAll(SHAPES),

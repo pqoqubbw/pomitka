@@ -1398,15 +1398,26 @@ const SPRITES: readonly EdgeCase[] = [
     why: "the copy inherits from the use, not from the symbol, so the mask's shade is unknown",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: mintlify("#444", {
       css: "<style>.mi-ink{color:#fff !important}</style>",
     }).replace(
       '<g fill="none" style="color:#fff">',
       '<g fill="none" style="color:#000" class="mi-ink">'
     ),
-    name: "mintlify sprite whose mask class and inline style disagree",
-    why: "the cascade picks one of the two colors and is not read here, so the mask's shade is unknown",
+    name: "mintlify sprite whose important mask class beats the inline style",
+    why: "the important class wins over the inline black, so the mask is white and the fill shows: 1.95:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: mintlify("#444", {
+      css: "<style>.mi-ink{color:#fff}g.mi-ink{color:#000}</style>",
+    }).replace(
+      '<g fill="none" style="color:#fff">',
+      '<g fill="none" class="mi-ink">'
+    ),
+    name: "mintlify sprite whose mask classes set two colors",
+    why: "specificity picks one of the two colors and is not read here, so the mask's shade is unknown",
   },
   {
     expect: { "#t": "review" },
@@ -1451,7 +1462,7 @@ const SPRITES: readonly EdgeCase[] = [
       `<style>svg>path{fill:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
     ),
     name: "sprite under a rule that matches the copy as a child of an svg",
-    why: "the copied symbol is an svg, so svg>path fills the copy black while the symbol keeps the gray",
+    why: "Chromium styles the copy by the symbol and keeps the gray, while a browser that styles the copied svg fills it black",
   },
   {
     expect: { "#t": "review" },
@@ -1459,7 +1470,45 @@ const SPRITES: readonly EdgeCase[] = [
       `<style>svg:not([width]){color:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
     ),
     name: "sprite under an svg rule that only the copied symbol matches",
-    why: "the copied symbol becomes an svg without a width, so its color is black, not the button gray",
+    why: "a browser that styles the copied svg turns it black, Chromium keeps the button gray",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<style>svg path{fill:#ccc}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#333"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite whose paths a page rule fills",
+    why: "svg path matches both the symbol's path and the copied one, so every browser fills it #ccc on white: 1.6:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>svg:hover>path{fill:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite under a hover rule that only the copy can match",
+    why: "whether the copy is hovered is not read, so its fill is unknown",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>symbol path{fill:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite under a rule that names the symbol",
+    why: "Chromium styles the copy by the symbol and fills it black, while a browser that styles the copied svg keeps the gray",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: mintlify("#444", { css: "<style>svg{fill:currentColor}</style>" }),
+    name: "mintlify sprite under an svg fill reset",
+    why: "with or without the reset on the copied symbol, the fill is the use's #444: 1.95:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: mintlify("rgb(105,105,105)", {
+      css: "<style>svg{fill:currentColor}</style>",
+    }),
+    name: "gray mintlify sprite under an svg fill reset",
+    why: "the reset keeps the fill on the use's gray, 3.47:1",
   },
   {
     expect: { "#t": "review" },
