@@ -532,6 +532,55 @@ const SWITCHES: readonly EdgeCase[] = [
     why: "the shadow paints next to the thumb and may outline it, review",
   })),
   {
+    expect: { "#t": "none" },
+    html: affect(
+      AFFECT_THUMB.replace(
+        "0 1px 2px rgba(0,0,0,.2)",
+        "0 0 0 1px rgba(0,0,0,.25),0 0 0 1px rgba(0,0,0,.25),0 0 0 1px rgba(0,0,0,.25)"
+      )
+    ),
+    name: "light switch whose thumb stacks three faint rings",
+    why: "the three 25% rings add up to one 58% ring, 4:1 against the track",
+  },
+  {
+    expect: { "#t": "review" },
+    html: affect(
+      AFFECT_THUMB.replace(
+        "0 1px 2px rgba(0,0,0,.2)",
+        "0 0 1px rgba(0,0,0,.3),0 0 1px rgba(0,0,0,.3),0 0 1px rgba(0,0,0,.3)"
+      )
+    ),
+    name: "light switch whose thumb stacks three faint blurs",
+    why: "together the blurs can draw a dark edge, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: affect(AFFECT_THUMB).replace(
+      "</style>",
+      '#t i::after{content:"";position:absolute;inset:4px;border-radius:50%;background:#111}</style>'
+    ),
+    name: "light switch whose thumb draws a dark dot with a pseudo-element",
+    why: "the dot is 18.9:1 on the white thumb",
+  },
+  {
+    expect: { "#t": "review" },
+    html: affect(AFFECT_THUMB).replace(
+      "</style>",
+      '#t i::before{content:"\\2713";position:absolute;inset:0;font:10px/14px sans-serif;text-align:center;color:#111}</style>'
+    ),
+    name: "light switch whose thumb draws a check glyph with a pseudo-element",
+    why: "the glyph may show the state and is not read, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: affect(AFFECT_THUMB).replace(
+      '#t::before{content:"";',
+      '#t::before{content:"\\25CF";color:#f4f4f4;font:6px/18px sans-serif;text-indent:22px;'
+    ),
+    name: "light switch whose track draws a dot glyph with a pseudo-element",
+    why: "the glyph is not read, review",
+  },
+  {
     expect: { "#t": "review" },
     html: affect(`${AFFECT_THUMB};filter:drop-shadow(0 0 1px #000)`),
     name: "light switch whose thumb has a drop-shadow filter",
@@ -956,16 +1005,54 @@ const AFFECT_LIGHT: Segments = {
 
 const OTHERS: readonly EdgeCase[] = [
   {
-    expect: { "#t": "none" },
+    expect: { "#t": "review" },
     html: page(segments(AFFECT_DARK), "#121213"),
     name: "affectui.com theme segments, dark",
-    why: "the moon identifies the control at 15:1 on its pill, and the selected icon is brighter than its neighbor's",
+    why: "the moon is 15:1 on its pill, but it is only 2.76:1 brighter than its neighbor's and the 1.1:1 pill adds nothing, review",
   },
   {
     expect: { "#t": "none" },
     html: page(segments(AFFECT_LIGHT)),
     name: "affectui.com theme segments, light",
-    why: "the icon is 19.8:1 on the white pill, and it is darker than its neighbor's",
+    why: "the icon is 19.8:1 on the white pill and 4.34:1 darker than its neighbor's",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      segments({
+        ...AFFECT_DARK,
+        on: AFFECT_DARK.on.replace("#ededed", "#fff"),
+        off: "#6f6f6f",
+      }),
+      "#121213"
+    ),
+    name: "dark theme segments whose selected icon is far brighter",
+    why: "the icon color alone shows the state at 5.02:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      segments({
+        ...AFFECT_DARK,
+        on: AFFECT_DARK.on.replace("#ededed", "#909090"),
+      }),
+      "#121213"
+    ),
+    name: "theme segments whose selected icon is one step brighter",
+    why: "#909090 against #8f8f8f is no visible change, and the pill is 1.1:1, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      segments({
+        group: "transparent",
+        off: "#8f8f8f",
+        on: "background:transparent;color:#a0a0a0",
+      }),
+      "#121213"
+    ),
+    name: "theme segments told apart only by a slightly brighter icon",
+    why: "nothing paints a pill, and the icons are 1.23:1 apart, review",
   },
   {
     expect: { "#t": "review" },
@@ -1120,6 +1207,22 @@ const OTHERS: readonly EdgeCase[] = [
     ),
     name: "toggle group with a faint pressed fill",
     why: "1.10:1, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<div role="tablist" style="display:flex"><button role="tab" id="t" aria-selected="true" style="border:0;background:none;padding:8px;font:inherit;color:#111">Account</button><button role="tab" aria-selected="false" style="border:0;background:none;padding:8px;font:inherit;color:#333">Password</button></div>'
+    ),
+    name: "tabs told apart only by a slightly darker label",
+    why: "#111 against #333 is 1.49:1, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<div role="tablist" style="display:flex"><button role="tab" id="t" aria-selected="true" style="border:0;background:none;padding:8px;font:inherit;color:#111">Account</button><button role="tab" aria-selected="false" style="border:0;background:none;padding:8px;font:inherit;color:#767676">Password</button></div>'
+    ),
+    name: "tabs whose selected label is much darker",
+    why: "#111 against #767676 is 4.15:1",
   },
   {
     expect: { "#t": "none" },

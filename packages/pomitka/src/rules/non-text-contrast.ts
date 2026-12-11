@@ -209,6 +209,7 @@ const REASONS = {
   selected: "the selected item is marked only by a faint line or fill",
   shadow: "a soft shadow may outline the control",
   slider: "the slider thumb is hard to see",
+  tint: "the selected item differs from the others only by a faint color change",
   sprite: "the icon comes from a sprite, its colors may be set inside it",
   switch: "a switch is judged by its track and thumb together",
   translucent: "part of the icon is see-through",
@@ -492,7 +493,33 @@ const addBorder = (
   );
 };
 
-const addShadows = (painter: Painter, style: CSSStyleDeclaration): void => {
+type Layer = { color: Rgba; inset: boolean; ring: boolean; spread: number };
+
+const MAX_LAYERS = 6;
+
+const stack = (layers: readonly Layer[]): Rgba => {
+  let color = TRANSPARENT;
+
+  for (const layer of layers.toReversed()) {
+    color = blend(layer.color, color);
+  }
+
+  return color;
+};
+
+const subsetsOf = (layers: readonly Layer[]): Layer[][] => {
+  const subsets: Layer[][] = [[]];
+
+  for (const layer of layers) {
+    subsets.push(...subsets.map((subset) => [...subset, layer]));
+  }
+
+  return subsets;
+};
+
+const layersOf = (painter: Painter, style: CSSStyleDeclaration): Layer[] => {
+  const layers: Layer[] = [];
+
   for (const shadow of shadowParts(style.boxShadow)) {
     if (shadow.color === null) {
       painter.reasons.push(REASONS.unparsed);
@@ -513,27 +540,57 @@ const addShadows = (painter: Painter, style: CSSStyleDeclaration): void => {
       painter.reasons.push(REASONS.wide);
     }
 
-    const ring =
-      shadow.blur === 0 &&
-      shadow.spread >= HAIRLINE &&
-      Math.abs(shadow.x) < HAIRLINE &&
-      Math.abs(shadow.y) < HAIRLINE;
-    const local = shadow.inset
-      ? blend(shadow.color, painter.fill)
-      : shadow.color;
+    layers.push({
+      color: shadow.color,
+      inset: shadow.inset,
+      ring:
+        shadow.blur === 0 &&
+        shadow.spread >= HAIRLINE &&
+        Math.abs(shadow.x) < HAIRLINE &&
+        Math.abs(shadow.y) < HAIRLINE,
+      spread: shadow.spread,
+    });
+  }
 
-    if (ring) {
-      addCue(painter, shadow.inset ? "inset ring" : "ring", local);
-      continue;
+  return layers;
+};
+
+const softReaches = (painter: Painter, group: readonly Layer[]): boolean =>
+  group.length > MAX_LAYERS ||
+  subsetsOf(group).some((subset) => {
+    if (subset.every((layer) => layer.ring)) {
+      return false;
     }
 
+    const top = stack(subset);
+    const local = subset[0]?.inset === true ? blend(top, painter.fill) : top;
     const painted = paintOn(
       painter.scene,
       faded(local, painter.opacity),
       painter.ctx
     );
 
-    if (contrastRatio(painted, painter.scene.outside) >= NEED - MARGIN) {
+    return contrastRatio(painted, painter.scene.outside) >= NEED - MARGIN;
+  });
+
+const addShadows = (painter: Painter, style: CSSStyleDeclaration): void => {
+  const layers = layersOf(painter, style);
+
+  for (const inset of [false, true]) {
+    const group = layers.filter((layer) => layer.inset === inset);
+    const rings = group.filter((layer) => layer.ring);
+
+    for (const spread of new Set(rings.map((ring) => ring.spread))) {
+      const top = stack(rings.filter((ring) => ring.spread >= spread));
+
+      addCue(
+        painter,
+        inset ? "inset ring" : "ring",
+        inset ? blend(top, painter.fill) : top
+      );
+    }
+
+    if (rings.length < group.length && softReaches(painter, group)) {
       painter.reasons.push(REASONS.shadow);
     }
   }
@@ -657,7 +714,8 @@ const pseudoLook = (
   scene: Scene,
   look: Look,
   opacity: number,
-  ctx: RuleContext
+  ctx: RuleContext,
+  surface = scene.outside
 ): Parts => {
   const parts = noParts();
 
@@ -675,7 +733,8 @@ const pseudoLook = (
     const inner: Scene = { ...scene, outside: look.inside };
     const drawn = lookOf(style, inner, opacity, ctx);
 
-    addPart(parts, drawn, style, scene.outside);
+    addPart(parts, drawn, style, surface);
+    parts.sure &&= style.content === '""';
     parts.depth = Math.max(parts.depth, drawn.cues.length > 0 ? 1 : 0);
   }
 
@@ -778,11 +837,15 @@ const childrenLook = (
       track: child.getBoundingClientRect(),
     });
 
-    parts.best = Math.max(parts.best, deeper.best);
-    parts.outer = Math.max(parts.outer, deeper.outer);
-    parts.reasons.push(...deeper.reasons);
-    parts.sure &&= deeper.sure;
-    parts.depth = Math.max(parts.depth, own + deeper.depth);
+    const marks = pseudoLook(child, inner, drawn, opacity, ctx, surface);
+
+    for (const part of [deeper, marks]) {
+      parts.best = Math.max(parts.best, part.best);
+      parts.outer = Math.max(parts.outer, part.outer);
+      parts.reasons.push(...part.reasons);
+      parts.sure &&= part.sure;
+      parts.depth = Math.max(parts.depth, own + part.depth);
+    }
   }
 
   return parts;
@@ -2272,9 +2335,6 @@ const thumbFinding = (el: Element, ctx: RuleContext): Finding | null => {
   );
 };
 
-const textKey = (style: CSSStyleDeclaration): string =>
-  `${style.color}|${style.fontWeight}|${style.textDecorationLine}|${style.textDecorationColor}`;
-
 const paintKey = (el: Element): string => {
   const style = getComputedStyle(el);
   const parts = [
@@ -2344,6 +2404,50 @@ const peerOf = (el: Element, role: string): Element | null => {
   return null;
 };
 
+const styleKey = (style: CSSStyleDeclaration): string =>
+  `${style.fontWeight}|${style.textDecorationLine}`;
+
+const inkOn = (style: CSSStyleDeclaration, under: Rgba): Rgba =>
+  blend(rgbaOf(style.color) ?? TRANSPARENT, under);
+
+const peerStyle = (
+  own: CSSStyleDeclaration,
+  peer: Element | null
+): CSSStyleDeclaration | null => {
+  const other = peer === null ? null : getComputedStyle(peer);
+
+  return other !== null && styleKey(own) === styleKey(other) ? other : null;
+};
+
+const indicatorFinding = (
+  el: Element,
+  scene: Scene,
+  look: Look,
+  opacity: number,
+  ctx: RuleContext
+): Finding | null | "none" => {
+  const pseudos = pseudoLook(el, scene, look, opacity, ctx);
+  const best = strongest(look.cues);
+  const top = Math.max(best?.ratio ?? 0, pseudos.best);
+
+  if (best === null && !pseudos.present) {
+    return "none";
+  }
+
+  return top >= NEED
+    ? null
+    : review(
+        REASONS.selected,
+        measured(
+          "selected",
+          best?.color ?? scene.outside,
+          scene.outside,
+          top,
+          best?.part ?? "indicator"
+        )
+      );
+};
+
 const selectedFinding = (
   el: Element,
   role: string,
@@ -2354,42 +2458,47 @@ const selectedFinding = (
   }
 
   const peer = peerOf(el, role);
+  const own = getComputedStyle(el);
+  const other = peerStyle(own, peer);
 
-  if (
-    peer === null ||
-    textKey(getComputedStyle(el)) !== textKey(getComputedStyle(peer)) ||
-    paintKey(el) === paintKey(peer)
-  ) {
+  if (peer === null || other === null) {
     return null;
   }
 
-  const rect = el.getBoundingClientRect();
-  const scene = sceneOf(el, rect, ctx);
+  const tinted = own.color !== other.color;
+  const painted = paintKey(el) !== paintKey(peer);
+
+  if (!(tinted || painted)) {
+    return null;
+  }
+
+  const scene = sceneOf(el, el.getBoundingClientRect(), ctx);
 
   if (scene === null) {
     return null;
   }
 
-  const opacity = Number(getComputedStyle(el).opacity);
-  const look = lookOf(getComputedStyle(el), scene, opacity, ctx);
-  const pseudos = pseudoLook(el, scene, look, opacity, ctx);
-  const best = strongest(look.cues);
-  const top = Math.max(best?.ratio ?? 0, pseudos.best);
+  const opacity = Number(own.opacity);
+  const look = lookOf(own, scene, opacity, ctx);
+  const ink = inkOn(own, look.inside);
+  const next = inkOn(other, scene.outside);
+  const tint = contrastRatio(ink, next);
 
-  if (top >= NEED || (best === null && !pseudos.present)) {
+  if (tinted && tint >= NEED) {
     return null;
   }
 
-  return review(
-    REASONS.selected,
-    measured(
-      "selected",
-      best?.color ?? scene.outside,
-      scene.outside,
-      top,
-      best?.part ?? "indicator"
-    )
-  );
+  const shown = painted
+    ? indicatorFinding(el, scene, look, opacity, ctx)
+    : "none";
+
+  if (shown !== "none") {
+    return shown;
+  }
+
+  return tinted
+    ? review(REASONS.tint, measured("selected", ink, next, tint, "color"))
+    : null;
 };
 
 const isSegment = (el: Element, role: string, ctx: RuleContext): boolean => {
@@ -2482,6 +2591,7 @@ const SURE: ReadonlySet<string> = new Set([
   REASONS.rounding,
   REASONS.selected,
   REASONS.slider,
+  REASONS.tint,
   COVERED_REASON,
 ]);
 
@@ -2509,6 +2619,7 @@ const LINES: Record<string, string> = {
   [REASONS.slider]: "The thumb is hard to see",
   [REASONS.sprite]: "Its colors may be set in the sprite",
   [REASONS.switch]: "Judged by track and thumb together",
+  [REASONS.tint]: "Only a faint color change marks it",
   [REASONS.translucent]: "Part of it is see-through",
   [REASONS.unparsed]: "A color could not be read",
   [REASONS.wide]: "Its wide-gamut color is clipped",
