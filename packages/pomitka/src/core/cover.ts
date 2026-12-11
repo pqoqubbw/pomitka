@@ -1901,18 +1901,16 @@ const hitsPainter = (
 ): boolean => {
   const away = query.near !== undefined && !meets(painter.box, query.near);
 
-  if (
-    !(
-      query.harmless?.(
-        painter.el,
-        painter.style,
-        painter.shadow,
-        away,
-        painter.spill,
-        query.at
-      ) ?? false
-    )
-  ) {
+  if (!(
+    query.harmless?.(
+      painter.el,
+      painter.style,
+      painter.shadow,
+      away,
+      painter.spill,
+      query.at
+    ) ?? false
+  )) {
     return true;
   }
 

@@ -34,9 +34,11 @@ const ensureDir = (dir: string): void => {
     mkdirSync(nodePath.dirname(dir), { mode: DIR_MODE, recursive: true });
     mkdirSync(dir, { mode: DIR_MODE });
   } catch (error) {
-    if (
-      !(error instanceof Error && "code" in error && error.code === "EEXIST")
-    ) {
+    if (!(
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "EEXIST"
+    )) {
       throw error;
     }
   }
