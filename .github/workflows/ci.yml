@@ -13,6 +13,31 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+    timeout-minutes: 5
+    outputs:
+      browser: ${{ steps.paths.outputs.browser }}
+      unit: ${{ steps.paths.outputs.unit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: pick the jobs the change can affect
+        id: paths
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = "pull_request" ] && [ "$(git rev-list --parents -n 1 HEAD | wc -w)" = "3" ]; then
+            git diff --name-only --no-renames -z HEAD^1 HEAD | bash scripts/ci-changes.sh | tee -a "$GITHUB_OUTPUT"
+          else
+            printf 'browser=true\nunit=true\n' | tee -a "$GITHUB_OUTPUT"
+          fi
+
   static:
     name: static
     runs-on: ubuntu-24.04
@@ -45,6 +70,8 @@ jobs:
 
   unit:
     name: unit
+    needs: changes
+    if: needs.changes.outputs.unit == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -80,6 +107,8 @@ jobs:
 
   browser:
     name: browser (${{ matrix.engine }}, ${{ matrix.project }}, ${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
@@ -115,6 +144,8 @@ jobs:
 
   oracle:
     name: oracle (chromium)
+    needs: changes
+    if: needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
@@ -144,6 +175,8 @@ jobs:
 
   flake:
     name: flake (new and changed tests)
+    needs: changes
+    if: needs.changes.outputs.unit == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -211,15 +244,32 @@ jobs:
   ci:
     name: ci
     if: ${{ always() }}
-    needs: [static, unit, browser, oracle, flake]
+    needs: [changes, static, unit, browser, oracle, flake]
     runs-on: ubuntu-24.04
     permissions: {}
     timeout-minutes: 5
     steps:
-      - name: every job passed
+      - name: every job the change can affect passed
         env:
-          RESULTS: ${{ needs.static.result }} ${{ needs.unit.result }} ${{ needs.browser.result }} ${{ needs.oracle.result }} ${{ needs.flake.result }}
+          BROWSER: ${{ needs.changes.outputs.browser }}
+          UNIT: ${{ needs.changes.outputs.unit }}
+          CHANGES_JOB: ${{ needs.changes.result }}
+          STATIC_JOB: ${{ needs.static.result }}
+          UNIT_JOB: ${{ needs.unit.result }}
+          BROWSER_JOB: ${{ needs.browser.result }}
+          ORACLE_JOB: ${{ needs.oracle.result }}
+          FLAKE_JOB: ${{ needs.flake.result }}
         run: |
-          for result in $RESULTS; do
-            [ "$result" = "success" ] || { echo "::error::a job ended with $result"; exit 1; }
-          done
+          check() {
+            if [ "$2" = "success" ] || { [ "$1" != "true" ] && [ "$2" = "skipped" ]; }; then
+              return 0
+            fi
+            echo "::error::a job ended with $2"
+            exit 1
+          }
+          check true "$CHANGES_JOB"
+          check true "$STATIC_JOB"
+          check "$UNIT" "$UNIT_JOB"
+          check "$UNIT" "$FLAKE_JOB"
+          check "$BROWSER" "$BROWSER_JOB"
+          check "$BROWSER" "$ORACLE_JOB"
