@@ -595,6 +595,15 @@ const ICONS: readonly EdgeCase[] = [
     why: "one shape cannot overlap itself, so 50% #bbb on white is exactly #ddd, 1.36:1",
   },
   {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "color:#bbb",
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fill-opacity=".5"><path d="M4 4h12v12H4z"/><path transform="translate(-20 0)" d="M28 8h12v12H28z"/></svg>'
+    ),
+    name: "half-transparent copy icon whose second square is moved into place by a transform",
+    why: "the squares overlap on screen, where the overlap paints darker than either alone, so one color can't be measured",
+  },
+  {
     expect: { "#t": "none" },
     html: iconButton(
       "color:#ddd;background-image:linear-gradient(#fff,#fafafa)"
