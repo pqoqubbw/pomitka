@@ -26,7 +26,102 @@ const marked = (url: string, text: string, want = ""): string => `
 const FADE =
   "linear-gradient(rgb(0, 0, 0) 0%, rgb(0, 0, 0) 40%, rgba(0, 0, 0, 0) 90%), linear-gradient(to right, rgb(0, 0, 0) 0%, rgb(0, 0, 0) 68%, rgba(0, 0, 0, 0) 96%)";
 
+const TAIL =
+  "linear-gradient(90deg, rgb(0, 0, 0) calc(100% - 32px), rgba(0, 0, 0, 0))";
+
+const command = (
+  color: string,
+  text: string,
+  { mask = TAIL, want = "", width = "283px" } = {}
+): string => `
+  <div style="display: flex; padding: 4px 4px 4px 16px; background: oklch(0.215 0 0); font: 13px/21.6px monospace">
+    <code ${want} tabindex="0" style="display: block; width: ${width}; overflow: hidden; white-space: nowrap; color: ${color}; mask-image: ${mask}; -webkit-mask-image: ${mask}">${text}</code>
+  </div>`;
+
+const MCP = "claude mcp add --transport http arc https://uiarc.dev/api/mcp";
+
 const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: command("oklch(0.96 0 0)", MCP),
+    name: "uiarc.dev install command cut by a fade where it overflows",
+  },
+  {
+    html: command("oklch(0.4 0 0)", MCP, {
+      want: 'data-expect="contrast:certain"',
+    }),
+    name: "dim install command cut by a fade where it overflows",
+  },
+  {
+    html: command("oklch(0.96 0 0)", "npx uiarc", { width: "200px" }),
+    name: "short command ends before the fade",
+  },
+  {
+    html: command("oklch(0.96 0 0)", "npx uiarc add", {
+      want: 'data-expect="contrast:review"',
+      width: "14ch",
+    }),
+    name: "command that fits fades out at its end",
+  },
+  {
+    html: command("oklch(0.96 0 0)", MCP, {
+      mask: "linear-gradient(90deg, rgb(0, 0, 0) 40%, rgba(0, 0, 0, 0.2) 50%, rgb(0, 0, 0) 60%, rgb(0, 0, 0) calc(100% - 32px), rgba(0, 0, 0, 0))",
+      want: 'data-expect="contrast:review"',
+    }),
+    name: "overflowing command with a fade in the middle",
+  },
+  {
+    html: command("oklch(0.96 0 0)", MCP, {
+      mask: "linear-gradient(90deg, rgb(0, 0, 0) 12px, rgba(0, 0, 0, 0))",
+      want: 'data-expect="contrast:review"',
+      width: "300px",
+    }),
+    name: "overflowing command that fades over almost its whole box",
+  },
+  {
+    html: command("oklch(0.96 0 0)", MCP, {
+      mask: "linear-gradient(90deg, rgb(0, 0, 0) calc(100% - 32px), rgba(0, 0, 0, 0)); mask-size: 150px 100%; -webkit-mask-size: 150px 100%; mask-repeat: no-repeat; -webkit-mask-repeat: no-repeat",
+      want: 'data-expect="contrast:review"',
+      width: "300px",
+    }),
+    name: "overflowing command under a fade sized to half its box",
+  },
+  {
+    html: command("oklch(0.96 0 0)", MCP, {
+      mask: "linear-gradient(90deg, rgb(0, 0, 0) calc(100% - 64px), rgba(0, 0, 0, 0) calc(100% - 32px))",
+      want: 'data-expect="contrast:review"',
+    }),
+    name: "overflowing command that is fully hidden before the clip edge",
+  },
+  {
+    html: command("oklch(0.96 0 0)", MCP, {
+      mask: `url('${RING('<rect width="80" height="48" fill="black"/>')}')`,
+      want: 'data-expect="contrast:review"',
+    }),
+    name: "overflowing command under an image mask",
+  },
+  {
+    html: command("oklch(0.96 0 0)", MCP, {
+      mask: "linear-gradient(90deg, rgba(0, 0, 0, 0), rgb(0, 0, 0) 32px, rgb(0, 0, 0) calc(100% - 32px), rgba(0, 0, 0, 0))",
+      want: 'data-expect="contrast:review"',
+    }),
+    name: "overflowing command that also fades in at its start",
+  },
+  {
+    html: `
+      <div style="width: 320px; padding: 16px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <p style="height: 60px; margin: 0; overflow: hidden; color: rgb(85, 85, 85); mask-image: linear-gradient(rgb(0, 0, 0) 50%, rgba(0, 0, 0, 0)); -webkit-mask-image: linear-gradient(rgb(0, 0, 0) 50%, rgba(0, 0, 0, 0))">${"A long release note that keeps going past the clamp. ".repeat(6)}</p>
+      </div>`,
+    name: "release note clamped by a bottom fade",
+  },
+  {
+    html: `
+      <div style="width: 320px; padding: 16px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <p data-expect="contrast:review" style="width: 160px; height: 80px; margin: 0; overflow: hidden; white-space: pre-line; color: rgb(85, 85, 85); mask-image: linear-gradient(rgb(0, 0, 0) 50%, rgba(0, 0, 0, 0)); -webkit-mask-image: linear-gradient(rgb(0, 0, 0) 50%, rgba(0, 0, 0, 0))">Short note
+ends three
+lines down</p>
+      </div>`,
+    name: "short note fades out without overflowing its box",
+  },
   {
     html: `
       <div style="background: rgb(8, 9, 10); padding: 10px; font: 13px/20px sans-serif">

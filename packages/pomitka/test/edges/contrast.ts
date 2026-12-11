@@ -364,6 +364,98 @@ const GRADIENTS: readonly EdgeCase[] = [
     name: "white on black to white gradient",
     why: "passes on the left, fails on the right",
   },
+  {
+    expect: { "#t": "none" },
+    html: `<div style="padding:8px;background:oklch(0.18 0 0)"><span style="display:inline-flex;padding:0 7px;border:1px solid transparent;border-radius:999px;font:500 11px/16px sans-serif;background:linear-gradient(135deg,oklch(0.235 0.016 300),oklch(0.24 0.014 65)) padding-box,linear-gradient(100deg,oklch(0.48 0.06 300),oklch(0.52 0.055 65)) border-box"><span id="t" style="background-image:linear-gradient(100deg,oklch(0.82 0.07 300),oklch(0.86 0.065 70));background-clip:text;-webkit-background-clip:text;-webkit-text-fill-color:transparent">Pro</span></span></div>`,
+    name: "uiarc.dev gradient Pro label on a gradient-bordered badge",
+    why: "every color of the lilac to peach fill is above 9:1 on every color of the dark badge",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<section style="padding:16px;background:rgb(13,23,56)"><h4 id="t" style="display:inline-block;margin:0;font:300 48px/1.1 sans-serif;color:#fff;-webkit-text-fill-color:transparent;background-color:rgb(227,236,247);background-image:linear-gradient(68deg,rgba(83,58,253,0.08) 0.78%,rgba(255,140,108,0.8) 30.61%,rgba(218,75,254,0.8) 79.02%),none;background-clip:text;-webkit-background-clip:text">500m+</h4></section>`,
+    name: "stripe.com stat in translucent gradient text over its clipped background color",
+    why: "the translucent stops sit on the light background color inside the glyphs, and every mix is above 9:1 on the navy section",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p(
+      "background-color:#fff;background-image:linear-gradient(90deg,#ccc,#ddd);background-clip:text;-webkit-background-clip:text;color:transparent"
+    ),
+    name: "light grey gradient text on white",
+    why: "the fill runs from 1.6:1 to 1.4:1 on white; the white background-color is clipped to the text with it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: p(
+      "display:inline-block;background:linear-gradient(90deg,#000,#fff);background-clip:text;-webkit-background-clip:text;color:transparent"
+    ),
+    name: "black to white gradient text on white",
+    why: "the black end passes and the white end fails, so a person has to look",
+  },
+  {
+    expect: { "#t": "review" },
+    html: p(
+      `background:linear-gradient(90deg,#000,#222),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/%3E");background-clip:text;-webkit-background-clip:text;color:transparent`
+    ),
+    name: "gradient text with an image layer",
+    why: "the image may paint any color inside the glyphs",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>@keyframes edge-pan{to{background-position:100% 0}}</style>${p(
+      "background:linear-gradient(90deg,#000,#222);background-size:200% 100%;background-clip:text;-webkit-background-clip:text;color:transparent;animation:edge-pan 2s linear infinite"
+    )}`,
+    name: "gradient text with a panning background",
+    why: "the fill moves, so the colors under the glyphs keep changing",
+  },
+  {
+    expect: { "#t": "none" },
+    html: p(
+      "box-sizing:border-box;width:400px;padding:0 0 0 250px;background:linear-gradient(90deg,#000 0 50%,#fff 50%);background-origin:content-box;background-clip:text;-webkit-background-clip:text;color:transparent",
+      "Hi"
+    ),
+    name: "gradient text laid across its content box",
+    why: "the gradient starts at the content box, so the text sits on its black half at 21:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p(
+      "box-sizing:border-box;width:400px;padding:0 0 0 250px;background:linear-gradient(90deg,#fff 0 50%,#000 50%);background-origin:content-box;background-clip:text;-webkit-background-clip:text;color:transparent",
+      "Hi"
+    ),
+    name: "white half of gradient text laid across its content box",
+    why: "the text sits on the white half of the content-box gradient, 1:1 on white",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: p(
+      "box-sizing:border-box;width:600px;padding:0 0 0 200px;border-left:300px solid transparent;background:linear-gradient(90deg,#fff 0 80%,#000 80%);background-clip:text;-webkit-background-clip:text;color:transparent",
+      "Hi"
+    ),
+    name: "gradient text behind a thick left border",
+    why: "the gradient runs across the 300 px padding box, so the text from 200 px sits on white up to 240 px; across the border box it would start at 83%, on black",
+  },
+  {
+    expect: { "#t": "review" },
+    html: p(
+      "box-sizing:border-box;width:400px;padding:0 0 0 250px;background:linear-gradient(90deg,#000 0 25%,#fff 25%);background-position:300px 0;background-clip:text;-webkit-background-clip:text;color:transparent",
+      "Hi"
+    ),
+    name: "gradient text with a shifted background position",
+    why: "the shifted tile is not modelled, so every color of the gradient counts and black passes while white fails",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<p style="${BASE}background:linear-gradient(90deg,#000,#222);background-clip:text;-webkit-background-clip:text;color:transparent">Plain <span id="t" style="display:inline-block;transform:translateX(1px)">moved</span></p>`,
+    name: "transformed span inside gradient text",
+    why: "Chrome paints the parent's gradient only partly through a transformed child",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<p style="${BASE}background:linear-gradient(90deg,#ccc,#ddd);background-clip:text;-webkit-background-clip:text;color:transparent">Gradient <span id="t">inner words</span></p>`,
+    name: "light grey gradient text through a plain inner span",
+    why: "the span inherits the transparent fill and shows the paragraph's fill at 1.6:1 or less on white",
+  },
 ];
 
 const AAA: readonly EdgeCase[] = [

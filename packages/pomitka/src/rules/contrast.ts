@@ -81,10 +81,11 @@ import { recheckLater, recheckQuietly } from "../core/later";
 import {
   GRADIENT_CALL,
   argsOfList,
+  boxIn,
   linearLayers,
   noImage,
 } from "../core/layers";
-import { maskIsInert, maskPeak, maskRange } from "../core/mask";
+import { maskIsInert, maskPeak, maskRange, maskTruncates } from "../core/mask";
 import { motionIn } from "../core/motion";
 import type { Swing } from "../core/motion";
 import { indexed, times } from "../core/native";
@@ -247,6 +248,9 @@ const MOVING_REASON = "the text is animating, so its colors may still change";
 
 const RANGE_REASON =
   "its opacity is animated, and it passes at only some of the values";
+
+const GRADIENT_INK_REASON =
+  "the text is filled with a gradient, and it passes in only some of its colors";
 
 const HALO_OFFSET = 0.5;
 
@@ -457,6 +461,7 @@ const blurOf = (backdrop: string | undefined): number => {
 
 type Painting = {
   backdrop: string | undefined;
+  clipped: boolean;
   flat: boolean;
   parsed: boolean;
   shadow: string;
@@ -539,14 +544,14 @@ const flatImage = (
 const imageReason = (
   el: Element,
   style: CSSStyleDeclaration,
-  { backdrop, flat, parsed, shadow }: Painting,
+  { backdrop, clipped, flat, parsed, shadow }: Painting,
   ctx: RuleContext
 ): string | null => {
   if (!parsed) {
     return "a background color could not be parsed";
   }
 
-  if (!flat && !noImage(style.backgroundImage)) {
+  if (!clipped && !flat && !noImage(style.backgroundImage)) {
     return IMAGE_REASON;
   }
 
@@ -682,35 +687,30 @@ const opacityOf = (
   return held ?? Number(style.opacity);
 };
 
-const readLayer = (
+const layerOf = (
   el: Element,
   ctx: RuleContext,
-  given?: CSSStyleDeclaration
+  given: CSSStyleDeclaration | undefined
 ): Layer => {
-  const layers = ctx.slice("contrast:layers", newLayers);
   const held = HELD.get(el);
-  const cached = held === undefined ? layers.get(el) : undefined;
-
-  if (cached) {
-    return cached;
-  }
-
+  const inked = el === INK.at;
   const style = given ?? getComputedStyle(el);
   const contents = style.display === "contents";
   const parsed = parseColor(style.backgroundColor);
   const { overflowX, overflowY } = style;
   const look =
     contents || !mayHavePseudos(el, ctx) ? null : pseudoLook(el, style);
-  const flat = flatImage(el, style, contents || parsed === null);
+  const flat = flatImage(el, style, contents || parsed === null || inked);
   const painting: Painting = {
     backdrop: style.backdropFilter,
+    clipped: inked,
     flat: flat !== null,
     parsed: parsed !== null,
     shadow: style.boxShadow,
   };
 
   const layer: Layer = {
-    bg: backOf(contents, flat, parsed),
+    bg: backOf(contents || inked, flat, parsed),
     blur: contents ? 0 : blurOf(painting.backdrop),
     clips:
       !contents &&
@@ -730,7 +730,25 @@ const readLayer = (
     wide: parsed?.outOfGamut ?? false,
   };
 
-  if (held === undefined) {
+  return layer;
+};
+
+const readLayer = (
+  el: Element,
+  ctx: RuleContext,
+  given?: CSSStyleDeclaration
+): Layer => {
+  const layers = ctx.slice("contrast:layers", newLayers);
+  const keep = !HELD.has(el) && el !== INK.at;
+  const cached = keep ? layers.get(el) : undefined;
+
+  if (cached) {
+    return cached;
+  }
+
+  const layer = layerOf(el, ctx, given);
+
+  if (keep) {
     layers.set(el, layer);
   }
 
@@ -1147,6 +1165,15 @@ const scanLinePseudos = (): boolean =>
 const usesLinePseudos = (ctx: RuleContext): boolean =>
   ctx.pass("contrast:line-pseudos", scanLinePseudos);
 
+const TEXT_CLIPS = ["background-clip", "-webkit-background-clip"];
+
+const textClipped = (style: CSSStyleDeclaration): boolean =>
+  TEXT_CLIPS.some((name) => {
+    const clips = argsOfList(style.getPropertyValue(name));
+
+    return clips.length > 0 && clips.every((clip) => clip === "text");
+  });
+
 const linePseudoColors = (el: Element, style: CSSStyleDeclaration): boolean => {
   const firstLine = getComputedStyle(el, "::first-line").color;
   const firstLetter = getComputedStyle(el, "::first-letter").color;
@@ -1163,7 +1190,7 @@ const textReason = (
   alpha: number,
   ctx: RuleContext
 ): string | null => {
-  if (alpha === 0 || style.backgroundClip === "text") {
+  if (INK.at === null && (alpha === 0 || textClipped(style))) {
     return CLIPPED_REASON;
   }
 
@@ -1713,6 +1740,73 @@ const FADES: Fade[] = [];
 
 const FADE = new Map<number, number>();
 
+const FADE_LINES = 2.5;
+
+const linesOf = (text: TextBox): DOMRect[] => {
+  const { node } = text;
+
+  if (node === null) {
+    return [];
+  }
+
+  const range = DOC.createRange(node.ownerDocument);
+
+  range.selectNodeContents(node);
+
+  return [...range.getClientRects()].filter(
+    (rect) => rect.width > 0 && rect.height > 0
+  );
+};
+
+const oneLine = (lines: readonly DOMRect[]): boolean =>
+  lines.every(
+    (line) =>
+      Math.abs(line.top - (lines[0]?.top ?? 0)) <= EDGE &&
+      Math.abs(line.bottom - (lines[0]?.bottom ?? 0)) <= EDGE
+  );
+
+const truncated = (
+  node: Element,
+  layer: Layer,
+  seen: DOMRect,
+  text: TextBox,
+  ctx: RuleContext,
+  scroll: { x: unknown; y: unknown }
+): boolean => {
+  if (scroll.x !== null || scroll.y !== null) {
+    return false;
+  }
+
+  const lines = linesOf(text);
+  const [line] = lines;
+
+  if (line === undefined || !upright(node)) {
+    return false;
+  }
+
+  const { style } = layer;
+  const box = rectOf(node, ctx);
+  const pad = boxIn(box, style, "padding-box");
+
+  return (
+    (CLIPPING.has(style.overflowX) &&
+      oneLine(lines) &&
+      maskTruncates(style, box, seen, {
+        axis: "x",
+        clip: [pad.left - box.left, pad.right - box.left],
+        fade: line.height * FADE_LINES,
+        least: line.height / 2,
+      })) ||
+    (CLIPPING.has(style.overflowY) &&
+      maskTruncates(style, box, seen, {
+        axis: "y",
+        clip: [pad.top - box.top, pad.bottom - box.top],
+        fade: line.height * FADE_LINES,
+        least: line.height,
+      }))
+  );
+};
+
 const maskReasons = (
   node: Element,
   layer: Layer,
@@ -1723,11 +1817,13 @@ const maskReasons = (
     fades,
     scrollers,
     still,
+    text,
   }: {
     at: number;
     fades: Fade[] | undefined;
     scrollers: Scrollers;
     still: boolean;
+    text: TextBox;
   },
   ctx: RuleContext
 ): string[] | null => {
@@ -1752,7 +1848,10 @@ const maskReasons = (
 
   const scroll = { x: x?.span ?? null, y: y?.span ?? null };
 
-  if (maskIsInert(layer.style, box, seen, scroll)) {
+  if (
+    maskIsInert(layer.style, box, seen, scroll) ||
+    truncated(node, layer, seen, text, ctx, scroll)
+  ) {
     return reasons;
   }
 
@@ -1790,12 +1889,14 @@ const groupReasons = (
     scrollers,
     sealed,
     still,
+    text,
   }: {
     at: number;
     fades: Fade[] | undefined;
     scrollers: Scrollers;
     sealed: boolean;
     still: boolean;
+    text: TextBox;
   },
   ctx: RuleContext
 ): string[] | null | false => {
@@ -1824,7 +1925,7 @@ const groupReasons = (
     layer,
     reasons,
     seen,
-    { at, fades, scrollers, still },
+    { at, fades, scrollers, still, text },
     ctx
   );
 };
@@ -1906,7 +2007,7 @@ type Back = { at: number; reason: string };
 
 const solidUnder = (layer: Layer, box: DOMRect, text: DOMRect): boolean =>
   contains(box, text) &&
-  layer.style.backgroundClip !== "text" &&
+  !textClipped(layer.style) &&
   (layer.bg.a >= 1 ||
     opaqueGradient(layer.style.backgroundImage, layer.style.backgroundSize));
 
@@ -2353,7 +2454,7 @@ const walkWith = (
       layer,
       reasons,
       current,
-      { at, fades, scrollers, sealed, still },
+      { at, fades, scrollers, sealed, still, text },
       ctx
     );
 
@@ -2832,7 +2933,7 @@ const reasonOf = (
 const inkless = (sample: Sample): boolean =>
   !sample.unread &&
   sample.fg.rgba.a === 0 &&
-  sample.style.backgroundClip !== "text" &&
+  !textClipped(sample.style) &&
   sample.style.textShadow === "none" &&
   !stroked(sample.style);
 
@@ -3170,7 +3271,7 @@ const oneShadow = (
 
   if (
     sample.fg.rgba.a < 1 ||
-    style.backgroundClip === "text" ||
+    textClipped(style) ||
     stroked(style) ||
     (usesLinePseudos(ctx) && linePseudoColors(sample.from, style))
   ) {
@@ -5741,6 +5842,7 @@ const floorOf = (
     return (
       (layer.bg.a >= 1 ||
         (new Set(argsOfList(layer.style.backgroundClip)).size === 1 &&
+          !textClipped(layer.style) &&
           opaqueGradient(
             layer.style.backgroundImage,
             layer.style.backgroundSize
@@ -6092,13 +6194,11 @@ const fadedOutcome = (
   return atScrollEnd(found, fade, { canvas, ctx, need, sample, walked });
 };
 
-const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
-  const sample = unveiled(el, ctx);
-
-  if (!sample) {
-    return null;
-  }
-
+const checkSample = (
+  el: Element,
+  sample: Sample,
+  ctx: RuleContext
+): Finding | null => {
   const text = TEXT_BOX;
   const chain = CHAIN;
 
@@ -6207,7 +6307,244 @@ const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
   return failed(el, sample, { ...seen, exact, mapped, need, walked }, ctx);
 };
 
+const checkWith = (el: Element, ctx: RuleContext): Finding | null => {
+  const found = unveiled(el, ctx);
+
+  if (!found) {
+    return null;
+  }
+
+  const inks = INK.color === null ? inksOf(el, found, ctx) : null;
+
+  if (inks === "lost") {
+    return unknownReview(CLIPPED_REASON, needOf(found, ctx), found);
+  }
+
+  return inks === null
+    ? checkSample(el, inkedSample(found), ctx)
+    : inkOutcome(el, found, inks, ctx);
+};
+
 const HELD = new Map<Element, number>();
+
+const INK: { at: Element | null; color: Rgba | null } = {
+  at: null,
+  color: null,
+};
+
+const MAX_INKS = 64;
+
+const INK_KEY = 10_000;
+
+type Inks = { at: Element; colors: Rgba[] };
+
+const shadowless = (style: CSSStyleDeclaration): boolean =>
+  style.textShadow === "none" ||
+  (shadowsOf(style.textShadow)?.every((shadow) => shadow.color.a === 0) ??
+    false);
+
+const stillPaint = (node: Element, style: CSSStyleDeclaration): boolean =>
+  style.animationName === "none" && (node.getAnimations?.().length ?? 0) === 0;
+
+const IN_FLOW: ReadonlySet<string> = new Set(["static", "relative"]);
+
+const lifted = (style: CSSStyleDeclaration): boolean =>
+  !IN_FLOW.has(style.position) ||
+  [style.transform, style.translate, style.rotate, style.scale].some(
+    (value) => value !== "" && value !== "none"
+  ) ||
+  (style.willChange !== "" && style.willChange !== "auto");
+
+type Owner = { at: Element; path: Element[] };
+
+const clipOwner = (from: Element, ctx: RuleContext): Owner | null | "lost" => {
+  const path: Element[] = [];
+  let node: Element | null = from;
+
+  while (node !== null) {
+    const layer = readLayer(node, ctx);
+
+    if (textClipped(layer.style)) {
+      return { at: node, path: [...path, node] };
+    }
+
+    if (lifted(layer.style)) {
+      return "lost";
+    }
+
+    if (
+      layer.bg.a > 0 ||
+      layer.image !== null ||
+      layer.group !== null ||
+      layer.opacity < 1 ||
+      layer.insets.length > 0 ||
+      !noImage(layer.style.backgroundImage)
+    ) {
+      return null;
+    }
+
+    path.push(node);
+    node = parentOf(node);
+  }
+
+  return null;
+};
+
+const inkKey = ({ a, b, g, r }: Rgba): string =>
+  [r, g, b, a].map((channel) => Math.round(channel * INK_KEY)).join(",");
+
+const inkable = (sample: Sample): boolean =>
+  !sample.unread &&
+  sample.fg.rgba.a === 0 &&
+  !stroked(sample.style) &&
+  shadowless(sample.style);
+
+const gradientsOnly = (node: Element, style: CSSStyleDeclaration): boolean =>
+  stillPaint(node, style) &&
+  argsOfList(style.backgroundImage).every(
+    (layer) => layer === "none" || GRADIENT_CALL.test(layer)
+  );
+
+const ZERO_AT: ReadonlySet<string> = new Set([
+  "0% 0%",
+  "0px 0px",
+  "0% 0px",
+  "0px 0%",
+]);
+
+const placedIn = (
+  rect: DOMRect,
+  style: CSSStyleDeclaration
+): DOMRect | null => {
+  const origins = new Set(argsOfList(style.backgroundOrigin));
+  const [origin = "padding-box"] = origins;
+
+  return origins.size <= 1 &&
+    argsOfList(style.backgroundPosition).every((at) => ZERO_AT.has(at)) &&
+    argsOfList(style.backgroundSize).every(
+      (size) => size === "auto" || size === "auto auto"
+    )
+    ? boxIn(rect, style, origin)
+    : null;
+};
+
+const inksOf = (
+  el: Element,
+  sample: Sample,
+  ctx: RuleContext
+): Inks | null | "lost" => {
+  if (!inkable(sample)) {
+    return null;
+  }
+
+  const owner = clipOwner(sample.from, ctx);
+
+  if (owner === "lost") {
+    return owner;
+  }
+
+  const own = owner === null ? null : readLayer(owner.at, ctx).style;
+  const back = own === null ? null : parseColor(own.backgroundColor);
+
+  if (
+    owner === null ||
+    own === null ||
+    back === null ||
+    back.outOfGamut ||
+    !gradientsOnly(owner.at, own)
+  ) {
+    return null;
+  }
+
+  const text =
+    sample.first === null
+      ? el.getBoundingClientRect()
+      : textRectOf(sample.first);
+  const placed =
+    owner.at.getClientRects().length === 1 &&
+    !travels(owner.path, owner.at, ctx)
+      ? placedIn(rectOf(owner.at, ctx), own)
+      : null;
+  const box = placed !== null && contains(placed, text) ? placed : null;
+  const hull = gradientHull(own, box, text);
+  const colors = new Map(
+    (hull ?? []).map((color) => {
+      const ink = back.rgba.a > 0 ? onto(color, back.rgba) : color;
+
+      return [inkKey(ink), ink] as const;
+    })
+  );
+
+  return hull === null || colors.size === 0 || colors.size > MAX_INKS
+    ? null
+    : {
+        at: owner.at,
+        colors: [...colors.values()].toSorted(
+          (a, b) => luminance(a) - luminance(b)
+        ),
+      };
+};
+
+const inkRun = (
+  el: Element,
+  at: Element,
+  color: Rgba,
+  ctx: RuleContext
+): Finding | null => {
+  INK.at = at;
+  INK.color = color;
+
+  try {
+    return checkWith(el, ctx);
+  } finally {
+    INK.at = null;
+    INK.color = null;
+  }
+};
+
+const inkedSample = (found: Sample): Sample =>
+  INK.color === null
+    ? found
+    : { ...found, fg: { outOfGamut: false, rgba: INK.color } };
+
+const ratioOf = (found: Finding): number => Number(found.data?.ratio ?? 0);
+
+const inkOutcome = (
+  el: Element,
+  sample: Sample,
+  { at, colors }: Inks,
+  ctx: RuleContext
+): Finding | null => {
+  const order = [colors[0], colors.at(-1), ...colors.slice(1, -1)];
+  let passes = false;
+  let mildest: Finding | null = null;
+
+  for (const color of order) {
+    const found = color === undefined ? null : inkRun(el, at, color, ctx);
+
+    if (found !== null && found.tier !== "certain") {
+      return found;
+    }
+
+    passes ||= found === null;
+
+    if (
+      found !== null &&
+      (mildest === null || ratioOf(found) > ratioOf(mildest))
+    ) {
+      mildest = found;
+    }
+
+    if (passes && mildest !== null) {
+      return unknownReview(GRADIENT_INK_REASON, needOf(sample, ctx), {
+        ...sample,
+        fg: { outOfGamut: false, rgba: color ?? sample.fg.rgba },
+      });
+    }
+  }
+
+  return mildest;
+};
 
 const TRANSIENT: ReadonlySet<string> = new Set([MOVING_REASON, REVEAL_REASON]);
 
@@ -6538,6 +6875,7 @@ const UNKNOWN_LINES: Record<string, string> = {
   [MEDIA_REASON]: "Text sits on an image",
   [MOVING_REASON]: "It is still animating",
   [RANGE_REASON]: "Its opacity is animated",
+  [GRADIENT_INK_REASON]: "Its gradient fill passes in only some colors",
   [NATIVE_REASON]: "Safari draws this control natively",
   [PSEUDO_REASON]: "A pseudo-element paints over or under it",
   [REVEAL_REASON]: "A script fades it in",
