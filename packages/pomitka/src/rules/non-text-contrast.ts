@@ -1324,8 +1324,6 @@ const sameValue = (prop: string, a: string | null, b: string): boolean => {
 
 const UNCOPIED = new Set(["image", "foreignObject", "script", "feImage"]);
 
-const LOCAL_ONLY = /^#/u;
-
 const copyable = (el: Element): boolean =>
   el.namespaceURI === SVG_NS &&
   !UNCOPIED.has(tagOf(el)) &&

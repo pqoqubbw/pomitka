@@ -833,6 +833,12 @@ const ICONS: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "certain" },
+    html: `<style>.fa-x::after{content:"\\f00d";font-family:"Font Awesome 6 Free";display:inline-block;width:1.25em;height:1em}</style>${iconButton("color:#bbb", '<i class="fa-x" aria-hidden="true"></i>')}`,
+    name: "font awesome glyph in an after pseudo-element",
+    why: "icon sets that append the glyph put it in ::after: #bbb, 1.92:1",
+  },
+  {
+    expect: { "#t": "certain" },
     html: iconButton(
       "color:#bbb",
       '<span class="material-icons" style="font-family:\'Material Icons\';font-size:16px" aria-hidden="true">close</span>'
