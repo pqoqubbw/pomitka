@@ -152,7 +152,19 @@
   {
     "file": "target",
     "kind": "guard",
-    "source": "if (!spend(damage)) { return false; }",
+    "source": "if (!spend(damage)) { return false; } #1",
+    "reason": "Without the early stop in a scan the budget only goes further below zero, and region still returns null at its last spend check, so the verdicts are the same and only the extra work differs."
+  },
+  {
+    "file": "target",
+    "kind": "guard",
+    "source": "if (!spend(damage)) { return false; } #2",
+    "reason": "Without the early stop in a scan the budget only goes further below zero, and region still returns null at its last spend check, so the verdicts are the same and only the extra work differs."
+  },
+  {
+    "file": "target",
+    "kind": "guard",
+    "source": "if (!spend(damage)) { return false; } #3",
     "reason": "Without the early stop in a scan the budget only goes further below zero, and region still returns null at its last spend check, so the verdicts are the same and only the extra work differs."
   },
   {

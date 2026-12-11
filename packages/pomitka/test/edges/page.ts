@@ -1409,7 +1409,7 @@ const TARGET: readonly EdgeCase[] = [
   },
   {
     expect: { "#b": "certain", "#t": "review" },
-    html: `<div style="width:600px;margin:40px 8px;font:16px/24px monospace"><div><a id="t" href="/issues/1">Docs: permanentRedirect says it defaults to push in actions replace</a></div><div style="line-height:12px"><a id="b" href="/labels/redirects" style="font-size:12px">Redirects</a></div></div>`,
+    html: `<div style="width:600px;margin:40px 8px;font:16px/24px monospace"><div><a id="t" href="/issues/1">Docs: permanentRedirect says it defaults to push<br>replace</a></div><div style="line-height:12px"><a id="b" href="/labels/redirects" style="font-size:12px">Redirects</a></div></div>`,
     name: "github issues: a link right under the second line of a wrapped title",
     why: "WCAG 2.5.8: the small link's circle meets the second line of the title; the title itself wraps, and WCAG measures a wrapped target as if it sat on one line, so it goes to review",
   },
@@ -1456,19 +1456,19 @@ const TARGET: readonly EdgeCase[] = [
   },
   {
     expect: { "#a": "certain", "#b": "certain" },
-    html: '<div style="margin:40px 8px;font:14px/16px sans-serif"><div><a id="a" href="/c/1">Fix the cache</a><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">Show description for 3191584</span></div><div><a id="b" href="/c/2">Add the docs</a><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">Show description for 2b1e4c0</span></div></div>',
+    html: '<div style="margin:40px 8px;font:14px/18px sans-serif"><div><a id="a" href="/c/1">Fix the cache</a><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">Show description for 3191584</span></div><div><a id="b" href="/c/2">Add the docs</a><span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap">Show description for 2b1e4c0</span></div></div>',
     name: "github commits: titles with screen reader text only",
     why: "WCAG 2.5.8: visually hidden text sets no line height and makes no sentence, so the stacked links overlap",
   },
   {
     expect: { "#a": "certain", "#b": "certain" },
-    html: '<div style="margin:40px 8px;font:14px/16px sans-serif"><div><a id="a" href="/docs/start">Getting started</a> <span style="display:none">new</span><span style="visibility:hidden">beta</span></div><div><a id="b" href="/docs/install">Installation</a> <span style="font-size:0">beta</span></div></div>',
+    html: '<div style="margin:40px 8px;font:14px/18px sans-serif"><div><a id="a" href="/docs/start">Getting started</a> <span style="display:none">new</span><span style="visibility:hidden">beta</span></div><div><a id="b" href="/docs/install">Installation</a> <span style="font-size:0">beta</span></div></div>',
     name: "docs nav: links beside hidden badges",
     why: "WCAG 2.5.8: display none, visibility hidden and zero-size text is no sentence, so the stacked links overlap",
   },
   {
     expect: { "#a": "certain", "#b": "certain" },
-    html: '<ul style="list-style:none;margin:40px 8px;padding:0;font:14px/16px sans-serif"><li><a id="a" href="/s/1">Section one</a><p style="margin:0;position:absolute;left:-9999px">Summary of section one</p></li><li><a id="b" href="/s/2">Section two</a><div style="float:right;width:0;height:0;overflow:hidden">two</div></li></ul>',
+    html: '<ul style="list-style:none;margin:40px 8px;padding:0;font:14px/18px sans-serif"><li><a id="a" href="/s/1">Section one</a><p style="margin:0;position:absolute;left:-9999px">Summary of section one</p></li><li><a id="b" href="/s/2">Section two</a><div style="float:right;width:0;height:0;overflow:hidden">two</div></li></ul>',
     name: "docs toc: links with off-screen and collapsed summaries",
     why: "WCAG 2.5.8: text that is not on the link's line and not in its sentence does not constrain it",
   },
