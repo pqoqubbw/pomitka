@@ -1884,6 +1884,14 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
+      <div style="height: 300px"></div>
+      <div style="height: 260px; background: ${PAGE.replaceAll('"', "'")} no-repeat fixed center 0; rotate: 0deg">
+        <p style="margin: 0; padding-top: 10px; text-align: center"><a href="#guide" data-expect="contrast:review" style="color: rgb(0, 0, 238); font: 16px sans-serif">User Guide</a></p>
+      </div>`,
+    name: "lynx.invisible-island.net link under a fixed image whose owner sets the rotate property",
+  },
+  {
+    html: `
       <style>
         .toc-page { display: flex; gap: 20px; background: rgb(255, 255, 255); }
         .toc-page article { width: 300px; }

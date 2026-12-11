@@ -809,6 +809,14 @@ const OTHERS: readonly EdgeCase[] = [
     why: "dark ring",
   },
   {
+    expect: { "#t": "none" },
+    html: page(
+      '<div style="position:relative;width:400px;height:40px;background:#000"><div role="slider" id="t" tabindex="0" aria-label="Seek slider" aria-valuemin="0" aria-valuemax="212" aria-valuenow="40" style="position:absolute;left:12px;right:12px;bottom:12px;height:5px;background:rgba(255,255,255,0.2)"></div></div>'
+    ),
+    name: "youtube.com seek bar with role slider",
+    why: "a 5 px bar is the track, not a thumb; the rule judges thumbs only",
+  },
+  {
     expect: { "#t": "review", "#u": "none" },
     html: page(
       '<div role="tablist" style="display:flex"><button role="tab" id="t" aria-selected="true" style="border:0;border-bottom:2px solid #ddd;background:none;padding:8px;font:inherit;color:#111">Account</button><button role="tab" id="u" aria-selected="false" style="border:0;border-bottom:2px solid transparent;background:none;padding:8px;font:inherit;color:#111">Password</button></div>'
@@ -1003,6 +1011,15 @@ const SPRITES: readonly EdgeCase[] = [
     ),
     name: "mintlify sprite that blends with the page",
     why: "a blend mode mixes the fill with what is behind it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: mintlify("#444").replace(
+      'stroke="currentColor"',
+      'stroke="url(#mi-fade)"'
+    ),
+    name: "mintlify sprite whose mask strokes the glyph with a url paint",
+    why: "the mask stroke is a paint server, so the share of fill it lets through is unknown",
   },
   {
     expect: { "#t": "review" },
