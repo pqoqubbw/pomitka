@@ -153,6 +153,14 @@ const BOXES: readonly EdgeCase[] = [
     why: "the ring is 17:1",
   },
   {
+    expect: { "#t": "certain" },
+    html: box(
+      "border:1px solid #ccc;background:#fff;box-shadow:0 0 0 2px oklch(72.3% 0.219 149.579 / 0)"
+    ),
+    name: "faint checkbox with a tailwind green-500/0 ring waiting for focus",
+    why: "the ring has no alpha and paints nothing, so the 1.61:1 border decides even though green-500 is outside sRGB",
+  },
+  {
     expect: { "#t": "none" },
     html: box("border:1px solid #ccc;background:#333"),
     name: "faint border on a dark fill",
