@@ -50,6 +50,9 @@ const FIXTURE = `
   </style>
 `;
 
+const slideOf = (slide: string): string =>
+  `<div id="${slide}" style="flex: none; width: 200px; display: flex; gap: 2px">${'<button style="width: 16px; height: 16px; border: 0; background: #ddd"></button>'.repeat(2)}</div>`;
+
 describe("targets", () => {
   let engine: Engine | null = null;
 
@@ -186,6 +189,47 @@ describe("targets", () => {
     await engine.flushNow();
 
     expect([under, ids()]).toStrictEqual([[], []]);
+  });
+
+  it("judges swatches past the edge of a row that scrolls sideways and clips only vertically", async () => {
+    const swatch =
+      '<button data-expect="target:certain" style="flex: none; width: 16px; height: 16px; border: 0; background: #ddd"></button>';
+
+    document.body.innerHTML = `
+      <section style="display: flex; gap: 4px; width: 200px; margin: 8px; overflow-x: auto; overflow-y: hidden">
+        ${swatch.repeat(12)}
+      </section>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("rechecks a clipped slider that a script scrolled to its next slide on a rescan", async () => {
+    document.body.innerHTML = `
+      <div id="viewport" style="display: flex; width: 200px; margin: 8px; overflow: hidden">${slideOf("one")}${slideOf("two")}</div>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    const slides = (): string[] =>
+      [...(engine?.issues.values() ?? [])]
+        .map((issue) => `${issue.el.parentElement?.id}:${issue.tier}`)
+        .toSorted();
+
+    await engine.flushNow();
+
+    const first = slides();
+
+    document.querySelector("#viewport")?.scrollTo(200, 0);
+    engine.rescan();
+    await engine.flushNow();
+
+    expect([first, slides()]).toStrictEqual([
+      ["one:certain", "one:certain"],
+      ["two:certain", "two:certain"],
+    ]);
   });
 
   it("cites 1.4.6 for a placeholder that passes aa but not aaa", async () => {

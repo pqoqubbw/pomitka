@@ -266,11 +266,13 @@ type Prose = { runs: Run[]; segs: Map<Element, number>; full: boolean };
 
 type Words = { same: number; quiet: number; other: number; long: boolean };
 
+type Clip = { rect: DOMRect; x: boolean; y: boolean };
+
 type Reading = {
   hits: number;
   blocks: Map<Element, Prose>;
   frames: Map<Element, Element | null>;
-  clips: Map<Element, DOMRect | null>;
+  clips: Map<Element, Clip | null>;
   width: number;
   height: number;
   sx: number;
@@ -282,7 +284,7 @@ const look = (reading: Reading): void => {
   reading.sy = scrollY;
 };
 
-const clipOf = (node: Element, reading: Reading): DOMRect | null => {
+const clipOf = (node: Element, reading: Reading): Clip | null => {
   const known = reading.clips.get(node);
 
   if (known !== undefined) {
@@ -290,14 +292,13 @@ const clipOf = (node: Element, reading: Reading): DOMRect | null => {
   }
 
   const style = getComputedStyle(node);
-  const rect =
-    CLIPPING.has(style.overflowX) || CLIPPING.has(style.overflowY)
-      ? node.getBoundingClientRect()
-      : null;
+  const x = CLIPPING.has(style.overflowX);
+  const y = CLIPPING.has(style.overflowY);
+  const clip = x || y ? { rect: node.getBoundingClientRect(), x, y } : null;
 
-  reading.clips.set(node, rect);
+  reading.clips.set(node, clip);
 
-  return rect;
+  return clip;
 };
 
 const clippedAway = (
@@ -307,11 +308,12 @@ const clippedAway = (
   reading: Reading
 ): boolean => {
   for (let node = parentOf(el); node; node = parentOf(node)) {
-    const rect = clipOf(node, reading);
+    const clip = clipOf(node, reading);
 
     if (
-      rect &&
-      (cx < rect.left || cx > rect.right || cy < rect.top || cy > rect.bottom)
+      clip &&
+      ((clip.x && (cx < clip.rect.left || cx > clip.rect.right)) ||
+        (clip.y && (cy < clip.rect.top || cy > clip.rect.bottom)))
     ) {
       return true;
     }
