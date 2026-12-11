@@ -822,6 +822,7 @@ export {
   declaredRole,
   roleTokens,
   explicitRole,
+  hasSuggestions,
   implicitRole,
   inputType,
   isEditable,

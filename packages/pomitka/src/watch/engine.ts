@@ -237,6 +237,7 @@ const REF_ATTRS = [
   "aria-details",
   "aria-errormessage",
   "aria-flowto",
+  "list",
 ] as const;
 
 const LINK_ATTRS: ReadonlySet<string> = new Set([

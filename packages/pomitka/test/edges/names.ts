@@ -883,6 +883,42 @@ const ARIA_REQUIRED: EdgeCase[] = [
     "HTML-AAM: a drop-down select and a summary expose their expanded state natively"
   ),
   edge(
+    "fields with role scrollbar",
+    '<input id="a" type="text" role="scrollbar" aria-label="x"><textarea id="b" role="scrollbar" aria-label="x"></textarea><div id="c" role="scrollbar" aria-valuetext="half"></div>',
+    { "#a": "review", "#b": "review", "#c": "review" },
+    "each missing attribute is unsure on its own: aria-controls is dropped in ARIA 1.3 drafts, the value comes from the field or aria-valuetext"
+  ),
+  edge(
+    "scrollbar missing a value with nothing to stand in",
+    '<div id="a" role="scrollbar" aria-controls="m"></div><main id="m">x</main><div id="b" role="scrollbar" aria-valuetext="half" aria-valuenow=""></div>',
+    { "#a": "certain", "#b": "review" },
+    "ARIA 1.2 scrollbar requires aria-valuenow; aria-valuetext gives the value in words"
+  ),
+  edge(
+    "list box select and loose summary with role combobox",
+    '<select id="a" multiple role="combobox" aria-label="x"><option>a</option></select><select id="b" size="3" role="combobox" aria-label="x"><option>a</option></select><summary id="c" role="combobox" tabindex="0">More</summary>',
+    { "#a": "certain", "#b": "certain", "#c": "certain" },
+    "HTML-AAM: a list box select and a summary outside details have no expanded state"
+  ),
+  edge(
+    "value roles without a native value",
+    '<progress id="a" role="meter" aria-label="x"></progress><input id="b" type="number" role="slider" aria-label="x">',
+    { "#a": "certain", "#b": "review" },
+    "HTML-AAM sets aria-valuenow only on a determinate progress; an empty number field may still count as a value for some tools"
+  ),
+  edge(
+    "image input with role switch",
+    '<input id="a" type="image" role="switch" alt="Dark mode" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">',
+    { "#a": "certain" },
+    "HTML-AAM: an image button has no checked state"
+  ),
+  edge(
+    "list attribute that points nowhere",
+    '<input id="a" type="text" role="combobox" list="missing" aria-label="Fruit">',
+    { "#a": "certain" },
+    "with no datalist the input is a plain text field with no expanded state"
+  ),
+  edge(
     "headings and inputs with a combobox role",
     '<h2 id="a" role="combobox" tabindex="0">x</h2><input id="b" type="checkbox" role="combobox" aria-label="x">',
     { "#a": "certain", "#b": "certain" },

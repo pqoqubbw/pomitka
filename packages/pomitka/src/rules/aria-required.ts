@@ -1,6 +1,17 @@
-import { REQUIRED_ATTRS, explicitRole, inputType } from "../core/aria";
-import { isAriaHidden, isFocusable, isInert } from "../core/dom";
-import { attrOf, hasAttrOf } from "../core/el";
+import {
+  REQUIRED_ATTRS,
+  explicitRole,
+  hasSuggestions,
+  implicitRole,
+  inputType,
+} from "../core/aria";
+import {
+  isAriaHidden,
+  isFirstSummary,
+  isFocusable,
+  isInert,
+} from "../core/dom";
+import { attrOf } from "../core/el";
 import { code, note } from "../core/sheet";
 import { capitalize } from "../core/text";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -9,37 +20,51 @@ const RULE_ID = "aria-required";
 
 const INPUT_STATE: Readonly<Record<string, string>> = {
   checkbox: "aria-checked",
-  number: "aria-valuenow",
   radio: "aria-checked",
   range: "aria-valuenow",
 };
 
-const TAG_STATE: Readonly<Record<string, string>> = {
-  h1: "aria-level",
-  h2: "aria-level",
-  h3: "aria-level",
-  h4: "aria-level",
-  h5: "aria-level",
-  h6: "aria-level",
-  meter: "aria-valuenow",
-  progress: "aria-valuenow",
-  select: "aria-expanded",
-  summary: "aria-expanded",
-};
+const HEADINGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 
-const nativeState = (el: Element): string | undefined =>
-  el.localName === "input"
-    ? INPUT_STATE[inputType(el)]
-    : TAG_STATE[el.localName];
+const hasValue = (el: Element): boolean => "value" in el && el.value !== "";
+
+const isDeterminate = (el: Element): boolean =>
+  "position" in el && el.position !== -1;
+
+const nativeState = (el: Element): string | undefined => {
+  const tag = el.localName;
+
+  if (HEADINGS.has(tag)) {
+    return "aria-level";
+  }
+
+  if (tag === "input") {
+    const type = inputType(el);
+
+    return type === "number" && hasValue(el)
+      ? "aria-valuenow"
+      : INPUT_STATE[type];
+  }
+
+  if (tag === "meter" || (tag === "progress" && isDeterminate(el))) {
+    return "aria-valuenow";
+  }
+
+  if (
+    (tag === "select" && implicitRole(el) === "combobox") ||
+    (tag === "summary" && isFirstSummary(el))
+  ) {
+    return "aria-expanded";
+  }
+
+  return undefined;
+};
 
 const FIELD_TAGS = new Set(["input", "select", "textarea"]);
 
 const hasFieldValue = (el: Element): boolean =>
   FIELD_TAGS.has(el.localName) &&
   !(el.localName === "input" && INPUT_STATE[inputType(el)] === "aria-checked");
-
-const hasSuggestions = (el: Element): boolean =>
-  el.localName === "input" && hasAttrOf(el, "list");
 
 const SOFT_REQUIRED = new Set(["heading"]);
 
@@ -66,6 +91,29 @@ const DRAFT_DROPPED: ReadonlyMap<string, string> = new Map([
   ["scrollbar", "aria-controls"],
 ]);
 
+const softFor = (
+  el: Element,
+  role: string,
+  attribute: string
+): string | null => {
+  if (
+    attribute === "aria-valuenow" &&
+    (attrOf(el, "aria-valuetext")?.trim() ?? "") !== ""
+  ) {
+    return VALUETEXT_REASON;
+  }
+
+  if (attribute === "aria-valuenow" && hasFieldValue(el)) {
+    return FIELD_REASON;
+  }
+
+  if (attribute === "aria-expanded" && hasSuggestions(el)) {
+    return SUGGEST_REASON;
+  }
+
+  return DRAFT_DROPPED.get(role) === attribute ? DRAFT_REASON : null;
+};
+
 const softReason = (
   el: Element,
   role: string,
@@ -83,32 +131,9 @@ const softReason = (
     return DEFAULT_REASON;
   }
 
-  if (
-    missing.every((attribute) => attribute === "aria-valuenow") &&
-    (attrOf(el, "aria-valuetext")?.trim() ?? "") !== ""
-  ) {
-    return VALUETEXT_REASON;
-  }
+  const reasons = missing.map((attribute) => softFor(el, role, attribute));
 
-  if (
-    missing.every((attribute) => attribute === "aria-valuenow") &&
-    hasFieldValue(el)
-  ) {
-    return FIELD_REASON;
-  }
-
-  if (
-    missing.every((attribute) => attribute === "aria-expanded") &&
-    hasSuggestions(el)
-  ) {
-    return SUGGEST_REASON;
-  }
-
-  if (missing.every((attribute) => DRAFT_DROPPED.get(role) === attribute)) {
-    return DRAFT_REASON;
-  }
-
-  return null;
+  return reasons.includes(null) ? null : (reasons[0] ?? null);
 };
 
 const FOCUSABLE_REQUIRED: Record<string, string[]> = {
