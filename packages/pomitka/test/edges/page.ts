@@ -1402,6 +1402,12 @@ const TARGET: readonly EdgeCase[] = [
     why: "WCAG 2.5.5 inline exception: an inline-block link still sits in the sentence",
   },
   {
+    expect: { "#a": "none", "#b": "none" },
+    html: '<p style="width:400px;font:14px/20px sans-serif">as the spec notes <a id="a" href="/notes/1" style="display:inline-flex">1</a> <a id="b" href="/notes/2" style="display:inline-flex">2</a> the rule applies to every page in the guide.</p>',
+    name: "docs: inline-flex footnote links in a sentence",
+    why: "WCAG 2.5.8 inline exception: inline-flex links stay in the line of text, so the footnote links sit in the sentence",
+  },
+  {
     expect: { "#b": "none", "#t": "none" },
     html: `<div style="width:600px;margin:40px 8px;font:16px/24px monospace"><h3 style="display:inline;font-size:16px;margin:0"><a id="t" href="/issues/1">Docs: permanentRedirect says it defaults to push in actions replace</a></h3><span style="padding-right:4px"></span><span style="font-size:14px;line-height:21px"><button id="b" style="display:inline-block;width:90px;height:22px;padding:0;border:0;background:#ddd;font:12px/18px monospace">Redirects</button></span></div>`,
     name: "github issues: label after a wrapped title",
@@ -1416,14 +1422,39 @@ const TARGET: readonly EdgeCase[] = [
   {
     expect: { "#a": "certain" },
     html: `<div style="${ROW}"><a id="a" href="/docs" aria-label="Docs" style="${SMALL};display:block"></a><button style="${SMALL}"></button></div><div style="width:600px;margin:40px 8px;font:16px/24px monospace"><a href="/docs">Read the guide on how permanentRedirect behaves inside server actions replace</a></div>`,
+    level: "aaa",
     name: "docs header: icon link whose only twin is a wrapped text link",
-    why: "WCAG 2.5.8 equivalent exception needs a target that meets 24 px; each line of the wrapped link is under 24 px tall, so it is no equivalent",
+    why: "WCAG 2.5.5 equivalent exception needs a target that meets 44 px; each line of the wrapped link is 24 px tall, so it is no equivalent at aaa",
   },
   {
-    expect: { "#a": "none", "#b": "review", "#c": "review" },
+    expect: { "#a": "none", "#b": "review", "#c": "none" },
     html: '<div style="margin:40px 8px;font:14px/21px monospace"><span><a id="a" href="/vercel/next.js/commit/abc">Format all READMEs (</a><a id="b" href="/vercel/next.js/pull/454">#454</a><a id="c" href="/vercel/next.js/commit/abc">)</a></span></div>',
     name: "github repo home: commit message split into links",
-    why: "WCAG 2.5.8 inline exception: the three links run into each other as one piece of link text, whether that counts as a sentence is a judgement call",
+    why: "WCAG 2.5.8: the links run into each other as one piece of link text, whether that counts as a sentence is a judgement call; the closing parenthesis opens the same URL as the first link, which keeps its own circle clear, so the equivalent exception covers it",
+  },
+  {
+    expect: { "#c": "review" },
+    html: '<div style="margin:40px 8px;font:14px/21px monospace"><span><a href="/vercel/next.js/commit/abc">Format all READMEs (</a><a href="/vercel/next.js/pull/454">#454</a><a id="c" href="/vercel/next.js/commit/abc" download>)</a></span></div>',
+    name: "github repo home: split commit link that downloads",
+    why: "WCAG 2.5.8 equivalent exception: a link that downloads the page does something other than the link that opens it",
+  },
+  {
+    expect: { "#c": "review" },
+    html: '<div style="margin:40px 8px;font:14px/21px monospace"><span><a href="#abc">Format all READMEs (</a><a href="/vercel/next.js/pull/454">#454</a><a id="c" href="#abc">)</a></span></div>',
+    name: "github repo home: split commit link to a fragment",
+    why: "WCAG 2.5.8 equivalent exception: links to a fragment of this page often only run a script, so a shared fragment proves no shared function",
+  },
+  {
+    expect: { "#a": "none", "#b": "certain", "#c": "certain" },
+    html: `<div style="${ROW}"><a id="a" href="/pricing" aria-label="Pricing" style="${SMALL};display:block"></a><button style="${SMALL}"></button></div><div style="${ROW}"><a id="b" href="/blog" aria-label="Blog" style="${SMALL};display:block"></a><button style="${SMALL}"></button></div><div style="${ROW}"><a id="c" href="/docs" aria-label="Docs" style="${SMALL};display:block"></a><button style="${SMALL}"></button></div><a href="/pricing" style="display:block;width:120px;height:32px;margin:40px 8px">Pricing</a><a href="/blog?ref=nav" style="display:block;width:120px;height:32px;margin:40px 8px">Read the blog</a><div style="display:flex;margin:40px 8px"><a href="/docs" style="display:block;width:20px;height:20px">Docs</a><button style="${SMALL}"></button></div>`,
+    name: "marketing header: icon links with large links to the same pages",
+    why: "WCAG 2.5.8 equivalent exception: a 32 px link elsewhere on the page opens the same URL; a URL with another query is not proven to do the same, and a 20 px twin that crowds its own neighbor is no equivalent",
+  },
+  {
+    expect: { "#a": "review", "#b": "review" },
+    html: `<div style="${ROW}"><a id="a" href="javascript:void(0)" aria-label="Menu" style="${SMALL};display:block"></a><button style="${SMALL}"></button></div><a href="javascript:void(0)" style="display:block;width:120px;height:32px;margin:40px 8px">Open</a><div style="${ROW}"><a id="b" href="/team" aria-label="Team" style="${SMALL};display:block"></a><button style="${SMALL}"></button></div><div style="position:relative;margin:40px 8px"><a href="/team" style="display:block;width:120px;height:32px">Our people</a><div style="position:absolute;inset:0;background:#fff"></div></div>`,
+    name: "marketing header: twins that are scripts or covered",
+    why: "WCAG 2.5.8 equivalent exception: two javascript: links share no proven destination, and a large twin under another box may not be reachable, so both stay open questions",
   },
   {
     expect: { "#a": "certain", "#b": "certain" },

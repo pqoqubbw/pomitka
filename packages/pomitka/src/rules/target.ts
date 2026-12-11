@@ -75,6 +75,7 @@ type Grid = Map<number, Map<number, Bucket>>;
 
 type Equivalents = {
   hrefs: Map<string, Entry[]>;
+  links: Map<string, Entry[]>;
   names: Map<string, Entry[]>;
 };
 
@@ -1128,7 +1129,23 @@ const push = (map: Map<string, Entry[]>, key: string, entry: Entry): void => {
   }
 };
 
+const WEB = new Set(["http:", "https:"]);
+
+const webLink = (el: Element): el is HTMLAnchorElement => {
+  if (!(el instanceof HTMLAnchorElement) || !WEB.has(el.protocol)) {
+    return false;
+  }
+
+  const raw = (attrOf(el, "href") ?? "").trim();
+
+  return raw !== "" && !raw.startsWith("#");
+};
+
 const addTo = (out: Equivalents, limit: number, other: Entry): void => {
+  if (webLink(other.el)) {
+    push(out.links, other.el.href, other);
+  }
+
   if (meets(other, limit)) {
     other.href ??= hrefOf(other.el);
 
@@ -1158,6 +1175,10 @@ const pull = (map: Map<string, Entry[]>, key: string, entry: Entry): void => {
 };
 
 const unindex = (out: Equivalents, other: Entry): void => {
+  if (webLink(other.el)) {
+    pull(out.links, other.el.href, other);
+  }
+
   if (other.href !== undefined && other.href !== null) {
     pull(out.hrefs, other.href, other);
   }
@@ -1206,6 +1227,29 @@ const equivalentTo = (t: Entry, index: Equivalents, live: Live): boolean => {
     (index.names.get(name) ?? []).some(
       (other) => apart(t, other) && live(other)
     )
+  );
+};
+
+const sameLink = (
+  t: Entry,
+  index: Equivalents,
+  fits: Live,
+  live: Live,
+  ctx: RuleContext
+): boolean => {
+  if (!webLink(t.el)) {
+    return false;
+  }
+
+  const download = hasAttrOf(t.el, "download");
+
+  return (index.links.get(t.el.href) ?? []).some(
+    (other) =>
+      hasAttrOf(other.el, "download") === download &&
+      apart(t, other) &&
+      live(other) &&
+      clearOf(other, ctx) &&
+      fits(other)
   );
 };
 
@@ -1420,6 +1464,7 @@ const decide = (
   spec: Spec,
   blocks: Map<Element, Prose>,
   live: Live,
+  alone: Live,
   ctx: RuleContext
 ): Finding | null => {
   const { limit } = spec;
@@ -1456,7 +1501,17 @@ const decide = (
 
   const text = inlineText(t.el, blocks);
 
-  if (text.same >= TEXT_MIN || nativeDefault(t)) {
+  if (
+    text.same >= TEXT_MIN ||
+    nativeDefault(t) ||
+    sameLink(
+      t,
+      index,
+      (other) => meets(other, limit) || (spec.spacing && alone(other)),
+      live,
+      ctx
+    )
+  ) {
     return null;
   }
 
@@ -1500,7 +1555,11 @@ const indexer = (
       return known;
     }
 
-    const built: Equivalents = { hrefs: new Map(), names: new Map() };
+    const built: Equivalents = {
+      hrefs: new Map(),
+      links: new Map(),
+      names: new Map(),
+    };
 
     yield* buildEquivalents(entries(), limit, built);
     indexes.set(limit, built);
@@ -1520,6 +1579,8 @@ const judge = function* judge(
   const live = liveIn();
   const own = aaa ? AAA_SIZE : AA_SIZE;
   const preset = Math.max(ctx.targetSize ?? AA_SIZE, own);
+  const alone: Live = (other) =>
+    preset === AA_SIZE && conflictOf(other, grid, live, ctx) === null;
 
   if (!under(t, preset)) {
     return null;
@@ -1545,7 +1606,16 @@ const judge = function* judge(
       const equivalents = yield* indexFor(AA_SIZE);
 
       finding = yield* withCover(ctx, () =>
-        decide(t, equivalents, conflict, AA_SPEC, reading.blocks, live, ctx)
+        decide(
+          t,
+          equivalents,
+          conflict,
+          AA_SPEC,
+          reading.blocks,
+          live,
+          alone,
+          ctx
+        )
       );
 
       if (finding === null) {
@@ -1568,7 +1638,7 @@ const judge = function* judge(
     const equivalents = yield* indexFor(AAA_SIZE);
 
     finding = yield* withCover(ctx, () =>
-      decide(t, equivalents, null, AAA_SPEC, reading.blocks, live, ctx)
+      decide(t, equivalents, null, AAA_SPEC, reading.blocks, live, alone, ctx)
     );
   }
 
@@ -1591,6 +1661,7 @@ const judge = function* judge(
         presetOf(t, preset),
         reading.blocks,
         live,
+        alone,
         ctx
       )
     );
