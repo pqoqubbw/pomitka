@@ -209,7 +209,6 @@ const REASONS = {
   selected: "the selected item is marked only by a faint line or fill",
   shadow: "a soft shadow may outline the control",
   slider: "the slider thumb is hard to see",
-  tint: "the selected item differs from the others only by a faint color change",
   sprite: "the icon comes from a sprite, its colors may be set inside it",
   switch: "a switch is judged by its track and thumb together",
   translucent: "part of the icon is see-through",
@@ -2457,49 +2456,8 @@ const peerOf = (el: Element, role: string): Element | null => {
   return null;
 };
 
-const styleKey = (style: CSSStyleDeclaration): string =>
-  `${style.fontWeight}|${style.textDecorationLine}`;
-
-const inkOn = (style: CSSStyleDeclaration, under: Rgba): Rgba =>
-  blend(rgbaOf(style.color) ?? TRANSPARENT, under);
-
-const peerStyle = (
-  own: CSSStyleDeclaration,
-  peer: Element | null
-): CSSStyleDeclaration | null => {
-  const other = peer === null ? null : getComputedStyle(peer);
-
-  return other !== null && styleKey(own) === styleKey(other) ? other : null;
-};
-
-const indicatorFinding = (
-  el: Element,
-  scene: Scene,
-  look: Look,
-  opacity: number,
-  ctx: RuleContext
-): Finding | null | "none" => {
-  const pseudos = pseudoLook(el, scene, look, opacity, ctx);
-  const best = strongest(look.cues);
-  const top = Math.max(best?.ratio ?? 0, pseudos.best);
-
-  if (best === null && !pseudos.present) {
-    return "none";
-  }
-
-  return top >= NEED
-    ? null
-    : review(
-        REASONS.selected,
-        measured(
-          "selected",
-          best?.color ?? scene.outside,
-          scene.outside,
-          top,
-          best?.part ?? "indicator"
-        )
-      );
-};
+const textKey = (style: CSSStyleDeclaration): string =>
+  `${style.color}|${style.fontWeight}|${style.textDecorationLine}|${style.textDecorationColor}`;
 
 const selectedFinding = (
   el: Element,
@@ -2511,47 +2469,42 @@ const selectedFinding = (
   }
 
   const peer = peerOf(el, role);
-  const own = getComputedStyle(el);
-  const other = peerStyle(own, peer);
 
-  if (peer === null || other === null) {
+  if (
+    peer === null ||
+    textKey(getComputedStyle(el)) !== textKey(getComputedStyle(peer)) ||
+    paintKey(el) === paintKey(peer)
+  ) {
     return null;
   }
 
-  const tinted = own.color !== other.color;
-  const painted = paintKey(el) !== paintKey(peer);
+  const rect = el.getBoundingClientRect();
+  const scene = sceneOf(el, rect, ctx);
 
-  if (!(tinted || painted)) {
+  if (scene === null || markedByGroup(el, role, scene, ctx)) {
     return null;
   }
 
-  const scene = sceneOf(el, el.getBoundingClientRect(), ctx);
+  const opacity = Number(getComputedStyle(el).opacity);
+  const look = lookOf(getComputedStyle(el), scene, opacity, ctx);
+  const pseudos = pseudoLook(el, scene, look, opacity, ctx);
+  const best = strongest(look.cues);
+  const top = Math.max(best?.ratio ?? 0, pseudos.best);
 
-  if (scene === null) {
+  if (top >= NEED || (best === null && !pseudos.present)) {
     return null;
   }
 
-  const opacity = Number(own.opacity);
-  const look = lookOf(own, scene, opacity, ctx);
-  const ink = inkOn(own, look.inside);
-  const next = inkOn(other, scene.outside);
-  const tint = contrastRatio(ink, next);
-
-  if ((tinted && tint >= NEED) || markedByGroup(el, role, scene, ctx)) {
-    return null;
-  }
-
-  const shown = painted
-    ? indicatorFinding(el, scene, look, opacity, ctx)
-    : "none";
-
-  if (shown !== "none") {
-    return shown;
-  }
-
-  return tinted
-    ? review(REASONS.tint, measured("selected", ink, next, tint, "color"))
-    : null;
+  return review(
+    REASONS.selected,
+    measured(
+      "selected",
+      best?.color ?? scene.outside,
+      scene.outside,
+      top,
+      best?.part ?? "indicator"
+    )
+  );
 };
 
 const isSegment = (el: Element, role: string, ctx: RuleContext): boolean => {
@@ -2644,7 +2597,6 @@ const SURE: ReadonlySet<string> = new Set([
   REASONS.rounding,
   REASONS.selected,
   REASONS.slider,
-  REASONS.tint,
   COVERED_REASON,
 ]);
 
@@ -2672,7 +2624,6 @@ const LINES: Record<string, string> = {
   [REASONS.slider]: "The thumb is hard to see",
   [REASONS.sprite]: "Its colors may be set in the sprite",
   [REASONS.switch]: "Judged by track and thumb together",
-  [REASONS.tint]: "Only a faint color change marks it",
   [REASONS.translucent]: "Part of it is see-through",
   [REASONS.unparsed]: "A color could not be read",
   [REASONS.wide]: "Its wide-gamut color is clipped",

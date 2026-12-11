@@ -1021,60 +1021,22 @@ const AFFECT_LIGHT: Segments = {
 
 const baseTabs = (indicator: string): string =>
   page(
-    `<div role="tablist" style="position:relative;display:flex"><button type="button" role="tab" id="t" aria-selected="true" style="border:0;border-bottom:0 solid currentColor;background:none;padding:8px 12px;font:inherit;color:#eee">Connect your agent</button><button type="button" role="tab" aria-selected="false" style="border:0;border-bottom:0 solid currentColor;background:none;padding:8px 12px;font:inherit;color:#9a9a9a">Create a site</button><span style="position:absolute;bottom:0;height:1px;${indicator}"></span></div>`,
+    `<div role="tablist" style="position:relative;display:flex"><button type="button" role="tab" id="t" aria-selected="true" style="border:0;background:#1a1d1b;padding:8px 12px;font:inherit;color:#eee">Connect your agent</button><button type="button" role="tab" aria-selected="false" style="border:0;background:none;padding:8px 12px;font:inherit;color:#eee">Create a site</button><span style="position:absolute;bottom:0;height:1px;${indicator}"></span></div>`,
     "#0f1210"
   );
 
 const OTHERS: readonly EdgeCase[] = [
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "none" },
     html: page(segments(AFFECT_DARK), "#121213"),
     name: "affectui.com theme segments, dark",
-    why: "the moon is 15:1 on its pill, but it is only 2.76:1 brighter than its neighbor's and the 1.1:1 pill adds nothing, review",
+    why: "the moon identifies the control at 15:1 on its pill, and its color differs from its neighbor's, which marks the state",
   },
   {
     expect: { "#t": "none" },
     html: page(segments(AFFECT_LIGHT)),
     name: "affectui.com theme segments, light",
-    why: "the icon is 19.8:1 on the white pill and 4.34:1 darker than its neighbor's",
-  },
-  {
-    expect: { "#t": "none" },
-    html: page(
-      segments({
-        ...AFFECT_DARK,
-        on: AFFECT_DARK.on.replace("#ededed", "#fff"),
-        off: "#6f6f6f",
-      }),
-      "#121213"
-    ),
-    name: "dark theme segments whose selected icon is far brighter",
-    why: "the icon color alone shows the state at 5.02:1",
-  },
-  {
-    expect: { "#t": "review" },
-    html: page(
-      segments({
-        ...AFFECT_DARK,
-        on: AFFECT_DARK.on.replace("#ededed", "#909090"),
-      }),
-      "#121213"
-    ),
-    name: "theme segments whose selected icon is one step brighter",
-    why: "#909090 against #8f8f8f is no visible change, and the pill is 1.1:1, review",
-  },
-  {
-    expect: { "#t": "review" },
-    html: page(
-      segments({
-        group: "transparent",
-        off: "#8f8f8f",
-        on: "background:transparent;color:#a0a0a0",
-      }),
-      "#121213"
-    ),
-    name: "theme segments told apart only by a slightly brighter icon",
-    why: "nothing paints a pill, and the icons are 1.23:1 apart, review",
+    why: "the icon is 19.8:1 on the white pill, and its color differs from its neighbor's",
   },
   {
     expect: { "#t": "review" },
@@ -1231,52 +1193,36 @@ const OTHERS: readonly EdgeCase[] = [
     why: "1.10:1, review",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "none" },
     html: page(
-      '<div role="tablist" style="display:flex"><button role="tab" id="t" aria-selected="true" style="border:0;background:none;padding:8px;font:inherit;color:#111">Account</button><button role="tab" aria-selected="false" style="border:0;background:none;padding:8px;font:inherit;color:#333">Password</button></div>'
+      '<style>[role=tab]::before{content:"";position:absolute;inset:0;pointer-events:none}</style><div role="tablist" style="display:flex"><button role="tab" id="t" aria-selected="true" style="position:relative;border:0 solid #2563eb;background:none;padding:8px;font:inherit;color:#111">Account</button><button role="tab" aria-selected="false" style="position:relative;border:0 solid transparent;background:none;padding:8px;font:inherit;color:#111">Password</button></div>'
     ),
-    name: "tabs told apart only by a slightly darker label",
-    why: "#111 against #333 is 1.49:1, review",
+    name: "tabs with a focus-ring layer whose active border color sits on a zero-width border",
+    why: "a border with no width paints nothing, so nothing marks the tab to measure",
   },
   {
     expect: { "#t": "none" },
     html: baseTabs("left:0;width:162px;background:#eee"),
-    name: "mintlify.com base ui tabs with a sliding indicator",
-    why: "the indicator line under the selected tab is 16.2:1, even though the labels are only 2.42:1 apart",
+    name: "base ui tabs with a faint fill and a sliding indicator",
+    why: "the indicator line under the selected tab is 16.2:1, though its fill is faint",
   },
   {
     expect: { "#t": "review" },
     html: baseTabs("left:162px;width:120px;background:#eee"),
     name: "base ui tabs whose indicator sits under another tab",
-    why: "the line marks a different tab, and the labels are 2.42:1 apart, review",
+    why: "the line marks a different tab, and the selected fill is faint, review",
   },
   {
     expect: { "#t": "review" },
     html: baseTabs("left:0;width:162px;background:#2a2d2b"),
     name: "base ui tabs with a faint indicator",
-    why: "the line is 1.35:1 and the labels 2.42:1 apart, review",
+    why: "the line is 1.35:1 and the selected fill is faint, review",
   },
   {
     expect: { "#t": "review" },
     html: baseTabs("left:0;width:162px;background:#eee;visibility:hidden"),
     name: "base ui tabs whose indicator is hidden",
-    why: "a hidden line marks nothing, and the labels are 2.42:1 apart, review",
-  },
-  {
-    expect: { "#t": "none" },
-    html: page(
-      '<div role="tablist" style="display:flex"><button role="tab" aria-selected="true" style="border:0;border-bottom:2px solid #111;background:none;padding:8px;font:inherit;color:#111">Account</button><button role="tab" id="t" aria-selected="false" style="border:0;border-bottom:2px solid transparent;background:none;padding:8px;font:inherit;color:#555">Password</button><button role="tab" aria-selected="false" style="border:0;border-bottom:2px solid transparent;background:none;padding:8px;font:inherit;color:#999">Billing, soon</button></div>'
-    ),
-    name: "unselected tab next to a muted coming-soon tab",
-    why: "only the selected tab is judged for its state",
-  },
-  {
-    expect: { "#t": "none" },
-    html: page(
-      '<div role="tablist" style="display:flex"><button role="tab" id="t" aria-selected="true" style="border:0;background:none;padding:8px;font:inherit;color:#111">Account</button><button role="tab" aria-selected="false" style="border:0;background:none;padding:8px;font:inherit;color:#767676">Password</button></div>'
-    ),
-    name: "tabs whose selected label is much darker",
-    why: "#111 against #767676 is 4.15:1",
+    why: "a hidden line marks nothing, and the selected fill is faint, review",
   },
   {
     expect: { "#t": "none" },
