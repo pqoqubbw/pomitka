@@ -23,6 +23,7 @@ import {
   HALO_OUT,
   HALO_W,
   RING_OFF,
+  RING_OUT,
   RING_W,
   TONES,
   haloColor,
@@ -676,13 +677,14 @@ const div = (css: string) => {
   return el;
 };
 
-const SCROLLS_X = new Set(["auto", "scroll"]);
-
-const SCROLLS_Y = new Set(["auto", "scroll", "hidden"]);
+const SCROLLS = new Set(["auto", "scroll"]);
 
 const scrollable = (el: Element, style: CSSStyleDeclaration) => {
-  const y = SCROLLS_Y.has(style.overflowY) && el.scrollHeight > el.clientHeight;
-  const x = SCROLLS_X.has(style.overflowX) && el.scrollWidth > el.clientWidth;
+  const y =
+    (SCROLLS.has(style.overflowY) ||
+      (style.overflowY === "hidden" && SCROLLS.has(style.overflowX))) &&
+    el.scrollHeight > el.clientHeight;
+  const x = SCROLLS.has(style.overflowX) && el.scrollWidth > el.clientWidth;
 
   return x || y;
 };
@@ -732,7 +734,7 @@ const visitFixed = (
     walk.spun = true;
   }
 
-  let up = upOf(node);
+  let up = parentOf(node);
 
   while (up && up !== DOC.documentElement(document)) {
     const upStyle = getComputedStyle(up);
@@ -743,7 +745,7 @@ const visitFixed = (
       walk.loose = true;
     }
 
-    up = up === stop ? null : upOf(up);
+    up = up === stop ? null : parentOf(up);
   }
 };
 
@@ -1450,8 +1452,8 @@ const forcedSpot = (
 const inView = (s: Surface, ring: Ring): boolean =>
   ring.box.x + ring.box.w > Math.max(0, s.left) &&
   ring.box.x < Math.min(s.width, s.right) &&
-  ring.box.y + ring.box.h > s.top &&
-  ring.box.y < s.bottom;
+  ring.box.y + ring.box.h + RING_OUT > s.top &&
+  ring.box.y - RING_OUT < s.bottom;
 
 const placeChip = (
   s: Surface,

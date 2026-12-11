@@ -659,13 +659,21 @@ const paintsSomething = (el: Element): boolean => {
   );
 };
 
+const HOLD_SLACK = 1;
+
+const NOT_NESTED = { nested: false, track: null };
+
+const holdsBox = (outer: DOMRect, inner: DOMRect): boolean =>
+  inner.left >= outer.left - HOLD_SLACK &&
+  inner.right <= outer.right + HOLD_SLACK;
+
 const childrenLook = (
   el: Element,
   look: Look,
   scene: Scene,
   opacity: number,
   ctx: RuleContext,
-  nested = false
+  { nested, track }: { nested: boolean; track: DOMRect | null } = NOT_NESTED
 ): { best: number; present: boolean } => {
   let best = 0;
   let present = false;
@@ -681,7 +689,8 @@ const childrenLook = (
     if (
       isInvisible(child) ||
       visuallyHidden(child) ||
-      !paintsSomething(child)
+      !paintsSomething(child) ||
+      (track !== null && !holdsBox(track, child.getBoundingClientRect()))
     ) {
       continue;
     }
@@ -702,7 +711,10 @@ const childrenLook = (
     if (nested) {
       best = Math.max(
         best,
-        childrenLook(child, drawn, inner, opacity, ctx).best
+        childrenLook(child, drawn, inner, opacity, ctx, {
+          nested: false,
+          track: child.getBoundingClientRect(),
+        }).best
       );
     }
   }
@@ -2050,14 +2062,10 @@ const choiceFinding = (
   }
 
   const pseudos = pseudoLook(visual, scene, look, opacity, ctx);
-  const children = childrenLook(
-    visual,
-    look,
-    scene,
-    opacity,
-    ctx,
-    kind === "switch"
-  );
+  const children = childrenLook(visual, look, scene, opacity, ctx, {
+    nested: kind === "switch",
+    track: null,
+  });
 
   if (pseudos.best >= NEED || children.best >= NEED) {
     return null;

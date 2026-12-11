@@ -385,7 +385,8 @@ describe("overlay at scale", () => {
       '<code style="display:block;position:relative;height:600px">',
       '<z0 style="position:absolute;left:8px;top:20px;width:60px;height:16px"></z0>',
       '<z0 style="position:absolute;left:8px;top:112px;width:60px;height:16px"></z0>',
-      '<z0 style="position:absolute;left:8px;top:400px;width:60px;height:16px"></z0>',
+      '<z0 style="position:absolute;left:200px;top:123px;width:60px;height:16px"></z0>',
+      '<z0 style="position:absolute;left:300px;top:150px;width:60px;height:16px"></z0>',
       "</code>",
     ].join("");
 
@@ -394,44 +395,90 @@ describe("overlay at scale", () => {
 
     overlay.setShown(lines.map((el) => groupOf(el)));
 
-    await until(() => overlay.idle() && overlay.stats().rings === 3);
+    await until(() => overlay.idle() && overlay.stats().rings === 4);
 
     expect(
       lines.map((el) => fitsIn(chipsNear(overlay, el), track))
     ).toStrictEqual([
       { chip: true, clipped: false },
       { chip: true, clipped: false },
+      { chip: true, clipped: false },
       { chip: false, clipped: false },
     ]);
   });
 
-  it("moves a chip back into view after a script scrolls the clipped axis", async () => {
+  it("shows a chip only for the lines a script scrolls into a hidden-overflow box", async () => {
     document.body.innerHTML = `
       <div id="track" style="position:absolute;left:20px;top:100px;width:400px;height:80px;overflow-x:auto;overflow-y:hidden">
         <div style="position:relative;width:1200px;height:240px">
-          <a style="position:absolute;left:8px;top:110px;width:200px;height:20px"></a>
+          <a id="above" style="position:absolute;left:8px;top:10px;width:200px;height:20px"></a>
+          <a id="below" style="position:absolute;left:8px;top:110px;width:200px;height:20px"></a>
+          <a id="edge" style="position:absolute;left:240px;top:58px;width:100px;height:19px"></a>
         </div>
       </div>
     `;
 
     const track = required(document.querySelector("#track") ?? undefined);
-    const link = required(document.querySelector("a") ?? undefined);
+    const above = required(document.querySelector("#above") ?? undefined);
+    const below = required(document.querySelector("#below") ?? undefined);
+    const edge = required(document.querySelector("#edge") ?? undefined);
     const overlay = mountOverlay();
 
-    overlay.setShown([groupOf(link)]);
+    overlay.setShown([groupOf(above), groupOf(below), groupOf(edge)]);
 
-    await until(() => overlay.idle() && overlay.stats().rings === 1);
+    await until(() => overlay.idle() && overlay.stats().rings === 3);
 
-    expect(chipsNear(overlay, link)).toStrictEqual([]);
+    expect(
+      [above, below].map((el) => fitsIn(chipsNear(overlay, el), track))
+    ).toStrictEqual([
+      { chip: true, clipped: false },
+      { chip: false, clipped: false },
+    ]);
 
     track.scrollTop = 80;
 
-    await until(() => chipsNear(overlay, link).length > 0);
+    await until(() => chipsNear(overlay, below).length > 0);
 
-    expect(fitsIn(chipsNear(overlay, link), track)).toStrictEqual({
-      chip: true,
-      clipped: false,
-    });
+    expect(
+      [above, below, edge].map((el) => fitsIn(chipsNear(overlay, el), track))
+    ).toStrictEqual([
+      { chip: false, clipped: false },
+      { chip: true, clipped: false },
+      { chip: true, clipped: false },
+    ]);
+  });
+
+  it("keeps findings below the first screen while a modal locks body scroll", async () => {
+    const html = document.documentElement;
+    const { body } = document;
+
+    document.body.innerHTML = `
+      <div style="position:relative;height:3000px">
+        <button id="deep" style="position:absolute;left:20px;top:1500px;width:120px;height:24px"></button>
+      </div>
+    `;
+
+    const deep = required(document.querySelector("#deep") ?? undefined);
+
+    html.style.height = "100%";
+    body.style.height = "100%";
+    scrollTo(0, 1300);
+    body.style.overflow = "hidden";
+
+    try {
+      const overlay = mountOverlay();
+
+      overlay.setShown([groupOf(deep)]);
+
+      await until(() => overlay.idle() && overlay.stats().rings === 1);
+
+      expect(chipsNear(overlay, deep)).not.toStrictEqual([]);
+    } finally {
+      html.style.height = "";
+      body.style.height = "";
+      body.style.overflow = "";
+      scrollTo(0, 0);
+    }
   });
 
   it("follows an inner scroller wider than one canvas to its far end", async () => {

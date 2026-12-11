@@ -47,7 +47,11 @@ const codeLines = (color: string, count: number): string =>
       `<span style="color: ${color}">const row${line} = use(${line});</span>`
   ).join("\n");
 
-const collapsed = ({ back, band, ring, sunk }: Card, lines: string): string => `
+const collapsed = (
+  { back, band, ring, sunk }: Card,
+  lines: string,
+  verdict = ""
+): string => `
   <style>
     .cb-card { position: relative; display: flex; flex-direction: column; overflow: hidden; contain: layout paint; border-radius: 6px; background: ${back}; }
     .cb-card::after { content: ""; pointer-events: none; position: absolute; inset: 0; border-radius: inherit; box-shadow: ${ring}; }
@@ -56,7 +60,7 @@ const collapsed = ({ back, band, ring, sunk }: Card, lines: string): string => `
     .cb-pre { position: relative; margin: 0; padding: 4px 12px 4px 44px; overflow-x: auto; overflow-y: hidden; font: 500 13px/28px monospace; white-space: pre; color: ${band === undefined ? "inherit" : "rgb(180, 180, 180)"}; }
   </style>
   <div style="display: flex; flex-direction: column; gap: 4px; width: 720px; padding: 4px; background: ${sunk}; font: 14px/20px sans-serif">
-    <div class="cb-card"><div class="cb-view" id="cb-view" role="group"><pre class="cb-pre">${lines}</pre></div></div>
+    <div class="cb-card"><div class="cb-view" id="cb-view" role="group"><pre class="cb-pre"${verdict === "" ? "" : ` data-expect="${verdict}"`}>${lines}</pre></div></div>
     <button type="button" aria-controls="cb-view" aria-expanded="false" style="all: unset; color: ${back === MENTHA_DARK.back ? "rgb(255, 255, 255)" : "rgb(17, 17, 17)"}">Show all lines</button>
   </div>
   <div style="position: relative; height: 900px; background: ${sunk}"><div style="position: absolute; inset: 0; background-image: radial-gradient(rgb(128, 128, 128) 1px, transparent 1px); background-size: 8px 8px"></div></div>`;
@@ -362,7 +366,18 @@ const CASES: readonly { name: string; html: string }[] = [
       { ...MENTHA_DARK, band: "rgb(255, 255, 255)" },
       `${codeLines("rgb(180, 180, 180)", 9)}\n<span data-expect="contrast:certain">last line on the band</span>\n${codeLines("rgb(180, 180, 180)", 20)}`
     ),
-    name: "collapsed code block line in view stays judged on a band its card paints at the edge",
+    name: "mintlify.design collapsed code block, trap: a line still in view stays judged on a band its card paints at the edge",
+  },
+  {
+    html: collapsed(
+      { ...MENTHA_DARK, band: "rgb(255, 255, 255)" },
+      Array.from(
+        { length: 30 },
+        (_, line) => `const row${line} = use(${line});`
+      ).join("\n"),
+      "contrast:review"
+    ),
+    name: "mintlify.design collapsed code block, trap: plain code in one text node across the cut stays judged on the band",
   },
 ];
 
@@ -377,6 +392,14 @@ describe("contrast on more rows taken from real pages", () => {
 
   it.each(CASES)("$name", async ({ html }) => {
     document.body.innerHTML = `<section>${html}</section>`;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("mintlify.design collapsed code block scrolled by a script keeps the lines above the cut on the card", async () => {
+    document.body.innerHTML = `<section>${collapsed(MENTHA_DARK, codeLines("rgb(180, 180, 180)", 30))}</section>`;
+    document.querySelector("#cb-view")?.scrollTo(0, 140);
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);

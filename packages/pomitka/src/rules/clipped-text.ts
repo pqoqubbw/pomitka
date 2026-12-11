@@ -129,16 +129,19 @@ const expander = (el: Element): boolean => {
   }
 
   const root = el.getRootNode();
-  const selector = `[aria-expanded][aria-controls~="${CSS.escape(el.id)}"]`;
+  const selector = `[aria-expanded="false" i][aria-controls~="${CSS.escape(el.id)}"]`;
   let control: Element | null = null;
+  let owner: Element | null = null;
 
   if (root instanceof ShadowRoot) {
     control = root.querySelector(selector);
+    owner = root.querySelector(`#${CSS.escape(el.id)}`);
   } else if (isDocumentNode(root)) {
     control = DOC.querySelector(root, selector);
+    owner = DOC.getElementById(root, el.id);
   }
 
-  return control !== null && isRendered(control);
+  return owner === el && control !== null && isRendered(control);
 };
 
 const reachable = (el: Element): boolean => {

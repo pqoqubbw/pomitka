@@ -454,6 +454,30 @@ const SWITCHES: readonly EdgeCase[] = [
     name: "checkbox with a faint box and a bright square nested inside",
     why: "only a switch is judged by a thumb inside its track; a checkbox needs its own edge, review",
   },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<span role="switch" id="t" tabindex="0" aria-checked="false" aria-label="Wifi" style="display:inline-flex;width:28px;height:20px"><span style="position:relative;display:flex;width:28px;height:16px;padding:2px;box-sizing:border-box;overflow:hidden;border-radius:8px;background:rgb(240, 240, 240)"><span style="position:absolute;inset:0;background:rgb(37, 99, 235);transform:translateX(-100%)"></span><span style="position:relative;display:block;width:12px;height:12px;border-radius:6px;background:rgb(255, 255, 255)"></span></span></span>'
+    ),
+    name: "switch whose checked fill waits outside the track while off",
+    why: "the blue fill is clipped away, so only the faint track and white thumb show, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<div dir="rtl"><span role="switch" id="t" tabindex="0" aria-checked="false" aria-label="Wifi" style="display:inline-flex;width:28px;height:20px"><span style="position:relative;display:flex;width:28px;height:16px;padding:2px;box-sizing:border-box;overflow:hidden;border-radius:8px;background:rgb(240, 240, 240)"><span style="position:absolute;inset:0;background:rgb(37, 99, 235);transform:translateX(100%)"></span><span style="position:relative;display:block;width:12px;height:12px;border-radius:6px;background:rgb(255, 255, 255)"></span></span></span></div>'
+    ),
+    name: "right-to-left switch whose checked fill waits outside the track while off",
+    why: "the fill is parked past the right edge and clipped away, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<span role="switch" id="t" tabindex="0" aria-checked="false" aria-label="Wifi" style="display:inline-flex;width:28px;height:20px"><span style="display:flex;width:28px;height:16px;padding:2px;box-sizing:border-box;border-radius:8px;background:rgb(170, 170, 170)"><span style="display:block;width:12px;height:12px;border-radius:6px;background:rgb(137, 137, 137)"></span></span></span>'
+    ),
+    name: "switch with a gray thumb on a lighter gray track",
+    why: "the thumb is 1.5:1 against its track; that it is 3.5:1 against the page does not show its position, review",
+  },
 ];
 
 const ICONS: readonly EdgeCase[] = [

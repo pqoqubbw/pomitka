@@ -1473,32 +1473,18 @@ const throughClip = (
   return { hidden: false, rect: clipTo(rect, clip) };
 };
 
-const cutOn = (box: DOMRect, raw: DOMRect | null, axis: "x" | "y"): boolean =>
-  raw !== null &&
-  (axis === "x"
-    ? raw.left < box.left - EDGE || raw.right > box.right + EDGE
-    : raw.top < box.top - EDGE || raw.bottom > box.bottom + EDGE);
+const outside = (box: DOMRect, raw: DOMRect | null): boolean =>
+  raw !== null && (raw.bottom <= box.top || raw.top >= box.bottom);
 
-const movesOn = (
+const scrollsOn = (
   node: Element,
   layer: Layer,
-  axis: "x" | "y",
   { ctx, raw }: { ctx: RuleContext; raw: () => DOMRect | null }
-): boolean => {
-  const [overflow, overflows] =
-    axis === "x"
-      ? [layer.style.overflowX, node.scrollWidth > node.clientWidth]
-      : [layer.style.overflowY, node.scrollHeight > node.clientHeight];
-
-  if (!(layer.scrolls && overflows)) {
-    return false;
-  }
-
-  return (
-    SCROLLING.has(overflow) ||
-    (overflow === "hidden" && cutOn(rectOf(node, ctx), raw(), axis))
-  );
-};
+): boolean =>
+  layer.scrolls &&
+  node.scrollHeight > node.clientHeight &&
+  (SCROLLING.has(layer.style.overflowY) ||
+    (layer.style.overflowY === "hidden" && outside(rectOf(node, ctx), raw())));
 
 const pseudoFills = (
   chain: readonly Element[],
@@ -1512,8 +1498,12 @@ const pseudoFills = (
   const root = DOC.documentElement(document);
   const steps = chain.map((node) => {
     const layer = readLayer(node, ctx);
-    const x = node !== root && movesOn(node, layer, "x", { ctx, raw });
-    const y = node !== root && movesOn(node, layer, "y", { ctx, raw });
+    const x =
+      node !== root &&
+      layer.scrolls &&
+      SCROLLING.has(layer.style.overflowX) &&
+      node.scrollWidth > node.clientWidth;
+    const y = node !== root && scrollsOn(node, layer, { ctx, raw });
 
     return {
       look: layer.look,
