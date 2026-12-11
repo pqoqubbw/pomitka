@@ -907,6 +907,80 @@ const SPRITES: readonly EdgeCase[] = [
     why: "the file is not in the page, so its colors can't be read",
   },
   {
+    expect: { "#t": "none" },
+    html: page(
+      `<button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#767676"><svg width="16" height="16" fill="currentColor"><use href="/icons.svg#close"/></svg></button>`
+    ),
+    name: "gray icon from an external sprite file",
+    why: "the use fills with currentColor at 4.5:1, so it stays quiet as it did before sprites were read",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: mintlify("#444").replace("<use href=", "<use xlink:href="),
+    name: "mintlify sprite linked through xlink:href in dark gray",
+    why: "older markup links the symbol the same way: 1.95:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: mintlify("#444", { ink: "white" }),
+    name: "mintlify sprite whose mask names its color",
+    why: "a named white mask shows the fill as it is: 1.95:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: mintlify("#444", {
+      css: "<style>symbol:only-child rect{fill:#fff}</style>",
+    }).replace(
+      '<symbol id="mi-central-1-ThumbsDown"',
+      '<symbol id="mi-central-1-Search" overflow="visible"></symbol><symbol id="mi-central-1-ThumbsDown"'
+    ),
+    name: "mintlify sprite under a rule that only the copy matches",
+    why: "the copied symbol is an only child in Chromium and Firefox but not in the page, so the fill is unknown",
+  },
+  {
+    expect: { "#t": "review" },
+    html: mintlify("#444").replace(
+      'fill="currentColor" mask=',
+      'fill="currentColor" style="mix-blend-mode:difference" mask='
+    ),
+    name: "mintlify sprite that blends with the page",
+    why: "a blend mode mixes the fill with what is behind it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24"><g color="#fff">${PATH}</g></symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite whose symbol sets its own color",
+    why: "the inherited currentColor fill may resolve to the symbol's color, so the ink is unknown",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<div style="color:#fff"><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24"><g color="#fff">${PATH}</g></symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#444"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button></div>`,
+      "#101010"
+    ),
+    name: "sprite on a dark page whose symbol sets the page's text color",
+    why: "the copy fills with the symbol's white or the button's dark gray depending on how currentColor inherits, so the ink is unknown",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<button type="button">Save</button><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc">${STROKE}</button>`
+    ),
+    name: "faint close icon after a text button",
+    why: "the text button is left out and the icon beside it still fails at 1.6:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "color:#ccc",
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><marker id="arrow-head" markerWidth="8" markerHeight="8" refX="4" refY="4"><path d="M0 0 8 4 0 8z" fill="#000"/></marker><path d="M4 12h14" marker-end="url(#arrow-head)"/></svg>'
+    ),
+    name: "arrow icon whose head is a marker",
+    why: "the marker paints its own color, so the icon isn't one color",
+  },
+  {
     expect: { "#t": "review" },
     html: mintlify("#444", { href: "#mi-central-1-Missing" }),
     name: "mintlify icon pointing at a missing symbol",

@@ -188,6 +188,7 @@ const BRANDS =
 const DARK_CANVAS: Rgba = { a: 1, b: 18 / 255, g: 18 / 255, r: 18 / 255 };
 
 const REASONS = {
+  blend: "the icon blends with what is behind it",
   border: "the border style shades its own color",
   brand: "the icon may be a logo, which 1.4.11 exempts",
   children: "something inside the control also paints",
@@ -199,6 +200,7 @@ const REASONS = {
   image: "the control has a background image",
   inside: "the edge stands out only against the control's own fill",
   mask: "a mask shapes the icon, it may change its colors",
+  marker: "markers draw part of the icon",
   mark: "the check mark is faint against the box",
   paint: "the icon is painted with a gradient or pattern",
   pseudo: "a pseudo-element draws part of the control",
@@ -938,6 +940,9 @@ const RESTYLES: ReadonlyMap<string, RegExp> = new Map([
     "mask-image",
     "mask-mode",
     "mask-type",
+    "marker-end",
+    "marker-mid",
+    "marker-start",
     "mix-blend-mode",
     "opacity",
   ].map((name): [string, RegExp] => [name, ANY_VALUE]),
@@ -963,6 +968,8 @@ const MASK_PARTS = new Set([
 ]);
 
 const MASK_MODES = new Set(["", "match-source", "luminance"]);
+
+const MARKERS = ["marker-start", "marker-mid", "marker-end"];
 
 const DEFERS = /^(?:inherit|unset)$/iu;
 
@@ -1364,7 +1371,7 @@ const maskedBetween = (el: Element, stop: Element | null): boolean => {
 
 const targetOf = (use: Element, ctx: RuleContext): Element | null => {
   const href = attrOf(use, "href") ?? attrOf(use, "xlink:href") ?? "";
-  const id = LOCAL_REF.exec(href.trim())?.groups?.id;
+  const id = LOCAL_REF.exec(href)?.groups?.id;
   const target = id === undefined ? null : ctx.byId(use, id);
 
   return target instanceof SVGElement &&
@@ -1438,6 +1445,46 @@ const spriteInk = (
   return true;
 };
 
+const ancestry = (el: Element, stop: Element): Element[] => {
+  const chain: Element[] = [];
+
+  for (
+    let node: Element | null = el;
+    node !== null && node !== stop && chain.length < MAX_DEPTH;
+    node = parentOf(node)
+  ) {
+    chain.push(node);
+  }
+
+  return chain;
+};
+
+const effectsOf = (chain: readonly Element[]): string[] => {
+  const found = new Set<string>();
+
+  for (const node of chain) {
+    const style = getComputedStyle(node);
+
+    if (style.filter !== "none") {
+      found.add(REASONS.filter);
+    }
+
+    if (style.mixBlendMode !== "normal" && style.mixBlendMode !== "") {
+      found.add(REASONS.blend);
+    }
+
+    if (
+      MARKERS.some(
+        (name) => (style.getPropertyValue(name).trim() || "none") !== "none"
+      )
+    ) {
+      found.add(REASONS.marker);
+    }
+  }
+
+  return [...found];
+};
+
 const copyInk = (
   shape: Element,
   copy: Copy,
@@ -1461,9 +1508,7 @@ const copyInk = (
     return false;
   }
 
-  if (styles.some((style) => style.filter !== "none")) {
-    ink.reasons.push(REASONS.filter);
-  }
+  ink.reasons.push(...effectsOf(chain));
 
   if (
     visibility !== "visible" ||
@@ -1556,9 +1601,7 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
       return null;
     }
 
-    if (style.filter !== "none") {
-      reasons.push(REASONS.filter);
-    }
+    reasons.push(...effectsOf(ancestry(shape, svg)));
 
     const opacity = opacityOf(shape, svg);
     const masked = liveMask(shape, svg, ink, ctx);
@@ -1570,6 +1613,7 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
         mergeInk(ink, sprite);
       } else {
         reasons.push(REASONS.sprite);
+        paintShape(shape, live, opacity, ink, null);
       }
     } else {
       paintShape(shape, live, opacity, ink, masked);
@@ -2302,6 +2346,7 @@ const SURE: ReadonlySet<string> = new Set([
 
 const LINES: Record<string, string> = {
   [COVERED_REASON]: COVERED_LINE,
+  [REASONS.blend]: "It blends with what is behind it",
   [REASONS.border]: "Its border style shades the color",
   [REASONS.brand]: "It may be a logo, which is exempt",
   [REASONS.children]: "Something inside it also paints",
@@ -2311,6 +2356,7 @@ const LINES: Record<string, string> = {
   [REASONS.filter]: "A filter changes its color",
   [REASONS.hairline]: "Its edge is thinner than a pixel",
   [REASONS.inside]: "It stands out only on its own fill",
+  [REASONS.marker]: "Markers draw part of it",
   [REASONS.mark]: "The mark is faint inside the box",
   [REASONS.mask]: "A mask may change its colors",
   [REASONS.paint]: "It is painted with a gradient or pattern",

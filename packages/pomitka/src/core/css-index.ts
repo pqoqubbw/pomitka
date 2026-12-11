@@ -1393,7 +1393,7 @@ const keyframesIn = (
   return undefined;
 };
 
-const SHADOW_PARTS = /::(?:part|slotted)\(/iu;
+const STRUCTURAL = /:(?:first|last|only|nth)-|:empty\b/iu;
 
 const ANYWHERE = { key: "*", text: "*" };
 
@@ -1407,13 +1407,13 @@ const subjectText = (single: string): { key: string; text: string } | null => {
     return ANYWHERE;
   }
 
-  if (compounds.some((part) => part.bad)) {
-    return SHADOW_PARTS.test(single) ? ANYWHERE : null;
+  if (compounds.some((part) => part.bad || part.pseudo !== "")) {
+    return null;
   }
 
-  return compounds.some((part) => part.pseudo !== "")
-    ? null
-    : { key: keyOf(last.text), text: join(compounds) };
+  const text = join(compounds);
+
+  return { key: keyOf(last.text), text: STRUCTURAL.test(text) ? "*" : text };
 };
 
 const subjectsOf = (
