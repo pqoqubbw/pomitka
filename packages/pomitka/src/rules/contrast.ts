@@ -2195,7 +2195,7 @@ const MAX_LAYERS = 6;
 
 const subsetsOf = <T>(items: readonly T[]): T[][] =>
   times(2 ** items.length, (mask) =>
-    items.filter((_, index) => (mask >> index) % 2 === 1)
+    items.filter((_, index) => Math.floor(mask / 2 ** index) % 2 === 1)
   );
 
 const layeredOf = (walked: Walked): Walked[] | null => {
@@ -2814,7 +2814,7 @@ const buriedBy = (
   );
 };
 
-const buried = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
+const hiddenUnder = (el: Element, text: DOMRect, ctx: RuleContext): boolean => {
   let found: Element | null = null;
 
   underOthers(
@@ -2857,7 +2857,7 @@ const coverReason = (
     rooted,
   }: { harmless: Harmless | null; owner: Element; rooted: boolean }
 ): string | null => {
-  if (buried(el, text, ctx)) {
+  if (hiddenUnder(el, text, ctx)) {
     return null;
   }
 
@@ -2954,19 +2954,26 @@ const verdict = (
     return { ...base, tier: "certain" };
   }
 
+  return coveredReview(sample, ctx, harmless, (reason) =>
+    reason === MEDIA_REASON
+      ? { ...review(reason), data: { ...data, ratio: "?" } }
+      : review(reason)
+  );
+};
+
+const coveredReview = (
+  sample: Measured,
+  ctx: RuleContext,
+  harmless: Harmless | null,
+  review: (reason: string) => Finding
+): Finding | null => {
   const reason = coverReason(sample.el, sample.textRect, ctx, {
     harmless,
     owner: sample.owner ?? sample.el,
     rooted: true,
   });
 
-  if (reason === null) {
-    return null;
-  }
-
-  return reason === MEDIA_REASON
-    ? { ...review(reason), data: { ...data, ratio: "?" } }
-    : review(reason);
+  return reason === null ? null : review(reason);
 };
 
 type Sample = {
