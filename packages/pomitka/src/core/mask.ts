@@ -160,6 +160,25 @@ type Scroll = { x: Span | null; y: Span | null };
 const roomIn = ([from, to]: Span, within: Span): number =>
   Math.min(to, within[1]) - Math.max(from, within[0]);
 
+const spansAlong = (
+  rects: readonly Region[],
+  text: Region,
+  along: boolean
+): Span[] =>
+  merged(
+    rects
+      .filter((rect) =>
+        along
+          ? rect.y <= text.y + SLACK &&
+            rect.y + rect.h >= text.y + text.h - SLACK
+          : rect.x <= text.x + SLACK &&
+            rect.x + rect.w >= text.x + text.w - SLACK
+      )
+      .map((rect): Span =>
+        along ? [rect.x, rect.x + rect.w] : [rect.y, rect.y + rect.h]
+      )
+  );
+
 const reaches = (
   rects: readonly Region[],
   text: Region,
@@ -176,19 +195,7 @@ const reaches = (
   }
 
   const along = scroll.x !== null || scroll.y === null;
-  const spans = merged(
-    rects
-      .filter((rect) =>
-        along
-          ? rect.y <= text.y + SLACK &&
-            rect.y + rect.h >= text.y + text.h - SLACK
-          : rect.x <= text.x + SLACK &&
-            rect.x + rect.w >= text.x + text.w - SLACK
-      )
-      .map((rect): Span =>
-        along ? [rect.x, rect.x + rect.w] : [rect.y, rect.y + rect.h]
-      )
-  );
+  const spans = spansAlong(rects, text, along);
   const start = along ? text.x : text.y;
   const size = along ? text.w : text.h;
   const moves = along ? scroll.x : scroll.y;
@@ -458,19 +465,9 @@ const keptSpan = (
   const end = start + (along ? text.w : text.h);
   const from = Math.max(start, clip[0]);
   const to = Math.min(end, clip[1]);
-  const spans = merged(
-    rects
-      .filter((rect) =>
-        along
-          ? rect.y <= text.y + SLACK &&
-            rect.y + rect.h >= text.y + text.h - SLACK
-          : rect.x <= text.x + SLACK &&
-            rect.x + rect.w >= text.x + text.w - SLACK
-      )
-      .map((rect): Span =>
-        along ? [rect.x, rect.x + rect.w] : [rect.y, rect.y + rect.h]
-      )
-  ).filter(([low, high]) => high > from + SLACK && low < to - SLACK);
+  const spans = spansAlong(rects, text, along).filter(
+    ([low, high]) => high > from + SLACK && low < to - SLACK
+  );
   const [span] = spans;
 
   return span === undefined || spans.length > 1
@@ -562,12 +559,7 @@ const maskRange = (
   const sizes = argsOfList(style.maskSize);
   const positions = argsOfList(style.maskPosition);
   const repeats = argsOfList(style.maskRepeat);
-  const local: Region = {
-    h: text.height,
-    w: text.width,
-    x: text.left - box.left,
-    y: text.top - box.top,
-  };
+  const local = localOf(text, box);
   let lo = composite === "add" ? 0 : 1;
   let hi = lo;
 
