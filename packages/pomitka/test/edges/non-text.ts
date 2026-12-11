@@ -671,6 +671,14 @@ const SWITCHES: readonly EdgeCase[] = [
 
 const ICONS: readonly EdgeCase[] = [
   {
+    expect: { "#t": "none" },
+    html: page(
+      `<p>Shipping is free <span id="t" role="presentation" style="display:inline-flex;color:#d4d4d8">${STROKE}</span></p>`
+    ),
+    name: "faint presentational icon in plain text",
+    why: "an icon marked as presentation is decoration, not a control or a graphic needed to understand the text",
+  },
+  {
     expect: { "#t": "certain" },
     html: iconButton("color:#a1a1aa"),
     name: "ghost icon button with zinc-400 lucide icon",
