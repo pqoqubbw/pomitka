@@ -1050,7 +1050,7 @@ type Styler = (el: Element, prop: string) => string | null;
 
 type Ink = { colours: Rgba[]; reasons: string[]; drawn: Drawn[] };
 
-type Budget = { shapes: number; uses: Set<Element> };
+type Budget = { shapes: number; uses: Set<Element>; split: boolean };
 
 type Copy = { top: Element; styler: Styler; opacity: number };
 
@@ -1249,23 +1249,10 @@ const twinsOf = (top: Element): Map<Element, Element> | null => {
     return null;
   }
 
-  const root =
-    tagOf(top) === "symbol"
-      ? DOC.createSvg(top.ownerDocument, "svg")
-      : top.cloneNode(false);
+  const root = top.cloneNode(true);
 
   if (!(root instanceof Element)) {
     return null;
-  }
-
-  if (tagOf(top) === "symbol") {
-    for (const attr of top.attributes) {
-      root.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
-    }
-  }
-
-  for (const child of top.childNodes) {
-    root.append(child.cloneNode(true));
   }
 
   const copies = [...root.querySelectorAll("*")];
@@ -1760,7 +1747,13 @@ const spriteInk = (
     const first = asSymbol(el, prop);
     const second = asCopy(el, prop);
 
-    return second !== null && sameValue(prop, first, second) ? first : null;
+    if (second !== null && sameValue(prop, first, second)) {
+      return first;
+    }
+
+    budget.split ||= first !== null && second !== null;
+
+    return null;
   };
 
   const shapes = [
@@ -1920,7 +1913,11 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
   const ink: Ink = { colours: [], drawn: [], reasons: [] };
   const { colours, reasons, drawn } = ink;
   const shapes = svg.querySelectorAll(SHAPES);
-  const budget: Budget = { shapes: shapes.length, uses: new Set() };
+  const budget: Budget = {
+    shapes: shapes.length,
+    split: false,
+    uses: new Set(),
+  };
 
   if (shapes.length > MAX_SHAPES) {
     return null;
@@ -1960,6 +1957,10 @@ const svgPaint = (svg: Element, ctx: RuleContext): Paint => {
     } else {
       paintShape(shape, live, opacity, ink, masked);
     }
+  }
+
+  if (budget.split) {
+    return { color: null, reasons: [REASONS.sprite] };
   }
 
   if (

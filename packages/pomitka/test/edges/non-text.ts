@@ -1446,44 +1446,52 @@ const SPRITES: readonly EdgeCase[] = [
     why: "the inherited currentColor fill may resolve to the symbol's color, so the ink is unknown",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: page(
       `<style>svg>path{fill:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
     ),
-    name: "sprite under a rule that matches the copy as a child of an svg",
-    why: "Chromium styles the copy by the symbol and keeps the gray, while a browser that styles the copied svg fills it black",
-  },
-  {
-    expect: { "#t": "review" },
-    html: page(
-      `<style>svg:not([width]){color:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
-    ),
-    name: "sprite under an svg rule that only the copied symbol matches",
-    why: "a browser that styles the copied svg turns it black, Chromium keeps the button gray",
+    name: "sprite under a rule for paths that are children of an svg",
+    why: "the copy keeps the symbol tag and the symbol is not an svg, so no browser applies svg>path and the path stays #ccc: 1.6:1",
   },
   {
     expect: { "#t": "certain" },
     html: page(
-      `<style>svg path{fill:#ccc}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#333"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+      `<style>svg:not([width]){color:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
     ),
-    name: "sprite whose paths a page rule fills",
-    why: "svg path matches both the symbol's path and the copied one, so every browser fills it #ccc on white: 1.6:1",
+    name: "sprite under an svg rule that the symbol does not match",
+    why: "the copy keeps the symbol tag, so svg:not([width]) reaches neither the symbol nor its copy and the icon stays #ccc: 1.6:1",
   },
   {
     expect: { "#t": "review" },
     html: page(
-      `<style>svg:hover>path{fill:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+      `<style>svg path{fill:#ccc}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#333"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
     ),
-    name: "sprite under a hover rule that only the copy can match",
-    why: "whether the copy is hovered is not read, so its fill is unknown",
+    name: "sprite whose paths a rule through the sprite svg fills",
+    why: "WebKit matches the symbol in place and fills it #ccc, while Chromium and Firefox match the copy, which has no svg above it, and keep #333",
   },
   {
     expect: { "#t": "review" },
+    html: page(
+      `<style>symbol:hover path{fill:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite under a hover rule on the symbol",
+    why: "whether the symbol counts as hovered is not read, so its fill is unknown",
+  },
+  {
+    expect: { "#t": "none" },
     html: page(
       `<style>symbol path{fill:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
     ),
     name: "sprite under a rule that names the symbol",
-    why: "Chromium styles the copy by the symbol and fills it black, while a browser that styles the copied svg keeps the gray",
+    why: "symbol path matches the symbol and its copy alike, so every browser fills it black: 21:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>.sprite path{fill:#000}</style><svg class="sprite" style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite under a rule through the sprite's class",
+    why: "only WebKit matches the symbol in place and fills it black; Chromium and Firefox keep the #ccc of the copy",
   },
   {
     expect: { "#t": "certain" },
