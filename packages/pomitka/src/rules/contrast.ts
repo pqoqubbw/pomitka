@@ -2173,7 +2173,7 @@ const variantsOf = (walked: Walked): Walked[] => {
     for (const item of picked) {
       if (item.above) {
         overlays.push(item.color);
-      } else if (item.top === true) {
+      } else if (item.top !== undefined) {
         fills[item.slot]?.unshift(item.color);
       } else {
         fills[item.slot]?.push(item.color);
@@ -2188,6 +2188,35 @@ const variantsOf = (walked: Walked): Walked[] => {
     ...walked.maybe.map((item) => apply([item])),
     apply(walked.maybe),
   ];
+};
+
+const MAX_LAYERS = 6;
+
+const subsetsOf = <T>(items: readonly T[]): T[][] =>
+  times(2 ** items.length, (mask) =>
+    items.filter((_, index) => (mask >> index) % 2 === 1)
+  );
+
+const layeredOf = (walked: Walked): Walked[] | null => {
+  const layers = walked.maybe.filter((item) => item.top !== undefined);
+
+  if (layers.length === 0) {
+    return variantsOf(walked);
+  }
+
+  if (layers.length > MAX_LAYERS) {
+    return null;
+  }
+
+  const rest = walked.maybe.filter((item) => item.top === undefined);
+
+  return subsetsOf(layers).flatMap((picked) =>
+    variantsOf({
+      ...walked,
+      maybe: rest,
+      ...variantsOf({ ...walked, maybe: picked }).at(-1),
+    }).map((variant) => ({ ...variant, maybe: walked.maybe }))
+  );
 };
 
 const throughVeil = (
@@ -2247,8 +2276,13 @@ const spreadOf = (
 
   const texts: Rgba[] = [];
   const backs: Rgba[] = [];
+  const variants = layeredOf(walked);
 
-  for (const variant of variantsOf(walked)) {
+  if (variants === null) {
+    return "mixed";
+  }
+
+  for (const variant of variants) {
     composeMixes(chain, fg, canvas, ctx, variant);
     texts.push({ ...TEXT_MIX });
     backs.push({ ...BACK_MIX });

@@ -121,6 +121,18 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "#bbb is 1.9:1 on #fff and lower where the 4% black inset shadow lands",
   },
   {
+    expect: { "#t": "review" },
+    html: `<div style="background:#fff;padding:8px"><button id="t" type="button" style="position:relative;isolation:isolate;height:32px;padding:0 10px;border:0;background:none;color:#707070;font:14px/20px sans-serif">Save</button><style>#t::before{content:"";position:absolute;inset:0;z-index:-1;background:#fff;box-shadow:rgba(0,0,0,.03) 0 0 0 100px inset,rgba(0,0,0,.03) 0 0 0 100px inset}</style></div>`,
+    name: "two identical ::before inset shadows stack",
+    why: "#707070 passes on #fff and under one 3% shadow, but the two together paint about #f0f0f0, 4.34:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="background:#fff;padding:8px"><button id="t" type="button" style="position:relative;isolation:isolate;height:32px;padding:0 10px;border:0;background:none;color:#000;font:14px/20px sans-serif">Save</button><style>#t::before{content:"";position:absolute;inset:0;z-index:-1;background:#888;box-shadow:rgba(255,255,255,.3) 0 12px 16px -10px inset,rgba(0,0,0,.1) 0 -12px 16px -10px inset,rgba(0,0,0,.1) 0 0 20px 0 inset}</style></div>`,
+    name: "::before highlight with two dark inset shadows",
+    why: "black passes on #888, under either dark shadow and under all three, but the two dark shadows without the highlight give about 4.1:1",
+  },
+  {
     expect: { "#t": "none" },
     html: `<div style="background:#fff"><button id="t" disabled style="color:#aaa;background:#fff;border:1px solid #ccc;font:16px sans-serif">Save</button></div>`,
     name: "disabled button",

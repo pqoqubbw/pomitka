@@ -29,7 +29,7 @@ type Fill = {
   masked: boolean;
   pinned: boolean;
   rect: DOMRect;
-  soft: boolean;
+  shade: number | null;
   style: CSSStyleDeclaration | null;
   z: number | null;
 };
@@ -73,7 +73,7 @@ const flatLayer = (layer: string): Rgba | null => {
     : null;
 };
 
-type Patch = { rect: DOMRect; color: Rgba | null; soft?: boolean };
+type Patch = { rect: DOMRect; color: Rgba | null; shade?: number };
 
 const scaled = (color: Rgba, opacity: number): Rgba => ({
   ...color,
@@ -836,13 +836,19 @@ const shadowColor = (part: string): Rgba | null => {
   const tokens = part.match(COLOR_TOKEN) ?? [];
   const parsed = tokens.length === 1 ? parseColor(tokens[0] ?? "") : null;
 
-  return parsed === null || parsed.outOfGamut ? null : parsed.rgba;
+  if (parsed === null || parsed.outOfGamut) {
+    return null;
+  }
+
+  const { b, g, r } = parsed.rgba;
+
+  return r === g && g === b && (r === 0 || r === 1) ? parsed.rgba : null;
 };
 
 const shadowPatches = (shadow: string, rect: DOMRect): Patch[] =>
   shadow === "none"
     ? []
-    : shadow.split(SHADOW_SPLIT).flatMap((part): Patch[] => {
+    : shadow.split(SHADOW_SPLIT).flatMap((part, shade): Patch[] => {
         if (!visibleShadow(part)) {
           return [];
         }
@@ -860,7 +866,7 @@ const shadowPatches = (shadow: string, rect: DOMRect): Patch[] =>
             ? ring(rect, width).map((band) => ({
                 color,
                 rect: band,
-                soft: true,
+                shade,
               }))
             : [];
         }
@@ -1388,7 +1394,7 @@ const fillsOf = (
     mode: mode ?? "normal",
     pinned,
     rect: patch.rect,
-    soft: patch.soft === true,
+    shade: patch.shade ?? null,
     style: plain || masked ? style : null,
     z,
   }));
@@ -1574,7 +1580,12 @@ const slotOf = (
   return context ? at : contextAbove(steps, at);
 };
 
-type Maybe = { slot: number; color: Rgba; above: boolean; top?: boolean };
+type Maybe = {
+  slot: number;
+  color: Rgba;
+  above: boolean;
+  top?: string;
+};
 
 type Tint = { color: Rgba; mode: Mode; slot: number | null };
 
@@ -1649,17 +1660,18 @@ const hullPlaced = (
 
 const softPlaced = (
   painted: Painted,
+  fill: Fill,
   color: Rgba,
-  slot: number,
-  above: boolean
+  { above, slot }: { above: boolean; slot: number }
 ): boolean => {
+  const top = `${fill.after ? "after" : "before"}:${fill.shade}`;
+
   if (
     !painted.maybe.some(
-      (item) =>
-        item.slot === slot && item.above === above && same(item.color, color)
+      (item) => item.slot === slot && item.above === above && item.top === top
     )
   ) {
-    painted.maybe.push({ above, color, slot, top: true });
+    painted.maybe.push({ above, color, slot, top });
   }
 
   return painted.maybe.length <= MAX_MAYBE;
@@ -1720,8 +1732,11 @@ const place = (
     return whole;
   }
 
-  if (fill.soft) {
-    return softPlaced(painted, color, slot ?? at, slot === null);
+  if (fill.shade !== null) {
+    return softPlaced(painted, fill, color, {
+      above: slot === null,
+      slot: slot ?? at,
+    });
   }
 
   if (slot !== null && whole) {
