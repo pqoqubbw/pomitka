@@ -144,6 +144,33 @@ describe("pomitka", () => {
     });
   });
 
+  describe("aria-required", () => {
+    it("rechecks a combobox when its datalist appears or goes", async () => {
+      document.body.innerHTML =
+        '<input id="fruit" role="combobox" list="fruits" aria-label="Fruit">';
+
+      engine = await audit("aa", [ariaRequired]);
+
+      const tiers = (): string[] =>
+        [...(engine?.issues.values() ?? [])].map((issue) => issue.tier);
+
+      expect(tiers()).toStrictEqual(["certain"]);
+
+      const list = document.createElement("datalist");
+
+      list.id = "fruits";
+      document.body.append(list);
+      await engine.flushNow();
+
+      expect(tiers()).toStrictEqual(["review"]);
+
+      list.remove();
+      await engine.flushNow();
+
+      expect(tiers()).toStrictEqual(["certain"]);
+    });
+  });
+
   describe("rule registry", () => {
     it("runs rules passed in by the caller next to the built-in ones", async () => {
       const marked: Rule = {

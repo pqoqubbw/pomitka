@@ -4,6 +4,7 @@ import { ariaActivedescendant } from "../src/rules/aria-activedescendant";
 import { ariaAllowed } from "../src/rules/aria-allowed";
 import { ariaOwns } from "../src/rules/aria-owns";
 import { ariaRange } from "../src/rules/aria-range";
+import { ariaRequired } from "../src/rules/aria-required";
 import { requiredParent } from "../src/rules/required-parent";
 import { role } from "../src/rules/role";
 import type { Rule } from "../src/types";
@@ -25,6 +26,21 @@ const ARROWS = "// check what arrows announce";
 const TREE = "// check the accessibility tree";
 
 const CASES: readonly Case[] = [
+  {
+    html: '<input type="text" role="slider" aria-label="Volume" value="3">',
+    line: "Its field value may count as the value",
+    rule: ariaRequired,
+    sheet: ['+ aria-valuenow="0"', "// keep it in sync with the state"],
+    title: "Missing aria-valuenow",
+  },
+  {
+    at: "input",
+    html: '<input role="combobox" list="fruit" aria-label="Fruit"><datalist id="fruit"><option value="Apple"></option></datalist>',
+    line: "Its suggestion list may give the state",
+    rule: ariaRequired,
+    sheet: ['+ aria-expanded="false"', "// keep it in sync with the state"],
+    title: "Missing aria-expanded",
+  },
   {
     html: '<div role="heading" aria-level="0">Title</div>',
     line: "Browsers clamp it to a valid level",

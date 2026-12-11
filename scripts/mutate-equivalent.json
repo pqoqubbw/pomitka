@@ -18,6 +18,12 @@
     "reason": "Every later check looks the role up in role sets that never hold null, so a null role returns null either way."
   },
   {
+    "file": "aria-required",
+    "kind": "guard",
+    "source": "if (role === null) { return null; }",
+    "reason": "No required-attribute table has a key for a null role, so the list of missing attributes is empty and the check returns null either way."
+  },
+  {
     "file": "body-hidden",
     "kind": "guard",
     "source": "if (el !== DOC.body(el.ownerDocument)) { return null; }",
