@@ -139,6 +139,8 @@ type Prepare = NonNullable<Rule["prepare"]>;
 
 type Publish = "batch" | "core" | "done";
 
+type PageRun = "aborted" | "clean" | "shaken";
+
 type Frame = {
   next: Element | null;
   misses: number;
@@ -803,6 +805,7 @@ const createEngine = (options: EngineOptions): Engine => {
   let syncing = false;
   let staleSince = 0;
   let staleLast = 0;
+  const shakenTiers = new Set<boolean>();
   let trigger: Trigger = {
     el: null,
     priority: FIRST_PRIORITY,
@@ -2179,11 +2182,19 @@ const createEngine = (options: EngineOptions): Engine => {
   const tierOf = (scope: Rule["scope"], improve: boolean): Rule[] =>
     active(scope).filter((rule) => isImprove(rule) === improve);
 
+  const markStale = (): void => {
+    const now = performance.now();
+
+    pageStale = true;
+    staleSince ||= now;
+    staleLast = now;
+  };
+
   const checkPage = async (
     draft: Draft,
     improve: boolean,
     confirmations: Confirmation[]
-  ): Promise<boolean> => {
+  ): Promise<PageRun> => {
     const strict = pageAborts < PAGE_RETRIES;
     const epoch = mutations;
     const since = performance.now();
@@ -2195,7 +2206,7 @@ const createEngine = (options: EngineOptions): Engine => {
       if (findings === null) {
         pageAborts += stopped ? 0 : 1;
 
-        return false;
+        return "aborted";
       }
 
       for (const { node, ...finding } of findings) {
@@ -2205,6 +2216,7 @@ const createEngine = (options: EngineOptions): Engine => {
 
     const shaken = changedSince(epoch, since);
     const keys = new Set<string>();
+    let outcome: PageRun = "clean";
 
     pageAborts = 0;
 
@@ -2214,6 +2226,11 @@ const createEngine = (options: EngineOptions): Engine => {
           shaken && finding.tier === "certain"
             ? { ...finding, reason: CHANGED_REASON, tier: "review" }
             : finding;
+
+        if (settledFinding !== finding) {
+          outcome = "shaken";
+        }
+
         const key = keyOf(el, settledFinding);
 
         keys.add(key);
@@ -2238,7 +2255,7 @@ const createEngine = (options: EngineOptions): Engine => {
       pageKeys = keys;
     }
 
-    return true;
+    return outcome;
   };
 
   const driveRegion = async (
@@ -2339,11 +2356,7 @@ const createEngine = (options: EngineOptions): Engine => {
     }
 
     if (rules.length > 0) {
-      const now = performance.now();
-
-      pageStale = true;
-      staleSince ||= now;
-      staleLast = now;
+      markStale();
     }
 
     return true;
@@ -2912,11 +2925,25 @@ const createEngine = (options: EngineOptions): Engine => {
     improve: boolean,
     confirmations: Confirmation[]
   ): Promise<void> => {
-    if (await checkPage(draft, improve, confirmations)) {
+    const outcome = await checkPage(draft, improve, confirmations);
+
+    if (outcome === "aborted") {
+      geometry = true;
+
+      return;
+    }
+
+    if (outcome === "shaken") {
+      shakenTiers.add(improve);
+    } else {
+      shakenTiers.delete(improve);
+    }
+
+    if (shakenTiers.size > 0) {
+      markStale();
+    } else {
       pageStale = false;
       staleSince = 0;
-    } else {
-      geometry = true;
     }
   };
 

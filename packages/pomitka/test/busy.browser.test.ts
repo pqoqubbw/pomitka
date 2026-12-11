@@ -4,7 +4,7 @@ import { createPomitka, flushOf } from "../src/instance";
 import type { Instance } from "../src/instance";
 import { contrast } from "../src/rules/contrast";
 import { name } from "../src/rules/name";
-import type { Rule } from "../src/types";
+import type { Finding, Rule } from "../src/types";
 
 const CHURN_MS = 5;
 const TICK_MS = 100;
@@ -13,6 +13,16 @@ const FIND_WITHIN_MS = 700;
 const FRAME_GAP_MS = 100;
 
 const live: Instance[] = [];
+
+const shakenSteps = function* shakenSteps(): Generator<
+  number,
+  Finding[],
+  undefined
+> {
+  yield 0;
+
+  return [{ rule: "probe-shaken", tier: "certain" }];
+};
 
 describe("a page that never settles", () => {
   afterEach(() => {
@@ -159,6 +169,53 @@ describe("a page that never settles", () => {
     }
 
     expect(counts).toStrictEqual([0, 0]);
+  });
+
+  it("rechecks a page rule a script scroll shook before its steps began, so the finding stays certain", async () => {
+    document.body.innerHTML = `<main><div id="track" style="display: flex; overflow-x: auto; width: 300px">${Array.from({ length: 40 }, (_, index) => `<span style="flex: none; width: 80px">Item ${index}</span>`).join("")}</div></main>`;
+
+    const track = document.querySelector("#track");
+    let scrolls = 1;
+    const probe: Rule = {
+      meta: {
+        family: "structure",
+        help: "",
+        id: "probe-shaken",
+        label: "",
+        level: "a",
+        title: "",
+        wcag: "",
+      },
+      prepare: function* prepare() {
+        if (track && scrolls > 0) {
+          scrolls -= 1;
+          track.scrollLeft += 120;
+
+          yield new Promise<void>((resolve) => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                resolve();
+              });
+            });
+          });
+        }
+
+        return () => {
+          scrolls = 0;
+        };
+      },
+      scope: "page",
+      steps: shakenSteps,
+    };
+    const instance = createPomitka({ rules: [probe] });
+
+    live.push(instance);
+    await instance.settled(SETTLE_WITHIN_MS);
+    await flushOf(instance)?.();
+
+    expect(
+      instance.issues().map((issue) => `${issue.rule} ${issue.tier}`)
+    ).toStrictEqual(["probe-shaken certain"]);
   });
 
   it("mariadb.org settles while a script scrolls its sponsor strip every 40 ms", async () => {
