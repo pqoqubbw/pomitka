@@ -29,6 +29,7 @@ type Fill = {
   masked: boolean;
   pinned: boolean;
   rect: DOMRect;
+  soft: boolean;
   style: CSSStyleDeclaration | null;
   z: number | null;
 };
@@ -72,7 +73,7 @@ const flatLayer = (layer: string): Rgba | null => {
     : null;
 };
 
-type Patch = { rect: DOMRect; color: Rgba | null };
+type Patch = { rect: DOMRect; color: Rgba | null; soft?: boolean };
 
 const scaled = (color: Rgba, opacity: number): Rgba => ({
   ...color,
@@ -831,10 +832,17 @@ const outside = (
   ].filter((band) => band.width > 0 && band.height > 0);
 };
 
-const shadowBands = (shadow: string, rect: DOMRect): DOMRect[] =>
+const shadowColor = (part: string): Rgba | null => {
+  const tokens = part.match(COLOR_TOKEN) ?? [];
+  const parsed = tokens.length === 1 ? parseColor(tokens[0] ?? "") : null;
+
+  return parsed === null || parsed.outOfGamut ? null : parsed.rgba;
+};
+
+const shadowPatches = (shadow: string, rect: DOMRect): Patch[] =>
   shadow === "none"
     ? []
-    : shadow.split(SHADOW_SPLIT).flatMap((part) => {
+    : shadow.split(SHADOW_SPLIT).flatMap((part): Patch[] => {
         if (!visibleShadow(part)) {
           return [];
         }
@@ -846,12 +854,25 @@ const shadowBands = (shadow: string, rect: DOMRect): DOMRect[] =>
         if (part.includes("inset")) {
           const width =
             Math.abs(spread) + blur + Math.max(Math.abs(x), Math.abs(y));
+          const color = shadowColor(part);
 
-          return width > 0 ? ring(rect, width) : [];
+          return width > 0
+            ? ring(rect, width).map((band) => ({
+                color,
+                rect: band,
+                soft: true,
+              }))
+            : [];
         }
 
-        return outside(rect, x, y, spread + blur);
+        return outside(rect, x, y, spread + blur).map((band) => ({
+          color: null,
+          rect: band,
+        }));
       });
+
+const shadowBands = (shadow: string, rect: DOMRect): DOMRect[] =>
+  shadowPatches(shadow, rect).map((patch) => patch.rect);
 
 const FILTER_FN =
   /(?<name>blur|drop-shadow)\((?<args>(?:[^()]|\([^()]*\))*)\)/gu;
@@ -965,7 +986,7 @@ const cut = (
           return right > left && bottom > top
             ? [
                 {
-                  color: patch.color,
+                  ...patch,
                   rect: new DOMRect(left, top, right - left, bottom - top),
                 },
               ]
@@ -1353,9 +1374,9 @@ const fillsOf = (
     [
       ...patches,
       ...strips(style, rect).map((strip) => ({ color: null, rect: strip })),
-      ...shadowBands(style.boxShadow, rect).map((band) => ({
-        color: null,
-        rect: band,
+      ...shadowPatches(style.boxShadow, rect).map((patch) => ({
+        ...patch,
+        color: plain ? patch.color : null,
       })),
     ],
     (plain || masked) && style.clipPath !== "none" ? clips : null
@@ -1367,6 +1388,7 @@ const fillsOf = (
     mode: mode ?? "normal",
     pinned,
     rect: patch.rect,
+    soft: patch.soft === true,
     style: plain || masked ? style : null,
     z,
   }));
@@ -1552,7 +1574,7 @@ const slotOf = (
   return context ? at : contextAbove(steps, at);
 };
 
-type Maybe = { slot: number; color: Rgba; above: boolean };
+type Maybe = { slot: number; color: Rgba; above: boolean; top?: boolean };
 
 type Tint = { color: Rgba; mode: Mode; slot: number | null };
 
@@ -1625,6 +1647,24 @@ const hullPlaced = (
   return painted.maybe.length <= MAX_MAYBE;
 };
 
+const softPlaced = (
+  painted: Painted,
+  color: Rgba,
+  slot: number,
+  above: boolean
+): boolean => {
+  if (
+    !painted.maybe.some(
+      (item) =>
+        item.slot === slot && item.above === above && same(item.color, color)
+    )
+  ) {
+    painted.maybe.push({ above, color, slot, top: true });
+  }
+
+  return painted.maybe.length <= MAX_MAYBE;
+};
+
 const MARK_SHARE = 0.1;
 
 const MARK_INK = 0;
@@ -1678,6 +1718,10 @@ const place = (
     painted.tints.push({ color, mode: fill.mode, slot });
 
     return whole;
+  }
+
+  if (fill.soft) {
+    return softPlaced(painted, color, slot ?? at, slot === null);
   }
 
   if (slot !== null && whole) {

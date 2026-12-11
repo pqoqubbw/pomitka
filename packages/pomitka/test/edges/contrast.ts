@@ -92,6 +92,36 @@ const CONTRAST: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "none" },
+    html: `<style>html{background:#111}</style><div style="color:#ccc;font:16px/24px sans-serif;padding:16px;width:600px"><figure style="margin:0;display:flex;flex-direction:column;gap:20px"><figcaption>95.88%</figcaption><div style="display:grid;grid-template-columns:auto 1fr;column-gap:12px;font-size:12px"><div style="position:relative;height:112px;width:28px"><span style="position:absolute;left:0;bottom:0">0%</span></div><div style="position:relative;height:112px"><svg aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible"><path d="M0 98 C30 90 40 10 100 8" fill="none" stroke="#eee" vector-effect="non-scaling-stroke"/></svg></div></div><div style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border-width:0"><table><caption>tests passing after each run</caption><thead><tr><th>Date</th><th>Passing</th><th>Share</th></tr></thead><tbody><tr><td>Nov 8</td><td>800</td><td>1.50%</td></tr><tr><td>Nov 8</td><td>1700</td><td>3.60%</td></tr><tr><td>Nov 8</td><td>2600</td><td>5.70%</td></tr><tr><td id="t">Nov 9</td><td>3500</td><td>7.80%</td></tr><tr><td>Nov 9</td><td>4400</td><td>9.90%</td></tr><tr><td>Nov 9</td><td>5300</td><td>12.00%</td></tr><tr><td>Nov 10</td><td>6200</td><td>14.10%</td></tr><tr><td>Nov 10</td><td>7100</td><td>16.20%</td></tr><tr><td>Nov 10</td><td>8000</td><td>18.30%</td></tr><tr><td>Nov 11</td><td>8900</td><td>20.40%</td></tr></tbody></table></div></figure></div>`,
+    name: "table inside a clip-path sr-only wrapper",
+    why: "clip-path: inset(50%) on the sr-only wrapper hides its whole table, so the cells that spill over the chart are not visible text",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<div style="background:#111;padding:8px"><a id="t" href="#gh" style="position:relative;isolation:isolate;display:inline-flex;align-items:center;height:32px;padding:0 10px;border:1px solid transparent;border-radius:8px;color:rgb(238 238 236);font:14px/20px sans-serif;text-decoration:none">GitHub</a><style>#t::before{content:"";pointer-events:none;position:absolute;inset:-1px;z-index:-10;border-radius:inherit;background:oklch(0.21 0.002 0);box-shadow:rgba(255,255,255,.04) 0 8px 24px -4px inset,rgba(255,255,255,.05) 0 -4px 12px -4px inset,rgba(255,255,255,.1) 0 0 0 1px inset,rgba(0,0,0,.16) 0 .5px .5px 0}</style></div>`,
+    name: "raised dark button painted by ::before with inset shadows",
+    why: "rgb(238 238 236) on the ::before fill stays above 9:1 with every inset shadow on or off",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<div style="background:#111;padding:8px"><button id="t" type="button" style="position:relative;isolation:isolate;display:inline-flex;align-items:center;height:32px;padding:0 10px;border:1px solid transparent;border-radius:8px;background:none;color:rgb(17 17 16);font:14px/20px sans-serif">Copy agent prompt</button><style>#t::before{content:"";pointer-events:none;position:absolute;inset:-1px;z-index:-10;border-radius:inherit;background:rgb(238 238 236);box-shadow:rgba(255,255,255,.95) 0 1px 0 0 inset,rgba(255,255,255,.7) 0 12px 16px -10px inset,rgba(0,0,0,.24) 0 -12px 16px -10px inset,rgba(0,0,0,.4) 0 0 0 1px}</style></div>`,
+    name: "raised light button painted by ::before with inset shadows",
+    why: "rgb(17 17 16) stays above 9:1 even where the 24% black inset shadow darkens the fill",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<div style="background:#fff;padding:8px"><button id="t" type="button" style="position:relative;isolation:isolate;height:32px;padding:0 10px;border:0;background:none;color:#666;font:14px/20px sans-serif">Save</button><style>#t::before{content:"";position:absolute;inset:0;z-index:-1;background:#fff;box-shadow:rgba(0,0,0,.6) 0 0 24px 0 inset}</style></div>`,
+    name: "::before inset shadow that can darken the fill below the text",
+    why: "#666 passes on #fff but not where a 60% black inset shadow lands, so it depends on the blur",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: `<div style="background:#fff;padding:8px"><button id="t" type="button" style="position:relative;isolation:isolate;height:32px;padding:0 10px;border:0;background:none;color:#bbb;font:14px/20px sans-serif">Save</button><style>#t::before{content:"";position:absolute;inset:0;z-index:-1;background:#fff;box-shadow:rgba(0,0,0,.04) 0 0 24px 0 inset}</style></div>`,
+    name: "::before inset shadow over a fill that fails either way",
+    why: "#bbb is 1.9:1 on #fff and lower where the 4% black inset shadow lands",
+  },
+  {
+    expect: { "#t": "none" },
     html: `<div style="background:#fff"><button id="t" disabled style="color:#aaa;background:#fff;border:1px solid #ccc;font:16px sans-serif">Save</button></div>`,
     name: "disabled button",
     why: "inactive UI components are exempt, WCAG 1.4.3",

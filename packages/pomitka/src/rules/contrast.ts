@@ -1,4 +1,5 @@
 import { canvasBlank } from "../core/canvas";
+import { clipsAway } from "../core/clip";
 import {
   TRANSPARENT,
   WHITE,
@@ -2172,6 +2173,8 @@ const variantsOf = (walked: Walked): Walked[] => {
     for (const item of picked) {
       if (item.above) {
         overlays.push(item.color);
+      } else if (item.top === true) {
+        fills[item.slot]?.unshift(item.color);
       } else {
         fills[item.slot]?.push(item.color);
       }
@@ -2592,11 +2595,29 @@ const labelsDisabled = (el: Element): boolean => {
   return false;
 };
 
+const cutAway = (el: Element | null): boolean => {
+  if (el === null) {
+    return false;
+  }
+
+  const find = (): boolean => {
+    const style = getComputedStyle(el);
+
+    return (
+      clipsAway(style.clipPath) || clippedAway(style) || cutAway(parentOf(el))
+    );
+  };
+
+  return inEpoch() ? indexIn("contrast:cut-away", el, find) : find();
+};
+
 const unseen = (el: Element): boolean => {
   const style = styleOf(el);
 
   if (style.display !== "contents") {
-    return isInvisibleWith(el, HELD) || clippedAway(style);
+    return (
+      isInvisibleWith(el, HELD) || clippedAway(style) || cutAway(parentOf(el))
+    );
   }
 
   const parent = parentOf(el);

@@ -288,6 +288,39 @@ describe("chips next to pinned layers", () => {
     }).toStrictEqual({ back: before, found: true, scrolled: before });
   });
 
+  it("keeps the chip of a ring covered by a raised absolute panel out from under it, at rest and after scrolling back", async () => {
+    build(`
+      <div style="height:200px"></div>
+      <div style="position:relative;width:620px;margin-left:40px;overflow:hidden;background:#191918;font:13px/22px monospace;color:#ddd">
+        <div style="overflow-x:hidden;overflow-y:auto;padding:16px">
+          <div>const MAP = ["......."];</div>
+          <div>const MOVES = { up: [0, -1], down: [0, <span id="word">1</span>] };</div>
+          <div>let x = 0;</div>
+        </div>
+        <div id="panel" style="position:absolute;z-index:10;left:330px;top:8px;width:208px;height:236px;border-radius:12px;background:#333"></div>
+        <div style="height:200px"></div>
+      </div>
+      <div style="height:3000px"></div>`);
+
+    const word = byId("word");
+    const panel = byId("panel");
+    const overlay = mount();
+
+    overlay.setShown([shown(word)]);
+
+    const before = await clearOf(overlay, word, panel);
+
+    window.scrollTo(0, 300);
+    await frames(6);
+    window.scrollTo(0, 0);
+    await frames(6);
+
+    expect({
+      back: await clearOf(overlay, word, panel),
+      found: before !== null,
+    }).toStrictEqual({ back: before, found: true });
+  });
+
   it("keeps a chip out from under a higher fixed header", async () => {
     build(`
       <div id="head" style="position:fixed;left:0;right:0;top:64px;height:64px;z-index:50;background:#fff"></div>
