@@ -1494,6 +1494,22 @@ const SPRITES: readonly EdgeCase[] = [
     why: "only WebKit matches the symbol in place and fills it black; Chromium and Firefox keep the #ccc of the copy",
   },
   {
+    expect: { "#t": "review" },
+    html: page(
+      `<svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24"><image href="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="24" height="24"/>${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite whose symbol holds an image next to its path",
+    why: "the image's pixels are not read, so the faint path may not be all that shows",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><image href="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="24" height="24"/>${PATH}</svg></button>`
+    ),
+    name: "inline icon that holds an image next to its path",
+    why: "image content can't be measured, so the icon is left alone as an img would be",
+  },
+  {
     expect: { "#t": "certain" },
     html: mintlify("#444", { css: "<style>svg{fill:currentColor}</style>" }),
     name: "mintlify sprite under an svg fill reset",
