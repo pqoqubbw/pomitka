@@ -1017,9 +1017,9 @@ const togetherAt = (t: Entry, other: Entry, spot: Spot): number => {
     const clip = clipOf(node, t.reading);
 
     if (clip) {
-      if (
-        !(within(clip.x, spot.x, clip.ox) && within(clip.y, spot.y, clip.oy))
-      ) {
+      if (!(
+        within(clip.x, spot.x, clip.ox) && within(clip.y, spot.y, clip.oy)
+      )) {
         return NEVER_TOGETHER;
       }
 
