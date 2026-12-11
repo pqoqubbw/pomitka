@@ -50,6 +50,35 @@ const FIXTURE = `
   </style>
 `;
 
+const SWATCH =
+  '<button data-expect="target:certain" style="flex: none; width: 16px; height: 16px; border: 0; background: #ddd"></button>';
+
+const SPARE =
+  '<button style="flex: none; width: 16px; height: 16px; border: 0; background: #ddd"></button>';
+
+const SCROLLED_ROWS: [string, string][] = [
+  [
+    "a row that scrolls sideways and clips only vertically",
+    `<section id="row" style="display: flex; gap: 4px; width: 200px; margin: 8px; overflow-x: auto; overflow-y: hidden">${SWATCH.repeat(12)}</section>`,
+  ],
+  [
+    "a full-width row longer than the page",
+    `<section id="row" style="display: flex; gap: 4px; overflow-x: auto">${SWATCH.repeat(200)}</section>`,
+  ],
+  [
+    "a row wider than its overflow-hidden wrapper",
+    `<div style="width: 300px; overflow: hidden"><section id="row" style="display: flex; gap: 4px; width: 400px; overflow-x: auto">${SWATCH.repeat(40)}</section></div>`,
+  ],
+  [
+    "a right-to-left row",
+    `<section id="row" dir="rtl" style="display: flex; gap: 4px; width: 200px; overflow-x: auto">${SWATCH.repeat(30)}</section>`,
+  ],
+  [
+    "a chat log that stacks from the bottom",
+    `<section id="row" style="display: flex; flex-direction: column-reverse; gap: 4px; height: 100px; overflow-y: auto">${SWATCH.repeat(30)}</section>`,
+  ],
+];
+
 const slideOf = (slide: string): string =>
   `<div id="${slide}" style="flex: none; width: 200px; display: flex; gap: 2px">${'<button style="width: 16px; height: 16px; border: 0; background: #ddd"></button>'.repeat(2)}</div>`;
 
@@ -191,13 +220,84 @@ describe("targets", () => {
     expect([under, ids()]).toStrictEqual([[], []]);
   });
 
-  it("judges swatches past the edge of a row that scrolls sideways and clips only vertically", async () => {
-    const swatch =
-      '<button data-expect="target:certain" style="flex: none; width: 16px; height: 16px; border: 0; background: #ddd"></button>';
+  it.each(SCROLLED_ROWS)(
+    "judges every swatch in %s the same at each end and back",
+    async (_name, html) => {
+      document.body.innerHTML = html;
+
+      engine = await audit("aa", [target]);
+
+      const at = async (to: number): Promise<string[]> => {
+        document.querySelector("#row")?.scrollTo(to, to);
+        engine?.rescan();
+        await engine?.flushNow();
+
+        return engine ? mismatches(engine, "aa") : ["no engine"];
+      };
+
+      expect([
+        await at(0),
+        await at(100_000),
+        await at(-100_000),
+        await at(0),
+      ]).toStrictEqual([[], [], [], []]);
+    }
+  );
+
+  it("judges swatches a page with hidden horizontal overflow lets a row scroll to", async () => {
+    document.body.innerHTML = `<section id="row" style="display: flex; gap: 4px; overflow-x: auto">${SWATCH.repeat(40)}</section>`;
+    document.body.style.overflowX = "hidden";
+
+    engine = await audit("aa", [target]);
+
+    const found = mismatches(engine, "aa");
+
+    document.body.style.overflowX = "";
+
+    expect(found).toStrictEqual([]);
+  });
+
+  it("judges swatches at the bottom of a page whose root always shows its scrollbar, scrolled down", async () => {
+    const root = document.documentElement;
+
+    root.style.overflowY = "scroll";
 
     document.body.innerHTML = `
-      <section style="display: flex; gap: 4px; width: 200px; margin: 8px; overflow-x: auto; overflow-y: hidden">
-        ${swatch.repeat(12)}
+      <div style="height: 3000px"></div>
+      <section style="display: flex; gap: 2px; margin: 8px">${SWATCH.repeat(2)}</section>
+    `;
+
+    scrollTo(0, 100_000);
+    engine = await audit("aa", [target]);
+
+    const found = mismatches(engine, "aa");
+
+    scrollTo(0, 0);
+    root.style.overflowY = "";
+
+    expect(found).toStrictEqual([]);
+  });
+
+  it("skips swatches in the overflow before a scroller's start, which no scroll reaches", async () => {
+    document.body.innerHTML = `
+      <section style="display: flex; width: 200px; margin: 8px 300px; overflow-x: auto; overflow-y: hidden">
+        <div style="flex: none; margin-left: -200px; display: flex; gap: 2px">${SPARE.repeat(2)}</div>
+      </section>
+      <section dir="rtl" style="display: flex; width: 200px; margin: 8px 300px; overflow-x: auto; overflow-y: hidden">
+        <div style="flex: none; margin-right: -200px; display: flex; gap: 2px">${SPARE.repeat(2)}</div>
+      </section>
+    `;
+
+    engine = await audit("aa", [target]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges swatches painted inside a clip margin and skips the ones past it", async () => {
+    document.body.innerHTML = `
+      <section style="width: 200px; height: 40px; margin: 8px; overflow: clip; overflow-clip-margin: 100px">
+        <div style="display: flex; gap: 2px; margin-left: 240px">${SWATCH.repeat(2)}</div>
+        <div style="display: flex; gap: 2px; margin-left: 340px">${SPARE.repeat(2)}</div>
       </section>
     `;
 

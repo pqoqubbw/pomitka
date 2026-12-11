@@ -154,6 +154,9 @@ const ATOMS = new Set(["inline-block", "inline-flex", "inline-grid"]);
 const ROWS = new Set(["flex", "inline-flex", "grid", "inline-grid"]);
 
 const CLIPPING = new Set(["hidden", "clip"]);
+const SCROLLING = new Set(["auto", "scroll"]);
+const RIGHT_TO_LEFT = new Set(["vertical-rl", "sideways-rl"]);
+const PIXELS = /(?<px>-?[\d.]+)px/u;
 const FRAMES = new Set(["fixed", "sticky"]);
 const NATIVE_BOX = new Set(["checkbox", "radio"]);
 const NATIVE_DEFAULT = new Set([
@@ -266,7 +269,17 @@ type Prose = { runs: Run[]; segs: Map<Element, number>; full: boolean };
 
 type Words = { same: number; quiet: number; other: number; long: boolean };
 
-type Clip = { rect: DOMRect; x: boolean; y: boolean };
+type Axis = {
+  lo: number;
+  hi: number;
+  min?: number;
+  max?: number;
+  scrolls: boolean;
+};
+
+type Clip = { x: Axis | null; y: Axis | null };
+
+type Edges = { left: number; top: number; right: number; bottom: number };
 
 type Reading = {
   hits: number;
@@ -284,6 +297,72 @@ const look = (reading: Reading): void => {
   reading.sy = scrollY;
 };
 
+const marginOf = (style: CSSStyleDeclaration): number => {
+  const px = PIXELS.exec(style.overflowClipMargin ?? "")?.groups?.px;
+
+  return px === undefined ? 0 : Math.max(0, Number(px));
+};
+
+const flexOf = (style: CSSStyleDeclaration): boolean =>
+  style.display === "flex" || style.display === "inline-flex";
+
+const flippedOf = (
+  style: CSSStyleDeclaration,
+  axis: "x" | "y",
+  scroll: number
+): boolean => {
+  if (scroll !== 0) {
+    return scroll < 0;
+  }
+
+  const inline = style.writingMode.startsWith("horizontal") === (axis === "x");
+  const reverse =
+    flexOf(style) &&
+    style.flexDirection === (inline ? "row-reverse" : "column-reverse");
+  const start = inline
+    ? style.direction === "rtl"
+    : axis === "x" && RIGHT_TO_LEFT.has(style.writingMode);
+
+  return start !== reverse;
+};
+
+const axisOf = (
+  overflow: string,
+  style: CSSStyleDeclaration,
+  axis: "x" | "y",
+  node: Element
+): Axis | null => {
+  const rect = node.getBoundingClientRect();
+  const start =
+    axis === "x" ? rect.left + node.clientLeft : rect.top + node.clientTop;
+  const size = axis === "x" ? node.clientWidth : node.clientHeight;
+
+  if (CLIPPING.has(overflow)) {
+    const margin = overflow === "clip" ? marginOf(style) : 0;
+
+    return { hi: start + size + margin, lo: start - margin, scrolls: false };
+  }
+
+  if (!SCROLLING.has(overflow) || node === DOC.documentElement(document)) {
+    return null;
+  }
+
+  const scroll = axis === "x" ? node.scrollLeft : node.scrollTop;
+  const full = axis === "x" ? node.scrollWidth : node.scrollHeight;
+  const end = start + size;
+  const max = flippedOf(style, axis, scroll)
+    ? end - scroll
+    : start - scroll + full;
+
+  return {
+    hi: end,
+    lo: start,
+    max,
+    min: max - full,
+    scrolls: true,
+  };
+};
+
 const clipOf = (node: Element, reading: Reading): Clip | null => {
   const known = reading.clips.get(node);
 
@@ -292,34 +371,98 @@ const clipOf = (node: Element, reading: Reading): Clip | null => {
   }
 
   const style = getComputedStyle(node);
-  const x = CLIPPING.has(style.overflowX);
-  const y = CLIPPING.has(style.overflowY);
-  const clip = x || y ? { rect: node.getBoundingClientRect(), x, y } : null;
+  const x = axisOf(style.overflowX, style, "x", node);
+  const y = axisOf(style.overflowY, style, "y", node);
+  const clip = x || y ? { x, y } : null;
 
   reading.clips.set(node, clip);
 
   return clip;
 };
 
-const clippedAway = (
-  el: Element,
-  cx: number,
-  cy: number,
-  reading: Reading
-): boolean => {
-  for (let node = parentOf(el); node; node = parentOf(node)) {
-    const clip = clipOf(node, reading);
+const windowOf = (axes: (Axis | null)[], from: number): Axis | null => {
+  const own = axes[from];
 
-    if (
-      clip &&
-      ((clip.x && (cx < clip.rect.left || cx > clip.rect.right)) ||
-        (clip.y && (cy < clip.rect.top || cy > clip.rect.bottom)))
-    ) {
-      return true;
+  if (!own) {
+    return null;
+  }
+
+  let { lo, hi } = own;
+
+  for (let at = from + 1; at < axes.length; at += 1) {
+    const outer = axes[at];
+
+    if (outer?.scrolls === true) {
+      break;
+    }
+
+    if (outer) {
+      lo = Math.max(lo, outer.lo);
+      hi = Math.min(hi, outer.hi);
     }
   }
 
-  return false;
+  return lo > hi ? null : { ...own, hi, lo };
+};
+
+const along = (axes: (Axis | null)[], start: number): number | null => {
+  let at = start;
+
+  for (let index = 0; index < axes.length; index += 1) {
+    const axis = axes[index];
+
+    if (axis?.scrolls === true) {
+      const view = windowOf(axes, index);
+
+      if (
+        view === null ||
+        at < (axis.min ?? at) - ROUND ||
+        at > (axis.max ?? at) + ROUND
+      ) {
+        return null;
+      }
+
+      at = Math.min(Math.max(at, view.lo), view.hi);
+    } else if (axis && (at < axis.lo || at > axis.hi)) {
+      return null;
+    }
+  }
+
+  return at;
+};
+
+const reachedAt = (
+  el: Element,
+  rect: DOMRect,
+  reading: Reading
+): Edges | null => {
+  const xs: (Axis | null)[] = [];
+  const ys: (Axis | null)[] = [];
+
+  for (let node = parentOf(el); node; node = parentOf(node)) {
+    const clip = clipOf(node, reading);
+
+    if (clip) {
+      xs.push(clip.x);
+      ys.push(clip.y);
+    }
+  }
+
+  const x = rect.left + rect.width / 2;
+  const y = rect.top + rect.height / 2;
+  const cx = along(xs, x);
+  const cy = along(ys, y);
+
+  if (cx === null || cy === null) {
+    return null;
+  }
+
+  return {
+    bottom: rect.bottom + cy - y,
+    left: rect.left + cx - x,
+    right: rect.right + cx - x,
+    top: rect.top + cy - y,
+  };
 };
 
 const eligible = (el: Element, ctx: RuleContext): boolean =>
@@ -331,7 +474,7 @@ const eligible = (el: Element, ctx: RuleContext): boolean =>
   );
 
 const outside = (
-  rect: DOMRect,
+  rect: Edges,
   frame: Element | null,
   reading: Reading
 ): boolean => {
@@ -357,14 +500,11 @@ const unreachable = (
   rect: DOMRect,
   frame: Element | null,
   reading: Reading
-): boolean =>
-  outside(rect, frame, reading) ||
-  clippedAway(
-    el,
-    rect.left + rect.width / 2,
-    rect.top + rect.height / 2,
-    reading
-  );
+): boolean => {
+  const reach = reachedAt(el, rect, reading);
+
+  return reach === null || outside(reach, frame, reading);
+};
 
 const holdsBlock = (el: Element): boolean => {
   for (let child = firstChildOf(el); child; child = nextSiblingOf(child)) {
