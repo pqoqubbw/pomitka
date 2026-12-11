@@ -197,6 +197,23 @@ const EMPTY_TH: readonly EdgeCase[] = [
 const LONG =
   "Quarterly revenue report for the northern region with every store and every product line";
 
+const CODE = [
+  "import { Accordion } from 'mentha/accordion';",
+  "",
+  "export const Example = () => (",
+  "  <Accordion.Root>",
+  "    <Accordion.Item value='one'>",
+  "      <Accordion.Trigger>One</Accordion.Trigger>",
+  "    </Accordion.Item>",
+  "  </Accordion.Root>",
+  ");",
+]
+  .join("\n")
+  .replaceAll("<", "&lt;");
+
+const codeBlock = (button: string): string =>
+  `<div style="display:flex;flex-direction:column;gap:4px"><div style="position:relative;display:flex;flex-direction:column;overflow:hidden;contain:layout paint"><div id="a" role="group" style="max-height:60px;overflow-x:auto;overflow-y:hidden;font:13px/20px monospace"><pre style="margin:0">${CODE}</pre></div></div><button type="button" ${button}>Show all lines</button></div>`;
+
 const ELLIPSIS =
   "width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:14px/20px sans-serif";
 
@@ -296,6 +313,48 @@ const CLIPPED_TEXT: readonly EdgeCase[] = [
     html: `<div id="a" class="overflow-hidden rounded-xl" style="overflow:hidden;border-radius:12px;width:200px;height:80px"><img src="${PIXEL}" width="300" height="300" alt=""></div><div id="b" class="overflow-hidden rounded-xl" style="overflow:hidden;width:300px"><p>Short card text</p></div>`,
     name: "rounded card that clips an image",
     why: "no text is cut",
+  },
+  {
+    expect: { "#a": "none" },
+    html: codeBlock('aria-controls="a" aria-expanded="false"'),
+    name: "mintlify.design collapsed code block with a show all button outside the card",
+    why: "the button names the box through aria-controls and expands it",
+  },
+  {
+    expect: { "#host >>> #a": "none" },
+    html: `<div id="host"><template shadowrootmode="open">${codeBlock('aria-controls="a" aria-expanded="false"')}</template></div>`,
+    name: "mintlify.design collapsed code block and its button inside one shadow root",
+    why: "the button and the box share the shadow root, so the id resolves there",
+  },
+  {
+    expect: { "#a": "none" },
+    html: codeBlock('aria-controls="b a" aria-expanded="false"'),
+    name: "bootstrap collapse button that names several targets",
+    why: "aria-controls lists the box among other ids",
+  },
+  {
+    expect: { "#a": "review" },
+    html: codeBlock('aria-controls="a" aria-expanded="false" hidden'),
+    name: "collapsed code block whose show all button is hidden",
+    why: "nobody can press a control that is not rendered",
+  },
+  {
+    expect: { "#a": "review" },
+    html: codeBlock('aria-controls="a"'),
+    name: "collapsed code block with only a copy button that controls it",
+    why: "a control without aria-expanded does not show the cut part",
+  },
+  {
+    expect: { "#a": "review" },
+    html: codeBlock('aria-controls="a" aria-expanded="true"'),
+    name: "control that says it is already expanded while the box still cuts",
+    why: "an expanded control has nothing more to show",
+  },
+  {
+    expect: { "#first #a": "none", "#second #a": "review" },
+    html: `<div id="first">${codeBlock('aria-controls="a" aria-expanded="false"')}</div><div id="second">${codeBlock("")}</div>`,
+    name: "two code blocks that reuse one id",
+    why: "aria-controls resolves to the first box with the id, so the second has no expander",
   },
 ];
 

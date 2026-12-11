@@ -26,7 +26,57 @@ const still = (fill: string): string => {
 
 const corner = (fill: string): string => `url("${still(fill)}")`;
 
+type Card = { back: string; band?: string; ring: string; sunk: string };
+
+const MENTHA_LIGHT: Card = {
+  back: "rgb(249, 249, 249)",
+  ring: "rgba(255, 255, 255, 0.8) 0 0 0 1px inset",
+  sunk: "rgb(240, 240, 240)",
+};
+
+const MENTHA_DARK: Card = {
+  back: "rgb(25, 25, 25)",
+  ring: "rgba(255, 255, 255, 0.16) 0 0 0 1px inset",
+  sunk: "rgb(17, 17, 17)",
+};
+
+const codeLines = (color: string, count: number): string =>
+  Array.from(
+    { length: count },
+    (_, line) =>
+      `<span style="color: ${color}">const row${line} = use(${line});</span>`
+  ).join("\n");
+
+const collapsed = (
+  { back, band, ring, sunk }: Card,
+  lines: string,
+  verdict = ""
+): string => `
+  <style>
+    .cb-card { position: relative; display: flex; flex-direction: column; overflow: hidden; contain: layout paint; border-radius: 6px; background: ${back}; }
+    .cb-card::after { content: ""; pointer-events: none; position: absolute; inset: 0; border-radius: inherit; box-shadow: ${ring}; }
+    .cb-card::before { content: ""; pointer-events: none; position: absolute; left: 0; right: 0; bottom: 0; height: 30px; background: ${band ?? "transparent"}; }
+    .cb-view { min-height: 0; flex: 1; max-height: 288px; overflow-x: auto; overflow-y: hidden; }
+    .cb-pre { position: relative; margin: 0; padding: 4px 12px 4px 44px; overflow-x: auto; overflow-y: hidden; font: 500 13px/28px monospace; white-space: pre; color: ${band === undefined ? "inherit" : "rgb(180, 180, 180)"}; }
+  </style>
+  <div style="display: flex; flex-direction: column; gap: 4px; width: 720px; padding: 4px; background: ${sunk}; font: 14px/20px sans-serif">
+    <div class="cb-card"><div class="cb-view" id="cb-view" role="group"><pre class="cb-pre"${verdict === "" ? "" : ` data-expect="${verdict}"`}>${lines}</pre></div></div>
+    <button type="button" aria-controls="cb-view" aria-expanded="false" style="all: unset; color: ${back === MENTHA_DARK.back ? "rgb(255, 255, 255)" : "rgb(17, 17, 17)"}">Show all lines</button>
+  </div>
+  <div style="position: relative; height: 900px; background: ${sunk}"><div style="position: absolute; inset: 0; background-image: radial-gradient(rgb(128, 128, 128) 1px, transparent 1px); background-size: 8px 8px"></div></div>`;
+
 const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `
+      <table style="border-collapse: collapse; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <colgroup><col><col style="background: rgb(238, 242, 255)"></colgroup>
+        <tr>
+          <th data-expect="contrast:review" style="padding: 12px">Starter</th>
+          <th style="padding: 12px"><div style="display: inline-block; padding: 2px 8px; border-radius: 9999px; background: rgb(17, 24, 39); color: rgb(255, 255, 255)">Most popular</div></th>
+        </tr>
+      </table>`,
+    name: "pricing table badge on its own fill in a highlighted column",
+  },
   {
     html: `
       <style>
@@ -50,6 +100,27 @@ const CASES: readonly { name: string; html: string }[] = [
         </li>
       </ol>`,
     name: "cal.com story rows under a progress ring whose dashes run along the card edge",
+  },
+  {
+    html: `
+      <style>
+        @keyframes hp-blink { 50% { visibility: hidden; } }
+        .hp-blink { animation: hp-blink 1s steps(1) infinite; }
+      </style>
+      <ol style="margin: 0; padding: 40px; list-style: none; background: rgb(255, 255, 255); font: 22px/26px sans-serif">
+        <li style="position: relative; width: 614px">
+          <button type="button" style="all: unset; position: relative; display: block; width: 100%; overflow: hidden; padding: 20px 24px; box-sizing: border-box; border-radius: 22px; background: rgb(255, 255, 255)">
+            <span data-expect="contrast:review" style="display: block; color: rgb(36, 36, 36)">Stop chasing a time over email</span>
+            <span data-expect="contrast:review" style="display: block; color: rgb(170, 170, 170); font-size: 16px; line-height: 22px">Four people, three time zones</span>
+          </button>
+          <span aria-hidden="true" style="pointer-events: none; position: absolute; inset: 0; z-index: 1">
+            <svg aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible">
+              <path class="hp-blink" d="M307 2H592A20 20 0 0 1 612 22V73A20 20 0 0 1 592 93H307" fill="none" stroke="rgb(214, 214, 216)" stroke-linecap="round" stroke-width="4"></path>
+            </svg>
+          </span>
+        </li>
+      </ol>`,
+    name: "cal.com story rows under a ring that blinks through visibility",
   },
   {
     html: `
@@ -307,6 +378,39 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "mintlify.com text under a dark stroke that a mask hides outside its band",
   },
+  {
+    html: collapsed(MENTHA_LIGHT, codeLines("rgb(74, 74, 74)", 30)),
+    name: "mintlify.design collapsed code block, light, lines below the cut sit on the card, not on the inset ring at its edge",
+  },
+  {
+    html: collapsed(MENTHA_DARK, codeLines("rgb(180, 180, 180)", 30)),
+    name: "mintlify.design collapsed code block, dark, lines below the cut sit on the card, not on the inset ring at its edge",
+  },
+  {
+    html: collapsed(
+      MENTHA_LIGHT,
+      `${codeLines("rgb(74, 74, 74)", 12)}\n<span data-expect="contrast:certain" style="color: rgb(170, 170, 170)">hidden faint line</span>`
+    ),
+    name: "mintlify.design collapsed code block keeps judging a faint line below the cut against the card",
+  },
+  {
+    html: collapsed(
+      { ...MENTHA_DARK, band: "rgb(255, 255, 255)" },
+      `${codeLines("rgb(180, 180, 180)", 9)}\n<span data-expect="contrast:certain">last line on the band</span>\n${codeLines("rgb(180, 180, 180)", 20)}`
+    ),
+    name: "mintlify.design collapsed code block, trap: a line still in view stays judged on a band its card paints at the edge",
+  },
+  {
+    html: collapsed(
+      { ...MENTHA_DARK, band: "rgb(255, 255, 255)" },
+      Array.from(
+        { length: 30 },
+        (_, line) => `const row${line} = use(${line});`
+      ).join("\n"),
+      "contrast:review"
+    ),
+    name: "mintlify.design collapsed code block, trap: plain code in one text node across the cut stays judged on the band",
+  },
 ];
 
 describe("contrast on more rows taken from real pages", () => {
@@ -320,6 +424,14 @@ describe("contrast on more rows taken from real pages", () => {
 
   it.each(CASES)("$name", async ({ html }) => {
     document.body.innerHTML = `<section>${html}</section>`;
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("mintlify.design collapsed code block scrolled by a script keeps the lines above the cut on the card", async () => {
+    document.body.innerHTML = `<section>${collapsed(MENTHA_DARK, codeLines("rgb(180, 180, 180)", 30))}</section>`;
+    document.querySelector("#cb-view")?.scrollTo(0, 140);
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);

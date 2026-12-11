@@ -23,6 +23,34 @@ const BOX = [
 const page = (inner: string, bg = "#fff"): string =>
   `<section style="background:${bg};padding:24px;font:16px/24px sans-serif">${inner}</section>`;
 
+type Mentha = {
+  track: string;
+  trackShadow: string;
+  thumb: string;
+  thumbShadow: string;
+};
+
+const MENTHA_DARK: Mentha = {
+  thumb: "rgb(252, 252, 252)",
+  thumbShadow:
+    "rgba(0, 0, 0, 0.4) 0 1px 2px 0.5px, rgba(0, 0, 0, 0.16) 0 0 0 1px, rgba(255, 255, 255, 0.16) 0 0 0 1px inset",
+  track: "rgb(17, 17, 17)",
+  trackShadow:
+    "rgba(255, 255, 255, 0.16) 0 0 0 1px, rgba(0, 0, 0, 0.4) 0 1px 2px 0.5px",
+};
+
+const MENTHA_LIGHT: Mentha = {
+  thumb: "rgb(252, 252, 252)",
+  thumbShadow:
+    "rgba(0, 0, 0, 0.12) 0 1px 2px -0.5px, rgba(0, 0, 0, 0.16) 0 0 0 1px, rgba(255, 255, 255, 0.8) 0 0 0 1px inset",
+  track: "rgb(240, 240, 240)",
+  trackShadow:
+    "rgba(0, 0, 0, 0.16) 0 0 0 1px, rgba(0, 0, 0, 0.12) 0 1px 2px -0.5px",
+};
+
+const mentha = ({ track, trackShadow, thumb, thumbShadow }: Mentha): string =>
+  `<label style="display:flex;align-items:center;gap:16px">Multiple<span role="switch" id="t" tabindex="0" aria-checked="false" style="display:inline-flex;align-items:flex-start;width:28px;height:20px;background:transparent"><span style="display:flex;align-items:flex-start;width:28px;height:15px;margin-top:2.5px;padding:1px;box-sizing:border-box;border-radius:3px;background:${track};box-shadow:${trackShadow}"><span style="display:block;width:12px;height:100%;border-radius:2px;background:${thumb};box-shadow:${thumbShadow}"></span></span></span></label>`;
+
 const box = (style: string, attrs = 'role="checkbox" aria-checked="false"') =>
   page(
     `<button type="button" id="t" ${attrs} aria-label="Accept" style="${BOX}${style}"></button>`
@@ -396,6 +424,60 @@ const SWITCHES: readonly EdgeCase[] = [
     name: "bootstrap form-switch",
     why: "switch with a faint border and an image thumb, review",
   },
+  {
+    expect: { "#t": "none" },
+    html: page(mentha(MENTHA_DARK), "rgb(25, 25, 25)"),
+    name: "mintlify.design base ui switch, off, dark",
+    why: "the thumb inside the track is 18:1 against it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(mentha(MENTHA_LIGHT), "rgb(249, 249, 249)"),
+    name: "mintlify.design base ui switch, off, light",
+    why: "the thumb ring is 1.44:1 against the track and the track is faint, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      mentha({ ...MENTHA_DARK, thumb: "rgb(40, 40, 40)" }),
+      "rgb(25, 25, 25)"
+    ),
+    name: "base ui switch, off, dark, with a thumb near the track color",
+    why: "neither the track nor the nested thumb reaches 3:1, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<span role="checkbox" id="t" aria-checked="false" aria-label="A" style="display:inline-flex;width:20px;height:20px"><span style="display:flex;width:20px;height:20px;padding:4px;box-sizing:border-box;background:rgb(17, 17, 17)"><span style="display:block;width:12px;height:12px;background:rgb(252, 252, 252)"></span></span></span>`,
+      "rgb(25, 25, 25)"
+    ),
+    name: "checkbox with a faint box and a bright square nested inside",
+    why: "only a switch is judged by a thumb inside its track; a checkbox needs its own edge, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<span role="switch" id="t" tabindex="0" aria-checked="false" aria-label="Wifi" style="display:inline-flex;width:28px;height:20px"><span style="position:relative;display:flex;width:28px;height:16px;padding:2px;box-sizing:border-box;overflow:hidden;border-radius:8px;background:rgb(240, 240, 240)"><span style="position:absolute;inset:0;background:rgb(37, 99, 235);transform:translateX(-100%)"></span><span style="position:relative;display:block;width:12px;height:12px;border-radius:6px;background:rgb(255, 255, 255)"></span></span></span>'
+    ),
+    name: "switch whose checked fill waits outside the track while off",
+    why: "the blue fill is clipped away, so only the faint track and white thumb show, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<div dir="rtl"><span role="switch" id="t" tabindex="0" aria-checked="false" aria-label="Wifi" style="display:inline-flex;width:28px;height:20px"><span style="position:relative;display:flex;width:28px;height:16px;padding:2px;box-sizing:border-box;overflow:hidden;border-radius:8px;background:rgb(240, 240, 240)"><span style="position:absolute;inset:0;background:rgb(37, 99, 235);transform:translateX(100%)"></span><span style="position:relative;display:block;width:12px;height:12px;border-radius:6px;background:rgb(255, 255, 255)"></span></span></span></div>'
+    ),
+    name: "right-to-left switch whose checked fill waits outside the track while off",
+    why: "the fill is parked past the right edge and clipped away, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      '<span role="switch" id="t" tabindex="0" aria-checked="false" aria-label="Wifi" style="display:inline-flex;width:28px;height:20px"><span style="display:flex;width:28px;height:16px;padding:2px;box-sizing:border-box;border-radius:8px;background:rgb(170, 170, 170)"><span style="display:block;width:12px;height:12px;border-radius:6px;background:rgb(137, 137, 137)"></span></span></span>'
+    ),
+    name: "switch with a gray thumb on a lighter gray track",
+    why: "the thumb is 1.5:1 against its track; that it is 3.5:1 against the page does not show its position, review",
+  },
 ];
 
 const ICONS: readonly EdgeCase[] = [
@@ -511,6 +593,23 @@ const ICONS: readonly EdgeCase[] = [
     ),
     name: "half-transparent icon",
     why: "one shape cannot overlap itself, so 50% #bbb on white is exactly #ddd, 1.36:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: iconButton(
+      "color:#bbb",
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fill-opacity=".5"><path d="M4 4h12v12H4z"/><path transform="translate(-20 0)" d="M28 8h12v12H28z"/></svg>'
+    ),
+    name: "half-transparent copy icon whose second square is moved into place by a transform",
+    why: "the squares overlap on screen, where the overlap paints darker than either alone, so one color can't be measured",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<button type="button" id="t" aria-label="Back to top" style="${ICON_BUTTON}overflow-y:clip;color:#ddd"><span style="display:inline-flex;transform:translateY(150%)">${STROKE}</span></button>`
+    ),
+    name: "back-to-top button whose arrow waits below its clip until hover",
+    why: "the button clips the parked arrow away entirely, so no icon is on the page to measure",
   },
   {
     expect: { "#t": "none" },
@@ -751,6 +850,14 @@ const OTHERS: readonly EdgeCase[] = [
     why: "dark ring",
   },
   {
+    expect: { "#t": "none" },
+    html: page(
+      '<div style="position:relative;width:400px;height:40px;background:#000"><div role="slider" id="t" tabindex="0" aria-label="Seek slider" aria-valuemin="0" aria-valuemax="212" aria-valuenow="40" style="position:absolute;left:12px;right:12px;bottom:12px;height:5px;background:rgba(255,255,255,0.2)"></div></div>'
+    ),
+    name: "youtube.com seek bar with role slider",
+    why: "a 5 px bar is the track, not a thumb; the rule judges thumbs only",
+  },
+  {
     expect: { "#t": "review", "#u": "none" },
     html: page(
       '<div role="tablist" style="display:flex"><button role="tab" id="t" aria-selected="true" style="border:0;border-bottom:2px solid #ddd;background:none;padding:8px;font:inherit;color:#111">Account</button><button role="tab" id="u" aria-selected="false" style="border:0;border-bottom:2px solid transparent;background:none;padding:8px;font:inherit;color:#111">Password</button></div>'
@@ -945,6 +1052,15 @@ const SPRITES: readonly EdgeCase[] = [
     ),
     name: "mintlify sprite that blends with the page",
     why: "a blend mode mixes the fill with what is behind it",
+  },
+  {
+    expect: { "#t": "review" },
+    html: mintlify("#444").replace(
+      'stroke="currentColor"',
+      'stroke="url(#mi-fade)"'
+    ),
+    name: "mintlify sprite whose mask strokes the glyph with a url paint",
+    why: "the mask stroke is a paint server, so the share of fill it lets through is unknown",
   },
   {
     expect: { "#t": "review" },

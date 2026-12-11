@@ -6,7 +6,7 @@ import {
   styleOf,
   textOf,
 } from "../core/dom";
-import { closestOf, parentOf } from "../core/el";
+import { closestOf, isDocumentNode, parentOf } from "../core/el";
 import { leadingNumber } from "../core/number";
 import { code, note } from "../core/sheet";
 import type { CardCopy, Evidence, Finding, Fix, Issue, Rule } from "../types";
@@ -123,10 +123,32 @@ const tiny = (el: Element, style: CSSStyleDeclaration): boolean =>
   style.getPropertyValue("clip") !== "auto" ||
   style.animationName !== "none";
 
+const expander = (el: Element): boolean => {
+  if (el.id === "") {
+    return false;
+  }
+
+  const root = el.getRootNode();
+  const selector = `[aria-expanded="false" i][aria-controls~="${CSS.escape(el.id)}"]`;
+  let control: Element | null = null;
+  let owner: Element | null = null;
+
+  if (root instanceof ShadowRoot) {
+    control = root.querySelector(selector);
+    owner = root.querySelector(`#${CSS.escape(el.id)}`);
+  } else if (isDocumentNode(root)) {
+    control = DOC.querySelector(root, selector);
+    owner = DOC.getElementById(root, el.id);
+  }
+
+  return owner === el && control !== null && isRendered(control);
+};
+
 const reachable = (el: Element): boolean => {
   if (
     closestOf(el, REACHABLE) !== null ||
-    el.querySelector(REACHABLE) !== null
+    el.querySelector(REACHABLE) !== null ||
+    expander(el)
   ) {
     return true;
   }

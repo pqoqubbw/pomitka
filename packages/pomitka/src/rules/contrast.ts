@@ -1473,9 +1473,25 @@ const throughClip = (
   return { hidden: false, rect: clipTo(rect, clip) };
 };
 
+const outside = (box: DOMRect, raw: DOMRect | null): boolean =>
+  raw !== null && (raw.bottom <= box.top || raw.top >= box.bottom);
+
+const scrollsOn = (
+  node: Element,
+  layer: Layer,
+  { ctx, raw }: { ctx: RuleContext; raw: () => DOMRect | null }
+): boolean =>
+  layer.scrolls &&
+  node.scrollHeight > node.clientHeight &&
+  (SCROLLING.has(layer.style.overflowY) ||
+    (layer.style.overflowY === "hidden" && outside(rectOf(node, ctx), raw())));
+
 const pseudoFills = (
   chain: readonly Element[],
-  current: () => DOMRect | null,
+  {
+    current,
+    raw,
+  }: { current: () => DOMRect | null; raw: () => DOMRect | null },
   ctx: RuleContext,
   floor: number
 ): Painted | null | undefined => {
@@ -1487,11 +1503,7 @@ const pseudoFills = (
       layer.scrolls &&
       SCROLLING.has(layer.style.overflowX) &&
       node.scrollWidth > node.clientWidth;
-    const y =
-      node !== root &&
-      layer.scrolls &&
-      SCROLLING.has(layer.style.overflowY) &&
-      node.scrollHeight > node.clientHeight;
+    const y = node !== root && scrollsOn(node, layer, { ctx, raw });
 
     return {
       look: layer.look,
@@ -2403,12 +2415,17 @@ const walkWith = (
     free = freeOf(free, layer.style);
   }
 
-  return finish(reasons, back, pseudoFills(chain, current, ctx, floor), {
-    bare,
-    insets,
-    opaque,
-    wide,
-  });
+  return finish(
+    reasons,
+    back,
+    pseudoFills(chain, { current, raw: () => boxOf(text) }, ctx, floor),
+    {
+      bare,
+      insets,
+      opaque,
+      wide,
+    }
+  );
 };
 
 const walkChain = (

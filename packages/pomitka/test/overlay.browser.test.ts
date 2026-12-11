@@ -365,31 +365,120 @@ describe("overlay at scale", () => {
     });
   });
 
-  it("moves a chip back into view after a script scrolls the clipped axis", async () => {
+  it("mintlify.design collapsed code block keeps chips in its box and none for the lines it hides", async () => {
+    document.body.innerHTML = `
+      <div style="position:absolute;left:20px;top:100px;width:400px;display:flex;flex-direction:column;gap:4px">
+        <div style="position:relative;display:flex;flex-direction:column;overflow:hidden;contain:layout paint">
+          <div id="track" role="group" style="max-height:120px;overflow-x:auto;overflow-y:hidden">
+            <pre style="margin:0"><span id="code" style="display:block"></span></pre>
+          </div>
+        </div>
+        <button type="button" aria-controls="track" aria-expanded="false">Show all</button>
+      </div>
+    `;
+
+    const track = required(document.querySelector("#track") ?? undefined);
+    const code = required(document.querySelector("#code") ?? undefined);
+    const shadow = code.attachShadow({ mode: "open" });
+
+    shadow.innerHTML = [
+      '<code style="display:block;position:relative;height:600px">',
+      '<z0 style="position:absolute;left:8px;top:20px;width:60px;height:16px"></z0>',
+      '<z0 style="position:absolute;left:8px;top:112px;width:60px;height:16px"></z0>',
+      '<z0 style="position:absolute;left:200px;top:123px;width:60px;height:16px"></z0>',
+      '<z0 style="position:absolute;left:300px;top:150px;width:60px;height:16px"></z0>',
+      "</code>",
+    ].join("");
+
+    const lines = [...shadow.querySelectorAll("z0")];
+    const overlay = mountOverlay();
+
+    overlay.setShown(lines.map((el) => groupOf(el)));
+
+    await until(() => overlay.idle() && overlay.stats().rings === 4);
+
+    expect(
+      lines.map((el) => fitsIn(chipsNear(overlay, el), track))
+    ).toStrictEqual([
+      { chip: true, clipped: false },
+      { chip: true, clipped: false },
+      { chip: true, clipped: false },
+      { chip: false, clipped: false },
+    ]);
+  });
+
+  it("shows a chip only for the lines a script scrolls into a hidden-overflow box", async () => {
     document.body.innerHTML = `
       <div id="track" style="position:absolute;left:20px;top:100px;width:400px;height:80px;overflow-x:auto;overflow-y:hidden">
         <div style="position:relative;width:1200px;height:240px">
-          <a style="position:absolute;left:8px;top:110px;width:200px;height:20px"></a>
+          <a id="above" style="position:absolute;left:8px;top:10px;width:200px;height:20px"></a>
+          <a id="below" style="position:absolute;left:8px;top:110px;width:200px;height:20px"></a>
+          <a id="edge" style="position:absolute;left:240px;top:58px;width:100px;height:19px"></a>
         </div>
       </div>
     `;
 
     const track = required(document.querySelector("#track") ?? undefined);
-    const link = required(document.querySelector("a") ?? undefined);
+    const above = required(document.querySelector("#above") ?? undefined);
+    const below = required(document.querySelector("#below") ?? undefined);
+    const edge = required(document.querySelector("#edge") ?? undefined);
     const overlay = mountOverlay();
 
-    overlay.setShown([groupOf(link)]);
+    overlay.setShown([groupOf(above), groupOf(below), groupOf(edge)]);
 
-    await until(() => chipsNear(overlay, link).length > 0);
+    await until(() => overlay.idle() && overlay.stats().rings === 3);
+
+    expect(
+      [above, below].map((el) => fitsIn(chipsNear(overlay, el), track))
+    ).toStrictEqual([
+      { chip: true, clipped: false },
+      { chip: false, clipped: false },
+    ]);
 
     track.scrollTop = 80;
 
-    await until(() => !fitsIn(chipsNear(overlay, link), track).clipped);
+    await until(() => chipsNear(overlay, below).length > 0);
 
-    expect(fitsIn(chipsNear(overlay, link), track)).toStrictEqual({
-      chip: true,
-      clipped: false,
-    });
+    expect(
+      [above, below, edge].map((el) => fitsIn(chipsNear(overlay, el), track))
+    ).toStrictEqual([
+      { chip: false, clipped: false },
+      { chip: true, clipped: false },
+      { chip: true, clipped: false },
+    ]);
+  });
+
+  it("keeps findings below the first screen while a modal locks body scroll", async () => {
+    const html = document.documentElement;
+    const { body } = document;
+
+    document.body.innerHTML = `
+      <div style="position:relative;height:3000px">
+        <button id="deep" style="position:absolute;left:20px;top:1500px;width:120px;height:24px"></button>
+      </div>
+    `;
+
+    const deep = required(document.querySelector("#deep") ?? undefined);
+
+    html.style.height = "100%";
+    body.style.height = "100%";
+    scrollTo(0, 1300);
+    body.style.overflow = "hidden";
+
+    try {
+      const overlay = mountOverlay();
+
+      overlay.setShown([groupOf(deep)]);
+
+      await until(() => overlay.idle() && overlay.stats().rings === 1);
+
+      expect(chipsNear(overlay, deep)).not.toStrictEqual([]);
+    } finally {
+      html.style.height = "";
+      body.style.height = "";
+      body.style.overflow = "";
+      scrollTo(0, 0);
+    }
   });
 
   it("follows an inner scroller wider than one canvas to its far end", async () => {

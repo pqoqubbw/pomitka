@@ -30,6 +30,18 @@
     "reason": "A textarea's child text is never rendered, so without the guard its default text has no box and the sample is dropped anyway; the edge case 'textarea cleared by script' gives none either way."
   },
   {
+    "file": "contrast",
+    "kind": "flip",
+    "source": "return \"review\";",
+    "reason": "outcomeOf's caller only tells pass and fail apart and turns any other outcome into the same unknown review, so returning certain from the mixed branch reaches the same finding."
+  },
+  {
+    "file": "contrast",
+    "kind": "guard",
+    "source": "if (bound === \"passes\") { return null; }",
+    "reason": "The only caller returns boundPass when the bound is passes or sealed before it calls earlyWith, so earlyOutcome never sees passes."
+  },
+  {
     "file": "empty-heading",
     "kind": "guard",
     "source": "if (ownText(el)) { return null; }",
@@ -106,6 +118,12 @@
     "kind": "exclusion",
     "source": "INHERITED = [ drop \"color\"",
     "reason": "Comparing color only adds something when a page rule sets color on an element inside a symbol to exactly the color the sprite container already inherits; any other color rule changes a currentColor fill or stroke, which the fill and stroke comparison catches, and RESTYLES lists color on its own."
+  },
+  {
+    "file": "non-text-contrast",
+    "kind": "guard",
+    "source": "if (style.content === \"none\" || style.content === \"normal\") { continue; }",
+    "reason": "Chrome reports no paint for a pseudo-element that generates nothing, so the guard only changes `present`. That flag decides a verdict only for a selected tab whose one difference from its peers is a pseudo-element it stops generating, a tab that shows its selection in no way at all, which no real tab bar does."
   },
   {
     "file": "pointer-cancel",
