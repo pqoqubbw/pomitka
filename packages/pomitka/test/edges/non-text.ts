@@ -153,6 +153,14 @@ const BOXES: readonly EdgeCase[] = [
     why: "the ring is 17:1",
   },
   {
+    expect: { "#t": "certain" },
+    html: box(
+      "border:1px solid #ccc;background:#fff;box-shadow:0 0 0 2px oklch(72.3% 0.219 149.579 / 0)"
+    ),
+    name: "faint checkbox with a tailwind green-500/0 ring waiting for focus",
+    why: "the ring has no alpha and paints nothing, so the 1.61:1 border decides even though green-500 is outside sRGB",
+  },
+  {
     expect: { "#t": "none" },
     html: box("border:1px solid #ccc;background:#333"),
     name: "faint border on a dark fill",
@@ -833,6 +841,12 @@ const ICONS: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "certain" },
+    html: `<style>.fa-x::after{content:"\\f00d";font-family:"Font Awesome 6 Free";display:inline-block;width:1.25em;height:1em}</style>${iconButton("color:#bbb", '<i class="fa-x" aria-hidden="true"></i>')}`,
+    name: "font awesome glyph in an after pseudo-element",
+    why: "icon sets that append the glyph put it in ::after: #bbb, 1.92:1",
+  },
+  {
+    expect: { "#t": "certain" },
     html: iconButton(
       "color:#bbb",
       '<span class="material-icons" style="font-family:\'Material Icons\';font-size:16px" aria-hidden="true">close</span>'
@@ -1362,6 +1376,39 @@ const SPRITES: readonly EdgeCase[] = [
     why: "a named white mask shows the fill as it is: 1.95:1",
   },
   {
+    expect: { "#t": "certain" },
+    html: mintlify("#444", {
+      css: "<style>.mi-ink{color:#fff}</style>",
+    }).replace(
+      '<g fill="none" style="color:#fff">',
+      '<g fill="none" class="mi-ink">'
+    ),
+    name: "mintlify sprite whose mask takes its color from a class",
+    why: "a class matches the copy as it matches the symbol, so the mask is white and the fill shows as it is: 1.95:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: mintlify("#444", {
+      css: "<style>.mi-ink{color:inherit}</style>",
+    }).replace(
+      '<g fill="none" style="color:#fff">',
+      '<g fill="none" class="mi-ink">'
+    ),
+    name: "mintlify sprite whose mask class inherits its color",
+    why: "the copy inherits from the use, not from the symbol, so the mask's shade is unknown",
+  },
+  {
+    expect: { "#t": "review" },
+    html: mintlify("#444", {
+      css: "<style>.mi-ink{color:#fff}g.mi-ink{color:#000}</style>",
+    }).replace(
+      '<g fill="none" style="color:#fff">',
+      '<g fill="none" class="mi-ink">'
+    ),
+    name: "mintlify sprite whose mask classes set two colors",
+    why: "specificity picks one of the two colors and is not read here, so the mask's shade is unknown",
+  },
+  {
     expect: { "#t": "review" },
     html: mintlify("#444", {
       css: "<style>symbol:only-child rect{fill:#fff}</style>",
@@ -1397,6 +1444,84 @@ const SPRITES: readonly EdgeCase[] = [
     ),
     name: "sprite whose symbol sets its own color",
     why: "the inherited currentColor fill may resolve to the symbol's color, so the ink is unknown",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<style>svg>path{fill:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite under a rule for paths that are children of an svg",
+    why: "the copy keeps the symbol tag and the symbol is not an svg, so no browser applies svg>path and the path stays #ccc: 1.6:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: page(
+      `<style>svg:not([width]){color:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite under an svg rule that the symbol does not match",
+    why: "the copy keeps the symbol tag, so svg:not([width]) reaches neither the symbol nor its copy and the icon stays #ccc: 1.6:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>svg path{fill:#ccc}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#333"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite whose paths a rule through the sprite svg fills",
+    why: "WebKit matches the symbol in place and fills it #ccc, while Chromium and Firefox match the copy, which has no svg above it, and keep #333",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>symbol:hover path{fill:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite under a hover rule on the symbol",
+    why: "whether the symbol counts as hovered is not read, so its fill is unknown",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<style>symbol path{fill:#000}</style><svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite under a rule that names the symbol",
+    why: "symbol path matches the symbol and its copy alike, so every browser fills it black: 21:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<style>.sprite path{fill:#000}</style><svg class="sprite" style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite under a rule through the sprite's class",
+    why: "only WebKit matches the symbol in place and fills it black; Chromium and Firefox keep the #ccc of the copy",
+  },
+  {
+    expect: { "#t": "review" },
+    html: page(
+      `<svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24"><image href="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="24" height="24"/>${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
+    ),
+    name: "sprite whose symbol holds an image next to its path",
+    why: "the image's pixels are not read, so the faint path may not be all that shows",
+  },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      `<button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><image href="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="24" height="24"/>${PATH}</svg></button>`
+    ),
+    name: "inline icon that holds an image next to its path",
+    why: "image content can't be measured, so the icon is left alone as an img would be",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: mintlify("#444", { css: "<style>svg{fill:currentColor}</style>" }),
+    name: "mintlify sprite under an svg fill reset",
+    why: "with or without the reset on the copied symbol, the fill is the use's #444: 1.95:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: mintlify("rgb(105,105,105)", {
+      css: "<style>svg{fill:currentColor}</style>",
+    }),
+    name: "gray mintlify sprite under an svg fill reset",
+    why: "the reset keeps the fill on the use's gray, 3.47:1",
   },
   {
     expect: { "#t": "review" },

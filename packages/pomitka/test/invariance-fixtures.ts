@@ -95,6 +95,11 @@ const FIXTURES: readonly Fixture[] = [
     html: '<input id="t" value="typed value" style="color:#bbb;background:#fff;border:1px solid #000;font:16px sans-serif">',
     name: "contrast: contrast",
   },
+  {
+    html: '<nav style="position:fixed;top:0;left:0;width:280px;height:200px;transform:translateX(-100%);background:#fff"><p id="a" style="margin:0;color:#ccc;font:16px sans-serif">Menu</p><button type="button" id="b" aria-label="Close" style="width:32px;height:32px;border:0;background:#fff;color:#ccc"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></nav>',
+    name: "contrast: drawer parked left of the page",
+    rules: ["contrast", "non-text-contrast"],
+  },
   { html: '<h2 id="a"></h2>', name: "empty-heading: empty heading" },
   {
     html: '<a id="a" href="/" aria-hidden="true">x</a>',

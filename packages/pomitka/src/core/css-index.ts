@@ -1414,11 +1414,28 @@ const subjectText = (single: string): { key: string; text: string } | null => {
   return { key: keyOf(last.text), text: STRUCTURAL.test(text) ? "*" : text };
 };
 
+const PLAIN_PSEUDO = /:(?:not|is|where)\(/giu;
+
+const BY_ID = /(?<!\\)#|\[\s*id\b/iu;
+
+type Subject = { text: string; style: CSSStyleDeclaration; exact: boolean };
+
+type Matched = { style: CSSStyleDeclaration; exact: boolean };
+
+const exactOf = (item: FlatSheet["items"][number], single: string): boolean =>
+  item.scope === null &&
+  !item.nested &&
+  !single.replaceAll(PLAIN_PSEUDO, "(").includes(":") &&
+  !BY_ID.test(single) &&
+  conditionsOf(item.style.parentRule).every(
+    (condition) => condition.kind !== "other"
+  );
+
 const subjectsOf = (
   flat: FlatSheet,
   names: ReadonlyMap<string, RegExp>
-): ReadonlyMap<string, readonly string[]> => {
-  const byKey = new Map<string, string[]>();
+): ReadonlyMap<string, readonly Subject[]> => {
+  const byKey = new Map<string, Subject[]>();
 
   for (const item of flat.items) {
     if (
@@ -1430,12 +1447,20 @@ const subjectsOf = (
     ) {
       for (const single of splitList(item.selector)) {
         const subject = subjectText(single);
-        const list = byKey.get(subject?.key ?? "");
 
-        if (subject !== null && list) {
-          list.push(subject.text);
-        } else if (subject !== null) {
-          byKey.set(subject.key, [subject.text]);
+        if (subject !== null) {
+          const entry = {
+            exact: exactOf(item, single),
+            style: item.style,
+            text: subject.text,
+          };
+          const list = byKey.get(subject.key);
+
+          if (list) {
+            list.push(entry);
+          } else {
+            byKey.set(subject.key, [entry]);
+          }
         }
       }
     }
@@ -1446,14 +1471,15 @@ const subjectsOf = (
 
 const SUBJECTS = new WeakMap<
   ReadonlyMap<string, RegExp>,
-  WeakMap<FlatSheet, ReadonlyMap<string, readonly string[]>>
+  WeakMap<FlatSheet, ReadonlyMap<string, readonly Subject[]>>
 >();
 
-const mayDeclareOn = (
+const rulesMatching = (
   el: Element,
   names: ReadonlyMap<string, RegExp>,
-  ctx: RuleContext
-): boolean => {
+  ctx: RuleContext,
+  as: Element = el
+): Matched[] | null => {
   let memo = SUBJECTS.get(names);
 
   if (!memo) {
@@ -1461,29 +1487,33 @@ const mayDeclareOn = (
     SUBJECTS.set(names, memo);
   }
 
-  const keys = keysOf(el);
+  const keys = keysOf(as);
+  const found: Matched[] = [];
 
   for (const sheet of cssIndexOf(el, ctx).sheets) {
     const flat = flatOf(sheet);
 
     if (flat === null || flat.unreadable) {
-      return true;
+      return null;
     }
 
     const subjects = derived(memo, flat, () => subjectsOf(flat, names));
 
-    if (
-      keys.some((key) =>
-        (subjects.get(key) ?? []).some(
-          (text) => safeMatches(el, text) !== false
-        )
-      )
-    ) {
-      return true;
+    for (const key of keys) {
+      for (const subject of subjects.get(key) ?? []) {
+        const hit = safeMatches(as, subject.text);
+
+        if (hit !== false) {
+          found.push({
+            exact: subject.exact && hit === true,
+            style: subject.style,
+          });
+        }
+      }
     }
   }
 
-  return false;
+  return found;
 };
 
 const sizesOf = (sheets: readonly StyleSheet[]): number[] =>
@@ -1513,7 +1543,7 @@ const cssWatcher = (): ((doc: Document) => boolean) => {
 
 const cssVersion = (doc: Document): number => VERSIONS.get(doc) ?? 0;
 
-export type { CssEntry, CssIndex, CssView, Keyframes, State };
+export type { CssEntry, CssIndex, CssView, Keyframes, Matched, State };
 export {
   conditionsHold,
   cssIndexOf,
@@ -1524,7 +1554,7 @@ export {
   documentIndexOf,
   keyframesIn,
   matchingIn,
-  mayDeclareOn,
+  rulesMatching,
   prepareCss,
   safeMatches,
   subjectMatches,

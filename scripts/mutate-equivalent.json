@@ -223,6 +223,12 @@
   },
   {
     "file": "non-text-contrast",
+    "kind": "exclusion",
+    "source": "CORNERS = [ drop \"bottom-left\"",
+    "reason": "The radii only widen the band an icon must keep from the border, and the largest radius decides. Dropping bottom-left changes that only for a box whose bottom-left radius is larger than its other three, with the icon inside the difference; controls round all corners alike or square one off, never round just one."
+  },
+  {
+    "file": "non-text-contrast",
     "kind": "guard",
     "source": "if (el instanceof HTMLInputElement || isInvisible(el)) { return null; }",
     "reason": "check returns for every input before it calls thumbFinding. A slider thumb under visibility: hidden or opacity: 0 gets no finding without the guard either, because the walk under it finds nothing painted that shows."
