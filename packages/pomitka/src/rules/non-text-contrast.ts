@@ -2342,10 +2342,14 @@ const paintKey = (el: Element): string => {
     style.backgroundImage,
     style.boxShadow,
     style.outlineStyle,
-    ...SIDES.map(
-      (side) =>
-        `${style.getPropertyValue(`border-${side}-width`)} ${style.getPropertyValue(`border-${side}-style`)} ${style.getPropertyValue(`border-${side}-color`)}`
-    ),
+    ...SIDES.map((side) => {
+      const width = style.getPropertyValue(`border-${side}-width`);
+      const kind = style.getPropertyValue(`border-${side}-style`);
+
+      return leadingNumber(width) > 0 && kind !== "none"
+        ? `${width} ${kind} ${style.getPropertyValue(`border-${side}-color`)}`
+        : "";
+    }),
   ];
 
   for (const pseudo of PSEUDOS) {
@@ -2354,7 +2358,9 @@ const paintKey = (el: Element): string => {
     parts.push(
       before.content,
       before.backgroundColor,
-      before.borderBottomColor,
+      leadingNumber(before.borderBottomWidth) > 0
+        ? before.borderBottomColor
+        : "",
       before.borderBottomWidth
     );
   }
@@ -2374,9 +2380,53 @@ const isSelected = (el: Element, role: string): boolean => {
   return attrOf(el, "aria-pressed") === "true";
 };
 
-const peerOf = (el: Element, role: string): Element | null => {
+const groupOf = (el: Element, role: string): Element | null => {
   const owner = GROUPS[role];
-  const group = owner === undefined ? parentOf(el) : closestOf(el, owner);
+
+  return owner === undefined ? parentOf(el) : closestOf(el, owner);
+};
+
+const markedByGroup = (
+  el: Element,
+  role: string,
+  ctx: RuleContext
+): boolean => {
+  const group = groupOf(el, role);
+  const rect = el.getBoundingClientRect();
+
+  if (group === null || group.childElementCount > MAX_TABS) {
+    return false;
+  }
+
+  for (const node of group.children) {
+    const box = node.getBoundingClientRect();
+
+    if (
+      node.contains(el) ||
+      roleOf(node) === role ||
+      !paintsSomething(node) ||
+      Math.min(box.right, rect.right) - Math.max(box.left, rect.left) <
+        rect.width / 2
+    ) {
+      continue;
+    }
+
+    const scene = sceneOf(node, box, ctx);
+    const look =
+      scene === null
+        ? null
+        : lookOf(getComputedStyle(node), scene, opacityOf(node, group), ctx);
+
+    if ((strongest(look?.cues ?? [])?.ratio ?? 0) >= NEED) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const peerOf = (el: Element, role: string): Element | null => {
+  const group = groupOf(el, role);
 
   if (group === null) {
     return null;
@@ -2484,7 +2534,7 @@ const selectedFinding = (
   const next = inkOn(other, scene.outside);
   const tint = contrastRatio(ink, next);
 
-  if (tinted && tint >= NEED) {
+  if ((tinted && tint >= NEED) || markedByGroup(el, role, ctx)) {
     return null;
   }
 

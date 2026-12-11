@@ -1011,6 +1011,12 @@ const AFFECT_LIGHT: Segments = {
   on: "background:#fff;box-shadow:0 0 0 1px #e5e5e5,0 1px 2px rgba(0,0,0,.06);color:#0a0a0a",
 };
 
+const baseTabs = (indicator: string): string =>
+  page(
+    `<div role="tablist" style="position:relative;display:flex"><button type="button" role="tab" id="t" aria-selected="true" style="border:0;border-bottom:0 solid currentColor;background:none;padding:8px 12px;font:inherit;color:#eee">Connect your agent</button><button type="button" role="tab" aria-selected="false" style="border:0;border-bottom:0 solid currentColor;background:none;padding:8px 12px;font:inherit;color:#9a9a9a">Create a site</button><span style="position:absolute;bottom:0;height:1px;${indicator}"></span></div>`,
+    "#0f1210"
+  );
+
 const OTHERS: readonly EdgeCase[] = [
   {
     expect: { "#t": "review" },
@@ -1223,6 +1229,24 @@ const OTHERS: readonly EdgeCase[] = [
     ),
     name: "tabs told apart only by a slightly darker label",
     why: "#111 against #333 is 1.49:1, review",
+  },
+  {
+    expect: { "#t": "none" },
+    html: baseTabs("left:0;width:162px;background:#eee"),
+    name: "mintlify.com base ui tabs with a sliding indicator",
+    why: "the indicator line under the selected tab is 16.2:1, even though the labels are only 2.42:1 apart",
+  },
+  {
+    expect: { "#t": "review" },
+    html: baseTabs("left:162px;width:120px;background:#eee"),
+    name: "base ui tabs whose indicator sits under another tab",
+    why: "the line marks a different tab, and the labels are 2.42:1 apart, review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: baseTabs("left:0;width:162px;background:#2a2d2b"),
+    name: "base ui tabs with a faint indicator",
+    why: "the line is 1.35:1 and the labels 2.42:1 apart, review",
   },
   {
     expect: { "#t": "none" },
