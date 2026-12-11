@@ -232,5 +232,11 @@
     "kind": "guard",
     "source": "if (el instanceof HTMLInputElement || isInvisible(el)) { return null; }",
     "reason": "check returns for every input before it calls thumbFinding. A slider thumb under visibility: hidden or opacity: 0 gets no finding without the guard either, because the walk under it finds nothing painted that shows."
+  },
+  {
+    "file": "contrast",
+    "kind": "guard",
+    "source": "if (TEXT_MIX.a < 1 - EPSILON || BACK_MIX.a < 1 - EPSILON) { return undefined; }",
+    "reason": "composeMixes ends with finishMix over the canvas color, which canvasColor always composites over white, so both mixes come out opaque and the guard never fires."
   }
 ]
