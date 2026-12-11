@@ -574,12 +574,12 @@ const ICONS: readonly EdgeCase[] = [
     why: "the icon may be a logo, review",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": "certain" },
     html: page(
       `<svg style="display:none"><symbol id="i-close" viewBox="0 0 24 24">${PATH}</symbol></svg><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc"><svg width="16" height="16" fill="currentColor"><use href="#i-close"/></svg></button>`
     ),
     name: "sprite icon",
-    why: "the symbol may set its own colours, review",
+    why: "the symbol sets no colors, so the path takes the currentColor fill from the use: #ccc on white is 1.6:1",
   },
   {
     expect: { "#t": "none" },
@@ -833,6 +833,122 @@ const BOUNDARY: readonly EdgeCase[] = [
   },
 ];
 
+const THUMBS_DOWN =
+  "M17 13H20C20.5523 13 21 12.5523 21 12L21 5C21 4.44772 20.5523 4 20 4H17M17 13L17 4M17 13L13.301 20.4505C13.1339 20.7871 12.7905 21 12.4147 21V21C11.1917 21 10.2572 19.9046 10.4456 18.6919L11.0192 15L5.98994 15C4.17839 15 2.78316 13.3959 3.02793 11.5947L3.70735 6.59466C3.90933 5.1082 5.17443 4 6.66936 4H17";
+
+const MASK_ID = "round-outlined-radius-2-stroke-2-IconThumbsDown-_R_b_";
+
+const GLYPH_SIZE = 'width="100%" height="100%" ';
+
+const glyphOf = (ink = "#fff"): string =>
+  `<svg aria-hidden="true" ${GLYPH_SIZE}viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style="overflow:visible"><mask id="${MASK_ID}" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24"><rect width="24" height="24" fill="#000"></rect><g fill="none" style="color:${ink}"><path d="${THUMBS_DOWN}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"></path></g></mask><rect width="24" height="24" fill="currentColor" mask="url(#${MASK_ID})"></rect></svg>`;
+
+const THUMBS_BUTTON =
+  'type="button" id="t" aria-label="No" aria-pressed="false" style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;padding:4px 0;border:0;background:none;color:#bfbfbf"';
+
+const mintlify = (
+  color: string,
+  {
+    href = "#mi-central-1-ThumbsDown",
+    ink = "#fff",
+    css = "",
+  }: { href?: string; ink?: string; css?: string } = {}
+): string =>
+  page(
+    `${css}<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><symbol id="mi-central-1-ThumbsDown" overflow="visible">${glyphOf(ink)}</symbol></svg><button ${THUMBS_BUTTON}><svg aria-hidden="true" width="18" height="18" style="width:16px;height:16px;color:${color}"><use href="${href}"></use></svg></button>`,
+    "#101010"
+  );
+
+const inlined = (color: string, ink = "#fff"): string =>
+  page(
+    `<button ${THUMBS_BUTTON}>${glyphOf(ink)
+      .replace(GLYPH_SIZE, 'width="16" height="16" ')
+      .replace(
+        "overflow:visible",
+        `overflow:visible;color:${color}`
+      )}</button>`,
+    "#101010"
+  );
+
+const OFF_CANVAS: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "none" },
+    html: `<nav style="position:fixed;top:0;left:0;width:280px;height:200px;transform:translateX(-100%);background:#fff"><button type="button" id="t" aria-label="Close" style="${ICON_BUTTON}color:#ccc">${STROKE}</button></nav>`,
+    name: "close button of an off-canvas drawer parked left of the page",
+    why: "no scroll brings the closed drawer into view, so its icon is never seen",
+  },
+];
+
+const SPRITES: readonly EdgeCase[] = [
+  {
+    expect: { "#t": "none" },
+    html: mintlify("rgb(105,105,105)"),
+    name: "mintlify thumbs-down sprite in gray on near black",
+    why: "the symbol paints currentColor through a white mask, so the ink is the button gray: 3.47:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: mintlify("rgb(105,105,105)", {
+      css: "<style>img,svg,video{display:block;vertical-align:middle}::placeholder{color:currentcolor}.\\[\\&_li\\>\\*\\]\\:text-text-main-base li>*{color:#444}</style>",
+    }),
+    name: "mintlify sprite under the page's tailwind rules",
+    why: "preflight sets display on svg, and the rules that set color target placeholders or list items, none of which can recolor the symbol",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: mintlify("#444"),
+    name: "mintlify thumbs-down sprite in dark gray on near black",
+    why: "the same sprite in #444 on #101010 is 1.95:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: mintlify("#444", { href: "/icons.svg#mi-central-1-ThumbsDown" }),
+    name: "mintlify icon from an external sprite file",
+    why: "the file is not in the page, so its colors can't be read",
+  },
+  {
+    expect: { "#t": "review" },
+    html: mintlify("#444", { href: "#mi-central-1-Missing" }),
+    name: "mintlify icon pointing at a missing symbol",
+    why: "nothing to read, so the colors are unknown",
+  },
+  {
+    expect: { "#t": "review" },
+    html: mintlify("#444", { ink: "#808080" }),
+    name: "mintlify sprite whose mask draws in gray",
+    why: "a gray mask lets only part of the color through",
+  },
+  {
+    expect: { "#t": "review" },
+    html: mintlify("#444", {
+      css: "<style>#mi-central-1-ThumbsDown rect{fill:#fff}</style>",
+    }),
+    name: "mintlify sprite restyled by a page rule",
+    why: "browsers disagree on whether the rule reaches the copy, so the color is unknown",
+  },
+  {
+    expect: { "#t": "review" },
+    html: mintlify("#444").replace(
+      'fill="currentColor" mask=',
+      'style="fill:var(--icon-fill,#444)" mask='
+    ),
+    name: "mintlify sprite filled from a custom property",
+    why: "the variable resolves in the copy, not where the symbol is written, so the fill is unknown",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: inlined("#444"),
+    name: "mintlify masked icon inlined in dark gray",
+    why: "the white mask shows the fill as it is: 1.95:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: inlined("#444", "#808080"),
+    name: "mintlify masked icon inlined with a gray mask",
+    why: "the mask lets only part of the fill through",
+  },
+];
+
 const SUITES = {
   "non-text": {
     "field-boundary": BOUNDARY,
@@ -842,6 +958,8 @@ const SUITES = {
       ...ICONS,
       ...OTHERS,
       ...SEE_THROUGH,
+      ...SPRITES,
+      ...OFF_CANVAS,
     ],
   },
 } satisfies Readonly<

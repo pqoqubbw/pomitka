@@ -1393,6 +1393,98 @@ const keyframesIn = (
   return undefined;
 };
 
+const SHADOW_PARTS = /::(?:part|slotted)\(/iu;
+
+const ANYWHERE = { key: "*", text: "*" };
+
+const subjectText = (single: string): { key: string; text: string } | null => {
+  const compounds = splitCompounds(single).map((part) =>
+    stripCompound(part.comb, part.text)
+  );
+  const last = compounds.at(-1);
+
+  if (last === undefined) {
+    return ANYWHERE;
+  }
+
+  if (compounds.some((part) => part.bad)) {
+    return SHADOW_PARTS.test(single) ? ANYWHERE : null;
+  }
+
+  return compounds.some((part) => part.pseudo !== "")
+    ? null
+    : { key: keyOf(last.text), text: join(compounds) };
+};
+
+const subjectsOf = (
+  flat: FlatSheet,
+  names: ReadonlyMap<string, RegExp>
+): ReadonlyMap<string, readonly string[]> => {
+  const byKey = new Map<string, string[]>();
+
+  for (const item of flat.items) {
+    if (
+      item.names.some(
+        (name) =>
+          names.get(name)?.test(item.style.getPropertyValue(name).trim()) ===
+          true
+      )
+    ) {
+      for (const single of splitList(item.selector)) {
+        const subject = subjectText(single);
+        const list = byKey.get(subject?.key ?? "");
+
+        if (subject !== null && list) {
+          list.push(subject.text);
+        } else if (subject !== null) {
+          byKey.set(subject.key, [subject.text]);
+        }
+      }
+    }
+  }
+
+  return byKey;
+};
+
+const SUBJECTS = new WeakMap<
+  ReadonlyMap<string, RegExp>,
+  WeakMap<FlatSheet, ReadonlyMap<string, readonly string[]>>
+>();
+
+const mayDeclareOn = (
+  el: Element,
+  names: ReadonlyMap<string, RegExp>,
+  ctx: RuleContext
+): boolean => {
+  let memo = SUBJECTS.get(names);
+
+  if (!memo) {
+    memo = new WeakMap();
+    SUBJECTS.set(names, memo);
+  }
+
+  const keys = keysOf(el);
+
+  for (const sheet of cssIndexOf(el, ctx).sheets) {
+    const flat = flatOf(sheet);
+    const subjects =
+      flat === null ? null : derived(memo, flat, () => subjectsOf(flat, names));
+
+    if (
+      subjects !== null &&
+      keys.some((key) =>
+        (subjects.get(key) ?? []).some(
+          (text) => safeMatches(el, text) !== false
+        )
+      )
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const sizesOf = (sheets: readonly StyleSheet[]): number[] =>
   sheets.map((sheet) =>
     sheet instanceof CSSStyleSheet ? (sheetRules(sheet)?.length ?? -1) : -1
@@ -1431,6 +1523,7 @@ export {
   documentIndexOf,
   keyframesIn,
   matchingIn,
+  mayDeclareOn,
   prepareCss,
   safeMatches,
   subjectMatches,
