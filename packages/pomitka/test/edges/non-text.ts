@@ -357,6 +357,14 @@ const BOXES: readonly EdgeCase[] = [
     name: "radio card with text",
     why: "identified by its text; out of scope for the box check",
   },
+  {
+    expect: { "#t": "none" },
+    html: page(
+      '<div role="radiogroup" aria-label="Color" style="display:flex;gap:8px"><button type="button" role="radio" id="t" aria-checked="false" aria-label="Lemon" style="width:48px;height:48px;padding:0;border:0;border-radius:8px;background:#fef9c3"></button><button type="button" role="radio" aria-checked="true" aria-label="Sky" style="width:48px;height:48px;padding:0;border:0;border-radius:8px;background:#0369a1"></button></div>'
+    ),
+    name: "large color swatch radio with a pale fill",
+    why: "a 48 px swatch is bigger than a choice box, so it is not judged as one",
+  },
 ];
 
 const AFFECT_THUMB =
