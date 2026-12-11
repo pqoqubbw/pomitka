@@ -220,5 +220,11 @@
     "kind": "exclusion",
     "source": "SENTINELS = [ drop \"#040506\"",
     "reason": "With one sentinel an unknown color word reads as rgb(1, 2, 3) instead of unknown. Either value disagrees with the color the page computes for that element unless the page paints exactly rgb(1, 2, 3), so the sprite copy counts as restyled and the verdict is the same."
+  },
+  {
+    "file": "non-text-contrast",
+    "kind": "guard",
+    "source": "if (el instanceof HTMLInputElement || isInvisible(el)) { return null; }",
+    "reason": "check returns for every input before it calls thumbFinding. A slider thumb under visibility: hidden or opacity: 0 gets no finding without the guard either, because the walk under it finds nothing painted that shows."
   }
 ]
