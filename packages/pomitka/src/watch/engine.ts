@@ -787,7 +787,7 @@ const createEngine = (options: EngineOptions): Engine => {
   let changeId = 1;
   let mutations = 0;
   let removals = 0;
-  let pageAborts = 0;
+  const pageAborts = new Map<boolean, number>();
   let visits = 0;
   let groupStarts: number[] = [];
   let walkRestyle = false;
@@ -2190,12 +2190,20 @@ const createEngine = (options: EngineOptions): Engine => {
     staleLast = now;
   };
 
+  const doubtedOf = (el: Element, finding: Finding): Finding => {
+    const before = store.get(keyOf(el, finding));
+
+    return before?.tier === "certain" && sameData(before.data, finding.data)
+      ? finding
+      : { ...finding, reason: CHANGED_REASON, tier: "review" };
+  };
+
   const checkPage = async (
     draft: Draft,
     improve: boolean,
     confirmations: Confirmation[]
   ): Promise<PageRun> => {
-    const strict = pageAborts < PAGE_RETRIES;
+    const strict = (pageAborts.get(improve) ?? 0) < PAGE_RETRIES;
     const epoch = mutations;
     const since = performance.now();
     const found: { finding: Finding; el: Element; rule: Rule }[] = [];
@@ -2204,7 +2212,10 @@ const createEngine = (options: EngineOptions): Engine => {
       const findings = await drive(rule, strict);
 
       if (findings === null) {
-        pageAborts += stopped ? 0 : 1;
+        pageAborts.set(
+          improve,
+          (pageAborts.get(improve) ?? 0) + (stopped ? 0 : 1)
+        );
 
         return "aborted";
       }
@@ -2218,16 +2229,14 @@ const createEngine = (options: EngineOptions): Engine => {
     const keys = new Set<string>();
     let outcome: PageRun = "clean";
 
-    pageAborts = 0;
+    pageAborts.delete(improve);
 
     for (const { el, finding, rule } of found) {
       if (!ignored(el)) {
-        const settledFinding: Finding =
-          shaken && finding.tier === "certain"
-            ? { ...finding, reason: CHANGED_REASON, tier: "review" }
-            : finding;
+        const doubted = shaken && finding.tier === "certain";
+        const settledFinding = doubted ? doubtedOf(el, finding) : finding;
 
-        if (settledFinding !== finding) {
+        if (doubted) {
           outcome = "shaken";
         }
 
@@ -4125,6 +4134,10 @@ const createEngine = (options: EngineOptions): Engine => {
       if (marked.has(issue.el)) {
         seen.add(issue.el);
       }
+    }
+
+    if (!stopped && pageAborts.size > 0) {
+      return true;
     }
 
     const again = [...seen].filter((el) => el.isConnected && inside(el));

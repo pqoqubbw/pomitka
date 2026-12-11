@@ -11,6 +11,7 @@ const TICK_MS = 100;
 const SETTLE_WITHIN_MS = 3000;
 const FIND_WITHIN_MS = 700;
 const FRAME_GAP_MS = 100;
+const SLOW_RULE_MS = 250;
 
 const live: Instance[] = [];
 
@@ -23,6 +24,71 @@ const shakenSteps = function* shakenSteps(): Generator<
 
   return [{ rule: "probe-shaken", tier: "certain" }];
 };
+
+const slowSteps = function* slowSteps(): Generator<
+  number,
+  Finding[],
+  undefined
+> {
+  const from = performance.now();
+
+  while (performance.now() - from < SLOW_RULE_MS) {
+    yield Number.MAX_SAFE_INTEGER;
+  }
+
+  return [{ rule: "probe-slow", tier: "certain" }];
+};
+
+const nextFrames = async (): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        resolve();
+      });
+    });
+  });
+};
+
+const shakenStrip = (): { probe: Rule; shake: () => void } => {
+  document.body.innerHTML = `<main><div id="track" style="display: flex; overflow-x: auto; width: 300px">${Array.from({ length: 40 }, (_, index) => `<span style="flex: none; width: 80px">Item ${index}</span>`).join("")}</div></main>`;
+
+  const track = document.querySelector("#track");
+  let armed = false;
+
+  return {
+    probe: {
+      meta: {
+        family: "structure",
+        help: "",
+        id: "probe-shaken",
+        label: "",
+        level: "a",
+        title: "",
+        wcag: "",
+      },
+      prepare: function* prepare() {
+        if (track && armed) {
+          armed = false;
+          track.scrollLeft += 120;
+
+          yield nextFrames();
+        }
+
+        return () => {
+          armed = false;
+        };
+      },
+      scope: "page",
+      steps: shakenSteps,
+    },
+    shake: () => {
+      armed = true;
+    },
+  };
+};
+
+const tiersOf = (instance: Instance): string[] =>
+  instance.issues().map((issue) => `${issue.rule} ${issue.tier}`);
 
 describe("a page that never settles", () => {
   afterEach(() => {
@@ -171,51 +237,87 @@ describe("a page that never settles", () => {
     expect(counts).toStrictEqual([0, 0]);
   });
 
-  it("rechecks a page rule a script scroll shook before its steps began, so the finding stays certain", async () => {
-    document.body.innerHTML = `<main><div id="track" style="display: flex; overflow-x: auto; width: 300px">${Array.from({ length: 40 }, (_, index) => `<span style="flex: none; width: 80px">Item ${index}</span>`).join("")}</div></main>`;
+  it("brings in a page finding a script scroll shook as review and confirms it on the recheck", async () => {
+    const strip = shakenStrip();
+    const instance = createPomitka({ rules: [strip.probe] });
+    const seen = new Set<string>();
 
-    const track = document.querySelector("#track");
-    let scrolls = 1;
+    instance.subscribe(() => {
+      for (const tier of tiersOf(instance)) {
+        seen.add(tier);
+      }
+    });
+
+    live.push(instance);
+    strip.shake();
+    await instance.settled(SETTLE_WITHIN_MS);
+    await flushOf(instance)?.();
+
+    expect([...seen, ...tiersOf(instance)]).toStrictEqual([
+      "probe-shaken review",
+      "probe-shaken certain",
+      "probe-shaken certain",
+    ]);
+  });
+
+  it("keeps a certain page finding certain while a rescan a script scroll shook waits for its recheck", async () => {
+    const strip = shakenStrip();
+    const instance = createPomitka({ rules: [strip.probe] });
+    const seen = new Set<string>();
+
+    live.push(instance);
+    await instance.settled(SETTLE_WITHIN_MS);
+
+    instance.subscribe(() => {
+      for (const tier of tiersOf(instance)) {
+        seen.add(tier);
+      }
+    });
+
+    strip.shake();
+    instance.rescan();
+    await instance.settled(SETTLE_WITHIN_MS);
+    await flushOf(instance)?.();
+
+    expect([...seen, ...tiersOf(instance)]).toStrictEqual([
+      "probe-shaken certain",
+      "probe-shaken certain",
+    ]);
+  });
+
+  it("finishes a long page rule on a page with a 100 ms clock once its retries run out", async () => {
+    document.body.innerHTML = '<main><p id="clock">0</p></main>';
+
+    const clock = document.querySelector("#clock");
+    const tick = window.setInterval(() => {
+      if (clock) {
+        clock.textContent = String(Number(clock.textContent) + 1);
+      }
+    }, TICK_MS);
     const probe: Rule = {
       meta: {
         family: "structure",
         help: "",
-        id: "probe-shaken",
+        id: "probe-slow",
         label: "",
         level: "a",
         title: "",
         wcag: "",
       },
-      prepare: function* prepare() {
-        if (track && scrolls > 0) {
-          scrolls -= 1;
-          track.scrollLeft += 120;
-
-          yield new Promise<void>((resolve) => {
-            requestAnimationFrame(() => {
-              requestAnimationFrame(() => {
-                resolve();
-              });
-            });
-          });
-        }
-
-        return () => {
-          scrolls = 0;
-        };
-      },
       scope: "page",
-      steps: shakenSteps,
+      steps: slowSteps,
     };
-    const instance = createPomitka({ rules: [probe] });
 
-    live.push(instance);
-    await instance.settled(SETTLE_WITHIN_MS);
-    await flushOf(instance)?.();
+    try {
+      const instance = createPomitka({ rules: [probe] });
 
-    expect(
-      instance.issues().map((issue) => `${issue.rule} ${issue.tier}`)
-    ).toStrictEqual(["probe-shaken certain"]);
+      live.push(instance);
+      await instance.settled(SETTLE_WITHIN_MS);
+
+      expect(tiersOf(instance)).toStrictEqual(["probe-slow review"]);
+    } finally {
+      window.clearInterval(tick);
+    }
   });
 
   it("mariadb.org settles while a script scrolls its sponsor strip every 40 ms", async () => {
