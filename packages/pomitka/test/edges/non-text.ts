@@ -590,6 +590,15 @@ const SWITCHES: readonly EdgeCase[] = [
   },
   {
     expect: { "#t": "review" },
+    html: page(
+      '<button type="button" role="switch" id="t" aria-checked="false" aria-label="Wifi" style="position:relative;display:block;width:32px;height:18px;padding:0;border:0;border-radius:999px;background:rgb(100, 100, 100)"><i style="position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:rgb(110, 110, 110);box-shadow:0 1px 2px rgba(0,0,0,.1),0 0 0 1px #b8b8b8"></i></button>',
+      "rgb(150, 150, 150)"
+    ),
+    name: "gray switch whose thumb ring is just under 3:1 against the track",
+    why: "the ring is 2.98:1, within rounding of the threshold, review",
+  },
+  {
+    expect: { "#t": "review" },
     html: affect(`${AFFECT_THUMB};filter:drop-shadow(0 0 1px #000)`),
     name: "light switch whose thumb has a drop-shadow filter",
     why: "the filter draws an edge the box colors do not show, review",

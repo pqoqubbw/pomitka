@@ -2136,6 +2136,7 @@ const judged = (
   (look.cues.length > 0 ? 1 : 0) + Math.max(pseudos.depth, children.depth) >=
     2 &&
   Math.max(pseudos.outer, children.outer) < NEED &&
+  Math.max(pseudos.best, children.best) <= NEED - MARGIN &&
   contentOf(visual, ctx).kind === "empty";
 
 const boxReasons = (

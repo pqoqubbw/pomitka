@@ -208,5 +208,17 @@
     "kind": "guard",
     "source": "if (scene === null) { return null; } #2",
     "reason": "sceneOf returns null for a slider thumb only when a clipping ancestor hides it. Without the guard lookOf throws on the null scene, and the engine drops a check that throws, so the thumb gets no finding either way."
+  },
+  {
+    "file": "non-text-contrast",
+    "kind": "guard",
+    "source": "if (subset.every((layer) => layer.ring)) { return false; }",
+    "reason": "Rings are already read exactly as cues. A rings-only subset reaches 2.95:1 only when the stacked ring cue does too, and that cue then passes at 3:1, falls in the rounding window that decide reviews on the control itself, or stops the switch from counting as judged. Either way the soft-shadow reason the mutant adds lands on a result that is already review or a pass."
+  },
+  {
+    "file": "non-text-contrast",
+    "kind": "exclusion",
+    "source": "SENTINELS = [ drop \"#040506\"",
+    "reason": "With one sentinel an unknown color word reads as rgb(1, 2, 3) instead of unknown. Either value disagrees with the color the page computes for that element unless the page paints exactly rgb(1, 2, 3), so the sprite copy counts as restyled and the verdict is the same."
   }
 ]
