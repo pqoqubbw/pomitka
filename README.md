@@ -511,4 +511,6 @@ pomitka takes issues, not pull requests. [CONTRIBUTING.md](https://github.com/pq
 
 ## License
 
-MIT. The embedded Inter and Paper Mono subsets are under the SIL Open Font License 1.1, and their license texts ship in `fonts/`.
+[PolyForm Shield 1.0.0](https://github.com/pqoqubbw/pomitka/blob/main/LICENSE). You can use pomitka for free in any project, commercial ones included, and you can change it and ship it with your app. You can't use it to build a product or service that competes with pomitka. Versions 0.0.2 and earlier stay under MIT.
+
+The embedded Inter and Paper Mono subsets are under the SIL Open Font License 1.1, and their license texts ship in `fonts/`.
