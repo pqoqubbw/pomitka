@@ -8,6 +8,21 @@ const DUE = new Map<number, number>();
 
 const PENDING = new WeakMap<RuleContext, Batch>();
 
+const HOLDS = { count: 0 };
+
+const holdRechecks = (): (() => void) => {
+  let held = true;
+
+  HOLDS.count += 1;
+
+  return () => {
+    if (held) {
+      held = false;
+      HOLDS.count -= 1;
+    }
+  };
+};
+
 const settle = (due: number): void => {
   const left = (DUE.get(due) ?? 1) - 1;
 
@@ -121,6 +136,10 @@ const recheckQuietly = (ctx: RuleContext, wait: number, el: Element): void => {
 };
 
 const rechecksPending = (): boolean => {
+  if (HOLDS.count > 0) {
+    return true;
+  }
+
   const now = performance.now();
 
   for (const due of DUE.keys()) {
@@ -132,4 +151,4 @@ const rechecksPending = (): boolean => {
   return false;
 };
 
-export { recheckLater, recheckQuietly, rechecksPending };
+export { holdRechecks, recheckLater, recheckQuietly, rechecksPending };

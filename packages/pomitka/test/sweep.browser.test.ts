@@ -4,7 +4,7 @@ import { trackHosts } from "../src/live/hosts";
 import { contrast } from "../src/rules/contrast";
 import { name } from "../src/rules/name";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 
 const BAR =
   '<div style="background: #5c2d91; padding: 12px"><slot></slot></div>';
@@ -86,12 +86,14 @@ const SLOTS = `
   </section>
 `;
 
+const INLINE_BLOCK = REPLAYS ? "contrast:certain" : "contrast:review";
+
 const INLINE = `
   <section>
     <div style="background: #22252b; padding: 16px">
       <code style="background: #ebeef2"><pre style="color: #bec4cc; margin: 0">ember install ember-concurrency</pre></code>
       <code style="background: #ebeef2"><div style="display: contents"><pre style="color: #bec4cc; margin: 0">inside display contents</pre></div></code>
-      <code style="background: #ebeef2"><span data-expect="contrast:review" style="display: inline-block; color: #bec4cc">inline block</span></code>
+      <code style="padding: 4px; background: #ebeef2; font: 16px/24px sans-serif"><span data-expect="${INLINE_BLOCK}" style="display: inline-block; color: #bec4cc">inline block</span></code>
       <code data-expect="contrast:certain" style="background: #ebeef2; color: #bec4cc">text in the inline itself</code>
       <span style="background: #ebeef2"><em data-expect="contrast:certain" style="color: #bec4cc">nested inline</em></span>
     </div>

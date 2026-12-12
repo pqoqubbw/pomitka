@@ -853,6 +853,41 @@ const shadowBands = (shadow: string, rect: DOMRect): DOMRect[] =>
         return outside(rect, x, y, spread + blur);
       });
 
+const outlines = (style: CSSStyleDeclaration): boolean =>
+  style.outlineStyle !== "none" &&
+  leadingNumber(style.outlineWidth) > 0 &&
+  parseColor(style.outlineColor)?.rgba.a !== 0;
+
+const outlineBands = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] => {
+  if (!outlines(style)) {
+    return [];
+  }
+
+  const offset = leadingNumber(style.outlineOffset) || 0;
+  const left = rect.left - offset;
+  const top = rect.top - offset;
+
+  return outside(
+    new DOMRect(
+      left,
+      top,
+      Math.max(0, rect.right + offset - left),
+      Math.max(0, rect.bottom + offset - top)
+    ),
+    0,
+    0,
+    leadingNumber(style.outlineWidth)
+  );
+};
+
+const haloBands = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] => [
+  ...shadowBands(style.boxShadow, rect),
+  ...outlineBands(style, rect),
+];
+
+const haloed = (style: CSSStyleDeclaration): boolean =>
+  visibleShadow(style.boxShadow) || outlines(style);
+
 const FILTER_FN =
   /(?<name>blur|drop-shadow)\((?<args>(?:[^()]|\([^()]*\))*)\)/gu;
 
@@ -1932,10 +1967,14 @@ export {
   imagesSized,
   inertFilter,
   paintedBox,
+  paintsBox,
   PSEUDOS,
   pseudoBox,
   pseudoLook,
   SHADOW_SPLIT,
+  haloBands,
+  haloed,
+  outlines,
   shadowBands,
   shadowReach,
   shadowTones,

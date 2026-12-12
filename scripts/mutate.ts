@@ -95,7 +95,10 @@ const ORACLE_MAPS: readonly [string, string][] = [
   ["axe.browser.test.ts", "axe-map.json"],
 ];
 const PIXEL_ORACLES: Record<string, readonly string[]> = {
-  contrast: ["contrast-oracle.browser.test.ts"],
+  contrast: [
+    "contrast-oracle.browser.test.ts",
+    "replay-oracle.browser.test.ts",
+  ],
   "non-text-contrast": ["non-text-contrast-oracle.browser.test.ts"],
 };
 const GUARD_BODY =

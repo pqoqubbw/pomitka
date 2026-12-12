@@ -5,6 +5,7 @@ import { RULES } from "../src/rules";
 import type { Rule, Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
+import { replayed } from "./replayed";
 
 const isOwn = (el: Element): boolean => tagOf(el).startsWith("pomitka");
 
@@ -44,6 +45,7 @@ const audit = async (
   }
 
   await done;
+  await replayed(engine);
 
   return engine;
 };
@@ -77,12 +79,16 @@ const found = (engine: Pick<Engine, "issues">): Map<Element, string[]> => {
   return map;
 };
 
+const REPLAYS = server.browser !== "webkit";
+
+const ENGINE_EXPECT = `expect${server.browser.charAt(0).toUpperCase()}${server.browser.slice(1)}`;
+
 const expected = (el: Element, target: Target): string[] => {
   const data =
     el instanceof HTMLElement || el instanceof SVGElement
       ? el.dataset
       : undefined;
-  const base = data?.expect?.split(" ") ?? [];
+  const base = (data?.[ENGINE_EXPECT] ?? data?.expect)?.split(" ") ?? [];
   const aaa = target === "aaa" ? (data?.expectAaa?.split(" ") ?? []) : [];
 
   return [...base, ...aaa].filter((key) => key !== "").toSorted();
@@ -100,7 +106,9 @@ const mismatches = (
   const actual = found(engine);
   const checked = new Set<Element>([
     ...document.body.querySelectorAll("section *"),
-    ...document.querySelectorAll("[data-expect], [data-expect-aaa]"),
+    ...document.querySelectorAll(
+      `[data-expect], [data-expect-aaa], [data-expect-${server.browser}]`
+    ),
     ...actual.keys(),
   ]);
 
@@ -135,4 +143,13 @@ const sleep = async (ms: number): Promise<void> => {
   });
 };
 
-export { audit, isOwn, mismatches, parkPointer, pressTab, settled, sleep };
+export {
+  audit,
+  isOwn,
+  mismatches,
+  parkPointer,
+  pressTab,
+  REPLAYS,
+  settled,
+  sleep,
+};

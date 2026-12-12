@@ -36,7 +36,7 @@ const disc = (radius: string, want: string): string => `
 
 const CASES: readonly { name: string; html: string }[] = [
   {
-    html: `${disc("50%", 'data-expect="contrast:review"')}${disc("8px", 'data-expect="contrast:certain"')}`,
+    html: `${disc("50%", 'data-expect-webkit="contrast:review"')}${disc("8px", 'data-expect="contrast:certain"')}`,
     name: "text in the corner of a disc rounded by a percentage",
   },
   {
@@ -61,13 +61,13 @@ const CASES: readonly { name: string; html: string }[] = [
           <p data-expect="contrast:review" style="margin: 0; color: rgb(139, 141, 152)">A real grayscale</p>
         </div>
         <div style="filter: brightness(1.2); padding: 16px">
-          <p data-expect="contrast:review" style="margin: 0; color: rgb(28, 32, 36)">A real brightness change</p>
+          <p data-expect-webkit="contrast:review" style="margin: 0; color: rgb(28, 32, 36)">A real brightness change</p>
         </div>
         <div style="filter: hue-rotate(360deg); padding: 16px">
           <p data-expect="contrast:certain" style="margin: 0; color: rgb(139, 141, 152)">A full turn of hue</p>
         </div>
         <div style="filter: hue-rotate(180deg); padding: 16px">
-          <p data-expect="contrast:review" style="margin: 0; color: rgb(139, 141, 152)">Half a turn of hue</p>
+          <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="margin: 0; color: rgb(139, 141, 152)">Half a turn of hue</p>
         </div>
       </div>`,
     name: "laravel.com/cloud hero under the end state of a blur entrance animation",

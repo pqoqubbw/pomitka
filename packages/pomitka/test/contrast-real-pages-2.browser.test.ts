@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { COVERED_REASON, MEDIA_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 
 const GLOW =
   "radial-gradient(circle, rgba(45, 115, 255, 0.18), rgba(0, 0, 0, 0) 62%)";
@@ -411,6 +411,69 @@ const CASES: readonly { name: string; html: string }[] = [
     ),
     name: "mintlify.design collapsed code block, trap: plain code in one text node across the cut stays judged on the band",
   },
+  {
+    html: `
+      <style>html { height: 100%; overflow-x: clip } body { margin: 0; overflow-x: clip; background: rgb(250, 249, 248) }</style>
+      <div style="overflow-x: clip; background: rgb(250, 249, 248)">
+        <div style="height: 3000px"></div>
+        <a data-expect="contrast:review" href="#features" style="display: inline-flex; align-items: center; height: 52px; padding: 0 24px; border-radius: 80px; background-image: linear-gradient(104deg, rgb(1, 69, 186), rgb(0, 97, 226) 48%, rgb(75, 156, 246)); color: rgb(255, 255, 255); font: 600 16px/24px sans-serif; text-decoration: none">Learn more</a>
+      </div>`,
+    name: "cosine.sh gradient button below the fold of a page whose root clips only sideways is judged on its gradient, not on the page",
+  },
+  {
+    html: `
+      <div style="position: relative; width: 480px; background: rgb(250, 250, 251); font: 12px/18px sans-serif">
+        <span style="position: fixed; inset: 0; z-index: -10; pointer-events: none"></span>
+        <span style="position: absolute; inset: 0; overflow: hidden; pointer-events: none"></span>
+        <table style="width: 100%; border-collapse: collapse; background: rgb(255, 255, 255)">
+          <tbody>
+            <tr style="border-bottom: 1px solid rgb(229, 231, 235)">
+              <td style="overflow: hidden; padding: 12px">
+                <a href="#partner" style="position: relative; z-index: 10; display: inline-block; padding: 2px 8px; border-radius: 999px; background: rgba(8, 145, 178, 0.07); color: rgb(14, 116, 144); font-weight: 600; text-decoration: none">Partner</a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>`,
+    name: "docs.sqd.dev badge with a faint tint in a table, over page-wide decoration holders that paint nothing",
+  },
+  {
+    html: `
+      <style>html { background: rgb(9, 11, 12) }</style>
+      <div style="position: relative; color: rgb(229, 231, 235); font: 14px/20px sans-serif">
+        <span style="position: fixed; inset: 0; z-index: -10; pointer-events: none"></span>
+        <nav style="position: sticky; top: 0; width: 280px; padding: 12px">
+          <a href="#create" style="display: flex; align-items: center; gap: 8px; color: rgb(209, 213, 219); text-decoration: none">
+            <span style="padding: 1px 4px; border-radius: 4px; background: oklab(0.800349 -0.160317 0.0862818 / 0.2); color: rgb(74, 222, 128); font: 700 8.8px/14px sans-serif">POST</span>
+            Create a pipeline
+          </a>
+        </nav>
+      </div>`,
+    name: "docs.goldsky.com method pill with a tint straight on the page color, over a page-wide decoration holder that paints nothing",
+  },
+  {
+    html: `
+      <style>body { margin: 0; background: rgb(247, 247, 248) }</style>
+      <header style="position: fixed; top: 20px; right: 60px; left: 60px; z-index: 4; height: 56px; font: 550 16px/16px sans-serif">
+        <div style="position: absolute; inset: 0; border-radius: 16px; background: rgba(255, 255, 255, 0.88); box-shadow: rgba(37, 8, 53, 0.04) 0 8px 16px -4px"></div>
+        <a href="#login" style="position: relative; display: flex; align-items: center; width: max-content; height: 48px; margin: 4px; padding: 4px 12px; box-sizing: border-box; border-radius: 12px; background: rgba(34, 10, 51, 0.05); color: rgb(34, 10, 51); text-decoration: none">Log in</a>
+      </header>`,
+    name: "whimsical.com header button with a faint tint over the header's translucent bar",
+  },
+  {
+    html: `
+      <div style="position: relative; display: grid; overflow: clip; width: 405px; padding: 53px 80px; border-radius: 12px; background: oklch(0.9547 0.0095 119.58 / 0.12); font: 12px/16px sans-serif">
+        <div style="position: relative; display: flex; flex-direction: column; gap: 17px">
+          <div style="height: 31px; border-radius: 8px; background: oklch(0.2482 0.0129 331.51); box-shadow: oklch(0 0 0 / 0.1) 0 5px 11px 0, oklch(0 0 0 / 0.09) 0 19px 19px 0, oklch(0 0 0 / 0.05) 0 44px 26px 0"></div>
+          <div style="position: relative; overflow: clip; padding: 9px 6px; border-radius: 8px; background: oklch(0.2482 0.0129 331.51); color: oklch(0.9559 0.1251 121.48)">
+            <ul style="margin: 0; padding: 0; list-style: none">
+              <li style="padding: 8px"><span data-expect="contrast:certain" style="opacity: 0.4">Sound Alert</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>`,
+    name: "cerrion.com dimmed label on an opaque panel fails though the shadow of an earlier block falls under the panel",
+  },
 ];
 
 describe("contrast on more rows taken from real pages", () => {
@@ -473,7 +536,7 @@ describe("contrast on more rows taken from real pages", () => {
     ]);
   });
 
-  it("mintlify.com testimonial text over a photo card names the photo, not cover, unless a plain panel also blocks it", async () => {
+  it("mintlify.com testimonial text over a photo card passes where the scrim is dark enough for any photo, and names the photo, not cover, where it is not", async () => {
     document.body.innerHTML = `<section>
       <div style="position: relative; width: 480px; height: 360px; background: rgb(250, 248, 245); font: 14px/20px sans-serif">
         <button type="button" style="all: unset; display: inline-block; width: 100%; height: 100%">
@@ -481,6 +544,9 @@ describe("contrast on more rows taken from real pages", () => {
           <div style="position: absolute; inset: 0; background-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0))"></div>
           <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px">
             <p id="quote" style="margin: 0; color: rgb(255, 255, 255)">Matt Palmer</p>
+          </div>
+          <div style="position: absolute; left: 0; right: 0; top: 0; padding: 24px">
+            <p id="role" style="margin: 0; color: rgb(255, 255, 255)">Head of Developer Relations</p>
           </div>
         </button>
         <span style="pointer-events: none; position: absolute; inset: 0; z-index: 10; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1)"></span>
@@ -504,7 +570,8 @@ describe("contrast on more rows taken from real pages", () => {
         .toSorted()
     ).toStrictEqual([
       `boxed:review:${COVERED_REASON}`,
-      `quote:review:${MEDIA_REASON}`,
+      ...(REPLAYS ? [] : [`quote:review:${MEDIA_REASON}`]),
+      `role:review:${MEDIA_REASON}`,
       `split:review:${COVERED_REASON}`,
     ]);
   });

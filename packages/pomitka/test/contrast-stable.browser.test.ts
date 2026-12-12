@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { start } from "../src";
-import { VEIL_REASON } from "../src/core/reasons";
+import { COVERED_REASON, VEIL_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import { labelFor } from "../src/rules/label-for";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, REPLAYS } from "./helpers";
 import { settle } from "./settle";
 
 const TEXT = "margin:0;font:16px/24px sans-serif;background:#fff;";
@@ -100,7 +100,7 @@ describe("contrast decided without the viewport", () => {
     await settle(engine);
 
     expect(snapshot(engine)).toStrictEqual([
-      "covered:contrast:review:measured on its own background, but another element might cover it",
+      ...(REPLAYS ? [] : [`covered:contrast:review:${COVERED_REASON}`]),
       "far:contrast:certain:",
       "near:contrast:certain:",
     ]);
@@ -499,27 +499,33 @@ describe("text in a fixed banner over page text", () => {
   afterEach(cleanUp);
 
   it.each([
-    { gap: 52, want: "banner:contrast:review" },
+    {
+      gap: 52,
+      want: REPLAYS ? "banner:contrast:certain" : "banner:contrast:review",
+    },
     { gap: 400, want: "banner:contrast:certain" },
-  ])("gives $want from any start scroll", async ({ gap, want }) => {
-    document.body.innerHTML = bannerPage(gap);
+  ])(
+    "gives $want from any start scroll with page text $gap px before the fold",
+    async ({ gap, want }) => {
+      document.body.innerHTML = bannerPage(gap);
 
-    const runs: string[][] = [];
+      const runs: string[][] = [];
 
-    for (const y of [0, 600, 0]) {
-      scrollTo(0, y);
+      for (const y of [0, 600, 0]) {
+        scrollTo(0, y);
 
-      const engine = await audit("aa", [contrast]);
+        const engine = await audit("aa", [contrast]);
 
-      engines.push(engine);
-      await settle(engine);
-      runs.push(snapshot(engine).map((line) => line.split(":", 3).join(":")));
-      engine.stop();
-      engines.pop();
+        engines.push(engine);
+        await settle(engine);
+        runs.push(snapshot(engine).map((line) => line.split(":", 3).join(":")));
+        engine.stop();
+        engines.pop();
+      }
+
+      expect(runs).toStrictEqual([[want], [want], [want]]);
     }
-
-    expect(runs).toStrictEqual([[want], [want], [want]]);
-  });
+  );
 });
 
 const SCROLLED_SHELL = `

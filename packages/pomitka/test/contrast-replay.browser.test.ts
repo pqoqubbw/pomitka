@@ -1,0 +1,417 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import { RESTLESS_MS, RESTLESS_TRIES, replayBusy } from "../src/core/replay";
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches, REPLAYS } from "./helpers";
+import { replayed } from "./replayed";
+
+const PHOTO =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4' fill='%23e8e8e8'/%3E%3C/svg%3E";
+
+const CARD = "position: relative; width: 420px; height: 72px";
+
+const FILL = "position: absolute; inset: 0; width: 100%; height: 100%";
+
+const TEXT =
+  "position: relative; margin: 0; padding: 24px; font: 16px/24px sans-serif";
+
+const photo = (style = ""): string =>
+  `<img alt="" src="${PHOTO}" style="${FILL}; object-fit: cover; ${style}">`;
+
+const veil = (background: string, style = ""): string =>
+  `<div style="${FILL}; background: ${background}; ${style}"></div>`;
+
+const DARK = veil("rgba(0, 0, 0, 0.75)");
+
+const PALE = veil("rgba(255, 255, 255, 0.75)");
+
+const wanted = (want: string): string =>
+  want === "" ? "" : `data-expect="${want}"`;
+
+const text = (id: string, color: string, want: string): string =>
+  `<p id="${id}" ${wanted(want)} style="${TEXT}; color: ${color}">Text over a photo</p>`;
+
+const card = (inside: string, style = ""): string =>
+  `<div style="${CARD}; ${style}">${inside}</div>`;
+
+const stack = (id: string, far: string, tint: string, want: string): string =>
+  card(
+    `${veil(`linear-gradient(53deg, rgb(30, 236, 178), ${far})`)}<div style="position: relative; box-sizing: border-box; height: 100%; padding: 7px; background: ${tint}; background-clip: content-box"><p id="${id}" ${wanted(want)} style="margin: 0; font: 16px/24px sans-serif; white-space: nowrap; color: rgb(29, 29, 29)">Dark text on a veil over a gradient</p></div>`,
+    "background: rgb(44, 55, 203)"
+  );
+
+const WHITE = "rgb(255, 255, 255)";
+
+const UNPLAYED = 'data-expect-webkit="contrast:review"';
+
+const LINE = "margin: 0; font: 16px/24px sans-serif; white-space: nowrap";
+
+const HEADLINE =
+  "margin: 0; font: 700 28px/36px sans-serif; white-space: nowrap";
+
+const layered = (
+  id: string,
+  under: string,
+  tint: string,
+  attrs: string
+): string =>
+  `<div style="position: relative; isolation: isolate; overflow: hidden; width: 300px; height: 60px; background: rgb(255, 255, 255)">${under}<div style="position: relative; box-sizing: border-box; height: 100%; padding: 7px; background: ${tint}"><p id="${id}" ${attrs}>Sample text</p></div></div>`;
+
+const panel = (
+  id: string,
+  under: string,
+  tint: string,
+  attrs: string
+): string =>
+  layered(
+    id,
+    `<div style="position: absolute; inset: 0; background: ${under}"></div>`,
+    tint,
+    attrs
+  );
+
+const RING =
+  '<div style="position: absolute; left: 140px; top: 20px; width: 20px; height: 20px; box-shadow: 0 0 0 200px rgb(128, 128, 128)"></div>';
+
+const STROKE =
+  '<svg aria-hidden="true" viewBox="0 0 300 60" style="position: absolute; inset: 0; width: 300px; height: 60px"><path d="M 0 30 H 300" stroke="rgb(128, 128, 128)" stroke-width="60" fill="none"></path></svg>';
+
+const RAMP = "linear-gradient(90deg, rgb(20, 20, 20), rgb(240, 240, 240))";
+
+const BLACK = "rgb(0, 0, 0)";
+
+const PASSING = card(`${photo()}${DARK}${text("passing", WHITE, "")}`);
+
+const FAILING = card(
+  `${photo()}${DARK}${text("failing", "rgb(85, 85, 85)", "contrast:certain")}`
+);
+
+const ROOTS: readonly { name: string; css: string; wrap: string }[] = [
+  {
+    css: "html { height: 100%; overflow-x: clip } body { height: 100%; margin: 0 }",
+    name: "a root that clips only sideways",
+    wrap: "",
+  },
+  {
+    css: "html { height: 100% } body { height: 100%; margin: 0; overflow-x: hidden }",
+    name: "a body whose overflow goes to the viewport",
+    wrap: "",
+  },
+  {
+    css: "html { height: 100%; overflow-x: hidden } body { margin: 0 }",
+    name: "a root whose hidden overflow goes to the viewport",
+    wrap: "",
+  },
+  {
+    css: "body { margin: 0 }",
+    name: "a short wrapper that clips only sideways",
+    wrap: "height: 400px; overflow-x: clip",
+  },
+  {
+    css: "body { margin: 0 }",
+    name: "a short rounded wrapper that clips only sideways",
+    wrap: "height: 400px; overflow-x: clip; border-radius: 12px",
+  },
+];
+
+const tiers = (engine: Engine): string[] =>
+  [...engine.issues.values()]
+    .map((issue) => `${issue.el.id}:${issue.tier}`)
+    .toSorted();
+
+describe("contrast over a photo under a scrim", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.innerHTML = "";
+  });
+
+  it("is decided from the scrim alone, and left for review in WebKit, which draws shadows, tiled dots and one-axis clips differently inside an SVG image", async () => {
+    document.body.innerHTML = `<section>
+      ${card(`${photo()}${DARK}<p id="passing" ${UNPLAYED} style="${TEXT}; color: ${WHITE}">Text over a photo</p>`)}
+      ${card(`${photo()}${veil("rgba(0, 0, 0, 0.3)")}${text("weak", WHITE, "contrast:review")}`)}
+      ${card(`${photo()}${DARK}<p id="failing" data-expect="contrast:certain" ${UNPLAYED} style="${TEXT}; color: rgb(85, 85, 85)">Text over a photo</p>`)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges text on a translucent panel by what lies under the panel, and decides alone when the panel hides it enough", async () => {
+    document.body.innerHTML = `<section>
+      ${panel("darker", "rgb(160, 160, 160)", "rgba(0, 0, 0, 0.8)", `${UNPLAYED} style="${HEADLINE}; color: rgb(110, 110, 110)"`)}
+      ${panel("duller", "rgb(30, 236, 178)", "rgba(241, 24, 190, 0.85)", `data-expect="contrast:certain" ${UNPLAYED} style="${LINE}; color: rgb(29, 29, 29)"`)}
+      ${panel("same", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0.8)", `data-expect="contrast:certain" ${UNPLAYED} style="${HEADLINE}; color: rgb(110, 110, 110)"`)}
+      ${panel("empty", "none", "rgba(8, 145, 178, 0.07)", `style="${LINE}; color: rgb(14, 116, 144)"`)}
+      ${layered("ring", RING, "rgba(0, 0, 0, 0.8)", `data-expect="contrast:review" style="${HEADLINE}; color: rgb(110, 110, 110)"`)}
+      ${layered("stroke", STROKE, "rgba(0, 0, 0, 0.8)", `data-expect="contrast:review" style="${HEADLINE}; color: rgb(110, 110, 110)"`)}
+      ${panel("pale-under", "rgb(240, 240, 240)", "rgba(255, 255, 255, 0.3)", `style="${LINE}; color: rgb(60, 60, 60)"`)}
+      ${panel("veiled", RAMP, "rgba(255, 255, 255, 0.9)", `style="${LINE}; color: rgb(60, 60, 60)"`)}
+      ${panel("veiled-pale", RAMP, "rgba(255, 255, 255, 0.9)", `data-expect="contrast:certain" style="${LINE}; color: rgb(190, 190, 190)"`)}
+      ${panel("dimmed", "rgb(150, 150, 150)", "none; opacity: 0.7", `data-expect="contrast:certain" ${UNPLAYED} style="${LINE}; color: rgb(40, 40, 40)"`)}
+      ${panel("dimmed-alone", "none", "none; opacity: 0.7", `style="${LINE}; color: rgb(40, 40, 40)"`)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});
+
+describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    document.body.replaceChildren();
+    scrollTo(0, 0);
+  });
+
+  it("allows more rendering error when a blurred shadow is in the scene", async () => {
+    const edge = veil("rgba(0, 0, 0, 0.553)");
+
+    document.body.innerHTML = `<section>
+      ${card(`${photo()}${edge}${text("sharp", WHITE, "")}`)}
+      ${card(`${photo()}${edge}${text("soft", WHITE, "contrast:review")}`, "box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2)")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("refuses unknown content under a filter or blend it cannot bound", async () => {
+    document.body.innerHTML = `<section>
+      ${card(`${photo()}${DARK}${text("hue", WHITE, "contrast:review")}`, "filter: hue-rotate(90deg)")}
+      ${card(`${photo()}${photo("filter: invert(1); opacity: 0.5")}${text("inverted-pair", BLACK, "contrast:review")}`)}
+      ${card(`${photo("filter: saturate(3)")}${DARK}${text("saturated-twice", WHITE, "contrast:review")}`, "filter: saturate(2)")}
+      ${card(`${photo("filter: saturate(3)")}${DARK}${text("saturated-gray", WHITE, "contrast:review")}`, "filter: grayscale(1)")}
+      ${card(`${photo("filter: saturate(3)")}${PALE}${text("saturated-inverted", BLACK, "contrast:review")}`, "filter: invert(1)")}
+      ${card(`${photo()}${veil("rgb(51, 51, 51)", "mix-blend-mode: difference")}${DARK}${text("difference", WHITE, "contrast:review")}`)}
+      ${card(`${photo("filter: saturate(3)")}${DARK}${text("saturated-once", WHITE, "")}`)}
+      ${card(`${photo()}${DARK}${text("gray", WHITE, "")}`, "filter: grayscale(1)")}
+      ${card(`${photo()}${PALE}${text("inverted-once", BLACK, "")}`, "filter: invert(1)")}
+      ${card(`${photo()}${veil("rgb(51, 51, 51)", "mix-blend-mode: multiply")}${text("multiply", WHITE, "")}`)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("reports the colors the browser painted, not the widened bounds it decides on", async () => {
+    document.body.innerHTML = `<section>
+      ${panel("shown-strong", "rgb(160, 160, 160)", "rgba(0, 0, 0, 0.8)", `style="${LINE}; color: rgb(110, 110, 110)"`)}
+      ${panel("shown-weak", "rgb(100, 100, 100)", "rgba(0, 0, 0, 0.4)", `style="${LINE}; color: rgb(140, 140, 140)"`)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()]
+        .map(({ data, el, tier }) => [
+          el.id,
+          tier,
+          data?.bg,
+          data?.fg,
+          data?.ratio,
+        ])
+        .toSorted(([a], [b]) => String(a).localeCompare(String(b)))
+    ).toStrictEqual([
+      ["shown-strong", "certain", "rgb(32 32 32)", "rgb(110 110 110)", 3.19],
+      ["shown-weak", "certain", "rgb(60 60 60)", "rgb(140 140 140)", 3.28],
+    ]);
+  });
+
+  it("judges text on a tinted panel over a gradient layer by what shows through the tint", async () => {
+    document.body.innerHTML = `<section>
+      ${stack("pink", "rgb(54, 129, 206)", "rgba(241, 24, 190, 0.85)", "contrast:certain")}
+      ${stack("white", "rgb(154, 229, 206)", "rgba(255, 255, 255, 0.85)", "")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it.each(ROOTS)(
+    "judges text below the fold of $name on its own stack",
+    async ({ css, wrap }) => {
+      document.body.innerHTML = `<style>${css}</style><section style="${wrap}">
+      <div style="height: 3000px"></div>
+      ${PASSING}
+      ${FAILING}
+    </section>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it("keeps the page gradient under text when the body's overflow goes to the viewport", async () => {
+    document.body.innerHTML = `<style>html { height: 100% } body { height: 100%; margin: 0; overflow-x: hidden; background: linear-gradient(90deg, rgb(16, 16, 16), rgb(60, 60, 60)) }</style><section>
+      <div style="width: 420px; background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.2))"><p id="veiled" style="${TEXT}; color: ${WHITE}">White on a veil over the page gradient</p></div>
+      <div style="width: 420px; background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.2))"><p id="dim" data-expect="contrast:certain" style="${TEXT}; color: rgb(119, 119, 119)">Gray on a veil over the page gradient</p></div>
+      <div style="height: 3000px"></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("gives text in a scroller the same verdict at any scroll offset", async () => {
+    const runs: string[][] = [];
+
+    for (const top of [0, 60]) {
+      document.body.innerHTML = `<section>
+        <div id="scroller" style="width: 440px; height: 160px; overflow: auto; background: rgb(255, 255, 255)">
+          ${PASSING}
+          ${FAILING}
+          <div style="height: 400px"></div>
+        </div>
+      </section>`;
+
+      const scroller = document.querySelector("#scroller");
+
+      if (scroller !== null) {
+        scroller.scrollTop = top;
+      }
+
+      const run = await audit("aa", [contrast]);
+
+      runs.push(tiers(run));
+      run.stop();
+    }
+
+    expect(runs).toStrictEqual([["failing:certain"], ["failing:certain"]]);
+  });
+
+  it("waits for an animation on the scrim to finish, then decides", async () => {
+    document.body.innerHTML = `<section>
+      ${card(`${photo()}${veil("rgb(0, 0, 0)", "opacity: 0.75")}${text("fading", WHITE, "")}`)}
+    </section>`;
+
+    const scrim = document.querySelector("#fading")?.previousElementSibling;
+    const fade = scrim?.animate([{ opacity: 0.75 }, { opacity: 0.75 }], {
+      duration: 60_000,
+    });
+
+    fade?.pause();
+    engine = await audit("aa", [contrast]);
+
+    const held = tiers(engine);
+
+    fade?.finish();
+    await fade?.finished;
+    await replayed(engine);
+
+    expect([held, tiers(engine)]).toStrictEqual([["fading:review"], []]);
+  });
+
+  it("waits for an animation on a plain wrapper of the scrim", async () => {
+    document.body.innerHTML = `<section>
+      ${card(`${photo()}<div id="mover" style="position: absolute; inset: 0">${DARK}</div>${text("carried", WHITE, "")}`)}
+    </section>`;
+
+    const slide = document
+      .querySelector("#mover")
+      ?.animate([{ left: "0px" }, { left: "0px" }], { duration: 60_000 });
+
+    slide?.pause();
+    engine = await audit("aa", [contrast]);
+
+    const held = tiers(engine);
+
+    slide?.finish();
+    await slide?.finished;
+    await replayed(engine);
+
+    expect([held, tiers(engine)]).toStrictEqual([["carried:review"], []]);
+  });
+
+  it("stops deciding a scene that keeps changing and decides again once it holds still", async () => {
+    document.body.innerHTML = `<section>
+      ${card(`${photo()}${DARK}${text("restless", WHITE, "")}`)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const scrim = document.querySelector("#restless")?.previousElementSibling;
+    const seen: string[][] = [tiers(engine)];
+
+    for (let turn = 0; turn <= RESTLESS_TRIES; turn += 1) {
+      scrim?.setAttribute(
+        "style",
+        `${FILL}; background: rgba(0, 0, 0, ${0.8 + turn / 50})`
+      );
+
+      engine.rescan();
+      await engine.flushNow();
+      await replayed(engine);
+      seen.push(tiers(engine));
+    }
+
+    const run = engine;
+
+    await expect
+      .poll(() => tiers(run), { timeout: RESTLESS_MS * 3 })
+      .toStrictEqual([]);
+
+    expect(seen).toStrictEqual([[], [], [], [], ["restless:review"]]);
+  }, 30_000);
+
+  it("places the page gradient from the root box when the body has a border", async () => {
+    document.body.innerHTML = `<style>body { margin: 0; min-height: 800px; border-top: 100px solid transparent; background: linear-gradient(rgb(255, 255, 255) 0 200px, rgb(0, 0, 0) 200px) no-repeat }</style><section>
+      <p id="pale-band" data-expect="contrast:certain" style="position: absolute; left: 10px; top: 150px; margin: 0; font: 16px/24px sans-serif; color: rgb(210, 210, 210)">Pale text above the edge of the gradient</p>
+      <p id="dark-band" style="position: absolute; left: 10px; top: 215px; margin: 0; font: 16px/24px sans-serif; color: ${WHITE}">White text below the edge of the gradient</p>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges the lines again when the text grows inside the same window", async () => {
+    document.body.innerHTML = `<section>
+      ${card(
+        `${photo()}${DARK}<div style="position: absolute; left: 90px; top: 48px; width: 50px; height: 24px; background: rgb(255, 255, 255)"></div><p id="grown" style="${TEXT}; white-space: nowrap; color: ${WHITE}">The first line of the text<br>End</p>`,
+        "height: 96px"
+      )}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const short = tiers(engine);
+    const grown = document.querySelector("#grown");
+
+    if (grown?.lastChild) {
+      grown.lastChild.textContent = "End of a longer line";
+    }
+
+    await engine.flushNow();
+    await replayed(engine);
+
+    expect([short, tiers(engine)]).toStrictEqual([[], ["grown:review"]]);
+  });
+
+  it("does not render again after the page scrolls", async () => {
+    document.body.innerHTML = `<section>
+      ${PASSING}
+      <div style="height: 3000px"></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+    scrollTo(0, 37);
+    engine.rescan();
+    await engine.flushNow();
+
+    expect([replayBusy(), tiers(engine)]).toStrictEqual([false, []]);
+  });
+});

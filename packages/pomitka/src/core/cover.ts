@@ -16,8 +16,9 @@ import {
   PSEUDOS,
   pseudoBox,
   SHADOW_SPLIT,
+  haloBands,
+  haloed,
   shadowBands,
-  visibleShadow,
 } from "./fills";
 import type { Free, Tones } from "./fills";
 import { gradientHull } from "./hull";
@@ -27,6 +28,7 @@ import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
 import {
   CLEAR,
+  GAUGES,
   MEDIA,
   namedForTransition,
   paintsAbove,
@@ -284,6 +286,7 @@ const paintsBox = (
 
   return (
     (media && !blank) ||
+    GAUGES.has(tagOf(el)) ||
     !CLEAR.has(s.backgroundColor) ||
     s.backgroundImage !== "none" ||
     (!inertFilter(s.filter) && !(blank && !s.filter.includes("url("))) ||
@@ -671,7 +674,7 @@ const boxesOf = (
 ): DOMRect[] => {
   const bands = pieces
     .slice(0, pieces.length - reach)
-    .flatMap((piece) => shadowBands(s.boxShadow, piece));
+    .flatMap((piece) => haloBands(s, piece));
   const clip = ownClip(el, s, inline);
 
   return (whole ? [...pieces, ...bands] : bands).map((box) => cutTo(box, clip));
@@ -858,7 +861,7 @@ const addPaint = (
     !paintsBox(el, s, ctx);
   const whole = own || paintsBox(el, s, ctx);
 
-  if (!whole && !visibleShadow(s.boxShadow)) {
+  if (!whole && !haloed(s)) {
     return;
   }
 
@@ -1223,7 +1226,7 @@ const paintKept = (el: Element, index: Index, ctx: RuleContext): boolean => {
   }
 
   const whole = paints(el, s, ctx);
-  const kind = whole || visibleShadow(s.boxShadow) ? whole : undefined;
+  const kind = whole || haloed(s) ? whole : undefined;
 
   return index.kinds.get(el) === kind;
 };

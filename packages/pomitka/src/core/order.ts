@@ -4,7 +4,7 @@ import { flatParentOf } from "./el";
 import { indexIn } from "./epoch";
 import { HOLDS } from "./fills";
 
-type Rank = { layer: number; z: number; node: Element };
+type Rank = { layer: number; z: number; node: Element; order: number };
 
 type Step = {
   stacks: boolean;
@@ -12,6 +12,7 @@ type Step = {
   flow: boolean;
   floats: boolean;
   z: number;
+  order: number;
 };
 
 const SUNK = 0;
@@ -46,6 +47,8 @@ const namedForTransition = (s: CSSStyleDeclaration): boolean =>
 
 const groups = (s: CSSStyleDeclaration): boolean =>
   s.perspective !== "none" ||
+  s.transformStyle === "preserve-3d" ||
+  (s.contentVisibility ?? "visible") !== "visible" ||
   namedForTransition(s) ||
   HOLDS.test(s.contain) ||
   WILL.test(s.willChange);
@@ -91,6 +94,7 @@ const stepOf = (at: Element, parent: Element | null): Step =>
     return {
       floats: s.float !== "none",
       flow: item || s.display.startsWith("inline-") || s.float !== "none",
+      order: item ? Math.trunc(Number(s.order)) || 0 : 0,
       placed: s.position !== "static",
       stacks: stacks(s, item),
       z: zOf(s),
@@ -105,10 +109,13 @@ const rankOf = (node: Element, top: Element | null, text: boolean): Rank => {
   let placed: Element | null = null;
   let flow: Element | null = null;
   let floats = false;
+  let order = 0;
 
   for (let at: Element | null = node; at && at !== top;) {
     const parent = flatParentOf(at);
     const step = stepOf(at, parent);
+
+    ({ order } = step);
 
     if (step.stacks) {
       context = at;
@@ -126,18 +133,18 @@ const rankOf = (node: Element, top: Element | null, text: boolean): Rank => {
   }
 
   if (context !== null) {
-    return { layer: layerOf(z), node: context, z };
+    return { layer: layerOf(z), node: context, order, z };
   }
 
   if (placed !== null) {
-    return { layer: PLACED, node: placed, z: 0 };
+    return { layer: PLACED, node: placed, order, z: 0 };
   }
 
   if (flow !== null) {
-    return { layer: floats ? FLOAT : INLINE, node: flow, z: 0 };
+    return { layer: floats ? FLOAT : INLINE, node: flow, order, z: 0 };
   }
 
-  return { layer: own(node, getComputedStyle(node), text), node, z: 0 };
+  return { layer: own(node, getComputedStyle(node), text), node, order, z: 0 };
 };
 
 const commonOf = (a: Element, b: Element): Element | null => {
@@ -166,7 +173,11 @@ const lower = (a: Rank, b: Rank): boolean => {
     return a.layer < b.layer;
   }
 
-  return a.z === b.z ? precedes(a.node, b.node) : a.z < b.z;
+  if (a.z !== b.z) {
+    return a.z < b.z;
+  }
+
+  return a.order === b.order ? precedes(a.node, b.node) : a.order < b.order;
 };
 
 const CLEAR: ReadonlySet<string> = new Set(["rgba(0, 0, 0, 0)", "transparent"]);
@@ -237,15 +248,37 @@ const paintsBelow = (painter: Element, floor: Element): boolean => {
   );
 };
 
+const sinksUnder = (painter: Element, owner: Element): boolean =>
+  rankOf(painter, owner, false).layer === SUNK && !isolates(owner);
+
+const paintsBefore = (a: Element, b: Element): boolean => {
+  const top = commonOf(a, b);
+
+  if (top === a) {
+    return !sinksUnder(b, a);
+  }
+
+  if (top === b) {
+    return sinksUnder(a, b);
+  }
+
+  return lower(rankOf(a, top, false), rankOf(b, top, false));
+};
+
+const GAUGES: ReadonlySet<string> = new Set(["meter", "progress"]);
+
 const raisedIn = (painter: Element, owner: Element): boolean =>
   rankOf(painter, owner, false).layer >= PLACED;
 
 export {
   namedForTransition,
   CLEAR,
+  GAUGES,
   MEDIA,
   isolates,
   paintsAbove,
+  paintsBefore,
+  sinksUnder,
   paintsBelow,
   paintsBetween,
   paintsOver,
