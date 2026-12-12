@@ -375,6 +375,52 @@ const LINES = `data:image/svg+xml,${encodeURIComponent(
   "<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><path d='M0 20h80' stroke='#fff' stroke-opacity='0.2'/></svg>"
 ).replaceAll("'", "%27")}`;
 
+const drawn = (
+  width: number,
+  height: number,
+  draw: (pen: CanvasRenderingContext2D) => void
+): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = width;
+  canvas.height = height;
+
+  const pen = canvas.getContext("2d");
+
+  if (pen !== null) {
+    draw(pen);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const SPLIT = drawn(240, 80, (pen) => {
+  pen.fillStyle = "#16324f";
+  pen.fillRect(0, 0, 120, 80);
+  pen.fillStyle = "#f2d492";
+  pen.fillRect(120, 0, 120, 80);
+});
+
+const GRAIN = drawn(1080, 360, (pen) => {
+  const roll = random(SEED);
+
+  for (let y = 0; y < 360; y += 3) {
+    for (let x = 0; x < 1080; x += 3) {
+      const level = 20 + Math.floor(roll() * 40);
+
+      pen.fillStyle = `rgb(${level}, ${level}, ${level + 10})`;
+      pen.fillRect(x, y, 3, 3);
+    }
+  }
+});
+
+const STRIPES = drawn(1080, 360, (pen) => {
+  for (let x = 0; x < 1080; x += 1) {
+    pen.fillStyle = x % 2 === 0 ? "#101010" : "#f0f0f0";
+    pen.fillRect(x, 0, 1, 360);
+  }
+});
+
 const TEXT = "margin:0;font:16px/24px Arial, sans-serif;";
 
 const TITLE = "margin:0;font:bold 32px/40px Arial, sans-serif;";
@@ -396,6 +442,42 @@ const over = (under: string, text: string): string =>
 
 const dimmed = (extra: string, text: string): string =>
   `<div style="position:relative;height:100%;overflow:hidden"><img alt="" src="${PHOTO}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"><span aria-hidden="true" style="position:absolute;inset:0;background:#000;opacity:0.7"></span>${extra}${text}</div>`;
+
+const shot = (src: string, extra: string, text: string): string =>
+  `<div style="position:relative;height:100%;overflow:hidden;background:#08090a"><img alt="" src="${src}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">${extra}${text}</div>`;
+
+const UNLOADED = "/__pomitka/hold/replay-oracle-unloaded";
+
+const FADE =
+  '<svg viewBox="0 0 368 128" preserveAspectRatio="none" style="position:absolute;inset:-4px;width:368px;height:128px"><defs><linearGradient id="fade-right" x1="1" y1="0" x2="0" y2="0"><stop offset="0%" stop-color="#08090A"></stop><stop offset="60%" stop-color="#08090A"></stop><stop offset="90%" stop-color="#08090A" stop-opacity="0"></stop></linearGradient></defs><rect width="368" height="128" fill="url(#fade-right)"></rect></svg>';
+
+const BLOB =
+  '<svg viewBox="0 0 360 120" style="position:absolute;inset:0;width:100%;height:100%"><defs><radialGradient id="blob" cx="0.3" cy="0.5" r="0.6"><stop offset="0" stop-color="#1b1f3b"></stop><stop offset="1" stop-color="#3b2f6b"></stop></radialGradient></defs><g transform="translate(-20 -10) scale(1.2)"><path d="M0 0H360V120H0Z" fill="url(#blob)"></path></g></svg>';
+
+const DOTS =
+  '<svg style="position:absolute;inset:0;width:100%;height:100%"><defs><pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.5" fill="#111"></circle></pattern></defs><rect width="100%" height="100%" fill="url(#dots)"></rect></svg>';
+
+const drawing = (inner: string): string =>
+  `<svg viewBox="0 0 360 120" style="position:absolute;inset:0;width:100%;height:100%">${inner}</svg>`;
+
+const GLOW = drawing(
+  '<defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="30"></feGaussianBlur></filter></defs><circle cx="80" cy="60" r="70" fill="#111" filter="url(#glow)"></circle>'
+);
+
+const HAZE = drawing(
+  '<ellipse cx="80" cy="60" rx="90" ry="50" fill="#111" style="filter:blur(30px)"></ellipse>'
+);
+
+const PULSE = drawing(
+  '<rect width="360" height="120" fill="#111"><animate attributeName="opacity" values="1;0;1" dur="4s" repeatCount="indefinite"></animate></rect>'
+);
+
+const REUSED = drawing(
+  '<defs><rect id="plate" width="360" height="120" fill="#111"></rect></defs><use href="#plate"></use>'
+);
+
+const ended = (want: string, label: string): string =>
+  `<p data-want="${want}" style="${TEXT}position:relative;padding:48px 12px;text-align:right;color:#fff">${label}</p>`;
 
 const line = (want: string, label: string, color = "#fff"): string =>
   `<p data-want="${want}" style="${TEXT}position:relative;padding:48px 12px;color:${color}">${label}</p>`;
@@ -610,7 +692,7 @@ const BUILT: readonly { name: string; html: string; glass?: boolean }[] = [
   {
     html: over(
       `<svg aria-hidden="true" viewBox="0 0 360 120" style="position:absolute;inset:0;width:360px;height:120px"><rect width="360" height="120" fill="#111"></rect></svg>`,
-      line("review", "Over an inline svg")
+      line("pass", "Over an inline svg")
     ),
     name: "text over a dark rect of an inline svg",
   },
@@ -718,6 +800,92 @@ const BUILT: readonly { name: string; html: string; glass?: boolean }[] = [
       line("review", "Over a wide gamut green", "#000")
     ),
     name: "text over a color outside sRGB",
+  },
+  {
+    html: shot(SPLIT, "", line("pass", "Over the dark half")),
+    name: "caption over the dark half of a screenshot",
+  },
+  {
+    html: shot(SPLIT, "", ended("certain", "Over the pale half")),
+    name: "caption over the pale half of a screenshot",
+  },
+  {
+    html: shot(
+      SPLIT,
+      "",
+      line("review", "A line that runs from the dark half to the pale")
+    ),
+    name: "caption across both halves of a screenshot",
+  },
+  {
+    html: shot(GRAIN, "", line("pass", "Over a grainy dark photo")),
+    name: "caption over a grainy photo scaled to a third",
+  },
+  {
+    html: shot(STRIPES, "", line("review", "Over one pixel stripes")),
+    name: "caption over one pixel stripes scaled to a third",
+  },
+  {
+    html: shot(SPLIT, FADE, ended("pass", "Under the solid end")),
+    name: "caption over a screenshot that an svg gradient fades out",
+  },
+  {
+    html: shot(SPLIT, FADE, line("pass", "Under the clear end")),
+    name: "caption where the svg gradient leaves the screenshot bare",
+  },
+  {
+    glass: true,
+    html: shot(
+      SPLIT,
+      "",
+      `<div style="position:absolute;left:40px;top:44px;padding:4px 10px;border-radius:4px;background:rgba(94,106,210,0.2);backdrop-filter:blur(8px)"><p data-want="pass" style="${TEXT}color:#fff">Beta</p></div>`
+    ),
+    name: "frosted badge over a screenshot",
+  },
+  {
+    glass: true,
+    html: `<div style="position:relative;height:100%;overflow:hidden;background:#08090a"><img alt="" src="${SPLIT}" style="position:absolute;left:0;top:20.4px;width:100%;height:calc(100% - 20.4px)"><div style="position:absolute;left:40px;top:28px;padding:4px 10px;border-radius:4px;background:rgba(94,106,210,0.2);backdrop-filter:blur(8px)"><p data-want="pass" style="${TEXT}color:#fff">Beta</p></div></div>`,
+    name: "frosted badge beside the edge of a screenshot that starts partway into a pixel",
+  },
+  {
+    html: shot(
+      UNLOADED,
+      "",
+      line("pass", "Over a screenshot that has not arrived")
+    ),
+    name: "text over a screenshot that has not arrived, on a dark card",
+  },
+  {
+    html: shot(
+      UNLOADED,
+      "",
+      line("review", "Over a screenshot that has not arrived", "#111")
+    ),
+    name: "text over a screenshot that has not arrived, unreadable on the card",
+  },
+  {
+    html: over(BLOB, line("pass", "Over a gradient blob")),
+    name: "text over an svg path filled with a gradient",
+  },
+  {
+    html: over(DOTS, line("review", "Over a dot pattern", "#000")),
+    name: "text over an svg pattern fill",
+  },
+  {
+    html: over(GLOW, line("review", "Over a blurred glow")),
+    name: "text over an svg circle blurred by a filter",
+  },
+  {
+    html: over(HAZE, line("review", "Over a hazy glow")),
+    name: "text over an svg ellipse blurred from css",
+  },
+  {
+    html: over(PULSE, line("review", "Over a pulsing plate")),
+    name: "text over an svg rect that an animate element fades",
+  },
+  {
+    html: over(REUSED, line("review", "Over a reused plate")),
+    name: "text over an svg shape drawn through a use element",
   },
 ];
 

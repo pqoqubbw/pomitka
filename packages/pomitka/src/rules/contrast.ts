@@ -6990,10 +6990,11 @@ const inkOutcome = (
 
 const TRANSIENT: ReadonlySet<string> = new Set([MOVING_REASON, REVEAL_REASON]);
 
-type Kept = { found: Finding; target: string };
+type Kept = { found: Finding | null; target: string };
 
 const LAST = {
   held: false,
+  painted: false,
   plain: false,
   seen: new WeakMap<RuleContext, WeakMap<Element, Kept>>(),
   tinted: false,
@@ -7019,7 +7020,7 @@ const remember = (
     return found;
   }
 
-  if (found === null) {
+  if (found === null && !LAST.painted) {
     keptOf(ctx).delete(el);
   } else {
     keptOf(ctx).set(el, { found, target: ctx.target });
@@ -7320,6 +7321,18 @@ const refined = (
   return exact?.tier === "certain" ? exact : found;
 };
 
+const keptOr = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  LAST.held = true;
+
+  const kept = keptOf(ctx).get(el);
+
+  return kept?.target === ctx.target ? kept.found : found;
+};
+
 const replayed = (
   el: Element,
   found: Finding | null,
@@ -7347,11 +7360,7 @@ const replayed = (
   }
 
   if (outcome === "pending") {
-    LAST.held = true;
-
-    const kept = keptOf(ctx).get(el);
-
-    return kept?.target === ctx.target ? kept.found : found;
+    return keptOr(el, found !== null && approximate(found) ? found : null, ctx);
   }
 
   const need = needOf(sample, ctx);
@@ -7363,6 +7372,8 @@ const replayed = (
   }
 
   if (outcome.worst >= need) {
+    LAST.painted = true;
+
     return null;
   }
 
@@ -7370,7 +7381,7 @@ const replayed = (
     return replayFailed(el, sample, outcome, ctx);
   }
 
-  return found;
+  return outcome.waits ? keptOr(el, found, ctx) : found;
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
@@ -7388,6 +7399,7 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   LAST.held = false;
+  LAST.painted = false;
   LAST.plain = false;
   LAST.tinted = false;
 

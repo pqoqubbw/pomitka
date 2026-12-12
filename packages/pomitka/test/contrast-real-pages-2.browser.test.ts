@@ -26,6 +26,38 @@ const still = (fill: string): string => {
 
 const corner = (fill: string): string => `url("${still(fill)}")`;
 
+const halves = (left: string, right: string): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 880;
+  canvas.height = 480;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = left;
+    paint.fillRect(0, 0, 440, 480);
+    paint.fillStyle = right;
+    paint.fillRect(440, 0, 440, 480);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const DRAWING =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4' fill='%23e6e6e6'/%3E%3C/svg%3E";
+
+const UNPLAYED = 'data-expect-webkit="contrast:review"';
+
+const FAILS = `data-expect="contrast:certain" ${UNPLAYED}`;
+
+const fade = (
+  id: string,
+  [y1, y2]: readonly [number, number],
+  [solid, clear]: readonly [number, number]
+): string =>
+  `<svg class="lin-mask" viewBox="0 0 448 248" preserveAspectRatio="none"><defs><linearGradient id="${id}" x1="0" y1="${y1}" x2="0" y2="${y2}"><stop offset="0%" stop-color="#08090A"></stop><stop offset="${solid}%" stop-color="#08090A"></stop><stop offset="${clear}%" stop-color="#08090A" stop-opacity="0"></stop></linearGradient></defs><rect width="448" height="248" fill="url(#${id})"></rect></svg>`;
+
 type Card = { back: string; band?: string; ring: string; sunk: string };
 
 const MENTHA_LIGHT: Card = {
@@ -587,6 +619,73 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "linear.app text inside a page frame whose clip follows the scroll is judged, and text over a backdrop that the same clip wipes is left for review",
   },
+  {
+    html: `
+      <style>
+        .lin-card { position: relative; width: 440px; height: 240px; margin-bottom: 8px; background: rgb(8, 9, 10); font: 16px/24px sans-serif; }
+        .lin-art { position: absolute; inset: 0; }
+        .lin-art img { display: block; width: 440px; height: 240px; }
+        .lin-mask { position: absolute; inset: -4px; z-index: 0; width: 448px; height: 248px; }
+        .lin-caption { position: relative; padding: 160px 24px 0; }
+        .lin-caption p { margin: 0; color: rgb(138, 143, 152); white-space: nowrap; }
+        .lin-badge { position: absolute; top: 110px; z-index: 1; padding: 2px 8px; border-radius: 4px; background: rgba(94, 106, 210, 0.2); backdrop-filter: blur(8px); color: rgb(130, 143, 255); font-size: 10px; }
+      </style>
+      <div class="lin-card">
+        <div class="lin-art"><img alt="" src="${DRAWING}">${fade("lin-up", [1, 0], [40, 80])}</div>
+        <div class="lin-caption"><p ${UNPLAYED}>Documents. Turn ideas into specs</p></div>
+      </div>
+      <div class="lin-card">
+        <div class="lin-art"><img alt="" src="${halves("rgb(20, 22, 24)", "rgb(230, 230, 230)")}">${fade("lin-down", [0, 1], [10, 30])}</div>
+        <div class="lin-badge" style="left: 60px" ${UNPLAYED}>Beta</div>
+        <div class="lin-badge" style="left: 300px" ${FAILS}>Coming soon</div>
+        <div class="lin-caption">
+          <p ${UNPLAYED}>Linear Code</p>
+          <p style="margin-left: 240px" ${FAILS}>Workbench</p>
+          <p data-expect="contrast:review">A cloud coding agent that already knows your codebase</p>
+        </div>
+      </div>`,
+    name: "linear.app card caption is judged through the svg fade and by the pixels of the screenshot under it, and a line that crosses dark and pale pixels is left for review",
+  },
+  {
+    html: `
+      <style>
+        .lin-root, .lin-near { position: relative; width: 440px; }
+        .lin-root::before, .lin-near::before { content: ""; position: absolute; left: 0; right: 0; height: 900px; background: rgb(255, 255, 255); }
+        .lin-root::before { top: -900px; }
+        .lin-near::before { top: 0; }
+        .lin-tile { position: relative; width: 440px; height: 240px; background: rgb(8, 9, 10); font: 16px/24px sans-serif; }
+        .lin-tile .lin-art { position: absolute; inset: 0; }
+        .lin-tile img { display: block; width: 440px; height: 240px; }
+        .lin-tile .lin-mask { position: absolute; inset: -4px; z-index: 0; width: 448px; height: 248px; }
+        .lin-tile p { position: relative; margin: 0; padding: 160px 24px 0; color: rgb(138, 143, 152); white-space: nowrap; }
+      </style>
+      <div class="lin-root">
+        <div class="lin-tile">
+          <div class="lin-art"><img alt="" src="${DRAWING}">${fade("lin-far", [1, 0], [40, 80])}</div>
+          <p ${UNPLAYED}>Documents. Turn ideas into specs</p>
+        </div>
+      </div>
+      <div class="lin-near">
+        <div class="lin-tile">
+          <div class="lin-art"><img alt="" src="${DRAWING}">${fade("lin-close", [1, 0], [40, 80])}</div>
+          <p data-expect="contrast:review">Workbench. A cloud IDE for all your agents</p>
+        </div>
+      </div>`,
+    name: "linear.app caption under a page root whose pseudo-element paints a block above the page is judged, and one whose pseudo-element reaches the card is left for review",
+  },
+  {
+    html: `
+      <style>
+        .lin-shot { position: relative; width: 440px; height: 272px; margin-top: 0.4px; background: rgb(8, 9, 10); font: 16px/24px sans-serif; }
+        .lin-shot img { position: absolute; left: 0; top: 32px; display: block; width: 440px; height: 240px; }
+        .lin-chip { position: absolute; left: 24px; top: 40px; z-index: 1; padding: 2px 8px; border-radius: 4px; background: rgba(94, 106, 210, 0.2); backdrop-filter: blur(8px); color: rgb(130, 143, 255); font-size: 10px; }
+      </style>
+      <div class="lin-shot">
+        <img alt="" src="${halves("rgb(20, 22, 24)", "rgb(230, 230, 230)")}">
+        <div class="lin-chip" ${UNPLAYED}>Beta</div>
+      </div>`,
+    name: "linear.app frosted badge beside the top edge of a screenshot that starts partway into a pixel is judged by the screenshot's pixels",
+  },
 ];
 
 describe("contrast on more rows taken from real pages", () => {
@@ -653,7 +752,7 @@ describe("contrast on more rows taken from real pages", () => {
     document.body.innerHTML = `<section>
       <div style="position: relative; width: 480px; height: 360px; background: rgb(250, 248, 245); font: 14px/20px sans-serif">
         <button type="button" style="all: unset; display: inline-block; width: 100%; height: 100%">
-          <img alt="" src="${still("rgb(90, 90, 90)")}" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover">
+          <img alt="" src="${DRAWING}" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover">
           <div style="position: absolute; inset: 0; background-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0))"></div>
           <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px">
             <p id="quote" style="margin: 0; color: rgb(255, 255, 255)">Matt Palmer</p>

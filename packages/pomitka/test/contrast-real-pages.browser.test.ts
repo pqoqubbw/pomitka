@@ -866,9 +866,9 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>
       <div style="position: relative; isolation: isolate; background: rgb(253, 253, 253)">
         <svg aria-hidden="true" style="position: absolute; inset: 0; z-index: -10; width: 100%; height: 100%; opacity: 0.9; pointer-events: none"><rect width="100%" height="100%" fill="rgb(0, 0, 0)"></rect></svg>
-        <p data-expect="contrast:review" style="margin: 0; padding: 16px; color: rgb(23, 23, 23); font: 14px sans-serif">Claim your ticket</p>
+        <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="margin: 0; padding: 16px; color: rgb(23, 23, 23); font: 14px sans-serif">Claim your ticket</p>
       </div>`,
-    name: "supabase.com/blog banner over a faint decorative svg passes, a strong one stays a review",
+    name: "supabase.com/blog banner over a faint decorative svg passes, and fails over a strong one",
   },
   {
     html: `

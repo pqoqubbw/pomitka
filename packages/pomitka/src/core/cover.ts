@@ -609,16 +609,15 @@ const clipsOf = (
 
 const SHIFT_ONLY = /^matrix\(1, 0, 0, 1, [^,]+, [^,]+\)$/u;
 
+const tilted = (s: CSSStyleDeclaration): boolean =>
+  s.rotate !== "none" ||
+  s.scale !== "none" ||
+  (s.zoom !== undefined && s.zoom !== "" && s.zoom !== "1") ||
+  !(s.transform === "none" || SHIFT_ONLY.test(s.transform));
+
 const upright = (el: Element): boolean => {
   for (let p: Element | null = el; p; p = flatParentOf(p)) {
-    const s = getComputedStyle(p);
-
-    if (
-      s.rotate !== "none" ||
-      s.scale !== "none" ||
-      (s.zoom !== undefined && s.zoom !== "" && s.zoom !== "1") ||
-      !(s.transform === "none" || SHIFT_ONLY.test(s.transform))
-    ) {
+    if (tilted(getComputedStyle(p))) {
       return false;
     }
   }
@@ -3438,6 +3437,7 @@ export {
   textCovered,
   projectInto,
   underOthers,
+  tilted,
   upright,
   veiled,
   veilsMoved,

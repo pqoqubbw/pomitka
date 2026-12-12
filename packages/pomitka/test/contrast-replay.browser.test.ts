@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { RESTLESS_MS, RESTLESS_TRIES, replayBusy } from "../src/core/replay";
+import {
+  RESTLESS_HOLD,
+  RESTLESS_MS,
+  RESTLESS_TRIES,
+  replayBusy,
+} from "../src/core/replay";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
 import { audit, mismatches, REPLAYS } from "./helpers";
@@ -115,6 +120,27 @@ const ROOTS: readonly { name: string; css: string; wrap: string }[] = [
   },
 ];
 
+const painted = (draw: (paint: CanvasRenderingContext2D) => void): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 400;
+  canvas.height = 100;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    draw(paint);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const GIF =
+  "data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=";
+
+const shown = (src: string, style: string, id: string, color: string): string =>
+  `<div style="position: relative; width: 300px; height: 100px; margin-bottom: 8px; background: rgb(255, 255, 255)"><img alt="" src="${src}" style="${FILL}; object-fit: cover; ${style}"><p id="${id}" style="position: absolute; left: 160px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: ${color}">Mid</p></div>`;
+
 const tiers = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map((issue) => `${issue.el.id}:${issue.tier}`)
@@ -168,7 +194,8 @@ describe("contrast over a photo under a scrim", () => {
       ${panel("same", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0.8)", `data-expect="contrast:certain" ${UNPLAYED} style="${HEADLINE}; color: rgb(110, 110, 110)"`)}
       ${panel("empty", "none", "rgba(8, 145, 178, 0.07)", `style="${LINE}; color: rgb(14, 116, 144)"`)}
       ${layered("ring", RING, "rgba(0, 0, 0, 0.8)", `data-expect="contrast:review" style="${HEADLINE}; color: rgb(110, 110, 110)"`)}
-      ${layered("stroke", STROKE, "rgba(0, 0, 0, 0.8)", `data-expect="contrast:review" style="${HEADLINE}; color: rgb(110, 110, 110)"`)}
+      ${layered("stroke", STROKE, "rgba(0, 0, 0, 0.8)", `${UNPLAYED} style="${HEADLINE}; color: rgb(110, 110, 110)"`)}
+      ${layered("stroke-pale", STROKE, "rgba(0, 0, 0, 0.3)", `data-expect="contrast:certain" ${UNPLAYED} style="${HEADLINE}; color: rgb(110, 110, 110)"`)}
       ${panel("pale-under", "rgb(240, 240, 240)", "rgba(255, 255, 255, 0.3)", `style="${LINE}; color: rgb(60, 60, 60)"`)}
       ${panel("veiled", RAMP, "rgba(255, 255, 255, 0.9)", `style="${LINE}; color: rgb(60, 60, 60)"`)}
       ${panel("veiled-pale", RAMP, "rgba(255, 255, 255, 0.9)", `data-expect="contrast:certain" style="${LINE}; color: rgb(190, 190, 190)"`)}
@@ -222,6 +249,37 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges text over a still photo by the part of the photo that shows under it, and leaves a photo it cannot bound for review", async () => {
+    const halves = painted((paint) => {
+      paint.fillStyle = "rgb(20, 20, 20)";
+      paint.fillRect(0, 0, 200, 100);
+      paint.fillStyle = "rgb(235, 235, 235)";
+      paint.fillRect(200, 0, 200, 100);
+    });
+
+    document.body.innerHTML = `<section>
+      ${shown(halves, "", "centered", WHITE)}
+      ${shown(halves, "object-position: 0% 50%", "shifted", WHITE)}
+      ${shown(
+        painted(() => {}),
+        "",
+        "hollow",
+        "rgb(20, 20, 20)"
+      )}
+      ${shown(GIF, "", "moving", WHITE)}
+      ${shown(halves, "filter: saturate(2)", "vivid", WHITE)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(tiers(engine)).toStrictEqual([
+      "centered:certain",
+      "hollow:review",
+      "moving:review",
+      "vivid:review",
+    ]);
   });
 
   it("reports the colors the browser painted, not the widened bounds it decides on", async () => {
@@ -356,7 +414,269 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect([held, tiers(engine)]).toStrictEqual([["carried:review"], []]);
   });
 
-  it("stops deciding a scene that keeps changing and decides again once it holds still", async () => {
+  it("reports nothing for text that arrives on the page until its first render is ready, and keeps a failure the styles already prove", async () => {
+    document.body.innerHTML = "<section></section>";
+    engine = await audit("aa", [contrast]);
+
+    document
+      .querySelector("section")
+      ?.insertAdjacentHTML(
+        "beforeend",
+        `${card(`${photo()}${PALE}${text("arrived", WHITE, "")}`)}${panel("proven", "rgb(160, 160, 160)", "rgba(0, 0, 0, 0.8)", `style="${LINE}; color: rgb(110, 110, 110)"`)}`
+      );
+
+    engine.rescan();
+    await engine.flushNow();
+
+    const during = [replayBusy(), tiers(engine)];
+
+    await replayed(engine);
+
+    expect([during, tiers(engine)]).toStrictEqual([
+      [true, ["proven:certain"]],
+      ["arrived:certain", "proven:certain"],
+    ]);
+  });
+
+  it("keeps a pass on screen while a changed scene is rendered again", async () => {
+    document.body.innerHTML = `<section>
+      ${card(`${photo()}${DARK}${text("kept", WHITE, "")}`)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    document
+      .querySelector("#kept")
+      ?.previousElementSibling?.setAttribute(
+        "style",
+        `${FILL}; background: rgba(0, 0, 0, 0.82)`
+      );
+
+    engine.rescan();
+    await engine.flushNow();
+
+    const during = [replayBusy(), tiers(engine)];
+
+    await replayed(engine);
+
+    expect([during, tiers(engine)]).toStrictEqual([[true, []], []]);
+  });
+
+  it("keeps a pass on screen while another photo loads under the text, and judges again once it has arrived", async () => {
+    const key = `photo-swap-${crypto.randomUUID()}`;
+    const dark = painted((paint) => {
+      paint.fillStyle = "rgb(20, 20, 20)";
+      paint.fillRect(0, 0, 400, 100);
+    });
+
+    document.body.innerHTML = `<section>${shown(dark, "", "swapped", WHITE)}</section>`;
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+    const before = tiers(run);
+
+    document
+      .querySelector("img")
+      ?.setAttribute("src", `/__pomitka/hold/${key}`);
+
+    run.rescan();
+    await run.flushNow();
+    await replayed(run);
+
+    const during = tiers(run);
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        return tiers(run);
+      })
+      .toStrictEqual(["swapped:review"]);
+
+    expect([before, during]).toStrictEqual([[], []]);
+  });
+
+  it("judges text over a photo that has not arrived by the box painted under it, and judges again once the photo is there", async () => {
+    const key = `photo-blank-${crypto.randomUUID()}`;
+    const held = `/__pomitka/hold/${key}`;
+    const dark = "background: rgb(20, 20, 20)";
+
+    document.body.innerHTML = `<section>
+      ${shown(held, dark, "readable", WHITE)}
+      ${shown(held, "", "unreadable", WHITE)}
+      ${shown(held, dark, "named", WHITE).replace('alt=""', 'alt="A chart"')}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+    const before = tiers(run);
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    await expect
+      .poll(async () => {
+        await run.flushNow();
+
+        return tiers(run);
+      })
+      .toStrictEqual(["named:review", "readable:review", "unreadable:review"]);
+
+    expect(before).toStrictEqual(["named:review", "unreadable:review"]);
+  });
+
+  it("keeps a pass on a scene that keeps changing when one of its renders ran while a photo was still loading", async () => {
+    const key = `photo-late-${crypto.randomUUID()}`;
+    const dark = painted((paint) => {
+      paint.fillStyle = "rgb(20, 20, 20)";
+      paint.fillRect(0, 0, 400, 100);
+    });
+
+    document.body.innerHTML = `<section>${shown(dark, "", "late", WHITE)}</section>`;
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+    const img = document.querySelector("img");
+    const seen: unknown[] = [tiers(run)];
+
+    img?.setAttribute("src", `/__pomitka/hold/${key}`);
+    run.rescan();
+    await run.flushNow();
+    await replayed(run);
+    seen.push(tiers(run));
+
+    img?.setAttribute("src", dark);
+    await img?.decode();
+
+    for (const fill of [
+      "rgb(250, 250, 250)",
+      "rgb(245, 245, 245)",
+      "rgb(235, 235, 235)",
+    ]) {
+      img?.parentElement?.style.setProperty("background", fill);
+      run.rescan();
+      await run.flushNow();
+      seen.push(replayBusy());
+      await replayed(run);
+      seen.push(tiers(run));
+    }
+
+    img?.parentElement?.style.setProperty("background", "rgb(240, 240, 240)");
+    run.rescan();
+    await run.flushNow();
+    seen.push(replayBusy(), tiers(run));
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    expect(seen).toStrictEqual([
+      [],
+      [],
+      true,
+      [],
+      true,
+      [],
+      true,
+      [],
+      false,
+      [],
+    ]);
+  });
+
+  it("renders a scene again each time it changes while its photo is still loading, and leaves the text for review", async () => {
+    const key = `photo-never-${crypto.randomUUID()}`;
+
+    document.body.innerHTML = `<section>${shown(`/__pomitka/hold/${key}`, "", "never", WHITE)}</section>`;
+    engine = await audit("aa", [contrast]);
+
+    const run = engine;
+    const box = document.querySelector("img")?.parentElement;
+    const seen: unknown[] = [tiers(run)];
+
+    for (let turn = 0; turn <= RESTLESS_TRIES; turn += 1) {
+      box?.style.setProperty("background", `rgb(${250 - turn}, 250, 250)`);
+      run.rescan();
+      await run.flushNow();
+      seen.push(replayBusy());
+      await replayed(run);
+      seen.push(tiers(run));
+    }
+
+    await fetch(`/__pomitka/release/${key}`);
+
+    const review = ["never:review"];
+
+    expect(seen).toStrictEqual([
+      review,
+      true,
+      review,
+      true,
+      review,
+      true,
+      review,
+      true,
+      review,
+    ]);
+  });
+
+  it("keeps the verdict of a scene that keeps changing while every state it rendered passes, without rendering it again", async () => {
+    document.body.innerHTML = `<section>
+      ${card(`${photo()}${DARK}${text("restless", WHITE, "")}`)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const scrim = document.querySelector("#restless")?.previousElementSibling;
+    const seen: unknown[] = [tiers(engine)];
+
+    for (let turn = 0; turn <= RESTLESS_TRIES; turn += 1) {
+      scrim?.setAttribute(
+        "style",
+        `${FILL}; background: rgba(0, 0, 0, ${0.8 + turn / 50})`
+      );
+
+      engine.rescan();
+      await engine.flushNow();
+      seen.push(replayBusy());
+      await replayed(engine);
+      seen.push(tiers(engine));
+    }
+
+    expect(seen).toStrictEqual([[], true, [], true, [], true, [], false, []]);
+  });
+
+  it("stops holding the verdict of a scene that is still changing when the hold runs out", async () => {
+    document.body.innerHTML = `<section>
+      ${card(`${photo()}${DARK}${text("restless", WHITE, "")}`)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const scrim = document.querySelector("#restless")?.previousElementSibling;
+    const run = engine;
+    let turn = 0;
+
+    await expect
+      .poll(
+        () => {
+          turn += 1;
+
+          scrim?.setAttribute(
+            "style",
+            `${FILL}; background: rgba(0, 0, 0, ${0.8 + (turn % 10) / 100})`
+          );
+
+          run.rescan();
+
+          return tiers(run);
+        },
+        { interval: 200, timeout: RESTLESS_HOLD * 2 }
+      )
+      .toStrictEqual(["restless:review"]);
+  }, 30_000);
+
+  it("leaves a scene that keeps changing for review when the states it rendered disagree, and decides again once it holds still", async () => {
     document.body.innerHTML = `<section>
       ${card(`${photo()}${DARK}${text("restless", WHITE, "")}`)}
     </section>`;
@@ -365,13 +685,15 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
 
     const scrim = document.querySelector("#restless")?.previousElementSibling;
     const seen: string[][] = [tiers(engine)];
+    const fills = [
+      "rgba(0, 0, 0, 0.82)",
+      "rgba(0, 0, 0, 0.84)",
+      "rgba(255, 255, 255, 0.9)",
+      "rgba(0, 0, 0, 0.86)",
+    ];
 
-    for (let turn = 0; turn <= RESTLESS_TRIES; turn += 1) {
-      scrim?.setAttribute(
-        "style",
-        `${FILL}; background: rgba(0, 0, 0, ${0.8 + turn / 50})`
-      );
-
+    for (const fill of fills) {
+      scrim?.setAttribute("style", `${FILL}; background: ${fill}`);
       engine.rescan();
       await engine.flushNow();
       await replayed(engine);
@@ -384,7 +706,13 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       .poll(() => tiers(run), { timeout: RESTLESS_MS * 3 })
       .toStrictEqual([]);
 
-    expect(seen).toStrictEqual([[], [], [], [], ["restless:review"]]);
+    expect(seen).toStrictEqual([
+      [],
+      [],
+      [],
+      ["restless:certain"],
+      ["restless:review"],
+    ]);
   }, 30_000);
 
   it("places the page gradient from the root box when the body has a border", async () => {
@@ -434,4 +762,34 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
 
     expect([replayBusy(), tiers(engine)]).toStrictEqual([false, []]);
   });
+
+  it.each([
+    { css: "", name: "the page", scroller: "html" },
+    {
+      css: "html { height: 100%; overflow: hidden } body { height: 100%; margin: 0; overflow: auto }",
+      name: "a body that scrolls on its own",
+      scroller: "body",
+    },
+  ])(
+    "does not render text over a still photo again after $name scrolls by a pixel and a half",
+    async ({ css, scroller }) => {
+      const dark = painted((paint) => {
+        paint.fillStyle = "rgb(20, 20, 20)";
+        paint.fillRect(0, 0, 400, 100);
+      });
+
+      document.body.innerHTML = `<section>
+        <style>${css}</style>
+        ${shown(dark, "", "over-photo", WHITE)}
+        <div style="height: 3000px"></div>
+      </section>`;
+
+      engine = await audit("aa", [contrast]);
+      document.querySelector(scroller)?.scrollTo(0, 1.5);
+      engine.rescan();
+      await engine.flushNow();
+
+      expect([replayBusy(), tiers(engine)]).toStrictEqual([false, []]);
+    }
+  );
 });
