@@ -571,6 +571,22 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "vaadin.com toggle label clipped to nothing by a one pixel clip rect is not judged, and a clip that leaves the text in view is",
   },
+  {
+    html: `
+      <style>
+        @keyframes lin-settle { from { clip-path: inset(0 8px round 12px); scale: 0.98; } to { clip-path: inset(0 0 round 0); scale: 1; } }
+        .lin-frame, .lin-wipe::before { animation: lin-settle linear both; animation-timeline: scroll(root); }
+        .lin-wipe::before { content: ""; position: absolute; inset: 0; background: rgb(240, 240, 240); }
+      </style>
+      <div class="lin-frame" style="position: relative; width: 420px; padding: 16px; background: rgb(8, 9, 10); font: 16px/24px sans-serif">
+        <a href="#pricing" style="color: rgb(138, 143, 152)">Pricing</a>
+        <p data-expect="contrast:certain" style="margin: 0; color: rgb(98, 102, 109)">Powering more than 50,000 companies</p>
+      </div>
+      <div class="lin-wipe" style="position: relative; width: 420px; padding: 16px; background: rgb(8, 9, 10); font: 16px/24px sans-serif">
+        <p data-expect="contrast:review" style="position: relative; margin: 0; color: rgb(138, 143, 152)">Customers</p>
+      </div>`,
+    name: "linear.app text inside a page frame whose clip follows the scroll is judged, and text over a backdrop that the same clip wipes is left for review",
+  },
 ];
 
 describe("contrast on more rows taken from real pages", () => {
