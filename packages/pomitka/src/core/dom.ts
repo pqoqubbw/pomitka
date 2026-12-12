@@ -179,10 +179,23 @@ const describe = (el: Element): string => {
 
 const NON_SPACE = /\S/u;
 
-const CLIPPED = /^rect\((?:0(?:px)?[ ,]+){3}0(?:px)?\)$|^inset\(50%\)$/u;
+const CLIP_RECT =
+  /^rect\((?<top>-?[\d.]+)(?:px)?[ ,]+(?<right>-?[\d.]+)(?:px)?[ ,]+(?<bottom>-?[\d.]+)(?:px)?[ ,]+(?<left>-?[\d.]+)(?:px)?\)$/u;
+
+const HALVED = /^inset\(50%\)$/u;
+
+const shut = (value: string): boolean => {
+  const { bottom, left, right, top } = CLIP_RECT.exec(value)?.groups ?? {};
+
+  return (
+    HALVED.test(value) ||
+    (top !== undefined &&
+      (Number(right) <= Number(left) || Number(bottom) <= Number(top)))
+  );
+};
 
 const clipsAll = (style: CSSStyleDeclaration): boolean =>
-  CLIPPED.test(style.getPropertyValue("clip")) || CLIPPED.test(style.clipPath);
+  shut(style.getPropertyValue("clip")) || shut(style.clipPath);
 
 const clippedAway = (style: CSSStyleDeclaration): boolean =>
   style.position !== "static" &&

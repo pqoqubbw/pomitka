@@ -14,8 +14,8 @@ import {
   inertFilter,
   paintedBox,
   PSEUDOS,
-  pseudoBox,
   SHADOW_SPLIT,
+  sweptPseudo,
   haloBands,
   haloed,
   shadowBands,
@@ -355,13 +355,7 @@ const pseudoReach = (el: Element): DOMRect[] =>
       return [];
     }
 
-    const block = blockOf(el, free);
-
-    if (MOVED.some((name) => p[name] !== "none")) {
-      return [block];
-    }
-
-    return [pseudoBox(block, p)];
+    return [sweptPseudo(blockOf(el, free), p)];
   });
 
 const reachClips = (

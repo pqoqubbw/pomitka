@@ -548,6 +548,29 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "docs.jup.ag badge on a tinted card passes over a faint glow and not over a bright one",
   },
+  {
+    html: `
+      <style>
+        .rzp-hero::before { content: ""; position: absolute; z-index: -1; top: -160px; left: 560px; width: 600px; height: 300px; transform: skewY(30deg) rotate(30deg); transform-origin: 0 0; background: linear-gradient(45deg, rgb(15, 27, 140), rgb(14, 30, 105) 50%); }
+        .rzp-sub::after { content: ""; position: absolute; top: 18px; right: 4px; width: 6px; height: 6px; border-right: 2px solid rgb(34, 34, 34); border-bottom: 2px solid rgb(34, 34, 34); transform: rotate(45deg); }
+      </style>
+      <div style="position: relative; isolation: isolate; overflow: hidden; width: 600px; height: 288px; background: rgb(255, 255, 255); font: 16px/20px sans-serif">
+        <nav style="position: relative; z-index: 2; display: flex; justify-content: space-between; height: 48px; padding: 0 40px 0 20px; align-items: center">
+          <span class="rzp-sub" style="position: relative; padding-right: 24px"><a href="#products" style="color: rgb(34, 34, 34)">Products</a></span>
+          <a href="#login" data-expect="contrast:review" style="color: rgb(255, 255, 255)">Log In</a>
+        </nav>
+        <div class="rzp-hero" style="position: relative; height: 240px"></div>
+      </div>`,
+    name: "razorpay.com nav link over the skewed backdrop of the hero below is left for review, and a link clear of it or beside a rotated chevron passes",
+  },
+  {
+    html: `
+      <div style="position: relative; width: 240px; height: 64px; padding: 8px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <button type="button" style="position: relative; width: 24px; height: 24px; padding: 0; border: 0; background: none; color: rgb(162, 180, 203); font: inherit"><span style="position: absolute; overflow: hidden; width: 1px; height: 1px; padding: 8px 4px; white-space: nowrap; clip: rect(1px, 1px, 1px, 1px)">Show sub-pages of Getting Started</span></button>
+        <span data-expect="contrast:certain" style="position: absolute; top: 40px; left: 8px; clip: rect(0px, 200px, 20px, 0px); color: rgb(162, 180, 203)">Getting Started</span>
+      </div>`,
+    name: "vaadin.com toggle label clipped to nothing by a one pixel clip rect is not judged, and a clip that leaves the text in view is",
+  },
 ];
 
 describe("contrast on more rows taken from real pages", () => {
