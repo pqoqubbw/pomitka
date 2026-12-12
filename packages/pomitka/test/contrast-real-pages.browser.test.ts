@@ -162,7 +162,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <nav style="position: sticky; top: 0; z-index: 2; padding: 6px 15px; background-color: rgba(250, 250, 253, 0.62); background-image: radial-gradient(760px at 16% -120%, rgba(255, 255, 255, 0.34), rgba(0, 0, 0, 0) 62%); backdrop-filter: blur(34px) saturate(1.8)">
         <div style="display: flex; gap: 8px; padding: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.6); font: 500 13px sans-serif">
           <a href="#releases" style="color: rgb(76, 82, 102)">Releases</a>
-          <a href="#blog" data-expect="contrast:review" style="color: rgb(150, 150, 150)">Blog</a>
+          <a href="#blog" data-expect="contrast:certain" data-expect-webkit="contrast:review" style="color: rgb(150, 150, 150)">Blog</a>
         </div>
       </nav>
       <div style="height: 1200px"></div>`,
@@ -436,7 +436,7 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="position: relative">
         <div class="bg__dune-05" style="position: absolute; inset: 0; z-index: -1; background: rgb(243, 240, 236)"></div>
-        <div style="padding: 24px"><div data-expect="contrast:review" style="color: rgb(48, 107, 234); font: 14px sans-serif">Company news</div></div>
+        <div style="padding: 24px"><div data-expect="contrast:certain" data-expect-webkit="contrast:review" style="color: rgb(48, 107, 234); font: 14px sans-serif">Company news</div></div>
         <div style="padding: 24px; background: rgb(255, 255, 255)"><div style="color: rgb(48, 107, 234); font: 14px sans-serif">Read the report</div></div>
       </div>`,
     name: "fivetran.com blog tag over a z-index -1 band on the canvas, and a card that hides the band",
@@ -634,11 +634,11 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>body { background: rgb(248, 250, 252) }</style>
-      <div>
+      <div style="width: 1000px">
         <div style="position: relative; overflow: hidden; height: 300px; margin-bottom: -300px; background-color: rgb(90, 69, 255); background-image: linear-gradient(rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 40%, rgb(248, 250, 252) 90%, rgb(248, 250, 252) 100%), radial-gradient(75% 55% at 50% 32%, rgba(90, 69, 255, 0.95), rgba(90, 69, 255, 0.4) 55%, rgba(0, 0, 0, 0) 80%), radial-gradient(80% 70% at 100% -5%, rgba(56, 189, 248, 0.95), rgba(56, 189, 248, 0.35) 50%, rgba(0, 0, 0, 0) 75%), radial-gradient(75% 65% at -5% 12%, rgba(236, 72, 153, 0.95), rgba(236, 72, 153, 0.35) 50%, rgba(0, 0, 0, 0) 75%), radial-gradient(65% 60% at 92% 38%, rgba(245, 158, 11, 0.85), rgba(245, 158, 11, 0.3) 50%, rgba(0, 0, 0, 0) 75%)"></div>
         <main style="position: relative; z-index: 10">
           <div style="position: relative; height: 600px; background-image: linear-gradient(oklab(0.968254 -0.00253484 -0.00633037 / 0.5) 0%, rgb(248, 250, 252) 20%, oklab(0.984146 -0.00124145 -0.00314122 / 0.8) 100%)">
-            <p data-expect="contrast:review" style="margin: 0; padding: 40px 0 0 200px; color: oklch(0.511 0.262 276.966); font: 12px/16px monospace; letter-spacing: 0.1em; text-transform: uppercase">Product update</p>
+            <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="margin: 0; padding: 40px 0 0 200px; color: oklch(0.511 0.262 276.966); font: 12px/16px monospace; letter-spacing: 0.1em; text-transform: uppercase">Product update</p>
           </div>
         </main>
       </div>`,
@@ -647,7 +647,7 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>body { background: rgb(248, 250, 252) }</style>
-      <div>
+      <div style="width: 1000px">
         <div style="position: relative; overflow: hidden; height: 300px; margin-bottom: -300px; background-color: rgb(90, 69, 255); background-image: linear-gradient(rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0) 40%, rgb(248, 250, 252) 90%, rgb(248, 250, 252) 100%), radial-gradient(75% 55% at 50% 32%, rgba(90, 69, 255, 0.95), rgba(90, 69, 255, 0.4) 55%, rgba(0, 0, 0, 0) 80%), radial-gradient(80% 70% at 100% -5%, rgba(56, 189, 248, 0.95), rgba(56, 189, 248, 0.35) 50%, rgba(0, 0, 0, 0) 75%), radial-gradient(75% 65% at -5% 12%, rgba(236, 72, 153, 0.95), rgba(236, 72, 153, 0.35) 50%, rgba(0, 0, 0, 0) 75%), radial-gradient(65% 60% at 92% 38%, rgba(245, 158, 11, 0.85), rgba(245, 158, 11, 0.3) 50%, rgba(0, 0, 0, 0) 75%)"></div>
         <main style="position: relative; z-index: 10">
           <div style="position: relative; height: 600px; background-image: linear-gradient(rgb(248, 250, 252) 0%, rgb(248, 250, 252) 20%, oklab(0.984146 -0.00124145 -0.00314122 / 0.8) 100%)">
@@ -800,7 +800,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <div style="background: rgb(255, 255, 255)">
         <div style="position: sticky; top: 0; z-index: 50">
           <div style="pointer-events: none; position: absolute; left: 0; right: 0; top: 0; bottom: -24px; background-image: linear-gradient(rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 90%); mask-image: linear-gradient(rgb(0, 0, 0) 60%, rgba(0, 0, 0, 0) 90%)"></div>
-          <header style="position: relative; padding: 24px"><span data-expect="contrast:review" style="color: rgb(85, 86, 87); font: 16px sans-serif">Dark fade</span></header>
+          <header style="position: relative; padding: 24px"><span data-expect="contrast:certain" data-expect-webkit="contrast:review" style="color: rgb(85, 86, 87); font: 16px sans-serif">Dark fade</span></header>
         </div>
         <main style="height: 1500px"></main>
       </div>
@@ -1141,7 +1141,7 @@ const CASES: readonly { name: string; html: string }[] = [
           <div style="position: absolute; inset: 0; background: rgb(0, 0, 0)"></div>
         </div>
         <nav style="z-index: 1; grid-area: 1 / 1; padding: 12px; background: rgb(255, 255, 255); visibility: hidden">
-          <span data-expect="contrast:review" style="visibility: visible; color: rgb(170, 170, 170); font: 14px sans-serif">Hidden floor</span>
+          <span data-expect-webkit="contrast:review" style="visibility: visible; color: rgb(170, 170, 170); font: 14px sans-serif">Hidden floor</span>
         </nav>
       </section>
       <section style="display: grid; grid-template-columns: 333px 1fr; padding: 24px; background: rgb(255, 255, 255)">
@@ -1149,7 +1149,7 @@ const CASES: readonly { name: string; html: string }[] = [
           <div style="position: absolute; inset: 0; background: rgb(0, 0, 0)"></div>
         </div>
         <nav style="z-index: 1; grid-area: 1 / 1; padding: 30px; background: rgb(255, 255, 255) content-box">
-          <span data-expect="contrast:review" style="display: block; margin: -28px 0 0 -28px; color: rgb(170, 170, 170); font: 14px sans-serif">Padding</span>
+          <span data-expect-webkit="contrast:review" style="display: block; margin: -28px 0 0 -28px; color: rgb(170, 170, 170); font: 14px sans-serif">Padding</span>
         </nav>
       </section>
       <section style="display: grid; grid-template-columns: 333px 1fr; padding: 24px; background: rgb(255, 255, 255)">
@@ -1157,10 +1157,10 @@ const CASES: readonly { name: string; html: string }[] = [
           <div style="position: absolute; inset: 0; background: rgb(0, 0, 0)"></div>
         </div>
         <nav style="z-index: 1; grid-area: 1 / 1; border: 20px solid transparent; background: rgb(255, 255, 255) padding-box">
-          <span data-expect="contrast:review" style="display: block; margin: -19px 0 0 -19px; color: rgb(170, 170, 170); font: 14px sans-serif">Border</span>
+          <span data-expect-webkit="contrast:review" style="display: block; margin: -19px 0 0 -19px; color: rgb(170, 170, 170); font: 14px sans-serif">Border</span>
         </nav>
       </section>`,
-    name: "a floor that is hidden or clips its background away from the text keeps the painter under it review",
+    name: "a floor that is hidden or clips its background away from the text is judged on the painter under it, or stays review where the replay is off",
   },
   {
     html: `
@@ -1204,9 +1204,9 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <div style="padding: 20px; background: rgb(128, 128, 128) linear-gradient(to right, rgb(255, 255, 255), rgb(250, 250, 250)); background-blend-mode: multiply">
-        <p data-expect="contrast:review" style="margin: 0; color: rgb(85, 85, 85); font: 14px/22px sans-serif">Get started</p>
+        <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="margin: 0; color: rgb(85, 85, 85); font: 14px/22px sans-serif">Get started</p>
       </div>`,
-    name: "jetify.com background layers blended with the background color stay review",
+    name: "jetify.com background layers blended with the background color fail on the blended color, or stay review where the replay is off",
   },
   {
     html: `
@@ -1219,9 +1219,9 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <div style="position: fixed; right: 0; bottom: 0; left: 0; z-index: 50; padding: 32px; background-image: linear-gradient(to right bottom in oklab, rgb(255, 114, 75) 0px, rgb(209, 63, 19) 100%)">
         <button type="button" style="padding: 10px 24px; border: 0; color: rgb(165, 49, 15); background-image: linear-gradient(to right bottom, rgb(255, 255, 255), rgb(255, 255, 255)); font: 600 16px sans-serif">Accept All</button>
-        <button type="button" data-expect="contrast:review" style="padding: 10px 24px; border: 0; color: rgb(165, 49, 15); background-image: linear-gradient(to right bottom, rgba(255, 255, 255, 0.5), rgb(255, 255, 255)); font: 600 16px sans-serif">Decline</button>
+        <button type="button" data-expect-webkit="contrast:review" style="padding: 10px 24px; border: 0; color: rgb(165, 49, 15); background-image: linear-gradient(to right bottom, rgba(255, 255, 255, 0.5), rgb(255, 255, 255)); font: 600 16px sans-serif">Decline</button>
       </div>`,
-    name: "tina.io cookie button with an opaque flat gradient on a gradient banner",
+    name: "tina.io cookie buttons with a flat or a translucent gradient on a gradient banner",
   },
   {
     html: `
@@ -1272,7 +1272,7 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <div style="background: rgb(0, 0, 0); padding: 20px">
-        <button data-expect="contrast:review" style="position: relative; isolation: isolate; display: inline-flex; height: 40px; align-items: center; padding: 0 18px; border: 0; border-radius: 9999px; background: rgb(10, 10, 11); color: rgb(10, 10, 11); font: 600 14px/20px sans-serif">
+        <button data-expect-webkit="contrast:review" style="position: relative; isolation: isolate; display: inline-flex; height: 40px; align-items: center; padding: 0 18px; border: 0; border-radius: 9999px; background: rgb(10, 10, 11); color: rgb(10, 10, 11); font: 600 14px/20px sans-serif">
           <span style="pointer-events: none; position: absolute; inset: 0; z-index: -10; border-radius: inherit; background-image: radial-gradient(100% 100% at 50% 0%, rgb(84, 255, 209) 56%, rgb(73, 181, 250) 100%)"></span>
           Start trial
         </button>
@@ -1292,7 +1292,7 @@ const CASES: readonly { name: string; html: string }[] = [
       </style>
       <div style="background: rgb(255, 255, 255); padding: 20px 20px 80px">
         <div class="terminal"></div>
-        <p class="caption" data-expect="contrast:review" style="color: rgb(106, 114, 130)">The <a href="#t" data-expect="contrast:review" style="color: inherit">tutorial spider</a>, crawling quotes.toscrape.com</p>
+        <p class="caption" data-expect="contrast:certain" data-expect-webkit="contrast:review" style="color: rgb(106, 114, 130)">The <a href="#t" data-expect="contrast:certain" data-expect-webkit="contrast:review" style="color: inherit">tutorial spider</a>, crawling quotes.toscrape.com</p>
         <div class="terminal" style="margin-top: 40px"></div>
         <p class="caption" style="color: rgb(51, 51, 51)">Ink dark enough for the shadow</p>
         <div class="terminal" style="margin-top: 40px"></div>
@@ -1332,7 +1332,7 @@ const CASES: readonly { name: string; html: string }[] = [
         <a class="link" href="#o"><div class="pw"><p>Orion</p></div><div class="wipe" style="clip-path: circle(0px)"></div></a>
         <a class="link" href="#n"><div class="pw"><p>News</p></div><div style="clip-path: inset(50% 50%)"><div class="wipe"></div></div></a>
         <a class="link" href="#b"><div class="pw"><p data-expect="contrast:review">Blog</p></div><div class="wipe" style="clip-path: inset(40% 0% 0%)"></div></a>
-        <a class="link" href="#f"><div class="pw"><p data-expect="contrast:review">Faq</p></div><div class="wipe" style="clip-path: inset(0px 0px 1px)"></div></a>
+        <a class="link" href="#f"><div class="pw"><p data-expect="contrast:certain" data-expect-webkit="contrast:review">Faq</p></div><div class="wipe" style="clip-path: inset(0px 0px 1px)"></div></a>
         <a class="link" href="#c"><div class="pw"><p data-expect="contrast:review">Careers</p></div><div class="wipe" style="clip-path: inset(10% 20%)"></div></a>
       </nav>`,
     name: "helionenergy.com nav hover wipe clipped away to nothing",
@@ -1688,7 +1688,7 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
-      <div style="height: 400px; overflow: hidden auto">
+      <div style="height: 100vh; overflow: hidden auto">
         <div style="position: relative">
           <header style="position: relative; z-index: 150; height: 160px">
             <div style="position: relative; z-index: 20; padding: 14px 120px">
@@ -1793,7 +1793,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <div style="position: relative; background: rgb(255, 255, 255)">
         <div style="position: absolute; top: 0; left: 0; z-index: 1; width: 100%; height: 400px; background: rgb(0, 0, 0)"></div>
         <div style="position: relative; z-index: 2; padding: 60px 120px">
-          <p data-expect="contrast:review" style="margin: 0; color: rgb(255, 128, 0); font: 14px / 18px sans-serif">Y COMBINATOR</p>
+          <p data-expect-webkit="contrast:review" style="margin: 0; color: rgb(255, 128, 0); font: 14px / 18px sans-serif">Y COMBINATOR</p>
         </div>
       </div>`,
     name: "fuseai.com orange label over a full-page layer that is white like the page, or black",

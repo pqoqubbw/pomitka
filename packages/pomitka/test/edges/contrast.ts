@@ -1,9 +1,18 @@
 import type { EdgeCase } from "../edges";
+import { REPLAYS } from "../helpers";
 
 const BASE = "font:16px/24px sans-serif;margin:0;padding:4px;";
 
 const p = (style: string, text = "The quick brown fox"): string =>
   `<p id="t" style="${BASE}${style}">${text}</p>`;
+
+const over = (under: string, style: string, text: string): string =>
+  `<div style="position:relative;isolation:isolate;width:360px;height:60px">${under}<span id="t" style="position:absolute;left:20px;top:18px;font:16px/24px sans-serif;${style}">${text}</span></div>`;
+
+const CARD = `<div style="position:absolute;inset:4px;background:#fff;outline:1px solid #ddd;border-radius:8px"></div>`;
+
+const FIELD =
+  "position:absolute;left:0;top:10px;width:300px;height:40px;box-sizing:border-box;border:1px solid #ccc;border-radius:6px;background:#fff";
 
 const CONTRAST: readonly EdgeCase[] = [
   {
@@ -149,6 +158,148 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "a text halo can provide the contrast; not a definite failure",
   },
   {
+    expect: { "#t": "review" },
+    html: p(
+      "color:#fff;background:linear-gradient(#141414,#3c3c3c);text-shadow:0 0 4px #000,0 0 4px #fff"
+    ),
+    name: "white text with a halo in two colors over a dark gradient",
+    why: "the gradient alone passes, but a halo in two colors has no single color to mix beside the glyphs; review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: over(
+      `<progress value="100" max="100" style="position:absolute;left:0;top:18px;width:360px;height:24px"></progress>`,
+      "color:#fff",
+      "Uploading 100%"
+    ),
+    name: "white label over a full progress bar on a white page",
+    why: "the browser draws the bar, so no style says what is under the label; pixels give up to 4.7:1, not the 1:1 of the page; review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: over(
+      `<progress value="100" max="100" style="appearance:none;position:absolute;left:0;top:18px;width:360px;height:24px;background:#eee;border:0"></progress>`,
+      "color:#111",
+      "Uploading 100%"
+    ),
+    name: "dark label over a progress bar without the native look",
+    why: "the value bar is an inner part the browser still draws over the pale track, and the label fails on it; review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: over(
+      `<button type="button" tabindex="-1" aria-hidden="true" style="position:absolute;left:0;top:10px;width:360px;height:40px"></button>`,
+      "color:#fff",
+      "Label over a plain button"
+    ),
+    name: "white label over a button with the browser's default look",
+    why: "a default button is drawn by the browser, and Safari does not paint it from the computed colors; review",
+  },
+  {
+    expect: { "#t": "review" },
+    html: over(
+      `<div style="position:absolute;left:20px;top:28px;width:320px;height:4px;outline:14px solid #111"></div>`,
+      "color:#fff",
+      "Over a wide outline"
+    ),
+    name: "white text across the dark outline of an earlier box",
+    why: "the outline paints outside the box, under the text, so the white page is not what the text sits on; review",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: over(CARD, "color:#999", "Pale text inside the card"),
+    name: "pale text inside a card with a hairline outline",
+    why: "the outline runs around the card and never reaches the text; #999 on #fff is 2.85:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: over(CARD, "color:#222", "Dark text inside the card"),
+    name: "dark text inside a card with a hairline outline",
+    why: "the outline does not reach the text, and #222 on #fff passes",
+  },
+  {
+    expect: { "#t": "none" },
+    html: over(
+      `<input aria-label="Email" style="${FIELD};outline:2px solid #0a58ca">`,
+      "top:-2px;left:12px;padding:0 4px;background:#fff;color:#555",
+      "Email"
+    ),
+    name: "floating label with its own background across a field's outline",
+    why: "the label's opaque background covers the outline; #555 on #fff is 7.46:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: over(
+      `<input aria-label="Email" style="${FIELD};outline:2px solid #0a58ca">`,
+      "top:-2px;left:12px;padding:0 4px;color:#555",
+      "Email"
+    ),
+    name: "floating label without a background across a field's outline",
+    why: "the outline runs through the glyphs, and pixels there give 1.16:1; review",
+  },
+  {
+    expect: { "#t": REPLAYS ? "certain" : "review" },
+    html: over(
+      `<div style="position:absolute;left:0;top:18px;width:360px;height:42px;box-sizing:border-box;border-top:24px solid #444"></div>`,
+      "color:#000",
+      "Text on a thick border"
+    ),
+    name: "black text on the thick top border of an earlier box",
+    why: "the border paints under the text, and #000 on #444 is 2.16:1, not the 21:1 of the page; the replay reads it, review where the replay is off",
+  },
+  {
+    expect: { "#t": "review" },
+    html: over(
+      `<div style="position:absolute;left:0;right:0;top:29px;border-top:2px solid #9ca3af"></div>`,
+      "left:120px;padding:0 8px;color:#4b5563",
+      "Or continue with"
+    ),
+    name: "divider label without a background over the divider line",
+    why: "the line runs through the glyphs, and pixels there give 2.98:1; review",
+  },
+  {
+    expect: { "#t": REPLAYS ? "review" : "none" },
+    html: `<div style="display:flex;width:400px;height:80px"><div style="order:2;width:200px;margin-left:-200px"><div style="position:relative;height:80px;background:rgba(0,0,0,0.5)"></div></div><div style="order:1;width:200px"><div style="position:relative;height:80px;background:#fff"><span id="t" style="font:16px/24px sans-serif;color:#555">Text in the first item</span></div></div></div>`,
+    name: "text in a positioned box under a tinted positioned box of the flex item that order puts last",
+    why: "Chromium and Firefox paint the later-ordered item's positioned box above the text, and pixels there give 3.58:1; WebKit paints positioned boxes in document order, so the text keeps 7.46:1",
+  },
+  {
+    expect: { "#t": "none" },
+    html: over(
+      `<div style="position:absolute;left:0;right:0;top:29px;border-top:2px solid #9ca3af"></div>`,
+      "left:120px;padding:0 8px;background:#fff;color:#4b5563",
+      "Or continue with"
+    ),
+    name: "divider label with its own background over the divider line",
+    why: "the label's background covers the line; #4b5563 on #fff is 7.56:1",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: over(
+      `<div style="position:absolute;inset:4px;background:#fff;border:1px solid #ddd;border-radius:8px"></div>`,
+      "color:#999",
+      "Pale text inside the card"
+    ),
+    name: "pale text inside a card with a hairline border",
+    why: "the text stays inside the card's padding box, so the border is not under it; #999 on #fff is 2.85:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: `<style>.lead::first-line{background:#111}</style><p id="t" class="lead" style="${BASE}color:#222;background:#fff">The quick brown fox</p>`,
+    name: "dark text whose first line gets a dark background from ::first-line",
+    why: "the first line sits on #111, not on the paragraph's #fff, and #222 on #111 is about 1.2:1; review",
+  },
+  {
+    expect: { "#t": "certain" },
+    html: over(
+      `<input aria-label="Search" style="${FIELD}">`,
+      "left:12px;color:#999",
+      "Search the docs"
+    ),
+    name: "pale hint over a styled field",
+    why: "a field with its own border and background paints from its styles; #999 on #fff is 2.85:1",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<style>.faded{opacity:0.4}</style><div class="faded" style="background:#fff"><p id="t" style="${BASE}color:#000">faded by opacity</p></div>`,
     name: "dark text faded by ancestor opacity",
@@ -185,10 +336,10 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "blend modes change painted colours; review at most",
   },
   {
-    expect: { "#t": "safe" },
+    expect: { "#t": REPLAYS ? "certain" : "safe" },
     html: `<div style="filter:invert(1);background:#fff"><p id="t" style="${BASE}color:#999">inverted</p></div>`,
     name: "filter on an ancestor",
-    why: "filters change painted colours; review at most",
+    why: "the browser paints #666 on black, 3.66; review at most where the replay is off",
   },
   {
     expect: { "#t": "certain" },
@@ -395,7 +546,7 @@ const GRADIENTS: readonly EdgeCase[] = [
   {
     expect: { "#t": "review" },
     html: p(
-      `background:linear-gradient(90deg,#000,#222),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/%3E");background-clip:text;-webkit-background-clip:text;color:transparent`
+      `background:linear-gradient(90deg,#000,#222),url(data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%274%27%20height=%274%27/%3E);background-clip:text;-webkit-background-clip:text;color:transparent`
     ),
     name: "gradient text with an image layer",
     why: "the image may paint any color inside the glyphs",

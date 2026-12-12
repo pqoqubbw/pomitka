@@ -48,6 +48,12 @@
     "reason": "The only caller returns boundPass when the bound is passes or sealed before it calls earlyWith, so earlyOutcome never sees passes."
   },
   {
+    "file": "contrast",
+    "kind": "exclusion",
+    "source": "BACKDROP_PLAIN = new Set([ drop \"blur\"",
+    "reason": "The mutation pass runs in Chromium, where the replay decides a frosted scene the same way once the style-only proof is gone, so no Chromium test can tell the two apart. WebKit has no replay, and there the docs.avax.network header case in contrast-faded fails without \"blur\"."
+  },
+  {
     "file": "empty-heading",
     "kind": "guard",
     "source": "if (ownText(el)) { return null; }",

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit } from "./helpers";
+import { audit, REPLAYS } from "./helpers";
 import { settle } from "./settle";
 
 const FONT = "font: 16px/24px sans-serif;";
@@ -134,7 +134,7 @@ describe("contrast with pseudo-element fills", () => {
       "faded-side:certain:",
       "inner-scroller:certain:",
       "left-half:review:a mask is applied",
-      "radial:review:a mask is applied",
+      REPLAYS ? "radial:certain:" : "radial:review:a mask is applied",
       "sized:certain:",
       "solid:certain:",
     ]);

@@ -651,6 +651,79 @@ const rectOfPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
   );
 };
 
+const MATRIX_3D = /^matrix3d\((?<values>[^()]+)\)$/u;
+
+const DEPTH = 16;
+
+const flattened = (transform: string): Shift | null => {
+  const values = MATRIX_3D.exec(transform)
+    ?.groups?.values?.split(",")
+    .map(Number);
+
+  if (values === undefined) {
+    return shiftOf(transform);
+  }
+
+  const shift: Shift = [
+    values[0] ?? Number.NaN,
+    values[1] ?? Number.NaN,
+    values[4] ?? Number.NaN,
+    values[5] ?? Number.NaN,
+    values[12] ?? Number.NaN,
+    values[13] ?? Number.NaN,
+  ];
+
+  return values.length === DEPTH &&
+    values[3] === 0 &&
+    values[7] === 0 &&
+    values[15] === 1 &&
+    shift.every(Number.isFinite)
+    ? shift
+    : null;
+};
+
+const tokensOf = (style: CSSStyleDeclaration, name: string): string[] => {
+  const value = style.getPropertyValue(name);
+
+  return value === "" || value === "none" ? [] : value.split(" ");
+};
+
+const sweptPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
+  const box = pseudoBox(block, style);
+  const shift = flattened(style.transform);
+  const [sx = 1, sy = sx] = tokensOf(style, "scale").map(Number);
+  const [x = "0px", y = "0px"] = tokensOf(style, "translate");
+  const dx = offsetIn(x, box.width);
+  const dy = offsetIn(y, box.height);
+
+  if (shift === null || ![sx, sy, dx, dy].every(Number.isFinite)) {
+    return new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2);
+  }
+
+  const [a, b, c, d, e, f] = shift;
+  const out = moved(
+    box,
+    [a * sx, b * sy, c * sx, d * sy, e * sx, f * sy],
+    style.transformOrigin
+  );
+
+  if (tokensOf(style, "rotate").length === 0) {
+    return new DOMRect(out.x + dx, out.y + dy, out.width, out.height);
+  }
+
+  const [ox = 0, oy = 0] = style.transformOrigin
+    .split(" ")
+    .map((part) => px(part));
+  const cx = box.left + ox;
+  const cy = box.top + oy;
+  const reach = Math.hypot(
+    Math.max(cx - out.left, out.right - cx),
+    Math.max(cy - out.top, out.bottom - cy)
+  );
+
+  return new DOMRect(cx - reach + dx, cy - reach + dy, reach * 2, reach * 2);
+};
+
 const zOf = (z: string): number | null => (z === "auto" ? null : Number(z));
 
 const SCROLLS: ReadonlySet<string> = new Set(["auto", "scroll"]);
@@ -852,6 +925,41 @@ const shadowBands = (shadow: string, rect: DOMRect): DOMRect[] =>
 
         return outside(rect, x, y, spread + blur);
       });
+
+const outlines = (style: CSSStyleDeclaration): boolean =>
+  style.outlineStyle !== "none" &&
+  leadingNumber(style.outlineWidth) > 0 &&
+  parseColor(style.outlineColor)?.rgba.a !== 0;
+
+const outlineBands = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] => {
+  if (!outlines(style)) {
+    return [];
+  }
+
+  const offset = leadingNumber(style.outlineOffset) || 0;
+  const left = rect.left - offset;
+  const top = rect.top - offset;
+
+  return outside(
+    new DOMRect(
+      left,
+      top,
+      Math.max(0, rect.right + offset - left),
+      Math.max(0, rect.bottom + offset - top)
+    ),
+    0,
+    0,
+    leadingNumber(style.outlineWidth)
+  );
+};
+
+const haloBands = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] => [
+  ...shadowBands(style.boxShadow, rect),
+  ...outlineBands(style, rect),
+];
+
+const haloed = (style: CSSStyleDeclaration): boolean =>
+  visibleShadow(style.boxShadow) || outlines(style);
 
 const FILTER_FN =
   /(?<name>blur|drop-shadow)\((?<args>(?:[^()]|\([^()]*\))*)\)/gu;
@@ -1932,10 +2040,15 @@ export {
   imagesSized,
   inertFilter,
   paintedBox,
+  paintsBox,
   PSEUDOS,
   pseudoBox,
   pseudoLook,
   SHADOW_SPLIT,
+  sweptPseudo,
+  haloBands,
+  haloed,
+  outlines,
   shadowBands,
   shadowReach,
   shadowTones,

@@ -178,7 +178,7 @@ lines down</p>
       </div>
       <div style="position: relative; background: rgb(15, 16, 17); padding: 40px; font: 13px/20px sans-serif">
         <div style="position: absolute; left: 0; top: 0; width: 400px; height: 400px; background: radial-gradient(circle, rgba(255, 255, 255, 0.8) 0%, rgba(0, 0, 0, 0) 50%); mix-blend-mode: lighten"></div>
-        <p data-expect="contrast:review" style="position: relative; margin: 0; color: rgb(208, 214, 224)">Under a bright glow</p>
+        <p data-expect-webkit="contrast:review" style="position: relative; margin: 0; color: rgb(208, 214, 224)">Under a bright glow</p>
       </div>`,
     name: "linear.app rows beside a faint lighten glow",
   },
