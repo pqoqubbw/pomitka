@@ -1688,7 +1688,7 @@ const CASES: readonly { name: string; html: string }[] = [
   },
   {
     html: `
-      <div style="height: 400px; overflow: hidden auto">
+      <div style="height: 100vh; overflow: hidden auto">
         <div style="position: relative">
           <header style="position: relative; z-index: 150; height: 160px">
             <div style="position: relative; z-index: 20; padding: 14px 120px">

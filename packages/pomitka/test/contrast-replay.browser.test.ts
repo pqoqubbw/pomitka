@@ -141,6 +141,26 @@ describe("contrast over a photo under a scrim", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("decides a scene whose scrim sets content to an empty string, which paints nothing on an element", async () => {
+    document.body.innerHTML = `<section>
+      ${card(`${photo()}${veil("rgba(0, 0, 0, 0.75)", "content: ''")}<p id="quoted" ${UNPLAYED} style="${TEXT}; color: ${WHITE}">Text over a photo</p>`)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("leaves a failing label that looks disabled for review, since inactive controls are exempt", async () => {
+    document.body.innerHTML = `<section>
+      ${card(`${photo()}${DARK}<p id="off" class="disabled" data-expect="contrast:review" style="${TEXT}; color: rgb(85, 85, 85)">Sold out</p>`)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("judges text on a translucent panel by what lies under the panel, and decides alone when the panel hides it enough", async () => {
     document.body.innerHTML = `<section>
       ${panel("darker", "rgb(160, 160, 160)", "rgba(0, 0, 0, 0.8)", `${UNPLAYED} style="${HEADLINE}; color: rgb(110, 110, 110)"`)}

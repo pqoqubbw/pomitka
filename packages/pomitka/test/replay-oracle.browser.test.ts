@@ -371,6 +371,10 @@ const PHOTO = `data:image/svg+xml,${encodeURIComponent(
   "<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><rect width='40' height='40' fill='#16324f'/><rect x='40' width='40' height='40' fill='#f2d492'/></svg>"
 ).replaceAll("'", "%27")}`;
 
+const LINES = `data:image/svg+xml,${encodeURIComponent(
+  "<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><path d='M0 20h80' stroke='#fff' stroke-opacity='0.2'/></svg>"
+).replaceAll("'", "%27")}`;
+
 const TEXT = "margin:0;font:16px/24px Arial, sans-serif;";
 
 const TITLE = "margin:0;font:bold 32px/40px Arial, sans-serif;";
@@ -474,6 +478,11 @@ const BUILT: readonly { name: string; html: string; glass?: boolean }[] = [
     name: "thin glass card over a photo",
   },
   {
+    glass: true,
+    html: `<div style="height:100%;background:#fff"><div style="height:100%;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)"><div style="box-sizing:border-box;height:100%;padding:24px;background-color:#0d0c1c;background-image:url(${LINES}), none;background-size:80px 40px, auto"><p data-want="review" style="${TEXT}color:#f8f4ea">Light text in a frosted page</p></div></div></div>`,
+    name: "light text on a dark box with a faint line image inside a frosted wrapper",
+  },
+  {
     html: `
       <section style="position:relative;display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;height:100%;padding:8px 24px">
         <img alt="" src="${PHOTO}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">
@@ -561,6 +570,14 @@ const BUILT: readonly { name: string; html: string; glass?: boolean }[] = [
   {
     html: `<div style="position:relative;display:grid;height:100%"><div style="grid-area:1 / 1;order:2;background:#fff"></div><div style="grid-area:1 / 1;order:1;background:#000"></div><p data-want="certain" style="${TEXT}position:absolute;left:12px;top:18px;color:#8a8a8a">Pale item ordered last</p></div>`,
     name: "grid items in one cell with the pale one ordered last",
+  },
+  {
+    html: `<div style="position:relative;display:grid;height:100%"><div style="position:relative;grid-area:1 / 1;order:2;background:#000"></div><div style="position:relative;grid-area:1 / 1;order:1;background:#fff"></div><p data-want="pass" style="${TEXT}position:absolute;z-index:1;left:12px;top:18px;color:#8a8a8a">Dark placed item ordered last</p></div>`,
+    name: "text over stacked grid items with their own position, the dark one ordered last",
+  },
+  {
+    html: `<div style="position:relative;display:grid;height:100%"><div style="position:relative;grid-area:1 / 1;order:2;background:#fff"></div><div style="position:relative;grid-area:1 / 1;order:1;background:#000"></div><p data-want="certain" style="${TEXT}position:absolute;z-index:1;left:12px;top:18px;color:#8a8a8a">Pale placed item ordered last</p></div>`,
+    name: "text over stacked grid items with their own position, the pale one ordered last",
   },
   {
     html: `<div style="position:relative;height:100%;background:#fff"><div style="position:absolute;inset:0 0 auto;height:30px;contain:paint"><div style="position:absolute;inset:0 0 auto;height:120px;background:#000"></div></div><p data-want="pass" style="${TEXT}position:absolute;left:12px;top:50px;color:#555">Below a paint-contained box</p></div>`,

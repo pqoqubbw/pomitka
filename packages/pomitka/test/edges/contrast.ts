@@ -258,6 +258,12 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "the line runs through the glyphs, and pixels there give 2.98:1; review",
   },
   {
+    expect: { "#t": REPLAYS ? "review" : "none" },
+    html: `<div style="display:flex;width:400px;height:80px"><div style="order:2;width:200px;margin-left:-200px"><div style="position:relative;height:80px;background:rgba(0,0,0,0.5)"></div></div><div style="order:1;width:200px"><div style="position:relative;height:80px;background:#fff"><span id="t" style="font:16px/24px sans-serif;color:#555">Text in the first item</span></div></div></div>`,
+    name: "text in a positioned box under a tinted positioned box of the flex item that order puts last",
+    why: "Chromium and Firefox paint the later-ordered item's positioned box above the text, and pixels there give 3.58:1; WebKit paints positioned boxes in document order, so the text keeps 7.46:1",
+  },
+  {
     expect: { "#t": "none" },
     html: over(
       `<div style="position:absolute;left:0;right:0;top:29px;border-top:2px solid #9ca3af"></div>`,

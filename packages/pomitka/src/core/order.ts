@@ -22,6 +22,8 @@ const INLINE = 3;
 const PLACED = 4;
 const RAISED = 5;
 
+const APPLE_VENDOR = "Apple";
+
 const ITEM = /^(?:inline-)?(?:flex|grid)$/u;
 
 const WILL =
@@ -168,6 +170,17 @@ const precedes = (a: Element, b: Element): boolean =>
     2 ===
   1;
 
+const ENGINE: { unordered: boolean | null } = { unordered: null };
+
+const unordered = (): boolean => {
+  ENGINE.unordered ??=
+    globalThis.navigator?.vendor?.startsWith(APPLE_VENDOR) ?? false;
+
+  return ENGINE.unordered;
+};
+
+const stacked = (layer: number): boolean => layer === SUNK || layer >= PLACED;
+
 const lower = (a: Rank, b: Rank): boolean => {
   if (a.layer !== b.layer) {
     return a.layer < b.layer;
@@ -177,7 +190,9 @@ const lower = (a: Rank, b: Rank): boolean => {
     return a.z < b.z;
   }
 
-  return a.order === b.order ? precedes(a.node, b.node) : a.order < b.order;
+  return a.order === b.order || (stacked(a.layer) && unordered())
+    ? precedes(a.node, b.node)
+    : a.order < b.order;
 };
 
 const CLEAR: ReadonlySet<string> = new Set(["rgba(0, 0, 0, 0)", "transparent"]);

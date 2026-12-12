@@ -474,6 +474,80 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>`,
     name: "cerrion.com dimmed label on an opaque panel fails though the shadow of an earlier block falls under the panel",
   },
+  {
+    html: `
+      <div style="display: flex; width: 600px; font: 16px/24px sans-serif">
+        <aside style="order: 2; width: 150px">
+          <div style="position: fixed; left: 460px; top: 0; bottom: 0; width: 100%; overflow: auto">
+            <a href="#top" style="display: block; position: relative; width: 120px; padding: 4px; background: rgba(0, 101, 218, 0.08); color: rgb(0, 101, 218)">On this page</a>
+          </div>
+        </aside>
+        <div style="position: relative; order: 1; width: 440px">
+          <div style="overflow-x: auto; white-space: nowrap; background: rgb(236, 238, 242)">
+            <a href="#pnpm" style="color: rgb(53, 56, 65)">pnpm</a>
+          </div>
+        </div>
+      </div>`,
+    name: "biomejs.dev tab label in a scrolling tab list passes beside a fixed table of contents that order puts last",
+  },
+  {
+    html: `
+      <div style="position: relative; isolation: isolate; width: 420px; height: 72px; background: rgb(10, 12, 20); font: 16px/24px sans-serif">
+        <div style="position: absolute; inset: 0; background: rgb(22, 24, 34)"></div>
+        <div style="position: relative; opacity: 0.7"><div style="padding: 20px"><a href="#investors" style="color: rgb(255, 255, 255)">Investors</a></div></div>
+      </div>
+      <div style="position: relative; isolation: isolate; width: 420px; height: 72px; background: rgb(10, 12, 20); font: 16px/24px sans-serif">
+        <div style="position: absolute; inset: 0; background: rgb(200, 200, 200)"></div>
+        <div style="position: relative; opacity: 0.7"><div style="padding: 20px"><a href="#company" data-expect="contrast:${REPLAYS ? "certain" : "review"}" style="color: rgb(255, 255, 255)">Company</a></div></div>
+      </div>`,
+    name: "planet.com nav link in a wrapper at 70% opacity passes over a dark panel and not over a pale one",
+  },
+  {
+    html: `
+      <div style="position: relative; isolation: isolate; width: 420px; height: 72px; font: 16px/24px sans-serif">
+        <div style="position: absolute; left: 0; top: 0; width: 360px; height: 36px; border-bottom: 1px dashed rgb(234, 234, 234)"></div>
+        <p style="position: relative; margin: 0; padding-top: 24px; color: rgb(23, 23, 23)">Marketing operations manager</p>
+      </div>`,
+    name: "vercel.com careers text passes across a faint dashed guide line of an earlier box",
+  },
+  {
+    html: `
+      <p style="width: 300px; margin: 0; font: 16px/24px sans-serif; color: rgb(55, 53, 47)"><span>Contiguity in time or place links one </span><span style="border-bottom: 1px solid rgba(55, 53, 47, 0.4)">idea to the next one in a long wrapped line</span><span> and so on to the end.</span></p>`,
+    name: "heptabase.com paragraph passes beside its own inline link with a bottom border",
+  },
+  {
+    html: `
+      <div style="width: 420px; padding: 8px; background: rgb(10, 10, 10); font: 16px/24px sans-serif">
+        <ul style="margin: 0; width: 330px; color: rgb(229, 229, 229)">
+          <li style="position: relative"><code style="background: rgba(255, 255, 255, 0.05)">ori doctor</code> then <code style="background: rgba(255, 255, 255, 0.05)">harness setup codex and more words here to wrap</code></li>
+        </ul>
+      </div>`,
+    name: "openrouter.ai wrapped inline code passes beside another translucent inline code on its lines",
+  },
+  {
+    html: `
+      <div style="position: relative; isolation: isolate; width: 420px; height: 72px; background: rgb(8, 15, 28); font: 16px/24px sans-serif">
+        <div style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.7)"></div>
+        <div style="position: relative; z-index: 1; margin: 10px; padding: 10px; background: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02))"><h5 style="margin: 0; font: inherit; color: rgb(255, 255, 255)">Starter</h5></div>
+      </div>
+      <div style="position: relative; isolation: isolate; width: 420px; height: 72px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.7)"></div>
+        <div style="position: relative; z-index: 1; margin: 10px; padding: 10px; background: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02))"><h5 data-expect="contrast:${REPLAYS ? "certain" : "review"}" style="margin: 0; font: inherit; color: rgb(34, 34, 34)">Free</h5></div>
+      </div>`,
+    name: "termius.com card title above a black dialog veil passes on a dark page and not on a light one",
+  },
+  {
+    html: `
+      <div style="position: relative; isolation: isolate; width: 420px; height: 72px; background: rgb(16, 16, 16); font: 16px/24px sans-serif">
+        <div style="position: absolute; inset: 0; background: radial-gradient(circle, rgba(45, 115, 255, 0.25), rgba(0, 0, 0, 0) 62%)"></div>
+        <div style="position: relative; margin: 10px; padding: 10px; background: rgba(255, 255, 255, 0.05)"><p style="margin: 0; color: rgb(238, 238, 238)">New</p></div>
+      </div>
+      <div style="position: relative; isolation: isolate; width: 420px; height: 72px; background: rgb(16, 16, 16); font: 16px/24px sans-serif">
+        <div style="position: absolute; inset: 0; background: radial-gradient(circle, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.8))"></div>
+        <div style="position: relative; margin: 10px; padding: 10px; background: rgba(255, 255, 255, 0.05)"><p data-expect="contrast:${REPLAYS ? "certain" : "review"}" style="margin: 0; color: rgb(238, 238, 238)">Beta</p></div>
+      </div>`,
+    name: "docs.jup.ag badge on a tinted card passes over a faint glow and not over a bright one",
+  },
 ];
 
 describe("contrast on more rows taken from real pages", () => {

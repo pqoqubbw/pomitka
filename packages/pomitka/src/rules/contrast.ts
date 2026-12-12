@@ -5786,12 +5786,34 @@ const tintsOver = (node: Element, judge: Judge, ctx: RuleContext): Layer[] => {
 };
 
 const evenTint = (layer: Layer): boolean =>
-  layer.opacity === 1 &&
   layer.group === null &&
   layer.image === null &&
   layer.blur === 0 &&
   layer.insets.length === 0 &&
   (layer.look === null || layer.look.fills?.length === 0);
+
+const fadeThrough = (laid: readonly Layer[]): number | null => {
+  let fade = 1;
+  let bare = true;
+
+  for (const layer of laid) {
+    if (!evenTint(layer)) {
+      return null;
+    }
+
+    bare &&= layer.bg.a === 0;
+
+    if (layer.opacity !== 1) {
+      if (!bare) {
+        return null;
+      }
+
+      fade *= layer.opacity;
+    }
+  }
+
+  return fade;
+};
 
 const flatFill = (node: Element, style: CSSStyleDeclaration): Rgba | null => {
   const fill = parseColor(style.backgroundColor);
@@ -5805,6 +5827,90 @@ const flatFill = (node: Element, style: CSSStyleDeclaration): Rgba | null => {
     MEDIA.has(tagOf(node))
     ? null
     : fill.rgba;
+};
+
+const HULL_SLACK = 0.02;
+
+const through = (laid: readonly Layer[], from: Rgba): Rgba => {
+  let seen = from;
+
+  for (const layer of laid.toReversed()) {
+    seen = onto(layer.bg, seen);
+  }
+
+  return seen;
+};
+
+const hullUnder = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  laid: readonly Layer[]
+): [Rgba, Rgba] | null => {
+  const base = judge.base();
+  const tones =
+    style.mixBlendMode === "normal" && barePainter(node, style)
+      ? paintTones(style)
+      : null;
+  const reach = tones === null ? null : reachOf(node, style, judge.el);
+
+  if (tones === null || reach === null || base.a < 1) {
+    return null;
+  }
+
+  const [dark, light] = SHADES.map((shade) => through(laid, shade));
+  const low = { ...base };
+  const high = { ...base };
+  let clear = 1;
+
+  for (const tone of tones) {
+    clear *= 1 - Math.min(1, reach.alpha * tone.a);
+  }
+
+  for (const channel of CHANNELS) {
+    const span = (light?.[channel] ?? 0) - (dark?.[channel] ?? 0);
+    const beneath =
+      span > 0 ? (base[channel] - (dark?.[channel] ?? 0)) / span : 0;
+
+    if (beneath < -HULL_SLACK || beneath > 1 + HULL_SLACK) {
+      return null;
+    }
+
+    const shifts = tones.map((tone) => tone[channel] - beneath);
+
+    low[channel] += span * (1 - clear) * Math.min(0, ...shifts);
+    high[channel] += span * (1 - clear) * Math.max(0, ...shifts);
+  }
+
+  return [low, high];
+};
+
+const calm = (layer: Layer): boolean =>
+  layer.opacity === 1 &&
+  layer.group === null &&
+  ((layer.style.backdropFilter ?? "none") === "none" || layer.blur > 0);
+
+const pushedAway = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  laid: readonly Layer[]
+): boolean => {
+  const base = judge.base();
+  const tones =
+    style.mixBlendMode === "normal" && barePainter(node, style)
+      ? paintTones(style)
+      : null;
+
+  if (tones === null || base.a < 1 || judge.fg.a < 1 || !laid.every(calm)) {
+    return false;
+  }
+
+  const end = luminance(judge.fg) > luminance(base) ? 0 : 1;
+
+  return tones.every((tone) =>
+    CHANNELS.every((channel) => tone[channel] === end)
+  );
 };
 
 type Tinted = "apart" | "held" | "murky";
@@ -5831,28 +5937,35 @@ const underTint = (
     return "held";
   }
 
-  const fill = plain ? flatFill(node, style) : null;
+  if (plain && !judge.fails && pushedAway(node, style, judge, laid)) {
+    return "apart";
+  }
 
-  if (judge.fails || fill === null || !laid.every(evenTint)) {
+  const fade = plain && !judge.fails ? fadeThrough(laid) : null;
+
+  if (fade === null) {
     return "murky";
   }
 
-  const backs = (fill.a < 1 ? SHADES : [fill]).map((shade) => {
-    let seen = fill.a < 1 ? onto(fill, shade) : shade;
-
-    for (const layer of laid.toReversed()) {
-      seen = onto(layer.bg, seen);
-    }
-
-    return seen;
-  });
-  const holds = holdsAll(
-    backs.map((back) => (judge.fg.a < 1 ? onto(judge.fg, back) : judge.fg)),
-    backs,
-    judge.need
+  const ink = fadeBy(judge.fg, fade);
+  const fill = flatFill(node, style);
+  const flat =
+    fill === null
+      ? null
+      : (fill.a < 1 ? SHADES : [fill]).map((shade) =>
+          through(laid, fill.a < 1 ? onto(fill, shade) : shade)
+        );
+  const holds = [flat, hullUnder(node, style, judge, laid)].some(
+    (backs) =>
+      backs !== null &&
+      holdsAll(
+        backs.map((back) => (ink.a < 1 ? onto(ink, back) : ink)),
+        backs,
+        judge.need
+      ) === true
   );
 
-  return holds === true ? "apart" : "murky";
+  return holds ? "apart" : "murky";
 };
 
 const screened = (
@@ -5938,33 +6051,64 @@ const rimOf = (style: CSSStyleDeclaration, side: string): number =>
     ? 0
     : leadingNumber(style.getPropertyValue(`border-${side}-width`));
 
+const piecesOf = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  ctx: RuleContext
+): DOMRect[] =>
+  style.display === "inline" ? [...node.getClientRects()] : [rectOf(node, ctx)];
+
+const clearOf = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  ctx: RuleContext
+): boolean =>
+  inkOver(judge.el, judge.text) &&
+  !piecesOf(node, style, ctx).some((piece) => inkOver(judge.el, piece));
+
 const edged = (
   node: Element,
   style: CSSStyleDeclaration,
-  judge: Judge
+  judge: Judge,
+  { ctx, still }: { ctx: RuleContext; still: boolean }
 ): boolean => {
   const { text } = judge;
-  const box = node.getBoundingClientRect();
   const [top = 0, right = 0, bottom = 0, left = 0] = SIDES.map((side) =>
     rimOf(style, side)
   );
-  const strips = [
-    [box.left, box.top, box.right, box.top + top],
-    [box.right - right, box.top, box.right, box.bottom],
-    [box.left, box.bottom - bottom, box.right, box.bottom],
-    [box.left, box.top, box.left + left, box.bottom],
-  ];
+  const inked = still && inkOver(judge.el, text);
+  const strips = piecesOf(node, style, ctx).flatMap((box) => [
+    new DOMRect(box.left, box.top, box.width, top),
+    new DOMRect(box.right - right, box.top, right, box.height),
+    new DOMRect(box.left, box.bottom - bottom, box.width, bottom),
+    new DOMRect(box.left, box.top, left, box.height),
+  ]);
 
   return (
     strips.some(
-      ([x = 0, y = 0, far = 0, low = 0]) =>
-        far > x &&
-        low > y &&
-        text.left < far &&
-        text.right > x &&
-        text.top < low &&
-        text.bottom > y
-    ) && !(judge.floor !== null && sunkUnder(node, judge.floor))
+      (strip) =>
+        strip.width > 0 &&
+        strip.height > 0 &&
+        intersects(strip, text) &&
+        (!inked || inkOver(judge.el, strip))
+    ) &&
+    !paintsAbove(node, judge.el) &&
+    !(judge.floor !== null && sunkUnder(node, judge.floor))
+  );
+};
+
+const rimHolds = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  judge: Judge,
+  ctx: RuleContext
+): boolean => {
+  const behind = veiledHolds(node, judge, ctx);
+
+  return (
+    (behind !== null && behind !== judge.fails) ||
+    toneHolds(node, style, judge) === true
   );
 };
 
@@ -5976,14 +6120,23 @@ const drawnBeside = (
     ctx,
     shadow,
     spill,
-  }: { ctx: RuleContext; shadow: boolean; spill: Parameters<Harmless>[4] }
+    still,
+  }: {
+    ctx: RuleContext;
+    shadow: boolean;
+    spill: Parameters<Harmless>[4];
+    still: boolean;
+  }
 ): boolean | null => {
   if (GAUGES.has(tagOf(node)) || drawnNatively(node, style)) {
     return false;
   }
 
   if (!shadow) {
-    return edged(node, style, judge) ? false : null;
+    return edged(node, style, judge, { ctx, still }) &&
+      !rimHolds(node, style, judge, ctx)
+      ? false
+      : null;
   }
 
   if (!outlines(style)) {
@@ -6017,7 +6170,13 @@ const holdsBeside =
 
     const plain = !shadow && spill === undefined;
 
-    const known = drawnBeside(node, style, judge, { ctx, shadow, spill });
+    const still = at === undefined;
+    const known = drawnBeside(node, style, judge, {
+      ctx,
+      shadow,
+      spill,
+      still,
+    });
 
     if (known !== null) {
       return known;
@@ -6029,7 +6188,10 @@ const holdsBeside =
       return true;
     }
 
-    const tint = underTint(node, style, judge, { ctx, plain });
+    const tint =
+      plain && still && clearOf(node, style, judge, ctx)
+        ? "apart"
+        : underTint(node, style, judge, { ctx, plain });
 
     if (tint !== "held" && screened(node, judge, { ctx, plain })) {
       return true;

@@ -37,6 +37,7 @@ type Node = {
 
 type Facts = {
   unknown: number;
+  foreign: number;
   cross: boolean;
   spin: number;
   soft: boolean;
@@ -572,9 +573,14 @@ const strange = (el: Element, ctx: RuleContext): boolean => {
 
     odd =
       oddClip(el, style, base) ||
-      base.names.some(
-        (name, at) => style.getPropertyValue(name) !== base.values[at]
-      );
+      base.names.some((name, at) => {
+        const value = style.getPropertyValue(name);
+
+        return (
+          value !== base.values[at] &&
+          (name !== "content" || value.includes("("))
+        );
+      });
 
     seen.set(el, odd);
   }
@@ -1001,6 +1007,7 @@ const layersOf = (node: Node, facts: Facts, color: boolean): string[] => {
     }
 
     facts.unknown += 1;
+    facts.foreign += 1;
 
     return "linear-gradient(var(--u),var(--u))";
   });
@@ -1154,6 +1161,7 @@ const emit = (
 
   if (node.adrift) {
     facts.unknown += 1;
+    facts.foreign += 1;
 
     return UNKNOWN;
   }
@@ -1211,6 +1219,7 @@ const emit = (
 
   if (node.media) {
     facts.unknown += 1;
+    facts.foreign += 1;
 
     inner +=
       '<div style="position:absolute;left:0;top:0;right:0;bottom:0;visibility:visible;background:var(--u)"></div>';
@@ -1292,6 +1301,7 @@ const cut = (el: Element, rects: readonly DOMRect[]): boolean => {
 const newFacts = (): Facts => ({
   cross: false,
   flip: false,
+  foreign: 0,
   harsh: false,
   haze: false,
   soft: false,
@@ -1894,7 +1904,10 @@ const inkCss = (ink: Rgba): string =>
 const cellsOf = (job: Job): { back: Cell[]; fore: Cell[] } => {
   const { plan, range } = job;
   const stage = plan.below !== null && range === null ? plan.below : plan.top;
-  const corners = cornersOf(stage.facts, range ?? FULL);
+  const corners = cornersOf(
+    stage.facts,
+    range === null || stage.facts.foreign > 0 ? FULL : range
+  );
   const cell = (corner: string, ink: string): Cell => ({
     body: stage.body,
     vars: `--u:${corner};--i:${ink}`,
