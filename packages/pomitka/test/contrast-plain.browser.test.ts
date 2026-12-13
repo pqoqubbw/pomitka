@@ -34,10 +34,6 @@ const disc = (radius: string, want: string): string => `
     <div style="width: 400px; height: 400px; box-sizing: border-box; padding: 30px; border-radius: ${radius}; background: rgb(255, 255, 255)"><span ${want} style="color: rgb(153, 153, 153)">Ab</span></div>
   </div>`;
 
-const UNPLAYED = 'data-expect-webkit="contrast:review"';
-
-const FAILS = `data-expect="contrast:certain" ${UNPLAYED}`;
-
 const scrimmed = (scrim: string, color: string, want = ""): string => `
   <div style="position: relative; width: 300px; height: 60px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
     <div style="position: absolute; inset: 0; box-sizing: border-box; ${scrim}"></div>
@@ -50,7 +46,20 @@ const TWO_SHADES =
 const SHADED_RIM =
   "border: 30px solid rgba(0, 0, 0, 0.5); background: rgba(0, 0, 0, 0.5)";
 
+const UNPLAYED = 'data-expect-webkit="contrast:review"';
+
+const FAILS = `data-expect="contrast:certain" ${UNPLAYED}`;
+
+const clipped = (stops: string, own = "", want = ""): string => `
+  <h2 ${own} style="margin: 0; background-color: rgb(255, 255, 255); background-image: linear-gradient(90deg, ${stops}); -webkit-background-clip: text; background-clip: text; color: rgba(0, 0, 0, 0); font: 700 32px/40px sans-serif">Ship <span ${want} style="position: relative">faster</span></h2>`;
+
 const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `
+      ${clipped("rgb(0, 90, 0), rgb(0, 70, 0)", "", UNPLAYED)}
+      ${clipped("rgb(200, 230, 200), rgb(210, 235, 210)", 'data-expect="contrast:certain"', FAILS)}`,
+    name: "a word in a relatively positioned span takes the gradient its heading clips to the text, except in WebKit, which does not paint that word",
+  },
   {
     html: `
       ${scrimmed(TWO_SHADES, "rgb(255, 255, 255)", UNPLAYED)}

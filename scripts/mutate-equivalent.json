@@ -54,6 +54,12 @@
     "reason": "The mutation pass runs in Chromium, where the replay decides a frosted scene the same way once the style-only proof is gone, so no Chromium test can tell the two apart. WebKit has no replay, and there the docs.avax.network header case in contrast-faded fails without \"blur\"."
   },
   {
+    "file": "contrast",
+    "kind": "guard",
+    "source": "if (spill !== undefined) { return false; }",
+    "reason": "The guard is reached only for a blurred layer that also has an outline, where the blur smears the ring past the box the next check measures. A blurred glow with an outline is markup no real site sends, so only an invented fixture could tell the two apart."
+  },
+  {
     "file": "empty-heading",
     "kind": "guard",
     "source": "if (ownText(el)) { return null; }",

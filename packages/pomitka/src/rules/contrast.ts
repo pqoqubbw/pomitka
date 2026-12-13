@@ -104,6 +104,7 @@ import type { Swing } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
 import {
+  appleEngine,
   CLEAR,
   GAUGES,
   MEDIA,
@@ -7177,6 +7178,7 @@ const IN_FLOW: ReadonlySet<string> = new Set(["static", "relative"]);
 
 const lifted = (style: CSSStyleDeclaration): boolean =>
   !IN_FLOW.has(style.position) ||
+  (style.position === "relative" && appleEngine()) ||
   [style.transform, style.translate, style.rotate, style.scale].some(
     (value) => value !== "" && value !== "none"
   ) ||

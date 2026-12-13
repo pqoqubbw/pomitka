@@ -227,13 +227,13 @@ const precedes = (a: Element, b: Element): boolean =>
     2 ===
   1;
 
-const ENGINE: { unordered: boolean | null } = { unordered: null };
+const ENGINE: { apple: boolean | null } = { apple: null };
 
-const unordered = (): boolean => {
-  ENGINE.unordered ??=
+const appleEngine = (): boolean => {
+  ENGINE.apple ??=
     globalThis.navigator?.vendor?.startsWith(APPLE_VENDOR) ?? false;
 
-  return ENGINE.unordered;
+  return ENGINE.apple;
 };
 
 const stacked = (layer: number): boolean => layer === SUNK || layer >= PLACED;
@@ -273,7 +273,7 @@ const lower = (a: Rank, b: Rank): boolean => {
     return a.z < b.z;
   }
 
-  return a.order === b.order || (stacked(a.layer) && unordered())
+  return a.order === b.order || (stacked(a.layer) && appleEngine())
     ? ahead(a, b)
     : a.order < b.order;
 };
@@ -387,6 +387,7 @@ const foreAbove = (host: Element, fore: Fore, text: Element): boolean => {
 export type { Fore, Painter };
 
 export {
+  appleEngine,
   beforeEither,
   foreAbove,
   namedForTransition,
