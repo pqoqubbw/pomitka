@@ -154,6 +154,27 @@ const glow = (name: string, levels: readonly number[], alpha: number): void => {
   frame();
 };
 
+const WAIT = { interval: 100, timeout: 10_000 };
+
+const painted = (video: HTMLVideoElement): boolean => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 8;
+  canvas.height = 8;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint === null) {
+    return false;
+  }
+
+  paint.drawImage(video, 0, 0, 8, 8);
+
+  return paint
+    .getImageData(0, 0, 8, 8)
+    .data.some((value, at) => at % 4 === 3 && value > 0);
+};
+
 const loaded = async (video: HTMLVideoElement): Promise<void> => {
   if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
     await new Promise<void>((resolve) => {
@@ -166,6 +187,8 @@ const loaded = async (video: HTMLVideoElement): Promise<void> => {
       );
     });
   }
+
+  await expect.poll(() => painted(video), WAIT).toBe(true);
 };
 
 const sought = async (video: HTMLVideoElement, time: number): Promise<void> => {
@@ -182,6 +205,8 @@ const sought = async (video: HTMLVideoElement, time: number): Promise<void> => {
 
     video.currentTime = time;
   });
+
+  await expect.poll(() => painted(video), WAIT).toBe(true);
 };
 
 const tiers = (engine: Engine): string[] =>
@@ -196,8 +221,6 @@ const BRIGHT = 0.92;
 const SLOW = 0.25;
 
 const STEADY = 1;
-
-const WAIT = { interval: 100, timeout: 10_000 };
 
 describe.skipIf(!REPLAYS)(
   "contrast over a canvas or a video read frame by frame",
@@ -385,6 +408,9 @@ describe.skipIf(!REPLAYS)(
       await loaded(reelOf("pulsing"));
       video.playbackRate = SLOW;
       await video.play();
+
+      const hidden = getComputedStyle(video).opacity;
+
       video.classList.add("code-shown");
 
       engine = await audit("aa", [contrast]);
@@ -405,7 +431,12 @@ describe.skipIf(!REPLAYS)(
         expect(tiers(live)).toStrictEqual(["fading:certain", "pulsing:review"]);
       }, WAIT);
 
-      expect(during).toStrictEqual([1, true, ["pulsing:review"]]);
+      expect([hidden, ...during]).toStrictEqual([
+        "0",
+        1,
+        true,
+        ["pulsing:review"],
+      ]);
     });
 
     it("linear.app/documents hero text is judged over the last frame of its video, through the fades its wrapper paints from a pseudo-element", async () => {

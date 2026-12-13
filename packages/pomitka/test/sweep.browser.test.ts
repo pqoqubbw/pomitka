@@ -165,7 +165,7 @@ describe("sweep regressions", () => {
 
     expect(tiers()).toStrictEqual(["certain"]);
 
-    const sheet = document.querySelector("style")?.sheet;
+    const sheet = document.body.querySelector("style")?.sheet;
 
     sheet?.insertRule(
       "#grey::first-line { color: rgb(20 20 20) }",
