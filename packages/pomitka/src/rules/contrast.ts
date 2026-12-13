@@ -5,6 +5,7 @@ import {
   contrastRatio,
   over,
   parseColor,
+  piled,
   premultiply,
   ratioText,
   toCss,
@@ -5715,6 +5716,8 @@ const screensOver = (
 
 type Blend = (b: number, s: number) => number;
 
+type Coat = readonly (readonly Rgba[])[];
+
 const NORMAL: Blend = (_base, top) => top;
 
 const SEPARABLE: Readonly<Record<string, Blend>> = {
@@ -5787,7 +5790,7 @@ const borderTones = (style: CSSStyleDeclaration): Rgba[] | null => {
   return tones;
 };
 
-const paintTones = (style: CSSStyleDeclaration): Rgba[] | null => {
+const paintCoat = (style: CSSStyleDeclaration): Rgba[][] | null => {
   const bg = parseColor(style.backgroundColor);
   const borders = borderTones(style);
 
@@ -5795,7 +5798,7 @@ const paintTones = (style: CSSStyleDeclaration): Rgba[] | null => {
     return null;
   }
 
-  const tones: Rgba[] = bg.rgba.a > 0 ? [...tonesIn(bg), ...borders] : borders;
+  const coat: Rgba[][] = [borders];
 
   for (const layer of argsOfList(style.backgroundImage)) {
     const found = tonesOf(layer);
@@ -5804,11 +5807,16 @@ const paintTones = (style: CSSStyleDeclaration): Rgba[] | null => {
       return null;
     }
 
-    tones.push(...found);
+    coat.unshift(found);
   }
 
-  return tones.length === 0 ? null : tones;
+  coat.unshift(bg.rgba.a > 0 ? tonesIn(bg) : []);
+
+  return coat.every((tones) => tones.length === 0) ? null : coat;
 };
+
+const paintTones = (style: CSSStyleDeclaration): Rgba[] | null =>
+  paintCoat(style)?.flat() ?? null;
 
 const reachOf = (
   node: Element,
@@ -5836,27 +5844,83 @@ const reachOf = (
   return at === null ? null : reach;
 };
 
+const pileRange = (
+  beneath: number,
+  coat: Coat,
+  channel: (typeof CHANNELS)[number],
+  alpha: number
+): [number, number] => {
+  let low = beneath;
+  let floor = beneath;
+  let high = beneath;
+  let roof = beneath;
+
+  for (const tones of coat) {
+    const from = { high, low, roof, floor };
+
+    for (const tone of tones) {
+      const strength = alpha * tone.a;
+      const dark = from.low + strength * (tone[channel] - from.floor);
+      const light = from.high + strength * (tone[channel] - from.roof);
+
+      if (strength > 0 && dark < low) {
+        low = dark;
+        floor = from.floor + tone.a * (tone[channel] - from.floor);
+      }
+
+      if (strength > 0 && light > high) {
+        high = light;
+        roof = from.roof + tone.a * (tone[channel] - from.roof);
+      }
+    }
+  }
+
+  return [low, high];
+};
+
+const blendRange = (
+  beneath: number,
+  tones: readonly Rgba[],
+  channel: (typeof CHANNELS)[number],
+  { alpha, mode }: { alpha: number; mode: Blend }
+): [number, number] => {
+  let low = beneath;
+  let high = beneath;
+
+  for (const tone of tones) {
+    const strength = alpha * tone.a;
+
+    if (strength > 0) {
+      const value =
+        beneath + strength * (mode(beneath, tone[channel]) - beneath);
+
+      low = Math.min(low, value);
+      high = Math.max(high, value);
+    }
+  }
+
+  return [low, high];
+};
+
 const toneRange = (
   beneath: Rgba,
-  tones: readonly Rgba[],
+  coat: Coat,
   modes: readonly Blend[],
   alpha: number
 ): [Rgba, Rgba] => {
   const low = { ...beneath };
   const high = { ...beneath };
+  const tones = modes.every((mode) => mode === NORMAL) ? [] : piled(coat);
 
-  for (const tone of tones) {
-    const strength = alpha * tone.a;
+  for (const channel of CHANNELS) {
+    for (const mode of modes) {
+      const [dark, light] =
+        mode === NORMAL
+          ? pileRange(beneath[channel], coat, channel, alpha)
+          : blendRange(beneath[channel], tones, channel, { alpha, mode });
 
-    for (const channel of CHANNELS) {
-      const b = beneath[channel];
-
-      for (const mode of strength > 0 ? modes : []) {
-        const value = b + strength * (mode(b, tone[channel]) - b);
-
-        low[channel] = Math.min(low[channel], value);
-        high[channel] = Math.max(high[channel], value);
-      }
+      low[channel] = Math.min(low[channel], dark);
+      high[channel] = Math.max(high[channel], light);
     }
   }
 
@@ -5865,6 +5929,9 @@ const toneRange = (
 
 const beyond = (tone: Rgba): boolean =>
   CHANNELS.some((channel) => tone[channel] < 0 || tone[channel] > 1);
+
+const anyBeyond = (coat: Coat): boolean =>
+  coat.some((tones) => tones.some(beyond));
 
 const toneHolds = (
   node: Element,
@@ -5876,7 +5943,7 @@ const toneHolds = (
   const tones =
     mode === undefined || !barePainter(node, style, true)
       ? null
-      : paintTones(style);
+      : paintCoat(style);
   const reach = tones === null ? null : reachOf(node, style, judge.el);
   const above = paintsAbove(node, judge.el);
 
@@ -5887,13 +5954,12 @@ const toneHolds = (
     base.a < 1 ||
     judge.fg.a < 1 ||
     (above && reach.pinned) ||
-    (mode !== SEPARABLE.normal && tones.some(beyond))
+    (mode !== NORMAL && anyBeyond(tones))
   ) {
     return null;
   }
 
-  const modes =
-    reach.isolated && SEPARABLE.normal ? [mode, SEPARABLE.normal] : [mode];
+  const modes = reach.isolated ? [mode, NORMAL] : [mode];
   const backs = toneRange(base, tones, modes, reach.alpha);
   const texts = above
     ? toneRange(onto(judge.fg, base), tones, modes, reach.alpha)
@@ -5908,9 +5974,9 @@ const veilTones = (
   style: CSSStyleDeclaration,
   { text }: Judge,
   { away, ctx }: { away: boolean; ctx: RuleContext }
-): readonly Rgba[] => {
+): Coat => {
   if (!barePainter(node, style)) {
-    return SHADES;
+    return [SHADES];
   }
 
   const tops = away ? null : topsOf(node, style, text, ctx);
@@ -5918,8 +5984,8 @@ const veilTones = (
   const borders = borderTones(style);
 
   return tops === null || bg === null || borders === null
-    ? (paintTones(style) ?? SHADES)
-    : [...tops, ...tonesIn(bg), ...borders];
+    ? (paintCoat(style) ?? [SHADES])
+    : [tonesIn(bg), tops, borders];
 };
 
 const resting = (node: Element, el: Element): boolean => {
@@ -5946,7 +6012,7 @@ const sheerHolds = (
   node: Element,
   style: CSSStyleDeclaration,
   { base: baseOf, el, fails, fg, need }: Judge,
-  tones: readonly Rgba[]
+  tones: Coat
 ): boolean => {
   const mode = SEPARABLE[style.mixBlendMode];
   const reach =
@@ -5961,7 +6027,7 @@ const sheerHolds = (
     mode === undefined ||
     reach === null ||
     base.a < 1 ||
-    tones.some(beyond) ||
+    anyBeyond(tones) ||
     !resting(node, el)
   ) {
     return false;
@@ -5975,7 +6041,8 @@ const sheerHolds = (
   );
 
   return fails
-    ? holds === false && tones.every((tone) => tone.a * reach.alpha < 1)
+    ? holds === false &&
+        tones.every((layer) => layer.every((tone) => tone.a * reach.alpha < 1))
     : holds === true;
 };
 

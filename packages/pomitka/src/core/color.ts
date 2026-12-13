@@ -957,6 +957,25 @@ const hexOf = (css: string): string => {
   return parsed ? toHex(parsed.rgba) : css;
 };
 
+const piled = (coat: readonly (readonly Rgba[])[]): Rgba[] => {
+  const peaks = coat.map((tones) =>
+    Math.max(0, ...tones.map((tone) => tone.a))
+  );
+
+  return coat.flatMap((tones, index) => {
+    let rest = 0;
+
+    for (const [at, peak] of peaks.entries()) {
+      rest += at === index ? 0 : peak * (1 - rest);
+    }
+
+    return tones.map((tone) => ({
+      ...tone,
+      a: tone.a > 0 ? tone.a + rest * (1 - tone.a) : 0,
+    }));
+  });
+};
+
 const tonesIn = (color: ParsedColor): Rgba[] =>
   color.wide && color.mapped
     ? [color.rgba, color.mapped, color.wide]
@@ -990,6 +1009,7 @@ export {
   rgbaOf,
   toCss,
   toHex,
+  piled,
   tonesIn,
   toCssLab,
   toLinear,

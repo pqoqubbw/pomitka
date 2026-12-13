@@ -1,6 +1,6 @@
 import type { Mark, RuleContext } from "../types";
 import { clipsAway, insetRect } from "./clip";
-import { parseColor, tonesIn } from "./color";
+import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
@@ -884,21 +884,21 @@ const SIDE_WIDTHS = [
 
 const toneList = (s: CSSStyleDeclaration): Rgba[] | null => {
   const fill = parseColor(s.backgroundColor);
-  const tones = fill === null ? null : tonesIn(fill);
+  const coat = fill === null ? null : [tonesIn(fill)];
 
-  for (const layer of tones === null ? [] : argsOfList(s.backgroundImage)) {
+  for (const layer of coat === null ? [] : argsOfList(s.backgroundImage)) {
     const stops = layer === "none" ? [] : stopTones(layer);
 
     if (stops === null) {
       return null;
     }
 
-    tones?.push(...stops);
+    coat?.push(stops);
   }
 
-  return (
-    tones?.map((tone) => ({ ...tone, a: tone.a * Number(s.opacity) })) ?? null
-  );
+  return coat === null
+    ? null
+    : piled(coat).map((tone) => ({ ...tone, a: tone.a * Number(s.opacity) }));
 };
 
 const blurPeak = (el: Element, blur: number): number => {
