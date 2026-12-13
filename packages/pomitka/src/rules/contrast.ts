@@ -27,6 +27,7 @@ import {
   PINNED,
   projectInto,
   slides,
+  steadyBox,
   sweepsClear,
   textCovered,
   underOthers,
@@ -778,6 +779,20 @@ const readLayer = (
   }
 
   return layer;
+};
+
+const newSteady = (): Map<Element, boolean> => new Map();
+
+const steady = (node: Element, ctx: RuleContext): boolean => {
+  const seen = ctx.pass("contrast:steady", newSteady);
+  let known = seen.get(node);
+
+  if (known === undefined) {
+    known = steadyBox(node);
+    seen.set(node, known);
+  }
+
+  return known;
 };
 
 const rectOf = (el: Element, ctx: RuleContext): DOMRect => {
@@ -3210,7 +3225,9 @@ const gradientClears = (
 
     if (layer.image !== null) {
       const gradient =
-        layer.image === IMAGE_REASON ? plainGradientNode(node) : null;
+        layer.image === IMAGE_REASON && steady(node, ctx)
+          ? plainGradientNode(node)
+          : null;
 
       if (gradient === null) {
         return false;
@@ -3724,7 +3741,7 @@ const hullOf = (
 ): Rgba[] | null =>
   gradientHull(
     readLayer(node, ctx).style,
-    travels(chain, node, ctx) ? null : placeOf(node, ctx),
+    travels(chain, node, ctx) || !steady(node, ctx) ? null : placeOf(node, ctx),
     text
   );
 
@@ -4734,7 +4751,12 @@ const peakOf = (
   return flatPaint(node, style) ? maskPeak(style) : null;
 };
 
-const fillTops = (node: Element, fill: Fill, text: DOMRect): Rgba[] | null => {
+const fillTops = (
+  node: Element,
+  fill: Fill,
+  text: DOMRect,
+  placed: boolean
+): Rgba[] | null => {
   if (fill.mode !== "normal") {
     return null;
   }
@@ -4742,7 +4764,7 @@ const fillTops = (node: Element, fill: Fill, text: DOMRect): Rgba[] | null => {
   return fill.color === null
     ? gradientHull(
         getComputedStyle(node, fill.after ? "::after" : "::before"),
-        fill.rect,
+        placed ? fill.rect : null,
         text
       )
     : [fill.color];
@@ -4757,7 +4779,7 @@ const topsOf = (
   const tops =
     style.backgroundImage === "none"
       ? [TRANSPARENT]
-      : gradientHull(style, rectOf(node, ctx), text);
+      : gradientHull(style, steady(node, ctx) ? rectOf(node, ctx) : null, text);
   const { look } = readLayer(node, ctx);
 
   if (look?.fills === null) {
@@ -4765,7 +4787,9 @@ const topsOf = (
   }
 
   for (const fill of look?.fills ?? []) {
-    const more = intersects(fill.rect, text) ? fillTops(node, fill, text) : [];
+    const more = intersects(fill.rect, text)
+      ? fillTops(node, fill, text, steady(node, ctx))
+      : [];
 
     if (tops === null || more === null) {
       return null;
@@ -7103,6 +7127,7 @@ const inksOf = (
       : textRectOf(sample.first);
   const placed =
     owner.at.getClientRects().length === 1 &&
+    steady(owner.at, ctx) &&
     !travels(owner.path, owner.at, ctx)
       ? placedIn(rectOf(owner.at, ctx), own)
       : null;

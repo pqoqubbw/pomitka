@@ -119,7 +119,7 @@ type Plan = {
   top: Stage;
 };
 
-type Frame = { el: Element; zoom: number };
+type Frame = { at: Point; el: Element; turn: number; zoom: number };
 
 type Scene = {
   el: Element;
@@ -1075,30 +1075,107 @@ const oddGlass = (
   );
 };
 
-const UNIFORM = /^matrix\((?<a>[\d.]+), 0, 0, (?<d>[\d.]+), [^,]+, [^,]+\)$/u;
+type Linear = readonly [number, number, number, number];
+
+const LEVEL: Linear = [1, 0, 0, 1];
+
+const MATRIX = /^matrix\((?<list>[^()]+)\)$/u;
+
+const TURN = /^(?<by>-?[\d.e+-]+)deg$/u;
+
+const joined = (m: Linear, n: Linear): Linear => [
+  m[0] * n[0] + m[2] * n[1],
+  m[1] * n[0] + m[3] * n[1],
+  m[0] * n[2] + m[2] * n[3],
+  m[1] * n[2] + m[3] * n[3],
+];
+
+const turnOf = (rotate: string): Linear | null => {
+  if (rotate === "none") {
+    return LEVEL;
+  }
+
+  const by = TURN.exec(rotate)?.groups?.by;
+  const angle = (Number(by) * Math.PI) / 180;
+
+  return by === undefined || !Number.isFinite(angle)
+    ? null
+    : [Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle)];
+};
+
+const growOf = (scale: string): Linear | null => {
+  if (scale === "none") {
+    return LEVEL;
+  }
+
+  const [x = Number.NaN, y = x, z = 1] = scale.split(" ").map(Number);
+
+  return Number.isFinite(x) && Number.isFinite(y) && z === 1
+    ? [x, 0, 0, y]
+    : null;
+};
+
+const matrixOf = (transform: string): Linear | null => {
+  if (transform === "none") {
+    return LEVEL;
+  }
+
+  const list = (MATRIX.exec(transform)?.groups?.list ?? "")
+    .split(",")
+    .map(Number);
+  const [a = Number.NaN, b = Number.NaN, c = Number.NaN, d = Number.NaN] = list;
+
+  return list.length === 6 && list.every(Number.isFinite) ? [a, b, c, d] : null;
+};
+
+const wholeOf = (style: CSSStyleDeclaration): Linear | null => {
+  let whole: Linear = LEVEL;
+
+  for (const part of [
+    turnOf(style.rotate),
+    growOf(style.scale),
+    matrixOf(style.transform),
+  ]) {
+    if (part === null) {
+      return null;
+    }
+
+    whole = joined(whole, part);
+  }
+
+  return whole;
+};
 
 const MIN_ZOOM = 0.5;
 
 const MAX_ZOOM = 2;
 
-const zoomOf = (style: CSSStyleDeclaration): number | null => {
-  if (
-    style.rotate !== "none" ||
-    !(style.zoom === undefined || style.zoom === "" || style.zoom === "1")
-  ) {
+const SNUG = 1e-6;
+
+const MIN_GRIP = 0.1;
+
+const poseOf = (
+  style: CSSStyleDeclaration
+): { turn: number; zoom: number } | null => {
+  const whole =
+    style.zoom === undefined || style.zoom === "" || style.zoom === "1"
+      ? wholeOf(style)
+      : null;
+
+  if (whole === null) {
     return null;
   }
 
-  const [x = Number.NaN, y = x, z = 1] =
-    style.scale === "none" ? [1] : style.scale.split(" ").map(Number);
-  const { a = "1", d = "1" } =
-    style.transform === "none"
-      ? {}
-      : (UNIFORM.exec(style.transform)?.groups ?? { a: "x" });
-  const zoom = x * Number(a);
+  const [a, b, c, d] = whole;
+  const zoom = Math.hypot(a, b);
+  const turn = Math.atan2(b, a);
 
-  return x === y && z === 1 && a === d && zoom >= MIN_ZOOM && zoom <= MAX_ZOOM
-    ? zoom
+  return Math.abs(a - d) <= SNUG &&
+    Math.abs(b + c) <= SNUG &&
+    zoom >= MIN_ZOOM &&
+    zoom <= MAX_ZOOM &&
+    (turn === 0 || Math.abs(Math.cos(2 * turn)) >= MIN_GRIP)
+    ? { turn, zoom: Math.abs(zoom - 1) <= SNUG ? 1 : zoom }
     : null;
 };
 
@@ -1109,18 +1186,27 @@ const frameOf = (chain: readonly Element[]): Frame | false | null => {
     const style = getComputedStyle(el);
 
     if (tilted(style)) {
-      const zoom = zoomOf(style);
+      const pose = poseOf(style);
 
-      if (frame !== null || zoom === null) {
+      if (frame !== null || pose === null) {
         return false;
       }
 
-      frame = { el, zoom };
+      const box = el.getBoundingClientRect();
+
+      frame = {
+        at: { x: box.left + box.width / 2, y: box.top + box.height / 2 },
+        el,
+        ...pose,
+      };
     }
   }
 
   return frame;
 };
+
+const unscaled = ({ frame }: Pick<Scene, "frame">): boolean =>
+  frame === null || frame.zoom === 1;
 
 const leveled = (el: Element, frame: Frame | null): boolean => {
   let met = frame === null;
@@ -1171,7 +1257,70 @@ const slipOf = (chain: readonly Element[]): Point => {
   };
 };
 
+const turnedRect = (rect: DOMRect, { at, turn, zoom }: Frame): DOMRect => {
+  const cos = Math.cos(turn);
+  const sin = Math.sin(turn);
+  const grip = (cos * cos - sin * sin) * zoom;
+  const width = Math.max(
+    0,
+    (rect.width * Math.abs(cos) - rect.height * Math.abs(sin)) / grip
+  );
+  const height = Math.max(
+    0,
+    (rect.height * Math.abs(cos) - rect.width * Math.abs(sin)) / grip
+  );
+  const x = rect.left + rect.width / 2 - at.x;
+  const y = rect.top + rect.height / 2 - at.y;
+
+  return new DOMRect(
+    onGrid((x * cos + y * sin) / zoom - width / 2),
+    onGrid((y * cos - x * sin) / zoom - height / 2),
+    onGrid(width),
+    onGrid(height)
+  );
+};
+
+const pageRect = (rect: Box, frame: Frame | null, slip: Point): DOMRect => {
+  const zoom = frame?.zoom ?? 1;
+
+  if (frame === null || frame.turn === 0) {
+    return new DOMRect(
+      rect.left * zoom - slip.x,
+      rect.top * zoom - slip.y,
+      rect.width * zoom,
+      rect.height * zoom
+    );
+  }
+
+  const cos = Math.cos(frame.turn);
+  const sin = Math.sin(frame.turn);
+  const x = (rect.left + rect.width / 2) * zoom;
+  const y = (rect.top + rect.height / 2) * zoom;
+  const width =
+    (rect.width * Math.abs(cos) + rect.height * Math.abs(sin)) * zoom;
+  const height =
+    (rect.width * Math.abs(sin) + rect.height * Math.abs(cos)) * zoom;
+
+  return new DOMRect(
+    frame.at.x + x * cos - y * sin - width / 2,
+    frame.at.y + x * sin + y * cos - height / 2,
+    width,
+    height
+  );
+};
+
+const turner = (
+  frame: Frame | null
+): ((rect: DOMRect) => DOMRect) | undefined =>
+  frame === null || frame.turn === 0
+    ? undefined
+    : (rect) => turnedRect(rect, frame);
+
 const flatRect = (rect: DOMRect, frame: Frame | null, slip: Point): DOMRect => {
+  if (frame !== null && frame.turn !== 0) {
+    return turnedRect(rect, frame);
+  }
+
   const zoom = frame?.zoom ?? 1;
   const left = onGrid((rect.left + slip.x) / zoom);
   const top = onGrid((rect.top + slip.y) / zoom);
@@ -1887,26 +2036,11 @@ const vectorOf = (
   return vector;
 };
 
-type Linear = readonly [number, number, number, number];
-
 type Tilt = { box: DOMRect; css: string[]; stretch: number };
-
-const LEVEL: Linear = [1, 0, 0, 1];
-
-const MATRIX = /^matrix\((?<list>[^()]+)\)$/u;
-
-const TURN = /^(?<by>-?[\d.e+-]+)deg$/u;
 
 const TILT_SLACK = 0.5;
 
 const MIN_AREA = 0.01;
-
-const joined = (m: Linear, n: Linear): Linear => [
-  m[0] * n[0] + m[2] * n[1],
-  m[1] * n[0] + m[3] * n[1],
-  m[0] * n[2] + m[2] * n[3],
-  m[1] * n[2] + m[3] * n[3],
-];
 
 const edgeOf = (
   style: CSSStyleDeclaration,
@@ -1931,62 +2065,6 @@ const edgeOf = (
           leadingNumber(style.getPropertyValue(`padding-${side}`)),
         leadingNumber(own)
       );
-};
-
-const turnOf = (rotate: string): Linear | null => {
-  if (rotate === "none") {
-    return LEVEL;
-  }
-
-  const by = TURN.exec(rotate)?.groups?.by;
-  const angle = (Number(by) * Math.PI) / 180;
-
-  return by === undefined || !Number.isFinite(angle)
-    ? null
-    : [Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle)];
-};
-
-const growOf = (scale: string): Linear | null => {
-  if (scale === "none") {
-    return LEVEL;
-  }
-
-  const [x = Number.NaN, y = x, z = 1] = scale.split(" ").map(Number);
-
-  return Number.isFinite(x) && Number.isFinite(y) && z === 1
-    ? [x, 0, 0, y]
-    : null;
-};
-
-const matrixOf = (transform: string): Linear | null => {
-  if (transform === "none") {
-    return LEVEL;
-  }
-
-  const list = (MATRIX.exec(transform)?.groups?.list ?? "")
-    .split(",")
-    .map(Number);
-  const [a = Number.NaN, b = Number.NaN, c = Number.NaN, d = Number.NaN] = list;
-
-  return list.length === 6 && list.every(Number.isFinite) ? [a, b, c, d] : null;
-};
-
-const wholeOf = (style: CSSStyleDeclaration): Linear | null => {
-  let whole: Linear = LEVEL;
-
-  for (const part of [
-    turnOf(style.rotate),
-    growOf(style.scale),
-    matrixOf(style.transform),
-  ]) {
-    if (part === null) {
-      return null;
-    }
-
-    whole = joined(whole, part);
-  }
-
-  return whole;
 };
 
 const tiltOf = (style: CSSStyleDeclaration, rect: DOMRect): Tilt | null => {
@@ -2072,7 +2150,7 @@ const unfit = (node: Node, scene: Scene): boolean => {
     style.translate.split(" ").length > 2 ||
     scene.request.native(el, style) ||
     oddBox(style) ||
-    oddShape(style, scene.frame === null && !scene.inChain.has(el)) ||
+    oddShape(style, unscaled(scene) && !scene.inChain.has(el)) ||
     oddGlass(el, style, scene) ||
     offPalette(style) ||
     outlined(style, rect, scene.reach) ||
@@ -3263,7 +3341,7 @@ const beside = (
 };
 
 const smeared = (scene: Scene, node: Element): boolean =>
-  scene.frame === null && !NON_SPACE.test(node.textContent ?? "");
+  unscaled(scene) && !NON_SPACE.test(node.textContent ?? "");
 
 const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
   const found = new Map<Element, boolean>();
@@ -3409,13 +3487,20 @@ const linked = (scene: Scene): boolean => {
 
 type Part = "draw" | "skip" | "stop";
 
-const inkUnder = (scene: Scene, el: Element): boolean =>
-  scene.spread && !(scene.glass?.contains(el) ?? false)
-    ? inkOver(el, seenFrom(scene, el, scene.area))
-    : inksMeet(
+const inkUnder = (scene: Scene, el: Element): boolean => {
+  if (scene.spread && !(scene.glass?.contains(el) ?? false)) {
+    return inkOver(el, seenFrom(scene, el, scene.area));
+  }
+
+  const flat = turner(scene.frame);
+
+  return flat === undefined
+    ? inksMeet(
         inkRects(el),
         scene.ink.map((rect) => seenFrom(scene, el, rect))
-      );
+      )
+    : !leveled(el, scene.frame) || inksMeet(inkRects(el, flat), scene.ink);
+};
 
 const SELF_DRAWN: ReadonlySet<string> = new Set([
   "details",
@@ -3800,18 +3885,12 @@ const sceneOf = (
   }
 
   const { reach, rim } = hemOf(glass, win, { frame, slip });
-  const zoom = frame?.zoom ?? 1;
   const frosted = glass.sigma > 0;
 
   return reach.width * reach.height > MAX_AREA
     ? null
     : {
-        area: new DOMRect(
-          reach.left * zoom - slip.x,
-          reach.top * zoom - slip.y,
-          reach.width * zoom,
-          reach.height * zoom
-        ),
+        area: pageRect(reach, frame, slip),
         chain,
         ctx,
         el: request.el,
@@ -3820,7 +3899,7 @@ const sceneOf = (
         capped: false,
         glass: glass.el,
         inChain: new Set(chain),
-        ink: inkRects(request.el),
+        ink: inkRects(request.el, turner(frame)),
         lines: frosted && frame === null ? linesOf(request.el) : [],
         loads: [],
         nodes: new Map(),

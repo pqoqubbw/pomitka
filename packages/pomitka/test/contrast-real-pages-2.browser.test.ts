@@ -893,6 +893,20 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .fz-page { width: 480px; padding: 40px 20px; background: rgb(255, 250, 248); font: 14px/20px sans-serif; }
+        .fz-stack { position: relative; height: 170px; }
+        .fz-ticket { position: absolute; inset: 0; isolation: isolate; transform: matrix(0.997564, -0.0697565, 0.0697565, 0.997564, 0, 0); }
+        .fz-shade { position: absolute; z-index: -10; inset: 28px 8px -12px 2px; background: oklab(0 0 0 / 0.07); filter: blur(30px); }
+        .fz-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .fz-copy { position: absolute; left: 60px; top: 40px; }
+        .fz-copy h2, .fz-copy p { margin: 0; font: inherit; }
+      </style>
+      <div class="fz-page"><div class="fz-stack"><div class="fz-ticket"><div class="fz-shade"></div><img class="fz-art" alt="" src="${halves("rgb(255, 255, 255)", "rgb(250, 244, 240)")}"><div class="fz-copy"><h2 ${UNPLAYED}>Find your next team.</h2><p ${UNPLAYED} style="color: rgb(105, 105, 105)">Looking for a role? Apply once.</p><p ${FAILS} style="color: rgb(150, 150, 150)">Hiring engineers? Tell us what your team needs.</p></div></div></div></div>`,
+    name: "fonzi.ai hero copy inside a ticket turned by four degrees is judged over the ticket picture and its soft shadow in the ticket's own coordinates, and a paler line on the same ticket fails",
+  },
+  {
+    html: `
+      <style>
         .sh-band { width: 440px; margin-bottom: 12px; padding: 16px; background: rgb(2, 9, 10); }
         .sh-tabs { background-image: linear-gradient(90deg, rgb(95, 213, 182), rgb(103, 189, 196)); -webkit-background-clip: text; background-clip: text; font: 330 32px/1 sans-serif; }
         .sh-tabs span { color: rgb(113, 113, 122); }

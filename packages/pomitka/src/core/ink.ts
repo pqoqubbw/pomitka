@@ -86,7 +86,12 @@ const plain = (style: CSSStyleDeclaration): boolean =>
   style.getPropertyValue("text-emphasis-style") === "none" &&
   style.getPropertyValue("-webkit-text-stroke-width") === "0px";
 
-const inkRects = (el: Element): DOMRect[] => {
+const same = (rect: DOMRect): DOMRect => rect;
+
+const inkRects = (
+  el: Element,
+  flat: (rect: DOMRect) => DOMRect = same
+): DOMRect[] => {
   const doc = el.ownerDocument;
   const range = DOC.createRange(doc);
   const style = getComputedStyle(el);
@@ -99,8 +104,10 @@ const inkRects = (el: Element): DOMRect[] => {
     if (NON_SPACE.test(text)) {
       range.selectNodeContents(node);
 
-      for (const rect of range.getClientRects()) {
-        if (rect.width > 0 && rect.height > 0) {
+      for (const drawn of range.getClientRects()) {
+        if (drawn.width > 0 && drawn.height > 0) {
+          const rect = flat(drawn);
+
           rects.push((tight ? inkOf([rect], text, style, doc) : null) ?? rect);
         }
       }

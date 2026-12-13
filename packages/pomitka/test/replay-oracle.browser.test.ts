@@ -298,9 +298,32 @@ const lumaAt = (data: ImageData, x: number, y: number): number => {
   );
 };
 
+const MARK_STEP = 8;
+
+const MARK_SLACK = 2;
+
+const markOf = (at: number): readonly [number, number, number] => [
+  255,
+  0,
+  255 - at * MARK_STEP,
+];
+
+type Mask = { at: number; data: ImageData };
+
+const marked = (mask: Mask | null, x: number, y: number): boolean => {
+  const from = (y * (mask?.data.width ?? 0) + x) * 4;
+
+  return (
+    mask === null ||
+    markOf(mask.at).every(
+      (level, channel) =>
+        Math.abs((mask.data.data[from + channel] ?? 0) - level) <= MARK_SLACK
+    )
+  );
+};
+
 const truthOf = (
-  back: ImageData,
-  fore: ImageData,
+  { back, fore, mask }: { back: ImageData; fore: ImageData; mask: Mask | null },
   rects: readonly DOMRect[],
   origin: DOMRect,
   scale: number
@@ -316,13 +339,15 @@ const truthOf = (
 
     for (let y = y0; y < y1; y += 1) {
       for (let x = x0; x < x1; x += 1) {
-        const under = lumaAt(back, x, y);
-        const over = lumaAt(fore, x, y);
-        const ratio =
-          (Math.max(under, over) + 0.05) / (Math.min(under, over) + 0.05);
+        if (marked(mask, x, y)) {
+          const under = lumaAt(back, x, y);
+          const over = lumaAt(fore, x, y);
+          const ratio =
+            (Math.max(under, over) + 0.05) / (Math.min(under, over) + 0.05);
 
-        low = Math.min(low, ratio);
-        high = Math.max(high, ratio);
+          low = Math.min(low, ratio);
+          high = Math.max(high, ratio);
+        }
       }
     }
   }
@@ -336,6 +361,10 @@ const verdictOf = (
   truth: readonly [number, number],
   need: number
 ): string => {
+  if (truth[1] === 0) {
+    return "unsampled";
+  }
+
   if (tier === "certain" && truth[1] >= need) {
     return "false-positive";
   }
@@ -357,6 +386,8 @@ const verdictOf = (
 
   return "ok";
 };
+
+const TURNED = "[data-turned]";
 
 const rectsOf = (el: Element): DOMRect[] => {
   const range = document.createRange();
@@ -606,6 +637,23 @@ const folio = (
 
 const glow = (card: string, blob: string, text: string): string =>
   `<div style="position:relative;display:flex;align-items:center;justify-content:center;height:100%;overflow:hidden;${card}"><div style="position:absolute;${blob}"></div>${text}</div>`;
+
+const ticket = (
+  turn: string,
+  inner: string,
+  paper = "background:#fffaf8",
+  beside = ""
+): string =>
+  `<div style="position:relative;height:100%;${paper}"><div data-turned style="position:absolute;left:50px;top:20px;width:260px;height:80px;box-sizing:border-box;padding:14px 16px;isolation:isolate;${turn}">${inner}</div>${beside}</div>`;
+
+const SHADE =
+  '<div style="position:absolute;z-index:-1;inset:20px 6px -10px 2px;background:rgba(0,0,0,0.07);filter:blur(30px)"></div>';
+
+const BLOT =
+  '<div style="position:absolute;z-index:-1;left:120px;top:10px;width:120px;height:50px;background:#1e293b;filter:blur(12px)"></div>';
+
+const QUARTER =
+  "rotate:90deg;left:130px;top:30px;width:100px;height:60px;padding:4px 8px;";
 
 const BUILT: readonly {
   name: string;
@@ -1286,6 +1334,72 @@ const BUILT: readonly {
     ),
     name: "list title over a tilted blurred glow",
   },
+  {
+    html: ticket(
+      "rotate:-4deg;background:linear-gradient(90deg, #0f172a, #64748b)",
+      `<p data-want="pass" style="${TEXT}color:#fff">Find your next team</p><p data-want="certain" style="${TEXT}color:#64748b">Apply once, hear back</p>`
+    ),
+    name: "heading and caption in a ticket turned by four degrees over a gradient",
+  },
+  {
+    html: ticket(
+      "transform:rotate(3deg);background:#fef9c3",
+      `<div style="position:absolute;z-index:-1;inset:0 50% 0 0;background:#facc15"></div><p data-want="certain" style="${TEXT}color:#8a8a8a">Call the printer on Friday</p>`
+    ),
+    name: "gray note text on a sticky note turned by three degrees with a yellow band",
+  },
+  {
+    html: ticket(
+      `${QUARTER}background:linear-gradient(#111827, #4b5563)`,
+      `<p data-want="pass" style="${TEXT}color:#9ca3af">Sideways</p>`
+    ),
+    name: "sideways label in a tag turned by a quarter over a gradient",
+  },
+  {
+    html: ticket(
+      "rotate:180deg;background:linear-gradient(90deg, #fff, #cbd5e1)",
+      `<p data-want="certain" style="${TEXT}color:#94a3b8">Upside down on a pale card</p>`
+    ),
+    name: "slate text in a card turned upside down over a pale gradient",
+  },
+  {
+    html: ticket(
+      "transform:matrix(0.997564, -0.0697565, 0.0697565, 0.997564, 0, 0);background:#fffaf8",
+      `${SHADE}<p data-want="pass" style="${TEXT}color:#111827">Find your next team</p>`
+    ),
+    name: "dark heading in a turned ticket over its own soft shadow",
+  },
+  {
+    html: ticket(
+      "rotate:-4deg;background:#fffaf8",
+      `${BLOT}<p data-want="review" style="${TEXT}color:#111827">Dark heading over a blot</p>`
+    ),
+    name: "dark heading that a soft navy blot darkens in a turned ticket",
+  },
+  {
+    html: ticket(
+      "rotate:-4deg;scale:1.2;background:#fffaf8",
+      `${BLOT}<p data-want="review" style="${TEXT}color:#111827">Dark heading over a blot</p>`
+    ),
+    name: "dark heading over a soft navy blot in a ticket that is turned and scaled up",
+  },
+  {
+    html: ticket(
+      "rotate:-2deg",
+      `<p data-want="review" style="${TEXT}color:#fff">A card with no fill of its own</p>`,
+      "background:linear-gradient(90deg, #fff, #1e293b)"
+    ),
+    name: "white text in a turned card with no fill over a page gradient",
+  },
+  {
+    html: ticket(
+      "rotate:-4deg;background:#0f172a",
+      `<p data-want="review" style="${TEXT}color:#fff">Find your next team today</p>`,
+      "background:#fffaf8",
+      '<div style="position:absolute;left:170px;top:30px;width:60px;height:30px;background:rgba(250, 204, 21, 0.6)"></div>'
+    ),
+    name: "white heading in a turned ticket under a see-through badge that is not part of the ticket",
+  },
 ];
 
 const CELL = { height: CELL_HEIGHT, width: CELL_WIDTH };
@@ -1326,6 +1440,15 @@ const measure = async (
   host.className = "fore";
 
   const fore = await pixelsOf(host);
+  const turned = texts.filter((el) => el.closest(TURNED) !== null);
+
+  for (const [at, el] of turned.entries()) {
+    el.style.setProperty("--mark", `rgb(${markOf(at).join(",")})`);
+  }
+
+  host.className = "mask";
+
+  const mask = turned.length > 0 ? await pixelsOf(host) : null;
   const origin = host.getBoundingClientRect();
   const scale = back.width / origin.width;
 
@@ -1335,7 +1458,19 @@ const measure = async (
       outcome === null
         ? null
         : ([cents(outcome.worst), cents(outcome.best)] as const);
-    const truth = truthOf(back, fore, lines[at] ?? [], origin, scale);
+    const truth = truthOf(
+      {
+        back,
+        fore,
+        mask:
+          mask !== null && turned.includes(el)
+            ? { at: turned.indexOf(el), data: mask }
+            : null,
+      },
+      lines[at] ?? [],
+      origin,
+      scale
+    );
     const tier = found.get(el)?.tier ?? "pass";
 
     return {
@@ -1351,7 +1486,7 @@ const measure = async (
 };
 
 const SHEET =
-  ".back [data-text]{-webkit-text-fill-color:transparent !important}.fore [data-text]>span{background:currentColor;-webkit-text-fill-color:transparent}";
+  ".back [data-text]{-webkit-text-fill-color:transparent !important}.fore [data-text]>span{background:currentColor;-webkit-text-fill-color:transparent}.mask [data-text]>span{background:var(--mark);-webkit-text-fill-color:transparent}";
 
 const mount = (width: number, height: number, html: string): HTMLElement => {
   const host = document.createElement("div");

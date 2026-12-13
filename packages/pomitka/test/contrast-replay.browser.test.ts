@@ -144,6 +144,9 @@ const shown = (src: string, style: string, id: string, color: string): string =>
 const glow = (style: string, inside = "<i></i>"): string =>
   `<div style="position: absolute; inset: 16px 60px; background: rgba(255, 255, 255, 0.3); ${style}">${inside}</div>`;
 
+const mark = (place: string): string =>
+  `<span aria-hidden="true" style="position: absolute; ${place}; font: 700 40px/40px sans-serif; color: rgb(51, 65, 85)">01</span>`;
+
 const glowing = (id: string, radius: number, want: string): string =>
   card(
     `${glow(`filter: blur(${radius}px)`)}<p id="${id}" ${want} style="${TEXT}; color: rgb(255, 255, 255)">Text over a glow</p>`,
@@ -302,6 +305,39 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       ${card(`<div style="${bar}; rotate: 3deg"><div style="position: absolute; inset: 0; ${slate}"></div></div>${text("child", WHITE, "contrast:review")}`, paper)}
       ${card(`<div class="tilt-dot" style="${bar}; rotate: 3deg"></div>${text("pseudo", WHITE, "contrast:review")}`, paper)}
       ${card(`<div style="${bar}; ${slate}; rotate: x 40deg"></div>${text("axis", WHITE, "contrast:review")}`, paper)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("judges text inside one ancestor turned in the plane in that ancestor's own coordinates, so a line beside it, a quarter turn, a half turn and a steep turn read the right pixels, and leaves the text for review when it sits under a layer outside the ticket, crosses the glyphs of a big number inside or outside the ticket, turns twice, turns by exactly 45 degrees, is skewed, or is scaled with a blurred layer inside", async () => {
+    const navy =
+      "background: linear-gradient(90deg, rgb(15, 23, 42) 60%, rgb(255, 250, 248))";
+    const pale = "background: rgb(255, 250, 248)";
+    const plate =
+      '<div style="position: absolute; z-index: -1; inset: 6px; background: rgb(15, 23, 42); filter: blur(4px)"></div>';
+    const ticket = (turn: string, inside: string, beside = ""): string =>
+      `<div style="position: relative; width: 420px; height: 130px; margin: 110px 0; ${pale}"><div style="position: absolute; left: 50px; top: 25px; width: 300px; height: 80px; box-sizing: border-box; padding: 14px 16px; isolation: isolate; ${turn}">${inside}</div>${beside}</div>`;
+    const line = (id: string, color: string, want: string): string =>
+      `<p id="${id}" ${want} style="${LINE}; color: ${color}">Apply once</p>`;
+    const fails = `data-expect="contrast:certain" ${UNPLAYED}`;
+    const asks = 'data-expect="contrast:review"';
+
+    document.body.innerHTML = `<section>
+      ${ticket(`rotate: -4deg; ${navy}`, `${line("heading", WHITE, UNPLAYED)}${line("caption", "rgb(100, 116, 139)", fails)}`)}
+      ${ticket("rotate: 90deg; left: 160px; width: 100px; height: 60px; padding: 4px 8px; background: linear-gradient(rgb(17, 24, 39), rgb(75, 85, 99))", `<p id="quarter" ${UNPLAYED} style="${LINE}; color: rgb(156, 163, 175)">Sideways</p>`)}
+      ${ticket("rotate: 180deg; background: linear-gradient(90deg, rgb(255, 255, 255) 45%, rgb(15, 23, 42) 55%)", line("half", "rgb(17, 24, 39)", UNPLAYED))}
+      ${ticket(`transform: matrix(0.997564, -0.0697565, 0.0697565, 0.997564, 0, 0); ${pale}`, `${plate}${line("soft", WHITE, UNPLAYED)}`)}
+      ${ticket(`rotate: -4deg; scale: 1.1; ${pale}`, `${plate}${line("scaled", WHITE, asks)}`)}
+      ${ticket(`rotate: -4deg; ${navy}`, line("badge", WHITE, asks), '<div style="position: absolute; left: 60px; top: 30px; width: 120px; height: 40px; background: rgba(250, 204, 21, 0.6)"></div>')}
+      ${ticket(`rotate: -4deg; ${navy}`, `${mark("left: 12px; top: 6px")}${line("marked", WHITE, asks)}`)}
+      ${ticket(`rotate: -4deg; ${navy}`, line("stamped", WHITE, asks), mark("left: 62px; top: 32px"))}
+      ${ticket(`rotate: -4deg; ${navy}`, `<div style="rotate: 2deg">${line("twice", WHITE, asks)}</div>`)}
+      ${ticket(`rotate: 40deg; ${navy}`, `${line("steep", WHITE, UNPLAYED)}${line("under", "rgb(100, 116, 139)", fails)}`)}
+      ${ticket(`rotate: 45deg; ${navy}`, line("diagonal", WHITE, asks))}
+      ${ticket(`transform: skewX(-10deg); ${navy}`, line("skewed", WHITE, asks))}
     </section>`;
 
     engine = await audit("aa", [contrast]);

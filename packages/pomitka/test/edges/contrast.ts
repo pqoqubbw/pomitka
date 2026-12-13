@@ -9,6 +9,9 @@ const p = (style: string, text = "The quick brown fox"): string =>
 const over = (under: string, style: string, text: string): string =>
   `<div style="position:relative;isolation:isolate;width:360px;height:60px">${under}<span id="t" style="position:absolute;left:20px;top:18px;font:16px/24px sans-serif;${style}">${text}</span></div>`;
 
+const turned = (turn: string, fill: string, scrim = ""): string =>
+  `<div style="position:relative;height:120px"><div style="position:absolute;left:20px;top:30px;width:300px;height:60px;box-sizing:border-box;padding:4px 8px;background:${fill};${turn}">${scrim}<p id="t" style="margin:0;font:16px/24px sans-serif;white-space:nowrap;color:#111">Label</p></div></div>`;
+
 const CARD = `<div style="position:absolute;inset:4px;background:#fff;outline:1px solid #ddd;border-radius:8px"></div>`;
 
 const FIELD =
@@ -370,6 +373,58 @@ const CONTRAST: readonly EdgeCase[] = [
     ),
     name: "dark text in the soft edge of a blurred tailwind sky blob outside srgb",
     why: "the blur spreads sky-500 under the text at part strength; #111 holds on white, on the clipped sky and on the sky a wide screen shows",
+  },
+  {
+    expect: { "#t": REPLAYS ? "none" : "review" },
+    html: turned(
+      "rotate:90deg;left:130px;width:100px",
+      "linear-gradient(90deg,#fff 60%,#0f172a 70%)"
+    ),
+    name: "dark text on the white end of a gradient in a tag turned by a quarter",
+    why: "the gradient runs down the page after the turn, so the part under the text cannot be read from the tag's bounding box; #111 is 18.9:1 on the white end it sits on",
+  },
+  {
+    expect: { "#t": REPLAYS ? "certain" : "review" },
+    html: turned(
+      "rotate:90deg;left:130px;width:100px",
+      "linear-gradient(90deg,#0f172a 70%,#fff 80%)"
+    ),
+    name: "dark text on the navy end of a gradient in a tag turned by a quarter",
+    why: "read by the bounding box the text would sit on white and pass; it sits on navy at about 1.1:1",
+  },
+  {
+    expect: { "#t": REPLAYS ? "none" : "review" },
+    html: turned(
+      "rotate:180deg",
+      "linear-gradient(90deg,#fff 45%,#0f172a 55%)"
+    ),
+    name: "dark text on the white end of a gradient in a card turned upside down",
+    why: "the turn puts the white end on the right of the page, where the text is drawn",
+  },
+  {
+    expect: { "#t": "review" },
+    html: turned(
+      "transform:scaleX(-1)",
+      "linear-gradient(90deg,#fff 45%,#0f172a 55%)"
+    ),
+    name: "dark text on the white end of a gradient in a mirrored card",
+    why: "a mirrored box swaps the ends of its gradient on the page, so neither a pass nor a failure can be read from the positions",
+  },
+  {
+    expect: { "#t": "review" },
+    html: turned("scale:-1 1", "linear-gradient(90deg,#fff 45%,#0f172a 55%)"),
+    name: "dark text on the white end of a gradient in a card mirrored by scale",
+    why: "the scale property mirrors the box the same way a transform does",
+  },
+  {
+    expect: { "#t": "review" },
+    html: turned(
+      "rotate:90deg;left:130px;width:100px",
+      "#fff",
+      '<div style="position:absolute;inset:0;background:linear-gradient(90deg,rgba(15,23,42,0.9) 70%,rgba(15,23,42,0) 80%)"></div>'
+    ),
+    name: "dark text under the dark end of a scrim in a photo card turned by a quarter",
+    why: "read by the bounding box the scrim would be clear over the text; it covers the text at 0.9 and leaves about 1.3:1",
   },
   {
     expect: { "#t": "certain" },
