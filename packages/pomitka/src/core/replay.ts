@@ -16,6 +16,7 @@ import {
   sweptPseudo,
   unseen,
 } from "./fills";
+import type { Free } from "./fills";
 import { framesBusy, framesIdle, framesIn } from "./frames";
 import { inkRects, inksMeet } from "./ink";
 import { holdRechecks } from "./later";
@@ -2452,6 +2453,24 @@ const layerVeils = (node: Node, list: Node[]): void => {
   }
 };
 
+const freeOf = (style: CSSStyleDeclaration): Free =>
+  style.position === "fixed" || style.position === "absolute"
+    ? style.position
+    : "";
+
+const clipsKids = (node: Node, style: CSSStyleDeclaration): boolean =>
+  node.clips.length > 0 || clipOf(node.el, style).length > 0;
+
+const heldBy = (free: Free, style: CSSStyleDeclaration): boolean =>
+  free === "" || (style.display !== "contents" && holds(free, style));
+
+const misfit = (node: Node, veils: Veil[] | null, scene: Scene): boolean =>
+  scene.nodes.size > MAX_NODES ||
+  veils === null ||
+  strange(node.el, scene.ctx) ||
+  unfit(node, scene) ||
+  !anchored(node.el, node.style);
+
 const attach = (scene: Scene, el: Element): Node | null => {
   const known = scene.nodes.get(el);
 
@@ -2479,13 +2498,7 @@ const attach = (scene: Scene, el: Element): Node | null => {
 
   scene.nodes.set(el, node);
 
-  if (
-    scene.nodes.size > MAX_NODES ||
-    veils === null ||
-    strange(el, scene.ctx) ||
-    unfit(node, scene) ||
-    !anchored(el, style)
-  ) {
+  if (veils === null || misfit(node, veils, scene)) {
     scene.ok = false;
 
     return null;
@@ -2501,6 +2514,7 @@ const attach = (scene: Scene, el: Element): Node | null => {
   node.veils = veils;
 
   let list = scene.top;
+  let free = freeOf(style);
 
   for (
     let at = el === scene.scope ? null : flatParentOf(el);
@@ -2508,11 +2522,14 @@ const attach = (scene: Scene, el: Element): Node | null => {
     at = at === scene.scope ? null : flatParentOf(at)
   ) {
     const s = getComputedStyle(at);
+    const held = heldBy(free, s);
 
     if (s.display !== "contents" && isolates(at)) {
       const parent = attach(scene, at);
 
-      if (parent === null) {
+      if (parent === null || (!held && clipsKids(parent, s))) {
+        scene.ok = false;
+
         return null;
       }
 
@@ -2529,8 +2546,12 @@ const attach = (scene: Scene, el: Element): Node | null => {
 
     scene.stirs.push(...stirsOf(at, scene.ctx));
 
-    if (clipOf(at, s).length > 0) {
-      node.clips.unshift(at);
+    if (held) {
+      if (clipOf(at, s).length > 0) {
+        node.clips.unshift(at);
+      }
+
+      free = freeOf(s);
     }
   }
 

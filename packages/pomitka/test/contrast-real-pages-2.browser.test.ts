@@ -907,6 +907,19 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .bs-page { overflow: hidden; margin-top: 62px; height: 60px; font: 14px/20px sans-serif; }
+        .bs-head { position: fixed; top: 0; left: 0; z-index: 99; width: 440px; }
+        .bs-promo { position: relative; z-index: 2; overflow: hidden; height: 62px; background: rgb(33, 66, 135) linear-gradient(90deg, rgb(65, 33, 113) 0, rgb(33, 66, 135) 20%, rgb(33, 66, 135) 80%, rgb(65, 33, 113)); }
+        .bs-col { float: left; width: 100%; }
+        .bs-col::before { content: ""; position: absolute; z-index: 0; top: 1px; left: 200px; width: 320px; height: 100px; border-radius: 100px; opacity: 0.2; background-image: linear-gradient(52.583deg, rgb(225, 220, 255) 10%, rgb(87, 124, 229) 58%); transform: matrix(-0.707107, 0.707107, 0.707107, 0.707107, 0, 0); }
+        .bs-col a { position: relative; display: flex; justify-content: flex-end; gap: 12px; padding: 21px 60px; text-decoration: none; }
+      </style>
+      <div class="bs-page"><div class="bs-head"><div class="bs-promo"><div class="bs-col"><a href="#free"><span ${FAILS} style="color: rgb(90, 110, 160)">Test on real devices</span><span ${UNPLAYED} style="color: rgb(255, 255, 255)">Register for free</span></a></div></div></div></div>`,
+    name: "browserstack.com banner link in a fixed header is judged over the header's own fill, not over the page under a wrapper that clips its overflow but cannot clip a fixed box",
+  },
+  {
+    html: `
+      <style>
         .ap-slide { position: relative; width: 440px; height: 150px; margin-bottom: 12px; font: 17px/24px sans-serif; }
         .ap-card { display: grid; }
         .ap-card::before { content: ""; position: absolute; inset: 0; z-index: 0; background: rgb(245, 245, 247); clip-path: inset(1px round 30px); }
