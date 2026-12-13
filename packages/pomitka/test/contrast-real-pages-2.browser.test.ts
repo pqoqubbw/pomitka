@@ -907,6 +907,35 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .ap-slide { position: relative; width: 440px; height: 150px; margin-bottom: 12px; font: 17px/24px sans-serif; }
+        .ap-card { display: grid; }
+        .ap-card::before { content: ""; position: absolute; inset: 0; z-index: 0; background: rgb(245, 245, 247); clip-path: inset(1px round 30px); }
+        .ap-copy { position: absolute; top: 32px; left: 32px; }
+        .ap-copy h2, .ap-copy p { margin: 0; font: inherit; }
+      </style>
+      <div class="ap-slide"><div class="ap-card"><div class="ap-copy">
+        <h2 ${UNPLAYED} style="color: rgb(29, 29, 31)">iPhone Duo</h2>
+        <p ${FAILS} style="color: rgb(118, 118, 118)">Hello, hello.</p>
+        <a ${UNPLAYED} href="#buy" style="color: rgb(0, 102, 204)">Buy</a>
+      </div></div></div>`,
+    name: "apple.com/iphone card whose fill is a ::before at z-index 0 on a box that is not positioned is judged over that fill, so a line that passes on the white page fails on the card",
+  },
+  {
+    html: `
+      <style>
+        .sh-glow { position: relative; overflow: hidden; width: 440px; height: 200px; margin-bottom: 12px; background: rgb(4, 30, 24); font: 16px/24px sans-serif; }
+        .sh-glow::before { content: ""; position: absolute; z-index: 0; top: 20px; left: -120px; width: 480px; height: 176px; border-radius: 9999px; rotate: -20deg; background-image: radial-gradient(rgba(12, 60, 49, 0.5), rgba(0, 0, 0, 0)); }
+        .sh-glow p { position: relative; margin: 0; padding: 24px 24px 0; }
+      </style>
+      <section class="sh-glow">
+        <p ${UNPLAYED} style="color: rgb(255, 255, 255)">High-intent shoppers</p>
+        <p ${FAILS} style="color: rgb(60, 90, 80)">Based on an external study</p>
+      </section>`,
+    name: "shopify.com section copy over a glow that is a ::before turned by twenty degrees is judged over the turned glow, and a dim line on the same section fails",
+  },
+  {
+    html: `
+      <style>
         .sh-band { width: 440px; margin-bottom: 12px; padding: 16px; background: rgb(2, 9, 10); }
         .sh-tabs { background-image: linear-gradient(90deg, rgb(95, 213, 182), rgb(103, 189, 196)); -webkit-background-clip: text; background-clip: text; font: 330 32px/1 sans-serif; }
         .sh-tabs span { color: rgb(113, 113, 122); }

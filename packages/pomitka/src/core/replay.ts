@@ -8,6 +8,7 @@ import { attrOf, flatParentOf, isTextNode, matchesOf } from "./el";
 import {
   COLOR_TOKEN,
   blockOf,
+  holds,
   outOfFlow,
   pseudoBox,
   quiet,
@@ -2103,6 +2104,37 @@ const tiltOf = (style: CSSStyleDeclaration, rect: DOMRect): Tilt | null => {
   };
 };
 
+const UNMOVED = /^(?:none|matrix\([^()]+, 0, 0\))$/u;
+
+const foreTilt = (style: CSSStyleDeclaration, rect: DOMRect): Tilt | null => {
+  const whole = wholeOf(style);
+  const [x = Number.NaN, y = Number.NaN] = style.transformOrigin
+    .split(" ")
+    .map((part) => (part.endsWith("px") ? leadingNumber(part) : Number.NaN));
+
+  if (
+    whole === null ||
+    style.translate !== "none" ||
+    !UNMOVED.test(style.transform) ||
+    !(Math.abs(x - rect.width / 2) <= TILT_SLACK) ||
+    !(Math.abs(y - rect.height / 2) <= TILT_SLACK) ||
+    Math.abs(whole[0] * whole[3] - whole[1] * whole[2]) < MIN_AREA
+  ) {
+    return null;
+  }
+
+  const [a, b, c, d] = whole;
+
+  return {
+    box: rect,
+    css: [
+      `transform:matrix(${whole.join(",")},0,0)`,
+      "transform-origin:50% 50%",
+    ],
+    stretch: Math.sqrt(Math.max(a * a + b * b, c * c + d * d)),
+  };
+};
+
 const EMPTY: ReadonlySet<string> = new Set(["none", "normal"]);
 
 const spun = ({ el, media, rect, style }: Node, scene: Scene): boolean => {
@@ -2165,18 +2197,36 @@ const STILL = ["transform", "translate", "rotate", "scale"] as const;
 
 const MARGINS = ["margin-top", "margin-right", "margin-bottom", "margin-left"];
 
+const unclipped = (host: Element): boolean => {
+  for (let at: Element | null = host; at; at = flatParentOf(at)) {
+    const style = getComputedStyle(at);
+
+    if (holds("absolute", style)) {
+      return true;
+    }
+
+    if (clipOf(at, style).length > 0 || at.parentElement !== flatParentOf(at)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
 const copied = (
-  { el, group, style: host }: Node,
+  { el, style: host }: Node,
   style: CSSStyleDeclaration,
   scene: Scene
 ): boolean =>
-  (group || (host.position !== "static" && host.display !== "contents")) &&
+  host.display !== "contents" &&
+  unclipped(el) &&
   scene.frame === null &&
   style.content === '""' &&
   style.position === "absolute" &&
   host.display !== "inline" &&
   el.namespaceURI !== SVG &&
-  STILL.every((name) => style.getPropertyValue(name) === "none") &&
+  (STILL.every((name) => style.getPropertyValue(name) === "none") ||
+    foreTilt(style, pseudoBox(blockOf(el, "absolute"), style)) !== null) &&
   (style.getPropertyValue("zoom") || "1") === "1" &&
   MARGINS.every((name) => style.getPropertyValue(name) === "0px") &&
   !offBase(style, baseOf(), "") &&
@@ -2273,6 +2323,15 @@ const besideText = (
     .slice(scene.chain.indexOf(el) + 1)
     .some((below) => outOfFlow(getComputedStyle(below)));
 
+const caps = (
+  scene: Scene,
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  rect: DOMRect
+): boolean =>
+  tilted(style) ||
+  !(ringed(scene, style, box) || hollow(style, rect, scene.lines));
+
 const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
   const { el } = node;
   const inChain = scene.inChain.has(el);
@@ -2316,8 +2375,7 @@ const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
     const box = pseudoBox(blockOf(el, "absolute"), style);
     const rect = flatRect(box, scene.frame, slipFor(scene, el));
 
-    scene.capped ||=
-      over && !(ringed(scene, style, box) || hollow(style, rect, scene.lines));
+    scene.capped ||= over && caps(scene, style, box, rect);
 
     scene.stirs.push(...stirsIn(el));
 
@@ -2926,10 +2984,13 @@ const strengthOf = ({ kids, media, style, veils }: Node): number => {
   return Number(style.opacity) * (plain ? Math.max(...tones.map(alphaOf)) : 1);
 };
 
-const tiltIn = (node: Node, scene: Scene): Tilt | null =>
-  scene.frame === null && node.fore === null && tilted(node.style)
-    ? tiltOf(node.style, node.rect)
-    : null;
+const tiltIn = ({ fore, rect, style }: Node, scene: Scene): Tilt | null => {
+  if (scene.frame !== null || !tilted(style)) {
+    return null;
+  }
+
+  return fore === null ? tiltOf(style, rect) : foreTilt(style, rect);
+};
 
 const smudge = (
   node: Node,

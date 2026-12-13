@@ -1400,6 +1400,22 @@ const BUILT: readonly {
     ),
     name: "white heading in a turned ticket under a see-through badge that is not part of the ticket",
   },
+  {
+    html: `<style>.oracle-tile::before{content:"";position:absolute;inset:8px;z-index:0;background:#f5f5f7;clip-path:inset(1px round 30px)}</style><div style="position:relative;height:100%;background:#fff"><div class="oracle-tile" style="display:grid"><div style="position:absolute;left:32px;top:24px"><p data-want="pass" style="${TEXT}color:#1d1d1f">iPhone Duo</p><p data-want="certain" style="${TEXT}color:#767676">Hello, hello.</p></div></div></div>`,
+    name: "card title and a gray line over a fill that is a ::before of a box that is not positioned",
+  },
+  {
+    html: `<style>.oracle-bar::before{content:"";position:absolute;left:30px;top:40px;width:300px;height:40px;rotate:90deg;background:#e5e7eb}</style><div class="oracle-bar" style="position:relative;height:100%;overflow:hidden;background:#041e18"><p data-want="certain" style="${TEXT}position:absolute;left:168px;top:10px;color:#fff">24</p><p data-want="pass" style="${TEXT}position:absolute;left:24px;top:48px;color:#fff">Beside the bar</p></div>`,
+    name: "number on a ::before bar turned by a quarter and a line where the bar would lie unturned",
+  },
+  {
+    html: `<style>.oracle-glow::before{content:"";position:absolute;z-index:0;left:-60px;top:10px;width:360px;height:130px;border-radius:9999px;rotate:-20deg;background-image:radial-gradient(rgba(12, 60, 49, 0.5), rgba(0, 0, 0, 0))}</style><div class="oracle-glow" style="position:relative;height:100%;overflow:hidden;background:#041e18"><p data-want="pass" style="${TEXT}position:relative;padding:20px;color:#fff">High-intent shoppers</p></div>`,
+    name: "white line over a ::before glow turned by twenty degrees",
+  },
+  {
+    html: `<style>.oracle-slat::before{content:"";position:absolute;left:30px;top:40px;width:300px;height:40px;rotate:-20deg;background:#e5e7eb}</style><div class="oracle-slat" style="position:relative;height:100%;overflow:hidden;background:#041e18"><p data-want="review" style="${TEXT}position:relative;padding:20px;color:#fff">A slat crosses this line at a slant</p></div>`,
+    name: "white line that a pale ::before slat crosses at a slant",
+  },
 ];
 
 const CELL = { height: CELL_HEIGHT, width: CELL_WIDTH };

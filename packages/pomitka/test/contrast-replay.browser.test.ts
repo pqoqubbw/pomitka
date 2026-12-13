@@ -312,6 +312,35 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("copies an absolutely positioned pseudo-element of a box that is not positioned and one turned around its center, so a number on the turned bar fails and a line where the bar would lie unturned passes, and leaves the text for review when a box between the host and the containing block clips, when the bar turns around a corner or is shifted as well, and when a see-through turned bar paints above the text", async () => {
+    const fails = `data-expect="contrast:certain" ${UNPLAYED}`;
+    const asks = 'data-expect="contrast:review"';
+    const top = "position: absolute; left: 208px; top: 20px; margin: 0";
+    const side = "position: absolute; left: 24px; top: 88px; margin: 0";
+
+    document.body.innerHTML = `<style>
+      .ps-slide { position: relative; width: 440px; height: 120px; margin-bottom: 12px; background: rgb(255, 255, 255); color: ${WHITE}; font: 16px/24px sans-serif; }
+      .ps-fill::before { content: ""; position: absolute; inset: 0; z-index: 0; background: rgb(15, 23, 42); }
+      .ps-clip { overflow: hidden; width: 100px; height: 40px; }
+      .ps-line { position: relative; margin: 0; padding: 60px 0 0 200px; white-space: nowrap; }
+      .ps-band { position: relative; overflow: hidden; width: 440px; height: 200px; margin-bottom: 12px; background: rgb(4, 30, 24); color: ${WHITE}; font: 16px/24px sans-serif; }
+      .ps-band::before { content: ""; position: absolute; left: 20px; top: 80px; width: 400px; height: 40px; rotate: 90deg; background: rgb(229, 231, 235); }
+      .ps-hinge::before { transform-origin: 0 0; }
+      .ps-slid::before { translate: 100px 0; }
+      .ps-lid::before { z-index: 2; background: rgba(229, 231, 235, 0.5); }
+    </style><section>
+      <div class="ps-slide"><div class="ps-clip"><div class="ps-fill"></div></div><p id="escape" class="ps-line" ${asks}>Text on a fill that escapes</p></div>
+      <div class="ps-band"><p id="bar" ${fails} style="${top}">24</p><p id="beside" ${UNPLAYED} style="${side}">Beside the bar</p></div>
+      <div class="ps-band ps-hinge"><p id="hinge" ${asks} style="${top}">24</p></div>
+      <div class="ps-band ps-slid"><p id="slid" ${asks} style="${top}">24</p></div>
+      <div class="ps-band ps-lid"><p id="lid" ${asks} style="${top}">24</p></div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("judges text inside one ancestor turned in the plane in that ancestor's own coordinates, so a line beside it, a quarter turn, a half turn and a steep turn read the right pixels, and leaves the text for review when it sits under a layer outside the ticket, crosses the glyphs of a big number inside or outside the ticket, turns twice, turns by exactly 45 degrees, is skewed, or is scaled with a blurred layer inside", async () => {
     const navy =
       "background: linear-gradient(90deg, rgb(15, 23, 42) 60%, rgb(255, 250, 248))";
