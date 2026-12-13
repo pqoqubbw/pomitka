@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { COVERED_REASON, MEDIA_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 
 type Drawn = { x: number; y: number; w: number; h: number };
 
@@ -227,7 +227,7 @@ describe("contrast over a canvas", () => {
     expect(reviews(engine)).toStrictEqual([MEDIA_REASON]);
   });
 
-  it("keeps text in review when the canvas redraws under it before the second read", async () => {
+  it("never judges text by the canvas as it was before a redraw", async () => {
     document.body.innerHTML = `<section>${FOOTER(
       SUNK_CANVAS,
       `<h3 style="margin: 0; font: 14px sans-serif; color: rgb(10, 10, 10)">Explore</h3>`
@@ -243,14 +243,18 @@ describe("contrast over a canvas", () => {
 
     engine = await confirmed();
 
-    expect(reviews(engine)).toStrictEqual([MEDIA_REASON]);
+    expect(
+      [...engine.issues.values()].map(
+        (issue) => `${issue.tier}:${issue.reason ?? ""}`
+      )
+    ).toStrictEqual([REPLAYS ? "certain:" : `review:${MEDIA_REASON}`]);
   });
 
   it.each([
     { at: { x: 100, y: 270 }, expected: [], name: "far from the text" },
     {
       at: { x: 205, y: 28 },
-      expected: [MEDIA_REASON],
+      expected: REPLAYS ? [] : [MEDIA_REASON],
       name: "inside the margin around the text",
     },
   ])(

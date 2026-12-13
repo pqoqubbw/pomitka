@@ -3,9 +3,23 @@ import { stillAt, stillLoading } from "./pixels";
 
 type Box = { left: number; top: number; width: number; height: number };
 
-type Picture = Box & { box: Box; low: string; high: string; token: string };
-
 type Bounds = { low: Uint8ClampedArray; high: Uint8ClampedArray };
+
+type Picture = Box & {
+  box: Box;
+  low: string;
+  high: string;
+  token: string;
+  sheer: boolean;
+  bounds: Bounds | null;
+};
+
+type Source = {
+  image: CanvasImageSource;
+  wide: number;
+  tall: number;
+  fill: string | null;
+};
 
 type Grid = {
   data: Uint8ClampedArray;
@@ -33,26 +47,43 @@ const PNG = "data:image/png;base64,";
 
 const PLACE = /^(?<x>-?[\d.]+)(?<xu>%|px) (?<y>-?[\d.]+)(?<yu>%|px)$/u;
 
-const KEPT = new WeakMap<Element, Map<string, Picture | null>>();
+const KEPT = new WeakMap<Element, Map<string, Picture | "tainted" | null>>();
 
 const MARK: { url: string | null | undefined } = { url: undefined };
 
-const scratch = (
-  width: number,
-  height: number
-): CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null => {
+type Paint = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+const SCRATCH: { paint: Paint | null } = { paint: null };
+
+const fresh = (): Paint | null => {
   if (typeof OffscreenCanvas === "function") {
-    return new OffscreenCanvas(width, height).getContext("2d", {
+    return new OffscreenCanvas(1, 1).getContext("2d", {
       willReadFrequently: true,
     });
   }
 
-  const canvas = DOC.createTag(document, "canvas");
+  return DOC.createTag(document, "canvas").getContext("2d", {
+    willReadFrequently: true,
+  });
+};
 
-  canvas.width = width;
-  canvas.height = height;
+const scratch = (width: number, height: number): Paint | null => {
+  SCRATCH.paint ??= fresh();
 
-  return canvas.getContext("2d", { willReadFrequently: true });
+  const { paint } = SCRATCH;
+
+  if (paint === null) {
+    return null;
+  }
+
+  if (paint.canvas.width === width && paint.canvas.height === height) {
+    paint.clearRect(0, 0, width, height);
+  } else {
+    paint.canvas.width = width;
+    paint.canvas.height = height;
+  }
+
+  return paint;
 };
 
 const encoded = (
@@ -258,13 +289,13 @@ const boundsOf = (grid: Grid, region: Box, fine: number): Bounds | null => {
   return { high, low };
 };
 
-const sampled = (
-  img: HTMLImageElement,
+const gridOf = (
+  { fill, image, tall, wide }: Source,
   object: Box,
   region: Box
-): Bounds | null => {
-  const sx = img.naturalWidth / object.width;
-  const sy = img.naturalHeight / object.height;
+): (Grid & { fine: number }) | "tainted" | null => {
+  const sx = wide / object.width;
+  const sy = tall / object.height;
   const area = (region.width + 2) * (region.height + 2);
   const fine = Math.max(
     1,
@@ -285,8 +316,13 @@ const sampled = (
   paint.imageSmoothingEnabled = Math.max(sx, sy) > fine;
 
   try {
+    if (fill !== null) {
+      paint.fillStyle = fill;
+      paint.fillRect(0, 0, cols, rows);
+    }
+
     paint.drawImage(
-      img,
+      image,
       (region.left - 1 - object.left) * sx,
       (region.top - 1 - object.top) * sy,
       (region.width + 2) * sx,
@@ -300,36 +336,49 @@ const sampled = (
     const left = object.left - region.left + 1;
     const top = object.top - region.top + 1;
 
-    return boundsOf(
-      {
-        cols,
-        data: paint.getImageData(0, 0, cols, rows).data,
-        rows,
-        xs: placed(cols, fine, left, left + object.width),
-        ys: placed(rows, fine, top, top + object.height),
-      },
-      region,
-      fine
-    );
-  } catch {
-    return null;
+    return {
+      cols,
+      data: paint.getImageData(0, 0, cols, rows).data,
+      fine,
+      rows,
+      xs: placed(cols, fine, left, left + object.width),
+      ys: placed(rows, fine, top, top + object.height),
+    };
+  } catch (error) {
+    SCRATCH.paint = null;
+
+    return error instanceof DOMException && error.name === "SecurityError"
+      ? "tainted"
+      : null;
   }
 };
 
+const sampled = (
+  source: Source,
+  object: Box,
+  region: Box
+): Bounds | "tainted" | null => {
+  const grid = gridOf(source, object, region);
+
+  return grid === null || grid === "tainted"
+    ? grid
+    : boundsOf(grid, region, grid.fine);
+};
+
 const drawn = (
-  img: HTMLImageElement,
+  source: Source,
   box: Box,
   style: CSSStyleDeclaration,
   reach: Box,
   token: string
-): Picture | null => {
-  const object = objectOf(style, box, img.naturalWidth, img.naturalHeight);
+): Picture | "tainted" | null => {
+  const object = objectOf(style, box, source.wide, source.tall);
   const region = regionOf(box, reach);
   const bounds =
-    object === null || region === null ? null : sampled(img, object, region);
+    object === null || region === null ? null : sampled(source, object, region);
 
-  if (region === null || bounds === null) {
-    return null;
+  if (region === null || bounds === null || bounds === "tainted") {
+    return bounds === "tainted" ? bounds : null;
   }
 
   const low = encoded(
@@ -345,7 +394,85 @@ const drawn = (
 
   return low === null || high === null
     ? null
-    : { ...region, box, high, low, token };
+    : { ...region, bounds, box, high, low, sheer: false, token };
+};
+
+const MIXES = new WeakMap<Picture, Map<number, string | null>>();
+
+const mixOf = (picture: Picture, mask: number): string | null => {
+  const { bounds, height, width } = picture;
+  const mixes = MIXES.get(picture) ?? new Map<number, string | null>();
+  let mix = mixes.get(mask);
+
+  if (mix === undefined && bounds !== null) {
+    const data = new Uint8ClampedArray(bounds.low);
+
+    for (let at = 0; at < data.length; at += 4) {
+      for (let channel = 0; channel < 3; channel += 1) {
+        if (Math.floor(mask / 2 ** channel) % 2 === 1) {
+          data[at + channel] = bounds.high[at + channel] ?? 0;
+        }
+      }
+
+      data[at + 3] = BYTE;
+    }
+
+    mix = encoded(data, width, height);
+    mixes.set(mask, mix);
+    MIXES.set(picture, mixes);
+  }
+
+  return mix ?? null;
+};
+
+const keptIn = (
+  el: Element,
+  token: string,
+  make: () => Picture | "tainted" | null
+): Picture | "tainted" | null => {
+  const kept = KEPT.get(el) ?? new Map<string, Picture | "tainted" | null>();
+  let made = kept.get(token);
+
+  if (made === undefined) {
+    if (kept.size >= MAX_KEPT) {
+      kept.clear();
+    }
+
+    made = make();
+    kept.set(token, made);
+    KEPT.set(el, kept);
+  }
+
+  return made;
+};
+
+const framed = (box: Box, reach: Box): { inner: Box; frame: Box } => ({
+  frame: { ...reach, left: 0, top: 0 },
+  inner: { ...box, left: box.left - reach.left, top: box.top - reach.top },
+});
+
+const frameIn = (
+  el: Element,
+  source: Source,
+  { box, reach, style }: { box: Box; reach: Box; style: CSSStyleDeclaration },
+  stamp: string
+): Picture | "tainted" | null => {
+  const { frame, inner } = framed(box, reach);
+  const token = [
+    stamp,
+    source.wide,
+    source.tall,
+    inner.left,
+    inner.top,
+    inner.width,
+    inner.height,
+    style.objectFit,
+    style.objectPosition,
+    frame.width,
+    frame.height,
+  ].join("|");
+
+  return keptIn(el, token, () => drawn(source, inner, style, frame, token));
 };
 
 const pictureIn = (
@@ -370,40 +497,31 @@ const pictureIn = (
     return stillLoading(el.currentSrc) ? "loading" : null;
   }
 
-  const inner = {
-    ...box,
-    left: box.left - reach.left,
-    top: box.top - reach.top,
-  };
-  const frame = { ...reach, left: 0, top: 0 };
-  const token = [
-    el.currentSrc,
-    el.naturalWidth,
-    el.naturalHeight,
-    inner.left,
-    inner.top,
-    inner.width,
-    inner.height,
-    style.objectFit,
-    style.objectPosition,
-    frame.width,
-    frame.height,
-  ].join("|");
-  const kept = KEPT.get(el) ?? new Map<string, Picture | null>();
-  let picture = kept.get(token);
+  const picture = frameIn(
+    el,
+    {
+      fill: null,
+      image: el,
+      tall: el.naturalHeight,
+      wide: el.naturalWidth,
+    },
+    { box, reach, style },
+    el.currentSrc
+  );
 
-  if (picture === undefined) {
-    if (kept.size >= MAX_KEPT) {
-      kept.clear();
-    }
-
-    picture = drawn(el, inner, style, frame, token);
-    kept.set(token, picture);
-    KEPT.set(el, kept);
-  }
-
-  return picture;
+  return picture === "tainted" ? null : picture;
 };
 
-export type { Picture };
-export { pictureIn, pictureMark };
+export type { Bounds, Box, Picture, Source };
+export {
+  encoded,
+  frameIn,
+  framed,
+  mixOf,
+  objectOf,
+  pictureIn,
+  pictureMark,
+  regionOf,
+  sampled,
+  scratch,
+};

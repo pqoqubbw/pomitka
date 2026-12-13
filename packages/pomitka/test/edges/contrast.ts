@@ -300,6 +300,78 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "a field with its own border and background paints from its styles; #999 on #fff is 2.85:1",
   },
   {
+    expect: { "#t": "review" },
+    html: `<div style="position:relative;width:360px;height:40px;background:#fff"><div style="opacity:0.6"><div style="position:absolute;inset:0;background:#fff"></div></div><p id="t" style="${BASE}color:#595959">Under a faded panel</p></div>`,
+    name: "white panel above the text inside a wrapper at 60% opacity",
+    why: "the panel is opaque by its own styles, but the wrapper lets 40% of the text through, so #595959 shows as #bdbdbd on white; text that passes on its own background and is dimmed by a layer above is asked about",
+  },
+  {
+    expect: { "#t": "none" },
+    html: `<div style="position:relative;width:360px;height:40px;background:#fff"><div style="opacity:0"><div style="position:absolute;inset:0;background:#fff"></div></div><p id="t" style="${BASE}color:#595959">Under a hidden menu</p></div>`,
+    name: "white panel above the text inside a wrapper at opacity 0",
+    why: "a closed menu that waits at opacity 0 paints nothing, and #595959 on white is 7:1",
+  },
+  {
+    expect: { "#t": "review" },
+    html: over(
+      `<div style="position:absolute;inset:0;background:linear-gradient(90deg,oklch(0.852 0.199 91.936),#fff)"></div>`,
+      "color:#767676",
+      "On a tailwind yellow"
+    ),
+    name: "gray text over a sibling gradient from a tailwind yellow outside srgb to white",
+    why: "#767676 is 4.54:1 on white and about 2.9:1 on yellow-400; the yellow stop lies outside srgb, and it still counts as a tone the text can sit on",
+  },
+  {
+    expect: { "#t": "review" },
+    html: over(
+      `<div style="position:absolute;inset:0;background:linear-gradient(90deg,oklch(0.586 0.253 17.585),#fff)"></div>`,
+      "color:#fff",
+      "On a tailwind rose"
+    ),
+    name: "white text over a sibling gradient from a tailwind rose outside srgb to white",
+    why: "white fails on the white end and reaches about 4.5:1 on rose-600, so the gradient decides and the page color under it cannot make the failure certain",
+  },
+  {
+    expect: { "#t": "none" },
+    html: over(
+      `<div style="position:absolute;inset:0;background:linear-gradient(90deg,oklch(0.685 0.169 237.323),#fff)"></div>`,
+      "color:#111",
+      "On a tailwind sky"
+    ),
+    name: "dark text over a sibling gradient from a tailwind sky outside srgb to white",
+    why: "#111 is 7:1 on sky-500 as an srgb screen clips it and as a wide screen shows it, and 18.9:1 on white",
+  },
+  {
+    expect: { "#t": "review" },
+    html: over(
+      `<div style="position:absolute;inset:0;background:oklch(0.696 0.17 162.48)"></div>`,
+      "color:#3b3b3b",
+      "On a tailwind emerald"
+    ),
+    name: "dark gray text on a sibling filled with a tailwind emerald outside srgb",
+    why: "#3b3b3b is 4.55:1 on emerald-500 as an srgb screen clips it and 4.46:1 on the color a wide screen shows, so neither a pass nor a failure is certain",
+  },
+  {
+    expect: { "#t": "none" },
+    html: over(
+      `<div style="position:absolute;inset:0;background:oklch(0.685 0.169 237.323)"></div>`,
+      "color:#111",
+      "On a tailwind sky"
+    ),
+    name: "dark text on a sibling filled with a tailwind sky outside srgb",
+    why: "#111 is 7:1 on sky-500 clipped to srgb and on the color a wide screen shows",
+  },
+  {
+    expect: { "#t": "none" },
+    html: over(
+      `<div style="position:absolute;left:210px;top:0;width:140px;height:60px;border-radius:9999px;background:oklch(0.685 0.169 237.323);filter:blur(40px)"></div>`,
+      "color:#111",
+      "Beside a soft sky"
+    ),
+    name: "dark text in the soft edge of a blurred tailwind sky blob outside srgb",
+    why: "the blur spreads sky-500 under the text at part strength; #111 holds on white, on the clipped sky and on the sky a wide screen shows",
+  },
+  {
     expect: { "#t": "certain" },
     html: `<style>.faded{opacity:0.4}</style><div class="faded" style="background:#fff"><p id="t" style="${BASE}color:#000">faded by opacity</p></div>`,
     name: "dark text faded by ancestor opacity",
@@ -645,10 +717,10 @@ const MEDIA_PNG =
 
 const MEDIA: readonly EdgeCase[] = [
   {
-    expect: { "#t": "review" },
+    expect: { "#t": REPLAYS ? "none" : "review" },
     html: `<style>.carousel-item{position:relative;z-index:1}.carousel-item img{display:block;width:600px;height:300px}.mask{position:absolute;inset:0;z-index:999}.caption{position:absolute;top:40px;left:40px;z-index:1000;color:#fff}</style><div class="carousel-item"><picture><img src="${MEDIA_PNG}" alt=""></picture><div class="mask"></div><div class="caption"><h2 id="t" style="font:700 45px/45px sans-serif;margin:0">Vote for the best</h2></div></div>`,
     name: "privatbank caption over a sibling slide image",
-    why: "the image under the text is unknown, axe says incomplete",
+    why: "the styles say nothing about the image under the text and axe says incomplete, while its pixels are dark enough for white text",
   },
   {
     expect: { "#t": "review", "#u": "review" },

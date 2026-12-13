@@ -86,7 +86,7 @@ const KREA: readonly { name: string; html: string }[] = [
         .kd-feature-body { position: absolute; inset: 160px 0 0; z-index: 2; display: flex; padding: 32px; color: rgb(255, 255, 255); }
         .kd-feature-tag { display: inline-block; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.16); backdrop-filter: blur(12px); font: 500 12px / 20px sans-serif; }
       </style>
-      <a href="#k" class="kd-feature"><span style="display: contents"><span style="display: contents"><img alt="" src="${PHOTO_GRAY}"></span></span><div class="kd-feature-body"><div><span class="kd-feature-tag" data-expect="contrast:review">New model</span></div></div></a>`,
+      <a href="#k" class="kd-feature"><span style="display: contents"><span style="display: contents"><img alt="" src="${PHOTO_GRAY}"></span></span><div class="kd-feature-body"><div><span class="kd-feature-tag" data-expect="contrast:certain" data-expect-webkit="contrast:review">New model</span></div></div></a>`,
     name: "docs.krea.ai blurred chip over the card photo inside a dark card",
   },
   {
@@ -129,7 +129,7 @@ const CASES: readonly { name: string; html: string }[] = [
       </section>
       <section class="stage">
         <div class="glow" style="background: rgb(255, 255, 255)"></div>
-        <div class="ask"><div class="pill"><span data-expect="contrast:review" style="color: rgb(159, 159, 169)">Start with zero setup</span></div></div>
+        <div class="ask"><div class="pill"><span data-expect="contrast:certain" data-expect-webkit="contrast:review" style="color: rgb(159, 159, 169)">Start with zero setup</span></div></div>
       </section>`,
     name: "appwrite.io pill blurs only a flat section and two faint glows",
   },
@@ -151,7 +151,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <div class="hero">
         <div class="shade">
           <div style="position: absolute; inset: 0; background: rgb(255, 255, 255)"></div>
-          <p data-expect="contrast:review" style="position: relative; margin: 0; color: rgb(255, 255, 255); font: 16px sans-serif">Card</p>
+          <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="position: relative; margin: 0; color: rgb(255, 255, 255); font: 16px sans-serif">Card</p>
         </div>
       </div>`,
     name: "dell.com hero text over a dark overlay on a photo it can't read",
@@ -415,7 +415,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <div style="position: relative; background: rgb(255, 255, 255)">
         <header style="z-index: 5">
           <nav style="position: relative; z-index: 999; display: flex; padding: 13px 56px">
-            <a data-expect="contrast:review" href="#pricing" style="position: relative; z-index: 2; padding: 19px 16px; color: rgb(255, 255, 255); font: 14px sans-serif">Pricing</a>
+            <a data-expect-webkit="contrast:review" href="#pricing" style="position: relative; z-index: 2; padding: 19px 16px; color: rgb(255, 255, 255); font: 14px sans-serif">Pricing</a>
           </nav>
         </header>
         <section class="jumbotron-resources" style="position: relative; height: 400px; margin-top: 72px"></section>
@@ -1870,9 +1870,13 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>
       <div style="position: relative; overflow: hidden; background: rgb(255, 255, 255)">
         <svg viewBox="0 0 1113 440" aria-hidden="true" style="position: absolute; left: 50%; top: 0; width: 600px; fill: rgb(20, 20, 20); filter: blur(26px)"><path d="M0 439s-9-300 434-300S882 20 882 20V0h230v439H0Z"></path></svg>
-        <nav style="position: relative; z-index: 50; padding: 24px 0 24px 60%"><a href="#pricing" data-expect="contrast:review" style="color: rgb(0, 0, 0); font: 500 16px sans-serif">Pricing</a></nav>
+        <nav style="position: relative; z-index: 50; padding: 24px 0 24px 60%"><a href="#pricing" data-expect-webkit="contrast:review" style="color: rgb(0, 0, 0); font: 500 16px sans-serif">Pricing</a></nav>
+      </div>
+      <div style="position: relative; overflow: hidden; width: 1000px; background: rgb(255, 255, 255)">
+        <svg viewBox="0 0 1113 440" aria-hidden="true" style="position: absolute; left: 50%; top: 0; width: 600px; fill: rgb(20, 20, 20); filter: blur(26px)"><path d="M0 439s-9-300 434-300S882 20 882 20V0h230v439H0Z"></path></svg>
+        <nav style="position: relative; z-index: 50; padding: 24px 0 24px 920px"><a href="#pricing" data-expect="contrast:review" style="color: rgb(0, 0, 0); font: 500 16px sans-serif">Pricing</a></nav>
       </div>`,
-    name: "terrakotta.ai nav link over a blurred decorative svg whose path fill is transparent, or dark",
+    name: "terrakotta.ai nav link beside a blurred decorative svg whose path fill is transparent, or dark and too far to reach the link, passes, and a link the dark blur reaches is asked about",
   },
   {
     html: `

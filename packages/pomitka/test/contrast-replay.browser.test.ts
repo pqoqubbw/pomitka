@@ -141,6 +141,15 @@ const GIF =
 const shown = (src: string, style: string, id: string, color: string): string =>
   `<div style="position: relative; width: 300px; height: 100px; margin-bottom: 8px; background: rgb(255, 255, 255)"><img alt="" src="${src}" style="${FILL}; object-fit: cover; ${style}"><p id="${id}" style="position: absolute; left: 160px; top: 38px; margin: 0; font: 16px/24px sans-serif; color: ${color}">Mid</p></div>`;
 
+const glow = (style: string, inside = "<i></i>"): string =>
+  `<div style="position: absolute; inset: 16px 60px; background: rgba(255, 255, 255, 0.3); ${style}">${inside}</div>`;
+
+const glowing = (id: string, radius: number, want: string): string =>
+  card(
+    `${glow(`filter: blur(${radius}px)`)}<p id="${id}" ${want} style="${TEXT}; color: rgb(255, 255, 255)">Text over a glow</p>`,
+    "overflow: hidden; background: rgb(17, 24, 39)"
+  );
+
 const tiers = (engine: Engine): string[] =>
   [...engine.issues.values()]
     .map((issue) => `${issue.el.id}:${issue.tier}`)
@@ -232,6 +241,74 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
+  it("carries a blurred layer under the text into the copy, and leaves the text for review when the blur holds a photo, holds words, is wider than the copy carries or blurs the text itself", async () => {
+    const night = "overflow: hidden; background: rgb(17, 24, 39)";
+    const dark = painted((paint) => {
+      paint.fillStyle = "rgb(20, 20, 20)";
+      paint.fillRect(0, 0, 400, 100);
+    });
+
+    document.body.innerHTML = `<section>
+      ${card(`${glow("filter: blur(24px)")}${text("glow", WHITE, "")}`, night)}
+      ${card(`${glow("filter: blur(24px)")}${text("faint", "rgb(90, 95, 105)", "contrast:certain")}`, night)}
+      ${card(`${glow("filter: blur(8px); background: none", `<img alt="" src="${dark}" style="${FILL}">`)}${text("photo", WHITE, "contrast:review")}`, night)}
+      ${card(`<div data-expect="contrast:review" style="position: absolute; left: 24px; top: 52px; color: rgb(255, 255, 255); font: 16px/24px sans-serif; filter: blur(8px)">Glow</div>${text("words", WHITE, "contrast:review")}`, night)}
+      ${card(`${glow("filter: blur(80px)")}${text("wide", WHITE, "contrast:review")}`, night)}
+      ${card(`${veil("linear-gradient(90deg, rgb(20, 20, 20), rgb(60, 60, 60))")}${text("blurred", WHITE, "contrast:review")}`, "filter: blur(1px)")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("leaves text under a wide blur for review on a dense screen where the browser caps the blur it draws on the page", async () => {
+    const real = Object.getOwnPropertyDescriptor(window, "devicePixelRatio");
+
+    Object.defineProperty(window, "devicePixelRatio", {
+      configurable: true,
+      value: 2,
+    });
+
+    try {
+      document.body.innerHTML = `<section>
+        ${glowing("narrow", 40, "")}
+        ${glowing("capped", 60, 'data-expect-firefox="contrast:review"')}
+      </section>`;
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    } finally {
+      if (real === undefined) {
+        Reflect.deleteProperty(window, "devicePixelRatio");
+      } else {
+        Object.defineProperty(window, "devicePixelRatio", real);
+      }
+    }
+  });
+
+  it("carries a tilted, skewed or scaled layer without content into the copy at its real shape, so text in a corner of its bounding box is judged without it, and leaves the text for review when the tilted layer paints through a child or a pseudo-element or turns out of the plane", async () => {
+    const bar =
+      "position: absolute; left: 10px; top: 6px; width: 400px; height: 60px";
+    const slate = "background: rgb(30, 41, 59)";
+    const paper = "overflow: hidden; background: rgb(255, 255, 255)";
+
+    document.body.innerHTML = `<style>.tilt-dot::before { content: ""; position: absolute; inset: 0; background: rgb(30, 41, 59); }</style><section>
+      ${card(`<div style="${bar}; ${slate}; rotate: 3deg; scale: 1.05; translate: 0 5%"></div><p id="bar" ${UNPLAYED} style="${TEXT}; color: ${WHITE}">Text over a bar</p>`, paper)}
+      ${card(`<div style="${bar}; background: rgb(250, 204, 21); transform: rotate(-3deg)"></div><p id="sticker" data-expect="contrast:certain" ${UNPLAYED} style="${TEXT}; color: rgb(118, 118, 118)">Text over a sticker</p>`, paper)}
+      ${card(`<div style="${bar}; ${slate}; transform: matrix(1.2, 0.05, -0.3, 1.4, 6, -4); transform-origin: 20% 70%"></div><p id="matrix" ${UNPLAYED} style="${TEXT}; color: ${WHITE}">Text over a bar</p>`, paper)}
+      ${card(`<div style="position: absolute; left: 86px; top: -310px; width: 300px; height: 300px; ${slate}; rotate: 45deg"></div><p id="corner" data-expect="contrast:certain" ${UNPLAYED} style="${TEXT}; color: ${WHITE}">Text in a corner</p>`, paper)}
+      ${card(`<div style="${bar}; rotate: 3deg"><div style="position: absolute; inset: 0; ${slate}"></div></div>${text("child", WHITE, "contrast:review")}`, paper)}
+      ${card(`<div class="tilt-dot" style="${bar}; rotate: 3deg"></div>${text("pseudo", WHITE, "contrast:review")}`, paper)}
+      ${card(`<div style="${bar}; ${slate}; rotate: x 40deg"></div>${text("axis", WHITE, "contrast:review")}`, paper)}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
   it("refuses unknown content under a filter or blend it cannot bound", async () => {
     document.body.innerHTML = `<section>
       ${card(`${photo()}${DARK}${text("hue", WHITE, "contrast:review")}`, "filter: hue-rotate(90deg)")}
@@ -259,6 +336,15 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       paint.fillRect(200, 0, 200, 100);
     });
 
+    const speckled = painted((paint) => {
+      for (let x = 0; x < 400; x += 1) {
+        paint.fillStyle =
+          x % 2 === 0 ? "rgb(200, 40, 40)" : "rgb(40, 160, 160)";
+
+        paint.fillRect(x, 0, 1, 100);
+      }
+    });
+
     document.body.innerHTML = `<section>
       ${shown(halves, "", "centered", WHITE)}
       ${shown(halves, "object-position: 0% 50%", "shifted", WHITE)}
@@ -270,6 +356,7 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       )}
       ${shown(GIF, "", "moving", WHITE)}
       ${shown(halves, "filter: saturate(2)", "vivid", WHITE)}
+      ${shown(speckled, "object-fit: fill; filter: saturate(2)", "speckled", WHITE)}
     </section>`;
 
     engine = await audit("aa", [contrast]);
@@ -278,7 +365,8 @@ describe.skipIf(!REPLAYS)("contrast replayed from the paint stack", () => {
       "centered:certain",
       "hollow:review",
       "moving:review",
-      "vivid:review",
+      "speckled:review",
+      "vivid:certain",
     ]);
   });
 

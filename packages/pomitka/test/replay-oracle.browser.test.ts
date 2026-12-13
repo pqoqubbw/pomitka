@@ -5,6 +5,7 @@ import { leadingNumber } from "../src/core/number";
 import { replayKept } from "../src/core/replay";
 import { contrast } from "../src/rules/contrast";
 import { audit, REPLAYS } from "./helpers";
+import { DARK_REEL, TURNING_REEL } from "./reels";
 import { writeReport } from "./report";
 
 type Row = {
@@ -367,6 +368,10 @@ const rectsOf = (el: Element): DOMRect[] => {
 
 const cents = (value: number): number => Math.round(value * 100) / 100;
 
+const CELL_WIDTH = 360;
+
+const CELL_HEIGHT = 120;
+
 const PHOTO = `data:image/svg+xml,${encodeURIComponent(
   "<svg xmlns='http://www.w3.org/2000/svg' width='80' height='40'><rect width='40' height='40' fill='#16324f'/><rect x='40' width='40' height='40' fill='#f2d492'/></svg>"
 ).replaceAll("'", "%27")}`;
@@ -460,6 +465,16 @@ const DOTS =
 const drawing = (inner: string): string =>
   `<svg viewBox="0 0 360 120" style="position:absolute;inset:0;width:100%;height:100%">${inner}</svg>`;
 
+const DIM_PHOTO = `<img alt="" src="${PHOTO}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.1">`;
+
+const FIGMA = drawing(
+  '<defs><filter id="lift" x="20" y="10" width="140" height="110" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feFlood flood-opacity="0" result="BackgroundImageFix"></feFlood><feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"></feColorMatrix><feOffset dy="4"></feOffset><feGaussianBlur stdDeviation="6"></feGaussianBlur><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.4 0"></feColorMatrix><feBlend mode="normal" in2="BackgroundImageFix" result="shadow"></feBlend><feBlend mode="normal" in="SourceGraphic" in2="shadow" result="shape"></feBlend></filter><clipPath id="crop"><rect x="200" y="20" width="120" height="80" rx="8"></rect></clipPath><mask id="hole"><rect x="200" y="20" width="120" height="80" fill="#fff"></rect><circle cx="260" cy="60" r="20" fill="#000"></circle></mask></defs><g filter="url(#lift)"><rect x="40" y="24" width="100" height="72" rx="8" fill="#1f2937"></rect></g><g clip-path="url(#crop)"><rect x="180" y="0" width="180" height="120" fill="#e5e7eb" mask="url(#hole)"></rect></g>'
+);
+
+const LEGEND = drawing(
+  '<rect width="360" height="120" fill="#111827"></rect><text x="250" y="64" fill="#fff" font-size="14">Legend</text>'
+);
+
 const GLOW = drawing(
   '<defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="30"></feGaussianBlur></filter></defs><circle cx="80" cy="60" r="70" fill="#111" filter="url(#glow)"></circle>'
 );
@@ -482,7 +497,122 @@ const ended = (want: string, label: string): string =>
 const line = (want: string, label: string, color = "#fff"): string =>
   `<p data-want="${want}" style="${TEXT}position:relative;padding:48px 12px;color:${color}">${label}</p>`;
 
-const BUILT: readonly { name: string; html: string; glass?: boolean }[] = [
+const FADES =
+  "linear-gradient(in oklab, rgb(8, 9, 10), rgba(8, 9, 10, 0) 37.5%), linear-gradient(to top in oklab, rgb(8, 9, 10), rgba(8, 9, 10, 0) 37.5%), linear-gradient(to right in oklab, rgb(8, 9, 10), rgba(8, 9, 10, 0) 56.25%), linear-gradient(to left in oklab, rgb(8, 9, 10), rgba(8, 9, 10, 0) 28.75%)";
+
+const PALE = drawn(90, 30, (pen) => {
+  pen.fillStyle = "#f2d492";
+  pen.fillRect(0, 0, 90, 30);
+});
+
+const FILL = "position:absolute;inset:0;width:100%;height:100%;";
+
+const placed = (
+  want: string,
+  [left, top]: readonly [number, number],
+  label: string,
+  color = "#f7f8f8"
+): string =>
+  `<p data-want="${want}" style="${TEXT}position:absolute;left:${left}px;top:${top}px;color:${color}">${label}</p>`;
+
+const faded = (media: string, texts: string): string =>
+  `<style>.fades::after{content:"";position:absolute;inset:0;background-image:${FADES}}</style><div style="position:relative;isolation:isolate;overflow:hidden;display:flex;height:100%;background:#08090a"><div class="fades" style="position:absolute;inset:0;z-index:-1;transform:translateX(0px)">${media}</div>${texts}</div>`;
+
+const DIMMED_PHOTO = `<img alt="" src="${PALE}" style="display:block;width:100%;height:100%;opacity:0.6;filter:saturate(1.5)">`;
+
+const plate = (fills: string, scale = 1): string =>
+  `<canvas data-fills="${fills}" width="${CELL_WIDTH * scale}" height="${CELL_HEIGHT * scale}" style="${FILL}"></canvas>`;
+
+const reel = (src: string, at: number): string =>
+  `<video data-at="${at}" muted playsinline preload="auto" src="${src}" style="${FILL}object-fit:cover"></video>`;
+
+const inked = async (box: HTMLElement): Promise<void> => {
+  await Promise.resolve();
+
+  for (const canvas of box.querySelectorAll<HTMLCanvasElement>("canvas")) {
+    const pen = canvas.getContext("2d");
+    const fills = (canvas.dataset.fills ?? "").split("|");
+    const wide = canvas.width / fills.length;
+
+    for (const [at, fill] of fills.entries()) {
+      if (pen !== null) {
+        pen.fillStyle = fill;
+        pen.fillRect(at * wide, 0, wide, canvas.height);
+      }
+    }
+  }
+};
+
+const shown = async (video: HTMLVideoElement): Promise<void> => {
+  if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+    await new Promise<void>((resolve) => {
+      video.addEventListener(
+        "loadeddata",
+        () => {
+          resolve();
+        },
+        { once: true }
+      );
+    });
+  }
+
+  const at = Number(video.dataset.at);
+
+  if (at > 0) {
+    await new Promise<void>((resolve) => {
+      video.addEventListener(
+        "seeked",
+        () => {
+          resolve();
+        },
+        { once: true }
+      );
+
+      video.currentTime = at;
+    });
+  }
+};
+
+const paused = async (box: HTMLElement): Promise<void> => {
+  await Promise.all(
+    [...box.querySelectorAll<HTMLVideoElement>("video")].map(async (video) => {
+      await shown(video);
+    })
+  );
+};
+
+const word = (want: string, label: string): string =>
+  `<span data-want="${want}" style="display:inline-block;translate:0px">${label}</span>`;
+
+const LAST_FRAME = 0.95;
+
+const smeared = (top: number): string =>
+  `<div style="position:relative;height:100%;background:#08090a"><p style="${TEXT}position:absolute;left:20px;top:${top}px;font-weight:700;color:#f7f8f8">Workbench</p><div style="position:absolute;left:24px;top:36px;padding:2px 8px;border-radius:4px;background:rgba(94,106,210,0.2);backdrop-filter:blur(8px)"><p data-want="review" style="${TEXT}font-size:10px;color:#828fff">Beta</p></div></div>`;
+
+const pinned = (height: number): string =>
+  `position:fixed;left:4px;top:calc(var(--top) + 4px);display:flex;align-items:center;box-sizing:border-box;width:${CELL_WIDTH - 8}px;height:${height}px;`;
+
+const faint = (want: string, label: string): string =>
+  `<span data-want="${want}" style="${TEXT}opacity:0.8;color:#8a8f98">${label}</span>`;
+
+const boxed = (want: string, label: string): string =>
+  `<div style="position:relative;opacity:0.8;padding:0 8px;border-radius:8px;background:#161718"><span data-want="${want}" style="${TEXT}">${label}</span></div>`;
+
+const folio = (
+  [first, last]: readonly [string, string],
+  [solid, clear]: readonly [number, number]
+): string =>
+  `<div style="position:relative;height:100%;overflow:hidden;background:#08090a"><div style="position:relative;isolation:isolate;margin:0 12px;height:160px;border:1px solid rgba(255, 255, 255, 0.08);border-radius:12px;background:#141516;color:#f7f8f8"><div style="display:flex;gap:16px;padding:11px 16px 0">${first}</div><div style="display:flex;gap:16px;padding:46px 16px 0">${last}</div></div><svg viewBox="0 0 360 120" preserveAspectRatio="none" style="position:absolute;inset:0;z-index:0;width:100%;height:100%;pointer-events:none"><defs><linearGradient id="fade-${solid}" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#08090A"></stop><stop offset="${solid}%" stop-color="#08090A"></stop><stop offset="${clear}%" stop-color="#08090A" stop-opacity="0"></stop></linearGradient></defs><rect width="360" height="120" fill="url(#fade-${solid})"></rect></svg></div>`;
+
+const glow = (card: string, blob: string, text: string): string =>
+  `<div style="position:relative;display:flex;align-items:center;justify-content:center;height:100%;overflow:hidden;${card}"><div style="position:absolute;${blob}"></div>${text}</div>`;
+
+const BUILT: readonly {
+  name: string;
+  html: string;
+  glass?: boolean;
+  ready?: (box: HTMLElement) => Promise<void>;
+}[] = [
   {
     html: cover(0.7, `<p data-want="pass" style="${TEXT}">Cover block</p>`),
     name: "wordpress cover with a 70% dim",
@@ -797,9 +927,16 @@ const BUILT: readonly { name: string; html: string; glass?: boolean }[] = [
   {
     html: over(
       `<div style="position:absolute;inset:0;background:color(display-p3 0 1 0)"></div>`,
-      line("review", "Over a wide gamut green", "#000")
+      line("pass", "Over a wide gamut green", "#000")
     ),
-    name: "text over a color outside sRGB",
+    name: "black text over a color outside sRGB",
+  },
+  {
+    html: over(
+      `<div style="position:absolute;inset:0;background:color(display-p3 0 1 0)"></div>`,
+      line("review", "Only passes when clipped", "#606060")
+    ),
+    name: "gray text that passes on a color outside sRGB only as an sRGB screen clips it",
   },
   {
     html: shot(SPLIT, "", line("pass", "Over the dark half")),
@@ -887,9 +1024,271 @@ const BUILT: readonly { name: string; html: string; glass?: boolean }[] = [
     html: over(REUSED, line("review", "Over a reused plate")),
     name: "text over an svg shape drawn through a use element",
   },
+  {
+    html: faded(
+      DIMMED_PHOTO,
+      placed("pass", [8, 88], "Under the fades") +
+        placed("certain", [206, 48], "Clear")
+    ),
+    name: "hero text over a dimmed photo that a pseudo-element of its wrapper fades to the page",
+  },
+  {
+    html: `<style>.bar::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(rgb(8, 9, 10) 0%, rgba(0, 0, 0, 0) 100%);pointer-events:none}</style><div style="position:relative;height:100%;background:#ebebeb"><div class="bar" style="position:absolute;inset:0 0 auto;height:72px;isolation:isolate">${placed("pass", [16, 2], "Near the top of the bar")}${placed("certain", [16, 48], "Near the bottom of the bar")}</div></div>`,
+    name: "header links over the gradient a pseudo-element paints under the bar's content",
+  },
+  {
+    html: shot(
+      SPLIT,
+      "",
+      `<h2 style="position:absolute;left:8px;top:20px;margin:0;font:500 24px/24px Arial, sans-serif;letter-spacing:-0.48px;color:#f7f8f8">${word("pass", "Turn")} ${word("pass", "signals")}</h2><h2 style="position:absolute;left:190px;top:70px;margin:0;font:500 24px/24px Arial, sans-serif;letter-spacing:-0.48px;color:#f7f8f8">${word("certain", "build")} ${word("certain", "next")}</h2>`
+    ),
+    name: "heading split into inline-block words over a screenshot",
+  },
+  {
+    html: `<div style="position:relative;height:100%;background:#fff">${plate("#141414|#ebebeb")}${placed("pass", [12, 48], "Over the dark pixels")}${placed("certain", [200, 48], "Over the pale pixels")}</div>`,
+    name: "text over a still canvas",
+    ready: inked,
+  },
+  {
+    html: `<div style="position:relative;height:100%;background:#fff">${plate("rgba(0, 0, 0, 0.6)|#141414", 2)}${placed("pass", [12, 20], "Through the tint")}${placed("certain", [12, 70], "Dull through the tint", "#969696")}${placed("pass", [200, 48], "Twice the pixels")}</div>`,
+    name: "text over a still canvas with see-through pixels and a doubled backing store",
+    ready: inked,
+  },
+  {
+    glass: true,
+    html: smeared(54),
+    name: "frosted badge with a caption behind its lower edge",
+  },
+  {
+    glass: true,
+    html: smeared(50),
+    name: "frosted badge with a caption right under its label",
+  },
+  {
+    html: `<div style="position:relative;height:100%;background:#08090a">${reel(DARK_REEL, 0)}${placed("pass", [12, 48], "Over a paused clip")}</div>`,
+    name: "text over the frame of a paused video",
+    ready: paused,
+  },
+  {
+    html: `<div style="position:relative;height:100%;background:#08090a">${reel(TURNING_REEL, LAST_FRAME)}${placed("certain", [12, 48], "Over the last frame")}</div>`,
+    name: "text over the last frame of a video",
+    ready: paused,
+  },
+  {
+    glass: true,
+    html: `<div style="position:relative;height:100%;background:#08090a">${plate("#101216|#1c1f26")}<div style="position:absolute;left:0;top:60px;width:100%;height:60px;background:#e6e6e6"></div><div style="${pinned(48)}gap:16px;padding:0 12px;isolation:isolate;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)"><p data-want="pass" style="${TEXT}color:#8a8f98">Pricing</p><p data-want="pass" style="${TEXT}color:#8a8f98">Log in</p><span style="position:relative;padding:4px 10px;border-radius:6px;background:#e5e5e6;box-shadow:0 3px 2px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.07);font:16px/24px Arial, sans-serif;color:#08090a">Sign up</span></div></div>`,
+    name: "fixed frosted header over a dark canvas with a pale band a few pixels below its edge",
+    ready: inked,
+  },
+  {
+    glass: true,
+    html: `<div style="position:relative;height:100%;background:#08090a"><div style="position:absolute;left:0;top:0;width:100%;height:60px;background:#d0d0d0"></div><div style="${pinned(48)}padding:0 12px;isolation:isolate;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)"><p data-want="certain" style="${TEXT}color:#8a8f98">Over a pale hero</p></div></div>`,
+    name: "fixed frosted header over a pale hero where it rests",
+  },
+  {
+    glass: true,
+    html: `<div style="height:100%;background:linear-gradient(90deg, #fff, #fbd)"><div style="position:fixed;left:20px;top:calc(var(--top) + 20px);width:240px;padding:4px;background:rgba(8, 9, 10, 0.3);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)"><p data-want="certain" style="${TEXT}padding:6px 8px;color:#e6e8ec">20-199</p></div></div>`,
+    name: "fixed frosted popup with a thin tint over a pale gradient",
+  },
+  {
+    glass: true,
+    html: `<div style="position:relative;height:100%;background:#19191c"><div style="position:absolute;left:0;top:0;width:200px;height:100%;background:#fff"></div><div style="position:absolute;right:160px;top:40px;padding:6px 2px 6px 12px;background:rgba(26, 25, 29, 0.8);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)"><p data-want="review" style="${TEXT}font-size:13px;color:#9f9fa9">Start with zero setup</p></div><div style="position:absolute;right:164px;top:80px;padding:6px 2px 6px 12px;background:rgba(26, 25, 29, 0.8);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)"><p data-want="certain" style="${TEXT}font-size:13px;color:#9f9fa9">Start with zero setup</p></div></div>`,
+    name: "frosted pills over a white glow that ends at the edge of one and a few pixels past the other",
+  },
+  {
+    html: `<div style="position:relative;height:100%;background:#fcfcfd"><div style="position:absolute;left:150px;top:0;width:150px;height:60px;background:#0a0a0b"></div><div style="${pinned(60)}padding:0 24px"><p data-want="pass" style="${TEXT}color:#28282e">Platform</p><p data-want="certain" style="${TEXT}margin-left:110px;color:#28282e">At rest</p></div></div>`,
+    name: "fixed header links over the blocks the page shows under it at rest",
+  },
+  {
+    html: folio(
+      [
+        `${faint("certain", "Trigger")}${boxed("pass", "Schedule")}`,
+        `${faint("certain", "Instructions")}${boxed("review", "Beta readiness")}`,
+      ],
+      [0, 37.5]
+    ),
+    name: "document card under an svg fade that is clear over the top rows",
+  },
+  {
+    html: folio(
+      [
+        `<div style="position:relative;z-index:2"><span data-want="pass" style="${TEXT}color:#8a8f98">Restricted</span></div>`,
+        `<div style="padding-top:10px">${faint("review", "How should it appear?")}</div>`,
+      ],
+      [25, 60]
+    ),
+    name: "document card whose last row lies under the solid end of an svg fade",
+  },
+  {
+    html: `<div style="height:100%;background:#0f1011;padding:10px;font:13px/20px Arial, sans-serif"><div style="position:relative;height:100px"><p data-want="pass" style="position:absolute;left:10px;top:10px;margin:0;white-space:nowrap;color:#d0d6e0">Row text under a soft panel shadow</p><p data-want="pass" style="position:absolute;left:10px;top:60px;margin:0;white-space:nowrap;color:#b0b5be">Row text under a spread shadow</p><div style="position:absolute;left:230px;top:0;width:120px;height:40px;background:#0f1011;box-shadow:rgba(8, 9, 10, 0.8) 0 0 32px 0"></div><div style="position:absolute;left:230px;top:50px;width:120px;height:40px;background:#0f1011;box-shadow:rgba(8, 9, 10, 0.8) -12px 0 32px 12px"></div></div></div>`,
+    name: "list rows under the shadow of a panel beside them",
+  },
+  {
+    html: `
+      <style>.oracle-ring::after{content:"";position:absolute;inset:0;z-index:10;border:1px solid rgba(255,255,255,0.14);border-radius:6px}</style>
+      <a class="oracle-ring" style="position:relative;display:block;overflow:hidden;height:100%;border-radius:6px;background:#0a0a0a">
+        ${DIM_PHOTO}
+        <p data-want="pass" style="${TEXT}position:relative;padding:16px 16px 0;color:#a1a1a1">Sandboxed code</p>
+        <p data-want="certain" style="${TEXT}position:relative;padding:0 16px;color:#5a5a5a">Faint under the ring</p>
+      </a>`,
+    name: "card link over a photo with a ring its ::after draws above the content",
+  },
+  {
+    html: `
+      <style>.oracle-pill::before{content:"";position:absolute;inset:0;border-radius:99px;background:oklch(0.27 0.0713857 255.879);mix-blend-mode:screen}</style>
+      <div style="position:relative;height:100%;background:#000">
+        ${DIM_PHOTO}
+        <div class="oracle-pill" style="position:absolute;left:16px;top:16px;display:inline-flex;padding:0 10px;font:500 12px/24px Arial, sans-serif"><span data-want="pass" style="color:#52a8ff">New</span></div>
+      </div>`,
+    name: "badge over a photo with a tint its ::before blends over the label",
+  },
+  {
+    html: `
+      <style>.oracle-edge::before{content:"";position:absolute;inset:0;z-index:10;padding:1px;border-radius:2px;background:linear-gradient(#2e2e2e,#000);mask-image:linear-gradient(#000 0 0),linear-gradient(#000 0 0);mask-clip:content-box,border-box;mask-composite:exclude}</style>
+      <div class="oracle-edge" style="position:relative;isolation:isolate;overflow:hidden;height:100%;border-radius:2px;background:#0a0a0a">
+        ${DIM_PHOTO}
+        <p data-want="pass" style="${TEXT}position:relative;padding:16px 16px 0;color:#a1a1a1">Availability</p>
+        <button type="button" style="all:unset;position:relative;z-index:10;display:block;padding:0 16px"><span data-want="pass" style="${TEXT}color:#ededed">Costs</span></button>
+        <button type="button" style="all:unset;position:relative;z-index:10;display:block;padding:0 16px"><span data-want="certain" style="${TEXT}color:#5a5a5a">Latency</span></button>
+      </div>`,
+    name: "panel over a photo with a gradient border cut out by two mask layers at the level of its tabs",
+  },
+  {
+    html: over(
+      FIGMA,
+      `<p data-want="pass" style="${TEXT}position:absolute;left:52px;top:48px;color:#fff">Card</p><p data-want="pass" style="${TEXT}position:absolute;left:210px;top:28px;color:#111">Docs</p><p data-want="certain" style="${TEXT}position:absolute;left:210px;top:70px;color:#9ca3af">Muted</p>`
+    ),
+    name: "exported illustration with a drop shadow filter, a clip path and a mask under its captions",
+  },
+  {
+    html: over(
+      LEGEND,
+      `<p data-want="pass" style="${TEXT}position:absolute;left:24px;top:48px;color:#fff">Usage</p><p data-want="review" style="${TEXT}position:absolute;left:250px;top:46px;color:#9ca3af">Total</p>`
+    ),
+    name: "chart with an svg label beside one caption and under another",
+  },
+  {
+    html: `
+      <section style="position:relative;height:100%;content-visibility:auto;contain-intrinsic-size:auto 120px;background:#111">
+        ${DIM_PHOTO}
+        <p data-want="pass" style="${TEXT}position:relative;padding:16px;color:#a1a1a1">Fluid compute</p>
+      </section>`,
+    name: "section over a photo that the browser renders lazily with content-visibility",
+  },
+  {
+    html: `
+      <div style="position:relative;isolation:isolate;height:100%;overflow:hidden;border-radius:16px;background:#212126">
+        <div aria-hidden="true" style="position:absolute;inset:0;z-index:10;pointer-events:none">
+          <svg viewBox="0 0 360 120" fill="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible"><path fill="#fff" fill-opacity="0.05" d="M20 10h320v100H20z"></path><path stroke="#fff" stroke-opacity="0.05" d="M20 10h320v100H20z"></path></svg>
+          <div style="position:absolute;inset:0;background:radial-gradient(50% 100% at top,rgba(33,33,38,0),rgba(33,33,38,0.68) 61.5%,rgb(33,33,38))"></div>
+        </div>
+        <div style="position:relative;z-index:20;padding:16px 24px">
+          <p data-want="pass" style="${TEXT}color:#fff">Advanced security</p>
+          <p data-want="pass" style="${TEXT}color:#9394a1">Regular audits</p>
+          <p data-want="certain" style="${TEXT}color:#4a4a55">Penetration tests</p>
+        </div>
+      </div>`,
+    name: "feature card whose art is an svg with visible overflow under a radial fade",
+  },
+  {
+    html: glow(
+      "background:#0b0f1a",
+      "inset:35%;border-radius:9999px;background:rgba(255, 255, 255, 0.15);filter:blur(40px)",
+      `<p data-want="pass" style="${TEXT}color:#fff">Payment successful</p>`
+    ),
+    name: "tailwind card label under a soft white glow",
+  },
+  {
+    html: glow(
+      "background:#0b0f1a",
+      "inset:35%;border-radius:9999px;background:rgba(255, 255, 255, 0.15);filter:blur(40px)",
+      `<p data-want="certain" style="${TEXT}color:rgba(255, 255, 255, 0.25)">Keyboard hint</p>`
+    ),
+    name: "tailwind card hint that is too faint under a soft white glow",
+  },
+  {
+    html: glow(
+      "background:#fff",
+      "left:40px;top:10px;width:280px;height:100px;border-radius:9999px;background:#6366f1;opacity:0.3;filter:blur(32px)",
+      `<p data-want="pass" style="${TEXT}position:relative;color:#111827">Ship faster</p>`
+    ),
+    name: "tailwind hero text over a blurred indigo blob",
+  },
+  {
+    html: glow(
+      "background:#fff",
+      "left:-40px;top:-30px;width:440px;height:180px;background:linear-gradient(90deg, #ff80b5, #9089fc);opacity:0.3;filter:blur(64px)",
+      `<p data-want="pass" style="${TEXT}position:relative;color:#111827">Deploy to the cloud</p>`
+    ),
+    name: "tailwind hero text over a wide blurred gradient",
+  },
+  {
+    html: glow(
+      "background:#f8fafc",
+      "inset:30%;background:#0f172a;filter:blur(24px)",
+      `<p data-want="review" style="${TEXT}color:#475569">Dimmed by a dark blur</p>`
+    ),
+    name: "label that an opaque dark blur dims from above",
+  },
+  {
+    html: glow(
+      "background:#111827",
+      "inset:10px;background:#fde047;filter:blur(4px)",
+      `<p data-want="certain" style="${TEXT}position:relative;color:#fff">On a softened plate</p>`
+    ),
+    name: "white text on a yellow plate with softened edges",
+  },
+  {
+    html: glow(
+      "background:#111827",
+      "inset:10px;background:#fde047;filter:blur(4px)",
+      `<p data-want="pass" style="${TEXT}position:relative;color:#111827">On a softened plate</p>`
+    ),
+    name: "dark text on a yellow plate with softened edges",
+  },
+  {
+    html: glow(
+      "background:#fff",
+      "left:60px;top:25px;width:240px;height:70px;background:#1e293b;rotate:4deg",
+      `<p data-want="pass" style="${TEXT}position:relative;color:#fff">Inside the bar</p>`
+    ),
+    name: "white label inside a tilted dark bar on a white card",
+  },
+  {
+    html: glow(
+      "background:#fff",
+      "left:40px;top:20px;width:280px;height:80px;background:#facc15;transform:rotate(-3deg)",
+      `<p data-want="certain" style="${TEXT}position:relative;color:#767676">On a tilted sticker</p>`
+    ),
+    name: "gray label on a tilted yellow sticker",
+  },
+  {
+    html: glow(
+      "background:#fff",
+      "left:0;top:0;width:100%;height:100%;background:linear-gradient(90deg, #0f172a, #64748b);transform:skewX(-20deg) scale(1.3);transform-origin:0 0",
+      `<p data-want="pass" style="${TEXT}position:relative;color:#fff">Launch week</p>`
+    ),
+    name: "hero text over a skewed and scaled gradient band",
+  },
+  {
+    html: glow(
+      "background:#fff",
+      "left:135px;top:15px;width:90px;height:90px;background:#0f172a;rotate:45deg",
+      `<p data-want="review" style="${TEXT}position:relative;color:#767676">A diamond behind the middle</p>`
+    ),
+    name: "gray line that a dark diamond crosses in the middle",
+  },
+  {
+    html: glow(
+      "background:#fff",
+      "left:-20px;top:10px;width:66%;height:100%;background-image:linear-gradient(to right bottom, rgba(198, 210, 255, 0.8) 0%, rgba(255, 226, 226, 0.6) 50%, #f9fafb 100%);filter:blur(40px);rotate:-2deg;translate:0 24px",
+      `<p data-want="pass" style="${TEXT}position:relative;color:#111827">Trending this week</p>`
+    ),
+    name: "list title over a tilted blurred glow",
+  },
 ];
 
-const CELL = { height: 120, width: 360 };
+const CELL = { height: CELL_HEIGHT, width: CELL_WIDTH };
 
 const QUIET: ReadonlySet<string> = new Set(["ok", "undecided", "unpainted"]);
 
@@ -988,15 +1387,26 @@ const built = async (): Promise<{ rows: Row[]; texts: HTMLElement[] }> => {
     cases
       .map(
         (item, at) =>
-          `<div class="case" data-name="${item.name}" style="position:absolute;isolation:isolate;left:0;top:${at * CELL.height}px;width:${CELL.width}px;height:${CELL.height}px;">${item.html}</div>`
+          `<div class="case" data-name="${item.name}" style="position:absolute;isolation:isolate;--top:${at * CELL.height}px;left:0;top:${at * CELL.height}px;width:${CELL.width}px;height:${CELL.height}px;">${item.html}</div>`
       )
       .join("")
   );
   const texts = [...host.querySelectorAll<HTMLElement>("[data-want]")];
+  const boxes = [...host.querySelectorAll<HTMLElement>(".case")];
 
   for (const el of texts) {
     el.dataset.text = "";
   }
+
+  await Promise.all(
+    cases.map(async (item, at) => {
+      const box = boxes[at];
+
+      if (box !== undefined) {
+        await item.ready?.(box);
+      }
+    })
+  );
 
   const rows = await measure(host, texts, (el) =>
     leadingNumber(getComputedStyle(el).fontSize) >= LARGE ? LARGE_NEED : NEED

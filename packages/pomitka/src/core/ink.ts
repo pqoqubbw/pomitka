@@ -1,4 +1,5 @@
 import { DOC } from "./doc";
+import { isTextNode } from "./el";
 
 type Meter = { context: CanvasRenderingContext2D | null };
 
@@ -7,6 +8,8 @@ const METER: Meter = { context: null };
 const SLACK = 1;
 
 const FIT = 1;
+
+const NON_SPACE = /\S/u;
 
 const contextOf = (doc: Document): CanvasRenderingContext2D | null => {
   if (METER.context === null) {
@@ -76,4 +79,46 @@ const inkOf = (
   return new DOMRect(left, top, right - left, bottom - top);
 };
 
-export { inkOf };
+const plain = (style: CSSStyleDeclaration): boolean =>
+  style.writingMode === "horizontal-tb" &&
+  style.textDecorationLine === "none" &&
+  style.textShadow === "none" &&
+  style.getPropertyValue("text-emphasis-style") === "none" &&
+  style.getPropertyValue("-webkit-text-stroke-width") === "0px";
+
+const inkRects = (el: Element): DOMRect[] => {
+  const doc = el.ownerDocument;
+  const range = DOC.createRange(doc);
+  const style = getComputedStyle(el);
+  const tight = plain(style);
+  const rects: DOMRect[] = [];
+
+  for (let node = el.firstChild; node; node = node.nextSibling) {
+    const text = isTextNode(node) ? (node.nodeValue ?? "") : "";
+
+    if (NON_SPACE.test(text)) {
+      range.selectNodeContents(node);
+
+      for (const rect of range.getClientRects()) {
+        if (rect.width > 0 && rect.height > 0) {
+          rects.push((tight ? inkOf([rect], text, style, doc) : null) ?? rect);
+        }
+      }
+    }
+  }
+
+  return rects;
+};
+
+const inksMeet = (a: readonly DOMRect[], b: readonly DOMRect[]): boolean =>
+  a.some((one) =>
+    b.some(
+      (other) =>
+        one.left < other.right &&
+        one.right > other.left &&
+        one.top < other.bottom &&
+        one.bottom > other.top
+    )
+  );
+
+export { inkOf, inkRects, inksMeet };

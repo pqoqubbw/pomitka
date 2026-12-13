@@ -322,7 +322,9 @@ describe("contrast with pseudo-element fills", () => {
 
     expect(snapshot(engine)).toStrictEqual([
       "dim:certain:",
-      "thin:review:the background is an image or gradient",
+      REPLAYS
+        ? "thin:certain:"
+        : "thin:review:the background is an image or gradient",
     ]);
   });
 
@@ -393,12 +395,15 @@ describe("contrast with pseudo-element fills", () => {
         ${tint("washed", "screen", "rgb(200, 200, 200)")}
         ${tint("dim", "darken", "rgb(90, 90, 90)")}
         ${tint("grouped", "screen", "oklch(0.27 0 0)")}
+        ${tint("sunk", "multiply", "rgb(100, 100, 100)")}
         ${tint("odd", "overlay", "oklch(0.27 0 0)")}
         .wrap::before { content: ""; position: absolute; inset: 0; border-radius: 9px; mix-blend-mode: screen; background: oklch(0.27 0 0); }
       </style>
       <div style="background: #000; padding: 8px">
         <span id="dark" style="${badge} color: rgb(237, 237, 237)">New</span>
         <span id="grouped" style="${badge} z-index: 1; color: rgb(237, 237, 237)">New</span>
+        <span id="sunk" style="${badge} z-index: 1; color: #fff">Soon</span>
+        <span class="wrap" style="${badge} z-index: 1"><span id="lifted" style="position: relative; color: rgb(237, 237, 237)">Popular</span></span>
         <span id="odd" style="${badge} color: rgb(237, 237, 237)">New</span>
         <span class="wrap" style="${badge}"><span id="label" style="position: relative; color: rgb(237, 237, 237)">Popular</span></span>
         <span class="wrap" style="${badge}"><span id="faint" style="position: relative; color: rgb(90, 90, 90)">Soon</span></span>
@@ -418,9 +423,53 @@ describe("contrast with pseudo-element fills", () => {
     expect(snapshot(engine)).toStrictEqual([
       "dim:certain:",
       "faint:certain:",
-      "grouped:review:a pseudo-element paints over or under the text",
-      "odd:review:a pseudo-element paints over or under the text",
+      ...(REPLAYS
+        ? []
+        : ["grouped:review:a pseudo-element paints over or under the text"]),
+      ...(REPLAYS
+        ? []
+        : ["odd:review:a pseudo-element paints over or under the text"]),
+      "sunk:review:a pseudo-element paints over or under the text",
       "washed:certain:",
+    ]);
+  });
+
+  it("asks about text placed over a pseudo-element that sits in the flow of an ancestor or under a panel of a card below, and decides text that stays clear of it", async () => {
+    document.body.innerHTML = `
+      <style>
+        .bar { position: relative; width: 300px; margin-bottom: 40px; background: #ebebeb; ${FONT} }
+        .bar::before { content: ""; display: block; height: 40px; background: #08090a; }
+        .plate::before { content: ""; position: absolute; inset: 0; background: #08090a; }
+      </style>
+      <div class="bar"><a id="placed" href="#a" style="position: absolute; inset: 0; color: #f7f8f8">Placed over the block</a></div>
+      <div class="bar"><span id="pulled" style="display: block; margin-top: -32px; color: #f7f8f8">Pulled over the block</span></div>
+      <div class="bar"><span id="shifted" style="position: relative; top: -32px; color: #f7f8f8">Shifted over the block</span></div>
+      <div class="bar"><span id="moved" style="display: block; transform: translateY(-32px); color: #f7f8f8">Moved over the block</span></div>
+      <div class="bar"><span id="below" style="color: #f7f8f8">Below the block</span></div>
+      <div class="bar"><span id="outside" style="position: absolute; left: 8px; top: 100%; color: #ccc">Tip under the bar</span></div>
+      <div style="position: relative; width: 300px; height: 60px; background: #fff; ${FONT}">
+        <div class="plate" style="position: absolute; inset: 0; isolation: isolate"><div style="position: absolute; inset: 0; background: #fff"></div></div>
+        <span id="plated" style="position: absolute; left: 8px; top: 18px; color: #333">Above a plate with a panel on it</span>
+      </div>
+    `;
+
+    const engine = await audit("aa", [contrast]);
+
+    engines.push(engine);
+    await engine.flushNow();
+
+    expect(snapshot(engine)).toStrictEqual([
+      "below:certain:",
+      "moved:review:a pseudo-element paints over or under the text",
+      "outside:certain:",
+      "placed:review:a pseudo-element paints over or under the text",
+      ...(REPLAYS
+        ? []
+        : [
+            "plated:review:measured on its own background, but another element might cover it",
+          ]),
+      "pulled:review:a pseudo-element paints over or under the text",
+      "shifted:review:a pseudo-element paints over or under the text",
     ]);
   });
 });

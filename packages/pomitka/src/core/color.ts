@@ -2,7 +2,12 @@ import { leadingNumber } from "./number";
 
 type Rgba = { r: number; g: number; b: number; a: number };
 
-type ParsedColor = { rgba: Rgba; outOfGamut: boolean; mapped?: Rgba };
+type ParsedColor = {
+  rgba: Rgba;
+  outOfGamut: boolean;
+  mapped?: Rgba;
+  wide?: Rgba;
+};
 
 type Oklch = { l: number; c: number; h: number };
 
@@ -334,7 +339,12 @@ const fromLinearSrgb = (linear: Vec3, alpha: number): ParsedColor => {
 
   const [mr, mg, mb] = mapGamut(linear);
 
-  return { mapped: { a: alpha, b: mb, g: mg, r: mr }, outOfGamut: true, rgba };
+  return {
+    mapped: { a: alpha, b: mb, g: mg, r: mr },
+    outOfGamut: true,
+    rgba,
+    wide: { a: alpha, b: gamma[2], g: gamma[1], r: gamma[0] },
+  };
 };
 
 const fromXyzD65 = (xyz: Vec3, alpha: number): ParsedColor =>
@@ -772,9 +782,9 @@ const holdsAll = (
     return null;
   }
 
-  const inkLow = darkest(texts) + CONTRAST_FLARE;
+  const inkLow = Math.max(0, darkest(texts)) + CONTRAST_FLARE;
   const inkHigh = lightest(texts) + CONTRAST_FLARE;
-  const paperLow = darkest(backs) + CONTRAST_FLARE;
+  const paperLow = Math.max(0, darkest(backs)) + CONTRAST_FLARE;
   const paperHigh = lightest(backs) + CONTRAST_FLARE;
 
   if (paperLow / inkHigh >= need || inkLow / paperHigh >= need) {
@@ -947,6 +957,11 @@ const hexOf = (css: string): string => {
   return parsed ? toHex(parsed.rgba) : css;
 };
 
+const tonesIn = (color: ParsedColor): Rgba[] =>
+  color.wide && color.mapped
+    ? [color.rgba, color.mapped, color.wide]
+    : [color.rgba];
+
 const ratioDigits = (ratio: number): string =>
   (Math.floor(ratio * RATIO_CENTS + RATIO_SLACK) / RATIO_CENTS).toFixed(
     RATIO_DIGITS
@@ -975,6 +990,7 @@ export {
   rgbaOf,
   toCss,
   toHex,
+  tonesIn,
   toCssLab,
   toLinear,
   toOklabOf,

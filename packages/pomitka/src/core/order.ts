@@ -4,7 +4,17 @@ import { flatParentOf } from "./el";
 import { indexIn } from "./epoch";
 import { HOLDS } from "./fills";
 
-type Rank = { layer: number; z: number; node: Element; order: number };
+type Rank = {
+  layer: number;
+  z: number;
+  node: Element;
+  order: number;
+  last: boolean | null;
+};
+
+type Fore = { style: CSSStyleDeclaration; last: boolean };
+
+type Painter = { el: Element; fore: Fore | null };
 
 type Step = {
   stacks: boolean;
@@ -88,65 +98,112 @@ const own = (node: Element, s: CSSStyleDeclaration, text: boolean): number =>
     ? INLINE
     : BLOCK;
 
-const stepOf = (at: Element, parent: Element | null): Step =>
-  indexIn("order:steps", at, () => {
-    const s = getComputedStyle(at);
-    const item = parent !== null && ITEM.test(getComputedStyle(parent).display);
+const stepFrom = (s: CSSStyleDeclaration, item: boolean): Step => ({
+  floats: s.float !== "none",
+  flow: item || s.display.startsWith("inline-") || s.float !== "none",
+  order: item ? Math.trunc(Number(s.order)) || 0 : 0,
+  placed: s.position !== "static",
+  stacks: stacks(s, item),
+  z: zOf(s),
+});
 
-    return {
-      floats: s.float !== "none",
-      flow: item || s.display.startsWith("inline-") || s.float !== "none",
-      order: item ? Math.trunc(Number(s.order)) || 0 : 0,
-      placed: s.position !== "static",
-      stacks: stacks(s, item),
-      z: zOf(s),
-    };
-  });
+const stepOf = (at: Element, parent: Element | null): Step =>
+  indexIn("order:steps", at, () =>
+    stepFrom(
+      getComputedStyle(at),
+      parent !== null && ITEM.test(getComputedStyle(parent).display)
+    )
+  );
 
 const isolates = (el: Element): boolean => stepOf(el, flatParentOf(el)).stacks;
 
-const rankOf = (node: Element, top: Element | null, text: boolean): Rank => {
+const rankOf = (
+  node: Element,
+  top: Element | null,
+  text: boolean,
+  fore: Fore | null = null
+): Rank => {
   let context: Element | null = null;
   let z = 0;
   let placed: Element | null = null;
   let flow: Element | null = null;
   let floats = false;
   let order = 0;
+  const mine = { context: false, flow: false, placed: false };
 
-  for (let at: Element | null = node; at && at !== top;) {
-    const parent = flatParentOf(at);
-    const step = stepOf(at, parent);
-
+  const take = (at: Element, step: Step, pseudo: boolean): void => {
     ({ order } = step);
 
     if (step.stacks) {
       context = at;
       ({ z } = step);
+      mine.context = pseudo;
     } else if (step.placed) {
       placed = at;
+      mine.placed = pseudo;
     }
 
     if (step.flow) {
       flow = at;
       ({ floats } = step);
+      mine.flow = pseudo;
     }
+  };
 
+  if (fore !== null) {
+    take(
+      node,
+      stepFrom(fore.style, ITEM.test(getComputedStyle(node).display)),
+      true
+    );
+  }
+
+  for (let at: Element | null = node; at && at !== top;) {
+    const parent = flatParentOf(at);
+
+    take(at, stepOf(at, parent), false);
     at = parent;
   }
 
+  const edge = fore === null ? null : fore.last;
+
   if (context !== null) {
-    return { layer: layerOf(z), node: context, order, z };
+    return {
+      last: mine.context ? edge : null,
+      layer: layerOf(z),
+      node: context,
+      order,
+      z,
+    };
   }
 
   if (placed !== null) {
-    return { layer: PLACED, node: placed, order, z: 0 };
+    return {
+      last: mine.placed ? edge : null,
+      layer: PLACED,
+      node: placed,
+      order,
+      z: 0,
+    };
   }
 
   if (flow !== null) {
-    return { layer: floats ? FLOAT : INLINE, node: flow, order, z: 0 };
+    return {
+      last: mine.flow ? edge : null,
+      layer: floats ? FLOAT : INLINE,
+      node: flow,
+      order,
+      z: 0,
+    };
   }
 
-  return { layer: own(node, getComputedStyle(node), text), node, order, z: 0 };
+  return {
+    last: edge,
+    layer: own(node, fore?.style ?? getComputedStyle(node), text),
+    node,
+    order,
+    z: 0,
+  };
 };
 
 const commonOf = (a: Element, b: Element): Element | null => {
@@ -181,6 +238,32 @@ const unordered = (): boolean => {
 
 const stacked = (layer: number): boolean => layer === SUNK || layer >= PLACED;
 
+const inside = (inner: Element, outer: Element): boolean => {
+  for (let at = flatParentOf(inner); at; at = flatParentOf(at)) {
+    if (at === outer) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const ahead = (a: Rank, b: Rank): boolean => {
+  if (a.node === b.node) {
+    return a.last === null ? b.last !== null : b.last === true && !a.last;
+  }
+
+  if (a.last !== null && inside(b.node, a.node)) {
+    return !a.last;
+  }
+
+  if (b.last !== null && inside(a.node, b.node)) {
+    return b.last;
+  }
+
+  return precedes(a.node, b.node);
+};
+
 const lower = (a: Rank, b: Rank): boolean => {
   if (a.layer !== b.layer) {
     return a.layer < b.layer;
@@ -191,7 +274,7 @@ const lower = (a: Rank, b: Rank): boolean => {
   }
 
   return a.order === b.order || (stacked(a.layer) && unordered())
-    ? precedes(a.node, b.node)
+    ? ahead(a, b)
     : a.order < b.order;
 };
 
@@ -285,12 +368,54 @@ const GAUGES: ReadonlySet<string> = new Set(["meter", "progress"]);
 const raisedIn = (painter: Element, owner: Element): boolean =>
   rankOf(painter, owner, false).layer >= PLACED;
 
+const sinks = (painter: Painter, owner: Element): boolean =>
+  rankOf(painter.el, owner, false, painter.fore).layer === SUNK &&
+  !isolates(owner);
+
+const beforeEither = (a: Painter, b: Painter): boolean => {
+  const top = a.el === b.el ? a.el : commonOf(a.el, b.el);
+
+  if (top === a.el && a.fore === null) {
+    return !sinks(b, a.el);
+  }
+
+  if (top === b.el && b.fore === null) {
+    return sinks(a, b.el);
+  }
+
+  return lower(
+    rankOf(a.el, top, false, a.fore),
+    rankOf(b.el, top, false, b.fore)
+  );
+};
+
+const foreAbove = (host: Element, fore: Fore, text: Element): boolean => {
+  const top = commonOf(host, text);
+
+  return !lower(rankOf(host, top, false, fore), rankOf(text, top, true));
+};
+
+const levelIn = (
+  painter: Element,
+  owner: Element,
+  text: boolean
+): number | null => {
+  const { layer, z } = rankOf(painter, owner, text);
+
+  return stacked(layer) ? z : null;
+};
+
+export type { Fore, Painter };
+
 export {
+  beforeEither,
+  foreAbove,
   namedForTransition,
   CLEAR,
   GAUGES,
   MEDIA,
   isolates,
+  levelIn,
   paintsAbove,
   paintsBefore,
   sinksUnder,

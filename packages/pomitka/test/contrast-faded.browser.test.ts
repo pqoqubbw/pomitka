@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
+import { replayed } from "./replayed";
 
 const RING = (fill: string): string =>
   `data:image/svg+xml,${encodeURIComponent(
@@ -228,7 +229,7 @@ lines down</p>
       <div style="height: 400px; background: rgb(10, 10, 11)"></div>
       <div style="position: absolute; left: 250px; top: 0; width: 150px; height: 60px; background: rgb(10, 10, 11)"></div>
       <div style="position: fixed; top: 0; left: 260px; height: 60px; display: flex; align-items: center; font: 14px sans-serif; z-index: 6">
-        <a href="#c" data-expect="contrast:review" style="color: rgb(40, 40, 46)">At rest</a>
+        <a href="#c" data-expect="contrast:certain" data-expect-webkit="contrast:review" style="color: rgb(40, 40, 46)">At rest</a>
       </div>`,
     name: "laravel.com/cloud header links judged where the header rests",
   },
@@ -266,7 +267,7 @@ lines down</p>
       <div style="background: rgb(15, 16, 17); padding: 10px; font: 13px/20px sans-serif">
         <div style="position: relative; width: 600px; height: 120px">
           <p style="position: absolute; left: 10px; top: 20px; margin: 0; white-space: nowrap; color: rgb(208, 214, 224)">Row text under a soft panel shadow</p>
-          <p data-expect="contrast:review" style="position: absolute; left: 10px; top: 70px; margin: 0; white-space: nowrap; color: rgb(176, 181, 190)">Row text under a spread shadow</p>
+          <p data-expect-webkit="contrast:review" style="position: absolute; left: 10px; top: 70px; margin: 0; white-space: nowrap; color: rgb(176, 181, 190)">Row text under a spread shadow</p>
           <div style="position: absolute; left: 230px; top: 0; width: 300px; height: 50px; background: rgb(15, 16, 17); box-shadow: rgba(8, 9, 10, 0.8) 0px 0px 32px 0px"></div>
           <div style="position: absolute; left: 230px; top: 60px; width: 300px; height: 40px; background: rgb(15, 16, 17); box-shadow: rgba(8, 9, 10, 0.8) -12px 0px 32px 12px"></div>
         </div>
@@ -359,6 +360,17 @@ lines down</p>
   },
 ];
 
+const BLOCK =
+  '<div style="position: absolute; left: 0; top: 0; width: 200px; height: 60px; background: rgb(10, 10, 11)"></div>';
+
+const BAR =
+  "position: fixed; top: 0; left: 0; z-index: 5; display: flex; align-items: center; box-sizing: border-box; width: 600px; height: 60px; padding: 0 24px";
+
+const tiers = (engine: Engine): string[] =>
+  [...engine.issues.values()]
+    .map((issue) => `${issue.el.id}:${issue.tier}`)
+    .toSorted();
+
 const band = (top: number): string =>
   `<div style="position: absolute; left: 0; right: 0; top: ${top}px; height: 240px; background: rgb(20, 20, 20)"></div>`;
 
@@ -406,6 +418,73 @@ describe("contrast on faded, masked and pinned layers", () => {
       { interval: 100, timeout: 4000 }
     );
   });
+
+  it("laravel.com/cloud header links keep the verdict of the blocks under them at rest while the page scrolls, and a header that scrolls with a translated wrapper is not moved", async () => {
+    document.body.innerHTML = `<section>
+      <div style="position: relative; height: 1600px; background: rgb(252, 252, 253); font: 14px/20px sans-serif">
+        ${BLOCK}
+        <header style="${BAR}">
+          <a href="#a" data-expect="contrast:certain" data-expect-webkit="contrast:review" style="color: rgb(40, 40, 46)">Platform</a>
+          <a href="#b" style="margin-left: 200px; color: rgb(40, 40, 46)">Pricing</a>
+        </header>
+      </div>
+      <div style="position: relative; height: 800px; transform: translate3d(0px, 0px, 0px); background: rgb(252, 252, 253); font: 14px/20px sans-serif">
+        ${BLOCK}
+        <header style="${BAR}">
+          <a href="#c" data-expect="contrast:review" style="color: rgb(40, 40, 46)">Work</a>
+          <a href="#d" style="margin-left: 200px; color: rgb(40, 40, 46)">About</a>
+        </header>
+      </div></section>`;
+
+    const engine = await audit("aa", [contrast]);
+
+    current = engine;
+
+    for (const y of [0, 900, 0]) {
+      scrollTo(0, y);
+
+      await vi.waitFor(
+        async () => {
+          await replayed(engine);
+          expect(mismatches(engine, "aa")).toStrictEqual([]);
+        },
+        { interval: 100, timeout: 4000 }
+      );
+    }
+  });
+
+  it.skipIf(!REPLAYS)(
+    "leaves a failing fixed header link for review while the page was first seen scrolled, and fails it once the page is back at the top",
+    async () => {
+      document.body.innerHTML = `<section>
+        <div style="position: relative; height: 1600px; background: rgb(252, 252, 253); font: 14px/20px sans-serif">
+          ${BLOCK}
+          <header style="${BAR}">
+            <a id="platform" href="#a" style="color: rgb(40, 40, 46)">Platform</a>
+            <a id="pricing" href="#b" style="margin-left: 200px; color: rgb(40, 40, 46)">Pricing</a>
+          </header>
+        </div></section>`;
+
+      scrollTo(0, 900);
+
+      const engine = await audit("aa", [contrast]);
+
+      current = engine;
+      await replayed(engine);
+
+      expect(tiers(engine)).toStrictEqual(["platform:review"]);
+
+      scrollTo(0, 0);
+
+      await vi.waitFor(
+        async () => {
+          await replayed(engine);
+          expect(tiers(engine)).toStrictEqual(["platform:certain"]);
+        },
+        { interval: 100, timeout: 4000 }
+      );
+    }
+  );
 
   it("judges text stuck to the bottom of the viewport where it rests", async () => {
     document.body.innerHTML = `<section>
