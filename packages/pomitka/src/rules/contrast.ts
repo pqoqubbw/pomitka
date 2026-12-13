@@ -4873,7 +4873,7 @@ const veils = (
   node: Element,
   style: CSSStyleDeclaration,
   { el, text }: Judge,
-  ctx: RuleContext
+  { away, ctx }: { away: boolean; ctx: RuleContext }
 ): boolean => {
   const { opacity, sheer } = shownThrough(node, el, ctx);
   const alpha =
@@ -4881,6 +4881,7 @@ const veils = (
   const drawn =
     opacity > 0 &&
     style.backgroundImage !== "none" &&
+    !away &&
     !imageMisses(
       style,
       rectOf(node, ctx),
@@ -5309,11 +5310,11 @@ const aboveHolds = (
   node: Element,
   style: CSSStyleDeclaration,
   judge: Judge,
-  ctx: RuleContext
+  { away, ctx }: { away: boolean; ctx: RuleContext }
 ): boolean =>
   tagOf(node) === "svg" && paintsAbove(node, judge.el)
     ? strokedHolds(node, style, judge, judge.text, ctx)
-    : !veils(node, style, judge, ctx) ||
+    : !veils(node, style, judge, { away, ctx }) ||
       (node !== judge.el &&
         judge.el.contains(node) &&
         veilHolds(node, style, judge));
@@ -5518,7 +5519,7 @@ const fillHolds = (
   const text = away ? rectOf(node, ctx) : judge.text;
 
   if (!fails && offFill(node, judge, { away, ctx })) {
-    return aboveHolds(node, style, judge, ctx);
+    return aboveHolds(node, style, judge, { away, ctx });
   }
 
   if (!murky && drawnHolds(node, style, judge, { away, ctx })) {
@@ -5714,12 +5715,14 @@ const screensOver = (
 
 type Blend = (b: number, s: number) => number;
 
+const NORMAL: Blend = (_base, top) => top;
+
 const SEPARABLE: Readonly<Record<string, Blend>> = {
   darken: Math.min,
   "hard-light": (b, s) => (s <= 0.5 ? 2 * b * s : 1 - 2 * (1 - b) * (1 - s)),
   lighten: Math.max,
   multiply: (b, s) => b * s,
-  normal: (_b, s) => s,
+  normal: NORMAL,
   overlay: (b, s) => (b <= 0.5 ? 2 * b * s : 1 - 2 * (1 - b) * (1 - s)),
   screen: (b, s) => b + s - b * s,
 };
@@ -5898,6 +5901,82 @@ const toneHolds = (
   const holds = holdsAll(texts, backs, judge.need);
 
   return judge.fails ? holds === false : holds === true;
+};
+
+const veilTones = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  { text }: Judge,
+  { away, ctx }: { away: boolean; ctx: RuleContext }
+): readonly Rgba[] => {
+  if (!barePainter(node, style)) {
+    return SHADES;
+  }
+
+  const tops = away ? null : topsOf(node, style, text, ctx);
+  const bg = parseColor(style.backgroundColor);
+  const borders = borderTones(style);
+
+  return tops === null || bg === null || borders === null
+    ? (paintTones(style) ?? SHADES)
+    : [...tops, ...tonesIn(bg), ...borders];
+};
+
+const resting = (node: Element, el: Element): boolean => {
+  for (
+    let at: Element | null = node;
+    at !== null && !at.contains(el);
+    at = flatParentOf(at)
+  ) {
+    if (
+      Element.prototype.getAnimations
+        .call(at)
+        .some(
+          ({ playState }) => playState !== "finished" && playState !== "idle"
+        )
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const sheerHolds = (
+  node: Element,
+  style: CSSStyleDeclaration,
+  { base: baseOf, el, fails, fg, need }: Judge,
+  tones: readonly Rgba[]
+): boolean => {
+  const mode = SEPARABLE[style.mixBlendMode];
+  const reach =
+    mode !== undefined &&
+    style.filter === "none" &&
+    (style.backdropFilter ?? "none") === "none"
+      ? reachOf(node, style, el)
+      : null;
+  const base = baseOf();
+
+  if (
+    mode === undefined ||
+    reach === null ||
+    base.a < 1 ||
+    tones.some(beyond) ||
+    !resting(node, el)
+  ) {
+    return false;
+  }
+
+  const modes = reach.isolated ? [mode, NORMAL] : [mode];
+  const holds = holdsAll(
+    toneRange(onto(fg, base), tones, modes, reach.alpha),
+    toneRange(base, tones, modes, reach.alpha),
+    need
+  );
+
+  return fails
+    ? holds === false && tones.every((tone) => tone.a * reach.alpha < 1)
+    : holds === true;
 };
 
 const CLIPPING = new Set(["clip", "hidden"]);
@@ -6175,7 +6254,17 @@ const besideHolds = (
     return false;
   }
 
-  if (plain && !away && !murky && toneHolds(node, style, judge) === true) {
+  if (
+    plain &&
+    !murky &&
+    ((!away && toneHolds(node, style, judge) === true) ||
+      sheerHolds(
+        node,
+        style,
+        judge,
+        veilTones(node, style, judge, { away, ctx })
+      ))
+  ) {
     return true;
   }
 

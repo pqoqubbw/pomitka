@@ -920,6 +920,64 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        .bl-paper { position: relative; isolation: isolate; width: 440px; padding: 16px; background: rgb(249, 247, 240); color: rgb(34, 21, 18); font: 13px/20px sans-serif; }
+        .bl-paper p { margin: 0; }
+        .bl-cover { position: relative; overflow: hidden; padding: 16px; background: rgb(108, 42, 45); color: rgb(246, 243, 232); }
+        .bl-tag { padding: 8px; background: rgb(243, 235, 220); color: rgb(226, 85, 58); font-size: 28px; line-height: 32px; }
+      </style>
+      <section class="bl-paper">
+        <p style="color: rgba(34, 21, 18, 0.74)">Voice agents for the enterprise</p>
+        <p data-expect="contrast:certain" style="color: rgb(200, 195, 185)">Research preview</p>
+        <div class="bl-cover"><span>Text to speech</span></div>
+        <div class="bl-tag"><span data-expect="contrast:review">Live</span></div>
+        <p style="margin-top: 1600px">Start building</p>
+      </section>
+      <div aria-hidden="true" style="position:fixed;inset:0;pointer-events:none;z-index:99999;opacity:0.035;background-image:url(&quot;data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E&quot;);background-repeat:repeat;background-size:256px 256px"></div>`,
+    name: "bland.ai copy under a fixed grain layer at three and a half percent opacity keeps its verdict, because the layer cannot move any color further than its opacity, and a label within that margin of the threshold stays for review",
+  },
+  {
+    html: `
+      <style>
+        .bl-paper { position: relative; isolation: isolate; width: 440px; padding: 16px; background: rgb(249, 247, 240); color: rgb(34, 21, 18); font: 13px/20px sans-serif; }
+        .bl-paper p { margin: 0; }
+        .bl-cover { position: relative; overflow: hidden; padding: 16px; background: rgb(108, 42, 45); color: rgb(246, 243, 232); }
+        .bl-tag { padding: 8px; background: rgb(243, 235, 220); color: rgb(226, 85, 58); font-size: 28px; line-height: 32px; }
+      </style>
+      <section class="bl-paper">
+        <p data-expect="contrast:review" style="color: rgba(34, 21, 18, 0.74)">Voice agents for the enterprise</p>
+        <p data-expect="contrast:review" style="color: rgb(200, 195, 185)">Research preview</p>
+        <div class="bl-cover"><span data-expect="contrast:review">Text to speech</span></div>
+        <div class="bl-tag"><span data-expect="contrast:review">Live</span></div>
+        <p data-expect="contrast:review" style="margin-top: 1600px">Start building</p>
+      </section>
+      <div aria-hidden="true" style="position:fixed;inset:0;pointer-events:none;z-index:99999;opacity:0.5;background-image:url(&quot;data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E&quot;);background-repeat:repeat;background-size:256px 256px"></div>`,
+    name: "the same grain layer at half opacity leaves every line for review, the failing one included",
+  },
+  {
+    html: `
+      <style>
+        .cb-nav { position: relative; width: 256px; height: 160px; background: rgb(255, 255, 255); color: rgb(82, 82, 82); font: 14px/32px sans-serif; }
+        .cb-scroll { height: 100%; overflow-y: auto; }
+        .cb-list { margin: 0; padding: 0 0 48px; list-style: none; }
+        .cb-list li { height: 32px; padding: 0 16px; }
+        .cb-fade { position: absolute; right: 0; bottom: 0; left: 0; height: 48px; pointer-events: none; background-image: linear-gradient(to top, rgb(255, 255, 255), rgba(0, 0, 0, 0)); }
+      </style>
+      <nav class="cb-nav"><div class="cb-scroll"><ul class="cb-list"><li>Introduction</li><li>Accordion</li><li>Breadcrumb</li><li>Button</li><li data-expect="contrast:review">Checkbox</li><li>Code snippet</li><li>Combo box</li><li>Content switcher</li><li>Data table</li><li>Date picker</li><li>Dropdown</li><li>File uploader</li></ul></div><div class="cb-fade"></div></nav>`,
+    name: "svelte.carbondesignsystem.com side navigation links that only pass under the fade at the foot of their scroller keep their verdict, and the link that rests under the fade stays for review",
+  },
+  {
+    html: `
+      <style>
+        .nw-box { position: relative; overflow: hidden; width: 440px; height: 320px; background: rgb(245, 245, 245); color: rgb(23, 23, 23); font: 14px/24px sans-serif; }
+        .nw-box p { margin: 0; padding: 8px 16px 0; }
+        .nw-fade { position: absolute; z-index: 10; inset: 0; pointer-events: none; background-image: linear-gradient(oklab(0 0 0 / 0) calc(100% - 120px), rgb(245, 245, 245) 100%); }
+      </style>
+      <div class="nw-box"><p>Style React Native with Tailwind</p><p data-expect="contrast:certain" style="color: rgb(170, 170, 170)">Works on every platform</p><p style="margin-top: 180px" data-expect="contrast:review">Read the quick start</p><div class="nw-fade"></div></div>`,
+    name: "nativewind.dev copy under the clear part of a gradient that fades the foot of its box keeps its verdict, and a line inside the fade stays for review",
+  },
+  {
+    html: `
+      <style>
         .ap-slide { position: relative; width: 440px; height: 150px; margin-bottom: 12px; font: 17px/24px sans-serif; }
         .ap-card { display: grid; }
         .ap-card::before { content: ""; position: absolute; inset: 0; z-index: 0; background: rgb(245, 245, 247); clip-path: inset(1px round 30px); }
@@ -985,7 +1043,7 @@ const CASES: readonly { name: string; html: string }[] = [
       <div class="vc-panel">
         <img alt="" src="${halves("rgb(10, 10, 10)", "rgb(40, 40, 40)")}">
         <button type="button"><span style="color: rgb(237, 237, 237)">Availability</span></button>
-        <button type="button"><span ${FAILS} style="color: rgb(90, 90, 90)">Latency</span></button>
+        <button type="button"><span data-expect="contrast:certain" style="color: rgb(90, 90, 90)">Latency</span></button>
         <p style="color: rgb(161, 161, 161)">Provider degraded?</p>
       </div>`,
     name: "vercel.com/ai-gateway panel whose gradient border is a ::before cut out by two mask layers at the z-index of its tabs is judged with the tabs above the border and the caption under it",
