@@ -5,6 +5,13 @@ type Box = { left: number; top: number; width: number; height: number };
 
 type Bounds = { low: Uint8ClampedArray; high: Uint8ClampedArray };
 
+const grown = (box: Box, by: number): Box => ({
+  height: box.height + by * 2,
+  left: box.left - by,
+  top: box.top - by,
+  width: box.width + by * 2,
+});
+
 type Picture = Box & {
   box: Box;
   low: string;
@@ -18,7 +25,6 @@ type Source = {
   image: CanvasImageSource;
   wide: number;
   tall: number;
-  fill: string | null;
 };
 
 type Grid = {
@@ -209,7 +215,7 @@ const across = (
   { cols, data, rows, xs, ys }: Grid,
   width: number,
   fine: number
-): (Bounds & { solid: Uint8Array }) | null => {
+): Bounds & { solid: Uint8Array } => {
   const low = new Uint8ClampedArray(rows * width * 3).fill(BYTE);
   const high = new Uint8ClampedArray(rows * width * 3);
   const solid = new Uint8Array(rows * width).fill(1);
@@ -249,10 +255,6 @@ const boundsOf = (grid: Grid, region: Box, fine: number): Bounds | null => {
   const low = new Uint8ClampedArray(width * height * 4).fill(BYTE);
   const high = new Uint8ClampedArray(width * height * 4);
 
-  if (lines === null) {
-    return null;
-  }
-
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const to = (y * width + x) * 4;
@@ -290,7 +292,7 @@ const boundsOf = (grid: Grid, region: Box, fine: number): Bounds | null => {
 };
 
 const gridOf = (
-  { fill, image, tall, wide }: Source,
+  { image, tall, wide }: Source,
   object: Box,
   region: Box
 ): (Grid & { fine: number }) | "tainted" | null => {
@@ -316,11 +318,6 @@ const gridOf = (
   paint.imageSmoothingEnabled = Math.max(sx, sy) > fine;
 
   try {
-    if (fill !== null) {
-      paint.fillStyle = fill;
-      paint.fillRect(0, 0, cols, rows);
-    }
-
     paint.drawImage(
       image,
       (region.left - 1 - object.left) * sx,
@@ -500,7 +497,6 @@ const pictureIn = (
   const picture = frameIn(
     el,
     {
-      fill: null,
       image: el,
       tall: el.naturalHeight,
       wide: el.naturalWidth,
@@ -517,6 +513,7 @@ export {
   encoded,
   frameIn,
   framed,
+  grown,
   mixOf,
   objectOf,
   pictureIn,

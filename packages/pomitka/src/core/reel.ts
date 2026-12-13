@@ -98,7 +98,6 @@ const wakeOn = (
 };
 
 const sourceOf = (video: HTMLVideoElement): Source => ({
-  fill: null,
   image: video,
   tall: video.videoHeight,
   wide: video.videoWidth,

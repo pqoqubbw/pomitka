@@ -221,7 +221,8 @@ type View = {
   y: readonly [number, number];
 };
 
-const GRADIENT_LAYER = /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/u;
+const GRADIENT_LAYER: Readonly<RegExp> =
+  /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/u;
 
 const clearLayer = (layer: string): boolean => {
   if (!GRADIENT_LAYER.test(layer)) {
@@ -2244,6 +2245,7 @@ const fillsUnder = (
 export type { Fill, Free, Look, Maybe, Painted, Tint, Tones, Torn, View };
 export {
   COLOR_TOKEN,
+  GRADIENT_LAYER,
   blockOf,
   FAR,
   fillsUnder,

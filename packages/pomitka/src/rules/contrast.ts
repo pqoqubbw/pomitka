@@ -7554,6 +7554,18 @@ const fading = (
   return "quiet";
 };
 
+const keptOr = (
+  el: Element,
+  found: Finding | null,
+  ctx: RuleContext
+): Finding | null => {
+  LAST.held = true;
+
+  const kept = keptOf(ctx).get(el);
+
+  return kept?.target === ctx.target ? kept.found : found;
+};
+
 const motionOutcome = (
   el: Element,
   chain: readonly Element[],
@@ -7573,11 +7585,7 @@ const motionOutcome = (
   }
 
   if (motion === "settling" || fade === "fading") {
-    LAST.held = true;
-
-    const kept = keptOf(ctx).get(el);
-
-    return kept?.target === ctx.target ? kept.found : null;
+    return keptOr(el, null, ctx);
   }
 
   return motion === null || HELD.has(motion.el)
@@ -7718,18 +7726,6 @@ const refined = (
   const exact = outcome.best < need ? measure() : null;
 
   return exact?.tier === "certain" ? exact : found;
-};
-
-const keptOr = (
-  el: Element,
-  found: Finding | null,
-  ctx: RuleContext
-): Finding | null => {
-  LAST.held = true;
-
-  const kept = keptOf(ctx).get(el);
-
-  return kept?.target === ctx.target ? kept.found : found;
 };
 
 const replayed = (

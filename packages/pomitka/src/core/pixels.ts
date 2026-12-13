@@ -850,6 +850,7 @@ export {
   imagesLoading,
   markAlpha,
   noteImages,
+  pause,
   readImages,
   sizeOf,
   stillAt,

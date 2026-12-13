@@ -4,6 +4,7 @@ import { NATIVE_PROMISE } from "./native";
 import {
   encoded,
   framed,
+  grown,
   objectOf,
   regionOf,
   sampled,
@@ -111,13 +112,6 @@ const TRAILING = new Set<Watch>();
 const LOOP = { cost: 0, timer: 0 };
 
 const IDLE: (() => void)[] = [];
-
-const grown = (box: Box, by: number): Box => ({
-  height: box.height + by * 2,
-  left: box.left - by,
-  top: box.top - by,
-  width: box.width + by * 2,
-});
 
 const within = (value: number, most: number): number =>
   Math.max(0, Math.min(most, value));
@@ -392,7 +386,7 @@ const boundsIn = (
   sheet.getContext("2d")?.putImageData(new ImageData(data, wide, tall), 0, 0);
 
   const bounds = sampled(
-    { fill: null, image: sheet, tall, wide },
+    { image: sheet, tall, wide },
     {
       height: tall / sy,
       left: object.left + span.x0 / sx,

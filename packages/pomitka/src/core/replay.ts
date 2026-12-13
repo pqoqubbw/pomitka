@@ -15,6 +15,7 @@ import {
   staysAside,
   sweptPseudo,
   unseen,
+  GRADIENT_LAYER,
 } from "./fills";
 import type { Free } from "./fills";
 import { framesBusy, framesIdle, framesIn } from "./frames";
@@ -34,13 +35,12 @@ import {
   paintsBefore,
   sinksUnder,
 } from "./order";
-import { mixOf, pictureIn, pictureMark } from "./picture";
-import type { Picture } from "./picture";
+import { grown, mixOf, pictureIn, pictureMark } from "./picture";
+import type { Box, Picture } from "./picture";
+import { pause } from "./pixels";
 import { mayHavePseudos } from "./pseudo";
 import { reelIn } from "./reel";
 import { RIM, rimWeight } from "./rim";
-
-type Box = { left: number; top: number; width: number; height: number };
 
 type Point = { x: number; y: number };
 
@@ -68,7 +68,6 @@ type Node = {
 type Facts = {
   unknown: number;
   foreign: number;
-  cross: boolean;
   spin: number;
   soft: boolean;
   flip: boolean;
@@ -299,8 +298,6 @@ const LIT = 192;
 
 const DIM = 64;
 
-const GRADIENT = /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/u;
-
 const FUNCTION = /(?<name>[a-z-]+)\(/gu;
 
 const BLUR = /blur\((?<radius>[\d.]+)px\)/gu;
@@ -526,13 +523,6 @@ const meets = (a: Box, b: Box): boolean =>
   b.left < a.left + a.width &&
   a.top < b.top + b.height &&
   b.top < a.top + a.height;
-
-const grown = (box: Box, by: number): Box => ({
-  height: box.height + by * 2,
-  left: box.left - by,
-  top: box.top - by,
-  width: box.width + by * 2,
-});
 
 const hemmed = (
   win: Box,
@@ -1040,7 +1030,7 @@ const oddMask = (style: CSSStyleDeclaration): boolean => {
     masked(style) &&
     ((composite !== "" && !COMPOSITES.test(composite)) ||
       split(maskOf(style, "mask-image")).some(
-        (layer) => layer !== "none" && !GRADIENT.test(layer)
+        (layer) => layer !== "none" && !GRADIENT_LAYER.test(layer)
       ) ||
       [maskOf(style, "mask-clip"), maskOf(style, "mask-origin")].some((value) =>
         split(value).some((box) => !BOXES.test(box))
@@ -2464,9 +2454,8 @@ const clipsKids = (node: Node, style: CSSStyleDeclaration): boolean =>
 const heldBy = (free: Free, style: CSSStyleDeclaration): boolean =>
   free === "" || (style.display !== "contents" && holds(free, style));
 
-const misfit = (node: Node, veils: Veil[] | null, scene: Scene): boolean =>
+const misfit = (node: Node, scene: Scene): boolean =>
   scene.nodes.size > MAX_NODES ||
-  veils === null ||
   strange(node.el, scene.ctx) ||
   unfit(node, scene) ||
   !anchored(node.el, node.style);
@@ -2498,7 +2487,7 @@ const attach = (scene: Scene, el: Element): Node | null => {
 
   scene.nodes.set(el, node);
 
-  if (veils === null || misfit(node, veils, scene)) {
+  if (veils === null || misfit(node, scene)) {
     scene.ok = false;
 
     return null;
@@ -2606,6 +2595,8 @@ const rootOf = (painter: Element): Element => {
 const layerOf = (painter: Element): Element =>
   painter.namespaceURI === SVG ? rootOf(painter) : painter;
 
+const crossed = (facts: Facts): boolean => facts.soft || facts.spin > 0;
+
 const noteFilters = (facts: Facts, value: string): void => {
   for (const match of value.matchAll(FILTER)) {
     const { amount = "", name = "" } = match.groups ?? {};
@@ -2621,8 +2612,6 @@ const noteFilters = (facts: Facts, value: string): void => {
     facts.flip ||= name === "invert";
     facts.twist ||= name === "hue-rotate";
   }
-
-  facts.cross = facts.soft || facts.spin > 0;
 };
 
 const layersOf = (
@@ -2654,7 +2643,10 @@ const layersOf = (
   const layers = split(image).map((layer, at) => {
     const attachment = attachments[at % attachments.length] ?? "scroll";
 
-    if (layer === "none" || (GRADIENT.test(layer) && attachment === "scroll")) {
+    if (
+      layer === "none" ||
+      (GRADIENT_LAYER.test(layer) && attachment === "scroll")
+    ) {
       return layer;
     }
 
@@ -3183,7 +3175,6 @@ const cut = (
 const newFacts = (): Facts => ({
   blank: false,
   blur: 0,
-  cross: false,
   flip: false,
   foreign: 0,
   harsh: false,
@@ -3605,12 +3596,7 @@ const idle = (scene: Scene, el: Element, style: CSSStyleDeclaration): boolean =>
   scene.ctx.shadowRootOf(el) === null &&
   !boxedPseudo(el, scene.ctx, true);
 
-const partOf = (
-  scene: Scene,
-  el: Element,
-  area: DOMRect,
-  loose: boolean
-): Part => {
+const partOf = (scene: Scene, el: Element, loose: boolean): Part => {
   if (scene.inChain.has(el)) {
     return el !== scene.el && inkUnder(scene, el) ? "stop" : "skip";
   }
@@ -3629,12 +3615,11 @@ const build = (scene: Scene, painters: Map<Element, boolean>): boolean => {
     return false;
   }
 
-  const { area } = scene;
   const loose = scene.open && !isolates(scene.scope);
 
   for (const [painter, away] of painters) {
     const el = layerOf(painter);
-    const part = partOf(scene, el, area, loose);
+    const part = partOf(scene, el, loose);
 
     if (part === "stop") {
       return false;
@@ -3720,12 +3705,7 @@ const wakeAfter = (
 
     if (left === 0) {
       WAKING.delete(el);
-
-      try {
-        again(el, ctx);
-      } catch {
-        WAKING.delete(el);
-      }
+      nudged(el, ctx);
     }
   };
 
@@ -3925,20 +3905,17 @@ const hemOf = (
         flatRect(glass.el.getBoundingClientRect(), frame, slip)
       );
 
+type Draft = {
+  chain: Element[];
+  frame: Frame | null;
+  pin: Element | null;
+  slip: Point;
+};
+
 const sceneOf = (
   request: Request,
   ctx: RuleContext,
-  {
-    chain,
-    frame,
-    pin,
-    slip,
-  }: {
-    chain: Element[];
-    frame: Frame | null;
-    pin: Element | null;
-    slip: Point;
-  },
+  { chain, frame, pin, slip }: Draft,
   { rects, win }: { rects: readonly DOMRect[]; win: Box }
 ): Scene | null => {
   const from = Math.max(
@@ -4026,13 +4003,6 @@ const either = (
   { below, top }: { below: Stage | null; top: Stage },
   fact: "blank" | "loading" | "sampling"
 ): boolean => top.facts[fact] || below?.facts[fact] === true;
-
-type Draft = {
-  chain: Element[];
-  frame: Frame | null;
-  pin: Element | null;
-  slip: Point;
-};
 
 const drafted = (
   request: Request,
@@ -4167,7 +4137,7 @@ const cornersOf = (
     return [`rgb(${low.join(",")})`];
   }
 
-  if (!facts.cross) {
+  if (!crossed(facts)) {
     return [`rgb(${low.join(",")})`, `rgb(${high.join(",")})`];
   }
 
@@ -4216,7 +4186,7 @@ const shownAs = (
 
 const cellsFor = (stage: Stage, range: Job["range"], ink: string): Cell[] => {
   const { pictures } = stage.facts;
-  const blind = stage.facts.cross && pictures.length > 0;
+  const blind = crossed(stage.facts) && pictures.length > 0;
   const corners = cornersOf(
     stage.facts,
     range === null || stage.facts.foreign > 0 || blind ? FULL : range
@@ -4232,9 +4202,12 @@ const cellsFor = (stage: Stage, range: Job["range"], ink: string): Cell[] => {
 
 type Pair = { back: Cell[]; fore: Cell[] };
 
+const stageNow = (job: Job): Stage =>
+  job.plan.below !== null && job.range === null ? job.plan.below : job.plan.top;
+
 const cellsOf = (job: Job): Pair => {
   const { plan, range } = job;
-  const stage = plan.below !== null && range === null ? plan.below : plan.top;
+  const stage = stageNow(job);
   const final = stage === plan.top;
 
   return {
@@ -4700,9 +4673,6 @@ const settle = (job: Job, shot: Shot, cells: Pair): Job | null => {
   return null;
 };
 
-const stageNow = (job: Job): Stage =>
-  job.plan.below !== null && job.range === null ? job.plan.below : job.plan.top;
-
 const taken = (): { jobs: Job[]; pairs: Pair[] } => {
   const jobs: Job[] = [];
   const pairs: Pair[] = [];
@@ -4752,12 +4722,6 @@ const failedBatch = (jobs: readonly Job[]): void => {
   for (const job of jobs) {
     finish(job, null);
   }
-};
-
-const pause = async (): Promise<void> => {
-  await new NATIVE_PROMISE<void>((resolve) => {
-    window.setTimeout(resolve, 0);
-  });
 };
 
 const settleAll = async (
@@ -4967,12 +4931,7 @@ const nudge = (el: Element, ctx: RuleContext): void => {
 
     window.setTimeout(() => {
       NUDGED.delete(el);
-
-      try {
-        again(el, ctx);
-      } catch {
-        NUDGED.delete(el);
-      }
+      nudged(el, ctx);
     }, RESTLESS_MS);
   }
 };

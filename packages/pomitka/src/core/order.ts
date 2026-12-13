@@ -346,23 +346,6 @@ const paintsBelow = (painter: Element, floor: Element): boolean => {
   );
 };
 
-const sinksUnder = (painter: Element, owner: Element): boolean =>
-  rankOf(painter, owner, false).layer === SUNK && !isolates(owner);
-
-const paintsBefore = (a: Element, b: Element): boolean => {
-  const top = commonOf(a, b);
-
-  if (top === a) {
-    return !sinksUnder(b, a);
-  }
-
-  if (top === b) {
-    return sinksUnder(a, b);
-  }
-
-  return lower(rankOf(a, top, false), rankOf(b, top, false));
-};
-
 const GAUGES: ReadonlySet<string> = new Set(["meter", "progress"]);
 
 const raisedIn = (painter: Element, owner: Element): boolean =>
@@ -389,20 +372,16 @@ const beforeEither = (a: Painter, b: Painter): boolean => {
   );
 };
 
+const sinksUnder = (painter: Element, owner: Element): boolean =>
+  sinks({ el: painter, fore: null }, owner);
+
+const paintsBefore = (a: Element, b: Element): boolean =>
+  beforeEither({ el: a, fore: null }, { el: b, fore: null });
+
 const foreAbove = (host: Element, fore: Fore, text: Element): boolean => {
   const top = commonOf(host, text);
 
   return !lower(rankOf(host, top, false, fore), rankOf(text, top, true));
-};
-
-const levelIn = (
-  painter: Element,
-  owner: Element,
-  text: boolean
-): number | null => {
-  const { layer, z } = rankOf(painter, owner, text);
-
-  return stacked(layer) ? z : null;
 };
 
 export type { Fore, Painter };
@@ -415,7 +394,6 @@ export {
   GAUGES,
   MEDIA,
   isolates,
-  levelIn,
   paintsAbove,
   paintsBefore,
   sinksUnder,
