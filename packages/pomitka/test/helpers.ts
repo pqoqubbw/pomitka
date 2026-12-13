@@ -143,8 +143,42 @@ const sleep = async (ms: number): Promise<void> => {
   });
 };
 
+const heard = async (video: HTMLVideoElement, name: string): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    video.addEventListener(
+      name,
+      () => {
+        resolve();
+      },
+      { once: true }
+    );
+  });
+};
+
+const presented = async (video: HTMLVideoElement): Promise<void> => {
+  if ("requestVideoFrameCallback" in video) {
+    await new Promise<void>((resolve) => {
+      video.requestVideoFrameCallback(() => {
+        resolve();
+      });
+    });
+  }
+};
+
+const soughtTo = async (
+  video: HTMLVideoElement,
+  time: number
+): Promise<void> => {
+  const done = Promise.all([heard(video, "seeked"), presented(video)]);
+
+  video.currentTime = time;
+
+  await done;
+};
+
 export {
   audit,
+  heard,
   isOwn,
   mismatches,
   parkPointer,
@@ -152,4 +186,5 @@ export {
   REPLAYS,
   settled,
   sleep,
+  soughtTo,
 };

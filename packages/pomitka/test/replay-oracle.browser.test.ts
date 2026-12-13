@@ -4,7 +4,7 @@ import { page, server } from "vitest/browser";
 import { leadingNumber } from "../src/core/number";
 import { replayKept } from "../src/core/replay";
 import { contrast } from "../src/rules/contrast";
-import { audit, REPLAYS } from "./helpers";
+import { audit, heard, REPLAYS, soughtTo } from "./helpers";
 import { DARK_REEL, TURNING_REEL } from "./reels";
 import { writeReport } from "./report";
 
@@ -576,31 +576,13 @@ const inked = async (box: HTMLElement): Promise<void> => {
 
 const shown = async (video: HTMLVideoElement): Promise<void> => {
   if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-    await new Promise<void>((resolve) => {
-      video.addEventListener(
-        "loadeddata",
-        () => {
-          resolve();
-        },
-        { once: true }
-      );
-    });
+    await heard(video, "loadeddata");
   }
 
   const at = Number(video.dataset.at);
 
   if (at > 0) {
-    await new Promise<void>((resolve) => {
-      video.addEventListener(
-        "seeked",
-        () => {
-          resolve();
-        },
-        { once: true }
-      );
-
-      video.currentTime = at;
-    });
+    await soughtTo(video, at);
   }
 };
 

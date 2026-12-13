@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { contrast } from "../src/rules/contrast";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches, REPLAYS } from "./helpers";
+import { audit, heard, mismatches, REPLAYS, soughtTo } from "./helpers";
 import { DARK_REEL, TURNING_REEL } from "./reels";
 import { replayed } from "./replayed";
 
@@ -177,15 +177,7 @@ const painted = (video: HTMLVideoElement): boolean => {
 
 const loaded = async (video: HTMLVideoElement): Promise<void> => {
   if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
-    await new Promise<void>((resolve) => {
-      video.addEventListener(
-        "loadeddata",
-        () => {
-          resolve();
-        },
-        { once: true }
-      );
-    });
+    await heard(video, "loadeddata");
   }
 
   await expect.poll(() => painted(video), WAIT).toBe(true);
@@ -193,20 +185,7 @@ const loaded = async (video: HTMLVideoElement): Promise<void> => {
 
 const sought = async (video: HTMLVideoElement, time: number): Promise<void> => {
   await loaded(video);
-
-  await new Promise<void>((resolve) => {
-    video.addEventListener(
-      "seeked",
-      () => {
-        resolve();
-      },
-      { once: true }
-    );
-
-    video.currentTime = time;
-  });
-
-  await expect.poll(() => painted(video), WAIT).toBe(true);
+  await soughtTo(video, time);
 };
 
 const tiers = (engine: Engine): string[] =>
