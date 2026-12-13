@@ -2,10 +2,10 @@ import type { RuleContext } from "../types";
 import { DOC } from "./doc";
 import { isTextNode } from "./el";
 import { leadingNumber } from "./number";
+import { freshPaint } from "./scratch";
+import type { Paint } from "./scratch";
 
 type Halo = { alpha: number; blur: number; x: number; y: number };
-
-type Paint = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 type Spaced = {
   fontKerning?: string;
@@ -39,21 +39,9 @@ const STEP = 4;
 
 const SPACES = /\s+/gu;
 
-const fresh = (): Paint | null => {
-  if (typeof OffscreenCanvas === "function") {
-    return new OffscreenCanvas(1, 1).getContext("2d", {
-      willReadFrequently: true,
-    });
-  }
-
-  return DOC.createTag(document, "canvas").getContext("2d", {
-    willReadFrequently: true,
-  });
-};
-
 const sheets = (): { glow: Paint; ink: Paint } | null => {
-  SHEETS.ink ??= fresh();
-  SHEETS.glow ??= fresh();
+  SHEETS.ink ??= freshPaint();
+  SHEETS.glow ??= freshPaint();
 
   const { glow, ink } = SHEETS;
 

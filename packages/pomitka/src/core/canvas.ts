@@ -1,15 +1,14 @@
 import type { RuleContext } from "../types";
 import { parseColor } from "./color";
 import { upright } from "./cover";
-import { DOC } from "./doc";
 import { tagOf } from "./dom";
 import { flatParentOf } from "./el";
 import { recheckLater } from "./later";
 import { leadingNumber } from "./number";
+import { freshPaint } from "./scratch";
+import type { Paint } from "./scratch";
 
 type Slice = { height: number; width: number; x: number; y: number };
-
-type Paint = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
 type Print = { drawn: boolean; sign: number };
 
@@ -50,18 +49,6 @@ const WATCHES = new WeakMap<RuleContext, WeakMap<HTMLCanvasElement, Watch>>();
 
 const widthOf = (s: CSSStyleDeclaration, part: string): number =>
   leadingNumber(s.getPropertyValue(part)) || 0;
-
-const freshPaint = (): Paint | null => {
-  if (typeof OffscreenCanvas === "function") {
-    return new OffscreenCanvas(1, 1).getContext("2d", {
-      willReadFrequently: true,
-    });
-  }
-
-  return DOC.createTag(document, "canvas").getContext("2d", {
-    willReadFrequently: true,
-  });
-};
 
 const paintOf = (
   width: number,

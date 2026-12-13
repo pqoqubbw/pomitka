@@ -1,5 +1,7 @@
 import { DOC } from "./doc";
 import { stillAt, stillLoading } from "./pixels";
+import { freshPaint } from "./scratch";
+import type { Paint } from "./scratch";
 
 type Box = { left: number; top: number; width: number; height: number };
 
@@ -57,24 +59,10 @@ const KEPT = new WeakMap<Element, Map<string, Picture | "tainted" | null>>();
 
 const MARK: { url: string | null | undefined } = { url: undefined };
 
-type Paint = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-
 const SCRATCH: { paint: Paint | null } = { paint: null };
 
-const fresh = (): Paint | null => {
-  if (typeof OffscreenCanvas === "function") {
-    return new OffscreenCanvas(1, 1).getContext("2d", {
-      willReadFrequently: true,
-    });
-  }
-
-  return DOC.createTag(document, "canvas").getContext("2d", {
-    willReadFrequently: true,
-  });
-};
-
 const scratch = (width: number, height: number): Paint | null => {
-  SCRATCH.paint ??= fresh();
+  SCRATCH.paint ??= freshPaint();
 
   const { paint } = SCRATCH;
 

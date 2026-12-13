@@ -5038,7 +5038,7 @@ const replayIdle = async (): Promise<void> => {
   }
 };
 
-export type { Outcome, Request };
+export type { Outcome };
 export {
   RESTLESS_HOLD,
   RESTLESS_MS,

@@ -97,6 +97,7 @@ import {
   linearLayers,
   noImage,
 } from "../core/layers";
+import { lazy } from "../core/lazy";
 import { maskIsInert, maskPeak, maskRange, maskTruncates } from "../core/mask";
 import { motionIn } from "../core/motion";
 import type { Swing } from "../core/motion";
@@ -1208,28 +1209,29 @@ const usesLinePseudos = (ctx: RuleContext): boolean =>
 
 const LINE_PSEUDOS = ["::first-line", "::first-letter"];
 
-const lineFilled = (el: Element): boolean => {
-  for (let node: Element | null = el; node; node = flatParentOf(node)) {
-    const own = getComputedStyle(node);
+const lineFill = (node: Element): boolean => {
+  const own = getComputedStyle(node);
 
-    for (const name of LINE_PSEUDOS) {
-      const { backgroundColor, backgroundImage } = getComputedStyle(node, name);
+  return LINE_PSEUDOS.some((name) => {
+    const { backgroundColor, backgroundImage } = getComputedStyle(node, name);
 
-      if (
-        (backgroundColor !== "" &&
-          !CLEAR.has(backgroundColor) &&
-          backgroundColor !== own.backgroundColor) ||
-        (backgroundImage !== "" &&
-          backgroundImage !== "none" &&
-          backgroundImage !== own.backgroundImage)
-      ) {
-        return true;
-      }
-    }
-  }
-
-  return false;
+    return (
+      (backgroundColor !== "" &&
+        !CLEAR.has(backgroundColor) &&
+        backgroundColor !== own.backgroundColor) ||
+      (backgroundImage !== "" &&
+        backgroundImage !== "none" &&
+        backgroundImage !== own.backgroundImage)
+    );
+  });
 };
+
+const lineFilled = (el: Element): boolean =>
+  indexIn("contrast:line-filled", el, () => {
+    const parent = flatParentOf(el);
+
+    return lineFill(el) || (parent !== null && lineFilled(parent));
+  });
 
 const linePseudoColors = (el: Element, style: CSSStyleDeclaration): boolean => {
   const firstLine = getComputedStyle(el, "::first-line").color;
@@ -5755,6 +5757,13 @@ const PLAIN_LINES: ReadonlySet<string> = new Set([
 
 type Reach = { alpha: number; isolated: boolean; pinned: boolean };
 
+const pseudoFree = (node: Element): boolean =>
+  indexIn("contrast:pseudo-free", node, () =>
+    ["::before", "::after"].every((pseudo) =>
+      NO_CONTENT.has(getComputedStyle(node, pseudo).content)
+    )
+  );
+
 const barePainter = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -5766,9 +5775,7 @@ const barePainter = (
   (style.filter === "none" || (soft && BLUR_ONLY.test(style.filter))) &&
   (style.backdropFilter ?? "none") === "none" &&
   (style.outlineStyle === "none" || style.outlineWidth === "0px") &&
-  ["::before", "::after"].every((pseudo) =>
-    NO_CONTENT.has(getComputedStyle(node, pseudo).content)
-  );
+  pseudoFree(node);
 
 const borderTones = (style: CSSStyleDeclaration): Rgba[] | null => {
   const tones: Rgba[] = [];
@@ -6167,6 +6174,11 @@ const through = (laid: readonly Layer[], from: Rgba): Rgba => {
   return seen;
 };
 
+const bareTones = (node: Element, style: CSSStyleDeclaration): Rgba[] | null =>
+  style.mixBlendMode === "normal" && barePainter(node, style)
+    ? paintTones(style)
+    : null;
+
 const hullUnder = (
   node: Element,
   style: CSSStyleDeclaration,
@@ -6174,10 +6186,7 @@ const hullUnder = (
   laid: readonly Layer[]
 ): [Rgba, Rgba] | null => {
   const base = judge.base();
-  const tones =
-    style.mixBlendMode === "normal" && barePainter(node, style)
-      ? paintTones(style)
-      : null;
+  const tones = bareTones(node, style);
   const reach = tones === null ? null : reachOf(node, style, judge.el);
 
   if (tones === null || reach === null || base.a < 1) {
@@ -6223,10 +6232,7 @@ const pushedAway = (
   laid: readonly Layer[]
 ): boolean => {
   const base = judge.base();
-  const tones =
-    style.mixBlendMode === "normal" && barePainter(node, style)
-      ? paintTones(style)
-      : null;
+  const tones = bareTones(node, style);
 
   if (tones === null || base.a < 1 || judge.fg.a < 1 || !laid.every(calm)) {
     return false;
@@ -6455,7 +6461,7 @@ const edged = (
   const [top = 0, right = 0, bottom = 0, left = 0] = SIDES.map((side) =>
     rimOf(style, side)
   );
-  const inked = still && inkOver(judge.el, text);
+  const inked = lazy(() => still && inkOver(judge.el, text));
   const strips = piecesOf(node, style, ctx).flatMap((box) => [
     new DOMRect(box.left, box.top, box.width, top),
     new DOMRect(box.right - right, box.top, right, box.height),
@@ -6469,7 +6475,7 @@ const edged = (
         strip.width > 0 &&
         strip.height > 0 &&
         intersects(strip, text) &&
-        (!inked || inkOver(judge.el, strip))
+        (!inked() || inkOver(judge.el, strip))
     ) &&
     !paintsAbove(node, judge.el) &&
     !(judge.floor !== null && sunkUnder(node, judge.floor))
