@@ -673,9 +673,12 @@ const clipsOf = (
 
 const SHIFT_ONLY = /^matrix\(1, 0, 0, 1, [^,]+, [^,]+\)$/u;
 
+const sized = (scale: string): boolean =>
+  scale !== "none" && scale.split(" ").some((part) => Number(part) !== 1);
+
 const tilted = (s: CSSStyleDeclaration): boolean =>
   s.rotate !== "none" ||
-  s.scale !== "none" ||
+  sized(s.scale) ||
   (s.zoom !== undefined && s.zoom !== "" && s.zoom !== "1") ||
   !(s.transform === "none" || SHIFT_ONLY.test(s.transform));
 

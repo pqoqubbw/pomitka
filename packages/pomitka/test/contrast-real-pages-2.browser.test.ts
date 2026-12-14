@@ -1302,6 +1302,21 @@ const CASES: readonly { name: string; html: string }[] = [
   },
 ];
 
+const DOCTOR_FILL =
+  "background-color: rgb(252, 252, 252); background-image: linear-gradient(in oklab 180deg, oklab(67.6% -0.076 -0.18) 0%, oklab(64.2% -0.086 -0.201) 100%)";
+
+const doctorButton = (mark: string, wrap: string): string =>
+  `<div style="${wrap}; display: flex; margin-bottom: 12px">
+    <a style="display: flex; align-items: center; height: 49px; padding: 0 28px; border-radius: 7px; ${DOCTOR_FILL}"><div ${mark} style="color: rgb(255, 255, 255); font: 500 17px/25px sans-serif">View GitHub</div></a>
+  </div>`;
+
+const doctorTerminal = (mark: string, wrap: string): string =>
+  `<div style="${wrap}; margin-bottom: 12px">
+    <div style="height: 120px; padding: 4px 0 0 32px; overflow: hidden; mask-image: linear-gradient(to bottom, transparent 0, #000 20px, #000 100%), linear-gradient(to right, #000 calc(100% - 96px), transparent 100%); mask-composite: intersect; font: 19px/28px sans-serif">
+      <div data-expect="contrast:review" style="color: rgb(66, 66, 66)">Performance <span ${mark} style="color: rgb(255, 149, 0)">55</span></div>
+    </div>
+  </div>`;
+
 describe("contrast on more rows taken from real pages", () => {
   let engine: Engine | null = null;
 
@@ -1801,5 +1816,18 @@ describe("contrast on more rows taken from real pages", () => {
         .map((issue) => `${issue.el.id}:${issue.tier}`)
         .toSorted()
     ).toStrictEqual(["lit-under:review", "tls:certain"]);
+  });
+
+  it("react.doctor: a blur of 0px left by an entrance animation and a scale of 1 change nothing, so the button and the line failing under the terminal's fade are still decided", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: rgb(255, 255, 255)">
+      ${doctorButton(`data-expect="contrast:certain" data-expect-webkit="contrast:review"`, "filter: blur(0px); transform: translateY(0); will-change: transform, opacity, filter")}
+      ${doctorButton(`data-expect="contrast:review"`, "filter: blur(1px)")}
+      ${doctorTerminal(`data-expect="contrast:certain"`, "scale: 1")}
+      ${doctorTerminal(`data-expect="contrast:review"`, "scale: 0.9")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 });
