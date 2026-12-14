@@ -25,7 +25,6 @@ import type { Free, Tones } from "./fills";
 import { FOREIGN } from "./foreign";
 import { gradientHull, stopTones } from "./hull";
 import { argsOfList } from "./layers";
-import { lazy } from "./lazy";
 import { maskIsInert } from "./mask";
 import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
@@ -2598,28 +2597,53 @@ const roams = (el: Element, counted: Element | null): boolean => {
   return false;
 };
 
+const UPRIGHT = "horizontal-tb";
+
 const sideways = (ctx: RuleContext): boolean =>
   extentOf(ctx)[0] > 0 &&
   (scrollX < 0 ||
-    [DOC.documentElement(document), DOC.body(document)].some(
-      (el) => el !== null && getComputedStyle(el).direction === "rtl"
-    ));
+    [DOC.documentElement(document), DOC.body(document)].some((el) => {
+      const style = el === null ? null : getComputedStyle(el);
 
-const steadyBand = (
+      return (
+        style !== null &&
+        (style.direction === "rtl" || style.writingMode !== UPRIGHT)
+      );
+    }));
+
+const calm = (pin: Pinned, index: Index, ctx: RuleContext): boolean =>
+  still(pin.el, index) &&
+  ![...movingOf(index)].some((target) => pin.el.contains(target)) &&
+  !panned(pin.el, getComputedStyle(pin.el)) &&
+  !sideways(ctx);
+
+type Steady = { calm: boolean; from: WeakMap<Element, boolean> };
+
+const steadyFor = (
   pin: Pinned,
   el: Element,
-  band: Box | null,
   index: Index,
   ctx: RuleContext
-): Box | null =>
-  band === null ||
-  !still(pin.el, index) ||
-  [...movingOf(index)].some((target) => pin.el.contains(target)) ||
-  panned(pin.el, getComputedStyle(pin.el)) ||
-  roams(el, innerScroller(el, pin.el)) ||
-  sideways(ctx)
-    ? null
-    : band;
+): boolean => {
+  const all = ctx.slice("cover:steady", () => new WeakMap<Element, Steady>());
+  const known = all.get(pin.el) ?? {
+    calm: calm(pin, index, ctx),
+    from: new WeakMap<Element, boolean>(),
+  };
+  const parent = flatParentOf(el);
+
+  all.set(pin.el, known);
+
+  if (!known.calm || parent === null) {
+    return known.calm;
+  }
+
+  const held = known.from.get(parent) ?? !roams(el, innerScroller(el, pin.el));
+
+  known.from.set(parent, held);
+
+  return held;
+};
 
 const offBand = (
   painter: Painter,
@@ -2638,8 +2662,8 @@ const offBand = (
 
 type Bared = {
   at: DOMRect | undefined;
+  band: Box | null;
   deep: boolean;
-  off: () => { band: Box | null };
   rooted: boolean;
 };
 
@@ -2648,7 +2672,7 @@ const bare = (
   index: Index,
   seen: Seen,
   harmless: Harmless | null,
-  { at, deep, off, rooted }: Bared
+  { at, band, deep, rooted }: Bared
 ): boolean =>
   harmless !== null &&
   harmless(pin.el, getComputedStyle(pin.el), false, false, undefined, at) &&
@@ -2658,7 +2682,7 @@ const bare = (
       .every(
         (painter) =>
           ghostOf(painter, index, seen) ||
-          offBand(painter, pin, off().band, index) ||
+          offBand(painter, pin, band, index) ||
           harmless(
             painter.el,
             painter.style,
@@ -2794,6 +2818,25 @@ const stillOver = (
   return boxes === null || boxes.some((box) => meets(box, boxOf(text)));
 };
 
+type Met = { at: DOMRect | undefined; band: Box | null };
+
+const metOn = (
+  pin: Pinned,
+  el: Element,
+  text: DOMRect,
+  index: Index,
+  ctx: RuleContext,
+  { stays, whole }: { stays: boolean; whole: boolean }
+): Met => {
+  const band = bandOf(pin, el, text, ctx, stays);
+
+  return {
+    at: meetAt(pin, band),
+    band:
+      band === null || whole || !steadyFor(pin, el, index, ctx) ? null : band,
+  };
+};
+
 const pinnedCover = (
   index: Index,
   el: Element,
@@ -2827,16 +2870,12 @@ const pinnedCover = (
     }
 
     const deep = !pin.below && underneath(index, pin.el, el);
-    const band = bandOf(pin, el, text, ctx, stays);
 
     return (
       (!deep || harmless !== null) &&
       !bare(pin, index, seen, harmless, {
-        at: meetAt(pin, band),
+        ...metOn(pin, el, text, index, ctx, { stays, whole }),
         deep,
-        off: lazy(() => ({
-          band: whole ? null : steadyBand(pin, el, band, index, ctx),
-        })),
         rooted,
       }) &&
       !(deep && sealed(index, el, island, text, ctx))

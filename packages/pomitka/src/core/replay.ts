@@ -3073,6 +3073,8 @@ const smudge = (
   }
 };
 
+type Burst = { pool: Tiles | null; turn: number };
+
 type Sweep = {
   key: string;
   last: string;
@@ -3080,8 +3082,7 @@ type Sweep = {
   since: number;
   tries: number;
   state: "sampling" | "done" | "failed";
-  past: Tiles | null;
-  pool: Tiles | null;
+  burst: Burst;
   merged: boolean;
   tiles: Tiles | null;
   slack: number;
@@ -3160,12 +3161,16 @@ const sweepShot = async (
 };
 
 const sweepDone = (sweep: Sweep, tiles: Tiles | null): void => {
+  const { burst } = sweep;
+
   sweep.tiles = tiles;
 
-  sweep.pool =
-    tiles === null || sweep.past === null
-      ? tiles
-      : (pooled(sweep.past, tiles) ?? tiles);
+  if (tiles !== null) {
+    burst.pool =
+      burst.pool === null ? tiles : (pooled(burst.pool, tiles) ?? tiles);
+
+    burst.turn += 1;
+  }
 
   sweep.state = tiles === null ? "failed" : "done";
   SWEEPING.count -= 1;
@@ -3255,15 +3260,8 @@ const sweepKey = (node: Node): string => {
   return node.fore.last ? "after" : "before";
 };
 
-const pastOf = (run: Sweep): Tiles | null =>
-  run.state === "done" ? run.pool : run.past;
-
 const overAll = (run: Sweep): Sweep => {
-  if (!run.merged && run.state !== "sampling") {
-    run.merged = true;
-    run.tiles = run.pool;
-    run.shown = new WeakMap();
-  }
+  run.merged ||= run.state !== "sampling";
 
   return run;
 };
@@ -3280,7 +3278,7 @@ const runFor = (
   const slot = sweepKey(node);
   const last = all.get(slot);
 
-  if (last?.key === key) {
+  if (last?.key === key && !last.merged) {
     return last;
   }
 
@@ -3301,10 +3299,9 @@ const runFor = (
   const fresh = last === undefined || spent || now - last.since > RESTLESS_MS;
   const run: Sweep = {
     key,
+    burst: fresh ? { pool: null, turn: 0 } : last.burst,
     last: key,
     merged: false,
-    past: fresh ? null : pastOf(last),
-    pool: null,
     shown: new WeakMap(),
     since: fresh ? now : last.since,
     slack: slackOf(facts),
@@ -3323,15 +3320,15 @@ const runFor = (
 };
 
 const sweptShades = (run: Sweep, text: Element, sweep: Box): Picture | null => {
-  const at = `${sweep.left},${sweep.top},${sweep.width},${sweep.height}`;
+  const tiles = run.merged ? run.burst.pool : run.tiles;
+  const at = `${sweep.left},${sweep.top},${sweep.width},${sweep.height}|${run.merged ? run.burst.turn : ""}`;
   const known = run.shown.get(text);
 
   if (known?.at === at) {
     return known.picture;
   }
 
-  const shades =
-    run.tiles === null ? null : shadesIn(run.tiles, sweep, run.slack);
+  const shades = tiles === null ? null : shadesIn(tiles, sweep, run.slack);
   const picture =
     shades === null
       ? null
@@ -3342,7 +3339,7 @@ const sweptShades = (run: Sweep, text: Element, sweep: Box): Picture | null => {
           high: shades[1],
           low: shades[0],
           sheer: true,
-          token: `${run.key}|${run.since}|${run.tries}|${run.merged}|${at}`,
+          token: `${run.key}|${run.since}|${run.tries}|${at}`,
         };
 
   run.shown.set(text, { at, picture });
@@ -4397,12 +4394,19 @@ type Draft = {
   slip: Point;
 };
 
+const UPRIGHT = "horizontal-tb";
+
 const sidelong = (html: Element): boolean =>
   html.scrollWidth > html.clientWidth &&
   (window.scrollX < 0 ||
-    [html, DOC.body(document)].some(
-      (el) => el !== null && getComputedStyle(el).direction === "rtl"
-    ));
+    [html, DOC.body(document)].some((el) => {
+      const style = el === null ? null : getComputedStyle(el);
+
+      return (
+        style !== null &&
+        (style.direction === "rtl" || style.writingMode !== UPRIGHT)
+      );
+    }));
 
 const sweepOf = (reach: Box, slip: Point, free: boolean): Box | null => {
   const html = DOC.documentElement(document);

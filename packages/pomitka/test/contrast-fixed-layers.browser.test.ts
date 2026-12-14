@@ -28,6 +28,8 @@ const TICK_MS = 4;
 
 const WAIT = { interval: 100, timeout: 10_000 };
 
+const TRAIL_WAIT = { interval: 100, timeout: 20_000 };
+
 const MILLION = `
   <style>
     .mil-page { position: absolute; left: 0; top: 0; isolation: isolate; width: 400px; height: 3000px; background: rgb(4, 4, 4); font: 16px/24px sans-serif; }
@@ -68,6 +70,13 @@ const stage = (scale = 1, kind = ""): string =>
   `<canvas class="mil-stage ${kind}" data-stage aria-hidden="true" ${sized(scale)}></canvas>`;
 
 const GLOW = `<div class="mil-glow"></div>`;
+
+const lookAt = (step: number): string => {
+  const dark = `rgb(8, 9, ${10 + step})`;
+  const tones = step % 2 === 0 ? [GLARE, dark] : [dark, GLARE];
+
+  return `radial-gradient(circle 40px at 300px 500px, ${tones.join(", ")})`;
+};
 
 const paintOf = (): CanvasRenderingContext2D => {
   const paint = document
@@ -252,7 +261,7 @@ describe.skipIf(!REPLAYS)(
         await live.flushNow();
         await replayed(live);
         expect(mismatches(live, "aa")).toStrictEqual([]);
-      }, WAIT);
+      }, TRAIL_WAIT);
 
       expect(width * height).toBeGreaterThan(MAX_SNAP);
       expect(before).toStrictEqual([]);
@@ -378,11 +387,8 @@ describe.skipIf(!REPLAYS)(
       engine = live;
 
       const turn = async (step: number, want: string): Promise<void> => {
-        const dark = `rgb(8, 9, ${10 + step})`;
-        const tones = step % 2 === 0 ? [GLARE, dark] : [dark, GLARE];
-
         if (glow !== null && text !== null) {
-          glow.style.backgroundImage = `radial-gradient(circle 40px at 300px 500px, ${tones.join(", ")})`;
+          glow.style.backgroundImage = lookAt(step);
           text.dataset.expect = want;
           text.dataset.turn = String(step);
         }

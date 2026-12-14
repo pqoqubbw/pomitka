@@ -409,7 +409,9 @@ type Shot = { prints: Print[]; whole: Snap | null };
 const ranged = (watch: Watch): boolean => watch.flat || watch.moving;
 
 const drifting = (watches: readonly Watch[]): boolean =>
-  watches.every((watch) => watch.state === "done" && ranged(watch));
+  watches.every(
+    (watch) => watch.state === "done" && ranged(watch) && TRAILING.has(watch)
+  );
 
 const nextOf = (canvas: HTMLCanvasElement, bands: readonly Span[]): Span[] => {
   const turn = TURNS.get(canvas) ?? 0;
@@ -789,7 +791,9 @@ const tick = (): void => {
   for (const [canvas, all] of grouped([...ACTIVE, ...TRAILING])) {
     const ready = all.filter((watch) => due(watch, from));
     const fresh = ready.filter((watch) => !drifting([watch]));
-    const watches = fresh.length > 0 ? fresh : ready;
+    const rest =
+      ready.length > 0 ? all.filter((watch) => drifting([watch])) : [];
+    const watches = fresh.length > 0 ? fresh : rest;
 
     for (const watch of watches) {
       watch.checked = from;
