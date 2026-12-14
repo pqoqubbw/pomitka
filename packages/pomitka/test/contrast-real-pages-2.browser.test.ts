@@ -131,8 +131,8 @@ const heroOf = (back: string, banner: string, pills: string): string => `
 
 const mixPill = (fill: string, color: string, mark = ""): string =>
   `<div class="mix ${fill}" style="color: ${color}"><b ${mark} style="position: relative">New</b></div>`;
-const capPill = (inner: string): string =>
-  `<div class="cap" style="color: rgb(160, 200, 255)">${inner}</div>`;
+const capPill = (inner: string, color = "rgb(160, 200, 255)"): string =>
+  `<div class="cap" style="color: ${color}">${inner}</div>`;
 
 const CHIP_RING =
   "rgba(255, 255, 255, 0.145) 0 0 0 1px, rgba(0, 0, 0, 0.04) 0 4px 8px 0, rgb(0, 0, 0) 0 0 0 1px";
@@ -1695,7 +1695,7 @@ describe("contrast on more rows taken from real pages", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("a pseudo-element fill is no floor where the page paints around it in another order: over a wrapper's own background, or sunk under a block on a host that only hints will-change: scroll-position", async () => {
+  it("a positioned pseudo-element fill paints above the backgrounds of the boxes between its host and positioned text, and a sunk one is no floor on a host that only hints will-change: scroll-position", async () => {
     document.body.innerHTML = `<section>
       <style>
         .cap { position: relative; display: inline-flex; padding: 4px 12px; font: 500 14px/24px sans-serif; }
@@ -1705,8 +1705,9 @@ describe("contrast on more rows taken from real pages", () => {
       </style>
       <div style="background: rgb(255, 255, 255); padding: 20px">
         ${capPill(`<b style="position: relative">New</b>`)}
-        ${capPill(`<div style="background: rgba(255, 255, 255, 0.5)"><b ${UNPLAYED} style="position: relative">New</b></div>`)}
-        ${capPill(`<div style="background: rgb(255, 255, 255)"><b ${UNPLAYED} style="position: relative">New</b></div>`)}
+        ${capPill(`<div style="background: rgba(255, 255, 255, 0.5)"><b style="position: relative">New</b></div>`)}
+        ${capPill(`<div style="background: rgb(255, 255, 255)"><b style="position: relative">New</b></div>`)}
+        ${capPill(`<div style="background: rgb(255, 255, 255)"><b data-expect="contrast:certain" style="position: relative">New</b></div>`, "rgb(20, 60, 120)")}
         <div class="cap low" style="color: rgb(160, 200, 255)"><b data-expect="contrast:certain">New</b></div>
       </div>
       <div style="padding: 30px; background: rgb(255, 255, 255) linear-gradient(in oklab, rgb(0, 0, 0), rgb(40, 40, 40))">

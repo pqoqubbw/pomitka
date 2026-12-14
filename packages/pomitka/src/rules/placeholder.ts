@@ -13,6 +13,7 @@ import {
   isInvisible,
   isRendered,
   probeControl,
+  tagOf,
 } from "../core/dom";
 import { attrOf, matchesOf } from "../core/el";
 import { leadingNumber } from "../core/number";
@@ -42,8 +43,10 @@ import {
   suggestionOf,
   unknownCard as contrastUnknownCard,
   value,
+  PSEUDO_REASON,
+  variantsOf,
   verdict,
-  walkChain,
+  walkText,
 } from "./contrast";
 
 const RULE_ID = "placeholder-contrast";
@@ -192,6 +195,21 @@ const RIGHT_TO_LEFT = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/u;
 
 const px = (length: string): number => leadingNumber(length) || 0;
 
+const LINE_ROOM = 1.5;
+
+const lineOf = (
+  el: Element,
+  shown: CSSStyleDeclaration,
+  style: CSSStyleDeclaration
+): number | null =>
+  tagOf(el) === "input"
+    ? Math.max(
+        px(shown.lineHeight),
+        px(style.lineHeight),
+        px(shown.fontSize) * LINE_ROOM
+      )
+    : null;
+
 const textBoxOf = (
   el: Element,
   shown: CSSStyleDeclaration,
@@ -212,16 +230,70 @@ const textBoxOf = (
     return rect;
   }
 
+  const line = lineOf(el, shown, style);
   const left = px(style.borderLeftWidth) + px(style.paddingLeft);
-  const right = px(style.borderRightWidth);
+  const right =
+    px(style.borderRightWidth) + (line === null ? 0 : px(style.paddingRight));
   const top = px(style.borderTopWidth);
   const bottom = px(style.borderBottomWidth);
   const width = rect.width - left - right;
   const height = rect.height - top - bottom;
 
-  return width > 0 && height > 0
+  if (width <= 0 || height <= 0) {
+    return rect;
+  }
+
+  const room = height - px(style.paddingTop) - px(style.paddingBottom);
+
+  return line === null || room <= line
     ? new DOMRect(rect.left + left, rect.top + top, width, height)
-    : rect;
+    : new DOMRect(
+        rect.left + left,
+        rect.top + top + px(style.paddingTop) + (room - line) / 2,
+        width,
+        line
+      );
+};
+
+type Side = {
+  colors: ReturnType<typeof compose>;
+  ratio: number;
+  walked: ReturnType<typeof walkText>;
+};
+
+const sidesOf = (
+  chain: Element[],
+  fg: ParsedColor["rgba"],
+  walked: ReturnType<typeof walkText>,
+  { canvas, ctx }: { canvas: ReturnType<typeof canvasColor>; ctx: RuleContext }
+): Side[] =>
+  variantsOf(walked)
+    .map((variant) => {
+      const colors = compose(chain, fg, canvas, ctx, variant);
+
+      return {
+        colors,
+        ratio: contrastRatio(colors.fg, colors.bg),
+        walked: variant,
+      };
+    })
+    .toSorted((a, b) => b.ratio - a.ratio);
+
+const bestOf = (
+  sides: readonly Side[],
+  need: number
+): Side | "mixed" | null => {
+  const [best] = sides;
+
+  if (
+    best === undefined ||
+    sides.some((side) => Number.isNaN(side.ratio)) ||
+    sides.every((side) => side.ratio >= need)
+  ) {
+    return null;
+  }
+
+  return best.ratio >= need ? "mixed" : best;
 };
 
 const check = (el: Element, ctx: RuleContext): Finding | null => {
@@ -256,7 +328,8 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
     rgba: { ...parsed.rgba, a: alpha },
   };
   const chain = chainOf(el, ctx);
-  const walked = walkChain(chain, rect, ctx);
+  const textRect = textBoxOf(el, style, rect);
+  const walked = walkText(chain, textRect, ctx);
 
   if (walked.hidden) {
     return null;
@@ -275,22 +348,28 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const [reason] = reasons;
+  const unknown = (why: string): Finding => ({
+    data: { ...shape, color: toCss(fg.rgba), ratio: "?" },
+    reason: why,
+    rule: RULE_ID,
+    tier: "review",
+  });
 
   if (reason !== undefined) {
-    return {
-      data: { ...shape, color: toCss(fg.rgba), ratio: "?" },
-      reason,
-      rule: RULE_ID,
-      tier: "review",
-    };
+    return unknown(reason);
   }
 
-  const colors = compose(chain, fg.rgba, canvas, ctx, walked);
-  const ratio = contrastRatio(colors.fg, colors.bg);
+  const best = bestOf(sidesOf(chain, fg.rgba, walked, { canvas, ctx }), need);
 
-  if (Number.isNaN(ratio) || ratio >= need) {
+  if (best === null) {
     return null;
   }
+
+  if (best === "mixed") {
+    return unknown(PSEUDO_REASON);
+  }
+
+  const { colors, ratio } = best;
 
   const data: Data = {
     ...shape,
@@ -314,10 +393,10 @@ const check = (el: Element, ctx: RuleContext): Finding | null => {
   }
 
   const finding = verdict(
-    { el, fg, size, textRect: textBoxOf(el, style, rect), weight },
+    { el, fg, size, textRect, weight },
     ratio,
     data,
-    walked,
+    best.walked,
     ctx
   );
 

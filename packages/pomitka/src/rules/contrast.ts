@@ -2686,14 +2686,20 @@ const walkWith = (
   );
 };
 
+const walkText = (
+  chain: Element[],
+  textRect: DOMRect,
+  ctx: RuleContext
+): Walked =>
+  walkWith(chain, { node: null, rect: textRect, sized: false }, ctx) ??
+  EMPTY_WALK;
+
 const walkChain = (
   chain: Element[],
   textRect: DOMRect,
   ctx: RuleContext
 ): Walked => {
-  const walked =
-    walkWith(chain, { node: null, rect: textRect, sized: false }, ctx) ??
-    EMPTY_WALK;
+  const walked = walkText(chain, textRect, ctx);
 
   return walked.maybe.length > 0
     ? { ...walked, reasons: [...walked.reasons, PSEUDO_REASON] }
@@ -8565,5 +8571,8 @@ export {
   unknownCard,
   value,
   verdict,
+  PSEUDO_REASON,
+  variantsOf,
   walkChain,
+  walkText,
 };
