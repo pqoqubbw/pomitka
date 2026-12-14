@@ -168,6 +168,15 @@ const sunkCard = (
 
 const VEIL = "background: rgba(0, 0, 0, 0.6)";
 
+const sunkMenu = (id: string, place: string, ink: string): string =>
+  `<header style="position: relative; z-index: 50; margin-bottom: 60px">
+    <div style="position: relative; height: 64px; background: rgb(255, 255, 255)">
+      <nav style="position: absolute; left: 0; right: 0; ${place}; z-index: -1; padding: 8px 16px; background: rgb(244, 244, 245)">
+        <a id="${id}" href="#pricing" style="color: ${ink}; font: 16px/24px sans-serif">Pricing</a>
+      </nav>
+    </div>
+  </header>`;
+
 const sunkSeen = (engine: Engine): unknown[][] =>
   [...engine.issues.values()]
     .map(({ data, el, reason, tier }) => [
@@ -1818,7 +1827,7 @@ describe("contrast on more rows taken from real pages", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("a positioned pseudo-element fill paints above the backgrounds of the boxes between its host and positioned text, and a sunk one is no floor on a host that only hints will-change: scroll-position", async () => {
+  it("a positioned pseudo-element fill paints above the backgrounds of the boxes between its host and positioned text, a sunk one is no floor on a host that only hints will-change: scroll-position, and a card with z-index -1 that its wrapper's opaque background hides reports nothing", async () => {
     document.body.innerHTML = `<section>
       <style>
         .cap { position: relative; display: inline-flex; padding: 4px 12px; font: 500 14px/24px sans-serif; }
@@ -1836,7 +1845,7 @@ describe("contrast on more rows taken from real pages", () => {
       <div style="padding: 30px; background: rgb(255, 255, 255) linear-gradient(in oklab, rgb(0, 0, 0), rgb(40, 40, 40))">
         <div style="position: relative; z-index: -1; background: rgb(255, 255, 255)">
           <div style="position: relative; height: 120px; padding: 8px; background-image: linear-gradient(in oklab, rgb(235, 245, 255) 0%, rgba(0, 0, 0, 0) 50%); font: 500 14px/20px sans-serif">
-            <p data-expect="contrast:${REPLAYS ? "certain" : "review"}" style="margin: 0; color: rgb(23, 23, 23)">Custom Rules</p>
+            <p style="margin: 0; color: rgb(23, 23, 23)">Custom Rules</p>
           </div>
         </div>
       </div>
@@ -2020,6 +2029,78 @@ describe("contrast on more rows taken from real pages", () => {
         ["light", "review", "a blend mode is applied", "?"],
       ],
       [["light", "certain", "rgb(255 255 255)", 1.72]],
+    ]);
+  });
+
+  it("text with z-index -1 that an opaque ancestor hides completely reports nothing, a rounded one leaves it in review and never fails it at 1:1, a menu that hangs out below its bar is judged on its own background, and absolutely positioned text past the clipped part of the ancestor is not called hidden", async () => {
+    document.body.innerHTML = `<section>
+      ${sunkCard("hidden", "background: rgb(255, 255, 255)", "rgb(23, 23, 23)")}
+      ${sunkCard("rounded", "background: rgb(255, 255, 255); border-radius: 12px", "rgb(23, 23, 23)")}
+      ${sunkMenu("tucked", "top: 0", "rgb(23, 23, 23)")}
+      ${sunkMenu("dropped", "top: 64px", "rgb(153, 153, 153)")}
+      <div style="position: relative; height: 160px">
+        <div style="height: 40px; overflow: hidden">
+          <div style="height: 200px; background: rgb(255, 255, 255)">
+            <p id="past" style="position: absolute; top: 100px; left: 0; z-index: -1; margin: 0; background: rgb(255, 255, 255); color: rgb(153, 153, 153); font: 16px/24px sans-serif">Custom rules</p>
+          </div>
+        </div>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(sunkSeen(engine)).toStrictEqual([
+      ["dropped", "certain", "rgb(244 244 245)", 2.59],
+      ["past", "review", COVERED_REASON, "?"],
+      ["rounded", "review", COVERED_REASON, "?"],
+    ]);
+  });
+
+  it("absolutely positioned text with z-index -1 whose containing block lies outside the scroller that holds the painting wrapper stays in review at every scroll offset, not only once the wrapper has scrolled under it", async () => {
+    document.body.innerHTML = `<section>
+      <div style="position: relative">
+        <div id="shell" style="height: 120px; overflow: auto">
+          <div style="height: 200px"></div>
+          <div style="height: 200px; ${VEIL}">
+            <p id="escaped" style="position: absolute; top: 0; left: 0; z-index: -1; margin: 0; background: rgb(255, 255, 255); color: rgb(23, 23, 23); font: 16px/24px sans-serif">Custom rules</p>
+          </div>
+        </div>
+      </div>
+    </section>`;
+
+    const expected = [["escaped", "review", COVERED_REASON, "?"]];
+
+    engine = await audit("aa", [contrast]);
+
+    const rested = sunkSeen(engine);
+
+    engine.stop();
+    document.querySelector("#shell")?.scrollTo(0, 200);
+    engine = await audit("aa", [contrast]);
+
+    expect([rested, sunkSeen(engine)]).toStrictEqual([expected, expected]);
+  });
+
+  it("an ancestor's shadow counts as paint over text with z-index -1 that hangs out of the ancestor's box, and a fixed card whose wrapper is scrolled out of a short scroller at rest, or a card in a collapsed panel, reports nothing", async () => {
+    document.body.innerHTML = `<section>
+      <div style="margin: 60px; width: 200px; height: 100px; background: rgb(255, 255, 255); box-shadow: 0 0 0 40px rgba(0, 0, 0, 0.6)">
+        <p id="shaded" style="position: absolute; z-index: -1; margin: 110px 0 0; background: rgb(255, 255, 255); color: rgb(23, 23, 23); font: 16px/24px sans-serif">Custom rules</p>
+      </div>
+      <div style="height: 100px; overflow: auto">
+        <div style="height: 500px"></div>
+        ${sunkCard("away", `${VEIL}; height: 200px`, "rgb(23, 23, 23)", "position: fixed; top: 400px; left: 400px")}
+      </div>
+      <div style="max-height: 0; overflow: hidden">
+        ${sunkCard("folded", VEIL, "rgb(23, 23, 23)")}
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(sunkSeen(engine)).toStrictEqual([
+      REPLAYS
+        ? ["shaded", "certain", "rgb(102 102 102)", 3.46]
+        : ["shaded", "review", COVERED_REASON, "?"],
     ]);
   });
 

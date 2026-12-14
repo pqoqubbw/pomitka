@@ -5081,6 +5081,9 @@ const spanOf = (line: Box, win: Box): Span => ({
 
 type Read = { back: Bounds; fore: Bounds | null };
 
+const traceless = (best: number, seen: number, twin: boolean): boolean =>
+  best === 0 || (twin && seen === 1);
+
 const judge = (plan: Plan, { back, fore }: Read): Outcome | null => {
   const { ink, win } = plan;
   const slack = slackOf(plan.top.facts);
@@ -5139,7 +5142,7 @@ const judge = (plan: Plan, { back, fore }: Read): Outcome | null => {
     }
   }
 
-  if (best === 0) {
+  if (traceless(best, seen, fore !== null)) {
     return null;
   }
 
