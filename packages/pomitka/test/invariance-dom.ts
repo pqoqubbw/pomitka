@@ -1,9 +1,11 @@
 import "./edge-elements";
 import { tagOf } from "../src/core/dom";
+import { replayBusy, replayIdle } from "../src/core/replay";
 import { RULES } from "../src/rules";
 import type { Target } from "../src/types";
 import { createEngine } from "../src/watch/engine";
 import type { Engine } from "../src/watch/engine";
+import { replayed } from "./replayed";
 
 type Transform =
   | "div"
@@ -209,6 +211,8 @@ const settle = async (
     engine.start();
   });
 
+  await replayed(engine);
+
   return engine;
 };
 
@@ -241,9 +245,10 @@ const QUIET_ROUNDS = 60;
 const quiet = async (engine: Engine, round = 0): Promise<void> => {
   await nextFrame();
   await nextFrame();
+  await replayIdle();
   await engine.flushNow();
 
-  if (engine.idle()) {
+  if (engine.idle() && !replayBusy()) {
     return;
   }
 

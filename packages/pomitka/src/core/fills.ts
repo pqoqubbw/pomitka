@@ -13,6 +13,7 @@ import {
   shrink,
   wordsOf,
 } from "./layers";
+import { maskClears } from "./mask";
 import { indexed } from "./native";
 import { leadingNumber } from "./number";
 import { markAlpha, sizeOf } from "./pixels";
@@ -47,7 +48,11 @@ const MODES: readonly Mode[] = [
 const modeOf = (style: CSSStyleDeclaration): Mode | null =>
   MODES.find((mode) => mode === style.mixBlendMode) ?? null;
 
-type Look = { fills: readonly Fill[] | null; context: boolean };
+type Look = {
+  fills: readonly Fill[] | null;
+  context: boolean;
+  aside: boolean;
+};
 
 const PSEUDOS = ["::before", "::after"] as const;
 
@@ -219,7 +224,8 @@ type View = {
   y: readonly [number, number];
 };
 
-const GRADIENT_LAYER = /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/u;
+const GRADIENT_LAYER: Readonly<RegExp> =
+  /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/u;
 
 const clearLayer = (layer: string): boolean => {
   if (!GRADIENT_LAYER.test(layer)) {
@@ -245,11 +251,151 @@ const imagesSized = (style: CSSStyleDeclaration): boolean =>
     return size !== null && size[0] > 0 && size[1] > 0;
   });
 
+const meets = (a: DOMRect, b: DOMRect): boolean =>
+  a.left < b.right - SLACK &&
+  a.right > b.left + SLACK &&
+  a.top < b.bottom - SLACK &&
+  a.bottom > b.top + SLACK;
+
+type Torn = { own: boolean; parts: readonly DOMRect[] };
+
+const SLICED: ReadonlySet<string> = new Set(["", "slice"]);
+
+const tornOf = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  own: boolean
+): Torn | null => {
+  if (style.display !== "inline") {
+    return null;
+  }
+
+  const parts = [...el.getClientRects()];
+  const [first] = parts;
+
+  return first !== undefined &&
+    parts.length > 1 &&
+    style.direction === "ltr" &&
+    style.writingMode === "horizontal-tb" &&
+    SLICED.has(style.getPropertyValue("box-decoration-break")) &&
+    SLICED.has(style.getPropertyValue("-webkit-box-decoration-break")) &&
+    parts.every((part) => Math.abs(part.height - first.height) <= SLACK)
+    ? { own, parts }
+    : null;
+};
+
+const tileWords = (
+  words: readonly string[],
+  known: readonly [number, number] | null,
+  area: DOMRect
+): readonly (string | undefined)[] => {
+  const [first] = words;
+
+  if (known === null) {
+    return words;
+  }
+
+  if (first === "contain" || first === "cover") {
+    const fit = (first === "cover" ? Math.max : Math.min)(
+      area.width / known[0],
+      area.height / known[1]
+    );
+
+    return [`${known[0] * fit}px`, `${known[1] * fit}px`];
+  }
+
+  return words.every((word) => word === "auto")
+    ? known.map((value) => `${value}px`)
+    : words;
+};
+
+const slicesOf = (
+  parts: readonly DOMRect[],
+  from: number,
+  to: number
+): DOMRect[] => {
+  const slices: DOMRect[] = [];
+  let start = 0;
+
+  for (const part of parts) {
+    const low = Math.max(from, start);
+    const high = Math.min(to, start + part.width);
+
+    if (high > low) {
+      slices.push(
+        new DOMRect(part.left + low - start, part.top, high - low, part.height)
+      );
+    }
+
+    start += part.width;
+  }
+
+  return slices;
+};
+
+type Strip = {
+  known: readonly [number, number] | null;
+  origin: string;
+  size: readonly string[];
+  x: string | undefined;
+};
+
+const stripMisses = (
+  style: CSSStyleDeclaration,
+  { own, parts }: Torn,
+  text: DOMRect,
+  { known, origin, size, x }: Strip
+): boolean => {
+  const whole = new DOMRect(
+    0,
+    0,
+    parts.reduce((sum, part) => sum + part.width, 0),
+    parts[0]?.height ?? 0
+  );
+  const area = boxIn(whole, style, origin);
+  const inner = boxIn(whole, style, "content-box");
+  const [width] = tileWords(size, known, area);
+  const length =
+    width === undefined || width === "auto"
+      ? null
+      : positionOf(width, area.width);
+  const at =
+    length === null ? null : positionOf(x ?? "0%", area.width - length);
+
+  if (
+    length === null ||
+    at === null ||
+    Number.isNaN(length) ||
+    Number.isNaN(at)
+  ) {
+    return false;
+  }
+
+  const from = area.left + at;
+  const spots = slicesOf(parts, from, from + length);
+  const zones = own ? slicesOf(parts, inner.left, inner.right) : [text];
+
+  return !spots.some(
+    (spot) =>
+      meets(spot, text) &&
+      zones.some((zone) => meets(spot, zone) && meets(zone, text))
+  );
+};
+
+const repeatsOf = (
+  value: string
+): readonly [string | undefined, string | undefined] => {
+  const repeat = wordsOf(value);
+
+  return AXIS_REPEAT[repeat[0] ?? ""] ?? [repeat[0], repeat[1] ?? repeat[0]];
+};
+
 const imageMisses = (
   style: CSSStyleDeclaration,
   rect: DOMRect,
   text: DOMRect,
-  view: View | null = null
+  view: View | null = null,
+  torn: Torn | null = null
 ): boolean => {
   const sizes = argsOfList(style.backgroundSize);
   const positions = argsOfList(style.backgroundPosition);
@@ -285,29 +431,40 @@ const imageMisses = (
         const [left, right] = fixed?.x ?? [text.left, text.right];
         const [top, bottom] = fixed?.y ?? [text.top, text.bottom];
         const words = wordsOf(cycled(sizes, index, "auto"));
-        const natural = words.every((word) => word === "auto") ? known : null;
-        const [width, height] = natural?.map((value) => `${value}px`) ?? words;
+        const [width, height] = tileWords(words, known, box);
         const [x, y] = wordsOf(cycled(positions, index, "0% 0%"));
-        const repeat = wordsOf(cycled(repeats, index, "repeat"));
-        const [rx, ry] = AXIS_REPEAT[repeat[0] ?? ""] ?? [
-          repeat[0],
-          repeat[1] ?? repeat[0],
-        ];
+        const [rx, ry] = repeatsOf(cycled(repeats, index, "repeat"));
+
+        if (!PLACED_LAYER.test(layer)) {
+          return false;
+        }
+
+        if (torn !== null) {
+          return (
+            fixed === null &&
+            rx === "no-repeat" &&
+            stripMisses(style, torn, text, {
+              known,
+              origin: cycled(origins, index, "padding-box"),
+              size: words,
+              x,
+            })
+          );
+        }
 
         return (
-          PLACED_LAYER.test(layer) &&
-          (spanMisses(width, x, rx, {
+          spanMisses(width, x, rx, {
             from: left,
             start: box.left,
             to: right,
             total: box.width,
           }) ||
-            spanMisses(height, y, ry, {
-              from: top,
-              start: box.top,
-              to: bottom,
-              total: box.height,
-            }))
+          spanMisses(height, y, ry, {
+            from: top,
+            start: box.top,
+            to: bottom,
+            total: box.height,
+          })
         );
       })
   );
@@ -635,8 +792,8 @@ const pseudoBox = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
   const [width, height] = sizeOfPseudo(style);
 
   return new DOMRect(
-    block.left + px(style.left),
-    block.top + px(style.top),
+    block.left + px(style.left) + px(style.marginLeft),
+    block.top + px(style.top) + px(style.marginTop),
     width,
     height
   );
@@ -652,6 +809,79 @@ const rectOfPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
     Math.max(width - x * 2, 0),
     Math.max(height - y * 2, 0)
   );
+};
+
+const MATRIX_3D = /^matrix3d\((?<values>[^()]+)\)$/u;
+
+const DEPTH = 16;
+
+const flattened = (transform: string): Shift | null => {
+  const values = MATRIX_3D.exec(transform)
+    ?.groups?.values?.split(",")
+    .map(Number);
+
+  if (values === undefined) {
+    return shiftOf(transform);
+  }
+
+  const shift: Shift = [
+    values[0] ?? Number.NaN,
+    values[1] ?? Number.NaN,
+    values[4] ?? Number.NaN,
+    values[5] ?? Number.NaN,
+    values[12] ?? Number.NaN,
+    values[13] ?? Number.NaN,
+  ];
+
+  return values.length === DEPTH &&
+    values[3] === 0 &&
+    values[7] === 0 &&
+    values[15] === 1 &&
+    shift.every(Number.isFinite)
+    ? shift
+    : null;
+};
+
+const tokensOf = (style: CSSStyleDeclaration, name: string): string[] => {
+  const value = style.getPropertyValue(name);
+
+  return value === "" || value === "none" ? [] : value.split(" ");
+};
+
+const sweptPseudo = (block: DOMRect, style: CSSStyleDeclaration): DOMRect => {
+  const box = pseudoBox(block, style);
+  const shift = flattened(style.transform);
+  const [sx = 1, sy = sx] = tokensOf(style, "scale").map(Number);
+  const [x = "0px", y = "0px"] = tokensOf(style, "translate");
+  const dx = offsetIn(x, box.width);
+  const dy = offsetIn(y, box.height);
+
+  if (shift === null || ![sx, sy, dx, dy].every(Number.isFinite)) {
+    return new DOMRect(-FAR, -FAR, FAR * 2, FAR * 2);
+  }
+
+  const [a, b, c, d, e, f] = shift;
+  const out = moved(
+    box,
+    [a * sx, b * sy, c * sx, d * sy, e * sx, f * sy],
+    style.transformOrigin
+  );
+
+  if (tokensOf(style, "rotate").length === 0) {
+    return new DOMRect(out.x + dx, out.y + dy, out.width, out.height);
+  }
+
+  const [ox = 0, oy = 0] = style.transformOrigin
+    .split(" ")
+    .map((part) => px(part));
+  const cx = box.left + ox;
+  const cy = box.top + oy;
+  const reach = Math.hypot(
+    Math.max(cx - out.left, out.right - cx),
+    Math.max(cy - out.top, out.bottom - cy)
+  );
+
+  return new DOMRect(cx - reach + dx, cy - reach + dy, reach * 2, reach * 2);
 };
 
 const zOf = (z: string): number | null => (z === "auto" ? null : Number(z));
@@ -762,7 +992,31 @@ const translateStays = (
   return textOnLeft ? x >= -room : x <= room;
 };
 
+const ordered = (host: Element): boolean => {
+  for (const child of host.children) {
+    if (getComputedStyle(child).order !== "0") {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const rowSides = (
+  host: Element,
+  style: CSSStyleDeclaration,
+  pseudo: (typeof PSEUDOS)[number]
+): readonly ("marginLeft" | "marginRight")[] => {
+  const textOnLeft = (pseudo === "::after") === (style.direction !== "rtl");
+  const far = textOnLeft ? "marginRight" : "marginLeft";
+
+  return leadingNumber(style[far]) >= 0 || ordered(host)
+    ? ROW_SIDES
+    : [textOnLeft ? "marginLeft" : "marginRight"];
+};
+
 const inFlow = (
+  host: Element,
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number],
   row: boolean
@@ -773,7 +1027,7 @@ const inFlow = (
   style.rotate === "none" &&
   style.scale === "none" &&
   translateStays(style, pseudo, row) &&
-  (row ? ROW_SIDES : TOWARD_TEXT[pseudo]).every(
+  (row ? rowSides(host, style, pseudo) : TOWARD_TEXT[pseudo]).every(
     (margin) => leadingNumber(style[margin]) >= 0
   ) &&
   (style.position !== "relative" ||
@@ -793,11 +1047,13 @@ const gridPlaced = (
   (style.gridRowStart !== "auto" || style.gridColumnStart !== "auto");
 
 const staysAside = (
+  host: Element,
   hostStyle: CSSStyleDeclaration,
   style: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number]
 ): boolean =>
   inFlow(
+    host,
     style,
     pseudo,
     FLEX.test(hostStyle.display) &&
@@ -881,6 +1137,41 @@ const shadowPatches = (shadow: string, rect: DOMRect): Patch[] =>
 
 const shadowBands = (shadow: string, rect: DOMRect): DOMRect[] =>
   shadowPatches(shadow, rect).map((patch) => patch.rect);
+
+const outlines = (style: CSSStyleDeclaration): boolean =>
+  style.outlineStyle !== "none" &&
+  leadingNumber(style.outlineWidth) > 0 &&
+  parseColor(style.outlineColor)?.rgba.a !== 0;
+
+const outlineBands = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] => {
+  if (!outlines(style)) {
+    return [];
+  }
+
+  const offset = leadingNumber(style.outlineOffset) || 0;
+  const left = rect.left - offset;
+  const top = rect.top - offset;
+
+  return outside(
+    new DOMRect(
+      left,
+      top,
+      Math.max(0, rect.right + offset - left),
+      Math.max(0, rect.bottom + offset - top)
+    ),
+    0,
+    0,
+    leadingNumber(style.outlineWidth)
+  );
+};
+
+const haloBands = (style: CSSStyleDeclaration, rect: DOMRect): DOMRect[] => [
+  ...shadowBands(style.boxShadow, rect),
+  ...outlineBands(style, rect),
+];
+
+const haloed = (style: CSSStyleDeclaration): boolean =>
+  visibleShadow(style.boxShadow) || outlines(style);
 
 const FILTER_FN =
   /(?<name>blur|drop-shadow)\((?<args>(?:[^()]|\([^()]*\))*)\)/gu;
@@ -1327,11 +1618,43 @@ const looksOf = (
   };
 };
 
+const unseen = (style: CSSStyleDeclaration): boolean => {
+  if (style.opacity === "0" || style.visibility === "hidden") {
+    return true;
+  }
+
+  const shift = placedShift(style);
+
+  return shift !== null && flat(shift);
+};
+
+const SIDES_OF = ["top", "right", "bottom", "left"] as const;
+
+const MOVES = ["transform", "translate", "rotate", "scale"] as const;
+
+const outOfFlow = (style: CSSStyleDeclaration): boolean =>
+  style.position === "absolute" ||
+  style.position === "fixed" ||
+  (style.position !== "static" &&
+    SIDES_OF.some((side) => {
+      const offset = style.getPropertyValue(side);
+
+      return offset !== "auto" && leadingNumber(offset) !== 0;
+    })) ||
+  MOVES.some((name) => style.getPropertyValue(name) !== "none") ||
+  SIDES_OF.some(
+    (side) => leadingNumber(style.getPropertyValue(`margin-${side}`)) < 0
+  );
+
+const quiet = (style: CSSStyleDeclaration): boolean =>
+  style.content === '""' ||
+  (silent(style.content) && style.textDecorationLine === "none");
+
 const fillsOf = (
   host: Element,
   hostStyle: CSSStyleDeclaration,
   pseudo: (typeof PSEUDOS)[number]
-): Fill[] | null => {
+): Fill[] | "aside" | null => {
   const style = getComputedStyle(host, pseudo);
 
   if (
@@ -1342,21 +1665,15 @@ const fillsOf = (
     return [];
   }
 
-  if (
-    !paintsBox(style) ||
-    staysAside(hostStyle, style, pseudo) ||
-    style.opacity === "0" ||
-    style.visibility === "hidden"
-  ) {
+  if (!paintsBox(style) || unseen(style)) {
     return [];
+  }
+
+  if (staysAside(host, hostStyle, style, pseudo)) {
+    return "aside";
   }
 
   const shift = placedShift(style);
-
-  if (shift !== null && flat(shift)) {
-    return [];
-  }
-
   const rect = shift === null ? null : placeOf(host, style, shift, pseudo);
 
   if (shift === null || rect === null) {
@@ -1479,25 +1796,24 @@ const formsContext = (style: CSSStyleDeclaration, item = false): boolean =>
 
 const pseudoLook = (host: Element, style: CSSStyleDeclaration): Look => {
   const fills: Fill[] = [];
+  let aside = false;
 
   for (const pseudo of PSEUDOS) {
     const found = fillsOf(host, style, pseudo);
 
     if (found === null) {
-      return { context: false, fills: null };
+      return { aside, context: false, fills: null };
     }
 
-    fills.push(...found);
+    if (found === "aside") {
+      aside = true;
+    } else {
+      fills.push(...found);
+    }
   }
 
-  return { context: fills.length > 0 && formsContext(style), fills };
+  return { aside, context: fills.length > 0 && formsContext(style), fills };
 };
-
-const meets = (a: DOMRect, b: DOMRect): boolean =>
-  a.left < b.right - SLACK &&
-  a.right > b.left + SLACK &&
-  a.top < b.bottom - SLACK &&
-  a.bottom > b.top + SLACK;
 
 const covers = (outer: DOMRect, inner: DOMRect): boolean =>
   outer.left <= inner.left + SLACK &&
@@ -1991,6 +2307,9 @@ const partOf = (outer: DOMRect, inner: DOMRect): DOMRect | null => {
     : null;
 };
 
+const cleared = (fill: Fill, text: DOMRect): boolean =>
+  fill.masked && fill.style !== null && maskClears(fill.style, fill.rect, text);
+
 const placedOf = (steps: readonly Step[], seen: Spot): Placed[] | null => {
   const out: Placed[] = [];
   const { text } = seen;
@@ -2018,7 +2337,11 @@ const placedOf = (steps: readonly Step[], seen: Spot): Placed[] | null => {
         } else if (pinnedMeets(fill, slot, steps, { rest, text })) {
           return null;
         }
-      } else if (meets(fill.rect, text) && !scrollsAway(fill, steps, at)) {
+      } else if (
+        meets(fill.rect, text) &&
+        !scrollsAway(fill, steps, at) &&
+        !cleared(fill, text)
+      ) {
         out.push({ at, fill, slot });
       }
     }
@@ -2151,9 +2474,10 @@ const fillsUnder = (
     : null;
 };
 
-export type { Fill, Free, Look, Maybe, Painted, Tint, Tones, View };
+export type { Fill, Free, Look, Maybe, Painted, Tint, Tones, Torn, View };
 export {
   COLOR_TOKEN,
+  GRADIENT_LAYER,
   blendsAlone,
   blockOf,
   FAR,
@@ -2164,11 +2488,21 @@ export {
   imageMisses,
   imagesSized,
   inertFilter,
+  outOfFlow,
   paintedBox,
+  paintsBox,
   PSEUDOS,
   pseudoBox,
   pseudoLook,
+  quiet,
   SHADOW_SPLIT,
+  staysAside,
+  sweptPseudo,
+  tornOf,
+  unseen,
+  haloBands,
+  haloed,
+  outlines,
   shadowBands,
   shadowReach,
   shadowTones,

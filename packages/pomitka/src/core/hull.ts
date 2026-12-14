@@ -1,4 +1,4 @@
-import { mixOklab, parseColor } from "./color";
+import { mixOklab, parseColor, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import {
   GRADIENT_CALL,
@@ -468,18 +468,37 @@ const imageWindow = (
 
 type Place = { box: DOMRect; index: number; style: CSSStyleDeclaration };
 
+const TILED: ReadonlySet<string> = new Set(["repeat", "round"]);
+
+const blankets = (style: CSSStyleDeclaration, index: number): boolean => {
+  const size = cycled(argsOfList(style.backgroundSize), index, "auto");
+  const repeat = wordsOf(
+    cycled(argsOfList(style.backgroundRepeat), index, "repeat")
+  );
+
+  return (
+    size === "cover" ||
+    (FULL.has(size) && repeat.every((word) => TILED.has(word)))
+  );
+};
+
 const urlSamples = (
   layer: string,
-  place: Place | null,
+  { box, index, style }: Omit<Place, "box"> & { box: DOMRect | null },
   text: DOMRect
 ): Rgba[] | null => {
   const whole = toneSamples(layer);
   const grid = whole === null ? null : gridOf(layer);
+  const placed =
+    grid === null || box === null
+      ? null
+      : imageWindow(grid, { box, index, style }, text);
 
-  return (
-    (grid === null || place === null ? null : imageWindow(grid, place, text)) ??
-    whole
-  );
+  if (placed !== null || whole === null) {
+    return placed;
+  }
+
+  return blankets(style, index) ? whole : [CLEAR, ...whole];
 };
 
 const layerSamples = (
@@ -506,6 +525,39 @@ const layerSamples = (
   const blend = inner === undefined ? null : headOf(inner)?.blend;
 
   return stops === null || !blend ? null : samplesOf(stops, gaps, blend);
+};
+
+const HINT = /^-?[\d.]+(?:%|[a-z]+)$/u;
+
+const SETUP =
+  /^(?:to |in |from |at |circle|ellipse|closest-|farthest-|-?[\d.])/u;
+
+const listed = (parts: readonly string[]): Rgba[] | null => {
+  const tones: Rgba[] = [];
+
+  for (const part of parts) {
+    const head = COLOR_HEAD.exec(part.trim())?.groups?.color;
+    const parsed = head === undefined ? null : parseColor(head);
+
+    if (parsed !== null) {
+      tones.push(...tonesIn(parsed));
+    } else if (!HINT.test(part.trim())) {
+      return null;
+    }
+  }
+
+  return tones.length > 0 ? tones : null;
+};
+
+const stopTones = (layer: string): Rgba[] | null => {
+  const inner = GRADIENT_CALL.exec(layer.trim())?.groups?.inner;
+  const first = inner === undefined ? "" : (argsOfList(inner)[0] ?? "").trim();
+  const head =
+    inner === undefined || !(COLOR_HEAD.test(first) || SETUP.test(first))
+      ? null
+      : headOf(inner);
+
+  return head === null ? null : listed(head.stops);
 };
 
 const keyOf = ({ a, b, g, r }: Rgba): string =>
@@ -553,11 +605,7 @@ const gradientHull = (
     .filter(([, layer]) => layer !== "none")
     .map(([index, layer]) =>
       layer.startsWith("url(")
-        ? urlSamples(
-            layer,
-            placed && box !== null ? { box, index, style } : null,
-            text
-          )
+        ? urlSamples(layer, { box: placed ? box : null, index, style }, text)
         : layerSamples(layer, gaps, placed ? box : null, text)
     );
 
@@ -575,4 +623,4 @@ const gradientHull = (
   return hull;
 };
 
-export { gradientHull, opaqueGradient };
+export { gradientHull, opaqueGradient, stopTones };

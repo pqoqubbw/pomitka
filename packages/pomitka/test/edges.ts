@@ -7,6 +7,7 @@ import type { Engine } from "../src/watch/engine";
 import { tableProblems } from "./edge-table";
 import { isOwn, settled } from "./helpers";
 import { selected } from "./oracle";
+import { replayed } from "./replayed";
 import { writeReport } from "./report";
 
 type Outcome = "certain" | "review" | "none" | "any" | "safe";
@@ -144,6 +145,7 @@ const auditNow = async (
   engine.start();
   await engine.flushNow();
   await done;
+  await replayed(engine);
 
   return engine;
 };

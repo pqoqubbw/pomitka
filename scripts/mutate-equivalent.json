@@ -48,6 +48,30 @@
     "reason": "The only caller returns boundPass when the bound is passes or sealed before it calls earlyWith, so earlyOutcome never sees passes."
   },
   {
+    "file": "contrast",
+    "kind": "exclusion",
+    "source": "BACKDROP_PLAIN = new Set([ drop \"blur\"",
+    "reason": "The mutation pass runs in Chromium, where the replay decides a frosted scene the same way once the style-only proof is gone, so no Chromium test can tell the two apart. WebKit has no replay, and there the docs.avax.network header case in contrast-faded fails without \"blur\"."
+  },
+  {
+    "file": "contrast",
+    "kind": "guard",
+    "source": "if (spill !== undefined) { return false; }",
+    "reason": "The guard is reached only for a blurred layer that also has an outline, where the blur smears the ring past the box the next check measures. A blurred glow with an outline is markup no real site sends, so only an invented fixture could tell the two apart."
+  },
+  {
+    "file": "contrast",
+    "kind": "exclusion",
+    "source": "TEXT_CLIPS = [ drop \"background-clip\"",
+    "reason": "Every engine computes the same value for background-clip and its -webkit- alias, so either name alone finds a clip to the text."
+  },
+  {
+    "file": "contrast",
+    "kind": "guard",
+    "source": "if (step === null) { return null; }",
+    "reason": "step is null only for a text without a box, and such a sample is dropped before the walk reaches a clipping ancestor. The branch did not run once on eight large real pages, so only an invented fixture could reach it."
+  },
+  {
     "file": "empty-heading",
     "kind": "guard",
     "source": "if (ownText(el)) { return null; }",

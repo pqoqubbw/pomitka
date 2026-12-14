@@ -174,7 +174,7 @@ jobs:
         env:
           TESTS_STRICT: 1
         run: >-
-          pnpm exec vitest run --project oracle packages/pomitka/test/act.browser.test.ts packages/pomitka/test/apg.browser.test.ts packages/pomitka/test/axe.browser.test.ts packages/pomitka/test/non-text-contrast-oracle.browser.test.ts packages/pomitka/test/contrast-oracle.browser.test.ts packages/pomitka/test/colour-oracle.browser.test.ts
+          pnpm exec vitest run --project oracle packages/pomitka/test/act.browser.test.ts packages/pomitka/test/apg.browser.test.ts packages/pomitka/test/axe.browser.test.ts packages/pomitka/test/non-text-contrast-oracle.browser.test.ts packages/pomitka/test/contrast-oracle.browser.test.ts packages/pomitka/test/colour-oracle.browser.test.ts packages/pomitka/test/replay-oracle.browser.test.ts
 
   flake:
     name: flake (new and changed tests)

@@ -30,6 +30,8 @@ const camelOf = (prop: string): string =>
 
 const tints = (key: string): boolean => TINT.test(camelOf(key));
 
+const cuts = (key: string): boolean => camelOf(key) === "clipPath";
+
 const fadesOnly = (keys: Iterable<string>): boolean =>
   [...keys].every((key) => {
     const name = camelOf(key);
@@ -146,10 +148,14 @@ const seenOf = (animation: Animation): Seen | null => {
     return null;
   }
 
-  const keys = new Set(
-    effect.getKeyframes().flatMap((frame) => Object.keys(frame))
-  );
   const clock = timeline === DOC.timeline(document);
+  const framed = !clock && effect.pseudoElement === null;
+  const keys = new Set(
+    effect
+      .getKeyframes()
+      .flatMap((frame) => Object.keys(frame))
+      .filter((key) => !(framed && cuts(key)))
+  );
   const once =
     clock && effect.getComputedTiming().iterations !== Number.POSITIVE_INFINITY;
 
@@ -226,7 +232,10 @@ const restingOf = (
   { el, easing, pseudo }: { el: Element; easing: string; pseudo: boolean },
   style: CSSStyleDeclaration
 ): Seen | null => {
-  if (frames === undefined || [...frames.props].some(tints)) {
+  if (
+    frames === undefined ||
+    [...frames.props].some((prop) => tints(prop) && !(cuts(prop) && !pseudo))
+  ) {
     return { kind: "moving" };
   }
 

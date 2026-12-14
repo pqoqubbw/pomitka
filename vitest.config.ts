@@ -522,7 +522,7 @@ const config = defineConfig({
         : []),
       {
         ...source({ hmr: { overlay: false } }),
-        plugins: [untouchedFixtures(), bundledProbes()],
+        plugins: [untouchedFixtures(), bundledProbes(), heldImages()],
         test: {
           browser: browserOptions(),
           fileParallelism: false,

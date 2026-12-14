@@ -12,6 +12,7 @@ import {
 } from "./layers";
 import type { Region } from "./layers";
 import { indexed } from "./native";
+import { leadingNumber } from "./number";
 
 type Stop = { alpha: number; at: number | null };
 
@@ -290,10 +291,58 @@ const areaOf = (
   };
 };
 
+const SOLID = 1;
+
+const TILED: ReadonlySet<string> = new Set(["repeat", "repeat repeat"]);
+
+const ANY_GRADIENT =
+  /^(?:-webkit-)?(?:repeating-)?(?:linear|radial|conic)-gradient\((?<inner>.*)\)$/su;
+
+const solidLayer = (image: string): boolean => {
+  const inner = ANY_GRADIENT.exec(image.trim())?.groups?.inner;
+
+  if (inner === undefined) {
+    return false;
+  }
+
+  const tones = argsOfList(inner).map((arg) => {
+    const color = COLOR.exec(arg.trim())?.groups?.color;
+
+    return color === undefined ? null : parseColor(color);
+  });
+  const first = tones.findIndex((tone) => tone !== null);
+
+  return (
+    first !== -1 && tones.slice(first).every((tone) => tone?.rgba.a === SOLID)
+  );
+};
+
+const solidOf = (style: CSSStyleDeclaration, box: DOMRect): Region[] | null => {
+  const layers = argsOfList(style.maskImage);
+  const clips = argsOfList(style.maskClip || "border-box");
+  const areas = layers.map((_layer, index) =>
+    areaOf(style, box, cycled(clips, index, "border-box"))
+  );
+
+  return layers.length > 0 &&
+    layers.every(solidLayer) &&
+    compositeOf(style, layers.length) === "add" &&
+    plainMode(style) &&
+    argsOfList(style.maskRepeat).every((repeat) => TILED.has(repeat.trim()))
+    ? areas.filter((area) => area !== null)
+    : null;
+};
+
 const opaqueOf = (
   style: CSSStyleDeclaration,
   box: DOMRect
 ): Region[] | null => {
+  const solid = solidOf(style, box);
+
+  if (solid !== null) {
+    return solid;
+  }
+
   const layers = linearLayers(style.maskImage);
 
   const composite = layers === null ? null : compositeOf(style, layers.length);
@@ -351,6 +400,77 @@ const localOf = (text: DOMRect, box: DOMRect): Region => ({
   x: text.left - box.left,
   y: text.top - box.top,
 });
+
+const XOR: ReadonlySet<string> = new Set(["exclude", "xor"]);
+
+const CORNER = 1 - Math.SQRT1_2;
+
+const CORNERS = [
+  "border-top-left-radius",
+  "border-top-right-radius",
+  "border-bottom-right-radius",
+  "border-bottom-left-radius",
+] as const;
+
+const PIXELS = /^[\d.]+px$/u;
+
+const roundOf = (style: CSSStyleDeclaration, box: DOMRect): number => {
+  const half = Math.min(box.width, box.height) / 2;
+
+  return Math.max(
+    ...CORNERS.map((corner) => {
+      const radius = style.getPropertyValue(corner);
+
+      return PIXELS.test(radius)
+        ? Math.min(leadingNumber(radius) || 0, half)
+        : half;
+    })
+  );
+};
+
+const maskClears = (
+  style: CSSStyleDeclaration,
+  box: DOMRect,
+  text: DOMRect
+): boolean => {
+  const layers = argsOfList(style.maskImage);
+  const clips = argsOfList(style.maskClip || "border-box");
+
+  if (
+    layers.length < 2 ||
+    !layers.every(solidLayer) ||
+    !plainMode(style) ||
+    !argsOfList(style.maskRepeat).every((repeat) => TILED.has(repeat.trim())) ||
+    !argsOfList(style.maskComposite).every((mode) => XOR.has(mode.trim()))
+  ) {
+    return false;
+  }
+
+  const spot = localOf(text, box);
+  const inset = roundOf(style, box) * CORNER + 1;
+  let holding = 0;
+
+  for (const [index] of indexed(layers)) {
+    const area = areaOf(style, box, cycled(clips, index, "border-box"));
+
+    if (area === null) {
+      return false;
+    }
+
+    if (
+      spot.x >= area.x + inset &&
+      spot.y >= area.y + inset &&
+      spot.x + spot.w <= area.x + area.w - inset &&
+      spot.y + spot.h <= area.y + area.h - inset
+    ) {
+      holding += 1;
+    } else if (overlap(area, spot) !== null) {
+      return false;
+    }
+  }
+
+  return holding % 2 === 0;
+};
 
 const maskIsInert = (
   style: CSSStyleDeclaration,
@@ -623,5 +743,5 @@ const maskPeak = (style: CSSStyleDeclaration): number | null => {
   return peak;
 };
 
-export { maskIsInert, maskPeak, maskRange, maskTruncates };
+export { maskClears, maskIsInert, maskPeak, maskRange, maskTruncates };
 export type { Cut };

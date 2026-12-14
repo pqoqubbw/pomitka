@@ -218,8 +218,12 @@ const kindOf = (bytes: Uint8Array): "raster" | "svg" | null => {
   return text.includes("<svg") && !MOVING_SVG.test(text) ? "svg" : null;
 };
 
+const AS_IMAGE =
+  "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8";
+
 const bytesOf = async (
-  url: string
+  url: string,
+  accept = "*/*"
 ): Promise<Uint8Array<ArrayBuffer> | null> => {
   const data = DATA_URL.exec(url)?.groups;
 
@@ -235,6 +239,7 @@ const bytesOf = async (
 
   const response = await NATIVE_FETCH.call(globalThis, url, {
     credentials: "same-origin",
+    headers: { accept },
   });
 
   return response.ok ? new Uint8Array(await NATIVE_BYTES.call(response)) : null;
@@ -805,14 +810,51 @@ const sizeOf = (layer: string): readonly [number, number] | null => {
   return SIZES.get(url) ?? null;
 };
 
+const STILLS = new Map<string, boolean>();
+
+const loadStill = async (
+  url: string,
+  key: string,
+  since: number
+): Promise<void> => {
+  const still = await bytesOf(url, AS_IMAGE)
+    .then((bytes) => bytes !== null && kindOf(bytes) === "raster")
+    .catch(() => false);
+
+  LOADS.delete(key);
+  STILLS.set(url, still);
+
+  if (MISSED.delete(key) && since + LATE > performance.now()) {
+    rescanReaders();
+  }
+};
+
+const stillAt = (url: string): boolean | undefined => {
+  const key = `still ${url}`;
+
+  if (!STILLS.has(url) && !LOADS.has(key) && STILLS.size < MAX_TONES) {
+    const since = performance.now();
+
+    MISSED.add(key);
+    LOADS.set(key, { done: loadStill(url, key, since), since });
+  }
+
+  return STILLS.get(url);
+};
+
+const stillLoading = (url: string): boolean => LOADS.has(`still ${url}`);
+
 export type { Grid };
 export {
   gridOf,
   imagesLoading,
   markAlpha,
   noteImages,
+  pause,
   readImages,
   sizeOf,
+  stillAt,
+  stillLoading,
   toneSamples,
   windowTone,
 };

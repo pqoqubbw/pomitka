@@ -1,6 +1,6 @@
 import type { Mark, RuleContext } from "../types";
 import { clipsAway, insetRect } from "./clip";
-import { parseColor } from "./color";
+import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
@@ -8,25 +8,28 @@ import { flatParentOf, isStubbed, parentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
   blockOf,
-  COLOR_TOKEN,
   filterSpill,
+  haloBands,
+  haloed,
   holds,
   inertFilter,
   paintedBox,
+  paintsBox as boxPaints,
   PSEUDOS,
-  pseudoBox,
   SHADOW_SPLIT,
   shadowBands,
-  visibleShadow,
+  sweptPseudo,
+  unseen,
 } from "./fills";
 import type { Free, Tones } from "./fills";
-import { gradientHull } from "./hull";
+import { gradientHull, stopTones } from "./hull";
 import { argsOfList } from "./layers";
 import { maskIsInert } from "./mask";
 import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
 import {
   CLEAR,
+  GAUGES,
   MEDIA,
   namedForTransition,
   paintsAbove,
@@ -55,6 +58,7 @@ type Painter = {
 type Kin = {
   above: Map<Element, boolean>;
   related: (el: Element) => boolean;
+  spread: boolean;
 };
 
 type Pinned = {
@@ -284,6 +288,7 @@ const paintsBox = (
 
   return (
     (media && !blank) ||
+    GAUGES.has(tagOf(el)) ||
     !CLEAR.has(s.backgroundColor) ||
     s.backgroundImage !== "none" ||
     (!inertFilter(s.filter) && !(blank && !s.filter.includes("url("))) ||
@@ -338,6 +343,20 @@ const inkOver = (el: Element, rect: DOMRect): boolean =>
 
 const MOVED = ["transform", "translate", "scale", "rotate"] as const;
 
+const drawnPseudo = (el: Element): boolean =>
+  PSEUDOS.some((pseudo) => {
+    const p = getComputedStyle(el, pseudo);
+
+    return (
+      p.content !== "none" &&
+      p.content !== "normal" &&
+      p.display !== "none" &&
+      (p.position === "absolute" || p.position === "fixed") &&
+      boxPaints(p) &&
+      !unseen(p)
+    );
+  });
+
 const pseudoReach = (el: Element): DOMRect[] =>
   PSEUDOS.flatMap((pseudo) => {
     const p = getComputedStyle(el, pseudo);
@@ -352,13 +371,7 @@ const pseudoReach = (el: Element): DOMRect[] =>
       return [];
     }
 
-    const block = blockOf(el, free);
-
-    if (MOVED.some((name) => p[name] !== "none")) {
-      return [block];
-    }
-
-    return [pseudoBox(block, p)];
+    return [sweptPseudo(blockOf(el, free), p)];
   });
 
 const reachClips = (
@@ -396,12 +409,59 @@ const reachClips = (
     : walk.clips;
 };
 
+const DRAWN: ReadonlySet<string> = new Set([...SHAPES, "image", "text", "use"]);
+
+const LEAVES = 0.5;
+
+const staysIn = (box: DOMRect, own: DOMRect): boolean =>
+  (box.width === 0 && box.height === 0) ||
+  (box.left >= own.left - LEAVES &&
+    box.top >= own.top - LEAVES &&
+    box.right <= own.right + LEAVES &&
+    box.bottom <= own.bottom + LEAVES);
+
+const drawnBox = (el: Element): DOMRect => {
+  const own = el.getBoundingClientRect();
+
+  if (el.namespaceURI !== SVG_NS || tagOf(el) !== "svg") {
+    return own;
+  }
+
+  const s = getComputedStyle(el);
+
+  if (s.overflowX !== "visible" && s.overflowY !== "visible") {
+    return own;
+  }
+
+  let { bottom, left, right, top } = own;
+
+  for (const part of el.querySelectorAll("*")) {
+    const style = getComputedStyle(part);
+    const box = part.getBoundingClientRect();
+
+    if (
+      DRAWN.has(tagOf(part)) &&
+      style.display !== "none" &&
+      !staysIn(box, own)
+    ) {
+      const pad = (leadingNumber(style.strokeWidth) || 0) + 1;
+
+      left = Math.min(left, box.left - pad);
+      top = Math.min(top, box.top - pad);
+      right = Math.max(right, box.right + pad);
+      bottom = Math.max(bottom, box.bottom + pad);
+    }
+  }
+
+  return new DOMRect(left, top, right - left, bottom - top);
+};
+
 const piecesOf = (
   paint: Pick<Paint, "el" | "inline" | "pseudo">
 ): DOMRect[] => {
   const own = paint.inline
     ? [...paint.el.getClientRects()]
-    : [paint.el.getBoundingClientRect()];
+    : [drawnBox(paint.el)];
 
   return paint.pseudo ? [...own, ...pseudoReach(paint.el)] : own;
 };
@@ -612,16 +672,72 @@ const clipsOf = (
 
 const SHIFT_ONLY = /^matrix\(1, 0, 0, 1, [^,]+, [^,]+\)$/u;
 
+const tilted = (s: CSSStyleDeclaration): boolean =>
+  s.rotate !== "none" ||
+  s.scale !== "none" ||
+  (s.zoom !== undefined && s.zoom !== "" && s.zoom !== "1") ||
+  !(s.transform === "none" || SHIFT_ONLY.test(s.transform));
+
+const AXIAL = /^matrix\((?!-)[^,]+, 0, 0, (?!-)[^,]+, [^,]+, [^,]+\)$/u;
+
+const turned = (s: CSSStyleDeclaration): boolean =>
+  !(s.rotate === "none" || s.rotate === "0deg") ||
+  !(
+    s.scale === "none" || s.scale.split(" ").every((part) => Number(part) > 0)
+  ) ||
+  !(s.transform === "none" || AXIAL.test(s.transform)) ||
+  !["", "none"].includes(s.getPropertyValue("offset-path"));
+
+const steadyBox = (el: Element): boolean => {
+  for (let at: Element | null = el; at; at = flatParentOf(at)) {
+    if (turned(getComputedStyle(at))) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const REST = "matrix(1, 0, 0, 1, 0, 0)";
+
+const shifted = (s: CSSStyleDeclaration): boolean =>
+  s.translate !== "none" ||
+  (s.transform !== REST && SHIFT_ONLY.test(s.transform));
+
+const slides = (path: readonly Element[]): boolean => {
+  const moved: DOMRect[] = [];
+
+  for (const el of path) {
+    const s = getComputedStyle(el);
+    const across = s.overflowX !== "visible";
+    const down = s.overflowY !== "visible";
+
+    if (moved.length > 0 && (across || down)) {
+      const port = el.getBoundingClientRect();
+
+      if (
+        moved.some(
+          (box) =>
+            (across &&
+              (box.left < port.left - 1 || box.right > port.right + 1)) ||
+            (down && (box.top < port.top - 1 || box.bottom > port.bottom + 1))
+        )
+      ) {
+        return true;
+      }
+    }
+
+    if (shifted(s)) {
+      moved.push(el.getBoundingClientRect());
+    }
+  }
+
+  return false;
+};
+
 const upright = (el: Element): boolean => {
   for (let p: Element | null = el; p; p = flatParentOf(p)) {
-    const s = getComputedStyle(p);
-
-    if (
-      s.rotate !== "none" ||
-      s.scale !== "none" ||
-      (s.zoom !== undefined && s.zoom !== "" && s.zoom !== "1") ||
-      !(s.transform === "none" || SHIFT_ONLY.test(s.transform))
-    ) {
+    if (tilted(getComputedStyle(p))) {
       return false;
     }
   }
@@ -671,7 +787,7 @@ const boxesOf = (
 ): DOMRect[] => {
   const bands = pieces
     .slice(0, pieces.length - reach)
-    .flatMap((piece) => shadowBands(s.boxShadow, piece));
+    .flatMap((piece) => haloBands(s, piece));
   const clip = ownClip(el, s, inline);
 
   return (whole ? [...pieces, ...bands] : bands).map((box) => cutTo(box, clip));
@@ -766,34 +882,23 @@ const SIDE_WIDTHS = [
   "border-left-width",
 ] as const;
 
-const GRADIENT_LAYER = /^(?:repeating-)?(?:linear|radial|conic)-gradient\(/u;
-
 const toneList = (s: CSSStyleDeclaration): Rgba[] | null => {
-  const tokens = [s.backgroundColor];
+  const fill = parseColor(s.backgroundColor);
+  const coat = fill === null ? null : [tonesIn(fill)];
 
-  if (s.backgroundImage !== "none") {
-    for (const layer of argsOfList(s.backgroundImage)) {
-      if (!GRADIENT_LAYER.test(layer)) {
-        return null;
-      }
+  for (const layer of coat === null ? [] : argsOfList(s.backgroundImage)) {
+    const stops = layer === "none" ? [] : stopTones(layer);
 
-      tokens.push(...(layer.match(COLOR_TOKEN) ?? []));
-    }
-  }
-
-  const tones: Rgba[] = [];
-
-  for (const token of tokens) {
-    const parsed = parseColor(token);
-
-    if (parsed === null || parsed.outOfGamut) {
+    if (stops === null) {
       return null;
     }
 
-    tones.push({ ...parsed.rgba, a: parsed.rgba.a * Number(s.opacity) });
+    coat?.push(stops);
   }
 
-  return tones;
+  return coat === null
+    ? null
+    : piled(coat).map((tone) => ({ ...tone, a: tone.a * Number(s.opacity) }));
 };
 
 const blurPeak = (el: Element, blur: number): number => {
@@ -840,6 +945,12 @@ const bandTones = (
   return spill.tones ?? (spill.own === el ? blurTones(el, s) : null);
 };
 
+const flung = (el: Element, own: boolean, ctx: RuleContext): boolean =>
+  el.namespaceURI !== SVG_NS &&
+  !REPLACED.has(tagOf(el)) &&
+  mayPlacePseudos(el, ctx) &&
+  (!own || drawnPseudo(el));
+
 type Visit = { el: Element; walk: Walk };
 
 const addPaint = (
@@ -858,19 +969,12 @@ const addPaint = (
     !paintsBox(el, s, ctx);
   const whole = own || paintsBox(el, s, ctx);
 
-  if (!whole && !visibleShadow(s.boxShadow)) {
+  if (!whole && !haloed(s)) {
     return;
   }
 
   const inline = s.display === "inline" && s.position === "static";
-  const reach =
-    whole &&
-    !own &&
-    el.namespaceURI !== SVG_NS &&
-    !REPLACED.has(tagOf(el)) &&
-    mayPlacePseudos(el, ctx)
-      ? pseudoReach(el)
-      : [];
+  const reach = whole && flung(el, own, ctx) ? pseudoReach(el) : [];
   const pseudo = reach.length > 0;
   const base = piecesOf({ el, inline, pseudo: false });
   const pieces = [...base, ...reach];
@@ -1223,7 +1327,7 @@ const paintKept = (el: Element, index: Index, ctx: RuleContext): boolean => {
   }
 
   const whole = paints(el, s, ctx);
-  const kind = whole || visibleShadow(s.boxShadow) ? whole : undefined;
+  const kind = whole || haloed(s) ? whole : undefined;
 
   return index.kinds.get(el) === kind;
 };
@@ -1587,7 +1691,11 @@ const overText = (
   return own.some((glyph) => meets(glyph, box)) && raisedIn(el, owner);
 };
 
-const kinOf = (owners: readonly Element[], inner = false): Kin => {
+const kinOf = (
+  owners: readonly Element[],
+  inner = false,
+  spread = false
+): Kin => {
   const above = new Map<Element, boolean>();
   const own = new Set(owners);
 
@@ -1635,7 +1743,7 @@ const kinOf = (owners: readonly Element[], inner = false): Kin => {
     return false;
   };
 
-  return { above, related };
+  return { above, related, spread };
 };
 
 const chainOf = (el: Element, kin: Kin, index: Index): Element[] => {
@@ -1850,7 +1958,9 @@ const glyphsMeet = (painter: Painter, region: Box, query: Query): boolean => {
     );
   }
 
-  const own = self?.boxes?.filter((box) => meets(box, region)) ?? [];
+  const own = query.kin.spread
+    ? []
+    : (self?.boxes?.filter((box) => meets(box, region)) ?? []);
   const targets = own.length > 0 ? own : [region];
 
   return glyphs.some((glyph) => targets.some((box) => meets(glyph, box)));
@@ -2485,6 +2595,7 @@ const opaqueOver = (painter: Element, text: DOMRect): boolean => {
   return (
     s.borderRadius === "0px" &&
     s.backgroundClip === "border-box" &&
+    steadyBox(painter) &&
     contains(boxOf(rect), boxOf(text)) &&
     (s.backgroundColor.startsWith("rgb(") ||
       (gradientHull(s, rect, text)?.every((color) => color.a >= 1) ?? false))
@@ -3180,6 +3291,41 @@ const restingHit = (
   );
 };
 
+const reachRect = (
+  el: Element,
+  rect: DOMRect,
+  chain: readonly Element[],
+  index: Index
+): DOMRect | null => {
+  const [outer] = chain;
+
+  if (outer === undefined) {
+    return rect;
+  }
+
+  if (chain.some((island) => index.pinned.some((pin) => pin.el === island))) {
+    return null;
+  }
+
+  let free = freeOf("", getComputedStyle(el));
+
+  for (
+    let node = flatParentOf(el);
+    node && node !== outer;
+    node = flatParentOf(node)
+  ) {
+    const s = getComputedStyle(node);
+
+    if (s.display !== "contents") {
+      free = freeOf(freed(free, s), s);
+    }
+  }
+
+  return freed(free, getComputedStyle(outer)) === ""
+    ? outer.getBoundingClientRect()
+    : null;
+};
+
 const overlapped = (
   el: Element,
   rect: DOMRect,
@@ -3188,9 +3334,10 @@ const overlapped = (
   onTop: boolean,
   harmless: Harmless | null,
   rooted: boolean,
-  inner: boolean
+  inner: boolean,
+  spread = false
 ): boolean => {
-  const self = kinOf([el], inner);
+  const self = kinOf([el], inner, spread);
   const kin = kinWith(el, allowed, self);
   const index = indexOf(ctx);
   const root = pinnedRootOf(self, index);
@@ -3204,7 +3351,7 @@ const overlapped = (
       el,
       self,
       root,
-      chain.length === 0 ? rect : null,
+      reachRect(el, rect, chain, index),
       seen,
       ctx,
       harmless,
@@ -3366,8 +3513,10 @@ const mightBeCovered = (
   rect: DOMRect,
   ctx: RuleContext,
   allowed: readonly Element[] = [],
-  harmless: Harmless | null = null
-): boolean => overlapped(el, rect, ctx, allowed, false, harmless, true, false);
+  harmless: Harmless | null = null,
+  spread = false
+): boolean =>
+  overlapped(el, rect, ctx, allowed, false, harmless, true, false, spread);
 
 const underOthers = (
   el: Element,
@@ -3375,8 +3524,10 @@ const underOthers = (
   ctx: RuleContext,
   harmless: Harmless,
   rooted: boolean,
-  inner = false
-): boolean => overlapped(el, rect, ctx, [], false, harmless, rooted, inner);
+  inner = false,
+  spread = false
+): boolean =>
+  overlapped(el, rect, ctx, [], false, harmless, rooted, inner, spread);
 
 const textCovered = (el: Element, rect: DOMRect, ctx: RuleContext): boolean =>
   overlapped(el, rect, ctx, [], false, null, true, true);
@@ -3391,6 +3542,7 @@ const mightBeHidden = (
 export type { Harmless };
 export {
   coverHolds,
+  drawnBox,
   PINNED,
   coverNow,
   freed,
@@ -3405,10 +3557,14 @@ export {
   prepareCover,
   textCovered,
   projectInto,
+  slides,
   underOthers,
+  steadyBox,
+  tilted,
   upright,
   veiled,
   veilsMoved,
+  viewFixed,
   viewportFlow,
   withCover,
 };

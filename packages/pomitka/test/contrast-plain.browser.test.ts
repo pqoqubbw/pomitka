@@ -34,9 +34,55 @@ const disc = (radius: string, want: string): string => `
     <div style="width: 400px; height: 400px; box-sizing: border-box; padding: 30px; border-radius: ${radius}; background: rgb(255, 255, 255)"><span ${want} style="color: rgb(153, 153, 153)">Ab</span></div>
   </div>`;
 
+const scrimmed = (scrim: string, color: string, want = ""): string => `
+  <div style="position: relative; width: 300px; height: 60px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+    <div style="position: absolute; inset: 0; box-sizing: border-box; ${scrim}"></div>
+    <p ${want} style="position: relative; margin: 0; padding: 16px; color: ${color}">Sample words here</p>
+  </div>`;
+
+const TWO_SHADES =
+  "background: rgba(0, 0, 0, 0.5) linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5))";
+
+const SHADED_RIM =
+  "border: 30px solid rgba(0, 0, 0, 0.5); background: rgba(0, 0, 0, 0.5)";
+
+const UNPLAYED = 'data-expect-webkit="contrast:review"';
+
+const FAILS = `data-expect="contrast:certain" ${UNPLAYED}`;
+
+const clipped = (stops: string, own = "", want = ""): string => `
+  <h2 ${own} style="margin: 0; background-color: rgb(255, 255, 255); background-image: linear-gradient(90deg, ${stops}); -webkit-background-clip: text; background-clip: text; color: rgba(0, 0, 0, 0); font: 700 32px/40px sans-serif">Ship <span ${want} style="position: relative">faster</span></h2>`;
+
 const CASES: readonly { name: string; html: string }[] = [
   {
-    html: `${disc("50%", 'data-expect="contrast:review"')}${disc("8px", 'data-expect="contrast:certain"')}`,
+    html: `
+      ${clipped("rgb(0, 90, 0), rgb(0, 70, 0)", "", UNPLAYED)}
+      ${clipped("rgb(200, 230, 200), rgb(210, 235, 210)", 'data-expect="contrast:certain"', FAILS)}`,
+    name: "a word in a relatively positioned span takes the gradient its heading clips to the text, except in WebKit, which does not paint that word",
+  },
+  {
+    html: `
+      ${scrimmed(TWO_SHADES, "rgb(255, 255, 255)", UNPLAYED)}
+      ${scrimmed(TWO_SHADES, "rgb(0, 0, 0)", FAILS)}
+      ${scrimmed(SHADED_RIM, "rgb(255, 255, 255)", UNPLAYED)}
+      ${scrimmed(SHADED_RIM, "rgb(0, 0, 0)", FAILS)}
+      <div style="height: 16px"></div>
+      ${scrimmed(`filter: blur(2px); ${TWO_SHADES}`, "rgb(255, 255, 255)", UNPLAYED)}
+      <div style="height: 16px"></div>
+      ${scrimmed(`filter: blur(2px); ${TWO_SHADES}`, "rgb(0, 0, 0)", FAILS)}
+      <div style="height: 16px"></div>
+      <div style="position: relative; width: 300px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <p data-expect="contrast:review" style="margin: 0; padding: 16px; color: rgb(0, 0, 0)">Sample words here</p>
+        <div style="position: absolute; inset: 0; background: rgba(255, 255, 255, 0.4) linear-gradient(rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.4))"></div>
+      </div>
+      <div style="position: relative; width: 300px; background: rgb(10, 10, 11); font: 16px/24px sans-serif">
+        <div style="position: absolute; inset: 0; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(0, 0, 0, 0.4)"></div>
+        <p style="position: relative; margin: 0; padding: 16px; color: rgb(255, 255, 255)">Sample words here</p>
+      </div>`,
+    name: "a scrim's translucent color, gradient and border count at their combined strength, under the text and above it",
+  },
+  {
+    html: `${disc("50%", 'data-expect-webkit="contrast:review"')}${disc("8px", 'data-expect="contrast:certain"')}`,
     name: "text in the corner of a disc rounded by a percentage",
   },
   {
@@ -61,13 +107,13 @@ const CASES: readonly { name: string; html: string }[] = [
           <p data-expect="contrast:review" style="margin: 0; color: rgb(139, 141, 152)">A real grayscale</p>
         </div>
         <div style="filter: brightness(1.2); padding: 16px">
-          <p data-expect="contrast:review" style="margin: 0; color: rgb(28, 32, 36)">A real brightness change</p>
+          <p data-expect-webkit="contrast:review" style="margin: 0; color: rgb(28, 32, 36)">A real brightness change</p>
         </div>
         <div style="filter: hue-rotate(360deg); padding: 16px">
           <p data-expect="contrast:certain" style="margin: 0; color: rgb(139, 141, 152)">A full turn of hue</p>
         </div>
         <div style="filter: hue-rotate(180deg); padding: 16px">
-          <p data-expect="contrast:review" style="margin: 0; color: rgb(139, 141, 152)">Half a turn of hue</p>
+          <p data-expect="contrast:certain" data-expect-webkit="contrast:review" style="margin: 0; color: rgb(139, 141, 152)">Half a turn of hue</p>
         </div>
       </div>`,
     name: "laravel.com/cloud hero under the end state of a blur entrance animation",

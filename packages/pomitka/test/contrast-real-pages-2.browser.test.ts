@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { COVERED_REASON, MEDIA_REASON } from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
+import { loadFonts } from "../src/ui/fonts";
 import type { Engine } from "../src/watch/engine";
-import { audit, mismatches } from "./helpers";
+import { audit, mismatches, REPLAYS } from "./helpers";
 
 const GLOW =
   "radial-gradient(circle, rgba(45, 115, 255, 0.18), rgba(0, 0, 0, 0) 62%)";
@@ -25,6 +26,54 @@ const still = (fill: string): string => {
 };
 
 const corner = (fill: string): string => `url("${still(fill)}")`;
+
+const slim = (fill: string): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 60;
+  canvas.height = 120;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = fill;
+    paint.fillRect(0, 0, 60, 120);
+  }
+
+  return `url("${canvas.toDataURL("image/png")}")`;
+};
+
+const halves = (left: string, right: string): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 880;
+  canvas.height = 480;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = left;
+    paint.fillRect(0, 0, 440, 480);
+    paint.fillStyle = right;
+    paint.fillRect(440, 0, 440, 480);
+  }
+
+  return canvas.toDataURL("image/png");
+};
+
+const DRAWING =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='4' height='4' fill='%23e6e6e6'/%3E%3C/svg%3E";
+
+const UNPLAYED = 'data-expect-webkit="contrast:review"';
+
+const FAILS = `data-expect="contrast:certain" ${UNPLAYED}`;
+
+const fade = (
+  id: string,
+  [y1, y2]: readonly [number, number],
+  [solid, clear]: readonly [number, number]
+): string =>
+  `<svg class="lin-mask" viewBox="0 0 448 248" preserveAspectRatio="none"><defs><linearGradient id="${id}" x1="0" y1="${y1}" x2="0" y2="${y2}"><stop offset="0%" stop-color="#08090A"></stop><stop offset="${solid}%" stop-color="#08090A"></stop><stop offset="${clear}%" stop-color="#08090A" stop-opacity="0"></stop></linearGradient></defs><rect width="448" height="248" fill="url(#${id})"></rect></svg>`;
 
 type Card = { back: string; band?: string; ring: string; sunk: string };
 
@@ -99,7 +148,7 @@ const CASES: readonly { name: string; html: string }[] = [
       `<p data-expect="contrast:certain" style="margin: 0; color: rgb(180, 180, 180)">Custom Rules</p><p style="margin: 0; color: rgb(23, 23, 23)">Bot Protection</p>`
     )}${bordered(
       "background: rgb(255, 255, 255); opacity: 0.9",
-      `<p data-expect="contrast:review" style="margin: 0; color: rgb(23, 23, 23)">Custom Rules</p>`
+      `<p ${UNPLAYED} style="margin: 0; color: rgb(23, 23, 23)">Custom Rules</p>`
     )}`,
     name: "vercel.com card with a gradient border: a wash that fades out over an opaque card hides the border gradient below",
   },
@@ -448,6 +497,753 @@ const CASES: readonly { name: string; html: string }[] = [
     ),
     name: "mintlify.design collapsed code block, trap: plain code in one text node across the cut stays judged on the band",
   },
+  {
+    html: `
+      <style>html { height: 100%; overflow-x: clip } body { margin: 0; overflow-x: clip; background: rgb(250, 249, 248) }</style>
+      <div style="overflow-x: clip; background: rgb(250, 249, 248)">
+        <div style="height: 3000px"></div>
+        <a data-expect="contrast:review" href="#features" style="display: inline-flex; align-items: center; height: 52px; padding: 0 24px; border-radius: 80px; background-image: linear-gradient(104deg, rgb(1, 69, 186), rgb(0, 97, 226) 48%, rgb(75, 156, 246)); color: rgb(255, 255, 255); font: 600 16px/24px sans-serif; text-decoration: none">Learn more</a>
+      </div>`,
+    name: "cosine.sh gradient button below the fold of a page whose root clips only sideways is judged on its gradient, not on the page",
+  },
+  {
+    html: `
+      <div style="position: relative; width: 480px; background: rgb(250, 250, 251); font: 12px/18px sans-serif">
+        <span style="position: fixed; inset: 0; z-index: -10; pointer-events: none"></span>
+        <span style="position: absolute; inset: 0; overflow: hidden; pointer-events: none"></span>
+        <table style="width: 100%; border-collapse: collapse; background: rgb(255, 255, 255)">
+          <tbody>
+            <tr style="border-bottom: 1px solid rgb(229, 231, 235)">
+              <td style="overflow: hidden; padding: 12px">
+                <a href="#partner" style="position: relative; z-index: 10; display: inline-block; padding: 2px 8px; border-radius: 999px; background: rgba(8, 145, 178, 0.07); color: rgb(14, 116, 144); font-weight: 600; text-decoration: none">Partner</a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>`,
+    name: "docs.sqd.dev badge with a faint tint in a table, over page-wide decoration holders that paint nothing",
+  },
+  {
+    html: `
+      <style>html { background: rgb(9, 11, 12) }</style>
+      <div style="position: relative; color: rgb(229, 231, 235); font: 14px/20px sans-serif">
+        <span style="position: fixed; inset: 0; z-index: -10; pointer-events: none"></span>
+        <nav style="position: sticky; top: 0; width: 280px; padding: 12px">
+          <a href="#create" style="display: flex; align-items: center; gap: 8px; color: rgb(209, 213, 219); text-decoration: none">
+            <span style="padding: 1px 4px; border-radius: 4px; background: oklab(0.800349 -0.160317 0.0862818 / 0.2); color: rgb(74, 222, 128); font: 700 8.8px/14px sans-serif">POST</span>
+            Create a pipeline
+          </a>
+        </nav>
+      </div>`,
+    name: "docs.goldsky.com method pill with a tint straight on the page color, over a page-wide decoration holder that paints nothing",
+  },
+  {
+    html: `
+      <style>body { margin: 0; background: rgb(247, 247, 248) }</style>
+      <header style="position: fixed; top: 20px; right: 60px; left: 60px; z-index: 4; height: 56px; font: 550 16px/16px sans-serif">
+        <div style="position: absolute; inset: 0; border-radius: 16px; background: rgba(255, 255, 255, 0.88); box-shadow: rgba(37, 8, 53, 0.04) 0 8px 16px -4px"></div>
+        <a href="#login" style="position: relative; display: flex; align-items: center; width: max-content; height: 48px; margin: 4px; padding: 4px 12px; box-sizing: border-box; border-radius: 12px; background: rgba(34, 10, 51, 0.05); color: rgb(34, 10, 51); text-decoration: none">Log in</a>
+      </header>`,
+    name: "whimsical.com header button with a faint tint over the header's translucent bar",
+  },
+  {
+    html: `
+      <div style="position: relative; display: grid; overflow: clip; width: 405px; padding: 53px 80px; border-radius: 12px; background: oklch(0.9547 0.0095 119.58 / 0.12); font: 12px/16px sans-serif">
+        <div style="position: relative; display: flex; flex-direction: column; gap: 17px">
+          <div style="height: 31px; border-radius: 8px; background: oklch(0.2482 0.0129 331.51); box-shadow: oklch(0 0 0 / 0.1) 0 5px 11px 0, oklch(0 0 0 / 0.09) 0 19px 19px 0, oklch(0 0 0 / 0.05) 0 44px 26px 0"></div>
+          <div style="position: relative; overflow: clip; padding: 9px 6px; border-radius: 8px; background: oklch(0.2482 0.0129 331.51); color: oklch(0.9559 0.1251 121.48)">
+            <ul style="margin: 0; padding: 0; list-style: none">
+              <li style="padding: 8px"><span data-expect="contrast:certain" style="opacity: 0.4">Sound Alert</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>`,
+    name: "cerrion.com dimmed label on an opaque panel fails though the shadow of an earlier block falls under the panel",
+  },
+  {
+    html: `
+      <div style="display: flex; width: 600px; font: 16px/24px sans-serif">
+        <aside style="order: 2; width: 150px">
+          <div style="position: fixed; left: 460px; top: 0; bottom: 0; width: 100%; overflow: auto">
+            <a href="#top" style="display: block; position: relative; width: 120px; padding: 4px; background: rgba(0, 101, 218, 0.08); color: rgb(0, 101, 218)">On this page</a>
+          </div>
+        </aside>
+        <div style="position: relative; order: 1; width: 440px">
+          <div style="overflow-x: auto; white-space: nowrap; background: rgb(236, 238, 242)">
+            <a href="#pnpm" style="color: rgb(53, 56, 65)">pnpm</a>
+          </div>
+        </div>
+      </div>`,
+    name: "biomejs.dev tab label in a scrolling tab list passes beside a fixed table of contents that order puts last",
+  },
+  {
+    html: `
+      <div style="position: relative; isolation: isolate; width: 420px; height: 72px; background: rgb(10, 12, 20); font: 16px/24px sans-serif">
+        <div style="position: absolute; inset: 0; background: rgb(22, 24, 34)"></div>
+        <div style="position: relative; opacity: 0.7"><div style="padding: 20px"><a href="#investors" style="color: rgb(255, 255, 255)">Investors</a></div></div>
+      </div>
+      <div style="position: relative; isolation: isolate; width: 420px; height: 72px; background: rgb(10, 12, 20); font: 16px/24px sans-serif">
+        <div style="position: absolute; inset: 0; background: rgb(200, 200, 200)"></div>
+        <div style="position: relative; opacity: 0.7"><div style="padding: 20px"><a href="#company" data-expect="contrast:${REPLAYS ? "certain" : "review"}" style="color: rgb(255, 255, 255)">Company</a></div></div>
+      </div>`,
+    name: "planet.com nav link in a wrapper at 70% opacity passes over a dark panel and not over a pale one",
+  },
+  {
+    html: `
+      <div style="position: relative; isolation: isolate; width: 420px; height: 72px; font: 16px/24px sans-serif">
+        <div style="position: absolute; left: 0; top: 0; width: 360px; height: 36px; border-bottom: 1px dashed rgb(234, 234, 234)"></div>
+        <p style="position: relative; margin: 0; padding-top: 24px; color: rgb(23, 23, 23)">Marketing operations manager</p>
+      </div>`,
+    name: "vercel.com careers text passes across a faint dashed guide line of an earlier box",
+  },
+  {
+    html: `
+      <p style="width: 300px; margin: 0; font: 16px/24px sans-serif; color: rgb(55, 53, 47)"><span>Contiguity in time or place links one </span><span style="border-bottom: 1px solid rgba(55, 53, 47, 0.4)">idea to the next one in a long wrapped line</span><span> and so on to the end.</span></p>`,
+    name: "heptabase.com paragraph passes beside its own inline link with a bottom border",
+  },
+  {
+    html: `
+      <div style="width: 420px; padding: 8px; background: rgb(10, 10, 10); font: 16px/24px sans-serif">
+        <ul style="margin: 0; width: 330px; color: rgb(229, 229, 229)">
+          <li style="position: relative"><code style="background: rgba(255, 255, 255, 0.05)">ori doctor</code> then <code style="background: rgba(255, 255, 255, 0.05)">harness setup codex and more words here to wrap</code></li>
+        </ul>
+      </div>`,
+    name: "openrouter.ai wrapped inline code passes beside another translucent inline code on its lines",
+  },
+  {
+    html: `
+      <div style="position: relative; isolation: isolate; width: 420px; height: 72px; background: rgb(8, 15, 28); font: 16px/24px sans-serif">
+        <div style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.7)"></div>
+        <div style="position: relative; z-index: 1; margin: 10px; padding: 10px; background: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02))"><h5 style="margin: 0; font: inherit; color: rgb(255, 255, 255)">Starter</h5></div>
+      </div>
+      <div style="position: relative; isolation: isolate; width: 420px; height: 72px; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
+        <div style="position: absolute; inset: 0; background: rgba(0, 0, 0, 0.7)"></div>
+        <div style="position: relative; z-index: 1; margin: 10px; padding: 10px; background: linear-gradient(rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02))"><h5 data-expect="contrast:${REPLAYS ? "certain" : "review"}" style="margin: 0; font: inherit; color: rgb(34, 34, 34)">Free</h5></div>
+      </div>`,
+    name: "termius.com card title above a black dialog veil passes on a dark page and not on a light one",
+  },
+  {
+    html: `
+      <div style="position: relative; isolation: isolate; width: 420px; height: 72px; background: rgb(16, 16, 16); font: 16px/24px sans-serif">
+        <div style="position: absolute; inset: 0; background: radial-gradient(circle, rgba(45, 115, 255, 0.25), rgba(0, 0, 0, 0) 62%)"></div>
+        <div style="position: relative; margin: 10px; padding: 10px; background: rgba(255, 255, 255, 0.05)"><p style="margin: 0; color: rgb(238, 238, 238)">New</p></div>
+      </div>
+      <div style="position: relative; isolation: isolate; width: 420px; height: 72px; background: rgb(16, 16, 16); font: 16px/24px sans-serif">
+        <div style="position: absolute; inset: 0; background: radial-gradient(circle, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.8))"></div>
+        <div style="position: relative; margin: 10px; padding: 10px; background: rgba(255, 255, 255, 0.05)"><p data-expect="contrast:${REPLAYS ? "certain" : "review"}" style="margin: 0; color: rgb(238, 238, 238)">Beta</p></div>
+      </div>`,
+    name: "docs.jup.ag badge on a tinted card passes over a faint glow and not over a bright one",
+  },
+  {
+    html: `
+      <style>
+        .rzp-hero::before { content: ""; position: absolute; z-index: -1; top: -160px; left: 560px; width: 600px; height: 300px; transform: skewY(30deg) rotate(30deg); transform-origin: 0 0; background: linear-gradient(45deg, rgb(15, 27, 140), rgb(14, 30, 105) 50%); }
+        .rzp-sub::after { content: ""; position: absolute; top: 18px; right: 4px; width: 6px; height: 6px; border-right: 2px solid rgb(34, 34, 34); border-bottom: 2px solid rgb(34, 34, 34); transform: rotate(45deg); }
+      </style>
+      <div style="position: relative; isolation: isolate; overflow: hidden; width: 600px; height: 288px; background: rgb(255, 255, 255); font: 16px/20px sans-serif">
+        <nav style="position: relative; z-index: 2; display: flex; justify-content: space-between; height: 48px; padding: 0 40px 0 20px; align-items: center">
+          <span class="rzp-sub" style="position: relative; padding-right: 24px"><a href="#products" style="color: rgb(34, 34, 34)">Products</a></span>
+          <a href="#login" data-expect="contrast:review" style="color: rgb(255, 255, 255)">Log In</a>
+        </nav>
+        <div class="rzp-hero" style="position: relative; height: 240px"></div>
+      </div>`,
+    name: "razorpay.com nav link over the skewed backdrop of the hero below is left for review, and a link clear of it or beside a rotated chevron passes",
+  },
+  {
+    html: `
+      <div style="position: relative; width: 240px; height: 64px; padding: 8px; background: rgb(255, 255, 255); font: 14px/20px sans-serif">
+        <button type="button" style="position: relative; width: 24px; height: 24px; padding: 0; border: 0; background: none; color: rgb(162, 180, 203); font: inherit"><span style="position: absolute; overflow: hidden; width: 1px; height: 1px; padding: 8px 4px; white-space: nowrap; clip: rect(1px, 1px, 1px, 1px)">Show sub-pages of Getting Started</span></button>
+        <span data-expect="contrast:certain" style="position: absolute; top: 40px; left: 8px; clip: rect(0px, 200px, 20px, 0px); color: rgb(162, 180, 203)">Getting Started</span>
+      </div>`,
+    name: "vaadin.com toggle label clipped to nothing by a one pixel clip rect is not judged, and a clip that leaves the text in view is",
+  },
+  {
+    html: `
+      <style>
+        @keyframes lin-settle { from { clip-path: inset(0 8px round 12px); scale: 0.98; } to { clip-path: inset(0 0 round 0); scale: 1; } }
+        .lin-frame, .lin-wipe::before { animation: lin-settle linear both; animation-timeline: scroll(root); }
+        .lin-wipe::before { content: ""; position: absolute; inset: 0; background: rgb(240, 240, 240); }
+      </style>
+      <div class="lin-frame" style="position: relative; width: 420px; padding: 16px; background: rgb(8, 9, 10); font: 16px/24px sans-serif">
+        <a href="#pricing" style="color: rgb(138, 143, 152)">Pricing</a>
+        <p data-expect="contrast:certain" style="margin: 0; color: rgb(98, 102, 109)">Powering more than 50,000 companies</p>
+      </div>
+      <div class="lin-wipe" style="position: relative; width: 420px; padding: 16px; background: rgb(8, 9, 10); font: 16px/24px sans-serif">
+        <p data-expect="contrast:review" style="position: relative; margin: 0; color: rgb(138, 143, 152)">Customers</p>
+      </div>`,
+    name: "linear.app text inside a page frame whose clip follows the scroll is judged, and text over a backdrop that the same clip wipes is left for review",
+  },
+  {
+    html: `
+      <style>
+        .lin-card { position: relative; width: 440px; height: 240px; margin-bottom: 8px; background: rgb(8, 9, 10); font: 16px/24px sans-serif; }
+        .lin-art { position: absolute; inset: 0; }
+        .lin-art img { display: block; width: 440px; height: 240px; }
+        .lin-mask { position: absolute; inset: -4px; z-index: 0; width: 448px; height: 248px; }
+        .lin-caption { position: relative; padding: 160px 24px 0; }
+        .lin-caption p { margin: 0; color: rgb(138, 143, 152); white-space: nowrap; }
+        .lin-badge { position: absolute; top: 110px; z-index: 1; padding: 2px 8px; border-radius: 4px; background: rgba(94, 106, 210, 0.2); backdrop-filter: blur(8px); color: rgb(130, 143, 255); font-size: 10px; }
+      </style>
+      <div class="lin-card">
+        <div class="lin-art"><img alt="" src="${DRAWING}">${fade("lin-up", [1, 0], [40, 80])}</div>
+        <div class="lin-caption"><p ${UNPLAYED}>Documents. Turn ideas into specs</p></div>
+      </div>
+      <div class="lin-card">
+        <div class="lin-art"><img alt="" src="${halves("rgb(20, 22, 24)", "rgb(230, 230, 230)")}">${fade("lin-down", [0, 1], [10, 30])}</div>
+        <div class="lin-badge" style="left: 60px" ${UNPLAYED}>Beta</div>
+        <div class="lin-badge" style="left: 300px" ${FAILS}>Coming soon</div>
+        <div class="lin-caption">
+          <p ${UNPLAYED}>Linear Code</p>
+          <p style="margin-left: 240px" ${FAILS}>Workbench</p>
+          <p data-expect="contrast:review">A cloud coding agent that already knows your codebase</p>
+        </div>
+      </div>`,
+    name: "linear.app card caption is judged through the svg fade and by the pixels of the screenshot under it, and a line that crosses dark and pale pixels is left for review",
+  },
+  {
+    html: `
+      <style>
+        .lin-root, .lin-near { position: relative; width: 440px; }
+        .lin-root::before, .lin-near::before { content: ""; position: absolute; left: 0; right: 0; height: 900px; background: rgb(255, 255, 255); }
+        .lin-root::before { top: -900px; }
+        .lin-near::before { top: 0; }
+        .lin-tile { position: relative; width: 440px; height: 240px; background: rgb(8, 9, 10); font: 16px/24px sans-serif; }
+        .lin-tile .lin-art { position: absolute; inset: 0; }
+        .lin-tile img { display: block; width: 440px; height: 240px; }
+        .lin-tile .lin-mask { position: absolute; inset: -4px; z-index: 0; width: 448px; height: 248px; }
+        .lin-tile p { position: relative; margin: 0; padding: 160px 24px 0; color: rgb(138, 143, 152); white-space: nowrap; }
+      </style>
+      <div class="lin-root">
+        <div class="lin-tile">
+          <div class="lin-art"><img alt="" src="${DRAWING}">${fade("lin-far", [1, 0], [40, 80])}</div>
+          <p ${UNPLAYED}>Documents. Turn ideas into specs</p>
+        </div>
+      </div>
+      <div class="lin-near">
+        <div class="lin-tile">
+          <div class="lin-art"><img alt="" src="${DRAWING}">${fade("lin-close", [1, 0], [40, 80])}</div>
+          <p ${UNPLAYED}>Workbench. A cloud IDE for all your agents</p>
+        </div>
+      </div>`,
+    name: "linear.app caption under a page root whose pseudo-element paints a block above the page or under the card is judged",
+  },
+  {
+    html: `
+      <style>
+        .vc-grid { position: relative; width: 440px; background: rgb(0, 0, 0); }
+        .vc-grid::before { content: ""; position: absolute; inset: -1px 0 0 -1px; border: 1px solid rgb(31, 31, 31); }
+        .vc-card { position: relative; display: block; overflow: hidden; width: 440px; height: 120px; margin-bottom: 8px; border-radius: 6px; background: rgb(10, 10, 10); font: 14px/20px sans-serif; }
+        .vc-card::after { content: ""; position: absolute; inset: 0; z-index: 10; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 6px; }
+        .vc-shade::after { background: rgba(0, 0, 0, 0.6); }
+        .vc-card img { position: absolute; left: 0; top: 0; display: block; width: 440px; height: 120px; }
+        .vc-card p { position: relative; margin: 0; padding: 80px 16px 0; }
+        .vc-pill { position: absolute; left: 16px; top: 16px; display: inline-flex; padding: 0 10px; font: 500 12px/24px sans-serif; }
+        .vc-pill::before { content: ""; position: absolute; inset: 0; border-radius: 99px; background: oklch(0.27 0.0713857 255.879); mix-blend-mode: screen; }
+      </style>
+      <div class="vc-grid">
+        <a class="vc-card" href="#sandbox"><img alt="" src="${halves("rgb(10, 10, 10)", "rgb(40, 40, 40)")}"><div class="vc-pill"><span ${UNPLAYED} style="color: rgb(82, 168, 255)">New</span></div><p ${UNPLAYED} style="color: rgb(161, 161, 161)">The safest way to run code</p></a>
+        <a class="vc-card" href="#drop"><img alt="" src="${halves("rgb(10, 10, 10)", "rgb(40, 40, 40)")}"><div class="vc-pill"><span data-expect="contrast:review" style="color: rgb(40, 60, 110)">Soon</span></div><p ${FAILS} style="color: rgb(100, 100, 100)">Faint under the ring</p></a>
+        <a class="vc-card vc-shade" href="#flags"><img alt="" src="${halves("rgb(10, 10, 10)", "rgb(40, 40, 40)")}"><p data-expect="contrast:review" style="color: rgb(161, 161, 161)">Shaded by a sheet</p></a>
+      </div>`,
+    name: "vercel.com card over a photo is judged through the ring its ::after draws above the content, the badge tint blended over the label and the grid frame of an ancestor, and text a sheet dims is left for review",
+  },
+  {
+    html: `
+      <style>
+        .rd-layout { width: 440px; margin-bottom: 12px; border-radius: 8px; overflow: hidden; background: rgb(228, 231, 235); -webkit-mask-image: -webkit-radial-gradient(rgb(255, 255, 255), rgb(255, 255, 255)); }
+        .rd-code { margin: 1px; padding: 12px; background: rgb(255, 255, 255); font: 14px/24px monospace; }
+        .rd-fade { -webkit-mask-image: radial-gradient(rgb(255, 255, 255), rgba(255, 255, 255, 0)); mask-image: radial-gradient(rgb(255, 255, 255), rgba(255, 255, 255, 0)); }
+      </style>
+      <div class="rd-layout"><div class="rd-code"><span style="color: rgb(111, 66, 193)">MyButton</span> <span data-expect="contrast:certain" style="color: rgb(170, 170, 170)">// note</span></div></div>
+      <div class="rd-layout rd-fade"><div class="rd-code"><span ${FAILS} style="color: rgb(111, 66, 193)">MyApp</span></div></div>`,
+    name: "react.dev code sandbox inside a layout that carries the one-color mask used to round corners in Safari is judged as if it had no mask, and text under a mask that does fade is judged by the pixels it leaves",
+  },
+  {
+    html: `
+      <style>
+        .bw-cta { position: relative; overflow: hidden; width: 440px; border-radius: 8px; background: linear-gradient(rgb(23, 93, 220), rgb(13, 29, 77)); color: rgb(255, 255, 255); font: 14px/20px sans-serif; }
+        .bw-copy { position: relative; z-index: 10; padding: 24px; }
+        .bw-copy p { margin: 0; }
+        .bw-art { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: 8px; }
+        .bw-art picture { display: block; height: 100%; }
+        .bw-art img { width: 100%; height: 100%; object-fit: cover; }
+      </style>
+      <section class="bw-cta"><div class="bw-copy"><p ${UNPLAYED}>#1 in customer satisfaction</p><p ${FAILS} style="color: rgb(70, 76, 96)">Fall 2026 Grid Report</p></div><div class="bw-art"><picture><source srcset="${still("rgb(16, 24, 60)")}" type="image/png"><img alt="" src="${still("rgb(16, 24, 60)")}"></picture></div></section>`,
+    name: "bitwarden.com banner text over a background photo wrapped in a picture element is judged by the pixels of the photo",
+  },
+  {
+    html: `
+      <style>
+        .mt-root { position: relative; overflow: hidden; width: 320px; max-height: 120px; }
+        .mt-root::after { content: ""; position: absolute; z-index: 1; inset: 60px 0 0; height: 60px; background-image: linear-gradient(0deg, rgb(248, 249, 250) 0%, rgb(248, 249, 250) 25%, rgba(0, 0, 0, 0) 100%); pointer-events: none; }
+        .mt-view { overflow: scroll; scrollbar-width: none; }
+        .mt-code { display: block; width: max-content; padding: 0 12px; background: rgb(248, 249, 250); color: rgb(36, 41, 47); font: 13px/20px monospace; white-space: pre; }
+        .mt-code span { display: block; }
+      </style>
+      <div class="mt-root"><div class="mt-view"><code class="mt-code"><span>import { useState } from 'react'; import { Button, Group, Text } from '@mantine/core';</span><span data-expect="contrast:certain" style="color: rgb(170, 175, 180)">// faint above the fade</span><span>function Demo() {</span><span data-expect="contrast:review">const [value, setValue] = useState('');</span><span data-expect="contrast:review">return value;</span><span>}</span><span>export default Demo;</span><span>// end</span></code></div></div>`,
+    name: "mantine.dev collapsed code block that scrolls sideways under the fade of its Expand code row is asked about where the fade covers it, and judged as plain text above the fade",
+  },
+  {
+    html: `
+      <style>
+        .vg-map { position: relative; isolation: isolate; width: 440px; height: 140px; margin-bottom: 12px; background: rgb(10, 10, 10); color: rgb(237, 237, 237); font: 14px/20px sans-serif; }
+        .vg-map::before { content: ""; position: absolute; inset: 0; z-index: 10; padding: 1px; background: linear-gradient(rgb(46, 46, 46), rgb(0, 0, 0)); mask-image: linear-gradient(rgb(0, 0, 0) 0 0), linear-gradient(rgb(0, 0, 0) 0 0); mask-clip: content-box, border-box; mask-composite: exclude; pointer-events: none; }
+        .vg-map svg { position: absolute; left: 0; top: 0; overflow: visible; }
+        .vg-whole::before { mask-composite: add; }
+        .vg-map span { position: absolute; }
+      </style>
+      <div class="vg-map"><svg width="440" height="140"><path d="M 30 26 H 300 V 110" fill="none" stroke="rgb(90, 90, 90)" stroke-width="2"></path></svg><span style="left: 20px; top: 16px">App</span><span data-expect="contrast:certain" style="left: 270px; top: 86px; color: rgb(70, 70, 70)">Degraded</span></div>
+      <div class="vg-map"><svg width="200" height="60"><path d="M 30 26 H 300 V 110" fill="none" stroke="rgb(200, 200, 200)" stroke-width="6"></path></svg><span data-expect="contrast:review" style="left: 270px; top: 86px">Anthropic</span></div>
+      <div class="vg-map vg-whole"><span data-expect="contrast:review" style="left: 20px; top: 4px; color: rgb(118, 118, 118)">Under a border that is not cut out</span></div>`,
+    name: "vercel.com/ai-gateway labels over a connector drawing in an svg with visible overflow, inside a panel whose masked border shows only a ring, are judged as plain text while the drawing stays inside the svg box, and asked about when a light stroke leaves the box and runs under them",
+  },
+  {
+    html: `
+      <style>
+        .ab-page { position: relative; width: 440px; padding: 16px; background: rgb(13, 15, 20); color: rgb(255, 255, 255); font: 16px/24px sans-serif; }
+        .ab-page::before { content: ""; position: fixed; inset: 0; z-index: 11; background: rgb(13, 15, 20); opacity: 0; pointer-events: none; transition: opacity 0.4s; }
+        .ab-hero { position: relative; }
+        .ab-hero img { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .ab-hero p { position: relative; margin: 0; padding: 12px; }
+      </style>
+      <div class="ab-page"><div class="ab-hero">
+        <img alt="" src="${halves("rgb(13, 15, 20)", "rgb(40, 30, 70)")}">
+        <p ${UNPLAYED}>The web framework for content-driven websites</p>
+        <p ${FAILS} style="color: rgb(90, 90, 100)">Astro powers the world's fastest marketing sites</p>
+      </div></div>`,
+    name: "astro.build text over a picture is judged by the pixels of the picture although the page has a full-screen ::before for page transitions, because the overlay rests at opacity 0",
+  },
+  {
+    html: `
+      <style>
+        .ab-page { position: relative; width: 440px; padding: 16px; background: rgb(13, 15, 20); color: rgb(255, 255, 255); font: 16px/24px sans-serif; }
+        .ab-page::before { content: ""; position: fixed; inset: 0; z-index: 11; background: rgb(13, 15, 20); opacity: 0.9; pointer-events: none; }
+        .ab-hero { position: relative; }
+        .ab-hero img { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .ab-hero p { position: relative; margin: 0; padding: 12px; }
+      </style>
+      <div class="ab-page"><div class="ab-hero">
+        <img alt="" src="${halves("rgb(13, 15, 20)", "rgb(40, 30, 70)")}">
+        <p data-expect="contrast:review">The web framework for content-driven websites</p>
+      </div></div>`,
+    name: "astro.build text is asked about while the full-screen ::before of a page transition is painted over it",
+  },
+  {
+    html: `
+      <style>
+        .md-nav { position: relative; display: flex; gap: 8px; width: 440px; margin-bottom: 12px; padding: 8px; background: rgb(24, 25, 27); font: 14px/20px sans-serif; }
+        .md-nav button { all: unset; position: relative; display: flex; align-items: center; gap: 2px; padding: 8px; color: rgb(255, 255, 255); }
+        .md-nav button::after { content: ""; width: 20px; height: 20px; margin-right: -4px; background: rgb(255, 255, 255); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 8l5 5 5-5' fill='none' stroke='black' stroke-width='2'/%3E%3C/svg%3E"); mask-size: cover; }
+        .md-nav img { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .md-pull button::after { margin: 0 -4px 0 -30px; }
+      </style>
+      <nav class="md-nav"><button type="button"><span>HTML</span></button><button type="button"><span data-expect="contrast:certain" style="color: rgb(80, 80, 84)">CSS</span></button></nav>
+      <nav class="md-nav"><img alt="" src="${halves("rgb(24, 25, 27)", "rgb(44, 45, 50)")}"><button type="button"><span ${UNPLAYED}>JavaScript</span></button><button type="button"><span ${FAILS} style="color: rgb(80, 80, 84)">Web APIs</span></button></nav>
+      <nav class="md-nav md-pull"><button type="button"><span data-expect="contrast:review">Learn</span></button></nav>`,
+    name: "developer.mozilla.org menu buttons whose chevron is an ::after in the flex row with a negative margin on the side away from the label are judged as plain text, over a picture too, and asked about when the margin pulls the chevron onto the label",
+  },
+  {
+    html: `
+      <style>
+        .gh-plans { display: flex; gap: 48px; width: 440px; margin-bottom: 12px; padding: 24px; background: linear-gradient(rgb(13, 17, 23), rgb(22, 27, 34)); color: rgb(240, 246, 252); font: 16px/24px sans-serif; }
+        .gh-plan { position: relative; display: grid; flex: 1; }
+        .gh-plan::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 1px; margin-left: -24px; background: rgb(38, 44, 40); mask-image: linear-gradient(rgb(0, 0, 0), rgba(0, 0, 0, 0.4)); }
+        .gh-plan p { margin: 0; color: rgb(145, 152, 161); }
+        .gh-bar .gh-plan::before { left: 60px; width: 40px; margin-left: -58px; background: rgb(200, 205, 210); }
+      </style>
+      <div class="gh-plans"><div class="gh-plan"><b>Pro</b><p>For everyday coding</p></div><div class="gh-plan"><b>Max</b><p data-expect="contrast:certain" style="color: rgb(70, 76, 84)">For sustained work</p></div></div>
+      <div class="gh-plans gh-bar"><div class="gh-plan"><b data-expect="contrast:review">Pro+</b><p data-expect="contrast:review">For complex work</p></div></div>`,
+    name: "github.com/features/copilot plan names beside a masked ::before divider that a negative margin moves into the gap are judged on the section gradient, and asked about when the margin moves a masked bar onto them",
+  },
+  {
+    html: `
+      <style>
+        .st-stat { position: relative; width: 300px; margin-bottom: 12px; color: rgb(6, 27, 49); font: 14px/20px sans-serif; }
+        .st-stat img { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .st-stat p { position: relative; margin: 0; padding: 12px; }
+        .st-stat a { position: relative; color: inherit; text-decoration: none; }
+        .st-stat a::before { content: ""; position: absolute; top: 19.5px; left: 0; width: 100%; height: 1.5px; background: rgb(100, 128, 178); transform: scaleX(0); transform-origin: left; transition: transform 0.5s; }
+        .st-card { position: relative; padding: 12px; font-size: 16px; line-height: 22.4px; }
+        .st-card h4, .st-card p { display: inline; position: static; margin: 0; padding: 0; font: inherit; }
+        .st-card h4::after { content: " "; }
+        .st-card p { color: rgb(80, 97, 122); }
+        .st-on a::before { top: 8px; height: 6px; transform: scaleX(1); }
+      </style>
+      <div class="st-stat"><img alt="" src="${halves("rgb(246, 249, 252)", "rgb(225, 232, 240)")}">
+        <p ${UNPLAYED}>99.999% <a href="#uptime" ${UNPLAYED}>historical uptime</a> <a href="#status" ${FAILS} style="color: rgb(100, 128, 178)">for Stripe services</a></p>
+        <div class="st-card"><h4 ${UNPLAYED}>Stripe Atlas.</h4><p ${UNPLAYED}>Incorporate and get everything you need to fundraise, bank, and accept payments in two business days.</p></div>
+      </div>
+      <div class="st-stat st-on"><img alt="" src="${halves("rgb(246, 249, 252)", "rgb(225, 232, 240)")}">
+        <p ${UNPLAYED}>135+ <a href="#currencies" data-expect="contrast:review">currencies supported</a></p>
+      </div>`,
+    name: "stripe.com links over a picture whose hover underline is a ::before scaled to zero width, next to an inline heading that ends in an ::after space, are judged by the pixels of the picture, and asked about once the underline bar is drawn across them",
+  },
+  {
+    html: `
+      <style>
+        .wp-refs { width: 300px; margin: 0 0 12px; background: rgb(255, 255, 255); color: rgb(32, 33, 34); font: 14px/22.4px sans-serif; }
+        .wp-refs a { padding-right: 14.4px; background: ${corner("rgb(51, 102, 204)")} no-repeat right center / 12.34px auto; color: rgb(51, 102, 204); text-decoration: none; }
+        .wp-refs .wp-lock { background: ${slim("rgb(51, 102, 204)")} no-repeat calc(100% - 1.44px) center / contain; }
+        .wp-on a { padding-right: 0; background-position: left center; }
+        .wp-on .wp-lock { background-position: calc(100% - 1.44px) center; }
+        .wp-on .wp-doc { background-size: auto; }
+        .wp-mark::after { content: ""; position: absolute; inset: 0; background: rgba(51, 102, 204, 0.9); }
+        .wp-rest::after { opacity: 0; }
+      </style>
+      <p class="wp-refs">Owsley, C. (2013). <a href="#measuring">"Measuring contrast sensitivity and its use in research and clinical trials"</a>. <i>Philosophical Transactions of the Royal Society of London</i>. <a href="#faint" data-expect="contrast:certain" style="color: rgb(150, 170, 220)">"Contrast sensitivity and the detection of gratings"</a>. PMC <a class="wp-lock" href="#pmc">3744596</a>.</p>
+      <p class="wp-refs wp-on">Pelli, D. (2013). <a href="#vision" data-expect="contrast:review">"Measuring contrast sensitivity with letter charts and gratings"</a>. PMC <a class="wp-lock" href="#lock" data-expect="contrast:review">3744596</a>.</p>
+      <p class="wp-refs wp-on"><a class="wp-doc" href="#doc" data-expect="contrast:review">Archived copy of the original report</a></p>
+      <p class="wp-refs" style="position: relative"><a class="wp-mark" href="#vision" data-expect="contrast:certain">Vision Research</a> <i data-expect="contrast:review">Journal of Physiology</i></p>
+      <p class="wp-refs" style="position: relative"><a class="wp-mark wp-rest" href="#rest">Vision Research</a> <i>Journal of Physiology</i></p>`,
+    name: "en.wikipedia.org reference links whose external-link icon is a no-repeat background in the padding after the text are judged as plain text when the link wraps over two lines and when the icon is sized with contain, and asked about when the icon lies on the text or the link next to them spreads an ::after over the line that is not at opacity 0",
+  },
+  {
+    html: `
+      <style>
+        .hu-page { width: 400px; padding: 16px; background: rgb(3, 7, 18); }
+        .hu-card { position: relative; display: flex; align-items: center; justify-content: center; height: 256px; margin-bottom: 12px; background: rgba(255, 255, 255, 0.04); }
+        .hu-glow { position: absolute; inset: 35%; border-radius: 9999px; background: rgba(255, 255, 255, 0.15); filter: blur(40px); }
+        .hu-menu { color: rgb(255, 255, 255); font: 11px/24px sans-serif; text-align: center; }
+        .hu-hot .hu-glow { background: rgb(255, 255, 255); }
+        .hu-dim .hu-glow { background: rgb(3, 7, 18); }
+      </style>
+      <div class="hu-page">
+        <div class="hu-card"><div class="hu-glow"></div><div class="hu-menu"><div>Payment successful</div><div ${UNPLAYED} style="color: rgba(255, 255, 255, 0.6)">Products</div><kbd data-expect="contrast:certain" style="color: rgba(255, 255, 255, 0.25)">Ctrl D</kbd></div></div>
+        <div class="hu-card hu-hot"><div class="hu-glow"></div><div class="hu-menu"><div data-expect="contrast:review">Payment successful</div></div></div>
+        <div class="hu-card hu-dim"><div class="hu-glow"></div><div class="hu-menu"><div data-expect="contrast:review" style="color: rgba(255, 255, 255, 0.5)">Products</div></div></div>
+      </div>`,
+    name: "headlessui.com card labels under a blurred glow are judged by the glow the browser draws, and a label that an opaque glow lightens or dims in places is asked about instead of passing on the card color",
+  },
+  {
+    html: `
+      <style>
+        .hf-grid { position: relative; width: 440px; padding: 24px 16px; background: rgb(255, 255, 255); color: rgb(0, 0, 0); font: 14px/20px sans-serif; }
+        .hf-glow { position: absolute; top: 20px; left: 0; width: 66%; height: 100%; background-image: linear-gradient(to right bottom, oklab(0.87 0.0045783 -0.0648386 / 0.8) 0%, oklab(0.936 0.0304823 0.0097381 / 0.6) 50%, oklch(0.985 0.002 247.839) 100%); filter: blur(40px); rotate: -2deg; translate: 0 24px; }
+        .hf-cols { display: flex; gap: 16px; }
+        .hf-col { position: relative; width: 300px; }
+        .hf-col + .hf-col { width: 124px; }
+        .hf-col h2, .hf-col h4 { margin: 0 0 8px; font: inherit; }
+      </style>
+      <div class="hf-grid"><div class="hf-glow"></div><div class="hf-cols"><div class="hf-col"><h2>Models</h2><h4>Qwen/Qwen4-35B-A3B</h4><div data-expect="contrast:certain" style="color: oklch(0.707 0.022 261.325)">Updated 5 days ago</div><div data-expect="contrast:review" style="color: rgb(110, 110, 118)">Text Generation</div></div><div class="hf-col"><h2>Spaces</h2><h4>Wan2.2 Animate</h4><div data-expect="contrast:certain" style="color: oklch(0.707 0.022 261.325)">Running</div></div></div></div>`,
+    name: "huggingface.co list titles over a blurred, tilted glow whose first gradient stop lies just outside srgb are judged over every tone of the glow, also in the column that only the soft edge of the glow reaches, the gray dates fail on all of them, and a label that holds on white but not on the glow is asked about",
+  },
+  {
+    html: `
+      <style>
+        .fz-page { width: 480px; padding: 40px 20px; background: rgb(255, 250, 248); font: 14px/20px sans-serif; }
+        .fz-stack { position: relative; height: 170px; }
+        .fz-ticket { position: absolute; inset: 0; isolation: isolate; transform: matrix(0.997564, -0.0697565, 0.0697565, 0.997564, 0, 0); }
+        .fz-shade { position: absolute; z-index: -10; inset: 28px 8px -12px 2px; background: oklab(0 0 0 / 0.07); filter: blur(30px); }
+        .fz-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .fz-copy { position: absolute; left: 60px; top: 40px; }
+        .fz-copy h2, .fz-copy p { margin: 0; font: inherit; }
+      </style>
+      <div class="fz-page"><div class="fz-stack"><div class="fz-ticket"><div class="fz-shade"></div><img class="fz-art" alt="" src="${halves("rgb(255, 255, 255)", "rgb(250, 244, 240)")}"><div class="fz-copy"><h2 ${UNPLAYED}>Find your next team.</h2><p ${UNPLAYED} style="color: rgb(105, 105, 105)">Looking for a role? Apply once.</p><p ${FAILS} style="color: rgb(150, 150, 150)">Hiring engineers? Tell us what your team needs.</p></div></div></div></div>`,
+    name: "fonzi.ai hero copy inside a ticket turned by four degrees is judged over the ticket picture and its soft shadow in the ticket's own coordinates, and a paler line on the same ticket fails",
+  },
+  {
+    html: `
+      <style>
+        .bs-page { overflow: hidden; margin-top: 62px; height: 60px; font: 14px/20px sans-serif; }
+        .bs-head { position: fixed; top: 0; left: 0; z-index: 99; width: 440px; }
+        .bs-promo { position: relative; z-index: 2; overflow: hidden; height: 62px; background: rgb(33, 66, 135) linear-gradient(90deg, rgb(65, 33, 113) 0, rgb(33, 66, 135) 20%, rgb(33, 66, 135) 80%, rgb(65, 33, 113)); }
+        .bs-col { float: left; width: 100%; }
+        .bs-col::before { content: ""; position: absolute; z-index: 0; top: 1px; left: 200px; width: 320px; height: 100px; border-radius: 100px; opacity: 0.2; background-image: linear-gradient(52.583deg, rgb(225, 220, 255) 10%, rgb(87, 124, 229) 58%); transform: matrix(-0.707107, 0.707107, 0.707107, 0.707107, 0, 0); }
+        .bs-col a { position: relative; display: flex; justify-content: flex-end; gap: 12px; padding: 21px 60px; text-decoration: none; }
+      </style>
+      <div class="bs-page"><div class="bs-head"><div class="bs-promo"><div class="bs-col"><a href="#free"><span ${FAILS} style="color: rgb(90, 110, 160)">Test on real devices</span><span ${UNPLAYED} style="color: rgb(255, 255, 255)">Register for free</span></a></div></div></div></div>`,
+    name: "browserstack.com banner link in a fixed header is judged over the header's own fill, not over the page under a wrapper that clips its overflow but cannot clip a fixed box",
+  },
+  {
+    html: `
+      <style>
+        .bl-paper { position: relative; isolation: isolate; width: 440px; padding: 16px; background: rgb(249, 247, 240); color: rgb(34, 21, 18); font: 13px/20px sans-serif; }
+        .bl-paper p { margin: 0; }
+        .bl-cover { position: relative; overflow: hidden; padding: 16px; background: rgb(108, 42, 45); color: rgb(246, 243, 232); }
+        .bl-tag { padding: 8px; background: rgb(243, 235, 220); color: rgb(226, 85, 58); font-size: 28px; line-height: 32px; }
+      </style>
+      <section class="bl-paper">
+        <p style="color: rgba(34, 21, 18, 0.74)">Voice agents for the enterprise</p>
+        <p data-expect="contrast:certain" style="color: rgb(200, 195, 185)">Research preview</p>
+        <div class="bl-cover"><span>Text to speech</span></div>
+        <div class="bl-tag"><span data-expect="contrast:review">Live</span></div>
+        <p style="margin-top: 1600px">Start building</p>
+      </section>
+      <div aria-hidden="true" style="position:fixed;inset:0;pointer-events:none;z-index:99999;opacity:0.035;background-image:url(&quot;data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E&quot;);background-repeat:repeat;background-size:256px 256px"></div>`,
+    name: "bland.ai copy under a fixed grain layer at three and a half percent opacity keeps its verdict, because the layer cannot move any color further than its opacity, and a label within that margin of the threshold stays for review",
+  },
+  {
+    html: `
+      <style>
+        .bl-paper { position: relative; isolation: isolate; width: 440px; padding: 16px; background: rgb(249, 247, 240); color: rgb(34, 21, 18); font: 13px/20px sans-serif; }
+        .bl-paper p { margin: 0; }
+        .bl-cover { position: relative; overflow: hidden; padding: 16px; background: rgb(108, 42, 45); color: rgb(246, 243, 232); }
+        .bl-tag { padding: 8px; background: rgb(243, 235, 220); color: rgb(226, 85, 58); font-size: 28px; line-height: 32px; }
+      </style>
+      <section class="bl-paper">
+        <p data-expect="contrast:review" style="color: rgba(34, 21, 18, 0.74)">Voice agents for the enterprise</p>
+        <p data-expect="contrast:review" style="color: rgb(200, 195, 185)">Research preview</p>
+        <div class="bl-cover"><span data-expect="contrast:review">Text to speech</span></div>
+        <div class="bl-tag"><span data-expect="contrast:review">Live</span></div>
+        <p data-expect="contrast:review" style="margin-top: 1600px">Start building</p>
+      </section>
+      <div aria-hidden="true" style="position:fixed;inset:0;pointer-events:none;z-index:99999;opacity:0.5;background-image:url(&quot;data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E&quot;);background-repeat:repeat;background-size:256px 256px"></div>`,
+    name: "the same grain layer at half opacity leaves every line for review, the failing one included",
+  },
+  {
+    html: `
+      <style>
+        .cb-nav { position: relative; width: 256px; height: 160px; background: rgb(255, 255, 255); color: rgb(82, 82, 82); font: 14px/32px sans-serif; }
+        .cb-scroll { height: 100%; overflow-y: auto; }
+        .cb-list { margin: 0; padding: 0 0 48px; list-style: none; }
+        .cb-list li { height: 32px; padding: 0 16px; }
+        .cb-fade { position: absolute; right: 0; bottom: 0; left: 0; height: 48px; pointer-events: none; background-image: linear-gradient(to top, rgb(255, 255, 255), rgba(0, 0, 0, 0)); }
+      </style>
+      <nav class="cb-nav"><div class="cb-scroll"><ul class="cb-list"><li>Introduction</li><li>Accordion</li><li>Breadcrumb</li><li>Button</li><li data-expect="contrast:review">Checkbox</li><li>Code snippet</li><li>Combo box</li><li>Content switcher</li><li>Data table</li><li>Date picker</li><li>Dropdown</li><li>File uploader</li></ul></div><div class="cb-fade"></div></nav>`,
+    name: "svelte.carbondesignsystem.com side navigation links that only pass under the fade at the foot of their scroller keep their verdict, and the link that rests under the fade stays for review",
+  },
+  {
+    html: `
+      <style>
+        .nw-box { position: relative; overflow: hidden; width: 440px; height: 320px; background: rgb(245, 245, 245); color: rgb(23, 23, 23); font: 14px/24px sans-serif; }
+        .nw-box p { margin: 0; padding: 8px 16px 0; }
+        .nw-fade { position: absolute; z-index: 10; inset: 0; pointer-events: none; background-image: linear-gradient(oklab(0 0 0 / 0) calc(100% - 120px), rgb(245, 245, 245) 100%); }
+      </style>
+      <div class="nw-box"><p>Style React Native with Tailwind</p><p data-expect="contrast:certain" style="color: rgb(170, 170, 170)">Works on every platform</p><p style="margin-top: 180px" data-expect="contrast:review">Read the quick start</p><div class="nw-fade"></div></div>`,
+    name: "nativewind.dev copy under the clear part of a gradient that fades the foot of its box keeps its verdict, and a line inside the fade stays for review",
+  },
+  {
+    html: `
+      <style>
+        .ap-slide { position: relative; width: 440px; height: 150px; margin-bottom: 12px; font: 17px/24px sans-serif; }
+        .ap-card { display: grid; }
+        .ap-card::before { content: ""; position: absolute; inset: 0; z-index: 0; background: rgb(245, 245, 247); clip-path: inset(1px round 30px); }
+        .ap-copy { position: absolute; top: 32px; left: 32px; }
+        .ap-copy h2, .ap-copy p { margin: 0; font: inherit; }
+      </style>
+      <div class="ap-slide"><div class="ap-card"><div class="ap-copy">
+        <h2 ${UNPLAYED} style="color: rgb(29, 29, 31)">iPhone Duo</h2>
+        <p ${FAILS} style="color: rgb(118, 118, 118)">Hello, hello.</p>
+        <a ${UNPLAYED} href="#buy" style="color: rgb(0, 102, 204)">Buy</a>
+      </div></div></div>`,
+    name: "apple.com/iphone card whose fill is a ::before at z-index 0 on a box that is not positioned is judged over that fill, so a line that passes on the white page fails on the card",
+  },
+  {
+    html: `
+      <style>
+        .sh-glow { position: relative; overflow: hidden; width: 440px; height: 200px; margin-bottom: 12px; background: rgb(4, 30, 24); font: 16px/24px sans-serif; }
+        .sh-glow::before { content: ""; position: absolute; z-index: 0; top: 20px; left: -120px; width: 480px; height: 176px; border-radius: 9999px; rotate: -20deg; background-image: radial-gradient(rgba(12, 60, 49, 0.5), rgba(0, 0, 0, 0)); }
+        .sh-glow p { position: relative; margin: 0; padding: 24px 24px 0; }
+      </style>
+      <section class="sh-glow">
+        <p ${UNPLAYED} style="color: rgb(255, 255, 255)">High-intent shoppers</p>
+        <p ${FAILS} style="color: rgb(60, 90, 80)">Based on an external study</p>
+      </section>`,
+    name: "shopify.com section copy over a glow that is a ::before turned by twenty degrees is judged over the turned glow, and a dim line on the same section fails",
+  },
+  {
+    html: `
+      <style>
+        .sh-band { width: 440px; margin-bottom: 12px; padding: 16px; background: rgb(2, 9, 10); }
+        .sh-tabs { background-image: linear-gradient(90deg, rgb(95, 213, 182), rgb(103, 189, 196)); -webkit-background-clip: text; background-clip: text; font: 330 32px/1 sans-serif; }
+        .sh-tabs span { color: rgb(113, 113, 122); }
+      </style>
+      <section class="sh-band"><div class="sh-tabs" role="tablist"><span role="tab" style="color: rgb(255, 255, 255)">Sell everywhere.</span><span role="tab"> Online and in person.</span><span role="tab" data-expect="contrast:certain" style="color: rgb(60, 60, 66)"> Locally.</span></div></section>
+      <section class="sh-band" style="background: rgb(255, 255, 255)"><div class="sh-tabs" role="tablist"><span role="tab">Across AI.</span><span role="tab" data-expect="contrast:certain" style="color: rgb(200, 200, 205)"> On social.</span></div></section>`,
+    name: "shopify.com tab labels with their own color inside a heading whose gradient is clipped to its text are judged against the band behind the heading, not against the gradient",
+  },
+  {
+    html: `
+      <style>
+        .cl-fade { width: 300px; margin-bottom: 12px; background: rgb(247, 247, 248); color: rgb(19, 19, 22); font: 13px/20px sans-serif; mask-image: linear-gradient(rgba(0, 0, 0, 0) 0%, rgb(255, 255, 255) 30%, rgb(255, 255, 255) 70%, rgba(0, 0, 0, 0) 100%); }
+        .cl-port { position: relative; height: 240px; overflow: hidden; }
+        .cl-list { margin: 0; padding: 0; list-style: none; }
+        .cl-list li { height: 20px; padding: 10px 12px; }
+      </style>
+      <div class="cl-fade"><div class="cl-port"><ul class="cl-list" style="transform: translateY(-80px)">
+        <li>Sara</li><li>Paul</li><li>Theo</li><li>Guillermo</li><li>Patrick</li><li>Lee</li><li>Zeno</li><li data-expect="contrast:certain" style="color: rgb(150, 150, 150)">Mitchell</li><li>Dane</li><li>Cassidy</li>
+      </ul></div></div>
+      <div class="cl-fade"><div class="cl-port"><ul class="cl-list">
+        <li data-expect="contrast:certain">Theo</li><li>Guillermo</li><li>Patrick</li><li>Lee</li><li>Zeno</li><li data-expect="contrast:certain">Mitchell</li>
+      </ul></div></div>`,
+    name: "clerk.com testimonials that a script slides through the fade of a mask are judged without the fade, and the same list at rest fails where the fade leaves too little",
+  },
+  {
+    html: `
+      <style>
+        .vc-panel { position: relative; isolation: isolate; overflow: hidden; width: 440px; height: 120px; border-radius: 2px; background: rgb(10, 10, 10); font: 14px/20px sans-serif; }
+        .vc-panel::before { content: ""; position: absolute; inset: 0; z-index: 10; padding: 1px; border-radius: 2px; background: linear-gradient(rgb(46, 46, 46), rgb(0, 0, 0)); mask-image: linear-gradient(rgb(0, 0, 0) 0 0), linear-gradient(rgb(0, 0, 0) 0 0); mask-clip: content-box, border-box; mask-composite: exclude; pointer-events: none; }
+        .vc-panel img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.1; }
+        .vc-panel button { all: unset; position: relative; z-index: 10; display: block; padding: 0 16px; }
+        .vc-panel p { position: relative; margin: 0; padding: 16px 16px 0; }
+      </style>
+      <div class="vc-panel">
+        <img alt="" src="${halves("rgb(10, 10, 10)", "rgb(40, 40, 40)")}">
+        <button type="button"><span style="color: rgb(237, 237, 237)">Availability</span></button>
+        <button type="button"><span data-expect="contrast:certain" style="color: rgb(90, 90, 90)">Latency</span></button>
+        <p style="color: rgb(161, 161, 161)">Provider degraded?</p>
+      </div>`,
+    name: "vercel.com/ai-gateway panel whose gradient border is a ::before cut out by two mask layers at the z-index of its tabs is judged with the tabs above the border and the caption under it",
+  },
+  {
+    html: `
+      <style>
+        .vc-models { position: relative; width: 440px; margin-bottom: 12px; background: rgb(0, 0, 0); color: rgb(161, 161, 161); font: 14px/20px sans-serif; }
+        .vc-rows { position: relative; overflow-x: auto; }
+        .vc-rows a { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 8px; color: inherit; text-decoration: none; }
+        .vc-rows b { color: rgb(237, 237, 237); font-weight: 500; }
+        .vc-rows s { color: rgb(143, 143, 143); }
+        .vc-off { padding: 4px 8px; background: rgb(237, 237, 237); color: rgb(10, 10, 10); font-size: 12px; }
+        .vc-more { position: absolute; inset: auto 0 0; z-index: 10; display: flex; justify-content: center; align-items: center; height: 52px; background-image: linear-gradient(to top, rgb(0, 0, 0) 25%, rgba(0, 0, 0, 0) 100%); }
+        .vc-more button { height: 32px; padding: 0 10px; border: 0; border-radius: 99px; background: rgb(10, 10, 10); color: rgb(237, 237, 237); font: 500 14px sans-serif; box-shadow: 0 0 0 1px rgb(46, 46, 46); }
+        .vc-sheen { background-image: linear-gradient(rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0)); }
+        .vc-edge { background: linear-gradient(to top, rgb(0, 0, 0), rgba(0, 0, 0, 0)) no-repeat left bottom / 100% 12px; }
+      </style>
+      <div class="vc-models">
+        <div class="vc-rows">
+          <a href="#kimi"><b>Kimi K3</b><span class="vc-off">-10%</span><s>$1.00/M</s><b>$0.90/M</b><span>Text</span></a>
+          <a href="#glm"><b data-expect="contrast:review">GLM 5.2</b><span class="vc-off" data-expect="contrast:review">-25%</span><s data-expect="contrast:review">$0.75/M</s><b data-expect="contrast:review">$0.56/M</b><span data-expect="contrast:review">Vision</span><i data-expect="contrast:certain" style="color: rgb(70, 70, 70)">Faint</i></a>
+        </div>
+        <div class="vc-more"><button type="button">Show more</button></div>
+      </div>
+      <div class="vc-models">
+        <div class="vc-rows">
+          <a href="#qwen"><b>Qwen 4</b><span>Image</span></a>
+          <a href="#nova"><b>Nova 3</b><span>Audio</span></a>
+        </div>
+        <div class="vc-more vc-sheen"></div>
+      </div>
+      <div class="vc-models">
+        <div class="vc-rows">
+          <a href="#flux"><b>Flux 3</b><span>Image</span></a>
+          <a href="#veo"><b>Veo 5</b><span>Video</span></a>
+        </div>
+        <div class="vc-more vc-edge"></div>
+      </div>`,
+    name: "vercel.com model table whose last row sits under the gradient of a Show more bar is left for review unless it fails on its own, and a row under a sheen that cannot hurt it or beside a gradient placed clear of it passes",
+  },
+  {
+    html: `
+      <style>
+        .lin-shot { position: relative; width: 440px; height: 272px; margin-top: 0.4px; background: rgb(8, 9, 10); font: 16px/24px sans-serif; }
+        .lin-shot img { position: absolute; left: 0; top: 32px; display: block; width: 440px; height: 240px; }
+        .lin-chip { position: absolute; left: 24px; top: 40px; z-index: 1; padding: 2px 8px; border-radius: 4px; background: rgba(94, 106, 210, 0.2); backdrop-filter: blur(8px); color: rgb(130, 143, 255); font-size: 10px; }
+      </style>
+      <div class="lin-shot">
+        <img alt="" src="${halves("rgb(20, 22, 24)", "rgb(230, 230, 230)")}">
+        <div class="lin-chip" ${UNPLAYED}>Beta</div>
+      </div>`,
+    name: "linear.app frosted badge beside the top edge of a screenshot that starts partway into a pixel is judged by the screenshot's pixels",
+  },
+  {
+    html: `
+      <style>
+        .lin-pane { position: relative; width: 440px; height: 120px; background: rgb(8, 9, 10); font: 16px/24px sans-serif; }
+        .lin-pane p { position: absolute; left: 20px; top: 54px; margin: 0; color: rgb(247, 248, 248); font-weight: 700; }
+        .lin-tag { position: absolute; left: 24px; top: 36px; z-index: 1; padding: 2px 8px; border-radius: 4px; background: rgba(94, 106, 210, 0.2); backdrop-filter: blur(8px); color: rgb(130, 143, 255); font-size: 10px; }
+      </style>
+      <div class="lin-pane">
+        <p data-expect="contrast:review">Workbench</p>
+        <div class="lin-tag" data-expect="contrast:review">Beta</div>
+      </div>`,
+    name: "linear.app frosted badge with a caption behind its lower edge is left for review, because the blur smears the caption under the label",
+  },
+  {
+    html: `
+      <style>
+        .lin-hero { position: relative; overflow: clip visible; width: 440px; height: 240px; margin-bottom: 8px; background: rgb(8, 9, 10); }
+        .lin-stage { position: relative; height: 80px; pointer-events: none; }
+        .lin-stage img { position: absolute; left: 0; top: 0; display: block; width: 440px; height: 240px; }
+        .lin-copy { position: relative; padding: 0 8px; }
+        .lin-title { margin: 0; color: rgb(247, 248, 248); font: 500 24px/24px sans-serif; letter-spacing: -0.48px; white-space: pre-line; }
+        .lin-word { display: inline-block; translate: 0px; }
+        .lin-tight .lin-word + .lin-word { margin-left: -24px; }
+      </style>
+      <section class="lin-hero">
+        <div class="lin-stage"><img alt="" src="${halves("rgb(20, 22, 24)", "rgb(230, 230, 230)")}"></div>
+        <div class="lin-copy">
+          <h1 class="lin-title"><span class="lin-word" ${UNPLAYED}>Turn</span> <span class="lin-word" ${UNPLAYED}>customer</span>
+<span class="lin-word" ${UNPLAYED}>signals</span> <span class="lin-word" ${UNPLAYED}>into</span></h1>
+          <h2 class="lin-title" style="margin-left: 232px"><span class="lin-word" ${FAILS}>what</span> <span class="lin-word" ${FAILS}>you</span>
+<span class="lin-word" ${FAILS}>build</span> <span class="lin-word" ${FAILS}>next</span></h2>
+          <h3 class="lin-title lin-tight"><span class="lin-word" data-expect="contrast:review">Signals</span><span class="lin-word" data-expect="contrast:review">Signals</span></h3>
+        </div>
+      </section>`,
+    name: "linear.app/signals heading split into inline-block words is judged word by word over the picture behind it, and words whose glyphs run into each other are left for review",
+  },
+  {
+    html: `
+      <style>
+        .lin-page { position: relative; width: 440px; height: 518px; background: rgb(235, 235, 235); }
+        .lin-bar { position: absolute; left: 0; right: 0; height: 72px; isolation: isolate; font: 14px/20px sans-serif; }
+        .lin-bar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgb(8, 9, 10) 0%, rgba(0, 0, 0, 0) 100%); pointer-events: none; }
+        .lin-bar a { position: absolute; left: 16px; color: rgb(247, 248, 248); text-decoration: none; }
+        .lin-over::before { z-index: auto; }
+        .lin-flow::before { position: static; display: block; height: 72px; }
+        .lin-scrim::before { content: none; }
+        .lin-scrim::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(8, 9, 10) 0%, rgba(0, 0, 0, 0) 100%); }
+        .lin-worded::before { content: "New"; }
+        .lin-sunk a { z-index: -2; }
+      </style>
+      <div class="lin-page">
+        <header class="lin-bar" style="top: 0">
+          <a href="#product" style="top: 2px" ${UNPLAYED}>Product</a>
+          <a href="#pricing" style="top: 50px" data-expect="contrast:certain">Pricing</a>
+        </header>
+        <header class="lin-bar lin-over" style="top: 74px"><a href="#customers" style="top: 2px; position: static" data-expect="contrast:review">Customers</a></header>
+        <header class="lin-bar lin-worded" style="top: 148px"><a href="#docs" style="top: 2px; left: 80px" data-expect="contrast:review">Docs</a></header>
+        <header class="lin-bar lin-sunk" style="top: 222px"><a href="#blog" style="top: 2px" data-expect="contrast:review">Blog</a></header>
+        <header class="lin-bar lin-over" style="top: 296px"><a href="#method" style="top: 2px" ${UNPLAYED}>Method</a></header>
+        <header class="lin-bar lin-flow" style="top: 370px"><a href="#changelog" style="top: 2px" data-expect="contrast:review">Changelog</a></header>
+        <header class="lin-bar lin-scrim" style="top: 444px"><span data-expect="contrast:review" style="color: rgb(247, 248, 248)">Contact</span></header>
+      </div>`,
+    name: "linear.app header link over the gradient its bar paints from a pseudo-element under its content is judged through that gradient, and a pseudo-element that paints above the link or carries text is left for review",
+  },
+  {
+    html: `
+      <style>
+        .doc-column { position: relative; width: 448px; height: 248px; overflow: hidden; background: rgb(8, 9, 10); font: 15px/20px sans-serif; }
+        .doc-sheet { position: relative; isolation: isolate; margin: 0 24px; height: 320px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; background: rgb(20, 21, 22); color: rgb(247, 248, 248); }
+        .doc-bar { position: relative; z-index: 2; padding: 12px 16px 0; color: rgb(138, 143, 152); }
+        .doc-body { overflow: hidden; padding: 0 16px; }
+        .doc-label { display: block; opacity: 0.8; padding: 8px 0; color: rgb(138, 143, 152); }
+        .doc-box { position: relative; opacity: 0.8; padding: 8px 12px; border: 1px solid rgba(255, 255, 255, 0.05); border-radius: 12px; background: rgb(22, 23, 24); }
+        .doc-column .lin-mask { position: absolute; inset: 0; z-index: 0; width: 448px; height: 248px; pointer-events: none; }
+      </style>
+      <div class="doc-column">
+        <div class="doc-sheet">
+          <div class="doc-bar"><span ${UNPLAYED}>Restricted</span></div>
+          <div class="doc-body">
+            <span class="doc-label" ${FAILS}>Trigger</span>
+            <div class="doc-box"><span ${UNPLAYED}>Schedule</span></div>
+            <span class="doc-label" ${FAILS}>Instructions</span>
+            <div class="doc-box"><strong data-expect="contrast:review">Beta readiness</strong></div>
+            <span class="doc-label" data-expect="contrast:review">How should it appear?</span>
+          </div>
+        </div>
+        ${fade("doc-fade", [1, 0], [26, 62])}
+      </div>`,
+    name: "linear.app/documents rows of a document card under an svg fade that hides the last one",
+  },
+  {
+    html: `
+      <style>
+        .lid-column { position: relative; width: 448px; overflow: hidden; background: rgb(8, 9, 10); font: 15px/20px sans-serif; }
+        .lid-sheet { position: relative; isolation: isolate; margin: 0 24px; padding: 8px 16px; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; background: rgb(20, 21, 22); color: rgb(247, 248, 248); }
+        .lid-row { padding: 8px 0; }
+        .lid-row > span { opacity: 0.8; }
+        .lid-fade { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; height: 60px; pointer-events: none; }
+        .lid-column .lin-mask { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+      </style>
+      <div class="lid-column">
+        <div class="lid-sheet">
+          <div class="lid-row"><span data-expect="contrast:review" style="padding: 2px 8px; border-radius: 4px; background: rgba(94, 106, 210, 0.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); opacity: 1">Beta</span></div>
+          <div class="lid-row"><span data-expect="contrast:review" style="opacity: 1">Inside a wrapped fade</span></div>
+          <div class="lid-fade">${fade("lid-fade", [1, 0], [0, 100])}</div>
+        </div>
+      </div>`,
+    name: "linear.app/documents text and a frosted badge under a fade that sits in a wrapper of its own inside the card",
+  },
 ];
 
 describe("contrast on more rows taken from real pages", () => {
@@ -510,14 +1306,17 @@ describe("contrast on more rows taken from real pages", () => {
     ]);
   });
 
-  it("mintlify.com testimonial text over a photo card names the photo, not cover, unless a plain panel also blocks it", async () => {
+  it("mintlify.com testimonial text over a photo card passes where the scrim is dark enough for any photo, and names the photo, not cover, where it is not", async () => {
     document.body.innerHTML = `<section>
       <div style="position: relative; width: 480px; height: 360px; background: rgb(250, 248, 245); font: 14px/20px sans-serif">
         <button type="button" style="all: unset; display: inline-block; width: 100%; height: 100%">
-          <img alt="" src="${still("rgb(90, 90, 90)")}" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover">
+          <img alt="" src="${DRAWING}" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover">
           <div style="position: absolute; inset: 0; background-image: linear-gradient(to top, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.4), rgba(0, 0, 0, 0))"></div>
           <div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 24px">
             <p id="quote" style="margin: 0; color: rgb(255, 255, 255)">Matt Palmer</p>
+          </div>
+          <div style="position: absolute; left: 0; right: 0; top: 0; padding: 24px">
+            <p id="role" style="margin: 0; color: rgb(255, 255, 255)">Head of Developer Relations</p>
           </div>
         </button>
         <span style="pointer-events: none; position: absolute; inset: 0; z-index: 10; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1)"></span>
@@ -541,7 +1340,8 @@ describe("contrast on more rows taken from real pages", () => {
         .toSorted()
     ).toStrictEqual([
       `boxed:review:${COVERED_REASON}`,
-      `quote:review:${MEDIA_REASON}`,
+      ...(REPLAYS ? [] : [`quote:review:${MEDIA_REASON}`]),
+      `role:review:${MEDIA_REASON}`,
       `split:review:${COVERED_REASON}`,
     ]);
   });
@@ -662,6 +1462,26 @@ describe("contrast on more rows taken from real pages", () => {
       ).toStrictEqual(["review"]);
     }
   );
+
+  it("linear.app/workbench muted headline words with a faint glow are judged by the glow that shows beside the glyphs", async () => {
+    await loadFonts();
+
+    document.body.innerHTML = `<section>
+      <style>
+        .wb-title { margin: 0; padding: 24px; background: rgb(8, 9, 10); font: 590 48px/50.4px pomitka-sans; letter-spacing: -0.96px; color: rgb(138, 143, 152); }
+        .wb-title span { display: inline-block; text-shadow: rgba(255, 255, 255, 0.3) 0 0 2px; }
+        .wb-dim { color: rgb(98, 102, 109); }
+        .wb-title .wb-run { display: inline; }
+      </style>
+      <h1 class="wb-title"><span>cloud</span> <span>IDE</span> <span>all</span></h1>
+      <h1 class="wb-title wb-dim"><span data-expect="contrast:review">cloud</span> <span data-expect="contrast:review">IDE</span> <span data-expect="contrast:review">all</span></h1>
+      <h1 class="wb-title" style="width: 260px"><span class="wb-run" data-expect="contrast:review">A cloud IDE for all</span></h1>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
 
   it.each([0, 160])(
     "reshaped.so sidebar items under a fixed header fade keep their verdicts at inner scrollTop %i",
@@ -848,9 +1668,9 @@ describe("contrast on more rows taken from real pages", () => {
         .toSorted()
     ).toStrictEqual([
       "loose:certain:rgb(255 255 255)",
-      `open:review:${MEDIA_REASON}`,
+      ...(REPLAYS ? [] : [`open:review:${MEDIA_REASON}`]),
       "screened-dim:certain:rgb(10 40 80)",
-      `sibling:review:${MEDIA_REASON}`,
+      ...(REPLAYS ? [] : [`sibling:review:${MEDIA_REASON}`]),
       "white-dim:certain:rgb(10 40 80)",
     ]);
   });
@@ -885,14 +1705,14 @@ describe("contrast on more rows taken from real pages", () => {
       </style>
       <div style="background: rgb(255, 255, 255); padding: 20px">
         ${capPill(`<b style="position: relative">New</b>`)}
-        ${capPill(`<div style="background: rgba(255, 255, 255, 0.5)"><b data-expect="contrast:review" style="position: relative">New</b></div>`)}
-        ${capPill(`<div style="background: rgb(255, 255, 255)"><b data-expect="contrast:review" style="position: relative">New</b></div>`)}
+        ${capPill(`<div style="background: rgba(255, 255, 255, 0.5)"><b ${UNPLAYED} style="position: relative">New</b></div>`)}
+        ${capPill(`<div style="background: rgb(255, 255, 255)"><b ${UNPLAYED} style="position: relative">New</b></div>`)}
         <div class="cap low" style="color: rgb(160, 200, 255)"><b data-expect="contrast:certain">New</b></div>
       </div>
       <div style="padding: 30px; background: rgb(255, 255, 255) linear-gradient(in oklab, rgb(0, 0, 0), rgb(40, 40, 40))">
         <div style="position: relative; z-index: -1; background: rgb(255, 255, 255)">
           <div style="position: relative; height: 120px; padding: 8px; background-image: linear-gradient(in oklab, rgb(235, 245, 255) 0%, rgba(0, 0, 0, 0) 50%); font: 500 14px/20px sans-serif">
-            <p data-expect="contrast:review" style="margin: 0; color: rgb(23, 23, 23)">Custom Rules</p>
+            <p data-expect="contrast:${REPLAYS ? "certain" : "review"}" style="margin: 0; color: rgb(23, 23, 23)">Custom Rules</p>
           </div>
         </div>
       </div>
