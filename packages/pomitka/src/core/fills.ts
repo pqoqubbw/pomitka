@@ -1445,13 +1445,24 @@ const markIn = (
 const WILL_ISOLATE =
   /(?:^|,)\s*(?:backdrop-filter|clip-path|filter|isolation|mask|mask-image|mix-blend-mode|opacity|perspective|rotate|scale|transform|translate)\s*(?:,|$)/u;
 
-const stacks = (style: CSSStyleDeclaration): boolean =>
-  (style.position !== "static" && style.zIndex !== "auto") ||
-  style.opacity !== "1" ||
+const ITEM_HOLDERS = /^(?:inline-)?(?:flex|grid)$/u;
+
+const lifts = (style: CSSStyleDeclaration, item: boolean): boolean =>
+  style.position === "fixed" ||
+  style.position === "sticky" ||
+  ((style.position !== "static" || item) && style.zIndex !== "auto") ||
   style.transform !== "none" ||
+  style.translate !== "none" ||
+  style.scale !== "none" ||
+  style.rotate !== "none" ||
+  style.perspective !== "none";
+
+const stacks = (style: CSSStyleDeclaration, item: boolean): boolean =>
+  lifts(style, item) ||
+  style.opacity !== "1" ||
   style.filter !== "none" ||
+  (style.backdropFilter ?? "none") !== "none" ||
   style.isolation === "isolate" ||
-  style.perspective !== "none" ||
   !["none", "root"].includes(
     (style as { viewTransitionName?: string }).viewTransitionName ?? "none"
   ) ||
@@ -1463,11 +1474,8 @@ const stacks = (style: CSSStyleDeclaration): boolean =>
   style.contain === "strict" ||
   style.contain === "content";
 
-const formsContext = (style: CSSStyleDeclaration): boolean =>
-  stacks(style) || style.willChange !== "auto";
-
-const isolating = (style: CSSStyleDeclaration): boolean =>
-  stacks(style) || WILL_ISOLATE.test(style.willChange);
+const formsContext = (style: CSSStyleDeclaration, item = false): boolean =>
+  stacks(style, item) || WILL_ISOLATE.test(style.willChange);
 
 const pseudoLook = (host: Element, style: CSSStyleDeclaration): Look => {
   const fills: Fill[] = [];
@@ -1550,7 +1558,9 @@ const raisedAbove = (
       const z = style.position === "static" ? 0 : (zOf(style.zIndex) ?? 0);
 
       if (z > level || (z === level && !fill.after)) {
-        return true;
+        return !steps
+          .slice(index + 1, at)
+          .some((between) => paintsBox(between.style));
       }
 
       if (z < level || context) {
@@ -1931,7 +1941,13 @@ const blendsAlone = (
       return -1;
     }
 
-    if (index >= at && isolating(step.style)) {
+    if (
+      index >= at &&
+      formsContext(
+        step.style,
+        ITEM_HOLDERS.test(steps[index + 1]?.style.display ?? "")
+      )
+    ) {
       return index;
     }
   }

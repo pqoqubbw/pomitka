@@ -4289,7 +4289,10 @@ const showsBelow = (
         return true;
       }
 
-      sealed &&= layer.opacity === 1 && layer.group === null;
+      sealed &&=
+        layer.opacity === 1 &&
+        layer.group === null &&
+        !(Number(layer.style.zIndex) < 0);
 
       if (sealed && sealsBelow(item, text, ctx)) {
         return false;

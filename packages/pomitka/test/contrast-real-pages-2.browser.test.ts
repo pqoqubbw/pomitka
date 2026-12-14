@@ -80,6 +80,11 @@ const heroOf = (back: string, banner: string, pills: string): string => `
     <div style="position: relative; z-index: ${banner}; display: flex; gap: 16px; padding: 40px 200px">${pills}</div>
   </div>`;
 
+const mixPill = (fill: string, color: string, mark = ""): string =>
+  `<div class="mix ${fill}" style="color: ${color}"><b ${mark} style="position: relative">New</b></div>`;
+const capPill = (inner: string): string =>
+  `<div class="cap" style="color: rgb(160, 200, 255)">${inner}</div>`;
+
 const CHIP_RING =
   "rgba(255, 255, 255, 0.145) 0 0 0 1px, rgba(0, 0, 0, 0.04) 0 4px 8px 0, rgb(0, 0, 0) 0 0 0 1px";
 const chipOf = (id: string, style: string, text: string): string =>
@@ -724,12 +729,60 @@ describe("contrast on more rows taken from real pages", () => {
         )
         .toSorted()
     ).toStrictEqual([
-      `loose:review:a pseudo-element paints over or under the text`,
+      "loose:certain:rgb(255 255 255)",
       `open:review:${MEDIA_REASON}`,
       "screened-dim:certain:rgb(10 40 80)",
       `sibling:review:${MEDIA_REASON}`,
       "white-dim:certain:rgb(10 40 80)",
     ]);
+  });
+
+  it("a blended pill fill shows its own color inside a sticky header, a turned wrapper and a flex item with z-index, which isolate it like any stacking context", async () => {
+    document.body.innerHTML = `<section>
+      <style>
+        .mix { position: relative; display: inline-flex; padding: 4px 12px; font: 500 14px/24px sans-serif; }
+        .mix::before { content: ""; position: absolute; inset: 0; background: rgb(10, 40, 80); }
+        .mix.lighten::before { mix-blend-mode: lighten; }
+        .mix.screen::before { mix-blend-mode: screen; }
+      </style>
+      <div style="background: rgb(255, 255, 255); padding: 20px">
+        <div style="position: sticky; top: 0">${mixPill("lighten", "rgb(160, 200, 255)")}${mixPill("screen", "rgb(20, 60, 120)", `data-expect="contrast:certain"`)}</div>
+        <div style="rotate: 0deg">${mixPill("lighten", "rgb(160, 200, 255)")}</div>
+        <div style="display: flex"><div style="z-index: 1">${mixPill("lighten", "rgb(160, 200, 255)")}</div></div>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("a pseudo-element fill is no floor where the page paints around it in another order: over a wrapper's own background, or sunk under a block on a host that only hints will-change: scroll-position", async () => {
+    document.body.innerHTML = `<section>
+      <style>
+        .cap { position: relative; display: inline-flex; padding: 4px 12px; font: 500 14px/24px sans-serif; }
+        .cap::before { content: ""; position: absolute; inset: 0; background: rgb(10, 40, 80); }
+        .cap.low { will-change: scroll-position; }
+        .cap.low::before { z-index: -1; }
+      </style>
+      <div style="background: rgb(255, 255, 255); padding: 20px">
+        ${capPill(`<b style="position: relative">New</b>`)}
+        ${capPill(`<div style="background: rgba(255, 255, 255, 0.5)"><b data-expect="contrast:review" style="position: relative">New</b></div>`)}
+        ${capPill(`<div style="background: rgb(255, 255, 255)"><b data-expect="contrast:review" style="position: relative">New</b></div>`)}
+        <div class="cap low" style="color: rgb(160, 200, 255)"><b data-expect="contrast:certain">New</b></div>
+      </div>
+      <div style="padding: 30px; background: rgb(255, 255, 255) linear-gradient(in oklab, rgb(0, 0, 0), rgb(40, 40, 40))">
+        <div style="position: relative; z-index: -1; background: rgb(255, 255, 255)">
+          <div style="position: relative; height: 120px; padding: 8px; background-image: linear-gradient(in oklab, rgb(235, 245, 255) 0%, rgba(0, 0, 0, 0) 50%); font: 500 14px/20px sans-serif">
+            <p data-expect="contrast:review" style="margin: 0; color: rgb(23, 23, 23)">Custom Rules</p>
+          </div>
+        </div>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
   it("vercel.com tilted chips: a neighbor's shadow ring counts only where its turned box reaches the glyphs", async () => {
