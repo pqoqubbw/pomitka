@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { COVERED_REASON, MEDIA_REASON } from "../src/core/reasons";
+import {
+  COVERED_REASON,
+  MEDIA_REASON,
+  ROUNDING_REASON,
+} from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import { loadFonts } from "../src/ui/fonts";
 import type { Engine } from "../src/watch/engine";
@@ -1853,6 +1857,30 @@ describe("contrast on more rows taken from real pages", () => {
       REPLAYS
         ? ["docs", "certain", "rgb(255 255 255)", 3.09]
         : ["docs", "certain", "rgb(250 250 250)", 2.96],
+    ]);
+  });
+
+  it("react.doctor: a line number that fails by a hair over tinted rows of a diff reports the ratio that is painted as within rounding, not a doubt about a cover", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: rgb(255, 255, 255)">
+      <div style="position: relative; width: 360px; height: 200px; border-radius: 8px; background: rgb(250, 250, 250)">
+        <div style="position: absolute; left: 0; top: 0; width: 360px; height: 170px; border-radius: 8px; background-image: linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255))"></div>
+        <div style="position: absolute; left: 40px; top: 40px; width: 300px; height: 120px; border-radius: 11px; background: rgba(255, 255, 255, 0.66)"></div>
+        <div style="position: absolute; left: 40px; top: 96px; width: 300px; height: 31px; background: color(display-p3 0 1 0.357 / 0.05)"></div>
+        <div id="num" style="position: absolute; left: 57px; top: 100px; color: rgba(0, 0, 0, 0.53); font: 13px/23px sans-serif">52</div>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()].map(({ data, el, reason, tier }) => [
+        el.id,
+        tier,
+        reason,
+        data?.ratio,
+      ])
+    ).toStrictEqual([
+      ["num", "review", REPLAYS ? ROUNDING_REASON : COVERED_REASON, 4.38],
     ]);
   });
 });

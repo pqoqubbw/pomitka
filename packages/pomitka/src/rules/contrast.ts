@@ -8152,6 +8152,28 @@ const refined = (
   return exact?.tier === "certain" ? exact : found;
 };
 
+const uncovered = (
+  el: Element,
+  sample: Sample,
+  found: Finding | null,
+  outcome: Outcome,
+  ctx: RuleContext
+): Finding | null => {
+  if (
+    found?.reason !== COVERED_REASON ||
+    outcome.loose ||
+    outcome.veiled ||
+    !Number.isFinite(outcome.best) ||
+    outcome.seen >= needOf(sample, ctx)
+  ) {
+    return found;
+  }
+
+  const painted = replayFailed(el, sample, outcome, ctx);
+
+  return painted?.tier === "review" ? painted : found;
+};
+
 const replayed = (
   el: Element,
   found: Finding | null,
@@ -8202,7 +8224,9 @@ const replayed = (
   }
 
   if (outcome.best >= need) {
-    return outcome.waits ? keptOr(el, found, ctx) : found;
+    return outcome.waits
+      ? keptOr(el, found, ctx)
+      : uncovered(el, sample, found, outcome, ctx);
   }
 
   if (outcome.loose) {
