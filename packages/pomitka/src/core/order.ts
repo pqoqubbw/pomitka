@@ -19,7 +19,6 @@ type Painter = { el: Element; fore: Fore | null };
 type Step = {
   stacks: boolean;
   placed: boolean;
-  fixed: boolean;
   flow: boolean;
   floats: boolean;
   z: number;
@@ -100,7 +99,6 @@ const own = (node: Element, s: CSSStyleDeclaration, text: boolean): number =>
     : BLOCK;
 
 const stepFrom = (s: CSSStyleDeclaration, item: boolean): Step => ({
-  fixed: s.position === "fixed",
   floats: s.float !== "none",
   flow: item || s.display.startsWith("inline-") || s.float !== "none",
   order: item ? Math.trunc(Number(s.order)) || 0 : 0,
@@ -350,16 +348,13 @@ const paintsBelow = (painter: Element, floor: Element): boolean => {
 
 const sunkBelow = (
   text: Element,
-  paints: (owner: Element, pinned: boolean) => boolean
+  paints: (owner: Element) => boolean
 ): boolean => {
   let sunk = false;
-  let pinned = false;
 
   for (let at: Element | null = text; at;) {
     const parent = flatParentOf(at);
     const step = stepOf(at, parent);
-
-    pinned ||= step.fixed;
 
     if (step.stacks) {
       sunk = step.z < 0;
@@ -370,7 +365,7 @@ const sunkBelow = (
       parent !== null &&
       !canvasOf(parent) &&
       !isolates(parent) &&
-      paints(parent, pinned)
+      paints(parent)
     ) {
       return true;
     }

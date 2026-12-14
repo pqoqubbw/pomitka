@@ -186,7 +186,7 @@ type Layer = {
   contents: boolean;
 };
 
-type Canvas = { color: Rgba; unknown: boolean };
+type Canvas = { color: Rgba; sheer: boolean; unknown: boolean };
 
 type SheetScan = {
   at: number;
@@ -853,6 +853,7 @@ const canvasColor = (ctx: RuleContext): Canvas =>
 
     return {
       color: unpremultiply(over(premultiply(source), premultiply(WHITE))),
+      sheer: source.a > 0 && source.a < 1,
       unknown: source.a < 1 && dark,
     };
   });
@@ -3281,7 +3282,10 @@ const reasonOf = (
   return (
     textReason(sample.from, sample.style, sample.fg.rgba.a, ctx) ??
     walked.reasons[0] ??
-    (!walked.opaque && canvas.unknown ? SCHEME_REASON : null)
+    (!walked.opaque && canvas.unknown ? SCHEME_REASON : null) ??
+    (!walked.opaque && canvas.sheer && walked.tints.length > 0
+      ? BLEND_REASON
+      : null)
   );
 };
 
@@ -3844,7 +3848,13 @@ const lidded = (
 
   const bases = variantsOf(walked).flatMap((variant) =>
     SHADES.map((shade) => {
-      composeMixes(inner, fg, { color: shade, unknown: false }, ctx, variant);
+      composeMixes(
+        inner,
+        fg,
+        { color: shade, sheer: false, unknown: false },
+        ctx,
+        variant
+      );
 
       return { ...BACK_MIX };
     })
@@ -4189,10 +4199,16 @@ const mixesOver = (
       });
 
       for (const shade of shades) {
-        composeMixes(top, fg, { color: shade, unknown: false }, ctx, {
-          ...variant,
-          fills,
-        });
+        composeMixes(
+          top,
+          fg,
+          { color: shade, sheer: false, unknown: false },
+          ctx,
+          {
+            ...variant,
+            fills,
+          }
+        );
 
         texts.push({ ...TEXT_MIX });
         backs.push({ ...BACK_MIX });
@@ -7435,65 +7451,172 @@ const fadedOutcome = (
   return atScrollEnd(found, fade, { canvas, ctx, need, sample, walked });
 };
 
-const LEAVES_FLOW: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+type Rest = {
+  bottom: number;
+  dx: number;
+  dy: number;
+  left: number;
+  right: number;
+  top: number;
+};
 
-const shownBox = (owner: Element, ctx: RuleContext): DOMRect => {
-  let { bottom, left, right, top } = rectOf(owner, ctx);
-  let inner = owner;
+const FREE: Rest = {
+  bottom: Infinity,
+  dx: 0,
+  dy: 0,
+  left: -Infinity,
+  right: Infinity,
+  top: -Infinity,
+};
 
-  for (let node = parentOf(owner); node; node = parentOf(node)) {
-    if (LEAVES_FLOW.has(readLayer(inner, ctx).style.position)) {
-      break;
-    }
+const viewportBox = (node: Element): boolean => {
+  const html = DOC.documentElement(document);
 
-    const { style } = readLayer(node, ctx);
-    const clip = rectOf(node, ctx);
-
-    if (style.overflowX !== "visible") {
-      left = Math.max(left, clip.left);
-      right = Math.min(right, clip.right);
-    }
-
-    if (style.overflowY !== "visible") {
-      top = Math.max(top, clip.top);
-      bottom = Math.min(bottom, clip.bottom);
-    }
-
-    inner = node;
+  if (node === html) {
+    return true;
   }
 
-  return new DOMRect(left, top, right - left, bottom - top);
+  const root = getComputedStyle(html);
+
+  return (
+    node === DOC.body(document) &&
+    root.overflowX === "visible" &&
+    root.overflowY === "visible"
+  );
+};
+
+const heldIn = (
+  rest: Rest,
+  node: Element,
+  style: CSSStyleDeclaration,
+  box: DOMRect
+): Rest => {
+  const open = viewportBox(node) || style.display === "inline";
+  const across = !open && style.overflowX !== "visible";
+  const down = !open && style.overflowY !== "visible";
+
+  return {
+    bottom: down ? Math.min(rest.bottom, box.bottom + rest.dy) : rest.bottom,
+    dx: rest.dx + node.scrollLeft,
+    dy: rest.dy + node.scrollTop,
+    left: across ? Math.max(rest.left, box.left + rest.dx) : rest.left,
+    right: across ? Math.min(rest.right, box.right + rest.dx) : rest.right,
+    top: down ? Math.max(rest.top, box.top + rest.dy) : rest.top,
+  };
+};
+
+const restBox = (box: DOMRect, rest: Rest): DOMRect => {
+  const left = Math.max(rest.left, box.left + rest.dx);
+  const top = Math.max(rest.top, box.top + rest.dy);
+
+  return new DOMRect(
+    left,
+    top,
+    Math.min(rest.right, box.right + rest.dx) - left,
+    Math.min(rest.bottom, box.bottom + rest.dy) - top
+  );
+};
+
+const startOf = (position: string, flow: Rest, held: Rest): Rest => {
+  if (position === "fixed") {
+    return FREE;
+  }
+
+  return position === "absolute" ? held : flow;
+};
+
+const restsUnder = (
+  owner: Element,
+  extent: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const chain: Element[] = [];
+  let flow = FREE;
+  let held = FREE;
+
+  for (let node: Element | null = owner; node; node = flatParentOf(node)) {
+    chain.unshift(node);
+  }
+
+  for (const node of chain) {
+    const { style } = readLayer(node, ctx);
+
+    if (style.position === "sticky" || holdsFixed(style)) {
+      return true;
+    }
+
+    if (style.display !== "contents") {
+      const box = rectOf(node, ctx);
+
+      flow = startOf(style.position, flow, held);
+
+      if (node === owner) {
+        return intersects(restBox(box, flow), extent);
+      }
+
+      flow = heldIn(flow, node, style, box);
+      held = style.position !== "static" || viewportBox(node) ? flow : held;
+    }
+  }
+
+  return true;
 };
 
 const paintsOwnBox = (owner: Element, ctx: RuleContext): boolean => {
   const layer = readLayer(owner, ctx);
 
   return (
-    layer.bg.a > 0 ||
-    layer.image !== null ||
-    layer.insets.length > 0 ||
-    !noImage(layer.style.backgroundImage)
+    layer.style.display !== "contents" &&
+    (layer.bg.a > 0 ||
+      layer.image !== null ||
+      layer.insets.length > 0 ||
+      !noImage(layer.style.backgroundImage))
   );
 };
 
-const sunkUnderPaint = (from: Element, ctx: RuleContext): boolean =>
-  sunkBelow(from, (owner, pinned) => {
-    if (!paintsOwnBox(owner, ctx)) {
-      return false;
+const adrift = (node: Element, style: CSSStyleDeclaration): boolean =>
+  node.scrollTop !== 0 ||
+  node.scrollLeft !== 0 ||
+  (SCROLLING.has(style.overflowY) && node.scrollHeight > node.clientHeight) ||
+  (SCROLLING.has(style.overflowX) && node.scrollWidth > node.clientWidth);
+
+const meetsSunk = (
+  owner: Element,
+  from: Element,
+  ctx: RuleContext
+): boolean => {
+  let fixed = false;
+
+  for (
+    let node: Element | null = from;
+    node && node !== owner;
+    node = flatParentOf(node)
+  ) {
+    const { style } = readLayer(node, ctx);
+
+    if (
+      style.position === "sticky" ||
+      adrift(node, style) ||
+      (fixed && holdsFixed(style))
+    ) {
+      return true;
     }
 
-    const box = shownBox(owner, ctx);
-    const atRest = pinned
-      ? new DOMRect(
-          box.left + ctx.win.scrollX,
-          box.top + ctx.win.scrollY,
-          box.width,
-          box.height
-        )
-      : box;
+    fixed ||= style.position === "fixed";
+  }
 
-    return intersects(atRest, textExtent(from));
-  });
+  const extent = textExtent(from);
+
+  return fixed
+    ? restsUnder(owner, extent, ctx)
+    : intersects(rectOf(owner, ctx), extent);
+};
+
+const sunkUnderPaint = (from: Element, ctx: RuleContext): boolean =>
+  sunkBelow(
+    from,
+    (owner) => paintsOwnBox(owner, ctx) && meetsSunk(owner, from, ctx)
+  );
 
 const checkSample = (
   el: Element,

@@ -166,6 +166,18 @@ const sunkCard = (
     </div>
   </div>`;
 
+const VEIL = "background: rgba(0, 0, 0, 0.6)";
+
+const sunkSeen = (engine: Engine): unknown[][] =>
+  [...engine.issues.values()]
+    .map(({ data, el, reason, tier }) => [
+      el.id,
+      tier,
+      reason ?? data?.bg,
+      data?.ratio,
+    ])
+    .toSorted((a, b) => String(a[0]).localeCompare(String(b[0])));
+
 const CHIP_RING =
   "rgba(255, 255, 255, 0.145) 0 0 0 1px, rgba(0, 0, 0, 0.04) 0 4px 8px 0, rgb(0, 0, 0) 0 0 0 1px";
 const chipOf = (id: string, style: string, text: string): string =>
@@ -1890,6 +1902,125 @@ describe("contrast on more rows taken from real pages", () => {
             ["washed", "review", COVERED_REASON, "?"],
           ]
     );
+  });
+
+  it("text in a card with z-index -1 stays in review when the wrapper that paints over it is outside the part of the page a replay copies: a sticky card, a wrapper that scrolls and a card that scrolls", async () => {
+    document.body.innerHTML = `<section>
+      ${sunkCard("stuck", VEIL, "rgb(23, 23, 23)", "position: sticky; top: 0")}
+      ${sunkCard("rolled", `${VEIL}; height: 100px; overflow: auto`, "rgb(23, 23, 23)", "position: relative; height: 300px")}
+      ${sunkCard("rolling", VEIL, "rgb(23, 23, 23)", "position: relative; height: 12px; overflow: auto")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(sunkSeen(engine)).toStrictEqual([
+      ["rolled", "review", COVERED_REASON, "?"],
+      ["rolling", "review", COVERED_REASON, "?"],
+      ["stuck", "review", COVERED_REASON, "?"],
+    ]);
+  });
+
+  it("text in a fixed card with z-index -1 gets one verdict at every scroll offset: covered by the wrapper it rests under, also after an inner scroller moved that wrapper away, and never by a wrapper whose scroller ends above the card", async () => {
+    document.body.innerHTML = `<section>
+      <div id="shell" style="height: 300px; overflow: auto">
+        ${sunkCard("reached", `${VEIL}; height: 150px`, "rgb(23, 23, 23)", "position: fixed; top: 50px; left: 40px")}
+        <div style="height: 1000px"></div>
+      </div>
+      <div id="far" style="height: 100px; overflow: auto">
+        ${sunkCard("missed", `${VEIL}; height: 1000px`, "rgb(23, 23, 23)", "position: fixed; top: 600px; left: 400px")}
+      </div>
+      ${sunkCard("pinned", `${VEIL}; height: 200px`, "rgb(23, 23, 23)", "position: fixed; top: 450px; left: 40px")}
+      <div style="height: 3000px"></div>
+    </section>`;
+
+    const expected = [
+      REPLAYS
+        ? ["pinned", "certain", "rgb(102 102 102)", 3.46]
+        : ["pinned", "review", COVERED_REASON, "?"],
+      ["reached", "review", COVERED_REASON, "?"],
+    ];
+
+    engine = await audit("aa", [contrast]);
+
+    const rested = sunkSeen(engine);
+
+    engine.stop();
+    window.scrollTo(0, 500);
+    document.querySelector("#shell")?.scrollTo(0, 400);
+    document.querySelector("#far")?.scrollTo(0, 300);
+    engine = await audit("aa", [contrast]);
+
+    const scrolled = sunkSeen(engine);
+
+    window.scrollTo(0, 0);
+
+    expect([rested, scrolled]).toStrictEqual([expected, expected]);
+  });
+
+  it("a body with overflow-x hidden and no height, and a display: contents box with overflow hidden, clip nothing, so a wrapper inside them still covers its card with z-index -1, fixed or below the fold", async () => {
+    document.body.style.cssText =
+      "height: 0 !important; min-height: 0 !important; overflow-x: hidden";
+
+    document.body.innerHTML = `<section style="position: absolute; top: 0; left: 0; right: 0">
+      <div style="display: contents; overflow: hidden">
+        ${sunkCard("boxless", `${VEIL}; height: 200px`, "rgb(23, 23, 23)", "position: fixed; top: 40px; left: 40px")}
+      </div>
+      <div style="height: 1500px"></div>
+      ${sunkCard("folded", VEIL, "rgb(23, 23, 23)")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    const seen = sunkSeen(engine);
+    const tall = document.body.getBoundingClientRect().height;
+
+    document.body.style.cssText = "";
+
+    expect([tall, ...seen]).toStrictEqual(
+      REPLAYS
+        ? [
+            0,
+            ["boxless", "certain", "rgb(102 102 102)", 3.46],
+            ["folded", "certain", "rgb(102 102 102)", 3.46],
+          ]
+        : [
+            0,
+            ["boxless", "review", COVERED_REASON, "?"],
+            ["folded", "review", COVERED_REASON, "?"],
+          ]
+    );
+  });
+
+  it("a blended pill fill over a see-through html background stays in review, because Chromium and WebKit blend it with the bare background color and Firefox with that color over white, and it is decided again once the background is opaque", async () => {
+    document.body.innerHTML = `<section>
+      <style>
+        .lone { position: relative; display: inline-flex; padding: 4px 12px; margin: 8px; font: 500 14px/24px sans-serif; }
+        .lone::before { content: ""; position: absolute; inset: 0; background: rgb(10, 40, 80); mix-blend-mode: var(--mode); }
+      </style>
+      ${barePill(`id="dark"`, "screen", "rgb(20, 60, 120)")}
+      ${barePill(`id="light"`, "screen", "rgb(160, 200, 255)")}
+    </section>`;
+
+    document.documentElement.style.background = "rgba(0, 0, 0, 0.3)";
+    engine = await audit("aa", [contrast]);
+
+    const sheer = sunkSeen(engine);
+
+    engine.stop();
+    document.documentElement.style.background = "rgb(255, 255, 255)";
+    engine = await audit("aa", [contrast]);
+
+    const solid = sunkSeen(engine);
+
+    document.documentElement.style.background = "";
+
+    expect([sheer, solid]).toStrictEqual([
+      [
+        ["dark", "review", "a blend mode is applied", "?"],
+        ["light", "review", "a blend mode is applied", "?"],
+      ],
+      [["light", "certain", "rgb(255 255 255)", 1.72]],
+    ]);
   });
 
   it("vercel.com tilted chips: a neighbor's shadow ring counts only where its turned box reaches the glyphs", async () => {

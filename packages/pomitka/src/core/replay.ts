@@ -84,6 +84,8 @@ type Facts = {
   flip: boolean;
   twist: boolean;
   harsh: boolean;
+  mixed: boolean;
+  sheer: boolean;
   haze: boolean;
   blur: number;
   smear: number;
@@ -2788,6 +2790,7 @@ const groupDecl = (style: CSSStyleDeclaration, facts: Facts): string[] => {
   if (style.mixBlendMode !== "normal") {
     decl.push(`mix-blend-mode:${style.mixBlendMode}`);
     facts.harsh ||= !MONOTONE.has(style.mixBlendMode);
+    facts.mixed = true;
   }
 
   if (style.clipPath !== "none") {
@@ -3662,8 +3665,10 @@ const newFacts = (): Facts => ({
   harsh: false,
   haze: false,
   loading: false,
+  mixed: false,
   pictures: [],
   sampling: false,
+  sheer: false,
   smear: 0,
   soft: false,
   spin: 0,
@@ -3681,6 +3686,12 @@ const usable = (facts: Facts): boolean =>
     facts.spin > 1 ||
     (facts.spin === 1 && (facts.soft || facts.flip))
   );
+
+const sheerCanvas = (style: CSSStyleDeclaration): boolean => {
+  const alpha = alphaOf(style.backgroundColor);
+
+  return alpha < 1 && (alpha > 0 || style.backgroundImage !== "none");
+};
 
 const canvasNode = (
   scene: Scene,
@@ -3742,6 +3753,7 @@ const canvasNode = (
   }
 
   facts.wide ||= vivid(style.backgroundColor) || vivid(style.backgroundImage);
+  facts.sheer = sheerCanvas(style);
 
   const fill = `<div style="${escaped(
     `position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:${style.backgroundColor}`
@@ -3776,7 +3788,7 @@ const rootGroup = (base: string, body: string): string =>
   `${base}<div style="${ROOT_GROUP}">${body}</div>`;
 
 const staged = (body: string, facts: Facts, win: Box): Stage | null =>
-  usable(facts)
+  usable(facts) && !(facts.mixed && facts.sheer)
     ? { body, facts, mapped: facts.wide ? mappedOf(body) : null, win }
     : null;
 
@@ -4451,6 +4463,20 @@ const sweepOf = (reach: Box, slip: Point, free: boolean): Box | null => {
     : null;
 };
 
+const lostAbove = (
+  el: Element,
+  chain: readonly Element[],
+  from: number,
+  start: number
+): boolean =>
+  chain.slice(0, from).some((at) => shaped(getComputedStyle(at))) ||
+  slidUnderMask(chain) ||
+  sunkBelow(
+    el,
+    (owner) =>
+      chain.indexOf(owner) < start && paintsBox(getComputedStyle(owner))
+  );
+
 const sceneOf = (
   request: Request,
   ctx: RuleContext,
@@ -4476,8 +4502,7 @@ const sceneOf = (
     glass === null ||
     (open && (grouped(held) || boxedPseudo(scope, ctx, false))) ||
     chain.slice(start).some((at) => cut(at, rects, { frame, slip })) ||
-    chain.slice(0, from).some((at) => shaped(getComputedStyle(at))) ||
-    slidUnderMask(chain)
+    lostAbove(request.el, chain, from, pin === null ? start : 0)
   ) {
     return null;
   }
