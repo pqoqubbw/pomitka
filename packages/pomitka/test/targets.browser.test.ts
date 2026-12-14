@@ -56,6 +56,8 @@ const SWATCH =
 const SPARE =
   '<button style="flex: none; width: 16px; height: 16px; border: 0; background: #ddd"></button>';
 
+const CLIP_MARGIN = CSS.supports("overflow-clip-margin", "100px");
+
 const SCROLLED_ROWS: [string, string][] = [
   [
     "a row that scrolls sideways and clips only vertically",
@@ -375,10 +377,10 @@ describe("targets", () => {
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
 
-  it("judges swatches painted inside a clip margin and skips the ones past it", async () => {
+  it("judges swatches painted inside a clip margin and skips the ones past it, and all of them in an engine without clip margins", async () => {
     document.body.innerHTML = `
       <section style="width: 200px; height: 40px; margin: 8px; overflow: clip; overflow-clip-margin: 100px">
-        <div style="display: flex; gap: 2px; margin-left: 240px">${SWATCH.repeat(2)}</div>
+        <div style="display: flex; gap: 2px; margin-left: 240px">${(CLIP_MARGIN ? SWATCH : SPARE).repeat(2)}</div>
         <div style="display: flex; gap: 2px; margin-left: 340px">${SPARE.repeat(2)}</div>
       </section>
     `;
