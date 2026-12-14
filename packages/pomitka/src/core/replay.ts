@@ -31,7 +31,7 @@ import type { Snap, Tiles } from "./frames";
 import { inkRects, inksMeet } from "./ink";
 import { holdRechecks } from "./later";
 import { maskClears } from "./mask";
-import { driftOf } from "./motion";
+import { driftOf, roams } from "./motion";
 import { NATIVE_PROMISE } from "./native";
 import { leadingNumber } from "./number";
 import type { Painter } from "./order";
@@ -4399,11 +4399,7 @@ const pinOf = (
 const drifting = (el: Element, ctx: RuleContext): boolean => {
   const drift = driftOf(el, ctx);
 
-  return (
-    drift === "lost" ||
-    (drift !== null &&
-      (drift.ahead.x !== drift.behind.x || drift.ahead.y !== drift.behind.y))
-  );
+  return drift === "lost" || roams(drift);
 };
 
 const slidUnderMask = (

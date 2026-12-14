@@ -451,11 +451,19 @@ const pathOf = (el: Element, held: ReadonlyMap<string, Loop | null>): Drift => {
   const behind = { x: 0, y: 0 };
 
   for (const [key, loop] of held) {
-    const now = shiftOf(callOf(key, style.getPropertyValue(key)), el, box);
     const start = loop === null ? null : shiftOf(loop.from, el, box);
     const end = loop === null ? null : shiftOf(loop.to, el, box);
+    const idle =
+      loop === null ||
+      (start !== null &&
+        end !== null &&
+        start.x === end.x &&
+        start.y === end.y);
+    const now = idle
+      ? null
+      : shiftOf(callOf(key, style.getPropertyValue(key)), el, box);
 
-    if (loop !== null && (loop.jumps || !(now && start && end))) {
+    if (!idle && (loop.jumps || !(now && start && end))) {
       return "lost";
     }
 
@@ -477,7 +485,7 @@ const driftOf = (el: Element, ctx: RuleContext): Drift => {
     return null;
   }
 
-  const known = ctx.pass("motion:drift", newDrifts);
+  const known = ctx.slice("motion:drift", newDrifts);
   let drift = known.get(el);
 
   if (drift === undefined) {
@@ -487,6 +495,11 @@ const driftOf = (el: Element, ctx: RuleContext): Drift => {
 
   return drift;
 };
+
+const roams = (drift: Drift): drift is { ahead: Shift; behind: Shift } =>
+  drift !== null &&
+  drift !== "lost" &&
+  (drift.ahead.x !== drift.behind.x || drift.ahead.y !== drift.behind.y);
 
 const restingOf = (
   frames: Keyframes | undefined,
@@ -611,4 +624,4 @@ const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
 };
 
 export type { Drift, Shift, Swing };
-export { ENDING_MS, driftOf, leftOf, motionIn, tints };
+export { ENDING_MS, driftOf, leftOf, motionIn, roams, tints };

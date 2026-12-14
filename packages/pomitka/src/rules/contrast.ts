@@ -103,7 +103,7 @@ import {
 } from "../core/layers";
 import { lazy } from "../core/lazy";
 import { maskIsInert, maskPeak, maskRange, maskTruncates } from "../core/mask";
-import { driftOf, motionIn } from "../core/motion";
+import { driftOf, motionIn, roams } from "../core/motion";
 import type { Shift, Swing } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
@@ -1959,8 +1959,8 @@ const copiesAlong = (
   step: Shift
 ): number => {
   const across = Math.abs(step.x) >= Math.abs(step.y);
-  const wide = across ? own.width / 2 : TWIN_GAP;
-  const tall = across ? TWIN_GAP : own.height / 2;
+  const wide = across ? Math.min(own.width, Math.abs(step.x)) / 2 : TWIN_GAP;
+  const tall = across ? TWIN_GAP : Math.min(own.height, Math.abs(step.y)) / 2;
   const rects = [...twins.values()];
   let at = own;
 
@@ -2017,8 +2017,13 @@ const portOf = (
 
   for (const el of clips) {
     const style = getComputedStyle(el);
+    const flow = across ? style.overflowX : style.overflowY;
 
-    if (CLIPPING.has(across ? style.overflowX : style.overflowY)) {
+    if (flow === "auto" || flow === "scroll") {
+      break;
+    }
+
+    if (CLIPPING.has(flow)) {
       const clip = el.getBoundingClientRect();
 
       low = Math.max(low, across ? clip.left : clip.top);
@@ -2033,7 +2038,7 @@ const alongOf = (
   { ahead, behind }: Path,
   { box, seen, style }: Masked,
   clips: readonly Element[]
-): Ride => {
+): Ride | null => {
   const net = { x: ahead.x - behind.x, y: ahead.y - behind.y };
   const across = Math.abs(net.x) >= Math.abs(net.y);
 
@@ -2041,42 +2046,35 @@ const alongOf = (
     return "lost";
   }
 
-  const at = across ? seen.left : seen.top;
-  const ends = across
-    ? [at + behind.x, at + ahead.x]
-    : [at + behind.y, at + ahead.y];
   const [low, high] = portOf(clips, box, across);
-  const from = Math.max(Math.min(...ends), low);
-  const to = Math.min(
-    Math.max(...ends),
-    high - (across ? seen.width : seen.height)
-  );
-  let best: Span | null = null;
+  const at = across ? seen.left : seen.top;
+  const size = across ? seen.width : seen.height;
+  const piece =
+    size > high - low ? Math.min(seen.width, seen.height, high - low) : size;
+  const shifts = across ? [behind.x, ahead.x] : [behind.y, ahead.y];
+  const from = Math.max(at + Math.min(...shifts), low);
+  const to = Math.min(at + Math.max(...shifts) + size - piece, high - piece);
+  let best = { hi: 0, lo: 0 };
+
+  if (to < from) {
+    return "still";
+  }
 
   for (const step of times(RIDE_STEPS + 1, (index) => index / RIDE_STEPS)) {
     const where = from + (to - from) * step;
-    const range =
-      to < from
-        ? null
-        : maskRange(
-            style,
-            box,
-            across
-              ? new DOMRect(where, seen.top, seen.width, seen.height)
-              : new DOMRect(seen.left, where, seen.width, seen.height)
-          );
+    const range = maskRange(
+      style,
+      box,
+      across
+        ? new DOMRect(where, seen.top, piece, seen.height)
+        : new DOMRect(seen.left, where, seen.width, piece)
+    );
 
     if (range === null) {
-      return "still";
+      return null;
     }
 
-    if (best === null || range.lo > best.lo) {
-      best = range;
-    }
-  }
-
-  if (best === null) {
-    return "still";
+    best = { hi: Math.max(best.hi, range.hi), lo: Math.max(best.lo, range.lo) };
   }
 
   return best.lo >= 1 - EPSILON ? "carried" : best;
@@ -2092,19 +2090,24 @@ const rideOf = (
   for (const [index, node] of chain.slice(0, at).entries()) {
     const drift = driftOf(node, ctx);
 
-    if (drift === "lost" || (drift !== null && !upright(node))) {
+    if (drift === "lost" || (roams(drift) && !upright(node))) {
       return "lost";
     }
 
-    if (
-      drift !== null &&
-      (drift.ahead.x !== drift.behind.x || drift.ahead.y !== drift.behind.y)
-    ) {
-      return alongOf(
-        streamOf(drift, text, chain[at] ?? node, ctx),
-        masked,
-        chain.slice(index + 1)
-      );
+    const ride = roams(drift)
+      ? alongOf(
+          streamOf(drift, text, chain[at] ?? node, ctx),
+          masked,
+          chain.slice(index + 1)
+        )
+      : null;
+
+    if (ride !== null) {
+      return ride;
+    }
+
+    if (roams(drift)) {
+      break;
     }
   }
 

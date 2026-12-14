@@ -1200,6 +1200,8 @@ const CASES: readonly { name: string; html: string }[] = [
         @keyframes mb-ticker { to { transform: translateY(-50%); } }
         @keyframes mb-sway { 50% { transform: translateX(-20px); } }
         @keyframes mb-hold { from, to { transform: translateX(0); } }
+        @keyframes mb-inch { to { transform: translateX(-20px); } }
+        @keyframes mb-pulse { 50% { transform: scale(1.04); } }
         .mb-band { overflow: hidden; width: 600px; margin-bottom: 12px; background: rgb(11, 11, 12); color: rgb(242, 238, 230); font: 700 17px/25.5px sans-serif; }
         .mb-mask { display: flex; mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0), rgb(0, 0, 0) 10%, rgb(0, 0, 0) 90%, rgba(0, 0, 0, 0)); }
         .mb-row { display: flex; flex: none; width: max-content; gap: 14px; margin-left: -60px; }
@@ -1227,10 +1229,18 @@ const CASES: readonly { name: string; html: string }[] = [
       </div></div></section>
       <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-marquee 4000s linear infinite alternate">${toolChips({ Gmail: DIM })}</div></div></section>
       <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-sway 4000s linear infinite">${toolChips({ Gmail: DIM })}</div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-inch 4000s linear infinite">${toolChips({ Gmail: DIM }, 1)}</div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-pulse 4000s linear -1000s infinite">${toolChips({ Gmail: DIM }, 1)}</div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-marquee 4000s linear infinite">
+        <div>Free shipping on every order over fifty dollars this week, returns within thirty days, support around the clock</div><div aria-hidden="true">Free shipping on every order over fifty dollars this week, returns within thirty days, support around the clock</div>
+      </div></div></section>
+      <section class="mb-band" style="height: 60px"><div style="overflow-y: auto; height: 60px"><div style="height: 200px"></div><div class="mb-mask" style="overflow: hidden; height: 160px; mask-image: linear-gradient(rgba(0, 0, 0, 0), rgb(0, 0, 0) 10%, rgb(0, 0, 0) 90%, rgba(0, 0, 0, 0))"><div class="mb-row" style="flex-direction: column; margin: -12px 0 0; animation: mb-ticker 4000s linear infinite">
+        <div>Gmail</div><div>Slack</div><div>Notion</div><div aria-hidden="true">Gmail</div><div aria-hidden="true">Slack</div><div aria-hidden="true">Notion</div>
+      </div></div></div></section>
       <section class="mb-band"><div class="mb-mask"><div class="mb-row">
         <div data-expect="contrast:certain">Gmail</div><div>Slack</div><div>Notion</div>
       </div></div></section>`,
-    name: "marblism.com tool chips that a looping one-way animation carries through the fade at the edges of a mask are judged where the mask hides them least, running or paused, in one track with a copy of itself or in copies that each move by their own width, and a chip that never leaves the fade keeps failing: in a track without a copy, inside a card that clips it, under a second animation that holds the track, in a ticker that moves along the fade, in a track that turns back or sways in place and in a row at rest, while a track that moves in steps is left for review",
+    name: "marblism.com tool chips that a looping one-way animation carries through the fade at the edges of a mask are judged where the mask hides them least, running or paused, in one track with a copy of itself or in copies that each move by their own width, and a chip that never leaves the fade keeps failing: in a track without a copy, in a track that moves by less than the chip is wide, inside a card that clips it, under a second animation that holds the track, in a ticker that moves along the fade, in a track that turns back, sways or pulses in place and in a row at rest, while a track that moves in steps is left for review, a line longer than the box is judged by the part in view and a ticker inside a scroller is not cut by a clipping box above that scroller",
   },
   {
     html: `
