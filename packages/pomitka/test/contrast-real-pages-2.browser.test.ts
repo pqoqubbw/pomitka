@@ -1830,4 +1830,29 @@ describe("contrast on more rows taken from real pages", () => {
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
   });
+
+  it("react.doctor: a failing link over a white layer that is a sibling of its own box reports the backdrop that is painted, not the card fill under the layer", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: rgb(255, 255, 255)">
+      <div style="position: relative; width: 360px; height: 200px; border-radius: 8px; background: rgb(250, 250, 250)">
+        <div style="position: absolute; left: 0; top: 0; width: 360px; height: 170px; border-radius: 8px; background-image: linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255))"></div>
+        <div style="position: absolute; left: 40px; top: 40px; width: 300px; height: 120px; border-radius: 11px; background: rgba(255, 255, 255, 0.66)"></div>
+        <a id="docs" href="#docs" style="position: absolute; left: 80px; top: 120px; color: rgb(68, 147, 248); font: 14px/23px sans-serif">See docs</a>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()].map(({ data, el, tier }) => [
+        el.id,
+        tier,
+        data?.bg,
+        data?.ratio,
+      ])
+    ).toStrictEqual([
+      REPLAYS
+        ? ["docs", "certain", "rgb(255 255 255)", 3.09]
+        : ["docs", "certain", "rgb(250 250 250)", 2.96],
+    ]);
+  });
 });

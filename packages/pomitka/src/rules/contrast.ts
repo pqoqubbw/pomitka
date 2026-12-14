@@ -6539,7 +6539,7 @@ const pushedAway = (
   );
 };
 
-type Tinted = "apart" | "held" | "murky";
+type Tinted = "apart" | "bare" | "held" | "murky";
 
 const underTint = (
   node: Element,
@@ -6548,13 +6548,11 @@ const underTint = (
   { ctx, plain }: { ctx: RuleContext; plain: boolean }
 ): Tinted => {
   const sunk = judge.floor !== null && sunkUnder(node, judge.floor);
-  const laid =
-    !sunk && (MEDIA.has(tagOf(node)) || paintsBox(style))
-      ? tintsOver(node, judge, ctx)
-      : [];
+  const paints = !sunk && (MEDIA.has(tagOf(node)) || paintsBox(style));
+  const laid = paints ? tintsOver(node, judge, ctx) : [];
 
   if (laid.length === 0) {
-    return "apart";
+    return paints ? "bare" : "apart";
   }
 
   const behind = veiledHolds(node, judge, ctx);
