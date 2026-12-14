@@ -114,7 +114,44 @@ const collapsed = (
   </div>
   <div style="position: relative; height: 900px; background: ${sunk}"><div style="position: absolute; inset: 0; background-image: radial-gradient(rgb(128, 128, 128) 1px, transparent 1px); background-size: 8px 8px"></div></div>`;
 
+const bordered = (wash: string, rows: string): string => `
+  <div style="width: 236px; padding: 1px; border-radius: 7px; background: rgb(255, 255, 255) linear-gradient(in oklab, rgb(204, 230, 255), rgb(235, 235, 235))">
+    <div style="border-radius: 6px; ${wash}">
+      <div style="position: relative; display: flex; flex-direction: column; justify-content: flex-end; height: 200px; padding: 8px; border-radius: 6px; background-image: linear-gradient(in oklab, rgb(235, 245, 255) 0%, rgba(0, 0, 0, 0) 50%); font: 500 14px/20px sans-serif">${rows}</div>
+    </div>
+  </div>`;
+
+const pillOf = (id: string, color: string, fill = "fill"): string =>
+  `<div class="pill ${fill}" style="color: ${color}"><span id="${id}">New</span></div>`;
+const heroOf = (back: string, banner: string, pills: string): string => `
+  <div style="position: relative; isolation: isolate; width: 800px; height: 120px; background: ${back}">
+    <div style="position: absolute; inset: 0; z-index: 0"><canvas width="800" height="120" style="position: absolute; inset: 0; width: 800px; height: 120px"></canvas></div>
+    <div style="position: relative; z-index: ${banner}; display: flex; gap: 16px; padding: 40px 200px">${pills}</div>
+  </div>`;
+
+const mixPill = (fill: string, color: string, mark = ""): string =>
+  `<div class="mix ${fill}" style="color: ${color}"><b ${mark} style="position: relative">New</b></div>`;
+const capPill = (inner: string): string =>
+  `<div class="cap" style="color: rgb(160, 200, 255)">${inner}</div>`;
+
+const CHIP_RING =
+  "rgba(255, 255, 255, 0.145) 0 0 0 1px, rgba(0, 0, 0, 0.04) 0 4px 8px 0, rgb(0, 0, 0) 0 0 0 1px";
+const chipOf = (id: string, style: string, text: string): string =>
+  `<div style="display: flex; padding: 8px 12px; border-radius: 8px; width: fit-content; font: 13px/19.5px monospace; ${style}"><span id="${id}">${text}</span></div>`;
+const stackOf = (chips: string): string =>
+  `<div style="background: rgb(0, 0, 0); padding: 40px"><div style="display: flex; flex-direction: column; gap: 8px; width: 149px">${chips}</div></div>`;
+
 const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `${bordered(
+      "background: rgb(255, 255, 255)",
+      `<p data-expect="contrast:certain" style="margin: 0; color: rgb(180, 180, 180)">Custom Rules</p><p style="margin: 0; color: rgb(23, 23, 23)">Bot Protection</p>`
+    )}${bordered(
+      "background: rgb(255, 255, 255); opacity: 0.9",
+      `<p ${UNPLAYED} style="margin: 0; color: rgb(23, 23, 23)">Custom Rules</p>`
+    )}`,
+    name: "vercel.com card with a gradient border: a wash that fades out over an opaque card hides the border gradient below",
+  },
   {
     html: `
       <table style="border-collapse: collapse; background: rgb(255, 255, 255); font: 16px/24px sans-serif">
@@ -1577,5 +1614,135 @@ describe("contrast on more rows taken from real pages", () => {
     } finally {
       document.body.replaceChildren();
     }
+  });
+
+  it("vercel.com pill whose fill screens over an empty banner is judged on that fill, not on the canvas below", async () => {
+    document.body.innerHTML = `<section>
+      <style>
+        .pill { position: relative; display: inline-flex; border-radius: 33554400px; padding: 2px 10px; font: 500 12px/24px sans-serif; }
+        .pill > span { position: relative; }
+        .pill.fill::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgb(10, 40, 80); mix-blend-mode: screen; }
+        .pill.flat::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgb(10, 40, 80); }
+        .pill > i { position: absolute; inset: 0; border-radius: inherit; background: rgb(10, 40, 80); mix-blend-mode: screen; }
+      </style>
+      ${heroOf("rgb(0, 0, 0)", "74", `${pillOf("screened", "rgb(82, 168, 255)")}${pillOf("screened-dim", "rgb(20, 60, 120)")}${pillOf("flat", "rgb(82, 168, 255)", "flat")}<div class="pill" style="color: rgb(82, 168, 255)"><i></i><span id="sibling">New</span></div>`)}
+      ${heroOf("rgb(0, 0, 0)", "auto", pillOf("open", "rgb(82, 168, 255)"))}
+      <div style="position: relative; isolation: isolate; width: 800px; height: 120px; background: rgb(255, 255, 255)">
+        <div style="position: relative; z-index: 74; display: flex; gap: 16px; padding: 40px 200px">${pillOf("white", "rgb(82, 168, 255)")}${pillOf("white-dim", "rgb(20, 60, 120)")}</div>
+      </div>
+      <div style="background: rgb(255, 255, 255); padding: 40px 200px">
+        <div style="will-change: scroll-position; display: flex">${pillOf("loose", "rgb(82, 168, 255)")}</div>
+      </div>
+    </section>`;
+
+    for (const canvas of document.querySelectorAll("canvas")) {
+      const paint = canvas.getContext("2d");
+
+      if (paint !== null) {
+        paint.fillStyle = "rgb(0, 0, 0)";
+        paint.fillRect(0, 0, 800, 120);
+        paint.fillStyle = "rgb(255, 255, 255)";
+        paint.fillRect(380, 0, 40, 120);
+      }
+    }
+
+    engine = await audit("aa", [contrast]);
+
+    const running = engine;
+
+    await vi.waitFor(
+      async () => {
+        expect(running.loading()).toBe(false);
+        await running.flushNow();
+        expect(running.loading()).toBe(false);
+      },
+      { interval: 50, timeout: 6000 }
+    );
+
+    expect(
+      [...engine.issues.values()]
+        .map(
+          (issue) =>
+            `${issue.el.id}:${issue.tier}:${issue.reason ?? issue.data?.bg ?? ""}`
+        )
+        .toSorted()
+    ).toStrictEqual([
+      "loose:certain:rgb(255 255 255)",
+      ...(REPLAYS ? [] : [`open:review:${MEDIA_REASON}`]),
+      "screened-dim:certain:rgb(10 40 80)",
+      ...(REPLAYS ? [] : [`sibling:review:${MEDIA_REASON}`]),
+      "white-dim:certain:rgb(10 40 80)",
+    ]);
+  });
+
+  it("a blended pill fill shows its own color inside a sticky header, a turned wrapper and a flex item with z-index, which isolate it like any stacking context", async () => {
+    document.body.innerHTML = `<section>
+      <style>
+        .mix { position: relative; display: inline-flex; padding: 4px 12px; font: 500 14px/24px sans-serif; }
+        .mix::before { content: ""; position: absolute; inset: 0; background: rgb(10, 40, 80); }
+        .mix.lighten::before { mix-blend-mode: lighten; }
+        .mix.screen::before { mix-blend-mode: screen; }
+      </style>
+      <div style="background: rgb(255, 255, 255); padding: 20px">
+        <div style="position: sticky; top: 0">${mixPill("lighten", "rgb(160, 200, 255)")}${mixPill("screen", "rgb(20, 60, 120)", `data-expect="contrast:certain"`)}</div>
+        <div style="rotate: 0deg">${mixPill("lighten", "rgb(160, 200, 255)")}</div>
+        <div style="display: flex"><div style="z-index: 1">${mixPill("lighten", "rgb(160, 200, 255)")}</div></div>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("a pseudo-element fill is no floor where the page paints around it in another order: over a wrapper's own background, or sunk under a block on a host that only hints will-change: scroll-position", async () => {
+    document.body.innerHTML = `<section>
+      <style>
+        .cap { position: relative; display: inline-flex; padding: 4px 12px; font: 500 14px/24px sans-serif; }
+        .cap::before { content: ""; position: absolute; inset: 0; background: rgb(10, 40, 80); }
+        .cap.low { will-change: scroll-position; }
+        .cap.low::before { z-index: -1; }
+      </style>
+      <div style="background: rgb(255, 255, 255); padding: 20px">
+        ${capPill(`<b style="position: relative">New</b>`)}
+        ${capPill(`<div style="background: rgba(255, 255, 255, 0.5)"><b ${UNPLAYED} style="position: relative">New</b></div>`)}
+        ${capPill(`<div style="background: rgb(255, 255, 255)"><b ${UNPLAYED} style="position: relative">New</b></div>`)}
+        <div class="cap low" style="color: rgb(160, 200, 255)"><b data-expect="contrast:certain">New</b></div>
+      </div>
+      <div style="padding: 30px; background: rgb(255, 255, 255) linear-gradient(in oklab, rgb(0, 0, 0), rgb(40, 40, 40))">
+        <div style="position: relative; z-index: -1; background: rgb(255, 255, 255)">
+          <div style="position: relative; height: 120px; padding: 8px; background-image: linear-gradient(in oklab, rgb(235, 245, 255) 0%, rgba(0, 0, 0, 0) 50%); font: 500 14px/20px sans-serif">
+            <p data-expect="contrast:${REPLAYS ? "certain" : "review"}" style="margin: 0; color: rgb(23, 23, 23)">Custom Rules</p>
+          </div>
+        </div>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("vercel.com tilted chips: a neighbor's shadow ring counts only where its turned box reaches the glyphs", async () => {
+    document.body.innerHTML = `<section>
+      ${stackOf(
+        `${chipOf("ip", `position: relative; z-index: 1; rotate: 1deg; background: rgb(10, 10, 10); color: rgb(161, 161, 161); box-shadow: ${CHIP_RING}`, "198.51.100.227")}
+        ${chipOf("tls", "rotate: -10deg; background: rgb(42, 19, 20); color: rgb(229, 72, 77); border: 1px solid rgb(103, 30, 33)", "t13d1726h2")}
+        ${chipOf("path", `position: relative; z-index: 2; transform: translateX(24px) rotate(4deg); background: rgb(10, 10, 10); color: rgb(161, 161, 161); box-shadow: ${CHIP_RING}`, "/wp-admin")}
+        ${chipOf("geo", `rotate: -5deg; background: rgb(10, 10, 10); color: rgb(161, 161, 161); box-shadow: ${CHIP_RING}`, "continent=europe")}`
+      )}
+      ${stackOf(
+        `${chipOf("lit", "position: relative; z-index: 2; rotate: 4deg; background: rgb(10, 10, 10); color: rgb(161, 161, 161); box-shadow: rgb(255, 255, 255) 0 0 0 24px", "/wp-admin")}
+        ${chipOf("lit-under", "rotate: -5deg; background: rgb(10, 10, 10); color: rgb(161, 161, 161)", "continent=europe")}`
+      )}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()]
+        .map((issue) => `${issue.el.id}:${issue.tier}`)
+        .toSorted()
+    ).toStrictEqual(["lit-under:review", "tls:certain"]);
   });
 });

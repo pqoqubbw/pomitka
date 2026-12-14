@@ -17,6 +17,8 @@ import { maskClears } from "./mask";
 import { indexed } from "./native";
 import { leadingNumber } from "./number";
 import { markAlpha, sizeOf } from "./pixels";
+import { gapTo } from "./tilt";
+import type { Point } from "./tilt";
 
 type Mode = "darken" | "lighten" | "multiply" | "normal" | "screen";
 
@@ -1206,43 +1208,42 @@ const filterSpill = (filter: string): { by: number; tones: Tones } => {
 
 const SHADOW_TAIL = 1.5;
 
-const shadowReach = (shadow: string, box: DOMRect, text: DOMRect): number[] => {
-  const caps: number[] = [];
+const capOf = (part: string, box: DOMRect, text: readonly Point[]): number => {
+  const [x = 0, y = 0, blur = 0, spread = 0] = (
+    part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []
+  ).map(leadingNumber);
+  const left = box.left + x - spread;
+  const top = box.top + y - spread;
+  const right = box.right + x + spread;
+  const bottom = box.bottom + y + spread;
 
-  for (const part of shadow.split(SHADOW_SPLIT)) {
-    if (part.includes("inset")) {
-      continue;
-    }
-
-    const [x = 0, y = 0, blur = 0, spread = 0] = (
-      part.replaceAll(COLOR_TOKEN, "").match(SHADOW_LENGTHS) ?? []
-    ).map(leadingNumber);
-    const left = box.left + x - spread;
-    const top = box.top + y - spread;
-    const right = box.right + x + spread;
-    const bottom = box.bottom + y + spread;
-    const within =
-      left >= box.left &&
-      top >= box.top &&
-      right <= box.right &&
-      bottom <= box.bottom;
-    const dx = Math.max(left - text.right, text.left - right, 0);
-    const dy = Math.max(top - text.bottom, text.top - bottom, 0);
-    const away = Math.hypot(dx, dy);
-
-    if (
-      right <= left ||
-      bottom <= top ||
-      (away >= SHADOW_TAIL * blur && (blur > 0 || away > 0 || within))
-    ) {
-      caps.push(0);
-    } else {
-      caps.push(within || away > 0 ? 0.5 : 1);
-    }
+  if (right <= left || bottom <= top) {
+    return 0;
   }
 
-  return caps;
+  const within =
+    left >= box.left &&
+    top >= box.top &&
+    right <= box.right &&
+    bottom <= box.bottom;
+  const away = gapTo(text, new DOMRect(left, top, right - left, bottom - top));
+
+  if (away >= SHADOW_TAIL * blur && (blur > 0 || away > 0 || within)) {
+    return 0;
+  }
+
+  return within || away > 0 ? 0.5 : 1;
 };
+
+const shadowReach = (
+  shadow: string,
+  box: DOMRect,
+  text: readonly Point[]
+): number[] =>
+  shadow
+    .split(SHADOW_SPLIT)
+    .filter((part) => !part.includes("inset"))
+    .map((part) => capOf(part, box, text));
 
 const shadowTones = (shadow: string): Rgba[] | null => {
   const tones: Rgba[] = [];
@@ -1758,24 +1759,40 @@ const markIn = (
   return layer === null ? null : { box, layer };
 };
 
-const formsContext = (style: CSSStyleDeclaration): boolean =>
-  (style.position !== "static" && style.zIndex !== "auto") ||
-  style.opacity !== "1" ||
+const WILL_ISOLATE =
+  /(?:^|,)\s*(?:backdrop-filter|clip-path|filter|isolation|mask|mask-image|mix-blend-mode|opacity|perspective|rotate|scale|transform|translate)\s*(?:,|$)/u;
+
+const ITEM_HOLDERS = /^(?:inline-)?(?:flex|grid)$/u;
+
+const lifts = (style: CSSStyleDeclaration, item: boolean): boolean =>
+  style.position === "fixed" ||
+  style.position === "sticky" ||
+  ((style.position !== "static" || item) && style.zIndex !== "auto") ||
   style.transform !== "none" ||
+  style.translate !== "none" ||
+  style.scale !== "none" ||
+  style.rotate !== "none" ||
+  style.perspective !== "none";
+
+const stacks = (style: CSSStyleDeclaration, item: boolean): boolean =>
+  lifts(style, item) ||
+  style.opacity !== "1" ||
   style.filter !== "none" ||
+  (style.backdropFilter ?? "none") !== "none" ||
   style.isolation === "isolate" ||
-  style.perspective !== "none" ||
   !["none", "root"].includes(
     (style as { viewTransitionName?: string }).viewTransitionName ?? "none"
   ) ||
   style.mixBlendMode !== "normal" ||
-  style.willChange !== "auto" ||
   (style.maskImage !== "" && style.maskImage !== "none") ||
   style.clipPath !== "none" ||
   style.contain.includes("paint") ||
   style.contain.includes("layout") ||
   style.contain === "strict" ||
   style.contain === "content";
+
+const formsContext = (style: CSSStyleDeclaration, item = false): boolean =>
+  stacks(style, item) || WILL_ISOLATE.test(style.willChange);
 
 const pseudoLook = (host: Element, style: CSSStyleDeclaration): Look => {
   const fills: Fill[] = [];
@@ -1857,7 +1874,9 @@ const raisedAbove = (
       const z = style.position === "static" ? 0 : (zOf(style.zIndex) ?? 0);
 
       if (z > level || (z === level && !fill.after)) {
-        return true;
+        return !steps
+          .slice(index + 1, at)
+          .some((between) => paintsBox(between.style));
       }
 
       if (z < level || context) {
@@ -2331,12 +2350,55 @@ const placedOf = (steps: readonly Step[], seen: Spot): Placed[] | null => {
   return out;
 };
 
+const blendsAlone = (
+  fill: Fill,
+  steps: readonly Pick<Step, "look" | "node" | "style">[],
+  at: number
+): number => {
+  if (fill.mode === "normal" || fill.color === null || fill.color.a < 1) {
+    return -1;
+  }
+
+  const root = DOC.documentElement(document);
+
+  for (let index = 0; index < steps.length; index += 1) {
+    const step = steps[index];
+
+    if (
+      step === undefined ||
+      step.node === root ||
+      paintsBox(step.style) ||
+      (step.look?.fills ?? []).some((other) => other !== fill)
+    ) {
+      return -1;
+    }
+
+    if (
+      index >= at &&
+      formsContext(
+        step.style,
+        ITEM_HOLDERS.test(steps[index + 1]?.style.display ?? "")
+      )
+    ) {
+      return index;
+    }
+  }
+
+  return -1;
+};
+
+const isolated = (placed: Placed, steps: readonly Step[]): Placed =>
+  placed.slot === placed.at && blendsAlone(placed.fill, steps, placed.at) !== -1
+    ? { ...placed, fill: { ...placed.fill, mode: "normal" } }
+    : placed;
+
 const opaqueFloor = (placed: readonly Placed[], text: DOMRect): number => {
   let floor = Number.POSITIVE_INFINITY;
 
   for (const { fill, slot } of placed) {
     if (
       slot !== null &&
+      fill.mode === "normal" &&
       fill.color !== null &&
       fill.color.a >= 1 &&
       covers(fill.rect, text)
@@ -2375,11 +2437,13 @@ const fillsUnder = (
   { raw, text }: Spot,
   solid: number
 ): Painted | null => {
-  const placed = placedOf(steps, { raw, text });
+  const found = placedOf(steps, { raw, text });
 
-  if (placed === null) {
+  if (found === null) {
     return null;
   }
+
+  const placed = found.map((item) => isolated(item, steps));
 
   const floor = Math.min(
     opaqueFloor(placed, text),
@@ -2414,6 +2478,7 @@ export type { Fill, Free, Look, Maybe, Painted, Tint, Tones, Torn, View };
 export {
   COLOR_TOKEN,
   GRADIENT_LAYER,
+  blendsAlone,
   blockOf,
   FAR,
   fillsUnder,

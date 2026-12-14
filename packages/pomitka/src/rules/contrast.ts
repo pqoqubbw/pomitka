@@ -62,6 +62,7 @@ import { inEpoch, indexIn } from "../core/epoch";
 import {
   COLOR_TOKEN,
   FAR,
+  blendsAlone,
   fillsUnder,
   imageMisses,
   imagesSized,
@@ -139,6 +140,14 @@ import type { Suggestion } from "../core/suggest";
 import { svgBudget, svgInk } from "../core/svg-ink";
 import type { Budget, SvgInk } from "../core/svg-ink";
 import { capitalize } from "../core/text";
+import {
+  cornersOf,
+  frameOf,
+  intoFrame,
+  rectCorners,
+  textFrame,
+} from "../core/tilt";
+import type { Point } from "../core/tilt";
 import { isTrackedHost } from "../live/hosts";
 import type {
   CardCopy,
@@ -4425,16 +4434,56 @@ const authoredData = (
   return data;
 };
 
+const sealsBelow = (
+  node: Element,
+  text: DOMRect,
+  ctx: RuleContext
+): boolean => {
+  const layer = readLayer(node, ctx);
+  const painted = paintedBox(rectOf(node, ctx), layer.style);
+
+  return (
+    layer.bg.a >= 1 &&
+    layer.style.clipPath === "none" &&
+    layer.style.visibility === "visible" &&
+    painted !== null &&
+    contains(painted, text)
+  );
+};
+
 const showsBelow = (
   colors: readonly Rgba[],
   chain: readonly Element[],
-  at: number,
+  { at, text }: { at: number; text: DOMRect },
   ctx: RuleContext
-): boolean =>
-  colors.some((color) => color.a < 1) &&
-  chain.some(
-    (item, index) => index > at && readLayer(item, ctx).image !== null
-  );
+): boolean => {
+  if (colors.every((color) => color.a >= 1)) {
+    return false;
+  }
+
+  let sealed = true;
+
+  for (const [index, item] of indexed(chain)) {
+    if (index > at) {
+      const layer = readLayer(item, ctx);
+
+      if (layer.image !== null) {
+        return true;
+      }
+
+      sealed &&=
+        layer.opacity === 1 &&
+        layer.group === null &&
+        !(Number(layer.style.zIndex) < 0);
+
+      if (sealed && sealsBelow(item, text, ctx)) {
+        return false;
+      }
+    }
+  }
+
+  return false;
+};
 
 type Layered = { at: number; color: Rgba };
 
@@ -4551,7 +4600,7 @@ const imageHulls = (
 
       hulls.push({ at, colors });
 
-      if (!showsBelow(colors, chain, at, ctx)) {
+      if (!showsBelow(colors, chain, { at, text }, ctx)) {
         return hulls;
       }
 
@@ -5051,6 +5100,7 @@ type Judge = {
   fails: boolean;
   fg: Rgba;
   floor: Element | null;
+  group?: Element | null;
   need: number;
   text: DOMRect;
   lid?: Element | null;
@@ -6546,6 +6596,7 @@ const screened = (
   (plain && screensOver(node, judge, ctx)) || screenedBy(node, judge, ctx);
 
 type Beside = {
+  at: DOMRect | undefined;
   away: boolean;
   ctx: RuleContext;
   murky: boolean;
@@ -6557,7 +6608,7 @@ const besideHolds = (
   node: Element,
   style: CSSStyleDeclaration,
   judge: Judge,
-  { away, ctx, murky, shadow, spill }: Beside
+  { at, away, ctx, murky, shadow, spill }: Beside
 ): boolean => {
   const plain = !shadow && spill === undefined;
 
@@ -6595,7 +6646,7 @@ const besideHolds = (
         judge,
         shadowTones(style.boxShadow),
         Number(style.opacity),
-        shadowCaps(node, style, judge.text, ctx)
+        shadowCaps(node, style, { at, el: judge.el, text: judge.text }, ctx)
       )
     : fillHolds(node, style, judge, { away, ctx, murky });
 };
@@ -6781,6 +6832,12 @@ const drawnBeside = (
   return visibleShadow(style.boxShadow) ? null : true;
 };
 
+const underGroup = (node: Element, judge: Judge): boolean =>
+  judge.group !== null &&
+  judge.group !== undefined &&
+  judge.group.contains(node) &&
+  !paintsAbove(node, judge.el);
+
 const holdsBeside =
   (whole: Judge, ctx: RuleContext): Harmless =>
   (node, style, shadow, away, spill, at) => {
@@ -6789,6 +6846,10 @@ const holdsBeside =
       placed.inner && placed.inner.scope.contains(node)
         ? { ...placed, buried: true, floor: placed.inner.floor }
         : placed;
+
+    if (underGroup(node, judge)) {
+      return false;
+    }
 
     const plain = !shadow && spill === undefined;
 
@@ -6823,6 +6884,7 @@ const holdsBeside =
     const holds =
       tint === "held" ||
       besideHolds(node, style, judge, {
+        at,
         away,
         ctx,
         murky: tint === "murky",
@@ -6863,10 +6925,27 @@ const othersHold = (whole: Judge, ctx: RuleContext): Harmless => {
   };
 };
 
+const SAME_BOX = 0.5;
+
+const textShape = (owner: Element | null, text: DOMRect): Point[] => {
+  const frame = owner === null || upright(owner) ? null : textFrame(owner);
+  const corners = frame === null ? null : cornersOf(frame);
+  const xs = corners?.map(([x]) => x) ?? [];
+  const ys = corners?.map(([, y]) => y) ?? [];
+
+  return corners !== null &&
+    Math.abs(Math.min(...xs) - text.left) <= SAME_BOX &&
+    Math.abs(Math.max(...xs) - text.right) <= SAME_BOX &&
+    Math.abs(Math.min(...ys) - text.top) <= SAME_BOX &&
+    Math.abs(Math.max(...ys) - text.bottom) <= SAME_BOX
+    ? corners
+    : rectCorners(text);
+};
+
 const shadowCaps = (
   node: Element,
   style: CSSStyleDeclaration,
-  text: DOMRect,
+  { at, el, text }: { at: DOMRect | undefined; el: Element; text: DOMRect },
   ctx: RuleContext
 ): number[] | null => {
   if (style.content !== "normal") {
@@ -6874,28 +6953,120 @@ const shadowCaps = (
   }
 
   const box = rectOf(node, ctx);
+  const shape = textShape(at === undefined ? el : null, text);
 
   if (box.width === 0 && box.height === 0) {
-    const caps = shadowReach(style.boxShadow, box, text);
+    const caps = shadowReach(style.boxShadow, box, shape);
 
     return caps.every((cap) => cap === 0) ? caps : null;
   }
 
-  return node.getClientRects().length === 1 && upright(node)
-    ? shadowReach(style.boxShadow, box, text)
-    : null;
+  if (node.getClientRects().length !== 1) {
+    return null;
+  }
+
+  if (upright(node)) {
+    return shadowReach(style.boxShadow, box, shape);
+  }
+
+  const frame = frameOf(node);
+  const local = frame === null ? null : intoFrame(frame, shape);
+
+  return frame === null || local === null
+    ? null
+    : shadowReach(
+        style.boxShadow,
+        new DOMRect(0, 0, frame.width, frame.height),
+        local
+      );
 };
 
 type Inner = { floor: Element; scope: Element };
 
-const NO_FLOOR = { floor: null, inner: null };
+const NO_FLOOR = { floor: null, group: null, inner: null };
+
+const solidFill = (fill: Fill, context: boolean, text: DOMRect): boolean =>
+  fill.style !== null &&
+  !fill.masked &&
+  fill.mark === null &&
+  !fill.pinned &&
+  (fill.z === null || fill.z >= 0 || context) &&
+  fill.style.clipPath === "none" &&
+  fill.style.visibility === "visible" &&
+  fill.color !== null &&
+  fill.color.a >= 1 &&
+  contains(fill.rect, text);
+
+type Floor = { at: number; group: Element | null };
+
+const NO_GROUP: Floor = { at: -1, group: null };
+
+const pseudoFloor = (
+  chain: readonly Element[],
+  at: number,
+  text: DOMRect,
+  ctx: RuleContext
+): Floor => {
+  const node = chain[at];
+  const layer = node === undefined ? null : readLayer(node, ctx);
+
+  if (
+    layer === null ||
+    layer.style.clipPath !== "none" ||
+    layer.style.visibility !== "visible"
+  ) {
+    return NO_GROUP;
+  }
+
+  const solid = (layer.look?.fills ?? []).filter((fill) =>
+    solidFill(fill, layer.look?.context ?? false, text)
+  );
+
+  if (solid.some((fill) => fill.mode === "normal")) {
+    return { at, group: null };
+  }
+
+  const [blended] = solid;
+
+  if (solid.length !== 1 || blended === undefined) {
+    return NO_GROUP;
+  }
+
+  const steps = chain.map((step) => {
+    const { look, style } = readLayer(step, ctx);
+
+    return { look, node: step, style };
+  });
+  const group = blendsAlone(blended, steps, at);
+
+  return group === -1 ? NO_GROUP : { at: group, group: chain[group] ?? null };
+};
+
+const floorAt = (
+  chain: readonly Element[],
+  own: number,
+  text: DOMRect,
+  ctx: RuleContext
+): Floor => {
+  let best: Floor = { at: own === -1 ? chain.length : own, group: null };
+
+  for (let at = 0; at < best.at; at += 1) {
+    const found = pseudoFloor(chain, at, text, ctx);
+
+    if (found.at !== -1 && found.at < best.at) {
+      best = found;
+    }
+  }
+
+  return best.at === chain.length ? NO_GROUP : best;
+};
 
 const floorOf = (
   chain: readonly Element[],
   text: DOMRect,
   ctx: RuleContext
-): { floor: Element | null; inner: Inner | null } => {
-  const at = chain.findIndex((node) => {
+): { floor: Element | null; group: Element | null; inner: Inner | null } => {
+  const own = chain.findIndex((node) => {
     const layer = readLayer(node, ctx);
 
     const painted = paintedBox(rectOf(node, ctx), layer.style);
@@ -6914,6 +7085,7 @@ const floorOf = (
       contains(painted, text)
     );
   });
+  const { at, group } = floorAt(chain, own, text, ctx);
   const floor = chain[at];
 
   if (floor === undefined) {
@@ -6927,10 +7099,12 @@ const floorOf = (
   });
 
   if (scope === undefined) {
-    return { floor, inner: null };
+    return { floor, group, inner: null };
   }
 
-  return scope === floor ? NO_FLOOR : { floor: null, inner: { floor, scope } };
+  return scope === floor
+    ? NO_FLOOR
+    : { floor: null, group, inner: { floor, scope } };
 };
 
 const othersAt = (
@@ -6952,14 +7126,15 @@ const othersAt = (
   },
   ctx: RuleContext
 ): Harmless | null => {
-  const floor =
-    chain.find((node) => {
-      const layer = readLayer(node, ctx);
+  const own = chain.findIndex((node) => {
+    const layer = readLayer(node, ctx);
 
-      return (
-        layer.bg.a >= 1 && (layer.clips || contains(rectOf(node, ctx), text))
-      );
-    }) ?? null;
+    return (
+      layer.bg.a >= 1 && (layer.clips || contains(rectOf(node, ctx), text))
+    );
+  });
+  const { at, group } = floorAt(chain, own, text, ctx);
+  const floor = chain[at] ?? null;
   const harmless = othersHold(
     {
       base,
@@ -6967,6 +7142,7 @@ const othersAt = (
       fails: false,
       fg: sample.fg.rgba,
       floor,
+      group,
       lid,
       need,
       text,
