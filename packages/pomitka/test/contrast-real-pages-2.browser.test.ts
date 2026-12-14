@@ -1309,9 +1309,19 @@ const CASES: readonly { name: string; html: string }[] = [
 const DOCTOR_FILL =
   "background-color: rgb(252, 252, 252); background-image: linear-gradient(in oklab 180deg, oklab(67.6% -0.076 -0.18) 0%, oklab(64.2% -0.086 -0.201) 100%)";
 
-const doctorButton = (mark: string, wrap: string): string =>
+const doctorButton = (
+  mark: string,
+  wrap: string,
+  ink = "rgb(255, 255, 255)"
+): string =>
   `<div style="${wrap}; display: flex; margin-bottom: 12px">
-    <a style="display: flex; align-items: center; height: 49px; padding: 0 28px; border-radius: 7px; ${DOCTOR_FILL}"><div ${mark} style="color: rgb(255, 255, 255); font: 500 17px/25px sans-serif">View GitHub</div></a>
+    <a style="display: flex; align-items: center; height: 49px; padding: 0 28px; border-radius: 7px; ${DOCTOR_FILL}"><div ${mark} style="color: ${ink}; font: 500 17px/25px sans-serif">View GitHub</div></a>
+  </div>`;
+
+const glowLine = (id: string, ink: string): string =>
+  `<div style="position: relative; width: 360px; height: 120px; margin-bottom: 12px; background: rgb(250, 250, 250)">
+    <div style="position: absolute; left: 0; top: 0; width: 360px; height: 120px; background: rgb(225, 230, 250); filter: blur(12px)"></div>
+    <div id="${id}" style="position: absolute; left: 57px; top: 50px; color: ${ink}; font: 13px/23px sans-serif">52 lines</div>
   </div>`;
 
 const doctorTerminal = (mark: string, wrap: string): string =>
@@ -1822,9 +1832,10 @@ describe("contrast on more rows taken from real pages", () => {
     ).toStrictEqual(["lit-under:review", "tls:certain"]);
   });
 
-  it("react.doctor: a blur of 0px left by an entrance animation and a scale of 1 change nothing, so the button and the line failing under the terminal's fade are still decided", async () => {
+  it("react.doctor: a blur of 0px left by an entrance animation and a scale of 1 change nothing, so the button, a darker label at 3.56:1 on it and the line failing under the terminal's fade are still decided", async () => {
     document.body.innerHTML = `<section style="padding: 20px; background: rgb(255, 255, 255)">
       ${doctorButton(`data-expect="contrast:certain" data-expect-webkit="contrast:review"`, "filter: blur(0px); transform: translateY(0); will-change: transform, opacity, filter")}
+      ${doctorButton(`data-expect="contrast:certain" data-expect-webkit="contrast:review"`, "filter: blur(0px)", "rgb(62, 62, 62)")}
       ${doctorButton(`data-expect="contrast:review"`, "filter: blur(1px)")}
       ${doctorTerminal(`data-expect="contrast:certain"`, "scale: 1")}
       ${doctorTerminal(`data-expect="contrast:review"`, "scale: 0.9")}
@@ -1881,6 +1892,29 @@ describe("contrast on more rows taken from real pages", () => {
       ])
     ).toStrictEqual([
       ["num", "review", REPLAYS ? ROUNDING_REASON : COVERED_REASON, 4.38],
+    ]);
+  });
+
+  it("a line under a blurred glow is called within rounding only when its painted colors are two levels or less from the threshold, and a line further off keeps the doubt about the glow", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: rgb(255, 255, 255)">
+      ${glowLine("near", "rgb(104, 104, 104)")}
+      ${glowLine("far", "rgb(112, 112, 112)")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()].map(({ data, el, reason, tier }) => [
+        el.id,
+        tier,
+        reason,
+        data?.ratio,
+      ])
+    ).toStrictEqual([
+      REPLAYS
+        ? ["near", "review", ROUNDING_REASON, 4.48]
+        : ["near", "review", COVERED_REASON, "?"],
+      ["far", "review", COVERED_REASON, "?"],
     ]);
   });
 });

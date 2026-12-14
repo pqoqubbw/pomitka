@@ -3063,7 +3063,7 @@ const smudge = (
   facts: Facts,
   { known, stretch }: { known: number; stretch: number }
 ): void => {
-  const blurs = blursOf(node.style.filter);
+  const blurs = blursOf(node.style.filter).filter((radius) => radius > 0);
 
   if (blurs.length > 0) {
     facts.smear = Math.max(facts.smear, strengthOf(node));
@@ -5612,6 +5612,7 @@ export {
   RESTLESS_HOLD,
   RESTLESS_MS,
   RESTLESS_TRIES,
+  TOLERANCE,
   replayBusy,
   replayIdle,
   replayKept,

@@ -130,7 +130,7 @@ import {
   VEIL_REASON,
   WIDE_REASON,
 } from "../core/reasons";
-import { replayOf } from "../core/replay";
+import { TOLERANCE, replayOf } from "../core/replay";
 import type { Outcome } from "../core/replay";
 import { restyledAt, unwatchRestyle, watchRestyle } from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
@@ -8152,6 +8152,20 @@ const refined = (
   return exact?.tier === "certain" ? exact : found;
 };
 
+const nudged = ({ a, b, g, r }: Rgba, by: number): Rgba => ({
+  a,
+  b: Math.min(1, Math.max(0, b + by)),
+  g: Math.min(1, Math.max(0, g + by)),
+  r: Math.min(1, Math.max(0, r + by)),
+});
+
+const roundsTo = ({ back, ink }: Outcome, need: number): boolean => {
+  const step = TOLERANCE / BYTE;
+  const by = luminance(ink) < luminance(back) ? step : -step;
+
+  return contrastRatio(nudged(ink, -by), nudged(back, by)) >= need;
+};
+
 const uncovered = (
   el: Element,
   sample: Sample,
@@ -8159,12 +8173,15 @@ const uncovered = (
   outcome: Outcome,
   ctx: RuleContext
 ): Finding | null => {
+  const need = needOf(sample, ctx);
+
   if (
     found?.reason !== COVERED_REASON ||
     outcome.loose ||
     outcome.veiled ||
     !Number.isFinite(outcome.best) ||
-    outcome.seen >= needOf(sample, ctx)
+    outcome.seen >= need ||
+    !roundsTo(outcome, need)
   ) {
     return found;
   }
