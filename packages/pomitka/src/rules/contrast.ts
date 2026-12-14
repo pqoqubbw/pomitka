@@ -103,8 +103,8 @@ import {
 } from "../core/layers";
 import { lazy } from "../core/lazy";
 import { maskIsInert, maskPeak, maskRange, maskTruncates } from "../core/mask";
-import { motionIn } from "../core/motion";
-import type { Swing } from "../core/motion";
+import { driftOf, motionIn, roams } from "../core/motion";
+import type { Shift, Swing } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
 import {
@@ -1909,6 +1909,232 @@ const truncated = (
   );
 };
 
+type Span = { hi: number; lo: number };
+
+type Path = { ahead: Shift; behind: Shift };
+
+type Ride = Span | "carried" | "lost" | "still";
+
+type Masked = { box: DOMRect; seen: DOMRect; style: CSSStyleDeclaration };
+
+type Twins = Map<string, Map<Element, DOMRect>>;
+
+const RIDE_STEPS = 16;
+
+const TWIN_GAP = 1.5;
+
+const TWIN_TURNS = 4;
+
+const newTwins = (): Map<Element, Twins> => new Map();
+
+const twinsIn = (root: Element, ctx: RuleContext): Twins => {
+  const known = ctx.pass("contrast:twins", newTwins);
+  let twins = known.get(root);
+
+  if (twins === undefined) {
+    twins = new Map();
+    known.set(root, twins);
+
+    const walker = DOC.createTreeWalker(document, root, NodeFilter.SHOW_TEXT);
+
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const words = node.nodeValue?.trim() ?? "";
+      const holder = node.parentElement;
+
+      if (words !== "" && holder !== null) {
+        const rects = twins.get(words) ?? new Map<Element, DOMRect>();
+
+        rects.set(holder, holder.getBoundingClientRect());
+        twins.set(words, rects);
+      }
+    }
+  }
+
+  return twins;
+};
+
+const copiesAlong = (
+  twins: ReadonlyMap<Element, DOMRect>,
+  own: DOMRect,
+  step: Shift
+): number => {
+  const across = Math.abs(step.x) >= Math.abs(step.y);
+  const wide = across ? Math.min(own.width, Math.abs(step.x)) / 2 : TWIN_GAP;
+  const tall = across ? TWIN_GAP : Math.min(own.height, Math.abs(step.y)) / 2;
+  const rects = [...twins.values()];
+  let at = own;
+
+  for (let count = 0; count < TWIN_TURNS; count += 1) {
+    const { left, top } = at;
+    const next = rects.find(
+      (rect) =>
+        Math.abs(rect.left - left - step.x) <= wide &&
+        Math.abs(rect.top - top - step.y) <= tall &&
+        Math.abs(rect.width - own.width) <= TWIN_GAP
+    );
+
+    if (next === undefined) {
+      return count;
+    }
+
+    at = next;
+  }
+
+  return TWIN_TURNS;
+};
+
+const streamOf = (
+  { ahead, behind }: Path,
+  text: TextBox,
+  root: Element,
+  ctx: RuleContext
+): Path => {
+  const holder = text.node?.parentElement ?? null;
+  const twins = twinsIn(root, ctx).get(text.node?.data.trim() ?? "");
+  const own = holder === null ? undefined : twins?.get(holder);
+
+  if (twins === undefined || own === undefined) {
+    return { ahead, behind };
+  }
+
+  const net = { x: ahead.x - behind.x, y: ahead.y - behind.y };
+  const before = copiesAlong(twins, own, { x: -net.x, y: -net.y });
+  const after = copiesAlong(twins, own, net);
+
+  return {
+    ahead: { x: ahead.x + after * net.x, y: ahead.y + after * net.y },
+    behind: { x: behind.x - before * net.x, y: behind.y - before * net.y },
+  };
+};
+
+const portOf = (
+  clips: readonly Element[],
+  box: DOMRect,
+  across: boolean
+): [number, number] => {
+  let low = across ? box.left : box.top;
+  let high = across ? box.right : box.bottom;
+
+  for (const el of clips) {
+    const style = getComputedStyle(el);
+    const flow = across ? style.overflowX : style.overflowY;
+
+    if (flow === "auto" || flow === "scroll") {
+      break;
+    }
+
+    if (CLIPPING.has(flow)) {
+      const clip = el.getBoundingClientRect();
+
+      low = Math.max(low, across ? clip.left : clip.top);
+      high = Math.min(high, across ? clip.right : clip.bottom);
+    }
+  }
+
+  return [low, high];
+};
+
+const alongOf = (
+  { ahead, behind }: Path,
+  { box, seen, style }: Masked,
+  clips: readonly Element[]
+): Ride | null => {
+  const net = { x: ahead.x - behind.x, y: ahead.y - behind.y };
+  const across = Math.abs(net.x) >= Math.abs(net.y);
+
+  if (Math.abs(across ? net.y : net.x) > EDGE) {
+    return "lost";
+  }
+
+  const [low, high] = portOf(clips, box, across);
+  const at = across ? seen.left : seen.top;
+  const size = across ? seen.width : seen.height;
+  const piece =
+    size > high - low ? Math.min(seen.width, seen.height, high - low) : size;
+  const shifts = across ? [behind.x, ahead.x] : [behind.y, ahead.y];
+  const from = Math.max(at + Math.min(...shifts), low);
+  const to = Math.min(at + Math.max(...shifts) + size - piece, high - piece);
+  let best = { hi: 0, lo: 0 };
+
+  if (to < from) {
+    return "still";
+  }
+
+  for (const step of times(RIDE_STEPS + 1, (index) => index / RIDE_STEPS)) {
+    const where = from + (to - from) * step;
+    const range = maskRange(
+      style,
+      box,
+      across
+        ? new DOMRect(where, seen.top, piece, seen.height)
+        : new DOMRect(seen.left, where, seen.width, piece)
+    );
+
+    if (range === null) {
+      return null;
+    }
+
+    best = { hi: Math.max(best.hi, range.hi), lo: Math.max(best.lo, range.lo) };
+  }
+
+  return best.lo >= 1 - EPSILON ? "carried" : best;
+};
+
+const rideOf = (
+  chain: readonly Element[],
+  at: number,
+  masked: Masked,
+  text: TextBox,
+  ctx: RuleContext
+): Ride => {
+  for (const [index, node] of chain.slice(0, at).entries()) {
+    const drift = driftOf(node, ctx);
+
+    if (drift === "lost" || (roams(drift) && !upright(node))) {
+      return "lost";
+    }
+
+    const ride = roams(drift)
+      ? alongOf(
+          streamOf(drift, text, chain[at] ?? node, ctx),
+          masked,
+          chain.slice(index + 1)
+        )
+      : null;
+
+    if (ride !== null) {
+      return ride;
+    }
+
+    if (roams(drift)) {
+      break;
+    }
+  }
+
+  return slides(chain.slice(0, at + 1)) ? "carried" : "still";
+};
+
+const settles = (
+  ride: Ride,
+  node: Element,
+  layer: Layer,
+  { box, seen }: Masked,
+  text: TextBox,
+  scroll: { x: [number, number] | null; y: [number, number] | null },
+  ctx: RuleContext
+): boolean =>
+  ride === "carried" ||
+  maskIsInert(layer.style, box, seen, scroll) ||
+  (ride === "still" && truncated(node, layer, seen, text, ctx, scroll));
+
+const rangeOf = (ride: Ride, rest: () => Span | null): Span | null => {
+  if (ride === "lost") {
+    return null;
+  }
+
+  return typeof ride === "object" ? ride : rest();
+};
+
 const maskReasons = (
   node: Element,
   layer: Layer,
@@ -1950,20 +2176,20 @@ const maskReasons = (
     return withReason(reasons, MASK_REASON);
   }
 
+  const masked = { box, seen, style: layer.style };
+  const ride = rideOf(chain, at, masked, text, ctx);
   const scroll = { x: x?.span ?? null, y: y?.span ?? null };
 
-  if (
-    maskIsInert(layer.style, box, seen, scroll) ||
-    truncated(node, layer, seen, text, ctx, scroll) ||
-    slides(chain.slice(0, at + 1))
-  ) {
+  if (settles(ride, node, layer, masked, text, scroll, ctx)) {
     return reasons;
   }
 
   const range =
     fades === undefined || !upright(node)
       ? null
-      : maskRange(layer.style, box, restRect(seen, box, { x, y }));
+      : rangeOf(ride, () =>
+          maskRange(layer.style, box, restRect(seen, box, { x, y }))
+        );
 
   if (
     range === null ||

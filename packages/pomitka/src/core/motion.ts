@@ -3,6 +3,7 @@ import { cssIndexOf, keyframesIn } from "./css-index";
 import type { Keyframes } from "./css-index";
 import { DOC } from "./doc";
 import { argsOfList, cycled } from "./layers";
+import { leadingNumber } from "./number";
 import { mayHavePseudos } from "./pseudo";
 
 type Swing = { el: Element; values: readonly number[] };
@@ -183,9 +184,210 @@ const seenOf = (animation: Animation): Seen | null => {
     : { kind: "range", range: { el: effect.target, values } };
 };
 
+type Loop = { from: string; jumps: boolean; to: string };
+
 type Motions = {
   found: Map<Element, Seen[]>;
   live: Map<Element, Set<string>>;
+  loops: Map<Element, Map<string, Loop | null>>;
+};
+
+type Shift = { x: number; y: number };
+
+type Drift = { ahead: Shift; behind: Shift } | "lost" | null;
+
+const SLIDES = ["transform", "translate"] as const;
+
+const CALM = "(prefers-reduced-motion: reduce)";
+
+const ONE_WAY: ReadonlySet<string> = new Set(["normal", "reverse"]);
+
+const TERM =
+  /(?<op>[+-]?)\s*(?<sign>[+-]?)(?<amount>\d*\.?\d+)(?<unit>px|%|rem|em|[dsl]?v[wh]|vmin|vmax)?/gu;
+
+const CALC = /^calc\((?<sum>.*)\)$/u;
+
+const CALL = /(?<name>[a-zA-Z0-9]+)\((?<args>(?:[^()]|\([^()]*\))*)\)/gu;
+
+const VAR = /var\(\s*(?<name>--[\w-]+)\s*(?:,(?<fallback>[^()]*))?\)/gu;
+
+const SHIFTS = /translate|matrix/u;
+
+const SPLIT = /[\s,]+(?![^(]*\))/u;
+
+const UNIT_MATRIX: ReadonlyMap<string, readonly number[]> = new Map([
+  ["matrix", [1, 0, 0, 1]],
+  ["matrix3d", [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]],
+]);
+
+const callOf = (key: string, value: unknown): string => {
+  if (typeof value !== "string" || value === "none") {
+    return "none";
+  }
+
+  return key === "translate" ? `translate(${value})` : value;
+};
+
+const endOf = (
+  frames: readonly ComputedKeyframe[],
+  key: string,
+  offset: number
+): string =>
+  callOf(key, frames.find((frame) => frame.computedOffset === offset)?.[key]);
+
+const loops = (
+  { playState, timeline }: Animation,
+  effect: KeyframeEffect
+): boolean => {
+  const { direction, iterations } = effect.getComputedTiming();
+
+  return (
+    timeline === DOC.timeline(document) &&
+    (playState === "running" ||
+      (playState === "paused" && !matchMedia(CALM).matches)) &&
+    iterations === Number.POSITIVE_INFINITY &&
+    ONE_WAY.has(direction ?? "normal")
+  );
+};
+
+const slidesOf = (
+  animation: Animation,
+  effect: KeyframeEffect
+): [string, Loop | null][] => {
+  const frames = effect.getKeyframes();
+  const keys = SLIDES.filter((key) => frames.some((frame) => key in frame));
+
+  if (keys.length === 0 || effect.pseudoElement !== null) {
+    return [];
+  }
+
+  const looping = loops(animation, effect);
+  const jumps =
+    (effect.getTiming().easing ?? "").startsWith("step") ||
+    frames.some((frame) => frame.easing.startsWith("step"));
+
+  return keys.map((key) => [
+    key,
+    looping
+      ? { from: endOf(frames, key, 0), jumps, to: endOf(frames, key, 1) }
+      : null,
+  ]);
+};
+
+const unitOf = (
+  unit: string | undefined,
+  size: number,
+  el: Element
+): number => {
+  if (unit === "%") {
+    return size / 100;
+  }
+
+  if (unit === "rem" || unit === "em") {
+    const owner = unit === "rem" ? DOC.documentElement(document) : el;
+
+    return leadingNumber(getComputedStyle(owner).fontSize);
+  }
+
+  if (unit === "vmin" || unit === "vmax") {
+    const pick = unit === "vmin" ? Math.min : Math.max;
+
+    return pick(innerWidth, innerHeight) / 100;
+  }
+
+  if (unit !== undefined && unit !== "px") {
+    return (unit.endsWith("w") ? innerWidth : innerHeight) / 100;
+  }
+
+  return 1;
+};
+
+const lengthOf = (text: string, size: number, el: Element): number | null => {
+  const sum = CALC.exec(text.trim())?.groups?.sum ?? text.trim();
+  let total = 0;
+  let rest = sum;
+
+  for (const term of sum.matchAll(TERM)) {
+    const { amount, op, sign, unit } = term.groups ?? {};
+    const turn = (op === "-" ? -1 : 1) * (sign === "-" ? -1 : 1);
+
+    total += turn * Number(amount) * unitOf(unit, size, el);
+    rest = rest.replace(term[0], "");
+  }
+
+  return rest.trim() === "" ? total : null;
+};
+
+const still = (name: string, args: readonly string[]): boolean =>
+  name === "translateZ" ||
+  (name.startsWith("scale") && args.every((arg) => Number(arg) === 1)) ||
+  (name.startsWith("rotate") && leadingNumber(args.at(-1) ?? "") === 0);
+
+const callShift = (
+  name: string,
+  args: readonly string[],
+  el: Element,
+  box: DOMRect
+): Shift | null => {
+  const unit = UNIT_MATRIX.get(name);
+
+  if (unit !== undefined) {
+    return unit.every((part, at) => Number(args[at]) === part)
+      ? { x: Number(args[unit.length]), y: Number(args[unit.length + 1]) }
+      : null;
+  }
+
+  if (!name.startsWith("translate")) {
+    return still(name, args) ? { x: 0, y: 0 } : null;
+  }
+
+  const upright = name === "translateY";
+  const first = lengthOf(args[0] ?? "0", upright ? box.height : box.width, el);
+  const second =
+    name === "translate" || name === "translate3d"
+      ? lengthOf(args[1] ?? "0", box.height, el)
+      : 0;
+
+  if (first === null || second === null || name === "translateZ") {
+    return name === "translateZ" ? { x: 0, y: 0 } : null;
+  }
+
+  return upright ? { x: 0, y: first } : { x: first, y: second };
+};
+
+const shiftOf = (value: string, el: Element, box: DOMRect): Shift | null => {
+  if (!SHIFTS.test(value)) {
+    return { x: 0, y: 0 };
+  }
+
+  const style = getComputedStyle(el);
+  const text = value.replaceAll(
+    VAR,
+    (...found) =>
+      style.getPropertyValue(String(found[1])).trim() || String(found[2] ?? "")
+  );
+  const total = { x: 0, y: 0 };
+  let rest = text;
+
+  for (const call of text.matchAll(CALL)) {
+    const { args, name } = call.groups ?? {};
+    const shift = callShift(
+      name ?? "",
+      (args ?? "").trim().split(SPLIT),
+      el,
+      box
+    );
+
+    if (shift === null) {
+      return null;
+    }
+
+    total.x += shift.x;
+    total.y += shift.y;
+    rest = rest.replace(call[0], "");
+  }
+
+  return rest.trim() === "" ? total : null;
 };
 
 const nameOf = (animation: Animation): string | null =>
@@ -199,12 +401,25 @@ const keyOf = (pseudo: string | null, name: string): string =>
 const motionsOf = (): Motions => {
   const found = new Map<Element, Seen[]>();
   const live = new Map<Element, Set<string>>();
+  const held = new Map<Element, Map<string, Loop | null>>();
 
   for (const animation of DOC.getAnimations(document)) {
     const { effect } = animation;
     const target = effect instanceof KeyframeEffect ? effect.target : null;
     const name = nameOf(animation);
     const seen = seenOf(animation);
+
+    if (target !== null && effect instanceof KeyframeEffect) {
+      const slid = held.get(target) ?? new Map<string, Loop | null>();
+
+      for (const [key, loop] of slidesOf(animation, effect)) {
+        slid.set(key, loop);
+      }
+
+      if (slid.size > 0) {
+        held.set(target, slid);
+      }
+    }
 
     if (target !== null && name !== null && effect instanceof KeyframeEffect) {
       const names = live.get(target) ?? new Set<string>();
@@ -224,8 +439,67 @@ const motionsOf = (): Motions => {
     }
   }
 
-  return { found, live };
+  return { found, live, loops: held };
 };
+
+const newDrifts = (): Map<Element, Drift> => new Map();
+
+const pathOf = (el: Element, held: ReadonlyMap<string, Loop | null>): Drift => {
+  const box = el.getBoundingClientRect();
+  const style = getComputedStyle(el);
+  const ahead = { x: 0, y: 0 };
+  const behind = { x: 0, y: 0 };
+
+  for (const [key, loop] of held) {
+    const start = loop === null ? null : shiftOf(loop.from, el, box);
+    const end = loop === null ? null : shiftOf(loop.to, el, box);
+    const idle =
+      loop === null ||
+      (start !== null &&
+        end !== null &&
+        start.x === end.x &&
+        start.y === end.y);
+    const now = idle
+      ? null
+      : shiftOf(callOf(key, style.getPropertyValue(key)), el, box);
+
+    if (!idle && (loop.jumps || !(now && start && end))) {
+      return "lost";
+    }
+
+    if (now && start && end) {
+      behind.x += start.x - now.x;
+      behind.y += start.y - now.y;
+      ahead.x += end.x - now.x;
+      ahead.y += end.y - now.y;
+    }
+  }
+
+  return { ahead, behind };
+};
+
+const driftOf = (el: Element, ctx: RuleContext): Drift => {
+  const held = ctx.pass("motion:chain", motionsOf).loops.get(el);
+
+  if (held === undefined || [...held.values()].every((loop) => loop === null)) {
+    return null;
+  }
+
+  const known = ctx.slice("motion:drift", newDrifts);
+  let drift = known.get(el);
+
+  if (drift === undefined) {
+    drift = pathOf(el, held);
+    known.set(el, drift);
+  }
+
+  return drift;
+};
+
+const roams = (drift: Drift): drift is { ahead: Shift; behind: Shift } =>
+  drift !== null &&
+  drift !== "lost" &&
+  (drift.ahead.x !== drift.behind.x || drift.ahead.y !== drift.behind.y);
 
 const restingOf = (
   frames: Keyframes | undefined,
@@ -349,5 +623,5 @@ const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
     : { el: range.el, values: spread(range.values) };
 };
 
-export type { Swing };
-export { ENDING_MS, leftOf, motionIn, tints };
+export type { Drift, Shift, Swing };
+export { ENDING_MS, driftOf, leftOf, motionIn, roams, tints };

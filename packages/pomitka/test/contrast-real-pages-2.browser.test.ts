@@ -168,6 +168,23 @@ const sunkCard = (
 
 const VEIL = "background: rgba(0, 0, 0, 0.6)";
 
+const TOOLS = ["Slack", "Notion", "Stripe", "Linear", "GitHub", "Figma"];
+
+const DIM = ' data-expect="contrast:certain"';
+
+const UNSURE = ' data-expect="contrast:review"';
+
+const toolChips = (marks: Record<string, string> = {}, copies = 2): string =>
+  Array.from({ length: copies }, (_, copy) =>
+    ["Gmail", ...TOOLS]
+      .map((tool) => {
+        const mark = copy === 0 ? (marks[tool] ?? "") : ' aria-hidden="true"';
+
+        return `<div${mark}>${tool}</div>`;
+      })
+      .join("")
+  ).join("");
+
 const sunkMenu = (id: string, place: string, ink: string): string =>
   `<header style="position: relative; z-index: 50; margin-bottom: 60px">
     <div style="position: relative; height: 64px; background: rgb(255, 255, 255)">
@@ -1174,6 +1191,56 @@ const CASES: readonly { name: string; html: string }[] = [
         <li data-expect="contrast:certain">Theo</li><li>Guillermo</li><li>Patrick</li><li>Lee</li><li>Zeno</li><li data-expect="contrast:certain">Mitchell</li>
       </ul></div></div>`,
     name: "clerk.com testimonials that a script slides through the fade of a mask are judged without the fade, and the same list at rest fails where the fade leaves too little",
+  },
+  {
+    html: `
+      <style>
+        @keyframes mb-marquee { to { transform: translate(-50%); } }
+        @keyframes mb-gapped { to { transform: translateX(calc(-100% - var(--gap))); } }
+        @keyframes mb-ticker { to { transform: translateY(-50%); } }
+        @keyframes mb-sway { 50% { transform: translateX(-20px); } }
+        @keyframes mb-hold { from, to { transform: translateX(0); } }
+        @keyframes mb-inch { to { transform: translateX(-20px); } }
+        @keyframes mb-pulse { 50% { transform: scale(1.04); } }
+        .mb-band { overflow: hidden; width: 600px; margin-bottom: 12px; background: rgb(11, 11, 12); color: rgb(242, 238, 230); font: 700 17px/25.5px sans-serif; }
+        .mb-mask { display: flex; mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0), rgb(0, 0, 0) 10%, rgb(0, 0, 0) 90%, rgba(0, 0, 0, 0)); }
+        .mb-row { display: flex; flex: none; width: max-content; gap: 14px; margin-left: -60px; }
+        .mb-row div { flex: none; padding: 16px 22px; border: 1px solid rgb(31, 31, 34); border-radius: 18px; background: rgb(20, 20, 22); }
+        .mb-card { flex: none; overflow: hidden; width: 300px; }
+        .mb-card .mb-row { margin-left: 0; color: rgb(150, 150, 150); }
+        .mb-card .mb-row div { padding: 16px 3px; border-radius: 4px; }
+      </style>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-marquee 4000s linear infinite">${toolChips({ Slack: `${DIM} style="color: rgb(70, 70, 72)"` })}</div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-marquee 4000s linear infinite paused">${toolChips()}</div></div></section>
+      <section class="mb-band"><div class="mb-mask" style="--gap: 14px; gap: var(--gap)">
+        <div class="mb-row" style="animation: mb-gapped 4000s linear infinite"><div>Gmail</div><div>Slack</div><div>Notion</div></div>
+        <div class="mb-row" aria-hidden="true" style="margin-left: 0; animation: mb-gapped 4000s linear infinite"><div>Gmail</div><div>Slack</div><div>Notion</div></div>
+        <div class="mb-row" aria-hidden="true" style="margin-left: 0; animation: mb-gapped 4000s linear infinite"><div>Gmail</div><div>Slack</div><div>Notion</div></div>
+      </div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-marquee 4000s linear infinite">${toolChips({ Gmail: DIM }, 1)}</div></div></section>
+      <section class="mb-band"><div class="mb-mask">
+        <div class="mb-card" style="width: 40px"><div class="mb-row" style="animation: mb-marquee 4000s linear infinite"><div data-expect="contrast:certain">Go</div><div>Js</div><div aria-hidden="true">Go</div><div aria-hidden="true">Js</div></div></div>
+        <div class="mb-card"><div class="mb-row" style="animation: mb-marquee 4000s linear infinite"><div>Go</div><div>Js</div><div aria-hidden="true">Go</div><div aria-hidden="true">Js</div></div></div>
+      </div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-marquee 4000s steps(8) infinite">${toolChips({ GitHub: UNSURE, Gmail: UNSURE })}</div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-marquee 4000s linear infinite, mb-hold 4000s linear infinite alternate">${toolChips({ Gmail: DIM })}</div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="flex-direction: column; animation: mb-ticker 4000s linear infinite">
+        <div data-expect="contrast:certain">Gmail</div><div data-expect="contrast:certain">Slack</div>
+      </div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-marquee 4000s linear infinite alternate">${toolChips({ Gmail: DIM })}</div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-sway 4000s linear infinite">${toolChips({ Gmail: DIM })}</div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-inch 4000s linear infinite">${toolChips({ Gmail: DIM }, 1)}</div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-pulse 4000s linear -1000s infinite">${toolChips({ Gmail: DIM }, 1)}</div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-marquee 4000s linear infinite">
+        <div>Free shipping on every order over fifty dollars this week, returns within thirty days, support around the clock</div><div aria-hidden="true">Free shipping on every order over fifty dollars this week, returns within thirty days, support around the clock</div>
+      </div></div></section>
+      <section class="mb-band" style="height: 60px"><div style="overflow-y: auto; height: 60px"><div style="height: 200px"></div><div class="mb-mask" style="overflow: hidden; height: 160px; mask-image: linear-gradient(rgba(0, 0, 0, 0), rgb(0, 0, 0) 10%, rgb(0, 0, 0) 90%, rgba(0, 0, 0, 0))"><div class="mb-row" style="flex-direction: column; margin: -12px 0 0; animation: mb-ticker 4000s linear infinite">
+        <div>Gmail</div><div>Slack</div><div>Notion</div><div aria-hidden="true">Gmail</div><div aria-hidden="true">Slack</div><div aria-hidden="true">Notion</div>
+      </div></div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row">
+        <div data-expect="contrast:certain">Gmail</div><div>Slack</div><div>Notion</div>
+      </div></div></section>`,
+    name: "marblism.com tool chips that a looping one-way animation carries through the fade at the edges of a mask are judged where the mask hides them least, running or paused, in one track with a copy of itself or in copies that each move by their own width, and a chip that never leaves the fade keeps failing: in a track without a copy, in a track that moves by less than the chip is wide, inside a card that clips it, under a second animation that holds the track, in a ticker that moves along the fade, in a track that turns back, sways or pulses in place and in a row at rest, while a track that moves in steps is left for review, a line longer than the box is judged by the part in view and a ticker inside a scroller is not cut by a clipping box above that scroller",
   },
   {
     html: `
