@@ -680,6 +680,18 @@ const BUILT: readonly {
     name: "tailwind gradient from amber-300 to orange-400",
   },
   {
+    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:linear-gradient(to right in oklab, oklch(68.5% 0.169 237.323), oklch(62.3% 0.214 259.815))"><p data-want="certain" style="${TEXT}color:#fff">Start free trial</p></div>`,
+    name: "tailwind v4 gradient from sky-500 to blue-500 outside srgb",
+  },
+  {
+    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:linear-gradient(to right in oklab, oklch(55.8% 0.288 302.321), oklch(49.6% 0.265 301.924))"><p data-want="pass" style="${TEXT}color:#fff">Upgrade to Pro</p></div>`,
+    name: "tailwind v4 gradient from purple-500 to purple-600 outside srgb",
+  },
+  {
+    html: `<div style="box-sizing:border-box;height:100%;padding:24px;background-image:linear-gradient(oklch(61% 0.34 260), oklch(61% 0.34 260))"><p data-want="review" style="${TEXT}color:#fff">Clipped and mapped disagree</p></div>`,
+    name: "gradient outside srgb that passes clipped and fails gamut-mapped",
+  },
+  {
     html: `<div style="padding:24px"><button type="button" data-want="certain" style="height:48px;padding:0 30px;border:0;border-radius:3px;color:#fff;font:500 14px/24px Arial, sans-serif;background:linear-gradient(45deg, #fe6b8b 30%, #ff8e53 90%);box-shadow:0 3px 5px 2px rgba(255, 105, 135, 0.3)">Styled button</button></div>`,
     name: "mui gradient button",
   },

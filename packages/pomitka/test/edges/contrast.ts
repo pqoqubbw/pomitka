@@ -375,14 +375,14 @@ const CONTRAST: readonly EdgeCase[] = [
     why: "a closed menu that waits at opacity 0 paints nothing, and #595959 on white is 7:1",
   },
   {
-    expect: { "#t": "review" },
+    expect: { "#t": REPLAYS ? "certain" : "review" },
     html: over(
       `<div style="position:absolute;inset:0;background:linear-gradient(90deg,oklch(0.852 0.199 91.936),#fff)"></div>`,
       "color:#767676",
       "On a tailwind yellow"
     ),
     name: "gray text over a sibling gradient from a tailwind yellow outside srgb to white",
-    why: "#767676 is 4.54:1 on white and about 2.9:1 on yellow-400; the yellow stop lies outside srgb, and it still counts as a tone the text can sit on",
+    why: "#767676 is 4.54:1 on white and about 2.9:1 on yellow-400; the yellow stop lies outside srgb, and the replay finds the glyphs on the yellow end failing on both the clipped and the gamut-mapped reading",
   },
   {
     expect: { "#t": "review" },

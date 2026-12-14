@@ -75,6 +75,19 @@ const fade = (
 ): string =>
   `<svg class="lin-mask" viewBox="0 0 448 248" preserveAspectRatio="none"><defs><linearGradient id="${id}" x1="0" y1="${y1}" x2="0" y2="${y2}"><stop offset="0%" stop-color="#08090A"></stop><stop offset="${solid}%" stop-color="#08090A"></stop><stop offset="${clear}%" stop-color="#08090A" stop-opacity="0"></stop></linearGradient></defs><rect width="448" height="248" fill="url(#${id})"></rect></svg>`;
 
+const ctaOf = (
+  stops: readonly [string, string],
+  label: string,
+  want: string,
+  ink = "oklch(100% 0 0)"
+): string =>
+  `<a class="rd-cta" href="#${label.toLowerCase().replaceAll(" ", "-")}" style="background-image: linear-gradient(in oklab 180deg, ${stops[0]} 0%, ${stops[1]} 100%)"><div ${want} style="color: ${ink}">${label}</div></a>`;
+
+type Diff = { theme: string; ink: string; want: string; code: string };
+
+const diffCard = ({ theme, ink, want, code }: Diff): string =>
+  `<div class="rd-card ${theme}"><div class="rd-inset"></div><div class="rd-diff" style="width: 575px"></div><div class="rd-diff" style="width: 61px"></div><div class="rd-num" ${want} style="color: ${ink}">52</div><div class="rd-code"><pre><code><span class="line">${code}</span></code></pre></div></div>`;
+
 type Card = { back: string; band?: string; ring: string; sunk: string };
 
 const MENTHA_LIGHT: Card = {
@@ -142,6 +155,49 @@ const stackOf = (chips: string): string =>
   `<div style="background: rgb(0, 0, 0); padding: 40px"><div style="display: flex; flex-direction: column; gap: 8px; width: 149px">${chips}</div></div>`;
 
 const CASES: readonly { name: string; html: string }[] = [
+  {
+    html: `
+      <style>
+        .rd-row { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; background: rgb(255, 255, 255); }
+        .rd-cta { display: flex; align-items: center; justify-content: center; width: 156px; height: 49px; border-radius: 7px; background-color: rgb(252, 252, 252); box-shadow: rgba(255, 255, 255, 0.06) 0 0 1px 1px inset, rgba(0, 0, 0, 0.1) 0 1.5px 2px, oklch(61% 0.175 237.3) 0 0 0 1px; text-decoration: none; }
+        .rd-cta > div { font: 500 17px/145% sans-serif; }
+      </style>
+      <div class="rd-row">
+        ${ctaOf(["oklab(67.6% -0.076 -0.180)", "oklab(64.2% -0.086 -0.201)"], "View GitHub", FAILS)}
+        ${ctaOf(["oklab(52% -0.06 -0.2)", "oklab(49% -0.07 -0.21)"], "Read docs", UNPLAYED)}
+        ${ctaOf(["oklch(61% 0.34 260)", "oklch(61% 0.34 260)"], "Sign in", 'data-expect="contrast:review"')}
+        ${ctaOf(["oklch(50% 0.32 185)", "oklch(50% 0.32 185)"], "Get started", 'data-expect="contrast:review"')}
+        ${ctaOf(["oklab(50% -0.05 -0.22)", "oklab(47% -0.06 -0.23)"], "Pricing", 'data-expect="contrast:review"', "oklch(95% 0.12 100)")}
+      </div>`,
+    name: "react.doctor buttons on gradients between colors outside srgb fail only when both the clipped and the gamut-mapped reading fail, and a label in such a color is left for review",
+  },
+  {
+    html: `
+      <style>
+        .rd-card { position: relative; width: 740px; height: 200px; margin-bottom: 16px; border: 1px solid color(display-p3 0.918 0.918 0.918); border-radius: 8px; background-color: color(display-p3 0.979 0.979 0.979); font: 13px/23.29px monospace; }
+        .rd-inset { position: absolute; left: 134px; top: 20px; width: 575px; height: 150px; border: 1px solid color(display-p3 0.918 0.918 0.918); border-radius: 11px; background-color: color(display-p3 1 1 1 / 0.66); }
+        .rd-diff { position: absolute; left: 134px; top: 65px; height: 31px; background-color: color(display-p3 0 1 0.357 / 0.05); }
+        .rd-num { position: absolute; left: 151px; top: 69px; }
+        .rd-code { position: absolute; left: 218px; top: 69px; }
+        .rd-code pre { margin: 0; font: inherit; color: rgb(36, 41, 46); }
+        .rd-card.dark { border-color: rgb(14, 16, 17); background-color: color(display-p3 0.028 0.031 0.035); }
+        .rd-card.dark .rd-inset { border-color: rgb(14, 16, 17); background-color: rgba(12, 13, 14, 0.66); }
+        .rd-card.dark pre { color: rgb(225, 228, 232); }
+      </style>
+      ${diffCard({ code: '<span>&lt;</span><span style="color: rgb(111, 66, 193)">className</span>', want: FAILS, ink: "color(display-p3 0 0 0 / 0.4)", theme: "light" })}
+      ${diffCard({ code: "<span>&lt;</span>", want: UNPLAYED, ink: "color(display-p3 0 0 0 / 0.75)", theme: "light" })}
+      ${diffCard({ code: `<span>&lt;</span><span style="color: rgb(133, 232, 157)">section</span>`, want: UNPLAYED, ink: "rgba(255, 255, 255, 0.53)", theme: "dark" })}`,
+    name: "react.doctor diff row: a highlight in a color outside srgb painted by an earlier sibling under the line number and the code is judged through the replay",
+  },
+  {
+    html: `
+      <style>
+        html { background: oklch(50% 0.32 185); }
+        .rd-link { display: inline-block; padding: 12px 16px; filter: brightness(1.05); font: 500 17px/145% sans-serif; color: rgb(255, 255, 255); text-decoration: none; }
+      </style>
+      <a class="rd-link" href="#ci" data-expect="contrast:review">Learn more about CI</a>`,
+    name: "react.doctor hovered link straight on a page canvas in a color outside srgb is left for review when only the clipped reading fails",
+  },
   {
     html: `${bordered(
       "background: rgb(255, 255, 255)",
