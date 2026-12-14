@@ -2,7 +2,7 @@ import { rgbaOf } from "../core/color";
 import { DOC } from "../core/doc";
 import { tagOf, removeNode } from "../core/dom";
 import { flatParentOf, parentOf, upOf } from "../core/el";
-import { indexed } from "../core/native";
+import { indexed, microtask } from "../core/native";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
 import { TIER_RANK } from "./category";
@@ -726,41 +726,62 @@ const cutOf = (parent: Element, style: CSSStyleDeclaration): Cut | null => {
     : null;
 };
 
-const cutsOf = (el: Element): Cut[] => {
-  const cuts: Cut[] = [];
-  const root = DOC.documentElement(document);
-  const body = DOC.body(document);
-  let own = getComputedStyle(el);
+const NO_CUTS: readonly Cut[] = [];
 
-  for (let node: Element = el; ;) {
-    const parent = flatParentOf(node);
+const CUT_MEMO = new Map<Element, readonly Cut[]>();
 
-    if (
-      own.position === "absolute" ||
-      own.position === "fixed" ||
-      parent === null ||
-      parent === root ||
-      parent === body
-    ) {
-      return cuts;
-    }
+const loops = (style: CSSStyleDeclaration): boolean =>
+  style.animationName !== "none" &&
+  style.animationIterationCount.includes("infinite") &&
+  style.animationPlayState.includes("running");
 
-    const style = getComputedStyle(parent);
+const leavesFlow = (style: CSSStyleDeclaration): boolean =>
+  style.position === "absolute" || style.position === "fixed" || loops(style);
 
-    if (SCROLLS.has(style.overflowX) || SCROLLS.has(style.overflowY)) {
-      return cuts;
-    }
+const opaqueHost = (parent: Element): boolean =>
+  parent === DOC.documentElement(document) ||
+  parent === DOC.body(document) ||
+  tagOf(parent).includes("-");
 
-    const cut = cutOf(parent, style);
-
-    if (cut !== null) {
-      cuts.push(cut);
-    }
-
-    node = parent;
-    own = style;
+const kept = (node: Element, cuts: readonly Cut[]): readonly Cut[] => {
+  if (CUT_MEMO.size === 0) {
+    microtask(() => {
+      CUT_MEMO.clear();
+    });
   }
+
+  CUT_MEMO.set(node, cuts);
+
+  return cuts;
 };
+
+const cutsAbove = (node: Element, own: CSSStyleDeclaration): readonly Cut[] => {
+  const known = CUT_MEMO.get(node);
+
+  if (known !== undefined) {
+    return known;
+  }
+
+  const parent = flatParentOf(node);
+
+  if (parent === null || leavesFlow(own) || opaqueHost(parent)) {
+    return kept(node, NO_CUTS);
+  }
+
+  const style = getComputedStyle(parent);
+
+  if (SCROLLS.has(style.overflowX) || SCROLLS.has(style.overflowY)) {
+    return kept(node, NO_CUTS);
+  }
+
+  const cut = cutOf(parent, style);
+  const rest = cutsAbove(parent, style);
+
+  return kept(node, cut === null ? rest : [cut, ...rest]);
+};
+
+const cutsOf = (el: Element): readonly Cut[] =>
+  cutsAbove(el, getComputedStyle(el));
 
 const cutRect = (r: DOMRect, cuts: readonly Cut[]): DOMRect | null => {
   let { bottom, left, right, top } = r;
@@ -4094,11 +4115,12 @@ const createOverlay = (
     const o = originNow(layer);
 
     for (const e of layer.items.slice(0, LOOSE_PROBE)) {
-      const r = e.el.getBoundingClientRect();
+      const r = cutRect(e.el.getBoundingClientRect(), e.cuts);
 
       if (
-        Math.abs(r.top - o.y - e.y) > 0.5 ||
-        Math.abs(r.left - o.x - e.x) > 0.5
+        r !== null &&
+        (Math.abs(r.top - o.y - e.y) > 0.5 ||
+          Math.abs(r.left - o.x - e.x) > 0.5)
       ) {
         return true;
       }
