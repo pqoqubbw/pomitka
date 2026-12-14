@@ -4,7 +4,7 @@ import { parseColor, piled, tonesIn } from "./color";
 import type { Rgba } from "./color";
 import { DOC } from "./doc";
 import { tagOf } from "./dom";
-import { flatParentOf, isStubbed, parentOf } from "./el";
+import { flatParentOf, isStubbed, matchesOf, parentOf } from "./el";
 import { epochMemo, inEpoch } from "./epoch";
 import {
   blockOf,
@@ -22,8 +22,10 @@ import {
   unseen,
 } from "./fills";
 import type { Free, Tones } from "./fills";
+import { FOREIGN } from "./foreign";
 import { gradientHull, stopTones } from "./hull";
 import { argsOfList } from "./layers";
+import { lazy } from "./lazy";
 import { maskIsInert } from "./mask";
 import { indexed } from "./native";
 import { erf, leadingNumber } from "./number";
@@ -1150,7 +1152,12 @@ const visit = (
   index: Index,
   ctx: RuleContext
 ): Walk | null => {
-  if (ctx.isOwn(el) || isStubbed(el) || tagOf(el).startsWith("pomitka")) {
+  if (
+    ctx.isOwn(el) ||
+    isStubbed(el) ||
+    tagOf(el).startsWith("pomitka") ||
+    matchesOf(el, FOREIGN)
+  ) {
     return null;
   }
 
@@ -2513,24 +2520,23 @@ const reachOf = (
   ry: page[1] + (scroller ? scroller.scrollHeight - scroller.clientHeight : 0),
 });
 
-const meetAt = (
+const bandOf = (
   pin: Pinned,
   el: Element,
   text: DOMRect,
   ctx: RuleContext,
   pinned: boolean
-): DOMRect | undefined => {
+): Box | null => {
   if (!pin.fixed || !viewFixed(pin.el)) {
-    return undefined;
+    return null;
   }
 
   const scroller = innerScroller(el, pin.el);
 
   if (pinned && scroller === null) {
-    return undefined;
+    return null;
   }
 
-  const box = pin.el.getBoundingClientRect();
   const page = pinned ? ([0, 0] as const) : extentOf(ctx);
   const port = scroller?.getBoundingClientRect() ?? null;
   const clip = page[0] === 0 && page[1] === 0 ? port : null;
@@ -2549,14 +2555,92 @@ const meetAt = (
     ry,
     clip ? { from: clip.top, to: clip.bottom } : null
   );
-  const left = Math.max(box.left, across.from);
-  const right = Math.min(box.right, across.to);
-  const top = Math.max(box.top, along.from);
-  const bottom = Math.min(box.bottom, along.to);
+
+  return {
+    bottom: along.to,
+    left: across.from,
+    right: across.to,
+    top: along.from,
+  };
+};
+
+const meetAt = (pin: Pinned, band: Box | null): DOMRect | undefined => {
+  if (band === null) {
+    return undefined;
+  }
+
+  const box = pin.el.getBoundingClientRect();
+  const left = Math.max(box.left, band.left);
+  const right = Math.min(box.right, band.right);
+  const top = Math.max(box.top, band.top);
+  const bottom = Math.min(box.bottom, band.bottom);
 
   return left < right && top < bottom
     ? new DOMRect(left, top, right - left, bottom - top)
     : undefined;
+};
+
+const panned = (el: Element, s: CSSStyleDeclaration): boolean =>
+  (scrolls(s) &&
+    (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth)) ||
+  el.scrollTop !== 0 ||
+  el.scrollLeft !== 0;
+
+const roams = (el: Element, counted: Element | null): boolean => {
+  const root = DOC.documentElement(document);
+
+  for (let at = flatParentOf(el); at && at !== root; at = flatParentOf(at)) {
+    if (at !== counted && panned(at, getComputedStyle(at))) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
+const sideways = (ctx: RuleContext): boolean =>
+  extentOf(ctx)[0] > 0 &&
+  (scrollX < 0 ||
+    [DOC.documentElement(document), DOC.body(document)].some(
+      (el) => el !== null && getComputedStyle(el).direction === "rtl"
+    ));
+
+const steadyBand = (
+  pin: Pinned,
+  el: Element,
+  band: Box | null,
+  index: Index,
+  ctx: RuleContext
+): Box | null =>
+  band === null ||
+  !still(pin.el, index) ||
+  [...movingOf(index)].some((target) => pin.el.contains(target)) ||
+  panned(pin.el, getComputedStyle(pin.el)) ||
+  roams(el, innerScroller(el, pin.el)) ||
+  sideways(ctx)
+    ? null
+    : band;
+
+const offBand = (
+  painter: Painter,
+  pin: Pinned,
+  band: Box | null,
+  index: Index
+): boolean => {
+  if (band === null || painter.shadow || painter.spill !== undefined) {
+    return false;
+  }
+
+  const o = index.origins.get(pin.el) ?? { x: 0, y: 0 };
+
+  return !meets(shift(painter.box, -o.x, -o.y), band);
+};
+
+type Bared = {
+  at: DOMRect | undefined;
+  deep: boolean;
+  off: () => { band: Box | null };
+  rooted: boolean;
 };
 
 const bare = (
@@ -2564,20 +2648,17 @@ const bare = (
   index: Index,
   seen: Seen,
   harmless: Harmless | null,
-  {
-    at,
-    deep,
-    rooted,
-  }: { at: DOMRect | undefined; deep: boolean; rooted: boolean }
+  { at, deep, off, rooted }: Bared
 ): boolean =>
   harmless !== null &&
   harmless(pin.el, getComputedStyle(pin.el), false, false, undefined, at) &&
-  (!(deep || (rooted && index.bands.has(pin.el))) ||
+  (!(deep || rooted || (pin.below && pin.fixed)) ||
     [...(index.bands.get(pin.el)?.values() ?? [])]
       .flat()
       .every(
         (painter) =>
           ghostOf(painter, index, seen) ||
+          offBand(painter, pin, off().band, index) ||
           harmless(
             painter.el,
             painter.style,
@@ -2723,7 +2804,12 @@ const pinnedCover = (
   ctx: RuleContext,
   harmless: Harmless | null,
   rooted: boolean,
-  { fixed, island, text }: { fixed: boolean; island: Island; text: DOMRect }
+  {
+    fixed,
+    island,
+    text,
+    whole,
+  }: { fixed: boolean; island: Island; text: DOMRect; whole: boolean }
 ): boolean =>
   index.pinned.some((pin) => {
     const stays = fixed && pin.fixed && viewFixed(pin.el);
@@ -2741,12 +2827,16 @@ const pinnedCover = (
     }
 
     const deep = !pin.below && underneath(index, pin.el, el);
+    const band = bandOf(pin, el, text, ctx, stays);
 
     return (
       (!deep || harmless !== null) &&
       !bare(pin, index, seen, harmless, {
-        at: meetAt(pin, el, text, ctx, stays),
+        at: meetAt(pin, band),
         deep,
+        off: lazy(() => ({
+          band: whole ? null : steadyBand(pin, el, band, index, ctx),
+        })),
         rooted,
       }) &&
       !(deep && sealed(index, el, island, text, ctx))
@@ -3335,7 +3425,8 @@ const overlapped = (
   harmless: Harmless | null,
   rooted: boolean,
   inner: boolean,
-  spread = false
+  spread: boolean,
+  whole: boolean
 ): boolean => {
   const self = kinOf([el], inner, spread);
   const kin = kinWith(el, allowed, self);
@@ -3360,6 +3451,7 @@ const overlapped = (
         fixed: fixedRoot(root, chain, index),
         island: chain.at(-1) ?? null,
         text: rect,
+        whole,
       }
     )
   ) {
@@ -3516,7 +3608,18 @@ const mightBeCovered = (
   harmless: Harmless | null = null,
   spread = false
 ): boolean =>
-  overlapped(el, rect, ctx, allowed, false, harmless, true, false, spread);
+  overlapped(
+    el,
+    rect,
+    ctx,
+    allowed,
+    false,
+    harmless,
+    true,
+    false,
+    spread,
+    false
+  );
 
 const underOthers = (
   el: Element,
@@ -3525,19 +3628,21 @@ const underOthers = (
   harmless: Harmless,
   rooted: boolean,
   inner = false,
-  spread = false
+  spread = false,
+  whole = false
 ): boolean =>
-  overlapped(el, rect, ctx, [], false, harmless, rooted, inner, spread);
+  overlapped(el, rect, ctx, [], false, harmless, rooted, inner, spread, whole);
 
 const textCovered = (el: Element, rect: DOMRect, ctx: RuleContext): boolean =>
-  overlapped(el, rect, ctx, [], false, null, true, true);
+  overlapped(el, rect, ctx, [], false, null, true, true, false, false);
 
 const mightBeHidden = (
   el: Element,
   rect: DOMRect,
   ctx: RuleContext,
   allowed: readonly Element[] = []
-): boolean => overlapped(el, rect, ctx, allowed, true, null, true, false);
+): boolean =>
+  overlapped(el, rect, ctx, allowed, true, null, true, false, false, false);
 
 export type { Harmless };
 export {

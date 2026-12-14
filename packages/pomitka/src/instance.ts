@@ -277,7 +277,7 @@ const createInstance = (
       return true;
     }
 
-    if (done && !(await engine.lookNow())) {
+    if (done && !(await engine.lookNow()) && !engine.loading()) {
       return true;
     }
 

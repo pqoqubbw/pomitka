@@ -29,6 +29,15 @@ type Tones = {
 
 type Print = { sign: number; tones: Tones; inked: boolean };
 
+type Tiles = {
+  span: Span;
+  cols: number;
+  low: Uint8Array;
+  high: Uint8Array;
+  under: Uint8Array;
+  over: Uint8Array;
+};
+
 type Watch = {
   canvas: HTMLCanvasElement;
   object: Box;
@@ -36,6 +45,8 @@ type Watch = {
   region: Box;
   box: Box;
   token: string;
+  flat: boolean;
+  open: boolean;
   state: "sampling" | "done" | "failed";
   sign: number | null;
   moving: boolean;
@@ -77,6 +88,10 @@ const TRAIL_GAP = 500;
 
 const TRAIL_SLOW = 2000;
 
+const TRAIL_REST = 10;
+
+const TILE = 8;
+
 const HEADROOM = 3;
 
 const BLANK_MS = 1500;
@@ -95,6 +110,8 @@ const MAX_WATCHES = 64;
 
 const MAX_SNAP = 4_194_304;
 
+const TRAIL_SNAP = 524_288;
+
 const PROBE = 256;
 
 const SIGN_BASE = 257;
@@ -104,6 +121,8 @@ const SIGN_PRIME = 4_294_967_291;
 const CHANNELS = [0, 1, 2] as const;
 
 const HELD = new WeakMap<HTMLCanvasElement, Held>();
+
+const TURNS = new WeakMap<HTMLCanvasElement, number>();
 
 const ACTIVE = new Set<Watch>();
 
@@ -257,11 +276,195 @@ const merged = (a: Tones | null, b: Tones): Tones =>
         under: a.under.map((value, at) => Math.min(value, b.under[at] ?? 0)),
       };
 
-const roomy = (tones: Tones): Tones => ({
-  high: tones.high.map((value) => Math.min(BYTE, value + HEADROOM)),
-  low: tones.low.map((value) => Math.max(0, value - HEADROOM)),
-  over: tones.over.map((value) => Math.min(BYTE, value + HEADROOM)),
-  under: tones.under.map((value) => Math.max(0, value - HEADROOM)),
+const joined = (a: Print, b: Print): Print => ({
+  inked: a.inked || b.inked,
+  sign: (a.sign * SIGN_BASE + b.sign + 1) % SIGN_PRIME,
+  tones: merged(a.tones, b.tones),
+});
+
+const unseen = (): Print => ({
+  inked: false,
+  sign: 0,
+  tones: {
+    high: [0, 0, 0],
+    low: [BYTE, BYTE, BYTE],
+    over: [0, 0, 0],
+    under: [BYTE, BYTE, BYTE],
+  },
+});
+
+const tilesOf = ({ black, span, white }: Snap): Tiles => {
+  const wide = span.x1 - span.x0;
+  const tall = span.y1 - span.y0;
+  const cols = Math.ceil(wide / TILE);
+  const size = cols * Math.ceil(tall / TILE) * 3;
+  const low = new Uint8Array(size).fill(BYTE);
+  const high = new Uint8Array(size);
+  const under = new Uint8Array(size).fill(BYTE);
+  const over = new Uint8Array(size);
+
+  for (let y = 0; y < tall; y += 1) {
+    const row = Math.floor(y / TILE) * cols;
+    let from = y * wide * 4;
+
+    for (let x = 0; x < wide; x += 1) {
+      const to = (row + Math.floor(x / TILE)) * 3;
+
+      for (let channel = 0; channel < 3; channel += 1) {
+        const dark = black[from + channel] ?? 0;
+        const light = white[from + channel] ?? 0;
+        const at = to + channel;
+
+        low[at] = Math.min(low[at] ?? 0, dark);
+        high[at] = Math.max(high[at] ?? 0, dark);
+        under[at] = Math.min(under[at] ?? 0, light);
+        over[at] = Math.max(over[at] ?? 0, light);
+      }
+
+      from += 4;
+    }
+  }
+
+  return { cols, high, low, over, span, under };
+};
+
+const pooled = (first: Tiles, second: Tiles): Tiles | null =>
+  first.cols === second.cols && first.low.length === second.low.length
+    ? {
+        cols: first.cols,
+        high: first.high.map((tone, at) =>
+          Math.max(tone, second.high[at] ?? 0)
+        ),
+        low: first.low.map((tone, at) => Math.min(tone, second.low[at] ?? 0)),
+        over: first.over.map((tone, at) =>
+          Math.max(tone, second.over[at] ?? 0)
+        ),
+        span: first.span,
+        under: first.under.map((tone, at) =>
+          Math.min(tone, second.under[at] ?? 0)
+        ),
+      }
+    : null;
+
+const coarse = (tiles: Tiles, part: Span): Print => {
+  const { cols, span } = tiles;
+  const print = unseen();
+  const { tones } = print;
+  const to = {
+    x: Math.ceil((part.x1 - span.x0) / TILE),
+    y: Math.ceil((part.y1 - span.y0) / TILE),
+  };
+
+  for (let y = Math.floor((part.y0 - span.y0) / TILE); y < to.y; y += 1) {
+    for (let x = Math.floor((part.x0 - span.x0) / TILE); x < to.x; x += 1) {
+      for (const channel of CHANNELS) {
+        const at = (y * cols + x) * 3 + channel;
+        const levels = [
+          tiles.low[at] ?? 0,
+          tiles.high[at] ?? 0,
+          tiles.under[at] ?? 0,
+          tiles.over[at] ?? 0,
+        ] as const;
+
+        tones.low[channel] = Math.min(tones.low[channel] ?? 0, levels[0]);
+        tones.high[channel] = Math.max(tones.high[channel] ?? 0, levels[1]);
+        tones.under[channel] = Math.min(tones.under[channel] ?? 0, levels[2]);
+        tones.over[channel] = Math.max(tones.over[channel] ?? 0, levels[3]);
+
+        print.sign =
+          (print.sign * SIGN_BASE +
+            levels.reduce((sum, level) => sum * (BYTE + 1) + level, 1)) %
+          SIGN_PRIME;
+      }
+    }
+  }
+
+  print.inked =
+    tones.high.some((value) => value > 0) ||
+    tones.under.some((value) => value < BYTE);
+
+  return print;
+};
+
+const bandsOf = (span: Span, most: number): Span[] => {
+  const rows = Math.max(1, Math.floor(most / Math.max(1, span.x1 - span.x0)));
+  const bands: Span[] = [];
+
+  for (let top = span.y0; top < span.y1; top += rows) {
+    bands.push({ ...span, y0: top, y1: Math.min(span.y1, top + rows) });
+  }
+
+  return bands;
+};
+
+const cut = (span: Span, band: Span): Span | null => {
+  const y0 = Math.max(span.y0, band.y0);
+  const y1 = Math.min(span.y1, band.y1);
+
+  return y1 > y0 && span.x1 > span.x0 ? { ...span, y0, y1 } : null;
+};
+
+type Shot = { prints: Print[]; whole: Snap | null };
+
+const ranged = (watch: Watch): boolean => watch.flat || watch.moving;
+
+const drifting = (watches: readonly Watch[]): boolean =>
+  watches.every((watch) => watch.state === "done" && ranged(watch));
+
+const nextOf = (canvas: HTMLCanvasElement, bands: readonly Span[]): Span[] => {
+  const turn = TURNS.get(canvas) ?? 0;
+  const band = bands[turn % bands.length];
+
+  TURNS.set(canvas, turn + 1);
+
+  return band === undefined ? [] : [band];
+};
+
+const shotOf = (
+  canvas: HTMLCanvasElement,
+  watches: readonly Watch[]
+): Shot | null => {
+  const span = around(watches.map((watch) => watch.span));
+  const bands = drifting(watches)
+    ? nextOf(canvas, bandsOf(span, TRAIL_SNAP))
+    : bandsOf(span, MAX_SNAP);
+  const prints = watches.map(() => unseen());
+  let whole: Snap | null = null;
+
+  for (const band of bands) {
+    const snap = snapOf(canvas, band);
+
+    if (snap === null) {
+      return null;
+    }
+
+    const tiles = watches.some((watch) => watch.flat) ? tilesOf(snap) : null;
+
+    whole = bands.length === 1 ? snap : null;
+
+    for (const [at, watch] of watches.entries()) {
+      const part = cut(watch.span, band);
+      const print = prints[at];
+
+      if (part !== null && print !== undefined) {
+        prints[at] = joined(
+          print,
+          tiles !== null && watch.flat
+            ? coarse(tiles, part)
+            : printOf(snap, part)
+        );
+      }
+    }
+  }
+
+  return bands.length === 0 ? null : { prints, whole };
+};
+
+const roomy = (tones: Tones, by = HEADROOM): Tones => ({
+  high: tones.high.map((value) => Math.min(BYTE, value + by)),
+  low: tones.low.map((value) => Math.max(0, value - by)),
+  over: tones.over.map((value) => Math.min(BYTE, value + by)),
+  under: tones.under.map((value) => Math.max(0, value - by)),
 });
 
 const exceeds = (a: Tones, b: Tones): boolean =>
@@ -336,14 +539,24 @@ const pictured = (
         token: `${watch.token}|${watch.turn}`,
       };
 
-const flat = (watch: Watch, seen: Tones): Picture | null => {
-  const tones = roomy(seen);
+const shadesOf = (tones: Tones): [string | null, string | null] => [
+  encoded(new Uint8ClampedArray(darkest(tones.low, tones.under)), 1, 1),
+  encoded(new Uint8ClampedArray(lightest(tones.high, tones.over)), 1, 1),
+];
 
-  return pictured(
-    watch,
-    encoded(new Uint8ClampedArray(darkest(tones.low, tones.under)), 1, 1),
-    encoded(new Uint8ClampedArray(lightest(tones.high, tones.over)), 1, 1)
+const CLEAR: Tones = {
+  high: [0, 0, 0],
+  low: [0, 0, 0],
+  over: [BYTE, BYTE, BYTE],
+  under: [BYTE, BYTE, BYTE],
+};
+
+const flat = (watch: Watch, seen: Tones): Picture | null => {
+  const [low, high] = shadesOf(
+    watch.open ? merged(roomy(seen), CLEAR) : roomy(seen)
   );
+
+  return pictured(watch, low, high);
 };
 
 const triple = (data: Uint8ClampedArray, at: number): number[] => [
@@ -442,7 +655,17 @@ const finish = (watch: Watch, picture: Picture | null): void => {
 const expired = (watch: Watch, now: number): boolean =>
   now - watch.born > (watch.samples === 0 ? BLANK_MS : GIVE_UP);
 
-const sample = (watch: Watch, snap: Snap, print: Print): void => {
+const rested = (watch: Watch, whole: Snap | null): Picture | null => {
+  if (watch.flat) {
+    return watch.tones === null ? null : flat(watch, watch.tones);
+  }
+
+  const snap = whole ?? snapOf(watch.canvas, watch.span);
+
+  return snap === null ? null : still(watch, snap);
+};
+
+const sample = (watch: Watch, print: Print, whole: Snap | null): void => {
   const now = performance.now();
 
   if (watch.samples === 0) {
@@ -472,32 +695,42 @@ const sample = (watch: Watch, snap: Snap, print: Print): void => {
       finish(watch, flat(watch, watch.tones));
     }
   } else if (age >= STILL_MS) {
-    finish(watch, still(watch, snap));
+    finish(watch, rested(watch, whole));
   }
 };
 
+const stale = (watch: Watch, print: Print): boolean =>
+  ranged(watch)
+    ? watch.tones !== null && exceeds(roomy(watch.tones), print.tones)
+    : print.sign !== watch.sign;
+
 const trail = (watch: Watch, print: Print): void => {
-  if (!watch.moving && print.sign !== watch.sign) {
-    watch.moving = true;
-    watch.tones = merged(watch.tones, print.tones);
-    TRAILING.delete(watch);
-    start(watch);
-  } else if (
-    watch.moving &&
-    watch.tones !== null &&
-    exceeds(roomy(watch.tones), print.tones)
-  ) {
+  if (!stale(watch, print)) {
+    return;
+  }
+
+  if (watch.moving) {
     watch.tones = merged(watch.tones, print.tones);
     watch.turn += 1;
-    watch.picture = flat(watch, watch.tones);
+
+    watch.picture =
+      watch.tones === null ? watch.picture : flat(watch, watch.tones);
+
     woken(watch);
+
+    return;
   }
+
+  watch.moving = !watch.flat;
+  watch.tones = watch.flat ? null : merged(watch.tones, print.tones);
+  TRAILING.delete(watch);
+  start(watch);
 };
 
 const shoot = (canvas: HTMLCanvasElement, watches: readonly Watch[]): void => {
-  const snap = snapOf(canvas, around(watches.map((watch) => watch.span)));
+  const shot = shotOf(canvas, watches);
 
-  if (snap === null) {
+  if (shot === null) {
     for (const watch of watches) {
       finish(watch, null);
     }
@@ -505,7 +738,7 @@ const shoot = (canvas: HTMLCanvasElement, watches: readonly Watch[]): void => {
     return;
   }
 
-  const prints = watches.map((watch) => printOf(snap, watch.span));
+  const { prints, whole } = shot;
   const sure = prints.some((print) => print.inked) || drawnAnywhere(canvas);
   const now = performance.now();
 
@@ -517,7 +750,7 @@ const shoot = (canvas: HTMLCanvasElement, watches: readonly Watch[]): void => {
         trail(watch, print);
       }
     } else if (sure && print !== undefined) {
-      sample(watch, snap, print);
+      sample(watch, print, whole);
     } else if (expired(watch, now)) {
       finish(watch, null);
     }
@@ -554,7 +787,9 @@ const tick = (): void => {
   }
 
   for (const [canvas, all] of grouped([...ACTIVE, ...TRAILING])) {
-    const watches = all.filter((watch) => due(watch, from));
+    const ready = all.filter((watch) => due(watch, from));
+    const fresh = ready.filter((watch) => !drifting([watch]));
+    const watches = fresh.length > 0 ? fresh : ready;
 
     for (const watch of watches) {
       watch.checked = from;
@@ -583,7 +818,9 @@ const plan = (): void => {
           plan();
         });
       },
-      Math.max(ACTIVE.size > 0 ? GAP : TRAIL_GAP, LOOP.cost * 2)
+      ACTIVE.size > 0
+        ? Math.max(GAP, LOOP.cost * 2)
+        : Math.max(TRAIL_GAP, LOOP.cost * TRAIL_REST)
     );
   }
 };
@@ -609,11 +846,6 @@ const start = (watch: Watch): void => {
   plan();
 };
 
-const stale = (watch: Watch, print: Print): boolean =>
-  watch.moving
-    ? watch.tones !== null && exceeds(roomy(watch.tones), print.tones)
-    : print.sign !== watch.sign;
-
 const recheck = (canvas: HTMLCanvasElement, held: Held): void => {
   const now = performance.now();
   const done = [...held.watches.values()].filter(
@@ -626,9 +858,7 @@ const recheck = (canvas: HTMLCanvasElement, held: Held): void => {
 
   held.checked = now;
 
-  const snap = snapOf(canvas, around(done.map((watch) => watch.span)));
-  const prints =
-    snap === null ? [] : done.map((watch) => printOf(snap, watch.span));
+  const prints = shotOf(canvas, done)?.prints ?? [];
 
   if (!(prints.some((print) => print.inked) || drawnAnywhere(canvas))) {
     return;
@@ -701,9 +931,16 @@ const watchOf = (
   return watch;
 };
 
+type Shown = {
+  box: Box;
+  reach: Box;
+  style: CSSStyleDeclaration;
+  swept?: boolean;
+};
+
 const framesIn = (
   canvas: HTMLCanvasElement,
-  { box, reach, style }: { box: Box; reach: Box; style: CSSStyleDeclaration },
+  { box, reach, style, swept = false }: Shown,
   text: Element,
   wake: () => void
 ): Picture | "sampling" | null => {
@@ -732,15 +969,18 @@ const framesIn = (
     style.objectPosition,
     frame.width,
     frame.height,
+    swept,
   ].join("|");
   const watch = watchOf(held, token, () => ({
     born: 0,
     box: inner,
     canvas,
     checked: 0,
+    flat: swept,
     grew: 0,
     moving: false,
     object,
+    open: swept && region.width * region.height < frame.width * frame.height,
     picture: null,
     region,
     release: null,
@@ -782,4 +1022,33 @@ const framesIdle = async (): Promise<void> => {
   }
 };
 
-export { framesBusy, framesIdle, framesIn };
+const shadesIn = (
+  tiles: Tiles,
+  box: Box,
+  slack: number
+): [string, string] | null => {
+  const [low, high] = shadesOf(
+    roomy(
+      coarse(tiles, {
+        x0: box.left,
+        x1: box.left + box.width,
+        y0: box.top,
+        y1: box.top + box.height,
+      }).tones,
+      slack
+    )
+  );
+
+  return low === null || high === null ? null : [low, high];
+};
+
+export type { Snap, Tiles };
+export {
+  framesBusy,
+  framesIdle,
+  framesIn,
+  MAX_SNAP,
+  pooled,
+  shadesIn,
+  tilesOf,
+};

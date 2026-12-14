@@ -18,7 +18,15 @@ import {
   GRADIENT_LAYER,
 } from "./fills";
 import type { Free } from "./fills";
-import { framesBusy, framesIdle, framesIn } from "./frames";
+import {
+  framesBusy,
+  framesIdle,
+  framesIn,
+  pooled,
+  shadesIn,
+  tilesOf,
+} from "./frames";
+import type { Snap, Tiles } from "./frames";
 import { inkRects, inksMeet } from "./ink";
 import { holdRechecks } from "./later";
 import { maskClears } from "./mask";
@@ -60,6 +68,7 @@ type Node = {
   clips: Element[];
   media: boolean;
   adrift: boolean;
+  pinned: boolean;
   bare: boolean;
   fore: { last: boolean; over: boolean } | null;
   veils: Veil[];
@@ -151,6 +160,8 @@ type Scene = {
   skip: Element | null;
   stirs: Animation[];
   ok: boolean;
+  sweep: Box | null;
+  raw: boolean;
 };
 
 type Cell = {
@@ -2446,6 +2457,7 @@ const layerVeils = (node: Node, list: Node[]): void => {
     (node.group ? node.kids : list).push({
       adrift: false,
       bare: false,
+      pinned: node.pinned,
       clips: node.group ? [] : outer,
       el,
       fore: { last, over },
@@ -2476,6 +2488,26 @@ const misfit = (node: Node, scene: Scene): boolean =>
   unfit(node, scene) ||
   !anchored(node.el, node.style);
 
+const heldToView = (scene: Scene, el: Element): boolean => {
+  for (
+    let at: Element | null = el;
+    at && !scene.inChain.has(at);
+    at = flatParentOf(at)
+  ) {
+    const style = getComputedStyle(at);
+
+    if (style.position === "fixed") {
+      return viewFixed(at) && !raised(at) && !scrolls(at, style);
+    }
+
+    if (drifts(at, style)) {
+      return false;
+    }
+  }
+
+  return false;
+};
+
 const attach = (scene: Scene, el: Element): Node | null => {
   const known = scene.nodes.get(el);
 
@@ -2495,6 +2527,7 @@ const attach = (scene: Scene, el: Element): Node | null => {
     group: isolates(el),
     kids: [],
     media: framed(el),
+    pinned: scene.sweep !== null && heldToView(scene, el),
     rect: flatRect(el.getBoundingClientRect(), scene.frame, slipFor(scene, el)),
     style,
     veils: [],
@@ -3040,6 +3073,439 @@ const smudge = (
   }
 };
 
+type Sweep = {
+  key: string;
+  last: string;
+  still: number;
+  since: number;
+  tries: number;
+  state: "sampling" | "done" | "failed";
+  past: Tiles | null;
+  pool: Tiles | null;
+  merged: boolean;
+  tiles: Tiles | null;
+  slack: number;
+  wakes: Map<Element, () => void>;
+  shown: WeakMap<Element, { at: string; picture: Picture | null }>;
+};
+
+const SWEEPS = new WeakMap<Element, Map<string, Sweep>>();
+
+const SWEEPING = { count: 0 };
+
+const SWEPT_IDLE: (() => void)[] = [];
+
+const viewOf = (): Box => {
+  const html = DOC.documentElement(document);
+
+  return {
+    height: html.clientHeight,
+    left: 0,
+    top: 0,
+    width: html.clientWidth,
+  };
+};
+
+const sweepShot = async (
+  body: string,
+  view: Box,
+  snap: Snap,
+  top = 0
+): Promise<Snap | "skewed" | null> => {
+  const rows =
+    Math.floor(
+      MAX_ATLAS /
+        (2 * Math.max(view.width, STRIP * (PROBES.length + CHECKS.length)))
+    ) - STRIP;
+
+  if (rows < 1) {
+    return null;
+  }
+
+  const win = {
+    height: Math.min(rows, view.height - top),
+    left: 0,
+    top: 0,
+    width: view.width,
+  };
+  const cells = ["#000", "#fff"].map((fill) => ({
+    body: `<div style="position:absolute;left:0;top:${-top}px;width:${view.width}px;height:${view.height}px">${body}</div>`,
+    mapped: false,
+    vars: `--u:${fill}`,
+    win,
+    y: 0,
+  }));
+  const shot = await raster(cells);
+
+  if (shot === null || shot === "skewed") {
+    return shot;
+  }
+
+  for (const [at, cell] of cells.entries()) {
+    const into = at === 0 ? snap.black : snap.white;
+
+    for (let row = 0; row < win.height; row += 1) {
+      const from = (cell.y + row) * shot.width * 4;
+
+      into.set(
+        shot.data.subarray(from, from + view.width * 4),
+        (top + row) * view.width * 4
+      );
+    }
+  }
+
+  return top + rows < view.height
+    ? await sweepShot(body, view, snap, top + rows)
+    : snap;
+};
+
+const sweepDone = (sweep: Sweep, tiles: Tiles | null): void => {
+  sweep.tiles = tiles;
+
+  sweep.pool =
+    tiles === null || sweep.past === null
+      ? tiles
+      : (pooled(sweep.past, tiles) ?? tiles);
+
+  sweep.state = tiles === null ? "failed" : "done";
+  SWEEPING.count -= 1;
+
+  for (const [text, wake] of sweep.wakes) {
+    if (text.isConnected) {
+      wake();
+    }
+  }
+
+  sweep.wakes.clear();
+
+  if (SWEEPING.count === 0) {
+    for (const idle of SWEPT_IDLE.splice(0)) {
+      idle();
+    }
+  }
+};
+
+const sweepRun = async (
+  sweep: Sweep,
+  body: string,
+  blur: number,
+  view: Box
+): Promise<void> => {
+  const release = holdRechecks();
+  let tiles: Tiles | null = null;
+
+  SWEEPING.count += 1;
+
+  try {
+    const size = view.width * view.height * 4;
+    const sharp = blur === 0 || blur * rasterScale() <= (await softLimit());
+    const snap = sharp
+      ? await sweepShot(body, view, {
+          black: new Uint8ClampedArray(size),
+          span: { x0: 0, x1: view.width, y0: 0, y1: view.height },
+          white: new Uint8ClampedArray(size),
+        })
+      : null;
+
+    STATE.broken ||= snap === "skewed";
+    tiles = snap === null || snap === "skewed" ? null : tilesOf(snap);
+  } catch {
+    tiles = null;
+  }
+
+  release();
+  sweepDone(sweep, tiles);
+};
+
+const HALF = 0.5;
+
+const mediaIn = (node: Node): boolean =>
+  node.media || node.kids.some((kid) => mediaIn(kid));
+
+const clipsHold = (node: Node): boolean => {
+  const box = node.el.getBoundingClientRect();
+
+  return node.clips.every((clipper) => {
+    const style = getComputedStyle(clipper);
+    const rect = clipper.getBoundingClientRect();
+    const left = rect.left + clipper.clientLeft;
+    const top = rect.top + clipper.clientTop;
+
+    return (
+      radiiOf(style).length === 0 &&
+      box.left >= left - HALF &&
+      box.top >= top - HALF &&
+      box.right <= left + clipper.clientWidth + HALF &&
+      box.bottom <= top + clipper.clientHeight + HALF
+    );
+  });
+};
+
+const viewBox = (el: Element): Box => {
+  const { height, left, top, width } = el.getBoundingClientRect();
+
+  return { height, left, top, width };
+};
+
+const sweepKey = (node: Node): string => {
+  if (node.fore === null) {
+    return "";
+  }
+
+  return node.fore.last ? "after" : "before";
+};
+
+const pastOf = (run: Sweep): Tiles | null =>
+  run.state === "done" ? run.pool : run.past;
+
+const overAll = (run: Sweep): Sweep => {
+  if (!run.merged && run.state !== "sampling") {
+    run.merged = true;
+    run.tiles = run.pool;
+    run.shown = new WeakMap();
+  }
+
+  return run;
+};
+
+const runFor = (
+  node: Node,
+  scene: Scene,
+  body: string,
+  facts: Facts
+): Sweep | null => {
+  const view = viewOf();
+  const key = hashOf(`${body}|${view.width},${view.height}`);
+  const all = SWEEPS.get(node.el) ?? new Map<string, Sweep>();
+  const slot = sweepKey(node);
+  const last = all.get(slot);
+
+  if (last?.key === key) {
+    return last;
+  }
+
+  const now = performance.now();
+  const spent = last !== undefined && last.tries > RESTLESS_TRIES;
+
+  if (spent && last.last !== key) {
+    last.last = key;
+    last.still = now;
+  }
+
+  if (spent && now - last.still < RESTLESS_MS) {
+    nudge(scene.el, scene.ctx);
+
+    return now - last.since > RESTLESS_HOLD ? null : overAll(last);
+  }
+
+  const fresh = last === undefined || spent || now - last.since > RESTLESS_MS;
+  const run: Sweep = {
+    key,
+    last: key,
+    merged: false,
+    past: fresh ? null : pastOf(last),
+    pool: null,
+    shown: new WeakMap(),
+    since: fresh ? now : last.since,
+    slack: slackOf(facts),
+    state: "sampling",
+    still: now,
+    tiles: null,
+    tries: fresh ? 1 : last.tries + 1,
+    wakes: new Map(),
+  };
+
+  all.set(slot, run);
+  SWEEPS.set(node.el, all);
+  void sweepRun(run, UNKNOWN + body, facts.blur, view);
+
+  return run;
+};
+
+const sweptShades = (run: Sweep, text: Element, sweep: Box): Picture | null => {
+  const at = `${sweep.left},${sweep.top},${sweep.width},${sweep.height}`;
+  const known = run.shown.get(text);
+
+  if (known?.at === at) {
+    return known.picture;
+  }
+
+  const shades =
+    run.tiles === null ? null : shadesIn(run.tiles, sweep, run.slack);
+  const picture =
+    shades === null
+      ? null
+      : {
+          ...sweep,
+          bounds: null,
+          box: sweep,
+          high: shades[1],
+          low: shades[0],
+          sheer: true,
+          token: `${run.key}|${run.since}|${run.tries}|${run.merged}|${at}`,
+        };
+
+  run.shown.set(text, { at, picture });
+
+  return picture;
+};
+
+const sweptBox = (
+  node: Node,
+  scene: Scene,
+  sweep: Box
+): Picture | "sampling" | null => {
+  if (
+    node.style.mixBlendMode !== "normal" ||
+    mediaIn(node) ||
+    !clipsHold(node)
+  ) {
+    return null;
+  }
+
+  const facts = newFacts();
+
+  scene.raw = true;
+
+  const slip = slipFor(scene, node.el);
+  const body = emit(
+    node,
+    { x: onGrid(slip.x), y: onGrid(slip.y) },
+    scene,
+    facts,
+    null
+  );
+
+  scene.raw = false;
+
+  if (
+    facts.unknown > 0 ||
+    facts.pictures.length > 0 ||
+    facts.loading ||
+    facts.sampling ||
+    facts.wide
+  ) {
+    return null;
+  }
+
+  const run = runFor(node, scene, body, facts);
+
+  if (run === null) {
+    return null;
+  }
+
+  if (run.state === "sampling") {
+    run.wakes.set(scene.el, wakeOf(scene));
+
+    return "sampling";
+  }
+
+  return sweptShades(run, scene.el, sweep);
+};
+
+const seeThrough = (node: Node): boolean =>
+  node.group &&
+  !node.media &&
+  node.fore === null &&
+  node.veils.length === 0 &&
+  node.clips.length === 0 &&
+  !paintsBox(node.style) &&
+  !grouped(node.style) &&
+  clipOf(node.el, node.style).length === 0;
+
+const loneCanvas = (node: Node): boolean =>
+  node.media &&
+  node.el instanceof HTMLCanvasElement &&
+  node.fore === null &&
+  node.veils.length === 0 &&
+  node.kids.length === 0 &&
+  !paintsBox(node.style) &&
+  !grouped(node.style) &&
+  !tilted(node.style) &&
+  radiiOf(node.style).length === 0 &&
+  SIDES.every(
+    (side) =>
+      node.style.getPropertyValue(`padding-${side}`) === "0px" &&
+      node.style.getPropertyValue(`border-${side}-width`) === "0px"
+  ) &&
+  clipsHold(node);
+
+const sweptIn = (
+  node: Node,
+  scene: Scene,
+  facts: Facts,
+  holder: Node | null
+): string | null => {
+  const { sweep } = scene;
+
+  if (sweep === null) {
+    return null;
+  }
+
+  if (seeThrough(node)) {
+    return ordered(node.kids)
+      .map((kid) => emit(kid, { x: 0, y: 0 }, scene, facts, holder))
+      .join("");
+  }
+
+  const shown =
+    loneCanvas(node) && node.el instanceof HTMLCanvasElement
+      ? framesIn(
+          node.el,
+          {
+            box: viewBox(node.el),
+            reach: sweep,
+            style: node.style,
+            swept: true,
+          },
+          scene.el,
+          wakeOf(scene)
+        )
+      : sweptBox(node, scene, sweep);
+
+  if (shown === null) {
+    return null;
+  }
+
+  if (shown === "sampling") {
+    facts.sampling = true;
+
+    return "";
+  }
+
+  facts.unknown += 1;
+  facts.pictures.push(shown);
+
+  return `<div style="position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;visibility:visible;background:var(--p${facts.pictures.length - 1}) 0 0/100% 100% no-repeat"></div>`;
+};
+
+const apartFrom = (
+  node: Node,
+  scene: Scene,
+  facts: Facts,
+  holder: Node | null
+): string | null => {
+  if (node.fore === null && node.el === scene.skip) {
+    return "";
+  }
+
+  const loose = node.pinned && !scene.raw;
+  const swept = loose ? sweptIn(node, scene, facts, holder) : null;
+
+  if (swept !== null) {
+    return swept;
+  }
+
+  if (loose || (node.adrift && !node.pinned)) {
+    facts.unknown += 1;
+    facts.foreign += 1;
+
+    return UNKNOWN;
+  }
+
+  return null;
+};
+
 const emit = (
   node: Node,
   origin: Point,
@@ -3048,16 +3514,10 @@ const emit = (
   holder: Node | null
 ): string => {
   const { el, rect, style } = node;
+  const early = apartFrom(node, scene, facts, holder);
 
-  if (node.fore === null && el === scene.skip) {
-    return "";
-  }
-
-  if (node.adrift) {
-    facts.unknown += 1;
-    facts.foreign += 1;
-
-    return UNKNOWN;
+  if (early !== null) {
+    return early;
   }
 
   const known = facts.unknown;
@@ -3082,6 +3542,7 @@ const emit = (
     };
 
     if (
+      scene.raw ||
       edges.some((line) => line.includes("radius")) ||
       !fits(scene.reach, padding, s)
     ) {
@@ -3244,6 +3705,7 @@ const canvasNode = (
     group: false,
     kids: [],
     media: false,
+    pinned: false,
     rect,
     style,
     veils: [],
@@ -3480,8 +3942,8 @@ const gather = (scene: Scene, rect: DOMRect): Map<Element, boolean> | null => {
   };
 
   if (
-    underOthers(scene.el, rect, scene.ctx, note, false, true, spread) ||
-    underOthers(scene.el, rect, scene.ctx, note, true, true, spread) ||
+    underOthers(scene.el, rect, scene.ctx, note, false, true, spread, true) ||
+    underOthers(scene.el, rect, scene.ctx, note, true, true, spread, true) ||
     blocked
   ) {
     return null;
@@ -3935,6 +4397,41 @@ type Draft = {
   slip: Point;
 };
 
+const sidelong = (html: Element): boolean =>
+  html.scrollWidth > html.clientWidth &&
+  (window.scrollX < 0 ||
+    [html, DOC.body(document)].some(
+      (el) => el !== null && getComputedStyle(el).direction === "rtl"
+    ));
+
+const sweepOf = (reach: Box, slip: Point, free: boolean): Box | null => {
+  const html = DOC.documentElement(document);
+
+  if (!free || DOC.compatMode(document) !== "CSS1Compat" || sidelong(html)) {
+    return null;
+  }
+
+  const x = reach.left - slip.x + window.scrollX;
+  const y = reach.top - slip.y + window.scrollY;
+  const left = Math.max(
+    0,
+    Math.floor(onGrid(x - Math.max(0, html.scrollWidth - html.clientWidth)))
+  );
+  const top = Math.max(
+    0,
+    Math.floor(onGrid(y - Math.max(0, html.scrollHeight - html.clientHeight)))
+  );
+  const right = Math.min(html.clientWidth, Math.ceil(onGrid(x + reach.width)));
+  const bottom = Math.min(
+    html.clientHeight,
+    Math.ceil(onGrid(y + reach.height))
+  );
+
+  return right > left && bottom > top
+    ? { height: bottom - top, left, top, width: right - left }
+    : null;
+};
+
 const sceneOf = (
   request: Request,
   ctx: RuleContext,
@@ -3968,6 +4465,7 @@ const sceneOf = (
 
   const { reach, rim } = hemOf(glass, win, { frame, slip });
   const frosted = glass.sigma > 0;
+  const loose = [pin, frame].every((anchor) => anchor === null) && from === 0;
 
   return reach.width * reach.height > MAX_AREA
     ? null
@@ -3988,6 +4486,7 @@ const sceneOf = (
         ok: true,
         open,
         pin,
+        raw: false,
         reach,
         request,
         rim,
@@ -3997,6 +4496,7 @@ const sceneOf = (
         slip,
         spread: frosted,
         stirs: [],
+        sweep: sweepOf(reach, slip, loose),
         top: [],
       };
 };
@@ -5082,10 +5582,17 @@ const replayKept = (el: Element): Outcome | null =>
 const rendering = (): boolean =>
   STATE.running || STATE.timer !== 0 || QUEUE.length > 0;
 
-const replayBusy = (): boolean => rendering() || framesBusy();
+const replayBusy = (): boolean =>
+  rendering() || framesBusy() || SWEEPING.count > 0;
 
 const replayIdle = async (): Promise<void> => {
   await framesIdle();
+
+  if (SWEEPING.count > 0) {
+    await new NATIVE_PROMISE<void>((resolve) => {
+      SWEPT_IDLE.push(resolve);
+    });
+  }
 
   if (rendering()) {
     await new NATIVE_PROMISE<void>((resolve) => {
