@@ -1550,7 +1550,9 @@ const pseudoFills = (
 
   const text = current();
 
-  return text === null ? undefined : fillsUnder(steps, text, floor);
+  return text === null
+    ? undefined
+    : fillsUnder(steps, { raw: raw(), text }, floor);
 };
 
 const DROP_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
