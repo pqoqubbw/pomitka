@@ -116,6 +116,7 @@ import {
   paintsBelow,
   paintsBetween,
   paintsOver,
+  sunkBelow,
 } from "../core/order";
 import { toneSamples } from "../core/pixels";
 import { prepareCssAndCover } from "../core/prepare";
@@ -7434,6 +7435,66 @@ const fadedOutcome = (
   return atScrollEnd(found, fade, { canvas, ctx, need, sample, walked });
 };
 
+const LEAVES_FLOW: ReadonlySet<string> = new Set(["absolute", "fixed"]);
+
+const shownBox = (owner: Element, ctx: RuleContext): DOMRect => {
+  let { bottom, left, right, top } = rectOf(owner, ctx);
+  let inner = owner;
+
+  for (let node = parentOf(owner); node; node = parentOf(node)) {
+    if (LEAVES_FLOW.has(readLayer(inner, ctx).style.position)) {
+      break;
+    }
+
+    const { style } = readLayer(node, ctx);
+    const clip = rectOf(node, ctx);
+
+    if (style.overflowX !== "visible") {
+      left = Math.max(left, clip.left);
+      right = Math.min(right, clip.right);
+    }
+
+    if (style.overflowY !== "visible") {
+      top = Math.max(top, clip.top);
+      bottom = Math.min(bottom, clip.bottom);
+    }
+
+    inner = node;
+  }
+
+  return new DOMRect(left, top, right - left, bottom - top);
+};
+
+const paintsOwnBox = (owner: Element, ctx: RuleContext): boolean => {
+  const layer = readLayer(owner, ctx);
+
+  return (
+    layer.bg.a > 0 ||
+    layer.image !== null ||
+    layer.insets.length > 0 ||
+    !noImage(layer.style.backgroundImage)
+  );
+};
+
+const sunkUnderPaint = (from: Element, ctx: RuleContext): boolean =>
+  sunkBelow(from, (owner, pinned) => {
+    if (!paintsOwnBox(owner, ctx)) {
+      return false;
+    }
+
+    const box = shownBox(owner, ctx);
+    const atRest = pinned
+      ? new DOMRect(
+          box.left + ctx.win.scrollX,
+          box.top + ctx.win.scrollY,
+          box.width,
+          box.height
+        )
+      : box;
+
+    return intersects(atRest, textExtent(from));
+  });
+
 const checkSample = (
   el: Element,
   sample: Sample,
@@ -7460,6 +7521,10 @@ const checkSample = (
 
   if (moved !== undefined) {
     return moved;
+  }
+
+  if (sunkUnderPaint(sample.from, ctx)) {
+    return unknownReview(COVERED_REASON, need, sample);
   }
 
   if (!sealed && passesEverywhere(chain, sample, ctx)) {

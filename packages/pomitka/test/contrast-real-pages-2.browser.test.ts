@@ -151,6 +151,21 @@ const mixPill = (fill: string, color: string, mark = ""): string =>
 const capPill = (inner: string, color = "rgb(160, 200, 255)"): string =>
   `<div class="cap" style="color: ${color}">${inner}</div>`;
 
+const barePill = (mark: string, mode: string, ink: string, fill = ""): string =>
+  `<div class="lone" style="color: ${ink}; --mode: ${mode}; ${fill}"><b ${mark} style="position: relative">New</b></div>`;
+
+const sunkCard = (
+  id: string,
+  wrap: string,
+  ink: string,
+  card = "position: relative"
+): string =>
+  `<div style="width: 300px; padding: 16px; margin: 8px; ${wrap}">
+    <div style="${card}; z-index: -1; padding: 8px; background: rgb(255, 255, 255)">
+      <p id="${id}" style="margin: 0; color: ${ink}; font: 16px/24px sans-serif">Custom rules</p>
+    </div>
+  </div>`;
+
 const CHIP_RING =
   "rgba(255, 255, 255, 0.145) 0 0 0 1px, rgba(0, 0, 0, 0.04) 0 4px 8px 0, rgb(0, 0, 0) 0 0 0 1px";
 const chipOf = (id: string, style: string, text: string): string =>
@@ -278,8 +293,19 @@ const CASES: readonly { name: string; html: string }[] = [
       </div>
       <div style="background: rgb(115, 115, 115); font: 16px sans-serif">
         <p style="margin: 0; color: rgb(0, 0, 0); text-shadow: white 0 0 3px">haloed</p>
+        <p data-expect="contrast:review" style="margin: 0; color: rgb(0, 0, 0); font-weight: 300; text-shadow: white 0 0 3px">haloed</p>
       </div>`,
-    name: "fsf.org Donate with a 4 px halo that reaches well under half its color beside the glyphs",
+    name: "fsf.org Donate with a 4 px halo that reaches well under half its color beside the glyphs, and a halo around a light weight whose stems are too thin to estimate",
+  },
+  {
+    html: `
+      <div style="width: 300px; padding: 20px; background-image: linear-gradient(rgb(0, 0, 0), rgb(40, 40, 40))">
+        <div style="opacity: 0.45"><p data-expect="contrast:review" style="margin: 0; color: rgb(255, 255, 255); font: 16px/24px sans-serif">Custom rules</p></div>
+      </div>
+      <div style="width: 300px; padding: 20px; background-image: linear-gradient(rgb(0, 0, 0), rgb(40, 40, 40))">
+        <div style="opacity: 0.9"><p style="margin: 0; color: rgb(255, 255, 255); font: 16px/24px sans-serif">Custom rules</p></div>
+      </div>`,
+    name: "text faded by a wrapper with opacity over a gradient is not cleared by the gradient's tones at full strength, and a light fade that still passes is",
   },
   {
     html: `
@@ -1807,6 +1833,63 @@ describe("contrast on more rows taken from real pages", () => {
     engine = await audit("aa", [contrast]);
 
     expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("a blended pill fill on a page with no html or body background shows its own color, because the blend finds nothing painted under it", async () => {
+    document.body.innerHTML = `<section>
+      <style>
+        .lone { position: relative; display: inline-flex; padding: 4px 12px; margin: 8px; font: 500 14px/24px sans-serif; }
+        .lone::before { content: ""; position: absolute; inset: 0; background: var(--fill, rgb(10, 40, 80)); mix-blend-mode: var(--mode); }
+      </style>
+      ${barePill(`data-expect="contrast:certain"`, "screen", "rgb(20, 60, 120)")}
+      ${barePill("", "screen", "rgb(160, 200, 255)")}
+      ${barePill(`data-expect="contrast:certain"`, "lighten", "rgb(20, 60, 120)")}
+      ${barePill(`data-expect="contrast:certain" data-expect-webkit="contrast:review"`, "difference", "rgb(20, 60, 120)")}
+      ${barePill(`data-expect="contrast:certain"`, "screen", "rgb(20, 60, 120)", "--fill: rgba(10, 40, 80, 0.6)")}
+      <div style="display: inline-block; background: rgb(255, 255, 255)">
+        ${barePill("", "screen", "rgb(20, 60, 120)")}
+        ${barePill(`data-expect="contrast:certain"`, "screen", "rgb(160, 200, 255)")}
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect([
+      getComputedStyle(document.documentElement).backgroundColor,
+      getComputedStyle(document.body).backgroundColor,
+      ...mismatches(engine, "aa"),
+    ]).toStrictEqual(["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]);
+  });
+
+  it("text in a card with z-index -1 is judged under the background of a wrapper that paints over the card, and not when the wrapper holds the card in its own stacking context, paints nothing, or the card is not positioned so its z-index does not apply", async () => {
+    document.body.innerHTML = `<section>
+      ${sunkCard("dimmed", "background: rgba(0, 0, 0, 0.6)", "rgb(23, 23, 23)")}
+      ${sunkCard("washed", "background: rgba(255, 255, 255, 0.7)", "rgb(90, 90, 90)")}
+      ${sunkCard("held", "position: relative; z-index: 0; background: rgba(0, 0, 0, 0.6)", "rgb(23, 23, 23)")}
+      ${sunkCard("clear", "", "rgb(23, 23, 23)")}
+      ${sunkCard("unplaced", "background: rgba(0, 0, 0, 0.6)", "rgb(23, 23, 23)", "opacity: 0.99")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()].map(({ data, el, reason, tier }) => [
+        el.id,
+        tier,
+        reason ?? data?.bg,
+        data?.ratio,
+      ])
+    ).toStrictEqual(
+      REPLAYS
+        ? [
+            ["dimmed", "certain", "rgb(102 102 102)", 3.46],
+            ["washed", "certain", "rgb(255 255 255)", 1.57],
+          ]
+        : [
+            ["dimmed", "review", COVERED_REASON, "?"],
+            ["washed", "review", COVERED_REASON, "?"],
+          ]
+    );
   });
 
   it("vercel.com tilted chips: a neighbor's shadow ring counts only where its turned box reaches the glyphs", async () => {
