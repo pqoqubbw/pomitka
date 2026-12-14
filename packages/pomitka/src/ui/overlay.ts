@@ -1,7 +1,7 @@
 import { rgbaOf } from "../core/color";
 import { DOC } from "../core/doc";
 import { tagOf, removeNode } from "../core/dom";
-import { parentOf, upOf } from "../core/el";
+import { flatParentOf, parentOf, upOf } from "../core/el";
 import { indexed } from "../core/native";
 import { leadingNumber } from "../core/number";
 import type { Issue, Tier } from "../types";
@@ -165,7 +165,10 @@ type Entry = {
   layerAt: number;
   epoch: number;
   mark: number;
+  cuts: readonly Cut[];
 };
+
+type Cut = { el: Element; x: boolean; y: boolean };
 
 type StickyPlan = {
   clip: string;
@@ -694,6 +697,91 @@ const scrollable = (el: Element, style: CSSStyleDeclaration) => {
   const x = SCROLLS.has(style.overflowX) && el.scrollWidth > el.clientWidth;
 
   return x || y;
+};
+
+const CUTS: ReadonlySet<string> = new Set(["hidden", "clip"]);
+
+const CLIPS_OWN: ReadonlySet<string> = new Set([
+  "-webkit-box",
+  "block",
+  "flex",
+  "flow-root",
+  "grid",
+  "inline-block",
+  "inline-flex",
+  "inline-grid",
+  "list-item",
+  "table-cell",
+]);
+
+const cutOf = (parent: Element, style: CSSStyleDeclaration): Cut | null => {
+  const x = CUTS.has(style.overflowX);
+  const y = CUTS.has(style.overflowY);
+  const margin = style.overflowClipMargin;
+
+  return (x || y) &&
+    CLIPS_OWN.has(style.display) &&
+    (margin === undefined || margin === "" || margin.startsWith("0px"))
+    ? { el: parent, x, y }
+    : null;
+};
+
+const cutsOf = (el: Element): Cut[] => {
+  const cuts: Cut[] = [];
+  const root = DOC.documentElement(document);
+  const body = DOC.body(document);
+  let own = getComputedStyle(el);
+
+  for (let node: Element = el; ;) {
+    const parent = flatParentOf(node);
+
+    if (
+      own.position === "absolute" ||
+      own.position === "fixed" ||
+      parent === null ||
+      parent === root ||
+      parent === body
+    ) {
+      return cuts;
+    }
+
+    const style = getComputedStyle(parent);
+
+    if (SCROLLS.has(style.overflowX) || SCROLLS.has(style.overflowY)) {
+      return cuts;
+    }
+
+    const cut = cutOf(parent, style);
+
+    if (cut !== null) {
+      cuts.push(cut);
+    }
+
+    node = parent;
+    own = style;
+  }
+};
+
+const cutRect = (r: DOMRect, cuts: readonly Cut[]): DOMRect | null => {
+  let { bottom, left, right, top } = r;
+
+  for (const cut of cuts) {
+    const box = cut.el.getBoundingClientRect();
+
+    if (cut.x) {
+      left = Math.max(left, box.left);
+      right = Math.min(right, box.right);
+    }
+
+    if (cut.y) {
+      top = Math.max(top, box.top);
+      bottom = Math.min(bottom, box.bottom);
+    }
+  }
+
+  return right > left && bottom > top
+    ? new DOMRect(left, top, right - left, bottom - top)
+    : null;
 };
 
 const clips = (style: CSSStyleDeclaration) =>
@@ -2204,10 +2292,14 @@ const createOverlay = (
       return;
     }
 
-    const r =
-      state === "hidden" ? zeroRect(e, e.layer) : e.el.getBoundingClientRect();
+    if (e.cuts.length > 0) {
+      e.cuts = state === "hidden" ? [] : cutsOf(e.el);
+    }
 
-    settle(e, e.layer, r);
+    const r =
+      state === "hidden" ? null : cutRect(e.el.getBoundingClientRect(), e.cuts);
+
+    settle(e, e.layer, r ?? zeroRect(e, e.layer));
   };
 
   const resolve = (e: Entry) => {
@@ -2222,10 +2314,14 @@ const createOverlay = (
     e.epoch = epoch;
 
     const state = e.el.isConnected ? hiddenOrSkipped(e.el) : "hidden";
-    const r =
-      state === null ? e.el.getBoundingClientRect() : zeroRect(e, layer);
 
-    if (state === null) {
+    e.cuts = state === null ? cutsOf(e.el) : [];
+
+    const seen =
+      state === null ? cutRect(e.el.getBoundingClientRect(), e.cuts) : null;
+    const r = seen ?? zeroRect(e, layer);
+
+    if (seen !== null) {
       e.radius = Math.min(
         leadingNumber(getComputedStyle(e.el).borderTopLeftRadius) || 0,
         r.width / 2,
@@ -3912,6 +4008,7 @@ const createOverlay = (
       group,
       h: 0,
       layer: null,
+      cuts: [],
       layerAt: 0,
       mark: 0,
       radius: 0,
