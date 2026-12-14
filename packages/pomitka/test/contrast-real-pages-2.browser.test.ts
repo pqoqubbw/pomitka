@@ -626,6 +626,124 @@ describe("contrast on more rows taken from real pages", () => {
     }
   );
 
+  it.each([0, 160])(
+    "reshaped.so sidebar items under a fixed header fade keep their verdicts at inner scrollTop %i",
+    async (scroll) => {
+      document.body.innerHTML = `<section>
+        <style>
+          .rs-side { position: fixed; top: 60px; left: 16px; width: 248px; height: 400px; overflow: hidden; font: 700 14px/20px sans-serif; background: rgb(255, 255, 255); }
+          .rs-side::before { content: ""; position: fixed; top: 0; width: 248px; height: 140px; z-index: 9; background: rgb(255, 255, 255); }
+          .rs-side::after { content: ""; position: fixed; top: 140px; width: 248px; height: 40px; z-index: 9; background: linear-gradient(rgb(255, 255, 255), rgba(0, 0, 0, 0)); }
+          .rs-scroll { position: relative; height: 100%; overflow-y: auto; }
+          .rs-menu { position: relative; display: flex; flex-direction: column; gap: 20px; padding: 104px 8px 1200px; }
+        </style>
+        <div class="rs-side"><div class="rs-scroll" id="rs-scroll"><div class="rs-menu">
+          <div data-expect="contrast:review" style="color: rgb(31, 31, 31)">Getting Started</div>
+          <div style="color: rgb(31, 31, 31)">Overview</div>
+          <div style="color: rgb(97, 97, 97)">Our principles</div>
+          <div data-expect="contrast:certain" style="color: rgb(170, 170, 170)">Integrations</div>
+          <div style="color: rgb(31, 31, 31)">Releases</div>
+        </div></div></div>
+      </section>`;
+
+      document.querySelector("#rs-scroll")?.scrollTo(0, scroll);
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([0, 100, 250])(
+    "sidebar items in a zoomed panel under a fixed header fade stay review at inner scrollTop %i, where scroll offsets and page rects use different units",
+    async (scroll) => {
+      document.body.innerHTML = `<section>
+        <style>
+          .zm-side { position: fixed; top: 60px; left: 16px; width: 248px; height: 400px; overflow: hidden; font: 700 14px/20px sans-serif; background: rgb(255, 255, 255); zoom: 1.25; }
+          .zm-side::before { content: ""; position: fixed; top: 0; left: 16px; width: 248px; height: 140px; z-index: 9; background: rgb(255, 255, 255); }
+          .zm-side::after { content: ""; position: fixed; top: 140px; left: 16px; width: 248px; height: 40px; z-index: 9; background: linear-gradient(rgb(255, 255, 255), rgba(0, 0, 0, 0)); }
+          .zm-scroll { position: relative; height: 100%; overflow-y: auto; }
+          .zm-menu { display: flex; flex-direction: column; gap: 20px; padding: 24px 8px 1200px; }
+        </style>
+        <div class="zm-side"><div class="zm-scroll" id="zm-scroll"><div class="zm-menu">
+          <div data-expect="contrast:review" style="color: rgb(31, 31, 31)">Getting Started</div>
+          <div data-expect="contrast:review" style="color: rgb(170, 170, 170)">Integrations</div>
+          <div data-expect="contrast:review" style="color: rgb(31, 31, 31)">Releases</div>
+        </div></div></div>
+      </section>`;
+
+      document.querySelector("#zm-scroll")?.scrollTo(0, scroll);
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([0, 80.5, 160])(
+    "a label that escapes an inner scroller keeps its verdict under a fixed header at scrollTop %f",
+    async (scroll) => {
+      document.body.innerHTML = `<section>
+        <style>
+          .es-side { position: fixed; top: 60px; left: 16px; width: 248px; height: 400px; overflow: hidden; font: 700 14px/20px sans-serif; background: rgb(255, 255, 255); }
+          .es-side::before { content: ""; position: fixed; top: 0; width: 248px; height: 140px; z-index: 9; background: rgb(255, 255, 255); }
+          .es-scroll { height: 100%; overflow-y: auto; }
+        </style>
+        <div class="es-side"><div class="es-scroll" id="es-scroll">
+          <div style="height: 1600px"></div>
+          <div data-expect="contrast:review" style="position: absolute; top: 20px; left: 8px; color: rgb(170, 170, 170)">Escaped label</div>
+        </div></div>
+      </section>`;
+
+      document.querySelector("#es-scroll")?.scrollTo(0, scroll);
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([0, 200])(
+    "rows hidden below a fixed panel's scroll box at rest stay clear of a bar under the panel at scrollTop %i",
+    async (scroll) => {
+      document.body.innerHTML = `<section>
+        <style>
+          .bar-side { position: fixed; top: 0; left: 0; width: 248px; height: 300px; overflow-y: auto; background: rgb(255, 255, 255); font: 14px/20px sans-serif; }
+          .bar-side::after { content: ""; position: fixed; top: 300px; left: 0; width: 248px; height: 80px; z-index: 9; background: rgba(255, 255, 255, 0.85); }
+        </style>
+        <div class="bar-side" id="bar-side"><div style="padding: 0 8px 600px">
+          ${Array.from({ length: 18 }, (_, row) => `<div style="color: rgb(110, 110, 110)">Row ${row}</div>`).join("")}
+        </div></div>
+      </section>`;
+
+      document.querySelector("#bar-side")?.scrollTo(0, scroll);
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
+  it.each([0, 120])(
+    "clipped sidebar labels stay clear of a fixed veil their hidden overflow reaches at scrollTop %i",
+    async (scroll) => {
+      document.body.innerHTML = `<section>
+        <style>
+          .cl-side { position: fixed; top: 0; left: 0; width: 248px; height: 300px; background: rgb(255, 255, 255); font: 14px/20px sans-serif; }
+          .cl-side::after { content: ""; position: fixed; top: 0; left: 200px; width: 48px; height: 300px; z-index: 9; background: rgba(255, 255, 255, 0.75); }
+          .cl-scroll { height: 100%; overflow-y: auto; }
+          .cl-row { display: flex; padding: 0 8px; }
+          .cl-label { width: 150px; overflow: hidden; white-space: nowrap; color: rgb(90, 90, 90); }
+        </style>
+        <div class="cl-side"><div class="cl-scroll" id="cl-scroll"><div style="padding-bottom: 900px">
+          <div class="cl-row"><div class="cl-label">Integrations and connected workspace apps</div></div>
+          <div class="cl-row"><div class="cl-label" style="text-overflow: ellipsis">Integrations and connected workspace apps</div></div>
+        </div></div></div>
+      </section>`;
+
+      document.querySelector("#cl-scroll")?.scrollTo(0, scroll);
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it("lilypond.org text off two no-repeat corner images that an absolute body hands to the canvas", async () => {
     document.body.innerHTML = `<section><style>html { background: none; } body { position: absolute; top: 0; left: 100px; width: 280px; margin: 0; background-color: rgb(245, 252, 242); background-image: ${corner("rgb(120, 140, 120)")}, ${corner("rgb(60, 80, 60)")}; background-position: 100% 0%, 0% 0%; background-repeat: no-repeat, no-repeat; }</style>
       <p style="margin: 40px 0 0 30px; font: 16px sans-serif"><a href="#gnu" style="color: rgb(12, 81, 171)">GNU</a></p>
