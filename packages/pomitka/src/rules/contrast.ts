@@ -103,8 +103,8 @@ import {
 } from "../core/layers";
 import { lazy } from "../core/lazy";
 import { maskIsInert, maskPeak, maskRange, maskTruncates } from "../core/mask";
-import { loopCarries, motionIn } from "../core/motion";
-import type { Swing } from "../core/motion";
+import { driftOf, motionIn } from "../core/motion";
+import type { Shift, Swing } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
 import {
@@ -1909,14 +1909,79 @@ const truncated = (
   );
 };
 
-const carried = (
+type Ride = "carried" | "lost" | "still";
+
+type Masked = { box: DOMRect; seen: DOMRect; style: CSSStyleDeclaration };
+
+const RIDE_STEPS = 16;
+
+const crossesClear = (
+  { box, seen, style }: Masked,
+  across: boolean
+): boolean => {
+  const room = across ? box.width - seen.width : box.height - seen.height;
+
+  return times(RIDE_STEPS + 1, (step) => (room * step) / RIDE_STEPS).some(
+    (at) =>
+      (maskRange(
+        style,
+        box,
+        across
+          ? new DOMRect(box.left + at, seen.top, seen.width, seen.height)
+          : new DOMRect(seen.left, box.top + at, seen.width, seen.height)
+      )?.lo ?? 0) >=
+      1 - EPSILON
+  );
+};
+
+const conveys = (drift: Shift, masked: Masked): boolean => {
+  const across = Math.abs(drift.x) >= Math.abs(drift.y);
+  const reach = across ? Math.abs(drift.x) : Math.abs(drift.y);
+  const size = across ? masked.seen.width : masked.seen.height;
+
+  return reach >= size && crossesClear(masked, across);
+};
+
+const rideOf = (
   chain: readonly Element[],
   at: number,
-  port: DOMRect,
+  masked: Masked,
+  ctx: RuleContext
+): Ride => {
+  if (slides(chain.slice(0, at + 1))) {
+    return "carried";
+  }
+
+  let ride: Ride = "still";
+
+  for (const node of chain.slice(0, at)) {
+    const drift = driftOf(node, ctx);
+
+    if (drift === "lost") {
+      return "lost";
+    }
+
+    if (drift !== null && conveys(drift, masked)) {
+      ride = "carried";
+    }
+  }
+
+  return ride;
+};
+
+const settles = (
+  ride: Ride,
+  node: Element,
+  layer: Layer,
+  { box, seen }: Masked,
+  text: TextBox,
+  scroll: { x: [number, number] | null; y: [number, number] | null },
   ctx: RuleContext
 ): boolean =>
-  slides(chain.slice(0, at + 1)) ||
-  chain.slice(0, at).some((node) => loopCarries(node, port, ctx));
+  ride === "carried" ||
+  (ride === "still" &&
+    (maskIsInert(layer.style, box, seen, scroll) ||
+      truncated(node, layer, seen, text, ctx, scroll)));
 
 const maskReasons = (
   node: Element,
@@ -1959,18 +2024,16 @@ const maskReasons = (
     return withReason(reasons, MASK_REASON);
   }
 
+  const masked = { box, seen, style: layer.style };
+  const ride = rideOf(chain, at, masked, ctx);
   const scroll = { x: x?.span ?? null, y: y?.span ?? null };
 
-  if (
-    maskIsInert(layer.style, box, seen, scroll) ||
-    truncated(node, layer, seen, text, ctx, scroll) ||
-    carried(chain, at, box, ctx)
-  ) {
+  if (settles(ride, node, layer, masked, text, scroll, ctx)) {
     return reasons;
   }
 
   const range =
-    fades === undefined || !upright(node)
+    fades === undefined || ride === "lost" || !upright(node)
       ? null
       : maskRange(layer.style, box, restRect(seen, box, { x, y }));
 

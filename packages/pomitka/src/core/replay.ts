@@ -31,7 +31,7 @@ import type { Snap, Tiles } from "./frames";
 import { inkRects, inksMeet } from "./ink";
 import { holdRechecks } from "./later";
 import { maskClears } from "./mask";
-import { loopCarries } from "./motion";
+import { driftOf } from "./motion";
 import { NATIVE_PROMISE } from "./native";
 import { leadingNumber } from "./number";
 import type { Painter } from "./order";
@@ -4396,22 +4396,24 @@ const pinOf = (
     : null;
 };
 
+const drifting = (el: Element, ctx: RuleContext): boolean => {
+  const drift = driftOf(el, ctx);
+
+  return (
+    drift === "lost" || (drift !== null && (drift.x !== 0 || drift.y !== 0))
+  );
+};
+
 const slidUnderMask = (
   chain: readonly Element[],
   ctx: RuleContext
 ): boolean => {
   const at = chain.findIndex((el) => masked(getComputedStyle(el)));
-  const mask = chain[at];
-
-  if (mask === undefined) {
-    return false;
-  }
-
-  const port = mask.getBoundingClientRect();
 
   return (
-    slides(chain.slice(at).toReversed()) ||
-    chain.slice(at + 1).some((el) => loopCarries(el, port, ctx))
+    at !== -1 &&
+    (slides(chain.slice(at).toReversed()) ||
+      chain.slice(at + 1).some((el) => drifting(el, ctx)))
   );
 };
 
