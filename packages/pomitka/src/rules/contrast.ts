@@ -8172,6 +8172,7 @@ const replayed = (
       el,
       ink: sample.fg.rgba,
       native: drawnNatively,
+      vivid: sample.fg.outOfGamut,
     },
     ctx
   );

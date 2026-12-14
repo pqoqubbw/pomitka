@@ -80,11 +80,13 @@ type Facts = {
   blank: boolean;
   sampling: boolean;
   pictures: Picture[];
+  wide: boolean;
 };
 
 type Request = {
   el: Element;
   ink: Rgba;
+  vivid: boolean;
   canvas: Rgba | null;
   native: (el: Element, style: CSSStyleDeclaration) => boolean;
 };
@@ -100,7 +102,7 @@ type Outcome = {
   veiled: boolean;
 };
 
-type Stage = { body: string; facts: Facts; win: Box };
+type Stage = { body: string; mapped: string | null; facts: Facts; win: Box };
 
 type Rim = { edges: readonly number[]; weight: number };
 
@@ -151,7 +153,13 @@ type Scene = {
   ok: boolean;
 };
 
-type Cell = { body: string; win: Box; vars: string; y: number };
+type Cell = {
+  body: string;
+  mapped: boolean;
+  win: Box;
+  vars: string;
+  y: number;
+};
 
 type Bounds = { low: Uint8ClampedArray; high: Uint8ClampedArray };
 
@@ -898,31 +906,39 @@ const windowOf = (rects: readonly DOMRect[]): Box => {
   return { height: bottom - top, left, top, width: right - left };
 };
 
-const tinted = (value: string): boolean => {
-  if (SYSTEM.test(value)) {
-    return true;
-  }
+const unread = (value: string): boolean =>
+  SYSTEM.test(value) ||
+  (value.match(COLOR_TOKEN) ?? []).some((token) => parseColor(token) === null);
 
-  for (const token of value.match(COLOR_TOKEN) ?? []) {
-    const parsed = parseColor(token);
+const vivid = (value: string): boolean =>
+  (value.match(COLOR_TOKEN) ?? []).some(
+    (token) => parseColor(token)?.outOfGamut === true
+  );
 
-    if (parsed === null || parsed.outOfGamut) {
-      return true;
-    }
-  }
+const tinted = (value: string): boolean => unread(value) || vivid(value);
 
-  return false;
-};
+const paintsOf = (style: CSSStyleDeclaration): string[] => [
+  style.backgroundColor,
+  style.backgroundImage,
+  style.boxShadow,
+  ...SIDES.flatMap((side) =>
+    widthOf(style, side) > 0
+      ? [style.getPropertyValue(`border-${side}-color`)]
+      : []
+  ),
+];
 
 const offPalette = (style: CSSStyleDeclaration): boolean =>
-  tinted(style.backgroundColor) ||
-  tinted(style.backgroundImage) ||
-  tinted(style.boxShadow) ||
-  SIDES.some(
-    (side) =>
-      widthOf(style, side) > 0 &&
-      tinted(style.getPropertyValue(`border-${side}-color`))
-  );
+  paintsOf(style).some(unread);
+
+const mappedOf = (body: string): string =>
+  body.replaceAll(COLOR_TOKEN, (token) => {
+    const mapped = parseColor(token)?.mapped;
+
+    return mapped === undefined
+      ? token
+      : `rgb(${mapped.r * BYTE} ${mapped.g * BYTE} ${mapped.b * BYTE} / ${mapped.a})`;
+  });
 
 const outlined = (
   style: CSSStyleDeclaration,
@@ -2937,6 +2953,8 @@ const skinOf = (node: Pick<Node, "bare" | "style">, facts: Facts): string[] => {
     `visibility:${style.visibility === "visible" ? "visible" : "hidden"}`,
   ];
 
+  facts.wide ||= paintsOf(style).some(vivid);
+
   if (style.boxShadow !== "none") {
     facts.haze ||= hazy(style.boxShadow);
     decl.push(`box-shadow:${style.boxShadow}`);
@@ -3187,6 +3205,7 @@ const newFacts = (): Facts => ({
   spin: 0,
   twist: false,
   unknown: 0,
+  wide: false,
 });
 
 const usable = (facts: Facts): boolean =>
@@ -3256,6 +3275,8 @@ const canvasNode = (
   if (bare !== undefined) {
     bare.bare = true;
   }
+
+  facts.wide ||= vivid(style.backgroundColor) || vivid(style.backgroundImage);
 
   const fill = `<div style="${escaped(
     `position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:${style.backgroundColor}`
@@ -3350,7 +3371,9 @@ const stageOf = (
     }
   }
 
-  return usable(facts) ? { body, facts, win } : null;
+  return usable(facts)
+    ? { body, facts, mapped: facts.wide ? mappedOf(body) : null, win }
+    : null;
 };
 
 const scopeOf = (chain: readonly Element[]): number => {
@@ -4001,7 +4024,7 @@ const stagesOf = (
 
 const either = (
   { below, top }: { below: Stage | null; top: Stage },
-  fact: "blank" | "loading" | "sampling"
+  fact: "blank" | "loading" | "sampling" | "wide"
 ): boolean => top.facts[fact] || below?.facts[fact] === true;
 
 const drafted = (
@@ -4036,7 +4059,7 @@ const drafted = (
 
   const stages = stagesOf(scene, win);
 
-  if (stages === null) {
+  if (stages === null || (request.vivid && either(stages, "wide"))) {
     return null;
   }
 
@@ -4192,12 +4215,18 @@ const cellsFor = (stage: Stage, range: Job["range"], ink: string): Cell[] => {
     range === null || stage.facts.foreign > 0 || blind ? FULL : range
   );
 
-  return corners.map((corner, at) => ({
-    body: stage.body,
-    vars: `--u:${corner};--i:${ink};${shownAs(pictures, blind ? corner : null, at)}`,
-    win: stage.win,
-    y: 0,
-  }));
+  const bodies =
+    stage.mapped === null ? [stage.body] : [stage.body, stage.mapped];
+
+  return bodies.flatMap((body, twin) =>
+    corners.map((corner, at) => ({
+      body,
+      mapped: twin > 0,
+      vars: `--u:${corner};--i:${ink};${shownAs(pictures, blind ? corner : null, at)}`,
+      win: stage.win,
+      y: 0,
+    }))
+  );
 };
 
 type Pair = { back: Cell[]; fore: Cell[] };
@@ -4506,11 +4535,9 @@ const spanOf = (line: Box, win: Box): Span => ({
   y1: Math.min(Math.ceil(line.top + line.height), win.height),
 });
 
-const judge = (
-  plan: Plan,
-  back: Bounds,
-  fore: Bounds | null
-): Outcome | null => {
+type Read = { back: Bounds; fore: Bounds | null };
+
+const judge = (plan: Plan, { back, fore }: Read): Outcome | null => {
   const { ink, win } = plan;
   const slack = slackOf(plan.top.facts);
   const flat = [
@@ -4647,7 +4674,47 @@ const dropped = (jobs: readonly Job[]): void => {
   }
 };
 
+const readOf = (shot: Shot, cells: Pair, mapped: boolean): Read | null => {
+  const back = boundsOf(
+    shot,
+    cells.back.filter((cell) => cell.mapped === mapped)
+  );
+
+  return back === null
+    ? null
+    : {
+        back,
+        fore: boundsOf(
+          shot,
+          cells.fore.filter((cell) => cell.mapped === mapped)
+        ),
+      };
+};
+
+const verdictOf = (plan: Plan, shot: Shot, cells: Pair): Outcome | null => {
+  const shown = readOf(shot, cells, false);
+  const wide = readOf(shot, cells, true);
+  const seen = shown === null ? null : judge(plan, shown);
+  const other = wide === null ? seen : judge(plan, wide);
+
+  return seen === null || other === null
+    ? null
+    : {
+        ...seen,
+        best: Math.max(seen.best, other.best),
+        worst: Math.min(seen.worst, other.worst),
+      };
+};
+
 const settle = (job: Job, shot: Shot, cells: Pair): Job | null => {
+  const { below, rim } = job.plan;
+
+  if (below === null || job.range !== null) {
+    finish(job, verdictOf(job.plan, shot, cells));
+
+    return null;
+  }
+
   const back = boundsOf(shot, cells.back);
 
   if (back === null) {
@@ -4656,21 +4723,10 @@ const settle = (job: Job, shot: Shot, cells: Pair): Job | null => {
     return null;
   }
 
-  if (job.plan.below !== null && job.range === null) {
-    return {
-      ...job,
-      range: rangeOf(
-        back,
-        slackOf(job.plan.below.facts),
-        job.plan.below.win,
-        job.plan.rim
-      ),
-    };
-  }
-
-  finish(job, judge(job.plan, back, boundsOf(shot, cells.fore)));
-
-  return null;
+  return {
+    ...job,
+    range: rangeOf(back, slackOf(below.facts), below.win, rim),
+  };
 };
 
 const taken = (): { jobs: Job[]; pairs: Pair[] } => {
