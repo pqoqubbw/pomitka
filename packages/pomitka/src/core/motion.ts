@@ -186,7 +186,18 @@ const seenOf = (animation: Animation): Seen | null => {
 type Motions = {
   found: Map<Element, Seen[]>;
   live: Map<Element, Set<string>>;
+  loops: Set<Element>;
 };
+
+const loopsOn = ({ effect, playState, timeline }: Animation): boolean =>
+  effect instanceof KeyframeEffect &&
+  effect.pseudoElement === null &&
+  playState === "running" &&
+  timeline === DOC.timeline(document) &&
+  effect.getComputedTiming().iterations === Number.POSITIVE_INFINITY &&
+  effect
+    .getKeyframes()
+    .some((frame) => Object.keys(frame).some((key) => MOVES.has(key)));
 
 const nameOf = (animation: Animation): string | null =>
   "animationName" in animation && typeof animation.animationName === "string"
@@ -199,12 +210,17 @@ const keyOf = (pseudo: string | null, name: string): string =>
 const motionsOf = (): Motions => {
   const found = new Map<Element, Seen[]>();
   const live = new Map<Element, Set<string>>();
+  const loops = new Set<Element>();
 
   for (const animation of DOC.getAnimations(document)) {
     const { effect } = animation;
     const target = effect instanceof KeyframeEffect ? effect.target : null;
     const name = nameOf(animation);
     const seen = seenOf(animation);
+
+    if (target !== null && loopsOn(animation)) {
+      loops.add(target);
+    }
 
     if (target !== null && name !== null && effect instanceof KeyframeEffect) {
       const names = live.get(target) ?? new Set<string>();
@@ -224,8 +240,11 @@ const motionsOf = (): Motions => {
     }
   }
 
-  return { found, live };
+  return { found, live, loops };
 };
+
+const loopsMoving = (el: Element, ctx: RuleContext): boolean =>
+  ctx.pass("motion:chain", motionsOf).loops.has(el);
 
 const restingOf = (
   frames: Keyframes | undefined,
@@ -350,4 +369,4 @@ const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
 };
 
 export type { Swing };
-export { ENDING_MS, leftOf, motionIn, tints };
+export { ENDING_MS, leftOf, loopsMoving, motionIn, tints };

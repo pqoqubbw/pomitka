@@ -31,6 +31,7 @@ import type { Snap, Tiles } from "./frames";
 import { inkRects, inksMeet } from "./ink";
 import { holdRechecks } from "./later";
 import { maskClears } from "./mask";
+import { loopsMoving } from "./motion";
 import { NATIVE_PROMISE } from "./native";
 import { leadingNumber } from "./number";
 import type { Painter } from "./order";
@@ -4395,10 +4396,17 @@ const pinOf = (
     : null;
 };
 
-const slidUnderMask = (chain: readonly Element[]): boolean => {
+const slidUnderMask = (
+  chain: readonly Element[],
+  ctx: RuleContext
+): boolean => {
   const at = chain.findIndex((el) => masked(getComputedStyle(el)));
 
-  return at !== -1 && slides(chain.slice(at).toReversed());
+  return (
+    at !== -1 &&
+    (slides(chain.slice(at).toReversed()) ||
+      chain.slice(at + 1).some((el) => loopsMoving(el, ctx)))
+  );
 };
 
 const hemOf = (
@@ -4467,10 +4475,11 @@ const lostAbove = (
   el: Element,
   chain: readonly Element[],
   from: number,
-  start: number
+  start: number,
+  ctx: RuleContext
 ): boolean =>
   chain.slice(0, from).some((at) => shaped(getComputedStyle(at))) ||
-  slidUnderMask(chain) ||
+  slidUnderMask(chain, ctx) ||
   sunkBelow(
     el,
     (owner) =>
@@ -4502,7 +4511,7 @@ const sceneOf = (
     glass === null ||
     (open && (grouped(held) || boxedPseudo(scope, ctx, false))) ||
     chain.slice(start).some((at) => cut(at, rects, { frame, slip })) ||
-    lostAbove(request.el, chain, from, pin === null ? start : 0)
+    lostAbove(request.el, chain, from, pin === null ? start : 0, ctx)
   ) {
     return null;
   }

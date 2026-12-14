@@ -103,7 +103,7 @@ import {
 } from "../core/layers";
 import { lazy } from "../core/lazy";
 import { maskIsInert, maskPeak, maskRange, maskTruncates } from "../core/mask";
-import { motionIn } from "../core/motion";
+import { loopsMoving, motionIn } from "../core/motion";
 import type { Swing } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
@@ -1909,6 +1909,22 @@ const truncated = (
   );
 };
 
+const carried = (
+  chain: readonly Element[],
+  at: number,
+  port: DOMRect,
+  ctx: RuleContext
+): boolean =>
+  slides(chain.slice(0, at + 1)) ||
+  chain.slice(0, at).some((node) => {
+    const box = rectOf(node, ctx);
+
+    return (
+      loopsMoving(node, ctx) &&
+      (box.width > port.width + 1 || box.height > port.height + 1)
+    );
+  });
+
 const maskReasons = (
   node: Element,
   layer: Layer,
@@ -1955,7 +1971,7 @@ const maskReasons = (
   if (
     maskIsInert(layer.style, box, seen, scroll) ||
     truncated(node, layer, seen, text, ctx, scroll) ||
-    slides(chain.slice(0, at + 1))
+    carried(chain, at, box, ctx)
   ) {
     return reasons;
   }
