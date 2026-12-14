@@ -31,6 +31,8 @@ const FOREIGN: string = [
   "#react-refresh-overlay",
   "#react-scan-root",
   "#react-scan-toolbar-root",
+  "[data-react-scan]",
+  ":where(html:has(> #react-scan-root) > canvas)",
   "#svelte-inspector-host",
   "#spotlight-root",
   ".tsqd-parent-container",

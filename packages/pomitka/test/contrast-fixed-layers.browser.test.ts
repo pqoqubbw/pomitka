@@ -1,0 +1,552 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { createPomitka } from "../src";
+import type { Instance } from "../src";
+import { MAX_SNAP } from "../src/core/frames";
+import { contrast } from "../src/rules/contrast";
+import type { Engine } from "../src/watch/engine";
+import { audit, mismatches, REPLAYS } from "./helpers";
+import { replayed } from "./replayed";
+
+const NIGHT = "rgb(8, 9, 10)";
+
+const DUSK = "rgb(24, 26, 40)";
+
+const GLARE = "rgb(235, 235, 235)";
+
+const CLEAR = "rgba(255, 255, 255, 0.55)";
+
+const FAINT = "rgba(255, 255, 255, 0.3)";
+
+const INK = "rgb(100, 100, 100)";
+
+const DENSE = 4;
+
+const FRAME_MS = 40;
+
+const TICK_MS = 4;
+
+const WAIT = { interval: 100, timeout: 10_000 };
+
+const TRAIL_WAIT = { interval: 100, timeout: 20_000 };
+
+const MILLION = `
+  <style>
+    .mil-page { position: absolute; left: 0; top: 0; isolation: isolate; width: 400px; height: 3000px; background: rgb(4, 4, 4); font: 16px/24px sans-serif; }
+    .mil-glow { position: fixed; inset: 0; z-index: -2; opacity: 0.55; background-image: linear-gradient(rgb(10, 12, 24), rgb(28, 32, 60)); }
+    .mil-dawn { background-image: linear-gradient(rgb(10, 12, 24) 150px, rgb(235, 235, 235) 400px); opacity: 1; }
+    .mil-stage { position: fixed; left: 0; top: 0; z-index: -1; width: 100%; height: 100%; }
+    .mil-stage canvas { display: block; width: 100%; height: 100%; }
+    .mil-strip { height: 200px; }
+    .mil-page p { position: absolute; width: 180px; margin: 0; white-space: nowrap; }
+  </style>`;
+
+const line = (
+  id: string,
+  [left, top]: readonly [number, number],
+  color: string,
+  want = ""
+): string =>
+  `<p id="${id}" ${want === "" ? "" : `data-expect="${want}"`} style="left: ${left}px; top: ${top}px; color: ${color}">Backed by</p>`;
+
+const LINES = [
+  line("calm", [8, 120], CLEAR),
+  line("faint", [8, 200], FAINT, "contrast:certain"),
+  line("below", [8, 700], FAINT, "contrast:certain"),
+  line("crossed", [208, 120], CLEAR, "contrast:review"),
+  line("later", [208, 700], CLEAR, "contrast:review"),
+].join("");
+
+const million = (layers: string, lines = LINES): string =>
+  `<section>${MILLION}<div class="mil-page">${layers}${lines}</div></section>`;
+
+const sized = (scale = 1): string => {
+  const { clientHeight, clientWidth } = document.documentElement;
+
+  return `width="${clientWidth * scale}" height="${clientHeight * scale}"`;
+};
+
+const stage = (scale = 1, kind = ""): string =>
+  `<canvas class="mil-stage ${kind}" data-stage aria-hidden="true" ${sized(scale)}></canvas>`;
+
+const GLOW = `<div class="mil-glow"></div>`;
+
+const lookAt = (step: number): string => {
+  const dark = `rgb(8, 9, ${10 + step})`;
+  const tones = step % 2 === 0 ? [GLARE, dark] : [dark, GLARE];
+
+  return `radial-gradient(circle 40px at 300px 500px, ${tones.join(", ")})`;
+};
+
+const paintOf = (): CanvasRenderingContext2D => {
+  const paint = document
+    .querySelector<HTMLCanvasElement>("[data-stage]")
+    ?.getContext("2d");
+
+  if (paint === null || paint === undefined) {
+    throw new Error("no 2d context");
+  }
+
+  return paint;
+};
+
+const TIMERS: number[] = [];
+
+const arm = (shades: readonly string[]): void => {
+  const paint = paintOf();
+  const { height, width } = paint.canvas;
+  let step = 0;
+
+  const frame = (): void => {
+    paint.fillStyle = step % 2 === 0 ? NIGHT : DUSK;
+    paint.fillRect(0, 0, width, height);
+    paint.fillStyle = shades[step % shades.length] ?? NIGHT;
+    paint.fillRect(200, 0, width - 200, 40);
+    step += 1;
+  };
+
+  frame();
+  TIMERS.push(window.setInterval(frame, FRAME_MS));
+};
+
+const overlay = (): HTMLCanvasElement => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+  canvas.style.cssText = `position: fixed; left: 0; top: 0; width: ${innerWidth}px; height: ${innerHeight}px; pointer-events: none; z-index: 2147483600`;
+  canvas.getContext("2d", { alpha: true });
+
+  return canvas;
+};
+
+const SCAN_PAGE = `<section style="padding: 24px; background: rgb(0, 0, 0); font: 16px/24px sans-serif">
+  <p data-expect="contrast:certain" style="margin: 0; color: rgba(255, 255, 255, 0.4)">Prefer manual install?</p>
+  <a href="#d" style="display: inline-flex; padding: 6px 12px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; background: rgba(255, 255, 255, 0.05); color: rgb(255, 255, 255)">Join Discord</a>
+</section>`;
+
+const ADDED: Element[] = [];
+
+const INSTANCES: Instance[] = [];
+
+const scanned = (...nodes: readonly Element[]): void => {
+  ADDED.push(...nodes);
+  document.documentElement.append(...nodes);
+};
+
+const reset = (): void => {
+  for (const timer of TIMERS.splice(0)) {
+    window.clearInterval(timer);
+  }
+
+  for (const node of ADDED.splice(0)) {
+    node.remove();
+  }
+
+  for (const instance of INSTANCES.splice(0)) {
+    instance.destroy();
+  }
+
+  document.body.replaceChildren();
+  scrollTo(0, 0);
+};
+
+describe.skipIf(!REPLAYS)(
+  "contrast of text that scrolls over a fixed layer",
+  () => {
+    let engine: Engine | null = null;
+
+    afterEach(() => {
+      engine?.stop();
+      engine = null;
+      reset();
+    });
+
+    it("million.dev text over a fixed gradient and a fixed canvas is judged over the band of them it scrolls across, the same at any scroll offset", async () => {
+      document.body.innerHTML = million(GLOW + stage());
+
+      const paint = paintOf();
+
+      paint.fillStyle = "rgba(8, 9, 10, 0.6)";
+      paint.fillRect(0, 0, 200, paint.canvas.height);
+      paint.fillStyle = GLARE;
+      paint.fillRect(200, 0, paint.canvas.width - 200, 40);
+
+      const live = await audit("aa", [contrast]);
+
+      engine = live;
+
+      for (const y of [0, 300, 0]) {
+        scrollTo(0, y);
+
+        await vi.waitFor(async () => {
+          await replayed(live);
+          expect(mismatches(live, "aa")).toStrictEqual([]);
+        }, WAIT);
+      }
+    });
+
+    it("million.dev text is judged over every frame of a fixed canvas that keeps redrawing, and is review where a bright shape passes under it", async () => {
+      document.body.innerHTML = million(GLOW + stage());
+
+      arm([NIGHT, GLARE]);
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+
+    it("reads a fixed canvas with more pixels than one snapshot holds down to its last rows", async () => {
+      document.body.innerHTML = million(
+        stage(DENSE),
+        [
+          line("faint", [8, 200], FAINT, "contrast:certain"),
+          line("shallow", [300, 40], CLEAR),
+          line("deep", [300, 1200], CLEAR, "contrast:review"),
+        ].join("")
+      );
+
+      const paint = paintOf();
+      const { height, width } = paint.canvas;
+
+      paint.fillStyle = NIGHT;
+      paint.fillRect(0, 0, width, height);
+      paint.fillStyle = GLARE;
+      paint.fillRect(200 * DENSE, height - 40 * DENSE, width, 40 * DENSE);
+
+      engine = await audit("aa", [contrast]);
+
+      expect(width * height).toBeGreaterThan(MAX_SNAP);
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+
+    it("turns a pass into review when a fixed canvas too large for one read later shows a frame that fails in its last rows", async () => {
+      document.body.innerHTML = million(
+        stage(DENSE),
+        line("deep", [300, 1200], CLEAR)
+      );
+
+      const paint = paintOf();
+      const { height, width } = paint.canvas;
+      const text = document.querySelector<HTMLElement>("#deep");
+      const look = { late: false, step: 0 };
+
+      const frame = (): void => {
+        look.step += 1;
+        paint.fillStyle = look.step % 2 === 0 ? NIGHT : DUSK;
+        paint.fillRect(0, 0, width, height);
+
+        if (look.late) {
+          paint.fillStyle = GLARE;
+          paint.fillRect(0, height - 40 * DENSE, width, 40 * DENSE);
+        }
+      };
+
+      frame();
+      TIMERS.push(window.setInterval(frame, FRAME_MS));
+
+      const live = await audit("aa", [contrast]);
+
+      engine = live;
+
+      const before = mismatches(live, "aa");
+
+      look.late = true;
+
+      if (text !== null) {
+        text.dataset.expect = "contrast:review";
+      }
+
+      await vi.waitFor(async () => {
+        await live.flushNow();
+        await replayed(live);
+        expect(mismatches(live, "aa")).toStrictEqual([]);
+      }, TRAIL_WAIT);
+
+      expect(width * height).toBeGreaterThan(MAX_SNAP);
+      expect(before).toStrictEqual([]);
+    });
+
+    it("looks through a fixed wrapper that paints nothing to the canvas inside it", async () => {
+      document.body.innerHTML = million(
+        `<div class="mil-stage"><canvas data-stage aria-hidden="true" ${sized()}></canvas></div>`
+      );
+
+      const paint = paintOf();
+      const { height, width } = paint.canvas;
+
+      paint.fillStyle = NIGHT;
+      paint.fillRect(0, 0, width, height);
+      paint.fillStyle = GLARE;
+      paint.fillRect(200, 0, width - 200, 40);
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+
+    it("keeps text at review when it leaves a fixed canvas that would fail it for a page that passes it", async () => {
+      document.body.innerHTML = million(
+        stage(1, "mil-strip"),
+        [
+          line("inside", [8, 40], INK, "contrast:certain"),
+          line("beyond", [8, 700], INK, "contrast:review"),
+        ].join("")
+      ).replace(
+        `class="mil-page"`,
+        `class="mil-page" style="background: rgb(245, 245, 245)"`
+      );
+
+      const paint = paintOf();
+
+      paint.fillStyle = NIGHT;
+      paint.fillRect(0, 0, paint.canvas.width, paint.canvas.height);
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+
+    it("settled waits for the render that starts when a fixed layer has been read", async () => {
+      document.body.innerHTML = million(
+        `<div class="mil-glow mil-dawn"></div>`,
+        line("dim", [8, 80], FAINT)
+      );
+
+      const instance = createPomitka({ rules: [contrast] });
+
+      INSTANCES.push(instance);
+
+      await instance.settled();
+
+      expect(
+        instance.issues().map((issue) => `${issue.el.id}:${issue.tier}`)
+      ).toStrictEqual(["dim:certain"]);
+    });
+
+    it("judges text over a fixed gradient by the tones in the rows it can reach", async () => {
+      document.body.innerHTML = million(
+        `<div class="mil-glow mil-dawn"></div>`,
+        [
+          line("high", [8, 40], CLEAR),
+          line("dim", [8, 80], FAINT, "contrast:certain"),
+          line("low", [8, 300], CLEAR, "contrast:review"),
+          line("past", [8, 700], CLEAR, "contrast:review"),
+        ].join("")
+      );
+
+      const live = await audit("aa", [contrast]);
+
+      engine = live;
+
+      for (const y of [0, 260.5, 0]) {
+        scrollTo(0, y);
+
+        await vi.waitFor(async () => {
+          await replayed(live);
+          expect(mismatches(live, "aa")).toStrictEqual([]);
+        }, WAIT);
+      }
+    });
+
+    it("reaches a verdict over a fixed layer that a script repaints with a new look on every frame, when every look fails the text", async () => {
+      document.body.innerHTML = million(
+        `<div class="mil-glow mil-dawn" data-restless></div>`,
+        line("dim", [8, 80], INK, "contrast:certain")
+      );
+
+      const glow = document.querySelector<HTMLElement>("[data-restless]");
+      let step = 0;
+
+      const repaint = (): void => {
+        step += 1;
+
+        if (glow !== null) {
+          glow.style.backgroundImage = `radial-gradient(circle 40px at 300px 500px, ${GLARE}, rgb(8, ${9 + Math.floor(step / 32)}, ${10 + (step % 32)}))`;
+        }
+      };
+
+      repaint();
+      TIMERS.push(window.setInterval(repaint, TICK_MS));
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+
+    it("judges a fixed layer that changed once by what it shows now, and one that keeps changing by every state it showed", async () => {
+      document.body.innerHTML = million(
+        `<div class="mil-glow mil-dawn" data-restless></div>`,
+        line("swung", [8, 80], CLEAR)
+      );
+
+      const glow = document.querySelector<HTMLElement>("[data-restless]");
+      const text = document.querySelector<HTMLElement>("#swung");
+      const live = await audit("aa", [contrast]);
+
+      engine = live;
+
+      const turn = async (step: number, want: string): Promise<void> => {
+        if (glow !== null && text !== null) {
+          glow.style.backgroundImage = lookAt(step);
+          text.dataset.expect = want;
+          text.dataset.turn = String(step);
+        }
+
+        await live.flushNow();
+
+        await vi.waitFor(async () => {
+          await replayed(live);
+          expect(mismatches(live, "aa")).toStrictEqual([]);
+        }, WAIT);
+      };
+
+      await turn(1, "contrast:certain");
+      await turn(2, "");
+      await turn(3, "contrast:certain");
+      await turn(4, "");
+
+      text?.insertAdjacentHTML(
+        "afterend",
+        line("late", [8, 120], CLEAR, "contrast:review")
+      );
+
+      await turn(5, "contrast:review");
+    });
+
+    it("clips what a box inside a fixed layer cuts off, so text is not judged over the part of a fill that the box hides", async () => {
+      document.body.innerHTML = million(
+        `<div class="mil-stage" style="background: ${NIGHT}"><div style="position: absolute; left: 0; top: 60px; width: 200px; height: 100px; overflow: hidden"><div style="width: 400px; height: 600px; margin-top: -60px; background: ${GLARE}"></div></div></div>`,
+        [
+          line("inside", [8, 100], CLEAR, "contrast:review"),
+          line("beside", [208, 120], CLEAR),
+        ].join("")
+      );
+
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    });
+  }
+);
+
+const HALVES = `<div style="position: absolute; left: 0; top: 0; width: 200px; height: 100%; background: ${GLARE}"></div><div style="position: absolute; left: 200px; top: 0; right: 0; height: 100%; background: ${NIGHT}"></div>`;
+
+const photo = (): string => {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = 8;
+  canvas.height = 8;
+
+  const paint = canvas.getContext("2d");
+
+  if (paint !== null) {
+    paint.fillStyle = GLARE;
+    paint.fillRect(0, 0, 8, 8);
+  }
+
+  return `<img alt="" src="${canvas.toDataURL("image/png")}" style="display: block; width: 100%; height: 100%">`;
+};
+
+describe("contrast over what a fixed wrapper under the page holds", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    reset();
+  });
+
+  it("judges text over the fills inside a fixed wrapper with a negative z-index, not over the page behind them", async () => {
+    document.body.innerHTML = million(
+      `<div class="mil-stage">${HALVES}</div>`,
+      [
+        `<p id="glare" data-expect="contrast:certain" data-expect-webkit="contrast:review" style="left: 8px; top: 120px; color: ${CLEAR}">Backed by</p>`,
+        line("night", [208, 120], CLEAR),
+      ].join("")
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("keeps text over an image inside such a wrapper at review", async () => {
+    document.body.innerHTML = million(
+      `<div class="mil-stage">${photo()}</div>`,
+      line("shot", [8, 120], CLEAR, "contrast:review")
+    );
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("keeps text at review when a scrolling shell around the page can bring it over a light fill inside a fixed wrapper", async () => {
+    document.body.innerHTML = `<div style="isolation: isolate; height: 300px; overflow: auto; background: ${NIGHT}; font: 16px/24px sans-serif">
+      <div style="position: fixed; inset: 0; z-index: -1"><div style="position: absolute; left: 0; top: 0; width: 200px; height: 100px; background: ${GLARE}"></div></div>
+      <div style="position: relative; height: 2000px">
+        <p data-expect="contrast:review" style="position: absolute; left: 8px; top: 200px; margin: 0; color: ${CLEAR}">Backed by</p>
+      </div>
+    </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("northflank.com nav in a sticky header is not judged over the logo of a sticky strip with a negative z-index that it only passes at the end of the page", async () => {
+    document.body.innerHTML = `<div style="background: ${NIGHT}">
+      <header style="position: sticky; top: 0; z-index: 12; height: 80px">
+        <nav style="display: flex; padding: 22px 80px"><a href="#platform" style="padding: 8px 0; color: rgb(154, 158, 167); font: 14px/20px sans-serif">Platform</a></nav>
+      </header>
+      <main style="height: 1600px"></main>
+      <footer style="height: 880px; contain: paint">
+        <div style="position: sticky; z-index: -1; display: flex; height: 111px; background: rgba(14, 15, 17, 0.7)">${photo()}</div>
+      </footer>
+    </div>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});
+
+describe("contrast under an overlay canvas", () => {
+  let engine: Engine | null = null;
+
+  afterEach(() => {
+    engine?.stop();
+    engine = null;
+    reset();
+  });
+
+  it("react-scan.com text under the empty canvases React Scan lays over the page is judged as if they were not there", async () => {
+    document.body.innerHTML = SCAN_PAGE;
+
+    const host = document.createElement("div");
+    const root = document.createElement("div");
+
+    host.dataset.reactScan = "true";
+    host.attachShadow({ mode: "open" }).append(overlay());
+    root.id = "react-scan-root";
+    scanned(host, overlay(), root);
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("keeps failing text under an empty overlay canvas of unknown origin at review", async () => {
+    document.body.innerHTML = SCAN_PAGE.replace(
+      "contrast:certain",
+      "contrast:review"
+    );
+
+    scanned(overlay());
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+});
