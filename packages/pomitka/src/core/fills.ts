@@ -2142,32 +2142,135 @@ const restOf = (
   );
 };
 
+const clipsFlow = (style: CSSStyleDeclaration): boolean =>
+  style.overflowX !== "visible" || style.overflowY !== "visible";
+
+const clipBoxOf = (node: Element, style: CSSStyleDeclaration): DOMRect => {
+  const box = node.getBoundingClientRect();
+  const x = style.overflowX === "visible";
+  const y = style.overflowY === "visible";
+
+  return new DOMRect(
+    x ? -FAR : box.left,
+    y ? -FAR : box.top,
+    x ? FAR * 2 : box.width,
+    y ? FAR * 2 : box.height
+  );
+};
+
+type Spot = { text: DOMRect; raw: DOMRect | null };
+
+type Rest = DOMRect | false | null;
+
+const unscrolled = (
+  steps: readonly Step[],
+  { raw, text }: Spot,
+  outer: number
+): Rest => {
+  if (outer === -1) {
+    return text;
+  }
+
+  if (raw === null) {
+    return null;
+  }
+
+  const shifts: { box: DOMRect; x: number; y: number }[] = [];
+  let x = 0;
+  let y = 0;
+  let free: Free = "";
+
+  for (const [at, { node, scroller, style }] of indexed(
+    steps.slice(0, outer + 1)
+  )) {
+    if (free === "" || holds(free, style)) {
+      if (
+        at < outer &&
+        (style.position === "fixed" || style.position === "sticky")
+      ) {
+        return null;
+      }
+
+      if (scroller !== null) {
+        x += node.scrollLeft;
+        y += node.scrollTop;
+      }
+
+      if (scroller !== null || clipsFlow(style)) {
+        shifts.push({ box: clipBoxOf(node, style), x, y });
+      }
+
+      free = style.position === "absolute" ? "absolute" : "";
+    }
+  }
+
+  let rest: DOMRect | null = new DOMRect(
+    raw.left + x,
+    raw.top + y,
+    raw.width,
+    raw.height
+  );
+
+  for (const { box, x: left, y: top } of shifts) {
+    rest &&= partOf(
+      new DOMRect(
+        box.left + x - left,
+        box.top + y - top,
+        box.width,
+        box.height
+      ),
+      rest
+    );
+  }
+
+  return rest ?? false;
+};
+
+const restBox = (steps: readonly Step[], text: Spot): Rest => {
+  const outer = outerOf(steps);
+  const still = unscrolled(steps, text, outer);
+
+  return still === null || still === false
+    ? still
+    : restOf(steps, still, Math.max(outer, 0));
+};
+
 const pinnedMeets = (
   fill: Fill,
   slot: number | null,
   steps: readonly Step[],
-  text: DOMRect
+  { rest, text }: { rest: Rest; text: DOMRect }
 ): boolean => {
   const outer = outerOf(steps);
   const box = steps[outer]?.scroller?.rect ?? text;
-  const rest = slot === null ? restOf(steps, box, Math.max(outer, 0)) : null;
 
-  return meets(fill.rect, rest ?? sweptOf(box));
+  if (slot !== null) {
+    return meets(fill.rect, sweptOf(box));
+  }
+
+  if (rest === false) {
+    return false;
+  }
+
+  return meets(
+    fill.rect,
+    rest ?? restOf(steps, box, Math.max(outer, 0)) ?? sweptOf(box)
+  );
 };
 
 const restingAt = (
   fill: Fill,
   slot: number | null,
-  steps: readonly Step[],
-  text: DOMRect
+  rest: Rest
 ): DOMRect | null => {
-  if (slot !== null || outerOf(steps) !== -1 || fill.mark !== null) {
-    return null;
-  }
-
-  const rest = restOf(steps, text, 0);
-
-  if (rest === null || rest.height >= FAR || !meets(fill.rect, rest)) {
+  if (
+    slot !== null ||
+    fill.mark !== null ||
+    rest === null ||
+    rest === false ||
+    rest.height >= FAR ||
+    !meets(fill.rect, rest)
+  ) {
     return null;
   }
 
@@ -2188,8 +2291,10 @@ const partOf = (outer: DOMRect, inner: DOMRect): DOMRect | null => {
 const cleared = (fill: Fill, text: DOMRect): boolean =>
   fill.masked && fill.style !== null && maskClears(fill.style, fill.rect, text);
 
-const placedOf = (steps: readonly Step[], text: DOMRect): Placed[] | null => {
+const placedOf = (steps: readonly Step[], seen: Spot): Placed[] | null => {
   const out: Placed[] = [];
+  const { text } = seen;
+  let rest: Rest | undefined;
 
   for (const [at, step] of indexed(steps)) {
     const { look } = step;
@@ -2202,11 +2307,15 @@ const placedOf = (steps: readonly Step[], text: DOMRect): Placed[] | null => {
       const slot = slotOf(fill, steps, at, look?.context ?? false);
 
       if (fill.pinned) {
-        const rest = restingAt(fill, slot, steps, text);
+        if (rest === undefined) {
+          rest = restBox(steps, seen);
+        }
 
-        if (rest !== null) {
-          out.push({ at, fill, seen: rest, slot });
-        } else if (pinnedMeets(fill, slot, steps, text)) {
+        const part = restingAt(fill, slot, rest);
+
+        if (part !== null) {
+          out.push({ at, fill, seen: part, slot });
+        } else if (pinnedMeets(fill, slot, steps, { rest, text })) {
           return null;
         }
       } else if (
@@ -2263,10 +2372,10 @@ const tintsHold = (
 
 const fillsUnder = (
   steps: readonly Step[],
-  text: DOMRect,
+  { raw, text }: Spot,
   solid: number
 ): Painted | null => {
-  const placed = placedOf(steps, text);
+  const placed = placedOf(steps, { raw, text });
 
   if (placed === null) {
     return null;
