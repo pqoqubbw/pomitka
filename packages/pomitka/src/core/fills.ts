@@ -2360,12 +2360,12 @@ const placedOf = (
   return out;
 };
 
-const blendsAlone = (
+const groupOf = (
   fill: Fill,
   steps: readonly Pick<Step, "look" | "node" | "style">[],
   at: number
 ): number => {
-  if (fill.mode === "normal" || fill.color === null || fill.color.a < 1) {
+  if (fill.mode === "normal") {
     return -1;
   }
 
@@ -2376,7 +2376,6 @@ const blendsAlone = (
 
     if (
       step === undefined ||
-      step.node === root ||
       paintsBox(step.style) ||
       (step.look?.fills ?? []).some((other) => other !== fill)
     ) {
@@ -2384,11 +2383,12 @@ const blendsAlone = (
     }
 
     if (
-      index >= at &&
-      formsContext(
-        step.style,
-        ITEM_HOLDERS.test(steps[index + 1]?.style.display ?? "")
-      )
+      step.node === root ||
+      (index >= at &&
+        formsContext(
+          step.style,
+          ITEM_HOLDERS.test(steps[index + 1]?.style.display ?? "")
+        ))
     ) {
       return index;
     }
@@ -2397,8 +2397,15 @@ const blendsAlone = (
   return -1;
 };
 
+const blendsAlone = (
+  fill: Fill,
+  steps: readonly Pick<Step, "look" | "node" | "style">[],
+  at: number
+): number =>
+  fill.color === null || fill.color.a < 1 ? -1 : groupOf(fill, steps, at);
+
 const isolated = (placed: Placed, steps: readonly Step[]): Placed =>
-  placed.slot === placed.at && blendsAlone(placed.fill, steps, placed.at) !== -1
+  placed.slot === placed.at && groupOf(placed.fill, steps, placed.at) !== -1
     ? { ...placed, fill: { ...placed.fill, mode: "normal" } }
     : placed;
 

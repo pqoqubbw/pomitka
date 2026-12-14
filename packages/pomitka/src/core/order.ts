@@ -104,7 +104,7 @@ const stepFrom = (s: CSSStyleDeclaration, item: boolean): Step => ({
   order: item ? Math.trunc(Number(s.order)) || 0 : 0,
   placed: s.position !== "static",
   stacks: stacks(s, item),
-  z: zOf(s),
+  z: s.position !== "static" || item ? zOf(s) : 0,
 });
 
 const stepOf = (at: Element, parent: Element | null): Step =>
@@ -346,6 +346,36 @@ const paintsBelow = (painter: Element, floor: Element): boolean => {
   );
 };
 
+const sunkBelow = (
+  text: Element,
+  paints: (owner: Element) => boolean
+): boolean => {
+  let sunk = false;
+
+  for (let at: Element | null = text; at;) {
+    const parent = flatParentOf(at);
+    const step = stepOf(at, parent);
+
+    if (step.stacks) {
+      sunk = step.z < 0;
+    }
+
+    if (
+      sunk &&
+      parent !== null &&
+      !canvasOf(parent) &&
+      !isolates(parent) &&
+      paints(parent)
+    ) {
+      return true;
+    }
+
+    at = parent;
+  }
+
+  return false;
+};
+
 const GAUGES: ReadonlySet<string> = new Set(["meter", "progress"]);
 
 const raisedIn = (painter: Element, owner: Element): boolean =>
@@ -402,4 +432,5 @@ export {
   paintsBetween,
   paintsOver,
   raisedIn,
+  sunkBelow,
 };

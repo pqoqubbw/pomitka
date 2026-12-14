@@ -43,6 +43,7 @@ import {
   paintsAbove,
   paintsBefore,
   sinksUnder,
+  sunkBelow,
 } from "./order";
 import { grown, mixOf, pictureIn, pictureMark } from "./picture";
 import type { Box, Picture } from "./picture";
@@ -83,6 +84,8 @@ type Facts = {
   flip: boolean;
   twist: boolean;
   harsh: boolean;
+  mixed: boolean;
+  sheer: boolean;
   haze: boolean;
   blur: number;
   smear: number;
@@ -2787,6 +2790,7 @@ const groupDecl = (style: CSSStyleDeclaration, facts: Facts): string[] => {
   if (style.mixBlendMode !== "normal") {
     decl.push(`mix-blend-mode:${style.mixBlendMode}`);
     facts.harsh ||= !MONOTONE.has(style.mixBlendMode);
+    facts.mixed = true;
   }
 
   if (style.clipPath !== "none") {
@@ -2829,6 +2833,9 @@ const frostOf = (style: CSSStyleDeclaration, facts: Facts): string => {
 };
 
 const UNKNOWN = `<div style="position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;visibility:visible;background:var(--u)"></div>`;
+
+const ROOT_GROUP =
+  "position:absolute;left:0;top:0;width:100%;height:100%;isolation:isolate";
 
 const INK = `<div style="position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;visibility:visible;background:var(--i)"></div>`;
 
@@ -3658,8 +3665,10 @@ const newFacts = (): Facts => ({
   harsh: false,
   haze: false,
   loading: false,
+  mixed: false,
   pictures: [],
   sampling: false,
+  sheer: false,
   smear: 0,
   soft: false,
   spin: 0,
@@ -3677,6 +3686,12 @@ const usable = (facts: Facts): boolean =>
     facts.spin > 1 ||
     (facts.spin === 1 && (facts.soft || facts.flip))
   );
+
+const sheerCanvas = (style: CSSStyleDeclaration): boolean => {
+  const alpha = alphaOf(style.backgroundColor);
+
+  return alpha < 1 && (alpha > 0 || style.backgroundImage !== "none");
+};
 
 const canvasNode = (
   scene: Scene,
@@ -3738,6 +3753,7 @@ const canvasNode = (
   }
 
   facts.wide ||= vivid(style.backgroundColor) || vivid(style.backgroundImage);
+  facts.sheer = sheerCanvas(style);
 
   const fill = `<div style="${escaped(
     `position:absolute;left:-${FAR}px;top:-${FAR}px;width:${FAR * 3}px;height:${FAR * 3}px;background:${style.backgroundColor}`
@@ -3768,6 +3784,14 @@ const canvasNode = (
   );
 };
 
+const rootGroup = (base: string, body: string): string =>
+  `${base}<div style="${ROOT_GROUP}">${body}</div>`;
+
+const staged = (body: string, facts: Facts, win: Box): Stage | null =>
+  usable(facts) && !(facts.mixed && facts.sheer)
+    ? { body, facts, mapped: facts.wide ? mappedOf(body) : null, win }
+    : null;
+
 const stageOf = (
   scene: Scene,
   win: Box,
@@ -3777,12 +3801,14 @@ const stageOf = (
   const facts = newFacts();
   const origin = { x: win.left, y: win.top };
   const html = DOC.documentElement(document);
+  const rooted = part !== "top" && scene.scope === html;
+  let base = "";
   let body = "";
 
   if (part === "top") {
     facts.unknown += 1;
     body += UNKNOWN;
-  } else if (scene.scope === html) {
+  } else if (rooted) {
     const canvas = canvasNode(scene, facts, origin);
 
     if (canvas === null) {
@@ -3791,7 +3817,7 @@ const stageOf = (
 
     if (scene.request.canvas === null) {
       facts.unknown += 1;
-      body += UNKNOWN;
+      base = UNKNOWN;
     }
 
     body += canvas;
@@ -3832,9 +3858,7 @@ const stageOf = (
     }
   }
 
-  return usable(facts)
-    ? { body, facts, mapped: facts.wide ? mappedOf(body) : null, win }
-    : null;
+  return staged(rooted ? rootGroup(base, body) : body, facts, win);
 };
 
 const scopeOf = (chain: readonly Element[]): number => {
@@ -3955,6 +3979,7 @@ const twinned = (scene: Scene, ink: Rgba): boolean =>
   ink.a < 1 ||
   scene.above.size > 0 ||
   scene.capped ||
+  sunkBelow(scene.el, (owner) => paintsBox(getComputedStyle(owner))) ||
   scene.chain.some((el) => {
     const node = scene.nodes.get(el);
 
@@ -4438,6 +4463,20 @@ const sweepOf = (reach: Box, slip: Point, free: boolean): Box | null => {
     : null;
 };
 
+const lostAbove = (
+  el: Element,
+  chain: readonly Element[],
+  from: number,
+  start: number
+): boolean =>
+  chain.slice(0, from).some((at) => shaped(getComputedStyle(at))) ||
+  slidUnderMask(chain) ||
+  sunkBelow(
+    el,
+    (owner) =>
+      chain.indexOf(owner) < start && paintsBox(getComputedStyle(owner))
+  );
+
 const sceneOf = (
   request: Request,
   ctx: RuleContext,
@@ -4463,8 +4502,7 @@ const sceneOf = (
     glass === null ||
     (open && (grouped(held) || boxedPseudo(scope, ctx, false))) ||
     chain.slice(start).some((at) => cut(at, rects, { frame, slip })) ||
-    chain.slice(0, from).some((at) => shaped(getComputedStyle(at))) ||
-    slidUnderMask(chain)
+    lostAbove(request.el, chain, from, pin === null ? start : 0)
   ) {
     return null;
   }
@@ -5043,6 +5081,9 @@ const spanOf = (line: Box, win: Box): Span => ({
 
 type Read = { back: Bounds; fore: Bounds | null };
 
+const traceless = (best: number, seen: number, twin: boolean): boolean =>
+  best === 0 || (twin && seen === 1);
+
 const judge = (plan: Plan, { back, fore }: Read): Outcome | null => {
   const { ink, win } = plan;
   const slack = slackOf(plan.top.facts);
@@ -5101,7 +5142,7 @@ const judge = (plan: Plan, { back, fore }: Read): Outcome | null => {
     }
   }
 
-  if (best === 0) {
+  if (traceless(best, seen, fore !== null)) {
     return null;
   }
 
