@@ -1113,6 +1113,30 @@ const PLACEHOLDER: readonly EdgeCase[] = [
     name: "field moved off screen",
     why: "not visible",
   },
+  {
+    expect: { "#a": "certain" },
+    html: '<style>#a::placeholder { color: rgba(245, 245, 245, 0.25); }</style><div style="padding:20px;background:rgb(10,10,10)"><div style="display:flex;align-items:center;box-sizing:border-box;width:216px;min-height:36px;padding:4px 12px;border-radius:6px;background:rgb(17,17,17)"><div style="display:inline-flex;flex-grow:1;align-items:center"><input id="a" aria-label="Search" placeholder="Search docs" style="box-sizing:border-box;width:100%;min-height:44px;margin:-8px;padding:0 8px;border:0;background:none;font:14px/20px sans-serif"><div aria-hidden="true" style="position:relative;z-index:5;flex-shrink:0;margin-left:8px;width:20px;height:20px;border-radius:4px;background:rgba(255,255,255,0.06)"></div></div></div></div>',
+    name: "reshaped.so search field that is taller than the filled box around it",
+    why: "the input sticks 4 px out of the box above and below and runs 8 px under the shortcut badge, but the placeholder line sits inside the fill and stops at the padding; 2.13:1",
+  },
+  {
+    expect: { "#a": "safe" },
+    html: '<style>#a::placeholder { color: rgba(245, 245, 245, 0.5); }</style><div style="padding:20px;background:rgb(10,10,10)"><div style="display:flex;align-items:center;box-sizing:border-box;width:216px;min-height:36px;padding:4px 12px;border-radius:6px;background:rgb(17,17,17)"><div style="display:inline-flex;flex-grow:1;align-items:center"><input id="a" aria-label="Search" placeholder="Search docs" style="box-sizing:border-box;width:100%;min-height:44px;margin:-8px;padding:0 8px;border:0;background:none;font:14px/20px sans-serif"><div aria-hidden="true" style="position:relative;z-index:5;flex-shrink:0;margin-left:8px;width:20px;height:20px;border-radius:4px;background:rgba(255,255,255,0.06)"></div></div></div></div>',
+    name: "reshaped.so search field with its real placeholder color",
+    why: "the same field at 50% alpha passes on the fill",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>#a::placeholder { color: rgba(245, 245, 245, 0.25); }</style><div style="padding:20px;background:rgb(10,10,10)"><div style="display:flex;align-items:center;box-sizing:border-box;width:216px;height:16px;padding:4px 12px;border-radius:6px;background:rgb(17,17,17)"><div style="display:inline-flex;flex-grow:1;align-items:center"><input id="a" aria-label="Search" placeholder="Search docs" style="box-sizing:border-box;width:100%;min-height:44px;margin:-8px;padding:0 8px;border:0;background:none;font:14px/20px sans-serif"><div aria-hidden="true" style="position:relative;z-index:5;flex-shrink:0;margin-left:8px;width:20px;height:20px;border-radius:4px;background:rgba(255,255,255,0.06)"></div></div></div></div>',
+    name: "search field whose filled box is shorter than the placeholder line",
+    why: "the fill ends inside the line, so part of the text is on the page color",
+  },
+  {
+    expect: { "#a": "review" },
+    html: '<style>#a::placeholder { color: rgba(245, 245, 245, 0.25); }</style><div style="padding:20px;background:rgb(10,10,10)"><div style="display:flex;align-items:center;box-sizing:border-box;width:216px;min-height:36px;padding:4px 12px;border-radius:6px;background:rgb(17,17,17)"><div style="display:inline-flex;flex-grow:1;align-items:center"><input id="a" aria-label="Search" placeholder="Search docs" style="box-sizing:border-box;width:100%;min-height:44px;margin:-8px;padding:0 8px;border:0;background:none;font:14px/20px sans-serif"><div aria-hidden="true" style="position:relative;z-index:5;flex-shrink:0;margin-left:-120px;width:20px;height:20px;border-radius:4px;background:rgba(255,255,255,0.06)"></div></div></div></div>',
+    name: "search field whose shortcut badge sits on the placeholder text",
+    why: "the badge reaches into the content box, where the text is",
+  },
 ];
 
 const TARGET: readonly EdgeCase[] = [

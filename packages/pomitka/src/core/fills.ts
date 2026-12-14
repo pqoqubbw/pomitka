@@ -1857,14 +1857,14 @@ const raisedAbove = (
   fill: Fill,
   steps: readonly Step[],
   at: number
-): boolean => {
+): number | null => {
   const level = fill.z ?? 0;
 
   for (let index = at - 1; index >= 0; index -= 1) {
     const step = steps[index];
 
     if (!step) {
-      return false;
+      return null;
     }
 
     const { style } = step;
@@ -1874,18 +1874,20 @@ const raisedAbove = (
       const z = style.position === "static" ? 0 : (zOf(style.zIndex) ?? 0);
 
       if (z > level || (z === level && !fill.after)) {
-        return !steps
+        return steps
           .slice(index + 1, at)
-          .some((between) => paintsBox(between.style));
+          .some((between) => paintsBox(between.style))
+          ? index + 1
+          : at;
       }
 
-      if (z < level || context) {
-        return false;
+      if (context) {
+        return null;
       }
     }
   }
 
-  return false;
+  return null;
 };
 
 const sunk = (fill: Fill): boolean => fill.z !== null && fill.z < 0;
@@ -1909,7 +1911,7 @@ const slotOf = (
   context: boolean
 ): number | null => {
   if (!sunk(fill)) {
-    return raisedAbove(fill, steps, at) ? at : null;
+    return raisedAbove(fill, steps, at);
   }
 
   return context ? at : contextAbove(steps, at);
@@ -2310,7 +2312,11 @@ const partOf = (outer: DOMRect, inner: DOMRect): DOMRect | null => {
 const cleared = (fill: Fill, text: DOMRect): boolean =>
   fill.masked && fill.style !== null && maskClears(fill.style, fill.rect, text);
 
-const placedOf = (steps: readonly Step[], seen: Spot): Placed[] | null => {
+const placedOf = (
+  steps: readonly Step[],
+  seen: Spot,
+  solid: number
+): Placed[] | null => {
   const out: Placed[] = [];
   const { text } = seen;
   let rest: Rest | undefined;
@@ -2324,6 +2330,10 @@ const placedOf = (steps: readonly Step[], seen: Spot): Placed[] | null => {
 
     for (const fill of look?.fills.toReversed() ?? []) {
       const slot = slotOf(fill, steps, at, look?.context ?? false);
+
+      if (fill.pinned && slot !== null && solid !== -1 && slot > solid) {
+        continue;
+      }
 
       if (fill.pinned) {
         if (rest === undefined) {
@@ -2437,7 +2447,7 @@ const fillsUnder = (
   { raw, text }: Spot,
   solid: number
 ): Painted | null => {
-  const found = placedOf(steps, { raw, text });
+  const found = placedOf(steps, { raw, text }, solid);
 
   if (found === null) {
     return null;
