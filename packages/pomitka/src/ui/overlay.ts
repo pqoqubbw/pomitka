@@ -277,6 +277,13 @@ type Paint = {
 
 type Cell = { entries: Entry[]; boxes: Box[] };
 
+type Probe = {
+  crossing: Crossing;
+  strict: boolean;
+  taken: Set<number> | null;
+  w: number;
+};
+
 type Crossing = {
   rings: readonly Ring[];
   outers: readonly Box[];
@@ -1247,7 +1254,7 @@ const paintRings = (s: Surface, rings: readonly Ring[], paint: Paint) => {
   }
 };
 
-const spotsFor = (s: Surface, o: Box, w: number): Point[] => {
+const spotsFor = (s: Surface, o: Box, w: number, ring: Ring): Point[] => {
   const clamped = Math.max(0, Math.min(o.x, s.width - w));
   const left = clamped + w > o.x && clamped < o.x + o.w ? clamped : o.x;
   const right = o.x + o.w - w;
@@ -1255,14 +1262,34 @@ const spotsFor = (s: Surface, o: Box, w: number): Point[] => {
   const below = o.y + o.h + CHIP_GAP;
 
   const middle = o.y + o.h / 2 - CHIP_H / 2;
-
-  return [
+  const spots = [
     { x: left, y: above },
     { x: right, y: above },
     { x: left, y: below },
     { x: right, y: below },
     { x: o.x + o.w + CHIP_GAP, y: middle },
     { x: o.x - CHIP_GAP - w, y: middle },
+  ];
+
+  if (
+    !spots.some((spot) =>
+      pinned(s, { h: CHIP_H, w, x: spot.x, y: spot.y }, ring, true)
+    )
+  ) {
+    return spots;
+  }
+
+  const sides = s.blocked.flatMap((block) =>
+    underBlock(block, ring)
+      ? [block.box.x - CHIP_GAP - w, block.box.x + block.box.w + CHIP_GAP]
+      : []
+  );
+
+  return [
+    ...spots,
+    { x: o.x - CHIP_GAP - w, y: above },
+    { x: o.x - CHIP_GAP - w, y: below },
+    ...sides.flatMap((x) => [middle, above, below].map((y) => ({ x, y }))),
   ];
 };
 
@@ -1272,14 +1299,18 @@ const meets = (a: Box, b: Box): boolean =>
 const holds = (b: Box, x: number, y: number): boolean =>
   x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
 
-const pinned = (s: Surface, b: Box, ring: Ring): boolean => {
+const underBlock = (block: Block, ring: Ring): boolean =>
+  holds(block.box, ring.box.x + ring.box.w / 2, ring.box.y + ring.box.h / 2) &&
+  !(ring.el !== null && composedContains(block.el, ring.el));
+
+const pinned = (s: Surface, b: Box, ring: Ring, strict = false): boolean => {
   const cx = ring.box.x + ring.box.w / 2;
   const cy = ring.box.y + ring.box.h / 2;
 
   return s.blocked.some(
     (block) =>
       meets(b, block.box) &&
-      !holds(block.box, cx, cy) &&
+      (strict || !holds(block.box, cx, cy)) &&
       !(ring.el !== null && composedContains(block.el, ring.el))
   );
 };
@@ -1427,7 +1458,7 @@ const forcedSpot = (
 ): Box => {
   const o = outerOf(s, ring);
   const spots = [
-    ...spotsFor(s, o, w),
+    ...spotsFor(s, o, w, ring),
     { x: o.x + CHIP_GAP, y: o.y + CHIP_GAP },
     { x: o.x + o.w - w - CHIP_GAP, y: o.y + CHIP_GAP },
     { x: o.x + CHIP_GAP, y: o.y + o.h - CHIP_H - CHIP_GAP },
@@ -1436,6 +1467,9 @@ const forcedSpot = (
     cellsOf(box).every((key) => !taken.has(key))
   );
   const free =
+    open.find(
+      (box) => !pinned(s, box, ring, true) && !onOther(box, ring, rings)
+    ) ??
     open.find((box) => !pinned(s, box, ring) && !onOther(box, ring, rings)) ??
     open.find((box) => !pinned(s, box, ring)) ??
     open[0];
@@ -1458,6 +1492,27 @@ const inView = (s: Surface, ring: Ring): boolean =>
   ring.box.y + ring.box.h + RING_OUT > s.top &&
   ring.box.y - RING_OUT < s.bottom;
 
+const chipAt = (
+  s: Surface,
+  ring: Ring,
+  spot: Point,
+  { crossing, strict, taken, w }: Probe
+): Box | null => {
+  const box = { h: CHIP_H, w, x: spot.x, y: spot.y };
+
+  if (
+    !fits(s, box) ||
+    pinned(s, box, ring, strict) ||
+    crosses(s, box, ring, crossing)
+  ) {
+    return null;
+  }
+
+  return taken !== null && cellsOf(box).some((key) => taken.has(key))
+    ? null
+    : box;
+};
+
 const placeChip = (
   s: Surface,
   ring: Ring,
@@ -1466,34 +1521,22 @@ const placeChip = (
   crossing: Crossing,
   commit = true
 ): Box | null => {
-  for (const spot of spotsFor(s, outerOf(s, ring), w)) {
-    const box = { h: CHIP_H, w, x: spot.x, y: spot.y };
+  const spots = spotsFor(s, outerOf(s, ring), w, ring);
 
-    if (
-      !fits(s, box) ||
-      pinned(s, box, ring) ||
-      crosses(s, box, ring, crossing)
-    ) {
-      continue;
-    }
+  for (const strict of s.blocked.length > 0 ? [true, false] : [false]) {
+    for (const spot of spots) {
+      const box = chipAt(s, ring, spot, { crossing, strict, taken, w });
 
-    if (taken === null) {
-      return box;
-    }
+      if (box !== null) {
+        if (commit && taken !== null) {
+          for (const key of cellsOf(box)) {
+            taken.add(key);
+          }
+        }
 
-    const keys = cellsOf(box);
-
-    if (keys.some((key) => taken.has(key))) {
-      continue;
-    }
-
-    if (commit) {
-      for (const key of keys) {
-        taken.add(key);
+        return box;
       }
     }
-
-    return box;
   }
 
   return null;
@@ -2766,6 +2809,10 @@ const createOverlay = (
       return { x: 0, y: 0 };
     }
 
+    if (style.position === "absolute") {
+      return { x: scrollX, y: scrollY };
+    }
+
     const r = el.getBoundingClientRect();
 
     return {
@@ -2824,7 +2871,11 @@ const createOverlay = (
       return false;
     }
 
-    if (style.position === "fixed" || style.position === "sticky") {
+    if (
+      style.position === "fixed" ||
+      style.position === "sticky" ||
+      (style.position === "absolute" && (zOf(style) ?? 0) > 0)
+    ) {
       const pin = readPin(node, style, job.rest);
 
       if (pin) {
