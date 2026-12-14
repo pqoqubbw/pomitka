@@ -1033,6 +1033,20 @@ const stirsIn = (el: Element): Animation[] =>
 const ghost = (el: Element, style: CSSStyleDeclaration): boolean =>
   unseen(style) && stirsIn(el).length === 0;
 
+const newStirred = (): Map<Element, boolean> => new Map();
+
+const stirred = (el: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("replay:stirred", newStirred);
+  let moving = known.get(el);
+
+  if (moving === undefined) {
+    moving = stirsIn(el).length > 0;
+    known.set(el, moving);
+  }
+
+  return moving;
+};
+
 const boxedPseudo = (
   el: Element,
   ctx: RuleContext,
@@ -2352,11 +2366,24 @@ const absent = (
   style.content === "normal" ||
   style.display === "none" ||
   ghost(el, style) ||
-  apart(
+  (apart(
     el,
     style,
     scene.inChain.has(el) ? seenFrom(scene, el, scene.area) : null
-  );
+  ) &&
+    (scene.frame === null || inertFilter(style.filter)) &&
+    !stirred(el, scene.ctx));
+
+const gone = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  scene: Scene,
+  last: boolean
+): boolean =>
+  absent(el, style, scene) ||
+  (scene.open &&
+    !isolates(scene.scope) &&
+    sinksUnder(el, scene.scope, { last, style }));
 
 const besideText = (
   scene: Scene,
@@ -2396,7 +2423,9 @@ const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
   for (const name of PSEUDOS) {
     const style = getComputedStyle(el, name);
 
-    if (absent(el, style, scene)) {
+    const last = name === "::after";
+
+    if (gone(el, style, scene, last)) {
       continue;
     }
 
@@ -2416,7 +2445,6 @@ const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
       continue;
     }
 
-    const last = name === "::after";
     const over =
       (inChain || !node.group) && foreAbove(el, { last, style }, scene.el);
 

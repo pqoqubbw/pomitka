@@ -637,6 +637,9 @@ const SHADE =
 const BLOT =
   '<div style="position:absolute;z-index:-1;left:120px;top:10px;width:120px;height:50px;background:#1e293b;filter:blur(12px)"></div>';
 
+const SMUDGE =
+  "position:absolute;left:10px;width:170px;height:36px;background:#17191d;filter:blur(8px);";
+
 const QUARTER =
   "rotate:90deg;left:130px;top:30px;width:100px;height:60px;padding:4px 8px;";
 
@@ -1440,6 +1443,14 @@ const BUILT: readonly {
   {
     html: `<style>.oracle-slid::before{content:"";position:absolute;left:50%;top:36px;width:160px;height:40px;transform:translateX(-50%);background:#e5e7eb}</style><div class="oracle-slid" style="position:relative;height:100%;overflow:hidden;background:#041e18"><p data-want="certain" style="${TEXT}position:absolute;left:150px;top:44px;color:#fff">On it</p><p data-want="pass" style="${TEXT}position:absolute;left:270px;top:44px;color:#fff">Beside it</p></div>`,
     name: "white line on a pale ::before bar that a translate centers, and a line where the bar would lie without it",
+  },
+  {
+    html: `<style>.oracle-sunk::before{content:"";position:absolute;z-index:-1;inset:0;background:#fff}</style><div style="height:100%;overflow:auto;background:#0e0f11"><div style="position:relative;height:300px"><div style="${SMUDGE}top:14px;background:rgba(255,255,255,0.03)"></div><div class="oracle-sunk" style="position:relative;padding:20px"><p data-want="certain" style="${TEXT}color:#6c7079">Under the floor</p></div></div></div>`,
+    name: "gray line over a faint blurred smudge in a dark scroller whose background hides a white ::before with a negative z-index",
+  },
+  {
+    html: `<style>@keyframes oracle-roam{to{top:90px}}.oracle-roam::before{content:"";position:absolute;left:0;top:0;width:100%;height:16px;filter:blur(4px);background:#fff;animation:oracle-roam 4000s linear infinite}</style><div class="oracle-roam" style="position:relative;height:100%;overflow:hidden;background:#0e0f11"><div style="${SMUDGE}top:70px;height:50px;background:#3a3d44;filter:blur(3px)"></div><p data-want="review" style="${TEXT}position:absolute;left:20px;top:90px;color:#868b94">Glow on its way</p></div>`,
+    name: "gray line over a blurred smudge, far from a blurred ::before glow that an animation moves toward it",
   },
 ];
 
