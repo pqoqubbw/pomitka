@@ -4400,7 +4400,9 @@ const drifting = (el: Element, ctx: RuleContext): boolean => {
   const drift = driftOf(el, ctx);
 
   return (
-    drift === "lost" || (drift !== null && (drift.x !== 0 || drift.y !== 0))
+    drift === "lost" ||
+    (drift !== null &&
+      (drift.ahead.x !== drift.behind.x || drift.ahead.y !== drift.behind.y))
   );
 };
 
