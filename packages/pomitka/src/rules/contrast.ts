@@ -130,7 +130,7 @@ import {
   VEIL_REASON,
   WIDE_REASON,
 } from "../core/reasons";
-import { replayOf } from "../core/replay";
+import { TOLERANCE, replayOf } from "../core/replay";
 import type { Outcome } from "../core/replay";
 import { restyledAt, unwatchRestyle, watchRestyle } from "../core/restyle";
 import { RIM, rimWeight } from "../core/rim";
@@ -6539,7 +6539,7 @@ const pushedAway = (
   );
 };
 
-type Tinted = "apart" | "held" | "murky";
+type Tinted = "apart" | "bare" | "held" | "murky";
 
 const underTint = (
   node: Element,
@@ -6548,13 +6548,11 @@ const underTint = (
   { ctx, plain }: { ctx: RuleContext; plain: boolean }
 ): Tinted => {
   const sunk = judge.floor !== null && sunkUnder(node, judge.floor);
-  const laid =
-    !sunk && (MEDIA.has(tagOf(node)) || paintsBox(style))
-      ? tintsOver(node, judge, ctx)
-      : [];
+  const paints = !sunk && (MEDIA.has(tagOf(node)) || paintsBox(style));
+  const laid = paints ? tintsOver(node, judge, ctx) : [];
 
   if (laid.length === 0) {
-    return "apart";
+    return paints ? "bare" : "apart";
   }
 
   const behind = veiledHolds(node, judge, ctx);
@@ -8154,6 +8152,45 @@ const refined = (
   return exact?.tier === "certain" ? exact : found;
 };
 
+const nudged = ({ a, b, g, r }: Rgba, by: number): Rgba => ({
+  a,
+  b: Math.min(1, Math.max(0, b + by)),
+  g: Math.min(1, Math.max(0, g + by)),
+  r: Math.min(1, Math.max(0, r + by)),
+});
+
+const roundsTo = ({ back, ink }: Outcome, need: number): boolean => {
+  const step = TOLERANCE / BYTE;
+  const by = luminance(ink) < luminance(back) ? step : -step;
+
+  return contrastRatio(nudged(ink, -by), nudged(back, by)) >= need;
+};
+
+const uncovered = (
+  el: Element,
+  sample: Sample,
+  found: Finding | null,
+  outcome: Outcome,
+  ctx: RuleContext
+): Finding | null => {
+  const need = needOf(sample, ctx);
+
+  if (
+    found?.reason !== COVERED_REASON ||
+    outcome.loose ||
+    outcome.veiled ||
+    !Number.isFinite(outcome.best) ||
+    outcome.seen >= need ||
+    !roundsTo(outcome, need)
+  ) {
+    return found;
+  }
+
+  const painted = replayFailed(el, sample, outcome, ctx);
+
+  return painted?.tier === "review" ? painted : found;
+};
+
 const replayed = (
   el: Element,
   found: Finding | null,
@@ -8204,7 +8241,9 @@ const replayed = (
   }
 
   if (outcome.best >= need) {
-    return outcome.waits ? keptOr(el, found, ctx) : found;
+    return outcome.waits
+      ? keptOr(el, found, ctx)
+      : uncovered(el, sample, found, outcome, ctx);
   }
 
   if (outcome.loose) {

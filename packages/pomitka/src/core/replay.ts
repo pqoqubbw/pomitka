@@ -9,6 +9,7 @@ import {
   COLOR_TOKEN,
   blockOf,
   holds,
+  inertFilter,
   outOfFlow,
   pseudoBox,
   quiet,
@@ -1072,9 +1073,10 @@ const oddShape = (style: CSSStyleDeclaration, soft = false): boolean =>
   !(style.clipPath === "none" || SHAPE.test(style.clipPath)) ||
   style.clipPath.includes("url(") ||
   oddMask(style) ||
-  filtersOf(style.filter).some(
-    (name) => !(TONAL.has(name) || (soft && name === "blur"))
-  ) ||
+  (!inertFilter(style.filter) &&
+    filtersOf(style.filter).some(
+      (name) => !(TONAL.has(name) || (soft && name === "blur"))
+    )) ||
   blursOf(style.filter).some((radius) => radius > MAX_BLUR);
 
 const oddGlass = (
@@ -2777,7 +2779,7 @@ const groupDecl = (style: CSSStyleDeclaration, facts: Facts): string[] => {
     decl.push(`opacity:${style.opacity}`);
   }
 
-  if (style.filter !== "none") {
+  if (!inertFilter(style.filter)) {
     decl.push(`filter:${style.filter}`);
     noteFilters(facts, style.filter);
   }
@@ -3061,7 +3063,7 @@ const smudge = (
   facts: Facts,
   { known, stretch }: { known: number; stretch: number }
 ): void => {
-  const blurs = blursOf(node.style.filter);
+  const blurs = blursOf(node.style.filter).filter((radius) => radius > 0);
 
   if (blurs.length > 0) {
     facts.smear = Math.max(facts.smear, strengthOf(node));
@@ -5610,6 +5612,7 @@ export {
   RESTLESS_HOLD,
   RESTLESS_MS,
   RESTLESS_TRIES,
+  TOLERANCE,
   replayBusy,
   replayIdle,
   replayKept,

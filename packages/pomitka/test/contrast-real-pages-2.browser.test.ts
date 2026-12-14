@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { COVERED_REASON, MEDIA_REASON } from "../src/core/reasons";
+import {
+  COVERED_REASON,
+  MEDIA_REASON,
+  ROUNDING_REASON,
+} from "../src/core/reasons";
 import { contrast } from "../src/rules/contrast";
 import { loadFonts } from "../src/ui/fonts";
 import type { Engine } from "../src/watch/engine";
@@ -1302,6 +1306,31 @@ const CASES: readonly { name: string; html: string }[] = [
   },
 ];
 
+const DOCTOR_FILL =
+  "background-color: rgb(252, 252, 252); background-image: linear-gradient(in oklab 180deg, oklab(67.6% -0.076 -0.18) 0%, oklab(64.2% -0.086 -0.201) 100%)";
+
+const doctorButton = (
+  mark: string,
+  wrap: string,
+  ink = "rgb(255, 255, 255)"
+): string =>
+  `<div style="${wrap}; display: flex; margin-bottom: 12px">
+    <a style="display: flex; align-items: center; height: 49px; padding: 0 28px; border-radius: 7px; ${DOCTOR_FILL}"><div ${mark} style="color: ${ink}; font: 500 17px/25px sans-serif">View GitHub</div></a>
+  </div>`;
+
+const glowLine = (id: string, ink: string): string =>
+  `<div style="position: relative; width: 360px; height: 120px; margin-bottom: 12px; background: rgb(250, 250, 250)">
+    <div style="position: absolute; left: 0; top: 0; width: 360px; height: 120px; background: rgb(225, 230, 250); filter: blur(12px)"></div>
+    <div id="${id}" style="position: absolute; left: 57px; top: 50px; color: ${ink}; font: 13px/23px sans-serif">52 lines</div>
+  </div>`;
+
+const doctorTerminal = (mark: string, wrap: string): string =>
+  `<div style="${wrap}; margin-bottom: 12px">
+    <div style="height: 120px; padding: 4px 0 0 32px; overflow: hidden; mask-image: linear-gradient(to bottom, transparent 0, #000 20px, #000 100%), linear-gradient(to right, #000 calc(100% - 96px), transparent 100%); mask-composite: intersect; font: 19px/28px sans-serif">
+      <div data-expect="contrast:review" style="color: rgb(66, 66, 66)">Performance <span ${mark} style="color: rgb(255, 149, 0)">55</span></div>
+    </div>
+  </div>`;
+
 describe("contrast on more rows taken from real pages", () => {
   let engine: Engine | null = null;
 
@@ -1801,5 +1830,91 @@ describe("contrast on more rows taken from real pages", () => {
         .map((issue) => `${issue.el.id}:${issue.tier}`)
         .toSorted()
     ).toStrictEqual(["lit-under:review", "tls:certain"]);
+  });
+
+  it("react.doctor: a blur of 0px left by an entrance animation and a scale of 1 change nothing, so the button, a darker label at 3.56:1 on it and the line failing under the terminal's fade are still decided", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: rgb(255, 255, 255)">
+      ${doctorButton(`data-expect="contrast:certain" data-expect-webkit="contrast:review"`, "filter: blur(0px); transform: translateY(0); will-change: transform, opacity, filter")}
+      ${doctorButton(`data-expect="contrast:certain" data-expect-webkit="contrast:review"`, "filter: blur(0px)", "rgb(62, 62, 62)")}
+      ${doctorButton(`data-expect="contrast:review"`, "filter: blur(1px)")}
+      ${doctorTerminal(`data-expect="contrast:certain"`, "scale: 1")}
+      ${doctorTerminal(`data-expect="contrast:review"`, "scale: 0.9")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(mismatches(engine, "aa")).toStrictEqual([]);
+  });
+
+  it("react.doctor: a failing link over a white layer that is a sibling of its own box reports the backdrop that is painted, not the card fill under the layer", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: rgb(255, 255, 255)">
+      <div style="position: relative; width: 360px; height: 200px; border-radius: 8px; background: rgb(250, 250, 250)">
+        <div style="position: absolute; left: 0; top: 0; width: 360px; height: 170px; border-radius: 8px; background-image: linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255))"></div>
+        <div style="position: absolute; left: 40px; top: 40px; width: 300px; height: 120px; border-radius: 11px; background: rgba(255, 255, 255, 0.66)"></div>
+        <a id="docs" href="#docs" style="position: absolute; left: 80px; top: 120px; color: rgb(68, 147, 248); font: 14px/23px sans-serif">See docs</a>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()].map(({ data, el, tier }) => [
+        el.id,
+        tier,
+        data?.bg,
+        data?.ratio,
+      ])
+    ).toStrictEqual([
+      REPLAYS
+        ? ["docs", "certain", "rgb(255 255 255)", 3.09]
+        : ["docs", "certain", "rgb(250 250 250)", 2.96],
+    ]);
+  });
+
+  it("react.doctor: a line number that fails by a hair over tinted rows of a diff reports the ratio that is painted as within rounding, not a doubt about a cover", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: rgb(255, 255, 255)">
+      <div style="position: relative; width: 360px; height: 200px; border-radius: 8px; background: rgb(250, 250, 250)">
+        <div style="position: absolute; left: 0; top: 0; width: 360px; height: 170px; border-radius: 8px; background-image: linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255))"></div>
+        <div style="position: absolute; left: 40px; top: 40px; width: 300px; height: 120px; border-radius: 11px; background: rgba(255, 255, 255, 0.66)"></div>
+        <div style="position: absolute; left: 40px; top: 96px; width: 300px; height: 31px; background: color(display-p3 0 1 0.357 / 0.05)"></div>
+        <div id="num" style="position: absolute; left: 57px; top: 100px; color: rgba(0, 0, 0, 0.53); font: 13px/23px sans-serif">52</div>
+      </div>
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()].map(({ data, el, reason, tier }) => [
+        el.id,
+        tier,
+        reason,
+        data?.ratio,
+      ])
+    ).toStrictEqual([
+      ["num", "review", REPLAYS ? ROUNDING_REASON : COVERED_REASON, 4.38],
+    ]);
+  });
+
+  it("a line under a blurred glow is called within rounding only when its painted colors are two levels or less from the threshold, and a line further off keeps the doubt about the glow", async () => {
+    document.body.innerHTML = `<section style="padding: 20px; background: rgb(255, 255, 255)">
+      ${glowLine("near", "rgb(104, 104, 104)")}
+      ${glowLine("far", "rgb(112, 112, 112)")}
+    </section>`;
+
+    engine = await audit("aa", [contrast]);
+
+    expect(
+      [...engine.issues.values()].map(({ data, el, reason, tier }) => [
+        el.id,
+        tier,
+        reason,
+        data?.ratio,
+      ])
+    ).toStrictEqual([
+      REPLAYS
+        ? ["near", "review", ROUNDING_REASON, 4.48]
+        : ["near", "review", COVERED_REASON, "?"],
+      ["far", "review", COVERED_REASON, "?"],
+    ]);
   });
 });
