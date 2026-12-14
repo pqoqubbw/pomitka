@@ -186,18 +186,85 @@ const seenOf = (animation: Animation): Seen | null => {
 type Motions = {
   found: Map<Element, Seen[]>;
   live: Map<Element, Set<string>>;
-  loops: Set<Element>;
+  loops: Map<Element, string[]>;
 };
 
-const loopsOn = ({ effect, playState, timeline }: Animation): boolean =>
-  effect instanceof KeyframeEffect &&
-  effect.pseudoElement === null &&
-  playState === "running" &&
-  timeline === DOC.timeline(document) &&
-  effect.getComputedTiming().iterations === Number.POSITIVE_INFINITY &&
-  effect
-    .getKeyframes()
-    .some((frame) => Object.keys(frame).some((key) => MOVES.has(key)));
+type Shift = { x: number; y: number };
+
+const SLIDES: ReadonlySet<string> = new Set(["transform", "translate"]);
+
+const TERM = /(?<sign>[+-]?)\s*(?<amount>\d*\.?\d+)(?<unit>px|%)?/gu;
+
+const CALC = /^calc\((?<sum>.*)\)$/u;
+
+const SHIFT = /^translate(?<axis>X|Y|3d)?\((?<args>.*)\)$/u;
+
+const SHIFTS = /translate|matrix/u;
+
+const loopOf = ({ effect, playState, timeline }: Animation): string[] => {
+  if (
+    !(effect instanceof KeyframeEffect) ||
+    effect.pseudoElement !== null ||
+    playState !== "running" ||
+    timeline !== DOC.timeline(document) ||
+    effect.getComputedTiming().iterations !== Number.POSITIVE_INFINITY
+  ) {
+    return [];
+  }
+
+  return effect.getKeyframes().flatMap((frame) =>
+    Object.entries(frame).flatMap(([key, value]) => {
+      if (!SLIDES.has(key) || typeof value !== "string") {
+        return [];
+      }
+
+      return [key === "translate" ? `translate(${value})` : value];
+    })
+  );
+};
+
+const lengthOf = (text: string, size: number): number | null => {
+  const sum = CALC.exec(text.trim())?.groups?.sum ?? text.trim();
+  let total = 0;
+  let rest = sum;
+
+  for (const term of sum.matchAll(TERM)) {
+    const { amount, sign, unit } = term.groups ?? {};
+    const scale = unit === "%" ? size / 100 : 1;
+
+    total += (sign === "-" ? -1 : 1) * Number(amount) * scale;
+    rest = rest.replace(term[0], "");
+  }
+
+  return rest.trim() === "" ? total : null;
+};
+
+const shiftOf = (value: string, box: DOMRect): Shift | null => {
+  const text = value.trim();
+  const found = SHIFT.exec(text)?.groups;
+
+  if (found === undefined) {
+    return SHIFTS.test(text) ? null : { x: 0, y: 0 };
+  }
+
+  const args = (found.args ?? "").split(
+    found.axis === "3d" ? "," : /[\s,]+(?![^(]*\))/u
+  );
+  const first =
+    text === "translate(none)"
+      ? 0
+      : lengthOf(args[0] ?? "0", found.axis === "Y" ? box.height : box.width);
+  const second =
+    found.axis === undefined || found.axis === "3d"
+      ? lengthOf(args[1] ?? "0", box.height)
+      : 0;
+
+  if (first === null || second === null) {
+    return null;
+  }
+
+  return found.axis === "Y" ? { x: 0, y: first } : { x: first, y: second };
+};
 
 const nameOf = (animation: Animation): string | null =>
   "animationName" in animation && typeof animation.animationName === "string"
@@ -210,7 +277,7 @@ const keyOf = (pseudo: string | null, name: string): string =>
 const motionsOf = (): Motions => {
   const found = new Map<Element, Seen[]>();
   const live = new Map<Element, Set<string>>();
-  const loops = new Set<Element>();
+  const loops = new Map<Element, string[]>();
 
   for (const animation of DOC.getAnimations(document)) {
     const { effect } = animation;
@@ -218,8 +285,10 @@ const motionsOf = (): Motions => {
     const name = nameOf(animation);
     const seen = seenOf(animation);
 
-    if (target !== null && loopsOn(animation)) {
-      loops.add(target);
+    const loop = loopOf(animation);
+
+    if (target !== null && loop.length > 0) {
+      loops.set(target, [...(loops.get(target) ?? []), ...loop]);
     }
 
     if (target !== null && name !== null && effect instanceof KeyframeEffect) {
@@ -243,8 +312,29 @@ const motionsOf = (): Motions => {
   return { found, live, loops };
 };
 
-const loopsMoving = (el: Element, ctx: RuleContext): boolean =>
-  ctx.pass("motion:chain", motionsOf).loops.has(el);
+const spanOf = (values: readonly number[]): number =>
+  Math.max(0, ...values) - Math.min(0, ...values);
+
+const loopCarries = (el: Element, port: DOMRect, ctx: RuleContext): boolean => {
+  const values = ctx.pass("motion:chain", motionsOf).loops.get(el);
+  const box = el.getBoundingClientRect();
+
+  if (
+    values === undefined ||
+    (box.width <= port.width + 1 && box.height <= port.height + 1)
+  ) {
+    return false;
+  }
+
+  const shifts = values.map((value) => shiftOf(value, box));
+  const known = shifts.filter((shift) => shift !== null);
+
+  return (
+    known.length < shifts.length ||
+    spanOf(known.map((shift) => shift.x)) >= port.width / 2 ||
+    spanOf(known.map((shift) => shift.y)) >= port.height / 2
+  );
+};
 
 const restingOf = (
   frames: Keyframes | undefined,
@@ -369,4 +459,4 @@ const motionIn = (chain: readonly Element[], ctx: RuleContext): Motion => {
 };
 
 export type { Swing };
-export { ENDING_MS, leftOf, loopsMoving, motionIn, tints };
+export { ENDING_MS, leftOf, loopCarries, motionIn, tints };

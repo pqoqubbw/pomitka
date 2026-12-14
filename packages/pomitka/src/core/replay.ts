@@ -31,7 +31,7 @@ import type { Snap, Tiles } from "./frames";
 import { inkRects, inksMeet } from "./ink";
 import { holdRechecks } from "./later";
 import { maskClears } from "./mask";
-import { loopsMoving } from "./motion";
+import { loopCarries } from "./motion";
 import { NATIVE_PROMISE } from "./native";
 import { leadingNumber } from "./number";
 import type { Painter } from "./order";
@@ -4401,11 +4401,17 @@ const slidUnderMask = (
   ctx: RuleContext
 ): boolean => {
   const at = chain.findIndex((el) => masked(getComputedStyle(el)));
+  const mask = chain[at];
+
+  if (mask === undefined) {
+    return false;
+  }
+
+  const port = mask.getBoundingClientRect();
 
   return (
-    at !== -1 &&
-    (slides(chain.slice(at).toReversed()) ||
-      chain.slice(at + 1).some((el) => loopsMoving(el, ctx)))
+    slides(chain.slice(at).toReversed()) ||
+    chain.slice(at + 1).some((el) => loopCarries(el, port, ctx))
   );
 };
 

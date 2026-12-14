@@ -103,7 +103,7 @@ import {
 } from "../core/layers";
 import { lazy } from "../core/lazy";
 import { maskIsInert, maskPeak, maskRange, maskTruncates } from "../core/mask";
-import { loopsMoving, motionIn } from "../core/motion";
+import { loopCarries, motionIn } from "../core/motion";
 import type { Swing } from "../core/motion";
 import { indexed, times } from "../core/native";
 import { erf, leadingNumber } from "../core/number";
@@ -1916,14 +1916,7 @@ const carried = (
   ctx: RuleContext
 ): boolean =>
   slides(chain.slice(0, at + 1)) ||
-  chain.slice(0, at).some((node) => {
-    const box = rectOf(node, ctx);
-
-    return (
-      loopsMoving(node, ctx) &&
-      (box.width > port.width + 1 || box.height > port.height + 1)
-    );
-  });
+  chain.slice(0, at).some((node) => loopCarries(node, port, ctx));
 
 const maskReasons = (
   node: Element,

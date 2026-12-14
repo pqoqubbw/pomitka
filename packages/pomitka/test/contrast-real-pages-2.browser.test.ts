@@ -1179,6 +1179,8 @@ const CASES: readonly { name: string; html: string }[] = [
     html: `
       <style>
         @keyframes mb-marquee { to { transform: translate(-50%); } }
+        @keyframes mb-gapped { to { transform: translateX(calc(-50% - var(--gap))); } }
+        @keyframes mb-sway { 50% { transform: translateX(-20px); } }
         @keyframes mb-nudge { 50% { transform: translateY(-2px); } }
         .mb-band { overflow: hidden; width: 600px; margin-bottom: 12px; background: rgb(11, 11, 12); color: rgb(242, 238, 230); font: 700 17px/25.5px sans-serif; }
         .mb-mask { mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0), rgb(0, 0, 0) 10%, rgb(0, 0, 0) 90%, rgba(0, 0, 0, 0)); }
@@ -1188,13 +1190,19 @@ const CASES: readonly { name: string; html: string }[] = [
       <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-marquee 4000s linear infinite">
         <div>Gmail</div><div data-expect="contrast:certain" style="color: rgb(70, 70, 72)">Asana</div><div>Slack</div><div>Notion</div><div>Stripe</div><div>Linear</div><div>GitHub</div><div>Figma</div><div>Zapier</div><div>Airtable</div><div>HubSpot</div><div>Intercom</div><div>Calendly</div><div>Dropbox</div><div>Shopify</div>
       </div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="--gap: 14px; animation: mb-gapped 4000s linear infinite">
+        <div>Gmail</div><div>Slack</div><div>Notion</div><div>Stripe</div><div>Linear</div><div>GitHub</div><div>Figma</div><div>Zapier</div><div>Airtable</div><div>HubSpot</div><div>Intercom</div><div>Calendly</div><div>Dropbox</div><div>Shopify</div>
+      </div></div></section>
+      <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-sway 4000s linear infinite">
+        <div data-expect="contrast:certain">Gmail</div><div>Slack</div><div>Notion</div><div>Stripe</div><div>Linear</div><div>GitHub</div><div>Figma</div><div>Zapier</div><div>Airtable</div><div>HubSpot</div><div>Intercom</div><div>Calendly</div><div>Dropbox</div><div>Shopify</div>
+      </div></div></section>
       <section class="mb-band"><div class="mb-mask"><div class="mb-row">
         <div data-expect="contrast:certain">Gmail</div><div>Slack</div><div>Notion</div>
       </div></div></section>
       <section class="mb-band"><div class="mb-mask"><div class="mb-row" style="animation: mb-nudge 2s infinite">
         <div data-expect="contrast:certain">Gmail</div><div>Slack</div><div>Notion</div>
       </div></div></section>`,
-    name: "marblism.com tool chips that a looping animation carries through the fade at the edges of a mask are judged without the fade, and a row at rest or one that only nudges in place still fails where the fade leaves too little",
+    name: "marblism.com tool chips that a looping animation carries through the fade at the edges of a mask are judged without the fade, also when its distance is a calc() with a variable, and a row at rest, one that sways by 20px and one that only nudges in place still fail where the fade leaves too little",
   },
   {
     html: `
