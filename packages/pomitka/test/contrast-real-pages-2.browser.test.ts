@@ -1245,6 +1245,24 @@ const CASES: readonly { name: string; html: string }[] = [
   {
     html: `
       <style>
+        body { background: rgb(14, 15, 17); }
+        .nf-band { width: 440px; background-image: linear-gradient(rgb(14, 15, 17) 80%, rgba(14, 15, 17, 0.9)); font: 14px/28px sans-serif; }
+        .nf-links { position: relative; padding: 12px 24px 16px; background: linear-gradient(270deg, rgba(22, 140, 255, 0), rgba(22, 140, 255, 0.75) 28%, rgba(64, 248, 174, 0)) 50% 0 / 100% 2px no-repeat; }
+        .nf-links::before { content: ""; position: absolute; z-index: -1; top: 0; left: 50%; width: 100%; height: 20px; transform: translate(-50%, -50%); filter: blur(6px); background-image: linear-gradient(270deg, rgba(22, 140, 255, 0), rgba(22, 140, 255, 0.1) 28%, rgba(41, 216, 255, 0.1), rgba(64, 248, 174, 0.1) 72%, rgba(64, 248, 174, 0)); }
+        .nf-links b { display: block; color: rgb(154, 158, 167); }
+        .nf-links a { display: block; color: rgb(108, 112, 121); text-decoration: none; }
+      </style>
+      <footer><div class="nf-band"><section class="nf-links">
+        <b ${UNPLAYED}>Features</b>
+        <a href="#sandboxes" ${FAILS}>Sandboxes</a>
+        <a href="#agents" ${FAILS}>Cloud agents</a>
+        <a href="#gpu" ${FAILS}>GPU workloads</a>
+      </section></div></footer>`,
+    name: "northflank.com footer links fail on the band's own color under a glow that a ::before blurs and centers on the band's top edge below the band's gradient, in the haze of the glow and far below it",
+  },
+  {
+    html: `
+      <style>
         .vc-panel { position: relative; isolation: isolate; overflow: hidden; width: 440px; height: 120px; border-radius: 2px; background: rgb(10, 10, 10); font: 14px/20px sans-serif; }
         .vc-panel::before { content: ""; position: absolute; inset: 0; z-index: 10; padding: 1px; border-radius: 2px; background: linear-gradient(rgb(46, 46, 46), rgb(0, 0, 0)); mask-image: linear-gradient(rgb(0, 0, 0) 0 0), linear-gradient(rgb(0, 0, 0) 0 0); mask-clip: content-box, border-box; mask-composite: exclude; pointer-events: none; }
         .vc-panel img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.1; }

@@ -982,17 +982,39 @@ const outlined = (
   );
 };
 
+const LONE_BLUR = /^blur\((?<radius>[\d.]+)px\)$/u;
+
+const BLUR_REACH = 3;
+
+const hazeOf = (filter: string): number | null => {
+  if (inertFilter(filter)) {
+    return 0;
+  }
+
+  const radius = LONE_BLUR.exec(filter)?.groups?.radius;
+
+  return radius === undefined ? null : Math.ceil(Number(radius) * BLUR_REACH);
+};
+
 const apart = (
   el: Element,
   style: CSSStyleDeclaration,
   area: DOMRect | null
-): boolean =>
-  area !== null &&
-  style.position === "absolute" &&
-  style.boxShadow === "none" &&
-  style.filter === "none" &&
-  style.outlineStyle === "none" &&
-  !meets(sweptPseudo(blockOf(el, "absolute"), style), grown(area, APART));
+): boolean => {
+  const haze = hazeOf(style.filter);
+
+  return (
+    area !== null &&
+    haze !== null &&
+    style.position === "absolute" &&
+    style.boxShadow === "none" &&
+    style.outlineStyle === "none" &&
+    !meets(
+      grown(sweptPseudo(blockOf(el, "absolute"), style), haze),
+      grown(area, APART)
+    )
+  );
+};
 
 const stirsIn = (el: Element): Animation[] =>
   Element.prototype.getAnimations
@@ -2217,8 +2239,6 @@ const unfit = (node: Node, scene: Scene): boolean => {
 
 const PSEUDOS = ["::before", "::after"] as const;
 
-const STILL = ["transform", "translate", "rotate", "scale"] as const;
-
 const MARGINS = ["margin-top", "margin-right", "margin-bottom", "margin-left"];
 
 const unclipped = (host: Element): boolean => {
@@ -2237,6 +2257,14 @@ const unclipped = (host: Element): boolean => {
   return true;
 };
 
+const SLID = /^(?:none|matrix\(1, 0, 0, 1, [^,()]+, [^,()]+\))$/u;
+
+const slid = (style: CSSStyleDeclaration): boolean =>
+  SLID.test(style.transform) &&
+  ["translate", "rotate", "scale"].every(
+    (name) => style.getPropertyValue(name) === "none"
+  );
+
 const copied = (
   { el, style: host }: Node,
   style: CSSStyleDeclaration,
@@ -2249,13 +2277,13 @@ const copied = (
   style.position === "absolute" &&
   host.display !== "inline" &&
   el.namespaceURI !== SVG &&
-  (STILL.every((name) => style.getPropertyValue(name) === "none") ||
+  (slid(style) ||
     foreTilt(style, pseudoBox(blockOf(el, "absolute"), style)) !== null) &&
   (style.getPropertyValue("zoom") || "1") === "1" &&
   MARGINS.every((name) => style.getPropertyValue(name) === "0px") &&
   !offBase(style, baseOf(), "") &&
   !oddBox(style) &&
-  !oddShape(style) &&
+  !oddShape(style, unscaled(scene)) &&
   !offPalette(style) &&
   backdropOf(style) === "none" &&
   style.outlineStyle === "none" &&
@@ -2396,7 +2424,10 @@ const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
       return null;
     }
 
-    const box = pseudoBox(blockOf(el, "absolute"), style);
+    const block = blockOf(el, "absolute");
+    const box = slid(style)
+      ? sweptPseudo(block, style)
+      : pseudoBox(block, style);
     const rect = flatRect(box, scene.frame, slipFor(scene, el));
 
     scene.capped ||= over && caps(scene, style, box, rect);

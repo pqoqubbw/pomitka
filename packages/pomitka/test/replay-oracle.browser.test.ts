@@ -620,6 +620,9 @@ const folio = (
 const glow = (card: string, blob: string, text: string): string =>
   `<div style="position:relative;display:flex;align-items:center;justify-content:center;height:100%;overflow:hidden;${card}"><div style="position:absolute;${blob}"></div>${text}</div>`;
 
+const footer = (band: string, pad: number, texts: string): string =>
+  `<style>.oracle-foot::before{content:"";position:absolute;z-index:-1;top:0;left:50%;width:100%;height:20px;transform:translate(-50%,-50%);filter:blur(6px);background-image:linear-gradient(270deg,rgba(22,140,255,0),rgba(22,140,255,0.5) 28%,rgba(41,216,255,0.5),rgba(64,248,174,0.5) 72%,rgba(64,248,174,0))}</style><div style="position:absolute;inset:0;z-index:-2;background:#0e0f11"></div><div style="margin-top:30px;height:90px;${band}"><section class="oracle-foot" style="position:relative;box-sizing:border-box;height:100%;padding:${pad}px 24px 0;background:linear-gradient(270deg,rgba(22,140,255,0),rgba(22,140,255,0.75) 28%,rgba(64,248,174,0)) 50% 0 / 100% 2px no-repeat">${texts}</section></div>`;
+
 const ticket = (
   turn: string,
   inner: string,
@@ -1409,6 +1412,34 @@ const BUILT: readonly {
   {
     html: `<style>.oracle-slat::before{content:"";position:absolute;left:30px;top:40px;width:300px;height:40px;rotate:-20deg;background:#e5e7eb}</style><div class="oracle-slat" style="position:relative;height:100%;overflow:hidden;background:#041e18"><p data-want="review" style="${TEXT}position:relative;padding:20px;color:#fff">A slat crosses this line at a slant</p></div>`,
     name: "white line that a pale ::before slat crosses at a slant",
+  },
+  {
+    html: footer(
+      "background-image:linear-gradient(#0e0f11 80%,rgba(14,15,17,0.9))",
+      2,
+      `<p data-want="certain" style="${TEXT}color:#6c7079">Cloud agents</p><p data-want="pass" style="${TEXT}margin-top:30px;color:#9a9ea7">Features</p>`
+    ),
+    name: "northflank.com footer links over a band whose gradient hides a blurred glow that a ::before centers on the band's top edge",
+  },
+  {
+    html: footer(
+      "",
+      2,
+      `<p data-want="review" style="${TEXT}color:#8a8f98">Cloud agents</p><p data-want="pass" style="${TEXT}margin-top:30px;color:#8a8f98">Features</p>`
+    ),
+    name: "footer links over the same glow with nothing above it, one on the glow and one clear of it",
+  },
+  {
+    html: footer(
+      "",
+      12,
+      `<p data-want="pass" style="${TEXT}color:#9a9ea7">Cloud agents</p>`
+    ),
+    name: "footer link in the haze of the same glow, below its box",
+  },
+  {
+    html: `<style>.oracle-slid::before{content:"";position:absolute;left:50%;top:36px;width:160px;height:40px;transform:translateX(-50%);background:#e5e7eb}</style><div class="oracle-slid" style="position:relative;height:100%;overflow:hidden;background:#041e18"><p data-want="certain" style="${TEXT}position:absolute;left:150px;top:44px;color:#fff">On it</p><p data-want="pass" style="${TEXT}position:absolute;left:270px;top:44px;color:#fff">Beside it</p></div>`,
+    name: "white line on a pale ::before bar that a translate centers, and a line where the bar would lie without it",
   },
 ];
 
