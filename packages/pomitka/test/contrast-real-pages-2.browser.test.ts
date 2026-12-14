@@ -653,6 +653,31 @@ describe("contrast on more rows taken from real pages", () => {
     }
   );
 
+  it.each([0, 100, 250])(
+    "sidebar items in a zoomed panel under a fixed header fade stay review at inner scrollTop %i, where scroll offsets and page rects use different units",
+    async (scroll) => {
+      document.body.innerHTML = `<section>
+        <style>
+          .zm-side { position: fixed; top: 60px; left: 16px; width: 248px; height: 400px; overflow: hidden; font: 700 14px/20px sans-serif; background: rgb(255, 255, 255); zoom: 1.25; }
+          .zm-side::before { content: ""; position: fixed; top: 0; left: 16px; width: 248px; height: 140px; z-index: 9; background: rgb(255, 255, 255); }
+          .zm-side::after { content: ""; position: fixed; top: 140px; left: 16px; width: 248px; height: 40px; z-index: 9; background: linear-gradient(rgb(255, 255, 255), rgba(0, 0, 0, 0)); }
+          .zm-scroll { position: relative; height: 100%; overflow-y: auto; }
+          .zm-menu { display: flex; flex-direction: column; gap: 20px; padding: 24px 8px 1200px; }
+        </style>
+        <div class="zm-side"><div class="zm-scroll" id="zm-scroll"><div class="zm-menu">
+          <div data-expect="contrast:review" style="color: rgb(31, 31, 31)">Getting Started</div>
+          <div data-expect="contrast:review" style="color: rgb(170, 170, 170)">Integrations</div>
+          <div data-expect="contrast:review" style="color: rgb(31, 31, 31)">Releases</div>
+        </div></div></div>
+      </section>`;
+
+      document.querySelector("#zm-scroll")?.scrollTo(0, scroll);
+      engine = await audit("aa", [contrast]);
+
+      expect(mismatches(engine, "aa")).toStrictEqual([]);
+    }
+  );
+
   it.each([0, 80.5, 160])(
     "a label that escapes an inner scroller keeps its verdict under a fixed header at scrollTop %f",
     async (scroll) => {

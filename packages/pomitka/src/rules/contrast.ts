@@ -1549,10 +1549,18 @@ const pseudoFills = (
   }
 
   const text = current();
+  const inner = steps.find((step) => step.scroller !== null);
 
   return text === null
     ? undefined
-    : fillsUnder(steps, { raw: raw(), text }, floor);
+    : fillsUnder(
+        steps,
+        {
+          raw: inner === undefined || upright(inner.node) ? raw() : null,
+          text,
+        },
+        floor
+      );
 };
 
 const DROP_ONLY = /^(?:drop-shadow\((?:[^()]|\([^()]*\))*\)\s*)+$/u;
