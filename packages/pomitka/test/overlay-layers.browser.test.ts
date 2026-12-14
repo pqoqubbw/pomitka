@@ -459,6 +459,159 @@ describe("rings in an inner scroller", () => {
     }
   );
 
+  it("draws nothing for a field its collapsed box clips away and rings it once the box opens", async () => {
+    const box = document.createElement("div");
+    const field = document.createElement("textarea");
+
+    box.style.cssText =
+      "position:absolute;left:200px;top:200px;width:280px;height:48px;overflow:hidden;";
+
+    field.style.cssText =
+      "display:block;margin:56px 8px 0;width:260px;height:100px;";
+
+    box.append(field);
+    document.body.append(box);
+
+    const { overlay, shadow } = mountOverlay();
+    const page = { bottom: innerHeight, left: 0, right: innerWidth, top: 0 };
+
+    overlay.setShown([groupOf(field)]);
+    await frames(WATCH_FRAMES);
+
+    const collapsed = inkOf(shadow, page);
+
+    box.style.height = "200px";
+
+    const opened = await until(() => inkOf(shadow, around(field)).inside > 0);
+
+    box.style.height = "48px";
+
+    const closed = await until(() => {
+      const ink = inkOf(shadow, page);
+
+      return ink.inside + ink.outside === 0;
+    });
+
+    expect({ closed, collapsed, opened }).toStrictEqual({
+      closed: true,
+      collapsed: { inside: 0, outside: 0 },
+      opened: true,
+    });
+  });
+
+  it.each([
+    [
+      "a display: contents wrapper",
+      `<div style="display:contents;overflow:hidden"><button id="target" style="margin:200px;width:120px;height:60px">Send</button></div>`,
+    ],
+    [
+      "an inline wrapper",
+      `<p style="margin:200px"><span style="overflow:hidden;font-size:12px"><button id="target" style="display:inline-block;width:120px;height:60px">Send</button></span></p>`,
+    ],
+    [
+      "a fixed slot wrapper in a shadow root",
+      `<div id="host" style="overflow:hidden;height:10px"><button id="target" style="width:120px;height:60px">Send</button></div>`,
+    ],
+    [
+      "a fixed slot wrapper in a closed shadow root of a custom element",
+      `<side-panel id="host" data-root="closed" style="display:block;overflow:hidden;height:10px"><button id="target" style="width:120px;height:60px">Send</button></side-panel>`,
+    ],
+  ])(
+    "rings the whole field under %s whose overflow clips nothing",
+    async (_name, html) => {
+      document.body.innerHTML = html;
+
+      const host = document.querySelector<HTMLElement>("#host");
+
+      host
+        ?.attachShadow({
+          mode: host.dataset.root === "closed" ? "closed" : "open",
+        })
+        .append(
+          Object.assign(document.createElement("div"), {
+            innerHTML: "<slot></slot>",
+            style: "position:fixed;left:300px;top:400px",
+          })
+        );
+
+      const field = document.querySelector("#target");
+
+      if (field === null) {
+        throw new TypeError("#target");
+      }
+
+      const { overlay, shadow } = mountOverlay();
+
+      overlay.setShown([groupOf(field)]);
+
+      const edge = around(field);
+      const ringed = await until(
+        () => inkOf(shadow, { ...edge, top: edge.bottom - RING * 2 }).inside > 0
+      );
+
+      expect(ringed).toBe(true);
+    }
+  );
+
+  it("rings a logo in a strip that an infinite animation carries through its clipping box", async () => {
+    document.body.innerHTML = `<style>@keyframes strip { 0%, 50% { transform: translateX(0); } 100% { transform: translateX(-400px); } }</style>
+      <div style="margin:200px 20px;overflow:hidden;width:200px;height:60px">
+        <div style="display:flex;width:800px;animation:strip 20s linear infinite">
+          <span style="flex:none;width:250px"></span>
+          <button id="target" style="flex:none;width:100px;height:60px">Acme</button>
+        </div>
+      </div>`;
+
+    const logo = document.querySelector("#target");
+
+    if (logo === null) {
+      throw new TypeError("#target");
+    }
+
+    const { overlay, shadow } = mountOverlay();
+    const page = { bottom: innerHeight, left: 0, right: innerWidth, top: 0 };
+
+    overlay.setShown([groupOf(logo)]);
+
+    const ringed = await until(() => inkOf(shadow, page).inside > 0);
+
+    expect(ringed).toBe(true);
+  });
+
+  it("keeps the rings of a transformed fixed panel through a page scroll when a box inside it cuts one at the top", async () => {
+    document.body.innerHTML = `<div style="height:3000px"></div>
+      <div style="position:fixed;left:300px;top:100px;width:300px;height:300px;transform:translateX(0)">
+        <div style="overflow:hidden;height:100px">
+          <button id="target" style="display:block;margin-top:-20px;width:120px;height:60px">Send</button>
+        </div>
+      </div>`;
+
+    const field = document.querySelector("#target");
+
+    if (field === null) {
+      throw new TypeError("#target");
+    }
+
+    const { overlay, shadow } = mountOverlay();
+    const page = { bottom: innerHeight, left: 0, right: innerWidth, top: 0 };
+
+    overlay.setShown([groupOf(field)]);
+    const shown = await until(() => inkOf(shadow, page).inside > 0);
+
+    await frames(WATCH_FRAMES);
+
+    const before = inkOf(shadow, page).inside;
+
+    scrollTo(0, 10);
+    await frames(3);
+
+    const during = inkOf(shadow, page).inside;
+
+    scrollTo(0, 0);
+
+    expect({ during, shown }).toStrictEqual({ during: before, shown: true });
+  });
+
   it("keeps the ring of a fixed child of a popover that scrolls", async () => {
     const popover = popoverOf(`${PANEL}${SCROLL}`);
     const badge = document.createElement("div");
