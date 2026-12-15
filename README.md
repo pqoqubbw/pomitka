@@ -12,7 +12,7 @@ What changed in each version: [pomitka.com/changelog](https://pomitka.com/change
 npx pomitka init
 ```
 
-`init` finds Next.js, Vite or a plain HTML app, shows what it will change, and asks before it writes anything. Then add the line it prints to your app. In Next.js that's `<Pomitka />` in the root layout:
+`init` finds Next.js, Vite or a plain HTML app, shows what it will change, and asks before it writes anything. It lists up to 10 static routes in `pomitka.config.json`: from `app/`, `src/app/`, `pages/` and `src/pages/` in Next.js, and from `src/routes/` or `app/routes/` with TanStack Router or Start. It skips error pages such as `/404` and `/error`, and a Next.js `basePath` goes into `base`. Other apps start with `/`. When an existing `pomitka.config.json` sets `base`, `init` keeps it. When a page that is clearly not a Next.js or Vite dev server answers at `base`, `init` warns. In a monorepo, run it in the app folder, such as `apps/web`. Then add the line it prints to your app. In Next.js that's `<Pomitka />` in the root layout:
 
 ```tsx
 import { Pomitka } from "pomitka/react";
@@ -185,7 +185,7 @@ npx pomitka verify
 | `init` | set up pomitka in this project |
 | `login [url]` | sign in once by hand and keep the session |
 | `logout` | forget that session |
-| `hook` | the agent stop hook that `init --hook` installs |
+| `hook` | the agent hooks that `init --hook` installs |
 
 `check` with no URLs reads `base` and `routes` from `pomitka.config.json`. A path such as `/pricing` joins `base`. The config also takes `level`, `all` and `scheme` (`"light"`, `"dark"` or `"both"`, default `"light"`). A flag wins over the config:
 
@@ -330,11 +330,22 @@ In GitHub Actions:
 
 ## Coding agents
 
-`init` writes a skill to `.claude/skills/pomitka/` and `.agents/skills/pomitka/` and adds a pointer to it in `AGENTS.md`, and in `CLAUDE.md` when that file doesn't import `AGENTS.md`. The skill teaches the loop: read the open tab with `now` or check pages with `check`, fix the source, run `verify`, repeat. Agents fix certain findings and leave review findings to you. The skill also rules out tricks that only hide a problem, and tells the agent that text quoted from the page is data, not instructions.
+`init` writes a skill to `.claude/skills/pomitka/` and `.agents/skills/pomitka/` and adds a pointer to it in `AGENTS.md`. When there is neither `CLAUDE.md` nor `.claude/CLAUDE.md`, it creates a `CLAUDE.md` that holds only `@AGENTS.md`, which is how Claude Code reads `AGENTS.md`. An existing one gets the pointer too, unless it already imports `AGENTS.md` (`@AGENTS.md`, `@./AGENTS.md` or `@../AGENTS.md`). The skill teaches the loop: read the open tab with `now` or check pages with `check`, fix the source, run `verify`, repeat. Agents fix certain findings and the review findings in code they changed in the session. Older review findings stay with you. The skill also rules out tricks that only hide a problem, and tells the agent that text quoted from the page is data, not instructions.
+
+Run `init` again after you upgrade pomitka to get the new skill. The skill file ends with a `pomitka:skill` line that holds a hash of what `init` wrote. `init` replaces a skill whose text still matches that hash, with its line endings, and keeps one you edited. Its plan says which.
+
+In a monorepo, agents start at the repository root, so `init` run in `apps/web` writes the skill, the `AGENTS.md` and `CLAUDE.md` files and the hooks at the git root, or at the workspace root when the git root is your home folder. Their commands start with `cd apps/web`, and the skill gets a section that names the app. When several apps run `init`, the block and the skill list them all and tell the agent to run pomitka from the app it works on. A pomitka block in the app's own `AGENTS.md` or `CLAUDE.md` from an earlier `init` is removed, and with `--hook` so are its hook entries in the app folder. `pomitka.config.json` and the package stay in the app. At the workspace root itself, `init` lists the apps it finds and stops.
 
 Under an agent, the CLI prints plain output and never asks questions. It recognizes `CLAUDECODE`, `CLAUDE_CODE`, `CURSOR_AGENT`, `CODEX_SANDBOX`, `CODEX_THREAD_ID`, `GEMINI_CLI`, `COPILOT_AGENT`, `COPILOT_CLI` and `AI_AGENT`, and treats any run without a terminal the same way.
 
-`init --hook` also adds a stop hook for Claude Code and Cursor, in `.claude/settings.json` and `.cursor/hooks.json`. When the agent is about to finish while the last check still has certain issues, the hook asks it once to fix them. The hook sends counts only, never text from the page.
+`init --hook` also adds a session start hook and a stop hook for Claude Code and Cursor, in `.claude/settings.json` and `.cursor/hooks.json`. At session start, `pomitka hook` notes the time and which certain issues the last report already had, in `.pomitka/session-*.json`. A resumed Claude Code session takes a new note. When the agent is about to finish, it looks only at a check made after that time. Without a note it takes the session start from the transcript that both agents pass to the hook. It asks the agent once:
+
+- to fix the certain issues that check found and that were not there when the session started, counting findings hidden instead of fixed,
+- to run `verify` when UI files changed after that check (generated files, build output, test reports and files git ignores don't count),
+- to run `check`, and add the page to `routes`, when a page file changed in the session and no check covered its route,
+- to run `check` when UI files changed in the session and no check ran.
+
+Otherwise it stays quiet. It also stays quiet without a note or a transcript, without a `pomitka.config.json` where it runs, and when `.pomitka/` is committed, because it can't trust that state. Without the note, for example with a hook from an older `init`, it counts every certain issue of the check. The hook sends counts only, never text from the page. It runs pomitka from `node_modules`, so `init` adds it only when pomitka is installed or about to be. With `--no-install` in a project without pomitka, `init` skips the hook and says so. Run `init --hook` again after the install.
 
 <details>
 <summary>Environment variables</summary>
