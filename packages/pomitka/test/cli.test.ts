@@ -1546,6 +1546,7 @@ describe(mergeRuns, () => {
   const certain = issueOf({ id: "c1" });
   const dark = issueOf({
     element: "html",
+    fix: { code: "color-scheme: dark;", text: "set the color scheme" },
     headline: "dark page, light controls",
     id: "i3",
     rule: "color-scheme",
@@ -1553,7 +1554,15 @@ describe(mergeRuns, () => {
     tier: "improve",
     wcag: "",
   });
-  const faint = issueOf({ id: "c2", rule: "name", selector: "main > p" });
+  const faint = issueOf({
+    fix: { text: "add an aria-label" },
+    headline: "button has no name",
+    id: "c2",
+    rule: "name",
+    selector: "main > p",
+    wcag: "4.1.2",
+  });
+  const pale = issueOf({ id: "c4", selector: "main > h2" });
 
   it("shows what the other scheme measured when it differs", () => {
     const [run] = mergeRuns(
@@ -1587,7 +1596,7 @@ describe(mergeRuns, () => {
 
   it("keeps one finding seen in both runs and marks the others", () => {
     const runs = mergeRuns(
-      [runOf([certain, faint], { complete: true, seconds: 2 })],
+      [runOf([certain, faint, pale], { complete: true, seconds: 2 })],
       [runOf([certain, dark], { complete: false, seconds: 5 })]
     );
     const [run] = runs;
@@ -1611,8 +1620,8 @@ describe(mergeRuns, () => {
       seconds: run?.seconds,
     }).toStrictEqual({
       complete: false,
-      counts: { certain: 2, improve: 1, review: 0 },
-      onlyIn: ["c1 both", "c2 light", "i3 dark"],
+      counts: { certain: 3, improve: 1, review: 0 },
+      onlyIn: ["c1 both", "c4 light", "c2 light", "i3 dark"],
       scheme: "both",
       schemes: ["light", "dark"],
       seconds: 5,
@@ -1621,15 +1630,17 @@ describe(mergeRuns, () => {
     expect(
       formatRun(runs, [], viewOf({ all: true }))
         .split("\n")
-        .slice(1, 8)
+        .slice(1, 10)
     ).toStrictEqual([
       "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > button",
       "  fix: fix it",
-      "✗ name  contrast 2.1:1, needs 4.5:1  button  main > p  only in light",
-      "  fix: fix it",
+      "✗ contrast  contrast 2.1:1, needs 4.5:1  button  main > h2  only in light",
+      "  fix: in light styles only: fix it",
+      "✗ name  button has no name  button  main > p  only in light",
+      "  fix: add an aria-label",
       "improve",
       "◇ color-scheme  dark page, light controls  html  html  only in dark",
-      "  fix: fix it",
+      "  fix: in dark styles only: set the color scheme  color-scheme: dark;",
     ]);
   });
 
