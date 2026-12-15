@@ -3,6 +3,8 @@ import type { Socket } from "node:net";
 
 import { samePeer } from "./cli/live/peer";
 import { ensureService, reachable } from "./cli/live/reader";
+import { PROJECT_PATH, projectOfRoot } from "./cli/project";
+import type { Project } from "./cli/project";
 import { NOTHING, isRecord, parseJson } from "./cli/util";
 import { isLoopbackOrigin, MAX_ID, MAX_LINE, MAX_TABS } from "./live/wire";
 
@@ -12,6 +14,20 @@ type Client = {
 };
 
 type RawSocket = { on: (event: "close", listener: () => void) => void };
+
+type Asked = {
+  url?: string;
+  method?: string;
+  headers: { origin?: string; "sec-fetch-site"?: string };
+  socket: { remoteAddress?: string; remotePort?: number; localPort?: number };
+};
+
+type Answer = {
+  statusCode: number;
+  setHeader: (name: string, value: string) => void;
+  removeHeader: (name: string) => void;
+  end: (body?: string) => void;
+};
 
 type ViteServer = {
   ws: {
@@ -37,7 +53,12 @@ type ViteServer = {
   httpServer: {
     once: (event: "listening", listener: () => void) => void;
   } | null;
-  config: { server: { port?: number } };
+  config: { root?: string; server: { port?: number } };
+  middlewares: {
+    use: (
+      handler: (request: Asked, response: Answer, next: () => void) => void
+    ) => void;
+  };
   resolvedUrls?: { local: string[] } | null;
 };
 
@@ -48,6 +69,12 @@ type Plugin = {
 };
 
 const RETRY_MS = 5000;
+const PROJECT_TTL_MS = 1000;
+const CORS_HEADERS = [
+  "access-control-allow-origin",
+  "access-control-allow-credentials",
+  "access-control-expose-headers",
+];
 const START_BACKOFF_MS = 30_000;
 const LOOPBACK_ADDRESS = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
@@ -73,6 +100,58 @@ const pomitka = (): Plugin => ({
     const tabsOf = new WeakMap<object, Set<string>>();
     const links = new Map<string, Socket>();
     let port = "";
+    const root = server.config.root ?? process.cwd();
+    const known: { at: number; project: Project | null } = {
+      at: 0,
+      project: null,
+    };
+
+    const projectNow = (): Project | null => {
+      if (Date.now() - known.at > PROJECT_TTL_MS) {
+        known.project = projectOfRoot(root, process.env);
+        known.at = Date.now();
+      }
+
+      return known.project;
+    };
+
+    server.middlewares.use((request, response, next) => {
+      if (
+        request.method !== "GET" ||
+        (request.url ?? "").split("?")[0] !== PROJECT_PATH
+      ) {
+        next();
+
+        return;
+      }
+
+      void (async () => {
+        const { localPort, remoteAddress, remotePort } = request.socket;
+        const site = request.headers["sec-fetch-site"];
+        const own =
+          request.headers.origin === undefined &&
+          (site === undefined || site === "none") &&
+          LOOPBACK_ADDRESS.has(remoteAddress ?? "") &&
+          (await samePeer(remotePort, remoteAddress, localPort));
+        const project = own ? projectNow() : null;
+
+        for (const name of CORS_HEADERS) {
+          response.removeHeader(name);
+        }
+
+        response.setHeader("cache-control", "no-store");
+
+        if (project === null) {
+          response.statusCode = 404;
+          response.end();
+
+          return;
+        }
+
+        response.setHeader("content-type", "application/json");
+        response.end(JSON.stringify(project));
+      })();
+    });
 
     server.httpServer?.once("listening", () => {
       const local = server.resolvedUrls?.local[0];

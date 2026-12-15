@@ -86,6 +86,7 @@ type ErrorJson = {
   hint?: string;
   auth?: SignIn;
   landed?: string;
+  server?: string;
 };
 
 type ReportJson = SchemeReport & {
@@ -369,6 +370,11 @@ const blockOf = (run: Run, view: View): string[] => {
       : [
           `${GAP}${paint.yellow(view.glyphs.warn)} ${run.report.signIn === "possible" ? SIGN_IN_NOTE : SIGN_IN_ASIDE}`,
         ]),
+    ...(run.report.server === undefined
+      ? []
+      : [
+          `${GAP}${paint.yellow(view.glyphs.warn)} this project's next dev server runs at ${run.report.server.lock}, so these findings may be from another app. if that is the app, check it with --base ${run.report.server.lock}`,
+        ]),
     ...faultLines(run, view),
     ...issueLines(shown, view),
     ...(more > 0 ? [moreLine(more)] : []),
@@ -388,6 +394,17 @@ const summaryOf = (runs: readonly Run[], hidden: number): Summary => {
     review: reports.reduce((sum, report) => sum + report.counts.review, 0),
     urls: runs.length,
   };
+};
+
+const elsewhereClause = (runs: readonly Run[]): string => {
+  const elsewhere = runs.filter(
+    (run) => run.error === undefined && run.report.server !== undefined
+  );
+  const lock = elsewhere[0]?.report.server?.lock;
+
+  return lock === undefined
+    ? ""
+    : `${plural(elsewhere.length, "url")} may not be this project's next server (next dev runs on ${new URL(lock).host})`;
 };
 
 const summaryText = (
@@ -429,6 +446,7 @@ const summaryText = (
     signIns > 0
       ? `${plural(signIns, "url")} may show a sign-in form instead of the page`
       : "",
+    elsewhereClause(runs),
     incomplete.length > 0 || summary.failed > 0
       ? ""
       : plural(summary.urls, "url"),
@@ -689,6 +707,7 @@ const errorJson = (failure: Failure): ErrorJson => ({
     ? {}
     : { details: failure.details }),
   ...(failure.hint === undefined ? {} : { hint: failure.hint }),
+  ...(failure.server === undefined ? {} : { server: failure.server }),
 });
 
 const reportJson = (run: Run, limit: number): ReportJson => {

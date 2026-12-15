@@ -4,6 +4,8 @@ type Reason =
   | "usage"
   | "auth_required"
   | "redirected"
+  | "wrong_server"
+  | "untrusted_cert"
   | "config"
   | "action_required"
   | "tab_gone"
@@ -21,6 +23,8 @@ type Failure = {
   debug?: string;
   signIn?: SignIn;
   landed?: string;
+  server?: string;
+  rerun?: false;
 };
 
 const EXIT_CLEAN = 0;
@@ -42,7 +46,9 @@ const EXIT_OF: Record<Reason, number> = {
   page_error: EXIT_PAGE,
   tab_gone: EXIT_USAGE,
   redirected: EXIT_USAGE,
+  untrusted_cert: EXIT_USAGE,
   usage: EXIT_USAGE,
+  wrong_server: EXIT_USAGE,
 };
 
 const FAILURES = new WeakMap<Error, Failure>();

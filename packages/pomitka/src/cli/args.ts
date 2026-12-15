@@ -16,6 +16,8 @@ type Shared = Listing & {
   wcag?: WcagVersion;
   scheme?: Schemes;
   storageState?: string;
+  base?: string;
+  insecure?: boolean;
 };
 
 type Parsed =
@@ -105,6 +107,12 @@ const globalsOf = (argv: readonly string[]): Globals => {
 
 const LIVE_VALUES = new Set(["--after", "--timeout", "--tab"]);
 
+const TEXT_VALUES = new Map<string, "against" | "base" | "storageState">([
+  ["--against", "against"],
+  ["--base", "base"],
+  ["--storage-state", "storageState"],
+]);
+
 const setLive = (
   name: string,
   value: string,
@@ -153,16 +161,14 @@ const setValue = (
     options.scheme = value;
   } else if (LIVE_VALUES.has(name)) {
     return setLive(name, value, options);
-  } else if (name === "--storage-state") {
-    options.storageState = value;
+  } else if (TEXT_VALUES.has(name)) {
+    options[TEXT_VALUES.get(name) ?? "base"] = value;
   } else if (name === "--limit") {
     if (!WHOLE.test(value)) {
       return `can't use --limit ${value}: use a whole number, 0 for all.`;
     }
 
     options.limit = Number(value);
-  } else if (name === "--against") {
-    options.against = value;
   }
 
   return null;
@@ -179,6 +185,8 @@ const setBoolean = (name: string, options: Options): void => {
     options.stop = true;
   } else if (name === "--hook") {
     options.hook = true;
+  } else if (name === "--insecure-localhost") {
+    options.insecure = true;
   }
 };
 
@@ -250,6 +258,8 @@ const sharedOf = (options: Options): Shared => ({
   ...(options.storageState === undefined
     ? {}
     : { storageState: options.storageState }),
+  ...(options.base === undefined ? {} : { base: options.base }),
+  ...(options.insecure === true ? { insecure: true } : {}),
 });
 
 const commandResult = (
