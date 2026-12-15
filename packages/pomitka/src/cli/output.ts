@@ -153,9 +153,11 @@ const errorJson = (failure: Failure): string =>
     error: {
       message: failure.headline,
       reason: failure.reason,
+      ...(failure.cause === undefined ? {} : { cause: failure.cause }),
       ...(failure.details === undefined || failure.details.length === 0
         ? {}
         : { details: failure.details }),
+      ...(failure.ask === undefined ? {} : { ask: failure.ask }),
       ...(failure.next === undefined ? {} : { next: failure.next }),
     },
   });
@@ -272,6 +274,9 @@ const createOutput = (
           [
             `${ink.red(glyphs.fail)} ${failure.headline}`,
             ...(failure.details ?? []).map((detail) => `  ${detail}`),
+            ...(failure.ask === undefined
+              ? []
+              : [`ask the user: ${failure.ask}`]),
             ...(failure.next === undefined
               ? []
               : [`next: ${ink.cyan(failure.next)}`]),

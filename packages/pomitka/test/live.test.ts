@@ -1,19 +1,46 @@
+import { once } from "node:events";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { createServer } from "node:http";
+import type { ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import nodePath from "node:path";
+
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { adviceOf } from "../src/cli/live/advice";
 import { createHub, macOf } from "../src/cli/live/hub";
 import type { Hub } from "../src/cli/live/hub";
 import type { Key } from "../src/cli/live/keys";
+import { readKeys } from "../src/cli/live/keys";
 import { uidOfClient, uidOfProc } from "../src/cli/live/peer";
+import { rootOf, within } from "../src/cli/live/project";
+import {
+  aliasesOf,
+  diagnose,
+  localOf,
+  policyBlocks,
+} from "../src/cli/live/reach";
 
 const ORIGIN = "http://localhost:3000";
 const NONCE = "a".repeat(32);
 
 type Wire = { sent: unknown[] };
 
+const KEYS = new WeakMap<Hub, Map<string, Key>>();
+
 const hubOf = (): { hub: Hub; keys: Map<string, Key> } => {
   const keys = new Map<string, Key>();
+  const hub = createHub(keys, () => {});
 
-  return { hub: createHub(keys, () => {}), keys };
+  KEYS.set(hub, keys);
+
+  return { hub, keys };
 };
 
 const lastOf = (wire: Wire): Record<string, unknown> => {
@@ -67,13 +94,14 @@ const pairTab = (hub: Hub, origin: string, tabId = "tab-1"): Joined => {
   );
 
   const [invite] = hub.invite([origin]);
+  const [kid, known] =
+    invite === undefined
+      ? ([...(KEYS.get(hub) ?? [])].findLast(
+          ([, key]) => key.origin === origin
+        ) ?? ["", { key: "" }])
+      : [invite.kid, invite];
 
-  return join(
-    hub,
-    origin,
-    { key: invite?.key ?? "", kid: invite?.kid ?? "" },
-    tabId
-  );
+  return join(hub, origin, { key: known.key, kid }, tabId);
 };
 
 const issue = (id: string, key = `k${id}`): Record<string, unknown> => ({
@@ -811,6 +839,482 @@ describe("live hub", () => {
     });
 
     expect(forged).toBe(false);
+  });
+
+  it("mints a link only while no tab of the project is connected, and hands out an unused one again", () => {
+    const { hub, keys } = hubOf();
+
+    const knock = (path: string): void => {
+      hub.message(
+        hub.open(ORIGIN, () => {}),
+        { nonce: NONCE, path, t: "hello" }
+      );
+    };
+
+    knock("/settings?tab=2");
+
+    const [first] = hub.invite([ORIGIN]);
+
+    knock("//example.com/x");
+
+    const [again] = hub.invite([ORIGIN]);
+    const { session } = join(
+      hub,
+      ORIGIN,
+      { key: first?.key ?? "", kid: first?.kid ?? "" },
+      "tab-1"
+    );
+
+    knock("/");
+
+    const busy = hub.invite([ORIGIN], { fallback: true });
+
+    hub.closed(session);
+    knock("/");
+
+    const [fresh] = hub.invite([ORIGIN]);
+
+    expect({
+      again: [again?.kid === first?.kid, again?.path],
+      busy: busy.length,
+      first: [first?.path, first?.asked],
+      fresh: fresh?.kid === first?.kid,
+      keys: [...keys.values()].map((key) => key.used),
+    }).toStrictEqual({
+      again: [true, undefined],
+      busy: 0,
+      first: ["/settings", true],
+      fresh: false,
+      keys: [true, false],
+    });
+  });
+
+  it("offers a link for the project's own loopback origin when no tab asked", () => {
+    const { hub } = hubOf();
+    const quiet = hub.invite([ORIGIN]);
+    const [offered] = hub.invite([ORIGIN, "https://example.com"], {
+      fallback: true,
+    });
+    const [same] = hub.invite([ORIGIN], { fallback: true });
+
+    expect({
+      offered: [offered?.origin, offered?.asked, offered?.path],
+      quiet: quiet.length,
+      same: same?.kid === offered?.kid,
+    }).toStrictEqual({
+      offered: [ORIGIN, false, undefined],
+      quiet: 0,
+      same: true,
+    });
+  });
+
+  it("reads only the project's own tabs and names the others it could read", async () => {
+    const { hub } = hubOf();
+
+    const open = (origin: string, project: string, tabId: string): void => {
+      const session = hub.relay(origin, () => {}, project);
+
+      hub.message(session, {
+        focused: tabId === "b",
+        loadId: "l",
+        t: "auth",
+        tabId,
+        url: `${origin}/${tabId}`,
+      });
+
+      hub.message(session, {
+        issues: [issue(tabId)],
+        seq: 1,
+        settled: true,
+        t: "state",
+      });
+    };
+
+    open(ORIGIN, "/w/a", "a");
+    open(ORIGIN, "/w/b", "b");
+    open("http://localhost:3001", "/w/a", "c");
+
+    const pick = async (
+      root: string,
+      exact: boolean
+    ): Promise<[string, string[]]> => {
+      const answer = await hub.query({
+        origins: [ORIGIN],
+        project: { exact, root },
+        timeout: 10,
+      });
+
+      return answer.ok
+        ? [answer.tab.id, (answer.others ?? []).map((tab) => tab.id)]
+        : [answer.reason, []];
+    };
+
+    expect({
+      a: await pick("/w/a", true),
+      b: await pick("/w/b", true),
+      none: await pick("/w/c", true),
+      root: await pick("/w", false),
+      inside: await pick("/w/a/x", false),
+      sibling: await pick("/w/c", false),
+    }).toStrictEqual({
+      a: ["a", ["c"]],
+      b: ["b", []],
+      none: ["no_tab", []],
+      root: ["b", ["a", "c"]],
+      inside: ["no_tab", []],
+      sibling: ["no_tab", []],
+    });
+  });
+});
+
+const serve = async (
+  handle: (url: string, response: ServerResponse) => void
+): Promise<string> => {
+  const server = createServer((request, response) => {
+    handle(request.url ?? "/", response);
+  });
+
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+
+  onTestFinished(() => {
+    server.close();
+  });
+
+  const address = server.address();
+
+  return `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}`;
+};
+
+describe("live hub links", () => {
+  it("refuses a link nobody used for a day", () => {
+    const { hub, keys } = hubOf();
+
+    hub.message(
+      hub.open(ORIGIN, () => {}),
+      { nonce: NONCE, t: "hello" }
+    );
+
+    const [invite] = hub.invite([ORIGIN]);
+
+    for (const [kid, known] of keys) {
+      keys.set(kid, { ...known, at: known.at - 25 * 60 * 60 * 1000 });
+    }
+
+    const { joined } = join(
+      hub,
+      ORIGIN,
+      { key: invite?.key ?? "", kid: invite?.kid ?? "" },
+      "late"
+    );
+
+    expect([joined, keys.size]).toStrictEqual([false, 0]);
+  });
+
+  it("says when a project tab is connected but silent and which origins come through a relay", async () => {
+    const { hub } = hubOf();
+    const session = hub.relay(ORIGIN, () => {}, "/w/a");
+
+    hub.message(session, {
+      loadId: "l",
+      t: "auth",
+      tabId: "quiet",
+      url: `${ORIGIN}/`,
+    });
+
+    const answer = await hub.query({
+      origins: [ORIGIN],
+      project: { exact: true, root: "/w/a" },
+      timeout: 10,
+    });
+
+    expect(
+      answer.ok ? "found" : [answer.reason, answer.busy, answer.relayed]
+    ).toStrictEqual(["no_tab", true, [ORIGIN]]);
+  });
+});
+
+const NO_BLOCKER = {
+  blocker: null,
+  container: false,
+  https: false,
+  relay: false,
+};
+
+const adviceFor = (
+  more: Partial<Parameters<typeof adviceOf>[0]>
+): ReturnType<typeof adviceOf> =>
+  adviceOf({
+    answer: { ok: false, reason: "no_tab", tabs: [] },
+    diagnosis: NO_BLOCKER,
+    invites: [],
+    origins: [ORIGIN],
+    paired: [],
+    port: 7457,
+    runner: "npx",
+    started: false,
+    urls: [`${ORIGIN}/`],
+    ...more,
+  });
+
+describe("live project", () => {
+  it("keeps a nested worktree apart and finds the package a folder belongs to", () => {
+    const top = realpathSync(
+      mkdtempSync(nodePath.join(tmpdir(), "pomitka-repo-"))
+    );
+
+    onTestFinished(() => {
+      rmSync(top, { force: true, recursive: true });
+    });
+
+    const app = nodePath.join(top, "apps", "web");
+    const tree = nodePath.join(top, "trees", "x");
+
+    mkdirSync(nodePath.join(app, "src"), { recursive: true });
+    mkdirSync(tree, { recursive: true });
+    writeFileSync(nodePath.join(top, "package.json"), "{}");
+    writeFileSync(nodePath.join(app, "package.json"), "{}");
+    writeFileSync(nodePath.join(tree, ".git"), "gitdir: elsewhere\n");
+
+    const scope = { exact: false, root: top };
+
+    expect({
+      app: within(app, scope),
+      root: rootOf(nodePath.join(app, "src")),
+      tree: within(tree, scope),
+      up: within(top, { exact: false, root: app }),
+    }).toStrictEqual({ app: true, root: app, tree: false, up: false });
+  });
+
+  it("links an unpaired tab on 127.0.0.1 to its own origin", () => {
+    const { hub } = hubOf();
+    const loop = "http://127.0.0.1:3000";
+
+    hub.message(
+      hub.open(loop, () => {}),
+      { nonce: NONCE, path: "/settings", t: "hello" }
+    );
+
+    const [invite] = hub.invite([ORIGIN, loop], {
+      fallback: true,
+      home: [ORIGIN],
+    });
+
+    expect([invite?.origin, invite?.path, invite?.asked]).toStrictEqual([
+      loop,
+      "/settings",
+      true,
+    ]);
+  });
+});
+
+describe("live advice", () => {
+  it("asks for one link to open, and only for a click when the origin has a key", () => {
+    const { hub } = hubOf();
+
+    hub.closed(pairTab(hub, ORIGIN).session);
+
+    const offered = hub.invite([ORIGIN, "http://localhost:4000"], {
+      fallback: true,
+    });
+    const fresh = adviceFor({
+      invites: [{ asked: false, key: "k", kid: "i", origin: ORIGIN }],
+    });
+    const known = adviceFor({ paired: hub.paired([ORIGIN]) });
+
+    const vite = adviceFor({
+      diagnosis: { ...NO_BLOCKER, relay: true },
+      invites: [{ asked: false, key: "k", kid: "i", origin: ORIGIN }],
+    });
+
+    expect({
+      fresh: fresh.details?.slice(0, 3).map((line) => line.slice(0, 40)),
+      known: known.details?.some((line) => line.includes("#pomitka-pair")),
+      knownClick: known.details?.[1]?.startsWith(
+        `tell the user: click into the app's tab on ${ORIGIN}`
+      ),
+      next: fresh.next,
+      relay: fresh.ask,
+      offered: offered.map((invite) => invite.origin),
+      opens: fresh.details?.[1]?.includes("it opens / and"),
+      stop: fresh.details?.[0]?.endsWith(
+        "don't use check for this: it opens a fresh signed-out page, not their tab"
+      ),
+      vite: vite.details?.some((line) => line.includes("#pomitka-pair")),
+    }).toStrictEqual({
+      fresh: [
+        "stop here and ask the user to open the l",
+        `tell the user: open ${ORIGIN}/#pomitka-pair`.slice(0, 40),
+        "if they would rather not leave the page ",
+      ],
+      known: false,
+      knownClick: true,
+      next: "npx pomitka now",
+      relay:
+        "open the link above once, then tell me. it opens / and keeps the tab connected, so you can go back to your page afterwards",
+      offered: ["http://localhost:4000"],
+      opens: true,
+      stop: true,
+      vite: false,
+    });
+  });
+
+  it("never blames a policy when the tab talks through the vite relay", () => {
+    const blocker = {
+      kind: "csp" as const,
+      url: `${ORIGIN}/`,
+      where: "meta" as const,
+    };
+
+    expect([
+      adviceFor({ diagnosis: { ...NO_BLOCKER, blocker } }).cause,
+      adviceFor({ diagnosis: { ...NO_BLOCKER, blocker, relay: true } }).cause,
+      adviceFor({
+        answer: { ok: false, reason: "no_tab", relayed: [ORIGIN], tabs: [] },
+        diagnosis: { ...NO_BLOCKER, blocker },
+      }).cause,
+    ]).toStrictEqual(["csp", "no_tab", "no_tab"]);
+  });
+
+  it("names a tab of another project folder instead of offering a link", async () => {
+    const { hub } = hubOf();
+    const session = hub.relay(ORIGIN, () => {}, "/w/other");
+
+    hub.message(session, {
+      loadId: "l",
+      t: "auth",
+      tabId: "other",
+      url: `${ORIGIN}/`,
+    });
+
+    hub.message(session, { issues: [], seq: 1, settled: true, t: "state" });
+
+    const answer = await hub.query({
+      origins: [ORIGIN],
+      project: { exact: true, root: "/w/mine" },
+      timeout: 10,
+    });
+
+    expect(adviceFor({ answer }).headline).toBe(
+      "can't find a browser tab of this project."
+    );
+  });
+});
+
+describe("live reach", () => {
+  it("tells a policy that blocks the live port from one that may allow it", () => {
+    const policies = {
+      "connect-src 'self' ws:": false,
+      "connect-src 'self' ws://127.0.0.1:*": false,
+      "connect-src 'self' ws://127.0.0.1:7457": false,
+      "connect-src 'self'; default-src *": true,
+      "connect-src *": false,
+      "connect-src 127.0.0.1": true,
+      "connect-src http://localhost:7457": true,
+      "connect-src wss://127.0.0.1:7457": true,
+      "default-src 'self'": true,
+      "default-src 'self'; connect-src 'self' 127.0.0.1:7457": false,
+      "script-src 'self'": false,
+    };
+
+    expect(
+      Object.fromEntries(
+        Object.keys(policies).map((policy) => [
+          policy,
+          policyBlocks(policy, 7457),
+        ])
+      )
+    ).toStrictEqual(policies);
+  });
+
+  it("offers localhost for an address on this computer, never for a name", () => {
+    expect(
+      [
+        "http://0.0.0.0:3000/a?b=1",
+        "http://[::]:3000/",
+        "http://app.localhost:4000/",
+        "http://203.0.113.5:5175/",
+        "http://myapp.test/",
+      ].map((url) => localOf(url))
+    ).toStrictEqual([
+      "http://localhost:3000/a?b=1",
+      "http://localhost:3000/",
+      "http://app.localhost:4000/",
+      null,
+      null,
+    ]);
+  });
+
+  it("blames a policy only on the app's own origin, never after a redirect away", async () => {
+    const strict = "default-src 'self'";
+
+    const away = await serve((_, response) => {
+      response.setHeader("content-security-policy", strict);
+      response.end("sign in");
+    });
+    const app = await serve((url, response) => {
+      if (url === "/away") {
+        response.writeHead(302, { location: `${away}/login` }).end();
+      } else if (url === "/home") {
+        response.writeHead(302, { location: "/locked" }).end();
+      } else {
+        response.setHeader("content-security-policy", strict);
+        response.end("app");
+      }
+    });
+    const kinds = await Promise.all(
+      ["/away", "/home"].map(async (route) => {
+        const found = await diagnose([`${app}${route}`], 7457, [tmpdir()]);
+
+        return found.blocker?.kind ?? null;
+      })
+    );
+
+    expect(kinds).toStrictEqual([null, "csp"]);
+  });
+
+  it("reads the tab on any loopback name of the config's port", () => {
+    expect([
+      aliasesOf("http://localhost:3000"),
+      aliasesOf("http://app.localhost:3000"),
+    ]).toStrictEqual([
+      ["http://localhost:3000", "http://127.0.0.1:3000", "http://[::1]:3000"],
+      ["http://app.localhost:3000"],
+    ]);
+  });
+
+  it("sees pomitka/vite in the project's vite config", async () => {
+    const dir = mkdtempSync(nodePath.join(tmpdir(), "pomitka-vite-"));
+
+    onTestFinished(() => {
+      rmSync(dir, { force: true, recursive: true });
+    });
+
+    const before = await diagnose([], 7457, [dir]);
+
+    writeFileSync(
+      nodePath.join(dir, "vite.config.ts"),
+      'import { pomitka } from "pomitka/vite";\n'
+    );
+
+    const after = await diagnose([], 7457, [nodePath.join(dir, "src"), dir]);
+
+    expect([before.relay, after.relay]).toStrictEqual([false, true]);
+  });
+
+  it("loads keys from an older file as used ones", () => {
+    const dir = mkdtempSync(nodePath.join(tmpdir(), "pomitka-keys-"));
+    const file = nodePath.join(dir, "keys.json");
+
+    onTestFinished(() => {
+      rmSync(dir, { force: true, recursive: true });
+    });
+
+    writeFileSync(file, JSON.stringify({ abc: { key: "k", origin: ORIGIN } }));
+
+    expect([...readKeys(file).values()]).toStrictEqual([
+      { at: 0, key: "k", origin: ORIGIN, used: true },
+    ]);
   });
 });
 

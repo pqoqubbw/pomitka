@@ -312,7 +312,7 @@ npx pomitka now
 npx pomitka now --after 42
 ```
 
-The first prints a line with the tab's id, its URL and a revision number, `rev`, then the tab's findings with their fix lines. The second waits until the same tab has checked again after a code change, then prints what was fixed, what was removed, what is new and what is still there, and what is left by tier. `--timeout s` sets how long to wait (15 s, or 20 s with `--after`, at most 120 s), and `--tab id` picks a tab. Otherwise `--after` reads the tab that made that `rev`, and a plain `now` takes a connected tab first, then the focused one, then the one you used last. With a config, only tabs on that project's addresses count. When findings remain, the `next:` line names the tab: `pomitka now --tab <id> --after <rev>`.
+The first prints a line with the tab's id, its URL and a revision number, `rev`, then the tab's findings with their fix lines. The second waits until the same tab has checked again after a code change, then prints what was fixed, what was removed, what is new and what is still there, and what is left by tier. `--timeout s` sets how long to wait (15 s, or 20 s with `--after`, at most 120 s), and `--tab id` picks a tab. Otherwise `--after` reads the tab that made that `rev`, and a plain `now` takes a connected tab first, then the focused one, then the one you used last. `now` reads only tabs of its own project. Through the Vite plugin, a tab carries the folder its dev server runs in, so `now` matches it to the folder with `pomitka.config.json` (or, without a config, to the package the current folder belongs to, the nearest folder with `package.json`, and app folders inside it that aren't a separate checkout), even when two projects or worktrees share a port. Other tabs count when they are on the config's address, under any loopback name (`localhost`, `127.0.0.1` or `[::1]`) with the same port. When the only tab on that address belongs to another project folder, `now` says so. When more tabs of the project are open, `now` lists them under the tab it read, and `--tab id` reads another one. When findings remain, the `next:` line names the tab: `pomitka now --tab <id> --after <rev>`.
 
 `now` only reads tabs that are still connected. When the tab was closed or lost its connection, it prints the age and URL of the tab's last check instead of its findings and exits 2 with `reason: "tab_gone"`. Reopen the tab, or check the page headless with `check`. A tab that reloads tells the service first, so `now` waits for it to come back, up to `--timeout`. Pages that `check` opens never count as open tabs.
 
@@ -326,7 +326,19 @@ What `--after` counts:
 The tab reaches the CLI through a small local service that `now` starts when it needs it. It keeps findings in memory, answers only processes of your own user, and stops after 30 minutes without tabs.
 
 - With the Vite plugin, the tab talks to the service through Vite's dev server, over the socket Vite already uses for hot reload, so the tab needs no extra port.
-- Without it, the tab connects to `127.0.0.1:7457`. The first time, `now` prints a link such as `http://localhost:3000/#pomitka-pair=…`. Open it once, in the browser where the app runs. The part after `#` never leaves your browser, so only your tabs learn the key, and from then on the service has to prove it knows that key before the tab sends it anything. If a tab already asked to pair, `now` prints the link right away; otherwise it waits for `--timeout` first. A paired tab reconnects by itself for two minutes after you leave it. Until a tab is paired, the page logs one hint to the console per tab. While the service isn't running, Chrome DevTools may show a connection error when a page loads.
+- Without it, the tab connects to `127.0.0.1:7457`. When a tab that isn't paired yet has asked to connect, `now` prints a link for it at once. Otherwise it first waits up to `--timeout` for a tab of the project. If the config's address refuses connections, it says so at once instead. When no tab answers and the origin has no paired tab yet, `now` prints a link for the config's first route, says which page it opens, and asks you to open it once in the browser where the app runs. The tab stays paired, so you can go back to your page afterwards. To pair the page you are on instead, click into its tab: an unpaired tab then asks for a link, and the next `now` prints one for that page, such as `http://localhost:3000/settings#pomitka-pair=…`. When the origin already has a paired tab, `now` prints no link and asks for a click, then a reload if the tab still doesn't connect. The link carries the path an unpaired tab was on, never its query, and `now` prints the same link until a tab uses it. Opening it in a tab that is already paired just connects that tab again. The part after `#` never leaves your browser, so only your tabs learn the key, and from then on the service has to prove it knows that key before the tab sends it anything. A tab without a key sends only its path, to ask for a link, and leaves it out when a part of it looks like a token. A paired tab reconnects by itself for two minutes after you leave it. Until a tab is paired, the page logs one hint to the console per tab. While the service isn't running, Chrome DevTools may show a connection error when a page loads.
+
+When the user has to act first, `now` prints `ask the user: …` right before `next:` (JSON `ask`); an agent relays it and runs `next:` only after the user answers. When no tab answers, `now` says why if it can tell, and the JSON error carries it in `cause`:
+
+| `cause` | what `now` saw | what to do |
+| --- | --- | --- |
+| `server_down` | nothing answers at the config's URL | start the dev server, open the app, then the link |
+| `csp` | the page's `Content-Security-Policy` header or meta tag leaves `ws://127.0.0.1:7457` out of `connect-src` | allow it while you develop, or use the Vite plugin |
+| `host` | the config's URL is not on `localhost`, `127.0.0.1` or a `.localhost` name, such as a LAN address or `0.0.0.0` | open the app on `localhost`; for an IP address `now` prints that link |
+| `unpaired` | a tab asked to connect but has no key yet | open the link |
+| `no_tab` | nothing of the above, or the only tab belongs to another project folder | open the link `now` prints once, or click into the app's tab when it was paired before, then run `now` again |
+
+The tab logs the `csp` and `host` cases to its console too. Two cases `now` can't see. Safari blocks a connection from an `https` page to `ws://127.0.0.1`, so for an `https` app `now` mentions it, and the Vite plugin avoids it. A browser on another computer, or a dev server in a container that the browser reaches through a forwarded port, never reaches the service on this computer; `now` mentions it when it runs inside a container.
 
 Set `live={false}` on `<Pomitka />`, `live: false` in `start()`, or `data-live="off"` on the script tag to turn this off.
 
@@ -419,7 +431,7 @@ Otherwise it stays quiet. It also stays quiet without a note or a transcript, wi
 | `POMITKA_NO_SANDBOX` | `1` lets a signed-in check run without Chrome's sandbox |
 | `POMITKA_STDIN_SECONDS` | how long `--storage-state -` waits for input (default 120) |
 | `POMITKA_LIVE_PORT` | the port of the local service (default 7457) |
-| `POMITKA_LIVE_DIR` | where the local service keeps its socket |
+| `POMITKA_LIVE_DIR` | where the local service keeps its socket, and with it its own pairing keys |
 | `POMITKA_CACHE_DIR` | where pomitka keeps sessions, pairing keys, signed-in hosts and the headless shell |
 | `CI`, `GITHUB_ACTIONS` | plain output; GitHub annotations |
 | `NO_COLOR`, `FORCE_COLOR`, `TERM=dumb` | color output |

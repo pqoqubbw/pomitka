@@ -97,8 +97,9 @@ describe("pomitka now through vite", () => {
   it(
     "reads the tab over the dev server without touching the live port",
     async () => {
-      const run = await freshRun();
+      const elsewhere = await freshRun();
       const root = scratch("pomitka-vite-app-");
+      const run = { ...elsewhere, cwd: root };
 
       writeFileSync(
         path.join(root, "index.html"),
@@ -152,6 +153,7 @@ describe("pomitka now through vite", () => {
       await page.goto(url);
 
       const first = docOf(await runCli(run, ["now", "--json"]));
+      const stranger = await runCli(elsewhere, ["now", "--timeout", "2"]);
 
       const tabId = await page.evaluate(() =>
         sessionStorage.getItem("pomitka:tab")
@@ -245,6 +247,7 @@ describe("pomitka now through vite", () => {
           first.reports[0]?.issues.map((issue) => issue.rule),
         ],
         fixed: [fixed.exit, fixed.live.diff?.fixed.length],
+        stranger: stranger.code,
         forged: afterForgery.reports[0]?.issues.some(
           (issue) => issue.rule === "forged"
         ),
@@ -254,6 +257,7 @@ describe("pomitka now through vite", () => {
         first: [1, ["name"]],
         fixed: [0, 1],
         forged: false,
+        stranger: 2,
       });
     },
     TIMEOUT_MS

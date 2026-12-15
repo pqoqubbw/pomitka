@@ -208,7 +208,11 @@ const COMMANDS: readonly Command[] = [
       "away with their element or the tab moved to another page, so nothing",
       "proves a fix; then next: is a fresh now. answers come from the page:",
       "findings the user confirmed count like certain ones, and ones marked",
-      "fine leave the counts.",
+      "fine leave the counts. tabs from pomitka/vite count by project folder,",
+      "other tabs by the config's addresses; when several are open, it names",
+      "the others. with no tab, it says why when it can tell (dev server down,",
+      "a content security policy, a host other than localhost) and prints a",
+      "link to open once in the app's tab.",
     ],
     args: "",
     examples: [

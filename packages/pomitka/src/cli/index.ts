@@ -80,9 +80,19 @@ import {
   quoted,
   writeFiles,
 } from "./init";
-import type { Invite } from "./live/hub";
+import { adviceOf } from "./live/advice";
 import { liveDir, socketPathOf } from "./live/keys";
-import { ask, ensureService, invitesOf, reachable } from "./live/reader";
+import { realDir, rootOf } from "./live/project";
+import type { Scope as Project } from "./live/project";
+import { aliasesOf, diagnose, localOf } from "./live/reach";
+import type { Diagnosis } from "./live/reach";
+import {
+  ask,
+  ensureService,
+  invitesOf,
+  pairedOf,
+  reachable,
+} from "./live/reader";
 import { startService } from "./live/service";
 import {
   closedLine,
@@ -95,7 +105,7 @@ import {
   liveNext,
   liveRun,
   movedLine,
-  otherTabs,
+  othersLine,
   outdatedLine,
   truncatedLine,
   liveJson,
@@ -1684,6 +1694,48 @@ const missedOf = (
   };
 };
 
+const foldersOf = (from: string, top: string): string[] => {
+  const parent = nodePath.dirname(from);
+
+  return from === top || parent === from || !from.startsWith(top)
+    ? [top]
+    : [from, ...foldersOf(parent, top)];
+};
+
+const projectScopeOf = (found: Found | null, cwd: string): Project => ({
+  exact: found !== null,
+  root: found === null ? rootOf(cwd) : realDir(stateRootOf(cwd, found)),
+});
+
+const idle = (answer: unknown): boolean =>
+  !isFound(answer) && !(isMissing(answer) && answer.busy === true);
+
+const liveUrlsOf = (
+  found: Found | null
+): { base: string[]; origins: string[]; urls: string[] } => {
+  const base = found === null ? [] : urlsOf([], found.config);
+  const urls = [
+    ...new Set(
+      base.flatMap((url) => {
+        const local = localOf(url);
+
+        return local === null || local === url ? [url] : [url, local];
+      })
+    ),
+  ];
+  const origins = [
+    ...new Set(
+      urls.flatMap((url) => {
+        const origin = originOf(url);
+
+        return origin === null ? [] : [origin];
+      })
+    ),
+  ];
+
+  return { base, origins, urls };
+};
+
 const runNow = async (
   parsed: Now,
   found: Found | null,
@@ -1691,6 +1743,7 @@ const runNow = async (
 ): Promise<number> => {
   const { output } = context;
   const { runner } = output.mode;
+  const started = !(await reachable(socketPathOf(liveDir())));
   const socketPath = await ensureService(process.env);
 
   if (socketPath === "") {
@@ -1701,46 +1754,92 @@ const runNow = async (
     });
   }
 
-  const base = found === null ? [] : urlsOf([], found.config);
-  const origins = base.flatMap((url) => {
-    const origin = originOf(url);
-
-    return origin === null ? [] : [origin];
-  });
+  const { base, origins, urls } = liveUrlsOf(found);
+  const project = projectScopeOf(found, context.cwd);
   const waitS =
     parsed.timeout ?? (parsed.after === undefined ? LIVE_WAIT_S : AFTER_WAIT_S);
+  const port = livePort();
+  const read = { origins: [...new Set(origins.flatMap(aliasesOf))], project };
+  const homes = foldersOf(realDir(context.cwd), project.root);
+  const plain = parsed.after === undefined && parsed.tab === undefined;
 
-  const pairing = (invites: readonly Invite[]): Error =>
-    failWith({
-      details: [
-        ...invites.map(
-          (invite) =>
-            `open ${invite.origin}/#pomitka-pair=${invite.kid}.${invite.key} once, in the browser where the app runs`
-        ),
-        "the link carries a key only your tabs see; after that, pomitka finds the tab by itself",
-      ],
-      headline: "this app isn't connected to pomitka yet.",
-      next: `${runner} pomitka now`,
-      reason: "action_required",
+  const failed = async (
+    missed: unknown,
+    known: Diagnosis | null
+  ): Promise<Error> => {
+    const diagnosis = known ?? (await diagnose(base, port, homes));
+    const paired = await ask(socketPath, {
+      cmd: "pair",
+      fallback: parsed.tab === undefined && !diagnosis.relay,
+      home: origins,
+      origins: read.origins,
+      project,
     });
 
-  if (parsed.after === undefined) {
-    const early = invitesOf(await ask(socketPath, { cmd: "pair", origins }));
+    return failWith(
+      adviceOf({
+        answer: missed,
+        diagnosis,
+        invites: invitesOf(paired),
+        origins,
+        paired: pairedOf(paired),
+        port,
+        runner,
+        started,
+        urls,
+      })
+    );
+  };
 
-    if (early.length > 0) {
-      throw pairing(early);
+  if (plain) {
+    const asked = invitesOf(await ask(socketPath, { cmd: "pair", ...read }));
+
+    if (asked.length > 0) {
+      throw failWith(
+        adviceOf({
+          answer: null,
+          diagnosis: {
+            blocker: null,
+            container: false,
+            https: false,
+            relay: false,
+          },
+          invites: asked,
+          origins,
+          paired: [],
+          port,
+          runner,
+          started,
+          urls,
+        })
+      );
+    }
+  }
+
+  const glance =
+    plain && base.length > 0
+      ? await ask(socketPath, { cmd: "now", ...read, timeout: 0 })
+      : null;
+
+  if (glance !== null && idle(glance)) {
+    const early = await diagnose(base, port, homes);
+
+    if (early.blocker?.kind === "down") {
+      throw await failed(glance, early);
     }
   }
 
   output.progress(`waiting for a tab${output.glyphs.more}`);
 
-  const answer = await ask(socketPath, {
-    cmd: parsed.after === undefined ? "now" : "wait",
-    origins,
-    timeout: waitS * 1000,
-    ...(parsed.after === undefined ? {} : { after: parsed.after }),
-    ...(parsed.tab === undefined ? {} : { tab: parsed.tab }),
-  });
+  const answer = isFound(glance)
+    ? glance
+    : await ask(socketPath, {
+        cmd: parsed.after === undefined ? "now" : "wait",
+        ...read,
+        timeout: waitS * 1000,
+        ...(parsed.after === undefined ? {} : { after: parsed.after }),
+        ...(parsed.tab === undefined ? {} : { tab: parsed.tab }),
+      });
 
   output.stop();
 
@@ -1751,23 +1850,7 @@ const runNow = async (
       throw failWith(missed);
     }
 
-    const invites = invitesOf(await ask(socketPath, { cmd: "pair", origins }));
-
-    if (invites.length > 0) {
-      throw pairing(invites);
-    }
-
-    throw failWith({
-      details: [
-        ...otherTabs(answer, origins),
-        `open the app${origins[0] === undefined ? "" : ` at ${origins[0]}`} in a browser with <Pomitka /> or start() mounted`,
-        "click into the tab once; after its first connection pomitka finds it by itself",
-        "for pages nobody has open, use pomitka check",
-      ],
-      headline: "can't find a browser tab running pomitka.",
-      next: `${runner} pomitka check`,
-      reason: "action_required",
-    });
+    throw await failed(answer, null);
   }
 
   const live = settledOf(answer);
@@ -1786,6 +1869,7 @@ const runNow = async (
   };
   const notes = [
     tabLine(live),
+    othersLine(live, runner),
     diffLine(live, run, parsed.after),
     movedLine(live),
     closedLine(live),

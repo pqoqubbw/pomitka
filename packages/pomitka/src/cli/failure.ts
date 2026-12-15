@@ -20,6 +20,8 @@ type Failure = {
   details?: readonly string[];
   next?: string;
   hint?: string;
+  ask?: string;
+  cause?: "unpaired" | "no_tab" | "host" | "server_down" | "csp";
   debug?: string;
   signIn?: SignIn;
   landed?: string;

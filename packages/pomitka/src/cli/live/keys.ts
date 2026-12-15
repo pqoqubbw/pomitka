@@ -5,7 +5,7 @@ import nodePath from "node:path";
 import { writeAtomic } from "../state";
 import { DIR_MODE, isRecord } from "../util";
 
-type Key = { key: string; origin: string };
+type Key = { key: string; origin: string; at: number; used: boolean };
 
 const PIPE_HASH = 12;
 
@@ -69,7 +69,17 @@ const readKeys = (path: string): Map<string, Key> => {
         isRecord(value) &&
         typeof value.key === "string" &&
         typeof value.origin === "string"
-          ? [[kid, { key: value.key, origin: value.origin }]]
+          ? [
+              [
+                kid,
+                {
+                  at: typeof value.at === "number" ? value.at : 0,
+                  key: value.key,
+                  origin: value.origin,
+                  used: value.used !== false,
+                },
+              ],
+            ]
           : []
       )
     );

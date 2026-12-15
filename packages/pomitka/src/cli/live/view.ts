@@ -182,6 +182,29 @@ const tabLine = (found: LiveFound): string => {
   return `tab ${found.tab.id} on ${found.tab.url}, ${where}, checked ${secondsOf(found.tab)} s ago, rev ${found.rev}`;
 };
 
+const OTHERS_SHOWN = 3;
+
+const othersLine = (found: LiveFound, runner: string): string | null => {
+  const others = found.others ?? [];
+
+  if (others.length === 0) {
+    return null;
+  }
+
+  const shown = others
+    .slice(0, OTHERS_SHOWN)
+    .map((tab) => `tab ${tab.id} on ${tab.url}`)
+    .join(", ");
+  const rest =
+    others.length > OTHERS_SHOWN
+      ? ` and ${others.length - OTHERS_SHOWN} more`
+      : "";
+  const count =
+    others.length === 1 ? "1 more tab" : `${others.length} more tabs`;
+
+  return `${count} of this project ${others.length === 1 ? "is" : "are"} open: ${shown}${rest}. to read one of them, run ${runner} pomitka now --tab <id>.`;
+};
+
 const TIER_WORDS: readonly (readonly [string, string])[] = [
   ["certain", "certain"],
   ["bug", "confirmed by the user"],
@@ -288,6 +311,7 @@ const liveJson = (live: LiveFound): Record<string, unknown> => ({
     ...(live.moved === undefined ? {} : { moved: live.moved }),
     ...(live.outdated === true ? { outdated: true } : {}),
     ...(live.truncated === undefined ? {} : { truncated: live.truncated }),
+    ...(live.others === undefined ? {} : { others: live.others }),
     ...(onSignInPage(live.tab.url) ? { signIn: true } : {}),
   },
   untrusted: [...UNTRUSTED, ...LIVE_UNTRUSTED],
@@ -335,7 +359,9 @@ const otherTabs = (answer: unknown, origins: readonly string[]): string[] => {
     typeof tab === "object" &&
     tab !== null &&
     "url" in tab &&
-    typeof tab.url === "string"
+    typeof tab.url === "string" &&
+    "connected" in tab &&
+    tab.connected === true
       ? [tab.url]
       : []
   );
@@ -361,6 +387,7 @@ export {
   liveRun,
   movedLine,
   otherTabs,
+  othersLine,
   outdatedLine,
   truncatedLine,
   liveJson,

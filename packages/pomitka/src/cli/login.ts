@@ -114,7 +114,10 @@ const writeTrusted = (
 
 const keysPathOf = (
   env: Readonly<Record<string, string | undefined>>
-): string => nodePath.join(cacheRoot(env), "live", "keys.json");
+): string =>
+  env.POMITKA_LIVE_DIR === undefined || env.POMITKA_LIVE_DIR === ""
+    ? nodePath.join(cacheRoot(env), "live", "keys.json")
+    : nodePath.join(nodePath.resolve(env.POMITKA_LIVE_DIR), "keys.json");
 
 const savedPathOf = (
   root: string,
