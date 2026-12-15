@@ -362,6 +362,7 @@ describe("pomitka now", () => {
         });
       });
 
+      await runCli(run, ["now", "--timeout", "1"]);
       await page.reload();
 
       await page.evaluate(() => {
