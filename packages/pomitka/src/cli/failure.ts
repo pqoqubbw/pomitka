@@ -24,6 +24,7 @@ type Failure = {
   signIn?: SignIn;
   landed?: string;
   server?: string;
+  rerun?: false;
 };
 
 const EXIT_CLEAN = 0;

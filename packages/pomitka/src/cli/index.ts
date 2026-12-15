@@ -734,7 +734,6 @@ const gateOf = async (
           base: baseOriginOf(input.config),
           command: input.command,
           id: projectIdOf(input.root, key),
-          label: input.label,
           root: input.root,
           urls: input.guarded,
         });
@@ -793,7 +792,9 @@ const nextAfter = (
   if (runs.some((run) => isGated(run))) {
     signInNext(output, signIn.root, retry, signIn.auth, runs);
   } else if (failed.length > 0) {
-    const broken = failed.filter((run) => run.error?.reason !== "redirected");
+    const broken = failed.filter(
+      (run) => run.error?.reason !== "redirected" && run.error?.rerun !== false
+    );
     const rerun = retryOf(again.command, runs, broken);
     const hint = failed.find((run) => run.error?.hint !== undefined)?.error
       ?.hint;

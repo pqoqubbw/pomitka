@@ -11,7 +11,9 @@ import { PROJECT_PATH, parseProject } from "./project";
 import type { Project } from "./project";
 import { isRecord, parseJson } from "./util";
 
-type Seen = { up: false } | { up: true; project: Project | null };
+type Seen =
+  | { up: false }
+  | { up: true; project: Project | null; next?: boolean };
 
 type Look = (origin: string) => Promise<Seen>;
 
@@ -20,7 +22,6 @@ type Guard = {
   root: string;
   base: string | null;
   urls: readonly string[];
-  label: (url: string) => string;
   command: (base: string) => string;
   look?: Look;
   lock?: string | null;
@@ -28,7 +29,7 @@ type Guard = {
 
 type Verdict = {
   origin: string;
-  other?: Project;
+  other?: Project | null;
   own?: string;
   warning?: string;
 };
@@ -86,10 +87,13 @@ const seeServer: Look = async (origin) =>
 
     const onResponse = (response: IncomingMessage): void => {
       let body = "";
+      const next = String(response.headers["x-powered-by"] ?? "").includes(
+        "Next.js"
+      );
 
       if (response.statusCode !== OK) {
         response.destroy();
-        settle({ project: null, up: true });
+        settle({ next, project: null, up: true });
 
         return;
       }
@@ -207,18 +211,21 @@ const searchOwn = async (
 const otherFailure = (
   input: Guard,
   url: string,
-  own: string | null
+  own: string | null,
+  other: Project | null
 ): Failure => {
   const { host } = new URL(url);
 
   return {
     details: [
-      "pomitka/vite there serves another project folder",
+      other === null
+        ? "it is not next.js, and this project's next dev server runs elsewhere (.next/dev/lock)"
+        : "pomitka/vite there serves another project folder",
       own === null
         ? "start this project's dev server, or pass --base with its url"
         : `this project's dev server answers at ${own}`,
     ],
-    headline: `can't check ${input.label(url)}: the server at ${host} runs another project.`,
+    headline: `can't check ${url}: the server at ${host} runs another project.`,
     reason: "wrong_server",
     ...(own === null
       ? { hint: "start this project's dev server" }
@@ -228,7 +235,7 @@ const otherFailure = (
 
 const movedFailure = (input: Guard, url: string, own: string): Failure => ({
   details: [`nothing answers at ${new URL(url).host}`],
-  headline: `can't check ${input.label(url)}: this project's dev server runs at ${own}.`,
+  headline: `can't check ${url}: this project's dev server runs at ${own}.`,
   next: input.command(own),
   reason: "wrong_server",
   server: own,
@@ -243,13 +250,22 @@ const verdictOf = async (
   const seen = await look(origin);
   const elsewhere = lock !== null && !samePort(lock, origin) ? lock : null;
 
-  if (seen.up && (seen.project === null || seen.project.id === id)) {
-    return seen.project === null && elsewhere !== null && origin === input.base
+  if (
+    seen.up &&
+    seen.project === null &&
+    elsewhere !== null &&
+    origin === input.base
+  ) {
+    return seen.next === true
       ? {
           origin,
           warning: `this project's next dev server runs at ${elsewhere}, not ${origin}. if ${new URL(origin).host} is another app, pass --base ${elsewhere}.`,
         }
-      : { origin };
+      : { origin, other: null, own: elsewhere };
+  }
+
+  if (seen.up && (seen.project === null || seen.project.id === id)) {
+    return { origin };
   }
 
   const own = elsewhere ?? (await searchOwn(origin, id, look));
@@ -288,7 +304,7 @@ const guardServers = async (input: Guard): Promise<Guarded> => {
       }
 
       if (other !== undefined) {
-        blocked.set(url, otherFailure(input, url, own ?? null));
+        blocked.set(url, otherFailure(input, url, own ?? null, other));
       } else if (own !== undefined) {
         blocked.set(url, movedFailure(input, url, own));
       }

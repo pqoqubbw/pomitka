@@ -535,6 +535,21 @@ const loadFailure = (label: string, errorText: string): Error =>
     reason: "page_error",
   });
 
+const remoteCertFailure = (
+  label: string,
+  errorText: string,
+  insecure: boolean
+): Error =>
+  failWith({
+    debug: errorText,
+    details: insecure
+      ? ["--insecure-localhost covers loopback hosts only"]
+      : [],
+    headline: `couldn't load ${label}: ${netText(errorText)}`,
+    reason: "page_error",
+    rerun: false,
+  });
+
 const certFailure = (label: string, errorText: string): Error =>
   failWith({
     debug: errorText,
@@ -590,7 +605,12 @@ const navigate = async (
         errorText.startsWith(CERT_ERROR) &&
         isLoopback(new URL(url).origin)
       ) {
-        throw certFailure(session.label, errorText);
+        throw certFailure(url, errorText);
+      } else if (
+        errorText.startsWith(CERT_ERROR) &&
+        !isLoopback(new URL(url).origin)
+      ) {
+        throw remoteCertFailure(session.label, errorText, insecure);
       } else {
         throw loadFailure(session.label, errorText);
       }

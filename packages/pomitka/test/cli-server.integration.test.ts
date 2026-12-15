@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { createServer as createSecureServer } from "node:https";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -198,6 +199,55 @@ describe.concurrent("pomitka cli picks the server", () => {
       } finally {
         await other.close();
         await own.close();
+      }
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "refuses a base that is not next while next dev runs on another port",
+    async () => {
+      const cwd = project();
+      const plain = createServer((_request, response) => {
+        response.writeHead(200, { "content-type": "text/html" }).end(BROKEN);
+      });
+
+      await new Promise<void>((resolve) => {
+        plain.listen(0, "127.0.0.1", resolve);
+      });
+
+      const address = plain.address();
+      const port =
+        typeof address === "object" && address !== null ? address.port : 0;
+      const own = `http://127.0.0.1:${port + 1}`;
+
+      mkdirSync(path.join(cwd, ".next", "dev"), { recursive: true });
+
+      writeFileSync(
+        path.join(cwd, ".next", "dev", "lock"),
+        JSON.stringify({ appUrl: own, pid: process.pid, port: port + 1 })
+      );
+
+      writeFileSync(
+        path.join(cwd, "pomitka.config.json"),
+        JSON.stringify({ base: `http://127.0.0.1:${port}`, routes: ["/"] })
+      );
+
+      try {
+        const json = await runCli(["check", "--json"], cwd);
+        const text = await runCli(["check"], cwd);
+
+        expect([
+          json.code,
+          (docOf(json.stdout) as unknown as CheckDoc).reports[0]?.error?.server,
+          nextOf(text.stderr),
+        ]).toStrictEqual([2, own, `next: npx pomitka check --base ${own}`]);
+      } finally {
+        await new Promise<void>((resolve) => {
+          plain.close(() => {
+            resolve();
+          });
+        });
       }
     },
     TIMEOUT_MS

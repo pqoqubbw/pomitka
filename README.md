@@ -293,7 +293,7 @@ To find this project's own server, pomitka reads Next.js's `.next/dev/lock` (wri
 next: npx --no-install pomitka check --base http://localhost:5174
 ```
 
-When nothing answers at `base` and this project's server runs on another port, because the port in the config was taken when it started, the URL fails the same way at once instead of waiting 10 s. When `base` answers without an id and `.next/dev/lock` points at another port, pomitka checks `base` and prints a warning with the other address.
+When nothing answers at `base` and this project's server runs on another port, because the port in the config was taken when it started, the URL fails the same way at once instead of waiting 10 s. When `.next/dev/lock` points at another port and `base` answers without an id, the URL fails with `wrong_server` too, unless `base` answers as Next.js (`x-powered-by: Next.js`, as through a local proxy); then pomitka checks `base` and prints a warning with the other address.
 
 `--base` and `POMITKA_BASE` replace the config's `base` for one run; the flag wins over the variable. Paths you pass and the config's routes join it. `verify --base` moves every local URL of the last check onto the new base, keeping path, query and fragment, and compares them as the same pages, so a server that changed port keeps its baseline.
 

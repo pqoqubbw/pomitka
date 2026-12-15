@@ -35,6 +35,8 @@ const reasonOf = (run: () => unknown): string | undefined => {
   return undefined;
 };
 
+const NEXT = "next.js";
+
 const looking =
   (servers: Readonly<Record<string, string | null>>): Look =>
   async (origin) => {
@@ -45,6 +47,10 @@ const looking =
     }
 
     const dir = servers[origin] ?? null;
+
+    if (dir === NEXT) {
+      return { next: true, project: null, up: true };
+    }
 
     return {
       project:
@@ -61,7 +67,6 @@ const guard = async (
     base: "http://localhost:3000",
     command: (server) => `pomitka check --base ${server}`,
     id: projectIdOf(OURS, KEY),
-    label: (url) => url,
     lock: extra.lock ?? null,
     look: looking(servers),
     root: OURS,
@@ -173,9 +178,13 @@ describe("project identity", () => {
     ]);
   });
 
-  it("only warns when next dev runs elsewhere and base answers without an id", async () => {
-    const elsewhere = await guard(
+  it("refuses a base that is not next while this project's next dev runs elsewhere", async () => {
+    const plain = await guard(
       { "http://localhost:3000": null },
+      { lock: "http://localhost:3001" }
+    );
+    const proxied = await guard(
+      { "http://localhost:3000": NEXT },
       { lock: "http://localhost:3001" }
     );
     const same = await guard(
@@ -183,7 +192,22 @@ describe("project identity", () => {
       { lock: "http://localhost:3000", urls: ["http://127.0.0.1:3000/"] }
     );
 
-    expect([elsewhere, same]).toStrictEqual([
+    expect([
+      plain.blocked.get("http://localhost:3000/"),
+      proxied,
+      same,
+    ]).toStrictEqual([
+      {
+        details: [
+          "it is not next.js, and this project's next dev server runs elsewhere (.next/dev/lock)",
+          "this project's dev server answers at http://localhost:3001",
+        ],
+        headline:
+          "can't check http://localhost:3000/: the server at localhost:3000 runs another project.",
+        next: "pomitka check --base http://localhost:3001",
+        reason: "wrong_server",
+        server: "http://localhost:3001",
+      },
       {
         blocked: new Map(),
         warnings: [
