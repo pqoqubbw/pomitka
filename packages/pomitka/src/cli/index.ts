@@ -10,7 +10,6 @@ import type { Auth } from "./auth";
 import type { CdpClient } from "./cdp";
 import { installCommand, isNotFound, launchBrowser } from "./chrome";
 import type { Browser } from "./chrome";
-import { UNTRUSTED } from "./clean";
 import {
   CONFIG_NAME,
   KEYS,
@@ -86,7 +85,6 @@ import {
   goneLines,
   isFound,
   isMissing,
-  LIVE_UNTRUSTED,
   PAGE_NOTE,
   liveExit,
   liveNext,
@@ -95,6 +93,7 @@ import {
   otherTabs,
   outdatedLine,
   truncatedLine,
+  liveJson,
   settledOf,
   tabLine,
 } from "./live/view";
@@ -115,7 +114,6 @@ import { routeFilesOf } from "./routes";
 import { SERVER_WAIT_MS, isReport, mergePasses } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
 import { auditSchemes, onlyInOf, schemeText, schemesOf } from "./scheme";
-import { onSignInPage } from "./signin";
 import { STATE_DIR, readState, trackedState, writeState } from "./state";
 import { LAST_FILE, isRecord } from "./util";
 
@@ -1266,17 +1264,7 @@ const runNow = async (
     github: () => githubRun([run], [], view),
     json: () => ({
       ...checkJson([run], [], meta),
-      untrusted: [...UNTRUSTED, ...LIVE_UNTRUSTED],
-      live: {
-        rev: live.rev,
-        tab: live.tab,
-        ...(live.diff === undefined ? {} : { diff: live.diff }),
-        ...(live.reloaded === true ? { reloaded: true } : {}),
-        ...(live.moved === undefined ? {} : { moved: live.moved }),
-        ...(live.outdated === true ? { outdated: true } : {}),
-        ...(live.truncated === undefined ? {} : { truncated: live.truncated }),
-        ...(onSignInPage(live.tab.url) ? { signIn: true } : {}),
-      },
+      ...liveJson(live),
     }),
     text: () => `${notes.join("\n")}\n\n${formatRun([run], [], view)}`,
   });

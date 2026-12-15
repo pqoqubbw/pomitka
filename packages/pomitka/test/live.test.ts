@@ -277,7 +277,7 @@ describe("live hub", () => {
     ).toStrictEqual([undefined, [], ["a"]]);
   });
 
-  it("takes an answer without a new check and keeps the findings of the last one", async () => {
+  it("takes an answer without a new check, and waits for a real check after a rev", async () => {
     const { hub } = hubOf();
     const { session } = pairTab(hub, ORIGIN);
 
@@ -307,22 +307,75 @@ describe("live hub", () => {
       t: "answers",
     });
 
+    const answered = await hub.query({ origins: [], timeout: 10 });
+
+    hub.message(session, {
+      issues: [{ ...issue("a"), answered: "fine" }],
+      left: { closed: [], fixed: ["kb"], removed: [] },
+      protocol: 2,
+      seq: 4,
+      settled: true,
+      t: "state",
+    });
+
+    const checked = await waiting;
+
+    expect({
+      answered: answered.ok
+        ? [
+            answered.rev,
+            answered.counts.certain,
+            answered.issues.map((item) => item.answered),
+          ]
+        : null,
+      checked: checked.ok ? [checked.rev, checked.diff] : null,
+    }).toStrictEqual({
+      answered: [2, 1, ["fine", undefined]],
+      checked: [
+        3,
+        { added: [], closed: [], fixed: ["b"], removed: [], still: ["a"] },
+      ],
+    });
+  });
+
+  it("counts findings a cut earlier check left out as still, not new", async () => {
+    const { hub } = hubOf();
+    const { session } = pairTab(hub, ORIGIN);
+
+    hub.message(session, {
+      counts: { certain: 3, improve: 0, review: 0 },
+      issues: [issue("a"), issue("b")],
+      left: NOTHING_LEFT,
+      protocol: 2,
+      seq: 1,
+      settled: true,
+      t: "state",
+      total: 3,
+    });
+
+    const waiting = hub.query({ after: 1, origins: [], timeout: 1000 });
+
+    hub.message(session, {
+      issues: [issue("b"), issue("c")],
+      left: { closed: [], fixed: ["ka"], removed: [] },
+      protocol: 2,
+      seq: 2,
+      settled: true,
+      t: "state",
+    });
+
     const answer = await waiting;
 
-    expect(
-      answer.ok
-        ? [
-            answer.rev,
-            answer.counts.certain,
-            answer.issues.map((item) => item.answered),
-            answer.diff,
-          ]
-        : null
-    ).toStrictEqual([
-      2,
-      1,
-      ["fine", undefined],
-      { added: [], closed: [], fixed: [], removed: [], still: ["a", "b"] },
+    expect(answer.ok ? [answer.truncated, answer.diff] : null).toStrictEqual([
+      undefined,
+      {
+        added: [],
+        closed: [],
+        fixed: ["a"],
+        partial: true,
+        removed: [],
+        still: ["b", "c"],
+      },
     ]);
   });
 
@@ -361,7 +414,14 @@ describe("live hub", () => {
     ).toStrictEqual([
       { sent: 2, total: 3 },
       3,
-      { added: ["c"], closed: [], fixed: [], removed: [], still: ["b", "a"] },
+      {
+        added: [],
+        closed: [],
+        fixed: [],
+        partial: true,
+        removed: [],
+        still: ["b", "a", "c"],
+      },
     ]);
   });
 

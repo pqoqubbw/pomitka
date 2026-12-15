@@ -33,6 +33,7 @@ type Tab = {
   outcomes: Map<string, Outcome>;
   outdated: boolean;
   total: number;
+  checked: number;
   leaving: boolean;
   droppedAt: number;
   send: (message: unknown) => void;
@@ -66,6 +67,7 @@ type Diff = {
   still: string[];
   removed: string[];
   closed: string[];
+  partial?: boolean;
 };
 
 type Found = {
@@ -228,7 +230,7 @@ const keyedDiff = (
   before: ReadonlyMap<string, string>,
   now: ReadonlyMap<string, string>,
   outcomes: ReadonlyMap<string, Outcome>,
-  partial: boolean
+  cut: { before: boolean; last: boolean }
 ): Diff => {
   const diff: Diff = {
     added: [],
@@ -254,7 +256,7 @@ const keyedDiff = (
     if (back !== -1) {
       fresh.splice(back, 1);
       diff.still.push(id);
-    } else if (outcome === undefined && partial) {
+    } else if (outcome === undefined && cut.last) {
       diff.still.push(id);
     } else if (outcome === "fixed") {
       diff.fixed.push(id);
@@ -267,7 +269,12 @@ const keyedDiff = (
     }
   }
 
-  diff.added = fresh;
+  if (cut.before) {
+    diff.still.push(...fresh);
+    diff.partial = true;
+  } else {
+    diff.added = fresh;
+  }
 
   return diff;
 };
@@ -318,12 +325,10 @@ const answerOf = (
   ) {
     return {
       ...base,
-      diff: keyedDiff(
-        before.keys,
-        last.keys,
-        tab.outcomes,
-        before.partial || last.partial
-      ),
+      diff: keyedDiff(before.keys, last.keys, tab.outcomes, {
+        before: before.partial,
+        last: last.partial,
+      }),
     };
   }
 
@@ -346,10 +351,20 @@ const answerOf = (
 
 const kept = (
   old: Tab | undefined
-): Pick<Tab, "outcomes" | "outdated" | "total"> =>
+): Pick<Tab, "checked" | "outcomes" | "outdated" | "total"> =>
   old === undefined
-    ? { outcomes: new Map<string, Outcome>(), outdated: false, total: 0 }
-    : { outcomes: old.outcomes, outdated: old.outdated, total: old.total };
+    ? {
+        checked: 0,
+        outcomes: new Map<string, Outcome>(),
+        outdated: false,
+        total: 0,
+      }
+    : {
+        checked: old.checked,
+        outcomes: old.outcomes,
+        outdated: old.outdated,
+        total: old.total,
+      };
 
 const tabOf = (
   session: Session,
@@ -632,10 +647,19 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
 
   const commit = (
     tab: Tab,
-    entry: Omit<Entry, "rev" | "loadId" | "url">
+    {
+      checked,
+      ...entry
+    }: Omit<Entry, "rev" | "loadId" | "url"> & {
+      checked: boolean;
+    }
   ): void => {
     rev += 1;
     tab.rev = rev;
+
+    if (checked) {
+      tab.checked = rev;
+    }
 
     tab.counts =
       tab.total > tab.issues.length ? tab.counts : countsOf(tab.issues);
@@ -700,6 +724,7 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
     );
 
     commit(tab, {
+      checked: true,
       ids: new Set(issues.map((issue) => issue.id)),
       keys: tab.outdated ? null : keysOf(issues),
       outdated: tab.outdated,
@@ -753,6 +778,7 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
       }
 
       commit(tab, {
+        checked: false,
         ids: last.ids,
         keys: last.keys,
         outdated: last.outdated,
@@ -804,7 +830,7 @@ const createHub = (keys: Map<string, Key>, saveKeys: () => void): Hub => {
         tab === null ||
         !tab.connected ||
         !tab.synced ||
-        (wanted.after !== undefined && tab.rev <= wanted.after)
+        (wanted.after !== undefined && tab.checked <= wanted.after)
       ) {
         return null;
       }

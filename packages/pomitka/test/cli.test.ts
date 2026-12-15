@@ -52,6 +52,7 @@ import {
   closedLine,
   diffLine,
   liveExit,
+  liveJson,
   liveNext,
   liveRun,
   movedLine,
@@ -877,6 +878,11 @@ describe(formatRun, () => {
         moved: { from: "http://x.test/a", to: "http://x.test/b" },
       }),
       oldService: settledOf(legacy).diff,
+      partial: [
+        liveJson({ ...bare, issues: [], truncated: { sent: 0, total: 4 } })
+          .complete,
+        liveJson({ ...bare, issues: [] }).complete,
+      ],
     }).toStrictEqual({
       bug: [1, "pomitka now --tab t1 --after 9"],
       bugAndClosed: [1, "pomitka now --tab t1"],
@@ -891,6 +897,7 @@ describe(formatRun, () => {
         removed: [],
         still: [],
       },
+      partial: [false, undefined],
     });
   });
 

@@ -506,13 +506,31 @@ describe("pomitka now", () => {
         }
       }, idOf("target #save"));
 
-      const marked = await runCli(run, [
-        "now",
-        "--json",
-        "--after",
-        String(first.live.rev),
-      ]);
-      const answered = JSON.parse(marked.stdout) as Live;
+      const marked: { code: number | null; doc: Live | null } = {
+        code: null,
+        doc: null,
+      };
+
+      await expect
+        .poll(
+          async () => {
+            const polled = await runCli(run, ["now", "--json"]);
+            const doc = JSON.parse(polled.stdout) as Live;
+
+            marked.code = polled.code;
+            marked.doc = doc;
+
+            return doc.live.rev > first.live.rev;
+          },
+          { timeout: 20_000 }
+        )
+        .toBe(true);
+
+      const answered = marked.doc;
+
+      if (answered === null) {
+        throw new Error("the tab sent no answer");
+      }
 
       await page.evaluate(() => {
         document.querySelector("#pick")?.remove();
@@ -553,8 +571,6 @@ describe("pomitka now", () => {
         ],
         answered: [
           marked.code,
-          answered.live.diff?.fixed.length,
-          answered.live.diff?.removed.length,
           answered.reports[0]?.issues
             .filter((issue) => issue.answered !== undefined)
             .map(
@@ -570,7 +586,7 @@ describe("pomitka now", () => {
         gone: [gone.code, gone.stdout, error.error?.reason],
       }).toStrictEqual({
         after: [1, 1, true],
-        answered: [1, 0, 0, ["target #save bug"]],
+        answered: [1, ["target #save bug"]],
         diff: {
           closed: ["name #close", "target #close"],
           fixed: ["name #save", "target #save"],

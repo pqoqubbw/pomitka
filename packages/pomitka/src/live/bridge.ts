@@ -373,14 +373,19 @@ const connectBridge = (
   const sendAnswers = (): void => {
     memo.answers = answersOf();
 
-    const list = instance.issues();
+    const list = instance
+      .issues()
+      .filter(
+        (issue) =>
+          issue.el.isConnected && instance.ruleOf(issue.rule) !== undefined
+      );
 
     send({
       answers: instance
         .answers()
         .filter((entry) => memo.ids.has(entry.id))
         .slice(0, MAX_SENT),
-      counts: countsOf(list.filter((issue) => issue.el.isConnected)),
+      counts: countsOf(instance.json(list)),
       seq: state.settledSeq,
       t: "answers",
     });
