@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import nodePath from "node:path";
 
 import { LIVE_PORT } from "../live/wire";
@@ -51,11 +51,28 @@ import {
 } from "./format";
 import type { Entry, Meta, View } from "./format";
 import {
+  changedSince,
+  hookOutput,
+  judgeHook,
+  looping,
+  mtimeOf,
+  parseEvent,
+  pathOf,
+  readBaseline,
+  reasonOf,
+  runnerOf,
+  sessionStartOf,
+  startsSession,
+  writeBaseline,
+} from "./hook";
+import {
   formatPlan,
   formatResult,
   install,
   keptLevel,
   planInit,
+  portClash,
+  quoted,
   writeFiles,
 } from "./init";
 import type { Invite } from "./live/hub";
@@ -76,11 +93,12 @@ import { renderHelp } from "./meta";
 import { LOCAL_RUNNER, installedAt, modeOf } from "./mode";
 import { createOutput } from "./output";
 import type { Output } from "./output";
+import { routeFilesOf } from "./routes";
 import { SERVER_WAIT_MS, isReport, mergePasses } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
 import { auditSchemes, onlyInOf, schemeText, schemesOf } from "./scheme";
 import { STATE_DIR, readState, trackedState, writeState } from "./state";
-import { LAST_FILE } from "./util";
+import { LAST_FILE, isRecord } from "./util";
 
 type Check = Extract<Parsed, { kind: "check" }>;
 
@@ -849,6 +867,28 @@ const runVerify = async (
   return exit;
 };
 
+const workspaceRefusal = (
+  apps: readonly string[],
+  command: string
+): Failure => {
+  const [first] = apps;
+
+  return first === undefined
+    ? {
+        details: ["run init inside the app folder, for example apps/web"],
+        headline: "can't set up pomitka in a workspace root.",
+        reason: "usage",
+      }
+    : {
+        details: [
+          `run init inside the app folder. apps found: ${apps.join(", ")}`,
+        ],
+        headline: "can't set up pomitka in a workspace root.",
+        next: `cd ${quoted(first)} && ${command}`,
+        reason: "usage",
+      };
+};
+
 const runInit = async (parsed: Init, context: Context): Promise<number> => {
   const { argv, cwd, output } = context;
   const { mode } = output;
@@ -861,16 +901,16 @@ const runInit = async (parsed: Init, context: Context): Promise<number> => {
   });
 
   if (plan.framework === "workspace") {
-    throw failWith({
-      details: ["run init inside the app folder, for example apps/web"],
-      headline: "can't set up pomitka in a workspace root.",
-      reason: "usage",
-    });
+    throw failWith(
+      workspaceRefusal(plan.apps, `${mode.runner} pomitka ${argv.join(" ")}`)
+    );
   }
 
-  output.note(`${formatPlan(plan, cwd)}\n`);
+  output.note(`${formatPlan(plan, plan.root)}\n`);
 
-  for (const skipped of plan.skipped) {
+  const clash = await portClash(plan);
+
+  for (const skipped of [...plan.skipped, ...(clash === null ? [] : [clash])]) {
     output.warn(skipped);
   }
 
@@ -898,7 +938,7 @@ const runInit = async (parsed: Init, context: Context): Promise<number> => {
 
   const kept = keptLevel(plan);
 
-  writeFiles(plan);
+  writeFiles(plan, (write) => write.hook !== true);
 
   const manager = plan.manager ?? "npm";
   const command = plan.install?.join(" ") ?? "";
@@ -906,13 +946,20 @@ const runInit = async (parsed: Init, context: Context): Promise<number> => {
     `then add this to ${plan.snippet.file}, ${plan.snippet.where}:`,
     ...plan.snippet.code.split("\n").map((line) => `  ${line}`),
   ];
+  const hooksLeft = plan.writes.some(
+    (write) => write.hook === true && !write.unchanged
+  )
+    ? [
+        `the agent hooks are not written. run ${mode.runner} pomitka init --hook after the install`,
+      ]
+    : [];
   let status = 0;
 
   try {
     status = install(plan, cwd, mode.interactive);
   } catch (error) {
     throw failWith({
-      details: [messageOf(error), ...snippet],
+      details: [messageOf(error), ...hooksLeft, ...snippet],
       headline: `failed to install pomitka with ${manager}.`,
       next: command,
       reason: "install_error",
@@ -924,6 +971,7 @@ const runInit = async (parsed: Init, context: Context): Promise<number> => {
       details: [
         `${command} exited with ${status}`,
         "the config and skill are written",
+        ...hooksLeft,
         ...snippet,
       ],
       headline: `failed to install pomitka with ${manager}.`,
@@ -932,6 +980,8 @@ const runInit = async (parsed: Init, context: Context): Promise<number> => {
     });
   }
 
+  writeFiles(plan, (write) => write.hook === true);
+
   if (parsed.level !== undefined && kept !== null && kept !== parsed.level) {
     output.warn(
       `${CONFIG_NAME} keeps level ${kept}. edit it to use ${parsed.level}.`
@@ -939,7 +989,10 @@ const runInit = async (parsed: Init, context: Context): Promise<number> => {
   }
 
   output.out(
-    formatResult(plan, cwd, { color: output.paint.green, ok: output.glyphs.ok })
+    formatResult(plan, plan.root, {
+      color: output.paint.green,
+      ok: output.glyphs.ok,
+    })
   );
 
   output.next(
@@ -1243,49 +1296,103 @@ const runLive = async (parsed: Live, context: Context): Promise<number> => {
   return EXIT_CLEAN;
 };
 
-const hookReason = (certain: number, runner: string): string =>
-  `pomitka: the last check still has ${certain} certain accessibility ${certain === 1 ? "issue" : "issues"}. fix ${certain === 1 ? "it" : "them"} in the source, then run ${runner} pomitka verify.`;
-
-const runHook = async (root: string, output: Output): Promise<number> => {
-  const input = output.mode.piped ? await readStdin(true).catch(() => "") : "";
-  let event: Record<string, unknown> = {};
-
+const reportAt = (root: string): number | null => {
   try {
-    const value: unknown = JSON.parse(input);
+    const stat = lstatSync(nodePath.resolve(root, LAST_FILE));
 
-    event =
-      typeof value === "object" && value !== null && !Array.isArray(value)
-        ? Object.fromEntries(Object.entries(value))
-        : {};
+    return stat.isFile() ? stat.mtimeMs : null;
   } catch {
-    event = {};
+    return null;
   }
+};
 
-  if (
-    event.stop_hook_active === true ||
-    (typeof event.loop_count === "number" && event.loop_count > 0)
-  ) {
+const certainKeys = (
+  reports: readonly Report[],
+  carried: readonly Entry[]
+): Set<string> =>
+  new Set([
+    ...reports.flatMap((report) =>
+      report.issues
+        .filter(
+          (issue: unknown) =>
+            isRecord(issue) &&
+            issue.tier === "certain" &&
+            typeof issue.id === "string"
+        )
+        .map((issue) => `${report.url}|${issue.id}`)
+    ),
+    ...carried.map((entry) => `${entry.url}|${entry.issue.id}`),
+  ]);
+
+const changedPages =
+  (root: string) =>
+  (since: number, checked: ReadonlySet<string>): string[] => [
+    ...new Set(
+      routeFilesOf(root)
+        .filter(
+          (found) => !checked.has(found.route) && mtimeOf(found.file) > since
+        )
+        .map((found) => found.route)
+    ),
+  ];
+
+const runHook = async (
+  root: string,
+  found: Found | undefined,
+  output: Output
+): Promise<number> => {
+  const input = output.mode.piped ? await readStdin(true).catch(() => "") : "";
+  const event = parseEvent(input);
+
+  if (found === undefined || looping(event) || trackedState(root)) {
     return EXIT_CLEAN;
   }
 
-  const certain = readPrior(root).reduce(
-    (sum, report) => sum + report.counts.certain,
-    0
-  );
+  const raw = readPrior(root);
+  const carried = readHidden(root);
 
-  if (certain === 0) {
+  if (startsSession(event)) {
+    try {
+      writeBaseline(root, event, certainKeys(raw, carried));
+    } catch {
+      return EXIT_CLEAN;
+    }
+
     return EXIT_CLEAN;
   }
 
-  const reason = hookReason(certain, LOCAL_RUNNER);
+  const baseline = readBaseline(root, event);
+  const fresh = (keys: Iterable<string>): number =>
+    [...keys].filter((key) => baseline === null || !baseline.keys.has(key))
+      .length;
+  const at = raw.length === 0 ? null : reportAt(root);
+  const verdict = judgeHook({
+    baseline: baseline !== null && baseline.keys.size > 0,
+    changed: (since) => changedSince(root, since),
+    pages: changedPages(root),
+    report:
+      at === null
+        ? null
+        : {
+            at,
+            certain:
+              baseline === null
+                ? withCarried(raw, carried).reduce(
+                    (sum, report) => sum + report.counts.certain,
+                    0
+                  )
+                : fresh(certainKeys(raw, carried)),
+            hidden: fresh(certainKeys([], carried)),
+            paths: new Set(
+              raw.map((report) => pathOf(report.url, found.config.base))
+            ),
+          },
+    start: baseline?.start ?? sessionStartOf(event),
+  });
 
-  output.out(
-    `${JSON.stringify(
-      event.hook_event_name === "stop"
-        ? { followup_message: reason }
-        : { decision: "block", reason }
-    )}\n`
-  );
+  if (verdict.kind !== "quiet") {
+    output.out(hookOutput(event, reasonOf(verdict, runnerOf(event, root))));
+  }
 
   return EXIT_CLEAN;
 };
@@ -1328,6 +1435,20 @@ const main = async (context: Context): Promise<number> => {
     return await runLive(parsed, context);
   }
 
+  if (parsed.kind === "hook") {
+    const quiet = (): Found | undefined => {
+      try {
+        return findConfig(cwd) ?? undefined;
+      } catch {
+        return undefined;
+      }
+    };
+
+    const config = quiet();
+
+    return await runHook(stateRootOf(cwd, config ?? null), config, output);
+  }
+
   const found = findConfig(cwd);
 
   for (const key of found?.unknown ?? []) {
@@ -1344,10 +1465,6 @@ const main = async (context: Context): Promise<number> => {
 
   if (parsed.kind === "logout") {
     return runLogout(root, output);
-  }
-
-  if (parsed.kind === "hook") {
-    return await runHook(root, output);
   }
 
   if (parsed.kind === "now") {

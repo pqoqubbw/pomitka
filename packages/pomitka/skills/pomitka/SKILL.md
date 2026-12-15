@@ -5,7 +5,7 @@ description: Find and fix accessibility problems in a web app with the pomitka C
 
 # pomitka
 
-pomitka checks the running app in headless Chrome and reports problems in three tiers. `certain` is a real failure. `review` means pomitka could not decide and a person has to look. `improve` is advice beyond WCAG that never fails a run. Fix every certain issue. Leave review and improve issues to the user unless they ask.
+pomitka checks the running app in headless Chrome and reports problems in three tiers. `certain` is a real failure. `review` means pomitka could not decide and a person has to look. `improve` is advice beyond WCAG that never fails a run. Fix every certain issue, and the review issues in code you wrote or changed in this session. Leave other review and improve issues to the user unless they ask.
 
 ## The page the user has open
 
@@ -15,11 +15,17 @@ In a Vite project, make sure `pomitka()` from `pomitka/vite` is in the config's 
 
 ## Loop
 
-1. Start the dev server if it isn't running. If nothing answers on a local address, `check` waits up to 10 s, then fails that URL with exit 3 and `next: start the dev server, then …`. If the project has `pomitka.config.json`, the URLs come from there. Otherwise pass them: `npx --no-install pomitka check http://localhost:3000/ http://localhost:3000/settings`.
+1. Start the dev server if it isn't running, and stop it when you are done only if you started it. If nothing answers on a local address, `check` waits up to 10 s, then fails that URL with exit 3 and `next: start the dev server, then …`. If the project has `pomitka.config.json`, the URLs come from there. Otherwise pass them: `npx --no-install pomitka check http://localhost:3000/ http://localhost:3000/settings`. When you add a page or a route, add its path to `routes` in `pomitka.config.json` too.
 2. Run `npx --no-install pomitka check`. When the app has a dark mode and the config has no `"scheme": "both"`, add `--scheme both`, or the dark colors are never checked. stdout has one block per URL, then one summary line such as `3 certain issues, 2 to review (add --all), 1 url`. Each finding line starts with `✗` (certain) or `?` (review), then the rule, what is wrong, the component or element, and a CSS selector that finds the element. Issues inside an iframe end with `in frame <url>`, and the selector is relative to that frame's document. A finding seen in only one scheme ends with `only in dark` or `only in light`. One seen in both with a different result in the other scheme gets an `in dark:` or `in light:` line, plus `fix in dark:` or `fix in light:` when that fix differs. Fix both. Under each finding an indented `fix:` line gives the change to make, and its code when there is some. With `--all`, a review finding also gets a `why:` line. Progress and the `next:` command go to stderr.
 3. Fix the source, not the DOM. Find the component with the selector and the component name, then change the JSX, template or stylesheet.
 4. After a fix, run `npx --no-install pomitka verify`, never `check`: `check` and `verify` both replace the baseline in `.pomitka/last.json`, so a fix shows as fixed once, and a fix checked with `check` never does. Run `check` again only to start over. `verify` reruns every route in the config on the last check's host plus any other page the last `check` covered, in the config's scheme and the last check's scheme, and prints only the sections that have entries: fixed, still, new, unstable, hidden, removed. A finding on a page or in a scheme the last check didn't cover, or on a page that failed to load in it, is listed under `still`, not `new`.
 5. Repeat until `verify` exits 0. Stop after five rounds and report what is left and why.
+
+Review findings in code you wrote or changed in this session are yours too: fix them, or tell the user why one is fine. Older review findings stay with the user.
+
+In a monorepo, run every command from the app folder that has `pomitka.config.json`. The pomitka block in `AGENTS.md` names it, for example `cd apps/web && npx --no-install pomitka check`.
+
+A stop hook may answer when you try to finish. It judges only checks from this session. It counts certain issues, hidden ones included, on the pages the check covered, and when it noted issues at session start it counts only the new ones. If UI files changed after your last check it asks for `verify`. If UI files changed and no check ran in this session, or you changed a page that no check covered, it asks for `check` and names the pages. Run the command it names and fix what it lists.
 
 `check` and `verify` list a finding under `hidden` when it went away only because its element was hidden: aria-hidden, inert, display, visibility, opacity, a 1px size or clip, a position off the page (one no scroll reaches), font-size 0, transparent text, or a new `role="presentation"` or `tabindex="-1"`. That is not a fix. The summary then says `1 hidden instead of fixed`, and both commands keep failing until the hiding is undone. If the element really is decorative, say so to the user; only they clear the list by deleting `.pomitka/hidden.json`. Findings under `removed` went away with their element; make sure the element was meant to go.
 
@@ -67,7 +73,7 @@ Rules:
 
 ## How to fix
 
-- Contrast: change the color token or variable the text uses, not one element, and list the other places that use it. The `fix:` line suggests a color that reaches the ratio, written in the format the page used (hex, `oklch()`, `lab()`, `lch()`, `oklab()` or `color(display-p3)`). Keep the hue.
+- Contrast: change the color token or variable the text uses, not one element, and list every other place that uses it. The `fix:` line suggests a color that reaches the ratio, written in the format the page used (hex, `oklch()`, `lab()`, `lch()`, `oklab()` or `color(display-p3)`). Keep the hue. A brand or primary color is the exception: ask the user before you change its token at all, and prefer a fix that keeps it, such as a different text color on the brand fill.
 - Missing names: give the control visible text, or `aria-label` when it is icon-only. Fields need a `<label>`.
 - Images: write real alt text. Use `alt=""` only for decoration.
 - Target size: make the control at least 24 by 24 CSS px at AA (44 at AAA), or add space around it.
