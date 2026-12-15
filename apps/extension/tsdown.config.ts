@@ -6,6 +6,7 @@ import {
   KEEP_CONSTANTS,
   PRECOMPRESS,
   RULE_ORDER,
+  STAMP_VERSION,
 } from "../../packages/pomitka/tsdown.config.ts";
 
 const CORE = fileURLToPath(
@@ -23,7 +24,7 @@ const config = defineConfig([
     minify: true,
     outputOptions: { comments: false, entryFileNames: "[name].js" },
     platform: "browser",
-    plugins: [RULE_ORDER, PRECOMPRESS],
+    plugins: [STAMP_VERSION, RULE_ORDER, PRECOMPRESS],
   },
   {
     clean: false,

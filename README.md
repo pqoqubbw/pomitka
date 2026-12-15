@@ -239,13 +239,13 @@ wcag 2.2 aa: 1 fail, 1 to review, 31 checked clean, 22 left to a person
 | --- | --- |
 | 0 | no certain issues |
 | 1 | certain issues, a finding hidden instead of fixed, or in `now` a finding you confirmed as a bug |
-| 2 | wrong arguments, no URLs, a broken config, a page that needs a sign-in, `init` without `--yes` when it can't ask you, or `now` without a connected tab |
+| 2 | wrong arguments, no URLs, a broken config, a page that needs a sign-in or sent the browser to another page, `init` without `--yes` when it can't ask you, or `now` without a connected tab |
 | 3 | a page, the build or the install failed |
 | 4 | no usable Chrome |
 | 5 | a page didn't settle or pomitka failed on it, or `now --after` couldn't prove a fix because findings went away with their element or the tab moved to another page, and no certain or confirmed findings remain |
 | 130, 143 | interrupted or terminated |
 
-When several apply, the code is 4, then 3, 2, 1 and 5, in that order. One URL failing never stops the others.
+When several apply, the code is 4, then 3, 2, 1 and 5, in that order. So a run where one URL needs a sign-in exits 2 even when other URLs have certain issues; those issues are still listed, and `summary.certain` counts them. One URL failing never stops the others.
 
 If a page reloads or redirects while pomitka checks it, pomitka checks the new document instead. A page that keeps loading new documents fails with exit code 3.
 
@@ -305,7 +305,26 @@ Set `live={false}` on `<Pomitka />`, `live: false` in `start()`, or `data-live="
 
 ### Pages behind a sign-in
 
-A page that sends the browser to a sign-in fails with `reason: "auth_required"` and exit code 2. So pomitka never reports a sign-in page as the page you asked for, and `verify` never counts it as fixed.
+A page that sends the browser to a sign-in, or shows a sign-in form in place of its content, fails with `reason: "auth_required"` and exit code 2.
+
+When a page sends the browser somewhere else, pomitka decides which page it checked:
+
+- The same page: a trailing slash, a different letter case, a doubled slash, `index.html` or a `.html` suffix, the switch from http to https, a `www.` host, `localhost`, `127.0.0.1` and `[::1]`, a hash route `#/` or `#!/`, an added locale segment (`/pricing` to `/en/pricing`, `/` to `/de`, `xx` or `xx-yy`), and a removed or replaced first segment that matches the primary language of the landed page's `<html lang>`. Removing `/my` or `/it` on a page in another language is not a locale change.
+- A page inside the one you asked for: `/docs` to `/docs/getting-started`, `/` to `/dashboard`, `#/docs` to `#/docs/intro`. pomitka checks it and reports it under the URL you asked for. The text output prints `redirected to <url>, findings are from there` in that URL's block, stderr prints `! checked /docs/getting-started (redirected from /docs)`, and JSON keeps the URL you asked for in `url` and the landed page in `landed`.
+- Any other page: another host (`app.example.com` to `docs.example.com`) or port, a page above the one you asked for (`/admin` to `/`), a sibling (`/admin` to `/dashboard`), or a different hash route (`#/settings` to `#/billing`). These fail with `reason: "redirected"`, exit code 2, and the landed page in `error.landed`, signed in or not. With a session, the message says the session may not have access to the page. When one URL was checked signed out and landed on the same host, the `next:` line checks the landed URL directly; otherwise it suggests no landed page. With several URLs, `next:` reruns only the ones that failed.
+
+So pomitka never reports one page's findings as another's. `verify` reruns the URL you asked for, compares the landed page with the last check's, and fails it with `redirected` when it opens another page, so it never counts a different page as fixed. Landed URLs keep only the origin and path; segments that look like tokens (JWTs, base64, hex, UUIDs, percent-encoded values, prefixed keys like `ghp_…`, long uppercase or lowercase-and-digit strings, long random strings) show as `:token`. Readable segments like `/users/JohnSmith2024` stay.
+
+pomitka looks for sign-in forms in three steps.
+
+**Fails with `auth_required`.** A sign-in form that fills the page: one password field, only provider buttons like "Continue with GitHub", or a lone email field with a "Sign in" or "Continue" button. Sign-in words have to be in the title, the main heading or the form's submit button; links don't count. The form may hold at most 3 fields, and the page at most 6 controls and 80 words outside the form, header, footer and sidebars. Any other heading or a paragraph of 20 words or more outside the form makes the page a content page, with two exceptions for split-screen sign-ins: a heading that equals the `og:site_name`, or one of up to 3 words alone in a column that sits beside the form's column, and a single quote with its attribution.
+
+**Checked, with a warning.** A sign-in form turned down only because the page has other content or the form sits in a dialog. The report gets `signIn`, and the text block prints a line about it; the exit code doesn't change.
+
+- `signIn: "possible"`: the form is in a dialog, or the page holds no `<article>` and at most 40 words outside the form. An app layout that keeps its title above a "Sign in to continue" card, a sign-in dialog over the page, and short pages with a demo or comment form that asks for a password land here. The line says the findings may be from the sign-in, and the summary counts these URLs.
+- `signIn: "present"`: a post or a longer page with a sign-in form on it. The line only says the page also shows a sign-in form.
+
+**Not flagged.** Sign-up forms ("Create account", "Sign up", "Register"), a lone provider button beside content, checkouts, newsletter and comment forms without a password, a login box in the header, a password change in settings, forms hidden with `opacity: 0` or moved off screen, and pages on login paths like `/login` or `#/login`, which are checked as normal pages. A sign-in page with a long marketing panel, or with a brand heading that is neither the `og:site_name` nor in its own column, is missed or only warned about, because telling it apart from a content page with a login box would cost false failures.
 
 To check the page signed in, pass a [Playwright storage state](https://playwright.dev/docs/auth). The file has to be inside the project; otherwise pipe it in with `-`:
 
@@ -314,14 +333,16 @@ npx pomitka check --storage-state playwright/.auth/user.json /dashboard
 node login.mjs | npx pomitka check --storage-state - /dashboard
 ```
 
-For SSO, 2FA or a CAPTCHA, run `npx pomitka login` once. It opens a Chrome window; sign in and close the tab. pomitka keeps the session in your user cache, outside the repo, until `pomitka logout`. It isn't used in CI.
+`--storage-state -` waits 2 minutes for the first byte (`POMITKA_STDIN_SECONDS` changes that, for a slow login script) and fails if nothing arrives or the input is empty. After a sign-in failure without a session, the `next:` line names a storage state it finds in the project (the `storageState` in `playwright.config.*`, a JSON file in `playwright/.auth/`, `.auth/` or `tests/.auth/`, or `tests/auth.json`), by path only, and never a file that a link places outside the project. After a signed-in check, the `next:` line passes the same file to `verify`, or shows where to pipe the state in again. Run it that way, since a bare `verify` runs signed out. When the session no longer signs the page in, pomitka names the file it came from. Make a fresh one the way you made it.
+
+For SSO, 2FA, a CAPTCHA or a sign-in page with only provider buttons, run `npx pomitka login` once. It opens a Chrome window; sign in with your own account and close the tab. pomitka keeps the session in your user cache, outside the repo, until `pomitka logout`. It isn't used in CI. If the page is already open in your browser with `<Pomitka />`, `pomitka now` reads it as you see it, with no separate session.
 
 <details>
 <summary>Where a session is sent</summary>
 
 - Cookies and storage go only to loopback hosts (`localhost`, `*.localhost`, `127.x`, `[::1]`), to full URLs you pass on the command line, and to hosts in `POMITKA_AUTH_ORIGINS`, each only for its own domain. `verify` remembers the hosts `check` signed in to.
 - Headers go only to loopback hosts and to hosts in `POMITKA_AUTH_ORIGINS`. They come from `POMITKA_HEADERS`, a JSON object. On `*.vercel.app`, `VERCEL_AUTOMATION_BYPASS_SECRET` becomes Vercel's bypass header.
-- During a check, Chrome keeps the session in memory, pomitka never prints it, and text from signed-in pages is left out of the report.
+- During a check, Chrome keeps the session in memory, pomitka never prints it, and text from signed-in pages is left out of the report, error overlays included. pomitka never writes a session to disk; the `next:` line repeats only the file path you gave it.
 - pomitka refuses a session in a `pull_request_target` workflow, and Chrome keeps its sandbox unless `POMITKA_NO_SANDBOX=1`.
 
 </details>
@@ -367,6 +388,7 @@ Otherwise it stays quiet. It also stays quiet without a note or a transcript, wi
 | `POMITKA_AUTH_ORIGINS` | more hosts that may receive a session and headers |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | Vercel's bypass header for `*.vercel.app` hosts |
 | `POMITKA_NO_SANDBOX` | `1` lets a signed-in check run without Chrome's sandbox |
+| `POMITKA_STDIN_SECONDS` | how long `--storage-state -` waits for input (default 120) |
 | `POMITKA_LIVE_PORT` | the port of the local service (default 7457) |
 | `POMITKA_LIVE_DIR` | where the local service keeps its socket |
 | `POMITKA_CACHE_DIR` | where pomitka keeps sessions, pairing keys, signed-in hosts and the headless shell |

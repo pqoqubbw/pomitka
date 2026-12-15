@@ -3,6 +3,7 @@ import type { SignIn } from "./signin";
 type Reason =
   | "usage"
   | "auth_required"
+  | "redirected"
   | "config"
   | "action_required"
   | "tab_gone"
@@ -19,6 +20,7 @@ type Failure = {
   hint?: string;
   debug?: string;
   signIn?: SignIn;
+  landed?: string;
 };
 
 const EXIT_CLEAN = 0;
@@ -39,6 +41,7 @@ const EXIT_OF: Record<Reason, number> = {
   no_browser: EXIT_NO_BROWSER,
   page_error: EXIT_PAGE,
   tab_gone: EXIT_USAGE,
+  redirected: EXIT_USAGE,
   usage: EXIT_USAGE,
 };
 

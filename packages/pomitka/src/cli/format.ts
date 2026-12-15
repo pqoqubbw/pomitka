@@ -85,6 +85,7 @@ type ErrorJson = {
   details?: readonly string[];
   hint?: string;
   auth?: SignIn;
+  landed?: string;
 };
 
 type ReportJson = SchemeReport & {
@@ -128,6 +129,12 @@ type VerifyJson = Head & {
 };
 
 const GAP = "  ";
+
+const SIGN_IN_ASIDE =
+  "this page also shows a sign-in form; if the page needs a session, pass --storage-state";
+
+const SIGN_IN_NOTE =
+  "this page shows a sign-in form; the findings may be from the sign-in, not the page. pass --storage-state if it needs a session";
 
 const SOURCE = /^(?<file>.+):(?<line>\d+):(?<col>\d+)$/u;
 
@@ -354,6 +361,14 @@ const blockOf = (run: Run, view: View): string[] => {
 
   return [
     `${paint.bold(run.url)}${GAP}${counts.certain} certain${review}${mark}`,
+    ...(run.moved === true && run.report.landed !== undefined
+      ? [`${GAP}redirected to ${run.report.landed}, findings are from there`]
+      : []),
+    ...(run.report.signIn === undefined
+      ? []
+      : [
+          `${GAP}${paint.yellow(view.glyphs.warn)} ${run.report.signIn === "possible" ? SIGN_IN_NOTE : SIGN_IN_ASIDE}`,
+        ]),
     ...faultLines(run, view),
     ...issueLines(shown, view),
     ...(more > 0 ? [moreLine(more)] : []),
@@ -388,7 +403,18 @@ const summaryText = (
     0
   );
   const review = summary.review - confirmed;
+
+  if (summary.failed > 0 && summary.failed === summary.urls) {
+    return `nothing checked: ${plural(summary.urls, "url")} failed`;
+  }
+
+  const signIns = runs.filter(
+    (run) => run.error === undefined && run.report.signIn === "possible"
+  ).length;
   const clauses = [
+    summary.failed > 0
+      ? `${summary.failed} of ${plural(summary.urls, "url")} failed`
+      : "",
     summary.certain > 0 || incomplete.length > 0
       ? plural(summary.certain, "certain issue")
       : "no certain issues",
@@ -400,8 +426,12 @@ const summaryText = (
       ? `${summary.improve} to improve${view.all ? "" : " (add --all)"}`
       : "",
     summary.hidden > 0 ? `${summary.hidden} hidden instead of fixed` : "",
-    incomplete.length > 0 ? "" : plural(summary.urls, "url"),
-    summary.failed > 0 ? `${summary.failed} failed` : "",
+    signIns > 0
+      ? `${plural(signIns, "url")} may show a sign-in form instead of the page`
+      : "",
+    incomplete.length > 0 || summary.failed > 0
+      ? ""
+      : plural(summary.urls, "url"),
   ].filter((clause) => clause !== "");
 
   if (incomplete.length === 0) {
@@ -654,6 +684,7 @@ const errorJson = (failure: Failure): ErrorJson => ({
   message: failure.headline,
   reason: failure.reason,
   ...(failure.signIn === undefined ? {} : { auth: failure.signIn }),
+  ...(failure.landed === undefined ? {} : { landed: failure.landed }),
   ...(failure.details === undefined || failure.details.length === 0
     ? {}
     : { details: failure.details }),
@@ -919,7 +950,9 @@ const probesOf = (reports: readonly Report[]): Map<string, Probe[]> => {
         text: typeof issue.text === "string" ? issue.text : "",
       }));
 
-    map.set(report.url, [...(map.get(report.url) ?? []), ...probes]);
+    const key = report.url;
+
+    map.set(key, [...(map.get(key) ?? []), ...probes]);
   }
 
   return map;

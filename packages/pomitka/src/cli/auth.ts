@@ -23,6 +23,7 @@ type Auth = {
   storage: Storage[];
   headers: Map<string, Record<string, string>>;
   origins: Set<string>;
+  source: string;
 };
 
 type AuthInput = {
@@ -269,13 +270,17 @@ const authOf = async (input: AuthInput): Promise<Auth | null> => {
   }
 
   let raw: unknown = { cookies: [], origins: [] };
+  let source = "the headers from the environment";
 
   if (input.state === undefined && input.saved !== undefined) {
     raw = parseState(input.saved, "pomitka login");
+    source = "the session saved by pomitka login";
   } else if (input.state === "-") {
     raw = parseState(await (input.stdin?.() ?? Promise.resolve("")), "stdin");
+    source = "the storage state from stdin";
   } else if (input.state !== undefined) {
     raw = parseState(readStateFile(input.state, input.root), input.state);
+    source = `the storage state in ${input.state}`;
   }
 
   if (!isRecord(raw)) {
@@ -308,7 +313,7 @@ const authOf = async (input: AuthInput): Promise<Auth | null> => {
     ]);
   }
 
-  return { cookies, headers, origins, storage };
+  return { cookies, headers, origins, source, storage };
 };
 
 const secretsOf = (auth: Auth | null): string[] =>

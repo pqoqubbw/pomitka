@@ -46,6 +46,7 @@ import {
   withCarried,
 } from "../src/cli/format";
 import type { View } from "../src/cli/format";
+import { playwrightState } from "../src/cli/found";
 import { pathOf, reasonOf, writeBaseline } from "../src/cli/hook";
 import { formatPlan, planInit, writeFiles } from "../src/cli/init";
 import {
@@ -67,7 +68,14 @@ import { createOutput, paintOf } from "../src/cli/output";
 import { mergePasses, narrowPass, overlayText, scanMain } from "../src/cli/run";
 import type { FrameContext, Run, Target } from "../src/cli/run";
 import { elsewhereOf, mergeRuns, onlyInOf } from "../src/cli/scheme";
-import { signInOf } from "../src/cli/signin";
+import {
+  formOf,
+  landingOf,
+  possibleOf,
+  samePage,
+  shownUrl,
+  signInOf,
+} from "../src/cli/signin";
 import type { IssueJson, Report } from "../src/report/json";
 import { scratch } from "./scratch";
 
@@ -638,6 +646,17 @@ describe(formatRun, () => {
         runOf([], {}, "http://x.test/b"),
       ])
     ).toBe("2 certain issues, 2 urls");
+
+    expect(
+      summary([
+        runOf([], {
+          error: {
+            headline: "couldn't load /a: http 404",
+            reason: "page_error",
+          },
+        }),
+      ])
+    ).toBe("nothing checked: 1 url failed");
   });
 
   it("marks review with ? and certain with ✗, and caps with limit", () => {
@@ -1005,7 +1024,7 @@ describe(formatRun, () => {
     );
 
     expect(text).toBe(
-      "http://x.test/a  0 certain\nhttp://x.test/404\n✗ couldn't load /404: http 404\n\nno certain issues, 2 urls, 1 failed\n"
+      "http://x.test/a  0 certain\nhttp://x.test/404\n✗ couldn't load /404: http 404\n\n1 of 2 urls failed, no certain issues\n"
     );
   });
 
@@ -2775,6 +2794,13 @@ describe(signInOf, () => {
     expect(signInOf(`${BASE}${from}`, `${BASE}${to}`, 200)).toBeNull();
   });
 
+  it("reads a sign-in route behind a hash router", () => {
+    expect([
+      signInOf(`${BASE}/#/billing`, `${BASE}/#/login`, 200)?.signals,
+      signInOf(`${BASE}/#/billing`, `${BASE}/#/settings`, 200),
+    ]).toStrictEqual([["login_path"], null]);
+  });
+
   it("leaves a bare 403 and a plain link to a big host alone", () => {
     expect([
       signInOf(`${BASE}/app`, `${BASE}/app`, 403),
@@ -2782,6 +2808,127 @@ describe(signInOf, () => {
       signInOf(`${BASE}/repo`, "https://github.com/login?return_to=x", 200)
         ?.signals,
     ]).toStrictEqual([null, null, ["login_path", "return_param"]]);
+  });
+
+  it.each([
+    ["/blog/", "/blog", "", "same"],
+    ["/Foo", "/foo", "", "same"],
+    ["/docs/", "/docs/index.html", "", "same"],
+    ["/about.html", "/about", "", "same"],
+    ["/about.htm", "/about/", "", "same"],
+    ["/pricing", "/en/pricing", "en", "same"],
+    ["/pricing", "/en-GB/pricing", "en-GB", "same"],
+    ["/uk/", "/uk", "", "same"],
+    ["/docs?tab=1", "/docs#top", "", "same"],
+    ["/", "/#/", "", "same"],
+    ["/", "/#!/", "", "same"],
+    ["/pricing", "/en/pricing", "", "same"],
+    ["/", "/de", "", "same"],
+    ["/pricing", "/pt-br/pricing", "pt-BR", "same"],
+    ["/pricing", "/fr/pricing", "en", "redirected"],
+    ["/", "/my", "en", "moved"],
+    ["/admin", "/hq/admin", "en", "redirected"],
+    ["/settings", "/my/settings", "en", "redirected"],
+    ["/settings", "/my/settings", "", "same"],
+    ["/en/pricing", "/pricing", "", "redirected"],
+    ["/en/pricing", "/de/pricing", "de", "redirected"],
+    ["/my", "/", "", "redirected"],
+    ["/hr", "/", "en", "redirected"],
+    ["/it/tickets", "/tickets", "en", "redirected"],
+    ["/pricing", "/de/plans", "", "redirected"],
+    ["/", "/dashboard", "", "moved"],
+    ["/docs", "/docs/getting-started", "", "moved"],
+    ["/blog", "/blog/page/1", "", "moved"],
+    ["/", "/#/home", "", "moved"],
+    ["/settings", "/settings/profile", "", "moved"],
+    ["/admin", "/", "", "redirected"],
+    ["/admin", "/dashboard", "", "redirected"],
+    ["/settings/billing", "/pricing", "", "redirected"],
+    ["/x/y", "/x", "", "redirected"],
+    ["/#/settings", "/", "", "redirected"],
+    ["/#/settings", "/#/login", "", "redirected"],
+    ["/#/docs", "/#/docs/intro", "", "moved"],
+    ["/blog//hello", "/blog/hello", "", "same"],
+  ])("%s landing on %s with lang %j is %s", (from, to, lang, landing) => {
+    expect(landingOf(`${BASE}${from}`, `${BASE}${to}`, lang)).toBe(landing);
+  });
+
+  it("compares full hosts, loopback aliases and ports", () => {
+    expect([
+      landingOf("http://acme.dev/app", "https://www.acme.dev/app"),
+      landingOf("http://localhost:3000/a", "http://127.0.0.1:3000/a"),
+      landingOf("http://[::1]:3000/a", "http://localhost:3000/a"),
+      landingOf("https://app.example.com/a", "https://docs.example.com/a"),
+      landingOf("https://app.acme.co.uk/x", "https://acme.co.uk/x"),
+      landingOf("https://a.vercel.app/x", "https://b.vercel.app/x"),
+      landingOf("http://app.localhost:3000/", "http://api.localhost:3000/"),
+      landingOf("http://localhost:3000/a", "http://localhost:4000/a"),
+    ]).toStrictEqual([
+      "same",
+      "same",
+      "same",
+      "redirected",
+      "redirected",
+      "redirected",
+      "redirected",
+      "redirected",
+    ]);
+  });
+
+  it("keeps tokens and query strings out of shown urls", () => {
+    expect([
+      shownUrl(`${BASE}/reset/9f8e7d6c5b4a3f2e1d0c?code=secret`),
+      shownUrl(`${BASE}/invite/aBcDeFgHiJkLmNoPqRsTuVwXyZaBcDeFg/accept#x`),
+      shownUrl(`${BASE}/#/orders/a1b2c3d4e5f6a7b8c9`),
+      shownUrl(
+        `${BASE}/magic/eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl`
+      ),
+      shownUrl(`${BASE}/confirm/dG9rZW4tdmFsdWU=`),
+      shownUrl(`${BASE}/v/%2Fa%3Db%26c%3Dd`),
+      shownUrl(`${BASE}/s/aBcDeFgHiJkLmNoPqRsTuV`),
+      shownUrl(`${BASE}/k/ghp_abcdefghijklmnopqrstuvwxyz0123`),
+      shownUrl(`${BASE}/k/ABCDEFGHJKLMNPQRSTUVWX`),
+      shownUrl(`${BASE}/k/k3j9x2m8q7w4z1p6`),
+      shownUrl(`${BASE}/k/aB3dE5fG7hJ9kL`),
+      shownUrl(`${BASE}/users/JohnSmith2024`),
+      shownUrl(`${BASE}/docs/README`),
+      shownUrl(`${BASE}/blog/release2024`),
+      shownUrl(`${BASE}/blog/react18migrationguide`),
+      shownUrl(`${BASE}/p/iphone15promax2023edition`),
+      shownUrl(`${BASE}/s/qwertyuiopasdfghjklzxcvbnm`),
+      shownUrl(`${BASE}/blog/my-post-about-2024-features`),
+      shownUrl(`${BASE}/docs/getting-started`),
+    ]).toStrictEqual([
+      `${BASE}/reset/:token`,
+      `${BASE}/invite/:token/accept`,
+      `${BASE}/#/orders/:token`,
+      `${BASE}/magic/:token`,
+      `${BASE}/confirm/:token`,
+      `${BASE}/v/:token`,
+      `${BASE}/s/:token`,
+      `${BASE}/k/:token`,
+      `${BASE}/k/:token`,
+      `${BASE}/k/:token`,
+      `${BASE}/k/:token`,
+      `${BASE}/users/JohnSmith2024`,
+      `${BASE}/docs/README`,
+      `${BASE}/blog/release2024`,
+      `${BASE}/blog/react18migrationguide`,
+      `${BASE}/p/iphone15promax2023edition`,
+      `${BASE}/s/qwertyuiopasdfghjklzxcvbnm`,
+      `${BASE}/blog/my-post-about-2024-features`,
+      `${BASE}/docs/getting-started`,
+    ]);
+  });
+
+  it("gives verify the same normalization as check", () => {
+    expect([
+      samePage(`${BASE}/Pricing/`, `${BASE}/pricing.html`),
+      samePage(`${BASE}/pricing`, `${BASE}/en/pricing`),
+      samePage(`${BASE}/en/pricing`, `${BASE}/pricing`),
+      samePage(`${BASE}/#/a`, `${BASE}/#/b`),
+      samePage("http://localhost:3000/", "http://localhost:3001/"),
+    ]).toStrictEqual([true, true, true, false, false]);
   });
 
   it("ranks a sign-in over certain issues and below a page error", () => {
@@ -2950,5 +3097,131 @@ describe(readTrusted, () => {
       ["https://staging.example.com", "https://qa.example.com"],
       [],
     ]);
+  });
+});
+
+describe(playwrightState, () => {
+  it("names a state inside the project and refuses one behind a link", () => {
+    const outside = projectOf({ "user.json": "{}" });
+    const linked = projectOf({
+      "playwright.config.ts":
+        'export default { use: { storageState: "state/user.json" } };',
+    });
+    const configured = projectOf({
+      "playwright.config.ts":
+        'export default { use: { storageState: "e2e/state/admin.json" } };',
+      "e2e/state/admin.json": "{}",
+      "tests/auth.json": "{}",
+    });
+
+    mkdirSync(path.join(linked, "playwright"));
+    symlinkSync(outside, path.join(linked, "playwright", ".auth"));
+    symlinkSync(outside, path.join(linked, "state"));
+
+    expect([
+      playwrightState(linked),
+      playwrightState(configured),
+      playwrightState(projectOf({ "tests/auth.json": "{}" })),
+    ]).toStrictEqual([null, "e2e/state/admin.json", "tests/auth.json"]);
+  });
+});
+
+describe(formOf, () => {
+  const LOGIN = {
+    banner: false,
+    article: false,
+    content: false,
+    controls: 2,
+    fields: 2,
+    fresh: false,
+    identifiers: 0,
+    modal: false,
+    passwords: 1,
+    providers: 0,
+    signup: false,
+    strong: true,
+    wording: true,
+    words: 20,
+  };
+  const IDENTIFIER = { ...LOGIN, fields: 1, identifiers: 1, passwords: 0 };
+
+  it("reads a page made of one sign-in form", () => {
+    expect([
+      formOf(LOGIN),
+      formOf({ ...LOGIN, fields: 0, passwords: 0, providers: 2 }),
+      formOf({ ...LOGIN, controls: 6, fields: 3, words: 80 }),
+      formOf({ ...LOGIN, strong: false }),
+      formOf(IDENTIFIER),
+    ]).toStrictEqual([
+      "password",
+      "providers",
+      "password",
+      "password",
+      "identifier",
+    ]);
+  });
+
+  it.each([
+    ["a form in the header", { banner: true }],
+    ["no sign-in words", { strong: false, wording: false }],
+    ["a sign-up form", { signup: true }],
+    ["a form after an article", { content: true }],
+    ["a form in an open dialog", { modal: true }],
+    ["a page around the form", { words: 81 }],
+    ["more controls around the form", { controls: 7 }],
+    ["a checkout with an account password", { fields: 4 }],
+    ["a password change", { passwords: 2 }],
+    ["a new password", { fresh: true }],
+    ["neither a password nor a provider", { passwords: 0 }],
+  ])("leaves %s alone", (_name, change) => {
+    expect(formOf({ ...LOGIN, ...change })).toBeNull();
+  });
+
+  it.each([
+    ["a title kept above it", { content: true }, "possible"],
+    [
+      "a dialog over a long page",
+      { controls: 40, modal: true, words: 900 },
+      "possible",
+    ],
+    ["a post around it", { article: true, content: true }, "present"],
+    ["a page with more words", { content: true, words: 60 }, "present"],
+    [
+      "two providers beside content",
+      { content: true, fields: 0, passwords: 0, providers: 2 },
+      "possible",
+    ],
+    [
+      "one provider beside content",
+      { content: true, fields: 0, passwords: 0, providers: 1 },
+      null,
+    ],
+    ["a form that fills the page", {}, null],
+    ["a sign-up form beside content", { content: true, signup: true }, null],
+    [
+      "no sign-in words beside content",
+      { content: true, strong: false, wording: false },
+      null,
+    ],
+    ["content with a long page around it", { content: true, words: 200 }, null],
+  ])("reads %s as %s", (_name, change, nearby) => {
+    expect(
+      possibleOf("http://localhost:3000/billing", { ...LOGIN, ...change })
+    ).toBe(nearby);
+  });
+
+  it("never calls a form on a login path a possible sign-in", () => {
+    expect(
+      possibleOf("http://localhost:3000/login", { ...LOGIN, content: true })
+    ).toBeNull();
+  });
+
+  it.each([
+    ["sign-in words only in the title", { strong: false }],
+    ["a newsletter form beside content", { words: 41 }],
+    ["an email form with more fields", { fields: 3 }],
+    ["an email form among links", { controls: 4 }],
+  ])("leaves an identifier form with %s alone", (_name, change) => {
+    expect(formOf({ ...IDENTIFIER, ...change })).toBeNull();
   });
 });
