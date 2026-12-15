@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import nodePath from "node:path";
 
-import { LIVE_PORT } from "../live/wire";
+import { LIVE_PORT, isTabId } from "../live/wire";
 import type { Report } from "../report/json";
 import { globalsOf, parseArgs } from "./args";
 import type { Parsed, Schemes } from "./args";
@@ -10,6 +10,7 @@ import type { Auth } from "./auth";
 import type { CdpClient } from "./cdp";
 import { installCommand, isNotFound, launchBrowser } from "./chrome";
 import type { Browser } from "./chrome";
+import { UNTRUSTED } from "./clean";
 import {
   CONFIG_NAME,
   KEYS,
@@ -79,7 +80,23 @@ import type { Invite } from "./live/hub";
 import { liveDir, socketPathOf } from "./live/keys";
 import { ask, ensureService, invitesOf, reachable } from "./live/reader";
 import { startService } from "./live/service";
-import { diffLine, liveRun, otherTabs, tabLine } from "./live/view";
+import {
+  closedLine,
+  diffLine,
+  goneLines,
+  isFound,
+  isMissing,
+  LIVE_UNTRUSTED,
+  PAGE_NOTE,
+  liveExit,
+  liveNext,
+  liveRun,
+  movedLine,
+  otherTabs,
+  outdatedLine,
+  settledOf,
+  tabLine,
+} from "./live/view";
 import {
   captureSession,
   keysPathOf,
@@ -97,6 +114,7 @@ import { routeFilesOf } from "./routes";
 import { SERVER_WAIT_MS, isReport, mergePasses } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
 import { auditSchemes, onlyInOf, schemeText, schemesOf } from "./scheme";
+import { onSignInPage } from "./signin";
 import { STATE_DIR, readState, trackedState, writeState } from "./state";
 import { LAST_FILE, isRecord } from "./util";
 
@@ -1091,6 +1109,48 @@ const livePort = (): number => {
   return Number.isInteger(raw) && raw > 0 && raw < 65_536 ? raw : LIVE_PORT;
 };
 
+const missedOf = (
+  answer: unknown,
+  parsed: Now,
+  facts: { runner: string; waitS: number }
+): Failure | null => {
+  const missing = isMissing(answer) ? answer : null;
+  const { runner, waitS } = facts;
+
+  if (missing?.reason === "gone") {
+    return {
+      details: [
+        ...goneLines(missing),
+        "ask the user to open or reload the tab, then run pomitka now again",
+        "for pages nobody has open, use pomitka check",
+      ],
+      headline: "the tab was closed or lost its connection to pomitka.",
+      next: `${runner} pomitka check`,
+      reason: "tab_gone",
+    };
+  }
+
+  if (missing?.reason !== "timeout") {
+    return null;
+  }
+
+  const pinned =
+    parsed.tab !== undefined && isTabId(parsed.tab)
+      ? ` --tab ${parsed.tab}`
+      : "";
+
+  return {
+    details: [
+      `the tab is connected, but it did not finish a check newer than rev ${parsed.after ?? 0}`,
+      "if the code changed, check the dev server for a build error",
+      "a tab in the background may wait until it is shown",
+    ],
+    headline: `couldn't see a new check within ${waitS} s.`,
+    next: `${runner} pomitka now${pinned} --after ${parsed.after ?? 0}`,
+    reason: "action_required",
+  };
+};
+
 const runNow = async (
   parsed: Now,
   found: Found | null,
@@ -1151,50 +1211,39 @@ const runNow = async (
 
   output.stop();
 
-  if (answer === null || !("rev" in answer)) {
-    const timedOut =
-      answer !== null && "reason" in answer && answer.reason === "timeout";
-    const invites = timedOut
-      ? []
-      : invitesOf(await ask(socketPath, { cmd: "pair", origins }));
+  if (!isFound(answer)) {
+    const missed = missedOf(answer, parsed, { runner, waitS });
+
+    if (missed !== null) {
+      throw failWith(missed);
+    }
+
+    const invites = invitesOf(await ask(socketPath, { cmd: "pair", origins }));
 
     if (invites.length > 0) {
       throw pairing(invites);
     }
 
-    throw failWith(
-      timedOut
-        ? {
-            details: [
-              "the page did not change; check the dev server for a build error",
-              "a tab in the background may wait until it is shown",
-            ],
-            headline: `couldn't see a new check within ${waitS} s.`,
-            next: `${runner} pomitka now`,
-            reason: "action_required",
-          }
-        : {
-            details: [
-              ...otherTabs(answer, origins),
-              `open the app${origins[0] === undefined ? "" : ` at ${origins[0]}`} in a browser with <Pomitka /> or start() mounted`,
-              "click into the tab once; after its first connection pomitka finds it by itself",
-              "for pages nobody has open, use pomitka check",
-            ],
-            headline: "can't find a browser tab running pomitka.",
-            next: `${runner} pomitka check`,
-            reason: "action_required",
-          }
-    );
+    throw failWith({
+      details: [
+        ...otherTabs(answer, origins),
+        `open the app${origins[0] === undefined ? "" : ` at ${origins[0]}`} in a browser with <Pomitka /> or start() mounted`,
+        "click into the tab once; after its first connection pomitka finds it by itself",
+        "for pages nobody has open, use pomitka check",
+      ],
+      headline: "can't find a browser tab running pomitka.",
+      next: `${runner} pomitka check`,
+      reason: "action_required",
+    });
   }
 
-  const run = liveRun(answer, versionOf());
+  const live = settledOf(answer);
+  const run = liveRun(live, versionOf());
   const view = viewOf(output, { all: parsed.all, limit: parsed.limit }, [
     run.url,
   ]);
-  const exit = exitCodeOf({
-    certain: answer.counts.certain,
-    incomplete: false,
-  });
+  const exit = liveExit(live, run);
+  const next = liveNext(live, exit, parsed.after);
   const meta: Meta = {
     exit,
     level: run.report.level,
@@ -1202,26 +1251,35 @@ const runNow = async (
     scheme: "light",
     version: versionOf(),
   };
-  const notes = [tabLine(answer), diffLine(answer)].filter(
-    (line): line is string => line !== null
-  );
+  const notes = [
+    tabLine(live),
+    diffLine(live, run, parsed.after),
+    movedLine(live),
+    closedLine(live),
+    outdatedLine(live),
+    PAGE_NOTE,
+  ].filter((line): line is string => line !== null);
 
   render(output, {
     github: () => githubRun([run], [], view),
     json: () => ({
       ...checkJson([run], [], meta),
+      untrusted: [...UNTRUSTED, ...LIVE_UNTRUSTED],
       live: {
-        rev: answer.rev,
-        tab: answer.tab,
-        ...(answer.diff === undefined ? {} : { diff: answer.diff }),
-        ...(answer.reloaded === true ? { reloaded: true } : {}),
+        rev: live.rev,
+        tab: live.tab,
+        ...(live.diff === undefined ? {} : { diff: live.diff }),
+        ...(live.reloaded === true ? { reloaded: true } : {}),
+        ...(live.moved === undefined ? {} : { moved: live.moved }),
+        ...(live.outdated === true ? { outdated: true } : {}),
+        ...(onSignInPage(live.tab.url) ? { signIn: true } : {}),
       },
     }),
     text: () => `${notes.join("\n")}\n\n${formatRun([run], [], view)}`,
   });
 
-  if (exit === EXIT_ISSUES) {
-    output.next(`${runner} pomitka now --after ${answer.rev}`);
+  if (next !== null) {
+    output.next(`${runner} ${next}`);
   }
 
   return exit;

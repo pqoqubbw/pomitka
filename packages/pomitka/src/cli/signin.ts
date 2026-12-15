@@ -110,5 +110,15 @@ const signInOf = (
   return { final, requested, signals };
 };
 
+const onSignInPage = (value: string): boolean => {
+  const url = parse(value);
+
+  return (
+    url !== null &&
+    (LOGIN_PATH.test(url.pathname) ||
+      IDENTITY_HOSTS.some((host) => host.test(url.hostname)))
+  );
+};
+
 export type { SignIn };
-export { signInOf };
+export { onSignInPage, signInOf };

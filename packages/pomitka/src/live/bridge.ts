@@ -1,8 +1,9 @@
 import { DOC } from "../core/doc";
 import type { Instance } from "../instance";
+import { createMemory } from "./gone";
 import { hotChannel } from "./hot";
 import type { Hot } from "./hot";
-import { LIVE_PORT, isLoopbackHost } from "./wire";
+import { HEADLESS, LIVE_PORT, isTabId, isLoopbackHost } from "./wire";
 
 type BridgeOptions = { port?: number };
 
@@ -152,7 +153,7 @@ const takePairing = (): void => {
 const tabIdOf = (): string => {
   const known = read(sessionStorage, TAB_KEY);
 
-  if (known !== null) {
+  if (known !== null && isTabId(known)) {
     return known;
   }
 
@@ -204,6 +205,7 @@ const connectBridge = (
   options: BridgeOptions = {}
 ): (() => void) => {
   if (
+    Reflect.get(globalThis, Symbol.for(HEADLESS)) === true ||
     !isLoopbackHost(location.hostname) ||
     !globalThis.isSecureContext ||
     crypto.subtle === undefined ||
@@ -259,10 +261,35 @@ const connectBridge = (
     }
   };
 
+  const memory = createMemory();
+  const memo: { answers: string } = { answers: "" };
+
+  const answersOf = (): string => JSON.stringify(instance.answers());
+
   const sendState = (): void => {
-    if (state.settledSeq >= 0) {
+    if (state.settledSeq >= 0 && state.ready) {
+      memo.answers = answersOf();
+
+      const list = instance
+        .issues()
+        .filter(
+          (issue) =>
+            issue.el.isConnected && instance.ruleOf(issue.rule) !== undefined
+        );
+      const json = instance.json(list);
+      const aligned = json.length === list.length;
+      const keys = aligned
+        ? memory.keysOf(
+            list.map((issue) => ({
+              el: issue.el,
+              slot: `${issue.rule}|${issue.data?.attribute ?? ""}`,
+            }))
+          )
+        : [];
+
       send({
-        issues: instance.json(),
+        issues: json.map((issue, index) => ({ ...issue, key: keys[index] })),
+        ...(aligned ? { left: memory.look() } : {}),
         level: instance.level(),
         seq: state.settledSeq,
         settled: true,
@@ -371,7 +398,7 @@ const connectBridge = (
       state.stopped ||
       state.refused ||
       state.socket !== null ||
-      state.settledSeq < 0 ||
+      (state.settledSeq < 0 && pairingOf() === null) ||
       (!force && missedRecently())
     ) {
       return;
@@ -477,7 +504,7 @@ const connectBridge = (
       if (state.mode === "probing") {
         state.mode = "ws";
 
-        if (state.settledSeq >= 0 && !state.tried) {
+        if ((state.settledSeq >= 0 || pairingOf() !== null) && !state.tried) {
           state.tried = true;
           connect();
         }
@@ -512,6 +539,10 @@ const connectBridge = (
     );
   };
 
+  const onLeave = (): void => {
+    send({ t: "leaving" });
+  };
+
   const onHash = (): void => {
     takePairing();
 
@@ -529,6 +560,7 @@ const connectBridge = (
     globalThis.removeEventListener("focus", onFocus);
     globalThis.removeEventListener("blur", onBlur);
     globalThis.removeEventListener("hashchange", onHash);
+    globalThis.removeEventListener("pagehide", onLeave);
     DOC.removeEventListener(document, "visibilitychange", onFocus);
     stayHome();
     state.socket?.close();
@@ -546,15 +578,25 @@ const connectBridge = (
       }
     } else if (event.type === "destroy") {
       stop();
+    } else if (
+      state.settledSeq >= 0 &&
+      answersOf() !== memo.answers &&
+      (state.socket !== null || state.mode === "hot")
+    ) {
+      state.settledSeq = event.seq;
+      sendState();
     }
   });
 
   globalThis.addEventListener("focus", onFocus);
   globalThis.addEventListener("blur", onBlur);
   globalThis.addEventListener("hashchange", onHash);
+  globalThis.addEventListener("pagehide", onLeave);
   DOC.addEventListener(document, "visibilitychange", onFocus);
 
-  if (hot !== null) {
+  if (hot === null) {
+    connect();
+  } else {
     startHot(hot);
   }
 

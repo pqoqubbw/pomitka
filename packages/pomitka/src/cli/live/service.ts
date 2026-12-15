@@ -8,6 +8,7 @@ import {
   LIVE_WAIT_MS,
   MAX_ID,
   MAX_TABS,
+  PROTOCOL,
   isLoopbackOrigin,
 } from "../../live/wire";
 import { NOTHING, isRecord, parseJson } from "../util";
@@ -359,7 +360,7 @@ const startService = async (options: ServiceOptions): Promise<Service> => {
 
     if (command.cmd === "pair") {
       socket.end(
-        `${JSON.stringify({ invites: hub.invite(queryOf(command).origins), ok: true })}\n`
+        `${JSON.stringify({ invites: hub.invite(queryOf(command).origins), ok: true, protocol: PROTOCOL })}\n`
       );
 
       return;

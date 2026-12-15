@@ -17,6 +17,7 @@ const UNTRUSTED = [
   "frame",
   "url",
   "tab",
+  "moved",
 ] as const;
 
 const cleanText = (

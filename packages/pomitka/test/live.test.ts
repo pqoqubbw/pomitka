@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { createHub, macOf } from "../src/cli/live/hub";
 import type { Hub } from "../src/cli/live/hub";
@@ -24,24 +24,21 @@ const lastOf = (wire: Wire): Record<string, unknown> => {
     : {};
 };
 
-const pairTab = (
-  hub: Hub,
-  origin: string,
-  tabId = "tab-1"
-): {
+type Joined = {
   wire: Wire;
   session: ReturnType<Hub["open"]>;
   key: string;
   kid: string;
-} => {
-  hub.message(
-    hub.open(origin, () => {}),
-    { nonce: NONCE, t: "hello" }
-  );
+  joined: boolean;
+};
 
-  const [invite] = hub.invite([origin]);
-  const key = invite?.key ?? "";
-  const kid = invite?.kid ?? "";
+const join = (
+  hub: Hub,
+  origin: string,
+  pairing: { key: string; kid: string },
+  tabId: string
+): Joined => {
+  const { key, kid } = pairing;
   const wire: Wire = { sent: [] };
   const session = hub.open(origin, (message) => {
     wire.sent.push(message);
@@ -51,7 +48,7 @@ const pairTab = (
 
   const proof = lastOf(wire);
 
-  hub.message(session, {
+  const joined = hub.message(session, {
     loadId: "load-1",
     mac: macOf(key, `tab|${String(proof.nonce)}|${NONCE}`),
     t: "auth",
@@ -60,14 +57,34 @@ const pairTab = (
     visible: true,
   });
 
-  return { key, kid, session, wire };
+  return { joined, key, kid, session, wire };
 };
 
-const issue = (id: string): Record<string, unknown> => ({
+const pairTab = (hub: Hub, origin: string, tabId = "tab-1"): Joined => {
+  hub.message(
+    hub.open(origin, () => {}),
+    { nonce: NONCE, t: "hello" }
+  );
+
+  const [invite] = hub.invite([origin]);
+
+  return join(
+    hub,
+    origin,
+    { key: invite?.key ?? "", kid: invite?.kid ?? "" },
+    tabId
+  );
+};
+
+const issue = (id: string, key = `k${id}`): Record<string, unknown> => ({
   id,
+  key,
   rule: "name",
+  selector: `#${id}`,
   tier: "certain",
 });
+
+const NOTHING_LEFT = { closed: [], fixed: [], removed: [] };
 
 describe("live hub", () => {
   it("pairs a new tab and answers with its findings", async () => {
@@ -158,7 +175,40 @@ describe("live hub", () => {
     ]).toStrictEqual([false, 1, "x"]);
   });
 
-  it("waits for a newer check and reports the diff", async () => {
+  it("tells fixed findings from removed ones by the element the tab tracked", async () => {
+    const { hub } = hubOf();
+    const { session } = pairTab(hub, ORIGIN);
+
+    hub.message(session, {
+      issues: [issue("a"), issue("b"), issue("d"), issue("e")],
+      left: NOTHING_LEFT,
+      seq: 1,
+      settled: true,
+      t: "state",
+    });
+
+    const waiting = hub.query({ after: 1, origins: [], timeout: 1000 });
+
+    hub.message(session, {
+      issues: [issue("b"), issue("c"), issue("e", "kx")],
+      left: { closed: ["ka"], fixed: ["kd"], removed: ["ka", "ke"] },
+      seq: 2,
+      settled: true,
+      t: "state",
+    });
+
+    const answer = await waiting;
+
+    expect(answer.ok ? answer.diff : null).toStrictEqual({
+      added: ["c", "e"],
+      closed: ["a"],
+      fixed: ["d"],
+      removed: ["a", "e"],
+      still: ["b"],
+    });
+  });
+
+  it("splits nothing for a tab that runs an older bridge", async () => {
     const { hub } = hubOf();
     const { session } = pairTab(hub, ORIGIN);
 
@@ -172,7 +222,7 @@ describe("live hub", () => {
     const waiting = hub.query({ after: 1, origins: [], timeout: 1000 });
 
     hub.message(session, {
-      issues: [issue("b"), issue("c")],
+      issues: [issue("b")],
       seq: 2,
       settled: true,
       t: "state",
@@ -180,11 +230,227 @@ describe("live hub", () => {
 
     const answer = await waiting;
 
-    expect(answer.ok ? answer.diff : null).toStrictEqual({
-      added: ["c"],
-      fixed: ["a"],
-      still: ["b"],
+    expect(
+      answer.ok
+        ? [answer.outdated, answer.diff?.fixed, answer.diff?.removed]
+        : null
+    ).toStrictEqual([true, ["a"], []]);
+  });
+
+  it("compares --after only on the same route, whatever the query or a trailing slash", async () => {
+    const { hub } = hubOf();
+    const { session } = pairTab(hub, ORIGIN);
+    const steps: [string, string[]][] = [
+      [`${ORIGIN}/dashboard?team=1`, ["a", "b"]],
+      [`${ORIGIN}/dashboard/?team=2#top`, ["b"]],
+      [`${ORIGIN}/login?next=%2Fdashboard`, []],
+      [`${ORIGIN}/#/inbox`, ["c"]],
+      [`${ORIGIN}/#/settings`, []],
+    ];
+    const waiting = steps.map(async ([url, ids], index) => {
+      const answer = hub.query({ after: index, origins: [], timeout: 1000 });
+
+      hub.message(session, {
+        issues: ids.map((id) => issue(id)),
+        left: { closed: [], fixed: ["ka"], removed: [] },
+        seq: index + 1,
+        settled: true,
+        t: "state",
+        url,
+      });
+
+      return await answer;
     });
+    const settled = await Promise.all(waiting);
+    const answers = settled.map((answer) =>
+      answer.ok ? (answer.moved ?? answer.diff?.fixed) : null
+    );
+
+    expect(answers.slice(1)).toStrictEqual([
+      ["a"],
+      {
+        from: `${ORIGIN}/dashboard/?team=2#top`,
+        to: `${ORIGIN}/login?next=%2Fdashboard`,
+      },
+      { from: `${ORIGIN}/login?next=%2Fdashboard`, to: `${ORIGIN}/#/inbox` },
+      { from: `${ORIGIN}/#/inbox`, to: `${ORIGIN}/#/settings` },
+    ]);
+  });
+
+  it("waits out a reload the tab announced, and gives up early on one that just dropped", async () => {
+    vi.useFakeTimers();
+
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    const { hub } = hubOf();
+    const leaving = pairTab(hub, ORIGIN, "leaving");
+    const dropped = pairTab(hub, ORIGIN, "dropped");
+
+    for (const { session } of [leaving, dropped]) {
+      hub.message(session, {
+        issues: [issue("x")],
+        left: NOTHING_LEFT,
+        seq: 1,
+        settled: true,
+        t: "state",
+      });
+    }
+
+    hub.message(leaving.session, { t: "leaving" });
+    hub.closed(leaving.session);
+    hub.closed(dropped.session);
+
+    const outcomes: Record<string, string> = {};
+
+    const ask = async (tab: string): Promise<void> => {
+      const answer = await hub.query({ origins: [], tab, timeout: 10_000 });
+
+      outcomes[tab] = answer.ok ? "found" : answer.reason;
+    };
+
+    const asked = [ask("leaving"), ask("dropped")];
+
+    await vi.advanceTimersByTimeAsync(2500);
+
+    const early = { ...outcomes };
+    const back = join(
+      hub,
+      ORIGIN,
+      { key: leaving.key, kid: leaving.kid },
+      "leaving"
+    );
+
+    hub.message(back.session, {
+      issues: [issue("y")],
+      left: NOTHING_LEFT,
+      seq: 1,
+      settled: true,
+      t: "state",
+    });
+
+    await Promise.all(asked);
+
+    expect({ early, outcomes }).toStrictEqual({
+      early: { dropped: "gone" },
+      outcomes: { dropped: "gone", leaving: "found" },
+    });
+  });
+
+  it("never answers with a closed tab's findings as if they were current", async () => {
+    const { hub } = hubOf();
+    const { key, kid, session } = pairTab(hub, ORIGIN);
+
+    hub.message(session, {
+      issues: [issue("x")],
+      seq: 1,
+      settled: true,
+      t: "state",
+    });
+
+    hub.closed(session);
+
+    const now = await hub.query({ origins: [], timeout: 10 });
+    const after = await hub.query({ after: 1, origins: [], timeout: 10 });
+    const again = join(hub, ORIGIN, { key, kid }, "tab-1");
+    const waiting = hub.query({ origins: [], timeout: 1000 });
+    const early = await Promise.race([
+      waiting.then(() => "answered"),
+      Promise.resolve("waiting"),
+    ]);
+
+    hub.message(again.session, {
+      issues: [issue("y")],
+      seq: 2,
+      settled: true,
+      t: "state",
+    });
+
+    const fresh = await waiting;
+
+    expect({
+      after: after.ok ? "found" : after.reason,
+      early,
+      fresh: fresh.ok ? fresh.issues.map((item) => item.id) : fresh.reason,
+      now: now.ok ? "found" : [now.reason, now.rev, now.tab?.id],
+    }).toStrictEqual({
+      after: "gone",
+      early: "waiting",
+      fresh: ["y"],
+      now: ["gone", 1, "tab-1"],
+    });
+  });
+
+  it("compares --after with the tab that made that rev, and says when no tab is there", async () => {
+    const { hub } = hubOf();
+    const { session: first } = pairTab(hub, ORIGIN, "first");
+    const { session: second } = pairTab(hub, ORIGIN, "second");
+    const empty = await hubOf().hub.query({
+      after: 1,
+      origins: [],
+      timeout: 10,
+    });
+
+    hub.message(first, {
+      focused: false,
+      t: "focus",
+      visible: true,
+    });
+
+    hub.message(first, {
+      issues: [issue("a")],
+      left: NOTHING_LEFT,
+      seq: 1,
+      settled: true,
+      t: "state",
+    });
+
+    hub.message(second, {
+      focused: true,
+      t: "focus",
+      visible: true,
+    });
+
+    hub.message(second, {
+      issues: [issue("b")],
+      seq: 1,
+      settled: true,
+      t: "state",
+    });
+
+    const waiting = hub.query({ after: 1, origins: [], timeout: 1000 });
+
+    hub.message(second, {
+      issues: [issue("c")],
+      seq: 2,
+      settled: true,
+      t: "state",
+    });
+
+    hub.message(first, {
+      issues: [],
+      left: { closed: [], fixed: ["ka"], removed: [] },
+      seq: 2,
+      settled: true,
+      t: "state",
+    });
+
+    const answer = await waiting;
+
+    expect({
+      answer: answer.ok ? [answer.tab.id, answer.diff?.fixed] : answer.reason,
+      empty: empty.ok ? "found" : empty.reason,
+    }).toStrictEqual({ answer: ["first", ["a"]], empty: "no_tab" });
+  });
+
+  it("refuses a tab id that could not be passed back as --tab", () => {
+    const { hub } = hubOf();
+
+    expect([
+      pairTab(hub, ORIGIN, "ok-1_A").joined,
+      pairTab(hub, ORIGIN, "x; rm -rf ~").joined,
+    ]).toStrictEqual([true, false]);
   });
 
   it("times out when nothing new arrives", async () => {

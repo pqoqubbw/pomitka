@@ -238,11 +238,11 @@ wcag 2.2 aa: 1 fail, 1 to review, 31 checked clean, 22 left to a person
 | exit code | meaning |
 | --- | --- |
 | 0 | no certain issues |
-| 1 | certain issues, or a finding hidden instead of fixed |
-| 2 | wrong arguments, no URLs, a broken config, a page that needs a sign-in, `init` without `--yes` when it can't ask you, or `now` without a tab |
+| 1 | certain issues, a finding hidden instead of fixed, or in `now` a finding you confirmed as a bug |
+| 2 | wrong arguments, no URLs, a broken config, a page that needs a sign-in, `init` without `--yes` when it can't ask you, or `now` without a connected tab |
 | 3 | a page, the build or the install failed |
 | 4 | no usable Chrome |
-| 5 | a page didn't settle or pomitka failed on it |
+| 5 | a page didn't settle or pomitka failed on it, or `now --after` couldn't compare because the tab moved to another page or a dialog closed |
 | 130, 143 | interrupted or terminated |
 
 When several apply, the code is 4, then 3, 2, 1 and 5, in that order. One URL failing never stops the others.
@@ -285,7 +285,16 @@ npx pomitka now
 npx pomitka now --after 42
 ```
 
-The first prints the tab's findings and a revision number, `rev`. The second waits until the tab has checked again after a code change, then prints what was fixed, what is new and what is still there. `--timeout s` sets how long to wait (15 s, or 20 s with `--after`, at most 120 s), and `--tab id` picks a tab. Otherwise a connected tab wins, then the focused one, then the one you used last. With a config, only tabs on that project's addresses count.
+The first prints a line with the tab's id, its URL and a revision number, `rev`, then the tab's findings with their fix lines. The second waits until the same tab has checked again after a code change, then prints what was fixed, what was removed, what is new and what is still there, and what is left by tier. `--timeout s` sets how long to wait (15 s, or 20 s with `--after`, at most 120 s), and `--tab id` picks a tab. Otherwise `--after` reads the tab that made that `rev`, and a plain `now` takes a connected tab first, then the focused one, then the one you used last. With a config, only tabs on that project's addresses count. When findings remain, the `next:` line names the tab: `pomitka now --tab <id> --after <rev>`.
+
+`now` only reads tabs that are still connected. When the tab was closed or lost its connection, it prints the age and URL of the tab's last check instead of its findings and exits 2 with `reason: "tab_gone"`. Reopen the tab, or check the page headless with `check`. A tab that reloads tells the service first, so `now` waits for it to come back, up to `--timeout`. Pages that `check` opens never count as open tabs.
+
+What `--after` counts:
+
+- The tab tracks each finding by its element, not by its selector. A finding is `fixed` when its element is still on the page and the finding is gone. It is `removed` when its element left the page or stopped rendering, when the element was replaced (a `div` that became a `button`), or when pomitka can't tell, such as after a reload. Removed is not a fix, so `now` exits 5 when nothing else fails, and `next:` is a fresh `now` for that tab. When the element sat in a dialog, popover or menu that is closed now, `now` says so: open it again first.
+- When the tab moved to another page (another path, or another `#/` route) since that `rev`, `now` compares nothing and exits 5 when nothing else fails. A different query string or a trailing slash is the same page. It names both URLs, and says when the new page looks like a sign-in.
+- A tab that runs an older pomitka can't tell fixed from removed, so `now` counts them as fixed and asks you to reload the tab. A `now` that meets an older service stops it and starts its own.
+- A finding you marked `fine` on its card is shown as such and leaves the counts. One you confirmed as a bug counts like a certain finding, so `now` exits 1 until it is fixed.
 
 The tab reaches the CLI through a small local service that `now` starts when it needs it. It keeps findings in memory, answers only processes of your own user, and stops after 30 minutes without tabs.
 
@@ -519,7 +528,7 @@ pomitka rechecks only what changed, in 4 ms slices that leave room for every fra
 
 pomitka treats the checked page as hostile:
 
-- The CLI runs its checks in a separate JavaScript context the page can't reach, so a page can't forge its report.
+- `check` runs in a separate JavaScript context the page can't reach, so a page can't forge its report. `now` is different: it reads what pomitka reports inside your open tab, and any script on that page can change it, answers included. Its JSON lists those fields under `untrusted`.
 - Text from the page has control characters stripped and is marked as untrusted.
 - Finding markup keeps values only for safe attributes, so tokens, emails and passwords stay out of reports.
 
