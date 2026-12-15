@@ -211,6 +211,7 @@ export default defineConfig({
         "packages/*/test/cli-auth.integration.test.ts",
         "packages/*/test/cli-trust.integration.test.ts",
         "packages/*/test/cli-server.integration.test.ts",
+        "packages/*/test/cli-pages.integration.test.ts",
         "packages/*/test/cli-kit.ts",
         "packages/*/test/live.integration.test.ts",
         "packages/*/test/live-vite.integration.test.ts",

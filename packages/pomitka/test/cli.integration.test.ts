@@ -1,11 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import type { Server } from "node:http";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { COVERED_REASON } from "../src/core/reasons";
 import {
   BROKEN,
   CHROME_PATH,
@@ -37,39 +35,6 @@ const RELOADS_FOREVER = page(
 const HIDDEN = page(
   '<p aria-hidden="true" style="color:#ccc;background:#fff;font-size:16px">faint words in a paragraph</p><div>odd</div>'
 );
-
-const ESCAPE =
-  '<slot></slot><div style="position:absolute;left:0;top:0;width:160px;height:22px;background:#eee"></div>';
-
-const overlapPage = (
-  box: string,
-  script = ""
-): string => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>overlap</title>
-<style>
-  main { display: flex; flex-wrap: wrap; gap: 4px; margin-right: 240px; }
-  .low { color: #bbb; background: #fff; font: 12px/1.2 sans-serif; }
-  .f { display: inline-block; width: 20px; height: 10px; }
-  .box { position: fixed; left: 1060px; top: 200px; display: flex; }
-  .host { width: 6px; }
-</style></head><body><main id="m"></main>
-<div class="box">${box}<span class="low">faint covered</span></div>
-<script>
-  let markup = "";
-  for (let i = 0; i < 30; i += 1) markup += '<span class="low">aa</span>';
-  markup += '<i class="f"></i>'.repeat(20000);
-  document.getElementById("m").innerHTML = markup;
-  ${script}
-</script></body></html>`;
-
-const OVERLAPS: Record<string, string> = {
-  "/closed": overlapPage(
-    '<div class="host" id="closed"><i>x</i></div>',
-    `document.getElementById("closed").attachShadow({ mode: "closed" }).innerHTML = '${ESCAPE}';`
-  ),
-  "/declared": overlapPage(
-    `<div class="host"><template shadowrootmode="closed">${ESCAPE}</template><i>x</i></div>`
-  ),
-};
 
 describe.concurrent("pomitka cli", () => {
   it("ships a script tag build that works without a charset", () => {
@@ -431,77 +396,6 @@ describe.concurrent("pomitka cli", () => {
   );
 });
 
-describe.concurrent("pomitka cli overlaps", () => {
-  it(
-    "keeps text under a closed shadow overlay out of certain",
-    async () => {
-      const server = createServer((request, response) => {
-        response.setHeader("content-type", "text/html");
-        response.end(OVERLAPS[request.url ?? ""] ?? "");
-      });
-
-      await new Promise<void>((resolve) => {
-        server.listen(0, "127.0.0.1", resolve);
-      });
-
-      const address = server.address();
-      const port =
-        typeof address === "object" && address !== null ? address.port : 0;
-      const cwd = scratch("pomitka-overlap-");
-
-      try {
-        const checked = await runCli(
-          [
-            "check",
-            "--json",
-            "--all",
-            `http://127.0.0.1:${port}/closed`,
-            `http://127.0.0.1:${port}/declared`,
-          ],
-          cwd
-        );
-        const doc = JSON.parse(checked.stdout) as {
-          reports: {
-            issues: {
-              rule: string;
-              tier: string;
-              reason?: string;
-              text: string;
-            }[];
-          }[];
-        };
-
-        expect(
-          doc.reports.map((report) => {
-            const contrast = report.issues.filter(
-              (issue) => issue.rule === "contrast"
-            );
-            const covered = contrast.find(
-              (issue) => issue.text === "faint covered"
-            );
-
-            return {
-              certain: contrast.filter((issue) => issue.tier === "certain")
-                .length,
-              covered: `${covered?.tier ?? "none"} ${covered?.reason ?? ""}`,
-            };
-          })
-        ).toStrictEqual([
-          { certain: 30, covered: `review ${COVERED_REASON}` },
-          { certain: 30, covered: `review ${COVERED_REASON}` },
-        ]);
-      } finally {
-        await new Promise<void>((resolve) => {
-          server.close(() => {
-            resolve();
-          });
-        });
-      }
-    },
-    TIMEOUT_MS
-  );
-});
-
 describe.concurrent("pomitka cli without a page", () => {
   it("refuses a missing CHROME_PATH with exit 4", async () => {
     const cwd = scratch("pomitka-chrome-");
@@ -642,76 +536,4 @@ describe.concurrent("pomitka cli without a page", () => {
       "✗ can't set up pomitka in a workspace root.\n  run init inside the app folder. apps found: apps/web\nnext: cd apps/web && npx pomitka init --yes\n",
     ]);
   });
-});
-
-const INNER = page("<button></button>");
-
-const serveFrames = async (
-  routes: Record<string, string>
-): Promise<{ server: Server; port: number }> => {
-  const server = createServer((request, response) => {
-    response.setHeader("content-type", "text/html");
-    response.end(routes[request.url ?? "/"] ?? INNER);
-  });
-
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const address = server.address();
-
-  return {
-    port: typeof address === "object" && address !== null ? address.port : 0,
-    server,
-  };
-};
-
-describe.concurrent("pomitka cli with frames", () => {
-  it(
-    "checks same-origin and cross-site frames and names the frame",
-    async () => {
-      const other = await serveFrames({});
-      const outer = await serveFrames({
-        "/": page(
-          `<iframe src="/inner" title="same"></iframe><iframe src="http://localhost:${other.port}/inner" title="other"></iframe><iframe src="/bare" title="tracker" style="width:0;height:0;border:0"></iframe>`
-        ),
-        "/bare": "<!doctype html><html><body><p>pixel</p></body></html>",
-      });
-
-      try {
-        const checked = await runCli(
-          ["check", "--json", `http://127.0.0.1:${outer.port}/`],
-          scratch("pomitka-frames-")
-        );
-        const { reports } = JSON.parse(checked.stdout) as {
-          reports: { issues: { rule: string; frame?: string }[] }[];
-        };
-        const issues = reports[0]?.issues ?? [];
-        const frames = issues
-          .filter((issue) => issue.rule === "name")
-          .map((issue) => new URL(issue.frame ?? "about:blank").host)
-          .toSorted();
-
-        expect(frames).toStrictEqual([
-          `127.0.0.1:${outer.port}`,
-          `localhost:${other.port}`,
-        ]);
-
-        expect(
-          issues.filter((issue) => String(issue.frame).endsWith("/bare"))
-        ).toStrictEqual([]);
-      } finally {
-        await Promise.all(
-          [outer.server, other.server].map(async (server) => {
-            await new Promise<void>((resolve) => {
-              server.close(() => {
-                resolve();
-              });
-            });
-          })
-        );
-      }
-    },
-    TIMEOUT_MS
-  );
 });
