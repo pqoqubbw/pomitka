@@ -13,6 +13,7 @@ const UNTRUSTED = [
   "markup",
   "component",
   "fix",
+  "elsewhere",
   "frame",
   "url",
   "tab",

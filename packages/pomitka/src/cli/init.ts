@@ -97,7 +97,7 @@ const DARK_DEPENDENCIES = ["next-themes", "mode-watcher"];
 const DARK_SIGNS: readonly RegExp[] = [
   /prefers-color-scheme\s*:\s*dark/u,
   /@custom-variant\s+dark\b/u,
-  /\bdarkMode\s*:/u,
+  /\bdarkMode\s*:\s*["'`[]/u,
   /["'`\s]dark:[\w[-]/u,
   /(?:^|[\s,}])(?::root|html)?\.dark\b[^-\w]/mu,
   /\[data-theme=["']?dark/u,
@@ -637,7 +637,7 @@ const writeLine = (write: Write, file: string): string => {
 
 const formatPlan = (plan: Plan, cwd: string): string => {
   const lines = [
-    `${plan.framework === "plain" ? "plain html" : plan.framework} project, dev server at ${plan.base}${plan.dark ? ", dark mode found, so checks run in light and dark" : ""}`,
+    `${plan.framework === "plain" ? "plain html" : plan.framework} project, dev server at ${plan.base}${plan.dark ? ", dark mode styles found, so checks run in light and dark" : ""}`,
     "",
   ];
 

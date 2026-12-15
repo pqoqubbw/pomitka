@@ -61,7 +61,7 @@ const FLAGS: readonly Flag[] = [
   },
   {
     choices: SCHEMES,
-    help: "light, dark or both (default: config, else light)",
+    help: "(default: config, else light)",
     name: "--scheme",
     value: "light|dark|both",
   },

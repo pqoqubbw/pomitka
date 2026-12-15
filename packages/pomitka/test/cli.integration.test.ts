@@ -470,7 +470,7 @@ describe.concurrent("pomitka cli", () => {
         cwd
       );
       const doc = JSON.parse(checked.stdout) as {
-        reports: { error?: { reason: string; next?: string } }[];
+        reports: { error?: { reason: string; hint?: string } }[];
       };
 
       expect({
@@ -481,7 +481,7 @@ describe.concurrent("pomitka cli", () => {
         ),
       }).toMatchObject({
         code: 3,
-        error: { next: "start the dev server", reason: "page_error" },
+        error: { hint: "start the dev server", reason: "page_error" },
         waiting: true,
       });
     },
@@ -568,11 +568,20 @@ describe.concurrent("pomitka cli", () => {
       const checked = await runCli(["check", "--json", "/settings"], cwd);
       const verified = await runCli(["verify", "--json"], cwd);
 
+      const diff = JSON.parse(verified.stdout) as {
+        new: { url: string }[];
+        still: { url: string }[];
+      };
+
       expect({
         check: docOf(checked.stdout),
+        fresh: diff.new.length,
+        still: diff.still.map((entry) => entry.url),
         verify: docOf(verified.stdout),
       }).toMatchObject({
         check: { scheme: "both", summary: { urls: 1 } },
+        fresh: 0,
+        still: [served.url, `${served.url}settings`],
         verify: { scheme: "both", summary: { urls: 2 } },
       });
     },

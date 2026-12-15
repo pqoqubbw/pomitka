@@ -140,6 +140,11 @@ describe(guard, () => {
           </div>
         </main>
       </div>
+      <div style="position: relative">
+        <div style="height: 100px; overflow: auto">
+          <p id="lifted" style="position: absolute; top: 500px">lifted</p>
+        </div>
+      </div>
     `;
 
     expect(

@@ -78,7 +78,7 @@ import { createOutput } from "./output";
 import type { Output } from "./output";
 import { SERVER_WAIT_MS, isReport, mergePasses } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
-import { auditSchemes, schemeText, schemesOf } from "./scheme";
+import { auditSchemes, onlyInOf, schemeText, schemesOf } from "./scheme";
 import { STATE_DIR, readState, trackedState, writeState } from "./state";
 import { LAST_FILE } from "./util";
 
@@ -454,12 +454,12 @@ const nextAfter = (
   ) {
     signIn();
   } else if (runs.some((run) => run.error !== undefined)) {
-    const first = runs.find((run) => run.error?.next !== undefined)?.error;
+    const hint = runs.find((run) => run.error?.hint !== undefined)?.error?.hint;
 
     output.next(
-      first?.next === undefined
+      hint === undefined
         ? `${runner} pomitka ${command}`
-        : `${first.next}, then ${runner} pomitka ${command}`
+        : `${hint}, then ${runner} pomitka ${command}`
     );
   } else if (exit === EXIT_ISSUES) {
     output.next(`${runner} pomitka verify`);
@@ -646,12 +646,51 @@ const readBefore = (file: string, shown: string, runner: string): Report[] => {
   }
 };
 
-const configUrls = (found: Found | null): string[] => {
+const configUrls = (
+  found: Found | null,
+  origins: ReadonlySet<string>
+): string[] => {
   try {
-    return urlsOf([], found?.config ?? {});
+    return urlsOf([], found?.config ?? {}).filter((url) =>
+      origins.has(new URL(url).origin)
+    );
   } catch {
     return [];
   }
+};
+
+const originsOf = (reports: readonly Report[]): Set<string> =>
+  new Set(
+    reports.flatMap((report) => {
+      try {
+        return [new URL(report.url).origin];
+      } catch {
+        return [];
+      }
+    })
+  );
+
+const hasScheme = (schemes: Schemes | undefined, scheme: string): boolean =>
+  schemes === "both" || schemes === scheme;
+
+const firstSeen = (
+  diff: ReturnType<typeof guardDiff>,
+  before: readonly Report[]
+): ReturnType<typeof guardDiff> => {
+  const urls = new Set(before.map((report) => report.url));
+  const schemes = schemesOf(before[0]);
+
+  const fresh = (entry: Entry): boolean => {
+    const only = onlyInOf(entry.issue);
+
+    return !urls.has(entry.url) || (only !== null && !hasScheme(schemes, only));
+  };
+
+  return {
+    ...diff,
+    added: diff.added.filter((entry) => !fresh(entry)),
+    still: [...diff.still, ...diff.added.filter((entry) => fresh(entry))],
+  };
 };
 
 const unionOf = (
@@ -692,9 +731,12 @@ const runVerify = async (
   const before = withCarried(raw, carried);
   const urls = [
     ...new Set(
-      [...configUrls(found), ...before.map((report) => report.url)].filter(
-        (url) => WEB_URL.test(url)
-      )
+      [
+        ...(parsed.against === undefined
+          ? configUrls(found, originsOf(before))
+          : []),
+        ...before.map((report) => report.url),
+      ].filter((url) => WEB_URL.test(url))
     ),
   ];
   const level = parsed.level ?? before[0]?.level;
@@ -709,7 +751,10 @@ const runVerify = async (
 
   const scheme: Schemes =
     parsed.scheme ??
-    unionOf(found?.config.scheme, schemesOf(before[0])) ??
+    unionOf(
+      parsed.against === undefined ? found?.config.scheme : undefined,
+      schemesOf(before[0])
+    ) ??
     "light";
   const view = viewOf(output, parsed, urls);
   const auth = await sessionOf(
@@ -765,13 +810,16 @@ const runVerify = async (
   const checked = new Set(ok.map((run) => run.url));
   const okOf = (list: readonly Run[]): Report[] =>
     list.filter((run) => checked.has(run.url)).map((run) => run.report);
-  const diff = guardDiff(
-    diffRuns(
-      before.filter((report) => checked.has(report.url)),
-      okOf(pair.first),
-      okOf(pair.second)
+  const diff = firstSeen(
+    guardDiff(
+      diffRuns(
+        before.filter((report) => checked.has(report.url)),
+        okOf(pair.first),
+        okOf(pair.second)
+      ),
+      pair.second.filter((run) => checked.has(run.url))
     ),
-    pair.second.filter((run) => checked.has(run.url))
+    before
   );
   const incomplete = runs.some((run) => statusOf(run) === "incomplete");
 

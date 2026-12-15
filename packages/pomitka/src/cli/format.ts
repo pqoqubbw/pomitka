@@ -83,7 +83,7 @@ type ErrorJson = {
   message: string;
   reason: string;
   details?: readonly string[];
-  next?: string;
+  hint?: string;
   auth?: SignIn;
 };
 
@@ -638,7 +638,7 @@ const errorJson = (failure: Failure): ErrorJson => ({
   ...(failure.details === undefined || failure.details.length === 0
     ? {}
     : { details: failure.details }),
-  ...(failure.next === undefined ? {} : { next: failure.next }),
+  ...(failure.hint === undefined ? {} : { hint: failure.hint }),
 });
 
 const reportJson = (run: Run, limit: number): ReportJson => {

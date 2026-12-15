@@ -508,7 +508,7 @@ const refusedFailure = (
       ...(local ? ["start the dev server, then check again"] : []),
     ],
     headline: `couldn't load ${label}: ${netText(errorText)}`,
-    ...(local ? { next: "start the dev server" } : {}),
+    ...(local ? { hint: "start the dev server" } : {}),
     reason: "page_error",
   });
 };

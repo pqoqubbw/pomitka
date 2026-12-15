@@ -1582,6 +1582,10 @@ describe(planInit, () => {
         "node_modules/x/a.css": "@media (prefers-color-scheme: dark) {}",
       }),
       schemeOf({ "src/app.tsx": "const dark = true;" }),
+      schemeOf({ "tailwind.config.js": "export default { darkMode: false };" }),
+      schemeOf({
+        "tailwind.config.js": 'export default { darkMode: "class" };',
+      }),
     ]).toStrictEqual([
       "both",
       "both",
@@ -1590,6 +1594,8 @@ describe(planInit, () => {
       undefined,
       undefined,
       undefined,
+      undefined,
+      "both",
     ]);
   });
 

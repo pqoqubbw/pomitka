@@ -125,13 +125,22 @@ const intoScroller = (rect: DOMRect, node: Element): DOMRect | null => {
   );
 };
 
+const holdsAbsolute = (style: CSSStyleDeclaration): boolean =>
+  style.position !== "static" ||
+  style.transform !== "none" ||
+  style.filter !== "none" ||
+  style.contain.includes("paint") ||
+  style.contain.includes("layout");
+
 const isOutside = (el: Element, found: DOMRect): boolean => {
   const root = DOC.documentElement(document);
   const body = DOC.body(document);
   const shown = getComputedStyle(root);
   const lent = shown.overflowX === "visible" && shown.overflowY === "visible";
+  const own = getComputedStyle(el);
   let rect = found;
-  let pinned = getComputedStyle(el).position === "fixed";
+  let pinned = own.position === "fixed";
+  let lifted = own.position === "absolute";
 
   for (
     let node = parentOf(el);
@@ -139,6 +148,10 @@ const isOutside = (el: Element, found: DOMRect): boolean => {
     node = parentOf(node)
   ) {
     const style = getComputedStyle(node);
+
+    if (lifted && !holdsAbsolute(style)) {
+      continue;
+    }
 
     if (
       (node !== body || !lent) &&
@@ -154,16 +167,19 @@ const isOutside = (el: Element, found: DOMRect): boolean => {
     }
 
     pinned = style.position === "fixed";
+    lifted = style.position === "absolute";
   }
 
   const left = rect.left + (pinned ? 0 : scrollX);
   const top = rect.top + (pinned ? 0 : scrollY);
+  const width = pinned ? innerWidth : root.scrollWidth;
+  const height = pinned ? innerHeight : root.scrollHeight;
 
   return (
     left + rect.width <= 0 ||
     top + rect.height <= 0 ||
-    left >= root.scrollWidth ||
-    top >= root.scrollHeight
+    left >= width ||
+    top >= height
   );
 };
 
