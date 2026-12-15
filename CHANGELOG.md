@@ -2,6 +2,23 @@
 
 Every release of pomitka, newest first. The npm package and the Chrome extension share one version. The `/release` skill adds each entry, and the GitHub release copies it. The extension zip of each version is under GitHub releases as `extension-v*`. The site shows the same list at https://pomitka.com/changelog.
 
+## 0.0.3 (2026-12-15)
+
+- pomitka is now licensed under PolyForm Shield 1.0.0 instead of MIT. You can use it for free in any project, commercial ones included, and change it and ship it with your app, but you can't use it to build a product that competes with pomitka. Versions 0.0.2 and earlier stay under MIT.
+- `contrast` decides text over layered backgrounds by replaying the paint stack: it copies the layers under the text, lets the browser draw them and reads the pixels behind each line. Text over gradients, tints, shadows, frosted panels, blurred layers, pseudo-elements, canvases, videos and colors outside sRGB now gets a verdict where it used to be `review`. Safari keeps the verdicts from styles alone.
+- Contrast findings report the colors and the ratio the browser painted, not the ones the styles suggest.
+- `contrast` judges text that scrolls over a fixed background by the part of it the text can reach, and text that a looping marquee carries under a mask along its whole path, so the verdict no longer depends on the scroll position or on when the check ran.
+- `contrast` also decides text cut by an edge fade, text filled with a gradient, text behind `blur(0px)`, sidebar items under a fixed header fade, pills filled by a blended pseudo-element and text under a script-driven opacity, and skips text inside `clip-path` screen-reader-only wrappers.
+- `placeholder-contrast` compares the background with the line the placeholder paints in, not with the whole input.
+- `non-text-contrast` follows `<use>` sprites in the same document, reads white masks, and judges switches and icon segments by their parts.
+- `target` measures wrapped inline targets line by line, judges targets in inner scrollers wherever a scroll can bring them, and counts text beside a target only when it sits on the target's line.
+- `aria-required` exempts only the attribute an element's native semantics supply, so `<h2 role="checkbox">` without `aria-checked` is now reported.
+- `transition-all` explains why `transition: all` is a problem instead of suggesting the same replacement for every element.
+- Page rules run again when the page scrolled or changed while they measured, so their findings no longer stay at `review` by chance.
+- `createPomitka()` on a document without a `<body>` returns an instance that reports an `error` event instead of throwing, and `pomitka check` exits with 3 on such a page.
+- No ring is drawn for a field hidden inside a collapsed box with `overflow: hidden`, chips stay off other rings and raised panels, and every ring keeps its chip.
+- Extension: a page without a `<body>` shows a count of 0 instead of failing.
+
 ## 0.0.2 (2026-12-09)
 
 - `contrast` reports `certain` only when it can prove the failure and passes text only when it can prove it is readable. Everything in between is `review`, with a reason that says what could not be decided.
