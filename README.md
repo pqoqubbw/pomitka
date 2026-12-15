@@ -95,7 +95,7 @@ import { start } from "pomitka";
 start();
 ```
 
-**Vite.** Also add the plugin. It lets coding agents read your open tab through the dev server (see [The tab you have open](#the-tab-you-have-open)):
+**Vite.** Also add the plugin. It lets coding agents read your open tab through the dev server (see [The tab you have open](#the-tab-you-have-open)), and it tells `check` which project the server runs, so a check doesn't audit another worktree's server by mistake (see [The right dev server](#the-right-dev-server)):
 
 ```ts
 import react from "@vitejs/plugin-react";
@@ -215,6 +215,7 @@ A finding that went away because its element was hidden (`aria-hidden`, `display
 
 | flag | what it does |
 | --- | --- |
+| `--base url` | join paths and config routes to this URL instead of the config's `base`, for one run |
 | `--level aaa` | check at AAA |
 | `--wcag 2.1` | check against WCAG 2.1 |
 | `--all` | also list review and improve findings |
@@ -222,6 +223,7 @@ A finding that went away because its element was hidden (`aria-hidden`, `display
 | `--scheme dark`, `--scheme both` | check in dark mode, or in light and dark in one run; overrides `scheme` in the config |
 | `--storage-state file` | sign in with a Playwright storage state; `-` reads it from stdin |
 | `--against file` | let `verify` compare with this report instead of the last one |
+| `--insecure-localhost` | load local dev servers with a self-signed or untrusted certificate |
 | `--json` | print one JSON document |
 | `--format github` | GitHub Actions annotations; on by itself when `GITHUB_ACTIONS=true` |
 
@@ -239,7 +241,7 @@ wcag 2.2 aa: 1 fail, 1 to review, 31 checked clean, 22 left to a person
 | --- | --- |
 | 0 | no certain issues |
 | 1 | certain issues, a finding hidden instead of fixed, or in `now` a finding you confirmed as a bug |
-| 2 | wrong arguments, no URLs, a broken config, a page that needs a sign-in or sent the browser to another page, `init` without `--yes` when it can't ask you, or `now` without a connected tab |
+| 2 | wrong arguments, no URLs, a broken config, a page that needs a sign-in or sent the browser to another page, a local server that runs another project or has an untrusted certificate, `init` without `--yes` when it can't ask you, or `now` without a connected tab |
 | 3 | a page, the build or the install failed |
 | 4 | no usable Chrome |
 | 5 | a page didn't settle or pomitka failed on it, or `now --after` couldn't prove a fix because findings went away with their element or the tab moved to another page, and no certain or confirmed findings remain |
@@ -275,6 +277,29 @@ The cache folder is `POMITKA_CACHE_DIR` when you set it. Otherwise it's `~/Libra
 Each finding has the fields listed in [What a finding contains](#what-a-finding-contains).
 
 </details>
+
+### The right dev server
+
+`check` and `verify` ask a local server (`localhost`, `*.localhost`, `127.x`, `[::1]`) which project it runs before they load a URL built from the config's `base`. The `pomitka/vite` plugin answers at `GET /__pomitka/project`, and only to a process of the same user on the same machine. The answer is an id: an HMAC of the real path of the folder that holds `pomitka.config.json` (or of the Vite root without one), keyed with a random key that pomitka keeps in your user cache. The folder name and path never leave the machine. When the id belongs to another folder, say another worktree of the repo or an old server still holding the port, the URL fails with `reason: "wrong_server"` and exit code 2, and pomitka opens no page there. A server that doesn't answer counts as this project's, so a server pomitka can't identify is checked as before.
+
+Each app of a monorepo needs its own `pomitka.config.json` for this. With one config at the root, every app maps to the same folder, and pomitka can't tell the docs app from the web app.
+
+To find this project's own server, pomitka reads Next.js's `.next/dev/lock` (written by `next dev` 16 and newer, used only while its process runs) and asks the next 10 ports above the one in `base` plus the usual dev ports (3000 to 3010, 5173 to 5180, 4321 to 4325, 4173, 4200, 8000, 8080, 8788). It skips Storybook's 6006 and 6007. It never switches on its own. The error names the server in `error.server`, and `next:` reruns the same command with `--base`:
+
+```
+✗ can't check http://localhost:5173/: the server at localhost:5173 runs another project.
+  pomitka/vite there serves another project folder
+  this project's dev server answers at http://localhost:5174
+next: npx --no-install pomitka check --base http://localhost:5174
+```
+
+When nothing answers at `base` and this project's server runs on another port, because the port in the config was taken when it started, the URL fails the same way at once instead of waiting 10 s. When `base` answers without an id and `.next/dev/lock` points at another port, pomitka checks `base` and prints a warning with the other address.
+
+`--base` and `POMITKA_BASE` replace the config's `base` for one run; the flag wins over the variable. Paths you pass and the config's routes join it. `verify --base` moves every local URL of the last check onto the new base, keeping path, query and fragment, and compares them as the same pages, so a server that changed port keeps its baseline.
+
+pomitka skips the project check for a full URL you type, such as `check http://localhost:3000/`, and for any run with `--base` or `POMITKA_BASE`. Use them when the check is wrong: a dev server in a container sees another path, or you mean to check another local app.
+
+A local dev server with a self-signed certificate (mkcert without its root installed, `@vitejs/plugin-basic-ssl`, `next dev --experimental-https`) fails with `reason: "untrusted_cert"` and exit code 2, and `next:` repeats the command with `--insecure-localhost`. That flag, or `POMITKA_INSECURE_LOCALHOST=1`, starts Chrome with its `--allow-insecure-localhost` switch, which accepts certificate errors only on `localhost`, `*.localhost`, `127.x` and `[::1]`. Every other host keeps full certificate checks.
 
 ### The tab you have open
 
@@ -387,6 +412,8 @@ Otherwise it stays quiet. It also stays quiet without a note or a transcript, wi
 | `POMITKA_HEADERS` | extra request headers for signed-in checks, as JSON |
 | `POMITKA_AUTH_ORIGINS` | more hosts that may receive a session and headers |
 | `VERCEL_AUTOMATION_BYPASS_SECRET` | Vercel's bypass header for `*.vercel.app` hosts |
+| `POMITKA_BASE` | replaces `base` from the config for one run; `--base` wins over it |
+| `POMITKA_INSECURE_LOCALHOST` | `1` accepts untrusted certificates on loopback hosts, like `--insecure-localhost` |
 | `POMITKA_NO_SANDBOX` | `1` lets a signed-in check run without Chrome's sandbox |
 | `POMITKA_STDIN_SECONDS` | how long `--storage-state -` waits for input (default 120) |
 | `POMITKA_LIVE_PORT` | the port of the local service (default 7457) |

@@ -56,6 +56,7 @@ type AuditOptions = {
   phase?: (phase: Phase, url: string) => void;
   auth?: Auth | null;
   tabs?: number;
+  insecure?: boolean;
 };
 
 const HEADLESS_MARK = `Object.defineProperty(globalThis, Symbol.for("${HEADLESS}"), { value: true });`;
@@ -93,6 +94,7 @@ const NARROW = { height: 256, width: 320 };
 const REFLOW_RULE = "reflow";
 
 const REFUSED = /ERR_CONNECTION_REFUSED/u;
+const CERT_ERROR = "net::ERR_CERT_";
 const NET_ERROR = /^net::ERR_/u;
 const TIMED_OUT = /timed out after/u;
 const CLOSED = /connection closed/u;
@@ -533,10 +535,22 @@ const loadFailure = (label: string, errorText: string): Error =>
     reason: "page_error",
   });
 
+const certFailure = (label: string, errorText: string): Error =>
+  failWith({
+    debug: errorText,
+    details: [
+      "chrome doesn't trust the certificate of this local dev server, like a self-signed one",
+      "--insecure-localhost accepts it on loopback hosts only",
+    ],
+    headline: `couldn't load ${label}: ${netText(errorText)}`,
+    reason: "untrusted_cert",
+  });
+
 const navigate = async (
   session: Session,
   url: string,
-  onWait: () => void
+  onWait: () => void,
+  insecure = false
 ): Promise<number | undefined> => {
   const { cdp, sessionId } = session;
   const deadline = Date.now() + SERVER_WAIT_MS;
@@ -571,6 +585,12 @@ const navigate = async (
         }
 
         await sleep(RETRY_STEP_MS);
+      } else if (
+        !insecure &&
+        errorText.startsWith(CERT_ERROR) &&
+        isLoopback(new URL(url).origin)
+      ) {
+        throw certFailure(session.label, errorText);
       } else {
         throw loadFailure(session.label, errorText);
       }
@@ -1722,9 +1742,14 @@ const auditUrl = async (
   try {
     await tab.ready();
 
-    status = await navigate(session, url, () => {
-      phase("waiting", url);
-    });
+    status = await navigate(
+      session,
+      url,
+      () => {
+        phase("waiting", url);
+      },
+      options.insecure === true
+    );
 
     onLoaded();
 

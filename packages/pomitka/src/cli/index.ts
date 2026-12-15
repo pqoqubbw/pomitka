@@ -17,9 +17,12 @@ import {
   allOf,
   findConfig,
   stateRootOf,
+  baseOverrideOf,
+  isRoute,
   urlsOf,
+  withBase,
 } from "./config";
-import type { Found } from "./config";
+import type { Config, Found, Level } from "./config";
 import type { Scope } from "./coverage";
 import {
   EXIT_CLEAN,
@@ -112,13 +115,15 @@ import { flagOf, renderHelp } from "./meta";
 import { LOCAL_RUNNER, installedAt, modeOf } from "./mode";
 import { createOutput } from "./output";
 import type { Output } from "./output";
+import { projectIdOf, projectKeyOf } from "./project";
 import { routeFilesOf } from "./routes";
 import { SERVER_WAIT_MS, isReport, mergePasses } from "./run";
 import type { AuditOptions, Phase, Run } from "./run";
 import { auditSchemes, onlyInOf, schemeText, schemesOf } from "./scheme";
+import { baseArgs, guardServers } from "./server";
 import { samePage, sameSite, shownUrl } from "./signin";
 import { STATE_DIR, readState, trackedState, writeState } from "./state";
-import { LAST_FILE, isRecord } from "./util";
+import { LAST_FILE, emptyReport, isRecord } from "./util";
 
 type Check = Extract<Parsed, { kind: "check" }>;
 
@@ -151,9 +156,16 @@ const SKILL_URL = new URL("../skills/pomitka/SKILL.md", import.meta.url);
 const STILL_MS = 15_000;
 const STDIN_WAIT_MS = 120_000;
 const MS_PER_SECOND = 1000;
-const GATED = new Set(["auth_required", "redirected"]);
+const GATED = new Set([
+  "auth_required",
+  "redirected",
+  "untrusted_cert",
+  "wrong_server",
+]);
 const PLAIN_ARG = /^[\w./@:+,=-]+$/u;
 const TYPICAL_SECONDS = 10;
+const INSECURE_SWITCH = "--allow-insecure-localhost";
+const INSECURE_FLAG = "--insecure-localhost";
 
 const state: {
   browser: Browser | null;
@@ -255,7 +267,7 @@ const noBrowser = (dlx: string): Failure => ({
 
 const startBrowser = async (
   output: Output,
-  options: { headed?: boolean; sandboxed: boolean }
+  options: { headed?: boolean; sandboxed: boolean; flags?: string[] }
 ): Promise<Browser> => {
   output.progress(`starting chrome${output.glyphs.more}`);
 
@@ -279,9 +291,13 @@ const startBrowser = async (
 const withBrowser = async <T>(
   output: Output,
   work: (cdp: CdpClient) => Promise<T>,
-  auth: Auth | null = null
+  auth: Auth | null = null,
+  insecure = false
 ): Promise<T> => {
-  const browser = await startBrowser(output, { sandboxed: auth !== null });
+  const browser = await startBrowser(output, {
+    sandboxed: auth !== null,
+    ...(insecure ? { flags: [INSECURE_SWITCH] } : {}),
+  });
 
   try {
     return await work(browser.cdp);
@@ -518,7 +534,11 @@ const providersOnly = (runs: readonly Run[]): boolean => {
   );
 };
 
-type Again = { command: string; source?: string | undefined };
+type Again = {
+  command: string;
+  source?: string | undefined;
+  insecure?: boolean | undefined;
+};
 
 const signInNext = (
   output: Output,
@@ -605,6 +625,158 @@ const retryOf = (
   );
 };
 
+const withInsecure = (command: string, on: boolean | undefined): string =>
+  on === true ? `${command} ${INSECURE_FLAG}` : command;
+
+const insecureOf = (flag: boolean | undefined): boolean =>
+  flag === true || process.env.POMITKA_INSECURE_LOCALHOST === "1";
+
+const baseOriginOf = (config: Config): string | null => {
+  if (config.base === undefined) {
+    return null;
+  }
+
+  const [base] = urlsOf([], { base: config.base });
+
+  return base === undefined ? null : originOf(base);
+};
+
+const movedTo = (url: string, origin: string | null): string => {
+  if (origin === null || !WEB_URL.test(url)) {
+    return url;
+  }
+
+  const moved = new URL(url);
+
+  return isLoopback(moved.origin) && moved.origin !== origin
+    ? `${origin}${moved.pathname}${moved.search}${moved.hash}`
+    : url;
+};
+
+const movedReport = (report: Report, origin: string | null): Report => ({
+  ...report,
+  url: movedTo(report.url, origin),
+  ...(report.landed === undefined
+    ? {}
+    : { landed: movedTo(report.landed, origin) }),
+});
+
+const targetOf = (flag: string | undefined, config: Config): string | null =>
+  baseOverrideOf(flag, process.env) === undefined ? null : baseOriginOf(config);
+
+const movedBefore = (
+  raw: readonly Report[],
+  carried: readonly Entry[],
+  origin: string | null
+): { raw: Report[]; carried: Entry[] } => ({
+  carried: carried.map((entry) => ({
+    ...entry,
+    url: movedTo(entry.url, origin),
+  })),
+  raw: raw.map((report) => movedReport(report, origin)),
+});
+
+const nextWithBase =
+  (
+    context: Context,
+    source: string | undefined
+  ): ((server: string) => string) =>
+  (server) =>
+    withSession(
+      `${context.output.mode.runner} pomitka ${baseArgs(
+        withoutState(context.argv),
+        server
+      )
+        .map((arg) => shellArg(arg))
+        .join(" ")}`,
+      source
+    );
+
+const blockedRun = (
+  url: string,
+  error: Failure,
+  shape: { level: Level; scheme: Schemes }
+): Run => ({
+  complete: false,
+  error,
+  report: emptyReport(url, {
+    at: new Date().toISOString(),
+    colorScheme: shape.scheme === "dark" ? "dark" : "light",
+    level: shape.level,
+  }),
+  seconds: 0,
+  url,
+});
+
+type Gate = { pending: string[]; merge: (audited: readonly Run[]) => Run[] };
+
+const gateOf = async (
+  output: Output,
+  input: {
+    found: Found | null;
+    root: string;
+    config: Config;
+    urls: readonly string[];
+    guarded: readonly string[];
+    label: (url: string) => string;
+    command: (server: string) => string;
+    shape: { level: Level; scheme: Schemes };
+  }
+): Promise<Gate> => {
+  const key =
+    input.found === null || input.guarded.length === 0
+      ? null
+      : projectKeyOf(process.env);
+  const guarded =
+    key === null
+      ? { blocked: new Map<string, Failure>(), warnings: [] }
+      : await guardServers({
+          base: baseOriginOf(input.config),
+          command: input.command,
+          id: projectIdOf(input.root, key),
+          label: input.label,
+          root: input.root,
+          urls: input.guarded,
+        });
+
+  for (const warning of guarded.warnings) {
+    output.warn(warning);
+  }
+
+  const pending = input.urls.filter((url) => !guarded.blocked.has(url));
+
+  return {
+    merge: (audited) =>
+      input.urls.flatMap((url) => {
+        const error = guarded.blocked.get(url);
+        const run =
+          error === undefined ? audited[pending.indexOf(url)] : undefined;
+
+        if (error !== undefined) {
+          return [blockedRun(url, error, input.shape)];
+        }
+
+        return run === undefined ? [] : [run];
+      }),
+    pending,
+  };
+};
+
+const pendingOr = async <T>(
+  gate: Gate,
+  empty: T,
+  work: () => Promise<T>
+): Promise<T> => (gate.pending.length === 0 ? empty : await work());
+
+const ownNext = (
+  failed: readonly Run[],
+  retry: string,
+  line: (command: string) => string
+): string | undefined =>
+  failed.some((run) => run.error?.reason === "untrusted_cert")
+    ? line(withInsecure(retry, true))
+    : failed.find((run) => run.error?.next !== undefined)?.error?.next;
+
 const nextAfter = (
   output: Output,
   runs: readonly Run[],
@@ -625,8 +797,7 @@ const nextAfter = (
     const rerun = retryOf(again.command, runs, broken);
     const hint = failed.find((run) => run.error?.hint !== undefined)?.error
       ?.hint;
-    const own = failed.find((run) => run.error?.next !== undefined)?.error
-      ?.next;
+    const own = ownNext(failed, retry.command, line);
     const [only] = runs;
     const landed = only?.error?.landed;
 
@@ -649,7 +820,7 @@ const nextAfter = (
       );
     }
   } else if (exit === EXIT_ISSUES) {
-    output.next(line("verify"));
+    output.next(line(withInsecure("verify", again.insecure)));
   } else if (runs.some((run) => statusOf(run) === "incomplete")) {
     output.next(line(again.command));
   }
@@ -717,7 +888,7 @@ const runCheck = async (
   context: Context
 ): Promise<number> => {
   const { output } = context;
-  const config = found?.config ?? {};
+  const config = withBase(found?.config ?? {}, parsed.base, process.env);
   const urls = urlsOf(parsed.urls, config);
 
   if (urls.length === 0) {
@@ -746,7 +917,10 @@ const runCheck = async (
   const prior = withCarried(raw, carried).filter((report) =>
     wanted.has(report.url)
   );
-  const trusted = parsed.urls.filter((value) => value.includes("://"));
+  const trusted = [
+    ...parsed.urls.filter((value) => value.includes("://")),
+    ...(parsed.base === undefined ? [] : urlsOf([], { base: parsed.base })),
+  ];
   const auth = await sessionOf(
     output,
     {
@@ -776,10 +950,38 @@ const runCheck = async (
     phase: tracker(output, view.label, "checking", schemeText(scheme)),
     probes: probesOf(prior),
   };
-  const runs = await withBrowser(
-    output,
-    async (cdp) => await auditSchemes(cdp, urls, options, scheme),
-    auth
+  const insecure = insecureOf(parsed.insecure);
+  const gate = await gateOf(output, {
+    command: nextWithBase(context, parsed.storageState),
+    config,
+    found,
+    guarded:
+      baseOverrideOf(parsed.base, process.env) === undefined
+        ? urls.filter(
+            (_, index) =>
+              parsed.urls.length === 0 || isRoute(parsed.urls[index] ?? "")
+          )
+        : [],
+    label: view.label,
+    root,
+    shape: { level, scheme },
+    urls,
+  });
+  const runs = gate.merge(
+    gate.pending.length === 0
+      ? []
+      : await withBrowser(
+          output,
+          async (cdp) =>
+            await auditSchemes(
+              cdp,
+              gate.pending,
+              { ...options, insecure },
+              scheme
+            ),
+          auth,
+          insecure
+        )
   );
   const ok = runs.filter((run) => run.error === undefined);
   const checked = new Set(ok.map((run) => run.url));
@@ -822,6 +1024,7 @@ const runCheck = async (
     exit,
     {
       command: withoutState(context.argv).join(" "),
+      insecure: parsed.insecure === true,
       source: parsed.storageState,
     },
     { auth, root }
@@ -855,14 +1058,9 @@ const readBefore = (file: string, shown: string, runner: string): Report[] => {
   }
 };
 
-const configUrls = (
-  found: Found | null,
-  origins: ReadonlySet<string>
-): string[] => {
+const configUrls = (config: Config, origins: ReadonlySet<string>): string[] => {
   try {
-    return urlsOf([], found?.config ?? {}).filter((url) =>
-      origins.has(new URL(url).origin)
-    );
+    return urlsOf([], config).filter((url) => origins.has(new URL(url).origin));
   } catch {
     return [];
   }
@@ -988,14 +1186,19 @@ const runVerify = async (
     });
   }
 
-  const raw = readBefore(nodePath.resolve(root, shown), shown, runner);
-  const carried = readHidden(root);
+  const config = withBase(found?.config ?? {}, parsed.base, process.env);
+  const target = targetOf(parsed.base, config);
+  const { carried, raw } = movedBefore(
+    readBefore(nodePath.resolve(root, shown), shown, runner),
+    readHidden(root),
+    target
+  );
   const before = withCarried(raw, carried);
   const urls = [
     ...new Set(
       [
         ...(parsed.against === undefined
-          ? configUrls(found, originsOf(before))
+          ? configUrls(config, originsOf(before))
           : []),
         ...before.map((report) => report.url),
       ].filter((url) => WEB_URL.test(url))
@@ -1033,39 +1236,61 @@ const runVerify = async (
   );
   const wcag = parsed.wcag ?? before[0]?.wcag;
   const scope: Scope = { level, wcag: wcag ?? "2.2" };
+  const insecure = insecureOf(parsed.insecure);
   const base = {
     auth,
+    insecure,
     label: view.label,
     level,
     ...(wcag === undefined ? {} : { wcag }),
   };
-  const pair = await withBrowser(
-    output,
-    async (cdp) => {
-      const first = await auditSchemes(
-        cdp,
-        urls,
-        {
-          ...base,
-          phase: tracker(output, view.label, "checking", schemeText(scheme)),
-        },
-        scheme
-      );
-      const second = await auditSchemes(
-        cdp,
-        urls,
-        {
-          ...base,
-          phase: tracker(output, view.label, "confirming", schemeText(scheme)),
-          probes: probesOf(before),
-        },
-        scheme
-      );
+  const own = baseOriginOf(config);
+  const gate = await gateOf(output, {
+    command: nextWithBase(context, parsed.storageState),
+    config,
+    found,
+    guarded: urls.filter((url) => target === null && originOf(url) === own),
+    label: view.label,
+    root,
+    shape: { level, scheme },
+    urls,
+  });
 
-      return { first, second };
-    },
-    auth
+  const audited = async (
+    cdp: CdpClient
+  ): Promise<{ first: Run[]; second: Run[] }> => {
+    const first = await auditSchemes(
+      cdp,
+      gate.pending,
+      {
+        ...base,
+        phase: tracker(output, view.label, "checking", schemeText(scheme)),
+      },
+      scheme
+    );
+    const second = await auditSchemes(
+      cdp,
+      gate.pending,
+      {
+        ...base,
+        phase: tracker(output, view.label, "confirming", schemeText(scheme)),
+        probes: probesOf(before),
+      },
+      scheme
+    );
+
+    return { first, second };
+  };
+
+  const passes = await pendingOr(
+    gate,
+    { first: [], second: [] },
+    async () => await withBrowser(output, audited, auth, insecure)
   );
+  const pair = {
+    first: gate.merge(passes.first),
+    second: gate.merge(passes.second),
+  };
   const runs = samePlaces(before, urls, mergePasses(pair.first, pair.second), {
     label: view.label,
     runner,
@@ -1113,7 +1338,11 @@ const runVerify = async (
     output,
     runs,
     exit,
-    { command: "verify", source: parsed.storageState },
+    {
+      command: withInsecure("verify", parsed.insecure),
+      insecure: parsed.insecure,
+      source: parsed.storageState,
+    },
     { auth, root }
   );
 
@@ -1287,7 +1516,7 @@ const runLogin = async (
 
   const [url] = urlsOf(
     parsed.url === undefined ? [] : [parsed.url],
-    found?.config ?? {}
+    withBase(found?.config ?? {}, undefined, process.env)
   );
   const origin = url === undefined ? null : originOf(url);
 

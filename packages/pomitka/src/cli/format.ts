@@ -86,6 +86,7 @@ type ErrorJson = {
   hint?: string;
   auth?: SignIn;
   landed?: string;
+  server?: string;
 };
 
 type ReportJson = SchemeReport & {
@@ -689,6 +690,7 @@ const errorJson = (failure: Failure): ErrorJson => ({
     ? {}
     : { details: failure.details }),
   ...(failure.hint === undefined ? {} : { hint: failure.hint }),
+  ...(failure.server === undefined ? {} : { server: failure.server }),
 });
 
 const reportJson = (run: Run, limit: number): ReportJson => {

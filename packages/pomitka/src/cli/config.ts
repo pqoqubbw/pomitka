@@ -199,6 +199,45 @@ const joinRoute = (base: URL, route: string): string => {
   return parseUrl(`${prefix}${route.replace(/^\/+/u, "")}`, "the route").href;
 };
 
+const baseOverrideOf = (
+  flag: string | undefined,
+  env: Readonly<Record<string, string | undefined>>
+): string | undefined => {
+  const fromEnv = env.POMITKA_BASE?.trim() ?? "";
+
+  return flag ?? (fromEnv === "" ? undefined : fromEnv);
+};
+
+const withBase = (
+  config: Config,
+  flag: string | undefined,
+  env: Readonly<Record<string, string | undefined>>
+): Config => {
+  const value = baseOverrideOf(flag, env);
+
+  if (value === undefined) {
+    return config;
+  }
+
+  const from = flag === undefined ? "POMITKA_BASE" : "--base";
+
+  try {
+    const url = new URL(withScheme(value));
+
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      throw new TypeError(url.protocol);
+    }
+  } catch {
+    throw failWith({
+      details: ["use an http or https url, like http://localhost:3000"],
+      headline: `can't use ${from} ${value}: it is not a valid url.`,
+      reason: flag === undefined ? "config" : "usage",
+    });
+  }
+
+  return { ...config, base: value };
+};
+
 const urlsOf = (positional: string[], config: Config): string[] => {
   const base =
     config.base === undefined
@@ -234,13 +273,16 @@ const urlsOf = (positional: string[], config: Config): string[] => {
     : routes.map((route) => joinRoute(base, route));
 };
 
-export type { Found, Level };
+export type { Config, Found, Level };
 export {
   CONFIG_NAME,
   KEYS,
   allOf,
+  baseOverrideOf,
   findConfig,
+  isRoute,
   parseConfig,
   stateRootOf,
   urlsOf,
+  withBase,
 };
