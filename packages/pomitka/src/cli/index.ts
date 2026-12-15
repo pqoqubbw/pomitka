@@ -538,6 +538,7 @@ type Again = {
   command: string;
   source?: string | undefined;
   insecure?: boolean | undefined;
+  based?: ((server: string) => string) | undefined;
 };
 
 const signInNext = (
@@ -641,19 +642,21 @@ const baseOriginOf = (config: Config): string | null => {
   return base === undefined ? null : originOf(base);
 };
 
-const movedTo = (url: string, origin: string | null): string => {
-  if (origin === null || !WEB_URL.test(url)) {
+type Move = { from: string; to: string } | null;
+
+const movedTo = (url: string, move: Move): string => {
+  if (move === null || !WEB_URL.test(url)) {
     return url;
   }
 
   const moved = new URL(url);
 
-  return isLoopback(moved.origin) && moved.origin !== origin
-    ? `${origin}${moved.pathname}${moved.search}${moved.hash}`
+  return moved.origin === move.from
+    ? `${move.to}${moved.pathname}${moved.search}${moved.hash}`
     : url;
 };
 
-const movedReport = (report: Report, origin: string | null): Report => ({
+const movedReport = (report: Report, origin: Move): Report => ({
   ...report,
   url: movedTo(report.url, origin),
   ...(report.landed === undefined
@@ -664,10 +667,37 @@ const movedReport = (report: Report, origin: string | null): Report => ({
 const targetOf = (flag: string | undefined, config: Config): string | null =>
   baseOverrideOf(flag, process.env) === undefined ? null : baseOriginOf(config);
 
+const configOf = (found: Found | null): Config => found?.config ?? {};
+
+const lastBaseOf = (
+  raw: readonly Report[],
+  config: Config
+): string | undefined => {
+  const origins = raw
+    .map((report) => report.url)
+    .filter((url) => WEB_URL.test(url))
+    .flatMap((url) => originOf(url) ?? []);
+  const own = baseOriginOf(config);
+
+  return own !== null && origins.includes(own)
+    ? own
+    : origins.find((origin) => isLoopback(origin));
+};
+
+const moveOf = (
+  raw: readonly Report[],
+  config: Config,
+  to: string | null
+): Move => {
+  const from = lastBaseOf(raw, config);
+
+  return to === null || from === undefined || from === to ? null : { from, to };
+};
+
 const movedBefore = (
   raw: readonly Report[],
   carried: readonly Entry[],
-  origin: string | null
+  origin: Move
 ): { raw: Report[]; carried: Entry[] } => ({
   carried: carried.map((entry) => ({
     ...entry,
@@ -724,16 +754,21 @@ const gateOf = async (
   }
 ): Promise<Gate> => {
   const key =
-    input.found === null || input.guarded.length === 0
+    input.found === null || input.urls.length === 0
       ? null
       : projectKeyOf(process.env);
   const guarded =
     key === null
-      ? { blocked: new Map<string, Failure>(), warnings: [] }
+      ? {
+          blocked: new Map<string, Failure>(),
+          notes: new Map<string, string>(),
+          warnings: [],
+        }
       : await guardServers({
           base: baseOriginOf(input.config),
           command: input.command,
           id: projectIdOf(input.root, key),
+          named: input.urls.filter((url) => !input.guarded.includes(url)),
           root: input.root,
           urls: input.guarded,
         });
@@ -755,7 +790,23 @@ const gateOf = async (
           return [blockedRun(url, error, input.shape)];
         }
 
-        return run === undefined ? [] : [run];
+        const lock = guarded.notes.get(url);
+
+        if (run === undefined) {
+          return [];
+        }
+
+        return lock === undefined
+          ? [run]
+          : [
+              {
+                ...run,
+                report: {
+                  ...run.report,
+                  server: { lock, warning: "next_elsewhere" as const },
+                },
+              },
+            ];
       }),
     pending,
   };
@@ -775,6 +826,27 @@ const ownNext = (
   failed.some((run) => run.error?.reason === "untrusted_cert")
     ? line(withInsecure(retry, true))
     : failed.find((run) => run.error?.next !== undefined)?.error?.next;
+
+const lockOf = (runs: readonly Run[]): string | undefined =>
+  runs.find((run) => run.report.server !== undefined)?.report.server?.lock;
+
+const cleanNext = (
+  output: Output,
+  runs: readonly Run[],
+  issues: boolean,
+  context: { again: Again; line: (command: string) => string }
+): void => {
+  const { again, line } = context;
+  const lock = lockOf(runs);
+
+  if (lock !== undefined && again.based !== undefined) {
+    output.next(again.based(lock));
+  } else if (issues) {
+    output.next(line(withInsecure("verify", again.insecure)));
+  } else if (runs.some((run) => statusOf(run) === "incomplete")) {
+    output.next(line(again.command));
+  }
+};
 
 const nextAfter = (
   output: Output,
@@ -820,10 +892,8 @@ const nextAfter = (
         hint === undefined ? line(rerun) : `${hint}, then ${line(rerun)}`
       );
     }
-  } else if (exit === EXIT_ISSUES) {
-    output.next(line(withInsecure("verify", again.insecure)));
-  } else if (runs.some((run) => statusOf(run) === "incomplete")) {
-    output.next(line(again.command));
+  } else {
+    cleanNext(output, runs, exit === EXIT_ISSUES, { again, line });
   }
 };
 
@@ -1024,6 +1094,7 @@ const runCheck = async (
     runs,
     exit,
     {
+      based: nextWithBase(context, parsed.storageState),
       command: withoutState(context.argv).join(" "),
       insecure: parsed.insecure === true,
       source: parsed.storageState,
@@ -1187,12 +1258,14 @@ const runVerify = async (
     });
   }
 
-  const config = withBase(found?.config ?? {}, parsed.base, process.env);
+  const stored = configOf(found);
+  const config = withBase(stored, parsed.base, process.env);
   const target = targetOf(parsed.base, config);
+  const read = readBefore(nodePath.resolve(root, shown), shown, runner);
   const { carried, raw } = movedBefore(
-    readBefore(nodePath.resolve(root, shown), shown, runner),
+    read,
     readHidden(root),
-    target
+    moveOf(read, stored, target)
   );
   const before = withCarried(raw, carried);
   const urls = [
@@ -1245,12 +1318,11 @@ const runVerify = async (
     level,
     ...(wcag === undefined ? {} : { wcag }),
   };
-  const own = baseOriginOf(config);
   const gate = await gateOf(output, {
     command: nextWithBase(context, parsed.storageState),
     config,
     found,
-    guarded: urls.filter((url) => target === null && originOf(url) === own),
+    guarded: target === null ? urls : [],
     label: view.label,
     root,
     shape: { level, scheme },
@@ -1340,6 +1412,7 @@ const runVerify = async (
     runs,
     exit,
     {
+      based: nextWithBase(context, parsed.storageState),
       command: withInsecure("verify", parsed.insecure),
       insecure: parsed.insecure,
       source: parsed.storageState,

@@ -18,12 +18,13 @@ type CheckDoc = {
   reports: {
     url: string;
     status: string;
+    server?: { lock: string; warning: string };
     error?: { reason: string; server?: string; details?: string[] };
   }[];
 };
 
 type VerifyDoc = {
-  failed: unknown[];
+  failed: { error: { reason: string; server?: string } }[];
   fixed: unknown[];
   new: unknown[];
   still: { url: string }[];
@@ -178,7 +179,11 @@ describe.concurrent("pomitka cli picks the server", () => {
             refused.code,
             (docOf(refused.stdout) as unknown as CheckDoc).reports[0]?.error,
           ],
-          typed: [typed.code, report(typed.stdout)],
+          typed: [
+            typed.code,
+            report(typed.stdout),
+            typed.stderr.includes("serves another project folder"),
+          ],
         }).toStrictEqual({
           named: [1, [[`${own.url}/`, "ok"]]],
           next: `next: npx pomitka check --scheme light / --base ${own.url}`,
@@ -194,7 +199,7 @@ describe.concurrent("pomitka cli picks the server", () => {
               server: own.url,
             },
           ],
-          typed: [1, [[`${other.url}/`, "ok"]]],
+          typed: [1, [[`${other.url}/`, "ok"]], true],
         });
       } finally {
         await other.close();
@@ -205,7 +210,7 @@ describe.concurrent("pomitka cli picks the server", () => {
   );
 
   it(
-    "refuses a base that is not next while next dev runs on another port",
+    "checks a *.localhost base and notes next dev running on another port",
     async () => {
       const cwd = project();
       const plain = createServer((_request, response) => {
@@ -213,13 +218,13 @@ describe.concurrent("pomitka cli picks the server", () => {
       });
 
       await new Promise<void>((resolve) => {
-        plain.listen(0, "127.0.0.1", resolve);
+        plain.listen(0, "::", resolve);
       });
 
       const address = plain.address();
       const port =
         typeof address === "object" && address !== null ? address.port : 0;
-      const own = `http://127.0.0.1:${port + 1}`;
+      const own = `http://localhost:${port + 1}`;
 
       mkdirSync(path.join(cwd, ".next", "dev"), { recursive: true });
 
@@ -230,24 +235,91 @@ describe.concurrent("pomitka cli picks the server", () => {
 
       writeFileSync(
         path.join(cwd, "pomitka.config.json"),
-        JSON.stringify({ base: `http://127.0.0.1:${port}`, routes: ["/"] })
+        JSON.stringify({ base: `http://app.localhost:${port}`, routes: ["/"] })
       );
 
       try {
         const json = await runCli(["check", "--json"], cwd);
         const text = await runCli(["check"], cwd);
+        const [report] = (docOf(json.stdout) as unknown as CheckDoc).reports;
 
-        expect([
-          json.code,
-          (docOf(json.stdout) as unknown as CheckDoc).reports[0]?.error?.server,
-          nextOf(text.stderr),
-        ]).toStrictEqual([2, own, `next: npx pomitka check --base ${own}`]);
+        expect({
+          code: json.code,
+          next: nextOf(text.stderr),
+          server: report?.server,
+          status: report?.status,
+          warned: text.stdout.includes(
+            `this project's next dev server runs at ${own}`
+          ),
+        }).toStrictEqual({
+          code: 1,
+          next: `next: npx pomitka check --base ${own}`,
+          server: { lock: own, warning: "next_elsewhere" },
+          status: "ok",
+          warned: true,
+        });
       } finally {
         await new Promise<void>((resolve) => {
           plain.close(() => {
             resolve();
           });
         });
+      }
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    "asks which project answers before verify and before a page reads it",
+    async () => {
+      const cwd = project();
+      const [other, own] = await nextDoor(project(), cwd);
+      const probe = `${own.url}/__pomitka/project`;
+
+      writeFileSync(
+        path.join(cwd, "pomitka.config.json"),
+        JSON.stringify({ base: own.url, routes: ["/"] })
+      );
+
+      try {
+        const plain = await fetch(probe);
+        const page = await fetch(probe, {
+          headers: { origin: other.url },
+        });
+        const embedded = await fetch(probe, {
+          headers: { "sec-fetch-site": "same-site" },
+        });
+        const checked = await runCli(["check", "--base", other.url], cwd);
+        const verified = await runCli(["verify", "--json"], cwd);
+        const text = await runCli(["verify"], cwd);
+        const doc = docOf(verified.stdout) as unknown as {
+          failed: { error: { reason: string; server?: string } }[];
+          fixed: unknown[];
+        };
+
+        expect({
+          checked: checked.code,
+          next: nextOf(text.stderr),
+          plain: [
+            plain.status,
+            plain.headers.get("access-control-allow-origin"),
+          ],
+          refused: [page.status, embedded.status],
+          verified: [
+            verified.code,
+            doc.fixed,
+            doc.failed.map((entry) => [entry.error.reason, entry.error.server]),
+          ],
+        }).toStrictEqual({
+          checked: 1,
+          next: `next: npx pomitka verify --base ${own.url}`,
+          plain: [200, null],
+          refused: [404, 404],
+          verified: [2, [], [["wrong_server", own.url]]],
+        });
+      } finally {
+        await other.close();
+        await own.close();
       }
     },
     TIMEOUT_MS
@@ -272,21 +344,30 @@ describe.concurrent("pomitka cli picks the server", () => {
 
       await first.close();
 
-      const moved = await startVite(cwd, 0);
+      const moved = await startVite(cwd, Number(new URL(first.url).port) + 1);
 
       if (moved === null) {
         throw new Error("vite did not start");
       }
 
       try {
+        const plain = await runCli(["verify", "--json"], cwd);
         const verified = await runCli(
           ["verify", "--json", "--base", moved.url],
           cwd
         );
         const doc = docOf(verified.stdout) as unknown as VerifyDoc;
+        const before = docOf(plain.stdout) as unknown as VerifyDoc;
 
         expect({
           checked: checked.code,
+          plain: [
+            plain.code,
+            before.failed.map((entry) => [
+              entry.error.reason,
+              entry.error.server,
+            ]),
+          ],
           verified: [
             verified.code,
             doc.failed,
@@ -296,6 +377,7 @@ describe.concurrent("pomitka cli picks the server", () => {
           ],
         }).toStrictEqual({
           checked: 1,
+          plain: [2, [["wrong_server", moved.url]]],
           verified: [1, [], [], [], [`${moved.url}/`]],
         });
       } finally {

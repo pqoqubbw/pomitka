@@ -35,8 +35,6 @@ const reasonOf = (run: () => unknown): string | undefined => {
   return undefined;
 };
 
-const NEXT = "next.js";
-
 const looking =
   (servers: Readonly<Record<string, string | null>>): Look =>
   async (origin) => {
@@ -47,10 +45,6 @@ const looking =
     }
 
     const dir = servers[origin] ?? null;
-
-    if (dir === NEXT) {
-      return { next: true, project: null, up: true };
-    }
 
     return {
       project:
@@ -115,11 +109,19 @@ describe("project identity", () => {
   it("checks a server that serves this project or says nothing", async () => {
     await expect(
       guard({ "http://localhost:3000": OURS })
-    ).resolves.toStrictEqual({ blocked: new Map(), warnings: [] });
+    ).resolves.toStrictEqual({
+      blocked: new Map(),
+      notes: new Map(),
+      warnings: [],
+    });
 
     await expect(
       guard({ "http://localhost:3000": null })
-    ).resolves.toStrictEqual({ blocked: new Map(), warnings: [] });
+    ).resolves.toStrictEqual({
+      blocked: new Map(),
+      notes: new Map(),
+      warnings: [],
+    });
   });
 
   it("refuses another project's server and names this project's", async () => {
@@ -178,44 +180,57 @@ describe("project identity", () => {
     ]);
   });
 
-  it("refuses a base that is not next while this project's next dev runs elsewhere", async () => {
-    const plain = await guard(
+  it("notes, never refuses, a base away from this project's next dev lock", async () => {
+    const proxied = await guard(
       { "http://localhost:3000": null },
       { lock: "http://localhost:3001" }
     );
-    const proxied = await guard(
-      { "http://localhost:3000": NEXT },
-      { lock: "http://localhost:3001" }
-    );
     const same = await guard(
+      { "http://localhost:3000": null },
+      { lock: "http://localhost:3000" }
+    );
+    const loopback = await guard(
       { "http://127.0.0.1:3000": null },
       { lock: "http://localhost:3000", urls: ["http://127.0.0.1:3000/"] }
     );
 
-    expect([
-      plain.blocked.get("http://localhost:3000/"),
-      proxied,
-      same,
-    ]).toStrictEqual([
-      {
-        details: [
-          "it is not next.js, and this project's next dev server runs elsewhere (.next/dev/lock)",
-          "this project's dev server answers at http://localhost:3001",
-        ],
-        headline:
-          "can't check http://localhost:3000/: the server at localhost:3000 runs another project.",
-        next: "pomitka check --base http://localhost:3001",
-        reason: "wrong_server",
-        server: "http://localhost:3001",
-      },
+    expect([proxied, same, loopback]).toStrictEqual([
       {
         blocked: new Map(),
-        warnings: [
-          "this project's next dev server runs at http://localhost:3001, not http://localhost:3000. if localhost:3000 is another app, pass --base http://localhost:3001.",
-        ],
+        notes: new Map([
+          ["http://localhost:3000/", "http://localhost:3001"],
+          ["http://localhost:3000/a", "http://localhost:3001"],
+        ]),
+        warnings: [],
       },
-      { blocked: new Map(), warnings: [] },
+      { blocked: new Map(), notes: new Map(), warnings: [] },
+      { blocked: new Map(), notes: new Map(), warnings: [] },
     ]);
+  });
+
+  it("warns, never refuses, when a server you named runs another project", async () => {
+    const found = await guardServers({
+      base: "http://localhost:3000",
+      command: (server) => `pomitka check --base ${server}`,
+      id: projectIdOf(OURS, KEY),
+      lock: null,
+      look: looking({
+        "http://localhost:3000": OURS,
+        "http://localhost:5174": THEIRS,
+        "http://localhost:5175": null,
+      }),
+      named: ["http://localhost:5174/", "http://localhost:5175/"],
+      root: OURS,
+      urls: ["http://localhost:3000/"],
+    });
+
+    expect(found).toStrictEqual({
+      blocked: new Map(),
+      notes: new Map(),
+      warnings: [
+        "pomitka/vite at localhost:5174 serves another project folder. checking it anyway, since you named it.",
+      ],
+    });
   });
 
   it("leaves hosts that are not loopback alone", async () => {

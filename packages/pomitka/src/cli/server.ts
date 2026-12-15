@@ -11,9 +11,7 @@ import { PROJECT_PATH, parseProject } from "./project";
 import type { Project } from "./project";
 import { isRecord, parseJson } from "./util";
 
-type Seen =
-  | { up: false }
-  | { up: true; project: Project | null; next?: boolean };
+type Seen = { up: false } | { up: true; project: Project | null };
 
 type Look = (origin: string) => Promise<Seen>;
 
@@ -22,6 +20,7 @@ type Guard = {
   root: string;
   base: string | null;
   urls: readonly string[];
+  named?: readonly string[];
   command: (base: string) => string;
   look?: Look;
   lock?: string | null;
@@ -29,12 +28,16 @@ type Guard = {
 
 type Verdict = {
   origin: string;
-  other?: Project | null;
+  other?: Project;
   own?: string;
-  warning?: string;
+  lock?: string;
 };
 
-type Guarded = { blocked: Map<string, Failure>; warnings: string[] };
+type Guarded = {
+  blocked: Map<string, Failure>;
+  notes: Map<string, string>;
+  warnings: string[];
+};
 
 const SEE_MS = 2500;
 const MAX_BODY = 1024;
@@ -78,7 +81,12 @@ const samePort = (one: string, two: string): boolean => {
 const seeServer: Look = async (origin) =>
   await new Promise<Seen>((resolve) => {
     const url = new URL(PROJECT_PATH, origin);
-    const connected = { now: false };
+    const { host, hostname } = url;
+    const unknown: Seen = { project: null, up: true };
+
+    if (hostname.endsWith(".localhost")) {
+      url.hostname = "localhost";
+    }
 
     const settle = (seen: Seen): void => {
       clearTimeout(timer);
@@ -87,13 +95,10 @@ const seeServer: Look = async (origin) =>
 
     const onResponse = (response: IncomingMessage): void => {
       let body = "";
-      const next = String(response.headers["x-powered-by"] ?? "").includes(
-        "Next.js"
-      );
 
       if (response.statusCode !== OK) {
         response.destroy();
-        settle({ next, project: null, up: true });
+        settle({ project: null, up: true });
 
         return;
       }
@@ -105,7 +110,7 @@ const seeServer: Look = async (origin) =>
 
         if (body.length > MAX_BODY) {
           response.destroy();
-          settle({ project: null, up: true });
+          settle(unknown);
         }
       });
 
@@ -114,23 +119,26 @@ const seeServer: Look = async (origin) =>
       });
     };
 
+    const options = { headers: { host } };
     const sent =
       url.protocol === "https:"
-        ? httpsRequest(url, { rejectUnauthorized: false }, onResponse)
-        : httpRequest(url, onResponse);
+        ? httpsRequest(
+            url,
+            { ...options, rejectUnauthorized: false, servername: hostname },
+            onResponse
+          )
+        : httpRequest(url, options, onResponse);
     const timer = setTimeout(() => {
       sent.destroy();
-      settle(connected.now ? { project: null, up: true } : { up: false });
+      settle(unknown);
     }, SEE_MS);
 
-    sent.on("socket", (socket) => {
-      socket.once("connect", () => {
-        connected.now = true;
-      });
-    });
-
-    sent.on("error", () => {
-      settle(connected.now ? { project: null, up: true } : { up: false });
+    sent.on("error", (error) => {
+      settle(
+        isRecord(error) && error.code === "ECONNREFUSED"
+          ? { up: false }
+          : unknown
+      );
     });
 
     sent.end();
@@ -211,16 +219,13 @@ const searchOwn = async (
 const otherFailure = (
   input: Guard,
   url: string,
-  own: string | null,
-  other: Project | null
+  own: string | null
 ): Failure => {
   const { host } = new URL(url);
 
   return {
     details: [
-      other === null
-        ? "it is not next.js, and this project's next dev server runs elsewhere (.next/dev/lock)"
-        : "pomitka/vite there serves another project folder",
+      "pomitka/vite there serves another project folder",
       own === null
         ? "start this project's dev server, or pass --base with its url"
         : `this project's dev server answers at ${own}`,
@@ -250,22 +255,10 @@ const verdictOf = async (
   const seen = await look(origin);
   const elsewhere = lock !== null && !samePort(lock, origin) ? lock : null;
 
-  if (
-    seen.up &&
-    seen.project === null &&
-    elsewhere !== null &&
-    origin === input.base
-  ) {
-    return seen.next === true
-      ? {
-          origin,
-          warning: `this project's next dev server runs at ${elsewhere}, not ${origin}. if ${new URL(origin).host} is another app, pass --base ${elsewhere}.`,
-        }
-      : { origin, other: null, own: elsewhere };
-  }
-
   if (seen.up && (seen.project === null || seen.project.id === id)) {
-    return { origin };
+    return seen.project === null && elsewhere !== null && origin === input.base
+      ? { lock: elsewhere, origin }
+      : { origin };
   }
 
   const own = elsewhere ?? (await searchOwn(origin, id, look));
@@ -277,46 +270,70 @@ const verdictOf = async (
   };
 };
 
+const loopbackOf = (urls: readonly string[]): string[] => [
+  ...new Set(
+    urls.flatMap((url) => {
+      const origin = originOf(url);
+
+      return origin !== null && isLoopback(origin) ? [origin] : [];
+    })
+  ),
+];
+
+const namedWarnings = async (
+  origins: readonly string[],
+  id: string,
+  look: Look
+): Promise<string[]> => {
+  const seen = await Promise.all(
+    origins.map(async (origin) => ({ origin, seen: await look(origin) }))
+  );
+
+  return seen.flatMap(({ origin, seen: each }) =>
+    each.up && each.project !== null && each.project.id !== id
+      ? [
+          `pomitka/vite at ${new URL(origin).host} serves another project folder. checking it anyway, since you named it.`,
+        ]
+      : []
+  );
+};
+
 const guardServers = async (input: Guard): Promise<Guarded> => {
   const look = input.look ?? seeServer;
   const { id } = input;
   const lock = input.lock === undefined ? nextLockOf(input.root) : input.lock;
-  const origins = [
-    ...new Set(
-      input.urls.flatMap((url) => {
-        const origin = originOf(url);
-
-        return origin !== null && isLoopback(origin) ? [origin] : [];
-      })
-    ),
-  ];
+  const origins = loopbackOf(input.urls);
+  const named = loopbackOf(input.named ?? []).filter(
+    (origin) => !origins.includes(origin)
+  );
+  const warnings = namedWarnings(named, id, look);
   const verdicts = await Promise.all(
     origins.map(
       async (origin) => await verdictOf(input, origin, { id, lock, look })
     )
   );
   const blocked = new Map<string, Failure>();
+  const notes = new Map<string, string>();
 
-  for (const { origin, other, own } of verdicts) {
+  for (const { lock: note, origin, other, own } of verdicts) {
     for (const url of input.urls) {
       if (originOf(url) !== origin) {
         continue;
       }
 
+      if (note !== undefined) {
+        notes.set(url, note);
+      }
+
       if (other !== undefined) {
-        blocked.set(url, otherFailure(input, url, own ?? null, other));
+        blocked.set(url, otherFailure(input, url, own ?? null));
       } else if (own !== undefined) {
         blocked.set(url, movedFailure(input, url, own));
       }
     }
   }
 
-  return {
-    blocked,
-    warnings: verdicts.flatMap(({ warning }) =>
-      warning === undefined ? [] : [warning]
-    ),
-  };
+  return { blocked, notes, warnings: await warnings };
 };
 
 const baseArgs = (args: readonly string[], server: string): string[] => {

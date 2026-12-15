@@ -18,12 +18,14 @@ type RawSocket = { on: (event: "close", listener: () => void) => void };
 type Asked = {
   url?: string;
   method?: string;
+  headers: { origin?: string; "sec-fetch-site"?: string };
   socket: { remoteAddress?: string; remotePort?: number; localPort?: number };
 };
 
 type Answer = {
   statusCode: number;
   setHeader: (name: string, value: string) => void;
+  removeHeader: (name: string) => void;
   end: (body?: string) => void;
 };
 
@@ -68,6 +70,11 @@ type Plugin = {
 
 const RETRY_MS = 5000;
 const PROJECT_TTL_MS = 1000;
+const CORS_HEADERS = [
+  "access-control-allow-origin",
+  "access-control-allow-credentials",
+  "access-control-expose-headers",
+];
 const START_BACKOFF_MS = 30_000;
 const LOOPBACK_ADDRESS = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
 
@@ -120,10 +127,17 @@ const pomitka = (): Plugin => ({
 
       void (async () => {
         const { localPort, remoteAddress, remotePort } = request.socket;
+        const site = request.headers["sec-fetch-site"];
         const own =
+          request.headers.origin === undefined &&
+          (site === undefined || site === "none") &&
           LOOPBACK_ADDRESS.has(remoteAddress ?? "") &&
           (await samePeer(remotePort, remoteAddress, localPort));
         const project = own ? projectNow() : null;
+
+        for (const name of CORS_HEADERS) {
+          response.removeHeader(name);
+        }
 
         response.setHeader("cache-control", "no-store");
 

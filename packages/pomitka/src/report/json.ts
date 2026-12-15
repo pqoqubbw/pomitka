@@ -58,6 +58,7 @@ type Report = {
   issues: IssueJson[];
   landed?: string;
   signIn?: "possible" | "present";
+  server?: { warning: "next_elsewhere"; lock: string };
 };
 
 const MODULUS = 2_147_483_647;

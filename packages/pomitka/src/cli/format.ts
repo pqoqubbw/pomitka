@@ -370,6 +370,11 @@ const blockOf = (run: Run, view: View): string[] => {
       : [
           `${GAP}${paint.yellow(view.glyphs.warn)} ${run.report.signIn === "possible" ? SIGN_IN_NOTE : SIGN_IN_ASIDE}`,
         ]),
+    ...(run.report.server === undefined
+      ? []
+      : [
+          `${GAP}${paint.yellow(view.glyphs.warn)} this project's next dev server runs at ${run.report.server.lock}, so these findings may be from another app`,
+        ]),
     ...faultLines(run, view),
     ...issueLines(shown, view),
     ...(more > 0 ? [moreLine(more)] : []),
@@ -412,6 +417,9 @@ const summaryText = (
   const signIns = runs.filter(
     (run) => run.error === undefined && run.report.signIn === "possible"
   ).length;
+  const elsewhere = runs.filter(
+    (run) => run.error === undefined && run.report.server !== undefined
+  ).length;
   const clauses = [
     summary.failed > 0
       ? `${summary.failed} of ${plural(summary.urls, "url")} failed`
@@ -429,6 +437,9 @@ const summaryText = (
     summary.hidden > 0 ? `${summary.hidden} hidden instead of fixed` : "",
     signIns > 0
       ? `${plural(signIns, "url")} may show a sign-in form instead of the page`
+      : "",
+    elsewhere > 0
+      ? `${plural(elsewhere, "url")} may be another app than this project's next dev server`
       : "",
     incomplete.length > 0 || summary.failed > 0
       ? ""
