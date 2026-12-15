@@ -982,17 +982,39 @@ const outlined = (
   );
 };
 
+const LONE_BLUR = /^blur\((?<radius>[\d.]+)px\)$/u;
+
+const BLUR_REACH = 3;
+
+const hazeOf = (filter: string): number | null => {
+  if (inertFilter(filter)) {
+    return 0;
+  }
+
+  const radius = LONE_BLUR.exec(filter)?.groups?.radius;
+
+  return radius === undefined ? null : Math.ceil(Number(radius) * BLUR_REACH);
+};
+
 const apart = (
   el: Element,
   style: CSSStyleDeclaration,
   area: DOMRect | null
-): boolean =>
-  area !== null &&
-  style.position === "absolute" &&
-  style.boxShadow === "none" &&
-  style.filter === "none" &&
-  style.outlineStyle === "none" &&
-  !meets(sweptPseudo(blockOf(el, "absolute"), style), grown(area, APART));
+): boolean => {
+  const haze = hazeOf(style.filter);
+
+  return (
+    area !== null &&
+    haze !== null &&
+    style.position === "absolute" &&
+    style.boxShadow === "none" &&
+    style.outlineStyle === "none" &&
+    !meets(
+      grown(sweptPseudo(blockOf(el, "absolute"), style), haze),
+      grown(area, APART)
+    )
+  );
+};
 
 const stirsIn = (el: Element): Animation[] =>
   Element.prototype.getAnimations
@@ -1010,6 +1032,20 @@ const stirsIn = (el: Element): Animation[] =>
 
 const ghost = (el: Element, style: CSSStyleDeclaration): boolean =>
   unseen(style) && stirsIn(el).length === 0;
+
+const newStirred = (): Map<Element, boolean> => new Map();
+
+const stirred = (el: Element, ctx: RuleContext): boolean => {
+  const known = ctx.pass("replay:stirred", newStirred);
+  let moving = known.get(el);
+
+  if (moving === undefined) {
+    moving = stirsIn(el).length > 0;
+    known.set(el, moving);
+  }
+
+  return moving;
+};
 
 const boxedPseudo = (
   el: Element,
@@ -2217,8 +2253,6 @@ const unfit = (node: Node, scene: Scene): boolean => {
 
 const PSEUDOS = ["::before", "::after"] as const;
 
-const STILL = ["transform", "translate", "rotate", "scale"] as const;
-
 const MARGINS = ["margin-top", "margin-right", "margin-bottom", "margin-left"];
 
 const unclipped = (host: Element): boolean => {
@@ -2237,6 +2271,14 @@ const unclipped = (host: Element): boolean => {
   return true;
 };
 
+const SLID = /^(?:none|matrix\(1, 0, 0, 1, [^,()]+, [^,()]+\))$/u;
+
+const slid = (style: CSSStyleDeclaration): boolean =>
+  SLID.test(style.transform) &&
+  ["translate", "rotate", "scale"].every(
+    (name) => style.getPropertyValue(name) === "none"
+  );
+
 const copied = (
   { el, style: host }: Node,
   style: CSSStyleDeclaration,
@@ -2249,13 +2291,13 @@ const copied = (
   style.position === "absolute" &&
   host.display !== "inline" &&
   el.namespaceURI !== SVG &&
-  (STILL.every((name) => style.getPropertyValue(name) === "none") ||
+  (slid(style) ||
     foreTilt(style, pseudoBox(blockOf(el, "absolute"), style)) !== null) &&
   (style.getPropertyValue("zoom") || "1") === "1" &&
   MARGINS.every((name) => style.getPropertyValue(name) === "0px") &&
   !offBase(style, baseOf(), "") &&
   !oddBox(style) &&
-  !oddShape(style) &&
+  !oddShape(style, unscaled(scene)) &&
   !offPalette(style) &&
   backdropOf(style) === "none" &&
   style.outlineStyle === "none" &&
@@ -2324,11 +2366,24 @@ const absent = (
   style.content === "normal" ||
   style.display === "none" ||
   ghost(el, style) ||
-  apart(
+  (apart(
     el,
     style,
     scene.inChain.has(el) ? seenFrom(scene, el, scene.area) : null
-  );
+  ) &&
+    (scene.frame === null || inertFilter(style.filter)) &&
+    !stirred(el, scene.ctx));
+
+const gone = (
+  el: Element,
+  style: CSSStyleDeclaration,
+  scene: Scene,
+  last: boolean
+): boolean =>
+  absent(el, style, scene) ||
+  (scene.open &&
+    !isolates(scene.scope) &&
+    sinksUnder(el, scene.scope, { last, style }));
 
 const besideText = (
   scene: Scene,
@@ -2368,7 +2423,9 @@ const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
   for (const name of PSEUDOS) {
     const style = getComputedStyle(el, name);
 
-    if (absent(el, style, scene)) {
+    const last = name === "::after";
+
+    if (gone(el, style, scene, last)) {
       continue;
     }
 
@@ -2388,7 +2445,6 @@ const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
       continue;
     }
 
-    const last = name === "::after";
     const over =
       (inChain || !node.group) && foreAbove(el, { last, style }, scene.el);
 
@@ -2396,7 +2452,10 @@ const veilsOf = (node: Node, scene: Scene): Veil[] | null => {
       return null;
     }
 
-    const box = pseudoBox(blockOf(el, "absolute"), style);
+    const block = blockOf(el, "absolute");
+    const box = slid(style)
+      ? sweptPseudo(block, style)
+      : pseudoBox(block, style);
     const rect = flatRect(box, scene.frame, slipFor(scene, el));
 
     scene.capped ||= over && caps(scene, style, box, rect);

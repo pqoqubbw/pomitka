@@ -402,8 +402,11 @@ const beforeEither = (a: Painter, b: Painter): boolean => {
   );
 };
 
-const sinksUnder = (painter: Element, owner: Element): boolean =>
-  sinks({ el: painter, fore: null }, owner);
+const sinksUnder = (
+  painter: Element,
+  owner: Element,
+  fore: Fore | null = null
+): boolean => sinks({ el: painter, fore }, owner);
 
 const paintsBefore = (a: Element, b: Element): boolean =>
   beforeEither({ el: a, fore: null }, { el: b, fore: null });

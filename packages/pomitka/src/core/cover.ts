@@ -372,7 +372,17 @@ const pseudoReach = (el: Element): DOMRect[] =>
       return [];
     }
 
-    return [sweptPseudo(blockOf(el, free), p)];
+    const box = sweptPseudo(blockOf(el, free), p);
+    const { by } = filterSpill(p.filter);
+
+    return [
+      new DOMRect(
+        box.left - by,
+        box.top - by,
+        box.width + by * 2,
+        box.height + by * 2
+      ),
+    ];
   });
 
 const reachClips = (

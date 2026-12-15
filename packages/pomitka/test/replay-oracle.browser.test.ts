@@ -620,6 +620,9 @@ const folio = (
 const glow = (card: string, blob: string, text: string): string =>
   `<div style="position:relative;display:flex;align-items:center;justify-content:center;height:100%;overflow:hidden;${card}"><div style="position:absolute;${blob}"></div>${text}</div>`;
 
+const footer = (band: string, pad: number, texts: string): string =>
+  `<style>.oracle-foot::before{content:"";position:absolute;z-index:-1;top:0;left:50%;width:100%;height:20px;transform:translate(-50%,-50%);filter:blur(6px);background-image:linear-gradient(270deg,rgba(22,140,255,0),rgba(22,140,255,0.5) 28%,rgba(41,216,255,0.5),rgba(64,248,174,0.5) 72%,rgba(64,248,174,0))}</style><div style="position:absolute;inset:0;z-index:-2;background:#0e0f11"></div><div style="margin-top:30px;height:90px;${band}"><section class="oracle-foot" style="position:relative;box-sizing:border-box;height:100%;padding:${pad}px 24px 0;background:linear-gradient(270deg,rgba(22,140,255,0),rgba(22,140,255,0.75) 28%,rgba(64,248,174,0)) 50% 0 / 100% 2px no-repeat">${texts}</section></div>`;
+
 const ticket = (
   turn: string,
   inner: string,
@@ -633,6 +636,9 @@ const SHADE =
 
 const BLOT =
   '<div style="position:absolute;z-index:-1;left:120px;top:10px;width:120px;height:50px;background:#1e293b;filter:blur(12px)"></div>';
+
+const SMUDGE =
+  "position:absolute;left:10px;width:170px;height:36px;background:#17191d;filter:blur(8px);";
 
 const QUARTER =
   "rotate:90deg;left:130px;top:30px;width:100px;height:60px;padding:4px 8px;";
@@ -1409,6 +1415,42 @@ const BUILT: readonly {
   {
     html: `<style>.oracle-slat::before{content:"";position:absolute;left:30px;top:40px;width:300px;height:40px;rotate:-20deg;background:#e5e7eb}</style><div class="oracle-slat" style="position:relative;height:100%;overflow:hidden;background:#041e18"><p data-want="review" style="${TEXT}position:relative;padding:20px;color:#fff">A slat crosses this line at a slant</p></div>`,
     name: "white line that a pale ::before slat crosses at a slant",
+  },
+  {
+    html: footer(
+      "background-image:linear-gradient(#0e0f11 80%,rgba(14,15,17,0.9))",
+      2,
+      `<p data-want="certain" style="${TEXT}color:#6c7079">Cloud agents</p><p data-want="pass" style="${TEXT}margin-top:30px;color:#9a9ea7">Features</p>`
+    ),
+    name: "northflank.com footer links over a band whose gradient hides a blurred glow that a ::before centers on the band's top edge",
+  },
+  {
+    html: footer(
+      "",
+      2,
+      `<p data-want="review" style="${TEXT}color:#8a8f98">Cloud agents</p><p data-want="pass" style="${TEXT}margin-top:30px;color:#8a8f98">Features</p>`
+    ),
+    name: "footer links over the same glow with nothing above it, one on the glow and one clear of it",
+  },
+  {
+    html: footer(
+      "",
+      12,
+      `<p data-want="pass" style="${TEXT}color:#9a9ea7">Cloud agents</p>`
+    ),
+    name: "footer link in the haze of the same glow, below its box",
+  },
+  {
+    html: `<style>.oracle-slid::before{content:"";position:absolute;left:50%;top:36px;width:160px;height:40px;transform:translateX(-50%);background:#e5e7eb}</style><div class="oracle-slid" style="position:relative;height:100%;overflow:hidden;background:#041e18"><p data-want="certain" style="${TEXT}position:absolute;left:150px;top:44px;color:#fff">On it</p><p data-want="pass" style="${TEXT}position:absolute;left:270px;top:44px;color:#fff">Beside it</p></div>`,
+    name: "white line on a pale ::before bar that a translate centers, and a line where the bar would lie without it",
+  },
+  {
+    html: `<style>.oracle-sunk::before{content:"";position:absolute;z-index:-1;inset:0;background:#fff}</style><div style="height:100%;overflow:auto;background:#0e0f11"><div style="position:relative;height:300px"><div style="${SMUDGE}top:14px;background:rgba(255,255,255,0.03)"></div><div class="oracle-sunk" style="position:relative;padding:20px"><p data-want="certain" style="${TEXT}color:#6c7079">Under the floor</p></div></div></div>`,
+    name: "gray line over a faint blurred smudge in a dark scroller whose background hides a white ::before with a negative z-index",
+  },
+  {
+    html: `<style>@keyframes oracle-roam{to{top:90px}}.oracle-roam::before{content:"";position:absolute;left:0;top:0;width:100%;height:16px;filter:blur(4px);background:#fff;animation:oracle-roam 4000s linear infinite}</style><div class="oracle-roam" style="position:relative;height:100%;overflow:hidden;background:#0e0f11"><div style="${SMUDGE}top:70px;height:50px;background:#3a3d44;filter:blur(3px)"></div><p data-want="review" style="${TEXT}position:absolute;left:20px;top:90px;color:#868b94">Glow on its way</p></div>`,
+    name: "gray line over a blurred smudge, far from a blurred ::before glow that an animation moves toward it",
   },
 ];
 
