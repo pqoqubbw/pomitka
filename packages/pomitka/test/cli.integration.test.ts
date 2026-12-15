@@ -1,52 +1,27 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import path from "node:path";
 
-import { chromium } from "playwright";
 import { describe, expect, it } from "vitest";
 
 import { COVERED_REASON } from "../src/core/reasons";
+import {
+  BROKEN,
+  CHROME_PATH,
+  DARK_ONLY,
+  FIXED,
+  lastIn,
+  page,
+  runCli,
+  site,
+  TIMEOUT_MS,
+} from "./cli-kit";
 import { scratch } from "./scratch";
 
-type Result = { code: number | null; stdout: string; stderr: string };
-
-type RunOptions = {
-  env?: Record<string, string>;
-  closeStdout?: boolean;
-  input?: string;
-};
-
-const CLI = path.resolve(import.meta.dirname, "../dist/cli.js");
 const IIFE = path.resolve(import.meta.dirname, "../dist/pomitka.iife.js");
 const ASCII_MAX = 0x7f;
-
-const CHROME_PATH = process.env.CHROME_PATH ?? chromium.executablePath();
-
-const TIMEOUT_MS = 120_000;
-
-const CLEARED_VARS = new Set([
-  "AI_AGENT",
-  "CLAUDECODE",
-  "CLAUDE_CODE",
-  "CI",
-  "GITHUB_ACTIONS",
-  "FORCE_COLOR",
-  "NO_COLOR",
-  "npm_config_user_agent",
-]);
-
-const page = (body: string): string =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>fixture</title></head><body><main>${body}</main></body></html>`;
-
-const BROKEN = page(
-  '<p style="color:#ccc;background:#fff;font-size:16px">faint words in a paragraph</p><div role="banana">odd</div>'
-);
-
-const FIXED = page(
-  '<p style="color:#111;background:#fff;font-size:16px">clear words in a paragraph</p><div>odd</div>'
-);
 
 const BARE_HOSTS = page(
   '<x-card><p style="color:#ccc;background:#fff;font-size:16px">faint words in a paragraph</p></x-card><label for="b">Amount</label><x-box id="b"></x-box><script>customElements.define("x-box", class extends HTMLElement {});</script>'
@@ -63,11 +38,6 @@ const RELOADS_FOREVER = page(
 const HIDDEN = page(
   '<p aria-hidden="true" style="color:#ccc;background:#fff;font-size:16px">faint words in a paragraph</p><div>odd</div>'
 );
-
-const DARK_ONLY = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>dark</title><style>p{color:#111;background:#fff;font-size:16px}@media (prefers-color-scheme: dark){p{color:#333;background:#000}}</style></head><body><main><p>words in a paragraph</p></main></body></html>`;
-
-const SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><text x="4" y="24" fill="#ccc">hi</text></svg>';
 
 const ESCAPE =
   '<slot></slot><div style="position:absolute;left:0;top:0;width:160px;height:22px;background:#eee"></div>';
@@ -101,118 +71,6 @@ const OVERLAPS: Record<string, string> = {
     `<div class="host"><template shadowrootmode="closed">${ESCAPE}</template><i>x</i></div>`
   ),
 };
-
-const envOf = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({
-  ...Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !CLEARED_VARS.has(name))
-  ),
-  CHROME_PATH,
-  ...extra,
-});
-
-const runCli = async (
-  args: string[],
-  cwd: string,
-  options: RunOptions = {}
-): Promise<Result> =>
-  await new Promise<Result>((resolve) => {
-    const child = spawn(process.execPath, [CLI, ...args], {
-      cwd,
-      env: envOf(options.env),
-    });
-    let stdout = "";
-    let stderr = "";
-
-    if (options.input !== undefined) {
-      child.stdin.end(options.input);
-    }
-
-    if (options.closeStdout === true) {
-      child.stdout.destroy();
-    } else {
-      child.stdout.on("data", (chunk: Buffer) => {
-        stdout += chunk.toString();
-      });
-    }
-
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderr += chunk.toString();
-    });
-
-    child.on("close", (code) => {
-      resolve({ code, stderr, stdout });
-    });
-  });
-
-type Site = { html: string; url: string };
-
-const closeServer = async (server: Server): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    server.close(() => {
-      resolve();
-    });
-  });
-};
-
-const site = async (
-  html: string,
-  onTestFinished: (fn: () => Promise<void>) => void
-): Promise<Site> => {
-  const served: Site = { html, url: "" };
-  const server = createServer((request, response) => {
-    if (request.url === "/icon.svg") {
-      response.setHeader("content-type", "image/svg+xml");
-      response.end(SVG);
-
-      return;
-    }
-
-    response.setHeader("content-type", "text/html");
-
-    if (request.url === "/404") {
-      response.statusCode = 404;
-    }
-
-    response.end(served.html);
-  });
-
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const address = server.address();
-
-  served.url = `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}/`;
-
-  onTestFinished(async () => {
-    await closeServer(server);
-  });
-
-  return served;
-};
-
-const LATE_DATA = page(
-  '<p>loading</p><script>addEventListener("load", () => { setTimeout(() => { document.querySelector("main").insertAdjacentHTML("beforeend", \'<div role="banana">odd</div>\'); }, 800); });</script>'
-);
-
-const docOf = (text: string): { scheme: string; summary: { urls: number } } =>
-  JSON.parse(text) as { scheme: string; summary: { urls: number } };
-
-const freePort = async (): Promise<number> => {
-  const server = createServer();
-
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-
-  const address = server.address();
-
-  await closeServer(server);
-
-  return typeof address === "object" && address !== null ? address.port : 0;
-};
-
-const lastIn = (cwd: string): string => path.join(cwd, ".pomitka", "last.json");
 
 describe.concurrent("pomitka cli", () => {
   it("ships a script tag build that works without a charset", () => {
@@ -455,178 +313,6 @@ describe.concurrent("pomitka cli", () => {
         progress: true,
         scheme: "both",
         schemes: ["light", "dark"],
-      });
-    },
-    TIMEOUT_MS
-  );
-
-  it(
-    "fails a url fast when nothing listens and says to start the server",
-    async () => {
-      const port = await freePort();
-      const cwd = scratch("pomitka-down-");
-      const checked = await runCli(
-        ["check", "--json", `http://127.0.0.1:${port}/`],
-        cwd
-      );
-      const doc = JSON.parse(checked.stdout) as {
-        reports: { error?: { reason: string; hint?: string } }[];
-      };
-      const verified = await runCli(["verify"], cwd);
-      const line = `nothing answers at 127.0.0.1:${port} yet, waiting up to 10 s for the server`;
-
-      expect({
-        code: checked.code,
-        error: doc.reports[0]?.error,
-        verify: verified.code,
-        waits: verified.stderr.split(line).length - 1,
-        waiting: checked.stderr.includes(line),
-      }).toMatchObject({
-        code: 3,
-        error: { hint: "start the dev server", reason: "page_error" },
-        verify: 3,
-        waits: 1,
-        waiting: true,
-      });
-    },
-    TIMEOUT_MS
-  );
-
-  it(
-    "waits for a dev server that starts after the check",
-    async ({ onTestFinished }) => {
-      const port = await freePort();
-      const cwd = scratch("pomitka-starting-");
-      const server = createServer((_request, response) => {
-        response.setHeader("content-type", "text/html");
-        response.end(FIXED);
-      });
-
-      onTestFinished(async () => {
-        if (server.listening) {
-          await closeServer(server);
-        }
-      });
-
-      const child = spawn(
-        process.execPath,
-        [CLI, "check", `http://127.0.0.1:${port}/`],
-        { cwd, env: envOf() }
-      );
-      let stderr = "";
-
-      child.stderr.on("data", (chunk: Buffer) => {
-        stderr += chunk.toString();
-
-        if (stderr.includes("nothing answers") && !server.listening) {
-          server.listen(port, "127.0.0.1");
-        }
-      });
-
-      const code = await new Promise<number | null>((resolve) => {
-        child.on("close", resolve);
-      });
-
-      expect({
-        code,
-        waited: stderr.includes("nothing answers"),
-      }).toStrictEqual({ code: 0, waited: true });
-    },
-    TIMEOUT_MS
-  );
-
-  it(
-    "checks content that arrives after load",
-    async ({ onTestFinished }) => {
-      const served = await site(LATE_DATA, onTestFinished);
-      const cwd = scratch("pomitka-late-");
-      const checked = await runCli(["check", "--json", served.url], cwd);
-      const doc = JSON.parse(checked.stdout) as {
-        reports: { issues: { rule: string; tier: string }[] }[];
-      };
-
-      expect(
-        doc.reports[0]?.issues
-          .filter((issue) => issue.tier === "certain")
-          .map((issue) => issue.rule)
-      ).toStrictEqual(["role"]);
-    },
-    TIMEOUT_MS
-  );
-
-  it(
-    "lists findings of a page that failed in the last check as still",
-    async ({ onTestFinished }) => {
-      const state = { status: 503 };
-      const server = createServer((_request, response) => {
-        response.statusCode = state.status;
-        response.setHeader("content-type", "text/html");
-        response.end(BROKEN);
-      });
-
-      await new Promise<void>((resolve) => {
-        server.listen(0, "127.0.0.1", resolve);
-      });
-
-      onTestFinished(async () => {
-        await closeServer(server);
-      });
-
-      const address = server.address();
-      const url = `http://127.0.0.1:${typeof address === "object" && address !== null ? address.port : 0}/`;
-      const cwd = scratch("pomitka-failed-before-");
-      const checked = await runCli(["check", url], cwd);
-
-      state.status = 200;
-
-      const verified = await runCli(["verify", "--json"], cwd);
-      const diff = JSON.parse(verified.stdout) as {
-        new: unknown[];
-        still: { issue: { rule: string } }[];
-      };
-
-      expect({
-        check: checked.code,
-        fresh: diff.new.length,
-        still: diff.still.map((entry) => entry.issue.rule).toSorted(),
-      }).toStrictEqual({ check: 3, fresh: 0, still: ["contrast", "role"] });
-    },
-    TIMEOUT_MS
-  );
-
-  it(
-    "verifies the config routes and the scheme from the config",
-    async ({ onTestFinished }) => {
-      const served = await site(DARK_ONLY, onTestFinished);
-      const cwd = scratch("pomitka-config-verify-");
-
-      writeFileSync(
-        path.join(cwd, "pomitka.config.json"),
-        JSON.stringify({
-          base: served.url,
-          routes: ["/", "/settings"],
-          scheme: "both",
-        })
-      );
-
-      const checked = await runCli(["check", "--json", "/settings"], cwd);
-      const verified = await runCli(["verify", "--json"], cwd);
-
-      const diff = JSON.parse(verified.stdout) as {
-        new: { url: string }[];
-        still: { url: string }[];
-      };
-
-      expect({
-        check: docOf(checked.stdout),
-        fresh: diff.new.length,
-        still: diff.still.map((entry) => entry.url),
-        verify: docOf(verified.stdout),
-      }).toMatchObject({
-        check: { scheme: "both", summary: { urls: 1 } },
-        fresh: 0,
-        still: [served.url, `${served.url}settings`],
-        verify: { scheme: "both", summary: { urls: 2 } },
       });
     },
     TIMEOUT_MS
